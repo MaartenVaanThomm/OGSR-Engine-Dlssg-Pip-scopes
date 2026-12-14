@@ -66,6 +66,10 @@ Texture2D glossTexture0 : register(t7);
 Texture2D glossTexture1 : register(t8);
 Texture2D glossTexture2 : register(t9);
 Texture2D glossTexture3 : register(t10);
+// Deferred-only height texture for static parallax (N7 M1 static parallax
+// v1): pixel stage 2 of the same pass on Classic/Steep, the base texture
+// everywhere else. Sampled with the existing s0.
+Texture2D heightTexture : register(t11);
 #endif
 SamplerState smp_base : register(s0);
 #ifdef LEVEL_SURFACE_DEFERRED
@@ -103,6 +107,10 @@ struct VSOutput
     // Terrain basis only (2*.bgr-1, as normal); trees write zero.
     float3 tangent : TEXCOORD6;
     float3 binormal : TEXCOORD7;
+    // Deferred-only view-space position (view matrix applied to the actual
+    // world position, mesh or instance; clip arithmetic untouched). Feeds the
+    // static parallax eye and distance test; sky and forward omit it.
+    float3 viewPos : TEXCOORD8;
 #endif
 };
 
@@ -124,6 +132,9 @@ VSOutput VSMain(VSInput input)
 #endif
     output.tangent = 2.0f * input.tangent.bgr - 1.0f;
     output.binormal = 2.0f * input.binormal.bgr - 1.0f;
+    // View-space position for parallax: the same actual world position that
+    // feeds vp above, rotated by the lighting view matrix only.
+    output.viewPos = mul(float4(input.position, 1.0f), view).xyz;
 #endif
     return output;
 }
@@ -183,6 +194,9 @@ VSOutput VSTree(VSTreeInput input)
         orderedDot3(input.instance0.xyz, objectBinormal),
         orderedDot3(input.instance1.xyz, objectBinormal),
         orderedDot3(input.instance2.xyz, objectBinormal));
+    // View-space position for parallax: the actual instance world position
+    // that feeds vp above, rotated by the lighting view matrix only.
+    output.viewPos = mul(float4(instancePosition, 1.0f), view).xyz;
 #endif
     return output;
 }
@@ -201,9 +215,9 @@ VSOutput VSTree(VSTreeInput input)
 // glossScale (byte 244) the binding scale, floraGloss (byte 248) the CPU
 // lerp of dry/wet with the actual view wetness on Foliage, wetness
 // (byte 252) the raw view wetness for the Foliage normal. Base bump red
-// uses the unscaled UV (modes 3-5); the detail factor (4-5) and all four
-// terrain reds (6) use the scaled UV. Gloss only, albedo untouched; normals
-// live in PSMain (modes 2 and 6 below), never here.
+// uses the final UV (modes 3-5); the detail factor (4-5) and all four
+// terrain reds (6) use the scaled final UV. Gloss only, albedo untouched;
+// normals live in PSMain (modes 2 and 6 below), never here.
 float SurfaceGloss(float2 texcoord)
 {
     if (glossMode == 1u)
@@ -245,6 +259,79 @@ float SurfaceGloss(float2 texcoord)
     if (glossMode == 7u)
         return 0.001f;
     return 0.0f;
+}
+
+// Static parallax (N7 M1 static parallax v1). Deferred geometry only: the b0
+// atmosphere bytes carry the parallax words on geometry draws (sky binds the
+// same struct with the real atmosphere and never reads these aliases):
+//   bytes 96..108  sky.rgb + fogNear  -> pom x, y, z, w (Steep only)
+//   bytes 112..116  fog.r              -> parallaxHeight (Classic only)
+//   bytes 116..120  fog.g              -> parallax mode as float (0/1/2)
+// Every other atmosphere byte keeps the real atmosphere. The numeric mode
+// words track level_gloss::Parallax (0 None, 1 Classic, 2 Steep).
+float ParallaxMode()
+{
+    return fog.g;
+}
+
+float4 ParallaxPom()
+{
+    return float4(sky, fogNear);
+}
+
+float ParallaxHeight()
+{
+    return fog.r;
+}
+
+// Classic bump offset (mode 1): height from t11 alpha at the original UV,
+// offset = (H * parallaxHeight - 0.5 * parallaxHeight) * eye.xy.
+float2 ClassicParallaxUv(float2 uv, float3 eye, float parallaxHeight, out float heightOut)
+{
+    precise float height = heightTexture.Sample(smp_base, uv).a;
+    heightOut = height;
+    precise float biased = height * parallaxHeight - 0.5f * parallaxHeight;
+    return uv + biased * eye.xy;
+}
+
+// Steep POM offset (mode 2): bounded 40-step march from height 0.5/layer 0
+// with explicit-lod fetches (no derivatives), then one interpolation step.
+// Samples t11 alpha; the AO height is read separately at the final UV.
+float2 SteepParallaxUv(float2 uv, float3 eye, float viewZ, float4 pom)
+{
+    float2 finalUv = uv;
+    [branch] if (viewZ < pom.y)
+    {
+        precise float absEyeZ = abs(eye.z);
+        precise float stepSize = 0.5f / lerp(pom.x, 3.0f, absEyeZ);
+        precise float distAtt = 1.0f -
+            smoothstep(0.8f * pom.y, pom.y, viewZ);
+        precise float2 duv = stepSize * eye.xy / (absEyeZ + 0.41f) *
+            pom.z * distAtt;
+        precise float prevHeight = 0.0f;
+        precise float height = 0.5f;
+        precise float layer = 0.0f;
+        precise float2 walkUv = uv;
+        for (int step = 0; step < 40; ++step)
+        {
+            prevHeight = height;
+            walkUv -= duv;
+            layer += stepSize;
+            height = 0.5f -
+                heightTexture.SampleLevel(smp_base, walkUv, 0).a;
+            [branch] if (height < layer)
+                break;
+        }
+        precise float denom =
+            (height - layer) - saturate(prevHeight - layer + stepSize);
+        // Exact-zero guard with a finite fallback: a zero denominator
+        // keeps the last marched UV instead of producing a NaN.
+        precise float t = 0.0f;
+        [branch] if (denom != 0.0f)
+            t = (height - layer) / denom;
+        finalUv = walkUv + t * duv;
+    }
+    return finalUv;
 }
 #endif
 )"
@@ -320,6 +407,24 @@ float3 normalized(float3 value)
 }
 )"
 R"(
+#ifdef LEVEL_SURFACE_DEFERRED
+// Tangent-space eye: the view-space TBN (world-to-view rotation of the
+// interpolated original basis) dotted with the direction to the eye,
+// normalized with the shared safe fallback (zero view offset yields
+// (0,1,0), hence no UV shift and no NaN). Lives here, after normalized.
+float3 ParallaxEye(float3 viewPos, float3 worldT, float3 worldB, float3 worldN)
+{
+    precise float3 viewT = mul(worldT, (float3x3)view);
+    precise float3 viewB = mul(worldB, (float3x3)view);
+    precise float3 viewN = mul(worldN, (float3x3)view);
+    precise float3 toEye = -viewPos;
+    return normalized(float3(
+        orderedDot3(viewT, toEye),
+        orderedDot3(viewB, toEye),
+        orderedDot3(viewN, toEye)));
+}
+#endif
+
 PSOutput PSMain(VSOutput input)
 {
 #ifdef LEVEL_SURFACE_DEFERRED
@@ -329,16 +434,55 @@ PSOutput PSMain(VSOutput input)
     // the row-vector view rotation yields the view-space normal the
     // level_gbuffer packer expects. PackPosition comes from the prepended
     // level_gbuffer::source, never duplicated here.
-    float4 albedo = SurfaceAlbedo(input.texcoord);
+    // Static parallax (Classic 1 / Steep 2 via the b0 fog.g word, 0 None):
+    // final UV plus the G-buffer height H. The draw-uniform branches below
+    // keep implicit derivatives defined (no Sample sits in a
+    // pixel-varying conditional); steep marching uses explicit lod only.
+    // The kind-3 clip below still reads the original UV.
+    precise float parallaxWord = ParallaxMode();
+    precise float2 finalUv = input.texcoord;
+    precise float parallaxH = 0.0f;
+    [branch] if (parallaxWord == 1.0f)
+    {
+        precise float3 parallaxEye =
+            ParallaxEye(input.viewPos, input.tangent, input.binormal, input.normal);
+        finalUv = ClassicParallaxUv(input.texcoord, parallaxEye,
+            ParallaxHeight(), parallaxH);
+    }
+    else if (parallaxWord == 2.0f)
+    {
+        precise float4 pom = ParallaxPom();
+        precise float3 parallaxEye =
+            ParallaxEye(input.viewPos, input.tangent, input.binormal, input.normal);
+        finalUv = SteepParallaxUv(input.texcoord, parallaxEye, input.viewPos.z, pom);
+        // Steep height and AO at all ranges: scalar first component, then
+        // albedo *= lerp(1, saturate((H + 0.15) * 2), pom.w).
+        parallaxH = heightTexture.Sample(smp_base, finalUv).r;
+    }
+    // Kind-3 coverage always reads the original mesh UV, even when parallax
+    // shifted the base sample; the kind branch is draw-uniform, so the two
+    // unconditional fetches keep defined derivatives (identical UVs fold
+    // to one fetch under /O3).
+    float4 albedo;
+    [branch] if (kind == 3u)
+    {
+        clip(baseTexture.Sample(smp_base, input.texcoord).a - alphaRef);
+        albedo = baseTexture.Sample(smp_base, finalUv);
+    }
+    else
+    {
+        albedo = SurfaceAlbedo(finalUv);
+    }
     // Static-detail samples hoisted above every data-dependent branch so
-    // implicit derivatives stay defined: t7 base bump at the unscaled mesh
-    // UV (modes 3-5 tangent-space base, gloss red unchanged), t8 detail at
-    // the scaled UV (mode 4 albedo/gloss, mode 5 normal), t9 detail image
-    // at the scaled UV (mode 5 and Flat-detail albedo), t10 correction at
-    // the scaled UV (mode 5 normal). Slots a mode does not use bind the
-    // base texture, so the extra fetches stay legal on every mode.
-    precise float2 scaledUv = input.texcoord * glossScale;
-    precise float4 baseBump = glossTexture0.Sample(smp_base, input.texcoord);
+    // implicit derivatives stay defined: t7 base bump at the final UV
+    // (modes 3-5 tangent-space base, gloss red unchanged), t8 detail at
+    // the scaled final UV (mode 4 albedo/gloss, mode 5 normal), t9 detail
+    // image at the scaled final UV (mode 5 and Flat-detail albedo), t10
+    // correction at the scaled final UV (mode 5 normal). Slots a mode does
+    // not use bind the base texture, so the extra fetches stay legal on
+    // every mode.
+    precise float2 scaledUv = finalUv * glossScale;
+    precise float4 baseBump = glossTexture0.Sample(smp_base, finalUv);
     precise float4 scaledDetail = glossTexture1.Sample(smp_base, scaledUv);
     precise float4 detailImage = glossTexture2.Sample(smp_base, scaledUv);
     precise float4 detailCorrection = glossTexture3.Sample(smp_base, scaledUv);
@@ -351,9 +495,17 @@ PSOutput PSMain(VSOutput input)
         albedo.rgb *= 2.0f * detailImage.rgb;
     else if (glossMode == 1u && glossScale > 0.0f)
         albedo.rgb *= 2.0f * detailImage.rgb;
+    // Steep AO at all ranges (draw-uniform branch, no extra fetch: parallaxH
+    // already holds the final-UV height above).
+    [branch] if (parallaxWord == 2.0f)
+    {
+        precise float4 pomAo = ParallaxPom();
+        albedo.rgb *= lerp(1.0f,
+            saturate((parallaxH + 0.15f) * 2.0f), pomAo.w);
+    }
     // Static normals: Foliage (2) and Terrain (6) build the world-space
     // vector below; Bump (3), Detail (4) and DetailBump (5) build the
-    // tangent-space base from t7 at the unscaled mesh UV, Mode 5 blending
+    // tangent-space base from t7 at the final UV, Mode 5 blending
     // the scaled detail normal d = (2*t8.abg-1)+(2*t10.rgb-1) as
     // normalize(base.xy+d.xy, base.z*d.z), the sload NormalBlend with unit
     // strengths. Every blend rotates by the interpolated TBN exactly like
@@ -413,11 +565,18 @@ PSOutput PSMain(VSOutput input)
         precise float3 tangentBase = baseBump.abg * 2.0f - 1.0f;
         if (glossMode == 5u)
         {
+            // Detail normal blend with the shared safe fallback: a zero or
+            // degenerate blend vector keeps the base instead of producing
+            // a NaN through a bare normalize.
             precise float3 detailBlend =
                 (2.0f * scaledDetail.abg - 1.0f) +
                 (2.0f * detailCorrection.rgb - 1.0f);
-            tangentBase = normalize(float3(tangentBase.xy + detailBlend.xy,
-                tangentBase.z * detailBlend.z));
+            precise float3 blended = float3(tangentBase.xy + detailBlend.xy,
+                tangentBase.z * detailBlend.z);
+            [branch] if (orderedDot3(blended, blended) > 0.000000000001f)
+            {
+                tangentBase = blended * rsqrt(orderedDot3(blended, blended));
+            }
         }
         precise float3 bentNormal = input.tangent * tangentBase.x +
             input.binormal * tangentBase.y + input.normal * tangentBase.z;
@@ -440,9 +599,14 @@ PSOutput PSMain(VSOutput input)
     }
     PSOutput output;
     output.id = visual + 1u;
-    output.albedoGloss = float4(albedo.rgb, SurfaceGloss(input.texcoord));
+    output.albedoGloss = float4(albedo.rgb, SurfaceGloss(finalUv));
+    // Packed depth: the interpolated clip W plus the final normalized
+    // view-space normal z times the parallax height times 0.05. Hardware
+    // depth still comes from SV_Position, untouched above.
+    precise float packedDepth =
+        input.viewDepth + viewNormal.z * parallaxH * 0.05f;
     output.positionData =
-        PackPosition(viewNormal, input.viewDepth, hemi, materialValue);
+        PackPosition(viewNormal, packedDepth, hemi, materialValue);
     return output;
 #else
     precise float4 color = SurfaceAlbedo(input.texcoord);
@@ -574,9 +738,17 @@ static_assert(offsetof(Constants, atmosphere) == 96);
 // as materialValue and byte 92 which carries the level_hemi source word as
 // hemiSource. Bytes 240..255 carry the sourced gloss words
 // (View.staticGloss[draw.ordinal]): glossMode, glossScale, floraGloss and
-// the raw view wetness (view.lighting.wetness) as wetness. The caller
-// requires a lit view with an active validated level_lighting stream;
-// Constants above stays the forward-mode struct and is untouched.
+// the raw view wetness (view.lighting.wetness) as wetness. On geometry draws
+// only (never sky), the atmosphere bytes additionally carry the static
+// parallax words (View.staticGloss[draw.ordinal] parallax state): bytes
+// 96..108 (sky.rgb) carry pom x, y, z, byte 108 (fogNear) carries pom w,
+// byte 112 (fog.r) carries parallaxHeight (Classic only, else 0) and byte
+// 116 (fog.g) carries the parallax mode as float (0 None, 1 Classic,
+// 2 Steep, tracking level_gloss::Parallax). Every other atmosphere byte
+// keeps the real atmosphere; the sky PSO binds the same struct with the
+// real atmosphere untouched. The caller requires a lit view with an active
+// validated level_lighting stream; Constants above stays the forward-mode
+// struct and is untouched.
 struct alignas(16) DeferredConstants
 {
     float viewProjection[16];
@@ -601,6 +773,11 @@ static_assert(offsetof(DeferredConstants, viewProjection) == 0);
 static_assert(offsetof(DeferredConstants, materialValue) == 88);
 static_assert(offsetof(DeferredConstants, hemiSource) == 92);
 static_assert(offsetof(DeferredConstants, atmosphere) == 96);
+// Static parallax byte layout inside the atmosphere mirror above: sky.rgb at
+// +0, fogNear at +12, fog[0] at +16, fog[1] at +20.
+static_assert(offsetof(level_view::Atmosphere, sky) == 0);
+static_assert(offsetof(level_view::Atmosphere, fogNear) == 12);
+static_assert(offsetof(level_view::Atmosphere, fog) == 16);
 static_assert(offsetof(DeferredConstants, view) == 176);
 static_assert(offsetof(DeferredConstants, glossMode) == 240);
 static_assert(offsetof(DeferredConstants, glossScale) == 244);

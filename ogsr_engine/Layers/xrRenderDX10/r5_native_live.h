@@ -117,11 +117,12 @@ public:
                 }
             }
             // Sourced gloss: exactly one level_gloss::Binding per draw
-            // indexed by draw.ordinal, each passing validateDetail
+            // indexed by draw.ordinal, each passing validateParallax
             // (gloss stages plus the foliageNormal surface contract plus
-            // the static-detail image and scale contract) against the
-            // live catalog count; bind validates again per draw at bind
-            // time.
+            // the static-detail image and scale contract, plus the static
+            // parallax class, height image and Classic/Steep words)
+            // against the live catalog count; bind validates again per
+            // draw at bind time.
             if (view.staticGloss.size() != view.draws.size())
                 return poison(E_INVALIDARG);
             {
@@ -129,7 +130,7 @@ public:
                     level_texture::instance().names.size();
                 for (const auto& gloss : view.staticGloss)
                 {
-                    if (!level_gloss::validateDetail(gloss, glossImageCount))
+                    if (!level_gloss::validateParallax(gloss, glossImageCount))
                         return poison(E_INVALIDARG);
                 }
             }

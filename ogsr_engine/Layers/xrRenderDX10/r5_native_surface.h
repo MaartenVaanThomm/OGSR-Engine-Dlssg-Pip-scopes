@@ -207,6 +207,7 @@ public:
         // binds the valid base texture so no slot is ever left null. No
         // catalog scan and no per-draw linear search anywhere on this path.
         D3D12_GPU_DESCRIPTOR_HANDLE glossTables[4]{};
+        D3D12_GPU_DESCRIPTOR_HANDLE heightTable{};
         std::uint32_t glossModeWord = 0u;
         float glossScale = 1.0f;
         float floraGloss = 0.0f;
@@ -219,6 +220,11 @@ public:
             const std::size_t glossImageCount =
                 level_texture::instance().names.size();
             if (!level_gloss::validateDetail(gloss, glossImageCount))
+                return E_INVALIDARG;
+            // Static parallax (N7 M1 static parallax v1): validateParallax
+            // covers the detail contract above plus the parallax class,
+            // height image and Classic/Steep words; fail closed per draw.
+            if (!level_gloss::validateParallax(gloss, glossImageCount))
                 return E_INVALIDARG;
             glossModeWord = static_cast<std::uint32_t>(gloss.mode);
             // N7 M1 static detail v1: Flat carries the real stage-1
@@ -288,6 +294,42 @@ public:
                 floraGloss = gloss.dry +
                     (gloss.wet - gloss.dry) * view.lighting.wetness;
             }
+            // Static parallax height texture (N7 M1 static parallax v1):
+            // the validated heightImage on Classic/Steep, the valid base
+            // texture when the draw needs no height (None always validates
+            // heightImage as the unused sentinel).
+            if (gloss.parallax == level_gloss::Parallax::None)
+            {
+                heightTable = textures[0];
+            }
+            else
+            {
+                ID3D12Resource* heightResource = nullptr;
+                D3D12_SHADER_RESOURCE_VIEW_DESC heightDesc{};
+                D3D12_CPU_DESCRIPTOR_HANDLE heightCpu{};
+                hr = textureLookup(gloss.heightImage, &heightResource,
+                    &heightDesc, &heightCpu, &heightTable);
+                if (FAILED(hr))
+                    return hr;
+                if (heightResource == nullptr || heightCpu.ptr == 0 ||
+                    heightTable.ptr == 0 ||
+                    heightDesc.Format == DXGI_FORMAT_UNKNOWN ||
+                    heightDesc.ViewDimension !=
+                        D3D12_SRV_DIMENSION_TEXTURE2D)
+                {
+                    return E_UNEXPECTED;
+                }
+                const D3D12_RESOURCE_DESC heightResourceDesc =
+                    heightResource->GetDesc();
+                if (heightResourceDesc.Dimension !=
+                        D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+                    heightResourceDesc.DepthOrArraySize != 1 ||
+                    heightResourceDesc.MipLevels == 0 ||
+                    heightResourceDesc.Format != heightDesc.Format)
+                {
+                    return E_UNEXPECTED;
+                }
+            }
         }
 
         UploadSlice upload{};
@@ -323,6 +365,23 @@ public:
             constants.glossMode = glossModeWord;
             constants.glossScale = glossScale;
             constants.floraGloss = floraGloss;
+            // Static parallax words into the geometry-only atmosphere
+            // mirror (documented byte layout in level_surface_shader.h):
+            // sky.rgb + fogNear carry pom xyzw, fog.r the Classic
+            // parallaxHeight (else 0) and fog.g the parallax mode as
+            // float. Sky binds the real atmosphere; this path never does.
+            {
+                const level_gloss::Binding& gloss =
+                    view.staticGloss[draw.ordinal];
+                constants.atmosphere.sky[0] = gloss.pom[0];
+                constants.atmosphere.sky[1] = gloss.pom[1];
+                constants.atmosphere.sky[2] = gloss.pom[2];
+                constants.atmosphere.fogNear = gloss.pom[3];
+                constants.atmosphere.fog[0] = gloss.parallaxHeight;
+                constants.atmosphere.fog[1] =
+                    static_cast<float>(static_cast<std::uint32_t>(
+                        gloss.parallax));
+            }
             // Byte-252 wetness: the raw view wetness for the Foliage
             // normal strength. The active lighting stream is already
             // validated finite, fail closed again here.
@@ -373,6 +432,9 @@ public:
                     return E_UNEXPECTED;
                 list->SetGraphicsRootDescriptorTable(9 + i, glossTables[i]);
             }
+            if (heightTable.ptr == 0)
+                return E_UNEXPECTED;
+            list->SetGraphicsRootDescriptorTable(13, heightTable);
         }
         return S_OK;
     }
@@ -528,8 +590,8 @@ private:
         if (FAILED(hr))
             return hr;
 
-        D3D12_DESCRIPTOR_RANGE srvRanges[11]{};
-        D3D12_ROOT_PARAMETER params[13]{};
+        D3D12_DESCRIPTOR_RANGE srvRanges[12]{};
+        D3D12_ROOT_PARAMETER params[14]{};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
         params[0].Descriptor.ShaderRegister = 0;
         params[0].Descriptor.RegisterSpace = 0;
@@ -593,6 +655,19 @@ private:
                 params[9 + i].ShaderVisibility =
                     D3D12_SHADER_VISIBILITY_PIXEL;
             }
+            // Deferred-only t11 height SRV table at slot 13: the resolved
+            // heightImage on Classic/Steep, the valid base texture when the
+            // draw needs no height, sampled with the existing s0.
+            srvRanges[11].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+            srvRanges[11].NumDescriptors = 1;
+            srvRanges[11].BaseShaderRegister = 11;
+            srvRanges[11].RegisterSpace = 0;
+            srvRanges[11].OffsetInDescriptorsFromTableStart = 0;
+            params[13].ParameterType =
+                D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+            params[13].DescriptorTable.NumDescriptorRanges = 1;
+            params[13].DescriptorTable.pDescriptorRanges = &srvRanges[11];
+            params[13].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         }
 
         // Deferred-only s1 static sampler: min/mag linear, clamp, mip 0.
@@ -612,7 +687,7 @@ private:
         hemiSampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
         D3D12_ROOT_SIGNATURE_DESC rootDesc{};
-        rootDesc.NumParameters = deferred ? 13u : 8u;
+        rootDesc.NumParameters = deferred ? 14u : 8u;
         rootDesc.pParameters = params;
         rootDesc.NumStaticSamplers = deferred ? 1u : 0u;
         rootDesc.pStaticSamplers = deferred ? &hemiSampler : nullptr;
