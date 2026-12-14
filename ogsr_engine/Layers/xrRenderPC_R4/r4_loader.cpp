@@ -20,6 +20,7 @@
 #include "../xrRenderDX10/r5_level_life_log.h"
 #include "level_live_bridge.h"
 #include "level_texture_loader.h"
+#include "level_gloss_loader.h"
 #include "level_ui_images.h"
 
 #include <limits>
@@ -339,7 +340,7 @@ void CRender::level_Load(IReader* fs)
                 geoHex);
         }
 
-        level_texture_loader::load();
+        level_texture_loader::load(Shaders);
         r5::logLevelLife("load");
 
         // Details
@@ -482,6 +483,7 @@ void CRender::level_Unload()
     }
 
     level_texture_loader::unload();
+    level_gloss_loader::unload();
 
     // N6 M4 level_ui: drop the shared sample-image cache (G) with the level.
     level_ui_images::clear();

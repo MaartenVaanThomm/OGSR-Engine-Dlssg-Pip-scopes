@@ -36,6 +36,14 @@
 // Cutout binding with the same alpha-ref rules as before. Tree draws resolve
 // through level_surface::resolve with the 32-byte tree layout (Short4
 // TEXCOORD0 at 24); adapters distinguish them via the view tree batches.
+// N7 M1 adds the static gloss step (level_gloss_loader.h, load side): under
+// the deferred lighting arm (level_lighting_bridge active + deferred) every
+// recognized deferred pass0 (HQ E[0] and LQ E[1], iPriority/2 == 0)
+// contributes its required stage texture names to the catalog after the
+// surface bindings, so the same LEVELTEX loop decodes them; D binds one
+// level_gloss::Binding per accepted group through level_gloss_loader::bind.
+// Success logs nothing; any failed lookup stops the load with one LEVELTEX
+// error from the gloss loader.
 // Author: GLM-5.3-flash (T3 Code)
 
 #include <cstdint>
@@ -57,6 +65,8 @@
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/dxRenderDeviceRender.h"
 #include "../xrRenderDX10/r5_texture_upload.h"
+#include "level_gloss_loader.h"
+#include "level_lighting_bridge.h"
 #include "r4_surface_textures.h"
 
 extern ENGINE_API bool g_r5_native;
@@ -365,8 +375,10 @@ inline level_texture::Format mapFormat(DXGI_FORMAT format) {
 }
 
 // Called from CRender::level_Load just after the LEVELCAT ready block; the
-// level catalog shader table is complete by then.
-inline void load() {
+// level catalog shader table is complete by then. The live shader objects
+// arrive explicitly from r4_loader.cpp (CRender::Shaders) for the gloss
+// step below.
+inline void load(const xr_vector<ref_shader>& renderShaders) {
     initOnce();
     State& s = state();
     // M3 foliage is valid only on top of an enabled surface pairing; a bare
@@ -379,11 +391,19 @@ inline void load() {
         return;
 
     auto& cat = level_texture::instance();
+    // A previous level's gloss map must never survive into this load: the
+    // gloss step below only runs under the deferred arm, so clear it up
+    // front for every load, not just on the gloss path.
+    level_gloss_loader::unload();
     bool failed = false;
     auto fail = [&failed](const char* reason, const std::string& detail) {
         if (failed)
             return;
         failed = true;
+        // Any later DDS/decode/upload failure must also retire the gloss
+        // state collected above: bind() additionally requires cat.ready,
+        // but the map itself must not be retained past a poisoned load.
+        level_gloss_loader::unload();
         if (detail.empty())
             Msg("LEVELTEX error %s", reason);
         else
@@ -450,6 +470,15 @@ inline void load() {
     // M2 surface bindings extend the catalog with the per-shader material data
     // and the extra terrain image names; extras ride the same LEVELTEX loop.
     if (s.enabled && s.surface && !buildSurfaceBindings(shaders))
+        return;
+
+    // N7 M1 gloss: every recognized deferred pass0's required stage textures
+    // join the catalog after the surface bindings, so the same LEVELTEX loop
+    // below decodes and uploads them before textureBegin. Gated on the
+    // deferred lighting arm; the shader table comes from r4_loader.cpp.
+    // Success logs nothing; failure already logged once by the gloss loader.
+    if (level_lighting_bridge::active() && level_lighting_bridge::state().deferred &&
+        !level_gloss_loader::load(renderShaders))
         return;
 
     // smp_base: fixed wrap xyz aniso min/mag/mip, driven by the console filter
