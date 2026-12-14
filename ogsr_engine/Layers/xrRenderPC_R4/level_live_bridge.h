@@ -1279,6 +1279,57 @@ inline bool ensureSampleDirectory(uint32_t play, std::wstring& full) {
     return true;
 }
 
+// N7 M2 sun harvest handoff (D): per-view result built by
+// level_shadow_bridge::harvest and moved into commit. pending counts the
+// unbatched tree-shader singleton leaves per cascade: counted, never
+// submitted, consuming no ordinal.
+struct SunInput {
+    level_shadow::Stream stream{};
+    uint32_t pending[3] = {};
+};
+
+// N7 M2 sun rows (D): after a successful enqueue, an armed playback view
+// with an active stream logs exactly three LEVELSUN rows, cascades 0..2 in
+// order, decimal counters then the 16 raw transform words as lowercase hex.
+inline void logSunAccepted(
+    uint32_t dev,
+    uint32_t play,
+    bool pip,
+    const level_shadow::Stream& stream,
+    const uint32_t pending[3]) {
+    for (uint32_t c = 0; c < 3u; ++c) {
+        const level_shadow::Cascade& cascade = stream.cascades[c];
+        std::string line = "LEVELSUN ";
+        level_live::appendU32(line, dev);
+        line.push_back(' ');
+        level_live::appendU32(line, play);
+        line.push_back(' ');
+        line += pip ? "pip" : "main";
+        line.push_back(' ');
+        level_live::appendU32(line, c);
+        line.push_back(' ');
+        level_live::appendU32(line, static_cast<uint32_t>(cascade.statics.size()));
+        line.push_back(' ');
+        level_live::appendU32(line, cascade.treeBatches);
+        line.push_back(' ');
+        level_live::appendU32(line, cascade.treeInstances);
+        line.push_back(' ');
+        level_live::appendU32(line, cascade.dynamic);
+        line.push_back(' ');
+        level_live::appendU32(line, pending[c]);
+        uint32_t words[16] = {};
+        static_assert(sizeof(words) == sizeof(cascade.transform), "sun row must copy 16 transform words");
+        std::memcpy(words, cascade.transform, sizeof(words));
+        char hex[9];
+        for (uint32_t w = 0; w < 16u; ++w) {
+            std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(words[w]));
+            line.push_back(' ');
+            line += hex;
+        }
+        Msg("%s", line.c_str());
+    }
+}
+
 inline void commit(
     CRender& renderer,
     bool pip,
@@ -1286,7 +1337,8 @@ inline void commit(
     uint32_t width,
     uint32_t height,
     const float viewProjection[16],
-    int64_t sector) {
+    int64_t sector,
+    SunInput* sunShadow = nullptr) {
     initOnce();
     State& s = state();
     const bool wasOpen = s.open;
@@ -1487,6 +1539,43 @@ inline void commit(
         }
         lighting = true;
     }
+    // N7 M2 sun (D): the R4-harvested static shadow stream joins the view
+    // here, after lighting (its generation must track the lighting one, with
+    // an active adapted sun) and before any dispatch. Presence is required
+    // exactly when the sun arm is live for this playback frame; the stream
+    // validates against the live catalog and the live texture image count.
+    // Any failure poisons and returns before enqueue; the caller still runs
+    // its existing cleanup.
+    const bool sunArmed = level_lighting_bridge::sunArmed(play);
+    if (sunArmed && (sunShadow == nullptr || !sunShadow->stream.active)) {
+        fail("shadow_stream_inactive");
+        return;
+    }
+    if (sunArmed != (sunShadow != nullptr)) {
+        fail("shadow_presence_mismatch");
+        return;
+    }
+    uint32_t sunPending[3] = {};
+    if (sunArmed) {
+        if (sunShadow->stream.active &&
+            (!view.deferred || !view.lighting.active || view.lighting.sunActive != 1u ||
+                view.play == level_live::kUnavailablePlay ||
+                sunShadow->stream.generation != view.lighting.generation)) {
+            fail("shadow_generation_mismatch");
+            return;
+        }
+        const uint32_t imageCount = static_cast<uint32_t>(level_texture::instance().names.size());
+        if (!level_shadow::validate(sunShadow->stream, level_catalog::instance(), imageCount)) {
+            fail("shadow_validation_failed");
+            return;
+        }
+        sunPending[0] = sunShadow->pending[0];
+        sunPending[1] = sunShadow->pending[1];
+        sunPending[2] = sunShadow->pending[2];
+        view.shadows = std::move(sunShadow->stream);
+    }
+
+
 
     // N7 M1 weather (D): after the lighting prepare, deferred views only
     // (main and PiP; never boot, legacy or R4). The CPU packet comes from the
@@ -1608,6 +1697,9 @@ inline void commit(
             return;
         }
     }
+
+    if (sunArmed && view.shadows.active)
+        logSunAccepted(view.frame, view.play, view.pip, view.shadows, sunPending);
 
     const std::string line = level_live::formatViewLine(
         view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,

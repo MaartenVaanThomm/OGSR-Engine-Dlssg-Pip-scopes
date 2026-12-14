@@ -80,6 +80,14 @@
 // The input mode alone never changes GPU shading; the gated graphics pass is
 // a separate later milestone.
 //
+// N7 M2 sun shadow arm (-level_sun, exact argv switch, D): on top of an
+// accepted -level_deferred request the exact case-sensitive -level_sun
+// switch arms the R4 static shadow caster harvest for this run. A duplicate
+// switch or a request without -level_deferred fails loudly with one
+// LEVELLIGHT error row exactly like the input and deferred modes; without
+// the switch every earlier mode stays byte identical. The harvest itself
+// lives in level_shadow_bridge.h; this file only owns the arm.
+//
 // N7 M1 deferred arm (-level_deferred, exact argv switch): on top of an
 // accepted -level_light_inputs request the exact case-sensitive -level_deferred
 // switch arms deferred lighting for this run. It is native only: the request
@@ -129,6 +137,7 @@ struct State
     bool parsed = false;
     bool enabled = false; // exact -level_light_inputs on a valid -level_hands mode
     bool deferred = false; // exact -level_deferred armed on the native input mode
+    bool sun = false;      // exact -level_sun armed on the deferred mode (N7 M2 D)
     bool failed = false;
     bool native = false;  // -level_live + -level_live_no_import
     bool control = false; // -level_live_control + -level_opaque_control
@@ -183,6 +192,7 @@ inline void initOnce()
 
     bool sawLight = false;
     bool sawDeferred = false;
+    bool sawSun = false;
     bool sawHands = false;
     bool sawLive = false;
     bool sawLiveControl = false;
@@ -190,6 +200,7 @@ inline void initOnce()
     bool sawNoImport = false;
     bool duplicate = false;
     bool duplicateDeferred = false;
+    bool duplicateSun = false;
     // Full scan: never stop at the first duplicate, the remaining tokens still
     // have to be seen so the whole request is judged at once.
     for (int i = 1; i < argc; ++i)
@@ -206,6 +217,12 @@ inline void initOnce()
                 duplicateDeferred = true;
             sawDeferred = true;
         }
+        else if (std::wcscmp(argv[i], L"-level_sun") == 0)
+        {
+            if (sawSun)
+                duplicateSun = true;
+            sawSun = true;
+        }
         else if (std::wcscmp(argv[i], L"-level_hands") == 0)
             sawHands = true;
         else if (std::wcscmp(argv[i], L"-level_live") == 0)
@@ -219,8 +236,8 @@ inline void initOnce()
     }
     LocalFree(argv);
 
-    if (!sawLight && !sawDeferred)
-        return; // Neither requested: silent, every other mode is untouched.
+    if (!sawLight && !sawDeferred && !sawSun)
+        return; // None requested: silent, every other mode is untouched.
     if (duplicate)
     {
         fail("duplicate_level_light_inputs_switch");
@@ -229,6 +246,19 @@ inline void initOnce()
     if (duplicateDeferred)
     {
         fail("duplicate_level_deferred_switch");
+        return;
+    }
+    if (duplicateSun)
+    {
+        fail("duplicate_level_sun_switch");
+        return;
+    }
+    // The sun arm is meaningless without the deferred arm: reject loudly
+    // instead of silently ignoring it, even though no older flag was
+    // requested and the unarmed parse would otherwise stay silent.
+    if (sawSun && !sawDeferred)
+    {
+        fail("level_sun_requires_level_deferred");
         return;
     }
     // The deferred arm is meaningless without the input mode: reject loudly
@@ -296,6 +326,7 @@ inline void initOnce()
     }
 
     s.deferred = sawDeferred;
+    s.sun = sawSun;
     s.enabled = true;
 }
 
@@ -319,6 +350,27 @@ inline bool active()
 inline bool failed()
 {
     return state().failed;
+}
+
+// N7 M2 sun arm (D): accepted only on top of the deferred arm. Silent when
+// absent, loud on duplicate or without -level_deferred (see initOnce).
+inline bool sun()
+{
+    if (!state().parsed)
+        initOnce();
+    return state().sun;
+}
+
+// True when this playback frame must carry the harvested shadow stream:
+// the sun arm is accepted, lighting is active and deferred, and the play id
+// is real. Mirrors the live adapter's shadowGate minus the sunActive word,
+// which only the lighting prepare can fill.
+inline bool sunArmed(uint32_t play)
+{
+    if (!state().parsed)
+        initOnce();
+    const State& s = state();
+    return s.sun && s.enabled && !s.failed && s.deferred && play != level_live::kUnavailablePlay;
 }
 
 // True from beginLightView until prepare, cancel, failure or unload: this

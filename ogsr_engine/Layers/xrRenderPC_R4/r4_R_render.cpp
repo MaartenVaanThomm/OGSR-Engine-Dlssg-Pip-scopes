@@ -6,6 +6,7 @@
 #include "level_rigid_bridge.h"
 #include "level_hands_bridge.h" // N6 M3 first-person hand producer entry
 #include "level_lighting_bridge.h" // N7 M1 lighting input producer entry
+#include "level_shadow_bridge.h" // N7 M2 sun shadow caster producer entry
 #include "r4_rigid_issue.h" // N6 M1 independent R4 issue observer hooks
 #include "../xrRenderDX10/level_live_mode.h"
 #include <cstring>
@@ -366,6 +367,25 @@ void CRender::Render()
         if (!m_bRenderingPipScope)
             level_hands_bridge::onMainDynamicEnd(dsgraph, false);
 
+        // N7 M2 sun (D): armed playback views harvest the real static shadow
+        // casters once per view from the genuine sun cascade graphs (init and
+        // calculate only, never run/sync/render/flush). Unarmed runs skip
+        // this; a poisoned harvest passes null so commit fails the presence
+        // check and skips enqueue, with the cleanup below still running.
+        level_live_bridge::SunInput sunInput{};
+        level_live_bridge::SunInput* sunArg = nullptr;
+        {
+            const int sunPlayIdx = ImmersionReplay::PlayFrameIndex();
+            const uint32_t sunPlay =
+                sunPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(sunPlayIdx);
+            if (level_lighting_bridge::sunArmed(sunPlay))
+            {
+                sunArg = &sunInput;
+                if (!level_shadow_bridge::harvest(*this, r_sun, m_bRenderingPipScope, Device.dwFrame, sunPlay, sunInput))
+                    sunArg = nullptr;
+            }
+        }
+
         float liveVp[16];
         static_assert(sizeof(liveVp) == sizeof(Device.mFullTransform), "live VP must copy the full camera matrix");
         std::memcpy(liveVp, &Device.mFullTransform, sizeof(liveVp));
@@ -373,7 +393,7 @@ void CRender::Render()
             ? level_live::kUnknownSector
             : static_cast<int64_t>(last_sector_id);
         level_live_bridge::commit(*this, m_bRenderingPipScope, Device.dwFrame,
-            Target->GetRenderWidth(), Target->GetRenderHeight(), liveVp, liveSector);
+            Target->GetRenderWidth(), Target->GetRenderHeight(), liveVp, liveSector, sunArg);
         // A live view that bailed before handing the stream over leaves the
         // rigid request closed here; a producer failure keeps it so commit
         // above failed instead of publishing a static-only view.
