@@ -169,25 +169,27 @@ public:
             {
                 if (!level_model_surface::validateBinding(
                         view.modelSurface.rigid[i], false,
-                        view.rigid.draws[i].vertices, false))
+                        view.rigid.draws[i].vb.size(), false))
                 {
                     return poison(E_INVALIDARG);
                 }
             }
             for (std::size_t i = 0; i < view.modelSurface.skin.size(); ++i)
             {
-                if (!level_model_surface::validateBinding(
+                if (view.skin.draws[i].geometry == nullptr ||
+                    !level_model_surface::validateBinding(
                         view.modelSurface.skin[i], false,
-                        view.skin.draws[i].vertices, false))
+                        view.skin.draws[i].geometry->vb.size(), false))
                 {
                     return poison(E_INVALIDARG);
                 }
             }
             for (std::size_t i = 0; i < view.modelSurface.hands.size(); ++i)
             {
-                if (!level_model_surface::validateBinding(
+                if (view.hands.draws[i].geometry == nullptr ||
+                    !level_model_surface::validateBinding(
                         view.modelSurface.hands[i], true,
-                        view.hands.draws[i].vertices, false))
+                        view.hands.draws[i].geometry->vb.size(), false))
                 {
                     return poison(E_INVALIDARG);
                 }
