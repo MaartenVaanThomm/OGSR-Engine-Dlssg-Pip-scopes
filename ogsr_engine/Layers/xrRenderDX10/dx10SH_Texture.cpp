@@ -231,19 +231,19 @@ void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
         // R_CHK(T2D->LockRect(0,&R,&rect,0));
 
         R_CHK(HW.get_context(cmd_list.context_id)->Map(T2D, 0, D3D_MAP_WRITE_DISCARD, 0, &mapData));
-        // Write-only map: the actual pitch may exceed the tight row size, only a
-        // pitch smaller than one row is unsafe. This guard must hold in release
-        // builds (VERIFY alone disappears there), so check explicitly and Unmap
-        // before failing.
-        const size_t rowBytes = size_t(_w) * 4;
-        if (size_t(mapData.RowPitch) < rowBytes)
-        {
-            HW.get_context(cmd_list.context_id)->Unmap(T2D, 0);
-            FATAL("LEVELUI error movie_pitch name=%s", cName.c_str());
-        }
         bool movieSnapshotFailed = false;
         if (level_ui_tap::collecting())
         {
+            // Write-only map: the actual pitch may exceed the tight row size, only a
+            // pitch smaller than one row is unsafe. This guard must hold in release
+            // builds (VERIFY alone disappears there), so check explicitly and Unmap
+            // before failing.
+            const size_t rowBytes = size_t(_w) * 4;
+            if (size_t(mapData.RowPitch) < rowBytes)
+            {
+                HW.get_context(cmd_list.context_id)->Unmap(T2D, 0);
+                FATAL("LEVELUI error movie_pitch name=%s", cName.c_str());
+            }
             // N6 M4 G: the atlas is the allocated Width(false) x Height(false)
             // pow2 ceil frame; the decoder writes only Height(true) padded
             // rows. Decode once into owned zero-initialized CPU staging (one
@@ -276,6 +276,7 @@ void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
         }
         else
         {
+            R_ASSERT(mapData.RowPitch == int(_w * 4));
             int _pos = 0;
             pTheora->DecompressFrame((u32*)mapData.pData, _w - pTheora->Width(true), _pos);
             VERIFY(u32(_pos) == pTheora->Height(true) * _w);

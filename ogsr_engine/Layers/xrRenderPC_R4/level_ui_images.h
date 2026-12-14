@@ -84,6 +84,34 @@ inline bool decodeDdsBaseMip(const uint8_t* data, size_t size, level_ui::Image& 
         return false;
     if (static_cast<uint64_t>(meta.width) * meta.height * 4 > maxImageBytes)
         return false;
+    // Input footprint guard BEFORE LoadFromDDSMemory: an invalid mip count or
+    // multibyte source format can make DirectXTex allocate far beyond the
+    // width*height*4 output cap above. Sum the per-mip slice pitches via
+    // ComputePitch, bounded to the realistic mip count of the dimensions
+    // (mipLevels beyond floor(log2(max(width,height)))+1 are invalid), with
+    // overflow guards, and reject cumulative source above 128 MiB.
+    const size_t maxDim = meta.width > meta.height ? meta.width : meta.height;
+    size_t maxMips = 1;
+    while ((size_t(1) << maxMips) <= maxDim)
+        ++maxMips;
+    if (meta.mipLevels > maxMips)
+        return false;
+    uint64_t sourceBytes = 0;
+    for (size_t mip = 0; mip < meta.mipLevels; ++mip)
+    {
+        size_t mipWidth = meta.width >> mip;
+        size_t mipHeight = meta.height >> mip;
+        if (mipWidth == 0)
+            mipWidth = 1;
+        if (mipHeight == 0)
+            mipHeight = 1;
+        size_t rowPitch = 0, slicePitch = 0;
+        if (FAILED(DirectX::ComputePitch(meta.format, mipWidth, mipHeight, rowPitch, slicePitch)))
+            return false;
+        if (slicePitch > maxImageBytes - sourceBytes)
+            return false;
+        sourceBytes += slicePitch;
+    }
 
     DirectX::ScratchImage scratch{};
     hr = DirectX::LoadFromDDSMemory(data, size, DirectX::DDS_FLAGS_PERMISSIVE, &meta, scratch);
