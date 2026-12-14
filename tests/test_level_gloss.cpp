@@ -562,3 +562,260 @@ TEST(LevelGloss, ValidateSurfacePinsUnsetNormalOffFoliage)
         CHECK(!level_gloss::validateSurface(b, 1000000));
     }
 }
+
+// Detail-gloss tests for validateDetail() and flatDetail(): the new Binding
+// fields default to unset, the legacy validate()/validateSurface() never
+// look at them, DetailBump needs both detail ids in range with zero scale,
+// Flat takes the plain or the detail form, every other mode (including
+// Detail, whose real detail already lives in images[1]) needs both ids
+// unset with zero scale, and flatDetail() matches exactly the two detail
+// Flat PS names. Boundary ids and negative/nonfinite scales included.
+
+// Tests by Muse Spark (Meta, T3 Code).
+
+TEST(LevelGloss, DetailFieldsDefaultToUnset)
+{
+    const Binding b{};
+    CHECK_EQ(b.detailImage, unused);
+    CHECK_EQ(b.detailCorrection, unused);
+    CHECK_EQ(b.flatDetailScale, 0.f);
+}
+
+TEST(LevelGloss, LegacyValidatorsIgnoreDetailFields)
+{
+    // validate() and validateSurface() are unchanged: detail fields never
+    // change their verdict on any mode.
+    Binding bump = ValidBinding(Mode::Bump);
+    CHECK(level_gloss::validate(bump, MinimalImageCount(Mode::Bump)));
+    bump.detailImage = 0u;
+    bump.detailCorrection = 1u;
+    bump.flatDetailScale = 2.5f;
+    CHECK(level_gloss::validate(bump, MinimalImageCount(Mode::Bump)));
+    CHECK(level_gloss::validateSurface(bump, MinimalImageCount(Mode::Bump)));
+
+    Binding foliage = ValidBinding(Mode::Foliage);
+    foliage.foliageNormal = 0u;
+    CHECK(level_gloss::validateSurface(foliage, 1));
+    foliage.detailImage = 0u;
+    foliage.flatDetailScale = 1.f;
+    CHECK(level_gloss::validate(foliage, 1));
+    CHECK(level_gloss::validateSurface(foliage, 1));
+}
+
+TEST(LevelGloss, FlatDetailMatcherIsExact)
+{
+    CHECK(level_gloss::flatDetail("deffer_base_flat_d"));
+    CHECK(level_gloss::flatDetail("deffer_base_lmh_flat_d"));
+
+    // Near misses: plain Flat names, other families, case, padding, suffix.
+    constexpr const char* kMisses[] = {
+        "",
+        "deffer_base_flat",
+        "deffer_base_lmh_flat",
+        "deffer_base_aref_flat",
+        "deffer_base_flat_dd",
+        "deffer_base_flat_d ",
+        " deffer_base_flat_d",
+        "DEFFER_BASE_FLAT_D",
+        "Deffer_Base_Flat_D",
+        "deffer_base_lmh_flat_dd",
+        "deffer_base_flat_d-hq",
+        "deffer_base_flat_d.ps",
+        "deffer_base_lmh_flat",
+        "deffer_impl_flat_d",
+        "deffer_base_bump_d-hq",
+    };
+    for (const char* ps : kMisses)
+        CHECK(!level_gloss::flatDetail(ps));
+}
+
+TEST(LevelGloss, ValidateDetailAcceptsDetailBump)
+{
+    Binding b = ValidBinding(Mode::DetailBump);
+    b.detailImage = 3u;
+    b.detailCorrection = 5u;
+    CHECK(level_gloss::validateDetail(b, 6));
+    CHECK(level_gloss::validateDetail(b, 1000000));
+
+    // Boundary: exactly one past the largest id is the accepted count.
+    b.detailImage = 6u;
+    b.detailCorrection = 2u;
+    CHECK(level_gloss::validateDetail(b, 7));
+    CHECK(!level_gloss::validateDetail(b, 6));
+
+    // No duplicate-id restriction: both detail ids may reuse each other and
+    // any gloss image id.
+    b = ValidBinding(Mode::DetailBump);
+    b.detailImage = b.detailCorrection = b.images[0];
+    CHECK(level_gloss::validateDetail(b, MinimalImageCount(Mode::DetailBump)));
+}
+
+TEST(LevelGloss, ValidateDetailRejectsBadDetailBump)
+{
+    // Either id unset fails, even with a huge image count.
+    Binding b = ValidBinding(Mode::DetailBump);
+    CHECK(!level_gloss::validateDetail(b, 1000000));
+    b.detailImage = 0u;
+    CHECK(!level_gloss::validateDetail(b, 1000000));
+    b = ValidBinding(Mode::DetailBump);
+    b.detailCorrection = 0u;
+    CHECK(!level_gloss::validateDetail(b, 1000000));
+
+    // Out-of-range ids fail.
+    b = ValidBinding(Mode::DetailBump);
+    b.detailImage = 2u;
+    b.detailCorrection = 1u;
+    CHECK(!level_gloss::validateDetail(b, 2));
+
+    // A nonzero scale fails on DetailBump, nonfinite included.
+    b = ValidBinding(Mode::DetailBump);
+    b.detailImage = 0u;
+    b.detailCorrection = 1u;
+    const float badScales[] = {1.f, -1.f, 0.5f,
+                               std::nextafterf(0.f, 1.f),
+                               std::numeric_limits<float>::quiet_NaN(),
+                               std::numeric_limits<float>::infinity(),
+                               -std::numeric_limits<float>::infinity()};
+    for (float scale : badScales)
+    {
+        b.flatDetailScale = scale;
+        CHECK(!level_gloss::validateDetail(b, 2));
+    }
+
+    // A gloss-invalid or surface-invalid DetailBump never passes either.
+    b = ValidBinding(Mode::DetailBump);
+    b.detailImage = 0u;
+    b.detailCorrection = 1u;
+    b.scale = 0.f;
+    CHECK(!level_gloss::validateDetail(b, 2));
+    b = ValidBinding(Mode::DetailBump);
+    b.detailImage = 0u;
+    b.detailCorrection = 1u;
+    b.foliageNormal = 0u;
+    CHECK(!level_gloss::validateDetail(b, 2));
+}
+
+TEST(LevelGloss, ValidateDetailAcceptsPlainAndDetailFlat)
+{
+    // Plain Flat: both ids unset, zero scale, even with no images at all.
+    Binding b = ValidBinding(Mode::Flat);
+    CHECK(level_gloss::validateDetail(b, 0));
+    CHECK(level_gloss::validateDetail(b, 1000000));
+
+    // Detail Flat: real detailImage with a finite positive scale.
+    b = ValidBinding(Mode::Flat);
+    b.detailImage = 0u;
+    b.flatDetailScale = 2.f;
+    CHECK(level_gloss::validateDetail(b, 1));
+    CHECK(level_gloss::validateDetail(b, 1000000));
+
+    // Boundary: exactly one past the detailImage id is the accepted count.
+    b.detailImage = 6u;
+    CHECK(level_gloss::validateDetail(b, 7));
+    CHECK(!level_gloss::validateDetail(b, 6));
+    CHECK(!level_gloss::validateDetail(b, 0));
+
+    // The smallest positive scale is accepted.
+    b = ValidBinding(Mode::Flat);
+    b.detailImage = 0u;
+    b.flatDetailScale = std::nextafterf(0.f, 1.f);
+    CHECK(level_gloss::validateDetail(b, 1));
+}
+
+TEST(LevelGloss, ValidateDetailRejectsBadFlat)
+{
+    // Detail correction is never used on Flat, in either form.
+    Binding b = ValidBinding(Mode::Flat);
+    b.detailCorrection = 0u;
+    CHECK(!level_gloss::validateDetail(b, 1000000));
+    b = ValidBinding(Mode::Flat);
+    b.detailImage = 0u;
+    b.flatDetailScale = 2.f;
+    b.detailCorrection = 0u;
+    CHECK(!level_gloss::validateDetail(b, 1000000));
+
+    // Unset detailImage with a nonzero scale is neither plain nor detail.
+    b = ValidBinding(Mode::Flat);
+    b.flatDetailScale = 2.f;
+    CHECK(!level_gloss::validateDetail(b, 1000000));
+
+    // Zero, negative and nonfinite scales fail the detail form.
+    const float badScales[] = {0.f, -1.f, -1e-30f,
+                               std::nextafterf(0.f, -1.f),
+                               std::numeric_limits<float>::quiet_NaN(),
+                               std::numeric_limits<float>::infinity(),
+                               -std::numeric_limits<float>::infinity()};
+    for (float scale : badScales)
+    {
+        b = ValidBinding(Mode::Flat);
+        b.detailImage = 0u;
+        b.flatDetailScale = scale;
+        CHECK(!level_gloss::validateDetail(b, 1));
+    }
+
+    // A gloss-invalid Flat never passes either.
+    b = ValidBinding(Mode::Flat);
+    b.scale = 2.f;
+    CHECK(!level_gloss::validate(b, 0));
+    CHECK(!level_gloss::validateDetail(b, 0));
+}
+
+TEST(LevelGloss, ValidateDetailPinsUnsetDetailOffOtherModes)
+{
+    // Detail (mode 4) keeps its real detail in images[1]: the new fields
+    // must stay unset even on a gloss-valid binding.
+    Binding b = ValidBinding(Mode::Detail);
+    CHECK(level_gloss::validateDetail(b, MinimalImageCount(Mode::Detail)));
+    b.detailImage = 0u;
+    CHECK(!level_gloss::validateDetail(b, MinimalImageCount(Mode::Detail)));
+    b = ValidBinding(Mode::Detail);
+    b.detailCorrection = 0u;
+    CHECK(!level_gloss::validateDetail(b, MinimalImageCount(Mode::Detail)));
+    b = ValidBinding(Mode::Detail);
+    b.flatDetailScale = 2.f;
+    CHECK(!level_gloss::validateDetail(b, MinimalImageCount(Mode::Detail)));
+
+    // Every remaining mode needs both ids unset with zero scale.
+    const Mode others[] = {Mode::Foliage, Mode::Bump, Mode::Terrain, Mode::TerrainFlat};
+    for (Mode mode : others)
+    {
+        const std::size_t count = MinimalImageCount(mode);
+        Binding ok = ValidBinding(mode);
+        if (mode == Mode::Foliage)
+            ok.foliageNormal = 0u;
+        CHECK(level_gloss::validateDetail(ok, count == 0 ? 1 : count));
+        ok.detailImage = 0u;
+        CHECK(!level_gloss::validateDetail(ok, count == 0 ? 1 : count));
+        ok = ValidBinding(mode);
+        if (mode == Mode::Foliage)
+            ok.foliageNormal = 0u;
+        ok.detailCorrection = 0u;
+        CHECK(!level_gloss::validateDetail(ok, count == 0 ? 1 : count));
+        ok = ValidBinding(mode);
+        if (mode == Mode::Foliage)
+            ok.foliageNormal = 0u;
+        ok.flatDetailScale = 1.f;
+        CHECK(!level_gloss::validateDetail(ok, count == 0 ? 1 : count));
+    }
+
+    // Unknown modes fail: validateSurface already rejects them.
+    Binding unknown = ValidBinding(Mode::Bump);
+    unknown.mode = static_cast<Mode>(0u);
+    CHECK(!level_gloss::validateDetail(unknown, 4));
+}
+
+TEST(LevelGloss, ValidateDetailGatesOnSurfaceValidation)
+{
+    // Foliage without its surface normal fails even with clean detail fields.
+    Binding b = ValidBinding(Mode::Foliage);
+    CHECK(level_gloss::validate(b, MinimalImageCount(Mode::Foliage)));
+    CHECK(!level_gloss::validateDetail(b, MinimalImageCount(Mode::Foliage)));
+    b.foliageNormal = 0u;
+    CHECK(level_gloss::validateDetail(b, 1));
+
+    // A gloss-invalid Detail binding fails through the surface gate.
+    b = ValidBinding(Mode::Detail);
+    b.images[1] = unused;
+    CHECK(!level_gloss::validate(b, MinimalImageCount(Mode::Detail)));
+    CHECK(!level_gloss::validateDetail(b, MinimalImageCount(Mode::Detail)));
+}
