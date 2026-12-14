@@ -30,9 +30,13 @@ inline constexpr uint32_t unused = 0xffffffffu;
 // z/w weights on Foliage. foliageNormal carries the resolved catalog image
 // id of the Foliage surface-normal texture (pixel stage 1 of the same pass,
 // looked up at bind time only): a real image id below the image count on
-// Foliage, exactly the unused sentinel on every other mode. Reused images
-// across slots stay allowed.
-struct Binding { Mode mode{}; uint32_t images[4]{unused, unused, unused, unused}; float scale = 1.f; float dry = 0.f; float wet = 0.f; uint32_t foliageNormal = unused; };
+// Foliage, exactly the unused sentinel on every other mode. detailImage
+// carries the resolved detail catalog image id (pixel stage 3 on DetailBump,
+// pixel stage 1 on detail Flat) and detailCorrection the second detail id
+// (pixel stage 5 on DetailBump only); flatDetailScale carries the real
+// stage-0 m_detail_scale on detail Flat. Reused images across slots stay
+// allowed.
+struct Binding { Mode mode{}; uint32_t images[4]{unused, unused, unused, unused}; float scale = 1.f; float dry = 0.f; float wet = 0.f; uint32_t foliageNormal = unused; uint32_t detailImage = unused; uint32_t detailCorrection = unused; float flatDetailScale = 0.f; };
 
 // The gloss mode of one deferred PS variant name. The exact supported set
 // is matched as the entire name including suffix, case sensitively, with no
@@ -184,6 +188,49 @@ inline bool validateSurface(const Binding& binding, std::size_t imageCount) {
         return false;
     }
     return true;
+}
+
+// Detail validation on top of validateSurface: validate() and
+// validateSurface() above are unchanged and never look at detailImage,
+// detailCorrection or flatDetailScale. DetailBump (mode 5) requires both
+// detailImage and detailCorrection to be real image ids strictly below
+// imageCount with flatDetailScale exactly 0; either id may reuse any other
+// id. Flat (mode 1) accepts either the plain form (both ids unused, scale
+// exactly 0) or the detail form (detailImage real and below imageCount with
+// a finite positive flatDetailScale, detailCorrection unused). Every other
+// mode, including Detail (mode 4, whose real detail already lives in
+// images[1]), requires both ids unused and flatDetailScale exactly 0.
+inline bool validateDetail(const Binding& binding, std::size_t imageCount) {
+    if (!validateSurface(binding, imageCount))
+        return false;
+    switch (binding.mode) {
+    case Mode::DetailBump:
+        if (binding.detailImage == unused ||
+            static_cast<size_t>(binding.detailImage) >= imageCount)
+            return false;
+        if (binding.detailCorrection == unused ||
+            static_cast<size_t>(binding.detailCorrection) >= imageCount)
+            return false;
+        return binding.flatDetailScale == 0.f;
+    case Mode::Flat:
+        if (binding.detailCorrection != unused)
+            return false;
+        if (binding.detailImage == unused)
+            return binding.flatDetailScale == 0.f;
+        if (static_cast<size_t>(binding.detailImage) >= imageCount)
+            return false;
+        return std::isfinite(binding.flatDetailScale) && binding.flatDetailScale > 0.f;
+    default:
+        return binding.detailImage == unused &&
+               binding.detailCorrection == unused &&
+               binding.flatDetailScale == 0.f;
+    }
+}
+
+// True exactly for the two detail Flat PS variant names: deffer_base_flat_d
+// and deffer_base_lmh_flat_d. Whole-name, case-sensitive, no partial match.
+inline bool flatDetail(std::string_view ps) {
+    return ps == "deffer_base_flat_d" || ps == "deffer_base_lmh_flat_d";
 }
 
 } // namespace level_gloss
