@@ -19,6 +19,12 @@
 // filled by the producer and validated by level_hands.h (included separately
 // by consumers), so again every earlier mode keeps its exact previous bytes.
 // Hands fields by MiMo-V2.6-Pro (Xiaomi, T3 Code).
+// N7 M1 adds the per-view lighting input stream: level_lighting::Stream
+// lighting{} appended at the end of View after handsProjection, filled by the
+// producer from the actual R4 light_Package candidates and validated/hashed
+// by level_lighting.h, so again every earlier mode keeps its exact previous
+// bytes. The original Atmosphere member stays exactly as it was.
+// Lighting stream by Qwen3.8-Max (OpenAI, T3 Code).
 
 #include <cmath>
 #include <cstdint>
@@ -26,6 +32,7 @@
 #include <vector>
 
 #include "level_catalog.h"
+#include "level_lighting.h"
 #include "level_rigid.h"
 #include "level_skin.h"
 
@@ -45,7 +52,7 @@ struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> inst
 // fog[3] fogFar sun[3] direction[3] ambient[3].
 struct Atmosphere { float sky[3]{}; float fogNear=0; float fog[3]{}; float fogFar=0; float sun[3]{}; float padSun=0; float direction[3]{}; float padDirection=0; float ambient[3]{}; float padAmbient=0; };
 static_assert(sizeof(Atmosphere) == 80, "level_view::Atmosphere must be 80 bytes");
-struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; };
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; };
 
 constexpr uint32_t kMaxRenderWidth = 16384u;
 constexpr uint32_t kMaxRenderHeight = 16384u;
