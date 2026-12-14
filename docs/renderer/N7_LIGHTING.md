@@ -147,3 +147,16 @@ The [input controls](evidence/2026-12-14-n7-input-controls.json) measure two sep
 A [private comparison](evidence/2026-12-14-n7-sun-isolation.json) restored only the [sun update](../../ogsr_engine/Layers/xrRender/Light_DB.cpp) in the native first-person run with lighting collection disabled. The Muse Spark 1.3 probe added two lines after the normal lighting hook in [CalculateInternal](../../ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp) at `669738fa1`. No candidate export or lighting receipts ran. The executable, input profile and prefetch list were restored after the replay. All 2,947 presents retired and no targets remained at unload.
 
 The route, all tracked world markers including loading and every one of the 142 sampled files matched the run with collection enabled. Against the disabled control, the probe reproduced all 35 file differences and the same 769 rigid rows, 754 rigid keys and 1,768 skin rows changed. Updating the adapted sun was sufficient to reproduce the pose changes on this route. This experiment does not isolate a particular ray or bone callback. Retain the sun update on both sides of lighting comparisons and keep the N6 rollback separate.
+
+## Local light response on foliage
+
+The [normal comparison](evidence/2026-12-14-n7-flora.json) holds R4 geometry fixed. At each foreground pixel of capture `pc`, reconstruct the view position from pixel centre, manifest jitter, projection and half-float depth. Decode the octahedral normal and material code. Use the ordered `lb12` candidates with the range, cone and cube-face tests from the [first deferred shader](../../ogsr_engine/Include/level_deferred_shader.h) at `4fbbf522b`. Calculate local diffuse in double precision before applying albedo, shadows or half rounding. Predict a response if any channel is positive. Count an observation if any R4 accumulator RGB channel changes across the local light pass.
+
+Of 18,594,239 foreground pixels, 46,319 fell inside an effective light radius and 16,559 changed in R4. Play 1775 had no pixels within range. The second calculation changed only the local lighting normal for material values within 0.05 of 0.15, following the original foliage rule.
+
+| Local normal | Predicted and observed | Observed only | Predicted only |
+| --- | ---: | ---: | ---: |
+| Decoded geometry | 11,614 | 4,945 | 6,192 |
+| Toward the light on foliage | 16,559 | 0 | 9,278 |
+
+All 4,945 misses had material code 3, which decodes to approximately 0.129. Facing the light recovered every observed response and added 3,086 extra predictions. This identifies a material-dependent input for the native path. It leaves the excess coverage and intensity differences open. A native comparison needs the actual material channel, light visibility and surface response. No threshold was changed.

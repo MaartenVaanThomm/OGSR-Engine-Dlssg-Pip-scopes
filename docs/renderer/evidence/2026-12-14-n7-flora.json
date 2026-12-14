@@ -1,0 +1,212 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "status": "Offline model diagnostic. No native image or parity claim.",
+  "geometry": "R4 pc, position and stencil in 2026-12-14-n7-light-coverage.json. Use manifest jitter and pixel centres.",
+  "lighting": "Native lb12 candidate packets at 669738fa1. SHA-256 over little-endian uint32 words, including header. Same replay as pc.",
+  "observed": "Any numeric RGB change between the prelocal and accum half-float planes at foreground pixels.",
+  "prediction": "Any positive local diffuse channel in double precision before albedo, shadows and half rounding. Two variants differ only in the use of the direction to the light as the normal for material values within 0.05 of 0.15.",
+  "metrics": {
+    "hit": "predicted and observed",
+    "miss": "observed only",
+    "extra": "predicted only",
+    "missCodes": "5-bit material code histogram of misses"
+  },
+  "total": {
+    "foreground": 18594239,
+    "inRange": 46319,
+    "changedRGB": 16559,
+    "geometryNormal": {
+      "hit": 11614,
+      "miss": 4945,
+      "extra": 6192
+    },
+    "lightFacingFlora": {
+      "hit": 16559,
+      "miss": 0,
+      "extra": 9278
+    }
+  },
+  "views": [
+    {
+      "play": 80,
+      "view": "main",
+      "foreground": 3513681,
+      "jitter_ndc": [
+        -9.76562515e-05,
+        0.000385802443
+      ],
+      "inRange": 10136,
+      "changedRGB": 3653,
+      "geometryNormal": {
+        "hit": 2404,
+        "extra": 1535,
+        "miss": 1249,
+        "missCodes": {
+          "3": 1249
+        }
+      },
+      "lightFacingFlora": {
+        "hit": 3653,
+        "extra": 2033,
+        "miss": 0,
+        "missCodes": {}
+      },
+      "packetSha256": "653786d288ea34d2041014c267ee5f43e701d43f63bb16d2f9c0b4abfd39e872"
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "foreground": 508254,
+      "jitter_ndc": [
+        0,
+        0
+      ],
+      "inRange": 7526,
+      "changedRGB": 1791,
+      "geometryNormal": {
+        "hit": 1733,
+        "extra": 1046,
+        "miss": 58,
+        "missCodes": {
+          "3": 58
+        }
+      },
+      "lightFacingFlora": {
+        "hit": 1791,
+        "extra": 1864,
+        "miss": 0,
+        "missCodes": {}
+      },
+      "packetSha256": "70b1949de2f6861be428f687e96c041c6dc24ce2ff96cd0ebc1e1286958df617"
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "foreground": 3511748,
+      "jitter_ndc": [
+        -0.000341796869,
+        -0.000540123554
+      ],
+      "inRange": 6270,
+      "changedRGB": 3319,
+      "geometryNormal": {
+        "hit": 2069,
+        "extra": 548,
+        "miss": 1250,
+        "missCodes": {
+          "3": 1250
+        }
+      },
+      "lightFacingFlora": {
+        "hit": 3319,
+        "extra": 778,
+        "miss": 0,
+        "missCodes": {}
+      },
+      "packetSha256": "d5dc42b0eb81330afffa2caeaf75883f0221ba4593635037291ad5ba24f202c9"
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "foreground": 508254,
+      "jitter_ndc": [
+        0,
+        0
+      ],
+      "inRange": 7533,
+      "changedRGB": 1789,
+      "geometryNormal": {
+        "hit": 1730,
+        "extra": 1050,
+        "miss": 59,
+        "missCodes": {
+          "3": 59
+        }
+      },
+      "lightFacingFlora": {
+        "hit": 1789,
+        "extra": 1873,
+        "miss": 0,
+        "missCodes": {}
+      },
+      "packetSha256": "ad9edd2db10c16aba5815f850fe7507bf39ccc52bfa9ecf13481cf87e3fe6a30"
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "foreground": 3512365,
+      "jitter_ndc": [
+        0,
+        0.000231481463
+      ],
+      "inRange": 6150,
+      "changedRGB": 3288,
+      "geometryNormal": {
+        "hit": 2060,
+        "extra": 544,
+        "miss": 1228,
+        "missCodes": {
+          "3": 1228
+        }
+      },
+      "lightFacingFlora": {
+        "hit": 3288,
+        "extra": 759,
+        "miss": 0,
+        "missCodes": {}
+      },
+      "packetSha256": "495e3f3221b10565e55f3cee918d578333c3c5afe5775a1676b75b9e25bf9339"
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "foreground": 3353537,
+      "jitter_ndc": [
+        -9.76562515e-05,
+        0.000385802443
+      ],
+      "inRange": 8704,
+      "changedRGB": 2719,
+      "geometryNormal": {
+        "hit": 1618,
+        "extra": 1469,
+        "miss": 1101,
+        "missCodes": {
+          "3": 1101
+        }
+      },
+      "lightFacingFlora": {
+        "hit": 2719,
+        "extra": 1971,
+        "miss": 0,
+        "missCodes": {}
+      },
+      "packetSha256": "d24c5761071bb8114c9a11f2a97efe62bb9f46fc5601aee742d634e6337a47e5"
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "foreground": 3686400,
+      "jitter_ndc": [
+        9.76562515e-05,
+        -0.000385802501
+      ],
+      "inRange": 0,
+      "changedRGB": 0,
+      "packetSha256": "2c6cee631976ace07e8870e65741c83094e0e565a4abd6056041a944a910d99e",
+      "geometryNormal": {
+        "hit": 0,
+        "miss": 0,
+        "extra": 0,
+        "missCodes": {}
+      },
+      "lightFacingFlora": {
+        "hit": 0,
+        "miss": 0,
+        "extra": 0,
+        "missCodes": {}
+      }
+    }
+  ]
+}
