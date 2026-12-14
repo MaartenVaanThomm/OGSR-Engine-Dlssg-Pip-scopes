@@ -232,22 +232,31 @@ void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
 
         R_CHK(HW.get_context(cmd_list.context_id)->Map(T2D, 0, D3D_MAP_WRITE_DISCARD, 0, &mapData));
         R_ASSERT(mapData.RowPitch == int(_w * 4));
+        bool movieSnapshotFailed = false;
         if (level_ui_tap::collecting())
         {
-            // N6 M4 G: decode once into owned zero-initialized CPU staging
-            // (one extra sentinel u32; the decoder's optional alpha pass
-            // writes data[++pos] past the nominal padded frame), then copy
-            // forward to the write-only map and snapshot the immutable raw
-            // V U Y A bytes by name. The mapped memory is never read.
+            // N6 M4 G: the atlas is the allocated Width(false) x Height(false)
+            // pow2 ceil frame; the decoder writes only Height(true) padded
+            // rows. Decode once into owned zero-initialized CPU staging (one
+            // extra sentinel u32; the decoder's optional alpha pass writes
+            // data[++pos] past the decoded rows), emit the full padded atlas
+            // with zero-filled trailing rows to Height(false), then copy
+            // forward pitch-correct to the write-only map and snapshot the
+            // immutable raw V U Y A bytes by name. The mapped memory is
+            // never read.
+            const u32 _h = pTheora->Height(false);
             std::vector<uint8_t> vuya;
-            if (!level_ui_images::stageMovieFrame(_w, pTheora->Width(true), pTheora->Height(true),
+            if (!level_ui_images::stageMovieFrame(_w, _h, pTheora->Width(true), pTheora->Height(true),
                     [this](u32* dst, u32 pad, int& pos) { pTheora->DecompressFrame(dst, pad, pos); }, vuya))
             {
                 HW.get_context(cmd_list.context_id)->Unmap(T2D, 0);
                 FATAL("LEVELUI error movie_stage name=%s", cName.c_str());
             }
-            CopyMemory(mapData.pData, vuya.data(), vuya.size());
-            level_ui_images::noteMovieFrame(cName.c_str(), _w, pTheora->Height(true), vuya);
+            const size_t rowBytes = size_t(_w) * 4;
+            for (u32 y = 0; y < _h; ++y)
+                CopyMemory(static_cast<BYTE*>(mapData.pData) + size_t(y) * mapData.RowPitch,
+                    vuya.data() + y * rowBytes, rowBytes);
+            movieSnapshotFailed = !level_ui_images::noteMovieFrame(cName.c_str(), _w, _h, vuya);
         }
         else
         {
@@ -257,6 +266,8 @@ void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
         }
         // R_CHK				(T2D->UnlockRect(0));
         HW.get_context(cmd_list.context_id)->Unmap(T2D, 0);
+        if (movieSnapshotFailed)
+            FATAL("LEVELUI error movie_snapshot name=%s", cName.c_str());
     }
     // CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
     Apply(cmd_list, dwStage);

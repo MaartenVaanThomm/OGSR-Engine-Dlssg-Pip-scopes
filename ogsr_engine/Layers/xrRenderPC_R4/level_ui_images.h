@@ -16,12 +16,15 @@
 //
 // Role::Movie never touches the VFS: it returns the latest sampled video
 // snapshot stored by noteMovieFrame from CTexture::apply_theora (raw V U Y A
-// bytes of the nominal padded frame, one snapshot per name, replaced not
-// accumulated). If the decoder did not update this frame the previous
-// snapshot is reused.
+// bytes of the full allocated atlas Width(false) x Height(false), decoded
+// rows forward plus zero-filled trailing rows to Height(false), one snapshot
+// per name, replaced not accumulated). noteMovieFrame returns bool: false
+// means the frame was dropped loudly by the caller, never a stale snapshot.
+// If the decoder did not update this frame the previous snapshot is reused.
 //
 // State is a shared static inline cache, bounded (max 256 entries and
-// 256 MiB of base data across static and movie images). level_ui_images::
+// 256 MiB of base data combined across static DDS and movie images, no
+// single image above 128 MiB). level_ui_images::
 // clear() drops everything; worker H calls it at DestroyDevice and level
 // unload. No GPU, device, mapping or readback anywhere: this is CPU only.
 // Author: Mistral Large 4 (Mistral Vibe, T3 Code)
@@ -42,6 +45,7 @@ namespace level_ui_images {
 constexpr uint32_t maxDimension = 16384;
 constexpr size_t maxEntries = 256;
 constexpr uint64_t maxBytes = uint64_t(256) * 1024 * 1024;
+constexpr uint64_t maxImageBytes = uint64_t(128) * 1024 * 1024;
 
 struct State {
     std::unordered_map<std::string, std::shared_ptr<const level_ui::Image>> cache;
@@ -69,14 +73,21 @@ inline std::string normalizeName(const std::string& name) {
 // Base-mip DDS decode to tightly packed R8G8B8A8_UNORM, raw channels kept.
 // Same DirectXTex entry point and permissive flags as CRender::texture_load.
 inline bool decodeDdsBaseMip(const uint8_t* data, size_t size, level_ui::Image& out) {
+    // Reject invalid size metadata BEFORE any load/decompress allocation.
     DirectX::TexMetadata meta{};
-    DirectX::ScratchImage scratch{};
-    const HRESULT hr = DirectX::LoadFromDDSMemory(data, size, DirectX::DDS_FLAGS_PERMISSIVE, &meta, scratch);
+    HRESULT hr = DirectX::GetMetadataFromDDSMemory(data, size, DirectX::DDS_FLAGS_PERMISSIVE, &meta);
     if (FAILED(hr))
         return false;
     if (meta.dimension != DirectX::TEX_DIMENSION_TEXTURE2D || meta.arraySize != 1 || meta.depth != 1 ||
         meta.mipLevels == 0 || meta.width == 0 || meta.height == 0 || meta.width > maxDimension ||
         meta.height > maxDimension)
+        return false;
+    if (static_cast<uint64_t>(meta.width) * meta.height * 4 > maxImageBytes)
+        return false;
+
+    DirectX::ScratchImage scratch{};
+    hr = DirectX::LoadFromDDSMemory(data, size, DirectX::DDS_FLAGS_PERMISSIVE, &meta, scratch);
+    if (FAILED(hr))
         return false;
 
     const DirectX::Image* base = scratch.GetImage(0, 0, 0);
@@ -106,6 +117,8 @@ inline bool decodeDdsBaseMip(const uint8_t* data, size_t size, level_ui::Image& 
     out.rgba.resize(rowBytes * rgba->height);
     for (size_t y = 0; y < rgba->height; ++y)
         std::memcpy(out.rgba.data() + y * rowBytes, rgba->pixels + y * rgba->rowPitch, rowBytes);
+    if (out.rgba.size() > maxImageBytes)
+        return false;
     out.hash = level_ui::hashBytes(out.rgba.data(), out.rgba.size());
     return out.hash != 0;
 }
@@ -150,7 +163,7 @@ inline std::shared_ptr<const level_ui::Image> resolve(const std::string& name, l
     if (!ok || image.width != width || image.height != height)
         return nullptr;
 
-    if (s.cache.size() >= maxEntries || s.bytes + image.rgba.size() > maxBytes)
+    if (s.cache.size() + s.movies.size() >= maxEntries || s.bytes + image.rgba.size() > maxBytes)
         return nullptr;
     auto shared = std::make_shared<const level_ui::Image>(std::move(image));
     s.cache.emplace(key, shared);
@@ -159,59 +172,74 @@ inline std::shared_ptr<const level_ui::Image> resolve(const std::string& name, l
 }
 
 // Internal, called only from CTexture::apply_theora (dx10SH_Texture.cpp) when
-// level_ui_tap::collecting(): store the latest raw V U Y A frame for a movie
-// name, replacing any previous snapshot so movie memory never accumulates.
-inline void noteMovieFrame(const std::string& name, uint32_t width, uint32_t height,
+// level_ui_tap::collecting(): store the latest raw V U Y A atlas (padded
+// width x padded height) for a movie name, replacing any previous snapshot
+// so movie memory never accumulates. Returns false on any limit violation;
+// the caller fails loudly after unmap instead of reusing a stale snapshot.
+inline bool noteMovieFrame(const std::string& name, uint32_t width, uint32_t height,
     const std::vector<uint8_t>& vuya) {
     if (width == 0 || height == 0 || width > maxDimension || height > maxDimension)
-        return;
+        return false;
     const size_t expected = static_cast<size_t>(width) * height * 4;
-    if (vuya.size() != expected)
-        return;
+    if (vuya.size() != expected || vuya.size() > maxImageBytes)
+        return false;
     State& s = state();
-    if (s.movies.size() >= maxEntries && s.movies.find(normalizeName(name)) == s.movies.end())
-        return;
-    if (s.bytes + vuya.size() > maxBytes)
-        return;
+    const auto key = normalizeName(name);
+    const auto old = s.movies.find(key);
+    if (old == s.movies.end() && s.cache.size() + s.movies.size() >= maxEntries)
+        return false;
+    // A replacement subtracts the old byte size BEFORE the budget comparison.
+    const uint64_t base = s.bytes - (old != s.movies.end() ? old->second->rgba.size() : 0);
+    if (base + vuya.size() > maxBytes)
+        return false;
     level_ui::Image image{};
     image.width = width;
     image.height = height;
     image.hash = level_ui::hashBytes(vuya.data(), vuya.size());
     image.rgba = vuya;
     auto shared = std::make_shared<const level_ui::Image>(std::move(image));
-    const auto key = normalizeName(name);
-    const auto old = s.movies.find(key);
     if (old != s.movies.end())
         s.bytes -= old->second->rgba.size();
     s.movies[key] = shared;
     s.bytes += shared->rgba.size();
+    return true;
 }
 
 // CPU staging for one decoded movie frame, shared by dx10SH_Texture.cpp.
-// Dimensions are verified BEFORE decoding. The pinned decoder's optional
-// alpha pass writes data[++pos] and ignores row padding, so the staging
-// buffer always carries one extra zeroed sentinel u32 beyond the nominal
-// padded frame (frameHeight * paddedWidth); a nonzero sentinel after the
-// decode fails the staging (CPU-only coverage check, decoder untouched).
-// Only the nominal padded pixels leave this function, as raw bytes in the
-// stored V U Y A order; nothing is ever read back from a mapped upload.
+// The actual texture atlas is paddedWidth x paddedHeight (pow2 ceil,
+// Width(false)/Height(false)); the pinned decoder writes only frameHeight
+// padded rows (frameWidth pixels + row padding each). Dimensions are
+// verified BEFORE decoding: 0 < real <= padded on BOTH axes and a total
+// atlas of at most 128 MiB. The decoder's optional alpha pass writes
+// data[++pos] past the decoded rows, so the staging buffer always carries
+// one extra zeroed sentinel u32 beyond them (frameHeight * paddedWidth + 1);
+// a nonzero sentinel after the decode fails the staging (CPU-only coverage
+// check, decoder untouched, alpha never relied on for Movie). The output is
+// the full padded atlas as raw bytes in the stored V U Y A order: decoded
+// rows forward, zero-filled trailing rows up to paddedHeight. Nothing is
+// ever read back from a mapped upload.
 // decompress(dst, padding, pos&) must be CTheoraSurface::DecompressFrame.
 template <typename F>
-inline bool stageMovieFrame(uint32_t paddedWidth, uint32_t frameWidth, uint32_t frameHeight, F&& decompress,
-    std::vector<uint8_t>& outVUYA) {
-    if (frameWidth == 0 || frameHeight == 0 || paddedWidth < frameWidth || paddedWidth > maxDimension ||
-        frameHeight > maxDimension)
+inline bool stageMovieFrame(uint32_t paddedWidth, uint32_t paddedHeight, uint32_t frameWidth,
+    uint32_t frameHeight, F&& decompress, std::vector<uint8_t>& outVUYA) {
+    if (frameWidth == 0 || frameHeight == 0 || paddedWidth < frameWidth || paddedHeight < frameHeight ||
+        paddedWidth > maxDimension || paddedHeight > maxDimension)
         return false;
-    const size_t nominal = static_cast<size_t>(paddedWidth) * frameHeight;
-    std::vector<uint32_t> staging(nominal + 1, 0u);
+    if (static_cast<uint64_t>(paddedWidth) * paddedHeight * 4 > maxImageBytes)
+        return false;
+    const size_t decodedRows = static_cast<size_t>(frameHeight) * paddedWidth;
+    std::vector<uint32_t> staging(decodedRows + 1, 0u);
     int pos = 0;
     decompress(staging.data(), paddedWidth - frameWidth, pos);
-    if (static_cast<uint32_t>(pos) != frameHeight * paddedWidth)
+    if (static_cast<uint32_t>(pos) != decodedRows)
         return false;
     if (staging.back() != 0u)
         return false;
+    const size_t rowBytes = static_cast<size_t>(paddedWidth) * 4;
+    outVUYA.assign(rowBytes * paddedHeight, 0u);
     const uint8_t* raw = reinterpret_cast<const uint8_t*>(staging.data());
-    outVUYA.assign(raw, raw + nominal * 4);
+    for (uint32_t y = 0; y < frameHeight; ++y)
+        std::memcpy(outVUYA.data() + y * rowBytes, raw + y * rowBytes, rowBytes);
     return true;
 }
 
