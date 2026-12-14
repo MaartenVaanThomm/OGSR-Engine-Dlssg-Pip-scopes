@@ -1,0 +1,54 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "engine": "bce83157a",
+  "module": "046d43d31",
+  "checker": "5b26edd0b",
+  "runs": {
+    "sk-wall-d-vk": {
+      "reference": "sk-wall-c-ref",
+      "baseline": "sk-wall-c-vk",
+      "matching_streams": {
+        "CORDONLIVE": 2551,
+        "LEVELTREE": 2551,
+        "LEVELSKY": 2551,
+        "CORDONVP": 2551,
+        "LEVELRIGID": 2551,
+        "LEVELRIGIDKEY": 2551,
+        "LEVELSKIN": 2551,
+        "LEVELACTOR": 2284
+      },
+      "exact_files": 112,
+      "presented": 2947,
+      "restored": true
+    },
+    "sk-noactors-vk": {
+      "reference": "ref-wall-b",
+      "baseline": "vk-wall-b",
+      "matching_streams": {
+        "CORDONLIVE": 2551,
+        "LEVELTREE": 2551,
+        "LEVELSKY": 2551,
+        "CORDONVP": 2551,
+        "LEVELRIGID": 0,
+        "LEVELRIGIDKEY": 0,
+        "LEVELSKIN": 0,
+        "LEVELACTOR": 0
+      },
+      "exact_files": 75,
+      "presented": 2947,
+      "restored": true
+    }
+  },
+  "sha256": {
+    "sk-wall-d-vk/game.log": "48e7614fa0ff3f32ff820a36fa62c3c2a5038f614c51e47469c76c40234c80bd",
+    "sk-wall-d-vk/run.json": "5c9fe35f687d94afd07f58b5449d92523929bda15b739d7df86e7e5b49a584fa",
+    "sk-noactors-vk/game.log": "bb8844c58b784121c2a5be262e17c4252bb6ba031e90b04409453d9fd68646e8",
+    "sk-noactors-vk/run.json": "f31e7c6a64dab92697bed9f64fe379631b24e6a2ed1c3e75f93f3b1fbef1eb3e",
+    "skin-b.exe": "2904be8dd4ecd6397bfe90493fdfe331ad5a0eb3ad3360bfd7e0cb49d6b400c9",
+    "draw-light-b.dll": "a9e0c3b575893beac9677a591036ecfc1d2ebf3d792df3fd4b5bb8553a6ceeaa",
+    "sk-wall-d-check.json": "e2712ffe2c49d82155b68cd1810805b3970a5e7f79224274d4d8d3b5e228f22c",
+    "sk-wall-d-tex.json": "ec1bb6975574eb230d540dee667661efc8c4347e47b09ba6cd9b09c5efae3b9d",
+    "sk-noactors-vk-check.json": "48867f5847f1ed37789b9407dedfd661dba68a8efbb1083f3646a6b0e207c678"
+  }
+}
