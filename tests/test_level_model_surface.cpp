@@ -12,10 +12,11 @@
 // CPU-only tests for the portable deferred animated surface bindings in
 // level_model_surface.h: exact PS-name classification with hands and
 // hull/domain flags, per-mode stage counts, fail-closed validateBinding
-// (hands, material, hemisphere, scale, parallax, image slots, replica rows,
-// rehash) and the trailing View::modelSurface default. No D3D/device/game
-// state, no allocation beyond small fixtures.
-// Tests by Muse Spark (Meta, T3 Code); alphaRef cases by
+// (hands, material, hemisphere, scale, parallax, alphaRef, PN tessellation
+// words, image slots, replica rows, rehash) and the trailing
+// View::modelSurface default. No D3D/device/game state, no allocation
+// beyond small fixtures.
+// Tests by Muse Spark (Meta, T3 Code); alphaRef and PN tessellation cases by
 // GLM 5.3 Flash (Z.ai, T3 Code).
 
 namespace {
@@ -27,8 +28,10 @@ using level_model_surface::Mode;
 using level_model_surface::Stream;
 using level_model_surface::classify;
 using level_model_surface::hashBytes;
+using level_model_surface::isPN;
 using level_model_surface::maxVertices;
 using level_model_surface::stageCount;
+using level_model_surface::tessFactor;
 using level_model_surface::validateBinding;
 
 constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
@@ -63,6 +66,18 @@ bool WantsHands(Mode mode) {
     return mode == Mode::Hud || mode == Mode::HudPN;
 }
 
+// The minimal row-major perspective projection the level_lighting.h contract
+// accepts: finite, positive x/y scales, [11] approximately 1, [14] < 0 and
+// an exact zero [15].
+void SetProjection(float (&out)[16], float scale = 1.f, float wDiv = 1.f, float nearPush = -1.f) {
+    for (float& v : out)
+        v = 0.f;
+    out[0] = scale;
+    out[5] = scale;
+    out[11] = wDiv;
+    out[14] = nearPush;
+}
+
 Binding MakeBinding(Mode mode, std::size_t verts = 4) {
     Binding b;
     b.mode = mode;
@@ -73,6 +88,10 @@ Binding MakeBinding(Mode mode, std::size_t verts = 4) {
         b.scale = 2.f;
     if (mode == Mode::Classic || mode == Mode::DetailClassic)
         b.parallax = 0.25f;
+    if (isPN(mode)) {
+        b.tessLod = 0.5f;
+        SetProjection(b.tessProjection);
+    }
     b.geometry = MakeGeometry(verts);
     auto img = MakeImage();
     for (std::uint32_t i = 0; i < stageCount(mode); ++i)
@@ -360,6 +379,129 @@ TEST(ModelSurface, ValidateRehashGate) {
     drift.geometry = std::move(geo2);
     CHECK(!validateBinding(drift, false, 4, true));
     CHECK(validateBinding(drift, false, 4, false));
+}
+
+TEST(ModelSurface, IsPnExactModes) {
+    CHECK(isPN(Mode::BumpPN));
+    CHECK(isPN(Mode::DetailPN));
+    CHECK(isPN(Mode::HudPN));
+    for (Mode mode : {Mode::Flat, Mode::Aref, Mode::Bump, Mode::Classic, Mode::DetailClassic, Mode::Hud})
+        CHECK(!isPN(mode));
+    CHECK(!isPN(static_cast<Mode>(0)));
+    CHECK(!isPN(static_cast<Mode>(42)));
+}
+
+TEST(ModelSurface, TessFactorBoundaries) {
+    // The R_Backend_LOD formula: ceil(lod^5 * 8) clamped into [1, 7].
+    CHECK_EQ(tessFactor(1.f), 7.f);   // ceil(8) clamps to 7
+    CHECK_EQ(tessFactor(0.f), 1.f);   // ceil(0) clamps to 1
+    CHECK_EQ(tessFactor(0.1f), 1.f);  // the calcLOD minimum sqrt(0.01)
+    CHECK_EQ(tessFactor(0.75f), 2.f); // ceil(1.8984375), exact dyadic lod
+    // Every lod word inside the validated harvest range stays in [1, 7]
+    // and the factor never decreases as lod grows.
+    float previous = 0.f;
+    for (int i = 0; i <= 91; ++i) {
+        const float lod = 0.09f + (1.f - 0.09f) * static_cast<float>(i) / 91.f;
+        const float factor = tessFactor(lod);
+        CHECK(factor >= 1.f);
+        CHECK(factor <= 7.f);
+        CHECK(factor >= previous);
+        previous = factor;
+    }
+    CHECK_EQ(previous, 7.f);
+}
+
+TEST(ModelSurface, ValidatePnRequiresWords) {
+    // A PN binding without harvest words fails closed, with and without
+    // rehash; with the words attached the same binding passes.
+    for (Mode mode : {Mode::BumpPN, Mode::DetailPN, Mode::HudPN}) {
+        Binding bare = MakeBinding(mode);
+        bare.tessLod = 0.f;
+        for (float& v : bare.tessProjection)
+            v = 0.f;
+        CHECK(!validateBinding(bare, WantsHands(mode), 4, true));
+        CHECK(!validateBinding(bare, WantsHands(mode), 4, false));
+        Binding words = MakeBinding(mode);
+        CHECK(words.tessLod == 0.5f);
+        CHECK(words.tessProjection[11] == 1.f);
+        CHECK(validateBinding(words, WantsHands(mode), 4, true));
+        CHECK(validateBinding(words, WantsHands(mode), 4, false));
+    }
+}
+
+TEST(ModelSurface, ValidatePnLodBounds) {
+    for (float bad : {kNaN, kInf, -kInf, 0.f, 0.08f, -0.5f, 1.0001f, 2.f}) {
+        Binding b = MakeBinding(Mode::BumpPN);
+        b.tessLod = bad;
+        CHECK(!validateBinding(b, false, 4, true));
+        CHECK(!validateBinding(b, false, 4, false));
+    }
+    // Exact boundaries of the accepted range pass.
+    for (float edge : {0.09f, 0.1f, 0.5f, 1.f}) {
+        Binding b = MakeBinding(Mode::BumpPN);
+        b.tessLod = edge;
+        CHECK(validateBinding(b, false, 4, true));
+    }
+}
+
+TEST(ModelSurface, ValidatePnProjectionMalformed) {
+    // A nonfinite word in any slot fails, on every PN mode.
+    for (int slot = 0; slot < 16; ++slot) {
+        Binding nan = MakeBinding(Mode::BumpPN);
+        nan.tessProjection[slot] = kNaN;
+        CHECK(!validateBinding(nan, false, 4, true));
+        Binding inf = MakeBinding(Mode::HudPN);
+        inf.tessProjection[slot] = kInf;
+        CHECK(!validateBinding(inf, true, 4, false));
+    }
+    // The exact level_lighting.h perspective contract on the five words.
+    const struct {
+        int slot;
+        float bad;
+    } kBad[] = {
+        {0, 0.f}, {0, -1.f}, {5, 0.f}, {5, -0.5f}, {11, 1.01f}, {11, 0.99f},
+        {14, 0.f}, {14, 1.f}, {15, 1.f}, {15, 1e-30f},
+    };
+    for (const auto& row : kBad) {
+        Binding b = MakeBinding(Mode::DetailPN);
+        b.tessProjection[row.slot] = row.bad;
+        CHECK(!validateBinding(b, false, 4, false));
+    }
+    // [11] inside the 1e-4 tolerance passes on both sides of 1.
+    for (float near1 : {1.f + 5e-5f, 1.f - 5e-5f, 1.f}) {
+        Binding b = MakeBinding(Mode::DetailPN);
+        b.tessProjection[11] = near1;
+        CHECK(validateBinding(b, false, 4, false));
+    }
+}
+
+TEST(ModelSurface, ValidateNonPnWordsStayZero) {
+    // Every non-PN mode requires exactly zero tess words: any nonzero or
+    // nonfinite word fails closed.
+    for (Mode mode : {Mode::Flat, Mode::Aref, Mode::Bump, Mode::Classic,
+                      Mode::DetailClassic, Mode::Hud}) {
+        Binding lod = MakeBinding(mode);
+        lod.tessLod = 0.5f;
+        CHECK(!validateBinding(lod, WantsHands(mode), 4, true));
+        Binding nan = MakeBinding(mode);
+        nan.tessLod = kNaN;
+        CHECK(!validateBinding(nan, WantsHands(mode), 4, false));
+        Binding word = MakeBinding(mode);
+        word.tessProjection[7] = 1.f;
+        CHECK(!validateBinding(word, WantsHands(mode), 4, false));
+        Binding nanWord = MakeBinding(mode);
+        nanWord.tessProjection[7] = kNaN;
+        CHECK(!validateBinding(nanWord, WantsHands(mode), 4, false));
+    }
+    // Fresh bindings carry exactly zero words on every mode.
+    for (Mode mode : {Mode::Flat, Mode::Aref, Mode::Bump, Mode::Classic, Mode::DetailClassic,
+                      Mode::BumpPN, Mode::DetailPN, Mode::Hud, Mode::HudPN}) {
+        Binding b;
+        b.mode = mode;
+        CHECK(b.tessLod == 0.f);
+        for (float v : b.tessProjection)
+            CHECK(v == 0.f);
+    }
 }
 
 TEST(ModelSurface, ViewDefaultEmpty) {

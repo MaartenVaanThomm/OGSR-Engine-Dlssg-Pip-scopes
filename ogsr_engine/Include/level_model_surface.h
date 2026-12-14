@@ -4,13 +4,24 @@
 // only): classification of the exact deferred animated PS variant names,
 // per-slot texture stage counts and fail-closed validation of one Binding
 // against the full vertex replica. No D3D/DXGI/DirectXTex/engine types
-// appear here; no wet profile and no PN tessellation are implemented in
-// this slice. Hashes and geometry/image rules match level_model_assets.h.
+// appear here; no wet profile is implemented in this slice. Hashes and
+// geometry/image rules match level_model_assets.h.
 // One Binding also carries the deferred alpha-test threshold alphaRef: the
 // live ps_r_alphatest_threshold console global on Mode::Aref, exactly 0
 // (the alpha test disabled) on every other mode.
+// One Binding also carries the deferred PN tessellation words, exclusively
+// on the three PN modes (BumpPN/DetailPN/HudPN): tessLod is the actual
+// calcLOD word of the accepted draw (calcLOD(item.ssa) world,
+// calcLOD(item.first) hands) and tessProjection is the row-major copy of
+// the live projection the draw renders with (Device.mProject world,
+// Device.mProject_hud hands, never a combined VP), both captured during
+// harvest; validateBinding enforces the same finite perspective contract
+// as level_lighting.h. Exactly 0 and all-zero on every other mode. The
+// hardware tessellation factor is tessFactor(tessLod), the R_Backend_LOD
+// formula the live R4 hull/domain pass already selects.
 // Author: Muse Spark (Meta, T3 Code)
 // Alpha-cut binding by GLM 5.3 Flash (Z.ai, T3 Code)
+// PN tessellation words by GLM 5.3 Flash (Z.ai, T3 Code)
 
 #include <cmath>
 #include <cstddef>
@@ -60,6 +71,12 @@ struct Binding {
     std::shared_ptr<const Geometry> geometry;
     std::shared_ptr<const Image> images[6]{};
     float alphaRef = 0.f;
+    // PN tessellation words, exactly the values above and exactly 0 / all
+    // zero on every non-PN mode: tessLod is finite inside [0.09, 1] (the
+    // calcLOD range) on BumpPN/DetailPN/HudPN, tessProjection is their
+    // row-major perspective projection validated like level_lighting.h.
+    float tessLod = 0.f;
+    float tessProjection[16]{};
 };
 
 // Per-view animated streams, appended as View::modelSurface: rigid body
@@ -136,13 +153,36 @@ inline std::uint32_t stageCount(Mode mode) {
     }
 }
 
+// The three PN modes are the only ones whose PS variants were compiled with
+// the hull/domain stages the live R4 tessellation pass selects; only these
+// carry the tessellation words. Every other mode is not PN.
+inline bool isPN(Mode mode) {
+    return mode == Mode::BumpPN || mode == Mode::DetailPN || mode == Mode::HudPN;
+}
+
+// The hardware tessellation factor of one lod word: ceil(lod^5 * 8) clamped
+// into [1, 7], exactly the R_lod::set_lod formula in R_Backend_LOD.cpp that
+// the live R4 hull/domain pass already consumes. Nonfinite words pass
+// through unchanged (clampr semantics); validateBinding rejects them before
+// this is ever consulted.
+inline float tessFactor(float lod) {
+    const float factor = std::ceil(lod * lod * lod * lod * lod * 8.f);
+    if (factor < 1.f)
+        return 1.f;
+    if (factor > 7.f)
+        return 7.f;
+    return factor;
+}
+
 // Fail-closed validation of one animated binding: a known mode whose hands
 // pairing matches, material finite inside [0, 4/3], all six hemisphere
 // weights finite and >= 0, scale finite and > 0 on DetailClassic/DetailPN
 // (exactly 0 elsewhere), parallax finite inside [0, 0.5] on
 // Classic/DetailClassic (exactly 0 elsewhere), alphaRef finite inside
 // [0, 1] on Aref and exactly 0 on every other mode (the alpha test is
-// disabled there), geometry present with the
+// disabled there), PN modes requiring a finite tessLod inside [0.09, 1] and
+// a finite perspective tessProjection per level_lighting.h while every
+// other mode requires both exactly zero, geometry present with the
 // full replicaRows vertex count in [1, maxVertices] and a nonzero hash, and
 // exactly the first stageCount() image slots holding present images that
 // each pass validateImage(*ptr, rehash) with the rest null (sharing
@@ -183,6 +223,34 @@ inline bool validateBinding(const Binding& binding, bool hands, std::size_t repl
             return false;
     } else if (binding.alphaRef != 0.f) {
         return false;
+    }
+    if (isPN(binding.mode)) {
+        // calcLOD returns sqrt of a value clamped into [0.01, 1], so a real
+        // harvest word sits inside [0.09, 1]; anything else fails closed.
+        if (!std::isfinite(binding.tessLod) || binding.tessLod < 0.09f || binding.tessLod > 1.f)
+            return false;
+        for (float v : binding.tessProjection) {
+            if (!std::isfinite(v))
+                return false;
+        }
+        // The same row-vector perspective contract level_lighting.h checks:
+        // positive x/y scales, [11] approximately 1 (tolerance 1e-4, its
+        // kUnitTolerance), [14] strictly negative and an exact zero [15].
+        if (!(binding.tessProjection[0] > 0.f) || !(binding.tessProjection[5] > 0.f))
+            return false;
+        if (!(std::fabs(static_cast<double>(binding.tessProjection[11]) - 1.0) <= 1e-4))
+            return false;
+        if (!(binding.tessProjection[14] < 0.f))
+            return false;
+        if (!(binding.tessProjection[15] == 0.f))
+            return false;
+    } else if (binding.tessLod != 0.f) {
+        return false;
+    } else {
+        for (float v : binding.tessProjection) {
+            if (v != 0.f)
+                return false;
+        }
     }
     if (!binding.geometry)
         return false;
