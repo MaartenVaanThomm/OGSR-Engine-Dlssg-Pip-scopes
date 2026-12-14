@@ -117,10 +117,21 @@ public:
                 }
             }
             // Sourced gloss: exactly one level_gloss::Binding per draw
-            // indexed by draw.ordinal; the per-draw mode and image rules
-            // are validated again at bind time against the live catalog.
+            // indexed by draw.ordinal, each passing validateSurface
+            // (gloss stages plus the foliageNormal surface contract)
+            // against the live catalog count; bind validates again per
+            // draw at bind time.
             if (view.staticGloss.size() != view.draws.size())
                 return poison(E_INVALIDARG);
+            {
+                const std::size_t glossImageCount =
+                    level_texture::instance().names.size();
+                for (const auto& gloss : view.staticGloss)
+                {
+                    if (!level_gloss::validateSurface(gloss, glossImageCount))
+                        return poison(E_INVALIDARG);
+                }
+            }
         }
         else if (!view.staticMaterial.empty() || !view.staticGloss.empty())
         {

@@ -193,13 +193,16 @@ public:
             }
         }
 
-        // Sourced gloss textures (deferred only): one O(1) validate per
-        // draw against the resolved image count, then a direct catalog
+        // Sourced gloss textures (deferred only): one O(1) surface
+        // validate per draw against the resolved image count (gloss stages
+        // plus the foliageNormal surface contract), then a direct catalog
         // lookup per consumed slot only. Consumed slots are exactly the
         // images the validated binding names (unused slots stay the
-        // level_gloss::unused sentinel); every unused t7..t10 table binds
-        // the valid base texture so no slot is ever left null. No catalog
-        // scan and no per-draw linear search anywhere on this path.
+        // level_gloss::unused sentinel), plus t7 on Foliage which carries
+        // the genuine foliageNormal image (t7 is otherwise unused in that
+        // mode); every other unused t7..t10 table binds the valid base
+        // texture so no slot is ever left null. No catalog scan and no
+        // per-draw linear search anywhere on this path.
         D3D12_GPU_DESCRIPTOR_HANDLE glossTables[4]{};
         std::uint32_t glossModeWord = 0u;
         float glossScale = 1.0f;
@@ -212,13 +215,19 @@ public:
                 view.staticGloss[draw.ordinal];
             const std::size_t glossImageCount =
                 level_texture::instance().names.size();
-            if (!level_gloss::validate(gloss, glossImageCount))
+            if (!level_gloss::validateSurface(gloss, glossImageCount))
                 return E_INVALIDARG;
             glossModeWord = static_cast<std::uint32_t>(gloss.mode);
             glossScale = gloss.scale;
             for (std::size_t i = 0; i < 4; ++i)
             {
-                if (gloss.images[i] == level_gloss::unused)
+                std::uint32_t glossImage = gloss.images[i];
+                // Foliage surface normal: t7 samples the validated
+                // foliageNormal image with the same lookup discipline as
+                // every gloss stage; t8..t10 stay the base texture.
+                if (i == 0 && gloss.mode == level_gloss::Mode::Foliage)
+                    glossImage = gloss.foliageNormal;
+                if (glossImage == level_gloss::unused)
                 {
                     glossTables[i] = textures[0];
                     continue;
@@ -226,7 +235,7 @@ public:
                 ID3D12Resource* glossResource = nullptr;
                 D3D12_SHADER_RESOURCE_VIEW_DESC glossDesc{};
                 D3D12_CPU_DESCRIPTOR_HANDLE glossCpu{};
-                hr = textureLookup(gloss.images[i], &glossResource,
+                hr = textureLookup(glossImage, &glossResource,
                     &glossDesc, &glossCpu, &glossTables[i]);
                 if (FAILED(hr))
                     return hr;
@@ -295,7 +304,12 @@ public:
             constants.glossMode = glossModeWord;
             constants.glossScale = glossScale;
             constants.floraGloss = floraGloss;
-            constants.glossUnused = 0.0f;
+            // Byte-252 wetness: the raw view wetness for the Foliage
+            // normal strength. The active lighting stream is already
+            // validated finite, fail closed again here.
+            if (!std::isfinite(view.lighting.wetness))
+                return E_INVALIDARG;
+            constants.wetness = view.lighting.wetness;
             hr = arena->constants(&constants, sizeof constants, upload);
             if (FAILED(hr))
                 return hr;

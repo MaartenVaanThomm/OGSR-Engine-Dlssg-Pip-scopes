@@ -50,7 +50,7 @@ cbuffer LevelConstants : register(b0)
     uint glossMode;
     float glossScale;
     float floraGloss;
-    float glossUnused;
+    float wetness;
 #endif
 };
 
@@ -100,6 +100,9 @@ struct VSOutput
     // has no second coordinate). Source 2 reads SurfaceAlbedo alpha.
     float hemiVert : TEXCOORD4;
     float2 hemiUv : TEXCOORD5;
+    // Terrain basis only (2*.bgr-1, as normal); trees write zero.
+    float3 tangent : TEXCOORD6;
+    float3 binormal : TEXCOORD7;
 #endif
 };
 
@@ -119,6 +122,8 @@ VSOutput VSMain(VSInput input)
 #else
     output.hemiUv = float2(input.hemiCoord) / 32768.0f;
 #endif
+    output.tangent = 2.0f * input.tangent.bgr - 1.0f;
+    output.binormal = 2.0f * input.binormal.bgr - 1.0f;
 #endif
     return output;
 }
@@ -162,12 +167,14 @@ VSOutput VSTree(VSTreeInput input)
 #ifdef LEVEL_SURFACE_DEFERRED
     output.hemiVert = input.normal.w * input.instance3.z + input.instance3.w;
     output.hemiUv = float2(0.0f, 0.0f);
+    output.tangent = float3(0.0f, 0.0f, 0.0f);
+    output.binormal = float3(0.0f, 0.0f, 0.0f);
 #endif
     return output;
 }
 
 #ifdef LEVEL_SURFACE_DEFERRED
-// Sourced hemisphere, provisional gloss. hemiSource (b0 byte 92) selects:
+// Sourced hemisphere and sourced gloss. hemiSource (b0 byte 92) selects:
 // 0 vertex normal alpha (static input.normal.w, perspective-correct),
 // 1 mean RGB of the hemi texture (lightmap second coordinate at byte 28
 // scaled by 1/32768, uvOffset24 non-tree layout only; other layouts bind
@@ -178,11 +185,11 @@ VSOutput VSTree(VSTreeInput input)
 // View.staticGloss[draw.ordinal].mode (1 Flat, 2 Foliage, 3 Bump, 4 Detail,
 // 5 DetailBump, 6 Terrain, 7 TerrainFlat, the level_gloss::Mode words);
 // glossScale (byte 244) the binding scale, floraGloss (byte 248) the CPU
-// lerp of dry/wet with the actual view wetness on Foliage, glossUnused
-// (byte 252) always 0. Stage-1 base bump red samples the unscaled mesh UV
-// (modes 3-5); only the detail factor (modes 4-5) and all four terrain
-// reds (mode 6) use the scaled UV. Gloss only, normal and RGB stay
-// untouched: no gamma, no baked clamping other than the UNORM RTV itself.
+// lerp of dry/wet with the actual view wetness on Foliage, wetness
+// (byte 252) the raw view wetness for the Foliage normal. Base bump red
+// uses the unscaled UV (modes 3-5); the detail factor (4-5) and all four
+// terrain reds (6) use the scaled UV. Gloss only, albedo untouched; normals
+// live in PSMain (modes 2 and 6 below), never here.
 float SurfaceGloss(float2 texcoord)
 {
     if (glossMode == 1u)
@@ -307,7 +314,55 @@ PSOutput PSMain(VSOutput input)
     // level_gbuffer packer expects. PackPosition comes from the prepended
     // level_gbuffer::source, never duplicated here.
     float4 albedo = SurfaceAlbedo(input.texcoord);
-    precise float3 worldNormal = normalized(input.normal);
+    // Static normals: Foliage (2) and Terrain (6) build the world-space
+    // vector below; other modes keep the mesh normal. Shared view rotation
+    // and normalize: ID/raster/clip/Z/zw/albedo/gloss/alpha exact.
+    precise float3 rawNormal = input.normal;
+    if (glossMode == 2u)
+    {
+        // Foliage (t7 = foliageNormal, no gloss stage here): XY =
+        // sample.ab*2-1, +0.02 both, *max(5*wetness,3). World-space;
+        // mesh/instance rotation never applies.
+        precise float4 foliageSample =
+            glossTexture0.Sample(smp_base, input.texcoord);
+        precise float2 foliageXY = foliageSample.ab * 2.0f - 1.0f + 0.02f;
+        foliageXY *= max(5.0f * wetness, 3.0f);
+        rawNormal = float3(foliageXY.x, 1.0f, foliageXY.y);
+    }
+    else if (glossMode == 6u)
+    {
+        // Terrain dry normals: mask/sum weights, t7..t10 at gloss UV,
+        // .abg-.5 blended, XY*.6; world = T*x+B*y+N*z. Zero mask or
+        // degenerate blend keeps the mesh normal.
+        precise float2 terrainUv = input.texcoord * glossScale;
+        // Hoisted above the data-dependent branch: implicit-derivative
+        // Sample needs defined quad derivatives; the optimizer folds these
+        // with the identical mode-6 gloss reds.
+        precise float4 terrainSample0 = glossTexture0.Sample(smp_base, terrainUv);
+        precise float4 terrainSample1 = glossTexture1.Sample(smp_base, terrainUv);
+        precise float4 terrainSample2 = glossTexture2.Sample(smp_base, terrainUv);
+        precise float4 terrainSample3 = glossTexture3.Sample(smp_base, terrainUv);
+        precise float4 terrainMask = maskTexture.Sample(smp_base, input.texcoord);
+        precise float terrainSum =
+            terrainMask.r + terrainMask.g + terrainMask.b + terrainMask.a;
+        [branch] if (terrainSum > 0.0f)
+        {
+            precise float4 terrainWeights = terrainMask / terrainSum;
+            precise float3 terrainMix =
+                (terrainSample0.abg - 0.5f) * terrainWeights.r +
+                (terrainSample1.abg - 0.5f) * terrainWeights.g +
+                (terrainSample2.abg - 0.5f) * terrainWeights.b +
+                (terrainSample3.abg - 0.5f) * terrainWeights.a;
+            terrainMix.xy *= 0.6f;
+            precise float3 terrainNormal = input.tangent * terrainMix.x +
+                input.binormal * terrainMix.y + input.normal * terrainMix.z;
+            [branch] if (orderedDot3(terrainNormal, terrainNormal) > 0.000000000001f)
+            {
+                rawNormal = terrainNormal;
+            }
+        }
+    }
+    precise float3 worldNormal = normalized(rawNormal);
     precise float3 viewNormal = normalized(mul(worldNormal, (float3x3)view));
     float hemi = input.hemiVert;
     if (hemiSource == 1u)
@@ -454,10 +509,10 @@ static_assert(offsetof(Constants, atmosphere) == 96);
 // carries the sourced material float (View.staticMaterial[draw.ordinal])
 // as materialValue and byte 92 which carries the level_hemi source word as
 // hemiSource. Bytes 240..255 carry the sourced gloss words
-// (View.staticGloss[draw.ordinal]): glossMode, glossScale, floraGloss and a
-// zero glossUnused. The caller requires a lit view with an active validated
-// level_lighting stream; Constants above stays the forward-mode struct and
-// is untouched.
+// (View.staticGloss[draw.ordinal]): glossMode, glossScale, floraGloss and
+// the raw view wetness (view.lighting.wetness) as wetness. The caller
+// requires a lit view with an active validated level_lighting stream;
+// Constants above stays the forward-mode struct and is untouched.
 struct alignas(16) DeferredConstants
 {
     float viewProjection[16];
@@ -474,7 +529,7 @@ struct alignas(16) DeferredConstants
     std::uint32_t glossMode;
     float glossScale;
     float floraGloss;
-    float glossUnused;
+    float wetness;
 };
 
 static_assert(sizeof(DeferredConstants) == 256);
@@ -486,6 +541,6 @@ static_assert(offsetof(DeferredConstants, view) == 176);
 static_assert(offsetof(DeferredConstants, glossMode) == 240);
 static_assert(offsetof(DeferredConstants, glossScale) == 244);
 static_assert(offsetof(DeferredConstants, floraGloss) == 248);
-static_assert(offsetof(DeferredConstants, glossUnused) == 252);
+static_assert(offsetof(DeferredConstants, wetness) == 252);
 
 } // namespace level_surface
