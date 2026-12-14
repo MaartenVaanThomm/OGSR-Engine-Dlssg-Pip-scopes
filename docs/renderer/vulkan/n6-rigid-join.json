@@ -1,0 +1,112 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-14",
+  "source": "567bd4c84 plus private N61A4 change to xr_3da/device.cpp by Claude Sonnet 5.5",
+  "scope": "Wait for seqFrameMT before reference rigid draws on both backends. Rejected for ordered stream differences. No N6 milestone credit.",
+  "runs": {
+    "joined-ref-a": {
+      "exit": 0,
+      "restored": true,
+      "timed_out": false,
+      "rigid_rows": 2551,
+      "sample_files": 90,
+      "sample_set_digest": "47006acd278e6d77389ef628e471971d41f27503383cd9dd1ce565cfe312ba74"
+    },
+    "joined-vk-a": {
+      "exit": 0,
+      "restored": true,
+      "timed_out": false,
+      "rigid_rows": 2551,
+      "sample_files": 90,
+      "sample_set_digest": "a55d23707aa051291dcc6c28b4102bdd6316560f7e9f314c7015f3c103f6cca6"
+    }
+  },
+  "comparisons": [
+    {
+      "a": "joined-ref-a",
+      "b": "joined-vk-a",
+      "rows": {
+        "CORDONLIVE": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELTREE": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELSKY": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "CORDONVP": {
+          "compared": 2551,
+          "different": 0,
+          "first": null,
+          "last": null
+        },
+        "LEVELRIGID": {
+          "compared": 2551,
+          "different": 1211,
+          "first": 0,
+          "last": 1372
+        },
+        "LEVELRIGIDKEY": {
+          "compared": 2551,
+          "different": 1139,
+          "first": 0,
+          "last": 1372
+        }
+      },
+      "changed_files": {
+        "f250/main.color.raw": {
+          "pixels": 1
+        },
+        "f250/main.depth.raw": {
+          "pixels": 1
+        },
+        "f250/main.rigid": {
+          "changed_transform_objects": [
+            8485,
+            8893,
+            8911
+          ]
+        },
+        "f50/main.color.raw": {
+          "pixels": 1
+        },
+        "f50/main.depth.raw": {
+          "pixels": 1
+        },
+        "f50/main.rigid": {
+          "changed_transform_objects": [
+            8485,
+            8893
+          ]
+        },
+        "f800/main.rigid": {
+          "changed_transform_objects": [
+            7567,
+            8893
+          ]
+        }
+      }
+    }
+  ],
+  "sha256": {
+    "rigid-c.exe": "e5f610b2e875cf51a3ce756875eea83604dc089d35ae15d3630d0169806202ff",
+    "draw-rigid-b.dll": "54e66e9819f25226563d3c98107baaa82d1383c657aeac74d2c882010c913a04",
+    "rigid-c.log": "b69b8a74aeced4c8328e392737ceef995e0da22b9e746d918388fc52b3e79fe4",
+    "run-n6.ps1": "b704c97ebd17331c2094e84a2a57f6d1b1c1d415abfa9218ab3024c6c86efdfd",
+    "joined-ref-a/game.log": "0df191a38a427faf63995267b475cbdaddeda9ce322748758472af285420bdaf",
+    "joined-ref-a/run.json": "c2d01c1be350187d5c54e553ce3283592cfc1c0dec0551e60d661963cc4837d6",
+    "joined-vk-a/game.log": "7aa4021d1d5ffe44a6683b044e642f1c7d88951838e5d00ba5f0ace53ba12513",
+    "joined-vk-a/run.json": "d5e4677d3b37b791d0bd0818848873a8fcf0dce579eda4c19987ea3b22f8b766"
+  },
+  "private_device_cpp_sha256": "b019f950336779bc005656e1feb477527d85159ea28099198476e5684cacb108"
+}
