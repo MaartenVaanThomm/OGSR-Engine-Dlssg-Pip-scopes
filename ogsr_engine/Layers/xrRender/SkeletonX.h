@@ -154,6 +154,11 @@ public:
     // Model ownership by Muse Spark (Meta, T3 Code).
     ref_smem<vertBoned1W> retainRigidVertices1W() const { return Vertices1W; }
     const u16* rigidIndices(u32& count) { count = m_Indices.size(); return *m_Indices; }
+    // [N7 M2 D] -level_sun model shadow producer ownership: retains (copies
+    // the reference-counted handle, never the raw pointer) the same whole
+    // u16 index replica rigidIndices reports, so the immutable shadow mesh
+    // cache can never outlive - or alias the address of - a freed replica.
+    ref_smem<u16> retainRigidIndices() const { return m_Indices; }
     CKinematics* rigidParent() const { return Parent; }
 
     // [N6 M2] -level_skin identity, published before the skin producer exists so

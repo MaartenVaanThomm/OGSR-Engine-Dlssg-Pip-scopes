@@ -29,6 +29,10 @@
 // stage-0 image through the cached gloss lookup with no loads and the live
 // ps_r_alphatest_threshold (the LEVELMAT bind threshold differs).
 //
+// Dynamic models follow the trees of every cascade: the whole pass-0 matrix
+// list in map order, one draw per item or a loud failure, ordinals continuing
+// the dense static+tree sequence (see level_shadow_model_bridge.h).
+//
 // Tree batches are derived per group of the selected priority-0 pass-0 map
 // in map order, each taking the next dense ordinal right after the group's
 // normal leaves: kind from the actual observed VS/PS pair (Trunk, Still,
@@ -56,6 +60,7 @@
 
 #include "../../Include/level_shadow.h"
 #include "../../Include/level_texture.h"
+#include "../../xr_3da/xr_object.h" // CObject for the model object-id helper
 #include "../../xrGame/ImmersionReplay.h"
 #include "../xrRender/FTreeVisual.h"
 #include "../xrRender/r__dsgraph_structure.h"
@@ -63,6 +68,7 @@
 #include "level_gloss_loader.h"
 #include "level_lighting_bridge.h"
 #include "level_live_bridge.h"
+#include "level_shadow_model_bridge.h" // N7 M2 D dynamic model draws
 
 // ps_r__LOD_k lives in xrRender_console.cpp, declared per-TU like the
 // dsgraph translation units do; the formula below mirrors the R4 issue path.
@@ -124,6 +130,19 @@ inline bool treeKind(const char* vsn, const char* psn, level_shadow::TreeMode& k
         return true;
     }
     return false;
+}
+
+// Gameplay object id for shadow model draws: the same smart_cast<CObject*>
+// the render layer's LightTrack uses. Null, failed-cast and 0xFFFF ids
+// report unknown; the model producer rejects unknown ids fail-closed.
+inline uint32_t shadowObjectId(IRenderable* p) noexcept
+{
+    if (p == nullptr)
+        return 0xFFFFFFFFu;
+    const CObject* o = smart_cast<CObject*>(p);
+    if (o == nullptr || o->ID() == u16(-1))
+        return 0xFFFFFFFFu;
+    return static_cast<uint32_t>(o->ID());
 }
 
 } // namespace detail
@@ -666,12 +685,37 @@ inline bool harvest(
                 }
             }
 
+            // N7 M2 D dynamic models: the whole pass-0 matrix list of this
+            // cascade, groups in map order (rigidOrder is false on the
+            // deferred sun contexts) and items one by one in stored order,
+            // each taking the next dense ordinal right after the group's
+            // tree batches. Every item yields exactly one model draw or the
+            // view fails loudly; the portable validator requires
+            // models.size() == dynamic, so the count is derived from the
+            // accepted draws, never counted separately.
             const R_dsgraph::mapMatrix_T& dynGroups = graph.mapMatrixPasses[0][0];
             for (const auto& kv : dynGroups)
             {
-                if (kv.second.items != nullptr)
-                    kc.dynamic += static_cast<uint32_t>(kv.second.items->size());
+                if (kv.first == nullptr || kv.second.items == nullptr)
+                {
+                    releaseSun();
+                    reject(nullptr, nullptr, UINT32_MAX, "null_dynamic_group");
+                    return false;
+                }
+                for (const R_dsgraph::_MatrixItem& item : *kv.second.items)
+                {
+                    const float lod = calcLOD(item.ssa);
+                    const uint32_t object = detail::shadowObjectId(item.pObject);
+                    if (!level_shadow_model_bridge::consider(kv.first, item, lod, object,
+                            sun.m_sun_cascades[c].cull_xform, dev, play, pip, kc, ordinal))
+                    {
+                        releaseSun();
+                        level_live_bridge::fail("shadow_model_rejected");
+                        return false;
+                    }
+                }
             }
+            kc.dynamic = static_cast<uint32_t>(kc.models.size());
 
             static_assert(sizeof(kc.transform) == 16u * sizeof(float), "cull_xform must be 16 floats");
             std::memcpy(kc.transform, &sun.m_sun_cascades[c].cull_xform, sizeof(kc.transform));

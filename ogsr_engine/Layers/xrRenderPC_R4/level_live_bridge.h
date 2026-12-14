@@ -100,6 +100,11 @@
 // detail rows by Muse Spark (Meta MSL, T3 Code);
 // parallax rows by Muse Spark (Meta MSL, T3 Code);
 // direct-BRDF rows by Muse Spark (Meta, T3 Code)
+// N7 M2 sun dynamic models (D): the same SunInput harvest carries one model
+// draw per pass-0 matrix item of every cascade; the live bridge only drops
+// the shadow mesh cache on failure, load and unload. Without the sun arm
+// nothing in this file changes.
+// sun-model cache drops by Muse Spark (Meta, T3 Code)
 // N7 M1 weather (D): with the deferred arm live, commit fills View::weather
 // after the lighting prepare (dxEnvironmentRender CPU packet, generation
 // from lighting, validated fail-closed) and logs sampled-only LEVELWEATHER /
@@ -169,6 +174,7 @@
 #include "level_gloss_loader.h"
 #include "level_weather_images.h"
 #include "level_model_bridge.h"
+#include "level_shadow_model_bridge.h" // N7 M2 D shadow mesh cache drops
 #include "../xrRender/dxEnvironmentRender.h"
 
 extern ENGINE_API bool g_r5_native;
@@ -232,6 +238,9 @@ inline void fail(const char* token) {
     // scratch, every cached geometry with its retained replica pin and the
     // shared image cache too, never silently recovering stale state.
     level_model_bridge::clearCaches();
+    // N7 M2 sun dynamic models (D): a poisoned run drops every cached shadow
+    // mesh with its retained replica pins too.
+    level_shadow_model_bridge::clearCaches();
     Msg("LEVELIVE error %s", token ? token : "unknown");
 }
 
@@ -452,6 +461,9 @@ inline void onLevelLoad() {
     // cache with its retained replica pins and the shared image cache never
     // survive a level replacement either.
     level_model_bridge::clearCaches();
+    // N7 M2 sun dynamic models (D): the shadow mesh cache with its retained
+    // replica pins never survives a level replacement either.
+    level_shadow_model_bridge::clearCaches();
     // N6 M3: the hand stream shares the skin generation; only its continuity
     // and its open view state are dropped at the boundary.
     level_hands_bridge::onLevelLoad();
@@ -474,6 +486,9 @@ inline void onLevelUnload() {
     // cache with its retained replica pins and the shared image cache never
     // survive an unload either.
     level_model_bridge::clearCaches();
+    // N7 M2 sun dynamic models (D): the shadow mesh cache with its retained
+    // replica pins never survives an unload either.
+    level_shadow_model_bridge::clearCaches();
     // N6 M1 rigid producer: drop the rigid continuity on unload.
     level_rigid_bridge::onLevelUnload();
     // N6 M2 skin producer: drop the skin continuity and its immutable geometry.
