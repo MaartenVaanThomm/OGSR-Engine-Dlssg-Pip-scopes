@@ -12,6 +12,11 @@
 
 #include "StateManager/dx10ShaderResourceStateCache.h"
 
+// N6 M4 worker G: -level_ui movie snapshot staging (after PCH, like every
+// other include here). level_ui_tap.h is worker H's published tap API.
+#include "../xrRenderPC_R4/level_ui_tap.h"
+#include "../xrRenderPC_R4/level_ui_images.h"
+
 #define PRIORITY_HIGH 12
 #define PRIORITY_NORMAL 8
 #define PRIORITY_LOW 4
@@ -227,9 +232,29 @@ void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
 
         R_CHK(HW.get_context(cmd_list.context_id)->Map(T2D, 0, D3D_MAP_WRITE_DISCARD, 0, &mapData));
         R_ASSERT(mapData.RowPitch == int(_w * 4));
-        int _pos = 0;
-        pTheora->DecompressFrame((u32*)mapData.pData, _w - pTheora->Width(true), _pos);
-        VERIFY(u32(_pos) == pTheora->Height(true) * _w);
+        if (level_ui_tap::collecting())
+        {
+            // N6 M4 G: decode once into owned zero-initialized CPU staging
+            // (one extra sentinel u32; the decoder's optional alpha pass
+            // writes data[++pos] past the nominal padded frame), then copy
+            // forward to the write-only map and snapshot the immutable raw
+            // V U Y A bytes by name. The mapped memory is never read.
+            std::vector<uint8_t> vuya;
+            if (!level_ui_images::stageMovieFrame(_w, pTheora->Width(true), pTheora->Height(true),
+                    [this](u32* dst, u32 pad, int& pos) { pTheora->DecompressFrame(dst, pad, pos); }, vuya))
+            {
+                HW.get_context(cmd_list.context_id)->Unmap(T2D, 0);
+                FATAL("LEVELUI error movie_stage name=%s", cName.c_str());
+            }
+            CopyMemory(mapData.pData, vuya.data(), vuya.size());
+            level_ui_images::noteMovieFrame(cName.c_str(), _w, pTheora->Height(true), vuya);
+        }
+        else
+        {
+            int _pos = 0;
+            pTheora->DecompressFrame((u32*)mapData.pData, _w - pTheora->Width(true), _pos);
+            VERIFY(u32(_pos) == pTheora->Height(true) * _w);
+        }
         // R_CHK				(T2D->UnlockRect(0));
         HW.get_context(cmd_list.context_id)->Unmap(T2D, 0);
     }
