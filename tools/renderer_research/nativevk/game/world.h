@@ -1,7 +1,10 @@
 // GPT-6.3 Astra (Codex). One set of geometry buffers per level generation.
 // N4.2 unlit surface resources by Amazon Ergo 1.0 (Bedrock US), December 2026.
 // N4.3 instanced static-tree frames by Amazon Ergo 1.0 (Bedrock US), December 2026.
+// N4.4 lit static/tree frames and atmosphere sky by Amazon Ergo 1.0 (Bedrock US).
 // Author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
+// 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
+// N4.4 author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 #pragma once
 #include "vk_game_api.h"
@@ -35,6 +38,14 @@ public:
     void recordTrees(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
         uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches,
         uint32_t batchCount);
+    // N4.4: litFrame has exactly treeFrame's frame, batch and capture semantics
+    // plus a valid non-null atmosphere. The lit path first draws the atmosphere
+    // sky, then uses lit static/tree surface variants. The atmosphere pointer is
+    // borrowed for this call only; World copies it into the current slot's
+    // 80-byte uniform buffer after the presenter's slot fence wait.
+    void recordLit(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
+        uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches,
+        uint32_t batchCount, const level_view::Atmosphere* atmosphere);
     // N4.3 fail-closed CPU validation before the presenter is opened.
     void validateTreeFrame(const level_view::Draw* draws, uint32_t count,
         const vk_game::TreeBatch* batches, uint32_t batchCount) const;
@@ -42,7 +53,8 @@ public:
 private:
     void recordFrame(const vkwsi::Frame& frame, const float* vp,
         const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
-        bool treeFrame, const vk_game::TreeBatch* batches, uint32_t batchCount);
+        bool treeFrame, const vk_game::TreeBatch* batches, uint32_t batchCount,
+        bool litFrame, const level_view::Atmosphere* atmosphere);
     struct State;
     std::unique_ptr<State> state_;
 };

@@ -2,13 +2,17 @@
 // Test label hook (OGSR_VK_TEST_LABEL) by glm-5.3-flash (Z.ai, T3 Code sub-agent), 13 December 2026.
 // N4.2 unlit surface display by Amazon Ergo 1.0 (Bedrock US), December 2026.
 // N4.3 instanced static-tree display by Amazon Ergo 1.0 (Bedrock US), December 2026.
+// N4.4 lit static/tree display and atmosphere sky by Amazon Ergo 1.0 (Bedrock US).
 // Author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
+// 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
+// N4.4 author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 #include "world.h"
 #include "ui.h"
 #include "buffers.h"
 #include "game_world_spv.h"
 #include "game_surface_spv.h"
+#include "game_lighting_spv.h"
 #include "textures.h"
 #include "level_surface.h"
 #include "level_view.h"
@@ -47,6 +51,7 @@ struct SurfaceConstants
 };
 static_assert(sizeof(Constants) == 72 && sizeof(level_view::Draw) == 40);
 static_assert(sizeof(SurfaceConstants) == 84, "N4.2 push constants are exactly 84 bytes");
+static_assert(sizeof(level_view::Atmosphere) == 80, "N4.4 atmosphere UBO is exactly 80 bytes");
 static_assert(sizeof(level_view::TreeInstance) == treeInstanceStride,
     "tree instances are four packed float4 rows");
 static_assert(offsetof(SurfaceConstants, vp) == 0);
@@ -162,11 +167,14 @@ struct Target
 
 struct Slot
 {
-    explicit Slot(VkDevice device) : readback(device), instances(device) {}
+    explicit Slot(VkDevice device) : readback(device), instances(device), atmosphere(device) {}
     VkExtent2D extent{};
     Target targets[3];
     MappedBuffer readback;
     MappedBuffer instances; // N4.3 per-slot packed tree instances
+    // N4.4 per-slot 80-byte level_view::Atmosphere uniform. Its descriptor
+    // binding is refreshed after the presenter has waited this slot's fence.
+    MappedBuffer atmosphere;
     std::string issued;
     std::string trees; // N4.3 .trees receipt, valid after a tree capture
     bool treeFrame = false;
@@ -202,10 +210,16 @@ struct SurfaceState
     std::vector<uint32_t> uvOffsets;
     uint32_t textureCount;
     VkDescriptorSetLayout setLayout{};
+    VkDescriptorSetLayout atmosphereSetLayout{};
     VkPipelineLayout layout{};
+    VkPipelineLayout litLayout{};
+    VkPipelineLayout skyLayout{};
     VkDescriptorPool descriptorPool{};
     std::vector<VkDescriptorSet> sets; // index 0 is reserved
+    std::array<VkDescriptorSet, Ui::slotCount> atmosphereSets{};
     std::map<std::pair<VkFormat, uint32_t>, VkPipeline> pipelines;
+    std::map<std::pair<VkFormat, uint32_t>, VkPipeline> litPipelines;
+    std::map<VkFormat, VkPipeline> skyPipelines;
 
     SurfaceState(VkDevice dev, const level_surface::Binding* source, uint32_t bindingCount,
         const uint32_t* offsets, uint32_t vbCount, const Textures& textures,
@@ -236,12 +250,25 @@ struct SurfaceState
         for (auto& pair : pipelines)
             if (pair.second) vkDestroyPipeline(device, pair.second, nullptr);
         pipelines.clear();
+        for (auto& pair : litPipelines)
+            if (pair.second) vkDestroyPipeline(device, pair.second, nullptr);
+        litPipelines.clear();
+        for (auto& pair : skyPipelines)
+            if (pair.second) vkDestroyPipeline(device, pair.second, nullptr);
+        skyPipelines.clear();
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
+        if (litLayout) vkDestroyPipelineLayout(device, litLayout, nullptr);
+        if (skyLayout) vkDestroyPipelineLayout(device, skyLayout, nullptr);
         if (descriptorPool) vkDestroyDescriptorPool(device, descriptorPool, nullptr);
         if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
+        if (atmosphereSetLayout) vkDestroyDescriptorSetLayout(device, atmosphereSetLayout, nullptr);
         layout = VK_NULL_HANDLE;
+        litLayout = VK_NULL_HANDLE;
+        skyLayout = VK_NULL_HANDLE;
         descriptorPool = VK_NULL_HANDLE;
         setLayout = VK_NULL_HANDLE;
+        atmosphereSetLayout = VK_NULL_HANDLE;
+        atmosphereSets.fill(VK_NULL_HANDLE);
         sets.clear();
     }
 
@@ -278,6 +305,20 @@ struct SurfaceState
         require(vkCreateDescriptorSetLayout(device, &setLayoutInfo, nullptr, &setLayout),
             "create surface descriptor set layout");
 
+        // N4.4 set 1: one fragment-stage 80-byte Atmosphere UBO. It is shared
+        // by lit static/tree fragments and the sky fragment; set 0 remains the
+        // immutable material sampler set.
+        VkDescriptorSetLayoutBinding atmosphereBinding{};
+        atmosphereBinding.binding = 0;
+        atmosphereBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        atmosphereBinding.descriptorCount = 1;
+        atmosphereBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        VkDescriptorSetLayoutCreateInfo atmosphereLayoutInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        atmosphereLayoutInfo.bindingCount = 1;
+        atmosphereLayoutInfo.pBindings = &atmosphereBinding;
+        require(vkCreateDescriptorSetLayout(device, &atmosphereLayoutInfo, nullptr, &atmosphereSetLayout),
+            "create atmosphere descriptor set layout");
+
         VkPushConstantRange push{};
         push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         push.offset = 0;
@@ -289,13 +330,24 @@ struct SurfaceState
         layoutInfo.pPushConstantRanges = &push;
         require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout),
             "create surface pipeline layout");
+        const VkDescriptorSetLayout litSets[]{setLayout, atmosphereSetLayout};
+        layoutInfo.setLayoutCount = 2;
+        layoutInfo.pSetLayouts = litSets;
+        require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &litLayout),
+            "create lit surface pipeline layout");
+        layoutInfo.setLayoutCount = 1;
+        layoutInfo.pSetLayouts = &atmosphereSetLayout;
+        require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &skyLayout),
+            "create sky pipeline layout");
 
         const uint32_t materialCount = bindingCount - 1;
-        VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, materialCount * 6u};
+        const VkDescriptorPoolSize poolSizes[]{
+            {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, materialCount * 6u},
+            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, Ui::slotCount}};
         VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        poolInfo.maxSets = materialCount;
-        poolInfo.poolSizeCount = 1;
-        poolInfo.pPoolSizes = &poolSize;
+        poolInfo.maxSets = materialCount + Ui::slotCount;
+        poolInfo.poolSizeCount = 2;
+        poolInfo.pPoolSizes = poolSizes;
         require(vkCreateDescriptorPool(device, &poolInfo, nullptr, &descriptorPool),
             "create surface descriptor pool");
 
@@ -307,6 +359,12 @@ struct SurfaceState
         sets.assign(bindingCount, VK_NULL_HANDLE);
         require(vkAllocateDescriptorSets(device, &allocate, sets.data() + 1),
             "allocate surface descriptor sets");
+        std::array<VkDescriptorSetLayout, Ui::slotCount> atmosphereLayouts{};
+        atmosphereLayouts.fill(atmosphereSetLayout);
+        allocate.descriptorSetCount = Ui::slotCount;
+        allocate.pSetLayouts = atmosphereLayouts.data();
+        require(vkAllocateDescriptorSets(device, &allocate, atmosphereSets.data()),
+            "allocate atmosphere descriptor sets");
 
         for (uint32_t material = 1; material < bindingCount; ++material)
         {
@@ -328,12 +386,13 @@ struct SurfaceState
         }
     }
 
-    VkPipeline pipeline(VkFormat display, uint32_t layoutKey)
+    VkPipeline pipeline(VkFormat display, uint32_t layoutKey, bool lit = false)
     {
         check(display != VK_FORMAT_UNDEFINED, "invalid surface display format");
         const bool tree = layoutKey == vk_game::treeLayout;
         check(tree || validStaticUvOffset(layoutKey), "unsupported surface vertex layout");
-        auto& handle = pipelines[{display, layoutKey}];
+        auto& cache = lit ? litPipelines : pipelines;
+        auto& handle = cache[{display, layoutKey}];
         if (handle) return handle;
 
         Shader vertex{device}, fragment{device};
@@ -342,7 +401,9 @@ struct SurfaceState
             stages[0] = vertex.stage(VK_SHADER_STAGE_VERTEX_BIT, surface_spv::treeVertex);
         else
             stages[0] = vertex.stage(VK_SHADER_STAGE_VERTEX_BIT, surface_spv::vertex);
-        stages[1] = fragment.stage(VK_SHADER_STAGE_FRAGMENT_BIT, surface_spv::fragment);
+        stages[1] = lit
+            ? fragment.stage(VK_SHADER_STAGE_FRAGMENT_BIT, lighting_spv::litFragment)
+            : fragment.stage(VK_SHADER_STAGE_FRAGMENT_BIT, surface_spv::fragment);
         VkVertexInputBindingDescription vertexBindings[2]{};
         VkVertexInputAttributeDescription attributes[7]{};
         uint32_t bindingCount = 1;
@@ -415,9 +476,63 @@ struct SurfaceState
         ci.pDepthStencilState = &ds;
         ci.pColorBlendState = &cb;
         ci.pDynamicState = &dyn;
-        ci.layout = layout;
+        ci.layout = lit ? litLayout : layout;
         require(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &ci, nullptr, &handle),
             "create surface pipeline");
+        return handle;
+    }
+
+    VkPipeline sky(VkFormat display)
+    {
+        check(display != VK_FORMAT_UNDEFINED, "invalid sky display format");
+        auto& handle = skyPipelines[display];
+        if (handle) return handle;
+
+        Shader vertex{device}, fragment{device};
+        const VkPipelineShaderStageCreateInfo stages[]{
+            vertex.stage(VK_SHADER_STAGE_VERTEX_BIT, lighting_spv::skyVertex),
+            fragment.stage(VK_SHADER_STAGE_FRAGMENT_BIT, lighting_spv::skyFragment)};
+        VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+        ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+        viewport.viewportCount = viewport.scissorCount = 1;
+        VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        rs.cullMode = VK_CULL_MODE_NONE;
+        rs.lineWidth = 1.0f;
+        VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+        VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        ds.depthTestEnable = VK_FALSE;
+        ds.depthWriteEnable = VK_FALSE;
+        VkPipelineColorBlendAttachmentState blends[3]{};
+        for (auto& blend : blends) blend.colorWriteMask = 15;
+        VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        cb.attachmentCount = 3;
+        cb.pAttachments = blends;
+        const VkDynamicState states[]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+        dyn.dynamicStateCount = 2;
+        dyn.pDynamicStates = states;
+        const VkFormat formats[]{idFormat, colorFormat, display};
+        VkPipelineRenderingCreateInfo ri{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+        ri.colorAttachmentCount = 3;
+        ri.pColorAttachmentFormats = formats;
+        ri.depthAttachmentFormat = depthFormat;
+        VkGraphicsPipelineCreateInfo ci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &ri};
+        ci.stageCount = 2;
+        ci.pStages = stages;
+        ci.pVertexInputState = &vi;
+        ci.pInputAssemblyState = &ia;
+        ci.pViewportState = &viewport;
+        ci.pRasterizationState = &rs;
+        ci.pMultisampleState = &ms;
+        ci.pDepthStencilState = &ds;
+        ci.pColorBlendState = &cb;
+        ci.pDynamicState = &dyn;
+        ci.layout = skyLayout;
+        require(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &ci, nullptr, &handle),
+            "create sky pipeline");
         return handle;
     }
 };
@@ -721,6 +836,34 @@ struct World::State
         return *slot;
     }
 
+    // N4.4 per-slot Atmosphere UBO. This is called only after
+    // presenter.beginFrame has waited frame.slot's fence, so replacing or
+    // rewriting the mapping cannot race a previous submission. The descriptor
+    // points at exactly the 80-byte level_view::Atmosphere range.
+    void prepareAtmosphere(const vkwsi::Frame& frame, Slot& slot,
+        const level_view::Atmosphere& atmosphere)
+    {
+        check(surface != nullptr, "lit frame requires a surface");
+        check(frame.slot < Ui::slotCount, "invalid atmosphere frame slot");
+        slot.atmosphere.ensure(memory, sizeof(level_view::Atmosphere),
+            VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        check(slot.atmosphere.mapped != nullptr, "invalid atmosphere mapping");
+        std::memcpy(slot.atmosphere.mapped, &atmosphere, sizeof(level_view::Atmosphere));
+        slot.atmosphere.flush();
+
+        const VkDescriptorSet set = surface->atmosphereSets[frame.slot];
+        check(set != VK_NULL_HANDLE, "invalid atmosphere descriptor set");
+        const VkDescriptorBufferInfo buffer{slot.atmosphere.buffer, 0,
+            sizeof(level_view::Atmosphere)};
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.dstSet = set;
+        write.dstBinding = 0;
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        write.pBufferInfo = &buffer;
+        vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    }
+
     static void copyPlanes(const vkwsi::Frame& frame, Slot& slot)
     {
         const VkDeviceSize size = VkDeviceSize(frame.extent.width) * frame.extent.height * 4;
@@ -780,13 +923,20 @@ void World::enableSurface(const level_surface::Binding* bindings, uint32_t bindi
 
 void World::record(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws, uint32_t count, int32_t capturePlay)
 {
-    recordFrame(frame, vp, draws, count, capturePlay, false, nullptr, 0);
+    recordFrame(frame, vp, draws, count, capturePlay, false, nullptr, 0, false, nullptr);
 }
 
 void World::recordTrees(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
     uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches, uint32_t batchCount)
 {
-    recordFrame(frame, vp, draws, count, capturePlay, true, batches, batchCount);
+    recordFrame(frame, vp, draws, count, capturePlay, true, batches, batchCount, false, nullptr);
+}
+
+void World::recordLit(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
+    uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches, uint32_t batchCount,
+    const level_view::Atmosphere* atmosphere)
+{
+    recordFrame(frame, vp, draws, count, capturePlay, true, batches, batchCount, true, atmosphere);
 }
 
 void World::validateTreeFrame(const level_view::Draw* draws, uint32_t count,
@@ -797,10 +947,11 @@ void World::validateTreeFrame(const level_view::Draw* draws, uint32_t count,
 
 void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws,
     uint32_t count, int32_t capturePlay, bool treeFrame, const vk_game::TreeBatch* batches,
-    uint32_t batchCount)
+    uint32_t batchCount, bool litFrame, const level_view::Atmosphere* atmosphere)
 {
     auto& s = *state_;
     check(vp && (draws || !count), "invalid world view");
+    check(!litFrame || (treeFrame && atmosphere), "invalid lit frame");
     TreePlan treePlan;
     if (treeFrame)
         treePlan = s.validateTrees(draws, count, batches, batchCount);
@@ -825,6 +976,8 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
         std::memcpy(surfacePc.vp, pc.vp, sizeof(surfacePc.vp));
     s.transfer(frame);
     auto& slot = s.prepare(frame, treeFrame);
+    if (litFrame)
+        s.prepareAtmosphere(frame, slot, *atmosphere);
     // N4.3: presenter.beginFrame has already waited this slot's fence, so the
     // per-slot instance buffer can be grown/reused and written now. The copy is
     // the only use of borrowed tree instance pointers; nothing is retained.
@@ -865,6 +1018,26 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
     const VkViewport vpRect{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 1.f};
     vkCmdSetViewport(cmd, 0, 1, &vpRect);
     vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
+    if (litFrame)
+    {
+        // N4.4 atmosphere sky, first in the same three-target rendering scope.
+        // The sky writes id=0 and both colors, never depth; the geometry below
+        // then overwrites its own pixels with lit surfaces. The already-set
+        // negative-height viewport matches the DX12 path.
+        check(s.surface != nullptr, "sky requires a surface");
+        check(slot.atmosphere.buffer != VK_NULL_HANDLE &&
+            slot.atmosphere.capacity >= sizeof(level_view::Atmosphere),
+            "invalid sky atmosphere buffer");
+        const VkDescriptorSet atmosphereSet = s.surface->atmosphereSets[frame.slot];
+        check(atmosphereSet != VK_NULL_HANDLE, "invalid sky atmosphere descriptor");
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s.surface->sky(frame.format));
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+            s.surface->skyLayout, 0, 1, &atmosphereSet, 0, nullptr);
+        vkCmdPushConstants(cmd, s.surface->skyLayout,
+            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+            0, sizeof(surfacePc), &surfacePc);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+    }
     uint64_t triangles = 0;
     uint32_t stride = 0;
     uint32_t surfaceMaterial = UINT32_MAX;
@@ -886,7 +1059,7 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
                 check(treeCursor < treePlan.draws.size(), "missing tree draw plan");
                 treeDraw = &treePlan.draws[treeCursor];
             }
-            const VkPipeline pipeline = s.surface->pipeline(frame.format, uvOffset);
+            const VkPipeline pipeline = s.surface->pipeline(frame.format, uvOffset, litFrame);
             if (pipeline != boundSurfacePipeline)
             {
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
@@ -895,9 +1068,23 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
             }
             if (surfaceMaterial != d.material)
             {
-                const VkDescriptorSet set = s.surface->sets[d.material];
-                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    s.surface->layout, 0, 1, &set, 0, nullptr);
+                if (litFrame)
+                {
+                    const VkDescriptorSet descriptorSets[]{
+                        s.surface->sets[d.material],
+                        s.surface->atmosphereSets[frame.slot]};
+                    check(descriptorSets[0] != VK_NULL_HANDLE &&
+                        descriptorSets[1] != VK_NULL_HANDLE,
+                        "invalid lit material or atmosphere descriptor");
+                    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                        s.surface->litLayout, 0, 2, descriptorSets, 0, nullptr);
+                }
+                else
+                {
+                    const VkDescriptorSet set = s.surface->sets[d.material];
+                    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                        s.surface->layout, 0, 1, &set, 0, nullptr);
+                }
                 surfaceMaterial = d.material;
             }
             if (treeDraw)
@@ -916,7 +1103,7 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
             surfacePc.kind = static_cast<uint32_t>(binding.kind);
             surfacePc.scale = binding.scale;
             surfacePc.alphaRef = binding.alphaRef;
-            vkCmdPushConstants(cmd, s.surface->layout,
+            vkCmdPushConstants(cmd, litFrame ? s.surface->litLayout : s.surface->layout,
                 VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                 0, sizeof(surfacePc), &surfacePc);
         }

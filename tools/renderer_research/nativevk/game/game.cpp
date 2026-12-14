@@ -3,13 +3,17 @@
 // N4.2 unlit surface bindings by Amazon Ergo 1.0 (Bedrock US), December 2026.
 // N42Bias level sampler mip-bias probe by Mistral Large 4 (mistral-large-4-0).
 // N4.3 instanced static-tree frames by Amazon Ergo 1.0 (Bedrock US), December 2026.
+// N4.4 lit static/tree frames and atmosphere sky by Amazon Ergo 1.0 (Bedrock US).
 // Author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
+// 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
+// N4.4 author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 #include "ui.h"
 #include "world.h"
 #include "textures.h"
 #include "mip_probe.h"
 
+#include "level_atmosphere.h"
 #include "level_surface.h"
 #include "level_texture.h"
 
@@ -26,9 +30,11 @@ namespace
 {
 constexpr uint32_t frameSlots = gamevk::Ui::slotCount;
 constexpr uint32_t maxSurfaceMaterials = 65536;
-static_assert(vk_game::version == 6, "N4.3 requires Vulkan game ABI 6");
-static_assert(offsetof(vk_game::Api, treeFrame) + sizeof(void*) == sizeof(vk_game::Api),
-    "treeFrame must be the final appended ABI member");
+static_assert(vk_game::version == 7, "N4.4 requires Vulkan game ABI 7");
+static_assert(offsetof(vk_game::Api, treeFrame) + sizeof(void*) == offsetof(vk_game::Api, litFrame),
+    "litFrame must directly follow treeFrame");
+static_assert(offsetof(vk_game::Api, litFrame) + sizeof(void*) == sizeof(vk_game::Api),
+    "litFrame must be the final appended ABI member");
 
 struct Renderer
 {
@@ -208,11 +214,16 @@ struct Renderer
     }
 
     // Shared N3/N4.1/N4.2/N4.3 frame path. tree selects the N4.3 instanced
-    // static-tree submission; the ordinary worldFrame path is unchanged.
+    // static-tree submission; atmosphere != nullptr selects the N4.4 lit path
+    // and only litFrame supplies it. The ordinary worldFrame path is unchanged.
     bool submitFrame(bool tree, uint32_t generation, const float* vp,
         const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
-        const vk_game::TreeBatch* batches, uint32_t batchCount)
+        const vk_game::TreeBatch* batches, uint32_t batchCount,
+        const level_view::Atmosphere* atmosphere = nullptr)
     {
+        const bool lit = atmosphere != nullptr;
+        if (lit && !tree)
+            return fail("lit frame requires tree framing");
         if (tree)
         {
             if (failed || open || textureOpen || !validWorld(generation))
@@ -238,7 +249,9 @@ struct Renderer
         if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
             return fail(tree ? "tree frame could not acquire" : "world diagnostic could not acquire");
         open = true;
-        if (tree)
+        if (lit)
+            world->recordLit(worldFrame, vp, draws, count, capturePlay, batches, batchCount, atmosphere);
+        else if (tree)
             world->recordTrees(worldFrame, vp, draws, count, capturePlay, batches, batchCount);
         else
             world->record(worldFrame, vp, draws, count, capturePlay);
@@ -250,6 +263,21 @@ struct Renderer
         if (log)
             log("R5VK world presented generation=%u serial=%llu", generation, worldFrame.serial);
         return true;
+    }
+
+    // N4.4 litFrame is treeFrame plus a mandatory atmosphere. Validate it
+    // before any generation, tree/batch, or presenter acquisition check so a
+    // bad atmosphere fails closed without opening or consuming a frame slot.
+    bool litFrame(uint32_t generation, const float* vp, const level_view::Draw* draws,
+        uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches,
+        uint32_t batchCount, const level_view::Atmosphere* atmosphere)
+    {
+        if (!atmosphere)
+            return fail("invalid lit atmosphere");
+        if (!level_atmosphere::validate(*atmosphere))
+            return fail("invalid lit atmosphere");
+        return submitFrame(true, generation, vp, draws, count, capturePlay,
+            batches, batchCount, atmosphere);
     }
 
     bool create(HWND window, bool validation)
@@ -500,6 +528,19 @@ bool __cdecl treeFrame(uint32_t generation, const float* vp, const level_view::D
     });
 }
 
+// N4.4 lit static/tree frame: identical to treeFrame plus the required
+// atmosphere. Validation happens in Renderer::litFrame before any generation,
+// tree/batch, or acquisition work.
+bool __cdecl litFrame(uint32_t generation, const float* vp, const level_view::Draw* draws,
+    uint32_t count, int32_t capturePlay, const vk_game::TreeBatch* batches,
+    uint32_t batchCount, const level_view::Atmosphere* atmosphere) noexcept
+{
+    return call<bool>([&](Renderer& state) {
+        return state.litFrame(generation, vp, draws, count, capturePlay,
+            batches, batchCount, atmosphere);
+    });
+}
+
 bool __cdecl unloadWorld(uint32_t generation) noexcept
 {
     return call<bool>([&](Renderer& state) {
@@ -552,7 +593,7 @@ bool __cdecl surfaceBegin(uint32_t generation, const level_surface::Binding* bin
 
 constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, resize, begin, texture, release, draw,
     end, destroy, controls, uploadWorld, worldFrame, unloadWorld, textureBegin, textureUpload, textureEnd,
-    surfaceBegin, treeFrame};
+    surfaceBegin, treeFrame, litFrame};
 }
 
 extern "C" __declspec(dllexport) const vk_game::Api* __cdecl GetVkGameApi() noexcept

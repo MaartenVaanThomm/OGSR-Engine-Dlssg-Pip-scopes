@@ -2,18 +2,21 @@
 // N4.1 generation-checked texture streaming by Amazon Ergo 1.0 (Bedrock US).
 // N4.2 surface binding ABI mirror by Amazon Ergo 1.0 (Bedrock US), December 2026.
 // N4.3 instanced static-tree frames by Amazon Ergo 1.0 (Bedrock US), December 2026.
+// N4.4 lit static/tree frames and atmosphere sky by Amazon Ergo 1.0 (Bedrock US).
 // Author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
+// 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
+// N4.4 author: Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock),
 // 14 December 2026. AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0, amazon-bedrock).
 #pragma once
 #include <stdint.h>
 
-namespace level_view { struct Draw; struct TreeInstance; }
+namespace level_view { struct Atmosphere; struct Draw; struct TreeInstance; }
 namespace level_texture { struct Mip; }
 namespace level_surface { struct Binding; }
 
 namespace vk_game
 {
-constexpr uint32_t version = 6;
+constexpr uint32_t version = 7;
 // Surface vertex-buffer layout tag for the static-tree input: Short4
 // TEXCOORD0 at byte 24. Ordinary surfaceBegin uvOffsets entries keep their
 // existing meaning (0 unsupported, 24 or 28 Short2); a tree vertex buffer is
@@ -97,6 +100,17 @@ struct Api
     bool (__cdecl* treeFrame)(uint32_t generation, const float* vp,
         const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
         const TreeBatch* batches, uint32_t batchCount);
+    // N4.4 lit static/tree frame. Identical to treeFrame, including surface
+    // requirements and the complete batch/capture contract, plus a required
+    // non-null atmosphere validated by level_atmosphere::validate before any
+    // generation, tree, or acquisition work. The atmosphere is borrowed for
+    // this call only and copied into a per-slot uniform buffer after the
+    // presenter fence wait. The lit path renders the atmosphere sky first and
+    // uses lit material shading; worldFrame and treeFrame remain unlit.
+    bool (__cdecl* litFrame)(uint32_t generation, const float* vp,
+        const level_view::Draw* draws, uint32_t count, int32_t capturePlay,
+        const TreeBatch* batches, uint32_t batchCount,
+        const level_view::Atmosphere* atmosphere);
 };
 using Query = const Api* (__cdecl*)(); // export GetVkGameApi
 // Engine-side state. Never share globals across the module boundary.
