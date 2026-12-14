@@ -4,6 +4,8 @@
 // model ID us.amazon.ergo-1.0, provider amazon-bedrock, December 2026.
 // N4.3 ABI 6 treeFrame export gate by Amazon Ergo 1.0 (model ID:
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
+// N4.4 ABI 7 litFrame export gate by Amazon Ergo 1.0 (model ID:
+// us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock).
 #include "../Include/xrRender/DrawUtils.h"
 #include "render.h"
@@ -93,12 +95,13 @@ public:
         }
         // N4.1 extends the existing ABI entry-point gate with the generation-checked
         // texture stream; N4.2 adds the immutable surface bindings. N4.3 appends
-        // the instanced tree frame. Absent exports reject the module before use.
+        // the instanced tree frame. N4.4 appends the lit atmosphere frame.
+        // Absent exports reject the module before use.
         // Amazon Ergo 1.0 (Bedrock US), December 2026.
         if (!api->create || !api->resize || !api->begin || !api->texture || !api->release || !api->draw || !api->end
             || !api->destroy || !api->controls || !api->uploadWorld || !api->worldFrame || !api->unloadWorld
             || !api->textureBegin || !api->textureUpload || !api->textureEnd || !api->surfaceBegin
-            || !api->treeFrame)
+            || !api->treeFrame || !api->litFrame)
         {
             Fail("incomplete module API");
             return;

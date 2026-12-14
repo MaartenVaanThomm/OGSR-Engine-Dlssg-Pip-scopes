@@ -3,6 +3,8 @@
 // model ID us.amazon.ergo-1.0, provider amazon-bedrock, December 2026.
 // N4.3 instanced foliage by Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0;
 // provider: amazon-bedrock), 14 December 2026.
+// N4.4 lit atmosphere submission by Amazon Ergo 1.0 (model ID:
+// us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock).
 #pragma once
 #include <limits>
@@ -125,6 +127,7 @@ class VkLevelWorld
         scene.native = true;
         scene.surface = surface != nullptr;
         scene.foliage = vk_startup::options.foliage;
+        scene.atmosphere = vk_startup::options.atmosphere;
         scene.ibCounts.clear();
         scene.ibCounts.reserve(level.normalIbs.size());
         for (const auto& ib : level.normalIbs)
@@ -304,9 +307,15 @@ public:
         progress();
         const bool surface = vk_startup::options.surface;
         const bool foliage = vk_startup::options.foliage;
+        const bool atmosphere = vk_startup::options.atmosphere;
         if (foliage && !surface)
         {
             Msg("! R5VK world foliage requested without surface mode");
+            return false;
+        }
+        if (atmosphere && !foliage)
+        {
+            Msg("! R5VK world atmosphere requested without foliage mode");
             return false;
         }
         progress("st_loading_shaders");
@@ -509,13 +518,18 @@ public:
         renderer.main_pass_static(graph);
         const auto& s = cordon_live::scene.sample;
         if (s.invalid) return false;
-        if (vk_startup::options.foliage)
+        const bool lit = vk_startup::options.atmosphere;
+        if (lit || vk_startup::options.foliage)
         {
-            if (!vk_game::api->treeFrame || s.trees.size() > 0xFFFFFFFFull)
+            if (lit && (!vk_startup::options.foliage || !cordon_live::scene.atmosphere || !s.atmosphereValid))
+                return false;
+            if (lit ? !vk_game::api->litFrame : !vk_game::api->treeFrame)
+                return false;
+            if (s.trees.size() > 0xFFFFFFFFull)
                 return false;
             // Validate the exact portable view first. The ABI batch array is a
             // borrowed POD side table: its instance pointers refer to the
-            // sample's vectors and are only valid for this treeFrame call.
+            // sample's vectors and are only valid for this callback.
             level_view::View view{};
             view.pip = false;
             view.frame = Device.dwFrame;
@@ -526,6 +540,31 @@ public:
             view.draws = s.draws;
             view.trees = s.trees;
             view.foliage = true;
+            if (lit)
+            {
+                view.lit = true;
+                view.atmosphere = s.atmosphere;
+                std::string atmosphereError;
+                if (!level_atmosphere::validate(s.atmosphere, atmosphereError))
+                {
+                    Msg("! R5VK atmosphere validation failed: %s", atmosphereError.c_str());
+                    return false;
+                }
+                std::string projectionError;
+                if (!vk_atmosphere::finiteViewProjection(&s.vp._11, projectionError))
+                {
+                    Msg("! R5VK atmosphere view rejected: %s", projectionError.c_str());
+                    return false;
+                }
+                std::vector<vk_atmosphere::Diagnostic> diagnosticRows;
+                std::string diagnosticError;
+                if (!vk_atmosphere::collectDiagnostics(s.draws.data(), s.draws.size(),
+                    level_surface::instance(), level_catalog::instance(), diagnosticRows, diagnosticError))
+                {
+                    Msg("! R5VK atmosphere diagnostics failed: %s", diagnosticError.c_str());
+                    return false;
+                }
+            }
             std::string error;
             if (!level_foliage::validate(view, error))
             {
@@ -540,6 +579,12 @@ public:
                     return false;
                 batches.push_back({tree.ordinal, tree.lod, tree.instances.data(),
                     static_cast<uint32_t>(tree.instances.size())});
+            }
+            if (lit)
+            {
+                return vk_game::api->litFrame(resident, &s.vp._11, s.draws.data(),
+                    static_cast<uint32_t>(s.draws.size()), cordon_live::capturePlay(s.play),
+                    batches.data(), static_cast<uint32_t>(batches.size()), &s.atmosphere);
             }
             return vk_game::api->treeFrame(resident, &s.vp._11, s.draws.data(),
                 static_cast<uint32_t>(s.draws.size()), cordon_live::capturePlay(s.play),

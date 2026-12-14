@@ -5,6 +5,8 @@
 // December 2026.
 // N4.3 R4 ST/PM foliage registration by Amazon Ergo 1.0 (model ID:
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
+// N4.4 R4 lit atmosphere reference views by Amazon Ergo 1.0 (model ID:
+// us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock).
 // Marker fix byline: Mistral Vibe (mistral-large-4-0.0), 14 December 2026.
 #include "r4.h"
@@ -228,6 +230,12 @@ bool loadR4Surface(IReader& levelStream)
 
     R4SurfaceSink sink;
     const bool foliage = vk_startup::options.foliage;
+    const bool atmosphere = vk_startup::options.atmosphere;
+    if (atmosphere && !foliage)
+    {
+        Msg("R4SURF error atmosphere_without_foliage");
+        return false;
+    }
     const bool loaded = foliage
         ? vk_level_textures::load(level, true, true, sink)
         : vk_level_textures::load(level, true, false, sink);
@@ -251,6 +259,7 @@ bool registerLiveReference(CRender& renderer, const std::vector<std::string>& fa
     scene.ibCounts.clear();
     scene.surface = vk_startup::options.surface;
     scene.foliage = vk_startup::options.foliage;
+    scene.atmosphere = vk_startup::options.atmosphere;
     uint32_t eligible = 0;
     if (scene.surface)
     {
@@ -568,6 +577,23 @@ void cordon_live::referenceFrame()
     view.foliage = scene.foliage;
     if (scene.foliage)
         view.trees = s.trees;
+    if (scene.atmosphere)
+    {
+        if (!s.atmosphereValid)
+        {
+            Msg("! R4 atmosphere snapshot failed: %s",
+                s.atmosphereError.empty() ? "atmosphere_validation_failed" : s.atmosphereError.c_str());
+            return;
+        }
+        std::string atmosphereError;
+        if (!level_atmosphere::validate(s.atmosphere, atmosphereError))
+        {
+            Msg("! R4 atmosphere validation failed: %s", atmosphereError.c_str());
+            return;
+        }
+        view.atmosphere = s.atmosphere;
+        view.lit = true;
+    }
     bool valid = true;
     if (scene.foliage)
     {

@@ -5,11 +5,17 @@
 // December 2026.
 // N4.3 instanced ST/PM grouping and LEVELTREE receipts by Amazon Ergo 1.0
 // (model ID: us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
+// N4.4 atmosphere snapshot, lit-view diagnostics and canonical LEVELSKY /
+// CORDONVP / CORDONGAP / CORDONGAPS rows by Amazon Ergo 1.0 (model ID:
+// us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock).
 #pragma once
 #include "../../Include/level_foliage.h"
 #include "../../Include/level_live.h"
+#include "../../Include/vk_atmosphere_log.h"
 #include "../../xrGame/ImmersionReplay.h"
+#include "../../xr_3da/IGame_Persistent.h"
+#include <string>
 #include <unordered_map>
 
 extern float ps_r__LOD_k;
@@ -48,6 +54,12 @@ struct Sample
     bool invalid{};
     int play = -1;
     Fmatrix vp{};
+    // N4.4 one per-view environment value snapshot. atmosphereValid is only
+    // meaningful when Scene::atmosphere is active; atmosphereError is a short
+    // failure token and never contains a log-marker prefix.
+    level_view::Atmosphere atmosphere{};
+    std::string atmosphereError;
+    bool atmosphereValid = false;
 };
 struct Scene
 {
@@ -58,6 +70,7 @@ struct Scene
     bool native{};
     bool surface{};
     bool foliage{};
+    bool atmosphere{};
 };
 inline Scene scene;
 // Only the job inside main_pass_static collects. Shadow and secondary contexts
@@ -72,6 +85,57 @@ inline int capturePlay(int play)
     case 1768: case 1769: case 1770: case 1775: case 1900: return play;
     default: return -1;
     }
+}
+
+// N4.4: one environment value snapshot per view, taken with the same sample
+// that owns s.vp. Field copy and float-bit order follow the DX12 N4 M4
+// level_live_bridge.h at 459263f0c (atmosphere additions by Qwen4 35B-A3B
+// UD-Q6_K_XL, Modal, T3 Code). CurrentEnv is CEnvDescriptorMixer; fogNear /
+// fogFar come from the mixer and the remaining values from its
+// CEnvDescriptor base. The pointer is never retained. Failure leaves
+// atmosphereValid=false and a short token; the render/reference paths reject
+// it before any submission.
+inline void captureAtmosphere(Sample& s)
+{
+    s.atmosphereValid = false;
+    s.atmosphereError.clear();
+    if (!g_pGamePersistent)
+    {
+        s.atmosphereError = "null_game_persistent";
+        return;
+    }
+    CEnvironment& environment = g_pGamePersistent->Environment();
+    if (!environment.CurrentEnv)
+    {
+        s.atmosphereError = "null_environment";
+        return;
+    }
+    const CEnvDescriptorMixer& env = *environment.CurrentEnv;
+    vk_atmosphere::Source source;
+    source.sky[0] = env.sky_color.x;
+    source.sky[1] = env.sky_color.y;
+    source.sky[2] = env.sky_color.z;
+    source.fogNear = env.fog_near;
+    source.fog[0] = env.fog_color.x;
+    source.fog[1] = env.fog_color.y;
+    source.fog[2] = env.fog_color.z;
+    source.fogFar = env.fog_far;
+    source.sun[0] = env.sun_color.x;
+    source.sun[1] = env.sun_color.y;
+    source.sun[2] = env.sun_color.z;
+    source.direction[0] = env.sun_dir.x;
+    source.direction[1] = env.sun_dir.y;
+    source.direction[2] = env.sun_dir.z;
+    source.ambient[0] = env.ambient.x;
+    source.ambient[1] = env.ambient.y;
+    source.ambient[2] = env.ambient.z;
+    std::string error;
+    if (!vk_atmosphere::capture(source, s.atmosphere, error))
+    {
+        s.atmosphereError = error.empty() ? "atmosphere_validation_failed" : error;
+        return;
+    }
+    s.atmosphereValid = true;
 }
 
 inline void begin()
@@ -90,6 +154,8 @@ inline void begin()
     s.treeGroups = std::move(groups);
     s.play = ImmersionReplay::Recording() ? ImmersionReplay::PlayFrameIndex() : -1;
     s.vp = Device.mFullTransform;
+    if (scene.atmosphere)
+        captureAtmosphere(s);
     collecting = &scene;
 }
 
@@ -325,6 +391,36 @@ inline void finish(u32 sector)
     auto& s = scene.sample;
     if (s.treeZero > s.empty || (!scene.foliage && !s.trees.empty()))
         s.invalid = true;
+
+    // N4.4 rows are part of the same accepted sample as CORDONLIVE. Resolve
+    // every diagnostic draw before writing any row or entering the GPU
+    // callback, so a bad shader/material can never be partially reported.
+    const bool atmosphereRows = scene.atmosphere && s.play >= 0;
+    std::vector<vk_atmosphere::Diagnostic> gaps;
+    std::string atmosphereError;
+    if (atmosphereRows)
+    {
+        if (!s.atmosphereValid)
+        {
+            s.invalid = true;
+            atmosphereError = s.atmosphereError.empty() ? "atmosphere_validation_failed" : s.atmosphereError;
+        }
+        else
+        {
+            std::string error;
+            if (!vk_atmosphere::finiteViewProjection(&s.vp._11, error))
+            {
+                s.invalid = true;
+                atmosphereError = error;
+            }
+            else if (!vk_atmosphere::collectDiagnostics(s.draws.data(), s.draws.size(),
+                level_surface::instance(), level_catalog::instance(), gaps, error))
+            {
+                s.invalid = true;
+                atmosphereError = error.empty() ? "diagnostic_validation_failed" : error;
+            }
+        }
+    }
     if (s.play < 0 && !s.invalid) return;
     Msg("CORDONLIVE play=%d dev=%u sector=%u sectors=%u traversal=%016llx candidates=%u visible=%016llx skipped=%u progressive=%u empty=%u lod=%016llx draws=%zu issued=%016llx invalid=%u",
         s.play, Device.dwFrame, sector, s.sectors, s.traversal.state, s.count, s.candidates.state, s.skipped, s.progressive,
@@ -336,6 +432,18 @@ inline void finish(u32 sector)
             static_cast<unsigned>(s.trees.size()), instances,
             static_cast<unsigned long long>(level_foliage::hash(s.trees)), s.treeZero);
     }
+    if (!atmosphereRows)
+        return;
+    if (s.invalid)
+    {
+        Msg("! atmosphere live rows rejected: %s", atmosphereError.empty() ? "invalid_sample" : atmosphereError.c_str());
+        return;
+    }
+    Msg("%s", vk_atmosphere::skyLine(Device.dwFrame, s.atmosphere).c_str());
+    Msg("%s", vk_atmosphere::vpLine(Device.dwFrame, &s.vp._11).c_str());
+    for (const vk_atmosphere::Diagnostic& row : gaps)
+        Msg("%s", vk_atmosphere::gapLine(Device.dwFrame, row).c_str());
+    Msg("%s", vk_atmosphere::gapsLine(Device.dwFrame, static_cast<uint32_t>(gaps.size())).c_str());
 }
 void referenceFrame();
 }

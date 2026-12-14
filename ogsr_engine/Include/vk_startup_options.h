@@ -6,6 +6,8 @@
 // model ID us.amazon.ergo-1.0, provider amazon-bedrock, December 2026.
 // N4.3 instanced foliage opt-ins by Amazon Ergo 1.0 (model ID:
 // us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
+// N4.4 atmosphere opt-ins by Amazon Ergo 1.0 (model ID:
+// us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
 #include <string_view>
 
@@ -27,6 +29,7 @@ struct Options
     bool liveReference = false;
     bool surface = false; // -vk_surface (Vulkan DLL) or -r4_surface (R4 control, no DLL)
     bool foliage = false; // -vk_foliage or -r4_foliage; always paired with its backend's surface
+    bool atmosphere = false; // -vk_atmosphere or -r4_atmosphere; always paired with its backend's foliage
     bool omitDraw = false;
     bool shiftTransform = false;
     unsigned pose = 0;
@@ -47,6 +50,10 @@ inline Options Select(const wchar_t* const* args, int count)
     bool r4Surface = false;
     bool vkFoliage = false;
     bool r4Foliage = false;
+    bool vkAtmosphere = false;
+    bool r4Atmosphere = false;
+    bool duplicateFoliage = false;
+    bool duplicateAtmosphere = false;
     bool nonR4Renderer = false;
 
     for (int i = 0; i < count; ++i)
@@ -88,9 +95,29 @@ inline Options Select(const wchar_t* const* args, int count)
         else if (arg == L"-r4_surface")
             r4Surface = true;
         else if (arg == L"-vk_foliage")
+        {
+            if (vkFoliage)
+                duplicateFoliage = true;
             vkFoliage = true;
+        }
         else if (arg == L"-r4_foliage")
+        {
+            if (r4Foliage)
+                duplicateFoliage = true;
             r4Foliage = true;
+        }
+        else if (arg == L"-vk_atmosphere")
+        {
+            if (vkAtmosphere)
+                duplicateAtmosphere = true;
+            vkAtmosphere = true;
+        }
+        else if (arg == L"-r4_atmosphere")
+        {
+            if (r4Atmosphere)
+                duplicateAtmosphere = true;
+            r4Atmosphere = true;
+        }
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -127,9 +154,18 @@ inline Options Select(const wchar_t* const* args, int count)
 
     result.surface = vkSurface || r4Surface;
     result.foliage = vkFoliage || r4Foliage;
+    result.atmosphere = vkAtmosphere || r4Atmosphere;
 
-    if (vkFoliage && r4Foliage)
+    if (vkAtmosphere && r4Atmosphere)
+        result.error = "choose one atmosphere diagnostic backend";
+    else if (vkFoliage && r4Foliage)
         result.error = "choose one foliage diagnostic backend";
+    else if (duplicateAtmosphere || duplicateFoliage)
+        result.error = "duplicate atmosphere/foliage diagnostic request";
+    else if (vkAtmosphere && !vkFoliage)
+        result.error = "Vulkan atmosphere diagnostics require -vk_foliage";
+    else if (r4Atmosphere && !r4Foliage)
+        result.error = "R4 atmosphere diagnostics require -r4_foliage";
     else if (vkFoliage && !vkSurface)
         result.error = "Vulkan foliage diagnostics require -vk_surface";
     else if (r4Foliage && !r4Surface)
@@ -173,6 +209,7 @@ inline Options Select(const wchar_t* const* args, int count)
         result.mode = Mode::invalid;
         result.surface = false;
         result.foliage = false;
+        result.atmosphere = false;
     }
     else if (probe || probeDump)
         result.mode = Mode::probe;

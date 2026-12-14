@@ -1,13 +1,18 @@
 #include "mini_test.h"
 #include "../ogsr_engine/Include/vk_startup_options.h"
+#include "../ogsr_engine/Include/vk_atmosphere_log.h"
 
 #include <initializer_list>
+#include <limits>
+#include <string>
 
 // N4.1 -vk_textures selection tests by Amazon Ergo 1.0 (Bedrock US), December 2026.
 // N4.2 paired reduced surface selection tests by Amazon Ergo 1.0 (Bedrock US),
 // model ID us.amazon.ergo-1.0, provider amazon-bedrock, December 2026.
 // N4.3 foliage pairing tests by Amazon Ergo 1.0 (model ID: us.amazon.ergo-1.0;
 // provider: amazon-bedrock), 14 December 2026.
+// N4.4 atmosphere pairing tests by Amazon Ergo 1.0 (model ID:
+// us.amazon.ergo-1.0; provider: amazon-bedrock), 14 December 2026.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock).
 
 namespace
@@ -27,6 +32,7 @@ TEST(VkStartup, LeavesDefaultAndExplicitR4OnTheExistingPath)
     CHECK(Select({L"-renderer", L"renderer_r4"}).mode == Mode::r4);
     CHECK(Select({L"-f", L"config -renderer_r5_vk.ltx", L"-renderer_r5_vk_extra"}).mode == Mode::r4);
     CHECK(!Select({}).surface);
+    CHECK(!Select({}).atmosphere);
 }
 
 TEST(VkStartup, ExplicitGameSelectionAllowsNormalStartup)
@@ -207,4 +213,158 @@ TEST(VkStartup, FoliageRequiresItsOwnSurfaceAndRejectsMixedBackends)
     CHECK(r4.mode == Mode::r4);
     CHECK(r4.error == nullptr);
     CHECK(r4.surface && r4.foliage && r4.liveReference && !r4.world && !r4.textures && !r4.live);
+}
+
+TEST(VkStartup, AtmosphereRequiresItsOwnFoliagePair)
+{
+    CHECK(!Select({L"-vk_atmosphere"}).atmosphere);
+    CHECK(Select({L"-vk_atmosphere"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_atmosphere"}).mode == Mode::invalid);
+    CHECK(Select({L"-vk_atmosphere", L"-vk_surface", L"-vk_world", L"-vk_live",
+        L"-vk_textures", L"-renderer_r5_vk", L"-load", L"save"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_atmosphere", L"-r4_surface", L"-r4_live_world", L"-start",
+        L"server(escape)"}).mode == Mode::invalid);
+    CHECK(Select({L"-vk_atmosphere", L"-r4_foliage", L"-r4_surface", L"-r4_live_world",
+        L"-start", L"server(escape)"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_atmosphere", L"-vk_foliage", L"-vk_surface", L"-vk_world",
+        L"-vk_live", L"-vk_textures", L"-renderer_r5_vk", L"-load", L"save"}).mode == Mode::invalid);
+
+    const auto vk = Select({L"-renderer_r5_vk", L"-vk_controls", L"-vk_world", L"-vk_live",
+        L"-vk_textures", L"-vk_surface", L"-vk_foliage", L"-vk_atmosphere", L"-load", L"save"});
+    CHECK(vk.mode == Mode::game);
+    CHECK(vk.error == nullptr);
+    CHECK(vk.surface && vk.foliage && vk.atmosphere && vk.live && vk.world && vk.textures);
+
+    const auto r4 = Select({L"-r4_atmosphere", L"-r4_foliage", L"-r4_surface", L"-r4_live_world",
+        L"-start", L"server(escape)"});
+    CHECK(r4.mode == Mode::r4);
+    CHECK(r4.error == nullptr);
+    CHECK(r4.surface && r4.foliage && r4.atmosphere && r4.liveReference);
+    CHECK(!r4.world && !r4.textures && !r4.live);
+}
+
+TEST(VkStartup, AtmosphereRejectsDuplicatesAndMixedBackends)
+{
+    CHECK(Select({L"-vk_atmosphere", L"-vk_atmosphere"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_atmosphere", L"-r4_atmosphere"}).mode == Mode::invalid);
+    CHECK(Select({L"-vk_foliage", L"-vk_foliage", L"-vk_atmosphere", L"-vk_surface",
+        L"-vk_world", L"-vk_live", L"-vk_textures", L"-renderer_r5_vk", L"-load", L"save"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_foliage", L"-r4_foliage", L"-r4_atmosphere", L"-r4_surface",
+        L"-r4_live_world", L"-start", L"server(escape)"}).mode == Mode::invalid);
+    CHECK(Select({L"-vk_atmosphere", L"-r4_atmosphere", L"-vk_foliage", L"-r4_foliage",
+        L"-vk_surface", L"-vk_world", L"-vk_live", L"-vk_textures", L"-renderer_r5_vk",
+        L"-load", L"save"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_atmosphere", L"-vk_atmosphere", L"-r4_foliage", L"-r4_surface",
+        L"-r4_live_world", L"-start", L"server(escape)"}).mode == Mode::invalid);
+}
+
+TEST(VkAtmosphere, SkyAndVpRowsUseCanonicalBitsAndOrder)
+{
+    vk_atmosphere::Source source;
+    source.sky[0] = 0.5f; source.sky[1] = 0.6f; source.sky[2] = 0.7f;
+    source.fogNear = 0.1f;
+    source.fog[0] = source.fog[1] = source.fog[2] = 0.8f;
+    source.fogFar = 100.0f;
+    source.sun[0] = 1.0f; source.sun[1] = 1.0f; source.sun[2] = 0.9f;
+    source.direction[0] = 0.0f; source.direction[1] = 0.0f; source.direction[2] = 1.0f;
+    source.ambient[0] = source.ambient[1] = source.ambient[2] = 0.2f;
+
+    level_view::Atmosphere atmosphere{};
+    std::string error;
+    CHECK(vk_atmosphere::capture(source, atmosphere, error));
+    CHECK(error.empty());
+    CHECK(atmosphere.padSun == 0.0f && atmosphere.padDirection == 0.0f && atmosphere.padAmbient == 0.0f);
+    CHECK(vk_atmosphere::skyLine(7, atmosphere) ==
+        "LEVELSKY 7 main 3f000000 3f19999a 3f333333 3dcccccd "
+        "3f4ccccd 3f4ccccd 3f4ccccd 42c80000 3f800000 3f800000 3f666666 "
+        "00000000 00000000 3f800000 3e4ccccd 3e4ccccd 3e4ccccd");
+
+    float vp[16]{};
+    vp[0] = vp[5] = vp[10] = vp[15] = 1.0f;
+    CHECK(vk_atmosphere::vpLine(9, vp) ==
+        "CORDONVP 9 main 3f800000 00000000 00000000 00000000 "
+        "00000000 3f800000 00000000 00000000 00000000 00000000 "
+        "3f800000 00000000 00000000 00000000 00000000 3f800000");
+    vp[3] = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!vk_atmosphere::finiteViewProjection(vp, error));
+    CHECK(error == "non_finite_view_projection");
+}
+
+TEST(VkAtmosphere, InvalidEnvironmentFailsClosedAndClearsOutput)
+{
+    vk_atmosphere::Source source;
+    source.sky[0] = source.sky[1] = source.sky[2] = 0.5f;
+    source.fogNear = 10.0f;
+    source.fog[0] = source.fog[1] = source.fog[2] = 0.5f;
+    source.fogFar = 10.0f;
+    source.sun[0] = source.sun[1] = source.sun[2] = 1.0f;
+    source.direction[2] = 1.0f;
+    source.ambient[0] = source.ambient[1] = source.ambient[2] = 0.2f;
+
+    level_view::Atmosphere atmosphere{};
+    atmosphere.sky[0] = 9.0f;
+    atmosphere.padSun = 9.0f;
+    std::string error;
+    CHECK(!vk_atmosphere::capture(source, atmosphere, error));
+    CHECK(error == "fog_far_not_greater_fog_near");
+    CHECK(atmosphere.sky[0] == 0.0f && atmosphere.padSun == 0.0f);
+}
+
+TEST(VkAtmosphere, DiagnosticRowsUseSealedSurfaceAndVisualShaderBounds)
+{
+    level_surface::Catalog surface;
+    surface.ready = true;
+    surface.foliage = true;
+    surface.materials.resize(5);
+    surface.materials[1].kind = level_surface::Kind::Base;
+    surface.materials[2].kind = level_surface::Kind::Diagnostic;
+    surface.materials[3].kind = level_surface::Kind::Cutout;
+    surface.materials[4].kind = level_surface::Kind::Diagnostic;
+
+    level_catalog::Catalog level;
+    level.ready = true;
+    level.shaders.resize(5);
+    level.visuals.resize(4);
+    for (uint32_t i = 0; i < 4; ++i)
+    {
+        level.visuals[i].levelIndex = i;
+        level.visuals[i].shaderId = i + 1;
+    }
+
+    level_view::Draw draws[4]{};
+    for (uint32_t i = 0; i < 4; ++i)
+    {
+        draws[i].ordinal = i;
+        draws[i].visual = i;
+        draws[i].material = i + 1;
+    }
+
+    std::vector<vk_atmosphere::Diagnostic> rows;
+    std::string error;
+    CHECK(vk_atmosphere::collectDiagnostics(draws, 4, surface, level, rows, error));
+    CHECK(error.empty());
+    CHECK(rows.size() == 2);
+    CHECK(rows[0].ordinal == 1 && rows[0].visual == 1 && rows[0].material == 2);
+    CHECK(rows[1].ordinal == 3 && rows[1].visual == 3 && rows[1].material == 4);
+    CHECK(vk_atmosphere::gapLine(42, rows[0]) == "CORDONGAP 42 main 1 1 2");
+    CHECK(vk_atmosphere::gapLine(42, rows[1]) == "CORDONGAP 42 main 3 3 4");
+    CHECK(vk_atmosphere::gapsLine(42, static_cast<uint32_t>(rows.size())) == "CORDONGAPS 42 main 2");
+
+    for (uint32_t i = 0; i < 4; ++i)
+        surface.materials[i + 1].kind = level_surface::Kind::Base;
+    CHECK(vk_atmosphere::collectDiagnostics(draws, 4, surface, level, rows, error));
+    CHECK(rows.empty());
+    CHECK(vk_atmosphere::gapsLine(42, 0) == "CORDONGAPS 42 main 0");
+
+    draws[0].material = 5;
+    CHECK(!vk_atmosphere::collectDiagnostics(draws, 4, surface, level, rows, error));
+    CHECK(error == "material_out_of_bounds");
+    draws[0].material = 1;
+    level.visuals[0].shaderId = 2;
+    CHECK(!vk_atmosphere::collectDiagnostics(draws, 4, surface, level, rows, error));
+    CHECK(error == "visual_shader_mismatch");
+    level.visuals[0].shaderId = 1;
+    surface.materials[1].kind = static_cast<level_surface::Kind>(99);
+    CHECK(!vk_atmosphere::collectDiagnostics(draws, 4, surface, level, rows, error));
+    CHECK(error == "material_kind_out_of_bounds");
 }
