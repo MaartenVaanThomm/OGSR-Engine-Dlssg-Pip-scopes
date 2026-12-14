@@ -568,6 +568,11 @@ private:
         // outlives its submission by construction.
         ShadowTargets shadowTargets;
         std::vector<std::uint32_t> shadowIssued[3];
+        // N7 M2 trees (A+L): flat per-cascade tree receipts next to the
+        // static ones — per batch the same 16 words plus kind and
+        // instanceCount, then 16 words per staged instance row. Cleared
+        // when ShadowPass records, sampled out to .sun<c>.trees.
+        std::vector<std::uint32_t> treeIssued[3];
     };
 
     struct Slot
@@ -1702,7 +1707,7 @@ private:
             {
                 const HRESULT shadowHr = shadow_.record(device, list,
                     view.shadows, target.shadowTargets, shadowSampled,
-                    target.shadowIssued);
+                    target.shadowIssued, arena, target.treeIssued);
                 if (FAILED(shadowHr))
                     return shadowHr;
                 const HRESULT shadowRestoreHr = gbufferSurface_.prepare(device,
@@ -1963,21 +1968,24 @@ private:
                         gbufferBytes.push_back(std::move(weatherBytes));
                     }
                 }
-                // N7 M2 sun shadows (L): two files per cascade, read and
+                // N7 M2 sun shadows (L): three files per cascade, read and
                 // size-checked post-fence before any file is created, so a
                 // bad read publishes nothing. Raw is tight extent*extent
-                // LE uint32; issued is exactly 16 LE words per static.
+                // LE uint32; issued is exactly 16 LE words per static;
+                // trees is exactly 18 LE words per batch plus 16 LE words
+                // per staged instance (empty when the cascade has no
+                // batches). Sampled-only; earlier modes write nothing.
                 const bool shadow = view.shadows.active && !view.directory.empty();
                 shadowBases.push_back(shadow ? paths.size() : kNoPath);
                 shadowDataBases.push_back(shadow ? shadowBytes.size() : kNoPath);
                 if (shadow)
                 {
-                    static const wchar_t* shadowSuffix[6] = {
-                        L".sun0.raw", L".sun0.issued",
-                        L".sun1.raw", L".sun1.issued",
-                        L".sun2.raw", L".sun2.issued",
+                    static const wchar_t* shadowSuffix[9] = {
+                        L".sun0.raw", L".sun0.issued", L".sun0.trees",
+                        L".sun1.raw", L".sun1.issued", L".sun1.trees",
+                        L".sun2.raw", L".sun2.issued", L".sun2.trees",
                     };
-                    for (unsigned suffix = 0; suffix < 6; ++suffix)
+                    for (unsigned suffix = 0; suffix < 9; ++suffix)
                         paths.push_back(filePath(view.directory, name,
                             shadowSuffix[suffix]));
                     const Target& starget = slot.targets[view.pip ? 1 : 0];
@@ -1998,6 +2006,16 @@ private:
                         }
                         if (starget.shadowIssued[cascade].size() !=
                             view.shadows.cascades[cascade].statics.size() * 16)
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        const level_shadow::Cascade& treeCascade =
+                            view.shadows.cascades[cascade];
+                        const UINT64 treeExpect =
+                            static_cast<UINT64>(treeCascade.treeBatches) * 18ull +
+                            static_cast<UINT64>(treeCascade.treeInstances) * 16ull;
+                        if (static_cast<UINT64>(
+                                starget.treeIssued[cascade].size()) != treeExpect)
                         {
                             return E_UNEXPECTED;
                         }
@@ -2126,7 +2144,7 @@ private:
                     if (FAILED(hr))
                         break;
                 }
-                // N7 M2 sun shadows (L): six files per sampled active view
+                // N7 M2 sun shadows (L): nine files per sampled active view
                 // in creation order, same all-or-none rollback as above.
                 if (shadowBases[i] != kNoPath && shadowDataBases[i] != kNoPath)
                 {
@@ -2134,16 +2152,23 @@ private:
                     const std::size_t sdata = shadowDataBases[i];
                     for (unsigned cascade = 0; cascade < 3; ++cascade)
                     {
-                        hr = writeFileContents(files[sbase + cascade * 2],
+                        hr = writeFileContents(files[sbase + cascade * 3],
                             shadowBytes[sdata + cascade].data(),
                             shadowBytes[sdata + cascade].size());
                         if (FAILED(hr))
                             break;
                         const std::vector<std::uint32_t>& words =
                             target.shadowIssued[cascade];
-                        hr = writeFileContents(files[sbase + cascade * 2 + 1],
+                        hr = writeFileContents(files[sbase + cascade * 3 + 1],
                             words.data(),
                             words.size() * sizeof(std::uint32_t));
+                        if (FAILED(hr))
+                            break;
+                        const std::vector<std::uint32_t>& treeWords =
+                            target.treeIssued[cascade];
+                        hr = writeFileContents(files[sbase + cascade * 3 + 2],
+                            treeWords.data(),
+                            treeWords.size() * sizeof(std::uint32_t));
                         if (FAILED(hr))
                             break;
                     }

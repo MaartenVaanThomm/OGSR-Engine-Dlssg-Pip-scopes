@@ -1,29 +1,41 @@
 #pragma once
 
-// r5_native_shadow_pass.h — N7 M2 A static sun-shadow depth recorder.
+// r5_native_shadow_pass.h — N7 M2 A static + tree sun-shadow depth recorder.
 //
 // Standalone header-only unit. No PCH, no engine includes beyond the
-// level_shadow contract and the landed ShadowPipeline/ShadowTargets units
-// plus the level/texture lookup declarations — only the Windows SDK, WRL
+// level_shadow contract and the landed Shadow/ShadowTree pipeline, targets,
+// arena and level/texture lookup declarations — only the Windows SDK, WRL
 // and the C++ standard library. C++20, NOMINMAX, namespace r5::native.
 // CPU-recorded D3D12 work only: no submits, no waits, no D3D11, no target
 // ownership; no exceptions escape; no global state.
 //
-// One ShadowPass owns its ShadowPipeline and draws the validated static
-// stream into the caller-owned ShadowTargets (one depth map per cascade).
-// The caller validates the stream just before record(), owns the targets,
-// their ensure()/fence discipline and the viewport/heap rebind afterwards.
-// Per cascade the pass sets viewport/scissor from the target edge, clears
-// the single DSV to 1.0 (no RTVs), binds the depth-only PSO matching
-// draw.uvOffset, pushes the 17 root DWORDs (row-major cascade transform
-// plus the draw's alphaRef word) and issues one indexed draw per static in
-// stream order. Cutout draws sample the real stage-0 image through pixel
-// t0; opaque draws reuse the first resolvable cutout image as a valid
-// fallback t0 when one exists (their depth VS never reads it). Only when
-// sampled does the pass append the 16-word receipt per draw — ordinal,
-// visual, material, vb, ib, stride, baseVertex, vertexCount, firstIndex,
-// indexCount, lod bits, alternate, mode, image, alphaRef bits, uvOffset —
-// from the values actually bound/issued, then captures once after all 3.
+// One ShadowPass owns its ShadowPipeline (statics) and ShadowTreePipeline
+// (trees) and draws the validated static + tree stream into the
+// caller-owned ShadowTargets (one depth map per cascade). The caller
+// validates the stream just before record(), owns the targets, their
+// ensure()/fence discipline, the retired frame arena and the
+// viewport/heap rebind afterwards. Per cascade the pass sets
+// viewport/scissor from the target edge, clears the single DSV to 1.0
+// (no RTVs), then walks statics and tree batches in one ordinal merge:
+// each draw binds its own depth-only PSO and root signature, pushes the
+// 17 root DWORDs (row-major cascade transform plus the draw's alphaRef
+// word) and issues one indexed draw per static or one instanced indexed
+// draw per tree batch in stream order. Cutout/branch draws sample the
+// real stage-0 image through pixel t0; opaque draws reuse the first
+// resolvable cutout image as a valid fallback t0 when one exists (their
+// depth VS never reads it). Tree batches stage their 64-byte instance
+// rows into the caller-owned retired frame arena (upload size/16, one
+// 64 B memcpy per row from the validated source, never a WC read-back)
+// and bind that staging as per-instance TEXCOORD1..4 at stride 64; the
+// wind table (VS t1) and the 12 wind DWORDs (direction, velocity, 0, 0,
+// anim.xyz, 0, setup.xyzw, built as independent float words) come from
+// the stream wind. Every root/PSO switch rebinds the new root plus its
+// own constants, descriptor tables, DSV state and vertex/index views, so
+// back-and-forth static/tree interleaves draw correctly. Only when
+// sampled does the pass append receipts — 16 words per static draw and,
+// per tree batch, the same 16 words plus kind and instanceCount plus 16
+// bitcast words per staged instance row — computed from the payload
+// actually copied, then captures once after all 3 cascades.
 //
 // Author — Muse Spark 1.3 (T3 Code harness).
 
@@ -37,12 +49,15 @@
 
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 #include "../../Include/level_shadow.h"
+#include "r5_native_arena.h"
 #include "r5_native_level.h"
 #include "r5_native_shadow_pipeline.h"
 #include "r5_native_shadow_targets.h"
+#include "r5_native_shadow_tree_pipeline.h"
 #include "r5_native_textures.h"
 
 namespace r5::native
@@ -58,30 +73,43 @@ public:
     ShadowPass& operator=(ShadowPass&&) noexcept = default;
     ~ShadowPass() = default;
 
-    // Releases the owned pipeline. Call only while the queue is idle.
+    // Releases both owned pipelines. Call only while the queue is idle.
     void reset() noexcept
     {
         pipeline_.reset();
+        treePipeline_.reset();
     }
 
     // Records all three cascades in order; see the file contract above.
-    // Clears issued[3] first; only sampled appends receipts and captures.
+    // Clears issued[3] and treeIssued[3] first; only sampled appends
+    // receipts and captures. arena stages the tree instance rows and must
+    // outlive the submission (the caller passes its retired frame arena).
     HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         const level_shadow::Stream& stream, ShadowTargets& targets,
-        bool sampled, std::vector<std::uint32_t>(&issued)[3]) noexcept
+        bool sampled, std::vector<std::uint32_t>(&issued)[3],
+        FrameArena* arena, std::vector<std::uint32_t>(&treeIssued)[3]) noexcept
     {
         for (unsigned i = 0; i < 3; ++i)
+        {
             issued[i].clear();
+            treeIssued[i].clear();
+        }
         if (device == nullptr || list == nullptr)
             return E_INVALIDARG;
         if (!stream.active)
             return sampled ? E_UNEXPECTED : S_OK;
+        if (arena == nullptr)
+            return E_INVALIDARG;
 
         HRESULT hr = pipeline_.prepare(device);
         if (FAILED(hr))
             return hr;
-        ID3D12RootSignature* root = pipeline_.root();
-        if (root == nullptr)
+        hr = treePipeline_.prepare(device);
+        if (FAILED(hr))
+            return hr;
+        ID3D12RootSignature* staticRoot = pipeline_.root();
+        ID3D12RootSignature* treeRoot = treePipeline_.root();
+        if (staticRoot == nullptr || treeRoot == nullptr)
             return E_UNEXPECTED;
 
         ID3D12DescriptorHeap* srvHeap = nullptr;
@@ -95,7 +123,6 @@ public:
             return E_UNEXPECTED;
 
         list->SetDescriptorHeaps(1, &srvHeap);
-        list->SetGraphicsRootSignature(root);
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
         // Fallback t0 for opaque draws: first resolvable cutout image in
@@ -114,6 +141,39 @@ public:
             }
         }
 
+        // Wind state shared by every tree batch: resolved once, bound per
+        // tree draw. Only needed when at least one cascade carries trees.
+        bool anyTrees = false;
+        for (unsigned c = 0; c < 3; ++c)
+        {
+            if (!stream.cascades[c].trees.empty())
+            {
+                anyTrees = true;
+                break;
+            }
+        }
+        D3D12_GPU_DESCRIPTOR_HANDLE windTable{};
+        std::uint32_t windWords[12]{};
+        if (anyTrees)
+        {
+            if (!resolveT0(stream.wind.image, nullptr, &windTable))
+                return E_UNEXPECTED;
+            // Raw root b1 layout: (direction, velocity, 0, 0),
+            // (anim.xyz, 0), (setup.xyzw); independent float words, not
+            // tied to any shader-side constant struct name.
+            const float packed[12] = {
+                stream.wind.direction, stream.wind.velocity, 0.0f, 0.0f,
+                stream.wind.anim[0], stream.wind.anim[1],
+                stream.wind.anim[2], 0.0f,
+                stream.wind.setup[0], stream.wind.setup[1],
+                stream.wind.setup[2], stream.wind.setup[3],
+            };
+            static_assert(sizeof(packed) == sizeof(windWords),
+                "wind root words must hold exactly three float4s");
+            std::memcpy(windWords, packed, sizeof(packed));
+        }
+
+        ID3D12RootSignature* bound = nullptr;
         for (unsigned c = 0; c < 3; ++c)
         {
             const level_shadow::Cascade& cascade = stream.cascades[c];
@@ -136,106 +196,36 @@ public:
             list->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0,
                 0, nullptr);
 
-            for (const level_shadow::Static& draw : cascade.statics)
+            // Ordinal merge: exactly one side owns each ordinal, in order.
+            const std::size_t total =
+                cascade.statics.size() + cascade.trees.size();
+            std::size_t si = 0;
+            std::size_t ti = 0;
+            for (std::uint64_t e = 0; e < total; ++e)
             {
-                ID3D12PipelineState* pso = pipeline_.pso(draw.uvOffset);
-                if (pso == nullptr)
+                const bool isStatic = si < cascade.statics.size() &&
+                    cascade.statics[si].ordinal == e;
+                const bool isTree = ti < cascade.trees.size() &&
+                    cascade.trees[ti].draw.ordinal == e;
+                if (isStatic == isTree)
                     return E_UNEXPECTED;
-                list->SetPipelineState(pso);
-
-                const bool cutout =
-                    draw.mode == level_shadow::Mode::Cutout;
-                if (!cutout && draw.mode != level_shadow::Mode::Opaque)
-                    return E_UNEXPECTED;
-                if (cutout &&
-                    (draw.uvOffset != 24u && draw.uvOffset != 28u))
-                    return E_UNEXPECTED;
-                if (!cutout && draw.uvOffset != 0u)
-                    return E_UNEXPECTED;
-
-                const float alphaRef =
-                    cutout ? draw.alphaRef : 0.0f;
-                std::uint32_t constants[17]{};
-                std::memcpy(constants, cascade.transform, 64);
-                std::memcpy(constants + 16, &alphaRef, 4);
-                list->SetGraphicsRoot32BitConstants(0, 17, constants, 0);
-
-                D3D12_GPU_DESCRIPTOR_HANDLE t0 = fallback;
-                if (cutout)
+                if (isStatic)
                 {
-                    t0 = D3D12_GPU_DESCRIPTOR_HANDLE{};
-                    if (!resolveT0(draw.image, nullptr, &t0))
-                        return E_UNEXPECTED;
+                    hr = drawStatic(list, cascade.transform,
+                        cascade.statics[si], fallback, staticRoot, bound,
+                        sampled, issued[c]);
+                    if (FAILED(hr))
+                        return hr;
+                    ++si;
                 }
-                if (t0.ptr != 0)
-                    list->SetGraphicsRootDescriptorTable(1, t0);
-                else if (cutout)
-                    return E_UNEXPECTED;
-
-                ID3D12Resource* vertex = nullptr;
-                ID3D12Resource* indexBuffer = nullptr;
-                UINT64 vertexBytes = 0;
-                UINT64 indexBytes = 0;
-                hr = levelLookup(draw.alternate, false, draw.vb,
-                    &vertex, &vertexBytes);
-                if (FAILED(hr))
-                    return hr;
-                hr = levelLookup(draw.alternate, true, draw.ib,
-                    &indexBuffer, &indexBytes);
-                if (FAILED(hr))
-                    return hr;
-                const std::uint32_t wantStride =
-                    draw.alternate ? 12u : 32u;
-                if (vertex == nullptr || indexBuffer == nullptr ||
-                    vertexBytes == 0 || vertexBytes > UINT_MAX ||
-                    indexBytes == 0 || indexBytes > UINT_MAX ||
-                    draw.stride != wantStride ||
-                    draw.vertexCount == 0 || draw.indexCount == 0 ||
-                    draw.baseVertex > static_cast<std::uint32_t>(INT32_MAX))
-                    return E_INVALIDARG;
-                const UINT64 vertexEnd =
-                    static_cast<UINT64>(draw.baseVertex) + draw.vertexCount;
-                const UINT64 indexEnd =
-                    static_cast<UINT64>(draw.firstIndex) + draw.indexCount;
-                if (vertexEnd > vertexBytes / draw.stride ||
-                    indexEnd > indexBytes / sizeof(std::uint16_t) ||
-                    indexEnd * sizeof(std::uint16_t) > indexBytes)
-                    return E_INVALIDARG;
-
-                D3D12_VERTEX_BUFFER_VIEW vb{};
-                vb.BufferLocation = vertex->GetGPUVirtualAddress();
-                vb.SizeInBytes = static_cast<UINT>(vertexBytes);
-                vb.StrideInBytes = draw.stride;
-                D3D12_INDEX_BUFFER_VIEW ib{};
-                ib.BufferLocation = indexBuffer->GetGPUVirtualAddress();
-                ib.SizeInBytes = static_cast<UINT>(indexBytes);
-                ib.Format = DXGI_FORMAT_R16_UINT;
-                list->IASetVertexBuffers(0, 1, &vb);
-                list->IASetIndexBuffer(&ib);
-                list->DrawIndexedInstanced(draw.indexCount, 1,
-                    draw.firstIndex, static_cast<INT>(draw.baseVertex), 0);
-
-                if (sampled)
+                else
                 {
-                    std::uint32_t alphaBits = 0;
-                    std::memcpy(&alphaBits, &draw.alphaRef, 4);
-                    const std::uint32_t words[16] = {
-                        draw.ordinal, draw.visual, draw.material,
-                        draw.vb, draw.ib, draw.stride, draw.baseVertex,
-                        draw.vertexCount, draw.firstIndex, draw.indexCount,
-                        static_cast<std::uint32_t>(draw.lod),
-                        draw.alternate ? 1u : 0u,
-                        static_cast<std::uint32_t>(draw.mode),
-                        draw.image, alphaBits, draw.uvOffset,
-                    };
-                    try
-                    {
-                        issued[c].insert(issued[c].end(), words, words + 16);
-                    }
-                    catch (...)
-                    {
-                        return E_OUTOFMEMORY;
-                    }
+                    hr = drawTree(list, cascade.transform,
+                        cascade.trees[ti], fallback, windTable, windWords,
+                        arena, treeRoot, bound, sampled, treeIssued[c]);
+                    if (FAILED(hr))
+                        return hr;
+                    ++ti;
                 }
             }
         }
@@ -246,6 +236,291 @@ public:
     }
 
 private:
+    // One ordinary static draw; see the file contract above.
+    HRESULT drawStatic(ID3D12GraphicsCommandList* list,
+        const float transform[16], const level_shadow::Static& draw,
+        D3D12_GPU_DESCRIPTOR_HANDLE fallback, ID3D12RootSignature* root,
+        ID3D12RootSignature*& bound, bool sampled,
+        std::vector<std::uint32_t>& issued) noexcept
+    {
+        ID3D12PipelineState* pso = pipeline_.pso(draw.uvOffset);
+        if (pso == nullptr)
+            return E_UNEXPECTED;
+        list->SetPipelineState(pso);
+
+        const bool cutout =
+            draw.mode == level_shadow::Mode::Cutout;
+        if (!cutout && draw.mode != level_shadow::Mode::Opaque)
+            return E_UNEXPECTED;
+        if (cutout &&
+            (draw.uvOffset != 24u && draw.uvOffset != 28u))
+            return E_UNEXPECTED;
+        if (!cutout && draw.uvOffset != 0u)
+            return E_UNEXPECTED;
+
+        if (bound != root)
+        {
+            list->SetGraphicsRootSignature(root);
+            bound = root;
+        }
+        const float alphaRef =
+            cutout ? draw.alphaRef : 0.0f;
+        std::uint32_t constants[17]{};
+        std::memcpy(constants, transform, 64);
+        std::memcpy(constants + 16, &alphaRef, 4);
+        list->SetGraphicsRoot32BitConstants(0, 17, constants, 0);
+
+        D3D12_GPU_DESCRIPTOR_HANDLE t0 = fallback;
+        if (cutout)
+        {
+            t0 = D3D12_GPU_DESCRIPTOR_HANDLE{};
+            if (!resolveT0(draw.image, nullptr, &t0))
+                return E_UNEXPECTED;
+        }
+        if (t0.ptr != 0)
+            list->SetGraphicsRootDescriptorTable(1, t0);
+        else if (cutout)
+            return E_UNEXPECTED;
+
+        ID3D12Resource* vertex = nullptr;
+        ID3D12Resource* indexBuffer = nullptr;
+        UINT64 vertexBytes = 0;
+        UINT64 indexBytes = 0;
+        HRESULT hr = levelLookup(draw.alternate, false, draw.vb,
+            &vertex, &vertexBytes);
+        if (FAILED(hr))
+            return hr;
+        hr = levelLookup(draw.alternate, true, draw.ib,
+            &indexBuffer, &indexBytes);
+        if (FAILED(hr))
+            return hr;
+        const std::uint32_t wantStride =
+            draw.alternate ? 12u : 32u;
+        if (vertex == nullptr || indexBuffer == nullptr ||
+            vertexBytes == 0 || vertexBytes > UINT_MAX ||
+            indexBytes == 0 || indexBytes > UINT_MAX ||
+            draw.stride != wantStride ||
+            draw.vertexCount == 0 || draw.indexCount == 0 ||
+            draw.baseVertex > static_cast<std::uint32_t>(INT32_MAX))
+            return E_INVALIDARG;
+        const UINT64 vertexEnd =
+            static_cast<UINT64>(draw.baseVertex) + draw.vertexCount;
+        const UINT64 indexEnd =
+            static_cast<UINT64>(draw.firstIndex) + draw.indexCount;
+        if (vertexEnd > vertexBytes / draw.stride ||
+            indexEnd > indexBytes / sizeof(std::uint16_t) ||
+            indexEnd * sizeof(std::uint16_t) > indexBytes)
+            return E_INVALIDARG;
+
+        D3D12_VERTEX_BUFFER_VIEW vb{};
+        vb.BufferLocation = vertex->GetGPUVirtualAddress();
+        vb.SizeInBytes = static_cast<UINT>(vertexBytes);
+        vb.StrideInBytes = draw.stride;
+        D3D12_INDEX_BUFFER_VIEW ib{};
+        ib.BufferLocation = indexBuffer->GetGPUVirtualAddress();
+        ib.SizeInBytes = static_cast<UINT>(indexBytes);
+        ib.Format = DXGI_FORMAT_R16_UINT;
+        list->IASetVertexBuffers(0, 1, &vb);
+        list->IASetIndexBuffer(&ib);
+        list->DrawIndexedInstanced(draw.indexCount, 1,
+            draw.firstIndex, static_cast<INT>(draw.baseVertex), 0);
+
+        if (sampled)
+            return appendStaticReceipt(draw, issued);
+        return S_OK;
+    }
+
+    // One tree batch: instanced draw over arena-staged 64-byte rows.
+    HRESULT drawTree(ID3D12GraphicsCommandList* list,
+        const float transform[16], const level_shadow::Tree& tree,
+        D3D12_GPU_DESCRIPTOR_HANDLE fallback,
+        D3D12_GPU_DESCRIPTOR_HANDLE windTable,
+        const std::uint32_t windWords[12], FrameArena* arena,
+        ID3D12RootSignature* root, ID3D12RootSignature*& bound,
+        bool sampled, std::vector<std::uint32_t>& treeIssued) noexcept
+    {
+        const level_shadow::Static& draw = tree.draw;
+        if (tree.kind != level_shadow::TreeMode::Trunk &&
+            tree.kind != level_shadow::TreeMode::Still &&
+            tree.kind != level_shadow::TreeMode::Branch)
+            return E_UNEXPECTED;
+        const bool cutout = tree.kind == level_shadow::TreeMode::Branch;
+        if (cutout && draw.mode != level_shadow::Mode::Cutout)
+            return E_UNEXPECTED;
+        if (!cutout && draw.mode != level_shadow::Mode::Opaque)
+            return E_UNEXPECTED;
+        // Trees only carry the regular stride-32 set; branch UVs live at
+        // byte 24 (Short4), opaque trees read no UVs.
+        if (draw.stride != 32u || draw.alternate)
+            return E_INVALIDARG;
+        if (cutout && draw.uvOffset != 24u)
+            return E_UNEXPECTED;
+        if (!cutout && draw.uvOffset != 0u)
+            return E_UNEXPECTED;
+
+        ID3D12PipelineState* pso = treePipeline_.pso(tree.kind);
+        if (pso == nullptr)
+            return E_UNEXPECTED;
+        list->SetPipelineState(pso);
+        if (bound != root)
+        {
+            list->SetGraphicsRootSignature(root);
+            bound = root;
+        }
+
+        const float alphaRef =
+            cutout ? draw.alphaRef : 0.0f;
+        std::uint32_t constants[17]{};
+        std::memcpy(constants, transform, 64);
+        std::memcpy(constants + 16, &alphaRef, 4);
+        list->SetGraphicsRoot32BitConstants(0, 17, constants, 0);
+
+        D3D12_GPU_DESCRIPTOR_HANDLE t0 = fallback;
+        if (cutout)
+        {
+            t0 = D3D12_GPU_DESCRIPTOR_HANDLE{};
+            if (!resolveT0(draw.image, nullptr, &t0))
+                return E_UNEXPECTED;
+        }
+        if (t0.ptr != 0)
+            list->SetGraphicsRootDescriptorTable(1, t0);
+        else if (cutout)
+            return E_UNEXPECTED;
+
+        // Wind root words plus the VS wind table; shared heap, own slots.
+        if (windTable.ptr == 0)
+            return E_UNEXPECTED;
+        list->SetGraphicsRoot32BitConstants(2, 12, windWords, 0);
+        list->SetGraphicsRootDescriptorTable(3, windTable);
+
+        ID3D12Resource* vertex = nullptr;
+        ID3D12Resource* indexBuffer = nullptr;
+        UINT64 vertexBytes = 0;
+        UINT64 indexBytes = 0;
+        HRESULT hr = levelLookup(false, false, draw.vb, &vertex,
+            &vertexBytes);
+        if (FAILED(hr))
+            return hr;
+        hr = levelLookup(false, true, draw.ib, &indexBuffer, &indexBytes);
+        if (FAILED(hr))
+            return hr;
+        if (vertex == nullptr || indexBuffer == nullptr ||
+            vertexBytes == 0 || vertexBytes > UINT_MAX ||
+            indexBytes == 0 || indexBytes > UINT_MAX ||
+            draw.vertexCount == 0 || draw.indexCount == 0 ||
+            draw.baseVertex > static_cast<std::uint32_t>(INT32_MAX))
+            return E_INVALIDARG;
+        const UINT64 vertexEnd =
+            static_cast<UINT64>(draw.baseVertex) + draw.vertexCount;
+        const UINT64 indexEnd =
+            static_cast<UINT64>(draw.firstIndex) + draw.indexCount;
+        if (vertexEnd > vertexBytes / draw.stride ||
+            indexEnd > indexBytes / sizeof(std::uint16_t) ||
+            indexEnd * sizeof(std::uint16_t) > indexBytes)
+            return E_INVALIDARG;
+
+        const std::size_t rows = tree.instances.size();
+        if (rows == 0 || rows > static_cast<std::size_t>(UINT_MAX))
+            return E_INVALIDARG;
+        const UINT64 bytes = static_cast<UINT64>(rows) * 64ull;
+        if (bytes > static_cast<UINT64>(UINT_MAX))
+            return E_INVALIDARG;
+        if (arena == nullptr)
+            return E_INVALIDARG;
+        UploadSlice slice{};
+        hr = arena->upload(bytes, 16, slice);
+        if (FAILED(hr))
+            return hr;
+        if (slice.cpu == nullptr)
+            return E_UNEXPECTED;
+        for (std::size_t i = 0; i < rows; ++i)
+            std::memcpy(slice.cpu + i * 64, tree.instances[i].data, 64);
+
+        D3D12_VERTEX_BUFFER_VIEW vb{};
+        vb.BufferLocation = vertex->GetGPUVirtualAddress();
+        vb.SizeInBytes = static_cast<UINT>(vertexBytes);
+        vb.StrideInBytes = draw.stride;
+        D3D12_VERTEX_BUFFER_VIEW instance{};
+        instance.BufferLocation = slice.gpu;
+        instance.SizeInBytes = static_cast<UINT>(bytes);
+        instance.StrideInBytes = 64;
+        D3D12_VERTEX_BUFFER_VIEW views[2] = { vb, instance };
+        D3D12_INDEX_BUFFER_VIEW ib{};
+        ib.BufferLocation = indexBuffer->GetGPUVirtualAddress();
+        ib.SizeInBytes = static_cast<UINT>(indexBytes);
+        ib.Format = DXGI_FORMAT_R16_UINT;
+        list->IASetVertexBuffers(0, 2, views);
+        list->IASetIndexBuffer(&ib);
+        list->DrawIndexedInstanced(draw.indexCount,
+            static_cast<UINT>(rows), draw.firstIndex,
+            static_cast<INT>(draw.baseVertex), 0);
+
+        if (sampled)
+        {
+            // Receipt words come from the source rows just staged above —
+            // the WC slice is never read back.
+            try
+            {
+                if (rows > (std::numeric_limits<std::size_t>::max() - 18) / 16)
+                    return E_INVALIDARG;
+                treeIssued.reserve(treeIssued.size() + 18 + rows * 16);
+            }
+            catch (...)
+            {
+                return E_OUTOFMEMORY;
+            }
+            hr = appendStaticReceipt(draw, treeIssued);
+            if (FAILED(hr))
+                return hr;
+            try
+            {
+                const std::uint32_t head[2] = {
+                    static_cast<std::uint32_t>(tree.kind),
+                    static_cast<std::uint32_t>(rows),
+                };
+                treeIssued.insert(treeIssued.end(), head, head + 2);
+                for (std::size_t i = 0; i < rows; ++i)
+                {
+                    std::uint32_t words[16]{};
+                    std::memcpy(words, tree.instances[i].data,
+                        sizeof(words));
+                    treeIssued.insert(treeIssued.end(), words, words + 16);
+                }
+            }
+            catch (...)
+            {
+                return E_OUTOFMEMORY;
+            }
+        }
+        return S_OK;
+    }
+
+    // Shared 16-word static receipt used by both static and tree records.
+    static HRESULT appendStaticReceipt(const level_shadow::Static& draw,
+        std::vector<std::uint32_t>& issued) noexcept
+    {
+        try
+        {
+            std::uint32_t alphaBits = 0;
+            std::memcpy(&alphaBits, &draw.alphaRef, 4);
+            const std::uint32_t words[16] = {
+                draw.ordinal, draw.visual, draw.material,
+                draw.vb, draw.ib, draw.stride, draw.baseVertex,
+                draw.vertexCount, draw.firstIndex, draw.indexCount,
+                static_cast<std::uint32_t>(draw.lod),
+                draw.alternate ? 1u : 0u,
+                static_cast<std::uint32_t>(draw.mode),
+                draw.image, alphaBits, draw.uvOffset,
+            };
+            issued.insert(issued.end(), words, words + 16);
+        }
+        catch (...)
+        {
+            return E_OUTOFMEMORY;
+        }
+        return S_OK;
+    }
+
     // Resolves one image to a valid pixel-t0 table; validates the SRV the
     // same way the surface path does so no invalid handle is ever bound.
     // Returns false when the lookup itself failed; the caller maps that to
@@ -278,6 +553,7 @@ private:
     }
 
     ShadowPipeline pipeline_;
+    ShadowTreePipeline treePipeline_;
 };
 
 } // namespace r5::native
