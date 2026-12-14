@@ -36,7 +36,10 @@ cycles plus one shutdown:
 - Cordons: on load and resize buffers=50, geoBytes=88171692, textures=403,
   texBytes=244023348, heaps=2; on unload and shutdown all five are zero;
   targets=0 at every measured boundary; stale=0 for gen 1 and 1 for every
-  later generation.
+  later generation. With --gloss the active load/resize cordon is instead
+  textures=704, texBytes=551347240 (403 + 301 catalogued -level_deferred
+  static gloss textures, 244023348 + 307323892 bytes); every other rule,
+  including zero counts on unload/shutdown, is unchanged.
 - fence/completed are nonzero, never decrease in log order,
   completed >= fence, never UINT64_MAX; fence strictly increases at each
   unload, resize and shutdown line (loads may retain the previous drained
@@ -55,7 +58,7 @@ cycles plus one shutdown:
   no unknown subcommands of those prefixes.
 
 Usage:
-    python level_life.py --log FILE --cycles N [--resizes WxH,WxH] [--output REPORT.json]
+    python level_life.py --log FILE --cycles N [--resizes WxH,WxH] [--gloss] [--output REPORT.json]
 
 Exit codes: 0 = pass, 1 = validation failed, 2 = bad caller input
 (missing/unreadable log, argparse error). The JSON report is printed to
@@ -90,6 +93,12 @@ CORDON_GEO_BYTES = 88171692
 CORDON_TEXTURES = 403
 CORDON_TEX_BYTES = 244023348
 CORDON_HEAPS = 2
+# N7 M1 -level_deferred static gloss catalog additions, applied only with
+# --gloss: 301 extra textures, 307323892 extra bytes on active load/resize.
+GLOSS_ADDED_TEXTURES = 301
+GLOSS_ADDED_TEX_BYTES = 307323892
+GLOSS_TEXTURES = CORDON_TEXTURES + GLOSS_ADDED_TEXTURES  # 704
+GLOSS_TEX_BYTES = CORDON_TEX_BYTES + GLOSS_ADDED_TEX_BYTES  # 551347240
 
 LIFE_FIELDS = (
     "gen", "buffers", "geoBytes", "textures", "texBytes", "heaps",
@@ -343,12 +352,15 @@ def check_lifecycle_sequence(
         bad(f"sequence: unexpected extra lifecycle event {k} at line {n} after R5NATIVE end")
 
 
-def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]]) -> dict[str, Any]:
+def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
+             gloss: bool = False) -> dict[str, Any]:
     errors = run.errors
     report: dict[str, Any] = {
         "tool": TOOL,
         "cycles": cycles,
         "resizes": [f"{w}x{h}" for w, h in resizes],
+        "gloss": gloss,
+        "profile": "gloss" if gloss else "default",
         "status": "pass",
         "errors": errors,
         "cycles_detail": [],
@@ -560,9 +572,13 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]]) -> dic
         if v["gen"] > 1 and v["stale"] != 1:
             fail(f"later_gen_stale_not_one:{tag}")
         if row.kind in ("load", "resize") and v["gen"] != 0:
+            # Explicit profile only: --gloss requires the gloss cordon, the
+            # default requires the N5 cordon. No auto-detection.
+            exp_textures = GLOSS_TEXTURES if gloss else CORDON_TEXTURES
+            exp_tex_bytes = GLOSS_TEX_BYTES if gloss else CORDON_TEX_BYTES
             if (v["buffers"], v["geoBytes"], v["textures"], v["texBytes"], v["heaps"]) != (
-                CORDON_BUFFERS, CORDON_GEO_BYTES, CORDON_TEXTURES,
-                CORDON_TEX_BYTES, CORDON_HEAPS,
+                CORDON_BUFFERS, CORDON_GEO_BYTES, exp_textures,
+                exp_tex_bytes, CORDON_HEAPS,
             ):
                 fail(
                     f"cordon_mismatch:{tag}: buffers={v['buffers']} geoBytes={v['geoBytes']} "
@@ -679,6 +695,8 @@ def main(argv=None) -> int:
                         help="number of same-process level cycles N (gens 1..N)")
     parser.add_argument("--resizes", default=None,
                         help="comma-separated WxH decimal list of expected resize events, e.g. 1280x720,2560x1440; without the flag no resizes are expected")
+    parser.add_argument("--gloss", action="store_true",
+                        help="require the N7 M1 -level_deferred gloss cordon on active load/resize rows (textures=704, texBytes=551347240) instead of the default N5 cordon")
     parser.add_argument("--output", help="also write the JSON report to this path")
     args = parser.parse_args(argv)
 
@@ -700,7 +718,7 @@ def main(argv=None) -> int:
 
     lines = raw.decode("utf-8", errors="replace").splitlines()
     run = parse_log(lines)
-    report = validate(run, args.cycles, resizes)
+    report = validate(run, args.cycles, resizes, gloss=args.gloss)
     report["log"] = str(log_path)
     data = report
     if args.output:

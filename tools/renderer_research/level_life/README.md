@@ -1,6 +1,6 @@
-# Level-life telemetry validator (N5)
+# Level-life telemetry validator (N5, N7 M1 gloss profile)
 
-Author: Mistral Large 4
+Author: Mistral Large 4; Muse Spark (Meta, T3 Code)
 
 Small portable (Python standard library only, Python >= 3.10) fail-closed
 offline validator for one same-process game log holding N repeated level
@@ -10,7 +10,7 @@ CPU only; no D3D/DXGI/Vulkan dependencies.
 ## Run
 
 ```powershell
-py -3 -B tools/renderer_research/level_life/level_life.py --log <game.log> --cycles 3 [--resizes 1280x720,1280x720,2560x1440,2560x1440] [--output report.json]
+py -3 -B tools/renderer_research/level_life/level_life.py --log <game.log> --cycles 3 [--resizes 1280x720,1280x720,2560x1440,2560x1440] [--gloss] [--output report.json]
 py -3 -B -m unittest discover -s tools/renderer_research/level_life -p "test_*.py"
 ```
 
@@ -24,6 +24,7 @@ resize events are listed as `1280x720,1280x720,2560x1440,2560x1440`.
 | `--cycles N` | Required. Number of same-process level cycles; LEVELLIFE generations must be exactly 1..N. |
 | `--resizes WxH,WxH` | Optional. Comma-separated decimal `WxH` list of expected in-level `R5RESIZE` lines, one entry per line in order (e.g. `1280x720,1280x720,2560x1440,2560x1440` for two window-mode `vid_restart` events, each emitting two identical lines). Without the flag no in-level resizes are expected. The mandatory startup resize pair (below) is not part of this list. |
 | `--output PATH` | Optional. Also write the JSON report to `PATH`. |
+| `--gloss` | Optional, default off. Require the N7 M1 `-level_deferred` gloss cordon on every active load/resize row: `textures=704`, `texBytes=551347240` (default 403 + 301 catalogued static gloss textures, 244023348 + 307323892 bytes). No auto-detection: a gloss log validated without the flag fails, and a default log validated with it fails. All other rules (geometry, heaps, zero counts on unload/shutdown, fences, arena, sequencing) are unchanged. The JSON report records the chosen profile (`gloss`/`default`). |
 
 Exit code: `0` = pass, `1` = validation failed, `2` = bad caller input
 (missing/unreadable log, bad `--resizes`, argparse error). The JSON report
@@ -74,7 +75,9 @@ sequence:
 
 - Cordons: on load and in-level resize `buffers=50`, `geoBytes=88171692`,
   `textures=403`, `texBytes=244023348`, `heaps=2`; on unload and shutdown
-  all five are zero. `targets=0` at every measured boundary.
+  all five are zero. `targets=0` at every measured boundary. With `--gloss`
+  the active load/resize cordon is `textures=704`, `texBytes=551347240`
+  (buffers, `geoBytes` and `heaps` unchanged; unload/shutdown still zero).
 - `stale=0` for gen 1, `stale=1` for every later generation (and the gen=0
   startup row).
 - `fence`/`completed` are nonzero, never `UINT64_MAX`, never decrease in log
@@ -109,4 +112,9 @@ outside loaded intervals, window-mode doubled `R5RESIZE`, accepted noise
 lines (`LEVELCAT buffer`, `LEVELTEX image`, `LEVELIVE present`), shutdown
 gen/arena/ordering, missing main views, view generation mismatch, error
 lines, malformed life lines, the absurd `--cycles` bound and `R5NATIVE end`
-checks.
+checks. `GlossTests` covers the N7 M1 `--gloss` profile only: valid gloss
+single/multi-cycle logs, the gloss cordon on in-level resize rows, both
+wrong-profile directions, `texBytes` off by one, a missing texture, mixed
+gloss/default cycles rejected under either profile, a populated unload
+(cleanup failure) in gloss mode, and the `--gloss` CLI flag with the
+reported profile.
