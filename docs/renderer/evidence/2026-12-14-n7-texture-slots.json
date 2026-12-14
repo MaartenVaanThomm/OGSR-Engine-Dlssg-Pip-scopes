@@ -117,5 +117,23 @@
     "The 618 draws matching either element have identical VS, PS and pixel image bindings in both. The element number is ambiguous.",
     "Slot comparison uses stage numbers below 256 and lower-case logical texture names. Priority grouping is integer division by two.",
     "DDS size excludes 128-byte headers, driver allocation alignment and upload footprints."
-  ]
+  ],
+  "bindingTest": {
+    "header": "627bfdfe6",
+    "tests": "99daa6e7a",
+    "compiler": "MSVC C++20 /W4 /WX /permissive-",
+    "staticPasses": 1080,
+    "recognized": 1052,
+    "unsupported": 28,
+    "selectors": 23,
+    "images": 301,
+    "invalidImage": "Every used slot individually replaced by out-of-range ID 704. All such bindings rejected.",
+    "unitTests": 519,
+    "failures": 0,
+    "fixtureNote": "First isolated archive omitted PiP scripts and configuration. Added fixtures from the same commit, then reran the identical binary."
+  },
+  "expectedPayload": {
+    "description": "SHA-256 of concatenated per-file SHA-256 digests in projected ID order, IDs 403 through 703. Each individual hash covers the whole DDS including header.",
+    "sha256": "bee3716f9a766db21f023086c431679797d50d54c41960b3b1cdff82cfe75b26"
+  }
 }
