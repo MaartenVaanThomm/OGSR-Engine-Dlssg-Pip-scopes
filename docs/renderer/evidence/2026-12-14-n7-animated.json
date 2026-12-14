@@ -1,0 +1,1050 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "N7 M1, dry Cordon. Unshadowed direct candidates plus ambient lighting, deferred opaque geometry and sky. Partial hybrid with no world import.",
+  "parityClaimed": false,
+  "engine": "bd2070313",
+  "validator": "de9280529",
+  "size": [
+    2560,
+    1440
+  ],
+  "build": "Release x64",
+  "stagedFiles": 3602,
+  "executablesSHA256": {
+    "10465d747": "5a7822ba0cb24be7e287afcebb115d8d6580552db11f8ba67ec6c10d1ad6e62d",
+    "fbfd25412": "3f992003f8af062de26c06109fbcc6e722b90c9c9d7a830fd1443d3e7fe153c6",
+    "bd2070313": "89457b02b1018d1479f9c2ab9f282a191fe65676f4a8535cda7186ce0d2458c0"
+  },
+  "tests": {
+    "cpp": 601,
+    "python": 1112,
+    "pythonSuites": 13
+  },
+  "fileDigest": "SHA-256 over sorted ASCII relative path, space, lowercase file SHA-256 and LF per sampled file. Forward slashes relative to live root.",
+  "runs": {
+    "pn3": {
+      "control": "mc12",
+      "uncut": "mf12",
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "samples": [
+        80,
+        250,
+        251,
+        800,
+        1775
+      ],
+      "pip": [
+        250,
+        251
+      ],
+      "presentedAndRetired": 2297,
+      "summary": {
+        "active_views": 2151,
+        "summaries_matched": 2151,
+        "word_sets_compared": 7,
+        "word_sets_matched": 7,
+        "mismatches": []
+      },
+      "markerStreamsMatched": 9,
+      "uncutModel": {
+        "views": 7,
+        "animated_pixels": 1064306,
+        "albedo_rgb_changed_animated": 1064302,
+        "color_changed_animated": 1064306,
+        "rigid_visible": 11265,
+        "skin_visible": 35074,
+        "hands_visible": 1017967,
+        "material_code_mismatches": 0,
+        "flat_gloss_mismatches": 0,
+        "geometry_declarations": 152,
+        "geometry_distinct_hashes": 137,
+        "geometry_rows": 251430,
+        "geometry_repaired_rows": 3406,
+        "geometry_nonfinite_rows": 14,
+        "distinct_texture_hashes": 181,
+        "distinct_geometry_hashes": 91
+      },
+      "cutModel": {
+        "views": 7,
+        "animated_pixels": 1057414,
+        "albedo_rgb_changed_animated": 0,
+        "color_changed_animated": 0,
+        "rigid_visible": 4373,
+        "skin_visible": 35074,
+        "hands_visible": 1017967,
+        "material_code_mismatches": 0,
+        "flat_gloss_mismatches": 0,
+        "cut_changed_pixels": 6892,
+        "geometry_declarations": 152,
+        "geometry_distinct_hashes": 137,
+        "geometry_rows": 251430,
+        "geometry_repaired_rows": 3406,
+        "geometry_nonfinite_rows": 14,
+        "distinct_texture_hashes": 181,
+        "distinct_geometry_hashes": 91
+      },
+      "cutAnalysis": {
+        "zero": 6892,
+        "mixed": 0,
+        "removed": 6892,
+        "removedMixed": 0,
+        "background": 0,
+        "mixedBothOutcomes": false
+      },
+      "patchDrawsByStreamAndFactor": {
+        "rigid1": 4,
+        "skin1": 49,
+        "hands7": 20,
+        "skin3": 2,
+        "skin2": 1
+      },
+      "patchComparison": {
+        "views": 7,
+        "pn_rows": 76,
+        "pn_rows_expected": 76,
+        "pn_prior_pixels": 1019703,
+        "pn_new_pixels": 1028806,
+        "pn_union_pixels": 1028808,
+        "changed_id.raw": 10508,
+        "changed_depth.raw": 1026891,
+        "changed_albedo.raw": 969274,
+        "changed_position.raw": 1014657,
+        "changed_accum.raw": 848919,
+        "changed_scene.raw": 1018186,
+        "changed_color.raw": 945054,
+        "depth_invalid": 0,
+        "depth_background_mismatches": 0,
+        "depth_hands_over": 0,
+        "depth_uncovered_nearer": 0,
+        "depth_new_farther": 0
+      },
+      "attachments": {
+        "sky": 1323516,
+        "cloud_changed": 7339336,
+        "sky_rgb_max": 1.3525390625,
+        "weather_rgb_max": 1.28515625,
+        "weather_finite_seen": true,
+        "foreground": 24481284,
+        "background": 1323516,
+        "changed_rgb": 945054,
+        "accum_nonzero": 15805017,
+        "transfer_max": 1,
+        "conversion_max": 0.0009668885233189428,
+        "conversion_seen": true
+      },
+      "content": {
+        "sha256": "9c7ffee13b57075b9f38eb7aee59edf0569f7164e77a6508c2c2f103c0ac95b5",
+        "files": 96,
+        "weatherControl": "wa12",
+        "weatherPlanesMatched": 14
+      },
+      "direct": {
+        "views": 7,
+        "positions": 399253,
+        "foreground_pixels": 399253,
+        "over_001": 0,
+        "over_01": 0,
+        "max_abs_diff": 0.000437
+      },
+      "resolve": {
+        "positions": 374123,
+        "excludedCubeEdges": 25130,
+        "maxError": 0.000961852457544099,
+        "overPoint001": 0,
+        "predictionChangesOverPoint001": {
+          "swap": 267992,
+          "firstOnly": 793,
+          "noEnv": 304662,
+          "noSpec": 13213
+        }
+      },
+      "anchors": [
+        {
+          "play": 250,
+          "view": "pip",
+          "visual": 3283,
+          "x": 1245,
+          "y": 265,
+          "accum": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "linear": [
+            1.05078125,
+            0.1370849609375,
+            0.052093505859375
+          ],
+          "expected": [
+            1.0510358514195624,
+            0.1371429029175103,
+            0.052104627677491716
+          ],
+          "display": [
+            255,
+            103,
+            67
+          ],
+          "clampError": 0.05103585141956235
+        },
+        {
+          "play": 251,
+          "view": "pip",
+          "visual": 3283,
+          "x": 1245,
+          "y": 265,
+          "accum": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "linear": [
+            1.05078125,
+            0.1370849609375,
+            0.052093505859375
+          ],
+          "expected": [
+            1.0510332664332396,
+            0.13714230700911706,
+            0.05210417461558238
+          ],
+          "display": [
+            255,
+            103,
+            67
+          ],
+          "clampError": 0.05103326643323958
+        }
+      ]
+    },
+    "pn4": {
+      "control": "me12",
+      "uncut": "mv12",
+      "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "samples": [
+        80,
+        250,
+        251,
+        439,
+        440,
+        441,
+        489,
+        490,
+        710,
+        712,
+        759,
+        760,
+        800,
+        1769,
+        2125,
+        2500
+      ],
+      "pip": [
+        250,
+        251
+      ],
+      "presentedAndRetired": 2947,
+      "summary": {
+        "active_views": 2801,
+        "summaries_matched": 2801,
+        "word_sets_compared": 18,
+        "word_sets_matched": 18,
+        "mismatches": []
+      },
+      "markerStreamsMatched": 11,
+      "uncutModel": {
+        "views": 18,
+        "animated_pixels": 2715328,
+        "albedo_rgb_changed_animated": 2715324,
+        "color_changed_animated": 2715328,
+        "rigid_visible": 35395,
+        "skin_visible": 75525,
+        "hands_visible": 2604408,
+        "material_code_mismatches": 0,
+        "flat_gloss_mismatches": 0,
+        "cut_changed_pixels": 0,
+        "geometry_declarations": 153,
+        "geometry_distinct_hashes": 138,
+        "geometry_rows": 255151,
+        "geometry_repaired_rows": 3406,
+        "geometry_nonfinite_rows": 14,
+        "distinct_texture_hashes": 187,
+        "distinct_geometry_hashes": 100
+      },
+      "cutModel": {
+        "views": 18,
+        "animated_pixels": 2695461,
+        "albedo_rgb_changed_animated": 0,
+        "color_changed_animated": 0,
+        "rigid_visible": 15528,
+        "skin_visible": 75525,
+        "hands_visible": 2604408,
+        "material_code_mismatches": 0,
+        "flat_gloss_mismatches": 0,
+        "cut_changed_pixels": 19867,
+        "geometry_declarations": 153,
+        "geometry_distinct_hashes": 138,
+        "geometry_rows": 255151,
+        "geometry_repaired_rows": 3406,
+        "geometry_nonfinite_rows": 14,
+        "distinct_texture_hashes": 187,
+        "distinct_geometry_hashes": 100
+      },
+      "cutAnalysis": {
+        "zero": 19867,
+        "mixed": 1,
+        "removed": 19867,
+        "removedMixed": 0,
+        "background": 0,
+        "mixedBothOutcomes": false
+      },
+      "patchDrawsByStreamAndFactor": {
+        "rigid1": 13,
+        "skin1": 152,
+        "hands7": 64,
+        "skin3": 2,
+        "skin2": 1
+      },
+      "patchComparison": {
+        "views": 18,
+        "pn_rows": 232,
+        "pn_rows_expected": 232,
+        "pn_prior_pixels": 2606749,
+        "pn_new_pixels": 2630247,
+        "pn_union_pixels": 2630251,
+        "changed_id.raw": 25979,
+        "changed_depth.raw": 2624993,
+        "changed_albedo.raw": 2465484,
+        "changed_position.raw": 2593857,
+        "changed_accum.raw": 2053901,
+        "changed_scene.raw": 2590453,
+        "changed_color.raw": 2216028,
+        "depth_invalid": 0,
+        "depth_background_mismatches": 0,
+        "depth_hands_over": 0,
+        "depth_uncovered_nearer": 0,
+        "depth_new_farther": 0
+      },
+      "attachments": {
+        "sky": 3159276,
+        "cloud_changed": 20566716,
+        "sky_rgb_max": 1.3525390625,
+        "weather_rgb_max": 1.2890625,
+        "weather_finite_seen": true,
+        "foreground": 63195924,
+        "background": 3159276,
+        "changed_rgb": 2216028,
+        "accum_nonzero": 40206913,
+        "transfer_max": 1,
+        "conversion_max": 0.0009668885233189428,
+        "conversion_seen": true
+      },
+      "content": {
+        "sha256": "db6b11268e3ae955085019253a067eaae990382fd2e4db1f62655edf3b422b6a",
+        "files": 250,
+        "weatherControl": "wb12",
+        "weatherPlanesMatched": 36
+      },
+      "direct": {
+        "views": 18,
+        "positions": 1029633,
+        "foreground_pixels": 1029633,
+        "over_001": 0,
+        "over_01": 0,
+        "max_abs_diff": 0.000455
+      },
+      "resolve": {
+        "positions": 962451,
+        "excludedCubeEdges": 67182,
+        "maxError": 0.000961852457544099,
+        "overPoint001": 0,
+        "predictionChangesOverPoint001": {
+          "swap": 659330,
+          "firstOnly": 1561,
+          "noEnv": 747864,
+          "noSpec": 28772
+        }
+      },
+      "anchors": [
+        {
+          "play": 250,
+          "view": "pip",
+          "visual": 3283,
+          "x": 1245,
+          "y": 265,
+          "accum": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "linear": [
+            1.05078125,
+            0.1370849609375,
+            0.052093505859375
+          ],
+          "expected": [
+            1.0510358514195624,
+            0.1371429029175103,
+            0.052104627677491716
+          ],
+          "display": [
+            255,
+            103,
+            67
+          ],
+          "clampError": 0.05103585141956235
+        },
+        {
+          "play": 251,
+          "view": "pip",
+          "visual": 3283,
+          "x": 1245,
+          "y": 265,
+          "accum": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "linear": [
+            1.05078125,
+            0.1370849609375,
+            0.052093505859375
+          ],
+          "expected": [
+            1.0510332664332396,
+            0.13714230700911706,
+            0.05210417461558238
+          ],
+          "display": [
+            255,
+            103,
+            67
+          ],
+          "clampError": 0.05103326643323958
+        }
+      ]
+    }
+  },
+  "skyAnchors": [
+    {
+      "play": 80,
+      "hasAnchor": true,
+      "x": 1319,
+      "y": 22,
+      "channel": 0,
+      "sky": 1.34375,
+      "clouds": 1.17578125,
+      "minimum3x3": 1.171875,
+      "resolved": 1.17578125,
+      "forward": 1.17578125,
+      "prebloom": 1.17578125,
+      "nativeSky": 1.345703125,
+      "nativeWeather": 1.1767578125,
+      "nativeLinear": 1.4296875,
+      "nativeDisplay": 255,
+      "clampDelta": 0.4296875
+    },
+    {
+      "play": 250,
+      "hasAnchor": true,
+      "x": 1331,
+      "y": 73,
+      "channel": 0,
+      "sky": 1.3466796875,
+      "clouds": 1.15625,
+      "minimum3x3": 1.15625,
+      "resolved": 1.15625,
+      "forward": 1.15625,
+      "prebloom": 1.15625,
+      "nativeSky": 1.3466796875,
+      "nativeWeather": 1.1572265625,
+      "nativeLinear": 1.3779296875,
+      "nativeDisplay": 255,
+      "clampDelta": 0.3779296875
+    },
+    {
+      "play": 251,
+      "hasAnchor": true,
+      "x": 1331,
+      "y": 71,
+      "channel": 0,
+      "sky": 1.3466796875,
+      "clouds": 1.15625,
+      "minimum3x3": 1.1552734375,
+      "resolved": 1.15625,
+      "forward": 1.15625,
+      "prebloom": 1.15625,
+      "nativeSky": 1.3466796875,
+      "nativeWeather": 1.15625,
+      "nativeLinear": 1.3759765625,
+      "nativeDisplay": 255,
+      "clampDelta": 0.3759765625
+    },
+    {
+      "play": 800,
+      "hasAnchor": true,
+      "x": 1697,
+      "y": 110,
+      "channel": 0,
+      "sky": 1.3447265625,
+      "clouds": 1.267578125,
+      "minimum3x3": 1.2666015625,
+      "resolved": 1.267578125,
+      "forward": 1.267578125,
+      "prebloom": 1.267578125,
+      "nativeSky": 1.3447265625,
+      "nativeWeather": 1.267578125,
+      "nativeLinear": 1.6845703125,
+      "nativeDisplay": 255,
+      "clampDelta": 0.6845703125
+    },
+    {
+      "play": 1775,
+      "hasAnchor": false
+    }
+  ],
+  "r4": {
+    "capture": "pc",
+    "criterion": "Both covered and absolute packed view z difference <= max(0.05, 0.002 * R4 z). Classes by native ID. Error means for these positions only.",
+    "units": "Mean absolute differences in encoded scene RGB without clipping, byte albedo and gloss, decoded hemisphere codes and view depth. Normal is mean of one minus dot. Material is an exact code count.",
+    "summary": {
+      "views": [
+        {
+          "play": 1775,
+          "view": "main",
+          "coverage": {
+            "pixels": 3686400,
+            "both": 3686400,
+            "neither": 0,
+            "nativeOnly": 0,
+            "r4Only": 0
+          },
+          "classes": {
+            "static": {
+              "native": 3497146,
+              "overlap": 3497146,
+              "close": 2678971,
+              "scene": 0.05642704964824016,
+              "albedo": 4.820353038536065,
+              "gloss": 0.0018648951407088767,
+              "normal": 0.009222317248558043,
+              "depth": 0.0012495316240358704,
+              "materialExact": 2677005,
+              "hemiCodes": 0.0035991431038260584
+            },
+            "rigid": {
+              "native": 0,
+              "overlap": 0,
+              "close": 0
+            },
+            "skin": {
+              "native": 0,
+              "overlap": 0,
+              "close": 0
+            },
+            "hands": {
+              "native": 189254,
+              "overlap": 189254,
+              "close": 127751,
+              "scene": 0.009654320000559198,
+              "albedo": 1.49513767667833,
+              "gloss": 0.12248045025087866,
+              "normal": 0.00033814977431601,
+              "depth": 0.00014435430055342033,
+              "materialExact": 127710,
+              "hemiCodes": 0.03921691415331387
+            }
+          }
+        },
+        {
+          "play": 250,
+          "view": "main",
+          "coverage": {
+            "pixels": 3686400,
+            "both": 3476530,
+            "neither": 111041,
+            "nativeOnly": 63611,
+            "r4Only": 35218
+          },
+          "classes": {
+            "static": {
+              "native": 3300635,
+              "overlap": 3237024,
+              "close": 1984817,
+              "scene": 0.029731760497748293,
+              "albedo": 8.557919109587097,
+              "gloss": 0.6970415912398977,
+              "normal": 0.020845573172226572,
+              "depth": 0.013942432354122571,
+              "materialExact": 1975004,
+              "hemiCodes": 1.2055418711145662
+            },
+            "rigid": {
+              "native": 1410,
+              "overlap": 1410,
+              "close": 55,
+              "scene": 0.04031569864655702,
+              "albedo": 8.4,
+              "gloss": 0.0,
+              "normal": 0.09844568746908922,
+              "depth": 0.011079545454545455,
+              "materialExact": 54,
+              "hemiCodes": 4.709090909090909
+            },
+            "skin": {
+              "native": 3944,
+              "overlap": 3944,
+              "close": 3142,
+              "scene": 0.03847799668198636,
+              "albedo": 6.735094419690219,
+              "gloss": 1.3007638446849141,
+              "normal": 0.04904862919879993,
+              "depth": 0.010612269255251432,
+              "materialExact": 3113,
+              "hemiCodes": 6.0767027371101205
+            },
+            "hands": {
+              "native": 234152,
+              "overlap": 234152,
+              "close": 127508,
+              "scene": 0.022181704581191706,
+              "albedo": 3.2313946314479614,
+              "gloss": 0.640822536625153,
+              "normal": 0.011817180289608986,
+              "depth": 0.0006083487776257176,
+              "materialExact": 126117,
+              "hemiCodes": 0.6918232581485083
+            }
+          }
+        },
+        {
+          "play": 250,
+          "view": "pip",
+          "coverage": {
+            "pixels": 3686400,
+            "both": 508254,
+            "neither": 295091,
+            "nativeOnly": 2883055,
+            "r4Only": 0
+          },
+          "classes": {
+            "static": {
+              "native": 3383320,
+              "overlap": 500265,
+              "close": 458909,
+              "scene": 0.013460596365236778,
+              "albedo": 0.4497660029911522,
+              "gloss": 0.05153309261749062,
+              "normal": 0.0006681868296061211,
+              "depth": 0.005706341357981648,
+              "materialExact": 458279,
+              "hemiCodes": 0.34729325421815654
+            },
+            "rigid": {
+              "native": 67,
+              "overlap": 67,
+              "close": 67,
+              "scene": 0.07503946635597447,
+              "albedo": 0.009950248756218905,
+              "gloss": 0.0,
+              "normal": 1.4186696514983943e-05,
+              "depth": 0.0,
+              "materialExact": 67,
+              "hemiCodes": 0.22388059701492538
+            },
+            "skin": {
+              "native": 7922,
+              "overlap": 7922,
+              "close": 7858,
+              "scene": 0.03053809808192941,
+              "albedo": 0.01565283787223212,
+              "gloss": 0.007890048358360905,
+              "normal": 0.0005778103055023021,
+              "depth": 1.988419445151438e-05,
+              "materialExact": 7858,
+              "hemiCodes": 0.02888775769916009
+            },
+            "hands": {
+              "native": 0,
+              "overlap": 0,
+              "close": 0
+            }
+          }
+        },
+        {
+          "play": 251,
+          "view": "main",
+          "coverage": {
+            "pixels": 3686400,
+            "both": 3477822,
+            "neither": 111724,
+            "nativeOnly": 62311,
+            "r4Only": 34543
+          },
+          "classes": {
+            "static": {
+              "native": 3300626,
+              "overlap": 3238315,
+              "close": 2017862,
+              "scene": 0.023145262997011206,
+              "albedo": 4.7393582911021666,
+              "gloss": 0.3927875147061593,
+              "normal": 0.009540119162122718,
+              "depth": 0.010750412867369026,
+              "materialExact": 2009513,
+              "hemiCodes": 1.0102762230519233
+            },
+            "rigid": {
+              "native": 1411,
+              "overlap": 1411,
+              "close": 59,
+              "scene": 0.05052276951383776,
+              "albedo": 8.067796610169491,
+              "gloss": 0.0,
+              "normal": 0.07781488062104103,
+              "depth": 0.004899364406779661,
+              "materialExact": 57,
+              "hemiCodes": 4.813559322033898
+            },
+            "skin": {
+              "native": 3944,
+              "overlap": 3944,
+              "close": 3340,
+              "scene": 0.0339327985773337,
+              "albedo": 2.144111776447106,
+              "gloss": 0.5035928143712575,
+              "normal": 0.015812678141844505,
+              "depth": 0.0025729790419161676,
+              "materialExact": 3324,
+              "hemiCodes": 2.284131736526946
+            },
+            "hands": {
+              "native": 234152,
+              "overlap": 234152,
+              "close": 127814,
+              "scene": 0.019714721486671756,
+              "albedo": 1.4817651691781286,
+              "gloss": 0.5824088128061089,
+              "normal": 0.01147209710926611,
+              "depth": 0.0005062650701165365,
+              "materialExact": 126430,
+              "hemiCodes": 0.6374027884269329
+            }
+          }
+        },
+        {
+          "play": 251,
+          "view": "pip",
+          "coverage": {
+            "pixels": 3686400,
+            "both": 508254,
+            "neither": 295092,
+            "nativeOnly": 2883054,
+            "r4Only": 0
+          },
+          "classes": {
+            "static": {
+              "native": 3383312,
+              "overlap": 500258,
+              "close": 458895,
+              "scene": 0.013483439507703157,
+              "albedo": 0.4569404039413519,
+              "gloss": 0.051236121552860676,
+              "normal": 0.0006844531335771231,
+              "depth": 0.005709886316586583,
+              "materialExact": 458267,
+              "hemiCodes": 0.3467917497466741
+            },
+            "rigid": {
+              "native": 65,
+              "overlap": 65,
+              "close": 65,
+              "scene": 0.07702066154771167,
+              "albedo": 0.05128205128205128,
+              "gloss": 0.0,
+              "normal": 0.030776842162078988,
+              "depth": 0.0004807692307692308,
+              "materialExact": 65,
+              "hemiCodes": 1.5692307692307692
+            },
+            "skin": {
+              "native": 7931,
+              "overlap": 7931,
+              "close": 7871,
+              "scene": 0.030560387269975297,
+              "albedo": 0.04332359293609452,
+              "gloss": 0.0064794816414686825,
+              "normal": 0.0006885672235854567,
+              "depth": 1.1910811840935079e-05,
+              "materialExact": 7871,
+              "hemiCodes": 0.030872824291703724
+            },
+            "hands": {
+              "native": 0,
+              "overlap": 0,
+              "close": 0
+            }
+          }
+        },
+        {
+          "play": 80,
+          "view": "main",
+          "coverage": {
+            "pixels": 3686400,
+            "both": 3478243,
+            "neither": 110983,
+            "nativeOnly": 61736,
+            "r4Only": 35438
+          },
+          "classes": {
+            "static": {
+              "native": 3358611,
+              "overlap": 3296875,
+              "close": 1544239,
+              "scene": 0.02198795534937637,
+              "albedo": 6.297595341999091,
+              "gloss": 0.5717515229184084,
+              "normal": 0.01376735136919316,
+              "depth": 0.014644744337866418,
+              "materialExact": 1538238,
+              "hemiCodes": 1.1284542094844128
+            },
+            "rigid": {
+              "native": 1420,
+              "overlap": 1420,
+              "close": 29,
+              "scene": 0.096609762182455,
+              "albedo": 10.954022988505747,
+              "gloss": 0.0,
+              "normal": 0.18694218264394402,
+              "depth": 0.010775862068965518,
+              "materialExact": 29,
+              "hemiCodes": 12.206896551724139
+            },
+            "skin": {
+              "native": 4009,
+              "overlap": 4009,
+              "close": 3826,
+              "scene": 0.03531732194024912,
+              "albedo": 3.7276529012023,
+              "gloss": 0.6082070047046524,
+              "normal": 0.029529048502582422,
+              "depth": 0.00636271562990068,
+              "materialExact": 3798,
+              "hemiCodes": 4.113695765812859
+            },
+            "hands": {
+              "native": 175939,
+              "overlap": 175939,
+              "close": 113872,
+              "scene": 0.019500874421958785,
+              "albedo": 1.5226716547234322,
+              "gloss": 0.12994414781509062,
+              "normal": 0.0003197209783041277,
+              "depth": 0.0001488959368852747,
+              "materialExact": 113838,
+              "hemiCodes": 0.08965329492763804
+            }
+          }
+        },
+        {
+          "play": 800,
+          "view": "main",
+          "coverage": {
+            "pixels": 3686400,
+            "both": 3321401,
+            "neither": 262250,
+            "nativeOnly": 70613,
+            "r4Only": 32136
+          },
+          "classes": {
+            "static": {
+              "native": 3191117,
+              "overlap": 3120504,
+              "close": 1601222,
+              "scene": 0.028316948263540594,
+              "albedo": 6.092874067431,
+              "gloss": 0.45717520743532125,
+              "normal": 0.012216735692583192,
+              "depth": 0.013516722501626883,
+              "materialExact": 1598699,
+              "hemiCodes": 1.2140521426760311
+            },
+            "rigid": {
+              "native": 0,
+              "overlap": 0,
+              "close": 0
+            },
+            "skin": {
+              "native": 7322,
+              "overlap": 7322,
+              "close": 7145,
+              "scene": 0.03576314037342044,
+              "albedo": 3.7689759738745043,
+              "gloss": 0.47991602519244225,
+              "normal": 0.020001988147416716,
+              "depth": 0.003761371588523443,
+              "materialExact": 7104,
+              "hemiCodes": 2.791602519244227
+            },
+            "hands": {
+              "native": 193575,
+              "overlap": 193575,
+              "close": 132380,
+              "scene": 0.0247443643969979,
+              "albedo": 1.5597874804854712,
+              "gloss": 0.22977035806012994,
+              "normal": 0.0010270507826981579,
+              "depth": 0.00020024215622167245,
+              "materialExact": 132142,
+              "hemiCodes": 0.22676386161051518
+            }
+          }
+        }
+      ],
+      "coverage": {
+        "pixels": 25804800,
+        "both": 18456904,
+        "neither": 1186181,
+        "nativeOnly": 6024380,
+        "r4Only": 137335
+      },
+      "classes": {
+        "static": {
+          "native": 23414767,
+          "overlap": 17390387,
+          "close": 10744915,
+          "materialExact": 10715005,
+          "normal": 0.0117985,
+          "depth": 0.0095125,
+          "scene": 0.032438,
+          "albedo": 5.5244724,
+          "gloss": 0.3576769,
+          "hemiCodes": 0.7860562
+        },
+        "rigid": {
+          "native": 4373,
+          "overlap": 4373,
+          "close": 275,
+          "materialExact": 272,
+          "normal": 0.0633759,
+          "depth": 0.004517,
+          "scene": 0.0655777,
+          "albedo": 4.5806061,
+          "gloss": 0.0,
+          "hemiCodes": 3.6872727
+        },
+        "skin": {
+          "native": 35072,
+          "overlap": 35072,
+          "close": 33182,
+          "materialExact": 33068,
+          "normal": 0.014248,
+          "depth": 0.002815,
+          "scene": 0.0333131,
+          "albedo": 2.1089245,
+          "gloss": 0.3507323,
+          "hemiCodes": 1.8949129
+        },
+        "hands": {
+          "native": 1027072,
+          "overlap": 1027072,
+          "close": 629325,
+          "materialExact": 626237,
+          "normal": 0.0050668,
+          "depth": 0.0003244,
+          "scene": 0.0191916,
+          "albedo": 1.8627874,
+          "gloss": 0.3448314,
+          "hemiCodes": 0.3415088
+        }
+      }
+    },
+    "pnComparison": "Same screen positions on R4 foreground before and after tessellation. No depth selection. Old is mc12, new pn3.",
+    "pnById": {
+      "hands_stable": {
+        "total": 1016566,
+        "eligible": 1016566,
+        "old_close": 625004,
+        "new_close": 625154,
+        "old": {
+          "scene": 0.0630666,
+          "albedo": 19.6301296,
+          "gloss": 20.942412,
+          "normal": 0.2280541,
+          "depth": 0.273228
+        },
+        "new": {
+          "scene": 0.0602327,
+          "albedo": 17.9592691,
+          "gloss": 20.8330507,
+          "normal": 0.2226358,
+          "depth": 0.2720616
+        }
+      },
+      "old_id_replaced": {
+        "total": 10508,
+        "eligible": 10508,
+        "old_close": 804,
+        "new_close": 4171,
+        "old": {
+          "scene": 0.0730389,
+          "albedo": 28.9047392,
+          "gloss": 31.2553293,
+          "normal": 0.7004433,
+          "depth": 2.7086849
+        },
+        "new": {
+          "scene": 0.0806471,
+          "albedo": 30.4802056,
+          "gloss": 30.8671488,
+          "normal": 0.5009081,
+          "depth": 0.4687434
+        }
+      },
+      "world_stable": {
+        "total": 39445,
+        "eligible": 39445,
+        "old_close": 33457,
+        "new_close": 33457,
+        "old": {
+          "scene": 0.0421653,
+          "albedo": 12.147674,
+          "gloss": 3.2535176,
+          "normal": 0.086444,
+          "depth": 2.1483621
+        },
+        "new": {
+          "scene": 0.0421651,
+          "albedo": 12.1453923,
+          "gloss": 3.2515908,
+          "normal": 0.0864422,
+          "depth": 2.1483565
+        }
+      }
+    },
+    "firstPersonNearRange": {
+      "mc12": {
+        "ref": 3682511,
+        "native": 1017967,
+        "both": 995732,
+        "close": 625261
+      },
+      "pn3": {
+        "ref": 3682511,
+        "native": 1027072,
+        "both": 1004283,
+        "close": 629325
+      }
+    }
+  },
+  "limits": [
+    "N6 arms only. Full R4 near range contains other geometry.",
+    "No sun or local shadows, occlusion selection, temporal jitter, lens mask, wet-weather or complete profile agreement.",
+    "Prior pose, link-mode and lighting-input discrepancies remain open. No native bloom or transparency qualification."
+  ]
+}

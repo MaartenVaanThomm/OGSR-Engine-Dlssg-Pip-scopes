@@ -585,3 +585,39 @@ At `bd2070313` the three animated modes with a live hull and domain shader carry
 Release x64 took 115.04 s. All 3,602 staged files matched and 601 C++ tests passed. Executable SHA-256 was `89457b02b1018d1479f9c2ab9f282a191fe65676f4a8535cda7186ce0d2458c0`. The uncut stock samples contained 76 PN draws and the uncut torch samples contained 232. No sampled rigid PN pixel was visible in either set. Skinned PN accounted for 1,736 stock and 2,341 torch pixels. First-person PN accounted for 1,017,967 and 2,604,408 respectively. These are counts before tessellation.
 
 The first two launches (`pn1`, `pn2`) failed **before renderer startup**. Both local dumps show the DirectInput system mouse creation call returning `DIERR_DEVICENOTREG` (`0x80040154`), then a null dereference at [Xr_input.cpp](../../ogsr_engine/xr_3da/Xr_input.cpp#L81). The Release definition of [CHK_DX](../../ogsr_engine/xrCore/xrDebug_macros.h#L43) evaluates the call without testing the result. Windows reported zero present pointing devices. Neither launch yielded renderer evidence. The disposable executable, configuration and prefetch hashes matched their originals after both attempts. Check for a pointing device before launching another replay and again after acquiring the shared lock.
+
+### PN replay and R4 depth
+
+After Windows reported a pointing device again, the unchanged executable completed both routes. The [offline gate](../../tools/renderer_research/level_lighting/PN.md) at `de9280529` checked the LOD, derived patch factor, projection, draw order and affected pixels. Every world projection matched the lighting input bit for bit. Multiplying the camera rotation without translation by the HUD projection reproduced the first-person transform within the gate's bounds. The [capture report](evidence/2026-12-14-n7-animated.json) includes the earlier material and cutout controls.
+
+| Measurement | Stock `pn3` against `mc12` | Torch `pn4` against `me12` |
+|---|---:|---:|
+| Presentations retired | 2,297 | 2,947 |
+| Matched playback lighting summaries | 2,151 | 2,801 |
+| Sampled views | 7 | 18 |
+| PN draws, including first-person | 76 | 232 |
+| First-person draws at factor 7 | 20 | 64 |
+| Changed IDs | 10,508 | 25,979 |
+| Changed depth samples | 1,026,891 | 2,624,993 |
+| Changed display pixels | 945,054 | 2,216,028 |
+
+The camera routes, nine stock and eleven torch marker streams, geometry receipts, sky and weather matched their controls. No changed ID, depth, position, albedo, accumulation, scene or display value lay outside the union of the two PN masks. Both runs passed startup, lifetime and retirement checks. The torch route passed 34 action and 13 walk checks. All 1,112 Python tests passed across 13 suites.
+
+**Effect on R4 agreement.** Keep all 10,508 stock positions where the object ID changed. All had R4 foreground stencil. Count agreement when packed view depth differs by at most the greater of 5 cm and 0.2% of R4 depth. The count rose from 804 to 4,171. Mean absolute depth error fell from 2.709 to 0.469 and mean normal error (one minus dot product) fell from 0.7004 to 0.5009. Mean absolute scene RGB error **rose** from 0.0730 to 0.0806 in encoded units. For 1,016,566 first-person positions retaining the same ID, scene error fell from 0.0631 to 0.0602.
+
+In the five main views, R4 foreground at hardware depth up to 0.02 covered 3,682,511 positions. Native arms covered 1,027,072, of which 1,004,283 overlapped the R4 near range. The [arm collector](../../ogsr_engine/Layers/xrRender/r__dsgraph_render.cpp#L1257) admits only the two registered hand slots. Other first-person geometry can occlude them in R4. The near range does not identify an object. Keep the coverage gap separate from patch arithmetic.
+
+### Final dry lighting comparison
+
+The final stock capture and R4 `pc` both covered 18,456,904 of 25,804,800 positions. Native alone covered 6,024,380, including 5,766,109 in the two full-rectangle PiP views. R4 alone covered 137,335. Both left 1,186,181 uncovered. The table uses the same depth criterion as above within the common foreground. A depth match alone does not establish matching object identity. Scene error compares unclamped native linear RGB raised to 1/2.2 with the R4 resolve tap. Albedo and gloss errors use byte units.
+
+| Native class | All pixels | Depth matches | Exact material codes on matches | Mean normal error | Mean albedo error | Mean gloss error | Mean scene error |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Static and trees | 23,414,767 | 10,744,915 | 10,715,005 | 0.01180 | 5.524 | 0.358 | 0.03244 |
+| Rigid | 4,373 | 275 | 272 | 0.06338 | 4.581 | 0.000 | 0.06558 |
+| Skinned | 35,072 | 33,182 | 33,068 | 0.01425 | 2.109 | 0.351 | 0.03331 |
+| Arms | 1,027,072 | 629,325 | 626,237 | 0.00507 | 1.863 | 0.345 | 0.01919 |
+
+**Independent predictions.** The [direct-light check](../../tools/renderer_research/level_lighting/DIRECT.md) evaluated 399,253 stock and 1,029,633 torch positions. Maximum absolute linear channel error was 0.000437 and 0.000455 respectively. For scene resolve, start with the recorded FP16 accumulated RGB. It already contains the material response. Add the independently sampled environment term and apply linear fog as in the [environment check](#environment-lighting-cubes). Exclude 25,130 and 67,182 cube-edge positions. Of the 374,123 and 962,451 remaining positions, none exceeded 0.001. Maximum error was 0.000962 on each route.
+
+The 50 pre-cloud and post-cloud planes were byte-identical to `wa12` and `wb12`. The [weather highlight](#native-sky-and-moving-clouds) at play 80 retained linear red 1.4296875. Both PiP views on both routes retained linear red 1.05078125 at (1245,265), against a prediction of 1.05104 at play 250. Both highlights displayed as red 255. The phase review still needs the native transparent and bloom passes.
