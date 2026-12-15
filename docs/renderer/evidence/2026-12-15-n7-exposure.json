@@ -1,0 +1,636 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "observer": "DeepSeek V4.1 Flash (OpenCode Go)",
+  "scope": "R4 ordered Cordon main at 2560x1440. Per-stage predictions use the observed input to each stage. No native rendering or multi-frame simulation is certified.",
+  "source": "0256137b6 with private overlays",
+  "exeSHA256": "88AED4087D36B253E67D8E9E93130A8EE4BA86862B3FBD4C83B130B639B1994E",
+  "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "controls": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "exposure",
+    "gamma",
+    "saturation",
+    "gradeR",
+    "gradeG",
+    "gradeB"
+  ],
+  "words": "Binary32 A, B and C reconstructed from live settings. D is the updated adaptation weight.",
+  "hashes": "SHA-256 of tight planes. previous and next are R32F. input, post, lum64 and lum8 are RGBA16F. legacy, half and blur are RGBA8.",
+  "errors": "Absolute scalar exposure error, maximum absolute RGBA errors for reductions and legacy UNORM codes. lum64QMax rounds each filtered RGB tap to a byte before reduction as a negative control.",
+  "blurMetrics": "0 post to half, 1 half to blur. Pixel error is maximum absolute RGB byte delta. Nonzero and above counts are pixels. Offset scale 2 doubles both sample offsets as a negative control. Repeat computed only on changed play 80.",
+  "differentInputsAndOutputs": [
+    [
+      80,
+      "post"
+    ],
+    [
+      80,
+      "half"
+    ],
+    [
+      80,
+      "input"
+    ],
+    [
+      80,
+      "blur"
+    ]
+  ],
+  "runs": [
+    {
+      "samples": [
+        {
+          "play": 80,
+          "dev": 477,
+          "words": [
+            "3f800000",
+            "3f333333",
+            "3e99a2c7",
+            "3c23d70e"
+          ],
+          "controls": [
+            1.0,
+            0.699999988079071,
+            0.30007001757621765,
+            0.01000000350177288,
+            1.0,
+            1.0,
+            1.29999995,
+            0.5,
+            0.514999986,
+            0.5
+          ],
+          "hashes": {
+            "previous": "52831ae2ec693c1e8b956d0282df1745c690eabccfec516a60691ec034b4a525",
+            "next": "7c711119a55737373b45934b29fd511a43675507e058c48de5630fca1c6e47c5",
+            "lum64": "0fcdfa6421aa758428c8300bd79ca4fe664a2cb52ec13caa619c6fd810908730",
+            "lum8": "5acd4a5735c524481d09b4aab139fd8cffba1efbce0148b3bae886ae5624945b",
+            "post": "4f0c58ea974a00718dd7282dc4908b69bec39f7128a7049d442e6ced60bc4e1c",
+            "half": "c788e6d2e77229520d6ac3bdf08c4bc0331911a6e813904ac2442a87cab3a035",
+            "input": "864ed0a04723747080b9267abdd1c1bb4aa64c38af0a4147ce57dd8bff34974f",
+            "legacy": "63c3012996657b60008122b7b77c1f34f4faca454dd33fb0907cf3383986ae4d",
+            "blur": "032cfcb45bd61dbd7fddcc74e93d55b3cdb2bf868758ff194ee0e134c06f6313"
+          },
+          "previous": 2.3976619243621826,
+          "next": 2.397653341293335,
+          "predicted": 2.397654001348508,
+          "error": 6.600551731850146e-07,
+          "legacyByteMax": 1,
+          "legacyAbove1": 0,
+          "lum64Max": 0.001974852941176941,
+          "lum64QMax": 0.01805167279411768,
+          "lum8Max": 0.001556396484375
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "words": [
+            "3f800000",
+            "3f333333",
+            "3e99a2c7",
+            "3c23d70e"
+          ],
+          "controls": [
+            1.0,
+            0.699999988079071,
+            0.30007001757621765,
+            0.01000000350177288,
+            1.0,
+            1.0,
+            1.29999995,
+            0.5,
+            0.514999986,
+            0.5
+          ],
+          "hashes": {
+            "previous": "99085116efad7e1e8dd9f66656ca542604c5ad753818fde3a182b5aeed9c68fd",
+            "next": "b90791d094e640bfcf62d5a222d6010140d2f3760c7013c87d801b082342d436",
+            "lum64": "cd7e7b63b39e93667375cc8a6dfdfa507bda7ad96723e526e8e29de4a158219d",
+            "lum8": "df2b63ee0edeab748f1b687fff0cafdbb98105ded212c5b8d7a5da14b0f9da1a",
+            "post": "878bb0b7a5fb0c9fe3dd9c25156eb85a5ff4aff58cb1c0c74fc3f086fd66a26d",
+            "half": "08d6a0f9703527d77242a1e242ec7ac4ab8ea3a21da333407785d82f4646e5b8",
+            "input": "873fa96e9cb624a5deb7fd437d65be14779b9ba1f1a5c44dfd78490ff8a65084",
+            "legacy": "9637fbf77efd3399f5956cb19ff6768b34254fdcc8809af98452f1875fd59af9",
+            "blur": "52b6e72eb40a19f161bc58de582321706651211357e805e43a2730871ff32f83"
+          },
+          "previous": 2.3735153675079346,
+          "next": 2.373427391052246,
+          "predicted": 2.3734284919762128,
+          "error": 1.1009239666570636e-06,
+          "legacyByteMax": 1,
+          "legacyAbove1": 0,
+          "lum64Max": 0.0019338970588234083,
+          "lum64QMax": 0.018571580882353445,
+          "lum8Max": 0.00091552734375
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "words": [
+            "3f800000",
+            "3f333333",
+            "3e99a2c7",
+            "3c23d70e"
+          ],
+          "controls": [
+            1.0,
+            0.699999988079071,
+            0.30007001757621765,
+            0.01000000350177288,
+            1.0,
+            1.0,
+            1.29999995,
+            0.5,
+            0.514999986,
+            0.5
+          ],
+          "hashes": {
+            "previous": "b90791d094e640bfcf62d5a222d6010140d2f3760c7013c87d801b082342d436",
+            "next": "42cfcda2f28d0c7068009d30cd2e4fd1427728c24a6cd96bac43b3b82c785cc1",
+            "lum64": "76b763ef83413270ccc8500e2e0b4f921bcb2532161ee177967e251073bd0816",
+            "lum8": "70f7023e23a2be8921962b307b2b748a6cd2039db6adc15ba10427002f58e5cb",
+            "post": "cc1a183107ec4448f6b7013f5f74a7b66d154e3a7fc355f9a04dad7633dd3ae6",
+            "half": "3ab45196bbff0cbf17c68edee78c174ea2dfec3a587b2fe9f2506e888562d77a",
+            "input": "fdb60272080599ac5cbfac143e84bfd125afa0191d7c05d1659a676734745536",
+            "legacy": "d0a5bb394de9bd6d79d3f659e602f6900bbf407ff94bd218e6116dace608e67a",
+            "blur": "4eb6083b5070da7fd2764a4867ebcd81078f8dab984457b460efe5088a887d3a"
+          },
+          "previous": 2.373427391052246,
+          "next": 2.373351812362671,
+          "predicted": 2.3733529091258823,
+          "error": 1.096763211361207e-06,
+          "legacyByteMax": 1,
+          "legacyAbove1": 0,
+          "lum64Max": 0.001961470588235592,
+          "lum64QMax": 0.01843246323529435,
+          "lum8Max": 0.00084686279296875
+        },
+        {
+          "play": 800,
+          "dev": 1197,
+          "words": [
+            "3f800000",
+            "3f333333",
+            "3e99a2c7",
+            "3c23d70e"
+          ],
+          "controls": [
+            1.0,
+            0.699999988079071,
+            0.30007001757621765,
+            0.01000000350177288,
+            1.0,
+            1.0,
+            1.29999995,
+            0.5,
+            0.514999986,
+            0.5
+          ],
+          "hashes": {
+            "previous": "62d5639aeb966d1cbc6b3bf297283e828ad33378f8b608cb9fdf002ea1422a5b",
+            "next": "87b6ffbb3864281575a978bcf375fdba626eae8fccdf30b3a20998ed30cc2027",
+            "lum64": "fec5c7a357b568695af6fd4cea1cddd38f1079e0360f07cf30fbd7eac5132bfb",
+            "lum8": "7d13490381b0d40696a47b558c1b693644e78f4814b0a81375f1a768f753576e",
+            "post": "9ee2e29b6b2d77b8549fd7fe6e42d8a7de4097fd3c4894b374241c40c19b3d81",
+            "half": "aae1aa78d493cb82b05087f11f8d3298f3b7d13dad6c92b2081fdb898b0682f5",
+            "input": "4d9358b621fca909eeb8e87dd2738f44b7090c637278b10ebd63c79bfea99df5",
+            "legacy": "8815cbb1717db8cd8d60c250b1f2369d0d47d840b4d588237c064b8accdc8c6a",
+            "blur": "011f86b13cd01003a38c9bba48dc3542df39d5c0cae627a6ad0f712b99d56154"
+          },
+          "previous": 2.192664861679077,
+          "next": 2.1930906772613525,
+          "predicted": 2.1930914755046453,
+          "error": 7.982432927988725e-07,
+          "legacyByteMax": 1,
+          "legacyAbove1": 0,
+          "lum64Max": 0.0019408823529407648,
+          "lum64QMax": 0.018927536764706154,
+          "lum8Max": 0.0016937255859375
+        },
+        {
+          "play": 1775,
+          "dev": 2172,
+          "words": [
+            "3f800000",
+            "3f333333",
+            "3e99a2c7",
+            "3c23d70e"
+          ],
+          "controls": [
+            1.0,
+            0.699999988079071,
+            0.30007001757621765,
+            0.01000000350177288,
+            1.0,
+            1.0,
+            1.29999995,
+            0.5,
+            0.514999986,
+            0.5
+          ],
+          "hashes": {
+            "previous": "13f0971e03ff44fdaadaa16af5881d9949ee84e0cfedd4521f36d0983db82d61",
+            "next": "e6f5e51198ffa910aa4a9c47806cc0690a591b25e54301705e4b7f2ebbda5713",
+            "lum64": "485c3bc59c18a936f5e410d1ee0a238314b342f0e9e903720f450534cafec3af",
+            "lum8": "1cffbb1418d6dbc4903f92370a8cfa9284469db03e323564592d938732b6b8cc",
+            "post": "04c5ed23c6fabe72bd3609a359a4f8adb24dc2017b83f7b4aee9fd075534754f",
+            "half": "0771c11784c905d4f1844c3613fda03097efdcc78c15f051cacb4848b216d7c8",
+            "input": "3f16bef2bff0168e818eaa86a0e8d29b35daa3f510b70203aff5ac773e4dbe2a",
+            "legacy": "7b5d26aaeb0f0def7861d289da8b9122d0eb3bd1554f94deb864795cf179c59b",
+            "blur": "45958d2e8e08c3a3c256e547819aa937200efe7f7637cc373087039aede2b87e"
+          },
+          "previous": 3.1620702743530273,
+          "next": 3.163458824157715,
+          "predicted": 3.163458803810595,
+          "error": 2.0347119988883833e-08,
+          "legacyByteMax": 1,
+          "legacyAbove1": 0,
+          "lum64Max": 0.0002712408088235141,
+          "lum64QMax": 0.017736098345588203,
+          "lum8Max": 0.0002155303955078125
+        }
+      ],
+      "blur": [
+        {
+          "play": 80,
+          "passIndex": 0,
+          "offsetScale": 1,
+          "mean": 0.08817599713802338,
+          "max": 1,
+          "above1": 0,
+          "above2": 0,
+          "nonzero": 81263
+        },
+        {
+          "play": 80,
+          "passIndex": 0,
+          "offsetScale": 2,
+          "mean": 6.135641098022461,
+          "max": 104,
+          "above1": 713385,
+          "above2": 604429,
+          "nonzero": 863349
+        },
+        {
+          "play": 80,
+          "passIndex": 1,
+          "offsetScale": 1,
+          "mean": 0.08652126789093018,
+          "max": 1,
+          "above1": 0,
+          "above2": 0,
+          "nonzero": 79738
+        },
+        {
+          "play": 80,
+          "passIndex": 1,
+          "offsetScale": 2,
+          "mean": 2.9275999069213867,
+          "max": 46,
+          "above1": 536667,
+          "above2": 354360,
+          "nonzero": 816580
+        },
+        {
+          "play": 250,
+          "passIndex": 0,
+          "offsetScale": 1,
+          "mean": 0.0887565091252327,
+          "max": 1,
+          "above1": 0,
+          "above2": 0,
+          "nonzero": 81798
+        },
+        {
+          "play": 250,
+          "passIndex": 1,
+          "offsetScale": 1,
+          "mean": 0.08807508647441864,
+          "max": 1,
+          "above1": 0,
+          "above2": 0,
+          "nonzero": 81170
+        },
+        {
+          "play": 251,
+          "passIndex": 0,
+          "offsetScale": 1,
+          "mean": 0.08848090469837189,
+          "max": 1,
+          "above1": 0,
+          "above2": 0,
+          "nonzero": 81544
+        },
+        {
+          "play": 251,
+          "passIndex": 1,
+          "offsetScale": 1,
+          "mean": 0.08821506053209305,
+          "max": 1,
+          "above1": 0,
+          "above2": 0,
+          "nonzero": 81299
+        },
+        {
+          "play": 800,
+          "passIndex": 0,
+          "offsetScale": 1,
+          "mean": 0.0887879803776741,
+          "max": 1,
+          "above1": 0,
+          "above2": 0,
+          "nonzero": 81827
+        },
+        {
+          "play": 800,
+          "passIndex": 1,
+          "offsetScale": 1,
+          "mean": 0.08494357764720917,
+          "max": 1,
+          "above1": 0,
+          "above2": 0,
+          "nonzero": 78284
+        },
+        {
+          "play": 1775,
+          "passIndex": 0,
+          "offsetScale": 1,
+          "mean": 0.08214626461267471,
+          "max": 1,
+          "above1": 0,
+          "above2": 0,
+          "nonzero": 75706
+        },
+        {
+          "play": 1775,
+          "passIndex": 1,
+          "offsetScale": 1,
+          "mean": 0.07321614772081375,
+          "max": 1,
+          "above1": 0,
+          "above2": 0,
+          "nonzero": 67476
+        }
+      ]
+    },
+    {
+      "samples": [
+        {
+          "play": 80,
+          "dev": 477,
+          "words": [
+            "3f800000",
+            "3f333333",
+            "3e99a2c7",
+            "3c23d70e"
+          ],
+          "controls": [
+            1.0,
+            0.699999988079071,
+            0.30007001757621765,
+            0.01000000350177288,
+            1.0,
+            1.0,
+            1.29999995,
+            0.5,
+            0.514999986,
+            0.5
+          ],
+          "hashes": {
+            "previous": "52831ae2ec693c1e8b956d0282df1745c690eabccfec516a60691ec034b4a525",
+            "next": "7c711119a55737373b45934b29fd511a43675507e058c48de5630fca1c6e47c5",
+            "lum64": "0fcdfa6421aa758428c8300bd79ca4fe664a2cb52ec13caa619c6fd810908730",
+            "lum8": "5acd4a5735c524481d09b4aab139fd8cffba1efbce0148b3bae886ae5624945b",
+            "post": "767c30010a4906970c8be2945d1b13c3278c7c487c6ab592332b7f528715ce21",
+            "half": "f9df541215ded7784f9c52b1b0216c14bf972d0ddc69fe1365f8c4e7a8a523b4",
+            "input": "76ae6cd3691ffbd991d82e745b1928e98b9626425119418a6e9a98de897b29bf",
+            "legacy": "63c3012996657b60008122b7b77c1f34f4faca454dd33fb0907cf3383986ae4d",
+            "blur": "a2d2de48fd73e87652f30ac9863e8f87aada19ace5d4521ed9938b22b4f6b457"
+          },
+          "previous": 2.3976619243621826,
+          "next": 2.397653341293335,
+          "predicted": 2.397654001348508,
+          "error": 6.600551731850146e-07,
+          "legacyByteMax": 1,
+          "legacyAbove1": 0,
+          "lum64Max": 0.001974852941176941,
+          "lum64QMax": 0.01805167279411768,
+          "lum8Max": 0.001556396484375
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "words": [
+            "3f800000",
+            "3f333333",
+            "3e99a2c7",
+            "3c23d70e"
+          ],
+          "controls": [
+            1.0,
+            0.699999988079071,
+            0.30007001757621765,
+            0.01000000350177288,
+            1.0,
+            1.0,
+            1.29999995,
+            0.5,
+            0.514999986,
+            0.5
+          ],
+          "hashes": {
+            "previous": "99085116efad7e1e8dd9f66656ca542604c5ad753818fde3a182b5aeed9c68fd",
+            "next": "b90791d094e640bfcf62d5a222d6010140d2f3760c7013c87d801b082342d436",
+            "lum64": "cd7e7b63b39e93667375cc8a6dfdfa507bda7ad96723e526e8e29de4a158219d",
+            "lum8": "df2b63ee0edeab748f1b687fff0cafdbb98105ded212c5b8d7a5da14b0f9da1a",
+            "post": "878bb0b7a5fb0c9fe3dd9c25156eb85a5ff4aff58cb1c0c74fc3f086fd66a26d",
+            "half": "08d6a0f9703527d77242a1e242ec7ac4ab8ea3a21da333407785d82f4646e5b8",
+            "input": "873fa96e9cb624a5deb7fd437d65be14779b9ba1f1a5c44dfd78490ff8a65084",
+            "legacy": "9637fbf77efd3399f5956cb19ff6768b34254fdcc8809af98452f1875fd59af9",
+            "blur": "52b6e72eb40a19f161bc58de582321706651211357e805e43a2730871ff32f83"
+          },
+          "previous": 2.3735153675079346,
+          "next": 2.373427391052246,
+          "predicted": 2.3734284919762128,
+          "error": 1.1009239666570636e-06,
+          "legacyByteMax": 1,
+          "legacyAbove1": 0,
+          "lum64Max": 0.0019338970588234083,
+          "lum64QMax": 0.018571580882353445,
+          "lum8Max": 0.00091552734375
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "words": [
+            "3f800000",
+            "3f333333",
+            "3e99a2c7",
+            "3c23d70e"
+          ],
+          "controls": [
+            1.0,
+            0.699999988079071,
+            0.30007001757621765,
+            0.01000000350177288,
+            1.0,
+            1.0,
+            1.29999995,
+            0.5,
+            0.514999986,
+            0.5
+          ],
+          "hashes": {
+            "previous": "b90791d094e640bfcf62d5a222d6010140d2f3760c7013c87d801b082342d436",
+            "next": "42cfcda2f28d0c7068009d30cd2e4fd1427728c24a6cd96bac43b3b82c785cc1",
+            "lum64": "76b763ef83413270ccc8500e2e0b4f921bcb2532161ee177967e251073bd0816",
+            "lum8": "70f7023e23a2be8921962b307b2b748a6cd2039db6adc15ba10427002f58e5cb",
+            "post": "cc1a183107ec4448f6b7013f5f74a7b66d154e3a7fc355f9a04dad7633dd3ae6",
+            "half": "3ab45196bbff0cbf17c68edee78c174ea2dfec3a587b2fe9f2506e888562d77a",
+            "input": "fdb60272080599ac5cbfac143e84bfd125afa0191d7c05d1659a676734745536",
+            "legacy": "d0a5bb394de9bd6d79d3f659e602f6900bbf407ff94bd218e6116dace608e67a",
+            "blur": "4eb6083b5070da7fd2764a4867ebcd81078f8dab984457b460efe5088a887d3a"
+          },
+          "previous": 2.373427391052246,
+          "next": 2.373351812362671,
+          "predicted": 2.3733529091258823,
+          "error": 1.096763211361207e-06,
+          "legacyByteMax": 1,
+          "legacyAbove1": 0,
+          "lum64Max": 0.001961470588235592,
+          "lum64QMax": 0.01843246323529435,
+          "lum8Max": 0.00084686279296875
+        },
+        {
+          "play": 800,
+          "dev": 1197,
+          "words": [
+            "3f800000",
+            "3f333333",
+            "3e99a2c7",
+            "3c23d70e"
+          ],
+          "controls": [
+            1.0,
+            0.699999988079071,
+            0.30007001757621765,
+            0.01000000350177288,
+            1.0,
+            1.0,
+            1.29999995,
+            0.5,
+            0.514999986,
+            0.5
+          ],
+          "hashes": {
+            "previous": "62d5639aeb966d1cbc6b3bf297283e828ad33378f8b608cb9fdf002ea1422a5b",
+            "next": "87b6ffbb3864281575a978bcf375fdba626eae8fccdf30b3a20998ed30cc2027",
+            "lum64": "fec5c7a357b568695af6fd4cea1cddd38f1079e0360f07cf30fbd7eac5132bfb",
+            "lum8": "7d13490381b0d40696a47b558c1b693644e78f4814b0a81375f1a768f753576e",
+            "post": "9ee2e29b6b2d77b8549fd7fe6e42d8a7de4097fd3c4894b374241c40c19b3d81",
+            "half": "aae1aa78d493cb82b05087f11f8d3298f3b7d13dad6c92b2081fdb898b0682f5",
+            "input": "4d9358b621fca909eeb8e87dd2738f44b7090c637278b10ebd63c79bfea99df5",
+            "legacy": "8815cbb1717db8cd8d60c250b1f2369d0d47d840b4d588237c064b8accdc8c6a",
+            "blur": "011f86b13cd01003a38c9bba48dc3542df39d5c0cae627a6ad0f712b99d56154"
+          },
+          "previous": 2.192664861679077,
+          "next": 2.1930906772613525,
+          "predicted": 2.1930914755046453,
+          "error": 7.982432927988725e-07,
+          "legacyByteMax": 1,
+          "legacyAbove1": 0,
+          "lum64Max": 0.0019408823529407648,
+          "lum64QMax": 0.018927536764706154,
+          "lum8Max": 0.0016937255859375
+        },
+        {
+          "play": 1775,
+          "dev": 2172,
+          "words": [
+            "3f800000",
+            "3f333333",
+            "3e99a2c7",
+            "3c23d70e"
+          ],
+          "controls": [
+            1.0,
+            0.699999988079071,
+            0.30007001757621765,
+            0.01000000350177288,
+            1.0,
+            1.0,
+            1.29999995,
+            0.5,
+            0.514999986,
+            0.5
+          ],
+          "hashes": {
+            "previous": "13f0971e03ff44fdaadaa16af5881d9949ee84e0cfedd4521f36d0983db82d61",
+            "next": "e6f5e51198ffa910aa4a9c47806cc0690a591b25e54301705e4b7f2ebbda5713",
+            "lum64": "485c3bc59c18a936f5e410d1ee0a238314b342f0e9e903720f450534cafec3af",
+            "lum8": "1cffbb1418d6dbc4903f92370a8cfa9284469db03e323564592d938732b6b8cc",
+            "post": "04c5ed23c6fabe72bd3609a359a4f8adb24dc2017b83f7b4aee9fd075534754f",
+            "half": "0771c11784c905d4f1844c3613fda03097efdcc78c15f051cacb4848b216d7c8",
+            "input": "3f16bef2bff0168e818eaa86a0e8d29b35daa3f510b70203aff5ac773e4dbe2a",
+            "legacy": "7b5d26aaeb0f0def7861d289da8b9122d0eb3bd1554f94deb864795cf179c59b",
+            "blur": "45958d2e8e08c3a3c256e547819aa937200efe7f7637cc373087039aede2b87e"
+          },
+          "previous": 3.1620702743530273,
+          "next": 3.163458824157715,
+          "predicted": 3.163458803810595,
+          "error": 2.0347119988883833e-08,
+          "legacyByteMax": 1,
+          "legacyAbove1": 0,
+          "lum64Max": 0.0002712408088235141,
+          "lum64QMax": 0.017736098345588203,
+          "lum8Max": 0.0002155303955078125
+        }
+      ],
+      "blur": [
+        {
+          "play": 80,
+          "passIndex": 0,
+          "offsetScale": 1,
+          "mean": 0.08817491680383682,
+          "max": 1,
+          "above1": 0,
+          "above2": 0,
+          "nonzero": 81262
+        },
+        {
+          "play": 80,
+          "passIndex": 0,
+          "offsetScale": 2,
+          "mean": 6.1356401443481445,
+          "max": 104,
+          "above1": 713385,
+          "above2": 604430,
+          "nonzero": 863349
+        },
+        {
+          "play": 80,
+          "passIndex": 1,
+          "offsetScale": 1,
+          "mean": 0.08651909977197647,
+          "max": 1,
+          "above1": 0,
+          "above2": 0,
+          "nonzero": 79736
+        },
+        {
+          "play": 80,
+          "passIndex": 1,
+          "offsetScale": 2,
+          "mean": 2.9275999069213867,
+          "max": 46,
+          "above1": 536667,
+          "above2": 354360,
+          "nonzero": 816580
+        }
+      ]
+    }
+  ]
+}

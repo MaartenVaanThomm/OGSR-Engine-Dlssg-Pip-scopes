@@ -1,0 +1,343 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-15",
+  "milestone": "N7 M4",
+  "status": "Wallmark isolation and pre-effects range control only",
+  "basis": "72096fc2a7169b1004f8964f9386adb71e44507b",
+  "prior": "4cc5d4a48481cd2e2eebf10bb9fd00fbda083a5e",
+  "offExeSHA256": "248923debce5b6e21a7ee5307c22f9df4f4273a3473bdb8478a46fcb506a57bc",
+  "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "size": [
+    2560,
+    1440
+  ],
+  "run": {
+    "exeSHA256": "b8e95225f8ef1004e5a2bf5d38d2b2715fef3d81942e3cbf7ecbd4d1f80be951",
+    "labelSHA256": "8425c2bbfee422f697299ba63f781e52a716ee34e6dd0e7c4275436e92df47aa"
+  },
+  "wallmarks": {
+    "eb": {
+      "overlap": 18707,
+      "r4Only": 4596,
+      "nativeOnly": 423,
+      "r4OnlyBeyond1": 444,
+      "nativeOnlyBeyond1": 119,
+      "r4OnlyBeyond2": 78,
+      "nativeOnlyBeyond2": 69,
+      "iou": 0.7884599
+    },
+    "ef": {
+      "overlap": 22509,
+      "r4Only": 794,
+      "nativeOnly": 844,
+      "r4OnlyBeyond1": 15,
+      "nativeOnlyBeyond1": 39,
+      "r4OnlyBeyond2": 2,
+      "nativeOnlyBeyond2": 17,
+      "iou": 0.9321655
+    }
+  },
+  "boundaries": {
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "wallmarkDraws": 7,
+        "r4": 0,
+        "prior": 0,
+        "native": 0,
+        "shared": 0,
+        "priorShared": 0,
+        "relativeToPrior": {
+          "accum": 0,
+          "scene": 0,
+          "color": 0
+        },
+        "uncompositedSHA256": "73e398aaa9e2e63ceaea5ac9a9d4e5bb26c3977a8f5b54747348846245fd9cbb",
+        "overOne": 22300,
+        "peak": 1.4404296875
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "wallmarkDraws": 1,
+        "r4": 0,
+        "prior": 0,
+        "native": 0,
+        "shared": 0,
+        "priorShared": 0,
+        "relativeToPrior": {
+          "accum": 0,
+          "scene": 0,
+          "color": 0
+        },
+        "uncompositedSHA256": "d3a3de3085c47f9d8ac120de5dba2821ea28cfb29e4cba939121718eb996e018",
+        "overOne": 970,
+        "peak": 1.05078125
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "wallmarkDraws": 7,
+        "r4": 0,
+        "prior": 0,
+        "native": 0,
+        "shared": 0,
+        "priorShared": 0,
+        "relativeToPrior": {
+          "accum": 0,
+          "scene": 0,
+          "color": 0
+        },
+        "uncompositedSHA256": "0f922af5b891b75431e75387b6bccbd78f37c460038031f21f47886a5a00c194",
+        "overOne": 21280,
+        "peak": 1.380859375
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "wallmarkDraws": 1,
+        "r4": 0,
+        "prior": 0,
+        "native": 0,
+        "shared": 0,
+        "priorShared": 0,
+        "relativeToPrior": {
+          "accum": 0,
+          "scene": 0,
+          "color": 0
+        },
+        "uncompositedSHA256": "793ce2bbc787fa9db19641c271b0c9ede53ac03e13f6812c089ae73c1aa077c9",
+        "overOne": 971,
+        "peak": 1.05078125
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "wallmarkDraws": 7,
+        "r4": 0,
+        "prior": 0,
+        "native": 0,
+        "shared": 0,
+        "priorShared": 0,
+        "relativeToPrior": {
+          "accum": 0,
+          "scene": 0,
+          "color": 0
+        },
+        "uncompositedSHA256": "644e663c2ba2186058bac45605e9780053b0cd8534fe82a68f91357354c16578",
+        "overOne": 21278,
+        "peak": 1.380859375
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "wallmarkDraws": 7,
+        "r4": 0,
+        "prior": 0,
+        "native": 0,
+        "shared": 0,
+        "priorShared": 0,
+        "relativeToPrior": {
+          "accum": 0,
+          "scene": 0,
+          "color": 0
+        },
+        "uncompositedSHA256": "6e3e654271bae12a39e67b3166398e176127ea1519a7ba3d7e5f0b3c7e1ac6af",
+        "overOne": 46786,
+        "peak": 1.736328125
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "wallmarkDraws": 4,
+        "r4": 23303,
+        "prior": 19130,
+        "native": 23353,
+        "shared": 22509,
+        "priorShared": 18707,
+        "relativeToPrior": {
+          "accum": 0,
+          "scene": 23125,
+          "color": 13549
+        },
+        "uncompositedSHA256": "e16951a10204056c450b1fbba2160ec218a4da0bd200771739a306bf0d26b468",
+        "overOne": 0,
+        "peak": 0.0885009765625
+      }
+    ],
+    "changedFiles": [
+      "f1775/main.albedo.raw",
+      "f1775/main.color.raw",
+      "f1775/main.scene.raw"
+    ],
+    "extraFiles": 21
+  },
+  "format": "R16G16B16A16_FLOAT",
+  "display": "R8G8B8A8_UNORM",
+  "units": "linear Rec.709 / D65",
+  "preExposure": 1,
+  "order": [
+    "lit",
+    "transparent",
+    "bloom_input",
+    "scene"
+  ],
+  "witnesses": [
+    {
+      "play": 80,
+      "view": "main",
+      "x": 1323,
+      "y": 21,
+      "channel": 0,
+      "expected": [
+        1.4404296875,
+        1.4404296875,
+        1.4404296875,
+        1.4404296875
+      ],
+      "observed": [
+        1.4404296875,
+        1.4404296875,
+        1.4404296875,
+        1.4404296875
+      ],
+      "display": 255,
+      "source": "sky"
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "x": 1245,
+      "y": 265,
+      "channel": 0,
+      "expected": [
+        1.05078125,
+        1.05078125,
+        1.05078125,
+        1.05078125
+      ],
+      "observed": [
+        1.05078125,
+        1.05078125,
+        1.05078125,
+        1.05078125
+      ],
+      "display": 255,
+      "source": "lit static"
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "x": 1368,
+      "y": 9,
+      "channel": 0,
+      "expected": [
+        1.380859375,
+        1.380859375,
+        1.380859375,
+        1.380859375
+      ],
+      "observed": [
+        1.380859375,
+        1.380859375,
+        1.380859375,
+        1.380859375
+      ],
+      "display": 255,
+      "source": "sky"
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "x": 1245,
+      "y": 265,
+      "channel": 0,
+      "expected": [
+        1.05078125,
+        1.05078125,
+        1.05078125,
+        1.05078125
+      ],
+      "observed": [
+        1.05078125,
+        1.05078125,
+        1.05078125,
+        1.05078125
+      ],
+      "display": 255,
+      "source": "lit static"
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "x": 1368,
+      "y": 9,
+      "channel": 0,
+      "expected": [
+        1.380859375,
+        1.380859375,
+        1.380859375,
+        1.380859375
+      ],
+      "observed": [
+        1.380859375,
+        1.380859375,
+        1.380859375,
+        1.380859375
+      ],
+      "display": 255,
+      "source": "sky"
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "x": 1853,
+      "y": 40,
+      "channel": 0,
+      "expected": [
+        1.736328125,
+        1.736328125,
+        1.736328125,
+        1.736328125
+      ],
+      "observed": [
+        1.736328125,
+        1.736328125,
+        1.736328125,
+        1.736328125
+      ],
+      "display": 255,
+      "source": "sky"
+    }
+  ],
+  "offlineNegative": [
+    {
+      "code": "stage_value_mismatch",
+      "target": "250/pip (1245, 265)/transparent",
+      "detail": "transparent component 0: stored half 1.0, expected 1.05078125"
+    },
+    {
+      "code": "stage_value_mismatch",
+      "target": "250/main (1368, 9)/transparent",
+      "detail": "transparent component 0: stored half 1.0, expected 1.380859375"
+    },
+    {
+      "code": "stage_value_mismatch",
+      "target": "251/pip (1245, 265)/transparent",
+      "detail": "transparent component 0: stored half 1.0, expected 1.05078125"
+    },
+    {
+      "code": "stage_value_mismatch",
+      "target": "251/main (1368, 9)/transparent",
+      "detail": "transparent component 0: stored half 1.0, expected 1.380859375"
+    }
+  ],
+  "notes": [
+    "eb and ef are prior and corrected native results. Mask counts use RGB albedo changes against the no-wallmark receiver build, outside the new equipment IDs. R4 uses before and after the wallmark pass. The measured R4 mask and both native changes are disjoint from the equipment.",
+    "Beyond1 and Beyond2 count samples with no pixel from the opposite mask within Chebyshev distance one or two. The IoU uses the full masks without tolerance.",
+    "Three independent copies after resolve and the final pre-display scene match bit for bit at this intermediate build. No transparent or bloom draws separate these taps yet. overOne counts pixels with at least one RGB channel greater than 1. uncompositedSHA256 is shared by the four images for each view.",
+    "Expected red-channel witnesses come from earlier captures before the new readbacks. Pixel coordinates from the top left. The paired validator checks plays 250 and 251. Two additional main-only samples use direct half-word checks.",
+    "The offline negative edits the four paired transparent component words to 1 in temporary copies. All other stage files and display bytes remain identical. A live negative and final effects checks remain outstanding."
+  ]
+}

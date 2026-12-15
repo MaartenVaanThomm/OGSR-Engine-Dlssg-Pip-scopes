@@ -1,0 +1,76 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "probeAuthor": "DeepSeek V4.1 Flash (OpenCode Go)",
+  "revision": "4ffc9da5a",
+  "scope": "Isolated hardware probe of ForwardPass with synthetic resources and a CPU blend prediction using the same view constants. No stock route visibility or independent camera proof.",
+  "adapter": "NVIDIA GeForce RTX 3090",
+  "sourceSHA256": "80822A3CE2905C665FE5A04C88A45C02A9D162D6EC40FEB6E4C20D1CD63BA5C1",
+  "executableSHA256": "BAC4556595C03665CA473493FD014914246836243B6FDC4E9C6A1C306B5FDA47",
+  "reportSHA256": "9DCFFBCF23C77FBDB64B77F495AED7F41739737C93F5FD0401F34AF805C85936",
+  "scene": "8x8 RGBA16F",
+  "depth": "D32_FLOAT",
+  "clear": [
+    0.25,
+    0.125,
+    0.5,
+    1.0
+  ],
+  "baseRGBA8": [
+    192,
+    128,
+    64,
+    160
+  ],
+  "maxAllowedHalfUlp": 4,
+  "cases": [
+    {
+      "heightFog": false,
+      "visiblePixels": 16,
+      "maxHalfUlp": 1,
+      "outsideClearExact": 48,
+      "depthExact": 64,
+      "firstExpectedRGBA": [
+        1.158203,
+        0.609375,
+        0.60498,
+        0.751953
+      ],
+      "firstObservedRGBA": [
+        1.157227,
+        0.608887,
+        0.604492,
+        0.751953
+      ]
+    },
+    {
+      "heightFog": true,
+      "visiblePixels": 16,
+      "maxHalfUlp": 3,
+      "outsideClearExact": 48,
+      "depthExact": 64,
+      "firstExpectedRGBA": [
+        0.914062,
+        0.48291,
+        0.568359,
+        0.766602
+      ],
+      "firstObservedRGBA": [
+        0.913574,
+        0.482666,
+        0.568848,
+        0.76709
+      ]
+    }
+  ],
+  "secondCase": {
+    "occludedClearExact": 10,
+    "issuedOrdinals": [
+      0,
+      2
+    ],
+    "deferredWaterOrdinal": 1,
+    "receiptBytes": 112
+  },
+  "debugWarningsOrWorse": 0,
+  "discardedMessages": 0
+}

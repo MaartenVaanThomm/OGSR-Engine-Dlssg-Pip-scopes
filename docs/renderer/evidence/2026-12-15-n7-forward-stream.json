@@ -1,0 +1,347 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "producer": "DeepSeek V4.1 Flash (OpenCode Go)",
+  "revision": "f0b2f05c5",
+  "scope": "Cordon stock priority-one static mesh input only. Diagnostic label post capture. No new mesh draws.",
+  "executableSHA256": "0BFC683D6D7AF7C8CE0BF0078A810E5FD3D4AD0DF080848325F9ED0393603456",
+  "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "checks": {
+    "stockCppTests": 775,
+    "observedInputs": 54,
+    "observerMatchedFiles": 227,
+    "presents": 2297,
+    "retired": 2297,
+    "liveResourcesAtUnload": 0,
+    "receiver": {
+      "views": 7,
+      "positions": 494520,
+      "shadowed": 458368,
+      "partial": 10057,
+      "full": 26095,
+      "over_001": 0,
+      "max_abs": 0.000946256,
+      "unshadowed_over_001": 232371
+    },
+    "sprites": {
+      "views": 7,
+      "draws": 119,
+      "quads": 8224,
+      "issued": 119,
+      "additive_order_differences": 0
+    }
+  },
+  "record": "SHA-256 over concatenated little-endian 13 uint32 plus int32 lod. Original ordinal retained for subsets. Vertex kind 1 and water kind 2.",
+  "fields": [
+    "ordinal",
+    "kind",
+    "visual",
+    "material",
+    "vb",
+    "ib",
+    "stride",
+    "baseVertex",
+    "vertexCount",
+    "firstIndex",
+    "indexCount",
+    "image",
+    "uvOffset",
+    "lod"
+  ],
+  "settings": "heightFog flag, then binary32 words in RGB ambient, RGB hemi, XYZ sun direction order.",
+  "inputs": [
+    {
+      "play": 80,
+      "view": "main",
+      "dev": 477,
+      "settings": [
+        "1",
+        "3ca3d70a",
+        "3ca3d70a",
+        "3ca3d70a",
+        "3eb9c41a",
+        "3eae495c",
+        "3eacfe1d",
+        "bf65f38e",
+        "be448de7",
+        "beca6c42"
+      ],
+      "inputs": 11,
+      "vertex": 8,
+      "issued": 0,
+      "allRowsSHA256": "b4a49210e1c997f85049d9d78aac3804a0fa037bab359cfdc15b77ee9bb236fb",
+      "vertexRowsSHA256": "3056a4e4189964ea59ba9d467545928e0faab794ef295de4891780018f95db70",
+      "waterRowsSHA256": "b4d7686adfbb50a75911ad9b5406565eaa63d35eb9107b69c632c3c3970311f5"
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "dev": 647,
+      "settings": [
+        "1",
+        "3ca3d70a",
+        "3ca3d70a",
+        "3ca3d70a",
+        "3eb9df07",
+        "3eae6800",
+        "3ead0fc1",
+        "bf65fa6f",
+        "be44ed0f",
+        "beca35da"
+      ],
+      "inputs": 5,
+      "vertex": 4,
+      "issued": 0,
+      "allRowsSHA256": "e5bf88874b45102a9828e8eeb0b29cbf68587d396cf11d0db1ce74b3b852ecff",
+      "vertexRowsSHA256": "10159e15f7bb8ec6f22cb072e50c9a308a3e562c7713c8163f4ef84d46688a9f",
+      "waterRowsSHA256": "987552235ef31f32240d492bf8c701762b08df95ff18ee8d8492a13379185e07"
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "dev": 647,
+      "settings": [
+        "1",
+        "3ca3d70a",
+        "3ca3d70a",
+        "3ca3d70a",
+        "3eb9df07",
+        "3eae6800",
+        "3ead0fc1",
+        "bf65fa6f",
+        "be44ed0f",
+        "beca35da"
+      ],
+      "inputs": 11,
+      "vertex": 8,
+      "issued": 0,
+      "allRowsSHA256": "b4a49210e1c997f85049d9d78aac3804a0fa037bab359cfdc15b77ee9bb236fb",
+      "vertexRowsSHA256": "3056a4e4189964ea59ba9d467545928e0faab794ef295de4891780018f95db70",
+      "waterRowsSHA256": "b4d7686adfbb50a75911ad9b5406565eaa63d35eb9107b69c632c3c3970311f5"
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "dev": 648,
+      "settings": [
+        "1",
+        "3ca3d70a",
+        "3ca3d70a",
+        "3ca3d70a",
+        "3eb9df2d",
+        "3eae682c",
+        "3ead0fdb",
+        "bf65fa79",
+        "be44ed9b",
+        "beca358b"
+      ],
+      "inputs": 5,
+      "vertex": 4,
+      "issued": 0,
+      "allRowsSHA256": "e5bf88874b45102a9828e8eeb0b29cbf68587d396cf11d0db1ce74b3b852ecff",
+      "vertexRowsSHA256": "10159e15f7bb8ec6f22cb072e50c9a308a3e562c7713c8163f4ef84d46688a9f",
+      "waterRowsSHA256": "987552235ef31f32240d492bf8c701762b08df95ff18ee8d8492a13379185e07"
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "dev": 648,
+      "settings": [
+        "1",
+        "3ca3d70a",
+        "3ca3d70a",
+        "3ca3d70a",
+        "3eb9df2d",
+        "3eae682c",
+        "3ead0fdb",
+        "bf65fa79",
+        "be44ed9b",
+        "beca358b"
+      ],
+      "inputs": 11,
+      "vertex": 8,
+      "issued": 0,
+      "allRowsSHA256": "b4a49210e1c997f85049d9d78aac3804a0fa037bab359cfdc15b77ee9bb236fb",
+      "vertexRowsSHA256": "3056a4e4189964ea59ba9d467545928e0faab794ef295de4891780018f95db70",
+      "waterRowsSHA256": "b4d7686adfbb50a75911ad9b5406565eaa63d35eb9107b69c632c3c3970311f5"
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "dev": 1197,
+      "settings": [
+        "1",
+        "3ca3d70b",
+        "3ca3d70b",
+        "3ca3d70b",
+        "3eba3622",
+        "3eaecb1f",
+        "3ead48d3",
+        "bf661090",
+        "be4620dc",
+        "bec985b0"
+      ],
+      "inputs": 10,
+      "vertex": 8,
+      "issued": 0,
+      "allRowsSHA256": "ef4fca8a532ef62157133c4b448dbbd6af8a800bde1b506e025dab230b871e4e",
+      "vertexRowsSHA256": "1e0f99d853dad459d3e0f10801a5e65909d77d501ab4794b4dc9c1716f308851",
+      "waterRowsSHA256": "647166385d197e72a32aa86e50970cea8346f5320751ecb8ccee6ee8b87a7bc6"
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "dev": 2172,
+      "settings": [
+        "1",
+        "3ca3d70a",
+        "3ca3d70a",
+        "3ca3d70a",
+        "3ebad08e",
+        "3eaf7ad7",
+        "3eadadff",
+        "bf663756",
+        "be484257",
+        "bec84cd9"
+      ],
+      "inputs": 1,
+      "vertex": 0,
+      "issued": 0,
+      "allRowsSHA256": "987552235ef31f32240d492bf8c701762b08df95ff18ee8d8492a13379185e07",
+      "vertexRowsSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "waterRowsSHA256": "987552235ef31f32240d492bf8c701762b08df95ff18ee8d8492a13379185e07"
+    }
+  ],
+  "comparison": "All seven views matched the previous native mesh observer and its draw ranges. Compared with the earlier distortion run, the same six additive ordering changes and the same pixel differences recurred.",
+  "otherOrder": [
+    {
+      "path": "f250/main.bloom_input.raw",
+      "pixels": 15,
+      "rgb": 15,
+      "max": 0.0001220703125,
+      "peakRGB": 0.0001220703125
+    },
+    {
+      "path": "f250/main.particles"
+    },
+    {
+      "path": "f250/main.scene.raw",
+      "pixels": 15,
+      "rgb": 15,
+      "max": 0.0001220703125,
+      "peakRGB": 0.0001220703125
+    },
+    {
+      "path": "f250/main.transparent.raw",
+      "pixels": 15,
+      "rgb": 15,
+      "max": 0.0001220703125,
+      "peakRGB": 0.0001220703125
+    },
+    {
+      "path": "f250/pip.bloom_input.raw",
+      "pixels": 74,
+      "rgb": 74,
+      "max": 0.000244140625,
+      "peakRGB": 0.000244140625
+    },
+    {
+      "path": "f250/pip.particles"
+    },
+    {
+      "path": "f250/pip.scene.raw",
+      "pixels": 74,
+      "rgb": 74,
+      "max": 0.000244140625,
+      "peakRGB": 0.000244140625
+    },
+    {
+      "path": "f250/pip.transparent.raw",
+      "pixels": 70,
+      "rgb": 70,
+      "max": 0.000244140625,
+      "peakRGB": 0.000244140625
+    },
+    {
+      "path": "f251/main.bloom_input.raw",
+      "pixels": 11,
+      "rgb": 11,
+      "max": 0.0001220703125,
+      "peakRGB": 0.0001220703125
+    },
+    {
+      "path": "f251/main.color.raw",
+      "pixels": 1,
+      "rgb": 1,
+      "max": 1.0,
+      "peakRGB": 1.0
+    },
+    {
+      "path": "f251/main.particles"
+    },
+    {
+      "path": "f251/main.scene.raw",
+      "pixels": 11,
+      "rgb": 11,
+      "max": 0.0001220703125,
+      "peakRGB": 0.0001220703125
+    },
+    {
+      "path": "f251/main.transparent.raw",
+      "pixels": 12,
+      "rgb": 12,
+      "max": 0.0001220703125,
+      "peakRGB": 0.0001220703125
+    },
+    {
+      "path": "f251/pip.bloom_input.raw",
+      "pixels": 71,
+      "rgb": 71,
+      "max": 0.000244140625,
+      "peakRGB": 0.000244140625
+    },
+    {
+      "path": "f251/pip.particles"
+    },
+    {
+      "path": "f251/pip.scene.raw",
+      "pixels": 71,
+      "rgb": 71,
+      "max": 0.000244140625,
+      "peakRGB": 0.000244140625
+    },
+    {
+      "path": "f251/pip.transparent.raw",
+      "pixels": 64,
+      "rgb": 64,
+      "max": 0.000244140625,
+      "peakRGB": 0.000244140625
+    },
+    {
+      "path": "f80/main.bloom_input.raw",
+      "pixels": 6,
+      "rgb": 6,
+      "max": 1.52587890625e-05,
+      "peakRGB": 1.52587890625e-05
+    },
+    {
+      "path": "f80/main.particles"
+    },
+    {
+      "path": "f80/main.scene.raw",
+      "pixels": 6,
+      "rgb": 6,
+      "max": 1.52587890625e-05,
+      "peakRGB": 1.52587890625e-05
+    },
+    {
+      "path": "f80/main.transparent.raw",
+      "pixels": 6,
+      "rgb": 6,
+      "max": 1.52587890625e-05,
+      "peakRGB": 1.52587890625e-05
+    },
+    {
+      "path": "f800/main.particles"
+    }
+  ]
+}

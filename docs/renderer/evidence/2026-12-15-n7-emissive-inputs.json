@@ -1,0 +1,332 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "observer": "DeepSeek V4.1 Flash (OpenCode Go)",
+  "scope": "Native graph observations before emissive implementation. Each ordered list is hashed once, before replay into separate targets. No image, transform, device draw or shading comparison.",
+  "format": "SHA256 of consecutive 11-word little-endian uint32 records in front-to-back order",
+  "fields": [
+    "ordinal",
+    "mode",
+    "influences",
+    "type",
+    "child",
+    "firstIndex",
+    "indexCount",
+    "vertices",
+    "vbRows",
+    "ibIndices",
+    "lodBits"
+  ],
+  "modes": {
+    "1": "accum_lamp",
+    "2": "accum_emissivel"
+  },
+  "routes": {
+    "stock": {
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "inputs": 87,
+      "families": [
+        {
+          "mode": 1,
+          "influences": 0,
+          "type": 4,
+          "draws": 39
+        },
+        {
+          "mode": 1,
+          "influences": 1,
+          "type": 5,
+          "draws": 11
+        },
+        {
+          "mode": 2,
+          "influences": 0,
+          "type": 4,
+          "draws": 3
+        },
+        {
+          "mode": 2,
+          "influences": 0,
+          "type": 5,
+          "draws": 22
+        },
+        {
+          "mode": 2,
+          "influences": 1,
+          "type": 5,
+          "draws": 12
+        }
+      ],
+      "views": [
+        {
+          "play": 80,
+          "view": "main",
+          "dev": 477,
+          "draws": 7,
+          "sha256": "0513edf375d1c8b8b45503dd00b91e3cd73fba47c8a46a8d743a27c678491561"
+        },
+        {
+          "play": 250,
+          "view": "pip",
+          "dev": 647,
+          "draws": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "play": 250,
+          "view": "main",
+          "dev": 647,
+          "draws": 7,
+          "sha256": "0513edf375d1c8b8b45503dd00b91e3cd73fba47c8a46a8d743a27c678491561"
+        },
+        {
+          "play": 251,
+          "view": "pip",
+          "dev": 648,
+          "draws": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "play": 251,
+          "view": "main",
+          "dev": 648,
+          "draws": 7,
+          "sha256": "0513edf375d1c8b8b45503dd00b91e3cd73fba47c8a46a8d743a27c678491561"
+        },
+        {
+          "play": 439,
+          "view": "main",
+          "dev": 836,
+          "draws": 7,
+          "sha256": "0513edf375d1c8b8b45503dd00b91e3cd73fba47c8a46a8d743a27c678491561"
+        },
+        {
+          "play": 441,
+          "view": "main",
+          "dev": 838,
+          "draws": 7,
+          "sha256": "0513edf375d1c8b8b45503dd00b91e3cd73fba47c8a46a8d743a27c678491561"
+        },
+        {
+          "play": 489,
+          "view": "main",
+          "dev": 886,
+          "draws": 8,
+          "sha256": "b268b29cf3af2ea673f6106743e0725ded4d79870fc53d1ca183c8e6310bb202"
+        },
+        {
+          "play": 490,
+          "view": "main",
+          "dev": 887,
+          "draws": 8,
+          "sha256": "b268b29cf3af2ea673f6106743e0725ded4d79870fc53d1ca183c8e6310bb202"
+        },
+        {
+          "play": 710,
+          "view": "main",
+          "dev": 1107,
+          "draws": 9,
+          "sha256": "77217353a779b840a50cfbef28fae35b9535da3386f3f42d96a515e18a7ee2c1"
+        },
+        {
+          "play": 712,
+          "view": "main",
+          "dev": 1109,
+          "draws": 8,
+          "sha256": "b4b070cba3720a788986ff2696cc2ad5ea50adf6c2c73c92b0029d1e777da1f3"
+        },
+        {
+          "play": 759,
+          "view": "main",
+          "dev": 1156,
+          "draws": 10,
+          "sha256": "5a9f38e72e9583266fd1bc28cd8bbe6db6c5d8207a21c3aa7732041fc7824ea8"
+        },
+        {
+          "play": 760,
+          "view": "main",
+          "dev": 1157,
+          "draws": 5,
+          "sha256": "3b8f8893f1a3c02f20a45a010a0cd4a49615535da09588e27c64e945b23db7ca"
+        },
+        {
+          "play": 800,
+          "view": "main",
+          "dev": 1197,
+          "draws": 4,
+          "sha256": "0b931f2d27a1fb01adbb74bf95928639a546ef3e43341faa5fe98f550a627800"
+        },
+        {
+          "play": 1769,
+          "view": "main",
+          "dev": 2166,
+          "draws": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "play": 1775,
+          "view": "main",
+          "dev": 2172,
+          "draws": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    "moving": {
+      "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "inputs": 93,
+      "families": [
+        {
+          "mode": 1,
+          "influences": 0,
+          "type": 4,
+          "draws": 40
+        },
+        {
+          "mode": 1,
+          "influences": 1,
+          "type": 5,
+          "draws": 17
+        },
+        {
+          "mode": 2,
+          "influences": 0,
+          "type": 4,
+          "draws": 1
+        },
+        {
+          "mode": 2,
+          "influences": 0,
+          "type": 5,
+          "draws": 23
+        },
+        {
+          "mode": 2,
+          "influences": 1,
+          "type": 5,
+          "draws": 12
+        }
+      ],
+      "views": [
+        {
+          "play": 80,
+          "view": "main",
+          "dev": 477,
+          "draws": 7,
+          "sha256": "0513edf375d1c8b8b45503dd00b91e3cd73fba47c8a46a8d743a27c678491561"
+        },
+        {
+          "play": 250,
+          "view": "pip",
+          "dev": 647,
+          "draws": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "play": 250,
+          "view": "main",
+          "dev": 647,
+          "draws": 7,
+          "sha256": "0513edf375d1c8b8b45503dd00b91e3cd73fba47c8a46a8d743a27c678491561"
+        },
+        {
+          "play": 251,
+          "view": "pip",
+          "dev": 648,
+          "draws": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "play": 251,
+          "view": "main",
+          "dev": 648,
+          "draws": 7,
+          "sha256": "0513edf375d1c8b8b45503dd00b91e3cd73fba47c8a46a8d743a27c678491561"
+        },
+        {
+          "play": 439,
+          "view": "main",
+          "dev": 836,
+          "draws": 7,
+          "sha256": "0513edf375d1c8b8b45503dd00b91e3cd73fba47c8a46a8d743a27c678491561"
+        },
+        {
+          "play": 441,
+          "view": "main",
+          "dev": 838,
+          "draws": 7,
+          "sha256": "0513edf375d1c8b8b45503dd00b91e3cd73fba47c8a46a8d743a27c678491561"
+        },
+        {
+          "play": 489,
+          "view": "main",
+          "dev": 886,
+          "draws": 9,
+          "sha256": "b0ddb5fb0a8004c170013fc14c440d9b91ea9d53719260aff10f0b716c52fbc9"
+        },
+        {
+          "play": 490,
+          "view": "main",
+          "dev": 887,
+          "draws": 10,
+          "sha256": "d169e0c9be7dc0faf503e2b37e76bbaee036b42e48cebd796f38dfb9822d1c1b"
+        },
+        {
+          "play": 710,
+          "view": "main",
+          "dev": 1107,
+          "draws": 9,
+          "sha256": "77217353a779b840a50cfbef28fae35b9535da3386f3f42d96a515e18a7ee2c1"
+        },
+        {
+          "play": 712,
+          "view": "main",
+          "dev": 1109,
+          "draws": 8,
+          "sha256": "b4b070cba3720a788986ff2696cc2ad5ea50adf6c2c73c92b0029d1e777da1f3"
+        },
+        {
+          "play": 759,
+          "view": "main",
+          "dev": 1156,
+          "draws": 7,
+          "sha256": "0513edf375d1c8b8b45503dd00b91e3cd73fba47c8a46a8d743a27c678491561"
+        },
+        {
+          "play": 760,
+          "view": "main",
+          "dev": 1157,
+          "draws": 7,
+          "sha256": "0513edf375d1c8b8b45503dd00b91e3cd73fba47c8a46a8d743a27c678491561"
+        },
+        {
+          "play": 800,
+          "view": "main",
+          "dev": 1197,
+          "draws": 8,
+          "sha256": "d2d6612467190e058f972dab17c6652fa4b4366fa92454dcd10ec048d862e0d2"
+        },
+        {
+          "play": 1769,
+          "view": "main",
+          "dev": 2166,
+          "draws": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "play": 1775,
+          "view": "main",
+          "dev": 2172,
+          "draws": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "play": 2500,
+          "view": "main",
+          "dev": 2897,
+          "draws": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    }
+  }
+}

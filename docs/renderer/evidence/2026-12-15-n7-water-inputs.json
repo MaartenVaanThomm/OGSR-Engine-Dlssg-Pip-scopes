@@ -1,0 +1,117 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "producer": "Claude Haiku 5.5",
+  "revision": "6038812a6",
+  "controlRevision": "4ffc9da5a",
+  "scope": "Stock Cordon. Water input validation only. The Vertex draws still issue alone. Hashes describe native image bytes in tight mip order, without DDS headers or row padding.",
+  "executableSHA256": "03AC6FDB091E7ED5738358FB9675F6361CB2C90FB03D0319A9BDF648D2A4F9CD",
+  "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "checks": {
+    "stockCppTests": 779,
+    "presents": 2297,
+    "retired": 2297,
+    "liveResourcesAtUnload": 0,
+    "unchangedCapturedFiles": 234,
+    "forwardInputs": 54,
+    "vertexDraws": 40,
+    "waterInputs": 14,
+    "receiver": {
+      "views": 7,
+      "positions": 494520,
+      "shadowed": 458368,
+      "partial": 10057,
+      "full": 26095,
+      "over_001": 0,
+      "max_abs": 0.000946256,
+      "unshadowed_over_001": 232371
+    },
+    "sprites": {
+      "views": 7,
+      "draws": 119,
+      "quads": 8224,
+      "issued": 119,
+      "additive_order_differences": 0
+    }
+  },
+  "algorithm": "FNV-1a 64",
+  "ordinal": "Zero-based within the original priority-one mesh stream for the view.",
+  "generation": 1,
+  "views": [
+    {
+      "dev": 477,
+      "play": 80,
+      "view": "main",
+      "water": [
+        0,
+        1,
+        2
+      ],
+      "underground": 0
+    },
+    {
+      "dev": 647,
+      "play": 250,
+      "view": "pip",
+      "water": [
+        0
+      ],
+      "underground": 0
+    },
+    {
+      "dev": 647,
+      "play": 250,
+      "view": "main",
+      "water": [
+        0,
+        1,
+        2
+      ],
+      "underground": 0
+    },
+    {
+      "dev": 648,
+      "play": 251,
+      "view": "pip",
+      "water": [
+        0
+      ],
+      "underground": 0
+    },
+    {
+      "dev": 648,
+      "play": 251,
+      "view": "main",
+      "water": [
+        0,
+        1,
+        2
+      ],
+      "underground": 0
+    },
+    {
+      "dev": 1197,
+      "play": 800,
+      "view": "main",
+      "water": [
+        0,
+        1
+      ],
+      "underground": 0
+    },
+    {
+      "dev": 2172,
+      "play": 1775,
+      "view": "main",
+      "water": [
+        0
+      ],
+      "underground": 0
+    }
+  ],
+  "slotHashes": {
+    "6": "5871c5d409bca65a",
+    "7": "85d87da93c1bbc95",
+    "8": "ed846b61b8965662",
+    "9": "dce779229d9bf564"
+  }
+}

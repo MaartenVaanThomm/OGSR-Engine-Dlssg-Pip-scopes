@@ -1,0 +1,70 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "probe": "Muse Spark 1.3 and Muse Ember 1.0, using the DeepSeek V4.1 Flash scaffold",
+  "scope": "Isolated hardware validation on synthetic geometry with real pipelines and readback after the fence. No claim of visible coverage in the route.",
+  "headers": {
+    "r5_native_meadow_pipeline.h": "b135f0ebb0820b6288aa73f2ad9f1cbb5fa54095165058551b4642366afc44b9",
+    "r5_native_transparent_pipeline.h": "4f486a1a4fd437884721f225d1a6371d2124208f95e52dade7356a1dac2c266e",
+    "level_meadow_shader.h": "c017e4e34ff97763e0f5a64e88779e52edb6677342ba2a0a756f14c7662452d6",
+    "level_transparent_shader.h": "65190ace8df69cc574e8b16c496c6f42334b6e3135e75824fd9a6af93aeaba47"
+  },
+  "history": [
+    {
+      "attempt": "a",
+      "exe": "0a62b0108ac461798463452e8bed13bcb944c7e3c8690a9bc87222a199d44ef2",
+      "source": "517a904f8573b839aa2b615ff5b642607dda0d76726958557e176d05c70db51c",
+      "exit": -1073740791,
+      "output": []
+    },
+    {
+      "attempt": "b",
+      "exe": "2850f16b0d6f73461cc0c52222a48d9650791e7abd199933be48b7bf9918bf96",
+      "source": "9479f7d439ee4b8018b3289eb007a50164141fe173427bafd58f3380b9fe2524",
+      "exit": 1,
+      "output": [
+        "Author: Muse Spark (Meta, T3 Code)",
+        "phase: debug layer and device init",
+        "Glass/LOD check at repo ancestor a3d1030e7",
+        "Adapter: NVIDIA GeForce RTX 3090 (hardware default)",
+        "phase: functional test",
+        "phase: pipelines prepare",
+        "phase: pipelines ready, recording uploads and draws",
+        "phase: command list recorded, submitting",
+        "phase: gpu work complete, mapping readbacks",
+        "glass rigid (22,32): rgba=(137,123,7,115) analytic within 2 codes",
+        "glass skinned (41,32): rgba=(137,123,7,115) analytic within 2 codes",
+        "meadow LOD (16,16): id=0x5A5A1234 albedo=(50,100,150) gloss=2 pos=(0.5015,0.5015,0.3250,561.5000)",
+        "GLASS_LOD74 RESULT: PASS",
+        "phase: functional test done ok=1 failures=0",
+        "D3D12 debug messages: stored=1 warnings_or_worse=1 info=0 discarded=0",
+        "  D3D12 WARNING ID=821: ID3D12CommandList::ClearDepthStencilView: The clear values do not match those passed to resource creation. The clear operation is typically slower as a result; but will still clear to the desired value.",
+        "FAIL: D3D12 debug gate warnings_or_worse=1 discarded=0"
+      ]
+    },
+    {
+      "attempt": "c",
+      "exe": "ab8672f57f9dc3ccc0b59a8acf4d5ba81940eb0c050758e0ce8202a2bd8fa42b",
+      "source": "5beb4ce7e7cdad9bbbb25a6b53a3ec57d86dd63b59da21d8cc41b5162074e5cf",
+      "exit": 0,
+      "output": [
+        "Author: Muse Spark (Meta, T3 Code)",
+        "phase: debug layer and device init",
+        "Glass/LOD check at repo ancestor a3d1030e7",
+        "Adapter: NVIDIA GeForce RTX 3090 (hardware default)",
+        "phase: functional test",
+        "phase: pipelines prepare",
+        "phase: pipelines ready, recording uploads and draws",
+        "phase: command list recorded, submitting",
+        "phase: gpu work complete, mapping readbacks",
+        "glass rigid (22,32): rgba=(137,123,7,115) analytic within 2 codes",
+        "glass skinned (41,32): rgba=(137,123,7,115) analytic within 2 codes",
+        "meadow LOD (16,16): id=0x5A5A1234 albedo=(50,100,150) gloss=2 pos=(0.5015,0.5015,0.3250,561.5000)",
+        "phase: functional test done ok=1 failures=0",
+        "D3D12 debug messages: stored=0 warnings_or_worse=0 info=0 discarded=0",
+        "  (none)",
+        "D3D12 debug layer clean: warnings_or_worse=0 discarded=0",
+        "GLASS_LOD74 RESULT: PASS"
+      ]
+    }
+  ]
+}

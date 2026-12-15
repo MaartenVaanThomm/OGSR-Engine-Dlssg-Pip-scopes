@@ -1,0 +1,1047 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "diagnosticAuthor": "DeepSeek V4.1 Flash (OpenCode Go)",
+  "date": "2026-12-15",
+  "engine": "0256137b6",
+  "extent": [
+    2560,
+    1440
+  ],
+  "native": {
+    "exeSHA256": "a5608fa92603b4fa73e2321b7d8875cfec98486714adcd6fe1ab0a54ed798b7c",
+    "overlaysSHA256": {
+      "r5_device.cpp": "d3f9ff81654f148f1f601b6f0ea4e4f539cce1999b3fb8763ef0f9d84916d8ec"
+    }
+  },
+  "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "parityClaimed": false,
+  "reference": {
+    "exeSHA256": "8493f3935494db27ea3a65c7675fb326e88575bfd3111a6d92a1c0c75342ca2c",
+    "overlaysSHA256": {
+      "r4_rendertarget_phase_combine.cpp": "c495bc6721bebc8070bec9f621db5ab3a0ea448bbd2a5924178aab522716c6a5",
+      "r4_rendertarget_phase_bloom.cpp": "dd2b8cf61f01c6ded41ce1b6f1019e35523cfb0f5f6d27db1e5749ed62407b90",
+      "dx10HW.cpp": "841c2546cfe6571551c90b46e9facc6db63f4fc8769e1a32992f3a6c2e889081",
+      "r5_device.cpp": "d3f9ff81654f148f1f601b6f0ea4e4f539cce1999b3fb8763ef0f9d84916d8ec"
+    }
+  },
+  "referenceRunSeconds": [
+    30.29,
+    28.28,
+    38.63
+  ],
+  "referenceRuns": [
+    "first",
+    "second",
+    "traced"
+  ],
+  "routeFrames": 1911,
+  "method": [
+    "Full main target and tight PiP rectangle from R4 trace, right and bottom exclusive. Verified PiP coverage against D24 below clear and nonzero position across three runs.",
+    "Measure RGB changes before and after forward draws, mask changes from RGBA8 (127,127,0,127), and RGB changes after distortion. Native includes sprites only. Both counts intersect change locations, independent of magnitude.",
+    "Predict the displaced source by rounding (RG-127)*(128,72)/255 to nearest pixel, clamping coordinates and rejecting nearer position Z. Compare RGB exactly.",
+    "R4 whole-resource changed and mismatch include pixels outside the scoped draw. Use the in-bounds columns for comparisons. Native PiP covers the full target.",
+    "Each repeatedPlaneDifferences array lists SHA-256 differences from the first run. Baseline drift refers to the earlier R4 particle and wallmark capture."
+  ],
+  "baselinePlanes": 78,
+  "baselineDrift": [
+    [
+      [
+        80,
+        "main",
+        "pre_aa",
+        "taa_history_in"
+      ],
+      [
+        80,
+        "main",
+        "post_aa",
+        "aa_output"
+      ],
+      [
+        80,
+        "main",
+        "post_aa",
+        "taa_history_out"
+      ],
+      [
+        80,
+        "main",
+        "post_aa_display",
+        "display_color"
+      ],
+      [
+        80,
+        "main",
+        "post_combine2",
+        "display_color"
+      ],
+      [
+        250,
+        "main",
+        "pre_aa",
+        "taa_history_in"
+      ],
+      [
+        250,
+        "main",
+        "post_aa",
+        "aa_output"
+      ],
+      [
+        250,
+        "main",
+        "post_aa",
+        "taa_history_out"
+      ],
+      [
+        250,
+        "main",
+        "post_aa_display",
+        "display_color"
+      ],
+      [
+        251,
+        "main",
+        "pre_aa",
+        "taa_history_in"
+      ],
+      [
+        251,
+        "main",
+        "post_aa",
+        "aa_output"
+      ],
+      [
+        251,
+        "main",
+        "post_aa",
+        "taa_history_out"
+      ],
+      [
+        251,
+        "main",
+        "post_aa_display",
+        "display_color"
+      ],
+      [
+        800,
+        "main",
+        "pre_aa",
+        "taa_history_in"
+      ],
+      [
+        800,
+        "main",
+        "post_aa",
+        "aa_output"
+      ],
+      [
+        800,
+        "main",
+        "post_aa",
+        "taa_history_out"
+      ],
+      [
+        800,
+        "main",
+        "post_aa_display",
+        "display_color"
+      ],
+      [
+        800,
+        "main",
+        "post_combine2",
+        "display_color"
+      ]
+    ],
+    [
+      [
+        80,
+        "main",
+        "gbuffer",
+        "position"
+      ],
+      [
+        80,
+        "main",
+        "gbuffer",
+        "color"
+      ],
+      [
+        80,
+        "main",
+        "gbuffer",
+        "depth"
+      ],
+      [
+        80,
+        "main",
+        "gbuffer",
+        "velocity"
+      ],
+      [
+        80,
+        "main",
+        "pre_aa",
+        "scene_color"
+      ],
+      [
+        80,
+        "main",
+        "pre_aa",
+        "taa_history_in"
+      ],
+      [
+        80,
+        "main",
+        "pre_aa",
+        "velocity"
+      ],
+      [
+        80,
+        "main",
+        "pre_aa",
+        "depth"
+      ],
+      [
+        80,
+        "main",
+        "post_aa",
+        "aa_output"
+      ],
+      [
+        80,
+        "main",
+        "post_aa",
+        "taa_history_out"
+      ],
+      [
+        80,
+        "main",
+        "post_aa_display",
+        "display_color"
+      ],
+      [
+        80,
+        "main",
+        "post_combine2",
+        "display_color"
+      ],
+      [
+        80,
+        "main",
+        "post_pp",
+        "base_color"
+      ],
+      [
+        80,
+        "main",
+        "pre_present",
+        "base_color"
+      ],
+      [
+        250,
+        "main",
+        "pre_aa",
+        "taa_history_in"
+      ],
+      [
+        250,
+        "main",
+        "post_aa",
+        "aa_output"
+      ],
+      [
+        250,
+        "main",
+        "post_aa",
+        "taa_history_out"
+      ],
+      [
+        250,
+        "main",
+        "post_aa_display",
+        "display_color"
+      ],
+      [
+        251,
+        "main",
+        "pre_aa",
+        "taa_history_in"
+      ],
+      [
+        251,
+        "main",
+        "post_aa",
+        "aa_output"
+      ],
+      [
+        251,
+        "main",
+        "post_aa",
+        "taa_history_out"
+      ],
+      [
+        251,
+        "main",
+        "post_aa_display",
+        "display_color"
+      ]
+    ],
+    [
+      [
+        80,
+        "main",
+        "gbuffer",
+        "velocity"
+      ],
+      [
+        80,
+        "main",
+        "pre_aa",
+        "taa_history_in"
+      ],
+      [
+        80,
+        "main",
+        "pre_aa",
+        "velocity"
+      ],
+      [
+        80,
+        "main",
+        "post_aa",
+        "aa_output"
+      ],
+      [
+        80,
+        "main",
+        "post_aa",
+        "taa_history_out"
+      ],
+      [
+        80,
+        "main",
+        "post_aa_display",
+        "display_color"
+      ],
+      [
+        80,
+        "main",
+        "post_combine2",
+        "display_color"
+      ],
+      [
+        80,
+        "main",
+        "post_pp",
+        "base_color"
+      ],
+      [
+        80,
+        "main",
+        "pre_present",
+        "base_color"
+      ],
+      [
+        250,
+        "main",
+        "pre_aa",
+        "taa_history_in"
+      ],
+      [
+        250,
+        "main",
+        "post_aa",
+        "aa_output"
+      ],
+      [
+        250,
+        "main",
+        "post_aa",
+        "taa_history_out"
+      ],
+      [
+        250,
+        "main",
+        "post_aa_display",
+        "display_color"
+      ],
+      [
+        251,
+        "main",
+        "pre_aa",
+        "taa_history_in"
+      ],
+      [
+        251,
+        "main",
+        "post_aa",
+        "aa_output"
+      ],
+      [
+        251,
+        "main",
+        "post_aa",
+        "taa_history_out"
+      ],
+      [
+        251,
+        "main",
+        "post_aa_display",
+        "display_color"
+      ]
+    ]
+  ],
+  "referenceViews": [
+    {
+      "play": 80,
+      "view": "main",
+      "dev": 477,
+      "forwardRGB": 5740,
+      "afterForwardRGB": 0,
+      "written": 465,
+      "nonNeutralXY": 433,
+      "moved": 390,
+      "rejected": 222,
+      "withoutDepthGuardDifferent": 222,
+      "changed": 168,
+      "mismatch": 0,
+      "peak": 1.1796875,
+      "overOne": 23768,
+      "bloom": {
+        "legacy": {
+          "nonzero": 65535,
+          "peak": 0.3843137254901961
+        },
+        "blur": {
+          "nonzero": 921600,
+          "peak": 0.8941176470588236
+        },
+        "emissive": {
+          "nonzero": 0,
+          "peak": 0.0
+        },
+        "build": {
+          "nonzero": 921600,
+          "peak": 0.46875
+        },
+        "filtered": {
+          "nonzero": 921600,
+          "peak": 0.335205078125
+        }
+      },
+      "hashes": {
+        "before": "21928683e270578479f62cb3819c5c42e82e139c22c8c88ad33e75049cc15a4a",
+        "forward": "cbe459b52281720d84ecc61734e4f795ffbc08a24b472ff76ff4a738519a92cd",
+        "source": "cbe459b52281720d84ecc61734e4f795ffbc08a24b472ff76ff4a738519a92cd",
+        "mask": "19a35b641b3d7059c709e928f37f6abf6c86dbb339c8532406e51529e12f104c",
+        "position": "375d8fcd7e03f1ab11fe5002cb2ac0bc862d7f52d15c26fd60baf3add693e952",
+        "distorted": "864ed0a04723747080b9267abdd1c1bb4aa64c38af0a4147ce57dd8bff34974f",
+        "input": "864ed0a04723747080b9267abdd1c1bb4aa64c38af0a4147ce57dd8bff34974f",
+        "legacy": "63c3012996657b60008122b7b77c1f34f4faca454dd33fb0907cf3383986ae4d",
+        "blur": "032cfcb45bd61dbd7fddcc74e93d55b3cdb2bf868758ff194ee0e134c06f6313",
+        "emissive": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a",
+        "build": "cf10174141ec67703a6ba52c08e61e81973cafca24af5912d8a9548d3952cdb2",
+        "filtered": "07ab7d7e55733159669b2142529a581a78167053e63a078f7105d40b50d1a59f"
+      }
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "dev": 647,
+      "forwardRGB": 263,
+      "afterForwardRGB": 0,
+      "written": 23,
+      "nonNeutralXY": 20,
+      "moved": 17,
+      "rejected": 11,
+      "withoutDepthGuardDifferent": 11,
+      "changed": 3178152,
+      "mismatch": 3178146,
+      "peak": 0.8955078125,
+      "overOne": 0,
+      "hashes": {
+        "before": "81147347ebfd6f20c2dc7f6c8ea38eb65fce1f5bc73e52692de960e142b73d05",
+        "forward": "6ebf295b8ab875aa529b119ddd1e9d0d4bc8057ebe6fc02c89b780ae0ce495fb",
+        "source": "6ebf295b8ab875aa529b119ddd1e9d0d4bc8057ebe6fc02c89b780ae0ce495fb",
+        "mask": "fc9c6562ad9cb1d5c1949208fed9d057e3feee1b5cf83a78aa59c0ba5aacb42d",
+        "position": "a2b19eeeeb3c1efb33ba93b502244c542f763267d3cb8b99fca3d69e84f0fcbd",
+        "distorted": "3756b8441072ce91bf0f9b6467351a045053939450be8a192ec8355f79bae2d0",
+        "input": "3756b8441072ce91bf0f9b6467351a045053939450be8a192ec8355f79bae2d0"
+      }
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "dev": 647,
+      "forwardRGB": 8398,
+      "afterForwardRGB": 0,
+      "written": 192,
+      "nonNeutralXY": 173,
+      "moved": 162,
+      "rejected": 136,
+      "withoutDepthGuardDifferent": 136,
+      "changed": 26,
+      "mismatch": 0,
+      "peak": 1.1591796875,
+      "overOne": 22906,
+      "bloom": {
+        "legacy": {
+          "nonzero": 65527,
+          "peak": 0.3803921568627451
+        },
+        "blur": {
+          "nonzero": 921600,
+          "peak": 0.8941176470588236
+        },
+        "emissive": {
+          "nonzero": 0,
+          "peak": 0.0
+        },
+        "build": {
+          "nonzero": 921600,
+          "peak": 0.58447265625
+        },
+        "filtered": {
+          "nonzero": 921600,
+          "peak": 0.327880859375
+        }
+      },
+      "hashes": {
+        "before": "198972121d2f0ae3703db3085b4adc0924d9c93e7c0bc82d04ea929001386d6c",
+        "forward": "4854276f73922e20732d367bea0ef39e942247fe31abe494fae96477211d73b0",
+        "source": "4854276f73922e20732d367bea0ef39e942247fe31abe494fae96477211d73b0",
+        "mask": "96c82c96714ac8820cbcc7f32c75a96fc6dd5e1f849f78434a1b1f6eea5946f0",
+        "position": "55c17c74f99bdcc46c3102130ddfb56ba40ccf18a534bfe84d57806980823878",
+        "distorted": "873fa96e9cb624a5deb7fd437d65be14779b9ba1f1a5c44dfd78490ff8a65084",
+        "input": "873fa96e9cb624a5deb7fd437d65be14779b9ba1f1a5c44dfd78490ff8a65084",
+        "legacy": "9637fbf77efd3399f5956cb19ff6768b34254fdcc8809af98452f1875fd59af9",
+        "blur": "52b6e72eb40a19f161bc58de582321706651211357e805e43a2730871ff32f83",
+        "emissive": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a",
+        "build": "1c1ddfecc2de5b67bf217501d88bf0074d2f31f7b7ab25b50d03a645f24d5af0",
+        "filtered": "40829567de34afb8dcf021e8de4bb67858a318b7519390de1c4d21e3b8700c47"
+      }
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "dev": 648,
+      "forwardRGB": 262,
+      "afterForwardRGB": 0,
+      "written": 24,
+      "nonNeutralXY": 21,
+      "moved": 19,
+      "rejected": 12,
+      "withoutDepthGuardDifferent": 12,
+      "changed": 3178153,
+      "mismatch": 3178146,
+      "peak": 0.8955078125,
+      "overOne": 0,
+      "hashes": {
+        "before": "50d4d32b895b4a6c90da5c56985ef7990ada09a0685384b805c65a548e409399",
+        "forward": "ae787822a2ed2e0cfd94d4d0923215f6bc3523ac8d94cca9d4e5dd2250033ac1",
+        "source": "ae787822a2ed2e0cfd94d4d0923215f6bc3523ac8d94cca9d4e5dd2250033ac1",
+        "mask": "837c90a6af9b4146f2f06a9f198e541317444b25a2d487df327f2e9528f5701c",
+        "position": "1a241f49e7afba78c35251095f2891b7211c3d5d14f528832d68d941742fa889",
+        "distorted": "9fe4d0ca21a019ca38fb7726524886fe59be81335c15361424f562c2c5202459",
+        "input": "9fe4d0ca21a019ca38fb7726524886fe59be81335c15361424f562c2c5202459"
+      }
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "dev": 648,
+      "forwardRGB": 8116,
+      "afterForwardRGB": 0,
+      "written": 209,
+      "nonNeutralXY": 189,
+      "moved": 178,
+      "rejected": 145,
+      "withoutDepthGuardDifferent": 145,
+      "changed": 33,
+      "mismatch": 0,
+      "peak": 1.158203125,
+      "overOne": 22735,
+      "bloom": {
+        "legacy": {
+          "nonzero": 65525,
+          "peak": 0.3803921568627451
+        },
+        "blur": {
+          "nonzero": 921600,
+          "peak": 0.8941176470588236
+        },
+        "emissive": {
+          "nonzero": 0,
+          "peak": 0.0
+        },
+        "build": {
+          "nonzero": 921600,
+          "peak": 0.46875
+        },
+        "filtered": {
+          "nonzero": 921600,
+          "peak": 0.333251953125
+        }
+      },
+      "hashes": {
+        "before": "7c194ff1b2933fe329759fbb316aa3250c3ea87c676193e6f3eba53cfc458c29",
+        "forward": "f2a2cf900f495352b4a86e930e9d36325f5b67dc356e66ebb9fb490d83225271",
+        "source": "f2a2cf900f495352b4a86e930e9d36325f5b67dc356e66ebb9fb490d83225271",
+        "mask": "14f7430a79adad55d008388cc9fa9ceb6077d0af4d3f15899c980d318f9885fe",
+        "position": "8d5bcf9107fc7b7aee4a8975e5d78a55a92e0d1795bf6e60db7fc8a9ac9b9469",
+        "distorted": "fdb60272080599ac5cbfac143e84bfd125afa0191d7c05d1659a676734745536",
+        "input": "fdb60272080599ac5cbfac143e84bfd125afa0191d7c05d1659a676734745536",
+        "legacy": "d0a5bb394de9bd6d79d3f659e602f6900bbf407ff94bd218e6116dace608e67a",
+        "blur": "4eb6083b5070da7fd2764a4867ebcd81078f8dab984457b460efe5088a887d3a",
+        "emissive": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a",
+        "build": "5a0a6034cf5b62f10551f379bdf723287a0d2fc781845ec80427fc5e4b66d618",
+        "filtered": "3b12bcccd2b90498876a4a23595dd097d793d6842bfd7a438e99ef0c8201b96b"
+      }
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "dev": 1197,
+      "forwardRGB": 5646,
+      "afterForwardRGB": 0,
+      "written": 695,
+      "nonNeutralXY": 649,
+      "moved": 614,
+      "rejected": 250,
+      "withoutDepthGuardDifferent": 250,
+      "changed": 364,
+      "mismatch": 0,
+      "peak": 1.28515625,
+      "overOne": 52473,
+      "bloom": {
+        "legacy": {
+          "nonzero": 65528,
+          "peak": 0.4
+        },
+        "blur": {
+          "nonzero": 921600,
+          "peak": 0.8901960784313725
+        },
+        "emissive": {
+          "nonzero": 0,
+          "peak": 0.0
+        },
+        "build": {
+          "nonzero": 921600,
+          "peak": 0.58447265625
+        },
+        "filtered": {
+          "nonzero": 921600,
+          "peak": 0.34033203125
+        }
+      },
+      "hashes": {
+        "before": "ac7354b6c4c76713d1bfe81dbf4d98461bd6b54aaf481542966ff84e7fbd7386",
+        "forward": "249348da811c959cfa30e97b9961ed720178f2addcf75acc8286f82cdd16bb70",
+        "source": "249348da811c959cfa30e97b9961ed720178f2addcf75acc8286f82cdd16bb70",
+        "mask": "dd97ce16c12a6003ca2889fcf36fcb1af17a06d70986c25026b0db886235ebbf",
+        "position": "831b2a59d199975b0d3047663cfe51dfa0e265436a288c3f47366e5774afe37b",
+        "distorted": "4d9358b621fca909eeb8e87dd2738f44b7090c637278b10ebd63c79bfea99df5",
+        "input": "4d9358b621fca909eeb8e87dd2738f44b7090c637278b10ebd63c79bfea99df5",
+        "legacy": "8815cbb1717db8cd8d60c250b1f2369d0d47d840b4d588237c064b8accdc8c6a",
+        "blur": "011f86b13cd01003a38c9bba48dc3542df39d5c0cae627a6ad0f712b99d56154",
+        "emissive": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a",
+        "build": "17a5b0090fdb5803c8d2546ece41638bfce8924b6f7d1721aedcc821b8ec2d31",
+        "filtered": "0b4843af2d048d46be2b5753147e23a622d36e525e2b6a1e6af32b175008037d"
+      }
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "dev": 2172,
+      "forwardRGB": 0,
+      "afterForwardRGB": 0,
+      "written": 0,
+      "nonNeutralXY": 0,
+      "moved": 0,
+      "rejected": 0,
+      "withoutDepthGuardDifferent": 0,
+      "changed": 0,
+      "mismatch": 0,
+      "peak": 0.322265625,
+      "overOne": 0,
+      "bloom": {
+        "legacy": {
+          "nonzero": 65445,
+          "peak": 0.0784313725490196
+        },
+        "blur": {
+          "nonzero": 921600,
+          "peak": 0.2823529411764706
+        },
+        "emissive": {
+          "nonzero": 0,
+          "peak": 0.0
+        },
+        "build": {
+          "nonzero": 921600,
+          "peak": 0.00635528564453125
+        },
+        "filtered": {
+          "nonzero": 921600,
+          "peak": 0.0830078125
+        }
+      },
+      "hashes": {
+        "before": "3f16bef2bff0168e818eaa86a0e8d29b35daa3f510b70203aff5ac773e4dbe2a",
+        "forward": "3f16bef2bff0168e818eaa86a0e8d29b35daa3f510b70203aff5ac773e4dbe2a",
+        "source": "3f16bef2bff0168e818eaa86a0e8d29b35daa3f510b70203aff5ac773e4dbe2a",
+        "mask": "1713f6a5e8d89ec3104fba952d6cf2ae3e9f0f1ec7b9dccdfe367c872e73bf2c",
+        "position": "91e2f87332746089fc59cec373b7b9e108e8578d8b75a48c647f957b01477827",
+        "distorted": "3f16bef2bff0168e818eaa86a0e8d29b35daa3f510b70203aff5ac773e4dbe2a",
+        "input": "3f16bef2bff0168e818eaa86a0e8d29b35daa3f510b70203aff5ac773e4dbe2a",
+        "legacy": "7b5d26aaeb0f0def7861d289da8b9122d0eb3bd1554f94deb864795cf179c59b",
+        "blur": "45958d2e8e08c3a3c256e547819aa937200efe7f7637cc373087039aede2b87e",
+        "emissive": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a",
+        "build": "570a29ae485370653fdc2bda7b5518ca67b8a6ae630b405fbd58935071b30f11",
+        "filtered": "f4d296488a0875f0d2efea6d3600102020800c9b86a60a55253ed9ae7995cb7a"
+      }
+    }
+  ],
+  "totals": {
+    "forwardRGB": {
+      "reference": 28425,
+      "referenceInBounds": 28425,
+      "native": 68690,
+      "nativeInBounds": 28165,
+      "bothInBounds": 27350
+    },
+    "mask": {
+      "reference": 1608,
+      "referenceInBounds": 1608,
+      "native": 3079,
+      "nativeInBounds": 1517,
+      "bothInBounds": 1463
+    },
+    "displacedRGB": {
+      "reference": 6356896,
+      "referenceInBounds": 604,
+      "native": 1526,
+      "nativeInBounds": 570,
+      "bothInBounds": 400
+    }
+  },
+  "bloomWords": {
+    "legacy": [
+      "3727c5ac",
+      "42c80000",
+      "3f7ffff2",
+      "3c23d70a"
+    ],
+    "ssfx": [
+      "00000000",
+      "00000000",
+      "40800000",
+      "40800000",
+      "00000000",
+      "3f000000",
+      "3fd9999a",
+      "3f333333",
+      "3f000000",
+      "3f000000"
+    ]
+  },
+  "views": [
+    {
+      "play": 80,
+      "view": "main",
+      "dev": 477,
+      "rect": [
+        0,
+        0,
+        2560,
+        1440
+      ],
+      "excludedFromInBounds": 0,
+      "outsideResolveDifferences": 0,
+      "insideResolveDifferences": 0,
+      "mask": {
+        "reference": 465,
+        "referenceInBounds": 465,
+        "native": 444,
+        "nativeInBounds": 444,
+        "bothInBounds": 424
+      },
+      "maskWordDifferencesInBounds": 401,
+      "displacedRGB": {
+        "reference": 168,
+        "referenceInBounds": 168,
+        "native": 161,
+        "nativeInBounds": 161,
+        "bothInBounds": 110
+      },
+      "forwardRGB": {
+        "reference": 5740,
+        "referenceInBounds": 5740,
+        "native": 5654,
+        "nativeInBounds": 5654,
+        "bothInBounds": 5480
+      },
+      "repeatedPlaneDifferences": {
+        "second": [
+          "before",
+          "forward",
+          "source",
+          "position",
+          "distorted",
+          "input",
+          "blur",
+          "build",
+          "filtered"
+        ],
+        "traced": [
+          "blur",
+          "build",
+          "filtered"
+        ]
+      }
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "dev": 647,
+      "rect": [
+        896,
+        388,
+        1658,
+        1055
+      ],
+      "excludedFromInBounds": 3178146,
+      "outsideResolveDifferences": 3178146,
+      "insideResolveDifferences": 0,
+      "mask": {
+        "reference": 23,
+        "referenceInBounds": 23,
+        "native": 794,
+        "nativeInBounds": 22,
+        "bothInBounds": 22
+      },
+      "maskWordDifferencesInBounds": 13,
+      "displacedRGB": {
+        "reference": 3178152,
+        "referenceInBounds": 6,
+        "native": 473,
+        "nativeInBounds": 5,
+        "bothInBounds": 5
+      },
+      "forwardRGB": {
+        "reference": 263,
+        "referenceInBounds": 263,
+        "native": 20344,
+        "nativeInBounds": 178,
+        "bothInBounds": 178
+      },
+      "repeatedPlaneDifferences": {
+        "second": [],
+        "traced": []
+      }
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "dev": 647,
+      "rect": [
+        0,
+        0,
+        2560,
+        1440
+      ],
+      "excludedFromInBounds": 0,
+      "outsideResolveDifferences": 0,
+      "insideResolveDifferences": 0,
+      "mask": {
+        "reference": 192,
+        "referenceInBounds": 192,
+        "native": 173,
+        "nativeInBounds": 173,
+        "bothInBounds": 158
+      },
+      "maskWordDifferencesInBounds": 191,
+      "displacedRGB": {
+        "reference": 26,
+        "referenceInBounds": 26,
+        "native": 21,
+        "nativeInBounds": 21,
+        "bothInBounds": 7
+      },
+      "forwardRGB": {
+        "reference": 8398,
+        "referenceInBounds": 8398,
+        "native": 8345,
+        "nativeInBounds": 8345,
+        "bothInBounds": 8056
+      },
+      "repeatedPlaneDifferences": {
+        "second": [],
+        "traced": []
+      }
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "dev": 648,
+      "rect": [
+        896,
+        388,
+        1658,
+        1055
+      ],
+      "excludedFromInBounds": 3178146,
+      "outsideResolveDifferences": 3178146,
+      "insideResolveDifferences": 0,
+      "mask": {
+        "reference": 24,
+        "referenceInBounds": 24,
+        "native": 813,
+        "nativeInBounds": 23,
+        "bothInBounds": 23
+      },
+      "maskWordDifferencesInBounds": 14,
+      "displacedRGB": {
+        "reference": 3178153,
+        "referenceInBounds": 7,
+        "native": 493,
+        "nativeInBounds": 5,
+        "bothInBounds": 5
+      },
+      "forwardRGB": {
+        "reference": 262,
+        "referenceInBounds": 262,
+        "native": 20536,
+        "nativeInBounds": 177,
+        "bothInBounds": 177
+      },
+      "repeatedPlaneDifferences": {
+        "second": [],
+        "traced": []
+      }
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "dev": 648,
+      "rect": [
+        0,
+        0,
+        2560,
+        1440
+      ],
+      "excludedFromInBounds": 0,
+      "outsideResolveDifferences": 0,
+      "insideResolveDifferences": 0,
+      "mask": {
+        "reference": 209,
+        "referenceInBounds": 209,
+        "native": 185,
+        "nativeInBounds": 185,
+        "bothInBounds": 179
+      },
+      "maskWordDifferencesInBounds": 190,
+      "displacedRGB": {
+        "reference": 33,
+        "referenceInBounds": 33,
+        "native": 25,
+        "nativeInBounds": 25,
+        "bothInBounds": 16
+      },
+      "forwardRGB": {
+        "reference": 8116,
+        "referenceInBounds": 8116,
+        "native": 8071,
+        "nativeInBounds": 8071,
+        "bothInBounds": 7908
+      },
+      "repeatedPlaneDifferences": {
+        "second": [],
+        "traced": []
+      }
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "dev": 1197,
+      "rect": [
+        0,
+        0,
+        2560,
+        1440
+      ],
+      "excludedFromInBounds": 0,
+      "outsideResolveDifferences": 0,
+      "insideResolveDifferences": 0,
+      "mask": {
+        "reference": 695,
+        "referenceInBounds": 695,
+        "native": 670,
+        "nativeInBounds": 670,
+        "bothInBounds": 657
+      },
+      "maskWordDifferencesInBounds": 535,
+      "displacedRGB": {
+        "reference": 364,
+        "referenceInBounds": 364,
+        "native": 353,
+        "nativeInBounds": 353,
+        "bothInBounds": 257
+      },
+      "forwardRGB": {
+        "reference": 5646,
+        "referenceInBounds": 5646,
+        "native": 5740,
+        "nativeInBounds": 5740,
+        "bothInBounds": 5551
+      },
+      "repeatedPlaneDifferences": {
+        "second": [],
+        "traced": []
+      }
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "dev": 2172,
+      "rect": [
+        0,
+        0,
+        2560,
+        1440
+      ],
+      "excludedFromInBounds": 0,
+      "outsideResolveDifferences": 0,
+      "insideResolveDifferences": 0,
+      "mask": {
+        "reference": 0,
+        "referenceInBounds": 0,
+        "native": 0,
+        "nativeInBounds": 0,
+        "bothInBounds": 0
+      },
+      "maskWordDifferencesInBounds": 0,
+      "displacedRGB": {
+        "reference": 0,
+        "referenceInBounds": 0,
+        "native": 0,
+        "nativeInBounds": 0,
+        "bothInBounds": 0
+      },
+      "forwardRGB": {
+        "reference": 0,
+        "referenceInBounds": 0,
+        "native": 0,
+        "nativeInBounds": 0,
+        "bothInBounds": 0
+      },
+      "repeatedPlaneDifferences": {
+        "second": [],
+        "traced": []
+      }
+    }
+  ]
+}

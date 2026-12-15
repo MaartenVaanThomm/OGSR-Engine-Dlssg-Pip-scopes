@@ -1,0 +1,1090 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-15",
+  "milestone": "N7 M4",
+  "status": "Native first-person body and relative depth measured. No final lens composite or temporal parity claim.",
+  "basis": "4cc5d4a48481cd2e2eebf10bb9fd00fbda083a5e",
+  "control": "f037fefbfc5d16b515350a246415fe230be2b9c2",
+  "size": [
+    2560,
+    1440
+  ],
+  "observer": "MAI Code 2 (GitHub Copilot), with original label and dump helpers credited in the private source",
+  "notes": [
+    "Native stock and moving replays add five main draws after the arms. Compare against identical camera routes with no equipment. All previous receipts and PiP files stay byte-identical. Outside the new IDs the depth and ID bytes stay identical.",
+    "R4 stock and moving each use paired normal and omitted draws. Reference masks count lower D24 depth with those draws in the 0 to 0.02 range. Repeat with three extra taps before HUD, after opaque HUD and after the lens depth replacement. The last tap agrees with final G-buffer depth in both runs.",
+    "Each exactWorld entry compares all sixteen transform words. Depth delta quantiles on the shared silhouette are median, p95, p99 and maximum in normalized viewport depth. Centers are mean pixel coordinates from the top left. Mask hashes use packed bits in row order, high bit first.",
+    "Full masks include all native equipment pixels. The outsideLens comparison reports the same overlap after separately accounting for the area where R4 writes the lens and then restores world depth. Neither R4 omission nor native integration includes an N8 composite.",
+    "The moving native run captured 13 of the 16 R4 samples within the command length limit. A different native attempt diverged at play 304 and is excluded. Matched frames remain private."
+  ],
+  "routes": [
+    {
+      "name": "stock",
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "runs": {
+        "native": {
+          "exeSHA256": "a458d1d12ac6804d7744595754ecb9c4b8e3f01bd3a5b9581e32e0aa989d8477",
+          "labelSHA256": "d5643b969132ee291c36347ffcb69722b61ce3237664dd7df93a0c62a75f09de"
+        },
+        "control": {
+          "exeSHA256": "53f89dd29b16a92b5ed5443b97e3c4342971126f38055663b608a780c9a9b9df",
+          "labelSHA256": "0213716d4f16201e80c1b88aa8773d1cbd503c23bfccb5cabee90402bb439fae"
+        },
+        "r4": {
+          "exeSHA256": "db853339f633705cdf0f79533ae5c7482925017cfb0d69c5debd81eb8ca769f7",
+          "labelSHA256": "bc8ccfe390bfaf256da14de113656a1e35a1bc164dcbd857b4b2f3c74eb14914"
+        },
+        "r4Omission": {
+          "exeSHA256": "db853339f633705cdf0f79533ae5c7482925017cfb0d69c5debd81eb8ca769f7",
+          "labelSHA256": "599c96113f01c6448de594b6a8ff84073685ab2bed22e0cce737b527732bc5bf"
+        },
+        "r4LensTaps": {
+          "exeSHA256": "75b37d612d5fd1215fd1a5bd332c65bc27c686184bc99df130703d4d6a3d8c01",
+          "labelSHA256": "4beb6703d1d07c1073b16fa7a876647add4f30b8081e574772671fb9be1c2de2"
+        },
+        "r4LensOmission": {
+          "exeSHA256": "75b37d612d5fd1215fd1a5bd332c65bc27c686184bc99df130703d4d6a3d8c01",
+          "labelSHA256": "b9f5739891ef96cd2679f1b419b7cbc44a0bfb0194317b544a197b882b82ed8c"
+        }
+      },
+      "totals": {
+        "visible": 3404971,
+        "armsCovered": 400255,
+        "armsRetained": 626817,
+        "nearerThanArms": 400255,
+        "equalArms": 0
+      },
+      "frames": [
+        {
+          "play": 80,
+          "visible": 857576,
+          "armsCovered": 62047,
+          "armsRetained": 113892,
+          "nearerThanArms": 62047,
+          "equalArms": 0,
+          "refCenter": [
+            2038.907,
+            948.919
+          ],
+          "nativeCenter": [
+            2038.957,
+            949.101
+          ],
+          "referenceAgainstNative": {
+            "both": 857372,
+            "referenceOnly": 488,
+            "nativeOnly": 204,
+            "iou": 0.9991935
+          },
+          "depthDeltaQuantiles": [
+            3.8e-08,
+            2.466e-07,
+            5.26e-07,
+            0.0002374754
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "76e840078d81477a",
+          "key": "04c6384ec2156ce4",
+          "maskSHA256": "ae6de1cc3364853aafc7e9fe29ccc52add5a12a1fc41f2f3c7c71e0ac7c005d9",
+          "refSHA256": "381f798799131898390c833b7fe59889b6732fe0d5d6b493c16eba454770a917",
+          "beforeDifferent": 0,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 857372,
+            "referenceOnly": 488,
+            "nativeOnly": 204,
+            "iou": 0.9991935
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "cf0e621297cae9d2be89f7587ed77f87fcc65408f9eea9ebc355fa98a8f709f9",
+            "id.raw": "db78220818e377e456b8d9fabaa0ff5aee7bb4d224b2a0f94dcec02033c40070",
+            "depth.raw": "7fba70a19b4c9da71c85dfa3d49756ba22bc542eef7474813937e45cd1b3865a",
+            "color.raw": "1bb1ff6e5d854fb2424378c91d57bb4c102fa5bc4fe662552aca70cb16e479ad",
+            "scene.raw": "73e398aaa9e2e63ceaea5ac9a9d4e5bb26c3977a8f5b54747348846245fd9cbb"
+          }
+        },
+        {
+          "play": 250,
+          "visible": 387483,
+          "armsCovered": 107751,
+          "armsRetained": 126401,
+          "nearerThanArms": 107751,
+          "equalArms": 0,
+          "refCenter": [
+            1304.121,
+            1016.313
+          ],
+          "nativeCenter": [
+            1292.181,
+            882.954
+          ],
+          "referenceAgainstNative": {
+            "both": 212133,
+            "referenceOnly": 452,
+            "nativeOnly": 175350,
+            "iou": 0.5468261
+          },
+          "depthDeltaQuantiles": [
+            9.24e-08,
+            3.607e-07,
+            1.1746e-06,
+            0.0003818187
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "571521b75a99b3da",
+          "key": "e6b02cda0c3f88f2",
+          "maskSHA256": "51a97d175da66bcac3936cc63e5ddb3defc0112e0e3bbcf5457e6fe23c492608",
+          "refSHA256": "654eaf43fea17079ae51082139eb089673451a038c3bd63c83c1f61a1cbeab9b",
+          "beforeDifferent": 0,
+          "lensSHA256": "6d4cc3ae65b5cd652f3eb42916b5b8f53db5c467290ca503bc8087d53956737a",
+          "outsideLens": {
+            "both": 212133,
+            "referenceOnly": 452,
+            "nativeOnly": 551,
+            "iou": 0.9952941
+          },
+          "nativeExtraBehindLens": 174799,
+          "rawSHA256": {
+            "equipment": "832390b8f17ffcbaec6183aa5d31eb5efa5a5d5d5f54159f878494b0d3270bfc",
+            "id.raw": "7ef355c24f09527226a37fbc229d979efbd4555ca4c73b7bf532cceec1f0e88d",
+            "depth.raw": "4db809860943773024fc765ca68f5f7be1389021b642ea1a9e20082cec63416b",
+            "color.raw": "d610248af9bb852640a56e429834f444e9f714486552d693617d29fb4917b5b5",
+            "scene.raw": "0f922af5b891b75431e75387b6bccbd78f37c460038031f21f47886a5a00c194"
+          }
+        },
+        {
+          "play": 251,
+          "visible": 387483,
+          "armsCovered": 107751,
+          "armsRetained": 126401,
+          "nearerThanArms": 107751,
+          "equalArms": 0,
+          "refCenter": [
+            1304.913,
+            1015.518
+          ],
+          "nativeCenter": [
+            1292.181,
+            882.954
+          ],
+          "referenceAgainstNative": {
+            "both": 212566,
+            "referenceOnly": 124,
+            "nativeOnly": 174917,
+            "iou": 0.548406
+          },
+          "depthDeltaQuantiles": [
+            2.72e-08,
+            1.255e-07,
+            1.758e-07,
+            0.0003817578
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "d1997d5e559c8cf2",
+          "key": "3aa57d0faa0253d3",
+          "maskSHA256": "51a97d175da66bcac3936cc63e5ddb3defc0112e0e3bbcf5457e6fe23c492608",
+          "refSHA256": "1be2cddfc00db9077c3f1b9544e4707d4df6437c4ad3d5116d33a0c5ba633cbd",
+          "beforeDifferent": 0,
+          "lensSHA256": "6d4cc3ae65b5cd652f3eb42916b5b8f53db5c467290ca503bc8087d53956737a",
+          "outsideLens": {
+            "both": 212566,
+            "referenceOnly": 124,
+            "nativeOnly": 118,
+            "iou": 0.9988628
+          },
+          "nativeExtraBehindLens": 174799,
+          "rawSHA256": {
+            "equipment": "347009c5c029d772aa969ff3fda043c2b2633fb1d68af6c94ada832e96244f9f",
+            "id.raw": "265e50af17c7dc28c2aff6e934bde566ea920b7ba25fe6908a1ceee552bfa404",
+            "depth.raw": "8d4560e3f9ff1dd81fe7a64d2cb638772ac855e48001bcc63258561a233ca875",
+            "color.raw": "b1246bbeb1fb19dc3dcdcc61e8062de96019f6d9e0bcac3d2a4b990a4bc864d5",
+            "scene.raw": "644e663c2ba2186058bac45605e9780053b0cd8534fe82a68f91357354c16578"
+          }
+        },
+        {
+          "play": 800,
+          "visible": 898170,
+          "armsCovered": 61359,
+          "armsRetained": 132216,
+          "nearerThanArms": 61359,
+          "equalArms": 0,
+          "refCenter": [
+            2029.575,
+            870.487
+          ],
+          "nativeCenter": [
+            2029.66,
+            870.699
+          ],
+          "referenceAgainstNative": {
+            "both": 897894,
+            "referenceOnly": 620,
+            "nativeOnly": 276,
+            "iou": 0.9990031
+          },
+          "depthDeltaQuantiles": [
+            3.61e-08,
+            2.335e-07,
+            4.929e-07,
+            0.0002757974
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "963276a08de8a93e",
+          "key": "62dbc44d22f772f2",
+          "maskSHA256": "2130479fa7d4ab93a24db4d9ea49167810abdad12ef483e479dadb58eb4ba692",
+          "refSHA256": "d9c3f4ec4dacee5e1763d29bb22bebb196226d3c9074218647961e5776d96626",
+          "beforeDifferent": 0,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 897894,
+            "referenceOnly": 620,
+            "nativeOnly": 276,
+            "iou": 0.9990031
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "6af0368256ecfd6b18ad258139f18447b1d143c83b4ade0e7fbaf1d22455c48d",
+            "id.raw": "3c845898baf9d5f02c90d7f6ac7201d116da19b9f38c3f40876bd3d3e1986263",
+            "depth.raw": "03b1b54f11b55f35570a2d06025ff2c342a578a313e3cd29cf93dd2d1588903f",
+            "color.raw": "9d545a5430b8b32657a346609641ac08167611be6af7945d5ad8125140c7e12c",
+            "scene.raw": "6e3e654271bae12a39e67b3166398e176127ea1519a7ba3d7e5f0b3c7e1ac6af"
+          }
+        },
+        {
+          "play": 1775,
+          "visible": 874259,
+          "armsCovered": 61347,
+          "armsRetained": 127907,
+          "nearerThanArms": 61347,
+          "equalArms": 0,
+          "refCenter": [
+            2038.124,
+            901.971
+          ],
+          "nativeCenter": [
+            2038.075,
+            901.799
+          ],
+          "referenceAgainstNative": {
+            "both": 873719,
+            "referenceOnly": 284,
+            "nativeOnly": 540,
+            "iou": 0.9990578
+          },
+          "depthDeltaQuantiles": [
+            3.84e-08,
+            2.396e-07,
+            5.451e-07,
+            0.000269572
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "58c3265ddb46582e",
+          "key": "2b07c556df7a24ad",
+          "maskSHA256": "a24613263c822c8cc000bb7e7ebde5e0b70d2e9da5bf939b5a0c8ab0d58b0af2",
+          "refSHA256": "190adfc32dfa9f6fc001d56daedc51bad0553faff4fc59f84edcad4d8859cbbd",
+          "beforeDifferent": 0,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 873719,
+            "referenceOnly": 284,
+            "nativeOnly": 540,
+            "iou": 0.9990578
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "78ce7861eadb785925bfe0b977488e2a7b424915d1786f46b0c29c7a14d9a246",
+            "id.raw": "91426e4aa672ffd2f4c422e6910f9ed5597f1673353a675e8a4d5b0ba2449869",
+            "depth.raw": "b38dee8003ed2c9ba19e06b74633676069e7ccd6835c1b796d337de3cf496bc6",
+            "color.raw": "3bd0a79b8513dcb64ac7ef9231dba79e89d25d0c9241c553cbfd21eb7b3972cb",
+            "scene.raw": "d60e53e81f1b0bce12c964c484fc3809c1fab5b9bd51c3d745406ad52595cd73"
+          }
+        }
+      ]
+    },
+    {
+      "name": "moving",
+      "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "runs": {
+        "native": {
+          "exeSHA256": "a458d1d12ac6804d7744595754ecb9c4b8e3f01bd3a5b9581e32e0aa989d8477",
+          "labelSHA256": "9924a17b09df315382e827774a00d40019633e034187f1bb3e02c6bf9b9b5902"
+        },
+        "control": {
+          "exeSHA256": "53f89dd29b16a92b5ed5443b97e3c4342971126f38055663b608a780c9a9b9df",
+          "labelSHA256": "626cc90462678ee1badf5fb05c6c85065f4b09cff3af29e7fded643e453874fd"
+        },
+        "r4": {
+          "exeSHA256": "db853339f633705cdf0f79533ae5c7482925017cfb0d69c5debd81eb8ca769f7",
+          "labelSHA256": "0e4c00bdbddea39ea8e6a59a73a3c35b452d49961184858a62b7913a7aad2732"
+        },
+        "r4Omission": {
+          "exeSHA256": "db853339f633705cdf0f79533ae5c7482925017cfb0d69c5debd81eb8ca769f7",
+          "labelSHA256": "c36999fbd14834f01fbcd2b6276acece6c090f744bfc480880b084b8b18eb032"
+        },
+        "r4LensTaps": {
+          "exeSHA256": "75b37d612d5fd1215fd1a5bd332c65bc27c686184bc99df130703d4d6a3d8c01",
+          "labelSHA256": "e6efafbff8b832b9a0ed8953db77d6dc3bd16b00bb23ec1991d32caa302ec870"
+        },
+        "r4LensOmission": {
+          "exeSHA256": "75b37d612d5fd1215fd1a5bd332c65bc27c686184bc99df130703d4d6a3d8c01",
+          "labelSHA256": "12b2f9b757e148cc035eb42bf5b351fd74853fa89ab50cea86123f071ba0e408"
+        }
+      },
+      "totals": {
+        "visible": 9277038,
+        "armsCovered": 648755,
+        "armsRetained": 1116352,
+        "nearerThanArms": 648755,
+        "equalArms": 0
+      },
+      "frames": [
+        {
+          "play": 80,
+          "visible": 857576,
+          "armsCovered": 62047,
+          "armsRetained": 113892,
+          "nearerThanArms": 62047,
+          "equalArms": 0,
+          "refCenter": [
+            2038.907,
+            948.919
+          ],
+          "nativeCenter": [
+            2038.957,
+            949.101
+          ],
+          "referenceAgainstNative": {
+            "both": 857372,
+            "referenceOnly": 488,
+            "nativeOnly": 204,
+            "iou": 0.9991935
+          },
+          "depthDeltaQuantiles": [
+            3.8e-08,
+            2.466e-07,
+            5.26e-07,
+            0.0002374754
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "76e840078d81477a",
+          "key": "04c6384ec2156ce4",
+          "maskSHA256": "ae6de1cc3364853aafc7e9fe29ccc52add5a12a1fc41f2f3c7c71e0ac7c005d9",
+          "refSHA256": "381f798799131898390c833b7fe59889b6732fe0d5d6b493c16eba454770a917",
+          "beforeDifferent": 0,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 857372,
+            "referenceOnly": 488,
+            "nativeOnly": 204,
+            "iou": 0.9991935
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "cf0e621297cae9d2be89f7587ed77f87fcc65408f9eea9ebc355fa98a8f709f9",
+            "id.raw": "db78220818e377e456b8d9fabaa0ff5aee7bb4d224b2a0f94dcec02033c40070",
+            "depth.raw": "7fba70a19b4c9da71c85dfa3d49756ba22bc542eef7474813937e45cd1b3865a",
+            "color.raw": "1bb1ff6e5d854fb2424378c91d57bb4c102fa5bc4fe662552aca70cb16e479ad",
+            "scene.raw": "73e398aaa9e2e63ceaea5ac9a9d4e5bb26c3977a8f5b54747348846245fd9cbb"
+          }
+        },
+        {
+          "play": 250,
+          "visible": 387483,
+          "armsCovered": 107751,
+          "armsRetained": 126401,
+          "nearerThanArms": 107751,
+          "equalArms": 0,
+          "refCenter": [
+            1304.121,
+            1016.313
+          ],
+          "nativeCenter": [
+            1292.181,
+            882.954
+          ],
+          "referenceAgainstNative": {
+            "both": 212133,
+            "referenceOnly": 452,
+            "nativeOnly": 175350,
+            "iou": 0.5468261
+          },
+          "depthDeltaQuantiles": [
+            9.24e-08,
+            3.607e-07,
+            1.1746e-06,
+            0.0003818187
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "571521b75a99b3da",
+          "key": "e6b02cda0c3f88f2",
+          "maskSHA256": "51a97d175da66bcac3936cc63e5ddb3defc0112e0e3bbcf5457e6fe23c492608",
+          "refSHA256": "654eaf43fea17079ae51082139eb089673451a038c3bd63c83c1f61a1cbeab9b",
+          "beforeDifferent": 0,
+          "lensSHA256": "6d4cc3ae65b5cd652f3eb42916b5b8f53db5c467290ca503bc8087d53956737a",
+          "outsideLens": {
+            "both": 212133,
+            "referenceOnly": 452,
+            "nativeOnly": 551,
+            "iou": 0.9952941
+          },
+          "nativeExtraBehindLens": 174799,
+          "rawSHA256": {
+            "equipment": "832390b8f17ffcbaec6183aa5d31eb5efa5a5d5d5f54159f878494b0d3270bfc",
+            "id.raw": "7ef355c24f09527226a37fbc229d979efbd4555ca4c73b7bf532cceec1f0e88d",
+            "depth.raw": "4db809860943773024fc765ca68f5f7be1389021b642ea1a9e20082cec63416b",
+            "color.raw": "d610248af9bb852640a56e429834f444e9f714486552d693617d29fb4917b5b5",
+            "scene.raw": "0f922af5b891b75431e75387b6bccbd78f37c460038031f21f47886a5a00c194"
+          }
+        },
+        {
+          "play": 251,
+          "visible": 387483,
+          "armsCovered": 107751,
+          "armsRetained": 126401,
+          "nearerThanArms": 107751,
+          "equalArms": 0,
+          "refCenter": [
+            1304.913,
+            1015.518
+          ],
+          "nativeCenter": [
+            1292.181,
+            882.954
+          ],
+          "referenceAgainstNative": {
+            "both": 212566,
+            "referenceOnly": 124,
+            "nativeOnly": 174917,
+            "iou": 0.548406
+          },
+          "depthDeltaQuantiles": [
+            2.72e-08,
+            1.255e-07,
+            1.758e-07,
+            0.0003817578
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "d1997d5e559c8cf2",
+          "key": "3aa57d0faa0253d3",
+          "maskSHA256": "51a97d175da66bcac3936cc63e5ddb3defc0112e0e3bbcf5457e6fe23c492608",
+          "refSHA256": "1be2cddfc00db9077c3f1b9544e4707d4df6437c4ad3d5116d33a0c5ba633cbd",
+          "beforeDifferent": 0,
+          "lensSHA256": "6d4cc3ae65b5cd652f3eb42916b5b8f53db5c467290ca503bc8087d53956737a",
+          "outsideLens": {
+            "both": 212566,
+            "referenceOnly": 124,
+            "nativeOnly": 118,
+            "iou": 0.9988628
+          },
+          "nativeExtraBehindLens": 174799,
+          "rawSHA256": {
+            "equipment": "347009c5c029d772aa969ff3fda043c2b2633fb1d68af6c94ada832e96244f9f",
+            "id.raw": "265e50af17c7dc28c2aff6e934bde566ea920b7ba25fe6908a1ceee552bfa404",
+            "depth.raw": "8d4560e3f9ff1dd81fe7a64d2cb638772ac855e48001bcc63258561a233ca875",
+            "color.raw": "b1246bbeb1fb19dc3dcdcc61e8062de96019f6d9e0bcac3d2a4b990a4bc864d5",
+            "scene.raw": "644e663c2ba2186058bac45605e9780053b0cd8534fe82a68f91357354c16578"
+          }
+        },
+        {
+          "play": 439,
+          "visible": 857695,
+          "armsCovered": 61258,
+          "armsRetained": 116021,
+          "nearerThanArms": 61258,
+          "equalArms": 0,
+          "refCenter": [
+            2037.512,
+            947.739
+          ],
+          "nativeCenter": [
+            2037.384,
+            947.555
+          ],
+          "referenceAgainstNative": {
+            "both": 857120,
+            "referenceOnly": 251,
+            "nativeOnly": 575,
+            "iou": 0.9990372
+          },
+          "depthDeltaQuantiles": [
+            4.03e-08,
+            2.484e-07,
+            5.227e-07,
+            0.0002297766
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "8ce6be806944468a",
+          "key": "c444bbee877b92c5",
+          "maskSHA256": "c3a95f62054ab61974fffae19f524412caf27c1f0a65471d44495a0e2b12e733",
+          "refSHA256": "371eed60d05179abdb16ed257e07a6f8bd39e5a9641a9df48e913fa0df21494c",
+          "beforeDifferent": 5,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 857120,
+            "referenceOnly": 251,
+            "nativeOnly": 575,
+            "iou": 0.9990372
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "315125bc20959c7f72e40f0ff7f98a46a014c17fa5b7d61ab129dc9dfda805f1",
+            "id.raw": "c94307185a534851cc86ce3f7313848cc068a1ce72da0dbd520ed3354d458c33",
+            "depth.raw": "50bd44c3836a43cfab1aeaca2f1d10ce3d04a3a756e0bf9f7392bf2f8f782b04",
+            "color.raw": "a97f2a7ceaba638b23bb1a1e6664e51d948d36be4a4998751492d538da08a1d9",
+            "scene.raw": "0be0ab7e2227ee435ceb085225a3d03e7b0d5d966a23241426b0d0b0a3c589aa"
+          }
+        },
+        {
+          "play": 441,
+          "visible": 857772,
+          "armsCovered": 61070,
+          "armsRetained": 116230,
+          "nearerThanArms": 61070,
+          "equalArms": 0,
+          "refCenter": [
+            2037.665,
+            947.695
+          ],
+          "nativeCenter": [
+            2037.479,
+            947.62
+          ],
+          "referenceAgainstNative": {
+            "both": 857074,
+            "referenceOnly": 244,
+            "nativeOnly": 698,
+            "iou": 0.9989021
+          },
+          "depthDeltaQuantiles": [
+            5.7e-08,
+            3.159e-07,
+            5.19e-07,
+            0.000268183
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "5fd6cb4778da771e",
+          "key": "3380accd6b9152c0",
+          "maskSHA256": "8c97d4e85985c2b50caab205d4d8166f1208ca9f999927484b6f538e22dd9e67",
+          "refSHA256": "4367a33166034ccbea1790d19a3eac8c4bdd442bdc924bdbe1bbe5f9c2ff2718",
+          "beforeDifferent": 0,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 857074,
+            "referenceOnly": 244,
+            "nativeOnly": 698,
+            "iou": 0.9989021
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "d85d94e7c0d66a7c99a91af00ce08b4fc64bb8b8f59c7e0a8d2dab6ca87a5051",
+            "id.raw": "57463f64ff277639a22ac2b8221b4b57b352cd4ae37cde4838e06d296849d7f2",
+            "depth.raw": "f670287cf8f3ee885dbe788385bb46dd23834ecbfe85ccd1f5dc12c484e6cbdb",
+            "color.raw": "fb3aa0fdf46f9a06ba5232118c3ae7082b1cd87e71ded826aad2e28eae96a583",
+            "scene.raw": "d8be0de1653ef92046ec3c55880aeed03ca7add15dc528e7b7fab07158832037"
+          }
+        },
+        {
+          "play": 489,
+          "visible": 596079,
+          "armsCovered": 0,
+          "armsRetained": 3280,
+          "nearerThanArms": 0,
+          "equalArms": 0,
+          "refCenter": [
+            2124.756,
+            1046.742
+          ],
+          "nativeCenter": [
+            2124.52,
+            1046.769
+          ],
+          "referenceAgainstNative": {
+            "both": 595496,
+            "referenceOnly": 333,
+            "nativeOnly": 583,
+            "iou": 0.9984641
+          },
+          "depthDeltaQuantiles": [
+            7.94e-08,
+            1.595e-07,
+            2.913e-07,
+            9.30291e-05
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "cbb64a9aa9648bce",
+          "key": "f37ce5f933716711",
+          "maskSHA256": "4839578f0995b7e3193841371166d0d639848289506f26e940fe08c7d3a2a240",
+          "refSHA256": "0a16dd82151bfc6784cd46c6aa77f502d6f8ed79ed7907b0ed004d1da8f37b16",
+          "beforeDifferent": 0,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 595496,
+            "referenceOnly": 333,
+            "nativeOnly": 583,
+            "iou": 0.9984641
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "9b92ce4ada71c8381f7bf2c46f93f32bccacbd7fb923bbbeadf52730564bb01b",
+            "id.raw": "c3d0e4e4043c4d842fe10e531f1c7cf5549d01315b8909ff71484d6deea34a84",
+            "depth.raw": "09fd46e8593f26ba5ff70607c78a2613e938c9e94ed2c670f24a3f253960bcf7",
+            "color.raw": "8914c9281e70b029a86d9311ca3372f1d56a196881c99a134f45a712268694cf",
+            "scene.raw": "433d39ff49b65805775b2ce2d4cd59d033823609fcabc9d8b2987e94ed01a62a"
+          }
+        },
+        {
+          "play": 490,
+          "visible": 593121,
+          "armsCovered": 0,
+          "armsRetained": 3027,
+          "nearerThanArms": 0,
+          "equalArms": 0,
+          "refCenter": [
+            2122.499,
+            1049.118
+          ],
+          "nativeCenter": [
+            2122.783,
+            1048.889
+          ],
+          "referenceAgainstNative": {
+            "both": 592396,
+            "referenceOnly": 640,
+            "nativeOnly": 725,
+            "iou": 0.9977011
+          },
+          "depthDeltaQuantiles": [
+            5.52e-08,
+            2.615e-07,
+            6.675e-07,
+            9.27125e-05
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "521ea484dc929cca",
+          "key": "c8389df48cf9bd76",
+          "maskSHA256": "8a8e4e7cb2978427895bed0f56a8824a7e7900e68df0f9975f0ee03dfb717296",
+          "refSHA256": "8ed862d9172a8bf92e0fda9f51bdc6152d45b867159621b0fa276115504aebea",
+          "beforeDifferent": 0,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 592396,
+            "referenceOnly": 640,
+            "nativeOnly": 725,
+            "iou": 0.9977011
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "084a96f0062856d3b4b00d5296233fd74f1445039fb336981ff05e3c5c4e8b54",
+            "id.raw": "9e78a481c42938c781af257cfe1c9ea94c6632bb6be3ce622890e63216aa92a9",
+            "depth.raw": "9af199e556f5724bc3df88929e26a093361509cf1bc3eb4142aad4783bb55fe9",
+            "color.raw": "72279b2a9c00d03036c729033419392dc303ac42555b29983695cfc2da36716c",
+            "scene.raw": "8dcae605f2cf2761258b2623096710a28a05eb717cd562c4dac1e56ffa2f4238"
+          }
+        },
+        {
+          "play": 710,
+          "visible": 890692,
+          "armsCovered": 61271,
+          "armsRetained": 129602,
+          "nearerThanArms": 61271,
+          "equalArms": 0,
+          "refCenter": [
+            2028.721,
+            902.221
+          ],
+          "nativeCenter": [
+            2028.885,
+            902.313
+          ],
+          "referenceAgainstNative": {
+            "both": 890411,
+            "referenceOnly": 742,
+            "nativeOnly": 281,
+            "iou": 0.9988524
+          },
+          "depthDeltaQuantiles": [
+            5.89e-08,
+            3.211e-07,
+            5.209e-07,
+            0.0002738398
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "73eeb64643e79402",
+          "key": "d3544fe8601e1b01",
+          "maskSHA256": "0de0fb3c3093b196422132c0c30179d48332720442f995d3eb49ca1599bef38d",
+          "refSHA256": "18043e8218ec42e4dd6830e698d57513b7b7053d85a8c3cd36c20d63f5b04173",
+          "beforeDifferent": 0,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 890411,
+            "referenceOnly": 742,
+            "nativeOnly": 281,
+            "iou": 0.9988524
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "f258de75fd3799fc0dc95b05eb06d61ed0563a797c378dbc14b2b1745aa8236d",
+            "id.raw": "962dafed86e9a0ed4025e70b909a59d58097d253ed7a7b834fcf29089f4464e7",
+            "depth.raw": "4a1c3603e10a2ededc5781f59930deb7af22c739cf813082fa9a01aafc4700e0",
+            "color.raw": "7c9e4d7f3b2fbbc77d7d2c358019ba26fe0ab00101dbd27fc21da8e004d0d45b",
+            "scene.raw": "b2bfd8e010770b935ae61f3a2da785aa788ed4bc00974f56dd4223421ff19287"
+          }
+        },
+        {
+          "play": 712,
+          "visible": 888946,
+          "armsCovered": 60741,
+          "armsRetained": 128360,
+          "nearerThanArms": 60741,
+          "equalArms": 0,
+          "refCenter": [
+            2028.79,
+            906.291
+          ],
+          "nativeCenter": [
+            2028.87,
+            906.47
+          ],
+          "referenceAgainstNative": {
+            "both": 888718,
+            "referenceOnly": 617,
+            "nativeOnly": 228,
+            "iou": 0.9990501
+          },
+          "depthDeltaQuantiles": [
+            3.8e-08,
+            2.41e-07,
+            5.432e-07,
+            0.0002736759
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "0ae812b00e6f8e4a",
+          "key": "7aeed9ecb83c11dc",
+          "maskSHA256": "6f0e6054d70efe926c716c6af9c9f8d1fd865b65720a79cdbe7e566709e7b67f",
+          "refSHA256": "f6f5c4547d4ec80d9b7dee68cd52b5b8c49850ebc824983aee0c1baa202eef1f",
+          "beforeDifferent": 0,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 888718,
+            "referenceOnly": 617,
+            "nativeOnly": 228,
+            "iou": 0.9990501
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "a61b7bcf4958fc1cfd729cb4aac48870740fc5012974904e41baef741ad98f15",
+            "id.raw": "28a5cc87ed280728c9c38e81127373ad62290ab8b8b1a5bba5008c4bb1ad8dcd",
+            "depth.raw": "a70eaf78f2153056cebff06f3d7f1dd2733a7adc05d1a9406bc07a3af77f0a24",
+            "color.raw": "1d03b1aa8f74986bd60b546200bc06b02b9b1e25f4a8a320de5a6ddd046132a2",
+            "scene.raw": "0e0cdc9dc3f561408713b376e5276c36a3c14c313932060e369971726729b380"
+          }
+        },
+        {
+          "play": 759,
+          "visible": 619611,
+          "armsCovered": 0,
+          "armsRetained": 0,
+          "nearerThanArms": 0,
+          "equalArms": 0,
+          "refCenter": [
+            2138.315,
+            1027.487
+          ],
+          "nativeCenter": [
+            2138.236,
+            1027.385
+          ],
+          "referenceAgainstNative": {
+            "both": 619178,
+            "referenceOnly": 94,
+            "nativeOnly": 433,
+            "iou": 0.9991496
+          },
+          "depthDeltaQuantiles": [
+            7.01e-08,
+            1.129e-07,
+            1.968e-07,
+            9.9133e-05
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "d2f7b4266296083a",
+          "key": "ec58f86878824207",
+          "maskSHA256": "95e34e544f06bd028bfc56e199180bd74d19b906d3997134bb88a7f2521bb471",
+          "refSHA256": "80cffe5506d28233f7132e712239021014c56262d58a2af1e67e396858e678ef",
+          "beforeDifferent": 0,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 619178,
+            "referenceOnly": 94,
+            "nativeOnly": 433,
+            "iou": 0.9991496
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "9b0d41a668584c00213cf9585bce3252361e748ce8a60a543a11c7c5e39541b1",
+            "id.raw": "9e0aed2ea2b79e44fa0566b91a6402938273463fedb834edec7998ca728800d3",
+            "depth.raw": "8a1aa57eba1a2a72d83885a7fa9afdf4c5c1c855e5b577a81ac535a8a869f0fa",
+            "color.raw": "cc6de9c4045abccdd575b1bacb14303607ad1b7faae342ad1ae76416c6cc0919",
+            "scene.raw": "9e0a0d2d181ed5aeaad495e1dc63f20457c1e4f07c179a23353222b49f631dac"
+          }
+        },
+        {
+          "play": 760,
+          "visible": 614398,
+          "armsCovered": 0,
+          "armsRetained": 0,
+          "nearerThanArms": 0,
+          "equalArms": 0,
+          "refCenter": [
+            2137.415,
+            1029.806
+          ],
+          "nativeCenter": [
+            2137.485,
+            1029.919
+          ],
+          "referenceAgainstNative": {
+            "both": 614296,
+            "referenceOnly": 413,
+            "nativeOnly": 102,
+            "iou": 0.9991623
+          },
+          "depthDeltaQuantiles": [
+            6.4e-08,
+            1.069e-07,
+            1.925e-07,
+            9.86706e-05
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "8ddfa0990fecd4e2",
+          "key": "850dd6249f950013",
+          "maskSHA256": "dcbd3429bc99bbc45b31714ebc5b0891710acc48959d59699401a300807bd025",
+          "refSHA256": "2b6922e46ec2fc7548b469726feeda63bc5f2319dece52b437c4c27a0b2cec2d",
+          "beforeDifferent": 0,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 614296,
+            "referenceOnly": 413,
+            "nativeOnly": 102,
+            "iou": 0.9991623
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "b0618e6afb81f44528fbca4e984f4f90019852e1ac81de39bec6421a0edf2b31",
+            "id.raw": "64ac1ff678b75b5ea3c4c0dfcab552900ba35ca13ca8f915bd28a8330729bfac",
+            "depth.raw": "9167c86d71f8d7a75c15454aef8092b359475b98ea03e25bc09181e1d7cf64a2",
+            "color.raw": "e3b575164b6c56151296d30d259240ef1f2b25d5058cdb77ce8fdccfa82f8bed",
+            "scene.raw": "de16a190687eb3a55a7e69ca76a05c4e013e7530bffa9983571c1ec1c792eb17"
+          }
+        },
+        {
+          "play": 1769,
+          "visible": 883152,
+          "armsCovered": 61397,
+          "armsRetained": 129710,
+          "nearerThanArms": 61397,
+          "equalArms": 0,
+          "refCenter": [
+            2035.123,
+            893.866
+          ],
+          "nativeCenter": [
+            2034.998,
+            893.732
+          ],
+          "referenceAgainstNative": {
+            "both": 882531,
+            "referenceOnly": 278,
+            "nativeOnly": 621,
+            "iou": 0.9989824
+          },
+          "depthDeltaQuantiles": [
+            6.26e-08,
+            3.253e-07,
+            5.357e-07,
+            0.0002741355
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "15ca43bd7bab3f4a",
+          "key": "04a3376e2315dd59",
+          "maskSHA256": "0b265b20fc8ada67fc61172d1c6e2df7d002cb535a07c1fcf91cac4a8c53c59f",
+          "refSHA256": "0a91735e947d3dc321d7dfa3730dd9d0d8d24a2e42293b444739682f6efb4750",
+          "beforeDifferent": 0,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 882531,
+            "referenceOnly": 278,
+            "nativeOnly": 621,
+            "iou": 0.9989824
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "e52dc685462ee8621bd62e52b4a92105ee42ca29cdd5df9ca521e37cb4baf012",
+            "id.raw": "59698f2246c017978695f82f79a3ab4f084c2845c3bf3323f5f2ba3b2c324f1b",
+            "depth.raw": "81f11c983b529251d5870732de2719bf245f0c8cf4cde982567d165872131f3b",
+            "color.raw": "4fe5b43a978984b25bc0aae596d8d331086c08580e78c16afaf8e25adba48a2a",
+            "scene.raw": "89ca1a33ea67030da386a55faff26ef9790723e08922da468bfbc7ef89f145ad"
+          }
+        },
+        {
+          "play": 2500,
+          "visible": 843030,
+          "armsCovered": 65469,
+          "armsRetained": 123428,
+          "nearerThanArms": 65469,
+          "equalArms": 0,
+          "refCenter": [
+            2030.566,
+            976.194
+          ],
+          "nativeCenter": [
+            2030.636,
+            976.105
+          ],
+          "referenceAgainstNative": {
+            "both": 842622,
+            "referenceOnly": 523,
+            "nativeOnly": 408,
+            "iou": 0.9988963
+          },
+          "depthDeltaQuantiles": [
+            4.54e-08,
+            2.522e-07,
+            6.196e-07,
+            0.0002965976
+          ],
+          "exactWorld": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "receipt": "e792ce0338111056",
+          "key": "6c0376153482f260",
+          "maskSHA256": "0cb3329b966a62bfd06987015c7ffabeb6b60f31eec780b790182ca9513b9e35",
+          "refSHA256": "1486b4d10a0322430b668011ab63685733c30c296b3db6df55bc3b2163465349",
+          "beforeDifferent": 0,
+          "lensSHA256": "91d2d62a5700cbf9404e3c575c3b6fc19e1e31c24c6fcfc0a2cf70d41314b447",
+          "outsideLens": {
+            "both": 842622,
+            "referenceOnly": 523,
+            "nativeOnly": 408,
+            "iou": 0.9988963
+          },
+          "nativeExtraBehindLens": 0,
+          "rawSHA256": {
+            "equipment": "a6e5ad82baa144f58e66dfaf0daf5862de2b3969de2abcb8282f693d2cd4de61",
+            "id.raw": "3cdae31dc23c39ba694002a81d2f32a89216b248983ceab87620af7b7e57b658",
+            "depth.raw": "72baadda75ac5f1d75540bad065711c97271866deafa9ee60ae432f00099dd3d",
+            "color.raw": "82e4a2ac141f15f338a49c4417cd211798aff60c0038e0ae4e91b9bbb497aedf",
+            "scene.raw": "d1c8bcb2657ba22dff1557d50b09bd1f61e646d9e52d1b85230b8d6b441f4646"
+          }
+        }
+      ]
+    }
+  ]
+}

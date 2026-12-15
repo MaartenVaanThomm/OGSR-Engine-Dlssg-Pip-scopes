@@ -1,0 +1,661 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-15",
+  "milestone": "N7 M4",
+  "status": "R4 masks only",
+  "observer": "MAI Code 2 (GitHub Copilot), private Release x64, isolated stock HUD traversal with existing labels",
+  "base": "6a1371f369461530a445ece059ce3cfb0e7ae7ea",
+  "exeSHA256": "db853339f633705cdf0f79533ae5c7482925017cfb0d69c5debd81eb8ca769f7",
+  "files": {
+    "dx10HW.cpp": "841c2546cfe6571551c90b46e9facc6db63f4fc8769e1a32992f3a6c2e889081",
+    "level_deferred_shader.h": "faed34d02e446abc1b12f023da8582bf729a099629031ffe2649bff0c940203f",
+    "r5_device.cpp": "d3f9ff81654f148f1f601b6f0ea4e4f539cce1999b3fb8763ef0f9d84916d8ec",
+    "r__dsgraph_render.cpp": "913f959cefa47eba0100d1ce97d65f95c950f6a11ebab5b42c59af3acd0c7cbe"
+  },
+  "method": "On observed main plays omit only pass-zero HUD high-quality bump (rigid or one-weight VS, no hull or domain shader). Compare the same binary with and without omission. Require identical routes and poses. Exactly five skipped entries per observed list. Mask = full D24 code less than omission code and full depth in [0,0.02]. Discard stencil bits. Hash row-major flattened bits, MSB first. Coordinates are zero-based, bounds inclusive. Depth quantiles are min, 5%, median, 95%, max. World changes count both sides outside the near range. Other near can include the lens. One additional observed list on the moving replay has no sampled image.",
+  "stock": {
+    "full": {
+      "seconds": 24.835,
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "skipped": 0
+    },
+    "omission": {
+      "seconds": 22.691,
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "skipped": 75
+    },
+    "visible": 3055652,
+    "overOtherNear": 377711,
+    "views": [
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 80,
+        "visible": 857860,
+        "overOtherNear": 62016,
+        "farther": 0,
+        "bounds": [
+          1414,
+          369,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2038.907,
+          948.919
+        ],
+        "depthQ": [
+          0.019240082,
+          0.019245447,
+          0.019526542,
+          0.019760073,
+          0.019919933
+        ],
+        "maskSHA256": "381f798799131898390c833b7fe59889b6732fe0d5d6b493c16eba454770a917",
+        "fullSHA256": "cb841eb2605e598e758fa75f2341e9d5b709296ba50ab539eb9064c5a21fd5c9",
+        "controlSHA256": "31a2890f6da96ddf32eaed1c849fe0269b66921fc1e5c5294023a3f759c20713"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 250,
+        "visible": 212585,
+        "overOtherNear": 96486,
+        "farther": 0,
+        "bounds": [
+          993,
+          429,
+          1561,
+          1439
+        ],
+        "centroid": [
+          1304.121,
+          1016.313
+        ],
+        "depthQ": [
+          0.01941681,
+          0.019420148,
+          0.019584478,
+          0.019756318,
+          0.019818426
+        ],
+        "maskSHA256": "654eaf43fea17079ae51082139eb089673451a038c3bd63c83c1f61a1cbeab9b",
+        "fullSHA256": "154c32a90bcf3ab900ebd8fdc7927c7d287e1e0f2a94ef0ace1ae76ba12d8cc6",
+        "controlSHA256": "da66ee0c099d66cfb61db5562417c1c9648003a73e84f8f34892811ebe878336"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 251,
+        "visible": 212690,
+        "overOtherNear": 96487,
+        "farther": 0,
+        "bounds": [
+          993,
+          428,
+          1562,
+          1439
+        ],
+        "centroid": [
+          1304.913,
+          1015.518
+        ],
+        "depthQ": [
+          0.019416751,
+          0.019420148,
+          0.019584359,
+          0.019756318,
+          0.019817175
+        ],
+        "maskSHA256": "1be2cddfc00db9077c3f1b9544e4707d4df6437c4ad3d5116d33a0c5ba633cbd",
+        "fullSHA256": "a697b16554af11ab549e7119ab1f33fb4a7959f6c3e84d0eae23e188709ca025",
+        "controlSHA256": "b32ecbaba9981239f39aab676bb341a5e594eebd7153ed268726dde7ebe96793"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 800,
+        "visible": 898514,
+        "overOtherNear": 61391,
+        "farther": 0,
+        "bounds": [
+          1404,
+          180,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2029.575,
+          870.487
+        ],
+        "depthQ": [
+          0.019190432,
+          0.0191983,
+          0.019536377,
+          0.019756199,
+          0.019919456
+        ],
+        "maskSHA256": "d9c3f4ec4dacee5e1763d29bb22bebb196226d3c9074218647961e5776d96626",
+        "fullSHA256": "62e0c96e81cac150baa1ae5beef3c743e2e3359349737e6ea4ceab70c66e36fd",
+        "controlSHA256": "51ad40e4f887c76ef1caebcad559b60ce93f8f728d0d843a9c20b1510c798dcf"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 1775,
+        "visible": 874003,
+        "overOtherNear": 61331,
+        "farther": 0,
+        "bounds": [
+          1420,
+          252,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2038.124,
+          901.971
+        ],
+        "depthQ": [
+          0.019197227,
+          0.019204916,
+          0.019537331,
+          0.019756914,
+          0.019919516
+        ],
+        "maskSHA256": "190adfc32dfa9f6fc001d56daedc51bad0553faff4fc59f84edcad4d8859cbbd",
+        "fullSHA256": "cb14d85f1ce36585e48cae061669976ba2a97b859be79d35c4ad92c53aba8f2a",
+        "controlSHA256": "9e938a1f0cbcd5a61250f8360b7d76f2ee69c6eae7f2b02d54bebe16ffb5c3a4"
+      }
+    ]
+  },
+  "moving": {
+    "full": {
+      "seconds": 33.191,
+      "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "skipped": 0
+    },
+    "omission": {
+      "seconds": 42.735,
+      "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "skipped": 85
+    },
+    "visible": 10960154,
+    "overOtherNear": 974548,
+    "views": [
+      {
+        "worldCloser": 3,
+        "worldFarther": 3,
+        "play": 80,
+        "visible": 857860,
+        "overOtherNear": 62016,
+        "farther": 0,
+        "bounds": [
+          1414,
+          369,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2038.907,
+          948.919
+        ],
+        "depthQ": [
+          0.019240082,
+          0.019245447,
+          0.019526542,
+          0.019760073,
+          0.019919933
+        ],
+        "maskSHA256": "381f798799131898390c833b7fe59889b6732fe0d5d6b493c16eba454770a917",
+        "fullSHA256": "cb841eb2605e598e758fa75f2341e9d5b709296ba50ab539eb9064c5a21fd5c9",
+        "controlSHA256": "d2286bef9bd758bbcd87711cd3a9d8a43f872b39054a584376e594a75289a241"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 250,
+        "visible": 212585,
+        "overOtherNear": 96486,
+        "farther": 0,
+        "bounds": [
+          993,
+          429,
+          1561,
+          1439
+        ],
+        "centroid": [
+          1304.121,
+          1016.313
+        ],
+        "depthQ": [
+          0.01941681,
+          0.019420148,
+          0.019584478,
+          0.019756318,
+          0.019818426
+        ],
+        "maskSHA256": "654eaf43fea17079ae51082139eb089673451a038c3bd63c83c1f61a1cbeab9b",
+        "fullSHA256": "154c32a90bcf3ab900ebd8fdc7927c7d287e1e0f2a94ef0ace1ae76ba12d8cc6",
+        "controlSHA256": "da66ee0c099d66cfb61db5562417c1c9648003a73e84f8f34892811ebe878336"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 251,
+        "visible": 212690,
+        "overOtherNear": 96487,
+        "farther": 0,
+        "bounds": [
+          993,
+          428,
+          1562,
+          1439
+        ],
+        "centroid": [
+          1304.913,
+          1015.518
+        ],
+        "depthQ": [
+          0.019416751,
+          0.019420148,
+          0.019584359,
+          0.019756318,
+          0.019817175
+        ],
+        "maskSHA256": "1be2cddfc00db9077c3f1b9544e4707d4df6437c4ad3d5116d33a0c5ba633cbd",
+        "fullSHA256": "a697b16554af11ab549e7119ab1f33fb4a7959f6c3e84d0eae23e188709ca025",
+        "controlSHA256": "b32ecbaba9981239f39aab676bb341a5e594eebd7153ed268726dde7ebe96793"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 439,
+        "visible": 857371,
+        "overOtherNear": 61206,
+        "farther": 0,
+        "bounds": [
+          1413,
+          380,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2037.512,
+          947.739
+        ],
+        "depthQ": [
+          0.019261838,
+          0.019266487,
+          0.019522072,
+          0.01976216,
+          0.019920231
+        ],
+        "maskSHA256": "371eed60d05179abdb16ed257e07a6f8bd39e5a9641a9df48e913fa0df21494c",
+        "fullSHA256": "d7043f162274afc7455b879432250dd0f63d88dc4b0a67139aed87f20b28f67e",
+        "controlSHA256": "4645cbd0bfe700ed2d6906206ee16ec1c29c257894469deb363c50b2a7f4b91e"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 440,
+        "visible": 858080,
+        "overOtherNear": 61270,
+        "farther": 0,
+        "bounds": [
+          1413,
+          380,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2037.311,
+          947.596
+        ],
+        "depthQ": [
+          0.01926154,
+          0.019266189,
+          0.019522251,
+          0.0197621,
+          0.019920231
+        ],
+        "maskSHA256": "9da3e291e101fdb29bcf9daf818562faeec0a714683b3444cda49f44c223fe4a",
+        "fullSHA256": "9ebfe596cea36764e113eb7ead341b9a0a0f59dbe67a8cf9a87141a3a8b73ee9",
+        "controlSHA256": "bd9886814480e11a93f5573950b62f80a3be5786fd0c28c3ca0c6245e4acbe76"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 441,
+        "visible": 857318,
+        "overOtherNear": 61040,
+        "farther": 0,
+        "bounds": [
+          1414,
+          379,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2037.665,
+          947.695
+        ],
+        "depthQ": [
+          0.019261004,
+          0.019265653,
+          0.019522608,
+          0.01976204,
+          0.019920171
+        ],
+        "maskSHA256": "4367a33166034ccbea1790d19a3eac8c4bdd442bdc924bdbe1bbe5f9c2ff2718",
+        "fullSHA256": "06d69c59f9a4779b9f5c984e563ce96f15427605dc7a3e9edcc66280b0ab401a",
+        "controlSHA256": "9ebedf54bd68637fc4d74e8955e75a54288f159f8b80540247f79f989e25382a"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 489,
+        "visible": 595829,
+        "overOtherNear": 0,
+        "farther": 0,
+        "bounds": [
+          1689,
+          399,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2124.756,
+          1046.742
+        ],
+        "depthQ": [
+          0.019517781,
+          0.019571067,
+          0.019699396,
+          0.019849957,
+          0.019905926
+        ],
+        "maskSHA256": "0a16dd82151bfc6784cd46c6aa77f502d6f8ed79ed7907b0ed004d1da8f37b16",
+        "fullSHA256": "17ea75e6e2b76afbe128be7df1577295a9109483e621041575c9413046049034",
+        "controlSHA256": "30156de04f7aaa89bfcbaad78594334da982ea4bad88908be25b455909de1986"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 490,
+        "visible": 593036,
+        "overOtherNear": 0,
+        "farther": 0,
+        "bounds": [
+          1687,
+          402,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2122.499,
+          1049.118
+        ],
+        "depthQ": [
+          0.019517661,
+          0.019570829,
+          0.019699634,
+          0.019850196,
+          0.019905807
+        ],
+        "maskSHA256": "8ed862d9172a8bf92e0fda9f51bdc6152d45b867159621b0fa276115504aebea",
+        "fullSHA256": "bfff086a1f13c4ca606e50dd20dbd04e2bee48eb44ea95b36bc410f9b5a04efc",
+        "controlSHA256": "3567565d9ca59c819d387c69091648763c4876b2b94e63892311e789ce0b0529"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 710,
+        "visible": 891153,
+        "overOtherNear": 61269,
+        "farther": 0,
+        "bounds": [
+          1400,
+          256,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2028.721,
+          902.221
+        ],
+        "depthQ": [
+          0.01919675,
+          0.0192042,
+          0.019531251,
+          0.019756438,
+          0.019919516
+        ],
+        "maskSHA256": "18043e8218ec42e4dd6830e698d57513b7b7053d85a8c3cd36c20d63f5b04173",
+        "fullSHA256": "85274cfb60998fc23197895b2285a1fe8630913d0dc1d6c0e337aa0e3d44e6fa",
+        "controlSHA256": "04418d6460858628e1a690b6dbffbcc9a2a637eed772fc9f44cfd5612246431a"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 712,
+        "visible": 889335,
+        "overOtherNear": 60743,
+        "farther": 0,
+        "bounds": [
+          1400,
+          264,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2028.79,
+          906.291
+        ],
+        "depthQ": [
+          0.019196511,
+          0.019203843,
+          0.019530476,
+          0.019756378,
+          0.019919516
+        ],
+        "maskSHA256": "f6f5c4547d4ec80d9b7dee68cd52b5b8c49850ebc824983aee0c1baa202eef1f",
+        "fullSHA256": "944a2b6a5ee217578cbf86d51ae30edfda73d5d558952cde4822960759995f11",
+        "controlSHA256": "3baf7ea933ff29a37f7c9c86b28ed1984cd6980a304693e38c2fba5dfdc39b67"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 759,
+        "visible": 619272,
+        "overOtherNear": 0,
+        "farther": 0,
+        "bounds": [
+          1701,
+          373,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2138.315,
+          1027.487
+        ],
+        "depthQ": [
+          0.019517065,
+          0.019559563,
+          0.019692482,
+          0.019846798,
+          0.019904793
+        ],
+        "maskSHA256": "80cffe5506d28233f7132e712239021014c56262d58a2af1e67e396858e678ef",
+        "fullSHA256": "05d32cd2377d1a40582227116b6298d41e0b446feb5641079ee679e13b19fe87",
+        "controlSHA256": "a3e6368bd784592e4594bf3dd41ba255ec2703c1b634b501617827cdfba752e7"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 760,
+        "visible": 614709,
+        "overOtherNear": 0,
+        "farther": 0,
+        "bounds": [
+          1700,
+          377,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2137.415,
+          1029.806
+        ],
+        "depthQ": [
+          0.019518257,
+          0.019561411,
+          0.019693018,
+          0.019847156,
+          0.019904793
+        ],
+        "maskSHA256": "2b6922e46ec2fc7548b469726feeda63bc5f2319dece52b437c4c27a0b2cec2d",
+        "fullSHA256": "2aca4cbe752d860d726cda897f96687ef12bf464816fe54eb3e48d1510922d12",
+        "controlSHA256": "e00a49af41c212846b4d4539e769d3eb60665ad4ca2617cf5566c91aae87cda9"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 800,
+        "visible": 778467,
+        "overOtherNear": 53782,
+        "farther": 0,
+        "bounds": [
+          1424,
+          478,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2004.886,
+          988.62
+        ],
+        "depthQ": [
+          0.019218506,
+          0.019228936,
+          0.019630433,
+          0.019790591,
+          0.019919993
+        ],
+        "maskSHA256": "f4aac3e7dd4d80d4d0ed49ea1ff20ab6ad37a72abf14fc199d1e8315c69f7c75",
+        "fullSHA256": "2fe8c05e498daa2563b26a525ab5b1a201cd6706a2cce648ee1a3872c3c7d2f1",
+        "controlSHA256": "99e126e612d7ce3b569d5410f2794abd3dc1ce1122f30f3b5b477b96c1d1e6f5"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 1769,
+        "visible": 882809,
+        "overOtherNear": 61449,
+        "farther": 0,
+        "bounds": [
+          1414,
+          235,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2035.123,
+          893.866
+        ],
+        "depthQ": [
+          0.019196035,
+          0.019203664,
+          0.019536914,
+          0.019756795,
+          0.019919516
+        ],
+        "maskSHA256": "0a91735e947d3dc321d7dfa3730dd9d0d8d24a2e42293b444739682f6efb4750",
+        "fullSHA256": "95ddde76d7c3b9b9340c918b8a518bc6656207ed7b0911fdf1c3a42427ec3310",
+        "controlSHA256": "7637640c2190419481bea03c4df2b5bf40099da5fbf0a5774939eb5d6d7e8d63"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 2125,
+        "visible": 396495,
+        "overOtherNear": 233319,
+        "farther": 0,
+        "bounds": [
+          854,
+          0,
+          1359,
+          1439
+        ],
+        "centroid": [
+          1066.69,
+          920.105
+        ],
+        "depthQ": [
+          0.019722761,
+          0.019733609,
+          0.019770623,
+          0.019872845,
+          0.019906403
+        ],
+        "maskSHA256": "970061ac28d582b4415e205144064cb91ee1bf191b80055e891b9003f8714bb5",
+        "fullSHA256": "834d2ad448df39e4d7a5daeb49b6240f813601e828b1f80ec919b3371e6b3580",
+        "controlSHA256": "d88097aa0ca3ca5d30103e493f709ab7b4dc3305c2037c80d4a9e0876de640d5"
+      },
+      {
+        "worldCloser": 0,
+        "worldFarther": 0,
+        "play": 2500,
+        "visible": 843145,
+        "overOtherNear": 65481,
+        "farther": 0,
+        "bounds": [
+          1415,
+          420,
+          2559,
+          1439
+        ],
+        "centroid": [
+          2030.566,
+          976.194
+        ],
+        "depthQ": [
+          0.019118608,
+          0.019127847,
+          0.019515277,
+          0.019750775,
+          0.01991886
+        ],
+        "maskSHA256": "1486b4d10a0322430b668011ab63685733c30c296b3db6df55bc3b2163465349",
+        "fullSHA256": "4440a83e437a65993b64327a0c725b7ae7503351f0f111d675a769e7e66dcdba",
+        "controlSHA256": "16a61fcc6ea9a5ca071a32a6c6fa01ee5317cc5cd37918e90a2b7882e87222ed"
+      }
+    ]
+  },
+  "movingRepeat": {
+    "seconds": 34.139,
+    "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+    "skipped": 85,
+    "identicalMasks": 16,
+    "worldDifferences": [
+      {
+        "play": 80,
+        "worldCloser": 3,
+        "worldFarther": 3
+      },
+      {
+        "play": 439,
+        "worldCloser": 3,
+        "worldFarther": 2
+      }
+    ]
+  },
+  "excluded": {
+    "seconds": 32.109,
+    "routeSHA256": "980639fa7ecf843d7bd6d33c2e679e50d8ff57b0edf4ea6312849451a8c20847",
+    "skipped": 85,
+    "reason": "First different camera frame",
+    "play": 434
+  }
+}

@@ -1,0 +1,1041 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-15",
+  "milestone": "N7 M4",
+  "status": "reference only",
+  "base": "575b38486075b49ae4323ac7ed4d2d077393a27e",
+  "scope": "Private observation on the stock Cordon route before enabling native receiver shading or effect draws. No parity claim.",
+  "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "size": [
+    2560,
+    1440
+  ],
+  "plays": [
+    80,
+    250,
+    251,
+    800,
+    1775
+  ],
+  "pip": [
+    250,
+    251
+  ],
+  "R4": {
+    "observer": "MAI Code 2 (GitHub Copilot), with original SUN72 and GDI label helpers credited in the private source",
+    "files": {
+      "dx10HW.cpp": "841c2546cfe6571551c90b46e9facc6db63f4fc8769e1a32992f3a6c2e889081",
+      "r4_rendertarget_accum_direct.cpp": "59df5304830f19fed17013158e593a41269c53a5d53e0052f5cbef733f00f62f",
+      "render_phase_sun.cpp": "cd8c4cdec5b4a44d0cf3ba269e92716c6323949fedbeab6a8d2adb2726e34c22"
+    },
+    "exeSHA256": "a3048c8dd0f175e90c3842dab2623abd7090b294036ee85048ac6ca6fea8e1cc",
+    "seconds": [
+      31.586,
+      28.259
+    ],
+    "repeatDifferencesByPlay": {
+      "80": 7
+    },
+    "oldReferenceDifferencesByPlay": [
+      {
+        "80": 14
+      },
+      {
+        "80": 7
+      }
+    ],
+    "comparisonBasis": "FNV values over original attachment roles. Two expected unbound PiP velocity errors per run. All 21 D24 maps also byte-compared against both original references. All 21 immediate FP16 accumulator captures match each other by SHA-256 between repeats.",
+    "oldReferences": [
+      "s7a",
+      "s7b"
+    ],
+    "maps": [
+      {
+        "play": 80,
+        "view": "main",
+        "dev": 477,
+        "cascade": 0,
+        "shadow": [
+          "bd0e6df0",
+          "bc8d2a89",
+          "b9ed4b9e",
+          "00000000",
+          "bc938ed3",
+          "3d123612",
+          "3862d8cc",
+          "00000000",
+          "bc0582c0",
+          "bbaff97e",
+          "3aed7a31",
+          "00000000",
+          "3f127ec4",
+          "3f0e69e0",
+          "3f6f130e",
+          "3f800000"
+        ],
+        "changed": 205799,
+        "sha256": "92c7c419e4718b9fc01ab80b684208882ab526f59b0a650a71846737f140e976"
+      },
+      {
+        "play": 80,
+        "view": "main",
+        "dev": 477,
+        "cascade": 1,
+        "shadow": [
+          "bc6d61e5",
+          "bbeb46e6",
+          "b9d93585",
+          "00000000",
+          "bbf5ee0d",
+          "3c73af75",
+          "384fa51c",
+          "00000000",
+          "bb5e849a",
+          "bb12a53e",
+          "3ad96029",
+          "00000000",
+          "3f0a74d4",
+          "3f086173",
+          "3f5ad056",
+          "3f800000"
+        ],
+        "changed": 94572,
+        "sha256": "f941dd577203cf37cf1ea077b258d3e21b398aab0272bf8ba8b3c8bdc4ec1eda"
+      },
+      {
+        "play": 80,
+        "view": "main",
+        "dev": 477,
+        "cascade": 2,
+        "shadow": [
+          "bbb2096c",
+          "bb30752c",
+          "b9aee872",
+          "00000000",
+          "bb387288",
+          "3bb6c397",
+          "382734dc",
+          "00000000",
+          "baa6e371",
+          "ba5bf7da",
+          "3aaf0ac9",
+          "00000000",
+          "3f10fbd0",
+          "3f0d948b",
+          "3f30200d",
+          "3f800000"
+        ],
+        "changed": 95802,
+        "sha256": "5af20427bacf10477dd8977d22bf3b03a68d6956c215700a11a702c8b6d68bf0"
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "dev": 647,
+        "cascade": 0,
+        "shadow": [
+          "bd0e5de2",
+          "bc8d80f9",
+          "b9ecd7c1",
+          "00000000",
+          "bc93ddd7",
+          "3d12226d",
+          "3860f91c",
+          "00000000",
+          "bc0536e6",
+          "bbafb6a8",
+          "3aed81dc",
+          "00000000",
+          "3f1c0e74",
+          "3f160353",
+          "3f6f130e",
+          "3f800000"
+        ],
+        "changed": 4558,
+        "sha256": "27d42e8e988833953a3fcb075d78ea824ae8aed571f72b77ee80a97044573216"
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "dev": 647,
+        "cascade": 1,
+        "shadow": [
+          "bc6d4723",
+          "bbebd6f6",
+          "b9d8cb79",
+          "00000000",
+          "bbf671bd",
+          "3c738eb7",
+          "384dee10",
+          "00000000",
+          "bb5e062e",
+          "bb126d8e",
+          "3ad96730",
+          "00000000",
+          "3f107b57",
+          "3f0cec0c",
+          "3f5ad054",
+          "3f800000"
+        ],
+        "changed": 7478,
+        "sha256": "3517ed1263ed7c07241c6342fbfc17a786b93ee5a519d509c753f89063745191"
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "dev": 647,
+        "cascade": 2,
+        "shadow": [
+          "bbb1f55a",
+          "bb30e138",
+          "b9ae930c",
+          "00000000",
+          "bb38d54d",
+          "3bb6ab0a",
+          "3825d34e",
+          "00000000",
+          "baa684a2",
+          "ba5ba454",
+          "3aaf1071",
+          "00000000",
+          "3f19fe42",
+          "3f149885",
+          "3f30200f",
+          "3f800000"
+        ],
+        "changed": 95,
+        "sha256": "77c5dfb25b86f4eac4d9d3417a183eff4e2144d58f64fadb2011107fe7e3b330"
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "dev": 647,
+        "cascade": 0,
+        "shadow": [
+          "bd0e5de2",
+          "bc8d80f9",
+          "b9ecd7c1",
+          "00000000",
+          "bc93ddd7",
+          "3d12226d",
+          "3860f91c",
+          "00000000",
+          "bc0536e6",
+          "bbafb6a8",
+          "3aed81dc",
+          "00000000",
+          "3f128e74",
+          "3f0e8353",
+          "3f6f130e",
+          "3f800000"
+        ],
+        "changed": 206466,
+        "sha256": "341ddd76d408d38d89801d2a765729f6c947898d92734769d06faa3ca504797a"
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "dev": 647,
+        "cascade": 1,
+        "shadow": [
+          "bc6d4723",
+          "bbebd6f6",
+          "b9d8cb79",
+          "00000000",
+          "bbf671bd",
+          "3c738eb7",
+          "384dee10",
+          "00000000",
+          "bb5e062e",
+          "bb126d8e",
+          "3ad96730",
+          "00000000",
+          "3f0a7b57",
+          "3f086c0c",
+          "3f5ad056",
+          "3f800000"
+        ],
+        "changed": 92570,
+        "sha256": "18379348b76c045a05524a94a0de9ca968776b7cf70a91727afc2ebcae2ceb98"
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "dev": 647,
+        "cascade": 2,
+        "shadow": [
+          "bbb1f55a",
+          "bb30e138",
+          "b9ae930c",
+          "00000000",
+          "bb38d54d",
+          "3bb6ab0a",
+          "3825d34e",
+          "00000000",
+          "baa684a2",
+          "ba5ba454",
+          "3aaf1071",
+          "00000000",
+          "3f10fe41",
+          "3f0d9884",
+          "3f30200f",
+          "3f800000"
+        ],
+        "changed": 94836,
+        "sha256": "47840f75378143ca81356d394a6e049d7e47af0d101f6cb6d62d04a0cb7bfb5a"
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "dev": 648,
+        "cascade": 0,
+        "shadow": [
+          "bd0e5dca",
+          "bc8d8178",
+          "b9ecd716",
+          "00000000",
+          "bc93de4c",
+          "3d122251",
+          "3860f6d4",
+          "00000000",
+          "bc053670",
+          "bbafb655",
+          "3aed81e8",
+          "00000000",
+          "3f1c0e94",
+          "3f16037a",
+          "3f6f130e",
+          "3f800000"
+        ],
+        "changed": 4561,
+        "sha256": "49ff01cdac11abe7db4ae95bd0a8188719f2ff06716ac15d25eaa1fdbea7ef82"
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "dev": 648,
+        "cascade": 1,
+        "shadow": [
+          "bc6d46fd",
+          "bbebd7c9",
+          "b9d8cadb",
+          "00000000",
+          "bbf67280",
+          "3c738e88",
+          "384debf9",
+          "00000000",
+          "bb5e0567",
+          "bb126d48",
+          "3ad9673a",
+          "00000000",
+          "3f107b69",
+          "3f0cec1e",
+          "3f5ad056",
+          "3f800000"
+        ],
+        "changed": 7489,
+        "sha256": "393755a59aedbb76b24fcaf42b4cef227cf5de6e87166013379fbbec015ad220"
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "dev": 648,
+        "cascade": 2,
+        "shadow": [
+          "bbb1f53d",
+          "bb30e1d7",
+          "b9ae9290",
+          "00000000",
+          "bb38d5e0",
+          "3bb6aae7",
+          "3825d1a2",
+          "00000000",
+          "baa6840c",
+          "ba5ba3ec",
+          "3aaf1079",
+          "00000000",
+          "3f19fe46",
+          "3f14988b",
+          "3f30200f",
+          "3f800000"
+        ],
+        "changed": 95,
+        "sha256": "554e1fe80c34c69f7e98f99fd369ba5af95a27706294311a7590f477734ea84f"
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "dev": 648,
+        "cascade": 0,
+        "shadow": [
+          "bd0e5dca",
+          "bc8d8178",
+          "b9ecd716",
+          "00000000",
+          "bc93de4c",
+          "3d122251",
+          "3860f6d4",
+          "00000000",
+          "bc053670",
+          "bbafb655",
+          "3aed81e8",
+          "00000000",
+          "3f128e94",
+          "3f0e837a",
+          "3f6f130e",
+          "3f800000"
+        ],
+        "changed": 206555,
+        "sha256": "7fbc44f62320d1818e0365cc3f7eedb841bb2e7ed612bff5939018552c38afaf"
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "dev": 648,
+        "cascade": 1,
+        "shadow": [
+          "bc6d46fd",
+          "bbebd7c9",
+          "b9d8cadb",
+          "00000000",
+          "bbf67280",
+          "3c738e88",
+          "384debf9",
+          "00000000",
+          "bb5e0567",
+          "bb126d48",
+          "3ad9673a",
+          "00000000",
+          "3f0a7b69",
+          "3f086c1c",
+          "3f5ad056",
+          "3f800000"
+        ],
+        "changed": 92587,
+        "sha256": "1f52cc6dfd8a9dcc120a4229738f6377afdfbff286671d9cb164b6e1ef65c640"
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "dev": 648,
+        "cascade": 2,
+        "shadow": [
+          "bbb1f53d",
+          "bb30e1d7",
+          "b9ae9290",
+          "00000000",
+          "bb38d5e0",
+          "3bb6aae7",
+          "3825d1a2",
+          "00000000",
+          "baa6840c",
+          "ba5ba3ec",
+          "3aaf1079",
+          "00000000",
+          "3f10fe46",
+          "3f0d988a",
+          "3f30200f",
+          "3f800000"
+        ],
+        "changed": 94603,
+        "sha256": "c9180049c92a05ec7a85ace8db329265894dba0aa3ca17a89285318f284ad52c"
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "dev": 1197,
+        "cascade": 0,
+        "shadow": [
+          "bd042c43",
+          "bc8e3ee5",
+          "ba445e29",
+          "00000000",
+          "bc8e33fb",
+          "3d12c1a8",
+          "b93d4db2",
+          "00000000",
+          "bc836e02",
+          "bb7bc72e",
+          "3adf14ac",
+          "00000000",
+          "3f27cfbc",
+          "3f0a252a",
+          "3f6f130f",
+          "3f800000"
+        ],
+        "changed": 122107,
+        "sha256": "293fe982ce9c7ee1ae2d241fe2c2aa365deaf9ca6d26b36994f2654e7277438d"
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "dev": 1197,
+        "cascade": 1,
+        "shadow": [
+          "bc5c49c7",
+          "bbed137d",
+          "ba33bef4",
+          "00000000",
+          "bbed014c",
+          "3c74981a",
+          "b92d4794",
+          "00000000",
+          "bbdb0cb0",
+          "bad1d0a8",
+          "3acc329b",
+          "00000000",
+          "3f173690",
+          "3f058f7a",
+          "3f5ad055",
+          "3f800000"
+        ],
+        "changed": 122883,
+        "sha256": "2b1f60f0af90719cc9beb334f29d578c45b8da4ecca2b6a39bf9e7f65d7f72c5"
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "dev": 1197,
+        "cascade": 2,
+        "shadow": [
+          "bba53755",
+          "bb31ce9e",
+          "ba10bda0",
+          "00000000",
+          "bb31c0f9",
+          "3bb77213",
+          "b90b88a1",
+          "00000000",
+          "bb244984",
+          "ba1d5c7d",
+          "3aa46e3a",
+          "00000000",
+          "3f248477",
+          "3f0945cf",
+          "3f30200f",
+          "3f800000"
+        ],
+        "changed": 88317,
+        "sha256": "50f12165fe219355b5a613ce76d7273b7795cfee4eb29448d062fcdfc5ffc855"
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "dev": 2172,
+        "cascade": 0,
+        "shadow": [
+          "3c8ed89e",
+          "b9d0cecb",
+          "badc5f11",
+          "00000000",
+          "bc9d1404",
+          "3d0a3c43",
+          "b9ec9826",
+          "00000000",
+          "bcf99747",
+          "bcafdcb2",
+          "ba31cc02",
+          "00000000",
+          "3f734050",
+          "3f766422",
+          "3f6f130c",
+          "3f800000"
+        ],
+        "changed": 0,
+        "sha256": "2c3b31f896845d87d1f7e363e15f67ea90138d5702852807471dd0f86c6a879e"
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "dev": 2172,
+        "cascade": 1,
+        "shadow": [
+          "3bee13b2",
+          "b92e01aa",
+          "bac9b7b8",
+          "00000000",
+          "bc02e604",
+          "3c666470",
+          "b9d89141",
+          "00000000",
+          "bc4ffe12",
+          "bc128d40",
+          "ba22bf3a",
+          "00000000",
+          "3f449022",
+          "3f469464",
+          "3f5ad055",
+          "3f800000"
+        ],
+        "changed": 0,
+        "sha256": "2c3b31f896845d87d1f7e363e15f67ea90138d5702852807471dd0f86c6a879e"
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "dev": 2172,
+        "cascade": 2,
+        "shadow": [
+          "3b328ec5",
+          "b882813f",
+          "baa26efa",
+          "00000000",
+          "bb445906",
+          "3baccb54",
+          "b9ae642d",
+          "00000000",
+          "bb9bfe8d",
+          "bb5bd3de",
+          "ba030d64",
+          "00000000",
+          "3f5af60d",
+          "3f5c77a5",
+          "3f30200d",
+          "3f800000"
+        ],
+        "changed": 0,
+        "sha256": "2c3b31f896845d87d1f7e363e15f67ea90138d5702852807471dd0f86c6a879e"
+      }
+    ],
+    "changedMeaning": "Number of pixels with any component changed since preceding cascade of this view, starting at zero. No coverage inference for unchanged pixels.",
+    "normalOffset": 0.015,
+    "comparisonOffsetTexels": [
+      0.1235962,
+      0.14588318
+    ],
+    "sunQuality": 0,
+    "depthScale": 1,
+    "tsmBias": -0.01,
+    "edges": [
+      2048,
+      2048,
+      1024
+    ],
+    "ssfxShadows": false,
+    "ssfxSSS": false,
+    "comparison": "linear less_equal, clamp near and middle, opaque white border and smooth edge fade on far",
+    "projectionExperiment": {
+      "method": "Use M3 view and projection, archived R4 hardware depth and R4 gbuffer. Classify changed locations against view-space cascade boxes in order. Shadow sampling separately reconstructs jitter-corrected view position from FP16 and normal. Count fully shadowed predictions on matched locations only. This is a one-sided diagnostic, not validation of final shading.",
+      "packedDepthWrongCascade": 284,
+      "hardwareDepthWrongCascade": 39,
+      "hardware": {
+        "keys": [
+          "play",
+          "view",
+          "cascade",
+          "changed",
+          "matched",
+          "zeroPredictedVisibility",
+          "zeroIfNoOffset"
+        ],
+        "rows": [
+          [
+            80,
+            "main",
+            0,
+            205799,
+            205799,
+            0,
+            1552
+          ],
+          [
+            80,
+            "main",
+            1,
+            94572,
+            94571,
+            0,
+            1574
+          ],
+          [
+            80,
+            "main",
+            2,
+            95802,
+            95800,
+            0,
+            2066
+          ],
+          [
+            250,
+            "pip",
+            0,
+            4558,
+            4558,
+            0,
+            86
+          ],
+          [
+            250,
+            "pip",
+            1,
+            7478,
+            7477,
+            0,
+            204
+          ],
+          [
+            250,
+            "pip",
+            2,
+            95,
+            95,
+            0,
+            9
+          ],
+          [
+            250,
+            "main",
+            0,
+            206466,
+            206466,
+            0,
+            1594
+          ],
+          [
+            250,
+            "main",
+            1,
+            92570,
+            92570,
+            0,
+            1548
+          ],
+          [
+            250,
+            "main",
+            2,
+            94836,
+            94830,
+            0,
+            2138
+          ],
+          [
+            251,
+            "pip",
+            0,
+            4561,
+            4561,
+            0,
+            90
+          ],
+          [
+            251,
+            "pip",
+            1,
+            7489,
+            7489,
+            0,
+            209
+          ],
+          [
+            251,
+            "pip",
+            2,
+            95,
+            95,
+            0,
+            9
+          ],
+          [
+            251,
+            "main",
+            0,
+            206555,
+            206555,
+            0,
+            1583
+          ],
+          [
+            251,
+            "main",
+            1,
+            92587,
+            92587,
+            0,
+            1544
+          ],
+          [
+            251,
+            "main",
+            2,
+            94603,
+            94603,
+            0,
+            2067
+          ],
+          [
+            800,
+            "main",
+            0,
+            122107,
+            122107,
+            0,
+            1422
+          ],
+          [
+            800,
+            "main",
+            1,
+            122883,
+            122873,
+            0,
+            1886
+          ],
+          [
+            800,
+            "main",
+            2,
+            88317,
+            88298,
+            0,
+            1673
+          ]
+        ]
+      }
+    }
+  },
+  "nativeObservation": {
+    "observer": "DeepSeek V4.1 Flash (OpenCode), with private D3D12 test label",
+    "files": {
+      "r4_R_render.cpp": "ee2870f05903b13c69401579bdaf56081c84050c8dda813f00f8ced3bb9a14ac",
+      "r5_device.cpp": "d3f9ff81654f148f1f601b6f0ea4e4f539cce1999b3fb8763ef0f9d84916d8ec"
+    },
+    "exeSHA256": "9b72fca21c61802f97224c6fbaefa9a1f65d75e8babd78ae72787dcab42a04d0",
+    "seconds": 141.93,
+    "unchangedFilesVsM3": 180,
+    "orderedSortedItemsMatchedThroughDistanceBits": 102,
+    "graphItems": {
+      "wmark": 34,
+      "sorted": 102,
+      "emissive": 25,
+      "distort": 19,
+      "p1stat": 54,
+      "p1dyn": 68
+    },
+    "groupsOrItemsByShader": [
+      [
+        "wmark",
+        "wmark",
+        "simple",
+        34
+      ],
+      [
+        "sorted",
+        "particle",
+        "particle",
+        40
+      ],
+      [
+        "sorted",
+        "model_def_lplanes_0",
+        "base_lplanes",
+        31
+      ],
+      [
+        "sorted",
+        "model_env_lq_0",
+        "model_env_lq",
+        21
+      ],
+      [
+        "sorted",
+        "model_def_lq_0",
+        "model_def_lq",
+        4
+      ],
+      [
+        "sorted",
+        "model_def_lplanes_1",
+        "models_collimsight",
+        4
+      ],
+      [
+        "emissive",
+        "deffer_model_flat_0",
+        "accum_emissivel",
+        7
+      ],
+      [
+        "emissive",
+        "deffer_model_flat_1",
+        "accum_lamp",
+        3
+      ],
+      [
+        "emissive",
+        "deffer_model_flat_0",
+        "accum_lamp",
+        11
+      ],
+      [
+        "emissive",
+        "deffer_model_flat_1",
+        "accum_emissivel",
+        4
+      ],
+      [
+        "distort",
+        "particle",
+        "particle_distort",
+        12
+      ],
+      [
+        "distort",
+        "3dss_reticle_0",
+        "3dss_reticle",
+        5
+      ],
+      [
+        "p1stat",
+        "vert",
+        "vert",
+        12
+      ],
+      [
+        "p1stat",
+        "water_regular",
+        "water_regular",
+        7
+      ],
+      [
+        "p1dyn",
+        "particle",
+        "particle",
+        20
+      ],
+      [
+        "sorted",
+        "lmapE",
+        "lmapE",
+        1
+      ],
+      [
+        "sorted",
+        "model_env_lq_1",
+        "model_env_lq",
+        1
+      ],
+      [
+        "distort",
+        "model_distort4glass_0",
+        "particle_distort",
+        1
+      ],
+      [
+        "distort",
+        "model_distort4glass_1",
+        "particle_distort",
+        1
+      ]
+    ],
+    "views": [
+      {
+        "dev": "477",
+        "play": "80",
+        "view": "main",
+        "wmark_nodes": "7",
+        "sorted_nodes": "19",
+        "emissive_nodes": "7",
+        "distort_groups": "2",
+        "distort_items": "3",
+        "p1stat_groups": "3",
+        "p1stat_items": "11",
+        "p1dyn_groups": "4",
+        "p1dyn_items": "13",
+        "particles": "102"
+      },
+      {
+        "dev": "647",
+        "play": "250",
+        "view": "pip",
+        "wmark_nodes": "1",
+        "sorted_nodes": "6",
+        "emissive_nodes": "0",
+        "distort_groups": "1",
+        "distort_items": "2",
+        "p1stat_groups": "3",
+        "p1stat_items": "5",
+        "p1dyn_groups": "2",
+        "p1dyn_items": "8",
+        "particles": "102"
+      },
+      {
+        "dev": "647",
+        "play": "250",
+        "view": "main",
+        "wmark_nodes": "7",
+        "sorted_nodes": "19",
+        "emissive_nodes": "7",
+        "distort_groups": "2",
+        "distort_items": "3",
+        "p1stat_groups": "3",
+        "p1stat_items": "11",
+        "p1dyn_groups": "4",
+        "p1dyn_items": "13",
+        "particles": "102"
+      },
+      {
+        "dev": "648",
+        "play": "251",
+        "view": "pip",
+        "wmark_nodes": "1",
+        "sorted_nodes": "6",
+        "emissive_nodes": "0",
+        "distort_groups": "1",
+        "distort_items": "2",
+        "p1stat_groups": "3",
+        "p1stat_items": "5",
+        "p1dyn_groups": "2",
+        "p1dyn_items": "8",
+        "particles": "102"
+      },
+      {
+        "dev": "648",
+        "play": "251",
+        "view": "main",
+        "wmark_nodes": "7",
+        "sorted_nodes": "19",
+        "emissive_nodes": "7",
+        "distort_groups": "2",
+        "distort_items": "3",
+        "p1stat_groups": "3",
+        "p1stat_items": "11",
+        "p1dyn_groups": "4",
+        "p1dyn_items": "13",
+        "particles": "102"
+      },
+      {
+        "dev": "1197",
+        "play": "800",
+        "view": "main",
+        "wmark_nodes": "7",
+        "sorted_nodes": "24",
+        "emissive_nodes": "4",
+        "distort_groups": "2",
+        "distort_items": "3",
+        "p1stat_groups": "3",
+        "p1stat_items": "10",
+        "p1dyn_groups": "4",
+        "p1dyn_items": "13",
+        "particles": "106"
+      },
+      {
+        "dev": "2172",
+        "play": "1775",
+        "view": "main",
+        "wmark_nodes": "4",
+        "sorted_nodes": "9",
+        "emissive_nodes": "0",
+        "distort_groups": "3",
+        "distort_items": "3",
+        "p1stat_groups": "1",
+        "p1stat_items": "1",
+        "p1dyn_groups": "0",
+        "p1dyn_items": "0",
+        "particles": "181"
+      }
+    ],
+    "limits": "Graph items are not GPU submissions. Priority-one dynamic has 13 items at main play 800 and 12 R4 draws. Particle count is the calculation list size. Sorted, wallmark and emissive rows count items. Priority-one and distortion rows by shader count groups."
+  }
+}

@@ -1,0 +1,538 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "observer": "DeepSeek V4.1 Flash (OpenCode Go)",
+  "scope": "Ordered nonparticle input ranges before native sorted mesh or glass rendering. Includes scope selections without claiming final lens composition. No image, transform or pixel comparison.",
+  "reference": "2026-12-15-n7-forward-meshes.json",
+  "format": "SHA256 of consecutive nine-word little-endian uint32 records in graph order, with the original ordinal including particle slots. Family numbers are one-based. Level firstIndex is absolute, model firstIndex is mesh-relative. Level influences is zero.",
+  "fields": [
+    "ordinal",
+    "family",
+    "type",
+    "influences",
+    "childOrVisual",
+    "firstIndex",
+    "indexCount",
+    "vertices",
+    "lodBits"
+  ],
+  "families": [
+    "base_lplanes",
+    "model_env_lq",
+    "model_def_lq",
+    "models_collimsight",
+    "lmapE",
+    "particle_distort",
+    "3dss_reticle"
+  ],
+  "routes": {
+    "stock": {
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "families": {
+        "base_lplanes": 84,
+        "model_env_lq": 55,
+        "model_def_lq": 12,
+        "models_collimsight": 12,
+        "3dss_reticle": 14,
+        "lmapE": 13,
+        "particle_distort": 4
+      },
+      "mergedAtSamples": {
+        "sorted": 102,
+        "distort": 19
+      },
+      "views": [
+        {
+          "play": 80,
+          "dev": 477,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "59abe8fc431662fe702620bbb72e164aa62ecbde66f2586cc7d113b4d3351a06",
+            "particles": 6
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "pip",
+          "sorted": {
+            "meshes": 4,
+            "sha256": "ff7c2144ef6408f92d25afc89f4afd8e0de515fd87468bdf65aab95a4bbf063f",
+            "particles": 2
+          },
+          "distort": {
+            "meshes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "particles": 2
+          }
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "59abe8fc431662fe702620bbb72e164aa62ecbde66f2586cc7d113b4d3351a06",
+            "particles": 6
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "pip",
+          "sorted": {
+            "meshes": 4,
+            "sha256": "ff7c2144ef6408f92d25afc89f4afd8e0de515fd87468bdf65aab95a4bbf063f",
+            "particles": 2
+          },
+          "distort": {
+            "meshes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "particles": 2
+          }
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "59abe8fc431662fe702620bbb72e164aa62ecbde66f2586cc7d113b4d3351a06",
+            "particles": 6
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 439,
+          "dev": 836,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "59abe8fc431662fe702620bbb72e164aa62ecbde66f2586cc7d113b4d3351a06"
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa"
+          }
+        },
+        {
+          "play": 441,
+          "dev": 838,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "59abe8fc431662fe702620bbb72e164aa62ecbde66f2586cc7d113b4d3351a06"
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa"
+          }
+        },
+        {
+          "play": 489,
+          "dev": 886,
+          "view": "main",
+          "sorted": {
+            "meshes": 14,
+            "sha256": "91dc5a425e0edb7c04fde00b546e8885cc912c50220f5457efecf1a8b94f285c"
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa"
+          }
+        },
+        {
+          "play": 490,
+          "dev": 887,
+          "view": "main",
+          "sorted": {
+            "meshes": 14,
+            "sha256": "91dc5a425e0edb7c04fde00b546e8885cc912c50220f5457efecf1a8b94f285c"
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa"
+          }
+        },
+        {
+          "play": 710,
+          "dev": 1107,
+          "view": "main",
+          "sorted": {
+            "meshes": 15,
+            "sha256": "5ca66636ed93011515329fbdbddb11db2c07e78acf2716d71a4d7dc066afed04"
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa"
+          }
+        },
+        {
+          "play": 712,
+          "dev": 1109,
+          "view": "main",
+          "sorted": {
+            "meshes": 15,
+            "sha256": "5ca66636ed93011515329fbdbddb11db2c07e78acf2716d71a4d7dc066afed04"
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa"
+          }
+        },
+        {
+          "play": 759,
+          "dev": 1156,
+          "view": "main",
+          "sorted": {
+            "meshes": 15,
+            "sha256": "5ca66636ed93011515329fbdbddb11db2c07e78acf2716d71a4d7dc066afed04"
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa"
+          }
+        },
+        {
+          "play": 760,
+          "dev": 1157,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "2994923426dcf239caf628e52ec2dfae97ca83c0c681ea2118cb77a234ee92f6"
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa"
+          }
+        },
+        {
+          "play": 800,
+          "dev": 1197,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "5187f3966fa0a635aa5d478a0a1b08126418b1db78c35edb1c03f5907aa44088",
+            "particles": 11
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 1769,
+          "dev": 2166,
+          "view": "main",
+          "sorted": {
+            "meshes": 2,
+            "sha256": "3bd5f3ee6d335b23f4d9908962333c0dd637fcdfd24083b8c2e29c9f598ee10d"
+          },
+          "distort": {
+            "meshes": 3,
+            "sha256": "7f104f3af9981fd447d503684046e50f55fcb124ba01756096049c5728f493b6"
+          }
+        },
+        {
+          "play": 1775,
+          "dev": 2172,
+          "view": "main",
+          "sorted": {
+            "meshes": 2,
+            "sha256": "3bd5f3ee6d335b23f4d9908962333c0dd637fcdfd24083b8c2e29c9f598ee10d",
+            "particles": 7
+          },
+          "distort": {
+            "meshes": 3,
+            "sha256": "3f6b0b517c9bf50a4b9ddc26b93099b3bde1bd33fc51777051bd06c86b0f823c",
+            "particles": 0
+          }
+        }
+      ]
+    },
+    "moving": {
+      "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "families": {
+        "base_lplanes": 86,
+        "model_env_lq": 58,
+        "model_def_lq": 12,
+        "models_collimsight": 12,
+        "3dss_reticle": 15,
+        "lmapE": 8,
+        "particle_distort": 6
+      },
+      "mergedAtSamples": {
+        "sorted": 255,
+        "distort": 43
+      },
+      "views": [
+        {
+          "play": 80,
+          "dev": 477,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "59abe8fc431662fe702620bbb72e164aa62ecbde66f2586cc7d113b4d3351a06",
+            "particles": 6
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "pip",
+          "sorted": {
+            "meshes": 4,
+            "sha256": "ff7c2144ef6408f92d25afc89f4afd8e0de515fd87468bdf65aab95a4bbf063f",
+            "particles": 2
+          },
+          "distort": {
+            "meshes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "particles": 2
+          }
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "59abe8fc431662fe702620bbb72e164aa62ecbde66f2586cc7d113b4d3351a06",
+            "particles": 6
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "pip",
+          "sorted": {
+            "meshes": 4,
+            "sha256": "ff7c2144ef6408f92d25afc89f4afd8e0de515fd87468bdf65aab95a4bbf063f",
+            "particles": 2
+          },
+          "distort": {
+            "meshes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "particles": 2
+          }
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "59abe8fc431662fe702620bbb72e164aa62ecbde66f2586cc7d113b4d3351a06",
+            "particles": 6
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 439,
+          "dev": 836,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "59abe8fc431662fe702620bbb72e164aa62ecbde66f2586cc7d113b4d3351a06",
+            "particles": 6
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 441,
+          "dev": 838,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "59abe8fc431662fe702620bbb72e164aa62ecbde66f2586cc7d113b4d3351a06",
+            "particles": 6
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 489,
+          "dev": 886,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "2fc5c66ecd2e24eb694e79c9297e86a5b8ee18b743d3f8878b075b0198d11527",
+            "particles": 5
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 490,
+          "dev": 887,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "2fc5c66ecd2e24eb694e79c9297e86a5b8ee18b743d3f8878b075b0198d11527",
+            "particles": 5
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 710,
+          "dev": 1107,
+          "view": "main",
+          "sorted": {
+            "meshes": 15,
+            "sha256": "5ca66636ed93011515329fbdbddb11db2c07e78acf2716d71a4d7dc066afed04",
+            "particles": 11
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 712,
+          "dev": 1109,
+          "view": "main",
+          "sorted": {
+            "meshes": 15,
+            "sha256": "5ca66636ed93011515329fbdbddb11db2c07e78acf2716d71a4d7dc066afed04",
+            "particles": 11
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 759,
+          "dev": 1156,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "cd233fc07e925d32a8d11d07261a9b8c3a1fec2e913690d498832bea8b31b0d4",
+            "particles": 8
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 760,
+          "dev": 1157,
+          "view": "main",
+          "sorted": {
+            "meshes": 13,
+            "sha256": "cd233fc07e925d32a8d11d07261a9b8c3a1fec2e913690d498832bea8b31b0d4",
+            "particles": 8
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa",
+            "particles": 2
+          }
+        },
+        {
+          "play": 800,
+          "dev": 1197,
+          "view": "main",
+          "sorted": {
+            "meshes": 15,
+            "sha256": "5ca66636ed93011515329fbdbddb11db2c07e78acf2716d71a4d7dc066afed04"
+          },
+          "distort": {
+            "meshes": 1,
+            "sha256": "c03f308a4e6a2e9a39fda84125101baaf7676562e8e14b46f63c24133a1893fa"
+          }
+        },
+        {
+          "play": 1769,
+          "dev": 2166,
+          "view": "main",
+          "sorted": {
+            "meshes": 2,
+            "sha256": "3bd5f3ee6d335b23f4d9908962333c0dd637fcdfd24083b8c2e29c9f598ee10d",
+            "particles": 7
+          },
+          "distort": {
+            "meshes": 3,
+            "sha256": "7f104f3af9981fd447d503684046e50f55fcb124ba01756096049c5728f493b6",
+            "particles": 0
+          }
+        },
+        {
+          "play": 1775,
+          "dev": 2172,
+          "view": "main",
+          "sorted": {
+            "meshes": 2,
+            "sha256": "3bd5f3ee6d335b23f4d9908962333c0dd637fcdfd24083b8c2e29c9f598ee10d"
+          },
+          "distort": {
+            "meshes": 3,
+            "sha256": "3f6b0b517c9bf50a4b9ddc26b93099b3bde1bd33fc51777051bd06c86b0f823c"
+          }
+        },
+        {
+          "play": 2500,
+          "dev": 2897,
+          "view": "main",
+          "sorted": {
+            "meshes": 2,
+            "sha256": "3bd5f3ee6d335b23f4d9908962333c0dd637fcdfd24083b8c2e29c9f598ee10d",
+            "particles": 7
+          },
+          "distort": {
+            "meshes": 3,
+            "sha256": "d6ab8e7bb4f6f418ed28936f5b6ea2e5519317e4c5fb41c3dd5726bee3c661e8",
+            "particles": 0
+          }
+        }
+      ]
+    }
+  }
+}

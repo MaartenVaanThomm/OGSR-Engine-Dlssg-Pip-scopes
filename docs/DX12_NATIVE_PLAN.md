@@ -38,7 +38,7 @@ The original schedule assumes three concurrent workers and a coordinator. For N3
 
 For N6 the owner approved Muse, Mistral Vibe, DeepSeek, MiMo and OpenRouter. In the first milestone Muse Spark 1.3 covered D3D12 and independent R4 observations, DeepSeek V4.1 Flash covered traversal and physics, MiMo V2.6 Pro covered the portable interface and Mistral Large 4 covered the D3D11 reference and offline validation. Keep free endpoints on public code and synthetic inputs. The [gameplay notes](renderer/N6_GAMEPLAY.md) identify the actual comparisons and their limitations. Keep Gemini 4 Neon at Medium for the phase review, including the composition check.
 
-For N7 the owner approved Muse Spark 1.3 at Medium for GPU passes, Qwen Token Plan for scene data and validation, and OpenRouter Free for bounded tests and inventory on public material. Use Qwen 3.8 Max at Medium for scene work, DeepSeek V4.1 Flash at High through Qwen for the R4 observer and Qwen 3.8 Flash at Medium for validation. Stop assigning Qwen work at 30% monthly use. After reaching that limit in N7 M1, the owner approved GLM through Z.ai, Muse and OpenRouter for the remaining work. Keep Z.ai five-hour usage below 50% where possible. Check usage before dispatch and leave headroom for active tasks. Keep OpenRouter Free on public code and synthetic inputs. The coordinator owns integration and hardware runs. Reserve Gemini 4 Neon at Medium for the independent review, including the lighting check.
+For N7 the owner approved Muse Spark 1.3 at Medium for GPU passes, Qwen Token Plan for scene data and validation, and OpenRouter Free for bounded tests and inventory on public material. Use Qwen 3.8 Max at Medium for scene work, DeepSeek V4.1 Flash at High through Qwen for the R4 observer and Qwen 3.8 Flash at Medium for validation. Stop assigning Qwen work at 30% monthly use. After reaching that limit in N7 M1, the owner approved GLM through Z.ai, Muse and OpenRouter for the remaining work. Keep Z.ai five-hour usage below 50% where possible. Check usage before dispatch and leave headroom for active tasks. Keep OpenRouter Free on public code and synthetic inputs. The coordinator owns integration and hardware runs. On 15 December 2026 the owner selected Claude Opus at Medium for the independent N7 review and any rechecks, including the lighting check. Keep more than 50% of the Claude weekly allowance available.
 
 | Owner | First assignments after approval | Later assignments |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ Check for competing game, GPU and capture processes inside the lock. Run synchro
 ## Checkpoint cadence
 
 - **Each verified milestone, including the fourth in a phase.** Append a [native checkpoint](DX12_NATIVE_CHECKPOINT.md) with the tested revision, evidence, decisions, remaining gaps and next action. Update the [tracker](#updating-the-tracker), commit, push and verify the remote revision. Continue without asking for compaction.
-- **Each phase, starting with N0.** Complete the [Neon Medium review](#phase-reviews) and resolve blocking findings. Record a separate phase checkpoint with the review outcome and resume instructions. Commit, push and verify it. Summarize the checkpoint in the thread, ask the owner to compact and pause before continuing. This rule supersedes the older research compaction cadence for native work.
+- **Each phase, starting with N0.** Complete the [independent review](#phase-reviews) and resolve blocking findings. Record a separate phase checkpoint with the review outcome and resume instructions. Commit, push and verify it. Summarize the checkpoint in the thread, ask the owner to compact and pause before continuing. This rule supersedes the older research compaction cadence for native work.
 
 ## Phase previews
 
@@ -74,10 +74,10 @@ Encode from the original capture when available and retain it through verificati
 
 ## Phase reviews
 
-N0 through N10 are **phases**. Each phase has four **milestones**, the individual [checklist items](DX12_NATIVE_PROGRESS.md#milestones). After **every phase**, starting with N0, use a freed worker slot for a fresh independent review by **Gemini 4 Neon at Medium** (`gemini-4-neon`, `thought_level=medium`). This applies to N9 and N10 if undertaken. Review the integrated phase once its four milestones have evidence. Individual milestones do not each trigger a Neon review.
+N0 through N10 are **phases**. Each phase has four **milestones**, the individual [checklist items](DX12_NATIVE_PROGRESS.md#milestones). After **every phase**, starting with N0, use a freed worker slot for a fresh independent review. Use **Claude Opus at Medium** for N7. For all other phases use **Gemini 4 Neon at Medium** (`gemini-4-neon`, `thought_level=medium`). This applies to N9 and N10 if undertaken. Review the integrated phase once its four milestones have evidence. Individual milestones do not each trigger a phase review.
 
-1. For N6–N8 include the applicable [HDR readiness check](#hdr-readiness-at-phase-review). Give Neon the phase criteria, base and tested revisions, diff, reproducible commands, evidence locations, negative controls and known gaps. Ask it to challenge the claimed coverage and identify missing or contradictory evidence.
-2. Assign blocking findings to the responsible workers. Rebuild and rerun affected checks. Request a fresh Neon Medium recheck of the revised evidence and unresolved objections.
+1. For N6–N8 include the applicable [HDR readiness check](#hdr-readiness-at-phase-review). Give the reviewer the phase criteria, base and tested revisions, diff, reproducible commands, evidence locations, negative controls and known gaps. Ask it to challenge the claimed coverage and identify missing or contradictory evidence.
+2. Assign blocking findings to the responsible workers. Rebuild and rerun affected checks. Request a fresh recheck by the designated model at Medium of the revised evidence and unresolved objections.
 3. Record the reviewed revision, reviewer and effort, verdict, findings, fixes and residual limits in the phase checkpoint. Keep the phase open if review is unavailable or blockers remain. Close it only after review and verification. Reviews add no extra tracker milestones.
 
 ### HDR readiness at phase review

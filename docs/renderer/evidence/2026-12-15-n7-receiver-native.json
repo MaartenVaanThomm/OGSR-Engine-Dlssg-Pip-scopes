@@ -1,0 +1,290 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-15",
+  "milestone": "N7 M4",
+  "method": "Recheck the pilot with the portable receiver checker, then pair the same full log with the unshadowed M3 control. Sample positions overlap between prefix and full. Values are absolute linear RGB errors before display mapping.",
+  "pilot": "2026-12-15-n7-receiver-pilot.json",
+  "reference": "2026-12-15-n7-receiver-reference.json",
+  "executableSHA256": "248923debce5b6e21a7ee5307c22f9df4f4273a3473bdb8478a46fcb506a57bc",
+  "limit": 0.001,
+  "negative": "M3 unshadowed full planes. Caster maps and geometry inputs match the native receiver pilot. No R4 image parity claim.",
+  "prefix": {
+    "status": "valid",
+    "failures": {},
+    "totals": {
+      "views": 5,
+      "positions": 281243,
+      "shadowed": 250059,
+      "partial": 8375,
+      "full": 22809,
+      "over_001": 0,
+      "max_abs": 0.000824499,
+      "unshadowed_over_001": 130858
+    },
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "dev": 477,
+        "samples": 58603,
+        "shadowed": 52264,
+        "partial": 1884,
+        "full": 4455,
+        "over_001": 0,
+        "max_abs": 0.000485777,
+        "unshadowed_over_001": 28221
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "dev": 647,
+        "samples": 50870,
+        "shadowed": 44768,
+        "partial": 1410,
+        "full": 4692,
+        "over_001": 0,
+        "max_abs": 0.000355589,
+        "unshadowed_over_001": 21627
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "dev": 647,
+        "samples": 60452,
+        "shadowed": 54100,
+        "partial": 1912,
+        "full": 4440,
+        "over_001": 0,
+        "max_abs": 0.000570133,
+        "unshadowed_over_001": 29666
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "dev": 648,
+        "samples": 50871,
+        "shadowed": 44772,
+        "partial": 1373,
+        "full": 4726,
+        "over_001": 0,
+        "max_abs": 0.000661581,
+        "unshadowed_over_001": 21611
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "dev": 648,
+        "samples": 60447,
+        "shadowed": 54155,
+        "partial": 1796,
+        "full": 4496,
+        "over_001": 0,
+        "max_abs": 0.000824499,
+        "unshadowed_over_001": 29733
+      }
+    ]
+  },
+  "full": {
+    "status": "valid",
+    "failures": {},
+    "totals": {
+      "views": 7,
+      "positions": 399269,
+      "shadowed": 362799,
+      "partial": 10212,
+      "full": 26258,
+      "over_001": 0,
+      "max_abs": 0.000944679,
+      "unshadowed_over_001": 184508
+    },
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "dev": 477,
+        "samples": 58603,
+        "shadowed": 52264,
+        "partial": 1884,
+        "full": 4455,
+        "over_001": 0,
+        "max_abs": 0.000485777,
+        "unshadowed_over_001": 28221
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "dev": 647,
+        "samples": 50870,
+        "shadowed": 44768,
+        "partial": 1410,
+        "full": 4692,
+        "over_001": 0,
+        "max_abs": 0.000355589,
+        "unshadowed_over_001": 21627
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "dev": 647,
+        "samples": 60452,
+        "shadowed": 54100,
+        "partial": 1912,
+        "full": 4440,
+        "over_001": 0,
+        "max_abs": 0.000570133,
+        "unshadowed_over_001": 29666
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "dev": 648,
+        "samples": 50871,
+        "shadowed": 44772,
+        "partial": 1373,
+        "full": 4726,
+        "over_001": 0,
+        "max_abs": 0.000661581,
+        "unshadowed_over_001": 21611
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "dev": 648,
+        "samples": 60447,
+        "shadowed": 54155,
+        "partial": 1796,
+        "full": 4496,
+        "over_001": 0,
+        "max_abs": 0.000824499,
+        "unshadowed_over_001": 29733
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "dev": 1197,
+        "samples": 57003,
+        "shadowed": 51717,
+        "partial": 1837,
+        "full": 3449,
+        "over_001": 0,
+        "max_abs": 0.000944679,
+        "unshadowed_over_001": 33267
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "dev": 2172,
+        "samples": 61023,
+        "shadowed": 61023,
+        "partial": 0,
+        "full": 0,
+        "over_001": 0,
+        "max_abs": 0.0,
+        "unshadowed_over_001": 20383
+      }
+    ]
+  },
+  "unshadowedControl": {
+    "status": "invalid",
+    "failures": {
+      "receiver_mismatch": 7,
+      "unshadowed_would_pass": 1
+    },
+    "totals": {
+      "views": 7,
+      "positions": 399269,
+      "shadowed": 362799,
+      "partial": 10212,
+      "full": 26258,
+      "over_001": 184494,
+      "max_abs": 0.648925781,
+      "unshadowed_over_001": 0
+    },
+    "views": [
+      {
+        "play": 80,
+        "view": "main",
+        "dev": 477,
+        "samples": 58603,
+        "shadowed": 52264,
+        "partial": 1884,
+        "full": 4455,
+        "over_001": 28219,
+        "max_abs": 0.432617188,
+        "unshadowed_over_001": 0
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "dev": 647,
+        "samples": 50870,
+        "shadowed": 44768,
+        "partial": 1410,
+        "full": 4692,
+        "over_001": 21628,
+        "max_abs": 0.441162109,
+        "unshadowed_over_001": 0
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "dev": 647,
+        "samples": 60452,
+        "shadowed": 54100,
+        "partial": 1912,
+        "full": 4440,
+        "over_001": 29663,
+        "max_abs": 0.328857422,
+        "unshadowed_over_001": 0
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "dev": 648,
+        "samples": 50871,
+        "shadowed": 44772,
+        "partial": 1373,
+        "full": 4726,
+        "over_001": 21608,
+        "max_abs": 0.401123047,
+        "unshadowed_over_001": 0
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "dev": 648,
+        "samples": 60447,
+        "shadowed": 54155,
+        "partial": 1796,
+        "full": 4496,
+        "over_001": 29728,
+        "max_abs": 0.374511719,
+        "unshadowed_over_001": 0
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "dev": 1197,
+        "samples": 57003,
+        "shadowed": 51717,
+        "partial": 1837,
+        "full": 3449,
+        "over_001": 33266,
+        "max_abs": 0.349121094,
+        "unshadowed_over_001": 0
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "dev": 2172,
+        "samples": 61023,
+        "shadowed": 61023,
+        "partial": 0,
+        "full": 0,
+        "over_001": 20382,
+        "max_abs": 0.648925781,
+        "unshadowed_over_001": 0
+      }
+    ]
+  }
+}

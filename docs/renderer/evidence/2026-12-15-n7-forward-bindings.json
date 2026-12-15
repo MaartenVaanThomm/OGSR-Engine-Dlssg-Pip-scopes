@@ -1,0 +1,863 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "Two native stock and moving observers, all observed plays. Static comparison with the unique installed Shader Model 5 cache entry by shader name and stage. Does not establish which cache revision R4 used at runtime. No file names for private assets.",
+  "cacheFormat": "First uint32 source CRC recorded only, second uint32 checked as CRC32 over remaining DXBC. SHA-256 covers only the DXBC payload. FXC dumpbin bindings, unit count, and constants without the unused flag.",
+  "observers": {
+    "stock": {
+      "rows": 420,
+      "pixelBindings": 955
+    },
+    "moving": {
+      "rows": 432,
+      "pixelBindings": 991
+    }
+  },
+  "shaders": {
+    "water_regular.vs": {
+      "stage": "vs",
+      "sha256": "2934c161fcd093adc62a8eefdabf1777bbeb5583d7b3b38a7d4da8e296600e21",
+      "sourceCRC": "0ed0e4e0",
+      "payloadCRC": "50b0ed0d",
+      "bytes": 5588,
+      "textures": [],
+      "samplers": [],
+      "usedConstants": [
+        "m_texgen",
+        "m_W",
+        "m_taa_jitter",
+        "m_V",
+        "m_VP",
+        "timers",
+        "fog_plane",
+        "L_ambient",
+        "L_sun_color",
+        "L_sun_dir_w",
+        "L_hemi_color",
+        "eye_position"
+      ]
+    },
+    "water_regular.ps": {
+      "stage": "ps",
+      "sha256": "cef15c4ef1457b9737f96dad6995964e5b31cee01038d8ce4d22077764a885e8",
+      "sourceCRC": "a2a9a948",
+      "payloadCRC": "bef1e366",
+      "bytes": 59560,
+      "textures": [
+        {
+          "name": "s_base",
+          "dim": "2d",
+          "slot": 0,
+          "distinctAssetNames": 1
+        },
+        {
+          "name": "s_position",
+          "dim": "2d",
+          "slot": 1
+        },
+        {
+          "name": "s_accumulator",
+          "dim": "2d",
+          "slot": 2
+        },
+        {
+          "name": "s_rimage",
+          "dim": "2d",
+          "slot": 3
+        },
+        {
+          "name": "sky_s0",
+          "dim": "cube",
+          "slot": 4
+        },
+        {
+          "name": "sky_s1",
+          "dim": "cube",
+          "slot": 5
+        },
+        {
+          "name": "s_nmap",
+          "dim": "2d",
+          "slot": 6,
+          "distinctAssetNames": 1
+        },
+        {
+          "name": "s_bluenoise",
+          "dim": "2d",
+          "slot": 7,
+          "distinctAssetNames": 1
+        },
+        {
+          "name": "s_rainsplash",
+          "dim": "2d",
+          "slot": 8,
+          "distinctAssetNames": 1
+        },
+        {
+          "name": "s_watercaustics",
+          "dim": "2d",
+          "slot": 9,
+          "distinctAssetNames": 1
+        }
+      ],
+      "samplers": [
+        {
+          "name": "smp_nofilter",
+          "slot": 0
+        },
+        {
+          "name": "smp_linear",
+          "slot": 1
+        },
+        {
+          "name": "smp_base",
+          "slot": 2
+        }
+      ],
+      "usedConstants": [
+        "sky_color",
+        "ssfx_is_underground",
+        "m_V",
+        "m_inv_V",
+        "m_P",
+        "timers",
+        "fog_params",
+        "fog_color",
+        "L_ambient",
+        "L_sun_color",
+        "L_sun_dir_w",
+        "eye_position",
+        "pos_decompression_params",
+        "rain_params"
+      ]
+    },
+    "vert.vs": {
+      "stage": "vs",
+      "sha256": "a28d733a1d6bdb2271376fac3ee22a08c4df72173f166ca0ddde8a7c2bd46fd9",
+      "sourceCRC": "0c319d5e",
+      "payloadCRC": "114cf3d8",
+      "bytes": 4320,
+      "textures": [],
+      "samplers": [],
+      "usedConstants": [
+        "m_taa_jitter",
+        "m_VP",
+        "fog_plane",
+        "L_ambient",
+        "L_sun_color",
+        "L_sun_dir_w",
+        "L_hemi_color"
+      ]
+    },
+    "vert.ps": {
+      "stage": "ps",
+      "sha256": "858508785cd97549eee5c6bf61219fde6beedda5d0abb5dc448f7eed78b613ea",
+      "sourceCRC": "3a832022",
+      "payloadCRC": "1d28c032",
+      "bytes": 2624,
+      "textures": [
+        {
+          "name": "s_base",
+          "dim": "2d",
+          "slot": 0,
+          "distinctAssetNames": 2
+        }
+      ],
+      "samplers": [
+        {
+          "name": "smp_base",
+          "slot": 0
+        }
+      ],
+      "usedConstants": [
+        "fog_color"
+      ]
+    },
+    "model_def_lplanes_0.vs": {
+      "stage": "vs",
+      "sha256": "8fd58ef10e5a6fafb81256b0655ef0bf75707b93174d86483c9e35d231343dc9",
+      "sourceCRC": "4a93ecbc",
+      "payloadCRC": "e1c77cff",
+      "bytes": 2372,
+      "textures": [],
+      "samplers": [],
+      "usedConstants": [
+        "m_WVP",
+        "m_WV",
+        "m_taa_jitter"
+      ]
+    },
+    "base_lplanes.ps": {
+      "stage": "ps",
+      "sha256": "4201f4d545fd2f7a041203f05eeb6b29ab2b9974983891d57d2d17653ed1067a",
+      "sourceCRC": "7c0e9936",
+      "payloadCRC": "c75728e7",
+      "bytes": 716,
+      "textures": [
+        {
+          "name": "s_base",
+          "dim": "2d",
+          "slot": 0,
+          "distinctAssetNames": 4
+        }
+      ],
+      "samplers": [
+        {
+          "name": "smp_base",
+          "slot": 0
+        }
+      ],
+      "usedConstants": []
+    },
+    "model_env_lq_0.vs": {
+      "stage": "vs",
+      "sha256": "236b1880b155310b637aa25873a8ed9380f3055e2dd7dd7803897b2a820d9913",
+      "sourceCRC": "ead55b9b",
+      "payloadCRC": "25c68861",
+      "bytes": 4628,
+      "textures": [],
+      "samplers": [],
+      "usedConstants": [
+        "m_WVP",
+        "m_W",
+        "L_material",
+        "m_taa_jitter",
+        "fog_plane",
+        "L_ambient",
+        "L_sun_color",
+        "L_sun_dir_w",
+        "L_hemi_color",
+        "eye_position"
+      ]
+    },
+    "model_env_lq.ps": {
+      "stage": "ps",
+      "sha256": "4f527dc276324e5edb80513ca72228aa041b96dadd73148fb04ff31a23c117f0",
+      "sourceCRC": "31ea48ce",
+      "payloadCRC": "de927689",
+      "bytes": 2884,
+      "textures": [
+        {
+          "name": "s_base",
+          "dim": "2d",
+          "slot": 0,
+          "distinctAssetNames": 5
+        },
+        {
+          "name": "s_env",
+          "dim": "cube",
+          "slot": 1,
+          "distinctAssetNames": 2
+        }
+      ],
+      "samplers": [
+        {
+          "name": "smp_rtlinear",
+          "slot": 0
+        },
+        {
+          "name": "smp_base",
+          "slot": 1
+        }
+      ],
+      "usedConstants": [
+        "fog_color"
+      ]
+    },
+    "model_def_lq_0.vs": {
+      "stage": "vs",
+      "sha256": "557f92f3c79044fbdf7c2d64dab76549ed464c06b516bb74a7fa41123265685c",
+      "sourceCRC": "3c10b2b5",
+      "payloadCRC": "22d87a27",
+      "bytes": 4448,
+      "textures": [],
+      "samplers": [],
+      "usedConstants": [
+        "m_WVP",
+        "m_W",
+        "L_material",
+        "m_taa_jitter",
+        "fog_plane",
+        "L_ambient",
+        "L_sun_color",
+        "L_sun_dir_w",
+        "L_hemi_color"
+      ]
+    },
+    "model_def_lq.ps": {
+      "stage": "ps",
+      "sha256": "858508785cd97549eee5c6bf61219fde6beedda5d0abb5dc448f7eed78b613ea",
+      "sourceCRC": "0c17c26b",
+      "payloadCRC": "1d28c032",
+      "bytes": 2624,
+      "textures": [
+        {
+          "name": "s_base",
+          "dim": "2d",
+          "slot": 0,
+          "distinctAssetNames": 1
+        }
+      ],
+      "samplers": [
+        {
+          "name": "smp_base",
+          "slot": 0
+        }
+      ],
+      "usedConstants": [
+        "fog_color"
+      ]
+    },
+    "model_def_lplanes_1.vs": {
+      "stage": "vs",
+      "sha256": "7c7cd302fcab5ce5e28fc543d119bb0b2f2a3a63a454718af97789b194bc063d",
+      "sourceCRC": "744e2106",
+      "payloadCRC": "83afa22c",
+      "bytes": 2972,
+      "textures": [],
+      "samplers": [],
+      "usedConstants": [
+        "m_WVP",
+        "m_WV",
+        "m_taa_jitter",
+        "sbones_array[384]"
+      ]
+    },
+    "models_collimsight.ps": {
+      "stage": "ps",
+      "sha256": "4c826faa5d2ebfea0432c87f883949fd59828c0127d26f3ae0d918d9c1c9493f",
+      "sourceCRC": "203347b5",
+      "payloadCRC": "ed2c5141",
+      "bytes": 2808,
+      "textures": [
+        {
+          "name": "s_base",
+          "dim": "2d",
+          "slot": 0,
+          "distinctAssetNames": 1
+        }
+      ],
+      "samplers": [
+        {
+          "name": "smp_base",
+          "slot": 0
+        }
+      ],
+      "usedConstants": [
+        "m_affects",
+        "timers"
+      ]
+    },
+    "3dss_reticle_0.vs": {
+      "stage": "vs",
+      "sha256": "3f76eddabf9620cd18a4af7e2bfc66ea85f5ccf15f962ff89336c202704a8b52",
+      "sourceCRC": "28a3fc33",
+      "payloadCRC": "68fe610e",
+      "bytes": 3108,
+      "textures": [],
+      "samplers": [],
+      "usedConstants": [
+        "m_WVP",
+        "m_WV",
+        "m_W"
+      ]
+    },
+    "3dss_reticle.ps": {
+      "stage": "ps",
+      "sha256": "bcf4534213d970ed18ab260de1e385c1f09367f299db47d8b5353d6eb55f58ab",
+      "sourceCRC": "07a1f7cd",
+      "payloadCRC": "283c51ab",
+      "bytes": 87008,
+      "textures": [
+        {
+          "name": "s_base",
+          "dim": "2d",
+          "slot": 0,
+          "distinctAssetNames": 1
+        },
+        {
+          "name": "s_position",
+          "dim": "2d",
+          "slot": 1
+        },
+        {
+          "name": "s_tonemap",
+          "dim": "2d",
+          "slot": 2
+        },
+        {
+          "name": "s_blur_2",
+          "dim": "2d",
+          "slot": 3
+        },
+        {
+          "name": "s_heat",
+          "dim": "2d",
+          "slot": 4
+        },
+        {
+          "name": "s_prev_frame",
+          "dim": "2d",
+          "slot": 5
+        },
+        {
+          "name": "s_main_scene",
+          "dim": "2d",
+          "slot": 6
+        },
+        {
+          "name": "s_inside",
+          "dim": "2d",
+          "slot": 7,
+          "distinctAssetNames": 1
+        },
+        {
+          "name": "s_dirt",
+          "dim": "2d",
+          "slot": 8,
+          "distinctAssetNames": 1
+        },
+        {
+          "name": "s_heat_map",
+          "dim": "2d",
+          "slot": 9,
+          "distinctAssetNames": 1
+        }
+      ],
+      "samplers": [
+        {
+          "name": "smp_nofilter",
+          "slot": 0
+        },
+        {
+          "name": "smp_rtlinear",
+          "slot": 1
+        },
+        {
+          "name": "smp_base",
+          "slot": 2
+        }
+      ],
+      "usedConstants": [
+        "pip_lens_clamp_rect",
+        "m_hud_params",
+        "s3ds_param_1",
+        "s3ds_param_2",
+        "s3ds_param_3",
+        "s3ds_param_4",
+        "s3ds_pip_params",
+        "mark_number",
+        "mark_color",
+        "L_material",
+        "timers",
+        "fog_params",
+        "fog_color",
+        "L_ambient",
+        "L_sun_color",
+        "L_sun_dir_w",
+        "L_hemi_color",
+        "eye_position",
+        "screen_res",
+        "render_res",
+        "ogse_c_screen"
+      ]
+    },
+    "deffer_model_flat_0.vs": {
+      "stage": "vs",
+      "sha256": "4026a9361474e58bdba82b04d88e08330e73c858a04c4553feb388c159e55b99",
+      "sourceCRC": "e2a8872e",
+      "payloadCRC": "19956acb",
+      "bytes": 2656,
+      "textures": [],
+      "samplers": [],
+      "usedConstants": [
+        "m_WVP",
+        "m_WV",
+        "m_W",
+        "m_WVP_old",
+        "hemi_cube_pos_faces",
+        "hemi_cube_neg_faces",
+        "m_taa_jitter"
+      ]
+    },
+    "accum_emissivel.ps": {
+      "stage": "ps",
+      "sha256": "74388a3fd649bf710f698c70f3611af19936df2630e0998977624be653f83c18",
+      "sourceCRC": "8473c693",
+      "payloadCRC": "9bb3e441",
+      "bytes": 1088,
+      "textures": [
+        {
+          "name": "s_base",
+          "dim": "2d",
+          "slot": 0,
+          "distinctAssetNames": 5
+        }
+      ],
+      "samplers": [
+        {
+          "name": "smp_base",
+          "slot": 0
+        }
+      ],
+      "usedConstants": [
+        "m_affects"
+      ]
+    },
+    "deffer_model_flat_1.vs": {
+      "stage": "vs",
+      "sha256": "45686f8cfa881a1cf6a7f21b2ad9abd1aef30091d4b3f153a91a8467c893368c",
+      "sourceCRC": "f8e1b7cd",
+      "payloadCRC": "43bc92d7",
+      "bytes": 3396,
+      "textures": [],
+      "samplers": [],
+      "usedConstants": [
+        "m_WVP",
+        "m_WV",
+        "m_W",
+        "m_WVP_old",
+        "hemi_cube_pos_faces",
+        "hemi_cube_neg_faces",
+        "m_taa_jitter",
+        "sbones_array[384]",
+        "sbones_array_old[384]"
+      ]
+    },
+    "accum_lamp.ps": {
+      "stage": "ps",
+      "sha256": "9b9e40b1f60efc8c15a8d3b5382240d87b390659da5adf29e053883f11c76f2b",
+      "sourceCRC": "2435e41d",
+      "payloadCRC": "7d3cf7b0",
+      "bytes": 916,
+      "textures": [
+        {
+          "name": "s_base",
+          "dim": "2d",
+          "slot": 0,
+          "distinctAssetNames": 3
+        }
+      ],
+      "samplers": [
+        {
+          "name": "smp_base",
+          "slot": 0
+        }
+      ],
+      "usedConstants": []
+    },
+    "lmapE.vs": {
+      "stage": "vs",
+      "sha256": "53a124f3e0498864fd1bd4f4fdfded5f110e2c150762ba3fa6adc7dea5289d7d",
+      "sourceCRC": "dc3ccff8",
+      "payloadCRC": "0ac05649",
+      "bytes": 4436,
+      "textures": [],
+      "samplers": [],
+      "usedConstants": [
+        "m_taa_jitter",
+        "m_VP",
+        "fog_plane",
+        "L_sun_color",
+        "L_sun_dir_w",
+        "L_hemi_color",
+        "eye_position"
+      ]
+    },
+    "lmapE.ps": {
+      "stage": "ps",
+      "sha256": "91a75bca32fe6a0c5a5b3727be3af5a4551a592175042ad343c6f239e2e2dbe7",
+      "sourceCRC": "10f483dc",
+      "payloadCRC": "35e79ddc",
+      "bytes": 3332,
+      "textures": [
+        {
+          "name": "s_base",
+          "dim": "2d",
+          "slot": 0,
+          "distinctAssetNames": 1
+        },
+        {
+          "name": "s_hemi",
+          "dim": "2d",
+          "slot": 1,
+          "distinctAssetNames": 1
+        },
+        {
+          "name": "s_lmap",
+          "dim": "2d",
+          "slot": 2,
+          "distinctAssetNames": 1
+        },
+        {
+          "name": "s_env",
+          "dim": "cube",
+          "slot": 3
+        }
+      ],
+      "samplers": [
+        {
+          "name": "smp_rtlinear",
+          "slot": 0
+        },
+        {
+          "name": "smp_base",
+          "slot": 1
+        }
+      ],
+      "usedConstants": [
+        "fog_color",
+        "L_ambient"
+      ]
+    },
+    "model_env_lq_1.vs": {
+      "stage": "vs",
+      "sha256": "68b9b9612e8f5386b4cec8411bc58b6ae6845eabfb2b821091f6f04019617659",
+      "sourceCRC": "348426a9",
+      "payloadCRC": "49172ad9",
+      "bytes": 5228,
+      "textures": [],
+      "samplers": [],
+      "usedConstants": [
+        "m_WVP",
+        "m_W",
+        "L_material",
+        "m_taa_jitter",
+        "fog_plane",
+        "L_ambient",
+        "L_sun_color",
+        "L_sun_dir_w",
+        "L_hemi_color",
+        "eye_position",
+        "sbones_array[384]"
+      ]
+    },
+    "model_distort4glass_0.vs": {
+      "stage": "vs",
+      "sha256": "b64091d90e2550424a23a984e4113bf9e15825ec9ade5dbb70b833162e9e1dab",
+      "sourceCRC": "3bec64a4",
+      "payloadCRC": "e7a3497e",
+      "bytes": 4060,
+      "textures": [],
+      "samplers": [],
+      "usedConstants": [
+        "m_WVP",
+        "m_WV",
+        "m_taa_jitter",
+        "fog_plane"
+      ]
+    },
+    "particle_distort.ps": {
+      "stage": "ps",
+      "sha256": "76d3517be65c16c6b964a884286ed67314a81c997064172dd0c084876dd0359d",
+      "sourceCRC": "527228b0",
+      "payloadCRC": "a3d0da8d",
+      "bytes": 896,
+      "textures": [
+        {
+          "name": "s_distort",
+          "dim": "2d",
+          "slot": 0,
+          "distinctAssetNames": 1
+        }
+      ],
+      "samplers": [
+        {
+          "name": "smp_linear",
+          "slot": 0
+        }
+      ],
+      "usedConstants": []
+    },
+    "model_distort4glass_1.vs": {
+      "stage": "vs",
+      "sha256": "b9b13800f1d07a4c2b0f92ce56febd60f8e2ce64193ad9178596ec3f08e127c7",
+      "sourceCRC": "66364382",
+      "payloadCRC": "c868ad9d",
+      "bytes": 4660,
+      "textures": [],
+      "samplers": [],
+      "usedConstants": [
+        "m_WVP",
+        "m_WV",
+        "m_taa_jitter",
+        "fog_plane",
+        "sbones_array[384]"
+      ]
+    }
+  },
+  "families": [
+    {
+      "vs": "3dss_reticle_0.vs",
+      "ps": "3dss_reticle.ps",
+      "graph": "distort",
+      "stock": 14,
+      "moving": 15,
+      "sources": [
+        "asset",
+        "$user$position",
+        "$user$tonemap",
+        "$user$blur_2",
+        "$user$heat",
+        "$user$generic_combine_scope",
+        "$user$generic0",
+        "asset",
+        "asset",
+        "asset"
+      ]
+    },
+    {
+      "vs": "deffer_model_flat_0.vs",
+      "ps": "accum_emissivel.ps",
+      "graph": "emissive",
+      "stock": 25,
+      "moving": 24,
+      "sources": [
+        "asset"
+      ]
+    },
+    {
+      "vs": "deffer_model_flat_0.vs",
+      "ps": "accum_lamp.ps",
+      "graph": "emissive",
+      "stock": 39,
+      "moving": 40,
+      "sources": [
+        "asset"
+      ]
+    },
+    {
+      "vs": "deffer_model_flat_1.vs",
+      "ps": "accum_emissivel.ps",
+      "graph": "emissive",
+      "stock": 12,
+      "moving": 12,
+      "sources": [
+        "asset"
+      ]
+    },
+    {
+      "vs": "deffer_model_flat_1.vs",
+      "ps": "accum_lamp.ps",
+      "graph": "emissive",
+      "stock": 11,
+      "moving": 17,
+      "sources": [
+        "asset"
+      ]
+    },
+    {
+      "vs": "lmapE.vs",
+      "ps": "lmapE.ps",
+      "graph": "sorted",
+      "stock": 13,
+      "moving": 8,
+      "sources": [
+        "asset",
+        "asset",
+        "asset",
+        "$user$env_s0"
+      ]
+    },
+    {
+      "vs": "model_def_lplanes_0.vs",
+      "ps": "base_lplanes.ps",
+      "graph": "sorted",
+      "stock": 84,
+      "moving": 86,
+      "sources": [
+        "asset"
+      ]
+    },
+    {
+      "vs": "model_def_lplanes_1.vs",
+      "ps": "models_collimsight.ps",
+      "graph": "sorted",
+      "stock": 12,
+      "moving": 12,
+      "sources": [
+        "asset"
+      ]
+    },
+    {
+      "vs": "model_def_lq_0.vs",
+      "ps": "model_def_lq.ps",
+      "graph": "sorted",
+      "stock": 12,
+      "moving": 12,
+      "sources": [
+        "asset"
+      ]
+    },
+    {
+      "vs": "model_distort4glass_0.vs",
+      "ps": "particle_distort.ps",
+      "graph": "distort",
+      "stock": 2,
+      "moving": 3,
+      "sources": [
+        "asset"
+      ]
+    },
+    {
+      "vs": "model_distort4glass_1.vs",
+      "ps": "particle_distort.ps",
+      "graph": "distort",
+      "stock": 2,
+      "moving": 3,
+      "sources": [
+        "asset"
+      ]
+    },
+    {
+      "vs": "model_env_lq_0.vs",
+      "ps": "model_env_lq.ps",
+      "graph": "sorted",
+      "stock": 53,
+      "moving": 55,
+      "sources": [
+        "asset",
+        "asset"
+      ]
+    },
+    {
+      "vs": "model_env_lq_1.vs",
+      "ps": "model_env_lq.ps",
+      "graph": "sorted",
+      "stock": 2,
+      "moving": 3,
+      "sources": [
+        "asset",
+        "asset"
+      ]
+    },
+    {
+      "vs": "vert.vs",
+      "ps": "vert.ps",
+      "graph": "stat",
+      "stock": 104,
+      "moving": 104,
+      "sources": [
+        "asset"
+      ]
+    },
+    {
+      "vs": "water_regular.vs",
+      "ps": "water_regular.ps",
+      "graph": "stat",
+      "stock": 35,
+      "moving": 38,
+      "sources": [
+        "asset",
+        "$user$position",
+        "$user$accum",
+        "$user$generic_temp",
+        "$user$sky0",
+        "$user$sky1",
+        "asset",
+        "asset",
+        "asset",
+        "asset"
+      ]
+    }
+  ]
+}

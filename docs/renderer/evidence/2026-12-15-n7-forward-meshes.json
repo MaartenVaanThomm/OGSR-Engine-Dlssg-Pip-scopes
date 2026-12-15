@@ -1,0 +1,1592 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "observer": "DeepSeek V4.1 Flash (OpenCode Go)",
+  "date": "2026-12-15",
+  "engine": "0256137b6",
+  "observerSHA256": "7b2e0bab56b5929d4d4e8cbcc3e9f1338cd09152d7654249b361391e05eaba79",
+  "exeSHA256": "2d45532244534b5d55e0b1f302cc3d72d3a335aee225adb4bda159debc57d4c8",
+  "reference": "2026-12-15-n7-forward-inputs.json",
+  "method": [
+    "Read live pass-0 graphs before native commit. Priority-one static groups ordered by SSA and reference order, sorted back to front, distortion by group and entry, emissive front to back.",
+    "For stock sampled views merge the nonparticle ordinals with the actual particle ordinals in sorted and distortion lists. Compare counts with R4. Each emissive list is counted once here. R4 replays it twice.",
+    "Static catalog identity and normal geometry range checked. Model CPU replicas, selected ranges, ROS presence and rigid or one-weight skinning checked. These are CPU candidates. Neither actual native submission nor R4 draw-by-draw identity is established.",
+    "Compare all 227 baseline files with the instrumented build. For phase 1 compare a multiset of contiguous groups by blend and image with exact within-group draw inputs excluding ordinal. Check phase 2 and 3 verbatim. Check each receipt against its own log including ordinals.",
+    "Observer runs at the union of stock and moving sample plays when present. Only sampled views have particle receipts and merged-ordinal checks. Extra observations are listed separately in the allObserved summaries.",
+    "Moving baseline predates native distortion. The 15 new masks are counted as differences. Compare all four RGBA16F channels at each pixel with an independent distortion prediction for each route."
+  ],
+  "familyColumns": [
+    "list",
+    "type",
+    "vs",
+    "ps",
+    "selection",
+    "stageCount",
+    "geometry",
+    "count"
+  ],
+  "sampledStock": {
+    "total": 148,
+    "lists": {
+      "distort": 7,
+      "emissive": 25,
+      "sorted": 62,
+      "stat": 54
+    },
+    "locations": {
+      "full": 109,
+      "prog": 39
+    },
+    "pixelShaders": {
+      "3dss_reticle": 5,
+      "accum_emissivel": 11,
+      "accum_lamp": 14,
+      "base_lplanes": 31,
+      "lmapE": 1,
+      "model_def_lq": 4,
+      "model_env_lq": 22,
+      "models_collimsight": 4,
+      "particle_distort": 2,
+      "vert": 40,
+      "water_regular": 14
+    },
+    "layouts": {
+      "32:pos0:f3@0,nrm0:c4u8@12,tan0:c4u8@16,bin0:c4u8@20,col0:c4u8@24,tex0:s2@28": 54,
+      "32:pos0:f3@0,nrm0:c4u8@12,tan0:c4u8@16,bin0:c4u8@20,tex0:s2@24,tex1:s2@28": 1
+    },
+    "levelMeshes": 55,
+    "rigid": 80,
+    "oneInfluence": 13,
+    "uniqueBaseImagesByShader": {
+      "lmapE": [
+        153
+      ],
+      "vert": [
+        37,
+        38
+      ],
+      "water_regular": [
+        339
+      ]
+    },
+    "families": [
+      [
+        "distort",
+        5,
+        "3dss_reticle_0",
+        "3dss_reticle",
+        "full",
+        10,
+        "rigid",
+        5
+      ],
+      [
+        "distort",
+        5,
+        "model_distort4glass_0",
+        "particle_distort",
+        "full",
+        1,
+        "rigid",
+        1
+      ],
+      [
+        "distort",
+        5,
+        "model_distort4glass_1",
+        "particle_distort",
+        "full",
+        1,
+        "1W",
+        1
+      ],
+      [
+        "emissive",
+        4,
+        "deffer_model_flat_0",
+        "accum_lamp",
+        "prog",
+        1,
+        "rigid",
+        11
+      ],
+      [
+        "emissive",
+        5,
+        "deffer_model_flat_0",
+        "accum_emissivel",
+        "full",
+        1,
+        "rigid",
+        7
+      ],
+      [
+        "emissive",
+        5,
+        "deffer_model_flat_1",
+        "accum_emissivel",
+        "full",
+        1,
+        "1W",
+        4
+      ],
+      [
+        "emissive",
+        5,
+        "deffer_model_flat_1",
+        "accum_lamp",
+        "full",
+        1,
+        "1W",
+        3
+      ],
+      [
+        "sorted",
+        2,
+        "lmapE",
+        "lmapE",
+        "prog",
+        4,
+        "level",
+        1
+      ],
+      [
+        "sorted",
+        4,
+        "model_def_lq_0",
+        "model_def_lq",
+        "prog",
+        1,
+        "rigid",
+        4
+      ],
+      [
+        "sorted",
+        4,
+        "model_env_lq_0",
+        "model_env_lq",
+        "prog",
+        2,
+        "rigid",
+        16
+      ],
+      [
+        "sorted",
+        5,
+        "model_def_lplanes_0",
+        "base_lplanes",
+        "full",
+        1,
+        "rigid",
+        31
+      ],
+      [
+        "sorted",
+        5,
+        "model_def_lplanes_1",
+        "models_collimsight",
+        "full",
+        1,
+        "1W",
+        4
+      ],
+      [
+        "sorted",
+        5,
+        "model_env_lq_0",
+        "model_env_lq",
+        "full",
+        2,
+        "rigid",
+        5
+      ],
+      [
+        "sorted",
+        5,
+        "model_env_lq_1",
+        "model_env_lq",
+        "full",
+        2,
+        "1W",
+        1
+      ],
+      [
+        "stat",
+        0,
+        "vert",
+        "vert",
+        "full",
+        1,
+        "level",
+        40
+      ],
+      [
+        "stat",
+        0,
+        "water_regular",
+        "water_regular",
+        "full",
+        10,
+        "level",
+        7
+      ],
+      [
+        "stat",
+        2,
+        "water_regular",
+        "water_regular",
+        "prog",
+        10,
+        "level",
+        7
+      ]
+    ]
+  },
+  "allObservedStock": {
+    "total": 420,
+    "lists": {
+      "distort": 18,
+      "emissive": 87,
+      "sorted": 176,
+      "stat": 139
+    },
+    "locations": {
+      "full": 303,
+      "prog": 117
+    },
+    "pixelShaders": {
+      "3dss_reticle": 14,
+      "accum_emissivel": 37,
+      "accum_lamp": 50,
+      "base_lplanes": 84,
+      "lmapE": 13,
+      "model_def_lq": 12,
+      "model_env_lq": 55,
+      "models_collimsight": 12,
+      "particle_distort": 4,
+      "vert": 104,
+      "water_regular": 35
+    },
+    "layouts": {
+      "32:pos0:f3@0,nrm0:c4u8@12,tan0:c4u8@16,bin0:c4u8@20,col0:c4u8@24,tex0:s2@28": 139,
+      "32:pos0:f3@0,nrm0:c4u8@12,tan0:c4u8@16,bin0:c4u8@20,tex0:s2@24,tex1:s2@28": 13
+    },
+    "levelMeshes": 152,
+    "rigid": 229,
+    "oneInfluence": 39,
+    "uniqueBaseImagesByShader": {
+      "lmapE": [
+        153
+      ],
+      "vert": [
+        37,
+        38
+      ],
+      "water_regular": [
+        339
+      ]
+    },
+    "families": [
+      [
+        "distort",
+        5,
+        "3dss_reticle_0",
+        "3dss_reticle",
+        "full",
+        10,
+        "rigid",
+        14
+      ],
+      [
+        "distort",
+        5,
+        "model_distort4glass_0",
+        "particle_distort",
+        "full",
+        1,
+        "rigid",
+        2
+      ],
+      [
+        "distort",
+        5,
+        "model_distort4glass_1",
+        "particle_distort",
+        "full",
+        1,
+        "1W",
+        2
+      ],
+      [
+        "emissive",
+        4,
+        "deffer_model_flat_0",
+        "accum_emissivel",
+        "prog",
+        1,
+        "rigid",
+        3
+      ],
+      [
+        "emissive",
+        4,
+        "deffer_model_flat_0",
+        "accum_lamp",
+        "prog",
+        1,
+        "rigid",
+        39
+      ],
+      [
+        "emissive",
+        5,
+        "deffer_model_flat_0",
+        "accum_emissivel",
+        "full",
+        1,
+        "rigid",
+        22
+      ],
+      [
+        "emissive",
+        5,
+        "deffer_model_flat_1",
+        "accum_emissivel",
+        "full",
+        1,
+        "1W",
+        12
+      ],
+      [
+        "emissive",
+        5,
+        "deffer_model_flat_1",
+        "accum_lamp",
+        "full",
+        1,
+        "1W",
+        11
+      ],
+      [
+        "sorted",
+        0,
+        "lmapE",
+        "lmapE",
+        "full",
+        4,
+        "level",
+        6
+      ],
+      [
+        "sorted",
+        2,
+        "lmapE",
+        "lmapE",
+        "prog",
+        4,
+        "level",
+        7
+      ],
+      [
+        "sorted",
+        4,
+        "model_def_lq_0",
+        "model_def_lq",
+        "prog",
+        1,
+        "rigid",
+        12
+      ],
+      [
+        "sorted",
+        4,
+        "model_env_lq_0",
+        "model_env_lq",
+        "prog",
+        2,
+        "rigid",
+        40
+      ],
+      [
+        "sorted",
+        5,
+        "model_def_lplanes_0",
+        "base_lplanes",
+        "full",
+        1,
+        "rigid",
+        84
+      ],
+      [
+        "sorted",
+        5,
+        "model_def_lplanes_1",
+        "models_collimsight",
+        "full",
+        1,
+        "1W",
+        12
+      ],
+      [
+        "sorted",
+        5,
+        "model_env_lq_0",
+        "model_env_lq",
+        "full",
+        2,
+        "rigid",
+        13
+      ],
+      [
+        "sorted",
+        5,
+        "model_env_lq_1",
+        "model_env_lq",
+        "full",
+        2,
+        "1W",
+        2
+      ],
+      [
+        "stat",
+        0,
+        "vert",
+        "vert",
+        "full",
+        1,
+        "level",
+        104
+      ],
+      [
+        "stat",
+        0,
+        "water_regular",
+        "water_regular",
+        "full",
+        10,
+        "level",
+        19
+      ],
+      [
+        "stat",
+        2,
+        "water_regular",
+        "water_regular",
+        "prog",
+        10,
+        "level",
+        16
+      ]
+    ]
+  },
+  "stockViews": {
+    "80/main": {
+      "stat": 11,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 7
+    },
+    "250/pip": {
+      "stat": 5,
+      "sorted": 4,
+      "distort": 0,
+      "emissive": 0
+    },
+    "250/main": {
+      "stat": 11,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 7
+    },
+    "251/pip": {
+      "stat": 5,
+      "sorted": 4,
+      "distort": 0,
+      "emissive": 0
+    },
+    "251/main": {
+      "stat": 11,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 7
+    },
+    "439/main": {
+      "stat": 11,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 7
+    },
+    "441/main": {
+      "stat": 11,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 7
+    },
+    "489/main": {
+      "stat": 11,
+      "sorted": 14,
+      "distort": 1,
+      "emissive": 8
+    },
+    "490/main": {
+      "stat": 11,
+      "sorted": 14,
+      "distort": 1,
+      "emissive": 8
+    },
+    "710/main": {
+      "stat": 10,
+      "sorted": 15,
+      "distort": 1,
+      "emissive": 9
+    },
+    "712/main": {
+      "stat": 10,
+      "sorted": 15,
+      "distort": 1,
+      "emissive": 8
+    },
+    "759/main": {
+      "stat": 10,
+      "sorted": 15,
+      "distort": 1,
+      "emissive": 10
+    },
+    "760/main": {
+      "stat": 10,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 5
+    },
+    "800/main": {
+      "stat": 10,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 4
+    },
+    "1769/main": {
+      "stat": 1,
+      "sorted": 2,
+      "distort": 3,
+      "emissive": 0
+    },
+    "1775/main": {
+      "stat": 1,
+      "sorted": 2,
+      "distort": 3,
+      "emissive": 0
+    }
+  },
+  "stockRouteSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "stockFiles": 227,
+  "stockChanges": [
+    "f250/main.bloom_input.raw",
+    "f250/main.particles",
+    "f250/main.scene.raw",
+    "f250/main.transparent.raw",
+    "f250/pip.bloom_input.raw",
+    "f250/pip.particles",
+    "f250/pip.scene.raw",
+    "f250/pip.transparent.raw",
+    "f251/main.bloom_input.raw",
+    "f251/main.color.raw",
+    "f251/main.particles",
+    "f251/main.scene.raw",
+    "f251/main.transparent.raw",
+    "f251/pip.bloom_input.raw",
+    "f251/pip.particles",
+    "f251/pip.scene.raw",
+    "f251/pip.transparent.raw",
+    "f80/main.bloom_input.raw",
+    "f80/main.particles",
+    "f80/main.scene.raw",
+    "f80/main.transparent.raw",
+    "f800/main.particles"
+  ],
+  "stockComparison": [
+    {
+      "play": 80,
+      "view": "main",
+      "groupOrderChanged": true,
+      "transparent": {
+        "changed": 6,
+        "peakDelta": 1.52587890625e-05
+      },
+      "bloom_input": {
+        "changed": 6,
+        "peakDelta": 1.52587890625e-05
+      },
+      "scene": {
+        "changed": 6,
+        "peakDelta": 1.52587890625e-05
+      },
+      "color": {
+        "changed": 0,
+        "peakDelta": 0.0
+      }
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "groupOrderChanged": true,
+      "transparent": {
+        "changed": 70,
+        "peakDelta": 0.000244140625
+      },
+      "bloom_input": {
+        "changed": 74,
+        "peakDelta": 0.000244140625
+      },
+      "scene": {
+        "changed": 74,
+        "peakDelta": 0.000244140625
+      },
+      "color": {
+        "changed": 0,
+        "peakDelta": 0.0
+      }
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "groupOrderChanged": true,
+      "transparent": {
+        "changed": 15,
+        "peakDelta": 0.0001220703125
+      },
+      "bloom_input": {
+        "changed": 15,
+        "peakDelta": 0.0001220703125
+      },
+      "scene": {
+        "changed": 15,
+        "peakDelta": 0.0001220703125
+      },
+      "color": {
+        "changed": 0,
+        "peakDelta": 0.0
+      }
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "groupOrderChanged": true,
+      "transparent": {
+        "changed": 64,
+        "peakDelta": 0.000244140625
+      },
+      "bloom_input": {
+        "changed": 71,
+        "peakDelta": 0.000244140625
+      },
+      "scene": {
+        "changed": 71,
+        "peakDelta": 0.000244140625
+      },
+      "color": {
+        "changed": 0,
+        "peakDelta": 0.0
+      }
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "groupOrderChanged": true,
+      "transparent": {
+        "changed": 12,
+        "peakDelta": 0.0001220703125
+      },
+      "bloom_input": {
+        "changed": 11,
+        "peakDelta": 0.0001220703125
+      },
+      "scene": {
+        "changed": 11,
+        "peakDelta": 0.0001220703125
+      },
+      "color": {
+        "changed": 1,
+        "peakDelta": 1.0
+      }
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "groupOrderChanged": true,
+      "transparent": {
+        "changed": 0,
+        "peakDelta": 0.0
+      },
+      "bloom_input": {
+        "changed": 0,
+        "peakDelta": 0.0
+      },
+      "scene": {
+        "changed": 0,
+        "peakDelta": 0.0
+      },
+      "color": {
+        "changed": 0,
+        "peakDelta": 0.0
+      }
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "groupOrderChanged": false,
+      "transparent": {
+        "changed": 0,
+        "peakDelta": 0.0
+      },
+      "bloom_input": {
+        "changed": 0,
+        "peakDelta": 0.0
+      },
+      "scene": {
+        "changed": 0,
+        "peakDelta": 0.0
+      },
+      "color": {
+        "changed": 0,
+        "peakDelta": 0.0
+      }
+    }
+  ],
+  "parityClaimed": false,
+  "stockTimeSeconds": 161.1609669,
+  "movingTimeSeconds": 177.7762704,
+  "movingBaseline": "4abf264b0",
+  "movingRouteSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+  "movingFiles": 491,
+  "movingVsPreDistortion": {
+    "distort.raw": 15,
+    "bloom_input.raw": 13,
+    "color.raw": 13,
+    "particles": 13,
+    "scene.raw": 13,
+    "transparent.raw": 13
+  },
+  "movingViews": {
+    "80/main": {
+      "stat": 11,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 7
+    },
+    "250/pip": {
+      "stat": 5,
+      "sorted": 4,
+      "distort": 0,
+      "emissive": 0
+    },
+    "250/main": {
+      "stat": 11,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 7
+    },
+    "251/pip": {
+      "stat": 5,
+      "sorted": 4,
+      "distort": 0,
+      "emissive": 0
+    },
+    "251/main": {
+      "stat": 11,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 7
+    },
+    "439/main": {
+      "stat": 11,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 7
+    },
+    "441/main": {
+      "stat": 11,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 7
+    },
+    "489/main": {
+      "stat": 12,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 9
+    },
+    "490/main": {
+      "stat": 12,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 10
+    },
+    "710/main": {
+      "stat": 10,
+      "sorted": 15,
+      "distort": 1,
+      "emissive": 9
+    },
+    "712/main": {
+      "stat": 10,
+      "sorted": 15,
+      "distort": 1,
+      "emissive": 8
+    },
+    "759/main": {
+      "stat": 10,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 7
+    },
+    "760/main": {
+      "stat": 10,
+      "sorted": 13,
+      "distort": 1,
+      "emissive": 7
+    },
+    "800/main": {
+      "stat": 10,
+      "sorted": 15,
+      "distort": 1,
+      "emissive": 8
+    },
+    "1769/main": {
+      "stat": 1,
+      "sorted": 2,
+      "distort": 3,
+      "emissive": 0
+    },
+    "1775/main": {
+      "stat": 1,
+      "sorted": 2,
+      "distort": 3,
+      "emissive": 0
+    },
+    "2500/main": {
+      "stat": 1,
+      "sorted": 2,
+      "distort": 3,
+      "emissive": 0
+    }
+  },
+  "sampledMoving": {
+    "total": 392,
+    "lists": {
+      "distort": 17,
+      "emissive": 85,
+      "sorted": 159,
+      "stat": 131
+    },
+    "locations": {
+      "full": 289,
+      "prog": 103
+    },
+    "pixelShaders": {
+      "3dss_reticle": 13,
+      "accum_emissivel": 33,
+      "accum_lamp": 52,
+      "base_lplanes": 79,
+      "lmapE": 6,
+      "model_def_lq": 11,
+      "model_env_lq": 52,
+      "models_collimsight": 11,
+      "particle_distort": 4,
+      "vert": 96,
+      "water_regular": 35
+    },
+    "layouts": {
+      "32:pos0:f3@0,nrm0:c4u8@12,tan0:c4u8@16,bin0:c4u8@20,col0:c4u8@24,tex0:s2@28": 131,
+      "32:pos0:f3@0,nrm0:c4u8@12,tan0:c4u8@16,bin0:c4u8@20,tex0:s2@24,tex1:s2@28": 6
+    },
+    "levelMeshes": 137,
+    "rigid": 214,
+    "oneInfluence": 41,
+    "uniqueBaseImagesByShader": {
+      "lmapE": [
+        153
+      ],
+      "vert": [
+        37,
+        38
+      ],
+      "water_regular": [
+        339
+      ]
+    },
+    "families": [
+      [
+        "distort",
+        5,
+        "3dss_reticle_0",
+        "3dss_reticle",
+        "full",
+        10,
+        "rigid",
+        13
+      ],
+      [
+        "distort",
+        5,
+        "model_distort4glass_0",
+        "particle_distort",
+        "full",
+        1,
+        "rigid",
+        2
+      ],
+      [
+        "distort",
+        5,
+        "model_distort4glass_1",
+        "particle_distort",
+        "full",
+        1,
+        "1W",
+        2
+      ],
+      [
+        "emissive",
+        4,
+        "deffer_model_flat_0",
+        "accum_emissivel",
+        "prog",
+        1,
+        "rigid",
+        1
+      ],
+      [
+        "emissive",
+        4,
+        "deffer_model_flat_0",
+        "accum_lamp",
+        "prog",
+        1,
+        "rigid",
+        37
+      ],
+      [
+        "emissive",
+        5,
+        "deffer_model_flat_0",
+        "accum_emissivel",
+        "full",
+        1,
+        "rigid",
+        21
+      ],
+      [
+        "emissive",
+        5,
+        "deffer_model_flat_1",
+        "accum_emissivel",
+        "full",
+        1,
+        "1W",
+        11
+      ],
+      [
+        "emissive",
+        5,
+        "deffer_model_flat_1",
+        "accum_lamp",
+        "full",
+        1,
+        "1W",
+        15
+      ],
+      [
+        "sorted",
+        0,
+        "lmapE",
+        "lmapE",
+        "full",
+        4,
+        "level",
+        4
+      ],
+      [
+        "sorted",
+        2,
+        "lmapE",
+        "lmapE",
+        "prog",
+        4,
+        "level",
+        2
+      ],
+      [
+        "sorted",
+        4,
+        "model_def_lq_0",
+        "model_def_lq",
+        "prog",
+        1,
+        "rigid",
+        11
+      ],
+      [
+        "sorted",
+        4,
+        "model_env_lq_0",
+        "model_env_lq",
+        "prog",
+        2,
+        "rigid",
+        37
+      ],
+      [
+        "sorted",
+        5,
+        "model_def_lplanes_0",
+        "base_lplanes",
+        "full",
+        1,
+        "rigid",
+        79
+      ],
+      [
+        "sorted",
+        5,
+        "model_def_lplanes_1",
+        "models_collimsight",
+        "full",
+        1,
+        "1W",
+        11
+      ],
+      [
+        "sorted",
+        5,
+        "model_env_lq_0",
+        "model_env_lq",
+        "full",
+        2,
+        "rigid",
+        13
+      ],
+      [
+        "sorted",
+        5,
+        "model_env_lq_1",
+        "model_env_lq",
+        "full",
+        2,
+        "1W",
+        2
+      ],
+      [
+        "stat",
+        0,
+        "vert",
+        "vert",
+        "full",
+        1,
+        "level",
+        96
+      ],
+      [
+        "stat",
+        0,
+        "water_regular",
+        "water_regular",
+        "full",
+        10,
+        "level",
+        20
+      ],
+      [
+        "stat",
+        2,
+        "water_regular",
+        "water_regular",
+        "prog",
+        10,
+        "level",
+        15
+      ]
+    ]
+  },
+  "allObservedMoving": {
+    "total": 432,
+    "lists": {
+      "distort": 21,
+      "emissive": 93,
+      "sorted": 176,
+      "stat": 142
+    },
+    "locations": {
+      "full": 319,
+      "prog": 113
+    },
+    "pixelShaders": {
+      "3dss_reticle": 15,
+      "accum_emissivel": 36,
+      "accum_lamp": 57,
+      "base_lplanes": 86,
+      "lmapE": 8,
+      "model_def_lq": 12,
+      "model_env_lq": 58,
+      "models_collimsight": 12,
+      "particle_distort": 6,
+      "vert": 104,
+      "water_regular": 38
+    },
+    "layouts": {
+      "32:pos0:f3@0,nrm0:c4u8@12,tan0:c4u8@16,bin0:c4u8@20,col0:c4u8@24,tex0:s2@28": 142,
+      "32:pos0:f3@0,nrm0:c4u8@12,tan0:c4u8@16,bin0:c4u8@20,tex0:s2@24,tex1:s2@28": 8
+    },
+    "levelMeshes": 150,
+    "rigid": 235,
+    "oneInfluence": 47,
+    "uniqueBaseImagesByShader": {
+      "lmapE": [
+        153
+      ],
+      "vert": [
+        37,
+        38
+      ],
+      "water_regular": [
+        339
+      ]
+    },
+    "families": [
+      [
+        "distort",
+        5,
+        "3dss_reticle_0",
+        "3dss_reticle",
+        "full",
+        10,
+        "rigid",
+        15
+      ],
+      [
+        "distort",
+        5,
+        "model_distort4glass_0",
+        "particle_distort",
+        "full",
+        1,
+        "rigid",
+        3
+      ],
+      [
+        "distort",
+        5,
+        "model_distort4glass_1",
+        "particle_distort",
+        "full",
+        1,
+        "1W",
+        3
+      ],
+      [
+        "emissive",
+        4,
+        "deffer_model_flat_0",
+        "accum_emissivel",
+        "prog",
+        1,
+        "rigid",
+        1
+      ],
+      [
+        "emissive",
+        4,
+        "deffer_model_flat_0",
+        "accum_lamp",
+        "prog",
+        1,
+        "rigid",
+        40
+      ],
+      [
+        "emissive",
+        5,
+        "deffer_model_flat_0",
+        "accum_emissivel",
+        "full",
+        1,
+        "rigid",
+        23
+      ],
+      [
+        "emissive",
+        5,
+        "deffer_model_flat_1",
+        "accum_emissivel",
+        "full",
+        1,
+        "1W",
+        12
+      ],
+      [
+        "emissive",
+        5,
+        "deffer_model_flat_1",
+        "accum_lamp",
+        "full",
+        1,
+        "1W",
+        17
+      ],
+      [
+        "sorted",
+        0,
+        "lmapE",
+        "lmapE",
+        "full",
+        4,
+        "level",
+        5
+      ],
+      [
+        "sorted",
+        2,
+        "lmapE",
+        "lmapE",
+        "prog",
+        4,
+        "level",
+        3
+      ],
+      [
+        "sorted",
+        4,
+        "model_def_lq_0",
+        "model_def_lq",
+        "prog",
+        1,
+        "rigid",
+        12
+      ],
+      [
+        "sorted",
+        4,
+        "model_env_lq_0",
+        "model_env_lq",
+        "prog",
+        2,
+        "rigid",
+        40
+      ],
+      [
+        "sorted",
+        5,
+        "model_def_lplanes_0",
+        "base_lplanes",
+        "full",
+        1,
+        "rigid",
+        86
+      ],
+      [
+        "sorted",
+        5,
+        "model_def_lplanes_1",
+        "models_collimsight",
+        "full",
+        1,
+        "1W",
+        12
+      ],
+      [
+        "sorted",
+        5,
+        "model_env_lq_0",
+        "model_env_lq",
+        "full",
+        2,
+        "rigid",
+        15
+      ],
+      [
+        "sorted",
+        5,
+        "model_env_lq_1",
+        "model_env_lq",
+        "full",
+        2,
+        "1W",
+        3
+      ],
+      [
+        "stat",
+        0,
+        "vert",
+        "vert",
+        "full",
+        1,
+        "level",
+        104
+      ],
+      [
+        "stat",
+        0,
+        "water_regular",
+        "water_regular",
+        "full",
+        10,
+        "level",
+        21
+      ],
+      [
+        "stat",
+        2,
+        "water_regular",
+        "water_regular",
+        "prog",
+        10,
+        "level",
+        17
+      ]
+    ]
+  },
+  "stockDistortion": [
+    {
+      "play": 80,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 21,
+      "distortDraws": 2,
+      "maskPixels": 444,
+      "changed": 161,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "additiveOrderChanged": true,
+      "issued": 12,
+      "distortDraws": 2,
+      "maskPixels": 794,
+      "changed": 473,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 21,
+      "distortDraws": 2,
+      "maskPixels": 173,
+      "changed": 21,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "additiveOrderChanged": true,
+      "issued": 12,
+      "distortDraws": 2,
+      "maskPixels": 813,
+      "changed": 493,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 21,
+      "distortDraws": 2,
+      "maskPixels": 185,
+      "changed": 25,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 25,
+      "distortDraws": 2,
+      "maskPixels": 670,
+      "changed": 353,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "additiveOrderChanged": false,
+      "issued": 7,
+      "distortDraws": 0,
+      "maskPixels": 0,
+      "changed": 0,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    }
+  ],
+  "movingDistortion": [
+    {
+      "play": 80,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 21,
+      "distortDraws": 2,
+      "maskPixels": 444,
+      "changed": 161,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "additiveOrderChanged": true,
+      "issued": 12,
+      "distortDraws": 2,
+      "maskPixels": 794,
+      "changed": 473,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 21,
+      "distortDraws": 2,
+      "maskPixels": 173,
+      "changed": 21,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "additiveOrderChanged": true,
+      "issued": 12,
+      "distortDraws": 2,
+      "maskPixels": 813,
+      "changed": 493,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 21,
+      "distortDraws": 2,
+      "maskPixels": 185,
+      "changed": 25,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 439,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 21,
+      "distortDraws": 2,
+      "maskPixels": 368,
+      "changed": 125,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 441,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 21,
+      "distortDraws": 2,
+      "maskPixels": 367,
+      "changed": 118,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 489,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 20,
+      "distortDraws": 2,
+      "maskPixels": 325,
+      "changed": 103,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 490,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 20,
+      "distortDraws": 2,
+      "maskPixels": 353,
+      "changed": 123,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 710,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 26,
+      "distortDraws": 2,
+      "maskPixels": 625,
+      "changed": 332,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 712,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 26,
+      "distortDraws": 2,
+      "maskPixels": 631,
+      "changed": 332,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 759,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 23,
+      "distortDraws": 2,
+      "maskPixels": 384,
+      "changed": 168,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 760,
+      "view": "main",
+      "additiveOrderChanged": true,
+      "issued": 23,
+      "distortDraws": 2,
+      "maskPixels": 391,
+      "changed": 179,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 1769,
+      "view": "main",
+      "additiveOrderChanged": false,
+      "issued": 7,
+      "distortDraws": 0,
+      "maskPixels": 0,
+      "changed": 0,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    },
+    {
+      "play": 2500,
+      "view": "main",
+      "additiveOrderChanged": false,
+      "issued": 7,
+      "distortDraws": 0,
+      "maskPixels": 0,
+      "changed": 0,
+      "changedOverEquipment": 0,
+      "changedOverArms": 0
+    }
+  ]
+}

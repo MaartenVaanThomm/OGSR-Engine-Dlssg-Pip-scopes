@@ -1,0 +1,106 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "validator": "Nemotron 3 Ultra (NVIDIA, T3 Code) at 5920aae0a",
+  "validatorSHA256": "878aa5cd1f4213cc7b6b3240c3759d7bdfaaf4a1bdb0107c7bfeb815cb9442d1",
+  "pins": "2026-12-15-n7-sprites.json",
+  "claim": "Sprite draw inputs and issuance. No pixel or highlight verdict.",
+  "tests": 61,
+  "runs": [
+    {
+      "mode": "producer",
+      "executable": "32654D263945A6C50380EC1E37563034187597EA5BEB46C1523548FD2748EB2B",
+      "views": 7,
+      "draws": 119,
+      "quads": 8224,
+      "issued": 0,
+      "additive_order_differences": 0
+    },
+    {
+      "mode": "two phases",
+      "executable": "6A394F5E2C93665C639348CEFAD10990143C4DC2BE9E1C7C6715EEC8B8CC46A1",
+      "views": 7,
+      "draws": 119,
+      "quads": 8224,
+      "issued": 107,
+      "additive_order_differences": 16
+    },
+    {
+      "mode": "two phases through 251",
+      "executable": "6A394F5E2C93665C639348CEFAD10990143C4DC2BE9E1C7C6715EEC8B8CC46A1",
+      "views": 5,
+      "draws": 87,
+      "quads": 1210,
+      "issued": 77,
+      "additive_order_differences": 13
+    },
+    {
+      "mode": "three phases",
+      "executable": "A5608FA92603B4FA73E2321B7D8875CFEC98486714ADCD6FE1AB0A54ED798B7C",
+      "views": 7,
+      "draws": 119,
+      "quads": 8224,
+      "issued": 119,
+      "additive_order_differences": 16
+    },
+    {
+      "mode": "three phases through 251 with clamp",
+      "executable": "A77F69BEE42BAAB272357ADB46BBF450C52E908F18EB5D8FB34A8770183268E5",
+      "views": 5,
+      "draws": 87,
+      "quads": 1210,
+      "issued": 87,
+      "additive_order_differences": 13
+    },
+    {
+      "mode": "three phases with mesh observer",
+      "executable": "2D45532244534B5D55E0B1F302CC3D72D3A335AEE225ADB4BDA159DEBC57D4C8",
+      "views": 7,
+      "draws": 119,
+      "quads": 8224,
+      "issued": 119,
+      "additive_order_differences": 0
+    }
+  ],
+  "crossProfile": {
+    "input": "three phases",
+    "requested": "two phases",
+    "exit": 1,
+    "errors": [
+      "receipt_count_mismatch",
+      "receipt_count_mismatch",
+      "receipt_count_mismatch",
+      "receipt_count_mismatch",
+      "receipt_count_mismatch",
+      "receipt_count_mismatch"
+    ]
+  },
+  "pairedMutations": {
+    "target": "Play 80 main additive ordinals 0 and 1, same blend, image and quad count. Change only vertex hash values in scratch copies of log and matching binary receipt.",
+    "results": [
+      {
+        "change": "unchanged",
+        "exit": 0,
+        "errors": []
+      },
+      {
+        "change": "swapAdjacentVertexHashesInLogAndReceipt",
+        "exit": 1,
+        "errors": [
+          "additive_group_multiset_mismatch"
+        ]
+      },
+      {
+        "change": "duplicateSecondVertexHashInLogAndReceipt",
+        "exit": 1,
+        "errors": [
+          "additive_group_multiset_mismatch"
+        ]
+      },
+      {
+        "change": "restored",
+        "exit": 0,
+        "errors": []
+      }
+    ]
+  }
+}

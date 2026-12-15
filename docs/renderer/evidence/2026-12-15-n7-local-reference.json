@@ -1,0 +1,440 @@
+{
+  "author": "GPT-6.3 Astra (Codex). R4 local-light observer by Muse Spark 1.3.",
+  "base": "4ec50f4c9",
+  "capture": "lg1",
+  "exeSHA256": "e7307f530fec406a0e6cddfeb578662601b72bff1c8e04fbeb5d130c8f1f494f",
+  "observers": {
+    "dx10HW.cpp": "6fe81a3d725063371d7695efed3709495d3da4b8f8fa956edddf3dd939c02b24",
+    "r4_attachment_dump.h": "4f18a38b0284cce7c75903957fe35973b6a7d922d4aabd81fa6f489cffa67b12",
+    "r4_rendertarget_accum_spot.cpp": "753976a685f7edf570a750345fa0306cbc022b57d564a9afb54d230e0c4827cc",
+    "r5_device.cpp": "d3f9ff81654f148f1f601b6f0ea4e4f539cce1999b3fb8763ef0f9d84916d8ec"
+  },
+  "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "label": {
+    "text": "R4 Reference / n7-lg1",
+    "width": 370,
+    "height": 46,
+    "maskHeight": 35,
+    "maskWidth": 342,
+    "intermediate": 736,
+    "white": 2419,
+    "different": 0,
+    "maxError": 0,
+    "rawSHA256": "a6a92ebf3edcc61c39f7a77df18d806336e54c7aa14d0d964451fda572df63fa"
+  },
+  "renderer": "R4 D3D11",
+  "crossCheck": [
+    {
+      "control": "mg1",
+      "common": 78,
+      "differences": 14,
+      "firstViewDepthChanges": 6,
+      "changedRoles": [
+        [
+          "gbuffer",
+          "position"
+        ],
+        [
+          "gbuffer",
+          "color"
+        ],
+        [
+          "gbuffer",
+          "depth"
+        ],
+        [
+          "gbuffer",
+          "velocity"
+        ],
+        [
+          "pre_aa",
+          "scene_color"
+        ],
+        [
+          "pre_aa",
+          "taa_history_in"
+        ],
+        [
+          "pre_aa",
+          "velocity"
+        ],
+        [
+          "pre_aa",
+          "depth"
+        ],
+        [
+          "post_aa",
+          "aa_output"
+        ],
+        [
+          "post_aa",
+          "taa_history_out"
+        ],
+        [
+          "post_aa_display",
+          "display_color"
+        ],
+        [
+          "post_combine2",
+          "display_color"
+        ],
+        [
+          "post_pp",
+          "base_color"
+        ],
+        [
+          "pre_present",
+          "base_color"
+        ]
+      ]
+    },
+    {
+      "control": "hs0",
+      "common": 78,
+      "differences": 7,
+      "firstViewDepthChanges": 0,
+      "changedRoles": [
+        [
+          "pre_aa",
+          "taa_history_in"
+        ],
+        [
+          "post_aa",
+          "aa_output"
+        ],
+        [
+          "post_aa",
+          "taa_history_out"
+        ],
+        [
+          "post_aa_display",
+          "display_color"
+        ],
+        [
+          "post_combine2",
+          "display_color"
+        ],
+        [
+          "post_pp",
+          "base_color"
+        ],
+        [
+          "pre_present",
+          "base_color"
+        ]
+      ]
+    },
+    {
+      "control": "ex1",
+      "common": 78,
+      "differences": 9,
+      "firstViewDepthChanges": 0,
+      "changedRoles": [
+        [
+          "gbuffer",
+          "velocity"
+        ],
+        [
+          "pre_aa",
+          "taa_history_in"
+        ],
+        [
+          "pre_aa",
+          "velocity"
+        ],
+        [
+          "post_aa",
+          "aa_output"
+        ],
+        [
+          "post_aa",
+          "taa_history_out"
+        ],
+        [
+          "post_aa_display",
+          "display_color"
+        ],
+        [
+          "post_combine2",
+          "display_color"
+        ],
+        [
+          "post_pp",
+          "base_color"
+        ],
+        [
+          "pre_present",
+          "base_color"
+        ]
+      ]
+    },
+    {
+      "control": "ex2",
+      "common": 78,
+      "differences": 14,
+      "firstViewDepthChanges": 6,
+      "changedRoles": [
+        [
+          "gbuffer",
+          "position"
+        ],
+        [
+          "gbuffer",
+          "color"
+        ],
+        [
+          "gbuffer",
+          "depth"
+        ],
+        [
+          "gbuffer",
+          "velocity"
+        ],
+        [
+          "pre_aa",
+          "scene_color"
+        ],
+        [
+          "pre_aa",
+          "taa_history_in"
+        ],
+        [
+          "pre_aa",
+          "velocity"
+        ],
+        [
+          "pre_aa",
+          "depth"
+        ],
+        [
+          "post_aa",
+          "aa_output"
+        ],
+        [
+          "post_aa",
+          "taa_history_out"
+        ],
+        [
+          "post_aa_display",
+          "display_color"
+        ],
+        [
+          "post_combine2",
+          "display_color"
+        ],
+        [
+          "post_pp",
+          "base_color"
+        ],
+        [
+          "pre_present",
+          "base_color"
+        ]
+      ]
+    },
+    {
+      "control": "fs",
+      "common": 78,
+      "differences": 14,
+      "firstViewDepthChanges": 6,
+      "changedRoles": [
+        [
+          "gbuffer",
+          "position"
+        ],
+        [
+          "gbuffer",
+          "color"
+        ],
+        [
+          "gbuffer",
+          "depth"
+        ],
+        [
+          "gbuffer",
+          "velocity"
+        ],
+        [
+          "pre_aa",
+          "scene_color"
+        ],
+        [
+          "pre_aa",
+          "taa_history_in"
+        ],
+        [
+          "pre_aa",
+          "velocity"
+        ],
+        [
+          "pre_aa",
+          "depth"
+        ],
+        [
+          "post_aa",
+          "aa_output"
+        ],
+        [
+          "post_aa",
+          "taa_history_out"
+        ],
+        [
+          "post_aa_display",
+          "display_color"
+        ],
+        [
+          "post_combine2",
+          "display_color"
+        ],
+        [
+          "post_pp",
+          "base_color"
+        ],
+        [
+          "pre_present",
+          "base_color"
+        ]
+      ]
+    }
+  ],
+  "inputs": [
+    "capture-ia",
+    "capture-ib"
+  ],
+  "shadowCandidates": 268,
+  "issued": 94,
+  "slices": 54,
+  "edge": 3072,
+  "mapSize": 1024,
+  "occupied": 80327542,
+  "outside": 0,
+  "element": 2,
+  "depthBias": "b851b717",
+  "depthScale": "3f800054",
+  "ssfxShadowBiasX": "3ecccccd",
+  "families": {
+    "accum_omni_normal": {
+      "draws": 90,
+      "images": {
+        "0": "$user$smap_lights",
+        "1": "$user$position",
+        "2": "$user$albedo"
+      }
+    },
+    "accum_spot_normal": {
+      "draws": 4,
+      "images": {
+        "0": "$user$smap_lights",
+        "1": "$user$position",
+        "2": "lights\\lights_spot01",
+        "3": "$user$albedo"
+      }
+    }
+  },
+  "maximumMatrixError": 3.611736400443988e-05,
+  "encoding": "Slices are raw R4 FNV-1a64 in array index order. Lights are ordered by live shaded call. Per-light SHA256 covers row-major uint32 LE depth with the stencil byte cleared. Matrices are row-major float32 words in lowercase hex.",
+  "views": [
+    {"play": 80, "dev": 477, "view": "main", "slices": ["0b84347e886f2fb2", "0128fb4b715b6549", "410f94b45eecc0d6", "c9b03e611fc6c132", "a09db7eb31cb21d8", "6e70c9f9d648688a", "985484e818b0edc5", "c8a1352473999d60", "27fba0d66dea6c00"], "lights": [
+      {"candidate": 8, "slice": 0, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1040267, "sha256": "d24d85912d147579d4cfa77dd122c930a6ec1b4ef1387ba3369f32e4bad1c8cb", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f802903", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42a4e0db", "c24e6db1", "41aab0bd", "41aa8e98"], "shadow": ["bc35d1a8", "3d885272", "33303699", "33300001", "3e16e6ad", "3e23cb4b", "3f799e7e", "3f795129", "bdd2526b", "bd4762ad", "be68bb08", "be6872ee", "4096a5f3", "be7c5f30", "40c14991", "40c15f9c"], "lmap": ["bd08a18d", "3e4ce21a", "33303699", "33300001", "3ee224d4", "3ef58572", "3f799e7e", "3f795129", "be9de602", "be158745", "be68bb08", "be6872ee", "416249d4", "bf3faafc", "40c14991", "40c15f9c"]},
+      {"candidate": 21, "slice": 0, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "e77a7e571fc2c1580bc3cdafbe2fd79a3246e94e46350801687cf786c5ffc126", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "42a7e254", "426341f0", "c199f6d8", "c1973d5c"], "shadow": ["bc35d1c5", "bd885272", "b332388a", "b3300001", "bf009137", "be23cb4b", "bf7c7688", "bf795129", "3d4785ce", "3d4762ad", "3e6b61d0", "3e6872ee", "4008a211", "be5e1826", "c0719e9b", "c0683558"], "lmap": ["bd08a199", "be4ce21a", "b332388a", "b3300001", "bf085386", "bef58572", "bf7c7688", "bf795129", "bda68b6c", "3e158745", "3e6b61d0", "3e6872ee", "4120eab2", "bf25af44", "c0719e9b", "c0683558"]},
+      {"candidate": 12, "slice": 1, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 956397, "sha256": "ce8728eade8db5384d7835189761bfcd0000edaf52fe5f1c097795b2dd90d825", "combine": ["00000000", "00000000", "3f819ec9", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c27e5d7b", "40f618ae", "436dc770", "436ae825"], "shadow": ["bdc08237", "bce0bf18", "be2a852f", "be286537", "bd0eafec", "bdd31934", "be682d71", "be6548c8", "be190aa5", "be146c25", "bf7906a2", "bf75ec39", "415b203f", "4162f96d", "42af05da", "42ad0ab8"], "lmap": ["be908ddc", "bda87341", "be2a852f", "be286537", "bdd5d9eb", "be9e7bec", "be682d71", "be6548c8", "bee55ea9", "bede6d71", "bf7906a2", "bf75ec39", "422436e7", "422a1cbd", "42af05da", "42ad0ab8"]},
+      {"candidate": 22, "slice": 1, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 638690, "sha256": "f6e1e4b6643cc09484268548d544bccc2ec62cf1b6b7e415064e4ca7808d7875", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "42a7e254", "40f56c4c", "430db782", "430c0b9e"], "shadow": ["3ef6ea46", "3e2881f1", "3f7fb37b", "3f7c83c7", "bd0a5e02", "bd9359a3", "bd1ad54a", "bd18e75d", "be146872", "bc3ac7a8", "be261198", "be23ffd3", "3f890fe0", "bf9a3fca", "c0bdbfad", "c0b82f20"], "lmap": ["3eeb84a1", "3efc98d3", "3f7fb37b", "3f7c83c7", "bd834177", "be5d6868", "bd1ad54a", "bd18e75d", "be8cc7ce", "bd0b80c7", "be261198", "be23ffd3", "410fe42a", "c0675889", "c0bdbfad", "c0b82f20"]},
+      {"candidate": 13, "slice": 2, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1017477, "sha256": "1d4ada72fa7badee9dcbd3701941f296f1f6070440446f6fda997fc638127661", "combine": ["00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "427e5d7b", "40f618ae", "c36dfb4a", "c36ae825"], "shadow": ["3dc08237", "3ce0bf16", "3e2a852f", "3e286537", "3d0eafec", "bce85f36", "3e682d71", "3e6548c8", "3e190aa5", "3e33cb77", "3f7906a2", "3f75ec39", "c15b203f", "c16aebdb", "c2af6d8c", "c2ad0ab8"], "lmap": ["3e908ddc", "3da8733f", "3e2a852f", "3e286537", "3dd5d9eb", "bdaf37e6", "3e682d71", "3e6548c8", "3ee55ea9", "3f06c9ff", "3f7906a2", "3f75ec39", "c22436e7", "c230158b", "c2af6d8c", "c2ad0ab8"]},
+      {"candidate": 23, "slice": 2, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 491105, "sha256": "040c8ce8aeecc770ed0347d12e2ea925dda29d11e468743f81b1595951707408", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "c2a7e254", "40f56c4c", "c30deb5c", "c30c0b9e"], "shadow": ["bef6ea46", "be2881f1", "bf7fb37b", "bf7c83c7", "3d0a5e02", "bd73aebe", "3d1ad54a", "3d18e75d", "3e146872", "3d2c2f30", "3e261198", "3e23ffd3", "bf890fe0", "3f37238e", "40b74485", "40b82f20"], "lmap": ["beeb84a1", "befc98d3", "bf7fb37b", "bf7c83c7", "3d834177", "be372b62", "3d1ad54a", "3d18e75d", "3e8cc7ce", "3e012d4c", "3e261198", "3e23ffd3", "c10fe42a", "4009246b", "40b74485", "40b82f20"]},
+      {"candidate": 14, "slice": 3, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 931631, "sha256": "bd3ec27090716c9deeb713185a3dd960b4ca688a40755eca0d93c9a201e8cc1a", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42be98bc", "c27e5d7b", "4198c3a3", "4197a797"], "shadow": ["bc35d1a8", "3d885272", "3332388a", "33300001", "3e16e6ad", "3e23cb4b", "3f7c7688", "3f795129", "bdd2526b", "bd4762ad", "be6b61d0", "be6872ee", "40ce7b84", "3fad2930", "406804dd", "406b8730"], "lmap": ["bd08a18d", "3e4ce21a", "3332388a", "33300001", "3ee224d4", "3ef58572", "3f7c7688", "3f795129", "be9de602", "be158745", "be6b61d0", "be6872ee", "419b2061", "4081f89d", "406804dd", "406b8730"]},
+      {"candidate": 37, "slice": 3, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1037817, "sha256": "417cf4bbb50016791553013de3ca167595c59960aa9f57e114e26e5151385255", "combine": ["00000000", "00000000", "3f805220", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c25a22ac", "4106f937", "43802c4e", "437fb71c"], "shadow": ["be1862d8", "bce0bf18", "be28cf89", "be286537", "bde03326", "bdd31934", "be65d98c", "be6548c8", "bef07823", "be146c25", "bf76877e", "bf75ec39", "4259ccb9", "418c445d", "42d72b0c", "42d6a8a6"], "lmap": ["be908ddc", "bda87341", "be28cf89", "be286537", "bdd5d9eb", "be9e7bec", "be65d98c", "be6548c8", "bee55ea9", "bede6d71", "bf76877e", "bf75ec39", "425ff5b4", "42524087", "42d72b0c", "42d6a8a6"]},
+      {"candidate": 16, "slice": 4, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1046464, "sha256": "9809e4c72d51f49ca37791219c9e0586ddfbf2f5a956bf323aedc293160e2991", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "42be98bc", "40f618ae", "431ea212", "431cc00c"], "shadow": ["3e1d24d6", "3e2881f1", "3f7fb37b", "3f7c83c7", "bcaecc70", "bd9359a3", "bd1ad54a", "bd18e75d", "bdbb7bae", "bc3ac7a8", "be261198", "be23ffd3", "40f549b6", "3fca051c", "412fc66d", "412f2f50"], "lmap": ["3eeb84a1", "3efc98d3", "3f7fb37b", "3f7c83c7", "bd834177", "be5d6868", "bd1ad54a", "bd18e75d", "be8cc7ce", "bd0b80c7", "be261198", "be23ffd3", "41b8362e", "40975ab1", "412fc66d", "412f2f50"]},
+      {"candidate": 38, "slice": 4, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "af57b4c47d484e413d85bd0c5f955fa676d3d40ace1fc386f89f0d33780a8dcf", "combine": ["00000000", "00000000", "bf805220", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "425a22ac", "4106f937", "c3802ee0", "c37fb71c"], "shadow": ["3e1862d8", "3ce0bf16", "3e28cf89", "3e286537", "3de03326", "bce85f36", "3e65d98c", "3e6548c8", "3ef07823", "3e33cb77", "3f76877e", "3f75ec39", "c259ccb9", "c1923965", "c2d73550", "c2d6a8a6"], "lmap": ["3e908ddc", "3da8733f", "3e28cf89", "3e286537", "3dd5d9eb", "bdaf37e6", "3e65d98c", "3e6548c8", "3ee55ea9", "3f06c9ff", "3f76877e", "3f75ec39", "c25ff5b4", "c25b348d", "c2d73550", "c2d6a8a6"]},
+      {"candidate": 17, "slice": 5, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 985525, "sha256": "cd738a0b3493443bacf25ce7c37eaaf7cf06a12c3c7a2b7359cf0f7d8d283714", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "c2be98bc", "40f618ae", "c31ed5ec", "c31cc00c"], "shadow": ["be1d24d6", "be2881f1", "bf7fb37b", "bf7c83c7", "3caecc70", "bd73aebe", "3d1ad54a", "3d18e75d", "3dbb7bae", "3d2c2f30", "3e261198", "3e23ffd3", "c0f549b6", "c004cc43", "c1330401", "c12f2f50"], "lmap": ["beeb84a1", "befc98d3", "bf7fb37b", "bf7c83c7", "3d834177", "be372b62", "3d1ad54a", "3d18e75d", "3e8cc7ce", "3e012d4c", "3e261198", "3e23ffd3", "c1b8362e", "c0c72123", "c1330401", "c12f2f50"]},
+      {"candidate": 39, "slice": 5, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "34df4788fb700890ad0665d3f945602fe8dbe16c72f61f5e284959c62363b1fe", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f805220", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42cf7ae1", "c25a22ac", "41a6b066", "41a65a33"], "shadow": ["bc35d199", "3d885272", "33306f20", "33300001", "3ef1a971", "3e23cb4b", "3f79ee93", "3f795129", "be36a4da", "bd4762ad", "be6905b1", "be6872ee", "412009cc", "3e1c5c98", "40b0ab61", "40b08e08"], "lmap": ["bd08a18d", "3e4ce21a", "33306f20", "33300001", "3ee224d4", "3ef58572", "3f79ee93", "3f795129", "be9de602", "be158745", "be6905b1", "be6872ee", "41c43e96", "3ee750b8", "40b0ab61", "40b08e08"]},
+      {"candidate": 18, "slice": 6, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 618109, "sha256": "9f4ab1a42dda1b5d64ed2cfbe353e6ad5e4bab344d473bc5b4ae5dd1b5320948", "combine": ["00000000", "00000000", "3f819ec9", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c26341f0", "40f56c4c", "43516e94", "434ee9ff"], "shadow": ["bdc08237", "bce0bf18", "be2a852f", "be286537", "bd0eafec", "bdd31934", "be682d71", "be6548c8", "be190aa5", "be146c25", "bf7906a2", "bf75ec39", "4122712e", "41184f60", "426ca968", "426a1cd8"], "lmap": ["be908ddc", "bda87341", "be2a852f", "be286537", "bdd5d9eb", "be9e7bec", "be682d71", "be6548c8", "bee55ea9", "bede6d71", "bf7906a2", "bf75ec39", "41f3876c", "41e44d19", "426ca968", "426a1cd8"]},
+      {"candidate": 42, "slice": 6, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "8e6267a97a425fd1c7f559a2a78143950a8aa1bd4de5a452b57c9a58120ac04e", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf805220", "bf800000", "c2cf7ae1", "4106f937", "c306c558", "c3066c88"], "shadow": ["bef6ea46", "be2881f1", "bf7d2336", "bf7c83c7", "3d0a5e02", "bd73aebe", "3d1947e7", "3d18e75d", "3e146872", "3d2c2f30", "3e24675f", "3e23ffd3", "bfc6b470", "3fc34b04", "413652cf", "413608f0"], "lmap": ["beeb84a1", "befc98d3", "bf7d2336", "bf7c83c7", "3d834177", "be372b62", "3d1947e7", "3d18e75d", "3e8cc7ce", "3e012d4c", "3e24675f", "3e23ffd3", "c180a4f7", "40924804", "413652cf", "413608f0"]},
+      {"candidate": 19, "slice": 7, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 616403, "sha256": "b8ebfe2602ff6679d920fb634e837956cd0e1baa13fdafc0170989e1e32b0e06", "combine": ["00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "426341f0", "40f56c4c", "c351a26e", "c34ee9ff"], "shadow": ["3dc08237", "3ce0bf16", "3e2a852f", "3e286537", "3d0eafec", "bce85f36", "3e682d71", "3e6548c8", "3e190aa5", "3e33cb77", "3f7906a2", "3f75ec39", "c122712e", "c1202520", "c26d78cc", "c26a1cd8"], "lmap": ["3e908ddc", "3da8733f", "3e2a852f", "3e286537", "3dd5d9eb", "bdaf37e6", "3e682d71", "3e6548c8", "3ee55ea9", "3f06c9ff", "3f7906a2", "3f75ec39", "c1f3876c", "c1f0139d", "c26d78cc", "c26a1cd8"]},
+      {"candidate": 44, "slice": 7, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "984e3b9a49a86a426a4045953db8826a94ee7a765b024b2c6004975b86e054be", "combine": ["00000000", "00000000", "bf805220", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "424e7800", "40ef5790", "c3802efc", "c37fb754"], "shadow": ["3e1862d8", "3ce0bf16", "3e28cf89", "3e286537", "3de03326", "bce85f36", "3e65d98c", "3e6548c8", "3ef07823", "3e33cb77", "3f76877e", "3f75ec39", "c25bbdf7", "c190f3de", "c2d735c0", "c2d6a916"], "lmap": ["3e908ddc", "3da8733f", "3e28cf89", "3e286537", "3dd5d9eb", "bdaf37e6", "3e65d98c", "3e6548c8", "3ee55ea9", "3f06c9ff", "3f76877e", "3f75ec39", "c265cb7a", "c2594b4f", "c2d735c0", "c2d6a916"]},
+      {"candidate": 20, "slice": 8, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 175068, "sha256": "e2b510561a4c4cd723ea68fa2bf98d2a971644af55ea8a024ee5f01a66a1b950", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42a7e254", "c26341f0", "41985810", "41973d5c"], "shadow": ["bc35d1a8", "3d885272", "3332388a", "33300001", "3e16e6ad", "3e23cb4b", "3f7c7688", "3f795129", "bdd2526b", "bd4762ad", "be6b61d0", "be6872ee", "4091c1d3", "3e5e1826", "4064a84b", "40683558"], "lmap": ["bd08a18d", "3e4ce21a", "3332388a", "33300001", "3ee224d4", "3ef58572", "3f7c7688", "3f795129", "be9de602", "be158745", "be6b61d0", "be6872ee", "415afcde", "3f25af44", "4064a84b", "40683558"]},
+      {"candidate": 45, "slice": 8, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "adcaeabbb0f8d55a397ccc965f07f94e708655eba6a128483ce55296dbc8921c", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f805220", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42cf7b0e", "c24e7800", "4193c823", "41937e09"], "shadow": ["bc35d199", "3d885272", "33306f20", "33300001", "3ef1a971", "3e23cb4b", "3f79ee93", "3f795129", "be36a4da", "bd4762ad", "be6905b1", "be6872ee", "410d2c4c", "bf39cbce", "404a162e", "404a3ac0"], "lmap": ["bd08a18d", "3e4ce21a", "33306f20", "33300001", "3ee224d4", "3ef58572", "3f79ee93", "3f795129", "be9de602", "be158745", "be6905b1", "be6872ee", "41bad013", "c00be236", "404a162e", "404a3ac0"]}]},
+    {"play": 250, "dev": 647, "view": "pip", "slices": ["ee28d4ae2e5e8a70", "45b7454703c98af9", "b1ca3f65cf889002", "ad8237941c2273b3", "39bcb9b1be621aee", "bec421f1c42bc668", "44a0e67d6e28d1be", "d2074f87dd154709", "c55b11d373a4cb61"], "lights": [
+      {"candidate": 0, "slice": 0, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 955710, "sha256": "295c923597d97c85f8375dfb871fd4c04c77ce1761170010d977a68fcb5378eb", "combine": ["00000000", "00000000", "3f819ec9", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c27e5d7b", "40f618ae", "436dc770", "436ae825"], "shadow": ["bdc08511", "bce0ca2a", "be2a8e79", "be286e63", "bd0ec11c", "bdd3218a", "be684969", "be656467", "be1908be", "be1468eb", "bf79049a", "bf75ea38", "415b203e", "4162f96d", "42af05da", "42ad0ab8"], "lmap": ["be909000", "bda87b8d", "be2a8e79", "be286e63", "bdd5f3ad", "be9e822a", "be684969", "be656467", "bee55bcf", "bede6899", "bf79049a", "bf75ea38", "422436e6", "422a1cbd", "42af05da", "42ad0ab8"]},
+      {"candidate": 9, "slice": 0, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "94c5c97f9e598ae63dfd08b6372ded866b6d968fdcf5becf9446dce6f31ac5c1", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "42a7e254", "426341f0", "c199f6d8", "c1973d5c"], "shadow": ["bc35ca57", "bd885184", "370bad96", "3709f001", "bf0090dd", "be23c9e4", "bf7c74e0", "bf794f86", "3d47c000", "3d47779e", "3e6b7e2d", "3e688ef0", "4008a20d", "be5e187e", "c0719ea3", "c0683560"], "lmap": ["bd08a4b4", "be4ce0b5", "370bad96", "3709f001", "bf08541b", "bef58357", "bf7c74e0", "bf794f86", "bda66c28", "3e1596f8", "3e6b7e2d", "3e688ef0", "4120eab1", "bf25af88", "c0719ea3", "c0683560"]},
+      {"candidate": 1, "slice": 1, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1017318, "sha256": "e0e562c947e78fe059c8b45cbdc1bfc04f1bb3a21f3159b42ea6493756823d47", "combine": ["00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "427e5d7b", "40f618ae", "c36dfb4a", "c36ae825"], "shadow": ["3dc08511", "3ce0cc7e", "3e2a8e79", "3e286e63", "3d0ec11c", "bce836d0", "3e684969", "3e656467", "3e1908be", "3e33cc05", "3f79049a", "3f75ea38", "c15b203e", "c16aebdb", "c2af6d8c", "c2ad0ab8"], "lmap": ["3e909000", "3da87d4d", "3e2a8e79", "3e286e63", "3dd5f3ad", "bdaf199d", "3e684969", "3e656467", "3ee55bcf", "3f06ca6a", "3f79049a", "3f75ea38", "c22436e6", "c230158b", "c2af6d8c", "c2ad0ab8"]},
+      {"candidate": 10, "slice": 1, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 638183, "sha256": "b357c83ee86207dd11b026c8826a2a0210e4bf2bcb63079f7d7894e21dbabe7c", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "42a7e254", "40f56c4c", "430db782", "430c0b9e"], "shadow": ["3ef6e994", "3e2881d4", "3f7fb318", "3f7c8365", "bd0a6eaf", "bd935a4b", "bd1ae7f5", "bd18f9cc", "be146c15", "bc3abfb2", "be261a0c", "be24082c", "3f891020", "bf9a3fb6", "c0bdbf8d", "c0b82f00"], "lmap": ["3eeb8350", "3efc98a9", "3f7fb318", "3f7c8365", "bd835148", "be5d6962", "bd1ae7f5", "bd18f9cc", "be8cc914", "bd0b7ac2", "be261a0c", "be24082c", "410fe432", "c067586b", "c0bdbf8d", "c0b82f00"]},
+      {"candidate": 2, "slice": 2, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 932934, "sha256": "4bf9361846033c4df3a451998d47056b86e2cc9b3cc97be0f7759ddcd3584045", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42be98bc", "c27e5d7b", "4198c3a3", "4197a797"], "shadow": ["bc35e157", "3d885184", "b70bad96", "b709f001", "3e16e3b8", "3e23c9e4", "3f7c74e0", "3f794f86", "bdd25aae", "bd47779e", "be6b7e2d", "be688ef0", "40ce7b84", "3fad293c", "406804e5", "406b8738"], "lmap": ["bd08ad54", "3e4ce0b5", "b70bad96", "b709f001", "3ee22064", "3ef58357", "3f7c74e0", "3f794f86", "be9dec33", "be1596f8", "be6b7e2d", "be688ef0", "419b2062", "4081f8a5", "406804e5", "406b8738"]},
+      {"candidate": 11, "slice": 2, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 490884, "sha256": "668f5701e06732e6415145999cd83f2e910583ef38adcd8d41e14aa1b2fb5fd2", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "c2a7e254", "40f56c4c", "c30deb5c", "c30c0b9e"], "shadow": ["bef6e994", "be28818a", "bf7fb318", "bf7c8365", "3d0a6eaf", "bd73a9e7", "3d1ae7f5", "3d18f9cc", "3e146c15", "3d2c3c52", "3e261a0c", "3e24082c", "bf891020", "3f372360", "40b74465", "40b82f00"], "lmap": ["beeb8350", "befc9839", "bf7fb318", "bf7c8365", "3d835148", "be3727c0", "3d1ae7f5", "3d18f9cc", "3e8cc914", "3e013728", "3e261a0c", "3e24082c", "c10fe432", "40092449", "40b74465", "40b82f00"]},
+      {"candidate": 3, "slice": 3, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "2880ce816d802929598231e604e6a50da184cdc2732c97d229083718ef973c73", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "42be98bc", "427e5d7b", "c19a626b", "c197a797"], "shadow": ["bc35d5d5", "bd885184", "370bad96", "3709f001", "be35d96c", "be23c9e4", "bf7c74e0", "bf794f86", "bcdca7d8", "3d47779e", "3e6b7e2d", "3e688ef0", "40a73080", "bfad293c", "c074fb35", "c06b8738"], "lmap": ["bd08a4b4", "be4ce0b5", "370bad96", "3709f001", "bf08541b", "bef58357", "bf7c74e0", "bf794f86", "bda66c28", "3e1596f8", "3e6b7e2d", "3e688ef0", "417b5a0d", "c081f8a5", "c074fb35", "c06b8738"]},
+      {"candidate": 12, "slice": 3, "x": 1024, "y": 0, "ps": "accum_spot_normal", "written": 1048576, "sha256": "9ee2a4dc3dd22b8e7370bf25316cded4767381c757a0756aa335e6fc29e42def", "combine": ["3f098dc3", "a497caef", "00000000", "00000000", "180dafc5", "3280654b", "bf8041aa", "bf7fffff", "2497caee", "3f098dc4", "32ef6f50", "32eef4b8", "43004d9b", "42901eac", "c1ad39f6", "c1acccca"], "shadow": ["bc70cc49", "bdb48d07", "370aab70", "370a65da", "bf01d252", "be22f383", "bf79cce0", "bf794f85", "3ce33180", "3d55d57b", "3e6903de", "3e688eef", "409d5786", "bc238100", "c0cb1046", "c0ca5872"], "lmap": ["bd34fc5c", "be87ad9d", "370aab70", "370a65da", "bf0c1a5e", "bef44126", "bf79cce0", "bf794f85", "be13f3e4", "3e2062c3", "3e6903de", "3e688eef", "41a8fd1c", "bcb22400", "c0cb1046", "c0ca5872"]},
+      {"candidate": 4, "slice": 4, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1046484, "sha256": "dd53496f4e19078b5718d178b008cc439fba59f9220a3ebc5172050979ca659d", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "42be98bc", "40f618ae", "431ea212", "431cc00c"], "shadow": ["3e1d23f6", "3e2881d4", "3f7fb318", "3f7c8365", "bcaee180", "bd935a4b", "bd1ae7f5", "bd18f9cc", "bdbb7d62", "bc3abfb2", "be261a0c", "be24082c", "40f549bc", "3fca0530", "412fc67d", "412f2f60"], "lmap": ["3eeb8350", "3efc98a9", "3f7fb318", "3f7c8365", "bd835148", "be5d6962", "bd1ae7f5", "bd18f9cc", "be8cc914", "bd0b7ac2", "be261a0c", "be24082c", "41b83632", "40975ac0", "412fc67d", "412f2f60"]},
+      {"candidate": 13, "slice": 4, "x": 1024, "y": 0, "ps": "accum_spot_normal", "written": 955035, "sha256": "79cf65ac59e6e181c52f9bd60c725cbf80e15d3ae8675381415c67e90e073a68", "combine": ["3f098dc3", "a497caef", "00000000", "00000000", "9b7bb8f3", "b5e41c10", "bf806d97", "bf7fffff", "2497caee", "3f098dc4", "b654f9ea", "b654442c", "430630ad", "42907970", "c1aebfb3", "c1ae1619"], "shadow": ["bc70d2e3", "bdb48d4e", "36abc0cb", "36ab2ff9", "bf01d251", "be22f370", "bf7a226c", "bf794f83", "3ce33208", "3d55d580", "3e6953ce", "3e688f11", "40ba1ca0", "bd879e40", "c0d07b95", "c0cf79de"], "lmap": ["bd34fe03", "be87add1", "36abc0cb", "36ab2ff9", "bf0c1a5d", "bef44108", "bf7a226c", "bf794f83", "be13f3d2", "3e2062c8", "3e6953ce", "3e688f11", "41bfe52d", "be432960", "c0d07b95", "c0cf79de"]},
+      {"candidate": 5, "slice": 5, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 985522, "sha256": "d7429e8dd5c80ca81d8eeddc7d79502337150a06c17a3927e2e793467f959a2d", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "c2be98bc", "40f618ae", "c31ed5ec", "c31cc00c"], "shadow": ["be1d23f6", "be28818a", "bf7fb318", "bf7c8365", "3caee180", "bd73a9e7", "3d1ae7f5", "3d18f9cc", "3dbb7d62", "3d2c3c52", "3e261a0c", "3e24082c", "c0f549bc", "c004cc4e", "c1330411", "c12f2f60"], "lmap": ["beeb8350", "befc9839", "bf7fb318", "bf7c8365", "3d835148", "be3727c0", "3d1ae7f5", "3d18f9cc", "3e8cc914", "3e013728", "3e261a0c", "3e24082c", "c1b83632", "c0c72134", "c1330411", "c12f2f60"]},
+      {"candidate": 6, "slice": 6, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 619503, "sha256": "085ebb762ff0d722a236e8d7851ac6a8f3bf6924fa304787373082258fdd5fa0", "combine": ["00000000", "00000000", "3f819ec9", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c26341f0", "40f56c4c", "43516e94", "434ee9ff"], "shadow": ["bdc08511", "bce0ca2a", "be2a8e79", "be286e63", "bd0ec11c", "bdd3218a", "be684969", "be656467", "be1908be", "be1468eb", "bf79049a", "bf75ea38", "4122712d", "41184f60", "426ca968", "426a1cd8"], "lmap": ["be909000", "bda87b8d", "be2a8e79", "be286e63", "bdd5f3ad", "be9e822a", "be684969", "be656467", "bee55bcf", "bede6899", "bf79049a", "bf75ea38", "41f3876a", "41e44d19", "426ca968", "426a1cd8"]},
+      {"candidate": 7, "slice": 7, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 618539, "sha256": "e9efdadee3b9b9bd648d331e10a86de2bcace84068c8c2e0d2873e6e08053ae3", "combine": ["00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "426341f0", "40f56c4c", "c351a26e", "c34ee9ff"], "shadow": ["3dc08511", "3ce0cc7e", "3e2a8e79", "3e286e63", "3d0ec11c", "bce836d0", "3e684969", "3e656467", "3e1908be", "3e33cc05", "3f79049a", "3f75ea38", "c122712d", "c1202520", "c26d78cc", "c26a1cd8"], "lmap": ["3e909000", "3da87d4d", "3e2a8e79", "3e286e63", "3dd5f3ad", "bdaf199d", "3e684969", "3e656467", "3ee55bcf", "3f06ca6a", "3f79049a", "3f75ea38", "c1f3876a", "c1f0139d", "c26d78cc", "c26a1cd8"]},
+      {"candidate": 8, "slice": 8, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 173604, "sha256": "3ee5a83a9551f7e44afb00668ef7cba190cc1291e21c51ecce234fe0334618b9", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42a7e254", "c26341f0", "41985810", "41973d5c"], "shadow": ["bc35e157", "3d885184", "b70bad96", "b709f001", "3e16e3b8", "3e23c9e4", "3f7c74e0", "3f794f86", "bdd25aae", "bd47779e", "be6b7e2d", "be688ef0", "4091c1d4", "3e5e187e", "4064a853", "40683560"], "lmap": ["bd08ad54", "3e4ce0b5", "b70bad96", "b709f001", "3ee22064", "3ef58357", "3f7c74e0", "3f794f86", "be9dec33", "be1596f8", "be6b7e2d", "be688ef0", "415afcdf", "3f25af88", "4064a853", "40683560"]}]},
+    {"play": 250, "dev": 647, "view": "main", "slices": ["46693c35f24a286f", "448696169d2f7972", "0d690e32c5a5b066", "747b7fcba5bf1724", "f6a7de2fecf2c6d5", "449d2e762f635c3d", "6d5cd7eb5a6f0864", "18a3dcea941653f5", "b1d7d84c4cdeecc8"], "lights": [
+      {"candidate": 8, "slice": 0, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1040267, "sha256": "d24d85912d147579d4cfa77dd122c930a6ec1b4ef1387ba3369f32e4bad1c8cb", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f802903", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42a4e0db", "c24e6db1", "41aab0bd", "41aa8e98"], "shadow": ["bc35e157", "3d885184", "b70a1aca", "b709f001", "3e16e3b8", "3e23c9e4", "3f799cdb", "3f794f86", "bdd25aae", "bd47779e", "be68d713", "be688ef0", "4096a5f4", "be7c5ed0", "40c14995", "40c15fa0"], "lmap": ["bd08ad54", "3e4ce0b5", "b70a1aca", "b709f001", "3ee22064", "3ef58357", "3f799cdb", "3f794f86", "be9dec33", "be1596f8", "be68d713", "be688ef0", "416249d4", "bf3faab8", "40c14995", "40c15fa0"]},
+      {"candidate": 21, "slice": 0, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "cab068bdee5bc2023007a342eb7571f4e9089fc48ddcf5ff6131b80d5ba5a77e", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "42a7e254", "426341f0", "c199f6d8", "c1973d5c"], "shadow": ["bc35ca57", "bd885184", "370bad96", "3709f001", "bf0090dd", "be23c9e4", "bf7c74e0", "bf794f86", "3d47c000", "3d47779e", "3e6b7e2d", "3e688ef0", "4008a20d", "be5e187e", "c0719ea3", "c0683560"], "lmap": ["bd08a4b4", "be4ce0b5", "370bad96", "3709f001", "bf08541b", "bef58357", "bf7c74e0", "bf794f86", "bda66c28", "3e1596f8", "3e6b7e2d", "3e688ef0", "4120eab1", "bf25af88", "c0719ea3", "c0683560"]},
+      {"candidate": 12, "slice": 1, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 955689, "sha256": "5b3c6a0bee441876ff01d2204beafa3c15de3e26d3e71df100828de15394dc79", "combine": ["00000000", "00000000", "3f819ec9", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c27e5d7b", "40f618ae", "436dc770", "436ae825"], "shadow": ["bdc08511", "bce0ca2a", "be2a8e79", "be286e63", "bd0ec11c", "bdd3218a", "be684969", "be656467", "be1908be", "be1468eb", "bf79049a", "bf75ea38", "415b203e", "4162f96d", "42af05da", "42ad0ab8"], "lmap": ["be909000", "bda87b8d", "be2a8e79", "be286e63", "bdd5f3ad", "be9e822a", "be684969", "be656467", "bee55bcf", "bede6899", "bf79049a", "bf75ea38", "422436e6", "422a1cbd", "42af05da", "42ad0ab8"]},
+      {"candidate": 22, "slice": 1, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 638164, "sha256": "2e9d0428454ef675852fea9ee4db2e08221ba4aa128d307c7d091ee05899c997", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "42a7e254", "40f56c4c", "430db782", "430c0b9e"], "shadow": ["3ef6e994", "3e2881d4", "3f7fb318", "3f7c8365", "bd0a6eaf", "bd935a4b", "bd1ae7f5", "bd18f9cc", "be146c15", "bc3abfb2", "be261a0c", "be24082c", "3f891020", "bf9a3fb6", "c0bdbf8d", "c0b82f00"], "lmap": ["3eeb8350", "3efc98a9", "3f7fb318", "3f7c8365", "bd835148", "be5d6962", "bd1ae7f5", "bd18f9cc", "be8cc914", "bd0b7ac2", "be261a0c", "be24082c", "410fe432", "c067586b", "c0bdbf8d", "c0b82f00"]},
+      {"candidate": 13, "slice": 2, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1017378, "sha256": "03190eceb1fe7c4dc95a902b6c4b0d4704fc669b218e145e37fa0393299cf779", "combine": ["00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "427e5d7b", "40f618ae", "c36dfb4a", "c36ae825"], "shadow": ["3dc08511", "3ce0cc7e", "3e2a8e79", "3e286e63", "3d0ec11c", "bce836d0", "3e684969", "3e656467", "3e1908be", "3e33cc05", "3f79049a", "3f75ea38", "c15b203e", "c16aebdb", "c2af6d8c", "c2ad0ab8"], "lmap": ["3e909000", "3da87d4d", "3e2a8e79", "3e286e63", "3dd5f3ad", "bdaf199d", "3e684969", "3e656467", "3ee55bcf", "3f06ca6a", "3f79049a", "3f75ea38", "c22436e6", "c230158b", "c2af6d8c", "c2ad0ab8"]},
+      {"candidate": 23, "slice": 2, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 490880, "sha256": "f9fca31e29637ba2af72db56dc721f1fd5cc7c4669e0f3eb72f1d9db359c1f6f", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "c2a7e254", "40f56c4c", "c30deb5c", "c30c0b9e"], "shadow": ["bef6e994", "be28818a", "bf7fb318", "bf7c8365", "3d0a6eaf", "bd73a9e7", "3d1ae7f5", "3d18f9cc", "3e146c15", "3d2c3c52", "3e261a0c", "3e24082c", "bf891020", "3f372360", "40b74465", "40b82f00"], "lmap": ["beeb8350", "befc9839", "bf7fb318", "bf7c8365", "3d835148", "be3727c0", "3d1ae7f5", "3d18f9cc", "3e8cc914", "3e013728", "3e261a0c", "3e24082c", "c10fe432", "40092449", "40b74465", "40b82f00"]},
+      {"candidate": 14, "slice": 3, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 932779, "sha256": "ab2a9ea6b4f33eab2d20a24f7e7747deb08ab10c47ecc4823a72d5a6294b5e11", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42be98bc", "c27e5d7b", "4198c3a3", "4197a797"], "shadow": ["bc35e157", "3d885184", "b70bad96", "b709f001", "3e16e3b8", "3e23c9e4", "3f7c74e0", "3f794f86", "bdd25aae", "bd47779e", "be6b7e2d", "be688ef0", "40ce7b84", "3fad293c", "406804e5", "406b8738"], "lmap": ["bd08ad54", "3e4ce0b5", "b70bad96", "b709f001", "3ee22064", "3ef58357", "3f7c74e0", "3f794f86", "be9dec33", "be1596f8", "be6b7e2d", "be688ef0", "419b2062", "4081f8a5", "406804e5", "406b8738"]},
+      {"candidate": 38, "slice": 3, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "af57b4c47d484e413d85bd0c5f955fa676d3d40ace1fc386f89f0d33780a8dcf", "combine": ["00000000", "00000000", "bf805220", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "425a22ac", "4106f937", "c3802ee0", "c37fb71c"], "shadow": ["3e186754", "3ce0cc7e", "3e28d8bb", "3e286e63", "3de04e28", "bce836d0", "3e65f53c", "3e656467", "3ef075da", "3e33cc05", "3f76857c", "3f75ea38", "c259ccb9", "c1923965", "c2d73550", "c2d6a8a6"], "lmap": ["3e909000", "3da87d4d", "3e28d8bb", "3e286e63", "3dd5f3ad", "bdaf199d", "3e65f53c", "3e656467", "3ee55bcf", "3f06ca6a", "3f76857c", "3f75ea38", "c25ff5b4", "c25b348d", "c2d73550", "c2d6a8a6"]},
+      {"candidate": 16, "slice": 4, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1046487, "sha256": "cbe4da241af769dde3f03e3e7d8322f1575a4353addcdbf6149fb65bdcc311aa", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "42be98bc", "40f618ae", "431ea212", "431cc00c"], "shadow": ["3e1d23f6", "3e2881d4", "3f7fb318", "3f7c8365", "bcaee180", "bd935a4b", "bd1ae7f5", "bd18f9cc", "bdbb7d62", "bc3abfb2", "be261a0c", "be24082c", "40f549bc", "3fca0530", "412fc67d", "412f2f60"], "lmap": ["3eeb8350", "3efc98a9", "3f7fb318", "3f7c8365", "bd835148", "be5d6962", "bd1ae7f5", "bd18f9cc", "be8cc914", "bd0b7ac2", "be261a0c", "be24082c", "41b83632", "40975ac0", "412fc67d", "412f2f60"]},
+      {"candidate": 39, "slice": 4, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "34df4788fb700890ad0665d3f945602fe8dbe16c72f61f5e284959c62363b1fe", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f805220", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42cf7ae1", "c25a22ac", "41a6b066", "41a65a33"], "shadow": ["bc35ecd5", "3d885184", "b70a4718", "b709f001", "3ef1a6e0", "3e23c9e4", "3f79ecef", "3f794f86", "be36b252", "bd47779e", "be6921c5", "be688ef0", "412009cd", "3e1c5cf4", "40b0ab65", "40b08e0c"], "lmap": ["bd08ad54", "3e4ce0b5", "b70a4718", "b709f001", "3ee22064", "3ef58357", "3f79ecef", "3f794f86", "be9dec33", "be1596f8", "be6921c5", "be688ef0", "41c43e96", "3ee75140", "40b0ab65", "40b08e0c"]},
+      {"candidate": 17, "slice": 5, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 985522, "sha256": "6f3567cc16b25aa21cb68c637f8d206a513d8be65e7f3e8048634b3d0881cd47", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "c2be98bc", "40f618ae", "c31ed5ec", "c31cc00c"], "shadow": ["be1d23f6", "be28818a", "bf7fb318", "bf7c8365", "3caee180", "bd73a9e7", "3d1ae7f5", "3d18f9cc", "3dbb7d62", "3d2c3c52", "3e261a0c", "3e24082c", "c0f549bc", "c004cc4e", "c1330411", "c12f2f60"], "lmap": ["beeb8350", "befc9839", "bf7fb318", "bf7c8365", "3d835148", "be3727c0", "3d1ae7f5", "3d18f9cc", "3e8cc914", "3e013728", "3e261a0c", "3e24082c", "c1b83632", "c0c72134", "c1330411", "c12f2f60"]},
+      {"candidate": 42, "slice": 5, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "8e6267a97a425fd1c7f559a2a78143950a8aa1bd4de5a452b57c9a58120ac04e", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf805220", "bf800000", "c2cf7ae1", "4106f937", "c306c558", "c3066c88"], "shadow": ["bef6e994", "be28818a", "bf7d22d3", "bf7c8365", "3d0a6eaf", "bd73a9e7", "3d195a62", "3d18f9cc", "3e146c15", "3d2c3c52", "3e246fbd", "3e24082c", "bfc6b4b0", "3fc34aed", "413652bf", "413608e0"], "lmap": ["beeb8350", "befc9839", "bf7d22d3", "bf7c8365", "3d835148", "be3727c0", "3d195a62", "3d18f9cc", "3e8cc914", "3e013728", "3e246fbd", "3e24082c", "c180a4fb", "409247f3", "413652bf", "413608e0"]},
+      {"candidate": 18, "slice": 6, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 619499, "sha256": "f6217b5c9c1df29ba6e2e763da85f4d7a5a5dd09b023a68240978ab42c49bd12", "combine": ["00000000", "00000000", "3f819ec9", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c26341f0", "40f56c4c", "43516e94", "434ee9ff"], "shadow": ["bdc08511", "bce0ca2a", "be2a8e79", "be286e63", "bd0ec11c", "bdd3218a", "be684969", "be656467", "be1908be", "be1468eb", "bf79049a", "bf75ea38", "4122712d", "41184f60", "426ca968", "426a1cd8"], "lmap": ["be909000", "bda87b8d", "be2a8e79", "be286e63", "bdd5f3ad", "be9e822a", "be684969", "be656467", "bee55bcf", "bede6899", "bf79049a", "bf75ea38", "41f3876a", "41e44d19", "426ca968", "426a1cd8"]},
+      {"candidate": 43, "slice": 6, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1040555, "sha256": "94a83d63a625d9733dceaea44586ab8c4d0569d79594ebf3bb77ea554743eaff", "combine": ["00000000", "00000000", "3f805220", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c24e7800", "40ef5790", "43802c6a", "437fb754"], "shadow": ["be186754", "bce0ca2a", "be28d8bb", "be286e63", "bde04e28", "bdd3218a", "be65f53c", "be656467", "bef075da", "be1468eb", "bf76857c", "bf75ea38", "425bbdf7", "418d8a78", "42d72b7c", "42d6a916"], "lmap": ["be909000", "bda87b8d", "be28d8bb", "be286e63", "bdd5f3ad", "be9e822a", "be65f53c", "be656467", "bee55bcf", "bede6899", "bf76857c", "bf75ea38", "4265cb79", "42542aa5", "42d72b7c", "42d6a916"]},
+      {"candidate": 19, "slice": 7, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 618483, "sha256": "1518acbb0032c1ec42b81ab507f559aa1399cfd435795070e5bc418009a0b095", "combine": ["00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "426341f0", "40f56c4c", "c351a26e", "c34ee9ff"], "shadow": ["3dc08511", "3ce0cc7e", "3e2a8e79", "3e286e63", "3d0ec11c", "bce836d0", "3e684969", "3e656467", "3e1908be", "3e33cc05", "3f79049a", "3f75ea38", "c122712d", "c1202520", "c26d78cc", "c26a1cd8"], "lmap": ["3e909000", "3da87d4d", "3e2a8e79", "3e286e63", "3dd5f3ad", "bdaf199d", "3e684969", "3e656467", "3ee55bcf", "3f06ca6a", "3f79049a", "3f75ea38", "c1f3876a", "c1f0139d", "c26d78cc", "c26a1cd8"]},
+      {"candidate": 44, "slice": 7, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "984e3b9a49a86a426a4045953db8826a94ee7a765b024b2c6004975b86e054be", "combine": ["00000000", "00000000", "bf805220", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "424e7800", "40ef5790", "c3802efc", "c37fb754"], "shadow": ["3e186754", "3ce0cc7e", "3e28d8bb", "3e286e63", "3de04e28", "bce836d0", "3e65f53c", "3e656467", "3ef075da", "3e33cc05", "3f76857c", "3f75ea38", "c25bbdf7", "c190f3de", "c2d735c0", "c2d6a916"], "lmap": ["3e909000", "3da87d4d", "3e28d8bb", "3e286e63", "3dd5f3ad", "bdaf199d", "3e65f53c", "3e656467", "3ee55bcf", "3f06ca6a", "3f76857c", "3f75ea38", "c265cb79", "c2594b4f", "c2d735c0", "c2d6a916"]},
+      {"candidate": 20, "slice": 8, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 173544, "sha256": "96dc911ef7048844c2d52ef7c23bda1ce8efc72177a20d922c31b5120fa514b6", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42a7e254", "c26341f0", "41985810", "41973d5c"], "shadow": ["bc35e157", "3d885184", "b70bad96", "b709f001", "3e16e3b8", "3e23c9e4", "3f7c74e0", "3f794f86", "bdd25aae", "bd47779e", "be6b7e2d", "be688ef0", "4091c1d4", "3e5e187e", "4064a853", "40683560"], "lmap": ["bd08ad54", "3e4ce0b5", "b70bad96", "b709f001", "3ee22064", "3ef58357", "3f7c74e0", "3f794f86", "be9dec33", "be1596f8", "be6b7e2d", "be688ef0", "415afcdf", "3f25af88", "4064a853", "40683560"]},
+      {"candidate": 45, "slice": 8, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "adcaeabbb0f8d55a397ccc965f07f94e708655eba6a128483ce55296dbc8921c", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f805220", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42cf7b0e", "c24e7800", "4193c823", "41937e09"], "shadow": ["bc35ecd5", "3d885184", "b70a4718", "b709f001", "3ef1a6e0", "3e23c9e4", "3f79ecef", "3f794f86", "be36b252", "bd47779e", "be6921c5", "be688ef0", "410d2c4d", "bf39cbb6", "404a1636", "404a3ac8"], "lmap": ["bd08ad54", "3e4ce0b5", "b70a4718", "b709f001", "3ee22064", "3ef58357", "3f79ecef", "3f794f86", "be9dec33", "be1596f8", "be6921c5", "be688ef0", "41bad013", "c00be226", "404a1636", "404a3ac8"]}]},
+    {"play": 251, "dev": 648, "view": "pip", "slices": ["c82be9a96219b4d0", "9fe1044fbb4eed6d", "0d30eea1ea2154e3", "2bdaba902b79fd05", "c815038962eccdd1", "20c4dbd1b777eab9", "a6337dacd46c7808", "c25bafc460e96dfe", "aac9534d15280deb"], "lights": [
+      {"candidate": 0, "slice": 0, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 955724, "sha256": "f58d1ff79b2548d877574b695274c24f1b4d5c6dbf5c696c2f16b2b9c17aa33e", "combine": ["00000000", "00000000", "3f819ec9", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c27e5d7b", "40f618ae", "436dc770", "436ae825"], "shadow": ["bdc08518", "bce0ca42", "be2a8e8c", "be286e76", "bd0ec140", "bdd3219c", "be6849a3", "be6564a0", "be1908ba", "be1468e5", "bf790496", "bf75ea34", "415b203f", "4162f96e", "42af05da", "42ad0ab8"], "lmap": ["be909004", "bda87b9e", "be2a8e8c", "be286e76", "bdd5f3e2", "be9e8237", "be6849a3", "be6564a0", "bee55bca", "bede6890", "bf790496", "bf75ea34", "422436e7", "422a1cbd", "42af05da", "42ad0ab8"]},
+      {"candidate": 9, "slice": 0, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "6e393af7a3e969307de5debfea844e82bac3d5abac720d4d5a0e5ffa7210dfde", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "42a7e254", "426341f0", "c199f6d8", "c1973d5c"], "shadow": ["bc35ca49", "bd885182", "370cc106", "370b0002", "bf0090dd", "be23c9e2", "bf7c74de", "bf794f84", "3d47c076", "3d4777c8", "3e6b7e65", "3e688f28", "4008a215", "be5e180e", "c0719e93", "c0683550"], "lmap": ["bd08a4bb", "be4ce0b3", "370cc106", "370b0002", "bf08541d", "bef58354", "bf7c74de", "bf794f84", "bda66be8", "3e159718", "3e6b7e65", "3e688f28", "4120eab3", "bf25af34", "c0719e93", "c0683550"]},
+      {"candidate": 1, "slice": 1, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1017324, "sha256": "4c114920d44aaefc4fbce0ab15425b09c0aba3add56423d5475625d9a617004a", "combine": ["00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "427e5d7b", "40f618ae", "c36dfb4a", "c36ae825"], "shadow": ["3dc08518", "3ce0cc9a", "3e2a8e8c", "3e286e76", "3d0ec140", "bce83680", "3e6849a3", "3e6564a0", "3e1908ba", "3e33cc05", "3f790496", "3f75ea34", "c15b203f", "c16aebda", "c2af6d8c", "c2ad0ab8"], "lmap": ["3e909004", "3da87d62", "3e2a8e8c", "3e286e76", "3dd5f3e2", "bdaf1960", "3e6849a3", "3e6564a0", "3ee55bca", "3f06ca6b", "3f790496", "3f75ea34", "c22436e7", "c230158b", "c2af6d8c", "c2ad0ab8"]},
+      {"candidate": 10, "slice": 1, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 638187, "sha256": "f8f5100fe97590905dc48c71f034e05ca77012c8d6de36135d1b53527e518e70", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "42a7e254", "40f56c4c", "430db782", "430c0b9e"], "shadow": ["3ef6e994", "3e2881d5", "3f7fb318", "3f7c8365", "bd0a6ed1", "bd935a4d", "bd1ae81a", "bd18f9f1", "be146c1c", "bc3abfa4", "be261a1d", "be24083d", "3f890fe0", "bf9a3fc9", "c0bdbfad", "c0b82f20"], "lmap": ["3eeb834f", "3efc98a9", "3f7fb318", "3f7c8365", "bd835168", "be5d6965", "bd1ae81a", "bd18f9f1", "be8cc917", "bd0b7ab6", "be261a1d", "be24083d", "410fe42a", "c0675888", "c0bdbfad", "c0b82f20"]},
+      {"candidate": 2, "slice": 2, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 932952, "sha256": "9256cedb5f41d771bbfe30e304f0d2bf4f8aa8f3b030e9b825561723d964b5e4", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42be98bc", "c27e5d7b", "4198c3a3", "4197a797"], "shadow": ["bc35e176", "3d885182", "b70cc106", "b70b0002", "3e16e3b3", "3e23c9e2", "3f7c74de", "3f794f84", "bdd25abe", "bd4777c8", "be6b7e65", "be688f28", "40ce7b83", "3fad292e", "406804d4", "406b8728"], "lmap": ["bd08ad6b", "3e4ce0b3", "b70cc106", "b70b0002", "3ee2205c", "3ef58354", "3f7c74de", "3f794f84", "be9dec3f", "be159718", "be6b7e65", "be688f28", "419b2061", "4081f89b", "406804d4", "406b8728"]},
+      {"candidate": 11, "slice": 2, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 490887, "sha256": "c3b2d22051edf787cffa97f601f896f2a201d499d74180064ceaadb03274eb31", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "c2a7e254", "40f56c4c", "c30deb5c", "c30c0b9e"], "shadow": ["bef6e994", "be288189", "bf7fb318", "bf7c8365", "3d0a6ed1", "bd73a9df", "3d1ae81a", "3d18f9f1", "3e146c1c", "3d2c3c6c", "3e261a1d", "3e24083d", "bf890fe0", "3f372390", "40b74485", "40b82f20"], "lmap": ["beeb834f", "befc9839", "bf7fb318", "bf7c8365", "3d835168", "be3727b9", "3d1ae81a", "3d18f9f1", "3e8cc917", "3e01373c", "3e261a1d", "3e24083d", "c10fe42a", "4009246c", "40b74485", "40b82f20"]},
+      {"candidate": 3, "slice": 3, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "79953ec40faa84a683db02b03908d313685361ae0518110eda28f4acc4baed64", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "42be98bc", "427e5d7b", "c19a626b", "c197a797"], "shadow": ["bc35d5de", "bd885182", "370cc106", "370b0002", "be35d96f", "be23c9e2", "bf7c74de", "bf794f84", "bcdca780", "3d4777c8", "3e6b7e65", "3e688f28", "40a73081", "bfad292e", "c074fb24", "c06b8728"], "lmap": ["bd08a4bb", "be4ce0b3", "370cc106", "370b0002", "bf08541d", "bef58354", "bf7c74de", "bf794f84", "bda66be8", "3e159718", "3e6b7e65", "3e688f28", "417b5a0f", "c081f89b", "c074fb24", "c06b8728"]},
+      {"candidate": 12, "slice": 3, "x": 1024, "y": 0, "ps": "accum_spot_normal", "written": 1048576, "sha256": "9ee2a4dc3dd22b8e7370bf25316cded4767381c757a0756aa335e6fc29e42def", "combine": ["3f098dc3", "a497caef", "00000000", "00000000", "180dafc5", "3280654b", "bf8041aa", "bf7fffff", "2497caee", "3f098dc4", "32ef6f50", "32eef4b8", "43004d9b", "42901eac", "c1ad39f6", "c1acccca"], "shadow": ["bc70cc42", "bdb48d06", "370bbbfa", "370b75db", "bf01d252", "be22f382", "bf79ccde", "bf794f83", "3ce33268", "3d55d5a6", "3e690416", "3e688f27", "409d578a", "bc237880", "c0cb103e", "c0ca586a"], "lmap": ["bd34fc69", "be87ad9b", "370bbbfa", "370b75db", "bf0c1a61", "bef44123", "bf79ccde", "bf794f83", "be13f3c4", "3e2062e4", "3e690416", "3e688f27", "41a8fd1d", "bcb21700", "c0cb103e", "c0ca586a"]},
+      {"candidate": 4, "slice": 4, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1046489, "sha256": "99a0c71047b53e92b3569ae105cca42b8ae09efffbb94ce6d9dfbff4073c1cfa", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "42be98bc", "40f618ae", "431ea212", "431cc00c"], "shadow": ["3e1d23f4", "3e2881d5", "3f7fb318", "3f7c8365", "bcaee1ab", "bd935a4d", "bd1ae81a", "bd18f9f1", "bdbb7d64", "bc3abfa4", "be261a1d", "be24083d", "40f549b6", "3fca051e", "412fc66d", "412f2f50"], "lmap": ["3eeb834f", "3efc98a9", "3f7fb318", "3f7c8365", "bd835168", "be5d6965", "bd1ae81a", "bd18f9f1", "be8cc917", "bd0b7ab6", "be261a1d", "be24083d", "41b8362e", "40975ab2", "412fc66d", "412f2f50"]},
+      {"candidate": 13, "slice": 4, "x": 1024, "y": 0, "ps": "accum_spot_normal", "written": 955035, "sha256": "79cf65ac59e6e181c52f9bd60c725cbf80e15d3ae8675381415c67e90e073a68", "combine": ["3f098dc3", "a497caef", "00000000", "00000000", "9b7bb8f3", "b5e41c10", "bf806d97", "bf7fffff", "2497caee", "3f098dc4", "b654f9ea", "b654442c", "430630ad", "42907970", "c1aebfb3", "c1ae1619"], "shadow": ["bc70d2dc", "bdb48d4c", "36ade299", "36ad4ffb", "bf01d251", "be22f36e", "bf7a226a", "bf794f81", "3ce332f0", "3d55d5ac", "3e695407", "3e688f49", "40ba1ca4", "bd879d30", "c0d07b8d", "c0cf79d6"], "lmap": ["bd34fe10", "be87add0", "36ade299", "36ad4ffb", "bf0c1a60", "bef44105", "bf7a226a", "bf794f81", "be13f3b2", "3e2062e8", "3e695407", "3e688f49", "41bfe52e", "be4327d0", "c0d07b8d", "c0cf79d6"]},
+      {"candidate": 5, "slice": 5, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 985525, "sha256": "b2ffdc22aac7dd6fb5ef7765ceefe18113337e0f5fb44edd99a4f8c14c410cbb", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "c2be98bc", "40f618ae", "c31ed5ec", "c31cc00c"], "shadow": ["be1d23f4", "be288189", "bf7fb318", "bf7c8365", "3caee1ab", "bd73a9df", "3d1ae81a", "3d18f9f1", "3dbb7d64", "3d2c3c6c", "3e261a1d", "3e24083d", "c0f549b6", "c004cc42", "c1330401", "c12f2f50"], "lmap": ["beeb834f", "befc9839", "bf7fb318", "bf7c8365", "3d835168", "be3727b9", "3d1ae81a", "3d18f9f1", "3e8cc917", "3e01373c", "3e261a1d", "3e24083d", "c1b8362e", "c0c72122", "c1330401", "c12f2f50"]},
+      {"candidate": 6, "slice": 6, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 619515, "sha256": "73bb270d4b111d7af7996ff6d830e8c299c50c6007eabd9415cd9c957541044a", "combine": ["00000000", "00000000", "3f819ec9", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c26341f0", "40f56c4c", "43516e94", "434ee9ff"], "shadow": ["bdc08518", "bce0ca42", "be2a8e8c", "be286e76", "bd0ec140", "bdd3219c", "be6849a3", "be6564a0", "be1908ba", "be1468e5", "bf790496", "bf75ea34", "4122712e", "41184f60", "426ca968", "426a1cd8"], "lmap": ["be909004", "bda87b9e", "be2a8e8c", "be286e76", "bdd5f3e2", "be9e8237", "be6849a3", "be6564a0", "bee55bca", "bede6890", "bf790496", "bf75ea34", "41f3876c", "41e44d19", "426ca968", "426a1cd8"]},
+      {"candidate": 7, "slice": 7, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 618530, "sha256": "9cefb06409b438c92a2023ca4181198773571f4ee83ac9741ee3849506094647", "combine": ["00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "426341f0", "40f56c4c", "c351a26e", "c34ee9ff"], "shadow": ["3dc08518", "3ce0cc9a", "3e2a8e8c", "3e286e76", "3d0ec140", "bce83680", "3e6849a3", "3e6564a0", "3e1908ba", "3e33cc05", "3f790496", "3f75ea34", "c122712e", "c1202520", "c26d78cc", "c26a1cd8"], "lmap": ["3e909004", "3da87d62", "3e2a8e8c", "3e286e76", "3dd5f3e2", "bdaf1960", "3e6849a3", "3e6564a0", "3ee55bca", "3f06ca6b", "3f790496", "3f75ea34", "c1f3876c", "c1f0139d", "c26d78cc", "c26a1cd8"]},
+      {"candidate": 8, "slice": 8, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 173593, "sha256": "d760b7cd32b10c9570344fd3f85cf95abd81550c0038486ab56fb557543d9054", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42a7e254", "c26341f0", "41985810", "41973d5c"], "shadow": ["bc35e176", "3d885182", "b70cc106", "b70b0002", "3e16e3b3", "3e23c9e2", "3f7c74de", "3f794f84", "bdd25abe", "bd4777c8", "be6b7e65", "be688f28", "4091c1d2", "3e5e180e", "4064a843", "40683550"], "lmap": ["bd08ad6b", "3e4ce0b3", "b70cc106", "b70b0002", "3ee2205c", "3ef58354", "3f7c74de", "3f794f84", "be9dec3f", "be159718", "be6b7e65", "be688f28", "415afcdd", "3f25af34", "4064a843", "40683550"]}]},
+    {"play": 251, "dev": 648, "view": "main", "slices": ["1197ef8cedfcab33", "b6973e9ad6763d31", "525890e136012572", "14fa62f9bc3c4977", "aafa7216582545dd", "8302de9b9bc20d98", "2331c572d8247985", "d49a383a610def30", "8f66ab9badfbf431"], "lights": [
+      {"candidate": 8, "slice": 0, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1040267, "sha256": "d24d85912d147579d4cfa77dd122c930a6ec1b4ef1387ba3369f32e4bad1c8cb", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f802903", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42a4e0db", "c24e6db1", "41aab0bd", "41aa8e98"], "shadow": ["bc35e176", "3d885182", "b70b2b1f", "b70b0002", "3e16e3b3", "3e23c9e2", "3f799cd9", "3f794f84", "bdd25abe", "bd4777c8", "be68d74b", "be688f28", "4096a5f2", "be7c5f48", "40c1498d", "40c15f98"], "lmap": ["bd08ad6b", "3e4ce0b3", "b70b2b1f", "b70b0002", "3ee2205c", "3ef58354", "3f799cd9", "3f794f84", "be9dec3f", "be159718", "be68d74b", "be688f28", "416249d2", "bf3fab0c", "40c1498d", "40c15f98"]},
+      {"candidate": 21, "slice": 0, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "87fb547c0cce1e0b84a3e69f77a70ebe9e076ee3c03c8a4175e64152b85133e2", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "42a7e254", "426341f0", "c199f6d8", "c1973d5c"], "shadow": ["bc35ca49", "bd885182", "370cc106", "370b0002", "bf0090dd", "be23c9e2", "bf7c74de", "bf794f84", "3d47c076", "3d4777c8", "3e6b7e65", "3e688f28", "4008a215", "be5e180e", "c0719e93", "c0683550"], "lmap": ["bd08a4bb", "be4ce0b3", "370cc106", "370b0002", "bf08541d", "bef58354", "bf7c74de", "bf794f84", "bda66be8", "3e159718", "3e6b7e65", "3e688f28", "4120eab3", "bf25af34", "c0719e93", "c0683550"]},
+      {"candidate": 12, "slice": 1, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 955700, "sha256": "d1d1fdfaec3eda46152f43157ace96a144ccb6f91dc4255faf1d4d14e26b54e2", "combine": ["00000000", "00000000", "3f819ec9", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c27e5d7b", "40f618ae", "436dc770", "436ae825"], "shadow": ["bdc08518", "bce0ca42", "be2a8e8c", "be286e76", "bd0ec140", "bdd3219c", "be6849a3", "be6564a0", "be1908ba", "be1468e5", "bf790496", "bf75ea34", "415b203f", "4162f96e", "42af05da", "42ad0ab8"], "lmap": ["be909004", "bda87b9e", "be2a8e8c", "be286e76", "bdd5f3e2", "be9e8237", "be6849a3", "be6564a0", "bee55bca", "bede6890", "bf790496", "bf75ea34", "422436e7", "422a1cbd", "42af05da", "42ad0ab8"]},
+      {"candidate": 22, "slice": 1, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 638167, "sha256": "8424fc4d71e30fbbe3adf5b0926d727dbbea8814e4c38dab96693cbf7a69746d", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "42a7e254", "40f56c4c", "430db782", "430c0b9e"], "shadow": ["3ef6e994", "3e2881d5", "3f7fb318", "3f7c8365", "bd0a6ed1", "bd935a4d", "bd1ae81a", "bd18f9f1", "be146c1c", "bc3abfa4", "be261a1d", "be24083d", "3f890fe0", "bf9a3fc9", "c0bdbfad", "c0b82f20"], "lmap": ["3eeb834f", "3efc98a9", "3f7fb318", "3f7c8365", "bd835168", "be5d6965", "bd1ae81a", "bd18f9f1", "be8cc917", "bd0b7ab6", "be261a1d", "be24083d", "410fe42a", "c0675888", "c0bdbfad", "c0b82f20"]},
+      {"candidate": 13, "slice": 2, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1017381, "sha256": "a117d378f4a53e9153e67c6d94f7349900b78ba99354812bfd922534f6d2756b", "combine": ["00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "427e5d7b", "40f618ae", "c36dfb4a", "c36ae825"], "shadow": ["3dc08518", "3ce0cc9a", "3e2a8e8c", "3e286e76", "3d0ec140", "bce83680", "3e6849a3", "3e6564a0", "3e1908ba", "3e33cc05", "3f790496", "3f75ea34", "c15b203f", "c16aebda", "c2af6d8c", "c2ad0ab8"], "lmap": ["3e909004", "3da87d62", "3e2a8e8c", "3e286e76", "3dd5f3e2", "bdaf1960", "3e6849a3", "3e6564a0", "3ee55bca", "3f06ca6b", "3f790496", "3f75ea34", "c22436e7", "c230158b", "c2af6d8c", "c2ad0ab8"]},
+      {"candidate": 23, "slice": 2, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 490882, "sha256": "52a88430337b969b7646f4ee5616daf403cb313973163b25cef03c3ac900dc59", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "c2a7e254", "40f56c4c", "c30deb5c", "c30c0b9e"], "shadow": ["bef6e994", "be288189", "bf7fb318", "bf7c8365", "3d0a6ed1", "bd73a9df", "3d1ae81a", "3d18f9f1", "3e146c1c", "3d2c3c6c", "3e261a1d", "3e24083d", "bf890fe0", "3f372390", "40b74485", "40b82f20"], "lmap": ["beeb834f", "befc9839", "bf7fb318", "bf7c8365", "3d835168", "be3727b9", "3d1ae81a", "3d18f9f1", "3e8cc917", "3e01373c", "3e261a1d", "3e24083d", "c10fe42a", "4009246c", "40b74485", "40b82f20"]},
+      {"candidate": 14, "slice": 3, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 932794, "sha256": "320717aeb54fe5b18ee476529d3fe3de639a416631a23f108247947a42242ba5", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42be98bc", "c27e5d7b", "4198c3a3", "4197a797"], "shadow": ["bc35e176", "3d885182", "b70cc106", "b70b0002", "3e16e3b3", "3e23c9e2", "3f7c74de", "3f794f84", "bdd25abe", "bd4777c8", "be6b7e65", "be688f28", "40ce7b83", "3fad292e", "406804d4", "406b8728"], "lmap": ["bd08ad6b", "3e4ce0b3", "b70cc106", "b70b0002", "3ee2205c", "3ef58354", "3f7c74de", "3f794f84", "be9dec3f", "be159718", "be6b7e65", "be688f28", "419b2061", "4081f89b", "406804d4", "406b8728"]},
+      {"candidate": 38, "slice": 3, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "af57b4c47d484e413d85bd0c5f955fa676d3d40ace1fc386f89f0d33780a8dcf", "combine": ["00000000", "00000000", "bf805220", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "425a22ac", "4106f937", "c3802ee0", "c37fb71c"], "shadow": ["3e18675e", "3ce0cc9a", "3e28d8ce", "3e286e76", "3de04e60", "bce83680", "3e65f575", "3e6564a0", "3ef075d6", "3e33cc05", "3f768578", "3f75ea34", "c259ccb9", "c1923965", "c2d73550", "c2d6a8a6"], "lmap": ["3e909004", "3da87d62", "3e28d8ce", "3e286e76", "3dd5f3e2", "bdaf1960", "3e65f575", "3e6564a0", "3ee55bca", "3f06ca6b", "3f768578", "3f75ea34", "c25ff5b4", "c25b348d", "c2d73550", "c2d6a8a6"]},
+      {"candidate": 16, "slice": 4, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1046494, "sha256": "0475189e1245e88fa156fc96605efd93532ec67e84ee7fbebee1cccfddcee3e8", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "42be98bc", "40f618ae", "431ea212", "431cc00c"], "shadow": ["3e1d23f4", "3e2881d5", "3f7fb318", "3f7c8365", "bcaee1ab", "bd935a4d", "bd1ae81a", "bd18f9f1", "bdbb7d64", "bc3abfa4", "be261a1d", "be24083d", "40f549b6", "3fca051e", "412fc66d", "412f2f50"], "lmap": ["3eeb834f", "3efc98a9", "3f7fb318", "3f7c8365", "bd835168", "be5d6965", "bd1ae81a", "bd18f9f1", "be8cc917", "bd0b7ab6", "be261a1d", "be24083d", "41b8362e", "40975ab2", "412fc66d", "412f2f50"]},
+      {"candidate": 39, "slice": 4, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "34df4788fb700890ad0665d3f945602fe8dbe16c72f61f5e284959c62363b1fe", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f805220", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42cf7ae1", "c25a22ac", "41a6b066", "41a65a33"], "shadow": ["bc35ed0b", "3d885182", "b70b57c5", "b70b0002", "3ef1a6dc", "3e23c9e2", "3f79eced", "3f794f84", "be36b26c", "bd4777c8", "be6921fd", "be688f28", "412009cb", "3e1c5c80", "40b0ab5d", "40b08e04"], "lmap": ["bd08ad6b", "3e4ce0b3", "b70b57c5", "b70b0002", "3ee2205c", "3ef58354", "3f79eced", "3f794f84", "be9dec3f", "be159718", "be6921fd", "be688f28", "41c43e95", "3ee75098", "40b0ab5d", "40b08e04"]},
+      {"candidate": 17, "slice": 5, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 985526, "sha256": "efd045486178ba419beee4f64806a0c5b423b89821779b03af9fc50b1d563ed8", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "c2be98bc", "40f618ae", "c31ed5ec", "c31cc00c"], "shadow": ["be1d23f4", "be288189", "bf7fb318", "bf7c8365", "3caee1ab", "bd73a9df", "3d1ae81a", "3d18f9f1", "3dbb7d64", "3d2c3c6c", "3e261a1d", "3e24083d", "c0f549b6", "c004cc42", "c1330401", "c12f2f50"], "lmap": ["beeb834f", "befc9839", "bf7fb318", "bf7c8365", "3d835168", "be3727b9", "3d1ae81a", "3d18f9f1", "3e8cc917", "3e01373c", "3e261a1d", "3e24083d", "c1b8362e", "c0c72122", "c1330401", "c12f2f50"]},
+      {"candidate": 42, "slice": 5, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "8e6267a97a425fd1c7f559a2a78143950a8aa1bd4de5a452b57c9a58120ac04e", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf805220", "bf800000", "c2cf7ae1", "4106f937", "c306c558", "c3066c88"], "shadow": ["bef6e994", "be288189", "bf7d22d3", "bf7c8365", "3d0a6ed1", "bd73a9df", "3d195a87", "3d18f9f1", "3e146c1c", "3d2c3c6c", "3e246fce", "3e24083d", "bfc6b470", "3fc34b04", "413652cf", "413608f0"], "lmap": ["beeb834f", "befc9839", "bf7d22d3", "bf7c8365", "3d835168", "be3727b9", "3d195a87", "3d18f9f1", "3e8cc917", "3e01373c", "3e246fce", "3e24083d", "c180a4f7", "40924804", "413652cf", "413608f0"]},
+      {"candidate": 18, "slice": 6, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 619512, "sha256": "b1aba035bd6eccf0d5b34ae2c466c1587c48cee6f04a04aef70a300cdacf41ec", "combine": ["00000000", "00000000", "3f819ec9", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c26341f0", "40f56c4c", "43516e94", "434ee9ff"], "shadow": ["bdc08518", "bce0ca42", "be2a8e8c", "be286e76", "bd0ec140", "bdd3219c", "be6849a3", "be6564a0", "be1908ba", "be1468e5", "bf790496", "bf75ea34", "4122712e", "41184f60", "426ca968", "426a1cd8"], "lmap": ["be909004", "bda87b9e", "be2a8e8c", "be286e76", "bdd5f3e2", "be9e8237", "be6849a3", "be6564a0", "bee55bca", "bede6890", "bf790496", "bf75ea34", "41f3876c", "41e44d19", "426ca968", "426a1cd8"]},
+      {"candidate": 43, "slice": 6, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1040555, "sha256": "94a83d63a625d9733dceaea44586ab8c4d0569d79594ebf3bb77ea554743eaff", "combine": ["00000000", "00000000", "3f805220", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c24e7800", "40ef5790", "43802c6a", "437fb754"], "shadow": ["be18675e", "bce0ca42", "be28d8ce", "be286e76", "bde04e60", "bdd3219c", "be65f575", "be6564a0", "bef075d6", "be1468e5", "bf768578", "bf75ea34", "425bbdf7", "418d8a78", "42d72b7c", "42d6a916"], "lmap": ["be909004", "bda87b9e", "be28d8ce", "be286e76", "bdd5f3e2", "be9e8237", "be65f575", "be6564a0", "bee55bca", "bede6890", "bf768578", "bf75ea34", "4265cb7a", "42542aa5", "42d72b7c", "42d6a916"]},
+      {"candidate": 19, "slice": 7, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 618476, "sha256": "033e3b16a1a76f1e8f24c6678e0b587e52319ead03b1f68cdb8e95cfa981903f", "combine": ["00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "426341f0", "40f56c4c", "c351a26e", "c34ee9ff"], "shadow": ["3dc08518", "3ce0cc9a", "3e2a8e8c", "3e286e76", "3d0ec140", "bce83680", "3e6849a3", "3e6564a0", "3e1908ba", "3e33cc05", "3f790496", "3f75ea34", "c122712e", "c1202520", "c26d78cc", "c26a1cd8"], "lmap": ["3e909004", "3da87d62", "3e2a8e8c", "3e286e76", "3dd5f3e2", "bdaf1960", "3e6849a3", "3e6564a0", "3ee55bca", "3f06ca6b", "3f790496", "3f75ea34", "c1f3876c", "c1f0139d", "c26d78cc", "c26a1cd8"]},
+      {"candidate": 44, "slice": 7, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "984e3b9a49a86a426a4045953db8826a94ee7a765b024b2c6004975b86e054be", "combine": ["00000000", "00000000", "bf805220", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "424e7800", "40ef5790", "c3802efc", "c37fb754"], "shadow": ["3e18675e", "3ce0cc9a", "3e28d8ce", "3e286e76", "3de04e60", "bce83680", "3e65f575", "3e6564a0", "3ef075d6", "3e33cc05", "3f768578", "3f75ea34", "c25bbdf7", "c190f3de", "c2d735c0", "c2d6a916"], "lmap": ["3e909004", "3da87d62", "3e28d8ce", "3e286e76", "3dd5f3e2", "bdaf1960", "3e65f575", "3e6564a0", "3ee55bca", "3f06ca6b", "3f768578", "3f75ea34", "c265cb7a", "c2594b4f", "c2d735c0", "c2d6a916"]},
+      {"candidate": 20, "slice": 8, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 173537, "sha256": "0b871a6144676d2111174d6677fcd0196ac4701252b34058e31e314af1fdabff", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42a7e254", "c26341f0", "41985810", "41973d5c"], "shadow": ["bc35e176", "3d885182", "b70cc106", "b70b0002", "3e16e3b3", "3e23c9e2", "3f7c74de", "3f794f84", "bdd25abe", "bd4777c8", "be6b7e65", "be688f28", "4091c1d2", "3e5e180e", "4064a843", "40683550"], "lmap": ["bd08ad6b", "3e4ce0b3", "b70cc106", "b70b0002", "3ee2205c", "3ef58354", "3f7c74de", "3f794f84", "be9dec3f", "be159718", "be6b7e65", "be688f28", "415afcdd", "3f25af34", "4064a843", "40683550"]},
+      {"candidate": 45, "slice": 8, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "adcaeabbb0f8d55a397ccc965f07f94e708655eba6a128483ce55296dbc8921c", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f805220", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42cf7b0e", "c24e7800", "4193c823", "41937e09"], "shadow": ["bc35ed0b", "3d885182", "b70b57c5", "b70b0002", "3ef1a6dc", "3e23c9e2", "3f79eced", "3f794f84", "be36b26c", "bd4777c8", "be6921fd", "be688f28", "410d2c4b", "bf39cbd3", "404a1626", "404a3ab8"], "lmap": ["bd08ad6b", "3e4ce0b3", "b70b57c5", "b70b0002", "3ee2205c", "3ef58354", "3f79eced", "3f794f84", "be9dec3f", "be159718", "be6921fd", "be688f28", "41bad012", "c00be23a", "404a1626", "404a3ab8"]}]},
+    {"play": 800, "dev": 1197, "view": "main", "slices": ["cf9851f37a2ff18c", "383aea834d2eb0f8", "9d0f9a1ab96c71c0", "4c25f314023bf007", "2e4c2e8729896227", "a6014209eea77a45", "8ed5f1837d6b5d30", "1ba995d0c03ffffd", "84be55af1b9aedf6"], "lights": [
+      {"candidate": 12, "slice": 0, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 952464, "sha256": "da67ac7b5c4a8237d9f7365df0abd69168cf036bcf807d9ac057506d9bd6e26f", "combine": ["00000000", "00000000", "3f819ec9", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c27e5d7b", "40f618ae", "436dc770", "436ae825"], "shadow": ["bd87f84b", "3a124e98", "3bd83b16", "3bd5894c", "bc897f91", "bdacd128", "bdd69f30", "bdd3f288", "be2a6a97", "be22c3c0", "bf80ea9b", "bf7e9eb5", "4148ccb2", "415321aa", "42a1539d", "429f842c"], "lmap": ["be4c5cd6", "3adac681", "3bd83b16", "3bd5894c", "bd4e1911", "be81cc19", "bdd69f30", "bdd3f288", "beff75d3", "bef3f5d2", "bf80ea9b", "bf7e9eb5", "42167a63", "421e3dff", "42a1539d", "429f842c"]},
+      {"candidate": 23, "slice": 0, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 488954, "sha256": "4c3996999dac1a75b47530ee76b59fa0eb5818ff3f9c038488d72ebcd2715c44", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "c2a7e254", "40f56c4c", "c30deb5c", "c30c0b9e"], "shadow": ["bf0025c9", "be2b5dc1", "bf819bc2", "bf7ffc99", "3c2ccbb4", "bd87062d", "3bec5dd8", "3be96bd2", "3d81fd01", "3bbcdc6d", "bbf1fc52", "bbeef85f", "bf3dddf0", "3f4f9db7", "40af0639", "40b00b20"], "lmap": ["bf005f98", "bf00712f", "bf819bc2", "bf7ffc99", "3cc927b8", "be4af128", "3bec5dd8", "3be96bd2", "3e4adb2d", "3c8e003c", "bbf1fc52", "bbeef85f", "c0f7f504", "401b8eac", "40af0639", "40b00b20"]},
+      {"candidate": 13, "slice": 1, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1017546, "sha256": "dca4dfab211acff61b9e33ab8ef7d5c26fc12f4bd4d8650ddcfb56550b61ba60", "combine": ["00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "427e5d7b", "40f618ae", "c36dfb4a", "c36ae825"], "shadow": ["3d87f84b", "bad3d6f2", "bbd83b16", "bbd5894c", "3c897f91", "bd4c32a3", "3dd69f30", "3dd3f288", "3e2a6a97", "3e310f68", "3f80ea9b", "3f7e9eb5", "c148ccb2", "c156a926", "c2a1bb4f", "c29f842c"], "lmap": ["3e4c5cd6", "bb9ee978", "bbd83b16", "bbd5894c", "3d4e1911", "be199618", "3dd69f30", "3dd3f288", "3eff75d3", "3f04b905", "3f80ea9b", "3f7e9eb5", "c2167a63", "c220e4ef", "c2a1bb4f", "c29f842c"]},
+      {"candidate": 39, "slice": 1, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "e6532c99bc375463f735ea779a1b8036031289cbd31ec2863852b3cd97c25c1f", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f805220", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42cf7ae1", "c25a22ac", "41a6b066", "41a65a33"], "shadow": ["3b8ee60e", "3d8cdfff", "3c00c383", "3c00726a", "3efb2049", "3e296b61", "3f7f3f32", "3f7e9e6f", "bdf369e6", "bc89557a", "bdd45d20", "bdd3d75f", "41085d5e", "be2f8c70", "405e15d6", "405e2dd0"], "lmap": ["3babcd95", "3e53b72b", "3c00c383", "3c00726a", "3ef3f42b", "3efdf644", "3f7f3f32", "3f7e9e6f", "be81c8d0", "bd4dd9e1", "bdd45d20", "bdd3d75f", "41b1159a", "bf05142c", "405e15d6", "405e2dd0"]},
+      {"candidate": 14, "slice": 2, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 931086, "sha256": "1d7d1f39c51fb7915ff776c8ff74d373eeecc28b6af755d0488c85e50218976d", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42be98bc", "c27e5d7b", "4198c3a3", "4197a797"], "shadow": ["3ae511c6", "3d8cdfff", "3c021157", "3c00726a", "3e22c2a7", "3e296b61", "3f80ea77", "3f7e9e6f", "bdacccc6", "bc89557a", "bdd683af", "bdd3d75f", "40b4f508", "3f83ac10", "3fc6df54", "3fd131e0"], "lmap": ["3babcd95", "3e53b72b", "3c021157", "3c00726a", "3ef3f42b", "3efdf644", "3f80ea77", "3f7e9e6f", "be81c8d0", "bd4dd9e1", "bdd683af", "bdd3d75f", "4187f765", "4045c218", "3fc6df54", "3fd131e0"]},
+      {"candidate": 42, "slice": 2, "x": 1024, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "b815430e83001c7cf4b21de5da23115919be1c8dce48522cfe90c6827eac22af", "combine": ["becfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "bf805220", "bf800000", "c2cf7ae1", "4106f937", "c306c558", "c3066c88"], "shadow": ["bf0025c9", "be2b5dc1", "bf804f1c", "bf7ffc99", "3c2ccbb4", "bd87062d", "3be9ff33", "3be96bd2", "3d81fd01", "3bbcdc6d", "bbef8f40", "bbeef85f", "bf9c9388", "3fcf8818", "41323e3d", "4131f6f0"], "lmap": ["bf005f98", "bf00712f", "bf804f1c", "bf7ffc99", "3cc927b8", "be4af128", "3be9ff33", "3be96bd2", "3e4adb2d", "3c8e003c", "bbef8f40", "bbeef85f", "c16d6048", "409b7d24", "41323e3d", "4131f6f0"]},
+      {"candidate": 16, "slice": 3, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1046458, "sha256": "9cbd330bc584d7def972649b07d7202be9d32bba0b6428b1e7bdb3dc5fbaa71a", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "42be98bc", "40f618ae", "431ea212", "431cc00c"], "shadow": ["3e2b4658", "3e2a4861", "3f819bc2", "3f7ffc99", "bc05e466", "bd8be44d", "bbec5dd8", "bbe96bd2", "bd86f783", "3c064c3c", "3bf1fc52", "3beef85f", "40e80ad1", "3fe11f92", "4133e593", "41334150"], "lmap": ["3f005f98", "3eff417e", "3f819bc2", "3f7ffc99", "bcc927b8", "be523d22", "bbec5dd8", "bbe96bd2", "be4adb2d", "3cc9c34e", "3bf1fc52", "3beef85f", "41ae415b", "40a8b480", "4133e593", "41334150"]},
+      {"candidate": 18, "slice": 4, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 614370, "sha256": "4ac7b2a66f9e61e91e7c644e7d4a6940751f1a774d2bdf353b0b60029bd0248a", "combine": ["00000000", "00000000", "3f819ec9", "3f800000", "00000000", "3ecfb605", "00000000", "00000000", "becfb605", "00000000", "00000000", "00000000", "c26341f0", "40f56c4c", "43516e94", "434ee9ff"], "shadow": ["bd87f84b", "3a124e98", "3bd83b16", "3bd5894c", "bc897f91", "bdacd128", "bdd69f30", "bdd3f288", "be2a6a97", "be22c3c0", "bf80ea9b", "bf7e9eb5", "41101da0", "4108779b", "425144ee", "424f0fc0"], "lmap": ["be4c5cd6", "3adac681", "3bd83b16", "3bd5894c", "bd4e1911", "be81cc19", "bdd69f30", "bdd3f288", "beff75d3", "bef3f5d2", "bf80ea9b", "bf7e9eb5", "41d80e65", "41cc8f9e", "425144ee", "424f0fc0"]},
+      {"candidate": 19, "slice": 5, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 613984, "sha256": "ed20de9525b3059be1d95b0bd0c86da5229a15e8e5ca68ae2fd9b8694398b90f", "combine": ["00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "426341f0", "40f56c4c", "c351a26e", "c34ee9ff"], "shadow": ["3d87f84b", "bad3d6f2", "bbd83b16", "bbd5894c", "3c897f91", "bd4c32a3", "3dd69f30", "3dd3f288", "3e2a6a97", "3e310f68", "3f80ea9b", "3f7e9eb5", "c1101da0", "c10be26b", "c2521452", "c24f0fc0"], "lmap": ["3e4c5cd6", "bb9ee978", "bbd83b16", "bbd5894c", "3d4e1911", "be199618", "3dd69f30", "3dd3f288", "3eff75d3", "3f04b905", "3f80ea9b", "3f7e9eb5", "c1d80e65", "c1d1b266", "c2521452", "c24f0fc0"]},
+      {"candidate": 20, "slice": 6, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 172075, "sha256": "936f9cae8d068a5f0d49ba875f7b73634125546140b95702a6d6d944986705c8", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "00000000", "becfb605", "00000000", "00000000", "42a7e254", "c26341f0", "41985810", "41973d5c"], "shadow": ["3ae511c6", "3d8cdfff", "3c021157", "3c00726a", "3e22c2a7", "3e296b61", "3f80ea77", "3f7e9e6f", "bdacccc6", "bc89557a", "bdd683af", "bdd3d75f", "407076af", "bddba1cc", "3fc02631", "3fca8e30"], "lmap": ["3babcd95", "3e53b72b", "3c021157", "3c00726a", "3ef3f42b", "3efdf644", "3f80ea77", "3f7e9e6f", "be81c8d0", "bd4dd9e1", "bdd683af", "bdd3d75f", "4134aae6", "bea61a84", "3fc02631", "3fca8e30"]},
+      {"candidate": 21, "slice": 7, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 1048576, "sha256": "02e4cb4ca819643ca2053a4f431bed08b466358bb9eeb1192e6f55403f2dcdaa", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "00000000", "bf819ec9", "bf800000", "00000000", "3ecfb605", "00000000", "00000000", "42a7e254", "426341f0", "c199f6d8", "c1973d5c"], "shadow": ["ba639497", "bd8cdfff", "bc021157", "bc00726a", "be311023", "be296b61", "bf80ea77", "bf7e9e6f", "bd4c3bff", "3c89557a", "3dd683af", "3dd3d75f", "404eabe1", "3ddba1cc", "bfda12d1", "bfca8e30"], "lmap": ["bb2a5952", "be53b72b", "bc021157", "bc00726a", "bf04b992", "befdf644", "bf80ea77", "bf7e9e6f", "be199d1c", "3d4dd9e1", "3dd683af", "3dd3d75f", "411b5704", "3ea61a84", "bfda12d1", "bfca8e30"]},
+      {"candidate": 22, "slice": 8, "x": 0, "y": 0, "ps": "accum_omni_normal", "written": 638085, "sha256": "ba5cca5c585ccd0cdbbbc188042a44c3ec31782a4b5acfda2ae030179167b514", "combine": ["3ecfb605", "00000000", "00000000", "00000000", "00000000", "3ecfb605", "00000000", "00000000", "00000000", "00000000", "3f819ec9", "3f800000", "42a7e254", "40f56c4c", "430db782", "430c0b9e"], "shadow": ["3e2b4658", "3e2a4861", "3f819bc2", "3f7ffc99", "bc05e466", "bd8be44d", "bbec5dd8", "bbe96bd2", "bd86f783", "3c064c3c", "3bf1fc52", "3beef85f", "4024d43c", "bf832554", "c0b58161", "c0b00b20"], "lmap": ["3f005f98", "3eff417e", "3f819bc2", "3f7ffc99", "bcc927b8", "be523d22", "bbec5dd8", "bbe96bd2", "be4adb2d", "3cc9c34e", "3bf1fc52", "3beef85f", "40f7f504", "c044a4ec", "c0b58161", "c0b00b20"]}]},
+    {"play": 1775, "dev": 2172, "view": "main", "slices": [], "lights": [
+      ]}
+  ]
+}
