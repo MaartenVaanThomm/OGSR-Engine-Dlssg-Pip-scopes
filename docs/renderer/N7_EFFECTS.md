@@ -577,3 +577,17 @@ The baseline `hb1`, additive `ha1` and capped `hn1` matched all 265 route rows a
 For reproduction use the private overlay of `567c564de` with the short `n6-wx251.imr` route and `-level_live_frames 80,250,251`. Set `OGSR_HDR75` to `add` for the positive and `cap` for the negative. Use the same binary for both and separate empty output directories. Run [highlights.py](../../tools/renderer_research/level_lighting/HIGHLIGHTS.md) with the positive witness object from the evidence for **both** captures. The plays and both views are mandatory. Compare the raw planes to the unmodified stock output with matching particle order. The private overlay, raw planes and executable stay outside the repository.
 
 This proves range at the natural lighting and controlled blending boundaries. The PiP witness is outside the R4 lens scissor. Native bloom filtering, adaptive exposure, lens-visible highlights and HDR display output remain untested here.
+
+### Independent recheck
+
+**Claude Opus 5.5 at Medium passed HDR readiness and the full N7 phase.** The reviewer examined the changes from `31388b4c2` to `48df86481`, compared the private overlays with `567c564de`, reran the [witness checker](../../tools/renderer_research/level_lighting/HIGHLIGHTS.md) and independently compared all 407 capture files in each pair. The reviewer used the archived hardware outputs and executable hashes without rebuilding or rerunning the game.
+
+| Frozen expectations | Capture | Failures | First affected boundary |
+| --- | --- | ---: | --- |
+| [Additive sprite](evidence/2026-12-15-n7-review-add.json) | Stock `hb1` | 12 | Transparent, because the controlled draw is absent |
+| Additive sprite | Positive `ha1` | 0 | All four observations match |
+| Additive sprite | Blended red capped in `hn1` | 12 | Transparent |
+| [Original highlights](evidence/2026-12-15-n7-review-clamp.json) | Stock `hb1` | 0 | All four observations match |
+| Original highlights | Distortion RGB capped in `hc1` | 8 | Bloom input |
+
+Both controls preserved the lit plane and every SDR output. The first detects range loss during transparent composition. The second isolates a later loss during distortion. The reviewer accepted the controlled placement and the documented [remaining differences](#animated-sun-receipts) within the dry replay scope. Neither test establishes final display parity.

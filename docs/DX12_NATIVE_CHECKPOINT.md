@@ -4,6 +4,16 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 15 December 2026 · N7 phase review
+
+**N7 passed.** Claude Opus 5.5 at Medium independently reviewed `87e2feb47..31388b4c2` and passed all four milestones. The initial review blocked HDR readiness because the stock highlights avoided transparent draws and the clamp predated integration. A fresh Claude Opus 5.5 Medium review of `31388b4c2..48df86481` cleared both findings and confirmed the phase verdict. The production engine remains Release x64 `567c564de`. The two additional tests used private overlays. See [review scope](renderer/N7_EFFECTS.md#independent-review-and-additional-controls), [independent recheck](renderer/N7_EFFECTS.md#independent-recheck) and [preview measurements](renderer/evidence/2026-12-15-n7-preview.json).
+
+**N7 HDR readiness passed.** Reproduce the [additive test](renderer/N7_EFFECTS.md#additive-sprite-over-a-live-highlight) and [distortion control](renderer/N7_EFFECTS.md#requalifying-the-distortion-clamp) with the short 2560 × 1440 route through play 251. The reviewer compared 407 files per pair. Four red samples gained exactly 1.0 at transparent composition and retained it through bloom input and scene. Capping the blended result caused all 12 expected failures. Rebuilding the distortion clamp on the final engine caused eight. Every SDR image matched. This verifies linear FP16 range at unity pre-exposure. HDR display and native bloom filtering are still open.
+
+**Remaining differences.** Five [animated shadow receipts](renderer/N7_EFFECTS.md#animated-sun-receipts) changed with no confirmed cause. All 21 sun depths matched the earlier native runs. Keep the [dry-profile residuals](renderer/N7_EFFECTS.md#moving-spotlight-and-final-stock-repeat), two-texture spotlight GPU case, sprite and transparent colour matching, grass differences and redundant volume-limit diagnostic visible. The preview uses a recorded route, provisional SDR mapping and D3D11On12. R4 remains the default.
+
+**Pause for owner compaction and approval.** N8 has not started. Resume on `dx12-native-level`, read the shared board and keep the N7 replay as a rollback control. Follow the [N8 acceptance criteria](DX12_NATIVE_PLAN.md#n8) and [temporal readiness check](DX12_NATIVE_PLAN.md#n8-temporal-state-and-presentation). The tracker remains at 32 of 36 milestones.
+
 ## 15 December 2026 · N7 milestone 4
 
 **32 of 36 milestones verified. N7 awaits independent review.** Release x64 `567c564de` completed the [dry Cordon effects runs](renderer/N7_EFFECTS.md#moving-spotlight-and-final-stock-repeat). See [architecture](renderer/NATIVE_ARCHITECTURE.md#projected-local-lights), [reproduction](renderer/N7_EFFECTS.md#reproduce-the-final-checks), [stock and moving evidence](renderer/evidence/2026-12-15-n7-torch.json), [preview verification](renderer/evidence/2026-12-15-n7-preview.json) and [N0 workload accounting](renderer/N7_EFFECTS.md#accounting-for-the-n0-calls).
