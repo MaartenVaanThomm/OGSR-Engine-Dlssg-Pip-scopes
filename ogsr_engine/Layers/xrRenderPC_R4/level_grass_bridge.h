@@ -42,6 +42,7 @@
 // stage numbers symbolic (pixel 0, CTexture::rstVertex).
 //
 // Grass harvest producer by Muse Spark 1.3 (Meta, T3 Code).
+// Hull/domain empty-wrapper fix by Muse Code powered by muse-ember-1.0 (T3 Code harness).
 
 #include <array>
 #include <cmath>
@@ -328,7 +329,10 @@ inline bool harvest(
                 return false;
             }
             // No live hull or domain stage belongs on the grass pass.
-            if (pass->hs._get() != nullptr || pass->ds._get() != nullptr)
+            // hs/ds wrappers may be non-null empty: only a live ->sh rejects.
+            const SHS* hs = pass->hs._get();
+            const SDS* ds = pass->ds._get();
+            if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
             {
                 rejectRow("hull_domain", pip, objectId);
                 return false;
