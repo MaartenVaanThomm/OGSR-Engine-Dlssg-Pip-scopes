@@ -2,33 +2,6 @@
 
 **Author — GPT-6.3 Astra (Codex) · 15 December 2026**
 
-## Particle producer receipt
-
-**Producer — MAI Code 2 (GitHub Copilot, T3 Code) · 15 December 2026**
-
-The R4 `-level_fx` producer observes the live priority-one, strict-sorted and
-distortion graphs immediately after the wallmark harvest. It keeps only real
-`MT_PARTICLE_EFFECT` sprite draws, reproduces the existing particle expansion
-in bounded CPU buffers, validates the selected pass, blend, depth, position
-texture and decoded base image, and publishes only beside an active wallmark
-stream with the same generation. It does not update particles, map or draw a
-buffer, or mutate a R4 backend target. Additive and sorted draws require
-exactly stages 0 and 1; distortion requires exactly stage 0. Duplicate and
-extraneous stages fail closed. Image validation uses the first-publish and
-model-cache hashes rather than rehashing full mip data per draw or commit.
-
-Sampled views add `LEVELPART` and `LEVELPARTDRAW` rows after the wallmark
-family. Their phase ordinals count all graph entries, including zero-particle
-effects and nonparticle entries, while each row retains the exact draw-phase
-order, fog plane, image hash and little-endian vertex hash. Earlier receipts are
-unchanged.
-
-An isolated PowerShell 7 MSVC C++20 `/Zs` check of
-`r4_R_render.cpp` passed with exit 0. It used only a unique temporary output
-directory and read missing FidelityFX/DirectX include trees from
-`E:/Build/native-N0-20261213/src`; no engine build, GPU run or gameplay run was
-performed.
-
 ## Reference and scope
 
 M4 starts with the [independently drawn shadow maps](N7_SHADOWS.md#m2-result) and [fault controls](N7_SHADOWS.md#m3-result). The observations here cover the dry Cordon replay at 2560 × 1440. Main plays are 80, 250, 251, 800 and 1775. PiP also renders at 250 and 251. Read the [M4 acceptance criteria](../DX12_NATIVE_PLAN.md#n7), including the equipped first-person model, and the [highlight requirement](../DX12_NATIVE_PLAN.md#n7-lighting) separately from the input measurements below.
@@ -160,3 +133,24 @@ The [wallmark and range measurements](evidence/2026-12-15-n7-wallmarks.json) com
 This build also establishes a pre-effects control. The three independent RGBA16F readbacks and the scene plane before SDR mapping agreed byte for byte in all seven views. Six red-channel samples selected from earlier runs retained their exact values, including 1.380859375 on the main sky and 1.05078125 on a lit PiP surface during zoom. Both mapped to byte 255. The measurement uses linear Rec.709 with a D65 white point and unit pre-exposure.
 
 The [witness checker](../../tools/renderer_research/level_lighting/HIGHLIGHTS.md) verified the four paired samples. Separate half-word checks covered the two main-only plays. In temporary copies, setting the four paired transparent values to 1 triggered four failures with the SDR files unchanged. This tests the checker. A live clamp control and measurements with actual composition and bloom remain open.
+
+### Particle producer receipt
+
+**Producer — MAI Code 2 (GitHub Copilot, T3 Code) · 15 December 2026**
+
+The R4 `-level_fx` producer observes the live priority-one, strict-sorted and
+distortion graphs immediately after the wallmark harvest. It keeps only real
+`MT_PARTICLE_EFFECT` sprite draws, reproduces the existing particle expansion
+in bounded CPU buffers, validates the selected pass, blend, depth, position
+texture and decoded base image, and publishes only beside an active wallmark
+stream with the same generation. It does not update particles, map or draw a
+buffer, or mutate an R4 backend target. Additive and sorted draws require
+exactly stages 0 and 1. Distortion requires exactly stage 0. Duplicate and
+extraneous stages fail closed. Image validation uses the first-publish and
+model-cache hashes. Per-draw checks cover metadata and bounds.
+
+Sampled views add `LEVELPART` and `LEVELPARTDRAW` rows after the wallmark
+family. Their phase ordinals count all graph entries, including zero-particle
+effects and nonparticle entries, while each row retains the exact draw-phase
+order, fog plane, image hash and little-endian vertex hash. Earlier receipts are
+unchanged.
