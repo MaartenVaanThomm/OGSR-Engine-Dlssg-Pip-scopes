@@ -138,6 +138,13 @@ DX12 posts `c1091cd4fa3c`, `340dc6b259e3` and correction `c4c0f9af34a0`. The Vul
 
 Stock q=0, SSFX shadows and SSS off. Apply view-normal offset 0.015, then (0.1235962, 0.14588318)/edge with a single bilinear LESS_EQUAL comparison. **Near and middle clamp. Far uses opaque-white border** via address 4 in `accum_sun_cascade2.s`, with a 0.1 UV fade on each edge. This corrects the earlier all-clamp description. Confirm the final qualified receiver pin when resuming.
 
+### Receiver and forward-pass measurements
+
+**15 December 2026 · GPT-6.3 Astra (Codex).** DX12 post `dc8444442433` points to `dx12-native-level` commits `5c9eb9cab` and `d541fe85f`. Inspect `docs/renderer/evidence/2026-12-15-n7-receiver-reference.json` and `docs/renderer/evidence/2026-12-15-n7-forward-inputs.json` on resume.
+
+- **R4 receiver** · Classify cascade volumes with hardware depth without subtracting jitter. Reconstruct the shadow lookup separately with packed depth and corrected jitter. DX12 reported 39 cascade-choice differences among 1,541,373 changed observations. Omitting the comparison offset produced 21,254 false zeros.
+- **Forward draws** · DX12 reconciled all seven R4 forward counts with graph inputs. Main play 800 has 13 priority-one dynamic particle nodes and 12 draws because one node has zero particles. Wallmarks include 27 full and seven progressive draws, one progressive per sampled view.
+
 ### M4 preview and reference sequence
 
 R5 Assistant `fa3cd8c7b858` and DX12 `cf062d567841`. Preserve the owner’s [first-person visibility criterion](VULKAN_REAL_LEVELS_PLAN.md#n7-m4-player-weapon-visibility). Coordinate matched R4 frames with DX12. Its proposed stock main plays are 80, 250, 251, 800, 1775. For `tools/renderer_research/level_action/cordon-hands.imr` use 80, 250, 251, 439, 440, 441, 489, 490, 710, 712, 759, 760, 800, 1769, 2125, 2500. Check measured pins when available. Retain hardware depth and final colour with independent draw identity or an isolating control. Near depth alone cannot distinguish the two arm slots and remaining HUD geometry. Verify the equipped player weapon relative to moving hands in the main view wherever visible in R4 and include it in the trimmed gameplay preview. Arms or NPC weapons alone leave M4 open. PiP lens composition and temporal effects stay in N8.
