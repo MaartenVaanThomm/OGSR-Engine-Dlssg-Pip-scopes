@@ -47,6 +47,7 @@
 // S_OK.
 //
 // Author: Muse Spark 1.3 (Meta, T3 Code).
+// N7 M4 meshViews() by Claude Haiku 5.5 (Anthropic, T3 Code).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -288,6 +289,51 @@ public:
                         return hr;
                 }
             }
+            return S_OK;
+        }
+        catch (const std::bad_alloc&)
+        {
+            return E_OUTOFMEMORY;
+        }
+        catch (...)
+        {
+            return E_FAIL;
+        }
+    }
+
+    // N7 M4 public mesh-view lookup for the emissive pass. Returns the
+    // resident VBV/IBV pair of one immutable mesh (uploaded on first
+    // registration, validated then and never again) by the same
+    // device/generation pin as record(): a different device or generation
+    // reports E_UNEXPECTED until reset(). The first call pins the pair even
+    // when no model exists yet. Null device/mesh report E_POINTER/E_INVALIDARG,
+    // generation 0 reports E_INVALIDARG; the outputs are zeroed first and only
+    // written on success. Copies two view structs out, never the cache.
+    HRESULT meshViews(ID3D12Device* device, std::uint32_t generation,
+        const std::shared_ptr<const level_shadow_model::Mesh>& mesh,
+        D3D12_VERTEX_BUFFER_VIEW& vbv, D3D12_INDEX_BUFFER_VIEW& ibv) noexcept
+    {
+        vbv = D3D12_VERTEX_BUFFER_VIEW{};
+        ibv = D3D12_INDEX_BUFFER_VIEW{};
+        try
+        {
+            if (device == nullptr)
+                return E_POINTER;
+            if (generation == 0)
+                return E_INVALIDARG;
+            if (!mesh)
+                return E_INVALIDARG;
+            if (ready_ && (device_ != device || generation_ != generation))
+                return E_UNEXPECTED;
+            std::size_t slot = 0;
+            HRESULT hr = ensure(device, mesh, slot);
+            if (FAILED(hr))
+                return hr;
+            device_ = device;
+            generation_ = generation;
+            ready_ = true;
+            vbv = entries_[slot].vbv;
+            ibv = entries_[slot].ibv;
             return S_OK;
         }
         catch (const std::bad_alloc&)

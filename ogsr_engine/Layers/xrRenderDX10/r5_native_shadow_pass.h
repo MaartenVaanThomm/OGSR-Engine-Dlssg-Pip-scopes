@@ -47,6 +47,7 @@
 //
 // Author — Muse Spark 1.3 (T3 Code harness).
 // N7 M2 models (L) by Muse Spark 1.3 (T3 Code harness).
+// N7 M4 modelCache() accessor by Claude Haiku 5.5 (Anthropic, T3 Code).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -98,6 +99,10 @@ public:
 
     // Owned model mesh/buffer count, released only on reset().
     UINT64 modelCount() const noexcept { return models_.count(); }
+
+    // N7 M4: the owned shadow mesh cache, shared with the emissive pass.
+    // Lifetime and reset() stay with this pass.
+    ShadowModels& modelCache() noexcept { return models_; }
 
     // Records all three cascades in order; see the file contract above.
     // Clears issued[3], treeIssued[3] and modelIssued[3] first; only
