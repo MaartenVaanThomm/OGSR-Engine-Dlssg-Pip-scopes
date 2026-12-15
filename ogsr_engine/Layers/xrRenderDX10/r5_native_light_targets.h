@@ -5,7 +5,9 @@
 // Author — Muse Spark 1.3 (T3 Code harness).
 //
 // Standalone header-only unit. No PCH, no engine includes — only the
-// Windows SDK, WRL and the C++ standard library. C++20, NOMINMAX,
+// Windows SDK, WRL and the C++ standard library, plus the portable
+// level_local.h stock (standard C++ only, for the 64-slice count).
+// C++20, NOMINMAX,
 // namespace r5::native. CPU-recorded D3D12 work only; no waits, no
 // persistent maps, no exceptions escape, no global state.
 //
@@ -43,6 +45,8 @@
 #include <utility>
 #include <vector>
 
+#include "../../Include/level_local.h"
+
 namespace r5::native
 {
 
@@ -67,13 +71,16 @@ public:
         256ull * 1024ull * 1024ull + 256ull * 16384ull;
     static constexpr UINT kPlaneCount = 4;
     // slot 0: ID, 1..4: planes in Plane order, 5..6: environment cubes,
-    // 7..9: receiver shadow maps, 10: camera depth (Texture2D SRVs,
-    // non-owned, rewritten fresh by DeferredPass::record; null when
-    // receiver shadowing is off).
-    static constexpr UINT kSrvCount = 11;
+    // 7..9: receiver shadow maps, 10: camera depth, 11: local depth
+    // array, 12: local cookie (Texture2D SRVs except slot 11 which is a
+    // Texture2DArray; local slots are non-owned, rewritten fresh by
+    // DeferredPass::record; null when local shadowing is off).
+    static constexpr UINT kSrvCount = 13;
     static constexpr UINT kEnvSrvStart = 5;
     static constexpr UINT kShadowSrvStart = 7;
     static constexpr UINT kCameraDepthSrv = 10;
+    static constexpr UINT kLocalDepthSrv = 11;
+    static constexpr UINT kLocalCookieSrv = 12;
 
     LightTargets() = default;
     LightTargets(const LightTargets&) = delete;
@@ -562,6 +569,40 @@ private:
         cameraDepth.ptr += static_cast<SIZE_T>(
             srvStride_ * kCameraDepthSrv);
         device->CreateShaderResourceView(nullptr, &nullShadow, cameraDepth);
+        // N7 M4 local slots: initialized null depth array (t12, 64 slices)
+        // and null cookie (t13) so the heap is deterministic before the
+        // first DeferredPass::record rewrites them.
+        D3D12_SHADER_RESOURCE_VIEW_DESC nullLocalDepth{};
+        nullLocalDepth.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+        nullLocalDepth.ViewDimension =
+            D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+        nullLocalDepth.Shader4ComponentMapping =
+            D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        nullLocalDepth.Texture2DArray.MostDetailedMip = 0;
+        nullLocalDepth.Texture2DArray.MipLevels = 1;
+        nullLocalDepth.Texture2DArray.FirstArraySlice = 0;
+        nullLocalDepth.Texture2DArray.ArraySize =
+            level_local::kMaxVolumes;
+        nullLocalDepth.Texture2DArray.PlaneSlice = 0;
+        nullLocalDepth.Texture2DArray.ResourceMinLODClamp = 0.0f;
+        D3D12_CPU_DESCRIPTOR_HANDLE localDepth =
+            srvHeap_->GetCPUDescriptorHandleForHeapStart();
+        localDepth.ptr += static_cast<SIZE_T>(
+            srvStride_ * kLocalDepthSrv);
+        device->CreateShaderResourceView(nullptr, &nullLocalDepth,
+            localDepth);
+        D3D12_SHADER_RESOURCE_VIEW_DESC nullCookie{};
+        nullCookie.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        nullCookie.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        nullCookie.Shader4ComponentMapping =
+            D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        nullCookie.Texture2D.MipLevels = 1;
+        D3D12_CPU_DESCRIPTOR_HANDLE localCookie =
+            srvHeap_->GetCPUDescriptorHandleForHeapStart();
+        localCookie.ptr += static_cast<SIZE_T>(
+            srvStride_ * kLocalCookieSrv);
+        device->CreateShaderResourceView(nullptr, &nullCookie,
+            localCookie);
     }
 
     void refreshIdSrv(ID3D12Device* device)
