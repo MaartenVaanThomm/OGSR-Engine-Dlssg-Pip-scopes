@@ -8,7 +8,9 @@ rows (see the ``N7 M4 local lights (D)`` block in
 ``ogsr_engine/Layers/xrRenderPC_R4/level_live_bridge.h``), joins them to the
 lighting receipts in sample order, loads the published per-volume depth tiles
 (``<view>.local<ordinal>.raw``) and the shared projected-cookie file
-(``<view>.cookie``), and replays the deferred ``PSAccum`` local shadow +
+(``<view>.cookie``), requires the ``<view>.local`` companion draw receipt
+(presence only; the coordinator checks the binary separately), and replays
+the deferred ``PSAccum`` local shadow +
 projected cookie block from ``ogsr_engine/Include/level_deferred_shader.h``
 (``localDepth`` ``SampleCmpLevelZero`` through the tile remap and the
 spot-only mip-0 cookie fetch, both linearized with ``pow(max(c, 0), 2.2)``).
@@ -471,17 +473,21 @@ def load_cookie(rep, dump, play, view, expect_hash):
 
 
 def check_local_files(rep, dump, play, view, nvol, cookie):
-    """The strict exact local file set: one tile per ordinal plus the cookie
-    exactly when a Spot needs one; nothing else under the local names."""
+    """The strict exact local file set: the <view>.local companion draw
+    receipt (presence only: one regular file per sampled view, empty legal
+    for 0 volumes; the coordinator checks the binary separately), one tile
+    per ordinal, plus the cookie exactly when a Spot needs one; nothing else
+    under the local names, so extra .local variants fail."""
     from pathlib import Path
     target = f"f{play}/{view}"
     folder = Path(dump) / f"f{play}"
+    receipt = f"{view}.local"
     try:
         names = sorted(child.name for child in folder.iterdir())
     except OSError as error:
         rep.fail("local_map_read", f"{target}: {error}", target)
         return False
-    want = {f"{view}.local{i}.raw" for i in range(nvol)}
+    want = {receipt} | {f"{view}.local{i}.raw" for i in range(nvol)}
     if cookie is not None:
         want.add(f"{view}.cookie")
     seen = {n for n in names
@@ -490,6 +496,10 @@ def check_local_files(rep, dump, play, view, nvol, cookie):
         rep.fail("local_extra_file" if seen > want else "local_map_read",
                  f"{target}: local files {sorted(seen)} != {sorted(want)}",
                  target)
+        return False
+    entry, problem = direct._lstat_regular(folder / receipt)
+    if problem is not None:
+        rep.fail("local_map_read", f"{target}/{receipt}: {problem}", target)
         return False
     return True
 

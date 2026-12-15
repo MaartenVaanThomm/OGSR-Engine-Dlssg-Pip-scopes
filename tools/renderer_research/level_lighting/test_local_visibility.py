@@ -197,6 +197,8 @@ class LocalRun:
         for i in range(len(self.vols)):
             (dump / f"{VIEW}.local{i}.raw").write_bytes(
                 np.asarray(tiles[i], dtype="<u4").tobytes())
+        (dump / f"{VIEW}.local").write_bytes(
+            b"local-receipt" if len(self.vols) else b"")
         if cookie is True:
             (dump / f"{VIEW}.cookie").write_bytes(self.cookie_bytes)
         self.dump = self.root / "dump"
@@ -558,6 +560,38 @@ class ProfileTests(unittest.TestCase):
         data[0] = 0x00
         tile.write_bytes(bytes(data))
         self.assertIn("local_not_clear", self.codes(run.analyze()))
+
+    def test_receipt_files(self):
+        # The <view>.local companion draw receipt is required (presence
+        # only) with the real name, including for 0-volume views.
+        folder = tempfile.mkdtemp(prefix="lvlv_r_missing_")
+        run = LocalRun(folder)
+        (run.dump / f"f{PLAY}" / f"{VIEW}.local").unlink()
+        self.assertIn("local_map_read", self.codes(run.analyze()))
+        folder = tempfile.mkdtemp(prefix="lvlv_r_dir_")
+        run = LocalRun(folder)
+        receipt = run.dump / f"f{PLAY}" / f"{VIEW}.local"
+        receipt.unlink()
+        receipt.mkdir()
+        self.assertIn("local_map_read", self.codes(run.analyze()))
+        folder = tempfile.mkdtemp(prefix="lvlv_r_link_")
+        run = LocalRun(folder)
+        receipt = run.dump / f"f{PLAY}" / f"{VIEW}.local"
+        target = run.dump / f"f{PLAY}" / f"{VIEW}.local0.raw"
+        receipt.unlink()
+        try:
+            receipt.symlink_to(target)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.assertIn("local_map_read", self.codes(run.analyze()))
+        folder = tempfile.mkdtemp(prefix="lvlv_r_extra_")
+        run = LocalRun(folder)
+        (run.dump / f"f{PLAY}" / f"{VIEW}.local.bak").write_bytes(b"extra")
+        self.assertIn("local_extra_file", self.codes(run.analyze()))
+        folder = tempfile.mkdtemp(prefix="lvlv_r_extra0_")
+        run = LocalRun(folder)
+        (run.dump / f"f{PLAY}" / f"{VIEW}.local0").write_bytes(b"extra")
+        self.assertIn("local_extra_file", self.codes(run.analyze()))
 
     def test_tamper_trips_gate(self):
         folder = tempfile.mkdtemp(prefix="lvlv_tamper_")

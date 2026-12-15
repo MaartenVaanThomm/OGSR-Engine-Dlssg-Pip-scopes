@@ -121,7 +121,13 @@ view order, including 0-volume views.
 The row count must equal the receipt's leading `shadow == 1` prefix
 (`kind` 2/Spot or 3/OmniFace only, at most 64 volumes, ordinal exact,
 1024..1536 edges, finite transform/shadow/lmap words); a Spot prefix needs
-a nonzero cookie hash, OmniFace-only a zero hash. Each volume loads its
+a nonzero cookie hash, OmniFace-only a zero hash. Every sampled view also
+requires the `<view>.local` companion draw receipt, emitted by the live
+bridge alongside the tiles: exactly one regular file of that name per
+sampled view (an empty file is legal for 0-volume views); extra `.local`
+variants, a directory or a symlink in its place fail. This tool checks the
+receipt for presence only and never reads its binary; the coordinator
+checks the binary separately. Each volume loads its
 `<view>.local<ordinal>.raw` tile (one map at a time, `edge^2` uint32 LE,
 upper byte zero) plus the shared `<view>.cookie` for Spot views: a 24-byte
 little-endian `<4IQ` header (width, height, levels, formatEnum, image.hash)
@@ -135,7 +141,8 @@ clear and contribute zero. An extra failure family (`local_malformed`,
 `local_dev_mismatch`, `local_prefix`, `local_edge`, `local_cookie_*`,
 `local_map_read`, `local_map_size`, `local_stencil`, `local_not_clear`,
 `local_extra_file`, `local_nonfinite`) reports join, file and cookie
-problems.
+problems (`local_map_read` also reports a missing, directory or symlink
+receipt, `local_extra_file` an extra `.local` variant).
 
 The replay follows the deferred shader: row-vector `P4 = [P + N*0.015, 1]`
 times the shadow matrix (invalid or `w <= 0` gives 0),
