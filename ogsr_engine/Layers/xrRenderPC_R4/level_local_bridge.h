@@ -379,6 +379,13 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
             rejectRow(dev, play, pip, detail::kNoVolume, "smapsize_unpinned");
             return;
         }
+        // Cull pin (blender_deffer_flat.cpp, Blender_BmmD.cpp SE_R2_SHADOW_LIGHTS):
+        // SMAP_2SIDE on, SMAP_LIGHTS_2SIDE off.
+        if (!ps_r2_ls_flags.test(R2FLAG_SMAP_2SIDE) || ps_r2_ls_flags.test(R2FLAG_SMAP_LIGHTS_2SIDE))
+        {
+            rejectRow(dev, play, pip, detail::kNoVolume, "culling_unpinned");
+            return;
+        }
         uint32_t scaleBits = 0;
         uint32_t biasBits = 0;
         static_assert(sizeof(scaleBits) == sizeof(ps_r2_ls_depth_scale),
