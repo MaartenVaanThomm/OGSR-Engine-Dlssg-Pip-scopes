@@ -25,7 +25,7 @@
 // Texel adjust (standalone-tile form of r4_rendertarget_accum_spot.cpp):
 // d=(edge-2)/edge for shadow else 1; dx=dy=1/edge for shadow else 0;
 // texel=.5/edge for shadow else .5/3072; rows (.5*d,0,0,0),
-// (0,-.5*d,0,0), (0,0,DEPTH_SCALE,1),
+// (0,-.5*d,0,0), (0,0,DEPTH_SCALE,0),
 // (.5*d+dx+texel,.5*d+dy+texel,DEPTH_BIAS,1), with
 // DEPTH_SCALE=asfloat(0x3f800054) ~1.00001 (ps_r2_ls_depth_scale) and
 // DEPTH_BIAS=asfloat(0xb851b717) ~-0.00005 (ps_r2_ls_depth_bias).
@@ -166,7 +166,7 @@ inline void texelAdjust(uint32_t edge, bool shadow, float t[16]) noexcept {
     t[8] = 0.0f;
     t[9] = 0.0f;
     t[10] = kDepthScale;
-    t[11] = 1.0f;
+    t[11] = 0.0f;
     t[12] = static_cast<float>(0.5 * d + dx + tex);
     t[13] = static_cast<float>(0.5 * d + dy + tex);
     t[14] = kDepthBias;

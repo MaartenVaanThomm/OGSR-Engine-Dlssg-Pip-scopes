@@ -156,7 +156,7 @@ Mat Texel(uint32_t edge, bool shadow)
     t.m[0] = 0.5 * d;
     t.m[5] = -0.5 * d;
     t.m[10] = static_cast<double>(std::bit_cast<float>(0x3f800054u));
-    t.m[11] = 1.0;
+    t.m[11] = 0.0;
     t.m[12] = 0.5 * d + dx + tex;
     t.m[13] = 0.5 * d + dy + tex;
     t.m[14] = static_cast<double>(std::bit_cast<float>(0xb851b717u));
