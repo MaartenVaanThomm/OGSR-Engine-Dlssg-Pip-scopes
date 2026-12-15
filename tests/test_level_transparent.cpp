@@ -315,6 +315,18 @@ Draw MakeGlass(const std::shared_ptr<Mesh>& mesh, const float (&vp)[16], std::ui
     return d;
 }
 
+TEST(LevelTransparent, PreviewScreenPassPreservesStrictClassification) {
+    Family f = Family::Glass;
+    CHECK(!classify("stub_notransform_t", "stub_default", 0, f));
+    CHECK(f == Family::Glass);
+    CHECK(omitPreviewScreenPass(true, "stub_notransform_t", "stub_default", 0));
+    CHECK(!omitPreviewScreenPass(false, "stub_notransform_t", "stub_default", 0));
+    CHECK(!omitPreviewScreenPass(true, "stub_notransform_t", "stub_default", 1));
+    CHECK(!omitPreviewScreenPass(true, "stub_notransform_t_m2", "stub_default", 0));
+    CHECK(!omitPreviewScreenPass(true, "stub_notransform_t", "stub_default_ma", 0));
+    CHECK(!omitPreviewScreenPass(true, "model_env_lq_0", "model_env_lq", 0));
+}
+
 TEST(LevelTransparent, ClassifyAllTen) {
     Family f = Family::Scope;
     CHECK(classify("model_def_lplanes_0", "base_lplanes", 0, f));

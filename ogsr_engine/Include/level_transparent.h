@@ -142,6 +142,16 @@ struct Stream {
 
 inline constexpr std::uint32_t kMaxDraws = 4096u;
 
+// N7 interactive preview by GPT-6.3 Astra (Codex). This pair consumes
+// pretransformed screen vertices, outside the world mesh formats. A free
+// camera can expose it in the transparent graph. Keep it out of the mesh
+// stream without accepting it as a supported material or a replay input.
+inline bool omitPreviewScreenPass(bool interactive, std::string_view vs, std::string_view ps,
+    std::uint32_t influences) noexcept
+{
+    return interactive && influences == 0 && vs == "stub_notransform_t" && ps == "stub_default";
+}
+
 // Exact-name classification of one VS/PS pairing for a mesh with the given
 // influence count, which must equal the VS suffix digit. Writes out only on
 // success.

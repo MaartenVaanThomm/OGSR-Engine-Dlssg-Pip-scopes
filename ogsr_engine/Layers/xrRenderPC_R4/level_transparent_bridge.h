@@ -25,7 +25,8 @@
 // classified Scope in the distortion list (reserved for N8) are skipped,
 // and the exact models_pda_screen pair is skipped only with a proven
 // zero-alpha, zero depth/stencil-write proof (one LEVELZPDA row per skip,
-// see level_pda_visibility.h); everything else unknown fails closed. PDA is
+// see level_pda_visibility.h). The interactive preview also leaves an
+// ordinal gap for the pretransformed screen pair. Unknowns fail closed. PDA is
 // never Scope and never a draw. The walks mirror
 // level_particle_bridge.h as bounded local
 // iterative passes (a local LIFO stack, no recursion, no global or static
@@ -98,6 +99,7 @@
 #include "../xrRenderDX10/dx10StateUtils.h"
 #include "level_gloss_loader.h"
 #include "level_lighting_bridge.h"
+#include "level_interactive.h"
 #include "level_live_bridge.h"
 #include "level_model_images.h"
 #include "level_reflection_images.h"
@@ -629,8 +631,8 @@ inline bool considerLightmapDraw(level_transparent::Draw& draw, const R_dsgraph:
 
 // One mapSorted node, visited in the real descending back-to-front order.
 // calcLOD and distance2 both come from the real tree key, never item.ssa.
-// Only MT_PARTICLE_EFFECT visuals are skipped (the particle bridge owns
-// them); the ordinal gap stays. Scope never joins the sorted list.
+// Skipped screen passes, proven invisible PDA screens and particles retain
+// their ordinals. Scope never joins the sorted list.
 inline void considerSortedNode(level_transparent::Stream& stream, float key,
     const R_dsgraph::_MatrixItemS& item, const Fmatrix& liveVp,
     uint32_t ordinal, uint32_t dev, uint32_t play, bool pip, bool mainPass)
@@ -705,6 +707,12 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     level_transparent::Family family{};
     if (!level_transparent::classify(vsn, psn, influences, family))
     {
+        if (level_transparent::omitPreviewScreenPass(level_interactive::enabled(), vsn, psn, influences))
+        {
+            Msg("N7SCREEN %u %s sorted %u type=%u", dev, pip ? "pip" : "main", ordinal,
+                static_cast<unsigned>(item.pVisual->Type));
+            return;
+        }
         reject(vsn, psn, "unknown_pair");
         return;
     }
@@ -733,8 +741,7 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
 }
 
 // One mapDistort item, visited pass then item order with calcLOD(item.ssa)
-// and distance2 exactly 0. Only MT_PARTICLE_EFFECT visuals and exact
-// classified Scope (reserved for N8) are skipped; the ordinal gap stays.
+// and distance2 exactly 0. Skipped entries including Scope retain their ordinals.
 // Only Glass joins the distort list.
 inline void considerDistortItem(level_transparent::Stream& stream, const SPass* pass,
     const R_dsgraph::_MatrixItem& item, const Fmatrix& liveVp,
@@ -794,6 +801,12 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
     level_transparent::Family family{};
     if (!level_transparent::classify(vsn, psn, influences, family))
     {
+        if (level_transparent::omitPreviewScreenPass(level_interactive::enabled(), vsn, psn, influences))
+        {
+            Msg("N7SCREEN %u %s distort %u type=%u", dev, pip ? "pip" : "main", ordinal,
+                static_cast<unsigned>(item.pVisual->Type));
+            return;
+        }
         reject(vsn, psn, "unknown_pair");
         return;
     }
