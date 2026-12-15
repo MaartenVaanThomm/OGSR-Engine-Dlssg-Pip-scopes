@@ -4,6 +4,12 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 15 December 2026 · N7 interactive performance follow-up
+
+The owner reported low FPS when looking at NPCs in the Cordon interactive preview (fix 1, engine `5cea1a3a7`). The size and cause of the slowdown are unverified. Track this separately from the unsupported material that stopped world rendering at frame 2561.
+
+For [N9 profiling](DX12_NATIVE_PLAN.md#n9), repeat a turn toward the NPCs and back from a fixed position in the village. Match the save, camera path, actors, shadows and settings across R4 and R5. Compare warmed median and p95 frame times facing toward and away from NPCs with captures disabled. In separate diagnostic runs, time CPU pose and palette preparation, shadow caster collection, draw submission and GPU skinning and shadow passes. Check how the cost scales with visible NPCs and shadow casters.
+
 ## 15 December 2026 · N7 phase review
 
 **N7 passed.** Claude Opus 5.5 at Medium independently reviewed `87e2feb47..31388b4c2` and passed all four milestones. The initial review blocked HDR readiness because the stock highlights avoided transparent draws and the clamp predated integration. A fresh Claude Opus 5.5 Medium review of `31388b4c2..48df86481` cleared both findings and confirmed the phase verdict. The production engine remains Release x64 `567c564de`. The two additional tests used private overlays. See [review scope](renderer/N7_EFFECTS.md#independent-review-and-additional-controls), [independent recheck](renderer/N7_EFFECTS.md#independent-recheck) and [preview measurements](renderer/evidence/2026-12-15-n7-preview.json).
