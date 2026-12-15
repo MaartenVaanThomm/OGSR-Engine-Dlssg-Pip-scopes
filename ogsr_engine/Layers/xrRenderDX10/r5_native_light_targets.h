@@ -67,11 +67,13 @@ public:
         256ull * 1024ull * 1024ull + 256ull * 16384ull;
     static constexpr UINT kPlaneCount = 4;
     // slot 0: ID, 1..4: planes in Plane order, 5..6: environment cubes,
-    // 7..9: receiver depth maps (Texture2D SRVs, non-owned, rewritten
-    // fresh by DeferredPass::record; null when receiver shadowing is off).
-    static constexpr UINT kSrvCount = 10;
+    // 7..9: receiver shadow maps, 10: camera depth (Texture2D SRVs,
+    // non-owned, rewritten fresh by DeferredPass::record; null when
+    // receiver shadowing is off).
+    static constexpr UINT kSrvCount = 11;
     static constexpr UINT kEnvSrvStart = 5;
     static constexpr UINT kShadowSrvStart = 7;
+    static constexpr UINT kCameraDepthSrv = 10;
 
     LightTargets() = default;
     LightTargets(const LightTargets&) = delete;
@@ -554,6 +556,12 @@ private:
                 srvStride_ * (kShadowSrvStart + i));
             device->CreateShaderResourceView(nullptr, &nullShadow, handle);
         }
+        nullShadow.Format = DXGI_FORMAT_R32_FLOAT;
+        D3D12_CPU_DESCRIPTOR_HANDLE cameraDepth =
+            srvHeap_->GetCPUDescriptorHandleForHeapStart();
+        cameraDepth.ptr += static_cast<SIZE_T>(
+            srvStride_ * kCameraDepthSrv);
+        device->CreateShaderResourceView(nullptr, &nullShadow, cameraDepth);
     }
 
     void refreshIdSrv(ID3D12Device* device)

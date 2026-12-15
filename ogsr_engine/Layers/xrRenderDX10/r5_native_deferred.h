@@ -24,7 +24,7 @@
 // after record() returns.
 //
 // Per record(): bind the full viewport/scissor, bind
-// LightTargets::srvHeap() once with t0..t4 plus t6..t10 as one table of
+// LightTargets::srvHeap() once with t0..t4 plus t6..t11 as one table of
 // two ranges (t5 stays a root SRV, so the table skips it), root CBVs for
 // b0 at VA+0 and LevelReceiver b1 at VA+512 in a 1024-byte upload, and a
 // root SRV for t5 lightWords (same 64 KiB upload, both uploads map
@@ -34,7 +34,7 @@
 // TextureCube SRVs at heap slots 5/6 for the two required environment
 // cubemaps (non-owned; the caller keeps the WeatherPass::Upload alive;
 // never transitioned here), receiver depth maps (owned by ShadowTargets,
-// sampled only by PSAccum and null when inactive), one single-target
+// sampled only by PSAccum and null when inactive, plus camera t11), one single-target
 // OMSetRenderTargets per
 // pass (no depth, no blend, no cull, no clears), then DrawInstanced(3,
 // 1, 0, 0) per pixel shader in order: PSAccum into the Accum plane,
@@ -50,7 +50,7 @@
 // upload; PSResolve additionally requires t6/t7 TextureCubes and the s0
 // sampler) and single-SV_Target0 signatures.
 // FXC thins entry-local dead bindings under O3, so each entry is
-// checked for its required subset (Accum: b0/b1 t0/t1/t2/t5/t8/t9/t10 s1/s2;
+// checked for its required subset (Accum: b0/b1 t0/t1/t2/t5/t8/t9/t10/t11 s1/s2;
 // Resolve: b0 t0/t1/t2/t3/t6/t7 s0; Display: t4). The receiver resources
 // are forbidden in Resolve/Display. Every reflected binding must match a
 // frozen register exactly — no fallback, fail closed. A
@@ -148,7 +148,7 @@ public:
         ID3D12Resource* env1,
         const level_lighting::Direct& direct,
         const level_receiver::Stream& receiver,
-        const ShadowTargets* shadow) noexcept
+        const ShadowTargets* shadow, ID3D12Resource* cameraDepth) noexcept
     {
         try
         {
@@ -266,6 +266,11 @@ public:
                 return E_INVALIDARG;
             if (shadow != nullptr && FAILED(validateShadow(*shadow)))
                 return E_INVALIDARG;
+            if (receiver.active &&
+                FAILED(validateCameraDepth(cameraDepth, width, height)))
+            {
+                return E_INVALIDARG;
+            }
             const D3D12_CPU_DESCRIPTOR_HANDLE accumRtv =
                 targets.rtv(LightTargets::Plane::Accum);
             const D3D12_CPU_DESCRIPTOR_HANDLE sceneRtv =
@@ -298,6 +303,8 @@ public:
             writeEnvSrv(device, targets, LightTargets::kEnvSrvStart + 1,
                 env1);
             writeShadowSrvs(device, targets, shadow);
+            writeCameraDepthSrv(device, targets,
+                receiver.active ? cameraDepth : nullptr);
 
             ID3D12Resource* albedo =
                 targets.texture(LightTargets::Plane::Albedo);
@@ -313,7 +320,7 @@ public:
             // Albedo joins ID and Position here, ahead of the Accum draw,
             // and stays readable through Resolve; everything returns to RT
             // in the leave barriers below.
-            D3D12_RESOURCE_BARRIER enter[6]{};
+            D3D12_RESOURCE_BARRIER enter[7]{};
             enter[0] = detail::transition(
                 id, D3D12_RESOURCE_STATE_RENDER_TARGET,
                 D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
@@ -333,6 +340,9 @@ public:
                         D3D12_RESOURCE_STATE_DEPTH_WRITE,
                         D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
                 }
+                enter[enterCount++] = detail::transition(
+                    cameraDepth, D3D12_RESOURCE_STATE_DEPTH_WRITE,
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
             }
             list->ResourceBarrier(enterCount, enter);
 
@@ -378,6 +388,11 @@ public:
                 }
                 list->ResourceBarrier(ShadowTargets::kMapCount,
                     restoreShadow);
+                const D3D12_RESOURCE_BARRIER restoreCamera =
+                    detail::transition(cameraDepth,
+                        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                        D3D12_RESOURCE_STATE_DEPTH_WRITE);
+                list->ResourceBarrier(1, &restoreCamera);
             }
 
             // Resolve inputs join SRV (Albedo is already readable from
@@ -520,6 +535,8 @@ private:
                 0 /*UNKNOWN*/, 0 }, // s1 receiver comparison
             { nullptr, 3 /*SAMPLER*/, 2, 1,
                 0 /*UNKNOWN*/, 0 }, // s2 far receiver comparison
+            { nullptr, 2 /*TEXTURE*/, 11, 1,
+                4 /*TEXTURE2D*/, 0 }, // t11 camera depth
         };
 
         static const FrozenBinding* find(UINT type, UINT slot) noexcept
@@ -791,7 +808,7 @@ private:
     }
 
     // VS: no bindings, SV_VertexID in, SV_Position out. Accum needs b0/b1
-    // t0/t1/t2/t5/t8/t9/t10/s1/s2; Resolve needs b0
+    // t0/t1/t2/t5/t8/t9/t10/t11/s1/s2; Resolve needs b0
     // t0/t1/t2/t3/t6/t7/s0; Display needs t4. Every entry writes exactly
     // one SV_Target0.
     static HRESULT reflect(ID3DBlob* vs, ID3DBlob* psAccum, ID3DBlob* psResolve,
@@ -834,10 +851,10 @@ private:
             };
             // Mask bits: 0 b0, 1 t0, 2 t1, 3 t2, 4 t3, 5 t4, 6 t5,
             // 7 t6, 8 t7, 9 s0, 10 b1, 11 t8, 12 t9, 13 t10, 14 s1,
-            // 15 s2.
+            // 15 s2, 16 t11.
             constexpr UINT receiverMask =
                 (1u << 10) | (1u << 11) | (1u << 12) |
-                (1u << 13) | (1u << 14) | (1u << 15);
+                (1u << 13) | (1u << 14) | (1u << 15) | (1u << 16);
             const Entry entries[3] = {
                 { psAccum,
                     (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) |
@@ -893,7 +910,7 @@ private:
             params[1].Descriptor.ShaderRegister = 5;
             params[1].Descriptor.RegisterSpace = 0;
             // Table index 2 binds t0..t4 at heap offset 0 and contiguous
-            // t6..t10 at offset 5. t5 stays a root SRV (slot 1).
+            // t6..t11 at offset 5. t5 stays a root SRV (slot 1).
             D3D12_DESCRIPTOR_RANGE ranges[2]{};
             ranges[0].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
             ranges[0].NumDescriptors = 5; // t0..t4
@@ -901,7 +918,7 @@ private:
             ranges[0].RegisterSpace = 0;
             ranges[0].OffsetInDescriptorsFromTableStart = 0;
             ranges[1].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-            ranges[1].NumDescriptors = 5; // t6..t10
+            ranges[1].NumDescriptors = 6; // t6..t11
             ranges[1].BaseShaderRegister = 6;
             ranges[1].RegisterSpace = 0;
             ranges[1].OffsetInDescriptorsFromTableStart = 5;
@@ -1232,6 +1249,25 @@ private:
         return S_OK;
     }
 
+    static HRESULT validateCameraDepth(ID3D12Resource* cameraDepth,
+        UINT width, UINT height) noexcept
+    {
+        if (cameraDepth == nullptr || width == 0 || height == 0)
+            return E_INVALIDARG;
+        const D3D12_RESOURCE_DESC desc = cameraDepth->GetDesc();
+        if (desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+            desc.Width != width || desc.Height != height ||
+            desc.DepthOrArraySize != 1 || desc.MipLevels != 1 ||
+            desc.Format != DXGI_FORMAT_R32_TYPELESS ||
+            desc.SampleDesc.Count != 1 || desc.SampleDesc.Quality != 0 ||
+            !(desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL) ||
+            (desc.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
+        {
+            return E_INVALIDARG;
+        }
+        return S_OK;
+    }
+
     // (Re)writes one environment TextureCube SRV into the LightTargets
     // heap slot. Call only after validateEnv() accepted the resource.
     static void writeEnvSrv(ID3D12Device* device, LightTargets& targets,
@@ -1264,6 +1300,19 @@ private:
             device->CreateShaderResourceView(texture, &view,
                 targets.srvCpu(LightTargets::kShadowSrvStart + i));
         }
+    }
+
+    static void writeCameraDepthSrv(ID3D12Device* device,
+        LightTargets& targets, ID3D12Resource* cameraDepth)
+    {
+        D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+        view.Format = DXGI_FORMAT_R32_FLOAT;
+        view.Shader4ComponentMapping =
+            D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        view.Texture2D.MipLevels = 1;
+        device->CreateShaderResourceView(cameraDepth, &view,
+            targets.srvCpu(LightTargets::kCameraDepthSrv));
     }
 
     // Copies the frozen b0 constants (288 bytes, slot-padded to 512),

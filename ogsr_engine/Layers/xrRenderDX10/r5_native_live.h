@@ -543,6 +543,7 @@ private:
         D3D12_SUBRESOURCE_FOOTPRINT depthFootprint{};
         UINT width = 0;
         UINT height = 0;
+        bool depthTypeless = false;
         UINT64 outputBytes = 0;
         D3D12_SUBRESOURCE_FOOTPRINT outputFootprint{};
         std::vector<level_view::Draw> issued;
@@ -908,7 +909,8 @@ private:
         {
             const std::size_t index = view.pip ? 1 : 0;
             Target& target = slot.targets[index];
-            if (target.width != view.width || target.height != view.height)
+            if (target.width != view.width || target.height != view.height ||
+                target.depthTypeless != view.deferred)
             {
                 resetTarget(target);
                 if (index == 0)
@@ -997,13 +999,16 @@ private:
         depthClear.Format = DXGI_FORMAT_D32_FLOAT;
         depthClear.DepthStencil.Depth = 1.0f;
         D3D12_RESOURCE_DESC depthDesc = textureDesc(view.width, view.height,
-            DXGI_FORMAT_D32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL);
+            view.deferred ? DXGI_FORMAT_R32_TYPELESS :
+                DXGI_FORMAT_D32_FLOAT,
+            D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL);
         hr = createTexture(device, heap, depthDesc,
             D3D12_RESOURCE_STATE_DEPTH_WRITE, &depthClear, &target.depth);
         if (FAILED(hr))
             return hr;
         target.width = view.width;
         target.height = view.height;
+        target.depthTypeless = view.deferred;
 
         UINT rows = 0;
         UINT64 bytes = 0;
@@ -1795,7 +1800,7 @@ private:
             displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
             view.atmosphere.fogFar, target.weatherUpload.environment(0),
             target.weatherUpload.environment(1), view.direct, view.receiver,
-            receiverShadows);
+            receiverShadows, target.depth.Get());
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
