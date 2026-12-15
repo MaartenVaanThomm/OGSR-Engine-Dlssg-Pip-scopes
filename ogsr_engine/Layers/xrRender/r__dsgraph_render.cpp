@@ -16,6 +16,7 @@
 #include "FTreeVisual.h"
 #include "../xrRenderPC_R4/level_model_bridge.h" // N7 M1 D deferred animated model scratch
 #include "../xrRenderPC_R4/level_model_harvest.h" // N7 M1 D model binding harvest (SkeletonX)
+#include "../xrRenderPC_R4/level_equipment_bridge.h" // N7 M4 B primary HUD equipment producer
 #include "LightTrack.h" // N6 M2 corrective: CROS_impl::update_smooth parity
 #include <cstdio>
 #include <cstring>
@@ -1510,6 +1511,255 @@ bool levelHandsAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     return true;
 }
 
+// Strict equipment failure: the bridge keeps its own poisoned state and the
+// live view fails here and now, so an unsupported registered leaf is never
+// silently dropped and never reaches dispatch.
+bool levelEquipmentFail(const char* token)
+{
+    level_equipment_bridge::fail(token);
+    level_live_bridge::fail(token);
+    return false;
+}
+
+// [N7 M4] -level_fx primary HUD equipment producer, one item of the same
+// immediate main mapHUD in its real traverse_left_right order, visited only
+// when the hands accept above declined the item. The leaf belongs to the
+// equipment stream exactly when its skeleton parent is the registered primary
+// attachment (levelEquipmentSlot slot 1 with a nonzero pair lifetime);
+// nothing is ever guessed from names, ids, ordinals or draw positions. A
+// registered leaf is strict: the observed profile is one MT_SKELETON_GEOMDEF_ST
+// full-range window at iBase 0 carrying a single pass with the exact
+// deffer_base_hud_bump-hq pixel shader, the exact
+// deffer_model_hud_bump-hq_0 (rigid single) or deffer_model_hud_bump-hq_1
+// (one-weight skinned) vertex shader and no live hull/domain stages. The lens
+// surface of a registered parent (PS 3dss_lplanes or 3dss_base, N8) is the
+// only ignored leaf; every other unsupported registered leaf fails the view
+// loudly instead of being dropped or approximated.
+bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
+{
+    if (!level_equipment_bridge::collecting())
+        return false;
+    if (level_live_bridge::state().failed || level_hands_bridge::failed() ||
+        level_skin_bridge::failed())
+        return false; // the view is already failing elsewhere
+
+    dxRender_Visual* V = item.second.pVisual;
+    if (!V)
+        return levelEquipmentFail("equipment_null_visual");
+
+    CSkeletonX* skeleton = dynamic_cast<CSkeletonX*>(V);
+    if (!skeleton)
+        return false; // not a skeleton child: never equipment
+    CKinematics* parent = skeleton->rigidParent();
+    if (!parent)
+        return false; // not a child of a skeleton model: never equipment
+    // The frozen identity API takes the CKinematics parent behind the visual
+    // as a const void*: the live pointer only, no name, mask or address.
+    unsigned lifetime = 0;
+    const unsigned slot = levelEquipmentSlot(parent->dcast_RenderVisual(), lifetime);
+    if (slot == 0 && lifetime == 0)
+        return false; // not a registered primary attachment
+    if (slot != 1u || lifetime == 0)
+        return levelEquipmentFail("equipment_identity_malformed");
+
+    // Registered leaf, strict profile: anything else fails the view loudly.
+    if (V->Type != MT_SKELETON_GEOMDEF_ST)
+        return levelEquipmentFail("equipment_type_unsupported");
+    Fvisual* mesh = smart_cast<Fvisual*>(V);
+    if (!mesh)
+        return levelEquipmentFail("equipment_mesh_missing");
+    // The actual call starts at index 0: a skeleton part is never placed in
+    // a shared index buffer.
+    if (mesh->iBase != 0)
+        return levelEquipmentFail("equipment_index_base");
+    ShaderElement* se = item.second.se;
+    if (!se || se->passes.empty())
+        return levelEquipmentFail("equipment_pass_missing");
+    if (se->passes.size() != 1)
+        return levelEquipmentFail("equipment_pass_count");
+    SPass* pass = se->passes[0]._get();
+    if (!pass)
+        return levelEquipmentFail("equipment_pass_missing");
+    const SPS* ps = pass->ps._get();
+    const char* psName = (ps != nullptr && ps->cName.c_str() != nullptr) ? ps->cName.c_str() : nullptr;
+    if (psName == nullptr || *psName == '\0')
+        return levelEquipmentFail("equipment_ps_missing");
+    if (std::strcmp(psName, "3dss_lplanes") == 0 || std::strcmp(psName, "3dss_base") == 0)
+        return false; // N8 lens surface of a registered parent: the only ignored leaf
+    if (std::strcmp(psName, "deffer_base_hud_bump-hq") != 0)
+        return levelEquipmentFail("equipment_ps_unsupported");
+    const bool rigid = skeleton->rigidSingle();
+    const SVS* vs = pass->vs._get();
+    const char* vsName = (vs != nullptr && vs->cName.c_str() != nullptr) ? vs->cName.c_str() : nullptr;
+    if (vsName == nullptr)
+        return levelEquipmentFail("equipment_vs_missing");
+    if (std::strcmp(vsName, rigid ? "deffer_model_hud_bump-hq_0" : "deffer_model_hud_bump-hq_1") != 0)
+        return levelEquipmentFail("equipment_vs_unsupported");
+    const SHS* hs = pass->hs._get();
+    const SDS* ds = pass->ds._get();
+    if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
+        return levelEquipmentFail("equipment_tess_unsupported");
+
+    level_equipment_bridge::State& s = level_equipment_bridge::state();
+    // Every draw of one view shares the registered attachment lifetime.
+    if (s.lifetime == 0)
+        s.lifetime = lifetime;
+    else if (s.lifetime != lifetime)
+        return levelEquipmentFail("equipment_lifetime_mismatch");
+    if (s.offered == UINT32_MAX)
+        return levelEquipmentFail("equipment_offer_overflow");
+    ++s.offered;
+
+    // Only the observed ST full range: the whole part, offset 0.
+    if (mesh->dwPrimitives > (UINT32_MAX / 3u))
+        return levelEquipmentFail("equipment_index_count_overflow");
+    const u32 vertices = mesh->vCount;
+    const u32 count = mesh->dwPrimitives * 3u;
+    if (vertices == 0u || count == 0u || (count % 3u) != 0u)
+        return levelEquipmentFail("equipment_index_count");
+
+    shared_str modelName = V->getDebugName();
+    if (!modelName.c_str() || !*modelName.c_str())
+        return levelEquipmentFail("equipment_model_missing");
+    const u32 child = skeleton->rigidChild();
+    if (child >= 65535u)
+        return levelEquipmentFail("equipment_child_id");
+
+    float world[16];
+    std::memcpy(world, &item.second.Matrix, sizeof(world));
+    for (int i = 0; i < 16; ++i)
+    {
+        if (!std::isfinite(world[i]))
+            return levelEquipmentFail("equipment_world_not_finite");
+    }
+
+    std::shared_ptr<const level_skin::Mesh> geometry;
+    uint64_t meshHash = 0;
+    uint32_t boneCount = 0;
+    std::vector<level_skin::Bone> palette;
+    const char* error = nullptr;
+    if (rigid)
+    {
+        // Rigid single part: the palette is the one real bone's current
+        // transform and the immutable mesh is the retained 1W replica
+        // converted to joint 0, weight 1 with the whole retained index
+        // replica unchanged, cached by retained replica identity.
+        const u32 bone = skeleton->rigidBone();
+        if (bone >= parent->LL_BoneCount())
+            return levelEquipmentFail("equipment_bone_out_of_range");
+        const level_equipment_bridge::RigidMeshEntry* entry = level_equipment_bridge::rigidMesh(
+            skeleton->retainRigidVertices1W(), skeleton->retainRigidIndices(), mesh->vCount,
+            mesh->iCount, error);
+        if (!entry)
+            return levelEquipmentFail(error != nullptr ? error : "equipment_geometry_invalid");
+        if (count > entry->mesh->ib.size())
+            return levelEquipmentFail("equipment_index_range");
+        geometry = entry->mesh;
+        meshHash = entry->hash;
+        boneCount = 1u;
+        palette.assign(1u, level_skin::Bone{});
+        const Fmatrix& M = parent->LL_GetTransform_R(static_cast<u16>(bone));
+        float* rows = palette[0].rows;
+        rows[0] = M._11;
+        rows[1] = M._21;
+        rows[2] = M._31;
+        rows[3] = M._41;
+        rows[4] = M._12;
+        rows[5] = M._22;
+        rows[6] = M._32;
+        rows[7] = M._42;
+        rows[8] = M._13;
+        rows[9] = M._23;
+        rows[10] = M._33;
+        rows[11] = M._43;
+        for (uint32_t i = 0; i < 12u; ++i)
+        {
+            if (!std::isfinite(rows[i]))
+                return levelEquipmentFail("equipment_palette_not_finite");
+        }
+    }
+    else
+    {
+        // One-weight skinned part: the same immutable geometry cache, packing
+        // and palette rows as the hands producer.
+        if (skeleton->skinInfluences() != 1u)
+            return levelEquipmentFail("equipment_influences_unsupported");
+        boneCount = skeleton->skinBones();
+        if (boneCount == 0u || boneCount > level_skin_bridge::kMaxBones)
+            return levelEquipmentFail("equipment_bone_count");
+        CSkeletonX::SSkinReplica replica;
+        if (!skeleton->skinReplica(replica))
+            return levelEquipmentFail("equipment_replica_missing");
+        if (replica.rows != mesh->vCount)
+            return levelEquipmentFail("equipment_vertex_replica_mismatch");
+        if (replica.indexCount != mesh->iCount)
+            return levelEquipmentFail("equipment_index_replica_mismatch");
+        if (vertices > replica.rows)
+            return levelEquipmentFail("equipment_vertex_range");
+        if (count > replica.indexCount)
+            return levelEquipmentFail("equipment_index_range");
+
+        level_skin_bridge::Candidate candidate{};
+        candidate.object = 1u;
+        candidate.lifetime = lifetime;
+        candidate.model = modelName.c_str();
+        candidate.child = child;
+        candidate.first = 0;
+        candidate.count = count;
+        candidate.vertices = vertices;
+        std::memcpy(candidate.world, world, sizeof(candidate.world));
+        candidate.influences = 1u;
+        candidate.boneCount = boneCount;
+        candidate.parentBones = parent->LL_BoneCount();
+        candidate.parent = parent;
+        candidate.replica = std::move(replica);
+
+        const level_skin_bridge::GeometryEntry* entry =
+            level_skin_bridge::geometryForHands(candidate, error);
+        if (!entry)
+            return levelEquipmentFail(error != nullptr ? error : "equipment_geometry_invalid");
+        if (entry->maxJoint > candidate.boneCount)
+            return levelEquipmentFail("equipment_joint_out_of_range");
+        geometry = entry->geometry;
+        meshHash = entry->mesh;
+        if (!level_skin_bridge::fillPalette(parent, boneCount, palette))
+            return levelEquipmentFail("equipment_palette_not_finite");
+    }
+
+    level_skin::Draw draw{};
+    draw.object = 1u;
+    draw.lifetime = lifetime;
+    draw.model = level_rigid::modelHash(modelName.c_str());
+    if (draw.model == 0)
+        return levelEquipmentFail("equipment_model_hash");
+    draw.child = child;
+    draw.mesh = meshHash;
+    draw.first = 0;
+    draw.count = count;
+    draw.vertices = vertices;
+    std::memcpy(draw.world, world, sizeof(draw.world));
+    // No accepted history yet: current data is copied to previous until a
+    // separate level_skin::History resolves.
+    std::memcpy(draw.previous, draw.world, sizeof(draw.previous));
+    draw.history = false;
+    draw.geometry = std::move(geometry);
+    draw.palette = std::move(palette);
+    draw.previousPalette = draw.palette;
+
+    for (const level_skin::Draw& other : s.stream.draws)
+    {
+        if (other.object == draw.object && other.lifetime == draw.lifetime &&
+            other.model == draw.model && other.child == draw.child)
+            return levelEquipmentFail("duplicate_equipment_draw");
+    }
+    if (s.stream.draws.size() >= level_equipment_bridge::kMaxDraws)
+        return levelEquipmentFail("equipment_draw_limit");
+
+    s.stream.draws.push_back(std::move(draw));
+    ++s.selected;
+    return true;
+}
+
 // Native live: the ordinary HUD pass never runs, so the CPU side effect
 // render_item would have produced for a hand item is replayed at the same
 // per-item boundary - the apply_object(main) lighting update only, exactly like
@@ -1588,12 +1838,85 @@ void levelModelConsiderHands(const R_dsgraph::mapSorted_T::value_type& item)
         levelModelFail(pass, "model_draw_limit");
 }
 
+// [N7 M4] deferred HUD equipment surface producer, one accepted primary
+// attachment draw. The accept above already validated the leaf and appended
+// it to the equipment stream, and the CpuOnly replay just ran, so this
+// consumes the real item.second.se pass-0 SPass and
+// item.second.pObject->renderable.pROS with no extra renderable_ROS() call.
+// Only with the deferred arm live; failures are loud model_* tokens, never
+// substitutes. Rigid single leaves reach the shared harvest through the same
+// skeleton->rigidSingle() gate the world rigid draws use.
+void levelModelConsiderEquipment(const R_dsgraph::mapSorted_T::value_type& item)
+{
+    if (!level_lighting_bridge::active() || !level_lighting_bridge::state().deferred)
+        return;
+    if (level_live_bridge::state().failed || level_hands_bridge::failed() ||
+        level_skin_bridge::failed() || level_equipment_bridge::failed())
+        return;
+    const level_skin::Draw& draw = level_equipment_bridge::state().stream.draws.back();
+    if (!draw.geometry)
+    {
+        levelModelFail(nullptr, "model_mesh_missing");
+        return;
+    }
+    ShaderElement* se = item.second.se;
+    if (!se || se->passes.empty())
+    {
+        levelModelFail(nullptr, "model_pass_missing");
+        return;
+    }
+    SPass* pass = se->passes[0]._get();
+    if (!pass)
+    {
+        levelModelFail(nullptr, "model_pass_missing");
+        return;
+    }
+    CSkeletonX* skeleton = dynamic_cast<CSkeletonX*>(item.second.pVisual);
+    if (!skeleton)
+    {
+        levelModelFail(pass, "model_skeleton_cast_failed");
+        return;
+    }
+    if (!item.second.pObject)
+    {
+        levelModelFail(pass, "model_object_missing");
+        return;
+    }
+    CROS_impl* lt = smart_cast<CROS_impl*>(item.second.pObject->renderable.pROS);
+    if (!lt)
+    {
+        levelModelFail(pass, "model_ros_missing");
+        return;
+    }
+    level_model_surface::Binding binding{};
+    const char* error = level_model_harvest::buildBinding(
+        pass, skeleton, lt, true, static_cast<u32>(draw.geometry->vb.size()),
+        calcLOD(item.first), &Device.mProject_hud.m[0][0], binding);
+    if (error)
+    {
+        level_live_bridge::fail(error);
+        return;
+    }
+    if (!level_equipment_bridge::considerBinding(std::move(binding)))
+        level_equipment_bridge::fail("equipment_draw_limit");
+}
+
 void levelHandsItemNative(u32, const R_dsgraph::mapSorted_T::value_type& item)
 {
     if (!level_hands_bridge::collecting())
         return;
     if (!levelHandsAcceptItem(item))
+    {
+        // [N7 M4] primary HUD equipment: a leaf the hands accept declined may
+        // still be a registered attachment child; the equipment producer owns
+        // it or fails the view loudly, then replays the same CPU side effect
+        // and harvests one Hud binding at the accepted boundary.
+        if (!levelEquipmentAcceptItem(item))
+            return;
+        levelHandsCpuOnly(item);
+        levelModelConsiderEquipment(item);
         return;
+    }
     levelHandsCpuOnly(item);
     // [N7 M1 D] deferred animated models: one binding for this accepted hand
     // draw, after the lighting replay above.
@@ -1634,6 +1957,17 @@ void level_hands_bridge::onMainDynamicEnd(R_dsgraph_structure& dsgraph, bool dra
     // before any draw and installed in the view by prepare().
     if (!level_hands_bridge::beginMain(Device.dwFrame, &Device.mFullTransform_hud.m[0][0]))
         return;
+    // [N7 M4] primary HUD equipment: the equipment view opens at the same
+    // boundary only when the exact -level_fx arm is live and this playback
+    // frame will actually carry the shadow/wallmark streams. Preplay frames
+    // never open one, so no producer work - ROS replay, image resolves, mesh
+    // cache entries - is done only to be discarded at prepare.
+    if (level_lighting_bridge::fx())
+    {
+        const int playIdx = ImmersionReplay::PlayFrameIndex();
+        if (playIdx >= 0 && level_lighting_bridge::sunArmed(static_cast<u32>(playIdx)))
+            level_equipment_bridge::beginMain(Device.dwFrame);
+    }
 
     if (draw)
     {

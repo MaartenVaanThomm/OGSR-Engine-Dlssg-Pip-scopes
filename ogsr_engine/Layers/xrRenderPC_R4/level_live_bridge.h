@@ -182,6 +182,7 @@
 #include "../../Include/level_live.h"
 #include "../../Include/level_receiver.h" // N7 M4 C level receiver stream
 #include "../../Include/level_wallmark.h" // N7 M4 D fx wallmark stream
+#include "../../Include/level_equipment.h" // N7 M4 B primary HUD equipment stream + validator
 #include "../../Include/level_surface.h"
 #include "../../Include/level_foliage.h"
 #include "../../xrGame/ImmersionReplay.h"
@@ -197,6 +198,7 @@
 #include "level_weather_images.h"
 #include "level_model_bridge.h"
 #include "level_shadow_model_bridge.h" // N7 M2 D shadow mesh cache drops
+#include "level_equipment_bridge.h" // N7 M4 B primary HUD equipment producer
 #include "../xrRender/dxEnvironmentRender.h"
 
 extern ENGINE_API bool g_r5_native;
@@ -263,6 +265,9 @@ inline void fail(const char* token) {
     // N7 M2 sun dynamic models (D): a poisoned run drops every cached shadow
     // mesh with its retained replica pins too.
     level_shadow_model_bridge::clearCaches();
+    // N7 M4 primary HUD equipment (B): the same poison drops the equipment
+    // scratch and every cached rigid mesh with its retained replica pins.
+    level_equipment_bridge::clearCaches();
     Msg("LEVELIVE error %s", token ? token : "unknown");
 }
 
@@ -489,6 +494,10 @@ inline void onLevelLoad() {
     // N6 M3: the hand stream shares the skin generation; only its continuity
     // and its open view state are dropped at the boundary.
     level_hands_bridge::onLevelLoad();
+    // N7 M4 primary HUD equipment (B): the equipment stream shares the hands
+    // generation too; only its open view state and its rigid mesh cache are
+    // dropped at the same boundary.
+    level_equipment_bridge::onLevelLoad();
     // N7 M1: the lighting stream shares the skin generation too; only its
     // open view state and its first-main boot bookkeeping are dropped at the
     // same boundary.
@@ -517,6 +526,9 @@ inline void onLevelUnload() {
     level_skin_bridge::onLevelUnload();
     // N6 M3 hands producer: drop the hand continuity and its open view state.
     level_hands_bridge::onLevelUnload();
+    // N7 M4 primary HUD equipment (B): drop the open view state and the
+    // rigid mesh cache with its retained replica pins.
+    level_equipment_bridge::onLevelUnload();
     // N7 M1 lighting producer: drop the open view state and the first-main
     // boot bookkeeping.
     level_lighting_bridge::onLevelUnload();
@@ -1258,6 +1270,9 @@ inline void beginGBuffer() {
     s.staticMaterial.clear();
     s.staticGloss.clear();
     level_model_bridge::resetView();
+    // N7 M4 primary HUD equipment (B): the equipment scratch resets at the
+    // same view start.
+    level_equipment_bridge::resetView();
     s.progressive.reset();
     s.progressiveCount = 0;
     s.zeroTriangles = 0;
@@ -1348,6 +1363,7 @@ inline void logSunAccepted(
     const level_receiver::Stream& receiver,
     const uint32_t pending[3],
     const level_wallmark::Stream& wallmarks,
+    const level_skin::Stream& equipment,
     bool sampled) {
     for (uint32_t c = 0; c < 3u; ++c) {
         const level_shadow::Cascade& cascade = stream.cascades[c];
@@ -1495,6 +1511,25 @@ inline void logSunAccepted(
             Msg("%s", drawLine.c_str());
         }
     }
+    // N7 M4 primary HUD equipment (B): one sampled-only LEVELEQUIP row after
+    // this view's LEVELWMARK rows - dev, play, main, the draw count and the
+    // existing level_skin digest/keyDigest pair over the equipment stream.
+    // Equipment is main-only and armed only with the fx wallmarks, so an
+    // inactive or pip stream never logs a row and every other grammar is
+    // unchanged.
+    if (sampled && equipment.active) {
+        std::string equipLine = "LEVELEQUIP ";
+        level_live::appendU32(equipLine, dev);
+        equipLine.push_back(' ');
+        level_live::appendU32(equipLine, play);
+        equipLine += " main ";
+        level_live::appendU32(equipLine, static_cast<uint32_t>(equipment.draws.size()));
+        equipLine.push_back(' ');
+        level_live::appendDigest(equipLine, level_skin::digest(equipment));
+        equipLine.push_back(' ');
+        level_live::appendDigest(equipLine, level_skin::keyDigest(equipment));
+        Msg("%s", equipLine.c_str());
+    }
 }
 
 inline void commit(
@@ -1517,6 +1552,7 @@ inline void commit(
         s.staticMaterial.clear();
         s.staticGloss.clear();
         level_model_bridge::resetView();
+        level_equipment_bridge::resetView();
         return;
     }
 
@@ -1528,6 +1564,7 @@ inline void commit(
         s.staticMaterial.clear();
         s.staticGloss.clear();
         level_model_bridge::resetView();
+        level_equipment_bridge::resetView();
         return;
     }
     if (!level_catalog::instance().ready) {
@@ -1536,6 +1573,7 @@ inline void commit(
         s.staticMaterial.clear();
         s.staticGloss.clear();
         level_model_bridge::resetView();
+        level_equipment_bridge::resetView();
         fail("catalog_not_ready");
         return;
     }
@@ -1545,6 +1583,7 @@ inline void commit(
         s.staticMaterial.clear();
         s.staticGloss.clear();
         level_model_bridge::resetView();
+        level_equipment_bridge::resetView();
         fail("invalid_generation");
         return;
     }
@@ -1555,6 +1594,7 @@ inline void commit(
         s.staticMaterial.clear();
         s.staticGloss.clear();
         level_model_bridge::resetView();
+        level_equipment_bridge::resetView();
         fail("missing_view_projection");
         return;
     }
@@ -1784,6 +1824,25 @@ inline void commit(
 
 
 
+    // N7 M4 primary HUD equipment (B): the equipment stream and its model
+    // surface bindings join the view right after the wallmarks and before
+    // any dispatch, exactly when the fx arm is live for this run. A request
+    // that cannot be prepared, or a producer that already failed, fails
+    // this commit instead of publishing an equipment-free view; a view
+    // without active wallmarks (preplay/boot, sunArmed false) closes the
+    // request silently because the frozen activity rule equates the two
+    // streams. Without the fx arm nothing in this block runs.
+    if (level_lighting_bridge::fx() || level_equipment_bridge::failed()) {
+        if (level_equipment_bridge::failed() || (!view.pip && level_equipment_bridge::requested())) {
+            if (!level_equipment_bridge::prepare(view, view.frame, view.pip)) {
+                fail("equipment_prepare_failed");
+                return;
+            }
+        }
+    }
+
+
+
     // N7 M1 weather (D): after the lighting prepare, deferred views only
     // (main and PiP; never boot, legacy or R4). The CPU packet comes from the
     // live engine via dxEnvironmentRender (no R4 draw and no GPU access), the
@@ -1892,6 +1951,16 @@ inline void commit(
         view.modelSurface = std::move(scratch);
     }
     level_model_bridge::resetView();
+    level_equipment_bridge::resetView();
+
+    // N7 M4 primary HUD equipment (B): the frozen portable validator gates
+    // the published view before dispatch on every mode; the inactive path
+    // is the cheap empty check every earlier run already satisfies.
+    if (!level_equipment::validate(view)) {
+        level_equipment_bridge::fail("equipment_view_validation_failed");
+        fail("equipment_view_validation_failed");
+        return;
+    }
 
     if (s.native) {
         if (!r5::enqueueLiveView(view)) {
@@ -1907,7 +1976,7 @@ inline void commit(
 
     if (sunArmed && view.shadows.active)
         logSunAccepted(view.frame, view.play, view.pip, view.shadows, view.receiver, sunPending,
-            view.wallmarks, sampled);
+            view.wallmarks, view.equipment, sampled);
 
     const std::string line = level_live::formatViewLine(
         view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,

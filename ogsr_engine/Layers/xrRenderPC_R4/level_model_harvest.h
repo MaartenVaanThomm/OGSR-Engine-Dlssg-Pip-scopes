@@ -19,7 +19,8 @@
 // loaded, bound, uploaded or waited on, and no D3D11 call is made. Single
 // render thread.
 // Model harvest by Muse Spark (Meta, T3 Code); alphaRef harvest and PN
-// words by GLM 5.3 Flash (Z.ai, T3 Code).
+// words by GLM 5.3 Flash (Z.ai, T3 Code); the rigid HUD equipment gate
+// by GLM 5.3 Flash (Z.ai, T3 Code).
 
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/SkeletonX.h"
@@ -207,7 +208,10 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     uint32_t rows = 0;
     ref_smem<vertBoned1W> rigidHold;
     CSkeletonX::SSkinReplica skinHold{};
-    const bool rigid = !hands && skeleton->rigidSingle();
+    // N7 M4 primary HUD equipment (B): rigid single parts reach this harvest
+    // through the HUD equipment stream too, so the gate is the skeleton's own
+    // render mode; every world caller keeps its exact previous pairing.
+    const bool rigid = skeleton->rigidSingle();
     if (rigid) {
         // Single-bone rigid part: the whole 1W block, retained by handle.
         rigidHold = skeleton->retainRigidVertices1W();
