@@ -1,0 +1,45 @@
+# Stan prac · pierwszy audyt OGSR i GAMMA Romeo
+
+15 grudnia 2026 · diagnoza i plan · bez zmian zachowania gry
+
+## W skrócie
+
+**Koło i obraz w jego wnętrzu poruszają się w różnym rytmie.** Najpierw warto odtworzyć drogę modelu i sprawdzić, kiedy scena staje się czytelna. Samo ustawienie końcowego powiększenia nie wystarczy.
+
+- **33 → 39 → 53 → 72.** Model biegnie w lewo i do góry, chwilowo zmniejsza się, po czym wraca w prawo i rośnie. Już na 44–49 pojawiają się szczegóły sceny i linia. Na 70–76 pod nią widać dodatkowy szary fragment od dołu. Po jego zniknięciu wnętrze nadal się powiększa.
+- **124 → 129 → 135 → 138 → 142.** Widok znika lokalnie. Zostaje jasna góra i ciemny ukośny wzór. Obraz wraca, słabnie drugi raz, później się wyjaśnia. Dach obok zmienia się znacznie mniej. Na 406–409 powrót urywa się przed kolejnym zasłonięciem.
+- **229 → 237 oraz 282–285 → 311–314.** Szary pas ma fakturę i narożnik obiektu sceny. Nie należy odtwarzać go jako dodatkowego cienia. Niebieskie plamki potrafią zbliżyć się do osobnego łuku na brzegu i zlać się z nim. Przyczyna pozostaje otwarta. To, podobnie jak dolny fragment i dwustopniowy powrót, wyszło z oględzin sekwencji.
+- **448 → 449 → 466.** Ostatnia czytelna scena znika między sąsiadami. Koło jeszcze długo opada i przesuwa się w prawo. Wyjście nie jest prostym odwróceniem wejścia.
+
+Sprawdzono 480 plików, zdekodowano i zmierzono 480, obejrzano wszystkie 480 w ponumerowanych podglądach i powtórnie w wycinkach. Drobne szczegóły na 59 różnych klatkach sprawdzono w skali 1∶1. Wszystkie mają 3840 × 2160. Brak luk i idealnych duplikatów. Niektóre pary są bardzo podobne. Przy około 60 kl./s materiał trwa około 8 sekund. Nie jest to pomiar wydajności gry.
+
+**Pierwszy zalecany eksperyment** to dwukrotna próba identycznej bazy, potem powtórzenie z wyłączeniem wyłącznie dodatkowego odsunięcia modelu przy wejściu. Przywrócić je i powtórzyć próbę. Każdy wariant od tego samego numeru wejścia w nowym procesie. Porównać 33–91 i 448–466, rejestrując także kamerę, średnicę obręczy, widoczność sceny i znaku. Najpierw potwierdzić aktywne PiP i właściwy materiał na osobnej instalacji testowej OGSR. [Szczegóły eksperymentu i odbioru](06_PLAN_WDROZENIA.md).
+
+## Co ustalono
+
+| Pytanie | Wynik |
+|---|---|
+| Czy są mechanizmy do porównania? | Tak. Romeo łączy animację HUD, kamerę, przełączanie widoczności i obróbkę wnętrza. OGSR ma już odrębne fazy ruchu i cień zależny od pozy. PiP jest domyślnie wyłączone, a zaawansowany wariant wymaga zgodnej geometrii |
+| Czy oba silniki pobierają ten sam obraz? | Nie wykazano. Najmocniejszy ślad w Romeo prowadzi do kopii obrazu po wygładzaniu. OGSR potrafi ponownie narysować scenę lub wykorzystać obraz główny. Podobny wygląd nie przesądza o technice |
+| Co wiadomo o wersjach? | Fork `scope-axis` na `b7e95abe35dfddf9fdbc063dfe359f3ce39d03c0`, gałąź robocza `feature/romeo-ads-optics` utworzona z tego commita. Profil Romeo w MO2 2.5.2, 725 aktywnych wpisów. Log Anomaly DX11 build 10171, Modded Exes 2026.12.13. Wersja filmu nieznana |
+| Czy audyt objął uruchomienie gry? | Nie. Dostępne są wcześniejsze logi Romeo. Brakuje równoległego nagrania z OGSR, danych wejścia i pomiarów GPU. Nie oceniono odczucia sterowania |
+| Czy kompilacja się udała? | Tak. [329](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49632772539) z dokładnej bazy i [331](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49633512955) z dodaną kontrolą ZIP. W obu 60 testów, 0 niepowodzeń. Release x64 ma 238 ostrzeżeń i 0 błędów. Pośredni błąd YAML w 330 poprawiony |
+| Co dostarczono? | [OGSR-df6a8a48-331.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49633512955/artifacts/16924358704) z czterema plikami binarnymi, bez nowych efektów. SHA-256 i CRC zweryfikowane, jedna lokalna kopia w folderze odbiorczym. Układ zgodny z dystrybucją OGSR, nie testowano z konkretną instalacją |
+
+## Otwarte pytania w kolejności sprawdzania
+
+1. Czy docelowy mod wywołuje dostawcę parametrów 3DSS, wybiera wariant z obsługą geometrii i przekazuje poprawne odniesienie dla cienia? Co zmienia pierwszy eksperyment?
+2. Jak zachowują się wejście przerwane w połowie, krótkie zasłonięcia i wyjście przy zachowaniu tego samego ruchu kamery? Czy różnica wynika z widoczności modelu, przełączenia materiału czy z samego krycia?
+3. Który bufor zawiera dolny fragment B03, co daje wzór B05 i czy B07 zależy od światła w scenie? Brak podstaw, aby ogłosić wykrytą aberrację. Nie ustalono tożsamości nagrania z instalacją.
+4. Czy po porównaniu bezstratnych klatek i czasu GPU potrzebna jest jakakolwiek zmiana renderowania? Jak gracz ocenia sterowanie w osobnym teście?
+
+## Dokumenty i zakres zmian
+
+- [01 · Kompilacja, weryfikacja czterech plików i cofnięcie aktualizacji](01_KOMPILACJA_BAZOWA.md)
+- [02 · Droga klatki w OGSR](02_ARCHITEKTURA_OGSR.md)
+- [03 · Aktywne pliki, nakładanie się modów i ograniczenia źródeł Romeo](03_MATERIALY_ROMEO.md)
+- [04 · Kolejne fazy, pokrycie analizy i identyfikatory A01–A05, B01–B10](04_WZORZEC_WIZUALNY.md)
+- [05 · Dowody, sprzeczności i próby rozstrzygające](05_ZGODNOSC_I_RYZYKA.md)
+- [06 · Etapy, ryzyka, odbiór i wycofanie](06_PLAN_WDROZENIA.md)
+
+Katalog docs/migracja nie istniał w bazie. Zachowano pierwotne odesłanie z AGENTS.md i dopisano dostarczone zasady. Dla tej serii zastosowano język polski zgodnie ze zleceniem, mimo ogólnej konwencji angielskiej w CLAUDE.md. Zmiany na gałęzi roboczej obejmują tylko instrukcje, siedem dokumentów i kroki weryfikacji paczki w .github/workflows/push.yml. Bez zmian źródeł silnika, shaderów i konfiguracji gry. Bez lokalnego klonu, kompilacji, kopii raportu czy wysyłania materiałów referencyjnych. Nie wykonano implementacji.
