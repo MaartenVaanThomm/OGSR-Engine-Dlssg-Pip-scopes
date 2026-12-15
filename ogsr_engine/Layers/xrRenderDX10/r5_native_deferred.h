@@ -8,6 +8,7 @@
 // N7 M4 Vertex forward insertion by DeepSeek V4.1 Flash (OpenCode Go).
 // N7 M4 Water forward snapshot integration by DeepSeek V4.1 Flash (OpenCode Go).
 // N7 M4 emissive integration by Muse Spark 1.3 (T3 Code harness).
+// N7 M4 transparent live/deferred wiring by Muse Spark 1.3 (T3 Code harness).
 //
 // Standalone header-only unit. No PCH, no engine includes — only the
 // Windows SDK, WRL and the C++ standard library, plus the real target,
@@ -56,6 +57,13 @@
 // captures bloom. The deferred heap/root, triangle list and
 // viewport/scissor are restored before Resolve rebinds its constants and
 // tables. The emissive stream rides on forwardView (a null pass skips it).
+// The transparent stream rides on forwardView->transparent with its pass,
+// per-view target and shared cache (all null when inactive): begin runs
+// once after the forward draws using the emissive ShadowModels and the
+// Resolve environment0, both particle calls interleave the sorted (phase
+// 2) and glass (phase 3) meshes by ordinal with UINT_MAX flushes, glass
+// alone still triggers the distortion combine, and the target must
+// report complete() before BloomInput.
 //
 // Shaders compile once per device (strictness + O3, SM5) from
 // std::string(level_gbuffer::source) + "\n" + level_deferred::source,
@@ -89,12 +97,15 @@
 #include <utility>
 #include <vector>
 
+#include "../../Include/level_catalog.h"
 #include "../../Include/level_deferred_shader.h"
 #include "../../Include/level_gbuffer_shader.h"
 #include "../../Include/level_emissive.h"
 #include "../../Include/level_forward.h"
 #include "../../Include/level_lighting.h"
 #include "../../Include/level_receiver.h"
+#include "../../Include/level_texture.h"
+#include "../../Include/level_transparent.h"
 #include "../../Include/level_view.h"
 #include "r5_native_distortion.h"
 #include "r5_native_emissive.h"
@@ -106,6 +117,8 @@
 #include "r5_native_particles.h"
 #include "r5_native_shadow_models.h"
 #include "r5_native_shadow_targets.h"
+#include "r5_native_transparent.h"
+#include "r5_native_transparent_cache.h"
 
 namespace r5::native
 {
@@ -196,7 +209,10 @@ public:
         EmissivePass* emissivePass = nullptr,
         EmissiveTarget* emissiveTarget = nullptr,
         std::vector<std::uint32_t>* emissiveIssued = nullptr,
-        ShadowModels* emissiveMeshes = nullptr) noexcept
+        ShadowModels* emissiveMeshes = nullptr,
+        TransparentPass* transparentPass = nullptr,
+        TransparentPass::Target* transparentTarget = nullptr,
+        const TransparentCache* transparentCache = nullptr) noexcept
     {
         try
         {
@@ -276,6 +292,19 @@ public:
             {
                 return E_INVALIDARG;
             }
+            // N7 M4 transparent: pass, per-view target and shared cache
+            // travel together and only with an active particle context
+            // (transparent implies forward implies particles, enforced by
+            // the live gates; the particle calls below own both flushes).
+            if ((transparentPass == nullptr) !=
+                    (transparentTarget == nullptr) ||
+                (transparentPass == nullptr) !=
+                    (transparentCache == nullptr))
+            {
+                return E_INVALIDARG;
+            }
+            if (transparentPass != nullptr && particlePass == nullptr)
+                return E_INVALIDARG;
             // N7 M4 emissive: the stream rides on forwardView and is real
             // exactly when the forward stream is active with a matching
             // generation. Validated here (inspect false, inactive too) so
@@ -305,6 +334,37 @@ public:
                 const bool emissivePip = forwardView->pip;
                 if (emissivePip ? emissiveTarget->bloomRtv().ptr != 0
                                 : emissiveTarget->bloomRtv().ptr == 0)
+                {
+                    return E_INVALIDARG;
+                }
+            }
+            // N7 M4 transparent: the stream rides on forwardView trailing
+            // View::transparent and is real exactly when the emissive
+            // stream is active with a matching generation. Validated here
+            // (inspect false, active only — inactive views keep nulls and
+            // skip below) so a stale view fails closed before anything is
+            // recorded; begin() runs after the forward draws below.
+            const level_transparent::Stream* transparentStream = nullptr;
+            if (transparentPass != nullptr)
+            {
+                if (models == nullptr || forwardView == nullptr ||
+                    transparentTarget == nullptr ||
+                    transparentCache == nullptr || emissiveMeshes == nullptr)
+                {
+                    return E_INVALIDARG;
+                }
+                transparentStream = &forwardView->transparent;
+                if (!transparentStream->active ||
+                    !level_transparent::validate(*transparentStream,
+                        forwardView->viewProjection,
+                        level_catalog::instance(),
+                        level_texture::instance(), false))
+                {
+                    return E_INVALIDARG;
+                }
+                if (emissivePass == nullptr || emissiveStream == nullptr ||
+                    transparentStream->generation !=
+                        emissiveStream->generation)
                 {
                     return E_INVALIDARG;
                 }
@@ -639,6 +699,30 @@ public:
                 if (FAILED(forwardHr))
                     return forwardHr;
             }
+            // N7 M4 transparent: begin once after the forward draws and
+            // before the particle calls below, on every active view
+            // (sampled or not). The pass resolves staged assets through
+            // the shared ModelCache, the emissive ShadowModels and the
+            // shared TransparentCache with the same environment0 as the
+            // Resolve above; inactive views keep nulls and skip.
+            if (transparentPass != nullptr)
+            {
+                if (transparentStream == nullptr ||
+                    transparentTarget == nullptr ||
+                    transparentCache == nullptr || models == nullptr ||
+                    emissiveMeshes == nullptr || forwardView == nullptr)
+                {
+                    return E_INVALIDARG;
+                }
+                const bool transparentSampled =
+                    !forwardView->directory.empty();
+                const HRESULT beginHr = transparentPass->begin(device,
+                    *forwardView, *transparentStream, *models,
+                    *emissiveMeshes, *transparentCache, env0,
+                    *transparentTarget, transparentSampled);
+                if (FAILED(beginHr))
+                    return beginHr;
+            }
             if (particlePass != nullptr)
             {
                 if (arena == nullptr || particleTarget == nullptr ||
@@ -656,7 +740,8 @@ public:
                 const HRESULT particleHr = particlePass->record(list,
                     arena, *particles, particleViewProjection, *models,
                     positionData, *particleTarget, particleSceneRtv,
-                    cameraDsv, viewport, scissor);
+                    cameraDsv, viewport, scissor, transparentPass,
+                    transparentTarget);
                 if (FAILED(particleHr))
                     return particleHr;
             }
@@ -680,12 +765,11 @@ public:
                 if (FAILED(captureHr))
                     return captureHr;
             }
-            // Future insertion point for nonparticle distortion order:
-            // nonparticle distortion draws (same R4 distortion pixel shader,
-            // model geometry) must enter this cleared mask merged by
-            // Phase::Distortion ordinal with particlePass->recordDistortion()
-            // below, before capture/combine and BloomInput. Particle Phase 3
-            // rows currently issue here in stream order.
+            // N7 M4 transparent glass (family 6) enters this cleared mask
+            // merged by ordinal with particlePass->recordDistortion()
+            // below, before capture/combine and BloomInput; the pass
+            // pointers ride both particle calls. Particle Phase 3 rows
+            // issue here in stream order alongside the glass meshes.
             if (particlePass != nullptr)
             {
                 HRESULT distHr = distortionPass->clearMask(
@@ -695,7 +779,8 @@ public:
                 UINT distortionIssued = 0;
                 distHr = particlePass->recordDistortion(list, *particleTarget,
                     distortionTarget->maskRtv(), cameraDsv, *models,
-                    positionData, viewport, scissor, distortionIssued);
+                    positionData, viewport, scissor, distortionIssued,
+                    transparentPass, transparentTarget);
                 if (FAILED(distHr))
                     return distHr;
                 // Sampled views capture tight RGBA8 .distort.raw even when
@@ -706,14 +791,26 @@ public:
                     if (FAILED(distHr))
                         return distHr;
                 }
-                // No-distortion stays bit-exact: skip combine when no
-                // Phase 3 distortion draw was issued.
-                if (distortionIssued != 0)
+                // No-distortion stays bit-exact: combine only when a Phase
+                // 3 particle sprite or a glass mesh drew. Glass alone (no
+                // particle distortion) must still combine.
+                const bool glassDrew = transparentStream != nullptr &&
+                    !transparentStream->distort.empty();
+                if (distortionIssued != 0 || glassDrew)
                 {
                     distHr = distortionPass->combine(list, *distortionTarget,
                         scene, position);
                     if (FAILED(distHr))
                         return distHr;
+                }
+                // Both transparent phases flushed above (sorted in record,
+                // glass in recordDistortion); a live target must report
+                // complete before BloomInput. Inactive views skip.
+                if (transparentPass != nullptr &&
+                    (transparentTarget == nullptr ||
+                        !transparentTarget->complete()))
+                {
+                    return E_UNEXPECTED;
                 }
                 // Restore the deferred descriptor heap, root signature,
                 // viewport/scissor and topology before BloomInput and

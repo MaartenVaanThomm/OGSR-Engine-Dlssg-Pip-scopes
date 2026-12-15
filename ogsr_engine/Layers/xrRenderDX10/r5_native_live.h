@@ -12,6 +12,7 @@
 // N7 M4 native Vertex forward pass by DeepSeek V4.1 Flash (OpenCode Go).
 // N7 M4 native Water forward integration by DeepSeek V4.1 Flash (OpenCode Go).
 // N7 M4 emissive integration by Muse Spark 1.3 (T3 Code harness).
+// N7 M4 transparent live/deferred wiring by Muse Spark 1.3 (T3 Code harness).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -39,6 +40,7 @@
 #include "../../Include/level_lighting.h"
 #include "../../Include/level_model_surface.h"
 #include "../../Include/level_rigid.h"
+#include "../../Include/level_transparent.h"
 #include "../../Include/level_view.h"
 // N6 M3 hands (A): B-owned level_hands.h, landed with the View.hands
 // fields per the frozen n6-m3.txt interface.
@@ -63,6 +65,8 @@
 #include "r5_native_rigid.h"
 #include "r5_native_skin.h"
 #include "r5_native_surface.h"
+#include "r5_native_transparent.h"
+#include "r5_native_transparent_cache.h"
 #include "r5_native_wallmark.h"
 #include "r5_native_water_pipeline.h"
 #include "r5_native_weather.h"
@@ -130,6 +134,8 @@ public:
         if (!forwardGate(view))
             return poison(E_INVALIDARG);
         if (!emissiveGate(view))
+            return poison(E_INVALIDARG);
+        if (!transparentGate(view))
             return poison(E_INVALIDARG);
         // N7 M1 deferred direct BRDF (A): every view carries a Direct
         // packet validated even when inactive, and the deferred flag must
@@ -463,8 +469,12 @@ public:
         // N7 M1 deferred animated models (L): verified idle only — reset
         // every slot staging pair plus the resident cache itself.
         for (Slot& slot : slots_)
+        {
             slot.modelUpload.reset();
+            slot.transparentUpload.reset();
+        }
         models_.reset();
+        transparent_.reset();
         shadow_.reset();
         wallmark_.reset();
         particles_.reset();
@@ -482,8 +492,12 @@ public:
         // N7 M1 deferred animated models (L): same idle-owned release as
         // drain — every slot staging pair plus the resident cache.
         for (Slot& slot : slots_)
+        {
             slot.modelUpload.reset();
+            slot.transparentUpload.reset();
+        }
         models_.reset();
+        transparent_.reset();
         pending_.clear();
         active_.clear();
         recording_ = false;
@@ -574,12 +588,20 @@ public:
             // N7 M1 deferred animated models (L): per-slot staging.
             // Descriptor heaps are deliberately not counted.
             count += slot.modelUpload.count();
+            // N7 M4 transparent: per-slot cube staging plus the per-target
+            // GPU resources (descriptor heaps deliberately not counted).
+            count += slot.transparentUpload.count();
+            count += slot.targets[0].transparentTarget.count();
+            count += slot.targets[1].transparentTarget.count();
         }
         // N7 M2 models (L): one shared shadow-model cache, counted once.
         count += shadow_.modelCount();
         // N7 M1 deferred animated models (L): owned geometry plus image
         // resources (not heap memory or staging).
         count += models_.count();
+        // N7 M4 transparent: owned cube textures plus normal-set buffers
+        // (not staging).
+        count += transparent_.count();
         // N7 M4 particles: the shared immutable quad index buffer.
         count += particles_.count();
         return count;
@@ -674,6 +696,10 @@ private:
         // after fence retirement; never released on cancel.
         EmissiveTarget emissiveTarget;
         std::vector<std::uint32_t> emissiveIssued;
+        // N7 M4 transparent: per retired slot/view target. Sized with the
+        // target, invalidated when inactive, reused only after fence
+        // retirement; never released on cancel.
+        TransparentPass::Target transparentTarget;
 #if defined(OGSR_N7_SHADOW_CONTROLS)
         ShadowControl shadowControl;
 #endif
@@ -686,6 +712,10 @@ private:
         // slot, not per target: PiP and main share it, begun once per
         // display frame, never reset or begun again between PiP and main.
         ModelCache::Upload modelUpload;
+        // N7 M4 transparent: one cube staging upload per frame slot, not
+        // per target: PiP and main share it, begun once per display frame
+        // next to the model staging above.
+        TransparentCache::Upload transparentUpload;
         Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtvHeap;
         Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsvHeap;
         Microsoft::WRL::ComPtr<ID3D12Resource> outputReadback;
@@ -825,6 +855,27 @@ private:
             view.emissive.generation == view.forward.generation;
     }
 
+    // N7 M4 transparent: the stream is validated (inspect false) on every
+    // view, inactive too. A real stream needs deferred playback with the
+    // emissive stream active and the transparent generation matching the
+    // emissive generation.
+    static bool transparentGate(const level_view::View& view) noexcept
+    {
+        if (!level_transparent::validate(view.transparent,
+                view.viewProjection, level_catalog::instance(),
+                level_texture::instance(), false))
+        {
+            return false;
+        }
+        // Inactive exactly when the emissive stream is inactive: a missing
+        // transparent set on an armed emissive view (or vice versa) fails
+        // closed.
+        if (!view.transparent.active)
+            return !view.emissive.active;
+        return view.deferred && view.emissive.active &&
+            view.transparent.generation == view.emissive.generation;
+    }
+
     static bool equipmentGate(const level_view::View& view)
     {
         if (!level_equipment::validate(view) ||
@@ -873,6 +924,8 @@ private:
                 return E_INVALIDARG;
             if (!emissiveGate(check))
                 return E_INVALIDARG;
+            if (!transparentGate(check))
+                return E_INVALIDARG;
             if (check.wallmarks.active !=
                 active_.front().wallmarks.active)
             {
@@ -892,6 +945,20 @@ private:
             if (check.particles.active &&
                 check.particles.generation !=
                     active_.front().particles.generation)
+            {
+                return E_INVALIDARG;
+            }
+            // N7 M4 transparent: the producer enables the stream only for
+            // a complete main/PiP pair and both views use one generation
+            // (the shared cache pins it at begin below).
+            if (check.transparent.active !=
+                active_.front().transparent.active)
+            {
+                return E_INVALIDARG;
+            }
+            if (check.transparent.active &&
+                check.transparent.generation !=
+                    active_.front().transparent.generation)
             {
                 return E_INVALIDARG;
             }
@@ -974,6 +1041,19 @@ private:
                 slot.modelUpload);
             if (FAILED(hr))
                 return hr;
+            // N7 M4 transparent: one shared-cache begin per display frame
+            // on this slot, next to the model begin above and before both
+            // views, pinned to the transparent generation (equal across
+            // views per the checks above). Skipped when inactive; never
+            // released on failure (idle drain/reset owns that).
+            if (active_.front().transparent.active)
+            {
+                hr = transparent_.begin(device,
+                    active_.front().transparent.generation,
+                    slot.transparentUpload);
+                if (FAILED(hr))
+                    return hr;
+            }
         }
         hr = ensureTargets(device, slotIndex);
         if (FAILED(hr))
@@ -1194,6 +1274,11 @@ private:
                     target.emissiveTarget.invalidate();
                 }
                 target.emissiveIssued.clear();
+                // N7 M4 transparent: invalidate the stale per-view target
+                // when inactive. Active views are prepared by
+                // TransparentPass::begin during the deferred record below.
+                if (!view.transparent.active)
+                    target.transparentTarget.invalidate();
                 if (view.particles.active)
                 {
                     const HRESULT positionHr = models_.position(
@@ -1722,6 +1807,40 @@ private:
         return S_OK;
     }
 
+    // N7 M4 transparent: registers one draw's base image in the shared
+    // frame-slot ModelCache staging plus its normal set and (Environment
+    // only) reflection cube in the shared TransparentCache. Lightmap
+    // draws carry no model payload and stage nothing. Failures propagate
+    // without releasing anything (idle drain/reset owns the caches).
+    HRESULT stageTransparentDraw(ID3D12GraphicsCommandList* list,
+        ModelCache::Upload& modelUpload, TransparentCache::Upload& upload,
+        const level_transparent::Draw& draw)
+    {
+        if (draw.family == level_transparent::Family::Lightmap)
+            return S_OK;
+        if (!draw.base || !draw.normals)
+            return E_INVALIDARG;
+        HRESULT hr = models_.image(list, modelUpload, draw.base);
+        if (FAILED(hr))
+            return hr;
+        hr = transparent_.normals(draw.normals);
+        if (FAILED(hr))
+            return hr;
+        if (draw.family == level_transparent::Family::Environment)
+        {
+            if (!draw.cube)
+                return E_INVALIDARG;
+            hr = transparent_.cube(list, upload, draw.cube);
+            if (FAILED(hr))
+                return hr;
+        }
+        else if (draw.cube)
+        {
+            return E_INVALIDARG;
+        }
+        return S_OK;
+    }
+
     // N7 M1 deferred geometry + lighting (G). Sky first into the Scene
     // plane as the single RTV (no ID, no depth), then static geometry,
     // trees, rigid, skin and hands into the existing ID plus the Albedo
@@ -1748,6 +1867,8 @@ private:
         if (!forwardGate(view))
             return E_INVALIDARG;
         if (!emissiveGate(view))
+            return E_INVALIDARG;
+        if (!transparentGate(view))
             return E_INVALIDARG;
         // Same deferred gate as enqueue, fail closed on a view that
         // changed after enqueue: one shared lighting/rigid/skin
@@ -2204,6 +2325,31 @@ private:
             }
         }
 
+        // N7 M4 transparent: stage every sorted and distort draw's base
+        // image through the shared ModelCache plus the normal sets and
+        // Environment cubes through the shared TransparentCache, before
+        // the deferred pass records (begin resolves from registered
+        // resources). Shared payloads dedupe inside the caches.
+        if (view.transparent.active)
+        {
+            for (const level_transparent::Draw& draw :
+                view.transparent.sorted)
+            {
+                const HRESULT stageHr = stageTransparentDraw(list,
+                    slot.modelUpload, slot.transparentUpload, draw);
+                if (FAILED(stageHr))
+                    return stageHr;
+            }
+            for (const level_transparent::Draw& draw :
+                view.transparent.distort)
+            {
+                const HRESULT stageHr = stageTransparentDraw(list,
+                    slot.modelUpload, slot.transparentUpload, draw);
+                if (FAILED(stageHr))
+                    return stageHr;
+            }
+        }
+
         const D3D12_CPU_DESCRIPTOR_HANDLE displayRtv =
             offset(rtv, slot.rtvStride, 1);
         const ShadowTargets* receiverShadows =
@@ -2246,6 +2392,16 @@ private:
             view.emissive.active ? &target.emissiveIssued : nullptr;
         ShadowModels* emissiveMeshes =
             view.emissive.active ? &shadow_.modelCache() : nullptr;
+        // N7 M4 transparent: the pass, per-view target and shared cache
+        // ride the deferred record on every transparent-active view
+        // (sampled or not). Inactive views pass nulls and record nothing;
+        // the deferred pass revalidates the stream before recording.
+        TransparentPass* transparentPass =
+            view.transparent.active ? &transparentPass_ : nullptr;
+        TransparentPass::Target* transparentTarget =
+            view.transparent.active ? &target.transparentTarget : nullptr;
+        const TransparentCache* transparentCache =
+            view.transparent.active ? &transparent_ : nullptr;
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
             displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
             view.atmosphere.fogFar, target.weatherUpload.environment(0),
@@ -2255,7 +2411,8 @@ private:
             view.viewProjection, &models_, target.particlePositionSrv, dsv,
             distortionPass, distortionTarget, forwardPass, forwardTarget,
             forwardView, waterPipeline, waterSky0, waterSky1,
-            emissivePass, emissiveTarget, emissiveIssued, emissiveMeshes);
+            emissivePass, emissiveTarget, emissiveIssued, emissiveMeshes,
+            transparentPass, transparentTarget, transparentCache);
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
@@ -2378,6 +2535,11 @@ private:
         std::vector<std::size_t> emissiveBases;
         std::vector<std::size_t> emissiveDataBases;
         std::vector<std::vector<std::uint8_t>> emissiveBytes;
+        // N7 M4 transparent: per sampled transparent-active view, the path
+        // index for the single <view>.trans file. Words are reverified
+        // against the packet before any file is created, so no byte
+        // vectors are needed here.
+        std::vector<std::size_t> transparentFiles;
         // N7 M1 deferred (G): per sampled deferred view, path and byte
         // bases for the four tight G-buffer planes, in plane order.
         std::vector<std::size_t> gbufferBases;
@@ -2894,6 +3056,29 @@ private:
                         emissiveBytes.push_back(std::move(bloom));
                     }
                 }
+                // N7 M4 transparent: sampled transparent-active views only.
+                // <view>.trans is exactly 10 LE words per draw — the phase
+                // (2 sorted, 3 glass) plus the 9 evidence inputs — sorted
+                // draws then distort draws. Reverified word-for-word
+                // against the published packet (an active empty stream
+                // writes an empty file); any mismatch fails the whole
+                // bundle before any file is created.
+                const bool transparent = view.transparent.active;
+                transparentFiles.push_back(
+                    transparent ? paths.size() : kNoPath);
+                if (transparent)
+                {
+                    paths.push_back(filePath(
+                        view.directory, name, L".trans"));
+                    const Target& ttarget =
+                        slot.targets[view.pip ? 1 : 0];
+                    std::vector<std::uint32_t> expect;
+                    if (!transparentExpect(view, expect) ||
+                        expect != ttarget.transparentTarget.issued())
+                    {
+                        return E_UNEXPECTED;
+                    }
+                }
             }
         }
         catch (...)
@@ -3144,6 +3329,25 @@ private:
                 // N7 M4 emissive: .emit, .emissive.raw, then the main-view
                 // .emissive_bloom.raw, in creation order under the same
                 // rollback as above.
+                // N7 M4 transparent: the reverified issued words, in the
+                // same all-or-none rollback as above.
+                if (transparentFiles[i] != kNoPath)
+                {
+                    const std::vector<std::uint32_t>& words =
+                        target.transparentTarget.issued();
+                    if (words.size() !=
+                        (view.transparent.sorted.size() +
+                            view.transparent.distort.size()) * 10u)
+                    {
+                        hr = E_UNEXPECTED;
+                        break;
+                    }
+                    hr = writeFileContents(files[transparentFiles[i]],
+                        words.data(),
+                        words.size() * sizeof(std::uint32_t));
+                    if (FAILED(hr))
+                        break;
+                }
                 if (emissiveBases[i] != kNoPath &&
                     emissiveDataBases[i] != kNoPath)
                 {
@@ -3269,6 +3473,90 @@ private:
     {
         for (unsigned shift = 0; shift < 32; shift += 8)
             bytes.push_back(static_cast<char>((value >> shift) & 0xffu));
+    }
+
+    // N7 M4 transparent: one 9-word evidence row per draw (no phase word):
+    // ordinal, family, type, influences, child-or-visual, firstIndex,
+    // indexCount, vertices, lod bits. Model draws take the mesh-relative
+    // words from the level_shadow_model packet; Lightmap draws take the
+    // absolute level words with the catalog visual type (full 0 or
+    // progressive 2 after a null guard — never the shader id in material)
+    // and the outer lod bits (never the wallmark window lod). Returns
+    // false when a draw cannot be receipted (fail closed).
+    static bool appendTransparentWords(std::vector<std::uint32_t>& out,
+        const level_transparent::Draw& draw)
+    {
+        std::uint32_t type = 0;
+        std::uint32_t influences = 0;
+        std::uint32_t childOrVisual = 0;
+        std::uint32_t firstIndex = 0;
+        std::uint32_t indexCount = 0;
+        std::uint32_t vertices = 0;
+        if (draw.family == level_transparent::Family::Lightmap)
+        {
+            if (draw.base || draw.normals || draw.cube)
+                return false;
+            const level_catalog::VisualEntry* visual =
+                level_catalog::instance().findVisual(draw.level.visual);
+            if (visual == nullptr)
+                return false;
+            type = visual->type;
+            childOrVisual = draw.level.visual;
+            firstIndex = draw.level.firstIndex;
+            indexCount = draw.level.indexCount;
+            vertices = draw.level.vertexCount;
+        }
+        else
+        {
+            if (!draw.model.mesh)
+                return false;
+            type = draw.model.type;
+            influences = draw.model.mesh->influences;
+            childOrVisual = draw.model.child;
+            firstIndex = draw.model.first;
+            indexCount = draw.model.count;
+            vertices = draw.model.vertices;
+        }
+        std::uint32_t lodBits = 0;
+        static_assert(sizeof(lodBits) == sizeof(draw.lod));
+        std::memcpy(&lodBits, &draw.lod, sizeof(lodBits));
+        out.push_back(draw.ordinal);
+        out.push_back(static_cast<std::uint32_t>(draw.family));
+        out.push_back(type);
+        out.push_back(influences);
+        out.push_back(childOrVisual);
+        out.push_back(firstIndex);
+        out.push_back(indexCount);
+        out.push_back(vertices);
+        out.push_back(lodBits);
+        return true;
+    }
+
+    // N7 M4 transparent: the exact <view>.trans words — phase 2 for every
+    // sorted draw then phase 3 for every distort draw, each followed by
+    // its 9 evidence words. Allocation failures propagate to the caller.
+    static bool transparentExpect(const level_view::View& view,
+        std::vector<std::uint32_t>& out)
+    {
+        out.clear();
+        const std::size_t draws = view.transparent.sorted.size() +
+            view.transparent.distort.size();
+        if (draws > 2u * level_transparent::kMaxDraws)
+            return false;
+        out.reserve(draws * 10u);
+        for (const level_transparent::Draw& draw : view.transparent.sorted)
+        {
+            out.push_back(2u);
+            if (!appendTransparentWords(out, draw))
+                return false;
+        }
+        for (const level_transparent::Draw& draw : view.transparent.distort)
+        {
+            out.push_back(3u);
+            if (!appendTransparentWords(out, draw))
+                return false;
+        }
+        return true;
     }
 
     static HRESULT writeTexture(HANDLE file, const BYTE* cpu,
@@ -3500,6 +3788,7 @@ private:
         target.wallmarkTarget.reset();
         target.forwardTarget.reset();
         target.emissiveTarget.reset();
+        target.transparentTarget.reset();
         // N7 M2 sun shadows (L): idle-owned triple alongside the target.
         target.shadowTargets.reset();
         target = Target{};
@@ -3564,6 +3853,12 @@ private:
     // whole frame, staged once per display frame per slot above. Pinned
     // device/generation until idle drain/reset; never released on failure.
     ModelCache models_;
+    // N7 M4 transparent: one shared pass plus one resident cache for the
+    // whole frame. The cache is begun once per display frame per slot
+    // above (pinned device/generation until idle drain/reset, never
+    // released on failure); the pass prepares one per-view target.
+    TransparentPass transparentPass_;
+    TransparentCache transparent_;
     ID3D12PipelineState* pso_ = nullptr;
     unsigned recordingSlot_ = kNativeFrameSlots;
     bool recording_ = false;
