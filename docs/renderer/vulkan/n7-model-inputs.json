@@ -1,0 +1,304 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "implementation": [
+    "Mistral Large 4 (Mistral Vibe)",
+    "Gemini 4 Hydrogen (Medium)",
+    "Claude Sonnet 5.5"
+  ],
+  "scope": "N7 M1 paired model inputs on the short main-view replay, diagnostic shading",
+  "passed_m1": false,
+  "frames": 91,
+  "sample": 80,
+  "dev": 477,
+  "build_cpu_tests": 913,
+  "matched_markers": 2700,
+  "marker_digest": "3364d798ddcf4be7e83ae300f029f59079d5de06171481853347e4b937e1e739",
+  "marker_groups": {
+    "LEVELMODELOK": "85721c47b41b68f7066d43a5a24581078fb514cbb4771fb273d9718d1c30f352",
+    "LEVELMODELSKIPCOUNT": "99527450fc8464f1bbf03d347a6f5411c9fee97fc9ff0291ce043d1115fc013f",
+    "LEVELMODELGEOM": "1fbd1cce94c1f8211076ddc62967ff7635f2e2ad0f7f37d0c9cc5317e8e997d7",
+    "LEVELMODEL": "c398fb132a80b30af4df6b3857721af28c7c8c14c2ac7023a4b6b40a310a8a65",
+    "LEVELMODELPN": "c390cab4e8aff51e631756ea99a188aecae4e3b860eb37ecfcac2e25b145becf",
+    "LEVELMODELCUT": "8ea55fe6c6e26f655df32962ea375609ddd070fd7d5ad5b59beb08f627b84146",
+    "LEVELHANDS": "4ff840f93fa9bb55e7421dbfd59a7046238414fc23553f1fa2237f96e67c8331",
+    "LEVELBRDF": "b3e87f0ad38aa009ad6ec6ad100e112f0090302da7ad72f13b8f299d63e3b055",
+    "LEVELWEATHER": "27c4d6e5848429de56b1e4fe0743ed73435c7c4c3165bbea3cc205d9c13bb4b3",
+    "LEVELWEATHERWVP": "cf34f55042a5bc32469fca5d1e54ca46756b6e80f85d5093c4bb5811a98b6f1d",
+    "LEVELENV": "e4943a177cbdc9e543e0d91cdc663669b0c4926ae359b49523390159fd2d95ab",
+    "LEVELLIGHT": "ea5eb3c90d92d0705c9f63491faf3dcbba3466c2452cd1b688e05cc62b67eb45",
+    "LEVELLIGHTDATA": "a5bae2bd8af5b17a6ffb6b5fae43e6bbe061c4da0d0cb1b46a88b63e676193d8",
+    "LEVELRIGID": "407548db0c5e02dd6fcabea07c4b23b43f070d23bad24dde8668ed2ae44bdd15",
+    "LEVELSKIN": "6334ef515215cc42ac5972bc55dd4375af97efc8c1ae350128292526fe01f921",
+    "CORDONLIVE": "c97233bd5fb6db0d104a6bda047cf89571a7c9b48472e9dc0f3b63dfb489255c",
+    "CORDONVP": "66f9afd709d5e6fcc10c3b73b96c97d47f3f9109ecc299dbccb2c21248631823"
+  },
+  "changed_marker_groups_since_failed_build": [
+    "LEVELRIGID",
+    "LEVELSKIN"
+  ],
+  "rigid": 52,
+  "skin": 80,
+  "hands": 4,
+  "cuts": 9,
+  "patches": 16,
+  "unique_geometry": 130,
+  "forward": {
+    "families": [
+      "2e8eced1d3e3dbed",
+      "3643bbe402e2f6b9",
+      "386090a6f2bb94a3",
+      "6c9e4c1d1a618401",
+      "d03f3d1529b48b03"
+    ],
+    "frames": 91,
+    "skipped_rigid": 1092,
+    "skipped_skin": 91,
+    "f80": {
+      "dev": "477",
+      "rigid": "12",
+      "skin": "1",
+      "digest": "654467c7e32b789d"
+    },
+    "f80_assignment": [
+      "386090a6f2bb94a3",
+      "386090a6f2bb94a3",
+      "386090a6f2bb94a3",
+      "386090a6f2bb94a3",
+      "386090a6f2bb94a3",
+      "2e8eced1d3e3dbed",
+      "2e8eced1d3e3dbed",
+      "2e8eced1d3e3dbed",
+      "2e8eced1d3e3dbed",
+      "386090a6f2bb94a3",
+      "386090a6f2bb94a3",
+      "d03f3d1529b48b03",
+      "3643bbe402e2f6b9"
+    ],
+    "hash": "ea027d577ee23c4342c097f7d2ee8e2f4b9526998468da30e3705320ee3bd69a"
+  },
+  "failed_dynamic_sun_control": {
+    "rigid": {
+      "original": 64,
+      "same_key": 52,
+      "exact": 51,
+      "omitted": [
+        17,
+        18,
+        19,
+        20,
+        21,
+        29,
+        30,
+        42,
+        45,
+        48,
+        49,
+        54
+      ],
+      "visible_removed": 47
+    },
+    "skin": {
+      "original": 81,
+      "same_key": 80,
+      "exact": 70,
+      "omitted": [
+        52
+      ],
+      "visible_removed": 0
+    },
+    "unrelated_id_drift": 0,
+    "depth_changed": 89,
+    "depth_unrelated_drift": 42,
+    "color_changed": 48,
+    "color_unrelated_drift": 1,
+    "matched_static_light_and_hands": 2299,
+    "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165"
+  },
+  "retained": {
+    "rigid": {
+      "original": 64,
+      "matched": 52,
+      "omitted": [
+        17,
+        18,
+        19,
+        20,
+        21,
+        29,
+        30,
+        42,
+        45,
+        48,
+        49,
+        54
+      ],
+      "visible_removed": 47
+    },
+    "skin": {
+      "original": 81,
+      "matched": 80,
+      "omitted": [
+        52
+      ],
+      "visible_removed": 0
+    },
+    "depth_changed": 47,
+    "color_changed": 47,
+    "matched_static_light_and_hands": 2299,
+    "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165"
+  },
+  "runs": {
+    "armed-e-ref": {
+      "build": "8f82b53b413d26f37e703e63b826a9d3ee9a4882d6922fe8b26c6cbf14e00141",
+      "dll": null,
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "files": {
+        "main.color.raw": "92d3d24bb0762930a924b41a238372980a758db49a01b534f106834e63921160",
+        "main.depth.raw": "0041bda47ee1bc397aae70a4f0bb790fb94ab1e7640f35cf7d90344f4dd380a8",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "770984aefe1902f5e1618121e2cb07b60b2b3d0c0a816000ffc06e5d6e828733",
+        "main.issued": "a97c297267db021abf10696675a92926e926538c859ed64e7e887d6df80e4ad0",
+        "main.rigid": "3c94fdb802eee51c322efcde504e4d109cf5b0ab778aac974316f9680f531159",
+        "main.skin": "55bc487324f5dcda690866212bdb3ca0b2866a5e6b6fcf2c4256925cfbed9447",
+        "main.trees": "175b9b4bf9cc8b598c6110fc28e8b9633d138882ab5e79fa4bea27082adbbee6"
+      },
+      "log_sha256": "2574de948be1d54637024d9b4c87bf9bf4ead6a0bfae3e5815f02f8ca3d2655f",
+      "exit": 0,
+      "restored": true
+    },
+    "armed-e-vk": {
+      "build": "8f82b53b413d26f37e703e63b826a9d3ee9a4882d6922fe8b26c6cbf14e00141",
+      "dll": "54DBEDC16BF918FAC7BE2B193231D875B72A66BBDA4A6BA4DA20CD52D144842D",
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "files": {
+        "main.color.raw": "92d3d24bb0762930a924b41a238372980a758db49a01b534f106834e63921160",
+        "main.depth.raw": "0041bda47ee1bc397aae70a4f0bb790fb94ab1e7640f35cf7d90344f4dd380a8",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "770984aefe1902f5e1618121e2cb07b60b2b3d0c0a816000ffc06e5d6e828733",
+        "main.issued": "a97c297267db021abf10696675a92926e926538c859ed64e7e887d6df80e4ad0",
+        "main.rigid": "3c94fdb802eee51c322efcde504e4d109cf5b0ab778aac974316f9680f531159",
+        "main.skin": "55bc487324f5dcda690866212bdb3ca0b2866a5e6b6fcf2c4256925cfbed9447",
+        "main.trees": "175b9b4bf9cc8b598c6110fc28e8b9633d138882ab5e79fa4bea27082adbbee6"
+      },
+      "log_sha256": "511fcdd45980374ff1af56d5f67ae7896d89d1ecac46ff4a485687ee30349c3a",
+      "exit": 0,
+      "restored": true
+    },
+    "armed-e-static-ref": {
+      "build": "8f82b53b413d26f37e703e63b826a9d3ee9a4882d6922fe8b26c6cbf14e00141",
+      "dll": null,
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "files": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "a97c297267db021abf10696675a92926e926538c859ed64e7e887d6df80e4ad0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "175b9b4bf9cc8b598c6110fc28e8b9633d138882ab5e79fa4bea27082adbbee6"
+      },
+      "log_sha256": "06f7e3afbcfda0805bcc030b5b48248094ec0fc27d86e29f0c28e0ea2a835d6b",
+      "exit": 0,
+      "restored": true
+    },
+    "armed-e-static-vk": {
+      "build": "8f82b53b413d26f37e703e63b826a9d3ee9a4882d6922fe8b26c6cbf14e00141",
+      "dll": "54DBEDC16BF918FAC7BE2B193231D875B72A66BBDA4A6BA4DA20CD52D144842D",
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "files": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "a97c297267db021abf10696675a92926e926538c859ed64e7e887d6df80e4ad0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "175b9b4bf9cc8b598c6110fc28e8b9633d138882ab5e79fa4bea27082adbbee6"
+      },
+      "log_sha256": "c4e141e9b1806097a55ea4d8d9b4a915f266a0aa387496c65ccb87cd6c8fd223",
+      "exit": 0,
+      "restored": true
+    },
+    "armed-f-ref": {
+      "build": "9a831a0d96440b95c3beca8dd6ffa00843ee4b0b2d60e0f5272e46756bdaf973",
+      "dll": null,
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "files": {
+        "main.color.raw": "f674062c1e9746077f489c9f7d0cf0ef86ea5a8849e4312f3260a87a801d3d89",
+        "main.depth.raw": "15861b50c04b1a14b8856fbed3ef5729a4d1b8b56a9d7f0973669f7d6b6ebca5",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "770984aefe1902f5e1618121e2cb07b60b2b3d0c0a816000ffc06e5d6e828733",
+        "main.issued": "a97c297267db021abf10696675a92926e926538c859ed64e7e887d6df80e4ad0",
+        "main.rigid": "cf79a4048904f8390999de5a6e9a9f15c0216ccd962796e4b129600d3a90f319",
+        "main.skin": "e0beafcaa8328f5dba88c4e99228310eeeb131f834dbf6216bafe746c8764883",
+        "main.trees": "175b9b4bf9cc8b598c6110fc28e8b9633d138882ab5e79fa4bea27082adbbee6"
+      },
+      "log_sha256": "c73add75339f6e98c6cf2fb91b97777baf6fcbf8c1c7b106f7a1f6e7c812564a",
+      "exit": 0,
+      "restored": true
+    },
+    "armed-f-vk": {
+      "build": "9a831a0d96440b95c3beca8dd6ffa00843ee4b0b2d60e0f5272e46756bdaf973",
+      "dll": "54DBEDC16BF918FAC7BE2B193231D875B72A66BBDA4A6BA4DA20CD52D144842D",
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "files": {
+        "main.color.raw": "f674062c1e9746077f489c9f7d0cf0ef86ea5a8849e4312f3260a87a801d3d89",
+        "main.depth.raw": "15861b50c04b1a14b8856fbed3ef5729a4d1b8b56a9d7f0973669f7d6b6ebca5",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "770984aefe1902f5e1618121e2cb07b60b2b3d0c0a816000ffc06e5d6e828733",
+        "main.issued": "a97c297267db021abf10696675a92926e926538c859ed64e7e887d6df80e4ad0",
+        "main.rigid": "cf79a4048904f8390999de5a6e9a9f15c0216ccd962796e4b129600d3a90f319",
+        "main.skin": "e0beafcaa8328f5dba88c4e99228310eeeb131f834dbf6216bafe746c8764883",
+        "main.trees": "175b9b4bf9cc8b598c6110fc28e8b9633d138882ab5e79fa4bea27082adbbee6"
+      },
+      "log_sha256": "6498b58bd38714b0aa37b4b78ec88ef84d1251ed14bb5af561f7b3283fda9499",
+      "exit": 0,
+      "restored": true
+    },
+    "armed-f-static-ref": {
+      "build": "9a831a0d96440b95c3beca8dd6ffa00843ee4b0b2d60e0f5272e46756bdaf973",
+      "dll": null,
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "files": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "a97c297267db021abf10696675a92926e926538c859ed64e7e887d6df80e4ad0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "175b9b4bf9cc8b598c6110fc28e8b9633d138882ab5e79fa4bea27082adbbee6"
+      },
+      "log_sha256": "5b09b7c074707c58c8fc017b144b5cae3e9dbe71f576b68fc4d75f60892e81a9",
+      "exit": 0,
+      "restored": true
+    },
+    "armed-f-static-vk": {
+      "build": "9a831a0d96440b95c3beca8dd6ffa00843ee4b0b2d60e0f5272e46756bdaf973",
+      "dll": "54DBEDC16BF918FAC7BE2B193231D875B72A66BBDA4A6BA4DA20CD52D144842D",
+      "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+      "route": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+      "files": {
+        "main.color.raw": "b5667a127a16e59855838895fcd0c279cf4d70781dbbb6dfa296a3078aa4ef84",
+        "main.depth.raw": "a21f7d011693a1859750141b8a2881d2f0ee857af222212bfc594bae0208c12d",
+        "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+        "main.id.raw": "6796b8432c0f0bbde4f28fe9528b1eefa3d159871208c3a9b34dfe4f1884ba7a",
+        "main.issued": "a97c297267db021abf10696675a92926e926538c859ed64e7e887d6df80e4ad0",
+        "main.rigid": "334a73ba5dc535e6090b3c26129b134745d6026c52be5f2dd4effcec11bb7ebe",
+        "main.skin": "b227a1afb8c1f4abd4e784d97b13ceb54f1b096dd2cde78011a428f915aef1ef",
+        "main.trees": "175b9b4bf9cc8b598c6110fc28e8b9633d138882ab5e79fa4bea27082adbbee6"
+      },
+      "log_sha256": "59156e28d857cb456690e88d9cf31972b01192deabfd1bebceb160ed9bd82fa0",
+      "exit": 0,
+      "restored": true
+    }
+  }
+}
