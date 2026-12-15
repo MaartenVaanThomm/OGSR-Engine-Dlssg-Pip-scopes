@@ -47,7 +47,7 @@ The exe lands in `bin_x64\xrEngine.exe`.
    xrEngine.exe -start server(all/single/alife/new) client(localhost)
    ```
 
-   `-load <text>` executes `<text>` as a console command at startup too. For loading a save, the reliable form is `-start server(<save>/single/alife/load) client(localhost)`, placed last.
+   `-load <text>` executes `<text>` as a console command at startup too, but `-load <save>` crashes: it runs before `Device.Create()`, and the `load` command initializes the script engine (`ai()` -> `luabind::open`) before the renderer has set luabind's allocator, so it calls a null pointer. To start straight into a save use `-start server(<save>/single/alife/load) client(localhost)`, placed last (what `load` itself runs once the script engine exists, `xrGame/console_commands.cpp:641`).
 
    `-ltx <file>` selects an alternative fsgame.ltx (`x_ray.cpp:109-112`). For DLSS-G: `-nodlssg` disables the bridge, `-forcedlssgbridge` keeps the D3D12 swap chain even without FG support, `-dx12dbg` enables the D3D12 debug layer.
 
@@ -140,3 +140,11 @@ It builds the install from vanilla SoC 1.0006 `gamedata.db*` (hard links on the 
 - Script format, console commands, log lines and CSV columns: [tools/immersion_test/CONTRACT.md](../tools/immersion_test/CONTRACT.md).
 - Use a separate install per branch, with that branch's shaders and `pip_scopes.ltx`; see the warning in the README.
 - When a pull request needs these tests: [PR_TESTING.md](PR_TESTING.md).
+
+### Measuring PiP while the view moves
+
+*Section by GPT-6.3 Astra.*
+
+Use [the two-build replay command](../tools/immersion_test/README.md#moving-scope-benchmarks) for flicks, walking and zoom cycles. Both engines must support the replay benchmark. Prepare a separate install for each branch with matching loose gamedata and its own `_appdata_`. Copy the same save and graphics settings to both. Check both installations with `-StrictInstall -WhatIf` first.
+
+Keep `tools/run_scope_bench.ps1` as the static baseline. Compare moving runs with each other under the same capture load. Check the lens images and game logs before quoting a timing improvement. A cheaper frame can mean the scope failed to render.

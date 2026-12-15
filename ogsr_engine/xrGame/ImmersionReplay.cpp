@@ -1,9 +1,16 @@
 #include "stdafx.h"
 #include "ImmersionReplay.h"
 #include "../Include/immersion_replay_script.h"
+#include "pip_bench.h"
 
 #include "Actor.h"
+#include "Actor_Flags.h"
+#include "../xr_3da/IGame_Persistent.h"
+#include "../xr_3da/Environment.h"
 #include "Inventory.h"
+#include "script_game_object.h"
+#include "ai_space.h"
+#include "level_graph.h"
 #include "Level.h"
 #include "Weapon.h"
 #include "xr_level_controller.h"
@@ -19,12 +26,18 @@
 #include <fstream>
 #include <iomanip>
 #include <locale>
+#include <sstream>
+#include <set>
+
+extern bool editor_override_time;
 
 #pragma comment(lib, "shell32.lib")
 
 extern bool Is3dssZoomed;
 extern float g_3dss_pip_fov;
 extern int ps_r_3dss_pip;
+extern int ps_r_3dss_pip_opt_combine_direct, ps_r_3dss_pip_opt_details_cull, ps_r_3dss_pip_opt_lens_bounds,
+    ps_r_3dss_pip_opt_light_faces, ps_r_3dss_pip_opt_mrt_trim, ps_r_3dss_pip_opt_skip_dead, ps_r_3dss_pip_opt_sun_frustum;
 
 namespace ImmersionReplay
 {
@@ -69,6 +82,24 @@ struct HeldAction
     bool stopSprintOnRelease{};
 };
 
+// Only enabled by a leading scope_fixture directive in an inventory benchmark.
+// Never accept an item already present in the save, even for an identical section.
+struct ScopeSetup
+{
+    std::string source, scope, target, weather;
+    Fvector position{};
+    float yaw{}, pitch{}, seconds{};
+    std::set<u16> existing;
+    bool attached{}, activated{}, ready{}, survey{};
+    bool previousGod = psActorFlags.test(AF_GODMODE);
+    bool previousOverride = editor_override_time;
+    ~ScopeSetup()
+    {
+        psActorFlags.set(AF_GODMODE, previousGod);
+        editor_override_time = previousOverride;
+    }
+};
+
 struct Replay
 {
     fs::path scriptPath;
@@ -86,12 +117,19 @@ struct Replay
     size_t nextCommand{};
     double elapsedMs{};
     u32 cameraFrame{u32(-1)};
+    unsigned played{};   // non-flash frames started so far
+    int playIndex{-1};   // index of the current frame among the non-flash frames, -1 for flash
+    bool benchReplay{};  // a leading "cmd pip_bench replay" asked for the PiP bench
+    bool exportInventory{};
+    bool captureRoute{};
+    std::unique_ptr<ScopeSetup> setup;
     bool pendingFrame{};
     bool finishAfterFrame{};
     bool quitAfterFrame{};
 };
 
 std::unique_ptr<Replay> replay;
+bool leadingCommands = false;
 
 std::string Utf8(const fs::path& path)
 {
@@ -125,6 +163,8 @@ void Release(CActor& actor, const HeldAction& action)
 
 void Finish()
 {
+    // The bench CSV is closed here (or earlier, on the last frame) before the replay reports done.
+    PipBench_ReplayAbort("replay_finished");
     auto finished = std::move(replay);
     if (!finished || !finished->csv.is_open())
         return;
@@ -191,6 +231,7 @@ void Arm(fs::path scriptPath, fs::path outputPath = {})
         }
         next->actionIds[i] = action->id;
     }
+    next->benchReplay = HasLeadingPipBenchReplay(next->script);
     replay = std::move(next);
 }
 
@@ -245,6 +286,8 @@ bool OpenCsv(Replay& run)
     for (const char* name : ChannelNames)
         for (const char* suffix : {".tgt", ".x", ".v", ".out", ".clamp"})
             run.csv << ',' << name << suffix;
+    if (run.benchReplay)
+        run.csv << ",level,weather,actor_x,actor_y,actor_z,god_mode,host_id,scope_id,dynamic_zoom,pip_fov,opt_mask,env_seconds,rain_density,zoomed,active_id";
     run.csv << '\n';
     Log("immersion_replay: start " + Utf8(run.scriptPath) + " csv=" + Utf8(run.outputPath));
     return true;
@@ -265,6 +308,52 @@ void WriteField(std::ostream& out, std::string_view text)
         out << ch;
     }
     out << '"';
+}
+
+// Use the merged game configuration, including packed data and inherited entries.
+bool ExportInventory(const Replay& run)
+{
+    auto path = run.outputPath;
+    path.replace_extension(".inventory");
+    if (fs::exists(path))
+        return false;
+    std::ofstream out(path, std::ios::binary);
+    constexpr const char* keys[] = {"class", "scope_status", "scope_name", "scope_names", "3dss_enabled",
+        "scope_dynamic_zoom", "scope_zoom_factor", "scope_texture"};
+    out << "section";
+    for (auto key : keys)
+        out << ',' << key;
+    out << ",respawns\n";
+    for (const auto& [name, section] : pSettings->sections_ordered())
+    {
+        WriteField(out, name.c_str());
+        for (auto key : keys)
+        {
+            out << ',';
+            const auto item = section->Data.find(key);
+            if (item != section->Data.end() && item->second.size())
+                WriteField(out, item->second.c_str());
+        }
+        std::string respawns;
+        for (const auto& [key, value] : section->Ordered_Data)
+        {
+            constexpr std::string_view prefix = "scope_respawn_";
+            const std::string_view field{key.c_str() ? key.c_str() : ""};
+            if (field.starts_with(prefix) && value.size())
+            {
+                if (!respawns.empty())
+                    respawns += ',';
+                respawns += field.substr(prefix.size());
+                respawns += '=';
+                respawns += value.c_str();
+            }
+        }
+        out << ',';
+        WriteField(out, respawns);
+        out << '\n';
+    }
+    out.close();
+    return out.good();
 }
 
 void SetAction(Replay& run, const Command& command, EGameActions id)
@@ -304,9 +393,11 @@ void Mouse(Replay& run, const Command& command, double elapsedMs)
     run.frame.dy += dy;
 }
 
-void PlayFrame(Replay& run)
+void PlayFrame(Replay& run, bool firstPlayedFrame)
 {
-    double budgetMs = run.frames == FlashFrames ? 0.0 :
+    // The first non-flash frame consumes no script time, whatever the flash length was (it lasts
+    // at least FlashFrames frames and 100 ms, so a fast machine shows many more flash frames).
+    double budgetMs = firstPlayedFrame ? 0.0 :
         1000.0 * (run.script.fixedDt > 0 ? run.script.fixedDt : Device.fTimeDeltaReal);
     while (run.nextCommand < run.script.commands.size())
     {
@@ -332,7 +423,11 @@ void PlayFrame(Replay& run)
         case Op::Console: {
             // Console commands can stop this replay synchronously.
             const auto text = command.text;
-            Console->Execute(text.c_str());
+            // GA handles dynamic magnification in the level wheel callback, before actor input.
+            if (run.setup && (text == "scope_wheel up" || text == "scope_wheel down"))
+                Level().IR_OnMouseWheel(text == "scope_wheel up" ? 120 : -120);
+            else
+                Console->Execute(text.c_str());
             if (replay.get() != &run || !replay->pendingFrame)
                 return;
             break;
@@ -341,6 +436,7 @@ void PlayFrame(Replay& run)
             if (!run.frame.marker.empty())
                 run.frame.marker += '+';
             run.frame.marker += command.text;
+            PipBench_ReplayOnMarker(command.text);
             Log("immersion_replay: marker " + command.text + " frame=" + std::to_string(run.frames));
             break;
         case Op::Down:
@@ -405,6 +501,134 @@ public:
     }
 };
 
+bool BeginSetup(Replay& run, const std::string& args)
+{
+    if (!run.exportInventory || !run.benchReplay || run.setup)
+        return false;
+    auto& f = *(run.setup = std::make_unique<ScopeSetup>());
+    std::istringstream input(args);
+    input.imbue(std::locale::classic());
+    std::string level, extra;
+    if (!(input >> f.source >> f.scope >> f.target >> level >> f.position.x >> f.position.y >> f.position.z
+              >> f.yaw >> f.pitch >> f.weather >> f.seconds) || input >> extra ||
+        level != Level().name().c_str() || f.seconds < 0 || f.seconds >= 86400 ||
+        !pSettings->section_exist(f.source.c_str()) || !pSettings->section_exist(f.scope.c_str()) ||
+        !pSettings->section_exist(f.target.c_str()))
+        return false;
+    auto& env = g_pGamePersistent->Environment();
+    if (!env.WeatherCycles.count(f.weather.c_str()))
+        return false;
+    f.survey = run.scriptPath.stem() == L"scope_survey";
+    if (f.survey)
+    {
+        const auto& graph = ai().level_graph();
+        for (u32 id = 0; id < graph.header().vertex_count(); id += 11)
+        {
+            Fvector eye = graph.vertex_position(id);
+            if (eye.distance_to(f.position) > 125.f)
+                continue;
+            eye.y += 1.6f;
+            auto range = [&](float x, float y, float z) {
+                collide::rq_result hit;
+                Fvector direction;
+                direction.set(x, y, z);
+                return Level().ObjectSpace.RayPick(eye, direction, 150.f, collide::rqtStatic, hit, nullptr) ? hit.range : 150.f;
+            };
+            Msg("scope_fixture: vertex %u %.4f %.4f %.4f %.2f %.2f %.2f %.2f %.2f", id, eye.x, eye.y - 1.6f, eye.z,
+                range(0,1,0), range(0,0,1), range(1,0,0), range(0,0,-1), range(-1,0,0));
+        }
+        for (const auto& [name, cycle] : env.WeatherCycles)
+            for (auto* desc : cycle)
+                if (desc->rain_density > 0.1f)
+                    Msg("scope_fixture: rain %s %.0f %.3f", name.c_str(), desc->exec_time, desc->rain_density);
+    }
+
+    psActorFlags.set(AF_GODMODE, TRUE);
+    editor_override_time = true;
+    env.SetGameTime(f.seconds, 0.f);
+    env.SetWeather(f.weather.c_str(), true);
+    auto& inv = run.actor->inventory();
+    for (auto* item : inv.m_all)
+        f.existing.insert(item->object().ID());
+    if (inv.ActiveItem())
+        inv.Activate(NO_ACTIVE_SLOT);
+    Console->Execute(("g_spawn_to_inventory " + f.source).c_str());
+    if (f.survey && pSettings->section_exist("wpn_scope"))
+    {
+        if (pSettings->line_exist("wpn_scope", "visual") && pSettings->r_string("wpn_scope", "visual") && pSettings->r_string("wpn_scope", "visual")[0])
+            Console->Execute("g_spawn_to_inventory wpn_scope");
+        else
+            Msg("scope_fixture: orphan wpn_scope lacks visual");
+    }
+    if (f.scope != f.source)
+        Console->Execute(("g_spawn_to_inventory " + f.scope).c_str());
+    return true;
+}
+
+bool PollSetup(Replay& run, Clock::time_point now)
+{
+    auto& f = *run.setup;
+    auto& inv = run.actor->inventory();
+    auto fresh = [&](const std::string& section) -> PIItem {
+        for (auto* item : inv.m_all)
+            if (!item->object().getDestroy() && !f.existing.count(item->object().ID()) &&
+                section == item->object().cNameSect().c_str())
+                return item;
+        return nullptr;
+    };
+    if (!f.attached)
+    {
+        auto* host = fresh(f.source);
+        auto* scope = fresh(f.scope);
+        if (!host || !scope)
+            return false;
+        Msg("scope_fixture: spawned %s %u %s %u", f.source.c_str(), host->object().ID(), f.scope.c_str(), scope->object().ID());
+        if (host != scope && (!host->CanAttach(scope) || !host->Attach(scope, true)))
+        {
+            Error("scope_fixture attachment rejected");
+            return false;
+        }
+        f.attached = true;
+        return false; // GA may destroy the original and spawn a replacement next frame.
+    }
+    auto* item = fresh(f.target);
+    auto* weapon = item ? smart_cast<CWeapon*>(item) : nullptr;
+    if (!weapon || !weapon->IsScopeAttached())
+        return false;
+    if (inv.ActiveItem() != item)
+    {
+        if (inv.ActiveItem() || f.activated)
+            return false;
+        if (!inv.InSlot(item))
+        {
+            const auto slot = item->BaseSlot();
+            if (slot == NO_ACTIVE_SLOT)
+                return false;
+            item->SetSlot(slot);
+            auto* old = inv.ItemFromSlot(slot);
+            if ((old && !inv.Ruck(old)) || !inv.Slot(item, true))
+                return false;
+        }
+        inv.Activate(item->GetSlot());
+        f.activated = true;
+        return false;
+    }
+    if (!f.ready)
+    {
+        // The normal collision search perturbs even a valid saved pose by up to half a metre.
+        // Use surveyed walkable positions, reset velocity and let physics settle before counting.
+        run.actor->lua_game_object()->SetActorPosition(f.position, true);
+        run.actor->cam_Active()->Set(f.yaw, f.pitch, 0);
+        if (f.survey)
+            if (auto* orphan = fresh("wpn_scope"))
+                Msg("scope_fixture: unpaired wpn_scope %u", orphan->object().ID());
+        f.ready = true;
+        run.readySince = now;
+        Msg("scope_fixture: equipped %s %u", f.target.c_str(), item->object().ID());
+    }
+    return true;
+}
+
 void ArmFromCommandLine()
 {
     int count{};
@@ -419,7 +643,14 @@ void ArmFromCommandLine()
         if (i + 1 == count || !*argv[i + 1] || *argv[i + 1] == L'-')
             Error("usage: -immersion_replay <file>");
         else
+        {
             Arm(fs::path(argv[i + 1]));
+            for (int j = 1; replay && j < count; ++j)
+                if (std::wstring_view{argv[j]} == L"-scope_inventory")
+                    replay->exportInventory = true;
+                else if (std::wstring_view{argv[j]} == L"-scope_capture")
+                    replay->captureRoute = true;
+        }
         break;
     }
     LocalFree(argv);
@@ -439,6 +670,7 @@ void OnFrame()
         return;
 
     auto& run = *replay;
+    PipBench_ReplayOnFrameStart();
     const auto now = Clock::now();
     auto* actor = Actor();
     const bool ready = g_pGameLevel && g_pGameLevel->bReady && actor && actor->g_Alive() &&
@@ -446,10 +678,21 @@ void OnFrame()
 
     if (!run.csv.is_open())
     {
+        if (run.setup && (run.actor != actor || run.level != g_pGameLevel))
+        {
+            Error("actor or level changed during fixture setup");
+            Finish();
+            return;
+        }
         if (!ready || Device.Paused() || Device.dwPrecacheFrame)
         {
-            run.level = nullptr;
-            run.actor = nullptr;
+            if (run.setup)
+                run.readySince = now;
+            else
+            {
+                run.level = nullptr;
+                run.actor = nullptr;
+            }
             return;
         }
         if (run.level != &Level() || run.actor != actor)
@@ -457,21 +700,70 @@ void OnFrame()
             run.level = &Level();
             run.actor = actor;
             run.readySince = now;
+            struct LeadingGuard
+            {
+                LeadingGuard() { leadingCommands = true; }
+                ~LeadingGuard() { leadingCommands = false; }
+            } leading;
             while (run.nextCommand < run.script.commands.size() &&
                 run.script.commands[run.nextCommand].op == Op::Console)
             {
                 const auto text = run.script.commands[run.nextCommand++].text;
-                Console->Execute(text.c_str());
+                if (text.starts_with("scope_fixture "))
+                {
+                    if (!BeginSetup(run, text.substr(14)))
+                    {
+                        Error("invalid scope_fixture");
+                        Finish();
+                        return;
+                    }
+                }
+                else
+                    Console->Execute(text.c_str());
                 if (replay.get() != &run)
                     return;
             }
+        }
+        if (run.setup && !PollSetup(run, now))
+        {
+            if (now - run.readySince > std::chrono::seconds(15))
+            {
+                Error("scope_fixture readiness timeout");
+                Finish();
+            }
+            return;
         }
         if (now - run.readySince < std::chrono::milliseconds(run.script.settleMs))
             return;
         if (!OpenCsv(run))
         {
+            PipBench_ReplayAbort("replay_csv_failed");
             replay.reset();
             return;
+        }
+        if (run.exportInventory && !ExportInventory(run))
+        {
+            Error("could not write scope inventory");
+            PipBench_ReplayAbort("inventory_failed");
+            replay.reset();
+            return;
+        }
+        if (run.benchReplay)
+        {
+            const PipBenchReplayInfo info{Utf8(run.scriptPath.stem()), Utf8(run.outputPath), run.script.fixedDt};
+            if (!PipBench_ReplayStart(info))
+            {
+                // No bench, no replay: a replay recorded without its timings is useless.
+                Error("pip_bench replay did not start");
+                run.csv.close();
+                std::error_code removeError;
+                fs::remove(run.outputPath, removeError);
+                replay.reset();
+                return;
+            }
+            // The benchmark normally uncaps after leading commands. Its cleanup restores the saved cap.
+            if (run.captureRoute)
+                Console->Execute("r_fps_lock fpslock60");
         }
     }
     else if (!ready || run.level != &Level() || run.actor != actor)
@@ -489,20 +781,26 @@ void OnFrame()
         return;
     run.frame = {};
     run.pendingFrame = true;
+    run.playIndex = -1;
     if (run.frames < FlashFrames || now - run.firstPresent < std::chrono::milliseconds(100))
         run.frame.marker = "flash";
     else
-        PlayFrame(run);
+    {
+        const bool first = run.played == 0;
+        run.playIndex = static_cast<int>(run.played++);
+        PlayFrame(run, first);
+    }
 }
 
 void OnLevelUnload(CLevel& level)
 {
     if (!replay || replay->level != &level)
         return;
-    if (replay->csv.is_open())
+    if (replay->csv.is_open() || replay->setup)
         Finish();
     else
     {
+        PipBench_ReplayAbort("level_unload"); // armed but not started: drop the bench with the level
         replay->level = nullptr;
         replay->actor = nullptr;
     }
@@ -511,6 +809,11 @@ void OnLevelUnload(CLevel& level)
 bool FlashFrame()
 {
     return Recording() && replay->frame.marker == "flash";
+}
+
+bool CaptureRoute()
+{
+    return Recording() && replay->captureRoute && replay->benchReplay && replay->playIndex >= 0;
 }
 
 void OnPresentedFrame()
@@ -522,6 +825,13 @@ void OnPresentedFrame()
     if (Actor() != run.actor)
     {
         Error("replay actor changed before present");
+        Finish();
+        return;
+    }
+
+    if (run.benchReplay && (!g_pGamePersistent || !g_pGamePersistent->Environment().CurrentEnv))
+    {
+        Error("replay environment unavailable before present");
         Finish();
         return;
     }
@@ -560,13 +870,40 @@ void OnPresentedFrame()
         else
             run.csv << ",,,,,";
     }
+    if (run.benchReplay)
+    {
+        const auto& pos = run.actor->Position();
+        const auto& weather = g_pGamePersistent->Environment().GetWeather();
+        run.csv << ',';
+        WriteField(run.csv, Level().name().c_str());
+        run.csv << ',';
+        if (weather.size())
+            WriteField(run.csv, weather.c_str());
+        run.csv << ',' << pos.x << ',' << pos.y << ',' << pos.z << ',' << !!GodMode() << ',';
+        if (weapon)
+            WriteField(run.csv, weapon->cNameSect().c_str());
+        run.csv << ',';
+        if (weapon && weapon->IsScopeAttached())
+            WriteField(run.csv, weapon->GetScopeName().size() ? weapon->GetScopeName().c_str() : weapon->cNameSect().c_str());
+        run.csv << ',' << (weapon && weapon->IsScopeDynamicZoom()) << ',' << g_3dss_pip_fov << ','
+                << ps_r_3dss_pip_opt_combine_direct << ps_r_3dss_pip_opt_details_cull << ps_r_3dss_pip_opt_lens_bounds
+                << ps_r_3dss_pip_opt_light_faces << ps_r_3dss_pip_opt_mrt_trim << ps_r_3dss_pip_opt_skip_dead
+                << ps_r_3dss_pip_opt_sun_frustum;
+        const auto& env = g_pGamePersistent->Environment();
+        run.csv << ',' << env.GameTimeSeconds() << ',' << env.CurrentEnv->rain_density << ','
+                << (weapon && weapon->IsZoomed()) << ',' << (weapon ? weapon->ID() : -1);
+    }
     run.csv << '\n';
 
     ++run.frames;
     run.pendingFrame = false;
     const bool quit = run.quitAfterFrame;
     if (run.finishAfterFrame || !run.csv)
+    {
+        // The bench takes the final frame's sample and closes its CSV before the replay is done.
+        PipBench_ReplayOnLastFrame(run.finishAfterFrame && run.csv);
         Finish();
+    }
     if (quit)
         Console->Execute("quit");
 }
@@ -574,6 +911,21 @@ void OnPresentedFrame()
 bool Recording()
 {
     return replay && replay->pendingFrame;
+}
+
+bool InLeadingCommands()
+{
+    return replay && leadingCommands;
+}
+
+unsigned FrameIndex()
+{
+    return replay ? static_cast<unsigned>(replay->frames) : 0u;
+}
+
+int PlayFrameIndex()
+{
+    return replay ? replay->playIndex : -1;
 }
 
 float FixedDt()

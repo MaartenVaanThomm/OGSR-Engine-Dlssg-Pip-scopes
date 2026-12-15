@@ -1,0 +1,45 @@
+# PiP scope bench under replay - walking while zoomed
+# Run with the optimization-branch build: the leading 'cmd pip_bench replay' writes <csv>.bench.csv beside the
+# replay CSV. Segments are delimited by markers: 'seg:<name>' starts a segment, 'seg_end' ends it; frames outside
+# segments (zoom-in, flash, tail) are written but never counted.
+# fixed_dt makes the injected input identical frame for frame; physics, animation and the zoom transition still
+# follow the real frame time, so a faster build plays fewer world seconds per script second.
+# Hold-zoom mode (not aim toggle) is assumed, as in the other ads_*.imr scenarios.
+# Movement distance depends on the real frame time (see above); walls may stop the actor early.
+fixed_dt 0.01
+settle 3000
+cmd pip_bench replay
+action wpn_zoom down
+wait 2500
+marker seg:still
+wait 3000
+marker seg:walk_forward
+action forward down
+wait 5000
+action forward up
+marker seg:strafe_left
+action lstrafe down
+wait 2500
+action lstrafe up
+marker seg:strafe_right
+action rstrafe down
+wait 2500
+action rstrafe up
+marker seg:walk_back
+action back down
+wait 3000
+action back up
+marker seg:walk_look
+action forward down
+mouse_smooth 600 0 1000
+mouse_smooth -600 0 1000
+mouse_smooth 600 0 1000
+mouse_smooth -600 0 1000
+mouse_smooth 600 0 1000
+mouse_smooth -600 0 1000
+action forward up
+marker seg_end
+wait 1000
+action wpn_zoom up
+wait 1000
+quit

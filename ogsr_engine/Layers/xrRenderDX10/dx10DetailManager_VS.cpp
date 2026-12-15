@@ -50,6 +50,27 @@ void CDetailManager::hw_Render(CBackend& cmd_list, const bool shadows, light* L)
 
     u32 dwBatchTotal{};
 
+    // m_visibles is built once per frame against the main frustum; in the PiP normal pass drop
+    // slots the narrow scope frustum (ViewBase) cannot see. Shadow passes keep all slots.
+    const bool pip_pass_normal = !shadows && RImplementation.IsRenderingPipScope();
+    const bool pip_cull_slots = pip_pass_normal && ps_r_3dss_pip_opt_details_cull != 0;
+
+    // Slot spheres hold only the unbent geometry, but deffer_grass.vs / _bumped_grass push waving
+    // blade vertices past it, so a slot that just passes the test can still have blades crossing a
+    // frustum plane. Expand the radius by a bound of that displacement:
+    // - wind (screenspace_wind.h): per axis <= (ps_ssfx_wind_grass.y turbulence + .z push) * speed
+    //   * HLimit; speed and HLimit saturate at 1, so this part is an exact bound;
+    // - interactive benders: <= 2 * strength * height_limit with height_limit <= blade height H;
+    //   strength is ps_ssfx_int_grass_params_1.y for non-dynamic (actor/NPC) benders, <= 1 for the
+    //   engine-driven ones (str_target clamped in IGame_Persistent::GrassBendersUpdateAnimations);
+    // - grass_align slope shift: <= 0.5 * H.
+    // H is .dm model data (only models without DO_NO_WAVING bend) and unbounded engine-side; bound
+    // it at 1.25m here. Bender stacking (several full-strength benders on one slot) and ltx values
+    // above the console ranges are not covered.
+    const float pip_bend_margin = pip_cull_slots
+        ? ps_ssfx_wind_grass.y + ps_ssfx_wind_grass.z + (2.f * _max(ps_ssfx_int_grass_params_1.y, 1.f) + 0.5f) * 1.25f
+        : 0.f;
+
     // Iterate
     for (u32 O{}; const auto& object : objects)
     {
@@ -65,16 +86,21 @@ void CDetailManager::hw_Render(CBackend& cmd_list, const bool shadows, light* L)
             SetupCBuffer(cmd_list, pass, shadows);
         }
 
-        dwBatchTotal += render_items(cmd_list, object, vis, shadows, L);
+        dwBatchTotal += render_items(cmd_list, object, vis, shadows, L, pip_cull_slots, pip_bend_margin);
     }
 
     ZoneValue(dwBatchTotal);
+
+    if (pip_pass_normal)
+    {
+        TracyPlot("pip_details_slots", static_cast<float>(dwBatchTotal));
+    }
 
     if (!shadows)
         Device.Statistic->RenderDUMP_DT_Count += dwBatchTotal;
 }
 
-u32 CDetailManager::render_items(CBackend& cmd_list, const CDetail& object, const vis_list_inner& vis_list, const bool shadows, light* L)
+u32 CDetailManager::render_items(CBackend& cmd_list, const CDetail& object, const vis_list_inner& vis_list, const bool shadows, light* L, const bool pip_cull_slots, const float pip_bend_margin)
 {
     u32 dwBatchTotal{}, sizeof_vbuffer{}, all_items_size{vis_list.instance_count}, details_count{};
     ID3DVertexBuffer* current_vbuffer{};
@@ -122,9 +148,12 @@ u32 CDetailManager::render_items(CBackend& cmd_list, const CDetail& object, cons
 
         const float L_range_sqr = L ? _sqr(L->range) * 1.05f : 0.f;
 
-        for (const auto* items : vis_list)
+        for (const auto& entry : vis_list)
         {
-            for (const auto* instance : *items)
+            if (pip_cull_slots && !RImplementation.ViewBase.testSphere_dirty(entry.sphere.P, entry.sphere.R + pip_bend_margin))
+                continue;
+
+            for (const auto* instance : *entry.items)
             {
                 if (instance->alpha <= 0.f || instance->scale_calculated <= 0.f)
                     break;

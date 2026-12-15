@@ -94,11 +94,46 @@ public:
     const char* PipModelName() const { return Parent ? Parent->dbg_name.c_str() : ""; }
     // Dopasowanie afiniczne UV -> pozycja (przestrzen bind) dla wierzcholkow soczewki (u <= 1.5).
     // c = pozycja dla UV (0.5, 0.5), du/dv = zmiana pozycji na jednostke u/v, bone = dominujaca kosc.
-    bool PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, float& rms);
+    // maxRes = worst vertex residual magnitude (bounds the whole surface, not just RMS),
+    // rigid = every vertex single-boned to the same bone (otherwise the caller must check
+    // that the bones move together in the current pose). usedBones = every bone weighting
+    // a disc vertex (for that check).
+    bool PipLensFit(Fvector& c, Fvector& du, Fvector& dv, u16& bone, float& rms, float& maxRes, bool& rigid, xr_vector<u16>& usedBones);
+    // H5 + fix round 8 (J2): GS-expansion bound over the glass triangles (bind space,
+    // see PipLensGsBound in SkeletonX.cpp). passR bounds the plain positions of every
+    // non-body triangle (valid at any K); expE/expD bound the GS-expanded positions
+    // (valid only when expansionOk). Body triangles (any UV u > 1.5) never reach the
+    // PiP-sampling branch and are counted in nBody, not bounded. False when the mesh
+    // cannot be bounded (unusable index data, or an unbounded expansion with S > 1).
+    // traversed is false on unusable index data: the partial passR is unusable too.
+    struct SPipLensGsBound
+    {
+        float expE = 0.f; // largest triangle-center offset from c (S-scaled separately)
+        float expD = 0.f; // largest vertex distance from its own triangle's center
+        float passR = 0.f; // largest plain vertex distance from c (all non-body triangles)
+        // Fix round 10 (L1): off-plane half-extent of the lens slab (bind space):
+        // largest |distance from the lens plane through c| over the plain positions
+        // (tPass, every non-body triangle) and over the GS-expanded positions
+        // (tE + S * tD, mirroring expE/expD). tOk is false when the fitted axes
+        // span no stable plane (then there is no proven normal).
+        float tE = 0.f;
+        float tD = 0.f;
+        float tPass = 0.f;
+        bool tOk = false;
+        u32 nBody = 0, nPass = 0, nExp = 0, nUnstable = 0; // triangle classes, for the fit log
+        bool expansionOk = true; // false when a kept triangle has an unbounded expansion
+        // Fix round 9 (K2): false when the index walk bailed early. passR then covers
+        // only the walked prefix and bounds nothing at any scale (not even S == 1).
+        bool traversed = false;
+    };
+    bool PipLensGsBound(SPipLensGsBound& b, const Fvector& c, const Fvector& du, const Fvector& dv);
     // Dopisuje pozycje wszystkich wierzcholkow w aktualnej pozie (przestrzen modelu).
     void PipGatherPosed(xr_vector<Fvector>& out);
-    // Klucz danych wierzcholkow (wspolna pamiec modelu) i ich liczba.
-    const void* PipDataKey(u32& count);
+    u64 PipMeshId();
+    bool PipHasVertices() { return Vertices1W.size() || Vertices2W.size() || Vertices3W.size() || Vertices4W.size(); }
+
+private:
+    u64 pipMeshId{};
 
 protected:
     void _DuplicateIndices(const char* N, IReader* data);
