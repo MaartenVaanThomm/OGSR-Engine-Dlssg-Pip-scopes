@@ -80,8 +80,11 @@ TEST(LevelReflection, PositiveSmallCubes) {
         Cube img = MakeCube("env\\probe01", fmt, 4, 3, 0xAB);
         CHECK(validate(img, false));
         CHECK(validate(img, true));
-        // BC 1x1 single-mip tail is legal; uncompressed 1x1 too.
-        Cube tiny = MakeCube("env\\tiny", fmt, 1, 1, 0x11);
+        // 1x1 single-mip tail is legal uncompressed; BC faces need a
+        // 4x4 top mip, so their smallest tail is 4x4x1.
+        const bool bc = fmt == level_texture::Format::BC1 || fmt == level_texture::Format::BC2 ||
+            fmt == level_texture::Format::BC3;
+        Cube tiny = MakeCube("env\\tiny", fmt, bc ? 4u : 1u, 1, 0x11);
         CHECK(validate(tiny, true));
         // Partial prefix: first two mips of a larger chain.
         Cube part = MakeCube("env\\part", fmt, 16, 2, 0x33);
