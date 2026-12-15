@@ -26,6 +26,9 @@ binary receipts for phase 1+2 only: raw repeated little-endian
 struct.pack('<IIIIQQ', phase, ordinal, blend, quads, image_hash, vertex_hash)
 in actual log order, no header.
 
+With --distortion (requires --dump), verify receipts for all three phases
+(phase 1+2+3 appended in order, same <IIIIQQ> record format).
+
 JSON report mode: status, failures, per-view + totals of quads, draws, issued,
 additive order differences. Exit 0 valid / 1 malformed or mismatch incl missing
 receipt / 2 bad CLI or pins. Avoid input overwrite. PowerShell 7 py -3.11 -B.
@@ -236,11 +239,18 @@ def validate_blend_for_phase(phase: int, blend: int, target: str, rep: Report) -
     return True
 
 
+def _group_signature(draws: list[dict]) -> tuple:
+    """Signature of an additive group: ordered tuple of (blend, quads, image_hash, vertex_hash) per draw.
+    Ordinal and phase are ignored for cross-log comparison."""
+    return tuple((d["blend"], d["quads"], d["image_hash"], d["vertex_hash"]) for d in draws)
+
+
 def compare_additive_groups(logged: list[dict], pinned: list[dict], target: str, rep: Report) -> list[dict]:
     """
     Compare logged additive draws (phase 1) against pinned additive draws.
     Permits permutation of entire contiguous groups with same (blend, image_hash).
-    Returns list of order difference reports.
+    Fails closed unless unordered multiset of group signatures matches exactly.
+    Returns list of order difference reports (only when multisets match).
     """
     differences = []
 
@@ -274,7 +284,25 @@ def compare_additive_groups(logged: list[dict], pinned: list[dict], target: str,
                 current_key = key
         pinned_groups.append((current_key, current_group))
 
-    # Compare group sequences
+    # Build multiset of group signatures for both sides
+    logged_signatures = [_group_signature(g[1]) for g in logged_groups]
+    pinned_signatures = [_group_signature(g[1]) for g in pinned_groups]
+
+    # Sort signatures to compare as multisets (preserving duplicates via count)
+    from collections import Counter
+    logged_multiset = Counter(logged_signatures)
+    pinned_multiset = Counter(pinned_signatures)
+
+    # Fail closed if multisets don't match exactly
+    if logged_multiset != pinned_multiset:
+        rep.fail("additive_group_multiset_mismatch",
+                 f"additive group multiset mismatch: logged {len(logged_groups)} groups, "
+                 f"pinned {len(pinned_groups)} groups; signatures differ",
+                 target)
+        return differences  # Empty - validation fails via rep.fail
+
+    # Multisets match - now report positional differences (permitted permutations)
+    # Compare group sequences positionally
     if len(logged_groups) != len(pinned_groups):
         differences.append({
             "kind": "additive_group_count_mismatch",
@@ -316,8 +344,12 @@ def compare_additive_groups(logged: list[dict], pinned: list[dict], target: str,
     return differences
 
 
-def verify_receipt_file(receipt_path: Path, logged_draws: list[dict], target: str, rep: Report) -> bool:
-    """Verify f<play>/<view>.particles binary receipt for phase 1+2 only."""
+def verify_receipt_file(receipt_path: Path, logged_draws: list[dict], target: str, rep: Report,
+                        include_phase3: bool = False) -> bool:
+    """Verify f<play>/<view>.particles binary receipt.
+    If include_phase3 is True, verify all three phases (1+2+3).
+    Otherwise verify phase 1+2 only.
+    """
     if not receipt_path.exists():
         rep.fail("receipt_missing", f"receipt file not found: {receipt_path}", target)
         return False
@@ -335,10 +367,12 @@ def verify_receipt_file(receipt_path: Path, logged_draws: list[dict], target: st
         return False
 
     receipt_count = len(data) // RECORD_SIZE
-    expected_draws = [d for d in logged_draws if d["phase"] in (1, 2)]
+    phases = (1, 2, 3) if include_phase3 else (1, 2)
+    expected_draws = [d for d in logged_draws if d["phase"] in phases]
     if receipt_count != len(expected_draws):
+        phase_desc = "1+2+3" if include_phase3 else "1+2"
         rep.fail("receipt_count_mismatch",
-                 f"receipt has {receipt_count} records, expected {len(expected_draws)} (phase 1+2 only)",
+                 f"receipt has {receipt_count} records, expected {len(expected_draws)} (phase {phase_desc} only)",
                  target)
         return False
 
@@ -516,7 +550,7 @@ def scan_log(log_path: Path, expected_views: list[tuple[int, str]], rep: Report)
 
 
 def analyze(log_path: Path, pins: dict[str, Any], prefix_mode: bool,
-            dump_root: Path | None, rep: Report) -> dict[str, Any]:
+            dump_root: Path | None, distortion: bool, rep: Report) -> dict[str, Any]:
     expected_views = PREFIX_VIEWS if prefix_mode else DEFAULT_VIEWS
     scan = scan_log(log_path, expected_views, rep)
 
@@ -656,10 +690,13 @@ def analyze(log_path: Path, pins: dict[str, Any], prefix_mode: bool,
         receipt_ok = False
         if dump_root is not None:
             receipt_path = dump_root / f"f{play}" / f"{view}.particles"
-            receipt_ok = verify_receipt_file(receipt_path, logged_draws, target, rep)
+            receipt_ok = verify_receipt_file(receipt_path, logged_draws, target, rep, include_phase3=distortion)
 
-        # Count phase 1+2 draws for issued (receipt only covers phase 1+2)
-        phase12_draws = len(logged_by_phase[1]) + len(logged_by_phase[2])
+        # Count draws for issued: phase 1+2 normally, phase 1+2+3 with --distortion
+        if distortion:
+            issued_draws = len(logged_by_phase[1]) + len(logged_by_phase[2]) + len(logged_by_phase[3])
+        else:
+            issued_draws = len(logged_by_phase[1]) + len(logged_by_phase[2])
 
         # Collect per-view stats
         per_view_results.append({
@@ -668,7 +705,7 @@ def analyze(log_path: Path, pins: dict[str, Any], prefix_mode: bool,
             "dev": dev,
             "draws": len(logged_draws),
             "quads": view_quads,
-            "issued": phase12_draws if receipt_ok else 0,
+            "issued": issued_draws if receipt_ok else 0,
             "phases": {
                 "1": len(logged_by_phase[1]),
                 "2": len(logged_by_phase[2]),
@@ -680,7 +717,7 @@ def analyze(log_path: Path, pins: dict[str, Any], prefix_mode: bool,
         total_draws += len(logged_draws)
         total_quads += view_quads
         if receipt_ok:
-            total_issued += phase12_draws
+            total_issued += issued_draws
 
     return {
         "per_view": per_view_results,
@@ -703,9 +740,15 @@ def main(argv: list[str] | None = None) -> int:
                     help="public pins JSON (docs/renderer/evidence/2026-12-15-n7-sprites.json)")
     ap.add_argument("--output", required=True, help="write the JSON report here")
     ap.add_argument("--dump", help="native live root directory for .particles receipt verification (phase 1+2)")
+    ap.add_argument("--distortion", action="store_true",
+                    help="verify receipts for all three phases (phase 1+2+3); requires --dump")
     ap.add_argument("--prefix", action="store_true",
                     help="use first 5 views only (main80, pip250, main250, pip251, main251)")
     args = ap.parse_args(argv)
+
+    if args.distortion and not args.dump:
+        print("error: --distortion requires --dump", file=sys.stderr)
+        return 2
 
     log_path = Path(args.log)
     pins_path = Path(args.pins)
@@ -746,7 +789,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     rep = Report()
-    analysis = analyze(log_path, pins, args.prefix, dump_root, rep)
+    analysis = analyze(log_path, pins, args.prefix, dump_root, args.distortion, rep)
 
     report = {
         "tool": TOOL,
@@ -761,6 +804,7 @@ def main(argv: list[str] | None = None) -> int:
             "pins": str(pins_path),
             "prefix": args.prefix,
             "dump_root": str(dump_root) if dump_root else None,
+            "distortion": args.distortion,
         },
         "analysis": analysis,
         "failures": rep.failures,

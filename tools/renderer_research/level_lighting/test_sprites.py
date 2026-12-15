@@ -361,18 +361,9 @@ class Harness(unittest.TestCase):
         return path
 
     def run_tool(self, log_path: Path, prefix: bool = False,
-                 dump_root: Path | None = None, extra_args: list[str] | None = None) -> tuple[int, dict]:
-        argv = [
-            "--log", str(log_path),
-            "--pins", str(self.pins_path),
-            "--output", str(self.output_path),
-        ]
-        if prefix:
-            argv.append("--prefix")
-        if dump_root:
-            argv += ["--dump", str(dump_root)]
-        if extra_args:
-            argv += extra_args
+                 dump_root: Path | None = None, distortion: bool = False,
+                 extra_args: list[str] | None = None) -> tuple[int, dict]:
+        argv = self._build_argv(log_path, prefix, dump_root, distortion, extra_args)
         with contextlib.redirect_stderr(io.StringIO()):
             code = sprites.main(argv)
         report = json.loads(self.output_path.read_text(encoding="utf-8"))
@@ -391,6 +382,29 @@ class Harness(unittest.TestCase):
         codes = [failure["code"] for failure in report["failures"]]
         self.assertIn(expected_code, codes, report["failures"])
         return report
+
+    def assert_exit_two(self, *args, **kwargs):
+        code = sprites.main(self._build_argv(*args, **kwargs))
+        self.assertEqual(code, 2)
+        return None
+
+    def _build_argv(self, log_path: Path, prefix: bool = False,
+                    dump_root: Path | None = None, distortion: bool = False,
+                    extra_args: list[str] | None = None) -> list[str]:
+        argv = [
+            "--log", str(log_path),
+            "--pins", str(self.pins_path),
+            "--output", str(self.output_path),
+        ]
+        if prefix:
+            argv.append("--prefix")
+        if dump_root:
+            argv += ["--dump", str(dump_root)]
+        if distortion:
+            argv.append("--distortion")
+        if extra_args:
+            argv += extra_args
+        return argv
 
 
 def standard_views(with_prefix: bool = True) -> list[dict]:
@@ -771,8 +785,8 @@ class ValidationTests(Harness):
         log = self.write_log("native.log", build_log_lines(views))
         self.assert_fails("phase3_draw_mismatch", log, prefix=True)
 
-    def test_additive_draw_mismatch_within_group_reported(self):
-        """Additive draw mismatch within group is reported as difference but doesn't fail."""
+    def test_additive_draw_mismatch_within_group_fails(self):
+        """Additive draw mismatch within group now fails (multiset check)."""
         views = standard_views()
         draws = views[0]["draws"]
         # Change vertex hash of an additive draw within a group
@@ -781,14 +795,10 @@ class ValidationTests(Harness):
                 d["vertex_hash"] = "ffffffffffffffff"
                 break
         log = self.write_log("native.log", build_log_lines(views))
-        report = self.assert_passes(log, prefix=True)
-        # Should report as additive order difference
-        view0 = report["analysis"]["per_view"][0]
-        diffs = view0["additive_order_differences"]
-        self.assertTrue(any(d["kind"] == "additive_draw_mismatch" for d in diffs))
+        self.assert_fails("additive_group_multiset_mismatch", log, prefix=True)
 
-    def test_additive_group_key_mismatch_reported(self):
-        """Additive group key mismatch is reported as difference but doesn't fail."""
+    def test_additive_group_key_mismatch_fails(self):
+        """Additive group key mismatch now fails (multiset check)."""
         views = standard_views()
         draws = views[0]["draws"]
         # Change image hash of ALL draws in first additive group (blend=2, image=8bb82bfb89c54d16)
@@ -797,27 +807,89 @@ class ValidationTests(Harness):
             if d["phase"] == 1 and d["blend"] == 2 and d["image_hash"] == "8bb82bfb89c54d16":
                 d["image_hash"] = "ffffffffffffffff"
         log = self.write_log("native.log", build_log_lines(views))
-        report = self.assert_passes(log, prefix=True)
-        view0 = report["analysis"]["per_view"][0]
-        diffs = view0["additive_order_differences"]
-        self.assertTrue(any(d["kind"] == "additive_group_key_mismatch" for d in diffs))
+        self.assert_fails("additive_group_multiset_mismatch", log, prefix=True)
 
-    def test_additive_group_count_mismatch_reported(self):
-        """Additive group count mismatch is reported as difference but doesn't fail."""
+    def test_additive_group_count_mismatch_fails(self):
+        """Additive group count mismatch now fails (multiset check)."""
         views = standard_views()
         draws = views[0]["draws"]
         # Remove an entire additive group by removing all draws with a specific image_hash
-        # But keep total draw count same by adding dummy draws to other groups (not needed for this test)
-        # This test just verifies the difference is reported
         draws[:] = [d for d in draws if not (d["phase"] == 1 and d["image_hash"] == "8bb82bfb89c54d16")]
         log = self.write_log("native.log", build_log_lines(views))
         # This will fail on draw count mismatch first, so we just verify the behavior
-        # The additive group count mismatch would be reported if draw count matched
         report = self.run_tool(log, prefix=True)
-        # Expect draw count mismatch error
         self.assertEqual(report[0], 1)
         codes = [f["code"] for f in report[1]["failures"]]
         self.assertIn("draw_count_mismatch_vs_pins", codes)
+
+    def test_additive_ordinal_reorder_within_group_fails(self):
+        """Reordering ordinals within an additive group fails (strict ordinal required)."""
+        views = standard_views()
+        draws = views[0]["draws"]
+        # Find two draws in the same additive group (same blend, image_hash) and swap ordinals
+        # Group: blend=1, image=30d688be9aaf80a2 has draws at ordinals 3,4,5,6,7,8,9,10
+        group_draws = [d for d in draws if d["phase"] == 1 and d["blend"] == 1 and d["image_hash"] == "30d688be9aaf80a2"]
+        if len(group_draws) >= 2:
+            # Swap ordinals of first two in this group
+            group_draws[0]["ordinal"], group_draws[1]["ordinal"] = group_draws[1]["ordinal"], group_draws[0]["ordinal"]
+        log = self.write_log("native.log", build_log_lines(views))
+        # Should fail on ordinal_not_strict_in_phase because ordinals are no longer strictly increasing
+        self.assert_fails("ordinal_not_strict_in_phase", log, prefix=True)
+
+    def test_additive_whole_group_permutation_passes(self):
+        """Whole additive group permutation passes (multiset matches, order diff reported)."""
+        import copy
+        pin = PINS["views"][0]
+        # Original additive draws (first 13) - deep copy
+        additive_draws = [list(d) for d in pin["draws"] if d[0] == 1]
+        # Groups in pinned order:
+        # Group 1: blend=2, image=8bb82bfb89c54d16 (2 draws, ordinals 0,1)
+        # Group 2: blend=1, image=b9f12f9dac12d7dd (1 draw, ordinal 2)
+        # Group 3: blend=1, image=30d688be9aaf80a2 (8 draws, ordinals 3-10)
+        # Group 4: blend=1, image=b5c1421111e061c9 (2 draws, ordinals 11,12)
+        # Permute: put group 3 first, then group 1, then group 2, then group 4
+        reordered = []
+        reordered.extend(additive_draws[3:11])  # group 3
+        reordered.extend(additive_draws[0:2])   # group 1
+        reordered.extend(additive_draws[2:3])   # group 2
+        reordered.extend(additive_draws[11:13]) # group 4
+        # Reassign ordinals to be strictly increasing
+        for i, d in enumerate(reordered):
+            d[1] = i
+        # Phase 2 and 3 unchanged - deep copy
+        other_draws = [list(d) for d in pin["draws"] if d[0] != 1]
+        new_draws = reordered + other_draws
+
+        views = [{
+            "dev": pin["dev"],
+            "play": pin["play"],
+            "view": pin["view"],
+            "fog": pin["fog"],
+            "draws": [
+                {"phase": d[0], "ordinal": d[1], "blend": d[2], "quads": d[3],
+                 "image_hash": d[4], "vertex_hash": d[5]}
+                for d in new_draws
+            ],
+        }]
+        # Add the other 4 prefix views unchanged
+        for pin2 in PINS["views"][1:5]:
+            views.append({
+                "dev": pin2["dev"],
+                "play": pin2["play"],
+                "view": pin2["view"],
+                "fog": pin2["fog"],
+                "draws": [
+                    {"phase": d[0], "ordinal": d[1], "blend": d[2], "quads": d[3],
+                     "image_hash": d[4], "vertex_hash": d[5]}
+                    for d in pin2["draws"]
+                ],
+            })
+
+        log = self.write_log("native.log", build_log_lines(views))
+        report = self.assert_passes(log, prefix=True)
+        # Should have additive order differences reported but not fail
+        view0 = report["analysis"]["per_view"][0]
+        self.assertGreater(len(view0["additive_order_differences"]), 0)
 
 
 # --------------------------------------------------------------------------- receipt verification (--dump)
@@ -979,6 +1051,138 @@ class ReceiptTests(Harness):
         (receipt_dir / "main.particles").write_bytes(b"x" * 33)
 
         report = self.assert_fails("receipt_malformed", log, prefix=True, dump_root=dump_root)
+
+
+# --------------------------------------------------------------------------- distortion verification (--distortion)
+class DistortionTests(Harness):
+    def test_distortion_without_dump_exit_two(self):
+        """--distortion without --dump exits with code 2."""
+        views = standard_views()
+        log = self.write_log("native.log", build_log_lines(views))
+        self.assert_exit_two(log, prefix=True, distortion=True)
+
+    def test_valid_distortion_receipt_passes(self):
+        """Valid receipt with --distortion (phase 1+2+3) passes."""
+        views = standard_views()
+        log = self.write_log("native.log", build_log_lines(views))
+        dump_root = self.dir / "dumps"
+        dump_root.mkdir()
+        for view in views:
+            receipt_dir = dump_root / f"f{view['play']}"
+            receipt_dir.mkdir(exist_ok=True)
+            # Write receipt with all three phases
+            make_receipt_file(receipt_dir / f"{view['view']}.particles", view["draws"], phases=(1, 2, 3))
+
+        def count_phase123(draws):
+            return sum(1 for d in draws if d["phase"] in (1, 2, 3))
+
+        report = self.assert_passes(log, prefix=True, dump_root=dump_root, distortion=True)
+        for i, view in enumerate(views):
+            self.assertEqual(report["analysis"]["per_view"][i]["issued"], count_phase123(view["draws"]))
+        self.assertEqual(report["analysis"]["totals"]["issued"],
+                         sum(count_phase123(v["draws"]) for v in views))
+
+    def test_distortion_receipt_missing_phase3_fails(self):
+        """Receipt with only phase 1+2 fails when --distortion is used."""
+        views = standard_views()
+        log = self.write_log("native.log", build_log_lines(views))
+        dump_root = self.dir / "dumps"
+        dump_root.mkdir()
+        for view in views:
+            receipt_dir = dump_root / f"f{view['play']}"
+            receipt_dir.mkdir(exist_ok=True)
+            # Write receipt with ONLY phase 1+2 (missing phase 3)
+            make_receipt_file(receipt_dir / f"{view['view']}.particles", view["draws"], phases=(1, 2))
+
+        report = self.assert_fails("receipt_count_mismatch", log, prefix=True, dump_root=dump_root, distortion=True)
+
+    def test_distortion_receipt_wrong_phase3_data_fails(self):
+        """Receipt with corrupted phase 3 data fails."""
+        views = standard_views()
+        log = self.write_log("native.log", build_log_lines(views))
+        dump_root = self.dir / "dumps"
+        dump_root.mkdir()
+        for view in views:
+            receipt_dir = dump_root / f"f{view['play']}"
+            receipt_dir.mkdir(exist_ok=True)
+            # Write receipt with all three phases
+            make_receipt_file(receipt_dir / f"{view['view']}.particles", view["draws"], phases=(1, 2, 3))
+        # Corrupt phase 3 data in first view's receipt
+        receipt_path = dump_root / "f80" / "main.particles"
+        data = bytearray(receipt_path.read_bytes())
+        # Find first phase 3 record and corrupt its image_hash
+        RECORD_SIZE = 32
+        for i in range(0, len(data), RECORD_SIZE):
+            phase = struct.unpack_from('<I', data, i)[0]
+            if phase == 3:
+                struct.pack_into('<Q', data, i + 16, 0xFFFFFFFFFFFFFFFF)
+                break
+        receipt_path.write_bytes(data)
+
+        report = self.assert_fails("receipt_image_hash_mismatch", log, prefix=True, dump_root=dump_root, distortion=True)
+
+    def test_distortion_receipt_extra_phase3_fails(self):
+        """Receipt with extra phase 3 records fails."""
+        views = standard_views()
+        log = self.write_log("native.log", build_log_lines(views))
+        dump_root = self.dir / "dumps"
+        dump_root.mkdir()
+        for view in views:
+            receipt_dir = dump_root / f"f{view['play']}"
+            receipt_dir.mkdir(exist_ok=True)
+            # Write receipt with all three phases plus an extra phase 3 record
+            draws_with_extra = view["draws"] + [{"phase": 3, "ordinal": 999, "blend": 3, "quads": 1,
+                                                   "image_hash": "0000000000000000", "vertex_hash": "0000000000000000"}]
+            make_receipt_file(receipt_dir / f"{view['view']}.particles", draws_with_extra, phases=(1, 2, 3))
+
+        report = self.assert_fails("receipt_count_mismatch", log, prefix=True, dump_root=dump_root, distortion=True)
+
+    def test_distortion_full_mode_passes(self):
+        """--distortion works in full (non-prefix) mode."""
+        views = standard_views(with_prefix=False)  # All 7 views
+        log = self.write_log("native.log", build_log_lines(views))
+        dump_root = self.dir / "dumps"
+        dump_root.mkdir()
+        for view in views:
+            receipt_dir = dump_root / f"f{view['play']}"
+            receipt_dir.mkdir(exist_ok=True)
+            make_receipt_file(receipt_dir / f"{view['view']}.particles", view["draws"], phases=(1, 2, 3))
+
+        def count_phase123(draws):
+            return sum(1 for d in draws if d["phase"] in (1, 2, 3))
+
+        report = self.assert_passes(log, prefix=False, dump_root=dump_root, distortion=True)
+        self.assertEqual(report["analysis"]["totals"]["views"], 7)
+        self.assertEqual(report["analysis"]["totals"]["issued"],
+                         sum(count_phase123(v["draws"]) for v in views))
+
+    def test_distortion_prefix_mode_passes(self):
+        """--distortion works in prefix mode (5 views)."""
+        views = standard_views(with_prefix=True)  # 5 views
+        log = self.write_log("native.log", build_log_lines(views))
+        dump_root = self.dir / "dumps"
+        dump_root.mkdir()
+        for view in views:
+            receipt_dir = dump_root / f"f{view['play']}"
+            receipt_dir.mkdir(exist_ok=True)
+            make_receipt_file(receipt_dir / f"{view['view']}.particles", view["draws"], phases=(1, 2, 3))
+
+        def count_phase123(draws):
+            return sum(1 for d in draws if d["phase"] in (1, 2, 3))
+
+        report = self.assert_passes(log, prefix=True, dump_root=dump_root, distortion=True)
+        self.assertEqual(report["analysis"]["totals"]["views"], 5)
+        self.assertEqual(report["analysis"]["totals"]["issued"],
+                         sum(count_phase123(v["draws"]) for v in views))
+
+    def test_no_dump_zero_issued(self):
+        """No --dump means zero issued (even with valid log)."""
+        views = standard_views()
+        log = self.write_log("native.log", build_log_lines(views))
+        report = self.assert_passes(log, prefix=True)
+        self.assertEqual(report["analysis"]["totals"]["issued"], 0)
+        for pv in report["analysis"]["per_view"]:
+            self.assertEqual(pv["issued"], 0)
 
 
 # --------------------------------------------------------------------------- view sequence / missing

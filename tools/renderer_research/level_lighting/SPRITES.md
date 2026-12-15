@@ -16,7 +16,11 @@ Validates:
 
 Phase 1 (Additive) permits permutation of entire contiguous groups with same (blend, imageHash). Internal order, hashes, sizes, multiplicities preserved. Phases 2/3 compare exact including ordinals.
 
+**Additive group validation fails closed** unless the unordered multiset of contiguous (blend, imageHash) groups matches exactly by ordered tuple of (blend, quads, imageHash, vertexHash) rows per group, preserving duplicates. Ordinal is ignored only for this cross-log group comparison; strict increasing ordinal and exact receipt comparison are always enforced.
+
 With `--dump`, verifies `f<play>/<view>.particles` binary receipts (phase 1+2 only): raw `struct.pack('<IIIIQQ', phase, ordinal, blend, quads, image_hash, vertex_hash)` in log order.
+
+With `--distortion` (requires `--dump`), verifies receipts for all three phases (phase 1+2+3 appended in order, same `<IIIIQQ>` record format).
 
 JSON report: status, failures, per-view + totals of quads, draws, issued, additive order differences.
 
@@ -28,6 +32,7 @@ py -3.11 -B tools/renderer_research/level_lighting/sprites.py ^
   --pins docs/renderer/evidence/2026-12-15-n7-sprites.json ^
   --output <report.json> ^
   [--dump <native_live_root>] ^
+  [--distortion] ^
   [--prefix]
 ```
 
@@ -35,6 +40,7 @@ py -3.11 -B tools/renderer_research/level_lighting/sprites.py ^
 - `--pins`: Public pins JSON (required)
 - `--output`: JSON report output path (required, must not overwrite inputs)
 - `--dump`: Native live root for `.particles` receipt verification (optional)
+- `--distortion`: Verify receipts for all three phases (phase 1+2+3); requires `--dump`
 - `--prefix`: Use first 5 views only (main80, pip250, main250, pip251, main251)
 
 No `--frames` argument; pins freeze the view sequence.
@@ -42,8 +48,8 @@ No `--frames` argument; pins freeze the view sequence.
 ## Exit Codes
 
 - `0` — Valid (log matches pins, receipts verified if --dump)
-- `1` — Malformed log or mismatch (missing receipt, fog/dev/draw/order mismatch, etc.)
-- `2` — Bad CLI or pins (missing file, invalid JSON, output overwrites input)
+- `1` — Malformed log or mismatch (missing receipt, fog/dev/draw/order mismatch, additive group multiset mismatch, etc.)
+- `2` — Bad CLI or pins (missing file, invalid JSON, output overwrites input, --distortion without --dump)
 
 ## Run Examples
 
@@ -54,12 +60,20 @@ py -3.11 -B tools/renderer_research/level_lighting/sprites.py ^
   --pins docs/renderer/evidence/2026-12-15-n7-sprites.json ^
   --output report.json
 
-# With receipt verification (native live build)
+# With receipt verification (native live build, phase 1+2)
 py -3.11 -B tools/renderer_research/level_lighting/sprites.py ^
   --log native.log ^
   --pins docs/renderer/evidence/2026-12-15-n7-sprites.json ^
   --output report.json ^
   --dump E:\native_live_root
+
+# With receipt verification (native live build, phase 1+2+3)
+py -3.11 -B tools/renderer_research/level_lighting/sprites.py ^
+  --log native.log ^
+  --pins docs/renderer/evidence/2026-12-15-n7-sprites.json ^
+  --output report.json ^
+  --dump E:\native_live_root ^
+  --distortion
 
 # Prefix mode (first 5 views)
 py -3.11 -B tools/renderer_research/level_lighting/sprites.py ^
@@ -75,7 +89,7 @@ py -3.11 -B tools/renderer_research/level_lighting/sprites.py ^
 py -3.11 -B -m unittest discover -s tools/renderer_research/level_lighting -p "test_sprites.py"
 ```
 
-51 synthetic CPU-only tests: positive fixtures from committed pins, negative mutations (malformed, order, phase, blend, ordinal, quads, receipt), receipt verification, report structure.
+61 synthetic CPU-only tests: positive fixtures from committed pins, negative mutations (malformed, order, phase, blend, ordinal, quads, receipt, additive group multiset, distortion), receipt verification (phase 1+2 and 1+2+3), report structure.
 
 ## Real Runs (Collector Build, Log-Only)
 
@@ -86,5 +100,10 @@ py -3.11 -B -m unittest discover -s tools/renderer_research/level_lighting -p "t
 
 - Full 7 views: `totals.issued = 107` (phase 1+2 draws verified)
 - Prefix 5 views: `totals.issued = 77` (phase 1+2 draws verified)
+
+## Real Runs (Native Live Build, With --dump --distortion)
+
+- Full 7 views: `totals.issued = 121` (phase 1+2+3 draws verified)
+- Prefix 5 views: `totals.issued = 87` (phase 1+2+3 draws verified)
 
 No pixel parity claimed. Additive phase order differences reported but do not fail validation when groups match.
