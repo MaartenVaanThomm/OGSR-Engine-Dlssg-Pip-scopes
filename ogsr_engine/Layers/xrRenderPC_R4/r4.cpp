@@ -263,16 +263,15 @@ void CRender::OnFrame()
 {
     ZoneScoped;
 
-    // N7 meadow grass (R4): the native live run feeds the CPU grass harvest, so
-    // its async detail calculation runs only under the exact armed fx/active/
-    // deferred flags. Those flags are run-armed, hence also true while
-    // loading, preserving the fade history the first playback harvest joins.
-    // Control and every other mode keep the original calculation.
-    const bool grassNativeLive = level_lighting_bridge::state().native;
-    const bool grassArmed = level_lighting_bridge::fx() && level_lighting_bridge::active() &&
-        level_lighting_bridge::state().deferred;
-    if (Details && !r5::liveStaticMode() && !level_opaque_control::active() &&
-        (!grassNativeLive || grassArmed))
+    // N7 meadow grass (R4): the native path (which runs with liveStaticMode
+    // set) feeds the CPU grass harvest, so its async detail calculation runs
+    // there only under the exact armed fx/active/deferred flags. Those flags
+    // are run-armed, hence also true while loading, preserving the fade
+    // history the first playback harvest joins. Other modes keep the
+    // original calculation; control stays excluded.
+    if (Details && !level_opaque_control::active() &&
+        (!r5::liveStaticMode() || (level_lighting_bridge::fx() && level_lighting_bridge::active() &&
+                                      level_lighting_bridge::state().deferred)))
     {
         Details->StartCalculationAsync();
     }

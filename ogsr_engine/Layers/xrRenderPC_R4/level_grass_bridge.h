@@ -36,9 +36,10 @@
 //
 // Measured live grammar (112 object visits, 108 nonempty): VS and PS both
 // named deffer_grass, pixel stage 0 base plus vertex stage 257 waves only,
-// align=1, setup 2 1 1 16, wind 9.5 1.4 1.5 .4. No asset name or stage number
-// is hardcoded below: VS/PS names must be present and uniform across every
-// visit, stages are read off the live pass list (pixel 0, CTexture::rstVertex).
+// no hull/domain stage, align=1, setup 2 1 1 16, wind 9.5 1.4 1.5 .4. The
+// pass-0 VS/PS pair must equal deffer_grass exactly on every visit and the
+// pass must bind exactly those two stages; texture names stay live-read and
+// stage numbers symbolic (pixel 0, CTexture::rstVertex).
 //
 // Grass harvest producer by Muse Spark 1.3 (Meta, T3 Code).
 
@@ -308,10 +309,8 @@ inline bool harvest(
             ? ps_ssfx_wind_grass.y + ps_ssfx_wind_grass.z + (2.f * bendBase + 0.5f) * 1.25f
             : 0.f;
 
-        // Pass-0 VS/PS names must be present on every visit and uniform
-        // across the frame: the live grammar, never a hardcoded asset name.
-        const char* firstVs = nullptr;
-        const char* firstPs = nullptr;
+        // Pass-0 VS/PS names must equal the measured live grass pair exactly
+        // on every visit: a uniform unknown pair is not valid input here.
         std::uint64_t totalInstances = 0;
 
         std::uint32_t index = 0;
@@ -328,21 +327,18 @@ inline bool harvest(
                 rejectRow("null_pass", pip, objectId);
                 return false;
             }
-            const char* vsn = detail::passName(object.shader, true);
-            const char* psn = detail::passName(object.shader, false);
-            if (vsn == nullptr || psn == nullptr)
+            // No live hull or domain stage belongs on the grass pass.
+            if (pass->hs._get() != nullptr || pass->ds._get() != nullptr)
             {
-                rejectRow("shader_names", pip, objectId);
+                rejectRow("hull_domain", pip, objectId);
                 return false;
             }
-            if (firstVs == nullptr)
+            const char* vsn = detail::passName(object.shader, true);
+            const char* psn = detail::passName(object.shader, false);
+            if (vsn == nullptr || psn == nullptr || std::strcmp(vsn, "deffer_grass") != 0 ||
+                std::strcmp(psn, "deffer_grass") != 0)
             {
-                firstVs = vsn;
-                firstPs = psn;
-            }
-            else if (std::strcmp(vsn, firstVs) != 0 || std::strcmp(psn, firstPs) != 0)
-            {
-                rejectRow("shader_drift", pip, objectId);
+                rejectRow("shader_names", pip, objectId);
                 return false;
             }
 
@@ -350,7 +346,7 @@ inline bool harvest(
             // at CTexture::rstVertex (257 here) carries the waves image, and
             // nothing else may be bound - the measured two-binding grammar.
             const STextureList* textures = pass->T._get();
-            if (textures == nullptr)
+            if (textures == nullptr || textures->size() != 2u)
             {
                 rejectRow("no_textures", pip, objectId);
                 return false;
