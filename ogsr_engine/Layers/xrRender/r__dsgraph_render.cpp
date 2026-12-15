@@ -957,13 +957,21 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
                 }
 
                 const mapMatrixItems& items = it.second;
+                // Keep per-object CPU updates even when an interactive material
+                // is outside the native preview. By GPT-6.3 Astra (Codex).
+                bool collectGroup = harvestPass;
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+                if (harvestPass && nativeRigid && level_lighting_bridge::state().deferred &&
+                    level_model_harvest::skipUnsupportedWorldPass(it.first))
+                    collectGroup = false;
+#endif
                 for (auto& item : *items.items)
                 {
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
                     size_t modelRigidDraws = 0;
                     size_t modelSkinDraws = 0;
                     float harvestLod = 0.f;
-                    if (harvestPass)
+                    if (collectGroup)
                     {
                         harvestLod = calcLOD(item.ssa);
                         modelRigidDraws = level_rigid_bridge::state().stream.draws.size();
@@ -1000,7 +1008,7 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
                     // [N7 M1 D] deferred animated models: one binding per draw
                     // the rigid/skin producers just accepted above, after the
                     // existing update_smooth and before the native continue.
-                    if (harvestPass)
+                    if (collectGroup)
                         levelModelConsiderDynamic(it.first, item, modelRigidDraws, modelSkinDraws,
                             harvestLod);
                     if (nativeRigid)

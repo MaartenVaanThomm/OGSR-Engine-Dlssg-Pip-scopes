@@ -16,8 +16,8 @@
 // modelMode, modelMaterial, modelScale, modelParallax, modelPositive,
 // modelNegative, modelTranslation. XYZ of modelPositive/modelNegative carry
 // the hemi data, XYZ of modelTranslation carries deferredView[12..14]
-// (zero on hands); every w is zero except modelPositive.w, which carries
-// binding.alphaRef (Aref cutout threshold, exact 0 on non-Aref modes).
+// (zero on hands). The w lanes carry alphaRef, foliage gloss and wetness.
+// Interactive foliage shading by GPT-6.3 Astra (Codex).
 //
 // Author: Muse Spark 1.3 (T3 Code).
 
@@ -124,9 +124,26 @@ ModelPsResult ModelShadePixel(
     float3 viewPos,
     float3 viewTangent,
     float3 viewBinormal,
-    float3 viewNormal)
+    float3 viewNormal,
+    float3x3 modelWorld,
+    float4 cameraRotation[3])
 {
     ModelPsResult result;
+    [branch] if (modelMode == 11u)
+    {
+        // R4 deffer_base_aref_bump-hq uses the object axes, not a tangent
+        // basis. It has no parallax and its virtual height is zero.
+        float4 base = modelTex0.Sample(modelSampler, uv);
+        float2 xy = modelTex1.Sample(modelSampler, uv).ab * 2.0f - 1.0f;
+        clip(base.a - modelPositive.w);
+        xy = (xy + 0.02f) * max(5.0f * modelTranslation.w, 3.0f);
+        float3 n = mul(float3(xy.x, 1.0f, xy.y), modelWorld);
+        float3 vn = ModelSafeNormal(float3(dot(n, cameraRotation[0].xyz),
+            dot(n, cameraRotation[1].xyz), dot(n, cameraRotation[2].xyz)));
+        result.albedoGloss = float4(base.rgb, modelNegative.w);
+        result.positionData = PackPosition(vn, viewDepth, hemi, modelMaterial);
+        return result;
+    }
     float2 baseUv = uv;
     float2 finalUv = baseUv;
     float height = 0.0f;

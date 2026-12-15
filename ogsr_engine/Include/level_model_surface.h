@@ -7,7 +7,7 @@
 // appear here; no wet profile is implemented in this slice. Hashes and
 // geometry/image rules match level_model_assets.h.
 // One Binding also carries the deferred alpha-test threshold alphaRef: the
-// live ps_r_alphatest_threshold console global on Mode::Aref, exactly 0
+// live ps_r_alphatest_threshold console global on Aref and ArefFoliage, exactly 0
 // (the alpha test disabled) on every other mode.
 // One Binding also carries the deferred PN tessellation words, exclusively
 // on the three PN modes (BumpPN/DetailPN/HudPN): tessLod is the actual
@@ -20,6 +20,7 @@
 // hardware tessellation factor is tessFactor(tessLod), the R_Backend_LOD
 // formula the live R4 hull/domain pass already selects.
 // Author: Muse Spark (Meta, T3 Code)
+// Interactive foliage and draw isolation by GPT-6.3 Astra (Codex).
 // Alpha-cut binding by GLM 5.3 Flash (Z.ai, T3 Code)
 // PN tessellation words by GLM 5.3 Flash (Z.ai, T3 Code)
 
@@ -47,6 +48,7 @@ enum class Mode : std::uint32_t {
     Hud = 8,
     HudPN = 9,
     FlatDetail = 10, // N7 live preview, base and detail colour
+    ArefFoliage = 11, // N7 live preview, alpha-tested base and foliage bump
 };
 
 // One animated surface binding for one accepted deferred draw. material is
@@ -58,7 +60,7 @@ enum class Mode : std::uint32_t {
 // replica in load order; images holds the resolved surface images in slot
 // order (stageCount() below), null where the mode needs no stage. Shared
 // images across slots stay allowed. alphaRef is the deferred alpha-test
-// threshold: on Mode::Aref the live ps_r_alphatest_threshold value the draw
+// threshold: on Aref and ArefFoliage the live ps_r_alphatest_threshold value the draw
 // was harvested with (finite inside [0, 1]); every other mode requires
 // exactly 0, the alpha test disabled. Never derived from a texture and
 // never a hardcoded profile value.
@@ -72,6 +74,8 @@ struct Binding {
     std::shared_ptr<const Geometry> geometry;
     std::shared_ptr<const Image> images[6]{};
     float alphaRef = 0.f;
+    float foliageGloss = 0.f;
+    float wetness = 0.f;
     // PN tessellation words, exactly the values above and exactly 0 / all
     // zero on every non-PN mode: tessLod is finite inside [0.09, 1] (the
     // calcLOD range) on BumpPN/DetailPN/HudPN, tessProjection is their
@@ -129,6 +133,18 @@ inline bool classify(std::string_view ps, bool hands, bool hs, bool ds, Mode& ou
     return false;
 }
 
+// Only opted-in world draws may use additional preview materials. Keep
+// classify() strict for reference captures and first-person draws.
+inline bool classifyPass(std::string_view ps, bool hands, bool hs, bool ds, bool interactive, Mode& out) {
+    if (interactive && !hands && !hs && !ds) {
+        if (ps == "deffer_base_flat_d" || ps == "deffer_base_aref_bump-hq") {
+            out = ps == "deffer_base_flat_d" ? Mode::FlatDetail : Mode::ArefFoliage;
+            return true;
+        }
+    }
+    return classify(ps, hands, hs, ds, out);
+}
+
 // The number of used contiguous PS texture slots (actual indices, no
 // remap) one mode samples: Flat/Aref 1, Bump/BumpPN 2, Classic 3,
 // DetailClassic 6, DetailPN 5, Hud/HudPN 2 (actual t2 is rain and is
@@ -138,6 +154,7 @@ inline std::uint32_t stageCount(Mode mode) {
     case Mode::Flat:
     case Mode::Aref:
         return 1;
+    case Mode::ArefFoliage:
     case Mode::FlatDetail:
     case Mode::Bump:
     case Mode::BumpPN:
@@ -181,7 +198,7 @@ inline float tessFactor(float lod) {
 // weights finite and >= 0, scale finite and > 0 on DetailClassic/DetailPN
 // (exactly 0 elsewhere), parallax finite inside [0, 0.5] on
 // Classic/DetailClassic (exactly 0 elsewhere), alphaRef finite inside
-// [0, 1] on Aref and exactly 0 on every other mode (the alpha test is
+// [0, 1] on Aref and ArefFoliage and exactly 0 on every other mode (the alpha test is
 // disabled there), PN modes requiring a finite tessLod inside [0.09, 1] and
 // a finite perspective tessProjection per level_lighting.h while every
 // other mode requires both exactly zero, geometry present with the
@@ -220,7 +237,16 @@ inline bool validateBinding(const Binding& binding, bool hands, std::size_t repl
     } else if (binding.parallax != 0.f) {
         return false;
     }
-    if (binding.mode == Mode::Aref) {
+    const bool foliage = binding.mode == Mode::ArefFoliage;
+    if (foliage) {
+        if (binding.material != 0.15f || !std::isfinite(binding.foliageGloss) ||
+            binding.foliageGloss < 0.f || binding.foliageGloss > 1.f ||
+            !std::isfinite(binding.wetness) || binding.wetness < 0.f || binding.wetness > 1.f)
+            return false;
+    } else if (binding.foliageGloss != 0.f || binding.wetness != 0.f) {
+        return false;
+    }
+    if (binding.mode == Mode::Aref || foliage) {
         if (!std::isfinite(binding.alphaRef) || binding.alphaRef < 0.f || binding.alphaRef > 1.f)
             return false;
     } else if (binding.alphaRef != 0.f) {
