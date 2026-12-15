@@ -2,6 +2,9 @@
 
 **Flint 1.1 (free) (receiver code) · Claude Haiku 5.5 (claude-haiku-5-5, synthetic tests and this document) · 15 December 2026**
 
+Local-light profile (`--local`), the `direct._predict` light-scale callback
+and `local_visibility.py`: Muse Code (Muse Spark, T3 Code).
+
 Offline CPU replay of the shadowed receiver accumulation for the frozen N7 M4
 level receiver contract (`N7 M4 level receiver contract v1`, ancestor
 `f95697588`). Python 3.11 + NumPy; no D3D/DXGI/Vulkan calls and no engine
@@ -29,6 +32,7 @@ py -3.11 -B receiver.py --log <run.log> --dump <live_root> --pins <pins.json> ^
 | `--pip` | no | Subset of `--frames` that also has a pip view (default: none) |
 | `--size` | yes | Plane size `WxH`; each axis at most 16384, at most 33554432 pixels |
 | `--output` | no | Write the JSON report here instead of stdout |
+| `--local` | no | Opt-in local-light receiver profile (default off; see below) |
 
 `--output` is refused (exit 2) when it resolves to the log, the pins file or
 a path inside the dump root.
@@ -104,6 +108,52 @@ Log-row failures from `direct.scan_log` and `direct.check_samples`
 (LEVELIVE, LEVELLIGHT, LEVELLIGHTDATA, LEVELBRDF) are reported with their own
 codes from `direct.py`.
 
+## Local-light profile (`--local`)
+
+Opt-in only; the default profile never reads the local rows, tiles or
+cookie and its report carries no `local` keys. With `--local`, the
+sampled-only `LEVELLOCAL` / `LEVELLOCALVOL` / `LEVELLOCALMAT` rows (6, 26
+and 22 tokens, in the order the live bridge logs them: one `LOCAL` row per
+sampled view in sample order, then per volume one `VOL` and two `MAT`
+rows, shadow then lmap) are joined to the lighting receipts in dev/play/
+view order, including 0-volume views.
+
+The row count must equal the receipt's leading `shadow == 1` prefix
+(`kind` 2/Spot or 3/OmniFace only, at most 64 volumes, ordinal exact,
+1024..1536 edges, finite transform/shadow/lmap words); a Spot prefix needs
+a nonzero cookie hash, OmniFace-only a zero hash. Each volume loads its
+`<view>.local<ordinal>.raw` tile (one map at a time, `edge^2` uint32 LE,
+upper byte zero) plus the shared `<view>.cookie` for Spot views: a 24-byte
+little-endian `<4IQ` header (width, height, levels, formatEnum, image.hash)
+then the tight level bytes. Only the six UNORM contract formats are
+accepted (`level_texture.h` numbering: BC1=0, BC2=2, BC3=4, RGBA8=14,
+BGRA8=16, BGRX8=18); the layout and length of every level must validate
+and the FNV-1a64 of the payload must equal both the header and the log
+hash. Empty graphs (`statics + treeBatches + models == 0`) must be all
+clear and contribute zero. An extra failure family (`local_malformed`,
+`local_unexpected`, `local_missing`, `local_count`, `local_order`,
+`local_dev_mismatch`, `local_prefix`, `local_edge`, `local_cookie_*`,
+`local_map_read`, `local_map_size`, `local_stencil`, `local_not_clear`,
+`local_extra_file`, `local_nonfinite`) reports join, file and cookie
+problems.
+
+The replay follows the deferred shader: row-vector `P4 = [P + N*0.015, 1]`
+times the shadow matrix (invalid or `w <= 0` gives 0),
+`SampleCmpLevelZero` D24 `LESS_EQUAL` with clamp over the physical tile
+(`(shadow.xy/w)*edge + jitter - 0.5` bilinear; taps past the tile but
+within 1536 read clear `0xffffff`), the Spot cookie projection
+`(P4@lmap).xy / shadow.w` with bilinear clamp of mip0, and the per-light
+scale `vis**2.2 * cookie.rgb**2.2` (white for OmniFace). The scale is
+applied through the optional `light_scale` callback of `direct._predict`
+inside its active-light loop; with no callback the unshadowed math is
+untouched. The combined prediction keeps the strict 0.001 acceptance, and
+`suppressed_over_001` counts the pixels whose direct term changes when the
+same `_predict` reruns with `light_scale=None` (i.e. the shadowed prefix
+effect only, not the unshadowed lights). Per-view `local` entries carry
+volumes, cookie presence, sampled pairs, occluded/partial/lit and
+`suppressed_over_001`; totals add `local_totals` (plus `cookie_views`).
+`--output` aliasing covers the log, pins and dump root as before.
+
 ## Fixes in this pass
 
 | Change | Reason |
@@ -128,7 +178,19 @@ depth validity, and the CLI exit paths and output aliasing.
 ```
 py -3.11 -B -m unittest discover -s tools/renderer_research/level_lighting -p test_receiver.py
 py -3.11 -B -m unittest discover -s tools/renderer_research/level_lighting -p test_direct.py
+py -3.11 -B -m unittest discover -s tools/renderer_research/level_lighting -p test_local_visibility.py
 ```
+
+`test_local_visibility.py` covers the `--local` profile only: RGB565 and
+BC1/BC2/BC3 mip0 decoders (uniform blocks, transparent BC1, odd-dimension
+tails), channel order, bilinear clamp weights, tile PCF taps (bilinear
+weights with jitter, inclusive compare, beyond-tile clear, non-finite),
+projection guards, the cookie FNV-1a64 join, row-grammar errors, the
+`_predict` callback (ones identical, zeros kill local only, sun intact),
+one valid 3-volume run (lit Spot with cookie, shadowed OmniFace, empty
+Spot), the default profile ignoring local rows, the zero-volume and
+prefix-isolation regressions, hostile row/file/cookie mutations, a tile
+tamper tripping `receiver_mismatch`, and the CLI flag.
 
 ## Limits
 
