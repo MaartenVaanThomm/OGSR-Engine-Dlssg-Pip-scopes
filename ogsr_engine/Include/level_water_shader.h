@@ -151,15 +151,8 @@ VSOutput VSMain(VSInput input)
         + ambient.xyz;
 
     float4 original = float4(input.position, 1.0f);
-    float fog = saturate(dot(original, fogPlane));
-    if (flags.x != 0.0f)
-    {
-        float v = 1.0f - fog;
-        float h = saturate((8.0f - original.y) / 16.0f);
-        fog = 1.0f - saturate(
-            v + h * h * (3.0f - 2.0f * h) * (v * 1.3f));
-    }
-    output.fog = fog;
+    // Height fog is applied per pixel (camera-relative y), like R4.
+    output.fog = saturate(dot(original, fogPlane));
     return output;
 }
 )" R"(
@@ -173,10 +166,13 @@ struct Ray
     float zEnd;
 };
 
-float2 viewToUv(float3 p)
+// Signed perspective divide, as in R4; ok = false only for a degenerate
+// or non-finite result.
+float2 viewToUv(float3 p, inout bool ok)
 {
     float4 clip = mul(float4(p, 1.0f), projection);
-    float2 ndc = clip.xy / max(clip.w, 1.0e-6f);
+    float2 ndc = clip.xy / clip.w;
+    ok = ok && clip.w != 0.0f && all(isfinite(ndc));
     return ndc * float2(0.5f, -0.5f) + 0.5f;
 }
 
@@ -193,12 +189,13 @@ float3 viewFromDepth(float z, float2 uv)
     return float3(x, y, z);
 }
 
-float3 rayIntersect(Ray r)
+float3 rayIntersect(Ray r, inout bool ok)
 {
     float len = length(r.pos - r.start);
     float alpha = len / r.length;
-    float den = max(lerp(r.zEnd, r.zStart, alpha), 1.0e-4f);
+    float den = lerp(r.zEnd, r.zStart, alpha);
     float depthRay = (r.zStart * r.zEnd) / den;
+    ok = ok && den != 0.0f && isfinite(depthRay);
     float depthScene = positionTex.SampleLevel(pointClamp, r.pos, 0).z;
     return float3(depthRay - depthScene, depthScene, len);
 }
@@ -207,19 +204,17 @@ float3 rayIntersect(Ray r)
 // Returns (uv, scene depth) or zero.
 float3 traceRay(float3 startVs, float3 dirVs, float noise)
 {
-    float maxDist = 150.0f;
-    if (dirVs.z < -1.0e-6f)
-        maxDist = min(maxDist, max(startVs.z - 0.1f, 0.0f) / -dirVs.z);
-    float3 endVs = startVs + dirVs * maxDist;
+    float3 endVs = startVs + dirVs * 150.0f;
 
     Ray r;
     r.zStart = startVs.z;
     r.zEnd = endVs.z;
-    r.start = viewToUv(startVs);
-    float2 diff = viewToUv(endVs) - r.start;
+    bool ok = true;
+    r.start = viewToUv(startVs, ok);
+    float2 diff = viewToUv(endVs, ok) - r.start;
     r.step = diff / 16.0f;
     r.length = length(diff);
-    if (!(r.length > 1.0e-6f))
+    if (!ok || !(r.length > 0.0f) || !isfinite(r.length))
         return float3(0.0f, 0.0f, 0.0f);
     r.pos = r.start + r.step * noise;
     float oriX = r.step.x;
@@ -236,7 +231,9 @@ float3 traceRay(float3 startVs, float3 dirVs, float noise)
                                     : float2(-0.1f, 1.0f);
         r.step.x = oriX * lerp(hor.x, hor.y, saturate(r.pos.x * 2.0f));
 
-        float3 chk = rayIntersect(r);
+        float3 chk = rayIntersect(r, ok);
+        if (!ok)
+            return float3(0.0f, 0.0f, 0.0f);
         bool noWpnSky = chk.y > 1.3f;
         chk.x *= noWpnSky ? 1.0f : 0.0f;
 
@@ -258,7 +255,9 @@ float3 traceRay(float3 startVs, float3 dirVs, float noise)
                     prevSign = sg;
                 }
                 r.pos += r.step;
-                chk = rayIntersect(r);
+                chk = rayIntersect(r, ok);
+                if (!ok)
+                    return float3(0.0f, 0.0f, 0.0f);
                 if (abs(chk.x) <= 3.0f)
                     return float3(r.pos, chk.y);
             }
@@ -377,9 +376,18 @@ float4 PSMain(VSOutput I) : SV_Target0
             512.0f) * 6.0f;
     acc += spec * shadows;
 
-    acc = lerp(fogColor.rgb, acc, I.fog);
+    // Height fog (flags.x) from the camera-relative displaced y.
+    float visibility = I.fog;
+    if (flags.x != 0.0f)
+    {
+        float v = 1.0f - visibility;
+        float h = saturate((8.0f - wsRel.y) / 16.0f);
+        visibility = 1.0f - saturate(
+            v + h * h * (3.0f - 2.0f * h) * (v * 1.3f));
+    }
+    acc = lerp(fogColor.rgb, acc, visibility);
     float border = smoothstep(0.0f, 0.1f, waterDepth);
-    return float4(acc, I.fog * I.fog * border);
+    return float4(acc, visibility * visibility * border);
 }
 )";
 
