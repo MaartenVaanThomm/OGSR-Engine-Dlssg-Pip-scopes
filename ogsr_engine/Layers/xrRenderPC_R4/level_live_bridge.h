@@ -182,6 +182,7 @@
 #include "../../Include/level_live.h"
 #include "../../Include/level_receiver.h" // N7 M4 C level receiver stream
 #include "../../Include/level_wallmark.h" // N7 M4 D fx wallmark stream
+#include "../../Include/level_particles.h" // N7 M4 A particle stream
 #include "../../Include/level_equipment.h" // N7 M4 B primary HUD equipment stream + validator
 #include "../../Include/level_surface.h"
 #include "../../Include/level_foliage.h"
@@ -1344,6 +1345,7 @@ struct SunInput {
     // N7 M4 fx wallmarks (D): the passive mapWmark harvest of the same view,
     // filled after the same consume when the exact -level_fx arm is live.
     level_wallmark::Stream wallmarks{};
+    level_particles::Stream particles{};
 };
 
 // N7 M2 sun rows (D): after a successful enqueue, an armed playback view
@@ -1363,6 +1365,7 @@ inline void logSunAccepted(
     const level_receiver::Stream& receiver,
     const uint32_t pending[3],
     const level_wallmark::Stream& wallmarks,
+    const level_particles::Stream& particles,
     const level_skin::Stream& equipment,
     bool sampled) {
     for (uint32_t c = 0; c < 3u; ++c) {
@@ -1507,6 +1510,63 @@ inline void logSunAccepted(
             std::memcpy(&lodBits, &d.lod, sizeof(lodBits));
             std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(lodBits));
             drawLine.push_back(' ');
+            drawLine += hex;
+            Msg("%s", drawLine.c_str());
+        }
+    }
+    if (sampled && particles.active) {
+        std::string particleLine = "LEVELPART ";
+        level_live::appendU32(particleLine, dev);
+        particleLine.push_back(' ');
+        level_live::appendU32(particleLine, play);
+        particleLine.push_back(' ');
+        particleLine += pip ? "pip" : "main";
+        particleLine.push_back(' ');
+        level_live::appendU32(
+            particleLine, static_cast<uint32_t>(particles.draws.size()));
+        char hex[9];
+        for (const float word : particles.fogPlane) {
+            uint32_t bits = 0;
+            static_assert(sizeof(bits) == sizeof(word), "particle fog row must copy one word");
+            std::memcpy(&bits, &word, sizeof(bits));
+            std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(bits));
+            particleLine.push_back(' ');
+            particleLine += hex;
+        }
+        Msg("%s", particleLine.c_str());
+        for (const level_particles::Draw& draw : particles.draws) {
+            std::string drawLine = "LEVELPARTDRAW ";
+            level_live::appendU32(drawLine, dev);
+            drawLine.push_back(' ');
+            level_live::appendU32(drawLine, play);
+            drawLine.push_back(' ');
+            drawLine += pip ? "pip" : "main";
+            drawLine.push_back(' ');
+            level_live::appendU32(
+                drawLine, static_cast<uint32_t>(draw.phase));
+            drawLine.push_back(' ');
+            level_live::appendU32(drawLine, draw.ordinal);
+            drawLine.push_back(' ');
+            level_live::appendU32(
+                drawLine, static_cast<uint32_t>(draw.blend));
+            drawLine.push_back(' ');
+            level_live::appendU32(
+                drawLine, static_cast<uint32_t>(draw.vertices.size() / 4u));
+            drawLine.push_back(' ');
+            const uint64_t imageHash = draw.image->hash;
+            std::snprintf(hex, sizeof(hex), "%08x",
+                static_cast<unsigned>(imageHash >> 32));
+            drawLine += hex;
+            std::snprintf(hex, sizeof(hex), "%08x",
+                static_cast<unsigned>(imageHash));
+            drawLine += hex;
+            drawLine.push_back(' ');
+            const uint64_t vertexHash = level_particles::hashVertices(draw.vertices);
+            std::snprintf(hex, sizeof(hex), "%08x",
+                static_cast<unsigned>(vertexHash >> 32));
+            drawLine += hex;
+            std::snprintf(hex, sizeof(hex), "%08x",
+                static_cast<unsigned>(vertexHash));
             drawLine += hex;
             Msg("%s", drawLine.c_str());
         }
@@ -1820,6 +1880,16 @@ inline void commit(
             }
             view.wallmarks = std::move(sunShadow->wallmarks);
         }
+        if (level_lighting_bridge::fx()) {
+            if (!sunShadow->particles.active ||
+                sunShadow->particles.generation != view.wallmarks.generation ||
+                !view.wallmarks.active ||
+                !level_particles::validate(sunShadow->particles, true)) {
+                fail("particle_validation_failed");
+                return;
+            }
+            view.particles = std::move(sunShadow->particles);
+        }
     }
 
 
@@ -1976,7 +2046,7 @@ inline void commit(
 
     if (sunArmed && view.shadows.active)
         logSunAccepted(view.frame, view.play, view.pip, view.shadows, view.receiver, sunPending,
-            view.wallmarks, view.equipment, sampled);
+            view.wallmarks, view.particles, view.equipment, sampled);
 
     const std::string line = level_live::formatViewLine(
         view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,

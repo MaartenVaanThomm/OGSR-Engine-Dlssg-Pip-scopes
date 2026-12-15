@@ -2,6 +2,30 @@
 
 **Author — GPT-6.3 Astra (Codex) · 15 December 2026**
 
+## Particle producer receipt
+
+**Producer — MAI Code 2 (GitHub Copilot, T3 Code) · 15 December 2026**
+
+The R4 `-level_fx` producer observes the live priority-one, strict-sorted and
+distortion graphs immediately after the wallmark harvest. It keeps only real
+`MT_PARTICLE_EFFECT` sprite draws, reproduces the existing particle expansion
+in bounded CPU buffers, validates the selected pass, blend, depth, position
+texture and decoded base image, and publishes only beside an active wallmark
+stream with the same generation. It does not update particles, map or draw a
+buffer, or mutate a R4 backend target.
+
+Sampled views add `LEVELPART` and `LEVELPARTDRAW` rows after the wallmark
+family. Their phase ordinals count all graph entries, including zero-particle
+effects and nonparticle entries, while each row retains the exact draw-phase
+order, fog plane, image hash and little-endian vertex hash. Earlier receipts are
+unchanged.
+
+An isolated PowerShell 7 MSVC C++20 `/Zs` check of
+`r4_R_render.cpp` passed with exit 0. It used only a unique temporary output
+directory and read missing FidelityFX/DirectX include trees from
+`E:/Build/native-N0-20261213/src`; no engine build, GPU run or gameplay run was
+performed.
+
 ## Reference and scope
 
 M4 starts with the [independently drawn shadow maps](N7_SHADOWS.md#m2-result) and [fault controls](N7_SHADOWS.md#m3-result). The observations here cover the dry Cordon replay at 2560 × 1440. Main plays are 80, 250, 251, 800 and 1775. PiP also renders at 250 and 251. Read the [M4 acceptance criteria](../DX12_NATIVE_PLAN.md#n7), including the equipped first-person model, and the [highlight requirement](../DX12_NATIVE_PLAN.md#n7-lighting) separately from the input measurements below.

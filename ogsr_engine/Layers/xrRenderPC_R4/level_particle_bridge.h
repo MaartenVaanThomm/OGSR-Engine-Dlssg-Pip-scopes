@@ -1,0 +1,409 @@
+#pragma once
+// N7 M4 particle producer. Runs immediately after the wallmark harvest at
+// the exact -level_fx gate. It passively observes the three live forward
+// graphs and expands accepted sprite particles into CPU vertices only.
+// Particle producer by MAI Code 2 (GitHub Copilot, T3 Code).
+
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <vector>
+
+#include "../../Include/level_particles.h"
+#include "../xrRender/FVF.h"
+#include "../xrRender/ParticleEffect.h"
+#include "../xrRender/r__dsgraph_structure.h"
+#include "../xrRenderDX10/dx10StateUtils.h"
+#include "level_live_bridge.h"
+#include "level_model_images.h"
+
+namespace level_particle_bridge
+{
+
+inline constexpr uint32_t kMaxDraws = 4096u;
+inline constexpr uint32_t kMaxQuadsPerDraw = 16384u;
+inline constexpr uint32_t kMaxQuadsTotal = 65536u;
+inline constexpr uint32_t kMaxOrdinals = 65536u;
+
+static_assert(sizeof(FVF::LIT) == 24, "particle source vertex must be 24 bytes");
+static_assert(offsetof(FVF::LIT, p) == 0, "particle source position offset");
+static_assert(offsetof(FVF::LIT, color) == 12, "particle source color offset");
+static_assert(offsetof(FVF::LIT, t) == 16, "particle source uv offset");
+static_assert(sizeof(FVF::LIT) == sizeof(level_particles::Vertex), "particle vertex layouts differ");
+
+inline void failRow(const char* token)
+{
+    Msg("LEVELPART error %s", token ? token : "unknown");
+    level_live_bridge::fail("particle_harvest_failed");
+}
+
+inline bool passName(const auto* shader, const char* expected)
+{
+    return shader != nullptr && shader->cName.c_str() != nullptr &&
+        std::strcmp(shader->cName.c_str(), expected) == 0;
+}
+
+inline bool liveHullOrDomain(const SPass& pass)
+{
+    const SHS* hs = pass.hs._get();
+    const SDS* ds = pass.ds._get();
+    return (hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr);
+}
+
+inline bool stage(
+    const SPass& pass, uint32_t index, const CTexture*& texture)
+{
+    texture = nullptr;
+    if (!pass.T._get())
+        return false;
+    bool found = false;
+    for (const auto& entry : *pass.T)
+    {
+        if (entry.first != index)
+            continue;
+        if (found)
+            return false;
+        found = true;
+        texture = entry.second._get();
+    }
+    return found && texture != nullptr;
+}
+
+inline bool blendForPhase(
+    const SPass& pass, level_particles::Phase phase, level_particles::Blend& out)
+{
+    if (!pass.state._get())
+        return false;
+    D3D_BLEND_DESC desc;
+    dx10StateUtils::ResetDescription(desc);
+    pass.state->state_code.UpdateDesc(desc);
+    const D3D_BLEND& src = desc.RenderTarget[0].SrcBlend;
+    const D3D_BLEND& dst = desc.RenderTarget[0].DestBlend;
+    const auto& rt = desc.RenderTarget[0];
+    if (desc.AlphaToCoverageEnable || desc.IndependentBlendEnable ||
+        !rt.BlendEnable || rt.BlendOp != D3D_BLEND_OP_ADD ||
+        rt.SrcBlendAlpha != src || rt.DestBlendAlpha != dst ||
+        rt.BlendOpAlpha != D3D_BLEND_OP_ADD ||
+        rt.RenderTargetWriteMask != D3D_COLOR_WRITE_ENABLE_ALL)
+    {
+        return false;
+    }
+
+    if (phase == level_particles::Phase::Additive)
+    {
+        if (src == D3D_BLEND_ONE && dst == D3D_BLEND_ONE)
+        {
+            out = level_particles::Blend::Add;
+            return true;
+        }
+        if (src == D3D_BLEND_SRC_ALPHA && dst == D3D_BLEND_ONE)
+        {
+            out = level_particles::Blend::AlphaAdd;
+            return true;
+        }
+        return false;
+    }
+    if (src != D3D_BLEND_SRC_ALPHA || dst != D3D_BLEND_INV_SRC_ALPHA)
+        return false;
+    out = level_particles::Blend::Alpha;
+    return true;
+}
+
+inline bool depthForParticle(const SPass& pass)
+{
+    if (!pass.state._get())
+        return false;
+    D3D_DEPTH_STENCIL_DESC desc;
+    dx10StateUtils::ResetDescription(desc);
+    pass.state->state_code.UpdateDesc(desc);
+    return desc.DepthEnable && desc.DepthFunc == D3D_COMPARISON_LESS_EQUAL &&
+        desc.DepthWriteMask == D3D_DEPTH_WRITE_MASK_ZERO;
+}
+
+inline void considerParticle(
+    level_particles::Stream& stream,
+    level_particles::Phase phase,
+    uint32_t ordinal,
+    const SPass* pass,
+    dxRender_Visual* visual,
+    uint64_t& totalQuads)
+{
+    if (level_live_bridge::state().failed)
+        return;
+    if (visual == nullptr)
+    {
+        failRow("particle_null_visual");
+        return;
+    }
+    if (visual->Type != MT_PARTICLE_EFFECT)
+        return;
+
+    PS::CParticleEffect* effect = smart_cast<PS::CParticleEffect*>(visual);
+    if (effect == nullptr)
+    {
+        failRow("particle_cast_failed");
+        return;
+    }
+    if (ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_PARTICLES))
+        return;
+    if (effect->GetHandleEffect() < 0)
+    {
+        failRow("particle_effect_handle_invalid");
+        return;
+    }
+
+    PAPI::Particle* particles = nullptr;
+    uint32_t count = 0;
+    PAPI::ParticleManager()->GetParticles(effect->GetHandleEffect(), particles, count);
+    if (count == 0)
+        return;
+    if (particles == nullptr)
+    {
+        failRow("particle_storage_invalid");
+        return;
+    }
+    if (effect->m_Def == nullptr || !effect->m_Def->m_Flags.is(PS::CPEDef::dfSprite))
+        return;
+    if (effect->GetHudMode())
+    {
+        failRow("particle_hud_unsupported");
+        return;
+    }
+    if (effect->m_Def->m_Flags.is(PS::CPEDef::dfCulling))
+    {
+        failRow("particle_cull_unsupported");
+        return;
+    }
+    if (pass == nullptr)
+    {
+        failRow("particle_pass_missing");
+        return;
+    }
+    if (!passName(pass->vs._get(), "particle") ||
+        !passName(pass->ps._get(), phase == level_particles::Phase::Distortion
+            ? "particle_distort" : "particle") ||
+        liveHullOrDomain(*pass))
+    {
+        failRow("particle_shader_unsupported");
+        return;
+    }
+
+    const CTexture* base = nullptr;
+    if (!stage(*pass, 0, base) || base == nullptr || base->cName.c_str() == nullptr)
+    {
+        failRow("particle_stage0_invalid");
+        return;
+    }
+    if (phase != level_particles::Phase::Distortion)
+    {
+        const CTexture* position = nullptr;
+        if (!stage(*pass, 1, position) || position == nullptr ||
+            position->cName.c_str() == nullptr ||
+            std::strcmp(position->cName.c_str(), "$user$position") != 0)
+        {
+            failRow("particle_position_stage_invalid");
+            return;
+        }
+    }
+
+    level_particles::Blend blend{};
+    if (!blendForPhase(*pass, phase, blend))
+    {
+        failRow("particle_blend_unsupported");
+        return;
+    }
+    if (!depthForParticle(*pass))
+    {
+        failRow("particle_depth_unsupported");
+        return;
+    }
+    const std::shared_ptr<const level_model_surface::Image> image =
+        level_model_images::resolve(base->cName.c_str());
+    if (image == nullptr || !level_model_surface::validateImage(*image, true))
+    {
+        failRow("particle_image_invalid");
+        return;
+    }
+    if (count > kMaxQuadsPerDraw || totalQuads > kMaxQuadsTotal - count)
+    {
+        failRow("particle_quad_limit");
+        return;
+    }
+    if (stream.draws.size() >= kMaxDraws)
+    {
+        failRow("particle_draw_limit");
+        return;
+    }
+    if (ordinal >= kMaxOrdinals)
+    {
+        failRow("particle_ordinal_limit");
+        return;
+    }
+
+    std::vector<FVF::LIT> source(static_cast<size_t>(count) * 4u);
+    ParticleRenderStream(*effect, particles, source.data(), 0, count);
+
+    level_particles::Draw draw{};
+    draw.phase = phase;
+    draw.blend = blend;
+    draw.ordinal = ordinal;
+    draw.image = image;
+    draw.vertices.resize(source.size());
+    std::memcpy(draw.vertices.data(), source.data(),
+        source.size() * sizeof(level_particles::Vertex));
+    totalQuads += count;
+    stream.draws.push_back(std::move(draw));
+}
+
+inline void visitOrdinal(uint32_t& ordinal, const auto& item)
+{
+    if (ordinal >= kMaxOrdinals)
+        failRow("particle_traverse_limit");
+    else
+        item();
+    ++ordinal;
+}
+
+inline bool copyFogPlane(float out[4])
+{
+    if (g_pGamePersistent == nullptr ||
+        g_pGamePersistent->Environment().CurrentEnv == nullptr)
+        return false;
+
+    Fvector4 plane;
+    const Fmatrix& matrix = Device.mFullTransform;
+    plane.x = -(matrix._14 + matrix._13);
+    plane.y = -(matrix._24 + matrix._23);
+    plane.z = -(matrix._34 + matrix._33);
+    plane.w = -(matrix._44 + matrix._43);
+    const float denominator =
+        -1.0f / _sqrt(_sqr(plane.x) + _sqr(plane.y) + _sqr(plane.z));
+    if (!std::isfinite(denominator))
+        return false;
+    plane.mul(denominator);
+
+    const auto& environment = *g_pGamePersistent->Environment().CurrentEnv;
+    const float nearPlane = environment.fog_near;
+    const float inverseRange = 1.0f / (environment.fog_far - nearPlane);
+    if (!std::isfinite(nearPlane) || !std::isfinite(inverseRange))
+        return false;
+    Fvector4 result;
+    result.set(
+        -plane.x * inverseRange,
+        -plane.y * inverseRange,
+        -plane.z * inverseRange,
+        1.0f - (plane.w - nearPlane) * inverseRange);
+    out[0] = result.x;
+    out[1] = result.y;
+    out[2] = result.z;
+    out[3] = result.w;
+    return std::isfinite(out[0]) && std::isfinite(out[1]) &&
+        std::isfinite(out[2]) && std::isfinite(out[3]);
+}
+
+inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& out)
+{
+    if (!level_lighting_bridge::fx() || !level_lighting_bridge::active())
+        return;
+    if (level_live_bridge::state().failed || !out.stream.active || !out.wallmarks.active)
+        return;
+    if (!level_live_bridge::collecting())
+    {
+        failRow("particle_not_collecting");
+        return;
+    }
+    if (dsgraph.context_id != CHW::IMM_CTX_ID)
+    {
+        failRow("particle_non_immediate_context");
+        return;
+    }
+    if (out.wallmarks.generation == 0 ||
+        out.wallmarks.generation != out.stream.generation)
+    {
+        failRow("particle_generation_mismatch");
+        return;
+    }
+
+    out.particles = level_particles::Stream{};
+    out.particles.active = true;
+    out.particles.generation = out.wallmarks.generation;
+    if (!copyFogPlane(out.particles.fogPlane))
+    {
+        failRow("particle_fog_plane_invalid");
+        return;
+    }
+
+    uint64_t totalQuads = 0;
+    try
+    {
+        uint32_t ordinal = 0;
+        for (const auto& group : dsgraph.mapMatrixPasses[1][0])
+        {
+            if (group.second.items == nullptr)
+            {
+                failRow("particle_additive_group_invalid");
+                return;
+            }
+            for (const auto& item : *group.second.items)
+            {
+                visitOrdinal(ordinal, [&] {
+                    considerParticle(out.particles, level_particles::Phase::Additive,
+                        ordinal, group.first, item.pVisual, totalQuads);
+                });
+                if (level_live_bridge::state().failed)
+                    return;
+            }
+        }
+
+        ordinal = 0;
+        std::vector<const R_dsgraph::mapSorted_T::value_type*> stack;
+        stack.reserve(64);
+        const auto* current = dsgraph.mapSorted.empty() ? nullptr : dsgraph.mapSorted.begin();
+        while ((current != nullptr || !stack.empty()) && !level_live_bridge::state().failed)
+        {
+            while (current != nullptr)
+            {
+                stack.push_back(current);
+                current = current->right;
+            }
+            current = stack.back();
+            stack.pop_back();
+            const SPass* pass = current->second.se != nullptr &&
+                !current->second.se->passes.empty()
+                ? current->second.se->passes[0]._get() : nullptr;
+            visitOrdinal(ordinal, [&] {
+                considerParticle(out.particles, level_particles::Phase::Sorted,
+                    ordinal, pass, current->second.pVisual, totalQuads);
+            });
+            current = current->left;
+        }
+        if (level_live_bridge::state().failed)
+            return;
+
+        ordinal = 0;
+        for (const auto& group : dsgraph.mapDistort)
+        {
+            if (group.second.items == nullptr)
+            {
+                failRow("particle_distortion_group_invalid");
+                return;
+            }
+            for (const auto& item : *group.second.items)
+            {
+                visitOrdinal(ordinal, [&] {
+                    considerParticle(out.particles, level_particles::Phase::Distortion,
+                        ordinal, group.first, item.pVisual, totalQuads);
+                });
+                if (level_live_bridge::state().failed)
+                    return;
+            }
+        }
+    }
+    catch (...)
+    {
+        failRow("particle_harvest_exception");
+    }
+}
+
+} // namespace level_particle_bridge

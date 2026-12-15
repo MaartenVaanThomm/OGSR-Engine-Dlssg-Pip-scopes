@@ -94,3 +94,6 @@ void OnEffectParticleBirth(void* owner, u32 param, PAPI::Particle& m, u32 idx);
 void OnEffectParticleDead(void* owner, u32 param, PAPI::Particle& m, u32 idx);
 
 } // namespace PS
+
+void ParticleRenderStream(PS::CParticleEffect& effect, PAPI::Particle* particles,
+    FVF::LIT* vertices, u32 from, u32 to);
