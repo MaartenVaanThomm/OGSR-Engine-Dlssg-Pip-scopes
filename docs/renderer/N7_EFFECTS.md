@@ -42,6 +42,8 @@ At every 67th foreground pixel and every 31st animated pixel, the CPU check reco
 
 All 128 files from the short replay matched the corresponding files from the full replay. Each run restored the test install and session settings. This verifies the receiver calculation on the captured native inputs. The earlier caster and volume-selection differences still apply.
 
+The [receiver cross-check](evidence/2026-12-15-n7-receiver-native.json) reproduced both passes. In the full run 362,799 samples had zero sun visibility, 10,212 had partial visibility and 26,258 had full visibility. Pairing the same log and shadow maps with the earlier unshadowed accumulator failed in all seven views. Of 399,269 samples, 184,494 exceeded the 0.001 limit, with a peak error of 0.648926. Both comparisons use linear RGB before display mapping.
+
 ### Workload matched to N0
 
 The [scope inventory](evidence/2026-12-15-n7-pass-inventory.json) compares the four accepted N0 holdouts with six later stock R4 runs. They agree on all 745 events under 59 scope names. For the immediate context the comparison checks names, nesting depths and order. Within each play, view, context kind and scope, it compares sorted pairs of exclusive and inclusive draw counts. This lets deferred contexts finish in a different order. The exclusive counts total 34,718 draws. Another 222 frame-level calls sit outside the two world views. Each context total balances, with no dropped events or open scopes.
