@@ -1,0 +1,600 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "engine": "f362968f9",
+  "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "reference": "2026-12-15-n7-pass-inventory.json",
+  "scope": "Recording scopes by name and context. Each R4 call is counted once. This is a workload reconciliation and does not imply equal pixels, GPU order, or one native draw per R4 draw.",
+  "views": [
+    {
+      "play": 80,
+      "view": "main",
+      "world": 1061,
+      "forward": 11,
+      "rigid": 52,
+      "skin": 80,
+      "additive": 13,
+      "arms": 4,
+      "equipment": 5,
+      "sunLevel": 2774,
+      "sunModels": 262,
+      "grass": 17,
+      "lod": 1,
+      "wallmarks": 7,
+      "emission": 14,
+      "sortedModels": 13,
+      "sortedSprites": 6,
+      "distortedModels": 0,
+      "distortedSprites": 2,
+      "deferredHudLens": 1,
+      "deferredDistortionLens": 1,
+      "localLevel": 1287,
+      "localModels": 123,
+      "staleR4Only": 3,
+      "localOtherCandidates": 42
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "world": 276,
+      "forward": 5,
+      "rigid": 11,
+      "skin": 26,
+      "additive": 8,
+      "arms": 0,
+      "equipment": 0,
+      "sunLevel": 2298,
+      "sunModels": 256,
+      "grass": 15,
+      "lod": 0,
+      "wallmarks": 1,
+      "emission": 0,
+      "sortedModels": 4,
+      "sortedSprites": 2,
+      "distortedModels": 0,
+      "distortedSprites": 2,
+      "deferredHudLens": 0,
+      "deferredDistortionLens": 0,
+      "localLevel": 1009,
+      "localModels": 134,
+      "staleR4Only": 2,
+      "localOtherCandidates": 0
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "world": 1061,
+      "forward": 11,
+      "rigid": 52,
+      "skin": 80,
+      "additive": 13,
+      "arms": 4,
+      "equipment": 5,
+      "sunLevel": 2767,
+      "sunModels": 254,
+      "grass": 17,
+      "lod": 1,
+      "wallmarks": 7,
+      "emission": 14,
+      "sortedModels": 13,
+      "sortedSprites": 6,
+      "distortedModels": 0,
+      "distortedSprites": 2,
+      "deferredHudLens": 1,
+      "deferredDistortionLens": 1,
+      "localLevel": 1292,
+      "localModels": 129,
+      "staleR4Only": 3,
+      "localOtherCandidates": 42
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "world": 276,
+      "forward": 5,
+      "rigid": 11,
+      "skin": 26,
+      "additive": 8,
+      "arms": 0,
+      "equipment": 0,
+      "sunLevel": 2298,
+      "sunModels": 256,
+      "grass": 15,
+      "lod": 0,
+      "wallmarks": 1,
+      "emission": 0,
+      "sortedModels": 4,
+      "sortedSprites": 2,
+      "distortedModels": 0,
+      "distortedSprites": 2,
+      "deferredHudLens": 0,
+      "deferredDistortionLens": 0,
+      "localLevel": 1009,
+      "localModels": 134,
+      "staleR4Only": 2,
+      "localOtherCandidates": 0
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "world": 1061,
+      "forward": 11,
+      "rigid": 52,
+      "skin": 80,
+      "additive": 13,
+      "arms": 4,
+      "equipment": 5,
+      "sunLevel": 2767,
+      "sunModels": 254,
+      "grass": 17,
+      "lod": 1,
+      "wallmarks": 7,
+      "emission": 14,
+      "sortedModels": 13,
+      "sortedSprites": 6,
+      "distortedModels": 0,
+      "distortedSprites": 2,
+      "deferredHudLens": 1,
+      "deferredDistortionLens": 1,
+      "localLevel": 1292,
+      "localModels": 129,
+      "staleR4Only": 3,
+      "localOtherCandidates": 42
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "world": 1068,
+      "forward": 10,
+      "rigid": 43,
+      "skin": 73,
+      "additive": 12,
+      "arms": 4,
+      "equipment": 5,
+      "sunLevel": 2868,
+      "sunModels": 285,
+      "grass": 17,
+      "lod": 1,
+      "wallmarks": 7,
+      "emission": 8,
+      "sortedModels": 13,
+      "sortedSprites": 11,
+      "distortedModels": 0,
+      "distortedSprites": 2,
+      "deferredHudLens": 1,
+      "deferredDistortionLens": 1,
+      "localLevel": 916,
+      "localModels": 101,
+      "staleR4Only": 1,
+      "localOtherCandidates": 48
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "world": 86,
+      "forward": 1,
+      "rigid": 4,
+      "skin": 11,
+      "additive": 0,
+      "arms": 4,
+      "equipment": 5,
+      "sunLevel": 2755,
+      "sunModels": 241,
+      "grass": 10,
+      "lod": 0,
+      "wallmarks": 4,
+      "emission": 0,
+      "sortedModels": 2,
+      "sortedSprites": 7,
+      "distortedModels": 2,
+      "distortedSprites": 0,
+      "deferredHudLens": 1,
+      "deferredDistortionLens": 1,
+      "localLevel": 0,
+      "localModels": 0,
+      "staleR4Only": 0,
+      "localOtherCandidates": 0
+    }
+  ],
+  "groups": {
+    "world": "World, vegetation, shadow maps and emission. The local animated count includes the stale admissions isolated in the current-sector control.",
+    "replaced": "Deferred lighting and resolve. Native evaluates candidates and tests range and face in the shader. R4 issues visibility queries, masks, and separate light volumes.",
+    "mixed": "Arms, equipment, sorted meshes, glass and particles. Five opaque lens entries and five distortion entries await N8.",
+    "display": "N8 scope and display work. N7 separately checks the particle and glass mask, displacement, linear composition and unclamped bloom input."
+  },
+  "nonDraw": "No exclusive draw recorded. Does not measure copies, dispatches or state changes.",
+  "unscoped": {
+    "80": 44,
+    "250": 44,
+    "251": 44,
+    "800": 43,
+    "1775": 47
+  },
+  "screenLayout": "28-byte transformed layout outside the views. Attribution to individual widgets is unknown.",
+  "columns": [
+    "scope",
+    "context",
+    "R4 exclusive calls",
+    "group"
+  ],
+  "rows": [
+    [
+      "CAS",
+      "imm",
+      5,
+      "display"
+    ],
+    [
+      "CLOUDS_RENDER",
+      "imm",
+      7,
+      "world"
+    ],
+    [
+      "CRender_Render",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "DEFER_COMBINE",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "DEFER_LIGHT",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "DEFER_PART0_SPLIT",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "DEFER_PART1_SPLIT",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "DEFER_RAIN",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "DEFER_SELF_ILLUM",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "DEFER_SUN",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "DEFER_TEST_LIGHT_VIS",
+      "imm",
+      182,
+      "replaced"
+    ],
+    [
+      "DEFER_WALLMARKS",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "DetailManager_Render",
+      "imm",
+      108,
+      "world"
+    ],
+    [
+      "Main_Bullets_Before_PiP",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "PHASE_BLUR",
+      "imm",
+      30,
+      "display"
+    ],
+    [
+      "POINT_LIGHTS_ACCUM",
+      "imm",
+      141,
+      "replaced"
+    ],
+    [
+      "Perform_lighting",
+      "def",
+      21,
+      "replaced"
+    ],
+    [
+      "PiP_Bullets",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "RenderFlares",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "SE_SUN_FAR",
+      "def",
+      0,
+      "nonDraw"
+    ],
+    [
+      "SE_SUN_MIDDLE",
+      "def",
+      0,
+      "nonDraw"
+    ],
+    [
+      "SE_SUN_NEAR",
+      "def",
+      0,
+      "nonDraw"
+    ],
+    [
+      "SE_SUN_NEAR_sub_phase",
+      "def",
+      7,
+      "replaced"
+    ],
+    [
+      "SHADOWED_LIGHTS",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "SKY_RENDER",
+      "imm",
+      7,
+      "world"
+    ],
+    [
+      "SPOT_LIGHTS_ACCUM_VOLUMETRIC",
+      "imm",
+      282,
+      "replaced"
+    ],
+    [
+      "TAA",
+      "imm",
+      5,
+      "display"
+    ],
+    [
+      "accum_direct_blend",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "combine_1",
+      "imm",
+      7,
+      "replaced"
+    ],
+    [
+      "combine_2",
+      "imm",
+      5,
+      "display"
+    ],
+    [
+      "combine_distort",
+      "imm",
+      7,
+      "display"
+    ],
+    [
+      "combine_tonemap",
+      "imm",
+      7,
+      "display"
+    ],
+    [
+      "copy_zbuffer",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "copy_zbuffer_scope",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "copy_zbuffer_scope_depth",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "dsgraph_render_distort",
+      "imm",
+      19,
+      "mixed"
+    ],
+    [
+      "dsgraph_render_dynamic",
+      "def",
+      2572,
+      "world"
+    ],
+    [
+      "dsgraph_render_dynamic",
+      "imm",
+      668,
+      "world"
+    ],
+    [
+      "dsgraph_render_emissive",
+      "imm",
+      50,
+      "world"
+    ],
+    [
+      "dsgraph_render_graph",
+      "def",
+      0,
+      "nonDraw"
+    ],
+    [
+      "dsgraph_render_graph",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "dsgraph_render_hud",
+      "imm",
+      50,
+      "mixed"
+    ],
+    [
+      "dsgraph_render_hud_scope_depth",
+      "imm",
+      2,
+      "display"
+    ],
+    [
+      "dsgraph_render_lods",
+      "imm",
+      4,
+      "world"
+    ],
+    [
+      "dsgraph_render_scope_sorted",
+      "imm",
+      6,
+      "display"
+    ],
+    [
+      "dsgraph_render_sorted",
+      "imm",
+      102,
+      "mixed"
+    ],
+    [
+      "dsgraph_render_static",
+      "def",
+      25332,
+      "world"
+    ],
+    [
+      "dsgraph_render_static",
+      "imm",
+      4943,
+      "world"
+    ],
+    [
+      "dsgraph_render_wmarks",
+      "imm",
+      34,
+      "world"
+    ],
+    [
+      "phase_3DSSReticle",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "phase_SS_SS_OGSE",
+      "imm",
+      25,
+      "display"
+    ],
+    [
+      "phase_bloom",
+      "imm",
+      20,
+      "display"
+    ],
+    [
+      "phase_pp",
+      "imm",
+      5,
+      "display"
+    ],
+    [
+      "phase_scene_prepare",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "phase_ss_ss",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "phase_ssfx_bloom",
+      "imm",
+      65,
+      "display"
+    ],
+    [
+      "render_distort_objects",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "render_forward",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "render_sun_cascade_0",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "render_sun_cascade_1",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "render_sun_cascade_2",
+      "imm",
+      0,
+      "nonDraw"
+    ],
+    [
+      "render_sun_flush",
+      "imm",
+      0,
+      "nonDraw"
+    ]
+  ],
+  "exclusiveTotals": {
+    "display": 182,
+    "world": 33725,
+    "nonDraw": 0,
+    "replaced": 640,
+    "mixed": 171
+  }
+}

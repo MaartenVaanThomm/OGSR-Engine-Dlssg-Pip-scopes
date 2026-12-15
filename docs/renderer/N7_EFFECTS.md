@@ -481,3 +481,22 @@ All matched caster transforms and projected-texture matrices agreed word for wor
 To measure the effect of the remaining depth differences, I recomputed local lighting twice at **all 24,483,777 foreground positions**. The second calculation substituted the R4 D24 rectangles offline. The native camera, normals, light data, receiver matrices and material calculation stayed fixed. With two-sided culling the substitution changed pixel (1732, 473) in PiP at both plays 250 and 251. Those were also the only two display samples that changed between the actual GPU runs. Their RGB moved from (32, 31, 27) to (53, 41, 27). With back-face culling the substitution changed no predicted RGB value. This comparison isolates depth sampling. It does not establish depth equality or agreement with the complete R4 lighting path.
 
 The separate [receiver check](../../tools/renderer_research/level_lighting/RECEIVER.md) compared predicted sun and local light against the captured FP16 accumulator at 494,418 sampled positions. The largest absolute channel error was 0.000946256. Clearing the local depth maps in the calculation changed 85 predictions by more than 0.001. Replacing the projected texture with white had no effect on these stock samples. The moving replay is needed to exercise projected lighting.
+
+### Accounting for the N0 calls
+
+The [scope ledger](evidence/2026-12-15-n7-pass-ledger.json) assigns every row of the [reference inventory](evidence/2026-12-15-n7-pass-inventory.json) once, separating immediate and deferred recording contexts. It uses exclusive counts. Summing parent and child scopes would count the same draw twice.
+
+| R4 work | Calls | Native check or remaining owner |
+| --- | ---: | --- |
+| World geometry, sky, clouds, shadows and emission | 33,725 | Per-view lists, ranges, draw counts, attachments and isolated visibility tests. Includes the 14 stale local admissions. |
+| Visibility, accumulation and first combine | 640 | Native shader evaluation replaces the queries, stencil masks and volume passes. Check the lighting result against native inputs and the separate R4 maps. |
+| HUD geometry, strict sorting and distortion | 171 | 161 native submissions and 10 lens entries for N8. |
+| Display, scope and postprocessing | 182 | N8 owns the full chain. N7 measures distortion and the linear bloom input. |
+| Outside both world views | 222 | N0 identifies a 28-byte screen layout. Individual widget attribution remains open for N8. |
+| **Total** | **34,940** | **34,718 in named scopes plus 222 outside them** |
+
+The 4,943 immediate level draws split into 4,889 world and 54 forward draws. The 668 immediate dynamic calls split into 225 rigid, 376 skinned and 67 additive particle draws. The deferred lists account for 18,527 level and 1,808 animated sun draws, plus 6,805 level and 764 animated R4 local draws. Native local lists kept 750 of those animated draws. The other 174 native candidate volumes are additional work. Their lights failed the receiver geometry tests across these views.
+
+The 50 HUD entries comprised 20 arm, 25 equipment and five lens draws. The sorted lists interleaved 62 meshes with 40 particle draws. The distortion lists contained 12 particle draws, two glass draws and five scope entries. The counts also matched 34 wallmarks, 50 emissive submissions, 108 grass batches and four distant foliage groups. The last grass batch comparison still differs at the instance level.
+
+The ledger describes how the measured workload maps to native passes. It cannot retroactively identify the 679 dynamic material slots or eight accumulation resource identities absent from each [N0 ordered control](N0_CORDON.md#ordered-control-at-250-and-251). Later captures measure the live bindings and resulting attachments separately. Scopes with no exclusive draws remain in the ledger. Copies, dispatches and synchronization require separate evidence.
