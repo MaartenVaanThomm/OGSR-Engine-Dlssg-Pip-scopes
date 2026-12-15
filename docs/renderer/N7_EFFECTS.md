@@ -310,3 +310,19 @@ The [D3D12 pass](../../ogsr_engine/Layers/xrRenderDX10/r5_native_forward.h) at `
 The [stock replay](evidence/2026-12-15-n7-forward-vertex.json) recorded 40 indexed vertex-lit draws. Each 56-byte row followed its draw call. After retirement, all seven receipt files matched the previously frozen hashes. The ordinals retained gaps for 14 water selections. Main 1775 published an empty file. All 227 earlier files matched the producer control byte for byte, including geometry, lighting, transparency, distortion and display. All 119 sprite draws and 494,520 lighting samples passed. The run took 157.43 seconds, retired 2,297 presents and unloaded all level resources.
 
 This verifies recording and retirement on the route. The [depth estimate](#estimated-visibility-of-forward-meshes) predicts no surviving vertex-lit fragments in those views. The unchanged scene therefore cannot verify the shader's visible colour.
+
+### Compiled forward bindings
+
+Across all observed plays the two [mesh observers](#forward-mesh-inventory-and-particle-order) reported 852 rows with 1,946 pixel texture slots. These include observations beyond the seven stock and fifteen moving views. The [binding inventory](evidence/2026-12-15-n7-forward-bindings.json) matches every row to one of 15 shader pairs. All slot numbers and counts agree with the corresponding compiled shader layouts. None of the vertex shaders bind a texture.
+
+For each of 24 distinct shader stages the private install had one matching cached Shader Model 5 object. Following the [R4 cache reader](../../ogsr_engine/Layers/xrRenderPC_R4/r4.cpp#L890), the comparison checked the payload CRC after the two header words, then read the binding table with FXC. The recorded source CRC was not recomputed. The comparison checks the available layouts and does not prove which bytecode revision was bound during the R4 run.
+
+| Pixel shader | Bindings that affect implementation |
+| --- | --- |
+| `vert` | One 2D base texture at t0. |
+| `water_regular` | Two sky cubes at t4 and t5. Position, accumulation and the [scene copy](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp#L123) at t1 through t3. The four auxiliary maps at t6 through t9 are all 2D, including the rain input. |
+| `model_env_lq` | The cube at t1 came from two distinct asset names across the observations. |
+| `lmapE` | The cube at t3 uses [the first live environment map](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp#L97). |
+| `3dss_reticle` | The shader calls t5 `s_prev_frame`. The pass actually selects the scope combine texture there and the main scene at t6. The name alone cannot establish history ownership. |
+
+The table describes bindings. A resource can be present without contributing to the sampled output. The dry replay, for example, does not exercise rain ripples.
