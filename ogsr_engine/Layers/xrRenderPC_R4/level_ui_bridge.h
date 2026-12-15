@@ -51,6 +51,7 @@
 #include <vector>
 
 #include <shellapi.h>
+#include "level_interactive.h"
 
 #include "../../Include/level_live.h"
 #include "../../Include/level_ui.h"
@@ -214,6 +215,13 @@ inline void initOnce() {
         fail("level_ui_requires_level_hands");
         return;
     }
+    // Live preview has no selected frames, archive, reference pass or auto-exit.
+    if (level_interactive::enabled()) {
+        Msg("N7INTERACTIVE live input, native UI, unsampled");
+        s.enabled.store(true, std::memory_order_release);
+        s.parsed.store(true, std::memory_order_release);
+        return;
+    }
     if (!sawRef) {
         fail("level_ui_requires_reference");
         return;
@@ -320,7 +328,7 @@ inline void beginFrame(bool menu) {
         fail("nested_ui_begin");
         return;
     }
-    if (!ImmersionReplay::ReferenceActive()) {
+    if (!ImmersionReplay::ReferenceActive() && !level_interactive::enabled()) {
         fail("reference_inactive");
         return;
     }

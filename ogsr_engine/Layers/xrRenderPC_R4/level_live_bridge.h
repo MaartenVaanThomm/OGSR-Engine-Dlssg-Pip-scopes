@@ -2217,7 +2217,7 @@ inline void commit(
         return;
     }
 
-    const int playIdx = ImmersionReplay::PlayFrameIndex();
+    const int playIdx = level_lighting_bridge::renderFrameIndex();
     const uint32_t play = playIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(playIdx);
     if (!level_catalog::instance().active) {
         s.draws.clear();

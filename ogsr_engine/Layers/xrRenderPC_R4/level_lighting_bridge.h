@@ -125,6 +125,7 @@
 #include <vector>
 
 #include <shellapi.h>
+#include "level_interactive.h"
 
 #include "../../Include/level_lighting.h"
 #include "../../Include/level_live.h"
@@ -470,7 +471,7 @@ inline bool beginLightView(uint32_t dev, bool pip, bool nativeSite)
         fail("duplicate_light_view");
         return false;
     }
-    if (!ImmersionReplay::ReferenceActive())
+    if (!ImmersionReplay::ReferenceActive() && !level_interactive::enabled())
     {
         fail("reference_inactive");
         return false;
@@ -529,6 +530,17 @@ inline bool isIdentityProjection(const Fmatrix& m)
         m._41 == 0.0f && m._42 == 0.0f && m._43 == 0.0f && m._44 == 1.0f;
 }
 
+// Only the renderer needs a view identifier. Precache and the initial
+// identity camera keep the existing loading path, with no sun or FX packets.
+inline int renderFrameIndex()
+{
+    if (!level_interactive::enabled())
+        return ImmersionReplay::PlayFrameIndex();
+    if (Device.dwPrecacheFrame || isIdentityProjection(Device.mProject))
+        return -1;
+    return static_cast<int>(Device.dwFrame & 0x7fffffffu);
+}
+
 // Pure-rotation VP tail of the boot case, matching the verifier's numeric
 // check of the LEVELIVE viewProjection words [3,7,11,15].
 inline bool affineVpTail(const float vp[16])
@@ -570,7 +582,7 @@ inline bool prepare(
     s.viewOpen = false;
     s.bootView = false;
     s.viewGen = 0;
-    if (!ImmersionReplay::ReferenceActive())
+    if (!ImmersionReplay::ReferenceActive() && !level_interactive::enabled())
     {
         fail("reference_inactive");
         return false;

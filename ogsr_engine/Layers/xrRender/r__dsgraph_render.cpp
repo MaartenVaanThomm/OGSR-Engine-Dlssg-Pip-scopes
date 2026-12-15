@@ -1964,7 +1964,7 @@ void level_hands_bridge::onMainDynamicEnd(R_dsgraph_structure& dsgraph, bool dra
     // cache entries - is done only to be discarded at prepare.
     if (level_lighting_bridge::fx())
     {
-        const int playIdx = ImmersionReplay::PlayFrameIndex();
+        const int playIdx = level_lighting_bridge::renderFrameIndex();
         if (playIdx >= 0 && level_lighting_bridge::sunArmed(static_cast<u32>(playIdx)))
             level_equipment_bridge::beginMain(Device.dwFrame);
     }
