@@ -22,6 +22,26 @@ For each view, compare the first accumulator with zero and subsequent accumulato
 
 The diagnostic tests the camera point against the first two clip volumes in order, then uses the far cascade. Hardware depth gives the better estimate of volume coverage. Shadow lookup uses the separately reconstructed packed surface, corrected for R4 jitter and shifted by 0.015 along its normal. The projection uses the actual R4 receiver matrix. Apply the comparison offset in texels, use the far border and fade, then check whether an observed contribution would have received zero visibility. This one-sided check cannot detect every false positive, measure the magnitude of the final light or establish shading parity. The 39 selection differences remain visible in the result.
 
+### Native receiver pilot
+
+The [receiver pilot](evidence/2026-12-15-n7-receiver-pilot.json) used the same route and sampling as the M3 positives. Release x64 required splitting the long shader source into adjacent literals. The joined HLSL was byte-identical. The tested header matches `9ddb27ee9`. The only other private change to `6a1371f36` was the post-capture test label. The wallmark switch was off.
+
+All 21 native shadow lookup matrices matched the captured R4 words. The largest absolute difference between a recorded volume matrix and the inverse camera view times the recorded caster transform was below 0.000001. The 21 D24 maps stayed byte-identical to M3. So did all other sampled files except the seven sets of accumulation, scene and display planes. Removing the new receiver rows left all 46,087 level log rows unchanged.
+
+At every 67th foreground pixel and every 31st animated pixel, the CPU check reconstructed the sun and local terms separately. It sampled four neighbouring D24 codes using the recorded projection, comparison offset and border rule. It applied the linearized visibility only to the sun. The comparison used the union of both pixel sets.
+
+| Check | Short replay | Full replay |
+| --- | ---: | ---: |
+| Sampled views | 5 | 7 |
+| Distinct positions checked | 281,243 | 399,269 |
+| Largest absolute RGB error, rounded | 0.000824 | 0.000945 |
+| Positions over 0.001 | 0 | 0 |
+| Accumulation pixels changed from M3 | 10,361,802 | 14,027,478 |
+| Increased accumulation components | 0 | 0 |
+| Game time in seconds | 61.62 | 144.39 |
+
+All 128 files from the short replay matched the corresponding files from the full replay. Each run restored the test install and session settings. This verifies the receiver calculation on the captured native inputs. The earlier caster and volume-selection differences still apply.
+
 ### What the forward pass receives
 
 DeepSeek V4.1 Flash Free (OpenCode) instrumented the native graph before commit. Both private observers preserved all 180 sampled M3 files. The [state and draw inventory](evidence/2026-12-15-n7-forward-inputs.json) compares the second observer against four R4 pass logs. The graph contained 68 priority-one dynamic items. At play 800 one item had zero live particles, leaving 12 draws in that view. With that item excluded, all seven forward totals agree. The sorted list also matches all 102 R4 identities and distance words in order.
