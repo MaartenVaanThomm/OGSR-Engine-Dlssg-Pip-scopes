@@ -361,3 +361,11 @@ The [hardware test](evidence/2026-12-15-n7-emissive-visible.json) used the engin
 The first test compared the direct-light copy with the expected result after emission. The corrected probe retained that copy as an exact clear check and read the final FP16 image separately. The largest error was one half-precision step across both draws. The lamp exceeded 1.0 in lighting and saturated in the RGBA8 bloom mask. The mask stayed within one code of the calculation.
 
 A second submission after fence retirement produced identical bytes with stable cache counts. Main recorded six draws, PiP recorded three and allocated no bloom target. An empty main list cleared bloom to black. The RTX 3090 debug run reported no warnings or discarded messages. This exercises the input to bloom. The filter itself needs a separate comparison.
+
+### Visible water and reflected sky
+
+The [64×64 water probe](evidence/2026-12-15-n7-water-visible.json) used the real water pipeline with synthetic textures on the RTX 3090. The comparison covered all four channels at 992 interior pixels in each of two cases. Maximum errors were 2.0 half-precision steps for deep water underground and 3.8 for shallow water outdoors. The original tolerance was four steps plus 0.0015.
+
+The first fixture reversed the texture upload and read past a single cube face. After those fixes, the largest error near an edge was still 23.1 steps. Rounding projected vertices to the nearest 1/256 pixel before computing interpolation weights reproduced the observed edge values. The test uses this adapter-specific model and an exactly representable clear colour.
+
+At pixel (32, 48), toggling only the underground flag changed red from 0.85791 to 1.36426 with sky reflection enabled. The prediction was 0.85835 and 1.36470 respectively. Screen space reflections contributed zero in this fixture. The above-surface and occluded draws left the target clear. Both depth planes stayed exact. A second submission reproduced all seven readbacks byte for byte with no debug warnings or discarded messages.

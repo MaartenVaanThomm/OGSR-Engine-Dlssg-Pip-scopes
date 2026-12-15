@@ -1,0 +1,65 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "probeAuthor": "DeepSeek V4.1 Flash (OrcaRouter free)",
+  "probeRepairs": "Muse Spark 1.3",
+  "shaderRevision": "9e90090ac",
+  "adapter": "NVIDIA GeForce RTX 3090",
+  "scope": "Isolated WaterPipeline on synthetic inputs. Screen space reflection power is zero. Direct lighting, caustics and height fog are disabled. The sky comparison uses the same geometry, depth, normals and descriptors.",
+  "sourceSHA256": "C45F21A982B293E9EA43A4E4D0946B2E87776D82B6CE8A42DF44FB11A7BBDAE7",
+  "executableSHA256": "1BB5B18428A259BE33AA00A164E5686FF8C7D3784E4FEF5F508E0FA7670256E8",
+  "reportSHA256": "D20B5E9F51950D65AE5E60916A45C6886082BBF1CF2E00D0CBD63FC8F32BA77C",
+  "extent": [
+    64,
+    64
+  ],
+  "format": "RGBA16F",
+  "clear": [
+    0.125,
+    0.25,
+    0.375,
+    1
+  ],
+  "oracle": "Double precision. Round only projected vertex coordinates to the nearest 1/256 pixel for interpolation. This model was inferred from the previous probe on this GPU.",
+  "absoluteTolerance": "4 * halfUlp(expected) + 0.0015",
+  "interior": "All three barycentric weights exceed 0.01",
+  "interiorPixelsPerCase": 992,
+  "channelsPerPixel": 4,
+  "cases": [
+    {
+      "case": "A",
+      "description": "Deep water underground",
+      "maxErrorHalfStepsRounded": 2.0
+    },
+    {
+      "case": "B",
+      "description": "Shallow water with sky",
+      "maxErrorHalfStepsRounded": 3.8
+    }
+  ],
+  "skyComparison": {
+    "pixel": [
+      32,
+      48
+    ],
+    "channel": "red",
+    "on": {
+      "actual": 1.36425781,
+      "predicted": 1.36469785
+    },
+    "off": {
+      "actual": 0.857910156,
+      "predicted": 0.858354489
+    },
+    "minimumDifference": 0.05
+  },
+  "aboveSurfaceClearExact": true,
+  "occludedClearExact": true,
+  "exteriorClearExact": true,
+  "unchangedD32": [
+    1,
+    0.5
+  ],
+  "byteIdenticalRepeatPlanes": 7,
+  "warningsOrWorse": 0,
+  "discardedMessages": 0
+}
