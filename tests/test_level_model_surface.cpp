@@ -106,6 +106,58 @@ bool Valid(Mode mode, bool rehash = true, std::size_t verts = 4) {
 
 } // namespace
 
+// Preview regression coverage by GPT-6.3 Astra (Codex).
+TEST(ModelSurface, InteractiveWorldClassifier) {
+    constexpr auto name = "deffer_base_aref_bump-hq";
+    Mode mode = Mode::Hud;
+    CHECK(!classify(name, false, false, false, mode));
+    CHECK(!level_model_surface::classifyPass(name, false, false, false, false, mode));
+    CHECK(!level_model_surface::classifyPass(name, true, false, false, true, mode));
+    CHECK(!level_model_surface::classifyPass(name, false, true, false, true, mode));
+    CHECK(!level_model_surface::classifyPass(name, false, false, true, true, mode));
+    CHECK(!level_model_surface::classifyPass("deffer_base_aref_bump-hq_x", false, false, false, true, mode));
+    CHECK(mode == Mode::Hud);
+    CHECK(level_model_surface::classifyPass(name, false, false, false, true, mode));
+    CHECK(mode == Mode::ArefFoliage);
+    CHECK(level_model_surface::classifyPass("deffer_base_flat_d", false, false, false, true, mode));
+    CHECK(mode == Mode::FlatDetail);
+    CHECK(level_model_surface::classifyPass("deffer_base_bump-hq", false, false, false, true, mode));
+    CHECK(mode == Mode::Classic);
+}
+
+TEST(ModelSurface, InteractiveFoliageBinding) {
+    Binding b = MakeBinding(Mode::ArefFoliage);
+    CHECK_EQ(stageCount(b.mode), 2u);
+    b.material = 0.15f;
+    b.foliageGloss = 0.2f;
+    b.alphaRef = 0.5f;
+    b.wetness = 0.75f;
+    CHECK(validateBinding(b, false, 4, true));
+    CHECK(!validateBinding(b, true, 4, false));
+    for (float v : {-0.01f, 1.01f, kNaN, kInf}) {
+        Binding bad = b;
+        bad.wetness = v;
+        CHECK(!validateBinding(bad, false, 4, false));
+        bad = b;
+        bad.foliageGloss = v;
+        CHECK(!validateBinding(bad, false, 4, false));
+        bad = b;
+        bad.alphaRef = v;
+        CHECK(!validateBinding(bad, false, 4, false));
+    }
+    b.images[2] = b.images[0];
+    CHECK(!validateBinding(b, false, 4, false));
+    b.images[2].reset();
+    b.images[1].reset();
+    CHECK(!validateBinding(b, false, 4, false));
+    b = MakeBinding(Mode::Bump);
+    b.foliageGloss = 0.25f;
+    CHECK(!validateBinding(b, false, 4, false));
+    b.foliageGloss = 0.f;
+    b.wetness = 0.1f;
+    CHECK(!validateBinding(b, false, 4, false));
+}
+
 TEST(ModelSurface, InteractiveFlatDetail) {
     Binding b = MakeBinding(Mode::FlatDetail);
     CHECK_EQ(stageCount(b.mode), 2u);

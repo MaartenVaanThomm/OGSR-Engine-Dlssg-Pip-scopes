@@ -37,11 +37,15 @@ Expect low frame rates, dark interiors, incomplete lens composition,
 SDR output, missing postprocessing and possible material differences.
 The preview omits the pretransformed stub_notransform_t / stub_default
 screen pass in the world transparency lists. N7SCREEN records each omission.
+Fix 2 renders deffer_base_aref_bump-hq on animated world models.
+N7MODEL marks the first successful binding. Unsupported world-model
+shader passes are omitted and logged as N7MODELSKIP. Their meshes
+may be missing. Replay validation remains strict.
 No support claim for full campaigns, arbitrary saves, HDR output, frame
 generation, device recovery or other levels. If the world goes blank
 or the engine exits, check _appdata_\logs for LEVELIVE error or REJECT.
 Keep copies of logs private until you have removed any personal paths.
 
-Engine source 5cea1a3a7d8609dc94fd3585d389622019635b54
-Engine SHA-256 8c361e7fc507fc8ae11f0e60eb492d99fd3017c15b7183edda88e4ebbcbf7467
+Engine source e7b4ca5e689924d7f2c70002701d795096e7f710
+Engine SHA-256 6934d1d0ca64d208fd6b0836df520f0cb191acdbdf4b5326793f3cdafbbb86f2
 See LICENSE.md in this archive for copyright, conditions and disclaimer.
