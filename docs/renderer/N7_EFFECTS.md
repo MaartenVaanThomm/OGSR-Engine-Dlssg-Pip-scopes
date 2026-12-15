@@ -556,3 +556,24 @@ The review also flagged the inner `cookie_mismatch` diagnostic on an out-of-rang
 The [H2 repeat](evidence/2026-12-15-n7-review-clamp.json) used the unmodified final engine with the same private display label and a separate build changing only the final distortion sample. DeepSeek V4.1 Flash (OpenCode Go) supplied the RGB clamp. The baseline `hb1` and negative `hc1` used identical 265-frame inputs. Every route row matched. Both retired 651 presents. Compared with the full stock route, the short replay matched the first 262 rows through play 251 and diverged at shutdown.
 
 The initial comparison with the full stock capture `ls` found a different additive group order. At main play 251 pixel (1573, 543), green changed from 58 to 59. A new unclamped replay reproduced the negative run's particle receipts. With that order matched all 397 files outside bloom input and scene matched byte for byte, including all five SDR images. Each of the two FP16 boundaries changed at 81,149 components across 66,799 pixels. All ten changed files exactly matched the predicted RGB cap with alpha intact. The four witnesses failed eight comparisons, with display red still 255. This requalifies the old clamp on the final revision.
+
+### Additive sprite over a live highlight
+
+The [H1 paired test](evidence/2026-12-15-n7-review-add.json) uses controlled placement. None of the pixels changed by natural transparency in the seven stock views carried RGB above one before or after blending. The original highlights established preservation on untouched pixels. They could not detect a clamp confined to the transparent draws.
+
+Muse Spark 1.3 added a private test draw after sorted particles and meshes, before the transparent capture. The production vertex and pixel shaders, additive pipeline, geometry depth, later distortion and capture code stayed unchanged. A quad used the normal index buffer, identity view-projection and clip depth 0.5. The first SRV returned white by component mapping and the second read the actual position plane. A red vertex with alpha one gave linear red one after the shader's depth falloff and power function. A one-pixel scissor selected the same coordinate in each view at plays 250 and 251. Blending added one to the existing red with the production ONE/ONE factors. The negative repeated that draw with a red-only MIN operation to cap the **blended** value at one before readback.
+
+The prediction was frozen before either run. The positive matches the prediction. The table shows measured red for both runs. Lit, Transparent, Bloom input and Scene use RGBA16F in linear Rec.709/D65 with pre-exposure 1. Display uses RGBA8 UNORM.
+
+| View and pixel | Case | Lit | Transparent | Bloom input | Scene | Display |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Main (1368, 9) | Add | 1.380859375 | 2.380859375 | 2.380859375 | 2.380859375 | 255 |
+| Main (1368, 9) | Cap | 1.380859375 | 1 | 1 | 1 | 255 |
+| PiP (1245, 265) | Add | 1.05078125 | 2.05078125 | 2.05078125 | 2.05078125 | 255 |
+| PiP (1245, 265) | Cap | 1.05078125 | 1 | 1 | 1 | 255 |
+
+The baseline `hb1`, additive `ha1` and capped `hn1` matched all 265 route rows and the five particle receipts. All three retired 651 presents each. Each comparison covered 407 files. Only 12 changed, each by one red component at the selected pixel. The four additive observations passed exactly. The cap failed all 12 expected comparisons at Transparent, Bloom input and Scene. In both comparisons the other 395 files, including all five SDR images, matched byte for byte.
+
+For reproduction use the private overlay of `567c564de` with the short `n6-wx251.imr` route and `-level_live_frames 80,250,251`. Set `OGSR_HDR75` to `add` for the positive and `cap` for the negative. Use the same binary for both and separate empty output directories. Run [highlights.py](../../tools/renderer_research/level_lighting/HIGHLIGHTS.md) with the positive witness object from the evidence for **both** captures. The plays and both views are mandatory. Compare the raw planes to the unmodified stock output with matching particle order. The private overlay, raw planes and executable stay outside the repository.
+
+This proves range at the natural lighting and controlled blending boundaries. The PiP witness is outside the R4 lens scissor. Native bloom filtering, adaptive exposure, lens-visible highlights and HDR display output remain untested here.
