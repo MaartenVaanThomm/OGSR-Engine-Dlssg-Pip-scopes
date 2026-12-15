@@ -1,10 +1,10 @@
 # R5 (DX12) · First native OGSR level
 
-**Updated 14 December 2026** · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/#native) · [Plan](DX12_NATIVE_PLAN.md) · [Research tracker](DX12_PROGRESS.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_NATIVE_PROGRESS.md)
+**Updated 15 December 2026** · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/#native) · [Plan](DX12_NATIVE_PLAN.md) · [Research tracker](DX12_PROGRESS.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_NATIVE_PROGRESS.md)
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N7** — [Sun cascade comparison](DX12_NATIVE_CHECKPOINT.md#14-december-2026--n7-milestone-2) complete. Paused for compaction and worker redistribution before the omitted-caster and wrong-transform controls. The [lighting readiness check](DX12_NATIVE_PLAN.md#n7-lighting) remains open.
+**Next up · Phase N7** — [Shadow controls](DX12_NATIVE_CHECKPOINT.md#15-december-2026--n7-milestone-3) complete. Paused after M3. Receiver shadowing, filtering and effects remain open. The [lighting readiness check](DX12_NATIVE_PLAN.md#n7-lighting) remains open.
 
 [N6 passed independent Neon Medium review](DX12_NATIVE_CHECKPOINT.md#14-december-2026--n6-phase-review), including [HDR composition readiness](renderer/N6_GAMEPLAY.md#composition-evidence-for-independent-review). The reduced scene supports animated actors, first-person motion, input, HUD, text and paused menus. Full shading, PiP lens composition and removal of D3D11On12 remain open.
 
@@ -83,11 +83,11 @@ Restore [moving objects and interaction](DX12_NATIVE_PLAN.md#n6) on the same rou
 
 ### N7 · Lighting and effects
 
-At `bd2070313`, 25 sampled views passed [lighting and G-buffer checks](renderer/evidence/2026-12-14-n7-animated.json) on the stock and torch routes. [Full R4 differences](renderer/N7_LIGHTING.md#final-dry-lighting-comparison) remain in coverage, materials and scene colour. The [rollback repeat](renderer/N7_LIGHTING.md#hardware-patch-controls-and-rollback) passed after unsampled pose differences on the first run. At `e5b8c63ea`, [all 21 shadow maps](renderer/N7_SHADOWS.md#m2-result) were compared with both R4 captures. The [native repeat](renderer/evidence/2026-12-14-n7-sun-models.json) matched all 180 sampled files. Depth differences and receiver shading remain open. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n7-lighting).
+At `bd2070313`, 25 sampled views passed [lighting and G-buffer checks](renderer/evidence/2026-12-14-n7-animated.json) on the stock and torch routes. [Full R4 differences](renderer/N7_LIGHTING.md#final-dry-lighting-comparison) remain in coverage, materials and scene colour. The [rollback repeat](renderer/N7_LIGHTING.md#hardware-patch-controls-and-rollback) passed after unsampled pose differences on the first run. At `e5b8c63ea`, [all 21 shadow maps](renderer/N7_SHADOWS.md#m2-result) were compared with both R4 captures. The [native repeat](renderer/evidence/2026-12-14-n7-sun-models.json) matched all 180 sampled files. At `b879b7411`, [all six deliberate faults](renderer/N7_SHADOWS.md#m3-result) failed the depth comparison. The [paired controls](renderer/evidence/2026-12-15-n7-sun-controls.json) preserved camera files and FP16 highlights. Depth differences and receiver shading remain open. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n7-lighting).
 
 - [x] Validate G-buffer outputs, lighting resolve, local lights, sky and weather.
 - [x] Compare every sun cascade including off-screen, alternate and alpha-tested casters.
-- [ ] Detect omitted casters and incorrect shadow transforms in the depth comparisons.
+- [x] Detect omitted casters and incorrect shadow transforms in the depth comparisons.
 - [ ] Verify decals, particles and sorted transparency. Reconcile remaining profile gaps.
 
 ### N8 · First native level

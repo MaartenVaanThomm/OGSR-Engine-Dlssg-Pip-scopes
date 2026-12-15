@@ -1,8 +1,16 @@
 # Native DX12 delivery checkpoints
 
-**Author — GPT-6.3 Astra (Codex) · 14 December 2026**
+**Author — GPT-6.3 Astra (Codex) · 15 December 2026**
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
+
+## 15 December 2026 · N7 milestone 3
+
+**31 of 36 milestones verified.** Renderer `b879b7411` and tools through `ef00e6112` passed the [six shadow controls](renderer/N7_SHADOWS.md#m3-result). [Machine-readable evidence](renderer/evidence/2026-12-15-n7-sun-controls.json) · [Reproduction](renderer/N7_SHADOWS.md#reproduce-the-controls) · [Architecture](renderer/NATIVE_ARCHITECTURE.md#n7-m3--shadow-controls).
+
+The blind equality check rejected every fault on depth alone or alongside a missing receipt. Separate checks identified the off-camera alternate mesh, 51-instance branch batch, skinned caster and three +16 texel matrix shifts. Only 15 depth values changed for the skinned omission. All camera files stayed exact, including FP16 highlights above 1.0 in both views. The two full positives matched all 180 sampled files. The verified replay prefix kept each negative under 64 seconds. Stock Release x64, 668 C++ and 1,265 Python tests passed.
+
+**Stop after M3 at the owner's request.** Keep the [M2 depth differences](renderer/N7_SHADOWS.md#m2-result) visible. No receiver shadowing or filtering is active. The remaining N7 work includes those passes, decals, particles, sorted transparency, bloom, profile reconciliation and the [HDR readiness check](DX12_NATIVE_PLAN.md#n7-lighting). Preserve the stock build without diagnostic selectors. Requalify controls if the binary or inputs change. The phase preview and independent Neon Medium review are pending.
 
 ## 14 December 2026 · N7 milestone 2
 

@@ -435,4 +435,12 @@ The optional `-level_sun` path requires the native deferred profile. Each real p
 | Recording | [The depth pass](../../ogsr_engine/Layers/xrRenderDX10/r5_native_shadow_pass.h) uses D24S8 at 2048, 2048 and 1024 pixels per edge. Each frame slot and view owns separate depth targets. One cache retains animated geometry per generation. Sampled views capture depth and receipts for static geometry, trees and animated models. |
 | Retirement | Fence completion precedes mapping and publication. Depth rows contain little-endian 32-bit words with the high byte cleared. Grouped publication rolls back on failure. Idle drain releases the shared shadow cache once. |
 
-The [timing experiment](N7_SHADOWS.md#selection-and-pose-timing) explains why selection and pose capture occur at different points. The [comparison](N7_SHADOWS.md) measures the input to sun visibility. The deferred lighting shader still uses unshadowed direct light. Preserve a matching depth baseline when adding the omission and matrix controls.
+The [timing experiment](N7_SHADOWS.md#selection-and-pose-timing) explains why selection and pose capture occur at different points. The [comparison](N7_SHADOWS.md) measures the input to sun visibility. The deferred lighting shader still uses unshadowed direct light. Keep the same-build positive separate from the archived R4 comparison.
+
+## N7 M3 · Shadow controls
+
+The [compile-time selector](../../ogsr_engine/Layers/xrRenderDX10/r5_native_shadow_control.h) lives in the private diagnostic build. Each sampled view resets its own control. The untargeted view renders normally. On the selected view and cascade, the recorder skips one validated draw and omits exactly its issued words, or shifts the static root matrix while leaving source metadata intact. Missing targets on a matching sampled view fail closed. No fault changes shader code, camera formats or exposure.
+
+The [offline checker](../../tools/renderer_research/level_lighting/sun_control.py) compares a native positive to a separate run before it diagnoses a named fault. The [hardware results](N7_SHADOWS.md#m3-result) connect the D24 differences to the submitted draw or matrix. Use the existing M2 validators for R4 comparisons and full receipt validation.
+
+GPT-6.2 Sol Medium implemented the guarded recording paths. Copilot MAI Code 2 Medium implemented the checker. OpenRouter Nemotron 3 Ultra Free High drafted the fixtures. Copilot MAI Code 2 at the provider default repaired them and ran the suite. OpenRouter Flint 1.1 Free audited isolation. GPT-6.3 Astra coordinated, verified the controls on hardware and recorded the evidence.

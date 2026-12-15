@@ -1,10 +1,10 @@
 # N7 · Sun shadows
 
-**Author — GPT-6.3 Astra (Codex) · 14 December 2026**
+**Author — GPT-6.3 Astra (Codex) · 15 December 2026**
 
 ## Full R4 reference
 
-The [capture record](evidence/2026-12-14-n7-sun-reference.json) covers the dry Cordon route at 2560 × 1440. This is the reference side of M2. The [first native comparison](#static-depth-comparison) covers ordinary and alpha-tested static geometry. The [tree comparison](#tree-depth-comparison) adds wind and alpha-tested branches. The [animated caster diagnostics](#animated-caster-diagnostics) include a failed lifetime check. The [loading experiment](#loading-traversal-and-animated-history) explains the missing crow draws. The [first full comparison](#full-animated-comparison) covers all 21 maps. See the [M2 result](#m2-result) for the corrected timing and repeat. The M3 omission and transform controls remain open.
+The [capture record](evidence/2026-12-14-n7-sun-reference.json) covers the dry Cordon route at 2560 × 1440. This is the reference side of M2. The [first native comparison](#static-depth-comparison) covers ordinary and alpha-tested static geometry. The [tree comparison](#tree-depth-comparison) adds wind and alpha-tested branches. The [animated caster diagnostics](#animated-caster-diagnostics) include a failed lifetime check. The [loading experiment](#loading-traversal-and-animated-history) explains the missing crow draws. The [first full comparison](#full-animated-comparison) covers all 21 maps. See the [M2 result](#m2-result) for the corrected timing and repeat. The [M3 controls](#m3-result) detect omitted casters and incorrect GPU transforms.
 
 Muse Spark 1.3 added a private observer to `render_sun::accumulate_cascade` on top of `bd2070313`. After each submitted list and before context release, the immediate context copied the rendered sun depth texture and recorded the fitted culling matrix and the matrix used for drawing. An unrendered cascade produced an error. The observer never issued copies from a shadow worker. The recorded context 9 is the immediate context. The shadow list contexts at play 250 were 1 through 6.
 
@@ -296,3 +296,59 @@ if ($LASTEXITCODE) { throw 'Depth comparison failed' }
 ```
 
 The inventory checks use the R4 device frame mapped from play 250. They cover six ordered lists. The depth check uses the native route, validates the matrix words and compares all 21 planes. Inspect the reported counts even when the process exits successfully. Keep the two reference captures, the positive native run and their hashes together. Reuse a positive only after verifying the build, inputs, settings, route, view order and plane hashes.
+
+## M3 result
+
+**The depth comparison rejected six real GPU faults at play 250.** Each run changed one map. A separate check identified the intended fault from the depth samples and issued draws. The [measurement record](evidence/2026-12-15-n7-sun-controls.json) includes the draw keys, depth witnesses, per-file hashes, route checks and timings.
+
+### Omitted casters
+
+Each omission skipped one indexed draw at submission. The selected stream and all later ordinals stayed intact. The issued list lost precisely the skipped record and the other 17 lists stayed identical. Every changed depth became farther from the light.
+
+| Control selector | Omitted draw | Changed texels | Became clear | Previously exact against both R4 captures |
+| --- | --- | ---: | ---: | ---: |
+| `static:pip:0:30` | Visual 2875, off-camera alternate mesh | 197,635 | 80,347 | 197,634 |
+| `model:main:1:815` | Object 7561, child 0, 60-bone palette | 15 | 0 | 15 |
+| `tree:main:2:1549` | Visual 10756, 51 alpha-tested branch instances | 149,768 | 0 | 140,892 |
+
+The [M2 centroid candidate](#off-screen-caster-selection) at PiP (1884, 1186) changed from 13,861,866 on both renderers to clear (16,777,215). This establishes that the selected alternate draw supplied the winning depth. Removing the skinned draw exposed other geometry at all 15 texels. A coverage-only comparison would miss that fault.
+
+### Incorrect shadow transforms
+
+Three independent launches shifted the bound static transform right by 16 texels. All CPU matrix words and issued records stayed unchanged. The blind check rejected the depth changes alone. For an independent measurement, compare changed, nonclear candidate pixels to baseline pixels at 65 horizontal offsets from −32 through +32. Use the same interior for every candidate, excluding 32 columns at either side and the outer rows. The strongest match was +16 on all three maps.
+
+| Control selector | Changed | Nearer | Farther | Exact matches at +16 | Best other offset count |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `matrix:main:0:0` | 1,486,787 | 70,138 | 1,416,649 | 1,265,981 | 698 |
+| `matrix:pip:1:0` | 1,259,110 | 97,213 | 1,161,897 | 994,455 | 49 |
+| `matrix:pip:2:0` | 276,712 | 38,526 | 238,186 | 180,090 | 1 |
+
+### Isolation and precision
+
+The two full positives matched on 180 files, 6,453 sun summaries and all 1,911 route rows. The first also matched the M2 positive on all 180 files. All eight comparison reports against the archived R4 pair reproduced byte for byte. The [M2 residuals](#m2-result) remain, including 51,117 jointly covered texels differing by more than four codes. The M3 equality check compares same-build native runs exactly. It does not use a four-code tolerance.
+
+The shortened positive matched the full run through play 251 on 262 route rows, 1,131 sun summaries and all 128 shared files. Each negative matched that positive on 265 route rows and 1,149 sun summaries through exit. Only the target D24 plane and, for omissions, one receipt changed. All 68 camera files stayed identical in each run, including FP16 accumulation and scene colour. At play 250 the main sky red channel at (1368, 9) retained 1.380859375, and PiP foreground red at (1245, 265) retained 1.05078125. Both displayed as SDR code 255. This preserves measurable headroom. The receiver still uses unshadowed direct light. The [N7 lighting check](../DX12_NATIVE_PLAN.md#n7-lighting) still needs bloom, transparent composition and a deliberate clamp control.
+
+All nine runs passed startup, label, session restoration and wind lifetime checks. Each full run retired 2,297 presents and each short run retired 651. D3D11On12 remained loaded on the hybrid path. The full positives took 146.93 and 151.76 seconds. The short positive took 64.94 seconds, and all six fault runs together took 368.53 seconds. Lock waits are separate. The stock Release x64 build without the private label and control define passed, as did 668 stock C++ and 1,265 Python tests.
+
+### Reproduce the controls
+
+Use renderer `b879b7411` and tools through `ef00e6112` on `dx12-native-level`. Enable `OGSR_N7_SHADOW_CONTROLS` only for the private labeled Release build of `r5_device.cpp`. The stock build excludes the selector. Keep the M2 Cordon inputs and launch flags, including `-level_sun`, 2560 × 1440, independent cascades and the wind profile. Use the [shared test lock](../DX12_NATIVE_PLAN.md#t3-test-mutex) separately for each launch. Give every run a fresh dump root.
+
+1. Unset `OGSR_N7_SHADOW_CONTROL` for the full-route positive. Repeat the [M2 comparisons](#reproduce-the-comparison) against both archived references.
+2. With the variable still unset, validate the prefix on the same binary. Use the stock replay through `action wpn_zoom down`, followed by `wait 1320`, `marker seg_end`, `action wpn_zoom up`, `wait 20`, and `quit` on individual lines. Use LF including the final newline. The replay SHA-256 is `4856f1784949fb1b368e2f15eafb7d50e3203cee655f17d180b9c7d72fcc1f0d`. Sample 80, 250 and 251. If the prefix differs through the last sample, run the full route for the controls.
+3. Set the environment variable to one selector from the tables per process. The renderer applies it only at sampled play 250. For the matrix runs the final zero is a placeholder. Static draws add `32 / edge` to row-major transform word 12 at b0 binding. Trees and models retain their transforms. Both views render every time.
+4. Use the [paired checker](../../tools/renderer_research/level_lighting/SUN_CONTROL.md) below for each capture. Inspect the named depth failure even if the receipt also failed. Compare every other sampled file independently. Unset the variable and repeat the full route for the final positive.
+
+```powershell
+$check = 'tools/renderer_research/level_lighting/sun_control.py'
+$pair = @('--baseline', $prefixPositive, '--dump', $negative)
+py -3.11 -B $check @pair --output "$out/blind.json"
+if ($LASTEXITCODE -ne 1) { throw 'Expected a rejected control' }
+$blind = Get-Content "$out/blind.json" -Raw | ConvertFrom-Json
+if ($blind.failures.code -notcontains 'depth_changed') { throw 'Missing depth evidence' }
+py -3.11 -B $check @pair --expect $selector --output "$out/diagnosis.json"
+if ($LASTEXITCODE) { throw 'Control did not match the intended fault' }
+py -3.11 -B $check --baseline $fullPositive --dump $repeat --output "$out/repeat.json"
+if ($LASTEXITCODE) { throw 'Full positive repeat differed at play 250' }
+```
