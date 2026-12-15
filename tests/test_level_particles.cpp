@@ -1,6 +1,7 @@
 #include "mini_test.h"
 
 #include "../ogsr_engine/Include/level_particles.h"
+#include "../ogsr_engine/Include/level_preview.h"
 #include "../ogsr_engine/Include/level_model_assets.h"
 #include "../ogsr_engine/Include/level_texture.h"
 
@@ -114,6 +115,37 @@ Stream MakeStream(const std::vector<Draw>& draws, bool active = true, uint32_t g
     s.fogPlane[3] = 100.0f;
     s.draws = draws;
     return s;
+}
+
+// N7 interactive preview policy tests by GPT-6.3 Astra (Codex).
+TEST(LevelParticles, UnsupportedDrawPolicy) {
+    using namespace level_preview;
+    for (auto issue : {Issue::Shader, Issue::Projection, Issue::RenderState, Issue::PassLayout}) {
+        CHECK(canOmit(true, issue));
+        CHECK(!canOmit(false, issue));
+    }
+    CHECK(!canOmit(true, static_cast<Issue>(99)));
+    Reports reports{};
+    for (unsigned int i = 1; i <= 1024; ++i) {
+        const auto n = reports.sample("particle", "particle_hud_unsupported", "-", "-");
+        CHECK_EQ(n, (i & (i - 1u)) == 0 ? i : 0u);
+    }
+}
+
+TEST(LevelParticles, ProjectionGapPreservesAdjacentWorldDraws) {
+    auto img = std::make_shared<const Image>(MakeTinyImage("particles\\gap"));
+    Stream stream = MakeStream({});
+    for (uint32_t ordinal = 0; ordinal < 3; ++ordinal) {
+        if (ordinal == 1 && level_preview::canOmit(true, level_preview::Issue::Projection))
+            continue;
+        stream.draws.push_back(MakeDraw(Phase::Additive, Blend::Add, ordinal, img, 1));
+    }
+    CHECK(validate(stream, true));
+    CHECK_EQ(stream.draws.size(), 2u);
+    CHECK_EQ(stream.draws.front().ordinal, 0u);
+    CHECK_EQ(stream.draws.back().ordinal, 2u);
+    stream.draws.back().ordinal = 0;
+    CHECK(!validate(stream, true));
 }
 
 TEST(LevelParticles, LayoutAndConstants) {
