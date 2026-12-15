@@ -227,6 +227,19 @@ std::shared_ptr<const level_model_surface::Image> MakeCookie()
     return img;
 }
 
+std::shared_ptr<const level_model_surface::Image> MakeCookie2()
+{
+    auto img = std::make_shared<level_model_surface::Image>();
+    img->name = "lights\\spotcookie2";
+    img->width = 4;
+    img->height = 4;
+    img->levels = 1;
+    img->format = level_texture::Format::RGBA8;
+    img->bytes.assign(64, 0xCD);
+    img->hash = level_model_surface::hashBytes(img->bytes.data(), img->bytes.size());
+    return img;
+}
+
 Stream BaseLighting()
 {
     Stream s{};
@@ -393,6 +406,16 @@ TEST(LevelLocal, InactiveInvalid)
         local.cookie = MakeCookie();
         CHECK(!Valid(local, s, cat));
     }
+    {
+        level_local::Stream local{};
+        local.cookie2 = MakeCookie2();
+        CHECK(!Valid(local, s, cat));
+    }
+    {
+        level_local::Stream local{};
+        local.cookie2Mask = 1u;
+        CHECK(!Valid(local, s, cat));
+    }
 }
 
 TEST(LevelLocal, ActiveEmptyValid)
@@ -430,6 +453,8 @@ TEST(LevelLocal, ViewTrailing)
     CHECK_EQ(v.local.generation, 0u);
     CHECK(v.local.volumes.empty());
     CHECK(v.local.cookie == nullptr);
+    CHECK(v.local.cookie2 == nullptr);
+    CHECK_EQ(v.local.cookie2Mask, 0u);
     Stream off{};
     CHECK(level_local::validate(v.local, off, cat, 1, true));
 }
@@ -845,6 +870,180 @@ TEST(LevelLocal, NativeCatalog)
         local.generation = empty.generation;
         CHECK(Valid(local, empty, ready));
         CHECK(!Valid(local, empty, plain));
+    }
+}
+
+TEST(LevelLocal, TwoCookiesValid)
+{
+    level_catalog::Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream s = BaseLighting();
+    s.lights.push_back(Spot(5.0f, -3.0f, 20.0f));
+    s.lights.push_back(Spot(6.0f, -2.0f, 21.0f));
+    s.lights.push_back(PointTail());
+    level_local::Stream local = ActiveStream(s, {1.047f, 1.047f}, 1024);
+    local.cookie = MakeCookie();
+    local.cookie2 = MakeCookie2();
+    local.cookie2Mask = 2u;
+    CHECK(Valid(local, s, cat));
+    CHECK(Valid(local, s, cat, false));
+}
+
+TEST(LevelLocal, TwoCookiesReuse)
+{
+    level_catalog::Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream s = BaseLighting();
+    s.lights.push_back(Spot(5.0f, -3.0f, 20.0f));
+    s.lights.push_back(Spot(6.0f, -2.0f, 21.0f));
+    s.lights.push_back(Spot(7.0f, -1.0f, 22.0f));
+    s.lights.push_back(PointTail());
+    // A,B,A reuse: only the B volume carries the mask bit.
+    level_local::Stream local = ActiveStream(s, {1.047f, 1.047f, 1.047f}, 1024);
+    local.cookie = MakeCookie();
+    local.cookie2 = MakeCookie2();
+    local.cookie2Mask = 2u;
+    CHECK(Valid(local, s, cat));
+}
+
+TEST(LevelLocal, TwoCookiesMixedPrefix)
+{
+    level_catalog::Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream s = BaseLighting();
+    s.lights.push_back(Omni(-4.0f, 2.0f, 18.0f));
+    s.lights.push_back(Spot(5.0f, -3.0f, 20.0f));
+    s.lights.push_back(Spot(6.0f, -2.0f, 21.0f));
+    s.lights.push_back(PointTail());
+    level_local::Stream local = ActiveStream(s, {2.0f, 1.047f, 1.047f}, 1024);
+    local.cookie = MakeCookie();
+    local.cookie2 = MakeCookie2();
+    local.cookie2Mask = 4u;
+    CHECK(Valid(local, s, cat));
+    // A mask bit on the OmniFace volume fails.
+    {
+        level_local::Stream bad = local;
+        bad.cookie2Mask = 1u;
+        CHECK(!Valid(bad, s, cat));
+    }
+    // A mask bit on the first Spot fails.
+    {
+        level_local::Stream bad = local;
+        bad.cookie2Mask = 2u;
+        CHECK(!Valid(bad, s, cat));
+    }
+}
+
+TEST(LevelLocal, TwoCookiesMalformed)
+{
+    level_catalog::Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream s = BaseLighting();
+    s.lights.push_back(Spot(5.0f, -3.0f, 20.0f));
+    s.lights.push_back(Spot(6.0f, -2.0f, 21.0f));
+    s.lights.push_back(PointTail());
+    level_local::Stream good = ActiveStream(s, {1.047f, 1.047f}, 1024);
+    good.cookie = MakeCookie();
+    good.cookie2 = MakeCookie2();
+    good.cookie2Mask = 2u;
+    CHECK(Valid(good, s, cat));
+    // Mask without cookie2 fails.
+    {
+        level_local::Stream bad = good;
+        bad.cookie2 = nullptr;
+        CHECK(!Valid(bad, s, cat));
+    }
+    // Zero mask with cookie2 fails.
+    {
+        level_local::Stream bad = good;
+        bad.cookie2Mask = 0u;
+        CHECK(!Valid(bad, s, cat));
+    }
+    // Same identity fails.
+    {
+        level_local::Stream bad = good;
+        bad.cookie2 = bad.cookie;
+        CHECK(!Valid(bad, s, cat));
+    }
+    // Same hash with distinct identity fails.
+    {
+        level_local::Stream bad = good;
+        auto twin = std::make_shared<level_model_surface::Image>(*bad.cookie);
+        twin->name = "lights\\other";
+        bad.cookie2 = twin;
+        CHECK(bad.cookie2 != bad.cookie);
+        CHECK_EQ(bad.cookie2->hash, bad.cookie->hash);
+        CHECK(!Valid(bad, s, cat));
+    }
+    // Invalid cookie2 image fails (bad payload and zero hash).
+    {
+        level_local::Stream bad = good;
+        auto broken = std::make_shared<level_model_surface::Image>(*bad.cookie2);
+        broken->bytes.push_back(0x00);
+        bad.cookie2 = broken;
+        CHECK(!Valid(bad, s, cat));
+    }
+    {
+        level_local::Stream bad = good;
+        auto broken = std::make_shared<level_model_surface::Image>(*bad.cookie2);
+        broken->hash = 0;
+        bad.cookie2 = broken;
+        CHECK(!Valid(bad, s, cat));
+    }
+    // Out-of-range bit fails (bit 2 past the 2-volume prefix).
+    {
+        level_local::Stream bad = good;
+        bad.cookie2Mask = 4u;
+        CHECK(!Valid(bad, s, cat));
+    }
+    // Single Spot prefix cannot carry cookie2.
+    {
+        Stream one = BaseLighting();
+        one.lights.push_back(Spot(5.0f, -3.0f, 20.0f));
+        one.lights.push_back(PointTail());
+        level_local::Stream bad = ActiveStream(one, {1.047f}, 1024);
+        bad.cookie = MakeCookie();
+        bad.cookie2 = MakeCookie2();
+        bad.cookie2Mask = 0u;
+        CHECK(!Valid(bad, one, cat));
+    }
+    // OmniFace-only prefix cannot carry cookie2 or mask.
+    {
+        Stream omni = BaseLighting();
+        omni.lights.push_back(Omni(-4.0f, 2.0f, 18.0f));
+        level_local::Stream bad = ActiveStream(omni, {2.0f}, 1024);
+        bad.cookie2 = MakeCookie2();
+        bad.cookie2Mask = 0u;
+        CHECK(!Valid(bad, omni, cat));
+    }
+}
+
+TEST(LevelLocal, TwoCookiesBit63)
+{
+    level_catalog::Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream many = BaseLighting();
+    for (int i = 0; i < 64; ++i)
+        many.lights.push_back(Spot(1.0f + static_cast<float>(i), -3.0f, 20.0f));
+    std::vector<float> cones(64, 1.047f);
+    level_local::Stream local = ActiveStream(many, cones, 1024);
+    local.cookie = MakeCookie();
+    local.cookie2 = MakeCookie2();
+    local.cookie2Mask = (1ULL << 63);
+    CHECK(Valid(local, many, cat));
+    CHECK(Valid(local, many, cat, false));
+    // First-Spot bit still fails on a full 64-wide prefix.
+    {
+        level_local::Stream bad = local;
+        bad.cookie2Mask = 1u;
+        CHECK(!Valid(bad, many, cat));
+    }
+    // No shift by 64: setting bit 63 is the highest legal bit and the
+    // validator probes it with a right shift, never (1ULL << 64).
+    {
+        level_local::Stream bad = local;
+        bad.cookie2Mask = (1ULL << 63) | 1u;
+        CHECK(!Valid(bad, many, cat));
     }
 }
 

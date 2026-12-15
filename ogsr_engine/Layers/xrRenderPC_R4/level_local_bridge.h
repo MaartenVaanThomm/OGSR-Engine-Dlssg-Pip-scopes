@@ -37,8 +37,9 @@
 // 0 $user$smap_lights, 1 $user$position, 2 $user$albedo (omni) or the actual
 // spot cookie (Spot) with 3 $user$albedo, and no other pixel stage. The
 // cookie resolves through the shared model image cache with no file name
-// pins: exactly one distinct resolved 2D image per view when any shadowed
-// Spot exists, none when the prefix holds OmniFace only.
+// pins: at most two distinct resolved 2D images per view when shadowed
+// Spots exist (cookie then cookie2 with its mask bit per volume), none
+// when the prefix holds OmniFace only.
 //
 // All candidates are retained, including empty graphs (a graph with no
 // statics/trees/models simply shades nothing in R4). Counts are capped
@@ -47,7 +48,8 @@
 // level_local::validate(..., false).
 //
 // Sampled views log one LEVELLOCAL row after the meadow rows (dev, play,
-// main|pip, volume count, cookie hash16 with 0 as sixteen zeroes), then one
+// main|pip, volume count, cookie hash16 with 0 as sixteen zeroes, plus for
+// two-cookie views only cookie2 hash16 and mask hex16), then one
 // LEVELLOCALVOL row per volume (dev, play, view, ordinal, edge, statics,
 // tree batches, tree instances, models, then the 16 transform words as
 // lowercase hex8) and two LEVELLOCALMAT rows per volume (dev, play, view,
@@ -249,8 +251,11 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
     else
     {
         // The actual spot cookie by its bound name, resolved through the
-        // shared model image cache with no file name pins. One distinct
-        // image identity per view: every Spot must resolve to the same one.
+        // shared model image cache with no file name pins. At most two
+        // distinct image identities per view: the first Spot keeps cookie,
+        // the first new distinct Spot takes cookie2 (mask bit idx set),
+        // later Spots reuse either by resolved identity, a third distinct
+        // image fails closed.
         if (std::strcmp(got[3], r2_RT_albedo) != 0)
             return reject("stage3_name", got[3]);
         std::shared_ptr<const level_model_surface::Image> image = level_model_images::resolve(got[2]);
@@ -258,9 +263,17 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
             return reject("cookie_missing", got[2]);
         if (!level_model_surface::validateImage(*image, false))
             return reject("cookie_invalid", got[2]);
+        if (idx >= level_local::kMaxVolumes)
+            return reject("cookie_mismatch", got[2]);
         if (stream.cookie == nullptr)
             stream.cookie = image;
-        else if (stream.cookie != image)
+        else if (stream.cookie == image) {
+        } else if (stream.cookie2 == nullptr) {
+            stream.cookie2 = image;
+            stream.cookie2Mask |= (1ULL << idx);
+        } else if (stream.cookie2 == image) {
+            stream.cookie2Mask |= (1ULL << idx);
+        } else
             return reject("cookie_mismatch", got[2]);
     }
 

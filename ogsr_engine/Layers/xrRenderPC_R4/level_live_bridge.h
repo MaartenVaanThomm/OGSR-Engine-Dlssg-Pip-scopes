@@ -2082,13 +2082,15 @@ inline void logSunAccepted(
     }
     // N7 M4 local lights (D): one sampled-only LEVELLOCAL row after this
     // view's meadow rows - dev, play, main|pip, volume count and the shared
-    // cookie hash as lowercase hex16 (sixteen zeroes when none) - followed by
+    // cookie hash as lowercase hex16 (sixteen zeroes when none), plus for a
+    // two-cookie view only the cookie2 hash hex16 and the mask hex16 - followed by
     // one LEVELLOCALVOL row per volume (dev, play, view, ordinal, edge,
     // statics, tree batches, tree instances, models, then the 16 transform
     // words as lowercase hex8) and two LEVELLOCALMAT rows per volume
     // (dev, play, view, ordinal, shadow then 16 words, then a second row
     // dev, play, view, ordinal, lmap then 16 words, all lowercase hex8).
-    // All words are exact memcpy with no prefixes. Without the fx arm the
+    // Single- and zero-cookie views keep the exact 6-token row. All words
+    // are exact memcpy with no prefixes. Without the fx arm the
     // stream stays inactive and no row appears; every other grammar is
     // unchanged.
     // Local rows by Muse Spark 1.3 (Meta, T3 Code).
@@ -2105,6 +2107,12 @@ inline void logSunAccepted(
         level_live::appendU32(localLine, static_cast<uint32_t>(local.volumes.size()));
         localLine.push_back(' ');
         level_live::appendDigest(localLine, local.cookie ? local.cookie->hash : 0u);
+        if (local.cookie2 != nullptr) {
+            localLine.push_back(' ');
+            level_live::appendDigest(localLine, local.cookie2->hash);
+            localLine.push_back(' ');
+            level_live::appendDigest(localLine, local.cookie2Mask);
+        }
         Msg("%s", localLine.c_str());
         const char* localView = pip ? "pip" : "main";
         char hex[9];
