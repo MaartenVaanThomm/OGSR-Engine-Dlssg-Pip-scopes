@@ -47,18 +47,21 @@
 // shared level_model_images cache with validateImage(*base, false) - no
 // per-draw rehash; Environment takes its stage-1 cube through the shared
 // level_reflection_images cache with level_reflection::validate(*cube,
-// false). Environment and Diffuse carry the real pROS read-only words
-// 0.75*get_hemi()/0.75*get_sun() exactly like r4.h::apply_object (never
-// update/update_smooth, never touching the simulation); every other family
-// carries exact zero. The stream carries the live
+// false). Environment and Diffuse mirror the real apply_object CPU work:
+// renderable_ROS() (lazy creation when allowed), update_smooth(owner) on
+// the main pass only, then the real pROS words 0.75*get_hemi()/
+// 0.75*get_sun(); every other family carries exact zero. The stream carries
+// the live
 // shader_exports.get_pda_params().x word (the m_affects binder value), the
 // same word the emissive stream carries. Lightmap carries no model payload:
 // the wallmark proof (live binding, catalog entry, live visual identity,
 // null owner, identity transform) plus level_wallmark::select with the outer
 // ordinal/visual/distance2/lod, t0 as the level base image, t1 as the hemi
 // image and t2 as the lightmap image (each resolved through the shared gloss
-// loader name map with no append) and t3 exactly $user$env_s0. No simulation
-// update, no GPU call and no state mutation occur here. Every failure emits
+// loader name map with no append) and t3 exactly $user$env_s0. The only
+// CPU work beyond passive reads is the apply_object-mirror update_smooth on
+// accepted sorted Environment/Diffuse draws on the main pass; no GPU call
+// and no other state mutation occur here. Every failure emits
 // one bounded LEVELTRANSREJECT row plus the run poison through
 // level_live_bridge::fail; nothing throws out of the harvest.
 //
@@ -433,16 +436,17 @@ inline bool trySkipPda(const SPass* pass, dxRender_Visual* visual, const char* v
 // matrix and the live viewProjection; the stage-0 base image resolves
 // through the shared model image cache and the Environment stage-1 cube
 // through the shared reflection cache, both validated without a per-draw
-// rehash. Environment and Diffuse carry the real read-only pROS words
-// 0.75*get_hemi()/0.75*get_sun() exactly like r4.h::apply_object - never
-// update/update_smooth, never touching the simulation. The item template
+// rehash. Environment and Diffuse mirror the real apply_object CPU work
+// (renderable_ROS() lazy creation, update_smooth(owner) on the main pass
+// only, then the real pROS words 0.75*get_hemi()/0.75*get_sun()). The item
+// template
 // covers both _MatrixItemS (sorted) and _MatrixItem (distort): same leading
 // fields, no inheritance.
 template <typename Item, typename Reject>
 inline bool considerModelDraw(level_transparent::Draw& draw, const Item& item, const SPass* pass,
     const Fmatrix& liveVp, uint32_t ordinal, float lod, float distance2,
     level_transparent::Family family, uint32_t influences,
-    const char* vsn, const char* psn, Reject&& reject)
+    const char* vsn, const char* psn, bool mainPass, Reject&& reject)
 {
     const uint32_t object = level_shadow_bridge::detail::shadowObjectId(item.pObject);
     level_shadow_model::Draw geometry{};
@@ -491,12 +495,21 @@ inline bool considerModelDraw(level_transparent::Draw& draw, const Item& item, c
     if (family == level_transparent::Family::Environment || family == level_transparent::Family::Diffuse)
     {
         IRenderable* owner = item.pObject;
-        // Direct pROS read like the render layer's own LightTrack users: the
-        // renderable_ROS() accessor can allocate/mutate, so it stays unused.
-        IRender_ObjectSpecific* ros = (owner != nullptr) ? owner->renderable.pROS : nullptr;
-        CROS_impl* track = (ros != nullptr) ? smart_cast<CROS_impl*>(ros) : nullptr;
+        if (owner == nullptr)
+            return reject(vsn, psn, "ros_owner_missing");
+        // Mirror R4 render_item::apply_object (r__dsgraph_render.cpp:1109,
+        // r4.h:237-259): renderable_ROS() performs the lazy creation when
+        // allowed (IRenderable.cpp:24), then update_smooth(owner) runs on
+        // the main pass only; 0.75*get_hemi()/0.75*get_sun() unchanged.
+        // update_smooth is itself once/device-frame guarded (LightTrack.cpp).
+        IRender_ObjectSpecific* ros = owner->renderable_ROS();
+        if (ros == nullptr)
+            return reject(vsn, psn, owner->renderable.pROS_Allowed ? "ros_missing" : "ros_forbidden");
+        CROS_impl* track = smart_cast<CROS_impl*>(ros);
         if (track == nullptr)
-            return reject(vsn, psn, "ros_missing");
+            return reject(vsn, psn, "ros_type");
+        if (mainPass)
+            track->update_smooth(owner);
         hemi = 0.75f * track->get_hemi();
         sun = 0.75f * track->get_sun();
         if (!std::isfinite(hemi) || !std::isfinite(sun))
@@ -620,7 +633,7 @@ inline bool considerLightmapDraw(level_transparent::Draw& draw, const R_dsgraph:
 // them); the ordinal gap stays. Scope never joins the sorted list.
 inline void considerSortedNode(level_transparent::Stream& stream, float key,
     const R_dsgraph::_MatrixItemS& item, const Fmatrix& liveVp,
-    uint32_t ordinal, uint32_t dev, uint32_t play, bool pip)
+    uint32_t ordinal, uint32_t dev, uint32_t play, bool pip, bool mainPass)
 {
     if (level_live_bridge::state().failed)
         return;
@@ -712,7 +725,7 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
             return;
     }
     else if (!considerModelDraw(draw, item, pass, liveVp, ordinal, calcLOD(key), key,
-            family, influences, vsn, psn, reject))
+            family, influences, vsn, psn, mainPass, reject))
     {
         return;
     }
@@ -725,7 +738,7 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
 // Only Glass joins the distort list.
 inline void considerDistortItem(level_transparent::Stream& stream, const SPass* pass,
     const R_dsgraph::_MatrixItem& item, const Fmatrix& liveVp,
-    uint32_t ordinal, uint32_t dev, uint32_t play, bool pip)
+    uint32_t ordinal, uint32_t dev, uint32_t play, bool pip, bool mainPass)
 {
     if (level_live_bridge::state().failed)
         return;
@@ -798,7 +811,7 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
     }
     level_transparent::Draw draw{};
     if (!considerModelDraw(draw, item, pass, liveVp, ordinal, calcLOD(item.ssa), 0.f,
-            family, influences, vsn, psn, reject))
+            family, influences, vsn, psn, mainPass, reject))
         return;
     stream.distort.push_back(std::move(draw));
 }
@@ -861,6 +874,10 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     static_assert(sizeof(liveVp) == sizeof(Device.mFullTransform), "live VP must copy the full camera matrix");
     std::memcpy(&liveVp, &Device.mFullTransform, sizeof(liveVp));
 
+    // Actual phase from the dsgraph, the same source render_item reads for
+    // apply_object's main_pass: update_smooth runs on PHASE_NORMAL only.
+    const bool mainPass = (dsgraph.phase == CRender::PHASE_NORMAL);
+
     try
     {
         std::vector<const R_dsgraph::mapSorted_T::value_type*> stack;
@@ -890,7 +907,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
             }
             current = stack.back();
             stack.pop_back();
-            considerSortedNode(out.transparent, current->first, current->second, liveVp, ordinal, dev, play, pip);
+            considerSortedNode(out.transparent, current->first, current->second, liveVp, ordinal, dev, play, pip, mainPass);
             ++ordinal;
             current = current->left;
         }
@@ -913,7 +930,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
                     failRow("distort_traverse_limit");
                     return;
                 }
-                considerDistortItem(out.transparent, group.first, item, liveVp, ordinal, dev, play, pip);
+                considerDistortItem(out.transparent, group.first, item, liveVp, ordinal, dev, play, pip, mainPass);
                 ++ordinal;
             }
         }
