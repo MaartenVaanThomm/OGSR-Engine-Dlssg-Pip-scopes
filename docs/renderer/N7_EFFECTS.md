@@ -233,3 +233,23 @@ This is an empirical check on the capture adapter at 2560 × 1440. It does not u
 The [legacy build](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_bloom.cpp#L22) supplies a separate luminance chain. The observer did not record its previous exposure texture. To check the sampling footprint, fit one exposure per main view on the even squares of a checkerboard and evaluate only the odd squares.
 
 Across 163,840 held-out pixels, RGB and alpha were within one byte code of R4. Of those pixels, 11,686 differed in at least one RGB channel. Adding half an output pixel to the footprint and fitting exposure again left 69,388 pixels with RGB errors above one code. The [per-view estimates](evidence/2026-12-15-n7-bloom-filter.json) are diagnostic only. Adaptation history still needs independent verification.
+
+### Forward mesh inventory and particle order
+
+DeepSeek V4.1 Flash (OpenCode Go) added a private, read-only observer after the particle harvest. The [mesh inventory](evidence/2026-12-15-n7-forward-meshes.json) separates observations at every requested play from the views with paired draw receipts. Both the 1,911-frame stock replay and the 2,561-frame moving replay matched their earlier routes. All 2,297 and 2,947 presents retired respectively. Both unloads reached zero resident level resources.
+
+| CPU candidates in sampled views | Stock, 7 views | Moving, 15 views |
+| --- | ---: | ---: |
+| Priority-one static | 54 | 131 |
+| Sorted meshes | 62 | 159 |
+| Distortion meshes | 7 | 17 |
+| Emissive, one traversal | 25 | 85 |
+| Total | 148 | 392 |
+
+On the stock route the 54 static entries split into 40 vertex-lit surfaces and 14 water surfaces. Merging the sorted meshes with 40 sprites and the distortion meshes with 12 sprites accounted for every ordinal in the two corresponding R4 lists. Both R4 emissive traversals matched the per-view counts. These checks cover CPU selection and range availability. Submission, shader output and per-draw correspondence to R4 still need verification.
+
+Both routes used the same two 32-byte level layouts. The first carries colour at byte 24 and base UV at byte 28. The second carries base UV at byte 24 and lightmap UV at byte 28. The animated candidates comprise rigid and single-influence meshes. Their selected ranges fit the retained vertex and index arrays. The additional observations on the moving route introduced no new shader or layout family.
+
+On the stock route, 205 of 227 files matched the preceding native build. Six particle receipts changed additive group order. Within each group the draw order and inputs matched, and all sorted and distortion records matched. The first pixel differences appeared at transparency. Across seven views, 167 transparent pixels and 177 pixels in each of bloom input and scene differed by at most 0.000244140625. Display differed by one green code at one main-view pixel on play 251. Both orders passed the distortion calculation. This comparison does not isolate the cause of the group permutation.
+
+The moving run issued 281 sprite draws, including 26 distortion draws. The independently predicted distortion result matched all four components at every sampled pixel. The mask changed 2,653 scene pixels, none over the first-person model or arms. The earlier moving control predates distortion, so its 476 files exclude the 15 new masks. The two runs retained identical camera depth, IDs, hand and equipment receipts.
