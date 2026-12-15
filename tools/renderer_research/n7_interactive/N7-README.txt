@@ -41,11 +41,14 @@ Fix 2 renders deffer_base_aref_bump-hq on animated world models.
 N7MODEL marks the first successful binding. Unsupported world-model
 shader passes are omitted and logged as N7MODELSKIP. Their meshes
 may be missing. Replay validation remains strict.
+Fix 2b also applies R4 byte saturation to finite skin weights.
+N7SKINCLAMP logs the first twelve affected rows. Joint bounds,
+residual weight checks and replay validation remain strict.
 No support claim for full campaigns, arbitrary saves, HDR output, frame
 generation, device recovery or other levels. If the world goes blank
 or the engine exits, check _appdata_\logs for LEVELIVE error or REJECT.
 Keep copies of logs private until you have removed any personal paths.
 
-Engine source e7b4ca5e689924d7f2c70002701d795096e7f710
-Engine SHA-256 6934d1d0ca64d208fd6b0836df520f0cb191acdbdf4b5326793f3cdafbbb86f2
+Engine source e1f897cc50191c62c26bb0297697bf710dc0038d
+Engine SHA-256 6e85f60b7f275b4ed89549fe1424c9e51dce304efac3a003e259bf5158bfb709
 See LICENSE.md in this archive for copyright, conditions and disclaimer.
