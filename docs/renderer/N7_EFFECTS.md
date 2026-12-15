@@ -326,3 +326,9 @@ For each of 24 distinct shader stages the private install had one matching cache
 | `3dss_reticle` | The shader calls t5 `s_prev_frame`. The pass actually selects the scope combine texture there and the main scene at t6. The name alone cannot establish history ownership. |
 
 The table describes bindings. A resource can be present without contributing to the sampled output. The dry replay, for example, does not exercise rain ripples.
+
+### Water inputs on the stock route
+
+At `6038812a6` the [seven sampled views](evidence/2026-12-15-n7-water-inputs.json) contained 14 water draws among 54 priority-one level surfaces. The producer checked the five render-target and sky names against their exact pixel stages. It resolved the four auxiliary textures from the same pass through the existing model image cache. Each slot had a distinct, stable hash across all 14 draws. All seven views reported the outdoor setting.
+
+The paired run against `4ffc9da5a` issued the same 40 vertex-lit draws. The route and all 234 sampled files matched byte for byte, including the empty forward receipt at frame 1775 where the only selected surface was water. This checks input collection before enabling water shading. The hashes alone establish neither the GPU bindings nor the resulting pixels.
