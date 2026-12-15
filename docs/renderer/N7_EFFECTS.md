@@ -353,3 +353,11 @@ The [input hashes](evidence/2026-12-15-n7-transparent-inputs.json) preserve the 
 | Moving, fifteen views | 255 | 43 |
 
 At every sample the mesh and particle ordinals filled the list exactly once. The additional observation frames have mesh hashes only. Both routes include static and progressive lightmapped surfaces, rigid and single-bone models, and glass distortion. The scope entries identify where the N8 lens pass belongs. The hashes cannot establish blend state, which texels reached the screen or the final lens image.
+
+### Visible emissive control
+
+The [hardware test](evidence/2026-12-15-n7-emissive-visible.json) used the engine emissive pass on a 24 × 16 target. A rigid lamp and a single-bone model each covered 40 pixels at the existing depth of 0.5. A third triangle at 0.75 overlapped the lamp and failed the depth test. Camera depth and the surrounding pixels remained unchanged.
+
+The first test compared the direct-light copy with the expected result after emission. The corrected probe retained that copy as an exact clear check and read the final FP16 image separately. The largest error was one half-precision step across both draws. The lamp exceeded 1.0 in lighting and saturated in the RGBA8 bloom mask. The mask stayed within one code of the calculation.
+
+A second submission after fence retirement produced identical bytes with stable cache counts. Main recorded six draws, PiP recorded three and allocated no bloom target. An empty main list cleared bloom to black. The RTX 3090 debug run reported no warnings or discarded messages. This exercises the input to bloom. The filter itself needs a separate comparison.

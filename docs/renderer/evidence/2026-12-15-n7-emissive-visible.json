@@ -1,0 +1,63 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "probe": "Muse Spark 1.3, scaffold from DeepSeek V4.1 Flash (OpenCode Go)",
+  "scope": "Synthetic D3D12 draws using the engine EmissivePass and EmissiveTarget. Excludes live selection, resolve and the bloom filter.",
+  "engine": "8426f79fa",
+  "adapter": "NVIDIA GeForce RTX 3090",
+  "rejectedFixture": {
+    "sourceSHA256": "315a480b9e04bb820eea269217adeaca60e4ae2c33fd80206ef51e2d8f90472d",
+    "exeSHA256": "fa43f17dae19de16dd8f242d58f7b4e2a84ebc35e29e4502f6bd0c977fa9c999",
+    "logSHA256": "b1256c62c2ce35367351de5539bd84424f84b5fa032e17513bb368f9de5584f2",
+    "exit": 1
+  },
+  "issue": "Compared the original direct-light copy with the expected post-draw pixels. Independently copied the final FP16 target and retained a bit-exact direct-light control.",
+  "accepted": {
+    "sourceSHA256": "6551c4ab614cdaec17ca04aac9f90e04e26d307463eaa2c83f0697aadae4dc67",
+    "exeSHA256": "f07a8dd33368a034576f997fb74b211d1994a4fc93aebaf076b06e81b4945188",
+    "logSHA256": "bb56012bc91fcb1864f799ffd579a3d8cd901a0a0a6e6496a5586661c937b131",
+    "exit": 0
+  },
+  "size": [
+    24,
+    16
+  ],
+  "textureRGBA8": [
+    255,
+    180,
+    90,
+    255
+  ],
+  "affects": 0.125,
+  "occludedDepth": 0.75,
+  "d32Clear": 0.5,
+  "d32Unchanged": true,
+  "coverage": {
+    "lamp": 40,
+    "oneBone": 40,
+    "overlap": 0
+  },
+  "outsideUnchanged": true,
+  "lighting": {
+    "format": "RGBA16F",
+    "maxHalfSteps": 1,
+    "allowedHalfSteps": 2,
+    "lampAboveOne": true
+  },
+  "mask": {
+    "format": "RGBA8",
+    "allowedCodes": 1,
+    "lampSaturated": true
+  },
+  "receiptWords": {
+    "main": 102,
+    "pip": 51,
+    "empty": 0
+  },
+  "emptyBloomBlack": true,
+  "noPipBloom": true,
+  "identicalAfterFence": true,
+  "stableCacheCounts": true,
+  "staleReadRejected": true,
+  "debugWarningsOrWorse": 0,
+  "debugDiscarded": 0
+}
