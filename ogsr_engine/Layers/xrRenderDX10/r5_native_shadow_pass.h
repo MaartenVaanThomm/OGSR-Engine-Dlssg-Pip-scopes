@@ -65,6 +65,9 @@
 #include "r5_native_arena.h"
 #include "r5_native_level.h"
 #include "r5_native_models.h"
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+#include "r5_native_shadow_control.h"
+#endif
 #include "r5_native_shadow_models.h"
 #include "r5_native_shadow_pipeline.h"
 #include "r5_native_shadow_targets.h"
@@ -108,7 +111,11 @@ public:
         bool sampled, std::vector<std::uint32_t>(&issued)[3],
         FrameArena* arena, std::vector<std::uint32_t>(&treeIssued)[3],
         const ModelCache& models,
-        std::vector<std::uint32_t>(&modelIssued)[3]) noexcept
+        std::vector<std::uint32_t>(&modelIssued)[3]
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+        , ShadowControl& control
+#endif
+        ) noexcept
     {
         for (unsigned i = 0; i < 3; ++i)
         {
@@ -200,6 +207,10 @@ public:
         {
             const level_shadow::Cascade& cascade = stream.cascades[c];
             const UINT edge = ShadowTargets::edge(c);
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+            ShadowControl* selected = sampled && control.cascade == c &&
+                control.kind != ShadowControl::Kind::None ? &control : nullptr;
+#endif
             ID3D12Resource* depth = targets.texture(c);
             const D3D12_CPU_DESCRIPTOR_HANDLE dsv = targets.dsv(c);
             if (edge == 0 || depth == nullptr || dsv.ptr == 0)
@@ -235,7 +246,11 @@ public:
                 {
                     hr = drawStatic(list, cascade.transform,
                         cascade.statics[si], fallback, staticRoot, bound,
-                        sampled, issued[c]);
+                        sampled, issued[c]
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+                        , selected, edge
+#endif
+                        );
                     if (FAILED(hr))
                         return hr;
                     ++si;
@@ -244,7 +259,11 @@ public:
                 {
                     hr = drawTree(list, cascade.transform,
                         cascade.trees[ti], fallback, windTable, windWords,
-                        arena, treeRoot, bound, sampled, treeIssued[c]);
+                        arena, treeRoot, bound, sampled, treeIssued[c]
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+                        , selected
+#endif
+                        );
                     if (FAILED(hr))
                         return hr;
                     ++ti;
@@ -257,13 +276,21 @@ public:
             // every cached static/tree root binding is dropped before
             // the next cascade sets its own viewport, DSV and draws.
             hr = models_.record(device, list, arena, models,
-                stream.generation, cascade, sampled, modelIssued[c]);
+                stream.generation, cascade, sampled, modelIssued[c]
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+                , selected
+#endif
+                );
             if (FAILED(hr))
                 return hr;
             list->SetDescriptorHeaps(1, &srvHeap);
             bound = nullptr;
         }
 
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+        if (control.kind != ShadowControl::Kind::None && !control.applied)
+            return E_INVALIDARG;
+#endif
         if (sampled)
             return targets.capture(list);
         return S_OK;
@@ -275,7 +302,11 @@ private:
         const float transform[16], const level_shadow::Static& draw,
         D3D12_GPU_DESCRIPTOR_HANDLE fallback, ID3D12RootSignature* root,
         ID3D12RootSignature*& bound, bool sampled,
-        std::vector<std::uint32_t>& issued) noexcept
+        std::vector<std::uint32_t>& issued
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+        , ShadowControl* control, UINT edge
+#endif
+        ) noexcept
     {
         ID3D12PipelineState* pso = pipeline_.pso(draw.uvOffset);
         if (pso == nullptr)
@@ -302,6 +333,14 @@ private:
         std::uint32_t constants[17]{};
         std::memcpy(constants, transform, 64);
         std::memcpy(constants + 16, &alphaRef, 4);
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+        if (control && control->kind == ShadowControl::Kind::Matrix)
+        {
+            const float translated = transform[12] + 32.0f / static_cast<float>(edge);
+            std::memcpy(constants + 12, &translated, sizeof(translated));
+            control->applied = true;
+        }
+#endif
         list->SetGraphicsRoot32BitConstants(0, 17, constants, 0);
 
         D3D12_GPU_DESCRIPTOR_HANDLE t0 = fallback;
@@ -356,6 +395,11 @@ private:
         ib.Format = DXGI_FORMAT_R16_UINT;
         list->IASetVertexBuffers(0, 1, &vb);
         list->IASetIndexBuffer(&ib);
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+        if (control && !cutout && draw.alternate &&
+            control->omit(ShadowControl::Kind::Static, draw.ordinal, 16))
+            return S_OK;
+#endif
         list->DrawIndexedInstanced(draw.indexCount, 1,
             draw.firstIndex, static_cast<INT>(draw.baseVertex), 0);
 
@@ -371,7 +415,11 @@ private:
         D3D12_GPU_DESCRIPTOR_HANDLE windTable,
         const std::uint32_t windWords[12], FrameArena* arena,
         ID3D12RootSignature* root, ID3D12RootSignature*& bound,
-        bool sampled, std::vector<std::uint32_t>& treeIssued) noexcept
+        bool sampled, std::vector<std::uint32_t>& treeIssued
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+        , ShadowControl* control
+#endif
+        ) noexcept
     {
         const level_shadow::Static& draw = tree.draw;
         if (tree.kind != level_shadow::TreeMode::Trunk &&
@@ -485,6 +533,11 @@ private:
         ib.Format = DXGI_FORMAT_R16_UINT;
         list->IASetVertexBuffers(0, 2, views);
         list->IASetIndexBuffer(&ib);
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+        const bool omitted = control && cutout &&
+            control->omit(ShadowControl::Kind::Tree, draw.ordinal, 18ull + 16ull * rows);
+        if (!omitted)
+#endif
         list->DrawIndexedInstanced(draw.indexCount,
             static_cast<UINT>(rows), draw.firstIndex,
             static_cast<INT>(draw.baseVertex), 0);
@@ -503,6 +556,10 @@ private:
             {
                 return E_OUTOFMEMORY;
             }
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+            if (omitted)
+                return S_OK;
+#endif
             hr = appendStaticReceipt(draw, treeIssued);
             if (FAILED(hr))
                 return hr;

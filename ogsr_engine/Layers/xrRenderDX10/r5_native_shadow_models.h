@@ -63,6 +63,10 @@
 #include <utility>
 #include <vector>
 
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+#include "r5_native_shadow_control.h"
+#endif
+
 #include "../../Include/level_shadow.h"
 #include "r5_native_arena.h"
 #include "r5_native_models.h"
@@ -127,7 +131,11 @@ public:
     HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, const ModelCache& models, std::uint32_t generation,
         const level_shadow::Cascade& cascade, bool sampled,
-        std::vector<std::uint32_t>& issued) noexcept
+        std::vector<std::uint32_t>& issued
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+        , ShadowControl* control
+#endif
+        ) noexcept
     {
         try
         {
@@ -262,6 +270,13 @@ public:
 
                 list->IASetVertexBuffers(0, 1, &entry.vbv);
                 list->IASetIndexBuffer(&entry.ibv);
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+                if (control && entry.influences > 0 &&
+                    control->omit(ShadowControl::Kind::Model, draw.ordinal,
+                        kBaseReceiptWords + static_cast<std::uint64_t>(kPaletteReceiptWords) *
+                            draw.palette.size()))
+                    continue;
+#endif
                 list->DrawIndexedInstanced(draw.count, 1, draw.first, 0, 0);
 
                 // Receipts only after the real draw, bitcast from the

@@ -584,6 +584,9 @@ private:
         // static/tree ones — 65 words plus 12 per palette row per draw.
         // Cleared when ShadowPass records, sampled out to .sun<c>.models.
         std::vector<std::uint32_t> modelIssued[3];
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+        ShadowControl shadowControl;
+#endif
     };
 
     struct Slot
@@ -750,6 +753,18 @@ private:
                 return E_INVALIDARG;
             }
             const std::size_t targetIndex = view.pip ? 1 : 0;
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+            ShadowControl& control = slot.targets[targetIndex].shadowControl;
+            control = {};
+            if (view.play == 250 && !view.directory.empty())
+            {
+                hr = ShadowControl::read(view.pip, control);
+                if (FAILED(hr))
+                    return hr;
+                if (control.kind != ShadowControl::Kind::None && !view.shadows.active)
+                    return E_INVALIDARG;
+            }
+#endif
             hr = recordView(device, list, arena, view, slot, targetIndex, surface);
             if (FAILED(hr))
                 return hr;
@@ -1739,7 +1754,11 @@ private:
                 const HRESULT shadowHr = shadow_.record(device, list,
                     view.shadows, target.shadowTargets, shadowSampled,
                     target.shadowIssued, arena, target.treeIssued,
-                    models_, target.modelIssued);
+                    models_, target.modelIssued
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+                    , target.shadowControl
+#endif
+                    );
                 if (FAILED(shadowHr))
                     return shadowHr;
                 const HRESULT shadowRestoreHr = gbufferSurface_.prepare(device,
@@ -2052,7 +2071,11 @@ private:
                         {
                             return E_UNEXPECTED;
                         }
-                        if (starget.shadowIssued[cascade].size() !=
+                        if (starget.shadowIssued[cascade].size()
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+                            + starget.shadowControl.missingWords(ShadowControl::Kind::Static, cascade)
+#endif
+                            !=
                             view.shadows.cascades[cascade].statics.size() * 16)
                         {
                             return E_UNEXPECTED;
@@ -2063,7 +2086,11 @@ private:
                             static_cast<UINT64>(treeCascade.treeBatches) * 18ull +
                             static_cast<UINT64>(treeCascade.treeInstances) * 16ull;
                         if (static_cast<UINT64>(
-                                starget.treeIssued[cascade].size()) != treeExpect)
+                                starget.treeIssued[cascade].size())
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+                            + starget.shadowControl.missingWords(ShadowControl::Kind::Tree, cascade)
+#endif
+                            != treeExpect)
                         {
                             return E_UNEXPECTED;
                         }
@@ -2075,7 +2102,11 @@ private:
                                 static_cast<UINT64>(model.palette.size());
                         }
                         if (static_cast<UINT64>(
-                                starget.modelIssued[cascade].size()) != modelExpect)
+                                starget.modelIssued[cascade].size())
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+                            + starget.shadowControl.missingWords(ShadowControl::Kind::Model, cascade)
+#endif
+                            != modelExpect)
                         {
                             return E_UNEXPECTED;
                         }
