@@ -1,0 +1,681 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "observers": "Muse Spark 1.3, private diagnostic only",
+  "baseline": "5057f1bfb",
+  "ROS": "a7ebc3195",
+  "traceSHA256": "c7a2a6cf782c36e5606157c3deea4038172ab981c601601a77de5a4d392c58da",
+  "pairSHA256": "929997556cdefeb769a4463e57b465cfa394db224f2096c211aa9db34f4a4b93",
+  "matchedRouteSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "scope": "Only the 94 local lights selected by R4 across seven stock views. Native candidate traversal checks the CPU graph. Depth A/B compares R4 to R4, keeping all other work and the executable fixed. No native GPU depth comparison here.",
+  "condition": "Only the second R4 run breaks before submitting a dynamic renderable admitted by a sector frustum whose marker differs from the current portal traversal. No object filter.",
+  "orderedKey": [
+    "object",
+    "type",
+    "worldFNV64",
+    "ssaWord",
+    "VS",
+    "PS",
+    "debugName"
+  ],
+  "staleFields": [
+    "object",
+    "lightSector",
+    "objectSector",
+    "ignoreOptimization",
+    "insideCurrentFrustum",
+    "radiusWord",
+    "distanceWord"
+  ],
+  "r4DepthPixels": 98566144,
+  "r4ChangedDepthPixels": 0,
+  "comparison": {
+    "totals": {
+      "lights": 94,
+      "same": 94,
+      "sameOriginal": 90,
+      "shadowed": 14,
+      "r4": 764,
+      "current": 750,
+      "native": 750,
+      "ordered": 94,
+      "missing": 14,
+      "extra": 0
+    },
+    "lights": [
+      {
+        "dev": 477,
+        "view": "main",
+        "candidate": 37,
+        "id": "0b46a07231bc4968",
+        "r4": 3,
+        "current": 2,
+        "native": 2,
+        "ordered": true,
+        "original": "417cf4bbb50016791553013de3ca167595c59960aa9f57e114e26e5151385255",
+        "filtered": "417cf4bbb50016791553013de3ca167595c59960aa9f57e114e26e5151385255",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "429C545D"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39B3587B",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      },
+      {
+        "dev": 477,
+        "view": "main",
+        "candidate": 38,
+        "id": "a8d3fc32ae51e988",
+        "r4": 2,
+        "current": 1,
+        "native": 1,
+        "ordered": true,
+        "original": "af57b4c47d484e413d85bd0c5f955fa676d3d40ace1fc386f89f0d33780a8dcf",
+        "filtered": "af57b4c47d484e413d85bd0c5f955fa676d3d40ace1fc386f89f0d33780a8dcf",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "429C545D"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39B3587B",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      },
+      {
+        "dev": 477,
+        "view": "main",
+        "candidate": 39,
+        "id": "6cab615d6f04f344",
+        "r4": 1,
+        "current": 0,
+        "native": 0,
+        "ordered": true,
+        "original": "34df4788fb700890ad0665d3f945602fe8dbe16c72f61f5e284959c62363b1fe",
+        "filtered": "34df4788fb700890ad0665d3f945602fe8dbe16c72f61f5e284959c62363b1fe",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "429C545D"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39B3587B",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      },
+      {
+        "dev": 647,
+        "view": "pip",
+        "candidate": 12,
+        "id": "4d22d1085f0efbc7",
+        "r4": 6,
+        "current": 5,
+        "native": 5,
+        "ordered": true,
+        "original": "9ee2a4dc3dd22b8e7370bf25316cded4767381c757a0756aa335e6fc29e42def",
+        "filtered": "9ee2a4dc3dd22b8e7370bf25316cded4767381c757a0756aa335e6fc29e42def",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "429C545D"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39B3587B",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      },
+      {
+        "dev": 647,
+        "view": "pip",
+        "candidate": 13,
+        "id": "8862cd21b46d87fb",
+        "r4": 15,
+        "current": 14,
+        "native": 14,
+        "ordered": true,
+        "original": "79cf65ac59e6e181c52f9bd60c725cbf80e15d3ae8675381415c67e90e073a68",
+        "filtered": "79cf65ac59e6e181c52f9bd60c725cbf80e15d3ae8675381415c67e90e073a68",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "429C545D"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39B3587B",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      },
+      {
+        "dev": 647,
+        "view": "main",
+        "candidate": 38,
+        "id": "a8d3fc32ae51e988",
+        "r4": 2,
+        "current": 1,
+        "native": 1,
+        "ordered": true,
+        "original": "af57b4c47d484e413d85bd0c5f955fa676d3d40ace1fc386f89f0d33780a8dcf",
+        "filtered": "af57b4c47d484e413d85bd0c5f955fa676d3d40ace1fc386f89f0d33780a8dcf",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "429C545D"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39B3587B",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      },
+      {
+        "dev": 647,
+        "view": "main",
+        "candidate": 39,
+        "id": "6cab615d6f04f344",
+        "r4": 1,
+        "current": 0,
+        "native": 0,
+        "ordered": true,
+        "original": "34df4788fb700890ad0665d3f945602fe8dbe16c72f61f5e284959c62363b1fe",
+        "filtered": "34df4788fb700890ad0665d3f945602fe8dbe16c72f61f5e284959c62363b1fe",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "429C545D"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39B3587B",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      },
+      {
+        "dev": 647,
+        "view": "main",
+        "candidate": 42,
+        "id": "952a0edb2f643cf7",
+        "r4": 4,
+        "current": 3,
+        "native": 3,
+        "ordered": true,
+        "original": "8e6267a97a425fd1c7f559a2a78143950a8aa1bd4de5a452b57c9a58120ac04e",
+        "filtered": "8e6267a97a425fd1c7f559a2a78143950a8aa1bd4de5a452b57c9a58120ac04e",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "429C545D"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39B3587B",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      },
+      {
+        "dev": 648,
+        "view": "pip",
+        "candidate": 12,
+        "id": "4d22d1085f0efbc7",
+        "r4": 6,
+        "current": 5,
+        "native": 5,
+        "ordered": true,
+        "original": "9ee2a4dc3dd22b8e7370bf25316cded4767381c757a0756aa335e6fc29e42def",
+        "filtered": "9ee2a4dc3dd22b8e7370bf25316cded4767381c757a0756aa335e6fc29e42def",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "429C545D"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39B3587B",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      },
+      {
+        "dev": 648,
+        "view": "pip",
+        "candidate": 13,
+        "id": "8862cd21b46d87fb",
+        "r4": 15,
+        "current": 14,
+        "native": 14,
+        "ordered": true,
+        "original": "79cf65ac59e6e181c52f9bd60c725cbf80e15d3ae8675381415c67e90e073a68",
+        "filtered": "79cf65ac59e6e181c52f9bd60c725cbf80e15d3ae8675381415c67e90e073a68",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "429C545D"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39B3587B",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      },
+      {
+        "dev": 648,
+        "view": "main",
+        "candidate": 38,
+        "id": "a8d3fc32ae51e988",
+        "r4": 2,
+        "current": 1,
+        "native": 1,
+        "ordered": true,
+        "original": "af57b4c47d484e413d85bd0c5f955fa676d3d40ace1fc386f89f0d33780a8dcf",
+        "filtered": "af57b4c47d484e413d85bd0c5f955fa676d3d40ace1fc386f89f0d33780a8dcf",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "429C545D"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39B3587B",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      },
+      {
+        "dev": 648,
+        "view": "main",
+        "candidate": 39,
+        "id": "6cab615d6f04f344",
+        "r4": 1,
+        "current": 0,
+        "native": 0,
+        "ordered": true,
+        "original": "34df4788fb700890ad0665d3f945602fe8dbe16c72f61f5e284959c62363b1fe",
+        "filtered": "34df4788fb700890ad0665d3f945602fe8dbe16c72f61f5e284959c62363b1fe",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "429C545D"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39B3587B",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      },
+      {
+        "dev": 648,
+        "view": "main",
+        "candidate": 42,
+        "id": "952a0edb2f643cf7",
+        "r4": 4,
+        "current": 3,
+        "native": 3,
+        "ordered": true,
+        "original": "8e6267a97a425fd1c7f559a2a78143950a8aa1bd4de5a452b57c9a58120ac04e",
+        "filtered": "8e6267a97a425fd1c7f559a2a78143950a8aa1bd4de5a452b57c9a58120ac04e",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "429C545D"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39B3587B",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      },
+      {
+        "dev": 1197,
+        "view": "main",
+        "candidate": 42,
+        "id": "952a0edb2f643cf7",
+        "r4": 4,
+        "current": 3,
+        "native": 3,
+        "ordered": true,
+        "original": "b815430e83001c7cf4b21de5da23115919be1c8dce48522cfe90c6827eac22af",
+        "filtered": "b815430e83001c7cf4b21de5da23115919be1c8dce48522cfe90c6827eac22af",
+        "stale": [
+          [
+            "8925",
+            "16",
+            "15",
+            "1",
+            "0",
+            "409F5D4C",
+            "428ED281"
+          ]
+        ],
+        "removed": [
+          [
+            "8925",
+            "5",
+            "6B0763FE1636F4EE",
+            "39D63152",
+            "shadow_direct_model_1",
+            "dumb",
+            "physics\\vehicles\\zaz\\veh_zaz_u_01:3"
+          ]
+        ],
+        "added": []
+      }
+    ]
+  },
+  "originalToNewR4Variation": [
+    {
+      "dev": 648,
+      "view": "pip",
+      "candidate": 0,
+      "different": 1022,
+      "maxAbs": 252896
+    },
+    {
+      "dev": 648,
+      "view": "pip",
+      "candidate": 2,
+      "different": 643,
+      "maxAbs": 578200
+    },
+    {
+      "dev": 648,
+      "view": "main",
+      "candidate": 12,
+      "different": 1024,
+      "maxAbs": 252896
+    },
+    {
+      "dev": 648,
+      "view": "main",
+      "candidate": 14,
+      "different": 643,
+      "maxAbs": 578200
+    }
+  ],
+  "native": {
+    "stock": true,
+    "views": 2151,
+    "sizes": {
+      "1024": 89398
+    },
+    "maximum": [
+      60,
+      60,
+      3454,
+      664,
+      954,
+      593,
+      418,
+      0
+    ],
+    "samples": [
+      {
+        "play": 80,
+        "view": "main",
+        "candidates": 60,
+        "lights": 18,
+        "badMatrices": [],
+        "otherNonempty": 42,
+        "staticDifference": 0,
+        "dynamicDifference": -3,
+        "countsMatch": false
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "candidates": 14,
+        "lights": 14,
+        "badMatrices": [],
+        "otherNonempty": 0,
+        "staticDifference": 0,
+        "dynamicDifference": -2,
+        "countsMatch": false
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "candidates": 60,
+        "lights": 18,
+        "badMatrices": [],
+        "otherNonempty": 42,
+        "staticDifference": 0,
+        "dynamicDifference": -3,
+        "countsMatch": false
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "candidates": 14,
+        "lights": 14,
+        "badMatrices": [],
+        "otherNonempty": 0,
+        "staticDifference": 0,
+        "dynamicDifference": -2,
+        "countsMatch": false
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "candidates": 60,
+        "lights": 18,
+        "badMatrices": [],
+        "otherNonempty": 42,
+        "staticDifference": 0,
+        "dynamicDifference": -3,
+        "countsMatch": false
+      },
+      {
+        "play": 800,
+        "view": "main",
+        "candidates": 60,
+        "lights": 12,
+        "badMatrices": [],
+        "otherNonempty": 48,
+        "staticDifference": 0,
+        "dynamicDifference": -1,
+        "countsMatch": false
+      },
+      {
+        "play": 1775,
+        "view": "main",
+        "candidates": 0,
+        "lights": 0,
+        "badMatrices": [],
+        "otherNonempty": 0,
+        "staticDifference": 0,
+        "dynamicDifference": 0,
+        "countsMatch": true
+      }
+    ]
+  },
+  "vegetation": {
+    "play": 1775,
+    "r4Instances": [
+      4326,
+      4322
+    ],
+    "nativeInstances": [
+      4338,
+      4319
+    ],
+    "r4FinalGbufferHashes": {
+      "position": "28b2c9c16d6eee56",
+      "color": "451fb72955cfe02d",
+      "depth": "f0b46d06ac29fc46",
+      "velocity": "f7b4222e0b7669f1"
+    },
+    "nativeMatchingGbufferPlanes": 28
+  }
+}

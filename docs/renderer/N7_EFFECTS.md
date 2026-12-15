@@ -445,3 +445,11 @@ All 227 mesh records matched the independent input selection, including the gaps
 Grass accounted for 1,081,390 stock pixels and 1,682,071 moving pixels. No grass pixel was farther than the previous surface or replaced a first-person pixel. Outside the new vegetation IDs, all four G-buffer planes stayed byte-identical to their controls. The stock sun receiver check passed at 494,418 positions with a maximum absolute error of 0.000947 rounded up.
 
 The strict R4 vegetation comparison failed in the last stock view. All 102 group and batch records through play 800 matched, including the full instance hashes. At play 1775, five of ten batches matched exactly. Three changed count and two changed content at the same count. Native selected 4,338 instances and the first R4 run selected 4,326. This discrepancy remains open.
+
+### Local caster selection and repeatability
+
+The [paired local-light experiment](evidence/2026-12-15-n7-local-casters.json) used one private R4 executable and the same recorded route twice. Native selected all 6,805 static draws and 750 of the 764 animated draws in the 94 shaded volumes. All 14 extra R4 draws came from object 8925 in sector 15. The light was in sector 16. The object's sphere missed the current light frustum but passed a frustum left in its sector by a previous traversal.
+
+In the second R4 run the probe skipped any such stale admission before submitting the object. It used the traversal marker, with no object filter. All 750 remaining animated records matched native in order. All 98,566,144 D24 samples matched between the two R4 runs. Production R4 stayed unchanged. This isolates the selection difference. Native depth and lighting require separate comparisons. An earlier R4 run differed from this pair in four rectangles at play 251, affecting 3,332 depth codes.
+
+Repeated grass selection at play 1775 also varied within each renderer. R4 selected 4,326 and 4,322 instances. Native selected 4,338 and 4,319. The four final R4 G-buffer hashes at that play matched across the repeats. All 28 native depth, ID, position and albedo files matched byte for byte across the seven views. The repeats show no visible change at the sampled positions. The strict selection mismatch remains recorded.
