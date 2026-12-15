@@ -1,0 +1,278 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "test": "n7-ls",
+  "against": {
+    "a7e": {
+      "raw": [],
+      "issued": [],
+      "trees": [],
+      "models": [
+        {
+          "file": "f1775/main.sun0.models",
+          "draws": 54,
+          "identityOrRange": [
+            {
+              "old": {
+                "ordinal": 397,
+                "type": 5,
+                "object": 8485,
+                "child": 0,
+                "model": "67f8f356920af701",
+                "first": 0,
+                "count": 9528,
+                "mesh": "da744089fda6cebe"
+              },
+              "new": {
+                "ordinal": 397,
+                "type": 5,
+                "object": 8485,
+                "child": 0,
+                "model": "6cc489f98c26be7d",
+                "first": 0,
+                "count": 174,
+                "mesh": "6f0783995d6c10a8"
+              }
+            },
+            {
+              "old": {
+                "ordinal": 398,
+                "type": 5,
+                "object": 8499,
+                "child": 0,
+                "model": "6cc489f98c26be7d",
+                "first": 0,
+                "count": 174,
+                "mesh": "6f0783995d6c10a8"
+              },
+              "new": {
+                "ordinal": 398,
+                "type": 5,
+                "object": 8485,
+                "child": 1,
+                "model": "6cc486f98c26b964",
+                "first": 0,
+                "count": 17628,
+                "mesh": "9ba482156df21e1d"
+              }
+            },
+            {
+              "old": {
+                "ordinal": 399,
+                "type": 5,
+                "object": 8499,
+                "child": 1,
+                "model": "6cc486f98c26b964",
+                "first": 0,
+                "count": 17628,
+                "mesh": "9ba482156df21e1d"
+              },
+              "new": {
+                "ordinal": 399,
+                "type": 4,
+                "object": 8499,
+                "child": 0,
+                "model": "9df38eb3b1cb899f",
+                "first": 951,
+                "count": 258,
+                "mesh": "0a05d48ccf6a4ab6"
+              }
+            }
+          ],
+          "lod": 4,
+          "transforms": 7,
+          "paletteDraws": 8,
+          "maxAbsPaletteDelta": 2.074214458465576
+        },
+        {
+          "file": "f1775/main.sun1.models",
+          "draws": 87,
+          "identityOrRange": [
+            {
+              "old": {
+                "ordinal": 804,
+                "type": 5,
+                "object": 8485,
+                "child": 0,
+                "model": "67f8f356920af701",
+                "first": 0,
+                "count": 9528,
+                "mesh": "da744089fda6cebe"
+              },
+              "new": {
+                "ordinal": 804,
+                "type": 5,
+                "object": 8485,
+                "child": 0,
+                "model": "6cc489f98c26be7d",
+                "first": 0,
+                "count": 174,
+                "mesh": "6f0783995d6c10a8"
+              }
+            },
+            {
+              "old": {
+                "ordinal": 805,
+                "type": 5,
+                "object": 8499,
+                "child": 0,
+                "model": "6cc489f98c26be7d",
+                "first": 0,
+                "count": 174,
+                "mesh": "6f0783995d6c10a8"
+              },
+              "new": {
+                "ordinal": 805,
+                "type": 5,
+                "object": 8485,
+                "child": 1,
+                "model": "6cc486f98c26b964",
+                "first": 0,
+                "count": 17628,
+                "mesh": "9ba482156df21e1d"
+              }
+            },
+            {
+              "old": {
+                "ordinal": 806,
+                "type": 5,
+                "object": 8499,
+                "child": 1,
+                "model": "6cc486f98c26b964",
+                "first": 0,
+                "count": 17628,
+                "mesh": "9ba482156df21e1d"
+              },
+              "new": {
+                "ordinal": 806,
+                "type": 4,
+                "object": 8499,
+                "child": 0,
+                "model": "9df38eb3b1cb899f",
+                "first": 951,
+                "count": 258,
+                "mesh": "0a05d48ccf6a4ab6"
+              }
+            }
+          ],
+          "lod": 5,
+          "transforms": 8,
+          "paletteDraws": 10,
+          "maxAbsPaletteDelta": 2.074214458465576
+        },
+        {
+          "file": "f1775/main.sun2.models",
+          "draws": 100,
+          "identityOrRange": [
+            {
+              "old": {
+                "ordinal": 1639,
+                "type": 5,
+                "object": 8485,
+                "child": 0,
+                "model": "67f8f356920af701",
+                "first": 0,
+                "count": 9528,
+                "mesh": "da744089fda6cebe"
+              },
+              "new": {
+                "ordinal": 1639,
+                "type": 5,
+                "object": 8485,
+                "child": 0,
+                "model": "6cc489f98c26be7d",
+                "first": 0,
+                "count": 174,
+                "mesh": "6f0783995d6c10a8"
+              }
+            },
+            {
+              "old": {
+                "ordinal": 1640,
+                "type": 5,
+                "object": 8499,
+                "child": 0,
+                "model": "6cc489f98c26be7d",
+                "first": 0,
+                "count": 174,
+                "mesh": "6f0783995d6c10a8"
+              },
+              "new": {
+                "ordinal": 1640,
+                "type": 5,
+                "object": 8485,
+                "child": 1,
+                "model": "6cc486f98c26b964",
+                "first": 0,
+                "count": 17628,
+                "mesh": "9ba482156df21e1d"
+              }
+            },
+            {
+              "old": {
+                "ordinal": 1641,
+                "type": 5,
+                "object": 8499,
+                "child": 1,
+                "model": "6cc486f98c26b964",
+                "first": 0,
+                "count": 17628,
+                "mesh": "9ba482156df21e1d"
+              },
+              "new": {
+                "ordinal": 1641,
+                "type": 4,
+                "object": 8499,
+                "child": 0,
+                "model": "9df38eb3b1cb899f",
+                "first": 951,
+                "count": 258,
+                "mesh": "0a05d48ccf6a4ab6"
+              }
+            }
+          ],
+          "lod": 5,
+          "transforms": 8,
+          "paletteDraws": 10,
+          "maxAbsPaletteDelta": 2.074214458465576
+        },
+        {
+          "file": "f800/main.sun1.models",
+          "draws": 99,
+          "identityOrRange": [],
+          "lod": 1,
+          "transforms": 1,
+          "paletteDraws": 2,
+          "maxAbsPaletteDelta": 2.389198064804077
+        },
+        {
+          "file": "f800/main.sun2.models",
+          "draws": 161,
+          "identityOrRange": [],
+          "lod": 1,
+          "transforms": 1,
+          "paletteDraws": 2,
+          "maxAbsPaletteDelta": 2.389198064804077
+        }
+      ]
+    },
+    "v3a": {
+      "sameDifferencesAs": "a7e"
+    },
+    "eb": {
+      "sameDifferencesAs": "a7e"
+    },
+    "lk1": {
+      "raw": [],
+      "issued": [],
+      "trees": [],
+      "models": []
+    },
+    "lc3": {
+      "raw": [],
+      "issued": [],
+      "trees": [],
+      "models": []
+    }
+  },
+  "filesPerSuffix": 21
+}
