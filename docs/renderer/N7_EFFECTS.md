@@ -277,3 +277,20 @@ The two 16-tap blur passes read full-resolution FP16 postprocess colour and then
 The [sprite checker](../../tools/renderer_research/level_lighting/SPRITES.md) passed 61 synthetic tests and [six recorded profiles](evidence/2026-12-15-n7-sprite-check.json). The full producer run logged 119 draws. The first draw implementation issued 107. The distortion build issued all 119 across 8,224 quads. Asking the two-phase checker to read the three-phase receipts failed on record count.
 
 At play 80, the first two main-view additive draws shared the same blend, image and quad count. Swapping their vertex hashes in both the log and the matching binary receipt failed the independent reference check. Duplicating the second hash in both files also failed. Restoring those bytes passed. These checks permit complete additive groups to move while preserving the ordered contents and multiplicity of each group. They leave the pixel differences from group order visible in the separate image comparison.
+
+### Estimated visibility of forward meshes
+
+A [CPU depth comparison](evidence/2026-12-15-n7-forward-depth.json) projected the observed priority-one static ranges into seven stock and fifteen moving views. The camera routes matched the respective R4 recordings byte for byte. The calculation used the native mesh selections and weather time in both cases. It included the water height animation and applied the recorded jitter only for the R4 comparison.
+
+| Route and depth | Vertex-lit pixels projected | Water pixels projected | Pixels passing depth |
+| --- | ---: | ---: | ---: |
+| Stock D32F | 2,617 | 144,348 | 0 |
+| Stock R4 D24 | 2,605 | 144,265 | 0 |
+| Moving D32F | 6,025 | 394,395 | 0 |
+| Moving R4 D24 | 6,009 | 394,352 | 0 |
+
+Counts use one winding per shader per view. Reversing the winding gave the same totals. Relaxing the depth comparison by 0.00001 admitted one water pixel on each native route at the shared play 80. The closest depth gap there was 0.00000717.
+
+For a positive control the same projection covered 1,109,065 of 1,109,070 visible ID pixels on the five largest non-instanced static draws in stock main 80 with the relaxed comparison. An initial control had included an instanced tree with no instance transform. The corrected selection excludes every ordinal in the tree receipt.
+
+The estimate explains why matching colour alone cannot establish that these draws ran. It does not measure GPU occlusion, establish R4 mesh identity or cover intervening frames.

@@ -1,0 +1,1041 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "scope": "CPU estimate. No GPU occlusion query. No claim about unsampled frames or R4 mesh identity.",
+  "geometry": "2026-12-15-n7-forward-meshes.json",
+  "inputs": "Positions and uint16 indices from normal level geometry at the observed ranges. Native recorded view-projection and weather time for both paths. Add measured R4 NDC jitter only for the R4 test. Water Y displacement sin(time + dot(position, (0.11,0.13,0.07)*25))/60.",
+  "projection": "Double precision. Clip to -w..w XY and 0..w Z. Snap projected XY to 1/256 pixel. Include both windings, test pixel centres over full viewport without scissoring. Inclusive edge comparisons, no alpha test. Use nearest sampled D32F or low 24 bits of D24S8 divided by 16777215. A pixel counts once per shader per view.",
+  "control": [
+    {
+      "ordinal": 0,
+      "visible": 738319,
+      "matched": 738318
+    },
+    {
+      "ordinal": 1,
+      "visible": 142451,
+      "matched": 142451
+    },
+    {
+      "ordinal": 341,
+      "visible": 98071,
+      "matched": 98070
+    },
+    {
+      "ordinal": 4,
+      "visible": 89803,
+      "matched": 89801
+    },
+    {
+      "ordinal": 2,
+      "visible": 40426,
+      "matched": 40425
+    }
+  ],
+  "controlScope": "Stock main 80. Top five visible static draws by number of matching ID pixels after excluding instanced tree receipts. Count an ID match when either winding covers the centre and predicted depth <= stored depth + 0.00001.",
+  "routes": [
+    {
+      "route": "stock",
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "tests": [
+        {
+          "depth": "native",
+          "tolerance": 1e-05,
+          "views": [
+            {
+              "play": 1775,
+              "view": "main",
+              "shader": "vert",
+              "draws": 0,
+              "triangles": 0,
+              "minimumBehind": null,
+              "projectedPerWinding": 0,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 1775,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 0.024740763360688534,
+              "projectedPerWinding": 6761,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0002087351268325044,
+              "projectedPerWinding": 468,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 0.013544888288526513,
+              "projectedPerWinding": 44789,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "pip",
+              "shader": "vert",
+              "draws": 4,
+              "triangles": 2664,
+              "minimumBehind": 0.0005978382914935132,
+              "projectedPerWinding": 361,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "pip",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 5.699794710867234e-05,
+              "projectedPerWinding": 428,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.00020871680735357057,
+              "projectedPerWinding": 468,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 0.013543756315225197,
+              "projectedPerWinding": 44789,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "pip",
+              "shader": "vert",
+              "draws": 4,
+              "triangles": 2664,
+              "minimumBehind": 0.000598047897994336,
+              "projectedPerWinding": 362,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "pip",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 5.673661372118666e-05,
+              "projectedPerWinding": 430,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 80,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0005212249567934091,
+              "projectedPerWinding": 475,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 80,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 7.168341008334522e-06,
+              "projectedPerWinding": 44742,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 1
+            },
+            {
+              "play": 800,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0008448934087459392,
+              "projectedPerWinding": 483,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 800,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 2,
+              "triangles": 216,
+              "minimumBehind": 7.738501153353727e-05,
+              "projectedPerWinding": 2409,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            }
+          ]
+        },
+        {
+          "depth": "r4",
+          "tolerance": 1e-05,
+          "views": [
+            {
+              "play": 1775,
+              "view": "main",
+              "shader": "vert",
+              "draws": 0,
+              "triangles": 0,
+              "minimumBehind": null,
+              "projectedPerWinding": 0,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 1775,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 0.02470678847310226,
+              "projectedPerWinding": 6757,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.00022270446644456765,
+              "projectedPerWinding": 469,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 5.1333164916234075e-05,
+              "projectedPerWinding": 44700,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "pip",
+              "shader": "vert",
+              "draws": 4,
+              "triangles": 2664,
+              "minimumBehind": 0.0005978981177316989,
+              "projectedPerWinding": 361,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "pip",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 1.6409375676706972e-05,
+              "projectedPerWinding": 428,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.00023392315355397209,
+              "projectedPerWinding": 461,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 1.5686524561076e-05,
+              "projectedPerWinding": 44792,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "pip",
+              "shader": "vert",
+              "draws": 4,
+              "triangles": 2664,
+              "minimumBehind": 0.0005981077242467325,
+              "projectedPerWinding": 362,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "pip",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 1.6217087564940336e-05,
+              "projectedPerWinding": 430,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 80,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0006130576460656734,
+              "projectedPerWinding": 456,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 80,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 3.555463749860266e-05,
+              "projectedPerWinding": 44731,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 800,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0008310092845447148,
+              "projectedPerWinding": 496,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 800,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 2,
+              "triangles": 216,
+              "minimumBehind": 5.491828748482863e-05,
+              "projectedPerWinding": 2427,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "moving",
+      "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "tests": [
+        {
+          "depth": "native",
+          "tolerance": 1e-05,
+          "views": [
+            {
+              "play": 1769,
+              "view": "main",
+              "shader": "vert",
+              "draws": 0,
+              "triangles": 0,
+              "minimumBehind": null,
+              "projectedPerWinding": 0,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 1769,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 0.024039943613875625,
+              "projectedPerWinding": 6738,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0002087351268325044,
+              "projectedPerWinding": 468,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 0.013544888288526513,
+              "projectedPerWinding": 44789,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "pip",
+              "shader": "vert",
+              "draws": 4,
+              "triangles": 2664,
+              "minimumBehind": 0.0005978382914935132,
+              "projectedPerWinding": 361,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "pip",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 5.699794710867234e-05,
+              "projectedPerWinding": 428,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 2500,
+              "view": "main",
+              "shader": "vert",
+              "draws": 0,
+              "triangles": 0,
+              "minimumBehind": null,
+              "projectedPerWinding": 0,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 2500,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 0.045386957699383945,
+              "projectedPerWinding": 7502,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.00020871680735357057,
+              "projectedPerWinding": 468,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 0.013543756315225197,
+              "projectedPerWinding": 44789,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "pip",
+              "shader": "vert",
+              "draws": 4,
+              "triangles": 2664,
+              "minimumBehind": 0.000598047897994336,
+              "projectedPerWinding": 362,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "pip",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 5.673661372118666e-05,
+              "projectedPerWinding": 430,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 439,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0006024270677748023,
+              "projectedPerWinding": 472,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 439,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 0.00019647392211286085,
+              "projectedPerWinding": 44712,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 441,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0005214722554303108,
+              "projectedPerWinding": 475,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 441,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 0.00021616235026677977,
+              "projectedPerWinding": 44728,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 489,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0005986286319470402,
+              "projectedPerWinding": 496,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 489,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 4,
+              "triangles": 344,
+              "minimumBehind": 0.00018150825503127077,
+              "projectedPerWinding": 66029,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 490,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0006021046112644202,
+              "projectedPerWinding": 511,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 490,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 4,
+              "triangles": 344,
+              "minimumBehind": 0.00020099693623676362,
+              "projectedPerWinding": 65288,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 710,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0007326895739607764,
+              "projectedPerWinding": 459,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 710,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 2,
+              "triangles": 216,
+              "minimumBehind": 0.00012142436037099191,
+              "projectedPerWinding": 2771,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 712,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0007419999627977791,
+              "projectedPerWinding": 490,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 712,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 2,
+              "triangles": 216,
+              "minimumBehind": 2.2447936693703596e-05,
+              "projectedPerWinding": 2812,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 759,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0007602108526336693,
+              "projectedPerWinding": 485,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 759,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 2,
+              "triangles": 216,
+              "minimumBehind": 1.938876132290268e-05,
+              "projectedPerWinding": 9379,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 760,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0007616974185027381,
+              "projectedPerWinding": 503,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 760,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 2,
+              "triangles": 216,
+              "minimumBehind": 3.165291248263813e-05,
+              "projectedPerWinding": 9258,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 80,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0005212249567934091,
+              "projectedPerWinding": 475,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 80,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 7.168341008334522e-06,
+              "projectedPerWinding": 44742,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 1
+            }
+          ]
+        },
+        {
+          "depth": "r4",
+          "tolerance": 1e-05,
+          "views": [
+            {
+              "play": 1769,
+              "view": "main",
+              "shader": "vert",
+              "draws": 0,
+              "triangles": 0,
+              "minimumBehind": null,
+              "projectedPerWinding": 0,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 1769,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 0.024038392076644488,
+              "projectedPerWinding": 6751,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.00022270446644456765,
+              "projectedPerWinding": 469,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 5.1333164916234075e-05,
+              "projectedPerWinding": 44700,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "pip",
+              "shader": "vert",
+              "draws": 4,
+              "triangles": 2664,
+              "minimumBehind": 0.0005978981177316989,
+              "projectedPerWinding": 361,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 250,
+              "view": "pip",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 1.6409375676706972e-05,
+              "projectedPerWinding": 428,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 2500,
+              "view": "main",
+              "shader": "vert",
+              "draws": 0,
+              "triangles": 0,
+              "minimumBehind": null,
+              "projectedPerWinding": 0,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 2500,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 0.04541616067009846,
+              "projectedPerWinding": 7527,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.00023392315355397209,
+              "projectedPerWinding": 461,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 1.5686524561076e-05,
+              "projectedPerWinding": 44792,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "pip",
+              "shader": "vert",
+              "draws": 4,
+              "triangles": 2664,
+              "minimumBehind": 0.0005981077242467325,
+              "projectedPerWinding": 362,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 251,
+              "view": "pip",
+              "shader": "water_regular",
+              "draws": 1,
+              "triangles": 152,
+              "minimumBehind": 1.6217087564940336e-05,
+              "projectedPerWinding": 430,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 439,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.000607019543396925,
+              "projectedPerWinding": 485,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 439,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 1.798289016385901e-05,
+              "projectedPerWinding": 44754,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 441,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0006020474982390001,
+              "projectedPerWinding": 472,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 441,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 8.318277108210204e-05,
+              "projectedPerWinding": 44789,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 489,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0006163188208980763,
+              "projectedPerWinding": 495,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 489,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 4,
+              "triangles": 344,
+              "minimumBehind": 1.0426136748287185e-05,
+              "projectedPerWinding": 66113,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 490,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0005957814539407913,
+              "projectedPerWinding": 518,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 490,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 4,
+              "triangles": 344,
+              "minimumBehind": 3.0013902458492225e-05,
+              "projectedPerWinding": 65196,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 710,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0007412985119212845,
+              "projectedPerWinding": 473,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 710,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 2,
+              "triangles": 216,
+              "minimumBehind": 2.8508914794111995e-05,
+              "projectedPerWinding": 2762,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 712,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0007380625010984243,
+              "projectedPerWinding": 472,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 712,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 2,
+              "triangles": 216,
+              "minimumBehind": 4.026839233273183e-05,
+              "projectedPerWinding": 2770,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 759,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0007592349839189438,
+              "projectedPerWinding": 490,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 759,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 2,
+              "triangles": 216,
+              "minimumBehind": 2.1637065826363155e-05,
+              "projectedPerWinding": 9376,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 760,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0007687235520712488,
+              "projectedPerWinding": 495,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 760,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 2,
+              "triangles": 216,
+              "minimumBehind": 1.1665577886788014e-05,
+              "projectedPerWinding": 9233,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 80,
+              "view": "main",
+              "shader": "vert",
+              "draws": 8,
+              "triangles": 5328,
+              "minimumBehind": 0.0006130576460656734,
+              "projectedPerWinding": 456,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            },
+            {
+              "play": 80,
+              "view": "main",
+              "shader": "water_regular",
+              "draws": 3,
+              "triangles": 280,
+              "minimumBehind": 3.555463749860266e-05,
+              "projectedPerWinding": 44731,
+              "passedPerWinding": 0,
+              "passedWithTolerancePerWinding": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
