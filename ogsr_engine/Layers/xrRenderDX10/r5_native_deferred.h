@@ -10,6 +10,7 @@
 // N7 M4 emissive integration by Muse Spark 1.3 (T3 Code harness).
 // N7 M4 transparent live/deferred wiring by Muse Spark 1.3 (T3 Code harness).
 // N7 M4 local-light shadow + projected cookie by Muse Spark 1.3 (T3 Code harness).
+// N7 M4 second projected cookie (cookie2) by Muse Spark 1.3 (T3 Code harness).
 //
 // Standalone header-only unit. No PCH, no engine includes — only the
 // Windows SDK, WRL and the C++ standard library, plus the real target,
@@ -31,21 +32,22 @@
 // after record() returns.
 //
 // Per record(): bind the full viewport/scissor, bind
-// LightTargets::srvHeap() once with t0..t4 plus t6..t13 as one table of
-// two ranges (t5 and t14 stay root SRVs, so the table skips them), root
-// CBVs for b0 at VA+0 and LevelReceiver b1 at VA+512 in a 1024-byte
-// upload, a root SRV for t5 lightWords at lights VA+0 and a root SRV for
-// t14 localWords at lights VA+65536 (one upload of 65536 + 9232 bytes,
-// both uploads map write-only with an explicit empty read range, never
-// read), static linear-clamp s0, comparison-clamp s1 and far-border
-// comparison s2 samplers, fresh
+// LightTargets::srvHeap() once with t0..t4 plus t6..t13 plus t15 as one
+// table of three ranges (t5 and t14 stay root SRVs, so the table skips
+// them), root CBVs for b0 at VA+0 and LevelReceiver b1 at VA+512 in a
+// 1024-byte upload, a root SRV for t5 lightWords at lights VA+0 and a
+// root SRV for t14 localWords at lights VA+65536 (one upload of
+// 65536 + 9232 bytes, both uploads map write-only with an explicit
+// empty read range, never read), static linear-clamp s0,
+// comparison-clamp s1 and far-border comparison s2 samplers, fresh
 // TextureCube SRVs at heap slots 5/6 for the two required environment
 // cubemaps (non-owned; the caller keeps the WeatherPass::Upload alive;
 // never transitioned here), receiver depth maps (owned by ShadowTargets,
 // sampled only by PSAccum and null when inactive, plus camera t11),
-// local depth array at slot 11 and cookie at slot 12 (both non-owned,
-// sampled only by PSAccum, null when local shadowing is off; the cookie
-// stays ModelCache-resident and is never transitioned here), one single-target
+// local depth array at slot 11 and cookies at slots 12/13 (all
+// non-owned, sampled only by PSAccum, null when local shadowing is off
+// or the second cookie is unused; both cookies stay ModelCache-resident
+// and are never transitioned here), one single-target
 // OMSetRenderTargets per
 // pass (no depth, no blend, no cull, no clears), then DrawInstanced(3,
 // 1, 0, 0) per pixel shader in order: PSAccum into the Accum plane,
@@ -71,7 +73,7 @@
 // report complete() before BloomInput. The local depth array rides on
 // forwardView->local (trailing, null when inactive): the caller-owned
 // 1536x1536 R24G8_TYPELESS 64-slice array, validated with the volume
-// stream; the projected cookie is borrowed from models and never
+// stream; the projected cookies are borrowed from models and never
 // transitioned.
 //
 // Shaders compile once per device (strictness + O3, SM5) from
@@ -84,7 +86,7 @@
 // sampler) and single-SV_Target0 signatures.
 // FXC thins entry-local dead bindings under O3, so each entry is
 // checked for its required subset (Accum: b0/b1 t0/t1/t2/t5/t8/t9/t10/t11
-// t12/t13/t14 s1/s2; Resolve: b0 t0/t1/t2/t3/t6/t7 s0; Display: t4).
+// t12/t13/t14/t15 s1/s2; Resolve: b0 t0/t1/t2/t3/t6/t7 s0; Display: t4).
 // The receiver and local resources are forbidden in Resolve/Display.
 // Every reflected binding must match a
 // frozen register exactly — no fallback, fail closed. A
@@ -392,13 +394,14 @@ public:
             // empty stream binds the same null local SRVs with no
             // transitions and a header of active=1, count=0; a nonempty
             // stream needs the 1536x1536 64-slice R24G8_TYPELESS depth
-            // array plus the borrowed cookie.
+            // array plus the borrowed cookie(s).
             const level_local::Stream* localStream = nullptr;
             const bool localActive = forwardView != nullptr &&
                 forwardView->local.active;
             if (localActive != forwardEmissiveContext)
                 return E_INVALIDARG;
             ID3D12Resource* localCookieRes = nullptr;
+            ID3D12Resource* localCookie2Res = nullptr;
             if (!localActive)
             {
                 if (localDepth != nullptr)
@@ -446,6 +449,33 @@ public:
                         {
                             return E_INVALIDARG;
                         }
+                    }
+                    // Second projected cookie: borrowed and validated with
+                    // the same ModelCache lookup and typed-desc check as
+                    // the first; null when the view uses a single cookie.
+                    if (localStream->cookie2 != nullptr)
+                    {
+                        if (models == nullptr)
+                            return E_INVALIDARG;
+                        if (FAILED(models->borrow(
+                                localStream->cookie2.get(),
+                                &localCookie2Res)) ||
+                            localCookie2Res == nullptr)
+                        {
+                            return E_INVALIDARG;
+                        }
+                        if (FAILED(validateLocalCookie(localCookie2Res,
+                                *localStream->cookie2)))
+                        {
+                            return E_INVALIDARG;
+                        }
+                    }
+                    // A nonzero mask without its image fails closed: the
+                    // shader would otherwise sample a null t15.
+                    if (localStream->cookie2Mask != 0u &&
+                        localStream->cookie2 == nullptr)
+                    {
+                        return E_INVALIDARG;
                     }
                 }
             }
@@ -570,11 +600,12 @@ public:
             writeShadowSrvs(device, targets, shadow);
             writeCameraDepthSrv(device, targets,
                 receiver.active ? cameraDepth : nullptr);
-            // N7 M4 local slots: real depth array + borrowed cookie only
+            // N7 M4 local slots: real depth array + borrowed cookies only
             // on an active nonempty stream, initialized nulls otherwise.
-            // The cookie stays ModelCache-resident: never transitioned.
+            // Both cookies stay ModelCache-resident: never transitioned.
             writeLocalDepthSrv(device, targets, localDepth);
             writeLocalCookieSrv(device, targets, localCookieRes);
+            writeLocalCookie2Srv(device, targets, localCookie2Res);
 
             ID3D12Resource* albedo =
                 targets.texture(LightTargets::Plane::Albedo);
@@ -616,7 +647,7 @@ public:
                     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
             }
             // Non-null only on an active nonempty local stream (validated
-            // above); the cookie is never transitioned here.
+            // above); neither cookie is ever transitioned here.
             const bool localBound = localDepth != nullptr;
             if (localBound)
             {
@@ -643,7 +674,7 @@ public:
             list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
             // Accum: reads t0 (id) + t1 (albedoGloss) + t2 (position) +
-            // t5 (lights) + t12/t13/t14 (local words).
+            // t5 (lights) + t12/t13/t14/t15 (local words and cookies).
             list->SetPipelineState(psoAccum_.Get());
             list->SetGraphicsRootConstantBufferView(0,
                 upload.constants_->GetGPUVirtualAddress());
@@ -1069,6 +1100,8 @@ private:
                 4 /*TEXTURE2D*/, 0 }, // t13 local cookie
             { nullptr, 7 /*BYTEADDRESS*/, 14, 1,
                 1 /*BUFFER*/, 0 }, // t14 local words (raw 9232 B tail)
+            { nullptr, 2 /*TEXTURE*/, 15, 1,
+                4 /*TEXTURE2D*/, 0 }, // t15 second local cookie
         };
 
         static const FrozenBinding* find(UINT type, UINT slot) noexcept
@@ -1136,7 +1169,7 @@ private:
                     }
                     else if (bind.Type == D3D_SIT_TEXTURE)
                     {
-                        // t0..t4/t13 are TEXTURE2D, t6/t7 TEXTURECUBE,
+                        // t0..t4/t13/t15 are TEXTURE2D, t6/t7 TEXTURECUBE,
                         // t12 TEXTURE2DARRAY: each entry is checked
                         // against its own frozen shape.
                         if (bind.Dimension != frozen->dimension)
@@ -1342,7 +1375,7 @@ private:
     }
 
     // VS: no bindings, SV_VertexID in, SV_Position out. Accum needs b0/b1
-    // t0/t1/t2/t5/t8/t9/t10/t11/t12/t13/t14/s1/s2; Resolve needs b0
+    // t0/t1/t2/t5/t8/t9/t10/t11/t12/t13/t14/t15/s1/s2; Resolve needs b0
     // t0/t1/t2/t3/t6/t7/s0; Display needs t4. Every entry writes exactly
     // one SV_Target0.
     static HRESULT reflect(ID3DBlob* vs, ID3DBlob* psAccum, ID3DBlob* psResolve,
@@ -1385,12 +1418,12 @@ private:
             };
             // Mask bits: 0 b0, 1 t0, 2 t1, 3 t2, 4 t3, 5 t4, 6 t5,
             // 7 t6, 8 t7, 9 s0, 10 b1, 11 t8, 12 t9, 13 t10, 14 s1,
-            // 15 s2, 16 t11, 17 t12, 18 t13, 19 t14.
+            // 15 s2, 16 t11, 17 t12, 18 t13, 19 t14, 20 t15.
             constexpr UINT receiverMask =
                 (1u << 10) | (1u << 11) | (1u << 12) |
                 (1u << 13) | (1u << 14) | (1u << 15) | (1u << 16);
             constexpr UINT localMask =
-                (1u << 17) | (1u << 18) | (1u << 19);
+                (1u << 17) | (1u << 18) | (1u << 19) | (1u << 20);
             constexpr UINT accumOnlyMask = receiverMask | localMask;
             const Entry entries[3] = {
                 { psAccum,
@@ -1447,9 +1480,10 @@ private:
             params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
             params[1].Descriptor.ShaderRegister = 5;
             params[1].Descriptor.RegisterSpace = 0;
-            // Table index 2 binds t0..t4 at heap offset 0 and contiguous
-            // t6..t13 at offset 5. t5/t14 stay root SRVs (slots 1/4).
-            D3D12_DESCRIPTOR_RANGE ranges[2]{};
+            // Table index 2 binds t0..t4 at heap offset 0, contiguous
+            // t6..t13 at offset 5 and t15 at offset 13. t5/t14 stay root
+            // SRVs (slots 1/4).
+            D3D12_DESCRIPTOR_RANGE ranges[3]{};
             ranges[0].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
             ranges[0].NumDescriptors = 5; // t0..t4
             ranges[0].BaseShaderRegister = 0;
@@ -1460,10 +1494,15 @@ private:
             ranges[1].BaseShaderRegister = 6;
             ranges[1].RegisterSpace = 0;
             ranges[1].OffsetInDescriptorsFromTableStart = 5;
+            ranges[2].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+            ranges[2].NumDescriptors = 1; // t15
+            ranges[2].BaseShaderRegister = 15;
+            ranges[2].RegisterSpace = 0;
+            ranges[2].OffsetInDescriptorsFromTableStart = 13;
             params[2].ParameterType =
                 D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
             params[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-            params[2].DescriptorTable.NumDescriptorRanges = 2;
+            params[2].DescriptorTable.NumDescriptorRanges = 3;
             params[2].DescriptorTable.pDescriptorRanges = ranges;
             params[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
             params[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
@@ -1661,8 +1700,8 @@ private:
     // used), both zero-padded to 512. The light table keeps the fixed
     // 64 KiB t5 prefix; the t14 local tail follows at +65536: one
     // 16-byte header [active,volumeCount,arrayEdge,0], then one 144-byte
-    // row per shadowed-prefix volume: [edge,hasGeometry,0,0] at +0, the
-    // shadow matrix COLUMNS (4 float4s, matching the shader's
+    // row per shadowed-prefix volume: [edge,hasGeometry,useCookie2,0]
+    // at +0, the shadow matrix COLUMNS (4 float4s, matching the shader's
     // dot(P4, Load4) row-vector products) at +16, and the lmap matrix
     // COLUMNS at +80. Uploaded column j holds CPU row-major words
     // [j, 4+j, 8+j, 12+j]; the shader's dot(P4, columnJ) then equals the
@@ -1998,6 +2037,34 @@ private:
             targets.srvCpu(LightTargets::kLocalCookieSrv));
     }
 
+    // (Re)writes the t15 second-cookie SRV with the borrowed texture's
+    // exact typed desc (mip 0, sampled via s0), or the initialized null
+    // 2D SRV when no second cookie is staged. Never transitioned: the
+    // ModelCache keeps the texture resident.
+    static void writeLocalCookie2Srv(ID3D12Device* device,
+        LightTargets& targets, ID3D12Resource* cookie)
+    {
+        D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+        view.Shader4ComponentMapping =
+            D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        if (cookie != nullptr)
+        {
+            const D3D12_RESOURCE_DESC desc = cookie->GetDesc();
+            view.Format = desc.Format;
+            view.Texture2D.MostDetailedMip = 0;
+            view.Texture2D.MipLevels = desc.MipLevels;
+        }
+        else
+        {
+            view.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            view.Texture2D.MipLevels = 1;
+        }
+        view.Texture2D.ResourceMinLODClamp = 0.0f;
+        device->CreateShaderResourceView(cookie, &view,
+            targets.srvCpu(LightTargets::kLocalCookie2Srv));
+    }
+
     // Copies the frozen b0 constants (288 bytes, slot-padded to 512),
     // LevelReceiver b1 at +512 (400 bytes, slot-padded to 512), the
     // light rows (count*64, rest zeroed) and the t14 local tail at
@@ -2101,18 +2168,35 @@ private:
             // t14 local tail directly after the fixed t5 prefix: header
             // plus one row per volume, contiguous memcpy only, no read
             // of the write-combined memory. Idle streams keep the zeroed
-            // header and no stale rows from the memset above. Both
-            // matrices upload TRANSPOSED: the shader dots P4 against each
-            // uploaded float4, so each float4 must hold one COLUMN of the
-            // CPU row-major matrix (column j = words j/4+j/8+j/12+j),
-            // matching C's dot(P4, Load4) linkage exactly.
+            // header and no stale rows from the memset above. Each row
+            // carries [edge,hasGeometry,useCookie2,0] at +0, where
+            // useCookie2 is cookie2Mask bit i (0/1, single-cookie views
+            // keep the old zero). Both matrices upload TRANSPOSED: the
+            // shader dots P4 against each uploaded float4, so each float4
+            // must hold one COLUMN of the CPU row-major matrix (column j
+            // = words j/4+j/8+j/12+j), matching C's dot(P4, Load4)
+            // linkage exactly.
             BYTE* localBase = static_cast<BYTE*>(cpu) + kLightsBytes;
             std::uint32_t header[4] = {};
             std::size_t localRows = 0;
+            std::uint64_t cookie2Mask = 0u;
             if (local != nullptr && local->active)
             {
                 localRows = local->volumes.size();
                 if (localRows > level_local::kMaxVolumes)
+                {
+                    const D3D12_RANGE wroteNone{ 0, 0 };
+                    upload.lights_->Unmap(0, &wroteNone);
+                    return E_INVALIDARG;
+                }
+                cookie2Mask = local->cookie2Mask;
+                // No cookie2 image with a nonzero mask, and no mask bit
+                // past the last row: either would make the shader sample
+                // a null t15 or read a stale flag. The full kind/shape
+                // rules stay in level_local::validate (called by record).
+                if ((cookie2Mask != 0u && local->cookie2 == nullptr) ||
+                    (localRows < 64u &&
+                        (cookie2Mask >> localRows) != 0u))
                 {
                     const D3D12_RANGE wroteNone{ 0, 0 };
                     upload.lights_->Unmap(0, &wroteNone);
@@ -2132,8 +2216,10 @@ private:
                     !volume.graph.statics.empty() ||
                     volume.graph.treeBatches != 0 ||
                     volume.graph.dynamic != 0;
+                const std::uint32_t useCookie2 =
+                    ((cookie2Mask >> i) & 1ULL) != 0ULL ? 1u : 0u;
                 const std::uint32_t edge[4] = { volume.edge,
-                    hasGeometry ? 1u : 0u, 0u, 0u };
+                    hasGeometry ? 1u : 0u, useCookie2, 0u };
                 std::memcpy(row + kLocalRowEdgeOff, edge, sizeof(edge));
                 float shadowCols[16]{};
                 float lmapCols[16]{};

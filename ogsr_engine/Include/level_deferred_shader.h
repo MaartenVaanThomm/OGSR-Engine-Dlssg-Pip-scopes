@@ -253,11 +253,13 @@ Texture2D<float> recvDepth : register(t11);
 // PSAccum-only staged local-light graph (N7 M2 recorder): t12 is the tiled
 // depth array (slices 0..63), t13 the projected cookie, t14 the raw header
 // ([active,volumeCount,arrayEdge,0] at byte 0, then 64 rows of stride 144:
-// [edge,hasGeometry,0,0] at +0, row-major shadow 4x4 at +16, lmap at +80).
+// [edge,hasGeometry,useCookie2,0] at +0, row-major shadow 4x4 at +16, lmap
+// at +80) and t15 the second projected cookie selected by useCookie2.
 // Sampled with the existing s1 comparison sampler and s0 linear sampler;
 // b0/b1/t5 are unchanged.
 Texture2DArray<float> localDepth : register(t12);
 Texture2D<float4> localCookie : register(t13);
+Texture2D<float4> localCookie2 : register(t15);
 ByteAddressBuffer localWords : register(t14);
 SamplerState gSmp : register(s0);
 SamplerComparisonState recvCompare : register(s1);
@@ -542,7 +544,8 @@ R"(// Direct-light accumulation: full R4 BRDF per light summed in float linear
 // unchanged. Local shadow + projected cookie (N7 M2 graph at t12/t13/t14):
 // after the gates, a light with the t5 shadow flag samples one array-slice
 // comparison through the tile remap and, for spots, the lmap cookie at mip
-// 0; N7Linearize(visibility.xxx) and N7Linearize(cookie.rgb) scale the direct
+// 0 (t13, or t15 when the row useCookie2 flag is nonzero);
+// N7Linearize(visibility.xxx) and N7Linearize(cookie.rgb) scale the direct
 // term only. Inactive graph, unflagged lights, empty rows and bad projections
 // keep the old exact math (zero contribution only inside the armed path).
 // N7 M4 sun receiver: when recvActive != 0, clip-volume select cascade 0/1
@@ -765,7 +768,10 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
                 {
                     continue;
                 }
-                float4 cookie = localCookie.SampleLevel(gSmp, cookieUv, 0);
+                uint useCookie2 = localWords.Load(rowBase + 8u);
+                float4 cookie = (useCookie2 != 0u)
+                    ? localCookie2.SampleLevel(gSmp, cookieUv, 0)
+                    : localCookie.SampleLevel(gSmp, cookieUv, 0);
                 cookieLin = N7Linearize(cookie.rgb);
             }
         }

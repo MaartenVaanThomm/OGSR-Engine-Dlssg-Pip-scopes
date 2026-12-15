@@ -3,6 +3,7 @@
 // r5_native_light_targets.h — N7 M1 A deferred-lighting attachments.
 //
 // Author — Muse Spark 1.3 (T3 Code harness).
+// N7 M4 second projected cookie (cookie2) by Muse Spark 1.3 (T3 Code harness).
 //
 // Standalone header-only unit. No PCH, no engine includes — only the
 // Windows SDK, WRL and the C++ standard library, plus the portable
@@ -72,15 +73,17 @@ public:
     static constexpr UINT kPlaneCount = 4;
     // slot 0: ID, 1..4: planes in Plane order, 5..6: environment cubes,
     // 7..9: receiver shadow maps, 10: camera depth, 11: local depth
-    // array, 12: local cookie (Texture2D SRVs except slot 11 which is a
-    // Texture2DArray; local slots are non-owned, rewritten fresh by
-    // DeferredPass::record; null when local shadowing is off).
-    static constexpr UINT kSrvCount = 13;
+    // array, 12: local cookie, 13: second local cookie (Texture2D SRVs
+    // except slot 11 which is a Texture2DArray; local slots are
+    // non-owned, rewritten fresh by DeferredPass::record; null when
+    // local shadowing is off or the second cookie is unused).
+    static constexpr UINT kSrvCount = 14;
     static constexpr UINT kEnvSrvStart = 5;
     static constexpr UINT kShadowSrvStart = 7;
     static constexpr UINT kCameraDepthSrv = 10;
     static constexpr UINT kLocalDepthSrv = 11;
     static constexpr UINT kLocalCookieSrv = 12;
+    static constexpr UINT kLocalCookie2Srv = 13;
 
     LightTargets() = default;
     LightTargets(const LightTargets&) = delete;
@@ -570,8 +573,8 @@ private:
             srvStride_ * kCameraDepthSrv);
         device->CreateShaderResourceView(nullptr, &nullShadow, cameraDepth);
         // N7 M4 local slots: initialized null depth array (t12, 64 slices)
-        // and null cookie (t13) so the heap is deterministic before the
-        // first DeferredPass::record rewrites them.
+        // and null cookies (t13, t15) so the heap is deterministic before
+        // the first DeferredPass::record rewrites them.
         D3D12_SHADER_RESOURCE_VIEW_DESC nullLocalDepth{};
         nullLocalDepth.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
         nullLocalDepth.ViewDimension =
@@ -603,6 +606,12 @@ private:
             srvStride_ * kLocalCookieSrv);
         device->CreateShaderResourceView(nullptr, &nullCookie,
             localCookie);
+        D3D12_CPU_DESCRIPTOR_HANDLE localCookie2 =
+            srvHeap_->GetCPUDescriptorHandleForHeapStart();
+        localCookie2.ptr += static_cast<SIZE_T>(
+            srvStride_ * kLocalCookie2Srv);
+        device->CreateShaderResourceView(nullptr, &nullCookie,
+            localCookie2);
     }
 
     void refreshIdSrv(ID3D12Device* device)
