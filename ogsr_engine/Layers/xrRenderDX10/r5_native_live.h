@@ -9,6 +9,7 @@
 // N7 M4 deferred FX capture (Worker A) by mai-code-2 (GitHub Copilot, T3 Code).
 // N7 M4 live particle integration by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 // N7 M4 distortion mask capture and combine by DeepSeek V4.1 Flash (OpenCode, T3 Code).
+// N7 M4 native Vertex forward pass by DeepSeek V4.1 Flash (OpenCode Go).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -44,6 +45,7 @@
 #include "r5_native_arena.h"
 #include "r5_native_deferred.h"
 #include "r5_native_distortion.h"
+#include "r5_native_forward.h"
 #include "r5_native_fx_capture.h"
 #include "r5_native_frames.h"
 #include "r5_native_level.h"
@@ -118,6 +120,8 @@ public:
             return poison(E_INVALIDARG);
         }
         if (!particleGate(view))
+            return poison(E_INVALIDARG);
+        if (!forwardGate(view))
             return poison(E_INVALIDARG);
         // N7 M1 deferred direct BRDF (A): every view carries a Direct
         // packet validated even when inactive, and the deferred flag must
@@ -457,6 +461,7 @@ public:
         wallmark_.reset();
         particles_.reset();
         distortion_.reset();
+        forward_.reset();
         resetTargets();
         return S_OK;
     }
@@ -488,6 +493,7 @@ public:
         wallmark_.reset();
         particles_.reset();
         distortion_.reset();
+        forward_.reset();
         brokenHr_ = S_OK;
         latestValid_ = false;
         latest_ = r5::LevelLivePresent{};
@@ -645,6 +651,8 @@ private:
         // N7 M4 wallmarks (A): fresh SRVs and the dense post-issue receipt,
         // owned by one retired frame slot and view.
         WallmarkPass::Target wallmarkTarget;
+        // N7 M4 forward: per-view per-retired-slot Vertex receipt rows.
+        ForwardPass::Target forwardTarget;
 #if defined(OGSR_N7_SHADOW_CONTROLS)
         ShadowControl shadowControl;
 #endif
@@ -772,6 +780,11 @@ private:
         return true;
     }
 
+    static bool forwardGate(const level_view::View& view) noexcept
+    {
+        return ForwardPass::validateView(view);
+    }
+
     static bool equipmentGate(const level_view::View& view)
     {
         if (!level_equipment::validate(view) ||
@@ -815,6 +828,8 @@ private:
                 return E_INVALIDARG;
             }
             if (!particleGate(check))
+                return E_INVALIDARG;
+            if (!forwardGate(check))
                 return E_INVALIDARG;
             if (check.wallmarks.active !=
                 active_.front().wallmarks.active)
@@ -878,6 +893,12 @@ private:
             if (FAILED(hr))
                 return hr;
             hr = distortion_.prepare(device);
+            if (FAILED(hr))
+                return hr;
+        }
+        if (active_.front().forward.active)
+        {
+            hr = forward_.prepare(device);
             if (FAILED(hr))
                 return hr;
         }
@@ -1144,6 +1165,17 @@ private:
             else
             {
                 target.wallmarkTarget.reset();
+            }
+            if (view.forward.active)
+            {
+                const HRESULT forwardHr = target.forwardTarget.prepare(
+                    view.forward);
+                if (FAILED(forwardHr))
+                    return forwardHr;
+            }
+            else
+            {
+                target.forwardTarget.reset();
             }
             D3D12_CPU_DESCRIPTOR_HANDLE rtv = offset(
                 slot.rtvHeap->GetCPUDescriptorHandleForHeapStart(),
@@ -1636,6 +1668,8 @@ private:
         }
         if (!particleGate(view))
             return E_INVALIDARG;
+        if (!forwardGate(view))
+            return E_INVALIDARG;
         // Same deferred gate as enqueue, fail closed on a view that
         // changed after enqueue: one shared lighting/rigid/skin
         // generation, rigid and skin on both views, hands exactly on
@@ -2069,6 +2103,12 @@ private:
             view.particles.active ? &distortion_ : nullptr;
         DistortionPass::Target* distortionTarget =
             view.particles.active ? &target.distortionTarget : nullptr;
+        ForwardPass* forwardPass =
+            view.forward.active ? &forward_ : nullptr;
+        ForwardPass::Target* forwardTarget =
+            view.forward.active ? &target.forwardTarget : nullptr;
+        const level_view::View* forwardView =
+            view.forward.active ? &view : nullptr;
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
             displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
             view.atmosphere.fogFar, target.weatherUpload.environment(0),
@@ -2076,7 +2116,8 @@ private:
             receiverShadows, target.depth.Get(), fxCapture,
             arena, particlePass, particleTarget, particleStream,
             view.viewProjection, &models_, target.particlePositionSrv, dsv,
-            distortionPass, distortionTarget);
+            distortionPass, distortionTarget, forwardPass, forwardTarget,
+            forwardView);
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
@@ -2185,6 +2226,10 @@ private:
         // (clear-only included), same all-or-none rollback as other outputs.
         std::vector<std::size_t> distortionFiles;
         std::vector<std::vector<std::uint8_t>> distortionBytes;
+        // N7 M4 forward: sampled FX views only, tight 14-word LE receipt per
+        // issued Vertex draw; an active empty stream writes an empty file.
+        std::vector<std::size_t> forwardFiles;
+        std::vector<std::string> forwardReceipts;
         // N7 M1 deferred (G): per sampled deferred view, path and byte
         // bases for the four tight G-buffer planes, in plane order.
         std::vector<std::size_t> gbufferBases;
@@ -2599,6 +2644,45 @@ private:
                 {
                     distortionBytes.emplace_back();
                 }
+                forwardFiles.push_back(view.forward.active
+                    ? paths.size() : kNoPath);
+                if (view.forward.active)
+                {
+                    paths.push_back(filePath(
+                        view.directory, name, L".forward"));
+                    const Target& ftarget =
+                        slot.targets[view.pip ? 1 : 0];
+                    if (!forwardGate(view))
+                        return E_UNEXPECTED;
+                    std::size_t expectedRows = 0;
+                    for (const level_forward::Draw& draw :
+                        view.forward.draws)
+                    {
+                        if (draw.kind == level_forward::Kind::Vertex)
+                            ++expectedRows;
+                        else if (draw.kind != level_forward::Kind::Water)
+                            return E_UNEXPECTED;
+                    }
+                    if (ftarget.forwardTarget.issued().size() !=
+                            expectedRows ||
+                        !ForwardPass::verifyReceipt(
+                            ftarget.forwardTarget, view.forward))
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    std::string receipt = ForwardPass::receipt(
+                        ftarget.forwardTarget);
+                    if (receipt.size() != expectedRows *
+                            ForwardPass::kReceiptRowBytes)
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    forwardReceipts.push_back(std::move(receipt));
+                }
+                else
+                {
+                    forwardReceipts.emplace_back();
+                }
             }
         }
         catch (...)
@@ -2829,6 +2913,20 @@ private:
                     hr = writeFileContents(files[distortionFiles[i]],
                         distortionBytes[i].data(),
                         distortionBytes[i].size());
+                    if (FAILED(hr))
+                        break;
+                }
+                if (forwardFiles[i] != kNoPath)
+                {
+                    const std::string& bytes = forwardReceipts[i];
+                    if (bytes.size() %
+                            ForwardPass::kReceiptRowBytes != 0)
+                    {
+                        hr = E_UNEXPECTED;
+                        break;
+                    }
+                    hr = writeFileContents(files[forwardFiles[i]],
+                        bytes.data(), bytes.size());
                     if (FAILED(hr))
                         break;
                 }
@@ -3148,6 +3246,7 @@ private:
         target.particlePositionSrv = {};
         target.distortionTarget.reset();
         target.wallmarkTarget.reset();
+        target.forwardTarget.reset();
         // N7 M2 sun shadows (L): idle-owned triple alongside the target.
         target.shadowTargets.reset();
         target = Target{};
@@ -3203,6 +3302,7 @@ private:
     WallmarkPass wallmark_;
     ParticlePass particles_;
     DistortionPass distortion_;
+    ForwardPass forward_;
     // N7 M2 sun shadows (L): one shared depth pass for all views.
     ShadowPass shadow_;
     // N7 M1 deferred animated models (L): one resident cache for the

@@ -5,6 +5,7 @@
 // Author — Muse Spark 1.3 (T3 Code harness).
 // N7 M4 particle insertion by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 // N7 M4 Phase 3 distortion mask and combine by DeepSeek V4.1 Flash (OpenCode, T3 Code).
+// N7 M4 Vertex forward insertion by DeepSeek V4.1 Flash (OpenCode Go).
 //
 // Standalone header-only unit. No PCH, no engine includes — only the
 // Windows SDK, WRL and the C++ standard library, plus the real target,
@@ -80,9 +81,12 @@
 
 #include "../../Include/level_deferred_shader.h"
 #include "../../Include/level_gbuffer_shader.h"
+#include "../../Include/level_forward.h"
 #include "../../Include/level_lighting.h"
 #include "../../Include/level_receiver.h"
+#include "../../Include/level_view.h"
 #include "r5_native_distortion.h"
+#include "r5_native_forward.h"
 #include "r5_native_fx_capture.h"
 #include "r5_native_light_targets.h"
 #include "r5_native_particles.h"
@@ -167,7 +171,10 @@ public:
         D3D12_GPU_DESCRIPTOR_HANDLE positionData = {},
         D3D12_CPU_DESCRIPTOR_HANDLE cameraDsv = {},
         DistortionPass* distortionPass = nullptr,
-        DistortionPass::Target* distortionTarget = nullptr) noexcept
+        DistortionPass::Target* distortionTarget = nullptr,
+        ForwardPass* forwardPass = nullptr,
+        ForwardPass::Target* forwardTarget = nullptr,
+        const level_view::View* forwardView = nullptr) noexcept
     {
         try
         {
@@ -203,6 +210,20 @@ public:
             }
             if (stream.lights.size() > 1024)
                 return E_INVALIDARG;
+            if ((forwardPass == nullptr) != (forwardTarget == nullptr) ||
+                (forwardPass == nullptr) != (forwardView == nullptr))
+            {
+                return E_INVALIDARG;
+            }
+            if (forwardPass != nullptr &&
+                (!forwardView->forward.active ||
+                    !ForwardPass::validateView(*forwardView) ||
+                    !forwardTarget->prepared() ||
+                    forwardTarget->generation() !=
+                        forwardView->forward.generation))
+            {
+                return E_INVALIDARG;
+            }
 
             const D3D12_RESOURCE_DESC idDesc = id->GetDesc();
             if (idDesc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
@@ -452,6 +473,23 @@ public:
                 if (FAILED(captureHr))
                     return captureHr;
             }
+            // N7 M4 priority-one Vertex forward draws run after the Lit
+            // capture and before the phase 1 particle draws, on every FX
+            // view sampled or not. Kind::Water stays deferred inside the
+            // pass loop; the following particle pass rebinds its own state.
+            if (forwardPass != nullptr)
+            {
+                if (forwardTarget == nullptr || forwardView == nullptr ||
+                    cameraDsv.ptr == 0)
+                {
+                    return E_INVALIDARG;
+                }
+                const HRESULT forwardHr = forwardPass->record(list,
+                    *forwardView, *forwardTarget, sceneRtv, cameraDsv,
+                    viewport, scissor);
+                if (FAILED(forwardHr))
+                    return forwardHr;
+            }
             if (particlePass != nullptr)
             {
                 if (arena == nullptr || particleTarget == nullptr ||
@@ -472,6 +510,9 @@ public:
                     cameraDsv, viewport, scissor);
                 if (FAILED(particleHr))
                     return particleHr;
+            }
+            if (forwardPass != nullptr || particlePass != nullptr)
+            {
                 // Restore the deferred descriptor heap, root signature,
                 // viewport/scissor and topology before the remaining
                 // boundaries and PSDisplay. Display rebinds root params.
