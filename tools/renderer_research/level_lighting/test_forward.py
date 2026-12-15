@@ -228,10 +228,45 @@ class ForwardTest(unittest.TestCase):
             fix = Fixture(tmp)
             with fix.log_path.open("a", encoding="utf-8") as stream:
                 stream.write("LEVELWATERXX 7 80 main 0\n")
-                stream.write("LEVELFOO 1 2 main\n")
             code, report = fix.run()
             self.assertEqual(code, 1)
             self.assertIn("line_malformed", fix.codes(report))
+
+    def test_unknown_forward_prefix_graceful(self):
+        with TemporaryDirectory() as tmp:
+            fix = Fixture(tmp)
+            with fix.log_path.open("a", encoding="utf-8") as stream:
+                stream.write("LEVELFORWARDXX 7 80 main 0\n")
+            code, report = fix.run()
+            self.assertEqual(code, 1)
+            self.assertIn("line_malformed", fix.codes(report))
+
+    def test_foreign_level_diagnostics_ignored(self):
+        with TemporaryDirectory() as tmp:
+            fix = Fixture(tmp)
+            lines = fix.log_path.read_text(encoding="utf-8").splitlines()
+            foreign = [
+                "LEVELFOO 1 2 main",
+                PREFIX + "LEVELFOO 1 2 main",
+                PREFIX + "LEVELLIFE 7 80 main 0",
+                "LEVELLIFE 7 80 main 0",
+                "LEVELSUN 7 80 main 0 0 0",
+                PREFIX + "LEVELSUN 7 80 main 0 0 0",
+                "LEVELIVE 7 80 main 0",
+                "LEVELCAT 7 80 main 0",
+                "LEVELIVE " + "x" * 5000,
+                PREFIX + "LEVELSUN " + "x" * 5000,
+                "LEVELFOO " + "x" * 5000,
+                "ordinary log noise",
+                PREFIX + "ordinary log noise",
+            ]
+            for offset, line in enumerate(foreign, 1):
+                lines.insert(offset, line)
+            fix.log_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            code, report = fix.run()
+            self.assertEqual(code, 0)
+            self.assertEqual(report["status"], "valid")
+            self.assertEqual(report["failure_count"], 0)
 
     def test_minus_zero_lod_rejected(self):
         with TemporaryDirectory() as tmp:

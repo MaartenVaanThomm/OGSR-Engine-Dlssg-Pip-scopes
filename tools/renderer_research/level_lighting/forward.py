@@ -504,7 +504,7 @@ def scan_log(path, report):
                 line = raw.rstrip("\r\n")
                 match = PREFIX_RE.match(line)
                 body = line[match.end():] if match else line
-                if not body.startswith("LEVEL"):
+                if not body.startswith(("LEVELFORWARD", "LEVELWATER")):
                     continue
                 if len(body) > MAX_LINE:
                     report.fail("line_oversize",
