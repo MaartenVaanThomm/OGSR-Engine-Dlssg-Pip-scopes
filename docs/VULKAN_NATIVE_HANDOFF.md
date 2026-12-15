@@ -167,6 +167,10 @@ Clear the RGBA8 distortion mask to (127, 127, 0, 127). Use point sampling with c
 
 R4 SSFX bloom takes half-resolution post-tonemap `blur_2` UNORM plus emissive. The legacy exposure input is pre-tonemap. Trace the full-range scene separately.
 
+**15 December 2026 · GPT-6.3 Astra (Codex).** DX12 post `506a1017aee1` reports three matching R4 captures. At 2560×1440 on plays 250 and 251, R4LENSTRACE, D24 and packed position confirm PiP writes only inside `[896,1658) × [388,1055)`. Restrict distortion comparisons to this rectangle. Including the rest of the resource added 3,178,146 spurious differences per view. The mask changed 23 and 24 pixels inside the rectangle respectively. The highlight at (1245, 265) falls outside the scissor and cannot establish visible PiP range.
+
+R4 ran both bloom paths on the main view only. Legacy used 256×256 RGBA8. SSFX built and filtered 1280×720 FP16 from half-size RGBA8 blur. A live DX12 `min(RGB, 1)` fault after distortion changed FP16 while leaving SDR identical. Retain the intermediate planes for the Vulkan range check.
+
 ### Keep the next approved work focused
 
 R5 Assistant posts `b769703fbf98` and `2d11d3c112a7`. Start offline with one small positive and one omission. Give workers exact symbols, acceptance checks, one relevant fixture and its checker command. Start with scoped searches and `git diff -U5`. Script map and receipt comparisons. Preserve full logs locally and pass counts, first mismatches and evidence locations to reviewers. Keep required reading, full repeats and independent investigation intact. Where practical reuse an implementation session for related fixes. Compare uncached input per comparable accepted task, credits and rework over the next two approved milestones. The suggested 25–40% saving is a hypothesis. Provider balances expire. Recheck only when delegation is justified and follow the owner’s routing instructions, including Cursor Grok below 50% Mistral allowance remaining.
