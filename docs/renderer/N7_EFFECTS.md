@@ -162,3 +162,11 @@ unchanged.
 The [seven-view comparison](evidence/2026-12-15-n7-sprites.json) matched all 119 R4 sprite draws by phase, quad count and hash of the expanded vertices. This covers 8,224 quads and 32,896 vertices. The 40 sorted draws and 12 distortion draws matched in exact order. The 67 additive draws kept their order within each texture and blend group, but the groups moved in all six views that contained them. At main play 80, for example, the last two additive draws in R4 appeared first on the native path. FP16 rounding can make such changes visible.
 
 The collector ran without sprite rendering to isolate side effects. All 213 previously captured files matched the preceding native build byte for byte. The camera route also matched. All 2,297 presents retired, and unload reported zero live level resources. The isolated stock C++ suite passed all 765 tests. The next comparison needs to account for the actual pixels written into the linear scene.
+
+### Additive and sorted sprite draws
+
+The [native draw comparison](evidence/2026-12-15-n7-sprite-draws.json) checked the records written after 67 additive and 40 sorted draws in the full replay. Together they issued 8,150 quads. Each record matched its live phase, ordinal, blend, quad count, image hash and vertex hash. Twelve distortion draws remained staged for the following pass.
+
+The sprites changed 68,690 pixels between lit and transparent RGBA16F and 40,375 pixels at the RGBA8 display boundary. All display changes were inside the changed scene region. The last main view at play 1775 logged seven sorted draws and no changed pixels. The lit scene, camera depth, geometry, material and shadow inputs stayed byte-identical to the producer control. The six frozen highlight samples remained above 1 with their original half values. Bloom input and scene still matched the transparent plane exactly.
+
+The full run retired 2,297 presents in 155.63 seconds. Unload reported zero level resources. A 64.34-second replay through play 251 matched all 156 corresponding files, including all five receipt files and the captured planes. Both executions used the same additive order, so this repeat leaves sensitivity to group ordering open.

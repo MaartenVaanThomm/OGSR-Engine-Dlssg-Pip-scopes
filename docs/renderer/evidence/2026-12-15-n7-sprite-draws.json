@@ -1,0 +1,326 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-15",
+  "milestone": "N7 M4",
+  "status": "Additive and sorted sprite draws before distortion",
+  "basis": "4abf264b03d926e1e8b1923c862056e85205c211",
+  "control": "f073350c25e87560a48c75ed54f0b0a470f721fa",
+  "controlReport": "2026-12-15-n7-sprites.json",
+  "executableSHA256": "6a394f5e2c93665c639348cefad10990143c4dc2be9e1c7c6715eec8b8cc46a1",
+  "method": "Use the same Cordon replay at 2560 x 1440. Compare 32-byte issued rows with the logged phase 1 and 2 draws in each view. Compare all common planes and receipts against the control by SHA-256. Count any FP16 component change from Lit to Transparent per pixel. Brighter and darker may overlap. Display counts compare RGBA8 before UI. Scene and bloom input match Transparent byte for byte. All six expected highlight values were frozen before particle rendering. Values in each expected array apply to lit, bloom input, transparent and scene in that order. Display code 255 required.",
+  "limits": "The short repeat has the same command order as the full run. It does not test the effect of the different additive order observed on the earlier producer run. No attribution of an individual pixel to a single sprite, no distortion, no nonparticle transparent draws, no bloom and no R4 pixel equality claim.",
+  "full": {
+    "seconds": 155.6273271,
+    "fileCount": 220,
+    "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e"
+  },
+  "prefix": {
+    "seconds": 64.3381854,
+    "fileCount": 156,
+    "routeSHA256": "8dbaa153e3f9afaad6d4996e59ee5c887fe4e622a73fde32489453145e3e1e25"
+  },
+  "witnesses": [
+    {
+      "play": 80,
+      "view": "main",
+      "x": 1323,
+      "y": 21,
+      "channel": 0,
+      "expected": [
+        1.4404296875,
+        1.4404296875,
+        1.4404296875,
+        1.4404296875
+      ]
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "x": 1245,
+      "y": 265,
+      "channel": 0,
+      "expected": [
+        1.05078125,
+        1.05078125,
+        1.05078125,
+        1.05078125
+      ]
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "x": 1368,
+      "y": 9,
+      "channel": 0,
+      "expected": [
+        1.380859375,
+        1.380859375,
+        1.380859375,
+        1.380859375
+      ]
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "x": 1245,
+      "y": 265,
+      "channel": 0,
+      "expected": [
+        1.05078125,
+        1.05078125,
+        1.05078125,
+        1.05078125
+      ]
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "x": 1368,
+      "y": 9,
+      "channel": 0,
+      "expected": [
+        1.380859375,
+        1.380859375,
+        1.380859375,
+        1.380859375
+      ]
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "x": 1853,
+      "y": 40,
+      "channel": 0,
+      "expected": [
+        1.736328125,
+        1.736328125,
+        1.736328125,
+        1.736328125
+      ]
+    }
+  ],
+  "prefixWitnesses": 5,
+  "prefixDifferences": [],
+  "perView": [
+    {
+      "play": 80,
+      "view": "main",
+      "order": true,
+      "transparent": 0,
+      "transparentMax": 0.0,
+      "color": 0,
+      "colorMax": 0.0
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "order": true,
+      "transparent": 0,
+      "transparentMax": 0.0,
+      "color": 0,
+      "colorMax": 0.0
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "order": true,
+      "transparent": 0,
+      "transparentMax": 0.0,
+      "color": 0,
+      "colorMax": 0.0
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "order": true,
+      "transparent": 0,
+      "transparentMax": 0.0,
+      "color": 0,
+      "colorMax": 0.0
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "order": true,
+      "transparent": 0,
+      "transparentMax": 0.0,
+      "color": 0,
+      "colorMax": 0.0
+    }
+  ],
+  "changedFiles": [
+    "f250/main.bloom_input.raw",
+    "f250/main.color.raw",
+    "f250/main.scene.raw",
+    "f250/main.transparent.raw",
+    "f250/pip.bloom_input.raw",
+    "f250/pip.color.raw",
+    "f250/pip.scene.raw",
+    "f250/pip.transparent.raw",
+    "f251/main.bloom_input.raw",
+    "f251/main.color.raw",
+    "f251/main.scene.raw",
+    "f251/main.transparent.raw",
+    "f251/pip.bloom_input.raw",
+    "f251/pip.color.raw",
+    "f251/pip.scene.raw",
+    "f251/pip.transparent.raw",
+    "f80/main.bloom_input.raw",
+    "f80/main.color.raw",
+    "f80/main.scene.raw",
+    "f80/main.transparent.raw",
+    "f800/main.bloom_input.raw",
+    "f800/main.color.raw",
+    "f800/main.scene.raw",
+    "f800/main.transparent.raw"
+  ],
+  "views": [
+    {
+      "play": 80,
+      "view": "main",
+      "dev": 477,
+      "receiptSHA256": "6f078ecdc63a110d77681b9b61423407b1666f31a461ccd6cad1a20d0036f941",
+      "changed": 5654,
+      "brighter": 522,
+      "darker": 5181,
+      "display": 3048,
+      "overOne": 22300,
+      "peak": 1.4404296875,
+      "additive": 13,
+      "sorted": 6,
+      "quads": 258,
+      "planes": {
+        "lit": "73e398aaa9e2e63ceaea5ac9a9d4e5bb26c3977a8f5b54747348846245fd9cbb",
+        "transparent": "a0b117761e55d5ae2abcb7134870224d09b3207a2db6b2236c2969f5d3ce5997",
+        "color": "290ac18d35cff1313edc7a45c4a254a27af9e3552724d03278b2d74d80f78c75"
+      }
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "dev": 647,
+      "receiptSHA256": "8bf1105ecfc8da69fdf4d7675b5d5c8f1cff14e7ede369d5cf0168409dc197b5",
+      "changed": 20344,
+      "brighter": 997,
+      "darker": 19464,
+      "display": 12467,
+      "overOne": 970,
+      "peak": 1.05078125,
+      "additive": 8,
+      "sorted": 2,
+      "quads": 116,
+      "planes": {
+        "lit": "d3a3de3085c47f9d8ac120de5dba2821ea28cfb29e4cba939121718eb996e018",
+        "transparent": "1036abc97ecd4b5fa338b8d9ca94ac013ea3e122f455c87a0de482372cb57d0e",
+        "color": "1167affe60098eb4fffea743c17697dc21c0cb4a837e69f5d895a4d95d74f70d"
+      }
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "dev": 647,
+      "receiptSHA256": "7c3f7b50c641882cfabc06cac66766d9a3c094d7be386138b1f26b4508d09f2f",
+      "changed": 8345,
+      "brighter": 346,
+      "darker": 8041,
+      "display": 4240,
+      "overOne": 21280,
+      "peak": 1.380859375,
+      "additive": 13,
+      "sorted": 6,
+      "quads": 331,
+      "planes": {
+        "lit": "0f922af5b891b75431e75387b6bccbd78f37c460038031f21f47886a5a00c194",
+        "transparent": "4bf55ba6771061bcce0a9bafba1859005cdd8dea7493a7a0aaea7a4a23a43b1f",
+        "color": "712433ab2ae8760663bfd0bb1fce2dc3ff591a1256ff996d6581871103f27c9e"
+      }
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "dev": 648,
+      "receiptSHA256": "8ba9c16d519306354d4bcb563b30f134752efb919dc9318b0b7e4e731c63e6ef",
+      "changed": 20536,
+      "brighter": 1038,
+      "darker": 19616,
+      "display": 12630,
+      "overOne": 971,
+      "peak": 1.05078125,
+      "additive": 8,
+      "sorted": 2,
+      "quads": 117,
+      "planes": {
+        "lit": "793ce2bbc787fa9db19641c271b0c9ede53ac03e13f6812c089ae73c1aa077c9",
+        "transparent": "1ac26039bdd6bba40c9b7a89a4563d12bcdfeec3c0276603c85932fad0cb0132",
+        "color": "f35dbdbdd1878fc20dbd8936eaa4213fe2ec443b3163209e661a0e487455cd0f"
+      }
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "dev": 648,
+      "receiptSHA256": "8ccbdb223e3961cafacfab71591c30f52b9972986de4ccd084837a86148c152b",
+      "changed": 8071,
+      "brighter": 356,
+      "darker": 7763,
+      "display": 4143,
+      "overOne": 21278,
+      "peak": 1.380859375,
+      "additive": 13,
+      "sorted": 6,
+      "quads": 331,
+      "planes": {
+        "lit": "644e663c2ba2186058bac45605e9780053b0cd8534fe82a68f91357354c16578",
+        "transparent": "df75eeb72cd5d4fe8c15f4b514c7d57aab3750a3b8d2c3666b8284d8927f2f57",
+        "color": "94c7301b1813e3fded5647c9bd5c3dd863082dba96169491c5bcedc560d2ed37"
+      }
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "dev": 1197,
+      "receiptSHA256": "9dd2dbbc0945e57dff98ab98fc156fd13621870d979cee3e0ec4449a2a982a16",
+      "changed": 5740,
+      "brighter": 246,
+      "darker": 5659,
+      "display": 3847,
+      "overOne": 46786,
+      "peak": 1.736328125,
+      "additive": 12,
+      "sorted": 11,
+      "quads": 3594,
+      "planes": {
+        "lit": "6e3e654271bae12a39e67b3166398e176127ea1519a7ba3d7e5f0b3c7e1ac6af",
+        "transparent": "8760294e0b303b30e0c48cf2f6989218191d4e2a18743060545fc8a5b8b7513d",
+        "color": "4e9cce5e35abdf9584ddc9bda93822e92b4edebc9e8476018a5b0aed65fa695e"
+      }
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "dev": 2172,
+      "receiptSHA256": "5054c81e0a66d6a9b4d17253bb17762e0b0a2233a5698d6fa886daa9c9ddf573",
+      "changed": 0,
+      "brighter": 0,
+      "darker": 0,
+      "display": 0,
+      "overOne": 0,
+      "peak": 0.0885009765625,
+      "additive": 0,
+      "sorted": 7,
+      "quads": 3403,
+      "planes": {
+        "lit": "e16951a10204056c450b1fbba2160ec218a4da0bd200771739a306bf0d26b468",
+        "transparent": "e16951a10204056c450b1fbba2160ec218a4da0bd200771739a306bf0d26b468",
+        "color": "a4b438595c82a4b79d4f50bfa64fad03209c28eb611fd77a3e39a634ba1445e9"
+      }
+    }
+  ],
+  "totals": {
+    "additive": 67,
+    "sorted": 40,
+    "quads": 8150,
+    "changed": 68690,
+    "display": 40375
+  }
+}
