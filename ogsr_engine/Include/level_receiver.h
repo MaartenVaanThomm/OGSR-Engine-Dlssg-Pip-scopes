@@ -96,13 +96,15 @@ inline bool checkClipMatrix(const float m[16], float span) noexcept {
     if (!std::isfinite(l2) || l2 == 0.0)
         return false;
 
-    // Columns must be mutually orthogonal and normalized (abs dot <= 0.001)
-    const double d01 = std::fabs(static_cast<double>(columnDot(m, 0, 1)));
-    const double d02 = std::fabs(static_cast<double>(columnDot(m, 0, 2)));
-    const double d12 = std::fabs(static_cast<double>(columnDot(m, 1, 2)));
-    if (d01 > static_cast<double>(kOrthogonalityTolerance) ||
-        d02 > static_cast<double>(kOrthogonalityTolerance) ||
-        d12 > static_cast<double>(kOrthogonalityTolerance))
+    // Columns must be mutually orthogonal and normalized: cosine = dot / (lenA * lenB) <= 0.001
+    const double dot01 = static_cast<double>(columnDot(m, 0, 1));
+    const double dot02 = static_cast<double>(columnDot(m, 0, 2));
+    const double dot12 = static_cast<double>(columnDot(m, 1, 2));
+    const double cos01 = std::fabs(dot01) / (l0 * l1);
+    const double cos02 = std::fabs(dot02) / (l0 * l2);
+    const double cos12 = std::fabs(dot12) / (l1 * l2);
+    const double cosTol = static_cast<double>(kOrthogonalityTolerance);
+    if (cos01 > cosTol || cos02 > cosTol || cos12 > cosTol)
         return false;
 
     return true;
