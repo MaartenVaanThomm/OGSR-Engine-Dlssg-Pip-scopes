@@ -1,0 +1,146 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "renderer": "DeepSeek V4.1 Flash (OpenCode Go)",
+  "revision": "4ffc9da5a",
+  "controlRevision": "f0b2f05c5",
+  "scope": "Release x64 hybrid with post-capture test label. CPU receipts appended after recording DrawIndexedInstanced, published after GPU retirement. No visible-pixel claim.",
+  "debug": false,
+  "exeSHA256": "BDA73A05993477C2C46F25D6ECB324EBFF3F683763FE6A29A1B650209D06664C",
+  "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "pinFile": "2026-12-15-n7-forward-stream.json",
+  "sampledViews": [
+    {
+      "play": 80,
+      "view": "main",
+      "inputs": 11,
+      "issued": 8,
+      "ordinals": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "byteCount": 448,
+      "sha256": "3056a4e4189964ea59ba9d467545928e0faab794ef295de4891780018f95db70"
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "inputs": 5,
+      "issued": 4,
+      "ordinals": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "byteCount": 224,
+      "sha256": "10159e15f7bb8ec6f22cb072e50c9a308a3e562c7713c8163f4ef84d46688a9f"
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "inputs": 11,
+      "issued": 8,
+      "ordinals": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "byteCount": 448,
+      "sha256": "3056a4e4189964ea59ba9d467545928e0faab794ef295de4891780018f95db70"
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "inputs": 5,
+      "issued": 4,
+      "ordinals": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "byteCount": 224,
+      "sha256": "10159e15f7bb8ec6f22cb072e50c9a308a3e562c7713c8163f4ef84d46688a9f"
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "inputs": 11,
+      "issued": 8,
+      "ordinals": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "byteCount": 448,
+      "sha256": "3056a4e4189964ea59ba9d467545928e0faab794ef295de4891780018f95db70"
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "inputs": 10,
+      "issued": 8,
+      "ordinals": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "byteCount": 448,
+      "sha256": "1e0f99d853dad459d3e0f10801a5e65909d77d501ab4794b4dc9c1716f308851"
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "inputs": 1,
+      "issued": 0,
+      "ordinals": [],
+      "byteCount": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "existingFilesUnchanged": 227,
+  "newFiles": 7,
+  "frames": 1911,
+  "presents": 2297,
+  "retired": 2297,
+  "unloadResources": 0,
+  "seconds": 157.4280075,
+  "sprites": {
+    "views": 7,
+    "draws": 119,
+    "quads": 8224,
+    "issued": 119,
+    "additive_order_differences": 0
+  },
+  "receiver": {
+    "views": 7,
+    "positions": 494520,
+    "shadowed": 458368,
+    "partial": 10057,
+    "full": 26095,
+    "over_001": 0,
+    "max_abs": 0.000946256,
+    "unshadowed_over_001": 232371
+  }
+}

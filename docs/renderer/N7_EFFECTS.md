@@ -302,3 +302,11 @@ DeepSeek V4.1 Flash (OpenCode Go) added the [priority-one producer](../../ogsr_e
 On the full 1,911-frame stock replay all 40 vertex-lit and 14 water rows agreed with the independent native observer on order, identity, geometry, selected window and base texture. Height fog was active throughout the seven sampled views. The [per-view hashes](evidence/2026-12-15-n7-forward-stream.json) retain the original ordinals even when one shader family is selected. Play 1775 has one water draw and an empty vertex-lit subset.
 
 All 227 captured files matched the preceding native observer byte for byte. Against the earlier distortion build, the same six additive permutations and single display-code difference recurred. The receiver check passed at 494,520 positions. All 2,297 presents retired and no level resources remained after unload. The isolated C++ run passed 775 tests. This run collected the inputs without issuing either new mesh family.
+
+### Vertex-lit forward draws
+
+The [D3D12 pass](../../ogsr_engine/Layers/xrRenderDX10/r5_native_forward.h) at `4ffc9da5a` runs after the lit capture and before additive sprites. The [shader](../../ogsr_engine/Include/level_forward_shader.h) uses the selected base image, packed vertex colour, hemisphere and sunlight terms, and distance and height fog. It blends into the FP16 scene with camera depth testing and no depth writes. Water remains open.
+
+The [stock replay](evidence/2026-12-15-n7-forward-vertex.json) recorded 40 indexed vertex-lit draws. Each 56-byte row followed its draw call. After retirement, all seven receipt files matched the previously frozen hashes. The ordinals retained gaps for 14 water selections. Main 1775 published an empty file. All 227 earlier files matched the producer control byte for byte, including geometry, lighting, transparency, distortion and display. All 119 sprite draws and 494,520 lighting samples passed. The run took 157.43 seconds, retired 2,297 presents and unloaded all level resources.
+
+This verifies recording and retirement on the route. The [depth estimate](#estimated-visibility-of-forward-meshes) predicts no surviving vertex-lit fragments in those views. The unchanged scene therefore cannot verify the shader's visible colour.
