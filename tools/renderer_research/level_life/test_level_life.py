@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for level_life.py. Author: Mistral Large 4
+"""Tests for level_life.py. Author: Mistral Large 4; Muse Ember 1.0 (T3 Code)
 
 Synthetic logs shaped like the real engine emitters (timestamp prefix,
 LEVELCAT/LEVELTEX cycle markers, LEVELLIFE life rows, R5RESIZE, R5AA,
@@ -1137,6 +1137,262 @@ class WindTests(unittest.TestCase):
                                      1, None, False)
         self.assertEqual(code, 0, report["errors"])
         self.assertEqual(report["profile"], "default")
+
+
+def local_life_line(line: str) -> str:
+    """Map one log line with a LEVELLIFE load/resize row onto the wind inventory."""
+    if "] LEVELLIFE load " in line or "] LEVELLIFE resize " in line or \
+       line.startswith("LEVELLIFE load ") or line.startswith("LEVELLIFE resize "):
+        line = line.replace("textures=403", "textures=1036")
+        line = line.replace("texBytes=244023348", "texBytes=821693396")
+    return line
+
+
+def valid_local_log(cycles: int = 3, resizes=((1280, 720), (2560, 1440)),
+                    arena=(4096, 64), view="main") -> list[str]:
+    """Local-profile log: wind inventory on every active load/resize row
+    plus one well-formed LEVELLOCAL evidence line inside the loaded era.
+    LEVELTEX marker lines are untouched."""
+    msgs = [local_life_line(m.split("] ", 2)[2])
+            for m in valid_log(cycles=cycles, resizes=resizes, arena=arena)]
+    out = []
+    for msg in msgs:
+        out.append(msg)
+        if msg.startswith("LEVELLIFE load gen=1"):
+            out.append(
+                f"LEVELLOCAL 1000 2000 {view} 12 abf235dd817e24bf"
+            )
+    return log(*out)
+
+
+def run_tool_local(lines: list[str], cycles: int, resizes: str | None,
+                   local: bool) -> tuple[int, dict]:
+    with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as f:
+        f.write("\n".join(lines) + "\n")
+        path = f.name
+    argv = ["--log", path, "--cycles", str(cycles)]
+    if resizes is not None:
+        argv += ["--resizes", resizes]
+    if local:
+        argv += ["--local"]
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = level_life.main(argv)
+    return code, json.loads(buf.getvalue())
+
+
+class LocalTests(unittest.TestCase):
+    """--local profile: exact wind inventory, 16 MiB arena bound, and
+    at least one well-formed LEVELLOCAL evidence line. No auto-detection."""
+
+    def assert_local_fails(self, lines, cycles=3,
+                           resizes="1280x720,2560x1440", local=True,
+                           needle="cordon_mismatch"):
+        code, report = run_tool_local(lines, cycles, resizes, local)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "fail")
+        self.assertTrue(any(needle in e for e in report["errors"]),
+                        f"missing {needle!r} in {report['errors']}")
+
+    def test_local_valid_single_cycle(self):
+        code, report = run_tool_local(valid_local_log(cycles=1, resizes=()),
+                                      1, None, True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["status"], "pass")
+        self.assertTrue(report["local"])
+        self.assertEqual(report["profile"], "local")
+
+    def test_local_valid_multi_cycle_with_resizes(self):
+        code, report = run_tool_local(valid_local_log(), 3,
+                                      "1280x720,2560x1440", True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["status"], "pass")
+        self.assertEqual(report["profile"], "local")
+
+    def test_local_valid_resize_cordon(self):
+        lines = valid_local_log(cycles=2, resizes=((800, 600),))
+        code, report = run_tool_local(lines, 2, "800x600", True)
+        self.assertEqual(code, 0, report["errors"])
+
+    def test_local_valid_pip_path(self):
+        # The pip path is accepted as evidence, not only main.
+        code, report = run_tool_local(
+            valid_local_log(cycles=1, resizes=(), view="pip"), 1, None, True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["profile"], "local")
+
+    def test_local_n_bounds_0_and_64(self):
+        for n in (0, 64):
+            lines = [m.replace("main 12 ", f"main {n} ") if "LEVELLOCAL" in m else m
+                     for m in valid_local_log(cycles=1, resizes=())]
+            code, report = run_tool_local(lines, 1, None, True)
+            self.assertEqual(code, 0, report["errors"])
+
+    def test_local_log_without_flag_fails(self):
+        # Wrong profile, local -> default direction (wind inventory).
+        self.assert_local_fails(valid_local_log(), local=False)
+
+    def test_wind_inventory_without_local_flag_fails(self):
+        # Wrong profile: a wind log has the right inventory but no
+        # LEVELLOCAL evidence, so neither flag accepts it via the other.
+        self.assert_local_fails(valid_wind_log(), local=True,
+                                needle="missing_local_evidence")
+
+    def test_default_log_with_local_flag_fails(self):
+        # Wrong profile, default -> local direction.
+        self.assert_local_fails(valid_log(), local=True)
+
+    def test_local_wind_cross_profiles_fail(self):
+        # A local log validated with --wind fails on the arena bound it
+        # describes, not the inventory; a wind log validated with --local
+        # fails on missing evidence. No auto-detection either way.
+        code, report = run_tool_wind(
+            valid_local_log(cycles=1, resizes=(), arena=(8388609, 256)),
+            1, None, True)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "fail")
+        self.assertTrue(any("arenaBytes" in e for e in report["errors"]),
+                        report["errors"])
+        self.assert_local_fails(valid_wind_log(cycles=1, resizes=()),
+                                cycles=1, resizes=None, local=True,
+                                needle="missing_local_evidence")
+
+    def test_local_detail_gloss_cross_profiles_fail(self):
+        self.assert_local_fails(valid_detail_log(), local=True)
+        self.assert_local_fails(valid_gloss_log(), local=True)
+        self.assert_local_fails(valid_parallax_log(), local=True)
+
+    def test_conflicting_profile_flags_fail_usage(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as f:
+            f.write("placeholder\n")
+            path = f.name
+        for other in ("--wind", "--parallax", "--detail", "--gloss"):
+            with self.assertRaises(SystemExit) as cm:
+                level_life.main(["--log", path, "--cycles", "1",
+                                 "--local", other])
+            self.assertEqual(cm.exception.code, 2)
+
+    def test_local_bytes_off_by_one(self):
+        lines = [m.replace("texBytes=821693396", "texBytes=821693395")
+                 if "LEVELLIFE load gen=1" in m else m
+                 for m in valid_local_log(cycles=1, resizes=())]
+        self.assert_local_fails(lines, cycles=1, resizes=None)
+
+    def test_local_missing_texture(self):
+        lines = [m.replace("textures=1036", "textures=1035")
+                 if "LEVELLIFE load gen=1" in m else m
+                 for m in valid_local_log(cycles=1, resizes=())]
+        self.assert_local_fails(lines, cycles=1, resizes=None)
+
+    def test_local_unload_must_stay_empty(self):
+        out = []
+        for m in valid_local_log(cycles=1, resizes=()):
+            msg = m.split("] ", 2)[2]
+            if msg.startswith("LEVELLIFE unload gen=1"):
+                msg = ("LEVELLIFE unload gen=1 buffers=50 geoBytes=88171692 "
+                       "textures=1036 texBytes=821693396 heaps=2 targets=0 "
+                       "fence=2 completed=2 arenaBytes=4096 arenaDesc=64 stale=0")
+            out.append(f"[13.12.26 20:17:43.010] [5088] {msg}")
+        self.assert_local_fails(out, cycles=1, resizes=None, local=True,
+                                needle="unload_not_zero")
+
+    def test_local_cli_flag_reports_profile(self):
+        code, report = run_tool_local(valid_local_log(cycles=1, resizes=()),
+                                      1, None, True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["profile"], "local")
+        code, report = run_tool_local(valid_log(cycles=1, resizes=()),
+                                      1, None, False)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["profile"], "default")
+
+    def test_local_no_evidence_fails(self):
+        # Wind inventory, correct everywhere, but no LEVELLOCAL line.
+        lines = [local_life_line(m) for m in valid_log(cycles=1, resizes=())]
+        lines = [m for m in lines if "LEVELLOCAL" not in m]
+        self.assert_local_fails(lines, cycles=1, resizes=None, local=True,
+                                needle="missing_local_evidence")
+
+    def test_local_vol_mat_not_evidence(self):
+        # LEVELLOCALVOL / LEVELLOCALMAT are different metrics and do
+        # not satisfy the evidence requirement.
+        msgs = [m.split("] ", 2)[2] for m in valid_local_log(cycles=1, resizes=())]
+        msgs = [m for m in msgs if not m.startswith("LEVELLOCAL ")]
+        msgs.append("LEVELLOCALVOL 1 2 main 3 abf235dd817e24bf")
+        msgs.append("LEVELLOCALMAT 1 2 main 3 abf235dd817e24bf")
+        self.assert_local_fails(log(*msgs), cycles=1, resizes=None,
+                                local=True, needle="missing_local_evidence")
+
+    def test_local_malformed_evidence_fails(self):
+        variants = [
+            "LEVELLOCAL 01 2000 main 12 abf235dd817e24bf",  # leading zero dev
+            "LEVELLOCAL 1000 2x main 12 abf235dd817e24bf",  # non-decimal play
+            "LEVELLOCAL 1000 2000 main 65 abf235dd817e24bf",  # n above 64
+            "LEVELLOCAL 1000 2000 main 12 ABF235DD817E24BF",  # uppercase hash
+            "LEVELLOCAL 1000 2000 main 12 abf235dd817e24b",  # short hash
+            "LEVELLOCAL 1000 2000 main 12 abf235dd817e24bf0",  # long hash
+            "LEVELLOCAL 1000 2000 side 12 abf235dd817e24bf",  # bad path
+        ]
+        for bad in variants:
+            with self.subTest(bad=bad):
+                msgs = [m.split("] ", 2)[2] for m in valid_local_log(cycles=1, resizes=())]
+                msgs = [bad if m.startswith("LEVELLOCAL ") else m for m in msgs]
+                self.assert_local_fails(log(*msgs), cycles=1, resizes=None,
+                                        local=True, needle="malformed_levellocal")
+
+    def test_local_arena_bound_16mib(self):
+        # Both bounds: 16 MiB exactly passes under --local...
+        lines = valid_local_log(cycles=1, resizes=(), arena=(16777216, 256))
+        code, report = run_tool_local(lines, 1, None, True)
+        self.assertEqual(code, 0, report["errors"])
+        # ...while 16 MiB + 1 fails, also on the running high-water check.
+        lines = valid_local_log(cycles=1, resizes=(), arena=(16777217, 256))
+        self.assert_local_fails(lines, cycles=1, resizes=None, local=True,
+                                needle="arenaBytes")
+
+    def test_local_arena_over_8mib_passes_but_wind_over_8mib_fails(self):
+        # Above 8 MiB and within 16 MiB: accepted only by --local.
+        lines = valid_local_log(cycles=1, resizes=(), arena=(8388609, 64))
+        code, report = run_tool_local(lines, 1, None, True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assert_local_fails(lines, cycles=1, resizes=None, local=False,
+                                needle="arenaBytes")
+        code, report = run_tool_wind(
+            valid_wind_log(cycles=1, resizes=(), arena=(8388609, 64)),
+            1, None, True)
+        self.assertEqual(code, 1)
+        self.assertTrue(any("arenaBytes" in e for e in report["errors"]),
+                        report["errors"])
+
+    def test_wind_arena_bound_8mib_preserved(self):
+        # The old 8 MiB bound still holds for --wind (both paths).
+        code, report = run_tool_wind(
+            valid_wind_log(cycles=1, resizes=(), arena=(8388608, 256)),
+            1, None, True)
+        self.assertEqual(code, 0, report["errors"])
+        lines = valid_wind_log(cycles=1, resizes=(), arena=(8388609, 256))
+        code, report = run_tool_wind(lines, 1, None, True)
+        self.assertEqual(code, 1)
+        self.assertTrue(any("arenaBytes" in e for e in report["errors"]),
+                        report["errors"])
+
+    def test_old_profiles_still_pass(self):
+        # Old default CLI stays stable with the local code present.
+        code, report = run_tool(valid_log(cycles=1, resizes=()), 1, None)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["profile"], "default")
+        code, report = run_tool_wind(valid_wind_log(cycles=1, resizes=()),
+                                     1, None, True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["profile"], "wind")
+        code, report = run_tool_detail(valid_detail_log(cycles=1, resizes=()),
+                                       1, None, detail=True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["profile"], "detail")
+        code, report = run_tool_gloss(valid_gloss_log(cycles=1, resizes=()),
+                                      1, None, True)
+        self.assertEqual(code, 0, report["errors"])
+        self.assertEqual(report["profile"], "gloss")
 
 
 if __name__ == "__main__":

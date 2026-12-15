@@ -8,7 +8,7 @@
 // no per-frame Map/Unmap) and no exceptions escape.
 //
 // One Probe rides the hybrid NativeFrames ring: one FrameArena per native
-// slot (8 MiB upload + 256 shader-visible descriptors each) plus one
+// slot (16 MiB upload + 256 shader-visible descriptors each) plus one
 // device-level Resources registry (256 entries). The caller drives it
 // from the actual hybrid frame: beginFrame() on the slot's open list
 // after the slot wait, commit() with the real submission fence, and
@@ -49,7 +49,11 @@ class Probe
 {
 public:
     // One upload arena and one readback buffer per native ring slot.
-    static constexpr UINT64 kArenaBytes = 8ull * 1024ull * 1024ull;
+    // 16 MiB: stock replay peaks at 7,373,056 bytes pre-local, plus
+    // 418*6144 palette bytes plus trees in one measured local view;
+    // main and pip share the slot, so the 8 MiB arena no longer fit.
+    // Descriptors (256), fence and counter semantics are unchanged.
+    static constexpr UINT64 kArenaBytes = 16ull * 1024ull * 1024ull;
     static constexpr UINT kArenaDescriptors = 256;
     static constexpr UINT kRegistryCapacity = 256;
 

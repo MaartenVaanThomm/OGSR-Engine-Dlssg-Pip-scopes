@@ -1,6 +1,6 @@
-# Level-life telemetry validator (N5, N7 M1 gloss profile, detail profile, parallax profile)
+# Level-life telemetry validator (N5, N7 M1 gloss profile, detail profile, parallax profile, wind profile, local profile)
 
-Author: Mistral Large 4; Muse Spark (Meta, T3 Code)
+Author: Mistral Large 4; Muse Spark (Meta, T3 Code); Muse Ember 1.0 (T3 Code)
 
 Small portable (Python standard library only, Python >= 3.10) fail-closed
 offline validator for one same-process game log holding N repeated level
@@ -10,7 +10,7 @@ CPU only; no D3D/DXGI/Vulkan dependencies.
 ## Run
 
 ```powershell
-py -3 -B tools/renderer_research/level_life/level_life.py --log <game.log> --cycles 3 [--resizes 1280x720,1280x720,2560x1440,2560x1440] [--gloss | --detail | --parallax | --wind] [--output report.json]
+py -3 -B tools/renderer_research/level_life/level_life.py --log <game.log> --cycles 3 [--resizes 1280x720,1280x720,2560x1440,2560x1440] [--gloss | --detail | --parallax | --wind | --local] [--output report.json]
 py -3 -B -m unittest discover -s tools/renderer_research/level_life -p "test_*.py"
 ```
 
@@ -27,7 +27,8 @@ resize events are listed as `1280x720,1280x720,2560x1440,2560x1440`.
 | `--gloss` | Optional, default off, mutually exclusive with `--detail`. Require the N7 M1 `-level_deferred` gloss cordon on every active load/resize row: `textures=704`, `texBytes=551347240` (default 403 + 301 catalogued static gloss textures, 244023348 + 307323892 bytes). No auto-detection: a gloss log validated without the flag fails, and a default log validated with it fails. All other rules (geometry, heaps, zero counts on unload/shutdown, fences, arena, sequencing) are unchanged. The JSON report records the chosen profile (`gloss`/`default`). |
 | `--detail` | Optional, default off, mutually exclusive with `--gloss` and `--parallax`. Require the detail cordon on every active load/resize row: `textures=792`, `texBytes=601506576`. No auto-detection: a detail log validated without the flag fails, and a default (or gloss) log validated with it fails. All other rules (geometry, heaps, zero counts on unload/shutdown, fences, arena, sequencing) are unchanged. The JSON report records the chosen profile (`detail`/`default`). |
 | `--parallax` | Optional, default off, mutually exclusive with `--gloss`, `--detail`, and `--wind`. Require the parallax cordon on every active load/resize row: `textures=1035`, `texBytes=821343872` (detail 792 + 243, 601506576 + 219837296). No auto-detection: a parallax log validated without the flag fails, and a default (or gloss/detail/wind) log validated with it fails. All other rules (geometry, heaps, zero counts on unload/shutdown, fences, arena, sequencing) are unchanged. The JSON report records the chosen profile (`parallax`/`default`). |
-| `--wind` | Optional, default off, mutually exclusive with `--gloss`, `--detail`, and `--parallax`. Require the wind cordon on every active load/resize row: `textures=1036`, `texBytes=821693396` (parallax 1035 + 1, 821343872 + 349524). No auto-detection: a wind log validated without the flag fails, and a default (or gloss/detail/parallax) log validated with it fails. All other rules (geometry, heaps, zero counts on unload/shutdown, fences, arena, sequencing) are unchanged. The JSON report records the chosen profile (`wind`/`default`). |
+| `--wind` | Optional, default off, mutually exclusive with `--gloss`, `--detail`, and `--parallax`. Require the wind cordon on every active load/resize row: `textures=1036`, `texBytes=821693396` (parallax 1035 + 1, 821343872 + 349524). No auto-detection: a wind log validated without the flag fails, and a default (or gloss/detail/parallax) log validated with it fails. All other rules (geometry, heaps, zero counts on unload/shutdown, fences, arena at 8 MiB, sequencing) are unchanged. The JSON report records the chosen profile (`wind`/`default`). |
+| `--local` | Optional, default off, mutually exclusive with `--gloss`, `--detail`, `--parallax`, and `--wind`. Require the exact wind inventory on every active load/resize row: `textures=1036`, `texBytes=821693396`, with the raised 16 MiB arena bound (`arenaBytes <= 16 MiB`, `arenaDesc <= 256`) instead of 8 MiB, plus at least one well-formed `LEVELLOCAL` evidence line (below). No auto-detection: a local log validated without the flag fails (on inventory and, above 8 MiB, on the arena bound), and a wind log validated with the flag fails on missing evidence. All other rules (geometry, heaps, zero counts on unload/shutdown, fences, sequencing) are unchanged. The JSON report records the chosen profile (`local`/`default`). |
 
 Exit code: `0` = pass, `1` = validation failed, `2` = bad caller input
 (missing/unreadable log, bad `--resizes`, argparse error). The JSON report
@@ -44,6 +45,7 @@ text is not a marker.
 - `LEVELCAT begin|ready|unload`, `LEVELTEX begin|ready|unload` — one ordered triple per cycle.
 - `LEVELIVE view <dev> <play> <main|pip> <sector> <generation> ...` — the generation field (the field after sector) must equal the cycle gen, each cycle must contain at least one `main` view between its load and unload life lines, and no view may appear outside a loaded interval.
 - `LEVELCAT buffer ...`, `LEVELTEX image ...`, `LEVELIVE present ...` — per-resource / per-frame telemetry noise emitted by the real engine; accepted and ignored. Any other unknown subcommand of those prefixes fails.
+- `LEVELLOCAL <dev> <play> <main|pip> <n> <cookieHash>` — local-light view evidence. `dev` and `play` are canonical decimal, `n` is 0..64, and `cookieHash` is exactly 16 lowercase hex characters. The standard timestamp prefix is tolerated like for the other markers. Malformed `LEVELLOCAL` lines fail. `LEVELLOCALVOL ...` and `LEVELLOCALMAT ...` are different metrics: they are accepted and ignored and do not count as evidence.
 - `R5RESIZE <width> <height>` — decimal dimensions.
 - `R5AA taa=<n> other=<n>` — shutdown profile marker; the single `LEVELLIFE shutdown` must follow it.
 - `R5NATIVE end presents=<n> retired=<n>` — exactly one, `presents == retired > 3`.
@@ -97,10 +99,18 @@ sequence:
   resize and shutdown line (loads may retain the previous drained value,
   including zero initially).
 - `arenaBytes`/`arenaDesc` are zero on load, bounded by `arenaBytes <= 8 MiB`
-  and `arenaDesc <= 256` on every row of a loaded era, and positive at
-  unload. The report carries the per-generation high water (`high_water`);
-  a strictly increasing high-water sequence across generations (permanent
-  heap growth) fails.
+  (16 MiB with `--local` only) and `arenaDesc <= 256` on every row of a
+  loaded era, and positive at unload. The report carries the
+  per-generation high water (`high_water`); a strictly increasing
+  high-water sequence across generations (permanent heap growth) fails.
+  The 16 MiB bound matches the probe arena (`r5_native_probe.h`
+  `kArenaBytes`): the stock replay peaks at 7,373,056 bytes pre-local,
+  plus 418 x 6144 palette bytes plus trees in one measured local view,
+  with main and pip sharing the slot, which the 8 MiB arena could not
+  hold. Descriptors (256), fence and counter semantics are unchanged.
+  Every earlier profile keeps its 8 MiB bound; only `--local` allows
+  8 MiB < `arenaBytes` <= 16 MiB, and `--local` additionally requires
+  at least one well-formed `LEVELLOCAL` evidence line.
 - `--cycles` is hard-bounded (1..1,000,000) so absurd callers fail fast
   without the validator allocating `range(cycles)`.
 - No `LEVELIVE error`, `LEVELTEX error`, `LEVELCAT error` lines and no
@@ -149,4 +159,19 @@ cross-profile rejection), conflicting `--wind --parallax`, `--wind --detail`,
 and `--wind --gloss` flags failing CLI usage, `texBytes` off by one, a
 missing texture, mixed wind/default cycles rejected under either profile, a
 populated unload (cleanup failure) in wind mode, and the `--wind` CLI flag
-with the reported profile.
+with the reported profile. `LocalTests` covers the `--local` profile only:
+valid local single/multi-cycle logs with the exact wind inventory, the
+wind cordon on in-level resize rows, both `main` and `pip` evidence
+paths, `n` bounds 0 and 64, both wrong-profile directions (plus
+detail/gloss/parallax cross-profile rejection and wind-vs-local arena and
+evidence cross-checks), conflicting `--local --wind`, `--local --parallax`,
+`--local --detail`, and `--local --gloss` flags failing CLI usage,
+`texBytes` off by one, a missing texture, mixed local/default cycles
+rejected under either profile, a populated unload (cleanup failure) in
+local mode, the `--local` CLI flag with the reported profile, missing
+evidence, `LEVELLOCALVOL` / `LEVELLOCALMAT` lines not counting as
+evidence, seven malformed `LEVELLOCAL` variants (leading-zero dev,
+non-decimal play, `n` above 64, uppercase and short and long hashes, bad
+path), both arena bounds (8 MiB exactly and 8 MiB + 1 under the old
+profiles, 16 MiB exactly and 16 MiB + 1 under `--local`), and confirmation
+that every earlier profile still passes.

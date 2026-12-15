@@ -47,9 +47,14 @@ cycles plus one shutdown:
   unload, resize and shutdown line (loads may retain the previous drained
   value, including zero initially).
 - arenaBytes/arenaDesc are zero on load, bounded by 8 MiB / 256 on every row
-  of a loaded era, and positive at unload; the report carries the per-gen
-  high water and fails on permanent heap growth (a strictly increasing
-  high-water sequence across generations).
+  of a loaded era (16 MiB / 256 with --local only), and positive at unload;
+  the report carries the per-gen high water and fails on permanent heap
+  growth (a strictly increasing high-water sequence across generations).
+- With --local the log must also carry at least one well-formed
+  ``LEVELLOCAL dev play main|pip n cookieHash`` line (decimal dev/play,
+  n=0..64, lowercase hex16 cookie hash, timestamp prefix tolerated like
+  LEVELLIFE); ``LEVELLOCALVOL`` / ``LEVELLOCALMAT`` lines are different
+  metrics and do not count as evidence.
 - --cycles is hard-bounded (no range(cycles) allocation for absurd callers).
 - ``R5RESIZE`` lines reconcile exactly with ``--resizes`` (count, order,
   dimensions) and each must directly follow a ``LEVELLIFE resize`` line;
@@ -60,13 +65,13 @@ cycles plus one shutdown:
   no unknown subcommands of those prefixes.
 
 Usage:
-    python level_life.py --log FILE --cycles N [--resizes WxH,WxH] [--gloss | --detail] [--output REPORT.json]
+    python level_life.py --log FILE --cycles N [--resizes WxH,WxH] [--gloss | --detail | --parallax | --wind | --local] [--output REPORT.json]
 
 Exit codes: 0 = pass, 1 = validation failed, 2 = bad caller input
 (missing/unreadable log, argparse error). The JSON report is printed to
 stdout and, with --output, also written to that file.
 
-Author — Mistral Large 4
+Author — Mistral Large 4; Muse Ember 1.0 (T3 Code)
 """
 
 from __future__ import annotations
@@ -82,7 +87,8 @@ from typing import Any
 TOOL = "renderer-level-life-validator"
 
 UINT64_MAX = 0xFFFFFFFFFFFFFFFF
-ARENA_BYTES_MAX = 8 * 1024 * 1024  # 8 MiB
+ARENA_BYTES_MAX = 8 * 1024 * 1024  # 8 MiB (default, gloss, detail, parallax, wind)
+ARENA_BYTES_MAX_LOCAL = 16 * 1024 * 1024  # 16 MiB (--local only)
 ARENA_DESC_MAX = 256
 # Hard caller bound so an absurd --cycles cannot make the validator allocate
 # or spin; a real same-process run is a handful of cycles.
@@ -117,6 +123,11 @@ WIND_ADDED_TEXTURES = 1
 WIND_ADDED_TEX_BYTES = 349524
 WIND_TEXTURES = PARALLAX_TEXTURES + WIND_ADDED_TEXTURES  # 1036
 WIND_TEX_BYTES = PARALLAX_TEX_BYTES + WIND_ADDED_TEX_BYTES  # 821693396
+# Local profile (--local): exactly the wind texture/byte inventory
+# (1036 textures, 821693396 bytes); only the arena bound and the
+# LEVELLOCAL evidence requirement differ.
+LOCAL_TEXTURES = WIND_TEXTURES
+LOCAL_TEX_BYTES = WIND_TEX_BYTES
 
 LIFE_FIELDS = (
     "gen", "buffers", "geoBytes", "textures", "texBytes", "heaps",
@@ -145,6 +156,13 @@ R5RESIZE_RE = re.compile(r"^R5RESIZE (0|[1-9][0-9]*) (0|[1-9][0-9]*)$")
 R5NATIVE_END_RE = re.compile(
     r"^R5NATIVE end presents=(" + CANON_UINT_RE.pattern[1:-1] + r")"
     r" retired=(" + CANON_UINT_RE.pattern[1:-1] + r")$"
+)
+# LEVELLOCAL dev play main|pip n cookieHash16, decimal dev/play, n=0..64
+# (range checked in parse_log), lowercase hex16 cookie hash.
+LEVELLOCAL_RE = re.compile(
+    r"^LEVELLOCAL (" + CANON_UINT_RE.pattern[1:-1] + r")"
+    r" (" + CANON_UINT_RE.pattern[1:-1] + r") (main|pip)"
+    r" (" + CANON_UINT_RE.pattern[1:-1] + r") ([0-9a-f]{16})$"
 )
 
 
@@ -178,6 +196,7 @@ class ParsedLog:
     resizes: list[tuple[int, int, int]] = field(default_factory=list)  # (lineno, w, h)
     r5aa_lines: list[int] = field(default_factory=list)
     native_end: tuple[int, int, int] | None = None  # (lineno, presents, retired)
+    local_evidence: list[tuple[int, str, int]] = field(default_factory=list)  # (lineno, view, n)
     msgs: dict[int, str] = field(default_factory=dict)  # lineno -> stripped message
 
 
@@ -186,6 +205,16 @@ def parse_log(lines: list[str]) -> ParsedLog:
     for lineno, raw in enumerate(lines, 1):
         msg = strip_log_prefix(raw)
         run.msgs[lineno] = msg
+        if msg.startswith("LEVELLOCALVOL") or msg.startswith("LEVELLOCALMAT"):
+            # Distinct local-light metrics, not LEVELLOCAL evidence.
+            continue
+        if msg.startswith("LEVELLOCAL"):
+            m = LEVELLOCAL_RE.match(msg)
+            if not m or int(m.group(4)) > 64:
+                run.errors.append(f"malformed_levellocal_line_{lineno}:{msg[:160]}")
+                continue
+            run.local_evidence.append((lineno, m.group(3), int(m.group(4))))
+            continue
         if msg.startswith("LEVELLIFE"):
             m = LEVELLIFE_RE.match(msg)
             if not m:
@@ -371,7 +400,8 @@ def check_lifecycle_sequence(
 
 
 def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
-             gloss: bool = False, detail: bool = False, parallax: bool = False, wind: bool = False) -> dict[str, Any]:
+             gloss: bool = False, detail: bool = False, parallax: bool = False, wind: bool = False,
+             local: bool = False) -> dict[str, Any]:
     errors = run.errors
     report: dict[str, Any] = {
         "tool": TOOL,
@@ -381,7 +411,8 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
         "detail": detail,
         "parallax": parallax,
         "wind": wind,
-        "profile": "wind" if wind else ("parallax" if parallax else ("detail" if detail else ("gloss" if gloss else "default"))),
+        "local": local,
+        "profile": "local" if local else ("wind" if wind else ("parallax" if parallax else ("detail" if detail else ("gloss" if gloss else "default")))),
         "status": "pass",
         "errors": errors,
         "cycles_detail": [],
@@ -396,6 +427,10 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
         fail(f"cycles={cycles} must be >= 1")
     if cycles > MAX_CYCLES:
         fail(f"cycles={cycles} exceeds the hard bound {MAX_CYCLES}")
+    arena_max = ARENA_BYTES_MAX_LOCAL if local else ARENA_BYTES_MAX
+    if local and not run.local_evidence:
+        fail("missing_local_evidence: --local requires at least one well-formed "
+             "LEVELLOCAL dev play main|pip n cookieHash line")
 
     # Group life rows per generation in log order. gen=0 is the mandatory
     # startup resize pair (LEVELLIFE resize gen=0 + R5RESIZE before the first
@@ -595,8 +630,11 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
         if row.kind in ("load", "resize") and v["gen"] != 0:
             # Explicit profile only: --gloss requires the gloss cordon,
             # --detail the detail cordon, --parallax the parallax cordon,
-            # --wind the wind cordon, the default the N5 cordon. No auto-detection.
-            if wind:
+            # --wind the wind cordon, --local the exact wind inventory,
+            # the default the N5 cordon. No auto-detection.
+            if local:
+                exp_textures, exp_tex_bytes = LOCAL_TEXTURES, LOCAL_TEX_BYTES
+            elif wind:
                 exp_textures, exp_tex_bytes = WIND_TEXTURES, WIND_TEX_BYTES
             elif parallax:
                 exp_textures, exp_tex_bytes = PARALLAX_TEXTURES, PARALLAX_TEX_BYTES
@@ -624,7 +662,7 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
             if v["arenaBytes"] != 0 or v["arenaDesc"] != 0:
                 fail(f"load_arena_not_zero:{tag}")
         if row.kind == "unload":
-            if not (0 < v["arenaBytes"] <= ARENA_BYTES_MAX):
+            if not (0 < v["arenaBytes"] <= arena_max):
                 fail(f"unload_arenaBytes_out_of_range:{tag}:{v['arenaBytes']}")
             if not (0 < v["arenaDesc"] <= ARENA_DESC_MAX):
                 fail(f"unload_arenaDesc_out_of_range:{tag}:{v['arenaDesc']}")
@@ -662,8 +700,8 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
             continue
         v = row.values
         tag = f"{row.kind}_gen{v['gen']}_line{row.lineno}"
-        if v["arenaBytes"] > ARENA_BYTES_MAX:
-            fail(f"arenaBytes_over_bound:{tag}:{v['arenaBytes']}>{ARENA_BYTES_MAX}")
+        if v["arenaBytes"] > arena_max:
+            fail(f"arenaBytes_over_bound:{tag}:{v['arenaBytes']}>{arena_max}")
         if v["arenaDesc"] > ARENA_DESC_MAX:
             fail(f"arenaDesc_over_bound:{tag}:{v['arenaDesc']}>{ARENA_DESC_MAX}")
         g = v["gen"]
@@ -734,6 +772,8 @@ def main(argv=None) -> int:
                          help="require the parallax cordon on active load/resize rows (textures=1035, texBytes=821343872) instead of the default N5 cordon")
     profile.add_argument("--wind", action="store_true",
                          help="require the wind cordon on active load/resize rows (textures=1036, texBytes=821693396) instead of the default N5 cordon")
+    profile.add_argument("--local", action="store_true",
+                         help="require the exact wind texture/byte inventory with the 16 MiB arena bound on active load/resize rows (textures=1036, texBytes=821693396) plus at least one well-formed LEVELLOCAL dev play main|pip n cookieHash line instead of the default N5 cordon")
     parser.add_argument("--output", help="also write the JSON report to this path")
     args = parser.parse_args(argv)
 
@@ -756,7 +796,8 @@ def main(argv=None) -> int:
     lines = raw.decode("utf-8", errors="replace").splitlines()
     run = parse_log(lines)
     report = validate(run, args.cycles, resizes, gloss=args.gloss,
-                      detail=args.detail, parallax=args.parallax, wind=args.wind)
+                      detail=args.detail, parallax=args.parallax, wind=args.wind,
+                      local=args.local)
     report["log"] = str(log_path)
     data = report
     if args.output:
