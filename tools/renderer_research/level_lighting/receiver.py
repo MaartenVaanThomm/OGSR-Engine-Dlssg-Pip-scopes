@@ -49,6 +49,7 @@ from pathlib import Path
 import numpy as np
 
 import direct
+import local_visibility
 from direct import (
     HEX8_RE,
     MAX_FRAMES,
@@ -700,7 +701,7 @@ def _check_recv_rows(rep, recv_rows, samples, pins, sun_by_key):
 
 # --------------------------------------------------------------------------- view analysis
 def _analyze_view(sample, planes, depth_raw, sun_maps, stream, volume, shadow,
-                  width, height, rep):
+                  width, height, rep, local_checked=None, local_dump=None):
     """Replay the receiver accumulation at the sampled pixel subset."""
     play, view = sample.play, sample.view
     target = f"f{play}/{view}"
@@ -731,9 +732,28 @@ def _analyze_view(sample, planes, depth_raw, sun_maps, stream, volume, shadow,
            .reshape(pixels, 4)[idx].astype(np.float64) / 255.0)
     x = (idx % width).astype(np.float64)
     y = (idx // width).astype(np.float64)
+    light_scale = None
+    local_stats = None
+    unfiltered_local = None
+    if local_checked is not None:
+        prepared = local_visibility.prepare_view(
+            rep, local_dump, sample, stream, gb, x, y, width, height,
+            local_checked)
+        if prepared is None:
+            return None
+        scales, local_stats = prepared
+        light_scale = local_visibility.callback_for(scales)
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         sun, local = _predict(x, y, gb, alb, sample.words, resp,
-                               sunu[:3].copy(), width, height)
+                               sunu[:3].copy(), width, height,
+                               light_scale=light_scale)
+        if local_stats is not None:
+            # The unfiltered rerun (no callback) isolates the shadowed-prefix
+            # effect: suppressing only local shadows zeroes the scaled prefix
+            # lights, so the delta is against this rerun, not against no
+            # lights at all.
+            _, unfiltered_local = _predict(x, y, gb, alb, sample.words, resp,
+                                           sunu[:3].copy(), width, height)
     if not (bool(np.isfinite(sun).all()) and bool(np.isfinite(local).all())):
         rep.fail("nonfinite_predicted",
                  f"{target}: replayed components are not finite", target)
@@ -756,7 +776,8 @@ def _analyze_view(sample, planes, depth_raw, sun_maps, stream, volume, shadow,
         rep.fail("nonfinite_diff", f"{target}: non-finite difference", target)
         return None
     over001 = diff > DIFF_TOL
-    unshadowed = sun + local
+    base_local = unfiltered_local if local_stats is not None else local
+    unshadowed = sun + base_local
     unshadowed_diff = np.abs(unshadowed - actual).max(axis=1)
     unshadowed_over = unshadowed_diff > DIFF_TOL
     entry = {
@@ -774,6 +795,18 @@ def _analyze_view(sample, planes, depth_raw, sun_maps, stream, volume, shadow,
         "first_failure": None,
         "complete": True,
     }
+    if local_stats is not None:
+        suppressed_over = int(
+            (np.abs(local - unfiltered_local).max(axis=1) > DIFF_TOL).sum())
+        entry["local"] = {
+            "volumes": int(local_checked["nvol"]),
+            "cookie": local_checked["cookie"] is not None,
+            "pairs": int(local_stats["pairs"]),
+            "occluded": int(local_stats["occluded"]),
+            "partial": int(local_stats["partial"]),
+            "lit": int(local_stats["lit"]),
+            "suppressed_over_001": suppressed_over,
+        }
     if bool(over001.any()):
         first = int(np.flatnonzero(over001)[0])
         entry["first_failure"] = {
@@ -796,8 +829,16 @@ def _read_log_text(path):
         return handle.read()
 
 
-def analyze(log_path, dump_dir, pins_path, frames, pip_frames, size):
-    """Validate one log plus one live root; return the strict JSON report."""
+def analyze(log_path, dump_dir, pins_path, frames, pip_frames, size,
+            local=False):
+    """Validate one log plus one live root; return the strict JSON report.
+
+    With local=True the opt-in local-light receiver profile runs: the
+    sampled-only LEVELLOCAL/VOL/MAT rows are joined to the samples, the
+    published depth tiles and cookie scale the per-light direct term, and
+    per-view plus total local stats are reported. The default path is
+    untouched.
+    """
     width, height = size
     pixels = width * height
     rep = Report()
@@ -822,6 +863,15 @@ def analyze(log_path, dump_dir, pins_path, frames, pip_frames, size):
     _check_wind_rows(rep, wind_rows, samples or [])
     matrices_by_view = _check_recv_rows(rep, recv_rows, samples or [], pins,
                                         sun_by_key)
+    local_rows, local_vols, local_mats = ([], [], [])
+    local_by_view = {}
+    if local:
+        local_rows, local_vols, local_mats = \
+            local_visibility.collect_local_rows(ANSI_RE.sub("", text), rep)
+        checked = local_visibility.check_local_rows(
+            rep, local_rows, local_vols, local_mats, samples or [])
+        if checked is not None:
+            local_by_view = checked
     process_views = bool(samples) and log_ok and not rep.failures
     sun_maps_by_view = {}
     if process_views:
@@ -836,6 +886,8 @@ def analyze(log_path, dump_dir, pins_path, frames, pip_frames, size):
     views_out = []
     totals = {"positions": 0, "shadowed": 0, "partial": 0, "full": 0,
               "over_001": 0, "max_abs": 0.0, "unshadowed_over_001": 0}
+    local_totals = {"pairs": 0, "occluded": 0, "partial": 0, "lit": 0,
+                    "suppressed_over_001": 0, "cookie_views": 0}
     complete_count = 0
     for sample in (samples or []):
         play, view = sample.play, sample.view
@@ -862,12 +914,18 @@ def analyze(log_path, dump_dir, pins_path, frames, pip_frames, size):
             views_out.append({"play": play, "view": view, "complete": False})
             continue
         stream = decode_stream(sample.words)
+        local_checked = local_by_view.get((play, view)) if local else None
+        if local and local_checked is None:
+            views_out.append({"play": play, "view": view, "complete": False})
+            continue
         entry = _analyze_view(sample, planes, depth_raw,
                               sun_maps_by_view[(play, view)],
                               stream,
                               matrices_by_view[(play, view)]["volume"],
                               matrices_by_view[(play, view)]["shadow"],
-                              width, height, rep)
+                              width, height, rep,
+                              local_checked=local_checked,
+                              local_dump=dump)
         if entry is None:
             views_out.append({"play": play, "view": view, "complete": False})
             continue
@@ -881,13 +939,18 @@ def analyze(log_path, dump_dir, pins_path, frames, pip_frames, size):
         totals["unshadowed_over_001"] += entry["unshadowed_over_001"]
         if entry["max_abs"] is not None:
             totals["max_abs"] = max(totals["max_abs"], entry["max_abs"])
+        if "local" in entry:
+            for key in ("pairs", "occluded", "partial", "lit",
+                        "suppressed_over_001"):
+                local_totals[key] += entry["local"][key]
+            local_totals["cookie_views"] += int(entry["local"]["cookie"])
     if process_views and complete_count == len(samples or []) \
             and totals["positions"] > 0 \
             and totals["unshadowed_over_001"] == 0:
         rep.fail("unshadowed_would_pass",
                  "run evidence: the unshadowed comparison already passes, "
                  "so no receiver shadow is exercised", None)
-    return {
+    report = {
         "tool": TOOL,
         "author": AUTHOR,
         "contract": CONTRACT,
@@ -916,13 +979,19 @@ def analyze(log_path, dump_dir, pins_path, frames, pip_frames, size):
             "unshadowed_over_001": totals["unshadowed_over_001"],
         },
     }
+    if local:
+        report["local_totals"] = dict(local_totals)
+    return report
 
 
 # --------------------------------------------------------------------------- CLI
 def _parse_args(argv):
     ap = argparse.ArgumentParser(
         description="Independent CPU replay of the N7 M4 level receiver: "
-                    "one engine log plus one native receiver live root.")
+                    "one engine log plus one native receiver live root. "
+                    "Default profile replays the sun receiver; --local adds "
+                    "the opt-in local-light shadow plus projected-cookie "
+                    "profile.")
     ap.add_argument("--log", required=True, help="engine log with the receiver rows")
     ap.add_argument("--dump", required=True,
                     help="native receiver live root (f<play> folders)")
@@ -934,6 +1003,10 @@ def _parse_args(argv):
                     help="comma-separated subset of --frames with pip views (default: none)")
     ap.add_argument("--size", required=True, help="required plane size, e.g. 2560x1440")
     ap.add_argument("--output", help="write the JSON report here instead of stdout")
+    ap.add_argument("--local", action="store_true",
+                    help="opt-in local-light receiver profile: join the "
+                         "LEVELLOCAL/VOL/MAT rows, published depth tiles and "
+                         "cookie, and scale the per-light direct term")
     return ap.parse_args(argv)
 
 
@@ -976,7 +1049,8 @@ def main(argv=None):
         print(f"error: {error}", file=sys.stderr)
         return 2
     try:
-        report = analyze(args.log, args.dump, args.pins, frames, pip_frames, size)
+        report = analyze(args.log, args.dump, args.pins, frames, pip_frames, size,
+                         local=args.local)
     except InputError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

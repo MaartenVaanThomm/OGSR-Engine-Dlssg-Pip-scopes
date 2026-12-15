@@ -533,8 +533,15 @@ def _shade(N, V, L, rgba, mat, color, sunu, resp, local):
     return ((diffuse * burley + spec) * nl ** 2 + foliage) * linear(color[:3])
 
 
-def _predict(x, y, gb, alb, words, resp, sunu, width, height):
-    """Replay the sun plus local direct terms at sampled pixels (float64)."""
+def _predict(x, y, gb, alb, words, resp, sunu, width, height,
+             light_scale=None):
+    """Replay the sun plus local direct terms at sampled pixels (float64).
+
+    light_scale is None or a callable (light_index, pixel_inds) -> scale.
+    It runs inside the existing active-light loop and multiplies the actual
+    per-light contribution (BRDF term times the distance attenuation); with
+    None the unshadowed math below is untouched bit for bit.
+    """
     words = np.asarray(words, dtype="<u4")
     floats = words.view("<f4").astype(np.float64)
     view = floats[2:18].reshape(4, 4)[:3, :3]
@@ -571,9 +578,13 @@ def _predict(x, y, gb, alb, words, resp, sunu, width, height):
             active &= _vface(d @ view.T) == _vface(light[4:7] @ view.T)
         inds = near[active]
         if len(inds):
-            local[inds] += _shade(N[inds], _vunit(-a[inds]), L[active], alb[inds],
-                                  mat[inds], light[8:12], sunu, resp, True) \
+            contrib = _shade(N[inds], _vunit(-a[inds]), L[active], alb[inds],
+                             mat[inds], light[8:12], sunu, resp, True) \
                 * (1 - r2[active] * light[3])[:, None] ** 2.2
+            if light_scale is not None:
+                scale = np.asarray(light_scale(i, inds), dtype=np.float64)
+                contrib = contrib * scale
+            local[inds] += contrib
     return sun, local
 
 
