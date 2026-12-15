@@ -42,6 +42,26 @@ At every 67th foreground pixel and every 31st animated pixel, the CPU check reco
 
 All 128 files from the short replay matched the corresponding files from the full replay. Each run restored the test install and session settings. This verifies the receiver calculation on the captured native inputs. The earlier caster and volume-selection differences still apply.
 
+### Workload matched to N0
+
+The [scope inventory](evidence/2026-12-15-n7-pass-inventory.json) compares the four accepted N0 holdouts with six later stock R4 runs. They agree on all 745 events under 59 scope names. For the immediate context the comparison checks names, nesting depths and order. Within each play, view, context kind and scope, it compares sorted pairs of exclusive and inclusive draw counts. This lets deferred contexts finish in a different order. The exclusive counts total 34,718 draws. Another 222 frame-level calls sit outside the two world views. Each context total balances, with no dropped events or open scopes.
+
+The stock first-person omission control kept the same event sequence. The only exclusive difference was five fewer HUD draws in each main view. The enclosing split and renderer each lost five inclusive draws. The original, pre-freeze F and G captures differ from the accepted workload in 48 and 40 groups respectively. Use the accepted holdouts for comparisons.
+
+| Required follow-up | R4 calls across the sampled views |
+| --- | ---: |
+| Detail manager | 108 |
+| Distant LOD batch | 4 |
+| Wallmarks | 34 |
+| Emissive, including the second traversal | 50 |
+| Priority-one mesh and particle draws | 121 |
+| Sorted transparency | 102 |
+| Distortion objects | 19 |
+| Legacy bloom | 20 |
+| SSFX bloom | 65 |
+
+The two bloom chains each ran on five main frames. Neither ran inside PiP. The [R4 combine pass](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp) composites forward objects and distortion before the main legacy bloom pass. A PiP highlight therefore needs a check at the corresponding HDR boundary even when that view executes no bloom draws. The counts above describe the reference workload. Native verification still needs to account for the inputs and results of each pass.
+
 ### What the forward pass receives
 
 DeepSeek V4.1 Flash Free (OpenCode) instrumented the native graph before commit. Both private observers preserved all 180 sampled M3 files. The [state and draw inventory](evidence/2026-12-15-n7-forward-inputs.json) compares the second observer against four R4 pass logs. The graph contained 68 priority-one dynamic items. At play 800 one item had zero live particles, leaving 12 draws in that view. With that item excluded, all seven forward totals agree. The sorted list also matches all 102 R4 identities and distance words in order.
