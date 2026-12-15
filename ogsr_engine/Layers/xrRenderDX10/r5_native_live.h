@@ -13,6 +13,7 @@
 // N7 M4 native Water forward integration by DeepSeek V4.1 Flash (OpenCode Go).
 // N7 M4 emissive integration by Muse Spark 1.3 (T3 Code harness).
 // N7 M4 transparent live/deferred wiring by Muse Spark 1.3 (T3 Code harness).
+// N7 M4 native meadow integration (Worker L) by Muse Spark 1.3 (T3 Code harness).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -59,6 +60,7 @@
 #include "r5_native_light_targets.h"
 #include "r5_native_shadow_pass.h"
 #include "r5_native_shadow_targets.h"
+#include "r5_native_meadow.h"
 #include "r5_native_models.h"
 #include "r5_native_particles.h"
 #include "r5_native_pipeline.h"
@@ -136,6 +138,8 @@ public:
         if (!emissiveGate(view))
             return poison(E_INVALIDARG);
         if (!transparentGate(view))
+            return poison(E_INVALIDARG);
+        if (!meadowGate(view))
             return poison(E_INVALIDARG);
         // N7 M1 deferred direct BRDF (A): every view carries a Direct
         // packet validated even when inactive, and the deferred flag must
@@ -296,6 +300,16 @@ public:
                 return poison(E_INVALIDARG);
             if (view.wallmarks.active &&
                 first.wallmarks.generation != view.wallmarks.generation)
+            {
+                return poison(E_INVALIDARG);
+            }
+            // N7 M4 meadow (L): the producer enables the stream only for
+            // a complete main/PiP pair and both views use one generation.
+            // Disabled views carry no further constraint.
+            if (first.meadow.active != view.meadow.active)
+                return poison(E_INVALIDARG);
+            if (view.meadow.active &&
+                first.meadow.generation != view.meadow.generation)
             {
                 return poison(E_INVALIDARG);
             }
@@ -481,6 +495,8 @@ public:
         distortion_.reset();
         forward_.reset();
         emissive_.reset();
+        transparentPass_.reset();
+        meadow_.reset();
         water_.reset();
         resetTargets();
         return S_OK;
@@ -519,6 +535,8 @@ public:
         distortion_.reset();
         forward_.reset();
         emissive_.reset();
+        transparentPass_.reset();
+        meadow_.reset();
         water_.reset();
         brokenHr_ = S_OK;
         latestValid_ = false;
@@ -593,6 +611,10 @@ public:
             count += slot.transparentUpload.count();
             count += slot.targets[0].transparentTarget.count();
             count += slot.targets[1].transparentTarget.count();
+            // N7 M4 meadow: per retired slot/view target (heap plus
+            // upload, owned only after the first non-empty record).
+            count += slot.targets[0].meadowTarget.count();
+            count += slot.targets[1].meadowTarget.count();
         }
         // N7 M2 models (L): one shared shadow-model cache, counted once.
         count += shadow_.modelCount();
@@ -602,6 +624,8 @@ public:
         // N7 M4 transparent: owned cube textures plus normal-set buffers
         // (not staging).
         count += transparent_.count();
+        // N7 M4 meadow: the baked quad IB plus cached mesh VB/IB pairs.
+        count += meadow_.count();
         // N7 M4 particles: the shared immutable quad index buffer.
         count += particles_.count();
         return count;
@@ -700,6 +724,10 @@ private:
         // target, invalidated when inactive, reused only after fence
         // retirement; never released on cancel.
         TransparentPass::Target transparentTarget;
+        // N7 M4 meadow: per retired slot/view target. Invalidated when
+        // inactive, recorded during the deferred record when active,
+        // reused only after fence retirement; never released on cancel.
+        MeadowPass::Target meadowTarget;
 #if defined(OGSR_N7_SHADOW_CONTROLS)
         ShadowControl shadowControl;
 #endif
@@ -876,6 +904,22 @@ private:
             view.transparent.generation == view.emissive.generation;
     }
 
+    // N7 M4 meadow: the stream is validated (inspect false) on every
+    // view, inactive too. Inactive exactly when the transparent stream
+    // is inactive. A real stream needs deferred playback with an active
+    // shadow stream (for the wind waves image) and the meadow generation
+    // matching the transparent generation.
+    static bool meadowGate(const level_view::View& view) noexcept
+    {
+        if (!level_meadow::validate(view.meadow, false))
+            return false;
+        if (!view.meadow.active)
+            return !view.transparent.active;
+        return view.deferred && view.shadows.active &&
+            view.transparent.active &&
+            view.meadow.generation == view.transparent.generation;
+    }
+
     static bool equipmentGate(const level_view::View& view)
     {
         if (!level_equipment::validate(view) ||
@@ -926,6 +970,8 @@ private:
                 return E_INVALIDARG;
             if (!transparentGate(check))
                 return E_INVALIDARG;
+            if (!meadowGate(check))
+                return E_INVALIDARG;
             if (check.wallmarks.active !=
                 active_.front().wallmarks.active)
             {
@@ -959,6 +1005,20 @@ private:
             if (check.transparent.active &&
                 check.transparent.generation !=
                     active_.front().transparent.generation)
+            {
+                return E_INVALIDARG;
+            }
+            // N7 M4 meadow (L): the producer enables the stream only for
+            // a complete main/PiP pair and both views use one generation.
+            // Disabled views carry no further constraint.
+            if (check.meadow.active !=
+                active_.front().meadow.active)
+            {
+                return E_INVALIDARG;
+            }
+            if (check.meadow.active &&
+                check.meadow.generation !=
+                    active_.front().meadow.generation)
             {
                 return E_INVALIDARG;
             }
@@ -1279,6 +1339,11 @@ private:
                 // TransparentPass::begin during the deferred record below.
                 if (!view.transparent.active)
                     target.transparentTarget.invalidate();
+                // N7 M4 meadow: invalidate the stale per-view target when
+                // inactive. Active views record into the target during
+                // the deferred record below; the pass needs no prepare.
+                if (!view.meadow.active)
+                    target.meadowTarget.invalidate();
                 if (view.particles.active)
                 {
                     const HRESULT positionHr = models_.position(
@@ -1870,6 +1935,8 @@ private:
             return E_INVALIDARG;
         if (!transparentGate(view))
             return E_INVALIDARG;
+        if (!meadowGate(view))
+            return E_INVALIDARG;
         // Same deferred gate as enqueue, fail closed on a view that
         // changed after enqueue: one shared lighting/rigid/skin
         // generation, rigid and skin on both views, hands exactly on
@@ -2144,6 +2211,54 @@ private:
             const HRESULT restoreHr = gbufferSurface_.prepare(device, list, true);
             if (FAILED(restoreHr))
                 return restoreHr;
+        }
+
+        // N7 M4 meadow (L): after all opaque camera geometry (world skin
+        // above) and before the PiP/hands viewport below. Stages every
+        // base/hemi image in the shared frame-slot ModelCache, then draws
+        // LOD quads first and grass batches into the real G-buffer MRT
+        // triple with the DSV and the full viewport. Restores the
+        // G-buffer binding, MRT/DSV, viewport/scissor and triangle list
+        // after. Records on every meadow-active view, even empty and
+        // unsampled.
+        if (view.meadow.active)
+        {
+            for (const level_meadow::Lod& lod : view.meadow.lods)
+            {
+                if (!lod.base || !lod.hemi)
+                    return E_INVALIDARG;
+                HRESULT stageHr = models_.image(list, slot.modelUpload,
+                    lod.base);
+                if (FAILED(stageHr))
+                    return stageHr;
+                stageHr = models_.image(list, slot.modelUpload, lod.hemi);
+                if (FAILED(stageHr))
+                    return stageHr;
+            }
+            for (const level_meadow::Grass& batch : view.meadow.batches)
+            {
+                if (!batch.base)
+                    return E_INVALIDARG;
+                const HRESULT stageHr = models_.image(list,
+                    slot.modelUpload, batch.base);
+                if (FAILED(stageHr))
+                    return stageHr;
+            }
+            const bool meadowSampled = !view.directory.empty();
+            const HRESULT meadowHr = meadow_.record(device, list,
+                target.meadowTarget, view, models_, geometryRtvs, dsv,
+                meadowSampled);
+            if (FAILED(meadowHr))
+                return meadowHr;
+            const HRESULT meadowRestoreHr =
+                gbufferSurface_.prepare(device, list, true);
+            if (FAILED(meadowRestoreHr))
+                return meadowRestoreHr;
+            list->RSSetViewports(1, &viewport);
+            list->RSSetScissorRects(1, &scissor);
+            list->IASetPrimitiveTopology(
+                D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            list->OMSetRenderTargets(3, geometryRtvs, FALSE, &dsv);
         }
 
         if (view.pip)
@@ -2540,6 +2655,11 @@ private:
         // against the packet before any file is created, so no byte
         // vectors are needed here.
         std::vector<std::size_t> transparentFiles;
+        // N7 M4 meadow: per sampled meadow-active view, the path index
+        // for the single <view>.meadow file. Words are reverified
+        // against the packet before any file is created, so no byte
+        // vectors are needed here.
+        std::vector<std::size_t> meadowFiles;
         // N7 M1 deferred (G): per sampled deferred view, path and byte
         // bases for the four tight G-buffer planes, in plane order.
         std::vector<std::size_t> gbufferBases;
@@ -3079,6 +3199,28 @@ private:
                         return E_UNEXPECTED;
                     }
                 }
+                // N7 M4 meadow: sampled meadow-active views only.
+                // <view>.meadow is exactly 12 LE words per draw — LOD
+                // groups then grass batches — reverified word-for-word
+                // against the published packet (an active empty stream
+                // writes an empty file); any mismatch fails the whole
+                // bundle before any file is created.
+                const bool meadowActive = view.meadow.active;
+                meadowFiles.push_back(
+                    meadowActive ? paths.size() : kNoPath);
+                if (meadowActive)
+                {
+                    paths.push_back(filePath(
+                        view.directory, name, L".meadow"));
+                    const Target& mtarget =
+                        slot.targets[view.pip ? 1 : 0];
+                    std::vector<std::uint32_t> expect;
+                    if (!meadowExpect(view, expect) ||
+                        expect != mtarget.meadowTarget.issued())
+                    {
+                        return E_UNEXPECTED;
+                    }
+                }
             }
         }
         catch (...)
@@ -3348,6 +3490,28 @@ private:
                     if (FAILED(hr))
                         break;
                 }
+                // N7 M4 meadow: the reverified issued words (empty for an
+                // active empty stream), in the same all-or-none rollback
+                // as above.
+                if (meadowFiles[i] != kNoPath)
+                {
+                    const std::vector<std::uint32_t>& words =
+                        target.meadowTarget.issued();
+                    if (words.size() !=
+                        (view.meadow.lods.size() +
+                            view.meadow.batches.size()) *
+                        static_cast<std::size_t>(
+                            MeadowPass::kReceiptWords))
+                    {
+                        hr = E_UNEXPECTED;
+                        break;
+                    }
+                    hr = writeFileContents(files[meadowFiles[i]],
+                        words.data(),
+                        words.size() * sizeof(std::uint32_t));
+                    if (FAILED(hr))
+                        break;
+                }
                 if (emissiveBases[i] != kNoPath &&
                     emissiveDataBases[i] != kNoPath)
                 {
@@ -3529,6 +3693,142 @@ private:
         out.push_back(indexCount);
         out.push_back(vertices);
         out.push_back(lodBits);
+        return true;
+    }
+
+    // N7 M4 meadow: FNV-1a 64 over tight little-endian bytes, matching
+    // the pass receipt hashes word for word.
+    static void meadowFnvFloat(float value, std::uint64_t& state) noexcept
+    {
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));
+        for (int b = 0; b < 4; ++b)
+        {
+            state ^= static_cast<std::uint64_t>((bits >> (8 * b)) & 0xFFu);
+            state *= 1099511628211ull;
+        }
+    }
+
+    static void meadowFnvU32(std::uint32_t value,
+        std::uint64_t& state) noexcept
+    {
+        for (int b = 0; b < 4; ++b)
+        {
+            state ^= static_cast<std::uint64_t>((value >> (8 * b)) & 0xFFu);
+            state *= 1099511628211ull;
+        }
+    }
+
+    static std::uint64_t meadowHashLod(
+        const level_meadow::LodVertex* vertices,
+        std::size_t count) noexcept
+    {
+        std::uint64_t state = 14695981039346656037ull;
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            const level_meadow::LodVertex& v = vertices[i];
+            for (float f : v.p0)
+                meadowFnvFloat(f, state);
+            for (float f : v.p1)
+                meadowFnvFloat(f, state);
+            for (float f : v.n0)
+                meadowFnvFloat(f, state);
+            for (float f : v.n1)
+                meadowFnvFloat(f, state);
+            meadowFnvU32(v.sunAf, state);
+            for (float f : v.t0)
+                meadowFnvFloat(f, state);
+            for (float f : v.t1)
+                meadowFnvFloat(f, state);
+            meadowFnvU32(v.rgbh0, state);
+            meadowFnvU32(v.rgbh1, state);
+        }
+        return state;
+    }
+
+    static std::uint64_t meadowHashInstances(
+        const level_meadow::Instance* instances,
+        std::size_t count) noexcept
+    {
+        std::uint64_t state = 14695981039346656037ull;
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            for (float f : instances[i].data)
+                meadowFnvFloat(f, state);
+        }
+        return state;
+    }
+
+    static void meadowPushU64(std::vector<std::uint32_t>& out,
+        std::uint64_t value)
+    {
+        out.push_back(static_cast<std::uint32_t>(value & 0xFFFFFFFFull));
+        out.push_back(static_cast<std::uint32_t>((value >> 32) & 0xFFFFFFFFull));
+    }
+
+    // N7 M4 meadow: the exact <view>.meadow words — 12 LE words per draw,
+    // LOD groups then grass batches, matching the pass receipt layout.
+    // Allocation failures propagate to the caller.
+    static bool meadowExpect(const level_view::View& view,
+        std::vector<std::uint32_t>& out)
+    {
+        out.clear();
+        const std::size_t draws = view.meadow.lods.size() +
+            view.meadow.batches.size();
+        if (draws > static_cast<std::size_t>(level_meadow::kMaxLods) +
+            static_cast<std::size_t>(level_meadow::kMaxBatches))
+        {
+            return false;
+        }
+        out.reserve(draws *
+            static_cast<std::size_t>(MeadowPass::kReceiptWords));
+        for (std::size_t i = 0; i < view.meadow.lods.size(); ++i)
+        {
+            const level_meadow::Lod& lod = view.meadow.lods[i];
+            if (!lod.base || (lod.vertices.size() % 4u) != 0u)
+                return false;
+            const std::uint64_t quads =
+                static_cast<std::uint64_t>(lod.vertices.size()) / 4u;
+            if (quads < 1u || quads > level_meadow::kMaxLodQuads)
+                return false;
+            out.push_back(MeadowPass::kLodDrawId |
+                static_cast<std::uint32_t>(i));
+            out.push_back(
+                (std::numeric_limits<std::uint32_t>::max)());
+            out.push_back(static_cast<std::uint32_t>(lod.vertices.size()));
+            out.push_back(static_cast<std::uint32_t>(quads * 6u));
+            out.push_back(1u);
+            out.push_back(0u);
+            meadowPushU64(out, meadowHashLod(lod.vertices.data(),
+                lod.vertices.size()));
+            meadowPushU64(out, 0u);
+            meadowPushU64(out, lod.base->hash);
+        }
+        for (std::size_t i = 0; i < view.meadow.batches.size(); ++i)
+        {
+            const level_meadow::Grass& batch = view.meadow.batches[i];
+            if (!batch.mesh || !batch.base)
+                return false;
+            if (batch.instances.empty() || batch.instances.size() >
+                level_meadow::kMaxBatchInstances)
+            {
+                return false;
+            }
+            out.push_back(MeadowPass::kGrassDrawId |
+                static_cast<std::uint32_t>(i));
+            out.push_back(batch.object);
+            out.push_back(
+                static_cast<std::uint32_t>(batch.mesh->vertices.size()));
+            out.push_back(
+                static_cast<std::uint32_t>(batch.mesh->indices.size()));
+            out.push_back(
+                static_cast<std::uint32_t>(batch.instances.size()));
+            out.push_back(0u);
+            meadowPushU64(out, meadowHashInstances(batch.instances.data(),
+                batch.instances.size()));
+            meadowPushU64(out, batch.mesh->hash);
+            meadowPushU64(out, batch.base->hash);
+        }
         return true;
     }
 
@@ -3789,6 +4089,7 @@ private:
         target.forwardTarget.reset();
         target.emissiveTarget.reset();
         target.transparentTarget.reset();
+        target.meadowTarget.reset();
         // N7 M2 sun shadows (L): idle-owned triple alongside the target.
         target.shadowTargets.reset();
         target = Target{};
@@ -3859,6 +4160,11 @@ private:
     // released on failure); the pass prepares one per-view target.
     TransparentPass transparentPass_;
     TransparentCache transparent_;
+    // N7 M4 meadow: one shared grass pass for the whole frame. The cache
+    // is the pass itself (immutable VB/IB plus the baked quad IB, pinned
+    // device/generation until idle drain/reset, never released on
+    // failure); each active view records into its own per-view target.
+    MeadowPass meadow_;
     ID3D12PipelineState* pso_ = nullptr;
     unsigned recordingSlot_ = kNativeFrameSlots;
     bool recording_ = false;
