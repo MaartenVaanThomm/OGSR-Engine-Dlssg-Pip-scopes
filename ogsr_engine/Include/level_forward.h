@@ -32,13 +32,23 @@
 // exactly from the stored lod (visual, material, vb, ib, stride, ranges,
 // image, uvOffset and lod). No allocation and no exceptions in validation.
 //
+// Water material inputs (N7 M4): validateMaterials() adds the Water draw
+// image slots t6..t9 (normal, noise, rain, caustics) and the live underground
+// flag on top of validate(). Vertex draws carry no images; Water draws carry
+// all four real images, validated with level_model_surface::validateImage.
+// select() and validate() stay geometry-only.
+//
 // Forward stream by DeepSeek V4.1 Flash (OpenCode Go)
+// Water material inputs by Claude Haiku 5.5
 
+#include <array>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "level_catalog.h"
+#include "level_model_assets.h"
 #include "level_texture.h"
 #include "level_wallmark.h"
 
@@ -49,6 +59,9 @@ enum class Kind : uint32_t { Vertex = 1, Water = 2 };
 struct Draw {
     level_wallmark::Draw geometry{};
     Kind kind{};
+    // Water only: t6..t9 in slot order normal, noise, rain, caustics. Vertex
+    // draws keep every entry null. Shared pointers may repeat across draws.
+    std::array<std::shared_ptr<const level_model_surface::Image>, 4> waterImages{};
 };
 
 struct Stream {
@@ -59,6 +72,9 @@ struct Stream {
     float sunDirection[3]{};
     bool heightFog = false;
     std::vector<Draw> draws;
+    // Live ps_ssfx_is_underground for this view; only validateMaterials
+    // constrains it (false for disabled streams).
+    bool underground = false;
 };
 
 inline constexpr uint32_t kMaxDraws = 4096u;
@@ -237,6 +253,36 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat,
             return false;
         if (!level_wallmark::detail::sameDraw(d.geometry, rederived))
             return false;
+    }
+    return true;
+}
+
+// Material check on top of validate(). Requires validate() to pass first.
+// Disabled streams need underground false. Vertex draws carry no images. Every
+// Water draw carries four non-null images that pass
+// level_model_surface::validateImage(*image, rehash); the same Image may be
+// shared between draws and slots. Catalogs and images are read only, never
+// mutated. Not noexcept: rehash hashes the image bytes.
+inline bool validateMaterials(const Stream& s, const level_catalog::Catalog& cat,
+                              const level_texture::Catalog& textures, bool rehash = false) {
+    if (!validate(s, cat, textures))
+        return false;
+    if (!s.active)
+        return !s.underground;
+    for (const Draw& d : s.draws) {
+        if (d.kind == Kind::Vertex) {
+            for (const auto& image : d.waterImages) {
+                if (image)
+                    return false;
+            }
+        } else if (d.kind == Kind::Water) {
+            for (const auto& image : d.waterImages) {
+                if (!image || !level_model_surface::validateImage(*image, rehash))
+                    return false;
+            }
+        } else {
+            return false;
+        }
     }
     return true;
 }

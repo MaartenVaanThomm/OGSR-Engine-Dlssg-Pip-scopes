@@ -2,9 +2,11 @@
 
 #include "../ogsr_engine/Include/level_forward.h"
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <vector>
 
 // CPU-only tests for the portable forward static pass stream in
@@ -17,6 +19,8 @@
 // cap and every geometry/kind/type/lod field. Synthetic catalogs only; no D3D,
 // device or game state.
 // Tests by DeepSeek V4.1 Flash (OpenCode Go).
+// validateMaterials() water image slots, underground flag and rehash mode
+// tests by Claude Haiku 5.5.
 
 namespace
 {
@@ -259,6 +263,45 @@ Stream MakeStream(const std::vector<Draw>& draws)
     s.heightFog = true;
     s.draws = draws;
     return s;
+}
+
+using ImagePtr = std::shared_ptr<const level_model_surface::Image>;
+
+ImagePtr MakeImage(uint8_t seed, const char* name)
+{
+    auto image = std::make_shared<level_model_surface::Image>();
+    image->name = name;
+    image->width = 4;
+    image->height = 4;
+    image->levels = 1;
+    image->format = level_texture::Format::RGBA8;
+    image->bytes.assign(4 * 4 * 4, seed);
+    image->hash = level_model_surface::hashBytes(image->bytes.data(), image->bytes.size());
+    return image;
+}
+
+// Copy of src with one mutation applied; the hash field is left as mutated.
+template <typename Mutate>
+ImagePtr CloneImage(const ImagePtr& src, Mutate mutate)
+{
+    auto image = std::make_shared<level_model_surface::Image>(*src);
+    mutate(*image);
+    return image;
+}
+
+std::array<ImagePtr, 4> WaterSet()
+{
+    return {MakeImage(1, "forward_normal"), MakeImage(2, "forward_noise"), MakeImage(3, "forward_rain"),
+            MakeImage(4, "forward_caustics")};
+}
+
+// Vertex draw (ordinal 0, no images) then Water draw (ordinal 1, four images).
+Stream WaterStream(const Catalog& cat, const TextureCatalog& tex)
+{
+    Draw v = MakeSelected(cat, tex, 0, kVtx, 0.5f, Kind::Vertex);
+    Draw w = MakeSelected(cat, tex, 1, kWaterFull, 0.5f, Kind::Water);
+    w.waterImages = WaterSet();
+    return MakeStream({v, w});
 }
 
 } // namespace
@@ -671,3 +714,209 @@ TEST(LevelForward, ValidateRederivesGeometryAndKind)
     Stream waterFull = MakeStream({w});
     CHECK(level_forward::validate(waterFull, cat, tex));
 }
+
+TEST(LevelForward, MaterialsDisabledAndVertexOnly)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    TextureCatalog tex;
+    MakeTextures(tex);
+
+    const Draw defaults{};
+    for (const ImagePtr& image : defaults.waterImages)
+        CHECK(!image);
+
+    Stream disabled{};
+    CHECK(level_forward::validateMaterials(disabled, cat, tex, false));
+    CHECK(level_forward::validateMaterials(disabled, cat, tex, true));
+    disabled.underground = true;
+    CHECK(!level_forward::validateMaterials(disabled, cat, tex, false));
+    disabled.underground = false;
+    disabled.generation = 1;
+    CHECK(!level_forward::validateMaterials(disabled, cat, tex, false));
+
+    Draw v = MakeSelected(cat, tex, 0, kVtx, 0.5f, Kind::Vertex);
+    Stream vertexOnly = MakeStream({v});
+    CHECK(level_forward::validateMaterials(vertexOnly, cat, tex, false));
+    CHECK(level_forward::validateMaterials(vertexOnly, cat, tex, true));
+    vertexOnly.underground = true;
+    CHECK(level_forward::validateMaterials(vertexOnly, cat, tex, false));
+    CHECK(level_forward::validateMaterials(MakeStream({}), cat, tex, false));
+
+    // Validate() failures propagate: stream-level generation and catalog state.
+    Stream zeroGen = vertexOnly;
+    zeroGen.generation = 0;
+    CHECK(!level_forward::validateMaterials(zeroGen, cat, tex, false));
+    Catalog notReady = cat;
+    notReady.ready = false;
+    CHECK(!level_forward::validateMaterials(vertexOnly, notReady, tex, false));
+    TextureCatalog texNotReady = tex;
+    texNotReady.ready = false;
+    CHECK(!level_forward::validateMaterials(vertexOnly, cat, texNotReady, false));
+
+    // Vertex draws with any image pointer are rejected (wrong kind of input).
+    for (size_t slot = 0; slot < 4; ++slot) {
+        Stream s = vertexOnly;
+        s.draws[0].waterImages[slot] = MakeImage(9, "forward_normal");
+        CHECK(!level_forward::validateMaterials(s, cat, tex, false));
+    }
+}
+
+TEST(LevelForward, MaterialsWaterSlotsRequired)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    TextureCatalog tex;
+    MakeTextures(tex);
+
+    Stream good = WaterStream(cat, tex);
+    CHECK(level_forward::validateMaterials(good, cat, tex, false));
+    CHECK(level_forward::validateMaterials(good, cat, tex, true));
+
+    // Each Water slot must be present; a missing slot fails whichever it is.
+    for (size_t slot = 0; slot < 4; ++slot) {
+        Stream s = good;
+        s.draws[1].waterImages[slot] = nullptr;
+        CHECK(!level_forward::validateMaterials(s, cat, tex, false));
+        CHECK(!level_forward::validateMaterials(s, cat, tex, true));
+    }
+
+    Stream allNull = good;
+    allNull.draws[1].waterImages = {};
+    CHECK(!level_forward::validateMaterials(allNull, cat, tex, false));
+
+    // Progressive (type 2) Water draws take the same four images.
+    Draw p = MakeSelected(cat, tex, 0, kWaterProg, 0.5f, Kind::Water);
+    p.waterImages = WaterSet();
+    Stream progressive = MakeStream({p});
+    CHECK(level_forward::validateMaterials(progressive, cat, tex, false));
+    progressive.draws[0].waterImages[3] = nullptr;
+    CHECK(!level_forward::validateMaterials(progressive, cat, tex, false));
+
+    // Images on a Water draw are not compared against each other: every slot
+    // is validated as an independent image.
+    Stream sameBytes = good;
+    sameBytes.draws[1].waterImages = {MakeImage(1, "forward_normal"), MakeImage(1, "forward_noise"),
+        MakeImage(1, "forward_rain"), MakeImage(1, "forward_caustics")};
+    CHECK(level_forward::validateMaterials(sameBytes, cat, tex, true));
+}
+
+TEST(LevelForward, MaterialsCorruptImageRehash)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    TextureCatalog tex;
+    MakeTextures(tex);
+    const Stream good = WaterStream(cat, tex);
+
+    // Hash field corrupted, bytes intact: only rehash notices.
+    const ImagePtr badHash = CloneImage(good.draws[1].waterImages[1], [](level_model_surface::Image& i) {
+        i.hash ^= 1u;
+    });
+    // Bytes corrupted, hash field kept: same size, only rehash notices.
+    const ImagePtr badBytes = CloneImage(good.draws[1].waterImages[2], [](level_model_surface::Image& i) {
+        i.bytes[0] = static_cast<std::uint8_t>(i.bytes[0] ^ 0xFFu);
+    });
+    // Zero hash and wrong byte count fail with or without rehash.
+    const ImagePtr zeroHash = CloneImage(good.draws[1].waterImages[0], [](level_model_surface::Image& i) {
+        i.hash = 0u;
+    });
+    const ImagePtr shortBytes = CloneImage(good.draws[1].waterImages[3], [](level_model_surface::Image& i) {
+        i.bytes.pop_back();
+    });
+    const ImagePtr badFormat = CloneImage(good.draws[1].waterImages[3], [](level_model_surface::Image& i) {
+        i.format = level_texture::Format::Invalid;
+    });
+
+    Stream s = good;
+    s.draws[1].waterImages[1] = badHash;
+    CHECK(level_forward::validateMaterials(s, cat, tex, false));
+    CHECK(!level_forward::validateMaterials(s, cat, tex, true));
+
+    s = good;
+    s.draws[1].waterImages[2] = badBytes;
+    CHECK(level_forward::validateMaterials(s, cat, tex, false));
+    CHECK(!level_forward::validateMaterials(s, cat, tex, true));
+
+    s = good;
+    s.draws[1].waterImages[0] = zeroHash;
+    CHECK(!level_forward::validateMaterials(s, cat, tex, false));
+    CHECK(!level_forward::validateMaterials(s, cat, tex, true));
+
+    s = good;
+    s.draws[1].waterImages[3] = shortBytes;
+    CHECK(!level_forward::validateMaterials(s, cat, tex, false));
+    CHECK(!level_forward::validateMaterials(s, cat, tex, true));
+
+    s = good;
+    s.draws[1].waterImages[3] = badFormat;
+    CHECK(!level_forward::validateMaterials(s, cat, tex, false));
+    CHECK(!level_forward::validateMaterials(s, cat, tex, true));
+
+    // Each slot is checked on its own, in both modes.
+    for (size_t slot = 0; slot < 4; ++slot) {
+        Stream t = good;
+        t.draws[1].waterImages[slot] = badHash;
+        CHECK(level_forward::validateMaterials(t, cat, tex, false));
+        CHECK(!level_forward::validateMaterials(t, cat, tex, true));
+    }
+}
+
+TEST(LevelForward, MaterialsSharingAndExistingFields)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    TextureCatalog tex;
+    MakeTextures(tex);
+
+    // One decoded Image may fill every slot of every Water draw.
+    const ImagePtr shared = MakeImage(5, "forward_shared");
+    Draw v = MakeSelected(cat, tex, 0, kVtx, 0.5f, Kind::Vertex);
+    Draw w0 = MakeSelected(cat, tex, 1, kWaterFull, 0.5f, Kind::Water);
+    Draw w1 = MakeSelected(cat, tex, 2, kWaterProg, 0.25f, Kind::Water);
+    w0.waterImages = {shared, shared, shared, shared};
+    w1.waterImages = {shared, shared, shared, shared};
+    Stream s = MakeStream({v, w0, w1});
+    const long before = shared.use_count();
+    CHECK(level_forward::validateMaterials(s, cat, tex, true));
+    CHECK(shared.use_count() == before);
+
+    // Existing fields still gate validateMaterials.
+    Stream base = WaterStream(cat, tex);
+    CHECK(level_forward::validateMaterials(base, cat, tex, true));
+
+    Stream badLod = base;
+    badLod.draws[1].geometry.lod = 3;
+    CHECK(!level_forward::validateMaterials(badLod, cat, tex, false));
+
+    Stream badAmbient = base;
+    badAmbient.ambient[1] = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!level_forward::validateMaterials(badAmbient, cat, tex, false));
+
+    Stream badSun = base;
+    badSun.sunDirection[0] = 0.5f;
+    CHECK(!level_forward::validateMaterials(badSun, cat, tex, false));
+
+    Stream badOrdinal = base;
+    badOrdinal.draws[1].geometry.ordinal = 0;
+    CHECK(!level_forward::validateMaterials(badOrdinal, cat, tex, false));
+
+    Stream overCap = base;
+    const Draw extra = base.draws[1];
+    overCap.draws.resize(level_forward::kMaxDraws + 1u, extra);
+    CHECK(!level_forward::validateMaterials(overCap, cat, tex, false));
+
+    // underground is free on active streams (disabled case is tested above).
+    Stream underground = base;
+    underground.underground = true;
+    CHECK(level_forward::validateMaterials(underground, cat, tex, false));
+    CHECK(level_forward::validateMaterials(underground, cat, tex, true));
+
+    // validate() itself is unchanged: the geometry-only check still accepts
+    // the same stream whatever images it carries.
+    Stream plain = base;
+    plain.draws[1].waterImages = {};
+    CHECK(level_forward::validate(plain, cat, tex));
+    CHECK(!level_forward::validateMaterials(plain, cat, tex, false));
+}
+

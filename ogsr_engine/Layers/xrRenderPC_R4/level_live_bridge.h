@@ -173,10 +173,11 @@
 // level_forward::Draw per pass-ordered static item. Commit joins it as
 // level_view::View::forward only when it is active exactly iff wallmarks are
 // active with the same generation, re-validating the whole stream with
-// level_forward::validate; any mismatch fails closed. Sampled views log one
+// level_forward::validateMaterials(..., false); any mismatch fails closed. Sampled views log one
 // LEVELFORWARD row and one LEVELFORWARDDRAW row per draw after all LEVELPART
 // rows. Without the fx arm nothing in this file changes.
 // Forward rows by DeepSeek V4.1 Flash (OpenCode Go)
+// Water rows by Claude Haiku 5.5
 
 #include <cstdint>
 #include <cstdio>
@@ -1642,6 +1643,44 @@ inline void logSunAccepted(
             drawLine += std::to_string(static_cast<long long>(d.geometry.lod));
             Msg("%s", drawLine.c_str());
         }
+        // N7 M4 water inputs (sampled, after every LEVELFORWARDDRAW row): one
+        // LEVELWATER row - dev, play, main|pip, underground 0|1 and the Water
+        // draw count - then one LEVELWATERDRAW row per Water draw in Draw order:
+        // dev play view original-ordinal and the FNV-1a64 hashes of t6..t9
+        // (normal, noise, rain, caustics) as lowercase hex16 digests.
+        uint32_t waterCount = 0;
+        for (const level_forward::Draw& d : forward.draws) {
+            if (d.kind == level_forward::Kind::Water)
+                ++waterCount;
+        }
+        std::string waterLine = "LEVELWATER ";
+        level_live::appendU32(waterLine, dev);
+        waterLine.push_back(' ');
+        level_live::appendU32(waterLine, play);
+        waterLine.push_back(' ');
+        waterLine += pip ? "pip" : "main";
+        waterLine.push_back(' ');
+        level_live::appendU32(waterLine, forward.underground ? 1u : 0u);
+        waterLine.push_back(' ');
+        level_live::appendU32(waterLine, waterCount);
+        Msg("%s", waterLine.c_str());
+        for (const level_forward::Draw& d : forward.draws) {
+            if (d.kind != level_forward::Kind::Water)
+                continue;
+            std::string waterDraw = "LEVELWATERDRAW ";
+            level_live::appendU32(waterDraw, dev);
+            waterDraw.push_back(' ');
+            level_live::appendU32(waterDraw, play);
+            waterDraw.push_back(' ');
+            waterDraw += pip ? "pip" : "main";
+            waterDraw.push_back(' ');
+            level_live::appendU32(waterDraw, d.geometry.ordinal);
+            for (const auto& image : d.waterImages) {
+                waterDraw.push_back(' ');
+                level_live::appendDigest(waterDraw, image ? image->hash : 0u);
+            }
+            Msg("%s", waterDraw.c_str());
+        }
     }
     // N7 M4 primary HUD equipment (B): one sampled-only LEVELEQUIP row after
     // this view's LEVELWMARK rows - dev, play, main, the draw count and the
@@ -1974,8 +2013,8 @@ inline void commit(
                 fail("forward_generation_mismatch");
                 return;
             }
-            if (!level_forward::validate(
-                    sunShadow->forward, level_catalog::instance(), level_texture::instance())) {
+            if (!level_forward::validateMaterials(
+                    sunShadow->forward, level_catalog::instance(), level_texture::instance(), false)) {
                 fail("forward_validation_failed");
                 return;
             }

@@ -23,9 +23,13 @@
 // stage, public UpdateDesc state proof (source-alpha / inverse-source-alpha
 // ADD blend without alpha-to-coverage, depth LESS_EQUAL with no write), and
 // exact pixel stages - Vert only stage 0, Water exactly stages 0..9 - with the
-// stage-0 base image resolved through the shared gloss loader name map
-// without any append (remaining water resources belong to a later shader
-// task). The portable level_forward::select then reuses
+// stage-0 base image resolved through the shared gloss loader name map.
+// Water also proves the live case-sensitive names of stages 1..5
+// ($user$position, $user$accum, $user$generic_temp, $user$sky0, $user$sky1)
+// and resolves stages 6..9 (normal, noise, rain, caustics) through the shared
+// model image loader. Each Water draw carries those four images; any miss
+// emits a stage-specific token and poisons the run. The portable
+// level_forward::select then reuses
 // level_wallmark::select with distance2 0 and the clamped real calcLOD render
 // word, enforces the forward layout and kind/type rule and rederives every
 // normal range field. Every failure emits one LEVELFORWARD error row with a
@@ -34,15 +38,20 @@
 //
 // Raw lighting words come from CurrentEnv ambient/hemi_color/sun_dir XYZ
 // exactly like Blender_Recorder_StandartBinding.cpp (never adapted or
-// clamped); heightFog is ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG). No
+// clamped); heightFog is ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG) and the
+// underground flag is ps_ssfx_is_underground != 0. The finished stream is
+// checked with level_forward::validateMaterials(..., false). No
 // render, graph mutation, D3D call or backend side effect occurs here.
 //
 // Forward producer by DeepSeek V4.1 Flash (OpenCode Go)
+// Water material inputs by Claude Haiku 5.5
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <ranges>
 #include <string>
 #include <vector>
@@ -56,10 +65,13 @@
 #include "../xrRenderDX10/dx10StateUtils.h"
 #include "level_gloss_loader.h"
 #include "level_live_bridge.h"
+#include "level_model_images.h"
 
 // ps_r__LOD_k lives in xrRender_console.cpp, declared per-TU like the shadow
 // bridge and dsgraph translation units; the formula mirrors the R4 issue path.
 extern float ps_r__LOD_k;
+// ps_ssfx_is_underground lives in xrRender_console.cpp (int, CMD4 integer).
+extern int ps_ssfx_is_underground;
 
 namespace level_forward_bridge
 {
@@ -145,6 +157,76 @@ inline bool stagesForKind(const SPass& pass, level_forward::Kind kind, const CTe
         }
     }
     return mask == 0x3FFu && sawBase && base != nullptr;
+}
+
+// Water live names: stages 1..5 must match these engine targets exactly
+// (case-sensitive); stages 6..9 are the water image slots in order normal,
+// noise, rain, caustics. Each failure has its own token.
+inline constexpr const char* kWaterUserNames[5] = {
+    "$user$position", "$user$accum", "$user$generic_temp", "$user$sky0", "$user$sky1"};
+inline constexpr const char* kWaterUserTokens[5] = {
+    "forward_water_stage1_name", "forward_water_stage2_name", "forward_water_stage3_name",
+    "forward_water_stage4_name", "forward_water_stage5_name"};
+inline constexpr const char* kWaterImageTokens[4] = {
+    "forward_water_stage6_image", "forward_water_stage7_image",
+    "forward_water_stage8_image", "forward_water_stage9_image"};
+
+// Stage-specific failure: one LEVELFORWARD error row, then the run is poisoned.
+inline void poison(const char* token)
+{
+    failRow(token);
+    level_live_bridge::fail(token);
+}
+
+// Stages 1..5 by exact live name, stages 6..9 resolved to real images. Stage 0
+// is left to resolveBaseImage. Fills images only on success.
+inline bool resolveWaterInputs(const SPass& pass,
+    std::array<std::shared_ptr<const level_model_surface::Image>, 4>& images)
+{
+    images = {};
+    const STextureList* textures = pass.T._get();
+    if (textures == nullptr)
+    {
+        poison("forward_water_stages_missing");
+        return false;
+    }
+    const CTexture* stages[10]{};
+    for (const auto& entry : *textures)
+    {
+        if (entry.first >= 10u)
+        {
+            poison("forward_water_stages_missing");
+            return false;
+        }
+        stages[entry.first] = entry.second._get();
+    }
+    for (uint32_t stage = 1u; stage <= 5u; ++stage)
+    {
+        const CTexture* texture = stages[stage];
+        const char* raw = texture != nullptr ? texture->cName.c_str() : nullptr;
+        if (raw == nullptr || std::strcmp(raw, kWaterUserNames[stage - 1u]) != 0)
+        {
+            poison(kWaterUserTokens[stage - 1u]);
+            return false;
+        }
+    }
+    for (uint32_t slot = 0; slot < 4u; ++slot)
+    {
+        const CTexture* texture = stages[6u + slot];
+        const char* raw = texture != nullptr ? texture->cName.c_str() : nullptr;
+        if (raw == nullptr || raw[0] == '\0')
+        {
+            poison(kWaterImageTokens[slot]);
+            return false;
+        }
+        images[slot] = level_model_images::resolve(raw);
+        if (images[slot] == nullptr)
+        {
+            poison(kWaterImageTokens[slot]);
+            return false;
+        }
+    }
+    return true;
 }
 
 inline bool resolveBaseImage(const CTexture* texture, uint32_t& image)
@@ -323,6 +405,9 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
         failRow("forward_base_image_unmapped");
         return;
     }
+    std::array<std::shared_ptr<const level_model_surface::Image>, 4> waterImages{};
+    if (kind == level_forward::Kind::Water && !resolveWaterInputs(*pass, waterImages))
+        return;
 
     const float lod = calcLOD(item.ssa);
     const float renderLod = clampr(1.f - (1.f - lod) * ps_r__LOD_k, 0.01f, 1.f);
@@ -339,6 +424,7 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
         failRow("forward_select_failed");
         return;
     }
+    draw.waterImages = waterImages;
     stream.draws.push_back(draw);
 }
 
@@ -388,6 +474,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     out.forward.sunDirection[1] = env.sun_dir.y;
     out.forward.sunDirection[2] = env.sun_dir.z;
     out.forward.heightFog = ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG);
+    out.forward.underground = ps_ssfx_is_underground != 0;
 
     for (uint32_t pass = 1; pass < static_cast<uint32_t>(SHADER_PASSES_MAX); ++pass)
     {
@@ -452,6 +539,12 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
                 if (level_live_bridge::state().failed)
                     return;
             }
+        }
+        if (!level_forward::validateMaterials(out.forward, level_catalog::instance(),
+                level_texture::instance(), false))
+        {
+            poison("forward_materials_invalid");
+            return;
         }
     }
     catch (...)
