@@ -430,3 +430,18 @@ Of 268 shadow candidates, 94 reached the shaded draw. All 94 matched the light i
 The 90 point-light faces used the shadow map, position and albedo. The four spots also projected `lights\lights_spot01`. The receiver uses a one-texel inset on each side and a half-texel offset. The projected texture uses the full extent with the same half-texel offset. Reconstructing both matrices from the light transform, inverse camera view, depth scale and bias gave a maximum absolute element error of 0.00003612. These measurements are comparison data only.
 
 Across five independent R4 controls, all 78 common attachments matched after play 80. The first sampled view differed on 7 to 14 attachments depending on the control, with zero or six differing depth codes. Both unavailable PiP velocity attachments were reported explicitly. This comparison checks the observer against the existing run variation. It does not establish native shadow coverage.
+
+### Sorted transparency and vegetation in the same replay
+
+The [two native runs](evidence/2026-12-15-n7-transparent-replays.json) used `5057f1bfb` with the lighting initialization from `a7ebc3195` and the private R5 label. The earlier run stopped on a newly visible model at play 1392. Matching the R4 object lighting update on the normal pass let both routes finish. The control was the water and emission build at `048902702`. Local shadows were still disabled.
+
+| Route | Retired presents | Sampled views | Sorted meshes | Glass meshes | Sprites | Grass instances | Distant quads |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 2,297 | 7 | 62 | 2 | 119 | 16,251 | 25 |
+| Moving | 2,947 | 15 | 159 | 4 | 281 | 44,409 | 68 |
+
+All 227 mesh records matched the independent input selection, including the gaps occupied by sprites. Stock had 174 changed transparent pixels outside the new grass coverage. Moving had 694, with an additional source of variation from reordered additive groups in 13 views. Both runs retained the exact distortion mask from their controls. The glass draws and distant quads produced no visible samples in these captures. The depth rejection and displacement calculation reproduced all 22 FP16 bloom inputs exactly.
+
+Grass accounted for 1,081,390 stock pixels and 1,682,071 moving pixels. No grass pixel was farther than the previous surface or replaced a first-person pixel. Outside the new vegetation IDs, all four G-buffer planes stayed byte-identical to their controls. The stock sun receiver check passed at 494,418 positions with a maximum absolute error of 0.000947 rounded up.
+
+The strict R4 vegetation comparison failed in the last stock view. All 102 group and batch records through play 800 matched, including the full instance hashes. At play 1775, five of ten batches matched exactly. Three changed count and two changed content at the same count. Native selected 4,338 instances and the first R4 run selected 4,326. This discrepancy remains open.
