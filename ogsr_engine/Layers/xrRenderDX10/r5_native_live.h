@@ -14,6 +14,7 @@
 // N7 M4 emissive integration by Muse Spark 1.3 (T3 Code harness).
 // N7 M4 transparent live/deferred wiring by Muse Spark 1.3 (T3 Code harness).
 // N7 M4 native meadow integration (Worker L) by Muse Spark 1.3 (T3 Code harness).
+// N7 local-light receiver integration (Worker L) by Muse Spark 1.3 (T3 Code harness).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -58,6 +59,7 @@
 #include "r5_native_frames.h"
 #include "r5_native_level.h"
 #include "r5_native_light_targets.h"
+#include "r5_native_local_targets.h"
 #include "r5_native_shadow_pass.h"
 #include "r5_native_shadow_targets.h"
 #include "r5_native_meadow.h"
@@ -140,6 +142,8 @@ public:
         if (!transparentGate(view))
             return poison(E_INVALIDARG);
         if (!meadowGate(view))
+            return poison(E_INVALIDARG);
+        if (!localGate(view))
             return poison(E_INVALIDARG);
         // N7 M1 deferred direct BRDF (A): every view carries a Direct
         // packet validated even when inactive, and the deferred flag must
@@ -310,6 +314,15 @@ public:
                 return poison(E_INVALIDARG);
             if (view.meadow.active &&
                 first.meadow.generation != view.meadow.generation)
+            {
+                return poison(E_INVALIDARG);
+            }
+            // N7 local (L): the producer enables the stream only for a
+            // complete main/PiP pair and both views use one generation.
+            if (first.local.active != view.local.active)
+                return poison(E_INVALIDARG);
+            if (view.local.active &&
+                first.local.generation != view.local.generation)
             {
                 return poison(E_INVALIDARG);
             }
@@ -615,7 +628,13 @@ public:
             // upload, owned only after the first non-empty record).
             count += slot.targets[0].meadowTarget.count();
             count += slot.targets[1].meadowTarget.count();
+            // N7 local (L): per retired slot/view capture readback
+            // (owned only after the first sampled nonempty prepare).
+            count += slot.targets[0].localCapture.count();
+            count += slot.targets[1].localCapture.count();
         }
+        // N7 local (L): the one shared depth array, counted once.
+        count += local_.count();
         // N7 M2 models (L): one shared shadow-model cache, counted once.
         count += shadow_.modelCount();
         // N7 M1 deferred animated models (L): owned geometry plus image
@@ -638,6 +657,16 @@ private:
         BYTE* cpu = nullptr;
         UINT64 bytes = 0;
         D3D12_SUBRESOURCE_FOOTPRINT footprint{};
+    };
+
+    // N7 local (L): one volume's sampled receipts from
+    // ShadowPass::recordLocal, in volume order. Kept per retired
+    // slot/view next to the capture below.
+    struct LocalIssuedVolume
+    {
+        std::vector<std::uint32_t> statics;
+        std::vector<std::uint32_t> trees;
+        std::vector<std::uint32_t> models;
     };
 
     struct Target
@@ -728,6 +757,13 @@ private:
         // inactive, recorded during the deferred record when active,
         // reused only after fence retirement; never released on cancel.
         MeadowPass::Target meadowTarget;
+        // N7 local (L): one sampled capture plus one issued receipt per
+        // volume, per retired slot/view. The depth array itself is the
+        // one shared LocalTargets below. Invalidated when inactive,
+        // recorded during the deferred record when active, reused only
+        // after fence retirement; never released on cancel.
+        LocalTargets::Capture localCapture;
+        std::vector<LocalIssuedVolume> localIssued;
 #if defined(OGSR_N7_SHADOW_CONTROLS)
         ShadowControl shadowControl;
 #endif
@@ -920,6 +956,26 @@ private:
             view.meadow.generation == view.transparent.generation;
     }
 
+    // N7 local (L): the stream is validated (inspect false) on every
+    // view, inactive too. Inactive exactly when the meadow stream is
+    // inactive. A real stream needs deferred playback with an active
+    // sun-shadow stream sharing its generation (validate already ties
+    // the local generation to the lighting one).
+    static bool localGate(const level_view::View& view)
+    {
+        const std::uint32_t imageCount = static_cast<std::uint32_t>(
+            level_texture::instance().names.size());
+        if (!level_local::validate(view.local, view.lighting,
+                level_catalog::instance(), imageCount, false))
+        {
+            return false;
+        }
+        if (!view.local.active)
+            return !view.meadow.active;
+        return view.meadow.active && view.deferred && view.shadows.active &&
+            view.local.generation == view.shadows.generation;
+    }
+
     static bool equipmentGate(const level_view::View& view)
     {
         if (!level_equipment::validate(view) ||
@@ -972,6 +1028,8 @@ private:
                 return E_INVALIDARG;
             if (!meadowGate(check))
                 return E_INVALIDARG;
+            if (!localGate(check))
+                return E_INVALIDARG;
             if (check.wallmarks.active !=
                 active_.front().wallmarks.active)
             {
@@ -1019,6 +1077,19 @@ private:
             if (check.meadow.active &&
                 check.meadow.generation !=
                     active_.front().meadow.generation)
+            {
+                return E_INVALIDARG;
+            }
+            // N7 local (L): the producer enables the stream only for a
+            // complete main/PiP pair and both views use one generation.
+            if (check.local.active !=
+                active_.front().local.active)
+            {
+                return E_INVALIDARG;
+            }
+            if (check.local.active &&
+                check.local.generation !=
+                    active_.front().local.generation)
             {
                 return E_INVALIDARG;
             }
@@ -1344,6 +1415,27 @@ private:
                 // the deferred record below; the pass needs no prepare.
                 if (!view.meadow.active)
                     target.meadowTarget.invalidate();
+                // N7 local (L): the one shared depth array is ensured
+                // only for active nonempty views at retired slot reuse;
+                // the per-view capture is prepared only when sampled and
+                // invalidated otherwise. Stale issued receipts are dropped
+                // at retired reuse either way.
+                target.localIssued.clear();
+                if (view.local.active && !view.local.volumes.empty())
+                {
+                    const HRESULT localHr = local_.ensure(device);
+                    if (FAILED(localHr))
+                        return localHr;
+                    const HRESULT localCaptureHr =
+                        target.localCapture.prepare(device, view.local,
+                            sampled);
+                    if (FAILED(localCaptureHr))
+                        return localCaptureHr;
+                }
+                else
+                {
+                    target.localCapture.invalidate();
+                }
                 if (view.particles.active)
                 {
                     const HRESULT positionHr = models_.position(
@@ -1937,6 +2029,8 @@ private:
             return E_INVALIDARG;
         if (!meadowGate(view))
             return E_INVALIDARG;
+        if (!localGate(view))
+            return E_INVALIDARG;
         // Same deferred gate as enqueue, fail closed on a view that
         // changed after enqueue: one shared lighting/rigid/skin
         // generation, rigid and skin on both views, hands exactly on
@@ -2386,6 +2480,90 @@ private:
             }
         }
 
+        // N7 local (L): after the sun cascades, before the lighting
+        // resolve. Stages the spot cookie plus every volume graph's
+        // model alpha images in the shared frame-slot ModelCache, then
+        // records every volume in order into its ordinal slice via
+        // ShadowPass::recordLocal with the real sun wind — even empty
+        // graphs, unsampled too (which draws with no receipts). Sampled
+        // nonempty views capture into the per-view capture afterwards;
+        // the G-buffer binding, viewport/scissor and triangle list are
+        // restored after, matching the sun block above. The shared
+        // depth array rides the deferred record below only when this
+        // view is active and nonempty, null otherwise.
+        ID3D12Resource* localDepth = nullptr;
+        if (view.local.active && !view.local.volumes.empty())
+        {
+            if (view.local.volumes.size() > level_local::kMaxVolumes)
+                return E_INVALIDARG;
+            if (view.local.cookie)
+            {
+                const HRESULT cookieHr = models_.image(list,
+                    slot.modelUpload, view.local.cookie);
+                if (FAILED(cookieHr))
+                    return cookieHr;
+            }
+            const std::uint32_t localImages = static_cast<std::uint32_t>(
+                level_texture::instance().names.size());
+            try
+            {
+                target.localIssued.resize(view.local.volumes.size());
+            }
+            catch (...)
+            {
+                return E_OUTOFMEMORY;
+            }
+            const bool localSampled = !view.directory.empty();
+            for (std::size_t volume = 0;
+                volume < view.local.volumes.size(); ++volume)
+            {
+                const level_local::Volume& entry =
+                    view.local.volumes[volume];
+                if (entry.ordinal != static_cast<std::uint32_t>(volume))
+                    return E_INVALIDARG;
+                if (!level_shadow::validateDraws(entry.graph,
+                        level_catalog::instance(), localImages, false))
+                {
+                    return E_INVALIDARG;
+                }
+                for (const level_shadow_model::Draw& model :
+                    entry.graph.models)
+                {
+                    if (model.alpha)
+                    {
+                        const HRESULT stageHr = models_.image(list,
+                            slot.modelUpload, model.alpha);
+                        if (FAILED(stageHr))
+                            return stageHr;
+                    }
+                }
+                LocalIssuedVolume& receipts = target.localIssued[volume];
+                const HRESULT localHr = shadow_.recordLocal(device, list,
+                    view.local.generation, view.shadows.wind, entry.graph,
+                    entry.edge, local_.dsv(static_cast<UINT>(volume)),
+                    localSampled, receipts.statics, arena, receipts.trees,
+                    models_, receipts.models);
+                if (FAILED(localHr))
+                    return localHr;
+            }
+            const HRESULT localRestoreHr =
+                gbufferSurface_.prepare(device, list, true);
+            if (FAILED(localRestoreHr))
+                return localRestoreHr;
+            list->RSSetViewports(1, &viewport);
+            list->RSSetScissorRects(1, &scissor);
+            list->IASetPrimitiveTopology(
+                D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            if (localSampled)
+            {
+                const HRESULT captureHr = local_.capture(list, view.local,
+                    target.localCapture);
+                if (FAILED(captureHr))
+                    return captureHr;
+            }
+            localDepth = local_.texture();
+        }
+
         // N7 M4 particles: stage every stream image (including Phase 3)
         // through the shared ModelCache once/cached before Resolve binds
         // the Position plane as a readable input.
@@ -2527,7 +2705,8 @@ private:
             distortionPass, distortionTarget, forwardPass, forwardTarget,
             forwardView, waterPipeline, waterSky0, waterSky1,
             emissivePass, emissiveTarget, emissiveIssued, emissiveMeshes,
-            transparentPass, transparentTarget, transparentCache);
+            transparentPass, transparentTarget, transparentCache,
+            localDepth);
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
@@ -2660,6 +2839,20 @@ private:
         // against the packet before any file is created, so no byte
         // vectors are needed here.
         std::vector<std::size_t> meadowFiles;
+        // N7 local (L): per sampled local-active view, the path index
+        // for the single <view>.local file plus its built receipt, the
+        // base path index for the N <view>.local<ordinal>.raw files (up
+        // to 64 per view) and the optional <view>.cookie path plus
+        // bytes. Raw depth codes are read post-fence into one reused
+        // scratch row at a time, both pre-create and at write time, so
+        // peak RAM stays one raw. All verified pre-create and published
+        // under the same all-or-none rollback as the other outputs.
+        std::vector<std::size_t> localBases;
+        std::vector<std::string> localReceipts;
+        std::vector<std::size_t> localRawBases;
+        std::vector<std::size_t> localCookieBases;
+        std::vector<std::vector<std::uint8_t>> localCookieBytes;
+        std::vector<std::uint8_t> localRaw;
         // N7 M1 deferred (G): per sampled deferred view, path and byte
         // bases for the four tight G-buffer planes, in plane order.
         std::vector<std::size_t> gbufferBases;
@@ -3221,6 +3414,155 @@ private:
                         return E_UNEXPECTED;
                     }
                 }
+                // N7 local (L): sampled local-active views only.
+                // <view>.local is the binary LE concatenation per volume
+                // of ordinal, nStaticWords, nTreeWords, nModelWords then
+                // the static/tree/model words exactly as the sun files
+                // (16 per static, 18 per batch plus 16 per staged
+                // instance, 65 per model plus 12 per palette row).
+                // Lengths are reverified against the packet before any
+                // file is created (a header is still written for an
+                // empty graph; an active empty stream writes an empty
+                // file); any mismatch fails the whole bundle.
+                // <view>.local<ordinal>.raw carries the tight D24 codes
+                // (edge*edge*4) of every volume including empty graphs,
+                // read post-fence into the reused scratch. <view>.cookie
+                // carries the spot cookie as <4IQ (width, height, levels,
+                // format enum, image hash) plus the image bytes payload.
+                const bool local =
+                    view.local.active && !view.directory.empty();
+                localBases.push_back(local ? paths.size() : kNoPath);
+                localRawBases.push_back(kNoPath);
+                localCookieBases.push_back(kNoPath);
+                if (local)
+                {
+                    const Target& ltarget =
+                        slot.targets[view.pip ? 1 : 0];
+                    if (ltarget.localIssued.size() !=
+                        view.local.volumes.size())
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    std::string receipt;
+                    for (std::size_t volume = 0;
+                        volume < view.local.volumes.size(); ++volume)
+                    {
+                        const level_local::Volume& entry =
+                            view.local.volumes[volume];
+                        if (entry.ordinal !=
+                            static_cast<std::uint32_t>(volume))
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        const LocalIssuedVolume& issued =
+                            ltarget.localIssued[volume];
+                        const std::uint64_t staticExpect =
+                            static_cast<std::uint64_t>(
+                                entry.graph.statics.size()) * 16ull;
+                        const std::uint64_t treeExpect =
+                            static_cast<std::uint64_t>(
+                                entry.graph.treeBatches) * 18ull +
+                            static_cast<std::uint64_t>(
+                                entry.graph.treeInstances) * 16ull;
+                        std::uint64_t modelExpect = 0;
+                        for (const level_shadow_model::Draw& model :
+                            entry.graph.models)
+                        {
+                            modelExpect += 65ull + 12ull *
+                                static_cast<std::uint64_t>(
+                                    model.palette.size());
+                        }
+                        if (static_cast<std::uint64_t>(
+                                issued.statics.size()) != staticExpect ||
+                            static_cast<std::uint64_t>(
+                                issued.trees.size()) != treeExpect ||
+                            static_cast<std::uint64_t>(
+                                issued.models.size()) != modelExpect)
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        appendLe32(receipt, entry.ordinal);
+                        appendLe32(receipt,
+                            static_cast<std::uint32_t>(
+                                issued.statics.size()));
+                        appendLe32(receipt,
+                            static_cast<std::uint32_t>(
+                                issued.trees.size()));
+                        appendLe32(receipt,
+                            static_cast<std::uint32_t>(
+                                issued.models.size()));
+                        appendWords(receipt, issued.statics);
+                        appendWords(receipt, issued.trees);
+                        appendWords(receipt, issued.models);
+                    }
+                    paths.push_back(filePath(
+                        view.directory, name, L".local"));
+                    localReceipts.push_back(std::move(receipt));
+                    if (!view.local.volumes.empty())
+                    {
+                        localRawBases.back() = paths.size();
+                        for (std::size_t volume = 0;
+                            volume < view.local.volumes.size(); ++volume)
+                        {
+                            std::wstring suffix = L".local" +
+                                std::to_wstring(volume) + L".raw";
+                            paths.push_back(filePath(view.directory, name,
+                                suffix.c_str()));
+                        }
+                        for (std::size_t volume = 0;
+                            volume < view.local.volumes.size(); ++volume)
+                        {
+                            const UINT edge =
+                                view.local.volumes[volume].edge;
+                            const UINT64 expect =
+                                static_cast<UINT64>(edge) *
+                                static_cast<UINT64>(edge) * 4ull;
+                            const HRESULT rawHr =
+                                ltarget.localCapture.read(
+                                    static_cast<UINT>(volume), localRaw);
+                            if (FAILED(rawHr) || expect == 0 ||
+                                static_cast<UINT64>(localRaw.size()) !=
+                                    expect)
+                            {
+                                return E_UNEXPECTED;
+                            }
+                        }
+                    }
+                    if (view.local.cookie)
+                    {
+                        const level_model_surface::Image& cookie =
+                            *view.local.cookie;
+                        if (cookie.width == 0 || cookie.height == 0 ||
+                            cookie.levels == 0 || cookie.bytes.empty())
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        localCookieBases.back() = paths.size();
+                        paths.push_back(filePath(
+                            view.directory, name, L".cookie"));
+                        std::vector<std::uint8_t> bytes;
+                        bytes.reserve(
+                            24 + cookie.bytes.size());
+                        appendLe32Bytes(bytes, cookie.width);
+                        appendLe32Bytes(bytes, cookie.height);
+                        appendLe32Bytes(bytes, cookie.levels);
+                        appendLe32Bytes(bytes,
+                            static_cast<std::uint32_t>(cookie.format));
+                        appendLe64Bytes(bytes, cookie.hash);
+                        bytes.insert(bytes.end(), cookie.bytes.begin(),
+                            cookie.bytes.end());
+                        localCookieBytes.push_back(std::move(bytes));
+                    }
+                    else
+                    {
+                        localCookieBytes.emplace_back();
+                    }
+                }
+                else
+                {
+                    localReceipts.emplace_back();
+                    localCookieBytes.emplace_back();
+                }
             }
         }
         catch (...)
@@ -3512,6 +3854,57 @@ private:
                     if (FAILED(hr))
                         break;
                 }
+                // N7 local (L): the verified .local receipt, then every
+                // volume raw re-read post-fence into the reused scratch,
+                // then the optional cookie, in creation order under the
+                // same all-or-none rollback as above.
+                if (localBases[i] != kNoPath)
+                {
+                    hr = writeFileContents(files[localBases[i]],
+                        localReceipts[i].data(),
+                        localReceipts[i].size());
+                    if (FAILED(hr))
+                        break;
+                    if (localRawBases[i] != kNoPath)
+                    {
+                        const std::size_t volumes =
+                            view.local.volumes.size();
+                        for (std::size_t volume = 0; volume < volumes;
+                            ++volume)
+                        {
+                            const UINT edge =
+                                view.local.volumes[volume].edge;
+                            const UINT64 expect =
+                                static_cast<UINT64>(edge) *
+                                static_cast<UINT64>(edge) * 4ull;
+                            hr = target.localCapture.read(
+                                static_cast<UINT>(volume), localRaw);
+                            if (FAILED(hr) || expect == 0 ||
+                                static_cast<UINT64>(localRaw.size()) !=
+                                    expect)
+                            {
+                                hr = E_UNEXPECTED;
+                                break;
+                            }
+                            hr = writeFileContents(
+                                files[localRawBases[i] + volume],
+                                localRaw.data(), localRaw.size());
+                            if (FAILED(hr))
+                                break;
+                        }
+                        if (FAILED(hr))
+                            break;
+                    }
+                    if (localCookieBases[i] != kNoPath)
+                    {
+                        hr = writeFileContents(
+                            files[localCookieBases[i]],
+                            localCookieBytes[i].data(),
+                            localCookieBytes[i].size());
+                        if (FAILED(hr))
+                            break;
+                    }
+                }
                 if (emissiveBases[i] != kNoPath &&
                     emissiveDataBases[i] != kNoPath)
                 {
@@ -3637,6 +4030,31 @@ private:
     {
         for (unsigned shift = 0; shift < 32; shift += 8)
             bytes.push_back(static_cast<char>((value >> shift) & 0xffu));
+    }
+
+    // N7 local (L): appends one word vector as raw LE bytes.
+    static void appendWords(std::string& bytes,
+        const std::vector<std::uint32_t>& words)
+    {
+        for (std::uint32_t word : words)
+            appendLe32(bytes, word);
+    }
+
+    // N7 local (L): <4IQ cookie header words into a byte vector.
+    static void appendLe32Bytes(std::vector<std::uint8_t>& bytes,
+        std::uint32_t value)
+    {
+        for (unsigned shift = 0; shift < 32; shift += 8)
+            bytes.push_back(static_cast<std::uint8_t>(
+                (value >> shift) & 0xffu));
+    }
+
+    static void appendLe64Bytes(std::vector<std::uint8_t>& bytes,
+        std::uint64_t value)
+    {
+        for (unsigned shift = 0; shift < 64; shift += 8)
+            bytes.push_back(static_cast<std::uint8_t>(
+                (value >> shift) & 0xffu));
     }
 
     // N7 M4 transparent: one 9-word evidence row per draw (no phase word):
@@ -4090,6 +4508,9 @@ private:
         target.emissiveTarget.reset();
         target.transparentTarget.reset();
         target.meadowTarget.reset();
+        // N7 local (L): the per-view capture alongside the target; the
+        // shared depth array itself is released separately at idle.
+        target.localCapture.reset();
         // N7 M2 sun shadows (L): idle-owned triple alongside the target.
         target.shadowTargets.reset();
         target = Target{};
@@ -4118,6 +4539,9 @@ private:
             slot.rtvStride = 0;
             slot.dsvStride = 0;
         }
+        // N7 local (L): the one shared depth array, idle-owned like the
+        // per-target captures above.
+        local_.reset();
     }
 
     HRESULT poison(HRESULT hr)
@@ -4150,6 +4574,10 @@ private:
     WaterPipeline water_;
     // N7 M2 sun shadows (L): one shared depth pass for all views.
     ShadowPass shadow_;
+    // N7 local (L): one shared depth array for all views and slots (one
+    // direct queue). Pinned device until idle drain/reset; never
+    // released on failure.
+    LocalTargets local_;
     // N7 M1 deferred animated models (L): one resident cache for the
     // whole frame, staged once per display frame per slot above. Pinned
     // device/generation until idle drain/reset; never released on failure.
