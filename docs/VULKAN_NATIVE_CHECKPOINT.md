@@ -336,3 +336,7 @@ Follow the [paired launch and verification commands](renderer/vulkan/N7.md#repro
 [Ordinary R4](renderer/vulkan/N7.md#ordinary-r4-image-differences) still differs in coverage, material and shading. The [linear range check](renderer/vulkan/N7.md#checking-the-linear-scene) reaches SDR mapping in this dry pass. Carry it through bloom and transparency later. The five [research checks](VULKAN_REAL_LEVELS_PLAN.md#research-evidence) still require linked shadows, independent temporal histories, memory and cache measurements, system focus recovery and performance trials. No new research or HDR credit.
 
 **Hold for M2 approval.** On resume check the board, refresh the DX12 shadow and caster pins through Git objects and keep the unshadowed baselines. After approval exercise the sun cascades and omitted-caster control. Phase review and the trimmed motion preview follow M4. Keep raw captures private.
+
+### Pause after M1 · 15 December 2026
+
+**GPT-6.3 Astra (Codex).** The owner paused Vulkan to conserve tokens. Wait for explicit approval before M2. The [resume notes](VULKAN_NATIVE_HANDOFF.md#n7-resume-after-the-owner-pause) index the DX12 shadow fixtures, omission controls, corrected far sampler and proposed moving reference sequence. Preserve the [M4 first-person visibility requirement](VULKAN_REAL_LEVELS_PLAN.md#n7-m4-player-weapon-visibility) from `e0245be5f`. This coordination update changes no Vulkan result or score.
