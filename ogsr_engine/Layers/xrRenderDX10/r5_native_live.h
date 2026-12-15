@@ -6,6 +6,7 @@
 // N7 M2 dynamic shadow models (Worker L) by Muse Spark 1.3 (T3 Code harness).
 // N7 M4 native wallmarks (Worker A) by mai-code-2 (GitHub Copilot, T3 Code).
 // N7 M4 native equipment (Worker A) by mai-code-2 (GitHub Copilot, T3 Code).
+// N7 M4 deferred FX capture (Worker A) by mai-code-2 (GitHub Copilot, T3 Code).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -40,6 +41,7 @@
 #include "r5_level_draw.h"
 #include "r5_native_arena.h"
 #include "r5_native_deferred.h"
+#include "r5_native_fx_capture.h"
 #include "r5_native_frames.h"
 #include "r5_native_level.h"
 #include "r5_native_light_targets.h"
@@ -534,6 +536,8 @@ public:
             // N7 M2 sun shadows (L): owned depth maps plus readbacks.
             count += slot.targets[0].shadowTargets.targetCount();
             count += slot.targets[1].shadowTargets.targetCount();
+            count += slot.targets[0].fxCapture.targetCount();
+            count += slot.targets[1].fxCapture.targetCount();
             // N7 M1 deferred animated models (L): per-slot staging.
             // Descriptor heaps are deliberately not counted.
             count += slot.modelUpload.count();
@@ -591,6 +595,7 @@ private:
         // cancel. The upload outlives its submission by construction.
         LightTargets light;
         DeferredPass::Upload upload;
+        FxCapture fxCapture;
         // N7 M1 native weather (L): one pass plus one upload per retired
         // slot AND view. Sized with the target, reset with it, reused only
         // after fence retirement; never released on cancel. The upload
@@ -1021,7 +1026,21 @@ private:
                     view.height, target.id.Get(), sampled);
                 if (FAILED(lightHr))
                     return lightHr;
+                if (view.wallmarks.active && sampled)
+                {
+                    const HRESULT captureHr = target.fxCapture.prepare(
+                        device, target.light.texture(
+                            LightTargets::Plane::Scene));
+                    if (FAILED(captureHr))
+                        return captureHr;
+                }
+                else
+                {
+                    target.fxCapture.invalidate();
+                }
             }
+            else
+                target.fxCapture.invalidate();
             // N7 M2 sun shadows (L): only active streams allocate, at
             // retired slot reuse while no fence references the contents.
             if (view.shadows.active)
@@ -1936,11 +1955,13 @@ private:
             offset(rtv, slot.rtvStride, 1);
         const ShadowTargets* receiverShadows =
             view.receiver.active ? &target.shadowTargets : nullptr;
+        FxCapture* fxCapture = view.wallmarks.active &&
+            !view.directory.empty() ? &target.fxCapture : nullptr;
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
             displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
             view.atmosphere.fogFar, target.weatherUpload.environment(0),
             target.weatherUpload.environment(1), view.direct, view.receiver,
-            receiverShadows, target.depth.Get());
+            receiverShadows, target.depth.Get(), fxCapture);
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
@@ -2045,6 +2066,9 @@ private:
         std::vector<std::size_t> gbufferBases;
         std::vector<std::size_t> gbufferDataBases;
         std::vector<std::vector<std::uint8_t>> gbufferBytes;
+        std::vector<std::size_t> fxBases;
+        std::vector<std::size_t> fxDataBases;
+        std::vector<std::vector<std::uint8_t>> fxBytes;
         // N7 M2 sun shadows (L): per sampled active view, path and byte
         // bases for the six files (.sun<c>.raw then .sun<c>.issued).
         std::vector<std::size_t> shadowBases;
@@ -2261,6 +2285,45 @@ private:
                             return E_UNEXPECTED;
                         }
                         gbufferBytes.push_back(std::move(weatherBytes));
+                    }
+                }
+                const bool fx =
+                    view.deferred && view.wallmarks.active &&
+                    !view.directory.empty();
+                fxBases.push_back(fx ? paths.size() : kNoPath);
+                fxDataBases.push_back(fx ? fxBytes.size() : kNoPath);
+                if (fx)
+                {
+                    paths.push_back(filePath(
+                        view.directory, name, L".lit.raw"));
+                    paths.push_back(filePath(
+                        view.directory, name, L".transparent.raw"));
+                    paths.push_back(filePath(
+                        view.directory, name, L".bloom_input.raw"));
+                    static const FxCapture::Stage stages[
+                        FxCapture::kStageCount] = {
+                        FxCapture::Stage::Lit,
+                        FxCapture::Stage::Transparent,
+                        FxCapture::Stage::BloomInput,
+                    };
+                    const Target& ftarget =
+                        slot.targets[view.pip ? 1 : 0];
+                    for (const FxCapture::Stage stage : stages)
+                    {
+                        std::vector<std::uint8_t> bytes;
+                        const HRESULT fxHr =
+                            ftarget.fxCapture.read(stage, bytes);
+                        if (FAILED(fxHr))
+                            return fxHr;
+                        const UINT64 expect =
+                            static_cast<UINT64>(view.width) *
+                            static_cast<UINT64>(view.height) * 8ull;
+                        if (expect == 0 ||
+                            static_cast<UINT64>(bytes.size()) != expect)
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        fxBytes.push_back(std::move(bytes));
                     }
                 }
                 // N7 M2 sun shadows (L): three files per cascade, read and
@@ -2495,6 +2558,22 @@ private:
                     hr = writeFileContents(files[gbase + 5],
                         gbufferBytes[dbase + 5].data(),
                         gbufferBytes[dbase + 5].size());
+                    if (FAILED(hr))
+                        break;
+                }
+                if (fxBases[i] != kNoPath && fxDataBases[i] != kNoPath)
+                {
+                    const std::size_t fbase = fxBases[i];
+                    const std::size_t dbase = fxDataBases[i];
+                    for (unsigned stage = 0;
+                        stage < FxCapture::kStageCount; ++stage)
+                    {
+                        hr = writeFileContents(files[fbase + stage],
+                            fxBytes[dbase + stage].data(),
+                            fxBytes[dbase + stage].size());
+                        if (FAILED(hr))
+                            break;
+                    }
                     if (FAILED(hr))
                         break;
                 }
@@ -2859,6 +2938,7 @@ private:
         resetReadback(target.colorReadback);
         resetReadback(target.depthReadback);
         target.light.reset();
+        target.fxCapture.reset();
         target.wallmarkTarget.reset();
         // N7 M2 sun shadows (L): idle-owned triple alongside the target.
         target.shadowTargets.reset();

@@ -77,6 +77,7 @@
 #include "../../Include/level_gbuffer_shader.h"
 #include "../../Include/level_lighting.h"
 #include "../../Include/level_receiver.h"
+#include "r5_native_fx_capture.h"
 #include "r5_native_light_targets.h"
 #include "r5_native_shadow_targets.h"
 
@@ -148,7 +149,8 @@ public:
         ID3D12Resource* env1,
         const level_lighting::Direct& direct,
         const level_receiver::Stream& receiver,
-        const ShadowTargets* shadow, ID3D12Resource* cameraDepth) noexcept
+        const ShadowTargets* shadow, ID3D12Resource* cameraDepth,
+        FxCapture* fxCapture) noexcept
     {
         try
         {
@@ -413,6 +415,16 @@ public:
             list->SetGraphicsRootDescriptorTable(2, targets.srv(0));
             list->OMSetRenderTargets(1, &sceneRtv, FALSE, nullptr);
             list->DrawInstanced(3, 1, 0, 0);
+
+            // Lit, transparent and bloom-input readbacks capture the
+            // FP16 Scene boundary independently. Every copy returns Scene
+            // to RENDER_TARGET before the next insertion point.
+            if (fxCapture != nullptr)
+            {
+                HRESULT captureHr = fxCapture->capture(list);
+                if (FAILED(captureHr))
+                    return captureHr;
+            }
 
             // Display reads t4 (scene) only; the just-written Scene
             // leaves RT, everything else is already a readable input.
