@@ -24,17 +24,16 @@
 // after record() returns.
 //
 // Per record(): bind the full viewport/scissor, bind
-// LightTargets::srvHeap() once with t0..t4 plus t6..t7 as one table of
-// two ranges (t5 stays a root SRV, so the table skips it), a
-// root CBV for b0 (constants fill 288 bytes including the fogNear/fogFar
-// row plus the Direct response/unscaledSun tail; the 512-byte upload is
-// zero-filled past 288) and a root SRV for t5 lightWords (same 64 KiB
-// upload, zero-filled past count*64; both uploads map write-only with an
-// explicit empty read range, never read), a static linear-clamp s0
-// sampler, fresh
+// LightTargets::srvHeap() once with t0..t4 plus t6..t10 as one table of
+// two ranges (t5 stays a root SRV, so the table skips it), root CBVs for
+// b0 at VA+0 and LevelReceiver b1 at VA+512 in a 1024-byte upload, and a
+// root SRV for t5 lightWords (same 64 KiB upload, both uploads map
+// write-only with an explicit empty read range, never read), static
+// linear-clamp s0 and comparison-clamp s1 samplers, fresh
 // TextureCube SRVs at heap slots 5/6 for the two required environment
 // cubemaps (non-owned; the caller keeps the WeatherPass::Upload alive;
-// never transitioned here), one single-target
+// never transitioned here), receiver depth maps (owned by ShadowTargets,
+// sampled only by PSAccum and null when inactive), one single-target
 // OMSetRenderTargets per
 // pass (no depth, no blend, no cull, no clears), then DrawInstanced(3,
 // 1, 0, 0) per pixel shader in order: PSAccum into the Accum plane,
@@ -50,9 +49,10 @@
 // upload; PSResolve additionally requires t6/t7 TextureCubes and the s0
 // sampler) and single-SV_Target0 signatures.
 // FXC thins entry-local dead bindings under O3, so each entry is
-// checked for its required subset (Accum: b0 t0 t1 t2 t5; Resolve: b0 t0
-// t1 t2 t3 t6 t7 s0; Display: t4) with every reflected binding required to
-// match a frozen register exactly — no fallback, fail closed. A
+// checked for its required subset (Accum: b0/b1 t0/t1/t2/t5/t8/t9/t10 s1;
+// Resolve: b0 t0/t1/t2/t3/t6/t7 s0; Display: t4). The receiver resources
+// are forbidden in Resolve/Display. Every reflected binding must match a
+// frozen register exactly — no fallback, fail closed. A
 // second device is rejected until reset() (call it only while the
 // queue is idle for this instance). No D3D11 calls. No counters.
 
@@ -75,7 +75,9 @@
 #include "../../Include/level_deferred_shader.h"
 #include "../../Include/level_gbuffer_shader.h"
 #include "../../Include/level_lighting.h"
+#include "../../Include/level_receiver.h"
 #include "r5_native_light_targets.h"
+#include "r5_native_shadow_targets.h"
 
 namespace r5::native
 {
@@ -85,9 +87,9 @@ class DeferredPass
 public:
     // Per-slot-per-view upload pair, kept alive by the caller until the
     // submission that references it retires. Buffers are UPLOAD heaps
-    // (constants: 512 bytes, 288 used for the b0 mirror incl. the
-    // fogNear/fogFar row and the Direct response/unscaledSun tail, the
-    // rest zeroed; lights: 65536 bytes, count*64 used); refilled on every
+    // (constants: 1024 bytes, b0 at VA+0 using 288/512 bytes and b1 at
+    // VA+512 using 400/512 bytes, both zero-padded; lights: 65536 bytes,
+    // count*64 used); refilled on every
     // record(), mapped write-only with an explicit empty read range and
     // never mapped for reading.
     struct Upload
@@ -143,7 +145,9 @@ public:
         const level_lighting::Stream& stream, Upload& upload,
         float fogNear, float fogFar, ID3D12Resource* env0,
         ID3D12Resource* env1,
-        const level_lighting::Direct& direct) noexcept
+        const level_lighting::Direct& direct,
+        const level_receiver::Stream& receiver,
+        const ShadowTargets* shadow) noexcept
     {
         try
         {
@@ -172,6 +176,11 @@ public:
                 return E_INVALIDARG;
             if (!direct.active || !level_lighting::validateDirect(direct))
                 return E_INVALIDARG;
+            if (!level_receiver::validate(receiver) ||
+                receiver.active != (shadow != nullptr))
+            {
+                return E_INVALIDARG;
+            }
             if (stream.lights.size() > 1024)
                 return E_INVALIDARG;
 
@@ -254,6 +263,8 @@ public:
             // They are sampled read-only here and never transitioned.
             if (FAILED(validateEnv(env0)) || FAILED(validateEnv(env1)))
                 return E_INVALIDARG;
+            if (shadow != nullptr && FAILED(validateShadow(*shadow)))
+                return E_INVALIDARG;
             const D3D12_CPU_DESCRIPTOR_HANDLE accumRtv =
                 targets.rtv(LightTargets::Plane::Accum);
             const D3D12_CPU_DESCRIPTOR_HANDLE sceneRtv =
@@ -274,7 +285,8 @@ public:
             if (FAILED(hr))
                 return hr;
             hr = fillUpload(
-                stream, width, height, fogNear, fogFar, direct, upload);
+                stream, width, height, fogNear, fogFar, direct, receiver,
+                upload);
             if (FAILED(hr))
                 return hr;
 
@@ -284,6 +296,7 @@ public:
             writeEnvSrv(device, targets, LightTargets::kEnvSrvStart, env0);
             writeEnvSrv(device, targets, LightTargets::kEnvSrvStart + 1,
                 env1);
+            writeShadowSrvs(device, targets, shadow);
 
             ID3D12Resource* albedo =
                 targets.texture(LightTargets::Plane::Albedo);
@@ -299,18 +312,28 @@ public:
             // Albedo joins ID and Position here, ahead of the Accum draw,
             // and stays readable through Resolve; everything returns to RT
             // in the leave barriers below.
-            const D3D12_RESOURCE_BARRIER enter[3] = {
-                detail::transition(
-                    id, D3D12_RESOURCE_STATE_RENDER_TARGET,
-                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
-                detail::transition(
-                    position, D3D12_RESOURCE_STATE_RENDER_TARGET,
-                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
-                detail::transition(
-                    albedo, D3D12_RESOURCE_STATE_RENDER_TARGET,
-                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
-            };
-            list->ResourceBarrier(3, enter);
+            D3D12_RESOURCE_BARRIER enter[6]{};
+            enter[0] = detail::transition(
+                id, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            enter[1] = detail::transition(
+                position, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            enter[2] = detail::transition(
+                albedo, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            UINT enterCount = 3;
+            if (shadow != nullptr)
+            {
+                for (unsigned i = 0; i < ShadowTargets::kMapCount; ++i)
+                {
+                    enter[enterCount++] = detail::transition(
+                        shadow->texture(i),
+                        D3D12_RESOURCE_STATE_DEPTH_WRITE,
+                        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+                }
+            }
+            list->ResourceBarrier(enterCount, enter);
 
             ID3D12DescriptorHeap* heaps[1] = { srvHeap };
             list->SetDescriptorHeaps(1, heaps);
@@ -333,11 +356,28 @@ public:
             list->SetPipelineState(psoAccum_.Get());
             list->SetGraphicsRootConstantBufferView(0,
                 upload.constants_->GetGPUVirtualAddress());
+            list->SetGraphicsRootConstantBufferView(3,
+                upload.constants_->GetGPUVirtualAddress() + 512);
             list->SetGraphicsRootShaderResourceView(1,
                 upload.lights_->GetGPUVirtualAddress());
             list->SetGraphicsRootDescriptorTable(2, targets.srv(0));
             list->OMSetRenderTargets(1, &accumRtv, FALSE, nullptr);
             list->DrawInstanced(3, 1, 0, 0);
+
+            if (shadow != nullptr)
+            {
+                D3D12_RESOURCE_BARRIER restoreShadow[
+                    ShadowTargets::kMapCount]{};
+                for (unsigned i = 0; i < ShadowTargets::kMapCount; ++i)
+                {
+                    restoreShadow[i] = detail::transition(
+                        shadow->texture(i),
+                        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                        D3D12_RESOURCE_STATE_DEPTH_WRITE);
+                }
+                list->ResourceBarrier(ShadowTargets::kMapCount,
+                    restoreShadow);
+            }
 
             // Resolve inputs join SRV (Albedo is already readable from
             // the Accum enter barriers); Accum leaves RT after its write.
@@ -350,6 +390,8 @@ public:
             list->SetPipelineState(psoResolve_.Get());
             list->SetGraphicsRootConstantBufferView(0,
                 upload.constants_->GetGPUVirtualAddress());
+            list->SetGraphicsRootConstantBufferView(3,
+                upload.constants_->GetGPUVirtualAddress() + 512);
             list->SetGraphicsRootShaderResourceView(1,
                 upload.lights_->GetGPUVirtualAddress());
             list->SetGraphicsRootDescriptorTable(2, targets.srv(0));
@@ -366,6 +408,8 @@ public:
             list->SetPipelineState(psoDisplay_.Get());
             list->SetGraphicsRootConstantBufferView(0,
                 upload.constants_->GetGPUVirtualAddress());
+            list->SetGraphicsRootConstantBufferView(3,
+                upload.constants_->GetGPUVirtualAddress() + 512);
             list->SetGraphicsRootShaderResourceView(1,
                 upload.lights_->GetGPUVirtualAddress());
             list->SetGraphicsRootDescriptorTable(2, targets.srv(0));
@@ -464,6 +508,15 @@ private:
                 9 /*TEXTURECUBE*/, 0 }, // t7 environment 1
             { nullptr, 3 /*SAMPLER*/, 0, 1,
                 0 /*UNKNOWN*/, 0 }, // s0 environment sampler
+            { "LevelReceiver", 0 /*CBUFFER*/, 1, 1, 0, 400 },
+            { nullptr, 2 /*TEXTURE*/, 8, 1,
+                4 /*TEXTURE2D*/, 0 }, // t8 near receiver
+            { nullptr, 2 /*TEXTURE*/, 9, 1,
+                4 /*TEXTURE2D*/, 0 }, // t9 middle receiver
+            { nullptr, 2 /*TEXTURE*/, 10, 1,
+                4 /*TEXTURE2D*/, 0 }, // t10 far receiver
+            { nullptr, 3 /*SAMPLER*/, 1, 1,
+                0 /*UNKNOWN*/, 0 }, // s1 receiver comparison
         };
 
         static const FrozenBinding* find(UINT type, UINT slot) noexcept
@@ -480,7 +533,7 @@ private:
         // (thinned entries simply reflect fewer of them); each required
         // mask bit must be present. requiredMask bit i = kFrozen[i].
         static HRESULT checkBindings(ID3D11ShaderReflection* reflection,
-            UINT requiredMask) noexcept
+            UINT requiredMask, UINT forbiddenMask = 0) noexcept
         {
             try
             {
@@ -566,6 +619,8 @@ private:
                     seenMask |= (1u << index);
                 }
                 if ((seenMask & requiredMask) != requiredMask)
+                    return E_INVALIDARG;
+                if (seenMask & forbiddenMask)
                     return E_INVALIDARG;
                 return S_OK;
             }
@@ -732,9 +787,10 @@ private:
         }
     }
 
-    // VS: no bindings, SV_VertexID in, SV_Position out. Accum needs b0
-    // t0 t1 t2 t5; Resolve needs b0 t0 t1 t2 t3 t6 t7 s0; Display needs
-    // t4. Every entry writes exactly one SV_Target0.
+    // VS: no bindings, SV_VertexID in, SV_Position out. Accum needs b0/b1
+    // t0/t1/t2/t5/t8/t9/t10/s1; Resolve needs b0
+    // t0/t1/t2/t3/t6/t7/s0; Display needs t4. Every entry writes exactly
+    // one SV_Target0.
     static HRESULT reflect(ID3DBlob* vs, ID3DBlob* psAccum, ID3DBlob* psResolve,
         ID3DBlob* psDisplay)
     {
@@ -771,17 +827,22 @@ private:
             {
                 ID3DBlob* code;
                 UINT requiredMask;
+                UINT forbiddenMask;
             };
             // Mask bits: 0 b0, 1 t0, 2 t1, 3 t2, 4 t3, 5 t4, 6 t5,
-            // 7 t6, 8 t7, 9 s0.
+            // 7 t6, 8 t7, 9 s0, 10 b1, 11 t8, 12 t9, 13 t10, 14 s1.
+            constexpr UINT receiverMask =
+                (1u << 10) | (1u << 11) | (1u << 12) |
+                (1u << 13) | (1u << 14);
             const Entry entries[3] = {
                 { psAccum,
                     (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) |
-                        (1u << 6) },
+                        (1u << 6) | receiverMask, 0 },
                 { psResolve,
                     (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) |
-                        (1u << 4) | (1u << 7) | (1u << 8) | (1u << 9) },
-                { psDisplay, (1u << 5) },
+                        (1u << 4) | (1u << 7) | (1u << 8) | (1u << 9),
+                    receiverMask },
+                { psDisplay, (1u << 5), receiverMask },
             };
             for (const Entry& entry : entries)
             {
@@ -790,7 +851,8 @@ private:
                     entry.code->GetBufferSize(), IID_PPV_ARGS(&refl));
                 if (FAILED(hr) || !refl)
                     return FAILED(hr) ? hr : E_FAIL;
-                hr = detail::checkBindings(refl.Get(), entry.requiredMask);
+                hr = detail::checkBindings(refl.Get(), entry.requiredMask,
+                    entry.forbiddenMask);
                 if (FAILED(hr))
                     return hr;
                 if (!detail::hasSystemValue(
@@ -815,22 +877,19 @@ private:
             return E_INVALIDARG;
         try
         {
-            D3D12_ROOT_PARAMETER params[3]{};
+            D3D12_ROOT_PARAMETER params[4]{};
             params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
             params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
             params[0].Descriptor.ShaderRegister = 0;
             params[0].Descriptor.RegisterSpace = 0;
-            // Slot 1 is the t5 raw light-word buffer: a root SRV over
-            // the same 64 KiB upload the old b1 lights CBV used; b1 is
-            // gone, b0 and the contiguous t0..t4 SRV table are intact.
+            // Slot 1 is the t5 raw light-word buffer; b1 is retained for
+            // LevelReceiver at root slot 3.
             params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
             params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
             params[1].Descriptor.ShaderRegister = 5;
             params[1].Descriptor.RegisterSpace = 0;
-            // Table index 2 binds two ranges: t0..t4 at heap offset 0
-            // plus t6..t7 at heap offset 5. t5 stays a root SRV (slot 1),
-            // so the table skips it; heap slots 5/6 hold the fresh
-            // environment TextureCube SRVs rewritten on every record.
+            // Table index 2 binds t0..t4 at heap offset 0 and contiguous
+            // t6..t10 at offset 5. t5 stays a root SRV (slot 1).
             D3D12_DESCRIPTOR_RANGE ranges[2]{};
             ranges[0].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
             ranges[0].NumDescriptors = 5; // t0..t4
@@ -838,7 +897,7 @@ private:
             ranges[0].RegisterSpace = 0;
             ranges[0].OffsetInDescriptorsFromTableStart = 0;
             ranges[1].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-            ranges[1].NumDescriptors = 2; // t6..t7
+            ranges[1].NumDescriptors = 5; // t6..t10
             ranges[1].BaseShaderRegister = 6;
             ranges[1].RegisterSpace = 0;
             ranges[1].OffsetInDescriptorsFromTableStart = 5;
@@ -847,30 +906,50 @@ private:
             params[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
             params[2].DescriptorTable.NumDescriptorRanges = 2;
             params[2].DescriptorTable.pDescriptorRanges = ranges;
+            params[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+            params[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            params[3].Descriptor.ShaderRegister = 1;
+            params[3].Descriptor.RegisterSpace = 0;
 
-            // Static linear-clamp s0 for the environment cubes: every
-            // field explicit, single mip pinned (MaxLOD 0).
-            D3D12_STATIC_SAMPLER_DESC sampler{};
-            sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
-            sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-            sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-            sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-            sampler.MipLODBias = 0.0f;
-            sampler.MaxAnisotropy = 1;
-            sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
-            sampler.BorderColor =
+            D3D12_STATIC_SAMPLER_DESC samplers[2]{};
+            samplers[0].Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+            samplers[0].AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+            samplers[0].AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+            samplers[0].AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+            samplers[0].MipLODBias = 0.0f;
+            samplers[0].MaxAnisotropy = 1;
+            samplers[0].ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
+            samplers[0].BorderColor =
                 D3D12_STATIC_BORDER_COLOR_TRANSPARENT_BLACK;
-            sampler.MinLOD = 0.0f;
-            sampler.MaxLOD = 0.0f;
-            sampler.ShaderRegister = 0;
-            sampler.RegisterSpace = 0;
-            sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            samplers[0].MinLOD = 0.0f;
+            samplers[0].MaxLOD = 0.0f;
+            samplers[0].ShaderRegister = 0;
+            samplers[0].RegisterSpace = 0;
+            samplers[0].ShaderVisibility =
+                D3D12_SHADER_VISIBILITY_PIXEL;
+            samplers[1].Filter =
+                D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+            samplers[1].AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+            samplers[1].AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+            samplers[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+            samplers[1].MipLODBias = 0.0f;
+            samplers[1].MaxAnisotropy = 1;
+            samplers[1].ComparisonFunc =
+                D3D12_COMPARISON_FUNC_LESS_EQUAL;
+            samplers[1].BorderColor =
+                D3D12_STATIC_BORDER_COLOR_TRANSPARENT_BLACK;
+            samplers[1].MinLOD = 0.0f;
+            samplers[1].MaxLOD = 0.0f;
+            samplers[1].ShaderRegister = 1;
+            samplers[1].RegisterSpace = 0;
+            samplers[1].ShaderVisibility =
+                D3D12_SHADER_VISIBILITY_PIXEL;
 
             D3D12_ROOT_SIGNATURE_DESC desc{};
-            desc.NumParameters = 3;
+            desc.NumParameters = 4;
             desc.pParameters = params;
-            desc.NumStaticSamplers = 1;
-            desc.pStaticSamplers = &sampler;
+            desc.NumStaticSamplers = 2;
+            desc.pStaticSamplers = samplers;
             desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
                 D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
                 D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS |
@@ -1011,11 +1090,22 @@ private:
         }
     }
 
-    // 512-byte constants slot (288 used for the b0 mirror, the rest
-    // zeroed), 64 KiB light table. Fixed sizes: an Upload created for one
-    // device is reused for every extent.
-    static constexpr UINT64 kConstantsBytes = 512;
+    // 1024-byte constants upload: b0 at 0 (288 used), b1 at 512 (400
+    // used), both zero-padded to 512. The light table remains 64 KiB.
+    static constexpr UINT64 kConstantsBytes = 1024;
     static constexpr UINT64 kLightsBytes = 65536;
+    struct ReceiverConstants
+    {
+        float volume[3][16];
+        float shadow[3][16];
+        std::uint32_t active;
+        std::uint32_t pad[3];
+    };
+    static_assert(sizeof(ReceiverConstants) == 400);
+    static_assert(offsetof(ReceiverConstants, volume) == 0);
+    static_assert(offsetof(ReceiverConstants, shadow) == 192);
+    static_assert(offsetof(ReceiverConstants, active) == 384);
+    static_assert(offsetof(ReceiverConstants, pad) == 388);
 
     static HRESULT ensureUpload(ID3D12Device* device, Upload& upload)
     {
@@ -1111,6 +1201,29 @@ private:
         return S_OK;
     }
 
+    static HRESULT validateShadow(const ShadowTargets& shadow) noexcept
+    {
+        for (UINT i = 0; i < ShadowTargets::kMapCount; ++i)
+        {
+            ID3D12Resource* texture = shadow.texture(i);
+            const UINT extent = ShadowTargets::edge(i);
+            if (texture == nullptr || extent == 0)
+                return E_INVALIDARG;
+            const D3D12_RESOURCE_DESC desc = texture->GetDesc();
+            if (desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+                desc.Width != extent || desc.Height != extent ||
+                desc.DepthOrArraySize != 1 || desc.MipLevels != 1 ||
+                desc.Format != DXGI_FORMAT_R24G8_TYPELESS ||
+                desc.SampleDesc.Count != 1 || desc.SampleDesc.Quality != 0 ||
+                !(desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL) ||
+                (desc.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
+            {
+                return E_INVALIDARG;
+            }
+        }
+        return S_OK;
+    }
+
     // (Re)writes one environment TextureCube SRV into the LightTargets
     // heap slot. Call only after validateEnv() accepted the resource.
     static void writeEnvSrv(ID3D12Device* device, LightTargets& targets,
@@ -1127,15 +1240,32 @@ private:
         device->CreateShaderResourceView(env, &view, targets.srvCpu(slot));
     }
 
-    // Copies the frozen constants (288 bytes: the constants() mirror
-    // plus the fogNear/fogFar row and the Direct response/unscaledSun
-    // tail, zero-filled to the 512-byte upload) and the light rows
-    // (count*64, rest zeroed) into the upload pair. Both resources map
-    // write-only with an explicit empty read range; the memory is never
-    // read back here.
+    static void writeShadowSrvs(ID3D12Device* device, LightTargets& targets,
+        const ShadowTargets* shadow)
+    {
+        D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+        view.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+        view.Shader4ComponentMapping =
+            D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        view.Texture2D.MipLevels = 1;
+        for (UINT i = 0; i < ShadowTargets::kMapCount; ++i)
+        {
+            ID3D12Resource* texture =
+                shadow == nullptr ? nullptr : shadow->texture(i);
+            device->CreateShaderResourceView(texture, &view,
+                targets.srvCpu(LightTargets::kShadowSrvStart + i));
+        }
+    }
+
+    // Copies the frozen b0 constants (288 bytes, slot-padded to 512),
+    // LevelReceiver b1 at +512 (400 bytes, slot-padded to 512), and the
+    // light rows (count*64, rest zeroed). Both resources map write-only
+    // with an explicit empty read range; the memory is never read back here.
     static HRESULT fillUpload(const level_lighting::Stream& stream,
         UINT width, UINT height, float fogNear, float fogFar,
-        const level_lighting::Direct& direct, Upload& upload)
+        const level_lighting::Direct& direct,
+        const level_receiver::Stream& receiver, Upload& upload)
     {
         if (!upload.constants_ || !upload.lights_ ||
             upload.device_ == nullptr)
@@ -1145,6 +1275,8 @@ private:
         if (!level_lighting::validate(stream) || !stream.active)
             return E_INVALIDARG;
         if (!direct.active || !level_lighting::validateDirect(direct))
+            return E_INVALIDARG;
+        if (!level_receiver::validate(receiver))
             return E_INVALIDARG;
         if (!std::isfinite(fogNear) || fogNear < 0.0f ||
             !std::isfinite(fogFar) || !(fogFar > fogNear))
@@ -1188,8 +1320,19 @@ private:
             if (FAILED(hr) || cpu == nullptr)
                 return FAILED(hr) ? hr : E_FAIL;
             std::memcpy(cpu, &constants, sizeof(constants));
-            std::memset(static_cast<BYTE*>(cpu) + sizeof(constants), 0,
-                static_cast<size_t>(kConstantsBytes) - sizeof(constants));
+            BYTE* constantsCpu = static_cast<BYTE*>(cpu);
+            std::memset(constantsCpu + sizeof(constants), 0,
+                512 - sizeof(constants));
+            ReceiverConstants receiverConstants{};
+            std::memcpy(receiverConstants.volume, receiver.volume,
+                sizeof(receiverConstants.volume));
+            std::memcpy(receiverConstants.shadow, receiver.shadow,
+                sizeof(receiverConstants.shadow));
+            receiverConstants.active = receiver.active ? 1u : 0u;
+            std::memcpy(constantsCpu + 512, &receiverConstants,
+                sizeof(receiverConstants));
+            std::memset(constantsCpu + 512 + sizeof(receiverConstants), 0,
+                512 - sizeof(receiverConstants));
             const D3D12_RANGE wroteConstants{
                 0, static_cast<SIZE_T>(kConstantsBytes),
             };

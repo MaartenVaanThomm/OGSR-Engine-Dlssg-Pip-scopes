@@ -66,11 +66,12 @@ public:
     static constexpr UINT64 kMaxReadbackBytes =
         256ull * 1024ull * 1024ull + 256ull * 16384ull;
     static constexpr UINT kPlaneCount = 4;
-    // slot 0: ID, 1..4: planes in Plane order, 5..6: environment cubes
-    // (TextureCube SRVs, non-owned, rewritten fresh by DeferredPass::record
-    // on every record from the caller's WeatherPass::Upload textures).
-    static constexpr UINT kSrvCount = 7;
+    // slot 0: ID, 1..4: planes in Plane order, 5..6: environment cubes,
+    // 7..9: receiver depth maps (Texture2D SRVs, non-owned, rewritten
+    // fresh by DeferredPass::record; null when receiver shadowing is off).
+    static constexpr UINT kSrvCount = 10;
     static constexpr UINT kEnvSrvStart = 5;
+    static constexpr UINT kShadowSrvStart = 7;
 
     LightTargets() = default;
     LightTargets(const LightTargets&) = delete;
@@ -245,8 +246,8 @@ public:
         return handle;
     }
 
-    // CPU-side twin of srv(): DeferredPass::record rewrites the slot
-    // 5/6 environment TextureCube SRVs through these handles on every
+    // CPU-side twin of srv(): DeferredPass::record rewrites the
+    // environment and receiver-shadow slots through these handles on every
     // record. The heap stays shader-visible; only the CPU handle is used
     // for the write, so no extra binding state is needed here.
     D3D12_CPU_DESCRIPTOR_HANDLE srvCpu(UINT index) const
@@ -539,6 +540,19 @@ private:
             view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
             view.Texture2D.MipLevels = 1;
             device->CreateShaderResourceView(textures_[i].Get(), &view, handle);
+        }
+        D3D12_SHADER_RESOURCE_VIEW_DESC nullShadow{};
+        nullShadow.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+        nullShadow.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        nullShadow.Shader4ComponentMapping =
+            D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        nullShadow.Texture2D.MipLevels = 1;
+        for (unsigned i = 0; i < 3; ++i)
+        {
+            D3D12_CPU_DESCRIPTOR_HANDLE handle = srvBase;
+            handle.ptr += static_cast<SIZE_T>(
+                srvStride_ * (kShadowSrvStart + i));
+            device->CreateShaderResourceView(nullptr, &nullShadow, handle);
         }
     }
 

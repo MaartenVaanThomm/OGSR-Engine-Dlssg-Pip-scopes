@@ -95,6 +95,8 @@ public:
             return poison(E_INVALIDARG);
         if (!level_lighting::validate(view.lighting))
             return poison(E_INVALIDARG);
+        if (!receiverGate(view))
+            return poison(E_INVALIDARG);
         // N7 M1 deferred direct BRDF (A): every view carries a Direct
         // packet validated even when inactive, and the deferred flag must
         // agree with the packet's active flag. Legacy views keep an
@@ -677,6 +679,17 @@ private:
             view.play != UINT32_MAX && view.shadows.generation == view.lighting.generation;
     }
 
+    static bool receiverGate(const level_view::View& view) noexcept
+    {
+        if (!level_receiver::validate(view.receiver) ||
+            view.receiver.active != view.shadows.active)
+        {
+            return false;
+        }
+        return !view.receiver.active ||
+            view.receiver.generation == view.shadows.generation;
+    }
+
     HRESULT recordFrame(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, unsigned slotIndex)
     {
@@ -694,6 +707,8 @@ private:
         // across PiP and main inside one frame.
         for (const level_view::View& check : active_)
         {
+            if (!receiverGate(check))
+                return E_INVALIDARG;
             if (check.shadows.active != active_.front().shadows.active)
                 return E_INVALIDARG;
             if (check.shadows.active && check.shadows.generation !=
@@ -1774,10 +1789,13 @@ private:
 
         const D3D12_CPU_DESCRIPTOR_HANDLE displayRtv =
             offset(rtv, slot.rtvStride, 1);
+        const ShadowTargets* receiverShadows =
+            view.receiver.active ? &target.shadowTargets : nullptr;
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
             displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
             view.atmosphere.fogFar, target.weatherUpload.environment(0),
-            target.weatherUpload.environment(1), view.direct);
+            target.weatherUpload.environment(1), view.direct, view.receiver,
+            receiverShadows);
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
