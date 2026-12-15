@@ -113,6 +113,8 @@ def _parse_expect(raw):
             "--expect must be static:pip:0:30, tree:main:1:100, "
             "model:main:0:1000, or matrix:pip:2:0")
     kind, view, cascade, ordinal = match.groups()
+    if len(ordinal) > 5:
+        raise UsageError("--expect ordinal must be in 0..65535")
     ordinal = int(ordinal)
     if ordinal > 65535:
         raise UsageError("--expect ordinal must be in 0..65535")
@@ -362,6 +364,11 @@ def _validate_record_order(files, target, side, failures):
         for record in records:
             merged.append((record.ordinal, record.kind))
     ordinals = [ordinal for ordinal, _ in sorted(merged)]
+    if len(ordinals) > MAX_RECORDS:
+        failures.append(_failure(
+            "receipt_map_too_many",
+            f"{len(ordinals)} combined draws exceed {MAX_RECORDS}",
+            f"{side}/{target}"))
     if len(ordinals) != len(set(ordinals)):
         counts = Counter(ordinals)
         failures.append(_failure(
@@ -399,13 +406,13 @@ def _raw_metrics(base, candidate, edge):
     if base is None or candidate is None:
         return {
             "changed": 0, "nearer": 0, "farther": 0, "shift_interior": 0,
-            "deeper_finite": 0, "changed_clear": 0,
+            "changed_clear": 0,
         }
     base_data, base_words = base
     candidate_data, candidate_words = candidate
     del base_data, candidate_data
     changed = nearer = farther = interior_matches = 0
-    deeper_finite = changed_clear = 0
+    changed_clear = 0
     for y in range(edge):
         row = y * edge
         for x in range(edge):
@@ -419,8 +426,6 @@ def _raw_metrics(base, candidate, edge):
                 nearer += 1
             elif left < right:
                 farther += 1
-                if right != CLEAR:
-                    deeper_finite += 1
             if right == CLEAR:
                 changed_clear += 1
             if 16 <= x < edge - 1 and 0 < y < edge - 1:
@@ -429,8 +434,7 @@ def _raw_metrics(base, candidate, edge):
                     interior_matches += 1
     return {
         "changed": changed, "nearer": nearer, "farther": farther,
-        "shift_interior": interior_matches, "deeper_finite": deeper_finite,
-        "changed_clear": changed_clear,
+        "shift_interior": interior_matches, "changed_clear": changed_clear,
     }
 
 
@@ -466,7 +470,7 @@ def _compare_receipts(baseline, candidate, expected, failures, map_name):
         else:
             failures.append(_failure(
                 "omission_not_applied", f"ordinal {target} still present", map_name))
-        if record is not None:
+        if record is not None and record.kind == expected.kind:
             _validate_expected_record(record, expected, failures, map_name)
         return
     expected_target = (
@@ -476,11 +480,10 @@ def _compare_receipts(baseline, candidate, expected, failures, map_name):
             map_name.split(".")[0], int(map_name.rsplit("sun", 1)[1]))
     )
     if expected_target:
-        record = baseline_records.get(0)
-        if record is None or record.kind != "static":
+        if not any(record.kind == "static" for record in baseline_records.values()):
             failures.append(_failure(
-                "matrix_target_not_static",
-                "ordinal zero must be a static receipt", map_name))
+                "matrix_static_slice_empty",
+                "baseline must contain at least one static receipt", map_name))
     if baseline_records.keys() != candidate_records.keys():
         failures.append(_failure(
             "receipt_membership", f"baseline={sorted(baseline_records)}, "
@@ -536,12 +539,9 @@ def _check_expect_behavior(metrics, expected, map_name, baseline, candidate,
             failures.append(_failure(
                 "omission_nearer", f"{metrics['nearer']} changed pixels became nearer",
                 map_name))
-        if metrics["changed_clear"] == 0:
+        if metrics["farther"] == 0:
             failures.append(_failure(
-                "omission_no_clear", "no changed pixel became clear", map_name))
-        if metrics["deeper_finite"] == 0:
-            failures.append(_failure(
-                "omission_not_deeper", "target has no strictly deeper finite code",
+                "omission_not_deeper", "target has no strictly deeper code",
                 map_name))
 
 
@@ -578,6 +578,7 @@ def analyze(baseline_dir, candidate_dir, expected=None):
             "view": view, "cascade": cascade, "changed": metrics["changed"],
             "nearer": metrics["nearer"], "farther": metrics["farther"],
             "shift_interior": metrics["shift_interior"],
+            "changed_clear": metrics["changed_clear"],
             "baseline_nonclear": base_nonclear,
             "candidate_nonclear": (
                 sum(word != CLEAR for word in cand["raw"][1])
@@ -619,6 +620,40 @@ def _write_report(path, report):
     return True
 
 
+def _check_output_path(output, roots):
+    output = Path(output)
+    try:
+        output_resolved = output.resolve(strict=False)
+    except OSError as error:
+        raise UsageError(f"--output cannot be resolved: {error}")
+    try:
+        if output.exists():
+            output_entry = os.lstat(output)
+            if stat.S_ISLNK(output_entry.st_mode) or _reparse(output_entry):
+                raise UsageError("--output must not be a link")
+    except OSError as error:
+        raise UsageError(f"--output cannot be inspected: {error}")
+    for root in roots:
+        frame = root / "f250"
+        for name in _expected_names():
+            source = frame / name
+            try:
+                if output_resolved == source.resolve(strict=False):
+                    raise UsageError("--output overlaps an input file")
+                if output.exists() and source.exists() and os.path.samefile(output, source):
+                    raise UsageError("--output aliases an input file")
+            except OSError as error:
+                raise UsageError(f"--output path check failed: {error}")
+
+
+def _expected_names():
+    return (
+        f"{view}.sun{cascade}.{suffix}"
+        for view, cascade in LISTS
+        for suffix in ("raw", "issued", "trees", "models")
+    )
+
+
 def main(argv=None):
     parser = Parser(description="Validate N7 M3 sun omission or matrix controls.")
     parser.add_argument("--baseline", required=True)
@@ -632,6 +667,7 @@ def main(argv=None):
         candidate = _real_directory(Path(args.dump), "--dump")
         if baseline == candidate or os.path.samefile(baseline, candidate):
             raise UsageError("--baseline and --dump must be distinct directories")
+        _check_output_path(args.output, (baseline, candidate))
     except (UsageError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

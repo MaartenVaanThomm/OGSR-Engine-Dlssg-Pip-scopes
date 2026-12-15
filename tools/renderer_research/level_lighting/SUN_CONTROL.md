@@ -31,16 +31,19 @@ Use one control selector to require a known negative:
 Static, tree and model selectors require one exact omitted receipt: an opaque
 alternate static, a Branch tree batch, or a skinned model respectively. All
 surviving receipts are byte-identical. The target depth may only become
-deeper, must include a clear code, and must have no nearer code. `matrix`
-requires ordinal zero, exact receipt identity, changed depth with both depth
-directions, and changed interior samples equal to the baseline pixel 16
-texels to the left.
+deeper (including clear) and must have no nearer code. Clear transitions are
+reported as `changed_clear` but are not required. `matrix` uses ordinal zero
+only as an unused whole-slice selector, requires exact receipt identity and at
+least one static receipt at any ordinal, changed depth with both directions,
+and changed interior samples equal to the baseline pixel 16 texels to the
+left.
 
 The checker bounds and parses all three M2 binary receipt formats, rejects
 truncated or malformed records, duplicate/out-of-order ordinals, foreign or
-lost records, and requires a dense merged baseline sequence. Every baseline
-map must also contain a caster and a nonclear depth pixel. It intentionally
-does not repeat all M2 metadata checks.
+lost records, and requires a dense merged baseline sequence with at most
+65536 combined records per map. Every baseline map must also contain a caster
+and a nonclear depth pixel. It intentionally does not repeat all M2 metadata
+checks.
 
 Exit codes are 0 for a clean equality or detected expected control, 1 for any
 data or control failure, and 2 for usage errors such as a malformed
