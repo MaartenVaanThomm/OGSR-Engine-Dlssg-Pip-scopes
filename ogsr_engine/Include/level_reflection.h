@@ -4,7 +4,8 @@
 // only): six-face cube-map images for cheap transparent reflections. No
 // D3D/DXGI/DirectXTex/engine types appear here; the renderer-side resolver
 // (worker G, level_reflection_images.h) maps decoded DDS cube metadata onto
-// Cube. Hashes are FNV-1a 64-bit over the exact face-major tight bytes,
+// Cube. Hashes are FNV-1a 64-bit over the exact mip-major tight bytes (all
+// six faces at each mip, in increasing mip order),
 // matching level_model_surface::hashBytes.
 // Author: Muse Spark (Meta, T3 Code)
 
@@ -17,8 +18,9 @@
 
 namespace level_reflection {
 
-// Face-major tight bytes: mip 0 of faces +X, -X, +Y, -Y, +Z, -Z (DirectX
-// cube order), then mip 1 of the six faces, and so on. Every face holds the
+// Mip-major tight bytes: mip 0 of faces +X, -X, +Y, -Y, +Z, -Z (DirectX
+// cube order), then mip 1 of the six faces, and so on (all six faces at each
+// mip, in increasing mip order). Every face holds the
 // same square mip prefix; levels names a prefix of the full edge x edge
 // chain down to 1x1 (fewer levels than the full chain is a valid partial
 // chain, anything past 1x1 is rejected).

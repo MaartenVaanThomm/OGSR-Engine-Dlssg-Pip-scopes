@@ -30,8 +30,9 @@
 // declared chain exactly, and every face of every mip is fetched with
 // GetImage(mip, face, 0) in DirectX cube order (+X, -X, +Y, -Y, +Z, -Z),
 // checked for exact dimensions, format and pitches (one face at a time
-// through level_texture::inspect), then copied face-major with tight rows
-// and no conversion. The FNV-1a64 hash must match the stored bytes and
+// through level_texture::inspect), then copied mip-major (all six faces at
+// each mip, in increasing mip order) with tight rows and no conversion.
+// The FNV-1a64 hash must match the stored bytes and
 // validate(cube, true) is the last gate. Only the six UNORM non-sRGB
 // formats of the portable contract are accepted (BC1/BC2/BC3, R8G8B8A8,
 // B8G8R8A8, B8G8R8X8); every other format, array, volume, non-cube and
@@ -111,7 +112,8 @@ inline bool mapFormat(DXGI_FORMAT format, level_texture::Format& out) {
     }
 }
 
-// Decode one raw cube DDS file into the portable face-major cube. Metadata
+// Decode one raw cube DDS file into the portable mip-major cube (all six
+// faces at each mip, in increasing mip order). Metadata
 // is fully gated before LoadFromDDSMemory runs, and the tight allocation
 // happens only after every decoded face mip checks out. No conversion.
 inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::string& key,
@@ -225,9 +227,10 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
             return false;
     }
 
-    // Tight face-major rows, no conversion: row-by-row copy excludes any
-    // decoder pitch padding. The source FNV runs over the decoder rows in
-    // the same face-major order, so it must match the stored-bytes hash
+    // Tight mip-major rows (all six faces at each mip, in increasing mip
+    // order), no conversion: row-by-row copy excludes any decoder pitch
+    // padding. The source FNV runs over the decoder rows in the same
+    // mip-major order, so it must match the stored-bytes hash
     // exactly; a copy slip fails closed here.
     out.bytes.resize(static_cast<std::size_t>(total));
     level_texture::detail::Fnv1a64 source{};
@@ -256,7 +259,7 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
 
     out.name = key;
     out.edge = edge;
-    out.levels = meta.mipLevels;
+    out.levels = static_cast<std::uint32_t>(meta.mipLevels);
     out.format = format;
     out.hash = level_model_surface::hashBytes(out.bytes.data(), out.bytes.size());
     if (out.hash == 0 || out.hash != source.state)

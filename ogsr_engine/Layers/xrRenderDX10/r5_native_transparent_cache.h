@@ -186,9 +186,11 @@ public:
             if (transferBytes == 0 || transferBytes == UINT64_MAX)
                 return E_FAIL;
 
-            // Validate every subresource against the real face-major tight
-            // chain (mip 0 of the six faces, then mip 1, and so on) before
-            // touching any upload memory.
+            // Validate every subresource against the real mip-major tight
+            // chain (all six faces at each mip, in increasing mip order:
+            // mip 0 of the six faces, then mip 1, and so on; D3D12
+            // subresource is face*levels+mip) before touching any upload
+            // memory.
             const bool compressed =
                 level_texture::detail::formatCompressed(source->format);
             UINT64 tightOffset = 0;
