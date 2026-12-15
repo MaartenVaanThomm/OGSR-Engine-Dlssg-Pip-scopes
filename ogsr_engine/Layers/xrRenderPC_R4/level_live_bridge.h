@@ -192,6 +192,7 @@
 #include "../../Include/level_atmosphere.h"
 #include "../../Include/level_emissive.h" // N7 M4 D fx emissive stream
 #include "../../Include/level_transparent.h" // N7 M4 D fx transparent stream
+#include "../../Include/level_meadow.h" // N7 M4 D fx meadow stream
 #include "../../Include/level_hands.h"
 #include "../../Include/level_live.h"
 #include "../../Include/level_receiver.h" // N7 M4 C level receiver stream
@@ -217,6 +218,7 @@
 #include "level_shadow_model_bridge.h" // N7 M2 D shadow mesh cache drops
 #include "level_equipment_bridge.h" // N7 M4 B primary HUD equipment producer
 #include "../xrRender/dxEnvironmentRender.h"
+#include "level_grass_bridge.h" // N7 M4 D sibling grass producer
 
 extern ENGINE_API bool g_r5_native;
 extern ENGINE_API int g_current_renderer;
@@ -335,6 +337,8 @@ inline void fail(const char* token) {
     // with its retained replica pins and every cached reflection cube too.
     level_transparent_bridge::clearCaches();
     level_reflection_images::clear();
+    // N7 M4 meadow grass (D): the same poison drops the sibling grass cache too.
+    level_grass_bridge::clear();
     Msg("LEVELIVE error %s", token ? token : "unknown");
 }
 
@@ -563,6 +567,9 @@ inline void onLevelLoad() {
     // level replacement either.
     level_transparent_bridge::clearCaches();
     level_reflection_images::clear();
+    // N7 M4 meadow grass (D): the sibling grass cache never survives a level
+    // replacement either.
+    level_grass_bridge::clear();
     // N6 M3: the hand stream shares the skin generation; only its continuity
     // and its open view state are dropped at the boundary.
     level_hands_bridge::onLevelLoad();
@@ -597,6 +604,8 @@ inline void onLevelUnload() {
     // unload either.
     level_transparent_bridge::clearCaches();
     level_reflection_images::clear();
+    // N7 M4 meadow grass (D): the sibling grass cache never survives an unload either.
+    level_grass_bridge::clear();
     // N6 M1 rigid producer: drop the rigid continuity on unload.
     level_rigid_bridge::onLevelUnload();
     // N6 M2 skin producer: drop the skin continuity and its immutable geometry.
@@ -1428,6 +1437,8 @@ struct SunInput {
     level_emissive::Stream emissive{};
     // N7 M4 transparent: passive mapSorted/mapDistort harvest of the same view.
     level_transparent::Stream transparent{};
+    // N7 M4 meadow: LOD replicas plus sibling grass batches of the same view.
+    level_meadow::Stream meadow{};
 };
 
 // N7 M2 sun rows (D): after a successful enqueue, an armed playback view
@@ -1451,6 +1462,7 @@ inline void logSunAccepted(
     const level_forward::Stream& forward,
     const level_emissive::Stream& emissive,
     const level_transparent::Stream& transparent,
+    const level_meadow::Stream& meadow,
     const level_skin::Stream& equipment,
     bool sampled) {
     for (uint32_t c = 0; c < 3u; ++c) {
@@ -1954,6 +1966,115 @@ inline void logSunAccepted(
             logTransList(transparent.distort, 3u);
         }
     }
+    // N7 M4 meadow (D): one sampled-only LEVELMEADOW row after this view's
+    // LEVELTRANSDRAW rows - dev, play, main|pip, the lod group and grass
+    // batch counts and the raw alphaRef/gloss/align bits as lowercase hex8 -
+    // followed by one LEVELMLOD row per lod group (dev, main|pip, ordinal,
+    // quads, the FNV-1a64 of the tight vertex words and the base/hemi image
+    // hashes as lowercase hex16) and one LEVELMGRASS row per grass batch
+    // (dev, main|pip, ordinal, object, mesh vertex/index counts, instance
+    // count, the FNV-1a64 of the tight instance words and the mesh/base image
+    // hashes as lowercase hex16). No paths appear in any row.
+    if (sampled && meadow.active) {
+        std::string meadowLine = "LEVELMEADOW ";
+        level_live::appendU32(meadowLine, dev);
+        meadowLine.push_back(' ');
+        level_live::appendU32(meadowLine, play);
+        meadowLine.push_back(' ');
+        meadowLine += pip ? "pip" : "main";
+        meadowLine.push_back(' ');
+        level_live::appendU32(meadowLine, static_cast<uint32_t>(meadow.lods.size()));
+        meadowLine.push_back(' ');
+        level_live::appendU32(meadowLine, static_cast<uint32_t>(meadow.batches.size()));
+        char hex[9];
+        const float scalarWords[3] = {meadow.alphaRef, meadow.gloss, meadow.align};
+        for (const float word : scalarWords) {
+            uint32_t bits = 0;
+            static_assert(sizeof(bits) == sizeof(word), "meadow row must copy one word");
+            std::memcpy(&bits, &word, sizeof(bits));
+            std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(bits));
+            meadowLine.push_back(' ');
+            meadowLine += hex;
+        }
+        Msg("%s", meadowLine.c_str());
+        constexpr std::uint64_t kMeadowFnvBasis = 14695981039346656037ULL;
+        constexpr std::uint64_t kMeadowFnvPrime = 1099511628211ULL;
+        auto hashFloat = [&](std::uint64_t state, float word) {
+            std::uint32_t bits = 0;
+            std::memcpy(&bits, &word, sizeof(bits));
+            for (int b = 0; b < 4; ++b) {
+                state ^= static_cast<std::uint64_t>((bits >> (8 * b)) & 0xFFu);
+                state *= kMeadowFnvPrime;
+            }
+            return state;
+        };
+        auto hashWord32 = [&](std::uint64_t state, std::uint32_t word) {
+            for (int b = 0; b < 4; ++b) {
+                state ^= static_cast<std::uint64_t>((word >> (8 * b)) & 0xFFu);
+                state *= kMeadowFnvPrime;
+            }
+            return state;
+        };
+        const char* meadowView = pip ? "pip" : "main";
+        for (size_t li = 0; li < meadow.lods.size(); ++li) {
+            const level_meadow::Lod& lod = meadow.lods[li];
+            std::uint64_t vs = kMeadowFnvBasis;
+            for (const level_meadow::LodVertex& v : lod.vertices) {
+                for (float w : v.p0) vs = hashFloat(vs, w);
+                for (float w : v.p1) vs = hashFloat(vs, w);
+                for (float w : v.n0) vs = hashFloat(vs, w);
+                for (float w : v.n1) vs = hashFloat(vs, w);
+                vs = hashWord32(vs, v.sunAf);
+                for (float w : v.t0) vs = hashFloat(vs, w);
+                for (float w : v.t1) vs = hashFloat(vs, w);
+                vs = hashWord32(vs, v.rgbh0);
+                vs = hashWord32(vs, v.rgbh1);
+            }
+            std::string lodLine = "LEVELMLOD ";
+            level_live::appendU32(lodLine, dev);
+            lodLine.push_back(' ');
+            lodLine += meadowView;
+            lodLine.push_back(' ');
+            level_live::appendU32(lodLine, static_cast<uint32_t>(li));
+            lodLine.push_back(' ');
+            level_live::appendU32(lodLine, static_cast<uint32_t>(lod.vertices.size() / 4u));
+            lodLine.push_back(' ');
+            level_live::appendDigest(lodLine, vs);
+            lodLine.push_back(' ');
+            level_live::appendDigest(lodLine, lod.base ? lod.base->hash : 0u);
+            lodLine.push_back(' ');
+            level_live::appendDigest(lodLine, lod.hemi ? lod.hemi->hash : 0u);
+            Msg("%s", lodLine.c_str());
+        }
+        for (size_t bi = 0; bi < meadow.batches.size(); ++bi) {
+            const level_meadow::Grass& batch = meadow.batches[bi];
+            std::uint64_t is = kMeadowFnvBasis;
+            for (const level_meadow::Instance& in : batch.instances) {
+                for (float w : in.data) is = hashFloat(is, w);
+            }
+            std::string grassLine = "LEVELMGRASS ";
+            level_live::appendU32(grassLine, dev);
+            grassLine.push_back(' ');
+            grassLine += meadowView;
+            grassLine.push_back(' ');
+            level_live::appendU32(grassLine, static_cast<uint32_t>(bi));
+            grassLine.push_back(' ');
+            level_live::appendU32(grassLine, batch.object);
+            grassLine.push_back(' ');
+            level_live::appendU32(grassLine, batch.mesh ? static_cast<uint32_t>(batch.mesh->vertices.size()) : 0u);
+            grassLine.push_back(' ');
+            level_live::appendU32(grassLine, batch.mesh ? static_cast<uint32_t>(batch.mesh->indices.size()) : 0u);
+            grassLine.push_back(' ');
+            level_live::appendU32(grassLine, static_cast<uint32_t>(batch.instances.size()));
+            grassLine.push_back(' ');
+            level_live::appendDigest(grassLine, is);
+            grassLine.push_back(' ');
+            level_live::appendDigest(grassLine, batch.mesh ? batch.mesh->hash : 0u);
+            grassLine.push_back(' ');
+            level_live::appendDigest(grassLine, batch.base ? batch.base->hash : 0u);
+            Msg("%s", grassLine.c_str());
+        }
+    }
     // N7 M4 primary HUD equipment (B): one sampled-only LEVELEQUIP row after
     // this view's LEVELWMARK rows - dev, play, main, the draw count and the
     // existing level_skin digest/keyDigest pair over the equipment stream.
@@ -2315,6 +2436,27 @@ inline void commit(
             }
             view.transparent = std::move(sunShadow->transparent);
         }
+        // N7 M4 meadow (D): joins level_view::View::meadow only when it is
+        // active exactly iff transparent is active, with the transparent
+        // generation, re-validated whole with level_meadow::validate(...,
+        // false). Any mismatch fails closed before dispatch. Without the fx
+        // arm nothing in this block runs.
+        if (level_lighting_bridge::fx()) {
+            if (sunShadow->meadow.active != view.transparent.active) {
+                fail("meadow_activity_mismatch");
+                return;
+            }
+            if (sunShadow->meadow.active &&
+                sunShadow->meadow.generation != view.transparent.generation) {
+                fail("meadow_generation_mismatch");
+                return;
+            }
+            if (!level_meadow::validate(sunShadow->meadow, false)) {
+                fail("meadow_validation_failed");
+                return;
+            }
+            view.meadow = std::move(sunShadow->meadow);
+        }
         // N7 M4 emissive (D): joins level_view::View::emissive only when it
         // is active exactly iff wallmarks are active, with the wallmark
         // generation, re-validated whole with level_emissive::validate(..., false)
@@ -2335,6 +2477,14 @@ inline void commit(
             }
             view.emissive = std::move(sunShadow->emissive);
         }
+    }
+
+    // N7 M4 meadow (D): the frozen portable validator gates the published
+    // view on every mode, joined or disabled alike; the inactive path is the
+    // cheap empty check every earlier run already satisfies.
+    if (!level_meadow::validate(view.meadow, false)) {
+        fail("meadow_view_validation_failed");
+        return;
     }
 
 
@@ -2491,7 +2641,8 @@ inline void commit(
 
     if (sunArmed && view.shadows.active)
         logSunAccepted(view.frame, view.play, view.pip, view.shadows, view.receiver, sunPending,
-            view.wallmarks, view.particles, view.forward, view.emissive, view.transparent, view.equipment, sampled);
+            view.wallmarks, view.particles, view.forward, view.emissive, view.transparent,
+            view.meadow, view.equipment, sampled);
 
     const std::string line = level_live::formatViewLine(
         view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,

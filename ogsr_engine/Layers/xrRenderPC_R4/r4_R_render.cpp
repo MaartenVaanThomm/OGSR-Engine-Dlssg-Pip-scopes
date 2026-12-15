@@ -12,6 +12,7 @@
 #include "level_forward_bridge.h" // N7 M4 fx priority-one static forward producer entry
 #include "level_emissive_bridge.h" // N7 M4 fx lamp/emissive deferred producer entry
 #include "level_transparent_bridge.h" // N7 M4 fx transparent producer entry
+#include "level_meadow_bridge.h" // N7 M4 fx meadow lod/grass producer entry
 #include "r4_rigid_issue.h" // N6 M1 independent R4 issue observer hooks
 #include "../xrRenderDX10/level_live_mode.h"
 #include <cstring>
@@ -360,6 +361,12 @@ void CRender::Render()
                 if (update_sectors_awaiter.valid())
                     update_sectors_awaiter.wait();
                 splitSun.prepare(sunPlay);
+                // N7 M4 meadow grass (D): on a loading preplay view under the
+                // exact -level_fx arm, reconcile the sibling's pending async
+                // grass load only - no stream, no harvest. Playback and
+                // unarmed runs never enter.
+                if (sunPlay == level_live::kUnavailablePlay && level_lighting_bridge::fx())
+                    (void)level_grass_bridge::join(Details);
             }
         }
 
@@ -458,6 +465,19 @@ void CRender::Render()
             const uint32_t transPlay =
                 transPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(transPlayIdx);
             level_transparent_bridge::harvest(dsgraph, sunInput, Device.dwFrame, transPlay, m_bRenderingPipScope);
+        }
+        // N7 M4 meadow (D): on the exact -level_fx arm, passively harvest
+        // this view's live lstLODs plus the sibling grass batches after the
+        // transparent harvest and before this commit - strictly read-only,
+        // nothing is cleared or rendered here. The stream joins the view
+        // inside level_live_bridge::commit. Unarmed runs never enter this
+        // gate and keep the original behavior.
+        if (level_lighting_bridge::fx() && sunArg != nullptr)
+        {
+            const int meadowPlayIdx = ImmersionReplay::PlayFrameIndex();
+            const uint32_t meadowPlay =
+                meadowPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(meadowPlayIdx);
+            level_meadow_bridge::harvest(dsgraph, sunInput, Details, Device.dwFrame, meadowPlay, m_bRenderingPipScope);
         }
 
         float liveVp[16];
