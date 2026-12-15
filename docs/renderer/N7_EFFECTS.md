@@ -207,7 +207,7 @@ At plays 250 and 251 the main sample at (1368, 9) retained 1.380859375 in the no
 
 ### R4 bloom filter check
 
-The [independent calculation](evidence/2026-12-15-n7-bloom-filter.json) starts at the captured SSFX build and predicts the final filtered RGB. Across five main frames the largest absolute channel error was 0.00048828125. At play 80 both repeats had the same maximum. The preceding extraction is checked separately below. The blur and final display blend remain open.
+The [independent calculation](evidence/2026-12-15-n7-bloom-filter.json) starts at the captured SSFX build and predicts the final filtered RGB. Across five main frames the largest absolute channel error was 0.00048828125. At play 80 both repeats had the same maximum. The preceding extraction is checked separately below. The blur check follows below. The final display blend remains open.
 
 The [bloom pass](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_bloom.cpp#L97) calculates shader offsets at the nominal resolution. The [screen triangle helper](../../ogsr_engine/Layers/xrRender/RenderTargetRenderScreenQuad.cpp#L3) resets the viewport to the allocated texture size. At 2560 × 1440 the sixth downsample writes 40 × 22 texels with vertical spacing based on 22.5. Both inputs to the first upsample come from that smallest texture. The final red and blue shifts use the full display extent.
 
@@ -230,9 +230,9 @@ This is an empirical check on the capture adapter at 2560 × 1440. It does not u
 
 ### Legacy bloom footprint
 
-The [legacy build](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_bloom.cpp#L22) supplies a separate luminance chain. The observer did not record its previous exposure texture. To check the sampling footprint, fit one exposure per main view on the even squares of a checkerboard and evaluate only the odd squares.
+The [legacy build](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_bloom.cpp#L22) supplies a separate luminance chain. The first observer did not record its previous exposure texture. To check the sampling footprint, fit one exposure per main view on the even squares of a checkerboard and evaluate only the odd squares.
 
-Across 163,840 held-out pixels, RGB and alpha were within one byte code of R4. Of those pixels, 11,686 differed in at least one RGB channel. Adding half an output pixel to the footprint and fitting exposure again left 69,388 pixels with RGB errors above one code. The [per-view estimates](evidence/2026-12-15-n7-bloom-filter.json) are diagnostic only. Adaptation history still needs independent verification.
+Across 163,840 held-out pixels, RGB and alpha were within one byte code of R4. Of those pixels, 11,686 differed in at least one RGB channel. Adding half an output pixel to the footprint and fitting exposure again left 69,388 pixels with RGB errors above one code. The [per-view estimates](evidence/2026-12-15-n7-bloom-filter.json) are diagnostic only. The next observer tested the footprint again with measured exposure.
 
 ### Forward mesh inventory and particle order
 
@@ -253,3 +253,21 @@ Both routes used the same two 32-byte level layouts. The first carries colour at
 On the stock route, 205 of 227 files matched the preceding native build. Six particle receipts changed additive group order. Within each group the draw order and inputs matched, and all sorted and distortion records matched. The first pixel differences appeared at transparency. Across seven views, 167 transparent pixels and 177 pixels in each of bloom input and scene differed by at most 0.000244140625. Display differed by one green code at one main-view pixel on play 251. Both orders passed the distortion calculation. This comparison does not isolate the cause of the group permutation.
 
 The moving run issued 281 sprite draws, including 26 distortion draws. The independently predicted distortion result matched all four components at every sampled pixel. The mask changed 2,653 scene pixels, none over the first-person model or arms. The earlier moving control predates distortion, so its 476 files exclude the 15 new masks. The two runs retained identical camera depth, IDs, hand and equipment receipts.
+
+### Measured R4 exposure and blur
+
+DeepSeek V4.1 Flash (OpenCode Go) added six private main-view capture points. The [two R4 runs](evidence/2026-12-15-n7-exposure.json) agreed byte for byte on both luminance reductions, both 1 × 1 exposure textures and the legacy bloom output at all five plays. The next exposure at play 250 became the previous exposure at play 251, including all 32 bits.
+
+| Play | Previous scale | Next scale |
+| ---: | ---: | ---: |
+| 80 | 2.39766192 | 2.39765334 |
+| 250 | 2.37351537 | 2.37342739 |
+| 251 | 2.37342739 | 2.37335181 |
+| 800 | 2.19266486 | 2.19309068 |
+| 1775 | 3.16207027 | 3.16345882 |
+
+With the captured previous scale, all 327,680 legacy RGBA pixels per run agreed within one byte code without fitting. The first reduction packs four luminance samples per texel at 64 × 64. Each sample uses the average of a 2 × 2 RGB block, weighted by (0.2125, 0.7154, 0.0721) and scaled by 9. The maximum absolute error was below 0.001975. Rounding the average to a byte first raised that error to 0.01893. The second reduction averages bands of 2 × 8 texels across all four channels. Its maximum error was below 0.001694.
+
+Let L be the mean of the captured 8 × 8 RGBA values. The one-step prediction uses `lerp(previous, A / (B * pow(L, 2.2) + C), D)`. The observer reconstructed A, B and C from the active settings and read the updated adaptation weight D. The maximum absolute error was below 0.00000111. Each calculation starts from the measured input to that stage. Exposure drift over an entire native replay remains untested.
+
+The two 16-tap blur passes read full-resolution FP16 postprocess colour and then half-resolution RGBA8. Both write 1280 × 720 RGBA8. Using display-pixel spacing for both passes predicted RGB within one code at all 9,216,000 output pixels across the five plays. At play 80, doubling the offsets put 713,385 first-pass and 536,667 second-pass pixels outside that bound. The repeat changed the postprocess and blur planes only at play 80. Recomputing both passes there kept the one-code bound.
