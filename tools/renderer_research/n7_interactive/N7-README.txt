@@ -45,11 +45,15 @@ the first deffer_base_aref_bump-hq binding. N7SKINCLAMP logs the first
 twelve finite skin weight corrections for R4 byte packing. Invalid data,
 resource failures and GPU errors can still stop rendering. Replay
 validation remains strict.
+Fix 4 keeps the first 64 local shadow maps in range order, stopping
+before a point light would be split. Excess lights still illuminate
+the scene without local shadows or projected textures. N7LIGHTBUDGET
+logs the requested and retained shadow map counts per affected view.
 No support claim for full campaigns, arbitrary saves, HDR output, frame
 generation, device recovery or other levels. If the world goes blank
 or the engine exits, check _appdata_\logs for LEVELIVE error or REJECT.
 Keep copies of logs private until you have removed any personal paths.
 
-Engine source 8ce5c24a328fd3a19aee7e17b0b1ed3af030c7a8
-Engine SHA-256 3ed7c5d4f7742eb313104f964c07a9bcdd573d4ea445c1c679bbffdfc6caed0b
+Engine source 15468d28a908825af53c55db5366d1961e32a09c
+Engine SHA-256 8defd126b9a9c8464ae57ee8c105bdf5944849eff66e2e92d88ace2ba844763b
 See LICENSE.md in this archive for copyright, conditions and disclaimer.
