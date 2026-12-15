@@ -3,6 +3,7 @@
 // r5_native_deferred.h — N7 M1 deferred-lighting pass (Worker A).
 //
 // Author — Muse Spark 1.3 (T3 Code harness).
+// N7 M4 particle insertion by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 //
 // Standalone header-only unit. No PCH, no engine includes — only the
 // Windows SDK, WRL and the C++ standard library, plus the real target,
@@ -79,6 +80,7 @@
 #include "../../Include/level_receiver.h"
 #include "r5_native_fx_capture.h"
 #include "r5_native_light_targets.h"
+#include "r5_native_particles.h"
 #include "r5_native_shadow_targets.h"
 
 namespace r5::native
@@ -150,7 +152,15 @@ public:
         const level_lighting::Direct& direct,
         const level_receiver::Stream& receiver,
         const ShadowTargets* shadow, ID3D12Resource* cameraDepth,
-        FxCapture* fxCapture) noexcept
+        FxCapture* fxCapture,
+        FrameArena* arena = nullptr,
+        ParticlePass* particlePass = nullptr,
+        ParticlePass::Target* particleTarget = nullptr,
+        const level_particles::Stream* particles = nullptr,
+        const float* particleViewProjection = nullptr,
+        const ModelCache* models = nullptr,
+        D3D12_GPU_DESCRIPTOR_HANDLE positionData = {},
+        D3D12_CPU_DESCRIPTOR_HANDLE cameraDsv = {}) noexcept
     {
         try
         {
@@ -418,10 +428,54 @@ public:
 
             // Lit, transparent and bloom-input readbacks capture the
             // FP16 Scene boundary independently. Every copy returns Scene
-            // to RENDER_TARGET before the next insertion point.
+            // to RENDER_TARGET before the next insertion point. Live
+            // phase 1/2 particles run between Lit and Transparent on all
+            // active views, sampled or not; Phase 3 stays staged for later.
             if (fxCapture != nullptr)
             {
-                HRESULT captureHr = fxCapture->capture(list);
+                HRESULT captureHr = fxCapture->capture(
+                    list, FxCapture::Stage::Lit);
+                if (FAILED(captureHr))
+                    return captureHr;
+            }
+            if (particlePass != nullptr)
+            {
+                if (arena == nullptr || particleTarget == nullptr ||
+                    particles == nullptr ||
+                    particleViewProjection == nullptr || models == nullptr ||
+                    cameraDsv.ptr == 0)
+                {
+                    return E_INVALIDARG;
+                }
+                const D3D12_CPU_DESCRIPTOR_HANDLE particleSceneRtv =
+                    targets.rtv(LightTargets::Plane::Scene);
+                if (particleSceneRtv.ptr == 0)
+                    return E_UNEXPECTED;
+                const HRESULT particleHr = particlePass->record(list,
+                    arena, *particles, particleViewProjection, *models,
+                    positionData, *particleTarget, particleSceneRtv,
+                    cameraDsv, viewport, scissor);
+                if (FAILED(particleHr))
+                    return particleHr;
+                // Restore the deferred descriptor heap, root signature,
+                // viewport/scissor and topology before the remaining
+                // boundaries and PSDisplay. Display rebinds root params.
+                ID3D12DescriptorHeap* restoreHeaps[1] = { srvHeap };
+                list->SetDescriptorHeaps(1, restoreHeaps);
+                list->SetGraphicsRootSignature(root_.Get());
+                list->RSSetViewports(1, &viewport);
+                list->RSSetScissorRects(1, &scissor);
+                list->IASetPrimitiveTopology(
+                    D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            }
+            if (fxCapture != nullptr)
+            {
+                HRESULT captureHr = fxCapture->capture(
+                    list, FxCapture::Stage::Transparent);
+                if (FAILED(captureHr))
+                    return captureHr;
+                captureHr = fxCapture->capture(
+                    list, FxCapture::Stage::BloomInput);
                 if (FAILED(captureHr))
                     return captureHr;
             }

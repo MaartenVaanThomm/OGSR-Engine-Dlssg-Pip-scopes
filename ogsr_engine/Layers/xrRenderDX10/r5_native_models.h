@@ -22,8 +22,10 @@
 // identity by live pointer); nothing is evicted or overwritten while
 // resident, validateGeometry/Image(true) runs on first miss only, and every
 // new image/geometry upload is recorded exactly once. The sibling pass binds
-// its existing static sampler heap; this cache owns only one fixed
-// shader-visible 512-descriptor CBV_SRV_UAV heap holding one SRV per image.
+// its existing static sampler heap; this cache owns one fixed shader-visible
+// CBV_SRV_UAV heap holding one SRV per image (capacity 512) plus six separate
+// position-SRV slots at the tail, one per (frame slot 0..2, target 0..1).
+// N7 M4 particle position SRVs by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -48,7 +50,12 @@ namespace r5::native
 class ModelCache
 {
 public:
-    static constexpr UINT kHeapSize = 512;
+    static constexpr UINT kHeapSize = 512; // image SRV capacity
+    static constexpr UINT kPositionFrameSlots = 3;
+    static constexpr UINT kPositionTargets = 2;
+    static constexpr UINT kPositionSlots =
+        kPositionFrameSlots * kPositionTargets;
+    static constexpr UINT kTotalDescriptors = kHeapSize + kPositionSlots;
 
     // Per-frame-slot staging pair. The caller retires the slot before the
     // next begin() for that slot, so staging buffers recorded into one
@@ -109,7 +116,7 @@ public:
             {
                 D3D12_DESCRIPTOR_HEAP_DESC heap{};
                 heap.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-                heap.NumDescriptors = kHeapSize;
+                heap.NumDescriptors = kTotalDescriptors;
                 heap.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
                 HRESULT hr = device->CreateDescriptorHeap(
                     &heap, IID_PPV_ARGS(&heap_));
@@ -546,6 +553,61 @@ public:
     }
 
     ID3D12DescriptorHeap* heap() const noexcept { return heap_.Get(); }
+
+    // Creates (or overwrites after the slot retired) one of six tail SRVs
+    // for the deferred Position plane of one (frame slot index, target).
+    // The texture stays owned by the caller; the caller must not overwrite
+    // this descriptor while the submission that references it is in flight.
+    HRESULT position(ID3D12Resource* texture, UINT frameSlot, UINT targetIndex,
+        D3D12_GPU_DESCRIPTOR_HANDLE& out) noexcept
+    {
+        try
+        {
+            if (!ready_ || !heap_ || srvStride_ == 0)
+                return E_UNEXPECTED;
+            if (texture == nullptr)
+                return E_POINTER;
+            if (frameSlot >= kPositionFrameSlots ||
+                targetIndex >= kPositionTargets)
+            {
+                return E_INVALIDARG;
+            }
+            const D3D12_RESOURCE_DESC desc = texture->GetDesc();
+            if (desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+                desc.Width == 0 || desc.Height == 0 ||
+                desc.DepthOrArraySize != 1 || desc.MipLevels != 1 ||
+                desc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT ||
+                desc.SampleDesc.Count != 1 || desc.SampleDesc.Quality != 0 ||
+                (desc.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
+            {
+                return E_INVALIDARG;
+            }
+            const UINT slot = kHeapSize +
+                frameSlot * kPositionTargets + targetIndex;
+            if (slot >= kTotalDescriptors)
+                return E_UNEXPECTED;
+            D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+            srv.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            srv.Shader4ComponentMapping =
+                D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            srv.Texture2D.MostDetailedMip = 0;
+            srv.Texture2D.MipLevels = 1;
+            D3D12_CPU_DESCRIPTOR_HANDLE cpu =
+                heap_->GetCPUDescriptorHandleForHeapStart();
+            cpu.ptr += static_cast<SIZE_T>(slot) * srvStride_;
+            device_->CreateShaderResourceView(texture, &srv, cpu);
+            D3D12_GPU_DESCRIPTOR_HANDLE gpu =
+                heap_->GetGPUDescriptorHandleForHeapStart();
+            gpu.ptr += static_cast<UINT64>(slot) * srvStride_;
+            out = gpu;
+            return S_OK;
+        }
+        catch (...)
+        {
+            return E_FAIL;
+        }
+    }
 
     HRESULT lookup(const level_model_surface::Image* source,
         D3D12_GPU_DESCRIPTOR_HANDLE& out) const

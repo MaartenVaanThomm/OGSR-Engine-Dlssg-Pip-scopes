@@ -7,6 +7,7 @@
 // N7 M4 native wallmarks (Worker A) by mai-code-2 (GitHub Copilot, T3 Code).
 // N7 M4 native equipment (Worker A) by mai-code-2 (GitHub Copilot, T3 Code).
 // N7 M4 deferred FX capture (Worker A) by mai-code-2 (GitHub Copilot, T3 Code).
+// N7 M4 live particle integration by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -48,6 +49,7 @@
 #include "r5_native_shadow_pass.h"
 #include "r5_native_shadow_targets.h"
 #include "r5_native_models.h"
+#include "r5_native_particles.h"
 #include "r5_native_pipeline.h"
 #include "r5_native_rigid.h"
 #include "r5_native_skin.h"
@@ -113,6 +115,8 @@ public:
         {
             return poison(E_INVALIDARG);
         }
+        if (!particleGate(view))
+            return poison(E_INVALIDARG);
         // N7 M1 deferred direct BRDF (A): every view carries a Direct
         // packet validated even when inactive, and the deferred flag must
         // agree with the packet's active flag. Legacy views keep an
@@ -449,6 +453,7 @@ public:
         models_.reset();
         shadow_.reset();
         wallmark_.reset();
+        particles_.reset();
         resetTargets();
         return S_OK;
     }
@@ -478,6 +483,7 @@ public:
         deferred_.reset();
         shadow_.reset();
         wallmark_.reset();
+        particles_.reset();
         brokenHr_ = S_OK;
         latestValid_ = false;
         latest_ = r5::LevelLivePresent{};
@@ -527,6 +533,7 @@ public:
                     ++count;
                 if (target.depthReadback.resource)
                     ++count;
+                count += target.particleTarget.count();
             }
             if (slot.outputReadback)
                 ++count;
@@ -547,6 +554,8 @@ public:
         // N7 M1 deferred animated models (L): owned geometry plus image
         // resources (not heap memory or staging).
         count += models_.count();
+        // N7 M4 particles: the shared immutable quad index buffer.
+        count += particles_.count();
         return count;
     }
 
@@ -596,6 +605,10 @@ private:
         LightTargets light;
         DeferredPass::Upload upload;
         FxCapture fxCapture;
+        // N7 M4 particles: per retired target/view vertex upload buffer and
+        // its Position SRV handle (tail slot of the shared ModelCache heap).
+        ParticlePass::Target particleTarget;
+        D3D12_GPU_DESCRIPTOR_HANDLE particlePositionSrv{};
         // N7 M1 native weather (L): one pass plus one upload per retired
         // slot AND view. Sized with the target, reset with it, reused only
         // after fence retirement; never released on cancel. The upload
@@ -737,6 +750,20 @@ private:
                     view.shadows.generation);
     }
 
+    static bool particleGate(const level_view::View& view) noexcept
+    {
+        if (!level_particles::validate(view.particles, false))
+            return false;
+        if (view.particles.active != view.wallmarks.active)
+            return false;
+        if (view.particles.active &&
+            view.particles.generation != view.wallmarks.generation)
+        {
+            return false;
+        }
+        return true;
+    }
+
     static bool equipmentGate(const level_view::View& view)
     {
         if (!level_equipment::validate(view) ||
@@ -779,6 +806,8 @@ private:
             {
                 return E_INVALIDARG;
             }
+            if (!particleGate(check))
+                return E_INVALIDARG;
             if (check.wallmarks.active !=
                 active_.front().wallmarks.active)
             {
@@ -787,6 +816,17 @@ private:
             if (check.wallmarks.active &&
                 check.wallmarks.generation !=
                     active_.front().wallmarks.generation)
+            {
+                return E_INVALIDARG;
+            }
+            if (check.particles.active !=
+                active_.front().particles.active)
+            {
+                return E_INVALIDARG;
+            }
+            if (check.particles.active &&
+                check.particles.generation !=
+                    active_.front().particles.generation)
             {
                 return E_INVALIDARG;
             }
@@ -824,10 +864,12 @@ private:
             if (FAILED(hr))
                 return hr;
         }
-        hr = ensureTargets(device, slotIndex);
-        if (FAILED(hr))
-            return hr;
-
+        if (active_.front().particles.active)
+        {
+            hr = particles_.prepare(device);
+            if (FAILED(hr))
+                return hr;
+        }
         Slot& slot = slots_[slotIndex];
         if (deferred)
         {
@@ -835,12 +877,17 @@ private:
             // display frame on this slot, after slot setup and before both
             // views, pinned to the real lighting generation. Never begun
             // again between PiP and main; never released on failure (idle
-            // drain/reset owns that).
+            // drain/reset owns that). Begun before ensureTargets so the
+            // six particle Position SRV tail slots exist when targets are
+            // prepared after retirement.
             hr = models_.begin(device, active_.front().lighting.generation,
                 slot.modelUpload);
             if (FAILED(hr))
                 return hr;
         }
+        hr = ensureTargets(device, slotIndex);
+        if (FAILED(hr))
+            return hr;
         if (!surface)
         {
             list->SetGraphicsRootSignature(cache_->root());
@@ -1038,9 +1085,26 @@ private:
                 {
                     target.fxCapture.invalidate();
                 }
+                if (view.particles.active)
+                {
+                    const HRESULT positionHr = models_.position(
+                        target.light.texture(LightTargets::Plane::Position),
+                        static_cast<UINT>(slotIndex),
+                        static_cast<UINT>(index),
+                        target.particlePositionSrv);
+                    if (FAILED(positionHr))
+                        return positionHr;
+                }
+                else
+                {
+                    target.particlePositionSrv = {};
+                }
             }
             else
+            {
                 target.fxCapture.invalidate();
+                target.particlePositionSrv = {};
+            }
             // N7 M2 sun shadows (L): only active streams allocate, at
             // retired slot reuse while no fence references the contents.
             if (view.shadows.active)
@@ -1550,6 +1614,8 @@ private:
         {
             return E_INVALIDARG;
         }
+        if (!particleGate(view))
+            return E_INVALIDARG;
         // Same deferred gate as enqueue, fail closed on a view that
         // changed after enqueue: one shared lighting/rigid/skin
         // generation, rigid and skin on both views, hands exactly on
@@ -1951,17 +2017,41 @@ private:
             }
         }
 
+        // N7 M4 particles: stage every stream image (including Phase 3)
+        // through the shared ModelCache once/cached before Resolve binds
+        // the Position plane as a readable input.
+        if (view.particles.active)
+        {
+            for (const level_particles::Draw& draw : view.particles.draws)
+            {
+                if (!draw.image)
+                    return E_INVALIDARG;
+                const HRESULT stageHr = models_.image(list,
+                    slot.modelUpload, draw.image);
+                if (FAILED(stageHr))
+                    return stageHr;
+            }
+        }
+
         const D3D12_CPU_DESCRIPTOR_HANDLE displayRtv =
             offset(rtv, slot.rtvStride, 1);
         const ShadowTargets* receiverShadows =
             view.receiver.active ? &target.shadowTargets : nullptr;
         FxCapture* fxCapture = view.wallmarks.active &&
             !view.directory.empty() ? &target.fxCapture : nullptr;
+        ParticlePass* particlePass =
+            view.particles.active ? &particles_ : nullptr;
+        ParticlePass::Target* particleTarget =
+            view.particles.active ? &target.particleTarget : nullptr;
+        const level_particles::Stream* particleStream =
+            view.particles.active ? &view.particles : nullptr;
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
             displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
             view.atmosphere.fogFar, target.weatherUpload.environment(0),
             target.weatherUpload.environment(1), view.direct, view.receiver,
-            receiverShadows, target.depth.Get(), fxCapture);
+            receiverShadows, target.depth.Get(), fxCapture,
+            arena, particlePass, particleTarget, particleStream,
+            view.viewProjection, &models_, target.particlePositionSrv, dsv);
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
@@ -2061,6 +2151,11 @@ private:
         // mandatory and carries an exact 14-word LE receipt per issued draw.
         std::vector<std::size_t> wallmarkFiles;
         std::vector<std::string> wallmarkReceipts;
+        // N7 M4 particles: sampled active views only, tight 8-word LE rows
+        // for the Phase 1/2 draws actually issued; an empty stream writes
+        // an empty file with the same all-or-none rollback.
+        std::vector<std::size_t> particlesFiles;
+        std::vector<std::string> particlesReceipts;
         // N7 M1 deferred (G): per sampled deferred view, path and byte
         // bases for the four tight G-buffer planes, in plane order.
         std::vector<std::size_t> gbufferBases;
@@ -2416,6 +2511,44 @@ private:
                         shadowBytes.push_back(std::move(sunBytes));
                     }
                 }
+                particlesFiles.push_back(view.particles.active
+                    ? paths.size() : kNoPath);
+                if (view.particles.active)
+                {
+                    paths.push_back(filePath(
+                        view.directory, name, L".particles"));
+                    const Target& ptarget =
+                        slot.targets[view.pip ? 1 : 0];
+                    std::size_t expectedRows = 0;
+                    for (const level_particles::Draw& draw :
+                        view.particles.draws)
+                    {
+                        if (draw.phase ==
+                                level_particles::Phase::Additive ||
+                            draw.phase ==
+                                level_particles::Phase::Sorted)
+                        {
+                            ++expectedRows;
+                        }
+                    }
+                    if (ptarget.particleTarget.issued().size() !=
+                        expectedRows)
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    std::string receipt =
+                        ParticlePass::receipt(ptarget.particleTarget);
+                    if (receipt.size() !=
+                        expectedRows * ParticlePass::kReceiptRowBytes)
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    particlesReceipts.push_back(std::move(receipt));
+                }
+                else
+                {
+                    particlesReceipts.emplace_back();
+                }
             }
         }
         catch (...)
@@ -2624,6 +2757,20 @@ private:
                         if (FAILED(hr))
                             break;
                     }
+                    if (FAILED(hr))
+                        break;
+                }
+                if (particlesFiles[i] != kNoPath)
+                {
+                    const std::string& bytes = particlesReceipts[i];
+                    if (bytes.size() %
+                            ParticlePass::kReceiptRowBytes != 0)
+                    {
+                        hr = E_UNEXPECTED;
+                        break;
+                    }
+                    hr = writeFileContents(files[particlesFiles[i]],
+                        bytes.data(), bytes.size());
                     if (FAILED(hr))
                         break;
                 }
@@ -2939,6 +3086,8 @@ private:
         resetReadback(target.depthReadback);
         target.light.reset();
         target.fxCapture.reset();
+        target.particleTarget.reset();
+        target.particlePositionSrv = {};
         target.wallmarkTarget.reset();
         // N7 M2 sun shadows (L): idle-owned triple alongside the target.
         target.shadowTargets.reset();
@@ -2993,6 +3142,7 @@ private:
     SkinPass gbufferSkin_;
     DeferredPass deferred_;
     WallmarkPass wallmark_;
+    ParticlePass particles_;
     // N7 M2 sun shadows (L): one shared depth pass for all views.
     ShadowPass shadow_;
     // N7 M1 deferred animated models (L): one resident cache for the

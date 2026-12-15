@@ -3,12 +3,15 @@
 // r5_native_fx_capture.h - N7 M4 deferred effects sampling.
 //
 // Author - mai-code-2 (GitHub Copilot, T3 Code).
+// N7 M4 stage split by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 //
 // One FxCapture is owned per retired target and view. prepare() runs only
 // after slot retirement and lazily creates three independent RGBA16F
-// readbacks for the sampled -level_fx Scene plane. capture() records
-// completed RT -> COPY_SOURCE -> RT copies in pass-boundary order. No
-// resource is released by a failed record; reset() owns idle release.
+// readbacks for the sampled -level_fx Scene plane. capture(stage) records one
+// completed RT -> COPY_SOURCE -> RT copy at the requested pass boundary; the
+// caller issues Lit, Transparent and BloomInput in that order, between
+// insertion points, with every stage tracked independently. No resource is
+// released by a failed record; reset() owns idle release.
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -169,31 +172,25 @@ public:
         }
     }
 
-    HRESULT capture(ID3D12GraphicsCommandList* list) noexcept
+    HRESULT capture(ID3D12GraphicsCommandList* list, Stage stage) noexcept
     {
-        invalidateCapture();
-        if (list == nullptr || device_ == nullptr || scene_ == nullptr)
+        const unsigned index = static_cast<unsigned>(stage);
+        if (index >= kStageCount || list == nullptr ||
+            device_ == nullptr || scene_ == nullptr)
+        {
+            invalidateCapture();
             return E_INVALIDARG;
+        }
         for (unsigned i = 0; i < kStageCount; ++i)
         {
             if (!readbacks_[i] || readbackBytes_[i] == 0)
+            {
+                invalidateCapture();
                 return E_UNEXPECTED;
+            }
         }
-
-        // 1. Lit boundary.
-        copyOne(list, 0);
-        // Future transparent pass insertion point (between Lit and
-        // Transparent).
-        // 2. Transparent boundary.
-        copyOne(list, 1);
-        // Future distortion pass insertion point (between Transparent and
-        // BloomInput).
-        // 3. Bloom-input boundary.
-        copyOne(list, 2);
-        // Future bloom pass insertion point (after BloomInput).
-
-        for (unsigned i = 0; i < kStageCount; ++i)
-            captured_[i] = true;
+        copyOne(list, index);
+        captured_[index] = true;
         return S_OK;
     }
 
