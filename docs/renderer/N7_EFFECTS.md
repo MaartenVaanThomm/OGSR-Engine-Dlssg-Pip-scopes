@@ -382,3 +382,23 @@ At `048902702` the [two Release replays](evidence/2026-12-15-n7-water-emission.j
 All 21 [forward receipt hashes](../../tools/renderer_research/level_lighting/FORWARD.md) matched the stock pins. The moving comparison used the earlier mesh inventory for each of the 15 views. All 491 shared files matched, and the 58 additions were the expected receipts, post-emission planes and main bloom masks. The two routes showed no change between the pre-emission and post-emission accumulators. Every sampled main bloom mask remained black.
 
 Against the stock vertex-only run, all seven forward receipts changed as expected. Additive particle groups also changed order in six views. This comparison found 167 changed transparent pixels and 177 changed scene pixels across five views. One displayed pixel changed by one code at play 251. Comparing instead with the earlier stock distortion run that had the same particle order gave exact equality across all 227 shared files. The [visible vertex](evidence/2026-12-15-n7-forward-visible.json), [water](evidence/2026-12-15-n7-water-visible.json) and emissive probes supply the separate pixel checks the replay positions could not provide.
+
+### Grass and distant foliage reference
+
+The [D3D11 reference](evidence/2026-12-15-n7-vegetation-reference.json) records the normal camera pass after the world meshes and before the first-person model. The private overlay incorrectly identified this run as R5. The startup log identifies R4 on D3D11, and the pass captures precede the overlay. No footage from this run belongs in the native preview.
+
+The 112 grass object visits produced 108 nonempty batches with 16,239 instances. Four distant foliage groups contributed 25 quads. Each view records the ordered SHA-256 of little-endian records. The five 32-bit words give the family (0 for a distant group, 1 for grass), group or object index, vertex count, index count and instance count. A 64-bit FNV-1a follows over the exact CPU bytes of the 76-byte quad vertices or 80-byte instance rows. Empty visits contribute no record.
+
+| Play | View | Distant quads | Grass batches | Instances | Depth pixels changed by grass | Still present after HUD |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 80 | Main | 6 | 17 | 1,715 | 178,540 | 91,362 |
+| 250 | PiP | 0 | 15 | 887 | 28,965 | 28,965 |
+| 250 | Main | 6 | 17 | 2,346 | 180,683 | 177,583 |
+| 251 | PiP | 0 | 15 | 887 | 28,959 | 28,959 |
+| 251 | Main | 6 | 17 | 2,346 | 180,854 | 177,726 |
+| 800 | Main | 7 | 17 | 3,732 | 250,972 | 122,460 |
+| 1775 | Main | 0 | 10 | 4,326 | 2,392 | 2,392 |
+
+All 851,365 changes brought D24 depth nearer. Of those, 629,447 kept their exact depth code through the final G-buffer capture. Distant foliage changed no depth codes in these views. Its submissions alone cannot prove visible shading.
+
+The route digest matched four earlier references. Of 78 shared planes, 71 matched each of `ex2` and `fs`. The seven differences at play 80 started with the incoming TAA history. Against `hs0` and `ex1`, 64 planes matched each run and six depth samples differed at play 80. The other six views matched all four references throughout.
