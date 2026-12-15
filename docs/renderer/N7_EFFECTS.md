@@ -154,3 +154,9 @@ family. Their phase ordinals count all graph entries, including zero-particle
 effects and nonparticle entries, while each row retains the exact draw-phase
 order, fog plane, image hash and little-endian vertex hash. Earlier receipts are
 unchanged.
+
+### Native sprite inputs before drawing
+
+The [seven-view comparison](evidence/2026-12-15-n7-sprites.json) matched all 119 R4 sprite draws by phase, quad count and hash of the expanded vertices. This covers 8,224 quads and 32,896 vertices. The 40 sorted draws and 12 distortion draws matched in exact order. The 67 additive draws kept their order within each texture and blend group, but the groups moved in all six views that contained them. At main play 80, for example, the last two additive draws in R4 appeared first on the native path. FP16 rounding can make such changes visible.
+
+The collector ran without sprite rendering to isolate side effects. All 213 previously captured files matched the preceding native build byte for byte. The camera route also matched. All 2,297 presents retired, and unload reported zero live level resources. The isolated stock C++ suite passed all 765 tests. The next comparison needs to account for the actual pixels written into the linear scene.

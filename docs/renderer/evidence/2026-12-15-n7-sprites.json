@@ -1,0 +1,1382 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-15",
+  "milestone": "N7 M4",
+  "status": "CPU collection only, before sprite rendering",
+  "basis": "f073350c25e87560a48c75ed54f0b0a470f721fa",
+  "control": "72096fc2a7169b1004f8964f9386adb71e44507b",
+  "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "run": {
+    "exeSHA256": "32654d263945a6c50380ec1e37563034187597ea5beb46c1523548fd2748eb2b",
+    "labelSHA256": "82233a99cb34909c92d02e2b0889be5722ed174b675f3d44c468a167d14b999f"
+  },
+  "matchedFiles": 213,
+  "fileIndexSHA256": "be752723c638dd71953ac607ff3634731032be5e886b65d5cb831968b6499d4e",
+  "notes": [
+    "Draw rows are phase, phase ordinal, blend, quad count, image hash, vertex hash. Vertex rows preserve all 24 bytes of each R4 LIT record. Hashes are FNV-1a64. Compare phase and view independently with the forward reference.",
+    "Phases 1 to 3 are priority-one additive sprites, back-to-front sprites and distortion. Blends 1 to 3 are one/one, source-alpha/one and source-alpha/inverse-source-alpha.",
+    "Additive groups are listed in native order. firstInReference is the zero-based start of the corresponding contiguous sequence of vertex hashes and quad counts in the R4 phase. No order changes within those sequences. The two later phases compare in exact order.",
+    "The aggregate file digest hashes sorted slash-separated relative paths followed by a space, lowercase content SHA256 and LF per line. All files matched the preceding native build. No sprite GPU or blending claims."
+  ],
+  "views": [
+    {
+      "play": 80,
+      "view": "main",
+      "dev": 477,
+      "fog": [
+        "3b1a77c2",
+        "3a120133",
+        "39ce055c",
+        "3fc13e4f"
+      ],
+      "phases": [
+        {
+          "phase": 1,
+          "ordered": false,
+          "native": 13,
+          "ref": 13,
+          "shared": 13,
+          "nativeQuads": 67,
+          "refQuads": 67
+        },
+        {
+          "phase": 2,
+          "ordered": true,
+          "native": 6,
+          "ref": 6,
+          "shared": 6,
+          "nativeQuads": 191,
+          "refQuads": 191
+        },
+        {
+          "phase": 3,
+          "ordered": true,
+          "native": 2,
+          "ref": 2,
+          "shared": 2,
+          "nativeQuads": 13,
+          "refQuads": 13
+        }
+      ],
+      "additiveGroupsInNativeOrder": [
+        {
+          "blend": 2,
+          "firstInReference": 11,
+          "count": 2
+        },
+        {
+          "blend": 1,
+          "firstInReference": 2,
+          "count": 1
+        },
+        {
+          "blend": 1,
+          "firstInReference": 3,
+          "count": 8
+        },
+        {
+          "blend": 1,
+          "firstInReference": 0,
+          "count": 2
+        }
+      ],
+      "draws": [
+        [
+          1,
+          0,
+          2,
+          3,
+          "8bb82bfb89c54d16",
+          "ce7a8ce44195bda2"
+        ],
+        [
+          1,
+          1,
+          2,
+          3,
+          "8bb82bfb89c54d16",
+          "8bd594e31d9dbfdb"
+        ],
+        [
+          1,
+          2,
+          1,
+          18,
+          "b9f12f9dac12d7dd",
+          "a05816b00cd0eed9"
+        ],
+        [
+          1,
+          3,
+          1,
+          2,
+          "30d688be9aaf80a2",
+          "638fda5ab168e1b5"
+        ],
+        [
+          1,
+          4,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "5a4bcf5b73dac555"
+        ],
+        [
+          1,
+          5,
+          1,
+          20,
+          "30d688be9aaf80a2",
+          "3ac3ed5c24ab3ddf"
+        ],
+        [
+          1,
+          6,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "d36fe1e8d0d05679"
+        ],
+        [
+          1,
+          7,
+          1,
+          2,
+          "30d688be9aaf80a2",
+          "b27c4217f959ae5d"
+        ],
+        [
+          1,
+          8,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "991bfe5d00c260f1"
+        ],
+        [
+          1,
+          9,
+          1,
+          9,
+          "30d688be9aaf80a2",
+          "a247714d727756d0"
+        ],
+        [
+          1,
+          10,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "90bd439014693b0d"
+        ],
+        [
+          1,
+          11,
+          1,
+          3,
+          "b5c1421111e061c9",
+          "306b77c359dbbbcc"
+        ],
+        [
+          1,
+          12,
+          1,
+          3,
+          "b5c1421111e061c9",
+          "37ef506ed4a97a08"
+        ],
+        [
+          2,
+          0,
+          3,
+          56,
+          "b9f12f9dac12d7dd",
+          "1ae18ea11f77cc3c"
+        ],
+        [
+          2,
+          2,
+          3,
+          7,
+          "b9f12f9dac12d7dd",
+          "10ca7093aeb02ec4"
+        ],
+        [
+          2,
+          7,
+          3,
+          73,
+          "b99186e81c923591",
+          "902350796fabe268"
+        ],
+        [
+          2,
+          8,
+          3,
+          22,
+          "4175199012005716",
+          "33d38f229ad9d239"
+        ],
+        [
+          2,
+          15,
+          3,
+          7,
+          "b9f12f9dac12d7dd",
+          "4e16d24a9bfaf19b"
+        ],
+        [
+          2,
+          16,
+          3,
+          26,
+          "4175199012005716",
+          "f2d85473d46251ba"
+        ],
+        [
+          3,
+          0,
+          3,
+          8,
+          "7f72e3cb9bf00b4a",
+          "83770432af150816"
+        ],
+        [
+          3,
+          1,
+          3,
+          5,
+          "7f72e3cb9bf00b4a",
+          "f05e0366cf9bfe2d"
+        ]
+      ]
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "dev": 647,
+      "fog": [
+        "3b1a6b71",
+        "3a120856",
+        "39ce0115",
+        "3fc13aa3"
+      ],
+      "phases": [
+        {
+          "phase": 1,
+          "ordered": false,
+          "native": 8,
+          "ref": 8,
+          "shared": 8,
+          "nativeQuads": 54,
+          "refQuads": 54
+        },
+        {
+          "phase": 2,
+          "ordered": true,
+          "native": 2,
+          "ref": 2,
+          "shared": 2,
+          "nativeQuads": 62,
+          "refQuads": 62
+        },
+        {
+          "phase": 3,
+          "ordered": true,
+          "native": 2,
+          "ref": 2,
+          "shared": 2,
+          "nativeQuads": 11,
+          "refQuads": 11
+        }
+      ],
+      "additiveGroupsInNativeOrder": [
+        {
+          "blend": 1,
+          "firstInReference": 2,
+          "count": 6
+        },
+        {
+          "blend": 1,
+          "firstInReference": 0,
+          "count": 2
+        }
+      ],
+      "draws": [
+        [
+          1,
+          0,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "e41558741b1deae1"
+        ],
+        [
+          1,
+          1,
+          1,
+          22,
+          "30d688be9aaf80a2",
+          "f86a39ca4917a426"
+        ],
+        [
+          1,
+          2,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "9307ac37663d0c99"
+        ],
+        [
+          1,
+          3,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "aa8bcc0399534065"
+        ],
+        [
+          1,
+          4,
+          1,
+          24,
+          "30d688be9aaf80a2",
+          "7465828e2092bfce"
+        ],
+        [
+          1,
+          5,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "897b4c4d66e444bd"
+        ],
+        [
+          1,
+          6,
+          1,
+          1,
+          "b5c1421111e061c9",
+          "96a61a52609a227a"
+        ],
+        [
+          1,
+          7,
+          1,
+          3,
+          "b5c1421111e061c9",
+          "10c7858c27ea804b"
+        ],
+        [
+          2,
+          0,
+          3,
+          31,
+          "4175199012005716",
+          "1c50031dcf464991"
+        ],
+        [
+          2,
+          5,
+          3,
+          31,
+          "4175199012005716",
+          "c576dec465d05a16"
+        ],
+        [
+          3,
+          0,
+          3,
+          5,
+          "7f72e3cb9bf00b4a",
+          "770fd768b346f697"
+        ],
+        [
+          3,
+          1,
+          3,
+          6,
+          "7f72e3cb9bf00b4a",
+          "b00d26c52957b243"
+        ]
+      ]
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "dev": 647,
+      "fog": [
+        "3b1a6b71",
+        "3a120856",
+        "39ce0115",
+        "3fc13aa3"
+      ],
+      "phases": [
+        {
+          "phase": 1,
+          "ordered": false,
+          "native": 13,
+          "ref": 13,
+          "shared": 13,
+          "nativeQuads": 81,
+          "refQuads": 81
+        },
+        {
+          "phase": 2,
+          "ordered": true,
+          "native": 6,
+          "ref": 6,
+          "shared": 6,
+          "nativeQuads": 250,
+          "refQuads": 250
+        },
+        {
+          "phase": 3,
+          "ordered": true,
+          "native": 2,
+          "ref": 2,
+          "shared": 2,
+          "nativeQuads": 11,
+          "refQuads": 11
+        }
+      ],
+      "additiveGroupsInNativeOrder": [
+        {
+          "blend": 2,
+          "firstInReference": 11,
+          "count": 2
+        },
+        {
+          "blend": 1,
+          "firstInReference": 2,
+          "count": 1
+        },
+        {
+          "blend": 1,
+          "firstInReference": 3,
+          "count": 8
+        },
+        {
+          "blend": 1,
+          "firstInReference": 0,
+          "count": 2
+        }
+      ],
+      "draws": [
+        [
+          1,
+          0,
+          2,
+          3,
+          "8bb82bfb89c54d16",
+          "a5647123efc3fce3"
+        ],
+        [
+          1,
+          1,
+          2,
+          2,
+          "8bb82bfb89c54d16",
+          "8cf9a6ade8e8ab01"
+        ],
+        [
+          1,
+          2,
+          1,
+          18,
+          "b9f12f9dac12d7dd",
+          "86f1728011a4e917"
+        ],
+        [
+          1,
+          3,
+          1,
+          2,
+          "30d688be9aaf80a2",
+          "515a7d893dff3099"
+        ],
+        [
+          1,
+          4,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "e8ddd1b185cd0849"
+        ],
+        [
+          1,
+          5,
+          1,
+          22,
+          "30d688be9aaf80a2",
+          "4de1129cfda027cc"
+        ],
+        [
+          1,
+          6,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "7d93e81849857b01"
+        ],
+        [
+          1,
+          7,
+          1,
+          2,
+          "30d688be9aaf80a2",
+          "6ef8e343019546f5"
+        ],
+        [
+          1,
+          8,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "3ed98b95d11fbfd1"
+        ],
+        [
+          1,
+          9,
+          1,
+          24,
+          "30d688be9aaf80a2",
+          "808036ceca1a2272"
+        ],
+        [
+          1,
+          10,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "897b4c4d66e444bd"
+        ],
+        [
+          1,
+          11,
+          1,
+          1,
+          "b5c1421111e061c9",
+          "c990ffc89311fa59"
+        ],
+        [
+          1,
+          12,
+          1,
+          3,
+          "b5c1421111e061c9",
+          "359ce24954bcccdd"
+        ],
+        [
+          2,
+          0,
+          3,
+          68,
+          "b9f12f9dac12d7dd",
+          "cd87a8c3db0d0493"
+        ],
+        [
+          2,
+          2,
+          3,
+          5,
+          "b9f12f9dac12d7dd",
+          "fd5b9399bd61f1ff"
+        ],
+        [
+          2,
+          7,
+          3,
+          108,
+          "b99186e81c923591",
+          "7e8915314ed95423"
+        ],
+        [
+          2,
+          8,
+          3,
+          32,
+          "4175199012005716",
+          "dd7f96d06635b646"
+        ],
+        [
+          2,
+          15,
+          3,
+          6,
+          "b9f12f9dac12d7dd",
+          "adb876551edfd26f"
+        ],
+        [
+          2,
+          16,
+          3,
+          31,
+          "4175199012005716",
+          "eb7fdb0ecf241be6"
+        ],
+        [
+          3,
+          0,
+          3,
+          5,
+          "7f72e3cb9bf00b4a",
+          "5a6670b8bd0e0a0f"
+        ],
+        [
+          3,
+          1,
+          3,
+          6,
+          "7f72e3cb9bf00b4a",
+          "e24e6cff4669f67a"
+        ]
+      ]
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "dev": 648,
+      "fog": [
+        "3b1a6b60",
+        "3a12086c",
+        "39ce0116",
+        "3fc13a9e"
+      ],
+      "phases": [
+        {
+          "phase": 1,
+          "ordered": false,
+          "native": 8,
+          "ref": 8,
+          "shared": 8,
+          "nativeQuads": 54,
+          "refQuads": 54
+        },
+        {
+          "phase": 2,
+          "ordered": true,
+          "native": 2,
+          "ref": 2,
+          "shared": 2,
+          "nativeQuads": 63,
+          "refQuads": 63
+        },
+        {
+          "phase": 3,
+          "ordered": true,
+          "native": 2,
+          "ref": 2,
+          "shared": 2,
+          "nativeQuads": 11,
+          "refQuads": 11
+        }
+      ],
+      "additiveGroupsInNativeOrder": [
+        {
+          "blend": 1,
+          "firstInReference": 2,
+          "count": 6
+        },
+        {
+          "blend": 1,
+          "firstInReference": 0,
+          "count": 2
+        }
+      ],
+      "draws": [
+        [
+          1,
+          0,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "e8ddd1b185cd0849"
+        ],
+        [
+          1,
+          1,
+          1,
+          22,
+          "30d688be9aaf80a2",
+          "4de1129cfda027cc"
+        ],
+        [
+          1,
+          2,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "7d93e81849857b01"
+        ],
+        [
+          1,
+          3,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "3ed98b95d11fbfd1"
+        ],
+        [
+          1,
+          4,
+          1,
+          24,
+          "30d688be9aaf80a2",
+          "808036ceca1a2272"
+        ],
+        [
+          1,
+          5,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "897b4c4d66e444bd"
+        ],
+        [
+          1,
+          6,
+          1,
+          1,
+          "b5c1421111e061c9",
+          "c990ffc89311fa59"
+        ],
+        [
+          1,
+          7,
+          1,
+          3,
+          "b5c1421111e061c9",
+          "d2e5def16cbfedb7"
+        ],
+        [
+          2,
+          0,
+          3,
+          32,
+          "4175199012005716",
+          "ac88394cf7040ac1"
+        ],
+        [
+          2,
+          5,
+          3,
+          31,
+          "4175199012005716",
+          "cb0459351df9d7c8"
+        ],
+        [
+          3,
+          0,
+          3,
+          5,
+          "7f72e3cb9bf00b4a",
+          "5a6670b8bd0e0a0f"
+        ],
+        [
+          3,
+          1,
+          3,
+          6,
+          "7f72e3cb9bf00b4a",
+          "e24e6cff4669f67a"
+        ]
+      ]
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "dev": 648,
+      "fog": [
+        "3b1a6b60",
+        "3a12086c",
+        "39ce0116",
+        "3fc13a9e"
+      ],
+      "phases": [
+        {
+          "phase": 1,
+          "ordered": false,
+          "native": 13,
+          "ref": 13,
+          "shared": 13,
+          "nativeQuads": 84,
+          "refQuads": 84
+        },
+        {
+          "phase": 2,
+          "ordered": true,
+          "native": 6,
+          "ref": 6,
+          "shared": 6,
+          "nativeQuads": 247,
+          "refQuads": 247
+        },
+        {
+          "phase": 3,
+          "ordered": true,
+          "native": 2,
+          "ref": 2,
+          "shared": 2,
+          "nativeQuads": 11,
+          "refQuads": 11
+        }
+      ],
+      "additiveGroupsInNativeOrder": [
+        {
+          "blend": 2,
+          "firstInReference": 11,
+          "count": 2
+        },
+        {
+          "blend": 1,
+          "firstInReference": 2,
+          "count": 1
+        },
+        {
+          "blend": 1,
+          "firstInReference": 3,
+          "count": 8
+        },
+        {
+          "blend": 1,
+          "firstInReference": 0,
+          "count": 2
+        }
+      ],
+      "draws": [
+        [
+          1,
+          0,
+          2,
+          3,
+          "8bb82bfb89c54d16",
+          "834e2c51ba72e6ec"
+        ],
+        [
+          1,
+          1,
+          2,
+          2,
+          "8bb82bfb89c54d16",
+          "f74cebe97fea0897"
+        ],
+        [
+          1,
+          2,
+          1,
+          18,
+          "b9f12f9dac12d7dd",
+          "8ff872c0779865a3"
+        ],
+        [
+          1,
+          3,
+          1,
+          2,
+          "30d688be9aaf80a2",
+          "607d9128d10dc24d"
+        ],
+        [
+          1,
+          4,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "e8ddd1b185cd0849"
+        ],
+        [
+          1,
+          5,
+          1,
+          23,
+          "30d688be9aaf80a2",
+          "42f7d4c24519a2a2"
+        ],
+        [
+          1,
+          6,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "9f738265a6be22b1"
+        ],
+        [
+          1,
+          7,
+          1,
+          2,
+          "30d688be9aaf80a2",
+          "eec09822cb7c2b55"
+        ],
+        [
+          1,
+          8,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "3ed98b95d11fbfd1"
+        ],
+        [
+          1,
+          9,
+          1,
+          25,
+          "30d688be9aaf80a2",
+          "074c9cd6a709861d"
+        ],
+        [
+          1,
+          10,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "5905a5efb7122fe5"
+        ],
+        [
+          1,
+          11,
+          1,
+          1,
+          "b5c1421111e061c9",
+          "dccbb2124a8214d9"
+        ],
+        [
+          1,
+          12,
+          1,
+          4,
+          "b5c1421111e061c9",
+          "17b6435866477bea"
+        ],
+        [
+          2,
+          0,
+          3,
+          67,
+          "b9f12f9dac12d7dd",
+          "716747e7cf753209"
+        ],
+        [
+          2,
+          2,
+          3,
+          5,
+          "b9f12f9dac12d7dd",
+          "dde75624ae970a0c"
+        ],
+        [
+          2,
+          7,
+          3,
+          108,
+          "b99186e81c923591",
+          "d7769eaa4cbc1b09"
+        ],
+        [
+          2,
+          8,
+          3,
+          31,
+          "4175199012005716",
+          "51e15d533ffbcde8"
+        ],
+        [
+          2,
+          15,
+          3,
+          6,
+          "b9f12f9dac12d7dd",
+          "13f03f2b669d49ad"
+        ],
+        [
+          2,
+          16,
+          3,
+          30,
+          "4175199012005716",
+          "3de8ec6ab3a6b6d6"
+        ],
+        [
+          3,
+          0,
+          3,
+          5,
+          "7f72e3cb9bf00b4a",
+          "fa36d9e9df10009b"
+        ],
+        [
+          3,
+          1,
+          3,
+          6,
+          "7f72e3cb9bf00b4a",
+          "5c18eafe67d3d005"
+        ]
+      ]
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "dev": 1197,
+      "fog": [
+        "3b1fbdd1",
+        "3984e740",
+        "b795ec5b",
+        "3fbcb02d"
+      ],
+      "phases": [
+        {
+          "phase": 1,
+          "ordered": false,
+          "native": 12,
+          "ref": 12,
+          "shared": 12,
+          "nativeQuads": 67,
+          "refQuads": 67
+        },
+        {
+          "phase": 2,
+          "ordered": true,
+          "native": 11,
+          "ref": 11,
+          "shared": 11,
+          "nativeQuads": 3527,
+          "refQuads": 3527
+        },
+        {
+          "phase": 3,
+          "ordered": true,
+          "native": 2,
+          "ref": 2,
+          "shared": 2,
+          "nativeQuads": 17,
+          "refQuads": 17
+        }
+      ],
+      "additiveGroupsInNativeOrder": [
+        {
+          "blend": 2,
+          "firstInReference": 10,
+          "count": 2
+        },
+        {
+          "blend": 1,
+          "firstInReference": 1,
+          "count": 1
+        },
+        {
+          "blend": 1,
+          "firstInReference": 2,
+          "count": 8
+        },
+        {
+          "blend": 1,
+          "firstInReference": 0,
+          "count": 1
+        }
+      ],
+      "draws": [
+        [
+          1,
+          0,
+          2,
+          1,
+          "8bb82bfb89c54d16",
+          "db98c1d1285d7940"
+        ],
+        [
+          1,
+          1,
+          2,
+          3,
+          "8bb82bfb89c54d16",
+          "17bab50eec2ca78f"
+        ],
+        [
+          1,
+          2,
+          1,
+          20,
+          "b9f12f9dac12d7dd",
+          "ac7cb69cf090064c"
+        ],
+        [
+          1,
+          3,
+          1,
+          2,
+          "30d688be9aaf80a2",
+          "c72169e106920739"
+        ],
+        [
+          1,
+          4,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "0ba4fe8bad456745"
+        ],
+        [
+          1,
+          5,
+          1,
+          13,
+          "30d688be9aaf80a2",
+          "e36420c228b24588"
+        ],
+        [
+          1,
+          6,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "e3839b2c2ca1add9"
+        ],
+        [
+          1,
+          7,
+          1,
+          2,
+          "30d688be9aaf80a2",
+          "be37cc0df18a1c69"
+        ],
+        [
+          1,
+          8,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "8b1b4463074f39ad"
+        ],
+        [
+          1,
+          9,
+          1,
+          19,
+          "30d688be9aaf80a2",
+          "0c3dfe00929a4b85"
+        ],
+        [
+          1,
+          10,
+          1,
+          1,
+          "30d688be9aaf80a2",
+          "3f0d74aa59be596d"
+        ],
+        [
+          1,
+          12,
+          1,
+          3,
+          "b5c1421111e061c9",
+          "20f092ff40782e3b"
+        ],
+        [
+          2,
+          0,
+          3,
+          1024,
+          "4175199012005716",
+          "4c30b11048901a74"
+        ],
+        [
+          2,
+          1,
+          3,
+          93,
+          "b9f12f9dac12d7dd",
+          "1c0d3a4485757d20"
+        ],
+        [
+          2,
+          2,
+          3,
+          1024,
+          "4175199012005716",
+          "8d37ee3a0ba256da"
+        ],
+        [
+          2,
+          3,
+          3,
+          66,
+          "b9f12f9dac12d7dd",
+          "09fbee93a9966666"
+        ],
+        [
+          2,
+          4,
+          3,
+          1024,
+          "4175199012005716",
+          "d678037b0a7ddb4c"
+        ],
+        [
+          2,
+          5,
+          3,
+          90,
+          "b9f12f9dac12d7dd",
+          "4ced7b6ad3b8f86e"
+        ],
+        [
+          2,
+          7,
+          3,
+          6,
+          "b9f12f9dac12d7dd",
+          "2b04e13569f9c547"
+        ],
+        [
+          2,
+          13,
+          3,
+          146,
+          "b99186e81c923591",
+          "7e1702a700861ae4"
+        ],
+        [
+          2,
+          14,
+          3,
+          24,
+          "4175199012005716",
+          "cd4c6a3e42d8daf8"
+        ],
+        [
+          2,
+          20,
+          3,
+          5,
+          "b9f12f9dac12d7dd",
+          "d9ee76be3ec40db5"
+        ],
+        [
+          2,
+          21,
+          3,
+          25,
+          "4175199012005716",
+          "a539bdfe3df68b4b"
+        ],
+        [
+          3,
+          0,
+          3,
+          9,
+          "7f72e3cb9bf00b4a",
+          "f8b42fe232e36f23"
+        ],
+        [
+          3,
+          1,
+          3,
+          8,
+          "7f72e3cb9bf00b4a",
+          "fc832d8fc3e3e101"
+        ]
+      ]
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "dev": 2172,
+      "fog": [
+        "3788f1f0",
+        "3983d614",
+        "bb1f7f6f",
+        "3f456561"
+      ],
+      "phases": [
+        {
+          "phase": 1,
+          "ordered": true,
+          "native": 0,
+          "ref": 0,
+          "shared": 0,
+          "nativeQuads": 0,
+          "refQuads": 0
+        },
+        {
+          "phase": 2,
+          "ordered": true,
+          "native": 7,
+          "ref": 7,
+          "shared": 7,
+          "nativeQuads": 3403,
+          "refQuads": 3403
+        },
+        {
+          "phase": 3,
+          "ordered": true,
+          "native": 0,
+          "ref": 0,
+          "shared": 0,
+          "nativeQuads": 0,
+          "refQuads": 0
+        }
+      ],
+      "additiveGroupsInNativeOrder": [],
+      "draws": [
+        [
+          2,
+          2,
+          3,
+          1024,
+          "4175199012005716",
+          "2b7ba339c6bb5118"
+        ],
+        [
+          2,
+          3,
+          3,
+          100,
+          "b9f12f9dac12d7dd",
+          "8ed06e11a4870469"
+        ],
+        [
+          2,
+          4,
+          3,
+          1024,
+          "4175199012005716",
+          "28378b0a5d5a5f94"
+        ],
+        [
+          2,
+          5,
+          3,
+          68,
+          "b9f12f9dac12d7dd",
+          "1878315ed76d39ab"
+        ],
+        [
+          2,
+          6,
+          3,
+          1024,
+          "4175199012005716",
+          "5705fb46eac25ed5"
+        ],
+        [
+          2,
+          7,
+          3,
+          94,
+          "b9f12f9dac12d7dd",
+          "31709b690d239a3f"
+        ],
+        [
+          2,
+          8,
+          3,
+          69,
+          "b9f12f9dac12d7dd",
+          "3218c51ec94e15da"
+        ]
+      ]
+    }
+  ]
+}
