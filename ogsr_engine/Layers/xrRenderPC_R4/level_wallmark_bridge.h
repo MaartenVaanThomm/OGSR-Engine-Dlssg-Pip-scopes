@@ -75,6 +75,7 @@
 #include "../xrRenderDX10/dx10StateUtils.h"
 #include "level_gloss_loader.h"
 #include "level_live_bridge.h"
+#include "level_preview_bridge.h"
 
 namespace level_wallmark_bridge
 {
@@ -171,7 +172,9 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
     }
     if (item.second.se->passes.size() != 1)
     {
-        failRow("wm_single_pass_required");
+        if (item.second.se->passes.size() < 2u ||
+            !level_preview::omit(level_preview::Issue::PassLayout, "wallmark", "wm_single_pass_required"))
+            failRow("wm_single_pass_required");
         return;
     }
     const SPass* pass = item.second.se->passes[0]._get();
@@ -194,7 +197,7 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
     }
     if (std::strcmp(vs->cName.c_str(), "wmark") != 0 || std::strcmp(ps->cName.c_str(), "simple") != 0)
     {
-        failRow("wm_pass_shader_pair_unsupported");
+        level_preview::unsupported(level_preview::Issue::Shader, "wallmark", "wm_pass_shader_pair_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
     // An empty stage wrapper is fine; a real hull or domain shader is not,
@@ -202,13 +205,13 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
     const SHS* hs = pass->hs._get();
     if (hs != nullptr && hs->sh != nullptr)
     {
-        failRow("wm_hull_shader_unsupported");
+        level_preview::unsupported(level_preview::Issue::Shader, "wallmark", "wm_hull_shader_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
     const SDS* ds = pass->ds._get();
     if (ds != nullptr && ds->sh != nullptr)
     {
-        failRow("wm_domain_shader_unsupported");
+        level_preview::unsupported(level_preview::Issue::Shader, "wallmark", "wm_domain_shader_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
 
@@ -256,13 +259,13 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
         rt0.DestBlend != D3D_BLEND_INV_SRC_ALPHA || rt0.BlendOp != D3D_BLEND_OP_ADD ||
         blend.AlphaToCoverageEnable)
     {
-        failRow("wm_blend_state_unsupported");
+        level_preview::unsupported(level_preview::Issue::RenderState, "wallmark", "wm_blend_state_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
     if (rt0.RenderTargetWriteMask !=
         (D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN | D3D11_COLOR_WRITE_ENABLE_BLUE))
     {
-        failRow("wm_write_mask_unsupported");
+        level_preview::unsupported(level_preview::Issue::RenderState, "wallmark", "wm_write_mask_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
     D3D_DEPTH_STENCIL_DESC depth;
@@ -271,7 +274,7 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
     if (!depth.DepthEnable || depth.DepthFunc != D3D_COMPARISON_LESS_EQUAL ||
         depth.DepthWriteMask != D3D_DEPTH_WRITE_MASK_ZERO)
     {
-        failRow("wm_depth_state_unsupported");
+        level_preview::unsupported(level_preview::Issue::RenderState, "wallmark", "wm_depth_state_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
 

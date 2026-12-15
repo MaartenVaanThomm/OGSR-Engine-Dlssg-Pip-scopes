@@ -99,7 +99,7 @@
 #include "../xrRenderDX10/dx10StateUtils.h"
 #include "level_gloss_loader.h"
 #include "level_lighting_bridge.h"
-#include "level_interactive.h"
+#include "level_preview_bridge.h"
 #include "level_live_bridge.h"
 #include "level_model_images.h"
 #include "level_reflection_images.h"
@@ -671,7 +671,9 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     }
     if (item.se->passes.size() != 1u)
     {
-        reject(nullptr, nullptr, "single_pass_required");
+        if (item.se->passes.size() < 2u ||
+            !level_preview::omit(level_preview::Issue::PassLayout, "transparent", "single_pass_required"))
+            reject(nullptr, nullptr, "single_pass_required");
         return;
     }
     const SPass* pass = item.se->passes[0]._get();
@@ -691,7 +693,8 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     const SDS* ds = pass->ds._get();
     if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
     {
-        reject(vsn, psn, "hsds_present");
+        if (!level_preview::omit(level_preview::Issue::Shader, "transparent", "hsds_present", vsn, psn))
+            reject(vsn, psn, "hsds_present");
         return;
     }
     uint32_t influences = 0;
@@ -707,23 +710,21 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     level_transparent::Family family{};
     if (!level_transparent::classify(vsn, psn, influences, family))
     {
-        if (level_transparent::omitPreviewScreenPass(level_interactive::enabled(), vsn, psn, influences))
-        {
-            Msg("N7SCREEN %u %s sorted %u type=%u", dev, pip ? "pip" : "main", ordinal,
-                static_cast<unsigned>(item.pVisual->Type));
+        if (level_preview::omit(level_preview::Issue::Shader, "sorted", "unknown_pair", vsn, psn))
             return;
-        }
         reject(vsn, psn, "unknown_pair");
         return;
     }
     if (family == level_transparent::Family::Scope)
     {
-        reject(vsn, psn, "scope_reserved_sorted");
+        if (!level_preview::omit(level_preview::Issue::PassLayout, "transparent", "scope_reserved_sorted", vsn, psn))
+            reject(vsn, psn, "scope_reserved_sorted");
         return;
     }
     if (family == level_transparent::Family::Glass)
     {
-        reject(vsn, psn, "glass_sorted_only");
+        if (!level_preview::omit(level_preview::Issue::PassLayout, "transparent", "glass_sorted_only", vsn, psn))
+            reject(vsn, psn, "glass_sorted_only");
         return;
     }
     level_transparent::Draw draw{};
@@ -785,7 +786,8 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
     const SDS* ds = pass->ds._get();
     if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
     {
-        reject(vsn, psn, "hsds_present");
+        if (!level_preview::omit(level_preview::Issue::Shader, "transparent", "hsds_present", vsn, psn))
+            reject(vsn, psn, "hsds_present");
         return;
     }
     uint32_t influences = 0;
@@ -801,12 +803,8 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
     level_transparent::Family family{};
     if (!level_transparent::classify(vsn, psn, influences, family))
     {
-        if (level_transparent::omitPreviewScreenPass(level_interactive::enabled(), vsn, psn, influences))
-        {
-            Msg("N7SCREEN %u %s distort %u type=%u", dev, pip ? "pip" : "main", ordinal,
-                static_cast<unsigned>(item.pVisual->Type));
+        if (level_preview::omit(level_preview::Issue::Shader, "distort", "unknown_pair", vsn, psn))
             return;
-        }
         reject(vsn, psn, "unknown_pair");
         return;
     }
@@ -814,12 +812,14 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
         return;
     if (family == level_transparent::Family::Lightmap)
     {
-        reject(vsn, psn, "lightmap_sorted_only");
+        if (!level_preview::omit(level_preview::Issue::PassLayout, "transparent", "lightmap_sorted_only", vsn, psn))
+            reject(vsn, psn, "lightmap_sorted_only");
         return;
     }
     if (family != level_transparent::Family::Glass)
     {
-        reject(vsn, psn, "family_distort_only");
+        if (!level_preview::omit(level_preview::Issue::PassLayout, "transparent", "family_distort_only", vsn, psn))
+            reject(vsn, psn, "family_distort_only");
         return;
     }
     level_transparent::Draw draw{};

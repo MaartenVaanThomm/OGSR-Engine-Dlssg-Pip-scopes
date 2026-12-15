@@ -66,6 +66,7 @@
 #include "../xrRenderDX10/dx10StateUtils.h"
 #include "level_gloss_loader.h"
 #include "level_live_bridge.h"
+#include "level_preview_bridge.h"
 #include "level_model_images.h"
 
 // ps_r__LOD_k lives in xrRender_console.cpp, declared per-TU like the shadow
@@ -354,12 +355,12 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
     level_forward::Kind kind{};
     if (!passKind(vs->cName.c_str(), ps->cName.c_str(), kind))
     {
-        failRow("forward_pass_shader_pair_unsupported");
+        level_preview::unsupported(level_preview::Issue::Shader, "forward", "forward_pass_shader_pair_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
     if (liveHullOrDomain(*pass))
     {
-        failRow("forward_hull_or_domain_unsupported");
+        level_preview::unsupported(level_preview::Issue::Shader, "forward", "forward_hull_or_domain_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
     if (!level_forward::kindAllowsType(kind, entry->type))
@@ -381,7 +382,7 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
         rt0.DestBlend != D3D_BLEND_INV_SRC_ALPHA || rt0.BlendOp != D3D_BLEND_OP_ADD ||
         blend.AlphaToCoverageEnable)
     {
-        failRow("forward_blend_state_unsupported");
+        level_preview::unsupported(level_preview::Issue::RenderState, "forward", "forward_blend_state_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
     D3D_DEPTH_STENCIL_DESC depth;
@@ -390,7 +391,7 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
     if (!depth.DepthEnable || depth.DepthFunc != D3D_COMPARISON_LESS_EQUAL ||
         depth.DepthWriteMask != D3D_DEPTH_WRITE_MASK_ZERO)
     {
-        failRow("forward_depth_state_unsupported");
+        level_preview::unsupported(level_preview::Issue::RenderState, "forward", "forward_depth_state_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
 

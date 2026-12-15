@@ -29,7 +29,6 @@ using level_transparent::Family;
 using level_transparent::Normals;
 using level_transparent::Stream;
 using level_transparent::classify;
-using level_transparent::omitPreviewScreenPass;
 using level_transparent::validate;
 using level_transparent::validateNormals;
 using level_shadow_model::Mesh;
@@ -320,12 +319,6 @@ TEST(LevelTransparent, PreviewScreenPassPreservesStrictClassification) {
     Family f = Family::Glass;
     CHECK(!classify("stub_notransform_t", "stub_default", 0, f));
     CHECK(f == Family::Glass);
-    CHECK(omitPreviewScreenPass(true, "stub_notransform_t", "stub_default", 0));
-    CHECK(!omitPreviewScreenPass(false, "stub_notransform_t", "stub_default", 0));
-    CHECK(!omitPreviewScreenPass(true, "stub_notransform_t", "stub_default", 1));
-    CHECK(!omitPreviewScreenPass(true, "stub_notransform_t_m2", "stub_default", 0));
-    CHECK(!omitPreviewScreenPass(true, "stub_notransform_t", "stub_default_ma", 0));
-    CHECK(!omitPreviewScreenPass(true, "model_env_lq_0", "model_env_lq", 0));
 }
 
 TEST(LevelTransparent, ClassifyAllTen) {

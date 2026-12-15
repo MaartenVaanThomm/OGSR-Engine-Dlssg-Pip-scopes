@@ -16,7 +16,7 @@
 #include "../xrRender/r__dsgraph_structure.h"
 #include "../xrRenderDX10/dx10StateUtils.h"
 #include "level_live_bridge.h"
-#include "level_interactive.h"
+#include "level_preview_bridge.h"
 #include "level_model_images.h"
 
 void ParticleRenderStream(PS::CParticleEffect& effect, PAPI::Particle* particles,
@@ -188,19 +188,13 @@ inline void considerParticle(
         return;
     if (effect->GetHudMode())
     {
-        // Preview fix by GPT-6.3 Astra (Codex). HUD sprites need a
-        // different projection. Leave the effect running, omit only this
-        // draw and let visitOrdinal advance past its original list slot.
-        if (level_interactive::enabled())
-            Msg("N7PARTSKIP %u hud phase=%u ordinal=%u count=%u", Device.dwFrame,
-                static_cast<uint32_t>(phase), ordinal, count);
-        else
-            failRow("particle_hud_unsupported");
+        // visitOrdinal still consumes this slot. Never use the world projection for a HUD sprite.
+        level_preview::unsupported(level_preview::Issue::Projection, "particle", "particle_hud_unsupported", failRow);
         return;
     }
     if (effect->m_Def->m_Flags.is(PS::CPEDef::dfCulling))
     {
-        failRow("particle_cull_unsupported");
+        level_preview::unsupported(level_preview::Issue::RenderState, "particle", "particle_cull_unsupported", failRow);
         return;
     }
     if (pass == nullptr)
@@ -208,12 +202,18 @@ inline void considerParticle(
         failRow("particle_pass_missing");
         return;
     }
+    if (level_interactive::enabled() && (!pass->vs._get() || !pass->ps._get() ||
+        !pass->vs->cName.c_str() || !pass->ps->cName.c_str())) {
+        failRow("particle_shader_missing");
+        return;
+    }
     if (!passName(pass->vs._get(), "particle") ||
         !passName(pass->ps._get(), phase == level_particles::Phase::Distortion
             ? "particle_distort" : "particle") ||
         liveHullOrDomain(*pass))
     {
-        failRow("particle_shader_unsupported");
+        level_preview::unsupported(level_preview::Issue::Shader, "particle", "particle_shader_unsupported", failRow,
+            pass->vs._get() ? pass->vs->cName.c_str() : nullptr, pass->ps._get() ? pass->ps->cName.c_str() : nullptr);
         return;
     }
 
@@ -227,14 +227,18 @@ inline void considerParticle(
     }
 
     level_particles::Blend blend{};
+    if (level_interactive::enabled() && !pass->state._get()) {
+        failRow("particle_state_missing");
+        return;
+    }
     if (!blendForPhase(*pass, phase, blend))
     {
-        failRow("particle_blend_unsupported");
+        level_preview::unsupported(level_preview::Issue::RenderState, "particle", "particle_blend_unsupported", failRow);
         return;
     }
     if (!depthForParticle(*pass))
     {
-        failRow("particle_depth_unsupported");
+        level_preview::unsupported(level_preview::Issue::RenderState, "particle", "particle_depth_unsupported", failRow);
         return;
     }
     const std::shared_ptr<const level_model_surface::Image> image =

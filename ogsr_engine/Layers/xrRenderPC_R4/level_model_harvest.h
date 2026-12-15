@@ -26,7 +26,7 @@
 #include "../xrRender/SkeletonX.h"
 #include "../xrRender/xrRender_console.h"
 #include "level_model_bridge.h"
-#include "level_interactive.h"
+#include "level_preview_bridge.h"
 
 namespace level_model_harvest {
 
@@ -120,8 +120,7 @@ inline bool skipUnsupportedWorldPass(SPass* pass) {
     level_model_surface::Mode mode{};
     if (!name || !*name || classifyPass(pass, name, false, mode))
         return false;
-    Msg("N7MODELSKIP %u %.120s model_ps_unsupported", Device.dwFrame, name);
-    return true;
+    return level_preview::omit(level_preview::Issue::Shader, "model", "model_ps_unsupported", nullptr, name);
 }
 
 // Builds one binding for an accepted draw. hands marks the first-person
