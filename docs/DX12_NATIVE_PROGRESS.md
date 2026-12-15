@@ -4,7 +4,7 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N7** — [Shadow controls](DX12_NATIVE_CHECKPOINT.md#15-december-2026--n7-milestone-3) complete. Paused after M3. Receiver shadowing, filtering and effects remain open. The [lighting readiness check](DX12_NATIVE_PLAN.md#n7-lighting) remains open.
+**Next up · Phase N7** — [Shadow controls](DX12_NATIVE_CHECKPOINT.md#15-december-2026--n7-milestone-3) complete. M4 is in progress. The [effects evidence](renderer/N7_EFFECTS.md) covers receiver shadowing, forward passes and the remaining local-light work. The [lighting readiness check](DX12_NATIVE_PLAN.md#n7-lighting) remains open.
 
 [N6 passed independent Neon Medium review](DX12_NATIVE_CHECKPOINT.md#14-december-2026--n6-phase-review), including [HDR composition readiness](renderer/N6_GAMEPLAY.md#composition-evidence-for-independent-review). The reduced scene supports animated actors, first-person motion, input, HUD, text and paused menus. Full shading, PiP lens composition and removal of D3D11On12 remain open.
 
@@ -12,7 +12,7 @@
 
 ## How to read the chart
 
-Each phase has four milestones, one per checkbox. N0–N8 contain 36 milestones for one playable level. N3, N5 and N7 are partial previews. N8 requires the complete pinned profile on native D3D12. N9–N10 add eight follow-up milestones for density and rollout. Each milestone counts equally within its group. Percentages measure verified milestones. A phase closes after independent Neon Medium review and resolution of blocking findings. Effort and visual coverage vary by phase. The [original research score](DX12_PROGRESS.md) remains independent.
+Each phase has four milestones, one per checkbox. N0–N8 contain 36 milestones for one playable level. N3, N5 and N7 are partial previews. N8 requires the complete pinned profile on native D3D12. N9–N10 add eight follow-up milestones for density and rollout. Each milestone counts equally within its group. Percentages measure verified milestones. Independent review and resolution of blocking findings are required for phase closure. Claude Opus at Medium reviews N7, including rechecks. Gemini 4 Neon at Medium reviews the other phases. Effort and visual coverage vary by phase. The [original research score](DX12_PROGRESS.md) remains independent.
 
 **Post-parity HDR** · [HDR-1 and HDR-2](DX12_HDR_PROGRESS.md) track eight milestones separately. Both require gameplay and SDR visual parity and owner approval. [Architecture audit](renderer/decisions/0021-hdr-readiness.md).
 
