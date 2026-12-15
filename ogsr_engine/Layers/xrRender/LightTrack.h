@@ -1,5 +1,8 @@
 // LightTrack.h: interface for the CLightTrack class.
 //
+// N71Armed7 (Gemini 4 Hydrogen (Medium), 15 December 2026): add trace_sun
+// parameter (default true) and update_smooth_hemi wrapper so only the model
+// collector skips dynamic rqtBoth calc_sun_value while preserving frame guards.
 //////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -83,10 +86,11 @@ public:
     float get_luminocity_hemi() override { return hemi_smooth; }
     const float* get_luminocity_hemi_cube() override { return hemi_cube_smooth; }
 
-    void update(IRenderable* O);
+    void update(IRenderable* O, bool trace_sun = true);
 
     // that is for render only
-    void update_smooth(IRenderable* O = nullptr);
+    void update_smooth(IRenderable* O = nullptr, bool trace_sun = true);
+    void update_smooth_hemi(IRenderable* O) { update_smooth(O, false); }
 
     ICF float get_hemi()
     {
@@ -122,5 +126,5 @@ private:
     void prepare_lights(const Fvector& position, IRenderable* O);
 
     //	Updates only if makes a desizion that update is necessary
-    void smart_update(IRenderable* O);
+    void smart_update(IRenderable* O, bool trace_sun = true);
 };

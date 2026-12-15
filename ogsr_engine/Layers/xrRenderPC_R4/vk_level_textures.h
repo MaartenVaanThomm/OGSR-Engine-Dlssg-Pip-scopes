@@ -34,6 +34,12 @@
 // generation is unloaded on every failure path and at unload(). The API stays
 // transactional: nothing is committed before sink.begin succeeds. No D3D.
 //
+// N71Armed2 -level_model_inputs (Gemini 4 Hydrogen (Medium), 15 December 2026):
+// when modelInputs is armed (requiring staticInputs), initialise vk_model_material
+// against the ready static generation after vk_static_material::validate, and
+// release vk_model_material::unload() before vk_static_material::unload() on
+// unload() and every partial/failure path.
+//
 // Boundary: this header consumes level_reader::Level directly (shader.raw by
 // shader id), uses the engine filesystem / CInifile / Msg and the same
 // DirectXTex DDS decoder call as CRender::texture_load, and fills the portable
@@ -67,6 +73,7 @@
 #include "../../Include/level_surface.h"
 #include "../../Include/level_texture.h"
 #include "vk_static_material.h"
+#include "vk_model_material.h"
 
 namespace vk_level_textures {
 namespace detail {
@@ -524,7 +531,7 @@ inline bool buildSurfaceBindings(const level_reader::Level& level, bool foliage,
 // (no GPU verification is claimed off the native path).
 template<class Sink>
 bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& sink,
-          bool staticInputs = false) {
+          bool staticInputs = false, bool modelInputs = false) {
     static_assert(std::is_same_v<decltype(Sink::nativePath), const bool>,
         "sink must declare static constexpr bool nativePath");
     auto& cat = level_texture::instance();
@@ -534,6 +541,7 @@ bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& si
 
     const auto failLoad = [&](const char* reason, const std::string& text = std::string()) {
         sink.reset();
+        vk_model_material::unload();  // release model generation before static unload
         vk_static_material::unload(); // a failed generation never keeps a description manager
         cat = level_texture::Catalog{};
         surf = level_surface::Catalog{};
@@ -546,11 +554,14 @@ bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& si
         Msg("LEVELTEX error foliage_without_surface_pairing");
         return false;
     }
+    if (modelInputs && !staticInputs)
+        return failLoad("model_without_static");
     if (level.shaders.empty())
         return failLoad("bad_shader_table");
     if (!detail::buildMaterials(level, cat))
         return false;
     if (surface && !detail::buildSurfaceBindings(level, foliage, cat, surf)) {
+        vk_model_material::unload();
         vk_static_material::unload();
         cat = level_texture::Catalog{};
         surf = level_surface::Catalog{};
@@ -609,6 +620,21 @@ bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& si
             params.detailBumpEnabled ? 1u : 0u, params.terrainParallax ? 1u : 0u,
             params.tessellation ? 1u : 0u, live.steepParallaxActive ? 1u : 0u,
             live.pomRefine ? 1u : 0u, digestHex);
+        if (modelInputs) {
+            vk_model_material::Params modelParams;
+            modelParams.detailBumpEnabled = ps_r2_ls_flags.test(R2FLAG_DETAIL_BUMP) != FALSE;
+            modelParams.tessellation = Sink::nativePath
+                ? (ps_r2_ls_flags_ext.test(R2FLAGEXT_ENABLE_TESSELLATION) != FALSE)
+                : (RImplementation.o.dx11_enable_tessellation != 0);
+            std::string modelError;
+            if (!vk_model_material::init(level, modelParams, modelError)) {
+                vk_model_material::unload();
+                vk_static_material::unload();
+                cat = level_texture::Catalog{};
+                surf = level_surface::Catalog{};
+                return false;
+            }
+        }
     }
 
     // smp_base: fixed wrap xyz aniso min/mag/mip, driven by the console filter
@@ -745,6 +771,7 @@ bool load(const level_reader::Level& level, bool surface, bool foliage, Sink& si
 // Clears the shared level-lifetime catalogs. The Sink's backend resources are
 // owned and released by the caller, not by this engine-side adapter.
 inline void unload() {
+    vk_model_material::unload();  // release model generation before static unload
     vk_static_material::unload(); // generation lifetime ends with the level (incl. partial failure)
     auto& cat = level_texture::instance();
     if (cat.ready)

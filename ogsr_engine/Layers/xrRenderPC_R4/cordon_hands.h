@@ -54,6 +54,23 @@
 // MiMo-V2.6-Pro). Author of this adaptation: Claude Sonnet 5.5 (Anthropic,
 // claude-sonnet-5-5), 14 December 2026.
 // AI-Model: Claude Sonnet 5.5 (claude-sonnet-5-5).
+// N71Armed (Mistral Vibe, mistral-large-4-0, 15 December 2026): listItem passes
+// the real item.second.pObject root and the original item.first key into
+// acceptItem; HUD quality is chosen by root->renderable_HUD(), and
+// calcLOD(item.first) stays the hands LOD while world draws use calcLOD(ssa).
+// N71Armed2 (Gemini 4 Hydrogen (Medium), 15 December 2026): forward accepted
+// hand leaves with root, item.first, replicaRows and optional R4 SPass* to
+// cordon_model::observeHands.
+// N71Armed3 (Claude Sonnet 5.5, claude-sonnet-5-5, 15 December 2026): acceptItem
+// is the N6 acceptor again, unchanged in logic when -level_model_inputs is off:
+// the registered-hand filter (handSlot) runs first and nothing is admitted or
+// rejected by renderable_HUD() (that flag is already cleared when the hand list
+// is traversed). root and the R4 pass are only read for an accepted leaf of an
+// armed model view; the HUD quality flag comes from the insertion record
+// (cordon_model::noteHudInsert), not from the root at this point.
+// N71Armed6 (Gemini 4 Hydrogen (Medium), 15 December 2026): avoid cascading
+// LEVELHANDS error hands_view_not_open in prepare()/harvestList() when
+// cordon_model is armed and already unhealthy.
 
 #include "../../Include/level_hand_identity.h"
 #include "../../Include/vk_hands.h"
@@ -197,6 +214,8 @@ inline bool prepare()
         return false;
     if (!g.frameOpen)
     {
+        if (cordon_model::armed() && !cordon_model::healthy())
+            return false;
         fail("hands_view_not_open");
         return false;
     }
@@ -236,8 +255,11 @@ inline unsigned handSlot(dxRender_Visual* visual, unsigned& lifetime, CSkeletonX
 // One item of the real HUD traversal: `key` is the map key (the original
 // calcLOD(item.first) argument), `xform` the HUD item matrix. Returns true when
 // the item is a registered arm leaf that became one draw of the view, false for
-// every other HUD item (silently excluded) and after a failure.
-inline bool acceptItem(float key, dxRender_Visual* visual, const Fmatrix& xform)
+// every other HUD item (silently excluded) and after a failure. `root`
+// (item.second.pObject) and `r4Pass` (pass 0 of item.second.se on the matched R4
+// control) are read only for an accepted leaf while -level_model_inputs is armed.
+inline bool acceptItem(float key, dxRender_Visual* visual, const Fmatrix& xform, IRenderable* root = nullptr,
+                       SPass* r4Pass = nullptr)
 {
     if (!collecting())
         return false;
@@ -377,6 +399,16 @@ inline bool acceptItem(float key, dxRender_Visual* visual, const Fmatrix& xform)
         fail(failure);
         return false;
     }
+    if (cordon_model::armed())
+    {
+        const cordon_model_align::SkinKey modelKey{
+            candidate.object, candidate.lifetime,
+            level_rigid::modelHash(candidate.model), candidate.child, geometry->hash};
+        // Sticky model failure on a missing root or a missing insertion record;
+        // the view is then closed by cordon_rigid::failFromModel at its commit.
+        if (!cordon_model::observeHands(modelKey, root, visual, skeleton, key, replica.rows, r4Pass))
+            return false;
+    }
     return true;
 }
 
@@ -397,7 +429,7 @@ inline void insertHud(float key, float ssa, IRenderable* root, dxRender_Visual* 
 
 inline void __fastcall listItem(u32, const R_dsgraph::mapSorted_T::value_type& item)
 {
-    acceptItem(item.first, item.second.pVisual, item.second.Matrix);
+    acceptItem(item.first, item.second.pVisual, item.second.Matrix, item.second.pObject, nullptr);
 }
 
 // Vulkan route: after the dynamic CPU walk (and Render_MAIN) of the main view,
@@ -405,6 +437,11 @@ inline void __fastcall listItem(u32, const R_dsgraph::mapSorted_T::value_type& i
 // list is consumed here and never re-read as stale data. False after a failure.
 inline bool harvestList()
 {
+    if (cordon_model::armed() && !cordon_model::healthy())
+    {
+        hudList().clear();
+        return false;
+    }
     if (!prepare())
         return false;
     hudList().traverse_left_right(0, listItem);

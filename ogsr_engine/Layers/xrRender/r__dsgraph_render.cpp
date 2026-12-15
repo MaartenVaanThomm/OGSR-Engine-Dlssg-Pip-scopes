@@ -510,8 +510,20 @@ void __fastcall levelHandsItemDraw(u32 context_id, const R_dsgraph::mapSorted_T:
     if (!cordon_hands::collecting())
         return;
     dxRender_Visual* V = item.second.pVisual;
-    if (!cordon_hands::acceptItem(item.first, V, item.second.Matrix))
+    // [N71Armed3] -level_model_inputs only: pass 0 of the element the real HUD
+    // insertion stored for this item (never the world pass); without the switch
+    // the acceptor is called exactly as in N6.
+    SPass* r4Pass = nullptr;
+    if (cordon_model::armed() && item.second.se && !item.second.se->passes.empty())
+        r4Pass = item.second.se->passes[0]._get();
+    if (!cordon_hands::acceptItem(item.first, V, item.second.Matrix, item.second.pObject, r4Pass))
         return;
+    if (cordon_model::armed() && item.second.se)
+        cordon_model::attachR4HandsFlags(
+            V,
+            static_cast<int8_t>(item.second.se->flags.iPriority),
+            static_cast<int8_t>(item.second.se->flags.bStrictB2F ? 1 : 0),
+            static_cast<int8_t>(item.second.se->flags.bWmark ? 1 : 0));
 
     auto& dsgraph = RImplementation.get_context(context_id);
     dsgraph.cmd_list.set_Element(item.second.se);

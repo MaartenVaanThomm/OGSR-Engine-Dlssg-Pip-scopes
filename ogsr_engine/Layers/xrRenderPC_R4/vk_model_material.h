@@ -36,7 +36,23 @@
 // Repaired by Gemini 4 Hydrogen (Medium), 14 December 2026: qualify Quality,
 // single VisualShaderRef via dbg_* getters, reuse vk_static_material::generation().descr
 // with ready guards, bounded-token logging only.
+// N71Armed2 (Gemini 4 Hydrogen (Medium), 15 December 2026): add select(bool hud, ...)
+// overload so callers pass actual root->renderable_HUD() as r4.cpp:35.
+// N71Armed3 (Claude Sonnet 5.5, claude-sonnet-5-5, 15 December 2026): removed the
+// select(const dxRender_Visual*, ...) overload (it read the visual's IsHudVisual
+// shader flag, which is not the root flag rimp_select_sh_dynamic receives);
+// buildBinding reports the resolved mode word for the bounded failure row.
+// N71Armed4 (Gemini 4 Hydrogen (Medium), 15 December 2026): forward optional
+// ResolveDiag from resolve/buildBinding for bounded family/class diagnostics.
+// N71Armed5 (Gemini 4 Hydrogen (Medium), 15 December 2026): build immutable
+// generation-owned ClassificationTable at init() and expose thread-safe
+// read-only classifyWorldVisual() for the dynamic job.
+// N71Armed6 (Gemini 4 Hydrogen (Medium), 15 December 2026): verify allowlisted
+// $game_shaders$/r3/*.s scripts once at init() via VfsScriptSource (bounded
+// read + CRLF-normalized FNV64) and feed verified scripts to ClassificationTable
+// and Resolver.
 
+#include <cstdio>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -63,11 +79,49 @@ inline void logError(const char* reason) {
     Msg("LEVELMODELMAT error %s", reason);
 }
 
+class VfsScriptSource final : public level_model_material::ScriptSource {
+public:
+    level_model_material::ScriptReadStatus readScript(
+        const std::string& familyUnderscore, size_t maxBytes, std::string& outBytes) override {
+        outBytes.clear();
+        if (familyUnderscore.empty())
+            return level_model_material::ScriptReadStatus::Missing;
+        string_path relPath{};
+        const int written = std::snprintf(relPath, sizeof(relPath), "r3\\%s.s", familyUnderscore.c_str());
+        if (written <= 0 || static_cast<size_t>(written) >= sizeof(relPath))
+            return level_model_material::ScriptReadStatus::ReadError;
+        string_path resolvedPath{};
+        if (!FS.exist(resolvedPath, fsgame::game_shaders, relPath))
+            return level_model_material::ScriptReadStatus::Missing;
+        IReader* reader = FS.r_open(fsgame::game_shaders, relPath);
+        if (!reader)
+            return level_model_material::ScriptReadStatus::ReadError;
+        const int len = reader->length();
+        if (len <= 0) {
+            FS.r_close(reader);
+            return level_model_material::ScriptReadStatus::ReadError;
+        }
+        if (static_cast<size_t>(len) > maxBytes) {
+            FS.r_close(reader);
+            return level_model_material::ScriptReadStatus::TooLarge;
+        }
+        const char* data = static_cast<const char*>(reader->begin());
+        if (!data) {
+            FS.r_close(reader);
+            return level_model_material::ScriptReadStatus::ReadError;
+        }
+        outBytes.assign(data, static_cast<size_t>(len));
+        FS.r_close(reader);
+        return level_model_material::ScriptReadStatus::Ok;
+    }
+};
+
 } // namespace detail
 
 struct Generation {
     std::unique_ptr<CInifile> shadersLtx;      // shipped shaders.ltx, opened once per generation
-    level_model_material::Resolver resolver;    // generation-bound cache
+    level_model_material::Resolver resolver;    // generation-bound cache (main thread commit only)
+    level_model_material::ClassificationTable classification; // immutable once init() finishes
     std::vector<std::string> levelShaders;      // chunk 2 raw strings, cached once
     level_model_material::RuleFlags flags{};
     bool ready = false;
@@ -84,6 +138,7 @@ inline void unload() {
     Generation& g = generation();
     g.shadersLtx.reset();
     g.resolver.clear();
+    g.classification.clear();
     g.levelShaders.clear();
     g.ready = false;
 }
@@ -114,10 +169,28 @@ inline bool init(const level_reader::Level& level, const Params& params, std::st
     g.levelShaders.reserve(level.shaders.size());
     for (const level_reader::Shader& shader : level.shaders)
         g.levelShaders.push_back(shader.raw);
+    std::vector<std::string> sectionNames;
+    sectionNames.reserve(g.shadersLtx->sections().size());
+    for (const auto& sec : g.shadersLtx->sections()) {
+        if (sec.first.c_str() != nullptr && sec.first.c_str()[0] != '\0')
+            sectionNames.emplace_back(sec.first.c_str());
+    }
+    vk_static_material::detail::VfsIni vfsIni(*g.shadersLtx);
+    detail::VfsScriptSource vfsScripts;
+    level_model_material::VerifiedScriptMap verifiedScripts;
+    std::string classError;
+    if (!level_model_material::verifyAllowlistedScripts(vfsScripts, verifiedScripts, classError))
+        return fail(classError.empty() ? std::string("model_script_verify_failed") : classError);
+    if (!g.classification.build(vfsIni, sectionNames, verifiedScripts, classError))
+        return fail(classError.empty() ? std::string("model_classification_init_failed") : classError);
+    g.resolver.setVerifiedScripts(std::move(verifiedScripts));
     g.flags.detailBump = params.detailBumpEnabled;
     g.flags.tessellation = params.tessellation;
     g.ready = true;
-    Msg("LEVELMODELMAT ready shaders=%u", static_cast<uint32_t>(g.levelShaders.size()));
+    Msg("LEVELMODELMAT ready shaders=%u classified=%u scripts=%u",
+        static_cast<uint32_t>(g.levelShaders.size()),
+        static_cast<uint32_t>(g.classification.size()),
+        static_cast<uint32_t>(g.classification.scriptSize()));
     return true;
 }
 
@@ -141,12 +214,34 @@ inline level_model_material::VisualShaderRef refFromVisual(const dxRender_Visual
     return ref;
 }
 
+// Read-only classification of one world visual from the immutable generation
+// lookup built at init(). Safe to call from the dynamic job thread: no VFS,
+// no mutable cache, no ROS and no D3D reads.
+inline bool classifyWorldVisual(const dxRender_Visual* visual,
+                                level_model_material::SectionClassification& out,
+                                std::string& error,
+                                std::string* outFamilyLower = nullptr) {
+    if (outFamilyLower != nullptr)
+        outFamilyLower->clear();
+    const Generation& g = generation();
+    if (!g.ready) {
+        error = "model_generation_not_ready";
+        return false;
+    }
+    if (visual == nullptr) {
+        error = "model_visual_null";
+        return false;
+    }
+    return g.classification.classifyVisual(refFromVisual(visual), g.levelShaders, out, error, outFamilyLower);
+}
+
 // HQ/LQ observation-time selection: the rimp_select_sh_dynamic PHASE_NORMAL rule
-// with the visual's real HUD flag and the real squared distance passed through
-// before any early return. Fails closed on non-finite input.
-inline bool select(const dxRender_Visual* visual, float cdistSq, float radius, float parallaxRange,
+// with the root->renderable_HUD() flag read at insertion (the argument r4.cpp:35
+// receives; never the visual's IsHudVisual shader flag, never the flag at commit,
+// which is already cleared) and the real squared distance passed through before
+// any early return. Fails closed on non-finite input.
+inline bool select(bool hud, float cdistSq, float radius, float parallaxRange,
                    level_model_material::Quality& out) {
-    const bool hud = visual != nullptr && visual->IsHudVisual;
     return level_model_material::selectQualityChecked(cdistSq, radius, parallaxRange, hud, out);
 }
 
@@ -157,7 +252,12 @@ inline bool select(const dxRender_Visual* visual, float cdistSq, float radius, f
 inline bool resolve(const level_model_material::VisualShaderRef& ref,
                     level_model_material::Quality quality, bool hands,
                     const level_model_material::LiveParams& live,
-                    level_model_material::Resolved& out, std::string& error) {
+                    level_model_material::Resolved& out, std::string& error,
+                    level_model_material::ResolveDiag* diagOut = nullptr) {
+    if (diagOut != nullptr) {
+        diagOut->family.clear();
+        diagOut->scriptClass.clear();
+    }
     Generation& g = generation();
     if (!g.ready || !g.shadersLtx) {
         error = "model_generation_not_ready";
@@ -175,7 +275,7 @@ inline bool resolve(const level_model_material::VisualShaderRef& ref,
     }
     vk_static_material::detail::VfsIni vfsIni(*g.shadersLtx);
     vk_static_material::detail::VfsDescription description(*staticGen.descr);
-    if (!g.resolver.resolve(entry, quality, hands, g.flags, live, description, vfsIni, out, error)) {
+    if (!g.resolver.resolve(entry, quality, hands, g.flags, live, description, vfsIni, out, error, diagOut)) {
         detail::logError(error.c_str());
         return false;
     }
@@ -184,13 +284,14 @@ inline bool resolve(const level_model_material::VisualShaderRef& ref,
 
 inline bool resolve(const dxRender_Visual* visual, level_model_material::Quality quality, bool hands,
                     const level_model_material::LiveParams& live,
-                    level_model_material::Resolved& out, std::string& error) {
+                    level_model_material::Resolved& out, std::string& error,
+                    level_model_material::ResolveDiag* diagOut = nullptr) {
     if (visual == nullptr) {
         error = "model_visual_null";
         detail::logError(error.c_str());
         return false;
     }
-    return resolve(refFromVisual(visual), quality, hands, live, out, error);
+    return resolve(refFromVisual(visual), quality, hands, live, out, error, diagOut);
 }
 
 // Feeds the resolved inputs into vk_model_harvest::buildBinding. Returns nullptr on
@@ -200,14 +301,19 @@ inline bool resolve(const dxRender_Visual* visual, level_model_material::Quality
 inline const char* buildBinding(const dxRender_Visual* visual, level_model_material::Quality quality,
     bool hands, const level_model_material::LiveParams& live, CSkeletonX* skeleton, CROS_impl* ros,
     uint32_t replicaRows, float tessLod, const float* tessProjection,
-    level_model_surface::Binding& out) {
+    level_model_surface::Binding& out, uint32_t* modeWordOut = nullptr,
+    level_model_material::ResolveDiag* diagOut = nullptr) {
     static thread_local std::string token;
     level_model_material::Resolved resolved;
     std::string error;
-    if (!resolve(visual, quality, hands, live, resolved, error)) {
+    if (modeWordOut != nullptr)
+        *modeWordOut = 0u;
+    if (!resolve(visual, quality, hands, live, resolved, error, diagOut)) {
         token = error;
         return token.c_str();
     }
+    if (modeWordOut != nullptr)
+        *modeWordOut = static_cast<uint32_t>(resolved.mode);
     const uint32_t stages = static_cast<uint32_t>(resolved.stageNames.size());
     const char* names[6] = {};
     for (uint32_t s = 0; s < stages && s < 6u; ++s)

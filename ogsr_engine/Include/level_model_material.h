@@ -53,6 +53,18 @@
 // rejection), live-only cache refresh/validation and RuleFlags cache key;
 // shipped MODEL INI grammar (class=MODEL, r_ivector3 alpha_ref, r_u32 tessellation 0..3,
 // required strict_sorting, strict bool/integer/range parsing).
+// N71Armed4 (Gemini 4 Hydrogen (Medium), 15 December 2026): classify shader class
+// before reading class-specific keys, add strict MODELEbB (CBlender_Model_EbB)
+// path (detail_name, alpha_blend, strict_sorting, no detail/steep/tess/aref),
+// and expose ResolveDiag for pathless bounded diagnostics/receipts.
+// N71Armed5 (Gemini 4 Hydrogen (Medium), 15 December 2026): validate priority
+// triplet in MODEL/MODELEbB scripts and provide immutable ClassificationTable
+// for thread-safe world forward/deferred classification without VFS/D3D/cache.
+// N71Armed6 (Gemini 4 Hydrogen (Medium), 15 December 2026): add narrow
+// allowlist + CRLF-normalized FNV64 script verification (ResourceManager::Create
+// .s priority over INI) for models_selflight* (deffer_base_flat world-only) and
+// verified sorting(2,true) forward-excluded scripts (models_collimsight,
+// models_collimator, models_lightplanes); fail closed on changed/unknown scripts.
 
 #include <cmath>
 #include <cstddef>
@@ -61,6 +73,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "level_model_surface.h"
@@ -137,15 +150,27 @@ inline bool shaderEntryFromVisual(const VisualShaderRef& ref,
     return false;
 }
 
-// The parsed shaders.ltx section of one model blender (CBlender_deffer_model::LoadIni
-// over IBlenderXr::LoadIni). Only class B_MODEL is a deferred model candidate.
+// The parsed shaders.ltx section of one MODEL blender (CBlender_deffer_model::LoadIni
+// over IBlenderXr::LoadIni).
 struct ModelScript {
     std::string className;   // 'class'
     std::string baseName;    // 'base_name' (oT_Name: $baseN, $null or a literal)
+    int priority = 1;        // 'priority' (oPriority: 0..3; group = priority / 2)
     bool alphaChannel = false; // 'alpha_channel' (oBlend -> bAref)
     int alphaRef = 32;       // 'alpha_ref' (oAREF; < 16 with alpha_channel -> forward)
     int tessMethod = 0;      // 'tessellation' token: NO_TESS=0, TESS_PN=1, TESS_HM=2, TESS_PN+HM=3
     bool strictSorting = false; // 'strict_sorting' (oStrictSorting -> forward)
+};
+
+// The parsed shaders.ltx section of one MODELEbB blender (CBlender_Model_EbB::LoadIni
+// over IBlenderXr::LoadIni).
+struct ModelEbBScript {
+    std::string className;      // 'class' ("MODELEbB")
+    std::string baseName;       // 'base_name' (IBlenderXr::LoadIni)
+    std::string detailName;     // 'detail_name' (CBlender_Model_EbB::LoadIni, oT2_Name)
+    int priority = 1;           // 'priority' (oPriority: 0..3; group = priority / 2)
+    bool alphaBlend = false;    // 'alpha_blend' (oBlend -> forward model_env_lq)
+    bool strictSorting = false; // 'strict_sorting' (oStrictSorting -> mapSorted/mapHUDSorted)
 };
 
 // ---- shipped shaders.ltx MODEL section parsing -------------------------------------
@@ -239,24 +264,18 @@ inline bool parseU32Bounded(std::string_view text, uint32_t maxVal, int& out) {
 
 } // namespace detail
 
-// Reads exactly the keys the real CBlender_deffer_model::LoadIni reads. A missing
-// section or key is a failure with a reason, never a default.
-inline bool readModelScript(IniSource& ini, const std::string& familyLower, ModelScript& out,
-                            std::string& reason) {
-    auto need = [&](const char* key, std::string& r) {
-        if (ini.hasKey(familyLower, key))
-            return true;
-        r = std::string("script_key_missing key=") + key;
-        return false;
-    };
+// Reads and validates the shader section's 'class' key first so callers can
+// dispatch by blender class before requiring class-specific keys.
+inline bool readScriptClass(IniSource& ini, const std::string& familyLower,
+                            std::string& outClass, std::string& reason) {
     if (!ini.hasSection(familyLower)) {
         reason = "shader_section_missing";
         return false;
     }
-    ModelScript s;
-    if (!need("class", reason) || !need("base_name", reason) || !need("alpha_channel", reason) ||
-        !need("alpha_ref", reason) || !need("tessellation", reason) || !need("strict_sorting", reason))
+    if (!ini.hasKey(familyLower, "class")) {
+        reason = "script_key_missing key=class";
         return false;
+    }
     const std::string rawClass = ini.value(familyLower, "class");
     const std::string_view trimmedClass = detail::trimAscii(rawClass);
     if (trimmedClass.empty()) {
@@ -269,7 +288,36 @@ inline bool readModelScript(IniSource& ini, const std::string& familyLower, Mode
             return false;
         }
     }
-    s.className = std::string(trimmedClass);
+    outClass = std::string(trimmedClass);
+    return true;
+}
+
+// Reads exactly the keys the real CBlender_deffer_model::LoadIni reads. A missing
+// section or key is a failure with a reason, never a default.
+inline bool readModelScript(IniSource& ini, const std::string& familyLower, ModelScript& out,
+                            std::string& reason) {
+    auto need = [&](const char* key, std::string& r) {
+        if (ini.hasKey(familyLower, key))
+            return true;
+        r = std::string("script_key_missing key=") + key;
+        return false;
+    };
+    ModelScript s;
+    if (!readScriptClass(ini, familyLower, s.className, reason))
+        return false;
+    if (!need("base_name", reason) || !need("priority", reason) || !need("alpha_channel", reason) ||
+        !need("alpha_ref", reason) || !need("tessellation", reason) || !need("strict_sorting", reason))
+        return false;
+
+    int prioVal = 0;
+    int prioMin = 0;
+    int prioMax = 0;
+    if (!detail::parseIvector3(ini.value(familyLower, "priority"), prioVal, prioMin, prioMax) ||
+        prioMin < 0 || prioMax > 3 || prioMin > prioMax || prioVal < prioMin || prioVal > prioMax) {
+        reason = "script_bad_value key=priority";
+        return false;
+    }
+    s.priority = prioVal;
 
     const std::string rawBase = ini.value(familyLower, "base_name");
     const std::string_view trimmedBase = detail::trimAscii(rawBase);
@@ -300,6 +348,61 @@ inline bool readModelScript(IniSource& ini, const std::string& familyLower, Mode
 
     if (!detail::parseU32Bounded(ini.value(familyLower, "tessellation"), 3u, s.tessMethod)) {
         reason = "script_bad_value key=tessellation";
+        return false;
+    }
+    out = std::move(s);
+    return true;
+}
+
+// Reads exactly the keys the real CBlender_Model_EbB::LoadIni reads (over
+// IBlenderXr::LoadIni). A missing section or key fails closed, never a default.
+inline bool readModelEbBScript(IniSource& ini, const std::string& familyLower, ModelEbBScript& out,
+                               std::string& reason) {
+    auto need = [&](const char* key, std::string& r) {
+        if (ini.hasKey(familyLower, key))
+            return true;
+        r = std::string("script_key_missing key=") + key;
+        return false;
+    };
+    ModelEbBScript s;
+    if (!readScriptClass(ini, familyLower, s.className, reason))
+        return false;
+    if (!need("base_name", reason) || !need("priority", reason) || !need("detail_name", reason) ||
+        !need("alpha_blend", reason) || !need("strict_sorting", reason))
+        return false;
+
+    int prioVal = 0;
+    int prioMin = 0;
+    int prioMax = 0;
+    if (!detail::parseIvector3(ini.value(familyLower, "priority"), prioVal, prioMin, prioMax) ||
+        prioMin < 0 || prioMax > 3 || prioMin > prioMax || prioVal < prioMin || prioVal > prioMax) {
+        reason = "script_bad_value key=priority";
+        return false;
+    }
+    s.priority = prioVal;
+
+    const std::string rawBase = ini.value(familyLower, "base_name");
+    const std::string_view trimmedBase = detail::trimAscii(rawBase);
+    if (trimmedBase.empty()) {
+        reason = "script_bad_value key=base_name";
+        return false;
+    }
+    s.baseName = std::string(trimmedBase);
+
+    const std::string rawDetail = ini.value(familyLower, "detail_name");
+    const std::string_view trimmedDetail = detail::trimAscii(rawDetail);
+    if (trimmedDetail.empty()) {
+        reason = "script_bad_value key=detail_name";
+        return false;
+    }
+    s.detailName = std::string(trimmedDetail);
+
+    if (!detail::parseBoolStrict(ini.value(familyLower, "alpha_blend"), s.alphaBlend)) {
+        reason = "script_bad_value key=alpha_blend";
+        return false;
+    }
+    if (!detail::parseBoolStrict(ini.value(familyLower, "strict_sorting"), s.strictSorting)) {
+        reason = "script_bad_value key=strict_sorting";
         return false;
     }
     out = std::move(s);
@@ -412,12 +515,18 @@ inline std::string buildPsName(const PsInputs& in) {
 
 // ---- one resolved model material ----------------------------------------------------
 
+struct ResolveDiag {
+    std::string family;
+    std::string scriptClass;
+};
+
 struct Resolved {
     level_model_surface::Mode mode{};
     Quality quality = Quality::LQ;
     bool hands = false;              // HUD pairing (hands=true <=> Hud/HudPN)
     bool tessActive = false;        // HS+DS compiled (the PN modes only)
     std::string psName;              // exact classified PS name
+    std::string scriptClass;         // exact shader class ("MODEL" or "MODELEbB")
     std::vector<std::string> stageNames; // stageCount(mode) normalized names in slot order
     float material = 0.f;           // (m_material + 0.5f) / 4.f of the base description
     float scale = 0.f;               // m_detail_scale, DetailClassic/DetailPN only
@@ -454,12 +563,126 @@ inline bool applyAndValidateLive(level_model_surface::Mode mode, const LiveParam
     return true;
 }
 
-// Generation-bound resolver with a per-(entry,quality,hud,flags) cache: a
+// ---- allowlisted Lua .s shader scripts (ResourceManager::Create priority over INI) ----
+
+enum class ScriptReadStatus : uint8_t {
+    Missing = 0,
+    Ok = 1,
+    TooLarge = 2,
+    ReadError = 3
+};
+
+// Abstract source for reading allowlisted $game_shaders$/r3/<family>.s files at init only.
+struct ScriptSource {
+    virtual ~ScriptSource() = default;
+    virtual ScriptReadStatus readScript(const std::string& familyUnderscore, size_t maxBytes,
+                                        std::string& outBytes) = 0;
+};
+
+struct NullScriptSource final : public ScriptSource {
+    ScriptReadStatus readScript(const std::string&, size_t, std::string& outBytes) override {
+        outBytes.clear();
+        return ScriptReadStatus::Missing;
+    }
+};
+
+enum class VerifiedScriptKind : uint8_t {
+    DeferredBaseFlatWorld = 0, // normal() hard-selects deffer_base_flat, t0 base only, world-only
+    ForwardSorted2World = 1    // normal() sorting(2, true), additive forward-excluded, world-only
+};
+
+struct AllowlistedScript {
+    const char* familyUnderscore;
+    VerifiedScriptKind kind;
+    uint64_t fnv64Lf;
+};
+
+inline constexpr size_t kMaxShaderScriptBytes = 64u * 1024u;
+inline constexpr const char* kLuaScriptClass = "LUA_SCRIPT";
+
+inline const std::vector<AllowlistedScript>& allowlistedScripts() {
+    static const std::vector<AllowlistedScript> kScripts = {
+        {"models_selflight",     VerifiedScriptKind::DeferredBaseFlatWorld, 0xd5439145ffdd4765ULL},
+        {"models_selflightl",    VerifiedScriptKind::DeferredBaseFlatWorld, 0x30a8b26b56ad947cULL},
+        {"models_selflight_det", VerifiedScriptKind::DeferredBaseFlatWorld, 0x2e5f574420246aacULL},
+        {"models_collimsight",   VerifiedScriptKind::ForwardSorted2World,   0x05babf5664f5a26bULL},
+        {"models_collimator",    VerifiedScriptKind::ForwardSorted2World,   0xe3b9c30955ccfb0fULL},
+        {"models_lightplanes",   VerifiedScriptKind::ForwardSorted2World,   0x9562c34dabe44a67ULL},
+    };
+    return kScripts;
+}
+
+inline std::string normalizeScriptFamily(std::string_view family) {
+    std::string out = level_static_material::detail::lowerAscii(family);
+    for (char& c : out) {
+        if (c == '\\')
+            c = '_';
+    }
+    return out;
+}
+
+inline std::string normalizeScriptLineEndings(std::string_view raw) {
+    std::string out;
+    out.reserve(raw.size());
+    for (size_t i = 0; i < raw.size(); ++i) {
+        if (raw[i] == '\r' && i + 1 < raw.size() && raw[i + 1] == '\n')
+            continue;
+        out.push_back(raw[i]);
+    }
+    return out;
+}
+
+inline uint64_t fnv64Bytes(std::string_view data) {
+    uint64_t h = 14695981039346656037ULL;
+    for (unsigned char c : data) {
+        h ^= static_cast<uint64_t>(c);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+using VerifiedScriptMap = std::unordered_map<std::string, VerifiedScriptKind>;
+
+inline bool verifyAllowlistedScripts(ScriptSource& scripts, VerifiedScriptMap& out, std::string& reason) {
+    VerifiedScriptMap next;
+    for (const AllowlistedScript& spec : allowlistedScripts()) {
+        std::string raw;
+        const ScriptReadStatus st = scripts.readScript(spec.familyUnderscore, kMaxShaderScriptBytes, raw);
+        if (st == ScriptReadStatus::Missing)
+            continue;
+        if (st == ScriptReadStatus::TooLarge) {
+            reason = "model_script_too_large";
+            return false;
+        }
+        if (st != ScriptReadStatus::Ok || raw.empty()) {
+            reason = "model_script_read_failed";
+            return false;
+        }
+        const std::string normalized = normalizeScriptLineEndings(raw);
+        if (fnv64Bytes(normalized) != spec.fnv64Lf) {
+            reason = "model_script_fingerprint_mismatch";
+            return false;
+        }
+        next.emplace(spec.familyUnderscore, spec.kind);
+    }
+    out = std::move(next);
+    return true;
+}
+
+// Generation-bound resolver with a per-(entry,quality,hud,flags,scripted) cache: a
 // repeated visual resolves without re-reading the ini or the descriptions,
 // while live-only console values are always refreshed and validated.
 class Resolver {
 public:
-    void clear() { cache_.clear(); }
+    void clear() {
+        cache_.clear();
+        verifiedScripts_.clear();
+    }
+
+    void setVerifiedScripts(VerifiedScriptMap scripts) {
+        cache_.clear();
+        verifiedScripts_ = std::move(scripts);
+    }
 
     // Resolves one shader entry at one quality/HUD pairing. On success out is complete
     // and stageNames.size() == level_model_surface::stageCount(out.mode); on failure
@@ -469,8 +692,15 @@ public:
     // ranges level_model_surface::validateBinding enforces.
     bool resolve(const ShaderEntry& entry, Quality quality, bool hud, const RuleFlags& flags,
         const LiveParams& live, DescriptionSource& descr, IniSource& ini, Resolved& out,
-        std::string& error) {
+        std::string& error, ResolveDiag* diagOut = nullptr) {
         const std::string familyLower = level_static_material::detail::lowerAscii(entry.family);
+        const std::string familyScript = normalizeScriptFamily(familyLower);
+        const auto scriptIt = verifiedScripts_.find(familyScript);
+        const bool isVerifiedScript = (scriptIt != verifiedScripts_.end());
+        if (diagOut != nullptr) {
+            diagOut->family = familyLower;
+            diagOut->scriptClass.clear();
+        }
         std::string key = familyLower;
         key += '\x1f';
         for (const std::string& t : entry.textures) {
@@ -481,73 +711,181 @@ public:
         key += hud ? 'U' : 'W';
         key += flags.detailBump ? 'D' : 'd';
         key += flags.tessellation ? 'T' : 't';
+        if (isVerifiedScript) {
+            key += 'S';
+            key += static_cast<char>('0' + static_cast<int>(scriptIt->second));
+        } else {
+            key += 'I';
+        }
         const auto hit = cache_.find(key);
         if (hit != cache_.end()) {
             Resolved r = hit->second;
+            if (diagOut != nullptr)
+                diagOut->scriptClass = r.scriptClass;
             if (!applyAndValidateLive(r.mode, live, r, error))
                 return false;
             out = std::move(r);
             return true;
         }
 
-        ModelScript script;
-        if (!readModelScript(ini, familyLower, script, error))
+        if (isVerifiedScript) {
+            if (diagOut != nullptr)
+                diagOut->scriptClass = kLuaScriptClass;
+            if (hud) {
+                error = "model_script_hud_unsupported";
+                return false;
+            }
+            if (scriptIt->second == VerifiedScriptKind::ForwardSorted2World) {
+                error = "model_blender_forward";
+                return false;
+            }
+            // VerifiedScriptKind::DeferredBaseFlatWorld:
+            // models_selflight*.s normal() hard-selects ("deffer_model_flat","deffer_base_flat")
+            // with s_base = t_base only (no bump, no detail, no PN even if .thm has bump).
+            if (entry.textures.empty()) {
+                error = "model_texture_list_empty";
+                return false;
+            }
+            const std::string& base0Raw = entry.textures[0];
+            const std::string base0Key = listName(base0Raw);
+            const std::string psName = "deffer_base_flat";
+            level_model_surface::Mode mode{};
+            if (!level_model_surface::classify(psName, false, false, false, mode)) {
+                error = "model_ps_unsupported";
+                return false;
+            }
+            const uint32_t stages = level_model_surface::stageCount(mode);
+            if (stages != 1u) {
+                error = "model_layout_missing";
+                return false;
+            }
+            const std::string baseStage = stageName(base0Raw);
+            if (!validCatalogName(baseStage)) {
+                error = "model_stage_name stage=0";
+                return false;
+            }
+            const float m = descr.material(base0Key);
+            if (!std::isfinite(m)) {
+                error = "model_material_not_finite";
+                return false;
+            }
+            Resolved r{};
+            r.mode = mode;
+            r.quality = quality;
+            r.hands = false;
+            r.tessActive = false;
+            r.psName = psName;
+            r.scriptClass = kLuaScriptClass;
+            r.stageNames.push_back(baseStage);
+            r.material = (m + 0.5f) / 4.f;
+            if (!applyAndValidateLive(r.mode, live, r, error))
+                return false;
+            cache_.emplace(std::move(key), r);
+            out = std::move(r);
+            return true;
+        }
+
+        std::string scriptClass;
+        if (!readScriptClass(ini, familyLower, scriptClass, error))
             return false;
-        if (script.className != "MODEL") {
+        if (diagOut != nullptr)
+            diagOut->scriptClass = scriptClass;
+
+        bool scriptAref = false;
+        int scriptTessMethod = 0;
+        std::string scriptBaseName;
+        bool allowDetail = false;
+
+        if (scriptClass == "MODEL") {
+            ModelScript script;
+            if (!readModelScript(ini, familyLower, script, error))
+                return false;
+            if ((script.alphaChannel && script.alphaRef < 16) || script.strictSorting) {
+                error = "model_blender_forward";
+                return false;
+            }
+            if ((script.priority / 2) != 0) {
+                error = "model_blender_metadata_contradictory";
+                return false;
+            }
+            scriptAref = script.alphaChannel;
+            scriptTessMethod = script.tessMethod;
+            scriptBaseName = std::move(script.baseName);
+            allowDetail = true;
+        } else if (scriptClass == "MODELEbB") {
+            ModelEbBScript script;
+            if (!readModelEbBScript(ini, familyLower, script, error))
+                return false;
+            if (script.alphaBlend || script.strictSorting) {
+                error = "model_blender_forward";
+                return false;
+            }
+            if ((script.priority / 2) != 0) {
+                error = "model_blender_metadata_contradictory";
+                return false;
+            }
+            // CBlender_Model_EbB::Compile passes bAref=false, leaves C.TessMethod=0,
+            // and does not override canBeDetailed() or canUseSteepParallax().
+            scriptAref = false;
+            scriptTessMethod = 0;
+            scriptBaseName = std::move(script.baseName);
+            allowDetail = false;
+        } else {
             error = "model_blender_unsupported";
             return false;
         }
-        if ((script.alphaChannel && script.alphaRef < 16) || script.strictSorting) {
-            error = "model_blender_forward";
-            return false;
-        }
+
         if (entry.textures.empty()) {
             error = "model_texture_list_empty";
             return false;
         }
 
-        // uber_deffer always uses L_textures[0] for s_base/bump, while
-        // Blender_Recorder checks GetDetailTexture(L_textures[0]) first and
-        // then resolves oT_Name ($baseN or literal) for detail/usage.
+        // uber_deffer always uses L_textures[0] for s_base/bump. For MODEL
+        // (canBeDetailed() == true), Blender_Recorder checks
+        // GetDetailTexture(L_textures[0]) first and then resolves oT_Name ($baseN
+        // or literal) for detail/usage; MODELEbB does not override canBeDetailed(),
+        // so detail is always disabled regardless of base_name or detail_name.
         const std::string& base0Raw = entry.textures[0];
         const std::string base0Key = listName(base0Raw);
-        std::string baseRaw;
-        const int baseIdx = parseBaseIndex(script.baseName);
-        if (baseIdx >= 0) {
-            if (static_cast<size_t>(baseIdx) >= entry.textures.size()) {
-                error = "model_base_index_range";
-                return false;
-            }
-            baseRaw = entry.textures[static_cast<size_t>(baseIdx)];
-        } else {
-            baseRaw = script.baseName;
-        }
-        const std::string baseKey = listName(baseRaw);
-
         const std::string bumpRaw = descr.bumpName(base0Key);
         const bool bump = !bumpRaw.empty() && bumpRaw != "#";
 
         bool detailDiffuse = false;
         bool detailBump = false;
         std::string detailRaw;
-        std::string detail0Raw;
-        if (!descr.detailTexture(base0Key, detail0Raw) || detail0Raw.empty() ||
-            !descr.detailTexture(baseKey, detailRaw) || detailRaw.empty()) {
-            detailDiffuse = false;
-            detailBump = false;
-        } else {
-            descr.usage(baseKey, detailDiffuse, detailBump);
-            if (!flags.detailBump) {
-                detailDiffuse = detailDiffuse || detailBump;
+        if (allowDetail) {
+            std::string baseRaw;
+            const int baseIdx = parseBaseIndex(scriptBaseName);
+            if (baseIdx >= 0) {
+                if (static_cast<size_t>(baseIdx) >= entry.textures.size()) {
+                    error = "model_base_index_range";
+                    return false;
+                }
+                baseRaw = entry.textures[static_cast<size_t>(baseIdx)];
+            } else {
+                baseRaw = scriptBaseName;
+            }
+            const std::string baseKey = listName(baseRaw);
+
+            std::string detail0Raw;
+            if (!descr.detailTexture(base0Key, detail0Raw) || detail0Raw.empty() ||
+                !descr.detailTexture(baseKey, detailRaw) || detailRaw.empty()) {
+                detailDiffuse = false;
                 detailBump = false;
+            } else {
+                descr.usage(baseKey, detailDiffuse, detailBump);
+                if (!flags.detailBump) {
+                    detailDiffuse = detailDiffuse || detailBump;
+                    detailBump = false;
+                }
             }
         }
         std::string detailBumpRaw;
         const bool hasDetailBump = detailBump && !(detailBumpRaw = descr.bumpName(detailRaw)).empty() &&
             detailBumpRaw != "#";
 
-        // CBlender_deffer_model does not override canUseSteepParallax(), so
-        // Blender_Recorder.cpp:113 leaves bUseSteepParallax = false.
+        // Neither CBlender_deffer_model nor CBlender_Model_EbB overrides
+        // canUseSteepParallax(), so Blender_Recorder.cpp:113 leaves bUseSteepParallax = false.
         constexpr bool steep = false;
         // uber_deffer detects lmap on the parsed (lower-cased, stripped) list entry.
         const std::string tex2 = entry.textures.size() >= 3 ? listName(entry.textures[2]) : std::string();
@@ -556,19 +894,19 @@ public:
 
         PsInputs in{};
         in.hud = hud;
-        in.aref = script.alphaChannel;
+        in.aref = scriptAref;
         in.bump = bump;
         in.hq = hq;
         in.steep = steep;
         in.detailDiffuse = detailDiffuse;
         in.detailBump = detailBump;
         in.hasDetailBump = hasDetailBump;
-        in.tessMethod = script.tessMethod;
+        in.tessMethod = scriptTessMethod;
         in.lmap = lmap;
         in.tessellationEnabled = flags.tessellation;
         const std::string psName = buildPsName(in);
 
-        const bool tessActive = flags.tessellation && bump && hq && script.tessMethod != 0;
+        const bool tessActive = flags.tessellation && bump && hq && scriptTessMethod != 0;
         level_model_surface::Mode mode{};
         if (!level_model_surface::classify(psName, hud, tessActive, tessActive, mode)) {
             error = "model_ps_unsupported";
@@ -587,6 +925,7 @@ public:
         r.hands = hud;
         r.tessActive = tessActive;
         r.psName = psName;
+        r.scriptClass = std::move(scriptClass);
         r.stageNames.reserve(stages);
         for (uint32_t s = 0; s < stages; ++s) {
             std::string raw;
@@ -630,6 +969,186 @@ public:
 
 private:
     std::map<std::string, Resolved> cache_;
+    VerifiedScriptMap verifiedScripts_;
+};
+
+// ---- immutable generation-owned world render-path classification ------------------
+
+enum class RenderPath : uint8_t {
+    Deferred = 0,          // priority group 0 (0..1), strict_sorting=false, deferred blender
+    ForwardStrictPrio1 = 1 // priority group 1 (2..3), strict_sorting=true, forward blender
+};
+
+struct SectionClassification {
+    std::string family;      // lower-case section name
+    std::string scriptClass; // "MODEL" or "MODELEbB"
+    RenderPath path = RenderPath::Deferred;
+    int priority = 1;
+    int priorityGroup = 0;   // priority / 2
+    bool strictSorting = false;
+    bool forward = false;
+};
+
+// Classifies one MODEL or MODELEbB section from real INI keys. Only positively
+// verified deferred (group 0, !strict, !forward) or positively verified
+// non-deferred (group 1, strict, forward) succeed; anything unknown, malformed
+// or contradictory fails closed.
+inline bool classifySection(IniSource& ini, const std::string& familyLower,
+                            SectionClassification& out, std::string& reason) {
+    std::string cls;
+    if (!readScriptClass(ini, familyLower, cls, reason))
+        return false;
+    if (cls != "MODEL" && cls != "MODELEbB") {
+        reason = "model_blender_unsupported";
+        return false;
+    }
+
+    int prio = 1;
+    bool strict = false;
+    bool blenderForward = false;
+    if (cls == "MODEL") {
+        ModelScript s;
+        if (!readModelScript(ini, familyLower, s, reason))
+            return false;
+        prio = s.priority;
+        strict = s.strictSorting;
+        blenderForward = (s.alphaChannel && s.alphaRef < 16) || s.strictSorting;
+    } else {
+        ModelEbBScript s;
+        if (!readModelEbBScript(ini, familyLower, s, reason))
+            return false;
+        prio = s.priority;
+        strict = s.strictSorting;
+        blenderForward = s.alphaBlend;
+    }
+
+    const int prioGroup = prio / 2;
+    RenderPath path{};
+    if (prioGroup == 0 && !strict && !blenderForward) {
+        path = RenderPath::Deferred;
+    } else if (prioGroup == 1 && strict && blenderForward) {
+        path = RenderPath::ForwardStrictPrio1;
+    } else {
+        reason = "model_blender_metadata_contradictory";
+        return false;
+    }
+
+    out.family = familyLower;
+    out.scriptClass = std::move(cls);
+    out.path = path;
+    out.priority = prio;
+    out.priorityGroup = prioGroup;
+    out.strictSorting = strict;
+    out.forward = blenderForward;
+    return true;
+}
+
+// Immutable per-generation lookup built once at model init and queried
+// read-only from the dynamic job without VFS, mutable cache, ROS or D3D.
+class ClassificationTable {
+public:
+    void clear() {
+        entries_.clear();
+        scriptEntries_.clear();
+    }
+
+    bool build(IniSource& ini, const std::vector<std::string>& sections, std::string& reason) {
+        NullScriptSource noScripts;
+        return build(ini, sections, noScripts, reason);
+    }
+
+    bool build(IniSource& ini, const std::vector<std::string>& sections,
+               ScriptSource& scripts, std::string& reason) {
+        VerifiedScriptMap verified;
+        if (!verifyAllowlistedScripts(scripts, verified, reason))
+            return false;
+        return build(ini, sections, verified, reason);
+    }
+
+    bool build(IniSource& ini, const std::vector<std::string>& sections,
+               const VerifiedScriptMap& verifiedScripts, std::string& reason) {
+        std::unordered_map<std::string, SectionClassification> next;
+        for (const std::string& rawSec : sections) {
+            const std::string secLower = level_static_material::detail::lowerAscii(rawSec);
+            if (secLower.empty() || !ini.hasSection(secLower)) {
+                reason = "shader_section_missing";
+                return false;
+            }
+            if (!ini.hasKey(secLower, "class"))
+                continue;
+            std::string cls;
+            if (!readScriptClass(ini, secLower, cls, reason))
+                return false;
+            if (cls != "MODEL" && cls != "MODELEbB")
+                continue;
+            if (next.find(secLower) != next.end()) {
+                reason = "model_duplicate_shader_section";
+                return false;
+            }
+            SectionClassification sc;
+            if (!classifySection(ini, secLower, sc, reason))
+                return false;
+            next.emplace(secLower, std::move(sc));
+        }
+
+        std::unordered_map<std::string, SectionClassification> nextScripts;
+        for (const auto& kv : verifiedScripts) {
+            SectionClassification sc;
+            sc.family = kv.first;
+            sc.scriptClass = kLuaScriptClass;
+            if (kv.second == VerifiedScriptKind::DeferredBaseFlatWorld) {
+                sc.path = RenderPath::Deferred;
+                sc.priority = 1;
+                sc.priorityGroup = 0;
+                sc.strictSorting = false;
+                sc.forward = false;
+            } else {
+                sc.path = RenderPath::ForwardStrictPrio1;
+                sc.priority = 2;
+                sc.priorityGroup = 1;
+                sc.strictSorting = true;
+                sc.forward = true;
+            }
+            nextScripts.emplace(kv.first, std::move(sc));
+        }
+
+        entries_ = std::move(next);
+        scriptEntries_ = std::move(nextScripts);
+        return true;
+    }
+
+    bool classifyVisual(const VisualShaderRef& ref, const std::vector<std::string>& levelShaders,
+                        SectionClassification& out, std::string& reason,
+                        std::string* outFamilyLower = nullptr) const {
+        ShaderEntry entry;
+        if (!shaderEntryFromVisual(ref, levelShaders, entry, reason))
+            return false;
+        const std::string famLower = level_static_material::detail::lowerAscii(entry.family);
+        if (outFamilyLower != nullptr)
+            *outFamilyLower = famLower;
+        // ResourceManager::Create prioritizes Lua .s scripts (with '\' -> '_') over INI.
+        const auto scriptIt = scriptEntries_.find(normalizeScriptFamily(famLower));
+        if (scriptIt != scriptEntries_.end()) {
+            out = scriptIt->second;
+            return true;
+        }
+        const auto it = entries_.find(famLower);
+        if (it == entries_.end()) {
+            reason = "model_shader_classification_missing";
+            return false;
+        }
+        out = it->second;
+        return true;
+    }
+
+    size_t size() const { return entries_.size(); }
+    size_t scriptSize() const { return scriptEntries_.size(); }
+    const std::unordered_map<std::string, SectionClassification>& entries() const { return entries_; }
+    const std::unordered_map<std::string, SectionClassification>& scriptEntries() const { return scriptEntries_; }
+
+private:
+    std::unordered_map<std::string, SectionClassification> entries_;
+    std::unordered_map<std::string, SectionClassification> scriptEntries_;
 };
 
 } // namespace level_model_material

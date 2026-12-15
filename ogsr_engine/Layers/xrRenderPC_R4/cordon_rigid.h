@@ -80,6 +80,21 @@
 // log LEVELSTATIC and sampled-only LEVELGBMAT/LEVELGBGLOSS/LEVELGBLEAF/LEVELGBDETAIL/LEVELGBPOM
 // after vk_lighting_bridge::logAccepted in commit() (no boot/preplay GB logs).
 // AI-Model: Claude Sonnet 5.5 (claude-sonnet-5-5); Gemini 4 Hydrogen (Medium).
+// N71Armed (Mistral Vibe, mistral-large-4-0, 15 December 2026): dist_sqr carried
+// straight from r__dsgraph_build.cpp into rigid::observe then skin::observe.
+// N71Armed2 (Gemini 4 Hydrogen (Medium), 15 December 2026): wire cordon_model
+// lifecycle, keyed per-view candidate capture, synchronous commit after join,
+// boot-view exclusion and sampled-only DX12 weather/model logging.
+// N71Armed3 (Claude Sonnet 5.5, claude-sonnet-5-5, 15 December 2026): with
+// -level_model_inputs every failed or abandoned view closes the lighting half
+// (including a view that the matched R4 render site opened after this producer
+// had already failed), the model half drops its pointers and committed view, and
+// the run stops in order (disconnect before quit); without the switch nothing
+// of that runs.
+// N71Armed5 (Gemini 4 Hydrogen (Medium), 15 December 2026): when armed, exclude
+// verified forward world rigid/skin skeleton leaves before N6 collector
+// consideration/history/counters/keyed candidates, and log per-dev excluded
+// counts/digest in order.
 
 #include "../../Include/level_object_lifetime.h"
 #include "../../Include/level_rigid.h"
@@ -179,7 +194,11 @@ inline void fail(const char* token)
     }
     if (vk_lighting_bridge::armed())
         vk_lighting_bridge::cancel(); // [N7 M1] a failed view closes the lighting half too
+    if (cordon_model::armed())
+        cordon_model::cancel();
     Msg("LEVELIVE error %s", token ? token : "unknown");
+    if (cordon_model::armed())
+        cordon_model::requestStop(); // [N71Armed3] orderly disconnect, then quit
 }
 
 // N6.2: the skin half failed on its own (a harvest or commit token, already
@@ -200,6 +219,13 @@ inline void failFromSkin()
         cordon_hands::g.prepared = false;
         cordon_hands::g.committed = cordon_hands::Committed{};
     }
+    if (vk_lighting_bridge::armed())
+        vk_lighting_bridge::cancel();
+    if (cordon_model::armed())
+    {
+        cordon_model::cancel();
+        cordon_model::requestStop(); // [N71Armed3]
+    }
 }
 
 // N6.3: the hands half failed on its own (a harvest or commit token, already
@@ -219,6 +245,41 @@ inline void failFromHands()
         cordon_skin::g.frameOpen = false;
         cordon_skin::g.committed = cordon_skin::Committed{};
     }
+    if (vk_lighting_bridge::armed())
+        vk_lighting_bridge::cancel();
+    if (cordon_model::armed())
+    {
+        cordon_model::cancel();
+        cordon_model::requestStop(); // [N71Armed3]
+    }
+}
+
+// N71Armed2: the model/weather half failed on its own (already logged by
+// cordon_model::fail). Closes rigid, skin, hands and lighting silently.
+inline void failFromModel()
+{
+    if (g.failed)
+        return;
+    g.failed = true;
+    g.collector.cancel();
+    g.frameOpen = false;
+    g.committed = Committed{};
+    if (cordon_skin::armed())
+    {
+        cordon_skin::g.collector.cancel();
+        cordon_skin::g.frameOpen = false;
+        cordon_skin::g.committed = cordon_skin::Committed{};
+    }
+    if (cordon_hands::armed())
+    {
+        cordon_hands::g.collector.cancel();
+        cordon_hands::g.frameOpen = false;
+        cordon_hands::g.prepared = false;
+        cordon_hands::g.committed = cordon_hands::Committed{};
+    }
+    if (vk_lighting_bridge::armed())
+        vk_lighting_bridge::cancel();
+    cordon_model::requestStop(); // [N71Armed3] (no-op unless armed; already requested by the model failure)
 }
 
 // Level replacement: one monotonic generation, no wrap, no continuity across it.
@@ -247,6 +308,9 @@ inline void onLevelLoad()
     if (cordon_hands::armed() && cordon_hands::g.failed)
         failFromHands();
     vk_lighting_bridge::onLevelLoad(); // [N7 M1] no lighting continuity across levels
+    cordon_model::onLevelLoad();
+    if (cordon_model::armed() && cordon_model::g.failed)
+        failFromModel();
 }
 
 inline void onLevelUnload()
@@ -261,6 +325,7 @@ inline void onLevelUnload()
     cordon_skin::onLevelUnload(); // [N6.2]
     cordon_hands::onLevelUnload(); // [N6.3]
     vk_lighting_bridge::onLevelUnload(); // [N7 M1]
+    cordon_model::onLevelUnload();
 }
 
 // Render-time gate of the matched control, main thread only. The reference
@@ -325,6 +390,11 @@ inline bool beginFrame(uint32_t dev, int play)
         failFromHands();
         return false;
     }
+    if (cordon_model::armed() && !cordon_model::beginFrame(g.generation, dev, play))
+    {
+        failFromModel();
+        return false;
+    }
     return true;
 }
 
@@ -338,6 +408,8 @@ public:
         if (enable && beginFrame(Device.dwFrame, currentPlay()))
         {
             collecting = true;
+            if (cordon_model::armed())
+                cordon_model::collecting = true;
             on_ = true;
         }
     }
@@ -348,7 +420,10 @@ public:
     void end()
     {
         if (on_)
+        {
             collecting = false;
+            cordon_model::collecting = false;
+        }
         on_ = false;
     }
 
@@ -359,8 +434,9 @@ private:
 inline bool skipVisualType(u32 type) { return type == MT_PARTICLE_EFFECT || type == MT_PARTICLE_GROUP; }
 
 // One immediate-context dynamic leaf, classified by the actual visual type and
-// render mode. Reads CPU replicas only.
-inline void observe(IRenderable* root, dxRender_Visual* visual, const Fmatrix& xform, float ssa)
+// render mode. Reads CPU replicas only. `dist_sqr` is carried straight from
+// r__dsgraph_build.cpp for model quality selection.
+inline void observe(IRenderable* root, dxRender_Visual* visual, const Fmatrix& xform, float ssa, float dist_sqr)
 {
     if (!collecting || !visual || g.failed || !g.collector.open())
         return;
@@ -384,6 +460,24 @@ inline void observe(IRenderable* root, dxRender_Visual* visual, const Fmatrix& x
         g.collector.consider(candidate);
         return;
     }
+    if (cordon_model::armed())
+    {
+        const bool isRigid = skeleton->rigidSingle();
+        const CObject* obj = root ? smart_cast<CObject*>(root) : nullptr;
+        const uint32_t objId = obj ? obj->ID() : 0u;
+        const uint32_t objLife = obj ? levelObjectLifetime(obj) : 0u;
+        const shared_str dbgName = visual->getDebugName();
+        const uint64_t modHash = level_rigid::modelHash(dbgName.c_str());
+        const uint32_t childIdx = skeleton->rigidChild();
+        bool skipForward = false;
+        if (!cordon_model::classifyWorldLeaf(root, visual, isRigid, objId, objLife, modHash, childIdx, skipForward))
+        {
+            failFromModel();
+            return;
+        }
+        if (skipForward)
+            return;
+    }
     if (!skeleton->rigidSingle())
     {
         candidate.kind = vk_rigid::Kind::Multi;
@@ -391,7 +485,7 @@ inline void observe(IRenderable* root, dxRender_Visual* visual, const Fmatrix& x
         // [N6.2] Every multi-bone candidate of the view is also a skin draw.
         if (cordon_skin::armed())
         {
-            cordon_skin::observe(root, visual, skeleton, xform, ssa);
+            cordon_skin::observe(root, visual, skeleton, xform, ssa, dist_sqr);
             if (cordon_skin::g.failed)
                 failFromSkin();
         }
@@ -510,6 +604,18 @@ inline void observe(IRenderable* root, dxRender_Visual* visual, const Fmatrix& x
     candidate.child = skeleton->rigidChild();
     candidate.bone = bone;
     g.collector.consider(candidate); // copies everything it keeps
+    if (const char* failure = g.collector.failure())
+    {
+        fail(failure);
+        return;
+    }
+    if (cordon_model::armed())
+    {
+        const cordon_model_align::RigidKey key{
+            candidate.object, candidate.lifetime,
+            level_rigid::modelHash(candidate.model), candidate.child, candidate.bone, candidate.meshHash};
+        cordon_model::observeRigid(key, root, visual, skeleton, ssa, dist_sqr, candidate.vbRows);
+    }
 }
 
 enum class Commit { None, Ok, Failed };
@@ -520,8 +626,24 @@ enum class Commit { None, Ok, Failed };
 inline Commit commit()
 {
     if (!g.frameOpen)
+    {
+        // [N71Armed3] A producer that failed earlier in this frame closed its
+        // view, but the matched R4 render site opens the lighting view after the
+        // dynamic job joined, i.e. after that failure: nothing else would ever
+        // close it and the next frame would report duplicate_light_view on top of
+        // the real error. Armed lighting only; nothing is published.
+        if (vk_lighting_bridge::armed())
+            vk_lighting_bridge::cancel();
+        if (cordon_model::armed())
+            cordon_model::cancel();
         return Commit::None;
+    }
     g.frameOpen = false;
+    if (cordon_model::armed() && cordon_model::g.failed)
+    {
+        failFromModel();
+        return Commit::Failed;
+    }
     level_rigid::Stream stream;
     vk_rigid::Counters counters{};
     const uint32_t dev = g.collector.dev();
@@ -582,6 +704,26 @@ inline Commit commit()
         }
         lightingAccepted = true;
     }
+    if (cordon_model::armed())
+    {
+        if (!lightingAccepted)
+        {
+            // Select() guarantees -level_light_inputs under -level_model_inputs.
+            cordon_model::fail("model_requires_light_inputs");
+            failFromModel();
+            return Commit::Failed;
+        }
+        if (vk_lighting_bridge::state().bootView)
+        {
+            cordon_model::discardBootView();
+        }
+        else if (!cordon_model::commit(dev, g.generation, g.framePlay, sampled,
+                     stream, cordon_skin::g.committed.stream, cordon_hands::g.committed.stream, control()))
+        {
+            failFromModel();
+            return Commit::Failed;
+        }
+    }
     g.committed.valid = true;
     g.committed.dev = dev;
     g.committed.counters = counters;
@@ -637,6 +779,10 @@ inline Commit commit()
                 }
             }
         }
+        if (lightingAccepted && cordon_model::armed())
+            cordon_model::logExcluded(dev, g.generation);
+        if (lightingAccepted && cordon_model::armed() && sampled)
+            cordon_model::logSample(dev, g.generation);
     }
     else if (lightingAccepted)
     {

@@ -1,8 +1,12 @@
 #include "mini_test.h"
+#include "test_env.h"
 
 #include "../ogsr_engine/Include/level_model_material.h"
 
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <map>
 #include <string>
@@ -16,8 +20,13 @@
 // live-only cache refresh/validation, RuleFlags cache key, and shipped MODEL INI
 // grammar (class=MODEL, r_ivector3 alpha_ref, r_u32 tessellation 0..3, required
 // strict_sorting, strict bool/integer/range validation).
-// Synthetic shaders.ltx sections and a synthetic texture description manager stand
-// in for the shipped files; every one of the 9 level_model_surface::classify variants
+// N71Armed4 (Gemini 4 Hydrogen (Medium), 15 December 2026): class-first dispatch
+// and strict MODELEbB coverage (opaque/forward, invalid/missing keys, MODEL vs
+// MODELEbB detail/tess/base_name/role/stage policy, ResolveDiag).
+// N71Armed5/N71Armed6: script verification, allowlist, CRLF/LF FNV64,
+// models_selflight* deffer_base_flat override with bump, models_collimsight/
+// collimators/lightplanes forward-excluded, changed/missing/oversized negatives,
+// cache clearing, portable LEVEL_MODEL_SHADER_DIR and --root shipped .s check.
 // is resolved end to end, plus HQ/LQ selection, HUD rain exclusion, HS/DS (PN)
 // stage selection, the scalar words, the generation cache and every fail-closed
 // path. No D3D/device/game state.
@@ -51,10 +60,21 @@ public:
         auto& s = data[family];
         s["class"] = "MODEL";
         s["base_name"] = "$base0";
+        s["priority"] = "1, 0, 3";
         s["alpha_channel"] = alpha ? "true" : "false";
         s["alpha_ref"] = "32, 0, 255";
         s["tessellation"] = tess;
         s["strict_sorting"] = "false";
+    }
+    void ebbSection(const std::string& family, bool alphaBlend = false, bool strict = false,
+                    const char* baseName = "$base0", const char* detailName = "sky\\sky_cube_weapons") {
+        auto& s = data[family];
+        s["class"] = "MODELEbB";
+        s["base_name"] = baseName;
+        s["detail_name"] = detailName;
+        s["priority"] = (alphaBlend && strict) ? "2, 0, 3" : "1, 0, 3";
+        s["alpha_blend"] = alphaBlend ? "true" : "false";
+        s["strict_sorting"] = strict ? "true" : "false";
     }
 };
 
@@ -291,7 +311,7 @@ TEST(ModelMaterial, FailClosedPaths) {
     {
         MapIni other;
         other.modelSection("deffer_other");
-        other.data["deffer_other"]["class"] = "MODELEbB";
+        other.data["deffer_other"]["class"] = "TREE";
         CHECK(!r.resolve(entry("deffer_other", "props\\box"), Quality::HQ, false, flagsAll(), liveOk(), d, other, out, err));
         CHECK(err == "model_blender_unsupported");
     }
@@ -661,6 +681,572 @@ TEST(ModelMaterial, ShippedIniGrammarValidation) {
         CHECK(!readModelScript(ini, "deffer_a", s, err));
         CHECK(err == "script_bad_value key=alpha_ref");
     }
+}
+
+TEST(ModelMaterial, ModelEbBOpaqueForwardAndPolicy) {
+    MapIni ini;
+    ini.ebbSection("models\\weapons");
+    ini.ebbSection("models\\antigas_glass", false, false, "act\\act_glass_universal", "sky\\sky_5_cube");
+    ini.ebbSection("models\\window", true, true);
+    ini.ebbSection("models\\ebb_strict", false, true);
+    ini.modelSection("models\\model", "1", false);
+
+    MapDescr d;
+    typicalDescr(d);
+    d.bump["wpn\\ak74"] = "wpn\\ak74_bump";
+    d.materialWord["wpn\\ak74"] = 2.0f;
+    d.bump["hud\\hands"] = "hud\\hands_bump";
+    d.materialWord["hud\\hands"] = 1.0f;
+    d.materialWord["props\\box"] = 1.0f;
+
+    Resolver r;
+    Resolved out;
+    ResolveDiag diag;
+    std::string err;
+
+    // Class-first dispatch: MODELEbB without MODEL keys succeeds; MODEL without alpha_channel still fails.
+    CHECK(r.resolve(entry("models\\weapons", "props\\box"), Quality::HQ, false, flagsAll(), liveOk(), d, ini, out, err, &diag));
+    CHECK(out.mode == Mode::Flat);
+    CHECK(out.psName == "deffer_base_flat");
+    CHECK(out.scriptClass == "MODELEbB");
+    CHECK(out.stageNames.size() == 1 && out.stageNames[0] == "props\\box");
+    CHECK(diag.family == "models\\weapons");
+    CHECK(diag.scriptClass == "MODELEbB");
+
+    {
+        MapIni badModel;
+        badModel.modelSection("models\\bad_model");
+        badModel.data["models\\bad_model"].erase("alpha_channel");
+        CHECK(!r.resolve(entry("models\\bad_model", "props\\box"), Quality::HQ, false, flagsAll(), liveOk(), d, badModel, out, err, &diag));
+        CHECK(err == "script_key_missing key=alpha_channel");
+        CHECK(diag.family == "models\\bad_model");
+        CHECK(diag.scriptClass == "MODEL");
+    }
+
+    // Bump + LQ -> Bump (2 stages: Base, Bump).
+    CHECK(r.resolve(entry("models\\weapons", "wpn\\ak74"), Quality::LQ, false, flagsAll(), liveOk(), d, ini, out, err));
+    CHECK(out.mode == Mode::Bump);
+    CHECK(out.psName == "deffer_base_bump");
+    CHECK(out.stageNames.size() == 2);
+    CHECK(out.stageNames[0] == "wpn\\ak74");
+    CHECK(out.stageNames[1] == "wpn\\ak74_bump");
+
+    // Bump + HQ -> Classic (3 stages: Base, Bump, BumpX), even when detail + tessellation are enabled!
+    // Compare directly against MODEL on the same typicalDescr: MODEL becomes DetailPN, MODELEbB stays Classic.
+    CHECK(r.resolve(entry("models\\weapons", "actors\\stalker\\body"), Quality::HQ, false, flagsAll(), liveOk(), d, ini, out, err));
+    CHECK(out.mode == Mode::Classic);
+    CHECK(out.psName == "deffer_base_bump-hq");
+    CHECK(!out.tessActive);
+    CHECK(out.stageNames.size() == 3);
+    CHECK(out.stageNames[0] == "actors\\stalker\\body");
+    CHECK(out.stageNames[1] == "actors\\stalker\\body_bump");
+    CHECK(out.stageNames[2] == "actors\\stalker\\body_bump#");
+    CHECK_NEAR(out.parallax, 0.1f, 1e-6);
+    CHECK(out.scale == 0.f);
+
+    CHECK(r.resolve(entry("models\\model", "actors\\stalker\\body"), Quality::HQ, false, flagsAll(), liveOk(), d, ini, out, err));
+    CHECK(out.mode == Mode::DetailPN);
+    CHECK(out.scriptClass == "MODEL");
+    CHECK(out.tessActive);
+    CHECK(out.stageNames.size() == 5);
+
+    // Literal base_name (like models\antigas_glass) does not override L_textures[0] or enable detail.
+    CHECK(r.resolve(entry("models\\antigas_glass", "actors\\stalker\\body"), Quality::HQ, false, flagsAll(), liveOk(), d, ini, out, err));
+    CHECK(out.mode == Mode::Classic);
+    CHECK(out.stageNames.size() == 3);
+    CHECK(out.stageNames[0] == "actors\\stalker\\body");
+
+    // HUD + HQ + bump -> Hud (2 stages, rain t2 excluded, never HudPN).
+    CHECK(r.resolve(entry("models\\weapons", "hud\\hands"), Quality::HQ, true, flagsAll(), liveOk(), d, ini, out, err));
+    CHECK(out.mode == Mode::Hud);
+    CHECK(out.psName == "deffer_base_hud_bump-hq");
+    CHECK(out.hands);
+    CHECK(!out.tessActive);
+    CHECK(out.stageNames.size() == 2);
+
+    // HUD without bump or at LQ fails closed.
+    CHECK(!r.resolve(entry("models\\weapons", "props\\box"), Quality::HQ, true, flagsAll(), liveOk(), d, ini, out, err));
+    CHECK(err == "model_ps_unsupported");
+    CHECK(!r.resolve(entry("models\\weapons", "hud\\hands"), Quality::LQ, true, flagsAll(), liveOk(), d, ini, out, err));
+    CHECK(err == "model_ps_unsupported");
+
+    // lmap third texture fails closed.
+    CHECK(!r.resolve(entry("models\\weapons", "wpn\\ak74,null,lmap#1_1"), Quality::HQ, false, flagsAll(), liveOk(), d, ini, out, err));
+    CHECK(err == "model_ps_unsupported");
+
+    // Forward MODELEbB (alpha_blend=true or strict_sorting=true) fails closed with model_blender_forward and populates diag.
+    CHECK(!r.resolve(entry("models\\window", "wpn\\ak74"), Quality::HQ, false, flagsAll(), liveOk(), d, ini, out, err, &diag));
+    CHECK(err == "model_blender_forward");
+    CHECK(diag.family == "models\\window");
+    CHECK(diag.scriptClass == "MODELEbB");
+
+    CHECK(!r.resolve(entry("models\\ebb_strict", "wpn\\ak74"), Quality::HQ, false, flagsAll(), liveOk(), d, ini, out, err, &diag));
+    CHECK(err == "model_blender_forward");
+    CHECK(diag.scriptClass == "MODELEbB");
+
+    // Missing/invalid MODELEbB keys fail closed.
+    for (const char* reqKey : {"base_name", "priority", "detail_name", "alpha_blend", "strict_sorting"}) {
+        MapIni missing;
+        missing.ebbSection("models\\bad_ebb");
+        missing.data["models\\bad_ebb"].erase(reqKey);
+        ModelEbBScript s;
+        CHECK(!readModelEbBScript(missing, "models\\bad_ebb", s, err));
+        CHECK(err == std::string("script_key_missing key=") + reqKey);
+    }
+    {
+        MapIni bad;
+        bad.ebbSection("models\\bad_ebb");
+        bad.data["models\\bad_ebb"]["detail_name"] = "   ";
+        ModelEbBScript s;
+        CHECK(!readModelEbBScript(bad, "models\\bad_ebb", s, err));
+        CHECK(err == "script_bad_value key=detail_name");
+
+        bad.data["models\\bad_ebb"]["detail_name"] = "sky\\sky_5_cube";
+        bad.data["models\\bad_ebb"]["alpha_blend"] = "maybe";
+        CHECK(!readModelEbBScript(bad, "models\\bad_ebb", s, err));
+        CHECK(err == "script_bad_value key=alpha_blend");
+    }
+}
+
+TEST(ModelMaterial, PriorityAndClassificationTable) {
+    std::string err;
+
+    // Priority triplet validation on MODEL and MODELEbB.
+    for (const char* badPrio : {
+        "", "1", "1, 0", "1, 0, 3, 0", "1, , 3", "1, 0, 3x",
+        "-1, 0, 3", "1, -1, 3", "1, 0, 4", "1, 2, 1", "0, 1, 3", "3, 0, 2"
+    }) {
+        MapIni ini;
+        ini.modelSection("models\\bad_p");
+        ini.data["models\\bad_p"]["priority"] = badPrio;
+        ModelScript ms;
+        CHECK(!readModelScript(ini, "models\\bad_p", ms, err));
+        CHECK(err == "script_bad_value key=priority");
+
+        ini.ebbSection("models\\bad_pe");
+        ini.data["models\\bad_pe"]["priority"] = badPrio;
+        ModelEbBScript es;
+        CHECK(!readModelEbBScript(ini, "models\\bad_pe", es, err));
+        CHECK(err == "script_bad_value key=priority");
+    }
+
+    // Positive + contradictory classification cases.
+    {
+        MapIni ini;
+        ini.modelSection("models\\def_m");
+        ini.modelSection("models\\fwd_m");
+        ini.data["models\\fwd_m"]["priority"] = "2, 0, 3";
+        ini.data["models\\fwd_m"]["strict_sorting"] = "true";
+        ini.data["models\\fwd_m"]["alpha_channel"] = "true";
+        ini.data["models\\fwd_m"]["alpha_ref"] = "4, 0, 255";
+
+        ini.ebbSection("models\\def_e");
+        ini.ebbSection("models\\fwd_e", true, true);
+
+        ini.data["particles\\add"]["class"] = "PARTICLE";
+
+        ClassificationTable table;
+        std::vector<std::string> secs = {
+            "models\\def_m", "models\\fwd_m", "models\\def_e", "models\\fwd_e", "particles\\add"
+        };
+        CHECK(table.build(ini, secs, err));
+        CHECK(table.size() == 4u);
+
+        const std::vector<std::string> levelShaders = {
+            "",
+            "models\\def_m/props\\box",
+            "models\\fwd_m/props\\box",
+            "models\\def_e/props\\box",
+            "models\\fwd_e/props\\box",
+            "particles\\add/fx\\p"
+        };
+
+        SectionClassification sc{};
+        std::string fam;
+        CHECK(table.classifyVisual(VisualShaderRef{1u, "", ""}, levelShaders, sc, err, &fam));
+        CHECK(sc.path == RenderPath::Deferred && sc.scriptClass == "MODEL" && fam == "models\\def_m");
+        CHECK(table.classifyVisual(VisualShaderRef{2u, "", ""}, levelShaders, sc, err, &fam));
+        CHECK(sc.path == RenderPath::ForwardStrictPrio1 && sc.priorityGroup == 1 && sc.strictSorting);
+        CHECK(table.classifyVisual(VisualShaderRef{3u, "", ""}, levelShaders, sc, err, &fam));
+        CHECK(sc.path == RenderPath::Deferred && sc.scriptClass == "MODELEbB");
+        CHECK(table.classifyVisual(VisualShaderRef{4u, "", ""}, levelShaders, sc, err, &fam));
+        CHECK(sc.path == RenderPath::ForwardStrictPrio1 && sc.scriptClass == "MODELEbB");
+
+        // OGF_TEXTURE name pair overrides shaderId (even if shaderId points to deferred!).
+        CHECK(table.classifyVisual(VisualShaderRef{1u, "models\\fwd_m", "props\\box"}, levelShaders, sc, err, &fam));
+        CHECK(sc.path == RenderPath::ForwardStrictPrio1 && fam == "models\\fwd_m");
+
+        // Incomplete OGF_TEXTURE pair fails closed even with valid shaderId.
+        CHECK(!table.classifyVisual(VisualShaderRef{1u, "models\\def_m", ""}, levelShaders, sc, err));
+        CHECK(err == "model_texture_list_empty");
+
+        // Non-MODEL/MODELEbB or unknown family fails closed.
+        CHECK(!table.classifyVisual(VisualShaderRef{5u, "", ""}, levelShaders, sc, err));
+        CHECK(err == "model_shader_classification_missing");
+        CHECK(!table.classifyVisual(VisualShaderRef{0u, "models\\unknown", "props\\box"}, levelShaders, sc, err));
+        CHECK(err == "model_shader_classification_missing");
+    }
+
+    // Contradictory metadata fails closed.
+    {
+        MapIni bad;
+        bad.modelSection("models\\c1");
+        bad.data["models\\c1"]["strict_sorting"] = "true"; // priority is still 1, 0, 3
+        SectionClassification sc{};
+        CHECK(!classifySection(bad, "models\\c1", sc, err));
+        CHECK(err == "model_blender_metadata_contradictory");
+
+        bad.modelSection("models\\c2", "0", true);
+        bad.data["models\\c2"]["alpha_ref"] = "4, 0, 255"; // forward by alpha_ref, but priority=1 & !strict
+        CHECK(!classifySection(bad, "models\\c2", sc, err));
+        CHECK(err == "model_blender_metadata_contradictory");
+
+        bad.modelSection("models\\c3");
+        bad.data["models\\c3"]["priority"] = "2, 0, 3"; // priority group 1 without strict_sorting
+        CHECK(!classifySection(bad, "models\\c3", sc, err));
+        CHECK(err == "model_blender_metadata_contradictory");
+
+        bad.ebbSection("models\\c4", true, false);
+        bad.data["models\\c4"]["priority"] = "2, 0, 3"; // alpha_blend without strict_sorting
+        CHECK(!classifySection(bad, "models\\c4", sc, err));
+        CHECK(err == "model_blender_metadata_contradictory");
+
+        bad.ebbSection("models\\c5", false, true);
+        bad.data["models\\c5"]["priority"] = "2, 0, 3"; // strict_sorting without alpha_blend
+        CHECK(!classifySection(bad, "models\\c5", sc, err));
+        CHECK(err == "model_blender_metadata_contradictory");
+
+        // Duplicate normalized section name rejected.
+        ClassificationTable dup;
+        CHECK(!dup.build(bad, {"models\\c1", "MODELS\\C1"}, err));
+    }
+
+    // Verify actual shipped shaders.ltx (40 sections: 29 MODEL, 11 MODELEbB, 20 forward across both)
+    // when opt-in LEVEL_MODEL_SHADER_DIR is set.
+    std::string shaderDirStr;
+#ifdef _MSC_VER
+    char* env = nullptr;
+    size_t envLen = 0;
+    if (_dupenv_s(&env, &envLen, "LEVEL_MODEL_SHADER_DIR") == 0 && env) {
+        shaderDirStr = env;
+        std::free(env);
+    }
+#else
+    if (const char* env = std::getenv("LEVEL_MODEL_SHADER_DIR"))
+        shaderDirStr = env;
+#endif
+    if (!shaderDirStr.empty()) {
+        const std::filesystem::path shippedPath = std::filesystem::path(shaderDirStr) / "shaders.ltx";
+        if (std::filesystem::exists(shippedPath)) {
+            std::ifstream in(shippedPath);
+            CHECK(in.good());
+            MapIni shipped;
+            std::vector<std::string> sections;
+            std::string curSec;
+            std::string line;
+            while (std::getline(in, line)) {
+                if (!line.empty() && line.back() == '\r')
+                    line.pop_back();
+                const size_t scPos = line.find(';');
+                if (scPos != std::string::npos)
+                    line.erase(scPos);
+                const std::string_view tv = detail::trimAscii(line);
+                if (tv.empty())
+                    continue;
+                if (tv.front() == '[' && tv.back() == ']' && tv.size() >= 2) {
+                    curSec = level_static_material::detail::lowerAscii(tv.substr(1, tv.size() - 2));
+                    shipped.data[curSec];
+                    sections.push_back(curSec);
+                } else if (!curSec.empty()) {
+                    const size_t eq = tv.find('=');
+                    if (eq != std::string_view::npos) {
+                        const std::string key = level_static_material::detail::lowerAscii(detail::trimAscii(tv.substr(0, eq)));
+                        const std::string val(detail::trimAscii(tv.substr(eq + 1)));
+                        shipped.data[curSec][key] = val;
+                    }
+                }
+            }
+            ClassificationTable table;
+            CHECK(table.build(shipped, sections, err));
+            CHECK(table.size() == 40u);
+            size_t modelCount = 0;
+            size_t ebbCount = 0;
+            size_t forwardCount = 0;
+            for (const auto& kv : table.entries()) {
+                if (kv.second.scriptClass == "MODEL")
+                    ++modelCount;
+                else if (kv.second.scriptClass == "MODELEbB")
+                    ++ebbCount;
+                if (kv.second.path == RenderPath::ForwardStrictPrio1)
+                    ++forwardCount;
+            }
+            CHECK(modelCount == 29u);
+            CHECK(ebbCount == 11u);
+            CHECK(forwardCount == 20u);
+
+            const std::vector<std::string> dummyShaders = {"", "models\\lightplanes/fx\\light", "models\\window/fx\\win", "models\\model/props\\box", "models\\weapons/wpn\\ak74"};
+            SectionClassification sc{};
+            CHECK(table.classifyVisual(VisualShaderRef{1u, "", ""}, dummyShaders, sc, err));
+            CHECK(sc.path == RenderPath::ForwardStrictPrio1 && sc.scriptClass == "MODEL");
+            CHECK(table.classifyVisual(VisualShaderRef{2u, "", ""}, dummyShaders, sc, err));
+            CHECK(sc.path == RenderPath::ForwardStrictPrio1 && sc.scriptClass == "MODELEbB");
+            CHECK(table.classifyVisual(VisualShaderRef{3u, "", ""}, dummyShaders, sc, err));
+            CHECK(sc.path == RenderPath::Deferred && sc.scriptClass == "MODEL");
+            CHECK(table.classifyVisual(VisualShaderRef{4u, "", ""}, dummyShaders, sc, err));
+            CHECK(sc.path == RenderPath::Deferred && sc.scriptClass == "MODELEbB");
+        }
+    }
+}
+
+class MapScriptSource final : public ScriptSource {
+public:
+    std::map<std::string, std::string> files;
+    std::map<std::string, ScriptReadStatus> forcedStatus;
+
+    ScriptReadStatus readScript(const std::string& familyUnderscore, size_t maxBytes,
+                                std::string& outBytes) override {
+        outBytes.clear();
+        const auto stIt = forcedStatus.find(familyUnderscore);
+        if (stIt != forcedStatus.end())
+            return stIt->second;
+        const auto it = files.find(familyUnderscore);
+        if (it == files.end())
+            return ScriptReadStatus::Missing;
+        if (it->second.size() > maxBytes)
+            return ScriptReadStatus::TooLarge;
+        outBytes = it->second;
+        return ScriptReadStatus::Ok;
+    }
+};
+
+std::string toCrlf(std::string_view lf) {
+    std::string out;
+    out.reserve(lf.size() + 32);
+    for (char c : lf) {
+        if (c == '\n')
+            out.push_back('\r');
+        out.push_back(c);
+    }
+    return out;
+}
+
+const char* kSelflightLf =
+    "function normal\t\t(shader, t_base, t_second, t_detail)\n"
+    "\tshader:begin\t(\"deffer_model_flat\",\"deffer_base_flat\")\n"
+    "\t\t\t: fog\t\t(false)\n"
+    "\t\t\t: emissive \t(true)\n"
+    "\tshader:dx10texture\t(\"s_base\",\tt_base)\n"
+    "\tshader:dx10sampler\t(\"smp_base\")\n"
+    "\tshader:dx10stencil\t( true, cmp_func.always, 255 , 127, stencil_op.keep, stencil_op.replace, stencil_op.keep)\n"
+    "\tshader:dx10stencil_ref\t(1)\n"
+    "end\n"
+    "\n"
+    "function l_special\t(shader, t_base, t_second, t_detail)\n"
+    "\tshader:begin\t(\"deffer_model_flat\", \"accum_lamp\")\n"
+    "\t\t\t: zb \t\t(true,false)\n"
+    "\t\t\t: fog\t\t(false)\n"
+    "\t\t\t: emissive \t(true)\n"
+    "\tshader:dx10texture\t(\"s_base\",\tt_base)\n"
+    "\tshader:dx10sampler\t(\"smp_base\")\n"
+    "end\n";
+
+const char* kCollimsightLf =
+    "function normal(shader, t_base, t_second, t_detail)\n"
+    "\tshader:begin(\"model_def_lplanes\", \"models_collimsight\")\n"
+    "      : fog    \t\t(false)\n"
+    "      : zb     \t\t(true,false)\n"
+    "      : blend   \t(true,blend.srcalpha,blend.one)\n"
+    "      : aref    \t(true,0)\n"
+    "      : sorting\t\t(2, true)\n"
+    "\tshader:dx10texture(\"s_base\", t_base)\n"
+    "\tshader:dx10sampler(\"smp_base\")\n"
+    "end\n";
+
+const char* kCollimatorLf =
+    "function normal\t\t(shader, t_base, t_second, t_detail)\n"
+    "  shader:begin  \t(\"model_def_lplanes\",\"base_lplanes\")\n"
+    "      : fog    \t\t(false)\n"
+    "      : zb     \t\t(true,false)\n"
+    "      : blend   \t(true,blend.srcalpha,blend.one)\n"
+    "      : aref    \t(true,0)\n"
+    "      : sorting\t\t(2, true)\n"
+    "\tshader:dx10texture\t(\"s_base\",\tt_base)\n"
+    "\tshader:dx10sampler\t(\"smp_base\")\n"
+    "end\n";
+
+TEST(LevelModelMaterial, ScriptPriorityOverridesBumpAndExcludesSorted2) {
+    MapIni ini;
+    // INI says models\selflight is MODEL (which with bump .thm would produce Bump/mode=4).
+    ini.modelSection("models_selflight");
+    ini.modelSection("models\\selflight");
+    MapDescr descr;
+    descr.bump["prop\\lamp"] = "prop\\lamp_bump";
+    descr.bump["detail\\det"] = "detail\\det_bump";
+    descr.materialWord["prop\\lamp"] = 2.0f;
+    descr.scaleWord["prop\\lamp"] = 2.0f;
+    descr.detail["prop\\lamp"] = "detail\\det";
+    descr.usageMap["prop\\lamp"] = {true, true};
+
+    MapScriptSource scripts;
+    scripts.files["models_selflight"] = toCrlf(kSelflightLf); // CRLF normalized to LF
+    scripts.files["models_collimsight"] = kCollimsightLf;     // script-only
+    scripts.files["models_collimator"] = toCrlf(kCollimatorLf);
+
+    VerifiedScriptMap verified;
+    std::string err;
+    CHECK(verifyAllowlistedScripts(scripts, verified, err));
+    CHECK(verified.size() == 3u);
+
+    ClassificationTable table;
+    CHECK(table.build(ini, {"models_selflight"}, verified, err));
+    CHECK(table.scriptSize() == 3u);
+
+    const std::vector<std::string> levelShaders = {
+        "",
+        "models\\selflight/prop\\lamp",
+        "models\\collimsight/wpn\\collim",
+        "models_collimator/wpn\\collim2",
+        "models_unknown/prop\\x"
+    };
+    SectionClassification sc{};
+    CHECK(table.classifyVisual(VisualShaderRef{1u, "", ""}, levelShaders, sc, err));
+    CHECK(sc.path == RenderPath::Deferred && sc.scriptClass == kLuaScriptClass);
+    CHECK(table.classifyVisual(VisualShaderRef{2u, "", ""}, levelShaders, sc, err));
+    CHECK(sc.path == RenderPath::ForwardStrictPrio1 && sc.scriptClass == kLuaScriptClass);
+    CHECK(table.classifyVisual(VisualShaderRef{3u, "", ""}, levelShaders, sc, err));
+    CHECK(sc.path == RenderPath::ForwardStrictPrio1 && sc.scriptClass == kLuaScriptClass);
+    CHECK(!table.classifyVisual(VisualShaderRef{4u, "", ""}, levelShaders, sc, err));
+    CHECK(err == "model_shader_classification_missing");
+
+    // Resolver: first resolve without verified scripts -> INI + bump/detail .thm gives Mode::DetailClassic.
+    Resolver r;
+    RuleFlags flags{true, true};
+    LiveParams live{0.02f, 0.5f};
+    Resolved out;
+    ResolveDiag diag;
+    const ShaderEntry selfEntry = {"models\\selflight", {"prop\\lamp"}};
+    CHECK(r.resolve(selfEntry, Quality::HQ, false, flags, live, descr, ini, out, err, &diag));
+    CHECK(out.mode == Mode::DetailClassic);
+    CHECK(diag.scriptClass == "MODEL");
+
+    // Installing verified scripts clears cache and prioritizes .s over INI:
+    // both HQ and LQ world hard-select deffer_base_flat t0 only, real material, no bump/detail/PN.
+    r.setVerifiedScripts(verified);
+    for (Quality q : {Quality::HQ, Quality::LQ}) {
+        CHECK(r.resolve(selfEntry, q, false, flags, live, descr, ini, out, err, &diag));
+        CHECK(out.mode == Mode::Flat);
+        CHECK(out.psName == "deffer_base_flat");
+        CHECK(out.scriptClass == kLuaScriptClass);
+        CHECK(!out.tessActive);
+        CHECK(out.stageNames.size() == 1u);
+        CHECK(out.stageNames[0] == "prop\\lamp");
+        CHECK(std::fabs(out.material - (2.0f + 0.5f) / 4.f) < 1e-6f);
+        CHECK(diag.scriptClass == kLuaScriptClass);
+    }
+
+    // HUD is rejected for world-only scripts.
+    CHECK(!r.resolve(selfEntry, Quality::HQ, true, flags, live, descr, ini, out, err, &diag));
+    CHECK(err == "model_script_hud_unsupported");
+
+    // Script-only forward sorted2 rejects in Resolver.
+    const ShaderEntry collimEntry = {"models_collimsight", {"wpn\\collim"}};
+    CHECK(!r.resolve(collimEntry, Quality::HQ, false, flags, live, descr, ini, out, err, &diag));
+    CHECK(err == "model_blender_forward");
+}
+
+TEST(LevelModelMaterial, ScriptNegativesFailClosed) {
+    MapIni ini;
+    ini.modelSection("models_selflight");
+    std::string err;
+    VerifiedScriptMap verified;
+
+    // 1. Changed script content -> fail closed (no fallback to INI).
+    {
+        MapScriptSource bad;
+        bad.files["models_selflight"] = std::string(kSelflightLf) + "-- modified\n";
+        CHECK(!verifyAllowlistedScripts(bad, verified, err));
+        CHECK(err == "model_script_fingerprint_mismatch");
+
+        ClassificationTable table;
+        CHECK(!table.build(ini, {"models_selflight"}, bad, err));
+        CHECK(err == "model_script_fingerprint_mismatch");
+    }
+
+    // 2. Oversized script -> fail closed.
+    {
+        MapScriptSource big;
+        big.forcedStatus["models_collimsight"] = ScriptReadStatus::TooLarge;
+        CHECK(!verifyAllowlistedScripts(big, verified, err));
+        CHECK(err == "model_script_too_large");
+    }
+
+    // 3. Read error -> fail closed.
+    {
+        MapScriptSource rerr;
+        rerr.forcedStatus["models_collimsight"] = ScriptReadStatus::ReadError;
+        CHECK(!verifyAllowlistedScripts(rerr, verified, err));
+        CHECK(err == "model_script_read_failed");
+    }
+
+    // 4. Missing script -> no assumption by family (script-only fails closed; INI-backed uses INI).
+    {
+        MapScriptSource empty;
+        CHECK(verifyAllowlistedScripts(empty, verified, err));
+        CHECK(verified.empty());
+
+        ClassificationTable table;
+        CHECK(table.build(ini, {"models_selflight"}, verified, err));
+        SectionClassification sc{};
+        const std::vector<std::string> shaders = {"", "models_collimsight/wpn\\c"};
+        CHECK(!table.classifyVisual(VisualShaderRef{1u, "", ""}, shaders, sc, err));
+        CHECK(err == "model_shader_classification_missing");
+    }
+}
+
+TEST(LevelModelMaterial, PinnedShippedScriptsViaRoot) {
+    const std::filesystem::path r3Dir =
+        std::filesystem::path(g_repoRoot) / "Game" / "Resources_SoC_1.0006" / "gamedata" / "shaders" / "r3";
+    if (!std::filesystem::exists(r3Dir / "models_selflight.s"))
+        return; // private staged engine excludes Game resource shaders
+
+    class DiskScriptSource final : public ScriptSource {
+    public:
+        explicit DiskScriptSource(std::filesystem::path dir) : dir_(std::move(dir)) {}
+        ScriptReadStatus readScript(const std::string& familyUnderscore, size_t maxBytes,
+                                    std::string& outBytes) override {
+            outBytes.clear();
+            const std::filesystem::path p = dir_ / (familyUnderscore + ".s");
+            if (!std::filesystem::exists(p))
+                return ScriptReadStatus::Missing;
+            std::ifstream in(p, std::ios::binary | std::ios::ate);
+            if (!in.good())
+                return ScriptReadStatus::ReadError;
+            const std::streamsize sz = in.tellg();
+            if (sz <= 0)
+                return ScriptReadStatus::ReadError;
+            if (static_cast<size_t>(sz) > maxBytes)
+                return ScriptReadStatus::TooLarge;
+            in.seekg(0);
+            outBytes.resize(static_cast<size_t>(sz));
+            if (!in.read(outBytes.data(), sz))
+                return ScriptReadStatus::ReadError;
+            return ScriptReadStatus::Ok;
+        }
+    private:
+        std::filesystem::path dir_;
+    };
+
+    DiskScriptSource disk(r3Dir);
+    VerifiedScriptMap verified;
+    std::string err;
+    CHECK(verifyAllowlistedScripts(disk, verified, err));
+    CHECK(verified.size() == 6u);
+    CHECK(verified["models_selflight"] == VerifiedScriptKind::DeferredBaseFlatWorld);
+    CHECK(verified["models_selflightl"] == VerifiedScriptKind::DeferredBaseFlatWorld);
+    CHECK(verified["models_selflight_det"] == VerifiedScriptKind::DeferredBaseFlatWorld);
+    CHECK(verified["models_collimsight"] == VerifiedScriptKind::ForwardSorted2World);
+    CHECK(verified["models_collimator"] == VerifiedScriptKind::ForwardSorted2World);
+    CHECK(verified["models_lightplanes"] == VerifiedScriptKind::ForwardSorted2World);
 }
 
 } // namespace

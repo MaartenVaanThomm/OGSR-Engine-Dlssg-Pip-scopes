@@ -231,7 +231,13 @@ void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_V
     if (cordon_rigid::collecting)
     {
         if (context_id == CHW::IMM_CTX_ID && phase == CRender::PHASE_NORMAL)
-            cordon_rigid::observe(root, pVisual, xform, SSA);
+        {
+            cordon_rigid::observe(root, pVisual, xform, SSA, dist_sqr);
+            // [N71Armed3] -level_model_inputs: the HUD flag of the root as read
+            // here, where rimp_select_sh_dynamic reads it below (the flag is
+            // cleared again before any hand list is traversed). No-op otherwise.
+            cordon_model::noteHudInsert(root, pVisual, dist_sqr);
+        }
         if (vk_game::live)
         {
             // [N6.3] -level_hands (Vulkan route): the HUD root of the main view stops
@@ -258,6 +264,16 @@ void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_V
 
     // Select shader
     ShaderElement* sh = RImplementation.rimp_select_sh_dynamic(pVisual, dist_sqr, root ? root->renderable_HUD() : false, phase);
+    if (cordon_rigid::collecting && context_id == CHW::IMM_CTX_ID && phase == CRender::PHASE_NORMAL &&
+        cordon_rigid::control() && cordon_model::armed() &&
+        !(root && (root->renderable_HUD() || root->renderable_Invisible())))
+    {
+        SPass* r4Pass = (sh && !sh->passes.empty()) ? sh->passes[0]._get() : nullptr;
+        const int8_t r4Prio = sh ? static_cast<int8_t>(sh->flags.iPriority) : -1;
+        const int8_t r4Strict = sh ? static_cast<int8_t>(sh->flags.bStrictB2F ? 1 : 0) : -1;
+        const int8_t r4Wmark = sh ? static_cast<int8_t>(sh->flags.bWmark ? 1 : 0) : -1;
+        cordon_model::attachR4WorldPass(root, pVisual, r4Pass, r4Prio, r4Strict, r4Wmark);
+    }
     if (nullptr == sh)
         return;
     if (!pmask[sh->flags.iPriority / 2])

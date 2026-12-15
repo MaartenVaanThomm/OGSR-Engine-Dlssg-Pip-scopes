@@ -254,8 +254,8 @@ bool loadR4Surface(IReader& levelStream)
         return false;
     }
     const bool loaded = foliage
-        ? vk_level_textures::load(level, true, true, sink, vk_startup::options.staticInputs)
-        : vk_level_textures::load(level, true, false, sink, vk_startup::options.staticInputs);
+        ? vk_level_textures::load(level, true, true, sink, vk_startup::options.staticInputs, vk_startup::options.modelInputs)
+        : vk_level_textures::load(level, true, false, sink, vk_startup::options.staticInputs, vk_startup::options.modelInputs);
     if (!loaded || !sink.complete())
     {
         r4surface::reset();
@@ -780,6 +780,11 @@ void CRender::level_Load(IReader* fs)
                     return;
                 }
             }
+            if (vk_startup::options.modelInputs && !vk_model_material::ready())
+            {
+                failStaticGate("model_material_not_ready");
+                liveRefOk = false;
+            }
             if (liveRefOk && !registerLiveReference(*this, worldFamilies))
             {
                 Msg("! R4SURF live registration failed");
@@ -1019,10 +1024,10 @@ void CRender::level_Unload()
         cordon_rigid::onLevelUnload(); // [N6.1] drop history, mesh cache and any open view
         cordon_live::scene = {};
     }
-    if (r4Surface || vk_startup::options.staticInputs)
+    if (r4Surface || vk_startup::options.staticInputs || vk_startup::options.modelInputs)
     {
         level_catalog::instance().clear();
-        vk_level_textures::unload(); // also unloads the static material generation
+        vk_level_textures::unload(); // unloads model material before static material generation
     }
     r4_static_material_oracle::oracleUnload(); // N7 M1: drop the separate real catalog
     g_staticGateFailed = false;

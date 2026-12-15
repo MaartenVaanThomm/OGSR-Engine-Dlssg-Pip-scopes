@@ -1,5 +1,8 @@
 // LightTrack.cpp: implementation of the CROS_impl class.
 //
+// N71Armed7 (Gemini 4 Hydrogen (Medium), 15 December 2026): thread trace_sun
+// through update_smooth -> smart_update -> update so update_smooth_hemi skips
+// calc_sun_value (rqtBoth) without altering any existing caller or game policy.
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
@@ -173,7 +176,7 @@ inline void CROS_impl::accum_hemi(float* hemi_cube, const Fvector3& dir, const f
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CROS_impl::update(IRenderable* O)
+void CROS_impl::update(IRenderable* O, bool trace_sun)
 {
     ZoneScoped;
 
@@ -226,7 +229,8 @@ void CROS_impl::update(IRenderable* O)
     }
 
     const bool bFirstTime = (0 == result_count);
-    calc_sun_value(position, _object);
+    if (trace_sun)
+        calc_sun_value(position, _object);
     calc_sky_hemi_value(position, _object);
 
     prepare_lights(position, O);
@@ -337,7 +341,7 @@ constexpr s32 s_iUTPosChangedMax = 6;
 constexpr s32 s_iUTIdleMin = 1000;
 constexpr s32 s_iUTIdleMax = 2000;
 
-void CROS_impl::smart_update(IRenderable* O)
+void CROS_impl::smart_update(IRenderable* O, bool trace_sun)
 {
     if (!O || !O->renderable.visual)
         return;
@@ -355,7 +359,7 @@ void CROS_impl::smart_update(IRenderable* O)
 
     if (ticks_to_update <= 0)
     {
-        update(O);
+        update(O, trace_sun);
         last_position = position;
 
         if (result_count < lt_hemisamples)
@@ -371,7 +375,7 @@ void CROS_impl::smart_update(IRenderable* O)
         {
             sky_rays_uptodate = 0;
 
-            update(O);
+            update(O, trace_sun);
             last_position = position;
 
             if (result_count < lt_hemisamples)
@@ -386,14 +390,14 @@ void CROS_impl::smart_update(IRenderable* O)
 extern float ps_r2_lt_smooth;
 
 // hemi & sun: update and smooth
-void CROS_impl::update_smooth(IRenderable* O)
+void CROS_impl::update_smooth(IRenderable* O, bool trace_sun)
 {
     u32 expected_frame = dwFrameSmooth.load();
 
     if (!dwFrameSmooth.compare_exchange_strong(expected_frame, Device.dwFrame) || expected_frame == Device.dwFrame)
         return;
 
-    smart_update(O);
+    smart_update(O, trace_sun);
 
     float l_f = Device.fTimeDelta * ps_r2_lt_smooth;
     clamp(l_f, 0.f, 1.f);

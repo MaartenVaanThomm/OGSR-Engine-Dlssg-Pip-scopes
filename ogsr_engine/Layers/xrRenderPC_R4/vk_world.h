@@ -401,8 +401,8 @@ public:
         {
             vk_world_texture::Sink sink(resident);
             const bool loaded = foliage
-                ? vk_level_textures::load(level, true, true, sink, vk_startup::options.staticInputs)
-                : vk_level_textures::load(level, true, false, sink, vk_startup::options.staticInputs);
+                ? vk_level_textures::load(level, true, true, sink, vk_startup::options.staticInputs, vk_startup::options.modelInputs)
+                : vk_level_textures::load(level, true, false, sink, vk_startup::options.staticInputs, vk_startup::options.modelInputs);
             if (!loaded || !sink.complete())
             {
                 vk_level_textures::unload();
@@ -414,7 +414,7 @@ public:
         else if (vk_startup::options.textures)
         {
             vk_world_texture::Sink sink(resident);
-            if (!vk_level_textures::load(level, false, false, sink, vk_startup::options.staticInputs) || !sink.complete())
+            if (!vk_level_textures::load(level, false, false, sink, vk_startup::options.staticInputs, vk_startup::options.modelInputs) || !sink.complete())
             {
                 vk_level_textures::unload();
                 clearLoadedCatalog();
@@ -427,6 +427,13 @@ public:
             vk_level_textures::unload();
             clearLoadedCatalog();
             cordon_live::failStatic("missing_catalog");
+            return false;
+        }
+        if (vk_startup::options.modelInputs && !vk_model_material::ready())
+        {
+            vk_level_textures::unload();
+            clearLoadedCatalog();
+            cordon_model::fail("model_material_not_ready");
             return false;
         }
         if (surface)

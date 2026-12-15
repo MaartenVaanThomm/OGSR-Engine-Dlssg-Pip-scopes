@@ -52,6 +52,7 @@
 #include "../xrRender/SkeletonX.h"
 #include "../xrRender/r__dsgraph_structure.h" // calcLOD
 #include "r4_rigid_issue.h"
+#include "cordon_model.h"
 
 #include <cstring>
 #include <memory>
@@ -303,7 +304,9 @@ inline const vk_skin::Geometry* geometryFor(const CSkeletonX::SSkinReplica& repl
 // malformed draw reports a specific token instead of only failing
 // level_skin::validate later. `xform` is the object world matrix r_dsgraph
 // inserted: skinning keeps the object world and applies the palette itself.
-inline void observe(IRenderable* root, dxRender_Visual* visual, CSkeletonX* skeleton, const Fmatrix& xform, float ssa)
+// N71Armed / N71Armed2: `dist_sqr` is carried straight from r__dsgraph_build.cpp
+// via cordon_rigid::observe and forwarded to cordon_model::observeSkin.
+inline void observe(IRenderable* root, dxRender_Visual* visual, CSkeletonX* skeleton, const Fmatrix& xform, float ssa, float dist_sqr)
 {
     if (!healthy() || !g.collector.open())
         return;
@@ -424,7 +427,17 @@ inline void observe(IRenderable* root, dxRender_Visual* visual, CSkeletonX* skel
     candidate.geometry = geometry;
     g.collector.consider(candidate); // copies everything it keeps
     if (const char* failure = g.collector.failure())
+    {
         fail(failure);
+        return;
+    }
+    if (cordon_model::armed())
+    {
+        const cordon_model_align::SkinKey key{
+            candidate.object, candidate.lifetime,
+            level_rigid::modelHash(candidate.model), candidate.child, geometry->hash};
+        cordon_model::observeSkin(key, root, visual, skeleton, ssa, dist_sqr, replica.rows);
+    }
 }
 
 enum class Commit { None, Ok, Failed };
