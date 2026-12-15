@@ -459,3 +459,25 @@ Repeated grass selection at play 1775 also varied within each renderer. R4 selec
 The [offscreen D3D12 test](evidence/2026-12-15-n7-glass-lod.json) placed synthetic geometry in front of the camera because the route's glass and distant foliage produced no visible samples. The test used the production pipelines on the RTX 3090. Rigid and single-bone glass each produced RGBA8 (137, 123, 7, 115), within two codes of the analytic prediction. The occluded and uncovered samples retained the exact clear colour. The distant quad wrote the expected ID, RGB (50, 100, 150), gloss 2 and view depth 0.325. The packed cutout input put 200 in the first channel and 10 in the third to catch a channel swap.
 
 The first probe crashed after allocating one footprint for six cube faces. The second passed its pixel assertions but failed the debug check because the occluder used a different clear depth. The last run uploaded the complete D32 plane with that rectangle already in it. All assertions passed with zero stored or discarded debug messages. These controls cover visible shader output separately from the real draw records.
+
+### Native local shadows and the culling control
+
+The [native depth and receiver measurements](evidence/2026-12-15-n7-local-native.json) cover seven stock views at 2560 × 1440. Muse Spark 1.3 and Muse Ember 1.0 implemented the local graphs, draws, receiver and validation. Each volume has its own caster list. A shared 64-slice D24 array holds a 1536 × 1536 surface per slice. The measured 1024 × 1024 tiles start at the top left. Sampled views copy depth before the next view reuses the array. Frame uploads peaked at 12,603,648 bytes within 16 MiB. Both runs retired all 2,297 presents and passed the lifetime checks.
+
+The original texel adjustment changed clip W. The first playback view rejected the packet. Restoring the R4 fourth column fixed the projection check. The next comparison exposed a separate raster difference. The stock settings request two-sided opaque sun shadows and back-face culling on local lights. Build `041c0f533` used the sun setting for both. Build `f362968f9` selected a separate clockwise-front pipeline for local opaque draws. The alpha-tested, tree, animated and sun draws retained their original pipelines.
+
+| D24 comparison against the same 94 R4 rectangles | Two-sided local | Back-face culling |
+| --- | ---: | ---: |
+| Shared coverage | 80,327,542 | 80,327,542 |
+| Exact shared codes | 77,029,457 | 78,573,315 |
+| Shared codes within four | 77,651,237 | 79,193,624 |
+| Shared codes differing by more than 32 | 2,154,838 | 630,276 |
+| Maximum absolute code difference | 1,920,930 | 1,382,067 |
+| Native-only coverage | 48 | 10 |
+| R4-only coverage | 0 | 0 |
+
+All matched caster transforms and projected-texture matrices agreed word for word. The largest shadow matrix difference after restoring the atlas offset and scale was 0.000003815 rounded up. The matched volumes issued 6,805 level draws and 750 animated draws. The [stale sector control](#local-caster-selection-and-repeatability) accounts for the other 14 animated calls. Native also drew 174 candidates omitted by R4. None passed both the range and angular tests at any foreground pixel.
+
+To measure the effect of the remaining depth differences, I recomputed local lighting twice at **all 24,483,777 foreground positions**. The second calculation substituted the R4 D24 rectangles offline. The native camera, normals, light data, receiver matrices and material calculation stayed fixed. With two-sided culling the substitution changed pixel (1732, 473) in PiP at both plays 250 and 251. Those were also the only two display samples that changed between the actual GPU runs. Their RGB moved from (32, 31, 27) to (53, 41, 27). With back-face culling the substitution changed no predicted RGB value. This comparison isolates depth sampling. It does not establish depth equality or agreement with the complete R4 lighting path.
+
+The separate [receiver check](../../tools/renderer_research/level_lighting/RECEIVER.md) compared predicted sun and local light against the captured FP16 accumulator at 494,418 sampled positions. The largest absolute channel error was 0.000946256. Clearing the local depth maps in the calculation changed 85 predictions by more than 0.001. Replacing the projected texture with white had no effect on these stock samples. The moving replay is needed to exercise projected lighting.
