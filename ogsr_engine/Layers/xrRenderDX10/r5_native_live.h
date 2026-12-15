@@ -2496,12 +2496,17 @@ private:
         {
             if (view.local.volumes.size() > level_local::kMaxVolumes)
                 return E_INVALIDARG;
-            if (view.local.cookie)
+            const std::shared_ptr<const level_model_surface::Image>
+                spotCookies[2] = {view.local.cookie, view.local.cookie2};
+            for (const auto& spotCookie : spotCookies)
             {
-                const HRESULT cookieHr = models_.image(list,
-                    slot.modelUpload, view.local.cookie);
-                if (FAILED(cookieHr))
-                    return cookieHr;
+                if (spotCookie)
+                {
+                    const HRESULT cookieHr = models_.image(list,
+                        slot.modelUpload, spotCookie);
+                    if (FAILED(cookieHr))
+                        return cookieHr;
+                }
             }
             const std::uint32_t localImages = static_cast<std::uint32_t>(
                 level_texture::instance().names.size());
@@ -2843,7 +2848,9 @@ private:
         // for the single <view>.local file plus its built receipt, the
         // base path index for the N <view>.local<ordinal>.raw files (up
         // to 64 per view) and the optional <view>.cookie path plus
-        // bytes. Raw depth codes are read post-fence into one reused
+        // bytes, with the optional <view>.cookie2 (second distinct
+        // spot cookie, same format) right after it when present.
+        // Raw depth codes are read post-fence into one reused
         // scratch row at a time, both pre-create and at write time, so
         // peak RAM stays one raw. All verified pre-create and published
         // under the same all-or-none rollback as the other outputs.
@@ -2852,6 +2859,8 @@ private:
         std::vector<std::size_t> localRawBases;
         std::vector<std::size_t> localCookieBases;
         std::vector<std::vector<std::uint8_t>> localCookieBytes;
+        std::vector<std::size_t> localCookie2Bases;
+        std::vector<std::vector<std::uint8_t>> localCookie2Bytes;
         std::vector<std::uint8_t> localRaw;
         // N7 M1 deferred (G): per sampled deferred view, path and byte
         // bases for the four tight G-buffer planes, in plane order.
@@ -3428,12 +3437,15 @@ private:
                 // (edge*edge*4) of every volume including empty graphs,
                 // read post-fence into the reused scratch. <view>.cookie
                 // carries the spot cookie as <4IQ (width, height, levels,
-                // format enum, image hash) plus the image bytes payload.
+                // format enum, image hash) plus the image bytes payload;
+                // <view>.cookie2 carries the second distinct spot cookie
+                // in the same format, only when cookie2 is present.
                 const bool local =
                     view.local.active && !view.directory.empty();
                 localBases.push_back(local ? paths.size() : kNoPath);
                 localRawBases.push_back(kNoPath);
                 localCookieBases.push_back(kNoPath);
+                localCookie2Bases.push_back(kNoPath);
                 if (local)
                 {
                     const Target& ltarget =
@@ -3530,38 +3542,54 @@ private:
                     }
                     if (view.local.cookie)
                     {
-                        const level_model_surface::Image& cookie =
-                            *view.local.cookie;
-                        if (cookie.width == 0 || cookie.height == 0 ||
-                            cookie.levels == 0 || cookie.bytes.empty())
-                        {
-                            return E_UNEXPECTED;
-                        }
                         localCookieBases.back() = paths.size();
                         paths.push_back(filePath(
                             view.directory, name, L".cookie"));
                         std::vector<std::uint8_t> bytes;
-                        bytes.reserve(
-                            24 + cookie.bytes.size());
-                        appendLe32Bytes(bytes, cookie.width);
-                        appendLe32Bytes(bytes, cookie.height);
-                        appendLe32Bytes(bytes, cookie.levels);
-                        appendLe32Bytes(bytes,
-                            static_cast<std::uint32_t>(cookie.format));
-                        appendLe64Bytes(bytes, cookie.hash);
-                        bytes.insert(bytes.end(), cookie.bytes.begin(),
-                            cookie.bytes.end());
+                        if (!appendCookieBytes(bytes, *view.local.cookie))
+                        {
+                            return E_UNEXPECTED;
+                        }
                         localCookieBytes.push_back(std::move(bytes));
                     }
                     else
                     {
                         localCookieBytes.emplace_back();
                     }
+                    if (view.local.cookie2)
+                    {
+                        if (!view.local.cookie ||
+                            view.local.cookie2Mask == 0u ||
+                            view.local.cookie2 == view.local.cookie ||
+                            view.local.cookie2->hash ==
+                                view.local.cookie->hash)
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        localCookie2Bases.back() = paths.size();
+                        paths.push_back(filePath(
+                            view.directory, name, L".cookie2"));
+                        std::vector<std::uint8_t> bytes;
+                        if (!appendCookieBytes(bytes, *view.local.cookie2))
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        localCookie2Bytes.push_back(std::move(bytes));
+                    }
+                    else
+                    {
+                        if (view.local.cookie2Mask != 0u)
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        localCookie2Bytes.emplace_back();
+                    }
                 }
                 else
                 {
                     localReceipts.emplace_back();
                     localCookieBytes.emplace_back();
+                    localCookie2Bytes.emplace_back();
                 }
             }
         }
@@ -3856,8 +3884,8 @@ private:
                 }
                 // N7 local (L): the verified .local receipt, then every
                 // volume raw re-read post-fence into the reused scratch,
-                // then the optional cookie, in creation order under the
-                // same all-or-none rollback as above.
+                // then the optional cookie and cookie2, in creation
+                // order under the same all-or-none rollback as above.
                 if (localBases[i] != kNoPath)
                 {
                     hr = writeFileContents(files[localBases[i]],
@@ -3901,6 +3929,15 @@ private:
                             files[localCookieBases[i]],
                             localCookieBytes[i].data(),
                             localCookieBytes[i].size());
+                        if (FAILED(hr))
+                            break;
+                    }
+                    if (localCookie2Bases[i] != kNoPath)
+                    {
+                        hr = writeFileContents(
+                            files[localCookie2Bases[i]],
+                            localCookie2Bytes[i].data(),
+                            localCookie2Bytes[i].size());
                         if (FAILED(hr))
                             break;
                     }
@@ -4055,6 +4092,29 @@ private:
         for (unsigned shift = 0; shift < 64; shift += 8)
             bytes.push_back(static_cast<std::uint8_t>(
                 (value >> shift) & 0xffu));
+    }
+
+    // N7 local (L): one spot cookie image as <4IQ plus payload bytes
+    // (<view>.cookie and <view>.cookie2 share this). False on an
+    // empty dimension or payload, failing the whole bundle.
+    static bool appendCookieBytes(std::vector<std::uint8_t>& bytes,
+        const level_model_surface::Image& cookie)
+    {
+        if (cookie.width == 0 || cookie.height == 0 ||
+            cookie.levels == 0 || cookie.bytes.empty())
+        {
+            return false;
+        }
+        bytes.reserve(24 + cookie.bytes.size());
+        appendLe32Bytes(bytes, cookie.width);
+        appendLe32Bytes(bytes, cookie.height);
+        appendLe32Bytes(bytes, cookie.levels);
+        appendLe32Bytes(bytes,
+            static_cast<std::uint32_t>(cookie.format));
+        appendLe64Bytes(bytes, cookie.hash);
+        bytes.insert(bytes.end(), cookie.bytes.begin(),
+            cookie.bytes.end());
+        return true;
     }
 
     // N7 M4 transparent: one 9-word evidence row per draw (no phase word):
