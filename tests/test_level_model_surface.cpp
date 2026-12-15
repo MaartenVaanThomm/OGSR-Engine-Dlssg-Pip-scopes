@@ -106,6 +106,17 @@ bool Valid(Mode mode, bool rehash = true, std::size_t verts = 4) {
 
 } // namespace
 
+TEST(ModelSurface, InteractiveFlatDetail) {
+    Binding b = MakeBinding(Mode::FlatDetail);
+    CHECK_EQ(stageCount(b.mode), 2u);
+    CHECK(!validateBinding(b, false, 4, true));
+    b.scale = 2.f;
+    CHECK(validateBinding(b, false, 4, true));
+    CHECK(!validateBinding(b, true, 4, true));
+    b.images[1].reset();
+    CHECK(!validateBinding(b, false, 4, false));
+}
+
 TEST(ModelSurface, ClassifyTable) {
     struct Row {
         const char* ps;

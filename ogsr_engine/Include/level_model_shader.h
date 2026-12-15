@@ -149,7 +149,7 @@ ModelPsResult ModelShadePixel(
     float gloss;
     float3 viewN;
     float depth;
-    [branch] if (modelMode == 1u || modelMode == 2u)
+    [branch] if (modelMode == 1u || modelMode == 2u || modelMode == 10u)
     {
         // Flat/Aref: raw t0 albedo, normalized mesh normal, pinned gloss.
         // Aref (mode 2) clips against modelPositive.w (binding.alphaRef);
@@ -160,6 +160,8 @@ ModelPsResult ModelShadePixel(
             clip(flatSample.a - modelPositive.w);
         }
         albedo = flatSample.rgb;
+        [branch] if (modelMode == 10u)
+            albedo *= 2.0f * modelTex1.Sample(modelSampler, finalUv * modelScale).rgb;
         viewN = ModelSafeNormal(viewNormal);
         gloss = 2.0f / 255.0f;
         depth = viewDepth + viewN.z * 0.025f;

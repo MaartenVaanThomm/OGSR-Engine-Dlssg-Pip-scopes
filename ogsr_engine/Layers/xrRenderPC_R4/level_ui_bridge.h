@@ -3,6 +3,8 @@
 // only, after stdafx.h and r5_device.h context; never from xrGame (which
 // sees only the portable level_ui_tap.h) and never from a backend header.
 //
+// The N7 interactive mode uses live HUD draws without sampling or replay.
+// The reference mode below retains its archive and playback checks.
 // Mode: exact -r5_native -level_live -level_live_no_import -level_hands
 // -immersion_reference plus -level_ui_dir <existing empty absolute UTF-16
 // dir> -level_ui_frames <positive u32 CSV sorted unique device frames, max
@@ -14,7 +16,7 @@
 //
 // Lifetime: game() arms at CLevel::OnRender right before HUD().RenderUI(),
 // menu() arms in CMainMenu::OnRender right before DoRenderDialogs(); both
-// also require active ImmersionReplay::ReferenceActive(). D submits batches
+// require active reference playback outside the interactive preview. D submits batches
 // in actual RCache issue order. CHW::PresentSwapChain routes the R5 present
 // through present(), which hands A the non-null Frame/Result pair (null
 // pair otherwise), then finishPresent() archives/logs after the successful

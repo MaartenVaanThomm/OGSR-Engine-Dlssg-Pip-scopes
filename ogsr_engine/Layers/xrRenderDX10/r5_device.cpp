@@ -1221,10 +1221,9 @@ HRESULT drain()
         if (FAILED(hr))
             return hr;
         hr = g.levelUi.drain();
-    if (SUCCEEDED(hr))
-        g.previewLabel = {};
         if (FAILED(hr))
             return hr;
+        g.previewLabel = {};
     }
 
     // Reset the frame list/allocators while the GPU is known idle so the

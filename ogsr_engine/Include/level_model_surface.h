@@ -46,6 +46,7 @@ enum class Mode : std::uint32_t {
     DetailPN = 7,
     Hud = 8,
     HudPN = 9,
+    FlatDetail = 10, // N7 live preview, base and detail colour
 };
 
 // One animated surface binding for one accepted deferred draw. material is
@@ -137,6 +138,7 @@ inline std::uint32_t stageCount(Mode mode) {
     case Mode::Flat:
     case Mode::Aref:
         return 1;
+    case Mode::FlatDetail:
     case Mode::Bump:
     case Mode::BumpPN:
     case Mode::Hud:
@@ -206,7 +208,7 @@ inline bool validateBinding(const Binding& binding, bool hands, std::size_t repl
         if (!std::isfinite(v) || v < 0.f)
             return false;
     }
-    if (binding.mode == Mode::DetailClassic || binding.mode == Mode::DetailPN) {
+    if (binding.mode == Mode::DetailClassic || binding.mode == Mode::DetailPN || binding.mode == Mode::FlatDetail) {
         if (!std::isfinite(binding.scale) || binding.scale <= 0.f)
             return false;
     } else if (binding.scale != 0.f) {

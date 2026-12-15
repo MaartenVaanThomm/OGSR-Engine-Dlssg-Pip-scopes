@@ -26,6 +26,7 @@
 #include "../xrRender/SkeletonX.h"
 #include "../xrRender/xrRender_console.h"
 #include "level_model_bridge.h"
+#include "level_interactive.h"
 
 namespace level_model_harvest {
 
@@ -122,7 +123,11 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     const bool hasHs = hs != nullptr && hs->sh != nullptr;
     const bool hasDs = ds != nullptr && ds->sh != nullptr;
     level_model_surface::Mode mode{};
-    if (!level_model_surface::classify(psName, hands, hasHs, hasDs, mode))
+    // The free camera during loading sees a flat, detail-coloured model
+    // outside the replay profile. Keep the replay classifier unchanged.
+    if (level_interactive::enabled() && !hands && !hasHs && !hasDs && std::strcmp(psName, "deffer_base_flat_d") == 0)
+        mode = level_model_surface::Mode::FlatDetail;
+    else if (!level_model_surface::classify(psName, hands, hasHs, hasDs, mode))
         return logFail(psName, "model_ps_unsupported");
     const uint32_t stages = level_model_surface::stageCount(mode);
     if (stages == 0u || stages > 6u)
@@ -163,7 +168,7 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     const CTexture* base = found[0];
     binding.material = (base->m_material + 0.5f) / 4.f;
     if (mode == level_model_surface::Mode::DetailClassic ||
-        mode == level_model_surface::Mode::DetailPN)
+        mode == level_model_surface::Mode::DetailPN || mode == level_model_surface::Mode::FlatDetail)
         binding.scale = base->m_detail_scale;
     if (mode == level_model_surface::Mode::Classic ||
         mode == level_model_surface::Mode::DetailClassic)
