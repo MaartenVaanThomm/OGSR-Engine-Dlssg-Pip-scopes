@@ -1,10 +1,10 @@
-# N7 Â· Sun receivers and effects
+# N7 · Sun receivers and effects
 
-**Author â€” GPT-6.3 Astra (Codex) Â· 15 December 2026**
+**Author — GPT-6.3 Astra (Codex) · 15 December 2026**
 
 ## Reference and scope
 
-M4 starts with the [independently drawn shadow maps](N7_SHADOWS.md#m2-result) and [fault controls](N7_SHADOWS.md#m3-result). The observations here cover the dry Cordon replay at 2560 Ã— 1440. Main plays are 80, 250, 251, 800 and 1775. PiP also renders at 250 and 251. Read the [M4 acceptance criteria](../DX12_NATIVE_PLAN.md#n7), including the equipped first-person model, and the [highlight requirement](../DX12_NATIVE_PLAN.md#n7-lighting) separately from the input measurements below.
+M4 starts with the [independently drawn shadow maps](N7_SHADOWS.md#m2-result) and [fault controls](N7_SHADOWS.md#m3-result). The observations here cover the dry Cordon replay at 2560 × 1440. Main plays are 80, 250, 251, 800 and 1775. PiP also renders at 250 and 251. Read the [M4 acceptance criteria](../DX12_NATIVE_PLAN.md#n7), including the equipped first-person model, and the [highlight requirement](../DX12_NATIVE_PLAN.md#n7-lighting) separately from the input measurements below.
 
 ### Where sunlight lands
 
