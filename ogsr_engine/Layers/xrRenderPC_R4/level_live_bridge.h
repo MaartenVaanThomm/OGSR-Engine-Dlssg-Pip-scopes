@@ -155,6 +155,17 @@
 // one LEVELRECV row per cascade and matrix after their LEVELSUNWIND row. Without
 // the sun arm nothing in this file changes.
 // receiver rows by DeepSeek V4.1 Flash (opencode, T3 Code)
+// N7 M4 fx wallmarks (D): with the exact -level_fx arm live (accepted only on
+// top of -level_sun), r4_R_render.cpp passively harvests this playback view's
+// immediate mapWmark in its real front-to-back order after the sun consume,
+// strictly read-only (never cleared, never rendered there), into the
+// caller-local SunInput. Commit joins it as level_view::View::wallmarks only
+// next to an active shadow stream of the same generation, after re-validating
+// the whole stream with level_wallmark::validate; any absence or invalid
+// stream fails closed. Sampled views then log one LEVELWMARK row and one
+// LEVELWMARKDRAW row per draw after their LEVELRECV rows. Without the fx arm
+// nothing in this file changes.
+// fx wallmark rows by GLM 5.3 Flash (Z.ai, T3 Code)
 
 #include <cstdint>
 #include <cstdio>
@@ -170,6 +181,7 @@
 #include "../../Include/level_hands.h"
 #include "../../Include/level_live.h"
 #include "../../Include/level_receiver.h" // N7 M4 C level receiver stream
+#include "../../Include/level_wallmark.h" // N7 M4 D fx wallmark stream
 #include "../../Include/level_surface.h"
 #include "../../Include/level_foliage.h"
 #include "../../xrGame/ImmersionReplay.h"
@@ -1314,6 +1326,9 @@ struct SunInput {
     // N7 M4 level receiver (C): the adapted sun matrices of the same view,
     // filled by the same consume after the genuine cascades were calculated.
     level_receiver::Stream receiver{};
+    // N7 M4 fx wallmarks (D): the passive mapWmark harvest of the same view,
+    // filled after the same consume when the exact -level_fx arm is live.
+    level_wallmark::Stream wallmarks{};
 };
 
 // N7 M2 sun rows (D): after a successful enqueue, an armed playback view
@@ -1332,6 +1347,7 @@ inline void logSunAccepted(
     const level_shadow::Stream& stream,
     const level_receiver::Stream& receiver,
     const uint32_t pending[3],
+    const level_wallmark::Stream& wallmarks,
     bool sampled) {
     for (uint32_t c = 0; c < 3u; ++c) {
         const level_shadow::Cascade& cascade = stream.cascades[c];
@@ -1414,6 +1430,69 @@ inline void logSunAccepted(
                 }
                 Msg("%s", matrixLine.c_str());
             }
+        }
+    }
+    // N7 M4 fx wallmarks (D): one sampled-only LEVELWMARK row after this
+    // view's LEVELRECV rows - dev, play, main|pip, draw count and the six
+    // raw eye/direction float words as lowercase hex8 - then one
+    // LEVELWMARKDRAW row per draw in Draw order with the 14 raw words:
+    // ordinal visual material vb ib stride baseVertex vertexCount firstIndex
+    // indexCount image uvOffset, the raw distance2 bits and the raw signed
+    // lod bits. Without the fx arm the stream stays inactive and no row
+    // appears; every other grammar is unchanged.
+    if (sampled && wallmarks.active) {
+        std::string wmarkLine = "LEVELWMARK ";
+        level_live::appendU32(wmarkLine, dev);
+        wmarkLine.push_back(' ');
+        level_live::appendU32(wmarkLine, play);
+        wmarkLine.push_back(' ');
+        wmarkLine += pip ? "pip" : "main";
+        wmarkLine.push_back(' ');
+        level_live::appendU32(wmarkLine, static_cast<uint32_t>(wallmarks.draws.size()));
+        char hex[9];
+        const float eyeWords[6] = {
+            wallmarks.eye[0], wallmarks.eye[1], wallmarks.eye[2],
+            wallmarks.direction[0], wallmarks.direction[1], wallmarks.direction[2],
+        };
+        for (uint32_t w = 0; w < 6u; ++w) {
+            uint32_t bits = 0;
+            static_assert(sizeof(bits) == sizeof(eyeWords[w]), "wmark row must copy one word at a time");
+            std::memcpy(&bits, &eyeWords[w], sizeof(bits));
+            std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(bits));
+            wmarkLine.push_back(' ');
+            wmarkLine += hex;
+        }
+        Msg("%s", wmarkLine.c_str());
+        for (const level_wallmark::Draw& d : wallmarks.draws) {
+            std::string drawLine = "LEVELWMARKDRAW ";
+            level_live::appendU32(drawLine, dev);
+            drawLine.push_back(' ');
+            level_live::appendU32(drawLine, play);
+            drawLine.push_back(' ');
+            drawLine += pip ? "pip" : "main";
+            const uint32_t fields[12] = {
+                d.ordinal, d.visual, d.material, d.vb, d.ib, d.stride,
+                d.baseVertex, d.vertexCount, d.firstIndex, d.indexCount,
+                d.image, d.uvOffset,
+            };
+            for (uint32_t w = 0; w < 12u; ++w) {
+                std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(fields[w]));
+                drawLine.push_back(' ');
+                drawLine += hex;
+            }
+            uint32_t distanceBits = 0;
+            static_assert(sizeof(distanceBits) == sizeof(d.distance2), "wmark draw row must copy the distance word");
+            std::memcpy(&distanceBits, &d.distance2, sizeof(distanceBits));
+            std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(distanceBits));
+            drawLine.push_back(' ');
+            drawLine += hex;
+            uint32_t lodBits = 0;
+            static_assert(sizeof(lodBits) == sizeof(d.lod), "wmark draw row must copy the signed lod word");
+            std::memcpy(&lodBits, &d.lod, sizeof(lodBits));
+            std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(lodBits));
+            drawLine.push_back(' ');
+            drawLine += hex;
+            Msg("%s", drawLine.c_str());
         }
     }
 }
@@ -1678,6 +1757,29 @@ inline void commit(
             return;
         }
         view.receiver = sunShadow->receiver;
+        // N7 M4 fx wallmarks (D): with the exact -level_fx arm live, the
+        // passive mapWmark harvest of the same view joins level_view::View::
+        // wallmarks next to the receiver: active, the shadow generation,
+        // re-validated whole with level_wallmark::validate against the live
+        // catalogs. Any absence or invalid stream fails closed before
+        // dispatch; the backend gate requires the same three invariants.
+        // Without the fx arm nothing in this file changes.
+        if (level_lighting_bridge::fx()) {
+            if (!sunShadow->wallmarks.active) {
+                fail("wallmark_stream_inactive");
+                return;
+            }
+            if (sunShadow->wallmarks.generation != view.shadows.generation) {
+                fail("wallmark_generation_mismatch");
+                return;
+            }
+            if (!level_wallmark::validate(
+                    sunShadow->wallmarks, level_catalog::instance(), level_texture::instance())) {
+                fail("wallmark_validation_failed");
+                return;
+            }
+            view.wallmarks = std::move(sunShadow->wallmarks);
+        }
     }
 
 
@@ -1804,7 +1906,8 @@ inline void commit(
     }
 
     if (sunArmed && view.shadows.active)
-        logSunAccepted(view.frame, view.play, view.pip, view.shadows, view.receiver, sunPending, sampled);
+        logSunAccepted(view.frame, view.play, view.pip, view.shadows, view.receiver, sunPending,
+            view.wallmarks, sampled);
 
     const std::string line = level_live::formatViewLine(
         view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,

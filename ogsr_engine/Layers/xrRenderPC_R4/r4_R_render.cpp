@@ -7,6 +7,7 @@
 #include "level_hands_bridge.h" // N6 M3 first-person hand producer entry
 #include "level_lighting_bridge.h" // N7 M1 lighting input producer entry
 #include "level_shadow_bridge.h" // N7 M2 sun shadow caster producer entry
+#include "level_wallmark_bridge.h" // N7 M4 fx level wallmark producer entry
 #include "r4_rigid_issue.h" // N6 M1 independent R4 issue observer hooks
 #include "../xrRenderDX10/level_live_mode.h"
 #include <cstring>
@@ -415,6 +416,15 @@ void CRender::Render()
                     sunArg = nullptr;
             }
         }
+
+        // N7 M4 fx wallmarks (D): on the exact -level_fx arm, passively
+        // harvest this view's immediate mapWmark in its real front-to-back
+        // order after the sun consume and before this commit - strictly
+        // read-only, nothing is cleared or rendered here. The stream joins
+        // the view inside level_live_bridge::commit. Unarmed runs never
+        // enter this gate and keep the original behavior.
+        if (level_lighting_bridge::fx() && sunArg != nullptr)
+            level_wallmark_bridge::harvest(dsgraph, sunInput);
 
         float liveVp[16];
         static_assert(sizeof(liveVp) == sizeof(Device.mFullTransform), "live VP must copy the full camera matrix");

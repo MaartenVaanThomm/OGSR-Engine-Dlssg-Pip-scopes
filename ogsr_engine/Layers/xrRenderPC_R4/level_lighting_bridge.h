@@ -88,6 +88,15 @@
 // the switch every earlier mode stays byte identical. The harvest itself
 // lives in level_shadow_bridge.h; this file only owns the arm.
 //
+// N7 M4 fx arm (-level_fx, exact argv switch, D): on top of an accepted
+// -level_sun request the exact case-sensitive -level_fx switch arms the
+// passive level wallmark harvest for this run. A duplicate switch or a
+// request without -level_sun fails loudly with one LEVELLIGHT error row
+// even when nothing else was requested, at its place in the established
+// error precedence; without the switch every earlier mode stays byte
+// identical. The harvest itself lives in level_wallmark_bridge.h; this file
+// only owns the arm and exposes fx() for the later GPU-side pass.
+//
 // N7 M1 deferred arm (-level_deferred, exact argv switch): on top of an
 // accepted -level_light_inputs request the exact case-sensitive -level_deferred
 // switch arms deferred lighting for this run. It is native only: the request
@@ -102,7 +111,8 @@
 // sanctioned boot case and every disabled stream keep false. The GPU backend
 // (r5_native_live.h) only reads the flag; this producer owns it.
 // Authors: Qwen3.8-Max (OpenAI, T3 Code); deferred arm by
-// GLM 5.3 Flash (Z.ai, T3 Code)
+// GLM 5.3 Flash (Z.ai, T3 Code); N7 M4 fx arm by GLM 5.3 Flash (Z.ai,
+// T3 Code)
 
 #include <algorithm>
 #include <cmath>
@@ -138,6 +148,7 @@ struct State
     bool enabled = false; // exact -level_light_inputs on a valid -level_hands mode
     bool deferred = false; // exact -level_deferred armed on the native input mode
     bool sun = false;      // exact -level_sun armed on the deferred mode (N7 M2 D)
+    bool fx = false;       // exact -level_fx armed on the sun mode (N7 M4 D)
     bool failed = false;
     bool native = false;  // -level_live + -level_live_no_import
     bool control = false; // -level_live_control + -level_opaque_control
@@ -193,6 +204,7 @@ inline void initOnce()
     bool sawLight = false;
     bool sawDeferred = false;
     bool sawSun = false;
+    bool sawFx = false;
     bool sawHands = false;
     bool sawLive = false;
     bool sawLiveControl = false;
@@ -201,6 +213,7 @@ inline void initOnce()
     bool duplicate = false;
     bool duplicateDeferred = false;
     bool duplicateSun = false;
+    bool duplicateFx = false;
     // Full scan: never stop at the first duplicate, the remaining tokens still
     // have to be seen so the whole request is judged at once.
     for (int i = 1; i < argc; ++i)
@@ -223,6 +236,12 @@ inline void initOnce()
                 duplicateSun = true;
             sawSun = true;
         }
+        else if (std::wcscmp(argv[i], L"-level_fx") == 0)
+        {
+            if (sawFx)
+                duplicateFx = true;
+            sawFx = true;
+        }
         else if (std::wcscmp(argv[i], L"-level_hands") == 0)
             sawHands = true;
         else if (std::wcscmp(argv[i], L"-level_live") == 0)
@@ -236,7 +255,7 @@ inline void initOnce()
     }
     LocalFree(argv);
 
-    if (!sawLight && !sawDeferred && !sawSun)
+    if (!sawLight && !sawDeferred && !sawSun && !sawFx)
         return; // None requested: silent, every other mode is untouched.
     if (duplicate)
     {
@@ -253,12 +272,24 @@ inline void initOnce()
         fail("duplicate_level_sun_switch");
         return;
     }
+    if (duplicateFx)
+    {
+        fail("duplicate_level_fx_switch");
+        return;
+    }
     // The sun arm is meaningless without the deferred arm: reject loudly
     // instead of silently ignoring it, even though no older flag was
     // requested and the unarmed parse would otherwise stay silent.
     if (sawSun && !sawDeferred)
     {
         fail("level_sun_requires_level_deferred");
+        return;
+    }
+    // The fx arm is meaningless without the sun arm: reject loudly instead
+    // of silently ignoring it, even when requested completely alone.
+    if (sawFx && !sawSun)
+    {
+        fail("level_fx_requires_level_sun");
         return;
     }
     // The deferred arm is meaningless without the input mode: reject loudly
@@ -327,6 +358,7 @@ inline void initOnce()
 
     s.deferred = sawDeferred;
     s.sun = sawSun;
+    s.fx = sawFx;
     s.enabled = true;
 }
 
@@ -359,6 +391,17 @@ inline bool sun()
     if (!state().parsed)
         initOnce();
     return state().sun;
+}
+
+// N7 M4 fx arm (D): accepted only on top of the sun arm. Silent when absent,
+// loud on duplicate or without -level_sun (see initOnce). The wallmark
+// producer reads this to arm its passive mapWmark harvest; the later
+// GPU-side pass reads the same flag.
+inline bool fx()
+{
+    if (!state().parsed)
+        initOnce();
+    return state().fx;
 }
 
 // True when this playback frame must carry the harvested shadow stream:
