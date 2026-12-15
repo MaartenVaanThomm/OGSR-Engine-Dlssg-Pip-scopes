@@ -134,7 +134,7 @@ The [wallmark and range measurements](evidence/2026-12-15-n7-wallmarks.json) com
 
 This build also establishes a pre-effects control. The three independent RGBA16F readbacks and the scene plane before SDR mapping agreed byte for byte in all seven views. Six red-channel samples selected from earlier runs retained their exact values, including 1.380859375 on the main sky and 1.05078125 on a lit PiP surface during zoom. Both mapped to byte 255. The measurement uses linear Rec.709 with a D65 white point and unit pre-exposure.
 
-The [witness checker](../../tools/renderer_research/level_lighting/HIGHLIGHTS.md) verified the four paired samples. Separate half-word checks covered the two main-only plays. In temporary copies, setting the four paired transparent values to 1 triggered four failures with the SDR files unchanged. This tests the checker. A live clamp control and measurements with actual composition and bloom remain open.
+The [witness checker](../../tools/renderer_research/level_lighting/HIGHLIGHTS.md) verified the four paired samples. Separate half-word checks covered the two main-only plays. In temporary copies, setting the four paired transparent values to 1 triggered four failures with the SDR files unchanged. This tests the checker. The [live clamp control](#live-highlight-control) below extends this check through particle composition. Bloom remains open.
 
 ### Particle producer receipt
 
@@ -179,4 +179,28 @@ The [D3D12 distortion run](evidence/2026-12-15-n7-sprite-distortion.json) issued
 
 The independent calculation used the captured red and green codes to select a point sample and rejected shifts onto nearer surfaces. All four FP16 components matched at every one of 25,804,800 pixels. Skipping the depth test in the calculation gave 1,201 wrong predictions. Distortion changed 1,526 scene pixels and 1,474 display pixels. At play 1775 there were no distortion sprites, and the mask stayed at its clear value.
 
-This checks the resolve using the measured native mask. It leaves R4 mask coverage, the other seven distortion draws and bloom open.
+This checks the resolve using the measured native mask. The other seven distortion draws and bloom remain open.
+
+### R4 forward coverage
+
+The [forward comparison](evidence/2026-12-15-n7-forward-composition.json) uses three R4 replays and the native sprite run at `0256137b6`. DeepSeek V4.1 Flash (OpenCode Go) added the private R4 capture points. All four routes matched across 1,911 frames. All seven R4 mask hashes repeated. Some other hashes changed at main play 80, including the input to the half-resolution bloom filter. The report retains the changes against both repeats and the earlier R4 capture.
+
+R4 limits PiP rendering at plays 250 and 251 to x in [896, 1658) and y in [388, 1055). The traced scissor, D24 values below clear and nonzero packed positions agreed on all 508,254 pixels in each view. The whole-resource copy includes another 3,178,146 pixels outside that draw. Those pixels account for every mismatch in the independent R4 distortion prediction. The native PiP pass renders the full target.
+
+| Changed pixels across seven views | R4 in bounds | Native in bounds | Shared locations | Native full target |
+| --- | ---: | ---: | ---: | ---: |
+| Forward RGB | 28,425 | 28,165 | 27,350 | 68,690 |
+| Distortion mask, any channel | 1,608 | 1,517 | 1,463 | 3,079 |
+| Displaced RGB | 604 | 570 | 400 | 1,526 |
+
+R4 includes transparent meshes and sprites. Native includes sprites alone at this revision. A shared location means both passes changed that pixel. It says nothing about agreement in colour or displacement. Inside the PiP rectangle, R4 changed 23 and 24 mask pixels and native changed 22 and 23. At play 1775 neither changed any mask pixel. Empty coverage alone cannot establish that a draw was submitted.
+
+R4's distortion output matched its bloom input byte for byte. Main draws produced a 256 × 256 RGBA8 legacy bloom target and a separate SSFX chain. SSFX took a 1280 × 720 RGBA8 blur and a full-size RGBA8 emissive target into 1280 × 720 RGBA16F build and filter targets. Emissive RGB was zero at all five samples. The recorded SSFX settings were (4, 4, 0, 0.5) and (1.7, 0.7, 0.5, 0.5), with mask and visor disabled. No PiP bloom calls were observed.
+
+### Live highlight control
+
+The [hardware control](evidence/2026-12-15-n7-highlight-control.json) used a private shader edit by DeepSeek V4.1 Flash (OpenCode Go). It capped RGB at 1 on the final distortion sample across the whole resolve and preserved alpha. The short route matched all 262 rows through play 251, then diverged during shutdown at 252. The comparison covers five views at plays 80, 250 and 251.
+
+The cap changed 81,149 components at 66,799 pixels in each of the bloom input and scene captures. Those ten files matched the predicted clamp exactly. The other 151 files, including all SDR outputs, remained byte-identical. The four paired red samples stayed at their expected values through lighting and transparency. Each failed at bloom input and scene, giving eight failures while display red stayed at 255.
+
+At plays 250 and 251 the main sample at (1368, 9) retained 1.380859375 in the normal run. The PiP sample at (1245, 265) retained 1.05078125 but lies above the R4 scissor. Inside that rectangle the native RGB maximum was 0.308837890625 at all four FP16 stages in both frames. This establishes range in the full PiP target. Lens-visible highlights, native bloom and HDR presentation remain unverified.

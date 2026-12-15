@@ -1,0 +1,528 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "diagnosticAuthor": "DeepSeek V4.1 Flash (OpenCode Go)",
+  "date": "2026-12-15",
+  "engine": "0256137b6",
+  "extent": [
+    2560,
+    1440
+  ],
+  "native": {
+    "exeSHA256": "a5608fa92603b4fa73e2321b7d8875cfec98486714adcd6fe1ab0a54ed798b7c",
+    "overlaysSHA256": {
+      "r5_device.cpp": "d3f9ff81654f148f1f601b6f0ea4e4f539cce1999b3fb8763ef0f9d84916d8ec"
+    }
+  },
+  "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+  "parityClaimed": false,
+  "control": {
+    "exeSHA256": "a77f69bee42baab272357adb46bbf450c52e908f18eb5d8fb34a8770183268e5",
+    "overlaysSHA256": {
+      "r5_native_distortion.h": "7055bf6ca6fe3cd5130b145b0d3ebe68f695b20247ea5b4d4394f985dd6ff459",
+      "r5_device.cpp": "d3f9ff81654f148f1f601b6f0ea4e4f539cce1999b3fb8763ef0f9d84916d8ec"
+    }
+  },
+  "method": [
+    "Linear Rec.709 D65, unit pre-exposure. Boundary order is Lit, Transparent, BloomInput, Scene (RGBA16F), then SDR (RGBA8). No native bloom filter at this revision.",
+    "The private fault caps each RGB component at one in the last distortion sample across the entire resolve. Alpha is untouched.",
+    "All captured FP16 scene words match the independent upper clamp. Scene and BloomInput match within each run. Every file outside those planes is byte-identical across the five paired views.",
+    "The shortened replay agrees through play 251 inclusive. Its stop sequence changes the route starting at 252. Only plays 80, 250 and 251 enter the file comparison.",
+    "The selected PiP witness is outside the R4 scissor. This verifies full-target range before lens composition."
+  ],
+  "matchingRouteRows": 262,
+  "scissor": {
+    "plays": [
+      250,
+      251
+    ],
+    "rect": [
+      896,
+      388,
+      1658,
+      1055
+    ],
+    "maxNativeRGB": 0.308837890625,
+    "aboveOnePixels": 0,
+    "stages": [
+      "lit",
+      "transparent",
+      "bloom_input",
+      "scene"
+    ]
+  },
+  "changedScenePixels": 66799,
+  "changedSceneComponents": 81149,
+  "positive": [
+    {
+      "play": 250,
+      "view": "pip",
+      "x": 1245,
+      "y": 265,
+      "channel": 0,
+      "stages": [
+        {
+          "stage": "lit",
+          "component": 0,
+          "actual": 1.05078125,
+          "expected": 1.05078125,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "bloom_input",
+          "component": 0,
+          "actual": 1.05078125,
+          "expected": 1.05078125,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "transparent",
+          "component": 0,
+          "actual": 1.05078125,
+          "expected": 1.05078125,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "scene",
+          "component": 0,
+          "actual": 1.05078125,
+          "expected": 1.05078125,
+          "bits_match": true,
+          "above_one": true
+        }
+      ],
+      "display": {
+        "component": 0,
+        "value": 255,
+        "ok": true
+      }
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "x": 1368,
+      "y": 9,
+      "channel": 0,
+      "stages": [
+        {
+          "stage": "lit",
+          "component": 0,
+          "actual": 1.380859375,
+          "expected": 1.380859375,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "bloom_input",
+          "component": 0,
+          "actual": 1.380859375,
+          "expected": 1.380859375,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "transparent",
+          "component": 0,
+          "actual": 1.380859375,
+          "expected": 1.380859375,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "scene",
+          "component": 0,
+          "actual": 1.380859375,
+          "expected": 1.380859375,
+          "bits_match": true,
+          "above_one": true
+        }
+      ],
+      "display": {
+        "component": 0,
+        "value": 255,
+        "ok": true
+      }
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "x": 1245,
+      "y": 265,
+      "channel": 0,
+      "stages": [
+        {
+          "stage": "lit",
+          "component": 0,
+          "actual": 1.05078125,
+          "expected": 1.05078125,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "bloom_input",
+          "component": 0,
+          "actual": 1.05078125,
+          "expected": 1.05078125,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "transparent",
+          "component": 0,
+          "actual": 1.05078125,
+          "expected": 1.05078125,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "scene",
+          "component": 0,
+          "actual": 1.05078125,
+          "expected": 1.05078125,
+          "bits_match": true,
+          "above_one": true
+        }
+      ],
+      "display": {
+        "component": 0,
+        "value": 255,
+        "ok": true
+      }
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "x": 1368,
+      "y": 9,
+      "channel": 0,
+      "stages": [
+        {
+          "stage": "lit",
+          "component": 0,
+          "actual": 1.380859375,
+          "expected": 1.380859375,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "bloom_input",
+          "component": 0,
+          "actual": 1.380859375,
+          "expected": 1.380859375,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "transparent",
+          "component": 0,
+          "actual": 1.380859375,
+          "expected": 1.380859375,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "scene",
+          "component": 0,
+          "actual": 1.380859375,
+          "expected": 1.380859375,
+          "bits_match": true,
+          "above_one": true
+        }
+      ],
+      "display": {
+        "component": 0,
+        "value": 255,
+        "ok": true
+      }
+    }
+  ],
+  "negative": [
+    {
+      "play": 250,
+      "view": "pip",
+      "x": 1245,
+      "y": 265,
+      "channel": 0,
+      "stages": [
+        {
+          "stage": "lit",
+          "component": 0,
+          "actual": 1.05078125,
+          "expected": 1.05078125,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "bloom_input",
+          "component": 0,
+          "actual": 1.0,
+          "expected": 1.05078125,
+          "bits_match": false,
+          "above_one": false
+        },
+        {
+          "stage": "transparent",
+          "component": 0,
+          "actual": 1.05078125,
+          "expected": 1.05078125,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "scene",
+          "component": 0,
+          "actual": 1.0,
+          "expected": 1.05078125,
+          "bits_match": false,
+          "above_one": false
+        }
+      ],
+      "display": {
+        "component": 0,
+        "value": 255,
+        "ok": true
+      }
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "x": 1368,
+      "y": 9,
+      "channel": 0,
+      "stages": [
+        {
+          "stage": "lit",
+          "component": 0,
+          "actual": 1.380859375,
+          "expected": 1.380859375,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "bloom_input",
+          "component": 0,
+          "actual": 1.0,
+          "expected": 1.380859375,
+          "bits_match": false,
+          "above_one": false
+        },
+        {
+          "stage": "transparent",
+          "component": 0,
+          "actual": 1.380859375,
+          "expected": 1.380859375,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "scene",
+          "component": 0,
+          "actual": 1.0,
+          "expected": 1.380859375,
+          "bits_match": false,
+          "above_one": false
+        }
+      ],
+      "display": {
+        "component": 0,
+        "value": 255,
+        "ok": true
+      }
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "x": 1245,
+      "y": 265,
+      "channel": 0,
+      "stages": [
+        {
+          "stage": "lit",
+          "component": 0,
+          "actual": 1.05078125,
+          "expected": 1.05078125,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "bloom_input",
+          "component": 0,
+          "actual": 1.0,
+          "expected": 1.05078125,
+          "bits_match": false,
+          "above_one": false
+        },
+        {
+          "stage": "transparent",
+          "component": 0,
+          "actual": 1.05078125,
+          "expected": 1.05078125,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "scene",
+          "component": 0,
+          "actual": 1.0,
+          "expected": 1.05078125,
+          "bits_match": false,
+          "above_one": false
+        }
+      ],
+      "display": {
+        "component": 0,
+        "value": 255,
+        "ok": true
+      }
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "x": 1368,
+      "y": 9,
+      "channel": 0,
+      "stages": [
+        {
+          "stage": "lit",
+          "component": 0,
+          "actual": 1.380859375,
+          "expected": 1.380859375,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "bloom_input",
+          "component": 0,
+          "actual": 1.0,
+          "expected": 1.380859375,
+          "bits_match": false,
+          "above_one": false
+        },
+        {
+          "stage": "transparent",
+          "component": 0,
+          "actual": 1.380859375,
+          "expected": 1.380859375,
+          "bits_match": true,
+          "above_one": true
+        },
+        {
+          "stage": "scene",
+          "component": 0,
+          "actual": 1.0,
+          "expected": 1.380859375,
+          "bits_match": false,
+          "above_one": false
+        }
+      ],
+      "display": {
+        "component": 0,
+        "value": 255,
+        "ok": true
+      }
+    }
+  ],
+  "comparison": {
+    "prefix": true,
+    "routeSHA256": "8dbaa153e3f9afaad6d4996e59ee5c887fe4e622a73fde32489453145e3e1e25",
+    "files": 161,
+    "differences": [
+      "f250/main.bloom_input.raw",
+      "f250/main.scene.raw",
+      "f250/pip.bloom_input.raw",
+      "f250/pip.scene.raw",
+      "f251/main.bloom_input.raw",
+      "f251/main.scene.raw",
+      "f251/pip.bloom_input.raw",
+      "f251/pip.scene.raw",
+      "f80/main.bloom_input.raw",
+      "f80/main.scene.raw"
+    ],
+    "views": [
+      {
+        "play": 250,
+        "view": "main",
+        "pixels": 21280,
+        "components": 25292,
+        "high": 1.380859375,
+        "clippedHigh": 1.0
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "pixels": 970,
+        "components": 970,
+        "high": 1.05078125,
+        "clippedHigh": 1.0
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "pixels": 21278,
+        "components": 25277,
+        "high": 1.380859375,
+        "clippedHigh": 1.0
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "pixels": 971,
+        "components": 971,
+        "high": 1.05078125,
+        "clippedHigh": 1.0
+      },
+      {
+        "play": 80,
+        "view": "main",
+        "pixels": 22300,
+        "components": 28639,
+        "high": 1.4404296875,
+        "clippedHigh": 1.0
+      }
+    ],
+    "failures": [
+      {
+        "code": "stage_value_mismatch",
+        "target": "250/pip (1245, 265)/bloom_input",
+        "detail": "bloom_input component 0: stored half 1.0, expected 1.05078125"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "250/pip (1245, 265)/scene",
+        "detail": "scene component 0: stored half 1.0, expected 1.05078125"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "250/main (1368, 9)/bloom_input",
+        "detail": "bloom_input component 0: stored half 1.0, expected 1.380859375"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "250/main (1368, 9)/scene",
+        "detail": "scene component 0: stored half 1.0, expected 1.380859375"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "251/pip (1245, 265)/bloom_input",
+        "detail": "bloom_input component 0: stored half 1.0, expected 1.05078125"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "251/pip (1245, 265)/scene",
+        "detail": "scene component 0: stored half 1.0, expected 1.05078125"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "251/main (1368, 9)/bloom_input",
+        "detail": "bloom_input component 0: stored half 1.0, expected 1.380859375"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "251/main (1368, 9)/scene",
+        "detail": "scene component 0: stored half 1.0, expected 1.380859375"
+      }
+    ]
+  }
+}
