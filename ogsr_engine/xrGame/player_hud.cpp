@@ -606,8 +606,8 @@ void hud_item_measures::load(const shared_str& sect_name, IKinematics* K)
 
 attachable_hud_item::~attachable_hud_item()
 {
-    levelEquipmentUnbind();
     IRenderVisual* v = m_model->dcast_RenderVisual();
+    levelEquipmentUnbind(v);
     ::Render->model_Delete(v);
     m_model = nullptr;
 }
@@ -905,7 +905,7 @@ void player_hud::load(const shared_str& player_hud_sect, bool force)
     m_model->dcast_RenderVisual()->MarkAsHot(true);
     m_model_2->dcast_RenderVisual()->MarkAsHot(true);
 
-    if (m_attached_items[0] && m_attached_items[0]->m_model)
+    if (m_attached_items[0] && m_attached_items[0]->m_model && levelEquipmentEnabled())
         levelEquipmentBind(m_attached_items[0]->m_model->dcast_RenderVisual());
 }
 
@@ -939,11 +939,6 @@ void player_hud::render_item_ui()
 
 void player_hud::render_hud(u32 context_id, IRenderable* root)
 {
-    if (m_attached_items[0] && m_attached_items[0]->m_model)
-        levelEquipmentBind(m_attached_items[0]->m_model->dcast_RenderVisual());
-    else
-        levelEquipmentUnbind();
-
     //if (!m_attached_items[0] && !m_attached_items[1])
     //    return;
 
@@ -1017,11 +1012,6 @@ u32 player_hud::motion_length(const motion_params& P, const motion_descr& M, con
 
 void player_hud::update(const Fmatrix& cam_trans)
 {
-    if (m_attached_items[0] && m_attached_items[0]->m_model)
-        levelEquipmentBind(m_attached_items[0]->m_model->dcast_RenderVisual());
-    else
-        levelEquipmentUnbind();
-
     //Костыли для правильной работы системы коллизии худа. Это всё плохо и надо будет как-то переделать в будущем. Здесь два апдейта худа подряд делаются для того, чтобы менеджер
     //коллизи мог получить координаты ствола в обычном режиме, из которых уже будет делаться рейтрейс. skip_updated_frame тоже к этому относится.
     static bool need_update_collision{};
@@ -1537,7 +1527,7 @@ void player_hud::attach_item(CHudItem* item)
 
         item->on_a_hud_attach();
 
-        if (item_idx == 0 && pi->m_model)
+        if (item_idx == 0 && pi->m_model && levelEquipmentEnabled())
             levelEquipmentBind(pi->m_model->dcast_RenderVisual());
 
         updateMovementLayerState();
@@ -1612,6 +1602,13 @@ void player_hud::detach_item(CHudItem* item)
     u16 item_idx = item->HudItemData()->m_attach_place_idx;
     if (m_attached_items[item_idx] == item->HudItemData())
         detach_item_idx(item_idx);
+}
+
+void player_hud::detach_all_items()
+{
+    levelEquipmentUnbind();
+    m_attached_items[0] = nullptr;
+    m_attached_items[1] = nullptr;
 }
 
 void player_hud::calc_transform(u16 attach_slot_idx, const Fmatrix& offset, Fmatrix& result)

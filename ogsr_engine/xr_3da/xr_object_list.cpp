@@ -481,6 +481,24 @@ unsigned levelEquipmentBind(const void* renderVisual)
     return equipmentCounter;
 }
 
+bool levelEquipmentEnabled()
+{
+    equipmentEnsureGate();
+    return equipmentGateOn;
+}
+
+void levelEquipmentUnbind(const void* renderVisual)
+{
+    if (!renderVisual)
+        return;
+    equipmentEnsureGate();
+    if (!equipmentGateOn)
+        return;
+    std::lock_guard<std::mutex> lock(equipmentMutex);
+    if (equipmentVisual == renderVisual)
+        equipmentVisual = nullptr;
+}
+
 void levelEquipmentUnbind()
 {
     equipmentEnsureGate();
