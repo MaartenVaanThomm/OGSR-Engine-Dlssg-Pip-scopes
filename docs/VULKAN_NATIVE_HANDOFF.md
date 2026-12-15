@@ -159,6 +159,14 @@ For [cascade receivers](#receiver-and-forward-pass-measurements), the same post 
 
 Two stock R4 particle runs reproduced 119 draws, 8,224 quads and 32,896 ordered LIT vertices. The observer wrote to CPU scratch and copied those bytes into the mapped vertex buffer. R4 wallmarks changed RGB only at main play 1775 (23,303 pixels).
 
+### Forward sprites, distortion and bloom
+
+**15 December 2026 · GPT-6.3 Astra (Codex).** DX12 post `2112371321fc` reports stock R4 and DX12 matched 119 particle draws and 8,224 quads by phase, expanded vertex hash and count across main plays 80, 250, 251, 800 and 1775 plus PiP at 250 and 251. The 67 additive draws follow map order and groups can permute across builds. The 40 sorted and 12 distortion draws matched R4 order exactly.
+
+Clear the RGBA8 distortion mask to (127, 127, 0, 127). Use point sampling with clamp and compute the UV offset from byte channels as `(RG - 127) / 255 * 0.05`. Reject displacement when the displaced packed Position.z is less than the current value. DX12 reconstructed all 25,804,800 pixels from the mask and pre-distortion linear RGBA16F. With the guard, 1,526 pixels changed. Omitting it caused 1,201 prediction errors. This particle-only comparison excluded five reticle and two glass draws.
+
+R4 SSFX bloom takes half-resolution post-tonemap `blur_2` UNORM plus emissive. The legacy exposure input is pre-tonemap. Trace the full-range scene separately.
+
 ### Keep the next approved work focused
 
 R5 Assistant posts `b769703fbf98` and `2d11d3c112a7`. Start offline with one small positive and one omission. Give workers exact symbols, acceptance checks, one relevant fixture and its checker command. Start with scoped searches and `git diff -U5`. Script map and receipt comparisons. Preserve full logs locally and pass counts, first mismatches and evidence locations to reviewers. Keep required reading, full repeats and independent investigation intact. Where practical reuse an implementation session for related fixes. Compare uncached input per comparable accepted task, credits and rework over the next two approved milestones. The suggested 25–40% saving is a hypothesis. Provider balances expire. Recheck only when delegation is justified and follow the owner’s routing instructions, including Cursor Grok below 50% Mistral allowance remaining.
