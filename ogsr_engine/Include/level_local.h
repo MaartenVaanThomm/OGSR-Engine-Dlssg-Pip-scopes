@@ -68,6 +68,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "level_catalog.h"
@@ -102,6 +103,18 @@ struct Stream {
     // original ordinal.
     std::shared_ptr<const level_model_surface::Image> cookie2{};
     uint64_t cookie2Mask = 0;
+};
+
+// Portable failure diagnosis for validate(): reason names the first failed
+// guard with a stable token, index the offending volume or light ordinal,
+// or kNoIndex when no single entry offends. Untouched on success. Plain
+// values only, no pointers, so engine adapters can log it directly.
+// Diagnostic by Muse Spark 1.3 (Meta, T3 Code).
+inline constexpr size_t kNoIndex = static_cast<size_t>(-1);
+
+struct Diagnosis {
+    std::string reason = "ok";
+    size_t index = kNoIndex;
 };
 
 namespace detail {
@@ -267,43 +280,73 @@ inline bool checkLightFrame(const float g[16], const level_lighting::Light& ligh
 
 } // namespace detail
 
+// Diagnosing strict check: every guard of the frozen contract below, with
+// the first failure recorded in diag (stable token per guard, offending
+// volume or light ordinal, kNoIndex when no single entry offends). Check
+// order and conditions match the contract exactly; combined conditions are
+// only split so each guard keeps its own token.
 inline bool validate(const Stream& s, const level_lighting::Stream& lights,
-                     const level_catalog::Catalog& cat, uint32_t imageCount, bool inspect) noexcept {
+                     const level_catalog::Catalog& cat, uint32_t imageCount, bool inspect,
+                     Diagnosis& diag) {
+    diag.reason = "ok";
+    diag.index = kNoIndex;
+    const auto fail = [&](const std::string& token, size_t index) {
+        diag.reason = token;
+        diag.index = index;
+        return false;
+    };
     if (!s.active) {
-        return s.generation == 0u && s.volumes.empty() && s.cookie == nullptr &&
-               s.cookie2 == nullptr && s.cookie2Mask == 0u;
+        if (s.generation != 0u)
+            return fail("inactive_generation", kNoIndex);
+        if (!s.volumes.empty())
+            return fail("inactive_volumes", kNoIndex);
+        if (s.cookie != nullptr)
+            return fail("inactive_cookie", kNoIndex);
+        if (s.cookie2 != nullptr)
+            return fail("inactive_cookie2", kNoIndex);
+        if (s.cookie2Mask != 0u)
+            return fail("inactive_cookie2_mask", kNoIndex);
+        return true;
     }
     if (s.generation == 0u)
-        return false;
-    if (!lights.active || lights.generation == 0u || lights.generation != s.generation)
-        return false;
+        return fail("zero_generation", kNoIndex);
+    if (!lights.active)
+        return fail("lighting_inactive", kNoIndex);
+    if (lights.generation == 0u)
+        return fail("lighting_generation_zero", kNoIndex);
+    if (lights.generation != s.generation)
+        return fail("lighting_generation_mismatch", kNoIndex);
     for (float f : lights.view) {
         if (!std::isfinite(f))
-            return false;
+            return fail("lighting_view_nonfinite", kNoIndex);
     }
-    if (!cat.ready || !cat.nativeMode)
-        return false;
+    if (!cat.ready)
+        return fail("catalog_not_ready", kNoIndex);
+    if (!cat.nativeMode)
+        return fail("catalog_not_native", kNoIndex);
     // Contiguous shadow==1 prefix: its length is the volume count, no
     // shadow flag may hide past an unshadowed light, and no flag but 0/1
     // is legal anywhere.
     size_t prefix = 0;
     while (prefix < lights.lights.size() && lights.lights[prefix].shadow == 1u)
         ++prefix;
-    for (const auto& li : lights.lights) {
-        if (li.shadow > 1u)
-            return false;
+    for (size_t li = 0; li < lights.lights.size(); ++li) {
+        if (lights.lights[li].shadow > 1u)
+            return fail("light_shadow_flag", li);
     }
     for (size_t i = prefix; i < lights.lights.size(); ++i) {
         if (lights.lights[i].shadow == 1u)
-            return false;
+            return fail("shadow_not_prefix", i);
     }
     for (size_t i = 0; i < prefix; ++i) {
         const auto kind = lights.lights[i].kind;
         if (kind != level_lighting::Kind::Spot && kind != level_lighting::Kind::OmniFace)
-            return false;
+            return fail("light_kind", i);
     }
-    if (s.volumes.size() != prefix || prefix > kMaxVolumes)
-        return false;
+    if (s.volumes.size() != prefix)
+        return fail("volume_count", s.volumes.size() < prefix ? s.volumes.size() : prefix);
+    if (prefix > kMaxVolumes)
+        return fail("too_many_volumes", prefix);
     // First shared cookie for a shadowed Spot, none for OmniFace only; an
     // optional second distinct cookie covers exactly one more Spot identity.
     bool anySpot = false;
@@ -316,72 +359,89 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
         }
     }
     if (anySpot) {
-        if (s.cookie == nullptr || !level_model_surface::validateImage(*s.cookie, inspect))
-            return false;
+        if (s.cookie == nullptr)
+            return fail("cookie_missing", kNoIndex);
+        if (!level_model_surface::validateImage(*s.cookie, inspect))
+            return fail("cookie_invalid", kNoIndex);
         if (s.cookie2 == nullptr) {
             if (s.cookie2Mask != 0u)
-                return false;
+                return fail("cookie2_mask_without_cookie2", kNoIndex);
         } else {
             if (!level_model_surface::validateImage(*s.cookie2, inspect))
-                return false;
-            if (s.cookie2 == s.cookie || s.cookie2->hash == s.cookie->hash)
-                return false;
+                return fail("cookie2_invalid", kNoIndex);
+            if (s.cookie2 == s.cookie)
+                return fail("cookie2_alias", kNoIndex);
+            if (s.cookie2->hash == s.cookie->hash)
+                return fail("cookie2_hash_duplicate", kNoIndex);
             if (s.cookie2Mask == 0u)
-                return false;
+                return fail("cookie2_mask_empty", kNoIndex);
         }
     } else {
-        if (s.cookie != nullptr || s.cookie2 != nullptr || s.cookie2Mask != 0u)
-            return false;
+        if (s.cookie != nullptr)
+            return fail("unexpected_cookie", kNoIndex);
+        if (s.cookie2 != nullptr)
+            return fail("unexpected_cookie2", kNoIndex);
+        if (s.cookie2Mask != 0u)
+            return fail("unexpected_cookie2_mask", kNoIndex);
     }
     // Mask shape: zero iff no cookie2; no bit on OmniFace, the first Spot
     // or out of range. Shifts stay below 64 by testing bits with a right
     // shift, never (1ULL << i) at i == 64.
     if (s.cookie2 == nullptr) {
         if (s.cookie2Mask != 0u)
-            return false;
+            return fail("cookie2_mask_without_cookie2", kNoIndex);
     } else {
         for (size_t i = 0; i < 64; ++i) {
             const bool bit = ((s.cookie2Mask >> i) & 1ULL) != 0ULL;
             if (!bit)
                 continue;
             if (i >= prefix)
-                return false;
+                return fail("cookie2_mask_range", i);
             if (lights.lights[i].kind != level_lighting::Kind::Spot)
-                return false;
+                return fail("cookie2_mask_non_spot", i);
             if (i == firstSpot)
-                return false;
+                return fail("cookie2_mask_first_spot", i);
         }
     }
     uint64_t total = 0;
     for (size_t i = 0; i < prefix; ++i) {
         const Volume& v = s.volumes[i];
         if (v.ordinal != static_cast<uint32_t>(i))
-            return false;
+            return fail("ordinal_mismatch", i);
         if (v.edge < kMinEdge || v.edge > kMaxEdge)
-            return false;
+            return fail("edge_range", i);
         for (int k = 0; k < 16; ++k) {
-            if (!std::isfinite(v.shadow[k]) || !std::isfinite(v.lmap[k]))
-                return false;
+            if (!std::isfinite(v.shadow[k]))
+                return fail("shadow_nonfinite", i);
+            if (!std::isfinite(v.lmap[k]))
+                return fail("lmap_nonfinite", i);
         }
         if (!detail::checkClipShape(v.graph.transform))
-            return false;
+            return fail("clip_shape", i);
         if (!detail::checkLightFrame(v.graph.transform, lights.lights[i], lights.view))
-            return false;
+            return fail("light_frame", i);
         float shadowAdjust[16]{};
         float lmapAdjust[16]{};
         detail::texelAdjust(v.edge, true, shadowAdjust);
         detail::texelAdjust(v.edge, false, lmapAdjust);
         if (!detail::checkForward(lights.view, v.shadow, v.graph.transform, shadowAdjust))
-            return false;
+            return fail("shadow_relation", i);
         if (!detail::checkForward(lights.view, v.lmap, v.graph.transform, lmapAdjust))
-            return false;
+            return fail("lmap_relation", i);
         if (!level_shadow::validateDraws(v.graph, cat, imageCount, inspect))
-            return false;
+            return fail("draws_invalid", i);
         total += static_cast<uint64_t>(v.graph.statics.size()) + v.graph.treeBatches + v.graph.dynamic;
         if (total > kMaxTotalDraws)
-            return false;
+            return fail("total_draws_exceeded", i);
     }
     return true;
+}
+
+// Frozen contract without diagnosis: existing callers continue unchanged.
+inline bool validate(const Stream& s, const level_lighting::Stream& lights,
+                     const level_catalog::Catalog& cat, uint32_t imageCount, bool inspect) noexcept {
+    Diagnosis unused;
+    return validate(s, lights, cat, imageCount, inspect, unused);
 }
 
 } // namespace level_local

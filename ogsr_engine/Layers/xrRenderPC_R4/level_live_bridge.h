@@ -2572,8 +2572,132 @@ inline void commit(
                 return;
             }
             const uint32_t localImages = static_cast<uint32_t>(level_texture::instance().names.size());
+            level_local::Diagnosis localDiag;
             if (!level_local::validate(sunShadow->local, view.lighting,
-                    level_catalog::instance(), localImages, false)) {
+                    level_catalog::instance(), localImages, false, localDiag)) {
+                // N7 M4 local-light failure diagnosis (D): one brief
+                // LEVELLOCALFAIL row (dev, play, view, stable reason token,
+                // offending index or none, volume and light counts,
+                // generation, both cookie hashes hex16, mask hex16), then for
+                // a valid offending index the bounded detail rows: the volume
+                // edge with its 16 transform words, shadow/lmap 16-word rows,
+                // the light position/direction/kind and lighting.view, every
+                // word exact memcpy hex8. Failure-only; the fail token below
+                // is unchanged.
+                // Failure rows by Muse Spark 1.3 (Meta, T3 Code).
+                const level_local::Stream& failedLocal = sunShadow->local;
+                const char* localView = pip ? "pip" : "main";
+                std::string localFailLine = "LEVELLOCALFAIL ";
+                level_live::appendU32(localFailLine, view.frame);
+                localFailLine.push_back(' ');
+                level_live::appendU32(localFailLine, view.play);
+                localFailLine.push_back(' ');
+                localFailLine += localView;
+                localFailLine.push_back(' ');
+                localFailLine += localDiag.reason;
+                localFailLine.push_back(' ');
+                if (localDiag.index == level_local::kNoIndex) {
+                    localFailLine += "none";
+                } else {
+                    char localIndexBuf[24];
+                    std::snprintf(localIndexBuf, sizeof(localIndexBuf), "%llu",
+                        static_cast<unsigned long long>(localDiag.index));
+                    localFailLine += localIndexBuf;
+                }
+                localFailLine.push_back(' ');
+                level_live::appendU32(localFailLine,
+                    static_cast<uint32_t>(failedLocal.volumes.size()));
+                localFailLine.push_back(' ');
+                level_live::appendU32(localFailLine,
+                    static_cast<uint32_t>(view.lighting.lights.size()));
+                localFailLine.push_back(' ');
+                level_live::appendU32(localFailLine, failedLocal.generation);
+                localFailLine.push_back(' ');
+                level_live::appendDigest(localFailLine,
+                    failedLocal.cookie ? failedLocal.cookie->hash : 0u);
+                localFailLine.push_back(' ');
+                level_live::appendDigest(localFailLine,
+                    failedLocal.cookie2 ? failedLocal.cookie2->hash : 0u);
+                localFailLine.push_back(' ');
+                level_live::appendDigest(localFailLine, failedLocal.cookie2Mask);
+                Msg("%s", localFailLine.c_str());
+                if (localDiag.index != level_local::kNoIndex) {
+                    std::string localHead;
+                    level_live::appendU32(localHead, view.frame);
+                    localHead.push_back(' ');
+                    level_live::appendU32(localHead, view.play);
+                    localHead.push_back(' ');
+                    localHead += localView;
+                    localHead.push_back(' ');
+                    char localHex[9];
+                    const auto appendLocalWords = [&localHex](
+                        std::string& line, const float words[16]) {
+                        for (uint32_t w = 0; w < 16u; ++w) {
+                            uint32_t bits = 0;
+                            static_assert(sizeof(bits) == sizeof(words[w]),
+                                "local fail row must copy one word at a time");
+                            std::memcpy(&bits, &words[w], sizeof(bits));
+                            std::snprintf(localHex, sizeof(localHex), "%08x",
+                                static_cast<unsigned>(bits));
+                            line.push_back(' ');
+                            line += localHex;
+                        }
+                    };
+                    if (localDiag.index < failedLocal.volumes.size()) {
+                        const level_local::Volume& volume =
+                            failedLocal.volumes[localDiag.index];
+                        std::string volLine = "LEVELLOCALFAILVOL ";
+                        volLine += localHead;
+                        level_live::appendU32(volLine, volume.ordinal);
+                        volLine.push_back(' ');
+                        level_live::appendU32(volLine, volume.edge);
+                        appendLocalWords(volLine, volume.graph.transform);
+                        Msg("%s", volLine.c_str());
+                        const struct { const char* name; const float* receiver; } mats[2] = {
+                            {"shadow", volume.shadow}, {"lmap", volume.lmap}};
+                        for (const auto& mat : mats) {
+                            std::string matLine = "LEVELLOCALFAILMAT ";
+                            matLine += localHead;
+                            level_live::appendU32(matLine, volume.ordinal);
+                            matLine.push_back(' ');
+                            matLine += mat.name;
+                            appendLocalWords(matLine, mat.receiver);
+                            Msg("%s", matLine.c_str());
+                        }
+                    }
+                    if (localDiag.index < view.lighting.lights.size()) {
+                        const level_lighting::Light& light =
+                            view.lighting.lights[localDiag.index];
+                        std::string lightLine = "LEVELLOCALFAILLIGHT ";
+                        lightLine += localHead;
+                        level_live::appendU32(lightLine, static_cast<uint32_t>(light.kind));
+                        for (uint32_t w = 0; w < 3u; ++w) {
+                            uint32_t bits = 0;
+                            static_assert(sizeof(bits) == sizeof(light.position[w]),
+                                "local fail light row must copy one word at a time");
+                            std::memcpy(&bits, &light.position[w], sizeof(bits));
+                            std::snprintf(localHex, sizeof(localHex), "%08x",
+                                static_cast<unsigned>(bits));
+                            lightLine.push_back(' ');
+                            lightLine += localHex;
+                        }
+                        for (uint32_t w = 0; w < 3u; ++w) {
+                            uint32_t bits = 0;
+                            static_assert(sizeof(bits) == sizeof(light.direction[w]),
+                                "local fail light row must copy one word at a time");
+                            std::memcpy(&bits, &light.direction[w], sizeof(bits));
+                            std::snprintf(localHex, sizeof(localHex), "%08x",
+                                static_cast<unsigned>(bits));
+                            lightLine.push_back(' ');
+                            lightLine += localHex;
+                        }
+                        Msg("%s", lightLine.c_str());
+                    }
+                    std::string viewLine = "LEVELLOCALFAILVIEW ";
+                    viewLine += localHead;
+                    appendLocalWords(viewLine, view.lighting.view);
+                    Msg("%s", viewLine.c_str());
+                }
                 fail("local_validation_failed");
                 return;
             }
