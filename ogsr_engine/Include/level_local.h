@@ -43,7 +43,9 @@
 // one shared cookie (validateImage, any name) when the prefix holds a
 // shadowed Spot and none when it holds only OmniFace; a second distinct
 // spot cookie (cookie2, validateImage, any name, identity- and
-// hash-distinct from cookie) appears only with a second distinct Spot,
+// content-distinct from cookie: same bytes under another name canonicalize
+// onto cookie, while equal hash with any content or metadata mismatch fails
+// as cookie_hash_collision) appears only with a second distinct Spot,
 // with cookie2Mask bit i set iff volume i uses cookie2 (never on
 // OmniFace, the first Spot or out of range; zero iff cookie2 is null).
 // Every
@@ -67,8 +69,9 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <memory>
-#include <string>
+#include <string_view>
 #include <vector>
 
 #include "level_catalog.h"
@@ -107,15 +110,39 @@ struct Stream {
 
 // Portable failure diagnosis for validate(): reason names the first failed
 // guard with a stable token, index the offending volume or light ordinal,
-// or kNoIndex when no single entry offends. Untouched on success. Plain
-// values only, no pointers, so engine adapters can log it directly.
+// or kNoIndex when no single entry offends. Reset to ok/kNoIndex on entry,
+// so success reports ok. Trivial string_view tokens by value only, no
+// allocation, so both validate overloads stay noexcept and engine adapters
+// can log the token directly.
 // Diagnostic by Muse Spark 1.3 (Meta, T3 Code).
 inline constexpr size_t kNoIndex = static_cast<size_t>(-1);
 
 struct Diagnosis {
-    std::string reason = "ok";
+    std::string_view reason = "ok";
     size_t index = kNoIndex;
 };
+
+// Identical projected-cookie content ignoring only the name: equal hash,
+// width, height, format, levels and all tight bytes. The producer uses it
+// to canonicalize resolves of one texture under different names onto one
+// cookie; the validator uses it to tell a missed canonicalization (same
+// content under two cookies) from a hash collision (same hash, content or
+// metadata differs). Pointer identity stays the caller's fast path, so this
+// runs only after pointers differ. No allocation.
+inline bool sameImageContent(const level_model_surface::Image& a,
+                             const level_model_surface::Image& b) noexcept {
+    if (a.hash != b.hash)
+        return false;
+    if (a.width != b.width || a.height != b.height || a.levels != b.levels)
+        return false;
+    if (a.format != b.format)
+        return false;
+    if (a.bytes.size() != b.bytes.size())
+        return false;
+    if (a.bytes.empty())
+        return true;
+    return std::memcmp(a.bytes.data(), b.bytes.data(), a.bytes.size()) == 0;
+}
 
 namespace detail {
 
@@ -287,10 +314,10 @@ inline bool checkLightFrame(const float g[16], const level_lighting::Light& ligh
 // only split so each guard keeps its own token.
 inline bool validate(const Stream& s, const level_lighting::Stream& lights,
                      const level_catalog::Catalog& cat, uint32_t imageCount, bool inspect,
-                     Diagnosis& diag) {
+                     Diagnosis& diag) noexcept {
     diag.reason = "ok";
     diag.index = kNoIndex;
-    const auto fail = [&](const std::string& token, size_t index) {
+    const auto fail = [&](std::string_view token, size_t index) noexcept {
         diag.reason = token;
         diag.index = index;
         return false;
@@ -371,8 +398,10 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
                 return fail("cookie2_invalid", kNoIndex);
             if (s.cookie2 == s.cookie)
                 return fail("cookie2_alias", kNoIndex);
-            if (s.cookie2->hash == s.cookie->hash)
+            if (sameImageContent(*s.cookie2, *s.cookie))
                 return fail("cookie2_hash_duplicate", kNoIndex);
+            if (s.cookie2->hash == s.cookie->hash)
+                return fail("cookie_hash_collision", kNoIndex);
             if (s.cookie2Mask == 0u)
                 return fail("cookie2_mask_empty", kNoIndex);
         }

@@ -39,7 +39,9 @@
 // cookie resolves through the shared model image cache with no file name
 // pins: at most two distinct resolved 2D images per view when shadowed
 // Spots exist (cookie then cookie2 with its mask bit per volume), none
-// when the prefix holds OmniFace only.
+// when the prefix holds OmniFace only. Resolves of one texture under
+// different names canonicalize onto cookie by identical full content (name
+// ignored); equal hash with any content or metadata mismatch fails closed.
 //
 // All candidates are retained, including empty graphs (a graph with no
 // statics/trees/models simply shades nothing in R4). Counts are capped
@@ -130,7 +132,8 @@ struct ContextGuard
 // stages, walk its graph on a fresh context and append the volume. False on
 // the first invalid input with exactly one reject row; the caller stops.
 inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local::Stream& stream,
-    uint32_t dev, uint32_t play, bool pip, uint32_t windImage)
+    uint32_t dev, uint32_t play, bool pip, uint32_t windImage,
+    std::shared_ptr<const level_model_surface::Image>* aliasMemo = nullptr)
 {
     char why[128]{};
     auto reject = [&](const char* token, const char* extra) -> bool {
@@ -265,14 +268,31 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
             return reject("cookie_invalid", got[2]);
         if (idx >= level_local::kMaxVolumes)
             return reject("cookie_mismatch", got[2]);
+        // One texture under different names resolves to distinct shared images
+        // with identical content: canonicalize onto cookie by full content
+        // (name ignored), so an alias never opens cookie2. Equal hash with
+        // any content or metadata mismatch fails closed as a hash collision.
+        // aliasMemo holds the one proven alias of this view, so repeats of
+        // its pointer skip the full byte compare; it dies with this harvest,
+        // never across frames.
         if (stream.cookie == nullptr)
             stream.cookie = image;
         else if (stream.cookie == image) {
+        } else if (aliasMemo != nullptr && *aliasMemo == image) {
+        } else if (level_local::sameImageContent(*stream.cookie, *image)) {
+            if (aliasMemo != nullptr)
+                *aliasMemo = image;
+        } else if (stream.cookie->hash == image->hash) {
+            return reject("cookie_hash_collision", got[2]);
         } else if (stream.cookie2 == nullptr) {
             stream.cookie2 = image;
             stream.cookie2Mask |= (1ULL << idx);
         } else if (stream.cookie2 == image) {
             stream.cookie2Mask |= (1ULL << idx);
+        } else if (level_local::sameImageContent(*stream.cookie2, *image)) {
+            stream.cookie2Mask |= (1ULL << idx);
+        } else if (stream.cookie2->hash == image->hash) {
+            return reject("cookie_hash_collision", got[2]);
         } else
             return reject("cookie_mismatch", got[2]);
     }
@@ -435,9 +455,13 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
             return;
         }
         out.local.volumes.reserve(sorted.v_shadowed.size());
+        // Proven content alias of this view only (see considerLight): at most
+        // one full byte compare per view no matter how often the alias
+        // repeats, and no reference retained past this harvest.
+        std::shared_ptr<const level_model_surface::Image> aliasMemo;
         for (light* L : sorted.v_shadowed)
         {
-            if (!considerLight(L, idx, renderer, out.local, dev, play, pip, windImage))
+            if (!considerLight(L, idx, renderer, out.local, dev, play, pip, windImage, &aliasMemo))
                 return;
             ++idx;
         }
