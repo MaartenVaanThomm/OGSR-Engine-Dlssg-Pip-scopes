@@ -166,6 +166,17 @@
 // LEVELWMARKDRAW row per draw after their LEVELRECV rows. Without the fx arm
 // nothing in this file changes.
 // fx wallmark rows by GLM 5.3 Flash (Z.ai, T3 Code)
+// N7 M4 fx priority-one static forward (D): with the same exact -level_fx arm
+// live, r4_R_render.cpp passively harvests the real priority-one normal static
+// pass input after the particle harvest into the caller-local SunInput: raw
+// CurrentEnv ambient/hemi_color/sun_dir XYZ, the live height-fog flag and one
+// level_forward::Draw per pass-ordered static item. Commit joins it as
+// level_view::View::forward only when it is active exactly iff wallmarks are
+// active with the same generation, re-validating the whole stream with
+// level_forward::validate; any mismatch fails closed. Sampled views log one
+// LEVELFORWARD row and one LEVELFORWARDDRAW row per draw after all LEVELPART
+// rows. Without the fx arm nothing in this file changes.
+// Forward rows by DeepSeek V4.1 Flash (OpenCode Go)
 
 #include <cstdint>
 #include <cstdio>
@@ -183,6 +194,7 @@
 #include "../../Include/level_receiver.h" // N7 M4 C level receiver stream
 #include "../../Include/level_wallmark.h" // N7 M4 D fx wallmark stream
 #include "../../Include/level_particles.h" // N7 M4 A particle stream
+#include "../../Include/level_forward.h" // N7 M4 fx forward static stream
 #include "../../Include/level_equipment.h" // N7 M4 B primary HUD equipment stream + validator
 #include "../../Include/level_surface.h"
 #include "../../Include/level_foliage.h"
@@ -1346,6 +1358,8 @@ struct SunInput {
     // filled after the same consume when the exact -level_fx arm is live.
     level_wallmark::Stream wallmarks{};
     level_particles::Stream particles{};
+    // N7 M4 fx priority-one static forward: passive harvest of the same view.
+    level_forward::Stream forward{};
 };
 
 // N7 M2 sun rows (D): after a successful enqueue, an armed playback view
@@ -1366,6 +1380,7 @@ inline void logSunAccepted(
     const uint32_t pending[3],
     const level_wallmark::Stream& wallmarks,
     const level_particles::Stream& particles,
+    const level_forward::Stream& forward,
     const level_skin::Stream& equipment,
     bool sampled) {
     for (uint32_t c = 0; c < 3u; ++c) {
@@ -1568,6 +1583,63 @@ inline void logSunAccepted(
             std::snprintf(hex, sizeof(hex), "%08x",
                 static_cast<unsigned>(vertexHash));
             drawLine += hex;
+            Msg("%s", drawLine.c_str());
+        }
+    }
+    // N7 M4 fx priority-one static forward (D): one sampled-only LEVELFORWARD
+    // row after all LEVELPART rows of this view - dev, play, main|pip, draw
+    // count, heightFog and the nine raw lighting words (ambient[3],
+    // hemi[3], sunDirection[3]) as lowercase hex8 in field order - followed by
+    // one LEVELFORWARDDRAW row per draw in Draw order: dev play view ordinal
+    // kind visual material vb ib stride baseVertex vertexCount firstIndex
+    // indexCount image uvOffset and the signed decimal lod. Without the fx arm
+    // the stream stays inactive and no row appears; every other grammar is
+    // unchanged.
+    if (sampled && forward.active) {
+        std::string forwardLine = "LEVELFORWARD ";
+        level_live::appendU32(forwardLine, dev);
+        forwardLine.push_back(' ');
+        level_live::appendU32(forwardLine, play);
+        forwardLine.push_back(' ');
+        forwardLine += pip ? "pip" : "main";
+        forwardLine.push_back(' ');
+        level_live::appendU32(forwardLine, static_cast<uint32_t>(forward.draws.size()));
+        forwardLine.push_back(' ');
+        level_live::appendU32(forwardLine, forward.heightFog ? 1u : 0u);
+        char hex[9];
+        const float words[9] = {
+            forward.ambient[0], forward.ambient[1], forward.ambient[2],
+            forward.hemi[0], forward.hemi[1], forward.hemi[2],
+            forward.sunDirection[0], forward.sunDirection[1], forward.sunDirection[2],
+        };
+        for (const float word : words) {
+            uint32_t bits = 0;
+            static_assert(sizeof(bits) == sizeof(word), "forward row must copy one word");
+            std::memcpy(&bits, &word, sizeof(bits));
+            std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(bits));
+            forwardLine.push_back(' ');
+            forwardLine += hex;
+        }
+        Msg("%s", forwardLine.c_str());
+        for (const level_forward::Draw& d : forward.draws) {
+            std::string drawLine = "LEVELFORWARDDRAW ";
+            level_live::appendU32(drawLine, dev);
+            drawLine.push_back(' ');
+            level_live::appendU32(drawLine, play);
+            drawLine.push_back(' ');
+            drawLine += pip ? "pip" : "main";
+            drawLine.push_back(' ');
+            const uint32_t fields[13] = {
+                d.geometry.ordinal, static_cast<uint32_t>(d.kind), d.geometry.visual,
+                d.geometry.material, d.geometry.vb, d.geometry.ib, d.geometry.stride,
+                d.geometry.baseVertex, d.geometry.vertexCount, d.geometry.firstIndex,
+                d.geometry.indexCount, d.geometry.image, d.geometry.uvOffset,
+            };
+            for (uint32_t w = 0; w < 13u; ++w) {
+                level_live::appendU32(drawLine, fields[w]);
+                drawLine.push_back(' ');
+            }
+            drawLine += std::to_string(static_cast<long long>(d.geometry.lod));
             Msg("%s", drawLine.c_str());
         }
     }
@@ -1890,6 +1962,25 @@ inline void commit(
             }
             view.particles = std::move(sunShadow->particles);
         }
+        // N7 M4 fx priority-one static forward (D): joins level_view::View::
+        // forward only when active exactly iff wallmarks are active, with the
+        // wallmark generation, re-validated whole against the live catalogs.
+        if (level_lighting_bridge::fx()) {
+            if (sunShadow->forward.active != view.wallmarks.active) {
+                fail("forward_activity_mismatch");
+                return;
+            }
+            if (sunShadow->forward.generation != view.wallmarks.generation) {
+                fail("forward_generation_mismatch");
+                return;
+            }
+            if (!level_forward::validate(
+                    sunShadow->forward, level_catalog::instance(), level_texture::instance())) {
+                fail("forward_validation_failed");
+                return;
+            }
+            view.forward = std::move(sunShadow->forward);
+        }
     }
 
 
@@ -2046,7 +2137,7 @@ inline void commit(
 
     if (sunArmed && view.shadows.active)
         logSunAccepted(view.frame, view.play, view.pip, view.shadows, view.receiver, sunPending,
-            view.wallmarks, view.particles, view.equipment, sampled);
+            view.wallmarks, view.particles, view.forward, view.equipment, sampled);
 
     const std::string line = level_live::formatViewLine(
         view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,
