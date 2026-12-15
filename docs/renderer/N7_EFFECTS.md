@@ -294,3 +294,11 @@ Counts use one winding per shader per view. Reversing the winding gave the same 
 For a positive control the same projection covered 1,109,065 of 1,109,070 visible ID pixels on the five largest non-instanced static draws in stock main 80 with the relaxed comparison. An initial control had included an instanced tree with no instance transform. The corrected selection excludes every ordinal in the tree receipt.
 
 The estimate explains why matching colour alone cannot establish that these draws ran. It does not measure GPU occlusion, establish R4 mesh identity or cover intervening frames.
+
+### Forward stream verification
+
+DeepSeek V4.1 Flash (OpenCode Go) added the [priority-one producer](../../ogsr_engine/Layers/xrRenderPC_R4/level_forward_bridge.h) in `51bea8110` and `f0b2f05c5`. It reads the ordered live selections and records the normal geometry ranges, base images, ambient and hemisphere colour, sun direction and height-fog flag. Water checks the ten texture stages. Only the base image is resolved for drawing at this step.
+
+On the full 1,911-frame stock replay all 40 vertex-lit and 14 water rows agreed with the independent native observer on order, identity, geometry, selected window and base texture. Height fog was active throughout the seven sampled views. The [per-view hashes](evidence/2026-12-15-n7-forward-stream.json) retain the original ordinals even when one shader family is selected. Play 1775 has one water draw and an empty vertex-lit subset.
+
+All 227 captured files matched the preceding native observer byte for byte. Against the earlier distortion build, the same six additive permutations and single display-code difference recurred. The receiver check passed at 494,520 positions. All 2,297 presents retired and no level resources remained after unload. The isolated C++ run passed 775 tests. This run collected the inputs without issuing either new mesh family.
