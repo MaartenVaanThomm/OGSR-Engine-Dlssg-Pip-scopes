@@ -8,6 +8,7 @@
 // N7 M4 native equipment (Worker A) by mai-code-2 (GitHub Copilot, T3 Code).
 // N7 M4 deferred FX capture (Worker A) by mai-code-2 (GitHub Copilot, T3 Code).
 // N7 M4 live particle integration by DeepSeek V4.1 Flash (OpenCode, T3 Code).
+// N7 M4 distortion mask capture and combine by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -42,6 +43,7 @@
 #include "r5_level_draw.h"
 #include "r5_native_arena.h"
 #include "r5_native_deferred.h"
+#include "r5_native_distortion.h"
 #include "r5_native_fx_capture.h"
 #include "r5_native_frames.h"
 #include "r5_native_level.h"
@@ -454,6 +456,7 @@ public:
         shadow_.reset();
         wallmark_.reset();
         particles_.reset();
+        distortion_.reset();
         resetTargets();
         return S_OK;
     }
@@ -484,6 +487,7 @@ public:
         shadow_.reset();
         wallmark_.reset();
         particles_.reset();
+        distortion_.reset();
         brokenHr_ = S_OK;
         latestValid_ = false;
         latest_ = r5::LevelLivePresent{};
@@ -534,6 +538,7 @@ public:
                 if (target.depthReadback.resource)
                     ++count;
                 count += target.particleTarget.count();
+                count += target.distortionTarget.count();
             }
             if (slot.outputReadback)
                 ++count;
@@ -609,6 +614,9 @@ private:
         // its Position SRV handle (tail slot of the shared ModelCache heap).
         ParticlePass::Target particleTarget;
         D3D12_GPU_DESCRIPTOR_HANDLE particlePositionSrv{};
+        // N7 M4 distortion: per retired target/view mask, scratch, dedicated
+        // descriptors and sampled tight RGBA8 readback capture.
+        DistortionPass::Target distortionTarget;
         // N7 M1 native weather (L): one pass plus one upload per retired
         // slot AND view. Sized with the target, reset with it, reused only
         // after fence retirement; never released on cancel. The upload
@@ -869,6 +877,9 @@ private:
             hr = particles_.prepare(device);
             if (FAILED(hr))
                 return hr;
+            hr = distortion_.prepare(device);
+            if (FAILED(hr))
+                return hr;
         }
         Slot& slot = slots_[slotIndex];
         if (deferred)
@@ -1094,16 +1105,25 @@ private:
                         target.particlePositionSrv);
                     if (FAILED(positionHr))
                         return positionHr;
+                    const HRESULT distortionHr = target.distortionTarget.ensure(
+                        device, view.width, view.height,
+                        target.light.texture(LightTargets::Plane::Scene),
+                        target.light.texture(LightTargets::Plane::Position),
+                        sampled);
+                    if (FAILED(distortionHr))
+                        return distortionHr;
                 }
                 else
                 {
                     target.particlePositionSrv = {};
+                    target.distortionTarget.invalidate();
                 }
             }
             else
             {
                 target.fxCapture.invalidate();
                 target.particlePositionSrv = {};
+                target.distortionTarget.invalidate();
             }
             // N7 M2 sun shadows (L): only active streams allocate, at
             // retired slot reuse while no fence references the contents.
@@ -2045,13 +2065,18 @@ private:
             view.particles.active ? &target.particleTarget : nullptr;
         const level_particles::Stream* particleStream =
             view.particles.active ? &view.particles : nullptr;
+        DistortionPass* distortionPass =
+            view.particles.active ? &distortion_ : nullptr;
+        DistortionPass::Target* distortionTarget =
+            view.particles.active ? &target.distortionTarget : nullptr;
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
             displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
             view.atmosphere.fogFar, target.weatherUpload.environment(0),
             target.weatherUpload.environment(1), view.direct, view.receiver,
             receiverShadows, target.depth.Get(), fxCapture,
             arena, particlePass, particleTarget, particleStream,
-            view.viewProjection, &models_, target.particlePositionSrv, dsv);
+            view.viewProjection, &models_, target.particlePositionSrv, dsv,
+            distortionPass, distortionTarget);
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
@@ -2156,6 +2181,10 @@ private:
         // an empty file with the same all-or-none rollback.
         std::vector<std::size_t> particlesFiles;
         std::vector<std::string> particlesReceipts;
+        // N7 M4 distortion: sampled active views only, tight RGBA8 mask raw
+        // (clear-only included), same all-or-none rollback as other outputs.
+        std::vector<std::size_t> distortionFiles;
+        std::vector<std::vector<std::uint8_t>> distortionBytes;
         // N7 M1 deferred (G): per sampled deferred view, path and byte
         // bases for the four tight G-buffer planes, in plane order.
         std::vector<std::size_t> gbufferBases;
@@ -2519,20 +2548,12 @@ private:
                         view.directory, name, L".particles"));
                     const Target& ptarget =
                         slot.targets[view.pip ? 1 : 0];
-                    std::size_t expectedRows = 0;
-                    for (const level_particles::Draw& draw :
-                        view.particles.draws)
-                    {
-                        if (draw.phase ==
-                                level_particles::Phase::Additive ||
-                            draw.phase ==
-                                level_particles::Phase::Sorted)
-                        {
-                            ++expectedRows;
-                        }
-                    }
+                    const std::size_t expectedRows =
+                        view.particles.draws.size();
                     if (ptarget.particleTarget.issued().size() !=
-                        expectedRows)
+                            expectedRows ||
+                        !ParticlePass::verifyReceipt(
+                            ptarget.particleTarget, view.particles))
                     {
                         return E_UNEXPECTED;
                     }
@@ -2548,6 +2569,35 @@ private:
                 else
                 {
                     particlesReceipts.emplace_back();
+                }
+                const bool distortion = view.deferred &&
+                    view.particles.active && !view.directory.empty();
+                distortionFiles.push_back(distortion
+                    ? paths.size() : kNoPath);
+                if (distortion)
+                {
+                    paths.push_back(filePath(
+                        view.directory, name, L".distort.raw"));
+                    const Target& dtarget =
+                        slot.targets[view.pip ? 1 : 0];
+                    std::vector<std::uint8_t> bytes;
+                    const HRESULT distortionHr =
+                        dtarget.distortionTarget.readMask(bytes);
+                    if (FAILED(distortionHr))
+                        return distortionHr;
+                    const UINT64 expect =
+                        static_cast<UINT64>(view.width) *
+                        static_cast<UINT64>(view.height) * 4ull;
+                    if (expect == 0 ||
+                        static_cast<UINT64>(bytes.size()) != expect)
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    distortionBytes.push_back(std::move(bytes));
+                }
+                else
+                {
+                    distortionBytes.emplace_back();
                 }
             }
         }
@@ -2771,6 +2821,14 @@ private:
                     }
                     hr = writeFileContents(files[particlesFiles[i]],
                         bytes.data(), bytes.size());
+                    if (FAILED(hr))
+                        break;
+                }
+                if (distortionFiles[i] != kNoPath)
+                {
+                    hr = writeFileContents(files[distortionFiles[i]],
+                        distortionBytes[i].data(),
+                        distortionBytes[i].size());
                     if (FAILED(hr))
                         break;
                 }
@@ -3088,6 +3146,7 @@ private:
         target.fxCapture.reset();
         target.particleTarget.reset();
         target.particlePositionSrv = {};
+        target.distortionTarget.reset();
         target.wallmarkTarget.reset();
         // N7 M2 sun shadows (L): idle-owned triple alongside the target.
         target.shadowTargets.reset();
@@ -3143,6 +3202,7 @@ private:
     DeferredPass deferred_;
     WallmarkPass wallmark_;
     ParticlePass particles_;
+    DistortionPass distortion_;
     // N7 M2 sun shadows (L): one shared depth pass for all views.
     ShadowPass shadow_;
     // N7 M1 deferred animated models (L): one resident cache for the

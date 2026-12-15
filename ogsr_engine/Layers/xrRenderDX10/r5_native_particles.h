@@ -1,13 +1,15 @@
 #pragma once
 
-// r5_native_particles.h - N7 M4 native additive and sorted particle pass.
+// r5_native_particles.h - N7 M4 native particle pass.
 //
 // Header-only D3D12 pass over the frozen level_particles stream. One shared
 // ParticlePass owns the root signature, compiled shaders, blend PSOs and the
 // immutable baked quad index buffer. Per retired Target state owns its own
-// upload-heap vertex buffer and sampled receipt rows; nothing is shared with
-// the frame arena or reused while in flight. Reset only while the queue is
-// idle for this instance.
+// upload-heap vertex buffer and issued receipt rows; nothing is shared with
+// the frame arena or reused while in flight. All phases are staged into one
+// up-front map with disjoint immutable vertex ranges: Phase 1/2 issue into
+// the Scene plane, Phase 3 issues into the distortion mask later from the
+// same pending ranges. Reset only while the queue is idle for this instance.
 //
 // Author - DeepSeek V4.1 Flash (OpenCode, T3 Code).
 
@@ -52,6 +54,8 @@ public:
         static_cast<UINT64>(kMaxQuadsTotal) * 4u *
         sizeof(level_particles::Vertex);
     static constexpr UINT kReceiptRowBytes = 8u * sizeof(std::uint32_t);
+    static_assert(kReceiptRowBytes == 32,
+        "particle receipt rows must stay 32 bytes");
 
     struct IssuedDraw
     {
@@ -80,9 +84,17 @@ public:
                 upload_ = std::move(other.upload_);
                 device_ = other.device_;
                 issued_ = std::move(other.issued_);
+                phase12_ = std::move(other.phase12_);
+                distortion_ = std::move(other.distortion_);
+                pendingConstants_ = other.pendingConstants_;
+                pendingVertexBytes_ = other.pendingVertexBytes_;
                 other.upload_.Reset();
                 other.device_ = nullptr;
                 other.issued_.clear();
+                other.phase12_.clear();
+                other.distortion_.clear();
+                other.pendingConstants_ = 0;
+                other.pendingVertexBytes_ = 0;
             }
             return *this;
         }
@@ -93,6 +105,10 @@ public:
             upload_.Reset();
             device_ = nullptr;
             issued_.clear();
+            phase12_.clear();
+            distortion_.clear();
+            pendingConstants_ = 0;
+            pendingVertexBytes_ = 0;
         }
 
         UINT64 count() const noexcept
@@ -117,6 +133,15 @@ public:
 
     private:
         friend class ParticlePass;
+
+        struct StagedDraw
+        {
+            level_particles::Phase phase = level_particles::Phase::Additive;
+            UINT byteOffset = 0;
+            UINT quads = 0;
+            D3D12_GPU_DESCRIPTOR_HANDLE image{};
+            IssuedDraw row{};
+        };
 
         HRESULT ensureUpload(ID3D12Device* device) noexcept
         {
@@ -154,6 +179,13 @@ public:
         Microsoft::WRL::ComPtr<ID3D12Resource> upload_;
         ID3D12Device* device_ = nullptr;
         std::vector<IssuedDraw> issued_;
+        // Staged per-draw metadata for one view's single up-front upload.
+        // Phase 1/2 rows issue in record(); Phase 3 rows stay pending for
+        // recordDistortion(), all pointing at disjoint immutable ranges.
+        std::vector<StagedDraw> phase12_;
+        std::vector<StagedDraw> distortion_;
+        D3D12_GPU_VIRTUAL_ADDRESS pendingConstants_ = 0;
+        UINT64 pendingVertexBytes_ = 0;
     };
 
     ParticlePass() = default;
@@ -230,6 +262,10 @@ public:
             D3D12_BLEND_SRC_ALPHA, D3D12_BLEND_INV_SRC_ALPHA, psos_[2]);
         if (FAILED(hr))
             return fail(hr);
+        hr = createDistortionPso(device, vs.Get(), psDistort.Get(),
+            psoDistort_);
+        if (FAILED(hr))
+            return fail(hr);
         hr = createQuadIndices(device);
         if (FAILED(hr))
             return fail(hr);
@@ -241,8 +277,10 @@ public:
         return S_OK;
     }
 
-    // Records Phase 1 (Additive) and Phase 2 (Sorted) draws in stream order.
-    // Phase 3 is staged by the caller but skipped here until distortion lands.
+    // Stages ALL stream phases into one up-front map with disjoint immutable
+    // vertex ranges, then issues Phase 1 (Additive) and Phase 2 (Sorted) draws
+    // in stream order into Scene. Phase 3 metadata stays pending in target for
+    // recordDistortion(); nothing is remapped or overwritten while in flight.
     // The caller must pass the Scene RTV, camera depth DSV, Position SRV and
     // ModelCache heap; all resources are already in their required states.
     HRESULT record(ID3D12GraphicsCommandList* list, FrameArena* arena,
@@ -254,6 +292,10 @@ public:
         const D3D12_VIEWPORT& viewport, const D3D12_RECT& scissor) noexcept
     {
         target.clearIssued();
+        target.phase12_.clear();
+        target.distortion_.clear();
+        target.pendingConstants_ = 0;
+        target.pendingVertexBytes_ = 0;
         if (list == nullptr || arena == nullptr ||
             viewProjection == nullptr)
         {
@@ -264,8 +306,11 @@ public:
         {
             return E_INVALIDARG;
         }
-        if (!root_ || !psos_[0] || !psos_[1] || !psos_[2] || !quadIb_)
+        if (!root_ || !psos_[0] || !psos_[1] || !psos_[2] ||
+            !psoDistort_ || !quadIb_)
+        {
             return E_UNEXPECTED;
+        }
         if (sceneRtv.ptr == 0 || cameraDsv.ptr == 0 ||
             positionData.ptr == 0 || models.heap() == nullptr)
         {
@@ -280,28 +325,102 @@ public:
 
         try
         {
-            std::size_t issuedCount = 0;
+            std::size_t phase3Count = 0;
             UINT64 totalVertexBytes = 0;
             for (const level_particles::Draw& draw : stream.draws)
             {
-                if (draw.phase == level_particles::Phase::Distortion)
-                    continue;
                 if (draw.phase != level_particles::Phase::Additive &&
-                    draw.phase != level_particles::Phase::Sorted)
+                    draw.phase != level_particles::Phase::Sorted &&
+                    draw.phase != level_particles::Phase::Distortion)
                 {
                     return E_INVALIDARG;
                 }
+                if (draw.phase == level_particles::Phase::Distortion)
+                    ++phase3Count;
                 const UINT64 bytes =
                     static_cast<UINT64>(draw.vertices.size()) *
                     sizeof(level_particles::Vertex);
-                if (bytes > kMaxVertexBytes - totalVertexBytes)
+                if (bytes == 0 ||
+                    bytes > kMaxVertexBytes - totalVertexBytes)
+                {
                     return E_INVALIDARG;
+                }
                 totalVertexBytes += bytes;
-                ++issuedCount;
             }
-            if (issuedCount == 0)
+            target.issued_.reserve(stream.draws.size());
+            target.phase12_.reserve(stream.draws.size() - phase3Count);
+            target.distortion_.reserve(phase3Count);
+            if (stream.draws.empty())
                 return S_OK;
-            target.issued_.reserve(issuedCount);
+
+            // Validate every draw and resolve descriptors before touching the
+            // upload buffer or GPU state.
+            UINT64 byteOffset = 0;
+            for (const level_particles::Draw& draw : stream.draws)
+            {
+                const UINT quads =
+                    static_cast<UINT>(draw.vertices.size() / 4u);
+                const UINT64 drawBytes =
+                    static_cast<UINT64>(draw.vertices.size()) *
+                    sizeof(level_particles::Vertex);
+                if (quads == 0 || quads > kMaxQuadsPerDraw ||
+                    drawBytes > kMaxVertexBytes - byteOffset)
+                {
+                    return E_INVALIDARG;
+                }
+                const UINT blend = static_cast<UINT>(draw.blend);
+                if (draw.phase == level_particles::Phase::Additive)
+                {
+                    if (blend != static_cast<UINT>(
+                            level_particles::Blend::Add) &&
+                        blend != static_cast<UINT>(
+                            level_particles::Blend::AlphaAdd))
+                    {
+                        return E_INVALIDARG;
+                    }
+                }
+                else if (draw.phase == level_particles::Phase::Sorted ||
+                    draw.phase == level_particles::Phase::Distortion)
+                {
+                    if (blend != static_cast<UINT>(
+                            level_particles::Blend::Alpha))
+                    {
+                        return E_INVALIDARG;
+                    }
+                }
+                else
+                {
+                    return E_INVALIDARG;
+                }
+                if (!draw.image)
+                    return E_INVALIDARG;
+                D3D12_GPU_DESCRIPTOR_HANDLE image{};
+                const HRESULT lookupHr =
+                    models.lookup(draw.image.get(), image);
+                if (FAILED(lookupHr) || image.ptr == 0)
+                    return FAILED(lookupHr) ? lookupHr : E_UNEXPECTED;
+
+                Target::StagedDraw staged{};
+                staged.phase = draw.phase;
+                staged.byteOffset = static_cast<UINT>(byteOffset);
+                staged.quads = quads;
+                staged.image = image;
+                staged.row.phase = static_cast<std::uint32_t>(draw.phase);
+                staged.row.ordinal = draw.ordinal;
+                staged.row.blend = static_cast<std::uint32_t>(draw.blend);
+                staged.row.quads = quads;
+                staged.row.imageHash = draw.image->hash;
+                staged.row.vertexHash =
+                    level_particles::hashVertices(draw.vertices);
+                if (draw.phase == level_particles::Phase::Distortion)
+                    target.distortion_.push_back(staged);
+                else
+                    target.phase12_.push_back(staged);
+                byteOffset += drawBytes;
+            }
+            if (byteOffset != totalVertexBytes)
+                return E_UNEXPECTED;
+
             HRESULT hr = target.ensureUpload(device_);
             if (FAILED(hr))
                 return hr;
@@ -316,13 +435,34 @@ public:
                 &constants, sizeof constants, constantUpload);
             if (FAILED(hr))
                 return hr;
+            target.pendingConstants_ = constantUpload.gpu;
+            target.pendingVertexBytes_ = totalVertexBytes;
 
+            // One map for all phases: copy every draw into its disjoint,
+            // immutable range before any draw is issued.
             const D3D12_RANGE noRead{ 0, 0 };
             void* mapped = nullptr;
             hr = target.upload_->Map(0, &noRead, &mapped);
             if (FAILED(hr) || mapped == nullptr)
                 return FAILED(hr) ? hr : E_FAIL;
             BYTE* cpu = static_cast<BYTE*>(mapped);
+            UINT64 writeOffset = 0;
+            for (const level_particles::Draw& draw : stream.draws)
+            {
+                const UINT64 drawBytes =
+                    static_cast<UINT64>(draw.vertices.size()) *
+                    sizeof(level_particles::Vertex);
+                std::memcpy(cpu + static_cast<std::size_t>(writeOffset),
+                    draw.vertices.data(),
+                    static_cast<std::size_t>(drawBytes));
+                writeOffset += drawBytes;
+            }
+            target.upload_->Unmap(0, nullptr);
+            if (writeOffset != totalVertexBytes)
+                return E_UNEXPECTED;
+
+            if (target.phase12_.empty())
+                return S_OK;
 
             ID3D12DescriptorHeap* heap = models.heap();
             ID3D12DescriptorHeap* heaps[1] = { heap };
@@ -348,79 +488,37 @@ public:
             list->IASetIndexBuffer(&ib);
             list->OMSetRenderTargets(1, &sceneRtv, FALSE, &cameraDsv);
 
-            UINT64 byteOffset = 0;
-            for (const level_particles::Draw& draw : stream.draws)
+            for (const Target::StagedDraw& staged : target.phase12_)
             {
-                if (draw.phase == level_particles::Phase::Distortion)
-                    continue;
-                const UINT quads =
-                    static_cast<UINT>(draw.vertices.size() / 4u);
-                const UINT64 drawBytes =
-                    static_cast<UINT64>(draw.vertices.size()) *
-                    sizeof(level_particles::Vertex);
-                if (quads == 0 || quads > kMaxQuadsPerDraw ||
-                    drawBytes > kMaxVertexBytes - byteOffset)
-                {
-                    target.upload_->Unmap(0, nullptr);
-                    return E_INVALIDARG;
-                }
-                const UINT blend = static_cast<UINT>(draw.blend);
                 ID3D12PipelineState* pso = nullptr;
-                if (draw.phase == level_particles::Phase::Additive)
+                if (staged.phase == level_particles::Phase::Additive)
                 {
-                    if (blend == static_cast<UINT>(
+                    if (staged.row.blend == static_cast<std::uint32_t>(
                             level_particles::Blend::Add))
                         pso = psos_[0].Get();
-                    else if (blend == static_cast<UINT>(
+                    else if (staged.row.blend == static_cast<std::uint32_t>(
                             level_particles::Blend::AlphaAdd))
                         pso = psos_[1].Get();
                 }
-                else
+                else if (staged.phase == level_particles::Phase::Sorted)
                 {
-                    if (blend == static_cast<UINT>(
+                    if (staged.row.blend == static_cast<std::uint32_t>(
                             level_particles::Blend::Alpha))
                         pso = psos_[2].Get();
                 }
                 if (pso == nullptr)
-                {
-                    target.upload_->Unmap(0, nullptr);
-                    return E_INVALIDARG;
-                }
-                D3D12_GPU_DESCRIPTOR_HANDLE image{};
-                HRESULT lookupHr = models.lookup(draw.image.get(), image);
-                if (FAILED(lookupHr) || image.ptr == 0)
-                {
-                    target.upload_->Unmap(0, nullptr);
-                    return FAILED(lookupHr) ? lookupHr : E_UNEXPECTED;
-                }
-
-                std::memcpy(cpu + static_cast<std::size_t>(byteOffset),
-                    draw.vertices.data(),
-                    static_cast<std::size_t>(drawBytes));
+                    return E_UNEXPECTED;
                 list->SetPipelineState(pso);
-                list->SetGraphicsRootDescriptorTable(1, image);
-                const UINT baseVertex = static_cast<UINT>(
-                    byteOffset / sizeof(level_particles::Vertex));
-                list->DrawIndexedInstanced(quads * kIndicesPerQuad, 1,
-                    0, static_cast<INT>(baseVertex), 0);
-
-                IssuedDraw row{};
-                row.phase = static_cast<std::uint32_t>(draw.phase);
-                row.ordinal = draw.ordinal;
-                row.blend = static_cast<std::uint32_t>(draw.blend);
-                row.quads = quads;
-                row.imageHash = draw.image->hash;
-                row.vertexHash =
-                    level_particles::hashVertices(draw.vertices);
-                target.issued_.push_back(row);
-                byteOffset += drawBytes;
+                list->SetGraphicsRootDescriptorTable(1, staged.image);
+                const UINT baseVertex = staged.byteOffset /
+                    static_cast<UINT>(sizeof(level_particles::Vertex));
+                list->DrawIndexedInstanced(staged.quads * kIndicesPerQuad,
+                    1, 0, static_cast<INT>(baseVertex), 0);
+                target.issued_.push_back(staged.row);
             }
-            target.upload_->Unmap(0, nullptr);
-            if (target.issued_.size() != issuedCount ||
-                byteOffset != totalVertexBytes)
-            {
+            if (target.issued_.size() != target.phase12_.size())
                 return E_UNEXPECTED;
-            }
+            target.phase12_.clear();
             return S_OK;
         }
         catch (const std::bad_alloc&)
@@ -431,6 +529,146 @@ public:
         {
             return E_FAIL;
         }
+    }
+
+    // Issues the pending Phase 3 (Distortion) draws into the caller's mask RTV
+    // using PSDistort, from the same per-view upload ranges staged by record().
+    // Uses camera depth (LESS_EQUAL, no write), no cull and sampler s1 linear
+    // wrap; restores nothing (the caller restores deferred state).
+    HRESULT recordDistortion(ID3D12GraphicsCommandList* list, Target& target,
+        D3D12_CPU_DESCRIPTOR_HANDLE distortionRtv,
+        D3D12_CPU_DESCRIPTOR_HANDLE cameraDsv,
+        const ModelCache& models,
+        D3D12_GPU_DESCRIPTOR_HANDLE positionData,
+        const D3D12_VIEWPORT& viewport, const D3D12_RECT& scissor,
+        UINT& issuedCount) noexcept
+    {
+        issuedCount = 0;
+        if (list == nullptr)
+            return E_INVALIDARG;
+        if (!root_ || !psoDistort_ || !quadIb_)
+            return E_UNEXPECTED;
+        if (distortionRtv.ptr == 0 || cameraDsv.ptr == 0 ||
+            positionData.ptr == 0 || models.heap() == nullptr)
+        {
+            return E_UNEXPECTED;
+        }
+        if (viewport.Width <= 0.0f || viewport.Height <= 0.0f ||
+            scissor.right <= scissor.left ||
+            scissor.bottom <= scissor.top)
+        {
+            return E_INVALIDARG;
+        }
+        if (target.distortion_.empty())
+            return S_OK;
+        if (!target.upload_ || target.device_ != device_ ||
+            target.pendingConstants_ == 0 ||
+            target.pendingVertexBytes_ == 0 ||
+            target.pendingVertexBytes_ > kMaxVertexBytes ||
+            target.pendingVertexBytes_ > UINT_MAX)
+        {
+            return E_UNEXPECTED;
+        }
+        try
+        {
+            ID3D12DescriptorHeap* heap = models.heap();
+            ID3D12DescriptorHeap* heaps[1] = { heap };
+            list->SetDescriptorHeaps(1, heaps);
+            list->SetGraphicsRootSignature(root_.Get());
+            list->SetGraphicsRootConstantBufferView(
+                0, target.pendingConstants_);
+            list->SetGraphicsRootDescriptorTable(2, positionData);
+            list->RSSetViewports(1, &viewport);
+            list->RSSetScissorRects(1, &scissor);
+            list->IASetPrimitiveTopology(
+                D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+            D3D12_VERTEX_BUFFER_VIEW vb{};
+            vb.BufferLocation = target.upload_->GetGPUVirtualAddress();
+            vb.SizeInBytes = static_cast<UINT>(target.pendingVertexBytes_);
+            vb.StrideInBytes =
+                static_cast<UINT>(sizeof(level_particles::Vertex));
+            D3D12_INDEX_BUFFER_VIEW ib{};
+            ib.BufferLocation = quadIb_->GetGPUVirtualAddress();
+            ib.SizeInBytes = static_cast<UINT>(kQuadIndexBytes);
+            ib.Format = DXGI_FORMAT_R16_UINT;
+            list->IASetVertexBuffers(0, 1, &vb);
+            list->IASetIndexBuffer(&ib);
+            list->OMSetRenderTargets(1, &distortionRtv, FALSE, &cameraDsv);
+            list->SetPipelineState(psoDistort_.Get());
+
+            UINT count = 0;
+            for (const Target::StagedDraw& staged : target.distortion_)
+            {
+                const UINT64 drawBytes =
+                    static_cast<UINT64>(staged.quads) * 4u *
+                    sizeof(level_particles::Vertex);
+                if (staged.phase != level_particles::Phase::Distortion ||
+                    staged.quads == 0 ||
+                    staged.quads > kMaxQuadsPerDraw ||
+                    staged.image.ptr == 0 ||
+                    staged.byteOffset > target.pendingVertexBytes_ ||
+                    drawBytes >
+                        target.pendingVertexBytes_ - staged.byteOffset)
+                {
+                    return E_UNEXPECTED;
+                }
+                list->SetGraphicsRootDescriptorTable(1, staged.image);
+                const UINT baseVertex = staged.byteOffset /
+                    static_cast<UINT>(sizeof(level_particles::Vertex));
+                list->DrawIndexedInstanced(staged.quads * kIndicesPerQuad,
+                    1, 0, static_cast<INT>(baseVertex), 0);
+                target.issued_.push_back(staged.row);
+                ++count;
+            }
+            if (count != target.distortion_.size())
+                return E_UNEXPECTED;
+            issuedCount = count;
+            target.distortion_.clear();
+            return S_OK;
+        }
+        catch (const std::bad_alloc&)
+        {
+            return E_OUTOFMEMORY;
+        }
+        catch (...)
+        {
+            return E_FAIL;
+        }
+    }
+
+    // Receipt gate: issued rows must cover ALL stream phases in exact stream
+    // order with matching phase, ordinal, blend, quad count and payload hashes.
+    static bool verifyReceipt(const Target& target,
+        const level_particles::Stream& stream) noexcept
+    {
+        if (!stream.active ||
+            !level_particles::validate(stream, false))
+        {
+            return false;
+        }
+        const std::vector<IssuedDraw>& rows = target.issued();
+        if (rows.size() != stream.draws.size())
+            return false;
+        for (std::size_t i = 0; i < rows.size(); ++i)
+        {
+            const level_particles::Draw& draw = stream.draws[i];
+            const IssuedDraw& row = rows[i];
+            if (!draw.image)
+                return false;
+            if (row.phase != static_cast<std::uint32_t>(draw.phase) ||
+                row.ordinal != draw.ordinal ||
+                row.blend != static_cast<std::uint32_t>(draw.blend) ||
+                row.quads !=
+                    static_cast<std::uint32_t>(draw.vertices.size() / 4u) ||
+                row.imageHash != draw.image->hash ||
+                row.vertexHash !=
+                    level_particles::hashVertices(draw.vertices))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     static std::string receipt(const Target& target)
@@ -464,6 +702,7 @@ public:
     {
         for (auto& pso : psos_)
             pso.Reset();
+        psoDistort_.Reset();
         quadIb_.Reset();
         root_.Reset();
         vs_.Reset();
@@ -839,8 +1078,78 @@ private:
             ? (FAILED(hr) ? hr : E_FAIL) : S_OK;
     }
 
+    // Phase 3 distortion mask PSO: PSDistort into RGBA8_UNORM, camera depth
+    // LESS_EQUAL with writes disabled, no cull and SRC_ALPHA / INV_SRC_ALPHA
+    // ADD on RGB and A (write mask all channels). Sampler s1 stays linear wrap.
+    HRESULT createDistortionPso(ID3D12Device* device, ID3DBlob* vs, ID3DBlob* ps,
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>& out)
+    {
+        static const D3D12_INPUT_ELEMENT_DESC input[] = {
+            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 16,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        };
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+        desc.pRootSignature = root_.Get();
+        desc.VS.pShaderBytecode = vs->GetBufferPointer();
+        desc.VS.BytecodeLength = vs->GetBufferSize();
+        desc.PS.pShaderBytecode = ps->GetBufferPointer();
+        desc.PS.BytecodeLength = ps->GetBufferSize();
+        desc.InputLayout.pInputElementDescs = input;
+        desc.InputLayout.NumElements =
+            static_cast<UINT>(sizeof(input) / sizeof(input[0]));
+        desc.BlendState.IndependentBlendEnable = FALSE;
+        D3D12_RENDER_TARGET_BLEND_DESC& blend =
+            desc.BlendState.RenderTarget[0];
+        blend.BlendEnable = TRUE;
+        blend.SrcBlend = D3D12_BLEND_SRC_ALPHA;
+        blend.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+        blend.BlendOp = D3D12_BLEND_OP_ADD;
+        blend.SrcBlendAlpha = D3D12_BLEND_SRC_ALPHA;
+        blend.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+        blend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+        blend.LogicOpEnable = FALSE;
+        blend.LogicOp = D3D12_LOGIC_OP_NOOP;
+        blend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+        desc.SampleMask = UINT_MAX;
+        desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc.RasterizerState.FrontCounterClockwise = FALSE;
+        desc.RasterizerState.DepthBias = 0;
+        desc.RasterizerState.DepthBiasClamp = 0.0f;
+        desc.RasterizerState.SlopeScaledDepthBias = 0.0f;
+        desc.RasterizerState.DepthClipEnable = TRUE;
+        desc.RasterizerState.MultisampleEnable = FALSE;
+        desc.RasterizerState.AntialiasedLineEnable = FALSE;
+        desc.RasterizerState.ForcedSampleCount = 0;
+        desc.RasterizerState.ConservativeRaster =
+            D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF;
+        desc.DepthStencilState.DepthEnable = TRUE;
+        desc.DepthStencilState.DepthWriteMask =
+            D3D12_DEPTH_WRITE_MASK_ZERO;
+        desc.DepthStencilState.DepthFunc =
+            D3D12_COMPARISON_FUNC_LESS_EQUAL;
+        desc.DepthStencilState.StencilEnable = FALSE;
+        desc.IBStripCutValue =
+            D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED;
+        desc.PrimitiveTopologyType =
+            D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+        desc.NumRenderTargets = 1;
+        desc.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+        desc.SampleDesc.Count = 1;
+        const HRESULT hr = device->CreateGraphicsPipelineState(
+            &desc, IID_PPV_ARGS(&out));
+        return FAILED(hr) || !out
+            ? (FAILED(hr) ? hr : E_FAIL) : S_OK;
+    }
+
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[3];
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psoDistort_;
     Microsoft::WRL::ComPtr<ID3D12Resource> quadIb_;
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;

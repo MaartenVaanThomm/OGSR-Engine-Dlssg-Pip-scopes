@@ -4,6 +4,7 @@
 //
 // Author — Muse Spark 1.3 (T3 Code harness).
 // N7 M4 particle insertion by DeepSeek V4.1 Flash (OpenCode, T3 Code).
+// N7 M4 Phase 3 distortion mask and combine by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 //
 // Standalone header-only unit. No PCH, no engine includes — only the
 // Windows SDK, WRL and the C++ standard library, plus the real target,
@@ -41,7 +42,10 @@
 // 1, 0, 0) per pixel shader in order: PSAccum into the Accum plane,
 // PSResolve into the Scene plane (sky is prepopulated there; ID 0
 // pixels are discarded so the sky survives), PSDisplay into the
-// caller-owned RGBA8_UNORM displayRtv (a distinct resource).
+// caller-owned RGBA8_UNORM displayRtv (a distinct resource). Between
+// Resolve and Display the sampled Lit/Transparent/BloomInput boundaries
+// bracket Phase 1/2 particles (Scene) and the Phase 3 distortion mask
+// clear/draw/capture/combine into Scene before BloomInput.
 //
 // Shaders compile once per device (strictness + O3, SM5) from
 // std::string(level_gbuffer::source) + "\n" + level_deferred::source,
@@ -78,6 +82,7 @@
 #include "../../Include/level_gbuffer_shader.h"
 #include "../../Include/level_lighting.h"
 #include "../../Include/level_receiver.h"
+#include "r5_native_distortion.h"
 #include "r5_native_fx_capture.h"
 #include "r5_native_light_targets.h"
 #include "r5_native_particles.h"
@@ -160,7 +165,9 @@ public:
         const float* particleViewProjection = nullptr,
         const ModelCache* models = nullptr,
         D3D12_GPU_DESCRIPTOR_HANDLE positionData = {},
-        D3D12_CPU_DESCRIPTOR_HANDLE cameraDsv = {}) noexcept
+        D3D12_CPU_DESCRIPTOR_HANDLE cameraDsv = {},
+        DistortionPass* distortionPass = nullptr,
+        DistortionPass::Target* distortionTarget = nullptr) noexcept
     {
         try
         {
@@ -426,11 +433,18 @@ public:
             list->OMSetRenderTargets(1, &sceneRtv, FALSE, nullptr);
             list->DrawInstanced(3, 1, 0, 0);
 
+            if ((particlePass == nullptr) != (distortionPass == nullptr) ||
+                (particleTarget == nullptr) != (distortionTarget == nullptr))
+            {
+                return E_INVALIDARG;
+            }
             // Lit, transparent and bloom-input readbacks capture the
             // FP16 Scene boundary independently. Every copy returns Scene
             // to RENDER_TARGET before the next insertion point. Live
             // phase 1/2 particles run between Lit and Transparent on all
-            // active views, sampled or not; Phase 3 stays staged for later.
+            // active views, sampled or not; Phase 3 distortion runs between
+            // Transparent and BloomInput into the dedicated mask and is
+            // combined into Scene before BloomInput.
             if (fxCapture != nullptr)
             {
                 HRESULT captureHr = fxCapture->capture(
@@ -443,7 +457,8 @@ public:
                 if (arena == nullptr || particleTarget == nullptr ||
                     particles == nullptr ||
                     particleViewProjection == nullptr || models == nullptr ||
-                    cameraDsv.ptr == 0)
+                    cameraDsv.ptr == 0 || distortionPass == nullptr ||
+                    distortionTarget == nullptr)
                 {
                     return E_INVALIDARG;
                 }
@@ -474,7 +489,56 @@ public:
                     list, FxCapture::Stage::Transparent);
                 if (FAILED(captureHr))
                     return captureHr;
-                captureHr = fxCapture->capture(
+            }
+            // Future insertion point for nonparticle distortion order:
+            // nonparticle distortion draws (same R4 distortion pixel shader,
+            // model geometry) must enter this cleared mask merged by
+            // Phase::Distortion ordinal with particlePass->recordDistortion()
+            // below, before capture/combine and BloomInput. Particle Phase 3
+            // rows currently issue here in stream order.
+            if (particlePass != nullptr)
+            {
+                HRESULT distHr = distortionPass->clearMask(
+                    list, *distortionTarget);
+                if (FAILED(distHr))
+                    return distHr;
+                UINT distortionIssued = 0;
+                distHr = particlePass->recordDistortion(list, *particleTarget,
+                    distortionTarget->maskRtv(), cameraDsv, *models,
+                    positionData, viewport, scissor, distortionIssued);
+                if (FAILED(distHr))
+                    return distHr;
+                // Sampled views capture tight RGBA8 .distort.raw even when
+                // the mask is clear only; unsampled targets reject capture.
+                if (distortionTarget->sampled())
+                {
+                    distHr = distortionTarget->captureMask(list);
+                    if (FAILED(distHr))
+                        return distHr;
+                }
+                // No-distortion stays bit-exact: skip combine when no
+                // Phase 3 distortion draw was issued.
+                if (distortionIssued != 0)
+                {
+                    distHr = distortionPass->combine(list, *distortionTarget,
+                        scene, position);
+                    if (FAILED(distHr))
+                        return distHr;
+                }
+                // Restore the deferred descriptor heap, root signature,
+                // viewport/scissor and topology before BloomInput and
+                // PSDisplay.
+                ID3D12DescriptorHeap* restoreHeaps[1] = { srvHeap };
+                list->SetDescriptorHeaps(1, restoreHeaps);
+                list->SetGraphicsRootSignature(root_.Get());
+                list->RSSetViewports(1, &viewport);
+                list->RSSetScissorRects(1, &scissor);
+                list->IASetPrimitiveTopology(
+                    D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            }
+            if (fxCapture != nullptr)
+            {
+                HRESULT captureHr = fxCapture->capture(
                     list, FxCapture::Stage::BloomInput);
                 if (FAILED(captureHr))
                     return captureHr;
