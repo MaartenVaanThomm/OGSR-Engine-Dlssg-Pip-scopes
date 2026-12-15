@@ -2090,8 +2090,14 @@ private:
                     {
                         return E_UNEXPECTED;
                     }
-                    wallmarkReceipts.push_back(
-                        WallmarkPass::receipt(wallmarks));
+                    std::string receipt =
+                        WallmarkPass::receipt(wallmarks);
+                    if (receipt.size() !=
+                        view.wallmarks.draws.size() * 56u)
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    wallmarkReceipts.push_back(std::move(receipt));
                 }
                 else
                 {
@@ -2333,7 +2339,8 @@ private:
                 {
                     const std::string& bytes =
                         wallmarkReceipts[i];
-                    if (bytes.size() % 56 != 0)
+                    if (bytes.size() !=
+                        view.wallmarks.draws.size() * 56u)
                     {
                         hr = E_UNEXPECTED;
                         break;
