@@ -12,7 +12,7 @@
 // CPU-only tests for the portable forward static pass stream in
 // level_forward.h: struct/kind constants, the exact six-element forward
 // declaration, select() wrapping level_wallmark::select with distance2 0,
-// Vertex type-0-only and Water type 0/2 rules, real material slot 0 and exact
+// Vertex and Water type 0/2 rules, real material slot 0 and exact
 // rederivation from the stored lod. validate() covers disabled zero/empty
 // streams, active header/catalog/generation checks, finite ambient/hemi, unit
 // sunDirection tolerance 0.001, active empty streams, dense ordinals, the 4096
@@ -22,6 +22,7 @@
 // validateMaterials() water image slots, underground flag and rehash mode,
 // plus skyRotation (exactly 0 disabled, finite active).
 // tests by Claude Haiku 5.5.
+// Progressive vertex-lit regression by GPT-6.3 Astra (Codex).
 
 namespace
 {
@@ -435,12 +436,38 @@ TEST(LevelForward, SelectProgressiveWindowsAndLod)
     CHECK_EQ(w2.geometry.firstIndex, 9u);
     CHECK_EQ(w2.geometry.indexCount, 3u);
 
-    // Vertex kind never accepts progressive (type 2) visuals.
     Draw sentinel = Sentinel();
-    CHECK(!level_forward::select(cat, tex, 0, kWaterProg, kImage, 0.5f, Kind::Vertex, sentinel));
+    CHECK(!level_forward::select(cat, tex, 0, kProgNoWindows, kImage, 0.5f, Kind::Vertex, sentinel));
     CHECK(SameDraw(sentinel, Sentinel()));
     CHECK(!level_forward::select(cat, tex, 0, kProgNoWindows, kImage, 0.5f, Kind::Water, sentinel));
     CHECK(SameDraw(sentinel, Sentinel()));
+}
+
+TEST(LevelForward, ProgressiveVertexUsesNormalWindowsAndVertexMaterials)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    TextureCatalog tex;
+    MakeTextures(tex);
+
+    for (float lod : {1.f, 0.5f, 0.f})
+    {
+        const Draw vertex = MakeSelected(cat, tex, 0, kWaterProg, lod, Kind::Vertex);
+        const Draw water = MakeSelected(cat, tex, 0, kWaterProg, lod, Kind::Water);
+        CHECK(vertex.kind == Kind::Vertex);
+        CHECK(SameGeometry(vertex.geometry, water.geometry));
+        Stream s = MakeStream({vertex});
+        CHECK(level_forward::validateMaterials(s, cat, tex, true));
+
+        s.draws[0].geometry.firstIndex += 3;
+        CHECK(!level_forward::validate(s, cat, tex));
+        s.draws[0] = vertex;
+        s.draws[0].geometry.lod = -1;
+        CHECK(!level_forward::validate(s, cat, tex));
+        s.draws[0] = vertex;
+        s.draws[0].waterImages[0] = MakeImage(1, "unexpected");
+        CHECK(!level_forward::validateMaterials(s, cat, tex, false));
+    }
 }
 
 TEST(LevelForward, SelectRejectsForwardLayoutDeviations)
@@ -692,7 +719,7 @@ TEST(LevelForward, ValidateRederivesGeometryAndKind)
     rejectsGeometry([](Stream& s) { s.draws[1].geometry.lod = -1; });
     rejectsGeometry([](Stream& s) { s.draws[1].geometry.firstIndex = 0u; });
     rejectsGeometry([](Stream& s) { s.draws[1].geometry.vertexCount = 5u; });
-    rejectsGeometry([](Stream& s) { s.draws[1].kind = Kind::Vertex; }); // progressive requires Water
+    rejectsGeometry([](Stream& s) { s.draws[1].kind = static_cast<Kind>(3); });
     rejectsGeometry([](Stream& s) { s.draws[0].kind = static_cast<Kind>(0); });
     rejectsGeometry([](Stream& s) { s.draws[0].kind = static_cast<Kind>(3); });
 
