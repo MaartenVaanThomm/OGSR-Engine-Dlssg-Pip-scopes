@@ -1,10 +1,10 @@
-# N7 · Sun receivers and effects
+# N7 Â· Sun receivers and effects
 
-**Author — GPT-6.3 Astra (Codex) · 15 December 2026**
+**Author â€” GPT-6.3 Astra (Codex) Â· 15 December 2026**
 
 ## Reference and scope
 
-M4 starts with the [independently drawn shadow maps](N7_SHADOWS.md#m2-result) and [fault controls](N7_SHADOWS.md#m3-result). The observations here cover the dry Cordon replay at 2560 × 1440. Main plays are 80, 250, 251, 800 and 1775. PiP also renders at 250 and 251. Read the [M4 acceptance criteria](../DX12_NATIVE_PLAN.md#n7), including the equipped first-person model, and the [highlight requirement](../DX12_NATIVE_PLAN.md#n7-lighting) separately from the input measurements below.
+M4 starts with the [independently drawn shadow maps](N7_SHADOWS.md#m2-result) and [fault controls](N7_SHADOWS.md#m3-result). The observations here cover the dry Cordon replay at 2560 Ã— 1440. Main plays are 80, 250, 251, 800 and 1775. PiP also renders at 250 and 251. Read the [M4 acceptance criteria](../DX12_NATIVE_PLAN.md#n7), including the equipped first-person model, and the [highlight requirement](../DX12_NATIVE_PLAN.md#n7-lighting) separately from the input measurements below.
 
 ### Where sunlight lands
 
@@ -110,3 +110,18 @@ The emissive draws changed no accumulator pixels. The separate RGBA8 emissive ta
 On two runs the observer redirected the existing particle vertex calculation to bounded CPU memory before copying the exact rows into the mapped R4 buffer. Each run submitted 8,224 quads across 67 priority-one draws, 40 sorted draws and 12 distortion draws. Both runs matched on the ordered hashes of all 32,896 vertices, with no culling and no HUD projection. The empty effect at play 800 issued no draw. The other two distortion draws using the same pixel shader used model geometry. The five reticle draws have their own shader pair.
 
 The earlier native input observer visited dynamic pass groups in a different order at plays 250, 251 and 800. R4 iterates the priority-one pass map directly and preserves the item vector within each group. The insertion-order branch in the [dynamic traversal](../../ogsr_engine/Layers/xrRender/r__dsgraph_render.cpp) applies only to the priority-zero rigid capture. Compare the sorted sprites in order and account for group order separately when checking the additive draws.
+
+### Native first-person coverage and hand depth
+
+The [native equipment measurements](evidence/2026-12-15-n7-equipment.json) compare each replay with an earlier native build that drew only the arms in the HUD. The primary attachment has its own lifetime. On the main view the renderer submits two rigid meshes and three one-weight meshes after the arms. All 90 world transforms matched the R4 observer word for word. The arm receipts and all PiP outputs remained byte-identical. Outside the new equipment IDs, the native depth and ID bytes also stayed identical.
+
+| Route | Matched main frames | Equipment samples | Arm samples covered | Arm samples still visible |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 5 | 3,404,971 | 400,255 | 626,817 |
+| Moving | 13 | 9,277,038 | 648,755 | 1,116,352 |
+
+Every covered arm sample had strictly nearer equipment depth. The moving capture used 13 of the 16 reference plays to fit the engine command line. A separate attempt diverged at camera frame 304 and was excluded. Away from the two zoomed frames the lowest silhouette intersection over union was 99.77% across both routes.
+
+At plays 250 and 251 the full silhouette overlap dropped to 54.68% and 54.84%. Three extra R4 depth captures isolated the cause. The lens already occupied the same 174,799 nearer pixels with or without the body. The subsequent scope depth pass restored world depth there. All 174,799 pixels showed the body in the native run, behind the measured lens surface. The two independent camera routes reproduced these counts. Outside that region the overlap was 99.53% and 99.89%. Those figures explain the discrepancy. The full masks remain the comparison of record.
+
+The paired images, poses and depth planes are retained privately. The gameplay preview still needs to show the equipped model in motion. N8 owns lens composition and temporal effects.
