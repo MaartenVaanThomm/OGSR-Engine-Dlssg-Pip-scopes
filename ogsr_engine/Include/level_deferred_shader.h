@@ -250,6 +250,15 @@ Texture2D<float> recvNear : register(t8);
 Texture2D<float> recvMiddle : register(t9);
 Texture2D<float> recvFar : register(t10);
 Texture2D<float> recvDepth : register(t11);
+// PSAccum-only staged local-light graph (N7 M2 recorder): t12 is the tiled
+// depth array (slices 0..63), t13 the projected cookie, t14 the raw header
+// ([active,volumeCount,arrayEdge,0] at byte 0, then 64 rows of stride 144:
+// [edge,hasGeometry,0,0] at +0, row-major shadow 4x4 at +16, lmap at +80).
+// Sampled with the existing s1 comparison sampler and s0 linear sampler;
+// b0/b1/t5 are unchanged.
+Texture2DArray<float> localDepth : register(t12);
+Texture2D<float4> localCookie : register(t13);
+ByteAddressBuffer localWords : register(t14);
 SamplerState gSmp : register(s0);
 SamplerComparisonState recvCompare : register(s1);
 SamplerComparisonState recvCompareFar : register(s2);
@@ -530,7 +539,12 @@ R"(// Direct-light accumulation: full R4 BRDF per light summed in float linear
 // accum_omni_unshadowed: |m - 0.15| <= 0.05) replaces N by the light vector
 // and scales gloss by 0.3 for locals only, before the BRDF. Prior light
 // order, raw t5 loads, cone/face gates and the 0.1 attenuation floor are
-// unchanged; no shadowing or projected cookies yet.
+// unchanged. Local shadow + projected cookie (N7 M2 graph at t12/t13/t14):
+// after the gates, a light with the t5 shadow flag samples one array-slice
+// comparison through the tile remap and, for spots, the lmap cookie at mip
+// 0; N7Linearize(visibility.xxx) and N7Linearize(cookie.rgb) scale the direct
+// term only. Inactive graph, unflagged lights, empty rows and bad projections
+// keep the old exact math (zero contribution only inside the armed path).
 // N7 M4 sun receiver: when recvActive != 0, clip-volume select cascade 0/1
 // else far, sample comparison on recvNear/Middle/Far with cascade-specific
 // edge (2048/2048/1024) and fixed jitter offset, far cascade lerps visibility
@@ -692,7 +706,70 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
             Nl = toLight;
             ag.a *= 0.3f;
         }
-        acc += att * gate * N7Linearize(lightColor)
+        // Measured local shadow + projected cookie (accum_base formulas in own
+        // form; SSFX_SHADOWS is off so no extra normal bias). Runs only when
+        // the staged graph is active and this light carries the t5 shadow
+        // flag; otherwise both factors stay 1 and the math below is exact.
+        uint lightShadow = lightWords.Load(base + 52u);
+        float3 shadowLin = float3(1.0f, 1.0f, 1.0f);
+        float3 cookieLin = float3(1.0f, 1.0f, 1.0f);
+        uint localActive = localWords.Load(0u);
+        if (localActive != 0u && lightShadow != 0u)
+        {
+            uint volumeCount = localWords.Load(4u);
+            uint arrayEdge = localWords.Load(8u);
+            // Row i doubles as the t5 candidate index and the depth-array
+            // slice; only the shadowed prefix carries rows.
+            bool localBad = (i >= 64u) || (i >= volumeCount) || (arrayEdge == 0u);
+            uint rowBase = 16u + i * 144u;
+            uint tileEdge = 0u;
+            uint hasGeometry = 0u;
+            if (!localBad)
+            {
+                tileEdge = localWords.Load(rowBase);
+                hasGeometry = localWords.Load(rowBase + 4u);
+                localBad = (hasGeometry == 0u) || (tileEdge == 0u);
+            }
+            if (localBad)
+            {
+                continue;
+            }
+            float4 shRow0 = asfloat(localWords.Load4(rowBase + 16u));
+            float4 shRow1 = asfloat(localWords.Load4(rowBase + 32u));
+            float4 shRow2 = asfloat(localWords.Load4(rowBase + 48u));
+            float4 shRow3 = asfloat(localWords.Load4(rowBase + 64u));
+            // R4 virtual offset for every kind; explicit row-vector product.
+            float4 P4 = float4(P + N * 0.015f, 1.0f);
+            float4 sh = float4(dot(P4, shRow0), dot(P4, shRow1), dot(P4, shRow2), dot(P4, shRow3));
+            if (!(sh.w > 0.0f) || !isfinite(sh.x) || !isfinite(sh.y) || !isfinite(sh.z) || !isfinite(sh.w))
+            {
+                continue;
+            }
+            float3 luvz = sh.xyz / sh.w;
+            if (!isfinite(luvz.x) || !isfinite(luvz.y) || !isfinite(luvz.z))
+            {
+                continue;
+            }
+            // Tile-normalized UV to the physical array; single comparison.
+            float2 physUv = (luvz.xy * float(tileEdge) + float2(0.1235962f, 0.14588318f)) / float(arrayEdge);
+            float vis = localDepth.SampleCmpLevelZero(recvCompare, float3(physUv, float(i)), luvz.z);
+            shadowLin = N7Linearize(float3(vis, vis, vis));
+            if (kind == 2)
+            {
+                // lmap projection is tile-independent and already carries the
+                // .5/3072 shift; the divisor is the shadow w above.
+                float4 lmapRow0 = asfloat(localWords.Load4(rowBase + 80u));
+                float4 lmapRow1 = asfloat(localWords.Load4(rowBase + 96u));
+                float2 cookieUv = float2(dot(P4, lmapRow0), dot(P4, lmapRow1)) / sh.w;
+                if (!isfinite(cookieUv.x) || !isfinite(cookieUv.y))
+                {
+                    continue;
+                }
+                float4 cookie = localCookie.SampleLevel(gSmp, cookieUv, 0);
+                cookieLin = N7Linearize(cookie.rgb);
+            }
+        }
+        acc += att * gate * N7Linearize(lightColor) * shadowLin * cookieLin
             * N7DirectShade(Nl, V, toLight, ag, material, lightSpec, lightColor);
     }
 
