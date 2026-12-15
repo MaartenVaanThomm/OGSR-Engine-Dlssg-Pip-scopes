@@ -4,6 +4,7 @@
 // N7 M1 deferred animated models (Worker L) by Muse Spark (Meta, T3 Code).
 // N7 M2 sun shadow integration (Worker L) by Muse Spark 1.3 (T3 Code harness).
 // N7 M2 dynamic shadow models (Worker L) by Muse Spark 1.3 (T3 Code harness).
+// N7 M4 native wallmarks (Worker A) by mai-code-2 (GitHub Copilot, T3 Code).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -47,6 +48,7 @@
 #include "r5_native_rigid.h"
 #include "r5_native_skin.h"
 #include "r5_native_surface.h"
+#include "r5_native_wallmark.h"
 #include "r5_native_weather.h"
 
 namespace r5::native
@@ -97,6 +99,12 @@ public:
             return poison(E_INVALIDARG);
         if (!receiverGate(view))
             return poison(E_INVALIDARG);
+        if (!level_wallmark::validate(view.wallmarks,
+                level_catalog::instance(), level_texture::instance()) ||
+            !wallmarkGate(view))
+        {
+            return poison(E_INVALIDARG);
+        }
         // N7 M1 deferred direct BRDF (A): every view carries a Direct
         // packet validated even when inactive, and the deferred flag must
         // agree with the packet's active flag. Legacy views keep an
@@ -247,6 +255,15 @@ public:
                 return poison(E_INVALIDARG);
             if (first.shadows.active && view.shadows.active &&
                 first.shadows.generation != view.shadows.generation)
+            {
+                return poison(E_INVALIDARG);
+            }
+            // N7 M4 wallmarks (A): the producer may enable the stream only
+            // for a complete main/PiP pair and both views use one generation.
+            if (first.wallmarks.active != view.wallmarks.active)
+                return poison(E_INVALIDARG);
+            if (view.wallmarks.active &&
+                first.wallmarks.generation != view.wallmarks.generation)
             {
                 return poison(E_INVALIDARG);
             }
@@ -423,6 +440,7 @@ public:
             slot.modelUpload.reset();
         models_.reset();
         shadow_.reset();
+        wallmark_.reset();
         resetTargets();
         return S_OK;
     }
@@ -451,6 +469,7 @@ public:
         gbufferSkin_.reset();
         deferred_.reset();
         shadow_.reset();
+        wallmark_.reset();
         brokenHr_ = S_OK;
         latestValid_ = false;
         latest_ = r5::LevelLivePresent{};
@@ -587,6 +606,9 @@ private:
         // static/tree ones — 65 words plus 12 per palette row per draw.
         // Cleared when ShadowPass records, sampled out to .sun<c>.models.
         std::vector<std::uint32_t> modelIssued[3];
+        // N7 M4 wallmarks (A): fresh SRVs and the dense post-issue receipt,
+        // owned by one retired frame slot and view.
+        WallmarkPass::Target wallmarkTarget;
 #if defined(OGSR_N7_SHADOW_CONTROLS)
         ShadowControl shadowControl;
 #endif
@@ -691,6 +713,15 @@ private:
             view.receiver.generation == view.shadows.generation;
     }
 
+    static bool wallmarkGate(const level_view::View& view) noexcept
+    {
+        return !view.wallmarks.active ||
+            (view.shadows.active && shadowGate(view) &&
+                view.receiver.active &&
+                view.wallmarks.generation ==
+                    view.shadows.generation);
+    }
+
     HRESULT recordFrame(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, unsigned slotIndex)
     {
@@ -710,6 +741,23 @@ private:
         {
             if (!receiverGate(check))
                 return E_INVALIDARG;
+            if (!level_wallmark::validate(check.wallmarks,
+                    level_catalog::instance(), level_texture::instance()) ||
+                !wallmarkGate(check))
+            {
+                return E_INVALIDARG;
+            }
+            if (check.wallmarks.active !=
+                active_.front().wallmarks.active)
+            {
+                return E_INVALIDARG;
+            }
+            if (check.wallmarks.active &&
+                check.wallmarks.generation !=
+                    active_.front().wallmarks.generation)
+            {
+                return E_INVALIDARG;
+            }
             if (check.shadows.active != active_.front().shadows.active)
                 return E_INVALIDARG;
             if (check.shadows.active && check.shadows.generation !=
@@ -735,6 +783,12 @@ private:
         else
         {
             hr = ensurePipeline(device);
+            if (FAILED(hr))
+                return hr;
+        }
+        if (active_.front().wallmarks.active)
+        {
+            hr = wallmark_.prepare(device);
             if (FAILED(hr))
                 return hr;
         }
@@ -949,6 +1003,17 @@ private:
                     sampled);
                 if (FAILED(shadowHr))
                     return shadowHr;
+            }
+            if (view.wallmarks.active)
+            {
+                const HRESULT wallmarkHr = target.wallmarkTarget.prepare(
+                    device, target.id.Get(), view.wallmarks);
+                if (FAILED(wallmarkHr))
+                    return wallmarkHr;
+            }
+            else
+            {
+                target.wallmarkTarget.reset();
             }
             D3D12_CPU_DESCRIPTOR_HANDLE rtv = offset(
                 slot.rtvHeap->GetCPUDescriptorHandleForHeapStart(),
@@ -1732,6 +1797,27 @@ private:
             }
         }
 
+        // N7 M4 native wallmarks (A): after all opaque camera geometry and
+        // the restored hands viewport, before sun-shader work and lighting.
+        // The pass reads the existing R32 ID as PS SRV, writes only Albedo
+        // RGB with source-alpha blending, and restores the G-buffer binding.
+        if (view.wallmarks.active)
+        {
+            const HRESULT wallmarkHr = wallmark_.record(
+                list, arena, view, target.wallmarkTarget, target.id.Get(),
+                albedoRtv, dsv, viewport, scissor);
+            if (FAILED(wallmarkHr))
+                return wallmarkHr;
+            const HRESULT wallmarkRestoreHr =
+                gbufferSurface_.prepare(device, list, true);
+            if (FAILED(wallmarkRestoreHr))
+                return wallmarkRestoreHr;
+            list->RSSetViewports(1, &viewport);
+            list->RSSetScissorRects(1, &scissor);
+            list->IASetPrimitiveTopology(
+                D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        }
+
         // N7 M2 sun shadows (L): after all geometry including models,
         // before the lighting resolve. Revalidates the stream, draws the
         // three cascades, then restores the G-buffer heap/root plus the
@@ -1894,6 +1980,10 @@ private:
         std::vector<std::string> skinReceipts;
         std::vector<std::size_t> handsFiles;
         std::vector<std::string> handsReceipts;
+        // N7 M4 wallmarks (A): sampled active views only. The file is
+        // mandatory and carries an exact 13-word LE receipt per issued draw.
+        std::vector<std::size_t> wallmarkFiles;
+        std::vector<std::string> wallmarkReceipts;
         // N7 M1 deferred (G): per sampled deferred view, path and byte
         // bases for the four tight G-buffer planes, in plane order.
         std::vector<std::size_t> gbufferBases;
@@ -1986,6 +2076,26 @@ private:
                 else
                 {
                     handsReceipts.emplace_back();
+                }
+                wallmarkFiles.push_back(view.wallmarks.active
+                    ? paths.size() : kNoPath);
+                if (view.wallmarks.active)
+                {
+                    paths.push_back(filePath(
+                        view.directory, name, L".wmarks"));
+                    const WallmarkPass::Target& wallmarks =
+                        slot.targets[view.pip ? 1 : 0].wallmarkTarget;
+                    if (wallmarks.issued().size() !=
+                        view.wallmarks.draws.size())
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    wallmarkReceipts.push_back(
+                        WallmarkPass::receipt(wallmarks));
+                }
+                else
+                {
+                    wallmarkReceipts.emplace_back();
                 }
                 // N7 M1 deferred (G): four tight planes per sampled
                 // deferred view, read post-retire only, never silently
@@ -2216,6 +2326,20 @@ private:
                 {
                     hr = writeFileContents(files[handsFiles[i]],
                         handsReceipts[i].data(), handsReceipts[i].size());
+                    if (FAILED(hr))
+                        break;
+                }
+                if (view.wallmarks.active)
+                {
+                    const std::string& bytes =
+                        wallmarkReceipts[i];
+                    if (bytes.size() % 52 != 0)
+                    {
+                        hr = E_UNEXPECTED;
+                        break;
+                    }
+                    hr = writeFileContents(files[wallmarkFiles[i]],
+                        bytes.data(), bytes.size());
                     if (FAILED(hr))
                         break;
                 }
@@ -2619,6 +2743,7 @@ private:
         resetReadback(target.colorReadback);
         resetReadback(target.depthReadback);
         target.light.reset();
+        target.wallmarkTarget.reset();
         // N7 M2 sun shadows (L): idle-owned triple alongside the target.
         target.shadowTargets.reset();
         target = Target{};
@@ -2671,6 +2796,7 @@ private:
     RigidPass gbufferRigid_;
     SkinPass gbufferSkin_;
     DeferredPass deferred_;
+    WallmarkPass wallmark_;
     // N7 M2 sun shadows (L): one shared depth pass for all views.
     ShadowPass shadow_;
     // N7 M1 deferred animated models (L): one resident cache for the
