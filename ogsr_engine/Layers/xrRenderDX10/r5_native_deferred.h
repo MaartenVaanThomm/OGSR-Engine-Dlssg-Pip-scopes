@@ -6,6 +6,7 @@
 // N7 M4 particle insertion by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 // N7 M4 Phase 3 distortion mask and combine by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 // N7 M4 Vertex forward insertion by DeepSeek V4.1 Flash (OpenCode Go).
+// N7 M4 Water forward snapshot integration by DeepSeek V4.1 Flash (OpenCode Go).
 //
 // Standalone header-only unit. No PCH, no engine includes — only the
 // Windows SDK, WRL and the C++ standard library, plus the real target,
@@ -174,7 +175,10 @@ public:
         DistortionPass::Target* distortionTarget = nullptr,
         ForwardPass* forwardPass = nullptr,
         ForwardPass::Target* forwardTarget = nullptr,
-        const level_view::View* forwardView = nullptr) noexcept
+        const level_view::View* forwardView = nullptr,
+        WaterPipeline* waterPipeline = nullptr,
+        ID3D12Resource* sky0 = nullptr,
+        ID3D12Resource* sky1 = nullptr) noexcept
     {
         try
         {
@@ -221,6 +225,22 @@ public:
                     !forwardTarget->prepared() ||
                     forwardTarget->generation() !=
                         forwardView->forward.generation))
+            {
+                return E_INVALIDARG;
+            }
+            const bool forwardWater = forwardPass != nullptr &&
+                ForwardPass::hasWater(forwardView->forward);
+            if (forwardWater &&
+                (waterPipeline == nullptr || sky0 == nullptr ||
+                    sky1 == nullptr || arena == nullptr ||
+                    models == nullptr || forwardTarget == nullptr ||
+                    !forwardTarget->hasWater()))
+            {
+                return E_INVALIDARG;
+            }
+            if (!forwardWater &&
+                (waterPipeline != nullptr || sky0 != nullptr ||
+                    sky1 != nullptr))
             {
                 return E_INVALIDARG;
             }
@@ -473,10 +493,14 @@ public:
                 if (FAILED(captureHr))
                     return captureHr;
             }
-            // N7 M4 priority-one Vertex forward draws run after the Lit
-            // capture and before the phase 1 particle draws, on every FX
-            // view sampled or not. Kind::Water stays deferred inside the
-            // pass loop; the following particle pass rebinds its own state.
+            // N7 M4 priority-one Vertex + Water forward draws run after the
+            // Lit capture and before the phase 1 particle draws, on every FX
+            // view sampled or not. When water draws are present Scene is
+            // snapshotted once (COPY_SOURCE, then restored to RT and the
+            // snapshot to PS_RESOURCE) before ANY forward draw so water
+            // samples pre-forward Lit and never reads writable Scene in the
+            // vertex pass loop. The following particle pass rebinds its own
+            // state.
             if (forwardPass != nullptr)
             {
                 if (forwardTarget == nullptr || forwardView == nullptr ||
@@ -484,9 +508,17 @@ public:
                 {
                     return E_INVALIDARG;
                 }
+                if (forwardWater)
+                {
+                    const HRESULT snapshotHr = forwardTarget->captureScene(
+                        list, scene);
+                    if (FAILED(snapshotHr))
+                        return snapshotHr;
+                }
                 const HRESULT forwardHr = forwardPass->record(list,
                     *forwardView, *forwardTarget, sceneRtv, cameraDsv,
-                    viewport, scissor);
+                    viewport, scissor, waterPipeline, arena, position,
+                    accum, models, sky0, sky1);
                 if (FAILED(forwardHr))
                     return forwardHr;
             }

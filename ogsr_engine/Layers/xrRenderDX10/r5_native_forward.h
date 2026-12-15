@@ -1,20 +1,27 @@
 #pragma once
 
-// r5_native_forward.h - N7 M4 native priority-one Vertex forward pass.
+// r5_native_forward.h - N7 M4 native priority-one Vertex + Water forward pass.
 //
 // Author - DeepSeek V4.1 Flash (OpenCode Go).
+// N7 M4 Water integration by DeepSeek V4.1 Flash (OpenCode Go).
 //
 // Header-only D3D12 pass over the frozen level_forward stream. One shared
 // ForwardPass owns the root signature, compiled strict O3 SM5 shaders and
 // PSO, and is reset only on idle drain/reset. Per-view per-retired-slot
-// Target owns the tight posted-draw receipt rows. Only Kind::Vertex draws are
-// issued, in original stream order with original ordinals; Kind::Water is
-// explicitly deferred (ordinal gaps preserved) for a later shader task.
-// Normal VB/IB ranges come from levelLookup, base images from textureLookup
-// and the two descriptor heaps plus level sampler from textureTables.
-// b0 is root constants (44 words, <= 60), t0/s0 are pixel descriptor tables.
+// Target owns the tight posted-draw receipt rows, the dedicated water SRV
+// heap (ten fresh descriptors per water draw, bounded by kMaxDraws) and the
+// Scene-sized RGBA16F pre-forward snapshot, both allocated only when water
+// draws are present and released on idle reset or inactive slots. All
+// draws are issued in original stream order with original ordinals:
+// Kind::Vertex under the unchanged vertex PSO/root, Kind::Water under the
+// shared WaterPipeline with b0 built once per view through buildConstants
+// and a 512-byte retired arena upload (never read back). Normal VB/IB ranges
+// come from levelLookup, base images from textureLookup and the two
+// descriptor heaps plus level sampler from textureTables. Vertex b0 is root
+// constants (44 words, <= 60); water b0 is a CBV over the 512-byte upload.
 // Scene enters and exits RENDER_TARGET, camera depth stays DEPTH_WRITE; the
-// caller restores deferred state after the following particle pass.
+// caller snapshots Scene after Lit before any forward draw and restores
+// deferred state after the following particle pass.
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -37,9 +44,13 @@
 
 #include "../../Include/level_forward.h"
 #include "../../Include/level_forward_shader.h"
+#include "../../Include/level_water_shader.h"
 #include "../../Include/level_view.h"
+#include "r5_native_arena.h"
 #include "r5_native_level.h"
+#include "r5_native_models.h"
 #include "r5_native_textures.h"
+#include "r5_native_water_pipeline.h"
 
 namespace r5::native
 {
@@ -51,10 +62,24 @@ public:
     static constexpr UINT kReceiptWords = 14u;
     static constexpr std::size_t kReceiptRowBytes =
         kReceiptWords * sizeof(std::uint32_t);
+    static constexpr UINT kWaterSrvCount = 10u;
+    static constexpr UINT kWaterUploadBytes = 512u;
+    static constexpr UINT kMaxSnapshotDimension = 16384u;
+    static constexpr UINT64 kMaxSnapshotPixels = 33554432ull;
     static_assert(kRootWords <= 60u,
         "forward root constants must stay within sixty words");
     static_assert(kReceiptRowBytes == 56u,
         "forward receipt rows must stay 56 bytes");
+    static_assert(sizeof(level_water_shader::Constants) == 368u,
+        "water constants must be 368 bytes");
+    static_assert(offsetof(level_water_shader::Constants, forward) == 0u &&
+        offsetof(level_water_shader::Constants, view) == 176u &&
+        offsetof(level_water_shader::Constants, projection) == 240u &&
+        offsetof(level_water_shader::Constants, eyeTime) == 304u &&
+        offsetof(level_water_shader::Constants, sky) == 320u &&
+        offsetof(level_water_shader::Constants, fogParams) == 336u &&
+        offsetof(level_water_shader::Constants, screen) == 352u,
+        "water constants layout must match the flat cbuffer");
 
     class Target
     {
@@ -67,35 +92,221 @@ public:
 
         void reset() noexcept
         {
+            releaseResources();
             issued_.clear();
             generation_ = 0;
             prepared_ = false;
         }
 
-        HRESULT prepare(const level_forward::Stream& stream) noexcept
+        HRESULT prepare(ID3D12Device* device,
+            const level_forward::Stream& stream, UINT width,
+            UINT height) noexcept
         {
-            reset();
+            issued_.clear();
+            generation_ = 0;
+            prepared_ = false;
             if (!stream.active || stream.generation == 0 ||
                 stream.draws.size() > level_forward::kMaxDraws)
             {
+                releaseResources();
                 return E_INVALIDARG;
             }
-            try
+            const UINT waterCount = countWater(stream);
+            if (waterCount != 0)
             {
-                issued_.reserve(stream.draws.size());
+                if (device == nullptr || width == 0 || height == 0 ||
+                    width > kMaxSnapshotDimension ||
+                    height > kMaxSnapshotDimension ||
+                    static_cast<UINT64>(width) *
+                        static_cast<UINT64>(height) > kMaxSnapshotPixels ||
+                    waterCount > level_forward::kMaxDraws ||
+                    waterCount > (std::numeric_limits<UINT>::max)() /
+                        kWaterSrvCount)
+                {
+                    releaseResources();
+                    return E_INVALIDARG;
+                }
+                if (device_ != nullptr && device_ != device)
+                {
+                    releaseResources();
+                    return E_UNEXPECTED;
+                }
+                const UINT descriptors = waterCount * kWaterSrvCount;
+                try
+                {
+                    if (!heap_ || descriptorCount_ != descriptors)
+                    {
+                        Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> fresh;
+                        D3D12_DESCRIPTOR_HEAP_DESC heapDesc{};
+                        heapDesc.Type =
+                            D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+                        heapDesc.NumDescriptors = descriptors;
+                        heapDesc.Flags =
+                            D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+                        HRESULT hr = device->CreateDescriptorHeap(
+                            &heapDesc, IID_PPV_ARGS(&fresh));
+                        if (FAILED(hr) || !fresh)
+                            return failPrepare(
+                                FAILED(hr) ? hr : E_FAIL);
+                        const UINT stride =
+                            device->GetDescriptorHandleIncrementSize(
+                                D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+                        if (stride == 0)
+                            return failPrepare(E_UNEXPECTED);
+                        heap_ = std::move(fresh);
+                        descriptorCount_ = descriptors;
+                        stride_ = stride;
+                    }
+                    if (!snapshot_ || snapshotWidth_ != width ||
+                        snapshotHeight_ != height)
+                    {
+                        Microsoft::WRL::ComPtr<ID3D12Resource> fresh;
+                        D3D12_HEAP_PROPERTIES heap{};
+                        heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+                        D3D12_RESOURCE_DESC desc{};
+                        desc.Dimension =
+                            D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+                        desc.Width = width;
+                        desc.Height = height;
+                        desc.DepthOrArraySize = 1;
+                        desc.MipLevels = 1;
+                        desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+                        desc.SampleDesc.Count = 1;
+                        desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+                        desc.Flags = D3D12_RESOURCE_FLAG_NONE;
+                        const HRESULT hr = device->CreateCommittedResource(
+                            &heap, D3D12_HEAP_FLAG_NONE, &desc,
+                            D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                            IID_PPV_ARGS(&fresh));
+                        if (FAILED(hr) || !fresh)
+                            return failPrepare(
+                                FAILED(hr) ? hr : E_FAIL);
+                        snapshot_ = std::move(fresh);
+                        snapshotWidth_ = width;
+                        snapshotHeight_ = height;
+                        snapshotState_ =
+                            D3D12_RESOURCE_STATE_COPY_DEST;
+                    }
+                    issued_.reserve(stream.draws.size());
+                }
+                catch (...)
+                {
+                    return failPrepare(E_OUTOFMEMORY);
+                }
+                device_ = device;
+                waterCount_ = waterCount;
             }
-            catch (...)
+            else
             {
-                reset();
-                return E_OUTOFMEMORY;
+                releaseResources();
+                try
+                {
+                    issued_.reserve(stream.draws.size());
+                }
+                catch (...)
+                {
+                    issued_.clear();
+                    return E_OUTOFMEMORY;
+                }
             }
             generation_ = stream.generation;
             prepared_ = true;
             return S_OK;
         }
 
+        // Snapshots Scene into the target-owned default RGBA16F texture:
+        // Scene RT -> COPY_SOURCE -> RT, snapshot COPY_DEST ->
+        // PIXEL_SHADER_RESOURCE. A later record transitions the snapshot
+        // back to COPY_DEST before its next copy.
+        HRESULT captureScene(ID3D12GraphicsCommandList* list,
+            ID3D12Resource* scene) noexcept
+        {
+            if (list == nullptr || scene == nullptr || !prepared_ ||
+                waterCount_ == 0 || !snapshot_ ||
+                snapshotWidth_ == 0 || snapshotHeight_ == 0)
+            {
+                return E_UNEXPECTED;
+            }
+            const D3D12_RESOURCE_DESC snapshotDesc =
+                snapshot_->GetDesc();
+            const D3D12_RESOURCE_DESC sceneDesc = scene->GetDesc();
+            if (snapshotDesc.Dimension !=
+                    D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+                snapshotDesc.Format !=
+                    DXGI_FORMAT_R16G16B16A16_FLOAT ||
+                snapshotDesc.Width != snapshotWidth_ ||
+                snapshotDesc.Height != snapshotHeight_ ||
+                snapshotDesc.DepthOrArraySize != 1 ||
+                snapshotDesc.MipLevels != 1 ||
+                snapshotDesc.SampleDesc.Count != 1 ||
+                snapshotDesc.SampleDesc.Quality != 0 ||
+                sceneDesc.Dimension !=
+                    D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+                sceneDesc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT ||
+                sceneDesc.Width != snapshotWidth_ ||
+                sceneDesc.Height != snapshotHeight_ ||
+                sceneDesc.DepthOrArraySize != 1 ||
+                sceneDesc.MipLevels != 1 ||
+                sceneDesc.SampleDesc.Count != 1 ||
+                sceneDesc.SampleDesc.Quality != 0 ||
+                (sceneDesc.Flags &
+                    D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
+            {
+                return E_INVALIDARG;
+            }
+            if (snapshotState_ != D3D12_RESOURCE_STATE_COPY_DEST &&
+                snapshotState_ !=
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE)
+            {
+                return E_UNEXPECTED;
+            }
+            if (snapshotState_ ==
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE)
+            {
+                const D3D12_RESOURCE_BARRIER toCopyDest = transition(
+                    snapshot_.Get(),
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                    D3D12_RESOURCE_STATE_COPY_DEST);
+                list->ResourceBarrier(1, &toCopyDest);
+            }
+            const D3D12_RESOURCE_BARRIER sceneToSource = transition(
+                scene, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                D3D12_RESOURCE_STATE_COPY_SOURCE);
+            list->ResourceBarrier(1, &sceneToSource);
+            D3D12_TEXTURE_COPY_LOCATION destination{};
+            destination.pResource = snapshot_.Get();
+            destination.Type =
+                D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            destination.SubresourceIndex = 0;
+            D3D12_TEXTURE_COPY_LOCATION source{};
+            source.pResource = scene;
+            source.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            source.SubresourceIndex = 0;
+            list->CopyTextureRegion(&destination, 0, 0, 0, &source,
+                nullptr);
+            const D3D12_RESOURCE_BARRIER sceneToTarget = transition(
+                scene, D3D12_RESOURCE_STATE_COPY_SOURCE,
+                D3D12_RESOURCE_STATE_RENDER_TARGET);
+            list->ResourceBarrier(1, &sceneToTarget);
+            const D3D12_RESOURCE_BARRIER snapshotToSrv = transition(
+                snapshot_.Get(), D3D12_RESOURCE_STATE_COPY_DEST,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            list->ResourceBarrier(1, &snapshotToSrv);
+            snapshotState_ =
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+            return S_OK;
+        }
+
         bool prepared() const noexcept { return prepared_; }
         std::uint32_t generation() const noexcept { return generation_; }
+        bool hasWater() const noexcept
+        {
+            return prepared_ && waterCount_ != 0;
+        }
+        UINT64 count() const noexcept
+        {
+            return snapshot_ ? 1ull : 0ull;
+        }
         void clearIssued() noexcept { issued_.clear(); }
         std::vector<level_forward::Draw>& issued() noexcept
         {
@@ -108,7 +319,61 @@ public:
 
     private:
         friend class ForwardPass;
+        static UINT countWater(
+            const level_forward::Stream& stream) noexcept
+        {
+            UINT count = 0;
+            for (const level_forward::Draw& draw : stream.draws)
+            {
+                if (draw.kind == level_forward::Kind::Water)
+                    ++count;
+            }
+            return count;
+        }
+        static D3D12_RESOURCE_BARRIER transition(ID3D12Resource* resource,
+            D3D12_RESOURCE_STATES before,
+            D3D12_RESOURCE_STATES after) noexcept
+        {
+            D3D12_RESOURCE_BARRIER barrier{};
+            barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            barrier.Transition.pResource = resource;
+            barrier.Transition.StateBefore = before;
+            barrier.Transition.StateAfter = after;
+            barrier.Transition.Subresource =
+                D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+            return barrier;
+        }
+        void releaseResources() noexcept
+        {
+            heap_.Reset();
+            snapshot_.Reset();
+            descriptorCount_ = 0;
+            stride_ = 0;
+            waterCount_ = 0;
+            snapshotWidth_ = 0;
+            snapshotHeight_ = 0;
+            snapshotState_ = D3D12_RESOURCE_STATE_COPY_DEST;
+            device_ = nullptr;
+        }
+        HRESULT failPrepare(HRESULT hr) noexcept
+        {
+            releaseResources();
+            issued_.clear();
+            generation_ = 0;
+            prepared_ = false;
+            return FAILED(hr) ? hr : E_FAIL;
+        }
         std::vector<level_forward::Draw> issued_;
+        Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> heap_;
+        Microsoft::WRL::ComPtr<ID3D12Resource> snapshot_;
+        ID3D12Device* device_ = nullptr;
+        UINT descriptorCount_ = 0;
+        UINT stride_ = 0;
+        UINT waterCount_ = 0;
+        UINT snapshotWidth_ = 0;
+        UINT snapshotHeight_ = 0;
+        D3D12_RESOURCE_STATES snapshotState_ =
+            D3D12_RESOURCE_STATE_COPY_DEST;
         std::uint32_t generation_ = 0;
         bool prepared_ = false;
     };
@@ -120,8 +385,16 @@ public:
 
     static bool streamGate(const level_view::View& view) noexcept
     {
-        if (!level_forward::validate(view.forward,
-                level_catalog::instance(), level_texture::instance()))
+        try
+        {
+            if (!level_forward::validateMaterials(view.forward,
+                    level_catalog::instance(), level_texture::instance(),
+                    false))
+            {
+                return false;
+            }
+        }
+        catch (...)
         {
             return false;
         }
@@ -133,6 +406,16 @@ public:
             return false;
         }
         return true;
+    }
+
+    static bool hasWater(const level_forward::Stream& stream) noexcept
+    {
+        for (const level_forward::Draw& draw : stream.draws)
+        {
+            if (draw.kind == level_forward::Kind::Water)
+                return true;
+        }
+        return false;
     }
 
     static bool buildConstants(const level_view::View& view,
@@ -178,6 +461,88 @@ public:
         return true;
     }
 
+    // Water b0: the exact ForwardConstants layout first, then view,
+    // projection, eyeTime (eye xyz + weather seconds), sky (atmosphere rgb
+    // + raw sky rotation), fogParams (-n/(f-n), n, f, 1/(f-n)) and screen
+    // (width, height, 1/width, 1/height). Only the pinned dry rain == 0 path
+    // is supported; missing or nonfinite inputs fail closed.
+    static bool buildWaterConstants(const level_view::View& view,
+        level_water_shader::Constants& out) noexcept
+    {
+        if (!view.lighting.active || !view.weather.active ||
+            !(view.lighting.rain == 0.0f) ||
+            view.width == 0u || view.height == 0u)
+        {
+            return false;
+        }
+        level_water_shader::Constants constants{};
+        if (!buildConstants(view, constants.forward))
+            return false;
+        if (!std::isfinite(view.lighting.environment[3]))
+            return false;
+        constants.forward.flags[1] =
+            view.forward.underground ? 1.0f : 0.0f;
+        constants.forward.flags[2] = view.lighting.environment[3];
+        constants.forward.flags[3] = 0.0f;
+        for (std::size_t i = 0; i < 16; ++i)
+        {
+            if (!std::isfinite(view.lighting.view[i]) ||
+                !std::isfinite(view.lighting.projection[i]))
+            {
+                return false;
+            }
+            constants.view[i] = view.lighting.view[i];
+            constants.projection[i] = view.lighting.projection[i];
+        }
+        for (std::size_t axis = 0; axis < 3; ++axis)
+        {
+            if (!std::isfinite(view.wallmarks.eye[axis]) ||
+                !std::isfinite(view.atmosphere.sky[axis]))
+            {
+                return false;
+            }
+            constants.eyeTime[axis] = view.wallmarks.eye[axis];
+            constants.sky[axis] = view.atmosphere.sky[axis];
+        }
+        if (!std::isfinite(view.weather.time) ||
+            !std::isfinite(view.forward.skyRotation))
+        {
+            return false;
+        }
+        constants.eyeTime[3] = view.weather.time;
+        constants.sky[3] = view.forward.skyRotation;
+        const float fogNear = view.atmosphere.fogNear;
+        const float fogFar = view.atmosphere.fogFar;
+        if (!std::isfinite(fogNear) || !std::isfinite(fogFar) ||
+            fogNear < 0.0f || !(fogFar > fogNear))
+        {
+            return false;
+        }
+        const float range = fogFar - fogNear;
+        if (!std::isfinite(range) || !(range > 0.0f))
+            return false;
+        constants.fogParams[0] = -fogNear / range;
+        constants.fogParams[1] = fogNear;
+        constants.fogParams[2] = fogFar;
+        constants.fogParams[3] = 1.0f / range;
+        for (float value : constants.fogParams)
+        {
+            if (!std::isfinite(value))
+                return false;
+        }
+        constants.screen[0] = static_cast<float>(view.width);
+        constants.screen[1] = static_cast<float>(view.height);
+        constants.screen[2] = 1.0f / constants.screen[0];
+        constants.screen[3] = 1.0f / constants.screen[1];
+        for (float value : constants.screen)
+        {
+            if (!std::isfinite(value))
+                return false;
+        }
+        out = constants;
+        return true;
+    }
+
     static bool validateView(const level_view::View& view) noexcept
     {
         if (!streamGate(view))
@@ -187,6 +552,12 @@ public:
             level_forward_shader::Constants constants{};
             if (!buildConstants(view, constants))
                 return false;
+            if (hasWater(view.forward))
+            {
+                level_water_shader::Constants water{};
+                if (!buildWaterConstants(view, water))
+                    return false;
+            }
         }
         return true;
     }
@@ -236,7 +607,14 @@ public:
         D3D12_CPU_DESCRIPTOR_HANDLE sceneRtv,
         D3D12_CPU_DESCRIPTOR_HANDLE cameraDsv,
         const D3D12_VIEWPORT& viewport,
-        const D3D12_RECT& scissor) noexcept
+        const D3D12_RECT& scissor,
+        WaterPipeline* waterPipeline = nullptr,
+        FrameArena* arena = nullptr,
+        ID3D12Resource* position = nullptr,
+        ID3D12Resource* accum = nullptr,
+        const ModelCache* models = nullptr,
+        ID3D12Resource* sky0 = nullptr,
+        ID3D12Resource* sky1 = nullptr) noexcept
     {
         target.clearIssued();
         if (list == nullptr || sceneRtv.ptr == 0 || cameraDsv.ptr == 0)
@@ -259,6 +637,44 @@ public:
         level_forward_shader::Constants constants{};
         if (!buildConstants(view, constants))
             return E_INVALIDARG;
+
+        const bool waterPresent = hasWater(view.forward);
+        level_water_shader::Constants waterConstants{};
+        UploadSlice waterUpload{};
+        if (waterPresent)
+        {
+            if (waterPipeline == nullptr ||
+                waterPipeline->root() == nullptr ||
+                waterPipeline->pso() == nullptr || arena == nullptr ||
+                position == nullptr || accum == nullptr ||
+                models == nullptr || sky0 == nullptr || sky1 == nullptr ||
+                !target.hasWater() || !target.heap_ ||
+                !target.snapshot_ || target.stride_ == 0 ||
+                target.descriptorCount_ <
+                    target.waterCount_ * kWaterSrvCount ||
+                target.snapshotState_ !=
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE)
+            {
+                return E_INVALIDARG;
+            }
+            if (!buildWaterConstants(view, waterConstants))
+                return E_INVALIDARG;
+            const HRESULT uploadHr =
+                arena->upload(kWaterUploadBytes, 256, waterUpload);
+            if (FAILED(uploadHr))
+                return uploadHr;
+            if (waterUpload.cpu == nullptr ||
+                waterUpload.gpu == 0 ||
+                waterUpload.size < kWaterUploadBytes)
+            {
+                return E_UNEXPECTED;
+            }
+            // Write-only retired upload: zero-pad to 512 bytes and never
+            // read the resource back.
+            std::memset(waterUpload.cpu, 0, kWaterUploadBytes);
+            std::memcpy(waterUpload.cpu, &waterConstants,
+                sizeof(waterConstants));
+        }
 
         try
         {
@@ -294,19 +710,19 @@ public:
                 UINT64 vertexBytes = 0;
                 UINT64 indexBytes = 0;
                 D3D12_GPU_DESCRIPTOR_HANDLE texture{};
+                D3D12_GPU_DESCRIPTOR_HANDLE waterTable{};
             };
             std::vector<PreparedDraw> prepared;
             prepared.reserve(view.forward.draws.size());
+            UINT waterIndex = 0;
 
             for (const level_forward::Draw& draw : view.forward.draws)
             {
-                // Kind::Water is explicitly deferred here; preserving the
-                // original ordinals leaves the future insertion point in this
-                // same loop without renumbering any issued receipt row.
-                if (draw.kind == level_forward::Kind::Water)
-                    continue;
-                if (draw.kind != level_forward::Kind::Vertex)
+                if (draw.kind != level_forward::Kind::Vertex &&
+                    draw.kind != level_forward::Kind::Water)
+                {
                     return E_INVALIDARG;
+                }
                 const level_wallmark::Draw& geometry = draw.geometry;
                 if (geometry.stride != level_forward::kStride ||
                     geometry.uvOffset != level_forward::kUvOffset ||
@@ -351,55 +767,107 @@ public:
                     return E_INVALIDARG;
                 }
 
-                ID3D12Resource* image = nullptr;
-                D3D12_SHADER_RESOURCE_VIEW_DESC imageDesc{};
-                D3D12_CPU_DESCRIPTOR_HANDLE imageCpu{};
-                D3D12_GPU_DESCRIPTOR_HANDLE imageGpu{};
-                hr = textureLookup(geometry.image, &image, &imageDesc,
-                    &imageCpu, &imageGpu);
-                if (FAILED(hr))
-                    return hr;
-                if (image == nullptr || imageCpu.ptr == 0 ||
-                    imageGpu.ptr == 0 ||
-                    imageDesc.Format == DXGI_FORMAT_UNKNOWN ||
-                    imageDesc.ViewDimension !=
-                        D3D12_SRV_DIMENSION_TEXTURE2D)
-                {
-                    return E_UNEXPECTED;
-                }
-                const D3D12_RESOURCE_DESC imageResourceDesc =
-                    image->GetDesc();
-                if (imageResourceDesc.Dimension !=
-                        D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
-                    imageResourceDesc.DepthOrArraySize != 1 ||
-                    imageResourceDesc.MipLevels == 0 ||
-                    imageResourceDesc.Format != imageDesc.Format ||
-                    (imageResourceDesc.Flags &
-                        D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
-                {
-                    return E_UNEXPECTED;
-                }
-
                 PreparedDraw entry{};
                 entry.draw = &draw;
                 entry.vertex = vertex;
                 entry.indexBuffer = indexBuffer;
                 entry.vertexBytes = vertexBytes;
                 entry.indexBytes = indexBytes;
-                entry.texture = imageGpu;
+                if (draw.kind == level_forward::Kind::Vertex)
+                {
+                    ID3D12Resource* image = nullptr;
+                    D3D12_SHADER_RESOURCE_VIEW_DESC imageDesc{};
+                    D3D12_CPU_DESCRIPTOR_HANDLE imageCpu{};
+                    D3D12_GPU_DESCRIPTOR_HANDLE imageGpu{};
+                    hr = textureLookup(geometry.image, &image, &imageDesc,
+                        &imageCpu, &imageGpu);
+                    if (FAILED(hr))
+                        return hr;
+                    if (image == nullptr || imageCpu.ptr == 0 ||
+                        imageGpu.ptr == 0 ||
+                        imageDesc.Format == DXGI_FORMAT_UNKNOWN ||
+                        imageDesc.ViewDimension !=
+                            D3D12_SRV_DIMENSION_TEXTURE2D)
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    const D3D12_RESOURCE_DESC imageResourceDesc =
+                        image->GetDesc();
+                    if (imageResourceDesc.Dimension !=
+                            D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+                        imageResourceDesc.DepthOrArraySize != 1 ||
+                        imageResourceDesc.MipLevels == 0 ||
+                        imageResourceDesc.Format != imageDesc.Format ||
+                        (imageResourceDesc.Flags &
+                            D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    entry.texture = imageGpu;
+                }
+                else
+                {
+                    if (!waterPresent || waterIndex >= target.waterCount_ ||
+                        !target.heap_ || target.stride_ == 0)
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    D3D12_CPU_DESCRIPTOR_HANDLE base =
+                        target.heap_->GetCPUDescriptorHandleForHeapStart();
+                    base.ptr += static_cast<SIZE_T>(target.stride_) *
+                        static_cast<SIZE_T>(
+                            waterIndex * kWaterSrvCount);
+                    hr = writeWaterDescriptors(draw, base,
+                        target.stride_, position, accum,
+                        target.snapshot_.Get(), sky0, sky1, models,
+                        view.width, view.height);
+                    if (FAILED(hr))
+                        return hr;
+                    D3D12_GPU_DESCRIPTOR_HANDLE table =
+                        target.heap_->GetGPUDescriptorHandleForHeapStart();
+                    table.ptr += static_cast<UINT64>(target.stride_) *
+                        static_cast<UINT64>(
+                            waterIndex * kWaterSrvCount);
+                    entry.waterTable = table;
+                    ++waterIndex;
+                }
                 prepared.push_back(entry);
             }
+            if (waterIndex != target.waterCount_)
+                return E_UNEXPECTED;
 
             if (prepared.empty())
                 return S_OK;
 
-            ID3D12DescriptorHeap* heaps[2] = { srvHeap, samplerHeap };
-            list->SetDescriptorHeaps(2, heaps);
-            list->SetGraphicsRootSignature(root_.Get());
-            list->SetPipelineState(pso_.Get());
-            list->SetGraphicsRoot32BitConstants(
-                0, kRootWords, &constants, 0);
-            list->SetGraphicsRootDescriptorTable(2, samplerTable);
+            const bool firstWater =
+                prepared.front().draw->kind ==
+                level_forward::Kind::Water;
+            const auto bindKind = [&](bool water)
+            {
+                ID3D12DescriptorHeap* heaps[2] = {
+                    water ? target.heap_.Get() : srvHeap,
+                    samplerHeap,
+                };
+                list->SetDescriptorHeaps(2, heaps);
+                if (water)
+                {
+                    list->SetGraphicsRootSignature(
+                        waterPipeline->root());
+                    list->SetPipelineState(waterPipeline->pso());
+                    list->SetGraphicsRootConstantBufferView(0,
+                        waterUpload.gpu);
+                }
+                else
+                {
+                    list->SetGraphicsRootSignature(root_.Get());
+                    list->SetPipelineState(pso_.Get());
+                    list->SetGraphicsRoot32BitConstants(
+                        0, kRootWords, &constants, 0);
+                }
+                list->SetGraphicsRootDescriptorTable(2, samplerTable);
+            };
+            bool boundWater = firstWater;
+            bindKind(boundWater);
             list->RSSetViewports(1, &viewport);
             list->RSSetScissorRects(1, &scissor);
             list->IASetPrimitiveTopology(
@@ -409,8 +877,13 @@ public:
             for (const PreparedDraw& entry : prepared)
             {
                 const level_forward::Draw& draw = *entry.draw;
-                if (draw.kind != level_forward::Kind::Vertex)
-                    return E_UNEXPECTED;
+                const bool water =
+                    draw.kind == level_forward::Kind::Water;
+                if (water != boundWater)
+                {
+                    bindKind(water);
+                    boundWater = water;
+                }
                 D3D12_VERTEX_BUFFER_VIEW vb{};
                 vb.BufferLocation = entry.vertex->GetGPUVirtualAddress();
                 vb.SizeInBytes = static_cast<UINT>(entry.vertexBytes);
@@ -420,7 +893,8 @@ public:
                     entry.indexBuffer->GetGPUVirtualAddress();
                 ib.SizeInBytes = static_cast<UINT>(entry.indexBytes);
                 ib.Format = DXGI_FORMAT_R16_UINT;
-                list->SetGraphicsRootDescriptorTable(1, entry.texture);
+                list->SetGraphicsRootDescriptorTable(1,
+                    water ? entry.waterTable : entry.texture);
                 list->IASetVertexBuffers(0, 1, &vb);
                 list->IASetIndexBuffer(&ib);
                 list->DrawIndexedInstanced(draw.geometry.indexCount, 1,
@@ -443,9 +917,18 @@ public:
     static bool verifyReceipt(const Target& target,
         const level_forward::Stream& stream) noexcept
     {
-        if (!stream.active ||
-            !level_forward::validate(stream,
-                level_catalog::instance(), level_texture::instance()))
+        if (!stream.active)
+            return false;
+        try
+        {
+            if (!level_forward::validateMaterials(stream,
+                    level_catalog::instance(),
+                    level_texture::instance(), false))
+            {
+                return false;
+            }
+        }
+        catch (...)
         {
             return false;
         }
@@ -455,18 +938,14 @@ public:
             return false;
         }
         const std::vector<level_forward::Draw>& rows = target.issued();
-        std::size_t index = 0;
-        for (const level_forward::Draw& draw : stream.draws)
+        if (rows.size() != stream.draws.size())
+            return false;
+        for (std::size_t index = 0; index < stream.draws.size(); ++index)
         {
-            if (draw.kind == level_forward::Kind::Water)
-                continue;
-            if (draw.kind != level_forward::Kind::Vertex)
+            if (!sameDraw(rows[index], stream.draws[index]))
                 return false;
-            if (index >= rows.size() || !sameDraw(rows[index], draw))
-                return false;
-            ++index;
         }
-        return index == rows.size();
+        return true;
     }
 
     static std::string receipt(const Target& target)
@@ -560,14 +1039,174 @@ private:
         return true;
     }
 
+    HRESULT writeWaterDescriptors(const level_forward::Draw& draw,
+        D3D12_CPU_DESCRIPTOR_HANDLE base, UINT stride,
+        ID3D12Resource* position, ID3D12Resource* accum,
+        ID3D12Resource* snapshot, ID3D12Resource* sky0,
+        ID3D12Resource* sky1, const ModelCache* models, UINT width,
+        UINT height)
+    {
+        if (device_ == nullptr || stride == 0 || position == nullptr ||
+            accum == nullptr || snapshot == nullptr || sky0 == nullptr ||
+            sky1 == nullptr || models == nullptr)
+        {
+            return E_INVALIDARG;
+        }
+        const auto at = [&](UINT index)
+        {
+            D3D12_CPU_DESCRIPTOR_HANDLE handle = base;
+            handle.ptr += static_cast<SIZE_T>(stride) *
+                static_cast<SIZE_T>(index);
+            return handle;
+        };
+        const auto create2d = [&](ID3D12Resource* resource,
+            DXGI_FORMAT format, UINT mips, D3D12_CPU_DESCRIPTOR_HANDLE dst)
+        {
+            D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+            view.Format = format;
+            view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            view.Shader4ComponentMapping =
+                D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            view.Texture2D.MostDetailedMip = 0;
+            view.Texture2D.MipLevels = mips;
+            view.Texture2D.PlaneSlice = 0;
+            view.Texture2D.ResourceMinLODClamp = 0.0f;
+            device_->CreateShaderResourceView(resource, &view, dst);
+        };
+        const auto createCube = [&](ID3D12Resource* resource,
+            DXGI_FORMAT format, UINT mips, D3D12_CPU_DESCRIPTOR_HANDLE dst)
+        {
+            D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+            view.Format = format;
+            view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+            view.Shader4ComponentMapping =
+                D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            view.TextureCube.MostDetailedMip = 0;
+            view.TextureCube.MipLevels = mips;
+            view.TextureCube.ResourceMinLODClamp = 0.0f;
+            device_->CreateShaderResourceView(resource, &view, dst);
+        };
+
+        // t0 base: explicit SRV from the borrowed level texture resource
+        // and its lookup descriptor, never CopyDescriptors from a
+        // shader-visible CPU handle.
+        ID3D12Resource* baseResource = nullptr;
+        D3D12_SHADER_RESOURCE_VIEW_DESC baseDesc{};
+        D3D12_CPU_DESCRIPTOR_HANDLE baseCpu{};
+        D3D12_GPU_DESCRIPTOR_HANDLE baseGpu{};
+        HRESULT hr = textureLookup(draw.geometry.image, &baseResource,
+            &baseDesc, &baseCpu, &baseGpu);
+        if (FAILED(hr))
+            return hr;
+        if (baseResource == nullptr || baseCpu.ptr == 0 ||
+            baseGpu.ptr == 0 ||
+            baseDesc.Format == DXGI_FORMAT_UNKNOWN ||
+            baseDesc.ViewDimension != D3D12_SRV_DIMENSION_TEXTURE2D)
+        {
+            return E_UNEXPECTED;
+        }
+        const D3D12_RESOURCE_DESC baseRd = baseResource->GetDesc();
+        if (baseRd.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+            baseRd.DepthOrArraySize != 1 || baseRd.MipLevels == 0 ||
+            baseRd.Format != baseDesc.Format ||
+            (baseRd.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
+        {
+            return E_UNEXPECTED;
+        }
+        create2d(baseResource, baseDesc.Format, baseRd.MipLevels, at(0));
+
+        // t1 Position.z view depth, t2 Accum.r, t3 pre-forward Lit scene
+        // snapshot: existing RGBA16F planes/snapshot, sampled as-is.
+        const auto validPlane = [&](ID3D12Resource* resource) noexcept
+        {
+            const D3D12_RESOURCE_DESC desc = resource->GetDesc();
+            return desc.Dimension ==
+                    D3D12_RESOURCE_DIMENSION_TEXTURE2D &&
+                desc.Width == width && desc.Height == height &&
+                desc.DepthOrArraySize == 1 && desc.MipLevels == 1 &&
+                desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT &&
+                desc.SampleDesc.Count == 1 &&
+                desc.SampleDesc.Quality == 0 &&
+                !(desc.Flags &
+                    D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE);
+        };
+        if (!validPlane(position) || !validPlane(accum) ||
+            !validPlane(snapshot))
+        {
+            return E_INVALIDARG;
+        }
+        create2d(position, DXGI_FORMAT_R16G16B16A16_FLOAT, 1, at(1));
+        create2d(accum, DXGI_FORMAT_R16G16B16A16_FLOAT, 1, at(2));
+        create2d(snapshot, DXGI_FORMAT_R16G16B16A16_FLOAT, 1, at(3));
+
+        // t4/t5 sky cubes.
+        const auto validCube = [](ID3D12Resource* resource) noexcept
+        {
+            const D3D12_RESOURCE_DESC desc = resource->GetDesc();
+            return desc.Dimension ==
+                    D3D12_RESOURCE_DIMENSION_TEXTURE2D &&
+                desc.Width != 0 && desc.Width == desc.Height &&
+                desc.DepthOrArraySize == 6 && desc.MipLevels > 0 &&
+                desc.Format != DXGI_FORMAT_UNKNOWN &&
+                desc.SampleDesc.Count == 1 &&
+                desc.SampleDesc.Quality == 0 &&
+                !(desc.Flags &
+                    D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE);
+        };
+        if (!validCube(sky0) || !validCube(sky1))
+            return E_INVALIDARG;
+        createCube(sky0, sky0->GetDesc().Format,
+            sky0->GetDesc().MipLevels, at(4));
+        createCube(sky1, sky1->GetDesc().Format,
+            sky1->GetDesc().MipLevels, at(5));
+
+        // t6 normal, t7 blue noise, t8 rain (reserved, still genuinely
+        // bound), t9 caustics: explicit all-mip SRVs over ModelCache
+        // borrowed resources.
+        for (UINT slot = 0; slot < 4; ++slot)
+        {
+            const auto& source = draw.waterImages[slot];
+            if (!source)
+                return E_INVALIDARG;
+            ID3D12Resource* resource = nullptr;
+            hr = models->borrow(source.get(), &resource);
+            if (FAILED(hr))
+                return hr;
+            if (resource == nullptr)
+                return E_UNEXPECTED;
+            const D3D12_RESOURCE_DESC desc = resource->GetDesc();
+            if (desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+                desc.DepthOrArraySize != 1 || desc.MipLevels == 0 ||
+                desc.Format == DXGI_FORMAT_UNKNOWN ||
+                (desc.Flags &
+                    D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
+            {
+                return E_UNEXPECTED;
+            }
+            create2d(resource, desc.Format, desc.MipLevels,
+                at(6 + slot));
+        }
+        return S_OK;
+    }
+
     static bool sameDraw(const level_forward::Draw& a,
         const level_forward::Draw& b) noexcept
     {
         const level_wallmark::Draw& x = a.geometry;
         const level_wallmark::Draw& y = b.geometry;
-        return a.kind == level_forward::Kind::Vertex &&
-            b.kind == level_forward::Kind::Vertex &&
-            x.ordinal == y.ordinal && x.visual == y.visual &&
+        if (a.kind != b.kind)
+            return false;
+        if (a.kind != level_forward::Kind::Vertex &&
+            a.kind != level_forward::Kind::Water)
+        {
+            return false;
+        }
+        for (std::size_t i = 0; i < a.waterImages.size(); ++i)
+        {
+            if (a.waterImages[i].get() != b.waterImages[i].get())
+                return false;
+        }
+        return x.ordinal == y.ordinal && x.visual == y.visual &&
             x.material == y.material && x.vb == y.vb && x.ib == y.ib &&
             x.stride == y.stride && x.baseVertex == y.baseVertex &&
             x.vertexCount == y.vertexCount &&

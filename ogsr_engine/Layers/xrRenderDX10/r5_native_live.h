@@ -10,6 +10,7 @@
 // N7 M4 live particle integration by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 // N7 M4 distortion mask capture and combine by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 // N7 M4 native Vertex forward pass by DeepSeek V4.1 Flash (OpenCode Go).
+// N7 M4 native Water forward integration by DeepSeek V4.1 Flash (OpenCode Go).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -59,6 +60,7 @@
 #include "r5_native_skin.h"
 #include "r5_native_surface.h"
 #include "r5_native_wallmark.h"
+#include "r5_native_water_pipeline.h"
 #include "r5_native_weather.h"
 
 namespace r5::native
@@ -462,6 +464,7 @@ public:
         particles_.reset();
         distortion_.reset();
         forward_.reset();
+        water_.reset();
         resetTargets();
         return S_OK;
     }
@@ -494,6 +497,7 @@ public:
         particles_.reset();
         distortion_.reset();
         forward_.reset();
+        water_.reset();
         brokenHr_ = S_OK;
         latestValid_ = false;
         latest_ = r5::LevelLivePresent{};
@@ -545,6 +549,7 @@ public:
                     ++count;
                 count += target.particleTarget.count();
                 count += target.distortionTarget.count();
+                count += target.forwardTarget.count();
             }
             if (slot.outputReadback)
                 ++count;
@@ -902,6 +907,22 @@ private:
             if (FAILED(hr))
                 return hr;
         }
+        bool waterActive = false;
+        for (const level_view::View& check : active_)
+        {
+            if (check.forward.active &&
+                ForwardPass::hasWater(check.forward))
+            {
+                waterActive = true;
+                break;
+            }
+        }
+        if (waterActive)
+        {
+            hr = water_.prepare(device);
+            if (FAILED(hr))
+                return hr;
+        }
         Slot& slot = slots_[slotIndex];
         if (deferred)
         {
@@ -1169,7 +1190,7 @@ private:
             if (view.forward.active)
             {
                 const HRESULT forwardHr = target.forwardTarget.prepare(
-                    view.forward);
+                    device, view.forward, view.width, view.height);
                 if (FAILED(forwardHr))
                     return forwardHr;
             }
@@ -2087,6 +2108,27 @@ private:
             }
         }
 
+        // N7 M4 water: stage every water image in the shared frame-slot
+        // ModelCache upload before the deferred pass records, so t6..t9
+        // resolve from registered borrowed resources.
+        if (view.forward.active)
+        {
+            for (const level_forward::Draw& draw : view.forward.draws)
+            {
+                if (draw.kind != level_forward::Kind::Water)
+                    continue;
+                for (const auto& image : draw.waterImages)
+                {
+                    if (!image)
+                        return E_INVALIDARG;
+                    const HRESULT stageHr = models_.image(list,
+                        slot.modelUpload, image);
+                    if (FAILED(stageHr))
+                        return stageHr;
+                }
+            }
+        }
+
         const D3D12_CPU_DESCRIPTOR_HANDLE displayRtv =
             offset(rtv, slot.rtvStride, 1);
         const ShadowTargets* receiverShadows =
@@ -2109,6 +2151,14 @@ private:
             view.forward.active ? &target.forwardTarget : nullptr;
         const level_view::View* forwardView =
             view.forward.active ? &view : nullptr;
+        const bool forwardWater = view.forward.active &&
+            ForwardPass::hasWater(view.forward);
+        WaterPipeline* waterPipeline =
+            forwardWater ? &water_ : nullptr;
+        ID3D12Resource* waterSky0 =
+            forwardWater ? target.weatherUpload.sky(0) : nullptr;
+        ID3D12Resource* waterSky1 =
+            forwardWater ? target.weatherUpload.sky(1) : nullptr;
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
             displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
             view.atmosphere.fogFar, target.weatherUpload.environment(0),
@@ -2117,7 +2167,7 @@ private:
             arena, particlePass, particleTarget, particleStream,
             view.viewProjection, &models_, target.particlePositionSrv, dsv,
             distortionPass, distortionTarget, forwardPass, forwardTarget,
-            forwardView);
+            forwardView, waterPipeline, waterSky0, waterSky1);
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
@@ -2227,7 +2277,8 @@ private:
         std::vector<std::size_t> distortionFiles;
         std::vector<std::vector<std::uint8_t>> distortionBytes;
         // N7 M4 forward: sampled FX views only, tight 14-word LE receipt per
-        // issued Vertex draw; an active empty stream writes an empty file.
+        // issued Vertex or Water draw in original order; an active empty
+        // stream writes an empty file.
         std::vector<std::size_t> forwardFiles;
         std::vector<std::string> forwardReceipts;
         // N7 M1 deferred (G): per sampled deferred view, path and byte
@@ -2654,15 +2705,8 @@ private:
                         slot.targets[view.pip ? 1 : 0];
                     if (!forwardGate(view))
                         return E_UNEXPECTED;
-                    std::size_t expectedRows = 0;
-                    for (const level_forward::Draw& draw :
-                        view.forward.draws)
-                    {
-                        if (draw.kind == level_forward::Kind::Vertex)
-                            ++expectedRows;
-                        else if (draw.kind != level_forward::Kind::Water)
-                            return E_UNEXPECTED;
-                    }
+                    const std::size_t expectedRows =
+                        view.forward.draws.size();
                     if (ftarget.forwardTarget.issued().size() !=
                             expectedRows ||
                         !ForwardPass::verifyReceipt(
@@ -3303,6 +3347,7 @@ private:
     ParticlePass particles_;
     DistortionPass distortion_;
     ForwardPass forward_;
+    WaterPipeline water_;
     // N7 M2 sun shadows (L): one shared depth pass for all views.
     ShadowPass shadow_;
     // N7 M1 deferred animated models (L): one resident cache for the

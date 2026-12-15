@@ -3,6 +3,7 @@
 // r5_native_models.h — N7 M1 deferred-only animated model cache (Worker A).
 //
 // Author: Muse Spark (Meta, T3 Code).
+// N7 M4 water borrowed-image accessor by DeepSeek V4.1 Flash (OpenCode Go).
 //
 // Header-only, standalone unit. No PCH, no engine includes — only the real
 // surface-asset header (level_model_assets.h), the Windows SDK, WRL and the
@@ -618,6 +619,22 @@ public:
         if (entry == nullptr)
             return E_INVALIDARG;
         out = entry->gpu;
+        return S_OK;
+    }
+
+    // Borrowed resource for one registered image (no AddRef); the cache
+    // keeps the strong owner until idle reset. Registered images only:
+    // this never uploads, validates or mutates cache state.
+    HRESULT borrow(const level_model_surface::Image* source,
+        ID3D12Resource** out) const noexcept
+    {
+        if (source == nullptr || out == nullptr)
+            return E_POINTER;
+        *out = nullptr;
+        const ImageEntry* entry = findImage(source);
+        if (entry == nullptr || !entry->resource)
+            return E_INVALIDARG;
+        *out = entry->resource.Get();
         return S_OK;
     }
 

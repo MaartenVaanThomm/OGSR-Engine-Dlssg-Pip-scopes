@@ -3,6 +3,7 @@
 // r5_native_weather.h — N7 M1 native weather pass (Worker A).
 //
 // Author: Muse Spark 1.3 (T3 Code harness).
+// N7 M4 water sky accessor by DeepSeek V4.1 Flash (OpenCode Go).
 //
 // Standalone header-only unit. No PCH, no engine includes — only the
 // Windows SDK, WRL and the C++ standard library, plus the real weather,
@@ -175,6 +176,16 @@ public:
             if (index > 1)
                 return nullptr;
             return textures_[4 + index].Get();
+        }
+
+        // Sky cube for the native water pass: slot index (0..1), uploaded
+        // with the sky layer and kept alive for the same fence lifetime.
+        // Null for index > 1 or when the slot holds no texture yet.
+        ID3D12Resource* sky(unsigned index) const noexcept
+        {
+            if (index >= kSkySlots)
+                return nullptr;
+            return textures_[index].Get();
         }
 
     private:
