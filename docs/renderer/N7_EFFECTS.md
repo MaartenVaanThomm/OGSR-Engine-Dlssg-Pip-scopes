@@ -172,3 +172,11 @@ The sprites changed 68,690 pixels between lit and transparent RGBA16F and 40,375
 The full run retired 2,297 presents in 155.63 seconds. Unload reported zero level resources. A 64.34-second replay through play 251 matched all 156 corresponding files, including all five receipt files and the captured planes. Both executions used the same additive order, so this repeat leaves sensitivity to group ordering open.
 
 The [moving replay](evidence/2026-12-15-n7-sprite-motion.json) matched the earlier first-person route, all equipment and hand records, camera depth and IDs across 13 main views and two PiP views. The 255 issued sprite draws changed 109,044 pixels between the lit and transparent planes. None intersected the 9,277,038 visible equipment pixels or 1,116,352 visible arm pixels. The two albedo changes relative to the earlier build occurred outside those surfaces, at plays 1769 and 2500. That comparison spans the wallmark corrections as well as sprite integration. The first five views also matched all 156 files from the stock replay.
+
+### Particle distortion
+
+The [D3D12 distortion run](evidence/2026-12-15-n7-sprite-distortion.json) issued all 119 sprite draws. The last 12 covered 74 quads in a separate RGBA8 displacement mask. The route and all particle input rows matched the preceding run. Transparent scene data stayed unchanged before the distortion step.
+
+The independent calculation used the captured red and green codes to select a point sample and rejected shifts onto nearer surfaces. All four FP16 components matched at every one of 25,804,800 pixels. Skipping the depth test in the calculation gave 1,201 wrong predictions. Distortion changed 1,526 scene pixels and 1,474 display pixels. At play 1775 there were no distortion sprites, and the mask stayed at its clear value.
+
+This checks the resolve using the measured native mask. It leaves R4 mask coverage, the other seven distortion draws and bloom open.
