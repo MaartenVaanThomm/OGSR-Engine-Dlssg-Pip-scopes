@@ -522,11 +522,11 @@ def _check_sun_structure(rep, sun_rows):
     """Structure of the full ordered LEVELSUN list, before the sampled filter.
 
     The native log writes one contiguous triple (cascade 0, 1, 2) for every
-    armed active view, sampled or not. Each triple must share one dev, play
-    and view, belong to a frozen (play, view) and appear only once. A bad
+    armed active view, including views outside the frozen table. Each triple
+    must share one dev, play and view and appear only once per (dev, play,
+    view). This check does not depend on frozen views, pins or samples. A bad
     window reports once per run of bad windows and the scan resyncs by one row.
     """
-    frozen_views = {(play, view) for (play, view, _casc) in EXPECTED_SUN}
     seen = set()
     in_bad_run = False
     index = 0
@@ -544,14 +544,11 @@ def _check_sun_structure(rep, sun_rows):
             index += 1
             continue
         in_bad_run = False
-        key = (head["play"], head["view"])
-        if key not in frozen_views:
-            rep.fail("sun_unexpected",
-                     f"LEVELSUN on non-frozen f{key[0]}/{key[1]}", None)
-        elif key in seen:
+        key = (head["dev"], head["play"], head["view"])
+        if key in seen:
             rep.fail("sun_duplicate",
-                     f"LEVELSUN triple f{key[0]}/{key[1]} appears more than once",
-                     None)
+                     f"LEVELSUN triple dev{key[0]} f{key[1]}/{key[2]} appears "
+                     "more than once", None)
         seen.add(key)
         index += 3
     if index < len(sun_rows) and not in_bad_run:

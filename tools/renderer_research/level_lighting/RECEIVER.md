@@ -83,8 +83,7 @@ The report is strict JSON (`allow_nan=False`) with `status`, `failures`,
 | `pins_malformed`, `pins_duplicate`, `pins_order`, `pins_missing` | Pins file shape, duplicates or order |
 | `native_malformed` | A LEVELSUN, LEVELSUNWIND or LEVELRECV row has the wrong field count, a bad token or a non-finite matrix word |
 | `sun_group` | LEVELSUN is not a contiguous cascade 0, 1, 2 triple of one dev/play/view, or has trailing rows |
-| `sun_duplicate` | A (play, view) LEVELSUN triple appears more than once |
-| `sun_unexpected` | A LEVELSUN triple is for a view outside the frozen table |
+| `sun_duplicate` | A (dev, play, view) LEVELSUN triple appears more than once |
 | `sun_sequence`, `sun_dev_mismatch`, `sun_missing` | Sampled LEVELSUN order, device, or absent row |
 | `wind_count`, `wind_unexpected`, `wind_dev_mismatch` | LEVELSUNWIND count, unsampled view, device |
 | `recv_count`, `recv_order`, `recv_unexpected`, `recv_dev_mismatch` | LEVELRECV count, order, unsampled view, device |
@@ -109,7 +108,7 @@ codes from `direct.py`.
 
 | Change | Reason |
 | --- | --- |
-| LEVELSUN is checked as a whole-log structure: complete cascade 0..2 triples, unique per view, valid for unsampled views too (`sun_group`, `sun_duplicate`, `sun_unexpected`) | The native log writes three LEVELSUN rows for every armed active view (6453 rows for 2151 views in the full replay), but LEVELSUNWIND and LEVELRECV only for sampled views. Rejecting every unsampled LEVELSUN row failed all 6432 legitimate rows. |
+| LEVELSUN is checked as a whole-log structure: complete cascade 0..2 triples, unique per (dev, play, view), independent of frozen views, samples and pins (`sun_group`, `sun_duplicate`) | The native log writes three LEVELSUN rows for every armed active view (6453 rows for 2151 views in the full replay), but LEVELSUNWIND and LEVELRECV only for sampled views. Restricting LEVELSUN to frozen or sampled views rejected legitimate rows (2144 `sun_unexpected` failures, first at dev 397 play 0 main). |
 | `_pcf_visibility` returns 0 (shadowed) for non-finite UV | `math.floor(inf)` raised `OverflowError`, crashing the CLI with a traceback instead of a report. |
 
 No gate was loosened: volume tolerance (2e-6), diff tolerance (0.001),

@@ -106,9 +106,10 @@ def native_rows(play, view):
     return rows
 
 
-def _sun_triple(play, view):
-    """Cascade 0..2 LEVELSUN rows for an unsampled frozen view (no pin check)."""
-    dev = DEV.get(play, 9000 + play)
+def _sun_triple(play, view, dev=None):
+    """Cascade 0..2 LEVELSUN rows for an unsampled view (no pin check)."""
+    if dev is None:
+        dev = DEV.get(play, 9000 + play)
     return [f"LEVELSUN {dev} {play} {view} {c} 1 2 3 4 5 "
             + " ".join(_words(TRANSFORMS[c])) for c in (0, 1, 2)]
 
@@ -510,12 +511,26 @@ class AnalyzeTests(unittest.TestCase):
             return lines
         self.assertIn("sun_duplicate", codes(run_case(log_edit=edit)))
 
-    def test_sun_triplet_on_non_frozen_view_rejected(self):
+    def test_sun_triplets_on_off_pin_views_accepted(self):
+        # The native log writes LEVELSUN for every active view, including
+        # views outside the frozen table (real replay: dev 397 play 0 main).
         def edit(lines):
             pos = _sun_positions(lines)
-            lines[pos[0]:pos[0]] = _sun_triple(800, "pip")
+            extra = (_sun_triple(0, "main", dev=397) + _sun_triple(800, "pip")
+                     + _sun_triple(1775, "main"))
+            lines[pos[0]:pos[0]] = extra
             return lines
-        self.assertIn("sun_unexpected", codes(run_case(log_edit=edit)))
+        found = codes(run_case(log_edit=edit))
+        for code in ("sun_unexpected", "sun_group", "sun_duplicate"):
+            self.assertNotIn(code, found)
+
+    def test_sun_same_view_other_dev_not_duplicate(self):
+        def edit(lines):
+            pos = _sun_positions(lines)
+            lines[pos[0]:pos[0]] = (_sun_triple(800, "main", dev=397)
+                                    + _sun_triple(800, "main", dev=398))
+            return lines
+        self.assertNotIn("sun_duplicate", codes(run_case(log_edit=edit)))
 
     def test_sun_trailing_partial_rows_rejected(self):
         def edit(lines):
