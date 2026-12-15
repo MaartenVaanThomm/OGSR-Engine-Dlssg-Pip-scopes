@@ -146,6 +146,15 @@
 // Device.mProject, hands Device.mProject_hud, never a combined VP).
 // LEVELMODEL and LEVELMODELCUT rows stay byte-identical.
 // PN rows by GLM 5.3 Flash (Z.ai, T3 Code)
+// N7 M4 level receiver (C): the same SunInput harvest also carries the
+// level_receiver::Stream of the adapted sun - volume[c] is
+// X.D[c].combine * Device.mInvView and shadow[c] the final accum_direct_cascade
+// m_shadow - filled by the same consume at the pinned stock settings. Commit
+// re-checks active, generation and level_receiver::validate before the stream
+// joins level_view::View::receiver next to View::shadows, and sampled views log
+// one LEVELRECV row per cascade and matrix after their LEVELSUNWIND row. Without
+// the sun arm nothing in this file changes.
+// receiver rows by DeepSeek V4.1 Flash (opencode, T3 Code)
 
 #include <cstdint>
 #include <cstdio>
@@ -160,6 +169,7 @@
 #include "../../Include/level_atmosphere.h"
 #include "../../Include/level_hands.h"
 #include "../../Include/level_live.h"
+#include "../../Include/level_receiver.h" // N7 M4 C level receiver stream
 #include "../../Include/level_surface.h"
 #include "../../Include/level_foliage.h"
 #include "../../xrGame/ImmersionReplay.h"
@@ -1301,6 +1311,9 @@ inline bool ensureSampleDirectory(uint32_t play, std::wstring& full) {
 struct SunInput {
     level_shadow::Stream stream{};
     uint32_t pending[3] = {};
+    // N7 M4 level receiver (C): the adapted sun matrices of the same view,
+    // filled by the same consume after the genuine cascades were calculated.
+    level_receiver::Stream receiver{};
 };
 
 // N7 M2 sun rows (D): after a successful enqueue, an armed playback view
@@ -1308,11 +1321,16 @@ struct SunInput {
 // order, decimal counters then the 16 raw transform words as lowercase hex.
 // A sampled view then logs one LEVELSUNWIND row after the three: the stream wind image id in
 // decimal followed by the 9 raw wind words (direction, velocity, anim xyz, setup xyzw) as lowercase hex, in that order.
+// N7 M4 level receiver (C): the same sampled view then logs the LEVELRECV
+// rows of its receiver stream - cascades 0..2 in order, the volume matrix then
+// the shadow matrix of each cascade, each row carrying the 16 raw matrix words
+// as lowercase hex8 exactly like LEVELSUN.
 inline void logSunAccepted(
     uint32_t dev,
     uint32_t play,
     bool pip,
     const level_shadow::Stream& stream,
+    const level_receiver::Stream& receiver,
     const uint32_t pending[3],
     bool sampled) {
     for (uint32_t c = 0; c < 3u; ++c) {
@@ -1370,6 +1388,33 @@ inline void logSunAccepted(
             windLine += hex;
         }
         Msg("%s", windLine.c_str());
+        // N7 M4 level receiver (C): one LEVELRECV row for the volume matrix and
+        // one for the final shadow matrix of every cascade, cascade order, right
+        // after this view's LEVELSUNWIND row.
+        for (uint32_t c = 0; c < 3u; ++c) {
+            for (uint32_t row = 0; row < 2u; ++row) {
+                const float* words = row == 0u ? receiver.volume[c] : receiver.shadow[c];
+                std::string matrixLine = "LEVELRECV ";
+                level_live::appendU32(matrixLine, dev);
+                matrixLine.push_back(' ');
+                level_live::appendU32(matrixLine, play);
+                matrixLine.push_back(' ');
+                matrixLine += pip ? "pip" : "main";
+                matrixLine.push_back(' ');
+                level_live::appendU32(matrixLine, c);
+                matrixLine.push_back(' ');
+                matrixLine += row == 0u ? "volume" : "shadow";
+                for (uint32_t w = 0; w < 16u; ++w) {
+                    uint32_t bits = 0;
+                    static_assert(sizeof(bits) == sizeof(words[w]), "receiver row must copy one word at a time");
+                    std::memcpy(&bits, &words[w], sizeof(bits));
+                    std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(bits));
+                    matrixLine.push_back(' ');
+                    matrixLine += hex;
+                }
+                Msg("%s", matrixLine.c_str());
+            }
+        }
     }
 }
 
@@ -1619,6 +1664,20 @@ inline void commit(
         sunPending[1] = sunShadow->pending[1];
         sunPending[2] = sunShadow->pending[2];
         view.shadows = std::move(sunShadow->stream);
+        // N7 M4 level receiver (C): the receiver stream of the same view must be
+        // active, carry the stream and lighting generation and pass the portable
+        // validation - the producer already proved all three on its own words -
+        // before it joins the view next to the shadow stream. A missing or
+        // mismatched receiver poisons the commit before any enqueue.
+        if (!sunShadow->receiver.active ||
+            sunShadow->receiver.generation == 0 ||
+            sunShadow->receiver.generation != view.shadows.generation ||
+            sunShadow->receiver.generation != view.lighting.generation ||
+            !level_receiver::validate(sunShadow->receiver)) {
+            fail("receiver_validation_failed");
+            return;
+        }
+        view.receiver = sunShadow->receiver;
     }
 
 
@@ -1745,7 +1804,7 @@ inline void commit(
     }
 
     if (sunArmed && view.shadows.active)
-        logSunAccepted(view.frame, view.play, view.pip, view.shadows, sunPending, sampled);
+        logSunAccepted(view.frame, view.play, view.pip, view.shadows, view.receiver, sunPending, sampled);
 
     const std::string line = level_live::formatViewLine(
         view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,

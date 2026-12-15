@@ -59,7 +59,23 @@
 // ps_ssfx_wind_trees xyzw copied unchanged from the live environment, with
 // the load-time sun wind image.
 //
+// N7 M4 level receiver (C): the same late consume also fills the
+// level_receiver::Stream of the pinned stock sun, with exactly the operations
+// and order of accum_direct_cascade (r4_rendertarget_accum_direct.cpp:57-119):
+// L_dir is the adapted sun direction through the live Device.mView, normalized
+// once; volume[c] is X.D[c].combine * Device.mInvView; shadow[c] is the final
+// m_shadow - the per-cascade texel adjust (near depth scale for cascade 0, far
+// otherwise, the cascade's real bias as the z translation) applied to that
+// combine, then mInvView, and on the far cascade the TSM bias translation along
+// L_dir. Rows are copied through the live matrix words only: no D3D call, no
+// state change, no readback. The pin is enforced before init: sun quality,
+// SSFX_SHADOWS, SSFX_SSS and non-unit sun depth scales fail closed. The
+// receiver is filled on the armed playback path only, never unarmed or loading,
+// with generation = stream.generation; validate() runs at the producer and
+// again at the commit.
+//
 // Author: Muse Spark 1.3 (Meta, T3 Code)
+// receiver by DeepSeek V4.1 Flash (opencode, T3 Code)
 
 #include <algorithm>
 #include <cmath>
@@ -68,6 +84,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../Include/level_receiver.h" // N7 M4 C level receiver stream
 #include "../../Include/level_shadow.h"
 #include "../../Include/level_shadow_layout.h" // N7 M2 D pending-singleton layout proof
 #include "../../Include/level_texture.h"
@@ -280,6 +297,25 @@ public:
                 return false;
             }
         }
+        // N7 M4 receiver: the published matrices only describe the pinned stock
+        // sun accumulation (accum_direct_cascade as it stands). A quality sun,
+        // the SFX shadow or SSS paths or non-unit depth scales change that
+        // accumulation, so the view fails closed before init.
+        if (ps_r_sun_quality != 0u)
+        {
+            level_live_bridge::fail("shadow_stock_unpinned");
+            return false;
+        }
+        if (ps_r2_ls_flags.test(R2FLAGEXT_SSFX_SHADOWS) || ps_r2_ls_flags.test(R2FLAGEXT_SSFX_SSS))
+        {
+            level_live_bridge::fail("shadow_stock_unpinned");
+            return false;
+        }
+        if (ps_r2_sun_depth_near_scale != 1.f || ps_r2_sun_depth_far_scale != 1.f)
+        {
+            level_live_bridge::fail("shadow_stock_unpinned");
+            return false;
+        }
         try
         {
             sun_.init();
@@ -349,6 +385,66 @@ private:
         for (uint32_t c = 0; c < R__NUM_SUN_CASCADES; ++c)
             renderer_.release_context(sun_.contexts_ids[c]);
         sun_.o.active = false;
+    }
+
+    // N7 M4 level receiver (C): the pinned stock sun matrices of this view,
+    // computed with exactly the operations and order of accum_direct_cascade
+    // (r4_rendertarget_accum_direct.cpp:57-119). L_dir is the adapted sun
+    // direction through the live Device.mView, normalized once; X.D[c].combine
+    // is the adapted sun's own cascade combine, already written by the early
+    // calculate of this view. volume[c] is that combine times Device.mInvView;
+    // shadow[c] is the final m_shadow: the per-cascade texel adjust (near depth
+    // scale for cascade 0, far otherwise, the cascade's real bias as the z
+    // translation) applied to the combine, then mInvView, and on the far
+    // cascade (SE_SUN_FAR) the TSM bias translation along L_dir. Rows are copied
+    // through the live matrix words only: no D3D call, no state change, no
+    // readback. The caller poisons when this returns false.
+    bool fillReceiver(uint32_t generation, level_receiver::Stream& receiver)
+    {
+        static_assert(sizeof(receiver.volume[0]) == 16u * sizeof(float), "receiver volume row must copy 16 floats");
+        static_assert(sizeof(receiver.shadow[0]) == 16u * sizeof(float), "receiver shadow row must copy 16 floats");
+        static_assert(R__NUM_SUN_CASCADES == 3u, "receiver rows cover exactly 3 cascades");
+
+        light* sun = smart_cast<light*>(renderer_.Lights.sun_adapted._get());
+        if (sun == nullptr)
+            return false;
+
+        Fvector L_dir;
+        Device.mView.transform_dir(L_dir, sun->direction);
+        L_dir.normalize();
+
+        for (uint32_t c = 0; c < R__NUM_SUN_CASCADES; ++c)
+        {
+            const float fRange = (c == 0u) ? ps_r2_sun_depth_near_scale : ps_r2_sun_depth_far_scale;
+            const float fBias = sun_.m_sun_cascades[c].bias;
+            const Fmatrix m_TexelAdjust = {0.5f, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f,
+                0.0f, 0.0f, fRange, 0.0f, 0.5f, 0.5f, fBias, 1.0f};
+            const Fmatrix& combine = sun->X.D[c].combine;
+
+            Fmatrix volume;
+            volume.mul(combine, Device.mInvView);
+
+            Fmatrix xf_project;
+            xf_project.mul(m_TexelAdjust, combine);
+            Fmatrix m_shadow;
+            m_shadow.mul(xf_project, Device.mInvView);
+            if (c == 2u)
+            {
+                // SE_SUN_FAR tsm-bias, verbatim accum_direct_cascade 111-119.
+                Fvector bias;
+                bias.mul(L_dir, ps_r2_sun_tsm_bias);
+                Fmatrix bias_t;
+                bias_t.translate(bias);
+                m_shadow.mulB_44(bias_t);
+            }
+
+            std::memcpy(receiver.volume[c], &volume.m[0][0], sizeof(receiver.volume[c]));
+            std::memcpy(receiver.shadow[c], &m_shadow.m[0][0], sizeof(receiver.shadow[c]));
+        }
+
+        receiver.active = true;
+        receiver.generation = generation;
+        return receiver.generation != 0u && level_receiver::validate(receiver);
     }
 
     // Perspective gate for the loading pre-playback, verbatim 1e8ab6d3b.
@@ -890,11 +986,23 @@ private:
             std::memcpy(kc.transform, &sun.m_sun_cascades[c].cull_xform, sizeof(kc.transform));
         }
 
+        // N7 M4 level receiver (C): the pinned stock matrices of the same
+        // adapted sun, filled after the genuine cascades were calculated and
+        // before the release, generation = stream.generation.
+        level_receiver::Stream receiver{};
+        if (!fillReceiver(stream.generation, receiver))
+        {
+            releaseSun();
+            level_live_bridge::fail("shadow_receiver_invalid");
+            return false;
+        }
+
         releaseSun();
         out.stream = std::move(stream);
         out.pending[0] = pending[0];
         out.pending[1] = pending[1];
         out.pending[2] = pending[2];
+        out.receiver = receiver;
         return true;
     }
     catch (...)
