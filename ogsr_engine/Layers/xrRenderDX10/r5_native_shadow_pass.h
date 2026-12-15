@@ -234,62 +234,18 @@ public:
             list->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0,
                 0, nullptr);
 
-            // Ordinal merge: exactly one side owns each ordinal, in order.
-            const std::size_t total =
-                cascade.statics.size() + cascade.trees.size();
-            std::size_t si = 0;
-            std::size_t ti = 0;
-            for (std::uint64_t e = 0; e < total; ++e)
-            {
-                const bool isStatic = si < cascade.statics.size() &&
-                    cascade.statics[si].ordinal == e;
-                const bool isTree = ti < cascade.trees.size() &&
-                    cascade.trees[ti].draw.ordinal == e;
-                if (isStatic == isTree)
-                    return E_UNEXPECTED;
-                if (isStatic)
-                {
-                    hr = drawStatic(list, cascade.transform,
-                        cascade.statics[si], fallback, staticRoot, bound,
-                        sampled, issued[c]
+            // One cascade of depth draws plus its model tail; shared with
+            // the local-light path (recordLocal) through recordCascade.
+            hr = recordCascade(list, device, cascade, fallback, windTable,
+                windWords, arena, staticRoot, treeRoot, bound, srvHeap,
+                sampled, issued[c], treeIssued[c], models,
+                stream.generation, modelIssued[c]
 #if defined(OGSR_N7_SHADOW_CONTROLS)
-                        , selected, edge
-#endif
-                        );
-                    if (FAILED(hr))
-                        return hr;
-                    ++si;
-                }
-                else
-                {
-                    hr = drawTree(list, cascade.transform,
-                        cascade.trees[ti], fallback, windTable, windWords,
-                        arena, treeRoot, bound, sampled, treeIssued[c]
-#if defined(OGSR_N7_SHADOW_CONTROLS)
-                        , selected
-#endif
-                        );
-                    if (FAILED(hr))
-                        return hr;
-                    ++ti;
-                }
-            }
-            // N7 M2 models (L): every model draw of this cascade after
-            // all statics and trees, on the same list and retired arena.
-            // ShadowModels binds the camera ModelCache heap itself, so
-            // the static level-texture heap is restored afterwards and
-            // every cached static/tree root binding is dropped before
-            // the next cascade sets its own viewport, DSV and draws.
-            hr = models_.record(device, list, arena, models,
-                stream.generation, cascade, sampled, modelIssued[c]
-#if defined(OGSR_N7_SHADOW_CONTROLS)
-                , selected
+                , selected, edge
 #endif
                 );
             if (FAILED(hr))
                 return hr;
-            list->SetDescriptorHeaps(1, &srvHeap);
-            bound = nullptr;
         }
 
 #if defined(OGSR_N7_SHADOW_CONTROLS)
@@ -301,7 +257,204 @@ public:
         return S_OK;
     }
 
+    // Records one independent local-light depth map into the caller's
+    // dedicated DSV slice: same static/tree ordinal merge, model tail,
+    // pipelines and sampled receipt semantics as one sun cascade, but
+    // with the caller-owned viewport edge (1024..1536 square) and DSV.
+    // No barriers, capture, target ownership, submission, reset or
+    // release. The caller validates the draw graph with
+    // level_shadow::validateDraws, stages every image and passes the
+    // real sun wind; receipts are cleared even on failure. Local
+    // controls never apply (nullptr even with
+    // OGSR_N7_SHADOW_CONTROLS). Unused until other worker integration.
+    HRESULT recordLocal(ID3D12Device* device, ID3D12GraphicsCommandList* list,
+        std::uint32_t generation, const level_shadow::Wind& wind,
+        const level_shadow::Cascade& cascade, UINT edge,
+        D3D12_CPU_DESCRIPTOR_HANDLE dsv, bool sampled,
+        std::vector<std::uint32_t>& issued, FrameArena* arena,
+        std::vector<std::uint32_t>& treeIssued, const ModelCache& models,
+        std::vector<std::uint32_t>& modelIssued) noexcept
+    {
+        issued.clear();
+        treeIssued.clear();
+        modelIssued.clear();
+        if (device == nullptr || list == nullptr || arena == nullptr)
+            return E_INVALIDARG;
+        if (generation == 0)
+            return E_INVALIDARG;
+        if (edge < 1024u || edge > 1536u)
+            return E_INVALIDARG;
+        if (dsv.ptr == 0)
+            return E_INVALIDARG;
+
+        HRESULT hr = pipeline_.prepare(device);
+        if (FAILED(hr))
+            return hr;
+        hr = treePipeline_.prepare(device);
+        if (FAILED(hr))
+            return hr;
+        ID3D12RootSignature* staticRoot = pipeline_.root();
+        ID3D12RootSignature* treeRoot = treePipeline_.root();
+        if (staticRoot == nullptr || treeRoot == nullptr)
+            return E_UNEXPECTED;
+
+        ID3D12DescriptorHeap* srvHeap = nullptr;
+        ID3D12DescriptorHeap* samplerHeap = nullptr;
+        hr = textureTables(&srvHeap, &samplerHeap);
+        if (FAILED(hr) || srvHeap == nullptr)
+            return FAILED(hr) ? hr : E_UNEXPECTED;
+        const D3D12_DESCRIPTOR_HEAP_DESC heapDesc = srvHeap->GetDesc();
+        if (heapDesc.Type != D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV ||
+            !(heapDesc.Flags & D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE))
+            return E_UNEXPECTED;
+
+        list->SetDescriptorHeaps(1, &srvHeap);
+        list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+        // Fallback t0 for opaque draws: first resolvable cutout image in
+        // this cascade. Absent only when no static texture resolves, in
+        // which case opaque draws (whose VS never reads t0) bind none.
+        D3D12_GPU_DESCRIPTOR_HANDLE fallback{};
+        for (const level_shadow::Static& draw : cascade.statics)
+        {
+            if (draw.mode != level_shadow::Mode::Cutout)
+                continue;
+            if (resolveT0(draw.image, nullptr, &fallback))
+                break;
+            return E_UNEXPECTED;
+        }
+
+        // Wind state for every tree batch: resolved only when this
+        // cascade carries trees, from the caller-passed real sun wind.
+        D3D12_GPU_DESCRIPTOR_HANDLE windTable{};
+        std::uint32_t windWords[12]{};
+        if (!cascade.trees.empty())
+        {
+            if (!resolveT0(wind.image, nullptr, &windTable))
+                return E_UNEXPECTED;
+            // Raw root b1 layout: (direction, velocity, 0, 0),
+            // (anim.xyz, 0), (setup.xyzw); independent float words, not
+            // tied to any shader-side constant struct name.
+            const float packed[12] = {
+                wind.direction, wind.velocity, 0.0f, 0.0f,
+                wind.anim[0], wind.anim[1],
+                wind.anim[2], 0.0f,
+                wind.setup[0], wind.setup[1],
+                wind.setup[2], wind.setup[3],
+            };
+            static_assert(sizeof(packed) == sizeof(windWords),
+                "wind root words must hold exactly three float4s");
+            std::memcpy(windWords, packed, sizeof(packed));
+        }
+
+        D3D12_VIEWPORT viewport{};
+        viewport.Width = static_cast<float>(edge);
+        viewport.Height = static_cast<float>(edge);
+        viewport.MaxDepth = 1.0f;
+        D3D12_RECT scissor{};
+        scissor.right = static_cast<LONG>(edge);
+        scissor.bottom = static_cast<LONG>(edge);
+        list->RSSetViewports(1, &viewport);
+        list->RSSetScissorRects(1, &scissor);
+        list->OMSetRenderTargets(0, nullptr, FALSE, &dsv);
+        list->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0,
+            0, nullptr);
+
+        ID3D12RootSignature* bound = nullptr;
+        hr = recordCascade(list, device, cascade, fallback, windTable,
+            windWords, arena, staticRoot, treeRoot, bound, srvHeap,
+            sampled, issued, treeIssued, models, generation, modelIssued
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+            , nullptr, edge
+#endif
+            );
+        if (FAILED(hr))
+            return hr;
+        return S_OK;
+    }
+
 private:
+    // One cascade of static/tree/model depth draws, shared by the sun
+    // record() and the local-light recordLocal(): the ordinal merge over
+    // the cascade draws followed by every model draw of the cascade in
+    // stream order, then the static level-texture heap restore with all
+    // cached static/tree root bindings dropped. Takes the already
+    // resolved fallback t0 and wind state; never copies the cascade.
+    HRESULT recordCascade(ID3D12GraphicsCommandList* list,
+        ID3D12Device* device, const level_shadow::Cascade& cascade,
+        D3D12_GPU_DESCRIPTOR_HANDLE fallback,
+        D3D12_GPU_DESCRIPTOR_HANDLE windTable,
+        const std::uint32_t windWords[12], FrameArena* arena,
+        ID3D12RootSignature* staticRoot, ID3D12RootSignature* treeRoot,
+        ID3D12RootSignature*& bound, ID3D12DescriptorHeap* srvHeap,
+        bool sampled, std::vector<std::uint32_t>& issued,
+        std::vector<std::uint32_t>& treeIssued, const ModelCache& models,
+        std::uint32_t generation, std::vector<std::uint32_t>& modelIssued
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+        , ShadowControl* control, UINT edge
+#endif
+        ) noexcept
+    {
+        HRESULT hr = S_OK;
+        // Ordinal merge: exactly one side owns each ordinal, in order.
+        const std::size_t total =
+            cascade.statics.size() + cascade.trees.size();
+        std::size_t si = 0;
+        std::size_t ti = 0;
+        for (std::uint64_t e = 0; e < total; ++e)
+        {
+            const bool isStatic = si < cascade.statics.size() &&
+                cascade.statics[si].ordinal == e;
+            const bool isTree = ti < cascade.trees.size() &&
+                cascade.trees[ti].draw.ordinal == e;
+            if (isStatic == isTree)
+                return E_UNEXPECTED;
+            if (isStatic)
+            {
+                hr = drawStatic(list, cascade.transform,
+                    cascade.statics[si], fallback, staticRoot, bound,
+                    sampled, issued
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+                    , control, edge
+#endif
+                    );
+                if (FAILED(hr))
+                    return hr;
+                ++si;
+            }
+            else
+            {
+                hr = drawTree(list, cascade.transform,
+                    cascade.trees[ti], fallback, windTable, windWords,
+                    arena, treeRoot, bound, sampled, treeIssued
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+                    , control
+#endif
+                    );
+                if (FAILED(hr))
+                    return hr;
+                ++ti;
+            }
+        }
+        // N7 M2 models (L): every model draw of this cascade after
+        // all statics and trees, on the same list and retired arena.
+        // ShadowModels binds the camera ModelCache heap itself, so
+        // the static level-texture heap is restored afterwards and
+        // every cached static/tree root binding is dropped before
+        // the next cascade sets its own viewport, DSV and draws.
+        hr = models_.record(device, list, arena, models,
+            generation, cascade, sampled, modelIssued
+#if defined(OGSR_N7_SHADOW_CONTROLS)
+            , control
+#endif
+            );
+        if (FAILED(hr))
+            return hr;
+        list->SetDescriptorHeaps(1, &srvHeap);
+        bound = nullptr;
+        return S_OK;
+    }
+
     // One ordinary static draw; see the file contract above.
     HRESULT drawStatic(ID3D12GraphicsCommandList* list,
         const float transform[16], const level_shadow::Static& draw,
