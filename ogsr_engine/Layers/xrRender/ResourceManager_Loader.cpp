@@ -56,6 +56,16 @@ void CResourceManager::OnDeviceCreate()
     m_textures_description.Load();
 }
 
+// Native OGSR surface metadata from the actual binary library. GPT-6.3 Astra (Codex).
+bool CResourceManager::DescribeBlender(LPCSTR name, CInifile& ini) const
+{
+    const auto it = m_blenders.find(name);
+    if (it == m_blenders.end() || !it->second)
+        return false;
+    it->second->SaveIni(&ini, name);
+    return ini.section_exist(name);
+}
+
 void CResourceManager::LoadShaderFile(LPCSTR fname)
 {
     // Check if file is compressed already

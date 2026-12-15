@@ -650,7 +650,13 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                     {
                         level_gloss::Binding gloss{};
                         if (!level_gloss_loader::bind(it->first, gloss))
+                        {
+                            // Include the actual failed variant in the tester log.
+                            const SPass* pass = it->first;
+                            const char* ps = pass && pass->ps._get() ? pass->ps->cName.c_str() : nullptr;
+                            Msg("LEVELGLOSSREJECT %u ps=%.120s", Device.dwFrame, ps ? ps : "-");
                             level_live_bridge::fail("static_gloss_bind_failed");
+                        }
                         else if (level_live_bridge::collecting())
                             level_live_bridge::considerStaticGloss(staticMaterialFirst, gloss);
                     }

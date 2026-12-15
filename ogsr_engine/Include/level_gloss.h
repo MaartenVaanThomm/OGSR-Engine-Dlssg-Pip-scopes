@@ -47,53 +47,70 @@ inline constexpr uint32_t unused = 0xffffffffu;
 // Steep only (all exactly 0 elsewhere).
 struct Binding { Mode mode{}; uint32_t images[4]{unused, unused, unused, unused}; float scale = 1.f; float dry = 0.f; float wet = 0.f; uint32_t foliageNormal = unused; uint32_t detailImage = unused; uint32_t detailCorrection = unused; float flatDetailScale = 0.f; Parallax parallax = Parallax::None; uint32_t heightImage = unused; float parallaxHeight = 0.f; float pom[4]{}; };
 
-// The gloss mode of one deferred PS variant name. The exact supported set
-// is matched as the entire name including suffix, case sensitively, with no
-// prefix fallback and no family inference: deffer_base_flat,
-// deffer_base_flat_d, deffer_base_lmh_flat, deffer_base_lmh_flat_d,
-// deffer_base_aref_flat are Flat; deffer_base_aref_bump-hq is Foliage;
-// deffer_base_bump, deffer_base_bump-hq, deffer_base_aref_bump,
-// deffer_base_lmh_bump, deffer_base_lmh_bump-hq, deffer_base_steep-hq,
-// deffer_base_lmh_steep-hq are Bump; deffer_base_bump_d-hq,
-// deffer_base_lmh_bump_d-hq, deffer_base_steep_d-hq are Detail;
-// deffer_base_bump_db-hq, deffer_base_aref_bump_db-hq,
-// deffer_base_lmh_bump_db-hq, deffer_base_steep_db-hq,
-// deffer_base_lmh_steep_db-hq are DetailBump; deffer_impl_flat_d is
-// Terrain; deffer_impl_flat is TerrainFlat. Every other name is unknown:
-// false, out untouched.
-inline bool classify(std::string_view ps, Mode& out) {
-    static constexpr struct { const char* ps; Mode mode; } kModes[] = {
-        {"deffer_base_flat", Mode::Flat},
-        {"deffer_base_flat_d", Mode::Flat},
-        {"deffer_base_lmh_flat", Mode::Flat},
-        {"deffer_base_lmh_flat_d", Mode::Flat},
-        {"deffer_base_aref_flat", Mode::Flat},
-        {"deffer_base_aref_bump-hq", Mode::Foliage},
-        {"deffer_base_bump", Mode::Bump},
-        {"deffer_base_bump-hq", Mode::Bump},
-        {"deffer_base_aref_bump", Mode::Bump},
-        {"deffer_base_lmh_bump", Mode::Bump},
-        {"deffer_base_lmh_bump-hq", Mode::Bump},
-        {"deffer_base_steep-hq", Mode::Bump},
-        {"deffer_base_lmh_steep-hq", Mode::Bump},
-        {"deffer_base_bump_d-hq", Mode::Detail},
-        {"deffer_base_lmh_bump_d-hq", Mode::Detail},
-        {"deffer_base_steep_d-hq", Mode::Detail},
-        {"deffer_base_bump_db-hq", Mode::DetailBump},
-        {"deffer_base_aref_bump_db-hq", Mode::DetailBump},
-        {"deffer_base_lmh_bump_db-hq", Mode::DetailBump},
-        {"deffer_base_steep_db-hq", Mode::DetailBump},
-        {"deffer_base_lmh_steep_db-hq", Mode::DetailBump},
-        {"deffer_impl_flat_d", Mode::Terrain},
-        {"deffer_impl_flat", Mode::TerrainFlat},
+// Exact static PS combinations produced by uber_deffer.cpp and the two
+// terrain passes. Keep mode and height selection together. The non-lightmapped
+// aref_bump-hq is the fork's dedicated foliage shader, without parallax.
+// OGSR PiP Scopes variants by GPT-6.3 Astra (Codex).
+struct Variant {
+    std::string_view name;
+    Mode mode;
+    Parallax parallax;
+    bool flatDetail = false;
+};
+
+inline const Variant* findVariant(std::string_view ps) {
+    static constexpr Variant variants[] = {
+        {"deffer_base_flat", Mode::Flat, Parallax::None},
+        {"deffer_base_flat_d", Mode::Flat, Parallax::None, true},
+        {"deffer_base_bump", Mode::Bump, Parallax::None},
+        {"deffer_base_bump-hq", Mode::Bump, Parallax::Classic},
+        {"deffer_base_bump_d-hq", Mode::Detail, Parallax::Classic},
+        {"deffer_base_bump_db-hq", Mode::DetailBump, Parallax::Classic},
+        {"deffer_base_steep-hq", Mode::Bump, Parallax::Steep},
+        {"deffer_base_steep_d-hq", Mode::Detail, Parallax::Steep},
+        {"deffer_base_steep_db-hq", Mode::DetailBump, Parallax::Steep},
+        {"deffer_base_lmh_flat", Mode::Flat, Parallax::None},
+        {"deffer_base_lmh_flat_d", Mode::Flat, Parallax::None, true},
+        {"deffer_base_lmh_bump", Mode::Bump, Parallax::None},
+        {"deffer_base_lmh_bump-hq", Mode::Bump, Parallax::Classic},
+        {"deffer_base_lmh_bump_d-hq", Mode::Detail, Parallax::Classic},
+        {"deffer_base_lmh_bump_db-hq", Mode::DetailBump, Parallax::Classic},
+        {"deffer_base_lmh_steep-hq", Mode::Bump, Parallax::Steep},
+        {"deffer_base_lmh_steep_d-hq", Mode::Detail, Parallax::Steep},
+        {"deffer_base_lmh_steep_db-hq", Mode::DetailBump, Parallax::Steep},
+        {"deffer_base_aref_flat", Mode::Flat, Parallax::None},
+        {"deffer_base_aref_flat_d", Mode::Flat, Parallax::None, true},
+        {"deffer_base_aref_bump", Mode::Bump, Parallax::None},
+        {"deffer_base_aref_bump-hq", Mode::Foliage, Parallax::None},
+        {"deffer_base_aref_bump_d-hq", Mode::Detail, Parallax::Classic},
+        {"deffer_base_aref_bump_db-hq", Mode::DetailBump, Parallax::Classic},
+        {"deffer_base_aref_steep-hq", Mode::Bump, Parallax::Steep},
+        {"deffer_base_aref_steep_d-hq", Mode::Detail, Parallax::Steep},
+        {"deffer_base_aref_steep_db-hq", Mode::DetailBump, Parallax::Steep},
+        {"deffer_base_lmh_aref_flat", Mode::Flat, Parallax::None},
+        {"deffer_base_lmh_aref_flat_d", Mode::Flat, Parallax::None, true},
+        {"deffer_base_lmh_aref_bump", Mode::Bump, Parallax::None},
+        {"deffer_base_lmh_aref_bump-hq", Mode::Bump, Parallax::Classic},
+        {"deffer_base_lmh_aref_bump_d-hq", Mode::Detail, Parallax::Classic},
+        {"deffer_base_lmh_aref_bump_db-hq", Mode::DetailBump, Parallax::Classic},
+        {"deffer_base_lmh_aref_steep-hq", Mode::Bump, Parallax::Steep},
+        {"deffer_base_lmh_aref_steep_d-hq", Mode::Detail, Parallax::Steep},
+        {"deffer_base_lmh_aref_steep_db-hq", Mode::DetailBump, Parallax::Steep},
+        {"deffer_impl_flat_d", Mode::Terrain, Parallax::None},
+        {"deffer_impl_flat", Mode::TerrainFlat, Parallax::None},
     };
-    for (const auto& entry : kModes) {
-        if (ps == entry.ps) {
-            out = entry.mode;
-            return true;
-        }
-    }
-    return false;
+    for (const auto& entry : variants)
+        if (ps == entry.name)
+            return &entry;
+    return nullptr;
+}
+
+inline bool classify(std::string_view ps, Mode& out) {
+    const auto* variant = findVariant(ps);
+    if (!variant)
+        return false;
+    out = variant->mode;
+    return true;
 }
 
 // The texture stages one mode samples, in slot order with the unused
@@ -236,41 +253,19 @@ inline bool validateDetail(const Binding& binding, std::size_t imageCount) {
     }
 }
 
-// True exactly for the two detail Flat PS variant names: deffer_base_flat_d
-// and deffer_base_lmh_flat_d. Whole-name, case-sensitive, no partial match.
 inline bool flatDetail(std::string_view ps) {
-    return ps == "deffer_base_flat_d" || ps == "deffer_base_lmh_flat_d";
+    const auto* variant = findVariant(ps);
+    return variant && variant->flatDetail;
 }
 
-// The static parallax class of one deferred PS variant name. Exactly the
-// seven listed names are Classic and exactly the five listed names are
-// Steep; every other name (including every Foliage/mode-2 name, every
-// terrain name and every LQ name) is None. Whole-name, case-sensitive, no
-// partial match, no family inference. classify() stays mandatory separately:
-// this helper never validates the gloss mode.
+// classify() remains mandatory. Unknown names have no height stage.
 inline Parallax parallaxFor(std::string_view ps) {
-    if (ps == "deffer_base_bump-hq" || ps == "deffer_base_lmh_bump-hq" ||
-        ps == "deffer_base_bump_d-hq" || ps == "deffer_base_lmh_bump_d-hq" ||
-        ps == "deffer_base_bump_db-hq" || ps == "deffer_base_lmh_bump_db-hq" ||
-        ps == "deffer_base_aref_bump_db-hq")
-        return Parallax::Classic;
-    if (ps == "deffer_base_steep-hq" || ps == "deffer_base_lmh_steep-hq" ||
-        ps == "deffer_base_steep_d-hq" || ps == "deffer_base_steep_db-hq" ||
-        ps == "deffer_base_lmh_steep_db-hq")
-        return Parallax::Steep;
-    return Parallax::None;
+    const auto* variant = findVariant(ps);
+    return variant ? variant->parallax : Parallax::None;
 }
 
-// Parallax validation on top of validateDetail: validate(), validateSurface()
-// and validateDetail() above are unchanged and never look at parallax,
-// heightImage, parallaxHeight or pom. None requires heightImage == unused
-// with parallaxHeight and every pom word exactly 0. Classic and Steep
-// require a Bump/Detail/DetailBump gloss mode (3/4/5) with heightImage a
-// real image id strictly below imageCount. Classic additionally requires a
-// finite parallaxHeight inside [0, 0.5] with every pom word exactly 0;
-// Steep additionally requires parallaxHeight exactly 0 with finite pom
-// words x in [1, 36], y in (0, 60] and z, w in [0, 1]. An unknown parallax
-// value is invalid.
+// Also validates all surface and detail fields. A parallax binding requires
+// a real height image and the class-specific live parameters.
 inline bool validateParallax(const Binding& binding, std::size_t imageCount) {
     if (!validateDetail(binding, imageCount))
         return false;

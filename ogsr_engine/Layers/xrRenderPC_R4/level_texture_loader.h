@@ -11,8 +11,8 @@
 // N4 M2 adds the static surface mode, gated by the exact case-sensitive argv
 // -level_surface on top of an enabled M1 -level_materials pairing: every
 // non-reserved shader id gets a level_surface binding (Base/Terrain/Cutout/
-// Diagnostic) from the real shaders.ltx section of its family, opened through
-// the same fsgame::game_data FS lookup as CResourceManager::OnDeviceCreate.
+// Diagnostic) from shaders.ltx or the corresponding loaded binary blender.
+// Binary OGSR library support by GPT-6.3 Astra (Codex).
 // Terrain detail slots (r2_r/g/b/a) and the cutout alpha_ref come from that
 // section; the terrain scale is the textures description scale of the base as
 // in CTexture::Preload. Extra image names (terrain mask and detail channels)
@@ -209,11 +209,10 @@ inline bool buildSurfaceBindings(const std::vector<std::string>& shaders) {
     surf.foliage = foliageActive();
 
     string_path path{};
-    if (!FS.exist(path, fsgame::game_data, "shaders.ltx")) {
-        Msg("LEVELTEX error shaders_ltx_missing");
-        return false;
-    }
-    const CInifile ini(path);
+    // Match OnDeviceCreate precedence. With shaders.xr, use the same SaveIni
+    // implementation as the exporter, without writing into the installation.
+    const bool textLibrary = FS.exist(path, fsgame::game_data, "shaders.ltx");
+    CInifile ini(textLibrary ? path : nullptr, textLibrary, textLibrary, FALSE);
 
     level_texture::Catalog& tex = level_texture::instance();
     std::unordered_map<std::string, uint32_t> nameToId;
@@ -264,6 +263,12 @@ inline bool buildSurfaceBindings(const std::vector<std::string>& shaders) {
         else if (family == "def_shaders\\def_aref_noblend" || family == "flora\\leaf_wave")
             binding.kind = level_surface::Kind::Cutout;
 
+        if (!textLibrary && (binding.kind == level_surface::Kind::Terrain ||
+                binding.kind == level_surface::Kind::Cutout) &&
+            !ini.section_exist(family.c_str()) && !DEV->DescribeBlender(family.c_str(), ini)) {
+            Msg("LEVELTEX error blender_missing shader=%u family=%s", shaderId, family.c_str());
+            return false;
+        }
         if (binding.kind == level_surface::Kind::Terrain) {
             const char* section = family.c_str();
             if (!ini.section_exist(section)) {
