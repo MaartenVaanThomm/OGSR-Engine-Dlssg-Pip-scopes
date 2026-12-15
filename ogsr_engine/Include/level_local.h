@@ -31,7 +31,8 @@
 // DEPTH_BIAS=asfloat(0xb851b717) ~-0.00005 (ps_r2_ls_depth_bias).
 //
 // validate() is the strict fail-closed check. Inactive streams are valid
-// exactly with generation zero, no cookie and no volumes, regardless of
+// exactly with generation zero, no cookie, no cookie2, a zero mask and no
+// volumes, regardless of
 // the lighting stream. Active streams require a nonzero generation matched
 // by an active lighting stream, a ready native catalog, an exact 1:1 ordered
 // shadow prefix (volumes.size() equals the leading shadow==1 count,
@@ -39,8 +40,13 @@
 // flags anywhere), at most kMaxVolumes volumes, an empty prefix staying
 // legal, 1024<=edge<=1536 per volume, validateDraws() per graph with at
 // most 65536 statics+treeBatches+dynamic draws summed over all volumes,
-// exactly one shared cookie (validateImage, any name) when the prefix
-// holds a shadowed Spot and none when it holds only OmniFace. Every
+// one shared cookie (validateImage, any name) when the prefix holds a
+// shadowed Spot and none when it holds only OmniFace; a second distinct
+// spot cookie (cookie2, validateImage, any name, identity- and
+// hash-distinct from cookie) appears only with a second distinct Spot,
+// with cookie2Mask bit i set iff volume i uses cookie2 (never on
+// OmniFace, the first Spot or out of range; zero iff cookie2 is null).
+// Every
 // graph/shadow/lmap word is finite; graph.transform keeps the perspective
 // clip shape (fourth-column XYZ unit, first three XYZ axis columns of
 // positive length and mutually perpendicular, never affine); its fourth
@@ -90,6 +96,12 @@ struct Stream {
     uint32_t generation = 0;
     std::vector<Volume> volumes{};
     std::shared_ptr<const level_model_surface::Image> cookie{};
+    // Second distinct projected spot image of the same view. Null when the
+    // prefix holds zero or one distinct spot cookie; cookie2Mask bit i
+    // (0..63) is set iff shadow volume i uses cookie2, indexed by the
+    // original ordinal.
+    std::shared_ptr<const level_model_surface::Image> cookie2{};
+    uint64_t cookie2Mask = 0;
 };
 
 namespace detail {
@@ -258,7 +270,8 @@ inline bool checkLightFrame(const float g[16], const level_lighting::Light& ligh
 inline bool validate(const Stream& s, const level_lighting::Stream& lights,
                      const level_catalog::Catalog& cat, uint32_t imageCount, bool inspect) noexcept {
     if (!s.active) {
-        return s.generation == 0u && s.volumes.empty() && s.cookie == nullptr;
+        return s.generation == 0u && s.volumes.empty() && s.cookie == nullptr &&
+               s.cookie2 == nullptr && s.cookie2Mask == 0u;
     }
     if (s.generation == 0u)
         return false;
@@ -291,19 +304,53 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
     }
     if (s.volumes.size() != prefix || prefix > kMaxVolumes)
         return false;
-    // Exactly one shared cookie for a shadowed Spot, none for OmniFace only.
+    // First shared cookie for a shadowed Spot, none for OmniFace only; an
+    // optional second distinct cookie covers exactly one more Spot identity.
     bool anySpot = false;
+    size_t firstSpot = prefix;
     for (size_t i = 0; i < prefix; ++i) {
         if (lights.lights[i].kind == level_lighting::Kind::Spot) {
+            if (!anySpot)
+                firstSpot = i;
             anySpot = true;
-            break;
         }
     }
     if (anySpot) {
         if (s.cookie == nullptr || !level_model_surface::validateImage(*s.cookie, inspect))
             return false;
-    } else if (s.cookie != nullptr) {
-        return false;
+        if (s.cookie2 == nullptr) {
+            if (s.cookie2Mask != 0u)
+                return false;
+        } else {
+            if (!level_model_surface::validateImage(*s.cookie2, inspect))
+                return false;
+            if (s.cookie2 == s.cookie || s.cookie2->hash == s.cookie->hash)
+                return false;
+            if (s.cookie2Mask == 0u)
+                return false;
+        }
+    } else {
+        if (s.cookie != nullptr || s.cookie2 != nullptr || s.cookie2Mask != 0u)
+            return false;
+    }
+    // Mask shape: zero iff no cookie2; no bit on OmniFace, the first Spot
+    // or out of range. Shifts stay below 64 by testing bits with a right
+    // shift, never (1ULL << i) at i == 64.
+    if (s.cookie2 == nullptr) {
+        if (s.cookie2Mask != 0u)
+            return false;
+    } else {
+        for (size_t i = 0; i < 64; ++i) {
+            const bool bit = ((s.cookie2Mask >> i) & 1ULL) != 0ULL;
+            if (!bit)
+                continue;
+            if (i >= prefix)
+                return false;
+            if (lights.lights[i].kind != level_lighting::Kind::Spot)
+                return false;
+            if (i == firstSpot)
+                return false;
+        }
     }
     uint64_t total = 0;
     for (size_t i = 0; i < prefix; ++i) {
