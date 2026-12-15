@@ -28,8 +28,9 @@ kit to a fresh folder when upgrading.
 
 What to test
 
-Check for R5 / N7 Interactive in the top left. After loading, verify that
-the room and trader are visible, leave the starting area, and try a reload.
+Check for R5 / N7 Interactive in the top left. In the starting room, click
+with no menu open. Press I and verify the cursor animates in the inventory.
+Close it and click again. Check the trader, leave the area and try a reload.
 This preview uses a 1280x720 window. Keep graphics settings unchanged.
 Native D3D12 world and UI rendering still use D3D11On12 services. Expect
 dark interiors, missing effects or meshes, incomplete lens composition,
