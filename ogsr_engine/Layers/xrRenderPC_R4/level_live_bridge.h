@@ -1884,7 +1884,7 @@ inline void commit(
             if (!sunShadow->particles.active ||
                 sunShadow->particles.generation != view.wallmarks.generation ||
                 !view.wallmarks.active ||
-                !level_particles::validate(sunShadow->particles, true)) {
+                !level_particles::validate(sunShadow->particles, false)) {
                 fail("particle_validation_failed");
                 return;
             }

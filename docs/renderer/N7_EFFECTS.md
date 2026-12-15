@@ -12,7 +12,10 @@ distortion graphs immediately after the wallmark harvest. It keeps only real
 in bounded CPU buffers, validates the selected pass, blend, depth, position
 texture and decoded base image, and publishes only beside an active wallmark
 stream with the same generation. It does not update particles, map or draw a
-buffer, or mutate a R4 backend target.
+buffer, or mutate a R4 backend target. Additive and sorted draws require
+exactly stages 0 and 1; distortion requires exactly stage 0. Duplicate and
+extraneous stages fail closed. Image validation uses the first-publish and
+model-cache hashes rather than rehashing full mip data per draw or commit.
 
 Sampled views add `LEVELPART` and `LEVELPARTDRAW` rows after the wallmark
 family. Their phase ordinals count all graph entries, including zero-particle
@@ -149,3 +152,11 @@ Every covered arm sample had strictly nearer equipment depth. The moving capture
 At plays 250 and 251 the full silhouette overlap dropped to 54.68% and 54.84%. Three extra R4 depth captures isolated the cause. The lens already occupied the same 174,799 nearer pixels with or without the body. The subsequent scope depth pass restored world depth there. All 174,799 pixels showed the body in the native run, behind the measured lens surface. The two independent camera routes reproduced these counts. Outside that region the overlap was 99.53% and 99.89%. Those figures explain the discrepancy. The full masks remain the comparison of record.
 
 The paired images, poses and depth planes are retained privately. The gameplay preview still needs to show the equipped model in motion. N8 owns lens composition and temporal effects.
+
+### Wallmark coverage and FP16 control
+
+The [wallmark and range measurements](evidence/2026-12-15-n7-wallmarks.json) compare native builds before and after applying the live projection and camera shifts and restoring the point mip selection. All 34 issued wallmark records stayed identical. Only main play 1775 changed. Of 23,303 pixels changed by the R4 pass, 22,509 also changed in the corrected native run, up from 18,707. The full mask intersection over union rose from 78.85% to 93.22%. The remaining difference includes 794 R4-only pixels and 844 native-only pixels. Of these, 15 and 39 respectively have no match within one pixel. Depth, IDs, direct lighting and all other sampled views were byte-identical across the two native runs.
+
+This build also establishes a pre-effects control. The three independent RGBA16F readbacks and the scene plane before SDR mapping agreed byte for byte in all seven views. Six red-channel samples selected from earlier runs retained their exact values, including 1.380859375 on the main sky and 1.05078125 on a lit PiP surface during zoom. Both mapped to byte 255. The measurement uses linear Rec.709 with a D65 white point and unit pre-exposure.
+
+The [witness checker](../../tools/renderer_research/level_lighting/HIGHLIGHTS.md) verified the four paired samples. Separate half-word checks covered the two main-only plays. In temporary copies, setting the four paired transparent values to 1 triggered four failures with the SDR files unchanged. This tests the checker. A live clamp control and measurements with actual composition and bloom remain open.

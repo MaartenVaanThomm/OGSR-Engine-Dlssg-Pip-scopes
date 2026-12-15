@@ -18,6 +18,9 @@
 #include "level_live_bridge.h"
 #include "level_model_images.h"
 
+void ParticleRenderStream(PS::CParticleEffect& effect, PAPI::Particle* particles,
+    FVF::LIT* vertices, u32 from, u32 to);
+
 namespace level_particle_bridge
 {
 
@@ -51,23 +54,40 @@ inline bool liveHullOrDomain(const SPass& pass)
     return (hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr);
 }
 
-inline bool stage(
-    const SPass& pass, uint32_t index, const CTexture*& texture)
+inline bool exactStages(
+    const SPass& pass, bool position, const CTexture*& base)
 {
-    texture = nullptr;
-    if (!pass.T._get())
+    base = nullptr;
+    const STextureList* textures = pass.T._get();
+    if (textures == nullptr || textures->size() != (position ? 2u : 1u))
         return false;
-    bool found = false;
-    for (const auto& entry : *pass.T)
+    bool foundBase = false;
+    bool foundPosition = false;
+    for (const auto& entry : *textures)
     {
-        if (entry.first != index)
-            continue;
-        if (found)
+        if (entry.first == 0u)
+        {
+            if (foundBase)
+                return false;
+            foundBase = true;
+            base = entry.second._get();
+        }
+        else if (position && entry.first == 1u)
+        {
+            if (foundPosition)
+                return false;
+            foundPosition = true;
+            const CTexture* texture = entry.second._get();
+            if (texture == nullptr || texture->cName.c_str() == nullptr ||
+                std::strcmp(texture->cName.c_str(), "$user$position") != 0)
+                return false;
+        }
+        else
+        {
             return false;
-        found = true;
-        texture = entry.second._get();
+        }
     }
-    return found && texture != nullptr;
+    return foundBase && base != nullptr && (!position || foundPosition);
 }
 
 inline bool blendForPhase(
@@ -190,21 +210,12 @@ inline void considerParticle(
     }
 
     const CTexture* base = nullptr;
-    if (!stage(*pass, 0, base) || base == nullptr || base->cName.c_str() == nullptr)
+    const bool hasPosition = phase != level_particles::Phase::Distortion;
+    if (!exactStages(*pass, hasPosition, base) ||
+        base->cName.c_str() == nullptr)
     {
-        failRow("particle_stage0_invalid");
+        failRow("particle_stages_invalid");
         return;
-    }
-    if (phase != level_particles::Phase::Distortion)
-    {
-        const CTexture* position = nullptr;
-        if (!stage(*pass, 1, position) || position == nullptr ||
-            position->cName.c_str() == nullptr ||
-            std::strcmp(position->cName.c_str(), "$user$position") != 0)
-        {
-            failRow("particle_position_stage_invalid");
-            return;
-        }
     }
 
     level_particles::Blend blend{};
@@ -220,7 +231,7 @@ inline void considerParticle(
     }
     const std::shared_ptr<const level_model_surface::Image> image =
         level_model_images::resolve(base->cName.c_str());
-    if (image == nullptr || !level_model_surface::validateImage(*image, true))
+    if (image == nullptr || !level_model_surface::validateImage(*image, false))
     {
         failRow("particle_image_invalid");
         return;
