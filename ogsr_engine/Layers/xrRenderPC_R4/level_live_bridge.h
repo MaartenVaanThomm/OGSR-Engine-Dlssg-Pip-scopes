@@ -191,6 +191,7 @@
 
 #include "../../Include/level_atmosphere.h"
 #include "../../Include/level_emissive.h" // N7 M4 D fx emissive stream
+#include "../../Include/level_transparent.h" // N7 M4 D fx transparent stream
 #include "../../Include/level_hands.h"
 #include "../../Include/level_live.h"
 #include "../../Include/level_receiver.h" // N7 M4 C level receiver stream
@@ -212,12 +213,59 @@
 #include "level_gloss_loader.h"
 #include "level_weather_images.h"
 #include "level_model_bridge.h"
+#include "level_reflection_images.h" // N7 M4 D transparent reflection cube cache
 #include "level_shadow_model_bridge.h" // N7 M2 D shadow mesh cache drops
 #include "level_equipment_bridge.h" // N7 M4 B primary HUD equipment producer
 #include "../xrRender/dxEnvironmentRender.h"
 
 extern ENGINE_API bool g_r5_native;
 extern ENGINE_API int g_current_renderer;
+
+// N7 M4 transparent (D): the shared normal-table identity cache, defined
+// here so fail/load/unload drop it next to the reflection cube cache in
+// every translation unit. Keyed by the owned mesh shared_ptr, so a freed
+// block can never collide with a later unrelated allocation. The pin is a
+// type-erased replica-block retainer owned by the harvest header: no
+// CSkeletonX leakage here.
+namespace level_transparent_bridge {
+struct NormalKey
+{
+    std::shared_ptr<const level_shadow_model::Mesh> mesh;
+};
+struct NormalKeyHash
+{
+    size_t operator()(const NormalKey& key) const noexcept
+    {
+        return std::hash<const void*>{}(static_cast<const void*>(key.mesh.get()));
+    }
+};
+struct NormalKeyEq
+{
+    bool operator()(const NormalKey& a, const NormalKey& b) const noexcept
+    {
+        return a.mesh.get() == b.mesh.get();
+    }
+};
+struct NormalEntry
+{
+    std::shared_ptr<const level_transparent::Normals> normals;
+    std::shared_ptr<const void> pin;
+};
+struct NormalState
+{
+    std::unordered_map<NormalKey, NormalEntry, NormalKeyHash, NormalKeyEq> normals;
+    uint64_t bytes = 0;
+};
+inline NormalState& normalState()
+{
+    static NormalState s;
+    return s;
+}
+inline void clearCaches()
+{
+    normalState() = NormalState{};
+}
+}
 
 namespace level_live_bridge {
 
@@ -283,6 +331,10 @@ inline void fail(const char* token) {
     // N7 M4 primary HUD equipment (B): the same poison drops the equipment
     // scratch and every cached rigid mesh with its retained replica pins.
     level_equipment_bridge::clearCaches();
+    // N7 M4 transparent (D): a poisoned run drops every cached normal table
+    // with its retained replica pins and every cached reflection cube too.
+    level_transparent_bridge::clearCaches();
+    level_reflection_images::clear();
     Msg("LEVELIVE error %s", token ? token : "unknown");
 }
 
@@ -506,6 +558,11 @@ inline void onLevelLoad() {
     // N7 M2 sun dynamic models (D): the shadow mesh cache with its retained
     // replica pins never survives a level replacement either.
     level_shadow_model_bridge::clearCaches();
+    // N7 M4 transparent (D): the normal table cache with its retained
+    // replica pins and the shared reflection cube cache never survive a
+    // level replacement either.
+    level_transparent_bridge::clearCaches();
+    level_reflection_images::clear();
     // N6 M3: the hand stream shares the skin generation; only its continuity
     // and its open view state are dropped at the boundary.
     level_hands_bridge::onLevelLoad();
@@ -535,6 +592,11 @@ inline void onLevelUnload() {
     // N7 M2 sun dynamic models (D): the shadow mesh cache with its retained
     // replica pins never survives an unload either.
     level_shadow_model_bridge::clearCaches();
+    // N7 M4 transparent (D): the normal table cache with its retained
+    // replica pins and the shared reflection cube cache never survive an
+    // unload either.
+    level_transparent_bridge::clearCaches();
+    level_reflection_images::clear();
     // N6 M1 rigid producer: drop the rigid continuity on unload.
     level_rigid_bridge::onLevelUnload();
     // N6 M2 skin producer: drop the skin continuity and its immutable geometry.
@@ -1364,6 +1426,8 @@ struct SunInput {
     level_forward::Stream forward{};
     // N7 M4 emissive: passive mapEmissive harvest of the same view.
     level_emissive::Stream emissive{};
+    // N7 M4 transparent: passive mapSorted/mapDistort harvest of the same view.
+    level_transparent::Stream transparent{};
 };
 
 // N7 M2 sun rows (D): after a successful enqueue, an armed playback view
@@ -1386,6 +1450,7 @@ inline void logSunAccepted(
     const level_particles::Stream& particles,
     const level_forward::Stream& forward,
     const level_emissive::Stream& emissive,
+    const level_transparent::Stream& transparent,
     const level_skin::Stream& equipment,
     bool sampled) {
     for (uint32_t c = 0; c < 3u; ++c) {
@@ -1768,6 +1833,126 @@ inline void logSunAccepted(
                 Msg("%s", drawLine.c_str());
             }
         }
+        // N7 M4 transparent (D): one sampled-only LEVELTRANS row after this
+        // view's LEVEL_EMIT_DRAW rows - dev, play, main|pip, the sorted and
+        // distort draw counts and the raw affects bits as lowercase hex8 -
+        // followed by one LEVELTRANSDRAW row per draw in list order: dev,
+        // play, view, phase 2|3, ordinal, family, type, influences,
+        // child-or-visual, firstIndex, indexCount, vertices, the raw lod bits
+        // as lowercase hex8, the mesh/normal/base/cube hashes as lowercase
+        // hex16 with 0 when absent, and the raw hemi/sun bits as lowercase
+        // hex8. The Lightmap type is the catalog entry type of its level
+        // visual, never the material word; lodBits is always the outer draw
+        // word, never the wallmark window. No paths appear in any row.
+        if (sampled && transparent.active) {
+            std::string transLine = "LEVELTRANS ";
+            level_live::appendU32(transLine, dev);
+            transLine.push_back(' ');
+            level_live::appendU32(transLine, play);
+            transLine.push_back(' ');
+            transLine += pip ? "pip" : "main";
+            transLine.push_back(' ');
+            level_live::appendU32(transLine, static_cast<uint32_t>(transparent.sorted.size()));
+            transLine.push_back(' ');
+            level_live::appendU32(transLine, static_cast<uint32_t>(transparent.distort.size()));
+            transLine.push_back(' ');
+            uint32_t transAffects = 0;
+            static_assert(sizeof(transAffects) == sizeof(transparent.affects), "trans row must copy one word");
+            std::memcpy(&transAffects, &transparent.affects, sizeof(transAffects));
+            char transHex[9];
+            std::snprintf(transHex, sizeof(transHex), "%08x", static_cast<unsigned>(transAffects));
+            transLine += transHex;
+            Msg("%s", transLine.c_str());
+            const level_catalog::Catalog& transCat = level_catalog::instance();
+            auto logTransList = [&](const std::vector<level_transparent::Draw>& draws, uint32_t phase) {
+                for (const level_transparent::Draw& d : draws) {
+                    const bool lightmap = (d.family == level_transparent::Family::Lightmap);
+                    const level_shadow_model::Draw& g = d.model;
+                    uint32_t type = g.type;
+                    uint32_t influences = 0;
+                    uint32_t childOrVisual = 0;
+                    uint32_t firstIndex = 0;
+                    uint32_t indexCount = 0;
+                    uint32_t vertices = 0;
+                    uint64_t meshHash = 0;
+                    uint64_t normalHash = 0;
+                    uint64_t baseHash = 0;
+                    uint64_t cubeHash = 0;
+                    if (lightmap) {
+                        const level_catalog::VisualEntry* visual = transCat.findVisual(d.level.visual);
+                        type = (visual != nullptr) ? visual->type : 0u;
+                        childOrVisual = d.level.visual;
+                        firstIndex = d.level.firstIndex;
+                        indexCount = d.level.indexCount;
+                        vertices = d.level.vertexCount;
+                    } else {
+                        influences = g.mesh ? g.mesh->influences : 0u;
+                        childOrVisual = g.child;
+                        firstIndex = g.first;
+                        indexCount = g.count;
+                        vertices = g.vertices;
+                        meshHash = g.mesh ? g.mesh->hash : 0u;
+                        normalHash = d.normals ? d.normals->hash : 0u;
+                        baseHash = d.base ? d.base->hash : 0u;
+                        cubeHash = d.cube ? d.cube->hash : 0u;
+                    }
+                    std::string transDraw = "LEVELTRANSDRAW ";
+                    level_live::appendU32(transDraw, dev);
+                    transDraw.push_back(' ');
+                    level_live::appendU32(transDraw, play);
+                    transDraw.push_back(' ');
+                    transDraw += pip ? "pip" : "main";
+                    transDraw.push_back(' ');
+                    level_live::appendU32(transDraw, phase);
+                    transDraw.push_back(' ');
+                    level_live::appendU32(transDraw, d.ordinal);
+                    transDraw.push_back(' ');
+                    level_live::appendU32(transDraw, static_cast<uint32_t>(d.family));
+                    transDraw.push_back(' ');
+                    level_live::appendU32(transDraw, type);
+                    transDraw.push_back(' ');
+                    level_live::appendU32(transDraw, influences);
+                    transDraw.push_back(' ');
+                    level_live::appendU32(transDraw, childOrVisual);
+                    transDraw.push_back(' ');
+                    level_live::appendU32(transDraw, firstIndex);
+                    transDraw.push_back(' ');
+                    level_live::appendU32(transDraw, indexCount);
+                    transDraw.push_back(' ');
+                    level_live::appendU32(transDraw, vertices);
+                    transDraw.push_back(' ');
+                    uint32_t lodBits = 0;
+                    static_assert(sizeof(lodBits) == sizeof(d.lod), "trans draw row must copy one word");
+                    std::memcpy(&lodBits, &d.lod, sizeof(lodBits));
+                    char hex[9];
+                    std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(lodBits));
+                    transDraw += hex;
+                    transDraw.push_back(' ');
+                    level_live::appendDigest(transDraw, meshHash);
+                    transDraw.push_back(' ');
+                    level_live::appendDigest(transDraw, normalHash);
+                    transDraw.push_back(' ');
+                    level_live::appendDigest(transDraw, baseHash);
+                    transDraw.push_back(' ');
+                    level_live::appendDigest(transDraw, cubeHash);
+                    transDraw.push_back(' ');
+                    uint32_t hemiBits = 0;
+                    static_assert(sizeof(hemiBits) == sizeof(d.hemi), "trans draw row must copy one word");
+                    std::memcpy(&hemiBits, &d.hemi, sizeof(hemiBits));
+                    std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(hemiBits));
+                    transDraw += hex;
+                    transDraw.push_back(' ');
+                    uint32_t sunBits = 0;
+                    static_assert(sizeof(sunBits) == sizeof(d.sun), "trans draw row must copy one word");
+                    std::memcpy(&sunBits, &d.sun, sizeof(sunBits));
+                    std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(sunBits));
+                    transDraw += hex;
+                    Msg("%s", transDraw.c_str());
+                }
+            };
+            logTransList(transparent.sorted, 2u);
+            logTransList(transparent.distort, 3u);
+        }
     }
     // N7 M4 primary HUD equipment (B): one sampled-only LEVELEQUIP row after
     // this view's LEVELWMARK rows - dev, play, main, the draw count and the
@@ -2107,6 +2292,29 @@ inline void commit(
             }
             view.forward = std::move(sunShadow->forward);
         }
+        // N7 M4 transparent (D): joins level_view::View::transparent only
+        // when it is active exactly iff emissive is active, with the shared
+        // emissive generation, re-validated whole with
+        // level_transparent::validate(..., false) against the live
+        // viewProjection, the live catalogs and the current view matrices.
+        // Any mismatch fails closed before dispatch. Without the fx arm
+        // nothing in this block runs.
+        if (level_lighting_bridge::fx()) {
+            if (sunShadow->transparent.active != sunShadow->emissive.active) {
+                fail("transparent_activity_mismatch");
+                return;
+            }
+            if (sunShadow->transparent.generation != sunShadow->emissive.generation) {
+                fail("transparent_generation_mismatch");
+                return;
+            }
+            if (!level_transparent::validate(sunShadow->transparent, view.viewProjection,
+                    level_catalog::instance(), level_texture::instance(), false)) {
+                fail("transparent_validation_failed");
+                return;
+            }
+            view.transparent = std::move(sunShadow->transparent);
+        }
         // N7 M4 emissive (D): joins level_view::View::emissive only when it
         // is active exactly iff wallmarks are active, with the wallmark
         // generation, re-validated whole with level_emissive::validate(..., false)
@@ -2283,7 +2491,7 @@ inline void commit(
 
     if (sunArmed && view.shadows.active)
         logSunAccepted(view.frame, view.play, view.pip, view.shadows, view.receiver, sunPending,
-            view.wallmarks, view.particles, view.forward, view.emissive, view.equipment, sampled);
+            view.wallmarks, view.particles, view.forward, view.emissive, view.transparent, view.equipment, sampled);
 
     const std::string line = level_live::formatViewLine(
         view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,

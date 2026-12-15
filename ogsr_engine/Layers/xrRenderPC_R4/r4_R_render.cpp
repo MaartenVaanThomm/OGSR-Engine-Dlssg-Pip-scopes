@@ -11,6 +11,7 @@
 #include "level_particle_bridge.h" // N7 M4 fx particle producer entry
 #include "level_forward_bridge.h" // N7 M4 fx priority-one static forward producer entry
 #include "level_emissive_bridge.h" // N7 M4 fx lamp/emissive deferred producer entry
+#include "level_transparent_bridge.h" // N7 M4 fx transparent producer entry
 #include "r4_rigid_issue.h" // N6 M1 independent R4 issue observer hooks
 #include "../xrRenderDX10/level_live_mode.h"
 #include <cstring>
@@ -444,6 +445,19 @@ void CRender::Render()
             const uint32_t emitPlay =
                 emitPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(emitPlayIdx);
             level_emissive_bridge::harvest(dsgraph, sunInput, Device.dwFrame, emitPlay, m_bRenderingPipScope);
+        }
+        // N7 M4 transparent (D): on the exact -level_fx arm, passively
+        // harvest this view's immediate mapSorted and mapDistort in their
+        // real render order after the emissive harvest and before this
+        // commit - strictly read-only, nothing is cleared or rendered here.
+        // The stream joins the view inside level_live_bridge::commit. Unarmed
+        // runs never enter this gate and keep the original behavior.
+        if (level_lighting_bridge::fx() && sunArg != nullptr)
+        {
+            const int transPlayIdx = ImmersionReplay::PlayFrameIndex();
+            const uint32_t transPlay =
+                transPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(transPlayIdx);
+            level_transparent_bridge::harvest(dsgraph, sunInput, Device.dwFrame, transPlay, m_bRenderingPipScope);
         }
 
         float liveVp[16];
