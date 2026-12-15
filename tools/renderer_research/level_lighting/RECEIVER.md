@@ -1,0 +1,134 @@
+# N7 M4 level receiver regression gate
+
+**Flint 1.1 (free) (receiver code) · Claude Haiku 5.5 (claude-haiku-5-5, synthetic tests and this document) · 15 December 2026**
+
+Offline CPU replay of the shadowed receiver accumulation for the frozen N7 M4
+level receiver contract (`N7 M4 level receiver contract v1`, ancestor
+`f95697588`). Python 3.11 + NumPy; no D3D/DXGI/Vulkan calls and no engine
+APIs. The lighting rows are validated by the sibling `direct.py`
+(`scan_log`, `check_samples`, `_load_view_planes`); `direct._predict` and
+`direct.split_brdf` are reused unmodified. Source: [receiver.py](receiver.py).
+
+The gate does not claim per-light shadowing, submitted counts or R4 image
+parity. It is one-sided for the sun term: it checks that the observed
+accumulation matches the replayed visibility, not that the shading is correct.
+
+## Command line
+
+```
+py -3.11 -B receiver.py --log <run.log> --dump <live_root> --pins <pins.json> ^
+   --frames 80,250,251,800,1775 --pip 250,251 --size 2560x1440 [--output report.json]
+```
+
+| Option | Required | Meaning |
+| --- | --- | --- |
+| `--log` | yes | Engine log with the lighting and receiver rows |
+| `--dump` | yes | Native receiver live root: one `f<play>` folder per sampled play |
+| `--pins` | yes | Pinned R4 receiver JSON (`R4.maps`, at most 1 MiB) |
+| `--frames` | yes | Sampled plays, comma-separated, unique, at most `MAX_FRAMES` |
+| `--pip` | no | Subset of `--frames` that also has a pip view (default: none) |
+| `--size` | yes | Plane size `WxH`; each axis at most 16384, at most 33554432 pixels |
+| `--output` | no | Write the JSON report here instead of stdout |
+
+`--output` is refused (exit 2) when it resolves to the log, the pins file or
+a path inside the dump root.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | `status: valid`, no failures |
+| 1 | `status: invalid` (report still written), or the report could not be written |
+| 2 | Bad arguments, unreadable pins, or refused `--output` |
+
+The report is strict JSON (`allow_nan=False`) with `status`, `failures`,
+`warnings`, per-view `views` and `totals`. `parity_claimed` is always `false`.
+
+## Checks
+
+1. **Pins.** `R4.maps` must list the 21 frozen entries in frozen order
+   (plays 80, 250, 251, 800, 1775; views and cascades 0..2), with a `dev`
+   and a 16-word `shadow` matrix each.
+2. **LEVELSUN** (26 fields): one row per sampled view and cascade, in frozen
+   order, with a `dev` equal to the pin. Words must be finite. Rows for
+   unsampled views fail.
+3. **LEVELSUNWIND** (14 fields): exactly one per sampled view, matching `dev`.
+4. **LEVELRECV** (22 fields): six rows per sampled view in the order
+   cascade 0 volume, 0 shadow, 1 volume, 1 shadow, 2 volume, 2 shadow.
+   Shadow words must equal the pinned words exactly. Volume words must equal
+   `inv(cameraView) @ LEVELSUN.transform` within **2e-6** absolute per word.
+5. **Dump.** Only the expected `f<play>` folders. Each sampled view needs the
+   four tight planes (`id`, `position`, `albedo`, `accum`), the tight
+   `depth.raw` and `sun0.raw`/`sun1.raw` (2048x2048 uint32 D24) and
+   `sun2.raw` (1024x1024). Upper byte of every D24 word must be zero. Depth
+   must be finite float32 in [0, 1].
+6. **Replay.** Per sampled pixel (strided foreground plus background ids):
+   cascade select (volume clip test for cascades 0 then 1, else 2), mask gate
+   (`N·L * sqrt(sun·k + 1e-5) < 0.1/255` gives visibility 0), shadow lookup at
+   the packed position offset 0.015 along the normal, 2x2 bilinear D24
+   comparison with the fixed jitter, and for cascade 2 the far fade
+   `smoothstep(0, 0.1, ·)` on u, 1-u, v, 1-v. Prediction is
+   `local + sun * vis**2.2` with `direct._predict`.
+7. **Acceptance.** Per sample, `max |prediction - accum| <= 0.001`
+   (`DIFF_TOL`). Run-level: if the unshadowed sum already passes everywhere,
+   the run fails with `unshadowed_would_pass`, because no shadow was exercised.
+
+## Failure codes
+
+| Code | Trigger |
+| --- | --- |
+| `pins_malformed`, `pins_duplicate`, `pins_order`, `pins_missing` | Pins file shape, duplicates or order |
+| `native_malformed` | A LEVELSUN, LEVELSUNWIND or LEVELRECV row has the wrong field count, a bad token or a non-finite matrix word |
+| `sun_sequence`, `sun_unexpected`, `sun_dev_mismatch`, `sun_missing` | LEVELSUN order, unsampled view, device, or absent row |
+| `wind_count`, `wind_unexpected`, `wind_dev_mismatch` | LEVELSUNWIND count, unsampled view, device |
+| `recv_count`, `recv_order`, `recv_unexpected`, `recv_dev_mismatch` | LEVELRECV count, order, unsampled view, device |
+| `shadow_mismatch` | Shadow words differ from the pin |
+| `volume_mismatch`, `volume_nonfinite` | Volume words outside 2e-6, or singular camera view |
+| `dir_missing`, `dir_not_regular`, `frame_dir_missing`, `extra_frame` | Dump root or frame folders |
+| `raw_size_mismatch`, `raw_read_error`, `raw_stat_error`, `symlink_raw`, `path_outside_dir` | Plane, depth or D24 file size, read or link problems |
+| `stencil_nonzero` | D24 upper byte nonzero |
+| `depth_range` | Depth non-finite or outside [0, 1] |
+| `view_size_mismatch` | LEVELIVE size differs from `--size` |
+| `nonfinite_accum`, `accum_alpha_nonzero`, `nonfinite_position` | Bad accumulation or position values |
+| `no_positions`, `nonfinite_predicted*`, `nonfinite_visibility`, `nonfinite_diff` | Replay produced non-finite or empty values |
+| `receiver_mismatch` | A sampled view exceeds 0.001 |
+| `unshadowed_would_pass` | Run-level: the unshadowed comparison already passes |
+| `log_unreadable` | Log could not be read |
+
+Log-row failures from `direct.scan_log` and `direct.check_samples`
+(LEVELIVE, LEVELLIGHT, LEVELLIGHTDATA, LEVELBRDF) are reported with their own
+codes from `direct.py`.
+
+## Fixes in this pass
+
+| Change | Reason |
+| --- | --- |
+| LEVELSUN rows for unsampled views now fail (`sun_unexpected`) | They were silently dropped, while LEVELSUNWIND and LEVELRECV already failed. |
+| `_pcf_visibility` returns 0 (shadowed) for non-finite UV | `math.floor(inf)` raised `OverflowError`, crashing the CLI with a traceback instead of a report. |
+
+No gate was loosened: volume tolerance (2e-6), diff tolerance (0.001),
+frozen sample selection and the D24 layout checks are unchanged.
+
+## Tests
+
+`test_receiver.py` generates every input into a temp directory (no assets)
+and calls the real `analyze`, `main` and helpers. Covered: PCF known answers
+(bilinear weights, near clamp, far white border, inclusive depth compare,
+non-finite UV), smoothstep, cascade select (0, 1, 2), mask gate, zero-w and
+far fade, a valid mixed run (cascade-0 shadow with lit cascades 1 and 2), the
+all-shadow and all-lit runs, broken visibility (accum or map layout
+mismatch), ordered log rows, pins, dump layout, D24 length and high byte,
+depth validity, and the CLI exit paths and output aliasing.
+
+```
+py -3.11 -B -m unittest discover -s tools/renderer_research/level_lighting -p test_receiver.py
+py -3.11 -B -m unittest discover -s tools/renderer_research/level_lighting -p test_direct.py
+```
+
+## Limits
+
+- Synthetic only: the tests do not replace the live seven-view run. Live
+  validation is the owner's check.
+- Visibility from the mask gate, `w == 0` and non-finite shadow coordinates is
+  set to 0 (shadowed), so these cases fail against a lit accumulation.
+- The far cascade treats out-of-range taps as white (lit), as in the contract.
+- One-sided: a shadowed accumulation that matches the replay is not proof of
+  correct shading.
