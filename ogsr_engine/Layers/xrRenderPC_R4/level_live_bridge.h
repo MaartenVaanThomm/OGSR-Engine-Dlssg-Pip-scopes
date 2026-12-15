@@ -190,6 +190,7 @@
 #include <shellapi.h>
 
 #include "../../Include/level_atmosphere.h"
+#include "../../Include/level_emissive.h" // N7 M4 D fx emissive stream
 #include "../../Include/level_hands.h"
 #include "../../Include/level_live.h"
 #include "../../Include/level_receiver.h" // N7 M4 C level receiver stream
@@ -1361,6 +1362,8 @@ struct SunInput {
     level_particles::Stream particles{};
     // N7 M4 fx priority-one static forward: passive harvest of the same view.
     level_forward::Stream forward{};
+    // N7 M4 emissive: passive mapEmissive harvest of the same view.
+    level_emissive::Stream emissive{};
 };
 
 // N7 M2 sun rows (D): after a successful enqueue, an armed playback view
@@ -1382,6 +1385,7 @@ inline void logSunAccepted(
     const level_wallmark::Stream& wallmarks,
     const level_particles::Stream& particles,
     const level_forward::Stream& forward,
+    const level_emissive::Stream& emissive,
     const level_skin::Stream& equipment,
     bool sampled) {
     for (uint32_t c = 0; c < 3u; ++c) {
@@ -1698,6 +1702,72 @@ inline void logSunAccepted(
         std::snprintf(skyHex, sizeof(skyHex), "%08x", static_cast<unsigned>(skyBits));
         skyLine += skyHex;
         Msg("%s", skyLine.c_str());
+        // N7 M4 emissive (D): one sampled-only LEVEL_EMIT row after this view's
+        // LEVELWATERSKY row - dev, play, main|pip, draw count and the raw
+        // affects bits as lowercase hex8 - followed by one LEVEL_EMIT_DRAW row
+        // per draw in Draw order: dev play view ordinal mode influences type
+        // child firstIndex indexCount vertices vbRows ibIndices, the raw lod
+        // bits as lowercase hex8 and the mesh and base hashes as lowercase
+        // hex16. Decimal counters, no paths.
+        if (emissive.active) {
+            std::string emitLine = "LEVEL_EMIT ";
+            level_live::appendU32(emitLine, dev);
+            emitLine.push_back(' ');
+            level_live::appendU32(emitLine, play);
+            emitLine.push_back(' ');
+            emitLine += pip ? "pip" : "main";
+            emitLine.push_back(' ');
+            level_live::appendU32(emitLine, static_cast<uint32_t>(emissive.draws.size()));
+            emitLine.push_back(' ');
+            uint32_t affectsBits = 0;
+            static_assert(sizeof(affectsBits) == sizeof(emissive.affects), "emit row must copy one word");
+            std::memcpy(&affectsBits, &emissive.affects, sizeof(affectsBits));
+            char emitHex[9];
+            std::snprintf(emitHex, sizeof(emitHex), "%08x", static_cast<unsigned>(affectsBits));
+            emitLine += emitHex;
+            Msg("%s", emitLine.c_str());
+            for (const level_emissive::Draw& d : emissive.draws) {
+                const level_shadow_model::Draw& g = d.geometry;
+                std::string drawLine = "LEVEL_EMIT_DRAW ";
+                level_live::appendU32(drawLine, dev);
+                drawLine.push_back(' ');
+                level_live::appendU32(drawLine, play);
+                drawLine.push_back(' ');
+                drawLine += pip ? "pip" : "main";
+                drawLine.push_back(' ');
+                level_live::appendU32(drawLine, g.ordinal);
+                drawLine.push_back(' ');
+                level_live::appendU32(drawLine, static_cast<uint32_t>(d.mode));
+                drawLine.push_back(' ');
+                level_live::appendU32(drawLine, g.mesh->influences);
+                drawLine.push_back(' ');
+                level_live::appendU32(drawLine, g.type);
+                drawLine.push_back(' ');
+                level_live::appendU32(drawLine, g.child);
+                drawLine.push_back(' ');
+                level_live::appendU32(drawLine, g.first);
+                drawLine.push_back(' ');
+                level_live::appendU32(drawLine, g.count);
+                drawLine.push_back(' ');
+                level_live::appendU32(drawLine, g.vertices);
+                drawLine.push_back(' ');
+                level_live::appendU32(drawLine, static_cast<uint32_t>(g.mesh->vb.size()));
+                drawLine.push_back(' ');
+                level_live::appendU32(drawLine, static_cast<uint32_t>(g.mesh->ib.size()));
+                drawLine.push_back(' ');
+                uint32_t lodBits = 0;
+                static_assert(sizeof(lodBits) == sizeof(g.lod), "emit draw row must copy one word");
+                std::memcpy(&lodBits, &g.lod, sizeof(lodBits));
+                char hex[9];
+                std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(lodBits));
+                drawLine += hex;
+                drawLine.push_back(' ');
+                level_live::appendDigest(drawLine, g.mesh->hash);
+                drawLine.push_back(' ');
+                level_live::appendDigest(drawLine, d.base ? d.base->hash : 0u);
+                Msg("%s", drawLine.c_str());
+            }
+        }
     }
     // N7 M4 primary HUD equipment (B): one sampled-only LEVELEQUIP row after
     // this view's LEVELWMARK rows - dev, play, main, the draw count and the
@@ -2037,6 +2107,26 @@ inline void commit(
             }
             view.forward = std::move(sunShadow->forward);
         }
+        // N7 M4 emissive (D): joins level_view::View::emissive only when it
+        // is active exactly iff wallmarks are active, with the wallmark
+        // generation, re-validated whole with level_emissive::validate(..., false)
+        // against the live viewProjection. Any mismatch fails closed before
+        // dispatch. Without the fx arm nothing in this block runs.
+        if (level_lighting_bridge::fx()) {
+            if (sunShadow->emissive.active != view.wallmarks.active) {
+                fail("emissive_activity_mismatch");
+                return;
+            }
+            if (sunShadow->emissive.generation != view.wallmarks.generation) {
+                fail("emissive_generation_mismatch");
+                return;
+            }
+            if (!level_emissive::validate(sunShadow->emissive, view.viewProjection, false)) {
+                fail("emissive_validation_failed");
+                return;
+            }
+            view.emissive = std::move(sunShadow->emissive);
+        }
     }
 
 
@@ -2193,7 +2283,7 @@ inline void commit(
 
     if (sunArmed && view.shadows.active)
         logSunAccepted(view.frame, view.play, view.pip, view.shadows, view.receiver, sunPending,
-            view.wallmarks, view.particles, view.forward, view.equipment, sampled);
+            view.wallmarks, view.particles, view.forward, view.emissive, view.equipment, sampled);
 
     const std::string line = level_live::formatViewLine(
         view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,

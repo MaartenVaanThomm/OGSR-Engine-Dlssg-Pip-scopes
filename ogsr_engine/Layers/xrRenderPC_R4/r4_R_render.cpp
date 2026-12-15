@@ -10,6 +10,7 @@
 #include "level_wallmark_bridge.h" // N7 M4 fx level wallmark producer entry
 #include "level_particle_bridge.h" // N7 M4 fx particle producer entry
 #include "level_forward_bridge.h" // N7 M4 fx priority-one static forward producer entry
+#include "level_emissive_bridge.h" // N7 M4 fx lamp/emissive deferred producer entry
 #include "r4_rigid_issue.h" // N6 M1 independent R4 issue observer hooks
 #include "../xrRenderDX10/level_live_mode.h"
 #include <cstring>
@@ -431,6 +432,19 @@ void CRender::Render()
             level_particle_bridge::harvest(dsgraph, sunInput);
         if (level_lighting_bridge::fx() && sunArg != nullptr)
             level_forward_bridge::harvest(dsgraph, sunInput);
+        // N7 M4 emissive (D): on the exact -level_fx arm, passively harvest
+        // this view's immediate mapEmissive in its real front-to-back order
+        // after the forward harvest and before this commit - strictly
+        // read-only, nothing is cleared or rendered here. The stream joins
+        // the view inside level_live_bridge::commit. Unarmed runs never
+        // enter this gate and keep the original behavior.
+        if (level_lighting_bridge::fx() && sunArg != nullptr)
+        {
+            const int emitPlayIdx = ImmersionReplay::PlayFrameIndex();
+            const uint32_t emitPlay =
+                emitPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(emitPlayIdx);
+            level_emissive_bridge::harvest(dsgraph, sunInput, Device.dwFrame, emitPlay, m_bRenderingPipScope);
+        }
 
         float liveVp[16];
         static_assert(sizeof(liveVp) == sizeof(Device.mFullTransform), "live VP must copy the full camera matrix");

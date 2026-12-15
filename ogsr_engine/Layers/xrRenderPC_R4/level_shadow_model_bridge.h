@@ -215,50 +215,22 @@ inline bool splitModelVs(const char* vsn, bool& cutout, uint32_t& suffix) noexce
 
 } // namespace detail
 
-// One mapMatrixPasses[0][0] item of one cascade. lod is the caller's
-// calcLOD(item.ssa) word and object its resolved R4 gameplay id (0xFFFFFFFF
-// when the item has no attributable gameplay object). cascade is the
-// cascade's Fmatrix cull_xform. Appends one draw and consumes one ordinal on
-// success; logs one bounded LEVELSUNREJECT row and changes nothing on
-// failure. The caller releases the sun and poisons the view.
-inline bool consider(SPass* pass, const R_dsgraph::_MatrixItem& item, float lod, uint32_t object,
-    const Fmatrix& cascade, uint32_t dev, uint32_t play, bool pip,
-    level_shadow::Cascade& kc, uint32_t& ordinal)
+// Geometry-only half of consider(): everything from the visual type check
+// through the palette move, shared by the sun shadow path and the emissive
+// path. The caller owns the VS/PS pair decision (and the shadow ordinal
+// cap/push and the cutout alpha fill); this helper only enforces that the
+// skeleton-derived influence count equals expectedSuffix. The output draw
+// carries no alpha image and a zero threshold; the shadow caller fills those
+// on the cutout path exactly as before.
+// The caller must prove item.pVisual non-null. Item is a template so both
+// _MatrixItem and _MatrixItemS (same leading fields, no inheritance) bind;
+// objectMatrix is the actual world transform (item.Matrix on both callers)
+// and cascade the cull/view-projection matrix the WVP is built against.
+template <typename Item, typename Reject>
+inline bool buildGeometryDraw(const Item& item, const Fmatrix& objectMatrix, const Fmatrix& cascade,
+    uint32_t ordinal, float lod, uint32_t object, const char* vsn, const char* psn,
+    uint32_t expectedSuffix, Reject&& reject, level_shadow_model::Draw& out)
 {
-    auto reject = [&](const char* vsn, const char* psn, const char* reason) {
-        Msg("LEVELSUNREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
-            vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", object,
-            reason != nullptr ? reason : "unknown");
-        return false;
-    };
-
-    if (pass == nullptr)
-        return reject(nullptr, nullptr, "null_pass");
-    if (item.pVisual == nullptr)
-        return reject(nullptr, nullptr, "null_visual");
-    const char* vsn = detail::vsName(pass);
-    const char* psn = detail::psName(pass);
-    // Real hull/domain stages never belong to a depth pair.
-    const SHS* hs = pass->hs._get();
-    const SDS* ds = pass->ds._get();
-    if (hs != nullptr && hs->sh != nullptr)
-        return reject(vsn, psn, "hs_present");
-    if (ds != nullptr && ds->sh != nullptr)
-        return reject(vsn, psn, "ds_present");
-    bool cutout = false;
-    uint32_t suffix = 0;
-    if (!detail::splitModelVs(vsn, cutout, suffix))
-        return reject(vsn, psn, "unknown_pair");
-    if (cutout)
-    {
-        if (!detail::nameEq(psn, "shadow_direct_base_aref"))
-            return reject(vsn, psn, "unknown_pair");
-    }
-    else if (!detail::nameEq(psn, "dumb"))
-    {
-        return reject(vsn, psn, "unknown_pair");
-    }
-
     const uint32_t type = item.pVisual->Type;
     if (type != static_cast<uint32_t>(MT_SKELETON_GEOMDEF_PM) &&
         type != static_cast<uint32_t>(MT_SKELETON_GEOMDEF_ST))
@@ -277,7 +249,7 @@ inline bool consider(SPass* pass, const R_dsgraph::_MatrixItem& item, float lod,
         if (influences < 1u || influences > 4u)
             return reject(vsn, psn, "mode_unsupported");
     }
-    if (suffix != influences)
+    if (expectedSuffix != influences)
         return reject(vsn, psn, "suffix_mismatch");
     if (object == 0xFFFFFFFFu || object >= 65535u)
         return reject(vsn, psn, "object_unknown");
@@ -363,7 +335,7 @@ inline bool consider(SPass* pass, const R_dsgraph::_MatrixItem& item, float lod,
         const uint32_t bone = skeleton->rigidBone();
         if (bone >= parent->LL_BoneCount())
             return reject(vsn, psn, "bone_out_of_range");
-        worldF.mul_43(item.Matrix, parent->LL_GetTransform_R(static_cast<u16>(bone)));
+        worldF.mul_43(objectMatrix, parent->LL_GetTransform_R(static_cast<u16>(bone)));
     }
     else
     {
@@ -390,7 +362,7 @@ inline bool consider(SPass* pass, const R_dsgraph::_MatrixItem& item, float lod,
             return reject(vsn, psn, "parent_missing");
         if (boneCount > parent->LL_BoneCount())
             return reject(vsn, psn, "bone_count_exceeds_parent");
-        worldF = item.Matrix;
+        worldF = objectMatrix;
     }
     // Bounds before any allocation.
     if (rows < 1u || rows > 65536u)
@@ -533,7 +505,7 @@ inline bool consider(SPass* pass, const R_dsgraph::_MatrixItem& item, float lod,
             return reject(vsn, psn, "palette_not_finite");
     }
 
-    level_shadow_model::Draw drawn{};
+    level_shadow_model::Draw& drawn = out;
     drawn.ordinal = ordinal;
     drawn.type = type;
     drawn.object = object;
@@ -543,8 +515,8 @@ inline bool consider(SPass* pass, const R_dsgraph::_MatrixItem& item, float lod,
     drawn.first = first;
     drawn.count = count;
     drawn.vertices = vertices;
-    static_assert(sizeof(drawn.objectWorld) == sizeof(item.Matrix), "objectWorld must be 16 floats");
-    std::memcpy(drawn.objectWorld, &item.Matrix, sizeof(drawn.objectWorld));
+    static_assert(sizeof(drawn.objectWorld) == sizeof(objectMatrix), "objectWorld must be 16 floats");
+    std::memcpy(drawn.objectWorld, &objectMatrix, sizeof(drawn.objectWorld));
     static_assert(sizeof(drawn.world) == sizeof(worldF), "world must be 16 floats");
     std::memcpy(drawn.world, &worldF, sizeof(drawn.world));
     if (!level_shadow_model::detail::finiteMatrix(drawn.objectWorld) ||
@@ -558,6 +530,57 @@ inline bool consider(SPass* pass, const R_dsgraph::_MatrixItem& item, float lod,
     std::memcpy(drawn.wvp, &wvpF, sizeof(drawn.wvp));
     drawn.mesh = geometry;
     drawn.palette = std::move(palette);
+    return true;
+}
+
+// One mapMatrixPasses[0][0] item of one cascade. lod is the caller's
+// calcLOD(item.ssa) word and object its resolved R4 gameplay id (0xFFFFFFFF
+// when the item has no attributable gameplay object). cascade is the
+// cascade's Fmatrix cull_xform. Appends one draw and consumes one ordinal on
+// success; logs one bounded LEVELSUNREJECT row and changes nothing on
+// failure. The caller releases the sun and poisons the view.
+inline bool consider(SPass* pass, const R_dsgraph::_MatrixItem& item, float lod, uint32_t object,
+    const Fmatrix& cascade, uint32_t dev, uint32_t play, bool pip,
+    level_shadow::Cascade& kc, uint32_t& ordinal)
+{
+    auto reject = [&](const char* vsn, const char* psn, const char* reason) {
+        Msg("LEVELSUNREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
+            vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", object,
+            reason != nullptr ? reason : "unknown");
+        return false;
+    };
+
+    if (pass == nullptr)
+        return reject(nullptr, nullptr, "null_pass");
+    if (item.pVisual == nullptr)
+        return reject(nullptr, nullptr, "null_visual");
+    const char* vsn = detail::vsName(pass);
+    const char* psn = detail::psName(pass);
+    // Real hull/domain stages never belong to a depth pair.
+    const SHS* hs = pass->hs._get();
+    const SDS* ds = pass->ds._get();
+    if (hs != nullptr && hs->sh != nullptr)
+        return reject(vsn, psn, "hs_present");
+    if (ds != nullptr && ds->sh != nullptr)
+        return reject(vsn, psn, "ds_present");
+    bool cutout = false;
+    uint32_t suffix = 0;
+    if (!detail::splitModelVs(vsn, cutout, suffix))
+        return reject(vsn, psn, "unknown_pair");
+    if (cutout)
+    {
+        if (!detail::nameEq(psn, "shadow_direct_base_aref"))
+            return reject(vsn, psn, "unknown_pair");
+    }
+    else if (!detail::nameEq(psn, "dumb"))
+    {
+        return reject(vsn, psn, "unknown_pair");
+    }
+
+    level_shadow_model::Draw drawn{};
+    if (!buildGeometryDraw(item, item.Matrix, cascade, ordinal, lod, object, vsn, psn,
+            suffix, reject, drawn))
+        return false;
     if (cutout)
     {
         STextureList* list = pass->T._get();
