@@ -394,5 +394,104 @@
       "exact": 0
     }
   ],
-  "parityClaimed": false
+  "parityClaimed": false,
+  "extraction": {
+    "method": [
+      "Start from the measured RGBA8 half-size blur divided by 255. Emissive RGB was zero. If point depth is at most 0.001 multiply the RGB by 0.5. Raise each component to the fourth power.",
+      "Discovery at play 80 used only ambiguous two-by-two depth neighborhoods with a unique row or column required to keep all RGB errors within 0.001. The required choices were consistent along each axis.",
+      "Predict the higher full-resolution index exactly when the half-size pixel center normalized by its axis extent has a finite binary expansion. Select the lower index otherwise. Each axis is independent.",
+      "Variants 00, 01, 10 and 11 count RGB errors above 0.001 for a constant horizontal and vertical choice. 0 means lower and 1 higher. mixed counts neighborhoods containing both classes. mismatches and max use the better class in mixed neighborhoods only. maxPredictedError and predictedAbove001 use the independent axis prediction everywhere.",
+      "Observed only on the capture adapter at 2560 by 1440. An agreement in RGB cannot uniquely identify depth on pixels where both choices have indistinguishable colour."
+    ],
+    "discoveryPlay": 80,
+    "otherPlays": [
+      250,
+      251,
+      800,
+      1775
+    ],
+    "identicalStatisticsAcrossRuns": 3,
+    "views": [
+      {
+        "play": 80,
+        "variants": {
+          "00": 3576,
+          "01": 13236,
+          "10": 12969,
+          "11": 16511
+        },
+        "mixed": 28446,
+        "mismatches": 0,
+        "max": 0.0002332925796508789,
+        "skyPixels": 172719,
+        "failBox": null,
+        "maxPredictedError": 0.0002332925796508789,
+        "predictedAbove001": 0
+      },
+      {
+        "play": 250,
+        "variants": {
+          "00": 3377,
+          "01": 12927,
+          "10": 12802,
+          "11": 16266
+        },
+        "mixed": 28167,
+        "mismatches": 0,
+        "max": 0.00039654970169067383,
+        "skyPixels": 174652,
+        "failBox": null,
+        "maxPredictedError": 0.00039654970169067383,
+        "predictedAbove001": 0
+      },
+      {
+        "play": 251,
+        "variants": {
+          "00": 3454,
+          "01": 13093,
+          "10": 13002,
+          "11": 16478
+        },
+        "mixed": 28447,
+        "mismatches": 0,
+        "max": 0.00023940205574035645,
+        "skyPixels": 174035,
+        "failBox": null,
+        "maxPredictedError": 0.00023940205574035645,
+        "predictedAbove001": 0
+      },
+      {
+        "play": 800,
+        "variants": {
+          "00": 4224,
+          "01": 16424,
+          "10": 15801,
+          "11": 20303
+        },
+        "mixed": 34885,
+        "mismatches": 0,
+        "max": 0.00039654970169067383,
+        "skyPixels": 332863,
+        "failBox": null,
+        "maxPredictedError": 0.00039654970169067383,
+        "predictedAbove001": 0
+      },
+      {
+        "play": 1775,
+        "variants": {
+          "00": 0,
+          "01": 0,
+          "10": 0,
+          "11": 0
+        },
+        "mixed": 0,
+        "mismatches": 0,
+        "max": 2.6975758373737335e-06,
+        "skyPixels": 0,
+        "failBox": null,
+        "maxPredictedError": 2.6975758373737335e-06,
+        "predictedAbove001": 0
+      }
+    ]
+  }
 }

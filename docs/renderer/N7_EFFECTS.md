@@ -207,7 +207,7 @@ At plays 250 and 251 the main sample at (1368, 9) retained 1.380859375 in the no
 
 ### R4 bloom filter check
 
-The [independent calculation](evidence/2026-12-15-n7-bloom-filter.json) starts at the captured SSFX build and predicts the final filtered RGB. Across five main frames the largest absolute channel error was 0.00048828125. At play 80 both repeats had the same maximum. The calculation does not test the preceding blur, extraction or final display blend.
+The [independent calculation](evidence/2026-12-15-n7-bloom-filter.json) starts at the captured SSFX build and predicts the final filtered RGB. Across five main frames the largest absolute channel error was 0.00048828125. At play 80 both repeats had the same maximum. The preceding extraction is checked separately below. The blur and final display blend remain open.
 
 The [bloom pass](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_bloom.cpp#L97) calculates shader offsets at the nominal resolution. The [screen triangle helper](../../ogsr_engine/Layers/xrRender/RenderTargetRenderScreenQuad.cpp#L3) resets the viewport to the allocated texture size. At 2560 × 1440 the sixth downsample writes 40 × 22 texels with vertical spacing based on 22.5. Both inputs to the first upsample come from that smallest texture. The final red and blue shifts use the full display extent.
 
@@ -219,3 +219,11 @@ The [bloom pass](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_bl
 | Skip the blend with zero lens dirt | 246,418 |
 
 Even at zero mask strength the blend passes black through the capture profile's log colour grading. Skipping that step mainly affects dark pixels at play 1775. These comparisons constrain an implementation. They do not prove a specific GPU rounding mode or native bloom coverage.
+
+### Bloom extraction at sky edges
+
+Each half-resolution pixel centre lands between four full-resolution depth samples. At play 80, always choosing the upper left texel gave 3,576 RGB predictions off by more than 0.001. Always choosing the lower right gave 16,511. The R4 build uses a point sample of position Z, halves sky RGB before raising each component to the fourth power, and adds emissive RGB, which was zero here.
+
+Using the observed blur, play 80 isolated a consistent choice by column and row. For each axis, predict the higher index when the normalised centre has an exact finite binary representation, and the lower index otherwise. Across the next four samples and two repeated runs the largest absolute RGB error was below 0.000397. The [extraction results](evidence/2026-12-15-n7-bloom-filter.json) include all four constant choices.
+
+This is an empirical check on the capture adapter at 2560 × 1440. It does not uniquely identify depth where both choices give the same colour. Native verification should use the original interpolated screen-triangle coordinates and point sampling, then compare the actual output.
