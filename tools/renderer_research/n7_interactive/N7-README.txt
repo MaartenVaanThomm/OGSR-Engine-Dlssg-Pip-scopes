@@ -49,11 +49,15 @@ Fix 4 keeps the first 64 local shadow maps in range order, stopping
 before a point light would be split. Excess lights still illuminate
 the scene without local shadows or projected textures. N7LIGHTBUDGET
 logs the requested and retained shadow map counts per affected view.
+Fix 5 extends the preview fallback to first-person attachments. If a
+shader or mesh layout is unsupported, the affected part may be absent.
+Supported parts and the world continue rendering. Look for N7OMIT with
+the equipment category and shader names in the log.
 No support claim for full campaigns, arbitrary saves, HDR output, frame
 generation, device recovery or other levels. If the world goes blank
 or the engine exits, check _appdata_\logs for LEVELIVE error or REJECT.
 Keep copies of logs private until you have removed any personal paths.
 
-Engine source 15468d28a908825af53c55db5366d1961e32a09c
-Engine SHA-256 8defd126b9a9c8464ae57ee8c105bdf5944849eff66e2e92d88ace2ba844763b
+Engine source 5ed40069205dde527396cf7b26512adfa41cf14f
+Engine SHA-256 686727e10dda30b033202d6dd0bc193b8cf74b9da031fd9010b6e013deb81661
 See LICENSE.md in this archive for copyright, conditions and disclaimer.

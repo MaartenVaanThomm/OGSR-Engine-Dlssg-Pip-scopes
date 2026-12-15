@@ -1,4 +1,5 @@
 #include "mini_test.h"
+#include "../ogsr_engine/Include/level_preview.h"
 
 #include "../ogsr_engine/Include/level_equipment.h"
 #include "../ogsr_engine/Include/level_hands.h"
@@ -719,6 +720,51 @@ TEST(LevelEquipment, MultipleDrawsWithSharedGeometryAndLifetime)
     v.equipment.draws[1].child = 1u;
     v.equipmentBindings.push_back(MakeHudBinding(3));
     CHECK_VALID(v);
+}
+
+// Interactive pass isolation by GPT-6.3 Astra (Codex).
+TEST(LevelEquipment, PreviewRecognizesOnlyTheSupportedPairs)
+{
+    using level_preview::equipmentShaderIssue;
+    constexpr auto rigid = "deffer_model_hud_bump-hq_0";
+    constexpr auto skin = "deffer_model_hud_bump-hq_1";
+    constexpr auto pixel = "deffer_base_hud_bump-hq";
+    CHECK(!equipmentShaderIssue(rigid, pixel, true, false, false));
+    CHECK(!equipmentShaderIssue(skin, pixel, false, false, false));
+    const auto checkReason = [](const char* reason, const char* expected) {
+        CHECK(reason && std::strcmp(reason, expected) == 0);
+    };
+    checkReason(equipmentShaderIssue(rigid, "different", true, false, false), "equipment_ps_unsupported");
+    checkReason(equipmentShaderIssue(skin, pixel, true, false, false), "equipment_vs_unsupported");
+    checkReason(equipmentShaderIssue(rigid, pixel, false, false, false), "equipment_vs_unsupported");
+    checkReason(equipmentShaderIssue(rigid, pixel, true, true, false), "equipment_tess_unsupported");
+    checkReason(equipmentShaderIssue(skin, pixel, false, false, true), "equipment_tess_unsupported");
+    CHECK(!level_preview::canOmit(false, level_preview::Issue::Shader));
+    CHECK(!level_preview::canOmit(false, level_preview::Issue::PassLayout));
+}
+
+TEST(LevelEquipment, PreviewKeepsValidSiblingsAndBindingOrder)
+{
+    auto v = MakeBaseView(5u);
+    v.equipment.active = true;
+    v.equipment.generation = 5u;
+    const auto mesh = MakeEquipmentMesh();
+    for (uint32_t child = 0; child < 3; ++child)
+    {
+        const auto* ps = child == 1 ? "unrecognized" : "deffer_base_hud_bump-hq";
+        if (level_preview::equipmentShaderIssue("deffer_model_hud_bump-hq_0", ps, true, false, false) &&
+            level_preview::canOmit(true, level_preview::Issue::Shader))
+            continue;
+        auto draw = MakeEquipmentDraw(7u, mesh, 1u, static_cast<float>(child));
+        draw.child = child;
+        v.equipment.draws.push_back(draw);
+        v.equipmentBindings.push_back(MakeHudBinding(3));
+    }
+    CHECK_VALID(v);
+    CHECK(v.equipment.draws.size() == 2 && v.equipmentBindings.size() == 2);
+    CHECK(v.equipment.draws.at(0).child == 0 && v.equipment.draws.at(1).child == 2);
+    v.equipmentBindings.pop_back();
+    CHECK_INVALID(v, "equipment_draws_bindings_length_mismatch");
 }
 
 TEST(LevelEquipment, ConstantValues)
