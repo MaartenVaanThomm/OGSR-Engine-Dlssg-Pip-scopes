@@ -221,9 +221,9 @@ bool MakeCatalog(Catalog& cat) {
                              vbHash) ||
         !cat.addVertexBuffer(false, 1, SingleUvLayout(8), vb.data(), static_cast<std::uint32_t>(vb.size()), true,
                              vbHash) ||
-        !cat.beginIndexBuffers(false, 1) ||
+        !cat.beginVertexBuffers(true, 0) || !cat.beginIndexBuffers(false, 1) ||
         !cat.addIndexBuffer(false, 0, 12, ib.data(), static_cast<std::uint32_t>(ib.size()), true, ibHash) ||
-        !cat.beginGlobalSWIs(0))
+        !cat.beginIndexBuffers(true, 0) || !cat.beginGlobalSWIs(0))
         return false;
     level_catalog::VisualEntry v{};
     v.levelIndex = 0;
