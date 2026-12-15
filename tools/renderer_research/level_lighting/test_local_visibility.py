@@ -81,6 +81,10 @@ def cookie_payload():
     return bytes([128, 64, 32, 255] * 16)
 
 
+def cookie2_payload():
+    return bytes([16, 200, 100, 255] * 16)
+
+
 def cookie_file_bytes(payload=cookie_payload(), width=4, height=4,
                       levels=1, fmt=14):
     digest = lv.fnv1a64(payload)
@@ -88,8 +92,13 @@ def cookie_file_bytes(payload=cookie_payload(), width=4, height=4,
             + payload), f"{digest:016x}"
 
 
-def local_log_lines(dev, play, view, vols, cookie_hash):
-    lines = [f"LEVELLOCAL {dev} {play} {view} {len(vols)} {cookie_hash}"]
+def local_log_lines(dev, play, view, vols, cookie_hash, cookie2_hash=None,
+                    mask=0):
+    if cookie2_hash is None:
+        lines = [f"LEVELLOCAL {dev} {play} {view} {len(vols)} {cookie_hash}"]
+    else:
+        lines = [f"LEVELLOCAL {dev} {play} {view} {len(vols)} {cookie_hash} "
+                 f"{cookie2_hash} {mask:016x}"]
     for i, vol in enumerate(vols):
         counts = " ".join(str(c) for c in vol["counts"])
         lines.append(f"LEVELLOCALVOL {dev} {play} {view} {i} "
@@ -102,7 +111,8 @@ def local_log_lines(dev, play, view, vols, cookie_hash):
 
 
 def full_log(words, vols, cookie_hash, drop=(), swap_mat=False,
-             edge_override=None, nvol_override=None):
+             edge_override=None, nvol_override=None, cookie2_hash=None,
+             mask=0):
     lines = []
     lights = decode_stream(words)["lights"]
     groups = {"point": 0, "spot": 0, "shadowed": 0}
@@ -119,7 +129,8 @@ def full_log(words, vols, cookie_hash, drop=(), swap_mat=False,
                      + " ".join(f"{w:08x}" for w in chunk))
     lines.append(td.brdf_line(DEV, VIEW))
     lines.extend(tr.native_rows(PLAY, VIEW))
-    local = local_log_lines(DEV, PLAY, VIEW, vols, cookie_hash)
+    local = local_log_lines(DEV, PLAY, VIEW, vols, cookie_hash,
+                            cookie2_hash, mask)
     if edge_override is not None:
         local = [line.replace(f" {EDGE} ", f" {edge_override} ", 1)
                  if line.startswith("LEVELLOCALVOL") else line
@@ -161,16 +172,22 @@ class LocalRun:
     """One synthetic --local run: log, pins, planes, sun maps, tiles, cookie."""
 
     def __init__(self, root, light_list=None, vols=None, tiles=None,
-                 cookie=True, log_hook=None):
+                 cookie=True, log_hook=None, cookie2_payload=None, mask=0):
         self.root = Path(root)
         self.words = td.receipt_words(light_list if light_list is not None
                                       else lights_default())
         self.vols = vols if vols is not None else vols_default()
+        self.mask = mask
         payload = cookie_payload()
         self.cookie_bytes, self.cookie_hash = cookie_file_bytes(payload)
         if cookie == "zero":
             self.cookie_hash = "0" * 16
-        text = full_log(self.words, self.vols, self.cookie_hash)
+        self.cookie2_bytes, self.cookie2_hash = None, None
+        if cookie2_payload is not None:
+            self.cookie2_bytes, self.cookie2_hash = \
+                cookie_file_bytes(cookie2_payload)
+        text = full_log(self.words, self.vols, self.cookie_hash,
+                        cookie2_hash=self.cookie2_hash, mask=mask)
         if log_hook is not None:
             text = log_hook(text)
         (self.root / "run.log").write_text(text, encoding="utf-8")
@@ -201,6 +218,8 @@ class LocalRun:
             b"local-receipt" if len(self.vols) else b"")
         if cookie is True:
             (dump / f"{VIEW}.cookie").write_bytes(self.cookie_bytes)
+        if self.cookie2_bytes is not None:
+            (dump / f"{VIEW}.cookie2").write_bytes(self.cookie2_bytes)
         self.dump = self.root / "dump"
         self._finish_planes(ids, pos, alb)
 
@@ -215,6 +234,7 @@ class LocalRun:
         stream = decode_stream(self.words)
         checked = {"nvol": len(self.vols), "cookie": None
                    if self.cookie_hash == "0" * 16 else self.cookie_hash,
+                   "cookie2": self.cookie2_hash, "cookie2Mask": self.mask,
                    "volumes": [
                        {"ordinal": i, "edge": v["edge"], "counts": v["counts"],
                         "shadow": np.array(v["shadow"], dtype=np.float64)
@@ -225,6 +245,7 @@ class LocalRun:
                                     x.astype(np.float64), y.astype(np.float64),
                                     W, H, checked)
         assert rep.failures == [], rep.failures
+        self.checked = checked
         sun, local = direct._predict(x.astype(np.float64), y.astype(np.float64),
                                      gb, ab, np.asarray(self.words, dtype="<u4"),
                                      np.array(td.RESP),
@@ -617,6 +638,169 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(rc.main(base + ["--local"]), 0)
             # The default profile cannot explain the locally shadowed accum.
             self.assertEqual(rc.main(base), 1)
+
+
+def replay_args(run):
+    ids, pos, alb = base_planes()
+    idx = sampled_subset(ids)
+    y, x = np.divmod(idx, W)
+    gb = pos[idx].astype(np.float64)
+    sample = SimpleNamespace(play=PLAY, view=VIEW, words=run.words,
+                             row={"dev": DEV})
+    return sample, decode_stream(run.words), gb, x.astype(np.float64), \
+        y.astype(np.float64)
+
+
+class TwoCookieTests(unittest.TestCase):
+    """Two projected cookies per view: the 8-token LEVELLOCAL row, the
+    cookie2 mask join, the exact file set and mask-selected replay."""
+
+    def two_vols(self):
+        return [
+            {"edge": EDGE, "counts": [1, 0, 0, 1], "transform": list(IDENT_F),
+             "shadow": list(SHADOW_F), "lmap": list(LMAP_F)},
+            {"edge": EDGE, "counts": [2, 1, 3, 0], "transform": list(IDENT_F),
+             "shadow": list(SHADOW_F), "lmap": list(LMAP_F)},
+            {"edge": EDGE, "counts": [1, 1, 0, 1], "transform": list(IDENT_F),
+             "shadow": list(SHADOW_F), "lmap": list(LMAP_F)},
+        ]
+
+    def clear_tiles(self, n=3):
+        return {i: np.full(EDGE * EDGE, 0x00FFFFFF, dtype="<u4")
+                for i in range(n)}
+
+    def valid_two(self, **kwargs):
+        folder = tempfile.mkdtemp(prefix="lvlv_2c_")
+        kwargs.setdefault("vols", self.two_vols())
+        kwargs.setdefault("tiles", self.clear_tiles())
+        kwargs.setdefault("cookie2_payload", cookie2_payload())
+        kwargs.setdefault("mask", 0b100)
+        return LocalRun(folder, **kwargs)
+
+    def codes(self, report):
+        return [failure["code"] for failure in report["failures"]]
+
+    def test_parse_forms(self):
+        row6 = lv.parse_local_row(
+            f"LEVELLOCAL 1 2 main 3 {'ab' * 8}".split())
+        self.assertIsNone(row6["cookie2"])
+        self.assertEqual(row6["cookie2Mask"], 0)
+        row8 = lv.parse_local_row(
+            f"LEVELLOCAL 1 2 main 3 {'ab' * 8} {'cd' * 8} "
+            "0000000000000004".split())
+        self.assertEqual(row8["cookie2"], "cd" * 8)
+        self.assertEqual(row8["cookie2Mask"], 4)
+        with self.assertRaises(ValueError):
+            lv.parse_local_row(
+                f"LEVELLOCAL 1 2 main 3 {'ab' * 8} {'cd' * 8}".split())
+        with self.assertRaises(ValueError):
+            lv.parse_local_row(
+                f"LEVELLOCAL 1 2 main 3 {'ab' * 8} {'CD' * 8} "
+                "0000000000000004".split())
+        with self.assertRaises(ValueError):
+            lv.parse_local_row(
+                f"LEVELLOCAL 1 2 main 3 {'ab' * 8} {'cd' * 8} "
+                "000000000000000F".split())
+
+    def test_valid_two_cookie_run(self):
+        run = self.valid_two()
+        report = run.analyze()
+        self.assertEqual(report["status"], "valid", report["failures"])
+        local = report["views"][0]["local"]
+        self.assertEqual(local["volumes"], 3)
+        self.assertTrue(local["cookie"])
+        self.assertEqual(local["pairs"], report["views"][0]["samples"] * 3)
+        self.assertEqual(local["occluded"] + local["partial"] + local["lit"],
+                         local["pairs"])
+        self.assertGreater(local["suppressed_over_001"], 0)
+
+    def test_mask_selects_cookie2(self):
+        # The same tiles replayed with the mask bit cleared must change only
+        # the masked Spot volume: bit 2 selects cookie2 for ordinal 2.
+        run = self.valid_two()
+        sample, stream, gb, x, y = replay_args(run)
+        rep = Report()
+        masked, _ = lv.prepare_view(rep, run.dump, sample, stream, gb, x, y,
+                                    W, H, run.checked)
+        self.assertEqual(rep.failures, [])
+        plain, _ = lv.prepare_view(rep, run.dump, sample, stream, gb, x, y,
+                                   W, H,
+                                   dict(run.checked, cookie2Mask=0))
+        self.assertEqual(rep.failures, [])
+        self.assertGreater(float(np.abs(masked[2] - plain[2]).max()), 1e-6)
+        self.assertEqual(float(np.abs(masked[0] - plain[0]).max()), 0.0)
+        self.assertEqual(float(np.abs(masked[1] - plain[1]).max()), 0.0)
+
+    def test_hostile_mask_bits(self):
+        for mask in (0b001, 0b010, 1 << 5, 1 << 63, 0):
+            run = self.valid_two(mask=mask)
+            self.assertIn("local_mask", self.codes(run.analyze()),
+                          f"mask {mask:#x}")
+
+    def test_hostile_hashes(self):
+        run = self.valid_two(cookie2_payload=cookie_payload())
+        self.assertIn("local_cookie_duplicate", self.codes(run.analyze()))
+
+        def zero_cookie2(text):
+            out = []
+            for line in text.splitlines():
+                parts = line.split()
+                if parts and parts[0] == "LEVELLOCAL" and len(parts) == 8:
+                    parts[6] = "0" * 16
+                    line = " ".join(parts)
+                out.append(line)
+            return "\n".join(out) + "\n"
+
+        run = self.valid_two(log_hook=zero_cookie2)
+        self.assertIn("local_cookie2_missing", self.codes(run.analyze()))
+
+    def test_omniface_only_rejects_second_cookie(self):
+        folder = tempfile.mkdtemp(prefix="lvlv_2c_omni_")
+        lights = [omni([0.4, 0.35, 0.3], 50.0), omni([0.4, 0.35, 0.3], 40.0)]
+        vols = [dict(v, counts=[1, 0, 0, 1]) for v in self.two_vols()[:2]]
+        run = LocalRun(folder, light_list=lights, vols=vols,
+                       tiles=self.clear_tiles(2), cookie="zero",
+                       cookie2_payload=cookie2_payload(), mask=0b10)
+        self.assertIn("local_cookie_unexpected", self.codes(run.analyze()))
+
+    def test_single_spot_rejects_mask(self):
+        folder = tempfile.mkdtemp(prefix="lvlv_2c_one_")
+        point = td.light_words([0.0, 0.0, 6.0], [0.5, 0.4, 0.3], 0.3, 1, 0,
+                               [0.0, 0.0, 0.0], 0.0, 1.0, 50.0)
+        run = LocalRun(folder, light_list=[spot([0.5, 0.4, 0.3], 50.0),
+                                           point],
+                       vols=self.two_vols()[:1], tiles=self.clear_tiles(1),
+                       cookie2_payload=cookie2_payload(), mask=0b001)
+        self.assertIn("local_mask", self.codes(run.analyze()))
+
+    def test_hostile_cookie2_files(self):
+        folder = tempfile.mkdtemp(prefix="lvlv_2c_nofile_")
+        run = self.valid_two()
+        (run.dump / f"f{PLAY}" / f"{VIEW}.cookie2").unlink()
+        self.assertIn("local_cookie_read", self.codes(run.analyze()))
+        folder = tempfile.mkdtemp(prefix="lvlv_2c_stray_")
+        run = LocalRun(folder)
+        (run.dump / f"f{PLAY}" / f"{VIEW}.cookie2").write_bytes(b"stray")
+        self.assertIn("local_extra_file", self.codes(run.analyze()))
+        folder = tempfile.mkdtemp(prefix="lvlv_2c_bad_")
+        run = self.valid_two()
+        cookie2 = run.dump / f"f{PLAY}" / f"{VIEW}.cookie2"
+        data = bytearray(cookie2.read_bytes())
+        data[lv.COOKIE_HEADER_BYTES] ^= 0xFF
+        cookie2.write_bytes(bytes(data))
+        self.assertIn("local_cookie_mismatch", self.codes(run.analyze()))
+
+    def test_single_cookie_api_unchanged(self):
+        # Old positional calls keep working: no cookie2 anywhere.
+        folder = tempfile.mkdtemp(prefix="lvlv_2c_api_")
+        run = LocalRun(folder)
+        rep = Report()
+        self.assertTrue(lv.check_local_files(rep, run.dump, PLAY, VIEW,
+                                             len(run.vols),
+                                             run.cookie_hash))
+        info = lv.load_cookie(rep, run.dump, PLAY, VIEW, run.cookie_hash)
+        self.assertIsNotNone(info)
+        self.assertEqual(rep.failures, [])
 
 
 if __name__ == "__main__":

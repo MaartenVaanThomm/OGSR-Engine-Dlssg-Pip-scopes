@@ -8,7 +8,9 @@ rows (see the ``N7 M4 local lights (D)`` block in
 ``ogsr_engine/Layers/xrRenderPC_R4/level_live_bridge.h``), joins them to the
 lighting receipts in sample order, loads the published per-volume depth tiles
 (``<view>.local<ordinal>.raw``) and the shared projected-cookie file
-(``<view>.cookie``), requires the ``<view>.local`` companion draw receipt
+(``<view>.cookie``, plus the optional second image ``<view>.cookie2`` whose
+volumes the LEVELLOCAL cookie2 mask selects), requires the ``<view>.local``
+companion draw receipt
 (presence only; the coordinator checks the binary separately), and replays
 the deferred ``PSAccum`` local shadow +
 projected cookie block from ``ogsr_engine/Include/level_deferred_shader.h``
@@ -97,9 +99,11 @@ def _float_words(tokens, what):
 
 
 def parse_local_row(tokens):
-    """LEVELLOCAL dev play view nvol cookie16 (6 fields)."""
-    if len(tokens) != 6:
-        raise ValueError(f"LEVELLOCAL needs 6 fields, got {len(tokens)}")
+    """LEVELLOCAL dev play view nvol cookie16 [cookie2_16 mask16] (6 or 8
+    fields). The 8-token form is the two-cookie view only: the second
+    projected-cookie hash then the cookie2 mask as lowercase hex16."""
+    if len(tokens) not in (6, 8):
+        raise ValueError(f"LEVELLOCAL needs 6 or 8 fields, got {len(tokens)}")
     dev = _u32_token(tokens[1], "dev")
     play = _u32_token(tokens[2], "play")
     view = tokens[3]
@@ -107,8 +111,14 @@ def parse_local_row(tokens):
         raise ValueError(f"bad view {view!r}")
     nvol = _u32_token(tokens[4], "volume count")
     cookie = _hex16_token(tokens[5])
+    if len(tokens) == 6:
+        return {"dev": dev, "play": play, "view": view, "nvol": nvol,
+                "cookie": cookie, "cookie2": None, "cookie2Mask": 0}
+    cookie2 = _hex16_token(tokens[6])
+    mask = _hex16_token(tokens[7])
     return {"dev": dev, "play": play, "view": view, "nvol": nvol,
-            "cookie": cookie}
+            "cookie": cookie, "cookie2": cookie2,
+            "cookie2Mask": int(mask, 16)}
 
 
 def parse_vol_row(tokens):
@@ -316,19 +326,60 @@ def check_local_rows(rep, local_rows, vol_rows, mat_rows, samples):
             ok = False
             continue
         cookie = None if head["cookie"] == "0" * 16 else head["cookie"]
+        cookie2 = head.get("cookie2")
+        mask = head.get("cookie2Mask", 0) or 0
         any_spot = any(l["kind"] == 2 for l in prefix)
         if any_spot and cookie is None:
             rep.fail("local_cookie_missing",
                      f"{target}: shadowed Spot needs a cookie hash", target)
             ok = False
             continue
-        if not any_spot and cookie is not None:
+        if not any_spot and (cookie is not None or cookie2 is not None):
             rep.fail("local_cookie_unexpected",
-                     f"{target}: OmniFace-only prefix must carry a zero "
-                     "cookie hash", target)
+                     f"{target}: OmniFace-only prefix must carry zero "
+                     "cookie hashes", target)
             ok = False
             continue
-        result[key] = {"nvol": nvol, "cookie": cookie, "volumes": volumes}
+        if cookie2 is not None:
+            if cookie2 == "0" * 16:
+                rep.fail("local_cookie2_missing",
+                         f"{target}: two-cookie view needs a nonzero "
+                         "cookie2 hash", target)
+                ok = False
+                continue
+            if cookie2 == cookie:
+                rep.fail("local_cookie_duplicate",
+                         f"{target}: cookie2 hash duplicates the cookie "
+                         "hash", target)
+                ok = False
+                continue
+            if mask == 0:
+                rep.fail("local_mask",
+                         f"{target}: two-cookie view needs a nonzero "
+                         "cookie2 mask", target)
+                ok = False
+                continue
+            first_spot = next(i for i, light in enumerate(prefix)
+                              if light["kind"] == 2)
+            bad = None
+            for i in range(64):
+                if (mask >> i) & 1:
+                    if i >= nvol:
+                        bad = (f"mask bit {i} is out of range "
+                               f"({nvol} volumes)")
+                        break
+                    if prefix[i]["kind"] != 2:
+                        bad = f"mask bit {i} is on an OmniFace volume"
+                        break
+                    if i == first_spot:
+                        bad = f"mask bit {i} is on the first Spot"
+                        break
+            if bad is not None:
+                rep.fail("local_mask", f"{target}: {bad}", target)
+                ok = False
+                continue
+        result[key] = {"nvol": nvol, "cookie": cookie, "cookie2": cookie2,
+                       "cookie2Mask": mask, "volumes": volumes}
     return result if ok else None
 
 
@@ -410,9 +461,10 @@ def _chain_valid(format_name, width, height, levels):
     return True
 
 
-def load_cookie(rep, dump, play, view, expect_hash):
-    """Read and validate <view>.cookie: a 24-byte <4IQ header (width, height,
-    levels, formatEnum, image.hash) then the tight level bytes.
+def load_cookie(rep, dump, play, view, expect_hash, name=None):
+    """Read and validate <view>.cookie (or the file named by the optional
+    trailing `name`, e.g. `<view>.cookie2`): a 24-byte <4IQ header (width,
+    height, levels, formatEnum, image.hash) then the tight level bytes.
 
     Requires a valid layout, an exact length and an FNV-1a64 of the payload
     equal to both the header hash and the LEVELLOCAL log hash.
@@ -421,7 +473,8 @@ def load_cookie(rep, dump, play, view, expect_hash):
     target = f"f{play}/{view}"
     dump = Path(dump)
     folder = dump / f"f{play}"
-    name = f"{view}.cookie"
+    if name is None:
+        name = f"{view}.cookie"
     path = direct._safe_child(folder, name, rep, target)
     if path is None:
         return None
@@ -472,12 +525,14 @@ def load_cookie(rep, dump, play, view, expect_hash):
             "format": format_name, "hash": image_hash, "payload": payload}
 
 
-def check_local_files(rep, dump, play, view, nvol, cookie):
+def check_local_files(rep, dump, play, view, nvol, cookie, cookie2=None):
     """The strict exact local file set: the <view>.local companion draw
     receipt (presence only: one regular file per sampled view, empty legal
     for 0 volumes; the coordinator checks the binary separately), one tile
-    per ordinal, plus the cookie exactly when a Spot needs one; nothing else
-    under the local names, so extra .local variants fail."""
+    per ordinal, plus the cookie exactly when a Spot needs one and the
+    cookie2 exactly when the view carries one; nothing else under the local
+    names, so extra .local variants (and a stray cookie2 on a single-cookie
+    view) fail."""
     from pathlib import Path
     target = f"f{play}/{view}"
     folder = Path(dump) / f"f{play}"
@@ -490,8 +545,11 @@ def check_local_files(rep, dump, play, view, nvol, cookie):
     want = {receipt} | {f"{view}.local{i}.raw" for i in range(nvol)}
     if cookie is not None:
         want.add(f"{view}.cookie")
+    if cookie2 is not None:
+        want.add(f"{view}.cookie2")
     seen = {n for n in names
-            if n.startswith(f"{view}.local") or n == f"{view}.cookie"}
+            if n.startswith(f"{view}.local") or n == f"{view}.cookie"
+            or n == f"{view}.cookie2"}
     if seen != want:
         rep.fail("local_extra_file" if seen > want else "local_map_read",
                  f"{target}: local files {sorted(seen)} != {sorted(want)}",
@@ -723,8 +781,22 @@ def prepare_view(rep, dump, sample, stream, gb, x, y, width, height, checked):
             rep.fail("local_cookie_layout",
                      f"{target}: cookie decode: {error}", target)
             return None
+    cookie2_rgb = None
+    cookie2_hash = checked.get("cookie2")
+    mask = checked.get("cookie2Mask", 0) or 0
+    if cookie2_hash is not None:
+        info2 = load_cookie(rep, dump, play, view, cookie2_hash,
+                            f"{view}.cookie2")
+        if info2 is None:
+            return None
+        try:
+            cookie2_rgb = decode_mip0(info2)
+        except (ValueError, struct.error) as error:
+            rep.fail("local_cookie_layout",
+                     f"{target}: cookie2 decode: {error}", target)
+            return None
     if not check_local_files(rep, dump, play, view, checked["nvol"],
-                             checked["cookie"]):
+                             checked["cookie"], cookie2_hash):
         return None
     prefix = decode_stream(sample.words)["lights"][:checked["nvol"]]
     scales = []
@@ -742,9 +814,13 @@ def prepare_view(rep, dump, sample, stream, gb, x, y, width, height, checked):
                      "is not all clear", target)
             return None
         is_spot = light["kind"] == 2
+        if is_spot and cookie2_rgb is not None \
+                and ((mask >> vol["ordinal"]) & 1):
+            rgb = cookie2_rgb
+        else:
+            rgb = cookie_rgb if is_spot else None
         scale, vis = volume_scales(vol["shadow"], vol["lmap"], tile, edge,
-                                   empty,
-                                   cookie_rgb if is_spot else None, p4)
+                                   empty, rgb, p4)
         del tile
         if scale is None:
             rep.fail("local_nonfinite",

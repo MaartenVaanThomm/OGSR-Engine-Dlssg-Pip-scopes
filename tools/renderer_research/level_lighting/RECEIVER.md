@@ -112,16 +112,24 @@ codes from `direct.py`.
 
 Opt-in only; the default profile never reads the local rows, tiles or
 cookie and its report carries no `local` keys. With `--local`, the
-sampled-only `LEVELLOCAL` / `LEVELLOCALVOL` / `LEVELLOCALMAT` rows (6, 26
-and 22 tokens, in the order the live bridge logs them: one `LOCAL` row per
-sampled view in sample order, then per volume one `VOL` and two `MAT`
-rows, shadow then lmap) are joined to the lighting receipts in dev/play/
-view order, including 0-volume views.
+sampled-only `LEVELLOCAL` / `LEVELLOCALVOL` / `LEVELLOCALMAT` rows (6 or
+8, 26 and 22 tokens, in the order the live bridge logs them: one `LOCAL`
+row per sampled view in sample order, then per volume one `VOL` and two
+`MAT` rows, shadow then lmap) are joined to the lighting receipts in
+dev/play/view order, including 0-volume views. Single-cookie and
+zero-volume views keep the 6-token row; a view with two distinct projected
+Spot images appends the second cookie hash and the cookie2 mask (both
+lowercase hex16) for 8 tokens.
 
 The row count must equal the receipt's leading `shadow == 1` prefix
 (`kind` 2/Spot or 3/OmniFace only, at most 64 volumes, ordinal exact,
 1024..1536 edges, finite transform/shadow/lmap words); a Spot prefix needs
-a nonzero cookie hash, OmniFace-only a zero hash. Every sampled view also
+a nonzero cookie hash, OmniFace-only a zero hash. A two-cookie view needs a
+nonzero second hash different from the first plus a nonzero mask: bit `i`
+(0..63, by original ordinal) set iff shadow volume `i` replays cookie2,
+with no bits on OmniFace volumes, on the first Spot (which always replays
+the first cookie) or past the volume count. A zero or duplicate second
+hash, a zero mask, and any such bad bit fail the view. Every sampled view also
 requires the `<view>.local` companion draw receipt, emitted by the live
 bridge alongside the tiles: exactly one regular file of that name per
 sampled view (an empty file is legal for 0-volume views); extra `.local`
@@ -129,7 +137,9 @@ variants, a directory or a symlink in its place fail. This tool checks the
 receipt for presence only and never reads its binary; the coordinator
 checks the binary separately. Each volume loads its
 `<view>.local<ordinal>.raw` tile (one map at a time, `edge^2` uint32 LE,
-upper byte zero) plus the shared `<view>.cookie` for Spot views: a 24-byte
+upper byte zero) plus the shared `<view>.cookie` for Spot views (and
+`<view>.cookie2` in the same binary format exactly when the row carries a
+second hash; a stray cookie2 on a single-cookie view fails): a 24-byte
 little-endian `<4IQ` header (width, height, levels, formatEnum, image.hash)
 then the tight level bytes. Only the six UNORM contract formats are
 accepted (`level_texture.h` numbering: BC1=0, BC2=2, BC3=4, RGBA8=14,
@@ -138,11 +148,14 @@ and the FNV-1a64 of the payload must equal both the header and the log
 hash. Empty graphs (`statics + treeBatches + models == 0`) must be all
 clear and contribute zero. An extra failure family (`local_malformed`,
 `local_unexpected`, `local_missing`, `local_count`, `local_order`,
-`local_dev_mismatch`, `local_prefix`, `local_edge`, `local_cookie_*`,
-`local_map_read`, `local_map_size`, `local_stencil`, `local_not_clear`,
-`local_extra_file`, `local_nonfinite`) reports join, file and cookie
-problems (`local_map_read` also reports a missing, directory or symlink
-receipt, `local_extra_file` an extra `.local` variant).
+`local_dev_mismatch`, `local_prefix`, `local_edge`, `local_cookie_missing`,
+`local_cookie_unexpected`, `local_cookie_read`, `local_cookie_format`,
+`local_cookie_layout`, `local_cookie_mismatch`, `local_cookie2_missing`,
+`local_cookie_duplicate`, `local_mask`, `local_map_read`, `local_map_size`,
+`local_stencil`, `local_not_clear`, `local_extra_file`, `local_nonfinite`)
+reports join, file and cookie problems (`local_map_read` also reports a
+missing, directory or symlink receipt, `local_extra_file` an extra `.local`
+variant or a stray cookie2 on a single-cookie view).
 
 The replay follows the deferred shader: row-vector `P4 = [P + N*0.015, 1]`
 times the shadow matrix (invalid or `w <= 0` gives 0),
@@ -150,7 +163,8 @@ times the shadow matrix (invalid or `w <= 0` gives 0),
 (`(shadow.xy/w)*edge + jitter - 0.5` bilinear; taps past the tile but
 within 1536 read clear `0xffffff`), the Spot cookie projection
 `(P4@lmap).xy / shadow.w` with bilinear clamp of mip0, and the per-light
-scale `vis**2.2 * cookie.rgb**2.2` (white for OmniFace). The scale is
+scale `vis**2.2 * cookie.rgb**2.2` (white for OmniFace; each Spot volume
+samples the cookie its mask bit selects). The scale is
 applied through the optional `light_scale` callback of `direct._predict`
 inside its active-light loop; with no callback the unshadowed math is
 untouched. The combined prediction keeps the strict 0.001 acceptance, and
@@ -159,6 +173,8 @@ same `_predict` reruns with `light_scale=None` (i.e. the shadowed prefix
 effect only, not the unshadowed lights). Per-view `local` entries carry
 volumes, cookie presence, sampled pairs, occluded/partial/lit and
 `suppressed_over_001`; totals add `local_totals` (plus `cookie_views`).
+Two-cookie views report through the same keys (`cookie` stays true); the
+mask-selected replay is verified by the 0.001 acceptance, not by new keys.
 `--output` aliasing covers the log, pins and dump root as before.
 
 ## Fixes in this pass
@@ -197,7 +213,14 @@ projection guards, the cookie FNV-1a64 join, row-grammar errors, the
 one valid 3-volume run (lit Spot with cookie, shadowed OmniFace, empty
 Spot), the default profile ignoring local rows, the zero-volume and
 prefix-isolation regressions, hostile row/file/cookie mutations, a tile
-tamper tripping `receiver_mismatch`, and the CLI flag.
+tamper tripping `receiver_mismatch`, and the CLI flag. Two-cookie coverage
+adds: 6- vs 8-token row grammar (including uppercase and 7-token rejects),
+one valid two-cookie run (two lit Spots on distinct cookies plus a lit
+OmniFace), a mask-cleared replay proving only the masked volume changes
+cookie, hostile mask bits (first Spot, OmniFace, out-of-range, high bit,
+zero mask), hostile hashes (duplicate, zeroed cookie2), cookie2 on
+OmniFace-only and single-Spot views, missing/stray/tampered cookie2 files,
+and the unchanged single-cookie `check_local_files` / `load_cookie` calls.
 
 ## Limits
 
