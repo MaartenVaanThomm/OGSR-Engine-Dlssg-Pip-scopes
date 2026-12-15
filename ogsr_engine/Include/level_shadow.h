@@ -544,12 +544,122 @@ inline bool validWind(const Wind& w, uint32_t imageCount) noexcept {
     return true;
 }
 
+// Draw-graph check shared by the sun cascade validator below and by
+// independent local-light graphs: every per-cascade rule from after the
+// orthographic validTransform fit through the model ordinal/validateDraw
+// gate holds, except the sun-only requirement of at least one static per
+// cascade, which stays at the validate()/validatePublished() call site.
+// Unlike the sun path this permits an empty graph (all counts zero),
+// trees-only, models-only, or a full mixed dense set, and it never checks
+// the orthographic projection: only cat.ready and a finite (not
+// necessarily orthographic) transform are required.
+// Author: Muse Spark 1.3 (Meta, T3 Code)
+inline bool validateDraws(const Cascade& c, const level_catalog::Catalog& cat, uint32_t imageCount,
+                          bool inspectModels) noexcept {
+    if (!cat.ready)
+        return false;
+    for (float w : c.transform) {
+        if (!std::isfinite(w))
+            return false;
+    }
+    if (c.treeInstances > kMaxTreeInstances || c.treeInstances < c.treeBatches)
+        return false;
+    if ((c.treeBatches == 0) != (c.treeInstances == 0))
+        return false;
+    const uint64_t submitted =
+        static_cast<uint64_t>(c.statics.size()) + c.treeBatches + c.dynamic;
+    if (submitted > kMaxDrawsPerCascade)
+        return false;
+    const uint64_t ordinalCeiling = static_cast<uint64_t>(c.statics.size()) + c.treeBatches;
+    int64_t prev = -1;
+    for (const Static& st : c.statics) {
+        if (static_cast<uint64_t>(st.ordinal) >= ordinalCeiling || static_cast<int64_t>(st.ordinal) <= prev)
+            return false;
+        prev = static_cast<int64_t>(st.ordinal);
+        Static rederived;
+        if (!detail::resolveStatic(cat, st.visual, st.lod, st.mode, st.image, st.alphaRef, imageCount,
+                                   st.ordinal, rederived) ||
+            !detail::sameStatic(st, rederived))
+            return false;
+    }
+    if (c.trees.size() != c.treeBatches)
+        return false;
+    uint64_t instanceSum = 0;
+    int64_t prevTree = -1;
+    for (const Tree& t : c.trees) {
+        if (t.kind != TreeMode::Trunk && t.kind != TreeMode::Still && t.kind != TreeMode::Branch)
+            return false;
+        if (t.instances.empty())
+            return false;
+        // Bound the scan work before touching any row: a malformed huge
+        // vector must not bypass the validation work bound.
+        if (static_cast<uint64_t>(t.instances.size()) > c.treeInstances - instanceSum)
+            return false;
+        for (const Instance& in : t.instances) {
+            for (float w : in.data) {
+                if (!std::isfinite(w))
+                    return false;
+            }
+        }
+        instanceSum += static_cast<uint64_t>(t.instances.size());
+        if (instanceSum > kMaxTreeInstances)
+            return false;
+        if (static_cast<int64_t>(t.draw.ordinal) <= prevTree)
+            return false;
+        prevTree = static_cast<int64_t>(t.draw.ordinal);
+        Static rederived;
+        if (!selectTree(cat, t.draw.visual, t.draw.lod, t.kind, t.draw.image, t.draw.alphaRef, imageCount,
+                        t.draw.ordinal, rederived) ||
+            !detail::sameStatic(t.draw, rederived))
+            return false;
+    }
+    if (instanceSum != c.treeInstances)
+        return false;
+    // Linear merge with no allocation: statics and tree draws are each
+    // strictly increasing, so exactly one side must own each ordinal.
+    size_t si = 0, ti = 0;
+    const uint64_t total = static_cast<uint64_t>(c.statics.size()) + c.treeBatches;
+    for (uint64_t e = 0; e < total; ++e) {
+        const bool hasStatic = si < c.statics.size() && c.statics[si].ordinal == e;
+        const bool hasTree = ti < c.trees.size() && c.trees[ti].draw.ordinal == e;
+        if (hasStatic == hasTree)
+            return false;
+        if (hasStatic)
+            ++si;
+        else
+            ++ti;
+    }
+    // Dynamic model draws: the pending count is only valid with one
+    // stored draw per pending dynamic, each checked through
+    // level_shadow_model::validateDraw against this cascade transform.
+    // Real ordinals are 0-based across all submissions: models continue
+    // exactly where statics and trees stop, covering every remaining
+    // ordinal once with no gaps or duplicates.
+    if (c.models.size() != c.dynamic)
+        return false;
+    const uint64_t modelBase = total;
+    const uint64_t modelTotal = total + c.dynamic;
+    int64_t prevModel = static_cast<int64_t>(modelBase) - 1;
+    for (const level_shadow_model::Draw& md : c.models) {
+        if (static_cast<int64_t>(md.ordinal) <= prevModel)
+            return false;
+        prevModel = static_cast<int64_t>(md.ordinal);
+        if (!level_shadow_model::validateDraw(md, c.transform, inspectModels))
+            return false;
+    }
+    if (c.dynamic != 0 && static_cast<uint64_t>(prevModel) != modelTotal - 1)
+        return false;
+    return true;
+}
+
 namespace detail {
 
 // Full stream check shared by validate() and validatePublished(): every
 // rule in the header contract above holds on both paths; only the per-draw
 // model inspection depth differs (inspectModels selects the validateDraw
-// path, true rehashing the whole immutable mesh and alpha chain).
+// path, true rehashing the whole immutable mesh and alpha chain). Each
+// cascade keeps the sun-only orthographic fit and at-least-one-static
+// rules here, then delegates the draw graph to validateDraws().
 inline bool validateStream(const Stream& s, const level_catalog::Catalog& cat, uint32_t imageCount,
                            bool inspectModels) noexcept {
     if (!s.active) {
@@ -572,92 +682,12 @@ inline bool validateStream(const Stream& s, const level_catalog::Catalog& cat, u
         const Cascade& c = s.cascades[ci];
         if (!detail::validTransform(c.transform, kCascadeSpans[ci]))
             return false;
-        if (c.treeInstances > kMaxTreeInstances || c.treeInstances < c.treeBatches)
+        // Sun-only rule: every cascade carries at least one static draw.
+        // Local-light graphs checked through validateDraws() may be empty,
+        // trees-only or models-only.
+        if (c.statics.empty())
             return false;
-        if ((c.treeBatches == 0) != (c.treeInstances == 0))
-            return false;
-        const uint64_t submitted =
-            static_cast<uint64_t>(c.statics.size()) + c.treeBatches + c.dynamic;
-        if (submitted > kMaxDrawsPerCascade || c.statics.empty())
-            return false;
-        const uint64_t ordinalCeiling = static_cast<uint64_t>(c.statics.size()) + c.treeBatches;
-        int64_t prev = -1;
-        for (const Static& st : c.statics) {
-            if (static_cast<uint64_t>(st.ordinal) >= ordinalCeiling || static_cast<int64_t>(st.ordinal) <= prev)
-                return false;
-            prev = static_cast<int64_t>(st.ordinal);
-            Static rederived;
-            if (!detail::resolveStatic(cat, st.visual, st.lod, st.mode, st.image, st.alphaRef, imageCount,
-                                       st.ordinal, rederived) ||
-                !detail::sameStatic(st, rederived))
-                return false;
-        }
-        if (c.trees.size() != c.treeBatches)
-            return false;
-        uint64_t instanceSum = 0;
-        int64_t prevTree = -1;
-        for (const Tree& t : c.trees) {
-            if (t.kind != TreeMode::Trunk && t.kind != TreeMode::Still && t.kind != TreeMode::Branch)
-                return false;
-            if (t.instances.empty())
-                return false;
-            // Bound the scan work before touching any row: a malformed huge
-            // vector must not bypass the validation work bound.
-            if (static_cast<uint64_t>(t.instances.size()) > c.treeInstances - instanceSum)
-                return false;
-            for (const Instance& in : t.instances) {
-                for (float w : in.data) {
-                    if (!std::isfinite(w))
-                        return false;
-                }
-            }
-            instanceSum += static_cast<uint64_t>(t.instances.size());
-            if (instanceSum > kMaxTreeInstances)
-                return false;
-            if (static_cast<int64_t>(t.draw.ordinal) <= prevTree)
-                return false;
-            prevTree = static_cast<int64_t>(t.draw.ordinal);
-            Static rederived;
-            if (!selectTree(cat, t.draw.visual, t.draw.lod, t.kind, t.draw.image, t.draw.alphaRef, imageCount,
-                            t.draw.ordinal, rederived) ||
-                !detail::sameStatic(t.draw, rederived))
-                return false;
-        }
-        if (instanceSum != c.treeInstances)
-            return false;
-        // Linear merge with no allocation: statics and tree draws are each
-        // strictly increasing, so exactly one side must own each ordinal.
-        size_t si = 0, ti = 0;
-        const uint64_t total = static_cast<uint64_t>(c.statics.size()) + c.treeBatches;
-        for (uint64_t e = 0; e < total; ++e) {
-            const bool hasStatic = si < c.statics.size() && c.statics[si].ordinal == e;
-            const bool hasTree = ti < c.trees.size() && c.trees[ti].draw.ordinal == e;
-            if (hasStatic == hasTree)
-                return false;
-            if (hasStatic)
-                ++si;
-            else
-                ++ti;
-        }
-        // Dynamic model draws: the pending count is only valid with one
-        // stored draw per pending dynamic, each checked through
-        // level_shadow_model::validateDraw against this cascade transform.
-        // Real ordinals are 0-based across all submissions: models continue
-        // exactly where statics and trees stop, covering every remaining
-        // ordinal once with no gaps or duplicates.
-        if (c.models.size() != c.dynamic)
-            return false;
-        const uint64_t modelBase = total;
-        const uint64_t modelTotal = total + c.dynamic;
-        int64_t prevModel = static_cast<int64_t>(modelBase) - 1;
-        for (const level_shadow_model::Draw& md : c.models) {
-            if (static_cast<int64_t>(md.ordinal) <= prevModel)
-                return false;
-            prevModel = static_cast<int64_t>(md.ordinal);
-            if (!level_shadow_model::validateDraw(md, c.transform, inspectModels))
-                return false;
-        }
-        if (c.dynamic != 0 && static_cast<uint64_t>(prevModel) != modelTotal - 1)
+        if (!validateDraws(c, cat, imageCount, inspectModels))
             return false;
     }
     return true;

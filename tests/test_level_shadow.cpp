@@ -17,7 +17,11 @@
 // the tree/draw caps plus tree rederivation, instance data and ordinal merge,
 // plus validatePublished() parity: mode agreement on good streams, full-path
 // rejection of forged stale payloads, and published fail-closed on forged
-// windows, metadata, palettes, matrices and counts. No D3D/device/game state.
+// windows, metadata, palettes, matrices and counts. validateDraws() shares
+// the same draw-graph rules for independent local-light graphs: it permits
+// empty, trees-only, models-only and mixed dense graphs under any finite
+// transform, while the sun path keeps its orthographic fit and at-least-one
+// static rules. No D3D/device/game state.
 // Tests by Muse Spark 1.3 (Meta, T3 Code).
 
 namespace
@@ -1526,6 +1530,162 @@ TEST(LevelShadow, ValidatePublishedRejectsBadModelPayloads)
         s.wind.image = kImageCount;
         CHECK(!ValidateOk(s, cat));
         CHECK(!ValidatePublishedOk(s, cat));
+    }
+}
+
+bool ValidateDrawsOk(const Cascade& c, const Catalog& cat, bool inspect = true)
+{
+    return level_shadow::validateDraws(c, cat, kImageCount, inspect);
+}
+
+TEST(LevelShadow, ValidateDrawsEmptyGraph)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    // A zeroed cascade is finite with all counts zero: the shared graph
+    // check accepts it, while the sun path still demands a static.
+    CHECK(ValidateDrawsOk(Cascade{}, cat));
+    Stream s = MakeValidStream(cat);
+    s.cascades[1].statics.clear();
+    CHECK(ValidateDrawsOk(s.cascades[1], cat));
+    CHECK(!ValidateOk(s, cat));
+    // An unready catalog fails even the empty graph standalone.
+    CHECK(!level_shadow::validateDraws(Cascade{}, Catalog{}, kImageCount, true));
+}
+
+TEST(LevelShadow, ValidateDrawsPerspectiveVsSun)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    // Finite but non-orthographic (perspective-style) projection: local
+    // graphs accept it, the sun fit rejects it.
+    Stream s = MakeValidStream(cat);
+    Cascade& c = s.cascades[1];
+    for (int i = 0; i < 16; ++i)
+        c.transform[i] = 0;
+    c.transform[0] = 1.f;
+    c.transform[5] = 1.f;
+    c.transform[10] = 0.5f;
+    c.transform[11] = -1.f;
+    c.transform[14] = -0.5f;
+    CHECK(ValidateDrawsOk(c, cat));
+    CHECK(!ValidateOk(s, cat));
+    // A non-finite word fails the shared finiteness gate too.
+    s = MakeValidStream(cat);
+    s.cascades[1].transform[0] = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!ValidateDrawsOk(s.cascades[1], cat));
+    CHECK(!ValidateOk(s, cat));
+}
+
+TEST(LevelShadow, ValidateDrawsTreesOnly)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Cascade c{};
+    Ortho(c.transform, level_shadow::kCascadeSpans[0]);
+    c.treeBatches = 2;
+    c.treeInstances = 2;
+    c.trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 0, 1));
+    c.trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 1, 1));
+    CHECK(ValidateDrawsOk(c, cat));
+    // The sun path still rejects a cascade with no statics.
+    Stream s = MakeValidStream(cat);
+    s.cascades[0] = c;
+    CHECK(!ValidateOk(s, cat));
+}
+
+TEST(LevelShadow, ValidateDrawsModelsOnly)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Cascade c{};
+    Ortho(c.transform, level_shadow::kCascadeSpans[0]);
+    auto mesh = MakeModelMesh();
+    c.models.push_back(MakeModelDraw(mesh, c.transform, 0));
+    c.models.push_back(MakeModelDraw(mesh, c.transform, 1));
+    c.dynamic = 2;
+    CHECK(ValidateDrawsOk(c, cat));
+    Stream s = MakeValidStream(cat);
+    s.cascades[0] = c;
+    CHECK(!ValidateOk(s, cat));
+}
+
+TEST(LevelShadow, ValidateDrawsMixedDense)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    // Statics own ordinals 0 and 2 with a tree interleaved at 1, then two
+    // models continue at 3 and 4: valid under both inspect depths.
+    Cascade c{};
+    Ortho(c.transform, level_shadow::kCascadeSpans[0]);
+    Static a{}, b{};
+    CHECK(SelectOk(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, 0, a));
+    CHECK(SelectOk(cat, 1, 1.f, Mode::Opaque, kSentinelImage, 0, 2, b));
+    c.statics.push_back(a);
+    c.statics.push_back(b);
+    c.treeBatches = 1;
+    c.treeInstances = 1;
+    c.trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 1, 1));
+    auto mesh = MakeModelMesh();
+    c.models.push_back(MakeModelDraw(mesh, c.transform, 3));
+    c.models.push_back(MakeModelDraw(mesh, c.transform, 4));
+    c.dynamic = 2;
+    CHECK(ValidateDrawsOk(c, cat, true));
+    CHECK(ValidateDrawsOk(c, cat, false));
+}
+
+TEST(LevelShadow, ValidateDrawsRejectsMalformed)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    auto mesh = MakeModelMesh();
+    { // Pending count without a matching stored model vector.
+        Cascade c{};
+        Ortho(c.transform, level_shadow::kCascadeSpans[0]);
+        c.models.push_back(MakeModelDraw(mesh, c.transform, 0));
+        c.dynamic = 2;
+        CHECK(!ValidateDrawsOk(c, cat));
+        c.models.push_back(MakeModelDraw(mesh, c.transform, 1));
+        c.dynamic = 1;
+        CHECK(!ValidateDrawsOk(c, cat));
+    }
+    { // Tree counts must stay zero-iff-zero with an exact instance sum.
+        Cascade c{};
+        Ortho(c.transform, level_shadow::kCascadeSpans[0]);
+        c.treeBatches = 1;
+        c.treeInstances = 0;
+        CHECK(!ValidateDrawsOk(c, cat));
+        c.treeBatches = 0;
+        c.treeInstances = 1;
+        c.trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 0, 1));
+        CHECK(!ValidateDrawsOk(c, cat));
+    }
+    { // A static gap with no tree covering ordinal 1 rejects.
+        Cascade c{};
+        Ortho(c.transform, level_shadow::kCascadeSpans[0]);
+        Static a{}, b{};
+        CHECK(SelectOk(cat, 0, 1.f, Mode::Opaque, kSentinelImage, 0, 0, a));
+        CHECK(SelectOk(cat, 1, 1.f, Mode::Opaque, kSentinelImage, 0, 2, b));
+        c.statics.push_back(a);
+        c.statics.push_back(b);
+        CHECK(!ValidateDrawsOk(c, cat));
+    }
+    { // Non-finite instance rows reject.
+        Cascade c{};
+        Ortho(c.transform, level_shadow::kCascadeSpans[0]);
+        c.treeBatches = 1;
+        c.treeInstances = 1;
+        c.trees.push_back(MakeTree(cat, 7, -1, TreeMode::Trunk, kSentinelImage, 0, 0, 1));
+        c.trees[0].instances[0].data[7] = nan;
+        CHECK(!ValidateDrawsOk(c, cat));
+    }
+    { // A standalone unready catalog rejects an otherwise valid graph.
+        Cascade c{};
+        Ortho(c.transform, level_shadow::kCascadeSpans[0]);
+        c.models.push_back(MakeModelDraw(mesh, c.transform, 0));
+        c.dynamic = 1;
+        CHECK(!level_shadow::validateDraws(c, Catalog{}, kImageCount, true));
     }
 }
 } // namespace
