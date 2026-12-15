@@ -686,6 +686,50 @@ TEST(LevelLocal, WrongInset)
     }
 }
 
+TEST(LevelLocal, WrongFourthColumn)
+{
+    level_catalog::Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream s = BaseLighting();
+    s.lights.push_back(Spot(5.0f, -3.0f, 20.0f));
+    // Prior wrong texel adjust used t[11]=1 in the depth row. Both
+    // r4_rendertarget_accum_spot.cpp and the live level_local_bridge.h carry
+    // 0 in that slot; only the perspective projection itself has [11]=1.
+    // Rebuilding each receiver independently with the wrong fourth column
+    // must fail validation, so each receiver alone is checked.
+    auto wrong = [&](bool shadow) {
+        level_local::Stream local = ActiveStream(s, {1.047f}, 1024);
+        local.cookie = MakeCookie();
+        Mat v{};
+        for (int i = 0; i < 16; ++i)
+            v.m[i] = s.view[i];
+        const Light& li = s.lights[0];
+        const Mat inv = InverseRigid(v);
+        const double px = li.position[0] * inv.m[0] + li.position[1] * inv.m[4] +
+                          li.position[2] * inv.m[8] + inv.m[12];
+        const double py = li.position[0] * inv.m[1] + li.position[1] * inv.m[5] +
+                          li.position[2] * inv.m[9] + inv.m[13];
+        const double pz = li.position[0] * inv.m[2] + li.position[1] * inv.m[6] +
+                          li.position[2] * inv.m[10] + inv.m[14];
+        double dx = li.direction[0] * inv.m[0] + li.direction[1] * inv.m[4] + li.direction[2] * inv.m[8];
+        double dy = li.direction[0] * inv.m[1] + li.direction[1] * inv.m[5] + li.direction[2] * inv.m[9];
+        double dz = li.direction[0] * inv.m[2] + li.direction[1] * inv.m[6] + li.direction[2] * inv.m[10];
+        const double dl = std::sqrt(dx * dx + dy * dy + dz * dz);
+        const Mat lv = LightView(px, py, pz, dx / dl, dy / dl, dz / dl);
+        const Mat proj = Persp(1.047 + 0.0610865, 0.1, li.range + 0.001);
+        const Mat m1 = Mul(inv, lv);
+        Mat t = Texel(1024, shadow);
+        t.m[11] = 1.0;
+        if (shadow)
+            ToFloat(Mul(m1, Mul(proj, t)), local.volumes[0].shadow);
+        else
+            ToFloat(Mul(m1, Mul(proj, t)), local.volumes[0].lmap);
+        return local;
+    };
+    CHECK(!Valid(wrong(true), s, cat));
+    CHECK(!Valid(wrong(false), s, cat));
+}
+
 TEST(LevelLocal, LightFrameMismatch)
 {
     level_catalog::Catalog cat;
