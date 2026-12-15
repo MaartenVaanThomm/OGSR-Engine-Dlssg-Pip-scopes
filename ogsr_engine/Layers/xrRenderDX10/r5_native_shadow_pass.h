@@ -236,10 +236,11 @@ public:
 
             // One cascade of depth draws plus its model tail; shared with
             // the local-light path (recordLocal) through recordCascade.
+            // Sun draws are never local (false): opaque stays unculled.
             hr = recordCascade(list, device, cascade, fallback, windTable,
                 windWords, arena, staticRoot, treeRoot, bound, srvHeap,
                 sampled, issued[c], treeIssued[c], models,
-                stream.generation, modelIssued[c]
+                stream.generation, modelIssued[c], false
 #if defined(OGSR_N7_SHADOW_CONTROLS)
                 , selected, edge
 #endif
@@ -288,6 +289,12 @@ public:
             return E_INVALIDARG;
 
         HRESULT hr = pipeline_.prepare(device);
+        if (FAILED(hr))
+            return hr;
+        // Local opaque needs its own BACK-culled PSO; created lazily here
+        // only, after the common prepare() succeeded, so sun-only paths
+        // never pay for it. A failure here keeps the shared PSOs alive.
+        hr = pipeline_.prepareLocal(device);
         if (FAILED(hr))
             return hr;
         hr = treePipeline_.prepare(device);
@@ -363,7 +370,8 @@ public:
         ID3D12RootSignature* bound = nullptr;
         hr = recordCascade(list, device, cascade, fallback, windTable,
             windWords, arena, staticRoot, treeRoot, bound, srvHeap,
-            sampled, issued, treeIssued, models, generation, modelIssued
+            sampled, issued, treeIssued, models, generation, modelIssued,
+            true
 #if defined(OGSR_N7_SHADOW_CONTROLS)
             , nullptr, edge
 #endif
@@ -380,6 +388,9 @@ private:
     // stream order, then the static level-texture heap restore with all
     // cached static/tree root bindings dropped. Takes the already
     // resolved fallback t0 and wind state; never copies the cascade.
+    // local selects the BACK-culled local opaque PSO for static opaque
+    // draws (false keeps the unculled sun PSO); cutout, trees and models
+    // are identical on both paths.
     HRESULT recordCascade(ID3D12GraphicsCommandList* list,
         ID3D12Device* device, const level_shadow::Cascade& cascade,
         D3D12_GPU_DESCRIPTOR_HANDLE fallback,
@@ -389,7 +400,8 @@ private:
         ID3D12RootSignature*& bound, ID3D12DescriptorHeap* srvHeap,
         bool sampled, std::vector<std::uint32_t>& issued,
         std::vector<std::uint32_t>& treeIssued, const ModelCache& models,
-        std::uint32_t generation, std::vector<std::uint32_t>& modelIssued
+        std::uint32_t generation, std::vector<std::uint32_t>& modelIssued,
+        bool local
 #if defined(OGSR_N7_SHADOW_CONTROLS)
         , ShadowControl* control, UINT edge
 #endif
@@ -413,7 +425,7 @@ private:
             {
                 hr = drawStatic(list, cascade.transform,
                     cascade.statics[si], fallback, staticRoot, bound,
-                    sampled, issued
+                    sampled, issued, local
 #if defined(OGSR_N7_SHADOW_CONTROLS)
                     , control, edge
 #endif
@@ -460,13 +472,13 @@ private:
         const float transform[16], const level_shadow::Static& draw,
         D3D12_GPU_DESCRIPTOR_HANDLE fallback, ID3D12RootSignature* root,
         ID3D12RootSignature*& bound, bool sampled,
-        std::vector<std::uint32_t>& issued
+        std::vector<std::uint32_t>& issued, bool local
 #if defined(OGSR_N7_SHADOW_CONTROLS)
         , ShadowControl* control, UINT edge
 #endif
         ) noexcept
     {
-        ID3D12PipelineState* pso = pipeline_.pso(draw.uvOffset);
+        ID3D12PipelineState* pso = pipeline_.pso(draw.uvOffset, local);
         if (pso == nullptr)
             return E_UNEXPECTED;
         list->SetPipelineState(pso);

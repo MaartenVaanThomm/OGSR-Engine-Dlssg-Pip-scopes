@@ -14,7 +14,11 @@
 // over the D24_UNORM_S8_UINT shadow maps from r5_native_shadow_targets.h:
 // opaque (uvOffset 0, no pixel shader, no culling) and two cutout
 // variants (uvOffset 24/28, BACK cull, clockwise front, alpha-tested
-// against the stage-0 albedo). All PSOs share one signature:
+// against the stage-0 albedo). A fourth local-light opaque PSO (uvOffset
+// 0, same opaque VS/layout/root/depth, BACK cull, clockwise front) is
+// created lazily by prepareLocal() for the recordLocal path, matching
+// the pinned stock local-light front (BACK, clockwise). All PSOs share
+// one signature:
 // * slot 0: 17 root DWORDs for register b0, visible to all stages
 //   (16 row-major transform words, then the alpha threshold);
 // * slot 1: pixel descriptor table with a single t0 Texture2D SRV;
@@ -110,6 +114,7 @@ public:
             kUvOpaque, &psos_[0]);
         if (FAILED(hr))
             return fail(hr);
+        opaqueVS_ = opaqueVS;
         hr = createDepthOnly(device, cutoutVS.Get(), cutoutPS.Get(),
             kUvCutout0, &psos_[1]);
         if (FAILED(hr))
@@ -123,12 +128,45 @@ public:
         return S_OK;
     }
 
+    // Creates the local-light opaque PSO (uvOffset 0, same compiled
+    // opaque VS, layout, root and depth as the sun opaque PSO, except
+    // BACK cull with a clockwise front) once the common prepare() has
+    // succeeded. Idempotent on the same device; a different device or a
+    // missing common prepare() reports E_UNEXPECTED. Compiles nothing:
+    // reuses the retained opaque VS, so there is no per-light compile.
+    // A failure leaves the three shared PSOs untouched (only the local
+    // PSO stays null) so in-flight sun work keeps drawing. Call only
+    // while the queue is idle for this instance.
+    HRESULT prepareLocal(ID3D12Device* device) noexcept
+    {
+        if (device == nullptr)
+            return E_INVALIDARG;
+        if (!root_ || device_ == nullptr)
+            return E_UNEXPECTED;
+        if (device != device_)
+            return E_UNEXPECTED;
+        if (localOpaque_)
+            return S_OK;
+        if (!opaqueVS_ || opaqueVS_->GetBufferSize() == 0)
+            return E_UNEXPECTED;
+        const HRESULT hr = createDepthOnly(device, opaqueVS_.Get(), nullptr,
+            kUvOpaque, &localOpaque_, D3D12_CULL_MODE_BACK);
+        if (FAILED(hr) || !localOpaque_)
+        {
+            localOpaque_.Reset();
+            return FAILED(hr) ? hr : E_FAIL;
+        }
+        return S_OK;
+    }
+
     // Releases every owned handle. Call only while the queue is idle
     // for this instance. Idempotent.
     void reset() noexcept
     {
         for (auto& pso : psos_)
             pso.Reset();
+        localOpaque_.Reset();
+        opaqueVS_.Reset();
         root_.Reset();
         device_ = nullptr;
     }
@@ -142,10 +180,19 @@ public:
     // (or an unprepared pipeline) reads null.
     ID3D12PipelineState* pso(UINT uvOffset) const noexcept
     {
+        return pso(uvOffset, false);
+    }
+
+    // Local-light selector: opaque (uvOffset 0) reads the BACK-culled
+    // local PSO once prepareLocal() succeeded, else null; cutout
+    // (uvOffset 24/28) always reads the shared BACK cutout PSO on either
+    // path. Anything else (or an unprepared pipeline) reads null.
+    ID3D12PipelineState* pso(UINT uvOffset, bool local) const noexcept
+    {
         if (!root_)
             return nullptr;
         if (uvOffset == kUvOpaque)
-            return psos_[0].Get();
+            return local ? localOpaque_.Get() : psos_[0].Get();
         if (uvOffset == kUvCutout0)
             return psos_[1].Get();
         if (uvOffset == kUvCutout1)
@@ -368,7 +415,8 @@ private:
 
     HRESULT createDepthOnly(ID3D12Device* device, ID3DBlob* vs,
         ID3DBlob* ps, UINT uvOffset,
-        Microsoft::WRL::ComPtr<ID3D12PipelineState>* out)
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>* out,
+        D3D12_CULL_MODE opaqueCull = D3D12_CULL_MODE_NONE)
     {
         if (device == nullptr || vs == nullptr || out == nullptr)
             return E_INVALIDARG;
@@ -376,6 +424,9 @@ private:
             return E_INVALIDARG;
         if (ps != nullptr &&
             uvOffset != kUvCutout0 && uvOffset != kUvCutout1)
+            return E_INVALIDARG;
+        if (ps == nullptr && opaqueCull != D3D12_CULL_MODE_NONE &&
+            opaqueCull != D3D12_CULL_MODE_BACK)
             return E_INVALIDARG;
 
         D3D12_INPUT_ELEMENT_DESC layout[4]{};
@@ -446,7 +497,7 @@ private:
         desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
         desc.RasterizerState.CullMode = (ps != nullptr)
             ? D3D12_CULL_MODE_BACK
-            : D3D12_CULL_MODE_NONE;
+            : opaqueCull;
         desc.RasterizerState.FrontCounterClockwise = FALSE;
         desc.RasterizerState.DepthBias = 0;
         desc.RasterizerState.DepthBiasClamp = 0.0f;
@@ -496,6 +547,8 @@ private:
     ID3D12Device* device_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[3];
+    Microsoft::WRL::ComPtr<ID3DBlob> opaqueVS_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> localOpaque_;
 };
 
 } // namespace r5::native
