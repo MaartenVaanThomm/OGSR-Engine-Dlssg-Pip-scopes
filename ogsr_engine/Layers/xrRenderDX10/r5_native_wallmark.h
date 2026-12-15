@@ -233,15 +233,16 @@ public:
         const D3D12_RECT& scissor)
     {
         target.clearIssued();
-        if (list == nullptr || arena == nullptr || id == nullptr ||
-            albedoRtv.ptr == 0 || dsv.ptr == 0 || !root_ ||
-            !target.heap())
+        if (!view.wallmarks.active ||
+            view.wallmarks.draws.size() > level_wallmark::kMaxDraws)
         {
             return E_INVALIDARG;
         }
-        if (!view.wallmarks.active ||
-            view.wallmarks.draws.empty() ||
-            view.wallmarks.draws.size() > level_wallmark::kMaxDraws)
+        if (view.wallmarks.draws.empty())
+            return S_OK;
+        if (list == nullptr || arena == nullptr || id == nullptr ||
+            albedoRtv.ptr == 0 || dsv.ptr == 0 || !root_ ||
+            !target.heap())
         {
             return E_INVALIDARG;
         }
@@ -353,19 +354,20 @@ public:
     static std::string receipt(const Target& target)
     {
         std::string bytes;
-        bytes.reserve(target.issued().size() * 13u *
+        bytes.reserve(target.issued().size() * 14u *
             sizeof(std::uint32_t));
         for (const level_wallmark::Draw& draw : target.issued())
         {
             std::uint32_t distanceBits = 0;
             std::memcpy(&distanceBits, &draw.distance2,
                 sizeof distanceBits);
-            const std::uint32_t row[13] = {
+            const std::uint32_t row[14] = {
                 draw.ordinal, draw.visual, draw.material,
                 draw.vb, draw.ib, draw.stride,
                 draw.baseVertex, draw.vertexCount,
                 draw.firstIndex, draw.indexCount,
                 draw.image, draw.uvOffset, distanceBits,
+                static_cast<std::uint32_t>(draw.lod),
             };
             for (std::uint32_t word : row)
             {

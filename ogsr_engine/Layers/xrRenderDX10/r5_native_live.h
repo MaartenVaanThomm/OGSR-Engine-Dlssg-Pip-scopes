@@ -1981,7 +1981,7 @@ private:
         std::vector<std::size_t> handsFiles;
         std::vector<std::string> handsReceipts;
         // N7 M4 wallmarks (A): sampled active views only. The file is
-        // mandatory and carries an exact 13-word LE receipt per issued draw.
+        // mandatory and carries an exact 14-word LE receipt per issued draw.
         std::vector<std::size_t> wallmarkFiles;
         std::vector<std::string> wallmarkReceipts;
         // N7 M1 deferred (G): per sampled deferred view, path and byte
@@ -2333,7 +2333,7 @@ private:
                 {
                     const std::string& bytes =
                         wallmarkReceipts[i];
-                    if (bytes.size() % 52 != 0)
+                    if (bytes.size() % 56 != 0)
                     {
                         hr = E_UNEXPECTED;
                         break;
