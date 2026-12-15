@@ -4,7 +4,7 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N7** — [Shadow controls](DX12_NATIVE_CHECKPOINT.md#15-december-2026--n7-milestone-3) complete. M4 is in progress. The [effects evidence](renderer/N7_EFFECTS.md) covers receiver shadowing, forward passes and the remaining local-light work. The [lighting readiness check](DX12_NATIVE_PLAN.md#n7-lighting) remains open.
+**Next up · N7 independent review** — [M4 evidence](DX12_NATIVE_CHECKPOINT.md#15-december-2026--n7-milestone-4) is ready for Claude Opus at Medium, including [HDR readiness](DX12_NATIVE_PLAN.md#n7-lighting). The [combined preview](renderer/N7_EFFECTS.md#integrated-capture) shows the first-person model, lighting and effects. The renderer remains hybrid and replay-only at this quality.
 
 [N6 passed independent Neon Medium review](DX12_NATIVE_CHECKPOINT.md#14-december-2026--n6-phase-review), including [HDR composition readiness](renderer/N6_GAMEPLAY.md#composition-evidence-for-independent-review). The reduced scene supports animated actors, first-person motion, input, HUD, text and paused menus. Full shading, PiP lens composition and removal of D3D11On12 remain open.
 
@@ -83,12 +83,12 @@ Restore [moving objects and interaction](DX12_NATIVE_PLAN.md#n6) on the same rou
 
 ### N7 · Lighting and effects
 
-At `bd2070313`, 25 sampled views passed [lighting and G-buffer checks](renderer/evidence/2026-12-14-n7-animated.json) on the stock and torch routes. [Full R4 differences](renderer/N7_LIGHTING.md#final-dry-lighting-comparison) remain in coverage, materials and scene colour. The [rollback repeat](renderer/N7_LIGHTING.md#hardware-patch-controls-and-rollback) passed after unsampled pose differences on the first run. At `e5b8c63ea`, [all 21 shadow maps](renderer/N7_SHADOWS.md#m2-result) were compared with both R4 captures. The [native repeat](renderer/evidence/2026-12-14-n7-sun-models.json) matched all 180 sampled files. At `b879b7411`, [all six deliberate faults](renderer/N7_SHADOWS.md#m3-result) failed the depth comparison. The [paired controls](renderer/evidence/2026-12-15-n7-sun-controls.json) preserved camera files and FP16 highlights. Depth differences and receiver shading remain open. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n7-lighting).
+At `bd2070313`, 25 sampled views passed [lighting and G-buffer checks](renderer/evidence/2026-12-14-n7-animated.json) on the stock and torch routes. [Full R4 differences](renderer/N7_LIGHTING.md#final-dry-lighting-comparison) remain in coverage, materials and scene colour. The [rollback repeat](renderer/N7_LIGHTING.md#hardware-patch-controls-and-rollback) passed after unsampled pose differences on the first run. At `e5b8c63ea`, [all 21 shadow maps](renderer/N7_SHADOWS.md#m2-result) were compared with both R4 captures. The [native repeat](renderer/evidence/2026-12-14-n7-sun-models.json) matched all 180 sampled files. At `b879b7411`, [all six deliberate faults](renderer/N7_SHADOWS.md#m3-result) failed the depth comparison. The [paired controls](renderer/evidence/2026-12-15-n7-sun-controls.json) preserved camera files and FP16 highlights. Release `567c564de` passed [stock receiver checks and the moving spotlight diagnostic](renderer/N7_EFFECTS.md#moving-spotlight-and-final-stock-repeat), [equipment and hand depth checks](renderer/N7_EFFECTS.md#native-first-person-coverage-and-hand-depth) and the [paired FP16 highlight check](renderer/N7_EFFECTS.md#live-highlight-control). The [N0 ledger](renderer/N7_EFFECTS.md#accounting-for-the-n0-calls) records the remaining draw and image differences. The full suites passed 900 C++ and 1,916 Python tests. [Required HDR readiness check](DX12_NATIVE_PLAN.md#n7-lighting).
 
 - [x] Validate G-buffer outputs, lighting resolve, local lights, sky and weather.
 - [x] Compare every sun cascade including off-screen, alternate and alpha-tested casters.
 - [x] Detect omitted casters and incorrect shadow transforms in the depth comparisons.
-- [ ] Verify [player weapon visibility in first person](DX12_NATIVE_PLAN.md#n7-m4-player-weapon-visibility) in the N7 preview. Verify decals, particles and sorted transparency. Reconcile remaining profile gaps.
+- [x] Verify [player weapon visibility in first person](DX12_NATIVE_PLAN.md#n7-m4-player-weapon-visibility) in the N7 preview. Verify decals, particles and sorted transparency. Reconcile remaining profile gaps.
 
 ### N8 · First native level
 

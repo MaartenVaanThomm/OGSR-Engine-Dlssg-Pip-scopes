@@ -1,0 +1,164 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "privateCapture": "Muse Spark 1.3, label with GDI raster adapted from Gemini 4 Hydrogen Medium",
+  "revision": "567c564de",
+  "capture": "n7-mv",
+  "binarySHA256": "3574f31bc8e605759d42bab4fc902bc54f349471b6a56ac6011aaa4291b81e1c",
+  "overlaySHA256": "dfb0836d398883e7c1aef50a1819e996d09f46aa54b7c6e4baf65c127ab7e825",
+  "replaySHA256": "73316c00ab07f3e8938ea9133f46de3c2b72f9f40fea3830d02c531e972a25ea",
+  "mode": "Partial hybrid R5, no level image import. Private label and capture after UI. D3D11On12 active.",
+  "ui": {
+    "failed": 0,
+    "passed": 21,
+    "total": 21
+  },
+  "startup": {
+    "require_path": "no-import",
+    "mode": "live",
+    "status": "pass",
+    "partial": true,
+    "live_present_count": 2928,
+    "exit_code": 0
+  },
+  "source": {
+    "author": "GPT-6.3 Astra (Codex)",
+    "frames": 1430,
+    "capturedGameplay": 1280,
+    "capturedMenu": 6,
+    "heldMenu": 144,
+    "label": {
+      "text": "R5 / n7-mv",
+      "width": 206,
+      "height": 46,
+      "maskHeight": 30,
+      "maskWidth": 178,
+      "intermediate": 377,
+      "white": 1072,
+      "different": 0,
+      "maxError": 0,
+      "rawSHA256": "3406570f21be27d0369039b9ba8dfe079a39d8d2a44fee736c38b0a5dc3d05ef"
+    },
+    "matchingOutsideLabel": [
+      300,
+      477,
+      647,
+      648,
+      2957
+    ],
+    "events": {
+      "LEVELACTION": 4,
+      "LEVELSWITCH": 2,
+      "LEVELTORCH": 2551
+    },
+    "route": "64f06ac4dd1e4654cb844dd59a3625bc568145230d4a07598d54efee1eb38e90",
+    "N6route": "64f06ac4dd1e4654cb844dd59a3625bc568145230d4a07598d54efee1eb38e90"
+  },
+  "encode": {
+    "size": [
+      2560,
+      1440
+    ],
+    "fps": 50,
+    "codec": "HEVC hvc1 4:2:0 BT.709 SDR",
+    "audio": false,
+    "menu": "Six identical captured frames followed by a hold of 144 frames",
+    "decodedErrorsColumns": [
+      "outputFrame",
+      "meanAbsoluteRgbErrorByte",
+      "maximumOfFourEdgeMeanAbsoluteErrorsByte"
+    ]
+  },
+  "verified": {
+    "author": "GPT-6.3 Astra (Codex)",
+    "bytes": 27037227,
+    "sha256": "bede9844f21b2ee696b45e53babf77f9920b7b1ab332930a2a26930d41e441b0",
+    "frameCount": 1430,
+    "duration": "28.600000",
+    "chapters": [
+      "0.000000",
+      "4.400000",
+      "5.600000",
+      "14.400000",
+      "25.600000"
+    ],
+    "minMeanInk": 250.47373029772328,
+    "maxMeanBackground": 17.215398031643204,
+    "decodedErrors": [
+      [
+        0,
+        3.089965187355324,
+        4.30263671875
+      ],
+      [
+        40,
+        3.097966851128472,
+        4.253841145833333
+      ],
+      [
+        125,
+        3.2686619285300926,
+        4.332486979166666
+      ],
+      [
+        220,
+        3.843826587818287,
+        5.962467447916667
+      ],
+      [
+        245,
+        4.730083369502315,
+        8.05771484375
+      ],
+      [
+        355,
+        5.639998734085649,
+        9.873795572916666
+      ],
+      [
+        380,
+        6.149075339988426,
+        10.242024739583334
+      ],
+      [
+        530,
+        5.225090151186342,
+        10.039192708333333
+      ],
+      [
+        750,
+        3.3000784866898147,
+        7.404541015625
+      ],
+      [
+        920,
+        1.1869564706307871,
+        1.1545138888888888
+      ],
+      [
+        1125,
+        1.1832268156828705,
+        1.4771412037037037
+      ],
+      [
+        1279,
+        0.9818296079282407,
+        1.3625578703703705
+      ],
+      [
+        1280,
+        1.0384733977141203,
+        4.32890625
+      ],
+      [
+        1340,
+        1.0365099645543983,
+        4.32890625
+      ],
+      [
+        1429,
+        1.025865162037037,
+        4.259114583333333
+      ]
+    ]
+  }
+}

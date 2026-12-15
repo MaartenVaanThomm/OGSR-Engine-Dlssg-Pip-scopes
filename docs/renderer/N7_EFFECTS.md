@@ -103,7 +103,7 @@ Both sides of each accepted pair have identical camera routes and all observed H
 | Stock | 5 | 3,055,652 | 377,711 |
 | Moving | 16 | 10,960,154 | 974,548 |
 
-The stock pair had no depth differences outside the first-person viewport. The full stock image at play 80 differed from the earlier input observer at six distant depth pixels, all above 0.99. The moving pair also had six distant differences at play 80. A repeat reproduced all 16 masks exactly with five additional distant differences at play 439. A separate attempt diverged at camera frame 434 and was excluded before comparison. The observations establish the R4 coverage target. Acceptance still requires the native moving sequence and gameplay preview.
+The stock pair had no depth differences outside the first-person viewport. The full stock image at play 80 differed from the earlier input observer at six distant depth pixels, all above 0.99. The moving pair also had six distant differences at play 80. A repeat reproduced all 16 masks exactly with five additional distant differences at play 439. A separate attempt diverged at camera frame 434 and was excluded before comparison. The observations establish the R4 coverage target. See the [moving comparison](#native-first-person-coverage-and-hand-depth) and [integrated capture](#integrated-capture).
 
 ### R4 wallmark, emissive and particle observations
 
@@ -128,7 +128,7 @@ Every covered arm sample had strictly nearer equipment depth. The moving capture
 
 At plays 250 and 251 the full silhouette overlap dropped to 54.68% and 54.84%. Three extra R4 depth captures isolated the cause. The lens already occupied the same 174,799 nearer pixels with or without the body. The subsequent scope depth pass restored world depth there. All 174,799 pixels showed the body in the native run, behind the measured lens surface. The two independent camera routes reproduced these counts. Outside that region the overlap was 99.53% and 99.89%. Those figures explain the discrepancy. The full masks remain the comparison of record.
 
-The paired images, poses and depth planes are retained privately. The gameplay preview still needs to show the equipped model in motion. N8 owns lens composition and temporal effects.
+The paired images, poses and depth planes are retained privately. The [gameplay preview](#integrated-capture) now shows the equipped model in motion. N8 owns lens composition and temporal effects.
 
 ### Wallmark coverage and FP16 control
 
@@ -480,7 +480,7 @@ All matched caster transforms and projected-texture matrices agreed word for wor
 
 To measure the effect of the remaining depth differences, I recomputed local lighting twice at **all 24,483,777 foreground positions**. The second calculation substituted the R4 D24 rectangles offline. The native camera, normals, light data, receiver matrices and material calculation stayed fixed. With two-sided culling the substitution changed pixel (1732, 473) in PiP at both plays 250 and 251. Those were also the only two display samples that changed between the actual GPU runs. Their RGB moved from (32, 31, 27) to (53, 41, 27). With back-face culling the substitution changed no predicted RGB value. This comparison isolates depth sampling. It does not establish depth equality or agreement with the complete R4 lighting path.
 
-The separate [receiver check](../../tools/renderer_research/level_lighting/RECEIVER.md) compared predicted sun and local light against the captured FP16 accumulator at 494,418 sampled positions. The largest absolute channel error was 0.000946256. Clearing the local depth maps in the calculation changed 85 predictions by more than 0.001. Replacing the projected texture with white had no effect on these stock samples. The moving replay is needed to exercise projected lighting.
+The separate [receiver check](../../tools/renderer_research/level_lighting/RECEIVER.md) compared predicted sun and local light against the captured FP16 accumulator at 494,418 sampled positions. The largest absolute channel error was 0.000946256. Clearing the local depth maps in the calculation changed 85 predictions by more than 0.001. Replacing the projected texture with white had no effect on these stock samples. The [moving replay](#moving-spotlight-and-final-stock-repeat) exercises projected lighting.
 
 ### Accounting for the N0 calls
 
@@ -500,3 +500,39 @@ The 4,943 immediate level draws split into 4,889 world and 54 forward draws. The
 The 50 HUD entries comprised 20 arm, 25 equipment and five lens draws. The sorted lists interleaved 62 meshes with 40 particle draws. The distortion lists contained 12 particle draws, two glass draws and five scope entries. The counts also matched 34 wallmarks, 50 emissive submissions, 108 grass batches and four distant foliage groups. The last grass batch comparison still differs at the instance level.
 
 The ledger describes how the measured workload maps to native passes. It cannot retroactively identify the 679 dynamic material slots or eight accumulation resource identities absent from each [N0 ordered control](N0_CORDON.md#ordered-control-at-250-and-251). Later captures measure the live bindings and resulting attachments separately. Scopes with no exclusive draws remain in the ledger. Copies, dispatches and synchronization require separate evidence.
+
+### Moving spotlight and final stock repeat
+
+The [moving spotlight evidence](evidence/2026-12-15-n7-torch.json) covers Release x64 `567c564de` with the private display and capture overlay. Muse Spark 1.3 implemented the two-image producer, content comparison, receiver selection and offline checker. Muse Ember 1.1 integrated staging and capture. The first moving run rejected the extra binding at play 491. Diagnostics on the next runs identified two objects with the same content hash. The final producer checks the dimensions, format, mip count and every byte before sharing that binding. The two distinct images and collision rejection have CPU coverage. This replay only exercises one distinct image per view.
+
+At play 491 the moving torch added a 61st shadow volume. It left at 760. The reference and native routes matched. The reference took 54 atlas snapshots across six main views. All four active torch comparisons at 491, 710, 712 and 759 matched the transform and projected image matrix exactly. The largest shadow matrix difference after atlas adjustment was 2.98 × 10⁻⁸. The first torch map covered 641,187 texels against 641,195 in R4.
+
+Changing only the projection texture to white in the offline calculation moved 31,448 sampled RGB results by more than 0.001. Removing the torch moved 15,570. Substituting R4 torch depths offline across 13,720,090 foreground positions changed the predicted torch contribution at 1,098 positions, 61 by more than 0.001. The peak difference was 0.016193. The native renderer received no R4 images. These differences remain open for visual matching.
+
+#### Receiver precision
+
+The frozen stock [receiver checker](../../tools/renderer_research/level_lighting/RECEIVER.md) passed 494,418 positions in the final seven views. Maximum absolute RGB error was 0.000946256. On the additional moving route, an offline calculation using the recorded matrices and ideal comparison filtering exceeded 0.001 at **five of 1,189,298** sampled positions. Four had only sunlight and the fifth received a bright local light other than the torch. The largest error was 0.00172114. All seven components at or above 2 matched a half conversion toward zero. Four matched nearest rounding.
+
+A private hardware probe by Muse Spark 1.3 and Muse Ember 1.1 measured all 16 binary comparison patterns at 256 × 256 subtexel positions on the RTX 3090. The debug layer stored and discarded zero messages. The 65,536 top-right-only results matched the separate two-by-two probe exactly. The measured weights alone plus truncation left one new error at play 759, pixel (391, 433). The double-precision reconstruction followed by casting UV to float placed Y at 229.5 grid steps within a texel. Float32 reconstruction and matrix multiplication placed it at 229.46875. These select adjacent weights.
+
+With float32 reconstruction, the measured sun filter and positive half truncation, the largest absolute errors were 0.0009765625 moving and 0.0006103515625 stock. This is a hardware-specific explanation. The original measurements, stock checker and tolerance remain unchanged.
+
+#### Integrated capture
+
+On the last stock run all 54 forward receipts and 64 transparent mesh receipts matched. The 119 sprite submissions included 12 distortion draws. Two glass draws shared the mask. Distortion changed 1,551 pixels, none on the arms or equipment. The [four paired highlights](#live-highlight-control) passed again. Against the previous culled build, all 548 files were present. Six particle receipts and one meadow receipt changed. The FP16 scene differed at 178 pixels by at most 0.000244140625. One display pixel differed by one code. This repeat is not byte-exact.
+
+The [combined preview checks](evidence/2026-12-15-n7-preview.json) cover the same binary on the combined N6 route. All 2,962 presents retired. All 21 UI checks passed. Five captured frames matched the post-UI planes outside the label. The private 2560 × 1440 HEVC export has 1,280 gameplay frames followed by six identical menu frames and a 144-frame hold. It runs for 28.6 seconds at 50 fps, without audio. The label is present once. The renderer still uses a provisional SDR transfer. Interiors are dark, the zoomed lens is unfinished and the video does not demonstrate interactive play or real-time performance.
+
+#### Reproduce the final checks
+
+Use the M2 dry Cordon inputs, independent sun cascades and test mutex. Keep `-level_live_no_import`, all material and animation inputs, `-level_deferred` and `-level_sun`. Add `-level_fx`. Use a new capture directory per run. For stock use `cordon.imr` with `-level_live_frames 80,250,251,800,1775`. For movement use `n6-h.imr` with `-level_live_frames 80,250,251,439,441,489,490,491,710,712,759,760,1769,2500`. Both include PiP at 250 and 251. Check [lifetime](../../tools/renderer_research/level_life/README.md) with `--local`. For the preview, replace the level capture selectors with `-level_ui -level_ui_dir <new-directory> -level_ui_frames 300,477,647,648,2957 -level_ui_exit_menu` and use `n6-all.imr`.
+
+For the stock replay, use Python 3.11 with NumPy, set `$log` to the engine log, `$dump` to its capture directory and `$out` to a separate report directory. Use the paired witnesses from the private highlight archive. Run the same highlights command separately on the clamped control and require failure.
+
+```powershell
+$tools = "tools/renderer_research/level_lighting"
+$pins = "docs/renderer/evidence/2026-12-15-n7"
+py -3.11 -B "$tools/receiver.py" --local --log $log --dump $dump --pins "$pins-receiver-reference.json" --frames 80,250,251,800,1775 --pip 250,251 --size 2560x1440 --output "$out/receiver.json"
+py -3.11 -B "$tools/forward.py" --log $log --dump $dump --pins "$pins-forward-stream.json" --water-pins "$pins-water-inputs.json" --output "$out/forward.json"
+py -3.11 -B "$tools/highlights.py" --dump $dump --witnesses $witnesses --output "$out/highlights.json"
+```
