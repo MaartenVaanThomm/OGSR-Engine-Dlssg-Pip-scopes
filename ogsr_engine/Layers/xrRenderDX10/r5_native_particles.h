@@ -22,6 +22,7 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 
+#include <climits>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -36,6 +37,7 @@
 #include "../../Include/level_texture.h"
 #include "r5_native_arena.h"
 #include "r5_native_models.h"
+#include "r5_native_transparent.h"
 
 namespace r5::native
 {
@@ -278,18 +280,26 @@ public:
     }
 
     // Stages ALL stream phases into one up-front map with disjoint immutable
-    // vertex ranges, then issues Phase 1 (Additive) and Phase 2 (Sorted) draws
-    // in stream order into Scene. Phase 3 metadata stays pending in target for
-    // recordDistortion(); nothing is remapped or overwritten while in flight.
-    // The caller must pass the Scene RTV, camera depth DSV, Position SRV and
-    // ModelCache heap; all resources are already in their required states.
+    // vertex ranges, then issues Phase 1 (Additive) unchanged and Phase 2
+    // (Sorted) draws in stream order into Scene. Phase 3 metadata stays
+    // pending in target for recordDistortion(); nothing is remapped or
+    // overwritten while in flight. The caller must pass the Scene RTV,
+    // camera depth DSV, Position SRV and ModelCache heap; all resources are
+    // already in their required states.
+    // When transparent/meshes are both present, each Phase 2 draw is preceded
+    // by exactly one TransparentPass::issueBefore() for the meshes below its
+    // ordinal, plus one UINT_MAX flush after all draws (including the empty
+    // fast paths); both absent keeps the particle-only path. Any other
+    // combination is E_INVALIDARG. Mesh failures propagate and abort.
     HRESULT record(ID3D12GraphicsCommandList* list, FrameArena* arena,
         const level_particles::Stream& stream,
         const float viewProjection[16], const ModelCache& models,
         D3D12_GPU_DESCRIPTOR_HANDLE positionData, Target& target,
         D3D12_CPU_DESCRIPTOR_HANDLE sceneRtv,
         D3D12_CPU_DESCRIPTOR_HANDLE cameraDsv,
-        const D3D12_VIEWPORT& viewport, const D3D12_RECT& scissor) noexcept
+        const D3D12_VIEWPORT& viewport, const D3D12_RECT& scissor,
+        TransparentPass* transparent = nullptr,
+        TransparentPass::Target* meshes = nullptr) noexcept
     {
         target.clearIssued();
         target.phase12_.clear();
@@ -298,6 +308,10 @@ public:
         target.pendingVertexBytes_ = 0;
         if (list == nullptr || arena == nullptr ||
             viewProjection == nullptr)
+        {
+            return E_INVALIDARG;
+        }
+        if ((transparent == nullptr) != (meshes == nullptr))
         {
             return E_INVALIDARG;
         }
@@ -351,7 +365,17 @@ public:
             target.phase12_.reserve(stream.draws.size() - phase3Count);
             target.distortion_.reserve(phase3Count);
             if (stream.draws.empty())
+            {
+                if (transparent != nullptr)
+                {
+                    const HRESULT meshHr = transparent->issueBefore(list,
+                        *meshes, 2u, UINT_MAX, sceneRtv, cameraDsv,
+                        viewport, scissor);
+                    if (FAILED(meshHr))
+                        return meshHr;
+                }
                 return S_OK;
+            }
 
             // Validate every draw and resolve descriptors before touching the
             // upload buffer or GPU state.
@@ -462,19 +486,19 @@ public:
                 return E_UNEXPECTED;
 
             if (target.phase12_.empty())
+            {
+                if (transparent != nullptr)
+                {
+                    const HRESULT meshHr = transparent->issueBefore(list,
+                        *meshes, 2u, UINT_MAX, sceneRtv, cameraDsv,
+                        viewport, scissor);
+                    if (FAILED(meshHr))
+                        return meshHr;
+                }
                 return S_OK;
+            }
 
             ID3D12DescriptorHeap* heap = models.heap();
-            ID3D12DescriptorHeap* heaps[1] = { heap };
-            list->SetDescriptorHeaps(1, heaps);
-            list->SetGraphicsRootSignature(root_.Get());
-            list->SetGraphicsRootConstantBufferView(0, constantUpload.gpu);
-            list->SetGraphicsRootDescriptorTable(2, positionData);
-            list->RSSetViewports(1, &viewport);
-            list->RSSetScissorRects(1, &scissor);
-            list->IASetPrimitiveTopology(
-                D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
             D3D12_VERTEX_BUFFER_VIEW vb{};
             vb.BufferLocation = target.upload_->GetGPUVirtualAddress();
             vb.SizeInBytes = static_cast<UINT>(totalVertexBytes);
@@ -484,9 +508,8 @@ public:
             ib.BufferLocation = quadIb_->GetGPUVirtualAddress();
             ib.SizeInBytes = static_cast<UINT>(kQuadIndexBytes);
             ib.Format = DXGI_FORMAT_R16_UINT;
-            list->IASetVertexBuffers(0, 1, &vb);
-            list->IASetIndexBuffer(&ib);
-            list->OMSetRenderTargets(1, &sceneRtv, FALSE, &cameraDsv);
+            bindSceneState(list, heap, constantUpload.gpu, positionData,
+                vb, ib, sceneRtv, cameraDsv, viewport, scissor, nullptr);
 
             for (const Target::StagedDraw& staged : target.phase12_)
             {
@@ -508,13 +531,36 @@ public:
                 }
                 if (pso == nullptr)
                     return E_UNEXPECTED;
-                list->SetPipelineState(pso);
+                if (transparent != nullptr &&
+                    staged.phase == level_particles::Phase::Sorted)
+                {
+                    const HRESULT meshHr = transparent->issueBefore(list,
+                        *meshes, 2u, staged.row.ordinal, sceneRtv,
+                        cameraDsv, viewport, scissor);
+                    if (FAILED(meshHr))
+                        return meshHr;
+                    bindSceneState(list, heap, constantUpload.gpu,
+                        positionData, vb, ib, sceneRtv, cameraDsv,
+                        viewport, scissor, pso);
+                }
+                else
+                {
+                    list->SetPipelineState(pso);
+                }
                 list->SetGraphicsRootDescriptorTable(1, staged.image);
                 const UINT baseVertex = staged.byteOffset /
                     static_cast<UINT>(sizeof(level_particles::Vertex));
                 list->DrawIndexedInstanced(staged.quads * kIndicesPerQuad,
                     1, 0, static_cast<INT>(baseVertex), 0);
                 target.issued_.push_back(staged.row);
+            }
+            if (transparent != nullptr)
+            {
+                const HRESULT meshHr = transparent->issueBefore(list,
+                    *meshes, 2u, UINT_MAX, sceneRtv, cameraDsv,
+                    viewport, scissor);
+                if (FAILED(meshHr))
+                    return meshHr;
             }
             if (target.issued_.size() != target.phase12_.size())
                 return E_UNEXPECTED;
@@ -535,16 +581,24 @@ public:
     // using PSDistort, from the same per-view upload ranges staged by record().
     // Uses camera depth (LESS_EQUAL, no write), no cull and sampler s1 linear
     // wrap; restores nothing (the caller restores deferred state).
+    // When transparent/meshes are both present, each Phase 3 sprite is
+    // preceded by exactly one TransparentPass::issueBefore() for the glass
+    // meshes below its ordinal, plus one UINT_MAX flush after all sprites
+    // (including the empty fast path). issuedCount counts sprites only;
+    // the sibling combines glass receipts separately.
     HRESULT recordDistortion(ID3D12GraphicsCommandList* list, Target& target,
         D3D12_CPU_DESCRIPTOR_HANDLE distortionRtv,
         D3D12_CPU_DESCRIPTOR_HANDLE cameraDsv,
         const ModelCache& models,
         D3D12_GPU_DESCRIPTOR_HANDLE positionData,
         const D3D12_VIEWPORT& viewport, const D3D12_RECT& scissor,
-        UINT& issuedCount) noexcept
+        UINT& issuedCount, TransparentPass* transparent = nullptr,
+        TransparentPass::Target* meshes = nullptr) noexcept
     {
         issuedCount = 0;
         if (list == nullptr)
+            return E_INVALIDARG;
+        if ((transparent == nullptr) != (meshes == nullptr))
             return E_INVALIDARG;
         if (!root_ || !psoDistort_ || !quadIb_)
             return E_UNEXPECTED;
@@ -560,7 +614,17 @@ public:
             return E_INVALIDARG;
         }
         if (target.distortion_.empty())
+        {
+            if (transparent != nullptr)
+            {
+                const HRESULT meshHr = transparent->issueBefore(list,
+                    *meshes, 3u, UINT_MAX, distortionRtv, cameraDsv,
+                    viewport, scissor);
+                if (FAILED(meshHr))
+                    return meshHr;
+            }
             return S_OK;
+        }
         if (!target.upload_ || target.device_ != device_ ||
             target.pendingConstants_ == 0 ||
             target.pendingVertexBytes_ == 0 ||
@@ -572,17 +636,6 @@ public:
         try
         {
             ID3D12DescriptorHeap* heap = models.heap();
-            ID3D12DescriptorHeap* heaps[1] = { heap };
-            list->SetDescriptorHeaps(1, heaps);
-            list->SetGraphicsRootSignature(root_.Get());
-            list->SetGraphicsRootConstantBufferView(
-                0, target.pendingConstants_);
-            list->SetGraphicsRootDescriptorTable(2, positionData);
-            list->RSSetViewports(1, &viewport);
-            list->RSSetScissorRects(1, &scissor);
-            list->IASetPrimitiveTopology(
-                D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
             D3D12_VERTEX_BUFFER_VIEW vb{};
             vb.BufferLocation = target.upload_->GetGPUVirtualAddress();
             vb.SizeInBytes = static_cast<UINT>(target.pendingVertexBytes_);
@@ -592,10 +645,9 @@ public:
             ib.BufferLocation = quadIb_->GetGPUVirtualAddress();
             ib.SizeInBytes = static_cast<UINT>(kQuadIndexBytes);
             ib.Format = DXGI_FORMAT_R16_UINT;
-            list->IASetVertexBuffers(0, 1, &vb);
-            list->IASetIndexBuffer(&ib);
-            list->OMSetRenderTargets(1, &distortionRtv, FALSE, &cameraDsv);
-            list->SetPipelineState(psoDistort_.Get());
+            bindSceneState(list, heap, target.pendingConstants_,
+                positionData, vb, ib, distortionRtv, cameraDsv, viewport,
+                scissor, psoDistort_.Get());
 
             UINT count = 0;
             for (const Target::StagedDraw& staged : target.distortion_)
@@ -613,6 +665,17 @@ public:
                 {
                     return E_UNEXPECTED;
                 }
+                if (transparent != nullptr)
+                {
+                    const HRESULT meshHr = transparent->issueBefore(list,
+                        *meshes, 3u, staged.row.ordinal, distortionRtv,
+                        cameraDsv, viewport, scissor);
+                    if (FAILED(meshHr))
+                        return meshHr;
+                    bindSceneState(list, heap, target.pendingConstants_,
+                        positionData, vb, ib, distortionRtv, cameraDsv,
+                        viewport, scissor, psoDistort_.Get());
+                }
                 list->SetGraphicsRootDescriptorTable(1, staged.image);
                 const UINT baseVertex = staged.byteOffset /
                     static_cast<UINT>(sizeof(level_particles::Vertex));
@@ -620,6 +683,14 @@ public:
                     1, 0, static_cast<INT>(baseVertex), 0);
                 target.issued_.push_back(staged.row);
                 ++count;
+            }
+            if (transparent != nullptr)
+            {
+                const HRESULT meshHr = transparent->issueBefore(list,
+                    *meshes, 3u, UINT_MAX, distortionRtv, cameraDsv,
+                    viewport, scissor);
+                if (FAILED(meshHr))
+                    return meshHr;
             }
             if (count != target.distortion_.size())
                 return E_UNEXPECTED;
@@ -715,6 +786,37 @@ public:
     }
 
 private:
+    // Rebinds every particle draw binding the transparent pass may have
+    // disturbed: descriptor heap, root signature, frame CBV, Position table,
+    // viewport, scissor, topology, VB, IB, RTV/DSV and (unless null) the PSO.
+    // The caller sets the per-sprite image table after this returns.
+    void bindSceneState(ID3D12GraphicsCommandList* list,
+        ID3D12DescriptorHeap* heap,
+        D3D12_GPU_VIRTUAL_ADDRESS constantGpu,
+        D3D12_GPU_DESCRIPTOR_HANDLE positionData,
+        const D3D12_VERTEX_BUFFER_VIEW& vb,
+        const D3D12_INDEX_BUFFER_VIEW& ib,
+        D3D12_CPU_DESCRIPTOR_HANDLE rtv,
+        D3D12_CPU_DESCRIPTOR_HANDLE dsv,
+        const D3D12_VIEWPORT& viewport, const D3D12_RECT& scissor,
+        ID3D12PipelineState* pso) noexcept
+    {
+        ID3D12DescriptorHeap* heaps[1] = { heap };
+        list->SetDescriptorHeaps(1, heaps);
+        list->SetGraphicsRootSignature(root_.Get());
+        list->SetGraphicsRootConstantBufferView(0, constantGpu);
+        list->SetGraphicsRootDescriptorTable(2, positionData);
+        list->RSSetViewports(1, &viewport);
+        list->RSSetScissorRects(1, &scissor);
+        list->IASetPrimitiveTopology(
+            D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        list->IASetVertexBuffers(0, 1, &vb);
+        list->IASetIndexBuffer(&ib);
+        list->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
+        if (pso != nullptr)
+            list->SetPipelineState(pso);
+    }
+
     HRESULT fail(HRESULT hr) noexcept
     {
         reset();
