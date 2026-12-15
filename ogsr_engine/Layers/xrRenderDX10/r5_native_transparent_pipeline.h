@@ -9,9 +9,9 @@
 // r5::native. CPU-side helpers only: no submits, no draws, no waits; no
 // exceptions escape; no global state. Link d3d12.lib and d3dcompiler.lib.
 //
-// One TransparentPipeline owns one root signature and eight graphics PSOs,
-// one per allowed (family, influence) pair: 1/0, 2/0, 2/1, 3/0, 4/1, 5/0,
-// 6/0 and 6/1. Depth is D32_FLOAT, LESS_EQUAL with writes disabled, no
+// One TransparentPipeline owns one root signature and nine graphics PSOs,
+// one per allowed (family, influence) pair: 1/0, 1/1, 2/0, 2/1, 3/0, 4/1,
+// 5/0, 6/0 and 6/1. Depth is D32_FLOAT, LESS_EQUAL with writes disabled, no
 // multisampling, triangle list, culling BACK with clockwise front faces
 // (FrontCounterClockwise FALSE), depth clip on, zero depth bias, no stencil,
 // all colour channels enabled. Families 1 and 4 blend SRC_ALPHA with ONE
@@ -94,13 +94,13 @@ public:
     static constexpr UINT kPaletteBones = 128;
 
     // Whether (family, influences) names a real PSO. Families 1..6 only;
-    // allowed influences are 1/0, 2/0,1, 3/0, 4/1, 5/0 and 6/0,1.
+    // allowed influences are 1/0,1, 2/0,1, 3/0, 4/1, 5/0 and 6/0,1.
     static bool allowed(UINT family, UINT influences) noexcept
     {
         switch (family)
         {
         case 1:
-            return influences == 0u;
+            return influences <= 1u;
         case 2:
             return influences <= 1u;
         case 3:
@@ -118,7 +118,7 @@ public:
 
     // Compiles the level_transparent_shader source for every allowed
     // (family, influence) vertex stage plus the six shared pixel stages,
-    // reflects every stage, and creates the root signature and all eight
+    // reflects every stage, and creates the root signature and all nine
     // PSOs. Idempotent on the same device; a different device reports
     // E_UNEXPECTED and leaves the owned state untouched until reset(). Any
     // other failure releases every owned handle (root() and pso() read

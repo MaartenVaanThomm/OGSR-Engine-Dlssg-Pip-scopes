@@ -39,7 +39,7 @@
 // exactly 0. Every draw needs lod finite in [0,1]. A model draw mirrors
 // level_emissive::validate: its model ordinal and lod equal the outer words,
 // no cutout alpha image with alphaRef exactly 0, a present mesh whose
-// influence count the family allows (Planes 0, Environment 0..1, Diffuse 0,
+// influence count the family allows (Planes 0..1, Environment 0..1, Diffuse 0,
 // Collimator 1, Glass 0..1), a type 5 (ST) window that covers the whole mesh
 // or a type 4 (PM) window, validateDraw(model, viewProjection, inspect), and
 // a base image that passes level_model_surface::validateImage with the same
@@ -153,6 +153,7 @@ inline bool classify(std::string_view vs, std::string_view ps, std::uint32_t inf
         Family family;
     } kPairs[] = {
         {"model_def_lplanes_0", "base_lplanes", 0, Family::Planes},
+        {"model_def_lplanes_1", "base_lplanes", 1, Family::Planes},
         {"model_env_lq_0", "model_env_lq", 0, Family::Environment},
         {"model_env_lq_1", "model_env_lq", 1, Family::Environment},
         {"model_def_lq_0", "model_def_lq", 0, Family::Diffuse},
@@ -196,6 +197,7 @@ inline bool isDefaultModel(const level_shadow_model::Draw& g) noexcept {
 inline bool allowedInfluences(Family family, std::uint32_t influences) noexcept {
     switch (family) {
     case Family::Planes:
+        return influences == 0u || influences == 1u;
     case Family::Diffuse:
         return influences == 0u;
     case Family::Collimator:

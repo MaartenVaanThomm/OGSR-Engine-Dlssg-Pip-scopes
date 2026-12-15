@@ -11,7 +11,7 @@
 #include <vector>
 
 // CPU-only tests for the portable transparent stream contracts in
-// level_transparent.h: exact VS/PS classify() over the nine pairings with
+// level_transparent.h: exact VS/PS classify() over the ten pairings with
 // suffix-equals-influences and unchanged output on every miss,
 // validateNormals() over counts, finiteness and the FNV rehash split,
 // validate() over inactive and active streams, the 4096 per-list bound,
@@ -315,9 +315,11 @@ Draw MakeGlass(const std::shared_ptr<Mesh>& mesh, const float (&vp)[16], std::ui
     return d;
 }
 
-TEST(LevelTransparent, ClassifyAllNine) {
+TEST(LevelTransparent, ClassifyAllTen) {
     Family f = Family::Scope;
     CHECK(classify("model_def_lplanes_0", "base_lplanes", 0, f));
+    CHECK_EQ(static_cast<std::uint32_t>(f), 1u);
+    CHECK(classify("model_def_lplanes_1", "base_lplanes", 1, f));
     CHECK_EQ(static_cast<std::uint32_t>(f), 1u);
     CHECK(classify("model_env_lq_0", "model_env_lq", 0, f));
     CHECK_EQ(static_cast<std::uint32_t>(f), 2u);
@@ -356,6 +358,9 @@ TEST(LevelTransparent, ClassifyMissesLeaveOutUntouched) {
     CHECK(!classify("model_env_lq_0", "model_env_lq", 1, f));
     CHECK(!classify("model_env_lq_1", "model_env_lq", 0, f));
     CHECK(!classify("model_def_lplanes_1", "models_collimsight", 0, f));
+    CHECK(!classify("model_def_lplanes_1", "base_lplanes", 0, f));
+    CHECK(!classify("model_def_lplanes_1", "base_lplanes", 2, f));
+    CHECK(!classify("model_def_lplanes_0", "base_lplanes", 1, f));
     CHECK(!classify("model_distort4glass_1", "particle_distort", 0, f));
     CHECK(!classify("3dss_reticle_0", "3dss_reticle", 1, f));
     CHECK(!classify("lmapE", "lmapE", 1, f));
@@ -680,10 +685,25 @@ TEST(LevelTransparent, ValidateModelMirror) {
     missing.model.mesh.reset();
     missing.normals.reset();
     CHECK(NeitherPath(SingleDraw(missing), vp, cat, tex));
-    Draw wrongInf = MakePlanes(skin1, vp, 0, 1.f);
-    FillSkinnedModel(wrongInf, skin1, vp);
-    wrongInf.normals = MakeNormals(skin1->vb.size());
-    CHECK(NeitherPath(SingleDraw(wrongInf), vp, cat, tex)); // planes needs 0
+    // One-weight planes is valid with its real one-bone palette.
+    Draw planesOne = MakePlanes(skin1, vp, 0, 1.f);
+    FillSkinnedModel(planesOne, skin1, vp);
+    planesOne.normals = MakeNormals(skin1->vb.size());
+    CHECK(BothPaths(SingleDraw(planesOne), vp, cat, tex));
+    const float q1 = Quant(0.4f);
+    const float wPlanes2[4] = {1.f - q1, q1, 0.f, 0.f};
+    auto skinPlanes2 = MakeSkinnedMesh(2, wPlanes2, kZeroJoints);
+    Draw planesTwo = MakePlanes(skinPlanes2, vp, 0, 1.f);
+    FillSkinnedModel(planesTwo, skinPlanes2, vp);
+    planesTwo.normals = MakeNormals(skinPlanes2->vb.size());
+    CHECK(NeitherPath(SingleDraw(planesTwo), vp, cat, tex)); // planes allows 0..1 only
+    Draw diffuseOne = MakePlanes(skin1, vp, 0, 1.f);
+    diffuseOne.family = Family::Diffuse;
+    diffuseOne.hemi = 0.25f;
+    diffuseOne.sun = 0.5f;
+    FillSkinnedModel(diffuseOne, skin1, vp);
+    diffuseOne.normals = MakeNormals(skin1->vb.size());
+    CHECK(NeitherPath(SingleDraw(diffuseOne), vp, cat, tex)); // diffuse stays rigid
     Draw collimatorRigid = MakePlanes(rigid, vp, 0, 1.f);
     collimatorRigid.family = Family::Collimator;
     CHECK(NeitherPath(SingleDraw(collimatorRigid), vp, cat, tex)); // needs 1
@@ -719,7 +739,7 @@ TEST(LevelTransparent, ValidateModelMirror) {
     FillSkinnedModel(noBones, skin1, vp);
     noBones.normals = MakeNormals(skin1->vb.size());
     noBones.model.palette.clear();
-    CHECK(NeitherPath(SingleDraw(noBones), vp, cat, tex));
+    CHECK(NeitherPath(SingleDraw(noBones), vp, cat, tex)); // 1W planes needs palette
 }
 
 TEST(LevelTransparent, ValidateBaseFastVsRehash) {
