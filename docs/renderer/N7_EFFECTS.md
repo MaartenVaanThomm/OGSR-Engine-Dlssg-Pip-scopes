@@ -342,3 +342,14 @@ The paired run against `4ffc9da5a` issued the same 40 vertex-lit draws. The rout
 The [emissive input inventory](evidence/2026-12-15-n7-emissive-inputs.json) records 87 selections in 16 stock views and 93 in 17 moving views. The original seven stock samples contained 25 of those selections. All 180 entries used one base texture, the rigid or one-bone model vertex shader and one of two pixel shaders. All observed PiP lists were empty. The progressive meshes included nonzero index offsets even at full detail.
 
 The hashes cover each ordered list once. R4 [draws the list into the lighting accumulator](../../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp#L782), then repeats it for the separate bloom target on main views with SSFX bloom enabled. The [live binding](../../ogsr_engine/Layers/xrRender/Blender_Recorder_StandartBinding.cpp#L442) supplies the screen effect parameter used by `accum_emissivel`. Matching the mesh ranges alone cannot verify that parameter, the texture contents, either draw or the light contribution.
+
+### Ordered transparent mesh ranges
+
+The [input hashes](evidence/2026-12-15-n7-transparent-inputs.json) preserve the mesh positions in each list before native drawing. Each record includes its original ordinal, shader family, geometry type, influence count, visual or child number, index range, vertex count and LOD word. The static lightmapped surfaces use absolute catalog indices. The animated meshes use indices relative to their own buffers.
+
+| Sampled views | Sorted entries after merging particles | Distortion entries after merging particles |
+| --- | ---: | ---: |
+| Stock, seven views | 102 | 19 |
+| Moving, fifteen views | 255 | 43 |
+
+At every sample the mesh and particle ordinals filled the list exactly once. The additional observation frames have mesh hashes only. Both routes include static and progressive lightmapped surfaces, rigid and single-bone models, and glass distortion. The scope entries identify where the N8 lens pass belongs. The hashes cannot establish blend state, which texels reached the screen or the final lens image.
