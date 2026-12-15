@@ -402,3 +402,21 @@ The 112 grass object visits produced 108 nonempty batches with 16,239 instances.
 All 851,365 changes brought D24 depth nearer. Of those, 629,447 kept their exact depth code through the final G-buffer capture. Distant foliage changed no depth codes in these views. Its submissions alone cannot prove visible shading.
 
 The route digest matched four earlier references. Of 78 shared planes, 71 matched each of `ex2` and `fs`. The seven differences at play 80 started with the incoming TAA history. Against `hs0` and `ex1`, 64 planes matched each run and six depth samples differed at play 80. The other six views matched all four references throughout.
+
+### Separating sun and local shadow work
+
+The [deferred draw ledger](evidence/2026-12-15-n7-local-ledger.json) splits the 115 deferred graph traversals in the N0 workload. For each view, pair each graph interval with its static and dynamic children on the same context. The three graphs ending before the near sun pass account for 18,527 static or instanced and 1,808 animated draws. Their counts match the three native cascades in every view of the combined forward and emissive run. The later graphs start after the far sun pass. Matching the two counts per graph avoids assuming an order for parallel local-light recording.
+
+| Play | View | Local graphs | Static or instanced | Animated |
+| --- | --- | ---: | ---: | ---: |
+| 80 | Main | 18 | 1,287 | 126 |
+| 250 | PiP | 14 | 1,009 | 136 |
+| 250 | Main | 18 | 1,292 | 132 |
+| 251 | PiP | 14 | 1,009 | 136 |
+| 251 | Main | 18 | 1,292 | 132 |
+| 800 | Main | 12 | 916 | 102 |
+| 1775 | Main | 0 | 0 | 0 |
+
+All six R4 runs agreed. The 94 graphs match the 90 shadowed point faces and four spots in the [independent light inventory](N7_LIGHTING.md). The spot accumulation scope counts 282 draws. Each of the 94 lights used two stencil mask draws and a shaded volume draw. The scope name alone would overstate volumetric work. The separate 47 unshadowed points account for 141 more calls.
+
+At `e80290fa8` native direct lighting evaluated candidate lights but did not yet sample local shadows or projected light textures. The 6,805 static and 764 animated calls in the table are additional to the sun traversal. The earlier CPU direct-light check cannot verify their contribution.

@@ -1,0 +1,191 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "referenceRuns": [
+    "mg1",
+    "s7a",
+    "s7b",
+    "hs0",
+    "fr",
+    "ex2"
+  ],
+  "native": "fd",
+  "nativeBase": "048902702",
+  "method": "Cascade rows are context, static and dynamic counts. Each local hash covers sorted little-endian pairs of uint32 static and dynamic counts from one graph each. Equal counts cannot establish identity or visibility.",
+  "views": [
+    {
+      "play": 80,
+      "view": "main",
+      "cascades": [
+        [
+          0,
+          328,
+          18
+        ],
+        [
+          1,
+          776,
+          71
+        ],
+        [
+          2,
+          1670,
+          173
+        ]
+      ],
+      "localPasses": 18,
+      "localStatic": 1287,
+      "localAnimated": 126,
+      "localSortedSHA256": "12079492a27e7d651b709a0bff3cda8a4a6325c8821327d35e44a23b599800c1"
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "cascades": [
+        [
+          0,
+          256,
+          16
+        ],
+        [
+          1,
+          653,
+          75
+        ],
+        [
+          2,
+          1389,
+          165
+        ]
+      ],
+      "localPasses": 14,
+      "localStatic": 1009,
+      "localAnimated": 136,
+      "localSortedSHA256": "faff0e0ae8b86928ea529e733f1b7ec51791539989687c2d7c303394bee47772"
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "cascades": [
+        [
+          0,
+          328,
+          18
+        ],
+        [
+          1,
+          769,
+          71
+        ],
+        [
+          2,
+          1670,
+          165
+        ]
+      ],
+      "localPasses": 18,
+      "localStatic": 1292,
+      "localAnimated": 132,
+      "localSortedSHA256": "ee2aed6788fab59751f2196620643a32af8e076f95514551d9264322783917b7"
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "cascades": [
+        [
+          0,
+          256,
+          16
+        ],
+        [
+          1,
+          653,
+          75
+        ],
+        [
+          2,
+          1389,
+          165
+        ]
+      ],
+      "localPasses": 14,
+      "localStatic": 1009,
+      "localAnimated": 136,
+      "localSortedSHA256": "faff0e0ae8b86928ea529e733f1b7ec51791539989687c2d7c303394bee47772"
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "cascades": [
+        [
+          0,
+          328,
+          18
+        ],
+        [
+          1,
+          769,
+          71
+        ],
+        [
+          2,
+          1670,
+          165
+        ]
+      ],
+      "localPasses": 18,
+      "localStatic": 1292,
+      "localAnimated": 132,
+      "localSortedSHA256": "ee2aed6788fab59751f2196620643a32af8e076f95514551d9264322783917b7"
+    },
+    {
+      "play": 800,
+      "view": "main",
+      "cascades": [
+        [
+          0,
+          373,
+          25
+        ],
+        [
+          1,
+          815,
+          99
+        ],
+        [
+          2,
+          1680,
+          161
+        ]
+      ],
+      "localPasses": 12,
+      "localStatic": 916,
+      "localAnimated": 102,
+      "localSortedSHA256": "dfc5d24e009f28eb812cb87c2db1b93c852ed726552cff1380912e8cb000b5af"
+    },
+    {
+      "play": 1775,
+      "view": "main",
+      "cascades": [
+        [
+          0,
+          381,
+          54
+        ],
+        [
+          1,
+          773,
+          87
+        ],
+        [
+          2,
+          1601,
+          100
+        ]
+      ],
+      "localPasses": 0,
+      "localStatic": 0,
+      "localAnimated": 0,
+      "localSortedSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}
