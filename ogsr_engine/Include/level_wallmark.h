@@ -351,8 +351,9 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat,
         return false;
 
     // Validate viewProjection: active stream must have a finite, non-degenerate
-    // perspective matrix. The fourth column (indices 3, 7, 11, 15) must have
-    // unit XYZ length within tolerance, and W ~ 1.
+    // perspective matrix. The fourth column XYZ (indices 3, 7, 11) must have
+    // unit length within tolerance. Element [15] is translated camera depth in
+    // row-vector V*P and is only checked for finiteness.
     double colX = 0.0, colY = 0.0, colZ = 0.0;
     for (int i = 0; i < 16; ++i) {
         float v = s.viewProjection[i];
@@ -364,8 +365,6 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat,
     }
     double colLen = std::sqrt(colX * colX + colY * colY + colZ * colZ);
     if (!std::isfinite(colLen) || std::fabs(colLen - 1.0) > 0.001)
-        return false;
-    if (!std::isfinite(s.viewProjection[15]) || std::fabs(s.viewProjection[15] - 1.0) > 0.001)
         return false;
 
     // Zero draws is legal for an active stream: no mark is on screen.

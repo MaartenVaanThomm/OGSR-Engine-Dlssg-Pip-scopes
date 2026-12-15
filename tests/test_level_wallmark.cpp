@@ -921,6 +921,146 @@ TEST(level_wallmark, RejectsBadEyeOrDirection)
     CHECK(level_wallmark::validate(bad, cat, tex));
 }
 
+// Sets a perspective-like viewProjection with a given fourth column (3,7,11,15).
+void SetViewProjectionCustom(Stream& s, float colX, float colY, float colZ, float colW)
+{
+    float m[16] = {
+        1.f, 0.f, 0.f, colX,
+        0.f, 1.f, 0.f, colY,
+        0.f, 0.f, 1.f, colZ,
+        0.f, 0.f, 0.f, colW
+    };
+    std::memcpy(s.viewProjection, m, sizeof(m));
+}
+
+TEST(level_wallmark, AcceptsRealisticViewProjectionTranslations)
+{
+    Catalog cat;
+    TextureCatalog tex;
+    CHECK(MakeCatalog(cat));
+    MakeTextures(tex);
+
+    Stream s;
+    CHECK(MakeGoodStream(cat, tex, s));
+
+    // Origin translation: VP[15] = 0
+    SetViewProjectionCustom(s, 0.f, 0.f, 1.f, 0.f);
+    CHECK(level_wallmark::validate(s, cat, tex));
+
+    // Nonzero translation: VP[15] large negative (camera behind origin)
+    SetViewProjectionCustom(s, 0.f, 0.f, 1.f, -1000.f);
+    CHECK(level_wallmark::validate(s, cat, tex));
+
+    // Nonzero translation: VP[15] large positive (camera far in front)
+    SetViewProjectionCustom(s, 0.f, 0.f, 1.f, 1000.f);
+    CHECK(level_wallmark::validate(s, cat, tex));
+
+    // Nonzero XYZ in fourth column with unit length, VP[15] arbitrary
+    SetViewProjectionCustom(s, 0.6f, 0.8f, 0.f, -500.f);
+    CHECK(level_wallmark::validate(s, cat, tex));
+}
+
+TEST(level_wallmark, RejectsNonUnitFourthColumnXYZ)
+{
+    Catalog cat;
+    TextureCatalog tex;
+    CHECK(MakeCatalog(cat));
+    MakeTextures(tex);
+
+    Stream s;
+    CHECK(MakeGoodStream(cat, tex, s));
+
+    // XYZ length > 1.001
+    SetViewProjectionCustom(s, 1.1f, 0.f, 0.f, 1.f);
+    CHECK(!level_wallmark::validate(s, cat, tex));
+
+    // XYZ length < 0.999
+    SetViewProjectionCustom(s, 0.5f, 0.f, 0.f, 1.f);
+    CHECK(!level_wallmark::validate(s, cat, tex));
+
+    // XYZ length zero
+    SetViewProjectionCustom(s, 0.f, 0.f, 0.f, 1.f);
+    CHECK(!level_wallmark::validate(s, cat, tex));
+}
+
+TEST(level_wallmark, RejectsNonfiniteViewProjection)
+{
+    Catalog cat;
+    TextureCatalog tex;
+    CHECK(MakeCatalog(cat));
+    MakeTextures(tex);
+
+    Stream s;
+    CHECK(MakeGoodStream(cat, tex, s));
+
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+
+    // NaN in XYZ of fourth column
+    SetViewProjectionCustom(s, nan, 0.f, 1.f, 1.f);
+    CHECK(!level_wallmark::validate(s, cat, tex));
+    SetViewProjectionCustom(s, 0.f, nan, 1.f, 1.f);
+    CHECK(!level_wallmark::validate(s, cat, tex));
+    SetViewProjectionCustom(s, 0.f, 0.f, nan, 1.f);
+    CHECK(!level_wallmark::validate(s, cat, tex));
+
+    // Inf in XYZ of fourth column
+    SetViewProjectionCustom(s, inf, 0.f, 1.f, 1.f);
+    CHECK(!level_wallmark::validate(s, cat, tex));
+
+    // NaN in element [15] (translated depth)
+    SetViewProjectionCustom(s, 0.f, 0.f, 1.f, nan);
+    CHECK(!level_wallmark::validate(s, cat, tex));
+
+    // Inf in element [15]
+    SetViewProjectionCustom(s, 0.f, 0.f, 1.f, inf);
+    CHECK(!level_wallmark::validate(s, cat, tex));
+
+    // NaN elsewhere in the matrix
+    SetViewProjection(s);
+    s.viewProjection[5] = nan;
+    CHECK(!level_wallmark::validate(s, cat, tex));
+}
+
+TEST(level_wallmark, RejectsInactiveStreamWithNonzeroData)
+{
+    Catalog cat;
+    TextureCatalog tex;
+    CHECK(MakeCatalog(cat));
+    MakeTextures(tex);
+
+    Stream s{};
+    s.active = false;
+
+    // Nonzero generation
+    s.generation = 1;
+    CHECK(!level_wallmark::validate(s, cat, tex));
+    s.generation = 0;
+
+    // Nonzero eye
+    s.eye[0] = 1.f;
+    CHECK(!level_wallmark::validate(s, cat, tex));
+    s.eye[0] = 0.f;
+
+    // Nonzero direction
+    s.direction[2] = 1.f;
+    CHECK(!level_wallmark::validate(s, cat, tex));
+    s.direction[2] = 0.f;
+
+    // Nonzero viewProjection
+    s.viewProjection[0] = 1.f;
+    CHECK(!level_wallmark::validate(s, cat, tex));
+    s.viewProjection[0] = 0.f;
+
+    // Nonzero draws
+    s.draws.push_back(Draw{});
+    CHECK(!level_wallmark::validate(s, cat, tex));
+    s.draws.clear();
+
+    // All zero should pass
+    CHECK(level_wallmark::validate(s, cat, tex));
+}
+
 TEST(level_wallmark, AcceptsOrderedStream)
 {
     Catalog cat;
