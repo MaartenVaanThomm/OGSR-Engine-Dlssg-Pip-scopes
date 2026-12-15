@@ -1047,4 +1047,125 @@ TEST(LevelLocal, TwoCookiesBit63)
     }
 }
 
+TEST(LevelLocal, DiagnosisTokensAndReset)
+{
+    level_catalog::Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream s = BaseLighting();
+    s.lights.push_back(Spot(5.0f, -3.0f, 20.0f));
+    s.lights.push_back(PointTail());
+    level_local::Stream good = ActiveStream(s, {1.047f}, 1024);
+    good.cookie = MakeCookie();
+    // Both overloads stay noexcept: allocation-free string_view tokens.
+    CHECK((noexcept(level_local::validate(good, s, cat, 1, true))));
+    level_local::Diagnosis diag;
+    CHECK((noexcept(level_local::validate(good, s, cat, 1, true, diag))));
+    CHECK(level_local::validate(good, s, cat, 1, true, diag));
+    CHECK(diag.reason == "ok");
+    CHECK_EQ(diag.index, level_local::kNoIndex);
+    {
+        level_local::Stream bad = good;
+        bad.generation = 0;
+        CHECK(!level_local::validate(bad, s, cat, 1, true, diag));
+        CHECK(diag.reason == "zero_generation");
+        CHECK_EQ(diag.index, level_local::kNoIndex);
+    }
+    {
+        level_local::Stream bad = good;
+        bad.cookie = nullptr;
+        CHECK(!level_local::validate(bad, s, cat, 1, true, diag));
+        CHECK(diag.reason == "cookie_missing");
+        CHECK_EQ(diag.index, level_local::kNoIndex);
+    }
+    {
+        level_local::Stream bad = good;
+        bad.volumes[0].ordinal = 7;
+        CHECK(!level_local::validate(bad, s, cat, 1, true, diag));
+        CHECK(diag.reason == "ordinal_mismatch");
+        CHECK_EQ(diag.index, 0u);
+    }
+    // Success resets the previous failure token and index.
+    CHECK(level_local::validate(good, s, cat, 1, true, diag));
+    CHECK(diag.reason == "ok");
+    CHECK_EQ(diag.index, level_local::kNoIndex);
+}
+
+TEST(LevelLocal, CookieContentCanonicalization)
+{
+    level_catalog::Catalog cat;
+    CHECK(MakeCatalog(cat));
+    auto cookie = MakeCookie();
+    // Same bytes under a different name are identical content.
+    auto alias = std::make_shared<level_model_surface::Image>(*cookie);
+    alias->name = "lights\\lights_bspot01";
+    CHECK(level_local::sameImageContent(*cookie, *alias));
+    CHECK(level_local::sameImageContent(*alias, *cookie));
+    // A genuinely different texture is not identical content.
+    CHECK(!level_local::sameImageContent(*cookie, *MakeCookie2()));
+    // Publishing the alias as cookie2 is still a duplicate: the harvest must
+    // canonicalize it onto cookie, never open cookie2 for it.
+    Stream s = BaseLighting();
+    s.lights.push_back(Spot(5.0f, -3.0f, 20.0f));
+    s.lights.push_back(Spot(6.0f, -2.0f, 21.0f));
+    s.lights.push_back(PointTail());
+    level_local::Stream dup = ActiveStream(s, {1.047f, 1.047f}, 1024);
+    dup.cookie = cookie;
+    dup.cookie2 = alias;
+    dup.cookie2Mask = 2u;
+    level_local::Diagnosis diag;
+    CHECK(!level_local::validate(dup, s, cat, 1, true, diag));
+    CHECK(diag.reason == "cookie2_hash_duplicate");
+    CHECK_EQ(diag.index, level_local::kNoIndex);
+}
+
+TEST(LevelLocal, CookieHashCollisionFailsClosed)
+{
+    level_catalog::Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream s = BaseLighting();
+    s.lights.push_back(Spot(5.0f, -3.0f, 20.0f));
+    s.lights.push_back(Spot(6.0f, -2.0f, 21.0f));
+    s.lights.push_back(PointTail());
+    // Metadata-path validation trusts the stored hash, so equal stored hash
+    // with changed bytes reaches the collision gate, not the rehash gate.
+    {
+        level_local::Stream bad = ActiveStream(s, {1.047f, 1.047f}, 1024);
+        bad.cookie = MakeCookie();
+        auto tampered = std::make_shared<level_model_surface::Image>(*bad.cookie);
+        tampered->name = "lights\\other";
+        tampered->bytes[0] ^= 0xFF;
+        CHECK(!level_local::sameImageContent(*bad.cookie, *tampered));
+        bad.cookie2 = tampered;
+        bad.cookie2Mask = 2u;
+        level_local::Diagnosis diag;
+        CHECK(!level_local::validate(bad, s, cat, 1, false, diag));
+        CHECK(diag.reason == "cookie_hash_collision");
+    }
+    // Equal stored hash with changed metadata (same tight size) also fails.
+    {
+        level_local::Stream bad = ActiveStream(s, {1.047f, 1.047f}, 1024);
+        bad.cookie = MakeCookie();
+        auto relabeled = std::make_shared<level_model_surface::Image>(*bad.cookie);
+        relabeled->name = "lights\\other";
+        relabeled->format = level_texture::Format::BGRA8;
+        CHECK(!level_local::sameImageContent(*bad.cookie, *relabeled));
+        bad.cookie2 = relabeled;
+        bad.cookie2Mask = 2u;
+        level_local::Diagnosis diag;
+        CHECK(!level_local::validate(bad, s, cat, 1, false, diag));
+        CHECK(diag.reason == "cookie_hash_collision");
+    }
+    // Separate contents still ride the distinct-cookie scheme.
+    {
+        level_local::Stream good = ActiveStream(s, {1.047f, 1.047f}, 1024);
+        good.cookie = MakeCookie();
+        good.cookie2 = MakeCookie2();
+        CHECK(!level_local::sameImageContent(*good.cookie, *good.cookie2));
+        good.cookie2Mask = 2u;
+        level_local::Diagnosis diag;
+        CHECK(level_local::validate(good, s, cat, 1, false, diag));
+        CHECK(diag.reason == "ok");
+    }
+}
+
 } // namespace
