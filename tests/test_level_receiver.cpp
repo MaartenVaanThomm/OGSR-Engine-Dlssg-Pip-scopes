@@ -246,13 +246,13 @@ TEST(LevelReceiver, ValidateOrthogonalityNormalizedCosine)
         Stream s = MakeValidStream();
         const float span = kCascadeSpans[c];
         const float L = 2.f / span;
-        
+
         // Make columns 0 and 1 nearly parallel but with large lengths
         // Column 0: (L, 0, epsilon)
         // Column 1: (L * 0.999, small, 0)
         // Raw dot = L*L*0.999 + 0 + 0 ≈ L^2, which could be < 0.001 for large spans
         // But cosine = dot / (|c0|*|c1|) ≈ 0.999 >> 0.001
-        
+
         float scale = 1000.f;  // Artificially scale up to make raw dot small but cosine large
         s.volume[c][0] = L * scale;
         s.volume[c][4] = L * scale * 0.999f;
@@ -265,7 +265,7 @@ TEST(LevelReceiver, ValidateOrthogonalityNormalizedCosine)
         s.volume[c][10] = -0.002f * scale;
         // Recompute shadow
         MakeValidShadow(s.volume, s.shadow);
-        
+
         // This should fail because cosine > 0.001 even though raw dot might be small
         CHECK(!ValidateOk(s));
     }
