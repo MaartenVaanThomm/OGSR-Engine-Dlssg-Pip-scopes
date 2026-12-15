@@ -16,6 +16,7 @@
 #include "FTreeVisual.h"
 #include "../xrRenderPC_R4/level_model_bridge.h" // N7 M1 D deferred animated model scratch
 #include "../xrRenderPC_R4/level_model_harvest.h" // N7 M1 D model binding harvest (SkeletonX)
+#include "../xrRenderPC_R4/level_preview_bridge.h"
 #include "../xrRenderPC_R4/level_equipment_bridge.h" // N7 M4 B primary HUD equipment producer
 #include "LightTrack.h" // N6 M2 corrective: CROS_impl::update_smooth parity
 #include <cstdio>
@@ -1541,8 +1542,8 @@ bool levelEquipmentFail(const char* token)
 // deffer_model_hud_bump-hq_0 (rigid single) or deffer_model_hud_bump-hq_1
 // (one-weight skinned) vertex shader and no live hull/domain stages. The lens
 // surface of a registered parent (PS 3dss_lplanes or 3dss_base, N8) is the
-// only ignored leaf; every other unsupported registered leaf fails the view
-// loudly instead of being dropped or approximated.
+// only ignored leaf during replay. Interactive preview may also omit
+// unsupported passes before they enter the draw and binding streams.
 bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
 {
     if (!level_equipment_bridge::collecting())
@@ -1570,7 +1571,16 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     if (slot != 1u || lifetime == 0)
         return levelEquipmentFail("equipment_identity_malformed");
 
-    // Registered leaf, strict profile: anything else fails the view loudly.
+    // Preview fallback by GPT-6.3 Astra (Codex). Decline the complete
+    // item before lifetime, offer, geometry or binding state changes.
+    const auto unsupported = [](level_preview::Issue issue, const char* reason,
+                                 const char* vs = nullptr, const char* ps = nullptr) {
+        if (level_preview::omit(issue, "equipment", reason, vs, ps))
+            return false;
+        return levelEquipmentFail(reason);
+    };
+    if (V->Type == MT_SKELETON_GEOMDEF_PM)
+        return unsupported(level_preview::Issue::PassLayout, "equipment_type_unsupported");
     if (V->Type != MT_SKELETON_GEOMDEF_ST)
         return levelEquipmentFail("equipment_type_unsupported");
     Fvisual* mesh = smart_cast<Fvisual*>(V);
@@ -1584,7 +1594,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     if (!se || se->passes.empty())
         return levelEquipmentFail("equipment_pass_missing");
     if (se->passes.size() != 1)
-        return levelEquipmentFail("equipment_pass_count");
+        return unsupported(level_preview::Issue::PassLayout, "equipment_pass_count");
     SPass* pass = se->passes[0]._get();
     if (!pass)
         return levelEquipmentFail("equipment_pass_missing");
@@ -1593,20 +1603,24 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     if (psName == nullptr || *psName == '\0')
         return levelEquipmentFail("equipment_ps_missing");
     if (std::strcmp(psName, "3dss_lplanes") == 0 || std::strcmp(psName, "3dss_base") == 0)
-        return false; // N8 lens surface of a registered parent: the only ignored leaf
-    if (std::strcmp(psName, "deffer_base_hud_bump-hq") != 0)
-        return levelEquipmentFail("equipment_ps_unsupported");
+        return false; // N8 lens surface of a registered parent
     const bool rigid = skeleton->rigidSingle();
     const SVS* vs = pass->vs._get();
     const char* vsName = (vs != nullptr && vs->cName.c_str() != nullptr) ? vs->cName.c_str() : nullptr;
-    if (vsName == nullptr)
+    if (!vsName || !*vsName)
         return levelEquipmentFail("equipment_vs_missing");
-    if (std::strcmp(vsName, rigid ? "deffer_model_hud_bump-hq_0" : "deffer_model_hud_bump-hq_1") != 0)
-        return levelEquipmentFail("equipment_vs_unsupported");
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
-    if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
-        return levelEquipmentFail("equipment_tess_unsupported");
+    if (const char* issue = level_preview::equipmentShaderIssue(vsName, psName, rigid,
+            hs && hs->sh, ds && ds->sh))
+        return unsupported(level_preview::Issue::Shader, issue, vsName, psName);
+    if (!rigid && skeleton->skinInfluences() != 1u)
+    {
+        const auto weights = skeleton->skinInfluences();
+        if (weights >= 2u && weights <= 4u)
+            return unsupported(level_preview::Issue::PassLayout, "equipment_influences_unsupported", vsName, psName);
+        return levelEquipmentFail("equipment_influences_unsupported");
+    }
 
     level_equipment_bridge::State& s = level_equipment_bridge::state();
     // Every draw of one view shares the registered attachment lifetime.
@@ -1690,8 +1704,6 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     {
         // One-weight skinned part: the same immutable geometry cache, packing
         // and palette rows as the hands producer.
-        if (skeleton->skinInfluences() != 1u)
-            return levelEquipmentFail("equipment_influences_unsupported");
         boneCount = skeleton->skinBones();
         if (boneCount == 0u || boneCount > level_skin_bridge::kMaxBones)
             return levelEquipmentFail("equipment_bone_count");

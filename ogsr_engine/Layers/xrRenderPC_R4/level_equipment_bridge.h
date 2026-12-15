@@ -18,8 +18,8 @@
 // (one-weight skinned) vertex shader and no live hull/domain stages, so the
 // paired level_model_surface::Binding classifies as Mode::Hud. The lens
 // surface of a registered parent (PS 3dss_lplanes or 3dss_base, N8) is the
-// only ignored leaf; every other unsupported registered leaf fails the view
-// loudly through level_live_bridge instead of being dropped or approximated.
+// only ignored leaf in replay. In interactive mode the producer may omit
+// unsupported passes before offering them here (GPT-6.3 Astra, Codex).
 //
 // Rigid single leaves keep their real render mode: the immutable mesh is the
 // retained vertBoned1W block converted to a one-weight palette mesh (actual
@@ -130,7 +130,7 @@ struct State
     bool open = false;          // a main view is being harvested
     bool viewRequested = false; // that view must be prepared or its commit fails
     uint32_t viewDev = 0;
-    uint32_t offered = 0;  // registered non-lens leaves offered in this view
+    uint32_t offered = 0;  // eligible non-lens leaves offered in this view
     uint32_t selected = 0; // draws built from them
     uint32_t lifetime = 0; // the one common attachment lifetime of this view
     level_skin::Stream stream;

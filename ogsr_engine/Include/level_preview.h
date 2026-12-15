@@ -25,6 +25,20 @@ constexpr bool canOmit(bool interactive, Issue issue) noexcept
     return false;
 }
 
+// Inspect complete first-person passes before the producer counts an
+// offer. Missing shaders and invalid geometry are handled by the caller.
+constexpr const char* equipmentShaderIssue(std::string_view vs, std::string_view ps,
+    bool rigid, bool hull, bool domain) noexcept
+{
+    if (ps != "deffer_base_hud_bump-hq")
+        return "equipment_ps_unsupported";
+    if (vs != (rigid ? "deffer_model_hud_bump-hq_0" : "deffer_model_hud_bump-hq_1"))
+        return "equipment_vs_unsupported";
+    if (hull || domain)
+        return "equipment_tess_unsupported";
+    return nullptr;
+}
+
 // Keep diagnostics bounded even when the same effect is visible every
 // frame. A hash collision can only affect the reporting cadence.
 struct Reports {
