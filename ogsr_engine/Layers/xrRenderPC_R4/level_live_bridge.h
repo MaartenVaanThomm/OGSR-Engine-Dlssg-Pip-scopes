@@ -1681,6 +1681,23 @@ inline void logSunAccepted(
             }
             Msg("%s", waterDraw.c_str());
         }
+        // N7 M4 sky rotation (sampled): one LEVELWATERSKY row after this view's
+        // complete LEVELWATERDRAW series, zero draws included - dev, play,
+        // main|pip and the raw forward.skyRotation float bits as lowercase hex8.
+        std::string skyLine = "LEVELWATERSKY ";
+        level_live::appendU32(skyLine, dev);
+        skyLine.push_back(' ');
+        level_live::appendU32(skyLine, play);
+        skyLine.push_back(' ');
+        skyLine += pip ? "pip" : "main";
+        skyLine.push_back(' ');
+        uint32_t skyBits = 0;
+        static_assert(sizeof(skyBits) == sizeof(forward.skyRotation), "sky row must copy one word");
+        std::memcpy(&skyBits, &forward.skyRotation, sizeof(skyBits));
+        char skyHex[9];
+        std::snprintf(skyHex, sizeof(skyHex), "%08x", static_cast<unsigned>(skyBits));
+        skyLine += skyHex;
+        Msg("%s", skyLine.c_str());
     }
     // N7 M4 primary HUD equipment (B): one sampled-only LEVELEQUIP row after
     // this view's LEVELWMARK rows - dev, play, main, the draw count and the

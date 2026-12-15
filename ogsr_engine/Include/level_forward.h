@@ -38,6 +38,10 @@
 // all four real images, validated with level_model_surface::validateImage.
 // select() and validate() stay geometry-only.
 //
+// Sky rotation (N7 M4): validateMaterials() requires skyRotation to be exactly
+// 0 on a disabled stream and finite (any sign) on an active one. validate()
+// does not look at it.
+//
 // Forward stream by DeepSeek V4.1 Flash (OpenCode Go)
 // Water material inputs by Claude Haiku 5.5
 
@@ -75,6 +79,10 @@ struct Stream {
     // Live ps_ssfx_is_underground for this view; only validateMaterials
     // constrains it (false for disabled streams).
     bool underground = false;
+    // Raw CurrentEnv sky_rotation (radians, any sign) for this view, the same
+    // word binder_sky_color publishes. Only validateMaterials constrains it:
+    // exactly 0 when disabled, finite when active.
+    float skyRotation = 0.f;
 };
 
 inline constexpr uint32_t kMaxDraws = 4096u;
@@ -258,7 +266,8 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat,
 }
 
 // Material check on top of validate(). Requires validate() to pass first.
-// Disabled streams need underground false. Vertex draws carry no images. Every
+// Disabled streams need underground false and skyRotation exactly 0. Active
+// streams need a finite skyRotation. Vertex draws carry no images. Every
 // Water draw carries four non-null images that pass
 // level_model_surface::validateImage(*image, rehash); the same Image may be
 // shared between draws and slots. Catalogs and images are read only, never
@@ -268,7 +277,9 @@ inline bool validateMaterials(const Stream& s, const level_catalog::Catalog& cat
     if (!validate(s, cat, textures))
         return false;
     if (!s.active)
-        return !s.underground;
+        return !s.underground && s.skyRotation == 0.f;
+    if (!std::isfinite(s.skyRotation))
+        return false;
     for (const Draw& d : s.draws) {
         if (d.kind == Kind::Vertex) {
             for (const auto& image : d.waterImages) {

@@ -19,7 +19,8 @@
 // cap and every geometry/kind/type/lod field. Synthetic catalogs only; no D3D,
 // device or game state.
 // Tests by DeepSeek V4.1 Flash (OpenCode Go).
-// validateMaterials() water image slots, underground flag and rehash mode
+// validateMaterials() water image slots, underground flag and rehash mode,
+// plus skyRotation (exactly 0 disabled, finite active).
 // tests by Claude Haiku 5.5.
 
 namespace
@@ -918,5 +919,61 @@ TEST(LevelForward, MaterialsSharingAndExistingFields)
     plain.draws[1].waterImages = {};
     CHECK(level_forward::validate(plain, cat, tex));
     CHECK(!level_forward::validateMaterials(plain, cat, tex, false));
+}
+
+TEST(LevelForward, MaterialsSkyRotation)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    TextureCatalog tex;
+    MakeTextures(tex);
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    const float negInf = -inf;
+
+    // Disabled: exactly zero is the only legal value; geometry-only validate()
+    // ignores it.
+    Stream disabled{};
+    CHECK(level_forward::validateMaterials(disabled, cat, tex, false));
+    disabled.skyRotation = 0.5f;
+    CHECK(level_forward::validate(disabled, cat, tex));
+    CHECK(!level_forward::validateMaterials(disabled, cat, tex, false));
+    disabled.skyRotation = -0.5f;
+    CHECK(!level_forward::validateMaterials(disabled, cat, tex, false));
+    disabled.skyRotation = nan;
+    CHECK(!level_forward::validateMaterials(disabled, cat, tex, false));
+    disabled.skyRotation = inf;
+    CHECK(!level_forward::validateMaterials(disabled, cat, tex, false));
+    disabled.skyRotation = 0.f;
+    CHECK(level_forward::validateMaterials(disabled, cat, tex, false));
+
+    // Active: any finite value, including negative and multi-turn angles, is
+    // accepted for both empty and vertex-only streams.
+    Stream empty = MakeStream({});
+    for (float rotation : {0.f, 1.25f, -0.75f, 6.5f, -12.0f}) {
+        empty.skyRotation = rotation;
+        CHECK(level_forward::validateMaterials(empty, cat, tex, false));
+        CHECK(level_forward::validateMaterials(empty, cat, tex, true));
+    }
+
+    Draw v = MakeSelected(cat, tex, 0, kVtx, 0.5f, Kind::Vertex);
+    Stream rotated = MakeStream({v});
+    rotated.skyRotation = -0.75f;
+    CHECK(level_forward::validateMaterials(rotated, cat, tex, false));
+    rotated.skyRotation = 1.25f;
+    CHECK(level_forward::validateMaterials(rotated, cat, tex, true));
+
+    // Active nonfinite rotation fails materials; validate() still accepts the
+    // same geometry because it never reads skyRotation.
+    for (float bad : {nan, inf, negInf}) {
+        rotated.skyRotation = bad;
+        CHECK(level_forward::validate(rotated, cat, tex));
+        CHECK(!level_forward::validateMaterials(rotated, cat, tex, false));
+        CHECK(!level_forward::validateMaterials(rotated, cat, tex, true));
+        empty.skyRotation = bad;
+        CHECK(!level_forward::validateMaterials(empty, cat, tex, false));
+    }
+    rotated.skyRotation = 0.f;
+    CHECK(level_forward::validateMaterials(rotated, cat, tex, false));
 }
 

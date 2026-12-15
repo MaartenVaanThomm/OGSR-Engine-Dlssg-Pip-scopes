@@ -39,7 +39,8 @@
 // Raw lighting words come from CurrentEnv ambient/hemi_color/sun_dir XYZ
 // exactly like Blender_Recorder_StandartBinding.cpp (never adapted or
 // clamped); heightFog is ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG) and the
-// underground flag is ps_ssfx_is_underground != 0. The finished stream is
+// underground flag is ps_ssfx_is_underground != 0. skyRotation is the raw
+// CurrentEnv sky_rotation (the binder_sky_color word), unadapted. The finished stream is
 // checked with level_forward::validateMaterials(..., false). No
 // render, graph mutation, D3D call or backend side effect occurs here.
 //
@@ -475,6 +476,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     out.forward.sunDirection[2] = env.sun_dir.z;
     out.forward.heightFog = ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG);
     out.forward.underground = ps_ssfx_is_underground != 0;
+    out.forward.skyRotation = env.sky_rotation;
 
     for (uint32_t pass = 1; pass < static_cast<uint32_t>(SHADER_PASSES_MAX); ++pass)
     {
