@@ -378,6 +378,28 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     out.wallmarks.direction[1] = Device.vCameraDirection.y;
     out.wallmarks.direction[2] = Device.vCameraDirection.z;
 
+    // Validate shift values are finite and in [0,1] at producer.
+    if (!std::isfinite(ps_r__WallmarkSHIFT) || ps_r__WallmarkSHIFT < 0.f || ps_r__WallmarkSHIFT > 1.f ||
+        !std::isfinite(ps_r__WallmarkSHIFT_V) || ps_r__WallmarkSHIFT_V < 0.f || ps_r__WallmarkSHIFT_V > 1.f)
+    {
+        failRow("wm_bad_shift");
+        return;
+    }
+
+    // Replicate WallmarksEngine.cpp:403-412 EXACT Fmatrix operations for viewProjection.
+    // Copy Device.mProject, ._43 subtract live ps_r__WallmarkSHIFT.
+    Fmatrix proj = Device.mProject;
+    proj._43 -= ps_r__WallmarkSHIFT;
+    // Shifted camera via mad using ps_r__WallmarkSHIFT_V and .build_camera_dir with Device.vCameraDirection/Top.
+    Fvector mViewPos;
+    mViewPos.mad(Device.vCameraPosition, Device.vCameraDirection, ps_r__WallmarkSHIFT_V);
+    Fmatrix view;
+    view.build_camera_dir(mViewPos, Device.vCameraDirection, Device.vCameraTop);
+    // Combined.mul(proj,view) as backend m_vp, copy via memcpy.
+    Fmatrix combined;
+    combined.mul(proj, view);
+    std::memcpy(out.wallmarks.viewProjection, &combined, sizeof(out.wallmarks.viewProjection));
+
     try
     {
         std::vector<const R_dsgraph::mapSorted_T::value_type*> stack;

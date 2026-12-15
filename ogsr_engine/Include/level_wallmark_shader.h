@@ -87,9 +87,10 @@ VSOutput VSMain(VSInput input)
 float4 PSMain(VSOutput input) : SV_Target
 {
     int3 pixel = int3(int2(input.position.xy), 0);
+    float4 color = baseTexture.Sample(smp_rtlinear, input.texcoord);
     if (idTexture.Load(pixel).r == 0u)
         discard;
-    return baseTexture.SampleLevel(smp_rtlinear, input.texcoord, 0);
+    return color;
 }
 )";
 

@@ -277,6 +277,22 @@ void SetDirection(Stream& s, float x, float y, float z)
     s.direction[2] = z;
 }
 
+// Sets a valid perspective viewProjection matrix (finite, non-degenerate,
+// fourth column XYZ length ~1, W ~ 1).
+void SetViewProjection(Stream& s)
+{
+    // Simple orthographic-like matrix that passes validation:
+    // fourth column (indices 3, 7, 11, 15) = (0, 0, 1, 1)
+    // This gives colLen = 1.0 and W = 1.0.
+    float m[16] = {
+        1.f, 0.f, 0.f, 0.f,
+        0.f, 1.f, 0.f, 0.f,
+        0.f, 0.f, 1.f, 1.f,
+        0.f, 0.f, 0.f, 1.f
+    };
+    std::memcpy(s.viewProjection, m, sizeof(m));
+}
+
 // Three accepted draws with a repeated distance (ties are allowed), the UV24
 // visual in the middle and a progressive draw last.
 bool MakeGoodStream(const Catalog& cat, const TextureCatalog& tex, Stream& s)
@@ -285,6 +301,7 @@ bool MakeGoodStream(const Catalog& cat, const TextureCatalog& tex, Stream& s)
     s.generation = 7;
     SetEye(s, 1.f, 2.f, 3.f);
     SetDirection(s, 0.f, 0.f, 1.f);
+    SetViewProjection(s);
     s.draws.assign(3, Draw{});
     return level_wallmark::select(cat, tex, 0, kGoodVisual, kImage, 1.f, 0.5f, s.draws[0]) &&
            level_wallmark::select(cat, tex, 1, kUv24Visual, kImage, 1.f, 0.5f, s.draws[1]) &&
@@ -820,6 +837,7 @@ TEST(level_wallmark, AcceptsActiveEmptyStream)
     s.generation = 11;
     SetEye(s, 3.f, -1.f, 8.f);
     SetDirection(s, 0.f, -1.f, 0.f);
+    SetViewProjection(s);
     CHECK(s.draws.empty());
     CHECK(level_wallmark::validate(s, cat, tex));
 
@@ -931,6 +949,7 @@ TEST(level_wallmark, AcceptsCapAndRejectsOverCap)
     s.generation = 3;
     SetEye(s, -4.f, 0.5f, 10.f);
     SetDirection(s, 0.f, 0.f, -1.f);
+    SetViewProjection(s);
     s.draws.assign(level_wallmark::kMaxDraws, Draw{});
     for (uint32_t i = 0; i < level_wallmark::kMaxDraws; ++i)
         CHECK(level_wallmark::select(cat, tex, i, kGoodVisual, kImage, static_cast<float>(i), 0.5f, s.draws[i]));

@@ -86,6 +86,7 @@ struct Stream {
     uint32_t generation = 0;
     float eye[3]{};
     float direction[3]{};
+    float viewProjection[16]{};
     std::vector<Draw> draws;
 };
 
@@ -324,6 +325,10 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat,
             if (v != 0.f)
                 return false;
         }
+        for (float v : s.viewProjection) {
+            if (v != 0.f)
+                return false;
+        }
         return true;
     }
 
@@ -343,6 +348,24 @@ inline bool validate(const Stream& s, const level_catalog::Catalog& cat,
     }
     const double length = std::sqrt(length2);
     if (!std::isfinite(length) || std::fabs(length - 1.0) > static_cast<double>(kDirectionTolerance))
+        return false;
+
+    // Validate viewProjection: active stream must have a finite, non-degenerate
+    // perspective matrix. The fourth column (indices 3, 7, 11, 15) must have
+    // unit XYZ length within tolerance, and W ~ 1.
+    double colX = 0.0, colY = 0.0, colZ = 0.0;
+    for (int i = 0; i < 16; ++i) {
+        float v = s.viewProjection[i];
+        if (!std::isfinite(v))
+            return false;
+        if (i == 3) colX = v;
+        else if (i == 7) colY = v;
+        else if (i == 11) colZ = v;
+    }
+    double colLen = std::sqrt(colX * colX + colY * colY + colZ * colZ);
+    if (!std::isfinite(colLen) || std::fabs(colLen - 1.0) > 0.001)
+        return false;
+    if (!std::isfinite(s.viewProjection[15]) || std::fabs(s.viewProjection[15] - 1.0) > 0.001)
         return false;
 
     // Zero draws is legal for an active stream: no mark is on screen.

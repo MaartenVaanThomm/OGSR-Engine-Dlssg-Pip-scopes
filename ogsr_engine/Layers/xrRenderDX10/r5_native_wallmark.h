@@ -25,6 +25,7 @@
 #include "../../Include/level_view.h"
 #include "../../Include/level_wallmark.h"
 #include "../../Include/level_wallmark_shader.h"
+#include "../../Include/level_texture.h"
 #include "r5_native_arena.h"
 #include "r5_native_level.h"
 #include "r5_native_textures.h"
@@ -124,6 +125,10 @@ public:
                 {
                     return E_UNEXPECTED;
                 }
+                // Ensure all mips are accessible: use full mip chain.
+                descriptor.Texture2D.MostDetailedMip = 0;
+                descriptor.Texture2D.MipLevels = resourceDesc.MipLevels;
+                descriptor.Texture2D.ResourceMinLODClamp = 0.0f;
                 cpu.ptr += static_cast<SIZE_T>(stride);
                 device->CreateShaderResourceView(resource, &descriptor, cpu);
             }
@@ -193,8 +198,30 @@ public:
     {
         if (device == nullptr)
             return E_INVALIDARG;
-        if (root_)
-            return device_ == device ? S_OK : E_UNEXPECTED;
+
+        // Fetch and validate mip bias from the texture catalog.
+        const level_texture::Catalog& texCat = level_texture::instance();
+        if (!texCat.ready)
+            return E_INVALIDARG;
+        float bias = texCat.sampler.mipBias;
+        if (!std::isfinite(bias))
+            return E_INVALIDARG;
+        // D3D12 mip LOD bias range per SDK: [D3D12_MIP_LOD_BIAS_MIN, D3D12_MIP_LOD_BIAS_MAX] = [-16.0, 15.99].
+        if (bias < D3D12_MIP_LOD_BIAS_MIN || bias > D3D12_MIP_LOD_BIAS_MAX)
+            return E_INVALIDARG;
+
+        // If already prepared, check if bias changed (fail closed until reset).
+        if (root_) {
+            if (device_ != device)
+                return E_UNEXPECTED;
+            if (mipBiasCached_ && cachedMipBias_ == bias)
+                return S_OK;
+            // Bias changed: must reset and re-prepare.
+            return E_INVALIDARG;
+        }
+
+        cachedMipBias_ = bias;
+        mipBiasCached_ = true;
 
         Microsoft::WRL::ComPtr<ID3DBlob> vs;
         Microsoft::WRL::ComPtr<ID3DBlob> ps;
@@ -303,7 +330,7 @@ public:
             }
 
             level_wallmark::Constants constants{};
-            std::memcpy(constants.viewProjection, view.viewProjection,
+            std::memcpy(constants.viewProjection, view.wallmarks.viewProjection,
                 sizeof constants.viewProjection);
             for (std::size_t axis = 0; axis < 3; ++axis)
             {
@@ -387,6 +414,8 @@ public:
         vs_.Reset();
         ps_.Reset();
         device_ = nullptr;
+        cachedMipBias_ = 0.0f;
+        mipBiasCached_ = false;
     }
 
 private:
@@ -554,13 +583,13 @@ private:
         sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
         sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
         sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        sampler.MipLODBias = 0.0f;
+        sampler.MipLODBias = cachedMipBias_;
         sampler.MaxAnisotropy = 1;
         sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
         sampler.BorderColor =
             D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK;
         sampler.MinLOD = 0.0f;
-        sampler.MaxLOD = 0.0f;
+        sampler.MaxLOD = D3D12_FLOAT32_MAX;
         sampler.ShaderRegister = 0;
         sampler.RegisterSpace = 0;
         sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
@@ -690,6 +719,8 @@ private:
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
     ID3D12Device* device_ = nullptr;
+    float cachedMipBias_ = 0.0f;
+    bool mipBiasCached_ = false;
 };
 
 } // namespace r5::native
