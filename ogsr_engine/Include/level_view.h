@@ -80,7 +80,7 @@
 // the standalone level_shadow.h, so again every earlier mode keeps its exact
 // previous bytes.
 // Shadow stream by Muse Spark 1.3 (Meta, T3 Code).
-// N7 M3 adds the per-view level receiver stream: level_receiver::Stream
+// N7 M4 adds the per-view level receiver stream: level_receiver::Stream
 // receiver{} appended at the very end of View after shadows, filled by the
 // producer with three view-to-cascade clip and view-to-shadow UVZ matrices
 // and validated by the standalone level_receiver.h, so again every earlier

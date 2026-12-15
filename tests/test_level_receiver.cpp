@@ -13,7 +13,7 @@
 // third column nonzero, degenerate/nonfinite rejection, shadow upper 3x3
 // exact scaled match (x*.5, y*-.5, z*1), translations not equated (far TSM).
 // No D3D/device/game state.
-// Tests by Nemotron 3 Ultra (NVIDIA, T3 Code).
+// N7 M4 receiver tests by Nemotron 3 Ultra (NVIDIA, T3 Code).
 
 namespace
 {

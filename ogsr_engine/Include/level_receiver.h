@@ -1,5 +1,5 @@
 #pragma once
-// N7 M3 portable level receiver stream (C). Standalone standard C++20 header
+// N7 M4 portable level receiver stream (C). Standalone standard C++20 header
 // (C++ standard library only): no D3D/DXGI/Vulkan/engine types appear here and
 // neither level_view.h nor level_live.h is included by this header.
 // level_view.h includes this header and appends one level_receiver::Stream
