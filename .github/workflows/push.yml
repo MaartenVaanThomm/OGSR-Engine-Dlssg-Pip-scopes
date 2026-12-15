@@ -32,6 +32,32 @@ jobs:
       run: |
         tests\run_tests.cmd
 
+    # Distribution branch only. The Drive workflow syncs x64 7z artifacts.
+    # Keep the tested preview separate from the two CI builds. GPT-6.3 Astra (Codex).
+    - name: Repack the verified N7 Fix 5 preview for Drive
+      if: github.event_name == 'pull_request' && github.head_ref == 'dx12-n7-fix5-drive'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $zip = 'OGSR-N7-Interactive-Win64-Fix5.zip'
+        $url = "https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/download/n7-interactive-preview-fix5/$zip"
+        Invoke-WebRequest -Uri $url -OutFile $zip
+        if ((Get-FileHash $zip).Hash -ne '40cbd9f293b501878e7be6b7be200ac39bc95e301cd1e9feae9cf3891fe7810f') {
+          throw 'Unexpected N7 release digest'
+        }
+        Expand-Archive -LiteralPath $zip -DestinationPath preview
+        Set-Location preview
+        7z a -t7z ../OGSR_Engine_SHOC_EDITION_x64_N7-Interactive-Fix5.7z LICENSE.md N7-README.txt Start-N7.cmd bin_x64/xrEngine-N7.exe
+        if ($LASTEXITCODE -ne 0) { throw 'Preview repack failed' }
+
+    - name: Upload the playable preview alongside the full CI builds
+      if: github.event_name == 'pull_request' && github.head_ref == 'dx12-n7-fix5-drive'
+      uses: actions/upload-artifact@v7.0.1
+      with:
+        name: OGSR_Engine_SHOC_EDITION_x64_N7-Interactive-Fix5.7z
+        path: OGSR_Engine_SHOC_EDITION_x64_N7-Interactive-Fix5.7z
+        archive: false
+
   build:
     if: github.event_name != 'workflow_dispatch'
     runs-on: windows-2022
