@@ -35,11 +35,13 @@ This is the N7 renderer with live input and normal simulation timing.
 Native D3D12 world and UI rendering still use D3D11On12 services.
 Expect low frame rates, dark interiors, incomplete lens composition,
 SDR output, missing postprocessing and possible material differences.
+The preview omits the pretransformed stub_notransform_t / stub_default
+screen pass in the world transparency lists. N7SCREEN records each omission.
 No support claim for full campaigns, arbitrary saves, HDR output, frame
 generation, device recovery or other levels. If the world goes blank
 or the engine exits, check _appdata_\logs for LEVELIVE error or REJECT.
 Keep copies of logs private until you have removed any personal paths.
 
-Engine source b8570f7dfdcfb1ea158a23824348ddb84ae672a1
-Engine SHA-256 8178e769b4bdcb9ca403e76585b0dce09676b8c1a960c254a82941ea8d8c018e
+Engine source 5cea1a3a7d8609dc94fd3585d389622019635b54
+Engine SHA-256 8c361e7fc507fc8ae11f0e60eb492d99fd3017c15b7183edda88e4ebbcbf7467
 See LICENSE.md in this archive for copyright, conditions and disclaimer.

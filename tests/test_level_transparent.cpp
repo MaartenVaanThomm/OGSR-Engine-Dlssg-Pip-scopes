@@ -29,6 +29,7 @@ using level_transparent::Family;
 using level_transparent::Normals;
 using level_transparent::Stream;
 using level_transparent::classify;
+using level_transparent::omitPreviewScreenPass;
 using level_transparent::validate;
 using level_transparent::validateNormals;
 using level_shadow_model::Mesh;
