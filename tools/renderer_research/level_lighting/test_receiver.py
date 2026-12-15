@@ -106,6 +106,17 @@ def native_rows(play, view):
     return rows
 
 
+def _sun_triple(play, view):
+    """Cascade 0..2 LEVELSUN rows for an unsampled frozen view (no pin check)."""
+    dev = DEV.get(play, 9000 + play)
+    return [f"LEVELSUN {dev} {play} {view} {c} 1 2 3 4 5 "
+            + " ".join(_words(TRANSFORMS[c])) for c in (0, 1, 2)]
+
+
+def _sun_positions(lines):
+    return [i for i, line in enumerate(lines) if line.startswith("LEVELSUN ")]
+
+
 def log_lines():
     lines = []
     for play in PLAYS:
@@ -446,12 +457,71 @@ class AnalyzeTests(unittest.TestCase):
             return lines
         self.assertIn("sun_sequence", codes(run_case(log_edit=edit)))
 
-    def test_sun_on_unsampled_view_rejected(self):
+    def test_unsampled_sun_triplets_before_between_after_are_valid(self):
+        # Unsampled frozen views 800 main (before), 251 main (between the
+        # sampled groups) and 1775 main (after) each write a full triple.
         def edit(lines):
-            lines.append("LEVELSUN 9251 251 main 0 1 2 3 4 5 "
-                         + " ".join(_words(TRANSFORMS[0])))
+            pos = _sun_positions(lines)
+            lines[pos[-1] + 1:pos[-1] + 1] = _sun_triple(1775, "main")
+            lines[pos[2] + 1:pos[2] + 1] = _sun_triple(251, "main")
+            lines[pos[0]:pos[0]] = _sun_triple(800, "main")
+            return lines
+        self.assert_valid(run_case(log_edit=edit))
+
+    def test_unsampled_sun_partial_triplet_rejected(self):
+        def edit(lines):
+            pos = _sun_positions(lines)
+            lines[pos[0]:pos[0]] = _sun_triple(800, "main")[:2]
+            return lines
+        self.assertIn("sun_group", codes(run_case(log_edit=edit)))
+
+    def test_unsampled_sun_split_triplet_rejected(self):
+        # Cascade 0 before the first sampled group, cascades 1 and 2 after it.
+        def edit(lines):
+            pos = _sun_positions(lines)
+            triple = _sun_triple(800, "main")
+            lines[pos[2] + 1:pos[2] + 1] = triple[1:]
+            lines[pos[0]:pos[0]] = triple[:1]
+            return lines
+        self.assertIn("sun_group", codes(run_case(log_edit=edit)))
+
+    def test_unsampled_sun_mixed_dev_rejected(self):
+        def edit(lines):
+            pos = _sun_positions(lines)
+            triple = _sun_triple(800, "main")
+            triple[1] = triple[1].replace(f"LEVELSUN {DEV.get(800, 9800)}",
+                                          "LEVELSUN 9999", 1)
+            lines[pos[0]:pos[0]] = triple
+            return lines
+        self.assertIn("sun_group", codes(run_case(log_edit=edit)))
+
+    def test_unsampled_sun_swapped_cascades_rejected(self):
+        def edit(lines):
+            pos = _sun_positions(lines)
+            triple = _sun_triple(800, "main")
+            lines[pos[0]:pos[0]] = [triple[0], triple[2], triple[1]]
+            return lines
+        self.assertIn("sun_group", codes(run_case(log_edit=edit)))
+
+    def test_unsampled_sun_duplicate_triplet_rejected(self):
+        def edit(lines):
+            pos = _sun_positions(lines)
+            lines[pos[0]:pos[0]] = _sun_triple(800, "main") * 2
+            return lines
+        self.assertIn("sun_duplicate", codes(run_case(log_edit=edit)))
+
+    def test_sun_triplet_on_non_frozen_view_rejected(self):
+        def edit(lines):
+            pos = _sun_positions(lines)
+            lines[pos[0]:pos[0]] = _sun_triple(800, "pip")
             return lines
         self.assertIn("sun_unexpected", codes(run_case(log_edit=edit)))
+
+    def test_sun_trailing_partial_rows_rejected(self):
+        def edit(lines):
+            lines.extend(_sun_triple(1775, "main")[:2])
+            return lines
+        self.assertIn("sun_group", codes(run_case(log_edit=edit)))
 
     def test_sun_dev_mismatch_in_log(self):
         def edit(lines):

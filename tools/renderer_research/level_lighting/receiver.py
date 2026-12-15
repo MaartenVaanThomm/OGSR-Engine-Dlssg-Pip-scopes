@@ -2,9 +2,11 @@
 """Independent offline CPU regression gate for the N7 M4 level receiver.
 
 Author: Flint 1.1 (free)
-Review fixes (LEVELSUN rows on unsampled views now fail; non-finite PCF uv
-fails closed) and the synthetic regression suite: Claude Haiku 5.5
-(claude-haiku-5-5), see test_receiver.py and RECEIVER.md.
+Review fixes (non-finite PCF uv fails closed) and the synthetic regression
+suite: Claude Haiku 5.5 (claude-haiku-5-5), see test_receiver.py and
+RECEIVER.md. LEVELSUN fix (every armed view writes its three cascade rows,
+sampled views also write LEVELSUNWIND and LEVELRECV): Claude Haiku 5.5
+(claude-haiku-5-5).
 
 The receiver gate replays, per sampled view, the frozen N7 M4 level
 receiver contract: the three native ``LEVELSUN`` cascade transforms, the
@@ -516,12 +518,51 @@ def _check_dump_root(dump, rep, frames):
                  None)
 
 
+def _check_sun_structure(rep, sun_rows):
+    """Structure of the full ordered LEVELSUN list, before the sampled filter.
+
+    The native log writes one contiguous triple (cascade 0, 1, 2) for every
+    armed active view, sampled or not. Each triple must share one dev, play
+    and view, belong to a frozen (play, view) and appear only once. A bad
+    window reports once per run of bad windows and the scan resyncs by one row.
+    """
+    frozen_views = {(play, view) for (play, view, _casc) in EXPECTED_SUN}
+    seen = set()
+    in_bad_run = False
+    index = 0
+    while index + 3 <= len(sun_rows):
+        group = sun_rows[index:index + 3]
+        head = group[0]
+        same = all((r["dev"], r["play"], r["view"])
+                   == (head["dev"], head["play"], head["view"]) for r in group)
+        if not same or [r["casc"] for r in group] != [0, 1, 2]:
+            if not in_bad_run:
+                rep.fail("sun_group",
+                         f"LEVELSUN rows at {index}: not a contiguous cascade "
+                         "0,1,2 triple of one dev/play/view", None)
+            in_bad_run = True
+            index += 1
+            continue
+        in_bad_run = False
+        key = (head["play"], head["view"])
+        if key not in frozen_views:
+            rep.fail("sun_unexpected",
+                     f"LEVELSUN on non-frozen f{key[0]}/{key[1]}", None)
+        elif key in seen:
+            rep.fail("sun_duplicate",
+                     f"LEVELSUN triple f{key[0]}/{key[1]} appears more than once",
+                     None)
+        seen.add(key)
+        index += 3
+    if index < len(sun_rows) and not in_bad_run:
+        rep.fail("sun_group",
+                 f"LEVELSUN: {len(sun_rows) - index} trailing rows, want whole "
+                 "cascade triples", None)
+
+
 def _check_sun_rows(rep, sun_rows, pins, samples):
     sampled = {(s.play, s.view) for s in samples}
-    for row in sun_rows:
-        if (row["play"], row["view"]) not in sampled:
-            rep.fail("sun_unexpected",
-                     f"LEVELSUN on unsampled f{row['play']}/{row['view']}", None)
+    _check_sun_structure(rep, sun_rows)
     expected_keys = [(p, v, c) for (p, v, c) in EXPECTED_SUN if (p, v) in sampled]
     selected = [r for r in sun_rows if (r["play"], r["view"]) in sampled]
     keys = [(r["play"], r["view"], r["casc"]) for r in selected]

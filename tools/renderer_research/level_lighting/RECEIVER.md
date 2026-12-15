@@ -47,9 +47,14 @@ The report is strict JSON (`allow_nan=False`) with `status`, `failures`,
 1. **Pins.** `R4.maps` must list the 21 frozen entries in frozen order
    (plays 80, 250, 251, 800, 1775; views and cascades 0..2), with a `dev`
    and a 16-word `shadow` matrix each.
-2. **LEVELSUN** (26 fields): one row per sampled view and cascade, in frozen
-   order, with a `dev` equal to the pin. Words must be finite. Rows for
-   unsampled views fail.
+2. **LEVELSUN** (26 fields). The native log writes one cascade 0, 1, 2 triple
+   for **every** armed active view, sampled or not. The whole ordered list is
+   checked first: each contiguous triple shares one `dev`, `play` and `view`,
+   has cascades 0, 1, 2 in that order, belongs to a frozen (play, view) and
+   appears once. Split, incomplete, reordered and duplicate triples fail. Then
+   only sampled views go on: they must appear in frozen order with a `dev`
+   equal to the pin. Words must be finite. Unsampled triples are otherwise
+   ignored. Unsampled `LEVELSUNWIND` and `LEVELRECV` rows still fail.
 3. **LEVELSUNWIND** (14 fields): exactly one per sampled view, matching `dev`.
 4. **LEVELRECV** (22 fields): six rows per sampled view in the order
    cascade 0 volume, 0 shadow, 1 volume, 1 shadow, 2 volume, 2 shadow.
@@ -77,7 +82,10 @@ The report is strict JSON (`allow_nan=False`) with `status`, `failures`,
 | --- | --- |
 | `pins_malformed`, `pins_duplicate`, `pins_order`, `pins_missing` | Pins file shape, duplicates or order |
 | `native_malformed` | A LEVELSUN, LEVELSUNWIND or LEVELRECV row has the wrong field count, a bad token or a non-finite matrix word |
-| `sun_sequence`, `sun_unexpected`, `sun_dev_mismatch`, `sun_missing` | LEVELSUN order, unsampled view, device, or absent row |
+| `sun_group` | LEVELSUN is not a contiguous cascade 0, 1, 2 triple of one dev/play/view, or has trailing rows |
+| `sun_duplicate` | A (play, view) LEVELSUN triple appears more than once |
+| `sun_unexpected` | A LEVELSUN triple is for a view outside the frozen table |
+| `sun_sequence`, `sun_dev_mismatch`, `sun_missing` | Sampled LEVELSUN order, device, or absent row |
 | `wind_count`, `wind_unexpected`, `wind_dev_mismatch` | LEVELSUNWIND count, unsampled view, device |
 | `recv_count`, `recv_order`, `recv_unexpected`, `recv_dev_mismatch` | LEVELRECV count, order, unsampled view, device |
 | `shadow_mismatch` | Shadow words differ from the pin |
@@ -101,7 +109,7 @@ codes from `direct.py`.
 
 | Change | Reason |
 | --- | --- |
-| LEVELSUN rows for unsampled views now fail (`sun_unexpected`) | They were silently dropped, while LEVELSUNWIND and LEVELRECV already failed. |
+| LEVELSUN is checked as a whole-log structure: complete cascade 0..2 triples, unique per view, valid for unsampled views too (`sun_group`, `sun_duplicate`, `sun_unexpected`) | The native log writes three LEVELSUN rows for every armed active view (6453 rows for 2151 views in the full replay), but LEVELSUNWIND and LEVELRECV only for sampled views. Rejecting every unsampled LEVELSUN row failed all 6432 legitimate rows. |
 | `_pcf_visibility` returns 0 (shadowed) for non-finite UV | `math.floor(inf)` raised `OverflowError`, crashing the CLI with a traceback instead of a report. |
 
 No gate was loosened: volume tolerance (2e-6), diff tolerance (0.001),
