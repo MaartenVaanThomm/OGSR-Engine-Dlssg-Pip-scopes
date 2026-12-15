@@ -53,7 +53,10 @@
 // level_model_surface::Binding per draw (hands records validate with the
 // hands pairing and zero the b2 translation). See record()/recordHands()
 // and r5_native_model_bind.h. Legacy paths are untouched.
+// N7 M4 first-person equipment (A) reuses the hands model constants and
+// viewport with the independent 0xF0000000 ID range.
 // Author: Muse Spark (Meta, T3 Code).
+// Equipment integration by mai-code-2 (GitHub Copilot, T3 Code).
 //
 // Per issued draw (GPU issue order, dense 0-based cursor): the draw's
 // mesh VB/IB come from a bounded per-level cache keyed by the
@@ -115,6 +118,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../Include/level_equipment.h"
 #include "../../Include/level_gbuffer_shader.h"
 #include "../../Include/level_skin.h"
 #include "../../Include/level_skin_shader.h"
@@ -133,6 +137,7 @@ public:
     // below kMaxDraws, so (id & 0x1FFFFFFFu) recovers the dense ordinal
     // and the two spaces never collide.
     static constexpr std::uint32_t kIdHighBitHands = 0xE0000000u;
+    static_assert(level_equipment::kIdBase == 0xF0000000u);
     static constexpr std::size_t kMaxDraws = 4096;
     static constexpr std::size_t kMaxVertices = 65536;
     static constexpr std::size_t kVertexBytes = 48;
@@ -292,6 +297,41 @@ public:
         }
         return recordImpl(device, list, arena, handsProjection, hands,
             issued, generation, drew, kIdHighBitHands, deferredView,
+            models, bindings, true);
+    }
+
+    // N7 M4 equipment (A): first-person equipment is an exact deferred-HUD
+    // variant of the hands path. It uses the same projection, viewport,
+    // model constants and hands binding rule, but owns a separate ID range.
+    HRESULT recordEquipment(ID3D12Device* device,
+        ID3D12GraphicsCommandList* list, FrameArena* arena,
+        const float handsProjection[16],
+        const level_skin::Stream& equipment, std::vector<IssuedDraw>& issued,
+        std::uint32_t& generation, bool& drew, const float* deferredView,
+        ModelCache* models,
+        const std::vector<level_model_surface::Binding>* bindings)
+    {
+        issued.clear();
+        generation = 0;
+        drew = false;
+        if (deferredView == nullptr)
+            return E_INVALIDARG;
+        if (handsProjection != nullptr)
+        {
+            for (unsigned i = 0; i < 16; ++i)
+            {
+                if (!std::isfinite(handsProjection[i]))
+                    return E_INVALIDARG;
+            }
+        }
+        if (bindings != nullptr)
+        {
+            for (const level_model_surface::Binding& binding : *bindings)
+                if (binding.mode != level_model_surface::Mode::Hud)
+                    return E_INVALIDARG;
+        }
+        return recordImpl(device, list, arena, handsProjection, equipment,
+            issued, generation, drew, level_equipment::kIdBase, deferredView,
             models, bindings, true);
     }
 
@@ -629,8 +669,12 @@ private:
         const float* deferredView, ModelCache* models,
         const level_model_surface::Binding* binding, bool hands)
     {
-        if (cursor >= kMaxDraws)
+        static_assert((kMaxDraws & (kMaxDraws - 1)) == 0,
+            "kMaxDraws must be a power of two");
+        if (cursor >= kMaxDraws ||
+            (idHighBit & static_cast<std::uint32_t>(kMaxDraws - 1)) != 0)
             return E_INVALIDARG;
+        const std::uint32_t id = idHighBit | cursor;
         if (!draw.geometry)
             return E_INVALIDARG;
         const std::uint32_t influences = draw.geometry->influences;
@@ -703,7 +747,7 @@ private:
                 sizeof deferredConstants.world);
             std::memcpy(deferredConstants.previous, draw.previous,
                 sizeof deferredConstants.previous);
-            deferredConstants.id = idHighBit | cursor;
+            deferredConstants.id = id;
             deferredConstants.viewRotation[0][0] = deferredView[0];
             deferredConstants.viewRotation[0][1] = deferredView[4];
             deferredConstants.viewRotation[0][2] = deferredView[8];
@@ -723,7 +767,7 @@ private:
             std::memcpy(constants.world, draw.world, sizeof constants.world);
             std::memcpy(constants.previous, draw.previous,
                 sizeof constants.previous);
-            constants.id = idHighBit | cursor;
+            constants.id = id;
             hr = arena->constants(&constants, sizeof constants,
                 constantsUpload);
         }

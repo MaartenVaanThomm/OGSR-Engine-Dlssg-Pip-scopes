@@ -5,6 +5,7 @@
 // N7 M2 sun shadow integration (Worker L) by Muse Spark 1.3 (T3 Code harness).
 // N7 M2 dynamic shadow models (Worker L) by Muse Spark 1.3 (T3 Code harness).
 // N7 M4 native wallmarks (Worker A) by mai-code-2 (GitHub Copilot, T3 Code).
+// N7 M4 native equipment (Worker A) by mai-code-2 (GitHub Copilot, T3 Code).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -26,6 +27,7 @@
 #include <vector>
 
 #include "../../Include/level_atmosphere.h"
+#include "../../Include/level_equipment.h"
 #include "../../Include/level_foliage.h"
 #include "../../Include/level_lighting.h"
 #include "../../Include/level_model_surface.h"
@@ -95,6 +97,10 @@ public:
         // PiP views stay hands-inactive.
         if (!level_hands::validate(view))
             return poison(E_INVALIDARG);
+        if (!equipmentGate(view))
+        {
+            return poison(E_INVALIDARG);
+        }
         if (!level_lighting::validate(view.lighting))
             return poison(E_INVALIDARG);
         if (!receiverGate(view))
@@ -575,6 +581,10 @@ private:
         // ever filled on the main target; hands never issue in PiP.
         std::vector<SkinPass::IssuedDraw> issuedHands;
         std::uint32_t handsGeneration = 0;
+        // N7 M4: main-view first-person equipment has an independent
+        // post-issue receipt and generation, despite sharing the skin pass.
+        std::vector<SkinPass::IssuedDraw> issuedEquipment;
+        std::uint32_t equipmentGeneration = 0;
         // N7 M1 deferred (G): G-buffer planes plus the deferred upload
         // pair, per retired slot AND view. Sized with the target, reset
         // with it, reused only after fence retirement; never released on
@@ -720,6 +730,23 @@ private:
                 view.receiver.active &&
                 view.wallmarks.generation ==
                     view.shadows.generation);
+    }
+
+    static bool equipmentGate(const level_view::View& view)
+    {
+        if (!level_equipment::validate(view) ||
+            view.equipment.active !=
+                (view.wallmarks.active && !view.pip))
+        {
+            return false;
+        }
+        for (const level_model_surface::Binding& binding :
+            view.equipmentBindings)
+        {
+            if (binding.mode != level_model_surface::Mode::Hud)
+                return false;
+        }
+        return true;
     }
 
     HRESULT recordFrame(ID3D12Device* device, ID3D12GraphicsCommandList* list,
@@ -1192,6 +1219,8 @@ private:
         target.skinGeneration = 0;
         target.issuedHands.clear();
         target.handsGeneration = 0;
+        target.issuedEquipment.clear();
+        target.equipmentGeneration = 0;
         if (view.lit)
         {
             const HRESULT hr = surface_.sky(list, arena, view);
@@ -1498,6 +1527,10 @@ private:
             return E_INVALIDARG;
         if (!view.lit)
             return E_INVALIDARG;
+        if (!equipmentGate(view))
+        {
+            return E_INVALIDARG;
+        }
         // Same deferred gate as enqueue, fail closed on a view that
         // changed after enqueue: one shared lighting/rigid/skin
         // generation, rigid and skin on both views, hands exactly on
@@ -1560,6 +1593,8 @@ private:
         target.skinGeneration = 0;
         target.issuedHands.clear();
         target.handsGeneration = 0;
+        target.issuedEquipment.clear();
+        target.equipmentGeneration = 0;
         // N7 M1 native weather (L): sky plus the optional dome into the
         // Accum plane, composited into the Scene plane. Restores the
         // G-buffer heap/root, viewport/scissor and triangle list before
@@ -1739,6 +1774,10 @@ private:
             view.modelSurface.hands);
         if (FAILED(modelHr))
             return modelHr;
+        modelHr = stageModelBindings(list, slot.modelUpload,
+            view.equipmentBindings);
+        if (FAILED(modelHr))
+            return modelHr;
 
         bool rigidDrew = false;
         HRESULT rigidHr = gbufferRigid_.record(device, list, arena,
@@ -1786,10 +1825,25 @@ private:
                 view.handsProjection, view.hands, target.issuedHands,
                 target.handsGeneration, handsDrew, view.lighting.view,
                 &models_, &view.modelSurface.hands);
-            list->RSSetViewports(1, &viewport);
             if (FAILED(handsHr))
+            {
+                list->RSSetViewports(1, &viewport);
                 return handsHr;
-            if (handsDrew)
+            }
+            bool equipmentDrew = false;
+            HRESULT equipmentHr = S_OK;
+            if (view.equipment.active)
+            {
+                equipmentHr = gbufferSkin_.recordEquipment(
+                    device, list, arena, view.handsProjection,
+                    view.equipment, target.issuedEquipment,
+                    target.equipmentGeneration, equipmentDrew,
+                    view.lighting.view, &models_, &view.equipmentBindings);
+            }
+            list->RSSetViewports(1, &viewport);
+            if (FAILED(equipmentHr))
+                return equipmentHr;
+            if (handsDrew || equipmentDrew)
             {
                 const HRESULT restoreHr = gbufferSurface_.prepare(device, list, true);
                 if (FAILED(restoreHr))
@@ -1980,6 +2034,8 @@ private:
         std::vector<std::string> skinReceipts;
         std::vector<std::size_t> handsFiles;
         std::vector<std::string> handsReceipts;
+        std::vector<std::size_t> equipmentFiles;
+        std::vector<std::string> equipmentReceipts;
         // N7 M4 wallmarks (A): sampled active views only. The file is
         // mandatory and carries an exact 14-word LE receipt per issued draw.
         std::vector<std::size_t> wallmarkFiles;
@@ -2076,6 +2132,51 @@ private:
                 else
                 {
                     handsReceipts.emplace_back();
+                }
+                equipmentFiles.push_back(
+                    view.equipment.active && !view.pip
+                        ? paths.size() : kNoPath);
+                if (view.equipment.active && !view.pip)
+                {
+                    const Target& equipmentTarget =
+                        slot.targets[view.pip ? 1 : 0];
+                    if (equipmentTarget.issuedEquipment.size() !=
+                            view.equipment.draws.size() ||
+                        equipmentTarget.equipmentGeneration !=
+                            view.equipment.generation)
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    std::string equipmentReceipt = SkinPass::receipt(
+                        equipmentTarget.issuedEquipment,
+                        equipmentTarget.equipmentGeneration);
+                    std::uint64_t equipmentWords = 0;
+                    for (const SkinPass::IssuedDraw& draw :
+                        equipmentTarget.issuedEquipment)
+                    {
+                        if (draw.boneCount == 0 ||
+                            draw.boneCount > SkinPass::kMaxBones)
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        equipmentWords += SkinPass::kReceiptFixedWords +
+                            24ull * draw.boneCount;
+                    }
+                    if (equipmentWords >
+                            std::numeric_limits<std::size_t>::max() / 4u ||
+                        equipmentReceipt.size() !=
+                            static_cast<std::size_t>(equipmentWords) * 4u)
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    paths.push_back(filePath(
+                        view.directory, name, L".equipment"));
+                    equipmentReceipts.push_back(
+                        std::move(equipmentReceipt));
+                }
+                else
+                {
+                    equipmentReceipts.emplace_back();
                 }
                 wallmarkFiles.push_back(view.wallmarks.active
                     ? paths.size() : kNoPath);
@@ -2332,6 +2433,14 @@ private:
                 {
                     hr = writeFileContents(files[handsFiles[i]],
                         handsReceipts[i].data(), handsReceipts[i].size());
+                    if (FAILED(hr))
+                        break;
+                }
+                if (view.equipment.active && !view.pip)
+                {
+                    hr = writeFileContents(files[equipmentFiles[i]],
+                        equipmentReceipts[i].data(),
+                        equipmentReceipts[i].size());
                     if (FAILED(hr))
                         break;
                 }
