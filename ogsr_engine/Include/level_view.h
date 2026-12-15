@@ -97,6 +97,11 @@
 // very end of View after wallmarks, filled by the producer and validated by the
 // standalone level_equipment.h, so again every earlier mode keeps its exact
 // previous bytes. Equipment stream by Nemotron 3 Ultra (NVIDIA, T3 Code).
+// N7 M4 adds the per-view priority-one static forward stream:
+// level_forward::Stream forward{} appended at the very end of View after
+// equipmentBindings, filled by the producer and validated by the standalone
+// level_forward.h, so again every earlier mode keeps its exact previous bytes.
+// Forward stream by DeepSeek V4.1 Flash (OpenCode Go).
 
 #include <cmath>
 #include <cstdint>
@@ -105,6 +110,7 @@
 #include <vector>
 
 #include "level_catalog.h"
+#include "level_forward.h"
 #include "level_gloss.h"
 #include "level_lighting.h"
 #include "level_model_surface.h"
@@ -132,7 +138,7 @@ struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> inst
 // fog[3] fogFar sun[3] direction[3] ambient[3].
 struct Atmosphere { float sky[3]{}; float fogNear=0; float fog[3]{}; float fogFar=0; float sun[3]{}; float padSun=0; float direction[3]{}; float padDirection=0; float ambient[3]{}; float padAmbient=0; };
 static_assert(sizeof(Atmosphere) == 80, "level_view::Atmosphere must be 80 bytes");
-struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; std::vector<float> staticMaterial{}; std::vector<level_gloss::Binding> staticGloss{}; level_weather::Stream weather{}; level_lighting::Direct direct{}; level_model_surface::Stream modelSurface{}; level_shadow::Stream shadows{}; level_receiver::Stream receiver{}; level_wallmark::Stream wallmarks{}; level_skin::Stream equipment{}; std::vector<level_model_surface::Binding> equipmentBindings{}; level_particles::Stream particles{}; };
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; std::vector<float> staticMaterial{}; std::vector<level_gloss::Binding> staticGloss{}; level_weather::Stream weather{}; level_lighting::Direct direct{}; level_model_surface::Stream modelSurface{}; level_shadow::Stream shadows{}; level_receiver::Stream receiver{}; level_wallmark::Stream wallmarks{}; level_skin::Stream equipment{}; std::vector<level_model_surface::Binding> equipmentBindings{}; level_particles::Stream particles{}; level_forward::Stream forward{}; };
 
 // Exact case-sensitive PS resource names whose original shaders override the
 // L_material word apply_lmaterial derives from the sbase texture:
