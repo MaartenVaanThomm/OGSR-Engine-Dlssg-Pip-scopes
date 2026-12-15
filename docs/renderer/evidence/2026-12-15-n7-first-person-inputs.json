@@ -1,0 +1,383 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-15",
+  "milestone": "N7 M4",
+  "status": "input observation only",
+  "base": "575b38486075b49ae4323ac7ed4d2d077393a27e",
+  "observer": "MAI Code 2 (GitHub Copilot), labeled private Release x64",
+  "sourceSHA256": "a3ef41db7c2fd1d24022a8334ba4abfa6a7b096cb41adb7a160b9826d2ab9b9d",
+  "exeSHA256": "633fa95860866d88f85e0981f2149198e67d8afb6ccdbc94e05edfa796dc6e1b",
+  "matchedInputPlays": [
+    80,
+    250,
+    251
+  ],
+  "observedPerMain": {
+    "armLeaves": 4,
+    "rigidAttachmentLeaves": 2,
+    "skinnedAttachmentLeaves": 3,
+    "lensSurfaces": 1
+  },
+  "limits": "Graph inputs before filtering. The stock reference does not register native hand slots. Excluding the slot and its lifetime, all 30 shared entries agree including order, selected geometry, world words, pass and texture identities. The native baseline issues only the four arm draws. No proof of attached geometry in native pixels yet.",
+  "nativeUnchangedFiles": 128,
+  "r4ChangedVsReceiverObserver": [
+    [
+      80,
+      "main",
+      "pre_aa",
+      "taa_history_in"
+    ],
+    [
+      80,
+      "main",
+      "post_aa",
+      "aa_output"
+    ],
+    [
+      80,
+      "main",
+      "post_aa",
+      "taa_history_out"
+    ],
+    [
+      80,
+      "main",
+      "post_aa_display",
+      "display_color"
+    ],
+    [
+      80,
+      "main",
+      "post_combine2",
+      "display_color"
+    ],
+    [
+      80,
+      "main",
+      "post_pp",
+      "base_color"
+    ],
+    [
+      80,
+      "main",
+      "pre_present",
+      "base_color"
+    ]
+  ],
+  "stockR4": {
+    "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+    "seconds": 26.997,
+    "main": {
+      "80": {
+        "dev": 477,
+        "lensOrdinal": 4,
+        "armsMatrix": "be28653e,332ffffc,3f7c83c0,00000000,be6548c2,3f795123,bd18e763,00000000,bf75ec2e,be6872e5,be23ffda,00000000,bc034b95,bcb160b4,3c9b281c,3f800000",
+        "equipmentMatrix": "be28fbc3,3b239a77,3f7c7d42,00000000,be6576d3,3f7947a7,bd23ab2c,00000000,bf75e308,be6911d2,be23f98b,00000000,bf2d5a21,be87f77a,3aa5b400,3f800000"
+      },
+      "250": {
+        "dev": 647,
+        "lensOrdinal": 0,
+        "armsMatrix": "be2b0daf,ba20e7e5,3f7c6727,00000000,be686de8,3f792136,bd1b0929,00000000,bf759f8e,be6ba34f,be269b07,00000000,be176744,bd82f3ba,3c208c83,3f800000",
+        "equipmentMatrix": "be2b0dae,ba20e7e4,3f7c6726,00000000,be686de7,3f792135,bd1b0928,00000000,bf759f8c,be6ba34d,be269b06,00000000,bf334d06,be8834c8,bdd4f955,3f800000"
+      },
+      "251": {
+        "dev": 648,
+        "lensOrdinal": 0,
+        "armsMatrix": "be2b0dce,ba20ec4b,3f7c6726,00000000,be686e1e,3f792132,bd1b095a,00000000,bf759f89,be6ba386,be269b24,00000000,be176741,bd82f3ca,3c208c3e,3f800000",
+        "equipmentMatrix": "be2b0dcd,ba20ec4a,3f7c6725,00000000,be686e1d,3f792131,bd1b0959,00000000,bf759f87,be6ba384,be269b23,00000000,bf334d01,be8834dc,bdd4f97d,3f800000"
+      },
+      "439": {
+        "dev": 836,
+        "lensOrdinal": 4,
+        "armsMatrix": "be286760,b5fc3767,3f7c83aa,00000000,be654b3a,3f7950fe,bd18e908,00000000,bf75ebf3,be687567,be2401f1,00000000,bc0a3144,bcb269cc,3c9aebb3,3f800000",
+        "equipmentMatrix": "be283f88,ba2e093c,3f7c854e,00000000,be6499e9,3f795d27,bd15a039,00000000,bf75f7f6,be67a3f2,be2409e1,00000000,bf2e5cba,be881a5d,39ddad00,3f800000"
+      },
+      "440": {
+        "dev": 837,
+        "lensOrdinal": 4,
+        "armsMatrix": "be286760,b5fc3767,3f7c83aa,00000000,be654b3a,3f7950fe,bd18e908,00000000,bf75ebf3,be687567,be2401f1,00000000,bc09a3ff,bcb25498,3c9af087,3f800000",
+        "equipmentMatrix": "be283add,ba426c00,3f7c857f,00000000,be64863f,3f795e83,bd153e3e,00000000,bf75f94d,be678c86,be240ac2,00000000,bf2e5978,be8818a5,39db6b00,3f800000"
+      },
+      "441": {
+        "dev": 838,
+        "lensOrdinal": 4,
+        "armsMatrix": "be286760,b5fc3767,3f7c83aa,00000000,be654b3a,3f7950fe,bd18e908,00000000,bf75ebf3,be687567,be2401f1,00000000,bc092207,bcb24117,3c9af4f8,3f800000",
+        "equipmentMatrix": "be2835ef,ba57ee0e,3f7c85b2,00000000,be6474e3,3f795fbe,bd14d920,00000000,bf75fa86,be67773f,be240b8d,00000000,bf2e564d,be88172a,39d8e800,3f800000"
+      },
+      "489": {
+        "dev": 886,
+        "lensOrdinal": 4,
+        "armsMatrix": "be1f41d2,bb12407c,3f7ce25f,00000000,be5f752a,3f79b1ce,bd03b32b,00000000,bf76a322,be61dbd7,be1bd54f,00000000,bc0104c0,bcafd2b3,3c9bd734,3f800000",
+        "equipmentMatrix": "be1e2450,bbe9887e,3f7cec0c,00000000,be5d1f21,3f79ddd1,bcdad6b1,00000000,bf76d047,be5eb009,be1bedcb,00000000,bf2e59d3,be861c47,3bb692f0,3f800000"
+      },
+      "490": {
+        "dev": 887,
+        "lensOrdinal": 4,
+        "armsMatrix": "be1ddae7,bb42f218,3f7cf050,00000000,be5ea708,3f79bfc9,bcfdd8d0,00000000,bf76bd33,be60e1aa,be1aa9bd,00000000,bc00af28,bcaf64ea,3c9bf6f0,3f800000",
+        "equipmentMatrix": "be1cba9e,bc0207e4,3f7cf9b8,00000000,be5c518f,3f79eb52,bcd0c371,00000000,bf76ea2e,be5db5af,be1ac13a,00000000,bf2e65a0,be85cb51,3bcea480,3f800000"
+      },
+      "710": {
+        "dev": 1107,
+        "lensOrdinal": 4,
+        "armsMatrix": "3bbfba93,3bb4092c,3f7ffdde,00000000,bdc5c80e,3f7ecda1,3a2cab61,00000000,bf7ecd9c,bdc5c854,3a570258,00000000,38ad82c0,bc364a30,3ca1c70d,3f800000",
+        "equipmentMatrix": "3bdb1aed,bb4946ab,3f7ffb11,00000000,bdc7d91f,3f7ec782,3c17cd1b,00000000,bf7ec6ce,bdc7f5ae,3a559ea6,00000000,bf3082ec,be2b2c0c,3de52494,3f800000"
+      },
+      "712": {
+        "dev": 1109,
+        "lensOrdinal": 4,
+        "armsMatrix": "3bb77dd2,3bab69eb,3f7ffe0e,00000000,bdc56c0f,3f7eceaf,3ac7b3e0,00000000,bf7ecec1,bdc56c0c,b8b51a00,00000000,3946c218,bc43a09b,3ca1f1d9,3f800000",
+        "equipmentMatrix": "3bd2e70e,bb5bb7c3,3f7ffac1,00000000,bdc7ddc1,3f7ec741,3c26417f,00000000,bf7ec6cb,bdc7f8f4,b8c46a24,00000000,bf307bdd,be2bf1ab,3de3b817,3f800000"
+      },
+      "759": {
+        "dev": 1156,
+        "lensOrdinal": 4,
+        "armsMatrix": "bbe8cf1e,bc320e8a,3f7ffa75,00000000,bdc6a029,3f7eca8c,3b7ad81b,00000000,bf7ecaf5,bdc69cbf,baf29c38,00000000,ba1c2242,bc467b6a,3c9e8c8d,3f800000",
+        "equipmentMatrix": "bbcd60d3,bc9d7b89,3f7ff60a,00000000,bdd1a2e5,3f7e9f59,3c48225a,00000000,bf7ea806,bdd181d8,baf83b5a,00000000,bf30ac2c,be2e4172,3ddfff40,3f800000"
+      },
+      "760": {
+        "dev": 1157,
+        "lensOrdinal": 4,
+        "armsMatrix": "bbe29bc5,bc2effcb,3f7ffaaf,00000000,bdc68d4e,3f7ecae1,3b5ece25,00000000,bf7ecb37,bdc68b19,bab51998,00000000,ba0cfe04,bc4d1830,3c9e7b3c,3f800000",
+        "equipmentMatrix": "bbc73cd1,bc9bce00,3f7ff684,00000000,bdd1b55c,3f7e9f53,3c40dd5f,00000000,bf7ea7ce,bdd19668,baba7d31,00000000,bf30a68b,be2e9ebe,3de0bd6c,3f800000"
+      },
+      "800": {
+        "dev": 1197,
+        "lensOrdinal": 4,
+        "armsMatrix": "3bcb6220,3be3dc9a,3f7ffd23,00000000,bdc78082,3f7ec829,bb017504,00000000,bf7ec81b,bdc77dd0,3b267cb6,00000000,b9b4096c,bc2140c3,3ca2e8a7,3f800000",
+        "equipmentMatrix": "3be225b7,38cd2f7a,3f7ffc77,00000000,bdd56ce4,3f7e9c4c,3ba1a33b,00000000,bf7e9aa7,bdd581ec,3b25d20a,00000000,bf302ea6,be2a0fe2,3de8d788,3f800000"
+      },
+      "1769": {
+        "dev": 2166,
+        "lensOrdinal": 4,
+        "armsMatrix": "3f7ffd67,bbf33a24,3b9e6ca2,00000000,3bef448c,3f7edca9,3dc04e0e,00000000,bbc0750e,bdc03822,3f7edd8a,00000000,3ca28c92,bc540893,3ab1256a,3f800000",
+        "equipmentMatrix": "3f7ffd92,bbe74850,3b9f905e,00000000,3be2da47,3f7ecf64,3dc4b4cb,00000000,bbc0f5f6,bdc49fca,3f7ed015,00000000,3ddc3db6,be2a3602,3f30f574,3f800000"
+      },
+      "1775": {
+        "dev": 2172,
+        "lensOrdinal": 4,
+        "armsMatrix": "3f7ffc88,bc09de14,3bc02959,00000000,3ba9814c,3f7ec8ae,3dc71858,00000000,bb84699f,bdc70db0,3f7ec927,00000000,3ca2a143,bc6461cb,3ab7e7e5,3f800000",
+        "equipmentMatrix": "3f7ffccf,bbf5e173,3bc31a7d,00000000,3b8b477a,3f7ebe17,3dca978e,00000000,bb84ada5,bdca8fbb,3f7ebe15,00000000,3ddf5994,be2d9dd2,3f30e21c,3f800000"
+      }
+    }
+  },
+  "prefixNative": {
+    "routeSHA256": "8dbaa153e3f9afaad6d4996e59ee5c887fe4e622a73fde32489453145e3e1e25",
+    "seconds": 64.127,
+    "main": {
+      "80": {
+        "dev": 477,
+        "lensOrdinal": 4,
+        "armsMatrix": "be28653e,332ffffc,3f7c83c0,00000000,be6548c2,3f795123,bd18e763,00000000,bf75ec2e,be6872e5,be23ffda,00000000,bc034b95,bcb160b4,3c9b281c,3f800000",
+        "equipmentMatrix": "be28fbc3,3b239a77,3f7c7d42,00000000,be6576d3,3f7947a7,bd23ab2c,00000000,bf75e308,be6911d2,be23f98b,00000000,bf2d5a21,be87f77a,3aa5b400,3f800000"
+      },
+      "250": {
+        "dev": 647,
+        "lensOrdinal": 0,
+        "armsMatrix": "be2b0daf,ba20e7e5,3f7c6727,00000000,be686de8,3f792136,bd1b0929,00000000,bf759f8e,be6ba34f,be269b07,00000000,be176744,bd82f3ba,3c208c83,3f800000",
+        "equipmentMatrix": "be2b0dae,ba20e7e4,3f7c6726,00000000,be686de7,3f792135,bd1b0928,00000000,bf759f8c,be6ba34d,be269b06,00000000,bf334d06,be8834c8,bdd4f955,3f800000"
+      },
+      "251": {
+        "dev": 648,
+        "lensOrdinal": 0,
+        "armsMatrix": "be2b0dce,ba20ec4b,3f7c6726,00000000,be686e1e,3f792132,bd1b095a,00000000,bf759f89,be6ba386,be269b24,00000000,be176741,bd82f3ca,3c208c3e,3f800000",
+        "equipmentMatrix": "be2b0dcd,ba20ec4a,3f7c6725,00000000,be686e1d,3f792131,bd1b0959,00000000,bf759f87,be6ba384,be269b23,00000000,bf334d01,be8834dc,bdd4f97d,3f800000"
+      }
+    }
+  },
+  "movingR4": {
+    "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+    "seconds": 33.749,
+    "main": {
+      "80": {
+        "dev": 477,
+        "lensOrdinal": 4,
+        "armsMatrix": "be28653e,332ffffc,3f7c83c0,00000000,be6548c2,3f795123,bd18e763,00000000,bf75ec2e,be6872e5,be23ffda,00000000,bc034b95,bcb160b4,3c9b281c,3f800000",
+        "equipmentMatrix": "be28fbc3,3b239a77,3f7c7d42,00000000,be6576d3,3f7947a7,bd23ab2c,00000000,bf75e308,be6911d2,be23f98b,00000000,bf2d5a21,be87f77a,3aa5b400,3f800000"
+      },
+      "250": {
+        "dev": 647,
+        "lensOrdinal": 0,
+        "armsMatrix": "be2b0daf,ba20e7e5,3f7c6727,00000000,be686de8,3f792136,bd1b0929,00000000,bf759f8e,be6ba34f,be269b07,00000000,be176744,bd82f3ba,3c208c83,3f800000",
+        "equipmentMatrix": "be2b0dae,ba20e7e4,3f7c6726,00000000,be686de7,3f792135,bd1b0928,00000000,bf759f8c,be6ba34d,be269b06,00000000,bf334d06,be8834c8,bdd4f955,3f800000"
+      },
+      "251": {
+        "dev": 648,
+        "lensOrdinal": 0,
+        "armsMatrix": "be2b0dce,ba20ec4b,3f7c6726,00000000,be686e1e,3f792132,bd1b095a,00000000,bf759f89,be6ba386,be269b24,00000000,be176741,bd82f3ca,3c208c3e,3f800000",
+        "equipmentMatrix": "be2b0dcd,ba20ec4a,3f7c6725,00000000,be686e1d,3f792131,bd1b0959,00000000,bf759f87,be6ba384,be269b23,00000000,bf334d01,be8834dc,bdd4f97d,3f800000"
+      },
+      "439": {
+        "dev": 836,
+        "lensOrdinal": 4,
+        "armsMatrix": "be286760,b5fc3767,3f7c83aa,00000000,be654b3a,3f7950fe,bd18e908,00000000,bf75ebf3,be687567,be2401f1,00000000,bc0a3144,bcb269cc,3c9aebb3,3f800000",
+        "equipmentMatrix": "be283f88,ba2e093c,3f7c854e,00000000,be6499e9,3f795d27,bd15a039,00000000,bf75f7f6,be67a3f2,be2409e1,00000000,bf2e5cba,be881a5d,39ddad00,3f800000"
+      },
+      "440": {
+        "dev": 837,
+        "lensOrdinal": 4,
+        "armsMatrix": "be286760,b5fc3767,3f7c83aa,00000000,be654b3a,3f7950fe,bd18e908,00000000,bf75ebf3,be687567,be2401f1,00000000,bc09a3ff,bcb25498,3c9af087,3f800000",
+        "equipmentMatrix": "be283add,ba426c00,3f7c857f,00000000,be64863f,3f795e83,bd153e3e,00000000,bf75f94d,be678c86,be240ac2,00000000,bf2e5978,be8818a5,39db6b00,3f800000"
+      },
+      "441": {
+        "dev": 838,
+        "lensOrdinal": 4,
+        "armsMatrix": "be286760,b5fc3767,3f7c83aa,00000000,be654b3a,3f7950fe,bd18e908,00000000,bf75ebf3,be687567,be2401f1,00000000,bc092207,bcb24117,3c9af4f8,3f800000",
+        "equipmentMatrix": "be28432a,ba290f08,3f7c8527,00000000,be647d90,3f795ec5,bd15a45b,00000000,bf75f974,be678827,be240d5b,00000000,bf2e53e3,be8812ef,39e78600,3f800000"
+      },
+      "489": {
+        "dev": 886,
+        "lensOrdinal": 2,
+        "armsMatrix": "be1f41d2,bb12407c,3f7ce25f,00000000,be5f752a,3f79b1ce,bd03b32b,00000000,bf76a322,be61dbd7,be1bd54f,00000000,bcfae25e,bce180b4,bc221198,3f800000",
+        "equipmentMatrix": "be09989d,bedcf024,3f645c52,00000000,3d6db4e7,3f652d52,3ee23436,00000000,bf7d3e05,3de39942,bdc30eed,00000000,bf0ea804,be48dd29,3d921996,3f800000"
+      },
+      "490": {
+        "dev": 887,
+        "lensOrdinal": 2,
+        "armsMatrix": "be1ddae7,bb42f218,3f7cf050,00000000,be5ea708,3f79bfc9,bcfdd8d0,00000000,bf76bd33,be60e1aa,be1aa9bd,00000000,bcfad794,bce0b4ea,bc21121c,3f800000",
+        "equipmentMatrix": "be08ee9c,bedcc8fb,3f646c1d,00000000,3d71adf7,3f65321f,3ee20f77,00000000,bf7d3ffd,3de4bc48,bdc110e2,00000000,bf0ea00f,be49747e,3d931a78,3f800000"
+      },
+      "710": {
+        "dev": 1107,
+        "lensOrdinal": 4,
+        "armsMatrix": "3bbfba93,3bb4092c,3f7ffdde,00000000,bdc5c80e,3f7ecda1,3a2cab61,00000000,bf7ecd9c,bdc5c854,3a570258,00000000,38ad880a,bc364a9d,3ca1c70d,3f800000",
+        "equipmentMatrix": "3bd9aa05,bb2fd57e,3f7ffb4c,00000000,bdc4d48c,3f7ed100,3c1161a4,00000000,bf7ed039,bdc4efba,3a578718,00000000,bf30a031,be2acda2,3de53781,3f800000"
+      },
+      "712": {
+        "dev": 1109,
+        "lensOrdinal": 4,
+        "armsMatrix": "3bb77b23,3bab6b56,3f7ffe0e,00000000,bdc56c13,3f7eceaf,3ac7ad30,00000000,bf7ecec1,bdc56c10,b8b5bc53,00000000,39475eb6,bc43ab7d,3ca1f09f,3f800000",
+        "equipmentMatrix": "3bcc410b,bade3be5,3f7ffbc5,00000000,bdc47f6e,3f7ed215,3c0aea94,00000000,bf7ed15c,bdc49505,b8fb2382,00000000,bf309dc5,be2b30bc,3de410a9,3f800000"
+      },
+      "759": {
+        "dev": 1156,
+        "lensOrdinal": 2,
+        "armsMatrix": "bbf02035,bc33d3df,3f7ffa4d,00000000,bdc63fe9,3f7ecbbf,3b803634,00000000,bf7ecc0b,bdc63baa,bb089650,00000000,bce29fa0,bc809c70,bbc4763a,3f800000",
+        "equipmentMatrix": "bd5ed649,bedfa2cd,3f66b07c,00000000,3e6fabb0,3f5e6236,3edbd357,00000000,bf78813e,3e6f77b0,3d70f4d1,00000000,bf0db250,bdf7a3f3,3e1eec2c,3f800000"
+      },
+      "760": {
+        "dev": 1157,
+        "lensOrdinal": 2,
+        "armsMatrix": "bbe90c0b,bc31a009,3f7ffa7f,00000000,bdc61e1e,3f7ecc3a,3b67f4a9,00000000,bf7ecc80,bdc61b36,bad0d451,00000000,bce2f6fa,bc83b170,bbc27b41,3f800000",
+        "equipmentMatrix": "bd5e494a,bedf11d3,3f66dc69,00000000,3e6f5513,3f5e8b84,3edb1d48,00000000,bf7886dc,3e6f2cac,3d7053c4,00000000,bf0db3d0,bdfa7656,3e1f1806,3f800000"
+      },
+      "800": {
+        "dev": 1197,
+        "lensOrdinal": 4,
+        "armsMatrix": "3bde2cb6,3bd9ab11,3f7ffd14,00000000,bdc80177,3f7ec6b9,bad2f0fa,00000000,bf7ec648,bdc7fe17,3b49ea9c,00000000,39ae6799,bc3a6515,3c96bccd,3f800000",
+        "equipmentMatrix": "3c0fc069,bdd4e79f,3f7e7892,00000000,bc989183,3f7e91ca,3ddeb290,00000000,bf7ff327,bc9f87cb,3b393ac0,00000000,bf337a93,be13d414,3df439c1,3f800000"
+      },
+      "1769": {
+        "dev": 2166,
+        "lensOrdinal": 4,
+        "armsMatrix": "3f7ffd67,bbf33a24,3b9e6ca2,00000000,3bef448c,3f7edca9,3dc04e0e,00000000,bbc0750e,bdc03822,3f7edd8a,00000000,3ca28c92,bc540893,3ab1256a,3f800000",
+        "equipmentMatrix": "3f7ffd92,bbe74850,3b9f905e,00000000,3be2da47,3f7ecf64,3dc4b4cb,00000000,bbc0f5f6,bdc49fca,3f7ed015,00000000,3ddc3db6,be2a3602,3f30f574,3f800000"
+      },
+      "1775": {
+        "dev": 2172,
+        "lensOrdinal": 4,
+        "armsMatrix": "3f7ffc88,bc09de14,3bc02959,00000000,3ba9814c,3f7ec8ae,3dc71858,00000000,bb84699f,bdc70db0,3f7ec927,00000000,3ca2a143,bc6461cb,3ab7e7e5,3f800000",
+        "equipmentMatrix": "3f7ffccf,bbf5e173,3bc31a7d,00000000,3b8b477a,3f7ebe17,3dca978e,00000000,bb84ada5,bdca8fbb,3f7ebe15,00000000,3ddf5994,be2d9dd2,3f30e21c,3f800000"
+      },
+      "2125": {
+        "dev": 2522,
+        "lensOrdinal": 2,
+        "armsMatrix": "3f79b230,3e479599,3dd364b4,00000000,bdba393d,3f4d874a,bf16d68f,00000000,be516775,3f106255,3f4cd03d,00000000,bcf2c8ca,bebfb1c6,3db956f5,3f800000",
+        "equipmentMatrix": "3f79ddfe,3e414fe1,3ddc85fc,00000000,bdadc4a0,3f4ed811,bf154976,00000000,be50d06c,3f0f0851,3f4dcc10,00000000,bd9a22f9,bd0785a1,3f368968,3f800000"
+      },
+      "2500": {
+        "dev": 2897,
+        "lensOrdinal": 4,
+        "armsMatrix": "3f7ffffb,b8057126,ba2f8bbf,00000000,38ac3a74,3f7f461b,3d9a235e,00000000,3a2e6b93,bd9a2364,3f7f4616,00000000,3ca3c234,bcc47f92,bc651fd4,3f800000",
+        "equipmentMatrix": "3f7fffa6,bb4b48fe,ba6b760a,00000000,3b4f0cba,3f7f4fbc,3d95f4a9,00000000,3a2f4a0e,bd95f5f3,3f7f5008,00000000,3de6958e,be276712,3f2e702e,3f800000"
+      }
+    }
+  },
+  "stockR4Files": {
+    "80": {
+      "gbuffer": "04a80296aab50f16a3686fd3f7abc0857300223ffc63a2c4b1f0589cd6b07ad0",
+      "pre_present": "a1b261898d206a36abae26afaaa3e453ff6004843ea42c1c57e694529370a56c"
+    },
+    "250": {
+      "gbuffer": "154c32a90bcf3ab900ebd8fdc7927c7d287e1e0f2a94ef0ace1ae76ba12d8cc6",
+      "pre_present": "0b980b0e21c6dcf013f7caf8ed8ef9c61d68f58f9dd316e76762867c0eb8128b"
+    },
+    "251": {
+      "gbuffer": "a697b16554af11ab549e7119ab1f33fb4a7959f6c3e84d0eae23e188709ca025",
+      "pre_present": "f317a508fe04182feff6b4f6606ab8182a9e4b97bfc2f2642711f24a9a6309f2"
+    },
+    "800": {
+      "gbuffer": "62e0c96e81cac150baa1ae5beef3c743e2e3359349737e6ea4ceab70c66e36fd",
+      "pre_present": "c321a72d1fdd9cb5d219b52f5fc50c9e85deefd005de3e7a4fdefcbc0589eda6"
+    },
+    "1775": {
+      "gbuffer": "cb14d85f1ce36585e48cae061669976ba2a97b859be79d35c4ad92c53aba8f2a",
+      "pre_present": "f7dd9d7aece78140a01845b3b56edcc85586f0f50895225c6874333da95ac755"
+    }
+  },
+  "movingR4Files": {
+    "80": {
+      "gbuffer": "cb841eb2605e598e758fa75f2341e9d5b709296ba50ab539eb9064c5a21fd5c9",
+      "pre_present": "8950cf5bfec15966fb6e55ec4651a90a53cfc77cc2e2f3f293c51e2bca4f3e2e"
+    },
+    "250": {
+      "gbuffer": "154c32a90bcf3ab900ebd8fdc7927c7d287e1e0f2a94ef0ace1ae76ba12d8cc6",
+      "pre_present": "0b980b0e21c6dcf013f7caf8ed8ef9c61d68f58f9dd316e76762867c0eb8128b"
+    },
+    "251": {
+      "gbuffer": "a697b16554af11ab549e7119ab1f33fb4a7959f6c3e84d0eae23e188709ca025",
+      "pre_present": "f317a508fe04182feff6b4f6606ab8182a9e4b97bfc2f2642711f24a9a6309f2"
+    },
+    "439": {
+      "gbuffer": "d7043f162274afc7455b879432250dd0f63d88dc4b0a67139aed87f20b28f67e",
+      "pre_present": "1432723148d661ffaf0b1681675cf210b0edc098aae6ee493ee2523c13acd6b5"
+    },
+    "440": {
+      "gbuffer": "9ebfe596cea36764e113eb7ead341b9a0a0f59dbe67a8cf9a87141a3a8b73ee9",
+      "pre_present": "16930bd78582ef61ab934d1de8eb89d7dbc2428adede54398a9beced1ef70580"
+    },
+    "441": {
+      "gbuffer": "06d69c59f9a4779b9f5c984e563ce96f15427605dc7a3e9edcc66280b0ab401a",
+      "pre_present": "8f99a4ba6473cf3e24d75714c0d780c90290492b94876ebf1ef43bd33c1d7a8d"
+    },
+    "489": {
+      "gbuffer": "17ea75e6e2b76afbe128be7df1577295a9109483e621041575c9413046049034",
+      "pre_present": "a0b74ee0b424c1287a73f46f4c175e0d999d4c6fa35c3b2cb687a3324ffa15d4"
+    },
+    "490": {
+      "gbuffer": "bfff086a1f13c4ca606e50dd20dbd04e2bee48eb44ea95b36bc410f9b5a04efc",
+      "pre_present": "c30efb3fcf82425ee563705d0df0452b31ad4f16963acc0056be8326a3086f2b"
+    },
+    "710": {
+      "gbuffer": "85274cfb60998fc23197895b2285a1fe8630913d0dc1d6c0e337aa0e3d44e6fa",
+      "pre_present": "d252f5cb51234edc05adaecb0b9a63cf05f6c8dd0011bae4524dfa57770ed7ba"
+    },
+    "712": {
+      "gbuffer": "944a2b6a5ee217578cbf86d51ae30edfda73d5d558952cde4822960759995f11",
+      "pre_present": "8ff272a1a9e48c2637f19854a8692818cfe07a5bbb7e946e92712de6e26c8ef5"
+    },
+    "759": {
+      "gbuffer": "05d32cd2377d1a40582227116b6298d41e0b446feb5641079ee679e13b19fe87",
+      "pre_present": "32e146aed1e2e12d8205a8814ac971184db84dfb626ec87c42d89aeeccbf3c9b"
+    },
+    "760": {
+      "gbuffer": "2aca4cbe752d860d726cda897f96687ef12bf464816fe54eb3e48d1510922d12",
+      "pre_present": "3611448d4b037f65a3512caa2ac573e7e880b0e9c1ef7f944948c8ae7d4a4614"
+    },
+    "800": {
+      "gbuffer": "2fe8c05e498daa2563b26a525ab5b1a201cd6706a2cce648ee1a3872c3c7d2f1",
+      "pre_present": "e5918e8c772f01e4cdb8863fbba82675d3ada404ff3b1055e59204822b4c6024"
+    },
+    "1769": {
+      "gbuffer": "95ddde76d7c3b9b9340c918b8a518bc6656207ed7b0911fdf1c3a42427ec3310",
+      "pre_present": "ceeeab0ec66337b588a2679bb1c7bb8fdcf9badfe8d8d5793a0697033f3327ab"
+    },
+    "2125": {
+      "gbuffer": "834d2ad448df39e4d7a5daeb49b6240f813601e828b1f80ec919b3371e6b3580",
+      "pre_present": "72b22ce5db18a8e9dc6085bd77b900f660e84c567038528bad6c67e096a524be"
+    },
+    "2500": {
+      "gbuffer": "4440a83e437a65993b64327a0c725b7ae7503351f0f111d675a769e7e66dcdba",
+      "pre_present": "b5733c45721fa8d40cd6764e109187124496495f1a14835c017e7e48fea6ca97"
+    }
+  }
+}

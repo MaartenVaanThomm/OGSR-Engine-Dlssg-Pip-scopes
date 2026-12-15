@@ -37,3 +37,13 @@ DeepSeek V4.1 Flash Free (OpenCode) instrumented the native graph before commit.
 | 1775 | Main | 4 | 1 | 0 | 9 | 10 | 3 |
 
 Wallmarks precede lighting. The 34 observed items comprise 27 full meshes and seven progressive meshes. All use the same source-alpha blend, RGB write mask and depth test with writes off. Five stage-zero images already exist in the level texture catalog. Sorted transparency contains 40 particle entries as well as model and sight surfaces. The 25 emissive items are replayed twice on the reference path. These counts describe the source workload. They do not prove native draw coverage or HDR output.
+
+### First-person geometry before native filtering
+
+MAI Code 2 (GitHub Copilot) instrumented the opaque HUD traversal in a private build. The [first-person input record](evidence/2026-12-15-n7-first-person-inputs.json) identifies the stock Cordon route and the [moving hands route](../../tools/renderer_research/level_action/cordon-hands.imr). Both use the same save. The observer visits the stock draw before dispatch and the native entry before acceptance. Only the native mode registers arm slots.
+
+The repeated comparison at plays 80, 250 and 251 matched all 30 entries after excluding the arm slot and its lifetime. The order, mesh ranges, shader and texture selections and all 16 transform words agreed. The native prefix also reproduced the M3 route and all 128 sampled files. The stock run had seven later TAA or display differences at play 80 against the earlier receiver run. The matching main-view depth and pre-present captures are retained privately, with hashes for five stock and 16 moving frames.
+
+Every observed main list contained ten opaque entries. Four arm meshes used the two registered slots. Five equipment meshes used a separate parent, including two rigid and three single-weight skinned meshes. All five had CPU vertex and index replicas and the same high-quality HUD material family. They occupied ordinals 5 through 9. The remaining entry was the lens surface, whose ordinal changed with the view. Neither the order nor a particular model hash is an ownership test.
+
+The baseline accepted only the arm slots. The missing body meshes were already present when the native graph was visited. Proving a fix still requires native pixels, movement and depth relative to the hands. The lens composite remains in N8.
