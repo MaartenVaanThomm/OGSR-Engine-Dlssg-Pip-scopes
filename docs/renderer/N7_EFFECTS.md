@@ -271,3 +271,9 @@ With the captured previous scale, all 327,680 legacy RGBA pixels per run agreed 
 Let L be the mean of the captured 8 × 8 RGBA values. The one-step prediction uses `lerp(previous, A / (B * pow(L, 2.2) + C), D)`. The observer reconstructed A, B and C from the active settings and read the updated adaptation weight D. The maximum absolute error was below 0.00000111. Each calculation starts from the measured input to that stage. Exposure drift over an entire native replay remains untested.
 
 The two 16-tap blur passes read full-resolution FP16 postprocess colour and then half-resolution RGBA8. Both write 1280 × 720 RGBA8. Using display-pixel spacing for both passes predicted RGB within one code at all 9,216,000 output pixels across the five plays. At play 80, doubling the offsets put 713,385 first-pass and 536,667 second-pass pixels outside that bound. The repeat changed the postprocess and blur planes only at play 80. Recomputing both passes there kept the one-code bound.
+
+### Sprite receipt checks
+
+The [sprite checker](../../tools/renderer_research/level_lighting/SPRITES.md) passed 61 synthetic tests and [six recorded profiles](evidence/2026-12-15-n7-sprite-check.json). The full producer run logged 119 draws. The first draw implementation issued 107. The distortion build issued all 119 across 8,224 quads. Asking the two-phase checker to read the three-phase receipts failed on record count.
+
+At play 80, the first two main-view additive draws shared the same blend, image and quad count. Swapping their vertex hashes in both the log and the matching binary receipt failed the independent reference check. Duplicating the second hash in both files also failed. Restoring those bytes passed. These checks permit complete additive groups to move while preserving the ordered contents and multiplicity of each group. They leave the pixel differences from group order visible in the separate image comparison.
