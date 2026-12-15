@@ -16,6 +16,7 @@
 #include "../xrRender/r__dsgraph_structure.h"
 #include "../xrRenderDX10/dx10StateUtils.h"
 #include "level_live_bridge.h"
+#include "level_interactive.h"
 #include "level_model_images.h"
 
 void ParticleRenderStream(PS::CParticleEffect& effect, PAPI::Particle* particles,
@@ -187,7 +188,14 @@ inline void considerParticle(
         return;
     if (effect->GetHudMode())
     {
-        failRow("particle_hud_unsupported");
+        // Preview fix by GPT-6.3 Astra (Codex). HUD sprites need a
+        // different projection. Leave the effect running, omit only this
+        // draw and let visitOrdinal advance past its original list slot.
+        if (level_interactive::enabled())
+            Msg("N7PARTSKIP %u hud phase=%u ordinal=%u count=%u", Device.dwFrame,
+                static_cast<uint32_t>(phase), ordinal, count);
+        else
+            failRow("particle_hud_unsupported");
         return;
     }
     if (effect->m_Def->m_Flags.is(PS::CPEDef::dfCulling))
