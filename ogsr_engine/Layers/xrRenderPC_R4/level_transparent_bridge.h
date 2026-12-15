@@ -20,10 +20,14 @@
 // the true back-to-front order) with calcLOD and distance2 both taken from
 // the real tree key (never item.ssa); mapDistort is walked pass then item
 // order with calcLOD(item.ssa) and distance2 exactly 0. Every visited entry
-// consumes one list ordinal, including skipped particles and reserved scope;
-// only MT_PARTICLE_EFFECT visuals and exact classified Scope in the
-// distortion list (reserved for N8) are skipped, everything else unknown
-// fails closed. The walks mirror level_particle_bridge.h as bounded local
+// consumes one list ordinal, including skipped particles, reserved scope and
+// proven-zero PDA screens; only MT_PARTICLE_EFFECT visuals and exact
+// classified Scope in the distortion list (reserved for N8) are skipped,
+// and the exact models_pda_screen pair is skipped only with a proven
+// zero-alpha, zero depth/stencil-write proof (one LEVELZPDA row per skip,
+// see level_pda_visibility.h); everything else unknown fails closed. PDA is
+// never Scope and never a draw. The walks mirror
+// level_particle_bridge.h as bounded local
 // iterative passes (a local LIFO stack, no recursion, no global or static
 // mutable scratch beyond the shared identity caches) and are guarded by a
 // catch-all that poisons instead of propagating. Visits are bounded by
@@ -83,10 +87,12 @@
 #include <utility>
 #include <vector>
 
+#include "../../Include/level_pda_visibility.h"
 #include "../../Include/level_transparent.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../xrRender/LightTrack.h"
 #include "../xrRender/r__dsgraph_structure.h"
+#include "../xrRenderDX10/dx10StateUtils.h"
 #include "level_gloss_loader.h"
 #include "level_lighting_bridge.h"
 #include "level_live_bridge.h"
@@ -287,6 +293,136 @@ inline bool normalsFor(const std::shared_ptr<const level_shadow_model::Mesh>& me
     normalState().normals.emplace(NormalKey{mesh}, std::move(entry));
     normalState().bytes += bytes;
     out = built;
+    return true;
+}
+
+inline std::uint32_t pdaFloatBits(float v) noexcept
+{
+    std::uint32_t w = 0;
+    std::memcpy(&w, &v, sizeof(w));
+    return w;
+}
+
+inline level_pda_visibility::BlendArg pdaBlendArg(D3D_BLEND v) noexcept
+{
+    switch (v)
+    {
+    case D3D_BLEND_ZERO: return level_pda_visibility::BlendArg::kZero;
+    case D3D_BLEND_ONE: return level_pda_visibility::BlendArg::kOne;
+    case D3D_BLEND_SRC_ALPHA: return level_pda_visibility::BlendArg::kSrcAlpha;
+    case D3D_BLEND_INV_SRC_ALPHA: return level_pda_visibility::BlendArg::kInvSrcAlpha;
+    default: break;
+    }
+    return level_pda_visibility::BlendArg::kOther;
+}
+
+inline level_pda_visibility::BlendOp pdaBlendOp(D3D_BLEND_OP v) noexcept
+{
+    return (v == D3D_BLEND_OP_ADD) ? level_pda_visibility::BlendOp::kAdd
+                                   : level_pda_visibility::BlendOp::kOther;
+}
+
+// True when the live stencil words can mutate the target: enabled with a
+// nonzero write mask and any fail/depth-fail/pass op other than KEEP.
+inline bool pdaStencilMutates(const D3D_DEPTH_STENCIL_DESC& d) noexcept
+{
+    if (!d.StencilEnable || d.StencilWriteMask == 0)
+        return false;
+    return d.FrontFace.StencilFailOp != D3D_STENCIL_OP_KEEP ||
+        d.FrontFace.StencilDepthFailOp != D3D_STENCIL_OP_KEEP ||
+        d.FrontFace.StencilPassOp != D3D_STENCIL_OP_KEEP ||
+        d.BackFace.StencilFailOp != D3D_STENCIL_OP_KEEP ||
+        d.BackFace.StencilDepthFailOp != D3D_STENCIL_OP_KEEP ||
+        d.BackFace.StencilPassOp != D3D_STENCIL_OP_KEEP;
+}
+
+// Proven-zero PDA screen skip shared by both walks. Returns true when vs/ps
+// is the PDA pair and the draw was handled: a LEVELZPDA row on proof (the
+// ordinal stays consumed, nothing joins the stream), or one bounded
+// LEVELTRANSREJECT row with the live words, list and pass state fields plus
+// the run poison when the screen is active or any permutation is wrong.
+// Returns false for any other pair so the caller keeps the classify path.
+// PDA is never Scope and never a model draw.
+inline bool trySkipPda(const SPass* pass, dxRender_Visual* visual, const char* vsn,
+    const char* psn, std::uint32_t influences, std::uint32_t objectId, std::uint32_t ordinal,
+    std::uint32_t dev, std::uint32_t play, bool pip, std::uint32_t phase,
+    const char* list)
+{
+    using namespace level_pda_visibility;
+    if (!isPdaPair(vsn != nullptr ? std::string_view(vsn) : std::string_view{},
+            psn != nullptr ? std::string_view(psn) : std::string_view{}))
+        return false;
+    // Explicit rigid proof: a zero influence count alone is not enough
+    // because influenceOf yields 0 for ANY non-skeleton visual. Only an
+    // MT_SKELETON_GEOMDEF_ST/PM visual with rigidSingle() set counts;
+    // anything else keeps false and records the diagnostic below.
+    Skeleton skeleton = Skeleton::kOther;
+    if (visual != nullptr)
+    {
+        const std::uint32_t type = static_cast<std::uint32_t>(visual->Type);
+        if (type == static_cast<std::uint32_t>(MT_SKELETON_GEOMDEF_PM) ||
+            type == static_cast<std::uint32_t>(MT_SKELETON_GEOMDEF_ST))
+        {
+            const CSkeletonX* sk = dynamic_cast<const CSkeletonX*>(visual);
+            if (sk != nullptr && sk->rigidSingle())
+                skeleton = Skeleton::kRigidSingle;
+        }
+    }
+    const Fvector& pda = shader_exports.get_pda_params();
+    const float vision = shader_exports.get_pda_screen_vision();
+    const Params params{pda.x, pda.y, pda.z, vision, ps_ssfx_hud_drops_1.y};
+    D3D_BLEND_DESC blend{};
+    D3D_DEPTH_STENCIL_DESC depth{};
+    dx10StateUtils::ResetDescription(blend);
+    dx10StateUtils::ResetDescription(depth);
+    const bool stateMissing = (pass == nullptr || pass->state._get() == nullptr);
+    if (!stateMissing)
+    {
+        pass->state->state_code.UpdateDesc(blend);
+        pass->state->state_code.UpdateDesc(depth);
+    }
+    const auto& rt = blend.RenderTarget[0];
+    const BlendProof proof{
+        rt.BlendEnable != 0,
+        pdaBlendArg(rt.SrcBlend),
+        pdaBlendArg(rt.DestBlend),
+        pdaBlendOp(rt.BlendOp),
+        pdaBlendArg(rt.SrcBlendAlpha),
+        pdaBlendArg(rt.DestBlendAlpha),
+        pdaBlendOp(rt.BlendOpAlpha),
+        blend.AlphaToCoverageEnable != 0,
+        static_cast<std::uint8_t>(rt.RenderTargetWriteMask),
+    };
+    const DepthProof depthProof{
+        depth.DepthWriteMask == D3D_DEPTH_WRITE_MASK_ZERO,
+        pdaStencilMutates(depth),
+    };
+    Reason reason = Reason::kNotPdaPair;
+    if (!stateMissing &&
+        provenZero(std::string_view(vsn), std::string_view(psn), skeleton, influences, false,
+            params, proof, depthProof, reason))
+    {
+        Msg("LEVELZPDA %u %u %s %u %u %08x %08x %08x %08x %08x", dev, play,
+            pip ? "pip" : "main", phase, ordinal, pdaFloatBits(params.pdaX),
+            pdaFloatBits(params.pdaY), pdaFloatBits(params.vision),
+            pdaFloatBits(params.pdaZ), pdaFloatBits(params.dropsY));
+        return true;
+    }
+    if (stateMissing)
+        reason = Reason::kRgbBlend;
+    Msg("LEVELTRANSREJECT %u %u %s %.64s %.64s %u pda_%s %s x=%08x y=%08x v=%08x w=%08x dy=%08x b=%u,%u,%u,%u,%u,%u m=%02x d=%u,%u,%u s=%u",
+        dev, play, pip ? "pip" : "main", vsn != nullptr ? vsn : "null",
+        psn != nullptr ? psn : "null", objectId,
+        stateMissing ? "state_missing" : reasonName(reason), list != nullptr ? list : "unknown",
+        pdaFloatBits(params.pdaX), pdaFloatBits(params.pdaY), pdaFloatBits(params.vision),
+        pdaFloatBits(params.pdaZ), pdaFloatBits(params.dropsY),
+        static_cast<unsigned>(proof.src), static_cast<unsigned>(proof.dst),
+        static_cast<unsigned>(proof.op), static_cast<unsigned>(proof.srcAlpha),
+        static_cast<unsigned>(proof.dstAlpha), static_cast<unsigned>(proof.opAlpha),
+        static_cast<unsigned>(proof.writeMask), depth.DepthEnable ? 1u : 0u,
+        static_cast<unsigned>(depth.DepthFunc), depth.DepthWriteMask == D3D_DEPTH_WRITE_MASK_ZERO ? 0u : 1u,
+        depthProof.stencilMutates ? 1u : 0u);
+    level_live_bridge::fail("transparent_harvest_failed");
     return true;
 }
 
@@ -546,6 +682,13 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     uint32_t influences = 0;
     if (!detail::influenceOf(item.pVisual, vsn, psn, influences, reject))
         return;
+    // Proven-zero PDA screen: skipped with a LEVELZPDA row (ordinal stays
+    // consumed), never classified, never equated with Scope; an active
+    // screen or wrong permutation fails here with the live diagnostic.
+    if (detail::trySkipPda(pass, item.pVisual, vsn, psn, influences,
+            level_shadow_bridge::detail::shadowObjectId(item.pObject), ordinal, dev, play,
+            pip, 2u, "sorted"))
+        return;
     level_transparent::Family family{};
     if (!level_transparent::classify(vsn, psn, influences, family))
     {
@@ -627,6 +770,13 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
     }
     uint32_t influences = 0;
     if (!detail::influenceOf(item.pVisual, vsn, psn, influences, reject))
+        return;
+    // Proven-zero PDA screen: skipped with a LEVELZPDA row (ordinal stays
+    // consumed), never classified, never equated with Scope; an active
+    // screen or wrong permutation fails here with the live diagnostic.
+    if (detail::trySkipPda(pass, item.pVisual, vsn, psn, influences,
+            level_shadow_bridge::detail::shadowObjectId(item.pObject), ordinal, dev, play,
+            pip, 3u, "distort"))
         return;
     level_transparent::Family family{};
     if (!level_transparent::classify(vsn, psn, influences, family))
