@@ -420,3 +420,13 @@ The [deferred draw ledger](evidence/2026-12-15-n7-local-ledger.json) splits the 
 All six R4 runs agreed. The 94 graphs match the 90 shadowed point faces and four spots in the [independent light inventory](N7_LIGHTING.md). The spot accumulation scope counts 282 draws. Each of the 94 lights used two stencil mask draws and a shaded volume draw. The scope name alone would overstate volumetric work. The separate 47 unshadowed points account for 141 more calls.
 
 At `e80290fa8` native direct lighting evaluated candidate lights but did not yet sample local shadows or projected light textures. The 6,805 static and 764 animated calls in the table are additional to the sun traversal. The earlier CPU direct-light check cannot verify their contribution.
+
+### R4 local-light depth and projection reference
+
+The [local-light reference](evidence/2026-12-15-n7-local-reference.json) records the light identity, world transform, receiver matrices, shader, texture stages and D24 rectangle for each shaded volume. Muse Spark 1.3 instrumented the private R4 build after the shaded draw in [accum_spot](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_accum_spot.cpp). The observer copied the actual atlas slice on the immediate context. The R4 startup record and the fenced label witness agreed. The dry replay completed 1,911 frames.
+
+Of 268 shadow candidates, 94 reached the shaded draw. All 94 matched the light identity and call order in both earlier input captures. Each of the six views with local shadows used nine 3072 × 3072 atlas slices. The 54 snapshots held 94 disjoint 1024 × 1024 rectangles, with 80,327,542 written depth samples. Every rectangle contained geometry. All depth codes outside those rectangles were clear. Play 1775 had no shadowed light draws.
+
+The 90 point-light faces used the shadow map, position and albedo. The four spots also projected `lights\lights_spot01`. The receiver uses a one-texel inset on each side and a half-texel offset. The projected texture uses the full extent with the same half-texel offset. Reconstructing both matrices from the light transform, inverse camera view, depth scale and bias gave a maximum absolute element error of 0.00003612. These measurements are comparison data only.
+
+Across five independent R4 controls, all 78 common attachments matched after play 80. The first sampled view differed on 7 to 14 attachments depending on the control, with zero or six differing depth codes. Both unavailable PiP velocity attachments were reported explicitly. This comparison checks the observer against the existing run variation. It does not establish native shadow coverage.
