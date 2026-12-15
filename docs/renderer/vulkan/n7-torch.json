@@ -1,0 +1,1193 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "implementation": "d98353e3b",
+  "scope": "Dry main view, ordered input comparison and ordinary R4 image differences",
+  "parity_claimed": false,
+  "route": "torch",
+  "plays": 2551,
+  "exe": "7b0e8cbcce37f84c4357235a7a31852a6ee34da12711def8bdb640f93947b28e",
+  "dll": "be9f3c992a1baa40857ea7d8938756e4e5f9c5ea13d702816d04671c296cf14e",
+  "fixture": "90a97de7300e906f45ee9556bdc6a660dd312432887e0eb91af8b062fc2d8466",
+  "route_sha256": "f5d03720b1527215d4608b8a28e38a45d7cf40123f1d779779b80db789fe9ed5",
+  "log_sha256": "398ad7453a45911bda4c774b580f8ec9b5a1fd8c969118c8e33b17d8b0ede88f",
+  "r4_log_sha256": "d2ccf822ab2672b3fdd6cac242ef08d354e61d862628675faf8a892fc60257ee",
+  "exit_codes": [
+    0,
+    0
+  ],
+  "restored": true,
+  "teardown": {
+    "begun": 2947,
+    "presented": 2947,
+    "minimize": 0,
+    "notReady": 0,
+    "resizeExtent": 0,
+    "resizeRequested": 0,
+    "acquireOutOfDate": 0,
+    "presentOutOfDate": 0,
+    "swapchainsCreated": 1,
+    "swapchainsDestroyed": 1,
+    "validationErrors": 0,
+    "validationWarnings": 0
+  },
+  "frames": [
+    80,
+    250,
+    251,
+    439,
+    440,
+    441,
+    489,
+    490,
+    710,
+    712,
+    759,
+    760,
+    800,
+    1769,
+    2125,
+    2500
+  ],
+  "world": 2919,
+  "deferred": 2918,
+  "boot_serial": 28,
+  "preplay": 367,
+  "weather_uploads": 5,
+  "matched_markers": 43459,
+  "matched_sha256": "28ea1bfc002d34dbcad64b9b687fbd34e80d7a3ecbe3497e2bcf56dcbc0ce577",
+  "markers": {
+    "LEVELWEATHER": 16,
+    "LEVELENV": 16,
+    "LEVELBRDF": 16,
+    "LEVELMODEL": 1814,
+    "LEVELMODELCUT": 118,
+    "LEVELMODELPN": 224
+  },
+  "raw_files": 224,
+  "matching_receipts": 80,
+  "raw_sha256": "f2ee7ad0f273886b8eb6af140885c15d76b37806df90b43f9993cbf3532d13e7",
+  "torch_on_plays": 270,
+  "materials": {
+    "sampled_views": 16,
+    "static_pixels": 54023978,
+    "distinct_nibbles": [
+      2,
+      3,
+      5,
+      7,
+      8,
+      14,
+      20,
+      22
+    ]
+  },
+  "direct": {
+    "views": 16,
+    "positions": 917916,
+    "foreground_pixels": 917916,
+    "over_001": 0,
+    "over_01": 0,
+    "max_abs_diff": 0.000455
+  },
+  "planes": {
+    "sky": 2569096,
+    "cloud_changed": 19218413,
+    "conversion_max": 0.0009668885233189428,
+    "conversion_seen": true,
+    "sky_rgb_max": 1.3525390625,
+    "weather_rgb_max": 1.2890625,
+    "weather_finite_seen": true,
+    "foreground": 56413304,
+    "background": 2569096,
+    "changed_rgb": 58945033,
+    "accum_nonzero": 35431421,
+    "transfer_max": 1
+  },
+  "environment": {
+    "checked": 857342,
+    "excluded_seams": 60574,
+    "above_001": 0,
+    "swapped_above_001": 575448,
+    "max_error": 0.0002610145789379015
+  },
+  "sky": {
+    "above_one": 377742,
+    "clipped_rejections": 377742
+  },
+  "sky_peak": {
+    "play": 800,
+    "above_one": 46415,
+    "peak": 1.736328125,
+    "display_max_error": 1,
+    "clipped_rejections": 46415,
+    "abs_over_001": 0,
+    "anchor": {
+      "x": 1870,
+      "y": 31,
+      "sky": [
+        1.3505859375,
+        1.208984375,
+        1.0361328125,
+        0.0
+      ],
+      "weather": [
+        1.28515625,
+        1.150390625,
+        0.98681640625,
+        0.0499267578125
+      ],
+      "predicted": [
+        1.7366130161859614,
+        1.3610050428916727,
+        0.9712253170026371
+      ],
+      "scene": [
+        1.736328125,
+        1.3603515625,
+        0.97119140625
+      ],
+      "display": [
+        255,
+        255,
+        252
+      ],
+      "predicted_display": [
+        255,
+        255,
+        252
+      ],
+      "clipped_display": [
+        255,
+        255,
+        252
+      ],
+      "clipped_rejected": true
+    }
+  },
+  "foreground_peak": 0.82373046875,
+  "foreground_highlights": 0,
+  "ordinary_r4": {
+    "reference_fg": 56326725,
+    "comparison_fg": 56413304,
+    "only_reference": 659657,
+    "only_comparison": 746236,
+    "depth_matched": 31838539
+  },
+  "weighted_errors": {
+    "static": {
+      "pixels": 30400305,
+      "material_diff": 95439,
+      "normal": 0.0038942172614763763,
+      "hemi_codes": 0.6387717820594234,
+      "albedo_codes": 1.7987491024624038,
+      "gloss_codes": 0.16835294909047788,
+      "scene": 0.05724687913770145
+    },
+    "rigid": {
+      "pixels": 90,
+      "material_diff": 4,
+      "normal": 0.07820305437050451,
+      "hemi_codes": 2.2222222222222223,
+      "albedo_codes": 4.759259259259259,
+      "gloss_codes": 0.0,
+      "scene": 0.08262737008479115
+    },
+    "skin": {
+      "pixels": 57079,
+      "material_diff": 147,
+      "normal": 0.006568908558280369,
+      "hemi_codes": 0.5282678393104294,
+      "albedo_codes": 0.288699288121142,
+      "gloss_codes": 0.12016678638378388,
+      "scene": 0.042625808076586245
+    },
+    "hands": {
+      "pixels": 1381065,
+      "material_diff": 2995,
+      "normal": 0.0018035857886071613,
+      "hemi_codes": 2.017884748364487,
+      "albedo_codes": 0.32675000814588745,
+      "gloss_codes": 0.1405053346511569,
+      "scene": 0.061295164259021276
+    },
+    "all": {
+      "pixels": 31838539,
+      "material_diff": 98585,
+      "normal": 0.0038085367767277498,
+      "hemi_codes": 0.6984001370163373,
+      "albedo_codes": 1.7321991858148178,
+      "gloss_codes": 0.16705813668146016,
+      "scene": 0.05739634180683218
+    }
+  },
+  "views": [
+    {
+      "play": 80,
+      "raw_sha256": "983f83908beb7906bc805187b043fb9e62b7b50a35d49612641455bc927f9efa",
+      "local": {
+        "play": 80,
+        "count": 70,
+        "positions": 58601,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.00023280216007182108,
+          "mean": 4.213562624878786e-06
+        },
+        "without_local": {
+          "wrong": 18,
+          "peak": 0.05980603438638343,
+          "mean": 9.323675743714491e-06
+        },
+        "without_sun": {
+          "wrong": 31836,
+          "peak": 0.4326171875,
+          "mean": 0.011877235049019592
+        },
+        "controls": {
+          "omni_face": {
+            "count": 54,
+            "error": {
+              "wrong": 18,
+              "peak": 0.05980603438638343,
+              "mean": 9.321508751067232e-06
+            },
+            "contribution": 0.05998487860682765
+          }
+        }
+      },
+      "environment": {
+        "play": 80,
+        "checked": 55206,
+        "excluded_seams": 3395,
+        "mean": 1.349672565279478e-05,
+        "max": 0.00022463496669861138,
+        "p99": 7.501123194925778e-05,
+        "above_001": 0,
+        "swapped_above_001": 46833,
+        "swapped_mean": 0.0066315863714605135
+      },
+      "sky_above_one": 22300,
+      "sky_peak": 1.4404296875,
+      "weather": {
+        "sky_pixels": 146421,
+        "cloud_changed_rgb_pixels": 1053351,
+        "conversion_max_abs_error": 0.000967,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.350586,
+        "weather_rgb_max": 1.180664
+      },
+      "depth_matched": 1697952,
+      "foreground": 3539979,
+      "r4_foreground": 3513450
+    },
+    {
+      "play": 250,
+      "raw_sha256": "247ec829a5eba0a2f3b5f3cebe05ea0f0cea85800965a541c93a154ed8653917",
+      "local": {
+        "play": 250,
+        "count": 70,
+        "positions": 55463,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.0002343319682483469,
+          "mean": 3.596106407828374e-06
+        },
+        "without_local": {
+          "wrong": 24,
+          "peak": 0.0898489200641728,
+          "mean": 8.850967709086807e-06
+        },
+        "without_sun": {
+          "wrong": 28061,
+          "peak": 0.328857421875,
+          "mean": 0.010079980715202188
+        },
+        "controls": {
+          "omni_face": {
+            "count": 54,
+            "error": {
+              "wrong": 24,
+              "peak": 0.0898489200641728,
+              "mean": 8.847637840714642e-06
+            },
+            "contribution": 0.09008076432281041
+          }
+        }
+      },
+      "environment": {
+        "play": 250,
+        "checked": 52272,
+        "excluded_seams": 3191,
+        "mean": 1.2839081926257033e-05,
+        "max": 0.00023949594861416568,
+        "p99": 7.220835375710537e-05,
+        "above_001": 0,
+        "swapped_above_001": 44010,
+        "swapped_mean": 0.006694646976695859
+      },
+      "sky_above_one": 21280,
+      "sky_peak": 1.380859375,
+      "weather": {
+        "sky_pixels": 146259,
+        "cloud_changed_rgb_pixels": 1052588,
+        "conversion_max_abs_error": 0.000967,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.349609,
+        "weather_rgb_max": 1.158203
+      },
+      "depth_matched": 1211146,
+      "foreground": 3540141,
+      "r4_foreground": 3658551
+    },
+    {
+      "play": 251,
+      "raw_sha256": "6028009bdee9cd3aa955dfe60b4675bf145302e8f6c0d5e0a0b77a3d737bd8fc",
+      "local": {
+        "play": 251,
+        "count": 70,
+        "positions": 55462,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.0002071797806087461,
+          "mean": 3.598934258786007e-06
+        },
+        "without_local": {
+          "wrong": 18,
+          "peak": 0.08352215887897277,
+          "mean": 8.075196771295424e-06
+        },
+        "without_sun": {
+          "wrong": 28228,
+          "peak": 0.427001953125,
+          "mean": 0.010086252713742642
+        },
+        "controls": {
+          "omni_face": {
+            "count": 54,
+            "error": {
+              "wrong": 18,
+              "peak": 0.08352215887897277,
+              "mean": 8.07225469074465e-06
+            },
+            "contribution": 0.08363816056403121
+          }
+        }
+      },
+      "environment": {
+        "play": 251,
+        "checked": 52209,
+        "excluded_seams": 3253,
+        "mean": 1.2831541911292004e-05,
+        "max": 0.00022585915166584147,
+        "p99": 7.11303057075563e-05,
+        "above_001": 0,
+        "swapped_above_001": 43945,
+        "swapped_mean": 0.006660764643002011
+      },
+      "sky_above_one": 21278,
+      "sky_peak": 1.380859375,
+      "weather": {
+        "sky_pixels": 146268,
+        "cloud_changed_rgb_pixels": 1052583,
+        "conversion_max_abs_error": 0.000967,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.349609,
+        "weather_rgb_max": 1.158203
+      },
+      "depth_matched": 1211336,
+      "foreground": 3540132,
+      "r4_foreground": 3658547
+    },
+    {
+      "play": 439,
+      "raw_sha256": "2ce497d7379abf9fc210f92581d2e06da44c87a0bbbd95ea03d5d0f249479615",
+      "local": {
+        "play": 439,
+        "count": 70,
+        "positions": 58633,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.00021736373560493627,
+          "mean": 4.2082041553000594e-06
+        },
+        "without_local": {
+          "wrong": 22,
+          "peak": 0.07615652284508284,
+          "mean": 8.52559489273081e-06
+        },
+        "without_sun": {
+          "wrong": 31843,
+          "peak": 0.330322265625,
+          "mean": 0.011879057149903156
+        },
+        "controls": {
+          "omni_face": {
+            "count": 54,
+            "error": {
+              "wrong": 22,
+              "peak": 0.07615652284508284,
+              "mean": 8.524233531829696e-06
+            },
+            "contribution": 0.07628287047499234
+          }
+        }
+      },
+      "environment": {
+        "play": 439,
+        "checked": 55294,
+        "excluded_seams": 3339,
+        "mean": 1.366989243850014e-05,
+        "max": 0.0002487669794208891,
+        "p99": 7.334832003225736e-05,
+        "above_001": 0,
+        "swapped_above_001": 46813,
+        "swapped_mean": 0.006501758906432722
+      },
+      "sky_above_one": 20733,
+      "sky_peak": 1.3916015625,
+      "weather": {
+        "sky_pixels": 146581,
+        "cloud_changed_rgb_pixels": 1053373,
+        "conversion_max_abs_error": 0.000967,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.349609,
+        "weather_rgb_max": 1.162109
+      },
+      "depth_matched": 1733406,
+      "foreground": 3539819,
+      "r4_foreground": 3511091
+    },
+    {
+      "play": 440,
+      "raw_sha256": "e2eabf5311db8f972c82aa7f9759444e1fcdd2f1be402f456811630304974b68",
+      "local": {
+        "play": 440,
+        "count": 70,
+        "positions": 58616,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.00024325027215132966,
+          "mean": 4.225522477035681e-06
+        },
+        "without_local": {
+          "wrong": 15,
+          "peak": 0.03250516908135495,
+          "mean": 6.1860594912534895e-06
+        },
+        "without_sun": {
+          "wrong": 31930,
+          "peak": 0.364501953125,
+          "mean": 0.011885973255588942
+        },
+        "controls": {
+          "omni_face": {
+            "count": 54,
+            "error": {
+              "wrong": 15,
+              "peak": 0.03250516908135495,
+              "mean": 6.183188548503156e-06
+            },
+            "contribution": 0.03251115187242405
+          }
+        }
+      },
+      "environment": {
+        "play": 440,
+        "checked": 55276,
+        "excluded_seams": 3340,
+        "mean": 1.3678503207550005e-05,
+        "max": 0.0002362663940190246,
+        "p99": 7.12085949243213e-05,
+        "above_001": 0,
+        "swapped_above_001": 46728,
+        "swapped_mean": 0.006514908687364218
+      },
+      "sky_above_one": 20708,
+      "sky_peak": 1.3916015625,
+      "weather": {
+        "sky_pixels": 146535,
+        "cloud_changed_rgb_pixels": 1053278,
+        "conversion_max_abs_error": 0.000967,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.349609,
+        "weather_rgb_max": 1.162109
+      },
+      "depth_matched": 1734025,
+      "foreground": 3539865,
+      "r4_foreground": 3511210
+    },
+    {
+      "play": 441,
+      "raw_sha256": "83bbf8ee27b99749cda72ca964f6a704b1546aa91eadbb9874159680f094c663",
+      "local": {
+        "play": 441,
+        "count": 70,
+        "positions": 58625,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.00021939642569340778,
+          "mean": 4.201381486904403e-06
+        },
+        "without_local": {
+          "wrong": 20,
+          "peak": 0.07336739591085867,
+          "mean": 9.098878903469679e-06
+        },
+        "without_sun": {
+          "wrong": 31882,
+          "peak": 0.432861328125,
+          "mean": 0.011853156746795839
+        },
+        "controls": {
+          "omni_face": {
+            "count": 54,
+            "error": {
+              "wrong": 20,
+              "peak": 0.07336739591085867,
+              "mean": 9.096361348313331e-06
+            },
+            "contribution": 0.07350701015533806
+          }
+        }
+      },
+      "environment": {
+        "play": 441,
+        "checked": 55244,
+        "excluded_seams": 3381,
+        "mean": 1.3560577172884077e-05,
+        "max": 0.00022463496669861138,
+        "p99": 7.151296689122842e-05,
+        "above_001": 0,
+        "swapped_above_001": 46697,
+        "swapped_mean": 0.006502504374564157
+      },
+      "sky_above_one": 20685,
+      "sky_peak": 1.3916015625,
+      "weather": {
+        "sky_pixels": 146421,
+        "cloud_changed_rgb_pixels": 1053157,
+        "conversion_max_abs_error": 0.000967,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.349609,
+        "weather_rgb_max": 1.162109
+      },
+      "depth_matched": 1734009,
+      "foreground": 3539979,
+      "r4_foreground": 3511134
+    },
+    {
+      "play": 489,
+      "raw_sha256": "10eff5f18c24268000c94759883476ecedb16c4e2f12b9f14a1ab6689592181b",
+      "local": {
+        "play": 489,
+        "count": 71,
+        "positions": 53723,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.00024145640717948558,
+          "mean": 2.816010862479495e-06
+        },
+        "without_local": {
+          "wrong": 14,
+          "peak": 0.01630683940022115,
+          "mean": 4.216703243828088e-06
+        },
+        "without_sun": {
+          "wrong": 24594,
+          "peak": 0.406494140625,
+          "mean": 0.007989856468918491
+        },
+        "controls": {
+          "omni_face": {
+            "count": 54,
+            "error": {
+              "wrong": 14,
+              "peak": 0.01630683940022115,
+              "mean": 4.215773943123286e-06
+            },
+            "contribution": 0.016388784584117303
+          }
+        }
+      },
+      "environment": {
+        "play": 489,
+        "checked": 50682,
+        "excluded_seams": 3041,
+        "mean": 1.1331088416639423e-05,
+        "max": 0.00023042281104174167,
+        "p99": 6.316781513469309e-05,
+        "above_001": 0,
+        "swapped_above_001": 42752,
+        "swapped_mean": 0.006088071313635569
+      },
+      "sky_above_one": 7931,
+      "sky_peak": 1.373046875,
+      "weather": {
+        "sky_pixels": 105328,
+        "cloud_changed_rgb_pixels": 918889,
+        "conversion_max_abs_error": 0.000967,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.345703,
+        "weather_rgb_max": 1.155273
+      },
+      "depth_matched": 2106185,
+      "foreground": 3581072,
+      "r4_foreground": 3558637
+    },
+    {
+      "play": 490,
+      "raw_sha256": "ebe99740378a7914c985809b3ae1d63e345caece8c65cd8500a5fa3f9728c984",
+      "local": {
+        "play": 490,
+        "count": 71,
+        "positions": 53703,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.0002085812388175068,
+          "mean": 2.859221107402316e-06
+        },
+        "without_local": {
+          "wrong": 19,
+          "peak": 0.032616183587356705,
+          "mean": 5.3312806858220804e-06
+        },
+        "without_sun": {
+          "wrong": 24596,
+          "peak": 0.298828125,
+          "mean": 0.007926832040903607
+        },
+        "controls": {
+          "omni_face": {
+            "count": 54,
+            "error": {
+              "wrong": 19,
+              "peak": 0.032616183587356705,
+              "mean": 5.328967263394965e-06
+            },
+            "contribution": 0.032624992033643975
+          }
+        }
+      },
+      "environment": {
+        "play": 490,
+        "checked": 50655,
+        "excluded_seams": 3048,
+        "mean": 1.1290596627698186e-05,
+        "max": 0.0002299582494157959,
+        "p99": 6.278544722373933e-05,
+        "above_001": 0,
+        "swapped_above_001": 42647,
+        "swapped_mean": 0.006045051387849371
+      },
+      "sky_above_one": 8230,
+      "sky_peak": 1.3759765625,
+      "weather": {
+        "sky_pixels": 106117,
+        "cloud_changed_rgb_pixels": 922560,
+        "conversion_max_abs_error": 0.000967,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.345703,
+        "weather_rgb_max": 1.15625
+      },
+      "depth_matched": 2106316,
+      "foreground": 3580283,
+      "r4_foreground": 3557426
+    },
+    {
+      "play": 710,
+      "raw_sha256": "99f3d68380a775e38da708cef8f554bb4c508d5c19a3a887416dcb95e0c635bc",
+      "local": {
+        "play": 710,
+        "count": 73,
+        "positions": 56364,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.00024260542981169309,
+          "mean": 8.314620472663395e-06
+        },
+        "without_local": {
+          "wrong": 17590,
+          "peak": 0.2172517655775066,
+          "mean": 0.006543615472077414
+        },
+        "without_sun": {
+          "wrong": 34880,
+          "peak": 0.3714701106104225,
+          "mean": 0.015655656763996943
+        },
+        "controls": {
+          "near_point": {
+            "count": 1,
+            "error": {
+              "wrong": 8096,
+              "peak": 0.10206333991055697,
+              "mean": 0.004027054259746485
+            },
+            "contribution": 0.10207412382325962
+          },
+          "near_spot": {
+            "count": 1,
+            "error": {
+              "wrong": 9522,
+              "peak": 0.2172517655775066,
+              "mean": 0.002523782502283764
+            },
+            "contribution": 0.21732924384119995
+          },
+          "omni_face": {
+            "count": 54,
+            "error": {
+              "wrong": 12,
+              "peak": 0.014482590005616192,
+              "mean": 9.353857630214191e-06
+            },
+            "contribution": 0.014482999712328528
+          }
+        }
+      },
+      "environment": {
+        "play": 710,
+        "checked": 52297,
+        "excluded_seams": 4067,
+        "mean": 1.6809548228832954e-05,
+        "max": 0.00024158791049122552,
+        "p99": 0.00010813903261239879,
+        "above_001": 0,
+        "swapped_above_001": 42198,
+        "swapped_mean": 0.005777086230444885
+      },
+      "sky_above_one": 53029,
+      "sky_peak": 1.73046875,
+      "weather": {
+        "sky_pixels": 331705,
+        "cloud_changed_rgb_pixels": 1422838,
+        "conversion_max_abs_error": 0.000967,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.352539,
+        "weather_rgb_max": 1.289062
+      },
+      "depth_matched": 1582828,
+      "foreground": 3354695,
+      "r4_foreground": 3326900
+    },
+    {
+      "play": 712,
+      "raw_sha256": "2e694ab89f5da106e000a9efb16f3d23631a77f8d194f233fd790dd872937cdf",
+      "local": {
+        "play": 712,
+        "count": 73,
+        "positions": 56277,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.0002336935293850706,
+          "mean": 8.382711707052093e-06
+        },
+        "without_local": {
+          "wrong": 17465,
+          "peak": 0.22603287578405393,
+          "mean": 0.006569434388028877
+        },
+        "without_sun": {
+          "wrong": 34779,
+          "peak": 0.3447643468779236,
+          "mean": 0.01569040078662602
+        },
+        "controls": {
+          "near_point": {
+            "count": 1,
+            "error": {
+              "wrong": 8000,
+              "peak": 0.11526538843377634,
+              "mean": 0.004085724436210176
+            },
+            "contribution": 0.11537735341187036
+          },
+          "near_spot": {
+            "count": 1,
+            "error": {
+              "wrong": 9482,
+              "peak": 0.22603287578405393,
+              "mean": 0.0024865381645072567
+            },
+            "contribution": 0.22610207000677765
+          },
+          "omni_face": {
+            "count": 54,
+            "error": {
+              "wrong": 19,
+              "peak": 0.0815181599362548,
+              "mean": 1.3885600246543232e-05
+            },
+            "contribution": 0.08175185346563985
+          }
+        }
+      },
+      "environment": {
+        "play": 712,
+        "checked": 52092,
+        "excluded_seams": 4185,
+        "mean": 1.693406973599357e-05,
+        "max": 0.0002525736013856972,
+        "p99": 0.00010679334103012637,
+        "above_001": 0,
+        "swapped_above_001": 41993,
+        "swapped_mean": 0.0058037141602313765
+      },
+      "sky_above_one": 53094,
+      "sky_peak": 1.7216796875,
+      "weather": {
+        "sky_pixels": 333833,
+        "cloud_changed_rgb_pixels": 1425537,
+        "conversion_max_abs_error": 0.000967,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.352539,
+        "weather_rgb_max": 1.288086
+      },
+      "depth_matched": 1588759,
+      "foreground": 3352567,
+      "r4_foreground": 3323269
+    },
+    {
+      "play": 759,
+      "raw_sha256": "efedaf25eec42b3fefd16c7a1737bd612700470b163b3c40fc3f0a0abfccea86",
+      "local": {
+        "play": 759,
+        "count": 72,
+        "positions": 51252,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.00024368220041953714,
+          "mean": 4.852036996404404e-06
+        },
+        "without_local": {
+          "wrong": 11574,
+          "peak": 0.225830078125,
+          "mean": 0.0033768476614053702
+        },
+        "without_sun": {
+          "wrong": 27818,
+          "peak": 0.2994618621658885,
+          "mean": 0.009675552395361976
+        },
+        "controls": {
+          "near_point": {
+            "count": 1,
+            "error": {
+              "wrong": 0,
+              "peak": 0.00024368220041953714,
+              "mean": 4.852036996404404e-06
+            },
+            "contribution": 0.0
+          },
+          "near_spot": {
+            "count": 1,
+            "error": {
+              "wrong": 11565,
+              "peak": 0.225830078125,
+              "mean": 0.0033757088324072844
+            },
+            "contribution": 0.22586256562211912
+          },
+          "omni_face": {
+            "count": 54,
+            "error": {
+              "wrong": 9,
+              "peak": 0.02519248651929787,
+              "mean": 5.987715326673845e-06
+            },
+            "contribution": 0.02523907781963034
+          }
+        }
+      },
+      "environment": {
+        "play": 759,
+        "checked": 47532,
+        "excluded_seams": 3720,
+        "mean": 1.2463565397113567e-05,
+        "max": 0.00024050433285144335,
+        "p99": 6.879649777079672e-05,
+        "above_001": 0,
+        "swapped_above_001": 38535,
+        "swapped_mean": 0.0053585187666271685
+      },
+      "sky_above_one": 40986,
+      "sky_peak": 1.701171875,
+      "weather": {
+        "sky_pixels": 265065,
+        "cloud_changed_rgb_pixels": 1277514,
+        "conversion_max_abs_error": 0.000967,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.351562,
+        "weather_rgb_max": 1.277344
+      },
+      "depth_matched": 2109127,
+      "foreground": 3421335,
+      "r4_foreground": 3386938
+    },
+    {
+      "play": 760,
+      "raw_sha256": "bc7d16faff268d93539783439927d79488d5338973277718acb6c63bd160bca4",
+      "local": {
+        "play": 760,
+        "count": 70,
+        "positions": 51249,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.0002437723711003481,
+          "mean": 3.4385114175623884e-06
+        },
+        "without_local": {
+          "wrong": 6,
+          "peak": 0.010101878595979774,
+          "mean": 4.112268110333709e-06
+        },
+        "without_sun": {
+          "wrong": 27684,
+          "peak": 0.3935546875,
+          "mean": 0.009609391304526144
+        },
+        "controls": {
+          "omni_face": {
+            "count": 54,
+            "error": {
+              "wrong": 6,
+              "peak": 0.010101878595979774,
+              "mean": 4.110438935804471e-06
+            },
+            "contribution": 0.010134206583334537
+          }
+        }
+      },
+      "environment": {
+        "play": 760,
+        "checked": 47673,
+        "excluded_seams": 3576,
+        "mean": 1.1071035437210998e-05,
+        "max": 0.00023738026179248584,
+        "p99": 6.215197684672712e-05,
+        "above_001": 0,
+        "swapped_above_001": 38473,
+        "swapped_mean": 0.0053821615574704594
+      },
+      "sky_above_one": 41073,
+      "sky_peak": 1.7041015625,
+      "weather": {
+        "sky_pixels": 265213,
+        "cloud_changed_rgb_pixels": 1278562,
+        "conversion_max_abs_error": 0.000967,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.351562,
+        "weather_rgb_max": 1.277344
+      },
+      "depth_matched": 2113470,
+      "foreground": 3421187,
+      "r4_foreground": 3386636
+    },
+    {
+      "play": 800,
+      "raw_sha256": "f636387795399748b7dd7ecfb9a99a04dc4c3945dca4a27c662cd0bc3e99c486",
+      "local": {
+        "play": 800,
+        "count": 71,
+        "positions": 59137,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.00023675530968647607,
+          "mean": 5.621412521170652e-06
+        },
+        "without_local": {
+          "wrong": 6,
+          "peak": 0.018890150862040656,
+          "mean": 6.477824772002801e-06
+        },
+        "without_sun": {
+          "wrong": 38791,
+          "peak": 0.3837890625,
+          "mean": 0.01620200491089043
+        },
+        "controls": {
+          "omni_face": {
+            "count": 54,
+            "error": {
+              "wrong": 6,
+              "peak": 0.018890150862040656,
+              "mean": 6.477113062132851e-06
+            },
+            "contribution": 0.01897094322042404
+          }
+        }
+      },
+      "environment": {
+        "play": 800,
+        "checked": 54811,
+        "excluded_seams": 4326,
+        "mean": 1.6079295507143183e-05,
+        "max": 0.00024136423536275098,
+        "p99": 9.559363394001657e-05,
+        "above_001": 0,
+        "swapped_above_001": 45075,
+        "swapped_mean": 0.006721883581386583
+      },
+      "sky_above_one": 46415,
+      "sky_peak": 1.736328125,
+      "weather": {
+        "sky_pixels": 283350,
+        "cloud_changed_rgb_pixels": 1400211,
+        "conversion_max_abs_error": 0.000967,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.352539,
+        "weather_rgb_max": 1.285156
+      },
+      "depth_matched": 1967864,
+      "foreground": 3403050,
+      "r4_foreground": 3363736
+    },
+    {
+      "play": 1769,
+      "raw_sha256": "e69d4a9645f7a112d7e578660950142ab6293a547cd9f85387e63f247287a5e9",
+      "local": {
+        "play": 1769,
+        "count": 0,
+        "positions": 61087,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.00045490711328477484,
+          "mean": 9.819973056771579e-06
+        },
+        "without_local": {
+          "wrong": 0,
+          "peak": 0.00045490711328477484,
+          "mean": 9.819973056771579e-06
+        },
+        "without_sun": {
+          "wrong": 20980,
+          "peak": 0.517578125,
+          "mean": 0.027540227295183965
+        },
+        "controls": {}
+      },
+      "environment": {
+        "play": 1769,
+        "checked": 56726,
+        "excluded_seams": 4361,
+        "mean": 1.0853711336731939e-05,
+        "max": 0.0002610145789379015,
+        "p99": 0.00013901839864982612,
+        "above_001": 0,
+        "swapped_above_001": 8079,
+        "swapped_mean": 0.0005624146687334574
+      },
+      "sky_above_one": 0,
+      "sky_peak": 0.0,
+      "weather": {
+        "sky_pixels": 0,
+        "cloud_changed_rgb_pixels": 1422192,
+        "conversion_max_abs_error": null,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.162109,
+        "weather_rgb_max": 1.089844
+      },
+      "depth_matched": 2799132,
+      "foreground": 3686400,
+      "r4_foreground": 3686400
+    },
+    {
+      "play": 2125,
+      "raw_sha256": "070d0cd5eeafa1127b474c4eef9271f13831e9a4d52e87da5b85675cdd4febb6",
+      "local": {
+        "play": 2125,
+        "count": 0,
+        "positions": 68698,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.00012186480979886616,
+          "mean": 9.73820633187696e-07
+        },
+        "without_local": {
+          "wrong": 0,
+          "peak": 0.00012186480979886616,
+          "mean": 9.73820633187696e-07
+        },
+        "without_sun": {
+          "wrong": 7793,
+          "peak": 0.2239990234375,
+          "mean": 0.0027324948684905944
+        },
+        "controls": {}
+      },
+      "environment": {
+        "play": 2125,
+        "checked": 62304,
+        "excluded_seams": 6394,
+        "mean": 1.1166978359697427e-06,
+        "max": 0.00012129498658705606,
+        "p99": 2.6398878042698228e-05,
+        "above_001": 0,
+        "swapped_above_001": 0,
+        "swapped_mean": 6.4041051061086336e-06
+      },
+      "sky_above_one": 0,
+      "sky_peak": 0.0,
+      "weather": {
+        "sky_pixels": 0,
+        "cloud_changed_rgb_pixels": 1398999,
+        "conversion_max_abs_error": null,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.161133,
+        "weather_rgb_max": 1.100586
+      },
+      "depth_matched": 3322559,
+      "foreground": 3686400,
+      "r4_foreground": 3686400
+    },
+    {
+      "play": 2500,
+      "raw_sha256": "d256255ccedc678d8d8a93a6c9907da2955b4bbb769d6f50df196f79d5303130",
+      "local": {
+        "play": 2500,
+        "count": 0,
+        "positions": 61026,
+        "actual": {
+          "wrong": 0,
+          "peak": 0.0003632175518644143,
+          "mean": 1.2476907646640017e-05
+        },
+        "without_local": {
+          "wrong": 0,
+          "peak": 0.0003632175518644143,
+          "mean": 1.2476907646640017e-05
+        },
+        "without_sun": {
+          "wrong": 23355,
+          "peak": 0.56689453125,
+          "mean": 0.03486458033179712
+        },
+        "controls": {}
+      },
+      "environment": {
+        "play": 2500,
+        "checked": 57069,
+        "excluded_seams": 3957,
+        "mean": 1.2625134059307428e-05,
+        "max": 0.00024400687670167454,
+        "p99": 0.00015781670532674985,
+        "above_001": 0,
+        "swapped_above_001": 670,
+        "swapped_mean": 7.15676953697576e-05
+      },
+      "sky_above_one": 0,
+      "sky_peak": 0.0,
+      "weather": {
+        "sky_pixels": 0,
+        "cloud_changed_rgb_pixels": 1432781,
+        "conversion_max_abs_error": null,
+        "conversion_bad_pixels": 0,
+        "sky_rgb_max": 1.15918,
+        "weather_rgb_max": 1.126953
+      },
+      "depth_matched": 2820425,
+      "foreground": 3686400,
+      "r4_foreground": 3686400
+    }
+  ]
+}
