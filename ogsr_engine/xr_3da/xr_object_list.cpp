@@ -418,6 +418,78 @@ void levelHandUnbind(const void* renderVisual)
     }
 }
 
+namespace {
+std::once_flag equipmentGateFlag;
+bool equipmentGateOn = false;
+bool equipmentExhausted = false;
+std::mutex equipmentMutex;
+const void* equipmentVisual{};
+unsigned equipmentCounter = 0;
+
+void equipmentEnsureGate()
+{
+    std::call_once(equipmentGateFlag, [] {
+        int argc = 0;
+        if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+        {
+            for (int i = 1; i < argc; ++i)
+            {
+                if (std::wcscmp(argv[i], L"-level_fx") == 0)
+                    equipmentGateOn = true;
+            }
+            LocalFree(argv);
+        }
+    });
+}
+} // namespace
+
+unsigned levelEquipmentSlot(const void* renderVisual, unsigned& lifetime)
+{
+    lifetime = 0;
+    if (!renderVisual)
+        return 0;
+    equipmentEnsureGate();
+    if (!equipmentGateOn)
+        return 0;
+    std::lock_guard<std::mutex> lock(equipmentMutex);
+    if (equipmentVisual != renderVisual || equipmentCounter == 0)
+        return 0;
+    lifetime = equipmentCounter;
+    return 1;
+}
+
+unsigned levelEquipmentBind(const void* renderVisual)
+{
+    equipmentEnsureGate();
+    if (!equipmentGateOn || !renderVisual)
+        return 0;
+    std::lock_guard<std::mutex> lock(equipmentMutex);
+    if (equipmentExhausted)
+        return 0;
+    if (equipmentVisual == renderVisual)
+        return equipmentCounter;
+    const unsigned next = equipmentCounter + 1;
+    if (next == 0)
+    {
+        equipmentExhausted = true;
+        equipmentCounter = 0;
+        equipmentVisual = nullptr;
+        return 0;
+    }
+    equipmentVisual = renderVisual;
+    equipmentCounter = next;
+    return equipmentCounter;
+}
+
+void levelEquipmentUnbind()
+{
+    equipmentEnsureGate();
+    if (!equipmentGateOn)
+        return;
+    std::lock_guard<std::mutex> lock(equipmentMutex);
+    equipmentVisual = nullptr;
+}
+
 void CObjectList::net_Register(CObject* O)
 {
     R_ASSERT(O && O->ID() < 0xffff);
