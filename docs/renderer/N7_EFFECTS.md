@@ -204,3 +204,18 @@ The [hardware control](evidence/2026-12-15-n7-highlight-control.json) used a pri
 The cap changed 81,149 components at 66,799 pixels in each of the bloom input and scene captures. Those ten files matched the predicted clamp exactly. The other 151 files, including all SDR outputs, remained byte-identical. The four paired red samples stayed at their expected values through lighting and transparency. Each failed at bloom input and scene, giving eight failures while display red stayed at 255.
 
 At plays 250 and 251 the main sample at (1368, 9) retained 1.380859375 in the normal run. The PiP sample at (1245, 265) retained 1.05078125 but lies above the R4 scissor. Inside that rectangle the native RGB maximum was 0.308837890625 at all four FP16 stages in both frames. This establishes range in the full PiP target. Lens-visible highlights, native bloom and HDR presentation remain unverified.
+
+### R4 bloom filter check
+
+The [independent calculation](evidence/2026-12-15-n7-bloom-filter.json) starts at the captured SSFX build and predicts the final filtered RGB. Across five main frames the largest absolute channel error was 0.00048828125. At play 80 both repeats had the same maximum. The calculation does not test the preceding blur, extraction or final display blend.
+
+The [bloom pass](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_bloom.cpp#L97) calculates shader offsets at the nominal resolution. The [screen triangle helper](../../ogsr_engine/Layers/xrRender/RenderTargetRenderScreenQuad.cpp#L3) resets the viewport to the allocated texture size. At 2560 × 1440 the sixth downsample writes 40 × 22 texels with vertical spacing based on 22.5. Both inputs to the first upsample come from that smallest texture. The final red and blue shifts use the full display extent.
+
+| Calculation over 4,608,000 pixels | Pixels with RGB error above 0.001 |
+| --- | ---: |
+| Measured pass dimensions and grading | 0 |
+| Fractional 22.5-row viewport | 862,033 |
+| Channel offsets in half-resolution texels | 2,419,379 |
+| Skip the blend with zero lens dirt | 246,418 |
+
+Even at zero mask strength the blend passes black through the capture profile's log colour grading. Skipping that step mainly affects dark pixels at play 1775. These comparisons constrain an implementation. They do not prove a specific GPU rounding mode or native bloom coverage.

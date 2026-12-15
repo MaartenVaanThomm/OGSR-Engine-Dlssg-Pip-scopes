@@ -1,0 +1,398 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-15",
+  "reference": "2026-12-15-n7-forward-composition.json",
+  "inputs": {
+    "80": {
+      "build": "cf10174141ec67703a6ba52c08e61e81973cafca24af5912d8a9548d3952cdb2",
+      "filtered": "07ab7d7e55733159669b2142529a581a78167053e63a078f7105d40b50d1a59f"
+    },
+    "250": {
+      "build": "1c1ddfecc2de5b67bf217501d88bf0074d2f31f7b7ab25b50d03a645f24d5af0",
+      "filtered": "40829567de34afb8dcf021e8de4bb67858a318b7519390de1c4d21e3b8700c47"
+    },
+    "251": {
+      "build": "5a0a6034cf5b62f10551f379bdf723287a0d2fc781845ec80427fc5e4b66d618",
+      "filtered": "3b12bcccd2b90498876a4a23595dd097d793d6842bfd7a438e99ef0c8201b96b"
+    },
+    "800": {
+      "build": "17a5b0090fdb5803c8d2546ece41638bfce8924b6f7d1721aedcc821b8ec2d31",
+      "filtered": "0b4843af2d048d46be2b5753147e23a622d36e525e2b6a1e6af32b175008037d"
+    },
+    "1775": {
+      "build": "570a29ae485370653fdc2bda7b5518ca67b8a6ae630b405fbd58935071b30f11",
+      "filtered": "f4d296488a0875f0d2efea6d3600102020800c9b86a60a55253ed9ae7995cb7a"
+    }
+  },
+  "method": [
+    "Predict the final half-resolution RGB filter from captured RGBA16F build values. Captured build alpha is zero and filtered alpha is one throughout.",
+    "Bilinear clamp with fractions rounded to 1/256. Integer target extents, nominal float shader extents. Round every stored target to nearest half.",
+    "Down factors 2,4,8,16,32,64 from display extent. Average the center at weight 4 and four corners at weight 1. Offsets are 0.85 divided by nominal target extent.",
+    "Up factors 32,16,8,4,2. Average 9 coarse taps and 4 axial taps from the down pass at twice the divisor. At factor 32 both sources are the 40 by 22 target. Offset is 1.7 divided by target extent.",
+    "Red shift (+4.5,+5.3), green centered, blue (-3.2,-4.1) in full-resolution texels. Square root, filmic curve at exposure 4 and white 11.2, vibrance 0.7. Include log grading on zero dirt input with saturation 1.3 and RGB controls (0.5,0.515,0.5).",
+    "max and mean use the largest absolute RGB error at each pixel. signed averages signed errors across all channels. above001 counts pixels exceeding 0.001, exact counts equal RGB triples. This diagnostic does not establish a formal tolerance.",
+    "Controls vary one choice per group. halfSizeOffsets doubles the channel offsets. fractionalViewport sets the last viewport height to 22.5. noBlackGrading skips the final zero-dirt blend. truncatePositiveHalves rounds positive half stores toward zero."
+  ],
+  "pixelsPerRun": 4608000,
+  "totals": {
+    "model": {
+      "max": 0.00048828125,
+      "above001": 0
+    },
+    "halfSizeOffsets": {
+      "max": 0.045654296875,
+      "above001": 2419379
+    },
+    "fractionalViewport": {
+      "max": 0.0049896240234375,
+      "above001": 862033
+    },
+    "noBlackGrading": {
+      "max": 0.001390218734741211,
+      "above001": 246418
+    },
+    "truncatePositiveHalves": {
+      "max": 0.0009209513664245605,
+      "above001": 0
+    }
+  },
+  "views": {
+    "model": [
+      {
+        "signed": 8.166845509549603e-05,
+        "play": 80,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.00048828125,
+        "mean": 0.0001307213242398575,
+        "above001": 0,
+        "exact": 0
+      },
+      {
+        "signed": 8.213203545892611e-05,
+        "play": 250,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.00048828125,
+        "mean": 0.0001270249194931239,
+        "above001": 0,
+        "exact": 0
+      },
+      {
+        "signed": 8.249667735071853e-05,
+        "play": 251,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.00048828125,
+        "mean": 0.00012736275675706565,
+        "above001": 0,
+        "exact": 0
+      },
+      {
+        "signed": 8.473292837152258e-05,
+        "play": 800,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.00048828125,
+        "mean": 0.00013890370610170066,
+        "above001": 0,
+        "exact": 0
+      },
+      {
+        "signed": 5.002946181775769e-06,
+        "play": 1775,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.0004086494445800781,
+        "mean": 0.00019515262101776898,
+        "above001": 0,
+        "exact": 0
+      }
+    ],
+    "halfSizeOffsets": [
+      {
+        "signed": 6.365813896991313e-05,
+        "play": 80,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 2,
+        "max": 0.04443359375,
+        "mean": 0.0028305177111178637,
+        "above001": 593053,
+        "exact": 34
+      },
+      {
+        "signed": 8.003247785381973e-05,
+        "play": 250,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 2,
+        "max": 0.042724609375,
+        "mean": 0.0027597469743341208,
+        "above001": 604860,
+        "exact": 58
+      },
+      {
+        "signed": 8.048590825637802e-05,
+        "play": 251,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 2,
+        "max": 0.045654296875,
+        "mean": 0.002763764001429081,
+        "above001": 605200,
+        "exact": 41
+      },
+      {
+        "signed": 6.29158312221989e-05,
+        "play": 800,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 2,
+        "max": 0.043701171875,
+        "mean": 0.002892490942031145,
+        "above001": 569287,
+        "exact": 19
+      },
+      {
+        "signed": 1.3148293874110095e-05,
+        "play": 1775,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 2,
+        "max": 0.0113525390625,
+        "mean": 0.00036815047496929765,
+        "above001": 46979,
+        "exact": 1
+      }
+    ],
+    "fractionalViewport": [
+      {
+        "signed": 7.665351586183533e-05,
+        "play": 80,
+        "quant": 256,
+        "trunc": false,
+        "fractional": true,
+        "offsetScale": 1,
+        "max": 0.0049896240234375,
+        "mean": 0.0007131258607842028,
+        "above001": 202988,
+        "exact": 1336
+      },
+      {
+        "signed": 5.4763731895945966e-05,
+        "play": 250,
+        "quant": 256,
+        "trunc": false,
+        "fractional": true,
+        "offsetScale": 1,
+        "max": 0.00482177734375,
+        "mean": 0.0006856771069578826,
+        "above001": 184524,
+        "exact": 1078
+      },
+      {
+        "signed": 5.556359246838838e-05,
+        "play": 251,
+        "quant": 256,
+        "trunc": false,
+        "fractional": true,
+        "offsetScale": 1,
+        "max": 0.00482177734375,
+        "mean": 0.0006862094742245972,
+        "above001": 185018,
+        "exact": 1067
+      },
+      {
+        "signed": 0.00019907708337996155,
+        "play": 800,
+        "quant": 256,
+        "trunc": false,
+        "fractional": true,
+        "offsetScale": 1,
+        "max": 0.00433349609375,
+        "mean": 0.0008082936983555555,
+        "above001": 267956,
+        "exact": 814
+      },
+      {
+        "signed": -4.748038190882653e-05,
+        "play": 1775,
+        "quant": 256,
+        "trunc": false,
+        "fractional": true,
+        "offsetScale": 1,
+        "max": 0.00226593017578125,
+        "mean": 0.0002873038174584508,
+        "above001": 21547,
+        "exact": 0
+      }
+    ],
+    "noBlackGrading": [
+      {
+        "signed": -5.943056021351367e-05,
+        "play": 80,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.000865936279296875,
+        "mean": 0.0001888297701952979,
+        "above001": 0,
+        "exact": 207
+      },
+      {
+        "signed": -5.3217543609207496e-05,
+        "play": 250,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.000545501708984375,
+        "mean": 0.00018841672863345593,
+        "above001": 0,
+        "exact": 209
+      },
+      {
+        "signed": -5.281261837808415e-05,
+        "play": 251,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.000545501708984375,
+        "mean": 0.00018866363097913563,
+        "above001": 0,
+        "exact": 213
+      },
+      {
+        "signed": -6.784214929211885e-05,
+        "play": 800,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.0009965896606445312,
+        "mean": 0.00021783940610475838,
+        "above001": 0,
+        "exact": 135
+      },
+      {
+        "signed": -0.0005473929923027754,
+        "play": 1775,
+        "quant": 256,
+        "trunc": false,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.001390218734741211,
+        "mean": 0.0008192307432182133,
+        "above001": 246418,
+        "exact": 0
+      }
+    ],
+    "truncatePositiveHalves": [
+      {
+        "signed": -2.1122987163835205e-05,
+        "play": 80,
+        "quant": 256,
+        "trunc": true,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.00032806396484375,
+        "mean": 7.155210914788768e-05,
+        "above001": 0,
+        "exact": 90228
+      },
+      {
+        "signed": -2.007804869208485e-05,
+        "play": 250,
+        "quant": 256,
+        "trunc": true,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.000244140625,
+        "mean": 6.683544779662043e-05,
+        "above001": 0,
+        "exact": 88933
+      },
+      {
+        "signed": -2.000228596443776e-05,
+        "play": 251,
+        "quant": 256,
+        "trunc": true,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.000244140625,
+        "mean": 6.674349424429238e-05,
+        "above001": 0,
+        "exact": 89584
+      },
+      {
+        "signed": -2.2300157070276327e-05,
+        "play": 800,
+        "quant": 256,
+        "trunc": true,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.00040435791015625,
+        "mean": 7.853123679524288e-05,
+        "above001": 0,
+        "exact": 98834
+      },
+      {
+        "signed": -7.581346289953217e-05,
+        "play": 1775,
+        "quant": 256,
+        "trunc": true,
+        "fractional": false,
+        "offsetScale": 1,
+        "max": 0.0009209513664245605,
+        "mean": 0.0002919759426731616,
+        "above001": 0,
+        "exact": 4
+      }
+    ]
+  },
+  "repeatPlay80": [
+    {
+      "signed": 8.16683896118775e-05,
+      "play": 80,
+      "quant": 256,
+      "trunc": false,
+      "fractional": false,
+      "offsetScale": 1,
+      "max": 0.00048828125,
+      "mean": 0.00013072058209218085,
+      "above001": 0,
+      "exact": 0
+    },
+    {
+      "signed": 8.166841871570796e-05,
+      "play": 80,
+      "quant": 256,
+      "trunc": false,
+      "fractional": false,
+      "offsetScale": 1,
+      "max": 0.00048828125,
+      "mean": 0.00013072116416878998,
+      "above001": 0,
+      "exact": 0
+    }
+  ],
+  "parityClaimed": false
+}
