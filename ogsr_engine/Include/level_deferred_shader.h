@@ -475,7 +475,8 @@ float3 N7DirectSpecGGX(float nDotL, float nDotH, float nDotV, float vDotH, float
     return (d * v) * f;
 }
 
-// Full direct-light BRDF for one light (R4 Lit_BRDF): (diffuse + specular) *
+)"
+R"(// Full direct-light BRDF for one light (R4 Lit_BRDF): (diffuse + specular) *
 // nDotL^2 * PI, plus flora SSS * albedo. The caller multiplies by the
 // linearized light RGB and the existing linearized attenuation. No
 // intermediate SDR saturation; pow bases are floored so a zero half-vector,
@@ -519,7 +520,8 @@ float3 N7DirectShade(float3 N, float3 V, float3 L, float4 ag, float m, float spe
     return brdf;
 }
 
-// Direct-light accumulation: full R4 BRDF per light summed in float linear
+)"
+R"(// Direct-light accumulation: full R4 BRDF per light summed in float linear
 // RGB with alpha 0; 0 on background (sky id 0, non-positive depth). Reads t1
 // albedoGloss plus the prior resources. Sun uses the mesh normal with the
 // R4 virtual offset (P + 0.015 * N, view direction from the shifted point);
