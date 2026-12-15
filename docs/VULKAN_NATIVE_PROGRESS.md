@@ -92,7 +92,7 @@ Rebuild the [remaining world passes](VULKAN_REAL_LEVELS_PLAN.md#after-the-first-
 - [x] [Compare G-buffer attachments, lighting resolve, local lights, sky and weather with the agreed reference.](renderer/vulkan/N7.md#full-dry-cordon-comparison)
 - [ ] Verify all sun cascades, including off-camera and alpha-tested casters. Detect an omitted caster.
 - [ ] Exercise decals, particles, sorted transparency and post-processing on the route.
-- [ ] Reconcile material and pass coverage and show the gameplay preview with all remaining gaps listed.
+- [ ] Verify [player weapon visibility in first person](VULKAN_REAL_LEVELS_PLAN.md#n7-m4-player-weapon-visibility) in the N7 preview. Reconcile material and pass coverage and list remaining gaps.
 
 ### N8 · First native level
 

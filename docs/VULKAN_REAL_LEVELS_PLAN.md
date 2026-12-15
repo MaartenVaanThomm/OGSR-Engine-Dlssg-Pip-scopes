@@ -136,6 +136,10 @@ Extend per-slot storage to dynamic geometry and pose data. Retire shared assets 
 
 Use the [handoff's isolation and lock rules](VULKAN_HANDOFF.md#verify-the-handoff) for every game, GPU and focus run. Preserve private inputs and recorded builds. Track these milestones separately from the [live research checklist](VULKAN_PROGRESS.md). Re-estimate after N0, N2 and N5 using measured integration effort, reachable shader permutations, remaining passes and test throughput. Keep implementation estimates separate from the historical production estimate.
 
+### N7 M4 player weapon visibility
+
+On the agreed Cordon route, render the player's equipped weapon natively in the main first-person view whenever it is visible in the matched R4 reference. Check its position and depth relative to the animated hands during movement. Retain matched frames for review and show the weapon in the N7 gameplay preview. Keep M4 open if only the arms or NPC weapons are visible. PiP lens composition and temporal effects remain in N8.
+
 ## Post-parity milestone · Native HDR display
 
 **Deferred and unscored.** Both phases require accepted native gameplay, SDR visual parity and separate owner authorization. SDR remains the default, reference and fallback. R4 stays the default renderer. N0–N10 milestone counts, research checks, budgets and estimates are unchanged. [Audit, backend responsibilities and cost model](renderer/vulkan/HDR.md) · [Colour architecture](renderer/vulkan/ARCHITECTURE.md#scene-colour-and-display-output)
