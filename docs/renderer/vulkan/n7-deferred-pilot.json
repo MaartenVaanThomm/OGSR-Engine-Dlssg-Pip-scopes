@@ -1,0 +1,187 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "tag": "defer-a-vk",
+  "ref": "defer-a-ref",
+  "boot_serial": 28,
+  "world": 459,
+  "deferred": 458,
+  "preplay": 367,
+  "sampled": [
+    476
+  ],
+  "weather_uploads": 5,
+  "matched_inputs": 2700,
+  "inputs_sha256": "3364d798ddcf4be7e83ae300f029f59079d5de06171481853347e4b937e1e739",
+  "route_sha256": "c9621676e7114bcb447ccb0dec8ce20a8a2733da64d0c7fcc94cb7c0dfcfa165",
+  "log_sha256": "0afb3938a3540259ba40dd7a025e433eb0403470f83c5312195e3d2332b8926a",
+  "raw": {
+    "80": {
+      "main.accum.raw": "0d3796b4ae5b2b53bcac785b43fcd6e8342f8494b0435047a3d17c43d98f1072",
+      "main.albedo.raw": "68420783cf0bf09769037ba3f4f951313dc4d11a28ec9ca241b880e069c3c59b",
+      "main.color.raw": "c485f6e12ad018552765d7c7392f016bd78bfd7e0ac2c2db6177b8b56e63a8ef",
+      "main.depth.raw": "1d6aa8774a0eacf5fbe6ee34a7e68ec7b8bf0d54d2f3495f390cf067df78c3a5",
+      "main.hands": "94603c5de96b9c3d0449b4ca3ba2e56ef203b0e4ea56ffb82f97774537e8115e",
+      "main.id.raw": "12969dad39867fa84e4d3704507a02427e98bbbe267d72a55f3caf231d1b1edc",
+      "main.issued": "a97c297267db021abf10696675a92926e926538c859ed64e7e887d6df80e4ad0",
+      "main.position.raw": "f26fc8fd36faa078a97abc28696803c35209a6814cfcd2116060d1aa62d07bf5",
+      "main.rigid": "cf79a4048904f8390999de5a6e9a9f15c0216ccd962796e4b129600d3a90f319",
+      "main.scene.raw": "60fda3f040874b9298c651e0c5327b7890e41649b99f1d7705f307875f91cd0a",
+      "main.skin": "e0beafcaa8328f5dba88c4e99228310eeeb131f834dbf6216bafe746c8764883",
+      "main.sky.raw": "3b8f419b76ccbee6a2f435f1c8458f9b16979ecd1d242d7a66561aec1bbb407c",
+      "main.trees": "175b9b4bf9cc8b598c6110fc28e8b9633d138882ab5e79fa4bea27082adbbee6",
+      "main.weather.raw": "9564bc9b4af1e52816c1c0ef5c1f60ca0724e67fcb93f89752a16ce77a659fbb"
+    }
+  },
+  "commit": "d98353e3b",
+  "m1_complete": false,
+  "exe": "7b0e8cbcce37f84c4357235a7a31852a6ee34da12711def8bdb640f93947b28e",
+  "dll": "be9f3c992a1baa40857ea7d8938756e4e5f9c5ea13d702816d04671c296cf14e",
+  "fixture": "0cab11742caf845c021c817a70042df625d5b84d75cb741ded60cf193ad2bd70",
+  "direct": {
+    "views": 1,
+    "positions": 58601,
+    "foreground_pixels": 58601,
+    "over_001": 0,
+    "over_01": 0,
+    "max_abs_diff": 0.000233
+  },
+  "planes": {
+    "sky": 146421,
+    "cloud_changed": 1053351,
+    "conversion_max": 0.0009668885233189428,
+    "conversion_seen": true,
+    "sky_rgb_max": 1.3505859375,
+    "weather_rgb_max": 1.1806640625,
+    "weather_finite_seen": true,
+    "foreground": 3539979,
+    "background": 146421,
+    "changed_rgb": 3685023,
+    "accum_nonzero": 2404473,
+    "transfer_max": 1
+  },
+  "foreground": {
+    "frame": "f80",
+    "extent": [
+      2560,
+      1440
+    ],
+    "lit": 3539979,
+    "above_one": 0,
+    "peak": 0.49462890625,
+    "display_max_error": 1,
+    "anchor": null
+  },
+  "sky": {
+    "play": 80,
+    "above_one": 22300,
+    "peak": 1.4404296875,
+    "display_max_error": 1,
+    "clipped_rejections": 22300,
+    "abs_over_001": 0,
+    "anchor": {
+      "x": 1323,
+      "y": 21,
+      "sky": [
+        1.349609375,
+        1.2001953125,
+        1.091796875,
+        0.0
+      ],
+      "weather": [
+        1.1806640625,
+        1.05078125,
+        0.95703125,
+        0.1322021484375
+      ],
+      "predicted": [
+        1.4410463750317948,
+        1.1151340894400972,
+        0.9078988414729354
+      ],
+      "scene": [
+        1.4404296875,
+        1.1142578125,
+        0.90771484375
+      ],
+      "display": [
+        255,
+        255,
+        244
+      ],
+      "predicted_display": [
+        255,
+        255,
+        244
+      ],
+      "clipped_display": [
+        255,
+        255,
+        244
+      ],
+      "clipped_rejected": true
+    }
+  },
+  "environment": {
+    "play": 80,
+    "checked": 55206,
+    "excluded_seams": 3395,
+    "mean": 1.349672565279478e-05,
+    "max": 0.00022463496669861138,
+    "p99": 7.501123194925778e-05,
+    "above_001": 0,
+    "swapped_above_001": 46833,
+    "swapped_mean": 0.0066315863714605135
+  },
+  "cubes": [
+    "ca1715b2df3abd18",
+    "30c1555aa86b5a74"
+  ],
+  "ordinary_r4": {
+    "play": 80,
+    "reference_fg": 3513450,
+    "comparison_fg": 3539979,
+    "only_reference": 35405,
+    "only_comparison": 61934,
+    "depth_matched": 1697952,
+    "above_one": 0,
+    "peak": 0.49462890625,
+    "heads": {
+      "static": {
+        "pixels": 1580105,
+        "normal": 0.006442727324460322,
+        "hemi_codes": 0.9531872881865445,
+        "material_diff": 6101,
+        "albedo_codes": 2.483217887418874,
+        "gloss_codes": 0.1850073254625484,
+        "scene": 0.06273429518830252
+      },
+      "rigid": {
+        "pixels": 29,
+        "normal": 0.06883850402900621,
+        "hemi_codes": 2.0,
+        "material_diff": 0,
+        "albedo_codes": 0.26436781609195403,
+        "gloss_codes": 0.0,
+        "scene": 0.0710799498049991
+      },
+      "skin": {
+        "pixels": 3930,
+        "normal": 0.0015867199187476536,
+        "hemi_codes": 0.45038167938931295,
+        "material_diff": 2,
+        "albedo_codes": 0.10203562340966921,
+        "gloss_codes": 0.009414758269720101,
+        "scene": 0.04022587765469216
+      },
+      "hands": {
+        "pixels": 113888,
+        "normal": 2.7007544379921686e-05,
+        "hemi_codes": 0.06987566732228154,
+        "material_diff": 1,
+        "albedo_codes": 0.22118806780930972,
+        "gloss_codes": 0.023145546501826354,
+        "scene": 0.07466645172535089
+      }
+    }
+  }
+}
