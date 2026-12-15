@@ -1,0 +1,764 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-15",
+  "milestone": "N7 M4",
+  "status": "observation",
+  "probe": "DeepSeek V4.1 Flash Free (OpenCode), private instrumented DX12 Release with post-capture test label",
+  "probeSHA256": "bd8efa02a10cc962f232ae8e7a88aa1e42bb68122cf21c34f53daad629b22ffe",
+  "exeSHA256": "8c2b0d0e2e38a781d659206ca5b3404d2046e8efb1d5cc4a30d4ff66bfa38b0e",
+  "sampledFilesUnchanged": 180,
+  "comparedAgainst": [
+    "s7a",
+    "s7b",
+    "r4a",
+    "r4b"
+  ],
+  "views": {
+    "80/main": {
+      "r4Draws": {
+        "dsgraph_render_wmarks": [
+          7
+        ],
+        "dsgraph_render_emissive": [
+          7,
+          7
+        ],
+        "render_forward": [
+          43
+        ],
+        "dsgraph_render_static": [
+          11
+        ],
+        "dsgraph_render_dynamic": [
+          13
+        ],
+        "dsgraph_render_sorted": [
+          19
+        ],
+        "dsgraph_render_distort": [
+          3
+        ]
+      },
+      "particleCounts": [
+        3,
+        3,
+        18,
+        2,
+        1,
+        20,
+        1,
+        2,
+        1,
+        9,
+        1,
+        3,
+        3
+      ]
+    },
+    "250/pip": {
+      "r4Draws": {
+        "dsgraph_render_wmarks": [
+          1
+        ],
+        "render_forward": [
+          19
+        ],
+        "dsgraph_render_static": [
+          5
+        ],
+        "dsgraph_render_dynamic": [
+          8
+        ],
+        "dsgraph_render_sorted": [
+          6
+        ],
+        "dsgraph_render_distort": [
+          2
+        ]
+      },
+      "particleCounts": [
+        1,
+        22,
+        1,
+        1,
+        24,
+        1,
+        1,
+        3
+      ]
+    },
+    "250/main": {
+      "r4Draws": {
+        "dsgraph_render_wmarks": [
+          7
+        ],
+        "dsgraph_render_emissive": [
+          7,
+          7
+        ],
+        "render_forward": [
+          43
+        ],
+        "dsgraph_render_static": [
+          11
+        ],
+        "dsgraph_render_dynamic": [
+          13
+        ],
+        "dsgraph_render_sorted": [
+          19
+        ],
+        "dsgraph_render_distort": [
+          3
+        ]
+      },
+      "particleCounts": [
+        3,
+        2,
+        18,
+        2,
+        1,
+        22,
+        1,
+        2,
+        1,
+        24,
+        1,
+        1,
+        3
+      ]
+    },
+    "251/pip": {
+      "r4Draws": {
+        "dsgraph_render_wmarks": [
+          1
+        ],
+        "render_forward": [
+          19
+        ],
+        "dsgraph_render_static": [
+          5
+        ],
+        "dsgraph_render_dynamic": [
+          8
+        ],
+        "dsgraph_render_sorted": [
+          6
+        ],
+        "dsgraph_render_distort": [
+          2
+        ]
+      },
+      "particleCounts": [
+        1,
+        22,
+        1,
+        1,
+        24,
+        1,
+        1,
+        3
+      ]
+    },
+    "251/main": {
+      "r4Draws": {
+        "dsgraph_render_wmarks": [
+          7
+        ],
+        "dsgraph_render_emissive": [
+          7,
+          7
+        ],
+        "render_forward": [
+          43
+        ],
+        "dsgraph_render_static": [
+          11
+        ],
+        "dsgraph_render_dynamic": [
+          13
+        ],
+        "dsgraph_render_sorted": [
+          19
+        ],
+        "dsgraph_render_distort": [
+          3
+        ]
+      },
+      "particleCounts": [
+        3,
+        2,
+        18,
+        2,
+        1,
+        23,
+        1,
+        2,
+        1,
+        25,
+        1,
+        1,
+        4
+      ]
+    },
+    "800/main": {
+      "r4Draws": {
+        "dsgraph_render_wmarks": [
+          7
+        ],
+        "dsgraph_render_emissive": [
+          4,
+          4
+        ],
+        "render_forward": [
+          46
+        ],
+        "dsgraph_render_static": [
+          10
+        ],
+        "dsgraph_render_dynamic": [
+          12
+        ],
+        "dsgraph_render_sorted": [
+          24
+        ],
+        "dsgraph_render_distort": [
+          3
+        ]
+      },
+      "particleCounts": [
+        1,
+        3,
+        20,
+        2,
+        1,
+        13,
+        1,
+        2,
+        1,
+        19,
+        1,
+        0,
+        3
+      ]
+    },
+    "1775/main": {
+      "r4Draws": {
+        "dsgraph_render_wmarks": [
+          4
+        ],
+        "render_forward": [
+          10
+        ],
+        "dsgraph_render_static": [
+          1
+        ],
+        "dsgraph_render_dynamic": [
+          0
+        ],
+        "dsgraph_render_sorted": [
+          9
+        ],
+        "dsgraph_render_distort": [
+          3
+        ]
+      },
+      "particleCounts": []
+    }
+  },
+  "wallmarkColumns": [
+    "play",
+    "view",
+    "ordinal",
+    "visual",
+    "type",
+    "shader",
+    "image",
+    "distanceSquaredBits"
+  ],
+  "wallmarks": [
+    [
+      80,
+      "main",
+      0,
+      95,
+      0,
+      68,
+      67,
+      "44366f0c"
+    ],
+    [
+      80,
+      "main",
+      1,
+      97,
+      0,
+      69,
+      68,
+      "4439b611"
+    ],
+    [
+      80,
+      "main",
+      2,
+      98,
+      0,
+      69,
+      68,
+      "44f2975f"
+    ],
+    [
+      80,
+      "main",
+      3,
+      99,
+      0,
+      69,
+      68,
+      "4515feb8"
+    ],
+    [
+      80,
+      "main",
+      4,
+      107,
+      0,
+      76,
+      75,
+      "462f2d2e"
+    ],
+    [
+      80,
+      "main",
+      5,
+      92,
+      0,
+      65,
+      64,
+      "46f51fbf"
+    ],
+    [
+      80,
+      "main",
+      6,
+      93,
+      2,
+      66,
+      65,
+      "471da66f"
+    ],
+    [
+      250,
+      "pip",
+      0,
+      93,
+      2,
+      66,
+      65,
+      "471da66f"
+    ],
+    [
+      250,
+      "main",
+      0,
+      95,
+      0,
+      68,
+      67,
+      "44366f0c"
+    ],
+    [
+      250,
+      "main",
+      1,
+      97,
+      0,
+      69,
+      68,
+      "4439b611"
+    ],
+    [
+      250,
+      "main",
+      2,
+      98,
+      0,
+      69,
+      68,
+      "44f2975f"
+    ],
+    [
+      250,
+      "main",
+      3,
+      99,
+      0,
+      69,
+      68,
+      "4515feb8"
+    ],
+    [
+      250,
+      "main",
+      4,
+      107,
+      0,
+      76,
+      75,
+      "462f2d2e"
+    ],
+    [
+      250,
+      "main",
+      5,
+      92,
+      0,
+      65,
+      64,
+      "46f51fbf"
+    ],
+    [
+      250,
+      "main",
+      6,
+      93,
+      2,
+      66,
+      65,
+      "471da66f"
+    ],
+    [
+      251,
+      "pip",
+      0,
+      93,
+      2,
+      66,
+      65,
+      "471da66f"
+    ],
+    [
+      251,
+      "main",
+      0,
+      95,
+      0,
+      68,
+      67,
+      "44366f0c"
+    ],
+    [
+      251,
+      "main",
+      1,
+      97,
+      0,
+      69,
+      68,
+      "4439b611"
+    ],
+    [
+      251,
+      "main",
+      2,
+      98,
+      0,
+      69,
+      68,
+      "44f2975f"
+    ],
+    [
+      251,
+      "main",
+      3,
+      99,
+      0,
+      69,
+      68,
+      "4515feb8"
+    ],
+    [
+      251,
+      "main",
+      4,
+      107,
+      0,
+      76,
+      75,
+      "462f2d2e"
+    ],
+    [
+      251,
+      "main",
+      5,
+      92,
+      0,
+      65,
+      64,
+      "46f51fbf"
+    ],
+    [
+      251,
+      "main",
+      6,
+      93,
+      2,
+      66,
+      65,
+      "471da66f"
+    ],
+    [
+      800,
+      "main",
+      0,
+      97,
+      0,
+      69,
+      68,
+      "43e5a820"
+    ],
+    [
+      800,
+      "main",
+      1,
+      95,
+      0,
+      68,
+      67,
+      "43e720f0"
+    ],
+    [
+      800,
+      "main",
+      2,
+      98,
+      0,
+      69,
+      68,
+      "44ad9953"
+    ],
+    [
+      800,
+      "main",
+      3,
+      99,
+      0,
+      69,
+      68,
+      "44de4919"
+    ],
+    [
+      800,
+      "main",
+      4,
+      107,
+      0,
+      76,
+      75,
+      "46198aee"
+    ],
+    [
+      800,
+      "main",
+      5,
+      92,
+      0,
+      65,
+      64,
+      "46fc52ad"
+    ],
+    [
+      800,
+      "main",
+      6,
+      93,
+      2,
+      66,
+      65,
+      "47258d3c"
+    ],
+    [
+      1775,
+      "main",
+      0,
+      97,
+      0,
+      69,
+      68,
+      "41b45c51"
+    ],
+    [
+      1775,
+      "main",
+      1,
+      95,
+      0,
+      68,
+      67,
+      "420daa07"
+    ],
+    [
+      1775,
+      "main",
+      2,
+      92,
+      0,
+      65,
+      64,
+      "46f7ab14"
+    ],
+    [
+      1775,
+      "main",
+      3,
+      93,
+      2,
+      66,
+      65,
+      "472ead0b"
+    ]
+  ],
+  "stateColumns": [
+    "list",
+    "stateHash",
+    "srcBlend",
+    "dstBlend",
+    "depthWrite",
+    "depthCompare",
+    "colorMask",
+    "occurrences"
+  ],
+  "states": [
+    [
+      "distort",
+      "22cdfff1",
+      "5",
+      "6",
+      "0",
+      "4",
+      "-",
+      14
+    ],
+    [
+      "distort",
+      "58de2330",
+      "5",
+      "6",
+      "0",
+      "4",
+      "-",
+      5
+    ],
+    [
+      "emissive",
+      "96233169",
+      "2",
+      "1",
+      "0",
+      "4",
+      "-",
+      25
+    ],
+    [
+      "p1dyn",
+      "29f159aa",
+      "2",
+      "2",
+      "0",
+      "4",
+      "-",
+      16
+    ],
+    [
+      "p1dyn",
+      "6f845c4e",
+      "5",
+      "2",
+      "0",
+      "4",
+      "-",
+      4
+    ],
+    [
+      "p1stat",
+      "6216b480",
+      "5",
+      "6",
+      "0",
+      "4",
+      "-",
+      12
+    ],
+    [
+      "p1stat",
+      "cba63181",
+      "5",
+      "6",
+      "0",
+      "4",
+      "-",
+      7
+    ],
+    [
+      "sorted",
+      "6216b480",
+      "5",
+      "6",
+      "0",
+      "4",
+      "-",
+      4
+    ],
+    [
+      "sorted",
+      "8cd6bfe9",
+      "5",
+      "2",
+      "0",
+      "4",
+      "-",
+      35
+    ],
+    [
+      "sorted",
+      "ab8c2ea9",
+      "5",
+      "6",
+      "0",
+      "4",
+      "-",
+      2
+    ],
+    [
+      "sorted",
+      "c450d865",
+      "5",
+      "6",
+      "0",
+      "4",
+      "-",
+      21
+    ],
+    [
+      "sorted",
+      "e5f8a82e",
+      "5",
+      "6",
+      "0",
+      "4",
+      "-",
+      40
+    ],
+    [
+      "wmark",
+      "74cf51bb",
+      "5",
+      "6",
+      "0",
+      "4",
+      "7",
+      34
+    ]
+  ],
+  "limits": "Private observation of retained state words. Dashes mean no explicit word. This is a draw-input inventory. A graph item with zero particles does not draw. Emissive may replay. No native effects or shading equivalence asserted."
+}
