@@ -1,19 +1,10 @@
 #!/usr/bin/env python3
-"""Tests for sun_control.py using synthetic TEMP fixtures only.
+"""TEMP-only tests for the landed sun_control.py contract.
 
-Author: Muse Spark 1.3 (Meta, T3 Code)
-
-Every fixture is generated under the system temporary directory; nothing is
-read from or written to the repository. The module-level EDGES table is
-patched to tiny edges (no CLI override exists). Run with ``py -3.11 -B``::
-
-    py -3.11 -B -m unittest discover -s tools/renderer_research/level_lighting \
-        -p "test_sun_control.py"
+Author: Nemotron 3 Ultra Free and MAI Code 2
 """
 
 import contextlib
-import csv
-import hashlib
 import io
 import json
 import os
@@ -23,2068 +14,461 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import numpy as np
-
 import sun_control as sc
 
-# Tiny test dimensions matching the cascades 0/1/2
-TINY_EDGES = {0: 8, 1: 8, 2: 4}
-PLAY = 250
-VIEWS = ("pip", "main")
-CASCADES = (0, 1, 2)
-LISTS = [(v, c) for v in VIEWS for c in CASCADES]
+EDGES = (32, 24, 16)
 CLEAR = 0xFFFFFF
-UINT32_MAX = 0xFFFFFFFF
-
-# Binary format constants from the cast modules
-STATIC_WORDS = 16
-STATIC_BYTES = STATIC_WORDS * 4
-TREE_HEADER_WORDS = 18
-TREE_HEADER_BYTES = TREE_HEADER_WORDS * 4
-TREE_ROW_BYTES = 64
-MODEL_BASE_WORDS = 65
-MODEL_BONE_WORDS = 12
+TARGET = ("pip", 0)
+MUTATIONS = {
+    "static": ("issued", 1, "static:pip:0:1"),
+    "tree": ("trees", 0, "tree:pip:0:0"),
+    "model": ("models", 3, "model:pip:0:3"),
+}
 
 
-def _u32(value):
-    """Pack a uint32 value."""
-    return struct.pack("<I", value)
+def _word_edit(data, index, value):
+    result = bytearray(data)
+    struct.pack_into("<I", result, index * 4, value)
+    return bytes(result)
 
 
-def _f32_word(value):
-    """Float to little-endian u32 word."""
-    return struct.unpack("<I", struct.pack("<f", value))[0]
+def _float_edit(data, offset, value):
+    result = bytearray(data)
+    struct.pack_into("<f", result, offset, value)
+    return bytes(result)
 
 
-def depth_pixels(edge, mutations=()):
-    """Create a depth map with some non-clear pixels."""
-    pixels = np.full(edge * edge, CLEAR, dtype="<u4")
-    # Ensure at least 4 non-clear pixels for valid maps
-    pixels[0] = 100
-    pixels[1] = 200
-    pixels[2] = 300
-    pixels[3] = 400
-    for index, value in mutations:
-        if 0 <= index < len(pixels):
-            pixels[index] = value
-    return pixels
-
-
-def sha256_hex(data):
-    """SHA256 hex digest of bytes."""
-    return hashlib.sha256(data).hexdigest()
-
-
-def static_receipt(ordinal, visual=10, material=3, vb=0, ib=0,
-                   alternate=0, mode=1, image=UINT32_MAX,
-                   alpha_ref=0, uv_offset=0, base_v=50, start_i=0, count=12,
-                   lod=-1):
-    """Create one 16-word static receipt (little-endian u32)."""
+def _static(ordinal, alternate=0, mode=1):
     stride = 12 if alternate else 32
-    lod_word = lod & 0xFFFFFFFF if lod < 0 else lod
-    words = [
-        ordinal, visual, material, vb, ib, stride, base_v, 100, start_i,
-        count, lod_word, alternate, mode, image, alpha_ref, uv_offset
-    ]
-    return struct.pack("<16I", *words)
+    return struct.pack(
+        "<16I",
+        ordinal, 10, 3, 0, 0, stride, 50, 100, 0, 12, 0,
+        alternate, mode, 0xFFFFFFFF, 0, 0,
+    )
 
 
-def tree_receipt(ordinal, visual=5, shader=507, vb=0, ib=0,
-                 base_v=1000, vertex_count=10, first_index=5000, index_count=18,
-                 lod=2, alternate=0, kind=1, num=2):
-    """Create one tree batch header + instance rows (little-endian)."""
-    mode = 2 if kind == 3 else 1
-    image = 7 if kind == 3 else UINT32_MAX
-    alpha_ref = 0x3F48C88A if kind == 3 else 0
-    uv_offset = 24 if kind == 3 else 0
-    stride = 32
-    header = struct.pack("<10Ii7I",
-        ordinal, visual, shader, vb, ib, stride, base_v, vertex_count,
-        first_index, index_count, lod, alternate, mode, image,
-        alpha_ref, uv_offset, kind, num)
-    rows = []
-    for i in range(num):
-        row_data = [float(ordinal * 1000 + i * 16 + slot + 1) for slot in range(16)]
-        rows.append(struct.pack("<16f", *row_data))
-    return header + b"".join(rows)
+def _tree(ordinal, kind=1):
+    header = struct.pack(
+        "<18I",
+        ordinal, 5, 507, 0, 0, 32, 100, 10, 0, 18, 0,
+        0, 1, 0, 0, 0, kind, 1,
+    )
+    return header + struct.pack("<16f", *range(1, 17))
 
 
-def model_receipt(ordinal, dtype=4, obj=10, child=0, model=0x123456789ABCDEF0,
-                  lod_bits=_f32_word(0.5), first=5000, count=24, vertices=8,
-                  influences=0, mesh_hash=9, alpha_hash=0, alpha_bits=0,
-                  bones=0, world=None, wvp=None, palette=None):
-    """Create one model receipt row (65+12*bones words)."""
-    if world is None:
-        world = [0x3F800000 if i % 5 == 0 else 0 for i in range(16)]
-    if wvp is None:
-        wvp = [0x3F800000 if i % 5 == 0 else 0 for i in range(16)]
-    if palette is None:
-        palette = []
-    head = [
-        ordinal, dtype, obj, child, model & 0xFFFFFFFF, model >> 32,
-        lod_bits, first, count, vertices, influences,
-        mesh_hash & 0xFFFFFFFF, mesh_hash >> 32,
-        alpha_hash & 0xFFFFFFFF, alpha_hash >> 32,
-        alpha_bits, bones
-    ]
-    body = world + world + wvp + palette
-    total_words = 65 + len(palette)
-    return struct.pack(f"<{total_words}I", *(head + body))
+def _model(ordinal, skinned):
+    bones = 1 if skinned else 0
+    influences = 1 if skinned else 0
+    header = struct.pack(
+        "<17I",
+        ordinal, 5 if skinned else 4, 10, 0, 0x12345678, 0x1ABCDEF0,
+        struct.unpack("<I", struct.pack("<f", 0.5))[0],
+        0, 24, 8, influences, 9, 0, 0, 0, 0, bones,
+    )
+    return header + struct.pack("<" + "f" * (48 + 12 * bones),
+                                *([float(index) for index in range(48 + 12 * bones)]))
 
 
-def build_world(root, play=PLAY, edges=TINY_EDGES,
-                raw_mutate=None, static_mutate=None, tree_mutate=None,
-                model_mutate=None, drop_maps=(), extra_files=()):
-    """Create dump/ baseline fixtures for one play with 6 maps (pip/main x 3 cascades).
-    
-    Returns (dump_dir, route_path) for the CLI.
-    """
-    dump = root / "dump"
-    dump.mkdir()
-    play_dir = dump / f"f{play}"
-    play_dir.mkdir()
-    
-    route_path = root / "route.csv"
-    with route_path.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(["play_frame", "dev_frame"])
-        writer.writerow([play, play * 10])
-    
-    for view, casc in LISTS:
-        if (view, casc) in drop_maps:
-            continue
-        edge = edges[casc]
-        map_size = edge * edge * 4
-        
-        # Raw depth map
-        if raw_mutate and (view, casc) in raw_mutate:
-            pixels = depth_pixels(edge, raw_mutate[(view, casc)])
-        else:
-            pixels = depth_pixels(edge)
-        (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-        
-        # Static receipts (.issued) - 3 static casters per map
-        static_recs = []
-        for i in range(3):
-            if static_mutate and (view, casc, i) in static_mutate:
-                rec = static_mutate[(view, casc, i)]
-            else:
-                rec = static_receipt(ordinal=i, visual=10 + i, material=3 + i,
-                                     base_v=50 + i * 10, start_i=i * 4, count=12)
-            static_recs.append(rec)
-        (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-        
-        # Tree receipts (.trees) - 2 batches per map
-        tree_recs = []
-        for i in range(2):
-            if tree_mutate and (view, casc, i) in tree_mutate:
-                rec = tree_mutate[(view, casc, i)]
-            else:
-                rec = tree_receipt(ordinal=3 + i, visual=5, base_v=1000 + i * 100,
-                                   first_index=5000 + i * 100, kind=1 if i == 0 else 3)
-            tree_recs.append(rec)
-        (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-        
-        # Model receipts (.models) - 2 dynamic casters per map
-        model_recs = []
-        for i in range(2):
-            if model_mutate and (view, casc, i) in model_mutate:
-                rec = model_mutate[(view, casc, i)]
-            else:
-                rec = model_receipt(ordinal=5 + i, obj=10 + i,
-                                    first=5000 + i * 12, count=24)
-            model_recs.append(rec)
-        (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-    
-    # Extra unrelated files (should be ignored)
-    for name, content in extra_files:
-        if name.startswith(f"f{play}/"):
-            (play_dir / name[5:]).write_bytes(content)
-        else:
-            (dump / name).write_bytes(content)
-    
-    return dump, route_path
+def _default_map(edge):
+    raw = [CLEAR] * (edge * edge)
+    raw[0] = 100
+    raw[1] = 200
+    return {
+        "raw": raw,
+        "issued": [_static(1, alternate=1), _static(2), _static(4)],
+        "trees": [_tree(0, kind=3), _tree(5)],
+        "models": [_model(3, True), _model(6, False)],
+    }
 
 
-def run_control(baseline_dump, candidate_dump, output_path, expect=None):
-    """Run sun_control.main and return (exit_code, report_dict)."""
-    argv = [
-        "--baseline", str(baseline_dump),
-        "--dump", str(candidate_dump),
-        "--output", str(output_path)
-    ]
-    if expect:
-        argv.extend(["--expect", expect])
-    out = io.StringIO()
-    err = io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        with mock.patch.dict(sc.EDGES, TINY_EDGES, clear=True):
-            code = sc.main(argv)
-    if output_path.exists():
-        report = json.loads(output_path.read_text(encoding="utf-8"))
-    else:
-        report = {"status": "error", "failures": [{"code": "no_output", "detail": err.getvalue()}]}
-    return code, report
+def _deeper(raw):
+    raw[0] = 300
+    raw[1] = CLEAR
 
 
-def codes(report):
-    return [f["code"] for f in report.get("failures", [])]
-
-
-class SunControlPositiveTests(unittest.TestCase):
-    """Tests where the candidate exactly matches baseline (unchanged)."""
-    
+class SunControlTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.sequence = 0
+
     def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_unchanged_positive(self):
-        """Exact match: exit 0, status unchanged, changed=0."""
-        baseline_dump, route = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 0)
-        self.assertEqual(report["status"], "unchanged")
-        self.assertEqual(report["changed"], 0)
+        self.temp.cleanup()
+
+    def _path(self, label):
+        self.sequence += 1
+        return self.root / f"{label}-{self.sequence}"
+
+    def _write_root(self, label, mutate=None):
+        root = self._path(label)
+        frame = root / "f250"
+        frame.mkdir(parents=True)
+        for view in sc.VIEWS:
+            for cascade in sc.CASCADES:
+                key = (view, cascade)
+                data = _default_map(EDGES[cascade])
+                if mutate:
+                    mutate(key, data)
+                stem = f"{view}.sun{cascade}"
+                (frame / f"{stem}.raw").write_bytes(
+                    struct.pack(f"<{len(data['raw'])}I", *data["raw"]))
+                for field in ("issued", "trees", "models"):
+                    (frame / f"{stem}.{field}").write_bytes(b"".join(data[field]))
+        return root
+
+    def _run(self, baseline, candidate, expect=None, argv=None):
+        output = self._path("report")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        if argv is None:
+            argv = [
+                "--baseline", str(baseline), "--dump", str(candidate),
+                "--output", str(output),
+            ]
+            if expect is not None:
+                argv += ["--expect", expect]
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with mock.patch.object(sc, "EDGES", EDGES):
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = sc.main(argv)
+        report = json.loads(output.read_text(encoding="utf-8")) if output.exists() else None
+        return code, report, stderr.getvalue()
+
+    def _pair(self, mutate):
+        return self._write_root("baseline"), self._write_root("candidate", mutate)
+
+    def assert_code(self, report, code):
+        self.assertIn(code, [failure["code"] for failure in report["failures"]])
+
+    def test_valid_equality_and_report_shape(self):
+        baseline, candidate = self._pair(None)
+        code, report, _ = self._run(baseline, candidate)
+        self.assertEqual((code, report["status"], report["changed"]), (0, "unchanged", 0))
         self.assertEqual(report["failures"], [])
         self.assertEqual(len(report["maps"]), 6)
-        for m in report["maps"]:
-            self.assertEqual(m["changed"], 0)
+        self.assertEqual(report["tool"], "sun_control")
+        for item in report["maps"]:
+            self.assertEqual(
+                set(item),
+                {"view", "cascade", "changed", "nearer", "farther",
+                 "shift_interior", "changed_clear", "baseline_nonclear",
+                 "candidate_nonclear"},
+            )
 
+    def test_each_supported_omission_has_deeper_nonclear_depth(self):
+        for kind, (field, ordinal, expect) in MUTATIONS.items():
+            with self.subTest(kind=kind):
+                def mutate(key, data, field=field, ordinal=ordinal):
+                    if key == TARGET:
+                        data[field] = [
+                            record for record in data[field]
+                            if struct.unpack_from("<I", record)[0] != ordinal
+                        ]
+                        _deeper(data["raw"])
 
-class SunControlOmissionTests(unittest.TestCase):
-    """Tests for the three valid independent omission types."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def _run_with_expect(self, expect_spec, mutate_fn, map_key):
-        """Helper: create baseline, mutate candidate, run with --expect."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        # Create candidate with specific mutation
-        candidate_dump, _ = build_world(self.root / "candidate", **mutate_fn())
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out, expect=expect_spec)
-        return code, report
-    
-    def test_static_opaque_alternate_omission(self):
-        """Valid omission: one static opaque alternate ordinal removed from .issued only.
-        
-        Survivors byte-identical, some strictly deeper codes including clear and none nearer.
-        """
-        # Remove static ordinal 1 (alternate=1) from pip.sun0
-        def mutate():
-            def static_mutator(view, casc, idx):
-                if (view, casc, idx) == ("pip", 0, 1):
-                    # Return a modified receipt with alternate=1 (cutout) - but we omit it entirely
-                    return None  # Signal to drop
-                return None
-            # We need to drop one static receipt entirely
-            return {"static_mutate": {("pip", 0, 1): "DROP"}}
-        
-        # Actually build candidate with only 2 static receipts instead of 3
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        # Custom candidate with dropped static
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            # Static receipts
-            static_recs = []
-            for i in range(3):
-                if (view, casc, i) == ("pip", 0, 1):
-                    continue  # Omit this one
-                static_recs.append(static_receipt(ordinal=i))
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            # Tree receipts (unchanged)
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            
-            # Model receipts (unchanged)
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out,
-                                    expect="static:pip:0:1")
-        
-        self.assertEqual(code, 0)
-        self.assertEqual(report["status"], "detected")
+                baseline, candidate = self._pair(mutate)
+                code, report, _ = self._run(baseline, candidate, expect)
+                self.assertEqual(code, 0)
+                self.assertEqual(report["status"], "detected")
+                item = report["maps"][0]
+                self.assertEqual(report["changed"], item["changed"])
+                self.assertGreater(item["farther"], 0)
+                self.assertEqual(item["nearer"], 0)
+                self.assertGreater(item["candidate_nonclear"], 0)
+                self.assertGreater(item["changed_clear"], 0)
+                self.assertEqual(report["failures"], [])
+
+    def test_valid_matrix_with_ordinal_zero_tree_and_static_survivors(self):
+        target_edge = EDGES[0]
+
+        def base_mutate(key, data):
+            if key == TARGET:
+                y = 8
+                data["raw"][y * target_edge + 1] = 100
+                data["raw"][y * target_edge + 2] = 300
+                data["raw"][y * target_edge + 17] = 50
+                data["raw"][y * target_edge + 18] = 400
+
+        def shift_mutate(key, data):
+            base_mutate(key, data)
+            if key == TARGET:
+                y = 8
+                data["raw"][y * target_edge + 1] = CLEAR
+                data["raw"][y * target_edge + 2] = CLEAR
+                data["raw"][y * target_edge + 17] = 100
+                data["raw"][y * target_edge + 18] = 300
+
+        baseline = self._write_root("baseline", base_mutate)
+        candidate = self._write_root("candidate", shift_mutate)
+        code, report, _ = self._run(baseline, candidate, "matrix:pip:0:0")
+        self.assertEqual((code, report["status"]), (0, "detected"))
+        self.assertGreater(report["maps"][0]["shift_interior"], 0)
+        self.assertGreater(report["maps"][0]["nearer"], 0)
+        self.assertGreater(report["maps"][0]["farther"], 0)
         self.assertEqual(report["failures"], [])
-        # Only the expected map should show the omission
-        pip0 = next(m for m in report["maps"] if m["view"] == "pip" and m["cascade"] == 0)
-        self.assertEqual(pip0["changed"], 1)  # One ordinal omitted
-        self.assertEqual(pip0["omitted"], [1])
-        # Other maps unchanged
-        for m in report["maps"]:
-            if m["view"] != "pip" or m["cascade"] != 0:
-                self.assertEqual(m["changed"], 0)
-    
-    def test_tree_branch_omission(self):
-        """Valid omission: one tree Branch ordinal removed from .trees only."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        # Custom candidate with dropped tree batch
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            # Static receipts (unchanged)
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            # Tree receipts - omit one Branch (kind=3) batch
-            tree_recs = []
-            for i in range(2):
-                if (view, casc, i) == ("main", 1, 1):
-                    continue  # Omit the Branch batch
-                kind = 3 if i == 1 else 1
-                tree_recs.append(tree_receipt(ordinal=3 + i, kind=kind))
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            
-            # Model receipts (unchanged)
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out,
-                                    expect="tree:main:1:4")
-        
+
+    def test_blind_depth_and_receipt_changes_are_rejected(self):
+        def depth_only(key, data):
+            if key == TARGET:
+                data["raw"][0] = 101
+
+        baseline, candidate = self._pair(depth_only)
+        code, report, _ = self._run(baseline, candidate)
+        self.assertEqual(code, 1)
+        self.assert_code(report, "depth_changed")
+
+        def receipt_only(key, data):
+            if key == TARGET:
+                data["issued"][1] = _word_edit(data["issued"][1], 1, 11)
+
+        baseline, candidate = self._pair(receipt_only)
+        code, report, _ = self._run(baseline, candidate)
+        self.assertEqual(code, 1)
+        self.assert_code(report, "receipt_changed")
+
+    def test_omission_rejects_silent_nearer_foreign_and_changed_survivors(self):
+        scenarios = (
+            ("silent", "expected_depth_unchanged", lambda data: None),
+            ("nearer", "omission_nearer",
+             lambda data: data["raw"].__setitem__(0, 50)),
+            ("survivor", "omission_survivor_changed",
+             lambda data: data["issued"].__setitem__(
+                 0, _word_edit(data["issued"][0], 1, 999))),
+            ("foreign", "omission_record_set",
+             lambda data: data["trees"].append(_tree(7))),
+        )
+        for name, expected_code, damage in scenarios:
+            with self.subTest(name=name):
+                def mutate(key, data):
+                    if key == TARGET:
+                        data["issued"].pop(0)
+                        if name != "silent":
+                            _deeper(data["raw"])
+                        damage(data)
+
+                baseline, candidate = self._pair(mutate)
+                code, report, _ = self._run(baseline, candidate, "static:pip:0:1")
+                self.assertEqual(code, 1)
+                self.assert_code(report, expected_code)
+
+    def test_static_survivor_order_is_exact(self):
+        def mutate(key, data):
+            if key == TARGET:
+                data["issued"].pop(0)
+                data["issued"].reverse()
+                _deeper(data["raw"])
+
+        baseline, candidate = self._pair(mutate)
+        code, report, _ = self._run(baseline, candidate, "static:pip:0:1")
+        self.assertEqual(code, 1)
+        self.assert_code(report, "receipt_order")
+
+    def test_omission_requires_exact_kind_and_record(self):
+        baseline, candidate = self._pair(
+            lambda key, data: (_deeper(data["raw"]) if key == TARGET else None))
+        code, report, _ = self._run(baseline, candidate, "tree:pip:0:1")
+        self.assertEqual(code, 1)
+        self.assert_code(report, "expect_wrong_kind")
+        self.assert_code(report, "omission_not_applied")
+
+    def test_matrix_rejects_wrong_receipts_direction_and_shift(self):
+        def wrong_receipt(key, data):
+            if key == TARGET:
+                data["trees"][0] = _word_edit(data["trees"][0], 1, 99)
+                data["raw"][0] = 300
+                data["raw"][1] = 50
+
+        baseline, candidate = self._pair(wrong_receipt)
+        code, report, _ = self._run(baseline, candidate, "matrix:pip:0:0")
+        self.assertEqual(code, 1)
+        self.assert_code(report, "receipt_changed")
+
+        def wrong_shape(key, data):
+            if key == TARGET:
+                data["raw"][17] = 123
+
+        baseline, candidate = self._pair(wrong_shape)
+        code, report, _ = self._run(baseline, candidate, "matrix:pip:0:0")
+        self.assertEqual(code, 1)
+        self.assert_code(report, "matrix_missing_direction")
+        self.assert_code(report, "matrix_shift_not_found")
+
+    def test_unrelated_files_ignored_and_sun_set_must_be_exact(self):
+        baseline = self._write_root("baseline")
+        candidate = self._write_root("candidate")
+        (candidate / "notes.txt").write_text("ignored", encoding="utf-8")
+        code, report, _ = self._run(baseline, candidate)
         self.assertEqual(code, 0)
-        self.assertEqual(report["status"], "detected")
-        self.assertEqual(report["failures"], [])
-        main1 = next(m for m in report["maps"] if m["view"] == "main" and m["cascade"] == 1)
-        self.assertEqual(main1["changed"], 1)
-        self.assertEqual(main1["omitted"], [4])
-        for m in report["maps"]:
-            if m["view"] != "main" or m["cascade"] != 1:
-                self.assertEqual(m["changed"], 0)
-    
-    def test_model_skinned_omission(self):
-        """Valid omission: one model skinned ordinal removed from .models only."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        # Custom candidate with dropped model receipt
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            # Static receipts (unchanged)
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            # Tree receipts (unchanged)
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            
-            # Model receipts - omit one skinned (bones>0) model
-            model_recs = []
-            for i in range(2):
-                if (view, casc, i) == ("pip", 2, 0):
-                    continue  # Omit this skinned model
-                bones = 1 if i == 0 else 0
-                palette = [0x3F000000] * 12 if bones else []
-                model_recs.append(model_receipt(ordinal=5 + i, bones=bones, palette=palette))
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out,
-                                    expect="model:pip:2:5")
-        
-        self.assertEqual(code, 0)
-        self.assertEqual(report["status"], "detected")
-        self.assertEqual(report["failures"], [])
-        pip2 = next(m for m in report["maps"] if m["view"] == "pip" and m["cascade"] == 2)
-        self.assertEqual(pip2["changed"], 1)
-        self.assertEqual(pip2["omitted"], [5])
-        for m in report["maps"]:
-            if m["view"] != "pip" or m["cascade"] != 2:
-                self.assertEqual(m["changed"], 0)
 
-
-class SunControlMatrixShiftTests(unittest.TestCase):
-    """Tests for matrix shift (ordinal 0, static GPU shift +16 texels X)."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_matrix_shift_exact(self):
-        """Matrix shift: ordinal 0 static shifted +16 texels X, all receipts byte-identical.
-        
-        Both nearer and farther pixels and some changed interior pixels matching
-        non-clear exact baseline at x-16.
-        """
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        # Custom candidate with shifted raw depth map for pip.sun0
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            if (view, casc) == ("pip", 0):
-                # Create shifted depth map: shift non-clear pixels by +16 in X (column)
-                # Since edge=8, +16 wraps around; use mutations to simulate
-                pixels = depth_pixels(edge)
-                # Manually create a shift: move pixel at (row, col) to (row, col+2) since 16/8=2
-                # For edge=8, shift by 2 columns
-                shifted = np.full(edge * edge, CLEAR, dtype="<u4")
-                for row in range(edge):
-                    for col in range(edge):
-                        src_idx = row * edge + col
-                        dst_col = (col + 2) % edge
-                        dst_idx = row * edge + dst_col
-                        if pixels[src_idx] != CLEAR:
-                            shifted[dst_idx] = pixels[src_idx]
-                # Ensure some nearer, farther, and interior matches
-                pixels = shifted
-            else:
-                pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            # All receipts byte-identical
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out,
-                                    expect="matrix:pip:0:0")
-        
-        self.assertEqual(code, 0)
-        self.assertEqual(report["status"], "detected")
-        self.assertEqual(report["failures"], [])
-        pip0 = next(m for m in report["maps"] if m["view"] == "pip" and m["cascade"] == 0)
-        self.assertEqual(pip0["changed"], 1)  # Matrix shift counts as 1 changed map
-        self.assertTrue(pip0["matrix_shift"])
-        for m in report["maps"]:
-            if m["view"] != "pip" or m["cascade"] != 0:
-                self.assertEqual(m["changed"], 0)
-
-
-class SunControlBlindEqualityTests(unittest.TestCase):
-    """Tests where blind equality gate rejects all changes (no --expect)."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_depth_change_rejected(self):
-        """Any depth change without --expect -> exit 1, status failed."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            if (view, casc) == ("pip", 0):
-                pixels = depth_pixels(edge, mutations=[(0, 999)])  # Change one depth
-            else:
-                pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
+        (candidate / "f250" / "main.sun9.raw").write_bytes(b"x")
+        (candidate / "f250" / "pip.sun0.raw").unlink()
+        code, report, _ = self._run(baseline, candidate)
         self.assertEqual(code, 1)
-        self.assertEqual(report["status"], "failed")
-        self.assertGreater(report["changed"], 0)
-        pip0 = next(m for m in report["maps"] if m["view"] == "pip" and m["cascade"] == 0)
-        self.assertGreater(pip0["changed"], 0)
-    
-    def test_receipt_change_rejected(self):
-        """Any receipt change without --expect -> exit 1, status failed."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            static_recs = []
-            for i in range(3):
-                if (view, casc, i) == ("main", 1, 0):
-                    static_recs.append(static_receipt(ordinal=i, visual=999))  # Changed
-                else:
-                    static_recs.append(static_receipt(ordinal=i))
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertEqual(report["status"], "failed")
-        self.assertGreater(report["changed"], 0)
+        self.assert_code(report, "sun_file_set")
 
+    def test_raw_validation_and_baseline_requirements(self):
+        cases = (
+            ("short", lambda raw: raw[:-4], "raw_length"),
+            ("stencil", lambda raw: _word_edit(raw, 0, 0x01000064), "raw_stencil"),
+        )
+        baseline = self._write_root("baseline")
+        for name, transform, expected in cases:
+            with self.subTest(name=name):
+                candidate = self._write_root("candidate")
+                path = candidate / "f250" / "pip.sun0.raw"
+                path.write_bytes(transform(path.read_bytes()))
+                code, report, _ = self._run(baseline, candidate)
+                self.assertEqual(code, 1)
+                self.assert_code(report, expected)
 
-class SunControlMissingExtraFileTests(unittest.TestCase):
-    """Tests for missing/extra file detection."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_missing_raw_file(self):
-        """Missing .raw file -> exit 1, status failed."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            if (view, casc) != ("pip", 0):
-                pixels = depth_pixels(edge)
-                (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            # Skip pip.sun0.raw
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertEqual(report["status"], "failed")
-        self.assertTrue(any(f["code"] == "missing_file" for f in report["failures"]))
-    
-    def test_extra_unrelated_file_ignored(self):
-        """Extra unrelated file in dump root should be ignored."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate",
-                                        extra_files=[("unrelated.txt", b"ignore me")])
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 0)
-        self.assertEqual(report["status"], "unchanged")
-    
-    def test_extra_sun_file_rejected(self):
-        """Extra .sun*.raw file in play dir -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        # Add extra sun file
-        (play_dir / "main.sun9.raw").write_bytes(b"\x00" * 64)
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertEqual(report["status"], "failed")
-        self.assertTrue(any(f["code"] == "extra_file" for f in report["failures"]))
+        def all_clear(key, data):
+            if key == TARGET:
+                data["raw"][:] = [CLEAR] * len(data["raw"])
 
+        baseline = self._write_root("baseline-clear", all_clear)
+        candidate = self._write_root("candidate")
+        code, report, _ = self._run(baseline, candidate)
+        self.assertEqual(code, 1)
+        self.assert_code(report, "baseline_all_clear")
 
-class SunControlTruncationTests(unittest.TestCase):
-    """Tests for truncation detection in all receipt types."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_truncated_raw(self):
-        """Truncated .raw file -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            if (view, casc) == ("main", 2):
-                pixels = depth_pixels(edge)
-                data = pixels.tobytes()[:-4]  # Truncate by one u32
-            else:
-                pixels = depth_pixels(edge)
-                data = pixels.tobytes()
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(data)
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertEqual(report["status"], "failed")
-        self.assertTrue(any(f["code"] == "truncated_raw" for f in report["failures"]))
-    
-    def test_truncated_issued(self):
-        """Truncated .issued file -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            data = b"".join(static_recs)
-            if (view, casc) == ("pip", 1):
-                data = data[:-8]  # Truncate
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(data)
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "truncated_issued" for f in report["failures"]))
-    
-    def test_truncated_trees(self):
-        """Truncated .trees file -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            data = b"".join(tree_recs)
-            if (view, casc) == ("main", 0):
-                data = data[:-32]  # Truncate
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(data)
-            
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "truncated_trees" for f in report["failures"]))
-    
-    def test_truncated_models(self):
-        """Truncated .models file -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            data = b"".join(model_recs)
-            if (view, casc) == ("pip", 2):
-                data = data[:-4]  # Truncate
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(data)
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "truncated_models" for f in report["failures"]))
+    def test_receipt_truncation_and_malformed_fields(self):
+        cases = (
+            ("issued", "issued_truncated"),
+            ("trees", "trees_truncated"),
+            ("models", "models_truncated"),
+        )
+        for field, expected in cases:
+            with self.subTest(field=field):
+                def mutate(key, data):
+                    if key == TARGET:
+                        data[field][-1] = data[field][-1][:-1]
 
+                baseline, candidate = self._pair(mutate)
+                code, report, _ = self._run(baseline, candidate)
+                self.assertEqual(code, 1)
+                self.assert_code(report, expected)
 
-class SunControlDuplicateOrdinalTests(unittest.TestCase):
-    """Tests for duplicate or wrong ordinal detection."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_duplicate_static_ordinal(self):
-        """Duplicate ordinal in .issued -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            static_recs = []
-            for i in range(3):
-                if (view, casc) == ("pip", 0) and i == 2:
-                    static_recs.append(static_receipt(ordinal=1))  # Duplicate ordinal 1
-                else:
-                    static_recs.append(static_receipt(ordinal=i))
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
+        malformed = (
+            ("issued", 0, 12, 3, "issued_bad_kind"),
+            ("issued", 0, 5, 31, "issued_bad_stride"),
+            ("issued", 0, 9, 10, "issued_bad_counts"),
+            ("trees", 0, 16, 9, "trees_bad_kind"),
+            ("trees", 0, 5, 12, "trees_bad_layout"),
+            ("trees", 0, 9, 10, "trees_bad_counts"),
+            ("models", 0, 1, 9, "models_bad_type"),
+            ("models", 0, 8, 10, "models_bad_counts"),
+            ("models", 0, 10, 5, "models_bad_bones"),
+        )
+        for field, row, word, value, expected in malformed:
+            with self.subTest(field=field, expected=expected):
+                def mutate(key, data):
+                    if key == TARGET:
+                        data[field][row] = _word_edit(data[field][row], word, value)
+
+                baseline, candidate = self._pair(mutate)
+                code, report, _ = self._run(baseline, candidate)
+                self.assertEqual(code, 1)
+                self.assert_code(report, expected)
+
+    def test_nonfinite_receipt_payloads_are_rejected(self):
+        for field, offset, expected in (
+                ("trees", 72, "trees_nonfinite"),
+                ("models", 17 * 4, "models_nonfinite")):
+            with self.subTest(field=field):
+                def mutate(key, data):
+                    if key == TARGET:
+                        data[field][0] = _float_edit(
+                            data[field][0], offset, float("nan"))
+
+                baseline, candidate = self._pair(mutate)
+                code, report, _ = self._run(baseline, candidate)
+                self.assertEqual(code, 1)
+                self.assert_code(report, expected)
+
+    def test_duplicate_out_of_order_and_non_dense_ordinals_are_rejected(self):
+        cases = (
+            ("issued", "receipt_duplicate"),
+            ("trees", "receipt_duplicate"),
+            ("models", "receipt_duplicate"),
+        )
+        for field, expected in cases:
+            with self.subTest(field=field):
+                def mutate(key, data):
+                    if key == TARGET:
+                        first = data[field][0]
+                        data[field][1] = _word_edit(data[field][1], 0,
+                                                    struct.unpack_from("<I", first)[0])
+
+                baseline, candidate = self._pair(mutate)
+                code, report, _ = self._run(baseline, candidate)
+                self.assertEqual(code, 1)
+                self.assertTrue(
+                    expected in [failure["code"] for failure in report["failures"]]
+                    or "receipt_order" in [failure["code"] for failure in report["failures"]]
+                )
+
+        def non_dense(key, data):
+            if key == TARGET:
+                data["issued"][0] = _word_edit(data["issued"][0], 0, 8)
+
+        baseline = self._write_root("baseline", non_dense)
+        candidate = self._write_root("candidate")
+        code, report, _ = self._run(baseline, candidate)
         self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "duplicate_ordinal" for f in report["failures"]))
-    
-    def test_wrong_static_ordinal(self):
-        """Wrong ordinal sequence in .issued (gap) -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            static_recs = []
-            for i in range(3):
-                if (view, casc) == ("main", 1) and i == 1:
-                    static_recs.append(static_receipt(ordinal=5))  # Gap
-                else:
-                    static_recs.append(static_receipt(ordinal=i))
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
+        self.assert_code(report, "receipt_non_dense")
+
+    def test_control_cannot_change_another_map(self):
+        def mutate(key, data):
+            if key == TARGET:
+                data["issued"].pop(0)
+                _deeper(data["raw"])
+            elif key == ("main", 1):
+                data["raw"][0] = 101
+
+        baseline, candidate = self._pair(mutate)
+        code, report, _ = self._run(baseline, candidate, "static:pip:0:1")
         self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "ordinal_gap" for f in report["failures"]))
-    
-    def test_duplicate_tree_ordinal(self):
-        """Duplicate ordinal in .trees -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = []
-            for i in range(2):
-                if (view, casc) == ("pip", 2) and i == 1:
-                    tree_recs.append(tree_receipt(ordinal=3))  # Duplicate
-                else:
-                    tree_recs.append(tree_receipt(ordinal=3 + i))
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
+        self.assert_code(report, "unexpected_depth_change")
+
+    def test_hardlink_aliases_are_rejected(self):
+        baseline, candidate = self._pair(None)
+        target = candidate / "f250" / "pip.sun0.raw"
+        target.unlink()
+        os.link(baseline / "f250" / "pip.sun0.raw", target)
+        code, report, _ = self._run(baseline, candidate)
         self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "duplicate_ordinal" for f in report["failures"]))
-    
-    def test_duplicate_model_ordinal(self):
-        """Duplicate ordinal in .models -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            
-            model_recs = []
-            for i in range(2):
-                if (view, casc) == ("main", 2) and i == 1:
-                    model_recs.append(model_receipt(ordinal=5))  # Duplicate
-                else:
-                    model_recs.append(model_receipt(ordinal=5 + i))
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
+        self.assert_code(report, "cross_root_path_alias")
+
+        baseline, candidate = self._pair(None)
+        target = candidate / "f250" / "main.sun0.raw"
+        target.unlink()
+        os.link(candidate / "f250" / "pip.sun0.raw", target)
+        code, report, _ = self._run(baseline, candidate)
         self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "duplicate_ordinal" for f in report["failures"]))
+        self.assert_code(report, "path_alias")
 
+    def test_usage_errors_and_very_long_ordinal(self):
+        baseline, candidate = self._pair(None)
+        invalid = (
+            "static:pip:0",
+            "tree:side:0:1",
+            "model:pip:9:1",
+            "matrix:pip:0:1",
+            "static:pip:0:" + "9" * 4301,
+        )
+        for selector in invalid:
+            with self.subTest(selector=selector[:40]):
+                code, report, stderr = self._run(baseline, candidate, selector)
+                self.assertEqual((code, report), (2, None))
+                self.assertIn("--expect", stderr)
 
-class SunControlWrongModeTests(unittest.TestCase):
-    """Tests for wrong mode detection in receipts."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_static_wrong_mode(self):
-        """Static receipt with invalid mode -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            static_recs = []
-            for i in range(3):
-                if (view, casc) == ("pip", 0) and i == 1:
-                    static_recs.append(static_receipt(ordinal=i, mode=3))  # Invalid mode
-                else:
-                    static_recs.append(static_receipt(ordinal=i))
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "invalid_mode" for f in report["failures"]))
-    
-    def test_tree_wrong_kind(self):
-        """Tree batch with invalid kind -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = []
-            for i in range(2):
-                if (view, casc) == ("main", 1) and i == 0:
-                    tree_recs.append(tree_receipt(ordinal=3 + i, kind=99))  # Invalid kind
-                else:
-                    tree_recs.append(tree_receipt(ordinal=3 + i))
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "invalid_kind" for f in report["failures"]))
-    
-    def test_model_wrong_type(self):
-        """Model receipt with invalid type -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            
-            model_recs = []
-            for i in range(2):
-                if (view, casc) == ("pip", 1) and i == 0:
-                    model_recs.append(model_receipt(ordinal=5 + i, dtype=99))  # Invalid type
-                else:
-                    model_recs.append(model_receipt(ordinal=5 + i))
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "invalid_type" for f in report["failures"]))
-
-
-class SunControlReceiptEditTests(unittest.TestCase):
-    """Tests for receipt byte-level edits detection."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_static_receipt_edit(self):
-        """Single word changed in .issued -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            data = bytearray(b"".join(static_recs))
-            if (view, casc) == ("main", 0):
-                data[20] ^= 0xFF  # Flip a byte in second receipt
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(bytes(data))
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "receipt_mismatch" for f in report["failures"]))
-    
-    def test_tree_receipt_edit(self):
-        """Single word changed in .trees -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            data = bytearray(b"".join(tree_recs))
-            if (view, casc) == ("pip", 2):
-                data[100] ^= 0xFF  # Flip a byte
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(bytes(data))
-            
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "receipt_mismatch" for f in report["failures"]))
-    
-    def test_model_receipt_edit(self):
-        """Single word changed in .models -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            data = bytearray(b"".join(model_recs))
-            if (view, casc) == ("main", 2):
-                data[200] ^= 0xFF  # Flip a byte
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(bytes(data))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "receipt_mismatch" for f in report["failures"]))
-
-
-class SunControlHighByteTests(unittest.TestCase):
-    """Tests for high byte (stencil) non-zero detection."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_high_byte_nonzero(self):
-        """Raw depth map with non-zero upper byte -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            if (view, casc) == ("pip", 1):
-                pixels = depth_pixels(edge)
-                pixels[0] = 0x01000000 | 100  # Set high byte
-            else:
-                pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "high_byte_nonzero" for f in report["failures"]))
-
-
-class SunControlSilentNoDepthChangeTests(unittest.TestCase):
-    """Tests for silent/no-depth change detection."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_all_clear_raw(self):
-        """Raw map with all pixels clear (0xFFFFFF) -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            if (view, casc) == ("main", 0):
-                pixels = np.full(edge * edge, CLEAR, dtype="<u4")  # All clear
-            else:
-                pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "all_clear" for f in report["failures"]))
-    
-    def test_no_depth_change_but_receipt_change(self):
-        """Depth identical but receipt changed -> still detected as changed."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            if (view, casc) == ("pip", 2):
-                static_recs[1] = static_receipt(ordinal=1, visual=999)
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertEqual(report["status"], "failed")
-        self.assertGreater(report["changed"], 0)
-
-
-class SunControlWrongViewCascadeTests(unittest.TestCase):
-    """Tests for wrong view/cascade mapping."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_swapped_view_files(self):
-        """pip and main files swapped -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        # Build normal but swap pip/main for cascade 0
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            src_view = "main" if (view, casc) == ("pip", 0) else ("pip" if (view, casc) == ("main", 0) else view)
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertEqual(report["status"], "failed")
-        self.assertGreater(report["changed"], 0)
-    
-    def test_wrong_cascade_file(self):
-        """Cascade 0 file used for cascade 1 -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[0 if casc == 1 else casc]  # Use cascade 0 data for cascade 1
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertEqual(report["status"], "failed")
-        self.assertGreater(report["changed"], 0)
-
-
-class SunControlUnrelatedMapTests(unittest.TestCase):
-    """Tests for unrelated map handling."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_different_play_ignored(self):
-        """Maps for different play (f251) should be ignored."""
-        baseline_dump, _ = build_world(self.root / "baseline", play=250)
-        
-        # Candidate has both f250 and f251
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([250, 2500])
-        
-        # f250 - correct play
-        play_dir_250 = candidate_dump / "f250"
-        play_dir_250.mkdir()
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir_250 / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir_250 / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir_250 / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir_250 / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        # f251 - unrelated play (should be ignored)
-        play_dir_251 = candidate_dump / "f251"
-        play_dir_251.mkdir()
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir_251 / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir_251 / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir_251 / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir_251 / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 0)
-        self.assertEqual(report["status"], "unchanged")
-        self.assertEqual(len(report["maps"]), 6)  # Only 6 maps for f250
-    
-    def test_wrong_play_in_baseline(self):
-        """Baseline pointing to wrong play -> exit 1."""
-        # Baseline with f251
-        baseline_root = self.root / "baseline"
-        baseline_dump = baseline_root / "dump"
-        baseline_dump.mkdir()
-        play_dir = baseline_dump / "f251"
-        play_dir.mkdir()
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        # Candidate with f250
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / "f250"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([250, 2500])
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] in ("missing_file", "play_mismatch") for f in report["failures"]))
-
-
-class SunControlNearerDuringOmissionTests(unittest.TestCase):
-    """Tests for nearer pixels during valid omission."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_nearer_pixels_with_omission(self):
-        """Valid omission with some nearer pixels in remaining ordinals -> still detected."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            if (view, casc) == ("pip", 0):
-                # Shift some pixels to be nearer (smaller depth = closer)
-                pixels = depth_pixels(edge)
-                pixels[5] = 50  # Nearer than baseline 100
-                pixels[6] = 60
-            else:
-                pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            static_recs = []
-            for i in range(3):
-                if (view, casc, i) == ("pip", 0, 1):
-                    continue  # Omit ordinal 1
-                static_recs.append(static_receipt(ordinal=i))
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out,
-                                    expect="static:pip:0:1")
-        
-        self.assertEqual(code, 0)
-        self.assertEqual(report["status"], "detected")
-        pip0 = next(m for m in report["maps"] if m["view"] == "pip" and m["cascade"] == 0)
-        self.assertEqual(pip0["omitted"], [1])
-        self.assertIn("nearer", pip0)
-        self.assertGreater(pip0["nearer"], 0)
-
-
-class SunControlWrongShiftTests(unittest.TestCase):
-    """Tests for wrong matrix shift (not matching expected)."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_wrong_shift_amount(self):
-        """Matrix shift by wrong amount -> exit 1 even with --expect."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            if (view, casc) == ("pip", 0):
-                # Shift by wrong amount (+8 instead of +16)
-                pixels = depth_pixels(edge)
-                shifted = np.full(edge * edge, CLEAR, dtype="<u4")
-                for row in range(edge):
-                    for col in range(edge):
-                        src_idx = row * edge + col
-                        dst_col = (col + 1) % edge  # Shift by 1 column (8 texels)
-                        dst_idx = row * edge + dst_col
-                        if pixels[src_idx] != CLEAR:
-                            shifted[dst_idx] = pixels[src_idx]
-                pixels = shifted
-            else:
-                pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out,
-                                    expect="matrix:pip:0:0")
-        
-        self.assertEqual(code, 1)
-        self.assertEqual(report["status"], "failed")
-        self.assertTrue(any(f["code"] == "matrix_shift_mismatch" for f in report["failures"]))
-    
-    def test_shift_wrong_ordinal(self):
-        """Matrix shift on wrong ordinal -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            if (view, casc) == ("pip", 0):
-                # Shift on ordinal 1 instead of 0
-                pixels = depth_pixels(edge)
-                shifted = np.full(edge * edge, CLEAR, dtype="<u4")
-                for row in range(edge):
-                    for col in range(edge):
-                        src_idx = row * edge + col
-                        dst_col = (col + 2) % edge
-                        dst_idx = row * edge + dst_col
-                        if pixels[src_idx] != CLEAR:
-                            shifted[dst_idx] = pixels[src_idx]
-                pixels = shifted
-            else:
-                pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            static_recs = [static_receipt(ordinal=i) for i in range(3)]
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        # Expect matrix shift on ordinal 1 (wrong)
-        code, report = run_control(baseline_dump, candidate_dump, out,
-                                    expect="matrix:pip:0:1")
-        
-        self.assertEqual(code, 1)
-        self.assertEqual(report["status"], "failed")
-        self.assertTrue(any(f["code"] == "matrix_shift_mismatch" for f in report["failures"]))
-
-
-class SunControlUsageErrorTests(unittest.TestCase):
-    """Tests for usage errors (exit code 2)."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_missing_baseline(self):
-        """Missing --baseline -> exit 2."""
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        argv = ["--dump", str(candidate_dump), "--output", str(out)]
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            with mock.patch.dict(sc.EDGES, TINY_EDGES, clear=True):
-                code = sc.main(argv)
+        argv = ["--dump", str(candidate), "--output", str(self._path("missing"))]
+        code, _, stderr = self._run(None, None, argv=argv)
         self.assertEqual(code, 2)
-        self.assertIn("--baseline", err.getvalue())
-    
-    def test_missing_dump(self):
-        """Missing --dump -> exit 2."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        out = self.root / "report.json"
-        argv = ["--baseline", str(baseline_dump), "--output", str(out)]
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            with mock.patch.dict(sc.EDGES, TINY_EDGES, clear=True):
-                code = sc.main(argv)
+        self.assertIn("--baseline", stderr)
+        code, _, stderr = self._run(baseline, baseline)
         self.assertEqual(code, 2)
-        self.assertIn("--dump", err.getvalue())
-    
-    def test_missing_output(self):
-        """Missing --output -> exit 2."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        argv = ["--baseline", str(baseline_dump), "--dump", str(candidate_dump)]
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            with mock.patch.dict(sc.EDGES, TINY_EDGES, clear=True):
-                code = sc.main(argv)
-        self.assertEqual(code, 2)
-        self.assertIn("--output", err.getvalue())
-    
-    def test_baseline_not_directory(self):
-        """--baseline not a directory -> exit 2."""
-        baseline_root = self.root / "baseline"
-        baseline_dump = baseline_root / "dump"
-        baseline_dump.mkdir()
-        # Create a file instead of directory
-        bad_baseline = baseline_root / "notadir"
-        bad_baseline.write_text("not a dir")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        argv = ["--baseline", str(bad_baseline), "--dump", str(candidate_dump),
-                "--output", str(out)]
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            with mock.patch.dict(sc.EDGES, TINY_EDGES, clear=True):
-                code = sc.main(argv)
-        self.assertEqual(code, 2)
-    
-    def test_malformed_expect_static(self):
-        """Malformed --expect static:... -> exit 2."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        argv = ["--baseline", str(baseline_dump), "--dump", str(candidate_dump),
-                "--output", str(out), "--expect", "static:pip:0"]  # Missing ordinal
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            with mock.patch.dict(sc.EDGES, TINY_EDGES, clear=True):
-                code = sc.main(argv)
-        self.assertEqual(code, 2)
-        self.assertIn("--expect", err.getvalue())
-    
-    def test_malformed_expect_tree(self):
-        """Malformed --expect tree:... -> exit 2."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        argv = ["--baseline", str(baseline_dump), "--dump", str(candidate_dump),
-                "--output", str(out), "--expect", "tree:pip:0"]  # Missing ordinal
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            with mock.patch.dict(sc.EDGES, TINY_EDGES, clear=True):
-                code = sc.main(argv)
-        self.assertEqual(code, 2)
-    
-    def test_malformed_expect_model(self):
-        """Malformed --expect model:... -> exit 2."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        argv = ["--baseline", str(baseline_dump), "--dump", str(candidate_dump),
-                "--output", str(out), "--expect", "model:pip"]  # Missing cascade and ordinal
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            with mock.patch.dict(sc.EDGES, TINY_EDGES, clear=True):
-                code = sc.main(argv)
-        self.assertEqual(code, 2)
-    
-    def test_malformed_expect_matrix(self):
-        """Malformed --expect matrix:... -> exit 2."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        argv = ["--baseline", str(baseline_dump), "--dump", str(candidate_dump),
-                "--output", str(out), "--expect", "matrix:pip"]  # Missing cascade and ordinal
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            with mock.patch.dict(sc.EDGES, TINY_EDGES, clear=True):
-                code = sc.main(argv)
-        self.assertEqual(code, 2)
-    
-    def test_unknown_expect_type(self):
-        """Unknown --expect type -> exit 2."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        argv = ["--baseline", str(baseline_dump), "--dump", str(candidate_dump),
-                "--output", str(out), "--expect", "unknown:pip:0:0"]
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            with mock.patch.dict(sc.EDGES, TINY_EDGES, clear=True):
-                code = sc.main(argv)
-        self.assertEqual(code, 2)
-    
-    def test_invalid_view_in_expect(self):
-        """Invalid view in --expect -> exit 2."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        argv = ["--baseline", str(baseline_dump), "--dump", str(candidate_dump),
-                "--output", str(out), "--expect", "static:invalid:0:0"]
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            with mock.patch.dict(sc.EDGES, TINY_EDGES, clear=True):
-                code = sc.main(argv)
-        self.assertEqual(code, 2)
-    
-    def test_invalid_cascade_in_expect(self):
-        """Invalid cascade in --expect -> exit 2."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        argv = ["--baseline", str(baseline_dump), "--dump", str(candidate_dump),
-                "--output", str(out), "--expect", "static:pip:9:0"]
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            with mock.patch.dict(sc.EDGES, TINY_EDGES, clear=True):
-                code = sc.main(argv)
-        self.assertEqual(code, 2)
-
-
-class SunControlEdgeCasesTests(unittest.TestCase):
-    """Additional edge case tests."""
-    
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-    
-    def tearDown(self):
-        self.tmp.cleanup()
-    
-    def test_expect_static_wrong_map(self):
-        """--expect static on map that has no omission -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")  # No changes
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out,
-                                    expect="static:pip:0:1")
-        
-        self.assertEqual(code, 1)
-        self.assertEqual(report["status"], "failed")
-        self.assertTrue(any(f["code"] == "expect_not_met" for f in report["failures"]))
-    
-    def test_expect_tree_wrong_map(self):
-        """--expect tree on map that has no omission -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out,
-                                    expect="tree:main:1:4")
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "expect_not_met" for f in report["failures"]))
-    
-    def test_expect_model_wrong_map(self):
-        """--expect model on map that has no omission -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out,
-                                    expect="model:pip:2:5")
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "expect_not_met" for f in report["failures"]))
-    
-    def test_expect_matrix_wrong_map(self):
-        """--expect matrix on map that has no shift -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out,
-                                    expect="matrix:pip:0:0")
-        
-        self.assertEqual(code, 1)
-        self.assertTrue(any(f["code"] == "expect_not_met" for f in report["failures"]))
-    
-    def test_multiple_omissions_rejected(self):
-        """More than one omission in a map -> exit 1 even with --expect."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            static_recs = []
-            for i in range(3):
-                if (view, casc, i) in (("pip", 0, 1), ("pip", 0, 2)):
-                    continue  # Omit TWO ordinals
-                static_recs.append(static_receipt(ordinal=i))
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out,
-                                    expect="static:pip:0:1")
-        
-        self.assertEqual(code, 1)
-        self.assertEqual(report["status"], "failed")
-        self.assertTrue(any(f["code"] in ("multiple_omissions", "expect_not_met")
-                            for f in report["failures"]))
-    
-    def test_omission_not_isolated(self):
-        """Omission with other changes in same map -> exit 1."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        
-        candidate_root = self.root / "candidate"
-        candidate_dump = candidate_root / "dump"
-        candidate_dump.mkdir()
-        play_dir = candidate_dump / f"f{PLAY}"
-        play_dir.mkdir()
-        route_path = candidate_root / "route.csv"
-        with route_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["play_frame", "dev_frame"])
-            writer.writerow([PLAY, PLAY * 10])
-        
-        for view, casc in LISTS:
-            edge = TINY_EDGES[casc]
-            pixels = depth_pixels(edge)
-            (play_dir / f"{view}.sun{casc}.raw").write_bytes(pixels.tobytes())
-            
-            static_recs = []
-            for i in range(3):
-                if (view, casc, i) == ("pip", 0, 1):
-                    continue  # Omit ordinal 1
-                static_recs.append(static_receipt(ordinal=i))
-            # Also change another receipt
-            if (view, casc) == ("pip", 0):
-                static_recs[0] = static_receipt(ordinal=0, visual=999)
-            (play_dir / f"{view}.sun{casc}.issued").write_bytes(b"".join(static_recs))
-            
-            tree_recs = [tree_receipt(ordinal=3 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.trees").write_bytes(b"".join(tree_recs))
-            model_recs = [model_receipt(ordinal=5 + i) for i in range(2)]
-            (play_dir / f"{view}.sun{casc}.models").write_bytes(b"".join(model_recs))
-        
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out,
-                                    expect="static:pip:0:1")
-        
-        self.assertEqual(code, 1)
-        self.assertEqual(report["status"], "failed")
-        self.assertTrue(any(f["code"] in ("non_isolated_omission", "expect_not_met")
-                            for f in report["failures"]))
-    
-    def test_report_json_structure(self):
-        """Verify report JSON has required fields."""
-        baseline_dump, _ = build_world(self.root / "baseline")
-        candidate_dump, _ = build_world(self.root / "candidate")
-        out = self.root / "report.json"
-        code, report = run_control(baseline_dump, candidate_dump, out)
-        
-        self.assertEqual(code, 0)
-        self.assertIn("status", report)
-        self.assertIn("changed", report)
-        self.assertIn("maps", report)
-        self.assertIn("failures", report)
-        self.assertEqual(len(report["maps"]), 6)
-        for m in report["maps"]:
-            self.assertIn("view", m)
-            self.assertIn("cascade", m)
-            self.assertIn("changed", m)
-            self.assertIn("play", m)
-            self.assertEqual(m["play"], PLAY)
+        self.assertIn("distinct", stderr)
 
 
 if __name__ == "__main__":
