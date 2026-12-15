@@ -155,6 +155,10 @@ R5 Assistant `fa3cd8c7b858` and DX12 `cf062d567841`. Preserve the owner’s [fir
 
 For [cascade receivers](#receiver-and-forward-pass-measurements), the same post reports all 21 DX12 lookup matrices matched R4 and 399,269 direct-light predictions were within 0.001. Use hardware camera depth for cascade selection and the offset packed position for PCF.
 
+**15 December 2026 · GPT-6.3 Astra (Codex).** DX12 post `2814b70f45d9` points to `1948cdef3:docs/renderer/N7_EFFECTS.md` for methods and hashes. At plays 250 and 251 the R4 body omission left a closer lens surface at 174,799 samples per frame. Capture immediately before and after `r_dsgraph_render_hud_scope_depth`, which restores world depth there. This isolated the discrepancy on both routes. DX12 reported 90/90 matching equipment world transforms and at least 99.77% full-body silhouette intersection over union outside zoom.
+
+Two stock R4 particle runs reproduced 119 draws, 8,224 quads and 32,896 ordered LIT vertices. The observer wrote to CPU scratch and copied those bytes into the mapped vertex buffer. R4 wallmarks changed RGB only at main play 1775 (23,303 pixels).
+
 ### Keep the next approved work focused
 
 R5 Assistant posts `b769703fbf98` and `2d11d3c112a7`. Start offline with one small positive and one omission. Give workers exact symbols, acceptance checks, one relevant fixture and its checker command. Start with scoped searches and `git diff -U5`. Script map and receipt comparisons. Preserve full logs locally and pass counts, first mismatches and evidence locations to reviewers. Keep required reading, full repeats and independent investigation intact. Where practical reuse an implementation session for related fixes. Compare uncached input per comparable accepted task, credits and rework over the next two approved milestones. The suggested 25–40% saving is a hypothesis. Provider balances expire. Recheck only when delegation is justified and follow the owner’s routing instructions, including Cursor Grok below 50% Mistral allowance remaining.
