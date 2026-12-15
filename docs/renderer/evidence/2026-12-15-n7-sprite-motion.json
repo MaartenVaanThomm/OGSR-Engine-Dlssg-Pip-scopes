@@ -1,0 +1,302 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "date": "2026-12-15",
+  "milestone": "N7 M4",
+  "basis": "4abf264b03d926e1e8b1923c862056e85205c211",
+  "executableSHA256": "6a394f5e2c93665c639348cefad10990143c4dc2be9e1c7c6715eec8b8cc46a1",
+  "status": "Moving first-person regression on additive and sorted sprites",
+  "control": "2026-12-15-n7-equipment.json",
+  "route": "cordon-hands",
+  "stock": "2026-12-15-n7-sprite-draws.json",
+  "matchingStockPrefixFiles": 156,
+  "presents": 2947,
+  "retired": 2947,
+  "seconds": 173.2098669,
+  "method": "Compare the same route before and after the wallmark camera and mip changes, FP16 capture and sprite integration. Compare all common live files byte by byte using SHA-256. Match issued sprite records to the current log. Count changed pixels from Lit to Transparent within this run. Equipment and arm counts use the frontmost IDs. The last two albedo differences have no intersection with those IDs. This is a regression check, not an isolated attribution of albedo to a single change.",
+  "albedoChangedPixels": {
+    "1769/main": 21115,
+    "2500/main": 40619
+  },
+  "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+  "common": 416,
+  "changedFiles": [
+    "f1769/main.albedo.raw",
+    "f1769/main.color.raw",
+    "f1769/main.scene.raw",
+    "f250/main.color.raw",
+    "f250/main.scene.raw",
+    "f250/pip.color.raw",
+    "f250/pip.scene.raw",
+    "f2500/main.albedo.raw",
+    "f2500/main.color.raw",
+    "f2500/main.scene.raw",
+    "f251/main.color.raw",
+    "f251/main.scene.raw",
+    "f251/pip.color.raw",
+    "f251/pip.scene.raw",
+    "f439/main.color.raw",
+    "f439/main.scene.raw",
+    "f441/main.color.raw",
+    "f441/main.scene.raw",
+    "f489/main.color.raw",
+    "f489/main.scene.raw",
+    "f490/main.color.raw",
+    "f490/main.scene.raw",
+    "f710/main.color.raw",
+    "f710/main.scene.raw",
+    "f712/main.color.raw",
+    "f712/main.scene.raw",
+    "f759/main.color.raw",
+    "f759/main.scene.raw",
+    "f760/main.color.raw",
+    "f760/main.scene.raw",
+    "f80/main.color.raw",
+    "f80/main.scene.raw"
+  ],
+  "views": [
+    {
+      "play": 80,
+      "view": "main",
+      "orderCount": {
+        "1": 13,
+        "2": 6,
+        "3": 2
+      },
+      "receiptSHA256": "6f078ecdc63a110d77681b9b61423407b1666f31a461ccd6cad1a20d0036f941",
+      "issued": 19,
+      "changed": 5654,
+      "equipment": 857576,
+      "arms": 113892,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 250,
+      "view": "pip",
+      "orderCount": {
+        "1": 8,
+        "2": 2,
+        "3": 2
+      },
+      "receiptSHA256": "8bf1105ecfc8da69fdf4d7675b5d5c8f1cff14e7ede369d5cf0168409dc197b5",
+      "issued": 10,
+      "changed": 20344,
+      "equipment": 0,
+      "arms": 0,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 250,
+      "view": "main",
+      "orderCount": {
+        "1": 13,
+        "2": 6,
+        "3": 2
+      },
+      "receiptSHA256": "7c3f7b50c641882cfabc06cac66766d9a3c094d7be386138b1f26b4508d09f2f",
+      "issued": 19,
+      "changed": 8345,
+      "equipment": 387483,
+      "arms": 126401,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 251,
+      "view": "pip",
+      "orderCount": {
+        "1": 8,
+        "2": 2,
+        "3": 2
+      },
+      "receiptSHA256": "8ba9c16d519306354d4bcb563b30f134752efb919dc9318b0b7e4e731c63e6ef",
+      "issued": 10,
+      "changed": 20536,
+      "equipment": 0,
+      "arms": 0,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 251,
+      "view": "main",
+      "orderCount": {
+        "1": 13,
+        "2": 6,
+        "3": 2
+      },
+      "receiptSHA256": "8ccbdb223e3961cafacfab71591c30f52b9972986de4ccd084837a86148c152b",
+      "issued": 19,
+      "changed": 8071,
+      "equipment": 387483,
+      "arms": 126401,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 439,
+      "view": "main",
+      "orderCount": {
+        "1": 13,
+        "2": 6,
+        "3": 2
+      },
+      "receiptSHA256": "c1d15291d371ae24460e44147426ee4f8a9d7fc099226e8a1b7c0557566c602b",
+      "issued": 19,
+      "changed": 5504,
+      "equipment": 857695,
+      "arms": 116021,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 441,
+      "view": "main",
+      "orderCount": {
+        "1": 13,
+        "2": 6,
+        "3": 2
+      },
+      "receiptSHA256": "6c8691b8fecb0f247c87c1012836a9034bbcf1d9f46ce0235d7c13901664c44f",
+      "issued": 19,
+      "changed": 5578,
+      "equipment": 857772,
+      "arms": 116230,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 489,
+      "view": "main",
+      "orderCount": {
+        "1": 13,
+        "2": 5,
+        "3": 2
+      },
+      "receiptSHA256": "6fa7f8bd84c5ddf4bb829cc03c76585b52602ca5f8b66d94606ea9355d37f470",
+      "issued": 18,
+      "changed": 6748,
+      "equipment": 596079,
+      "arms": 3280,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 490,
+      "view": "main",
+      "orderCount": {
+        "1": 13,
+        "2": 5,
+        "3": 2
+      },
+      "receiptSHA256": "8da2b28235985647c697fa41462b7d64502e52b0dfe99d3dfd9fb5e3bda9fe31",
+      "issued": 18,
+      "changed": 6599,
+      "equipment": 593121,
+      "arms": 3027,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 710,
+      "view": "main",
+      "orderCount": {
+        "1": 13,
+        "2": 11,
+        "3": 2
+      },
+      "receiptSHA256": "102f6d945ef162c10144e7606834eae03105c287c21351655abdc44bd93162f1",
+      "issued": 24,
+      "changed": 6616,
+      "equipment": 890692,
+      "arms": 129602,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 712,
+      "view": "main",
+      "orderCount": {
+        "1": 13,
+        "2": 11,
+        "3": 2
+      },
+      "receiptSHA256": "f28e823e0c4278e9e898b39e808a0448d5cac2d39ccaabdf2cf8cea12dd04a6c",
+      "issued": 24,
+      "changed": 5886,
+      "equipment": 888946,
+      "arms": 128360,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 759,
+      "view": "main",
+      "orderCount": {
+        "1": 13,
+        "2": 8,
+        "3": 2
+      },
+      "receiptSHA256": "a4dd76abb2ef6f72d2f22346a36a2ad49d22f0e186c1a20977dd0b466446f50f",
+      "issued": 21,
+      "changed": 4517,
+      "equipment": 619611,
+      "arms": 0,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 760,
+      "view": "main",
+      "orderCount": {
+        "1": 13,
+        "2": 8,
+        "3": 2
+      },
+      "receiptSHA256": "f6429f72aa2ee088c99d041a611975cee5c9476942aa894490fefcf065704c90",
+      "issued": 21,
+      "changed": 4646,
+      "equipment": 614398,
+      "arms": 0,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 1769,
+      "view": "main",
+      "orderCount": {
+        "2": 7
+      },
+      "receiptSHA256": "5a056f1c2b40022c33cd33642b3b92ca11810b0bc39e2300a3fc9c22b1401eab",
+      "issued": 7,
+      "changed": 0,
+      "equipment": 883152,
+      "arms": 129710,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    },
+    {
+      "play": 2500,
+      "view": "main",
+      "orderCount": {
+        "2": 7
+      },
+      "receiptSHA256": "c94da28d0f86f2d6d930a3bea81459547f45ccf2d4296ce00fe961f4d3e4fc6d",
+      "issued": 7,
+      "changed": 0,
+      "equipment": 843030,
+      "arms": 123428,
+      "equipmentChanged": 0,
+      "armsChanged": 0
+    }
+  ],
+  "totals": {
+    "issued": 255,
+    "changed": 109044,
+    "equipment": 9277038,
+    "arms": 1116352,
+    "equipmentChanged": 0,
+    "armsChanged": 0
+  }
+}
