@@ -175,6 +175,449 @@ inline uint32_t shadowObjectId(IRenderable* p) noexcept
 
 } // namespace detail
 
+// N7 M2 shadow graph harvest shared by the sun and local lights (D).
+// One cascade of a genuine R4 pass-0 graph walk, exactly as the sun harvest did: later passes rejected,
+// groups ordered desc SSA then refOrder, leaves sorted desc SSA, pending singletons counted, tree batches
+// in map order with dense ordinals, dynamic models in map order, kc.transform from the caller transform.
+// Carries no contexts: never releases, restores or parks; the caller owns every context and releases once
+// on false. live, catalog and image count are read here, fresh. Rejects log one bounded row and poison
+// the view: LEVELSUNREJECT for the sun, LEVELLOCALREJECT when local.
+
+inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, const Fmatrix& transform,
+    uint32_t windImage, uint32_t dev, uint32_t play, bool pip, level_shadow::Cascade& kc,
+    uint32_t& pendingCount, bool local)
+{
+    // One bounded diagnostic row for the first failing leaf
+    // (family/visual/reason), then poison. At most one row per run: fail()
+    // keeps the first token and every failure path returns immediately.
+    auto reject = [&](const char* vsn, const char* psn, uint32_t visual, const char* reason) {
+        if (local)
+            Msg("LEVELLOCALREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
+                vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", visual,
+                reason != nullptr ? reason : "unknown");
+        else
+            Msg("LEVELSUNREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
+                vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", visual,
+                reason != nullptr ? reason : "unknown");
+        level_live_bridge::fail("shadow_leaf_rejected");
+    };
+
+    const level_catalog::Catalog& cat = level_catalog::instance();
+    const uint32_t imageCount = static_cast<uint32_t>(level_texture::instance().names.size());
+    const level_live_bridge::State& live = level_live_bridge::state();
+
+    for (uint32_t p = 0; p < 2u; ++p)
+    {
+        for (uint32_t i = 0; i < static_cast<uint32_t>(SHADER_PASSES_MAX); ++i)
+        {
+            if (p == 0 && i == 0)
+                continue;
+            if (!graph.mapNormalPasses[p][i].empty() || !graph.mapMatrixPasses[p][i].empty())
+            {
+                level_live_bridge::fail("shadow_later_pass_nonempty");
+                return false;
+            }
+        }
+    }
+
+    struct Group
+    {
+        SPass* pass;
+        R_dsgraph::mapNormalItems* items;
+    };
+    R_dsgraph::mapNormal_T& groups = graph.mapNormalPasses[0][0];
+    std::vector<Group> order;
+    order.reserve(groups.size());
+    for (auto& kv : groups)
+    {
+        if (kv.first == nullptr || kv.second.items == nullptr || kv.second.trees == nullptr)
+        {
+            level_live_bridge::fail("shadow_null_group");
+            return false;
+        }
+        order.push_back(Group{kv.first, &kv.second});
+    }
+    std::ranges::sort(order, [](const Group& a, const Group& b) {
+        if (a.items->ssa > b.items->ssa)
+            return true;
+        if (b.items->ssa > a.items->ssa)
+            return false;
+        return a.items->refOrder < b.items->refOrder;
+    });
+
+    uint32_t ordinal = 0;
+    for (Group& grp : order)
+    {
+        R_dsgraph::mapNormalDirect& leaves = *grp.items->items;
+        std::ranges::sort(leaves, [](const R_dsgraph::_NormalItem& a, const R_dsgraph::_NormalItem& b) {
+            return a.ssa > b.ssa;
+        });
+
+        const char* vsn = detail::vsName(grp.pass);
+        const char* psn = detail::psName(grp.pass);
+        // Real hull/domain stages never belong to a depth pair.
+        const SHS* hs = grp.pass->hs._get();
+        const SDS* ds = grp.pass->ds._get();
+        const bool realHs = (hs != nullptr) && (hs->sh != nullptr);
+        const bool realDs = (ds != nullptr) && (ds->sh != nullptr);
+        const bool opaquePair = detail::nameEq(vsn, "shadow_direct_base") && detail::nameEq(psn, "dumb");
+        const bool cutoutPair = detail::nameEq(vsn, "shadow_direct_base_aref") &&
+            detail::nameEq(psn, "shadow_direct_base_aref");
+
+        for (const R_dsgraph::_NormalItem& leaf : leaves)
+        {
+            if (leaf.pVisual == nullptr)
+            {
+                reject(vsn, psn, UINT32_MAX, "null_visual");
+                return false;
+            }
+            if (realHs || realDs)
+            {
+                reject(vsn, psn, UINT32_MAX, realHs ? "hs_present" : "ds_present");
+                return false;
+            }
+            // Pending singletons first, by VS family: unbatched
+            // tree-shader leaves never dispatch as ordinary types.
+            // Only the exact proven non-submission signature stays
+            // pending (level_shadow_layout::isProvenPendingSingleton:
+            // shadow_direct_tree_aref VS + shadow_direct_base_aref
+            // PS, no hull/domain stages, MT_NORMAL leaf whose
+            // stride-32 declaration lacks COLOR1..3 so no input
+            // layout can satisfy the tree VS signature per the
+            // backend source (the observed fact is the missing
+            // issued range; no layout HRESULT was directly
+            // observed) and the backend early-outs before any
+            // indexed submission). Every other tree-shader variant
+            // releases contexts and rejects.
+            if (detail::isTreeVs(vsn))
+            {
+                const auto pend = live.visuals.find(leaf.pVisual);
+                if (pend == live.visuals.end() || pend->second.generation != live.generation ||
+                    live.generation == 0)
+                {
+                    reject(vsn, psn, UINT32_MAX, "pending_unmapped_visual");
+                    return false;
+                }
+                const level_live_bridge::Binding& pb = pend->second;
+                if (!level_shadow_layout::isProvenPendingSingleton(cat, pb.visual, pb.type, pb.shaderId,
+                        pb.generation, pb.normal, pb.alternate, live.generation,
+                        static_cast<uint32_t>(leaf.pVisual->Type), leaf.pVisual->getLevelShaderId(),
+                        true, vsn, psn, realHs, realDs))
+                {
+                    reject(vsn, psn, pb.visual, "pending_unproven");
+                    return false;
+                }
+                ++pendingCount;
+                continue;
+            }
+            if (!opaquePair && !cutoutPair)
+            {
+                reject(vsn, psn, UINT32_MAX, "unknown_pair");
+                return false;
+            }
+            const auto found = live.visuals.find(leaf.pVisual);
+            if (found == live.visuals.end())
+            {
+                reject(vsn, psn, UINT32_MAX, "unmapped_visual");
+                return false;
+            }
+            const level_live_bridge::Binding& binding = found->second;
+            if (binding.generation != live.generation || live.generation == 0)
+            {
+                reject(vsn, psn, binding.visual, "identity_mismatch");
+                return false;
+            }
+            const level_catalog::VisualEntry* entry = cat.findVisual(binding.visual);
+            if (entry == nullptr || entry->levelIndex != binding.visual)
+            {
+                reject(vsn, psn, binding.visual, "catalog_mismatch");
+                return false;
+            }
+            if (entry->shaderId != binding.shaderId || entry->type != binding.type)
+            {
+                reject(vsn, psn, binding.visual, "meta_mismatch");
+                return false;
+            }
+
+            // renderLod mirrors the R4 issue path word for word.
+            const float lod = calcLOD(leaf.ssa);
+            const float renderLod = clampr(1.f - (1.f - lod) * ps_r__LOD_k, 0.01f, 1.f);
+            uint32_t image = UINT32_MAX;
+            float alphaRef = 0.f;
+            level_shadow::Mode mode = level_shadow::Mode::Opaque;
+            if (cutoutPair)
+            {
+                mode = level_shadow::Mode::Cutout;
+                uint32_t failStage = 0;
+                uint32_t idOut = 0;
+                if (!level_gloss_loader::detail::appendStageImage(grp.pass, 0, false, failStage, idOut))
+                {
+                    reject(vsn, psn, binding.visual, "cutout_stage");
+                    return false;
+                }
+                image = idOut;
+                alphaRef = ps_r_alphatest_threshold;
+            }
+            level_shadow::Static drawn{};
+            if (!level_shadow::select(
+                    cat, binding.visual, renderLod, mode, image, alphaRef, imageCount, ordinal, drawn))
+            {
+                reject(vsn, psn, binding.visual, "select_failed");
+                return false;
+            }
+            kc.statics.push_back(drawn);
+            ++ordinal;
+        }
+
+        // Tree batches of this group in map order, each taking the
+        // next dense ordinal right after the group's normal leaves.
+        for (const auto& tb : *grp.items->trees)
+        {
+            level_shadow::TreeMode kind = level_shadow::TreeMode::Trunk;
+            if (!detail::treeKind(vsn, psn, kind))
+            {
+                reject(vsn, psn, UINT32_MAX, "unknown_tree_pair");
+                return false;
+            }
+            if (tb.second.pVisual == nullptr)
+            {
+                reject(vsn, psn, UINT32_MAX, "null_tree_visual");
+                return false;
+            }
+            FTreeVisual* treeVisual = smart_cast<FTreeVisual*>(tb.second.pVisual);
+            if (treeVisual == nullptr)
+            {
+                reject(vsn, psn, UINT32_MAX, "tree_visual_cast_failed");
+                return false;
+            }
+            const auto foundTree = live.visuals.find(tb.second.pVisual);
+            if (foundTree == live.visuals.end())
+            {
+                reject(vsn, psn, UINT32_MAX, "tree_unmapped_visual");
+                return false;
+            }
+            const level_live_bridge::Binding& treeBinding = foundTree->second;
+            if (treeBinding.generation != live.generation || live.generation == 0)
+            {
+                reject(vsn, psn, treeBinding.visual, "tree_identity_mismatch");
+                return false;
+            }
+            // The actual live visual must agree with the cached
+            // binding, not just the binding with the catalog.
+            if (static_cast<uint32_t>(tb.second.pVisual->Type) != treeBinding.type ||
+                tb.second.pVisual->getLevelShaderId() != treeBinding.shaderId)
+            {
+                reject(vsn, psn, treeBinding.visual, "tree_actual_meta_mismatch");
+                return false;
+            }
+            const level_catalog::VisualEntry* treeEntry = cat.findVisual(treeBinding.visual);
+            if (treeEntry == nullptr || treeEntry->levelIndex != treeBinding.visual)
+            {
+                reject(vsn, psn, treeBinding.visual, "tree_catalog_mismatch");
+                return false;
+            }
+            if (treeEntry->shaderId != treeBinding.shaderId || treeEntry->type != treeBinding.type)
+            {
+                reject(vsn, psn, treeBinding.visual, "tree_meta_mismatch");
+                return false;
+            }
+            if (treeEntry->type != level_shadow::kTreeTypeSingle &&
+                treeEntry->type != level_shadow::kTreeTypeProgressive)
+            {
+                reject(vsn, psn, treeBinding.visual, "tree_type_unsupported");
+                return false;
+            }
+            // Geometry identity from the actual visual, never an
+            // Fvisual cast: tree visuals are FTreeVisual.
+            if (!level_view::geometryRefsMatch(treeEntry->normal.ref, treeVisual->tree_geom))
+            {
+                reject(vsn, psn, treeBinding.visual, "tree_geom_mismatch");
+                return false;
+            }
+            // Genuine selected window from FTreeVisual::treeSelection
+            // for this cascade's context; selectTree below rechecks
+            // every range against the geometry and slide windows.
+            r4level::Selection sel{};
+            treeVisual->treeSelection(contextId, sel);
+            int32_t lod = -1;
+            const level_geometry::GeometryRef& treeRef = treeEntry->normal.ref;
+            if (!sel.valid || sel.set != level_geometry::GeomSet::normal)
+            {
+                reject(vsn, psn, treeBinding.visual, "tree_selection_invalid");
+                return false;
+            }
+            if (treeEntry->type == level_shadow::kTreeTypeSingle)
+            {
+                if (sel.lodId != -1 || sel.lodCount != 0 || sel.windowOffset != 0 ||
+                    sel.windowVerts != 0 || sel.windowTris != 0)
+                {
+                    reject(vsn, psn, treeBinding.visual, "tree_selection_invalid");
+                    return false;
+                }
+            }
+            else
+            {
+                if (sel.lodCount != treeRef.lodCount)
+                {
+                    reject(vsn, psn, treeBinding.visual, "tree_lod_count_mismatch");
+                    return false;
+                }
+                if (sel.lodId < 0 || static_cast<uint32_t>(sel.lodId) >= treeRef.lodCount)
+                {
+                    reject(vsn, psn, treeBinding.visual, "tree_lod_out_of_range");
+                    return false;
+                }
+                uint32_t windowCount = 0;
+                const level_catalog::SlideWindow* wins = cat.getWindows(treeEntry->normal, windowCount);
+                if (wins == nullptr || windowCount != treeRef.lodCount)
+                {
+                    reject(vsn, psn, treeBinding.visual, "tree_windows_missing");
+                    return false;
+                }
+                const level_catalog::SlideWindow& win = wins[static_cast<uint32_t>(sel.lodId)];
+                if (sel.windowOffset != win.offset || sel.windowVerts != win.num_verts ||
+                    sel.windowTris != win.num_tris)
+                {
+                    reject(vsn, psn, treeBinding.visual, "tree_window_mismatch");
+                    return false;
+                }
+                lod = sel.lodId;
+            }
+            uint32_t image = UINT32_MAX;
+            float alphaRef = 0.f;
+            if (kind == level_shadow::TreeMode::Branch)
+            {
+                // Only Branch reads the pixel base: cached stage-0
+                // lookup (never appended here) with the live
+                // alphatest threshold, exactly like Cutout statics.
+                uint32_t failStage = 0;
+                uint32_t idOut = 0;
+                if (!level_gloss_loader::detail::appendStageImage(grp.pass, 0, false, failStage, idOut))
+                {
+                    reject(vsn, psn, treeBinding.visual, "branch_stage");
+                    return false;
+                }
+                image = idOut;
+                alphaRef = ps_r_alphatest_threshold;
+                // The selected branch pass must carry the wind waves
+                // at the actual vertex stage (CTexture::rstVertex,
+                // never a guessed pixel slot), and it must be the
+                // loaded wind image the stream already carries.
+                const STextureList* textures = grp.pass->T._get();
+                if (textures == nullptr)
+                {
+                    reject(vsn, psn, treeBinding.visual, "branch_wind_missing");
+                    return false;
+                }
+                uint32_t vertexHits = 0;
+                for (const auto& entry : *textures)
+                {
+                    if (entry.first < static_cast<uint32_t>(CTexture::rstVertex) ||
+                        entry.first >= static_cast<uint32_t>(CTexture::rstGeometry))
+                        continue;
+                    ++vertexHits;
+                    if (vertexHits > 1 ||
+                        entry.first != static_cast<uint32_t>(CTexture::rstVertex) ||
+                        entry.second._get() == nullptr)
+                    {
+                        reject(vsn, psn, treeBinding.visual, "branch_wind_missing");
+                        return false;
+                    }
+                }
+                if (vertexHits != 1)
+                {
+                    reject(vsn, psn, treeBinding.visual, "branch_wind_missing");
+                    return false;
+                }
+                uint32_t windId = level_gloss::unused;
+                if (!level_gloss_loader::detail::appendStageImage(
+                        grp.pass, static_cast<uint32_t>(CTexture::rstVertex), false, failStage, windId) ||
+                    windId != windImage)
+                {
+                    reject(vsn, psn, treeBinding.visual, "branch_wind_mismatch");
+                    return false;
+                }
+            }
+            if (tb.second.data.empty())
+            {
+                reject(vsn, psn, treeBinding.visual, "empty_tree_batch");
+                return false;
+            }
+            // Instance budget before any reserve or scan: the batch
+            // must fit the remaining cascade allowance.
+            if (static_cast<uint64_t>(tb.second.data.size()) >
+                static_cast<uint64_t>(level_shadow::kMaxTreeInstances) - kc.treeInstances)
+            {
+                reject(vsn, psn, treeBinding.visual, "tree_instance_budget_exceeded");
+                return false;
+            }
+            // Full 16 floats per non-null instance in batch order:
+            // no stride padding, no mutation, no pointer receipts.
+            level_shadow::Tree tree{};
+            tree.kind = kind;
+            tree.instances.reserve(tb.second.data.size());
+            for (const FloraVertData* instance : tb.second.data)
+            {
+                if (instance == nullptr)
+                {
+                    reject(vsn, psn, treeBinding.visual, "null_tree_instance");
+                    return false;
+                }
+                level_shadow::Instance row{};
+                static_assert(sizeof(row.data) == 16u * sizeof(float), "tree row must be 16 floats");
+                std::memcpy(row.data, instance->data, sizeof(row.data));
+                tree.instances.push_back(row);
+            }
+            level_shadow::Static drawn{};
+            if (!level_shadow::selectTree(cat, treeBinding.visual, lod, kind, image, alphaRef, imageCount,
+                    ordinal, drawn))
+            {
+                reject(vsn, psn, treeBinding.visual, "select_tree_failed");
+                return false;
+            }
+            tree.draw = drawn;
+            kc.trees.push_back(std::move(tree));
+            kc.treeBatches += 1u;
+            kc.treeInstances += static_cast<uint32_t>(tb.second.data.size());
+            ++ordinal;
+        }
+    }
+
+    // N7 M2 D dynamic models: the whole pass-0 matrix list of this
+    // cascade, groups in map order (rigidOrder is false on the
+    // deferred sun contexts) and items one by one in stored order,
+    // each taking the next dense ordinal right after the group's
+    // tree batches. Every item yields exactly one model draw or the
+    // view fails loudly; the portable validator requires
+    // models.size() == dynamic, so the count is derived from the
+    // accepted draws, never counted separately.
+    const R_dsgraph::mapMatrix_T& dynGroups = graph.mapMatrixPasses[0][0];
+    for (const auto& kv : dynGroups)
+    {
+        if (kv.first == nullptr || kv.second.items == nullptr)
+        {
+            reject(nullptr, nullptr, UINT32_MAX, "null_dynamic_group");
+            return false;
+        }
+        for (const R_dsgraph::_MatrixItem& item : *kv.second.items)
+        {
+            const float lod = calcLOD(item.ssa);
+            const uint32_t object = detail::shadowObjectId(item.pObject);
+            if (!level_shadow_model_bridge::consider(kv.first, item, lod, object,
+                    transform, dev, play, pip, kc, ordinal))
+            {
+                level_live_bridge::fail("shadow_model_rejected");
+                return false;
+            }
+        }
+    }
+    kc.dynamic = static_cast<uint32_t>(kc.models.size());
+
+    static_assert(sizeof(kc.transform) == 16u * sizeof(float), "cull_xform must be 16 floats");
+    std::memcpy(kc.transform, &transform, sizeof(kc.transform));
+    return true;
+}
+
 // N7 M2 sun (D) SPLIT timing scope. One object lives on the liveStatic
 // view's stack in CRender::Render, spanning the early init/calculate site
 // (after r_main.wait_static, before r_main.calculate_dynamic) and the
@@ -474,22 +917,8 @@ private:
         render_sun& sun = sun_;
         const uint32_t liveGen = level_live_bridge::state().generation;
 
-        // One bounded diagnostic row for the first failing leaf
-        // (family/visual/reason), then poison. At most one row per run: fail()
-        // keeps the first token and every failure path returns immediately.
-        auto reject = [&](const char* vsn, const char* psn, uint32_t visual, const char* reason) {
-            Msg("LEVELSUNREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
-                vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", visual,
-                reason != nullptr ? reason : "unknown");
-            level_live_bridge::fail("shadow_leaf_rejected");
-        };
-
         try
         {
-
-        const level_catalog::Catalog& cat = level_catalog::instance();
-        const uint32_t imageCount = static_cast<uint32_t>(level_texture::instance().names.size());
-        const level_live_bridge::State& live = level_live_bridge::state();
 
         level_shadow::Stream stream{};
         stream.active = true;
@@ -535,455 +964,12 @@ private:
             level_shadow::Cascade& kc = stream.cascades[c];
             R_dsgraph_structure& graph = renderer.get_context(sun.contexts_ids[c]);
 
-            for (uint32_t p = 0; p < 2u; ++p)
+            if (!collectShadowGraph(graph, sun.contexts_ids[c], sun.m_sun_cascades[c].cull_xform,
+                    stream.wind.image, dev, play, pip, kc, pending[c], false))
             {
-                for (uint32_t i = 0; i < static_cast<uint32_t>(SHADER_PASSES_MAX); ++i)
-                {
-                    if (p == 0 && i == 0)
-                        continue;
-                    if (!graph.mapNormalPasses[p][i].empty() || !graph.mapMatrixPasses[p][i].empty())
-                    {
-                        releaseSun();
-                        level_live_bridge::fail("shadow_later_pass_nonempty");
-                        return false;
-                    }
-                }
+                releaseSun();
+                return false;
             }
-
-            struct Group
-            {
-                SPass* pass;
-                R_dsgraph::mapNormalItems* items;
-            };
-            R_dsgraph::mapNormal_T& groups = graph.mapNormalPasses[0][0];
-            std::vector<Group> order;
-            order.reserve(groups.size());
-            for (auto& kv : groups)
-            {
-                if (kv.first == nullptr || kv.second.items == nullptr || kv.second.trees == nullptr)
-                {
-                    releaseSun();
-                    level_live_bridge::fail("shadow_null_group");
-                    return false;
-                }
-                order.push_back(Group{kv.first, &kv.second});
-            }
-            std::ranges::sort(order, [](const Group& a, const Group& b) {
-                if (a.items->ssa > b.items->ssa)
-                    return true;
-                if (b.items->ssa > a.items->ssa)
-                    return false;
-                return a.items->refOrder < b.items->refOrder;
-            });
-
-            uint32_t ordinal = 0;
-            for (Group& grp : order)
-            {
-                R_dsgraph::mapNormalDirect& leaves = *grp.items->items;
-                std::ranges::sort(leaves, [](const R_dsgraph::_NormalItem& a, const R_dsgraph::_NormalItem& b) {
-                    return a.ssa > b.ssa;
-                });
-
-                const char* vsn = detail::vsName(grp.pass);
-                const char* psn = detail::psName(grp.pass);
-                // Real hull/domain stages never belong to a depth pair.
-                const SHS* hs = grp.pass->hs._get();
-                const SDS* ds = grp.pass->ds._get();
-                const bool realHs = (hs != nullptr) && (hs->sh != nullptr);
-                const bool realDs = (ds != nullptr) && (ds->sh != nullptr);
-                const bool opaquePair = detail::nameEq(vsn, "shadow_direct_base") && detail::nameEq(psn, "dumb");
-                const bool cutoutPair = detail::nameEq(vsn, "shadow_direct_base_aref") &&
-                    detail::nameEq(psn, "shadow_direct_base_aref");
-
-                for (const R_dsgraph::_NormalItem& leaf : leaves)
-                {
-                    if (leaf.pVisual == nullptr)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, UINT32_MAX, "null_visual");
-                        return false;
-                    }
-                    if (realHs || realDs)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, UINT32_MAX, realHs ? "hs_present" : "ds_present");
-                        return false;
-                    }
-                    // Pending singletons first, by VS family: unbatched
-                    // tree-shader leaves never dispatch as ordinary types.
-                    // Only the exact proven non-submission signature stays
-                    // pending (level_shadow_layout::isProvenPendingSingleton:
-                    // shadow_direct_tree_aref VS + shadow_direct_base_aref
-                    // PS, no hull/domain stages, MT_NORMAL leaf whose
-                    // stride-32 declaration lacks COLOR1..3 so no input
-                    // layout can satisfy the tree VS signature per the
-                    // backend source (the observed fact is the missing
-                    // issued range; no layout HRESULT was directly
-                    // observed) and the backend early-outs before any
-                    // indexed submission). Every other tree-shader variant
-                    // releases contexts and rejects.
-                    if (detail::isTreeVs(vsn))
-                    {
-                        const auto pend = live.visuals.find(leaf.pVisual);
-                        if (pend == live.visuals.end() || pend->second.generation != live.generation ||
-                            live.generation == 0)
-                        {
-                            releaseSun();
-                            reject(vsn, psn, UINT32_MAX, "pending_unmapped_visual");
-                            return false;
-                        }
-                        const level_live_bridge::Binding& pb = pend->second;
-                        if (!level_shadow_layout::isProvenPendingSingleton(cat, pb.visual, pb.type, pb.shaderId,
-                                pb.generation, pb.normal, pb.alternate, live.generation,
-                                static_cast<uint32_t>(leaf.pVisual->Type), leaf.pVisual->getLevelShaderId(),
-                                true, vsn, psn, realHs, realDs))
-                        {
-                            releaseSun();
-                            reject(vsn, psn, pb.visual, "pending_unproven");
-                            return false;
-                        }
-                        ++pending[c];
-                        continue;
-                    }
-                    if (!opaquePair && !cutoutPair)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, UINT32_MAX, "unknown_pair");
-                        return false;
-                    }
-                    const auto found = live.visuals.find(leaf.pVisual);
-                    if (found == live.visuals.end())
-                    {
-                        releaseSun();
-                        reject(vsn, psn, UINT32_MAX, "unmapped_visual");
-                        return false;
-                    }
-                    const level_live_bridge::Binding& binding = found->second;
-                    if (binding.generation != live.generation || live.generation == 0)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, binding.visual, "identity_mismatch");
-                        return false;
-                    }
-                    const level_catalog::VisualEntry* entry = cat.findVisual(binding.visual);
-                    if (entry == nullptr || entry->levelIndex != binding.visual)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, binding.visual, "catalog_mismatch");
-                        return false;
-                    }
-                    if (entry->shaderId != binding.shaderId || entry->type != binding.type)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, binding.visual, "meta_mismatch");
-                        return false;
-                    }
-
-                    // renderLod mirrors the R4 issue path word for word.
-                    const float lod = calcLOD(leaf.ssa);
-                    const float renderLod = clampr(1.f - (1.f - lod) * ps_r__LOD_k, 0.01f, 1.f);
-                    uint32_t image = UINT32_MAX;
-                    float alphaRef = 0.f;
-                    level_shadow::Mode mode = level_shadow::Mode::Opaque;
-                    if (cutoutPair)
-                    {
-                        mode = level_shadow::Mode::Cutout;
-                        uint32_t failStage = 0;
-                        uint32_t idOut = 0;
-                        if (!level_gloss_loader::detail::appendStageImage(grp.pass, 0, false, failStage, idOut))
-                        {
-                            releaseSun();
-                            reject(vsn, psn, binding.visual, "cutout_stage");
-                            return false;
-                        }
-                        image = idOut;
-                        alphaRef = ps_r_alphatest_threshold;
-                    }
-                    level_shadow::Static drawn{};
-                    if (!level_shadow::select(
-                            cat, binding.visual, renderLod, mode, image, alphaRef, imageCount, ordinal, drawn))
-                    {
-                        releaseSun();
-                        reject(vsn, psn, binding.visual, "select_failed");
-                        return false;
-                    }
-                    kc.statics.push_back(drawn);
-                    ++ordinal;
-                }
-
-                // Tree batches of this group in map order, each taking the
-                // next dense ordinal right after the group's normal leaves.
-                for (const auto& tb : *grp.items->trees)
-                {
-                    level_shadow::TreeMode kind = level_shadow::TreeMode::Trunk;
-                    if (!detail::treeKind(vsn, psn, kind))
-                    {
-                        releaseSun();
-                        reject(vsn, psn, UINT32_MAX, "unknown_tree_pair");
-                        return false;
-                    }
-                    if (tb.second.pVisual == nullptr)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, UINT32_MAX, "null_tree_visual");
-                        return false;
-                    }
-                    FTreeVisual* treeVisual = smart_cast<FTreeVisual*>(tb.second.pVisual);
-                    if (treeVisual == nullptr)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, UINT32_MAX, "tree_visual_cast_failed");
-                        return false;
-                    }
-                    const auto foundTree = live.visuals.find(tb.second.pVisual);
-                    if (foundTree == live.visuals.end())
-                    {
-                        releaseSun();
-                        reject(vsn, psn, UINT32_MAX, "tree_unmapped_visual");
-                        return false;
-                    }
-                    const level_live_bridge::Binding& treeBinding = foundTree->second;
-                    if (treeBinding.generation != live.generation || live.generation == 0)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, treeBinding.visual, "tree_identity_mismatch");
-                        return false;
-                    }
-                    // The actual live visual must agree with the cached
-                    // binding, not just the binding with the catalog.
-                    if (static_cast<uint32_t>(tb.second.pVisual->Type) != treeBinding.type ||
-                        tb.second.pVisual->getLevelShaderId() != treeBinding.shaderId)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, treeBinding.visual, "tree_actual_meta_mismatch");
-                        return false;
-                    }
-                    const level_catalog::VisualEntry* treeEntry = cat.findVisual(treeBinding.visual);
-                    if (treeEntry == nullptr || treeEntry->levelIndex != treeBinding.visual)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, treeBinding.visual, "tree_catalog_mismatch");
-                        return false;
-                    }
-                    if (treeEntry->shaderId != treeBinding.shaderId || treeEntry->type != treeBinding.type)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, treeBinding.visual, "tree_meta_mismatch");
-                        return false;
-                    }
-                    if (treeEntry->type != level_shadow::kTreeTypeSingle &&
-                        treeEntry->type != level_shadow::kTreeTypeProgressive)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, treeBinding.visual, "tree_type_unsupported");
-                        return false;
-                    }
-                    // Geometry identity from the actual visual, never an
-                    // Fvisual cast: tree visuals are FTreeVisual.
-                    if (!level_view::geometryRefsMatch(treeEntry->normal.ref, treeVisual->tree_geom))
-                    {
-                        releaseSun();
-                        reject(vsn, psn, treeBinding.visual, "tree_geom_mismatch");
-                        return false;
-                    }
-                    // Genuine selected window from FTreeVisual::treeSelection
-                    // for this cascade's context; selectTree below rechecks
-                    // every range against the geometry and slide windows.
-                    r4level::Selection sel{};
-                    treeVisual->treeSelection(sun.contexts_ids[c], sel);
-                    int32_t lod = -1;
-                    const level_geometry::GeometryRef& treeRef = treeEntry->normal.ref;
-                    if (!sel.valid || sel.set != level_geometry::GeomSet::normal)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, treeBinding.visual, "tree_selection_invalid");
-                        return false;
-                    }
-                    if (treeEntry->type == level_shadow::kTreeTypeSingle)
-                    {
-                        if (sel.lodId != -1 || sel.lodCount != 0 || sel.windowOffset != 0 ||
-                            sel.windowVerts != 0 || sel.windowTris != 0)
-                        {
-                            releaseSun();
-                            reject(vsn, psn, treeBinding.visual, "tree_selection_invalid");
-                            return false;
-                        }
-                    }
-                    else
-                    {
-                        if (sel.lodCount != treeRef.lodCount)
-                        {
-                            releaseSun();
-                            reject(vsn, psn, treeBinding.visual, "tree_lod_count_mismatch");
-                            return false;
-                        }
-                        if (sel.lodId < 0 || static_cast<uint32_t>(sel.lodId) >= treeRef.lodCount)
-                        {
-                            releaseSun();
-                            reject(vsn, psn, treeBinding.visual, "tree_lod_out_of_range");
-                            return false;
-                        }
-                        uint32_t windowCount = 0;
-                        const level_catalog::SlideWindow* wins = cat.getWindows(treeEntry->normal, windowCount);
-                        if (wins == nullptr || windowCount != treeRef.lodCount)
-                        {
-                            releaseSun();
-                            reject(vsn, psn, treeBinding.visual, "tree_windows_missing");
-                            return false;
-                        }
-                        const level_catalog::SlideWindow& win = wins[static_cast<uint32_t>(sel.lodId)];
-                        if (sel.windowOffset != win.offset || sel.windowVerts != win.num_verts ||
-                            sel.windowTris != win.num_tris)
-                        {
-                            releaseSun();
-                            reject(vsn, psn, treeBinding.visual, "tree_window_mismatch");
-                            return false;
-                        }
-                        lod = sel.lodId;
-                    }
-                    uint32_t image = UINT32_MAX;
-                    float alphaRef = 0.f;
-                    if (kind == level_shadow::TreeMode::Branch)
-                    {
-                        // Only Branch reads the pixel base: cached stage-0
-                        // lookup (never appended here) with the live
-                        // alphatest threshold, exactly like Cutout statics.
-                        uint32_t failStage = 0;
-                        uint32_t idOut = 0;
-                        if (!level_gloss_loader::detail::appendStageImage(grp.pass, 0, false, failStage, idOut))
-                        {
-                            releaseSun();
-                            reject(vsn, psn, treeBinding.visual, "branch_stage");
-                            return false;
-                        }
-                        image = idOut;
-                        alphaRef = ps_r_alphatest_threshold;
-                        // The selected branch pass must carry the wind waves
-                        // at the actual vertex stage (CTexture::rstVertex,
-                        // never a guessed pixel slot), and it must be the
-                        // loaded wind image the stream already carries.
-                        const STextureList* textures = grp.pass->T._get();
-                        if (textures == nullptr)
-                        {
-                            releaseSun();
-                            reject(vsn, psn, treeBinding.visual, "branch_wind_missing");
-                            return false;
-                        }
-                        uint32_t vertexHits = 0;
-                        for (const auto& entry : *textures)
-                        {
-                            if (entry.first < static_cast<uint32_t>(CTexture::rstVertex) ||
-                                entry.first >= static_cast<uint32_t>(CTexture::rstGeometry))
-                                continue;
-                            ++vertexHits;
-                            if (vertexHits > 1 ||
-                                entry.first != static_cast<uint32_t>(CTexture::rstVertex) ||
-                                entry.second._get() == nullptr)
-                            {
-                                releaseSun();
-                                reject(vsn, psn, treeBinding.visual, "branch_wind_missing");
-                                return false;
-                            }
-                        }
-                        if (vertexHits != 1)
-                        {
-                            releaseSun();
-                            reject(vsn, psn, treeBinding.visual, "branch_wind_missing");
-                            return false;
-                        }
-                        uint32_t windId = level_gloss::unused;
-                        if (!level_gloss_loader::detail::appendStageImage(
-                                grp.pass, static_cast<uint32_t>(CTexture::rstVertex), false, failStage, windId) ||
-                            windId != stream.wind.image)
-                        {
-                            releaseSun();
-                            reject(vsn, psn, treeBinding.visual, "branch_wind_mismatch");
-                            return false;
-                        }
-                    }
-                    if (tb.second.data.empty())
-                    {
-                        releaseSun();
-                        reject(vsn, psn, treeBinding.visual, "empty_tree_batch");
-                        return false;
-                    }
-                    // Instance budget before any reserve or scan: the batch
-                    // must fit the remaining cascade allowance.
-                    if (static_cast<uint64_t>(tb.second.data.size()) >
-                        static_cast<uint64_t>(level_shadow::kMaxTreeInstances) - kc.treeInstances)
-                    {
-                        releaseSun();
-                        reject(vsn, psn, treeBinding.visual, "tree_instance_budget_exceeded");
-                        return false;
-                    }
-                    // Full 16 floats per non-null instance in batch order:
-                    // no stride padding, no mutation, no pointer receipts.
-                    level_shadow::Tree tree{};
-                    tree.kind = kind;
-                    tree.instances.reserve(tb.second.data.size());
-                    for (const FloraVertData* instance : tb.second.data)
-                    {
-                        if (instance == nullptr)
-                        {
-                            releaseSun();
-                            reject(vsn, psn, treeBinding.visual, "null_tree_instance");
-                            return false;
-                        }
-                        level_shadow::Instance row{};
-                        static_assert(sizeof(row.data) == 16u * sizeof(float), "tree row must be 16 floats");
-                        std::memcpy(row.data, instance->data, sizeof(row.data));
-                        tree.instances.push_back(row);
-                    }
-                    level_shadow::Static drawn{};
-                    if (!level_shadow::selectTree(cat, treeBinding.visual, lod, kind, image, alphaRef, imageCount,
-                            ordinal, drawn))
-                    {
-                        releaseSun();
-                        reject(vsn, psn, treeBinding.visual, "select_tree_failed");
-                        return false;
-                    }
-                    tree.draw = drawn;
-                    kc.trees.push_back(std::move(tree));
-                    kc.treeBatches += 1u;
-                    kc.treeInstances += static_cast<uint32_t>(tb.second.data.size());
-                    ++ordinal;
-                }
-            }
-
-            // N7 M2 D dynamic models: the whole pass-0 matrix list of this
-            // cascade, groups in map order (rigidOrder is false on the
-            // deferred sun contexts) and items one by one in stored order,
-            // each taking the next dense ordinal right after the group's
-            // tree batches. Every item yields exactly one model draw or the
-            // view fails loudly; the portable validator requires
-            // models.size() == dynamic, so the count is derived from the
-            // accepted draws, never counted separately.
-            const R_dsgraph::mapMatrix_T& dynGroups = graph.mapMatrixPasses[0][0];
-            for (const auto& kv : dynGroups)
-            {
-                if (kv.first == nullptr || kv.second.items == nullptr)
-                {
-                    releaseSun();
-                    reject(nullptr, nullptr, UINT32_MAX, "null_dynamic_group");
-                    return false;
-                }
-                for (const R_dsgraph::_MatrixItem& item : *kv.second.items)
-                {
-                    const float lod = calcLOD(item.ssa);
-                    const uint32_t object = detail::shadowObjectId(item.pObject);
-                    if (!level_shadow_model_bridge::consider(kv.first, item, lod, object,
-                            sun.m_sun_cascades[c].cull_xform, dev, play, pip, kc, ordinal))
-                    {
-                        releaseSun();
-                        level_live_bridge::fail("shadow_model_rejected");
-                        return false;
-                    }
-                }
-            }
-            kc.dynamic = static_cast<uint32_t>(kc.models.size());
-
-            static_assert(sizeof(kc.transform) == 16u * sizeof(float), "cull_xform must be 16 floats");
-            std::memcpy(kc.transform, &sun.m_sun_cascades[c].cull_xform, sizeof(kc.transform));
         }
 
         // N7 M4 level receiver (C): the pinned stock matrices of the same
