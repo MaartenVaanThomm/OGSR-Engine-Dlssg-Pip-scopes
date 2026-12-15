@@ -226,6 +226,14 @@ cbuffer DeferredConstants : register(b0)
     float4 unscaledSun;
 };
 
+cbuffer LevelReceiver : register(b1)
+{
+    row_major float4x4 recvVolume[3];
+    row_major float4x4 recvShadow[3];
+    uint recvActive;
+    uint3 recvPad;
+};
+
 // Byte offsets per 64-byte row (match level_lighting::Light exactly):
 // pos xyz @0, invRange2 @12, dir xyz @16, cosHalf @28, color rgb @32,
 // specular @44, kind @48, shadow @52, range @56, lod @60.
@@ -238,7 +246,13 @@ Texture2D<float4> gAccumulated : register(t3);
 Texture2D<float4> gScene : register(t4);
 TextureCube<float4> gEnv0 : register(t6);
 TextureCube<float4> gEnv1 : register(t7);
+Texture2D<float> recvNear : register(t8);
+Texture2D<float> recvMiddle : register(t9);
+Texture2D<float> recvFar : register(t10);
+Texture2D<float> recvDepth : register(t11);
 SamplerState gSmp : register(s0);
+SamplerComparisonState recvCompare : register(s1);
+SamplerComparisonState recvCompareFar : register(s2);
 
 // R4 cheap sRGB curves (srgb.h uses pow(c, 2.2) and pow(c, 1/2.2)).
 float3 N7Linearize(float3 c)
@@ -515,6 +529,12 @@ float3 N7DirectShade(float3 N, float3 V, float3 L, float4 ag, float m, float spe
 // and scales gloss by 0.3 for locals only, before the BRDF. Prior light
 // order, raw t5 loads, cone/face gates and the 0.1 attenuation floor are
 // unchanged; no shadowing or projected cookies yet.
+// N7 M4 sun receiver: when recvActive != 0, clip-volume select cascade 0/1
+// else far, sample comparison on recvNear/Middle/Far with cascade-specific
+// edge (2048/2048/1024) and fixed jitter offset, far cascade lerps visibility
+// to edge via four smoothsteps on original projected UV. Sun RGB multiplied
+// by N7Linearize(visibility.xxx) before local loop. Local lights and alpha
+// unchanged. Pinned low sun quality, SSFX_SSS/SHADOWS and sun mask off.
 float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
 {
     int2 px = int2(svPos.xy);
@@ -534,15 +554,90 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
     float material = DecodeSurface(posData.w).y;
     float3 P = N7ReconstructViewPos(svPos.xy, depth);
 
+    float3 Pcascade = P;
+    if (recvActive != 0)
+    {
+        float rawDepth = recvDepth.Load(int3(px, 0));
+        float denom = rawDepth - projection[2][2];
+        if (denom != 0.0f)
+        {
+            float hwDepth = projection[3][2] / denom;
+            float3 Praw = N7ReconstructViewPos(svPos.xy, hwDepth);
+            Pcascade = Praw;
+        }
+    }
+
     float3 acc = 0.0f;
 
+    float3 visibility = 1.0f;
     if (sunActive != 0)
     {
         float3 Ps = P + N * 0.015f;
         float3 toSun = N7SafeNorm(-sunDirection.xyz);
         float3 V = N7SafeNorm(-Ps);
-        acc += N7Linearize(sunColor.rgb)
+
+        if (recvActive != 0)
+        {
+            float mask = dot(toSun, N) * sqrt(dot(sunColor.rgb, float3(0.3f, 0.48f, 0.22f)) + 1e-5f);
+            if (mask >= 0.1f / 255.0f)
+            {
+                int cascade = 2;
+                float4 clip0 = mul(float4(Pcascade, 1.0f), recvVolume[0]);
+                if (all(abs(clip0.xy) <= clip0.w) && clip0.z >= 0.7f * clip0.w && clip0.z <= clip0.w)
+                {
+                    cascade = 0;
+                }
+                else
+                {
+                    float4 clip1 = mul(float4(Pcascade, 1.0f), recvVolume[1]);
+                    if (all(abs(clip1.xy) <= clip1.w) && clip1.z >= 0.7f * clip1.w && clip1.z <= clip1.w)
+                    {
+                        cascade = 1;
+                    }
+                }
+
+                float4 sh = mul(float4(Ps, 1.0f), recvShadow[cascade]);
+                float3 uvz = sh.xyz / sh.w;
+
+                float edge = (cascade == 2) ? 1024.0f : 2048.0f;
+                float2 jitter = float2(0.1235962f, 0.14588318f) / edge;
+                float2 uv = uvz.xy + jitter;
+                float z = uvz.z;
+
+                float cmp;
+                if (cascade == 0)
+                {
+                    cmp = recvNear.SampleCmpLevelZero(recvCompare, uv, z);
+                }
+                else if (cascade == 1)
+                {
+                    cmp = recvMiddle.SampleCmpLevelZero(recvCompare, uv, z);
+                }
+                else
+                {
+                    cmp = recvFar.SampleCmpLevelZero(recvCompareFar, uv, z);
+                }
+
+                if (cascade == 2)
+                {
+                    float4 fade = smoothstep(0.0f, 0.1f, float4(uvz.x, 1.0f - uvz.x, uvz.y, 1.0f - uvz.y));
+                    float edgeFade = fade.x * fade.y * fade.z * fade.w;
+                    visibility = lerp(float3(1.0f, 1.0f, 1.0f), float3(cmp, cmp, cmp), edgeFade);
+                }
+                else
+                {
+                    visibility = float3(cmp, cmp, cmp);
+                }
+            }
+            else
+            {
+                visibility = 0.0f;
+            }
+        }
+
+        float3 sunTerm = N7Linearize(sunColor.rgb) * N7Linearize(visibility)
             * N7DirectShade(N, V, toSun, albGloss, material, sunColor.w, sunColor.rgb);
+        acc += sunTerm;
     }
 
     for (uint i = 0; i < count; ++i)
