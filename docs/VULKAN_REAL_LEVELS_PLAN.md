@@ -10,11 +10,15 @@
 
 ## What counts as success
 
-**First playable build.** Start the normal engine on the private GA install, load a copy of `test.sav` into `l01_escape`, walk with collision, see animated objects and the HUD, interact with an object, pause, save to a new slot and reload. The camera must follow live player input. Vulkan owns all displayed passes from loading screen to present. No engine D3D graphics device, DXGI swapchain, translated D3D calls, imported frames or capture files are required.
+### Test configurations
+
+**Owner policy · 15 December 2026 · GPT-6.3 Astra (Codex).** Use the OGSR PiP Scopes fork alone for all ordinary game tests, including non-scope regression and performance runs. Reserve OGSR + GA for scope and PiP tests. Keep profiles and saves separate. Capture a matching R4 control for each configuration. Preserve earlier GA results under their original labels. See the [setup notes](VULKAN_NATIVE_HANDOFF.md#local-setup-and-limits).
+
+**First playable build.** Start the normal engine on the standalone OGSR PiP Scopes fork, load a copy of its own Cordon save into `l01_escape`, walk with collision, see animated objects and the HUD, interact with an object, pause, save to a new slot and reload. The camera must follow live player input. Vulkan owns all displayed passes from loading screen to present. No engine D3D graphics device, DXGI swapchain, translated D3D calls, imported frames or capture files are required.
 
 **First native level (N8).** The single-view build is an intermediate preview. For Cordon delivery, restore the full agreed route with PiP, independent history, temporal effects and the passes identified in N0. Verify every required pass on live game data. Agree on the AA mode in advance and keep the original DLAA research run separate if it differs.
 
-**Second level (N9).** Repeat on a second installed map with substantially different visibility and lighting. Prefer an underground interior. Travel out and back in one process, then quit cleanly. The private install currently has one save. Discover the second map through the game filesystem and obtain the second save through normal play or an existing compatible fixture. Do not assume a map name or fabricate game state.
+**Second level (N9).** Repeat on a second installed map with substantially different visibility and lighting. Prefer an underground interior. Travel out and back in one process, then quit cleanly. Check which saves are available in the active configuration. Discover the second map through the game filesystem and obtain the second save through normal play or an existing compatible fixture. Do not assume a map name or fabricate game state.
 
 Start with a separately named, single-view profile at native resolution, with temporal AA, PiP, vendor upscaling and frame generation disabled. Record an R4 control under those same settings. Keep the original [scoped Escape workload](renderer/vulkan/SCENE.md) unchanged for later parity checks. R4 stays the default.
 
