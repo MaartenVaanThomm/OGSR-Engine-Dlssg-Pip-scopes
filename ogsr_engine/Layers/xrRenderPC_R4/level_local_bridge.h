@@ -449,6 +449,20 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
         // quality 0 are already pinned by the sun arm.)
         light_Package sorted = renderer.Lights.package;
         sorted.sort();
+        // Preview overflow by GPT-6.3 Astra (Codex). Only trim this copy.
+        // The lighting producer still emits the excess direct lights.
+        size_t keep = 0;
+        if (!level_lighting_bridge::shadowPrefix(sorted, keep))
+        {
+            rejectRow(dev, play, pip, detail::kNoVolume, "invalid_shadow_group");
+            return;
+        }
+        if (keep < sorted.v_shadowed.size())
+        {
+            Msg("N7LIGHTBUDGET %u %s requested=%u kept=%u", dev, pip ? "pip" : "main",
+                static_cast<unsigned>(sorted.v_shadowed.size()), static_cast<unsigned>(keep));
+            sorted.v_shadowed.resize(keep);
+        }
         if (sorted.v_shadowed.size() > level_local::kMaxVolumes)
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "volume_count_limit");
