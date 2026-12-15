@@ -67,3 +67,16 @@ The repeated comparison at plays 80, 250 and 251 matched all 30 entries after ex
 Every observed main list contained ten opaque entries. Four arm meshes used the two registered slots. Five equipment meshes used a separate parent, including two rigid and three single-weight skinned meshes. All five had CPU vertex and index replicas and the same high-quality HUD material family. They occupied ordinals 5 through 9. The remaining entry was the lens surface, whose ordinal changed with the view. Neither the order nor a particular model hash is an ownership test.
 
 The baseline accepted only the arm slots. The missing body meshes were already present when the native graph was visited. Proving a fix still requires native pixels, movement and depth relative to the hands. The lens composite remains in N8.
+
+### R4 first-person visibility masks
+
+The [paired omission evidence](evidence/2026-12-15-n7-hud-masks.json) tracks visible equipment independently of named assets and mesh positions in the list. MAI Code 2 (GitHub Copilot) added a private R4 control to the observer. On sampled main HUD lists it omits only the high-quality rigid and one-weight HUD bump shader pairs without tessellation. The observer still records the original list before filtering. The unmodified arm and lens passes remain active.
+
+Both sides of each accepted pair have identical camera routes and all observed HUD poses. Each comparison uses the lower 24 depth bits. Count a pixel when the full frame is nearer than the omission and the full depth is within the first-person viewport, 0 to 0.02. No near pixel moved in the opposite direction. A second near surface can be an arm or the lens. Native IDs will distinguish them.
+
+| R4 route | Main frames | Visible equipment samples | Other near surface revealed |
+| --- | ---: | ---: | ---: |
+| Stock | 5 | 3,055,652 | 377,711 |
+| Moving | 16 | 10,960,154 | 974,548 |
+
+The stock pair had no depth differences outside the first-person viewport. The full stock image at play 80 differed from the earlier input observer at six distant depth pixels, all above 0.99. The moving pair also had six distant differences at play 80. A repeat reproduced all 16 masks exactly with five additional distant differences at play 439. A separate attempt diverged at camera frame 434 and was excluded before comparison. The observations establish the R4 coverage target. Acceptance still requires the native moving sequence and gameplay preview.
