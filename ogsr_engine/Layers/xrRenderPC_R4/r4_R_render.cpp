@@ -13,6 +13,7 @@
 #include "level_emissive_bridge.h" // N7 M4 fx lamp/emissive deferred producer entry
 #include "level_transparent_bridge.h" // N7 M4 fx transparent producer entry
 #include "level_meadow_bridge.h" // N7 M4 fx meadow lod/grass producer entry
+#include "level_local_bridge.h" // N7 M4 fx local-light receiver producer entry
 #include "r4_rigid_issue.h" // N6 M1 independent R4 issue observer hooks
 #include "../xrRenderDX10/level_live_mode.h"
 #include <cstring>
@@ -478,6 +479,21 @@ void CRender::Render()
             const uint32_t meadowPlay =
                 meadowPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(meadowPlayIdx);
             level_meadow_bridge::harvest(dsgraph, sunInput, Details, Device.dwFrame, meadowPlay, m_bRenderingPipScope);
+        }
+        // N7 M4 local lights (D): on the exact -level_fx arm, harvest one
+        // volume per shadowed local light of this view after the meadow
+        // harvest and before this commit. The harvest calls the CPU light
+        // optimization (optimize_smap_size) and the shadow-graph build
+        // (collectShadowGraph) on a copied light package; it does no D3D
+        // submission and no draining of camera lists. The stream joins the
+        // view inside level_live_bridge::commit. Unarmed runs never enter
+        // this gate and keep the original behavior.
+        if (level_lighting_bridge::fx() && sunArg != nullptr)
+        {
+            const int localPlayIdx = ImmersionReplay::PlayFrameIndex();
+            const uint32_t localPlay =
+                localPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(localPlayIdx);
+            level_local_bridge::harvest(*this, dsgraph, sunInput, Device.dwFrame, localPlay, m_bRenderingPipScope);
         }
 
         float liveVp[16];

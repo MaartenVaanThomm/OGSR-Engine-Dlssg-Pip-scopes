@@ -186,6 +186,12 @@ private:
     ref_rt rt_flares;
     ref_rt rt_fakescope; // crookr
 public:
+    // N7 M4 local lights (D): borrowed fallback accumulators for the CPU-side
+    // local-light receiver harvest (level_local_bridge.h). No ownership
+    // transfer; the target keeps the shaders alive.
+    // Local getters by Muse Spark 1.3 (Meta, T3 Code).
+    const ref_shader& borrowed_accum_point() const { return s_accum_point; }
+    const ref_shader& borrowed_accum_spot() const { return s_accum_spot; }
     ref_rt rt_heat;
 
     ref_shader s_postprocess;

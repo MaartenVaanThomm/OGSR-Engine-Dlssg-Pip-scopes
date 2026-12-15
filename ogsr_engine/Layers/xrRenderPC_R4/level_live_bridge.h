@@ -193,6 +193,7 @@
 #include "../../Include/level_emissive.h" // N7 M4 D fx emissive stream
 #include "../../Include/level_transparent.h" // N7 M4 D fx transparent stream
 #include "../../Include/level_meadow.h" // N7 M4 D fx meadow stream
+#include "../../Include/level_local.h" // N7 M4 D fx local-light stream
 #include "../../Include/level_hands.h"
 #include "../../Include/level_live.h"
 #include "../../Include/level_receiver.h" // N7 M4 C level receiver stream
@@ -1439,6 +1440,9 @@ struct SunInput {
     level_transparent::Stream transparent{};
     // N7 M4 meadow: LOD replicas plus sibling grass batches of the same view.
     level_meadow::Stream meadow{};
+    // N7 M4 local lights: one volume per shadowed local light of the same
+    // view, harvested after the meadow stream by level_local_bridge.h.
+    level_local::Stream local{};
 };
 
 // N7 M2 sun rows (D): after a successful enqueue, an armed playback view
@@ -1463,6 +1467,7 @@ inline void logSunAccepted(
     const level_emissive::Stream& emissive,
     const level_transparent::Stream& transparent,
     const level_meadow::Stream& meadow,
+    const level_local::Stream& local,
     const level_skin::Stream& equipment,
     bool sampled) {
     for (uint32_t c = 0; c < 3u; ++c) {
@@ -2075,6 +2080,90 @@ inline void logSunAccepted(
             Msg("%s", grassLine.c_str());
         }
     }
+    // N7 M4 local lights (D): one sampled-only LEVELLOCAL row after this
+    // view's meadow rows - dev, play, main|pip, volume count and the shared
+    // cookie hash as lowercase hex16 (sixteen zeroes when none) - followed by
+    // one LEVELLOCALVOL row per volume (dev, play, view, ordinal, edge,
+    // statics, tree batches, tree instances, models, then the 16 transform
+    // words as lowercase hex8) and two LEVELLOCALMAT rows per volume
+    // (dev, play, view, ordinal, shadow then 16 words, then a second row
+    // dev, play, view, ordinal, lmap then 16 words, all lowercase hex8).
+    // All words are exact memcpy with no prefixes. Without the fx arm the
+    // stream stays inactive and no row appears; every other grammar is
+    // unchanged.
+    // Local rows by Muse Spark 1.3 (Meta, T3 Code).
+    // LEVELOG grammar correction by Muse Code powered by muse-ember-1.0
+    // (Meta, T3 Code).
+    if (sampled && local.active) {
+        std::string localLine = "LEVELLOCAL ";
+        level_live::appendU32(localLine, dev);
+        localLine.push_back(' ');
+        level_live::appendU32(localLine, play);
+        localLine.push_back(' ');
+        localLine += pip ? "pip" : "main";
+        localLine.push_back(' ');
+        level_live::appendU32(localLine, static_cast<uint32_t>(local.volumes.size()));
+        localLine.push_back(' ');
+        level_live::appendDigest(localLine, local.cookie ? local.cookie->hash : 0u);
+        Msg("%s", localLine.c_str());
+        const char* localView = pip ? "pip" : "main";
+        char hex[9];
+        for (size_t i = 0; i < local.volumes.size(); ++i) {
+            const level_local::Volume& volume = local.volumes[i];
+            std::string volLine = "LEVELLOCALVOL ";
+            level_live::appendU32(volLine, dev);
+            volLine.push_back(' ');
+            level_live::appendU32(volLine, play);
+            volLine.push_back(' ');
+            volLine += localView;
+            volLine.push_back(' ');
+            level_live::appendU32(volLine, volume.ordinal);
+            volLine.push_back(' ');
+            level_live::appendU32(volLine, volume.edge);
+            volLine.push_back(' ');
+            level_live::appendU32(volLine, static_cast<uint32_t>(volume.graph.statics.size()));
+            volLine.push_back(' ');
+            level_live::appendU32(volLine, volume.graph.treeBatches);
+            volLine.push_back(' ');
+            level_live::appendU32(volLine, volume.graph.treeInstances);
+            volLine.push_back(' ');
+            level_live::appendU32(volLine, volume.graph.dynamic);
+            uint32_t transform[16] = {};
+            static_assert(sizeof(transform) == sizeof(volume.graph.transform),
+                "local vol row must copy 16 transform words");
+            std::memcpy(transform, volume.graph.transform, sizeof(transform));
+            for (uint32_t w = 0; w < 16u; ++w) {
+                std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(transform[w]));
+                volLine.push_back(' ');
+                volLine += hex;
+            }
+            Msg("%s", volLine.c_str());
+            const struct { const char* name; const float* receiver; } mats[2] = {
+                {"shadow", volume.shadow}, {"lmap", volume.lmap}};
+            for (const auto& mat : mats) {
+                std::string matLine = "LEVELLOCALMAT ";
+                level_live::appendU32(matLine, dev);
+                matLine.push_back(' ');
+                level_live::appendU32(matLine, play);
+                matLine.push_back(' ');
+                matLine += localView;
+                matLine.push_back(' ');
+                level_live::appendU32(matLine, volume.ordinal);
+                matLine.push_back(' ');
+                matLine += mat.name;
+                for (uint32_t w = 0; w < 16u; ++w) {
+                    uint32_t bits = 0;
+                    static_assert(sizeof(bits) == sizeof(mat.receiver[w]),
+                        "local mat row must copy one word at a time");
+                    std::memcpy(&bits, &mat.receiver[w], sizeof(bits));
+                    std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(bits));
+                    matLine.push_back(' ');
+                    matLine += hex;
+                }
+                Msg("%s", matLine.c_str());
+            }
+        }
+    }
     // N7 M4 primary HUD equipment (B): one sampled-only LEVELEQUIP row after
     // this view's LEVELWMARK rows - dev, play, main, the draw count and the
     // existing level_skin digest/keyDigest pair over the equipment stream.
@@ -2457,6 +2546,31 @@ inline void commit(
             }
             view.meadow = std::move(sunShadow->meadow);
         }
+        // N7 M4 local lights (D): joins level_view::View::local only when it
+        // is active exactly iff meadow is active, with the meadow
+        // generation, re-validated whole with level_local::validate(...,
+        // false) against the live lighting stream and catalogs, even when
+        // inactive. Any mismatch fails closed before dispatch. Without the
+        // fx arm nothing in this block runs.
+        // Local join by Muse Spark 1.3 (Meta, T3 Code).
+        if (level_lighting_bridge::fx()) {
+            if (sunShadow->local.active != view.meadow.active) {
+                fail("local_activity_mismatch");
+                return;
+            }
+            if (sunShadow->local.active &&
+                sunShadow->local.generation != view.meadow.generation) {
+                fail("local_generation_mismatch");
+                return;
+            }
+            const uint32_t localImages = static_cast<uint32_t>(level_texture::instance().names.size());
+            if (!level_local::validate(sunShadow->local, view.lighting,
+                    level_catalog::instance(), localImages, false)) {
+                fail("local_validation_failed");
+                return;
+            }
+            view.local = std::move(sunShadow->local);
+        }
         // N7 M4 emissive (D): joins level_view::View::emissive only when it
         // is active exactly iff wallmarks are active, with the wallmark
         // generation, re-validated whole with level_emissive::validate(..., false)
@@ -2642,7 +2756,7 @@ inline void commit(
     if (sunArmed && view.shadows.active)
         logSunAccepted(view.frame, view.play, view.pip, view.shadows, view.receiver, sunPending,
             view.wallmarks, view.particles, view.forward, view.emissive, view.transparent,
-            view.meadow, view.equipment, sampled);
+            view.meadow, view.local, view.equipment, sampled);
 
     const std::string line = level_live::formatViewLine(
         view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,
