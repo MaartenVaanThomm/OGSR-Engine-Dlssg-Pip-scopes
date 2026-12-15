@@ -100,3 +100,13 @@ Both sides of each accepted pair have identical camera routes and all observed H
 | Moving | 16 | 10,960,154 | 974,548 |
 
 The stock pair had no depth differences outside the first-person viewport. The full stock image at play 80 differed from the earlier input observer at six distant depth pixels, all above 0.99. The moving pair also had six distant differences at play 80. A repeat reproduced all 16 masks exactly with five additional distant differences at play 439. A separate attempt diverged at camera frame 434 and was excluded before comparison. The observations establish the R4 coverage target. Acceptance still requires the native moving sequence and gameplay preview.
+
+### R4 wallmark, emissive and particle observations
+
+The [pass deltas and particle hashes](evidence/2026-12-15-n7-forward-reference.json) come from three labeled R4 replays with the same camera route. MAI Code 2 (GitHub Copilot) instrumented the actual color and lighting targets around the existing draws. The wallmark pass changed 23,303 RGB pixels at main play 1775 and zero pixels in the other six views. Alpha stayed identical. The inputs to that pass varied at play 80 on one repeat, with zero changes across the pass on all three runs.
+
+The emissive draws changed no accumulator pixels. The separate RGBA8 emissive target stayed black in all five main views. PiP skips this second draw. A visible emissive contribution needs a separate positive control. This target alone cannot establish the range of the FP16 scene entering bloom.
+
+On two runs the observer redirected the existing particle vertex calculation to bounded CPU memory before copying the exact rows into the mapped R4 buffer. Each run submitted 8,224 quads across 67 priority-one draws, 40 sorted draws and 12 distortion draws. Both runs matched on the ordered hashes of all 32,896 vertices, with no culling and no HUD projection. The empty effect at play 800 issued no draw. The other two distortion draws using the same pixel shader used model geometry. The five reticle draws have their own shader pair.
+
+The earlier native input observer visited dynamic pass groups in a different order at plays 250, 251 and 800. R4 iterates the priority-one pass map directly and preserves the item vector within each group. The insertion-order branch in the [dynamic traversal](../../ogsr_engine/Layers/xrRender/r__dsgraph_render.cpp) applies only to the priority-zero rigid capture. Compare the sorted sprites in order and account for group order separately when checking the additive draws.
