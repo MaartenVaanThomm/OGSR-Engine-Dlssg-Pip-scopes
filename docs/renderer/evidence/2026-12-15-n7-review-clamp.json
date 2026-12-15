@@ -1,0 +1,816 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "diagnostic": "DeepSeek V4.1 Flash (OpenCode Go)",
+  "engine": "567c564de",
+  "labelCapture": "dfb0836d398883e7c1aef50a1819e996d09f46aa54b7c6e4baf65c127ab7e825",
+  "overlay": "eeff579c5e0c69ab34154e0d7e898d15d3c1b35f409585e517967049a91250e1",
+  "scope": "Post-distortion RGB minimum with 1.0, unchanged alpha. Comparison RGB in linear Rec.709/D65 at unity scale. Five views in prefix. SHA256 of concatenated particle receipts sorted by path through play 251.",
+  "runs": {
+    "ls": {
+      "profile": "local",
+      "status": "pass",
+      "presents": 2297,
+      "retired": 2297,
+      "high_water": {
+        "1": {
+          "arenaBytes": 12603648,
+          "arenaDesc": 1
+        }
+      },
+      "startup": {
+        "require_path": "no-import",
+        "mode": "live",
+        "status": "pass",
+        "partial": true,
+        "live_present_count": 2269,
+        "exit_code": 0
+      },
+      "exeSHA256": "3574f31bc8e605759d42bab4fc902bc54f349471b6a56ac6011aaa4291b81e1c",
+      "label": {
+        "text": "R5 / n7-ls",
+        "width": 180,
+        "height": 46,
+        "maskHeight": 31,
+        "maskWidth": 152,
+        "intermediate": 323,
+        "white": 952,
+        "different": 0,
+        "maxError": 0,
+        "rawSHA256": "98b40766862b10413d49975d0b243c9efa2f0924d4859b543ab547a471ffdcbb"
+      },
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "seconds": 189.4878109,
+      "particleReceiptSHA256": "845c894c5b1447144ed94a097ea91aba0592f11e1c248950df239484d140e441"
+    },
+    "hb1": {
+      "profile": "local",
+      "status": "pass",
+      "presents": 651,
+      "retired": 651,
+      "high_water": {
+        "1": {
+          "arenaBytes": 12603648,
+          "arenaDesc": 1
+        }
+      },
+      "startup": {
+        "require_path": "no-import",
+        "mode": "live",
+        "status": "pass",
+        "partial": true,
+        "live_present_count": 623,
+        "exit_code": 0
+      },
+      "exeSHA256": "3574f31bc8e605759d42bab4fc902bc54f349471b6a56ac6011aaa4291b81e1c",
+      "label": {
+        "text": "R5 / n7-hb1",
+        "width": 210,
+        "height": 46,
+        "maskHeight": 31,
+        "maskWidth": 182,
+        "intermediate": 361,
+        "white": 1238,
+        "different": 0,
+        "maxError": 0,
+        "rawSHA256": "9d6c50a8bba5d12e13830fba83d1fdecf88991df619fb57d3db74f846d950a62"
+      },
+      "routeSHA256": "8dbaa153e3f9afaad6d4996e59ee5c887fe4e622a73fde32489453145e3e1e25",
+      "seconds": 71.2876651,
+      "particleReceiptSHA256": "719eb36f8d572836d713d7b55217bc48061706ff103abf2ba9a6a57390d3e906"
+    },
+    "hc1": {
+      "profile": "local",
+      "status": "pass",
+      "presents": 651,
+      "retired": 651,
+      "high_water": {
+        "1": {
+          "arenaBytes": 12603648,
+          "arenaDesc": 1
+        }
+      },
+      "startup": {
+        "require_path": "no-import",
+        "mode": "live",
+        "status": "pass",
+        "partial": true,
+        "live_present_count": 623,
+        "exit_code": 0
+      },
+      "exeSHA256": "5cac9531337bb5f7d4f8a89e56531a9c83af2ea3f549cdc7e3ddaea0d4714945",
+      "label": {
+        "text": "R5 / n7-hc1",
+        "width": 205,
+        "height": 46,
+        "maskHeight": 31,
+        "maskWidth": 177,
+        "intermediate": 363,
+        "white": 1133,
+        "different": 0,
+        "maxError": 0,
+        "rawSHA256": "1c3074117ecf4fb8be6a4115718fa9a05fef4cf7059464973307d9e4d6ddfbbd"
+      },
+      "routeSHA256": "8dbaa153e3f9afaad6d4996e59ee5c887fe4e622a73fde32489453145e3e1e25",
+      "seconds": 69.5690895,
+      "particleReceiptSHA256": "719eb36f8d572836d713d7b55217bc48061706ff103abf2ba9a6a57390d3e906"
+    }
+  },
+  "control": {
+    "base": "n7-hb1",
+    "test": "n7-hc1",
+    "mode": "post",
+    "binary": "5CAC9531337BB5F7D4F8A89E56531A9C83AF2EA3F549CDC7E3DDAEA0D4714945",
+    "seconds": 69.5690895,
+    "prefixRows": 265,
+    "replay": "4856f1784949fb1b368e2f15eafb7d50e3203cee655f17d180b9c7d72fcc1f0d",
+    "route": "8dbaa153e3f9afaad6d4996e59ee5c887fe4e622a73fde32489453145e3e1e25",
+    "files": 407,
+    "differences": [
+      "f250/main.bloom_input.raw",
+      "f250/main.scene.raw",
+      "f250/pip.bloom_input.raw",
+      "f250/pip.scene.raw",
+      "f251/main.bloom_input.raw",
+      "f251/main.scene.raw",
+      "f251/pip.bloom_input.raw",
+      "f251/pip.scene.raw",
+      "f80/main.bloom_input.raw",
+      "f80/main.scene.raw"
+    ],
+    "comparisons": [
+      {
+        "play": 250,
+        "view": "main",
+        "stage": "lit",
+        "pixels": 0,
+        "components": 0,
+        "wrong": 0,
+        "sha256": "18e0b5f6b9372691c2f9ec5de4536a144becf44b471e53f483bd2367860f3066"
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "stage": "transparent",
+        "pixels": 0,
+        "components": 0,
+        "wrong": 0,
+        "sha256": "275bc9fa0eebe98d0f16d2e9f3abe8039fe8d50e7aa0c8105658dfa17a3cb029"
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "stage": "bloom_input",
+        "pixels": 21280,
+        "components": 25292,
+        "wrong": 0,
+        "sha256": "ae1e2c6b92b87cd1fd8e04203b9c7a9d309c09ac290b3b13f6caf8e7e3bdd45a"
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "stage": "scene",
+        "pixels": 21280,
+        "components": 25292,
+        "wrong": 0,
+        "sha256": "ae1e2c6b92b87cd1fd8e04203b9c7a9d309c09ac290b3b13f6caf8e7e3bdd45a"
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "stage": "lit",
+        "pixels": 0,
+        "components": 0,
+        "wrong": 0,
+        "sha256": "22e8ff17de6a0457a96f83799846e42ab24f138212da27952e5a56799f1b70dd"
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "stage": "transparent",
+        "pixels": 0,
+        "components": 0,
+        "wrong": 0,
+        "sha256": "238ed0396fa0827855967fcc3af68a9bb5e37e7932f829ccd3dfc88ee1273afc"
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "stage": "bloom_input",
+        "pixels": 970,
+        "components": 970,
+        "wrong": 0,
+        "sha256": "dd8911f3ca2534df9d2eae0419b06aa4140fbf51760983aa3220b779186e95da"
+      },
+      {
+        "play": 250,
+        "view": "pip",
+        "stage": "scene",
+        "pixels": 970,
+        "components": 970,
+        "wrong": 0,
+        "sha256": "dd8911f3ca2534df9d2eae0419b06aa4140fbf51760983aa3220b779186e95da"
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "stage": "lit",
+        "pixels": 0,
+        "components": 0,
+        "wrong": 0,
+        "sha256": "3c8827902c305f26dd54603c84d31dee61340aecd43019795bac8a8e8c6991f7"
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "stage": "transparent",
+        "pixels": 0,
+        "components": 0,
+        "wrong": 0,
+        "sha256": "7de3449709778cdf4c6ecd3f1c6cf802e5c0d883a5c6edc1a0b635fa83ce54d2"
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "stage": "bloom_input",
+        "pixels": 21278,
+        "components": 25277,
+        "wrong": 0,
+        "sha256": "ae9b1a16cb4433329f1b3a2f7f46a0da9e3e5a115cc64ab60f77ebe50cbb3306"
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "stage": "scene",
+        "pixels": 21278,
+        "components": 25277,
+        "wrong": 0,
+        "sha256": "ae9b1a16cb4433329f1b3a2f7f46a0da9e3e5a115cc64ab60f77ebe50cbb3306"
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "stage": "lit",
+        "pixels": 0,
+        "components": 0,
+        "wrong": 0,
+        "sha256": "1545ff132838217fdb38894c8e6c8d0149058d96a6f4e3149b0d968e55e0ee9c"
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "stage": "transparent",
+        "pixels": 0,
+        "components": 0,
+        "wrong": 0,
+        "sha256": "d29b515264880ab62f783b727ee02cb67d4b478ccb33780fefa8b7e2f15541f2"
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "stage": "bloom_input",
+        "pixels": 971,
+        "components": 971,
+        "wrong": 0,
+        "sha256": "81da497011e22a40351e52b1bc7affc18421f923ffa7d27ab741a8be05192dea"
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "stage": "scene",
+        "pixels": 971,
+        "components": 971,
+        "wrong": 0,
+        "sha256": "81da497011e22a40351e52b1bc7affc18421f923ffa7d27ab741a8be05192dea"
+      },
+      {
+        "play": 80,
+        "view": "main",
+        "stage": "lit",
+        "pixels": 0,
+        "components": 0,
+        "wrong": 0,
+        "sha256": "bd3900ce8ce1340f8a4aa19d28df3213cdf74f0d49cf820d07e009e852624bbf"
+      },
+      {
+        "play": 80,
+        "view": "main",
+        "stage": "transparent",
+        "pixels": 0,
+        "components": 0,
+        "wrong": 0,
+        "sha256": "8f7409c72fd497a9cdde836a1baab5becbf936babd252a04779b918fa2ac5803"
+      },
+      {
+        "play": 80,
+        "view": "main",
+        "stage": "bloom_input",
+        "pixels": 22300,
+        "components": 28639,
+        "wrong": 0,
+        "sha256": "4ef003ddf1f3541144766edaa327350968878f6aad9aa500a5645ca15315cc0b"
+      },
+      {
+        "play": 80,
+        "view": "main",
+        "stage": "scene",
+        "pixels": 22300,
+        "components": 28639,
+        "wrong": 0,
+        "sha256": "4ef003ddf1f3541144766edaa327350968878f6aad9aa500a5645ca15315cc0b"
+      }
+    ],
+    "display": {
+      "f250/main.color.raw": "fa149108a5434fa5a7e3747f431edc14dd510b39abf6b34b19a56c2eadb65297",
+      "f250/pip.color.raw": "7220bcc14f5cb1ef313a9125c2b8adb09f383ed89016600774b6f9239fbc2763",
+      "f251/main.color.raw": "8870404149825592f4a3bbe39c032405bcb1fce864d0aa436a4c9e8d85b58c94",
+      "f251/pip.color.raw": "2cd9ba311181254f4f5414b9bae3b22554126f00e43506ff09fcdb8006682e10",
+      "f80/main.color.raw": "38b379d67a49477b75e1a9587be8a7c09eed55244a559562f35bbb7aa7f35ed5"
+    },
+    "witnesses": {
+      "size": [
+        2560,
+        1440
+      ],
+      "witnesses": [
+        {
+          "play": 250,
+          "view": "pip",
+          "x": 1245,
+          "y": 265,
+          "channel": 0,
+          "expected": [
+            1.05078125,
+            1.05078125,
+            1.05078125,
+            1.05078125
+          ]
+        },
+        {
+          "play": 250,
+          "view": "main",
+          "x": 1368,
+          "y": 9,
+          "channel": 0,
+          "expected": [
+            1.380859375,
+            1.380859375,
+            1.380859375,
+            1.380859375
+          ]
+        },
+        {
+          "play": 251,
+          "view": "pip",
+          "x": 1245,
+          "y": 265,
+          "channel": 0,
+          "expected": [
+            1.05078125,
+            1.05078125,
+            1.05078125,
+            1.05078125
+          ]
+        },
+        {
+          "play": 251,
+          "view": "main",
+          "x": 1368,
+          "y": 9,
+          "channel": 0,
+          "expected": [
+            1.380859375,
+            1.380859375,
+            1.380859375,
+            1.380859375
+          ]
+        }
+      ]
+    },
+    "failures": [
+      {
+        "code": "stage_value_mismatch",
+        "target": "250/pip (1245, 265)/bloom_input",
+        "detail": "bloom_input component 0: stored half 1.0, expected 1.05078125"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "250/pip (1245, 265)/scene",
+        "detail": "scene component 0: stored half 1.0, expected 1.05078125"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "250/main (1368, 9)/bloom_input",
+        "detail": "bloom_input component 0: stored half 1.0, expected 1.380859375"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "250/main (1368, 9)/scene",
+        "detail": "scene component 0: stored half 1.0, expected 1.380859375"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "251/pip (1245, 265)/bloom_input",
+        "detail": "bloom_input component 0: stored half 1.0, expected 1.05078125"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "251/pip (1245, 265)/scene",
+        "detail": "scene component 0: stored half 1.0, expected 1.05078125"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "251/main (1368, 9)/bloom_input",
+        "detail": "bloom_input component 0: stored half 1.0, expected 1.380859375"
+      },
+      {
+        "code": "stage_value_mismatch",
+        "target": "251/main (1368, 9)/scene",
+        "detail": "scene component 0: stored half 1.0, expected 1.380859375"
+      }
+    ],
+    "observations": [
+      {
+        "play": 250,
+        "view": "pip",
+        "x": 1245,
+        "y": 265,
+        "channel": 0,
+        "stages": [
+          {
+            "stage": "lit",
+            "component": 0,
+            "actual": 1.05078125,
+            "expected": 1.05078125,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "bloom_input",
+            "component": 0,
+            "actual": 1.0,
+            "expected": 1.05078125,
+            "bits_match": false,
+            "above_one": false
+          },
+          {
+            "stage": "transparent",
+            "component": 0,
+            "actual": 1.05078125,
+            "expected": 1.05078125,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "scene",
+            "component": 0,
+            "actual": 1.0,
+            "expected": 1.05078125,
+            "bits_match": false,
+            "above_one": false
+          }
+        ],
+        "display": {
+          "component": 0,
+          "value": 255,
+          "ok": true
+        }
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "x": 1368,
+        "y": 9,
+        "channel": 0,
+        "stages": [
+          {
+            "stage": "lit",
+            "component": 0,
+            "actual": 1.380859375,
+            "expected": 1.380859375,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "bloom_input",
+            "component": 0,
+            "actual": 1.0,
+            "expected": 1.380859375,
+            "bits_match": false,
+            "above_one": false
+          },
+          {
+            "stage": "transparent",
+            "component": 0,
+            "actual": 1.380859375,
+            "expected": 1.380859375,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "scene",
+            "component": 0,
+            "actual": 1.0,
+            "expected": 1.380859375,
+            "bits_match": false,
+            "above_one": false
+          }
+        ],
+        "display": {
+          "component": 0,
+          "value": 255,
+          "ok": true
+        }
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "x": 1245,
+        "y": 265,
+        "channel": 0,
+        "stages": [
+          {
+            "stage": "lit",
+            "component": 0,
+            "actual": 1.05078125,
+            "expected": 1.05078125,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "bloom_input",
+            "component": 0,
+            "actual": 1.0,
+            "expected": 1.05078125,
+            "bits_match": false,
+            "above_one": false
+          },
+          {
+            "stage": "transparent",
+            "component": 0,
+            "actual": 1.05078125,
+            "expected": 1.05078125,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "scene",
+            "component": 0,
+            "actual": 1.0,
+            "expected": 1.05078125,
+            "bits_match": false,
+            "above_one": false
+          }
+        ],
+        "display": {
+          "component": 0,
+          "value": 255,
+          "ok": true
+        }
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "x": 1368,
+        "y": 9,
+        "channel": 0,
+        "stages": [
+          {
+            "stage": "lit",
+            "component": 0,
+            "actual": 1.380859375,
+            "expected": 1.380859375,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "bloom_input",
+            "component": 0,
+            "actual": 1.0,
+            "expected": 1.380859375,
+            "bits_match": false,
+            "above_one": false
+          },
+          {
+            "stage": "transparent",
+            "component": 0,
+            "actual": 1.380859375,
+            "expected": 1.380859375,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "scene",
+            "component": 0,
+            "actual": 1.0,
+            "expected": 1.380859375,
+            "bits_match": false,
+            "above_one": false
+          }
+        ],
+        "display": {
+          "component": 0,
+          "value": 255,
+          "ok": true
+        }
+      }
+    ]
+  },
+  "positive": {
+    "tool": "level_lighting_highlights",
+    "status": "valid",
+    "failures": [],
+    "observations": [
+      {
+        "play": 250,
+        "view": "pip",
+        "x": 1245,
+        "y": 265,
+        "channel": 0,
+        "stages": [
+          {
+            "stage": "lit",
+            "component": 0,
+            "actual": 1.05078125,
+            "expected": 1.05078125,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "bloom_input",
+            "component": 0,
+            "actual": 1.05078125,
+            "expected": 1.05078125,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "transparent",
+            "component": 0,
+            "actual": 1.05078125,
+            "expected": 1.05078125,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "scene",
+            "component": 0,
+            "actual": 1.05078125,
+            "expected": 1.05078125,
+            "bits_match": true,
+            "above_one": true
+          }
+        ],
+        "display": {
+          "component": 0,
+          "value": 255,
+          "ok": true
+        }
+      },
+      {
+        "play": 250,
+        "view": "main",
+        "x": 1368,
+        "y": 9,
+        "channel": 0,
+        "stages": [
+          {
+            "stage": "lit",
+            "component": 0,
+            "actual": 1.380859375,
+            "expected": 1.380859375,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "bloom_input",
+            "component": 0,
+            "actual": 1.380859375,
+            "expected": 1.380859375,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "transparent",
+            "component": 0,
+            "actual": 1.380859375,
+            "expected": 1.380859375,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "scene",
+            "component": 0,
+            "actual": 1.380859375,
+            "expected": 1.380859375,
+            "bits_match": true,
+            "above_one": true
+          }
+        ],
+        "display": {
+          "component": 0,
+          "value": 255,
+          "ok": true
+        }
+      },
+      {
+        "play": 251,
+        "view": "pip",
+        "x": 1245,
+        "y": 265,
+        "channel": 0,
+        "stages": [
+          {
+            "stage": "lit",
+            "component": 0,
+            "actual": 1.05078125,
+            "expected": 1.05078125,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "bloom_input",
+            "component": 0,
+            "actual": 1.05078125,
+            "expected": 1.05078125,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "transparent",
+            "component": 0,
+            "actual": 1.05078125,
+            "expected": 1.05078125,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "scene",
+            "component": 0,
+            "actual": 1.05078125,
+            "expected": 1.05078125,
+            "bits_match": true,
+            "above_one": true
+          }
+        ],
+        "display": {
+          "component": 0,
+          "value": 255,
+          "ok": true
+        }
+      },
+      {
+        "play": 251,
+        "view": "main",
+        "x": 1368,
+        "y": 9,
+        "channel": 0,
+        "stages": [
+          {
+            "stage": "lit",
+            "component": 0,
+            "actual": 1.380859375,
+            "expected": 1.380859375,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "bloom_input",
+            "component": 0,
+            "actual": 1.380859375,
+            "expected": 1.380859375,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "transparent",
+            "component": 0,
+            "actual": 1.380859375,
+            "expected": 1.380859375,
+            "bits_match": true,
+            "above_one": true
+          },
+          {
+            "stage": "scene",
+            "component": 0,
+            "actual": 1.380859375,
+            "expected": 1.380859375,
+            "bits_match": true,
+            "above_one": true
+          }
+        ],
+        "display": {
+          "component": 0,
+          "value": 255,
+          "ok": true
+        }
+      }
+    ],
+    "size": {
+      "width": 2560,
+      "height": 1440
+    },
+    "witness_count": 4,
+    "parity_claimed": false,
+    "note": "Witness-only check: no renderer parity is claimed."
+  }
+}
