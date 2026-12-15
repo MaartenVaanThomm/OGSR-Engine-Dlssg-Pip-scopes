@@ -227,3 +227,9 @@ Each half-resolution pixel centre lands between four full-resolution depth sampl
 Using the observed blur, play 80 isolated a consistent choice by column and row. For each axis, predict the higher index when the normalised centre has an exact finite binary representation, and the lower index otherwise. Across the next four samples and two repeated runs the largest absolute RGB error was below 0.000397. The [extraction results](evidence/2026-12-15-n7-bloom-filter.json) include all four constant choices.
 
 This is an empirical check on the capture adapter at 2560 × 1440. It does not uniquely identify depth where both choices give the same colour. Native verification should use the original interpolated screen-triangle coordinates and point sampling, then compare the actual output.
+
+### Legacy bloom footprint
+
+The [legacy build](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_bloom.cpp#L22) supplies a separate luminance chain. The observer did not record its previous exposure texture. To check the sampling footprint, fit one exposure per main view on the even squares of a checkerboard and evaluate only the odd squares.
+
+Across 163,840 held-out pixels, RGB and alpha were within one byte code of R4. Of those pixels, 11,686 differed in at least one RGB channel. Adding half an output pixel to the footprint and fitting exposure again left 69,388 pixels with RGB errors above one code. The [per-view estimates](evidence/2026-12-15-n7-bloom-filter.json) are diagnostic only. Adaptation history still needs independent verification.

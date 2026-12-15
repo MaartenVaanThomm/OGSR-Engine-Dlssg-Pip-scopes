@@ -493,5 +493,102 @@
         "predictedAbove001": 0
       }
     ]
+  },
+  "legacyBuild": {
+    "method": [
+      "Fit one scalar per main view by least squares over RGB on the even checkerboard of the 256 by 256 target. Evaluate on odd pixels only. The reported fittedScale converts this multiplier back to the linear domain using power 2.2.",
+      "Use bilinear samples at index pairs (x+i/2,y+j/2) scaled by full width and height divided by 256, for i,j in {0,1}. Divide their sum by 18 (twice def_hdr). Alpha uses RGB sum minus threshold before UNORM rounding and clamping.",
+      "The center control adds half an output pixel to each coordinate before re-fitting. Maxima and mismatches are in 8-bit codes. This tests footprint and channel handling. The adaptation history and actual scale texture are unverified."
+    ],
+    "heldOutPixels": 163840,
+    "nonidenticalRGB": 11686,
+    "controlRGBAboveOneCode": 69388,
+    "views": [
+      {
+        "play": 80,
+        "matched": {
+          "fittedScale": 2.390804459926814,
+          "rgbMax": 1,
+          "rgbPixelMismatch": 2201,
+          "rgbAbove1": 0,
+          "alphaMax": 1
+        },
+        "center": {
+          "fittedScale": 2.245028518502885,
+          "rgbMax": 57,
+          "rgbPixelMismatch": 27751,
+          "rgbAbove1": 16417,
+          "alphaMax": 159
+        }
+      },
+      {
+        "play": 250,
+        "matched": {
+          "fittedScale": 2.36670072488702,
+          "rgbMax": 1,
+          "rgbPixelMismatch": 2138,
+          "rgbAbove1": 0,
+          "alphaMax": 1
+        },
+        "center": {
+          "fittedScale": 2.2205723147062275,
+          "rgbMax": 52,
+          "rgbPixelMismatch": 29743,
+          "rgbAbove1": 18160,
+          "alphaMax": 147
+        }
+      },
+      {
+        "play": 251,
+        "matched": {
+          "fittedScale": 2.3672619451760273,
+          "rgbMax": 1,
+          "rgbPixelMismatch": 2118,
+          "rgbAbove1": 0,
+          "alphaMax": 1
+        },
+        "center": {
+          "fittedScale": 2.2112416390377483,
+          "rgbMax": 58,
+          "rgbPixelMismatch": 29745,
+          "rgbAbove1": 18202,
+          "alphaMax": 160
+        }
+      },
+      {
+        "play": 800,
+        "matched": {
+          "fittedScale": 2.187495732209132,
+          "rgbMax": 1,
+          "rgbPixelMismatch": 2469,
+          "rgbAbove1": 0,
+          "alphaMax": 1
+        },
+        "center": {
+          "fittedScale": 2.0539910024179737,
+          "rgbMax": 69,
+          "rgbPixelMismatch": 26970,
+          "rgbAbove1": 15720,
+          "alphaMax": 186
+        }
+      },
+      {
+        "play": 1775,
+        "matched": {
+          "fittedScale": 3.0668781309926647,
+          "rgbMax": 1,
+          "rgbPixelMismatch": 2760,
+          "rgbAbove1": 0,
+          "alphaMax": 1
+        },
+        "center": {
+          "fittedScale": 2.952457332357794,
+          "rgbMax": 11,
+          "rgbPixelMismatch": 14641,
+          "rgbAbove1": 889,
+          "alphaMax": 26
+        }
+      }
+    ]
   }
 }
