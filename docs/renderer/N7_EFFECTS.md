@@ -369,3 +369,16 @@ The [64×64 water probe](evidence/2026-12-15-n7-water-visible.json) used the rea
 The first fixture reversed the texture upload and read past a single cube face. After those fixes, the largest error near an edge was still 23.1 steps. Rounding projected vertices to the nearest 1/256 pixel before computing interpolation weights reproduced the observed edge values. The test uses this adapter-specific model and an exactly representable clear colour.
 
 At pixel (32, 48), toggling only the underground flag changed red from 0.85791 to 1.36426 with sky reflection enabled. The prediction was 0.85835 and 1.36470 respectively. Screen space reflections contributed zero in this fixture. The above-surface and occluded draws left the target clear. Both depth planes stayed exact. A second submission reproduced all seven readbacks byte for byte with no debug warnings or discarded messages.
+
+### Combined forward and emissive replays
+
+At `048902702` the [two Release replays](evidence/2026-12-15-n7-water-emission.json) ran the interleaved vertex and water draws after the lit scene copy. Both ran emission into the direct-light accumulator before resolve. Main repeated the emissive draws into the bloom mask. PiP had no bloom target. The original accumulator copy still passed the independent receiver check at 494,520 positions, with maximum error 0.000947 rounded up.
+
+| Route | Sampled views | Vertex | Water | Emissive inputs | Emissive draws across both passes | Presents retired |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 7 | 40 | 14 | 25 | 50 | 2,297 |
+| Moving | 15 | 96 | 35 | 85 | 170 | 2,947 |
+
+All 21 [forward receipt hashes](../../tools/renderer_research/level_lighting/FORWARD.md) matched the stock pins. The moving comparison used the earlier mesh inventory for each of the 15 views. All 491 shared files matched, and the 58 additions were the expected receipts, post-emission planes and main bloom masks. The two routes showed no change between the pre-emission and post-emission accumulators. Every sampled main bloom mask remained black.
+
+Against the stock vertex-only run, all seven forward receipts changed as expected. Additive particle groups also changed order in six views. This comparison found 167 changed transparent pixels and 177 changed scene pixels across five views. One displayed pixel changed by one code at play 251. Comparing instead with the earlier stock distortion run that had the same particle order gave exact equality across all 227 shared files. The [visible vertex](evidence/2026-12-15-n7-forward-visible.json), [water](evidence/2026-12-15-n7-water-visible.json) and emissive probes supply the separate pixel checks the replay positions could not provide.

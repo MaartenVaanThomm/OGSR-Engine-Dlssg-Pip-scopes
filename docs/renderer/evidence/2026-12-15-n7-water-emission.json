@@ -1,0 +1,461 @@
+{
+  "author": "GPT-6.3 Astra (Codex)",
+  "revision": "048902702",
+  "build": "74abc0027",
+  "executableSHA256": "C59226B37C9967AF1B63AC4ADECB45D4C9E74D50BB57CEB8D29FB28508873892",
+  "implementation": {
+    "Claude Haiku 5.5": "Water inputs, emission shaders, pipelines, recording and targets",
+    "Claude Sonnet 5.5": "Water shader and pipeline",
+    "DeepSeek V4.1 Flash (OpenCode Go)": "Interleaved water and vertex draws",
+    "Muse Spark 1.3": "Emission harvest and integration, forward receipt checks"
+  },
+  "scope": "Release with private post-capture label. Separate stock and moving observations before sorted mesh integration. No final image parity claim.",
+  "routes": {
+    "stock": {
+      "tag": "fd",
+      "frames": 1911,
+      "routeSHA256": "d621cbf130b432b4187e5f1290f7cfdfdbff382fe7827c7d18963fe29919821e",
+      "files": 253,
+      "presents": 2297,
+      "retired": 2297,
+      "arenaHighWater": {
+        "arenaBytes": 7373056,
+        "arenaDesc": 1
+      },
+      "label": {
+        "text": "R5 / n7-fd",
+        "width": 187,
+        "height": 46,
+        "maskHeight": 31,
+        "maskWidth": 159,
+        "intermediate": 340,
+        "white": 1069,
+        "different": 0,
+        "maxError": 0,
+        "rawSHA256": "2d9aca9ede0ca3fb5c6d7cd3a92aaeb51acdaa10841afcf363cf77a45b376238"
+      },
+      "forward": {
+        "vertex": 40,
+        "issued": 54,
+        "water": 14
+      },
+      "emissive": {
+        "draws": 25,
+        "issued": 50,
+        "changed": 0
+      },
+      "particles": {
+        "issued": 119,
+        "distortDraws": 12,
+        "maskPixels": 3079,
+        "changed": 1526,
+        "additiveOrderChanged": 6
+      },
+      "comparison": {
+        "control": "fc",
+        "shared": 234,
+        "added": 19,
+        "missing": 0,
+        "differences": {
+          "forward": {
+            "files": 7
+          },
+          "bloom_input.raw": {
+            "files": 5,
+            "pixels": 177,
+            "maxChannelDelta": 0.000244140625
+          },
+          "particles": {
+            "files": 6
+          },
+          "scene.raw": {
+            "files": 5,
+            "pixels": 177,
+            "maxChannelDelta": 0.000244140625
+          },
+          "transparent.raw": {
+            "files": 5,
+            "pixels": 167,
+            "maxChannelDelta": 0.000244140625
+          },
+          "color.raw": {
+            "files": 1,
+            "pixels": 1,
+            "maxChannelDelta": 1.0
+          }
+        }
+      },
+      "samples": [
+        {
+          "play": 80,
+          "dev": 477,
+          "view": "main",
+          "vertex": 8,
+          "water": 3,
+          "forwardSHA256": "b4a49210e1c997f85049d9d78aac3804a0fa037bab359cfdc15b77ee9bb236fb",
+          "emissiveDraws": 7,
+          "emissiveIssued": 14,
+          "emitSHA256": "9b3b58fef6823c75defc5e7aefb7712c836725c89055ea6d0739d2f1c7cb8eef",
+          "directAndEmissiveSHA256": "cb4db83a167a85c5100e9259c1cecf0f53f6b45de12ae2a35276cafca73bbed8",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "pip",
+          "vertex": 4,
+          "water": 1,
+          "forwardSHA256": "e5bf88874b45102a9828e8eeb0b29cbf68587d396cf11d0db1ce74b3b852ecff",
+          "emissiveDraws": 0,
+          "emissiveIssued": 0,
+          "emitSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "directAndEmissiveSHA256": "07e38551cfb98912a5552ea9b3f3e894dd11dde19ea85b2690f6c8cb16c1a10b",
+          "bloomSHA256": null
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "main",
+          "vertex": 8,
+          "water": 3,
+          "forwardSHA256": "b4a49210e1c997f85049d9d78aac3804a0fa037bab359cfdc15b77ee9bb236fb",
+          "emissiveDraws": 7,
+          "emissiveIssued": 14,
+          "emitSHA256": "9b3b58fef6823c75defc5e7aefb7712c836725c89055ea6d0739d2f1c7cb8eef",
+          "directAndEmissiveSHA256": "1ab773767b19fac1777406fde5330b4b0e549bd62b184037d4b793e6cef8d5ab",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "pip",
+          "vertex": 4,
+          "water": 1,
+          "forwardSHA256": "e5bf88874b45102a9828e8eeb0b29cbf68587d396cf11d0db1ce74b3b852ecff",
+          "emissiveDraws": 0,
+          "emissiveIssued": 0,
+          "emitSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "directAndEmissiveSHA256": "ef9863dd7a4e437ccb1c24ffbc8bb33e9b795f2dc1a40cb058127954061b6f8e",
+          "bloomSHA256": null
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "main",
+          "vertex": 8,
+          "water": 3,
+          "forwardSHA256": "b4a49210e1c997f85049d9d78aac3804a0fa037bab359cfdc15b77ee9bb236fb",
+          "emissiveDraws": 7,
+          "emissiveIssued": 14,
+          "emitSHA256": "9b3b58fef6823c75defc5e7aefb7712c836725c89055ea6d0739d2f1c7cb8eef",
+          "directAndEmissiveSHA256": "0c5662814c65daec70c4a1432054892132159f6bc4dc757a1550931e2d00b4d0",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 800,
+          "dev": 1197,
+          "view": "main",
+          "vertex": 8,
+          "water": 2,
+          "forwardSHA256": "ef4fca8a532ef62157133c4b448dbbd6af8a800bde1b506e025dab230b871e4e",
+          "emissiveDraws": 4,
+          "emissiveIssued": 8,
+          "emitSHA256": "642d953a1335879954b2620b66a70dbd28df3efd72c22237d8b105c88f8f94e6",
+          "directAndEmissiveSHA256": "7d4192b2714c04463287e6d9397e8671939e0d4a6214fc343593c7968ccddd0b",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 1775,
+          "dev": 2172,
+          "view": "main",
+          "vertex": 0,
+          "water": 1,
+          "forwardSHA256": "987552235ef31f32240d492bf8c701762b08df95ff18ee8d8492a13379185e07",
+          "emissiveDraws": 0,
+          "emissiveIssued": 0,
+          "emitSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "directAndEmissiveSHA256": "2c3b31f896845d87d1f7e363e15f67ea90138d5702852807471dd0f86c6a879e",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        }
+      ],
+      "comparisonWithSameParticleOrder": {
+        "control": "pi",
+        "sharedFiles": 227,
+        "byteDifferences": 0
+      },
+      "direct": {
+        "views": 7,
+        "positions": 494520,
+        "shadowed": 458368,
+        "partial": 10057,
+        "full": 26095,
+        "over_001": 0,
+        "max_abs": 0.000946256,
+        "unshadowed_over_001": 232371
+      },
+      "waterSlotHashes": {
+        "6": "5871c5d409bca65a",
+        "7": "85d87da93c1bbc95",
+        "8": "ed846b61b8965662",
+        "9": "dce779229d9bf564"
+      },
+      "forwardValidator": {
+        "views": 7,
+        "views_logged": 7,
+        "views_ok": 7,
+        "draw_rows": 54,
+        "vertex_rows": 40,
+        "water_rows": 14,
+        "dumps": 7,
+        "dump_bytes": 3024,
+        "hash_sets": 21
+      },
+      "maxSkyRotationError": 9.970214875920647e-08
+    },
+    "moving": {
+      "tag": "fe",
+      "frames": 2561,
+      "routeSHA256": "a7d961e1add47576aad4d84b497ea82c2b0963fa8647a7db35631ffb47014921",
+      "files": 549,
+      "presents": 2947,
+      "retired": 2947,
+      "arenaHighWater": {
+        "arenaBytes": 7373056,
+        "arenaDesc": 1
+      },
+      "label": {
+        "text": "R5 / n7-fe",
+        "width": 186,
+        "height": 46,
+        "maskHeight": 31,
+        "maskWidth": 158,
+        "intermediate": 343,
+        "white": 1012,
+        "different": 0,
+        "maxError": 0,
+        "rawSHA256": "ce14ec7c5a6586cb3c91e2943c7978ee6464f1ad9a19183abb405c40139f6868"
+      },
+      "forward": {
+        "vertex": 96,
+        "issued": 131,
+        "water": 35
+      },
+      "emissive": {
+        "draws": 85,
+        "issued": 170,
+        "changed": 0
+      },
+      "particles": {
+        "issued": 281,
+        "distortDraws": 26,
+        "maskPixels": 5853,
+        "changed": 2653,
+        "additiveOrderChanged": 0
+      },
+      "comparison": {
+        "control": "fn",
+        "shared": 491,
+        "added": 58,
+        "missing": 0,
+        "differences": {}
+      },
+      "samples": [
+        {
+          "play": 80,
+          "dev": 477,
+          "view": "main",
+          "vertex": 8,
+          "water": 3,
+          "forwardSHA256": "b4a49210e1c997f85049d9d78aac3804a0fa037bab359cfdc15b77ee9bb236fb",
+          "emissiveDraws": 7,
+          "emissiveIssued": 14,
+          "emitSHA256": "9b3b58fef6823c75defc5e7aefb7712c836725c89055ea6d0739d2f1c7cb8eef",
+          "directAndEmissiveSHA256": "cb4db83a167a85c5100e9259c1cecf0f53f6b45de12ae2a35276cafca73bbed8",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "pip",
+          "vertex": 4,
+          "water": 1,
+          "forwardSHA256": "e5bf88874b45102a9828e8eeb0b29cbf68587d396cf11d0db1ce74b3b852ecff",
+          "emissiveDraws": 0,
+          "emissiveIssued": 0,
+          "emitSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "directAndEmissiveSHA256": "07e38551cfb98912a5552ea9b3f3e894dd11dde19ea85b2690f6c8cb16c1a10b",
+          "bloomSHA256": null
+        },
+        {
+          "play": 250,
+          "dev": 647,
+          "view": "main",
+          "vertex": 8,
+          "water": 3,
+          "forwardSHA256": "b4a49210e1c997f85049d9d78aac3804a0fa037bab359cfdc15b77ee9bb236fb",
+          "emissiveDraws": 7,
+          "emissiveIssued": 14,
+          "emitSHA256": "9b3b58fef6823c75defc5e7aefb7712c836725c89055ea6d0739d2f1c7cb8eef",
+          "directAndEmissiveSHA256": "1ab773767b19fac1777406fde5330b4b0e549bd62b184037d4b793e6cef8d5ab",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "pip",
+          "vertex": 4,
+          "water": 1,
+          "forwardSHA256": "e5bf88874b45102a9828e8eeb0b29cbf68587d396cf11d0db1ce74b3b852ecff",
+          "emissiveDraws": 0,
+          "emissiveIssued": 0,
+          "emitSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "directAndEmissiveSHA256": "ef9863dd7a4e437ccb1c24ffbc8bb33e9b795f2dc1a40cb058127954061b6f8e",
+          "bloomSHA256": null
+        },
+        {
+          "play": 251,
+          "dev": 648,
+          "view": "main",
+          "vertex": 8,
+          "water": 3,
+          "forwardSHA256": "b4a49210e1c997f85049d9d78aac3804a0fa037bab359cfdc15b77ee9bb236fb",
+          "emissiveDraws": 7,
+          "emissiveIssued": 14,
+          "emitSHA256": "9b3b58fef6823c75defc5e7aefb7712c836725c89055ea6d0739d2f1c7cb8eef",
+          "directAndEmissiveSHA256": "0c5662814c65daec70c4a1432054892132159f6bc4dc757a1550931e2d00b4d0",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 439,
+          "dev": 836,
+          "view": "main",
+          "vertex": 8,
+          "water": 3,
+          "forwardSHA256": "b4a49210e1c997f85049d9d78aac3804a0fa037bab359cfdc15b77ee9bb236fb",
+          "emissiveDraws": 7,
+          "emissiveIssued": 14,
+          "emitSHA256": "9b3b58fef6823c75defc5e7aefb7712c836725c89055ea6d0739d2f1c7cb8eef",
+          "directAndEmissiveSHA256": "aef4ca340e8d7ccae94e8dfd1ddec17b16ec3723ec5a90f7405ffaa2e1c43d40",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 441,
+          "dev": 838,
+          "view": "main",
+          "vertex": 8,
+          "water": 3,
+          "forwardSHA256": "b4a49210e1c997f85049d9d78aac3804a0fa037bab359cfdc15b77ee9bb236fb",
+          "emissiveDraws": 7,
+          "emissiveIssued": 14,
+          "emitSHA256": "9b3b58fef6823c75defc5e7aefb7712c836725c89055ea6d0739d2f1c7cb8eef",
+          "directAndEmissiveSHA256": "ee204d08ba0b34c71e70f1b0a7d051b378b43218b623d45580ac35b6d3417c78",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 489,
+          "dev": 886,
+          "view": "main",
+          "vertex": 8,
+          "water": 4,
+          "forwardSHA256": "95f299b6edb1b5577712aaadd0464a6dd74db7710c5d328d0e82eb54299856b2",
+          "emissiveDraws": 9,
+          "emissiveIssued": 18,
+          "emitSHA256": "b39fd36047249eb71a2486fe52fd4c4990e995ea0befa955d0d57b8abb220fc0",
+          "directAndEmissiveSHA256": "8d57a9776b3bbc3cea2f2ebfb002144ecfd4aa4d2f4b00bb990039cf4bb77a80",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 490,
+          "dev": 887,
+          "view": "main",
+          "vertex": 8,
+          "water": 4,
+          "forwardSHA256": "95f299b6edb1b5577712aaadd0464a6dd74db7710c5d328d0e82eb54299856b2",
+          "emissiveDraws": 10,
+          "emissiveIssued": 20,
+          "emitSHA256": "be205c91f26b18f2a4294552ecc60e8ff48e84a9c04bad716657601626c5b830",
+          "directAndEmissiveSHA256": "043fe5273baa075ca6b8960dc98f71a0132a62212c4074eb123cb326b3b0ba5e",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 710,
+          "dev": 1107,
+          "view": "main",
+          "vertex": 8,
+          "water": 2,
+          "forwardSHA256": "8fd255e4283a246625195bcf9004dd2eb5ae5f1f4e2811c57133b17dae20a8f3",
+          "emissiveDraws": 9,
+          "emissiveIssued": 18,
+          "emitSHA256": "f3b4622650d0c072c54653ee834bffc2697808992ddd75f4bd128c7e6964304d",
+          "directAndEmissiveSHA256": "ac8ff8baaec420d4b78810d49809b57e1a29103e14611d85279ace5c1b23e096",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 712,
+          "dev": 1109,
+          "view": "main",
+          "vertex": 8,
+          "water": 2,
+          "forwardSHA256": "8fd255e4283a246625195bcf9004dd2eb5ae5f1f4e2811c57133b17dae20a8f3",
+          "emissiveDraws": 8,
+          "emissiveIssued": 16,
+          "emitSHA256": "4b50ce1c73ccb6a8c2613238b063349fb0f4f99d8be814e7badd063a93cfe1d6",
+          "directAndEmissiveSHA256": "c169725dad1c73f1ad694a8dda6ee709ccb56deb63ce1c4b201fc99807907fcc",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 759,
+          "dev": 1156,
+          "view": "main",
+          "vertex": 8,
+          "water": 2,
+          "forwardSHA256": "8fd255e4283a246625195bcf9004dd2eb5ae5f1f4e2811c57133b17dae20a8f3",
+          "emissiveDraws": 7,
+          "emissiveIssued": 14,
+          "emitSHA256": "9b3b58fef6823c75defc5e7aefb7712c836725c89055ea6d0739d2f1c7cb8eef",
+          "directAndEmissiveSHA256": "4819885f5e6e76b611bb50b0919bab5b6ba733b6b6f230a4c84467d6df2c8adc",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 760,
+          "dev": 1157,
+          "view": "main",
+          "vertex": 8,
+          "water": 2,
+          "forwardSHA256": "8fd255e4283a246625195bcf9004dd2eb5ae5f1f4e2811c57133b17dae20a8f3",
+          "emissiveDraws": 7,
+          "emissiveIssued": 14,
+          "emitSHA256": "9b3b58fef6823c75defc5e7aefb7712c836725c89055ea6d0739d2f1c7cb8eef",
+          "directAndEmissiveSHA256": "79fe03812d5c7b99f426bf214a08517c317df0aa7aa8b97044e44550f1a802e7",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 1769,
+          "dev": 2166,
+          "view": "main",
+          "vertex": 0,
+          "water": 1,
+          "forwardSHA256": "987552235ef31f32240d492bf8c701762b08df95ff18ee8d8492a13379185e07",
+          "emissiveDraws": 0,
+          "emissiveIssued": 0,
+          "emitSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "directAndEmissiveSHA256": "2c3b31f896845d87d1f7e363e15f67ea90138d5702852807471dd0f86c6a879e",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        },
+        {
+          "play": 2500,
+          "dev": 2897,
+          "view": "main",
+          "vertex": 0,
+          "water": 1,
+          "forwardSHA256": "987552235ef31f32240d492bf8c701762b08df95ff18ee8d8492a13379185e07",
+          "emissiveDraws": 0,
+          "emissiveIssued": 0,
+          "emitSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "directAndEmissiveSHA256": "2c3b31f896845d87d1f7e363e15f67ea90138d5702852807471dd0f86c6a879e",
+          "bloomSHA256": "defe5059e4a7b5c797a007fa8428d93cf7586359b5d78c6c9c1a4a8586ea7a2a"
+        }
+      ]
+    }
+  }
+}
