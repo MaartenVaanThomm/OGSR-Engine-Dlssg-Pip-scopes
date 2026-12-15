@@ -82,6 +82,15 @@
 // boot (the boot branch of prepare() clears it).
 // N7.2 by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026: the first stream
 // rejected for its projection logs one bounded, pathless diagnosis row (projectionDiagLine).
+//
+// N71Submit one-use successful-boot receipt, 15 December 2026 (Mistral Vibe, mistral-large-4-0):
+// the deferred submission's sole sanctioned handsFrame boot view is identified by an explicit
+// receipt carrying dev+generation, set only by a successful logBoot() and consumed once by
+// takeBootReceipt(). It is cleared on every ordinary commit (a successful non-boot prepare()),
+// on every generation change (onLevelLoad/onLevelUnload), on every error (fail()) and on
+// consumption, so a stale dev/generation can never survive. cancel() runs after a valid commit
+// before dispatch too and must not discard the receipt or the successful committed packet, so
+// cancel() touches neither.
 
 #include <algorithm>
 #include <cmath>
@@ -116,6 +125,12 @@ struct State
     bool committedValid = false;
     uint32_t committedDev = 0;
     bool projectionDiagLogged = false; // [N7.2] one diagnosis row per run
+    // [N71Submit] one-use successful-boot receipt: set only by a successful
+    // logBoot(), cleared on every ordinary commit, generation change, error
+    // and consumption. Never read as a heuristic: dev+generation must match.
+    bool bootReceiptValid = false;
+    uint32_t bootReceiptDev = 0;
+    uint32_t bootReceiptGen = 0;
 };
 
 inline State& state()
@@ -141,6 +156,9 @@ inline void fail(const char* token)
     s.bootView = false;
     s.viewDev = 0;
     s.viewGen = 0;
+    s.bootReceiptValid = false; // [N71Submit] an error clears the boot receipt
+    s.bootReceiptDev = 0;
+    s.bootReceiptGen = 0;
     Msg("%s", vk_lighting::errorLine(token).c_str());
 }
 
@@ -196,7 +214,10 @@ inline bool beginView(uint32_t dev, bool pip)
     return true;
 }
 
-// Close the current view without publishing anything.
+// Close the current view without publishing anything. [N71Submit] cancel() also runs
+// after a valid commit, before dispatch: it must not discard the successful committed
+// packet or the one-use boot receipt, so it touches neither committed* nor
+// bootReceipt*.
 inline void cancel()
 {
     State& s = state();
@@ -224,6 +245,9 @@ inline void onLevelLoad()
     s.committedValid = false;
     s.committedDev = 0;
     s.committed = level_lighting::Stream{};
+    s.bootReceiptValid = false; // [N71Submit] generation change clears the receipt
+    s.bootReceiptDev = 0;
+    s.bootReceiptGen = 0;
 }
 
 inline void onLevelUnload()
@@ -234,6 +258,9 @@ inline void onLevelUnload()
     s.committedValid = false;
     s.committedDev = 0;
     s.committed = level_lighting::Stream{};
+    s.bootReceiptValid = false; // [N71Submit] generation change clears the receipt
+    s.bootReceiptDev = 0;
+    s.bootReceiptGen = 0;
 }
 
 // Exact identity test of the boot case's Device.mProject (value comparison on
@@ -316,6 +343,12 @@ inline bool prepare(
         s.committed = level_lighting::Stream{};
         s.committedValid = false;
         s.committedDev = 0;
+        // [N71Submit] a pending boot invalidates any unconsumed receipt, so a
+        // stale dev/generation can never reach the deferred submission; the
+        // successful logBoot() below sets the fresh one.
+        s.bootReceiptValid = false;
+        s.bootReceiptDev = 0;
+        s.bootReceiptGen = 0;
         s.viewGen = generation;
         s.bootView = true;
         return true;
@@ -527,6 +560,11 @@ inline bool prepare(
     s.committed = out;
     s.committedValid = true;
     s.committedDev = dev;
+    // [N71Submit] an ordinary commit clears the one-use boot receipt: only a
+    // successful logBoot() may set it.
+    s.bootReceiptValid = false;
+    s.bootReceiptDev = 0;
+    s.bootReceiptGen = 0;
     return true;
 }
 
@@ -572,11 +610,38 @@ inline bool logBoot(uint32_t dev, const std::string& viewLine)
         return false;
     }
     s.firstMainGenDone = s.viewGen;
+    // [N71Submit] the successful boot sets the one-use receipt for exactly
+    // this dev+generation; only this site may set it.
+    s.bootReceiptValid = true;
+    s.bootReceiptDev = dev;
+    s.bootReceiptGen = s.viewGen;
     s.bootView = false;
     s.viewGen = 0;
     Msg("%s", viewLine.c_str());
     Msg("%s", vk_lighting::bootLine(dev).c_str());
     return true;
+}
+
+// [N71Submit] True while a successful-boot receipt is pending. The receipt is
+// not a heuristic: callers must match dev+generation exactly.
+inline bool hasBootReceipt()
+{
+    return state().bootReceiptValid;
+}
+
+// [N71Submit] One-use consumption of the successful-boot receipt. Returns true
+// only when a receipt exists and its dev+generation match exactly; the receipt
+// is dropped either way, so a mismatched (stale) receipt can never be reused.
+inline bool takeBootReceipt(uint32_t dev, uint32_t generation)
+{
+    State& s = state();
+    if (!s.bootReceiptValid)
+        return false;
+    const bool match = s.bootReceiptDev == dev && s.bootReceiptGen == generation;
+    s.bootReceiptValid = false;
+    s.bootReceiptDev = 0;
+    s.bootReceiptGen = 0;
+    return match;
 }
 
 // [N7.1] An accepted regular view that logs no lighting row (a preplay view,

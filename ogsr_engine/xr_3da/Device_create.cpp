@@ -10,7 +10,8 @@
 // N6.2 ABI 9 skinFrame export gate by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.3 ABI 10 handsFrame export gate by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.3 ABI 11 createFlat/flatFrame export gate and flat device creation by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
-// AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock); Claude Sonnet 5.5 (claude-sonnet-5-5).
+// N7 M1 ABI 12 createDeferred/deferredFrame export gate and deferred-only device creation by Mistral Vibe (mistral-large-4-0), 15 December 2026.
+// AI-Model: Amazon Ergo 1.0 (us.amazon.ergo-1.0; amazon-bedrock); Claude Sonnet 5.5 (claude-sonnet-5-5); Mistral Vibe (mistral-large-4-0).
 #include "../Include/xrRender/DrawUtils.h"
 #include "render.h"
 #include "../Include/vk_game_api.h"
@@ -110,20 +111,26 @@ public:
         // entry points (ABI 11) under the same rule: a module without createFlat or
         // flatFrame is rejected at startup, with or without -level_ui. Only -level_ui
         // creates the device through createFlat (flat readback enabled); every other
-        // mode keeps create.
+        // mode keeps create. N7 M1 appends the deferred entry points (ABI 12) under
+        // the same rule: a module without createDeferred or deferredFrame is rejected
+        // at startup, with or without -level_deferred. Only -level_deferred creates the
+        // device through createDeferred (deferred packet capture enabled); there is no
+        // create or createFlat fallback on its error.
         // Amazon Ergo 1.0 (Bedrock US), December 2026.
         if (!api->create || !api->resize || !api->begin || !api->texture || !api->release || !api->draw || !api->end
             || !api->destroy || !api->controls || !api->uploadWorld || !api->worldFrame || !api->unloadWorld
             || !api->textureBegin || !api->textureUpload || !api->textureEnd || !api->surfaceBegin
             || !api->treeFrame || !api->litFrame || !api->rigidFrame || !api->skinFrame || !api->handsFrame
-            || !api->createFlat || !api->flatFrame)
+            || !api->createFlat || !api->flatFrame || !api->createDeferred || !api->deferredFrame)
         {
             Fail("incomplete module API");
             return;
         }
-        const bool created = vk_startup::options.flat
-            ? api->createFlat(window, Msg, vk_startup::options.validation)
-            : api->create(window, Msg, vk_startup::options.validation);
+        const bool created = vk_startup::options.deferred
+            ? api->createDeferred(window, Msg, vk_startup::options.validation)
+            : vk_startup::options.flat
+                ? api->createFlat(window, Msg, vk_startup::options.validation)
+                : api->create(window, Msg, vk_startup::options.validation);
         if (!created)
         {
             Fail("Vulkan device initialization failed");

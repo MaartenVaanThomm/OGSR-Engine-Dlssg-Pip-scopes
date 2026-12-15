@@ -18,6 +18,7 @@
 // N7.1 fail-closed static gate check on missing catalog by Gemini 4 Hydrogen (Medium), 14 December 2026.
 // N71StaticDraw scoped Vulkan r_dtex_paralax_range right after g_fSCREEN in frame() by Mistral Vibe (mistral-large-4-0), 14 December 2026.
 // N71StaticDraw2 by Gemini 4 Hydrogen (Medium) (Google Antigravity), 14 December 2026: scope r_dtex_paralax_range to staticArmed() and fail closed via failStatic.
+// N71Submit -level_deferred deferredFrame submission on all armed views (one receipt-gated handsFrame boot) by Mistral Vibe (mistral-large-4-0), 15 December 2026.
 #pragma once
 #include <limits>
 #include <vector>
@@ -42,8 +43,10 @@
 #include "cordon_rigid.h"
 #include "cordon_skin.h"
 #include "cordon_hands.h"
+#include "cordon_model.h" // [N71Submit] committed model/weather/Direct for the deferred packet
 #include "vk_flat_bridge.h"
 #include "vk_lighting_bridge.h"
+#include "../../Include/vk_deferred_packet.h" // [N71Submit] ABI 12 packet + PacketStorage owner
 #include "../../xr_3da/x_ray.h"
 #include "../../xr_3da/IGame_Persistent.h"
 
@@ -120,6 +123,11 @@ class VkLevelWorld
     bool reloading = false;
     bool catalogLoaded = false;
     bool surfaceBegun = false;
+    // [N71Submit] reusable owner of the one packed deferred packet. It is
+    // reset after ANY submission attempt, before the borrowed vectors of the
+    // frame go out of scope, so no stale borrow survives a frame.
+    vk_deferred::PacketStorage deferredPacket;
+    bool submittingDeferred = false; // [N71Submit] engine reentrancy guard
 
     // Keep the normal five level progress stages and refresh between long
     // CPU operations. The loading UI advances the engine clock used by HOM.
@@ -727,13 +735,15 @@ public:
                 batches.push_back({tree.ordinal, tree.lod, tree.instances.data(),
                     static_cast<uint32_t>(tree.instances.size())});
             }
-            if (vk_startup::options.flat)
+            // [N71Submit] one real FlatScene construction shared by the flat UI
+            // path and the deferred path on lit+rigid+skin+hands. The N6 sentinel
+            // rules stay in vk_rigid::rigidPointer / vk_skin::skinPointer: an
+            // active empty stream is a non-null pointer with count 0, never a
+            // null .data() of a zero-count vector.
+            const bool fullView = lit && rigid && skin && hands;
+            vk_game::FlatScene flatScene{};
+            if (fullView)
             {
-                // [N6.3] -level_ui: the flat game frame replaces handsFrame. It is the exact hands
-                // pairing (Select guarantees it) and submits once, while every borrowed pointer
-                // below (view, rows, batches, atmosphere, committed hands projection) is valid.
-                if (!(lit && rigid && skin && hands)) return false;
-                vk_game::FlatScene flatScene{};
                 flatScene.generation = resident;
                 flatScene.vp = &s.vp._11;
                 flatScene.draws = s.draws.data();
@@ -749,10 +759,98 @@ public:
                 flatScene.hands = vk_skin::skinPointer(handsDraws);
                 flatScene.handCount = static_cast<uint32_t>(handsDraws.size());
                 flatScene.handsProjection = cordon_hands::g.committed.projection;
+            }
+            if (vk_startup::options.flat)
+            {
+                // [N6.3] -level_ui: the flat game frame replaces handsFrame. It is the exact hands
+                // pairing (Select guarantees it) and submits once, while every borrowed pointer
+                // in flatScene (view, rows, batches, atmosphere, committed hands projection) is valid.
+                if (!fullView) return false;
                 return vk_flat::submitNative(&flatScene);
             }
-            if (lit && rigid && skin && hands)
+            if (fullView)
             {
+                // [N71Submit] -level_deferred: deferredFrame is called synchronously
+                // exactly once instead of handsFrame on every armed view, regular
+                // pre-play views included. The only deferred-route exception is the
+                // real validated loading boot: one handsFrame with the one-use
+                // successful-boot receipt (dev+generation must match) and no model
+                // packet. A pending but stale receipt, a metadata mismatch or a
+                // failed pack invokes the existing fail-closed orderly disconnect
+                // (vk_game::failed); there is never a legacy fallback.
+                if (vk_startup::options.deferred)
+                {
+                    if (submittingDeferred) return false; // reentrancy guard
+                    submittingDeferred = true;
+                    const uint32_t dev = Device.dwFrame;
+                    bool submitted = false;
+                    if (vk_lighting_bridge::hasBootReceipt())
+                    {
+                        if (!vk_lighting_bridge::takeBootReceipt(dev, resident))
+                        {
+                            Msg("! R5VK deferred boot receipt mismatch dev=%u generation=%u", dev, resident);
+                            vk_game::failed = true;
+                        }
+                        else
+                        {
+                            // The sole boot handsFrame: no model packet on boot.
+                            submitted = vk_game::api->handsFrame(resident, &s.vp._11, s.draws.data(),
+                                static_cast<uint32_t>(s.draws.size()), cordon_live::capturePlay(s.play),
+                                batches.data(), static_cast<uint32_t>(batches.size()), &s.atmosphere,
+                                flatScene.rigid, flatScene.rigidCount,
+                                flatScene.skin, flatScene.skinCount,
+                                flatScene.hands, flatScene.handCount,
+                                flatScene.handsProjection);
+                        }
+                    }
+                    else if (!vk_game::api->deferredFrame)
+                    {
+                        Msg("! R5VK deferred frame entry point unavailable");
+                        vk_game::failed = true;
+                    }
+                    else
+                    {
+                        // Require matching per-device-frame and generation plus
+                        // valid committed lighting, model, weather, Direct and
+                        // static metadata, validated over the actual arrays (not
+                        // retained owners), before any submission.
+                        level_lighting::Stream lighting;
+                        const cordon_model::Committed* model = cordon_model::attach(dev, resident);
+                        if (!vk_lighting_bridge::attach(lighting, dev) || !model ||
+                            s.staticMaterial.size() != s.draws.size() ||
+                            s.staticGloss.size() != s.draws.size() ||
+                            s.staticHemi.size() != s.draws.size() ||
+                            level_texture::instance().names.size() > 0xFFFFFFFFull)
+                        {
+                            Msg("! R5VK deferred metadata unavailable dev=%u generation=%u", dev, resident);
+                            vk_game::failed = true;
+                        }
+                        else
+                        {
+                            // Unmodified PacketStorage::pack with s.staticHemi and
+                            // the actual texture catalog size; every narrowing is
+                            // guarded above and inside pack.
+                            std::string packError;
+                            const vk_game::DeferredPacket* packet = deferredPacket.pack(lighting,
+                                s.staticMaterial, s.staticGloss, s.staticHemi,
+                                model->weather, model->direct, model->model, flatScene,
+                                static_cast<uint32_t>(level_texture::instance().names.size()),
+                                packError);
+                            if (!packet)
+                            {
+                                Msg("! R5VK deferred packet rejected: %s", packError.c_str());
+                                vk_game::failed = true;
+                            }
+                            else
+                                submitted = vk_game::api->deferredFrame(&flatScene, packet);
+                        }
+                    }
+                    // The reusable owner is reset after ANY submission attempt,
+                    // prior to clearing the borrowed vectors of this frame.
+                    deferredPacket.reset();
+                    submittingDeferred = false;
+                    return submitted;
+                }
                 // ABI 10: handsFrame is skinFrame plus a trailing hand list and the HUD
                 // projection; the same non-null sentinel rule applies to both lists
                 // (active empty = sentinel, count 0). The projection pointer is the
@@ -815,6 +913,8 @@ public:
             RImplementation.Lights.Unload(); // partial load: lights may exist without visibility
         resident = 0;
         surfaceBegun = false;
+        deferredPacket.reset(); // [N71Submit] drop any packed packet with the level
+        submittingDeferred = false;
         treeInstances.clear();
         level = {};
     }

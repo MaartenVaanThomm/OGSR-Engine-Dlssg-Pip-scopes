@@ -10,6 +10,12 @@
 // N6.2 skinned draw stream by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 first-person hands draw stream by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 flat UI host hook by Gemini 4 Hydrogen (Medium), December 2026.
+// N7 M1 deferred main-view host (enableDeferred/validateDeferred/recordDeferred)
+// by mistral-large-4-0 (Mistral Vibe, T3 Code sub-agent), 15 December 2026.
+// N71World2 deferred host repairs (Albedo/Position sampled transitions,
+// armed boot/re-arm ID sampled usage, N6 dynamic sentinel/packet-count/
+// capturePlay/draw-limit validation parity) by Gemini 4 Hydrogen (Medium),
+// 15 December 2026.
 #pragma once
 #include "vk_game_api.h"
 #include "vkwsi.h"
@@ -97,6 +103,19 @@ public:
     void validateHandsFrame(uint32_t generation, const float* vp,
         const vk_game::SkinDraw* hands, uint32_t handCount,
         const float* handsProjection) const;
+    // N7 M1: arms the deferred main view for this generation. Requires an
+    // already enabled surface; creates the deferred pass modules and one
+    // LightTargets per frame slot. Idempotent guards fail closed.
+    void enableDeferred();
+    // N7 M1 fail-closed CPU validation of one deferred frame before the
+    // presenter is opened: generation, N6 stream invariants, packet rows,
+    // weather/lighting/surface/model preflight validators.
+    void validateDeferred(const vk_game::FlatScene& scene,
+        const vk_game::DeferredPacket& packet) const;
+    // N7 M1 deferred main-view recording into the presenter's frame slot.
+    // The scene and packet are borrowed for this call only.
+    void recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
+        const vk_game::DeferredPacket& packet);
     bool submitted(const vkwsi::Frame& frame);
 private:
     void recordFrame(const vkwsi::Frame& frame, const float* vp,

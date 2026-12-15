@@ -14,6 +14,10 @@
 // N6.3 first-person hands draw stream ABI 10 by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 flat UI host ABI 11 by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 flat reticle Bresenham opt-in by Gemini 4 Hydrogen (Medium), December 2026.
+// N7 M1 deferred main-view host ABI 12 (createDeferred/deferredFrame) by
+// mistral-large-4-0 (Mistral Vibe, T3 Code sub-agent), 15 December 2026.
+// N71Host2 deferred boot/generation gating & state-tracking fixes by
+// Gemini 4 Hydrogen (Medium), 15 December 2026.
 #include "flat.h"
 #include "ui.h"
 #include "world.h"
@@ -24,6 +28,7 @@
 #include "level_surface.h"
 #include "level_texture.h"
 #include "level_ui.h"
+#include "vk_deferred_packet.h"
 
 #if defined(OGSR_VK_TEST_LABEL)
 #include "test_label.h"
@@ -46,7 +51,7 @@ namespace
 {
 constexpr uint32_t frameSlots = gamevk::Ui::slotCount;
 constexpr uint32_t maxSurfaceMaterials = 65536;
-static_assert(vk_game::version == 11, "N6.3 flat host requires Vulkan game ABI 11");
+static_assert(vk_game::version == 12, "N7 M1 deferred host requires Vulkan game ABI 12");
 static_assert(offsetof(vk_game::Api, treeFrame) + sizeof(void*) == offsetof(vk_game::Api, litFrame),
     "litFrame must directly follow treeFrame");
 static_assert(offsetof(vk_game::Api, litFrame) + sizeof(void*) == offsetof(vk_game::Api, rigidFrame),
@@ -59,8 +64,12 @@ static_assert(offsetof(vk_game::Api, handsFrame) + sizeof(void*) == offsetof(vk_
     "createFlat must directly follow handsFrame");
 static_assert(offsetof(vk_game::Api, createFlat) + sizeof(void*) == offsetof(vk_game::Api, flatFrame),
     "flatFrame must directly follow createFlat");
-static_assert(offsetof(vk_game::Api, flatFrame) + sizeof(void*) == sizeof(vk_game::Api),
-    "flatFrame must be the final appended ABI member");
+static_assert(offsetof(vk_game::Api, flatFrame) + sizeof(void*) == offsetof(vk_game::Api, createDeferred),
+    "createDeferred must directly follow flatFrame");
+static_assert(offsetof(vk_game::Api, createDeferred) + sizeof(void*) == offsetof(vk_game::Api, deferredFrame),
+    "deferredFrame must directly follow createDeferred");
+static_assert(offsetof(vk_game::Api, deferredFrame) + sizeof(void*) == sizeof(vk_game::Api),
+    "deferredFrame must be the final appended ABI member");
 
 struct Renderer
 {
@@ -85,6 +94,12 @@ struct Renderer
     bool open = false;
     bool failed = false;
     bool flatEnabled = false;
+    // N7 M1: armed by createDeferred only. The deferred device also arms
+    // World::enableDeferred exactly once per generation on the surface path and
+    // rejects every legacy world submission except the single unsampled
+    // handsFrame boot on the first world submission of each generation.
+    bool deferredEnabled = false;
+    uint32_t deferredArmedGeneration = 0;
 
     bool validWorld(uint32_t generation) const
     {
@@ -101,6 +116,7 @@ struct Renderer
         textureSealed = false;
         surfaceMode = false;
         worldFrameStarted = false;
+        deferredArmedGeneration = 0;
     }
 
     bool textureBegin(uint32_t generation, uint32_t count, uint32_t anisotropy, float mipBias)
@@ -235,6 +251,13 @@ struct Renderer
                     return fail("invalid surface texture id");
         }
         world->enableSurface(bindings, count, uvOffsets, vbCount, *textures, textureCount);
+        // N7 M1: on the armed deferred device, enableDeferred runs exactly once
+        // for this generation, directly after the surface is enabled.
+        if (deferredEnabled && deferredArmedGeneration != generation)
+        {
+            world->enableDeferred();
+            deferredArmedGeneration = generation;
+        }
         surfaceMode = true;
         if (log)
             log("R5VK surface begin generation=%u bindings=%u vbs=%u", generation, count, vbCount);
@@ -266,6 +289,22 @@ struct Renderer
             return fail("skin frame requires rigid framing");
         if (handsMode && !skinMode)
             return fail("hands frame requires skin framing");
+        // N7 M1: on a deferred device every legacy world submission fails
+        // closed except the single unsampled (capturePlay == -1) handsFrame
+        // boot on the first world submission of an armed, sealed surface
+        // generation.
+        const bool legacyBoot = deferredEnabled &&
+            tree && lit && rigidMode && skinMode && handsMode &&
+            capturePlay == -1 &&
+            !worldFrameStarted &&
+            generation != 0 &&
+            deferredArmedGeneration == generation &&
+            validWorld(generation) &&
+            surfaceMode &&
+            textureSealed &&
+            !textureOpen;
+        if (deferredEnabled && !legacyBoot)
+            return fail("legacy world submission rejected on deferred device");
         if (tree)
         {
             if (failed || open || textureOpen || !validWorld(generation))
@@ -399,6 +438,53 @@ struct Renderer
         return submitFrame(true, generation, vp, draws, count, capturePlay,
             batches, batchCount, atmosphere, true, rigid, rigidCount,
             true, skin, skinCount, true, hands, handCount, handsProjection);
+    }
+
+    // N7 M1 deferred main view. A null packet is the inactive form: it records
+    // nothing and fails closed so it can never continue an active deferred
+    // main view; a non-null packet requires a non-null scene. All borrowed
+    // data is validated before the presenter is opened and nothing is retained
+    // past this synchronous call.
+    bool deferredFrame(const vk_game::FlatScene* scene, const vk_game::DeferredPacket* deferred)
+    {
+        if (!deferred)
+            return fail("inactive deferred packet records nothing");
+        if (!scene)
+            return fail("deferred frame requires a scene with an active packet");
+        if (failed || open || textureOpen)
+            return fail("invalid deferred frame state");
+        if (!deferredEnabled)
+            return fail("deferredFrame requires createDeferred");
+        if (!validWorld(scene->generation) || scene->generation == 0 ||
+            deferredArmedGeneration != scene->generation || !surfaceMode || !textureSealed)
+            return fail("invalid deferred frame generation or state");
+        if (deferred->generation != scene->generation)
+            return fail("deferred packet generation mismatch");
+        if (!scene->atmosphere || !level_atmosphere::validate(*scene->atmosphere))
+            return fail("invalid deferred atmosphere");
+        if (!scene->vp)
+            return fail("invalid deferred view");
+        for (uint32_t i = 0; i < 16; ++i)
+            if (!std::isfinite(scene->vp[i]))
+                return fail("invalid deferred camera");
+        if (!scene->rigid || !scene->skin || !scene->hands || !scene->handsProjection)
+            return fail("deferred scene requires the complete N6 stream set");
+        world->validateDeferred(*scene, *deferred);
+        worldFrameStarted = true;
+        vkwsi::Frame worldFrame{};
+        const auto acquired = presenter.beginFrame(worldFrame);
+        if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
+            return fail("deferred frame could not acquire");
+        open = true;
+        world->recordDeferred(worldFrame, *scene, *deferred);
+        const auto result = presenter.endFrame(worldFrame);
+        open = false;
+        if (result.status != vkwsi::Status::Ok && result.status != vkwsi::Status::Suboptimal)
+            return fail("deferred frame did not present");
+        world->submitted(worldFrame);
+        if (log)
+            log("R5VK world presented generation=%u serial=%llu", scene->generation, worldFrame.serial);
+        return true;
     }
 
     bool flatFrame(const vk_game::FlatScene* scene, const vk_game::FlatFrame* flatInput,
@@ -643,7 +729,7 @@ struct Renderer
         return true;
     }
 
-    bool create(HWND window, bool validation, bool withFlat = false)
+    bool create(HWND window, bool validation, bool withFlat = false, bool deferred = false)
     {
         if (!IsWindow(window))
             return fail("invalid engine HWND");
@@ -651,6 +737,9 @@ struct Renderer
         vkwsi::Context::Options options;
         options.validation = validation;
         options.bresenhamLines = withFlat;
+        // N7 M1: only the deferred route requests tessellationShader; the
+        // Bresenham opt-in and the flat state stay off on this route.
+        options.tessellationShader = deferred;
         options.log = [callback = log](const std::string& line) {
             if (callback) callback("R5VK game %s", line.c_str());
         };
@@ -659,7 +748,11 @@ struct Renderer
 
         if (validation && !context.validationActive)
             return fail("requested validation could not be activated");
+        if (deferred && (!context.tessellationShader || !context.samplerAnisotropy ||
+            !context.textureCompressionBC))
+            return fail("deferred device features unavailable (tessellationShader, samplerAnisotropy, textureCompressionBC)");
         flatEnabled = withFlat;
+        deferredEnabled = deferred;
         if (flatEnabled && !context.bresenhamLines && log)
             log("R5VK flat line rasterization fallback: VK_EXT_line_rasterization/bresenhamLines unavailable; "
                 "reticle uses default line rasterization");
@@ -766,7 +859,7 @@ struct Renderer
 
 std::unique_ptr<Renderer> renderer;
 
-bool __cdecl createImpl(void* window, vk_game::Log log, bool validation, bool withFlat) noexcept
+bool __cdecl createImpl(void* window, vk_game::Log log, bool validation, bool withFlat, bool deferred) noexcept
 {
     if (renderer)
     {
@@ -778,7 +871,7 @@ bool __cdecl createImpl(void* window, vk_game::Log log, bool validation, bool wi
     {
         auto candidate = std::make_unique<Renderer>();
         candidate->log = log;
-        if (!candidate->create(static_cast<HWND>(window), validation, withFlat))
+        if (!candidate->create(static_cast<HWND>(window), validation, withFlat, deferred))
             return false;
         renderer = std::move(candidate);
         return true;
@@ -797,12 +890,19 @@ bool __cdecl createImpl(void* window, vk_game::Log log, bool validation, bool wi
 
 bool __cdecl create(void* window, vk_game::Log log, bool validation) noexcept
 {
-    return createImpl(window, log, validation, false);
+    return createImpl(window, log, validation, false, false);
 }
 
 bool __cdecl createFlat(void* window, vk_game::Log log, bool validation) noexcept
 {
-    return createImpl(window, log, validation, true);
+    return createImpl(window, log, validation, true, false);
+}
+
+// N7 M1 deferred device ABI 12. Arms the tessellationShader-only deferred
+// route with no flat state; every other create route is unchanged.
+bool __cdecl createDeferred(void* window, vk_game::Log log, bool validation) noexcept
+{
+    return createImpl(window, log, validation, false, true);
 }
 
 template<class Result, class Operation>
@@ -969,6 +1069,15 @@ bool __cdecl flatFrame(const vk_game::FlatScene* scene, const vk_game::FlatFrame
     });
 }
 
+// N7 M1 deferred main view ABI 12. Records and submits one deferred frame;
+// a null packet is inactive and records nothing.
+bool __cdecl deferredFrame(const vk_game::FlatScene* scene, const vk_game::DeferredPacket* deferred) noexcept
+{
+    return call<bool>([&](Renderer& state) {
+        return state.deferredFrame(scene, deferred);
+    });
+}
+
 bool __cdecl unloadWorld(uint32_t generation) noexcept
 {
     return call<bool>([&](Renderer& state) {
@@ -1024,7 +1133,8 @@ bool __cdecl surfaceBegin(uint32_t generation, const level_surface::Binding* bin
 
 constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, resize, begin, texture, release, draw,
     end, destroy, controls, uploadWorld, worldFrame, unloadWorld, textureBegin, textureUpload, textureEnd,
-    surfaceBegin, treeFrame, litFrame, rigidFrame, skinFrame, handsFrame, createFlat, flatFrame};
+    surfaceBegin, treeFrame, litFrame, rigidFrame, skinFrame, handsFrame, createFlat, flatFrame,
+    createDeferred, deferredFrame};
 }
 
 extern "C" __declspec(dllexport) const vk_game::Api* __cdecl GetVkGameApi() noexcept

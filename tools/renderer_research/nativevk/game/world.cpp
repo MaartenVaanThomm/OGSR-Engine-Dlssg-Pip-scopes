@@ -12,16 +12,31 @@
 // N6.2 skinned diagnostic pass by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 first-person hands diagnostic pass by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 flat UI host hook by Gemini 4 Hydrogen (Medium), December 2026.
+// N7 M1 deferred main-view host (enableDeferred/validateDeferred/recordDeferred)
+// by mistral-large-4-0 (Mistral Vibe, T3 Code sub-agent), 15 December 2026.
+// N71World2 deferred host repairs (Albedo/Position sampled transitions,
+// armed boot/re-arm ID sampled usage, N6 dynamic sentinel/packet-count/
+// capturePlay/draw-limit validation parity) by Gemini 4 Hydrogen (Medium),
+// 15 December 2026.
 #include "world.h"
 #include "flat.h"
 #include "ui.h"
 #include "buffers.h"
+#include "light_targets.h"
+#include "deferred_surface.h"
+#include "deferred_model_assets.h"
+#include "deferred_models.h"
+#include "deferred_weather.h"
+#include "deferred_lighting.h"
 #include "game_world_spv.h"
 #include "game_surface_spv.h"
 #include "game_lighting_spv.h"
 #include "game_rigid_spv.h"
 #include "game_skin_spv.h"
+#include "game_deferred_spv.h"
 #include "textures.h"
+#include "vk_deferred_packet.h"
+#include "level_atmosphere.h"
 #include "level_hands.h"
 #include "level_rigid.h"
 #include "level_skin.h"
@@ -158,7 +173,8 @@ struct Target
         if (memory) vkFreeMemory(device, memory, nullptr);
     }
 
-    void create(VkDevice dev, const VkPhysicalDeviceMemoryProperties& properties, VkExtent2D extent, VkFormat format)
+    void create(VkDevice dev, const VkPhysicalDeviceMemoryProperties& properties, VkExtent2D extent, VkFormat format,
+        VkImageUsageFlags extraUsage = 0)
     {
         device = dev;
         const bool depth = format == depthFormat;
@@ -170,7 +186,7 @@ struct Target
         ci.extent = {extent.width, extent.height, 1};
         ci.mipLevels = ci.arrayLayers = 1;
         ci.samples = VK_SAMPLE_COUNT_1_BIT;
-        ci.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+        ci.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | extraUsage |
             (depth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
         require(vkCreateImage(device, &ci, nullptr, &image), "create world target");
         VkMemoryRequirements req{};
@@ -188,19 +204,25 @@ struct Target
         require(vkCreateImageView(device, &vi, nullptr, &view), "create world view");
     }
 
-    void transition(VkCommandBuffer cmd, bool readback) const
+    void transition(VkCommandBuffer cmd, bool readback)
     {
         const bool depth = aspect == VK_IMAGE_ASPECT_DEPTH_BIT;
         const auto stages = depth ? VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT
                                   : VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
         const auto write = depth ? VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT : VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        const VkImageLayout attachmentLayout = depth
+            ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+            : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        // N7 M1: the deferred ID plane may enter readback from the sampled
+        // layout; honor the tracked layout's actual source stage.
+        const bool fromSampled = layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-        b.srcStageMask = readback ? stages : VK_PIPELINE_STAGE_2_NONE;
-        b.srcAccessMask = readback ? write : VK_ACCESS_2_NONE;
+        b.srcStageMask = readback ? (fromSampled ? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT : stages) : VK_PIPELINE_STAGE_2_NONE;
+        b.srcAccessMask = readback ? (fromSampled ? VK_ACCESS_2_SHADER_READ_BIT : write) : VK_ACCESS_2_NONE;
         b.dstStageMask = readback ? VK_PIPELINE_STAGE_2_COPY_BIT : stages;
         b.dstAccessMask = readback ? VK_ACCESS_2_TRANSFER_READ_BIT : write | (depth ? VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT : 0);
         b.oldLayout = readback ? layout : VK_IMAGE_LAYOUT_UNDEFINED;
-        b.newLayout = readback ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : layout;
+        b.newLayout = readback ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : attachmentLayout;
         b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b.image = image;
         b.subresourceRange = {aspect, 0, 1, 0, 1};
@@ -208,6 +230,30 @@ struct Target
         dependency.imageMemoryBarrierCount = 1;
         dependency.pImageMemoryBarriers = &b;
         vkCmdPipelineBarrier2(cmd, &dependency);
+        layout = attachmentLayout;
+    }
+
+    // N7 M1 deferred: explicit colour-attachment-write -> shader-read
+    // transition of a sampled-usage colour plane (the R32_UINT ID target).
+    void toSampled(VkCommandBuffer cmd)
+    {
+        check(aspect == VK_IMAGE_ASPECT_COLOR_BIT, "only colour targets can be sampled");
+        check(layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, "target is not in the attachment layout");
+        VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+        b.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        b.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        b.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+        b.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
+        b.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.image = image;
+        b.subresourceRange = {aspect, 0, 1, 0, 1};
+        VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.imageMemoryBarrierCount = 1;
+        dependency.pImageMemoryBarriers = &b;
+        vkCmdPipelineBarrier2(cmd, &dependency);
+        layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     }
 };
 
@@ -248,6 +294,8 @@ struct Slot
     bool rigidActive = false;
     bool skinActive = false;
     bool handsActive = false;
+    bool deferredActive = false; // N7 M1 deferred main-view frame
+    bool idSampled = false; // N7 M1 ID target created with VK_IMAGE_USAGE_SAMPLED_BIT
 };
 
 struct Shader
@@ -962,6 +1010,7 @@ struct SkinPlan
 struct World::State
 {
     VkDevice device;
+    VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
     VkPhysicalDeviceMemoryProperties memory{};
     vk_game::Log log;
     uint32_t generation;
@@ -969,6 +1018,18 @@ struct World::State
     std::unique_ptr<SurfaceState> surface;
     std::unique_ptr<RigidState> rigidState;
     std::unique_ptr<SkinState> skinState;
+    // N7 M1 deferred main view: the sealed texture set, layouts and count are
+    // retained through enableSurface; the deferred modules are created only
+    // by enableDeferred and die with this State after queue idle, before the
+    // borrowed Textures. One LightTargets per slot, the rest once per World.
+    const Textures* textures = nullptr;
+    bool deferredArmed = false;
+    std::unique_ptr<DeferredSurface> deferredSurface;
+    std::unique_ptr<DeferredModelAssets> deferredAssets;
+    std::unique_ptr<DeferredModels> deferredModels;
+    std::unique_ptr<DeferredWeather> deferredWeather;
+    std::unique_ptr<DeferredLighting> deferredLighting;
+    std::array<std::unique_ptr<LightTargets>, Ui::slotCount> lightTargets;
     VkDeviceSize minUniformOffsetAlignment = 256;
     std::map<std::pair<VkFormat, uint32_t>, VkPipeline> pipelines;
     std::array<std::unique_ptr<Slot>, Ui::slotCount> slots;
@@ -986,6 +1047,15 @@ struct World::State
 
     ~State()
     {
+        // N7 M1: deferred modules die first (the caller waited the queue idle
+        // before World destruction), then the N6 states, all before the
+        // borrowed Textures are released by the caller.
+        for (auto& lt : lightTargets) lt.reset();
+        deferredLighting.reset();
+        deferredWeather.reset();
+        deferredModels.reset();
+        deferredAssets.reset();
+        deferredSurface.reset();
         skinState.reset();
         rigidState.reset();
         surface.reset();
@@ -999,6 +1069,7 @@ struct World::State
     void create(VkPhysicalDevice physical, const vk_game::WorldBuffers& src)
     {
         check(generation && src.vertices && src.indices && src.vbCount && src.ibCount, "invalid world sources");
+        this->physicalDevice = physical;
         vkGetPhysicalDeviceMemoryProperties(physical, &memory);
         VkPhysicalDeviceProperties props{};
         vkGetPhysicalDeviceProperties(physical, &props);
@@ -1442,14 +1513,22 @@ struct World::State
         transferSlot = frame.slot;
     }
 
-    Slot& prepare(const vkwsi::Frame& frame, bool treeFrame, bool rigidActive, bool skinActive, bool handsActive)
+    Slot& prepare(const vkwsi::Frame& frame, bool treeFrame, bool rigidActive, bool skinActive, bool handsActive,
+        bool deferredActive = false)
     {
         auto& slot = slots.at(frame.slot);
-        if (!slot || slot->extent.width != frame.extent.width || slot->extent.height != frame.extent.height)
+        // N7 M1: every slot on an armed device (including the legacy handsFrame
+        // boot and any slot created before enableDeferred) needs SAMPLED usage
+        // on the R32_UINT object ID target; unarmed routes keep legacy usage.
+        const bool wantSampledId = deferredArmed || deferredActive;
+        if (!slot || slot->extent.width != frame.extent.width || slot->extent.height != frame.extent.height ||
+            (wantSampledId && !slot->idSampled))
         {
             slot = std::make_unique<Slot>(device);
             slot->extent = frame.extent;
-            slot->targets[0].create(device, memory, frame.extent, idFormat);
+            slot->idSampled = wantSampledId;
+            slot->targets[0].create(device, memory, frame.extent, idFormat,
+                wantSampledId ? VK_IMAGE_USAGE_SAMPLED_BIT : VkImageUsageFlags(0));
             slot->targets[1].create(device, memory, frame.extent, colorFormat);
             slot->targets[2].create(device, memory, frame.extent, depthFormat);
         }
@@ -1462,6 +1541,7 @@ struct World::State
         slot->rigidActive = rigidActive;
         slot->skinActive = skinActive;
         slot->handsActive = handsActive;
+        slot->deferredActive = deferredActive;
         if (!capture.empty())
             slot->readback.ensure(memory, VkDeviceSize(frame.extent.width) * frame.extent.height * 12,
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -1653,6 +1733,63 @@ struct World::State
         dep.pMemoryBarriers = &barrier;
         vkCmdPipelineBarrier2(frame.cmd, &dep);
     }
+
+    static constexpr uint32_t maxDeferredDraws = 16384u;
+    struct DeferredPlans
+    {
+        TreePlan tree;
+        RigidPlan rigid;
+        SkinPlan skin;
+        SkinPlan hands;
+    };
+
+    DeferredPlans validateDeferredFrame(const vk_game::FlatScene& scene,
+        const vk_game::DeferredPacket& packet) const
+    {
+        check(deferredArmed, "deferred path is not armed");
+        check(generation != 0 && scene.generation == generation, "invalid deferred generation");
+        check(packet.generation == scene.generation, "deferred packet generation mismatch");
+        check(scene.capturePlay >= -1, "invalid deferred capture play");
+        check(scene.vp != nullptr, "invalid deferred view");
+        for (uint32_t i = 0; i < 16; ++i)
+        {
+            check(std::isfinite(scene.vp[i]), "invalid deferred camera");
+            check(std::isfinite(packet.view[i]) && std::isfinite(packet.projection[i]),
+                "invalid deferred packet matrices");
+        }
+        check(scene.atmosphere != nullptr && level_atmosphere::validate(*scene.atmosphere),
+            "invalid deferred atmosphere");
+        // N6 active stream sentinels: rigid, skin, hands and handsProjection
+        // must all be non-null even when counts are zero so main.rigid/skin/hands
+        // are always active.
+        check(scene.rigid != nullptr && scene.skin != nullptr, "invalid skin frame");
+        check(scene.hands != nullptr && scene.handsProjection != nullptr, "invalid hands frame");
+        // Proper identity matching on all four streams: the packet rows mirror
+        // the scene draw and N6 stream counts exactly.
+        check(packet.staticMaterialCount == scene.count && packet.staticGlossCount == scene.count &&
+            packet.staticHemiCount == scene.count, "deferred static stream count mismatch");
+        check(packet.rigidCount == scene.rigidCount && packet.skinCount == scene.skinCount &&
+            packet.handCount == scene.handCount, "deferred model stream count mismatch");
+        // Surface draw limits and array pointers before indexing scene.draws/batches.
+        check(scene.count <= maxDeferredDraws, "deferred draw count exceeds limit");
+        check(scene.batchCount <= scene.count, "deferred tree batch count exceeds draw count");
+        check(scene.draws != nullptr || scene.count == 0, "invalid tree draws");
+        check(scene.batches != nullptr || scene.batchCount == 0, "invalid tree batches");
+
+        DeferredPlans plans;
+        plans.tree = validateTrees(scene.draws, scene.count, scene.batches, scene.batchCount);
+        plans.rigid = validateRigid(scene.generation, scene.rigid, scene.rigidCount);
+        plans.skin = validateSkin(scene.generation, scene.skin, scene.skinCount);
+        plans.hands = validateHands(scene.generation, scene.vp, scene.hands, scene.handCount,
+            scene.handsProjection);
+        // Pre-acquire packet validators and module validation, all before the
+        // presenter is opened.
+        DeferredWeather::validate(packet);
+        DeferredLighting::validate(packet, *scene.atmosphere);
+        deferredSurface->validate(scene, packet);
+        deferredAssets->validate(scene, packet);
+        return plans;
+    }
 };
 
 World::World(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, const vk_game::WorldBuffers& sources)
@@ -1682,9 +1819,69 @@ void World::enableSurface(const level_surface::Binding* bindings, uint32_t bindi
     auto candidate = std::make_unique<SurfaceState>(s.device, bindings, bindingCount,
         uvOffsets, vbCount, textures, textureCount);
     s.surface = std::move(candidate);
+    // N7 M1: retain the borrowed sealed texture set, layouts and count so the
+    // deferred modules can be armed later in this generation.
+    s.textures = &textures;
     if (s.log)
         s.log("R5VK surface ready generation=%u bindings=%u vbs=%u textures=%u",
             s.generation, bindingCount, vbCount, textureCount);
+}
+
+void World::enableDeferred()
+{
+    auto& s = *state_;
+    check(s.surface != nullptr, "deferred requires an enabled surface");
+    check(s.textures != nullptr, "deferred requires sealed textures");
+    check(!s.deferredArmed, "deferred already armed");
+    check(s.physicalDevice != VK_NULL_HANDLE, "invalid deferred physical device");
+    // N7 M1 armed path: G-buffer and FP16 sampled/attachment/blending/
+    // transfer feature bits, plus sampled usage on the R32_UINT ID plane.
+    const auto requireFormat = [&](VkFormat format, VkFormatFeatureFlags required) {
+        VkFormatProperties props{};
+        vkGetPhysicalDeviceFormatProperties(s.physicalDevice, format, &props);
+        check((props.optimalTilingFeatures & required) == required,
+            "unsupported deferred format features");
+    };
+    requireFormat(idFormat, VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT);
+    requireFormat(colorFormat, VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT);
+    constexpr VkFormat fp16Format = VK_FORMAT_R16G16B16A16_SFLOAT;
+    requireFormat(fp16Format, VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
+        VK_FORMAT_FEATURE_TRANSFER_SRC_BIT);
+    requireFormat(depthFormat, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT |
+        VK_FORMAT_FEATURE_TRANSFER_SRC_BIT);
+    try
+    {
+        s.deferredSurface = std::make_unique<DeferredSurface>(s.physicalDevice, s.device, s.log,
+            *s.textures, s.surface->textureCount, s.surface->bindings, s.surface->uvOffsets);
+        s.deferredAssets = std::make_unique<DeferredModelAssets>(s.physicalDevice, s.device, s.log);
+        s.deferredModels = std::make_unique<DeferredModels>(s.physicalDevice, s.device, s.log,
+            s.textures->sampler());
+        s.deferredWeather = std::make_unique<DeferredWeather>(s.physicalDevice, s.device, s.log);
+        s.deferredLighting = std::make_unique<DeferredLighting>(s.physicalDevice, s.device, s.log);
+        for (uint32_t i = 0; i < Ui::slotCount; ++i)
+            s.lightTargets[i] = std::make_unique<LightTargets>(s.physicalDevice, s.device, s.log);
+    }
+    catch (...)
+    {
+        for (auto& lt : s.lightTargets) lt.reset();
+        s.deferredLighting.reset();
+        s.deferredWeather.reset();
+        s.deferredModels.reset();
+        s.deferredAssets.reset();
+        s.deferredSurface.reset();
+        throw;
+    }
+    s.deferredArmed = true;
+    if (s.log)
+        s.log("R5VK deferred armed generation=%u", s.generation);
+}
+
+void World::validateDeferred(const vk_game::FlatScene& scene, const vk_game::DeferredPacket& packet) const
+{
+    (void)state_->validateDeferredFrame(scene, packet);
 }
 
 void World::record(const vkwsi::Frame& frame, const float* vp, const level_view::Draw* draws, uint32_t count, int32_t capturePlay)
@@ -2099,6 +2296,237 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
             s.generation, frame.extent.width, frame.extent.height, count, triangles, frame.slot, frame.serial);
 }
 
+void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
+    const vk_game::DeferredPacket& packet)
+{
+    auto& s = *state_;
+    check(frame.cmd != VK_NULL_HANDLE && frame.slot < Ui::slotCount &&
+        frame.extent.width != 0 && frame.extent.height != 0 &&
+        frame.view != VK_NULL_HANDLE, "invalid deferred frame");
+
+    // Re-validate the actual packet and rebuild the N6 plans before any slot
+    // recording; the same plans feed the dynamic geometry and the receipts.
+    auto plans = s.validateDeferredFrame(scene, packet);
+    TreePlan& treePlan = plans.tree;
+    RigidPlan& rigidPlan = plans.rigid;
+    SkinPlan& skinPlan = plans.skin;
+    SkinPlan& handsPlan = plans.hands;
+
+    // N6 capture semantics: sample only when a unique capture directory was
+    // requested, not solely when capturePlay >= 0.
+    if (!s.captureRoot.empty() && scene.capturePlay != -1)
+    {
+        s.capture = s.captureRoot;
+        if (scene.capturePlay >= 0)
+        {
+            s.capture /= L"f" + std::to_wstring(scene.capturePlay);
+            check(std::filesystem::create_directory(s.capture), "duplicate deferred sample");
+        }
+    }
+    const bool sampled = !s.capture.empty();
+
+    s.transfer(frame);
+    auto& slot = s.prepare(frame, true, rigidPlan.active, skinPlan.active, handsPlan.active, true);
+    if (rigidPlan.active && !rigidPlan.stream.draws.empty())
+        s.prepareRigid(frame, slot, scene.vp, rigidPlan);
+    if (skinPlan.active && !skinPlan.stream.draws.empty())
+        s.prepareSkin(frame, slot, scene.vp, skinPlan);
+    if (handsPlan.active && !handsPlan.stream.draws.empty())
+        s.prepareHands(frame, slot, scene.handsProjection, handsPlan);
+    // Same packed tree-instance upload as the N6 path; nothing is retained.
+    if (treePlan.bytes)
+    {
+        slot.instances.ensure(s.memory, treePlan.bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        for (size_t b = 0; b < treePlan.draws.size(); ++b)
+        {
+            const auto& plan = treePlan.draws[b];
+            const auto& batch = scene.batches[b];
+            std::memcpy(slot.instances.mapped + plan.byteOffset, batch.instances,
+                uint64_t(plan.instances) * treeInstanceStride);
+        }
+        slot.instances.flush();
+    }
+
+    // Deferred modules prepare after slot retirement, outside rendering:
+    // assets before models, both before any rendering.
+    auto& targets = *s.lightTargets[frame.slot];
+    targets.prepare(frame, frame.extent.width, frame.extent.height, sampled);
+    targets.beginFrame(frame.cmd);
+    s.deferredAssets->prepare(frame, scene, packet);
+    s.deferredSurface->prepare(frame, scene, packet);
+
+    // Byte-offset conversion of the existing N6 plans into the deferred
+    // stream rows (dynamic replicas and palettes keep their plan offsets).
+    std::vector<DeferredModels::Mesh> rigidRows, skinRows, handsRows;
+    rigidRows.reserve(rigidPlan.stream.draws.size());
+    for (size_t i = 0; i < rigidPlan.stream.draws.size(); ++i)
+        rigidRows.push_back({rigidPlan.vbOffsets[i], rigidPlan.ibOffsets[i], 0});
+    skinRows.reserve(skinPlan.stream.draws.size());
+    for (size_t i = 0; i < skinPlan.stream.draws.size(); ++i)
+        skinRows.push_back({skinPlan.vbOffsets[i], skinPlan.ibOffsets[i], skinPlan.paletteOffsets[i]});
+    handsRows.reserve(handsPlan.stream.draws.size());
+    for (size_t i = 0; i < handsPlan.stream.draws.size(); ++i)
+        handsRows.push_back({handsPlan.vbOffsets[i], handsPlan.ibOffsets[i], handsPlan.paletteOffsets[i]});
+    DeferredModels::Stream streams[3]{};
+    streams[0] = {slot.rigidVb.buffer, slot.rigidIb.buffer, VK_NULL_HANDLE,
+        rigidRows.data(), static_cast<uint32_t>(rigidRows.size())};
+    streams[1] = {slot.skinVb.buffer, slot.skinIb.buffer, slot.skinPalettes.buffer,
+        skinRows.data(), static_cast<uint32_t>(skinRows.size())};
+    streams[2] = {slot.handsVb.buffer, slot.handsIb.buffer, slot.handsPalettes.buffer,
+        handsRows.data(), static_cast<uint32_t>(handsRows.size())};
+    s.deferredModels->prepare(frame, scene, packet, *s.deferredAssets, streams);
+
+    // Static/tree rows: existing geometry byte offsets plus the packed tree
+    // instance offsets from the N6 tree plan.
+    std::vector<DeferredSurface::DrawBuffers> rows(scene.count);
+    uint32_t treeCursor = 0;
+    for (uint32_t i = 0; i < scene.count; ++i)
+    {
+        const auto& d = scene.draws[i];
+        if (s.drawLayout(d) == vk_game::treeLayout)
+        {
+            check(treeCursor < treePlan.draws.size(), "missing tree draw plan");
+            rows[i] = {s.vertices[d.vb].offset, s.indices[d.ib].offset,
+                treePlan.draws[treeCursor].byteOffset, treePlan.draws[treeCursor].instances};
+            ++treeCursor;
+        }
+        else
+            rows[i] = {s.vertices[d.vb].offset, s.indices[d.ib].offset, 0, 1};
+    }
+    check(treeCursor == treePlan.draws.size(), "unconsumed tree draws");
+
+    // G-buffer geometry scope: ID R32_UINT, albedoGloss RGBA8_UNORM,
+    // positionData RGBA16F in that order plus D32F depth.
+    const auto cmd = frame.cmd;
+    auto attachment = [](VkImageView view, VkImageLayout layout) {
+        VkRenderingAttachmentInfo info{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        info.imageView = view;
+        info.imageLayout = layout;
+        info.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        info.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        return info;
+    };
+    VkRenderingAttachmentInfo colors[]{attachment(slot.targets[0].view, slot.targets[0].layout),
+        attachment(targets.view(LightTargets::Plane::Albedo), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL),
+        attachment(targets.view(LightTargets::Plane::Position), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)};
+    auto depth = attachment(slot.targets[2].view, slot.targets[2].layout);
+    depth.clearValue.depthStencil = {1.f, 0};
+    VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+    ri.renderArea.extent = frame.extent;
+    ri.layerCount = 1;
+    ri.colorAttachmentCount = 3;
+    ri.pColorAttachments = colors;
+    ri.pDepthAttachment = &depth;
+    vkCmdBeginRendering(cmd, &ri);
+    const float h = static_cast<float>(frame.extent.height);
+    const VkViewport vpRect{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 1.f};
+    vkCmdSetViewport(cmd, 0, 1, &vpRect);
+    vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
+    s.deferredSurface->record(frame, s.geometry, slot.instances.buffer, rows.data(), scene.count);
+    s.deferredModels->record(frame, 0);
+    s.deferredModels->record(frame, 1);
+    const VkViewport handsVp{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 0.02f};
+    vkCmdSetViewport(cmd, 0, 1, &handsVp);
+    s.deferredModels->record(frame, 2);
+    vkCmdSetViewport(cmd, 0, 1, &vpRect);
+    vkCmdEndRendering(cmd);
+
+    // Opaque receipts, byte-identical to the N6 forms.
+    uint64_t triangles = 0;
+    {
+        uint32_t cursor = 0;
+        for (uint32_t i = 0; i < scene.count; ++i)
+        {
+            const auto& d = scene.draws[i];
+            const bool tree = s.drawLayout(d) == vk_game::treeLayout;
+            uint32_t instances = 1;
+            if (tree)
+            {
+                check(cursor < treePlan.draws.size(), "missing tree draw plan");
+                instances = treePlan.draws[cursor].instances;
+                ++cursor;
+            }
+            triangles += uint64_t(d.indexCount / 3) * instances;
+            if (!s.capture.empty())
+            {
+                char line[160];
+                const int len = std::snprintf(line, sizeof(line), "%u %u %u %u %u %u %u %u %u %u\n",
+                    d.ordinal, d.visual, d.material, d.vb, d.ib, d.stride, d.baseVertex, d.vertexCount, d.firstIndex, d.indexCount);
+                check(len > 0 && size_t(len) < sizeof(line), "invalid world receipt");
+                slot.issued.append(line, len);
+                if (tree)
+                {
+                    const auto& plan = treePlan.draws[cursor - 1];
+                    appendLe32(slot.trees, d.ordinal);
+                    appendLe32(slot.trees, static_cast<uint32_t>(plan.lod));
+                    appendLe32(slot.trees, plan.instances);
+                    const uint8_t* words = slot.instances.mapped + plan.byteOffset;
+                    const uint64_t wordCount = uint64_t(plan.instances) * treeInstanceFloats;
+                    for (uint64_t w = 0; w < wordCount; ++w)
+                    {
+                        uint32_t bits;
+                        std::memcpy(&bits, words + w * sizeof(bits), sizeof(bits));
+                        appendLe32(slot.trees, bits);
+                    }
+                }
+            }
+        }
+        if (!s.capture.empty())
+        {
+            if (rigidPlan.active)
+            {
+                const std::vector<uint32_t> words = level_rigid::receipt(rigidPlan.stream);
+                slot.rigid.reserve(words.size() * 4u);
+                for (uint32_t w : words)
+                    appendLe32(slot.rigid, w);
+            }
+            if (skinPlan.active)
+            {
+                const std::vector<uint32_t> words = level_skin::receipt(skinPlan.stream);
+                slot.skin.reserve(words.size() * 4u);
+                for (uint32_t w : words)
+                    appendLe32(slot.skin, w);
+            }
+            if (handsPlan.active)
+            {
+                const std::vector<uint32_t> words = level_skin::receipt(handsPlan.stream);
+                slot.hands.reserve(words.size() * 4u);
+                for (uint32_t w : words)
+                    appendLe32(slot.hands, w);
+            }
+        }
+        for (const auto& d : rigidPlan.stream.draws)
+            triangles += uint64_t(d.count / 3);
+        for (const auto& d : skinPlan.stream.draws)
+            triangles += uint64_t(d.count / 3);
+        for (const auto& d : handsPlan.stream.draws)
+            triangles += uint64_t(d.count / 3);
+        if (!s.capture.empty())
+            check(slot.trees.size() == treePlan.receiptBytes, "invalid tree receipt size");
+    }
+
+    // ID, Albedo and Position to sampled (explicit colour-write -> shader-read),
+    // then the weather graph and the deferred lighting passes; no waits anywhere.
+    slot.targets[0].toSampled(cmd);
+    targets.toSampled(cmd, LightTargets::Plane::Albedo);
+    targets.toSampled(cmd, LightTargets::Plane::Position);
+    const auto environment = s.deferredWeather->record(frame, targets, packet);
+    s.deferredLighting->record(frame, targets, packet, *scene.atmosphere,
+        slot.targets[0].view, environment[0], environment[1], slot.targets[1].view);
+
+    if (sampled)
+    {
+        targets.stageCopies(frame, cmd);
+        State::copyPlanes(frame, slot);
+    }
+#if defined(OGSR_VK_TEST_LABEL)
+    testlabel::record(cmd, frame.image, frame.view, frame.extent);
+#endif
+    if (s.log)
+        s.log("R5VK world recorded generation=%u extent=%ux%u draws=%u triangles=%llu slot=%u serial=%llu",
+            s.generation, frame.extent.width, frame.extent.height, scene.count, triangles, frame.slot, frame.serial);
+}
+
 bool World::submitted(const vkwsi::Frame& frame)
 {
     auto& s = *state_;
@@ -2120,6 +2548,28 @@ bool World::submitted(const vkwsi::Frame& frame)
         writeNew(s.capture / "main.skin", slot.skin.data(), slot.skin.size());
     if (slot.handsActive)
         writeNew(s.capture / "main.hands", slot.hands.data(), slot.hands.size());
+    // N7 M1 deferred: drain the six LightTargets planes (matching serial,
+    // slot and extent) after the same post-submit wait, in DEFERRED.md raw
+    // order. No input overlay is ever serialized.
+    if (slot.deferredActive)
+    {
+        auto& targets = s.lightTargets[frame.slot];
+        check(targets != nullptr, "missing deferred light targets");
+        std::array<std::vector<uint8_t>, LightTargets::rawCount> raws;
+        targets->drain(frame, raws);
+        const auto raw = [&](LightTargets::Raw which) {
+            const auto& bytes = raws[static_cast<uint32_t>(which)];
+            return std::make_pair(bytes.data(), bytes.size());
+        };
+        const char* names[LightTargets::rawCount] = {
+            "main.position.raw", "main.albedo.raw", "main.accum.raw",
+            "main.scene.raw", "main.sky.raw", "main.weather.raw" };
+        for (uint32_t i = 0; i < LightTargets::rawCount; ++i)
+        {
+            const auto plane = raw(static_cast<LightTargets::Raw>(i));
+            writeNew(s.capture / names[i], plane.first, plane.second);
+        }
+    }
     s.capture.clear();
     return true;
 }

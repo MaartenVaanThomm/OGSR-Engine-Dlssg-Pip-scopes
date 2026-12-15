@@ -11,6 +11,7 @@
 // N6.2 skinned draw stream ABI 9 by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 first-person hands draw stream ABI 10 by Gemini 4 Hydrogen (Medium), December 2026.
 // N6.3 flat UI host ABI 11 by Gemini 4 Hydrogen (Medium), December 2026.
+// N7 M1 deferred packet ABI 12 by GLM 5.3 Flash (Z.ai), December 2026.
 #pragma once
 #include <stdint.h>
 
@@ -19,10 +20,15 @@ namespace level_texture { struct Mip; }
 namespace level_surface { struct Binding; }
 namespace level_skin { struct Vertex; }
 namespace level_ui { struct Vertex; }
+// N7 M1 portable plain deferred records borrowed by DeferredPacket.
+namespace level_lighting { struct Light; }
+namespace level_gloss { struct Binding; }
+namespace level_model_surface { struct Vertex; }
+namespace level_weather { struct Vertex; }
 
 namespace vk_game
 {
-constexpr uint32_t version = 11;
+constexpr uint32_t version = 12;
 // Surface vertex-buffer layout tag for the static-tree input: Short4
 // TEXCOORD0 at byte 24. Ordinary surfaceBegin uvOffsets entries keep their
 // existing meaning (0 unsupported, 24 or 28 Short2); a tree vertex buffer is
@@ -151,6 +157,8 @@ struct FlatScene
     const float* handsProjection;
 };
 
+struct DeferredPacket; // vk_deferred_packet.h; packed by vk_deferred::PacketStorage
+
 struct Api
 {
     uint32_t abi, bytes;
@@ -244,6 +252,17 @@ struct Api
     // (scene == nullptr for paused menu, non-null for game).
     bool (__cdecl* createFlat)(void* hwnd, Log log, bool validation);
     bool (__cdecl* flatFrame)(const FlatScene* scene, const FlatFrame* frame, FlatResult* result);
+    // N7 M1 deferred packet ABI 12. createDeferred invokes create with deferred
+    // packet capture enabled; deferredFrame records and submits one deferred
+    // main-view frame. scene carries the complete N6 stream set (draws, trees,
+    // atmosphere, rigid, skin, hands) and deferred the N7 packet built by
+    // vk_deferred::PacketStorage. deferred == nullptr is the inactive form and
+    // records nothing; a non-null deferred exists only for an active deferred
+    // main view with active lighting/weather/direct and requires a non-null
+    // scene (a null scene with a non-null deferred fails closed). No flat UI
+    // stream participates.
+    bool (__cdecl* createDeferred)(void* hwnd, Log log, bool validation);
+    bool (__cdecl* deferredFrame)(const FlatScene* scene, const DeferredPacket* deferred);
 };
 using Query = const Api* (__cdecl*)(); // export GetVkGameApi
 // Engine-side state. Never share globals across the module boundary.

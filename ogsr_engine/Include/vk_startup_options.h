@@ -20,6 +20,7 @@
 // N7 M1 -level_light_inputs lighting input opt-in on the existing -level_hands modes only (Vulkan -vk_skin route and matched R4 -r4_rigid_control route), requiring exactly one -immersion_reference, -immersion_sim and -immersion_replay, by Mistral Vibe (mistral-large-4-0), engine worker A, 14 December 2026.
 // N7 M1 -level_static_inputs static material metadata gate opt-in on top of an accepted -level_light_inputs request only (so a matched R4 or Vulkan hands route), rejecting any flat UI menu combination, by Mistral Vibe (mistral-large-4-0), 14 December 2026.
 // N71Armed -level_model_inputs live model+weather collector opt-in on top of an accepted -level_static_inputs request only (so the inherited matched R4 or Vulkan live hands routes), rejecting any flat UI menu combination, by Mistral Vibe (mistral-large-4-0), 15 December 2026.
+// N71Submit -level_deferred deferred packet submission opt-in on top of an accepted -level_model_inputs request only (so the Vulkan live reference hands route with the complete producer gates), rejecting any flat UI menu, replay continuation or matched R4 control combination, by Mistral Vibe (mistral-large-4-0), 15 December 2026.
 // Provenance (N7.1, Claude Sonnet 5.5, claude-sonnet-5-5, 14 December 2026): this file's N7 block was split inside the N6.4 credit
 // by an earlier edit; the two credits above are now separate and unchanged in wording. No option behaviour was changed.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Mistral Vibe (mistral-large-4-0); Claude Sonnet 5.5 (claude-sonnet-5-5).
@@ -55,6 +56,7 @@ struct Options
     bool lightInputs = false; // -level_light_inputs: lighting input stream; only with hands and exactly one reference/sim/replay each
     bool staticInputs = false; // -level_static_inputs: static material gate; only with an accepted -level_light_inputs (matched R4 or Vulkan hands), never with flat UI
     bool modelInputs = false; // [N71Armed] -level_model_inputs: live model+weather collector gate; only with an accepted -level_static_inputs (inheriting the matched hands routes), never with flat UI
+    bool deferred = false; // [N71Submit] -level_deferred: deferred packet submission; only with an accepted -level_model_inputs on the Vulkan live reference hands route, never with flat UI, replay continuation or the R4 control
     bool flat = false; // -level_ui: flat UI frame (real HUD/menu collector); always paired with hands and an exact reference replay
     bool flatExitMenu = false; // -level_ui_exit_menu: paused-menu route; only with flat, exclusive with flatInventory
     bool flatInventory = false; // -level_ui_inventory: inventory route; only with flat, exclusive with flatExitMenu
@@ -106,6 +108,8 @@ inline Options Select(const wchar_t* const* args, int count)
     bool duplicateStaticInputs = false;
     bool modelInputsSwitch = false; // [N71Armed] -level_model_inputs
     bool duplicateModelInputs = false;
+    bool deferredSwitch = false; // [N71Submit] -level_deferred
+    bool duplicateDeferred = false;
     bool hasReference = false;
     bool duplicateReference = false;
     bool nonR4Renderer = false;
@@ -247,6 +251,12 @@ inline Options Select(const wchar_t* const* args, int count)
                 duplicateModelInputs = true;
             modelInputsSwitch = true;
         }
+        else if (arg == L"-level_deferred") // [N71Submit]
+        {
+            if (deferredSwitch)
+                duplicateDeferred = true;
+            deferredSwitch = true;
+        }
         else if (arg == L"-level_ui")
         {
             if (levelUi)
@@ -360,6 +370,7 @@ inline Options Select(const wchar_t* const* args, int count)
     result.lightInputs = lightInputsSwitch;
     result.staticInputs = staticInputsSwitch;
     result.modelInputs = modelInputsSwitch; // [N71Armed]
+    result.deferred = deferredSwitch; // [N71Submit]
     result.flat = levelUi;
     result.flatExitMenu = levelUiExitMenu;
     result.flatInventory = levelUiInventory;
@@ -435,6 +446,26 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "model inputs require -level_static_inputs";
     else if (modelInputsSwitch && (levelUi || levelUiExitMenu || levelUiInventory))
         result.error = "model inputs reject flat UI routes";
+    // [N71Submit] -level_deferred rides on an accepted -level_model_inputs
+    // request only, so the complete producer gates (surface, foliage,
+    // atmosphere, rigid, skin, hands, light/static/model inputs and exactly
+    // one reference/sim/replay each) are inherited; it stays on the Vulkan
+    // live reference hands route only and never combines with a flat UI
+    // menu, a replay continuation or the matched R4 control. Every
+    // duplicate/orphan/R4/conflict request fails loudly with its own
+    // message, independent of argument ordering.
+    else if (duplicateDeferred)
+        result.error = "duplicate deferred submission request";
+    else if (deferredSwitch && !modelInputsSwitch)
+        result.error = "deferred submission requires -level_model_inputs";
+    else if (deferredSwitch && (levelUi || levelUiExitMenu || levelUiInventory))
+        result.error = "deferred submission rejects flat UI routes";
+    else if (deferredSwitch && hasReplayNext)
+        result.error = "deferred submission rejects replay continuation";
+    else if (deferredSwitch && (!vkSkin || r4Skin || r4RigidControl))
+        result.error = "deferred submission requires the Vulkan hands route (not the matched R4 control)";
+    else if (deferredSwitch && !(game && result.live && result.world && result.textures && vkSurface))
+        result.error = "deferred submission requires the Vulkan live reference route";
     else if (handsSwitch && duplicateHands)
         result.error = "duplicate hands diagnostic request";
     else if (handsSwitch && !(vkSkin || r4Skin))
@@ -546,6 +577,7 @@ inline Options Select(const wchar_t* const* args, int count)
         result.lightInputs = false;
         result.staticInputs = false;
         result.modelInputs = false; // [N71Armed]
+        result.deferred = false; // [N71Submit]
         result.flat = false;
         result.flatExitMenu = false;
         result.flatInventory = false;

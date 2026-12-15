@@ -92,7 +92,15 @@ add_custom_command(OUTPUT "${deferred_spv}"
         "${engine_include}/level_rigid_shader.h"
         "${engine_include}/level_skin_shader.h"
         "${engine_include}/level_model_pn_shader.h" VERBATIM)
-add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/flat.cpp" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}" "${lighting_spv}" "${rigid_spv}" "${skin_spv}" "${flat_spv}" "${deferred_spv}")
+# N7 M1 deferred pass sources and provenance, 15 December 2026:
+# light_targets.cpp (World::Target light slots) from N71Targets through
+# N71Targets4 by GLM 5.3 Flash and Claude Sonnet 5.5; deferred_surface.cpp by
+# N71Surface2; deferred_model_assets.cpp and deferred_models.cpp by N71Models2;
+# deferred_weather.cpp and deferred_lighting.cpp (both static pre-acquire
+# validators) by N71Preflight. Host wiring joins with the N7 M1 game.cpp ABI 12
+# integration by mistral-large-4-0 (Mistral Vibe, T3 Code sub-agent);
+# N71Host2 attribution fix by Gemini 4 Hydrogen (Medium).
+add_library(renderer_r5_vk SHARED "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/flat.cpp" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}" "${lighting_spv}" "${rigid_spv}" "${skin_spv}" "${flat_spv}" "${deferred_spv}" "${game_root}/light_targets.cpp" "${game_root}/deferred_surface.cpp" "${game_root}/deferred_model_assets.cpp" "${game_root}/deferred_models.cpp" "${game_root}/deferred_weather.cpp" "${game_root}/deferred_lighting.cpp")
 target_include_directories(renderer_r5_vk PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${yard_root}" "${engine_include}")
 target_link_libraries(renderer_r5_vk PRIVATE vkwsi vkwsi_context)
 target_compile_features(renderer_r5_vk PRIVATE cxx_std_20)
