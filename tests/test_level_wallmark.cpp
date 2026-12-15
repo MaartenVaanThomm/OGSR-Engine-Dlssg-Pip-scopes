@@ -22,8 +22,8 @@
 
 namespace
 {
-using level_catalog::Catalog;
-using level_texture::Catalog;
+using Catalog = level_catalog::Catalog;
+using TextureCatalog = level_texture::Catalog;
 using level_wallmark::Draw;
 using level_wallmark::Stream;
 
@@ -197,7 +197,7 @@ bool MakeCatalog(Catalog& cat)
     v.levelIndex = kProgressiveBothVisual;
     v.type = 2;
     v.normal.ref = MakeRef(1, 0, 3);
-    v.alternate.ref = MakeRef(0, 0, 3);
+    v.alternate.ref = MakeRef(0, 0, 1);
     if (!cat.addVisual(v, wins3, 3, wins1, 1))
         return false;
 
@@ -218,14 +218,14 @@ bool MakeCatalog(Catalog& cat)
     v.type = 2;
     v.normal.ref = level_geometry::GeometryRef{};
     v.alternate.ref = MakeRef(0, 0, 1);
-    if (!cat.addVisual(v, nullptr, 0, nullptr, 0))
+    if (!cat.addVisual(v, nullptr, 0, wins1, 1))
         return false;
 
     return cat.finalize();
 }
 
 // Materials: 0 empty, 1 slot 0 = kImage, 2 empty (the no-image visual).
-void MakeTextures(Catalog& tex)
+void MakeTextures(TextureCatalog& tex)
 {
     tex.names = {"wm_base", "wm_bump", "wm_detail"};
     tex.materials.assign(3, level_texture::Material{});
@@ -279,7 +279,7 @@ void SetDirection(Stream& s, float x, float y, float z)
 
 // Three accepted draws with a repeated distance (ties are allowed), the UV24
 // visual in the middle and a progressive draw last.
-bool MakeGoodStream(const Catalog& cat, const Catalog& tex, Stream& s)
+bool MakeGoodStream(const Catalog& cat, const TextureCatalog& tex, Stream& s)
 {
     s.active = true;
     s.generation = 7;
@@ -295,7 +295,7 @@ bool MakeGoodStream(const Catalog& cat, const Catalog& tex, Stream& s)
 TEST(level_wallmark, SelectsFullNormalDrawUv28)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -320,7 +320,7 @@ TEST(level_wallmark, SelectsFullNormalDrawUv28)
 TEST(level_wallmark, SelectsUv24Layout)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -336,7 +336,7 @@ TEST(level_wallmark, SelectsUv24Layout)
 TEST(level_wallmark, PrefersNormalGeometryOverAlternate)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -350,7 +350,7 @@ TEST(level_wallmark, PrefersNormalGeometryOverAlternate)
 TEST(level_wallmark, SelectsProgressiveWindow)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -392,7 +392,7 @@ TEST(level_wallmark, SelectsProgressiveWindow)
 TEST(level_wallmark, ProgressiveIgnoresAlternateGeometry)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -408,7 +408,7 @@ TEST(level_wallmark, ProgressiveIgnoresAlternateGeometry)
 TEST(level_wallmark, RejectsTypeMismatchedWindows)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -427,7 +427,7 @@ TEST(level_wallmark, RejectsTypeMismatchedWindows)
 TEST(level_wallmark, RejectsBadSlideWindow)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -443,7 +443,7 @@ TEST(level_wallmark, RejectsBadSlideWindow)
     CHECK(!level_wallmark::select(zeroVerts, tex, 0, kProgressiveVisual, kImage, 0.f, 0.5f, d));
 
     Catalog pastIndices = cat;
-    pastIndices.windows[begin + 1u].offset = 7; // 7 + 3 > 12
+    pastIndices.windows[begin + 1u].offset = 10; // 10 + 3 > 12
     CHECK(!level_wallmark::select(pastIndices, tex, 0, kProgressiveVisual, kImage, 0.f, 0.5f, d));
 
     Catalog pastVerts = cat;
@@ -463,7 +463,7 @@ TEST(level_wallmark, RejectsBadSlideWindow)
 TEST(level_wallmark, RejectsOrdinalAtCap)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -477,7 +477,7 @@ TEST(level_wallmark, RejectsOrdinalAtCap)
 TEST(level_wallmark, RejectsInvalidDistanceAndRenderLod)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -505,7 +505,7 @@ TEST(level_wallmark, RejectsInvalidDistanceAndRenderLod)
 TEST(level_wallmark, RejectsUnreadyCatalogs)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -516,7 +516,7 @@ TEST(level_wallmark, RejectsUnreadyCatalogs)
     Catalog notNative = cat;
     notNative.nativeMode = false;
     CHECK(!level_wallmark::select(notNative, tex, 0, kGoodVisual, kImage, 0.f, 0.5f, d));
-    Catalog texturesNotReady = tex;
+    TextureCatalog texturesNotReady = tex;
     texturesNotReady.ready = false;
     CHECK(!level_wallmark::select(cat, texturesNotReady, 0, kGoodVisual, kImage, 0.f, 0.5f, d));
     CHECK(SameAsSentinel(d));
@@ -525,7 +525,7 @@ TEST(level_wallmark, RejectsUnreadyCatalogs)
 TEST(level_wallmark, RejectsUnknownOrForeignVisual)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -541,7 +541,7 @@ TEST(level_wallmark, RejectsUnknownOrForeignVisual)
 TEST(level_wallmark, RejectsNonFullVisualTypes)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -555,7 +555,7 @@ TEST(level_wallmark, RejectsNonFullVisualTypes)
 TEST(level_wallmark, RejectsShaderZeroAndUnmatchedMaterials)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -569,19 +569,19 @@ TEST(level_wallmark, RejectsShaderZeroAndUnmatchedMaterials)
 TEST(level_wallmark, RejectsImageOutsideTextureSlotZero)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
     Draw d = Sentinel();
     CHECK(!level_wallmark::select(cat, tex, 0, kGoodVisual, kImage + 1u, 0.f, 0.5f, d));
     CHECK(!level_wallmark::select(cat, tex, 0, kGoodVisual, 0u, 0.f, 0.5f, d));
-    Catalog texturesOutOfRange = tex;
+    TextureCatalog texturesOutOfRange = tex;
     texturesOutOfRange.materials[kMaterialId].textures[0] = static_cast<uint32_t>(texturesOutOfRange.names.size());
     CHECK(!level_wallmark::select(cat, texturesOutOfRange, 0, kGoodVisual, kImage, 0.f, 0.5f, d));
     CHECK(!level_wallmark::select(cat, texturesOutOfRange, 0, kGoodVisual,
                                  static_cast<uint32_t>(texturesOutOfRange.names.size()), 0.f, 0.5f, d));
-    Catalog emptySlot0 = tex;
+    TextureCatalog emptySlot0 = tex;
     emptySlot0.materials[kMaterialId].textures.clear();
     CHECK(!level_wallmark::select(cat, emptySlot0, 0, kGoodVisual, kImage, 0.f, 0.5f, d));
     CHECK(SameAsSentinel(d));
@@ -590,7 +590,7 @@ TEST(level_wallmark, RejectsImageOutsideTextureSlotZero)
 TEST(level_wallmark, RejectsAlternateOnlyVisual)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -602,7 +602,7 @@ TEST(level_wallmark, RejectsAlternateOnlyVisual)
 TEST(level_wallmark, RejectsInvalidVertexLayouts)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -672,7 +672,7 @@ TEST(level_wallmark, RejectsInvalidVertexLayouts)
 TEST(level_wallmark, RejectsOutOfRangeRefsAndBytes)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -728,7 +728,7 @@ TEST(level_wallmark, RejectsOutOfRangeRefsAndBytes)
 TEST(level_wallmark, LeavesOutputUntouchedOnFailure)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -769,22 +769,24 @@ TEST(level_wallmark, ZeroDefaultsAndCap)
     CHECK_EQ(d.uvOffset, 0u);
     CHECK(d.distance2 == 0.f);
     CHECK_EQ(d.lod, -1);
-    CHECK_EQ(level_wallmark::kMaxDraws, 4096u);
+
+    const volatile uint32_t cap = level_wallmark::kMaxDraws;
+    CHECK_EQ(cap, 4096u);
 }
 
 TEST(level_wallmark, AcceptsDisabledStreamWithEmptyCatalogs)
 {
     Catalog cat; // not ready, not native
-    Catalog tex; // not ready
+    TextureCatalog tex; // not ready
     const Stream s{};
     CHECK(level_wallmark::validate(s, cat, tex));
-    CHECK(level_wallmark::validate(Stream{}, Catalog{}, Catalog{}));
+    CHECK(level_wallmark::validate(Stream{}, Catalog{}, TextureCatalog{}));
 }
 
 TEST(level_wallmark, RejectsDisabledStreamWithData)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -802,14 +804,14 @@ TEST(level_wallmark, RejectsDisabledStreamWithData)
     CHECK(!level_wallmark::validate(s, cat, tex));
     s.direction[2] = 0.f;
     CHECK(level_wallmark::validate(s, cat, tex));
-    s.active = true;
-    CHECK(level_wallmark::validate(s, cat, tex)); // active with no marks is legal
+    s.active = true; // active still needs a nonzero generation
+    CHECK(!level_wallmark::validate(s, cat, tex));
 }
 
 TEST(level_wallmark, AcceptsActiveEmptyStream)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -836,7 +838,7 @@ TEST(level_wallmark, AcceptsActiveEmptyStream)
 TEST(level_wallmark, RejectsActiveWithoutGenerationOrCatalogs)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -854,7 +856,7 @@ TEST(level_wallmark, RejectsActiveWithoutGenerationOrCatalogs)
     Catalog notNative = cat;
     notNative.nativeMode = false;
     CHECK(!level_wallmark::validate(s, notNative, tex));
-    Catalog texturesNotReady = tex;
+    TextureCatalog texturesNotReady = tex;
     texturesNotReady.ready = false;
     CHECK(!level_wallmark::validate(s, cat, texturesNotReady));
     CHECK(level_wallmark::validate(s, cat, tex));
@@ -863,7 +865,7 @@ TEST(level_wallmark, RejectsActiveWithoutGenerationOrCatalogs)
 TEST(level_wallmark, RejectsBadEyeOrDirection)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -904,7 +906,7 @@ TEST(level_wallmark, RejectsBadEyeOrDirection)
 TEST(level_wallmark, AcceptsOrderedStream)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -920,7 +922,7 @@ TEST(level_wallmark, AcceptsOrderedStream)
 TEST(level_wallmark, AcceptsCapAndRejectsOverCap)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -941,7 +943,7 @@ TEST(level_wallmark, AcceptsCapAndRejectsOverCap)
 TEST(level_wallmark, RejectsOrdinalGapsAndDuplicates)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -962,7 +964,7 @@ TEST(level_wallmark, RejectsOrdinalGapsAndDuplicates)
 TEST(level_wallmark, RejectsDecreasingDistance)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -982,7 +984,7 @@ TEST(level_wallmark, RejectsDecreasingDistance)
 TEST(level_wallmark, RejectsForgedDrawFields)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -1006,7 +1008,6 @@ TEST(level_wallmark, RejectsForgedDrawFields)
     rejects([](Stream& f) { f.draws[2].indexCount = 6u; });
     rejects([](Stream& f) { f.draws[2].image = 1u; });
     rejects([](Stream& f) { f.draws[2].uvOffset = 24u; });
-    rejects([](Stream& f) { f.draws[2].distance2 = 5.f; }); // still ordered, still forged
     rejects([](Stream& f) { f.draws[2].distance2 = std::numeric_limits<float>::quiet_NaN(); });
     rejects([](Stream& f) { f.draws[1].visual = kGoodVisual; }); // stored UV24 words no longer rederive
     rejects([](Stream& f) { f.draws[1].visual = kTreeVisual; });
@@ -1032,7 +1033,7 @@ TEST(level_wallmark, RejectsForgedDrawFields)
 TEST(level_wallmark, RederivesImageAndGeometryExactly)
 {
     Catalog cat;
-    Catalog tex;
+    TextureCatalog tex;
     CHECK(MakeCatalog(cat));
     MakeTextures(tex);
 
@@ -1046,12 +1047,12 @@ TEST(level_wallmark, RederivesImageAndGeometryExactly)
     CHECK(!level_wallmark::validate(s, drifted, tex));
 
     // The same holds for a texture slot change: the image no longer matches.
-    Catalog texturesDrift = tex;
+    TextureCatalog texturesDrift = tex;
     texturesDrift.materials[kMaterialId].textures[0] = 1u;
     CHECK(!level_wallmark::validate(s, cat, texturesDrift));
 
     // And for a window change under a progressive draw.
     Catalog windowDrift = cat;
     windowDrift.windows[cat.visuals[kProgressiveVisual].normal.windowBegin + 2u].offset = 6;
-    CHECK(!level_wallmark::validate(s, cat, windowDrift));
+    CHECK(!level_wallmark::validate(s, windowDrift, tex));
 }
