@@ -29,7 +29,8 @@
 // b0 at VA+0 and LevelReceiver b1 at VA+512 in a 1024-byte upload, and a
 // root SRV for t5 lightWords (same 64 KiB upload, both uploads map
 // write-only with an explicit empty read range, never read), static
-// linear-clamp s0 and comparison-clamp s1 samplers, fresh
+// linear-clamp s0, comparison-clamp s1 and far-border comparison s2
+// samplers, fresh
 // TextureCube SRVs at heap slots 5/6 for the two required environment
 // cubemaps (non-owned; the caller keeps the WeatherPass::Upload alive;
 // never transitioned here), receiver depth maps (owned by ShadowTargets,
@@ -49,7 +50,7 @@
 // upload; PSResolve additionally requires t6/t7 TextureCubes and the s0
 // sampler) and single-SV_Target0 signatures.
 // FXC thins entry-local dead bindings under O3, so each entry is
-// checked for its required subset (Accum: b0/b1 t0/t1/t2/t5/t8/t9/t10 s1;
+// checked for its required subset (Accum: b0/b1 t0/t1/t2/t5/t8/t9/t10 s1/s2;
 // Resolve: b0 t0/t1/t2/t3/t6/t7 s0; Display: t4). The receiver resources
 // are forbidden in Resolve/Display. Every reflected binding must match a
 // frozen register exactly — no fallback, fail closed. A
@@ -517,6 +518,8 @@ private:
                 4 /*TEXTURE2D*/, 0 }, // t10 far receiver
             { nullptr, 3 /*SAMPLER*/, 1, 1,
                 0 /*UNKNOWN*/, 0 }, // s1 receiver comparison
+            { nullptr, 3 /*SAMPLER*/, 2, 1,
+                0 /*UNKNOWN*/, 0 }, // s2 far receiver comparison
         };
 
         static const FrozenBinding* find(UINT type, UINT slot) noexcept
@@ -788,7 +791,7 @@ private:
     }
 
     // VS: no bindings, SV_VertexID in, SV_Position out. Accum needs b0/b1
-    // t0/t1/t2/t5/t8/t9/t10/s1; Resolve needs b0
+    // t0/t1/t2/t5/t8/t9/t10/s1/s2; Resolve needs b0
     // t0/t1/t2/t3/t6/t7/s0; Display needs t4. Every entry writes exactly
     // one SV_Target0.
     static HRESULT reflect(ID3DBlob* vs, ID3DBlob* psAccum, ID3DBlob* psResolve,
@@ -830,10 +833,11 @@ private:
                 UINT forbiddenMask;
             };
             // Mask bits: 0 b0, 1 t0, 2 t1, 3 t2, 4 t3, 5 t4, 6 t5,
-            // 7 t6, 8 t7, 9 s0, 10 b1, 11 t8, 12 t9, 13 t10, 14 s1.
+            // 7 t6, 8 t7, 9 s0, 10 b1, 11 t8, 12 t9, 13 t10, 14 s1,
+            // 15 s2.
             constexpr UINT receiverMask =
                 (1u << 10) | (1u << 11) | (1u << 12) |
-                (1u << 13) | (1u << 14);
+                (1u << 13) | (1u << 14) | (1u << 15);
             const Entry entries[3] = {
                 { psAccum,
                     (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) |
@@ -911,7 +915,7 @@ private:
             params[3].Descriptor.ShaderRegister = 1;
             params[3].Descriptor.RegisterSpace = 0;
 
-            D3D12_STATIC_SAMPLER_DESC samplers[2]{};
+            D3D12_STATIC_SAMPLER_DESC samplers[3]{};
             samplers[0].Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
             samplers[0].AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
             samplers[0].AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
@@ -944,11 +948,15 @@ private:
             samplers[1].RegisterSpace = 0;
             samplers[1].ShaderVisibility =
                 D3D12_SHADER_VISIBILITY_PIXEL;
+            samplers[2] = samplers[1];
+            samplers[2].BorderColor =
+                D3D12_STATIC_BORDER_COLOR_OPAQUE_WHITE;
+            samplers[2].ShaderRegister = 2;
 
             D3D12_ROOT_SIGNATURE_DESC desc{};
             desc.NumParameters = 4;
             desc.pParameters = params;
-            desc.NumStaticSamplers = 2;
+            desc.NumStaticSamplers = 3;
             desc.pStaticSamplers = samplers;
             desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
                 D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
