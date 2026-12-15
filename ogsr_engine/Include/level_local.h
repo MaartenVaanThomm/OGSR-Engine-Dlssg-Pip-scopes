@@ -33,7 +33,7 @@
 // validate() is the strict fail-closed check. Inactive streams are valid
 // exactly with generation zero, no cookie and no volumes, regardless of
 // the lighting stream. Active streams require a nonzero generation matched
-// by an active lighting stream, a ready catalog, an exact 1:1 ordered
+// by an active lighting stream, a ready native catalog, an exact 1:1 ordered
 // shadow prefix (volumes.size() equals the leading shadow==1 count,
 // volume[i].ordinal == i, every prefix kind Spot/OmniFace, no other shadow
 // flags anywhere), at most kMaxVolumes volumes, an empty prefix staying
@@ -212,7 +212,7 @@ inline bool checkLightFrame(const float g[16], const level_lighting::Light& ligh
     for (int j = 0; j < 3; ++j) {
         double s = 0.0;
         for (int k = 0; k < 3; ++k)
-            s += static_cast<double>(v[12 + k]) * static_cast<double>(v[k * 4 + j]);
+            s += static_cast<double>(v[12 + k]) * static_cast<double>(v[j * 4 + k]);
         w[12 + j] = -s;
     }
     w[15] = 1.0;
@@ -268,7 +268,7 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
         if (!std::isfinite(f))
             return false;
     }
-    if (!cat.ready)
+    if (!cat.ready || !cat.nativeMode)
         return false;
     // Contiguous shadow==1 prefix: its length is the volume count, no
     // shadow flag may hide past an unshadowed light, and no flag but 0/1
