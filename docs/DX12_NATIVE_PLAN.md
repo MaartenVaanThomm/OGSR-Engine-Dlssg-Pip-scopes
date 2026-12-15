@@ -139,6 +139,10 @@ Use CPU visibility and ordered DrawIndexedInstanced first. Compare submitted IDs
 
 **Complete world passes.** Build the required G-buffer, sun cascades, local lights, lighting resolve, sky and weather passes. Traverse each shadow volume independently and include off-screen casters, alternate meshes and alpha-tested foliage. Check depth per cascade with omission and wrong-matrix controls. Cover decals, particles and sorted transparency before final composition. Reconcile all pass inputs and outputs against the N0 inventory. Retire simplified lighting where the agreed profile requires full shading.
 
+### N7 M4 player weapon visibility
+
+On the agreed Cordon route, render the player's equipped weapon natively in the main first-person view whenever it is visible in the matched R4 reference. Check its position and depth relative to the animated hands during movement. Retain matched frames for review and show the weapon in the N7 gameplay preview. Keep M4 open if only the arms or NPC weapons are visible. PiP lens composition and temporal effects remain in N8.
+
 ## N8
 
 **Accept the first native level.** Give main and PiP independent camera state, targets, history, velocity, jitter and invalidation on cuts, zoom, reload and resize. Verify lens composition, postprocessing, TAA, HUD and UI against the pinned R4 profile. Resolve all required missing or translated work. Trace startup and frame ownership, including background jobs and presentation. Require zero D3D11On12 creation, translated draws, imported R4 images and unclassified submissions. R4 may run separately for validation.

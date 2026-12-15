@@ -88,7 +88,7 @@ At `bd2070313`, 25 sampled views passed [lighting and G-buffer checks](renderer/
 - [x] Validate G-buffer outputs, lighting resolve, local lights, sky and weather.
 - [x] Compare every sun cascade including off-screen, alternate and alpha-tested casters.
 - [x] Detect omitted casters and incorrect shadow transforms in the depth comparisons.
-- [ ] Verify decals, particles and sorted transparency. Reconcile remaining profile gaps.
+- [ ] Verify [player weapon visibility in first person](DX12_NATIVE_PLAN.md#n7-m4-player-weapon-visibility) in the N7 preview. Verify decals, particles and sorted transparency. Reconcile remaining profile gaps.
 
 ### N8 · First native level
 
