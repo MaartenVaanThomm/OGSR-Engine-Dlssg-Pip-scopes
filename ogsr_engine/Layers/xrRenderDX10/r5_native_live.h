@@ -11,6 +11,7 @@
 // N7 M4 distortion mask capture and combine by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 // N7 M4 native Vertex forward pass by DeepSeek V4.1 Flash (OpenCode Go).
 // N7 M4 native Water forward integration by DeepSeek V4.1 Flash (OpenCode Go).
+// N7 M4 emissive integration by Muse Spark 1.3 (T3 Code harness).
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -32,6 +33,7 @@
 #include <vector>
 
 #include "../../Include/level_atmosphere.h"
+#include "../../Include/level_emissive.h"
 #include "../../Include/level_equipment.h"
 #include "../../Include/level_foliage.h"
 #include "../../Include/level_lighting.h"
@@ -46,6 +48,8 @@
 #include "r5_native_arena.h"
 #include "r5_native_deferred.h"
 #include "r5_native_distortion.h"
+#include "r5_native_emissive.h"
+#include "r5_native_emissive_target.h"
 #include "r5_native_forward.h"
 #include "r5_native_fx_capture.h"
 #include "r5_native_frames.h"
@@ -124,6 +128,8 @@ public:
         if (!particleGate(view))
             return poison(E_INVALIDARG);
         if (!forwardGate(view))
+            return poison(E_INVALIDARG);
+        if (!emissiveGate(view))
             return poison(E_INVALIDARG);
         // N7 M1 deferred direct BRDF (A): every view carries a Direct
         // packet validated even when inactive, and the deferred flag must
@@ -464,6 +470,7 @@ public:
         particles_.reset();
         distortion_.reset();
         forward_.reset();
+        emissive_.reset();
         water_.reset();
         resetTargets();
         return S_OK;
@@ -497,6 +504,7 @@ public:
         particles_.reset();
         distortion_.reset();
         forward_.reset();
+        emissive_.reset();
         water_.reset();
         brokenHr_ = S_OK;
         latestValid_ = false;
@@ -561,6 +569,8 @@ public:
             count += slot.targets[1].shadowTargets.targetCount();
             count += slot.targets[0].fxCapture.targetCount();
             count += slot.targets[1].fxCapture.targetCount();
+            count += slot.targets[0].emissiveTarget.targetCount();
+            count += slot.targets[1].emissiveTarget.targetCount();
             // N7 M1 deferred animated models (L): per-slot staging.
             // Descriptor heaps are deliberately not counted.
             count += slot.modelUpload.count();
@@ -658,6 +668,12 @@ private:
         WallmarkPass::Target wallmarkTarget;
         // N7 M4 forward: per-view per-retired-slot Vertex receipt rows.
         ForwardPass::Target forwardTarget;
+        // N7 M4 emissive: per retired target/view bloom target plus the
+        // flat 17-word-per-draw issued receipts (two passes on main, one
+        // on PiP). Sized with the target, reset with it, reused only
+        // after fence retirement; never released on cancel.
+        EmissiveTarget emissiveTarget;
+        std::vector<std::uint32_t> emissiveIssued;
 #if defined(OGSR_N7_SHADOW_CONTROLS)
         ShadowControl shadowControl;
 #endif
@@ -790,6 +806,25 @@ private:
         return ForwardPass::validateView(view);
     }
 
+    // N7 M4 emissive: the stream is validated (inspect false) on every
+    // view, inactive too. A real stream needs deferred playback with the
+    // forward stream active and the emissive generation matching the
+    // forward generation.
+    static bool emissiveGate(const level_view::View& view) noexcept
+    {
+        if (!level_emissive::validate(
+                view.emissive, view.viewProjection, false))
+        {
+            return false;
+        }
+        // Inactive exactly when the forward stream is inactive: a missing
+        // emitter on an armed forward view (or vice versa) fails closed.
+        if (!view.emissive.active)
+            return !view.forward.active;
+        return view.deferred && view.forward.active &&
+            view.emissive.generation == view.forward.generation;
+    }
+
     static bool equipmentGate(const level_view::View& view)
     {
         if (!level_equipment::validate(view) ||
@@ -835,6 +870,8 @@ private:
             if (!particleGate(check))
                 return E_INVALIDARG;
             if (!forwardGate(check))
+                return E_INVALIDARG;
+            if (!emissiveGate(check))
                 return E_INVALIDARG;
             if (check.wallmarks.active !=
                 active_.front().wallmarks.active)
@@ -1138,6 +1175,25 @@ private:
                 {
                     target.fxCapture.invalidate();
                 }
+                // N7 M4 emissive: prepare the target against the light
+                // Accum on every emissive-active view, sampled or not;
+                // otherwise invalidate the stale target. The issued
+                // receipts are cleared even when the stream is empty.
+                if (view.emissive.active)
+                {
+                    const HRESULT emissiveHr =
+                        target.emissiveTarget.prepare(device,
+                            target.light.texture(
+                                LightTargets::Plane::Accum),
+                            view.pip, sampled);
+                    if (FAILED(emissiveHr))
+                        return emissiveHr;
+                }
+                else
+                {
+                    target.emissiveTarget.invalidate();
+                }
+                target.emissiveIssued.clear();
                 if (view.particles.active)
                 {
                     const HRESULT positionHr = models_.position(
@@ -1691,6 +1747,8 @@ private:
             return E_INVALIDARG;
         if (!forwardGate(view))
             return E_INVALIDARG;
+        if (!emissiveGate(view))
+            return E_INVALIDARG;
         // Same deferred gate as enqueue, fail closed on a view that
         // changed after enqueue: one shared lighting/rigid/skin
         // generation, rigid and skin on both views, hands exactly on
@@ -2129,6 +2187,23 @@ private:
             }
         }
 
+        // N7 M4 emissive: stage every base image in the shared
+        // frame-slot ModelCache upload before the deferred pass
+        // records, so the pass resolves from registered resources. The
+        // cache dedupes shared images: no double counting.
+        if (view.emissive.active)
+        {
+            for (const level_emissive::Draw& draw : view.emissive.draws)
+            {
+                if (!draw.base)
+                    return E_INVALIDARG;
+                const HRESULT stageHr = models_.image(list,
+                    slot.modelUpload, draw.base);
+                if (FAILED(stageHr))
+                    return stageHr;
+            }
+        }
+
         const D3D12_CPU_DESCRIPTOR_HANDLE displayRtv =
             offset(rtv, slot.rtvStride, 1);
         const ShadowTargets* receiverShadows =
@@ -2159,6 +2234,18 @@ private:
             forwardWater ? target.weatherUpload.sky(0) : nullptr;
         ID3D12Resource* waterSky1 =
             forwardWater ? target.weatherUpload.sky(1) : nullptr;
+        // N7 M4 emissive: the pass records on every emissive-active
+        // view (sampled or not) inside the deferred pass. Inactive views
+        // pass nulls and record nothing; the deferred pass revalidates
+        // the stream against forwardView before recording.
+        EmissivePass* emissivePass =
+            view.emissive.active ? &emissive_ : nullptr;
+        EmissiveTarget* emissiveTarget =
+            view.emissive.active ? &target.emissiveTarget : nullptr;
+        std::vector<std::uint32_t>* emissiveIssued =
+            view.emissive.active ? &target.emissiveIssued : nullptr;
+        ShadowModels* emissiveMeshes =
+            view.emissive.active ? &shadow_.modelCache() : nullptr;
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
             displayRtv, view.lighting, target.upload, view.atmosphere.fogNear,
             view.atmosphere.fogFar, target.weatherUpload.environment(0),
@@ -2167,7 +2254,8 @@ private:
             arena, particlePass, particleTarget, particleStream,
             view.viewProjection, &models_, target.particlePositionSrv, dsv,
             distortionPass, distortionTarget, forwardPass, forwardTarget,
-            forwardView, waterPipeline, waterSky0, waterSky1);
+            forwardView, waterPipeline, waterSky0, waterSky1,
+            emissivePass, emissiveTarget, emissiveIssued, emissiveMeshes);
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
@@ -2281,6 +2369,15 @@ private:
         // stream writes an empty file.
         std::vector<std::size_t> forwardFiles;
         std::vector<std::string> forwardReceipts;
+        // N7 M4 emissive: sampled emissive-active views only. .emit is
+        // exactly 17 LE words per draw per pass (two passes on main, one
+        // on PiP), published even when empty; .emissive.raw is the tight
+        // post-emission Accum plane (8 B/px RGBA16F); the main view also
+        // writes .emissive_bloom.raw (tight 4 B/px RGBA8). Same
+        // all-or-none rollback as the other outputs.
+        std::vector<std::size_t> emissiveBases;
+        std::vector<std::size_t> emissiveDataBases;
+        std::vector<std::vector<std::uint8_t>> emissiveBytes;
         // N7 M1 deferred (G): per sampled deferred view, path and byte
         // bases for the four tight G-buffer planes, in plane order.
         std::vector<std::size_t> gbufferBases;
@@ -2465,11 +2562,16 @@ private:
                         LightTargets::Plane::Accum, LightTargets::Plane::Scene,
                     };
                     const Target& gtarget = slot.targets[view.pip ? 1 : 0];
+                    // N7 M4 emissive: .accum.raw stays pure pre-emission
+                    // direct (captured before the pass ran); the
+                    // post-emission Accum ships as .emissive.raw below.
+                    const bool emissiveAccum = view.emissive.active;
                     for (unsigned plane = 0; plane < 4; ++plane)
                     {
                         std::vector<std::uint8_t> bytes;
-                        const HRESULT planeHr =
-                            gtarget.light.read(planes[plane], bytes);
+                        const HRESULT planeHr = (emissiveAccum && plane == 2)
+                            ? gtarget.emissiveTarget.readDirect(bytes)
+                            : gtarget.light.read(planes[plane], bytes);
                         if (FAILED(planeHr))
                             return planeHr;
                         const UINT64 expect = static_cast<UINT64>(view.width) *
@@ -2727,6 +2829,71 @@ private:
                 {
                     forwardReceipts.emplace_back();
                 }
+                // N7 M4 emissive: sampled emissive-active views only, read
+                // post-fence before any file is created so a bad read
+                // publishes nothing. .emit is validated here (exactly 17
+                // words per draw per pass) and written from the retired
+                // receipts; the byte planes are prevalidated by size.
+                const bool emissive =
+                    gbuffer && view.emissive.active;
+                emissiveBases.push_back(emissive ? paths.size() : kNoPath);
+                emissiveDataBases.push_back(
+                    emissive ? emissiveBytes.size() : kNoPath);
+                if (emissive)
+                {
+                    const Target& etarget =
+                        slot.targets[view.pip ? 1 : 0];
+                    const UINT64 emissivePasses = view.pip ? 1ull : 2ull;
+                    const UINT64 emissiveWords =
+                        static_cast<UINT64>(
+                            view.emissive.draws.size()) *
+                        static_cast<UINT64>(
+                            EmissivePass::kReceiptWords) * emissivePasses;
+                    if (emissiveWords !=
+                        static_cast<UINT64>(
+                            etarget.emissiveIssued.size()))
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    paths.push_back(filePath(
+                        view.directory, name, L".emit"));
+                    paths.push_back(filePath(
+                        view.directory, name, L".emissive.raw"));
+                    std::vector<std::uint8_t> emissiveAccum;
+                    const HRESULT emissiveHr = etarget.light.read(
+                        LightTargets::Plane::Accum, emissiveAccum);
+                    if (FAILED(emissiveHr))
+                        return emissiveHr;
+                    const UINT64 emissiveExpect =
+                        static_cast<UINT64>(view.width) *
+                        static_cast<UINT64>(view.height) * 8ull;
+                    if (emissiveExpect == 0 ||
+                        static_cast<UINT64>(emissiveAccum.size()) !=
+                            emissiveExpect)
+                    {
+                        return E_UNEXPECTED;
+                    }
+                    emissiveBytes.push_back(std::move(emissiveAccum));
+                    if (!view.pip)
+                    {
+                        paths.push_back(filePath(view.directory, name,
+                            L".emissive_bloom.raw"));
+                        std::vector<std::uint8_t> bloom;
+                        const HRESULT bloomHr =
+                            etarget.emissiveTarget.readBloom(bloom);
+                        if (FAILED(bloomHr))
+                            return bloomHr;
+                        const UINT64 bloomExpect =
+                            static_cast<UINT64>(view.width) *
+                            static_cast<UINT64>(view.height) * 4ull;
+                        if (bloomExpect == 0 ||
+                            static_cast<UINT64>(bloom.size()) != bloomExpect)
+                        {
+                            return E_UNEXPECTED;
+                        }
+                        emissiveBytes.push_back(std::move(bloom));
+                    }
+                }
             }
         }
         catch (...)
@@ -2973,6 +3140,47 @@ private:
                         bytes.data(), bytes.size());
                     if (FAILED(hr))
                         break;
+                }
+                // N7 M4 emissive: .emit, .emissive.raw, then the main-view
+                // .emissive_bloom.raw, in creation order under the same
+                // rollback as above.
+                if (emissiveBases[i] != kNoPath &&
+                    emissiveDataBases[i] != kNoPath)
+                {
+                    const std::size_t ebase = emissiveBases[i];
+                    const std::size_t edata = emissiveDataBases[i];
+                    const std::vector<std::uint32_t>& words =
+                        target.emissiveIssued;
+                    const UINT64 emissivePasses =
+                        view.pip ? 1ull : 2ull;
+                    const UINT64 emissiveWords =
+                        static_cast<UINT64>(
+                            view.emissive.draws.size()) *
+                        static_cast<UINT64>(
+                            EmissivePass::kReceiptWords) * emissivePasses;
+                    if (emissiveWords !=
+                        static_cast<UINT64>(words.size()))
+                    {
+                        hr = E_UNEXPECTED;
+                        break;
+                    }
+                    hr = writeFileContents(files[ebase], words.data(),
+                        words.size() * sizeof(std::uint32_t));
+                    if (FAILED(hr))
+                        break;
+                    hr = writeFileContents(files[ebase + 1],
+                        emissiveBytes[edata].data(),
+                        emissiveBytes[edata].size());
+                    if (FAILED(hr))
+                        break;
+                    if (!view.pip)
+                    {
+                        hr = writeFileContents(files[ebase + 2],
+                            emissiveBytes[edata + 1].data(),
+                            emissiveBytes[edata + 1].size());
+                        if (FAILED(hr))
+                            break;
+                    }
                 }
             }
         }
@@ -3291,6 +3499,7 @@ private:
         target.distortionTarget.reset();
         target.wallmarkTarget.reset();
         target.forwardTarget.reset();
+        target.emissiveTarget.reset();
         // N7 M2 sun shadows (L): idle-owned triple alongside the target.
         target.shadowTargets.reset();
         target = Target{};
@@ -3347,6 +3556,7 @@ private:
     ParticlePass particles_;
     DistortionPass distortion_;
     ForwardPass forward_;
+    EmissivePass emissive_;
     WaterPipeline water_;
     // N7 M2 sun shadows (L): one shared depth pass for all views.
     ShadowPass shadow_;

@@ -7,6 +7,7 @@
 // N7 M4 Phase 3 distortion mask and combine by DeepSeek V4.1 Flash (OpenCode, T3 Code).
 // N7 M4 Vertex forward insertion by DeepSeek V4.1 Flash (OpenCode Go).
 // N7 M4 Water forward snapshot integration by DeepSeek V4.1 Flash (OpenCode Go).
+// N7 M4 emissive integration by Muse Spark 1.3 (T3 Code harness).
 //
 // Standalone header-only unit. No PCH, no engine includes — only the
 // Windows SDK, WRL and the C++ standard library, plus the real target,
@@ -47,7 +48,14 @@
 // caller-owned RGBA8_UNORM displayRtv (a distinct resource). Between
 // Resolve and Display the sampled Lit/Transparent/BloomInput boundaries
 // bracket Phase 1/2 particles (Scene) and the Phase 3 distortion mask
-// clear/draw/capture/combine into Scene before BloomInput.
+// clear/draw/capture/combine into Scene before BloomInput. Between the
+// shadow/camera restore and the Accum-to-Resolve transition, the
+// emissive/lamp draws run into the Accum plane (plus the main-view bloom
+// plane) via the caller's EmissivePass: on sampled views the pre-emission
+// Accum is captured first, then the pass records, then the main view
+// captures bloom. The deferred heap/root, triangle list and
+// viewport/scissor are restored before Resolve rebinds its constants and
+// tables. The emissive stream rides on forwardView (a null pass skips it).
 //
 // Shaders compile once per device (strictness + O3, SM5) from
 // std::string(level_gbuffer::source) + "\n" + level_deferred::source,
@@ -79,18 +87,24 @@
 #include <cstring>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "../../Include/level_deferred_shader.h"
 #include "../../Include/level_gbuffer_shader.h"
+#include "../../Include/level_emissive.h"
 #include "../../Include/level_forward.h"
 #include "../../Include/level_lighting.h"
 #include "../../Include/level_receiver.h"
 #include "../../Include/level_view.h"
 #include "r5_native_distortion.h"
+#include "r5_native_emissive.h"
+#include "r5_native_emissive_target.h"
 #include "r5_native_forward.h"
 #include "r5_native_fx_capture.h"
 #include "r5_native_light_targets.h"
+#include "r5_native_models.h"
 #include "r5_native_particles.h"
+#include "r5_native_shadow_models.h"
 #include "r5_native_shadow_targets.h"
 
 namespace r5::native
@@ -178,7 +192,11 @@ public:
         const level_view::View* forwardView = nullptr,
         WaterPipeline* waterPipeline = nullptr,
         ID3D12Resource* sky0 = nullptr,
-        ID3D12Resource* sky1 = nullptr) noexcept
+        ID3D12Resource* sky1 = nullptr,
+        EmissivePass* emissivePass = nullptr,
+        EmissiveTarget* emissiveTarget = nullptr,
+        std::vector<std::uint32_t>* emissiveIssued = nullptr,
+        ShadowModels* emissiveMeshes = nullptr) noexcept
     {
         try
         {
@@ -243,6 +261,53 @@ public:
                     sky1 != nullptr))
             {
                 return E_INVALIDARG;
+            }
+            // A missing pass cannot silently skip: emission is armed
+            // exactly when the forward stream is active on forwardView.
+            // Inactive views keep a null pass and skip below, preserving
+            // all inactive behavior.
+            const bool forwardEmissiveContext = forwardView != nullptr &&
+                forwardView->forward.active;
+            if ((emissivePass != nullptr) != forwardEmissiveContext)
+                return E_INVALIDARG;
+            if ((emissivePass == nullptr) != (emissiveTarget == nullptr) ||
+                (emissivePass == nullptr) != (emissiveIssued == nullptr) ||
+                (emissivePass == nullptr) != (emissiveMeshes == nullptr))
+            {
+                return E_INVALIDARG;
+            }
+            // N7 M4 emissive: the stream rides on forwardView and is real
+            // exactly when the forward stream is active with a matching
+            // generation. Validated here (inspect false, inactive too) so
+            // a stale view fails closed before anything is recorded; the
+            // target was prepared against this view's Accum with bloom
+            // exactly on the main view.
+            const level_emissive::Stream* emissiveStream = nullptr;
+            if (emissivePass != nullptr)
+            {
+                if (models == nullptr || forwardView == nullptr)
+                    return E_INVALIDARG;
+                emissiveStream = &forwardView->emissive;
+                if (!emissiveStream->active ||
+                    !level_emissive::validate(*emissiveStream,
+                        forwardView->viewProjection, false))
+                {
+                    return E_INVALIDARG;
+                }
+                if (!forwardView->forward.active ||
+                    emissiveStream->generation !=
+                        forwardView->forward.generation)
+                {
+                    return E_INVALIDARG;
+                }
+                if (forwardPass == nullptr || forwardTarget == nullptr)
+                    return E_INVALIDARG;
+                const bool emissivePip = forwardView->pip;
+                if (emissivePip ? emissiveTarget->bloomRtv().ptr != 0
+                                : emissiveTarget->bloomRtv().ptr == 0)
+                {
+                    return E_INVALIDARG;
+                }
             }
 
             const D3D12_RESOURCE_DESC idDesc = id->GetDesc();
@@ -453,6 +518,58 @@ public:
                         D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
                         D3D12_RESOURCE_STATE_DEPTH_WRITE);
                 list->ResourceBarrier(1, &restoreCamera);
+            }
+
+            // N7 M4 emissive/lamp draws run into Accum (plus the
+            // main-view bloom plane) between the shadow/camera restore
+            // and Resolve. The viewport/scissor are the caller's, Accum
+            // is still a render target and the camera depth is
+            // DEPTH_WRITE, matching the pass contract. On sampled views
+            // the pre-emission Accum is captured first, then the pass
+            // records on every active view, then the sampled main view
+            // captures bloom.
+            if (emissivePass != nullptr)
+            {
+                if (emissiveTarget == nullptr || emissiveIssued == nullptr ||
+                    emissiveMeshes == nullptr || emissiveStream == nullptr ||
+                    models == nullptr || arena == nullptr ||
+                    cameraDsv.ptr == 0)
+                {
+                    return E_INVALIDARG;
+                }
+                const bool emissiveSampled =
+                    !forwardView->directory.empty();
+                if (emissiveSampled)
+                {
+                    const HRESULT directHr =
+                        emissiveTarget->captureDirect(list);
+                    if (FAILED(directHr))
+                        return directHr;
+                }
+                const HRESULT emissiveHr = emissivePass->record(device, list,
+                    arena, *emissiveMeshes, *models, *emissiveStream,
+                    forwardView->viewProjection, forwardView->pip, accumRtv,
+                    emissiveTarget->bloomRtv(), cameraDsv, emissiveSampled,
+                    *emissiveIssued);
+                if (FAILED(emissiveHr))
+                    return emissiveHr;
+                if (emissiveSampled && !forwardView->pip)
+                {
+                    const HRESULT bloomHr =
+                        emissiveTarget->captureBloom(list);
+                    if (FAILED(bloomHr))
+                        return bloomHr;
+                }
+                // Restore the deferred descriptor heap, root signature,
+                // viewport/scissor and topology before Resolve rebinds
+                // its constants and tables.
+                ID3D12DescriptorHeap* restoreEmissiveHeaps[1] = { srvHeap };
+                list->SetDescriptorHeaps(1, restoreEmissiveHeaps);
+                list->SetGraphicsRootSignature(root_.Get());
+                list->RSSetViewports(1, &viewport);
+                list->RSSetScissorRects(1, &scissor);
+                list->IASetPrimitiveTopology(
+                    D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             }
 
             // Resolve inputs join SRV (Albedo is already readable from
