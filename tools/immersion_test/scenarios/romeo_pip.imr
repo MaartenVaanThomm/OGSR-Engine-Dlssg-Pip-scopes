@@ -1,0 +1,26 @@
+fixed_dt 0.016667
+settle 3000
+marker hip
+wait 700
+marker enter
+action wpn_zoom down
+wait 1450
+marker hold
+wait 1000
+marker pan
+mouse_smooth 115 0 640
+mouse_smooth -115 0 640
+wait 750
+marker exit
+action wpn_zoom up
+wait 1100
+marker interrupted
+action wpn_zoom down
+wait 220
+action wpn_zoom up
+wait 100
+action wpn_zoom down
+wait 1250
+action wpn_zoom up
+wait 1050
+quit

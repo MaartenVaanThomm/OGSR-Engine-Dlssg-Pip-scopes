@@ -453,6 +453,71 @@ inline float PupilVisibility(float qx, float qy, float mx, float my, float k, fl
     return vsoft * vsharp * vall;
 }
 
+// Tor modelu HUD w PiP. Czas faz jest niezalezny od FOV kamery i od liczby prezentacji.
+// Osie w ukladzie rak, metry i radiany. Odcinki opisane w docs/migracja/07_PROBA_PIP.md.
+struct RomeoPose
+{
+    float x{}, y{}, z{}, roll{};
+};
+
+inline float RomeoLobe(float t, float peak, float end)
+{
+    return SmoothStep(0.f, peak, t) * (1.f - SmoothStep(peak, end, t));
+}
+
+inline RomeoPose RomeoPath(bool entering, float u)
+{
+    if (!entering)
+    {
+        // Najpierw odjazd w prawo. Dolne polozenie i powrot wystepuja pozniej.
+        const float side = RomeoLobe(u, 0.26f, 0.93f);
+        const float dip = RomeoLobe(u, 0.69f, 1.f);
+        return {0.011f * side, -0.009f * dip, 0.009f * side, 0.013f * side};
+    }
+    const float sweep = RomeoLobe(u, 0.18f, 0.85f);
+    const float lift = RomeoLobe(u, 0.39f, 0.76f);
+    const float reach = RomeoLobe(u, 0.43f, 0.84f);
+    const float settle = SmoothStep(0.72f, 0.86f, u) * (1.f - SmoothStep(0.86f, 1.f, u));
+    return {-0.0105f * sweep + 0.001f * settle, 0.004f * lift - 0.0015f * settle,
+            0.042f * reach - 0.004f * settle, -0.021f * sweep + 0.002f * settle};
+}
+
+struct RomeoTransition
+{
+    RomeoPose pose{}, start{};
+    float u{1.f}, travel{}, origin{}, amplitude{};
+    bool entering{};
+
+    void Step(bool aim, float dt, float scale, float timeScale)
+    {
+        if (aim != entering)
+        {
+            // Zmiana kierunku przejmuje biezaca poze. Krotkie odpuszczenie nie odtwarza pelnego wejscia.
+            start = pose;
+            origin = travel;
+            amplitude = (aim ? 1.f - origin : origin) * scale;
+            entering = aim;
+            u = 0.f;
+        }
+        const float duration = (entering ? 0.72f : 0.39f) * (std::max)(timeScale, 0.1f);
+        u = (std::min)(1.f, u + (std::max)(dt, 0.f) / duration);
+        const float carry = 1.f - SmoothStep(0.f, 0.14f, u);
+        travel = origin + ((entering ? 1.f : 0.f) - origin) * SmoothStep(0.f, 0.55f, u);
+        const RomeoPose arc = RomeoPath(entering, u);
+        // Wygaszanie przejetej pozy i nowa krzywa tworza ograniczona mieszanke przy serii nawrotow.
+        const float gain = amplitude * (1.f - carry);
+        pose = {start.x * carry + arc.x * gain, start.y * carry + arc.y * gain,
+                start.z * carry + arc.z * gain, start.roll * carry + arc.roll * gain};
+    }
+};
+
+inline float RomeoHudFactor(float dt, float rotateTime, bool entering, bool lateral)
+{
+    const float duration = (std::clamp)(rotateTime, 0.2f, 0.6f);
+    const float tau = duration * (entering ? (lateral ? 0.15f : 0.25f) : (lateral ? 0.14f : 0.27f));
+    return 1.f - std::exp(-(std::max)(0.f, dt) / tau);
+}
+
 // Aiming kinetics on the arms (ADS, both before the springs), in the frame of the hands, +z away from the eye:
 // the support hand pushes the front the way the weapon swings -- yaw to the right (+) also pushes it forward, to the
 // left pulls it back, less (a right-handed hold) -- and a pitch slides the stock along the shoulder (-pitch_k * pitch).
