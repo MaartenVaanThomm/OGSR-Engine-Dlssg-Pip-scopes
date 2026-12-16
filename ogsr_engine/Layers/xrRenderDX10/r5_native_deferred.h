@@ -72,7 +72,7 @@
 // alone still triggers the distortion combine, and the target must
 // report complete() before BloomInput. The local depth array rides on
 // forwardView->local (trailing, null when inactive): the caller-owned
-// 1536x1536 R24G8_TYPELESS 64-slice array, validated with the volume
+// profile-sized R24G8_TYPELESS 64-slice array, validated with the volume
 // stream; the projected cookies are borrowed from models and never
 // transitioned.
 //
@@ -393,7 +393,7 @@ public:
             // Inactive or missing views imply no localDepth; an active but
             // empty stream binds the same null local SRVs with no
             // transitions and a header of active=1, count=0; a nonempty
-            // stream needs the 1536x1536 64-slice R24G8_TYPELESS depth
+            // stream needs the profile-sized 64-slice R24G8_TYPELESS depth
             // array plus the borrowed cookie(s).
             const level_local::Stream* localStream = nullptr;
             const bool localActive = forwardView != nullptr &&
@@ -431,7 +431,7 @@ public:
                 {
                     if (localDepth == nullptr)
                         return E_INVALIDARG;
-                    if (FAILED(validateLocalDepth(localDepth)))
+                    if (FAILED(validateLocalDepth(localDepth, localStream->sizes.array)))
                         return E_INVALIDARG;
                     if (localStream->cookie != nullptr)
                     {
@@ -1716,7 +1716,6 @@ private:
     static constexpr UINT64 kLocalBytes = kLocalHeaderBytes +
         level_local::kMaxVolumes * kLocalRowBytes; // 9232
     static constexpr UINT64 kUploadLightsBytes = kLightsBytes + kLocalBytes;
-    static constexpr UINT kLocalArrayEdge = 1536;
     static_assert(kLocalBytes == 9232,
         "t14 tail must be 16 + 64*144 bytes");
     static_assert(kLocalRowShadowOff + 64 == kLocalRowLmapOff &&
@@ -1834,7 +1833,7 @@ private:
         for (UINT i = 0; i < ShadowTargets::kMapCount; ++i)
         {
             ID3D12Resource* texture = shadow.texture(i);
-            const UINT extent = ShadowTargets::edge(i);
+            const UINT extent = shadow.mapEdge(i);
             if (texture == nullptr || extent == 0)
                 return E_INVALIDARG;
             const D3D12_RESOURCE_DESC desc = texture->GetDesc();
@@ -1918,7 +1917,7 @@ private:
             targets.srvCpu(LightTargets::kCameraDepthSrv));
     }
 
-    // N7 M4 local depth array: the caller-owned 1536x1536 R24G8_TYPELESS
+    // N7 M4 local depth array: the caller-owned profile-sized R24G8_TYPELESS
     // Texture2DArray of 64 single-mip depth slices, slice i backing t5
     // candidate i. Mirrors the ModelCache image mapping for the cookie.
     static DXGI_FORMAT toLocalDxgi(level_texture::Format format) noexcept
@@ -1942,14 +1941,14 @@ private:
         }
     }
 
-    static HRESULT validateLocalDepth(ID3D12Resource* depth) noexcept
+    static HRESULT validateLocalDepth(ID3D12Resource* depth, UINT arrayEdge) noexcept
     {
         if (depth == nullptr)
             return E_INVALIDARG;
         const D3D12_RESOURCE_DESC desc = depth->GetDesc();
         if (desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
-            desc.Width != kLocalArrayEdge ||
-            desc.Height != kLocalArrayEdge ||
+            desc.Width != arrayEdge ||
+            desc.Height != arrayEdge ||
             desc.DepthOrArraySize != level_local::kMaxVolumes ||
             desc.MipLevels != 1 ||
             desc.Format != DXGI_FORMAT_R24G8_TYPELESS ||
@@ -2204,7 +2203,7 @@ private:
                 }
                 header[0] = 1u;
                 header[1] = static_cast<std::uint32_t>(localRows);
-                header[2] = localRows == 0 ? 0u : kLocalArrayEdge;
+                header[2] = localRows == 0 ? 0u : local->sizes.array;
             }
             std::memcpy(localBase, header, sizeof(header));
             for (std::size_t i = 0; i < localRows; ++i)

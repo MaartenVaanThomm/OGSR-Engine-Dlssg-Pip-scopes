@@ -4,7 +4,7 @@
 //
 // Author — Muse Spark 1.3 (T3 Code harness).
 //
-// Standalone header-only unit. No PCH, no engine includes — only the
+// Header-only unit. Includes portable shadow sizes, the
 // Windows SDK, WRL and the C++ standard library. C++20, NOMINMAX,
 // namespace r5::native. CPU-recorded D3D12 work only; no waits, no
 // persistent maps, no exceptions escape, no global state.
@@ -38,6 +38,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+#include "../../Include/level_shadow_sizes.h"
 #include <vector>
 
 namespace r5::native
@@ -47,23 +48,12 @@ class ShadowTargets
 {
 public:
     static constexpr UINT kMapCount = 3;
-    // Worst-case padded footprint: 2048x2048 at 4 bytes/pixel is 16 MiB
-    // tight, plus up to 255 pad bytes per row over at most 2048 rows
-    // (about 0.5 MiB). The cap covers every legal map with margin so a
-    // legal ensure() never fails on size alone.
+    // Readbacks are restricted to the reference dimensions. Interactive
+    // sizes above the reference profile require no staging buffers.
     static constexpr UINT64 kMaxReadbackBytes = 32ull * 1024ull * 1024ull;
 
-    // Fixed square edge per map; out-of-range indices report 0.
-    static constexpr UINT edge(UINT i) noexcept
-    {
-        switch (i)
-        {
-        case 0: return 2048u;
-        case 1: return 2048u;
-        case 2: return 1024u;
-        default: return 0u;
-        }
-    }
+    static constexpr UINT edge(UINT i) noexcept { return level_shadow::SunSizes{}.edge(i); }
+    UINT mapEdge(UINT i) const noexcept { return sizes_.edge(i); }
 
     ShadowTargets() = default;
     ShadowTargets(const ShadowTargets&) = delete;
@@ -92,6 +82,7 @@ public:
             dsvStride_ = other.dsvStride_;
             sampled_ = other.sampled_;
             sized_ = other.sized_;
+            sizes_ = other.sizes_;
             captured_ = other.captured_;
             other.invalidate();
         }
@@ -100,13 +91,13 @@ public:
     ~ShadowTargets() = default;
 
     // (Re)creates the owned depth textures and DSV heap on first use and
-    // keeps them on reuse — extents are fixed by edge(), so there is no
-    // resize path. Creates the readbacks lazily only when sampled is
+    // keeps them on reuse while extents match. Rebuild only on the retired
+    // slot. Creates the readbacks lazily only when sampled is
     // true. Never releases on unsampled reuse: readbacks persist until
     // reset() at idle. Every call invalidates the previous capture:
     // read() stays rejected until the next sampled capture(). Any
     // failure leaves the object invalid for capture() and read().
-    HRESULT ensure(ID3D12Device* device, bool sampled)
+    HRESULT ensure(ID3D12Device* device, bool sampled, level_shadow::SunSizes sizes = {})
     {
         // Any new retired binding invalidates the previous capture: read()
         // stays rejected until the next sampled capture() records afresh.
@@ -117,10 +108,10 @@ public:
         // or reset() releases them.
         captured_ = false;
         sampled_ = false;
-        if (device == nullptr)
+        if (device == nullptr || !sizes.valid() || (sampled && sizes != level_shadow::SunSizes{}))
             return E_INVALIDARG;
 
-        if (sized_ && textures_[0] && textures_[1] && textures_[2] && dsvHeap_)
+        if (sized_ && sizes == sizes_ && textures_[0] && textures_[1] && textures_[2] && dsvHeap_)
         {
             sampled_ = sampled;
             if (sampled)
@@ -140,6 +131,7 @@ public:
         // outstanding here. Any failure below leaves the object invalid
         // for capture()/read().
         invalidate();
+        sizes_ = sizes;
         HRESULT hr = createTextures(device);
         if (FAILED(hr))
             return hr;
@@ -150,7 +142,7 @@ public:
             return hr;
         }
         createViews(device);
-        hr = computeFootprints(device);
+        hr = sizes_ == level_shadow::SunSizes{} ? computeFootprints(device) : S_OK;
         if (FAILED(hr))
         {
             invalidate();
@@ -252,7 +244,7 @@ public:
             return E_INVALIDARG;
         if (!sized_ || !sampled_ || !captured_ || !readbacks_[i])
             return E_UNEXPECTED;
-        const UINT extent = edge(i);
+        const UINT extent = mapEdge(i);
         if (extent == 0)
             return E_UNEXPECTED;
 
@@ -382,7 +374,7 @@ private:
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
         for (unsigned i = 0; i < kMapCount; ++i)
         {
-            const UINT extent = edge(i);
+            const UINT extent = mapEdge(i);
             if (extent == 0)
                 return E_UNEXPECTED;
             const D3D12_RESOURCE_DESC desc = textureDesc(extent);
@@ -436,7 +428,7 @@ private:
     {
         for (unsigned i = 0; i < kMapCount; ++i)
         {
-            const UINT extent = edge(i);
+            const UINT extent = mapEdge(i);
             if (extent == 0)
                 return E_UNEXPECTED;
             const D3D12_RESOURCE_DESC desc = textureDesc(extent);
@@ -530,6 +522,7 @@ private:
     UINT64 readbackBytes_[kMapCount]{};
     UINT dsvStride_ = 0;
     bool sampled_ = false;
+    level_shadow::SunSizes sizes_{};
     bool sized_ = false;
     bool captured_ = false;
 };

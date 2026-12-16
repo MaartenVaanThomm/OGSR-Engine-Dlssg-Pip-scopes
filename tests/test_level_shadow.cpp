@@ -807,6 +807,33 @@ TEST(LevelShadow, ValidateDisabled)
     }
 }
 
+// Interactive preset coverage by GPT-6.3 Astra (Codex).
+TEST(LevelShadow, PreviewCascadeDimensions)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    auto stream = MakeValidStream(cat);
+    for (uint32_t edge : {1024u, 1536u, 2048u, 2560u, 3072u, 4096u})
+    {
+        stream.sizes.nearEdge = edge;
+        CHECK(ValidateOk(stream, cat));
+        CHECK(stream.sizes.edge(0) == edge);
+        CHECK(stream.sizes.edge(1) == edge);
+        CHECK(stream.sizes.edge(2) == 1024);
+        CHECK(stream.sizes.edge(3) == 0);
+    }
+    for (uint32_t invalid : {0u, 512u, 2049u, 8192u})
+    {
+        stream.sizes = {invalid, 1024};
+        CHECK(!ValidateOk(stream, cat));
+        stream.sizes = {2048, invalid};
+        CHECK(!ValidateOk(stream, cat));
+    }
+    Stream inactive{};
+    inactive.sizes.nearEdge = 4096;
+    CHECK(!ValidateOk(inactive, cat));
+}
+
 TEST(LevelShadow, ValidateActiveHappy)
 {
     Catalog cat;

@@ -601,10 +601,13 @@ inline bool bind(SPass* pass, level_gloss::Binding& out) {
     // the default words (unused height, zero height/AO) untouched; Classic
     // and Steep resolve the pixel-stage-2 height id through the load-time
     // map, never appending. Classic takes the real ps_r2_df_parallax_h;
-    // Steep takes the real ps_ssfx_pom xyzw and only under the pinned
-    // profile (R2FLAG_STEEP_PARALLAX active with no refine pass): any other
-    // Steep configuration fails closed as unsupported.
+    // OGSR Minimum by GPT-6.3 Astra (Codex). With ALLOW_STEEPPARALLAX
+    // disabled, sload.h takes the classic branch even for USE_STEEPPARALLAX.
+    // Reference captures still require the pinned shader options below.
     binding.parallax = variant->parallax;
+    if (binding.parallax == level_gloss::Parallax::Steep && level_interactive::enabled() &&
+        !ps_r2_ls_flags.test(R2FLAG_STEEP_PARALLAX))
+        binding.parallax = level_gloss::Parallax::Classic;
     if (binding.parallax != level_gloss::Parallax::None) {
         uint32_t heightId = level_gloss::unused;
         uint32_t heightStage = 0;

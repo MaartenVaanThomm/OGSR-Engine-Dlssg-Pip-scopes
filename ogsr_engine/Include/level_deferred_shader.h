@@ -550,7 +550,7 @@ R"(// Direct-light accumulation: full R4 BRDF per light summed in float linear
 // keep the old exact math (zero contribution only inside the armed path).
 // N7 M4 sun receiver: when recvActive != 0, clip-volume select cascade 0/1
 // else far, sample comparison on recvNear/Middle/Far with cascade-specific
-// edge (2048/2048/1024) and fixed jitter offset, far cascade lerps visibility
+// edge from the bound maps and fixed jitter offset, far cascade lerps visibility
 // to edge via four smoothsteps on original projected UV. Sun RGB multiplied
 // by N7Linearize(visibility.xxx) before local loop. Local lights and alpha
 // unchanged. Pinned low sun quality, SSFX_SSS/SHADOWS and sun mask off.
@@ -618,7 +618,14 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
                 float4 sh = mul(float4(Ps, 1.0f), recvShadow[cascade]);
                 float3 uvz = sh.xyz / sh.w;
 
-                float edge = (cascade == 2) ? 1024.0f : 2048.0f;
+                // The near and middle maps share one edge. Use actual texture
+                // dimensions for the sub-texel offset on every preview preset.
+                uint width, height;
+                if (cascade == 2)
+                    recvFar.GetDimensions(width, height);
+                else
+                    recvNear.GetDimensions(width, height);
+                float edge = float(width);
                 float2 jitter = float2(0.1235962f, 0.14588318f) / edge;
                 float2 uv = uvz.xy + jitter;
                 float z = uvz.z;
