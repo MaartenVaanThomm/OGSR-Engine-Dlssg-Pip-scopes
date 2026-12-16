@@ -47,14 +47,15 @@ enum class Mode : std::uint32_t {
     DetailPN = 7,
     Hud = 8,
     HudPN = 9,
-    FlatDetail = 10, // N7 live preview, base and detail colour
-    ArefFoliage = 11, // N7 live preview, alpha-tested base and foliage bump
+    FlatDetail = 10, // OGSR world, base and detail colour
+    ArefFoliage = 11, // OGSR world, alpha-tested base and foliage bump
+    ColorClassic = 12, // OGSR parallax + colour detail (GPT-6.3 Astra, Codex)
 };
 
 // One animated surface binding for one accepted deferred draw. material is
 // the L_material word, scale the real stage-0 m_detail_scale where the mode
-// scales UVs (DetailClassic/DetailPN) and parallax the real ps_r2_df_parallax_h
-// where the mode reads height (Classic/DetailClassic); both are exactly 0
+// scales UVs (ColorClassic/DetailClassic/DetailPN) and parallax the real ps_r2_df_parallax_h
+// where the mode reads height (Classic/ColorClassic/DetailClassic); both are exactly 0
 // where the mode does not use them. positive/negative carry the six
 // hemisphere weights (all finite and >= 0). geometry is the full original
 // replica in load order; images holds the resolved surface images in slot
@@ -115,9 +116,12 @@ inline bool classify(std::string_view ps, bool hands, bool hs, bool ds, Mode& ou
         bool tess;
     } kModes[] = {
         {"deffer_base_flat", Mode::Flat, false, false},
+        {"deffer_base_flat_d", Mode::FlatDetail, false, false},
+        {"deffer_base_aref_bump-hq", Mode::ArefFoliage, false, false},
         {"deffer_base_aref_flat", Mode::Aref, false, false},
         {"deffer_base_bump", Mode::Bump, false, false},
         {"deffer_base_bump-hq", Mode::Classic, false, false},
+        {"deffer_base_bump_d-hq", Mode::ColorClassic, false, false},
         {"deffer_base_bump_db-hq", Mode::DetailClassic, false, false},
         {"deffer_base_bump(TESS_PN,)", Mode::BumpPN, false, true},
         {"deffer_base_bump(TESS_PN,USE_TDETAIL,USE_TDETAIL_BUMP,)", Mode::DetailPN, false, true},
@@ -133,21 +137,9 @@ inline bool classify(std::string_view ps, bool hands, bool hs, bool ds, Mode& ou
     return false;
 }
 
-// Only opted-in world draws may use additional preview materials. Keep
-// classify() strict for reference captures and first-person draws.
-inline bool classifyPass(std::string_view ps, bool hands, bool hs, bool ds, bool interactive, Mode& out) {
-    if (interactive && !hands && !hs && !ds) {
-        if (ps == "deffer_base_flat_d" || ps == "deffer_base_aref_bump-hq") {
-            out = ps == "deffer_base_flat_d" ? Mode::FlatDetail : Mode::ArefFoliage;
-            return true;
-        }
-    }
-    return classify(ps, hands, hs, ds, out);
-}
-
 // The number of used contiguous PS texture slots (actual indices, no
 // remap) one mode samples: Flat/Aref 1, Bump/BumpPN 2, Classic 3,
-// DetailClassic 6, DetailPN 5, Hud/HudPN 2 (actual t2 is rain and is
+// ColorClassic 4, DetailClassic 6, DetailPN 5, Hud/HudPN 2 (actual t2 is rain and is
 // intentionally omitted on dry HUD). Unknown modes use 0.
 inline std::uint32_t stageCount(Mode mode) {
     switch (mode) {
@@ -163,6 +155,8 @@ inline std::uint32_t stageCount(Mode mode) {
         return 2;
     case Mode::Classic:
         return 3;
+    case Mode::ColorClassic:
+        return 4;
     case Mode::DetailPN:
         return 5;
     case Mode::DetailClassic:
@@ -195,9 +189,9 @@ inline float tessFactor(float lod) {
 
 // Fail-closed validation of one animated binding: a known mode whose hands
 // pairing matches, material finite inside [0, 4/3], all six hemisphere
-// weights finite and >= 0, scale finite and > 0 on DetailClassic/DetailPN
+// weights finite and >= 0, scale finite and > 0 on ColorClassic/DetailClassic/DetailPN
 // (exactly 0 elsewhere), parallax finite inside [0, 0.5] on
-// Classic/DetailClassic (exactly 0 elsewhere), alphaRef finite inside
+// Classic/ColorClassic/DetailClassic (exactly 0 elsewhere), alphaRef finite inside
 // [0, 1] on Aref and ArefFoliage and exactly 0 on every other mode (the alpha test is
 // disabled there), PN modes requiring a finite tessLod inside [0.09, 1] and
 // a finite perspective tessProjection per level_lighting.h while every
@@ -225,13 +219,13 @@ inline bool validateBinding(const Binding& binding, bool hands, std::size_t repl
         if (!std::isfinite(v) || v < 0.f)
             return false;
     }
-    if (binding.mode == Mode::DetailClassic || binding.mode == Mode::DetailPN || binding.mode == Mode::FlatDetail) {
+    if (binding.mode == Mode::DetailClassic || binding.mode == Mode::ColorClassic || binding.mode == Mode::DetailPN || binding.mode == Mode::FlatDetail) {
         if (!std::isfinite(binding.scale) || binding.scale <= 0.f)
             return false;
     } else if (binding.scale != 0.f) {
         return false;
     }
-    if (binding.mode == Mode::Classic || binding.mode == Mode::DetailClassic) {
+    if (binding.mode == Mode::Classic || binding.mode == Mode::DetailClassic || binding.mode == Mode::ColorClassic) {
         if (!std::isfinite(binding.parallax) || binding.parallax < 0.f || binding.parallax > 0.5f)
             return false;
     } else if (binding.parallax != 0.f) {

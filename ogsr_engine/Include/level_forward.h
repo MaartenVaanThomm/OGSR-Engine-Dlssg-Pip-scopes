@@ -9,7 +9,9 @@
 //
 // One Draw wraps one exact wallmark geometry selection (normal geometry only)
 // with the forward kind selected by the live pass pair, Vertex for vert/vert
-// or Water for water_regular/water_regular. Both support type 0 full-range
+// or Water for water_regular/water_regular. OGSR also uses static LightPlane
+// and destination-preserving SelfLight draws (GPT-6.3 Astra, Codex).
+// Vertex and Water support type 0 full-range
 // and type 2 progressive visuals. geometry.distance2 is
 // always 0: forward static pass order is not a wallmark near-to-far order.
 //
@@ -59,7 +61,7 @@
 
 namespace level_forward {
 
-enum class Kind : uint32_t { Vertex = 1, Water = 2 };
+enum class Kind : uint32_t { Vertex = 1, Water = 2, LightPlane = 3, SelfLight = 4 };
 
 struct Draw {
     level_wallmark::Draw geometry{};
@@ -135,6 +137,8 @@ inline bool isForwardLayout(const level_geometry::VertexLayout& layout) noexcept
 // The shader controls material bindings. FProgressive::Render selects the
 // same normal-geometry slide window for either priority-one shader.
 inline bool kindAllowsType(Kind kind, uint32_t type) noexcept {
+    if (kind == Kind::LightPlane || kind == Kind::SelfLight)
+        return type == kTypeVertex;
     return (kind == Kind::Vertex || kind == Kind::Water) &&
            (type == kTypeVertex || type == kTypeProgressive);
 }
@@ -276,18 +280,16 @@ inline bool validateMaterials(const Stream& s, const level_catalog::Catalog& cat
     if (!std::isfinite(s.skyRotation))
         return false;
     for (const Draw& d : s.draws) {
-        if (d.kind == Kind::Vertex) {
+        if (d.kind != Kind::Water) {
             for (const auto& image : d.waterImages) {
                 if (image)
                     return false;
             }
-        } else if (d.kind == Kind::Water) {
+        } else {
             for (const auto& image : d.waterImages) {
                 if (!image || !level_model_surface::validateImage(*image, rehash))
                     return false;
             }
-        } else {
-            return false;
         }
     }
     return true;

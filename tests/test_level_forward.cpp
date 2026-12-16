@@ -470,6 +470,24 @@ TEST(LevelForward, ProgressiveVertexUsesNormalWindowsAndVertexMaterials)
     }
 }
 
+TEST(LevelForward, OgsrStaticEffects)
+{
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    TextureCatalog tex;
+    MakeTextures(tex);
+    for (Kind kind : {Kind::LightPlane, Kind::SelfLight})
+    {
+        Draw draw = MakeSelected(cat, tex, 0, kVtx, 0.5f, kind);
+        CHECK(draw.kind == kind);
+        CHECK(level_forward::validateMaterials(MakeStream({draw}), cat, tex, true));
+        CHECK(!level_forward::select(cat, tex, 0, kWaterProg, kImage, 0.5f, kind, draw));
+        CHECK(draw.geometry.visual == kVtx);
+        draw.waterImages[0] = MakeImage(1, "unexpected");
+        CHECK(!level_forward::validateMaterials(MakeStream({draw}), cat, tex, true));
+    }
+}
+
 TEST(LevelForward, SelectRejectsForwardLayoutDeviations)
 {
     Catalog cat;
@@ -521,7 +539,7 @@ TEST(LevelForward, SelectRejectsMaterialKindAndInputErrors)
     CHECK(!level_forward::select(cat, tex, 0, kVtx, kImage, -0.01f, Kind::Vertex, sentinel));
     CHECK(!level_forward::select(cat, tex, 0, kVtx, kImage, 1.01f, Kind::Vertex, sentinel));
     CHECK(!level_forward::select(cat, tex, 0, kVtx, kImage, 0.5f, static_cast<Kind>(0), sentinel));
-    CHECK(!level_forward::select(cat, tex, 0, kVtx, kImage, 0.5f, static_cast<Kind>(3), sentinel));
+    CHECK(!level_forward::select(cat, tex, 0, kVtx, kImage, 0.5f, static_cast<Kind>(5), sentinel));
     CHECK(SameDraw(sentinel, Sentinel()));
 
     Catalog notReady = cat;
@@ -719,9 +737,9 @@ TEST(LevelForward, ValidateRederivesGeometryAndKind)
     rejectsGeometry([](Stream& s) { s.draws[1].geometry.lod = -1; });
     rejectsGeometry([](Stream& s) { s.draws[1].geometry.firstIndex = 0u; });
     rejectsGeometry([](Stream& s) { s.draws[1].geometry.vertexCount = 5u; });
-    rejectsGeometry([](Stream& s) { s.draws[1].kind = static_cast<Kind>(3); });
+    rejectsGeometry([](Stream& s) { s.draws[1].kind = static_cast<Kind>(5); });
     rejectsGeometry([](Stream& s) { s.draws[0].kind = static_cast<Kind>(0); });
-    rejectsGeometry([](Stream& s) { s.draws[0].kind = static_cast<Kind>(3); });
+    rejectsGeometry([](Stream& s) { s.draws[0].kind = static_cast<Kind>(5); });
 
     // The validator re-reads both catalogs: layout and material drift reject.
     TextureCatalog drift = tex;

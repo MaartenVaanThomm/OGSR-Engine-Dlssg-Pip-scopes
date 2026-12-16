@@ -108,8 +108,7 @@ struct SkinPin {
 inline bool classifyPass(SPass* pass, const char* name, bool hands, level_model_surface::Mode& mode) {
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
-    return level_model_surface::classifyPass(name, hands, hs && hs->sh, ds && ds->sh,
-        level_interactive::enabled(), mode);
+    return level_model_surface::classify(name, hands, hs && hs->sh, ds && ds->sh, mode);
 }
 
 inline bool skipUnsupportedWorldPass(SPass* pass) {
@@ -180,11 +179,11 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     }
     const CTexture* base = found[0];
     binding.material = (base->m_material + 0.5f) / 4.f;
-    if (mode == level_model_surface::Mode::DetailClassic ||
+    if (mode == level_model_surface::Mode::ColorClassic || mode == level_model_surface::Mode::DetailClassic ||
         mode == level_model_surface::Mode::DetailPN || mode == level_model_surface::Mode::FlatDetail)
         binding.scale = base->m_detail_scale;
     if (mode == level_model_surface::Mode::Classic ||
-        mode == level_model_surface::Mode::DetailClassic)
+        mode == level_model_surface::Mode::ColorClassic || mode == level_model_surface::Mode::DetailClassic)
         binding.parallax = ps_r2_df_parallax_h;
     // Aref cutout threshold: the live console global exactly as
     // binder_taa_jitter publishes it in m_taa_jitter.w; never derived from
