@@ -126,3 +126,7 @@ Ocena gracza po #355 dotyczy przede wszystkim A03. W czasie sprawdzenia nie znal
 ## 16 grudnia 2026 · A03 po ocenie #357
 
 Dodatkowe dopasowanie fragmentów obrazu w 176 klatkach Romeo oraz kontrola automatyczna 10 plików w 3840 × 2160 potwierdzają różnicę ruchu obudowy i tła. W 230 → 255 → 290 poziomy ruch górnego obrysu względem 230 wynosi ok. 0 → +56 → +2 piksele. W tym czasie dwa punkty tła zmieniają położenie o 0 → −9 → −79 oraz 0 → −17 → −111 pikseli. Obserwacja A03 pozostaje mieszana. Sam obraz nie określa punktu obrotu ani opóźnienia sterowania. [Tabela, metoda i ograniczenia](12_SEPARACJA_HUD.md) zawierają również odrzucone dopasowanie i procedurę porównania z #359.
+
+## 16 grudnia 2026 · A03 po dzienniku #359
+
+W #359 dziennik potwierdza, że wychylenie modelu dociera do macierzy przedmiotu w czasie pięciu wejść w ADS. W 2725 oraz 2752 z tej sesji poziome wychylenie końcowej osi ma przeciwne znaki. Są to numery klatek silnika, bez powiązania czasowego z numeracją JPG Romeo. Brak nowego nagrania do pomiaru pozycji obudowy. Porównać w #360 krok przy nieruchomej myszy oraz obrót w miejscu. Weryfikować zmianę względem tła jak dla 230 → 255 → 290. [Dane i warunki porównania](13_RAMIONA_AKTORA.md).

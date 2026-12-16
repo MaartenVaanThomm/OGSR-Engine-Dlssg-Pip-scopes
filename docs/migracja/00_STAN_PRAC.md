@@ -1,5 +1,11 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 16 grudnia 2026 · #360 osobna orientacja rąk i barki aktora
+
+**Log #359 potwierdził ruch w HUD, ale poprzedni zawias korzystał z kości modelu rąk obracanego przez kamerę.** W #360 ręce zachowują własną orientację w świecie. Do podparcia służą punkty odczytane ze szkieletu aktora. Przy braku prawidłowej pary działa punkt zastępczy. W grze sprawdzić `[romeo_root]` i ruch przy powolnym obrocie oraz kroku bez ruchu myszy. [Wyniki analizy, zmiany i testy](13_RAMIONA_AKTORA.md) zawierają porównanie z #359. Wzorzec A03 to m.in. 230 → 255 → 290 Romeo.
+
+[OGSR-5d04cd00-360.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49888136276/artifacts/17042087088) · [Actions #360](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49888136276) · `5d04cd00798746f085cb2e9f332a1d4bb750a2c4`. Oba zadania x64 zakończyły się powodzeniem, 90/90 testów, 3/3 shadery, bez nowych ostrzeżeń. Pobrano i sprawdzono ZIP. Względem #359 zmienił się wyłącznie `bin_x64/xrEngine.exe`. Nie uruchomiono tej paczki w grze.
+
 ## 16 grudnia 2026 · #359 obrót wokół barku w PiP
 
 **W #357 sam obrót widoku znikał przy przeliczaniu obu dłoni na układ oka.** Aktywna ścieżka PiP omijała też starszy zawias. W #359 zmiana kierunku widoku obraca model wokół punktu na szkielecie ramienia HUD lub punktu zastępczego. W Romeo warto porównać 230 → 255 → 290. W tym czasie górna krawędź obudowy przesuwa się w prawo i wraca, gdy tło nadal idzie w lewo. [Pomiary, przyczyna w kodzie i próba kontrolna](12_SEPARACJA_HUD.md) obejmują 176 klatek odniesienia, 5 podglądów i 10 automatycznych pomiarów w oryginalnej skali. Brak filmu #357 i uruchomienia #359 w grze.

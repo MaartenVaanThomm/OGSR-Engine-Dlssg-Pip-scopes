@@ -366,3 +366,9 @@ Dla aktywnego trybu Romeo PiP ścieżka #357 zastępuje prowadzenie z #355. `CIm
 Wcześniejszy opis zawiasu `g_immersion_aim_pivot` dotyczy starszej ścieżki. Aktywne HasPipModelBlend kończy UpdateWeapon przed tym fragmentem. Od #359 w SolvePipHands poprzedni kierunek widoku jest rzutowany na osie aktualnego HUD. Shoulder::Step integruje obrót bazy raz na klatkę. Rig nadal dostaje tylko lokalny ruch podpór i zdarzenia. ArmPose składa ruch dłoni i obrót wokół barku w tej kolejności. Tę samą transformację trzeba uwzględnić przy aktualizacji obu rąk, macierzy przedmiotu i znacznika ruchu. Bez animacji nadgarstków sam obrót widoku nadal ma zmieniać orientację przedmiotu względem oka. Po zatrzymaniu jego wkład wygasa.
 
 [Opis z testami i ograniczeniami](migracja/12_SEPARACJA_HUD.md) obejmuje punkt zastępczy, kontrolę osi po przyczepieniu i scenariusz `romeo_pip_joint.imr`. Zachowano działanie przy biodrze i obsługę PiP. Nie podłączano modelu HUD do szkieletu trzecioosobowego.
+
+### 16 grudnia 2026 · #360 orientacja rąk w świecie gry
+
+W PiP Romeo usunięto Shoulder i ArmPose z #359. W UpdateWeapon po odtworzeniu lokalnej pozy HUD należy osadzić ją w armView przed złożeniem m_transform. WorldArms zachowuje osie i prędkość kątową w świecie gry. ReadActorArms odczytuje punkty podparcia z obliczonego szkieletu aktora. Zachować kontrolę poprawności obu stron, obsługę braku kości i krok najwyżej raz na klatkę. Przy wyzerowaniu udziału nowej warstwy wynik ma odpowiadać bieżącej bazie oka. Zmianę bazy należy wliczyć do znacznika ruchu. SolvePipHands odczytuje nadgarstki w armView, żeby nie powtórzyć ruchu całego układu. Zachować obsługę przejęcia rąk przez skrypt, osobną ścieżkę przy biodrze i brak zapisu do szkieletu aktora.
+
+[Opis działania i próby #360](migracja/13_RAMIONA_AKTORA.md) obejmują test ciała przy nieruchomym widoku i scenariusz `romeo_pip_body.imr`. Do diagnozy służy teraz `[romeo_root]` wraz z `[romeo_final]`.
