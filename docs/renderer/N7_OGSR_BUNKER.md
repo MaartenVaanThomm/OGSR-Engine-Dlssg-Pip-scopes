@@ -62,3 +62,17 @@ SHA-256 in lowercase. For each file set, sort paths relative to the install root
 | Test weather script | `a43b541296e2cf72c41b2f90eb0d59b19d70584fac6e7e5b63cf37054ec8182e` |
 | Replay | `d621cada816dab2117c671cd6dab0883222812a52f8140b685864afe31c00265` |
 | Recorded route | `674fe2ebdf5113b35372358daaa754da9c043e57e3a60640d6929d7128e457a1` |
+
+## OGSR first-person visibility follow-up
+
+By GPT-6.3 Astra (Codex). This separate run uses a private equipped Cordon save. The original bunker save has no active item. The old interactive build omitted all four primary draws because it required a dedicated HUD pixel shader. This OGSR model uses ordinary flat and high-quality bump shaders, including a two-weight mesh. The renderer now validates the vertex shader suffix against the real layout and uses the ordinary material stages with first-person projection, near depth and zero camera translation.
+
+On Extreme the original build reproduced all three omitted pairs. The repaired Release build completed 309 presents, with no omission reports, zero D3D12 errors and 1,144 debug warnings. The Default reference profile allowed a separate matched R4 and native depth comparison at 2560 × 1440. Both 281-frame runs produced identical route CSVs. The comparison uses R4 low 24-bit normalized depth below 0.02 and the native equipment ID range beginning at 0xf0000000. Every native near pixel belonged to that range.
+
+| Play | Native draws | Native pixels | R4 near pixels | Intersection | Intersection over union |
+|---|---:|---:|---:|---:|---:|
+| 5, before selection | 0 | 0 | 0 | 0 | n/a |
+| 120 | 4 | 443,515 | 443,325 | 443,114 | 99.86% |
+| 225 | 4 | 456,867 | 457,259 | 456,681 | 99.83% |
+
+This checks first-person coverage for one inventory item. Shaded colour, other assets, reticle coverage and GA scopes remain separate checks. The executable SHA-256 was `d3e13a5b7eb84e799ca8ff73448fcd179c8b4d083aface31987b3a6c1d5883e2`.

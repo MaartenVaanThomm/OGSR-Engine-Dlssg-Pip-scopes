@@ -978,19 +978,8 @@ private:
 
     static bool equipmentGate(const level_view::View& view)
     {
-        if (!level_equipment::validate(view) ||
-            view.equipment.active !=
-                (view.wallmarks.active && !view.pip))
-        {
-            return false;
-        }
-        for (const level_model_surface::Binding& binding :
-            view.equipmentBindings)
-        {
-            if (binding.mode != level_model_surface::Mode::Hud)
-                return false;
-        }
-        return true;
+        // The shared validator checks both activity and every material/mesh pair.
+        return level_equipment::validate(view);
     }
 
     HRESULT recordFrame(ID3D12Device* device, ID3D12GraphicsCommandList* list,

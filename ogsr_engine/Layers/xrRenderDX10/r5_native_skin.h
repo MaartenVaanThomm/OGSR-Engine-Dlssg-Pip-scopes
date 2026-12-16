@@ -302,7 +302,7 @@ public:
 
     // N7 M4 equipment (A): first-person equipment is an exact deferred-HUD
     // variant of the hands path. It uses the same projection, viewport,
-    // model constants and hands binding rule, but owns a separate ID range.
+    // model constants and a separate ID range, including OGSR model materials.
     HRESULT recordEquipment(ID3D12Device* device,
         ID3D12GraphicsCommandList* list, FrameArena* arena,
         const float handsProjection[16],
@@ -327,7 +327,7 @@ public:
         if (bindings != nullptr)
         {
             for (const level_model_surface::Binding& binding : *bindings)
-                if (binding.mode != level_model_surface::Mode::Hud)
+                if (!level_equipment::supports(binding.mode))
                     return E_INVALIDARG;
         }
         return recordImpl(device, list, arena, handsProjection, equipment,
@@ -710,7 +710,7 @@ private:
             // rehash, hands pairing per record path) and resolve resident
             // handles before any upload.
             const HRESULT modelHr = resolveModelDraw(models, *binding,
-                hands, deferredView, vbCount, modelBind);
+                hands, deferredView, vbCount, modelBind, idHighBit == level_equipment::kIdBase);
             if (FAILED(modelHr))
                 return modelHr;
         }
