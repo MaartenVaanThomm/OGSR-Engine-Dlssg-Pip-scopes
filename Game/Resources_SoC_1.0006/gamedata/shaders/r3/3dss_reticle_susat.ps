@@ -389,6 +389,8 @@ float4 pip_tube_wall_reflection(float2 back_tc, float lg_r, float r_norm, float2
     return float4(refl_col, fresnel_w);
 }
 
+#include "pip_romeo.h"
+
 float4 rgba_blend(float4 b, float4 a)
 {
     float na = a.a + b.a * (1 - a.a);
@@ -1115,7 +1117,11 @@ float4 main(vf I) : SV_Target
             // Energy-conserving inner tube wall reflection (zero o-ring on bright uniform sky, vivid arcs on dark rims/night)
             if (r_norm > PIP_MIRROR_START)
             {
-                float4 tube_refl = pip_tube_wall_reflection(scope_tc, lg_r, r_norm, lg_dir, V_tangent.xy, uv_scale, lg_a, lg_b, lg_det);
+                float4 tube_refl;
+                [branch] if (s3ds_pip_romeo.x > 0.5)
+                    tube_refl = romeo_arc(scope_tc, lg_r, r_norm, lg_dir, uv_scale, lg_a, lg_b, lg_det);
+                else
+                    tube_refl = pip_tube_wall_reflection(scope_tc, lg_r, r_norm, lg_dir, V_tangent.xy, uv_scale, lg_a, lg_b, lg_det);
                 float u_r = saturate((r_norm - PIP_GLASS_START) / max(1.0 - PIP_GLASS_START, 1e-4));
                 float rim_att = 1.0 - PIP_GLASS_EDGE_DARK * pow(u_r, 2.4);
                 float3 refl_target = tube_refl.rgb * (0.86 * rim_att);
@@ -1270,6 +1276,8 @@ float4 main(vf I) : SV_Target
         }
     }
 
+    if (s3ds_pip_params.y > 0.5 && s3ds_pip_romeo.y > 0.5)
+        final_scope *= romeo_field(2.0 * (lens_tc - 0.5), V_tangent.xy);
     final_scope += specular;
     final_scope = lerp(final_scope, final_scope_3.rgb, final_scope_3.a);
 
