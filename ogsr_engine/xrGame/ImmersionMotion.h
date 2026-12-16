@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Include/romeo_ads.h"
+#include "../Include/romeo_hands.h"
 
 class CActor;
 class CCameraBase;
@@ -118,7 +119,9 @@ public:
     // setup_firedeps recovers the clean item transform as sway_world^-1 * swayed).
     // Returns false when the slot has no valid sway (including ADS with weapon sway disabled or zero user scale).
     bool GetSwayWorld(const CHudItem* item, Fmatrix& out) const;
-    const romeoads::Input& VisualInput() const { return m_visual_input; }
+    // Dopiero po CalculateBones i warstwach animacji znamy aktualne punkty obu dloni.
+    bool SolvePipHands(CHudItem* item, const Fmatrix& view, const Fvector& right, const Fvector* left,
+                       bool nativeWalk, Fmatrix& delta);
 
 private:
     CImmersionMotion() = default;
@@ -217,7 +220,15 @@ private:
     bool m_landing_armed{false}; // S3: single landing edge, disarmed on first trigger
 
     // Low-pass filtered kinematic inputs (removes micro-jitter for DLSS-G Optical Flow)
-    romeoads::Input m_visual_input{};
+    struct HandState
+    {
+        romeohands::Rig rig{};
+        romeohands::Vec centre{};
+        Fvector direction{0.f,0.f,1.f};
+        u32 frame{u32(-1)};
+        u16 id{u16(-1)};
+        bool paired{};
+    } m_hands;
     float m_yaw_vel_ema{0.f};
     float m_breath_phase{0.f}; // [Dec 2026] breathing cycle while aiming [cycles]
     float m_pitch_vel_ema{0.f};

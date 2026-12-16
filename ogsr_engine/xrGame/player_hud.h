@@ -479,6 +479,7 @@ public:
     const Fmatrix& XFORM() const { return m_transform; }
 
 private:
+    void apply_pip_hands(const Fmatrix& view, bool nativeWalk);
     static void Thumb0Callback(CBoneInstance* B);
     static void Thumb01Callback(CBoneInstance* B);
     static void Thumb02Callback(CBoneInstance* B);

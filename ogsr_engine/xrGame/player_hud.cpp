@@ -993,6 +993,75 @@ u32 player_hud::motion_length(const motion_params& P, const motion_descr& M, con
     return 0;
 }
 
+// Po animacjach szkieletu, przed przyczepieniem przedmiotu. Prawa i lewa reka
+// maja oddzielne szkielety HUD. Dla zespolonego modelu obie pochodza z przedmiotu.
+void player_hud::apply_pip_hands(const Fmatrix& view, bool nativeWalk)
+{
+    auto* att = m_attached_items[0];
+    if (!att || !m_transform_swayed[0] || !att->m_parent_hud_item->HasPipModelBlend() ||
+        script_anim_part != u8(-1) || script_anim_item_model)
+        return;
+
+    const bool separate = att->m_has_separated_hands;
+    IKinematics* rightRig = separate ? m_model->dcast_PKinematics() : att->m_model;
+    IKinematics* leftRig = separate ? m_model_2->dcast_PKinematics() : att->m_model;
+    if (!rightRig)
+        return;
+    Fmatrix combined;
+    if (!separate)
+        combined.mul_43(m_transform,att->m_attach_offset);
+
+    const auto wrist = [](IKinematics* rig, const Fmatrix& frame, bool right, Fvector& dest) {
+        if (!rig)
+            return false;
+        u16 bone = rig->LL_BoneID(right ? "r_hand" : "l_hand");
+        if (bone == BI_NONE)
+            bone = rig->LL_BoneID(right ? "bip01_r_hand" : "bip01_l_hand");
+        if (bone == BI_NONE)
+            return false;
+        frame.transform_tiny(dest,rig->LL_GetTransform(bone).c);
+        return !!_valid(dest);
+    };
+
+    Fvector right{}, left{};
+    const bool foundRight = wrist(rightRig, separate ? m_transform : combined, true, right);
+    if (!foundRight)
+    {
+        if (separate && !m_ancors.empty() && m_ancors[0] != BI_NONE)
+            m_transform.transform_tiny(right,rightRig->LL_GetTransform(m_ancors[0]).c);
+        else if (!separate)
+            combined.transform_tiny(right,rightRig->LL_GetTransform(rightRig->LL_GetBoneRoot()).c);
+        else
+            return;
+        if (!_valid(right))
+            return;
+    }
+    const bool paired = !m_attached_items[1] && wrist(leftRig,separate ? m_transform_2 : combined,false,left);
+    if (g_pip_aim_path_log)
+    {
+        static u32 last = u32(-1);
+        if (last == u32(-1) || Device.dwFrame-last >= 30u)
+        {
+            last = Device.dwFrame;
+            Msg("[romeo_hands] frame=%u separate=%d right=%d left=%d span=%.4f nativeWalk=%d",
+                Device.dwFrame, int(separate), int(foundRight), int(paired), paired ? right.distance_to(left) : 0.f, int(nativeWalk));
+        }
+    }
+    Fmatrix delta;
+    if (!CImmersionMotion::Get().SolvePipHands(att->m_parent_hud_item,view,right,paired ? &left : nullptr,nativeWalk,delta))
+        return;
+
+    // Jeden ruch sztywny zachowuje wzajemne polozenie dloni i uchwytu przedmiotu.
+    m_transform.mulA_43(delta);
+    m_transform_sway[0].mulA_43(delta);
+    if (!m_attached_items[1])
+    {
+        m_transform_2.mulA_43(delta);
+        m_transform_sway[1].set(m_transform_sway[0]);
+        m_transform_swayed[1] = true;
+    }
+}
+
 void player_hud::update(const Fmatrix& cam_trans)
 {
     //Костыли для правильной работы системы коллизии худа. Это всё плохо и надо будет как-то переделать в будущем. Здесь два апдейта худа подряд делаются для того, чтобы менеджер
@@ -1229,6 +1298,7 @@ void player_hud::update(const Fmatrix& cam_trans)
         }
     }
 
+    bool nativeWalk = false;
     bool need_blend[2];
     need_blend[0] = ((script_anim_part == 0 || script_anim_part == 2) || (m_attached_items[0] && m_attached_items[0]->m_parent_hud_item->NeedBlendAnm()));
     need_blend[1] = ((script_anim_part == 1 || script_anim_part == 2) || (m_attached_items[1] && m_attached_items[1]->m_parent_hud_item->NeedBlendAnm()));
@@ -1280,6 +1350,7 @@ void player_hud::update(const Fmatrix& cam_trans)
             anm->anm->Update(Device.fTimeDelta);
         }
 
+        nativeWalk = nativeWalk || anm->blend_amount[0] > 0.f;
         if (anm->blend_amount[0] == anm->blend_amount[1])
         {
             Fmatrix blend = anm->XFORM(0);
@@ -1296,6 +1367,9 @@ void player_hud::update(const Fmatrix& cam_trans)
         }
     }
 
+
+    if (need_update_collision_local)
+        apply_pip_hands(cam_trans,nativeWalk);
 
     if (m_attached_items[0])
         m_attached_items[0]->update(true);

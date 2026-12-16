@@ -936,7 +936,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
             const float replayDt = ImmersionReplay::FixedDt();
             const float dt = replayDt > 0.f ? replayDt : clampr(Device.fTimeDelta, 0.f, 0.05f);
             const float rate = _valid(g_immersion_aim_mount_time) ? g_immersion_aim_mount_time : 1.f;
-            pip_motion.Step(IsZoomed(), Device.Paused() ? 0.f : dt, m_fZoomRotateTime, rate, CImmersionMotion::Get().VisualInput());
+            pip_motion.Step(IsZoomed(), Device.Paused() ? 0.f : dt, m_fZoomRotateTime, rate);
         }
         if (HasPipModelBlend() && pip_aim_idx != hud_item_measures::m_hands_offset_type_normal)
         {

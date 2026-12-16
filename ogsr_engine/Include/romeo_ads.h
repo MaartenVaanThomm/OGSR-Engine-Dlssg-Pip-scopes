@@ -18,15 +18,6 @@ inline float Crest(float t, float a, float b, float c)
     return Ease(a, b, t) * (1.f - Ease(b, c, t));
 }
 inline float Mix(float a, float b, float t) { return a + (b - a) * t; }
-inline float Follow(float a, float b, float dt, float tau)
-{
-    return Mix(a, b, 1.f - std::exp(-dt / tau));
-}
-
-struct Input
-{
-    float horizontal{}, vertical{}, strafe{}, forward{};
-};
 struct Layer
 {
     float x{}, y{}, z{}, yaw{}, pitch{}, roll{};
@@ -73,7 +64,6 @@ struct Controller
 {
     bool active{}, aiming{};
     float elapsed{}, duration{}, weight{};
-    float side{}, up{}, lean{}, gait{}, speed{};
     // Osobne obwiednie. Nowe zdarzenie nie zeruje niedokonczonego powrotu.
     struct Wave { float age{}, pose{}, field{}; };
     Wave waves[8]{};
@@ -127,7 +117,7 @@ struct Controller
         reaction = {.0018f*k, -.0105f*k, -.017f*k, 0.f, -.014f*k, .010f*k};
     }
 
-    void Step(bool enter, float dt, float rotate, float rate, const Input& input)
+    void Step(bool enter, float dt, float rotate, float rate)
     {
         if (!active && !enter)
             return;
@@ -146,29 +136,11 @@ struct Controller
         const float opening = enter ? Ease(.17f*weight, .17f*weight+.30f, u) : Ease(0.f, .205f, u);
         frame.visible = Mix(from.visible, target, opening);
 
-        // Bezwladnosc w widoku: niezalezne osie, neutralny cel bez obrotu.
-        side = Follow(side, std::tanh(input.horizontal * 4.1f), dt, .052f);
-        up = Follow(up, std::tanh(input.vertical * 4.3f), dt, .058f);
-        lean = Follow(lean, std::tanh(input.strafe * .7f), dt, .14f);
-        speed = Follow(speed, Unit(std::hypot(input.strafe,input.forward) * .58f), dt, .09f);
-        gait = std::fmod(gait + dt*speed*8.8f, 6.2831853f);
-        const float walk = speed * std::sin(gait);
-        const float lift = speed * std::sin(2.f*gait);
-        const float gain = frame.size;
-        const Layer dynamicPose{-.014f*side - .003f*lean + .0022f*walk, .0115f*up + .0023f*lift,
-            .004f*side - .003f*up, .017f*side - .008f*lean, -.011f*up, -.058f*side + .030f*lean};
-        Layer motion = Blend({}, Gesture(enter,u), weight);
-        const Layer drift = Blend({}, dynamicPose, gain);
-        motion.x += drift.x;
-        motion.y += drift.y;
-        motion.z += drift.z;
-        motion.yaw += drift.yaw;
-        motion.pitch += drift.pitch;
-        motion.roll += drift.roll;
-        frame.pose = Blend(from.pose, motion, Ease(0.f,.065f,u));
+        // Tylko przejscie. Prowadzenie powstaje po obliczeniu kosci w player_hud.
+        frame.pose = Blend(from.pose, Blend({}, Gesture(enter,u), weight), Ease(0.f,.065f,u));
         frame.camera = Blend(from.camera, Blend({}, Camera(enter ? elapsed : elapsed * .80f / duration), weight), Ease(0.f,.045f,elapsed));
 
-        UpdateWaves(dt, gain);
+        UpdateWaves(dt, frame.size);
         if (!enter && u >= 1.f)
             *this = Controller{};
     }

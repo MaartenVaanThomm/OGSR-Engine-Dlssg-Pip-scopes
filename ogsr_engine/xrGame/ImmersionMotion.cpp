@@ -160,7 +160,7 @@ int CImmersionMotion::SlotForItem(const CHudItem* item) const
 void CImmersionMotion::Reset()
 {
     m_initialized = false;
-    m_visual_input = {};
+    m_hands = HandState{};
     // R7: the hook-time anchor is intentionally left alone -- the next hook call measures the real
     // gap since the last one and re-inits on a true discontinuity (> 0.25 s).
     m_last_actor_ptr = nullptr;
@@ -362,7 +362,6 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         auto* mv = actor->character_physics_support() ? actor->character_physics_support()->movement() : nullptr;
         const bool in_air = mv ? (mv->Environment() == CPHMovementControl::peInAir) : ((mstate & (mcFall | mcJump)) != 0);
         // Tylko probka ruchu. Romeo nie korzysta ze sprezyn i mnoznikow poprzedniego ADS.
-        m_visual_input = {raw_yaw_vel, raw_pitch_vel, in_air ? 0.f : local_vel.x, in_air ? 0.f : local_vel.z};
         const bool on_ladder = mv && (mv->Environment() == CPHMovementControl::peAtWall);
         const bool is_landing = (mstate & (mcLanding | mcLanding2)) != 0;
         const bool is_crouch = (mstate & mcCrouch) != 0;
@@ -571,46 +570,30 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     const float cdt = fixedDt > 0.f ? fixedDt : clampr(Device.fTimeDelta, 0.0005f, 0.05f);
     const bool recordWeapon = ImmersionReplay::Recording() && actor->inventory().ActiveItem() == &item->item();
 
-    // Osobna sciezka PiP. Nie wchodzimy w stare mount, settle, spring, breath ani kick.
+    // Wczesny przebieg zostawia tylko gest przejscia. Wlasciwa dynamika powstaje
+    // po obliczeniu szkieletu i warstw ruchu w player_hud::update.
     if (item->HasPipModelBlend())
     {
-        const auto& state = item->PipMotion();
-        const auto& pose = state.frame.pose;
-        const auto& pulse = state.reaction;
+        const auto& pose = item->PipMotion().frame.pose;
         const float k = ReadImmersionFloat(g_immersion_wpn_scale, 1.f, 0.f, 2.5f) * m_ui_blend;
-        const float x = (pose.x + pulse.x) * k;
-        const float y = (pose.y + pulse.y) * k;
-        const float zShift = (pose.z + pulse.z) * k;
-        const float yaw = (pose.yaw + pulse.yaw) * k;
-        const float pitch = (pose.pitch + pulse.pitch) * k;
-        const float roll = (pose.roll + pulse.roll) * k;
         Fmatrix basis, invBasis, offset, placed;
         basis.identity();
         basis.i.set(Device.vCameraRight);
         basis.j.set(Device.vCameraTop);
         basis.k.set(Device.vCameraDirection);
         invBasis.invert(basis);
-        offset.setHPB(yaw, pitch, roll);
-        offset.translate_over(Fvector{x,y,zShift});
+        offset.setHPB(pose.yaw*k, pose.pitch*k, pose.roll*k);
+        offset.translate_over(Fvector{pose.x*k,pose.y*k,pose.z*k});
         placed.mul_43(basis, offset);
         S.sway_world.mul_43(placed, invBasis);
         S.sway_valid = true;
         trans.mulA_43(S.sway_world);
-        // Przy powrocie do biodra nie odtwarzaj zamrozonego stanu sprzed wejscia.
         S.last_item_id = u16(-1);
-        if (recordWeapon && S.last_frame != Device.dwFrame)
-        {
-            ImmersionReplay::BeginWeaponSample(cdt, state.frame.size);
-            ImmersionReplay::LogOutput(Channel::WpnX, x, x);
-            ImmersionReplay::LogOutput(Channel::WpnY, y, y);
-            ImmersionReplay::LogOutput(Channel::WpnZ, zShift, zShift);
-            ImmersionReplay::LogOutput(Channel::WpnYaw, yaw, yaw);
-            ImmersionReplay::LogOutput(Channel::WpnPitch, pitch, pitch);
-            ImmersionReplay::LogOutput(Channel::WpnRoll, roll, roll);
-        }
         S.last_frame = Device.dwFrame;
         return;
     }
+    if (slot == 0)
+        m_hands = HandState{};
 
     // Detect the zoom factor (follow the same interpolated factor as the HUD for continuous transitions).
     float zoom_f = actor->IsZoomAimingMode() ? 1.f : 0.f;
@@ -1055,6 +1038,106 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         KR.c.set(roll_pivot).sub(rR);
         trans.mulB_43(KR);
     }
+}
+
+bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& view, const Fvector& right,
+                                     const Fvector* left, bool nativeWalk, Fmatrix& delta)
+{
+    using namespace romeohands;
+    if (!item || !item->HasPipModelBlend() || !m_wpn[0].sway_valid || Device.Paused())
+        return false;
+
+    Fmatrix inv;
+    inv.invert(view);
+    const auto local = [&inv](const Fvector& point) -> Vec {
+        Fvector v;
+        inv.transform_tiny(v, point);
+        return {v.x, v.y, v.z};
+    };
+    Grip grip{local(right), {}, false};
+    if (left)
+    {
+        grip.left = local(*left);
+        const float span = (grip.left-grip.right).Size();
+        grip.paired = span > .04f && span < .95f;
+    }
+
+    auto& h = m_hands;
+    const auto& state = item->PipMotion();
+    const u16 id = item->object().ID();
+    const float replayDt = ImmersionReplay::FixedDt();
+    const float dt = replayDt > 0.f ? replayDt : clampr(Device.fTimeDelta, 0.f, .05f);
+    const bool reset = h.id != id || h.paired != grip.paired || Device.dwFrame-h.frame > 1u ||
+                       view.k.dotproduct(h.direction) < .92f;
+    const bool advance = reset || h.frame != Device.dwFrame;
+    if (advance)
+    {
+        Drive drive{};
+        if (reset)
+            h = HandState{};
+        else
+        {
+            // Lokalny przyrost widoku z macierzy HUD, bez filtrowania wejscia gracza.
+            drive.cameraDelta = {-view.j.dotproduct(h.direction), view.i.dotproduct(h.direction), 0.f};
+            // Reakcja na ruch samych nadgarstkow dopiero po dojsciu do pozy ADS.
+            if (state.aiming && state.elapsed >= state.duration)
+                drive.supportDelta = grip.Centre()-h.centre;
+        }
+        h.direction.set(view.k);
+        h.centre = grip.Centre();
+        h.id = id;
+        h.paired = grip.paired;
+        h.frame = Device.dwFrame;
+
+        const auto* weapon = smart_cast<const CWeapon*>(item);
+        if (g_immersion_weight_scale && weapon)
+        {
+            const float m = weapon->Weight();
+            if (_valid(m) && m > 0.f)
+                drive.mass = m;
+        }
+        if (reset && g_pip_aim_path_log)
+            Msg("[romeo_hands] item=%u contacts=%d mass=%.3f", unsigned(id), grip.paired ? 2 : 1, drive.mass);
+        drive.strafe = m_prev_in_air ? 0.f : m_local_vel_ema.x;
+        drive.forward = m_prev_in_air ? 0.f : m_local_vel_ema.z;
+        drive.crouch = m_prev_crouch;
+        drive.nativeWalk = nativeWalk;
+        const auto& e = state.reaction;
+        drive.pulse = {e.x,e.y,e.z};
+        drive.twist = {-e.pitch,-e.yaw,-e.roll};
+        h.rig.Step(dt,grip,drive);
+    }
+
+    const float scale = ReadImmersionFloat(g_immersion_wpn_scale, 1.f, 0.f, 2.5f)*m_ui_blend*state.frame.size;
+    const Pose result = h.rig.Result(grip,scale);
+    const auto fv = [](Vec v) { return Fvector{v.x,v.y,v.z}; };
+    Fmatrix transform, placed;
+    transform.identity();
+    transform.i.set(fv(Rotate(result.angle,{1.f,0.f,0.f})));
+    transform.j.set(fv(Rotate(result.angle,{0.f,1.f,0.f})));
+    transform.k.set(fv(Rotate(result.angle,{0.f,0.f,1.f})));
+    transform.c.set(fv(result.Place({})));
+    placed.mul_43(view,transform);
+    delta.mul_43(placed,inv);
+    if (!_valid(delta))
+    {
+        h = HandState{};
+        return false;
+    }
+    m_wpn[0].sway_world.mulA_43(delta);
+
+    if (advance && ImmersionReplay::Recording())
+    {
+        ImmersionReplay::BeginWeaponSample(dt,state.frame.size);
+        const auto& g = state.frame.pose;
+        ImmersionReplay::LogOutput(Channel::WpnX,g.x,g.x+transform.c.x);
+        ImmersionReplay::LogOutput(Channel::WpnY,g.y,g.y+transform.c.y);
+        ImmersionReplay::LogOutput(Channel::WpnZ,g.z,g.z+transform.c.z);
+        ImmersionReplay::LogOutput(Channel::WpnYaw,g.yaw,g.yaw-result.angle.y);
+        ImmersionReplay::LogOutput(Channel::WpnPitch,g.pitch,g.pitch-result.angle.x);
+        ImmersionReplay::LogOutput(Channel::WpnRoll,g.roll,g.roll-result.angle.z);
+    }
+    return true;
 }
 
 void CImmersionMotion::OnShotKick(const CHudItem* item, float amp)
