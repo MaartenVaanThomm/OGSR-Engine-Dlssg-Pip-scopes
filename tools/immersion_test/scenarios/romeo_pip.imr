@@ -1,26 +1,23 @@
 fixed_dt 0.016667
 settle 3000
-marker hip
-wait 700
-marker enter
+cmd r_fps_lock fpslock60
+marker romeo_in
 action wpn_zoom down
-wait 1450
-marker hold
-wait 1000
-marker pan
-mouse_smooth 115 0 640
-mouse_smooth -115 0 640
-wait 750
-marker exit
+wait 1300
+marker romeo_turn
+mouse_smooth 240 -40 400
+mouse_smooth -240 40 400
+wait 800
+marker romeo_out
 action wpn_zoom up
+wait 800
+marker romeo_reverse
+action wpn_zoom down
+wait 170
+action wpn_zoom up
+wait 80
+action wpn_zoom down
 wait 1100
-marker interrupted
-action wpn_zoom down
-wait 220
 action wpn_zoom up
-wait 100
-action wpn_zoom down
-wait 1250
-action wpn_zoom up
-wait 1050
+wait 800
 quit
