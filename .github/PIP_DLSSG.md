@@ -87,6 +87,7 @@ The lens is the 3DSS for GAMMA lens (`shaders/r3/3dss_gamma.h`): the exit pupil 
 | `r_3dss_pip_exit_pupil` | 0 | Exit pupil size (0 = weapon key `3d_exit_pupil`) |
 | `r_3dss_pip_reticle_fit` | 1 | 1 = reticle and field stop span the glass enlarged by `lens_scale`; 0 = weapon key `3d_reticle_size` |
 | `r_3dss_pip_eye_relief_fit` | 0 | 0 to 2. Above 0 the exit pupil sits at this multiple of the real eye-to-glass distance (1 = the whole glass is clear with the eye on the scope's axis); overrides `r_3dss_pip_eye_relief` and `3d_eye_relief`. 0 = off |
+| `r_3dss_pip_image` | 1 | 1 or 2, the picture in the glass with PiP. 1 = GAMMA's lens mapping (image size and the eye's view into the glass), divided by its magnification at the centre of the glass: the PiP keeps its own magnification, the picture bends toward the edge and shifts with the eye as in GAMMA. 2 = the fisheye of GAMMA's PiP lens (`scope_custom_image.h`) |
 
 ### Per-weapon settings
 
@@ -94,7 +95,7 @@ The lens is the 3DSS for GAMMA lens (`shaders/r3/3dss_gamma.h`): the exit pupil 
 
 ### Shader options
 
-`shaders/r3/3dss_gamma.h` holds the lens constants: the static environment reflection `REFLECTIONS_FACTOR` (0 = off) and the specular. GAMMA's lens shows the main frame zoomed to the scope's FOV; with PiP the picture is the PiP view, so the lens adds no digital zoom or image parallax (`3d_zoom_factor` only applies without PiP), the chromatic aberration uses the scope's PiP FOV (`s3ds_pip_view`) and its offsets are scaled by `r_3dss_pip_res_scale`.
+`shaders/r3/3dss_gamma.h` holds the lens constants: the static environment reflection `REFLECTIONS_FACTOR` (0 = off), the specular and `S3DS_GAMMA_ZOOM_FACTOR` (GAMMA Romeo's 1.5, used with PiP only to shape the picture mapping of `r_3dss_pip_image` 1; without PiP the weapon key `3d_zoom_factor` applies). The chromatic aberration is taken into the PiP target by the same picture mapping.
 
 Custom reticle shaders that sample the PiP target (s_prev_frame) must route every such sample through pip_prev_sample() / pip_prev_sample0() from shaders/r3/pip_lens_clamp.h (declare smp_rtlinear with shader:dx10sampler in the .s file): on tight frames the pixels outside the rendered rect are stale, and only the helpers keep them clamped to the nearest rendered pixel with a clamp-addressed sampler. Without the helpers a custom shader relies on the wider CPU bounds alone.
 

@@ -83,9 +83,9 @@ class cl_custom_export final : public R_constant_setup
         }
         if (is_s3ds_pip_view)
         {
-            // lens of the 3D scopes (3dss_gamma.h s3ds_fov): the scope's FOV of the PiP view, 0 without PiP
+            // lens of the 3D scopes (3dss_gamma.h): the scope's FOV of the PiP view (0 without PiP), the picture mode
             extern float g_3dss_pip_fov;
-            cmd_list.set_c(C, Fvector4{ps_r_3dss_pip ? g_3dss_pip_fov : 0.f, 0.f, 0.f, 0.f});
+            cmd_list.set_c(C, Fvector4{ps_r_3dss_pip ? g_3dss_pip_fov : 0.f, float(ps_r_3dss_pip_image), 0.f, 0.f});
             return;
         }
         cmd_list.set_c(C, shader_exports.get_custom_params(key));

@@ -114,13 +114,13 @@ inline float PipLensSpecterPad(float reticleType)
     const bool notSpecter = std::isfinite(reticleType) && (reticleType <= float(kPipLensReticleSpecter - 1) || reticleType >= float(kPipLensReticleSpecter + 1));
     return notSpecter ? 0.f : kPipLensSpecterShiftUv;
 }
-// Chromatic aberration spread of the lens shader (3dss_gamma.h chroma_sample): a fragment
-// at glass offset d = lens_tc - 0.5 samples back_tc + (step-0.5)*delta*resScale with
-// delta = sign(d)*|d|^3.5*(2*power+zoomMul), step in [0,1]. Glass fragments have
-// |d| <= 0.5 (the bezel path returns past the glass edge), so one sample reaches at most
-// 0.5*0.5^3.5*|2*power+zoomMul| past back_tc in screen UV, times resScale in PiP
-// render-target UV (zoomMul = min(1, 0.004*(180/fovDeg)) <= 1, fovDeg = the scope's FOV of
-// the PiP view the shader reads as s3ds_pip_view.x, including the power-0 FOV term).
+// Chromatic aberration spread of the lens shader (3dss_gamma.h chroma_sample, r_3dss_pip_image 1):
+// a fragment at glass offset d = lens_tc - 0.5 samples back_tc + (step-0.5)*delta, taken into
+// the RT by the picture mapping, with delta = sign(d)*|d|^3.5*(2*power+zoomMul), step in [0,1].
+// Glass fragments have |d| <= 0.5 (the bezel path returns past the glass edge), so one sample
+// reaches at most 0.5*0.5^3.5*|2*power+zoomMul| past back_tc in screen UV before the mapping
+// (zoomMul = min(1, 0.004*(180/fovDeg)) <= 1, fovDeg = the main-view FOV the shader reads as
+// ogse_c_screen.x, including the power-0 FOV term; the engine divides by the mapping's scale).
 // power = s3ds_param_3.w, zeroed by the shader when the ST_CHROMATISM setting bit is
 // off; the engine only calls this when that bit is set. The shader mirrors the offset
 // for a negative power, so the pad bounds the absolute value. A non-finite power pads 0
