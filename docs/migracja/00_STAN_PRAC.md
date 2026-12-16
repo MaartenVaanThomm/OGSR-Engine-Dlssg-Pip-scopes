@@ -1,5 +1,11 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 16 grudnia 2026 · #355 po nagraniu #354
+
+**Na filmie z #354 widać szybkie przełączenie szkła na 436–443, a przy błysku na 685–687 środek pozostaje czytelny.** Nowa próba daje obudowie większy ruch z krótszym powrotem. Dodano płynne zwężanie pola, nakładanie krótkich impulsów i rozdzielenie kolorów na szerszym brzegu. [Pomiary i procedura sprawdzenia](10_PIP_PO_NAGRANIU_354.md) obejmują 1183 zdekodowane klatki, 585 dopasowań obudowy, 40 podglądów całej sceny, 168 wycinków przejść i 17 klatek w skali 1∶1.
+
+[OGSR-7b5d6e42-355.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49842803457/artifacts/17023551336) · [Actions #355](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49842803457) · `7b5d6e420f931e5b5ed4641cc0721fd4bb6bdb05`. Oba zadania kompilacji zakończone powodzeniem, 74/74 testów, 3/3 shadery. Zweryfikowano ZIP. Do sprawdzenia w grze na tym samym zapisie pozostają w szczególności hamowanie po obrocie, kształt obudowy podczas wejścia, widoczność podczas serii i koszt klatki. Odbicia zza kamery nadal poza zakresem.
+
 ## 16 grudnia 2026 · osobny ruch ADS i obraz PiP po obejrzeniu #349
 
 **W #349 przy obracaniu widoku obudowa pozostawała bardzo blisko środka.** Nowa próba oddziela ruch modelu i kamery od poprzedniego ADS. Obraz w szkle, znak i zasłanianie mają wspólną projekcję. Pozostawiono ruch przy biodrze i renderer PiP. [Porównanie filmu, etapy ruchu, testy i powrót do #349](09_ROMEO_ODDZIELNY_ADS.md) obejmują 998 zdekodowanych klatek filmu oraz odniesienia do wcześniejszego przeglądu 480 JPEG. Najważniejsze punkty wzorca to 33 → 44 → 53 → 72, 124–142 i 448 → 449 → 466.

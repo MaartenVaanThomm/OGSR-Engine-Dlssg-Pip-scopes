@@ -110,3 +110,11 @@ Identyfikatory są stałe. Pewność dotyczy opisu obrazu. Związek z ruchem dot
 | B10 | Faktura betonowej przeszkody, zmiany ruchomych obiektów i jasnego ognia 160–204, 220–254, 280–316, 430–446 | niezależny dla animacji sceny | wysoka, obiekty zmieniają się przy podobnej pozycji koła. Widoczny wycinek zależy od ruchu |
 
 Na 78–81 sprawdzono w skali 1∶1 prawą stronę wnętrza i zewnętrzne krawędzie dachu na tle nieba. Na 282–285 porównano ogień, słupek i łuk z zewnętrzną konstrukcją oraz rantem. Brak powtarzalnego rozdziału kanałów o takim samym przebiegu na neutralnych krawędziach. Łuk ma inną szerokość i drogę niż punkty. Próbki JPG 1, 124, 284 i 480 mają podpróbkowanie koloru 4∶2∶0. Natywny odczyt usuwa skalowanie podglądu, pozostawia wpływ YouTube, możliwego wcześniejszego skalowania, JPG i globalnych filtrów gry. Testy rozdzielające opisano w [planie](06_PLAN_WDROZENIA.md).
+
+## Uzupełnienie po nagraniu #354
+
+[Pomiar, porównanie i plan prób #355](10_PIP_PO_NAGRANIU_354.md) rozwijają A02–A05, B01, B04 oraz B07–B09. Numery poniżej dotyczą filmu z forka i zaczynają się od zera.
+
+- A02, A05, B01 · na 71–73 kontur chwilowo się rozmywa. Na 436–443 obraz gaśnie, po czym zmienia się wygląd szkła. Sprawdzić osobno przesunięcie obudowy i rozmiar widocznego otworu.
+- A03, A04, B04 · przy 685–687 wnętrze pozostaje czytelne mimo rozjaśnienia. Przez 668–880 nie odnotowano tak ciemnego środka jak na 437. To nie wyklucza cienia na obrzeżu.
+- B07–B09 · na 350, 357 i 359 widać wąskie zagięcie. Rozdzielenie kanałów na obwodzie jest życzeniem gracza dla #355. Ocena przyczyny obwódek we wzorcu Romeo pozostaje bez zmian.
