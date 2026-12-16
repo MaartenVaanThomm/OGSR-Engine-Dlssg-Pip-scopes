@@ -473,7 +473,11 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
             return;
         // Fail fast on the lod half while its reject row is still precise;
         // zeros stay legal on an active stream until the sibling fills them.
-        if (!level_meadow::validate(out.meadow, false))
+        // Interactive recovery by GPT-6.3 Astra (Codex). Grass has not
+        // been collected yet and remains independent of the LOD payload.
+        if (!level_live_bridge::checkEffect("meadow_lod", [&] {
+                return level_meadow::validate(out.meadow, false);
+            }, out.meadow.lods))
         {
             failRow("meadow_lod_invalid");
             return;

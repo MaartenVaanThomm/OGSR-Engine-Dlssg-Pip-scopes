@@ -1,4 +1,6 @@
 #pragma once
+// Interactive draw isolation by GPT-6.3 Astra (Codex). Strict diagnostics
+// below describe replay. Draw-local rejection precedes the only append.
 // N7 M4 emissive CPU producer (D). Included from R4 translation units after
 // stdafx.h / r4.h only: by r4_R_render.cpp right after the forward harvest.
 // Never include from a backend header.
@@ -95,6 +97,8 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
     // null, failed-cast and 0xFFFF ids, rejected fail-closed below.
     const uint32_t object = level_shadow_bridge::detail::shadowObjectId(item.pObject);
     auto reject = [&](const char* vsn, const char* psn, const char* reason) {
+        if (level_preview::omit(level_preview::Issue::DrawInput, "emissive", reason, vsn, psn))
+            return false;
         Msg("LEVELEMITREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
             vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", object,
             reason != nullptr ? reason : "unknown");

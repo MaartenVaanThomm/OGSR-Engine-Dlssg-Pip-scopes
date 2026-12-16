@@ -1,4 +1,6 @@
 #pragma once
+// Interactive draw isolation by GPT-6.3 Astra (Codex). Strict diagnostics
+// below describe replay. Draw-local rejection precedes the only append.
 // N7 M4 transparent CPU producer (D). Included from R4 translation units after
 // stdafx.h / r4.h only: by r4_R_render.cpp right after the emissive harvest;
 // the live bridge end-includes this header for the normal-table clear on
@@ -415,6 +417,8 @@ inline bool trySkipPda(const SPass* pass, dxRender_Visual* visual, const char* v
     }
     if (stateMissing)
         reason = Reason::kRgbBlend;
+    if (level_preview::omit(level_preview::Issue::DrawInput, list ? list : "transparent", "pda_unsupported", vsn, psn))
+        return true;
     Msg("LEVELTRANSREJECT %u %u %s %.64s %.64s %u pda_%s %s x=%08x y=%08x v=%08x w=%08x dy=%08x b=%u,%u,%u,%u,%u,%u m=%02x d=%u,%u,%u s=%u",
         dev, play, pip ? "pip" : "main", vsn != nullptr ? vsn : "null",
         psn != nullptr ? psn : "null", objectId,
@@ -552,7 +556,7 @@ inline bool considerLightmapDraw(level_transparent::Draw& draw, const R_dsgraph:
         return reject(vsn, psn, "visual_unmapped");
     const level_live_bridge::Binding& binding = found->second;
     if (binding.generation != live.generation || live.generation == 0)
-        return reject(vsn, psn, "generation_mismatch");
+        return reject(vsn, psn, "generation_mismatch", false);
     if (!binding.normal.valid)
         return reject(vsn, psn, "normal_ref_invalid");
     if (binding.type != level_wallmark::kTypeFull && binding.type != level_wallmark::kTypeProgressive)
@@ -644,7 +648,9 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
         failRow("sorted_draw_limit");
         return;
     }
-    auto reject = [&](const char* vsn, const char* psn, const char* reason) {
+    auto reject = [&](const char* vsn, const char* psn, const char* reason, bool drawLocal = true) {
+        if (drawLocal && level_preview::omit(level_preview::Issue::DrawInput, "sorted", reason, vsn, psn))
+            return false;
         Msg("LEVELTRANSREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
             vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null",
             level_shadow_bridge::detail::shadowObjectId(item.pObject),
@@ -756,6 +762,8 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
         return;
     }
     auto reject = [&](const char* vsn, const char* psn, const char* reason) {
+        if (level_preview::omit(level_preview::Issue::DrawInput, "distort", reason, vsn, psn))
+            return false;
         Msg("LEVELTRANSREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
             vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null",
             level_shadow_bridge::detail::shadowObjectId(item.pObject),

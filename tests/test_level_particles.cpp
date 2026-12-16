@@ -120,7 +120,8 @@ Stream MakeStream(const std::vector<Draw>& draws, bool active = true, uint32_t g
 // N7 interactive preview policy tests by GPT-6.3 Astra (Codex).
 TEST(LevelParticles, UnsupportedDrawPolicy) {
     using namespace level_preview;
-    for (auto issue : {Issue::Shader, Issue::Projection, Issue::RenderState, Issue::PassLayout}) {
+    for (auto issue : {Issue::Shader, Issue::Projection, Issue::RenderState, Issue::PassLayout,
+             Issue::DrawInput, Issue::OptionalStream}) {
         CHECK(canOmit(true, issue));
         CHECK(!canOmit(false, issue));
     }
@@ -130,6 +131,32 @@ TEST(LevelParticles, UnsupportedDrawPolicy) {
         const auto n = reports.sample("particle", "particle_hud_unsupported", "-", "-");
         CHECK_EQ(n, (i & (i - 1u)) == 0 ? i : 0u);
     }
+}
+
+TEST(LevelParticles, OnlySingleTextureXaddCanOmitUnboundDistortion) {
+    using level_preview::optionalParticleDistortion;
+    constexpr auto shader = "particles\\xadd";
+    constexpr auto sprite = "pfx\\pfx_anomaly_2";
+    CHECK(optionalParticleDistortion(true, shader, sprite, 1, 0, false));
+    CHECK(!optionalParticleDistortion(false, shader, sprite, 1, 0, false));
+    CHECK(!optionalParticleDistortion(true, "particles\\xdistort", sprite, 1, 0, false));
+    CHECK(!optionalParticleDistortion(true, shader, "", 1, 0, false));
+    CHECK(!optionalParticleDistortion(true, shader, "sprite,distortion", 1, 0, false));
+    CHECK(!optionalParticleDistortion(true, shader, sprite, 0, 0, false));
+    CHECK(!optionalParticleDistortion(true, shader, sprite, 2, 0, false));
+    CHECK(!optionalParticleDistortion(true, shader, sprite, 1, 1, false));
+    CHECK(!optionalParticleDistortion(true, shader, sprite, 1, 0, true));
+}
+
+TEST(LevelParticles, DistortionGapKeepsSpriteAndLaterMaskOrdinal) {
+    auto img = std::make_shared<const Image>(MakeTinyImage("particles\\gap"));
+    Stream stream = MakeStream({
+        MakeDraw(Phase::Additive, Blend::Add, 0, img, 1),
+        MakeDraw(Phase::Distortion, Blend::Alpha, 0, img, 1),
+        MakeDraw(Phase::Distortion, Blend::Alpha, 2, img, 1)});
+    CHECK(validate(stream, true));
+    stream.draws.back().image.reset();
+    CHECK(!validate(stream, true));
 }
 
 TEST(LevelParticles, ProjectionGapPreservesAdjacentWorldDraws) {
