@@ -351,7 +351,11 @@ void CHudItem::OnH_A_Independent()
     StopCurrentAnimWithoutCallback();
 }
 
-void CHudItem::on_b_hud_detach() {}
+void CHudItem::on_b_hud_detach()
+{
+    pip_motion = {};
+    pip_visual_frame = u32(-1);
+}
 
 void CHudItem::on_a_hud_attach()
 {
@@ -922,38 +926,30 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
         // glass that opens only at the very end. The aim-in still ends when the distance settles.
         const auto* pip_wpn = smart_cast<const CWeapon*>(this);
         const bool pip_aim_in = IsZoomed() && ps_r_3dss_pip && g_pip_aim_align > 1.f && pip_wpn && pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled();
-        const bool romeo = g_pip_romeo_motion && CImmersionMotion::IsEnabled() && ps_r_3dss_pip && pip_wpn &&
-                           pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled() &&
-                           (IsZoomed() || (HasPipModelBlend() && (pip_entering || pip_phase < 1.f)));
-        if (!romeo)
-            pip_visual = -1.f;
-        if (romeo)
+        const bool eligible = g_pip_romeo_motion && CImmersionMotion::IsEnabled() && ps_r_3dss_pip && pip_wpn &&
+                              pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled() && HudInertionEnabled() && HudInertionAllowed();
+        if (!eligible)
+            pip_motion = {};
+        if (eligible && (IsZoomed() || pip_motion.active) && pip_visual_frame != Device.dwFrame)
         {
-            // Bez ponownej integracji przy drugim wywolaniu HUD w tej samej klatce.
-            const bool start = !HasPipModelBlend() || pip_entering != IsZoomed();
-            if (start)
-            {
-                pip_from_pos = current_difference[0];
-                pip_from_rot = current_difference[1];
-                pip_from_size = HasPipModelBlend() ? pip_visual : 0.f;
-                pip_entering = IsZoomed();
-                pip_phase = 0.f;
-            }
-            if (pip_visual_frame != Device.dwFrame)
-            {
-                pip_visual_frame = Device.dwFrame;
-                const float replayDt = ImmersionReplay::FixedDt();
-                const float animDt = replayDt > 0.f ? replayDt : clampr(Device.fTimeDelta, 0.f, 0.05f);
-                const float rate = _valid(g_immersion_aim_mount_time) ? clampr(g_immersion_aim_mount_time, 0.3f, 3.f) : 1.f;
-                if (!Device.Paused())
-                    pip_phase = _min(1.f, pip_phase + pipdlssg::RomeoPhaseStep(pip_entering, animDt, rate));
-            }
-            const auto mix = pipdlssg::RomeoHudWeights(pip_entering, pip_phase);
-            const Fvector travel = Fvector().sub(zr_offs, pip_from_pos);
-            current_difference[0].set(pip_from_pos.x + travel.x * mix.lateral, pip_from_pos.y + travel.y * mix.vertical,
-                                      pip_from_pos.z + travel.z * mix.depth);
-            current_difference[1].lerp(pip_from_rot, zr_rot, mix.lateral);
-            pip_visual = pip_from_size + ((pip_entering ? 1.f : 0.f) - pip_from_size) * mix.size;
+            pip_visual_frame = Device.dwFrame;
+            const float replayDt = ImmersionReplay::FixedDt();
+            const float dt = replayDt > 0.f ? replayDt : clampr(Device.fTimeDelta, 0.f, 0.05f);
+            const float rate = _valid(g_immersion_aim_mount_time) ? g_immersion_aim_mount_time : 1.f;
+            pip_motion.Step(IsZoomed(), Device.Paused() ? 0.f : dt, m_fZoomRotateTime, rate, CImmersionMotion::Get().VisualInput());
+        }
+        if (HasPipModelBlend() && pip_aim_idx != hud_item_measures::m_hands_offset_type_normal)
+        {
+            // Obie strony przejscia odnosza sie do tych samych poz, takze po nawrocie.
+            const auto& offsets = hi->m_measures.m_hands_offset;
+            const auto& pos = offsets[hud_item_measures::m_hands_offset_pos];
+            const auto& rot = offsets[hud_item_measures::m_hands_offset_rot];
+            const auto normal = hud_item_measures::m_hands_offset_type_normal;
+            const auto& u = pip_motion.frame;
+            current_difference[0].set(romeoads::Mix(pos[normal].x, pos[pip_aim_idx].x, u.lateral),
+                                      romeoads::Mix(pos[normal].y, pos[pip_aim_idx].y, u.vertical),
+                                      romeoads::Mix(pos[normal].z, pos[pip_aim_idx].z, u.depth));
+            current_difference[1].lerp(rot[normal], rot[pip_aim_idx], u.lateral);
         }
         else if (pip_aim_in)
         {
@@ -1332,8 +1328,11 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
             trans.transform_dir(d1, d0);
             rest_dir.set(d1.x, d1.y, d1.z, 1.f);
         }
-        const float entry = CImmersionMotion::Get().RomeoEntry(this, PipModelBlend());
-        shader_exports.set_custom_params("s3ds_pip_romeo_entry", Fvector4{entry, 0.f, 0.f, 0.f});
+        // Jedyne dane animacji potrzebne soczewce. XY wylicza shader ze wspolrzednych szkla.
+        const auto& pose = pip_motion.frame.pose;
+        const auto& hit = pip_motion.reaction;
+        shader_exports.set_custom_params("s3ds_pip_romeo_view",
+            Fvector4{pose.z + hit.z, hit.y, pip_motion.frame.visible, HasPipModelBlend() ? 1.f : 0.f});
         shader_exports.set_custom_params("s3ds_pip_rest", rest);
         shader_exports.set_custom_params("s3ds_pip_rest_dir", rest_dir);
     }

@@ -45,7 +45,6 @@ float g_immersion_ads_breath{1.f};
 int g_pip_kick_axes{1};
 float g_immersion_aim_mount_time{1.f};
 int g_pip_aim_path_log{0};
-extern int ps_r_3dss_pip;
 int g_pip_romeo_motion{1};
 int g_pip_romeo_glass{1};
 int g_pip_romeo_field{1};
@@ -161,6 +160,7 @@ int CImmersionMotion::SlotForItem(const CHudItem* item) const
 void CImmersionMotion::Reset()
 {
     m_initialized = false;
+    m_visual_input = {};
     // R7: the hook-time anchor is intentionally left alone -- the next hook call measures the real
     // gap since the last one and re-inits on a true discontinuity (> 0.25 s).
     m_last_actor_ptr = nullptr;
@@ -361,6 +361,8 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
         // 4. Landing & crouch transition detection (smooth velocity impulses, zero hard snaps)
         auto* mv = actor->character_physics_support() ? actor->character_physics_support()->movement() : nullptr;
         const bool in_air = mv ? (mv->Environment() == CPHMovementControl::peInAir) : ((mstate & (mcFall | mcJump)) != 0);
+        // Tylko probka ruchu. Romeo nie korzysta ze sprezyn i mnoznikow poprzedniego ADS.
+        m_visual_input = {raw_yaw_vel, raw_pitch_vel, in_air ? 0.f : local_vel.x, in_air ? 0.f : local_vel.z};
         const bool on_ladder = mv && (mv->Environment() == CPHMovementControl::peAtWall);
         const bool is_landing = (mstate & (mcLanding | mcLanding2)) != 0;
         const bool is_crouch = (mstate & mcCrouch) != 0;
@@ -490,6 +492,17 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
     // Fade residual spring motion too, so fully aimed PiP has a stationary camera.
     const auto* active_wpn = smart_cast<const CWeapon*>(actor->inventory().ActiveItem());
     const bool pip = active_wpn && active_wpn->IsScopeAttached() && active_wpn->Is3dssEnabled();
+    if (pip && active_wpn->HasPipModelBlend())
+    {
+        const auto& c = active_wpn->PipMotion().frame.camera;
+        const float scale = ReadImmersionFloat(g_immersion_cam_scale, 1.f, 0.f, 2.5f);
+        dangle.x += c.pitch * scale;
+        dangle.y += c.yaw * scale;
+        dangle.z += c.roll * scale;
+        ImmersionReplay::LogOutput(Channel::CamPitch, c.pitch, c.pitch * scale);
+        ImmersionReplay::LogOutput(Channel::CamRoll, c.roll, c.roll * scale);
+        return;
+    }
     const float keep = pip ? 0.f : ReadImmersionFloat(g_immersion_ads_keep, 0.f, 0.f, 0.35f);
     const float apply_mult = (1.f - SmoothStep01(0.f, 0.85f, m_ads_blend) * (1.f - keep)) *
         (ReadImmersionFloat(g_immersion_cam_scale, 1.0f, 0.f, 2.5f) > 0.f ? 1.f : 0.f);
@@ -558,12 +571,51 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     const float cdt = fixedDt > 0.f ? fixedDt : clampr(Device.fTimeDelta, 0.0005f, 0.05f);
     const bool recordWeapon = ImmersionReplay::Recording() && actor->inventory().ActiveItem() == &item->item();
 
+    // Osobna sciezka PiP. Nie wchodzimy w stare mount, settle, spring, breath ani kick.
+    if (item->HasPipModelBlend())
+    {
+        const auto& state = item->PipMotion();
+        const auto& pose = state.frame.pose;
+        const auto& pulse = state.reaction;
+        const float k = ReadImmersionFloat(g_immersion_wpn_scale, 1.f, 0.f, 2.5f) * m_ui_blend;
+        const float x = (pose.x + pulse.x) * k;
+        const float y = (pose.y + pulse.y) * k;
+        const float zShift = (pose.z + pulse.z) * k;
+        const float yaw = (pose.yaw + pulse.yaw) * k;
+        const float pitch = (pose.pitch + pulse.pitch) * k;
+        const float roll = (pose.roll + pulse.roll) * k;
+        Fmatrix basis, invBasis, offset, placed;
+        basis.identity();
+        basis.i.set(Device.vCameraRight);
+        basis.j.set(Device.vCameraTop);
+        basis.k.set(Device.vCameraDirection);
+        invBasis.invert(basis);
+        offset.setHPB(yaw, pitch, roll);
+        offset.translate_over(Fvector{x,y,zShift});
+        placed.mul_43(basis, offset);
+        S.sway_world.mul_43(placed, invBasis);
+        S.sway_valid = true;
+        trans.mulA_43(S.sway_world);
+        // Przy powrocie do biodra nie odtwarzaj zamrozonego stanu sprzed wejscia.
+        S.last_item_id = u16(-1);
+        if (recordWeapon && S.last_frame != Device.dwFrame)
+        {
+            ImmersionReplay::BeginWeaponSample(cdt, state.frame.size);
+            ImmersionReplay::LogOutput(Channel::WpnX, x, x);
+            ImmersionReplay::LogOutput(Channel::WpnY, y, y);
+            ImmersionReplay::LogOutput(Channel::WpnZ, zShift, zShift);
+            ImmersionReplay::LogOutput(Channel::WpnYaw, yaw, yaw);
+            ImmersionReplay::LogOutput(Channel::WpnPitch, pitch, pitch);
+            ImmersionReplay::LogOutput(Channel::WpnRoll, roll, roll);
+        }
+        S.last_frame = Device.dwFrame;
+        return;
+    }
+
     // Detect the zoom factor (follow the same interpolated factor as the HUD for continuous transitions).
     float zoom_f = actor->IsZoomAimingMode() ? 1.f : 0.f;
-    const auto* zoom_wpn = smart_cast<const CWeapon*>(item);
-    if (zoom_wpn)
-        zoom_f = zoom_wpn->GetZRotatingFactor();
-    const bool romeo = g_pip_romeo_motion && ps_r_3dss_pip && zoom_wpn && zoom_wpn->IsScopeAttached() && zoom_wpn->Is3dssEnabled();
+    if (const auto* wpn = smart_cast<const CWeapon*>(item))
+        zoom_f = wpn->GetZRotatingFactor();
     const float z = SmoothStep01(0.0f, 0.85f, zoom_f);
     const float ads_sc = g_immersion_ads_wpn ? ReadImmersionFloat(g_immersion_ads_wpn_scale, 0.75f, 0.f, 2.0f) : 0.f;
 
@@ -673,16 +725,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         // Aim-in approach error: when aiming starts the weapon is given an offset from its aim pose from the motion
         // of the last ~0.5 s (pipdlssg::AimApproachError) and settles from it on its own spring; it shows as the
         // weapon comes up (scaled by z below), so the image enters the eyepiece from where the motion put it.
+        const auto* zoom_wpn = smart_cast<const CWeapon*>(item);
         const bool zoomed = zoom_wpn && zoom_wpn->IsZoomed();
-        if (romeo)
-        {
-            const float scale = ReadImmersionFloat(g_immersion_aim_mount, 1.f, 0.f, 3.f);
-            const float duration = ReadImmersionFloat(g_immersion_aim_mount_time, 1.f, 0.3f, 3.f);
-            S.romeo.Step(zoomed, cdt, scale, duration);
-        }
-        else
-            S.romeo = {};
-
         if (zoomed && !S.was_zoomed)
         {
             ++S.aim_count;
@@ -728,7 +772,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         // The mount: full at the click, then one smooth move back to the eye (pipdlssg::AimMountDecay); shown with
         // the aim factor (z below), so the forward part rises with the move from the hip. Leaving the aim drops it.
         S.mount_t += cdt;
-        S.mount_k = zoomed && !romeo ? pipdlssg::AimMountDecay(S.mount_t / _max(S.mount_time, 0.05f)) : 0.f;
+        S.mount_k = zoomed ? pipdlssg::AimMountDecay(S.mount_t / _max(S.mount_time, 0.05f)) : 0.f;
 
         // Aiming on the arms (ADS only, x zm): the support hand pushes the front the way the weapon swings and a pitch
         // slides the stock along the shoulder (forward/back from the sway angles the springs hold now), and breathing.
@@ -822,16 +866,10 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     // Clamped sway plus the aim-in approach error and mount (outside the clamps, shown as the weapon comes up: z)
     const float out_yaw = clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw) + S.settle_yaw.x * z;
     const float out_pitch = clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch) + S.settle_pitch.x * z;
-    // Krotki slad obrotu pozostaje przy zmianie kierunku, a w spoczynku wygasa razem ze sprezynami.
-    const auto& arc = S.romeo.pose;
-    const float follow = romeo ? zm * ads_sc : 0.f;
-    // Szybszy przyrost przy spokojnym obrocie i nasycenie na duzych zmianach kierunku.
-    const float driftX = -0.0065f * follow * std::tanh(30.f * S.yaw.x);
-    const float driftY = 0.0055f * follow * std::tanh(28.f * S.pitch.x);
-    const float out_roll = clampr(S.roll.x * mult_roll, -lim_roll, lim_roll) + arc.roll;
-    const float out_x = clampr(S.x.x * mult_xy, -lim_x, lim_x) + (S.settle_x.x + S.mount_side * S.mount_k) * z + arc.x + driftX;
-    const float out_y = clampr(S.y.x * mult_xy, -lim_y_dn, lim_y_up) + S.settle_y.x * z + arc.y + driftY;
-    const float out_z = clampr(S.z.x * mult_z, -lim_z_dn, lim_z_up) + (S.settle_z.x + S.mount_push * S.mount_k) * z + arc.z;
+    const float out_roll = clampr(S.roll.x * mult_roll, -lim_roll, lim_roll);
+    const float out_x = clampr(S.x.x * mult_xy, -lim_x, lim_x) + (S.settle_x.x + S.mount_side * S.mount_k) * z;
+    const float out_y = clampr(S.y.x * mult_xy, -lim_y_dn, lim_y_up) + S.settle_y.x * z;
+    const float out_z = clampr(S.z.x * mult_z, -lim_z_dn, lim_z_up) + (S.settle_z.x + S.mount_push * S.mount_k) * z;
 
     if (recordWeapon)
     {
@@ -1025,6 +1063,11 @@ void CImmersionMotion::OnShotKick(const CHudItem* item, float amp)
     if (slot < 0 || !(amp > 0.f))
         return;
     SWeaponSlot& S = m_wpn[slot];
+    if (item && item->HasPipModelBlend())
+    {
+        item->PipVisualPulse(amp);
+        return;
+    }
     // Every shot differs (pipdlssg::ShotKickPeaks: muzzle 1.5 deg up +-30%, sideways, roll about the bore, push
     // towards the eye), more spread on the move, less crouched; the variation comes from the shot count, so
     // replays repeat it. It adds onto whatever the weapon is already doing.
@@ -1047,16 +1090,6 @@ void CImmersionMotion::ClearWeapon(const CHudItem* item)
     const int slot = SlotForItem(item);
     if (slot >= 0)
         m_wpn[slot].sway_valid = false;
-}
-
-float CImmersionMotion::RomeoEntry(const CHudItem* item, float zoom) const
-{
-    if (!IsEnabled() || !g_pip_romeo_motion || !g_pip_romeo_field || !ps_r_3dss_pip)
-        return 0.f;
-    const int slot = SlotForItem(item);
-    if (slot < 0 || !m_wpn[slot].sway_valid || m_wpn[slot].last_frame != Device.dwFrame)
-        return 0.f;
-    return pipdlssg::RomeoEntryBlend(m_wpn[slot].romeo, zoom);
 }
 
 bool CImmersionMotion::GetSwayWorld(const CHudItem* item, Fmatrix& out) const

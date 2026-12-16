@@ -4,6 +4,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #pragma once
+#include "../Include/romeo_ads.h"
 
 class CSE_Abstract;
 class CPhysicItem;
@@ -142,8 +143,10 @@ public:
     virtual void PlayAnimIdle();
     bool TryPlayAnimIdle();
     virtual bool IsZoomed() const { return false; }
-    float PipModelBlend() const { return pip_visual < 0.f ? m_fZoomRotationFactor : pip_visual; }
-    bool HasPipModelBlend() const { return pip_visual >= 0.f; }
+    bool HasPipModelBlend() const { return pip_motion.ModelActive(); }
+    float PipModelBlend() const { return HasPipModelBlend() ? pip_motion.frame.size : m_fZoomRotationFactor; }
+    const romeoads::Controller& PipMotion() const { return pip_motion; }
+    void PipVisualPulse(float strength) const { pip_motion.Pulse(strength); }
     // virtual void	PlayAnimBore		();
     virtual void PlayAnimIdleMoving();
     virtual void PlayAnimIdleMovingSlow();
@@ -317,10 +320,8 @@ private:
     Fvector m_strafe_offset[3][2]{}, m_lookout_offset[3][2]{}, m_jump_offset[3][2]{}, m_fall_offset[2][2]{}, m_landing_offset[2][2]{}, m_move_offset[3]{}, m_walk_offset[3]{};
     Fvector current_difference[2]{}, current_strafe[2]{}, current_lookout[2]{}, current_jump[2]{}, current_move[2]{}, current_walk[2]{};
     Fmatrix pip_ideal_trans{}; // HUD transform with the aim offsets at their target (UpdateHudAdditional; PiP exit pupil)
-    Fvector pip_from_pos{}, pip_from_rot{};
-    float pip_visual{-1.f}, pip_from_size{}, pip_phase{};
+    mutable romeoads::Controller pip_motion{};
     u32 pip_visual_frame{u32(-1)};
-    bool pip_entering{};
     u8 pip_aim_idx{0}; // hud offset type of the last aim (0 = never aimed), for pip_ideal_trans
     // g_pip_aim_path_log: time since the aim click [s] (< 0: not logging) and the zoom state of the last frame
     float pip_path_t{-1.f};

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Include/pip_dlssg_math.h"
+#include "../Include/romeo_ads.h"
 
 class CActor;
 class CCameraBase;
@@ -118,7 +118,7 @@ public:
     // setup_firedeps recovers the clean item transform as sway_world^-1 * swayed).
     // Returns false when the slot has no valid sway (including ADS with weapon sway disabled or zero user scale).
     bool GetSwayWorld(const CHudItem* item, Fmatrix& out) const;
-    float RomeoEntry(const CHudItem* item, float zoom) const;
+    const romeoads::Input& VisualInput() const { return m_visual_input; }
 
 private:
     CImmersionMotion() = default;
@@ -164,7 +164,6 @@ private:
         bool was_zoomed{false};
         // Aim-in mount (pipdlssg::AimMountProfile): forward push and side offset at the click, brought back to the
         // eye over mount_time by pipdlssg::AimMountDecay
-        pipdlssg::RomeoTransition romeo{};
         float mount_push{0.f};
         float mount_side{0.f};
         float mount_time{0.5f};
@@ -188,7 +187,6 @@ private:
             settle_z.Reset();
             settle_yaw.Reset();
             settle_pitch.Reset();
-            romeo = {};
             mount_push = mount_side = mount_t = mount_k = 0.f;
             was_zoomed = false;
             z_mult = 0.f;
@@ -219,6 +217,7 @@ private:
     bool m_landing_armed{false}; // S3: single landing edge, disarmed on first trigger
 
     // Low-pass filtered kinematic inputs (removes micro-jitter for DLSS-G Optical Flow)
+    romeoads::Input m_visual_input{};
     float m_yaw_vel_ema{0.f};
     float m_breath_phase{0.f}; // [Dec 2026] breathing cycle while aiming [cycles]
     float m_pitch_vel_ema{0.f};
