@@ -877,7 +877,7 @@ float4 main(vf I) : SV_Target
 
     float lum = current_lum();
 
-    // Sight reticle: in True PiP mode, lock reticle rigidly to the optical tube (no drift on turn, no fisheye, no liquid-glass warp)
+    // Projekcja znaku i sceny PiP pozostaje wspolna. Zalamujemy tylko obraz na brzegu.
     float2 reticle_lens_tc;
     float2 reticle_tc;
     if (s3ds_pip_params.y > 0.5)
@@ -1018,7 +1018,7 @@ float4 main(vf I) : SV_Target
 
     // Back image
     float2 screen_tc = I.hpos.xy * screen_res.zw;
-    float zoom = lerp(1, IMAGE_SIZE, m_hud_params.x);
+    float zoom = lerp(1, IMAGE_SIZE, ownField ? rv.opening : m_hud_params.x);
     float shift = lerp(0, IMAGE_PROJECT, m_hud_params.x);
     if (s3ds_pip_params.y > 1.5)
     {
@@ -1073,7 +1073,7 @@ float4 main(vf I) : SV_Target
     }
     else
     {
-        bool blur = SETTING(SETTINGS, ST_NVG_BLUR) /*&& floor(shader_param_8.x) != 0*/ || m_hud_params.x == 0;
+        bool blur = SETTING(SETTINGS, ST_NVG_BLUR) /*&& floor(shader_param_8.x) != 0*/ || (m_hud_params.x == 0 && (!ownField || rv.opening <= 0.0));
 
         [branch] if (romeo_glass_on() && abs(lg_det) > 1e-14 && !blur)
         {
