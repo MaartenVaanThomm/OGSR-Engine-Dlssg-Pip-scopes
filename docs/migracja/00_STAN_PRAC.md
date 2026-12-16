@@ -1,5 +1,11 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 16 grudnia 2026 · druga próba po obejrzeniu filmu z #344
+
+**Największa rozbieżność to tor wejścia i długie zasłonięcie sceny.** W #344 obudowa przesuwa się szybko z prawej strony. W Romeo na 33–53 przez dużą część ruchu wznosi się po lewej. W pozycji spoczynkowej modele już różnią się położeniem. [Porównanie, czasy i plan sprawdzenia](08_POROWNANIE_NAGRANIA.md) obejmują też ruch w ADS i wyjście.
+
+[OGSR-36230fd0-349.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49788645204/artifacts/16994189892) · [Actions #349](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49788645204) · `36230fd0949b8b0400a7340cc82cd20dbbb2232e`. Obie kompilacje udane, 67/67 testów, 3/3 shadery, zweryfikowano ZIP. Do sprawdzenia w grze na osobnym stanowisku pozostają ruch, widoczność i wydajność. Nie ma jeszcze nagrania z #349.
+
 ## 16 grudnia 2026 · pierwsza wersja testowa
 
 **Gotowy jest [ZIP do próby PiP](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49777157898/artifacts/16990155544).** Ruch modelu, przejście obrazu i rozciągnięcie światła na obwodzie można porównywać osobno. Sprawdź najpierw 33–53 i 72–91, następnie 124–142, 282–285, 311–316 i 448–480. Odbicia zza postaci zostały odłożone zgodnie z podziałem prac.
