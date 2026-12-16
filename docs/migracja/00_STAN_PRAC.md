@@ -1,5 +1,11 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 16 grudnia 2026 · #359 obrót wokół barku w PiP
+
+**W #357 sam obrót widoku znikał przy przeliczaniu obu dłoni na układ oka.** Aktywna ścieżka PiP omijała też starszy zawias. W #359 zmiana kierunku widoku obraca model wokół punktu na szkielecie ramienia HUD lub punktu zastępczego. W Romeo warto porównać 230 → 255 → 290. W tym czasie górna krawędź obudowy przesuwa się w prawo i wraca, gdy tło nadal idzie w lewo. [Pomiary, przyczyna w kodzie i próba kontrolna](12_SEPARACJA_HUD.md) obejmują 176 klatek odniesienia, 5 podglądów i 10 automatycznych pomiarów w oryginalnej skali. Brak filmu #357 i uruchomienia #359 w grze.
+
+[OGSR-2de2525f-359.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49878013921/artifacts/17036264497) · [Actions #359](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49878013921) · `2de2525f5ecba3a2f96b77e12df6fd6ea7fed477`. Oba zadania x64 zakończyły się powodzeniem. Przeszło 89/89 testów oraz kompilacja 3/3 shaderów. Pobrano i sprawdzono ZIP, względem #357 zmienił się tylko `bin_x64/xrEngine.exe`.
+
 ## 16 grudnia 2026 · #357 prowadzenie na animowanych dłoniach
 
 **W #355 droga obliczeń dla PiP kończyła się przed odczytem nadgarstków.** W #357 obroty i kroki boczne wywołują osobne reakcje wzorowane na publicznym X-Ray Monolith. Dodatkowa warstwa OGSR uwzględnia położenia dłoni po animacji i masę modelu. Ręce i przedmiot poruszają się razem. Kod soczewki i ruch przy biodrze pozostały bez zmian. [Źródła, ograniczenia i procedura sprawdzenia](11_RUCH_RAK_ADS.md) obejmują porównanie nawrotu oraz zatrzymania z klatkami 95–124, 160–204, 230–300 i 419–448 Romeo. W grze trzeba jeszcze potwierdzić odczyt obu dłoni i ocenić prowadzenie. Brak nowego filmu #355.

@@ -360,3 +360,9 @@ Od #355 `s3ds_pip_romeo_view.y` zawiera znormalizowane zasłonięcie po zdarzeni
 Dla aktywnego trybu Romeo PiP ścieżka #357 zastępuje prowadzenie z #355. `CImmersionMotion::UpdateWeapon` składa przejście i zdarzenia z `romeo_ads.h` z reakcją na obrót i ruch boczny z `romeo_guidance.h`. Po wyliczeniu kości i nałożeniu warstw animacji, przed aktualizacją przyczepionego modelu, `player_hud::apply_pip_hands` odczytuje podpory i wywołuje `CImmersionMotion::SolvePipHands` z mechaniką z `romeo_hands.h`. Wykonywać tylko w końcowym przebiegu. Zachować wspólną sztywną transformację dłoni i przedmiotu. Unikać ponownego pobudzania podpór bezpośrednio obrotem widoku. Wspólny szkielet, oddzielne dłonie i brak drugiej podpory wymagają osobnych prób.
 
 [Dowody i testy #357](migracja/11_RUCH_RAK_ADS.md) obejmują pochodzenie ustawień, ograniczenia modelu, dziennik `[romeo_hands]` i scenariusz `romeo_pip_hands.imr`.
+
+### 16 grudnia 2026 · #359 zawias w trybie Romeo PiP
+
+Wcześniejszy opis zawiasu `g_immersion_aim_pivot` dotyczy starszej ścieżki. Aktywne HasPipModelBlend kończy UpdateWeapon przed tym fragmentem. Od #359 w SolvePipHands poprzedni kierunek widoku jest rzutowany na osie aktualnego HUD. Shoulder::Step integruje obrót bazy raz na klatkę. Rig nadal dostaje tylko lokalny ruch podpór i zdarzenia. ArmPose składa ruch dłoni i obrót wokół barku w tej kolejności. Tę samą transformację trzeba uwzględnić przy aktualizacji obu rąk, macierzy przedmiotu i znacznika ruchu. Bez animacji nadgarstków sam obrót widoku nadal ma zmieniać orientację przedmiotu względem oka. Po zatrzymaniu jego wkład wygasa.
+
+[Opis z testami i ograniczeniami](migracja/12_SEPARACJA_HUD.md) obejmuje punkt zastępczy, kontrolę osi po przyczepieniu i scenariusz `romeo_pip_joint.imr`. Zachowano działanie przy biodrze i obsługę PiP. Nie podłączano modelu HUD do szkieletu trzecioosobowego.
