@@ -2,6 +2,7 @@
 
 #include "../Include/romeo_ads.h"
 #include "../Include/romeo_hands.h"
+#include "../Include/romeo_guidance.h"
 
 class CActor;
 class CCameraBase;
@@ -103,7 +104,7 @@ public:
     // once per frame) and applies the sway to `trans`, so the model, particles, sounds, laser origin and
     // detector UI stay visually coherent. B1: the ballistic ray is kept clean separately -- setup_firedeps
     // recovers the pre-sway item transform as sway_world^-1 * swayed and stores it as vShotPoint/vShotFD.
-    void UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans);
+    void UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, float hudRoll = 0.f);
 
     // Marks the slot holding `item` sway-free for this frame (per-item opt-outs: allow_inertion /
     // zoom_inertion_allow, CPda / CMissile -- S8). Springs are kept, so re-allowing is snap-free.
@@ -219,16 +220,26 @@ private:
     float m_peak_air_down_speed{0.f};
     bool m_landing_armed{false}; // S3: single landing edge, disarmed on first trigger
 
-    // Low-pass filtered kinematic inputs (removes micro-jitter for DLSS-G Optical Flow)
+    struct GuideState
+    {
+        romeohands::Guidance response{};
+        float yaw{}, pitch{};
+        u16 id{u16(-1)};
+        u32 frame{u32(-1)};
+        Fvector shift{0.f,0.f,0.f};
+        float heading{}, bank{};
+    } m_guide;
+
     struct HandState
     {
         romeohands::Rig rig{};
-        romeohands::Vec centre{};
+        romeohands::Vec centre{}, bar{};
         Fvector direction{0.f,0.f,1.f};
         u32 frame{u32(-1)};
         u16 id{u16(-1)};
         bool paired{};
     } m_hands;
+    // Low-pass filtered kinematic inputs (removes micro-jitter for DLSS-G Optical Flow)
     float m_yaw_vel_ema{0.f};
     float m_breath_phase{0.f}; // [Dec 2026] breathing cycle while aiming [cycles]
     float m_pitch_vel_ema{0.f};

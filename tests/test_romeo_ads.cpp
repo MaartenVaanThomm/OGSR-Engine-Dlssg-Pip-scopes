@@ -2,6 +2,7 @@
 #include "../ogsr_engine/Include/romeo_ads.h"
 
 #include "../ogsr_engine/Include/romeo_hands.h"
+#include "../ogsr_engine/Include/romeo_guidance.h"
 
 using namespace romeoads;
 using namespace romeohands;
@@ -192,13 +193,13 @@ namespace
 {
 const Grip testGrip{{.055f,-.09f,.23f},{-.055f,-.04f,.52f},true};
 
-Rig turnRig(int fps, float mass, float seconds, const Grip& grip = testGrip)
+Rig wristRig(int fps, float mass, float seconds, const Grip& grip = testGrip)
 {
     Drive d{};
     d.mass = mass;
     d.nativeWalk = true;
     const float dt = 1.f/static_cast<float>(fps);
-    d.cameraDelta = {.22f*dt,-.60f*dt,0.f};
+    d.supportTurn = {.22f*dt,-.60f*dt,0.f};
     Rig rig{};
     const int count = static_cast<int>(seconds*static_cast<float>(fps)+.5f);
     for (int n=0; n<count; ++n)
@@ -209,7 +210,7 @@ Rig turnRig(int fps, float mass, float seconds, const Grip& grip = testGrip)
 
 TEST(Romeo, HandsKeepGripAndPivot)
 {
-    const Rig rig = turnRig(120,3.5f,.05f);
+    const Rig rig = wristRig(120,3.5f,.05f);
     const Pose p = rig.Result(testGrip,1.f);
     const Vec r = p.Place(testGrip.right), l = p.Place(testGrip.left);
     CHECK_NEAR((r-l).Size(), (testGrip.right-testGrip.left).Size(), 1e-6f);
@@ -220,18 +221,18 @@ TEST(Romeo, HandsKeepGripAndPivot)
 
 TEST(Romeo, HandsRespondToMassAndSupport)
 {
-    const Rig light = turnRig(120,2.f,.05f);
-    const Rig heavy = turnRig(120,6.f,.05f);
+    const Rig light = wristRig(120,2.f,.05f);
+    const Rig heavy = wristRig(120,6.f,.05f);
     CHECK(heavy.rotation.Size() > light.rotation.Size());
-    const Rig normal = turnRig(120,3.5f,.05f);
-    const Rig single = turnRig(120,3.5f,.05f,Grip{testGrip.right,{},false});
+    const Rig normal = wristRig(120,3.5f,.05f);
+    const Rig single = wristRig(120,3.5f,.05f,Grip{testGrip.right,{},false});
     CHECK((normal.rotation-single.rotation).Size() > .0001f);
     CHECK(single.pos.Size() < .0241f);
 }
 
 TEST(Romeo, HandsSettleAfterTurn)
 {
-    Rig rig = turnRig(120,3.5f,.1f);
+    Rig rig = wristRig(120,3.5f,.1f);
     Drive stop{};
     stop.nativeWalk = true;
     for (int j=0; j<48; ++j)
@@ -242,10 +243,10 @@ TEST(Romeo, HandsSettleAfterTurn)
 
 TEST(Romeo, HandsFrameRateAndPause)
 {
-    const Rig ref = turnRig(120,3.5f,.5f);
+    const Rig ref = wristRig(120,3.5f,.5f);
     for (int fps : {30,60,120,144})
     {
-        Rig rig = turnRig(fps,3.5f,.5f);
+        Rig rig = wristRig(fps,3.5f,.5f);
         CHECK((rig.rotation-ref.rotation).Size() < .0001f);
         CHECK((rig.pos-ref.pos).Size() < .0001f);
         const Vec hold = rig.rotation;
@@ -288,10 +289,70 @@ TEST(Romeo, HandsBoundedDuringReversals)
     d.mass = 1.5f;
     for (int j=0; j<500; ++j)
     {
-        d.cameraDelta = {0.f, j%2 ? .18f : -.18f,0.f};
+        d.supportTurn = {0.f, j%2 ? .18f : -.18f,0.f};
         d.strafe = j%2 ? -2.f : 2.f;
         rig.Step(.05f,testGrip,d);
         CHECK(rig.rotation.Size() <= .0721f);
         CHECK(rig.pos.Size() <= .0241f);
+    }
+}
+
+TEST(Romeo, MonolithGuidanceSignedTravel)
+{
+    Guidance g;
+    g.Step(.02f,1.f,1.f,0);
+    CHECK_NEAR(g.X(),.00027f,1e-7f);
+    CHECK_NEAR(g.Y(),-.00018f,1e-7f);
+    CHECK_NEAR(g.Bank(),0.f,1e-7f);
+    g.Step(.02f,-1.f,-1.f,0);
+    CHECK_NEAR(g.X(),-.000297f,1e-7f);
+    CHECK_NEAR(g.Y(),.000099f,1e-7f);
+}
+
+TEST(Romeo, MonolithGuidanceNonlinearNeutral)
+{
+    Guidance g;
+    g.Step(.02f,1.f,0.f,0);
+    g.Step(.02f,0.f,0.f,0);
+    CHECK_NEAR(g.horizontal,.0162f-.3162f*.0075f,1e-6f);
+    for (int n=0; n<50; ++n)
+        g.Step(.02f,0.f,0.f,0);
+    CHECK_NEAR(g.X(),0.f,1e-7f);
+}
+
+TEST(Romeo, MonolithStrafeSeparateFromPan)
+{
+    Guidance g;
+    g.Step(.035f,0.f,0.f,1);
+    CHECK_NEAR(g.Bank(),.1f,1e-6f);
+    g.Step(.035f,0.f,0.f,-1);
+    CHECK_NEAR(g.Bank(),-.2f,1e-6f);
+    g.Step(.035f,0.f,0.f,0);
+    CHECK_NEAR(g.Bank(),-.15f,1e-6f);
+    g.Step(.035f,8.f,0.f,0);
+    CHECK_NEAR(g.panSide,-.21f,1e-6f);
+    g.Step(.035f,1.f,0.f,0);
+    CHECK_NEAR(g.panSide,-.23625f,1e-6f);
+    CHECK_NEAR(g.Y(),0.f,1e-7f);
+}
+
+TEST(Romeo, MonolithGuidanceNoPermanentOffset)
+{
+    for (int fps : {30,60,120,144})
+    {
+        Guidance g;
+        const float dt = 1.f/static_cast<float>(fps);
+        for (int n=0; n<fps; ++n)
+        {
+            g.Step(dt,11.f,6.f,-1);
+            CHECK(std::fabs(g.X()) <= .015f);
+            CHECK(std::fabs(g.Y()) <= .010f);
+            CHECK(std::fabs(g.Bank()) <= 1.f);
+        }
+        for (int n=0; n<fps*2; ++n)
+            g.Step(dt,0.f,0.f,0);
+        CHECK_NEAR(g.X(),0.f,1e-7f);
+        CHECK_NEAR(g.Y(),0.f,1e-7f);
+        CHECK_NEAR(g.Bank(),0.f,1e-7f);
     }
 }

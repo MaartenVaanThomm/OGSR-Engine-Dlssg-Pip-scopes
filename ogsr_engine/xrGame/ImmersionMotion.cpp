@@ -161,6 +161,7 @@ void CImmersionMotion::Reset()
 {
     m_initialized = false;
     m_hands = HandState{};
+    m_guide = GuideState{};
     // R7: the hook-time anchor is intentionally left alone -- the next hook call measures the real
     // gap since the last one and re-inits on a true discontinuity (> 0.25 s).
     m_last_actor_ptr = nullptr;
@@ -533,7 +534,7 @@ void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, flo
     }
 }
 
-void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans)
+void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, float hudRoll)
 {
     const int slot = SlotForItem(item);
     if (slot < 0)
@@ -570,8 +571,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     const float cdt = fixedDt > 0.f ? fixedDt : clampr(Device.fTimeDelta, 0.0005f, 0.05f);
     const bool recordWeapon = ImmersionReplay::Recording() && actor->inventory().ActiveItem() == &item->item();
 
-    // Wczesny przebieg zostawia tylko gest przejscia. Wlasciwa dynamika powstaje
-    // po obliczeniu szkieletu i warstw ruchu w player_hud::update.
+    // Jak w Monolith: poza i reakcja na obrot przed warstwami animacji.
+    // Pozniejszy przebieg odczytuje juz aktualne nadgarstki.
     if (item->HasPipModelBlend())
     {
         const auto& pose = item->PipMotion().frame.pose;
@@ -588,12 +589,62 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         S.sway_world.mul_43(placed, invBasis);
         S.sway_valid = true;
         trans.mulA_43(S.sway_world);
+
+        if (slot == 0)
+        {
+            auto& guide = m_guide;
+            const auto* camera = actor->cam_FirstEye();
+            const u16 id = item->object().ID();
+            if (guide.id != id || Device.dwFrame-guide.frame > 1u)
+            {
+                guide = GuideState{};
+                guide.id = id;
+                guide.yaw = camera->yaw;
+                guide.pitch = camera->pitch;
+            }
+            if (guide.frame != Device.dwFrame)
+            {
+                const float dt = fixedDt > 0.f ? fixedDt : clampr(Device.fTimeDelta,0.f,.05f);
+                const float invTime = dt > 1e-6f ? 1.f/dt : 0.f;
+                const float y = angle_difference_signed(guide.yaw,camera->yaw)*invTime;
+                const float p = angle_difference_signed(guide.pitch,camera->pitch)*invTime;
+                const u32 move = actor->MovingState();
+                const int side = (move & mcLStrafe) ? -1 : ((move & mcRStrafe) ? 1 : 0);
+                guide.response.Step(dt,y,p,side);
+                guide.yaw = camera->yaw;
+                guide.pitch = camera->pitch;
+                guide.frame = Device.dwFrame;
+            }
+
+            const float amount = item->PipModelBlend()*k;
+            const float bank = guide.response.Bank()*amount;
+            guide.heading = deg2rad(.5f)*bank;
+            guide.bank = -deg2rad(1.75f)*bank;
+            Fmatrix sidePose, twist, unroll, moved, oldInverse, guideDelta;
+            sidePose.rotateY(guide.heading);
+            twist.rotateZ(guide.bank);
+            sidePose.mulA_43(twist);
+            sidePose.translate_over(Fvector{0.f,.0023f*bank,0.f});
+            unroll.rotateZ(-hudRoll);
+            Fvector shift;
+            unroll.transform_dir(shift,Fvector{guide.response.X()*amount,guide.response.Y()*amount,0.f});
+            sidePose.transform_tiny(guide.shift,shift);
+            sidePose.translate_over(guide.shift);
+            oldInverse.invert(trans);
+            moved.mul_43(trans,sidePose);
+            guideDelta.mul_43(moved,oldInverse);
+            S.sway_world.mulA_43(guideDelta);
+            trans.set(moved);
+        }
         S.last_item_id = u16(-1);
         S.last_frame = Device.dwFrame;
         return;
     }
     if (slot == 0)
+    {
         m_hands = HandState{};
+        m_guide = GuideState{};
+    }
 
     // Detect the zoom factor (follow the same interpolated factor as the HUD for continuous transitions).
     float zoom_f = actor->IsZoomAimingMode() ? 1.f : 0.f;
@@ -1077,14 +1128,20 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& view, const 
             h = HandState{};
         else
         {
-            // Lokalny przyrost widoku z macierzy HUD, bez filtrowania wejscia gracza.
-            drive.cameraDelta = {-view.j.dotproduct(h.direction), view.i.dotproduct(h.direction), 0.f};
-            // Reakcja na ruch samych nadgarstkow dopiero po dojsciu do pozy ADS.
+            // Bez drugiej reakcji od kamery. Tylko rzeczywisty ruch punktow podparcia w bazie HUD.
             if (state.aiming && state.elapsed >= state.duration)
+            {
                 drive.supportDelta = grip.Centre()-h.centre;
+                if (grip.paired)
+                {
+                    const Vec bar = grip.left-grip.right;
+                    drive.supportTurn = h.bar.Cross(bar)*(1.f/(h.bar.Size()*bar.Size()));
+                }
+            }
         }
         h.direction.set(view.k);
         h.centre = grip.Centre();
+        h.bar = grip.left-grip.right;
         h.id = id;
         h.paired = grip.paired;
         h.frame = Device.dwFrame;
@@ -1100,7 +1157,6 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& view, const 
             Msg("[romeo_hands] item=%u contacts=%d mass=%.3f", unsigned(id), grip.paired ? 2 : 1, drive.mass);
         drive.strafe = m_prev_in_air ? 0.f : m_local_vel_ema.x;
         drive.forward = m_prev_in_air ? 0.f : m_local_vel_ema.z;
-        drive.crouch = m_prev_crouch;
         drive.nativeWalk = nativeWalk;
         const auto& e = state.reaction;
         drive.pulse = {e.x,e.y,e.z};
@@ -1130,12 +1186,12 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& view, const 
     {
         ImmersionReplay::BeginWeaponSample(dt,state.frame.size);
         const auto& g = state.frame.pose;
-        ImmersionReplay::LogOutput(Channel::WpnX,g.x,g.x+transform.c.x);
-        ImmersionReplay::LogOutput(Channel::WpnY,g.y,g.y+transform.c.y);
+        ImmersionReplay::LogOutput(Channel::WpnX,g.x,g.x+m_guide.shift.x+transform.c.x);
+        ImmersionReplay::LogOutput(Channel::WpnY,g.y,g.y+m_guide.shift.y+transform.c.y);
         ImmersionReplay::LogOutput(Channel::WpnZ,g.z,g.z+transform.c.z);
-        ImmersionReplay::LogOutput(Channel::WpnYaw,g.yaw,g.yaw-result.angle.y);
+        ImmersionReplay::LogOutput(Channel::WpnYaw,g.yaw,g.yaw+m_guide.heading-result.angle.y);
         ImmersionReplay::LogOutput(Channel::WpnPitch,g.pitch,g.pitch-result.angle.x);
-        ImmersionReplay::LogOutput(Channel::WpnRoll,g.roll,g.roll-result.angle.z);
+        ImmersionReplay::LogOutput(Channel::WpnRoll,g.roll,g.roll+m_guide.bank-result.angle.z);
     }
     return true;
 }

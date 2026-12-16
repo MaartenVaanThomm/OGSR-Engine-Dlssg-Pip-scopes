@@ -50,16 +50,16 @@ struct Pose
 struct Drive
 {
     Vec supportDelta{};
-    Vec cameraDelta{};  // poprzedni widok w nowej bazie, przyrost kata od poprzedniej klatki
+    Vec supportTurn{};  // obrot linii laczacej oba nadgarstki
     float mass{3.5f}, strafe{}, forward{};
-    bool crouch{}, nativeWalk{};
+    bool nativeWalk{};
     Vec pulse{}, twist{};
 };
 
 struct Rig
 {
     Vec pos{}, vel{}, rotation{}, angular{};
-    float stride{}, phase{}, walking{}, lean{};
+    float stride{}, phase{}, walking{};
 
     void Step(float dt, const Grip& grip, const Drive& in)
     {
@@ -67,35 +67,34 @@ struct Rig
             return;
         dt = (std::min)(.05f, dt);
         const float m = (std::clamp)(in.mass, 1.5f, 7.f);
-        const Vec centre = grip.Centre();
         const Vec bar = grip.paired ? grip.left-grip.right : Vec{};
         const float length = bar.Size();
         const Vec axis = length > .04f ? bar*(1.f/length) : Vec{0.f,0.f,1.f};
         const Vec a = bar*(-.42f), b = bar*.58f;
         const float axial = m*.007f, transverse = axial + m*.244f*length*length;
-        const Vec base = (in.cameraDelta*(1.f/dt)).Limit(2.6f);
-        const Vec carry = base.Cross(centre.Limit(.65f))*.23f - (in.supportDelta*(.38f/dt)).Limit(.26f);
-        const Vec turn = base*.78f;
+        // Wymuszenie tylko od animowanych podpor. Reakcja na widok jest juz w Guidance.
+        const Vec carry = (in.supportDelta*(-.38f/dt)).Limit(.26f);
+        const Vec turn = (in.supportTurn*(-.64f/dt)).Limit(2.f);
         const float speed = (std::min)(1.f, std::hypot(in.strafe,in.forward)*.60f);
         const int steps = (std::max)(1, static_cast<int>(std::ceil(dt*360.f)));
         const float h = dt/static_cast<float>(steps);
 
         for (int j=0; j<steps; ++j)
         {
-            // M455 i M631: pochylenie w bok, krok w ADS oraz bardzo maly ruch katowy
+            // M631: krok w ADS oraz bardzo maly ruch katowy
             // w spoczynku. Nie dubluj dzialajacej warstwy ruchu z danych OGSR.
             phase = std::fmod(phase+h*.78539816f, 6.28318531f);
-            stride = std::fmod(stride+h*speed*6.55637f, 6.28318531f);
-            walking += ((in.nativeWalk ? 0.f : speed)-walking)*(1.f-std::exp(-h/.11f));
-            lean += ((std::clamp)(in.strafe*.65f,-1.f,1.f)-lean)*(1.f-std::exp(-h/.115f));
-            const float gait = walking*(in.crouch ? .70f : 1.f);
-            const float rest = (1.f-speed)*(in.nativeWalk ? 0.f : 1.f);
+            const bool moving = speed > .05f && !in.nativeWalk;
+            walking = (std::clamp)(walking+(moving ? h : -h)/.4f,0.f,1.f);
+            stride = walking > 0.f ? std::fmod(stride+h*6.55637f, 6.28318531f) : 0.f;
+            const float gait = in.nativeWalk ? 0.f : walking;
+            const float rest = in.nativeWalk ? 0.f : 1.f;
             const float sway = std::sin(stride), step = std::sin(stride*2.f);
-            const Vec target = in.pulse + Vec{.0011f*sway*gait, -.0017f*(1.f-std::cos(stride))*gait+.0023f*std::fabs(lean),
+            const Vec target = in.pulse + Vec{.0011f*sway*gait, -.0017f*(1.f-std::cos(stride))*gait,
                                              -.00085f*step*gait};
             const Vec tilt = in.twist + Vec{.00066f*rest*std::sin(phase*2.f) + .0021f*step*gait,
-                .00047f*rest*std::sin(phase) - .0087f*lean + .001f*sway*gait,
-                .00072f*rest*std::sin(phase*3.f) - .0305f*lean + .0062f*(1.f-std::cos(stride))*gait};
+                .00047f*rest*std::sin(phase) + .001f*sway*gait,
+                .00072f*rest*std::sin(phase*3.f) + .0062f*(1.f-std::cos(stride))*gait};
 
             // Predkosc wzgledem poruszajacej sie bazy. Sily w dloniach dzialaja na
             // wspolny srodek i jednoczesnie wytwarzaja moment wzgledem niego.
