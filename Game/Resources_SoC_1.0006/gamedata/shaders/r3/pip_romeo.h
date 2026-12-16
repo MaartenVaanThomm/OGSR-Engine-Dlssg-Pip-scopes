@@ -1,71 +1,110 @@
 #ifndef PIP_ROMEO_H
 #define PIP_ROMEO_H
-// x - luk, y - przejscie pola, z - stan ADS, w - postep HUD.
+// Stan aktora: szklo, pole, ADS, skala. Stan HUD: glebokosc, pion impulsu, widocznosc, aktywnosc.
 uniform float4 s3ds_pip_romeo;
+uniform float4 s3ds_pip_romeo_view;
 
-// Podczas wejscia pole otwiera sie od strony wynikajacej z polozenia modelu.
-// Po wejsciu pozostaje geometria istniejacej przeslony. Warstwa szkla jest nakladana pozniej.
-float romeo_field(float2 q, float2 view_xy)
+bool romeo_active()
 {
-    if (s3ds_pip_romeo.z < 0.5)
-        return 0.0;
-    float open_k = smoothstep(0.48, 0.76, s3ds_pip_romeo.w);
-    float2 shift = clamp(view_xy * 2.5, -0.5, 0.5) * (1.0 - open_k);
-    float d = length(q - shift);
-    float aperture = lerp(-0.15, 1.18, open_k);
-    return 1.0 - smoothstep(aperture - 0.13, aperture + 0.13, d);
+    return s3ds_pip_params.y > 0.5 && (s3ds_pip_romeo.z > 0.5 || s3ds_pip_romeo.w > 0.0 ||
+                                        s3ds_pip_romeo_view.w > 0.5);
+}
+bool romeo_field_on() { return romeo_active() && s3ds_pip_romeo.y > 0.5; }
+bool romeo_glass_on() { return romeo_active() && s3ds_pip_romeo.x > 0.5; }
+
+struct RomeoView
+{
+    float2 offset;
+    float opening;
+    float passage;
+    float focus;
+    float scale;
+};
+
+// Pozycja srodka kadru w lokalnej plaszczyznie szkla. Pochodne uwzgledniaja obrot modelu.
+// Ten sam punkt odniesienia dla paralaksy, sceny i znaku. Bez zewnetrznej kalibracji muszli.
+RomeoView romeo_view(float2 coord, float2 pixel, float2 dx, float2 dy, float det, float2 tangent)
+{
+    RomeoView v;
+    float2 delta = 0.5 * screen_res.xy - pixel;
+    float2 eye = 2.0 * (coord - 0.5 + delta.x * dx + delta.y * dy);
+    float2 local = (abs(det) > 1e-14) ? eye : float2(0,0);
+    float depth = max(s3ds_pip_romeo_view.x, 0.0);
+    float impact = saturate(abs(s3ds_pip_romeo_view.y) * 112.0);
+    float reach = saturate(depth / 0.045);
+    float weight = s3ds_pip_romeo_view.w > 0.5 ? s3ds_pip_romeo_view.z : smoothstep(0.42,0.93,s3ds_pip_romeo.w);
+    v.opening = s3ds_pip_romeo.z > 0.5 ? weight : 0.0;
+    float lenEye = length(local);
+    float sensitivity = lerp(1.0, 0.42, reach);
+    float eccentricity = lenEye * sensitivity;
+    v.offset = 0.5 * local * sensitivity / max(1.0, lenEye);
+    float occlusion = max(smoothstep(0.24,0.62,eccentricity), smoothstep(0.30,0.87,impact));
+    float radius = 1.12 - 0.12 * reach - 0.24 * saturate(eccentricity);
+    float2 projected = 2.0 * (coord - 0.5) - 1.32 * v.offset + tangent * 0.12;
+    float aperture = 1.0 - smoothstep(radius - 0.31, radius, length(projected));
+    v.passage = aperture * v.opening * (1.0 - occlusion);
+    v.focus = max(occlusion, smoothstep(0.09,0.50,eccentricity));
+    v.scale = 1.0 + 0.28 * reach;
+    return v;
 }
 
-// Srodek i wiekszosc pola pozostaja proste. Zagiecie zaczyna sie dopiero przy obrzezu.
-bool romeo_glass_active()
+float2 romeo_uv(float2 coord, RomeoView v, float2 a, float2 b, float det, float resolution, float zoom)
 {
-    return s3ds_pip_romeo.x > 0.5 && s3ds_pip_romeo.z > 0.5;
-}
-float romeo_bend_start()
-{
-    return romeo_glass_active() ? 0.81 : PIP_GLASS_START;
+    float2 uv = lg_pixels(coord - 0.5 - 0.5 * v.offset, a, b, det) * screen_res.zw;
+    return 0.5 + s3ds_pip_axis.xy + uv * (resolution * v.scale / max(zoom,0.01));
 }
 
-// Rozciagnij waski wycinek PiP po obwodzie. Kierunek w lokalnych UV, a nie w pikselach ekranu.
-// Nie ma drugiej kamery ani ustalonego koloru. Jednolite pole daje zerowy kontrast.
-float4 romeo_arc(float2 tc, float radius, float r, float2 dir, float uv_scale, float2 a, float2 b, float det)
+// Bez petli dyspersji i powielania calej sceny. Brzeg zagina sie w waskim pasie.
+// Kolor smugi pochodzi z probek PiP w tym samym sektorze, z odjeciem jednolitego tla.
+float3 romeo_front(float2 uv, float2 coord, float2 a, float2 b, float det, float scale, float focus)
 {
-    float t = saturate((r - PIP_MIRROR_START) / max(1.0 - PIP_MIRROR_START, 0.001));
-    float fade = smoothstep(0.0, 0.10, t) * (1.0 - smoothstep(0.90, 1.0, t));
-    float src = lerp(0.91, 0.035, t);
-    float2 step_uv = screen_res.zw * uv_scale;
-    float2 origin = tc - lg_pixels(dir * radius, a, b, det) * step_uv;
-    float2 tangent_uv = float2(-dir.y, dir.x);
-    float3 acc = 0.0;
-    float weight = 0.0;
-    float avg = 0.0;
-    float count_uv = 0.0;
-    float peak = 0.0;
-    [unroll] for (int j = -3; j <= 3; ++j)
+    float2 q = 2.0 * (coord - 0.5);
+    float r = length(q);
+    float2 normal = q / max(r, 1e-5);
+    float2 px = screen_res.zw * scale;
+    float2 radial = lg_pixels(normal * 0.5,a,b,det) * px;
+    float2 across = lg_pixels(float2(-normal.y,normal.x)*0.5,a,b,det) * px;
+    float band = saturate((r - 0.855) / 0.145);
+    float2 sampleUV = uv - radial * (0.092 * band * band * band);
+    float3 col = s_prev_frame.SampleLevel(smp_base, saturate(sampleUV), 0).rgb;
+    [branch] if (focus > 0.01)
     {
-        float2 ray = normalize(dir + tangent_uv * (0.075 * j));
-        float2 delta = lg_pixels(ray * 0.5, a, b, det) * step_uv;
-        float spread = 1.0 - 0.075 * j * j;
-        [unroll] for (int k = -1; k <= 1; ++k)
-        {
-            float2 uv = origin + delta * (src + k * 0.031);
-            float valid = all(uv > 0.001) && all(uv < 0.999) ? 1.0 : 0.0;
-            float3 c = max(0.0, s_prev_frame.SampleLevel(smp_base, saturate(uv), 0).rgb);
-            float lum = max(c.r, max(c.g, c.b));
-            float w = valid * spread * (1.0 - 0.30 * abs(k));
-            float power_w = w * lum * lum * lum;
-            acc += c * power_w;
-            weight += power_w;
-            peak = max(peak, lum * w);
-            avg += lum * valid;
-            count_uv += valid;
-        }
+        float2 spread = screen_res.zw * (1.0 + 4.0 * focus);
+        float3 soft = s_prev_frame.SampleLevel(smp_base,saturate(sampleUV+spread),0).rgb;
+        soft += s_prev_frame.SampleLevel(smp_base,saturate(sampleUV-spread),0).rgb;
+        soft += s_prev_frame.SampleLevel(smp_base,saturate(sampleUV+float2(-spread.x,spread.y)),0).rgb;
+        soft += s_prev_frame.SampleLevel(smp_base,saturate(sampleUV+float2(spread.x,-spread.y)),0).rgb;
+        col = lerp(col,soft*0.25,focus*0.75);
     }
-    float contrast = smoothstep(0.045, 0.32, peak - avg / max(1.0, count_uv));
-    // Ogranicz drugi kontur na ciemnych liniach przecinajacych jasne niebo.
-    float3 colour = acc / max(weight, 0.00001);
-    float chroma = max(colour.r, max(colour.g, colour.b)) - min(colour.r, min(colour.g, colour.b));
-    contrast *= lerp(0.18, 1.0, max(smoothstep(0.07, 0.30, chroma), smoothstep(0.82, 1.3, peak)));
-    return float4(colour, fade * contrast);
+    [branch] if (band > 0.0 && band < 1.0)
+    {
+        float2 centre = uv - radial*r;
+        float source = lerp(0.96,0.025,band);
+        float3 mean = 0.0;
+        float3 light = 0.0;
+        [unroll] for (int i=-4;i<=4;++i)
+        {
+            float t = float(i) * 0.055;
+            float2 ray = (radial + t * across) * rsqrt(1.0 + t*t);
+            float3 tap = s_prev_frame.SampleLevel(smp_base,saturate(centre + ray * source),0).rgb;
+            mean += tap / 9.0;
+            light = max(light, tap * (1.0 - 0.026 * i*i));
+        }
+        float3 localLight = max(0.0, light - mean);
+        float tint = max(light.r,max(light.g,light.b)) - min(light.r,min(light.g,light.b));
+        float strength = lerp(0.16,1.0,smoothstep(0.05,0.3,tint));
+        float fade = smoothstep(0.0,0.14,band) * (1.0-smoothstep(0.9,1.0,band));
+        col = col * (1.0 - band*0.23) + localLight * fade * strength;
+    }
+    return col;
+}
+
+float3 romeo_composite(float3 scene, RomeoView v, float2 coord)
+{
+    // Pozostaw swiatlo otoczenia na powierzchni. Bez renderowania widoku za kamera.
+    float2 d = coord - 0.5;
+    float3 surface = (0.006 + 0.060 * saturate(L_ambient.rgb + L_hemi_color.rgb)) *
+                     (1.0 - saturate(dot(d,d)*3.2)) * (1.0 - d.y);
+    return lerp(surface, scene, v.passage);
 }
 #endif

@@ -118,6 +118,7 @@ void CRender::create()
     // constants
     // Zarejestruj stala przed kompilacja shaderow, rowniez przed pierwsza aktualizacja aktora.
     shader_exports.set_custom_params("s3ds_pip_romeo", Fvector4{0.f, 0.f, 0.f, 0.f});
+    shader_exports.set_custom_params("s3ds_pip_romeo_view", Fvector4{0.f, 0.f, 0.f, 0.f});
     if (!shader_exports.customExports.empty())
     {
         Msg("Export custom shader params...");

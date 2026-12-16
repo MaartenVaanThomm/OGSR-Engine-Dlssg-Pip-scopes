@@ -271,14 +271,11 @@ float3 lg_back_sample(float2 back_tc, float2 dtc, float2 a, float2 b, float det)
 }
 
 // Thick curved meniscus + fold-over wrap with spectral RGB dispersion & smooth continuous tangential softness
-#include "pip_romeo.h"
-
 float3 pip_thick_glass_sample(float2 back_tc, float r_norm, float2 dir, float uv_scale, float2 a, float2 b, float det)
 {
-    float start_r = romeo_bend_start();
-    float u = saturate((r_norm - start_r) / max(1.0 - start_r, 1e-4));
+    float u = saturate((r_norm - PIP_GLASS_START) / max(1.0 - PIP_GLASS_START, 1e-4));
     // Smooth C2 bend that compresses straight lines into circular arcs and folds back over at r > ~0.83
-    float inward_norm = (romeo_glass_active() ? 0.115 : PIP_GLASS_BEND) * (0.45 * pow(u, 2.2) + 0.55 * pow(u, 3.6));
+    float inward_norm = PIP_GLASS_BEND * (0.45 * pow(u, 2.2) + 0.55 * pow(u, 3.6));
     float2 dtc_base = -dir * (0.5 * inward_norm);
     float2 tang = float2(-dir.y, dir.x);
     float tang_blur = PIP_GLASS_SOFTNESS * pow(u, 2.2);
@@ -380,6 +377,8 @@ float4 pip_tube_wall_reflection(float2 back_tc, float lg_r, float r_norm, float2
     float3 refl_col = refl_accum / max(w_total, 1e-4);
     return float4(refl_col, fresnel_w);
 }
+
+#include "pip_romeo.h"
 
 float4 rgba_blend(float4 b, float4 a)
 {
@@ -637,6 +636,8 @@ float4 main(vf I) : SV_Target
 #endif
 
     float3 V_tangent = normalize(float3(dot(-I.v_P, TBN[0]), dot(-I.v_P, TBN[1]), dot(-I.v_P, TBN[2])));
+    RomeoView rv = romeo_view(lens_tc, I.hpos.xy, lg_a, lg_b, lg_det, V_tangent.xy);
+    bool ownField = romeo_field_on() && abs(lg_det) > 1e-14;
 
     float current_zoom = max(MIN_ZOOM_FOV / ogse_c_screen.x, 1);
     float zoom_part = max(0, (ogse_c_screen.x - MIN_ZOOM_FOV) / (MAX_ZOOM_FOV - MIN_ZOOM_FOV));
@@ -665,8 +666,11 @@ float4 main(vf I) : SV_Target
     {
         float rigid_scale = clamp(orig_reticle_size / (1.0 + RETICLE_PROJECT / max(orig_eye_relief, 0.1)), 0.5, 2.5);
         float zoom_scale = (FFP || RETICLE_TYPE == RT_GIPERON) ? current_zoom : 1.0;
-        reticle_lens_tc = (lens_tc - 0.5) / rigid_scale + 0.5;
-        reticle_tc = (lens_tc - 0.5) / (rigid_scale * zoom_scale) + 0.5;
+        float2 local_mark = lens_tc - 0.5;
+        if (ownField)
+            local_mark -= 0.5 * rv.offset;
+        reticle_lens_tc = local_mark / rigid_scale + 0.5;
+        reticle_tc = local_mark / (rigid_scale * zoom_scale) + 0.5;
     }
     else
     {
@@ -776,6 +780,8 @@ float4 main(vf I) : SV_Target
     }
 
     // LED-illuminated inside walls
+    if (ownField)
+        shadow_texture = float4(0,0,0,0);
     float4 inside = s_inside.Sample(smp_base, clamp((reticle_lens_tc - 0.5) * 0.62 + 0.5, 0, 1));
     inside = float4(mark_color.rgb * inside.r, inside.a);
     if (RETICLE_TYPE == RT_SCREEN || RETICLE_TYPE == RT_SPECTER || RETICLE_TYPE == RT_ACOG || FFP)
@@ -809,8 +815,13 @@ float4 main(vf I) : SV_Target
     // Scope axis (g_immersion_shot_axis): show the PiP image from where the scope points. The screen-fixed mapping
     // above would leave the image in place while the lens sways; take the lens centre's screen offset (zw) back out
     // and look at the aim direction (xy) instead. All zero when off.
-    if (s3ds_pip_params.y > 0.5)
-        scope_tc += s3ds_pip_axis.xy - pip_res_scale * s3ds_pip_axis.zw / max(zoom, 0.01);
+    if (ownField)
+        scope_tc = romeo_uv(lens_tc, rv, lg_a, lg_b, lg_det, pip_res_scale, zoom);
+    else
+    {
+        if (s3ds_pip_params.y > 0.5)
+            scope_tc += s3ds_pip_axis.xy - pip_res_scale * s3ds_pip_axis.zw / max(zoom, 0.01);
+    }
 
     if (RETICLE_TYPE == RT_SPECTER)
     {
@@ -840,12 +851,17 @@ float4 main(vf I) : SV_Target
     {
         bool blur = SETTING(SETTINGS, ST_NVG_BLUR) /*&& floor(shader_param_8.x) != 0*/ || m_hud_params.x == 0;
 
-        if (s3ds_pip_params.y > 0.5 && !blur && abs(lg_det) > 1e-14)
+        [branch] if (romeo_glass_on() && abs(lg_det) > 1e-14 && !blur)
+        {
+            float sampleScale = pip_res_scale * (ownField ? rv.scale : 1.0) / max(zoom, 0.01);
+            back = romeo_front(scope_tc, lens_tc, lg_a, lg_b, lg_det, sampleScale, ownField ? rv.focus : 0.0);
+        }
+        else if (s3ds_pip_params.y > 0.5 && !blur && abs(lg_det) > 1e-14)
         {
             float r_norm = saturate(lg_r * 2.0);
             float uv_scale = pip_res_scale / max(zoom, 0.01);
 
-            if (r_norm > romeo_bend_start())
+            if (r_norm > PIP_GLASS_START)
             {
                 // Thick curved meniscus + fold-over wrap with spectral RGB dispersion
                 back = pip_thick_glass_sample(scope_tc, r_norm, lg_dir, uv_scale, lg_a, lg_b, lg_det);
@@ -868,11 +884,7 @@ float4 main(vf I) : SV_Target
             // Energy-conserving inner tube wall reflection (zero o-ring on bright uniform sky, vivid arcs on dark rims/night)
             if (r_norm > PIP_MIRROR_START)
             {
-                float4 tube_refl;
-                [branch] if (romeo_glass_active())
-                    tube_refl = romeo_arc(scope_tc, lg_r, r_norm, lg_dir, uv_scale, lg_a, lg_b, lg_det);
-                else
-                    tube_refl = pip_tube_wall_reflection(scope_tc, lg_r, r_norm, lg_dir, V_tangent.xy, uv_scale, lg_a, lg_b, lg_det);
+                float4 tube_refl = pip_tube_wall_reflection(scope_tc, lg_r, r_norm, lg_dir, V_tangent.xy, uv_scale, lg_a, lg_b, lg_det);
                 float u_r = saturate((r_norm - PIP_GLASS_START) / max(1.0 - PIP_GLASS_START, 1e-4));
                 float rim_att = 1.0 - PIP_GLASS_EDGE_DARK * pow(u_r, 2.4);
                 float3 refl_target = tube_refl.rgb * (0.86 * rim_att);
@@ -993,8 +1005,8 @@ float4 main(vf I) : SV_Target
         final_scope = saturate(final_scope + mark_texture.rgb * mark_texture.a);
     }
     final_scope = lerp(final_scope, final_scope_2.rgb, final_scope_2.a);
-    if (s3ds_pip_params.y > 0.5 && s3ds_pip_romeo.y > 0.5 && s3ds_pip_romeo.w > 0.0)
-        final_scope *= romeo_field(2.0 * (lens_tc - 0.5), V_tangent.xy);
+    if (ownField)
+        final_scope = romeo_composite(final_scope, rv, lens_tc);
     final_scope += specular;
     final_scope = lerp(final_scope, final_scope_3.rgb, final_scope_3.a);
 
