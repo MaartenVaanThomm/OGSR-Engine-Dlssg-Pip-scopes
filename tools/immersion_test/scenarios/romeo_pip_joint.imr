@@ -1,0 +1,36 @@
+fixed_dt 0.016667
+settle 3000
+cmd r_fps_lock fpslock60
+cmd g_pip_aim_path_log 1
+marker hip_before
+mouse 180 0 500
+mouse -180 0 500
+wait 500
+marker enter
+action wpn_zoom down
+wait 1600
+marker still
+wait 1000
+marker pan
+mouse 180 0 500
+marker reverse
+mouse -180 0 500
+marker stop
+wait 1000
+marker tilt
+mouse 0 -90 500
+mouse 0 90 500
+wait 1000
+marker diagonal
+mouse 180 90 500
+mouse -180 -90 500
+wait 1000
+marker exit
+action wpn_zoom up
+wait 1200
+marker hip_after
+mouse 180 0 500
+mouse -180 0 500
+wait 500
+cmd g_pip_aim_path_log 0
+quit
