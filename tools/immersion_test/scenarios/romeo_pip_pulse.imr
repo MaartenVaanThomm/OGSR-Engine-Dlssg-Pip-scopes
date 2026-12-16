@@ -1,0 +1,25 @@
+fixed_dt 0.016667
+settle 3000
+cmd r_fps_lock fpslock60
+marker romeo_hip_before
+wait 500
+marker romeo_open
+action wpn_zoom down
+wait 1350
+marker romeo_single
+action wpn_fire down
+wait 50
+action wpn_fire up
+wait 800
+marker romeo_series
+action wpn_fire down
+wait 600
+action wpn_fire up
+marker romeo_recover
+wait 1000
+marker romeo_close
+action wpn_zoom up
+wait 900
+marker romeo_hip_after
+wait 500
+quit
