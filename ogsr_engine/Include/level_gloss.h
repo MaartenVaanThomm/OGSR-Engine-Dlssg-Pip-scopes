@@ -58,7 +58,21 @@ struct Variant {
     bool flatDetail = false;
 };
 
-inline const Variant* findVariant(std::string_view ps) {
+// OGSR interactive terrain by GPT-6.3 Astra (Codex). Both terrain_high
+// pixel shaders include the same four-channel material. Unlike ordinary
+// object POM, their heights are in terrain detail alpha, never a t2 height
+// map. N7 uses the terrain material and its four t6..t9 normal/gloss maps.
+// Keep the stricter reference inventory separate.
+inline const Variant* findVariant(std::string_view ps, bool interactive = false) {
+    if (interactive) {
+        static constexpr Variant high[] = {
+            {"deffer_terrain_high_flat_d", Mode::Terrain, Parallax::None},
+            {"deffer_terrain_high_flat", Mode::Terrain, Parallax::None},
+        };
+        for (const auto& entry : high)
+            if (ps == entry.name)
+                return &entry;
+    }
     static constexpr Variant variants[] = {
         {"deffer_base_flat", Mode::Flat, Parallax::None},
         {"deffer_base_flat_d", Mode::Flat, Parallax::None, true},

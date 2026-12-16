@@ -423,3 +423,23 @@ TEST(LevelReceiver, AllThreeCascades)
     MakeValidShadow(s.volume, s.shadow);
     CHECK(!ValidateOk(s));
 }
+
+// N7 interactive sun quality regression by GPT-6.3 Astra (Codex).
+TEST(LevelReceiver, NativeSunQuality)
+{
+    constexpr uint32_t taps[]{1, 8, 12, 20, 32};
+    Stream s = MakeValidStream();
+    for (uint32_t quality = 0; quality < 5; ++quality)
+    {
+        s.quality = quality;
+        CHECK(ValidateOk(s));
+        CHECK_EQ(level_receiver::sunSamples(s.quality), taps[quality]);
+    }
+    s.quality = 5;
+    CHECK(!ValidateOk(s));
+    s.quality = 0xffffffffu;
+    CHECK(!ValidateOk(s));
+    s = Stream{};
+    s.quality = 1;
+    CHECK(!ValidateOk(s));
+}

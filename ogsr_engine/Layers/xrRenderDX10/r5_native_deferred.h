@@ -1726,13 +1726,14 @@ private:
         float volume[3][16];
         float shadow[3][16];
         std::uint32_t active;
-        std::uint32_t pad[3];
+        std::uint32_t samples;
+        std::uint32_t pad[2];
     };
     static_assert(sizeof(ReceiverConstants) == 400);
     static_assert(offsetof(ReceiverConstants, volume) == 0);
     static_assert(offsetof(ReceiverConstants, shadow) == 192);
     static_assert(offsetof(ReceiverConstants, active) == 384);
-    static_assert(offsetof(ReceiverConstants, pad) == 388);
+    static_assert(offsetof(ReceiverConstants, samples) == 388);
 
     static HRESULT ensureUpload(ID3D12Device* device, Upload& upload)
     {
@@ -2139,6 +2140,7 @@ private:
             std::memcpy(receiverConstants.shadow, receiver.shadow,
                 sizeof(receiverConstants.shadow));
             receiverConstants.active = receiver.active ? 1u : 0u;
+            receiverConstants.samples = receiver.active ? level_receiver::sunSamples(receiver.quality) : 0u;
             std::memcpy(constantsCpu + 512, &receiverConstants,
                 sizeof(receiverConstants));
             std::memset(constantsCpu + 512 + sizeof(receiverConstants), 0,

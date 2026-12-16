@@ -4,6 +4,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 16 December 2026 · N7 graphics settings
+
+[Tested revision ec14c2163](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/ec14c216355ef7df2c7415900cb8d2d464a03990) · [OGSR-only preview](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/tag/n7-ogsr-settings-20261216) · [Settings regression](renderer/N7_OGSR_BUNKER.md#graphics-settings-and-restart)
+
+The previous kit could lose the world after a live sun quality change or during startup with high terrain enabled. The interactive renderer now applies five sun filters and collects all four terrain detail maps. Windows startup also handles an unregistered mouse. The owner confirmed the default settings work.
+
+All 931 CPU tests passed. Four 3840 × 2160 runs covered Extreme startup, a live preset change, restart with the saved profile and a sun quality sweep. All 2,222 presents retired with zero D3D12 debug errors. Warnings remain. All 144 strict replay files matched the previous Recovery build. The settings tests kept TAA selected. Native DLSS, DLAA and SSFX effects remain outside this test. N8 awaits approval.
+
 ## 16 December 2026 · N7 interactive draw recovery
 
 [Tested revision 6183811fc](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/6183811fc5a1d45f0f5cf82fc79428f1cfa5ab75) · [Playable OGSR-only preview](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/tag/n7-ogsr-recovery-20261216) · [Regression evidence](renderer/N7_OGSR_BUNKER.md#interactive-recovery-from-rejected-draws)

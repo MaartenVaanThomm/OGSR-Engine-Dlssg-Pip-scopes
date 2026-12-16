@@ -34,11 +34,19 @@ constexpr float kOrthogonalityTolerance = 0.001f;
 constexpr float kAffineTolerance = 1e-5f;
 constexpr float kShadowScaleTolerance = 1e-5f;
 
+// Native sun quality by GPT-6.3 Astra (Codex). Quality 0 is also the
+// strict replay profile. Reject invalid console tokens at both boundaries.
+constexpr uint32_t sunSamples(uint32_t quality) noexcept {
+    constexpr uint32_t taps[]{1, 8, 12, 20, 32};
+    return quality < 5 ? taps[quality] : 0;
+}
+
 struct Stream {
     bool active = false;
     uint32_t generation = 0;
     float volume[3][16]{};  // view-to-cascade clip matrices (row-major)
     float shadow[3][16]{};  // view-to-shadow UVZ matrices (row-major)
+    uint32_t quality = 0;
 };
 
 namespace detail {
@@ -142,7 +150,7 @@ inline bool checkShadowMatrix(const float clip[16], const float shadow[16]) noex
 
 inline bool validate(const Stream& s) noexcept {
     if (!s.active) {
-        if (s.generation != 0)
+        if (s.generation != 0 || s.quality != 0)
             return false;
         for (int c = 0; c < 3; ++c) {
             if (!detail::isZeroMatrix(s.volume[c]))
@@ -153,7 +161,7 @@ inline bool validate(const Stream& s) noexcept {
         return true;
     }
 
-    if (s.generation == 0)
+    if (s.generation == 0 || !sunSamples(s.quality))
         return false;
 
     for (int c = 0; c < 3; ++c) {

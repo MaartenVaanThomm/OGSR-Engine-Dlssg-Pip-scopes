@@ -25,16 +25,16 @@ CInput::CInput(bool bExclusive, int deviceForInit)
     iCapture(&dummyController);
 
     if (!pDI)
-        CHK_DX(DirectInput8Create(GetModuleHandle(NULL), DIRECTINPUT_VERSION, IID_IDirectInput8, (void**)&pDI, NULL));
+        R_CHK(DirectInput8Create(GetModuleHandle(NULL), DIRECTINPUT_VERSION, IID_IDirectInput8, (void**)&pDI, NULL));
 
     // KEYBOARD
     if (deviceForInit & keyboard_device_key)
-        CHK_DX(CreateInputDevice(&pKeyboard, GUID_SysKeyboard, &c_dfDIKeyboard
+        R_CHK(CreateInputDevice(&pKeyboard, GUID_SysKeyboard, &c_dfDIKeyboard
             , (is_exclusive_mode ? DISCL_EXCLUSIVE : DISCL_NONEXCLUSIVE) | DISCL_FOREGROUND, KEYBOARDBUFFERSIZE));
 
     // MOUSE
     if (deviceForInit & mouse_device_key)
-        CHK_DX(CreateInputDevice(&pMouse, GUID_SysMouse, &c_dfDIMouse2
+        R_CHK(CreateInputDevice(&pMouse, GUID_SysMouse, &c_dfDIMouse2
             , (is_exclusive_mode ? DISCL_EXCLUSIVE : DISCL_NONEXCLUSIVE) | DISCL_FOREGROUND | DISCL_NOWINKEY, MOUSEBUFFERSIZE));
 
     Device.seqAppActivate.Add(this);
@@ -71,9 +71,16 @@ CInput::~CInput(void)
 //-----------------------------------------------------------------------------
 HRESULT CInput::CreateInputDevice(LPDIRECTINPUTDEVICE8* device, GUID guidDevice, const DIDATAFORMAT* pdidDataFormat, u32 dwFlags, u32 buf_size) const
 {
-    // Obtain an interface to the input device
-    //.	CHK_DX( pDI->CreateDeviceEx( guidDevice, IID_IDirectInputDevice8, (void**)device, NULL ) );
-    CHK_DX(pDI->CreateDevice(guidDevice, /*IID_IDirectInputDevice8,*/ device, NULL));
+    // GPT-6.3 Astra (Codex). A sleeping wireless mouse can leave Windows
+    // without a registered mouse at startup. Check in Release too.
+    const HRESULT created = pDI->CreateDevice(guidDevice, device, nullptr);
+    if (created == DIERR_DEVICENOTREG && IsEqualGUID(guidDevice, GUID_SysMouse))
+    {
+        Msg("! INPUT: no mouse registered at startup, continuing with keyboard only");
+        return S_FALSE;
+    }
+    if (FAILED(created) || !*device)
+        return FAILED(created) ? created : E_POINTER;
 
     // Set the device data format. Note: a data format specifies which
     // controls on a device we are interested in, and how they should be
@@ -119,6 +126,8 @@ void CInput::exclusive_mode(const bool exclusive)
     R_CHK(pKeyboard->SetCooperativeLevel(Device.m_hWnd, (exclusive ? DISCL_EXCLUSIVE : DISCL_NONEXCLUSIVE) | DISCL_FOREGROUND));
     pKeyboard->Acquire();
 
+    if (!pMouse)
+        return;
     pMouse->Unacquire();
     R_CHK(pMouse->SetCooperativeLevel(Device.m_hWnd, (exclusive ? DISCL_EXCLUSIVE : DISCL_NONEXCLUSIVE) | DISCL_FOREGROUND | DISCL_NOWINKEY));
     pMouse->Acquire();

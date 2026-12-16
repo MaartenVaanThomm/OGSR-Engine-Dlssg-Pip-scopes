@@ -4,6 +4,23 @@ By GPT-6.3 Astra (Codex). DeepSeek V4.1 Flash (OpenCode Go) traced the skipped s
 
 Original engine revision `b9fd9943e` on `dx12-n7-interactive`. This is a main-view regression covering parts of [N0 through N7](../DX12_NATIVE_PLAN.md#n0). See [both installation paths and renderer differences](N7_INSTALLATIONS.md). The [earlier GA evidence](N7_EFFECTS.md) remains separate. Use OGSR alone for ordinary tests and OGSR + GA for scope and PiP tests.
 
+## Graphics settings and restart
+
+The previous Recovery executable reproduced two independent black screens. Changing sun quality in gameplay triggered `shadow_stock_unpinned`. Starting with Extreme settings loaded only 662 textures and rejected `deffer_terrain_high_flat_d` at frame 29. Revision `ec14c2163` finishes the interactive terrain pass after binding all four detail maps and uses mesh depth for both receivers and casters. It restores the 666-texture inventory. Terrain parallax depth remains outside the preview.
+
+The interactive path samples sun quality per view. The `N7SUN` log reports the filter size and flags for unsupported SSFX Shadows and SSS. Strict replay retains its pinned settings. If Windows reports no registered mouse at startup, the engine logs the condition and continues with the keyboard. All four settings runs exercised this input path.
+
+Optimized x64 Release on OGSR alone, Cordon, RTX 3090, 3840 × 2160 with TAA selected and frame generation off. The D3D12 debug layer reported zero errors in each run.
+
+| Test | Retired / presented | Warnings |
+|---|---:|---:|
+| Start on Extreme | 579 / 579 | 1,323 |
+| Default to Extreme in gameplay with a video restart | 492 / 492 | 1,646 |
+| Relaunch with the exact profile saved above | 570 / 570 | 1,683 |
+| Sun filter sweep through 1, 8, 12, 20, 32 and 1 taps | 581 / 581 | 1,446 |
+
+All 931 CPU tests passed. All 144 files from the equipped strict replay matched the Recovery build byte for byte. The tested executable SHA-256 is `14ba97b670f0bda761e7b2add76e1fca866e168072b95f2a1e844afc435a59c7`. The owner separately confirmed default settings. A report involving DLSS and DLAA alongside other changes remains unisolated.
+
 ## Findings and fixes
 
 * The old native path rejected `deffer_base_bump_d-hq` before playback. The interactive path could omit that group. The new world mode binds base, bump, height and detail colour, applies classic parallax and modulates albedo and gloss without sampling detail normals. The measured non-tessellated `deffer_base_flat_d` and `deffer_base_aref_bump-hq` world variants also work in strict replay. The route exercised 32 mode-12 draws and four mode-10 draws.

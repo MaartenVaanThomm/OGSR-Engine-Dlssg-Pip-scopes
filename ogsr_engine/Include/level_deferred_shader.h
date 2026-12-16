@@ -18,8 +18,8 @@
 // common_brdf, pbr_brdf, srgb, common_functions gbuffer/fog blocks) and the
 // CPU R4 source (level_lighting_bridge, r4_rendertarget_accum_*,
 // r4_rendertarget_phase_combine, r2_types u_diffuse2s, light.cpp face
-// export). No R4 text or private assets are copied here; the HLSL below is
-// an original diagnostic simplification with the exact math documented.
+// export). The native quality filter also uses the project's shadow.h
+// disk offsets. No private assets are included.
 //
 // Input meaning honoured:
 // - t1 albedoGloss: RGB is the R4 s_diffuse base colour C (gamma-space),
@@ -231,7 +231,8 @@ cbuffer LevelReceiver : register(b1)
     row_major float4x4 recvVolume[3];
     row_major float4x4 recvShadow[3];
     uint recvActive;
-    uint3 recvPad;
+    uint recvSamples;
+    uint2 recvPad;
 };
 
 // Byte offsets per 64-byte row (match level_lighting::Light exactly):
@@ -532,6 +533,69 @@ float3 N7DirectShade(float3 N, float3 V, float3 L, float4 ag, float m, float spe
 }
 
 )"
+R"(
+// Native sun quality by GPT-6.3 Astra (Codex). Disk offsets and quality
+// schedule from gamedata/shaders/r3/shadow.h. Use each live cascade's
+// actual edge for the filter and the Extreme blocker search.
+static const float2 N7SunDisk[32] = {
+    float2(0.0617981, 0.07294159),  float2(0.6470215, 0.7474022),   float2(-0.5987766, -0.7512833), float2(-0.693034, 0.6913887),   float2(0.6987045, -0.6843052),
+    float2(-0.9402866, 0.04474335), float2(0.8934509, 0.07369385),  float2(0.1592735, -0.9686295),  float2(-0.05664673, 0.995282),  float2(-0.1203411, -0.1301079),
+    float2(0.1741608, -0.1682285),  float2(-0.09369049, 0.3196758), float2(0.185363, 0.3213367),    float2(-0.1493771, -0.3147511), float2(0.4452095, 0.2580113),
+    float2(-0.1080467, -0.5329178), float2(0.1604507, 0.5460774),   float2(-0.4037193, -0.2611179), float2(0.5947998, -0.2146744),  float2(0.3276062, 0.9244621),
+    float2(-0.6518704, -0.2503952), float2(-0.3580975, 0.2806469),  float2(0.8587891, 0.4838005),   float2(-0.1596546, -0.8791054), float2(-0.3096867, 0.5588146),
+    float2(-0.5128918, 0.1448544),  float2(0.8581337, -0.424046),   float2(0.1562584, -0.5610626),  float2(-0.7647934, 0.2709858),  float2(-0.3090832, 0.9020988),
+    float2(0.3935608, 0.4609676),   float2(0.3929337, -0.5010948),
+};
+
+float N7SunFilter(Texture2D<float> depthMap, SamplerComparisonState comparison,
+    float3 uvz, float edge)
+{
+    // Keep the original one-tap path for Low and strict captures.
+    float result = 1.0f;
+    if (recvSamples <= 1u || recvSamples > 32u)
+    {
+        result = depthMap.SampleCmpLevelZero(comparison,
+            uvz.xy + float2(0.1235962f, 0.14588318f) / edge, uvz.z);
+    }
+    else
+    {
+        float radius = 2.0f;
+        bool filterSun = true;
+        [branch] if (recvSamples == 32u)
+        {
+            int2 center = int2(uvz.xy * edge);
+            float sum = 0.0f;
+            uint count = 0;
+            [loop] for (int y = -4; y <= 4; y += 2)
+            {
+                [loop] for (int x = -4; x <= 4; x += 2)
+                {
+                    float depth = depthMap.Load(int3(center + int2(x, y), 0));
+                    if (depth < uvz.z - 0.0001f)
+                    {
+                        sum += depth;
+                        ++count;
+                    }
+                }
+            }
+            filterSun = count != 0u;
+            float blocker = sum / float(max(1u, count));
+            float width = saturate((uvz.z - blocker) * 150.0f / max(blocker, 1.0e-8f));
+            radius = max(1.0f, 4.0f * width * width);
+        }
+        [branch] if (filterSun)
+        {
+            float visibility = 0.0f;
+            [loop] for (uint tap = 0; tap < recvSamples; ++tap)
+                visibility += depthMap.SampleCmpLevelZero(comparison,
+                    uvz.xy + N7SunDisk[tap] * (radius / edge), uvz.z);
+            result = visibility / float(recvSamples);
+        }
+    }
+    return result;
+}
+
+)"
 R"(// Direct-light accumulation: full R4 BRDF per light summed in float linear
 // RGB with alpha 0; 0 on background (sky id 0, non-positive depth). Reads t1
 // albedoGloss plus the prior resources. Sun uses the mesh normal with the
@@ -626,23 +690,13 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
                 else
                     recvNear.GetDimensions(width, height);
                 float edge = float(width);
-                float2 jitter = float2(0.1235962f, 0.14588318f) / edge;
-                float2 uv = uvz.xy + jitter;
-                float z = uvz.z;
-
                 float cmp;
-                if (cascade == 0)
-                {
-                    cmp = recvNear.SampleCmpLevelZero(recvCompare, uv, z);
-                }
+                [branch] if (cascade == 0)
+                    cmp = N7SunFilter(recvNear, recvCompare, uvz, edge);
                 else if (cascade == 1)
-                {
-                    cmp = recvMiddle.SampleCmpLevelZero(recvCompare, uv, z);
-                }
+                    cmp = N7SunFilter(recvMiddle, recvCompare, uvz, edge);
                 else
-                {
-                    cmp = recvFar.SampleCmpLevelZero(recvCompareFar, uv, z);
-                }
+                    cmp = N7SunFilter(recvFar, recvCompareFar, uvz, edge);
 
                 if (cascade == 2)
                 {
