@@ -342,3 +342,9 @@ Docs: `.github/README.md` (fork box), `.github/PIP_DLSSG.md` (user-facing refere
 ### Druga próba po filmie z #344
 
 [Porównanie i specyfikacja #349](migracja/08_POROWNANIE_NAGRANIA.md) aktualizują zasady z pierwszej próby. `CHudItem::PipModelBlend` prowadzi skalę widocznego modelu oddzielnie od logicznego zoomu. `RomeoHudWeights` wyznacza osobne wagi dojścia osi i skali, od pozy przejętej przy nawrocie. W trakcie wejścia do korekty poprzecznej dochodzi ograniczenie wpływu zmiany głębokości. Po zakończeniu krzywej geometria może ponownie zgasić całe pole. Przy włączonym polu małe odchylenia w ustalonym ADS powodują słabsze rozmycie. Wszystkie trzy materiały korzystają z węższego pasa zagięcia przy włączonym g_pip_romeo_glass.
+
+### Osobny ruch w PiP po filmie z #349
+
+[Architektura i próby #354](migracja/09_ROMEO_ODDZIELNY_ADS.md) zastępują powyższy opis krzywych RomeoHudWeights. Stan `romeoads::Controller` należy do przedmiotu HUD. `CHudItem` prowadzi go raz na klatkę podczas wejścia, ADS i wyjścia, z uwzględnieniem pauzy i czasu powtórki. `PipModelBlend` przekazuje rozmiar do pola widzenia modelu i aktualizacji PiP. Przy aktywnym sterowniku `CImmersionMotion` stosuje odrębne ruchy modelu i kamery. Po zakończonym wyjściu sterownik się zeruje i wraca ruch przy biodrze. Stary wariant pozostaje dostępny po wyłączeniu zmian i poza zakresem PiP.
+
+`s3ds_pip_romeo` przekazuje przełączniki i stan widoku. `s3ds_pip_romeo_view` z HUD przekazuje dodatkową głębokość, pionową część impulsu, otwarcie i aktywność. Podczas działania nowego pola `SkeletonX` pomija dotychczasowe zasłanianie. Materiały 3DSS korzystają ze wspólnej projekcji w `pip_romeo.h`. Próbki smugi pochodzą z przedniego widoku PiP. Warstwa tylnego odbicia pozostaje poza zakresem. Sprawdzać razem trzy materiały, przejścia przy odwróceniu kierunku, powrót do biodra i działanie przełączników osobno.

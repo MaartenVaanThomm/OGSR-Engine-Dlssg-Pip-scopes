@@ -1,5 +1,11 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 16 grudnia 2026 · osobny ruch ADS i obraz PiP po obejrzeniu #349
+
+**W #349 przy obracaniu widoku obudowa pozostawała bardzo blisko środka.** Nowa próba oddziela ruch modelu i kamery od poprzedniego ADS. Obraz w szkle, znak i zasłanianie mają wspólną projekcję. Pozostawiono ruch przy biodrze i renderer PiP. [Porównanie filmu, etapy ruchu, testy i powrót do #349](09_ROMEO_ODDZIELNY_ADS.md) obejmują 998 zdekodowanych klatek filmu oraz odniesienia do wcześniejszego przeglądu 480 JPEG. Najważniejsze punkty wzorca to 33 → 44 → 53 → 72, 124–142 i 448 → 449 → 466.
+
+[OGSR-4a36c004-354.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49828674757/artifacts/17015167555) · [Actions #354](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49828674757) · `4a36c0046aac1bebebed8f8ee298dede9026ac34`. Oba zadania kompilacji udane, 69/69 testów, 3/3 shadery, zweryfikowano paczkę. Nie ma jeszcze nagrania z #354. W pierwszej kolejności porównać wejście, wolny obrót, zatrzymanie i powrót na tym samym zapisie co #349. Odbicia zza kamery pozostają odłożone.
+
 ## 16 grudnia 2026 · druga próba po obejrzeniu filmu z #344
 
 **Największa rozbieżność to tor wejścia i długie zasłonięcie sceny.** W #344 obudowa przesuwa się szybko z prawej strony. W Romeo na 33–53 przez dużą część ruchu wznosi się po lewej. W pozycji spoczynkowej modele już różnią się położeniem. [Porównanie, czasy i plan sprawdzenia](08_POROWNANIE_NAGRANIA.md) obejmują też ruch w ADS i wyjście.
