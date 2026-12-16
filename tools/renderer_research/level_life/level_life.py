@@ -642,7 +642,7 @@ def validate(run: ParsedLog, cycles: int, resizes: list[tuple[int, int]],
                 # OGSR-only l01_escape, fixed independently of the GA inventory.
                 # GPT-6.3 Astra (Codex), December 2026.
                 exp_buffers, exp_geometry = 41, 70026386
-                exp_textures, exp_tex_bytes = (661, 303046604) if ogsr_local else (307, 83303328)
+                exp_textures, exp_tex_bytes = (666, 318425772) if ogsr_local else (312, 98682496)
             elif local:
                 exp_textures, exp_tex_bytes = LOCAL_TEXTURES, LOCAL_TEX_BYTES
             elif wind:

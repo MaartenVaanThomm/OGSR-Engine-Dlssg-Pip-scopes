@@ -17,8 +17,9 @@ py -3 -B -m unittest discover -s tools/renderer_research/level_life -p "test_*.p
 ```
 
 For OGSR without GA, use `--ogsr` for N5 atmosphere or `--ogsr-local` for N7 sampled effects.
-Both pin 41 buffers, 70,026,386 geometry bytes and two heaps. N5 expects 307 textures
-and 83,303,328 bytes. N7 expects 661 textures and 303,046,604 bytes and retains
+Both pin 41 buffers, 70,026,386 geometry bytes and two heaps. Both include the terrain mask
+and four detail images. N5 expects 312 textures and 98,682,496 bytes.
+N7 expects 666 textures and 318,425,772 bytes and retains
 the local-light evidence and 16 MiB arena checks. Use the existing GA profiles for
 the separate scope tests. Profiles never auto-detect the loaded catalog.
 

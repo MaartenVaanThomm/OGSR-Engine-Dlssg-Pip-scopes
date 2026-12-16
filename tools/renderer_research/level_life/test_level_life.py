@@ -1186,7 +1186,7 @@ def run_tool_local(lines: list[str], cycles: int, resizes: str | None,
 class OgsrLocalTests(unittest.TestCase):
     def test_ogsr_atmosphere_load_and_resize(self):
         lines = [line.replace("buffers=50", "buffers=41").replace("geoBytes=88171692", "geoBytes=70026386")
-                 .replace("textures=403", "textures=307").replace("texBytes=244023348", "texBytes=83303328")
+                 .replace("textures=403", "textures=312").replace("texBytes=244023348", "texBytes=98682496")
                  for line in valid_log(cycles=2, resizes=((1280, 720),))]
         report = level_life.validate(level_life.parse_log(lines), 2, [(1280, 720)], ogsr=True)
         self.assertEqual(report["status"], "pass")
@@ -1196,12 +1196,15 @@ class OgsrLocalTests(unittest.TestCase):
     def test_isolated_profile(self):
         ga = valid_local_log(cycles=1, resizes=())
         ogsr = [line.replace("buffers=50", "buffers=41").replace("geoBytes=88171692", "geoBytes=70026386")
-                .replace("textures=1036", "textures=661").replace("texBytes=821693396", "texBytes=303046604")
+                .replace("textures=1036", "textures=666").replace("texBytes=821693396", "texBytes=318425772")
                 for line in ga]
         def check(lines, ogsr_local):
             return level_life.validate(level_life.parse_log(lines), 1, [], local=not ogsr_local, ogsr_local=ogsr_local)
         self.assertEqual(check(ogsr, True)["status"], "pass")
         self.assertEqual(check(ogsr, True)["profile"], "ogsr-local")
+        without_terrain = [line.replace("textures=666", "textures=661")
+                           .replace("texBytes=318425772", "texBytes=303046604") for line in ogsr]
+        self.assertEqual(check(without_terrain, True)["status"], "fail")
         self.assertEqual(check(ogsr, False)["status"], "fail")
         self.assertEqual(check(ga, True)["status"], "fail")
         self.assertEqual(check([line for line in ogsr if "LEVELLOCAL " not in line], True)["status"], "fail")

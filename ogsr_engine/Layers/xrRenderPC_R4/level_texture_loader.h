@@ -187,8 +187,8 @@ inline std::string baseTextureOriginal(const std::string& full) {
 // shaders.ltx section of the shader family, opened through the same
 // fsgame::game_data FS lookup as CResourceManager::OnDeviceCreate (CInifile
 // lowercases section names on load, so family queries are folded; line keys
-// are matched exactly as spelled in the file). Terrain families
-// levels\l01_escape_*: image 0 is the base from the shader table texture list,
+// are matched exactly as spelled in the file). Terrain follows the loaded
+// B_BmmD class in both libraries. Image 0 is the base from the texture list,
 // image 1 '<base>_mask', images 2..5 the section's r2_r/g/b/a channels, scale
 // is the textures description scale of the base exactly as CTexture::Preload
 // reads it. Cutout families (def_shaders\def_aref_noblend, flora\leaf_wave):
@@ -253,7 +253,7 @@ inline bool buildSurfaceBindings(const std::vector<std::string>& shaders) {
         binding.images[0] = base;
         if (family == "default" || family == "def_shaders\\def_vertex")
             binding.kind = level_surface::Kind::Base;
-        else if (family.rfind("levels\\l01_escape_", 0) == 0)
+        else if (DEV->IsTerrainBlender(family.c_str()))
             binding.kind = level_surface::Kind::Terrain;
         else if (foliageActive() &&
             (family == "flora\\trunk_wave" || family == "def_shaders\\def_objects_lod"))
@@ -284,6 +284,7 @@ inline bool buildSurfaceBindings(const std::vector<std::string>& shaders) {
                 return false;
             }
             binding.scale = scale;
+            Msg("LEVELTERRAIN %u %s %.9g", shaderId, family.c_str(), scale);
 
             std::string mask = tex.names[base];
             mask += "_mask";

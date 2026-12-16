@@ -328,18 +328,21 @@ SURF_LTX = (
     "base_name = $base0\r\n"
     "\r\n"
     "[levels\\l01_escape_test]\r\n"
+    "class = BmmDold\r\n"
     "r2_r = detail\\det_r\r\n"
     "r2_g = detail\\det_g.dds\r\n"
     "r2_b = detail\\det_b\r\n"
     "r2_a = detail\\det_a\r\n"
     "\r\n"
     "[levels\\l01_escape_test2]\r\n"
+    "class = BmmDold\r\n"
     "r2_r = detail\\det_r\r\n"
     "r2_g = detail\\det_g\r\n"
     "r2_b = detail\\det_b\r\n"
     "r2_a = detail\\det_a\r\n"
     "\r\n"
     "[levels\\l01_escape_test3]\r\n"
+    "class = BmmDold\r\n"
     "r2_r = detail\\det_r\r\n"
     "r2_g = detail\\det_g\r\n"
     "r2_b = detail\\det_b\r\n"
@@ -521,6 +524,16 @@ class SurfaceModeTests(unittest.TestCase):
         text = text.replace(f"{good}", "%.9g" % (33 / 255), 1)  # not float32-rounded
         with self.assertRaises(lt.TextureError):
             self.validate_surface(text)
+
+    def test_class_selects_terrain_independently_of_family_name(self):
+        for family in (r"levels\escape_grass", r"levels\l01_escape_grass", r"other\ground"):
+            self.assertEqual(lt.classify_family(family, blender="BmmDold "), lt.KIND_TERRAIN)
+            self.assertEqual(lt.classify_family(family, blender="other"), lt.KIND_DIAGNOSTIC)
+
+    def test_missing_terrain_metadata_cannot_pass_as_diagnostic(self):
+        del self.sections[r"levels\l01_escape_test"]["class"]
+        with self.assertRaises(lt.TextureError):
+            lt.build_surface_model(self.shader_count, self.entries, self.sections)
 
     def test_surface_nonterrain_scale_not_one_fails(self):
         lines = self.make_surface_log("native").splitlines()

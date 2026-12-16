@@ -478,6 +478,11 @@ PSOutput PSMain(VSOutput input)
         clip(baseTexture.Sample(smp_base, input.texcoord).a - alphaRef);
         albedo = baseTexture.Sample(smp_base, finalUv);
     }
+    else if (glossMode == 7u)
+    {
+        // R4 deffer_impl_flat has no USE_TDETAIL at distance (GPT-6.3 Astra).
+        albedo = baseTexture.Sample(smp_base, finalUv);
+    }
     else
     {
         albedo = SurfaceAlbedo(finalUv);

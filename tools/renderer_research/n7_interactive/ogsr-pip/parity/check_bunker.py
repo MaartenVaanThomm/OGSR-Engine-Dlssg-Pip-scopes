@@ -73,6 +73,52 @@ def verify_run(run, renderer, full):
     return text.splitlines()
 
 
+# Pin the OGSR-only level slots independently of LEVELMAT. The two reduced
+# renderers share the surface loader and can agree on the same missing textures.
+TERRAIN_MATERIALS = (43, 338, 340, 341)
+TERRAIN_PIXELS = {100: 1302809, 125: 1730549, 176: 2086270, 250: 1461981}
+
+
+def compare_ground(ref, native, mask, play):
+    # Compare pre-light RGB only. Gloss occupies A. TAA jitter moves texture
+    # samples and edges in the game G-buffer, so also check local contrast.
+    pairs = mask[:, 1:] & mask[:, :-1]
+    require(pairs.any(), f"no terrain neighbours {play}")
+    ref, native = (rgb.astype(np.int16, copy=False) for rgb in (ref, native))
+    error = np.abs(ref[mask] - native[mask]).max(axis=1)
+    within = float(np.mean(error <= 5))
+
+    def contrast(rgb):
+        delta = np.abs(rgb[:, 1:][pairs] - rgb[:, :-1][pairs]).max(axis=1)
+        return float(np.mean(delta >= 4))
+
+    control, actual = contrast(ref), contrast(native)
+    require(control > 0.5 and abs(actual - control) <= 0.05,
+            f"terrain contrast {play}: R4 {control:.4f}, native {actual:.4f}")
+    require(within >= 0.60, f"terrain RGB {play}: only {within:.4f} within five codes")
+    return dict(pixels=int(mask.sum()), within5=within, r4_contrast=control, native_contrast=actual)
+
+
+def terrain_sample(r4, ref, n7, ids, play):
+    if play not in TERRAIN_PIXELS:
+        return None
+    issued = ref / "main.issued"
+    require(issued.read_bytes() == (n7 / "main.issued").read_bytes(), f"N7 issued {play}")
+    rows = np.loadtxt(issued, dtype=np.uint32, ndmin=2)
+    require(rows.shape[1] == 10, f"issued columns {play}")
+    visual_ids = rows[np.isin(rows[:, 2], TERRAIN_MATERIALS), 1] + 1
+    mask = np.isin(ids, visual_ids).reshape(1440, 2560)
+    require(mask.sum() == TERRAIN_PIXELS[play], f"terrain coverage {play}")
+
+    def rgb(path):
+        rgba = np.frombuffer(read(path, SIZE * 4), np.uint8).reshape(1440, 2560, 4)
+        return rgba[:, :, :3]
+
+    # The independent R4 game pass is in r/. The control in l/ is insufficient.
+    return compare_ground(rgb(r4 / "r" / f"f{play}_main_01_gbuffer_color.raw"),
+                          rgb(n7 / "main.albedo.raw"), mask, play)
+
+
 def check(r4, static, native):
     verify_run(r4, "-r4", False)
     verify_run(static, "-r5_native", False)
@@ -113,7 +159,9 @@ def check(r4, static, native):
             require(depth.max() <= 0xffffff and depth.min() < 0xffffff, f"D24 {play}/{cascade}")
         if play in (5, 20):
             highlight(n7)
-        samples.append(dict(play=play, static_pixels=count, forward=kinds, meadow_batches=batches))
+        ground = terrain_sample(r4, ref, n7, ids, play)
+        samples.append(dict(play=play, static_pixels=count, forward=kinds,
+                            meadow_batches=batches, terrain=ground))
     require(next(draws, None) is None, "extra forward rows")
     return samples
 
