@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-// Dynamika animacji HUD. Pozycje w bazie widoku, jednostki silnika i sekundy.
+// Dynamika animacji HUD. Pozycje w bazie ramion, jednostki silnika i sekundy.
 // Dwie tlumione sprezyny lacza sztywna poze z animowanymi nadgarstkami.
 // Obrot bazy widoku obraca caly uklad wokol stawu ramienia.
 namespace romeohands
@@ -47,56 +47,6 @@ struct Pose
     Vec Place(Vec point) const { return pivot + travel + Rotate(angle, point-pivot); }
 };
 
-// Osobna orientacja ramienia wzgledem oka. Nawet przy nieruchomych kosciach
-// w przestrzeni HUD poprzednia os widoku ma w nowej bazie inny kierunek.
-struct Shoulder
-{
-    Vec angle{}, velocity{};
-
-    void Step(float dt, Vec previousForward, float mass)
-    {
-        if (!(dt > 0.f))
-            return;
-        if (previousForward.z < .92f)
-        {
-            *this = {};
-            return;
-        }
-        const float w = 36.f*std::sqrt(3.5f/(std::clamp)(mass,1.5f,7.f));
-        const Vec axis{-previousForward.y,previousForward.x,0.f};
-        const float n = axis.Size();
-        const float turn = std::atan2(n,previousForward.z);
-        const float limit = .5f*w*.042f;
-        const Vec rate = n > 1e-8f ? axis*(limit*std::tanh(.78f*turn/(dt*limit))/n) : Vec{};
-
-        // Analityczny krok tlumienia krytycznego. Predkosc ramienia jest niezalezna
-        // od oka. rate to zmiana bazy ze znakiem przeciwnym do obrotu kamery.
-        // d(angle)/dt = velocity + rate, d(velocity)/dt = -w*w*angle - 2*w*velocity.
-        const Vec steady = rate*(2.f/w);
-        const Vec relative = velocity+rate;
-        const Vec slope = relative+(angle-steady)*w;
-        const float decay = std::exp(-w*dt);
-        angle = steady+(angle-steady+slope*dt)*decay;
-        velocity = (relative-slope*(w*dt))*decay-rate;
-    }
-
-    // Modele bez barku lub z koscia pomocnicza przed okiem.
-    static bool Usable(Vec p)
-    {
-        return p.z < .035f && p.z > -.40f && p.y < .09f && p.y > -.55f && std::fabs(p.x) < .45f;
-    }
-
-    static Vec Fallback() { return {.15f,-.14f,-.10f}; }
-};
-
-struct ArmPose
-{
-    Pose hands;
-    Vec shoulder, swing;
-    Vec Place(Vec point) const { return shoulder+Rotate(swing,hands.Place(point)-shoulder); }
-    Vec Direction(Vec v) const { return Rotate(swing,Rotate(hands.angle,v)); }
-};
-
 struct Drive
 {
     Vec supportDelta{};
@@ -122,7 +72,7 @@ struct Rig
         const Vec axis = length > .04f ? bar*(1.f/length) : Vec{0.f,0.f,1.f};
         const Vec a = bar*(-.42f), b = bar*.58f;
         const float axial = m*.007f, transverse = axial + m*.244f*length*length;
-        // Tylko lokalna animacja podpor. Obrot bazy dziala raz w Shoulder.
+        // Tylko lokalna animacja podpor. Obrot bazy dziala raz w WorldArms.
         const Vec carry = (in.supportDelta*(-.38f/dt)).Limit(.26f);
         const Vec turn = (in.supportTurn*(-.64f/dt)).Limit(2.f);
         const float speed = (std::min)(1.f, std::hypot(in.strafe,in.forward)*.60f);

@@ -1047,26 +1047,8 @@ void player_hud::apply_pip_hands(const Fmatrix& view, bool nativeWalk)
                 Device.dwFrame, int(separate), int(foundRight), int(paired), paired ? right.distance_to(left) : 0.f, int(nativeWalk));
         }
     }
-    // Punkt obrotu z tego samego szkieletu i tej samej animacji co prawa dlon.
-    // Lewy szkielet w modelach rozdzielonych ma ukryte prawe ramie.
-    Fvector shoulder{};
-    bool foundShoulder = false;
-    static const shared_str armBones[]{"r_upperarm","bip01_r_upperarm","r_clavicle","bip01_r_clavicle"};
-    for (const auto& name : armBones)
-    {
-        const u16 id = rightRig->LL_BoneID(name);
-        if (id == BI_NONE)
-            continue;
-        (separate ? m_transform : combined).transform_tiny(shoulder,rightRig->LL_GetTransform(id).c);
-        if (_valid(shoulder))
-        {
-            foundShoulder = true;
-            break;
-        }
-    }
     Fmatrix delta;
-    if (!CImmersionMotion::Get().SolvePipHands(att->m_parent_hud_item,view,right,paired ? &left : nullptr,
-                                               foundShoulder ? &shoulder : nullptr,nativeWalk,delta))
+    if (!CImmersionMotion::Get().SolvePipHands(att->m_parent_hud_item,view,right,paired ? &left : nullptr,nativeWalk,delta))
         return;
 
     // Jeden ruch sztywny zachowuje wzajemne polozenie dloni i uchwytu przedmiotu.

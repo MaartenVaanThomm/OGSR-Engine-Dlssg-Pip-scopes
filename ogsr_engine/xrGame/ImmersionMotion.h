@@ -104,7 +104,7 @@ public:
     // once per frame) and applies the sway to `trans`, so the model, particles, sounds, laser origin and
     // detector UI stay visually coherent. B1: the ballistic ray is kept clean separately -- setup_firedeps
     // recovers the pre-sway item transform as sway_world^-1 * swayed and stores it as vShotPoint/vShotFD.
-    void UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, float hudRoll = 0.f);
+    void UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, const Fmatrix& hudView);
 
     // Marks the slot holding `item` sway-free for this frame (per-item opt-outs: allow_inertion /
     // zoom_inertion_allow, CPda / CMissile -- S8). Springs are kept, so re-allowing is snap-free.
@@ -122,7 +122,7 @@ public:
     bool GetSwayWorld(const CHudItem* item, Fmatrix& out) const;
     // Dopiero po CalculateBones i warstwach animacji znamy aktualne punkty obu dloni.
     bool SolvePipHands(CHudItem* item, const Fmatrix& view, const Fvector& right, const Fvector* left,
-                       const Fvector* shoulder, bool nativeWalk, Fmatrix& delta);
+                       bool nativeWalk, Fmatrix& delta);
 
 private:
     CImmersionMotion() = default;
@@ -223,17 +223,18 @@ private:
     struct GuideState
     {
         romeohands::Guidance response{};
-        float yaw{}, pitch{};
+        romeohands::WorldArms arms{};
+        Fmatrix armView{};
+        float mass{3.5f};
         u16 id{u16(-1)};
         u32 frame{u32(-1)};
-        Fvector shift{0.f,0.f,0.f};
+        romeohands::Vec shift{}, rotation{};
         float heading{}, bank{};
     } m_guide;
 
     struct HandState
     {
         romeohands::Rig rig{};
-        romeohands::Shoulder shoulder{};
         romeohands::Vec centre{}, bar{};
         Fvector direction{0.f,0.f,1.f};
         u32 frame{u32(-1)};
