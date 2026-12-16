@@ -78,7 +78,7 @@ class cl_custom_export final : public R_constant_setup
         if (is_s3ds_pip_optics)
         {
             // lens of the 3D scopes (3dss_gamma.h): eye relief and exit pupil overrides (0 = weapon config), reticle fit
-            cmd_list.set_c(C, Fvector4{ps_r_3dss_pip_eye_relief, ps_r_3dss_pip_exit_pupil, ps_r_3dss_pip_reticle_fit ? 1.f : 0.f, 0.f});
+            cmd_list.set_c(C, Fvector4{ps_r_3dss_pip_eye_relief, ps_r_3dss_pip_exit_pupil, ps_r_3dss_pip_reticle_fit ? 1.f : 0.f, ps_r_3dss_pip_eye_relief_fit});
             return;
         }
         cmd_list.set_c(C, shader_exports.get_custom_params(key));

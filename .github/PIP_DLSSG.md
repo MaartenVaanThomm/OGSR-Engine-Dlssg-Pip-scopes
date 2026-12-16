@@ -86,6 +86,7 @@ The lens is the 3DSS for GAMMA lens (`shaders/r3/3dss_gamma.h`): the exit pupil 
 | `r_3dss_pip_eye_relief` | 0 | Exit pupil distance, in glass diameters (0 = weapon key `3d_eye_relief`) |
 | `r_3dss_pip_exit_pupil` | 0 | Exit pupil size (0 = weapon key `3d_exit_pupil`) |
 | `r_3dss_pip_reticle_fit` | 1 | 1 = reticle and field stop span the glass enlarged by `lens_scale`; 0 = weapon key `3d_reticle_size` |
+| `r_3dss_pip_eye_relief_fit` | 0 | 0 to 2. Above 0 the exit pupil sits at this multiple of the real eye-to-glass distance (1 = the whole glass is clear with the eye on the scope's axis); overrides `r_3dss_pip_eye_relief` and `3d_eye_relief`. 0 = off |
 
 ### Per-weapon settings
 
@@ -93,7 +94,7 @@ The lens is the 3DSS for GAMMA lens (`shaders/r3/3dss_gamma.h`): the exit pupil 
 
 ### Shader options
 
-`shaders/r3/3dss_gamma.h` holds the lens constants (reflections, specular, the image zoom and parallax `S3DS_GAMMA_ZOOM_FACTOR`).
+`shaders/r3/3dss_gamma.h` holds the lens constants: the static environment reflection `REFLECTIONS_FACTOR` (0 = off), specular, and the PiP glass edge `PIP_GLASS_*` / `PIP_TUBE_*` / `PIP_MIRROR_*` (thick glass bending at the rim and the reflection on the inner tube wall, from pip-dlssg). The image zoom and parallax come from the weapon key `3d_zoom_factor` (1 = none) and are off with the true optical zoom of dynamic-zoom scopes.
 
 Custom reticle shaders that sample the PiP target (s_prev_frame) must route every such sample through pip_prev_sample() / pip_prev_sample0() from shaders/r3/pip_lens_clamp.h (declare smp_rtlinear with shader:dx10sampler in the .s file): on tight frames the pixels outside the rendered rect are stale, and only the helpers keep them clamped to the nearest rendered pixel with a clamp-addressed sampler. Without the helpers a custom shader relies on the wider CPU bounds alone.
 

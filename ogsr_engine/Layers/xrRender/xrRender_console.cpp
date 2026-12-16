@@ -120,6 +120,7 @@ int ps_r_3dss_pip_cfg{1}; // [PiP okular v3] 1 = wartosci z gamedata\config\pip_
 float ps_r_3dss_pip_eye_relief{0.f}; // lens exit pupil distance in glass diameters (3dss_gamma.h), 0 = weapon key 3d_eye_relief
 float ps_r_3dss_pip_exit_pupil{0.f}; // lens exit pupil size (3dss_gamma.h), 0 = weapon key 3d_exit_pupil
 int ps_r_3dss_pip_reticle_fit{1}; // 1 = reticle and field stop span the glass enlarged by lens_scale, 0 = weapon key 3d_reticle_size
+float ps_r_3dss_pip_eye_relief_fit{0.f}; // > 0 = exit pupil at this multiple of the real eye-to-glass distance (3dss_gamma.h), 0 = off
 
 u32 ps_r_sunshafts_mode = SS_SS_OGSE;
 constexpr xr_token sunshafts_mode_token[]{{"st_opt_off", SS_OFF},
@@ -1021,6 +1022,7 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r_3dss_pip_eye_relief", &ps_r_3dss_pip_eye_relief, 0.f, 20.f);
     CMD4(CCC_Float, "r_3dss_pip_exit_pupil", &ps_r_3dss_pip_exit_pupil, 0.f, 2.f);
     CMD4(CCC_Integer, "r_3dss_pip_reticle_fit", &ps_r_3dss_pip_reticle_fit, 0, 1);
+    CMD4(CCC_Float, "r_3dss_pip_eye_relief_fit", &ps_r_3dss_pip_eye_relief_fit, 0.f, 2.f);
 
     CMD4(CCC_Integer, "r__no_scale_on_fade", &ps_no_scale_on_fade, 0, 1); // Alundaio
 

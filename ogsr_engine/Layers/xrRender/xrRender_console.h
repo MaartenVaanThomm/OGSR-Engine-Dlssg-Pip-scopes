@@ -56,6 +56,7 @@ extern int ps_r_3dss_pip_cfg; // [PiP okular v3] config broni pip_scopes.ltx wl.
 extern float ps_r_3dss_pip_eye_relief; // lens exit pupil distance (3dss_gamma.h), 0 = weapon config
 extern float ps_r_3dss_pip_exit_pupil; // lens exit pupil size (3dss_gamma.h), 0 = weapon config
 extern int ps_r_3dss_pip_reticle_fit; // reticle and field stop fitted to the lens_scale glass
+extern float ps_r_3dss_pip_eye_relief_fit; // exit pupil relative to the real eye-to-glass distance, 0 = off
 
 enum : u32
 {
