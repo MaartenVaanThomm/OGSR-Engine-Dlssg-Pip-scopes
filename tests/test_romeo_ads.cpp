@@ -454,3 +454,24 @@ TEST(Romeo, ShoulderPivotAndLimit)
     }
     CHECK(joint.angle.y > .041f);
 }
+
+TEST(Romeo, ShoulderDiagonalAtDifferentFrameRates)
+{
+    // Kontrola osi lacznie. Sam obrot w bazie widoku bez chodu i bez zmian chwytu.
+    for (int fps : {30,60,120,144})
+    {
+        const float dt = 1.f/static_cast<float>(fps);
+        const float turn = .45f*dt;
+        const Vec forward{-.8f*std::sin(turn),.6f*std::sin(turn),std::cos(turn)};
+        Shoulder joint{};
+        for (int i=0; i<fps/2; ++i)
+            joint.Step(dt,forward,3.5f);
+        CHECK_NEAR(joint.angle.Size(),.01821f,1e-5f);
+        CHECK_NEAR(joint.angle.x,.75f*joint.angle.y,1e-6f);
+        CHECK(joint.angle.x < 0.f && joint.angle.y < 0.f);
+        CHECK_NEAR(joint.angle.z,0.f,1e-7f);
+        for (int i=0; i<fps/2; ++i)
+            joint.Step(dt,{0.f,0.f,1.f},3.5f);
+        CHECK(joint.angle.Size() < 1e-6f);
+    }
+}
