@@ -1363,6 +1363,17 @@ void pec_update_view()
         // (pipdlssg::PupilVisibility, mirrored in the lens shaders). A wrong eye distance gives a soft tunnel and a
         // defocus blur that clears as the eye comes to its place.
         const float exit_r = clampr(ps_r_3dss_pip_pupil_exit, 0.02f, 1.f);
+        // Ta sama korekta dla krycia, rozmycia i przesuniecia obrazu. Odleglosc i nachylenie zostaja bez zmian.
+        if (exit_model && rest_ok && strength > 0.001f)
+        {
+            const float entry = shader_exports.get_custom_params("s3ds_pip_romeo_entry").x;
+            if (entry > 0.f)
+            {
+                const float dx = e.x - base.x, dy = e.y - base.y;
+                const float gain = pipdlssg::RomeoEntryGain(dx, dy, exit_r, clampr(ps_r_3dss_pip_pupil_lose, 0.2f, 5.f), entry);
+                base.set(e.x - dx * gain, e.y - dy * gain);
+            }
+        }
         const float pex = (e.x - base.x) / exit_r, pey = (e.y - base.y) / exit_r;
         const float pk = (rest_d > EPS_S && rest_ok) ? (dist / rest_d - 1.f) * relief / clampr(ps_r_3dss_pip_pupil_depth, 0.02f, 2.f) : 0.f;
         const float plose = clampr(ps_r_3dss_pip_pupil_lose, 0.2f, 5.f), pring = clampr(ps_r_3dss_pip_pupil_ring, 0.f, 2.f);

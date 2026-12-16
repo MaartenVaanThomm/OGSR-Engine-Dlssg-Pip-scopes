@@ -511,6 +511,25 @@ struct RomeoTransition
     }
 };
 
+// W czasie luku duze przesuniecie moze calkowicie zgasic obraz. Ogranicz jego wplyw
+// na pole tylko podczas wejscia. Po dojsciu do pozy pozostaje pelna reakcja na obroty.
+inline float RomeoEntryBlend(const RomeoTransition& state, float zoom)
+{
+    if (!state.entering)
+        return 0.f;
+    return SmoothStep(0.40f, 0.78f, zoom) * (1.f - SmoothStep(0.58f, 0.86f, state.u)) *
+           (std::min)(1.f, state.amplitude);
+}
+
+inline float RomeoEntryGain(float dx, float dy, float exitRadius, float lose, float blend)
+{
+    const float limit = 0.45f * exitRadius * lose;
+    const float offset = std::sqrt(dx * dx + dy * dy);
+    if (offset <= limit || offset <= 1e-6f)
+        return 1.f;
+    return 1.f - blend * (1.f - limit / offset);
+}
+
 inline float RomeoHudFactor(float dt, float rotateTime, bool entering, bool lateral)
 {
     const float duration = (std::clamp)(rotateTime, 0.2f, 0.6f);

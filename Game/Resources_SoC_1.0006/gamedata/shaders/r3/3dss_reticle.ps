@@ -868,7 +868,7 @@ float4 main(vf I) : SV_Target
             if (r_norm > PIP_MIRROR_START)
             {
                 float4 tube_refl;
-                [branch] if (s3ds_pip_romeo.x > 0.5)
+                [branch] if (s3ds_pip_romeo.x > 0.5 && s3ds_pip_romeo.z > 0.5)
                     tube_refl = romeo_arc(scope_tc, lg_r, r_norm, lg_dir, uv_scale, lg_a, lg_b, lg_det);
                 else
                     tube_refl = pip_tube_wall_reflection(scope_tc, lg_r, r_norm, lg_dir, V_tangent.xy, uv_scale, lg_a, lg_b, lg_det);
@@ -992,7 +992,7 @@ float4 main(vf I) : SV_Target
         final_scope = saturate(final_scope + mark_texture.rgb * mark_texture.a);
     }
     final_scope = lerp(final_scope, final_scope_2.rgb, final_scope_2.a);
-    if (s3ds_pip_params.y > 0.5 && s3ds_pip_romeo.y > 0.5)
+    if (s3ds_pip_params.y > 0.5 && s3ds_pip_romeo.y > 0.5 && s3ds_pip_romeo.w > 0.0)
         final_scope *= romeo_field(2.0 * (lens_tc - 0.5), V_tangent.xy);
     final_scope += specular;
     final_scope = lerp(final_scope, final_scope_3.rgb, final_scope_3.a);

@@ -1048,6 +1048,16 @@ void CImmersionMotion::ClearWeapon(const CHudItem* item)
         m_wpn[slot].sway_valid = false;
 }
 
+float CImmersionMotion::RomeoEntry(const CHudItem* item, float zoom) const
+{
+    if (!IsEnabled() || !g_pip_romeo_motion || !g_pip_romeo_field || !ps_r_3dss_pip)
+        return 0.f;
+    const int slot = SlotForItem(item);
+    if (slot < 0 || !m_wpn[slot].sway_valid || m_wpn[slot].last_frame != Device.dwFrame)
+        return 0.f;
+    return pipdlssg::RomeoEntryBlend(m_wpn[slot].romeo, zoom);
+}
+
 bool CImmersionMotion::GetSwayWorld(const CHudItem* item, Fmatrix& out) const
 {
     if (!IsEnabled() || !item)
