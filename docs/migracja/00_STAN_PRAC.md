@@ -1,5 +1,11 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 17 grudnia 2026 · #362 podparcie między dłońmi w ADS PiP
+
+W #360 ruch obu barków prawie stale dochodził do limitu. Usunięto WorldArms, rozdzielono ruch barków i dodano obrót wokół punktu między nadgarstkami. Pozycję okularu można teraz zmierzyć po animacji. [Raport, źródła, ograniczenia i procedura A/B](14_PODPARCIE_DLONI.md) opisują wpływ podparcia i stan instalacji. Wzorzec A03 to m.in. 230 → 255 → 290 Romeo.
+
+[OGSR-1a62e697-362.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49896199277/artifacts/17047630425) · [Actions #362](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49896199277) · `1a62e697ba79cc236d8743148418b527b2755789`. Oba zadania x64 zakończyły się powodzeniem, 83/83 testów i 3/3 shadery. ZIP pobrany i sprawdzony. Nie potwierdzono jeszcze wyniku w grze. Ostatni sprawdzony log z wersji 3.364 dotyczy innego kodu. Względem tej instalacji różnią się EXE i trzy shadery.
+
 ## 16 grudnia 2026 · #360 osobna orientacja rąk i barki aktora
 
 **Log #359 potwierdził ruch w HUD, ale poprzedni zawias korzystał z kości modelu rąk obracanego przez kamerę.** W #360 ręce zachowują własną orientację w świecie. Do podparcia służą punkty odczytane ze szkieletu aktora. Przy braku prawidłowej pary działa punkt zastępczy. W grze sprawdzić `[romeo_root]` i ruch przy powolnym obrocie oraz kroku bez ruchu myszy. [Wyniki analizy, zmiany i testy](13_RAMIONA_AKTORA.md) zawierają porównanie z #359. Wzorzec A03 to m.in. 230 → 255 → 290 Romeo.

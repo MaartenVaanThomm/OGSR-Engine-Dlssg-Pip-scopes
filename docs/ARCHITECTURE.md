@@ -372,3 +372,11 @@ Wcześniejszy opis zawiasu `g_immersion_aim_pivot` dotyczy starszej ścieżki. A
 W PiP Romeo usunięto Shoulder i ArmPose z #359. W UpdateWeapon po odtworzeniu lokalnej pozy HUD należy osadzić ją w armView przed złożeniem m_transform. WorldArms zachowuje osie i prędkość kątową w świecie gry. ReadActorArms odczytuje punkty podparcia z obliczonego szkieletu aktora. Zachować kontrolę poprawności obu stron, obsługę braku kości i krok najwyżej raz na klatkę. Przy wyzerowaniu udziału nowej warstwy wynik ma odpowiadać bieżącej bazie oka. Zmianę bazy należy wliczyć do znacznika ruchu. SolvePipHands odczytuje nadgarstki w armView, żeby nie powtórzyć ruchu całego układu. Zachować obsługę przejęcia rąk przez skrypt, osobną ścieżkę przy biodrze i brak zapisu do szkieletu aktora.
 
 [Opis działania i próby #360](migracja/13_RAMIONA_AKTORA.md) obejmują test ciała przy nieruchomym widoku i scenariusz `romeo_pip_body.imr`. Do diagnozy służy teraz `[romeo_root]` wraz z `[romeo_final]`.
+
+### 17 grudnia 2026 · Dwie dłonie w PiP Romeo
+
+Ta wersja zastępuje opisany wyżej układ WorldArms i armView z #360. W UpdateWeapon należy pobrać kąty FirstEye raz na klatkę i zachować przechył pozy HUD do kompensacji lokalnego przesunięcia. ReadActorArms czyta barki bez modyfikacji szkieletu. Pierwszą próbkę obu stron po ustaleniu ADS przyjmujemy za stan neutralny. Każda strona osobno wraca do spoczynku. Brak kości aktora nie blokuje ruchu wywołanego zmianą kierunku widoku.
+
+SolvePipHands odczytuje punkty po animacji, przed przyczepieniem przedmiotu. Wspólny ruch podpór przesuwa model, ich różnica zmienia orientację. Zachować rozstaw nadgarstków oraz tę samą zmianę macierzy w znaczniku ruchu. Przy natywnym chodzie pominąć dodatkowy cykl kroku. Spoczynek pozostaje aktywny. Zachować pomijanie tej ścieżki przy przejęciu rąk przez skrypt i przy biodrze.
+
+[Podparcie dłoni i próba porównawcza](migracja/14_PODPARCIE_DLONI.md) opisują przełącznik `g_pip_romeo_support`, warunki zapisu `[romeo_lens]` oraz rozróżnienie między zachowaniem Monolith a dodatkiem OGSR.

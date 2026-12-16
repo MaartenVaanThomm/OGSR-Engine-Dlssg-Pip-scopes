@@ -130,3 +130,7 @@ Dodatkowe dopasowanie fragmentów obrazu w 176 klatkach Romeo oraz kontrola auto
 ## 16 grudnia 2026 · A03 po dzienniku #359
 
 W #359 dziennik potwierdza, że wychylenie modelu dociera do macierzy przedmiotu w czasie pięciu wejść w ADS. W 2725 oraz 2752 z tej sesji poziome wychylenie końcowej osi ma przeciwne znaki. Są to numery klatek silnika, bez powiązania czasowego z numeracją JPG Romeo. Brak nowego nagrania do pomiaru pozycji obudowy. Porównać w #360 krok przy nieruchomej myszy oraz obrót w miejscu. Weryfikować zmianę względem tła jak dla 230 → 255 → 290. [Dane i warunki porównania](13_RAMIONA_AKTORA.md).
+
+## 17 grudnia 2026 · A03 po dzienniku #360
+
+W 1926 z 1937 wspólnych próbek pełnego ADS długość przesunięcia z barków przekroczyła 6,95 mm przy limicie 7 mm. To mocny dowód na nasycenie tego składnika. Brak danych o środku okularu ogranicza wniosek o ruchu w obrazie. Nadal obowiązuje porównanie 230 → 255 → 290 Romeo. W tej iteracji nie dodano nowych obserwacji JPG. [Próba na przebiegu ruchu z #360](14_PODPARCIE_DLONI.md) izoluje wpływ obrotu przy nieruchomych barkach, a nowy pomiar środka szkła ma sprawdzić wynik w grze.
