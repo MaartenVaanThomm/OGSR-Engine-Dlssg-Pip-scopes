@@ -103,12 +103,17 @@ jobs:
         $paths = @('bin_x64/xrEngine.exe','bin_x64/OpenAL32.dll','bin_x64/nvngx_dlss.dll','bin_x64/dbghelp.dll')
         $root = 'Game/Resources_SoC_1.0006/'
         if ($testPip) {
-          $assets = @('3dss_reticle.ps','3dss_reticle_pso.ps','3dss_reticle_susat.ps','pip_romeo.h') |
-            ForEach-Object { "gamedata/shaders/r3/$_" }
-          $expected = @($assets | ForEach-Object { "$root$_" })
+          # Pliki zmienione wzgledem bazy i zaleznosci wymagane przez te shadery
+          # sa osobnymi listami. Instalacja moze miec inne naglowki niz runner.
+          $shaderDir = 'gamedata/shaders/r3'
+          $modified = @('3dss_reticle.ps','3dss_reticle_pso.ps','3dss_reticle_susat.ps','pip_romeo.h')
+          $required = @('pip_eyecup.h','pip_optics_config.h','3dss.s')
+          $assets = @(($modified + $required) | ForEach-Object { "$shaderDir/$_" })
+          $expected = @($modified | ForEach-Object { "$root$shaderDir/$_" })
           $changed = @(git diff --name-only $base HEAD -- Game)
           if ($LASTEXITCODE -ne 0 -or (Compare-Object $expected $changed -CaseSensitive)) { throw 'Inny zestaw zasobów' }
-          git diff --exit-code HEAD -- $expected
+          $sources = @($assets | ForEach-Object { "$root$_" })
+          git diff --exit-code HEAD -- $sources
           if ($LASTEXITCODE -ne 0) { throw 'Zmiana zasobów na runnerze' }
           $paths += $assets
         } else {
@@ -137,6 +142,34 @@ jobs:
             Write-Host "$name $hash"
           }
         } finally { $check.Dispose() }
+        if ($testPip) {
+          # Zbuduj widok instalacji z bazowych shaderów i faktycznych plików ZIP.
+          # Usuń z katalogu testowego zależności PiP, aby FXC nie wziął ich z checkoutu.
+          $stage = Join-Path $env:RUNNER_TEMP ("romeo-" + [guid]::NewGuid().ToString('N'))
+          $r3 = Join-Path $stage $shaderDir
+          [void][IO.Directory]::CreateDirectory($r3)
+          foreach ($item in Get-ChildItem -LiteralPath "$root$shaderDir") {
+            if ($item.Name -like 'pip_*' -or $item.Name -like '3dss_reticle*.ps' -or $item.Name -eq '3dss.s') { continue }
+            Copy-Item -LiteralPath $item.FullName -Destination $r3 -Recurse
+          }
+          [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path -LiteralPath $zip).Path, $stage)
+          foreach ($file in '3dss.s','pip_eyecup.h','pip_optics_config.h','pip_romeo.h') {
+            if (!(Test-Path -LiteralPath (Join-Path $r3 $file) -PathType Leaf)) { throw "Brak w ZIP: $file" }
+          }
+          $fxc = Get-ChildItem -LiteralPath "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory |
+            Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'x64\fxc.exe' } |
+            Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (!$fxc) { throw 'Brak FXC w Windows SDK' }
+          Write-Host $fxc
+          Push-Location -LiteralPath $r3
+          try {
+            foreach ($ps in '3dss_reticle.ps','3dss_reticle_pso.ps','3dss_reticle_susat.ps') {
+              & $fxc /nologo /T ps_5_0 /E main /Fo "$stage\$ps.cso" $ps
+              if ($LASTEXITCODE -ne 0) { throw "Nieudana kompilacja z ZIP: $ps" }
+              Write-Host "ZIP FXC OK $ps"
+            }
+          } finally { Pop-Location }
+        }
         Get-FileHash -LiteralPath $zip | Format-List
         "zip=$zip" >> $env:GITHUB_OUTPUT
     - name: Udostępnij ZIP Romeo bez dodatkowego opakowania
