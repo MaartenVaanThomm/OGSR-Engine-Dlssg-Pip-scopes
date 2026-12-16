@@ -1,0 +1,38 @@
+fixed_dt 0.016667
+settle 3000
+cmd r_fps_lock fpslock60
+cmd g_pip_aim_path_log 1
+marker hip_before
+mouse_smooth 120 0 600
+mouse_smooth -120 0 600
+wait 600
+marker hands_enter
+action wpn_zoom down
+wait 1500
+marker hands_rest
+wait 8400
+marker hands_slow
+mouse_smooth 90 0 1200
+mouse_smooth -90 0 1200
+wait 700
+marker hands_reverse
+mouse_smooth 240 -60 350
+mouse_smooth -240 60 350
+wait 900
+marker hands_step
+action lstrafe down
+wait 500
+action lstrafe up
+action rstrafe down
+wait 500
+action rstrafe up
+wait 1000
+marker hands_out
+action wpn_zoom up
+wait 1000
+marker hip_after
+mouse_smooth 120 0 600
+mouse_smooth -120 0 600
+wait 600
+cmd g_pip_aim_path_log 0
+quit
