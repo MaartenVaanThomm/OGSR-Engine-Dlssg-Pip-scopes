@@ -1,5 +1,11 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 16 grudnia 2026 · #357 prowadzenie na animowanych dłoniach
+
+**W #355 droga obliczeń dla PiP kończyła się przed odczytem nadgarstków.** W #357 obroty i kroki boczne wywołują osobne reakcje wzorowane na publicznym X-Ray Monolith. Dodatkowa warstwa OGSR uwzględnia położenia dłoni po animacji i masę modelu. Ręce i przedmiot poruszają się razem. Kod soczewki i ruch przy biodrze pozostały bez zmian. [Źródła, ograniczenia i procedura sprawdzenia](11_RUCH_RAK_ADS.md) obejmują porównanie nawrotu oraz zatrzymania z klatkami 95–124, 160–204, 230–300 i 419–448 Romeo. W grze trzeba jeszcze potwierdzić odczyt obu dłoni i ocenić prowadzenie. Brak nowego filmu #355.
+
+[OGSR-7f4319b0-357.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49866788829/artifacts/17033996250) · [Actions #357](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49866788829) · `7f4319b0f46c393990daa066537d2a5485ff2c49`. Oba zadania x64 zakończyły się powodzeniem. Przeszły 83/83 testy i kompilacja 3/3 shaderów. Zweryfikowano pobrany ZIP. Względem paczki #355 zmienił się wyłącznie `bin_x64/xrEngine.exe`.
+
 ## 16 grudnia 2026 · #355 po nagraniu #354
 
 **Na filmie z #354 widać szybkie przełączenie szkła na 436–443, a przy błysku na 685–687 środek pozostaje czytelny.** Nowa próba daje obudowie większy ruch z krótszym powrotem. Dodano płynne zwężanie pola, nakładanie krótkich impulsów i rozdzielenie kolorów na szerszym brzegu. [Pomiary i procedura sprawdzenia](10_PIP_PO_NAGRANIU_354.md) obejmują 1183 zdekodowane klatki, 585 dopasowań obudowy, 40 podglądów całej sceny, 168 wycinków przejść i 17 klatek w skali 1∶1.

@@ -118,3 +118,7 @@ Na 78–81 sprawdzono w skali 1∶1 prawą stronę wnętrza i zewnętrzne krawę
 - A02, A05, B01 · na 71–73 kontur chwilowo się rozmywa. Na 436–443 obraz gaśnie, po czym zmienia się wygląd szkła. Sprawdzić osobno przesunięcie obudowy i rozmiar widocznego otworu.
 - A03, A04, B04 · przy 685–687 wnętrze pozostaje czytelne mimo rozjaśnienia. Przez 668–880 nie odnotowano tak ciemnego środka jak na 437. To nie wyklucza cienia na obrzeżu.
 - B07–B09 · na 350, 357 i 359 widać wąskie zagięcie. Rozdzielenie kanałów na obwodzie jest życzeniem gracza dla #355. Ocena przyczyny obwódek we wzorcu Romeo pozostaje bez zmian.
+
+## 16 grudnia 2026 · próba prowadzenia #357
+
+Ocena gracza po #355 dotyczy przede wszystkim A03. W czasie sprawdzenia nie znaleziono nowego nagrania tej wersji, więc liczba dodatkowo ocenionych klatek #355 wynosi 0. Nie przypisujemy jej pomiarów z #354. Przy porównaniu z Romeo wrócić do kadrów 95–124, 160–204, 230–300 i 419–448. Śledzić wzajemny ruch dłoni, obudowy i tła podczas zmiany kierunku oraz zatrzymania. A02 i A05 pozwalają sprawdzić, czy zmiana prowadzenia wpłynęła na granice przejść. [Procedura #357](11_RUCH_RAK_ADS.md) rozdziela kontrolę obrazu, przebiegu ruchu i reakcji gracza na sterowanie. Nie ma jeszcze pomiarów w grze dla #357.

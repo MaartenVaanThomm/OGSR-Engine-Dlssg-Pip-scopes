@@ -354,3 +354,9 @@ Docs: `.github/README.md` (fork box), `.github/PIP_DLSSG.md` (user-facing refere
 [Próby i kryteria porównania #355](migracja/10_PIP_PO_NAGRANIU_354.md). Podczas przejścia stan HUD prowadzi rozmiar i widoczność osobno. Po aktualizacji HUD odświeżamy rozmiar obudowy. W `PipScope_UpdateZoom` bufor pozostaje aktywny podczas zmiany rozmiaru. Przy aktywnym sterowniku PiP `CWeaponMagazined::OnShot` przekazuje jedno zdarzenie bezpośrednio do `PipVisualPulse`. Poprzedni OnShotKick pozostaje dla pozostałych trybów. `Controller::UpdateWaves` ogranicza nałożone reakcje i rozdziela ruch od zasłonięcia.
 
 Od #355 `s3ds_pip_romeo_view.y` zawiera znormalizowane zasłonięcie po zdarzeniu. Poprzednie znaczenie tej składowej jest nieaktualne. Program i komplet shaderów trzeba aktualizować razem. Nowy tunel uwzględnia ciągłe otwarcie w obu kierunkach. `romeo_front` rozdziela kanały barwne tylko na obwodzie sceny. Przy zmianach sprawdzić `romeo_pip.imr` oraz `romeo_pip_pulse.imr`, w tym reakcję bez ruchu modelu przy `g_pip_kick 0`.
+
+### 16 grudnia 2026 · prowadzenie rąk w PiP od #357
+
+Dla aktywnego trybu Romeo PiP ścieżka #357 zastępuje prowadzenie z #355. `CImmersionMotion::UpdateWeapon` składa przejście i zdarzenia z `romeo_ads.h` z reakcją na obrót i ruch boczny z `romeo_guidance.h`. Po wyliczeniu kości i nałożeniu warstw animacji, przed aktualizacją przyczepionego modelu, `player_hud::apply_pip_hands` odczytuje podpory i wywołuje `CImmersionMotion::SolvePipHands` z mechaniką z `romeo_hands.h`. Wykonywać tylko w końcowym przebiegu. Zachować wspólną sztywną transformację dłoni i przedmiotu. Unikać ponownego pobudzania podpór bezpośrednio obrotem widoku. Wspólny szkielet, oddzielne dłonie i brak drugiej podpory wymagają osobnych prób.
+
+[Dowody i testy #357](migracja/11_RUCH_RAK_ADS.md) obejmują pochodzenie ustawień, ograniczenia modelu, dziennik `[romeo_hands]` i scenariusz `romeo_pip_hands.imr`.

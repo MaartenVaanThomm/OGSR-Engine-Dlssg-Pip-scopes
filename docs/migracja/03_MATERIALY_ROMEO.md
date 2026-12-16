@@ -64,3 +64,9 @@ W Anomaly, overwrite i aktywnych modach znaleziono 46 luźnych .cpp, wszystkie w
 `Anomaly/bin/AnomalyDX11.exe` i kopia M2 `bin/Anomaly 1.5.3/AnomalyDX11.exe` mają SHA-256 `3214dde5f264f585eb299ea10e801cd95f6e47fbfe2464fa0f5ec036e274f0a0`. Warianty MT różnią się. W badanym zestawie nie odnaleziono luźnych xrGame.dll i xrRender_R4.dll mimo nazw z logu. W bin są m.in. nvngx_dlss.dll, sl.common.dll, sl.dlss.dll, sl.interposer.dll i sl.reflex.dll. Obecność nie dowodzi aktywnego DLSS.
 
 M620 LICENSE:3 podaje CC0 1.0, M395 `scripts/z_3dss_lens_hider.script:6` CC BY-SA 4.0, `hidebone_sig550_foregrip.script:4` CC BY-NC-SA 3.0. SDK ma własne license.txt i 3rd-party-licenses.md. Nie ustalono wspólnej licencji dla HLSL, całej paczki i animacji. Wnioski służą do niezależnego porównania zachowania. Nie przeniesiono kodu ani zasobów.
+
+## Uzupełnienie 16 grudnia 2026 · publiczny kod i warstwy ruchu
+
+Odnaleziono [publiczne źródła X-Ray Monolith](https://github.com/themrdemonized/xray-monolith/tree/6082a14506f6f5459081165dd5744d2e3b3a75c3). W łatce M2 prefiks obiektu wejściowego player_hud.cpp zgadza się z wydaniem 2026.11.27. Odpowiedni fragment UpdateHudAdditional jest zgodny też z gałęziami dev i dev-mt z 13 grudnia. Dokładny commit lokalnej binarki pozostaje nieustalony.
+
+Ustawienia M455 wymagają uwzględnienia zmian DLTX z M631. W `mod_system_pma.ltx` i `mod_system_pma_idle_aim.ltx` chód w ADS korzysta z walk.anm, spoczynek z idle_aim.anm. W lokalnym user.ltx włączono nieliniową bezwładność oraz kołysanie. [Raport z porównania źródeł i plików](11_RUCH_RAK_ADS.md) rozdziela ustawienia profilu, możliwe zmiany skryptowe i własną symulację OGSR. Nie przenoszono plików z instalacji.
