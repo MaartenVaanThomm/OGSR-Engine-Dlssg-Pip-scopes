@@ -356,3 +356,101 @@ TEST(Romeo, MonolithGuidanceNoPermanentOffset)
         CHECK_NEAR(g.Bank(),0.f,1e-7f);
     }
 }
+
+namespace
+{
+void pan(Shoulder& joint, int fps, float speed, float mass=3.5f)
+{
+    const float dt = 1.f/static_cast<float>(fps);
+    joint.Step(dt,{-std::sin(speed*dt),0.f,std::cos(speed*dt)},mass);
+}
+}
+
+TEST(Romeo, ViewTurnWithFrozenWristAnimation)
+{
+    const Vec eyePiece{0.f,0.f,.18f};
+    const Pose still = Rig{}.Result(testGrip,1.f);
+    Shoulder joint{};
+    for (int i=0; i<30; ++i)
+        pan(joint,60,.45f);
+    const ArmPose pose{still,Shoulder::Fallback(),joint.angle};
+    CHECK_NEAR(still.Place(eyePiece).x,0.f,1e-6f);
+    CHECK_NEAR(pose.Place(eyePiece).x,-.005074f,1e-5f);
+    CHECK(pose.Direction({0.f,0.f,1.f}).x < -.017f);
+    CHECK_NEAR((pose.Place(pose.shoulder)-pose.shoulder).Size(),0.f,1e-6f);
+    CHECK((pose.Place(testGrip.left)-testGrip.left).Size() > (pose.Place(testGrip.right)-testGrip.right).Size());
+}
+
+TEST(Romeo, ShoulderPitchAndRigidComposition)
+{
+    Shoulder joint{};
+    joint.Step(.02f,{0.f,-.01f,.99995f},3.5f);
+    CHECK(joint.angle.x > 0.f);
+    CHECK_NEAR(joint.angle.y,0.f,1e-7f);
+    const Pose wrist = wristRig(60,3.5f,.1f).Result(testGrip,1.f);
+    const ArmPose pose{wrist,{.16f,-.19f,-.08f},joint.angle};
+    const Vec line = testGrip.left-testGrip.right;
+    const Vec between = pose.Place(testGrip.left)-pose.Place(testGrip.right);
+    CHECK_NEAR((between-pose.Direction(line)).Size(),0.f,1e-6f);
+    CHECK_NEAR(between.Size(),line.Size(),1e-6f);
+    CHECK(pose.Direction({0.f,0.f,1.f}).y < Rotate(wrist.angle,{0.f,0.f,1.f}).y);
+    const ArmPose disabled{wrist,pose.shoulder,{}};
+    CHECK_NEAR((disabled.Place(testGrip.right)-wrist.Place(testGrip.right)).Size(),0.f,1e-6f);
+}
+
+TEST(Romeo, ShoulderReversalAndStop)
+{
+    Shoulder joint{};
+    for (int i=0; i<30; ++i)
+        pan(joint,60,.45f);
+    const float prior = joint.angle.y;
+    pan(joint,60,-.45f);
+    CHECK(joint.angle.y > prior);
+    pan(joint,60,-.45f);
+    CHECK(joint.angle.y > 0.f);
+    for (int i=0; i<13; ++i)
+        pan(joint,60,-.45f);
+    for (int i=0; i<30; ++i)
+    {
+        const float before = joint.angle.y;
+        pan(joint,60,0.f);
+        CHECK(joint.angle.y >= 0.f && joint.angle.y <= before);
+        if (i==5)
+            CHECK(joint.angle.y < .0015f);
+    }
+    CHECK(joint.angle.Size() < 1e-6f);
+}
+
+TEST(Romeo, ShoulderMassFrameRateAndCut)
+{
+    for (int fps : {30,60,120,144})
+    {
+        Shoulder joint{}, light{};
+        for (int i=0; i<fps/2; ++i)
+        {
+            pan(joint,fps,.45f);
+            pan(light,fps,.45f,2.f);
+        }
+        CHECK_NEAR(joint.angle.y,-.01821f,1e-5f);
+        CHECK(light.angle.Size() < joint.angle.Size());
+        const Vec hold = joint.angle;
+        joint.Step(0.f,{0.f,0.f,1.f},3.5f);
+        CHECK_NEAR((joint.angle-hold).Size(),0.f,1e-7f);
+        joint.Step(.016f,{1.f,0.f,0.f},3.5f);
+        CHECK_NEAR(joint.angle.Size()+joint.velocity.Size(),0.f,1e-7f);
+    }
+}
+
+TEST(Romeo, ShoulderPivotAndLimit)
+{
+    CHECK(Shoulder::Usable(Shoulder::Fallback()));
+    CHECK(!Shoulder::Usable({0.f,0.f,.3f}));
+    CHECK(!Shoulder::Usable({20.f,0.f,0.f}));
+    Shoulder joint{};
+    for (int i=0; i<200; ++i)
+    {
+        pan(joint,60,i<100 ? 14.f : -14.f,7.f);
+        CHECK(joint.angle.Size() <= .04201f);
+    }
+    CHECK(joint.angle.y > .041f);
+}
