@@ -68,6 +68,7 @@
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/xrRender_console.h"
 #include "level_lighting_bridge.h"
+#include "level_interactive.h"
 #include "r2_types.h"
 
 namespace level_gloss_loader {
@@ -287,9 +288,10 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
             const SPass* pass = passHolder._get();
             if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
                 continue;
-            level_gloss::Mode mode{};
-            if (!level_gloss::classify(pass->ps->cName.c_str(), mode))
+            const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::enabled());
+            if (!variant)
                 continue;
+            const auto mode = variant->mode;
             uint32_t req[4]{level_gloss::unused, level_gloss::unused, level_gloss::unused,
                 level_gloss::unused};
             if (!level_gloss::stages(mode, req)) {
@@ -344,16 +346,17 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
             const SPass* pass = passHolder._get();
             if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
                 continue;
-            level_gloss::Mode mode{};
-            if (!level_gloss::classify(pass->ps->cName.c_str(), mode))
+            const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::enabled());
+            if (!variant)
                 continue;
+            const auto mode = variant->mode;
             uint32_t extra[2]{level_gloss::unused, level_gloss::unused};
             uint32_t extraCount = 0;
             if (mode == level_gloss::Mode::DetailBump) {
                 extra[0] = 3;
                 extra[1] = 5;
                 extraCount = 2;
-            } else if (level_gloss::flatDetail(pass->ps->cName.c_str())) {
+            } else if (variant->flatDetail) {
                 extra[0] = 1;
                 extraCount = 1;
             } else {
@@ -394,10 +397,10 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
             const SPass* pass = passHolder._get();
             if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
                 continue;
-            level_gloss::Mode mode{};
-            if (!level_gloss::classify(pass->ps->cName.c_str(), mode))
+            const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::enabled());
+            if (!variant)
                 continue;
-            if (level_gloss::parallaxFor(pass->ps->cName.c_str()) == level_gloss::Parallax::None)
+            if (variant->parallax == level_gloss::Parallax::None)
                 continue;
             uint32_t id = level_gloss::unused;
             uint32_t failStage = 0;
@@ -543,7 +546,7 @@ inline bool bind(SPass* pass, level_gloss::Binding& out) {
     if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
         return false;
     // Resolve the three static material decisions once per live group.
-    const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str());
+    const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::enabled());
     if (!variant)
         return false;
     const auto mode = variant->mode;

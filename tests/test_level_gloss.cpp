@@ -1348,3 +1348,26 @@ TEST(LevelGloss, ValidateParallaxGatesOnDetailValidation)
     CHECK(!level_gloss::validate(b, kParallaxCount));
     CHECK(!level_gloss::validateParallax(b, kParallaxCount));
 }
+
+// N7 interactive terrain regression by GPT-6.3 Astra (Codex).
+TEST(LevelGloss, PreviewHighTerrainUsesAllFourNormalMaps)
+{
+    for (const char* ps : {"deffer_terrain_high_flat", "deffer_terrain_high_flat_d"})
+    {
+        CHECK(level_gloss::findVariant(ps, false) == nullptr);
+        const auto* variant = level_gloss::findVariant(ps, true);
+        CHECK(variant != nullptr);
+        if (!variant) continue;
+        CHECK(variant->mode == level_gloss::Mode::Terrain);
+        CHECK(variant->parallax == level_gloss::Parallax::None);
+        CHECK(!variant->flatDetail);
+        uint32_t stages[4]{};
+        CHECK(level_gloss::stages(variant->mode, stages));
+        for (uint32_t i = 0; i != 4; ++i)
+            CHECK_EQ(stages[i], 6u + i);
+    }
+    CHECK(!level_gloss::findVariant("deffer_terrain_high_flat_dx", true));
+    CHECK(!level_gloss::findVariant("deffer_terrain_high_flat_d-hq", true));
+    CHECK(level_gloss::findVariant("deffer_impl_flat_d", true) ==
+          level_gloss::findVariant("deffer_impl_flat_d", false));
+}
