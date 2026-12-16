@@ -786,13 +786,17 @@ struct ModelDrawBind
 
 inline HRESULT resolveModelDraw(ModelCache* models,
     const level_model_surface::Binding& binding, bool hands,
-    const float* deferredView, std::size_t replicaRows, ModelDrawBind& out)
+    const float* deferredView, std::size_t replicaRows, ModelDrawBind& out,
+    bool equipment = false)
 {
     out = ModelDrawBind{};
     if (models == nullptr || deferredView == nullptr)
         return E_POINTER;
+    // OGSR equipment uses the HUD camera even with ordinary model textures.
+    // Keep the zero translation independent of the material (GPT-6.3 Astra).
+    const bool hudMaterial = hands && (!equipment || binding.mode == level_model_surface::Mode::Hud);
     if (!level_model_surface::validateBinding(
-            binding, hands, replicaRows, false))
+            binding, hudMaterial, replicaRows, false))
         return E_INVALIDARG;
     fillModelRootConstants(out.constants, binding, deferredView, hands);
     fillModelPnConstants(out.pn, binding);

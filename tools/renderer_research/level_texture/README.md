@@ -1,5 +1,7 @@
 # Level texture validator
 
+Terrain class validation by GPT-6.3 Astra (Codex).
+
 Author: mistral-large-4-0
 
 Portable, offline, CPU-only validator for the `LEVELTEX` marker stream emitted by the
@@ -66,7 +68,7 @@ unchanged M1 checks. Without `--surface` the validator behaves exactly as before
 
 The validator independently resolves the original chunk-2 shader entries (family plus the
 comma-separated texture slot map per shader id) and the cp1251 config sections. Terrain
-shaders (family prefix `levels\l01_escape_`) append five extras after the original unique
+shaders (blender class `BmmDold`) append five extras after the original unique
 names, in shader-id order and deduped by first use (shader id, then slot):
 `<base>_mask` followed by the config `r2_r`, `r2_g`, `r2_b`, `r2_a` detail channels.
 `LEVELTEX` must then cover the extended name list, so `begin textures`, the image id
@@ -81,7 +83,7 @@ LEVELMAT bind <shader> <kindUInt> <base> <mask> <r> <g> <b> <a> <scale> <alphaRe
 
 is verified against the independently resolved model:
 
-- kind: `default` / `def_shaders\def_vertex` = 1 (Base), `levels\l01_escape_*` = 2
+- kind: `default` / `def_shaders\def_vertex` = 1 (Base), class `BmmDold` = 2
   (Terrain), `def_shaders\def_aref_noblend` / `flora\leaf_wave` = 3 (Cutout), else 0
   (Diagnostic);
 - slots: the six slots are canonical decimal image ids — indices into the dense

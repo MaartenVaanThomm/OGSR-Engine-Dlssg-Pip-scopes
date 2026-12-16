@@ -650,7 +650,13 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                     {
                         level_gloss::Binding gloss{};
                         if (!level_gloss_loader::bind(it->first, gloss))
+                        {
+                            // Include the actual failed variant in the tester log.
+                            const SPass* pass = it->first;
+                            const char* ps = pass && pass->ps._get() ? pass->ps->cName.c_str() : nullptr;
+                            Msg("LEVELGLOSSREJECT %u ps=%.120s", Device.dwFrame, ps ? ps : "-");
                             level_live_bridge::fail("static_gloss_bind_failed");
+                        }
                         else if (level_live_bridge::collecting())
                             level_live_bridge::considerStaticGloss(staticMaterialFirst, gloss);
                     }
@@ -1536,11 +1542,9 @@ bool levelEquipmentFail(const char* token)
 // equipment stream exactly when its skeleton parent is the registered primary
 // attachment (levelEquipmentSlot slot 1 with a nonzero pair lifetime);
 // nothing is ever guessed from names, ids, ordinals or draw positions. A
-// registered leaf is strict: the observed profile is one MT_SKELETON_GEOMDEF_ST
-// full-range window at iBase 0 carrying a single pass with the exact
-// deffer_base_hud_bump-hq pixel shader, the exact
-// deffer_model_hud_bump-hq_0 (rigid single) or deffer_model_hud_bump-hq_1
-// (one-weight skinned) vertex shader and no live hull/domain stages. The lens
+// registered leaf requires a full-range MT_SKELETON_GEOMDEF_ST at iBase 0,
+// one supported shader pair matching the skin layout and no tessellation.
+// The lens
 // surface of a registered parent (PS 3dss_lplanes or 3dss_base, N8) is the
 // only ignored leaf during replay. Interactive preview may also omit
 // unsupported passes before they enter the draw and binding streams.
@@ -1611,16 +1615,13 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         return levelEquipmentFail("equipment_vs_missing");
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
-    if (const char* issue = level_preview::equipmentShaderIssue(vsName, psName, rigid,
-            hs && hs->sh, ds && ds->sh))
-        return unsupported(level_preview::Issue::Shader, issue, vsName, psName);
-    if (!rigid && skeleton->skinInfluences() != 1u)
-    {
-        const auto weights = skeleton->skinInfluences();
-        if (weights >= 2u && weights <= 4u)
-            return unsupported(level_preview::Issue::PassLayout, "equipment_influences_unsupported", vsName, psName);
+    // OGSR first-person model materials by GPT-6.3 Astra (Codex).
+    const unsigned weights = rigid ? 1u : skeleton->skinInfluences();
+    if (weights < 1u || weights > 4u)
         return levelEquipmentFail("equipment_influences_unsupported");
-    }
+    if (const char* issue = level_preview::equipmentShaderIssue(vsName, psName, rigid,
+            hs && hs->sh, ds && ds->sh, weights))
+        return unsupported(level_preview::Issue::Shader, issue, vsName, psName);
 
     level_equipment_bridge::State& s = level_equipment_bridge::state();
     // Every draw of one view shares the registered attachment lifetime.
@@ -1702,7 +1703,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     }
     else
     {
-        // One-weight skinned part: the same immutable geometry cache, packing
+        // Skinned part: the same immutable geometry cache, packing
         // and palette rows as the hands producer.
         boneCount = skeleton->skinBones();
         if (boneCount == 0u || boneCount > level_skin_bridge::kMaxBones)
@@ -1728,7 +1729,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         candidate.count = count;
         candidate.vertices = vertices;
         std::memcpy(candidate.world, world, sizeof(candidate.world));
-        candidate.influences = 1u;
+        candidate.influences = weights;
         candidate.boneCount = boneCount;
         candidate.parentBones = parent->LL_BoneCount();
         candidate.parent = parent;
@@ -1909,8 +1910,9 @@ void levelModelConsiderEquipment(const R_dsgraph::mapSorted_T::value_type& item)
         return;
     }
     level_model_surface::Binding binding{};
+    const bool hudMaterial = std::strcmp(pass->ps->cName.c_str(), "deffer_base_hud_bump-hq") == 0;
     const char* error = level_model_harvest::buildBinding(
-        pass, skeleton, lt, true, static_cast<u32>(draw.geometry->vb.size()),
+        pass, skeleton, lt, hudMaterial, static_cast<u32>(draw.geometry->vb.size()),
         calcLOD(item.first), &Device.mProject_hud.m[0][0], binding);
     if (error)
     {

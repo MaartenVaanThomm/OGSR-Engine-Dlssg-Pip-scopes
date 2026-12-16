@@ -149,7 +149,7 @@ ModelPsResult ModelShadePixel(
     float height = 0.0f;
     bool hasBasis = dot(viewTangent, viewTangent) > 0.000000000001f
         && dot(viewBinormal, viewBinormal) > 0.000000000001f;
-    [branch] if (modelMode == 4u || modelMode == 5u)
+    [branch] if (modelMode == 4u || modelMode == 5u || modelMode == 12u)
     {
         // Classic parallax only: height from t2 alpha at the ORIGINAL uv,
         // tangent-space eye from -viewPos, safely normalized; zero when
@@ -220,6 +220,13 @@ ModelPsResult ModelShadePixel(
         else
         {
             albedo = modelTex0.Sample(modelSampler, finalUv).rgb;
+            // OGSR USE_TDETAIL without USE_TDETAIL_BUMP (GPT-6.3 Astra, Codex).
+            [branch] if (modelMode == 12u)
+            {
+                float4 detail = modelTex3.Sample(modelSampler, finalUv * modelScale);
+                albedo *= detail.rgb * 2.0f;
+                gloss *= detail.a * 2.0f;
+            }
         }
         viewN = ModelSafeNormal(viewNormal);
         [branch] if (hasBasis)

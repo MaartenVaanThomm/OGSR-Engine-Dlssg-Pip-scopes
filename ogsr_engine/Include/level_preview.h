@@ -28,11 +28,24 @@ constexpr bool canOmit(bool interactive, Issue issue) noexcept
 // Inspect complete first-person passes before the producer counts an
 // offer. Missing shaders and invalid geometry are handled by the caller.
 constexpr const char* equipmentShaderIssue(std::string_view vs, std::string_view ps,
-    bool rigid, bool hull, bool domain) noexcept
+    bool rigid, bool hull, bool domain, unsigned influences = 1u) noexcept
 {
-    if (ps != "deffer_base_hud_bump-hq")
+    // OGSR uses ordinary model materials in the first-person viewport.
+    // The suffix is the actual skin layout, with zero reserved for rigid.
+    std::string_view prefix;
+    if (ps == "deffer_base_hud_bump-hq")
+        prefix = "deffer_model_hud_bump-hq_";
+    else if (ps == "deffer_base_bump-hq")
+        prefix = "deffer_model_bump-hq_";
+    else if (ps == "deffer_base_flat")
+        prefix = "deffer_model_flat_";
+    else
         return "equipment_ps_unsupported";
-    if (vs != (rigid ? "deffer_model_hud_bump-hq_0" : "deffer_model_hud_bump-hq_1"))
+    if (!rigid && (influences == 0 || influences > 4 ||
+        (ps == "deffer_base_hud_bump-hq" && influences != 1)))
+        return "equipment_influences_unsupported";
+    if (vs.size() != prefix.size() + 1 || !vs.starts_with(prefix) ||
+        vs.back() != static_cast<char>('0' + (rigid ? 0u : influences)))
         return "equipment_vs_unsupported";
     if (hull || domain)
         return "equipment_tess_unsupported";

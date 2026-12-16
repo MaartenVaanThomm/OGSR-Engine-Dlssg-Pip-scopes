@@ -84,9 +84,9 @@ Binding MakeBinding(Mode mode, std::size_t verts = 4) {
     b.material = 0.25f;
     b.positive[0] = b.positive[1] = b.positive[2] = 0.5f;
     b.negative[0] = b.negative[1] = b.negative[2] = 0.5f;
-    if (mode == Mode::DetailClassic || mode == Mode::DetailPN)
+    if (mode == Mode::ColorClassic || mode == Mode::DetailClassic || mode == Mode::DetailPN)
         b.scale = 2.f;
-    if (mode == Mode::Classic || mode == Mode::DetailClassic)
+    if (mode == Mode::ColorClassic || mode == Mode::Classic || mode == Mode::DetailClassic)
         b.parallax = 0.25f;
     if (isPN(mode)) {
         b.tessLod = 0.5f;
@@ -107,21 +107,19 @@ bool Valid(Mode mode, bool rehash = true, std::size_t verts = 4) {
 } // namespace
 
 // Preview regression coverage by GPT-6.3 Astra (Codex).
-TEST(ModelSurface, InteractiveWorldClassifier) {
+TEST(ModelSurface, OgsrWorldClassifier) {
     constexpr auto name = "deffer_base_aref_bump-hq";
     Mode mode = Mode::Hud;
-    CHECK(!classify(name, false, false, false, mode));
-    CHECK(!level_model_surface::classifyPass(name, false, false, false, false, mode));
-    CHECK(!level_model_surface::classifyPass(name, true, false, false, true, mode));
-    CHECK(!level_model_surface::classifyPass(name, false, true, false, true, mode));
-    CHECK(!level_model_surface::classifyPass(name, false, false, true, true, mode));
-    CHECK(!level_model_surface::classifyPass("deffer_base_aref_bump-hq_x", false, false, false, true, mode));
+    CHECK(!classify(name, true, false, false, mode));
+    CHECK(!classify(name, false, true, false, mode));
+    CHECK(!classify(name, false, false, true, mode));
+    CHECK(!classify("deffer_base_aref_bump-hq_x", false, false, false, mode));
     CHECK(mode == Mode::Hud);
-    CHECK(level_model_surface::classifyPass(name, false, false, false, true, mode));
+    CHECK(classify(name, false, false, false, mode));
     CHECK(mode == Mode::ArefFoliage);
-    CHECK(level_model_surface::classifyPass("deffer_base_flat_d", false, false, false, true, mode));
+    CHECK(classify("deffer_base_flat_d", false, false, false, mode));
     CHECK(mode == Mode::FlatDetail);
-    CHECK(level_model_surface::classifyPass("deffer_base_bump-hq", false, false, false, true, mode));
+    CHECK(classify("deffer_base_bump-hq", false, false, false, mode));
     CHECK(mode == Mode::Classic);
 }
 
@@ -182,6 +180,7 @@ TEST(ModelSurface, ClassifyTable) {
         {"deffer_base_aref_flat", false, false, false, Mode::Aref},
         {"deffer_base_bump", false, false, false, Mode::Bump},
         {"deffer_base_bump-hq", false, false, false, Mode::Classic},
+        {"deffer_base_bump_d-hq", false, false, false, Mode::ColorClassic},
         {"deffer_base_bump_db-hq", false, false, false, Mode::DetailClassic},
         {"deffer_base_bump(TESS_PN,)", false, true, true, Mode::BumpPN},
         {"deffer_base_bump(TESS_PN,USE_TDETAIL,USE_TDETAIL_BUMP,)", false, true, true, Mode::DetailPN},
@@ -193,6 +192,21 @@ TEST(ModelSurface, ClassifyTable) {
         CHECK(classify(row.ps, row.hands, row.hs, row.ds, out));
         CHECK(out == row.mode);
     }
+}
+
+TEST(ModelSurface, ColorDetailWithoutDetailBump) {
+    Mode out = Mode::Hud;
+    CHECK(!classify("deffer_base_bump_d-hq", false, true, true, out));
+    CHECK(!classify("deffer_base_bump_d-hq", true, false, false, out));
+    CHECK(out == Mode::Hud);
+    CHECK_EQ(stageCount(Mode::ColorClassic), 4u);
+    CHECK(Valid(Mode::ColorClassic, true));
+    Binding b = MakeBinding(Mode::ColorClassic);
+    b.images[4] = b.images[3];
+    CHECK(!validateBinding(b, false, 4, false));
+    b.images[4].reset();
+    b.images[3].reset();
+    CHECK(!validateBinding(b, false, 4, false));
 }
 
 TEST(ModelSurface, ClassifyRejectsFlagMismatch) {
@@ -216,7 +230,7 @@ TEST(ModelSurface, ClassifyNearMiss) {
     CHECK(!classify("", false, false, false, out));
     CHECK(!classify("Deffer_base_flat", false, false, false, out));
     CHECK(!classify("deffer_base_flat ", false, false, false, out));
-    CHECK(!classify("deffer_base_flat_d", false, false, false, out));
+    CHECK(!classify("deffer_base_flat_d", true, false, false, out));
     CHECK(!classify("deffer_base_bump-hq ", false, false, false, out));
     CHECK(!classify("deffer_base_bump(TESS_PN)", false, true, true, out));
     CHECK(!classify("deffer_base_bump(TESS_PN,,)", false, true, true, out));
@@ -299,7 +313,7 @@ TEST(ModelSurface, ValidateHemisphere) {
 
 TEST(ModelSurface, ValidateScale) {
     // Detail modes require finite positive scale.
-    for (Mode mode : {Mode::DetailClassic, Mode::DetailPN}) {
+    for (Mode mode : {Mode::ColorClassic, Mode::DetailClassic, Mode::DetailPN}) {
         for (float bad : {0.f, -2.f, kNaN, kInf}) {
             Binding b = MakeBinding(mode);
             b.scale = bad;
@@ -318,7 +332,7 @@ TEST(ModelSurface, ValidateScale) {
 
 TEST(ModelSurface, ValidateParallax) {
     // Classic family requires finite [0, 0.5].
-    for (Mode mode : {Mode::Classic, Mode::DetailClassic}) {
+    for (Mode mode : {Mode::ColorClassic, Mode::Classic, Mode::DetailClassic}) {
         for (float bad : {-0.1f, 0.6f, kNaN, kInf}) {
             Binding b = MakeBinding(mode);
             b.parallax = bad;

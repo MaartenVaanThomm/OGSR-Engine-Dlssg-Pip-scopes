@@ -95,6 +95,7 @@
 #include "render_phase_sun.h"
 #include "level_gloss_loader.h"
 #include "level_lighting_bridge.h"
+#include "level_interactive.h"
 #include "level_live_bridge.h"
 #include "level_shadow_model_bridge.h" // N7 M2 D dynamic model draws
 
@@ -722,19 +723,21 @@ public:
             level_live_bridge::fail("shadow_no_generation");
             return false;
         }
-        // Coordinator configuration: deterministic graphs need share_sun off
-        // and the pinned shadow-target edges. Portable constants matching the
-        // verified current r5::native::ShadowTargets::edge API
-        // (2048/2048/1024); the R4 TU stays free of D3D12 backend headers.
+        // The reference uses fixed edges. Interactive play carries the
+        // actual renderer options through allocation and sampling.
         if (ps_r_3dss_pip_share_sun != 0)
         {
             level_live_bridge::fail("shadow_share_sun_enabled");
             return false;
         }
-        constexpr uint32_t kPinnedSunEdges[3] = {2048u, 2048u, 1024u};
+        if (level_interactive::enabled())
+        {
+            sizes_.nearEdge = renderer_.o.sun_cascades_smapsize[0];
+            sizes_.farEdge = renderer_.o.sun_cascades_smapsize[2];
+        }
         for (uint32_t c = 0; c < 3u; ++c)
         {
-            if (renderer_.o.sun_cascades_smapsize[c] != kPinnedSunEdges[c])
+            if (!sizes_.valid() || renderer_.o.sun_cascades_smapsize[c] != sizes_.edge(c))
             {
                 level_live_bridge::fail("shadow_smapsize_unpinned");
                 return false;
@@ -923,6 +926,7 @@ private:
         level_shadow::Stream stream{};
         stream.active = true;
         stream.generation = liveGen;
+        stream.sizes = sizes_;
         uint32_t pending[3] = {};
 
         // The stream wind is always real on an armed profile, copied
@@ -1001,6 +1005,7 @@ private:
 
     CRender& renderer_;
     render_sun& sun_;
+    level_shadow::SunSizes sizes_{};
     bool haveContexts_ = false;
     bool kept_ = false;
 }; // class SplitSun

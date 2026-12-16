@@ -88,6 +88,17 @@ inline bool passKind(const char* vs, const char* ps, level_forward::Kind& out)
 {
     if (vs == nullptr || ps == nullptr)
         return false;
+    // OGSR priority-one static shaders (GPT-6.3 Astra, Codex).
+    if (std::strcmp(vs, "base_lplanes") == 0 && std::strcmp(ps, "base_lplanes") == 0)
+    {
+        out = level_forward::Kind::LightPlane;
+        return true;
+    }
+    if (std::strcmp(vs, "dumb") == 0 && std::strcmp(ps, "dumb") == 0)
+    {
+        out = level_forward::Kind::SelfLight;
+        return true;
+    }
     if (std::strcmp(vs, "vert") == 0 && std::strcmp(ps, "vert") == 0)
     {
         out = level_forward::Kind::Vertex;
@@ -116,9 +127,11 @@ inline bool stagesForKind(const SPass& pass, level_forward::Kind kind, const CTe
 {
     base = nullptr;
     const STextureList* textures = pass.T._get();
+    if (kind == level_forward::Kind::SelfLight)
+        return !textures || textures->empty();
     if (textures == nullptr)
         return false;
-    if (kind == level_forward::Kind::Vertex)
+    if (kind == level_forward::Kind::Vertex || kind == level_forward::Kind::LightPlane)
     {
         if (textures->size() != 1u)
             return false;
@@ -378,8 +391,13 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
     dx10StateUtils::ResetDescription(blend);
     pass->state->state_code.UpdateDesc(blend);
     const auto& rt0 = blend.RenderTarget[0];
-    if (!rt0.BlendEnable || rt0.SrcBlend != D3D_BLEND_SRC_ALPHA ||
-        rt0.DestBlend != D3D_BLEND_INV_SRC_ALPHA || rt0.BlendOp != D3D_BLEND_OP_ADD ||
+    const bool preserve = kind == level_forward::Kind::SelfLight;
+    const bool special = preserve || kind == level_forward::Kind::LightPlane;
+    const auto src = preserve ? D3D_BLEND_ZERO : D3D_BLEND_SRC_ALPHA;
+    const auto dst = special ? D3D_BLEND_ONE : D3D_BLEND_INV_SRC_ALPHA;
+    if (!rt0.BlendEnable || rt0.SrcBlend != src || rt0.DestBlend != dst || rt0.BlendOp != D3D_BLEND_OP_ADD ||
+        (special && (rt0.SrcBlendAlpha != src || rt0.DestBlendAlpha != dst ||
+            rt0.BlendOpAlpha != D3D_BLEND_OP_ADD || rt0.RenderTargetWriteMask != 15)) ||
         blend.AlphaToCoverageEnable)
     {
         level_preview::unsupported(level_preview::Issue::RenderState, "forward", "forward_blend_state_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
@@ -388,7 +406,7 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
     D3D_DEPTH_STENCIL_DESC depth;
     dx10StateUtils::ResetDescription(depth);
     pass->state->state_code.UpdateDesc(depth);
-    if (!depth.DepthEnable || depth.DepthFunc != D3D_COMPARISON_LESS_EQUAL ||
+    if (!depth.DepthEnable || depth.DepthFunc != (preserve ? D3D_COMPARISON_ALWAYS : D3D_COMPARISON_LESS_EQUAL) ||
         depth.DepthWriteMask != D3D_DEPTH_WRITE_MASK_ZERO)
     {
         level_preview::unsupported(level_preview::Issue::RenderState, "forward", "forward_depth_state_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
@@ -402,7 +420,18 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
         return;
     }
     uint32_t image = 0;
-    if (!resolveBaseImage(base, image))
+    if (preserve)
+    {
+        // No live SRV. Keep the catalog material identity for range validation.
+        const auto& materials = level_texture::instance().materials;
+        if (entry->shaderId >= materials.size() || materials[entry->shaderId].textures.empty())
+        {
+            failRow("forward_preserve_material");
+            return;
+        }
+        image = materials[entry->shaderId].textures.front();
+    }
+    else if (!resolveBaseImage(base, image))
     {
         failRow("forward_base_image_unmapped");
         return;

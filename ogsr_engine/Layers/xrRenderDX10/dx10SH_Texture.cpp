@@ -325,13 +325,13 @@ void CTexture::apply_seq(CBackend& cmd_list, u32 dwStage)
         if (frame_id >= frame_data)
             frame_id = (frame_data - 1) - (frame_id % frame_data);
         pSurface = seqDATA[frame_id];
-        m_pSRView = m_seqSRView[frame_id];
+        m_pSRView = m_seqSRView[frame_id].view;
     }
     else
     {
         const u32 frame_id = frame % frame_data;
         pSurface = seqDATA[frame_id];
-        m_pSRView = m_seqSRView[frame_id];
+        m_pSRView = m_seqSRView[frame_id].view;
     }
     // CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
     Apply(cmd_list, dwStage);
@@ -511,8 +511,11 @@ void CTexture::Load(const char* Name)
                 {
                     seqDATA.push_back(pSurface);
 
-                    m_seqSRView.push_back(nullptr);
-                    HW.pDevice->CreateShaderResourceView(pSurface, nullptr, &m_seqSRView.back());
+                    // Preserve the DDS identity alongside each loaded frame for native UI.
+                    // By GPT-6.3 Astra (Codex).
+                    m_seqSRView.emplace_back();
+                    m_seqSRView.back().name = buffer;
+                    HW.pDevice->CreateShaderResourceView(pSurface, nullptr, &m_seqSRView.back().view);
 
                     flags.memUsage += mem;
                 }
@@ -598,7 +601,7 @@ void CTexture::UnloadImpl()
         for (u32 I = 0; I < seqDATA.size(); I++)
         {
             _RELEASE(seqDATA[I]);
-            _RELEASE(m_seqSRView[I]);
+            _RELEASE(m_seqSRView[I].view);
         }
         seqDATA.clear();
         m_seqSRView.clear();

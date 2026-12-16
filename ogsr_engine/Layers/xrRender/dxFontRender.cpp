@@ -163,7 +163,7 @@ void dxFontRender::RenderFragment(CGameFont& owner, u32& i, bool shadow_mode, fl
                 }
             }
             level_ui_collect::submit_font(Device.dwWidth, Device.dwHeight, ps,
-                texture ? texture->GetName() : nullptr, texture ? texture->get_Width() : 0,
+                texture ? texture->GetUiImageName() : nullptr, texture ? texture->get_Width() : 0,
                 texture ? texture->get_Height() : 0);
         }
     }

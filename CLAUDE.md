@@ -12,6 +12,14 @@ Fork of the OGSR engine (S.T.A.L.K.E.R. Shadow of Chernobyl, C++/DX11), based on
 - Do not modify `build.bat`, `build.log`, `mod/`, `bin_x64/`.
 - Unit tests (no engine build, MSVC only): `tests\run_tests.cmd [filter]`; details in `docs/BUILDING_AND_TESTING.md` section 5. Pure logic shared with the engine lives in `ogsr_engine/Include/pip_dlssg_math.h` (std only); new testable logic goes there, with a test in `tests/`.
 
+## R5 test installations
+
+Owner direction, 15 December 2026. Applies to R5 DX12 and R5 Vulkan.
+
+- Use the OGSR PiP Scopes fork alone for routine gameplay, rendering, regression and performance tests. Start a new game or load a compatible OGSR-only save.
+- Use OGSR + Gunslinger Addon (GA) only when testing scopes, including PiP. Keep that installation, profile and saves separate.
+- Label results with the configuration. Match the R4 control to the same installation, settings and route. Keep historical GA captures labeled as GA. Establish an OGSR-only reference before comparing ordinary runs.
+
 ## Native DX12 delivery
 
 The [architecture and decisions](docs/renderer/NATIVE_ARCHITECTURE.md) map the runtime paths, ownership, model contributions and validation tools. Use the [N2 geometry notes](docs/renderer/N2_GEOMETRY.md) to reproduce the first offscreen indexed draws. Check the [current tracker](docs/DX12_NATIVE_PROGRESS.md) before treating a diagnostic milestone as gameplay coverage.

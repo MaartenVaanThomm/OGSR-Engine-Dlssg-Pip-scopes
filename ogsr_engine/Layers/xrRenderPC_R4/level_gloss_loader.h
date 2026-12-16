@@ -542,9 +542,11 @@ inline bool bind(SPass* pass, level_gloss::Binding& out) {
         return false;
     if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
         return false;
-    level_gloss::Mode mode{};
-    if (!level_gloss::classify(pass->ps->cName.c_str(), mode))
+    // Resolve the three static material decisions once per live group.
+    const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str());
+    if (!variant)
         return false;
+    const auto mode = variant->mode;
     uint32_t req[4]{level_gloss::unused, level_gloss::unused, level_gloss::unused,
         level_gloss::unused};
     if (!level_gloss::stages(mode, req))
@@ -582,7 +584,7 @@ inline bool bind(SPass* pass, level_gloss::Binding& out) {
         if (!detail::appendStageImage(pass, 5, false, failStage, id))
             return false;
         binding.detailCorrection = id;
-    } else if (level_gloss::flatDetail(pass->ps->cName.c_str())) {
+    } else if (variant->flatDetail) {
         if (mode != level_gloss::Mode::Flat)
             return false;
         uint32_t id = level_gloss::unused;
@@ -599,10 +601,13 @@ inline bool bind(SPass* pass, level_gloss::Binding& out) {
     // the default words (unused height, zero height/AO) untouched; Classic
     // and Steep resolve the pixel-stage-2 height id through the load-time
     // map, never appending. Classic takes the real ps_r2_df_parallax_h;
-    // Steep takes the real ps_ssfx_pom xyzw and only under the pinned
-    // profile (R2FLAG_STEEP_PARALLAX active with no refine pass): any other
-    // Steep configuration fails closed as unsupported.
-    binding.parallax = level_gloss::parallaxFor(pass->ps->cName.c_str());
+    // OGSR Minimum by GPT-6.3 Astra (Codex). With ALLOW_STEEPPARALLAX
+    // disabled, sload.h takes the classic branch even for USE_STEEPPARALLAX.
+    // Reference captures still require the pinned shader options below.
+    binding.parallax = variant->parallax;
+    if (binding.parallax == level_gloss::Parallax::Steep && level_interactive::enabled() &&
+        !ps_r2_ls_flags.test(R2FLAG_STEEP_PARALLAX))
+        binding.parallax = level_gloss::Parallax::Classic;
     if (binding.parallax != level_gloss::Parallax::None) {
         uint32_t heightId = level_gloss::unused;
         uint32_t heightStage = 0;
