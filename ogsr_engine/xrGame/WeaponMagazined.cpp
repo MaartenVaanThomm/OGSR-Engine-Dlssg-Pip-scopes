@@ -834,8 +834,11 @@ void CWeaponMagazined::OnShot()
     // With a PiP scope also a shot marker for the pupil (SkeletonX.cpp: rest learning, r_3dss_pip_pupil_log).
     if (ParentIsActor() && GetHUDmode() && IsZoomed())
     {
-        if (g_pip_kick > 0.f)
-            CImmersionMotion::Get().OnShotKick(this, g_pip_kick * pipdlssg::PipKickRecoilScale(rad2deg(camDispersion)));
+        const float visualStrength = pipdlssg::PipKickRecoilScale(rad2deg(camDispersion));
+        if (HasPipModelBlend())
+            PipVisualPulse(visualStrength, g_pip_kick);
+        else if (g_pip_kick > 0.f)
+            CImmersionMotion::Get().OnShotKick(this, g_pip_kick * visualStrength);
         if (ps_r_3dss_pip && IsScopeAttached() && Is3dssEnabled())
         {
             Fvector4 shot = shader_exports.get_custom_params("s3ds_pip_shot");

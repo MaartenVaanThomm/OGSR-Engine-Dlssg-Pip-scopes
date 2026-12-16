@@ -1064,10 +1064,7 @@ void CImmersionMotion::OnShotKick(const CHudItem* item, float amp)
         return;
     SWeaponSlot& S = m_wpn[slot];
     if (item && item->HasPipModelBlend())
-    {
-        item->PipVisualPulse(amp);
-        return;
-    }
+        return; // PiP otrzymuje zdarzenie bezposrednio z OnShot, takze przy zerowej skali modelu.
     // Every shot differs (pipdlssg::ShotKickPeaks: muzzle 1.5 deg up +-30%, sideways, roll about the bore, push
     // towards the eye), more spread on the move, less crouched; the variation comes from the shot count, so
     // replays repeat it. It adds onto whatever the weapon is already doing.

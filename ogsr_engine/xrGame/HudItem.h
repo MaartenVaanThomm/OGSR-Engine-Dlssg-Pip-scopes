@@ -146,7 +146,7 @@ public:
     bool HasPipModelBlend() const { return pip_motion.ModelActive(); }
     float PipModelBlend() const { return HasPipModelBlend() ? pip_motion.frame.size : m_fZoomRotationFactor; }
     const romeoads::Controller& PipMotion() const { return pip_motion; }
-    void PipVisualPulse(float strength) const { pip_motion.Pulse(strength); }
+    void PipVisualPulse(float strength, float motionScale) const { pip_motion.Pulse(strength, motionScale); }
     // virtual void	PlayAnimBore		();
     virtual void PlayAnimIdleMoving();
     virtual void PlayAnimIdleMovingSlow();

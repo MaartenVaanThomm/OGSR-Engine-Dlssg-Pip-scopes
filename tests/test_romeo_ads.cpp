@@ -11,24 +11,24 @@ TEST(Romeo, HipDoesNotActivateAnyLayer)
     CHECK(!c.active);
     CHECK_NEAR(c.frame.pose.x, 0.f, 1e-6f);
     CHECK_NEAR(c.frame.camera.pitch, 0.f, 1e-6f);
-    CHECK_NEAR(c.pulseStrength, 0.f, 1e-6f);
+    CHECK_NEAR(c.coverage, 0.f, 1e-6f);
 }
 
 TEST(Romeo, OpeningComesBeforeVerticalRest)
 {
     Controller c;
-    c.Step(true, .08f, .35f, 1.f, {});
+    c.Step(true, .11f, .35f, 1.f, {});
     CHECK(c.frame.pose.y < -.02f);
     CHECK_NEAR(c.frame.visible, 0.f, 1e-6f);
-    c.Step(true, .10f, .35f, 1.f, {});
+    c.Step(true, .14f, .35f, 1.f, {});
     CHECK_NEAR(c.frame.lateral, 1.f, 1e-6f);
     CHECK(c.frame.vertical < .9f);
     CHECK(c.frame.visible > 0.f && c.frame.visible < 1.f);
-    c.Step(true, .065f, .35f, 1.f, {});
+    c.Step(true, .085f, .35f, 1.f, {});
     CHECK_NEAR(c.frame.visible, 1.f, 1e-6f);
-    CHECK(c.frame.pose.z > .04f);
+    CHECK(c.frame.pose.z > .03f);
     CHECK(c.frame.size < 1.f);
-    c.Step(true, .36f, .35f, 1.f, {});
+    c.Step(true, .27f, .35f, 1.f, {});
     CHECK(c.frame.pose.z < 0.f);
 }
 
@@ -44,15 +44,18 @@ TEST(Romeo, CameraAndModelHaveDistinctClocks)
     CHECK(fast.frame.camera.pitch < 0.f);
 }
 
-TEST(Romeo, ExitClosesThenDropsAndReturns)
+TEST(Romeo, ExitClosesProgressivelyThenReturns)
 {
     Controller c;
     c.Step(true, 1.f, .35f, 1.f, {});
     c.Step(false, .015f, .35f, 1.f, {});
-    CHECK_NEAR(c.frame.visible, 0.f, 1e-6f);
+    CHECK(c.frame.visible > .85f && c.frame.visible < 1.f);
     CHECK(c.frame.size > .95f);
-    c.Step(false, .26f, .35f, 1.f, {});
-    CHECK(c.frame.pose.y < -.05f);
+    c.Step(false, .05f, .35f, 1.f, {});
+    CHECK(c.frame.visible > 0.f && c.frame.visible < .5f);
+    c.Step(false, .21f, .35f, 1.f, {});
+    CHECK_NEAR(c.frame.visible, 0.f, 1e-6f);
+    CHECK(c.frame.pose.y < -.035f);
     c.Step(false, .30f, .35f, 1.f, {});
     CHECK(!c.ModelActive());
     CHECK_NEAR(c.frame.pose.y, 0.f, 1e-6f);
@@ -126,4 +129,84 @@ TEST(Romeo, RepeatedReversalsStayBounded)
     }
     c.Step(false,1.f,.35f,1.f,{});
     CHECK(!c.active);
+}
+
+TEST(Romeo, StrongerBodyWithShortReturn)
+{
+    Controller c;
+    c.Step(true, 1.f, .35f, 1.f, {});
+    c.Step(true, .08f, .35f, 1.f, {.16f, .14f, 0.f, 0.f});
+    CHECK(c.frame.pose.x < -.006f && c.frame.pose.y > .004f);
+    CHECK_NEAR(c.frame.camera.yaw, 0.f, 1e-6f);
+    CHECK_NEAR(c.frame.camera.pitch, 0.f, 1e-6f);
+    c.Step(true, .16f, .35f, 1.f, {});
+    CHECK(std::fabs(c.frame.pose.x) < .0004f);
+    CHECK(std::fabs(c.frame.pose.y) < .0004f);
+}
+
+TEST(Romeo, OverlapDoesNotRestartThePreviousWave)
+{
+    Controller c;
+    c.Step(true, 1.f, .35f, 1.f, {});
+    c.Pulse(1.f);
+    c.Step(true, .043f, .35f, 1.f, {});
+    const float first = c.coverage;
+    CHECK(first > .7f && first < 1.f);
+    c.Step(true, .047f, .35f, 1.f, {});
+    const float before = c.coverage;
+    c.Pulse(1.f);
+    c.Step(true, .001f, .35f, 1.f, {});
+    CHECK_NEAR(c.coverage, before, .02f);
+    c.Step(true, .042f, .35f, 1.f, {});
+    CHECK_NEAR(c.coverage, 1.f, 1e-6f);
+    c.Step(true, .13f, .35f, 1.f, {});
+    CHECK(c.reaction.y > 0.f && c.reaction.y < .003f);
+    c.Step(true, .20f, .35f, 1.f, {});
+    CHECK_NEAR(c.coverage, 0.f, 1e-6f);
+    CHECK_NEAR(c.reaction.y, 0.f, 1e-6f);
+}
+
+TEST(Romeo, FieldCanRespondWithoutModelKick)
+{
+    Controller c;
+    c.Step(true, 1.f, .35f, 1.f, {});
+    c.Pulse(.65f, 0.f);
+    c.Step(true, .05f, .35f, 1.f, {});
+    CHECK(c.coverage > .5f && c.coverage < .7f);
+    CHECK_NEAR(c.reaction.y, 0.f, 1e-6f);
+    CHECK_NEAR(c.frame.camera.pitch, 0.f, 1e-6f);
+}
+
+TEST(Romeo, VisibleAreaReversesFromCurrentState)
+{
+    Controller c;
+    c.Step(true, .21f, .35f, 1.f, {});
+    const float opening = c.frame.visible;
+    CHECK(opening > 0.f && opening < 1.f);
+    c.Step(false, .001f, .35f, 1.f, {});
+    CHECK_NEAR(c.frame.visible, opening, .001f);
+    c.Step(false, .04f, .35f, 1.f, {});
+    const float closing = c.frame.visible;
+    CHECK(closing < opening);
+    c.Step(true, .001f, .35f, 1.f, {});
+    CHECK_NEAR(c.frame.visible, closing, .001f);
+}
+
+TEST(Romeo, BoundedWavesAndTimeConsistency)
+{
+    for (int fps : {30,60,120,144})
+    {
+        Controller c;
+        c.Step(true, 1.f, .35f, 1.f, {});
+        for (int j=0; j<fps; ++j)
+        {
+            c.Pulse(1.6f);
+            c.Step(true, 1.f/static_cast<float>(fps), .35f, 1.f, {});
+            CHECK(c.coverage >= 0.f && c.coverage <= 1.f);
+            CHECK(std::fabs(c.reaction.y) < .014f);
+        }
+        c.Step(false, .61f, .35f, 1.f, {});
+        CHECK(!c.active);
+        CHECK_NEAR(c.coverage, 0.f, 1e-6f);
+    }
 }

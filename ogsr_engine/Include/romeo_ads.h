@@ -51,13 +51,13 @@ inline Layer Gesture(bool enter, float u)
     const float tail = Crest(u, .76f, .87f, 1.f);
     if (!enter)
     {
-        const float side = Crest(u, 0.f, .20f, .70f);
+        const float side = Crest(u, 0.f, .28f, .79f);
         const float drop = Crest(u, 0.f, .55f, 1.f);
-        return {.008f*side, -.062f*drop, .010f*rise, -.003f*rise, .012f*drop, .036f*side};
+        return {.008f*side, -.038f*drop, .010f*rise, -.003f*rise, .012f*drop, .036f*side};
     }
-    const float cross = Crest(u, 0.f, .17f, .79f);
-    const float low = Crest(u, 0.f, .095f, .43f);
-    return {-.009f*cross + .0007f*tail, -.042f*low + .0034f*rise - .0028f*tail,
+    const float cross = Crest(u, 0.f, .265f, .79f);
+    const float low = Crest(u, 0.f, .17f, .52f);
+    return {-.009f*cross + .0007f*tail, -.026f*low + .0034f*rise - .0028f*tail,
             .045f*rise - .0045f*tail, -.013f*rise + .0013f*tail, -.005f*rise, -.022f*rise};
 }
 
@@ -73,7 +73,12 @@ struct Controller
 {
     bool active{}, aiming{};
     float elapsed{}, duration{}, weight{};
-    float side{}, up{}, lean{}, gait{}, speed{}, pulseAge{1.f}, pulseStrength{};
+    float side{}, up{}, lean{}, gait{}, speed{};
+    // Osobne obwiednie. Nowe zdarzenie nie zeruje niedokonczonego powrotu.
+    struct Wave { float age{}, pose{}, field{}; };
+    Wave waves[8]{};
+    unsigned int nextWave{};
+    float coverage{};
     Frame from{}, frame{};
     Layer reaction{};
 
@@ -90,12 +95,36 @@ struct Controller
                             (std::clamp)(rotate / .70f, .48f, .60f)) * (std::clamp)(rate, .3f, 3.f);
     }
 
-    void Pulse(float strength)
+    void Pulse(float strength, float motionScale = 1.f)
     {
-        if (!active || !aiming || strength <= 0.f)
+        if (!active || !aiming || !(strength > 0.f))
             return;
-        pulseStrength = (std::min)(strength, 1.5f);
-        pulseAge = 0.f;
+        const float field = (std::min)(strength, 1.6f);
+        waves[nextWave] = {0.f, (std::clamp)(field * motionScale, 0.f, 1.5f), field};
+        nextWave = (nextWave + 1u) % 8u;
+    }
+
+    void UpdateWaves(float dt, float gain)
+    {
+        float body = 0.f, cover = 0.f;
+        for (auto& wave : waves)
+        {
+            if (wave.field <= 0.f)
+                continue;
+            wave.age += dt;
+            const float t = wave.age;
+            const float peak = Crest(t, 0.f, .046f, .145f);
+            const float rebound = Crest(t, .12f, .174f, .245f);
+            body += wave.pose * (peak - .19f * rebound);
+            // Krotkie zasloniecie i slabszy slad, ktory sumuje sie przy kolejnych impulsach.
+            cover += wave.field * (.64f * Crest(t, 0.f, .043f, .135f) +
+                                     .32f * Crest(t, 0.f, .065f, .32f));
+            if (t >= .32f)
+                wave = {};
+        }
+        coverage = Unit(gain * cover);
+        const float k = gain * (std::clamp)(body, -.32f, 1.32f);
+        reaction = {.0018f*k, -.0105f*k, -.017f*k, 0.f, -.014f*k, .010f*k};
     }
 
     void Step(bool enter, float dt, float rotate, float rate, const Input& input)
@@ -107,27 +136,27 @@ struct Controller
         if (dt <= 0.f)
             return;
         elapsed += dt;
-        pulseAge += dt;
         const float u = Unit(elapsed / duration);
         const float target = enter ? 1.f : 0.f;
-        frame.lateral = Mix(from.lateral, target, Ease(0.f, enter ? .205f : .52f, u));
-        frame.vertical = Mix(from.vertical, target, Ease(.01f, enter ? .46f : .60f, u));
-        frame.depth = Mix(from.depth, target, Ease(0.f, enter ? .25f : .46f, u));
-        const float k = enter ? .88f*Ease(0.f,.24f,u) + .12f*Ease(.56f,.92f,u) : Ease(0.f,.43f,u);
+        frame.lateral = Mix(from.lateral, target, Ease(0.f, enter ? .34f : .68f, u));
+        frame.vertical = Mix(from.vertical, target, Ease(.01f, enter ? .48f : .68f, u));
+        frame.depth = Mix(from.depth, target, Ease(0.f, enter ? .345f : .64f, u));
+        const float k = enter ? .81f*Ease(0.f,.36f,u) + .19f*Ease(.45f,.92f,u) : Ease(0.f,.66f,u);
         frame.size = Mix(from.size, target, k);
-        frame.visible = enter ? Mix(from.visible, 1.f, Ease(.195f*weight, .195f*weight+.113f, u)) : 0.f;
+        const float opening = enter ? Ease(.17f*weight, .17f*weight+.30f, u) : Ease(0.f, .205f, u);
+        frame.visible = Mix(from.visible, target, opening);
 
         // Bezwladnosc w widoku: niezalezne osie, neutralny cel bez obrotu.
-        side = Follow(side, std::tanh(input.horizontal * 3.1f), dt, .085f);
-        up = Follow(up, std::tanh(input.vertical * 3.6f), dt, .095f);
+        side = Follow(side, std::tanh(input.horizontal * 4.1f), dt, .052f);
+        up = Follow(up, std::tanh(input.vertical * 4.3f), dt, .058f);
         lean = Follow(lean, std::tanh(input.strafe * .7f), dt, .14f);
         speed = Follow(speed, Unit(std::hypot(input.strafe,input.forward) * .58f), dt, .09f);
         gait = std::fmod(gait + dt*speed*8.8f, 6.2831853f);
         const float walk = speed * std::sin(gait);
         const float lift = speed * std::sin(2.f*gait);
-        const float gain = enter ? Mix(1.f-weight,1.f,Ease(0.f,.48f,u)) : 1.f-Ease(0.f,.38f,u);
-        const Layer dynamicPose{-.0095f*side + .0022f*walk, .0075f*up + .0023f*lift,
-            .004f*side - .003f*up, .013f*side - .008f*lean, -.009f*up, -.044f*side + .030f*lean};
+        const float gain = frame.size;
+        const Layer dynamicPose{-.014f*side - .003f*lean + .0022f*walk, .0115f*up + .0023f*lift,
+            .004f*side - .003f*up, .017f*side - .008f*lean, -.011f*up, -.058f*side + .030f*lean};
         Layer motion = Blend({}, Gesture(enter,u), weight);
         const Layer drift = Blend({}, dynamicPose, gain);
         motion.x += drift.x;
@@ -139,12 +168,7 @@ struct Controller
         frame.pose = Blend(from.pose, motion, Ease(0.f,.065f,u));
         frame.camera = Blend(from.camera, Blend({}, Camera(enter ? elapsed : elapsed * .80f / duration), weight), Ease(0.f,.045f,elapsed));
 
-        // Krotka odpowiedz wizualna na zdarzenie gry. Wygaszenie i powrot maja rozne czasy.
-        const float peak = Crest(pulseAge,0.f,.058f,.185f);
-        const float echo = Crest(pulseAge,.13f,.215f,.34f);
-        const float amount = pulseStrength * gain;
-        reaction = {amount*(.0025f*peak-.0015f*echo), amount*(-.009f*peak+.006f*echo),
-                    amount*(-.016f*peak+.010f*echo), 0.f, amount*(-.012f*peak+.007f*echo), amount*.013f*peak};
+        UpdateWaves(dt, gain);
         if (!enter && u >= 1.f)
             *this = Controller{};
     }

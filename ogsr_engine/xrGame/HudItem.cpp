@@ -1332,7 +1332,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
         const auto& pose = pip_motion.frame.pose;
         const auto& hit = pip_motion.reaction;
         shader_exports.set_custom_params("s3ds_pip_romeo_view",
-            Fvector4{pose.z + hit.z, hit.y, pip_motion.frame.visible, HasPipModelBlend() ? 1.f : 0.f});
+            Fvector4{pose.z + hit.z, pip_motion.coverage, pip_motion.frame.visible, HasPipModelBlend() ? 1.f : 0.f});
         shader_exports.set_custom_params("s3ds_pip_rest", rest);
         shader_exports.set_custom_params("s3ds_pip_rest_dir", rest_dir);
     }
