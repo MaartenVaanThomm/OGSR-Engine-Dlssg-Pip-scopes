@@ -84,7 +84,7 @@ KIND_TERRAIN = 2
 KIND_CUTOUT = 3
 
 BASE_FAMILIES = ("default", "def_shaders\\def_vertex")
-TERRAIN_FAMILY_PREFIX = "levels\\l01_escape_"
+TERRAIN_CLASS = "BmmDold"  # TEXT2CLSID pads the eighth character with a space.
 CUTOUT_FAMILIES = ("def_shaders\\def_aref_noblend", "flora\\leaf_wave")
 CUTOUT_DEFAULT_ALPHA_REF = 0.5
 # N4 M3 foliage-only Base mappings (contract B); Diagnostic without --foliage.
@@ -272,13 +272,13 @@ def parse_shaders_ltx(path: Path):
     return sections
 
 
-def classify_family(family: str, foliage: bool = False) -> int:
+def classify_family(family: str, foliage: bool = False, blender: str = "") -> int:
     fam = family.lower()
     if fam in BASE_FAMILIES:
         return KIND_BASE
     if foliage and fam in FOLIAGE_BASE_FAMILIES:
         return KIND_BASE
-    if fam.startswith(TERRAIN_FAMILY_PREFIX):
+    if blender.rstrip(" ") == TERRAIN_CLASS:
         return KIND_TERRAIN
     if fam in CUTOUT_FAMILIES:
         return KIND_CUTOUT
@@ -320,12 +320,13 @@ def build_surface_model(shader_count, entries, sections, foliage: bool = False):
     binds = []
     for idx in range(1, shader_count):
         family, textures = entries[idx]
-        kind = classify_family(family, foliage=foliage)
+        section = sections.get(family.lower(), {})
+        kind = classify_family(family, foliage=foliage, blender=section.get("class", ""))
         base_name = textures[0]
+        # Never accept a missing class as a legitimate diagnostic for a terrain base.
+        if base_name.startswith("terrain\\") and not section.get("class"):
+            raise TextureError(f"shader {idx}: missing class for terrain base {base_name!r}")
         if kind == KIND_TERRAIN:
-            section = sections.get(family.lower())
-            if section is None:
-                raise TextureError(f"shader {idx}: no config section for terrain family {family!r}")
             slot_names = [base_name, base_name + "_mask"]
             for key in ("r2_r", "r2_g", "r2_b", "r2_a"):
                 if key not in section:

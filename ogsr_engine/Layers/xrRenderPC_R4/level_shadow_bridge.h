@@ -68,7 +68,7 @@
 // otherwise, the cascade's real bias as the z translation) applied to that
 // combine, then mInvView, and on the far cascade the TSM bias translation along
 // L_dir. Rows are copied through the live matrix words only: no D3D call, no
-// state change, no readback. The pin is enforced before init: sun quality,
+// state change, no readback. Strict replay pins these before init: sun quality,
 // SSFX_SHADOWS, SSFX_SSS and non-unit sun depth scales fail closed. The
 // receiver is filled on the armed playback path only, never unarmed or loading,
 // with generation = stream.generation; validate() runs at the producer and
@@ -95,6 +95,7 @@
 #include "render_phase_sun.h"
 #include "level_gloss_loader.h"
 #include "level_lighting_bridge.h"
+#include "level_interactive.h"
 #include "level_live_bridge.h"
 #include "level_shadow_model_bridge.h" // N7 M2 D dynamic model draws
 
@@ -722,42 +723,50 @@ public:
             level_live_bridge::fail("shadow_no_generation");
             return false;
         }
-        // Coordinator configuration: deterministic graphs need share_sun off
-        // and the pinned shadow-target edges. Portable constants matching the
-        // verified current r5::native::ShadowTargets::edge API
-        // (2048/2048/1024); the R4 TU stays free of D3D12 backend headers.
+        // The reference uses fixed edges. Interactive play carries the
+        // actual renderer options through allocation and sampling.
         if (ps_r_3dss_pip_share_sun != 0)
         {
             level_live_bridge::fail("shadow_share_sun_enabled");
             return false;
         }
-        constexpr uint32_t kPinnedSunEdges[3] = {2048u, 2048u, 1024u};
+        if (level_interactive::enabled())
+        {
+            sizes_.nearEdge = renderer_.o.sun_cascades_smapsize[0];
+            sizes_.farEdge = renderer_.o.sun_cascades_smapsize[2];
+        }
         for (uint32_t c = 0; c < 3u; ++c)
         {
-            if (renderer_.o.sun_cascades_smapsize[c] != kPinnedSunEdges[c])
+            if (!sizes_.valid() || renderer_.o.sun_cascades_smapsize[c] != sizes_.edge(c))
             {
                 level_live_bridge::fail("shadow_smapsize_unpinned");
                 return false;
             }
         }
-        // N7 M4 receiver: the published matrices only describe the pinned stock
-        // sun accumulation (accum_direct_cascade as it stands). A quality sun,
-        // the SFX shadow or SSS paths or non-unit depth scales change that
-        // accumulation, so the view fails closed before init.
-        if (ps_r_sun_quality != 0u)
+        // Interactive quality selection by GPT-6.3 Astra (Codex). Snapshot
+        // once per view, before the graph is built. R4-only screen-space
+        // passes cannot change the native receiver or poison the level.
+        const bool preview = level_interactive::enabled();
+        const bool ssfx = ps_r2_ls_flags.test(R2FLAGEXT_SSFX_SHADOWS);
+        const bool sss = ps_r2_ls_flags.test(R2FLAGEXT_SSFX_SSS);
+        quality_ = ps_r_sun_quality;
+        if (!level_receiver::sunSamples(quality_) ||
+            (!preview && (quality_ || ssfx || sss)) ||
+            ps_r2_sun_depth_near_scale != 1.f || ps_r2_sun_depth_far_scale != 1.f)
         {
             level_live_bridge::fail("shadow_stock_unpinned");
             return false;
         }
-        if (ps_r2_ls_flags.test(R2FLAGEXT_SSFX_SHADOWS) || ps_r2_ls_flags.test(R2FLAGEXT_SSFX_SSS))
+        if (preview)
         {
-            level_live_bridge::fail("shadow_stock_unpinned");
-            return false;
-        }
-        if (ps_r2_sun_depth_near_scale != 1.f || ps_r2_sun_depth_far_scale != 1.f)
-        {
-            level_live_bridge::fail("shadow_stock_unpinned");
-            return false;
+            const uint32_t options = quality_ | (ssfx ? 8u : 0u) | (sss ? 16u : 0u);
+            static uint32_t lastOptions = ~0u; // immediate render thread
+            if (lastOptions != options)
+            {
+                Msg("N7SUN quality=%u taps=%u unsupported_ssfx_shadows=%u unsupported_sss=%u",
+                    quality_, level_receiver::sunSamples(quality_), unsigned(ssfx), unsigned(sss));
+                lastOptions = options;
+            }
         }
         try
         {
@@ -886,6 +895,7 @@ private:
         }
 
         receiver.active = true;
+        receiver.quality = quality_;
         receiver.generation = generation;
         return receiver.generation != 0u && level_receiver::validate(receiver);
     }
@@ -923,6 +933,7 @@ private:
         level_shadow::Stream stream{};
         stream.active = true;
         stream.generation = liveGen;
+        stream.sizes = sizes_;
         uint32_t pending[3] = {};
 
         // The stream wind is always real on an armed profile, copied
@@ -1001,6 +1012,8 @@ private:
 
     CRender& renderer_;
     render_sun& sun_;
+    level_shadow::SunSizes sizes_{};
+    uint32_t quality_ = 0;
     bool haveContexts_ = false;
     bool kept_ = false;
 }; // class SplitSun

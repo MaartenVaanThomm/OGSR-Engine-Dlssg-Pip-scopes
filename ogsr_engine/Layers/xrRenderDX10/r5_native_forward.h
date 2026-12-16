@@ -587,7 +587,25 @@ public:
             hr = createRoot(device);
             if (FAILED(hr))
                 return fail(hr);
-            hr = createPso(device, vs.Get(), ps.Get());
+            hr = createPso(device, vs.Get(), ps.Get(), level_forward::Kind::Vertex, pso_);
+            if (FAILED(hr))
+                return fail(hr);
+            // OGSR priority-one variants (GPT-6.3 Astra, Codex).
+            Microsoft::WRL::ComPtr<ID3DBlob> extraVs, extraPs;
+            hr = compileStage("VSPlane", "vs_5_0", extraVs);
+            if (SUCCEEDED(hr))
+                hr = compileStage("PSPlane", "ps_5_0", extraPs);
+            if (SUCCEEDED(hr))
+                hr = createPso(device, extraVs.Get(), extraPs.Get(), level_forward::Kind::LightPlane, plane_);
+            if (FAILED(hr))
+                return fail(hr);
+            extraVs.Reset();
+            extraPs.Reset();
+            hr = compileStage("VSPreserve", "vs_5_0", extraVs);
+            if (SUCCEEDED(hr))
+                hr = compileStage("PSPreserve", "ps_5_0", extraPs);
+            if (SUCCEEDED(hr))
+                hr = createPso(device, extraVs.Get(), extraPs.Get(), level_forward::Kind::SelfLight, preserve_);
             if (FAILED(hr))
                 return fail(hr);
             vs_ = std::move(vs);
@@ -718,7 +736,8 @@ public:
 
             for (const level_forward::Draw& draw : view.forward.draws)
             {
-                if (draw.kind != level_forward::Kind::Vertex &&
+                if (draw.kind != level_forward::Kind::LightPlane && draw.kind != level_forward::Kind::SelfLight &&
+                    draw.kind != level_forward::Kind::Vertex &&
                     draw.kind != level_forward::Kind::Water)
                 {
                     return E_INVALIDARG;
@@ -773,7 +792,7 @@ public:
                 entry.indexBuffer = indexBuffer;
                 entry.vertexBytes = vertexBytes;
                 entry.indexBytes = indexBytes;
-                if (draw.kind == level_forward::Kind::Vertex)
+                if (draw.kind != level_forward::Kind::Water)
                 {
                     ID3D12Resource* image = nullptr;
                     D3D12_SHADER_RESOURCE_VIEW_DESC imageDesc{};
@@ -839,11 +858,9 @@ public:
             if (prepared.empty())
                 return S_OK;
 
-            const bool firstWater =
-                prepared.front().draw->kind ==
-                level_forward::Kind::Water;
-            const auto bindKind = [&](bool water)
+            const auto bindKind = [&](level_forward::Kind kind)
             {
+                const bool water = kind == level_forward::Kind::Water;
                 ID3D12DescriptorHeap* heaps[2] = {
                     water ? target.heap_.Get() : srvHeap,
                     samplerHeap,
@@ -860,14 +877,17 @@ public:
                 else
                 {
                     list->SetGraphicsRootSignature(root_.Get());
-                    list->SetPipelineState(pso_.Get());
-                    list->SetGraphicsRoot32BitConstants(
-                        0, kRootWords, &constants, 0);
+                    list->SetPipelineState(kind == level_forward::Kind::LightPlane ? plane_.Get() :
+                        kind == level_forward::Kind::SelfLight ? preserve_.Get() : pso_.Get());
+                    auto words = constants;
+                    if (kind == level_forward::Kind::LightPlane)
+                        std::memcpy(&words.flags[1], view.wallmarks.eye, 3 * sizeof(float));
+                    list->SetGraphicsRoot32BitConstants(0, kRootWords, &words, 0);
                 }
                 list->SetGraphicsRootDescriptorTable(2, samplerTable);
             };
-            bool boundWater = firstWater;
-            bindKind(boundWater);
+            auto boundKind = prepared.front().draw->kind;
+            bindKind(boundKind);
             list->RSSetViewports(1, &viewport);
             list->RSSetScissorRects(1, &scissor);
             list->IASetPrimitiveTopology(
@@ -877,12 +897,10 @@ public:
             for (const PreparedDraw& entry : prepared)
             {
                 const level_forward::Draw& draw = *entry.draw;
-                const bool water =
-                    draw.kind == level_forward::Kind::Water;
-                if (water != boundWater)
+                if (draw.kind != boundKind)
                 {
-                    bindKind(water);
-                    boundWater = water;
+                    bindKind(draw.kind);
+                    boundKind = draw.kind;
                 }
                 D3D12_VERTEX_BUFFER_VIEW vb{};
                 vb.BufferLocation = entry.vertex->GetGPUVirtualAddress();
@@ -894,7 +912,7 @@ public:
                 ib.SizeInBytes = static_cast<UINT>(entry.indexBytes);
                 ib.Format = DXGI_FORMAT_R16_UINT;
                 list->SetGraphicsRootDescriptorTable(1,
-                    water ? entry.waterTable : entry.texture);
+                    draw.kind == level_forward::Kind::Water ? entry.waterTable : entry.texture);
                 list->IASetVertexBuffers(0, 1, &vb);
                 list->IASetIndexBuffer(&ib);
                 list->DrawIndexedInstanced(draw.geometry.indexCount, 1,
@@ -979,6 +997,8 @@ public:
 
     void reset() noexcept
     {
+        plane_.Reset();
+        preserve_.Reset();
         pso_.Reset();
         root_.Reset();
         vs_.Reset();
@@ -1196,7 +1216,8 @@ private:
         const level_wallmark::Draw& y = b.geometry;
         if (a.kind != b.kind)
             return false;
-        if (a.kind != level_forward::Kind::Vertex &&
+        if (a.kind != level_forward::Kind::LightPlane && a.kind != level_forward::Kind::SelfLight &&
+            a.kind != level_forward::Kind::Vertex &&
             a.kind != level_forward::Kind::Water)
         {
             return false;
@@ -1517,7 +1538,7 @@ private:
     }
 
     HRESULT createPso(ID3D12Device* device, ID3DBlob* vs,
-        ID3DBlob* ps)
+        ID3DBlob* ps, level_forward::Kind kind, Microsoft::WRL::ComPtr<ID3D12PipelineState>& output)
     {
         static const D3D12_INPUT_ELEMENT_DESC input[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
@@ -1623,14 +1644,22 @@ private:
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
         desc.SampleDesc.Quality = 0;
+        if (kind == level_forward::Kind::LightPlane || kind == level_forward::Kind::SelfLight)
+            blend.DestBlend = blend.DestBlendAlpha = D3D12_BLEND_ONE;
+        if (kind == level_forward::Kind::SelfLight)
+        {
+            blend.SrcBlend = blend.SrcBlendAlpha = D3D12_BLEND_ZERO;
+            desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+            desc.InputLayout.NumElements = 1;
+        }
         const HRESULT hr = device->CreateGraphicsPipelineState(
-            &desc, IID_PPV_ARGS(&pso_));
-        return FAILED(hr) || !pso_
+            &desc, IID_PPV_ARGS(&output));
+        return FAILED(hr) || !output
             ? (FAILED(hr) ? hr : E_FAIL) : S_OK;
     }
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
-    Microsoft::WRL::ComPtr<ID3D12PipelineState> pso_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> pso_, plane_, preserve_;
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
     ID3D12Device* device_ = nullptr;

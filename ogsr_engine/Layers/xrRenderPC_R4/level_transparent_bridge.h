@@ -1,4 +1,6 @@
 #pragma once
+// Interactive draw isolation by GPT-6.3 Astra (Codex). Strict diagnostics
+// below describe replay. Draw-local rejection precedes the only append.
 // N7 M4 transparent CPU producer (D). Included from R4 translation units after
 // stdafx.h / r4.h only: by r4_R_render.cpp right after the emissive harvest;
 // the live bridge end-includes this header for the normal-table clear on
@@ -25,7 +27,8 @@
 // classified Scope in the distortion list (reserved for N8) are skipped,
 // and the exact models_pda_screen pair is skipped only with a proven
 // zero-alpha, zero depth/stencil-write proof (one LEVELZPDA row per skip,
-// see level_pda_visibility.h); everything else unknown fails closed. PDA is
+// see level_pda_visibility.h). The interactive preview also leaves an
+// ordinal gap for the pretransformed screen pair. Unknowns fail closed. PDA is
 // never Scope and never a draw. The walks mirror
 // level_particle_bridge.h as bounded local
 // iterative passes (a local LIFO stack, no recursion, no global or static
@@ -98,6 +101,7 @@
 #include "../xrRenderDX10/dx10StateUtils.h"
 #include "level_gloss_loader.h"
 #include "level_lighting_bridge.h"
+#include "level_preview_bridge.h"
 #include "level_live_bridge.h"
 #include "level_model_images.h"
 #include "level_reflection_images.h"
@@ -413,6 +417,8 @@ inline bool trySkipPda(const SPass* pass, dxRender_Visual* visual, const char* v
     }
     if (stateMissing)
         reason = Reason::kRgbBlend;
+    if (level_preview::omit(level_preview::Issue::DrawInput, list ? list : "transparent", "pda_unsupported", vsn, psn))
+        return true;
     Msg("LEVELTRANSREJECT %u %u %s %.64s %.64s %u pda_%s %s x=%08x y=%08x v=%08x w=%08x dy=%08x b=%u,%u,%u,%u,%u,%u m=%02x d=%u,%u,%u s=%u",
         dev, play, pip ? "pip" : "main", vsn != nullptr ? vsn : "null",
         psn != nullptr ? psn : "null", objectId,
@@ -550,7 +556,7 @@ inline bool considerLightmapDraw(level_transparent::Draw& draw, const R_dsgraph:
         return reject(vsn, psn, "visual_unmapped");
     const level_live_bridge::Binding& binding = found->second;
     if (binding.generation != live.generation || live.generation == 0)
-        return reject(vsn, psn, "generation_mismatch");
+        return reject(vsn, psn, "generation_mismatch", false);
     if (!binding.normal.valid)
         return reject(vsn, psn, "normal_ref_invalid");
     if (binding.type != level_wallmark::kTypeFull && binding.type != level_wallmark::kTypeProgressive)
@@ -629,8 +635,8 @@ inline bool considerLightmapDraw(level_transparent::Draw& draw, const R_dsgraph:
 
 // One mapSorted node, visited in the real descending back-to-front order.
 // calcLOD and distance2 both come from the real tree key, never item.ssa.
-// Only MT_PARTICLE_EFFECT visuals are skipped (the particle bridge owns
-// them); the ordinal gap stays. Scope never joins the sorted list.
+// Skipped screen passes, proven invisible PDA screens and particles retain
+// their ordinals. Scope never joins the sorted list.
 inline void considerSortedNode(level_transparent::Stream& stream, float key,
     const R_dsgraph::_MatrixItemS& item, const Fmatrix& liveVp,
     uint32_t ordinal, uint32_t dev, uint32_t play, bool pip, bool mainPass)
@@ -642,7 +648,9 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
         failRow("sorted_draw_limit");
         return;
     }
-    auto reject = [&](const char* vsn, const char* psn, const char* reason) {
+    auto reject = [&](const char* vsn, const char* psn, const char* reason, bool drawLocal = true) {
+        if (drawLocal && level_preview::omit(level_preview::Issue::DrawInput, "sorted", reason, vsn, psn))
+            return false;
         Msg("LEVELTRANSREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
             vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null",
             level_shadow_bridge::detail::shadowObjectId(item.pObject),
@@ -669,7 +677,9 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     }
     if (item.se->passes.size() != 1u)
     {
-        reject(nullptr, nullptr, "single_pass_required");
+        if (item.se->passes.size() < 2u ||
+            !level_preview::omit(level_preview::Issue::PassLayout, "transparent", "single_pass_required"))
+            reject(nullptr, nullptr, "single_pass_required");
         return;
     }
     const SPass* pass = item.se->passes[0]._get();
@@ -689,7 +699,8 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     const SDS* ds = pass->ds._get();
     if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
     {
-        reject(vsn, psn, "hsds_present");
+        if (!level_preview::omit(level_preview::Issue::Shader, "transparent", "hsds_present", vsn, psn))
+            reject(vsn, psn, "hsds_present");
         return;
     }
     uint32_t influences = 0;
@@ -705,17 +716,21 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     level_transparent::Family family{};
     if (!level_transparent::classify(vsn, psn, influences, family))
     {
+        if (level_preview::omit(level_preview::Issue::Shader, "sorted", "unknown_pair", vsn, psn))
+            return;
         reject(vsn, psn, "unknown_pair");
         return;
     }
     if (family == level_transparent::Family::Scope)
     {
-        reject(vsn, psn, "scope_reserved_sorted");
+        if (!level_preview::omit(level_preview::Issue::PassLayout, "transparent", "scope_reserved_sorted", vsn, psn))
+            reject(vsn, psn, "scope_reserved_sorted");
         return;
     }
     if (family == level_transparent::Family::Glass)
     {
-        reject(vsn, psn, "glass_sorted_only");
+        if (!level_preview::omit(level_preview::Issue::PassLayout, "transparent", "glass_sorted_only", vsn, psn))
+            reject(vsn, psn, "glass_sorted_only");
         return;
     }
     level_transparent::Draw draw{};
@@ -733,8 +748,7 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
 }
 
 // One mapDistort item, visited pass then item order with calcLOD(item.ssa)
-// and distance2 exactly 0. Only MT_PARTICLE_EFFECT visuals and exact
-// classified Scope (reserved for N8) are skipped; the ordinal gap stays.
+// and distance2 exactly 0. Skipped entries including Scope retain their ordinals.
 // Only Glass joins the distort list.
 inline void considerDistortItem(level_transparent::Stream& stream, const SPass* pass,
     const R_dsgraph::_MatrixItem& item, const Fmatrix& liveVp,
@@ -748,6 +762,8 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
         return;
     }
     auto reject = [&](const char* vsn, const char* psn, const char* reason) {
+        if (level_preview::omit(level_preview::Issue::DrawInput, "distort", reason, vsn, psn))
+            return false;
         Msg("LEVELTRANSREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
             vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null",
             level_shadow_bridge::detail::shadowObjectId(item.pObject),
@@ -778,7 +794,8 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
     const SDS* ds = pass->ds._get();
     if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
     {
-        reject(vsn, psn, "hsds_present");
+        if (!level_preview::omit(level_preview::Issue::Shader, "transparent", "hsds_present", vsn, psn))
+            reject(vsn, psn, "hsds_present");
         return;
     }
     uint32_t influences = 0;
@@ -794,6 +811,8 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
     level_transparent::Family family{};
     if (!level_transparent::classify(vsn, psn, influences, family))
     {
+        if (level_preview::omit(level_preview::Issue::Shader, "distort", "unknown_pair", vsn, psn))
+            return;
         reject(vsn, psn, "unknown_pair");
         return;
     }
@@ -801,12 +820,14 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
         return;
     if (family == level_transparent::Family::Lightmap)
     {
-        reject(vsn, psn, "lightmap_sorted_only");
+        if (!level_preview::omit(level_preview::Issue::PassLayout, "transparent", "lightmap_sorted_only", vsn, psn))
+            reject(vsn, psn, "lightmap_sorted_only");
         return;
     }
     if (family != level_transparent::Family::Glass)
     {
-        reject(vsn, psn, "family_distort_only");
+        if (!level_preview::omit(level_preview::Issue::PassLayout, "transparent", "family_distort_only", vsn, psn))
+            reject(vsn, psn, "family_distort_only");
         return;
     }
     level_transparent::Draw draw{};

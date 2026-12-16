@@ -21,8 +21,8 @@
 // of DDS header before any decode, then GetMetadataFromDDSMemory gates
 // dimensions, arrays, mips, format and cube-vs-2D before LoadFromDDSMemory
 // runs, then per-face pitches/dimensions are checked against ComputePitch
-// before the single tight allocation. Pinned sky/cloud assets carry exactly
-// one mip; arrays other than one 2D slice or six cube faces fail closed.
+// before the single tight allocation. OGSR DDS files may contain additional
+// mips. Only mip zero goes into the weather packet. GPT-6.3 Astra (Codex).
 // The FNV-1a64 hash covers the raw tight bytes only; validateImage(true)
 // is the last gate, so the returned image always rehashes clean.
 //
@@ -130,9 +130,12 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, bool cube, con
     const std::size_t faces = cube ? 6u : 1u;
     if (cube != meta.IsCubemap() || meta.arraySize != faces)
         return false;
-    if (meta.mipLevels != 1)
-        return false;
     if (meta.width != meta.height || meta.width < 1 || meta.width > maxEdge)
+        return false;
+    std::size_t levels = 1;
+    for (auto edge = meta.width; edge > 1; edge >>= 1)
+        ++levels;
+    if (meta.mipLevels == 0 || meta.mipLevels > levels)
         return false;
     const std::size_t edge = meta.width;
     const bool compressed =
@@ -157,7 +160,7 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, bool cube, con
     DirectX::ScratchImage scratch{};
     if (FAILED(DirectX::LoadFromDDSMemory(data, size, DirectX::DDS_FLAGS_PERMISSIVE, nullptr, scratch)))
         return false;
-    if (scratch.GetImageCount() != faces)
+    if (scratch.GetImageCount() != faces * meta.mipLevels)
         return false;
 
     std::size_t expRow = 0, expSlice = 0;
@@ -209,8 +212,10 @@ inline std::shared_ptr<const level_weather::Image> resolve(const char* name, boo
     string_path path{};
     if (!FS.exist(path, "$level$", key.c_str(), ".dds") &&
         !FS.exist(path, "$game_saves$", key.c_str(), ".dds") &&
-        !FS.exist(path, "$game_textures$", key.c_str(), ".dds"))
+        !FS.exist(path, "$game_textures$", key.c_str(), ".dds")) {
+        Msg("LEVELWEATHER missing %.200s", key.c_str());
         return nullptr;
+    }
     IReader* file = FS.r_open(path);
     if (!file)
         return nullptr;
@@ -218,6 +223,13 @@ inline std::shared_ptr<const level_weather::Image> resolve(const char* name, boo
     level_weather::Image image{};
     const bool ok = decodeDds(reinterpret_cast<const std::uint8_t*>(file->pointer()),
         static_cast<std::size_t>(file->length()), cube, key, image);
+    if (!ok) {
+        DirectX::TexMetadata meta{};
+        DirectX::GetMetadataFromDDSMemory(reinterpret_cast<const std::uint8_t*>(file->pointer()),
+            static_cast<std::size_t>(file->length()), DirectX::DDS_FLAGS_PERMISSIVE, meta);
+        Msg("LEVELWEATHER invalid %.200s %zux%zu mips=%zu format=%u faces=%zu", key.c_str(),
+            meta.width, meta.height, meta.mipLevels, static_cast<unsigned>(meta.format), meta.arraySize);
+    }
     FS.r_close(file);
     if (!ok)
         return nullptr;

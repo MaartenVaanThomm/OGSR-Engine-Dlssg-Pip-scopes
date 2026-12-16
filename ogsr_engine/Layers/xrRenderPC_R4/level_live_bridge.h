@@ -215,6 +215,7 @@
 #include "level_gloss_loader.h"
 #include "level_weather_images.h"
 #include "level_model_bridge.h"
+#include "level_preview_bridge.h"
 #include "level_reflection_images.h" // N7 M4 D transparent reflection cube cache
 #include "level_shadow_model_bridge.h" // N7 M2 D shadow mesh cache drops
 #include "level_equipment_bridge.h" // N7 M4 B primary HUD equipment producer
@@ -2193,6 +2194,17 @@ inline void logSunAccepted(
     }
 }
 
+// Last CPU-side guard for optional effects (GPT-6.3 Astra, Codex).
+// Retry the same check once on an empty payload. The backend still
+// validates every accepted stream, and the next view starts fresh.
+template<class Validate, class... Lists>
+inline bool checkEffect(const char* family, Validate validate, Lists&... lists)
+{
+    return level_preview::validateOptional(level_interactive::enabled(), validate, [=] {
+        level_preview::omit(level_preview::Issue::OptionalStream, family, "invalid_effect_payload");
+    }, lists...);
+}
+
 inline void commit(
     CRender& renderer,
     bool pip,
@@ -2217,7 +2229,7 @@ inline void commit(
         return;
     }
 
-    const int playIdx = ImmersionReplay::PlayFrameIndex();
+    const int playIdx = level_lighting_bridge::renderFrameIndex();
     const uint32_t play = playIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(playIdx);
     if (!level_catalog::instance().active) {
         s.draws.clear();
@@ -2474,8 +2486,10 @@ inline void commit(
                 fail("wallmark_generation_mismatch");
                 return;
             }
-            if (!level_wallmark::validate(
-                    sunShadow->wallmarks, level_catalog::instance(), level_texture::instance())) {
+            if (!checkEffect("wallmark", [&] {
+                    return level_wallmark::validate(sunShadow->wallmarks,
+                        level_catalog::instance(), level_texture::instance());
+                }, sunShadow->wallmarks.draws)) {
                 fail("wallmark_validation_failed");
                 return;
             }
@@ -2485,7 +2499,9 @@ inline void commit(
             if (!sunShadow->particles.active ||
                 sunShadow->particles.generation != view.wallmarks.generation ||
                 !view.wallmarks.active ||
-                !level_particles::validate(sunShadow->particles, false)) {
+                !checkEffect("particles", [&] {
+                    return level_particles::validate(sunShadow->particles, false);
+                }, sunShadow->particles.draws)) {
                 fail("particle_validation_failed");
                 return;
             }
@@ -2503,8 +2519,10 @@ inline void commit(
                 fail("forward_generation_mismatch");
                 return;
             }
-            if (!level_forward::validateMaterials(
-                    sunShadow->forward, level_catalog::instance(), level_texture::instance(), false)) {
+            if (!checkEffect("forward", [&] {
+                    return level_forward::validateMaterials(sunShadow->forward,
+                        level_catalog::instance(), level_texture::instance(), false);
+                }, sunShadow->forward.draws)) {
                 fail("forward_validation_failed");
                 return;
             }
@@ -2526,8 +2544,10 @@ inline void commit(
                 fail("transparent_generation_mismatch");
                 return;
             }
-            if (!level_transparent::validate(sunShadow->transparent, view.viewProjection,
-                    level_catalog::instance(), level_texture::instance(), false)) {
+            if (!checkEffect("transparent", [&] {
+                    return level_transparent::validate(sunShadow->transparent, view.viewProjection,
+                        level_catalog::instance(), level_texture::instance(), false);
+                }, sunShadow->transparent.sorted, sunShadow->transparent.distort)) {
                 fail("transparent_validation_failed");
                 return;
             }
@@ -2548,7 +2568,9 @@ inline void commit(
                 fail("meadow_generation_mismatch");
                 return;
             }
-            if (!level_meadow::validate(sunShadow->meadow, false)) {
+            if (!checkEffect("meadow", [&] {
+                    return level_meadow::validate(sunShadow->meadow, false);
+                }, sunShadow->meadow.lods, sunShadow->meadow.batches)) {
                 fail("meadow_validation_failed");
                 return;
             }
@@ -2717,7 +2739,9 @@ inline void commit(
                 fail("emissive_generation_mismatch");
                 return;
             }
-            if (!level_emissive::validate(sunShadow->emissive, view.viewProjection, false)) {
+            if (!checkEffect("emissive", [&] {
+                    return level_emissive::validate(sunShadow->emissive, view.viewProjection, false);
+                }, sunShadow->emissive.draws)) {
                 fail("emissive_validation_failed");
                 return;
             }

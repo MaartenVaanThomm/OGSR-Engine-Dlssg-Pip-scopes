@@ -8,9 +8,11 @@
 // the same words. Additive only: every earlier mode keeps its exact bytes.
 //
 // One Draw wraps one exact wallmark geometry selection (normal geometry only)
-// with the forward kind selected by the live pass pair: Vertex for vert/vert
-// (type 0 full-range visuals only) or Water for water_regular/water_regular
-// (type 0 full-range or type 2 progressive visuals). geometry.distance2 is
+// with the forward kind selected by the live pass pair, Vertex for vert/vert
+// or Water for water_regular/water_regular. OGSR also uses static LightPlane
+// and destination-preserving SelfLight draws (GPT-6.3 Astra, Codex).
+// Vertex and Water support type 0 full-range
+// and type 2 progressive visuals. geometry.distance2 is
 // always 0: forward static pass order is not a wallmark near-to-far order.
 //
 // select() reuses level_wallmark::select with distance2 0 and the caller's
@@ -44,6 +46,7 @@
 //
 // Forward stream by DeepSeek V4.1 Flash (OpenCode Go)
 // Water material inputs by Claude Haiku 5.5
+// Progressive vertex-lit geometry by GPT-6.3 Astra (Codex).
 
 #include <array>
 #include <cmath>
@@ -58,7 +61,7 @@
 
 namespace level_forward {
 
-enum class Kind : uint32_t { Vertex = 1, Water = 2 };
+enum class Kind : uint32_t { Vertex = 1, Water = 2, LightPlane = 3, SelfLight = 4 };
 
 struct Draw {
     level_wallmark::Draw geometry{};
@@ -131,17 +134,13 @@ inline bool isForwardLayout(const level_geometry::VertexLayout& layout) noexcept
     return true;
 }
 
-// Vertex draws are full-range (type 0) only; Water draws accept full-range
-// (type 0) and progressive (type 2) normal geometry.
+// The shader controls material bindings. FProgressive::Render selects the
+// same normal-geometry slide window for either priority-one shader.
 inline bool kindAllowsType(Kind kind, uint32_t type) noexcept {
-    switch (kind) {
-    case Kind::Vertex:
+    if (kind == Kind::LightPlane || kind == Kind::SelfLight)
         return type == kTypeVertex;
-    case Kind::Water:
-        return type == kTypeVertex || type == kTypeProgressive;
-    default:
-        return false;
-    }
+    return (kind == Kind::Vertex || kind == Kind::Water) &&
+           (type == kTypeVertex || type == kTypeProgressive);
 }
 
 namespace detail {
@@ -281,18 +280,16 @@ inline bool validateMaterials(const Stream& s, const level_catalog::Catalog& cat
     if (!std::isfinite(s.skyRotation))
         return false;
     for (const Draw& d : s.draws) {
-        if (d.kind == Kind::Vertex) {
+        if (d.kind != Kind::Water) {
             for (const auto& image : d.waterImages) {
                 if (image)
                     return false;
             }
-        } else if (d.kind == Kind::Water) {
+        } else {
             for (const auto& image : d.waterImages) {
                 if (!image || !level_model_surface::validateImage(*image, rehash))
                     return false;
             }
-        } else {
-            return false;
         }
     }
     return true;

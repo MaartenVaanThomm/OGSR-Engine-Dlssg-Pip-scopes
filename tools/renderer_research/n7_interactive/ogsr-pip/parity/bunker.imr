@@ -1,0 +1,16 @@
+# OGSR-only exterior comparison by GPT-6.3 Astra (Codex)
+fixed_dt 0.01
+settle 1600
+cmd immersion_route_capture 1
+wait 100
+marker room
+wait 400
+marker exit
+wait 1000
+marker turn
+wait 720
+action forward down
+wait 400
+action forward up
+wait 250
+quit
