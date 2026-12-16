@@ -107,7 +107,7 @@ How it works:
 - `tests\mini_test.h` is a ~100-line framework (`TEST`, `CHECK`, `CHECK_EQ`, `CHECK_NEAR`); add a `tests\test_*.cpp` file and it is picked up automatically.
 - `PipCfgValidator` is intentionally stricter than the engine, which silently clamps out-of-range values (`Weapon.cpp`, `pip_cfg_load`). The engine's `CInifile` parser itself is not tested.
 
-Not covered (needs a GPU / the game): the frame pacer thread, fences and D3D12 interop, the PiP render passes and shaders, the pupil-shadow model in `SkeletonX.cpp`. Candidates for the next extraction into the same header: the pupil dynamics (`pec_update_view`) and the NGX retry backoff.
+Not covered (needs a GPU / the game): the frame pacer thread, fences and D3D12 interop, the PiP render passes and shaders. Candidate for the next extraction into the same header: the NGX retry backoff.
 
 ## 6. Human scope test
 

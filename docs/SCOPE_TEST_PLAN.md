@@ -35,7 +35,7 @@ Tick each row; note the weapon, zoom step and what you saw. `A/B` = compare `r_3
 | 9 | Per-weapon config | `r_3dss_pip_cfg_info`; `r_3dss_pip_cfg 0`, change `r_3dss_pip_lens_scale`, `r_3dss_pip_cfg_save`, `r_3dss_pip_cfg 1`, `r_3dss_pip_cfg_reload`. | Values stored under `[wpn_ak74]` in `pip_scopes.ltx`, within ranges, and applied after reload. | `pip_scopes.ltx` |
 | 10 | Bridge stability | With the bridge active (default launch has `-forcedlssgbridge`): alt-tab out and back x3; switch resolution and window/fullscreen in Options; `r_dlssg off` then `r_dlssg 2x`. | No crash, hang or corrupt frame. A 5 s hang ends in a FATAL naming the cause (that is a bug, report the log). | fixes 1-3 |
 | 11 | Pacing | `r_dlssg_log 1`, play 2 min, `r_dlssg_log 0`. | `dlssg_pacing.csv` in `_appdata_\logs`; `real_target` advances by about `period_ms`. | pacer |
-| 12 | Eyecup and exit pupil | Needs a lens texture containing `susat` or `3dss_pso`. **Not available in GA.** `r_3dss_pip_pupil_info` prints coverage. | Eyecup grows with the glass; dark crescent when turning fast. | eyecup/pupil |
+| 12 | Eyecup and exit pupil | Needs a lens texture containing `susat` or `3dss_pso`. **Not available in GA.** | Eyecup grows with the glass; crescent and gradient when the weapon moves against the eye. | eyecup/pupil |
 | 13 | Frame generation | RTX 40/50 only. Launch **without** `-forcedlssgbridge`, `r_dlssg 2x`. | Generated frames, no log errors; run the checker with `-ExpectFrameGen`. | the FG path itself |
 
 Rows 3, 12 and 13 cannot be done on the current GA + RTX 3090 setup. Do rows 3 and 12 on the SWR install; row 13 stays open until an RTX 40/50 GPU is available.

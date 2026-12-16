@@ -198,16 +198,16 @@ In `CRenderTarget::phase_combine` ([r4_rendertarget_phase_combine.cpp](../ogsr_e
 Files under [Game/Resources_SoC_1.0006/gamedata/shaders/r3/](../Game/Resources_SoC_1.0006/gamedata/shaders/r3/):
 
 - `3dss.s` — shader script. `element_0` is the lens mesh pass with `: scopelense(true)` (:5) — this flag (`iScopeLense`, [Shader.h:122](../ogsr_engine/Layers/xrRender/Shader.h#L122)) is what the engine uses to recognize the lens (`pec_is_scope_lense`, SkeletonX.cpp:901). `element_1` writes depth through the stencil mask. The reticle elements route **by lens texture name** (:23-28): contains `susat` -> `3dss_reticle_susat` (GS+PS); contains `3dss_pso` -> `3dss_reticle_pso` (PS); anything else -> `3dss_reticle`. `models_lense_scope.s` just re-exports `3dss` (a HUD model can name the shader `models_lense_scope`).
-- `3dss_reticle.ps` / `3dss_reticle_pso.ps` / `3dss_reticle_susat.ps` — the lens pixel shaders (based on Shader 3D Scopes by LVutner/party_50). They read `s_prev_frame` (the PiP/main combine RT), `s_main_scene` (`$user$generic0`) for the 3D-lit scope ring, and `s3ds_pip_params` (:57): `x` = 3D body on, `y` = 0 off / 1 PiP / **2 = true optical zoom** (skips digital zoom and fake parallax, :814-819), `z` = res scale, `w` = lens scale (:500, :559, :825). With `y <= 0.5` they fall back to the classic 2D-upscale behavior. Glass bend, dispersion, mirror rim, SUSAT/PSO funnel parameters come from `pip_optics_config.h` (can override `PIP_PUPIL_RINGS`, `PIP_PUPIL_RING_LIGHT`, `PIP_SCOPE_TRANSMISSION`).
+- `3dss_reticle.ps` / `3dss_reticle_pso.ps` / `3dss_reticle_susat.ps` — the lens pixel shaders. They keep the PiP `lens_scale` glass remap, the painted bezel of the enlarged lens (`s_main_scene` = `$user$generic0` lights it) and, for PSO/SUSAT, the soft glass edge on the 3D eyecup; the lens itself is `s3ds_lens` in `3dss_gamma.h`, a port of the 3DSS for GAMMA lens (Shader 3D Scopes by LVutner/party_50). It reads `s_prev_frame` (the PiP/main combine RT) and `s3ds_pip_params`: `x` = 3D body on, `y` = 0 off / 1 PiP / 2 = true optical zoom, `z` = res scale, `w` = lens scale. The exit pupil shadow, the field stop and the reticle come from the lens geometry seen from the eye (`V_tangent`); `s3ds_pip_optics` (r4.cpp) carries the console overrides `r_3dss_pip_eye_relief`, `r_3dss_pip_exit_pupil` and `r_3dss_pip_reticle_fit`.
 - `pip_eyecup.h` — shared vertex-shader code for the 3D eyecup: radial scale of the eyecup mesh around the lens center/axis/radius, with ramps, plus tangent/normal fixup; used by `deffer_model_hud_bump.vs` and `deffer_model_hud_flat.vs` (both deform eye-space position and motion vectors with current and previous frame constants).
 
 ### 2.5 3D eyecup and exit pupil
 
 - When the lens visual is inserted into the HUD dsgraph while zoomed, `PipEyecup_OnLensInserted` is called ([r__dsgraph_build.cpp:248](../ogsr_engine/Layers/xrRender/r__dsgraph_build.cpp#L248) -> [SkeletonX.cpp:1627](../ogsr_engine/Layers/xrRender/SkeletonX.cpp#L1627)).
 - [SkeletonX.cpp](../ogsr_engine/Layers/xrRender/SkeletonX.cpp) fits the lens geometry on the CPU from the shared vertex copy: `PipLensFit` (:659) does an affine UV->position fit (`c, du, dv, dominant bone, rms`) for vertices with `u <= 1.5` (the 2D overlay has u > 1.5); `pec_calibrate` (:909) derives lens center, axis, radius (0.25*(|du|+|dv|)), eyecup rim/ring/tube radii and the scope-body submesh.
-- Only lenses whose texture name contains `susat` or `3dss_pso` get the growing eyecup and pupil shadow — `pec_is_eyecup_scope` (:887-901), the same rule as the shader routing in 3dss.s.
-- Per frame `pec_update_view` (:1330) computes the `pip_eyecup_*` constants (lens center/axis/radius/scale K in HUD view space, previous-frame copies for motion vectors, body scale) and the **exit pupil shadow** `pip_eyecup_p` (:1371-1571): coverage driven by camera turn speed (`r_3dss_pip_pupil_deadzone`/`_full`, deg/s) and head speed in the screen plane (`_move_deadzone`/`_move_full`, m/s), shaped by `r_3dss_pip_pupil_curve`, rising in `r_3dss_pip_pupil_attack` s and recentering in `r_3dss_pip_pupil_time` s (critically damped, or spring overshoot with `r_3dss_pip_pupil_spring 1`), with penumbra `r_3dss_pip_pupil_soft` and cap `r_3dss_pip_pupil_cap`; `r_3dss_pip_pupil 0` disables it (static funnel returns). `r_3dss_pip_pupil_info` prints current/peak coverage.
-- The constants are bound to shaders in [Blender_Recorder_StandartBinding.cpp:421-422](../ogsr_engine/Layers/xrRender/Blender_Recorder_StandartBinding.cpp#L421) and registered at :885-892 (`pip_eyecup_c/a/s/t/c_old/a_old/b`, per-draw `pip_eyecup_d` set in `CSkeletonX::_Render`, `pip_eyecup_p`).
+- Only lenses whose texture name contains `susat` or `3dss_pso` get the growing eyecup — `pec_is_eyecup_scope` (:887-901), the same rule as the shader routing in 3dss.s. The exit pupil shadow is drawn by the lens shader for every lens (`3dss_gamma.h`).
+- Per frame `pec_update_view` computes the `pip_eyecup_*` constants (lens center/axis/radius/scale K in HUD view space, previous-frame copies for motion vectors, body scale).
+- The constants are bound to shaders in [Blender_Recorder_StandartBinding.cpp:421-422](../ogsr_engine/Layers/xrRender/Blender_Recorder_StandartBinding.cpp#L421) and registered at :885-892 (`pip_eyecup_c/a/s/t/c_old/a_old/b`, per-draw `pip_eyecup_d` set in `CSkeletonX::_Render`).
 - The lens/body scale ramps with the raise-to-eye motion: `PipScope_UpdateFrame` ([Weapon.cpp:2511-2537](../ogsr_engine/xrGame/Weapon.cpp#L2511)) sets `g_3dss_pip_aim_k` (0..1 from `r_3dss_pip_lens_ramp`), `g_3dss_pip_lens_scale_eff = 1 + (lens_scale-1)*k`, `g_3dss_pip_body_eff`; the renderer reads these in `RenderPipScopePass` and the `s3ds_pip_params` export (r4.cpp:61-72).
 
 ### 2.6 Per-weapon config (`pip_scopes.ltx`)
@@ -287,10 +287,10 @@ Engine — PiP scopes:
 | `ogsr_engine/Layers/xrRender/dxEnvironmentRender.cpp` | per-pass sky motion-vector history |
 | `ogsr_engine/Layers/xrRender/dxRainRender.cpp` | rain calc once per frame, splash dt=0 in PiP pass |
 | `ogsr_engine/Layers/xrRender/r__dsgraph_build.cpp` | lens insert hook `PipEyecup_OnLensInserted`; scope HUD routing |
-| `ogsr_engine/Layers/xrRender/SkeletonX.cpp/.h`, `PipEyecup.h` | eyecup calibration (CPU vertex copy, UV fit), per-frame constants, exit-pupil simulation, per-draw body flag |
+| `ogsr_engine/Layers/xrRender/SkeletonX.cpp/.h`, `PipEyecup.h` | eyecup calibration (CPU vertex copy, UV fit), per-frame constants, per-draw body flag |
 | `ogsr_engine/Layers/xrRender/SkeletonCustom.cpp` | per-pass frame tag for animated wallmarks so the PiP pass doesn't hide them in the main view |
 | `ogsr_engine/Layers/xrRender/Blender_Recorder_StandartBinding.cpp` | binds `pip_eyecup_*` constants |
-| `ogsr_engine/Layers/xrRender/xrRender_console.cpp/.h` | all `r_dlssg*` / `r_3dss_pip*` / `r_3dss_pip_pupil*` commands, `DLSSG_MODE_*`, `CCC_DlssGMode` clamping |
+| `ogsr_engine/Layers/xrRender/xrRender_console.cpp/.h` | all `r_dlssg*` / `r_3dss_pip*` commands, `DLSSG_MODE_*`, `CCC_DlssGMode` clamping |
 | `ogsr_engine/xrGame/Actor.cpp` | `Is3dssZoomed`, `g_3dss_pip_fov`, PiP `currentFOV`, per-frame updates |
 | `ogsr_engine/xrGame/Weapon.cpp/.h` | `Is3dssEnabled`, `GetHudFov` PiP branch, `PipScope_ScopeFov`/`UpdateZoom`/`UpdateFrame`/`ZOffset`, `pip_scopes.ltx` load/save, cfg commands |
 | `ogsr_engine/xrGame/ActorInput.cpp` | mouse sensitivity blend while PiP-zoomed |
@@ -312,7 +312,7 @@ Resources:
 | :--- | :--- |
 | `Game/Resources_SoC_1.0006/gamedata/shaders/r3/3dss.s` | lens/reticle shader script, texture-name routing (`susat`/`3dss_pso`/generic), `s_prev_frame` RT binding |
 | `.../r3/3dss_base.gs/.ps`, `3dss_zwrite.ps`, `3dss_lplanes.ps`, `3dss_reticle.gs/.ps`, `3dss_reticle_pso.ps`, `3dss_reticle_susat.gs/.ps` | lens and reticle shaders (based on Shader 3D Scopes) |
-| `.../r3/pip_eyecup.h`, `pip_optics_config.h` | eyecup vertex deformation shared code; optics tuning constants |
+| `.../r3/pip_eyecup.h`, `3dss_gamma.h` | eyecup vertex deformation shared code; the lens (3DSS for GAMMA port) |
 | `.../r3/deffer_model_hud_bump.vs`, `deffer_model_hud_flat.vs` | HUD vertex shaders applying the eyecup deformation |
 | `.../r3/models_lense_scope.s` | alias so HUD models can use shader name `models_lense_scope` (= `3dss`) |
 | `Game/Resources_SoC_1.0006/gamedata/scripts/s3dss.script` | reads `3dss_enabled` + `3d_*` from weapon/scope sections, exports `s3ds_param_1..4`/`mark_number`; call `s3dss.update()` every frame |

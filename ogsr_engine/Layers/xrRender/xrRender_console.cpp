@@ -117,20 +117,9 @@ float ps_r_3dss_pip_eyecup_depth{0.0f};
 float ps_r_3dss_pip_eyecup_body{1.0f};
 float ps_r_3dss_pip_lens_ramp{0.5f}; // [PiP okular v4] od jakiej czesci ruchu broni do oka dziala PiP i rosnie skala (0..0.95)
 int ps_r_3dss_pip_cfg{1}; // [PiP okular v3] 1 = wartosci z gamedata\config\pip_scopes.ltx dla broni, ktore tam sa
-float ps_r_3dss_pip_pupil{1.0f}; // [PiP okular v3] sila dynamicznego cienia zrenicy (0 = wyl., wraca statyczny lejek)
-float ps_r_3dss_pip_pupil_max{0.60f}; // [PiP okular v4] od v5 nieuzywane (zostaje, zeby wpis w user.ltx nie dawal bledu)
-float ps_r_3dss_pip_pupil_time{0.45f}; // [PiP okular v4] w ile sekund oko uspokaja sie po ruchu (sprezystosc)
-float ps_r_3dss_pip_pupil_turn{1.0f}; // [PiP okular v4c] czulosc cienia na obrot kamery; > 0: cien po stronie obrotu, < 0: po przeciwnej
-float ps_r_3dss_pip_pupil_move{1.0f}; // [PiP okular v4] czulosc cienia na ruch ciala (kucanie, kroki, skok, strafe)
-int ps_r_3dss_pip_pupil_spring{0}; // [PiP okular v4b] 0 = cien po jednej stronie i gasnie, 1 = sprezyna (odbicia na druga strone)
-float ps_r_3dss_pip_pupil_deadzone{15.f}; // [PiP okular v5] obrot [deg/s], od ktorego soczewka zaczyna sie decentrowac
-float ps_r_3dss_pip_pupil_full{250.f}; // [PiP okular v5] obrot [deg/s] dajacy 100% zakrycia szkla
-float ps_r_3dss_pip_pupil_move_deadzone{0.6f}; // [PiP okular v5] ruch glowy w plaszczyznie ekranu [m/s], od ktorego zaczyna sie cien
-float ps_r_3dss_pip_pupil_move_full{6.f}; // [PiP okular v5] ruch glowy [m/s] dajacy 100% zakrycia
-float ps_r_3dss_pip_pupil_curve{1.f}; // [PiP okular v5] zakrycie = natezenie^krzywa (1 = liniowo, > 1 male ruchy lagodniej)
-float ps_r_3dss_pip_pupil_attack{0.03f}; // [PiP okular v5] w ile sekund cien narasta
-float ps_r_3dss_pip_pupil_soft{0.35f}; // [PiP okular v5] szerokosc polcienia (czesc promienia szkla)
-float ps_r_3dss_pip_pupil_cap{1.f}; // [PiP okular v5] najwieksze zakrycie (1 = 100%, calkiem czarno)
+float ps_r_3dss_pip_eye_relief{0.f}; // lens exit pupil distance in glass diameters (3dss_gamma.h), 0 = weapon key 3d_eye_relief
+float ps_r_3dss_pip_exit_pupil{0.f}; // lens exit pupil size (3dss_gamma.h), 0 = weapon key 3d_exit_pupil
+int ps_r_3dss_pip_reticle_fit{1}; // 1 = reticle and field stop span the glass enlarged by lens_scale, 0 = weapon key 3d_reticle_size
 
 u32 ps_r_sunshafts_mode = SS_SS_OGSE;
 constexpr xr_token sunshafts_mode_token[]{{"st_opt_off", SS_OFF},
@@ -481,21 +470,6 @@ public:
 
 // [PiP okular v3] komendy configu broni; implementacja w xrGame\Weapon.cpp (ten sam exe)
 void PipScopeCfg_Command(int what);
-
-// [PiP okular v5] r_3dss_pip_pupil_info; implementacja w SkeletonX.cpp
-void PipEyecup_PupilInfo();
-
-class CCC_PipPupilInfo : public IConsole_Command
-{
-public:
-    CCC_PipPupilInfo(LPCSTR N) : IConsole_Command(N)
-    {
-        bEmptyArgsHandled = TRUE;
-        bCanSave = FALSE;
-    }
-
-    void Execute(LPCSTR) override { PipEyecup_PupilInfo(); }
-};
 
 class CCC_PipScopeCfg : public IConsole_Command
 {
@@ -1044,21 +1018,9 @@ void xrRender_initconsole()
     CMD2(CCC_PipScopeCfg, "r_3dss_pip_cfg_info", 0);
     CMD2(CCC_PipScopeCfg, "r_3dss_pip_cfg_save", 1);
     CMD2(CCC_PipScopeCfg, "r_3dss_pip_cfg_reload", 2);
-    CMD4(CCC_Float, "r_3dss_pip_pupil", &ps_r_3dss_pip_pupil, 0.f, 2.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_max", &ps_r_3dss_pip_pupil_max, 0.f, 0.8f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_time", &ps_r_3dss_pip_pupil_time, 0.05f, 3.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_turn", &ps_r_3dss_pip_pupil_turn, -3.f, 3.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_move", &ps_r_3dss_pip_pupil_move, 0.f, 3.f);
-    CMD4(CCC_Integer, "r_3dss_pip_pupil_spring", &ps_r_3dss_pip_pupil_spring, 0, 1);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_deadzone", &ps_r_3dss_pip_pupil_deadzone, 0.f, 180.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_full", &ps_r_3dss_pip_pupil_full, 10.f, 2000.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_move_deadzone", &ps_r_3dss_pip_pupil_move_deadzone, 0.f, 10.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_move_full", &ps_r_3dss_pip_pupil_move_full, 0.1f, 30.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_curve", &ps_r_3dss_pip_pupil_curve, 0.2f, 4.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_attack", &ps_r_3dss_pip_pupil_attack, 0.f, 1.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_soft", &ps_r_3dss_pip_pupil_soft, 0.02f, 1.f);
-    CMD4(CCC_Float, "r_3dss_pip_pupil_cap", &ps_r_3dss_pip_pupil_cap, 0.f, 1.f);
-    CMD1(CCC_PipPupilInfo, "r_3dss_pip_pupil_info");
+    CMD4(CCC_Float, "r_3dss_pip_eye_relief", &ps_r_3dss_pip_eye_relief, 0.f, 20.f);
+    CMD4(CCC_Float, "r_3dss_pip_exit_pupil", &ps_r_3dss_pip_exit_pupil, 0.f, 2.f);
+    CMD4(CCC_Integer, "r_3dss_pip_reticle_fit", &ps_r_3dss_pip_reticle_fit, 0, 1);
 
     CMD4(CCC_Integer, "r__no_scale_on_fade", &ps_no_scale_on_fade, 0, 1); // Alundaio
 

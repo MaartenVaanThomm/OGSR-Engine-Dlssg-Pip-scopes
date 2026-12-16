@@ -77,23 +77,15 @@ Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_
 | `r_3dss_pip_eyecup_flare` | 0.5 | Part of the eyecup height that flares out with the glass (0 to 1) |
 | `r_3dss_pip_eyecup_fit`, `_radius`, `_depth` | 0 | Manual overrides of the automatic eyecup fit (0 = automatic) |
 
-### Exit pupil shadow
+### Lens shadows (exit pupil and field stop)
+
+The lens is the 3DSS for GAMMA lens (`shaders/r3/3dss_gamma.h`): the exit pupil shadow and the field stop come only from where the glass is relative to the eye, so they follow the weapon's own movement. The weapon keys `3d_eye_relief`, `3d_exit_pupil` and `3d_reticle_size` set them per scope (see [docs/MODDING.md](../docs/MODDING.md)); the commands below override them live.
 
 | Command | Default | Meaning |
 | :--- | :--- | :--- |
-| `r_3dss_pip_pupil` | 1 | Strength (0 = off, the static PSO/SUSAT funnel returns) |
-| `r_3dss_pip_pupil_deadzone` | 15 | Turn speed (deg/s) at which the shadow starts |
-| `r_3dss_pip_pupil_full` | 250 | Turn speed (deg/s) giving 100% coverage |
-| `r_3dss_pip_pupil_turn` | 1 | Turn sensitivity; negative = shadow on the opposite side |
-| `r_3dss_pip_pupil_move` | 1 | Body movement sensitivity |
-| `r_3dss_pip_pupil_move_deadzone` / `_move_full` | 0.6 / 6 | Head speed (m/s) where the shadow starts / reaches 100% |
-| `r_3dss_pip_pupil_curve` | 1 | Coverage = intensity^curve |
-| `r_3dss_pip_pupil_attack` | 0.03 | Rise time, s |
-| `r_3dss_pip_pupil_time` | 0.45 | Recentering time, s |
-| `r_3dss_pip_pupil_spring` | 0 | 1 = spring (overshoot to the other side) |
-| `r_3dss_pip_pupil_soft` | 0.35 | Penumbra width |
-| `r_3dss_pip_pupil_cap` | 1 | Maximum coverage |
-| `r_3dss_pip_pupil_info` | | Prints current and peak coverage |
+| `r_3dss_pip_eye_relief` | 0 | Exit pupil distance, in glass diameters (0 = weapon key `3d_eye_relief`) |
+| `r_3dss_pip_exit_pupil` | 0 | Exit pupil size (0 = weapon key `3d_exit_pupil`) |
+| `r_3dss_pip_reticle_fit` | 1 | 1 = reticle and field stop span the glass enlarged by `lens_scale`; 0 = weapon key `3d_reticle_size` |
 
 ### Per-weapon settings
 
@@ -101,7 +93,7 @@ Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_
 
 ### Shader options
 
-`shaders/r3/pip_optics_config.h` holds the glass, dispersion, rim and funnel parameters, and can override `PIP_PUPIL_RINGS`, `PIP_PUPIL_RING_LIGHT` and `PIP_SCOPE_TRANSMISSION` (light transmission, 0.90 = 90%).
+`shaders/r3/3dss_gamma.h` holds the lens constants (reflections, specular, the image zoom and parallax `S3DS_GAMMA_ZOOM_FACTOR`).
 
 Custom reticle shaders that sample the PiP target (s_prev_frame) must route every such sample through pip_prev_sample() / pip_prev_sample0() from shaders/r3/pip_lens_clamp.h (declare smp_rtlinear with shader:dx10sampler in the .s file): on tight frames the pixels outside the rendered rect are stale, and only the helpers keep them clamped to the nearest rendered pixel with a clamp-addressed sampler. Without the helpers a custom shader relies on the wider CPU bounds alone.
 
@@ -137,5 +129,6 @@ These drive the in-game replay tests in `tools/immersion_test/` (see its [README
 
 * OGSR team: engine.
 * LVutner, party_50: [Shader 3D Scopes](https://www.moddb.com/mods/stalker-anomaly/addons/shader-3d-scopes). The PiP shaders are based on their shaders shipped with OGSR.
+* 3DSS for GAMMA (Redotix99, Andtheherois, party_50) as installed in GAMMA Romeo with its OWC changes: the lens in `3dss_gamma.h`, ported by Claude Opus 5.5 (Anthropic).
 * xrSimpodin: `ogsr_3dss.script`, the base of `s3dss.script`.
 * This software contains source code provided by NVIDIA Corporation. DLSS is used under the NVIDIA RTX SDKs license.

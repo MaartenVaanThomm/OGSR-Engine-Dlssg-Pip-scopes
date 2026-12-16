@@ -46,8 +46,6 @@ scope_lense_hud_fov   = 0.6               ; HUD FOV factor while aiming through 
 3d_dirt_intensity     = 0
 3d_chroma_power       = 0.02
 3d_lens_color         = 1, 1, 1
-3d_liquid_glass       = 0                 ; liquid-glass rim strength
-3d_liquid_glass_width = 0.075
 3d_reticle_offset     = 0, 0              ; aim-point correction, "x, y"
 3d_nvg_blur           = false
 3d_parallax_shadow    = true
@@ -116,7 +114,7 @@ To test a modded weapon the same way: build the SWR test install with your pack 
 | Scope stays 2D (flat texture) | One of the four conditions in the intro is missing: lens mesh without `models_lense_scope`/`scopelense`, `3dss_enabled` absent or false, `s3dss.script` not called every frame (so `s3ds_param_2.w` stays 0), or `g_3d_scopes`/`r_3dss_pip` off. Check the log for `[PiP cfg]`/`[PiP eyecup]` lines. |
 | Wrong reticle shader variant (PSO lens looks generic, or SUSAT gets the wrong funnel) | Routing is by **lens texture name**: it must contain `3dss_pso` (PSO family) or `susat` (lowercase match). Rename the lens texture, then clear `_appdata_\shaders_cache`. |
 | Image in the lens flipped or wrongly scaled at low zoom | Dynamic-zoom scope without `scope_dynamic_zoom = true`, or the script not writing the current zoom into `s3ds_param_2.w`. The engine then renders the PiP view at base FOV while the shader still applies digital zoom. |
-| Eyecup doesn't grow / exit pupil missing | Only `susat` and `3dss_pso` lenses get them (same name rule). Also needs `r_3dss_pip_eyecup 1`, `r_3dss_pip_3d_body 1`, and a lens mesh whose UVs fit affinely onto the disc; log lines `! [PiP eyecup] ...` tell what failed to calibrate. |
+| Eyecup doesn't grow | Only `susat` and `3dss_pso` lenses get it (same name rule). Also needs `r_3dss_pip_eyecup 1`, `r_3dss_pip_3d_body 1`, and a lens mesh whose UVs fit affinely onto the disc; log lines `! [PiP eyecup] ...` tell what failed to calibrate. |
 | Shader changes have no effect | Clear `_appdata_\shaders_cache` and restart. |
 | Scope too small/large or misplaced | `r_3dss_pip_lens_scale` (glass), `r_3dss_pip_hud_fov` (fixed HUD FOV, 0 = derive from `r_3dss_pip_scope_size`), `r_3dss_pip_z_offset` (distance from the eye); per-weapon in `pip_scopes.ltx`. |
 | Scope view too blurry/sharp | `r_3dss_pip_res_scale` (0.35..1, default 0.80; implemented as FOV scaling + UV zoom in the lens PS); `r_3dss_pip_smaa 1` for SMAA on the scope view. |
