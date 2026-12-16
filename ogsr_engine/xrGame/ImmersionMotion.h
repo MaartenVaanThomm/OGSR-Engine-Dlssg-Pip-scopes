@@ -122,7 +122,7 @@ public:
     bool GetSwayWorld(const CHudItem* item, Fmatrix& out) const;
     // Dopiero po CalculateBones i warstwach animacji znamy aktualne punkty obu dloni.
     bool SolvePipHands(CHudItem* item, const Fmatrix& view, const Fvector& right, const Fvector* left,
-                       bool nativeWalk, Fmatrix& delta);
+                       const Fvector* shoulder, bool nativeWalk, Fmatrix& delta);
 
 private:
     CImmersionMotion() = default;
@@ -233,6 +233,7 @@ private:
     struct HandState
     {
         romeohands::Rig rig{};
+        romeohands::Shoulder shoulder{};
         romeohands::Vec centre{}, bar{};
         Fvector direction{0.f,0.f,1.f};
         u32 frame{u32(-1)};

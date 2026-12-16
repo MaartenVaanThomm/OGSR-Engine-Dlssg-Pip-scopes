@@ -1047,8 +1047,26 @@ void player_hud::apply_pip_hands(const Fmatrix& view, bool nativeWalk)
                 Device.dwFrame, int(separate), int(foundRight), int(paired), paired ? right.distance_to(left) : 0.f, int(nativeWalk));
         }
     }
+    // Punkt obrotu z tego samego szkieletu i tej samej animacji co prawa dlon.
+    // Lewy szkielet w modelach rozdzielonych ma ukryte prawe ramie.
+    Fvector shoulder{};
+    bool foundShoulder = false;
+    static const shared_str armBones[]{"r_upperarm","bip01_r_upperarm","r_clavicle","bip01_r_clavicle"};
+    for (const auto& name : armBones)
+    {
+        const u16 id = rightRig->LL_BoneID(name);
+        if (id == BI_NONE)
+            continue;
+        (separate ? m_transform : combined).transform_tiny(shoulder,rightRig->LL_GetTransform(id).c);
+        if (_valid(shoulder))
+        {
+            foundShoulder = true;
+            break;
+        }
+    }
     Fmatrix delta;
-    if (!CImmersionMotion::Get().SolvePipHands(att->m_parent_hud_item,view,right,paired ? &left : nullptr,nativeWalk,delta))
+    if (!CImmersionMotion::Get().SolvePipHands(att->m_parent_hud_item,view,right,paired ? &left : nullptr,
+                                               foundShoulder ? &shoulder : nullptr,nativeWalk,delta))
         return;
 
     // Jeden ruch sztywny zachowuje wzajemne polozenie dloni i uchwytu przedmiotu.
@@ -1372,7 +1390,19 @@ void player_hud::update(const Fmatrix& cam_trans)
         apply_pip_hands(cam_trans,nativeWalk);
 
     if (m_attached_items[0])
-        m_attached_items[0]->update(true);
+    {
+        auto* att = m_attached_items[0];
+        att->update(true);
+        if (need_update_collision_local && g_pip_aim_path_log && att->m_parent_hud_item->IsZoomed())
+        {
+            // Wynik po zlozeniu przyczepienia. Obejmuje tez modele, ktore omijaja solver.
+            const Fvector& axis = att->m_item_transform.k;
+            Msg("[romeo_final] frame=%u active=%d tagged=%d script=%d axis=%.6f,%.6f,%.6f",
+                Device.dwFrame,int(att->m_parent_hud_item->HasPipModelBlend()),int(m_transform_swayed[0]),
+                int(script_anim_part != u8(-1) || script_anim_item_model),
+                axis.dotproduct(cam_trans.i),axis.dotproduct(cam_trans.j),axis.dotproduct(cam_trans.k));
+        }
+    }
 
     if (m_attached_items[1])
         m_attached_items[1]->update(true);

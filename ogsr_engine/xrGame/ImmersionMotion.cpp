@@ -1092,7 +1092,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
 }
 
 bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& view, const Fvector& right,
-                                     const Fvector* left, bool nativeWalk, Fmatrix& delta)
+                                     const Fvector* left, const Fvector* shoulder, bool nativeWalk, Fmatrix& delta)
 {
     using namespace romeohands;
     if (!item || !item->HasPipModelBlend() || !m_wpn[0].sway_valid || Device.Paused())
@@ -1113,6 +1113,9 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& view, const 
         grip.paired = span > .04f && span < .95f;
     }
 
+    const Vec joint = shoulder ? local(*shoulder) : Shoulder::Fallback();
+    const bool anchored = shoulder && Shoulder::Usable(joint);
+    const Vec pivot = anchored ? joint : Shoulder::Fallback();
     auto& h = m_hands;
     const auto& state = item->PipMotion();
     const u16 id = item->object().ID();
@@ -1128,7 +1131,7 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& view, const 
             h = HandState{};
         else
         {
-            // Bez drugiej reakcji od kamery. Tylko rzeczywisty ruch punktow podparcia w bazie HUD.
+            // Lokalne zmiany rozstawu i pozycji podpor, bez obrotu widoku.
             if (state.aiming && state.elapsed >= state.duration)
             {
                 drive.supportDelta = grip.Centre()-h.centre;
@@ -1139,6 +1142,9 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& view, const 
                 }
             }
         }
+        // Wektor kierunku, bez przesuniecia kamery. Ta informacja znikala
+        // po przejsciu obu nadgarstkow do ukladu aktualnego widoku.
+        const Vec previous{view.i.dotproduct(h.direction),view.j.dotproduct(h.direction),view.k.dotproduct(h.direction)};
         h.direction.set(view.k);
         h.centre = grip.Centre();
         h.bar = grip.left-grip.right;
@@ -1161,17 +1167,25 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& view, const 
         const auto& e = state.reaction;
         drive.pulse = {e.x,e.y,e.z};
         drive.twist = {-e.pitch,-e.yaw,-e.roll};
+        if (!reset)
+            h.shoulder.Step(dt,previous,drive.mass);
         h.rig.Step(dt,grip,drive);
     }
 
     const float scale = ReadImmersionFloat(g_immersion_wpn_scale, 1.f, 0.f, 2.5f)*m_ui_blend*state.frame.size;
-    const Pose result = h.rig.Result(grip,scale);
+    const ArmPose result{h.rig.Result(grip,scale),pivot,h.shoulder.angle*scale};
+    if (advance && g_pip_aim_path_log)
+    {
+        const Vec shift = result.Place(grip.right)-result.hands.Place(grip.right);
+        Msg("[romeo_joint] frame=%u bone=%d scale=%.3f swing=%.5f,%.5f wrist_mm=%.2f,%.2f,%.2f",
+            Device.dwFrame,int(anchored),scale,result.swing.x,result.swing.y,shift.x*1000.f,shift.y*1000.f,shift.z*1000.f);
+    }
     const auto fv = [](Vec v) { return Fvector{v.x,v.y,v.z}; };
     Fmatrix transform, placed;
     transform.identity();
-    transform.i.set(fv(Rotate(result.angle,{1.f,0.f,0.f})));
-    transform.j.set(fv(Rotate(result.angle,{0.f,1.f,0.f})));
-    transform.k.set(fv(Rotate(result.angle,{0.f,0.f,1.f})));
+    transform.i.set(fv(result.Direction({1.f,0.f,0.f})));
+    transform.j.set(fv(result.Direction({0.f,1.f,0.f})));
+    transform.k.set(fv(result.Direction({0.f,0.f,1.f})));
     transform.c.set(fv(result.Place({})));
     placed.mul_43(view,transform);
     delta.mul_43(placed,inv);
@@ -1189,9 +1203,9 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& view, const 
         ImmersionReplay::LogOutput(Channel::WpnX,g.x,g.x+m_guide.shift.x+transform.c.x);
         ImmersionReplay::LogOutput(Channel::WpnY,g.y,g.y+m_guide.shift.y+transform.c.y);
         ImmersionReplay::LogOutput(Channel::WpnZ,g.z,g.z+transform.c.z);
-        ImmersionReplay::LogOutput(Channel::WpnYaw,g.yaw,g.yaw+m_guide.heading-result.angle.y);
-        ImmersionReplay::LogOutput(Channel::WpnPitch,g.pitch,g.pitch-result.angle.x);
-        ImmersionReplay::LogOutput(Channel::WpnRoll,g.roll,g.roll+m_guide.bank-result.angle.z);
+        ImmersionReplay::LogOutput(Channel::WpnYaw,g.yaw,g.yaw+m_guide.heading-result.hands.angle.y-result.swing.y);
+        ImmersionReplay::LogOutput(Channel::WpnPitch,g.pitch,g.pitch-result.hands.angle.x-result.swing.x);
+        ImmersionReplay::LogOutput(Channel::WpnRoll,g.roll,g.roll+m_guide.bank-result.hands.angle.z);
     }
     return true;
 }

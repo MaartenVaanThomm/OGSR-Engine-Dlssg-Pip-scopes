@@ -928,6 +928,10 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
         const bool pip_aim_in = IsZoomed() && ps_r_3dss_pip && g_pip_aim_align > 1.f && pip_wpn && pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled();
         const bool eligible = g_pip_romeo_motion && CImmersionMotion::IsEnabled() && ps_r_3dss_pip && pip_wpn &&
                               pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled() && HudInertionEnabled() && HudInertionAllowed();
+        if (g_pip_aim_path_log && pip_wpn && IsZoomed() && !eligible)
+            Msg("[romeo_inactive] frame=%u romeo=%d motion=%d pip=%d scope=%d enabled=%d inertia=%d allowed=%d",
+                Device.dwFrame,g_pip_romeo_motion,int(CImmersionMotion::IsEnabled()),ps_r_3dss_pip,
+                int(pip_wpn->IsScopeAttached()),int(pip_wpn->Is3dssEnabled()),int(HudInertionEnabled()),int(HudInertionAllowed()));
         if (!eligible)
             pip_motion = {};
         if (eligible && (IsZoomed() || pip_motion.active) && pip_visual_frame != Device.dwFrame)
