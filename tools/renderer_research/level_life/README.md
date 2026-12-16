@@ -2,6 +2,8 @@
 
 Author: Mistral Large 4; Muse Spark (Meta, T3 Code); Muse Ember 1.0 (T3 Code)
 
+OGSR-only profiles by GPT-6.3 Astra (Codex).
+
 Small portable (Python standard library only, Python >= 3.10) fail-closed
 offline validator for one same-process game log holding N repeated level
 load/unload cycles plus one shutdown, as emitted by the N5 native live path.
@@ -10,9 +12,15 @@ CPU only; no D3D/DXGI/Vulkan dependencies.
 ## Run
 
 ```powershell
-py -3 -B tools/renderer_research/level_life/level_life.py --log <game.log> --cycles 3 [--resizes 1280x720,1280x720,2560x1440,2560x1440] [--gloss | --detail | --parallax | --wind | --local] [--output report.json]
+py -3 -B tools/renderer_research/level_life/level_life.py --log <game.log> --cycles 3 [--resizes 1280x720,1280x720,2560x1440,2560x1440] [--gloss | --detail | --parallax | --wind | --local | --ogsr | --ogsr-local] [--output report.json]
 py -3 -B -m unittest discover -s tools/renderer_research/level_life -p "test_*.py"
 ```
+
+For OGSR without GA, use `--ogsr` for N5 atmosphere or `--ogsr-local` for N7 sampled effects.
+Both pin 41 buffers, 70,026,386 geometry bytes and two heaps. N5 expects 307 textures
+and 83,303,328 bytes. N7 expects 661 textures and 303,046,604 bytes and retains
+the local-light evidence and 16 MiB arena checks. Use the existing GA profiles for
+the separate scope tests. Profiles never auto-detect the loaded catalog.
 
 The `--resizes` example above is window mode: each `vid_restart` emits one
 `LEVELLIFE resize` followed by two identical `R5RESIZE` lines, so two

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Tests for level_life.py. Author: Mistral Large 4; Muse Ember 1.0 (T3 Code)
 
+OGSR-only profiles by GPT-6.3 Astra (Codex).
+
 Synthetic logs shaped like the real engine emitters (timestamp prefix,
 LEVELCAT/LEVELTEX cycle markers, LEVELLIFE life rows, R5RESIZE, R5AA,
 R5NATIVE end). Run:
@@ -1179,6 +1181,30 @@ def run_tool_local(lines: list[str], cycles: int, resizes: str | None,
     with redirect_stdout(buf):
         code = level_life.main(argv)
     return code, json.loads(buf.getvalue())
+
+
+class OgsrLocalTests(unittest.TestCase):
+    def test_ogsr_atmosphere_load_and_resize(self):
+        lines = [line.replace("buffers=50", "buffers=41").replace("geoBytes=88171692", "geoBytes=70026386")
+                 .replace("textures=403", "textures=307").replace("texBytes=244023348", "texBytes=83303328")
+                 for line in valid_log(cycles=2, resizes=((1280, 720),))]
+        report = level_life.validate(level_life.parse_log(lines), 2, [(1280, 720)], ogsr=True)
+        self.assertEqual(report["status"], "pass")
+        self.assertEqual(report["profile"], "ogsr")
+        self.assertEqual(level_life.validate(level_life.parse_log(lines), 2, [(1280, 720)])["status"], "fail")
+
+    def test_isolated_profile(self):
+        ga = valid_local_log(cycles=1, resizes=())
+        ogsr = [line.replace("buffers=50", "buffers=41").replace("geoBytes=88171692", "geoBytes=70026386")
+                .replace("textures=1036", "textures=661").replace("texBytes=821693396", "texBytes=303046604")
+                for line in ga]
+        def check(lines, ogsr_local):
+            return level_life.validate(level_life.parse_log(lines), 1, [], local=not ogsr_local, ogsr_local=ogsr_local)
+        self.assertEqual(check(ogsr, True)["status"], "pass")
+        self.assertEqual(check(ogsr, True)["profile"], "ogsr-local")
+        self.assertEqual(check(ogsr, False)["status"], "fail")
+        self.assertEqual(check(ga, True)["status"], "fail")
+        self.assertEqual(check([line for line in ogsr if "LEVELLOCAL " not in line], True)["status"], "fail")
 
 
 class LocalTests(unittest.TestCase):
