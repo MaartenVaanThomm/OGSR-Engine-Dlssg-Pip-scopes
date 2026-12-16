@@ -1,4 +1,6 @@
 #pragma once
+// Interactive draw isolation by GPT-6.3 Astra (Codex). Strict diagnostics
+// below describe replay. Draw-local rejection precedes the only append.
 // N7 M4 priority-one normal static forward pass producer (-level_fx, exact
 // argv switch). Included from R4 translation units after stdafx.h / r4.h only;
 // never from a backend header.
@@ -186,23 +188,16 @@ inline constexpr const char* kWaterImageTokens[4] = {
     "forward_water_stage6_image", "forward_water_stage7_image",
     "forward_water_stage8_image", "forward_water_stage9_image"};
 
-// Stage-specific failure: one LEVELFORWARD error row, then the run is poisoned.
-inline void poison(const char* token)
-{
-    failRow(token);
-    level_live_bridge::fail(token);
-}
-
 // Stages 1..5 by exact live name, stages 6..9 resolved to real images. Stage 0
 // is left to resolveBaseImage. Fills images only on success.
-inline bool resolveWaterInputs(const SPass& pass,
+inline bool resolveWaterInputs(const SPass& pass, const level_preview::DrawFailure& reject,
     std::array<std::shared_ptr<const level_model_surface::Image>, 4>& images)
 {
     images = {};
     const STextureList* textures = pass.T._get();
     if (textures == nullptr)
     {
-        poison("forward_water_stages_missing");
+        reject("forward_water_stages_missing");
         return false;
     }
     const CTexture* stages[10]{};
@@ -210,7 +205,7 @@ inline bool resolveWaterInputs(const SPass& pass,
     {
         if (entry.first >= 10u)
         {
-            poison("forward_water_stages_missing");
+            reject("forward_water_stages_missing");
             return false;
         }
         stages[entry.first] = entry.second._get();
@@ -221,7 +216,7 @@ inline bool resolveWaterInputs(const SPass& pass,
         const char* raw = texture != nullptr ? texture->cName.c_str() : nullptr;
         if (raw == nullptr || std::strcmp(raw, kWaterUserNames[stage - 1u]) != 0)
         {
-            poison(kWaterUserTokens[stage - 1u]);
+            reject(kWaterUserTokens[stage - 1u]);
             return false;
         }
     }
@@ -231,13 +226,13 @@ inline bool resolveWaterInputs(const SPass& pass,
         const char* raw = texture != nullptr ? texture->cName.c_str() : nullptr;
         if (raw == nullptr || raw[0] == '\0')
         {
-            poison(kWaterImageTokens[slot]);
+            reject(kWaterImageTokens[slot]);
             return false;
         }
         images[slot] = level_model_images::resolve(raw);
         if (images[slot] == nullptr)
         {
-            poison(kWaterImageTokens[slot]);
+            reject(kWaterImageTokens[slot]);
             return false;
         }
     }
@@ -292,19 +287,20 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
         failRow("forward_generation_mismatch");
         return;
     }
+    const level_preview::DrawFailure reject{"forward", failRow, pass};
     if (!binding.normal.valid)
     {
-        failRow("forward_normal_ref_invalid");
+        reject("forward_normal_ref_invalid");
         return;
     }
     if (binding.type != level_forward::kTypeVertex && binding.type != level_forward::kTypeProgressive)
     {
-        failRow("forward_visual_type_unsupported");
+        reject("forward_visual_type_unsupported");
         return;
     }
     if (binding.shaderId == 0)
     {
-        failRow("forward_shader_id_zero");
+        reject("forward_shader_id_zero");
         return;
     }
 
@@ -312,49 +308,49 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
     const level_catalog::VisualEntry* entry = cat.findVisual(binding.visual);
     if (entry == nullptr || entry->levelIndex != binding.visual)
     {
-        failRow("forward_visual_not_in_catalog");
+        reject("forward_visual_not_in_catalog");
         return;
     }
     if (entry->shaderId != binding.shaderId)
     {
-        failRow("forward_shader_id_mismatch");
+        reject("forward_shader_id_mismatch");
         return;
     }
     if (entry->type != binding.type)
     {
-        failRow("forward_visual_meta_mismatch");
+        reject("forward_visual_meta_mismatch");
         return;
     }
     if (!level_view::geometryRefsMatch(entry->normal.ref, binding.normal))
     {
-        failRow("forward_binding_normal_mismatch");
+        reject("forward_binding_normal_mismatch");
         return;
     }
     const Fvisual* mesh = smart_cast<const Fvisual*>(item.pVisual);
     if (mesh == nullptr)
     {
-        failRow("forward_visual_cast_failed");
+        reject("forward_visual_cast_failed");
         return;
     }
     if (static_cast<uint32_t>(mesh->Type) != entry->type)
     {
-        failRow("forward_visual_type_mismatch");
+        reject("forward_visual_type_mismatch");
         return;
     }
     if (mesh->getLevelShaderId() != entry->shaderId)
     {
-        failRow("forward_shader_id_mismatch");
+        reject("forward_shader_id_mismatch");
         return;
     }
     if (!level_view::geometryRefsMatch(entry->normal.ref, mesh->lv_normal))
     {
-        failRow("forward_normal_ref_mismatch");
+        reject("forward_normal_ref_mismatch");
         return;
     }
 
     if (pass == nullptr)
     {
-        failRow("forward_null_pass");
+        reject("forward_null_pass");
         return;
     }
     const SVS* vs = pass->vs._get();
@@ -362,7 +358,7 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
     if (vs == nullptr || vs->cName.c_str() == nullptr ||
         ps == nullptr || ps->cName.c_str() == nullptr)
     {
-        failRow("forward_pass_shader_missing");
+        reject("forward_pass_shader_missing");
         return;
     }
     level_forward::Kind kind{};
@@ -378,13 +374,13 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
     }
     if (!level_forward::kindAllowsType(kind, entry->type))
     {
-        failRow("forward_kind_type_mismatch");
+        reject("forward_kind_type_mismatch");
         return;
     }
 
     if (pass->state._get() == nullptr)
     {
-        failRow("forward_state_missing");
+        reject("forward_state_missing");
         return;
     }
     D3D_BLEND_DESC blend;
@@ -416,7 +412,7 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
     const CTexture* base = nullptr;
     if (!stagesForKind(*pass, kind, base))
     {
-        failRow("forward_stages_invalid");
+        reject("forward_stages_invalid");
         return;
     }
     uint32_t image = 0;
@@ -426,25 +422,25 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
         const auto& materials = level_texture::instance().materials;
         if (entry->shaderId >= materials.size() || materials[entry->shaderId].textures.empty())
         {
-            failRow("forward_preserve_material");
+            reject("forward_preserve_material");
             return;
         }
         image = materials[entry->shaderId].textures.front();
     }
     else if (!resolveBaseImage(base, image))
     {
-        failRow("forward_base_image_unmapped");
+        reject("forward_base_image_unmapped");
         return;
     }
     std::array<std::shared_ptr<const level_model_surface::Image>, 4> waterImages{};
-    if (kind == level_forward::Kind::Water && !resolveWaterInputs(*pass, waterImages))
+    if (kind == level_forward::Kind::Water && !resolveWaterInputs(*pass, reject, waterImages))
         return;
 
     const float lod = calcLOD(item.ssa);
     const float renderLod = clampr(1.f - (1.f - lod) * ps_r__LOD_k, 0.01f, 1.f);
     if (!std::isfinite(lod) || !std::isfinite(renderLod) || renderLod < 0.01f || renderLod > 1.f)
     {
-        failRow("forward_render_lod_invalid");
+        reject("forward_render_lod_invalid");
         return;
     }
 
@@ -452,7 +448,7 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
     if (!level_forward::select(cat, level_texture::instance(), static_cast<uint32_t>(stream.draws.size()),
             binding.visual, image, renderLod, kind, draw))
     {
-        failRow("forward_select_failed");
+        reject("forward_select_failed");
         return;
     }
     draw.waterImages = waterImages;
@@ -572,10 +568,12 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
                     return;
             }
         }
-        if (!level_forward::validateMaterials(out.forward, level_catalog::instance(),
-                level_texture::instance(), false))
+        if (!level_live_bridge::checkEffect("forward", [&] {
+                return level_forward::validateMaterials(out.forward, level_catalog::instance(),
+                    level_texture::instance(), false);
+            }, out.forward.draws))
         {
-            poison("forward_materials_invalid");
+            failRow("forward_materials_invalid");
             return;
         }
     }

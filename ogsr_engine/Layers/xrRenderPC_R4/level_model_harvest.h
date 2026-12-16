@@ -7,8 +7,8 @@
 // buildBinding turns one accepted animated draw - the actual priority-0
 // pass-0 SPass, the visual's CSkeletonX and the item's live CROS_impl - into
 // one validated level_model_surface::Binding, or a model_* fail token (with
-// exactly one bounded LEVELMODELPASS diagnostic row already logged, so the
-// caller only fails the view). tessLod/tessProjection are the caller's
+// a LEVELMODELPASS row in strict mode or an N7OMIT at the interactive
+// rollback site). tessLod/tessProjection are the caller's
 // harvest-time capture for the PN modes: the actual calcLOD word of the
 // accepted draw and a row-major copy of the live projection it renders with
 // (world Device.mProject, hands Device.mProject_hud, never a combined VP);
@@ -31,6 +31,10 @@
 namespace level_model_harvest {
 
 inline const char* logFail(const char* psName, const char* token) {
+    // The interactive caller logs the omission after it has verified
+    // and removed the unpaired geometry. Avoid a second row every frame.
+    if (level_interactive::enabled())
+        return token;
     Msg("LEVELMODELPASS %u %.120s %s", Device.dwFrame, psName != nullptr ? psName : "<noname>",
         token != nullptr ? token : "unknown");
     return token;

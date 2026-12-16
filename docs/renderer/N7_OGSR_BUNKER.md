@@ -93,3 +93,25 @@ On Extreme the original build reproduced all three omitted pairs. The repaired R
 | 225 | 4 | 456,867 | 457,259 | 456,681 | 99.83% |
 
 This checks first-person coverage for one inventory item. Shaded colour, other assets, reticle coverage and GA scopes remain separate checks. The executable SHA-256 was `d3e13a5b7eb84e799ca8ff73448fcd179c8b4d083aface31987b3a6c1d5883e2`.
+
+## Optional distortion on OGSR particles
+
+The reported black screen started with `particle_stages_invalid` at frame 16936. The duplicate equipment report followed on the next frame. Switching alone on a copy of the Extreme quicksave completed 675 presents. Placing the stock anomaly effect three metres ahead of the camera after loading reproduced the same failure on the old build without changing the active slot. The original log did not record the effect name.
+
+The loaded particle library contained four single-texture `particles\xadd` effects with a null distortion binding. They were `anomaly2\group_items\pe02`, `damage_fx\body_burn_01`, `damage_fx\body_burn_02` and `explosions\group_items\expl_mushroom_flash`. The [shader script](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/particles_xadd.s) uses the first texture for the sprite and the second for distortion. The interactive preview keeps the sprite, consumes the ordinal and logs `particle_distortion_unbound` for the omitted single null slot. Strict replay still rejects the missing binding.
+
+For the regression, play each effect in the order above at 2.2 second intervals in a disposable OGSR-only session. Check that world presents continue after the fourth effect. The original stopped at frame 87. The repaired Release retired 506 of 506 presents. A separate Extreme run switching first-person items during the effects retired 450 of 450 with zero debug errors and 1,532 warnings. All 924 CPU tests passed. This checks rendering continuity and leaves the appearance of the omitted distortion unverified.
+
+## Interactive recovery from rejected draws
+
+With `-n7_interactive`, a bad material or unsupported draw can be omitted before the view reaches D3D12. Particles, wallmarks, forward surfaces including water, emissive meshes, sorted transparency and glass can reject individual draws. Rigid models, skinned models, hands and equipment can discard the last geometry entry if material binding fails. The geometry count, binding count and selection counters must prove that exactly one new entry is unpaired. The next view tries the content again.
+
+If an optional list fails validation, the preview can drop that family for the current view and retry the same validator once. This covers the six groups of wallmarks, particles, forward surfaces, transparency including distortion meshes, vegetation and emissive meshes. Other families keep their data. The original header and generation must pass. Corrupt traversal state, mismatched counters, core scene failures and D3D12 errors can still stop rendering. Strict replay never uses this recovery.
+
+When part of the image disappears, save the latest `Play/_appdata_/logs/xray_*.log` before restarting. Include the preset, location and action. `N7OMIT` records the frame, family, reason, shaders when available and a particle source when known. `invalid_effect_payload` means a whole optional list was cleared. Repeats log at powers of two with a bounded table, so counting log lines does not measure lost draws.
+
+In a private Release build, force material binding failures every fourth frame from 112 through 168, append an invalid particle draw on frames 190 and 210, and reject particle image bindings every seventh frame after 190. The Extreme run logged rigid, skinned, equipment and particle omissions and both invalid lists. It retired 460 of 460 presents with zero D3D12 errors and 1,296 warnings. On the strict replay the same binary reported `LEVELIVE error test_model_unbound` at frame 112, with the last world present at 111 and no `N7OMIT`. The fault injection is private and excluded from the playable build.
+
+The clean x64 Release (`47cbfec927270a692d14f8d20f663fba0a3cf7b3086f94a72e30cf56f6fb9c72`) retired 441 of 441 presents on Extreme at 2560 × 1440. Switching slots during the four effects produced only the expected `particle_distortion_unbound` omissions. The debug layer reported zero errors and 1,173 warnings. All 929 CPU tests passed.
+
+The clean 281-frame strict replay matched the earlier equipped route CSV exactly. At plays 5, 120 and 225, 141 of 144 capture files were byte-identical, including every image. Only the three particle receipts differed. Each run's 94 draws matched its own log exactly. The [permitted additive group permutations](../../tools/renderer_research/level_lighting/SPRITES.md) preserved order within groups, texture and vertex hashes, and quad counts. Sorted and distortion rows matched exactly.

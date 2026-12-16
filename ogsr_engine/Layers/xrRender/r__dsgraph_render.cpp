@@ -817,6 +817,25 @@ void levelModelFail(SPass* pass, const char* token)
     level_live_bridge::fail(token);
 }
 
+// Interactive material fallback by GPT-6.3 Astra (Codex). Geometry is
+// collected just before its binding, with no history update until commit.
+// Never pop an earlier draw or continue with an inconsistent counter.
+template<class State>
+void levelModelBindingRejected(const char* family, SPass* pass, const char* error,
+    State& state, size_t bindings, uint32_t& offered, uint64_t other = 0)
+{
+    if (!level_preview::discardUnbound(level_interactive::enabled(), state.stream.draws,
+            bindings, state.selected, offered, other))
+    {
+        level_live_bridge::fail(error);
+        return;
+    }
+    const auto* vs = pass ? pass->vs._get() : nullptr;
+    const auto* ps = pass ? pass->ps._get() : nullptr;
+    level_preview::omit(level_preview::Issue::DrawInput, family, error,
+        vs ? vs->cName.c_str() : nullptr, ps ? ps->cName.c_str() : nullptr);
+}
+
 void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigidBefore, size_t skinBefore,
     float harvestLod)
 {
@@ -857,7 +876,9 @@ void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigi
             &Device.mProject.m[0][0], binding);
         if (error)
         {
-            level_live_bridge::fail(error);
+            auto& state = level_rigid_bridge::state();
+            levelModelBindingRejected("rigid", pass, error, state, level_model_bridge::scratch().rigid.size(), state.total,
+                static_cast<uint64_t>(state.multi) + state.other);
             return;
         }
         if (!level_model_bridge::considerRigid(std::move(binding)))
@@ -875,7 +896,8 @@ void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigi
         &Device.mProject.m[0][0], binding);
     if (error)
     {
-        level_live_bridge::fail(error);
+        auto& state = level_skin_bridge::state();
+        levelModelBindingRejected("skin", pass, error, state, level_model_bridge::scratch().skin.size(), state.offered);
         return;
     }
     if (!level_model_bridge::considerSkin(std::move(binding)))
@@ -1852,7 +1874,8 @@ void levelModelConsiderHands(const R_dsgraph::mapSorted_T::value_type& item)
         calcLOD(item.first), &Device.mProject_hud.m[0][0], binding);
     if (error)
     {
-        level_live_bridge::fail(error);
+        auto& state = level_hands_bridge::state();
+        levelModelBindingRejected("hands", pass, error, state, level_model_bridge::scratch().hands.size(), state.offered);
         return;
     }
     if (!level_model_bridge::considerHands(std::move(binding)))
@@ -1916,7 +1939,8 @@ void levelModelConsiderEquipment(const R_dsgraph::mapSorted_T::value_type& item)
         calcLOD(item.first), &Device.mProject_hud.m[0][0], binding);
     if (error)
     {
-        level_live_bridge::fail(error);
+        auto& state = level_equipment_bridge::state();
+        levelModelBindingRejected("equipment", pass, error, state, state.bindings.size(), state.offered);
         return;
     }
     if (!level_equipment_bridge::considerBinding(std::move(binding)))

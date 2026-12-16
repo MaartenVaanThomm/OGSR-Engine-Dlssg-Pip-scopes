@@ -58,7 +58,7 @@ jobs:
         path: OGSR_Engine_SHOC_EDITION_x64_N7-Interactive-Fix5.7z
         archive: false
 
-    # Keep both playable kits in the same Drive sync. GPT-6.3 Astra (Codex).
+    # Keep all playable kits in the same Drive sync. GPT-6.3 Astra (Codex).
     - name: Repack the verified OGSR-only N7 terrain preview for Drive
       if: github.event_name == 'pull_request' && github.head_ref == 'dx12-n7-fix5-drive'
       shell: pwsh
@@ -81,6 +81,30 @@ jobs:
       with:
         name: OGSR_Engine_SHOC_EDITION_x64_N7-OGSR-Terrain-20261216.7z
         path: OGSR_Engine_SHOC_EDITION_x64_N7-OGSR-Terrain-20261216.7z
+        archive: false
+
+    - name: Repack the verified OGSR-only N7 recovery preview for Drive
+      if: github.event_name == 'pull_request' && github.head_ref == 'dx12-n7-fix5-drive'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $zip = 'OGSR-PiP-N7-DX12-Recovery-20261216.zip'
+        $url = "https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/download/n7-ogsr-recovery-20261216/$zip"
+        Invoke-WebRequest -Uri $url -OutFile $zip
+        if ((Get-FileHash $zip).Hash -ne '07af452f629186bb9f33f5c5c0a240c11c4659931f3d30a66750e70f1d96b0cf') {
+          throw 'Unexpected OGSR-only preview digest'
+        }
+        Expand-Archive -LiteralPath $zip -DestinationPath recovery
+        Set-Location recovery
+        7z a -t7z -mx=0 ../OGSR_Engine_SHOC_EDITION_x64_N7-OGSR-Recovery-20261216.7z OGSR-PiP-N7
+        if ($LASTEXITCODE -ne 0) { throw 'OGSR-only preview repack failed' }
+
+    - name: Upload the playable OGSR-only recovery preview
+      if: github.event_name == 'pull_request' && github.head_ref == 'dx12-n7-fix5-drive'
+      uses: actions/upload-artifact@v7.0.1
+      with:
+        name: OGSR_Engine_SHOC_EDITION_x64_N7-OGSR-Recovery-20261216.7z
+        path: OGSR_Engine_SHOC_EDITION_x64_N7-OGSR-Recovery-20261216.7z
         archive: false
 
   build:

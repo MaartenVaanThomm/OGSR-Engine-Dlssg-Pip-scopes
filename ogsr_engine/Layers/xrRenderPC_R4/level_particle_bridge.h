@@ -3,6 +3,7 @@
 // the exact -level_fx gate. It passively observes the three live forward
 // graphs and expands accepted sprite particles into CPU vertices only.
 // Particle producer by MAI Code 2 (GitHub Copilot, T3 Code).
+// OGSR optional distortion handling by GPT-6.3 Astra (Codex).
 
 #include <cmath>
 #include <cstdint>
@@ -197,14 +198,15 @@ inline void considerParticle(
         level_preview::unsupported(level_preview::Issue::RenderState, "particle", "particle_cull_unsupported", failRow);
         return;
     }
+    const level_preview::DrawFailure reject{"particle", failRow, pass, effect->m_Def->Name()};
     if (pass == nullptr)
     {
-        failRow("particle_pass_missing");
+        reject("particle_pass_missing");
         return;
     }
     if (level_interactive::enabled() && (!pass->vs._get() || !pass->ps._get() ||
         !pass->vs->cName.c_str() || !pass->ps->cName.c_str())) {
-        failRow("particle_shader_missing");
+        reject("particle_shader_missing");
         return;
     }
     if (!passName(pass->vs._get(), "particle") ||
@@ -222,13 +224,29 @@ inline void considerParticle(
     if (!exactStages(*pass, hasPosition, base) ||
         base->cName.c_str() == nullptr)
     {
-        failRow("particle_stages_invalid");
+        // A missing second xadd texture leaves one explicit null t0.
+        // Keep the additive draw and consume this ordinal without borrowing
+        // the sprite texture or hiding a failed lookup of a named image.
+        const auto* stages = pass->T._get();
+        const char* shader = effect->m_Def->m_ShaderName.c_str();
+        const char* textures = effect->m_Def->m_TextureName.c_str();
+        if (stages && !stages->empty() && shader && textures && pass->state._get() &&
+            level_preview::optionalParticleDistortion(!hasPosition, shader, textures,
+                stages->size(), stages->front().first, stages->front().second._get() != nullptr) &&
+            level_preview::omit(level_preview::Issue::PassLayout, "particle",
+                "particle_distortion_unbound", pass->vs->cName.c_str(), pass->ps->cName.c_str(), reject.source))
+            return;
+        if (!level_interactive::enabled())
+            Msg("LEVELPART stages phase=%u effect=%.80s shader=%.64s count=%u",
+                static_cast<unsigned>(phase), reject.source ? reject.source : "-",
+                shader ? shader : "-", stages ? static_cast<unsigned>(stages->size()) : 0u);
+        reject("particle_stages_invalid");
         return;
     }
 
     level_particles::Blend blend{};
     if (level_interactive::enabled() && !pass->state._get()) {
-        failRow("particle_state_missing");
+        reject("particle_state_missing");
         return;
     }
     if (!blendForPhase(*pass, phase, blend))
@@ -245,7 +263,7 @@ inline void considerParticle(
         level_model_images::resolve(base->cName.c_str());
     if (image == nullptr || !level_model_surface::validateImage(*image, false))
     {
-        failRow("particle_image_invalid");
+        reject("particle_image_invalid");
         return;
     }
     if (count > kMaxQuadsPerDraw || totalQuads > kMaxQuadsTotal - count)

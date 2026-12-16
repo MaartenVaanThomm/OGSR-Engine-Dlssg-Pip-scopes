@@ -1,8 +1,18 @@
 # Native DX12 delivery checkpoints
 
-**Author — GPT-6.3 Astra (Codex) · 15 December 2026**
+**Author — GPT-6.3 Astra (Codex) · 16 December 2026**
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
+
+## 16 December 2026 · N7 interactive draw recovery
+
+[Tested revision 6183811fc](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/6183811fc5a1d45f0f5cf82fc79428f1cfa5ab75) · [Playable OGSR-only preview](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/tag/n7-ogsr-recovery-20261216) · [Regression evidence](renderer/N7_OGSR_BUNKER.md#interactive-recovery-from-rejected-draws)
+
+The black screen reported during an equipment switch began with a missing particle distortion binding. One stock effect reproduced the failure without a switch. Interactive collection now logs recoverable omissions before submission and retries the content on the next view. Optional lists can be cleared only if the unchanged validator accepts the original header with an empty list. Model rollback requires proof of a single unpaired draw. Strict replay and backend errors remain strict.
+
+On OGSR alone, 929 CPU tests passed. The clean optimized build retired 441 of 441 presents on Extreme at 2560 × 1440 during repeated slot changes and four effects, with zero debug errors and 1,173 warnings. A private fault run retired 460 of 460. Strict replay rejected the injected failure at frame 112. With the clean build, the 281-frame equipped replay matched the earlier route and every sampled image. Only the allowed ordering of additive particle groups differed.
+
+This is a maintenance release within N7. A skipped mesh or effect can still be visible as a gap. For new reports, preserve the affected session log and use the first `N7OMIT` or `LEVELIVE error` to identify the failing content. Continue ordinary checks on OGSR alone and reserve GA for scopes. N8 awaits owner approval. The NPC-facing performance investigation remains scheduled for N9.
 
 ## 15 December 2026 · N7 interactive performance follow-up
 
