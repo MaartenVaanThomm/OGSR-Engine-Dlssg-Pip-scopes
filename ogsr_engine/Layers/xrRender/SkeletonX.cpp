@@ -1363,19 +1363,19 @@ void pec_update_view()
         // (pipdlssg::PupilVisibility, mirrored in the lens shaders). A wrong eye distance gives a soft tunnel and a
         // defocus blur that clears as the eye comes to its place.
         const float exit_r = clampr(ps_r_3dss_pip_pupil_exit, 0.02f, 1.f);
-        // Ta sama korekta dla krycia, rozmycia i przesuniecia obrazu. Odleglosc i nachylenie zostaja bez zmian.
-        if (exit_model && rest_ok && strength > 0.001f)
+        // Tylko przy wejsciu skala HUD zmienia sie celowo. Nie interpretuj calej tej
+        // zmiany jako utraty pola. W ustalonej pozie wraca pelna odpowiedz geometryczna.
+        const float entry = exit_model && rest_ok && strength > 0.001f ?
+            shader_exports.get_custom_params("s3ds_pip_romeo_entry").x : 0.f;
+        if (entry > 0.f)
         {
-            const float entry = shader_exports.get_custom_params("s3ds_pip_romeo_entry").x;
-            if (entry > 0.f)
-            {
-                const float dx = e.x - base.x, dy = e.y - base.y;
-                const float gain = pipdlssg::RomeoEntryGain(dx, dy, exit_r, clampr(ps_r_3dss_pip_pupil_lose, 0.2f, 5.f), entry);
-                base.set(e.x - dx * gain, e.y - dy * gain);
-            }
+            const float dx = e.x - base.x, dy = e.y - base.y;
+            const float correction = pipdlssg::RomeoEntryGain(dx, dy, exit_r, clampr(ps_r_3dss_pip_pupil_lose, 0.2f, 5.f), entry);
+            base.set(e.x - dx * correction, e.y - dy * correction);
         }
         const float pex = (e.x - base.x) / exit_r, pey = (e.y - base.y) / exit_r;
-        const float pk = (rest_d > EPS_S && rest_ok) ? (dist / rest_d - 1.f) * relief / clampr(ps_r_3dss_pip_pupil_depth, 0.02f, 2.f) : 0.f;
+        const float depthError = (rest_d > EPS_S && rest_ok) ? (dist / rest_d - 1.f) * relief / clampr(ps_r_3dss_pip_pupil_depth, 0.02f, 2.f) : 0.f;
+        const float pk = pipdlssg::RomeoFieldDepth(depthError, entry);
         const float plose = clampr(ps_r_3dss_pip_pupil_lose, 0.2f, 5.f), pring = clampr(ps_r_3dss_pip_pupil_ring, 0.f, 2.f);
         // the far tube end: shifted by the eye offset (ring) and by the scope tilt (tilt, glass radii per radian), towards
         // the side the muzzle swung to, so the sharp crescent shows on the other side
@@ -1386,7 +1386,10 @@ void pec_update_view()
         // a wrong eye distance (the aim-in) blurs; 0.5 / 0.5 = Lunety_zrenica
         const float bm = clampr(ps_r_3dss_pip_pupil_blur_move, 0.f, 3.f) * _sqrt(pex * pex + pey * pey);
         const float bd = clampr(ps_r_3dss_pip_pupil_blur_depth, 0.f, 3.f) * pk;
-        const float pblur = clampr(ps_r_3dss_pip_pupil_blur, 0.f, 0.3f) * _min(_sqrt(bm * bm + bd * bd), 1.f);
+        const float blurInput = _min(_sqrt(bm * bm + bd * bd), 1.f);
+        const bool romeoField = shader_exports.get_custom_params("s3ds_pip_romeo").y > 0.5f;
+        const float blurWeight = romeoField ? blurInput * pipdlssg::SmoothStep(0.10f, 0.85f, blurInput) : blurInput;
+        const float pblur = clampr(ps_r_3dss_pip_pupil_blur, 0.f, 0.3f) * blurWeight;
         const float gain = clampr(ps_r_3dss_pip_pupil_shift, 0.f, 8.f);
 
         V.pupil_ok = true;

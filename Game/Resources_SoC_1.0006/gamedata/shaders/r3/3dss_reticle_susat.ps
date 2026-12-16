@@ -282,11 +282,14 @@ float3 lg_back_sample(float2 back_tc, float2 dtc, float2 a, float2 b, float det)
 }
 
 // Thick curved meniscus + fold-over wrap with spectral RGB dispersion & smooth continuous tangential softness
+#include "pip_romeo.h"
+
 float3 pip_thick_glass_sample(float2 back_tc, float r_norm, float2 dir, float uv_scale, float2 a, float2 b, float det)
 {
-    float u = saturate((r_norm - PIP_GLASS_START) / max(1.0 - PIP_GLASS_START, 1e-4));
+    float start_r = romeo_bend_start();
+    float u = saturate((r_norm - start_r) / max(1.0 - start_r, 1e-4));
     // Smooth C2 bend that compresses straight lines into circular arcs and folds back over at r > ~0.83
-    float inward_norm = PIP_GLASS_BEND * (0.45 * pow(u, 2.2) + 0.55 * pow(u, 3.6));
+    float inward_norm = (romeo_glass_active() ? 0.115 : PIP_GLASS_BEND) * (0.45 * pow(u, 2.2) + 0.55 * pow(u, 3.6));
     float2 dtc_base = -dir * (0.5 * inward_norm);
     float2 tang = float2(-dir.y, dir.x);
     float tang_blur = PIP_GLASS_SOFTNESS * pow(u, 2.2);
@@ -388,8 +391,6 @@ float4 pip_tube_wall_reflection(float2 back_tc, float lg_r, float r_norm, float2
     float3 refl_col = refl_accum / max(w_total, 1e-4);
     return float4(refl_col, fresnel_w);
 }
-
-#include "pip_romeo.h"
 
 float4 rgba_blend(float4 b, float4 a)
 {
@@ -1074,7 +1075,7 @@ float4 main(vf I) : SV_Target
             float2 dfu = lg_pixels(float2(pip_eyecup_f.w * 0.5, 0.0), lg_a, lg_b, lg_det) * screen_res.zw * uv_scale;
             float2 dfv = lg_pixels(float2(0.0, pip_eyecup_f.w * 0.5), lg_a, lg_b, lg_det) * screen_res.zw * uv_scale;
 
-            if (r_norm > PIP_GLASS_START)
+            if (r_norm > romeo_bend_start())
             {
                 // Thick curved meniscus + fold-over wrap with spectral RGB dispersion
                 back = pip_thick_glass_sample(scope_tc, r_norm, lg_dir, uv_scale, lg_a, lg_b, lg_det);
@@ -1118,7 +1119,7 @@ float4 main(vf I) : SV_Target
             if (r_norm > PIP_MIRROR_START)
             {
                 float4 tube_refl;
-                [branch] if (s3ds_pip_romeo.x > 0.5 && s3ds_pip_romeo.z > 0.5)
+                [branch] if (romeo_glass_active())
                     tube_refl = romeo_arc(scope_tc, lg_r, r_norm, lg_dir, uv_scale, lg_a, lg_b, lg_det);
                 else
                     tube_refl = pip_tube_wall_reflection(scope_tc, lg_r, r_norm, lg_dir, V_tangent.xy, uv_scale, lg_a, lg_b, lg_det);

@@ -9,11 +9,21 @@ float romeo_field(float2 q, float2 view_xy)
 {
     if (s3ds_pip_romeo.z < 0.5)
         return 0.0;
-    float open_k = smoothstep(0.42, 0.94, s3ds_pip_romeo.w);
+    float open_k = smoothstep(0.48, 0.76, s3ds_pip_romeo.w);
     float2 shift = clamp(view_xy * 2.5, -0.5, 0.5) * (1.0 - open_k);
     float d = length(q - shift);
     float aperture = lerp(-0.15, 1.18, open_k);
     return 1.0 - smoothstep(aperture - 0.13, aperture + 0.13, d);
+}
+
+// Srodek i wiekszosc pola pozostaja proste. Zagiecie zaczyna sie dopiero przy obrzezu.
+bool romeo_glass_active()
+{
+    return s3ds_pip_romeo.x > 0.5 && s3ds_pip_romeo.z > 0.5;
+}
+float romeo_bend_start()
+{
+    return romeo_glass_active() ? 0.81 : PIP_GLASS_START;
 }
 
 // Rozciagnij waski wycinek PiP po obwodzie. Kierunek w lokalnych UV, a nie w pikselach ekranu.
@@ -52,6 +62,10 @@ float4 romeo_arc(float2 tc, float radius, float r, float2 dir, float uv_scale, f
         }
     }
     float contrast = smoothstep(0.045, 0.32, peak - avg / max(1.0, count_uv));
-    return float4(acc / max(weight, 0.00001), fade * contrast);
+    // Ogranicz drugi kontur na ciemnych liniach przecinajacych jasne niebo.
+    float3 colour = acc / max(weight, 0.00001);
+    float chroma = max(colour.r, max(colour.g, colour.b)) - min(colour.r, min(colour.g, colour.b));
+    contrast *= lerp(0.18, 1.0, max(smoothstep(0.07, 0.30, chroma), smoothstep(0.82, 1.3, peak)));
+    return float4(colour, fade * contrast);
 }
 #endif
