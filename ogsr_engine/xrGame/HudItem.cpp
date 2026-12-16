@@ -1305,7 +1305,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
         const bool allow_sway = HudInertionEnabled() && HudInertionAllowed() && !smart_cast<CPda*>(this) && !smart_cast<CMissile*>(this);
         if (allow_sway)
             // Non-const actor: CActor::active_cam() lacks a const overload (S6 camera-mode check)
-            CImmersionMotion::Get().UpdateWeapon(this, smart_cast<CActor*>(object().H_Parent()), trans, hudView);
+            CImmersionMotion::Get().UpdateWeapon(this, smart_cast<CActor*>(object().H_Parent()), trans, hudView, current_difference[1].z);
         else
             CImmersionMotion::Get().ClearWeapon(this);
     }

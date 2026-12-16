@@ -46,6 +46,7 @@ int g_pip_kick_axes{1};
 float g_immersion_aim_mount_time{1.f};
 int g_pip_aim_path_log{0};
 int g_pip_romeo_motion{1};
+int g_pip_romeo_support{1};
 int g_pip_romeo_glass{1};
 int g_pip_romeo_field{1};
 Fvector g_immersion_kick_shoulder{0.f, -0.10f, -0.10f};
@@ -568,7 +569,7 @@ static romeohands::ArmMount ReadActorArms(CActor* actor, const Fmatrix& view)
     return {};
 }
 
-void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, const Fmatrix& hudView)
+void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, const Fmatrix& hudView, float hudRoll)
 {
     const int slot = SlotForItem(item);
     if (slot < 0)
@@ -605,35 +606,40 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     const float cdt = fixedDt > 0.f ? fixedDt : clampr(Device.fTimeDelta, 0.0005f, 0.05f);
     const bool recordWeapon = ImmersionReplay::Recording() && actor->inventory().ActiveItem() == &item->item();
 
-    // PiP ma wlasna baze orientacji. Odtwarzamy lokalna poze chwytu w tej
-    // bazie przed dolaczeniem szkieletu HUD, warstw chodu i przedmiotu.
+    // PiP. Wejscie z kamery FirstEye, lokalny ruch HUD i osobna odpowiedz
+    // obu dloni po animacji kosci. Bez drugiej kamery sledzacej widok.
     if (item->HasPipModelBlend())
     {
         using namespace romeohands;
         const auto& pose = item->PipMotion().frame.pose;
         const float k = ReadImmersionFloat(g_immersion_wpn_scale,1.f,0.f,2.5f)*m_ui_blend;
         const float amount = item->PipModelBlend()*k;
-        Fmatrix rootDelta;
-        rootDelta.identity();
+
         const bool freeHands = g_player_hud && g_player_hud->script_anim_part == u8(-1) && !g_player_hud->script_anim_item_model;
         if (slot == 0 && freeHands)
         {
             auto& guide = m_guide;
-            const auto v = [](const Fvector& a) { return Vec{a.x,a.y,a.z}; };
-            const auto fv = [](Vec a) { return Fvector{a.x,a.y,a.z}; };
-            const ArmAxes eye{v(hudView.i),v(hudView.j),v(hudView.k)};
+            const auto* camera = actor->cam_FirstEye();
             const u16 id = item->object().ID();
-            if (guide.id != id || Device.dwFrame-guide.frame > 1u)
-            {
-                guide = GuideState{};
-                guide.id = id;
-            }
-            const bool advance = guide.frame != Device.dwFrame;
-            if (advance)
+            if (guide.frame != Device.dwFrame || guide.id != id)
             {
                 const float dt = fixedDt > 0.f ? fixedDt : clampr(Device.fTimeDelta,0.f,.05f);
+                const float y = angle_difference_signed(guide.yaw,camera->yaw);
+                const float p = angle_difference_signed(guide.pitch,camera->pitch);
+                guide.reset = guide.id != id || Device.dwFrame-guide.frame > 1u ||
+                              (fixedDt == 0.f && Device.fTimeDelta > .1f) || _abs(y) > .65f || _abs(p) > .65f;
+                if (guide.reset)
+                    guide.response = Guidance{};
+                guide.id = id;
+                guide.yaw = camera->yaw;
+                guide.pitch = camera->pitch;
+                const float invTime = dt > .00001f && !guide.reset ? 1.f/dt : 0.f;
+                guide.yawRate = y*invTime;
+                guide.pitchRate = p*invTime;
                 const u32 move = actor->MovingState();
-                guide.response.Step(dt,(move & mcLStrafe) ? -1 : ((move & mcRStrafe) ? 1 : 0));
+                const int side = (move & mcLStrafe) ? -1 : ((move & mcRStrafe) ? 1 : 0);
+                guide.response.Step(dt,guide.yawRate,guide.pitchRate,side);
+                guide.moving = !m_prev_in_air && actor->AnyMove();
                 guide.mass = 3.5f;
                 if (const auto* w = smart_cast<const CWeapon*>(item); g_immersion_weight_scale && w)
                 {
@@ -641,33 +647,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                     if (_valid(m) && m > 0.f)
                         guide.mass = m;
                 }
-                const ArmMount support = ReadActorArms(actor,hudView);
-                if (amount <= .001f || (fixedDt == 0.f && Device.fTimeDelta > .1f))
-                    guide.arms.Reset(eye,support);
-                else
-                    guide.arms.Step(dt,eye,support,guide.mass);
+                guide.sample = ReadActorArms(actor,hudView);
                 guide.frame = Device.dwFrame;
-            }
-
-            const ArmRoot root = guide.arms.Root(eye,amount);
-            guide.shift = eye.Local(root.origin);
-            guide.rotation = eye.Local(eye.To(root.axes));
-            guide.armView.identity();
-            guide.armView.i.set(fv(root.axes.x));
-            guide.armView.j.set(fv(root.axes.y));
-            guide.armView.k.set(fv(root.axes.z));
-            guide.armView.c.set(hudView.c).add(fv(root.origin));
-            Fmatrix invEye, local;
-            invEye.invert(hudView);
-            local.mul_43(invEye,trans);
-            trans.mul_43(guide.armView,local);
-            rootDelta.mul_43(guide.armView,invEye);
-            if (advance && g_pip_aim_path_log)
-            {
-                const Vec body = guide.arms.follow;
-                Msg("[romeo_root] frame=%u actor=%d scale=%.3f turn=%.6f,%.6f,%.6f body_mm=%.2f,%.2f,%.2f world=%.6f,%.6f,%.6f eye=%.6f,%.6f,%.6f",
-                    Device.dwFrame,guide.arms.support.source,amount,guide.rotation.x,guide.rotation.y,guide.rotation.z,
-                    body.x*1000.f,body.y*1000.f,body.z*1000.f,root.axes.z.x,root.axes.z.y,root.axes.z.z,eye.z.x,eye.z.y,eye.z.z);
             }
         }
         else if (slot == 0)
@@ -683,21 +664,26 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         offset.translate_over(Fvector{pose.x*k,pose.y*k,pose.z*k});
         placed.mul_43(basis,offset);
         gesture.mul_43(placed,invBasis);
-        S.sway_world.mul_43(gesture,rootDelta);
+        S.sway_world.set(gesture);
         S.sway_valid = true;
         trans.mulA_43(gesture);
 
         if (slot == 0 && freeHands)
         {
             auto& guide = m_guide;
-            const float bank = guide.response.stepSide*amount;
+            const float bank = guide.response.Bank()*amount;
             guide.heading = deg2rad(.5f)*bank;
             guide.bank = -deg2rad(1.75f)*bank;
-            Fmatrix sidePose, twist, moved, oldInverse, guideDelta;
+            Fmatrix sidePose, twist, unroll, moved, oldInverse, guideDelta;
             sidePose.rotateY(guide.heading);
             twist.rotateZ(guide.bank);
             sidePose.mulA_43(twist);
             sidePose.translate_over(Fvector{0.f,.0023f*bank,0.f});
+            unroll.rotateZ(-hudRoll);
+            Fvector shift;
+            unroll.transform_dir(shift,Fvector{guide.response.X()*amount,guide.response.Y()*amount,0.f});
+            sidePose.transform_tiny(guide.shift,shift);
+            sidePose.translate_over(guide.shift);
             oldInverse.invert(trans);
             moved.mul_43(trans,sidePose);
             guideDelta.mul_43(moved,oldInverse);
@@ -1167,8 +1153,7 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
         m_guide.frame != Device.dwFrame || m_guide.id != item->object().ID())
         return false;
 
-    // Zmiana orientacji ramion nie moze po raz drugi zasilic ruchu nadgarstkow.
-    const Fmatrix& view = m_guide.armView;
+    const Fmatrix& view = eye;
     Fmatrix inv;
     inv.invert(view);
     const auto local = [&inv](const Fvector& point) -> Vec {
@@ -1189,40 +1174,37 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
     const u16 id = item->object().ID();
     const float replayDt = ImmersionReplay::FixedDt();
     const float dt = replayDt > 0.f ? replayDt : clampr(Device.fTimeDelta, 0.f, .05f);
+    const bool support = g_pip_romeo_support != 0;
     const bool reset = h.id != id || h.paired != grip.paired || Device.dwFrame-h.frame > 1u ||
-                       eye.k.dotproduct(h.direction) < .92f;
+                       (m_guide.reset && h.frame != Device.dwFrame) || eye.k.dotproduct(h.direction) < .80f;
     const bool advance = reset || h.frame != Device.dwFrame;
     if (advance)
     {
-        Drive drive{};
         if (reset)
             h = HandState{};
-        else
+        if (h.support != support)
         {
-            // Lokalne zmiany rozstawu i pozycji podpor, bez obrotu widoku.
-            if (state.aiming && state.elapsed >= state.duration)
-            {
-                drive.supportDelta = grip.Centre()-h.centre;
-                if (grip.paired)
-                {
-                    const Vec bar = grip.left-grip.right;
-                    drive.supportTurn = h.bar.Cross(bar)*(1.f/(h.bar.Size()*bar.Size()));
-                }
-            }
+            h.rig = Rig{};
+            h.shoulders = Shoulders{};
         }
+        h.support = support;
         h.direction.set(eye.k);
-        h.centre = grip.Centre();
-        h.bar = grip.left-grip.right;
         h.id = id;
         h.paired = grip.paired;
         h.frame = Device.dwFrame;
+        h.layers.Step(dt,m_guide.moving,nativeWalk);
 
+        Drive drive{};
         drive.mass = m_guide.mass;
-        if (reset && g_pip_aim_path_log)
-            Msg("[romeo_hands] item=%u contacts=%d mass=%.3f", unsigned(id), grip.paired ? 2 : 1, drive.mass);
-        drive.strafe = m_prev_in_air ? 0.f : m_local_vel_ema.x;
-        drive.forward = m_prev_in_air ? 0.f : m_local_vel_ema.z;
-        drive.nativeWalk = nativeWalk;
+        if (support)
+        {
+            const bool settled = state.aiming && state.elapsed >= state.duration;
+            h.shoulders.Step(dt,settled ? m_guide.sample : ArmMount{});
+            drive.right = h.shoulders.right;
+            drive.left = h.shoulders.left;
+            drive.yawRate = m_guide.yawRate;
+            drive.pitchRate = m_guide.pitchRate;
+        }
         const auto& e = state.reaction;
         drive.pulse = {e.x,e.y,e.z};
         drive.twist = {-e.pitch,-e.yaw,-e.roll};
@@ -1230,7 +1212,20 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
     }
 
     const float scale = ReadImmersionFloat(g_immersion_wpn_scale, 1.f, 0.f, 2.5f)*m_ui_blend*state.frame.size;
-    const Pose result = h.rig.Result(grip,scale);
+    Pose result = h.rig.Result(grip,scale);
+    result.travel = result.travel+h.layers.travel*scale;
+    result.angle = result.angle+h.layers.rotation*scale;
+    if (advance && g_pip_aim_path_log)
+    {
+        const Vec a = h.shoulders.right, b = h.shoulders.left;
+        Msg("[romeo_root] frame=%u dt=%.6f support=%d actor=%d pair=%d mass=%.3f scale=%.3f rate=%.5f,%.5f walk=%.3f shift=%.6f,%.6f bend=%.6f,%.6f,%.6f",
+            Device.dwFrame,dt,int(support),m_guide.sample.source,int(grip.paired),m_guide.mass,scale,
+            m_guide.yawRate,m_guide.pitchRate,h.layers.walk,m_guide.shift.x,m_guide.shift.y,
+            result.angle.x,result.angle.y,result.angle.z);
+        Msg("[romeo_contacts] frame=%u pivot=%.5f,%.5f,%.5f right=%.6f,%.6f,%.6f left=%.6f,%.6f,%.6f travel=%.6f,%.6f,%.6f",
+            Device.dwFrame,result.pivot.x,result.pivot.y,result.pivot.z,a.x,a.y,a.z,b.x,b.y,b.z,
+            result.travel.x,result.travel.y,result.travel.z);
+    }
     const auto fv = [](Vec v) { return Fvector{v.x,v.y,v.z}; };
     Fmatrix transform, placed;
     transform.identity();
@@ -1254,9 +1249,9 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
         ImmersionReplay::LogOutput(Channel::WpnX,g.x,g.x+m_guide.shift.x+transform.c.x);
         ImmersionReplay::LogOutput(Channel::WpnY,g.y,g.y+m_guide.shift.y+transform.c.y);
         ImmersionReplay::LogOutput(Channel::WpnZ,g.z,g.z+m_guide.shift.z+transform.c.z);
-        ImmersionReplay::LogOutput(Channel::WpnYaw,g.yaw,g.yaw+m_guide.heading-result.angle.y-m_guide.rotation.y);
-        ImmersionReplay::LogOutput(Channel::WpnPitch,g.pitch,g.pitch-result.angle.x-m_guide.rotation.x);
-        ImmersionReplay::LogOutput(Channel::WpnRoll,g.roll,g.roll+m_guide.bank-result.angle.z-m_guide.rotation.z);
+        ImmersionReplay::LogOutput(Channel::WpnYaw,g.yaw,g.yaw+m_guide.heading-result.angle.y);
+        ImmersionReplay::LogOutput(Channel::WpnPitch,g.pitch,g.pitch-result.angle.x);
+        ImmersionReplay::LogOutput(Channel::WpnRoll,g.roll,g.roll+m_guide.bank-result.angle.z);
     }
     return true;
 }

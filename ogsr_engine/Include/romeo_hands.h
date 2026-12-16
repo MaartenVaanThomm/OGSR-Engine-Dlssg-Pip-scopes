@@ -4,8 +4,7 @@
 #include <cmath>
 
 // Dynamika animacji HUD. Pozycje w bazie ramion, jednostki silnika i sekundy.
-// Dwie tlumione sprezyny lacza sztywna poze z animowanymi nadgarstkami.
-// Obrot bazy widoku obraca caly uklad wokol stawu ramienia.
+// Dwa punkty podparcia w aktualnej pozie HUD i jedna sztywna transformacja.
 namespace romeohands
 {
 struct Vec
@@ -47,75 +46,64 @@ struct Pose
     Vec Place(Vec point) const { return pivot + travel + Rotate(angle, point-pivot); }
 };
 
+// Dokladny krok tlumienia krytycznego przy stalym wymuszeniu w tej klatce.
+struct Spring
+{
+    Vec value{}, velocity{};
+    void Step(float dt, float omega, Vec goal)
+    {
+        const Vec offset = value-goal;
+        const Vec rate = velocity+offset*omega;
+        const float decay = std::exp(-omega*dt);
+        value = goal+(offset+rate*dt)*decay;
+        velocity = (velocity-rate*(omega*dt))*decay;
+    }
+};
+
 struct Drive
 {
-    Vec supportDelta{};
-    Vec supportTurn{};  // obrot linii laczacej oba nadgarstki
-    float mass{3.5f}, strafe{}, forward{};
-    bool nativeWalk{};
+    Vec right{}, left{}; // niezalezne przemieszczenia barkow
+    float yawRate{}, pitchRate{}, mass{3.5f};
     Vec pulse{}, twist{};
 };
 
 struct Rig
 {
-    Vec pos{}, vel{}, rotation{}, angular{};
-    float stride{}, phase{}, walking{};
+    Spring linear{}, angular{};
 
+    // Ruch wspolny obu punktow przesuwa srodek. Roznica poprzeczna
+    // obraca model wokol srodka chwytu. Skladowa wzdluz osi nie rozciaga rak.
     void Step(float dt, const Grip& grip, const Drive& in)
     {
         if (!(dt > 0.f))
             return;
-        dt = (std::min)(.05f, dt);
-        const float m = (std::clamp)(in.mass, 1.5f, 7.f);
-        const Vec bar = grip.paired ? grip.left-grip.right : Vec{};
-        const float length = bar.Size();
-        const Vec axis = length > .04f ? bar*(1.f/length) : Vec{0.f,0.f,1.f};
-        const Vec a = bar*(-.42f), b = bar*.58f;
-        const float axial = m*.007f, transverse = axial + m*.244f*length*length;
-        // Tylko lokalna animacja podpor. Obrot bazy dziala raz w WorldArms.
-        const Vec carry = (in.supportDelta*(-.38f/dt)).Limit(.26f);
-        const Vec turn = (in.supportTurn*(-.64f/dt)).Limit(2.f);
-        const float speed = (std::min)(1.f, std::hypot(in.strafe,in.forward)*.60f);
-        const int steps = (std::max)(1, static_cast<int>(std::ceil(dt*360.f)));
-        const float h = dt/static_cast<float>(steps);
-
-        for (int j=0; j<steps; ++j)
+        const Vec bar = grip.left-grip.right;
+        const float span = bar.Size();
+        const bool pair = grip.paired && span > .04f;
+        const float load = std::sqrt((std::clamp)(in.mass,1.5f,7.f)/3.5f);
+        Vec centre = in.right, torque{};
+        if (pair)
         {
-            // M631: krok w ADS oraz bardzo maly ruch katowy
-            // w spoczynku. Nie dubluj dzialajacej warstwy ruchu z danych OGSR.
-            phase = std::fmod(phase+h*.78539816f, 6.28318531f);
-            const bool moving = speed > .05f && !in.nativeWalk;
-            walking = (std::clamp)(walking+(moving ? h : -h)/.4f,0.f,1.f);
-            stride = walking > 0.f ? std::fmod(stride+h*6.55637f, 6.28318531f) : 0.f;
-            const float gait = in.nativeWalk ? 0.f : walking;
-            const float rest = in.nativeWalk ? 0.f : 1.f;
-            const float sway = std::sin(stride), step = std::sin(stride*2.f);
-            const Vec target = in.pulse + Vec{.0011f*sway*gait, -.0017f*(1.f-std::cos(stride))*gait,
-                                             -.00085f*step*gait};
-            const Vec tilt = in.twist + Vec{.00066f*rest*std::sin(phase*2.f) + .0021f*step*gait,
-                .00047f*rest*std::sin(phase) + .001f*sway*gait,
-                .00072f*rest*std::sin(phase*3.f) + .0062f*(1.f-std::cos(stride))*gait};
-
-            // Predkosc wzgledem poruszajacej sie bazy. Sily w dloniach dzialaja na
-            // wspolny srodek i jednoczesnie wytwarzaja moment wzgledem niego.
-            const Vec dv = vel + carry*.74f;
-            const Vec dw = angular + turn*.72f;
-            const Vec ra = Rotate(rotation,a), rb = Rotate(rotation,b);
-            const Vec fa = (target - pos + (Rotate(tilt,a)-ra))*3950.f - (dv+dw.Cross(ra))*151.f;
-            const Vec fb = (target - pos + (Rotate(tilt,b)-rb))*2780.f - (dv+dw.Cross(rb))*112.f;
-            const Vec torque = ra.Cross(fa) + rb.Cross(fb) + (tilt-rotation)*23.f - dw*1.25f;
-            const Vec parallel = axis*axis.Dot(torque);
-            const Vec accel = parallel*(1.f/axial) + (torque-parallel)*(1.f/transverse);
-            vel = (vel + (fa+fb)*(h/m)).Limit(.90f);
-            angular = (angular + accel*h).Limit(4.f);
-            pos = (pos+(vel+carry)*h).Limit(.024f);
-            rotation = (rotation+(angular+turn)*h).Limit(.072f);
+            centre = in.right+(in.left-in.right)*.42f;
+            torque = bar.Cross(in.left-in.right)*(1.f/(span*span));
         }
+
+        // Predkosc pierwszej kamery wprowadza przeciwne odchylenia w obu
+        // punktach. Uklad nadal reaguje przy nieruchomym szkielecie aktora.
+        // Miekka kompresja dotyczy tylko animacji. Nie ogranicza ruchu widoku.
+        const Vec sweep{in.yawRate,-in.pitchRate,0.f};
+        const Vec axis = pair ? bar*(1.f/span) : Vec{0.f,0.f,1.f};
+        const float lever = pair ? (std::clamp)(span,.16f,.45f) : .27f;
+        torque = torque + axis.Cross(sweep)*(-.014f*load/lever);
+        const Vec turn = torque*(1.f/std::sqrt(1.f+torque.Dot(torque)/(.080f*.080f)));
+        const Vec shift = centre*(1.f/std::sqrt(1.f+centre.Dot(centre)/(.018f*.018f)));
+        linear.Step(dt,52.f/load,shift+in.pulse);
+        angular.Step(dt,42.f/load,turn+in.twist);
     }
 
     Pose Result(const Grip& grip, float amount) const
     {
-        return {grip.Centre(), pos*amount, rotation*amount};
+        return {grip.Centre(),linear.value*amount,angular.value*amount};
     }
 };
 } // namespace romeohands

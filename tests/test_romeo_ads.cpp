@@ -193,24 +193,23 @@ namespace
 {
 const Grip testGrip{{.055f,-.09f,.23f},{-.055f,-.04f,.52f},true};
 
-Rig wristRig(int fps, float mass, float seconds, const Grip& grip = testGrip)
+const Grip straight{{0.f,-.08f,.23f},{0.f,-.08f,.5017f},true};
+const ArmMount bodyPose{{.16f,-.15f,-.08f},{-.16f,-.15f,-.08f},1};
+
+Rig follow(int fps, Drive d, int frames, const Grip& grip = straight)
 {
-    Drive d{};
-    d.mass = mass;
-    d.nativeWalk = true;
-    const float dt = 1.f/static_cast<float>(fps);
-    d.supportTurn = {.22f*dt,-.60f*dt,0.f};
     Rig rig{};
-    const int count = static_cast<int>(seconds*static_cast<float>(fps)+.5f);
-    for (int n=0; n<count; ++n)
-        rig.Step(dt,grip,d);
+    for (int n=0; n<frames; ++n)
+        rig.Step(1.f/static_cast<float>(fps),grip,d);
     return rig;
 }
 }
 
 TEST(Romeo, HandsKeepGripAndPivot)
 {
-    const Rig rig = wristRig(120,3.5f,.05f);
+    Drive d{};
+    d.yawRate = .8f;
+    const Rig rig = follow(120,d,24,testGrip);
     const Pose p = rig.Result(testGrip,1.f);
     const Vec r = p.Place(testGrip.right), l = p.Place(testGrip.left);
     CHECK_NEAR((r-l).Size(), (testGrip.right-testGrip.left).Size(), 1e-6f);
@@ -219,240 +218,173 @@ TEST(Romeo, HandsKeepGripAndPivot)
     CHECK_NEAR((rig.Result(testGrip,0.f).Place(testGrip.left)-testGrip.left).Size(),0.f,1e-6f);
 }
 
-TEST(Romeo, HandsRespondToMassAndSupport)
+TEST(Romeo, IndependentWristMotionAtFixedEye)
 {
-    const Rig light = wristRig(120,2.f,.05f);
-    const Rig heavy = wristRig(120,6.f,.05f);
-    CHECK(heavy.rotation.Size() > light.rotation.Size());
-    const Rig normal = wristRig(120,3.5f,.05f);
-    const Rig single = wristRig(120,3.5f,.05f,Grip{testGrip.right,{},false});
-    CHECK((normal.rotation-single.rotation).Size() > .0001f);
-    CHECK(single.pos.Size() < .0241f);
+    Drive d{};
+    d.left.x = d.right.x = .004f;
+    Pose both = follow(120,d,60).Result(straight,1.f);
+    CHECK_NEAR(both.angle.Size(),0.f,1e-7f);
+    CHECK(both.travel.x > .003f);
+    d.right.x = -.004f;
+    Pose split = follow(120,d,60).Result(straight,1.f);
+    CHECK(split.angle.y > .02f);
+    CHECK(split.Place(straight.right).x < 0.f);
+    CHECK(split.Place(straight.left).x > 0.f);
 }
 
-TEST(Romeo, HandsSettleAfterTurn)
+TEST(Romeo, ShouldersDoNotLockAtEntryOffset)
 {
-    Rig rig = wristRig(120,3.5f,.1f);
-    Drive stop{};
-    stop.nativeWalk = true;
-    for (int j=0; j<48; ++j)
-        rig.Step(1.f/120.f,testGrip,stop);
-    CHECK(rig.pos.Size() < .0001f);
-    CHECK(rig.rotation.Size() < .0001f);
+    Shoulders arm{};
+    arm.Step(.01f,bodyPose);
+    CHECK_NEAR(arm.right.Size(),0.f,1e-7f);
+    ArmMount moved = bodyPose;
+    moved.right.y += .10f;
+    arm.Step(.01f,moved);
+    CHECK(arm.right.y > .01f);
+    CHECK_NEAR(arm.left.Size(),0.f,1e-7f);
+    for (int i=0; i<120; ++i)
+        arm.Step(.01f,moved);
+    CHECK(arm.right.Size() < .00001f);
+    moved.left.y += .012f;
+    arm.Step(.01f,moved);
+    CHECK(arm.left.y > .001f);
+    arm.Step(.01f,{});
+    CHECK_NEAR(arm.left.Size(),0.f,1e-7f);
+    arm.Step(.01f,bodyPose);
+    CHECK_NEAR(arm.right.Size(),0.f,1e-7f);
+    moved.source = 2;
+    arm.Step(.01f,moved);
+    CHECK_NEAR(arm.right.Size(),0.f,1e-7f);
 }
 
-TEST(Romeo, HandsFrameRateAndPause)
+TEST(Romeo, ViewMotionWithStationaryBonesMovesRearPoint)
 {
-    const Rig ref = wristRig(120,3.5f,.5f);
+    Drive d{};
+    const Vec rear{0.f,0.f,.10f};
+    CHECK_NEAR((follow(120,d,60).Result(straight,1.f).Place(rear)-rear).Size(),0.f,1e-6f);
+    d.yawRate = .5f;
+    Pose p = follow(120,d,60).Result(straight,1.f);
+    CHECK(p.angle.y < 0.f);
+    CHECK(p.Place(rear).x > .004f);
+    CHECK_NEAR(p.Place(rear).y,0.f,1e-6f);
+    d.yawRate = 0.f;
+    d.pitchRate = .5f;
+    p = follow(120,d,60).Result(straight,1.f);
+    CHECK(p.angle.x < 0.f);
+    CHECK(p.Place(rear).y < -.004f);
+    CHECK_NEAR(p.Place(rear).x,0.f,1e-6f);
+}
+
+TEST(Romeo, HandsMassTimeAndPause)
+{
+    Drive d{};
+    d.yawRate = -.65f;
+    d.mass = 2.f;
+    const Rig light = follow(120,d,60);
+    d.mass = 6.f;
+    const Rig heavy = follow(120,d,60);
+    CHECK(heavy.angular.value.y > light.angular.value.y);
+    d.pitchRate = .24f;
+    d.right.y = .002f;
+    const Rig ref = follow(120,d,60);
     for (int fps : {30,60,120,144})
     {
-        Rig rig = wristRig(fps,3.5f,.5f);
-        CHECK((rig.rotation-ref.rotation).Size() < .0001f);
-        CHECK((rig.pos-ref.pos).Size() < .0001f);
-        const Vec hold = rig.rotation;
+        Rig rig = follow(fps,d,fps/2);
+        CHECK((rig.angular.value-ref.angular.value).Size() < .00001f);
+        CHECK((rig.linear.value-ref.linear.value).Size() < .00001f);
+        const Vec hold = rig.angular.value;
         rig.Step(0.f,testGrip,Drive{});
-        CHECK_NEAR((rig.rotation-hold).Size(),0.f,1e-7f);
+        CHECK_NEAR((rig.angular.value-hold).Size(),0.f,1e-7f);
     }
 }
 
-TEST(Romeo, HandsReactToAnimatedSupportWithoutViewMotion)
+TEST(Romeo, HandsReverseAndSettle)
 {
-    Rig rig{};
     Drive d{};
-    d.nativeWalk = true;
-    d.supportDelta = {.008f,.002f,0.f};
-    rig.Step(.016f,testGrip,d);
-    CHECK(rig.pos.x < 0.f);
-    CHECK(rig.pos.y < 0.f);
+    d.yawRate = 1.f;
+    Rig rig = follow(120,d,36);
+    CHECK(rig.angular.value.y < 0.f);
+    d.yawRate = -1.f;
+    for (int n=0; n<12; ++n)
+        rig.Step(1.f/120.f,straight,d);
+    CHECK(rig.angular.value.y > 0.f);
+    for (int n=0; n<60; ++n)
+        rig.Step(1.f/120.f,straight,{});
+    CHECK(rig.angular.value.Size() < 1e-6f);
 }
 
-TEST(Romeo, HandsNativeWalkSuppressesExtraCycle)
+TEST(Romeo, HandsSingleContactAndSmoothLimit)
 {
-    Rig raw{}, overlay{};
     Drive d{};
-    d.forward = 1.8f;
-    for (int n=0; n<30; ++n)
+    d.yawRate = 2.f;
+    const Grip one{testGrip.right,{},false};
+    const Pose p = follow(60,d,30,one).Result(one,1.f);
+    CHECK_NEAR((p.pivot-one.right).Size(),0.f,1e-7f);
+    CHECK(p.angle.Size() > .04f);
+    d.yawRate = 12.f;
+    const Pose q = follow(60,d,30,one).Result(one,1.f);
+    CHECK(q.angle.Size() > p.angle.Size());
+    CHECK(q.angle.Size() < .0801f);
+}
+
+TEST(Romeo, HandsEventWithSupportOff)
+{
+    Drive d{};
+    d.pulse.z = -.01f;
+    d.twist.x = .01f;
+    Rig rig = follow(60,d,4);
+    CHECK(rig.angular.value.x > 0.f);
+    CHECK(rig.linear.value.z < 0.f);
+}
+
+TEST(Romeo, AimIdleContinuesDuringNativeWalk)
+{
+    Layers raw{}, overlay{};
+    for (int n=0; n<60; ++n)
     {
-        d.nativeWalk = true;
-        raw.Step(1.f/120.f,testGrip,d);
-        d.nativeWalk = false;
-        overlay.Step(1.f/120.f,testGrip,d);
+        raw.Step(1.f/120.f,true,true);
+        overlay.Step(1.f/120.f,true,false);
     }
-    CHECK_NEAR(raw.pos.Size(),0.f,1e-7f);
-    CHECK(overlay.pos.Size() > .0001f);
+    CHECK_NEAR(raw.travel.Size(),0.f,1e-7f);
+    CHECK(raw.rotation.Size() > .0001f);
+    CHECK(overlay.travel.Size() > .0001f);
+    CHECK_NEAR(overlay.walk,1.f,1e-6f);
+    CHECK_NEAR(overlay.phase,raw.phase,1e-6f);
+    for (int i=0; i<50; ++i)
+        overlay.Step(1.f/120.f,false,false);
+    CHECK_NEAR(overlay.travel.Size(),0.f,1e-7f);
+    CHECK(overlay.rotation.Size() > .0001f);
 }
 
-TEST(Romeo, HandsBoundedDuringReversals)
+TEST(Romeo, MonolithGuidanceSignsReversalAndReturn)
 {
-    Rig rig{};
-    Drive d{};
-    d.mass = 1.5f;
-    for (int j=0; j<500; ++j)
-    {
-        d.supportTurn = {0.f, j%2 ? .18f : -.18f,0.f};
-        d.strafe = j%2 ? -2.f : 2.f;
-        rig.Step(.05f,testGrip,d);
-        CHECK(rig.rotation.Size() <= .0721f);
-        CHECK(rig.pos.Size() <= .0241f);
-    }
+    Guidance g{};
+    g.Step(.01f,.5f,.5f,0);
+    CHECK_NEAR(g.X(),.015f*.005f*.95f,1e-7f);
+    CHECK_NEAR(g.Y(),-.010f*.005f*.95f,1e-7f);
+    g.Step(.01f,-.5f,-.5f,0);
+    CHECK(g.X() < 0.f && g.Y() > 0.f);
+    CHECK_NEAR(g.Y(),.005f*.00525f*.95f,1e-7f);
+    for (int i=0; i<30; ++i)
+        g.Step(.01f,0.f,0.f,0);
+    CHECK_NEAR(g.X(),0.f,1e-7f);
+    CHECK_NEAR(g.Y(),0.f,1e-7f);
+    g.Step(.01f,6.f,0.f,0);
+    CHECK_NEAR(g.Bank(),0.f,1e-7f);
+    g.Step(.01f,8.f,0.f,0);
+    CHECK(g.Bank() < 0.f);
 }
 
 TEST(Romeo, MonolithSideStepReversesAndSettles)
 {
     Guidance g;
-    g.Step(.035f,1);
+    g.Step(.035f,0.f,0.f,1);
     CHECK_NEAR(g.stepSide,.1f,1e-6f);
-    g.Step(.035f,-1);
+    g.Step(.035f,0.f,0.f,-1);
     CHECK_NEAR(g.stepSide,-.2f,1e-6f);
-    g.Step(.035f,0);
+    g.Step(.035f,0.f,0.f,0);
     CHECK_NEAR(g.stepSide,-.15f,1e-6f);
     for (int i=0; i<30; ++i)
-        g.Step(.035f,0);
+        g.Step(.035f,0.f,0.f,0);
     CHECK_NEAR(g.stepSide,0.f,1e-7f);
-}
-
-namespace
-{
-const ArmMount bodyPose{{.16f,-.15f,-.08f},{-.16f,-.15f,-.08f},1};
-
-WorldArms followView(int fps, float mass=3.5f)
-{
-    WorldArms a{};
-    const float dt = 1.f/static_cast<float>(fps);
-    a.Reset({},bodyPose);
-    for (int i=1; i<=fps/2; ++i)
-        a.Step(dt,ArmAxes{}.Turn({0.f,.45f*static_cast<float>(i)*dt,0.f}),bodyPose,mass);
-    return a;
-}
-}
-
-TEST(Romeo, WorldArmsOwnOrientation)
-{
-    WorldArms a{};
-    a.Reset({},bodyPose);
-    const ArmAxes eye = ArmAxes{}.Turn({0.f,.015f,0.f});
-    a.Step(1.f/60.f,eye,bodyPose,3.5f);
-    CHECK(a.axes.z.x > 0.f && a.axes.z.x < .003f);
-    CHECK_NEAR((a.Root(eye,1.f).axes.z-a.axes.z).Size(),0.f,1e-6f);
-    CHECK_NEAR((a.Root(eye,0.f).axes.z-eye.z).Size(),0.f,1e-6f);
-    CHECK_NEAR(a.Root(eye,0.f).origin.Size(),0.f,1e-7f);
-    const Vec held = a.axes.z;
-    a.Step(0.f,eye,bodyPose,3.5f);
-    CHECK_NEAR((held-a.axes.z).Size(),0.f,1e-7f);
-}
-
-TEST(Romeo, WorldArmsSameEyeDifferentBody)
-{
-    WorldArms a{};
-    a.Reset({},bodyPose);
-    ArmMount shifted = bodyPose;
-    shifted.right.x += .025f;
-    shifted.left.x += .025f;
-    for (int i=0; i<30; ++i)
-        a.Step(1.f/60.f,{},shifted,3.5f);
-    const auto root = a.Root({},1.f);
-    CHECK_NEAR(root.origin.x,.005f,1e-6f);
-    CHECK_NEAR(root.axes.z.z,1.f,1e-6f);
-    CHECK_NEAR((root.Place(shifted.right-a.follow)-shifted.right).Size(),0.f,1e-6f);
-    a.Step(.016f,{},ArmMount{},3.5f);
-    CHECK(a.support.source==0 && a.follow.Size() < .005f);
-}
-
-TEST(Romeo, WorldArmsAnchorAndGrip)
-{
-    const WorldArms a = followView(60);
-    const auto root = a.Root(a.lastEye,1.f);
-    CHECK_NEAR((root.Place(bodyPose.right)-a.lastEye.World(bodyPose.right)).Size(),0.f,1e-6f);
-    const Pose hands = wristRig(60,3.5f,.10f).Result(testGrip,1.f);
-    const Vec left = root.Place(hands.Place(testGrip.left)), right = root.Place(hands.Place(testGrip.right));
-    CHECK_NEAR((left-right).Size(),(testGrip.left-testGrip.right).Size(),1e-6f);
-    CHECK_NEAR((root.axes.Local(left-root.origin)-hands.Place(testGrip.left)).Size(),0.f,1e-6f);
-}
-
-TEST(Romeo, WorldArmsMassAndTime)
-{
-    for (int fps : {30,60,120,144})
-    {
-        const auto light = followView(fps,2.f);
-        const auto heavy = followView(fps,6.f);
-        const auto normal = followView(fps);
-        CHECK(light.axes.To(light.lastEye).y < heavy.axes.To(heavy.lastEye).y);
-        CHECK_NEAR(normal.axes.To(normal.lastEye).y,.0294f,.0003f);
-    }
-}
-
-TEST(Romeo, WorldArmsReverseAndStop)
-{
-    WorldArms a = followView(60);
-    for (int i=1; i<=30; ++i)
-    {
-        a.Step(1.f/60.f,ArmAxes{}.Turn({0.f,.225f-.0075f*static_cast<float>(i),0.f}),bodyPose,3.5f);
-        if (i==3)
-            CHECK(a.axes.To(a.lastEye).y < 0.f);
-    }
-    for (int i=0; i<60; ++i)
-    {
-        const float before = a.axes.To({}).Size();
-        a.Step(1.f/60.f,{},bodyPose,3.5f);
-        CHECK(a.axes.To({}).Size() <= before+1e-6f);
-    }
-    CHECK(a.axes.To({}).Size() < 1e-6f);
-}
-
-TEST(Romeo, WorldArmsCutPauseAndInvalidSkeleton)
-{
-    WorldArms a = followView(60);
-    const ArmAxes cut = ArmAxes{}.Turn({0.f,2.f,0.f});
-    a.Step(.016f,cut,bodyPose,3.5f);
-    CHECK_NEAR((a.axes.z-cut.z).Size()+a.angular.Size(),0.f,1e-6f);
-    ArmMount invalid = bodyPose;
-    invalid.left = invalid.right;
-    a.Step(.2f,{},invalid,3.5f);
-    CHECK(!a.support.source);
-    CHECK_NEAR(a.Root({},1.f).origin.Size(),0.f,1e-6f);
-}
-
-TEST(Romeo, WorldArmsRollPitchAndWrap)
-{
-    WorldArms a{};
-    a.Reset({},bodyPose);
-    const auto eye = ArmAxes{}.Turn({.01f,0.f,-.01f});
-    a.Step(.016f,eye,bodyPose,3.5f);
-    CHECK(a.axes.To(eye).x > 0.f && a.axes.To(eye).z < 0.f);
-    for (int i=1; i<=1000; ++i)
-    {
-        const auto target = ArmAxes{}.Turn({0.f,static_cast<float>(i)*.024f,0.f});
-        a.Step(.016f,target,bodyPose,3.5f);
-        CHECK(a.axes.To(target).Size() <= .04201f);
-        CHECK_NEAR(a.axes.x.Cross(a.axes.y).Dot(a.axes.z),1.f,1e-5f);
-    }
-    CHECK(a.axes.To(a.lastEye).y > .04f);
-}
-
-TEST(Romeo, WorldArmsRigidUnderPartialBlend)
-{
-    const WorldArms a = followView(120);
-    const auto root = a.Root(a.lastEye,.5f);
-    CHECK_NEAR(root.axes.To(a.lastEye).Size(),.5f*a.axes.To(a.lastEye).Size(),1e-6f);
-    CHECK_NEAR((root.Place(testGrip.left)-root.Place(testGrip.right)).Size(),(testGrip.left-testGrip.right).Size(),1e-6f);
-}
-
-TEST(Romeo, WorldArmsBothShouldersContribute)
-{
-    WorldArms a{};
-    a.Reset({},bodyPose);
-    ArmMount moved = bodyPose;
-    moved.left.y += .02f;
-    a.Step(.016f,{},moved,3.5f);
-    CHECK(a.Root({},1.f).origin.y > 0.f);
-    CHECK_NEAR(a.Root({},0.f).origin.y,0.f,1e-7f);
-}
-
-TEST(Romeo, WorldArmsFallbackStillTracks)
-{
-    WorldArms a{};
-    a.Reset({},{});
-    a.Step(.016f,ArmAxes{}.Turn({.02f,.01f,0.f}),{},3.5f);
-    CHECK(a.axes.To(a.lastEye).Size() > .01f);
-    CHECK(!a.support.source);
 }

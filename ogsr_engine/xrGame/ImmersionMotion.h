@@ -51,6 +51,7 @@ extern float g_immersion_aim_mount_time;
 // 1 = one log line per frame for 1.2 s from the aim click: the path of the weapon to the eye (HudItem.cpp)
 extern int g_pip_aim_path_log;
 extern int g_pip_romeo_motion;
+extern int g_pip_romeo_support;
 extern int g_pip_romeo_glass;
 extern int g_pip_romeo_field;
 // Shot kick while aiming: the shoulder pivot of the muzzle rise, metres from the eye (right, up, forward)
@@ -104,7 +105,7 @@ public:
     // once per frame) and applies the sway to `trans`, so the model, particles, sounds, laser origin and
     // detector UI stay visually coherent. B1: the ballistic ray is kept clean separately -- setup_firedeps
     // recovers the pre-sway item transform as sway_world^-1 * swayed and stores it as vShotPoint/vShotFD.
-    void UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, const Fmatrix& hudView);
+    void UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, const Fmatrix& hudView, float hudRoll);
 
     // Marks the slot holding `item` sway-free for this frame (per-item opt-outs: allow_inertion /
     // zoom_inertion_allow, CPda / CMissile -- S8). Springs are kept, so re-allowing is snap-free.
@@ -223,19 +224,22 @@ private:
     struct GuideState
     {
         romeohands::Guidance response{};
-        romeohands::WorldArms arms{};
-        Fmatrix armView{};
+        romeohands::ArmMount sample{};
+        bool moving{}, reset{};
+        float yaw{}, pitch{}, yawRate{}, pitchRate{};
         float mass{3.5f};
         u16 id{u16(-1)};
         u32 frame{u32(-1)};
-        romeohands::Vec shift{}, rotation{};
+        Fvector shift{};
         float heading{}, bank{};
     } m_guide;
 
     struct HandState
     {
         romeohands::Rig rig{};
-        romeohands::Vec centre{}, bar{};
+        romeohands::Shoulders shoulders{};
+        romeohands::Layers layers{};
+        bool support{};
         Fvector direction{0.f,0.f,1.f};
         u32 frame{u32(-1)};
         u16 id{u16(-1)};
