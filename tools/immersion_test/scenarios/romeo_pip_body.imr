@@ -2,6 +2,7 @@ fixed_dt 0.016667
 settle 3000
 cmd r_fps_lock fpslock60
 cmd g_pip_aim_path_log 1
+cmd g_pip_romeo_support 1
 marker hip_before
 mouse 180 0 500
 mouse -180 0 500
@@ -39,6 +40,18 @@ wait 1000
 marker diagonal
 mouse 180 90 500
 mouse -180 -90 500
+wait 1000
+cmd g_pip_romeo_support 0
+wait 1000
+marker reference_pan
+mouse 180 0 500
+mouse -180 0 500
+wait 1000
+cmd g_pip_romeo_support 1
+wait 1000
+marker wrist_pan
+mouse 180 0 500
+mouse -180 0 500
 wait 1000
 marker exit
 action wpn_zoom up

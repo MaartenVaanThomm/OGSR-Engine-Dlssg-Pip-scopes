@@ -821,6 +821,7 @@ const void* CSkeletonX::PipDataKey(u32& count)
     return nullptr;
 }
 
+extern int g_pip_aim_path_log;
 extern float g_3dss_pip_lens_scale_eff; // [PiP okular v3] xrGame\Weapon.cpp: konsola albo config broni, z narastaniem
 extern float g_3dss_pip_body_eff; // [PiP okular v3] xrGame\Weapon.cpp: r_3dss_pip_eyecup_body albo body z configu broni
 extern float g_3dss_pip_aim_k; // [PiP okular v4] xrGame\Weapon.cpp: postep ruchu broni do oka 0..1
@@ -1276,6 +1277,17 @@ void pec_update_view()
     Device.mView_hud.transform_tiny(cv, g_pec_reg.c_w);
     Device.mView_hud.transform_dir(nv, g_pec_reg.n_w);
     nv.normalize_safe();
+
+    if (g_pip_aim_path_log && cv.z > 0.f && g_pec_reg.R > 0.f)
+    {
+        static u32 lastLogged = u32(-1);
+        if (lastLogged != F)
+        {
+            lastLogged = F;
+            Msg("[romeo_lens] frame=%u centre=%.6f,%.6f,%.6f radius=%.6f scale=%.4f axis=%.6f,%.6f,%.6f",
+                F,cv.x,cv.y,cv.z,g_pec_reg.R,g_pec_reg.K,nv.x,nv.y,nv.z);
+        }
+    }
 
     V.v[PEC_C].set(cv.x, cv.y, cv.z, g_pec_reg.K);
     V.v[PEC_A].set(nv.x, nv.y, nv.z, g_pec_reg.R);
