@@ -2145,9 +2145,11 @@ float CWeapon::GetHudFov()
             extern float g_3dss_pip_z_shift;
             if (ps_r_3dss_pip)
             {
+                // OnZoomOut zeruje zoom od razu. Geometria wraca jeszcze przez kilka klatek.
+                const float modelZoom = HasPipModelBlend() && !IsZoomed() ? CurrentZoomFactor() : GetZoomFactor();
                 const float scope_fov = Core.Features.test(xrCore::Feature::ogse_wpn_zoom_system)
-                    ? atanf(tanf(g_fov * (0.5f * PI / 180.f)) / GetZoomFactor()) / (0.5f * PI / 180.f)
-                    : GetZoomFactor() * 0.75f;
+                    ? atanf(tanf(g_fov * (0.5f * PI / 180.f)) / modelZoom) / (0.5f * PI / 180.f)
+                    : modelZoom * 0.75f;
                 const float base_hf_deg = (last_nw_hf <= 1.f) ? (last_nw_hf * g_fov) : last_nw_hf;
                 const float scope_hf_deg = (m_f3dssHudFov <= 1.f) ? (m_f3dssHudFov * scope_fov) : m_f3dssHudFov;
 
@@ -2579,6 +2581,7 @@ void PipScope_UpdateZoom(CWeapon* w, bool& zoomed, float& pip_fov)
 {
     static const CWeapon* s_w{};
     static float s_fov{};
+    static bool s_optical{};
 
     if (!w || !w->IsScopeAttached() || !w->Is3dssEnabled())
         return;
@@ -2587,18 +2590,33 @@ void PipScope_UpdateZoom(CWeapon* w, bool& zoomed, float& pip_fov)
     {
         s_w = w;
         s_fov = pip_fov;
+        s_optical = g_3dss_pip_optical;
         return;
     }
 
+    // Bufor ma byc gotowy przed otwarciem i pozostac do zakonczenia zwijania szkla.
+    const bool transition = w->HasPipModelBlend() && w->PipModelBlend() > .001f;
     const float f = w->GetZRotatingFactor();
-    if (zoomed || f <= clampr(ps_r_3dss_pip_lens_ramp, 0.f, 0.95f))
+    if (zoomed || (!transition && f <= clampr(ps_r_3dss_pip_lens_ramp, 0.f, 0.95f)))
         return;
 
     float fov = 0.f;
     if (w->IsZoomed())
+    {
         fov = PipScope_ScopeFov(w, &g_3dss_pip_optical);
+        if (transition)
+        {
+            s_w = w;
+            s_fov = fov;
+            s_optical = g_3dss_pip_optical;
+        }
+    }
     else if (s_w == w)
+    {
         fov = s_fov;
+        if (transition)
+            g_3dss_pip_optical = s_optical;
+    }
 
     if (fov > 1.f)
     {

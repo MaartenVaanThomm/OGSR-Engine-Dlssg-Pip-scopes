@@ -947,6 +947,13 @@ void CActor::UpdateCL()
     {
         trans.c.sub(Device.vCameraPosition);
         g_player_hud->update(trans);
+        // Dopiero update HUD przesunal model. Uzyj tej samej klatki dla obreczy i szkla.
+        if (ps_r_3dss_pip && Level().CurrentEntity() && ID() == Level().CurrentEntity()->ID())
+        {
+            CWeapon* active = smart_cast<CWeapon*>(inventory().ActiveItem());
+            if (active && active->HasPipModelBlend())
+                PipScope_UpdateFrame(active, Is3dssZoomed);
+        }
     }
     PipScope_UpdateAxis(smart_cast<CWeapon*>(inventory().ActiveItem()), IsFocused());
 
