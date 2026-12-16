@@ -1,109 +1,129 @@
 #include "mini_test.h"
-#include "../ogsr_engine/Include/pip_dlssg_math.h"
+#include "../ogsr_engine/Include/romeo_ads.h"
 
-using namespace pipdlssg;
+using namespace romeoads;
 
-TEST(Romeo, EntryAndExitHaveDifferentOrder)
+TEST(Romeo, HipDoesNotActivateAnyLayer)
 {
-    CHECK(RomeoPath(true, .18f).x < RomeoPath(true, .43f).x);
-    CHECK(RomeoPath(true, .43f).z > RomeoPath(true, .18f).z);
-    CHECK(RomeoPath(true, .86f).z < 0.f);
-    CHECK(RomeoPath(false, .26f).x > RomeoPath(false, .69f).x);
-    CHECK(RomeoPath(false, .26f).y > RomeoPath(false, .69f).y);
+    Controller c;
+    c.Step(false, .05f, .35f, 1.f, {1.f,2.f,3.f,4.f});
+    c.Pulse(1.f);
+    CHECK(!c.active);
+    CHECK_NEAR(c.frame.pose.x, 0.f, 1e-6f);
+    CHECK_NEAR(c.frame.camera.pitch, 0.f, 1e-6f);
+    CHECK_NEAR(c.pulseStrength, 0.f, 1e-6f);
 }
 
-TEST(Romeo, ReversalKeepsCurrentPose)
+TEST(Romeo, OpeningComesBeforeVerticalRest)
 {
-    RomeoTransition state;
-    state.Step(true, .23f, 1.f, 1.f);
-    const RomeoPose before = state.pose;
-    state.Step(false, 0.f, 1.f, 1.f);
-    CHECK_NEAR(state.pose.x, before.x, 1e-6f);
-    CHECK_NEAR(state.pose.z, before.z, 1e-6f);
-    state.Step(false, .03f, 1.f, 1.f);
-    const float z = state.pose.z;
-    state.Step(true, 0.f, 1.f, 1.f);
-    CHECK_NEAR(state.pose.z, z, 1e-6f);
-    CHECK(state.amplitude < 1.f);
+    Controller c;
+    c.Step(true, .08f, .35f, 1.f, {});
+    CHECK(c.frame.pose.y < -.02f);
+    CHECK_NEAR(c.frame.visible, 0.f, 1e-6f);
+    c.Step(true, .10f, .35f, 1.f, {});
+    CHECK_NEAR(c.frame.lateral, 1.f, 1e-6f);
+    CHECK(c.frame.vertical < .9f);
+    CHECK(c.frame.visible > 0.f && c.frame.visible < 1.f);
+    c.Step(true, .065f, .35f, 1.f, {});
+    CHECK_NEAR(c.frame.visible, 1.f, 1e-6f);
+    CHECK(c.frame.pose.z > .04f);
+    CHECK(c.frame.size < 1.f);
+    c.Step(true, .36f, .35f, 1.f, {});
+    CHECK(c.frame.pose.z < 0.f);
 }
 
-TEST(Romeo, CommonTimeAcrossFrameRates)
+TEST(Romeo, CameraAndModelHaveDistinctClocks)
 {
-    RomeoTransition ref;
-    ref.Step(true, .5f, 1.f, 1.f);
-    for (int fps : {30, 60, 120, 144})
+    Controller slow, fast;
+    slow.Step(true, .20f, .5f, 1.f, {});
+    fast.Step(true, .20f, .2f, 1.f, {});
+    CHECK_NEAR(slow.frame.camera.pitch, fast.frame.camera.pitch, 1e-6f);
+    CHECK(slow.frame.vertical < fast.frame.vertical);
+    CHECK(fast.frame.camera.pitch > 0.f);
+    fast.Step(true, .32f, .2f, 1.f, {});
+    CHECK(fast.frame.camera.pitch < 0.f);
+}
+
+TEST(Romeo, ExitClosesThenDropsAndReturns)
+{
+    Controller c;
+    c.Step(true, 1.f, .35f, 1.f, {});
+    c.Step(false, .015f, .35f, 1.f, {});
+    CHECK_NEAR(c.frame.visible, 0.f, 1e-6f);
+    CHECK(c.frame.size > .95f);
+    c.Step(false, .26f, .35f, 1.f, {});
+    CHECK(c.frame.pose.y < -.05f);
+    c.Step(false, .30f, .35f, 1.f, {});
+    CHECK(!c.ModelActive());
+    CHECK_NEAR(c.frame.pose.y, 0.f, 1e-6f);
+    CHECK_NEAR(c.frame.camera.roll, 0.f, 1e-6f);
+}
+
+TEST(Romeo, ReversalTakesOverCurrentPose)
+{
+    Controller c;
+    c.Step(true, .14f, .35f, 1.f, {});
+    const Frame prev = c.frame;
+    c.Step(false, 0.f, .35f, 1.f, {});
+    CHECK_NEAR(c.frame.lateral, prev.lateral, 1e-6f);
+    CHECK_NEAR(c.frame.pose.z, prev.pose.z, 1e-6f);
+    c.Step(false, .035f, .35f, 1.f, {});
+    const float y = c.frame.pose.y;
+    c.Step(true, 0.f, .35f, 1.f, {});
+    CHECK_NEAR(c.frame.pose.y, y, 1e-6f);
+    CHECK(c.weight < 1.f);
+}
+
+TEST(Romeo, MatchedTimeForThirtyThroughOneFortyFour)
+{
+    Controller ref;
+    ref.Step(true, .50f, .35f, 1.f, {.23f,-.2f,0.f,0.f});
+    for (int fps : {30,60,120,144})
     {
-        RomeoTransition state;
-        float phase = 0.f;
-        const float dt = 1.f / static_cast<float>(fps);
-        for (int i = 0; i < fps / 2; ++i)
-        {
-            state.Step(true, dt, 1.f, 1.f);
-            phase += RomeoPhaseStep(true, dt, 1.f);
-        }
-        CHECK_NEAR(state.pose.z, ref.pose.z, 1e-5f);
-        CHECK_NEAR(RomeoHudWeights(true, phase).size, RomeoHudWeights(true, ref.u).size, 1e-5f);
+        Controller c;
+        for (int i=0; i<fps/2; ++i)
+            c.Step(true, 1.f/static_cast<float>(fps), .35f, 1.f, {.23f,-.2f,0.f,0.f});
+        CHECK_NEAR(c.frame.pose.z, ref.frame.pose.z, 1e-5f);
+        CHECK_NEAR(c.frame.pose.x, ref.frame.pose.x, 1e-5f);
+        CHECK_NEAR(c.frame.visible, ref.frame.visible, 1e-6f);
     }
 }
 
-TEST(Romeo, RestAndRepeatedChanges)
+TEST(Romeo, ViewRespondsToSlowTurnThenRests)
 {
-    RomeoTransition state;
-    for (int i = 0; i < 100; ++i)
+    Controller c;
+    c.Step(true, 1.f, .35f, 1.f, {});
+    c.Step(true, .2f, .35f, 1.f, {.12f,0.f,0.f,0.f});
+    CHECK(c.frame.pose.x < -.002f);
+    c.Step(true, .2f, .35f, 1.f, {-.12f,0.f,0.f,0.f});
+    CHECK(c.frame.pose.x > 0.f);
+    c.Step(true, 1.f, .35f, 1.f, {});
+    CHECK_NEAR(c.frame.pose.x, 0.f, 1e-5f);
+    CHECK_NEAR(c.frame.pose.roll, 0.f, 1e-5f);
+}
+
+TEST(Romeo, StrafeAndPulseAreIndependent)
+{
+    Controller c;
+    c.Step(true, 1.f, .35f, 1.f, {});
+    c.Pulse(1.f);
+    c.Step(true, .058f, .35f, 1.f, {0.f,0.f,1.f,0.f});
+    CHECK(c.reaction.y < 0.f && c.frame.pose.roll > 0.f);
+    c.Step(true, .157f, .35f, 1.f, {});
+    CHECK(c.reaction.y > 0.f);
+    c.Step(true, .2f, .35f, 1.f, {});
+    CHECK_NEAR(c.reaction.y, 0.f, 1e-6f);
+}
+
+TEST(Romeo, RepeatedReversalsStayBounded)
+{
+    Controller c;
+    for (int i=0;i<200;++i)
     {
-        state.Step((i % 2) == 0, .03f, 1.f, 1.f);
-        CHECK(std::fabs(state.pose.z) <= .0421f);
+        c.Step(i%2==0,.04f,.35f,1.f,{});
+        CHECK(c.frame.size >= 0.f && c.frame.size <= 1.f);
+        CHECK(std::fabs(c.frame.pose.z) < .05f);
     }
-    for (bool aim : {true, false})
-    {
-        state.Step(aim, 1.f, 1.f, 1.f);
-        CHECK_NEAR(state.pose.x, 0.f, 1e-6f);
-        CHECK_NEAR(state.pose.y, 0.f, 1e-6f);
-        CHECK_NEAR(state.pose.z, 0.f, 1e-6f);
-        CHECK_NEAR(state.pose.roll, 0.f, 1e-6f);
-    }
-}
-
-TEST(Romeo, EntryAndMovingViewUseDifferentFieldResponse)
-{
-    RomeoTransition state;
-    state.Step(true, .2f, 1.f, 1.f);
-    const float k = RomeoEntryBlend(state, 1.f);
-    CHECK_NEAR(RomeoEntryBlend(state, 0.f), 0.f, 1e-6f);
-    CHECK_NEAR(RomeoEntryGain(.01f, .01f, .08f, 2.5f, k), 1.f, 1e-6f);
-    const float offset = .36f;
-    const float gain = RomeoEntryGain(offset, 0.f, .08f, 2.5f, k);
-    const float m = offset / .08f;
-    const auto centre = [](float x) {
-        return PupilVisibility(0.f, 0.f, x, 0.f, .4f, 2.5f, .15f * x, 0.f, .08f, .3f);
-    };
-    CHECK_NEAR(centre(m), 0.f, 1e-6f);
-    CHECK(centre(m * gain) > 0.f);
-    state.Step(true, .55f, 1.f, 1.f);
-    CHECK_NEAR(RomeoEntryGain(offset, 0.f, .08f, 2.5f, RomeoEntryBlend(state, 1.f)), 1.f, 1e-6f);
-    state.Step(false, .01f, 1.f, 1.f);
-    CHECK_NEAR(RomeoEntryBlend(state, 1.f), 0.f, 1e-6f);
-}
-
-TEST(Romeo, MainTravelAndSizeHaveDistinctPhases)
-{
-    const auto early = RomeoHudWeights(true, .05f / .72f);
-    CHECK(early.lateral > 0.f && early.lateral < .5f);
-    const auto opening = RomeoHudWeights(true, .18f / .72f);
-    CHECK_NEAR(opening.lateral, 1.f, 1e-6f);
-    CHECK(opening.vertical > .5f && opening.vertical < 1.f);
-    CHECK(opening.size > .5f && opening.size < .8f);
-    CHECK(RomeoHudWeights(true, .85f).size > RomeoHudWeights(true, .45f).size);
-    CHECK_NEAR(RomeoHudWeights(true, 1.f).size, 1.f, 1e-6f);
-    const auto leaving = RomeoHudWeights(false, .12f / .52f);
-    CHECK(leaving.lateral > leaving.vertical && leaving.lateral < .7f);
-    CHECK(RomeoPath(false, .58f).y < RomeoPath(false, .92f).y);
-}
-
-TEST(Romeo, EntryKeepsMoreThanTheCentreVisible)
-{
-    const float mx = .36f * RomeoEntryGain(.36f, 0.f, .08f, 2.5f, 1.f) / .08f;
-    const float depth = RomeoFieldDepth(.8f, 1.f);
-    CHECK(PupilVisibility(.65f, 0.f, mx, 0.f, depth, 2.5f, .15f * mx, 0.f, .08f, .3f) > .9f);
-    CHECK_NEAR(RomeoFieldDepth(.8f, 0.f), .8f, 1e-6f);
+    c.Step(false,1.f,.35f,1.f,{});
+    CHECK(!c.active);
 }

@@ -4,6 +4,15 @@ cmd r_fps_lock fpslock60
 marker romeo_in
 action wpn_zoom down
 wait 1300
+marker romeo_slow
+mouse_smooth 90 0 1200
+mouse_smooth -90 0 1200
+wait 500
+marker romeo_walk
+action lstrafe down
+wait 600
+action lstrafe up
+wait 500
 marker romeo_turn
 mouse_smooth 240 -40 400
 mouse_smooth -240 40 400
