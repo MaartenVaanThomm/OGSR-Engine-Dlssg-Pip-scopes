@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../Include/pip_dlssg_math.h"
+
 class CActor;
 class CCameraBase;
 class CHudItem;
@@ -46,6 +48,9 @@ extern int g_pip_kick_axes;
 extern float g_immersion_aim_mount_time;
 // 1 = one log line per frame for 1.2 s from the aim click: the path of the weapon to the eye (HudItem.cpp)
 extern int g_pip_aim_path_log;
+extern int g_pip_romeo_motion;
+extern int g_pip_romeo_glass;
+extern int g_pip_romeo_field;
 // Shot kick while aiming: the shoulder pivot of the muzzle rise, metres from the eye (right, up, forward)
 extern Fvector g_immersion_kick_shoulder;
 // Armed by g_immersion_hinge_info: the next full aim prints the hinge points
@@ -158,6 +163,7 @@ private:
         bool was_zoomed{false};
         // Aim-in mount (pipdlssg::AimMountProfile): forward push and side offset at the click, brought back to the
         // eye over mount_time by pipdlssg::AimMountDecay
+        pipdlssg::RomeoTransition romeo{};
         float mount_push{0.f};
         float mount_side{0.f};
         float mount_time{0.5f};
@@ -181,6 +187,7 @@ private:
             settle_z.Reset();
             settle_yaw.Reset();
             settle_pitch.Reset();
+            romeo = {};
             mount_push = mount_side = mount_t = mount_k = 0.f;
             was_zoomed = false;
             z_mult = 0.f;

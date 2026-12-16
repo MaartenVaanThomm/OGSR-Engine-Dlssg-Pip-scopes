@@ -45,6 +45,10 @@ float g_immersion_ads_breath{1.f};
 int g_pip_kick_axes{1};
 float g_immersion_aim_mount_time{1.f};
 int g_pip_aim_path_log{0};
+extern int ps_r_3dss_pip;
+int g_pip_romeo_motion{1};
+int g_pip_romeo_glass{1};
+int g_pip_romeo_field{1};
 Fvector g_immersion_kick_shoulder{0.f, -0.10f, -0.10f};
 bool g_immersion_hinge_info_req{false};
 int g_immersion_shot_axis{0};
@@ -556,8 +560,10 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
 
     // Detect the zoom factor (follow the same interpolated factor as the HUD for continuous transitions).
     float zoom_f = actor->IsZoomAimingMode() ? 1.f : 0.f;
-    if (const auto* wpn = smart_cast<const CWeapon*>(item))
-        zoom_f = wpn->GetZRotatingFactor();
+    const auto* zoom_wpn = smart_cast<const CWeapon*>(item);
+    if (zoom_wpn)
+        zoom_f = zoom_wpn->GetZRotatingFactor();
+    const bool romeo = g_pip_romeo_motion && ps_r_3dss_pip && zoom_wpn && zoom_wpn->IsScopeAttached() && zoom_wpn->Is3dssEnabled();
     const float z = SmoothStep01(0.0f, 0.85f, zoom_f);
     const float ads_sc = g_immersion_ads_wpn ? ReadImmersionFloat(g_immersion_ads_wpn_scale, 0.75f, 0.f, 2.0f) : 0.f;
 
@@ -667,8 +673,16 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         // Aim-in approach error: when aiming starts the weapon is given an offset from its aim pose from the motion
         // of the last ~0.5 s (pipdlssg::AimApproachError) and settles from it on its own spring; it shows as the
         // weapon comes up (scaled by z below), so the image enters the eyepiece from where the motion put it.
-        const auto* zoom_wpn = smart_cast<const CWeapon*>(item);
         const bool zoomed = zoom_wpn && zoom_wpn->IsZoomed();
+        if (romeo)
+        {
+            const float scale = ReadImmersionFloat(g_immersion_aim_mount, 1.f, 0.f, 3.f);
+            const float duration = ReadImmersionFloat(g_immersion_aim_mount_time, 1.f, 0.3f, 3.f);
+            S.romeo.Step(zoomed, cdt, scale, duration);
+        }
+        else
+            S.romeo = {};
+
         if (zoomed && !S.was_zoomed)
         {
             ++S.aim_count;
@@ -714,7 +728,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         // The mount: full at the click, then one smooth move back to the eye (pipdlssg::AimMountDecay); shown with
         // the aim factor (z below), so the forward part rises with the move from the hip. Leaving the aim drops it.
         S.mount_t += cdt;
-        S.mount_k = zoomed ? pipdlssg::AimMountDecay(S.mount_t / _max(S.mount_time, 0.05f)) : 0.f;
+        S.mount_k = zoomed && !romeo ? pipdlssg::AimMountDecay(S.mount_t / _max(S.mount_time, 0.05f)) : 0.f;
 
         // Aiming on the arms (ADS only, x zm): the support hand pushes the front the way the weapon swings and a pitch
         // slides the stock along the shoulder (forward/back from the sway angles the springs hold now), and breathing.
@@ -808,10 +822,15 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     // Clamped sway plus the aim-in approach error and mount (outside the clamps, shown as the weapon comes up: z)
     const float out_yaw = clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw) + S.settle_yaw.x * z;
     const float out_pitch = clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch) + S.settle_pitch.x * z;
-    const float out_roll = clampr(S.roll.x * mult_roll, -lim_roll, lim_roll);
-    const float out_x = clampr(S.x.x * mult_xy, -lim_x, lim_x) + (S.settle_x.x + S.mount_side * S.mount_k) * z;
-    const float out_y = clampr(S.y.x * mult_xy, -lim_y_dn, lim_y_up) + S.settle_y.x * z;
-    const float out_z = clampr(S.z.x * mult_z, -lim_z_dn, lim_z_up) + (S.settle_z.x + S.mount_push * S.mount_k) * z;
+    // Krotki slad obrotu pozostaje przy zmianie kierunku, a w spoczynku wygasa razem ze sprezynami.
+    const auto& arc = S.romeo.pose;
+    const float follow = romeo ? zm * ads_sc : 0.f;
+    const float driftX = -0.035f * follow * clampr(S.yaw.x, -0.08f, 0.08f);
+    const float driftY = 0.022f * follow * clampr(S.pitch.x, -0.08f, 0.08f);
+    const float out_roll = clampr(S.roll.x * mult_roll, -lim_roll, lim_roll) + arc.roll;
+    const float out_x = clampr(S.x.x * mult_xy, -lim_x, lim_x) + (S.settle_x.x + S.mount_side * S.mount_k) * z + arc.x + driftX;
+    const float out_y = clampr(S.y.x * mult_xy, -lim_y_dn, lim_y_up) + S.settle_y.x * z + arc.y + driftY;
+    const float out_z = clampr(S.z.x * mult_z, -lim_z_dn, lim_z_up) + (S.settle_z.x + S.mount_push * S.mount_k) * z + arc.z;
 
     if (recordWeapon)
     {

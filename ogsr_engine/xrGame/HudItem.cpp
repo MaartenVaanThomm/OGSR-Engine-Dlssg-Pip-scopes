@@ -16,6 +16,7 @@
 #include "../../xr_3da/igame_persistent.h"
 #include "Pda.h"
 #include "ImmersionMotion.h"
+#include "ImmersionReplay.h"
 #include "../Include/pip_dlssg_math.h"
 #include "../xr_3da/Render.h"
 
@@ -921,7 +922,23 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
         // glass that opens only at the very end. The aim-in still ends when the distance settles.
         const auto* pip_wpn = smart_cast<const CWeapon*>(this);
         const bool pip_aim_in = IsZoomed() && ps_r_3dss_pip && g_pip_aim_align > 1.f && pip_wpn && pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled();
-        if (pip_aim_in)
+        const bool romeo = g_pip_romeo_motion && CImmersionMotion::IsEnabled() && ps_r_3dss_pip && pip_wpn &&
+                           pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled() &&
+                           (IsZoomed() || m_fZoomRotationFactor > 0.f || !current_difference[0].similar(zr_offs, EPS) ||
+                            !current_difference[1].similar(zr_rot, EPS));
+        if (romeo)
+        {
+            // Poziom wyprzedza pion. Nie zmieniamy zegara powiekszenia ani projekcji PiP.
+            const float replayDt = ImmersionReplay::FixedDt();
+            const float animDt = replayDt > 0.f ? replayDt : clampr(Device.fTimeDelta, 0.f, 0.05f);
+            const float kx = pipdlssg::RomeoHudFactor(animDt, m_fZoomRotateTime, IsZoomed(), true);
+            const float ky = pipdlssg::RomeoHudFactor(animDt, m_fZoomRotateTime, IsZoomed(), false);
+            current_difference[0].x += (zr_offs.x - current_difference[0].x) * kx;
+            current_difference[0].y += (zr_offs.y - current_difference[0].y) * ky;
+            current_difference[0].z += (zr_offs.z - current_difference[0].z) * ky;
+            current_difference[1].lerp(current_difference[1], zr_rot, kx);
+        }
+        else if (pip_aim_in)
         {
             float k_lat{}, k_dep{};
             pipdlssg::PipAimInFactors(factor * 2.f, g_pip_aim_align, k_lat, k_dep);
