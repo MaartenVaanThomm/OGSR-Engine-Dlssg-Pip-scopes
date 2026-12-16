@@ -94,7 +94,7 @@ The lens is the 3DSS for GAMMA lens (`shaders/r3/3dss_gamma.h`): the exit pupil 
 
 ### Shader options
 
-`shaders/r3/3dss_gamma.h` holds the lens constants: the static environment reflection `REFLECTIONS_FACTOR` (0 = off), specular, and the PiP glass edge `PIP_GLASS_*` / `PIP_TUBE_*` / `PIP_MIRROR_*` (thick glass bending at the rim and the reflection on the inner tube wall, from pip-dlssg). The image zoom and parallax come from the weapon key `3d_zoom_factor` (1 = none) and are off with the true optical zoom of dynamic-zoom scopes.
+`shaders/r3/3dss_gamma.h` holds the lens constants: the static environment reflection `REFLECTIONS_FACTOR` (0 = off) and the specular. GAMMA's lens shows the main frame zoomed to the scope's FOV; with PiP the picture is the PiP view, so the lens adds no digital zoom or image parallax (`3d_zoom_factor` only applies without PiP), the chromatic aberration uses the scope's PiP FOV (`s3ds_pip_view`) and its offsets are scaled by `r_3dss_pip_res_scale`.
 
 Custom reticle shaders that sample the PiP target (s_prev_frame) must route every such sample through pip_prev_sample() / pip_prev_sample0() from shaders/r3/pip_lens_clamp.h (declare smp_rtlinear with shader:dx10sampler in the .s file): on tight frames the pixels outside the rendered rect are stale, and only the helpers keep them clamped to the nearest rendered pixel with a clamp-addressed sampler. Without the helpers a custom shader relies on the wider CPU bounds alone.
 

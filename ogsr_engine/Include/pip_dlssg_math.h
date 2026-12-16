@@ -90,25 +90,18 @@ struct PipLensUvRect
     float u0 = 0.f, v0 = 0.f, u1 = 0.f, v1 = 0.f;
 };
 // Safety pad added on each side of the projected lens disc, in screen UV. It covers every
-// outward PiP-RT sample offset of the lens shaders (3dss_reticle.ps / 3dss_reticle_pso.ps /
-// 3dss_reticle_susat.ps in true-optical mode), expressed in RT UV and divided by resScale:
-//   - NVG blur kernel (blur_sample: taps at 0.006 plus dither at 0.006, i.e. 0.009 per axis,
-//     bounded by 0.012 RT UV) and the thick-glass tangential jitter (PIP_GLASS_SOFTNESS
-//     0.004 in lens-tc units, sub-pixel in RT UV);
-//   - thick-glass bend and dispersion (pip_thick_glass_sample, PIP_GLASS_BEND 0.38) only move
-//     samples inward; the tube-wall reflection (pip_tube_wall_reflection) and the liquid-
-//     glass back sample (lg_back_sample, LG_DISPERSION 0.18) stay within ~0.01 of the glass
-//     diameter past the glass edge;
-//   - the NVG term dominates: 0.012 RT UV = 0.012 / resScale screen UV, at most ~0.034 at
-//     resScale 0.35, inside this pad at every res scale.
+// outward PiP-RT sample offset of the lens shader (3dss_gamma.h, used by 3dss_reticle.ps /
+// 3dss_reticle_pso.ps / 3dss_reticle_susat.ps), whose offsets are in screen UV and scaled by
+// resScale into the RT:
+//   - the blur kernel (blur_sample: taps at 0.006 plus dither at 0.006, i.e. at most 0.009
+//     per axis), inside this pad.
 // The Specter X shift (0.20 screen UV) and the chromatic spread (PipLensChromaPadRt, both
 // axes) are added on top by the engine when those shader paths are active. The engine also
 // adds the last observed 1-frame center shift on top of this pad (see PipTryTightLensBounds),
 // since the disc is projected from the previous frame's registration.
 constexpr float kPipLensPadUv = 0.04f;
-// RT_SPECTER shift in the same shaders (3dss_reticle_pso.ps:1051, susat likewise): scope_tc.x
-// moves by up to 0.20 * resScale in PiP RT UV, i.e. 0.20 in screen UV, before the thick-glass
-// / direct sample. The reticle type is the custom shader param s3ds_param_3.y (set by the scope
+// RT_SPECTER shift in the same shader (3dss_gamma.h s3ds_lens): scope_tc.x moves by up to
+// 0.20 * resScale in PiP RT UV, i.e. 0.20 in screen UV, before the picture is sampled. The reticle type is the custom shader param s3ds_param_3.y (set by the scope
 // script from 3d_reticle_type), which the engine reads back, so the X pad carries this bound on
 // top of kPipLensPadUv only for that type.
 constexpr float kPipLensSpecterShiftUv = 0.20f;
@@ -121,13 +114,13 @@ inline float PipLensSpecterPad(float reticleType)
     const bool notSpecter = std::isfinite(reticleType) && (reticleType <= float(kPipLensReticleSpecter - 1) || reticleType >= float(kPipLensReticleSpecter + 1));
     return notSpecter ? 0.f : kPipLensSpecterShiftUv;
 }
-// Chromatic aberration spread of the lens shaders (3dss_reticle.ps chroma_sample, same in
-// _pso/_susat): a fragment at glass offset d = lens_tc - 0.5 samples back_tc +
-// (step-0.5)*delta with delta = sign(d)*|d|^3.5*(2*power+zoomMul), step in [0,1].
-// Glass fragments have |d| <= 0.5 (the bezel path returns past the glass edge), so one
-// sample reaches at most 0.5*0.5^3.5*|2*power+zoomMul| past back_tc in PiP
-// render-target UV (zoomMul = min(1, 0.004*(180/fovDeg)) <= 1, from the same per-frame
-// main-view FOV the shader reads as ogse_c_screen.x, including the power-0 FOV term).
+// Chromatic aberration spread of the lens shader (3dss_gamma.h chroma_sample): a fragment
+// at glass offset d = lens_tc - 0.5 samples back_tc + (step-0.5)*delta*resScale with
+// delta = sign(d)*|d|^3.5*(2*power+zoomMul), step in [0,1]. Glass fragments have
+// |d| <= 0.5 (the bezel path returns past the glass edge), so one sample reaches at most
+// 0.5*0.5^3.5*|2*power+zoomMul| past back_tc in screen UV, times resScale in PiP
+// render-target UV (zoomMul = min(1, 0.004*(180/fovDeg)) <= 1, fovDeg = the scope's FOV of
+// the PiP view the shader reads as s3ds_pip_view.x, including the power-0 FOV term).
 // power = s3ds_param_3.w, zeroed by the shader when the ST_CHROMATISM setting bit is
 // off; the engine only calls this when that bit is set. The shader mirrors the offset
 // for a negative power, so the pad bounds the absolute value. A non-finite power pads 0

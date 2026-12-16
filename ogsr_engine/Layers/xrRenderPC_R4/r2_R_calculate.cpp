@@ -588,18 +588,17 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
     in.clipW = w;
     // s3ds_param_3.w is the shader's CHROMA_POWER (0 when its ST_CHROMATISM setting is off);
     // s3ds_param_4.w carries that setting bit (ST_CHROMATISM = 4 in 3dss_reticle.ps).
-    // Non-finite values pad (fail safe, like the Specter type); the RT spread is divided by
-    // resScale back into the screen-space pad (PipLensTight expands it in RT again).
-    // Device.fFOV here is still the main-view FOV (the PiP projection is set below): the
-    // same value the shader reads as ogse_c_screen.x for its zoom multiplier, including
-    // the power-0 FOV term.
+    // Non-finite values pad (fail safe, like the Specter type). The lens shader (3dss_gamma.h)
+    // spreads in screen UV at the scope's FOV (s3ds_pip_view.x = g_3dss_pip_fov, whose
+    // tangent is scope_tan) and scales the spread by resScale into the RT, so the spread is
+    // already the screen-space pad (PipLensTight expands it in RT again).
     const Fvector4& p3 = shader_exports.get_custom_params("s3ds_param_3");
     const Fvector4& p4 = shader_exports.get_custom_params("s3ds_param_4");
     constexpr int kChromatismBit = 1 << 4;
     const bool chromaOn = std::isfinite(p4.w) ? ((int(p4.w) & kChromatismBit) != 0) : true;
     const float chromaP = std::isfinite(p3.w) ? p3.w : 1.f;
-    const float chromaRt = chromaOn ? PipLensChromaPadRt(chromaP, Device.fFOV) : 0.f;
-    in.padUv = kPipLensPadUv + _min(shift, kPipLensMaxShiftUv) + chromaRt / rs;
+    const float chromaUv = chromaOn ? PipLensChromaPadRt(chromaP, 2.f * atanf(scope_tan) * (180.f / PI)) : 0.f;
+    in.padUv = kPipLensPadUv + _min(shift, kPipLensMaxShiftUv) + chromaUv;
     // s3ds_param_3.y is the lens shader's RETICLE_TYPE: only RT_SPECTER shifts the sample in x.
     in.padUvX = in.padUv + PipLensSpecterPad(p3.y);
     in.resScale = rs;

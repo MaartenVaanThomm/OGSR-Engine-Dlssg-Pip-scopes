@@ -80,6 +80,7 @@ void InitSettings()
     shader_exports.set_custom_params("s3ds_param_4", {});
     shader_exports.set_custom_params("s3ds_pip_params", {});
     shader_exports.set_custom_params("s3ds_pip_optics", {});
+    shader_exports.set_custom_params("s3ds_pip_view", {});
     //
 
     if (pSettings->section_exist("shader_params_export"))
