@@ -892,7 +892,7 @@ void CActor::UpdateCL()
             const bool romeoPip = ps_r_3dss_pip && pWeapon->IsScopeAttached() && pWeapon->Is3dssEnabled();
             shader_exports.set_custom_params("s3ds_pip_romeo",
                 Fvector4{romeoPip && g_pip_romeo_glass ? 1.f : 0.f, romeoPip && g_pip_romeo_field ? 1.f : 0.f,
-                         pWeapon->IsZoomed() ? 1.f : 0.f, pWeapon->GetZRotatingFactor()});
+                         pWeapon->IsZoomed() ? 1.f : 0.f, pWeapon->PipModelBlend()});
             shader_exports.set_hud_params(Fvector4{pWeapon->GetZRotatingFactor(), pWeapon->CurrentZoomFactor(), pWeapon->GetLastHudFov(), pWeapon->CurrentZoomFactor()});
         }
     }

@@ -471,15 +471,39 @@ inline RomeoPose RomeoPath(bool entering, float u)
     {
         // Najpierw odjazd w prawo. Dolne polozenie i powrot wystepuja pozniej.
         const float side = RomeoLobe(u, 0.26f, 0.93f);
-        const float dip = RomeoLobe(u, 0.69f, 1.f);
-        return {0.011f * side, -0.009f * dip, 0.009f * side, 0.013f * side};
+        const float dip = RomeoLobe(u, 0.58f, 1.f);
+        return {0.005f * side, -0.036f * dip, 0.017f * side, 0.024f * side};
     }
     const float sweep = RomeoLobe(u, 0.18f, 0.85f);
-    const float lift = RomeoLobe(u, 0.39f, 0.76f);
+    const float lift = RomeoLobe(u, 0.44f, 0.76f);
+    const float lower = RomeoLobe(u, 0.13f, 0.37f);
     const float reach = RomeoLobe(u, 0.43f, 0.84f);
     const float settle = SmoothStep(0.72f, 0.86f, u) * (1.f - SmoothStep(0.86f, 1.f, u));
-    return {-0.0105f * sweep + 0.001f * settle, 0.004f * lift - 0.0015f * settle,
-            0.042f * reach - 0.004f * settle, -0.021f * sweep + 0.002f * settle};
+    return {-0.0105f * sweep + 0.001f * settle, 0.004f * lift - 0.012f * lower - 0.0015f * settle,
+            0.042f * reach - 0.001f * settle, -0.032f * sweep + 0.002f * settle};
+}
+
+// Zegar animacji jest niezalezny od stanu logicznego zoomu.
+inline float RomeoPhaseStep(bool entering, float dt, float timeScale)
+{
+    const float duration = (entering ? 0.72f : 0.52f) * (std::max)(timeScale, 0.1f);
+    return (std::max)(dt, 0.f) / duration;
+}
+
+struct RomeoHudMix
+{
+    float lateral, vertical, depth, size;
+};
+
+// Wagi od pozy przejetej w chwili zmiany kierunku do aktualnego celu.
+// Wczesne dojscie w poziomie, pozniejsze w pionie, koncowy przyrost skali szkla.
+inline RomeoHudMix RomeoHudWeights(bool entering, float u)
+{
+    if (!entering)
+        return {SmoothStep(0.f, 0.49f, u), SmoothStep(0.f, 0.61f, u),
+                SmoothStep(0.f, 0.45f, u), SmoothStep(0.f, 0.44f, u)};
+    return {SmoothStep(0.f, 0.23f, u), SmoothStep(0.f, 0.43f, u),
+            SmoothStep(0.f, 0.31f, u), 0.80f * SmoothStep(0.f, 0.32f, u) + 0.20f * SmoothStep(0.58f, 0.94f, u)};
 }
 
 struct RomeoTransition
@@ -499,8 +523,7 @@ struct RomeoTransition
             entering = aim;
             u = 0.f;
         }
-        const float duration = (entering ? 0.72f : 0.39f) * (std::max)(timeScale, 0.1f);
-        u = (std::min)(1.f, u + (std::max)(dt, 0.f) / duration);
+        u = (std::min)(1.f, u + RomeoPhaseStep(entering, dt, timeScale));
         const float carry = 1.f - SmoothStep(0.f, 0.14f, u);
         travel = origin + ((entering ? 1.f : 0.f) - origin) * SmoothStep(0.f, 0.55f, u);
         const RomeoPose arc = RomeoPath(entering, u);
@@ -517,24 +540,23 @@ inline float RomeoEntryBlend(const RomeoTransition& state, float zoom)
 {
     if (!state.entering)
         return 0.f;
-    return SmoothStep(0.40f, 0.78f, zoom) * (1.f - SmoothStep(0.58f, 0.86f, state.u)) *
+    return SmoothStep(0.24f, 0.50f, zoom) * (1.f - SmoothStep(0.81f, 0.99f, state.u)) *
            (std::min)(1.f, state.amplitude);
 }
 
 inline float RomeoEntryGain(float dx, float dy, float exitRadius, float lose, float blend)
 {
-    const float limit = 0.45f * exitRadius * lose;
+    const float limit = 0.10f * exitRadius * lose;
     const float offset = std::sqrt(dx * dx + dy * dy);
     if (offset <= limit || offset <= 1e-6f)
         return 1.f;
     return 1.f - blend * (1.f - limit / offset);
 }
 
-inline float RomeoHudFactor(float dt, float rotateTime, bool entering, bool lateral)
+// Zredukowany wplyw zmiany skali na widocznosc podczas wejscia.
+inline float RomeoFieldDepth(float depth, float entry)
 {
-    const float duration = (std::clamp)(rotateTime, 0.2f, 0.6f);
-    const float tau = duration * (entering ? (lateral ? 0.15f : 0.25f) : (lateral ? 0.14f : 0.27f));
-    return 1.f - std::exp(-(std::max)(0.f, dt) / tau);
+    return depth * (1.f - 0.82f * entry);
 }
 
 // Aiming kinetics on the arms (ADS, both before the springs), in the frame of the hands, +z away from the eye:

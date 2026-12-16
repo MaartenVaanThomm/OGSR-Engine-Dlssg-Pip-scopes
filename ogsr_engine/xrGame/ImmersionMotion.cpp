@@ -825,8 +825,9 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     // Krotki slad obrotu pozostaje przy zmianie kierunku, a w spoczynku wygasa razem ze sprezynami.
     const auto& arc = S.romeo.pose;
     const float follow = romeo ? zm * ads_sc : 0.f;
-    const float driftX = -0.035f * follow * clampr(S.yaw.x, -0.08f, 0.08f);
-    const float driftY = 0.022f * follow * clampr(S.pitch.x, -0.08f, 0.08f);
+    // Szybszy przyrost przy spokojnym obrocie i nasycenie na duzych zmianach kierunku.
+    const float driftX = -0.0065f * follow * std::tanh(30.f * S.yaw.x);
+    const float driftY = 0.0055f * follow * std::tanh(28.f * S.pitch.x);
     const float out_roll = clampr(S.roll.x * mult_roll, -lim_roll, lim_roll) + arc.roll;
     const float out_x = clampr(S.x.x * mult_xy, -lim_x, lim_x) + (S.settle_x.x + S.mount_side * S.mount_k) * z + arc.x + driftX;
     const float out_y = clampr(S.y.x * mult_xy, -lim_y_dn, lim_y_up) + S.settle_y.x * z + arc.y + driftY;

@@ -2134,7 +2134,7 @@ float CWeapon::GetHudFov()
 {
     const float last_nw_hf = inherited::GetHudFov();
 
-    if (m_fZoomRotationFactor > 0.0f)
+    if (m_fZoomRotationFactor > 0.0f || (HasPipModelBlend() && PipModelBlend() > 0.f))
     {
         if (IsScopeAttached() && Is3dssEnabled() && m_f3dssHudFov > 0.0f)
         {
@@ -2176,9 +2176,9 @@ float CWeapon::GetHudFov()
                     clamp(target_hf_deg, 1.01f, 75.f);
                 }
 
-                g_3dss_pip_z_shift = dz_target * m_fZoomRotationFactor;
+                g_3dss_pip_z_shift = dz_target * PipModelBlend();
 
-                const float res_deg = target_hf_deg + ((base_hf_deg - target_hf_deg) * (1.f - m_fZoomRotationFactor));
+                const float res_deg = target_hf_deg + ((base_hf_deg - target_hf_deg) * (1.f - PipModelBlend()));
                 return _max(res_deg, 1.01f);
             }
             // В линзе зума
@@ -2543,7 +2543,9 @@ void PipScope_UpdateFrame(CWeapon* w, bool zoomed)
     const float r = t * t * (3.f - 2.f * t);
 
     g_3dss_pip_aim_k = r;
-    g_3dss_pip_lens_scale_eff = 1.f + (lens - 1.f) * r;
+    // Zmiana rozmiaru dotyczy tylko modelu. Postep uzywany przez mysz i widok PiP pozostaje bez zmian.
+    const float model = w && w->HasPipModelBlend() ? w->PipModelBlend() : r;
+    g_3dss_pip_lens_scale_eff = 1.f + (lens - 1.f) * model;
     g_3dss_pip_body_eff = body;
 }
 

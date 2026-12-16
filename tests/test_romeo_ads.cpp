@@ -34,15 +34,15 @@ TEST(Romeo, CommonTimeAcrossFrameRates)
     for (int fps : {30, 60, 120, 144})
     {
         RomeoTransition state;
-        float offset = 1.f;
+        float phase = 0.f;
         const float dt = 1.f / static_cast<float>(fps);
         for (int i = 0; i < fps / 2; ++i)
         {
             state.Step(true, dt, 1.f, 1.f);
-            offset *= 1.f - RomeoHudFactor(dt, .4f, true, false);
+            phase += RomeoPhaseStep(true, dt, 1.f);
         }
         CHECK_NEAR(state.pose.z, ref.pose.z, 1e-5f);
-        CHECK_NEAR(offset, std::exp(-5.f), 1e-5f);
+        CHECK_NEAR(RomeoHudWeights(true, phase).size, RomeoHudWeights(true, ref.u).size, 1e-5f);
     }
 }
 
@@ -70,7 +70,7 @@ TEST(Romeo, EntryAndMovingViewUseDifferentFieldResponse)
     state.Step(true, .2f, 1.f, 1.f);
     const float k = RomeoEntryBlend(state, 1.f);
     CHECK_NEAR(RomeoEntryBlend(state, 0.f), 0.f, 1e-6f);
-    CHECK_NEAR(RomeoEntryGain(.02f, .01f, .08f, 2.5f, k), 1.f, 1e-6f);
+    CHECK_NEAR(RomeoEntryGain(.01f, .01f, .08f, 2.5f, k), 1.f, 1e-6f);
     const float offset = .36f;
     const float gain = RomeoEntryGain(offset, 0.f, .08f, 2.5f, k);
     const float m = offset / .08f;
@@ -83,4 +83,27 @@ TEST(Romeo, EntryAndMovingViewUseDifferentFieldResponse)
     CHECK_NEAR(RomeoEntryGain(offset, 0.f, .08f, 2.5f, RomeoEntryBlend(state, 1.f)), 1.f, 1e-6f);
     state.Step(false, .01f, 1.f, 1.f);
     CHECK_NEAR(RomeoEntryBlend(state, 1.f), 0.f, 1e-6f);
+}
+
+TEST(Romeo, MainTravelAndSizeHaveDistinctPhases)
+{
+    const auto early = RomeoHudWeights(true, .05f / .72f);
+    CHECK(early.lateral > 0.f && early.lateral < .5f);
+    const auto opening = RomeoHudWeights(true, .18f / .72f);
+    CHECK_NEAR(opening.lateral, 1.f, 1e-6f);
+    CHECK(opening.vertical > .5f && opening.vertical < 1.f);
+    CHECK(opening.size > .5f && opening.size < .8f);
+    CHECK(RomeoHudWeights(true, .85f).size > RomeoHudWeights(true, .45f).size);
+    CHECK_NEAR(RomeoHudWeights(true, 1.f).size, 1.f, 1e-6f);
+    const auto leaving = RomeoHudWeights(false, .12f / .52f);
+    CHECK(leaving.lateral > leaving.vertical && leaving.lateral < .7f);
+    CHECK(RomeoPath(false, .58f).y < RomeoPath(false, .92f).y);
+}
+
+TEST(Romeo, EntryKeepsMoreThanTheCentreVisible)
+{
+    const float mx = .36f * RomeoEntryGain(.36f, 0.f, .08f, 2.5f, 1.f) / .08f;
+    const float depth = RomeoFieldDepth(.8f, 1.f);
+    CHECK(PupilVisibility(.65f, 0.f, mx, 0.f, depth, 2.5f, .15f * mx, 0.f, .08f, .3f) > .9f);
+    CHECK_NEAR(RomeoFieldDepth(.8f, 0.f), .8f, 1e-6f);
 }

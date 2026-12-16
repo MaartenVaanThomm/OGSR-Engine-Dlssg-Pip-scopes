@@ -924,19 +924,36 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
         const bool pip_aim_in = IsZoomed() && ps_r_3dss_pip && g_pip_aim_align > 1.f && pip_wpn && pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled();
         const bool romeo = g_pip_romeo_motion && CImmersionMotion::IsEnabled() && ps_r_3dss_pip && pip_wpn &&
                            pip_wpn->IsScopeAttached() && pip_wpn->Is3dssEnabled() &&
-                           (IsZoomed() || m_fZoomRotationFactor > 0.f || !current_difference[0].similar(zr_offs, EPS) ||
-                            !current_difference[1].similar(zr_rot, EPS));
+                           (IsZoomed() || (HasPipModelBlend() && (pip_entering || pip_phase < 1.f)));
+        if (!romeo)
+            pip_visual = -1.f;
         if (romeo)
         {
-            // Poziom wyprzedza pion. Nie zmieniamy zegara powiekszenia ani projekcji PiP.
-            const float replayDt = ImmersionReplay::FixedDt();
-            const float animDt = replayDt > 0.f ? replayDt : clampr(Device.fTimeDelta, 0.f, 0.05f);
-            const float kx = pipdlssg::RomeoHudFactor(animDt, m_fZoomRotateTime, IsZoomed(), true);
-            const float ky = pipdlssg::RomeoHudFactor(animDt, m_fZoomRotateTime, IsZoomed(), false);
-            current_difference[0].x += (zr_offs.x - current_difference[0].x) * kx;
-            current_difference[0].y += (zr_offs.y - current_difference[0].y) * ky;
-            current_difference[0].z += (zr_offs.z - current_difference[0].z) * ky;
-            current_difference[1].lerp(current_difference[1], zr_rot, kx);
+            // Bez ponownej integracji przy drugim wywolaniu HUD w tej samej klatce.
+            const bool start = !HasPipModelBlend() || pip_entering != IsZoomed();
+            if (start)
+            {
+                pip_from_pos = current_difference[0];
+                pip_from_rot = current_difference[1];
+                pip_from_size = HasPipModelBlend() ? pip_visual : 0.f;
+                pip_entering = IsZoomed();
+                pip_phase = 0.f;
+            }
+            if (pip_visual_frame != Device.dwFrame)
+            {
+                pip_visual_frame = Device.dwFrame;
+                const float replayDt = ImmersionReplay::FixedDt();
+                const float animDt = replayDt > 0.f ? replayDt : clampr(Device.fTimeDelta, 0.f, 0.05f);
+                const float rate = _valid(g_immersion_aim_mount_time) ? clampr(g_immersion_aim_mount_time, 0.3f, 3.f) : 1.f;
+                if (!Device.Paused())
+                    pip_phase = _min(1.f, pip_phase + pipdlssg::RomeoPhaseStep(pip_entering, animDt, rate));
+            }
+            const auto mix = pipdlssg::RomeoHudWeights(pip_entering, pip_phase);
+            const Fvector travel = Fvector().sub(zr_offs, pip_from_pos);
+            current_difference[0].set(pip_from_pos.x + travel.x * mix.lateral, pip_from_pos.y + travel.y * mix.vertical,
+                                      pip_from_pos.z + travel.z * mix.depth);
+            current_difference[1].lerp(pip_from_rot, zr_rot, mix.lateral);
+            pip_visual = pip_from_size + ((pip_entering ? 1.f : 0.f) - pip_from_size) * mix.size;
         }
         else if (pip_aim_in)
         {
@@ -1315,7 +1332,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
             trans.transform_dir(d1, d0);
             rest_dir.set(d1.x, d1.y, d1.z, 1.f);
         }
-        const float entry = CImmersionMotion::Get().RomeoEntry(this, m_fZoomRotationFactor);
+        const float entry = CImmersionMotion::Get().RomeoEntry(this, PipModelBlend());
         shader_exports.set_custom_params("s3ds_pip_romeo_entry", Fvector4{entry, 0.f, 0.f, 0.f});
         shader_exports.set_custom_params("s3ds_pip_rest", rest);
         shader_exports.set_custom_params("s3ds_pip_rest_dir", rest_dir);
