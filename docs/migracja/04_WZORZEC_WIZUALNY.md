@@ -1,5 +1,11 @@
 # Wzorzec wizualny · pierwsza seria
 
+## Uzupełnienie po audycie · 16 grudnia 2026
+
+Opis kadrów poniżej zachowuje kolejność pierwszych oględzin. Właściciel projektu rozpoznaje w B07 łuk utworzony przez obraz świecącej anomalii w tym samym sektorze szkła, rozciągnięty na zakrzywionym brzegu. Na 282–285 i 311–316 sprawdzać wspólny kierunek i niezależnie odległość od środka. Dla B05 wskazał odbicie świata zza postaci widoczne na zasłoniętym okularze, również na początku. To wyjaśnienia przekazane po analizie, bez zapisu buforów z gry. B05 pozostaje poza [pierwszą próbą](07_PROBA_PIP.md).
+
+## Zapis pierwotny
+
 **Najłatwiej zobaczyć różnicę w tempie na 33 → 44 → 53 → 72 i 448 → 449 → 466.** W drodze do środka koło najpierw ucieka w lewo. W środku już widać scenę, chociaż model nadal się układa. Przy powrocie scena znika między dwoma sąsiednimi plikami, a model jeszcze długo opada. Na 124 → 129 → 135 → 138 → 142 warto patrzeć równocześnie na dach, obręcz i kreski wewnątrz. Powrót czytelności następuje falami.
 
 ## Materiał i pokrycie

@@ -1,5 +1,13 @@
 # Zgodność i ryzyka · co naprawdę trzeba porównać
 
+## Aktualizacja zakresu · 16 grudnia 2026
+
+- Przyjmujemy pokrewieństwo głównych mechanizmów lokalnej wersji z nagraniem. Nie uzależniamy dalszej pracy od identyczności wersji. Ruch i szkło obecne w forku to wcześniejsza próba osiągnięcia celu, a opis oryginalnego OGSR pochodzi od właściciela.
+- **B05** pozostaje osobnym zadaniem współautora. **B07** sprawdzamy w ramach pierwszej próby. Kierunek światła i zakrzywionego łuku ma być wspólny. Barwa pochodzi z obrazu. Próbę rozstrzygającą wykonujemy ze źródłem w różnych ćwiartkach i po jego zniknięciu, przy podobnym ustawieniu modelu. Równie ważna jest kontrola jasnej krawędzi bez źródła światła.
+- **A02 × B01.** W trybie 2 duże przesunięcie modelu może całkowicie ukryć scenę właśnie w chwili, gdy ma być już widoczna. Test obliczeniowy obejmuje ten przypadek. W grze trzeba sprawdzić, czy ograniczenie w czasie wejścia nie tłumi także pożądanych przygaszeń. [Procedura i ograniczenia](07_PROBA_PIP.md).
+
+## Ocena sprzed próby
+
 Największe ryzyko to dobranie ładnego pojedynczego kadru, który w ruchu pojawi się za wcześnie albo zostanie za długo. **Wzorzec wymaga osobnego sprawdzenia drogi modelu, widoczności sceny i warstwy pozostającej na szkle.** Nie ma równoległego nagrania z forka. Poniżej opisano różnice między mechanizmami i hipotezy do sprawdzenia, bez orzekania o wielkości błędu OGSR.
 
 ## Obraz → kod → próba rozstrzygająca

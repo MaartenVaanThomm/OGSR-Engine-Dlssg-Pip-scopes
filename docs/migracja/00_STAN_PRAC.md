@@ -1,5 +1,13 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 16 grudnia 2026 · pierwsza wersja testowa
+
+**Gotowy jest [ZIP do próby PiP](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49777157898/artifacts/16990155544).** Ruch modelu, przejście obrazu i rozciągnięcie światła na obwodzie można porównywać osobno. Sprawdź najpierw 33–53 i 72–91, następnie 124–142, 282–285, 311–316 i 448–480. Odbicia zza postaci zostały odłożone zgodnie z podziałem prac.
+
+[Kod 6e23dbbb](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/6e23dbbb288b3c7040861e9f894abf0dc09f3368) · [Actions #344](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49777157898) · obie kompilacje x64 udane, 65/65 testów, 3/3 shadery FXC, osiem plików w zweryfikowanym ZIP. Ostrzeżenia i ich zakres, lista plików, sposób powrotu oraz procedura porównania są w [07 · Próba PiP](07_PROBA_PIP.md). Brakuje uruchomienia gry na osobnym stanowisku OGSR. Wygląd, rytm, sterowanie i wydajność wymagają sprawdzenia. Wprowadzona wersja nie przesądza o zgodności z nagraniem.
+
+## Pierwszy audyt · zapis historyczny
+
 15 grudnia 2026 · diagnoza i plan · bez zmian zachowania gry
 
 ## W skrócie

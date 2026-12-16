@@ -332,3 +332,9 @@ Shared pure logic, tests, test tooling:
 | `docs/PR_TESTING.md` | what a pull request that changes in-game behaviour must test and report |
 
 Docs: `.github/README.md` (fork box), `.github/PIP_DLSSG.md` (user-facing reference), [BUILDING_AND_TESTING.md](BUILDING_AND_TESTING.md) (build, test installs, unit tests), [SCOPE_TEST_PLAN.md](SCOPE_TEST_PLAN.md) (human scenarios), [MODDING.md](MODDING.md) (adding PiP to a weapon).
+
+## Próba Romeo na gałęzi feature/romeo-ads-optics
+
+[Specyfikacja i testy](migracja/07_PROBA_PIP.md) dotyczą istniejącej ścieżki PiP. `RomeoTransition` przechowuje stan osobno dla każdego slotu. Jedna aktualizacja ruchu na klatkę renderowaną, nawrót z bieżącej pozy, brak stałego przesunięcia po zakończeniu krzywej. Nowa krzywa zastępuje wcześniejszy składnik mount. Zachować powrót do dotychczasowej ścieżki przy wyłączeniu zmian.
+
+`HudItem.cpp` przekazuje współczynnik wejścia do `SkeletonX.cpp` przez `s3ds_pip_romeo_entry`. Dla trybu źrenicy 2 korekta dotyczy tylko przejścia i wymaga obu przełączników ruchu i pola. W ustalonym ADS ma pozostać pełna reakcja na zmianę położenia. `Actor.cpp` przekazuje do shaderów `s3ds_pip_romeo` z włączeniem łuku, pola, stanem ADS i postępem. Znak i scena gasną razem, pod dotychczasowymi warstwami połysku i brudu. Łuk pobiera barwę z przedniego widoku PiP. Zerowe przełączniki zachowują poprzednie zachowanie. Sprawdzać w grze łącznie z wpływem na czas klatki.

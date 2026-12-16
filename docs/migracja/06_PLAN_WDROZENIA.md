@@ -1,5 +1,11 @@
 # Plan wdrożenia i odbioru
 
+## Aktualizacja · 16 grudnia 2026
+
+Po zgodzie na wdrożenie pierwsza próba obejmuje ruch, przejście widoczności i łuk na istniejącym PiP. Właściciel dopuścił wymianę wcześniejszych prób w forku. Odbicie świata zza postaci (B05) zostało odłożone. W [07](07_PROBA_PIP.md) opisano kolejność testowania pojedynczych zmian, również bez PiP, oraz wycofanie wersji. Pierwszą serię powtórzeń w grze wciąż trzeba wykonać na stanowisku testowym.
+
+## Pierwotny plan audytu
+
 **Pierwszy eksperyment nie wymaga zmiany kodu.** Na osobnej instalacji testowej OGSR z potwierdzonym materiałem PiP odtworzyć wejście, chwilę bez ruchu i wyjście. Po zapisaniu ustawień powtórzyć ten sam ruch ze zmianą tylko `g_immersion_aim_mount` z wartości wyjściowej na 0, po czym wrócić do niej. Domyślna wartość bazy to 1 (G/ImmersionMotion.cpp:40,689–717,812–814, G/console_commands.cpp:1853). G oznacza ogsr_engine/xrGame.
 
 Porównać, czy jednocześnie zmieniają się łuk w lewo, chwilowe zmniejszenie koła, odsłonięcie sceny i dojście do spoczynku (33/39/44/53/72/91). Na wyjściu sprawdzić, czy scena znika przed zakończeniem opadania (448/449/454/466). Próba pozwoli ocenić, ile z A02 i B01 daje już dodatkowy ruch wejścia. Jeśli tor się zmieni, a obraz pozostanie identyczny, najpierw sprawdzić aktywację i wybrany materiał. Gdy obraz zmieni się przy stałym torze 2D, porównać także głębokość i orientację. Brak różnicy bez potwierdzonej aktywacji nie rozstrzyga testu.
