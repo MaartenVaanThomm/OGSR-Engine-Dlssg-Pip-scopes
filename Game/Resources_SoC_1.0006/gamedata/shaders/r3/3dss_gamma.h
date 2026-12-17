@@ -6,12 +6,11 @@
     Ported from 3DSS for GAMMA (models_scope_reticle.ps of the GAMMA Romeo install, with its
     OWC changes), which is based on Shader 3D Scopes by LVutner and party_50:
     https://www.moddb.com/mods/stalker-anomaly/addons/shader-3d-scopes
-    PiP adaptation for this fork by Claude Opus 5.5 (Anthropic). GAMMA's lens shows a copy of the
-    main frame; its picture mapping (IMAGE_SIZE + the eye's view into the glass x IMAGE_PROJECT)
-    magnifies it and bends it more and more toward the edge. With PiP (r_3dss_pip_image):
-    1 = that mapping divided by its magnification at the centre of the glass, so the PiP keeps its
-    own magnification and the picture keeps GAMMA's bending and shift with the eye;
-    2 = the PiP lens of 3DSS for GAMMA (scope_custom_image.h, PiP by m22): a fisheye in glass units.
+    PiP adaptation and the glass edge ring by Claude Opus 5.5 (Anthropic). With PiP the picture is
+    the PiP view as rendered (its magnification is the scope's); GAMMA's edge bending comes from
+    its picture mapping at GAMMA's HUD FOV and is too weak here, so the edge is a fixed ring
+    (r_3dss_pip_edge_width / r_3dss_pip_edge_strength): zones that bend the light, then compress
+    the picture toward the rim, with spectral dispersion and bright light reflected on the rim.
 
     Everything in the glass comes from the lens geometry seen from the eye (V_tangent):
     - the exit pupil shadow: a circle projected back by the eye relief, soft edge;
@@ -28,7 +27,6 @@
 #define OWC_SCOPE_FOLLOW 1 // reticle and field stop at infinity on the scope's axis
 #define REFLECTIONS_FACTOR 0.0 // static environment reflection (s_reflection) on the glass; off (GAMMA: 0.3)
 #define SPECULAR_FACTOR 2.0
-#define S3DS_GAMMA_ZOOM_FACTOR 1.5 // 3DSS zoom_factor in GAMMA Romeo (MCM default): the PiP picture mapping
 #define S3DS_RETICLE_SATURATION 1.35 // lit reticle colours (s3ds_vivid, OWC)
 #define S3DS_RETICLE_BRIGHTNESS 1.58125
 
@@ -75,8 +73,8 @@ uniform float4 s3ds_pip_params;
 // x: eye relief, y: exit pupil (console overrides, 0 = weapon config),
 // z: 1 = reticle and field stop fitted to the visible glass (r_3dss_pip_reticle_fit)
 uniform float4 s3ds_pip_optics;
-// x: the scope's FOV of the PiP view (degrees), 0 without PiP; y: r_3dss_pip_image
-uniform float4 s3ds_pip_view;
+// x: r_3dss_pip_edge_width (fraction of the glass radius, 0 = off), y: r_3dss_pip_edge_strength
+uniform float4 s3ds_pip_edge;
 uniform float4 mark_number;
 uniform float4 mark_color;
 
@@ -116,15 +114,9 @@ float4 sample_shadow(float2 tc, float shadow_width)
     return float4(0, 0, 0, a);
 }
 
-// The scope's current FOV: the PiP view's, else the camera's (GAMMA: the camera zoomed to the scope)
-float s3ds_fov()
-{
-    return (s3ds_pip_params.y > 0.5 && s3ds_pip_view.x > 1) ? s3ds_pip_view.x : ogse_c_screen.x;
-}
-
 float4 sample_zoom_switch_shadow(float2 tc, float min_zoom, float max_zoom)
 {
-    float shift = smoothstep(min_zoom, max_zoom, s3ds_fov());
+    float shift = smoothstep(min_zoom, max_zoom, ogse_c_screen.x);
     float a = smoothstep(1 - 0.1, 1, distance(tc, float2(0.5 + shift * 3, 0.5)));
     float b = smoothstep(1 - 0.4, 1, distance(tc, float2(-2.5 + shift * 3, 0.5)));
     return float4(0, 0, 0, a * b);
@@ -138,13 +130,8 @@ float2 project(float2 tc, float2 tangent, float distance, float size)
     return parallax_tc;
 }
 
-// to_pic: a picture offset (screen UV, or glass units with r_3dss_pip_image 2) to sampled UV; rows: x and y
-float2 pic_offset(float2x2 to_pic, float2 o)
-{
-    return to_pic[0] * o.x + to_pic[1] * o.y;
-}
-
-float4 blur_sample(float2 uv, float2x2 to_pic)
+// uv_scale: screen UV to picture UV (r_3dss_pip_res_scale with PiP, else 1)
+float4 blur_sample(float2 uv, float uv_scale)
 {
     float4 color = float4(0, 0, 0, 0);
     float blur_amount = 0.006;
@@ -159,13 +146,13 @@ float4 blur_sample(float2 uv, float2x2 to_pic)
 
     for (int i = 0; i < 9; i++)
     {
-        color += pip_prev_sample(uv + pic_offset(to_pic, offsets[i] * blur_amount + dither)) * weights[i];
+        color += pip_prev_sample(uv + (offsets[i] * blur_amount + dither) * uv_scale) * weights[i];
     }
 
     return color;
 }
 
-float3 chroma_sample(float2 lens_tc, float2 back_tc, float zoom_multiplier, float power, float2x2 to_pic)
+float3 chroma_sample(float2 lens_tc, float2 back_tc, float current_fov, float power, float uv_scale)
 {
     float3 color_sum = float3(0, 0, 0);
     float3 weight_sum = float3(0, 0, 0);
@@ -175,8 +162,9 @@ float3 chroma_sample(float2 lens_tc, float2 back_tc, float zoom_multiplier, floa
         float step = i / 16.0;
 
         float2 delta = lens_tc - 0.5;
+        float zoom_multiplier = min(1, 0.004 * (180 / current_fov));
         delta = sign(delta) * pow(abs(delta), 3.5) * (2 * power + zoom_multiplier);
-        float2 coord = back_tc + pic_offset(to_pic, (step - 0.5) * delta);
+        float2 coord = back_tc + (step - 0.5) * delta * uv_scale;
 
         float3 weight = float3(step, 1.0 - abs(step + step - 1.0), 1.0 - step);
         weight = lerp(float3(0.5, 0.5, 0.5), weight, 2.0);
@@ -190,16 +178,16 @@ float3 chroma_sample(float2 lens_tc, float2 back_tc, float zoom_multiplier, floa
     return max(0.0001, sqrt(color_sum / weight_sum));
 }
 
-float3 back_image_sample(float2 lens_tc, float2 back_tc, float zoom_multiplier, float power, bool blur, bool chroma, float2x2 to_pic)
+float3 back_image_sample(float2 lens_tc, float2 back_tc, float current_fov, float power, bool blur, bool chroma, float uv_scale)
 {
     if (blur)
     {
-        return blur_sample(back_tc, to_pic).rgb;
+        return blur_sample(back_tc, uv_scale).rgb;
     }
 
     if (chroma)
     {
-        return chroma_sample(lens_tc, back_tc, zoom_multiplier, power, to_pic);
+        return chroma_sample(lens_tc, back_tc, current_fov, power, uv_scale);
     }
 
     return pip_prev_sample(back_tc).rgb;
@@ -252,17 +240,14 @@ float2 fisheye_shift(float2 uv, float progress, float2 center)
     return uv;
 }
 
-// strength / project: -0.3 / 2 in models_scope_reticle.ps (reticle), -0.4 / 1 in GAMMA's PiP lens
-float2 fisheye_p(float2 tc, float2 tangent, float strength, float proj)
-{
-    float fish_power = 1 + strength * length(tangent);
-    float2 fished = fisheye_shift(tc, fish_power, project(float2(0.5, 0.5), tangent, proj, 1.0));
-    return fished - tc;
-}
-
 float2 fisheye(float2 tc, float2 tangent)
 {
-    return fisheye_p(tc, tangent, -0.3, 2);
+    float FISHEYE_STRENGTH = -0.3;
+    float FISHEYE_PROJECT = 2;
+
+    float fish_power = 1 + FISHEYE_STRENGTH * length(tangent);
+    float2 fished = fisheye_shift(tc, fish_power, project(float2(0.5, 0.5), tangent, FISHEYE_PROJECT, 1.0));
+    return fished - tc;
 }
 
 float current_lum()
@@ -325,6 +310,72 @@ float3 tonemap(float3 color, float3 v_pos)
 float2 lg_pixels(float2 dtc, float2 a, float2 b, float det)
 {
     return float2(b.y * dtc.x - b.x * dtc.y, -a.y * dtc.x + a.x * dtc.y) / det;
+}
+
+// ---- PiP glass edge ring -------------------------------------------------------------------
+// The ring is the outer r_3dss_pip_edge_width of the glass radius, in 12 zones. Each zone has a slope gain
+// g (knots below): the sampled radius grows by 1 + strength * g per unit of radius. The first zones bend the
+// light slightly outward (g < 0), the last ones compress the picture toward the rim (g > 0). The gain is
+// linear inside a zone, so the sampled radius is smooth (no step at the ring or between zones). Taps along
+// the radius spread the colours (dispersion) and cover the compressed footprint of the pixel.
+#define PIP_EDGE_TAPS 13
+#define PIP_EDGE_DISPERSION 0.3 // colour split, as a part of the radial shift
+#define PIP_EDGE_REFLECT 0.5 // bright light reflected on the rim (times r_3dss_pip_edge_strength)
+
+static const float pip_edge_gain[13] = {0.0, -0.04, -0.09, -0.12, -0.12, -0.08, 0.0, 0.25, 0.65, 1.2, 2.0, 3.0, 4.0};
+
+// shift of the sampled radius at zone position u (0..1), in ring widths (0.721 at the rim)
+float pip_edge_disp(float u)
+{
+    float x = saturate(u) * 12.0;
+    float d = 0;
+    [unroll] for (int i = 0; i < 12; i++)
+    {
+        float a = pip_edge_gain[i];
+        float b = pip_edge_gain[i + 1];
+        float t = saturate(x - i);
+        d += a * t + 0.5 * (b - a) * t * t;
+    }
+    return d / 12.0;
+}
+
+// picture UV at glass radius rho_s along dir, from the pixel at glass radius rho (picture UV scope_tc)
+float2 pip_edge_uv(float2 scope_tc, float rho, float rho_s, float2 dir, float2 a, float2 b, float det, float uv_scale)
+{
+    return scope_tc + lg_pixels(dir * ((rho_s - rho) * 0.5), a, b, det) * screen_res.zw * uv_scale;
+}
+
+float3 pip_edge_sample(float2 scope_tc, float rho, float2 dir, float disp, float fp, float u, float strength,
+    float2 a, float2 b, float det, float uv_scale)
+{
+    float3 color_sum = float3(0, 0, 0);
+    float3 weight_sum = float3(0, 0, 0);
+    [unroll] for (int i = 0; i < PIP_EDGE_TAPS; i++)
+    {
+        float step = i / (PIP_EDGE_TAPS - 1.0);
+        float rho_s = rho + disp * (1.0 + PIP_EDGE_DISPERSION * (step - 0.5)) + fp * (step - 0.5);
+
+        float3 weight = float3(step, 1.0 - abs(step + step - 1.0), 1.0 - step); // spectral weights (GAMMA chroma)
+        weight = lerp(float3(0.5, 0.5, 0.5), weight, 2.0);
+
+        float3 color = pip_prev_sample0(pip_edge_uv(scope_tc, rho, rho_s, dir, a, b, det, uv_scale)).rgb;
+        color_sum += color * color * weight;
+        weight_sum += weight;
+    }
+    float3 back = sqrt(max(0.0001, color_sum / weight_sum));
+
+    // bright light reflected on the rim: the picture mirrored about the glass edge, added only where it is
+    // brighter, so dark and mid tones leave no visible ring
+    float f_r = PIP_EDGE_REFLECT * strength * pow(smoothstep(0.45, 1.0, u), 2);
+    if (f_r > 0.001)
+    {
+        float rho_r = min(2.0 - (rho + disp), 1.0);
+        float3 refl = float3(0, 0, 0);
+        [unroll] for (int k = -1; k <= 1; k++)
+            refl += pip_prev_sample0(pip_edge_uv(scope_tc, rho, rho_r + k * fp, dir, a, b, det, uv_scale)).rgb;
+        back += max(0, refl / 3.0 - back) * f_r;
+    }
+    return back;
 }
 
 // ---- GAMMA (models_scope_reticle.ps) -------------------------------------------------
@@ -433,13 +484,11 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
     int FFP = s3ds_param_1.w;
 
     // With PiP the scope's FOV is the PiP view's: a fixed zoom, the reticle at 1x of it
-    float MIN_ZOOM_FOV = pip ? s3ds_fov() : m_hud_params.w * 0.75;
-    float MAX_ZOOM_FOV = pip ? s3ds_fov() : m_hud_params.y * 0.75;
+    float MIN_ZOOM_FOV = m_hud_params.w * 0.75;
+    float MAX_ZOOM_FOV = m_hud_params.y * 0.75;
     float REFLECTION_HUE = s3ds_param_2.x;
     int MIN_ZOOM_1X = s3ds_param_2.z;
-    // Without PiP the weapon key 3d_zoom_factor; with PiP GAMMA Romeo's value, which only shapes the picture
-    // mapping there (its magnification is divided out below)
-    float ZOOM_FACTOR = pip ? S3DS_GAMMA_ZOOM_FACTOR : s3ds_param_2.w;
+    float ZOOM_FACTOR = s3ds_param_2.w; // weapon key 3d_zoom_factor (not used with PiP)
 
     int IMAGE_TYPE = s3ds_param_3.x;
     int RETICLE_TYPE = s3ds_param_3.y;
@@ -481,8 +530,8 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
             EYE_RELIEF = er_real * s3ds_pip_optics.w;
     }
 
-    float current_zoom = max(MIN_ZOOM_FOV / s3ds_fov(), 1);
-    float zoom_part = max(0, (s3ds_fov() - MIN_ZOOM_FOV) / (MAX_ZOOM_FOV - MIN_ZOOM_FOV));
+    float current_zoom = max(MIN_ZOOM_FOV / ogse_c_screen.x, 1);
+    float zoom_part = max(0, (ogse_c_screen.x - MIN_ZOOM_FOV) / (MAX_ZOOM_FOV - MIN_ZOOM_FOV));
     if (MAX_ZOOM_FOV == MIN_ZOOM_FOV)
         zoom_part = 0;
 
@@ -617,51 +666,30 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
     float4 dirt = s_dirt.Sample(smp_base, lens_tc);
     dirt = saturate(float4((1 - dirt.rgb) * 1.5 * calc_model_lq_lighting(lensnormal), dirt.a * DIRT_INTENSITY));
 
-    // Back image: the scene picture around the screen centre, zoomed by IMAGE_SIZE and moved with the eye's view
-    // into the glass by IMAGE_PROJECT (GAMMA, models_scope_reticle.ps). With PiP (r_3dss_pip_image):
-    // 1: the same mapping, the eye's view taken on screen axes (GAMMA's lens UVs follow the screen, a SoC lens's
-    //    may not), divided by its magnification at the centre of the glass (pic_c, HUD projection m_P), so the
-    //    PiP's magnification stays; 2: GAMMA's PiP lens (scope_custom_image.h), the PiP view bent by a fisheye in
-    //    glass units (V_pip: its tangent frame, with its 0.0039 skew; mas_scale 1; fixed zoom)
+    // Back image: the scene picture around the screen centre. Without PiP (GAMMA) the main frame, zoomed by
+    // IMAGE_SIZE and moved with the eye's view into the glass by IMAGE_PROJECT (3d_zoom_factor); with PiP
+    // the PiP view as rendered, which is the real magnification
     float2 screen_tc = I.hpos.xy * screen_res.zw;
-    float zoom = lerp(1, IMAGE_SIZE, m_hud_params.x);
-    float shift = lerp(0, IMAGE_PROJECT, m_hud_params.x);
+    float zoom = pip ? 1.0 : lerp(1, IMAGE_SIZE, m_hud_params.x);
+    float shift = pip ? 0.0 : lerp(0, IMAGE_PROJECT, m_hud_params.x);
+    float2 scope_tc = (1.0 / zoom) * (screen_tc.xy - 0.5) + 0.5;
     float2 v_shift = V_tangent.xy;
     v_shift.x = v_shift.x / screen_res.x * screen_res.y;
+    scope_tc = scope_tc + v_shift * shift;
 
     // PiP scope resolution (r_3dss_pip_res_scale)
     float pip_res_scale = (pip && s3ds_pip_params.z > 0.1) ? s3ds_pip_params.z : 1.0;
-    int pip_image = pip ? (s3ds_pip_view.y > 1.5 ? 2 : 1) : 0;
+    scope_tc = (scope_tc - 0.5) * pip_res_scale + 0.5;
 
-    float3x3 TBN_pip = cotangent_frame(I.v_N + 0.0039, I.v_P + 0.0039, lens_tc);
-    float3 V_pip = normalize(float3(dot(-I.v_P, TBN_pip[0]), dot(-I.v_P, TBN_pip[1]), dot(-I.v_P, TBN_pip[2])));
-
-    float2x2 to_pic = float2x2(1, 0, 0, 1);
-    float chroma_zoom = min(1, 0.004 * (180 / ogse_c_screen.x));
-    float2 scope_tc;
-    if (pip_image == 1)
-    {
-        float3 n = normalize(I.v_N);
-        float3 t_s = normalize(float3(1, 0, 0) - n * n.x);
-        float3 b_s = normalize(cross(n, t_s));
-        b_s = b_s.y > 0 ? -b_s : b_s; // screen down
-        float3 v_eye = normalize(-I.v_P);
-        float2 v_img = float2(dot(v_eye, t_s) / screen_res.x * screen_res.y, dot(v_eye, b_s));
-        float pic_c = max(1.0 / zoom - shift * 2.0 / m_P[1][1], 0.05);
-        to_pic = float2x2(pip_res_scale / pic_c, 0, 0, pip_res_scale / pic_c);
-        scope_tc = 0.5 + pic_offset(to_pic, (screen_tc - 0.5) / zoom + v_img * shift);
-    }
-    else if (pip_image == 2)
-    {
-        float pip_mag = s3ds_pip_view.x > 1 ? tan(radians(ogse_c_screen.x) * 0.5) / tan(radians(s3ds_pip_view.x) * 0.5) : 1.0;
-        chroma_zoom = min(1, 0.009 * pip_mag);
-        if (abs(tc_det) > 1e-14)
-            to_pic = float2x2(lg_pixels(float2(1, 0), tc_a, tc_b, tc_det) * screen_res.zw * pip_res_scale,
-                              lg_pixels(float2(0, 1), tc_a, tc_b, tc_det) * screen_res.zw * pip_res_scale);
-        scope_tc = (screen_tc - 0.5) * pip_res_scale + 0.5 + pic_offset(to_pic, fisheye_p(lens_tc, V_pip.xy, -0.4, 1));
-    }
-    else
-        scope_tc = (1.0 / zoom) * (screen_tc.xy - 0.5) + 0.5 + v_shift * shift;
+    // PiP glass edge ring: radius e_rho (0 centre, 1 glass edge), zone position e_u (0..1 across the ring),
+    // the sampled radius shifted by e_disp (glass radii), e_fp: one pixel's radial footprint in the picture
+    float2 e_d = lens_tc - 0.5;
+    float e_rho = length(e_d) * 2.0;
+    float2 e_dir = e_d / max(length(e_d), 1e-5);
+    float e_w = pip ? s3ds_pip_edge.x : 0.0;
+    float e_u = e_w > 0.001 ? saturate((e_rho - (1.0 - e_w)) / e_w) : 0.0;
+    float e_disp = pip_edge_disp(e_u) * e_w * s3ds_pip_edge.y;
+    float e_fp = fwidth(e_rho + e_disp);
 
     if (RETICLE_TYPE == RT_SPECTER)
     {
@@ -686,7 +714,15 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
     else
     {
         bool blur = SETTING(SETTINGS, ST_NVG_BLUR) || m_hud_params.x == 0;
-        back = back_image_sample(lens_tc, scope_tc, chroma_zoom, CHROMA_POWER, blur, SETTING(SETTINGS, ST_CHROMATISM), to_pic);
+        if (e_w > 0.001 && !blur && abs(tc_det) > 1e-14)
+        {
+            if (e_u > 0)
+                back = pip_edge_sample(scope_tc, e_rho, e_dir, e_disp, e_fp, e_u, s3ds_pip_edge.y, tc_a, tc_b, tc_det, pip_res_scale);
+            else
+                back = pip_prev_sample(scope_tc).rgb;
+        }
+        else
+            back = back_image_sample(lens_tc, scope_tc, ogse_c_screen.x, CHROMA_POWER, blur, SETTING(SETTINGS, ST_CHROMATISM), pip_res_scale);
         back *= LENS_COLOR;
     }
 

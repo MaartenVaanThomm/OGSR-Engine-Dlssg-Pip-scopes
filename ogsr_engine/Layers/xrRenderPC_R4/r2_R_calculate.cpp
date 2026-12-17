@@ -588,31 +588,22 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
     in.clipW = w;
     // s3ds_param_3.w is the shader's CHROMA_POWER (0 when its ST_CHROMATISM setting is off);
     // s3ds_param_4.w carries that setting bit (ST_CHROMATISM = 4 in 3dss_reticle.ps).
-    // Non-finite values pad (fail safe, like the Specter type). The lens shader (3dss_gamma.h,
-    // r_3dss_pip_image) spreads, before resScale takes it into the RT:
-    //   1: in screen UV, zoom term from the main-view FOV (Device.fFOV here), divided by the
-    //      centre magnification of GAMMA's picture mapping, 1/1.1 - 0.4 * 2 / mProject_hud._22
-    //      (S3DS_GAMMA_ZOOM_FACTOR 1.5 at full aim, at least 0.05);
-    //   2: in glass units, zoom term min(1, 0.009 * magnification), times the disc's screen extent.
-    // So the spread is the screen-space pad (PipLensTight expands it in RT again).
+    // Non-finite values pad (fail safe, like the Specter type). The lens shader (3dss_gamma.h)
+    // spreads the chroma in screen UV (zoom term from the main-view FOV, Device.fFOV here) and
+    // scales it by resScale into the RT, so the spread is the screen-space pad (PipLensTight
+    // expands it in RT again). With the glass edge ring on, the ring samples up to
+    // kPipEdgeReach * width * strength glass radii past the edge (pip_edge_disp at the rim, 0.721,
+    // times 1 + PIP_EDGE_DISPERSION / 2 = 1.15, rounded up), the radius being half the disc extent.
     const Fvector4& p3 = shader_exports.get_custom_params("s3ds_param_3");
     const Fvector4& p4 = shader_exports.get_custom_params("s3ds_param_4");
     constexpr int kChromatismBit = 1 << 4;
     const bool chromaOn = std::isfinite(p4.w) ? ((int(p4.w) & kChromatismBit) != 0) : true;
     const float chromaP = std::isfinite(p3.w) ? p3.w : 1.f;
-    float chromaUv = 0.f;
-    if (chromaOn && ps_r_3dss_pip_image == 2)
-    {
-        const float mag = tanf(deg2rad(Device.fFOV) * 0.5f) / _max(scope_tan, 1e-4f);
-        const float extent = _max(in.projU1 - in.projU0, in.projV1 - in.projV0);
-        chromaUv = 0.5f * 0.0884f * std::fabs(2.f * chromaP + _min(1.f, 0.009f * mag)) * extent; // 0.5^3.5 = 0.0884
-    }
-    else if (chromaOn)
-    {
-        const float pic_c = _max(1.f / 1.1f - 0.4f * 2.f / _max(Device.mProject_hud._22, 1e-4f), 0.05f);
-        chromaUv = PipLensChromaPadRt(chromaP, Device.fFOV) / pic_c;
-    }
-    in.padUv = kPipLensPadUv + _min(shift, kPipLensMaxShiftUv) + chromaUv;
+    const float chromaUv = chromaOn ? PipLensChromaPadRt(chromaP, Device.fFOV) : 0.f;
+    constexpr float kPipEdgeReach = 0.9f;
+    const float edgeUv = kPipEdgeReach * ps_r_3dss_pip_edge_width * ps_r_3dss_pip_edge_strength * 0.5f *
+        _max(in.projU1 - in.projU0, in.projV1 - in.projV0);
+    in.padUv = kPipLensPadUv + _min(shift, kPipLensMaxShiftUv) + chromaUv + edgeUv;
     // s3ds_param_3.y is the lens shader's RETICLE_TYPE: only RT_SPECTER shifts the sample in x.
     in.padUvX = in.padUv + PipLensSpecterPad(p3.y);
     in.resScale = rs;

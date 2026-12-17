@@ -81,11 +81,10 @@ class cl_custom_export final : public R_constant_setup
             cmd_list.set_c(C, Fvector4{ps_r_3dss_pip_eye_relief, ps_r_3dss_pip_exit_pupil, ps_r_3dss_pip_reticle_fit ? 1.f : 0.f, ps_r_3dss_pip_eye_relief_fit});
             return;
         }
-        if (is_s3ds_pip_view)
+        if (is_s3ds_pip_edge)
         {
-            // lens of the 3D scopes (3dss_gamma.h): the scope's FOV of the PiP view (0 without PiP), the picture mode
-            extern float g_3dss_pip_fov;
-            cmd_list.set_c(C, Fvector4{ps_r_3dss_pip ? g_3dss_pip_fov : 0.f, float(ps_r_3dss_pip_image), 0.f, 0.f});
+            // lens of the 3D scopes (3dss_gamma.h): the PiP glass edge ring
+            cmd_list.set_c(C, Fvector4{ps_r_3dss_pip_edge_width, ps_r_3dss_pip_edge_strength, 0.f, 0.f});
             return;
         }
         cmd_list.set_c(C, shader_exports.get_custom_params(key));
@@ -94,14 +93,14 @@ class cl_custom_export final : public R_constant_setup
     shared_str key;
     bool is_s3ds_pip_params{};
     bool is_s3ds_pip_optics{};
-    bool is_s3ds_pip_view{};
+    bool is_s3ds_pip_edge{};
 
 public:
     cl_custom_export(const shared_str& v)
         : key(v)
         , is_s3ds_pip_params(xr_strcmp(v.c_str(), "s3ds_pip_params") == 0)
         , is_s3ds_pip_optics(xr_strcmp(v.c_str(), "s3ds_pip_optics") == 0)
-        , is_s3ds_pip_view(xr_strcmp(v.c_str(), "s3ds_pip_view") == 0)
+        , is_s3ds_pip_edge(xr_strcmp(v.c_str(), "s3ds_pip_edge") == 0)
     {}
 };
 
