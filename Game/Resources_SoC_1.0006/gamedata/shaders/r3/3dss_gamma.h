@@ -372,13 +372,14 @@ float3 pip_glass_sample(float2 scope_tc, float rho, float2 dir, float rho_s, flo
 
 // Ghost reflections inside the scope (r_3dss_pip_ghost): bright light (a fire, an anomaly) is reflected
 // back from the glass as a soft spot, mirrored through the centre and 1.2x as far out, and as a thin arc
-// inside the rim on the side opposite the light, both in the colour of that light. They move against the
+// on the rim of the picture on the side opposite the light, both in the colour of that light. The arc
+// lies on top of the field stop and exit pupil shadow. They move against the
 // light when the scope pans. A light is a point clearly brighter than what is around it (a fire in the
 // dark, not an even bright sky).
 #define PIP_GHOST_SCALE 1.2 // spot distance from the centre / light distance
 #define PIP_GHOST_SOFT 0.035 // spot softness, lens UV
-#define PIP_GHOST_ARC_R 0.87 // arc radius, glass radii
-#define PIP_GHOST_ARC_W 0.025 // arc half-width, glass radii
+#define PIP_GHOST_ARC_R 0.965 // arc radius, glass radii
+#define PIP_GHOST_ARC_W 0.02 // arc half-width, glass radii
 
 // the picture at a glass point: rgb, and its brightest channel in w
 float4 pip_ghost_tap(float2 scope_tc, float2 dtc, float2 a, float2 b, float det, float uv_scale)
@@ -387,7 +388,8 @@ float4 pip_ghost_tap(float2 scope_tc, float2 dtc, float2 a, float2 b, float det,
     return float4(c, max(c.r, max(c.g, c.b)));
 }
 
-float3 pip_ghost(float2 scope_tc, float2 e_d, float rho, float2 dir, float strength, float2 a, float2 b, float det, float uv_scale)
+// returns the spot; arc: the rim arc
+float3 pip_ghost(float2 scope_tc, float2 e_d, float rho, float2 dir, float strength, float2 a, float2 b, float det, float uv_scale, out float3 arc)
 {
     // spot: the light at -e_d / scale (soft), against its surroundings
     float2 src = -e_d / PIP_GHOST_SCALE - e_d; // lens UV offset from this pixel
@@ -405,7 +407,7 @@ float3 pip_ghost(float2 scope_tc, float2 e_d, float rho, float2 dir, float stren
 
     // arc: the light in a wedge opposite this rim point (4 distances x 5 angles), against the wedge's mean;
     // its colour is the colour of the brightest light there
-    float3 arc = float3(0, 0, 0);
+    arc = float3(0, 0, 0);
     float band = exp(-pow((rho - PIP_GHOST_ARC_R) / PIP_GHOST_ARC_W, 2));
     if (band > 0.01)
     {
@@ -441,7 +443,8 @@ float3 pip_ghost(float2 scope_tc, float2 e_d, float rho, float2 dir, float stren
             arc = col / max(0.0001, max(col.r, max(col.g, col.b))) * sqrt(sqrt(sum4 / wsum)) * (1.0 - frac) * band;
         }
     }
-    return strength * (0.6 * spot + 1.2 * arc);
+    arc *= 1.2 * strength;
+    return 0.6 * strength * spot;
 }
 
 // ---- GAMMA (models_scope_reticle.ps) -------------------------------------------------
@@ -779,6 +782,7 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
     }
 
     float3 back;
+    float3 ghost_arc = float3(0, 0, 0); // PiP ghost arc on the rim, added over the shadow layers
     if ((IMAGE_TYPE == IT_THERMAL || IMAGE_TYPE == IT_THERMAL_COLOR) && mark_number.x < 2)
     {
         float pixelate = SETTING(SETTINGS, ST_THERMAL_PIXELATION) ? int(current_zoom) : 1;
@@ -797,7 +801,7 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
             back = pip_glass_sample(scope_tc, e_rho, e_dir, g_rho, g_spread, tc_a, tc_b, tc_det, pip_res_scale);
             back *= pow(saturate(s3ds_pip_glass.z), 1.0 / 2.2); // transmission (light), on the gamma-encoded picture
             if (s3ds_pip_glass.w > 0)
-                back += pip_ghost(scope_tc, e_d, e_rho, e_dir, s3ds_pip_glass.w, tc_a, tc_b, tc_det, pip_res_scale);
+                back += pip_ghost(scope_tc, e_d, e_rho, e_dir, s3ds_pip_glass.w, tc_a, tc_b, tc_det, pip_res_scale, ghost_arc);
         }
         else
             back = back_image_sample(lens_tc, scope_tc, ogse_c_screen.x, CHROMA_POWER, blur, SETTING(SETTINGS, ST_CHROMATISM), pip_res_scale);
@@ -871,7 +875,7 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
     if (RETICLE_TYPE == RT_ADDITIVE)
         final_scope = saturate(final_scope + mark_texture.rgb * mark_texture.a);
     final_scope = lerp(final_scope, final_scope_2.rgb, final_scope_2.a);
-    final_scope += specular;
+    final_scope += specular + ghost_arc;
     final_scope = lerp(final_scope, final_scope_3.rgb, final_scope_3.a);
     return final_scope;
 }
