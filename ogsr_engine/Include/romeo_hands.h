@@ -60,16 +60,60 @@ struct Spring
     }
 };
 
+// Ruch obu dloni wzgledem oka. velocity jest predkoscia unoszenia
+// niezalezna od biezacego obrotu widoku. W nieruchomym widoku jest to
+// predkosc swobodnego powrotu. Zmiana predkosci kamery zmienia jedynie
+// predkosc wzgledna, bez przestawiania modelu i bez wykrywania progu stopu.
+struct Suspended
+{
+    Vec offset{}, velocity{};
+
+    void Step(float dt, float omega, float damping, Vec frameSpeed)
+    {
+        if (!(dt > 0.f))
+            return;
+        // Dokladne rozwiazanie dla stalej predkosci bazy w przedziale dt.
+        const float drag = damping*omega;
+        const float wd = omega*std::sqrt(1.f-damping*damping);
+        const float decay = std::exp(-drag*dt);
+        const float c = std::cos(wd*dt)*decay;
+        const float s = std::sin(wd*dt)*decay/wd;
+        const Vec relative = velocity+frameSpeed;
+        velocity = relative*(c-drag*s)-offset*(omega*omega*s)-frameSpeed;
+        offset = offset*(c+drag*s)+relative*s;
+    }
+};
+
+struct Carry
+{
+    Suspended travel{}, bank{};
+
+    void Step(float dt, float load, float yaw, float pitch)
+    {
+        // Katowe predkosci FirstEye w rad/s, wspolna miekkosc dla skosow.
+        // Pion porusza chwyt po luku w glab, poziom przechyla obie dlonie.
+        const float scale = 1.f/std::sqrt(1.f+(yaw*yaw+pitch*pitch)/(1.8f*1.8f));
+        const Vec speed{.21f*yaw,-.16f*pitch,.035f*yaw-.075f*pitch};
+        travel.Step(dt,16.f/load,.62f,speed*scale);
+        bank.Step(dt,19.f/load,.60f,{0.f,0.f,-.83f*yaw*scale});
+    }
+
+    Vec Shift() const { return travel.offset.Limit(.014f); }
+    Vec Roll() const { return bank.offset.Limit(.052f); }
+};
+
 struct Drive
 {
     Vec right{}, left{}; // niezalezne przemieszczenia barkow
     float yawRate{}, pitchRate{}, mass{3.5f};
     Vec pulse{}, twist{};
+    bool momentum{true};
 };
 
 struct Rig
 {
     Spring linear{}, angular{};
+    Carry carry{};
 
     // Ruch wspolny obu punktow przesuwa srodek. Roznica poprzeczna
     // obraca model wokol srodka chwytu. Skladowa wzdluz osi nie rozciaga rak.
@@ -97,13 +141,19 @@ struct Rig
         torque = torque + axis.Cross(sweep)*(-.014f*load/lever);
         const Vec turn = torque*(1.f/std::sqrt(1.f+torque.Dot(torque)/(.080f*.080f)));
         const Vec shift = centre*(1.f/std::sqrt(1.f+centre.Dot(centre)/(.018f*.018f)));
+        // Wyprzedzenie przodu i przesuwanie srodka sa rownolegle.
+        // Nie filtrujemy kamery ani nie zasilamy pedu wyjsciem obrotu.
+        if (in.momentum)
+            carry.Step(dt,load,in.yawRate,in.pitchRate);
+        else
+            carry = Carry{};
         linear.Step(dt,52.f/load,shift+in.pulse);
         angular.Step(dt,42.f/load,turn+in.twist);
     }
 
     Pose Result(const Grip& grip, float amount) const
     {
-        return {grip.Centre(),linear.value*amount,angular.value*amount};
+        return {grip.Centre(),(linear.value+carry.Shift())*amount,(angular.value+carry.Roll())*amount};
     }
 };
 } // namespace romeohands

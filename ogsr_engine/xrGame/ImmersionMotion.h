@@ -52,6 +52,7 @@ extern float g_immersion_aim_mount_time;
 extern int g_pip_aim_path_log;
 extern int g_pip_romeo_motion;
 extern int g_pip_romeo_support;
+extern int g_pip_romeo_momentum;
 extern int g_pip_romeo_glass;
 extern int g_pip_romeo_field;
 // Shot kick while aiming: the shoulder pivot of the muzzle rise, metres from the eye (right, up, forward)
@@ -240,6 +241,8 @@ private:
         romeohands::Shoulders shoulders{};
         romeohands::Layers layers{};
         bool support{};
+        float panTime{}, stopTime{};
+        unsigned stopSample{};
         Fvector direction{0.f,0.f,1.f};
         u32 frame{u32(-1)};
         u16 id{u16(-1)};

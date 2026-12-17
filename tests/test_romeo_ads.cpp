@@ -1,4 +1,5 @@
 #include "mini_test.h"
+#include <cstdio>
 #include "../ogsr_engine/Include/romeo_ads.h"
 
 #include "../ogsr_engine/Include/romeo_hands.h"
@@ -266,7 +267,8 @@ TEST(Romeo, ViewMotionWithStationaryBonesMovesRearPoint)
     Pose p = follow(120,d,60).Result(straight,1.f);
     CHECK(p.angle.y < 0.f);
     CHECK(p.Place(rear).x > .004f);
-    CHECK_NEAR(p.Place(rear).y,0.f,1e-6f);
+    // Przechyl wokol Z wprowadza teraz niewielka skladowa poprzeczna.
+    CHECK(std::fabs(p.Place(rear).y) < .00001f);
     d.yawRate = 0.f;
     d.pitchRate = .5f;
     p = follow(120,d,60).Result(straight,1.f);
@@ -387,4 +389,157 @@ TEST(Romeo, MonolithSideStepReversesAndSettles)
     for (int i=0; i<30; ++i)
         g.Step(.035f,0.f,0.f,0);
     CHECK_NEAR(g.stepSide,0.f,1e-7f);
+}
+
+namespace
+{
+// Pomiar ruchu modelu w ukladzie oka. Obejmuje lokalny ruch Monolith,
+// wyprzedzenie i nowy ruch chwytu. Bez kroku, animacji spoczynku i zdarzen.
+struct PanTrace
+{
+    Rig rig{};
+    Guidance guide{};
+    float mass{3.008f};
+    bool enabled{true};
+    Vec Step(float dt, float yaw, float pitch)
+    {
+        Drive drive{};
+        drive.yawRate = yaw;
+        drive.pitchRate = pitch;
+        drive.mass = mass;
+        drive.momentum = enabled;
+        rig.Step(dt,straight,drive);
+        guide.Step(dt,yaw,pitch,0);
+        const Vec point{0.f,0.f,.10f};
+        const Vec slide{guide.X(),guide.Y(),0.f};
+        return rig.Result(straight,1.f).Place(point)-point+slide;
+    }
+};
+}
+
+TEST(Romeo, StopMovesPastNeutralAndSettles)
+{
+    for (int fps : {30,60,120,144})
+    {
+        PanTrace before{}, after{};
+        before.enabled = false;
+        const float dt = 1.f/static_cast<float>(fps);
+        for (int i=0; i<fps/2; ++i)
+        {
+            before.Step(dt,1.f,0.f);
+            after.Step(dt,1.f,0.f);
+        }
+        float low = 0.f, rebound = 0.f;
+        Vec point{};
+        for (int i=1; i<=fps; ++i)
+        {
+            const Vec prior = before.Step(dt,0.f,0.f);
+            point = after.Step(dt,0.f,0.f);
+            CHECK(prior.x >= -.000001f);
+            CHECK_NEAR(before.rig.angular.value.y,after.rig.angular.value.y,1e-7f);
+            CHECK_NEAR(before.rig.carry.Shift().Size(),0.f,1e-7f);
+            low = (std::min)(low,point.x);
+            if (i > fps/5)
+                rebound = (std::max)(rebound,point.x);
+            if (fps == 60 && (i == 1 || i == 3 || i == 5 || i == 9 || i == 15 || i == 30))
+                std::printf("ADS_STOP ms=%.1f old_mm=%.3f new_mm=%.3f roll_rad=%.5f\n",
+                    1000.f*dt*static_cast<float>(i),prior.x*1000.f,point.x*1000.f,after.rig.carry.Roll().z);
+        }
+        CHECK(low < -.002f);
+        CHECK(rebound > 0.f && rebound < -.5f*low);
+        CHECK(point.Size() < .00001f);
+    }
+}
+
+TEST(Romeo, FlickHasMomentumInBothDirections)
+{
+    for (float sign : {-1.f,1.f})
+    {
+        PanTrace trace{};
+        const float h = 1.f/120.f;
+        for (int n=0; n<12; ++n)
+            trace.Step(h,sign,0.f);
+        const Vec first = trace.Step(h,0.f,0.f);
+        CHECK(first.x*sign > 0.f);
+        Vec next{};
+        for (int n=1; n<12; ++n)
+            next = trace.Step(h,0.f,0.f);
+        CHECK(next.x*sign < -.002f);
+        CHECK(trace.rig.carry.Roll().z*sign > .005f);
+        CHECK(trace.rig.carry.Shift().z*sign < 0.f);
+    }
+}
+
+TEST(Romeo, VerticalBrakingHasDepthAndNoSideDrift)
+{
+    PanTrace trace{};
+    for (int n=0; n<30; ++n)
+        trace.Step(1.f/60.f,0.f,1.f);
+    Vec point{};
+    for (int n=0; n<6; ++n)
+        point = trace.Step(1.f/60.f,0.f,0.f);
+    CHECK(point.y > .001f);
+    CHECK(point.z > .001f);
+    CHECK_NEAR(point.x,0.f,1e-7f);
+    CHECK_NEAR(trace.rig.carry.Roll().Size(),0.f,1e-7f);
+}
+
+TEST(Romeo, MomentumTracksLoadAndPreservesGrip)
+{
+    Drive drive{};
+    drive.yawRate = .55f;
+    drive.pitchRate = -.45f;
+    drive.mass = 2.f;
+    Rig light = follow(120,drive,60,testGrip);
+    drive.mass = 6.f;
+    Rig heavy = follow(120,drive,60,testGrip);
+    drive.yawRate = drive.pitchRate = 0.f;
+    for (int n=0; n<14; ++n)
+    {
+        heavy.Step(1.f/120.f,testGrip,drive);
+        drive.mass = 2.f;
+        light.Step(1.f/120.f,testGrip,drive);
+        drive.mass = 6.f;
+        const Pose p = heavy.Result(testGrip,1.f);
+        CHECK_NEAR((p.Place(testGrip.left)-p.Place(testGrip.right)).Size(),
+                   (testGrip.left-testGrip.right).Size(),1e-6f);
+    }
+    CHECK(heavy.carry.Shift().Size() > light.carry.Shift().Size());
+    const Vec held = heavy.carry.Shift();
+    heavy.Step(0.f,testGrip,drive);
+    CHECK_NEAR((heavy.carry.Shift()-held).Size(),0.f,1e-7f);
+    drive.momentum = false;
+    heavy.Step(.01f,testGrip,drive);
+    CHECK_NEAR(heavy.carry.Shift().Size(),0.f,1e-7f);
+    CHECK_NEAR(heavy.carry.travel.velocity.Size(),0.f,1e-7f);
+}
+
+TEST(Romeo, MomentumCadenceAndReversal)
+{
+    Carry ref{};
+    for (int i=0; i<6; ++i)
+        ref.Step(1.f/60.f,1.f,.7f,-.2f);
+    for (int i=0; i<6; ++i)
+        ref.Step(1.f/60.f,1.f,0.f,0.f);
+    for (int fps : {30,60,120,240})
+    {
+        Carry c{};
+        const float dt = 1.f/static_cast<float>(fps);
+        for (int i=0; i<fps/10; ++i)
+            c.Step(dt,1.f,.7f,-.2f);
+        for (int i=0; i<fps/10; ++i)
+            c.Step(dt,1.f,0.f,0.f);
+        CHECK((c.Shift()-ref.Shift()).Size() < .000001f);
+        CHECK((c.Roll()-ref.Roll()).Size() < .000001f);
+        for (int i=0; i<fps*3; ++i)
+        {
+            const float rate = (i/(fps/10))%2 ? 9.f : -9.f;
+            c.Step(dt,1.3f,rate,rate);
+            CHECK(c.Shift().Size() < .01401f);
+            CHECK(c.Roll().Size() < .05201f);
+        }
+        for (int i=0; i<fps*2; ++i)
+            c.Step(dt,1.3f,0.f,0.f);
+        CHECK(c.Shift().Size() < .000001f);
+    }
 }

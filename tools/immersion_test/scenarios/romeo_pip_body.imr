@@ -3,6 +3,7 @@ settle 3000
 cmd r_fps_lock fpslock60
 cmd g_pip_aim_path_log 1
 cmd g_pip_romeo_support 1
+cmd g_pip_romeo_momentum 1
 marker hip_before
 mouse 180 0 500
 mouse -180 0 500
@@ -53,6 +54,25 @@ marker wrist_pan
 mouse 180 0 500
 mouse -180 0 500
 wait 1000
+cmd g_pip_romeo_momentum 0
+wait 600
+marker stop_legacy
+mouse 180 0 250
+wait 800
+mouse -180 0 250
+wait 800
+cmd g_pip_romeo_momentum 1
+wait 600
+marker stop_carry
+mouse 180 0 250
+wait 800
+mouse -180 0 250
+wait 800
+marker stop_pitch
+mouse 0 90 200
+wait 800
+mouse 0 -90 200
+wait 800
 marker exit
 action wpn_zoom up
 wait 1200

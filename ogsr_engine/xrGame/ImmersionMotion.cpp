@@ -17,6 +17,7 @@
 #include "../xr_3da/CameraBase.h"
 
 #include <cmath>
+#include <atomic>
 
 // Global console variables (persisted automatically in user_ogsr.ltx via console_commands.cpp)
 int g_immersion_motion{1};
@@ -47,6 +48,8 @@ float g_immersion_aim_mount_time{1.f};
 int g_pip_aim_path_log{0};
 int g_pip_romeo_motion{1};
 int g_pip_romeo_support{1};
+int g_pip_romeo_momentum{1};
+std::atomic<u32> g_romeo_stop_frame{u32(-1)};
 int g_pip_romeo_glass{1};
 int g_pip_romeo_field{1};
 Fvector g_immersion_kick_shoulder{0.f, -0.10f, -0.10f};
@@ -1196,6 +1199,7 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
 
         Drive drive{};
         drive.mass = m_guide.mass;
+        drive.momentum = support && g_pip_romeo_momentum != 0;
         if (support)
         {
             const bool settled = state.aiming && state.elapsed >= state.duration;
@@ -1215,6 +1219,49 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
     Pose result = h.rig.Result(grip,scale);
     result.travel = result.travel+h.layers.travel*scale;
     result.angle = result.angle+h.layers.rotation*scale;
+    // Do trzech krotkich prob po zatrzymaniu na uruchomienie. Progi sluza
+    // wylacznie diagnostyce, nie zmieniaja ani nie zeruja stanu symulacji.
+    if (advance && dt > 0.f)
+    {
+        static unsigned captures = 0;
+        static constexpr float times[]{0.f,.04f,.08f,.12f,.18f,.24f,.32f,.45f};
+        const float speed = std::hypot(m_guide.yawRate,m_guide.pitchRate);
+        if (!state.aiming || state.elapsed < state.duration || scale < .01f || !support)
+        {
+            h.panTime = 0.f;
+            h.stopSample = 0;
+        }
+        else if (speed > .18f)
+        {
+            h.panTime += dt;
+            h.stopSample = 0;
+        }
+        else if (speed < .03f)
+        {
+            if (h.panTime >= .05f && (captures < 3 || g_pip_aim_path_log))
+            {
+                ++captures;
+                h.stopSample = 1;
+                h.stopTime = 0.f;
+            }
+            h.panTime = 0.f;
+        }
+        if (h.stopSample)
+        {
+            h.stopTime += dt;
+            if (h.stopTime >= times[h.stopSample-1])
+            {
+                const Vec q = h.rig.carry.Shift()*scale;
+                const Vec v = h.rig.carry.travel.velocity;
+                g_romeo_stop_frame.store(Device.dwFrame,std::memory_order_relaxed);
+                Msg("[romeo_stop] frame=%u n=%u t=%.4f enabled=%d speed=%.5f carry_mm=%.3f,%.3f,%.3f roll=%.6f velocity=%.4f,%.4f,%.4f",
+                    Device.dwFrame,captures,h.stopTime,int(g_pip_romeo_momentum),speed,
+                    1000.f*q.x,1000.f*q.y,1000.f*q.z,h.rig.carry.Roll().z*scale,v.x,v.y,v.z);
+                if (++h.stopSample > sizeof(times)/sizeof(times[0]))
+                    h.stopSample = 0;
+            }
+        }
+    }
     if (advance && g_pip_aim_path_log)
     {
         const Vec a = h.shoulders.right, b = h.shoulders.left;

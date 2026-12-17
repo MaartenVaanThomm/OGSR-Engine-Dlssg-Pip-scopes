@@ -1842,6 +1842,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_immersion_shot_axis", &g_immersion_shot_axis, 0, 1);
     CMD4(CCC_Integer, "g_pip_romeo_motion", &g_pip_romeo_motion, 0, 1);
     CMD4(CCC_Integer, "g_pip_romeo_support", &g_pip_romeo_support, 0, 1);
+    CMD4(CCC_Integer, "g_pip_romeo_momentum", &g_pip_romeo_momentum, 0, 1);
     CMD4(CCC_Integer, "g_pip_romeo_glass", &g_pip_romeo_glass, 0, 1);
     CMD4(CCC_Integer, "g_pip_romeo_field", &g_pip_romeo_field, 0, 1);
     CMD4(CCC_Float, "g_pip_aim_align", &g_pip_aim_align, 1.f, 6.f);

@@ -822,6 +822,7 @@ const void* CSkeletonX::PipDataKey(u32& count)
 }
 
 extern int g_pip_aim_path_log;
+extern std::atomic<u32> g_romeo_stop_frame;
 extern float g_3dss_pip_lens_scale_eff; // [PiP okular v3] xrGame\Weapon.cpp: konsola albo config broni, z narastaniem
 extern float g_3dss_pip_body_eff; // [PiP okular v3] xrGame\Weapon.cpp: r_3dss_pip_eyecup_body albo body z configu broni
 extern float g_3dss_pip_aim_k; // [PiP okular v4] xrGame\Weapon.cpp: postep ruchu broni do oka 0..1
@@ -1278,7 +1279,7 @@ void pec_update_view()
     Device.mView_hud.transform_dir(nv, g_pec_reg.n_w);
     nv.normalize_safe();
 
-    if (g_pip_aim_path_log && cv.z > 0.f && g_pec_reg.R > 0.f)
+    if ((g_pip_aim_path_log || g_romeo_stop_frame.load(std::memory_order_relaxed) == F) && cv.z > 0.f && g_pec_reg.R > 0.f)
     {
         static u32 lastLogged = u32(-1);
         if (lastLogged != F)
