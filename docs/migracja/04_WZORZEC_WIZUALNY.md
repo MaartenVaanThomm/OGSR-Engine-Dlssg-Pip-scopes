@@ -138,3 +138,7 @@ W 1926 z 1937 wspólnych próbek pełnego ADS długość przesunięcia z barków
 ## 17 grudnia 2026 · A03 po zatrzymaniu widoku
 
 Relacja gracza dotyczy głównie braku widocznego hamowania przy gwałtownym ustaniu ruchu myszy. Log #366 nie zawiera pomiaru środka szkła. Identyfikacja kompilacji jest istotna, bo drugi dziennik z tej serii dotyczy wersji 3.367, która nie przyjmuje poleceń Romeo. [Kontrolowany test #368](16_PED_PO_ZATRZYMANIU.md) wykazał przejście tylnego punktu przez środek po zatrzymaniu przy zachowaniu tego samego wyprzedzenia. Pozostaje porównać chwilę maksimum i powrót w obrazie. Wzorzec 230 → 255 → 290 dokumentuje rozdzielenie ruchów obudowy i tła. Nie znamy dokładnego przebiegu ruchu myszy w tym ujęciu.
+
+## 17 grudnia 2026 · A03 po trzech nagraniach i logach #368
+
+Przy obrocie poziomym powtarza się późniejszy przechył i zmiana pozornej skali obudowy w obu filmach porównawczych. W #368 wcześniejsze duże przesunięcie w bok nie dawało podobnego wrażenia. [Pomiary i granice wnioskowania](17_PROWADZENIE_PIP.md) obejmują 1829 prób co drugą klatkę i trzy krótkie odcinki mierzone klatka po klatce. Wybrane momenty to 4,27–4,50 s w Astra 6.3, 14,60–15,20 s w 12.48 oraz 7,40–7,95 s w 12.50. Pewność wysoka co do kolejności zmian w pierwszym porównaniu, umiarkowana co do ich znaczenia dla sterowania. Zależność od ruchu pozostaje mieszana. Potrzebny zapis tej samej próby z nowym logiem wejścia i środka szkła.

@@ -384,3 +384,9 @@ SolvePipHands odczytuje punkty po animacji, przed przyczepieniem przedmiotu. Wsp
 ### 17 grudnia 2026 · Pęd chwytu po zatrzymaniu #368
 
 W gałęzi PiP Romeo `Rig::Step` prowadzi dodatkowo `Carry` dla translacji środka chwytu i przechyłu. Wejście stanowią prędkości FirstEye w tej samej klatce co dotychczasowe wyprzedzenie. Zachować równoległe obliczenia oraz zasadę jednego kroku na klatkę. Przy braku ruchu widoku stan ma swobodnie wygasać. Nie zerować go przy każdym zatrzymaniu. Wyłączenie `g_pip_romeo_momentum` zeruje wyłącznie ten wkład. Progi i limit rejestracji `[romeo_stop]` służą wyłącznie pomiarowi. Numer klatki przekazywany przez `g_romeo_stop_frame` wybiera także próbkę `[romeo_lens]` w rendererze. [Opis obliczeń i sposobu weryfikacji](migracja/16_PED_PO_ZATRZYMANIU.md).
+
+### 17 grudnia 2026 · Prowadzenie PiP na podstawie scope-axis
+
+W trybach 1 i 2 `PanMotion` pobiera istniejące filtrowane prędkości widoku. Zachować niezależne stany dla obrotu, przechyłu i głębokości. Z wyliczać z wcześniejszego kąta. Nie dublować tego ruchu przez boczne przesunięcie `Guidance`, podparcie mierzone względem oka podczas postoju ani `Carry` z #368. Przy aktywnej warstwie ustawienia kroku nadal działają. `ComposePipPan` składa dwa obroty wokół osobnych punktów, a `SolvePipHands` dodaje niewielką szybką odpowiedź w trybie 1. Obie zmiany muszą trafić do znacznika ruchu.
+
+[Próba porównawcza i sposób czytania logu](migracja/17_PROWADZENIE_PIP.md) zastępują próbki wyzwalane progiem zatrzymania z #368. Wpisy łączyć przez numer klatki. Odczyt myszy jest diagnostyczny i nie zmienia obsługi sterowania.

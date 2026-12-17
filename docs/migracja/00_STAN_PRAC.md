@@ -1,5 +1,11 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 17 grudnia 2026 · #373 prowadzenie PiP według filmów porównawczych
+
+W #368 okular szybko zmieniał stronę, a przechył za wcześnie podążał za ruchem tła. W nagraniach scope-axis przechył i widoczna skala obudowy miały osobne, późniejsze maksima. Przywrócono ruch w głąb i przechył z bazy oraz zachowano część szybkiej reakcji przodu. [Trzy filmy, dwa logi, pomiary, kod i procedura](17_PROWADZENIE_PIP.md) obejmują nowy ciągły zapis zmian myszy w grze, pracy sprężyn, modelu i okularu.
+
+[OGSR-a94ebb1e-373.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50048964390/artifacts/17115472156) · [Actions #373](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50048964390) · `a94ebb1ec441deb05133a45c14203663b5648f51`. Oba zadania x64 zakończyły się powodzeniem. Przeszło 92/92 testów i 3/3 kompilacje shaderów zarówno z repozytorium, jak i z ZIP-u. Archiwum pobrano i sprawdzono. Od #368 różni się tylko EXE. W sprawdzonej instalacji różniło się sześć plików. Ruch szkła oraz sterowanie w uruchomionej grze pozostają niepotwierdzone.
+
 ## 17 grudnia 2026 · #368 pęd dłoni po zatrzymaniu widoku
 
 Przyspieszanie i hamowanie w ADS PiP zmieniają położenie środka chwytu oraz przechył. Pozostawiono dotychczasowe wyprzedzenie przodu. [Próba A/B z przebiegiem w czasie](16_PED_PO_ZATRZYMANIU.md) wykazała przejście tylnego punktu przez środek i wygaszenie ruchu. To wynik obliczeń na testowej geometrii. Do potwierdzenia pozostają środek rzeczywistego szkła, powrót modelu w grze i odczucie gracza. Silnik automatycznie zapisuje do trzech krótkich prób hamowania.
