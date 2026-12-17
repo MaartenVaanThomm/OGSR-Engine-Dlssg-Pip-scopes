@@ -396,6 +396,11 @@ void CRender::Render()
     }
 
     const light_Package& LP_normal = Lights.package;
+    if (m_bRenderingPipScope)
+    {
+        extern void PipGhostLights(const light_Package* LP); // r2_R_calculate.cpp: lights of the lens ghosts
+        PipGhostLights(&LP_normal);
+    }
 
     if (!m_bRenderingPipScope)
     {

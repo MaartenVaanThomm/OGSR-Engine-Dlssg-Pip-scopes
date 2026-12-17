@@ -82,6 +82,14 @@ void InitSettings()
     shader_exports.set_custom_params("s3ds_pip_optics", {});
     shader_exports.set_custom_params("s3ds_pip_edge", {});
     shader_exports.set_custom_params("s3ds_pip_glass", {});
+    for (int i = 0; i < 4; ++i) // lens ghost lights (r2_R_calculate.cpp PipGhostLights)
+    {
+        string32 k;
+        xr_sprintf(k, "s3ds_ghost_p%d", i);
+        shader_exports.set_custom_params(k, {});
+        xr_sprintf(k, "s3ds_ghost_c%d", i);
+        shader_exports.set_custom_params(k, {});
+    }
     //
 
     if (pSettings->section_exist("shader_params_export"))
