@@ -122,7 +122,12 @@ float ps_r_3dss_pip_exit_pupil{0.f}; // lens exit pupil size (3dss_gamma.h), 0 =
 int ps_r_3dss_pip_reticle_fit{1}; // 1 = reticle and field stop span the glass enlarged by lens_scale, 0 = weapon key 3d_reticle_size
 float ps_r_3dss_pip_eye_relief_fit{0.f}; // > 0 = exit pupil at this multiple of the real eye-to-glass distance (3dss_gamma.h), 0 = off
 float ps_r_3dss_pip_edge_width{0.3f}; // PiP glass edge ring (3dss_gamma.h): width as a fraction of the glass radius, 0 = off
-float ps_r_3dss_pip_edge_strength{1.f}; // PiP glass edge ring: bending, compression and rim reflection strength
+float ps_r_3dss_pip_edge_strength{1.f}; // PiP glass edge ring: bending, compression and dispersion strength
+float ps_r_3dss_pip_pincushion{0.05f}; // PiP glass: pincushion distortion (sampled radius r * (1 - k r^2))
+float ps_r_3dss_pip_ca{0.006f}; // PiP glass: chromatic aberration on the outer 20% of the glass (glass radii)
+float ps_r_3dss_pip_transmission{0.9f}; // PiP glass: light transmitted through the scope
+float ps_r_3dss_pip_ghost{1.f}; // PiP glass: ghost reflections of bright light (spot and rim arc in the colour of the light)
+int ps_r_3dss_pip_center{1}; // aiming a 3D scope: the engine centres the glass on the eye (player_hud.cpp)
 
 u32 ps_r_sunshafts_mode = SS_SS_OGSE;
 constexpr xr_token sunshafts_mode_token[]{{"st_opt_off", SS_OFF},
@@ -1027,6 +1032,11 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r_3dss_pip_eye_relief_fit", &ps_r_3dss_pip_eye_relief_fit, 0.f, 2.f);
     CMD4(CCC_Float, "r_3dss_pip_edge_width", &ps_r_3dss_pip_edge_width, 0.f, 0.6f);
     CMD4(CCC_Float, "r_3dss_pip_edge_strength", &ps_r_3dss_pip_edge_strength, 0.f, 2.f);
+    CMD4(CCC_Float, "r_3dss_pip_pincushion", &ps_r_3dss_pip_pincushion, 0.f, 0.3f);
+    CMD4(CCC_Float, "r_3dss_pip_ca", &ps_r_3dss_pip_ca, 0.f, 0.05f);
+    CMD4(CCC_Float, "r_3dss_pip_transmission", &ps_r_3dss_pip_transmission, 0.5f, 1.f);
+    CMD4(CCC_Float, "r_3dss_pip_ghost", &ps_r_3dss_pip_ghost, 0.f, 2.f);
+    CMD4(CCC_Integer, "r_3dss_pip_center", &ps_r_3dss_pip_center, 0, 1);
 
     CMD4(CCC_Integer, "r__no_scale_on_fade", &ps_no_scale_on_fade, 0, 1); // Alundaio
 

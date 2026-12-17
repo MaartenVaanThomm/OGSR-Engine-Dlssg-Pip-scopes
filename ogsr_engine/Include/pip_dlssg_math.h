@@ -1709,4 +1709,26 @@ inline bool PipBoundMayBeVisible(const PipOmniFaceBound& b, const PipFrustumPlan
     }
     return true;
 }
+
+// r_3dss_pip_center (player_hud.cpp): correction that puts the aimed scope's glass on the eye. In the
+// HUD camera frame (eye at the origin, looking along +z) the glass centre p and its unit normal n
+// (toward the eye) give the rotation vector rot (axis * angle, about p, right-handed) that turns n onto
+// (0,0,-1), clamped to maxAngle (rad), and the shift that moves p onto the view axis, clamped to
+// maxShift. Returns the unclamped tilt (rad).
+inline float PipCenterTarget(const float p[3], const float n[3], float maxAngle, float maxShift, float rot[3], float shift[3])
+{
+    const float ax = -n[1], ay = n[0]; // n x (0,0,-1)
+    const float s = std::sqrt(ax * ax + ay * ay);
+    const float tilt = std::atan2(s, -n[2]);
+    const float angle = std::min(tilt, maxAngle);
+    rot[0] = s > 1e-6f ? ax * angle / s : 0.f;
+    rot[1] = s > 1e-6f ? ay * angle / s : 0.f;
+    rot[2] = 0.f;
+    const float len = std::sqrt(p[0] * p[0] + p[1] * p[1]);
+    const float k = len > maxShift ? maxShift / len : 1.f;
+    shift[0] = -p[0] * k;
+    shift[1] = -p[1] * k;
+    shift[2] = 0.f;
+    return tilt;
+}
 } // namespace pipdlssg

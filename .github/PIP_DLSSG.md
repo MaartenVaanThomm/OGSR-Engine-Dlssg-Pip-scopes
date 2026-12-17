@@ -87,8 +87,13 @@ The lens is the 3DSS for GAMMA lens (`shaders/r3/3dss_gamma.h`): the exit pupil 
 | `r_3dss_pip_exit_pupil` | 0 | Exit pupil size (0 = weapon key `3d_exit_pupil`) |
 | `r_3dss_pip_reticle_fit` | 1 | 1 = reticle and field stop span the glass enlarged by `lens_scale`; 0 = weapon key `3d_reticle_size` |
 | `r_3dss_pip_eye_relief_fit` | 0 | 0 to 2. Above 0 the exit pupil sits at this multiple of the real eye-to-glass distance (1 = the whole glass is clear with the eye on the scope's axis); overrides `r_3dss_pip_eye_relief` and `3d_eye_relief`. 0 = off |
-| `r_3dss_pip_edge_width` | 0.3 | 0 to 0.6. Glass edge ring with PiP, as a fraction of the glass radius: its zones bend the light, then compress the picture toward the rim, with colour dispersion and bright light reflected on the rim. 0 = off (GAMMA's chromatic aberration instead) |
-| `r_3dss_pip_edge_strength` | 1 | 0 to 2. Strength of the ring's bending, compression, dispersion and rim reflection |
+| `r_3dss_pip_edge_width` | 0.3 | 0 to 0.6. Glass edge ring with PiP, as a fraction of the glass radius: its zones bend the light, then compress the picture toward the rim, with colour dispersion. 0 = off |
+| `r_3dss_pip_edge_strength` | 1 | 0 to 2. Strength of the ring's bending, compression and dispersion |
+| `r_3dss_pip_pincushion` | 0.05 | 0 to 0.3. Pincushion distortion of the whole glass with PiP (sampled radius `r * (1 - k r^2)`), together with the edge ring |
+| `r_3dss_pip_ca` | 0.006 | 0 to 0.05. Chromatic aberration with PiP on the outer 20% of the glass (colour split in glass radii, red outward) |
+| `r_3dss_pip_transmission` | 0.9 | 0.5 to 1. Light the scope lets through with PiP |
+| `r_3dss_pip_ghost` | 1 | 0 to 2. Ghost reflections inside the scope with PiP: a bright light in the picture gives a soft spot mirrored through the centre and a thin arc inside the rim on the opposite side, both in the colour of that light; both move against the light. 0 = off |
+| `r_3dss_pip_center` | 1 | 0 or 1. While a 3D scope is aimed, the engine turns and shifts the hands so that the glass axis passes through the eye (measured from the glass when the aimed weapon is still, kept per weapon and scope, at most 8 deg and 3 cm; needs `r_3dss_pip` and `r_3dss_pip_opt_lens_bounds` to measure). The log prints `[3DSS] scope centring` once per weapon |
 
 ### Per-weapon settings
 
@@ -96,7 +101,7 @@ The lens is the 3DSS for GAMMA lens (`shaders/r3/3dss_gamma.h`): the exit pupil 
 
 ### Shader options
 
-`shaders/r3/3dss_gamma.h` holds the lens constants: the static environment reflection `REFLECTIONS_FACTOR` (0 = off), the specular, and the glass edge ring (`pip_edge_gain`, the slope gain of its 12 zones; `PIP_EDGE_DISPERSION`, `PIP_EDGE_REFLECT`). With PiP the picture is the PiP view as rendered: the lens adds no digital zoom or image parallax (`3d_zoom_factor` only applies without PiP).
+`shaders/r3/3dss_gamma.h` holds the lens constants: the static environment reflection `REFLECTIONS_FACTOR` (0 = off), the specular, the glass edge ring (`pip_edge_gain`, the slope gain of its 12 zones; `PIP_EDGE_DISPERSION`) and the ghost reflections (`PIP_GHOST_*`). `SCOPE_PRECISION_MODE` 2 takes the glass normal from the plane of the glass. With PiP the picture is the PiP view as rendered: the lens adds no digital zoom or image parallax (`3d_zoom_factor` only applies without PiP).
 
 Custom reticle shaders that sample the PiP target (s_prev_frame) must route every such sample through pip_prev_sample() / pip_prev_sample0() from shaders/r3/pip_lens_clamp.h (declare smp_rtlinear with shader:dx10sampler in the .s file): on tight frames the pixels outside the rendered rect are stale, and only the helpers keep them clamped to the nearest rendered pixel with a clamp-addressed sampler. Without the helpers a custom shader relies on the wider CPU bounds alone.
 

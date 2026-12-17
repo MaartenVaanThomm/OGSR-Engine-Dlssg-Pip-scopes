@@ -87,6 +87,12 @@ class cl_custom_export final : public R_constant_setup
             cmd_list.set_c(C, Fvector4{ps_r_3dss_pip_edge_width, ps_r_3dss_pip_edge_strength, 0.f, 0.f});
             return;
         }
+        if (is_s3ds_pip_glass)
+        {
+            // lens of the 3D scopes (3dss_gamma.h): pincushion, chromatic aberration, transmission, ghosts
+            cmd_list.set_c(C, Fvector4{ps_r_3dss_pip_pincushion, ps_r_3dss_pip_ca, ps_r_3dss_pip_transmission, ps_r_3dss_pip_ghost});
+            return;
+        }
         cmd_list.set_c(C, shader_exports.get_custom_params(key));
     }
 
@@ -94,6 +100,7 @@ class cl_custom_export final : public R_constant_setup
     bool is_s3ds_pip_params{};
     bool is_s3ds_pip_optics{};
     bool is_s3ds_pip_edge{};
+    bool is_s3ds_pip_glass{};
 
 public:
     cl_custom_export(const shared_str& v)
@@ -101,6 +108,7 @@ public:
         , is_s3ds_pip_params(xr_strcmp(v.c_str(), "s3ds_pip_params") == 0)
         , is_s3ds_pip_optics(xr_strcmp(v.c_str(), "s3ds_pip_optics") == 0)
         , is_s3ds_pip_edge(xr_strcmp(v.c_str(), "s3ds_pip_edge") == 0)
+        , is_s3ds_pip_glass(xr_strcmp(v.c_str(), "s3ds_pip_glass") == 0)
     {}
 };
 

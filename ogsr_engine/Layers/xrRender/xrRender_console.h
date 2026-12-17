@@ -59,6 +59,11 @@ extern int ps_r_3dss_pip_reticle_fit; // reticle and field stop fitted to the le
 extern float ps_r_3dss_pip_eye_relief_fit; // exit pupil relative to the real eye-to-glass distance, 0 = off
 extern float ps_r_3dss_pip_edge_width; // PiP glass edge ring width (fraction of the glass radius), 0 = off
 extern float ps_r_3dss_pip_edge_strength; // PiP glass edge ring strength
+extern float ps_r_3dss_pip_pincushion; // PiP glass pincushion distortion
+extern float ps_r_3dss_pip_ca; // PiP glass chromatic aberration (outer 20%)
+extern float ps_r_3dss_pip_transmission; // PiP glass light transmission
+extern float ps_r_3dss_pip_ghost; // PiP glass ghost reflections
+extern int ps_r_3dss_pip_center; // centre the aimed 3D scope's glass on the eye
 
 enum : u32
 {

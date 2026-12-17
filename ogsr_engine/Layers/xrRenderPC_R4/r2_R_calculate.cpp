@@ -591,9 +591,11 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
     // Non-finite values pad (fail safe, like the Specter type). The lens shader (3dss_gamma.h)
     // spreads the chroma in screen UV (zoom term from the main-view FOV, Device.fFOV here) and
     // scales it by resScale into the RT, so the spread is the screen-space pad (PipLensTight
-    // expands it in RT again). With the glass edge ring on, the ring samples up to
-    // kPipEdgeReach * width * strength glass radii past the edge (pip_edge_disp at the rim, 0.721,
-    // times 1 + PIP_EDGE_DISPERSION / 2 = 1.15, rounded up), the radius being half the disc extent.
+    // expands it in RT again). The PiP glass samples up to kPipEdgeReach * width * strength
+    // glass radii past the edge for the edge ring (pip_edge_disp at the rim, 0.721, times
+    // 1 + PIP_EDGE_DISPERSION / 2 = 1.15, rounded up) plus r_3dss_pip_ca for the chromatic
+    // aberration, the radius being half the disc extent (the pincushion and the ghosts sample
+    // inside the glass).
     const Fvector4& p3 = shader_exports.get_custom_params("s3ds_param_3");
     const Fvector4& p4 = shader_exports.get_custom_params("s3ds_param_4");
     constexpr int kChromatismBit = 1 << 4;
@@ -601,7 +603,7 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
     const float chromaP = std::isfinite(p3.w) ? p3.w : 1.f;
     const float chromaUv = chromaOn ? PipLensChromaPadRt(chromaP, Device.fFOV) : 0.f;
     constexpr float kPipEdgeReach = 0.9f;
-    const float edgeUv = kPipEdgeReach * ps_r_3dss_pip_edge_width * ps_r_3dss_pip_edge_strength * 0.5f *
+    const float edgeUv = (kPipEdgeReach * ps_r_3dss_pip_edge_width * ps_r_3dss_pip_edge_strength + ps_r_3dss_pip_ca) * 0.5f *
         _max(in.projU1 - in.projU0, in.projV1 - in.projV0);
     in.padUv = kPipLensPadUv + _min(shift, kPipLensMaxShiftUv) + chromaUv + edgeUv;
     // s3ds_param_3.y is the lens shader's RETICLE_TYPE: only RT_SPECTER shifts the sample in x.

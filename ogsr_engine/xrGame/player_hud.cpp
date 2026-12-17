@@ -9,6 +9,7 @@
 #include "weapon.h"
 #include "../Include/pip_dlssg_math.h" // PipHudMotionExceeds (r_3dss_pip_opt_lens_bounds)
 #include "ImmersionMotion.h"
+#include "../Layers/xrRender/PipEyecup.h" // PipLensPrevDiscs: glass of the previous frame (r_3dss_pip_center)
 
 player_hud* g_player_hud{};
 
@@ -994,6 +995,122 @@ u32 player_hud::motion_length(const motion_params& P, const motion_descr& M, con
     return 0;
 }
 
+// r_3dss_pip_center: while a 3D scope is aimed the hands are turned and shifted so that the optical axis of
+// the glass passes through the eye. The correction is measured from the previous frame's glass disc while the
+// aimed weapon is still, kept per weapon and scope, and applied in the HUD camera frame scaled by the aim
+// factor, so the weapon motion stays on top of it.
+namespace
+{
+struct SPipCenter
+{
+    Fvector rot{}, shift{}, pivot{}; // target: rotation vector (axis * angle) about pivot, then shift (HUD camera frame)
+    Fvector rot_s{}, shift_s{}; // applied (smoothed toward the target)
+    bool valid{};
+};
+xr_map<shared_str, SPipCenter> g_pip_center;
+Fmatrix g_pip_center_hist[4]; // final hands transforms of the last frames
+u32 g_pip_center_hist_frame[4]{u32(-1), u32(-1), u32(-1), u32(-1)};
+Fvector g_pip_center_last_p{}, g_pip_center_last_n{};
+u32 g_pip_center_still{};
+constexpr float kPipCenterMaxAngle = deg2rad(8.f);
+constexpr float kPipCenterMaxShift = 0.03f; // m
+constexpr u32 kPipCenterStillFrames = 8;
+} // namespace
+
+// Correction of the hands transform hud_m (HUD world) for weapon wpn, aim factor f; measure: outer pass.
+static void PipCenterScope(CWeapon* wpn, const Fmatrix& cam, Fmatrix& hud_m, Fmatrix* hud_m2, bool measure)
+{
+    extern int ps_r_3dss_pip_center;
+    extern bool Is3dssZoomed;
+    if (!ps_r_3dss_pip_center || !wpn || !wpn->IsScopeAttached() || !wpn->Is3dssEnabled())
+        return;
+    string256 key_s;
+    xr_sprintf(key_s, "%s|%s", wpn->cNameSect().c_str(), wpn->GetScopeName().size() ? wpn->GetScopeName().c_str() : "");
+    SPipCenter& e = g_pip_center[shared_str(key_s)];
+    const float f = clampr(wpn->GetZRotatingFactor(), 0.f, 1.f);
+
+    Fmatrix inv_cam;
+    inv_cam.invert(cam);
+    SPipLensDisc discs[kPipMaxLensDiscs]{};
+    PipLensFrameStatus st{};
+    const u32 n_discs = (measure && Is3dssZoomed && f > 0.999f) ? PipLensPrevDiscs(discs, st) : 0;
+    const Fmatrix* prev = nullptr;
+    for (u32 i = 0; n_discs && st == PipLensFrameStatus::Ready && i < 4; ++i)
+        if (g_pip_center_hist_frame[i] == discs[0].frame)
+            prev = &g_pip_center_hist[i];
+    if (prev)
+    {
+        // the glass nearest to the eye, moved from the previous final pose to this frame's uncorrected one
+        u32 best = 0;
+        for (u32 i = 1; i < n_discs; ++i)
+            if (discs[i].center.square_magnitude() < discs[best].center.square_magnitude())
+                best = i;
+        Fmatrix inv_prev, rel, rel_cam;
+        inv_prev.invert(*prev);
+        rel.mul_43(hud_m, inv_prev);
+        rel_cam.mul_43(inv_cam, rel);
+        Fvector p, nrm, nn;
+        nrm.crossproduct(discs[best].axisU, discs[best].axisV);
+        rel_cam.transform_tiny(p, discs[best].center);
+        rel_cam.transform_dir(nn, nrm);
+        nn.normalize_safe();
+        if (nn.dotproduct(p) > 0.f)
+            nn.invert(); // toward the eye (camera origin)
+
+        const bool still = Actor() && !Actor()->AnyMove() && p.similar(g_pip_center_last_p, 5e-4f) && nn.dotproduct(g_pip_center_last_n) > 0.9999995f;
+        g_pip_center_still = still ? g_pip_center_still + 1 : 0;
+        g_pip_center_last_p = p;
+        g_pip_center_last_n = nn;
+        if (g_pip_center_still >= kPipCenterStillFrames)
+        {
+            const float tilt = pipdlssg::PipCenterTarget(&p.x, &nn.x, kPipCenterMaxAngle, kPipCenterMaxShift, &e.rot.x, &e.shift.x);
+            if (!e.valid)
+                Msg("* [3DSS] scope centring [%s]: axis tilt %.2f deg, glass off axis %.1f x %.1f mm%s", key_s, rad2deg(tilt), p.x * 1000.f, p.y * 1000.f,
+                    (tilt > kPipCenterMaxAngle || _sqrt(p.x * p.x + p.y * p.y) > kPipCenterMaxShift) ? " (clamped)" : "");
+            e.pivot = p;
+            e.valid = true;
+        }
+    }
+    else if (measure)
+        g_pip_center_still = 0;
+
+    if (!e.valid)
+        return;
+    if (measure)
+    {
+        const float k = 1.f - expf(-Device.fTimeDelta / 0.12f);
+        e.rot_s.lerp(e.rot_s, e.rot, k);
+        e.shift_s.lerp(e.shift_s, e.shift, k);
+    }
+    if (f <= 0.f)
+        return;
+
+    // camera frame: x' = R (x - pivot) + pivot + shift, R = f * rot_s, shift = f * shift_s
+    Fmatrix C;
+    const float angle = e.rot_s.magnitude() * f;
+    if (angle > 1e-7f)
+    {
+        Fvector axis = e.rot_s;
+        axis.div(e.rot_s.magnitude());
+        C.rotation(axis, angle);
+    }
+    else
+        C.identity();
+    Fvector rp;
+    C.transform_dir(rp, e.pivot);
+    C.c.sub(e.pivot, rp).mad(e.shift_s, f);
+    Fmatrix W, W2, tmp;
+    W.mul_43(cam, C);
+    W2.mul_43(W, inv_cam);
+    tmp = hud_m;
+    hud_m.mul_43(W2, tmp);
+    if (hud_m2)
+    {
+        tmp = *hud_m2;
+        hud_m2->mul_43(W2, tmp);
+    }
+}
+
 void player_hud::update(const Fmatrix& cam_trans)
 {
     //Костыли для правильной работы системы коллизии худа. Это всё плохо и надо будет как-то переделать в будущем. Здесь два апдейта худа подряд делаются для того, чтобы менеджер
@@ -1297,12 +1414,23 @@ void player_hud::update(const Fmatrix& cam_trans)
         }
     }
 
+    // r_3dss_pip_center: the aimed 3D scope's glass on the eye (left hand follows when it holds no item)
+    if (m_attached_items[0])
+        PipCenterScope(smart_cast<CWeapon*>(m_attached_items[0]->m_parent_hud_item), cam_trans, m_transform, m_attached_items[1] ? nullptr : &m_transform_2,
+                       need_update_collision_local);
 
     if (m_attached_items[0])
         m_attached_items[0]->update(true);
 
     if (m_attached_items[1])
         m_attached_items[1]->update(true);
+
+    if (need_update_collision_local)
+    {
+        const u32 i = Device.dwFrame % 4;
+        g_pip_center_hist[i] = m_transform;
+        g_pip_center_hist_frame[i] = Device.dwFrame;
+    }
 
     if (script_anim_item_attached && script_anim_item_model)
         update_script_item();

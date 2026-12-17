@@ -6,11 +6,11 @@
     Ported from 3DSS for GAMMA (models_scope_reticle.ps of the GAMMA Romeo install, with its
     OWC changes), which is based on Shader 3D Scopes by LVutner and party_50:
     https://www.moddb.com/mods/stalker-anomaly/addons/shader-3d-scopes
-    PiP adaptation and the glass edge ring by Claude Opus 5.5 (Anthropic). With PiP the picture is
-    the PiP view as rendered (its magnification is the scope's); GAMMA's edge bending comes from
-    its picture mapping at GAMMA's HUD FOV and is too weak here, so the edge is a fixed ring
-    (r_3dss_pip_edge_width / r_3dss_pip_edge_strength): zones that bend the light, then compress
-    the picture toward the rim, with spectral dispersion and bright light reflected on the rim.
+    PiP adaptation and the PiP glass by Claude Opus 5.5 (Anthropic). With PiP the picture is the
+    PiP view as rendered (its magnification is the scope's), seen through: a pincushion
+    distortion, a fixed edge ring (zones that bend the light, then compress the picture toward the
+    rim), chromatic aberration on the outer part, the glass transmission, and the ghost reflections
+    of bright light (a spot and an arc on the rim, opposite the light, in its colour).
 
     Everything in the glass comes from the lens geometry seen from the eye (V_tangent):
     - the exit pupil shadow: a circle projected back by the eye relief, soft edge;
@@ -23,7 +23,7 @@
 #ifndef S3DS_GAMMA_H
 #define S3DS_GAMMA_H
 
-#define SCOPE_PRECISION_MODE 0 // GAMMA uses 1 (a 0.0039 skew made for its own meshes)
+#define SCOPE_PRECISION_MODE 2 // 2: the glass plane from the derivatives (0: vertex normal; GAMMA uses 1, a 0.0039 skew made for its own meshes)
 #define OWC_SCOPE_FOLLOW 1 // reticle and field stop at infinity on the scope's axis
 #define REFLECTIONS_FACTOR 0.0 // static environment reflection (s_reflection) on the glass; off (GAMMA: 0.3)
 #define SPECULAR_FACTOR 2.0
@@ -75,6 +75,8 @@ uniform float4 s3ds_pip_params;
 uniform float4 s3ds_pip_optics;
 // x: r_3dss_pip_edge_width (fraction of the glass radius, 0 = off), y: r_3dss_pip_edge_strength
 uniform float4 s3ds_pip_edge;
+// x: r_3dss_pip_pincushion, y: r_3dss_pip_ca, z: r_3dss_pip_transmission, w: r_3dss_pip_ghost
+uniform float4 s3ds_pip_glass;
 uniform float4 mark_number;
 uniform float4 mark_color;
 
@@ -312,15 +314,13 @@ float2 lg_pixels(float2 dtc, float2 a, float2 b, float det)
     return float2(b.y * dtc.x - b.x * dtc.y, -a.y * dtc.x + a.x * dtc.y) / det;
 }
 
-// ---- PiP glass edge ring -------------------------------------------------------------------
-// The ring is the outer r_3dss_pip_edge_width of the glass radius, in 12 zones. Each zone has a slope gain
+// ---- PiP glass ----------------------------------------------------------------------------
+// Edge ring: the outer r_3dss_pip_edge_width of the glass radius, in 12 zones. Each zone has a slope gain
 // g (knots below): the sampled radius grows by 1 + strength * g per unit of radius. The first zones bend the
 // light slightly outward (g < 0), the last ones compress the picture toward the rim (g > 0). The gain is
-// linear inside a zone, so the sampled radius is smooth (no step at the ring or between zones). Taps along
-// the radius spread the colours (dispersion) and cover the compressed footprint of the pixel.
+// linear inside a zone, so the sampled radius is smooth (no step at the ring or between zones).
 #define PIP_EDGE_TAPS 13
-#define PIP_EDGE_DISPERSION 0.3 // colour split, as a part of the radial shift
-#define PIP_EDGE_REFLECT 0.5 // bright light reflected on the rim (times r_3dss_pip_edge_strength)
+#define PIP_EDGE_DISPERSION 0.3 // colour split in the ring, as a part of its radial shift
 
 static const float pip_edge_gain[13] = {0.0, -0.04, -0.09, -0.12, -0.12, -0.08, 0.0, 0.25, 0.65, 1.2, 2.0, 3.0, 4.0};
 
@@ -339,43 +339,109 @@ float pip_edge_disp(float u)
     return d / 12.0;
 }
 
-// picture UV at glass radius rho_s along dir, from the pixel at glass radius rho (picture UV scope_tc)
-float2 pip_edge_uv(float2 scope_tc, float rho, float rho_s, float2 dir, float2 a, float2 b, float det, float uv_scale)
+// picture UV of the glass point dtc (lens UV) away from the pixel whose picture UV is scope_tc
+float2 pip_glass_uv(float2 scope_tc, float2 dtc, float2 a, float2 b, float det, float uv_scale)
 {
-    return scope_tc + lg_pixels(dir * ((rho_s - rho) * 0.5), a, b, det) * screen_res.zw * uv_scale;
+    return scope_tc + lg_pixels(dtc, a, b, det) * screen_res.zw * uv_scale;
 }
 
-float3 pip_edge_sample(float2 scope_tc, float rho, float2 dir, float disp, float fp, float u, float strength,
-    float2 a, float2 b, float det, float uv_scale)
+// The picture at glass radius rho_s along dir (the pixel sits at radius rho). spread > 0: spectral taps
+// along the radius over that width (GAMMA's chroma weights), for the ring dispersion, the chromatic
+// aberration and the footprint of a compressed pixel.
+float3 pip_glass_sample(float2 scope_tc, float rho, float2 dir, float rho_s, float spread, float2 a, float2 b, float det, float uv_scale)
 {
+    if (spread <= 0)
+        return pip_prev_sample0(pip_glass_uv(scope_tc, dir * ((rho_s - rho) * 0.5), a, b, det, uv_scale)).rgb;
+
     float3 color_sum = float3(0, 0, 0);
     float3 weight_sum = float3(0, 0, 0);
     [unroll] for (int i = 0; i < PIP_EDGE_TAPS; i++)
     {
         float step = i / (PIP_EDGE_TAPS - 1.0);
-        float rho_s = rho + disp * (1.0 + PIP_EDGE_DISPERSION * (step - 0.5)) + fp * (step - 0.5);
+        float r = rho_s + spread * (step - 0.5);
 
-        float3 weight = float3(step, 1.0 - abs(step + step - 1.0), 1.0 - step); // spectral weights (GAMMA chroma)
+        float3 weight = float3(step, 1.0 - abs(step + step - 1.0), 1.0 - step); // red outward, blue inward
         weight = lerp(float3(0.5, 0.5, 0.5), weight, 2.0);
 
-        float3 color = pip_prev_sample0(pip_edge_uv(scope_tc, rho, rho_s, dir, a, b, det, uv_scale)).rgb;
+        float3 color = pip_prev_sample0(pip_glass_uv(scope_tc, dir * ((r - rho) * 0.5), a, b, det, uv_scale)).rgb;
         color_sum += color * color * weight;
         weight_sum += weight;
     }
-    float3 back = sqrt(max(0.0001, color_sum / weight_sum));
+    return sqrt(max(0.0001, color_sum / weight_sum));
+}
 
-    // bright light reflected on the rim: the picture mirrored about the glass edge, added only where it is
-    // brighter, so dark and mid tones leave no visible ring
-    float f_r = PIP_EDGE_REFLECT * strength * pow(smoothstep(0.45, 1.0, u), 2);
-    if (f_r > 0.001)
+// Ghost reflections inside the scope (r_3dss_pip_ghost): bright light (a fire, an anomaly) is reflected
+// back from the glass as a soft spot, mirrored through the centre and 1.2x as far out, and as a thin arc
+// inside the rim on the side opposite the light, both in the colour of that light. They move against the
+// light when the scope pans. A light is a point clearly brighter than what is around it (a fire in the
+// dark, not an even bright sky).
+#define PIP_GHOST_SCALE 1.2 // spot distance from the centre / light distance
+#define PIP_GHOST_SOFT 0.035 // spot softness, lens UV
+#define PIP_GHOST_ARC_R 0.87 // arc radius, glass radii
+#define PIP_GHOST_ARC_W 0.025 // arc half-width, glass radii
+
+// the picture at a glass point: rgb, and its brightest channel in w
+float4 pip_ghost_tap(float2 scope_tc, float2 dtc, float2 a, float2 b, float det, float uv_scale)
+{
+    float3 c = pip_prev_sample0(pip_glass_uv(scope_tc, dtc, a, b, det, uv_scale)).rgb;
+    return float4(c, max(c.r, max(c.g, c.b)));
+}
+
+float3 pip_ghost(float2 scope_tc, float2 e_d, float rho, float2 dir, float strength, float2 a, float2 b, float det, float uv_scale)
+{
+    // spot: the light at -e_d / scale (soft), against its surroundings
+    float2 src = -e_d / PIP_GHOST_SCALE - e_d; // lens UV offset from this pixel
+    float4 c0 = pip_ghost_tap(scope_tc, src, a, b, det, uv_scale);
+    float bg = 0;
+    [unroll] for (int k = 0; k < 4; k++)
     {
-        float rho_r = min(2.0 - (rho + disp), 1.0);
-        float3 refl = float3(0, 0, 0);
-        [unroll] for (int k = -1; k <= 1; k++)
-            refl += pip_prev_sample0(pip_edge_uv(scope_tc, rho, rho_r + k * fp, dir, a, b, det, uv_scale)).rgb;
-        back += max(0, refl / 3.0 - back) * f_r;
+        float2 o = float2(k == 0 ? 1 : (k == 1 ? -1 : 0), k == 2 ? 1 : (k == 3 ? -1 : 0));
+        c0 += pip_ghost_tap(scope_tc, src + o * PIP_GHOST_SOFT, a, b, det, uv_scale);
+        bg += pip_ghost_tap(scope_tc, src + o * (PIP_GHOST_SOFT * 3.5), a, b, det, uv_scale).w;
     }
-    return back;
+    c0 /= 5.0;
+    bg /= 4.0;
+    float3 spot = c0.rgb * smoothstep(0.12, 0.4, c0.w - bg);
+
+    // arc: the light in a wedge opposite this rim point (4 distances x 5 angles), against the wedge's mean;
+    // its colour is the colour of the brightest light there
+    float3 arc = float3(0, 0, 0);
+    float band = exp(-pow((rho - PIP_GHOST_ARC_R) / PIP_GHOST_ARC_W, 2));
+    if (band > 0.01)
+    {
+        float4 m[20];
+        float mean = 0;
+        [unroll] for (int t = 0; t < 4; t++)
+        {
+            [unroll] for (int s = 0; s < 5; s++)
+            {
+                float ang = (s - 2) * 0.157; // +-18 deg
+                float2 d2 = float2(-dir.x * cos(ang) + dir.y * sin(ang), -dir.y * cos(ang) - dir.x * sin(ang));
+                m[t * 5 + s] = pip_ghost_tap(scope_tc, d2 * ((0.15 + 0.2 * t) * 0.5) - e_d, a, b, det, uv_scale);
+                mean += m[t * 5 + s].w;
+            }
+        }
+        mean /= 20.0;
+        float sum4 = 0, wsum = 0, frac = 0;
+        float3 col = float3(0, 0, 0);
+        [unroll] for (int k = 0; k < 20; k++)
+        {
+            float w = 1.0 - 0.3 * abs((k % 5) - 2); // 1, 0.7, 0.4 toward the wedge sides
+            float dev = max(0, m[k].w - mean);
+            float v = smoothstep(0.1, 0.35, dev) * m[k].w;
+            float v4 = w * v * v * v * v;
+            sum4 += v4;
+            col += m[k].rgb * v4;
+            wsum += w;
+            frac += dev > 0.1 ? 0.05 : 0.0;
+        }
+        if (sum4 > 1e-8)
+        {
+            col /= sum4; // colour of the light
+            arc = col / max(0.0001, max(col.r, max(col.g, col.b))) * sqrt(sqrt(sum4 / wsum)) * (1.0 - frac) * band;
+        }
+    }
+    return strength * (0.6 * spot + 1.2 * arc);
 }
 
 // ---- GAMMA (models_scope_reticle.ps) -------------------------------------------------
@@ -506,10 +572,17 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
     float RETICLE_PROJECT = 10;
     float SHADOW_WIDTH = 0.15;
 
-#if SCOPE_PRECISION_MODE
+    // the glass normal: the plane of the glass (mode 2, oriented like the vertex normal) or the vertex normal
+    float3 lens_n = I.v_N;
+#if SCOPE_PRECISION_MODE == 2
+    float3 geo_n = cross(ddx(I.v_P), ddy(I.v_P));
+    if (dot(geo_n, geo_n) > 1e-20)
+        lens_n = normalize(geo_n) * (dot(geo_n, I.v_N) < 0 ? -1.0 : 1.0);
+#endif
+#if SCOPE_PRECISION_MODE == 1
     float3x3 TBN = precision_skew_frame(I.v_T, I.v_B, I.v_N);
 #else
-    float3x3 TBN = cotangent_frame(I.v_N, I.v_P, lens_tc);
+    float3x3 TBN = cotangent_frame(lens_n, I.v_P, lens_tc);
 #endif
     float3 V_tangent = normalize(float3(dot(-I.v_P, TBN[0]), dot(-I.v_P, TBN[1]), dot(-I.v_P, TBN[2])));
 
@@ -552,7 +625,7 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
 
     // OWC: the reticle and its field stop at infinity on the scope's axis, same size
     bool owc_axis_ok;
-    float2 owc_axis = owc_axis_uv(I.v_P, I.v_T, I.v_B, I.v_N, owc_axis_ok);
+    float2 owc_axis = owc_axis_uv(I.v_P, I.v_T, I.v_B, lens_n, owc_axis_ok);
     float owc_follow = (OWC_SCOPE_FOLLOW && owc_axis_ok) ? saturate(m_hud_params.x) : 0;
     float2 owc_axis_px = owc_axis * screen_res.xy;
     float2 owc_lens_tc = owc_anchor(reticle_lens_tc, I.hpos.xy, owc_axis_px);
@@ -681,15 +754,20 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
     float pip_res_scale = (pip && s3ds_pip_params.z > 0.1) ? s3ds_pip_params.z : 1.0;
     scope_tc = (scope_tc - 0.5) * pip_res_scale + 0.5;
 
-    // PiP glass edge ring: radius e_rho (0 centre, 1 glass edge), zone position e_u (0..1 across the ring),
-    // the sampled radius shifted by e_disp (glass radii), e_fp: one pixel's radial footprint in the picture
+    // PiP glass: radius e_rho (0 centre, 1 glass edge), edge ring zone position e_u (0..1 across the ring).
+    // Sampled radius g_rho: pincushion (r_3dss_pip_pincushion) plus the ring shift e_disp. Colour spread
+    // g_spread: the ring dispersion and the chromatic aberration (r_3dss_pip_ca, outer 20% of the glass),
+    // plus the pixel footprint where there is a spread.
     float2 e_d = lens_tc - 0.5;
     float e_rho = length(e_d) * 2.0;
     float2 e_dir = e_d / max(length(e_d), 1e-5);
-    float e_w = pip ? s3ds_pip_edge.x : 0.0;
+    float e_w = s3ds_pip_edge.x;
     float e_u = e_w > 0.001 ? saturate((e_rho - (1.0 - e_w)) / e_w) : 0.0;
     float e_disp = pip_edge_disp(e_u) * e_w * s3ds_pip_edge.y;
-    float e_fp = fwidth(e_rho + e_disp);
+    float g_rho = e_rho * (1.0 - s3ds_pip_glass.x * e_rho * e_rho) + e_disp;
+    float g_fp = fwidth(g_rho);
+    float g_color = e_disp * PIP_EDGE_DISPERSION + 2.0 * s3ds_pip_glass.y * smoothstep(0.8, 0.95, e_rho);
+    float g_spread = g_color > 0.0001 ? g_color + g_fp : 0.0;
 
     if (RETICLE_TYPE == RT_SPECTER)
     {
@@ -714,12 +792,12 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
     else
     {
         bool blur = SETTING(SETTINGS, ST_NVG_BLUR) || m_hud_params.x == 0;
-        if (e_w > 0.001 && !blur && abs(tc_det) > 1e-14)
+        if (pip && !blur && abs(tc_det) > 1e-14)
         {
-            if (e_u > 0)
-                back = pip_edge_sample(scope_tc, e_rho, e_dir, e_disp, e_fp, e_u, s3ds_pip_edge.y, tc_a, tc_b, tc_det, pip_res_scale);
-            else
-                back = pip_prev_sample(scope_tc).rgb;
+            back = pip_glass_sample(scope_tc, e_rho, e_dir, g_rho, g_spread, tc_a, tc_b, tc_det, pip_res_scale);
+            back *= pow(saturate(s3ds_pip_glass.z), 1.0 / 2.2); // transmission (light), on the gamma-encoded picture
+            if (s3ds_pip_glass.w > 0)
+                back += pip_ghost(scope_tc, e_d, e_rho, e_dir, s3ds_pip_glass.w, tc_a, tc_b, tc_det, pip_res_scale);
         }
         else
             back = back_image_sample(lens_tc, scope_tc, ogse_c_screen.x, CHROMA_POWER, blur, SETTING(SETTINGS, ST_CHROMATISM), pip_res_scale);
