@@ -1,5 +1,11 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 17 grudnia 2026 · #368 pęd dłoni po zatrzymaniu widoku
+
+Przyspieszanie i hamowanie w ADS PiP zmieniają położenie środka chwytu oraz przechył. Pozostawiono dotychczasowe wyprzedzenie przodu. [Próba A/B z przebiegiem w czasie](16_PED_PO_ZATRZYMANIU.md) wykazała przejście tylnego punktu przez środek i wygaszenie ruchu. To wynik obliczeń na testowej geometrii. Do potwierdzenia pozostają środek rzeczywistego szkła, powrót modelu w grze i odczucie gracza. Silnik automatycznie zapisuje do trzech krótkich prób hamowania.
+
+[OGSR-4f69a842-368.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50035821639/artifacts/17107803532) · [Actions #368](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50035821639) · `4f69a84233f9b5759e4f1a4227faf97006d5c10b`. Oba zadania x64 zakończyły się powodzeniem. Przeszło 88/88 testów i 3/3 kompilacje shaderów zarówno z repozytorium, jak i z ZIP-u. Archiwum pobrano i sprawdzono. W porównaniu z #366 zmienił się tylko EXE. W sprawdzonej instalacji różniło się sześć plików.
+
 ## 17 grudnia 2026 · #366 poprawka paczki po awarii #362
 
 W #362 zabrakło nagłówka zgodnego z shaderem PSO. Dwie próby ładowania zakończyły się X3004 na `pip_eyecup_p`. W #366 dołączono obie zależności nagłówkowe i `3dss.s`. Treść kodu silnika i ruch ADS pozostały bez zmian. [Przyczyna, zakres poprawki i sposób przywrócenia](15_PACZKA_PIP.md).

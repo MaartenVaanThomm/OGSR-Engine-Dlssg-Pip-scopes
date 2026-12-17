@@ -380,3 +380,7 @@ Ta wersja zastępuje opisany wyżej układ WorldArms i armView z #360. W UpdateW
 SolvePipHands odczytuje punkty po animacji, przed przyczepieniem przedmiotu. Wspólny ruch podpór przesuwa model, ich różnica zmienia orientację. Zachować rozstaw nadgarstków oraz tę samą zmianę macierzy w znaczniku ruchu. Przy natywnym chodzie pominąć dodatkowy cykl kroku. Spoczynek pozostaje aktywny. Zachować pomijanie tej ścieżki przy przejęciu rąk przez skrypt i przy biodrze.
 
 [Podparcie dłoni i próba porównawcza](migracja/14_PODPARCIE_DLONI.md) opisują przełącznik `g_pip_romeo_support`, warunki zapisu `[romeo_lens]` oraz rozróżnienie między zachowaniem Monolith a dodatkiem OGSR.
+
+### 17 grudnia 2026 · Pęd chwytu po zatrzymaniu #368
+
+W gałęzi PiP Romeo `Rig::Step` prowadzi dodatkowo `Carry` dla translacji środka chwytu i przechyłu. Wejście stanowią prędkości FirstEye w tej samej klatce co dotychczasowe wyprzedzenie. Zachować równoległe obliczenia oraz zasadę jednego kroku na klatkę. Przy braku ruchu widoku stan ma swobodnie wygasać. Nie zerować go przy każdym zatrzymaniu. Wyłączenie `g_pip_romeo_momentum` zeruje wyłącznie ten wkład. Progi i limit rejestracji `[romeo_stop]` służą wyłącznie pomiarowi. Numer klatki przekazywany przez `g_romeo_stop_frame` wybiera także próbkę `[romeo_lens]` w rendererze. [Opis obliczeń i sposobu weryfikacji](migracja/16_PED_PO_ZATRZYMANIU.md).

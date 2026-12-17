@@ -134,3 +134,7 @@ W #359 dziennik potwierdza, że wychylenie modelu dociera do macierzy przedmiotu
 ## 17 grudnia 2026 · A03 po dzienniku #360
 
 W 1926 z 1937 wspólnych próbek pełnego ADS długość przesunięcia z barków przekroczyła 6,95 mm przy limicie 7 mm. To mocny dowód na nasycenie tego składnika. Brak danych o środku okularu ogranicza wniosek o ruchu w obrazie. Nadal obowiązuje porównanie 230 → 255 → 290 Romeo. W tej iteracji nie dodano nowych obserwacji JPG. [Próba na przebiegu ruchu z #360](14_PODPARCIE_DLONI.md) izoluje wpływ obrotu przy nieruchomych barkach, a nowy pomiar środka szkła ma sprawdzić wynik w grze.
+
+## 17 grudnia 2026 · A03 po zatrzymaniu widoku
+
+Relacja gracza dotyczy głównie braku widocznego hamowania przy gwałtownym ustaniu ruchu myszy. Log #366 nie zawiera pomiaru środka szkła. Identyfikacja kompilacji jest istotna, bo drugi dziennik z tej serii dotyczy wersji 3.367, która nie przyjmuje poleceń Romeo. [Kontrolowany test #368](16_PED_PO_ZATRZYMANIU.md) wykazał przejście tylnego punktu przez środek po zatrzymaniu przy zachowaniu tego samego wyprzedzenia. Pozostaje porównać chwilę maksimum i powrót w obrazie. Wzorzec 230 → 255 → 290 dokumentuje rozdzielenie ruchów obudowy i tła. Nie znamy dokładnego przebiegu ruchu myszy w tym ujęciu.
