@@ -10,8 +10,8 @@
     PiP view as rendered (its magnification is the scope's), seen through: a pincushion
     distortion, a fixed edge ring (zones that bend the light, then compress the picture toward the
     rim), chromatic aberration on the outer part, the glass transmission, and the ghost reflections
-    of the light sources (a spot, and a reflection on the edge that the edge ring squeezes into an arc,
-    opposite the light, in its colour).
+    of the light sources (sharp copies of the light opposite it, one wrapped by the edge ring into an arc).
+    The glass effects end where the shadow starts.
 
     Everything in the glass comes from the lens geometry seen from the eye (V_tangent):
     - the exit pupil shadow: a circle projected back by the eye relief, soft edge;
@@ -316,16 +316,19 @@ float2 lg_pixels(float2 dtc, float2 a, float2 b, float det)
 }
 
 // ---- PiP glass ----------------------------------------------------------------------------
-// Edge ring: the outer r_3dss_pip_edge_width of the glass radius, in 12 zones. Each zone has a slope gain
+// The glass is seen up to its aperture: where the first shadow (the field stop, the exit pupil shadow) starts.
+// Radii below are in aperture radii, so the zones never lie under the shadow gradient.
+// Edge ring: the outer r_3dss_pip_edge_width of the aperture radius, in 12 zones. Each zone has a slope gain
 // g (knots below): the sampled radius grows by 1 + strength * g per unit of radius. The first zones bend the
-// light slightly outward (g < 0), the last ones compress the picture toward the rim (g > 0). The gain is
-// linear inside a zone, so the sampled radius is smooth (no step at the ring or between zones).
+// light slightly outward (g < 0), the next ones compress the picture more and more, so it is crushed and
+// wrapped around the glass right where the shadow starts. The gain is linear inside a zone, so the sampled
+// radius is smooth (no step at the ring or between zones).
 #define PIP_EDGE_TAPS 13
 #define PIP_EDGE_DISPERSION 0.3 // colour split in the ring, as a part of its radial shift
 
-static const float pip_edge_gain[13] = {0.0, -0.04, -0.09, -0.12, -0.12, -0.08, 0.0, 0.25, 0.65, 1.2, 2.0, 3.0, 4.0};
+static const float pip_edge_gain[13] = {0.0, -0.04, -0.09, -0.12, -0.12, -0.08, 0.0, 0.3, 0.8, 1.6, 3.0, 5.5, 9.0};
 
-// shift of the sampled radius at zone position u (0..1), in ring widths (0.721 at the rim)
+// shift of the sampled radius at zone position u (0..1), in ring widths (1.271 at the aperture edge)
 float pip_edge_disp(float u)
 {
     float x = saturate(u) * 12.0;
@@ -346,13 +349,13 @@ float2 pip_glass_uv(float2 scope_tc, float2 dtc, float2 a, float2 b, float det, 
     return scope_tc + lg_pixels(dtc, a, b, det) * screen_res.zw * uv_scale;
 }
 
-// The picture at glass radius rho_s along dir (the pixel sits at radius rho). spread > 0: spectral taps
-// along the radius over that width (GAMMA's chroma weights), for the ring dispersion, the chromatic
-// aberration and the footprint of a compressed pixel.
-float3 pip_glass_sample(float2 scope_tc, float rho, float2 dir, float rho_s, float spread, float2 a, float2 b, float det, float uv_scale)
+// The picture at radius rho_s along dir (the pixel sits at radius rho; radii in aperture radii, ap: lens UV
+// per aperture radius). spread > 0: spectral taps along the radius over that width (GAMMA's chroma weights),
+// for the ring dispersion, the chromatic aberration and the footprint of a compressed pixel.
+float3 pip_glass_sample(float2 scope_tc, float rho, float2 dir, float rho_s, float spread, float ap, float2 a, float2 b, float det, float uv_scale)
 {
     if (spread <= 0)
-        return pip_prev_sample0(pip_glass_uv(scope_tc, dir * ((rho_s - rho) * 0.5), a, b, det, uv_scale)).rgb;
+        return pip_prev_sample0(pip_glass_uv(scope_tc, dir * ((rho_s - rho) * ap), a, b, det, uv_scale)).rgb;
 
     float3 color_sum = float3(0, 0, 0);
     float3 weight_sum = float3(0, 0, 0);
@@ -364,75 +367,95 @@ float3 pip_glass_sample(float2 scope_tc, float rho, float2 dir, float rho_s, flo
         float3 weight = float3(step, 1.0 - abs(step + step - 1.0), 1.0 - step); // red outward, blue inward
         weight = lerp(float3(0.5, 0.5, 0.5), weight, 2.0);
 
-        float3 color = pip_prev_sample0(pip_glass_uv(scope_tc, dir * ((r - rho) * 0.5), a, b, det, uv_scale)).rgb;
+        float3 color = pip_prev_sample0(pip_glass_uv(scope_tc, dir * ((r - rho) * ap), a, b, det, uv_scale)).rgb;
         color_sum += color * color * weight;
         weight_sum += weight;
     }
     return sqrt(max(0.0001, color_sum / weight_sum));
 }
 
+// Lens UV radius along the radius where a shadow's radial coordinate s reaches s0 (where the shadow starts),
+// linearised at this pixel: e_len its radius (lens UV), e_px screen pixels per lens UV along the radius.
+float pip_aperture(float s, float s0, float e_len, float2 e_px)
+{
+    float ds = dot(float2(ddx_fine(s), ddy_fine(s)), e_px);
+    return ds > 1e-5 ? e_len + (s0 - s) / ds : 0.5;
+}
+
 // Ghost reflections inside the scope (r_3dss_pip_ghost): the light sources in the PiP view (lamps, fires,
 // anomalies, the sun; the engine passes up to 4 with their place in the picture and their colour, see
-// PipGhostLights in r2_R_calculate.cpp) are reflected back inside the scope, on the line through the centre
-// opposite the light: a small spot 1.2x as far out as the light, and a larger reflection falling on the edge
-// of the glass. Both are seen through the glass like the picture (the pincushion and the edge ring, per
-// colour), so the edge ring squeezes the edge reflection into an arc along the rim. They are drawn from the
-// light's place, not sampled from the picture: the picture only tells whether the light is in sight
-// (bright where it is). A light under the centre of the reticle has no side, so its edge reflection fades.
-#define PIP_GHOST_SCALE 1.2 // spot distance from the centre / light distance
-#define PIP_GHOST_SPOT_R 0.09 // spot radius, glass radii
-#define PIP_GHOST_EDGE_D 1.1 // edge reflection distance from the centre, glass radii
-#define PIP_GHOST_EDGE_R 0.2 // edge reflection radius, glass radii
+// PipGhostLights in r2_R_calculate.cpp) are reflected back inside the scope as images of themselves, on the
+// line through the centre opposite the light: a mirrored copy PIP_GHOST_SCALE as large and as far out, and a
+// copy falling on the edge, stretched along it. A reflection is the light's own image, sharp: its brightest
+// parts (keyed to the light's peak) within PIP_GHOST_SRC_R of it, with a small colour split. Both are seen
+// through the glass like the picture (pincushion and edge ring, per colour), so the edge ring crushes the
+// edge copy into an arc wrapped on the last zone before the shadow, and they lie under the shadow. The
+// picture is not searched for lights: only the engine's lights are reflected, and only while in sight
+// (bright where they are). A light under the centre of the reticle has no side, so its edge copy fades.
+#define PIP_GHOST_SCALE 1.2 // mirrored copy: size and distance / the light's
+#define PIP_GHOST_SRC_R 0.12 // part of the picture around the light that is reflected, aperture radii
+#define PIP_GHOST_EDGE_D 1.06 // edge copy: distance from the centre before the edge ring, aperture radii
+#define PIP_GHOST_EDGE_KT 4.0 // edge copy: magnification along the edge
+#define PIP_GHOST_EDGE_KR 1.5 // edge copy: magnification across the edge
+#define PIP_GHOST_DISP 0.02 // colour split of the copies (red larger)
 
 uniform float4 s3ds_ghost_p0, s3ds_ghost_p1, s3ds_ghost_p2, s3ds_ghost_p3; // light: PiP image UV xy, weight z
-uniform float4 s3ds_ghost_c0, s3ds_ghost_c1, s3ds_ghost_c2, s3ds_ghost_c3; // light colour, max channel 1
 
-// The pixel at e_d (lens UV from the centre) shows the glass along dir at radius g_r (glass radii), the
-// colours spread over g_c (red outward), as pip_glass_sample. Returns the spot; edge: the edge reflection.
-float3 pip_ghost(float2 scope_tc, float2 e_d, float2 dir, float g_r, float g_c, float strength, float2 a, float2 b, float uv_scale, out float3 edge)
+// the light's own image at s (aperture radii from the centre; the light at eL, its peak brightness peak)
+float3 pip_ghost_src(float2 scope_tc, float2 e_d, float2 s, float2 eL, float peak, float ap, float2 a, float2 b, float det, float uv_scale)
+{
+    float3 c = pip_prev_sample0(pip_glass_uv(scope_tc, s * ap - e_d, a, b, det, uv_scale)).rgb;
+    float win = 1.0 - smoothstep(0.7, 1.0, length(s - eL) / PIP_GHOST_SRC_R);
+    float key = smoothstep(0.55 * peak, 0.9 * peak, max(c.r, max(c.g, c.b)));
+    return c * (win * key);
+}
+
+// The pixel at e_d (lens UV from the centre) shows the glass along dir at radius g_r (aperture radii, ap lens
+// UV each), the colours spread over g_c (red outward), as pip_glass_sample.
+float3 pip_ghost(float2 scope_tc, float2 e_d, float2 dir, float g_r, float g_c, float ap, float strength, float2 a, float2 b, float det, float uv_scale)
 {
     float4 lp[4] = {s3ds_ghost_p0, s3ds_ghost_p1, s3ds_ghost_p2, s3ds_ghost_p3};
-    float4 lc[4] = {s3ds_ghost_c0, s3ds_ghost_c1, s3ds_ghost_c2, s3ds_ghost_c3};
     float2 px_uv = screen_res.zw * uv_scale; // picture UV per screen pixel
     float3 gr = g_r + g_c * float3(0.5, 0.0, -0.5);
-    float3 spot = float3(0, 0, 0);
-    edge = float3(0, 0, 0);
+    float3 sum = float3(0, 0, 0);
     [unroll] for (int i = 0; i < 4; i++)
     {
         if (lp[i].z > 0)
         {
-            // the light on the glass (glass radii from the centre): its picture offset in pixels, to lens UV
+            // the light on the glass (aperture radii from the centre): its picture offset in pixels, to lens UV
             float2 px = (lp[i].xy - scope_tc) / px_uv;
-            float2 eL = 2.0 * (e_d + a * px.x + b * px.y);
+            float2 eL = (e_d + a * px.x + b * px.y) / ap;
             float rL = length(eL);
-            float in_glass = 1.0 - smoothstep(0.88, 1.0, rL);
 
             // in sight: the picture is bright where the light is (5 taps 3 pixels apart)
-            float m = 0;
+            float peak = 0;
             [unroll] for (int k = 0; k < 5; k++)
             {
                 float2 o = float2(k == 1 ? 3 : (k == 2 ? -3 : 0), k == 3 ? 3 : (k == 4 ? -3 : 0));
                 float3 c = pip_prev_sample0(lp[i].xy + o * px_uv).rgb;
-                m = max(m, max(c.r, max(c.g, c.b)));
+                peak = max(peak, max(c.r, max(c.g, c.b)));
             }
-            float w = lp[i].z * in_glass * smoothstep(0.3, 0.7, m);
-
-            float2 c1 = -PIP_GHOST_SCALE * eL;
-            float2 c2 = -eL / max(rL, 1e-5) * PIP_GHOST_EDGE_D;
-            float3 s1, s2;
-            [unroll] for (int k = 0; k < 3; k++)
+            float w = lp[i].z * (1.0 - smoothstep(0.9, 1.0, rL)) * smoothstep(0.35, 0.6, peak);
+            if (w > 0)
             {
-                float2 d1 = dir * gr[k] - c1;
-                float2 d2 = dir * gr[k] - c2;
-                s1[k] = exp(-dot(d1, d1) / (PIP_GHOST_SPOT_R * PIP_GHOST_SPOT_R));
-                s2[k] = exp(-dot(d2, d2) / (PIP_GHOST_EDGE_R * PIP_GHOST_EDGE_R));
+                float2 eLd = eL / max(rL, 1e-5); // toward the light
+                float2 t = float2(-eLd.y, eLd.x);
+                float edge_w = smoothstep(0.03, 0.15, rL);
+                [unroll] for (int k = 0; k < 3; k++)
+                {
+                    float2 q = dir * gr[k];
+                    float f = 1.0 + PIP_GHOST_DISP * (1 - k);
+                    float2 s1 = -q / (PIP_GHOST_SCALE * f);
+                    float ang = atan2(dot(q, -t), dot(q, -eLd)); // from the point opposite the light
+                    float2 s2 = eL - eLd * ((length(q) - PIP_GHOST_EDGE_D) / (PIP_GHOST_EDGE_KR * f)) + t * (ang * PIP_GHOST_EDGE_D / (PIP_GHOST_EDGE_KT * f));
+                    float3 g1 = pip_ghost_src(scope_tc, e_d, s1, eL, peak, ap, a, b, det, uv_scale);
+                    float3 g2 = pip_ghost_src(scope_tc, e_d, s2, eL, peak, ap, a, b, det, uv_scale);
+                    sum[k] += w * (0.6 * g1[k] + edge_w * g2[k]);
+                }
             }
-            spot += lc[i].rgb * w * s1;
-            edge += lc[i].rgb * w * s2 * smoothstep(0.02, 0.12, rL);
         }
     }
-    edge *= 1.2 * strength;
-    return 0.6 * strength * spot;
+    return sum * strength;
 }
 
 // ---- GAMMA (models_scope_reticle.ps) -------------------------------------------------
@@ -745,19 +768,32 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
     float pip_res_scale = (pip && s3ds_pip_params.z > 0.1) ? s3ds_pip_params.z : 1.0;
     scope_tc = (scope_tc - 0.5) * pip_res_scale + 0.5;
 
-    // PiP glass: radius e_rho (0 centre, 1 glass edge), edge ring zone position e_u (0..1 across the ring).
-    // Sampled radius g_rho: pincushion (r_3dss_pip_pincushion) plus the ring shift e_disp. Colour spread
-    // g_spread: the ring dispersion and the chromatic aberration (r_3dss_pip_ca, outer 20% of the glass),
-    // plus the pixel footprint where there is a spread.
+    // PiP glass. Aperture e_ap (lens UV): along this pixel's radius, where the first shadow starts (the field
+    // stop with its chromatic edge, the exit pupil shadow when drawn), at most the glass edge. Radius e_rho in
+    // aperture radii (1: the shadow starts), edge ring zone position e_u (0..1 across the ring). Sampled
+    // radius g_rho: pincushion (r_3dss_pip_pincushion) plus the ring shift e_disp; under the shadow it goes on
+    // at slope 1. Colour spread g_spread: the ring dispersion and the chromatic aberration (r_3dss_pip_ca, outer
+    // 20% of the aperture), plus the pixel footprint where there is a spread.
     float2 e_d = lens_tc - 0.5;
-    float e_rho = length(e_d) * 2.0;
-    float2 e_dir = e_d / max(length(e_d), 1e-5);
+    float e_len = length(e_d);
+    float2 e_dir = e_d / max(e_len, 1e-5);
+    float2 e_px = abs(tc_det) > 1e-14 ? lg_pixels(e_dir, tc_a, tc_b, tc_det) : float2(0, 0);
+    float e_ap_fs = pip_aperture(distance(reticle_lens_tc, float2(0.5, 0.5)), 0.5 - max(0.05, CHROMA_POWER * 0.5), e_len, e_px);
+    float e_ap_ep = pip_aperture(distance(exit_pupil_tc, float2(0.5, 0.5)), 0.5 - SHADOW_WIDTH - 0.02 * (current_zoom - 1), e_len, e_px);
+    float e_ap = 0.5;
+    if (RETICLE_TYPE != RT_SCREEN)
+        e_ap = min(e_ap, e_ap_fs);
+    if (SETTING(SETTINGS, ST_PARALLAX_SHADOW) || m_hud_params.x < 0.5)
+        e_ap = min(e_ap, e_ap_ep);
+    e_ap = max(e_ap, 0.05);
+    float e_rho = e_len / e_ap;
+    float e_in = min(e_rho, 1.0);
     float e_w = s3ds_pip_edge.x;
     float e_u = e_w > 0.001 ? saturate((e_rho - (1.0 - e_w)) / e_w) : 0.0;
     float e_disp = pip_edge_disp(e_u) * e_w * s3ds_pip_edge.y;
-    float g_rho = e_rho * (1.0 - s3ds_pip_glass.x * e_rho * e_rho) + e_disp;
+    float g_rho = e_in * (1.0 - s3ds_pip_glass.x * e_in * e_in) + e_disp + max(e_rho - 1.0, 0.0);
     float g_fp = fwidth(g_rho);
-    float g_color = e_disp * PIP_EDGE_DISPERSION + 2.0 * s3ds_pip_glass.y * smoothstep(0.8, 0.95, e_rho);
+    float g_color = e_disp * PIP_EDGE_DISPERSION + 2.0 * s3ds_pip_glass.y * smoothstep(0.8, 0.95, e_in);
     float g_spread = g_color > 0.0001 ? g_color + g_fp : 0.0;
 
     if (RETICLE_TYPE == RT_SPECTER)
@@ -770,7 +806,6 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
     }
 
     float3 back;
-    float3 ghost_edge = float3(0, 0, 0); // PiP ghost reflection on the glass edge, added over the shadow layers
     if ((IMAGE_TYPE == IT_THERMAL || IMAGE_TYPE == IT_THERMAL_COLOR) && mark_number.x < 2)
     {
         float pixelate = SETTING(SETTINGS, ST_THERMAL_PIXELATION) ? int(current_zoom) : 1;
@@ -786,10 +821,10 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
         bool blur = SETTING(SETTINGS, ST_NVG_BLUR) || m_hud_params.x == 0;
         if (pip && !blur && abs(tc_det) > 1e-14)
         {
-            back = pip_glass_sample(scope_tc, e_rho, e_dir, g_rho, g_spread, tc_a, tc_b, tc_det, pip_res_scale);
+            back = pip_glass_sample(scope_tc, e_rho, e_dir, g_rho, g_spread, e_ap, tc_a, tc_b, tc_det, pip_res_scale);
             back *= pow(saturate(s3ds_pip_glass.z), 1.0 / 2.2); // transmission (light), on the gamma-encoded picture
             if (s3ds_pip_glass.w > 0)
-                back += pip_ghost(scope_tc, e_d, e_dir, g_rho, g_color, s3ds_pip_glass.w, tc_a, tc_b, pip_res_scale, ghost_edge);
+                back += pip_ghost(scope_tc, e_d, e_dir, g_rho, g_color, e_ap, s3ds_pip_glass.w, tc_a, tc_b, tc_det, pip_res_scale);
         }
         else
             back = back_image_sample(lens_tc, scope_tc, ogse_c_screen.x, CHROMA_POWER, blur, SETTING(SETTINGS, ST_CHROMATISM), pip_res_scale);
@@ -863,7 +898,7 @@ float3 s3ds_lens(vf I, float2 lens_tc, float3x3 TBNw_inv)
     if (RETICLE_TYPE == RT_ADDITIVE)
         final_scope = saturate(final_scope + mark_texture.rgb * mark_texture.a);
     final_scope = lerp(final_scope, final_scope_2.rgb, final_scope_2.a);
-    final_scope += specular + ghost_edge;
+    final_scope += specular;
     final_scope = lerp(final_scope, final_scope_3.rgb, final_scope_3.a);
     return final_scope;
 }

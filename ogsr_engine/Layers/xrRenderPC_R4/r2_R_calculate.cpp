@@ -592,17 +592,17 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
     // spreads the chroma in screen UV (zoom term from the main-view FOV, Device.fFOV here) and
     // scales it by resScale into the RT, so the spread is the screen-space pad (PipLensTight
     // expands it in RT again). The PiP glass samples up to kPipEdgeReach * width * strength
-    // glass radii past the edge for the edge ring (pip_edge_disp at the rim, 0.721, times
-    // 1 + PIP_EDGE_DISPERSION / 2 = 1.15, rounded up) plus r_3dss_pip_ca for the chromatic
-    // aberration, the radius being half the disc extent (the pincushion and the ghosts sample
-    // inside the glass).
+    // glass radii past the edge for the edge ring (pip_edge_disp at the aperture edge, 1.271,
+    // times 1 + PIP_EDGE_DISPERSION / 2 = 1.15, rounded up; the aperture is at most the glass
+    // edge) plus r_3dss_pip_ca for the chromatic aberration, the radius being half the disc
+    // extent (the pincushion and the ghosts sample inside the glass).
     const Fvector4& p3 = shader_exports.get_custom_params("s3ds_param_3");
     const Fvector4& p4 = shader_exports.get_custom_params("s3ds_param_4");
     constexpr int kChromatismBit = 1 << 4;
     const bool chromaOn = std::isfinite(p4.w) ? ((int(p4.w) & kChromatismBit) != 0) : true;
     const float chromaP = std::isfinite(p3.w) ? p3.w : 1.f;
     const float chromaUv = chromaOn ? PipLensChromaPadRt(chromaP, Device.fFOV) : 0.f;
-    constexpr float kPipEdgeReach = 0.9f;
+    constexpr float kPipEdgeReach = 1.5f;
     const float edgeUv = (kPipEdgeReach * ps_r_3dss_pip_edge_width * ps_r_3dss_pip_edge_strength + ps_r_3dss_pip_ca) * 0.5f *
         _max(in.projU1 - in.projU0, in.projV1 - in.projV0);
     in.padUv = kPipLensPadUv + _min(shift, kPipLensMaxShiftUv) + chromaUv + edgeUv;
@@ -632,16 +632,13 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
 
 // r_3dss_pip_ghost: the light sources the lens ghost reflections come from (3dss_gamma.h pip_ghost). The
 // brightest point/spot lights culled for the PiP view and the sun, projected with the PiP view-projection:
-// s3ds_ghost_pN = PiP image UV (x, y), weight z (0 = none); s3ds_ghost_cN = colour, max channel 1.
+// s3ds_ghost_pN = PiP image UV (x, y), weight z (0 = none). The reflection takes the light's colour from the
+// picture.
 // Lights within 1.5 m (the player's torch), HUD lights and spots not facing the camera are skipped.
 // Called with the PiP pass's lights from Render() once their export is done (r4_R_render.cpp).
 void PipGhostLights(const light_Package* LP)
 {
-    struct SGhost
-    {
-        Fvector4 p, c;
-    };
-    SGhost g[4]{};
+    Fvector4 g[4]{};
     u32 n = 0;
     const Fmatrix& M = Device.mFullTransform;
     auto add = [&](const Fvector& v, float w_in, const Fvector& col, float weight) {
@@ -657,19 +654,18 @@ void PipGhostLights(const light_Package* LP)
         if (!(u > -0.5f && u < 1.5f && t > -0.5f && t < 1.5f))
             return;
         for (u32 i = 0; i < n; ++i)
-            if (_abs(g[i].p.x - u) < 1e-3f && _abs(g[i].p.y - t) < 1e-3f)
-                return; // the parts of one omni light
+            if (_abs(g[i].x - u) < 0.01f && _abs(g[i].y - t) < 0.01f)
+                return; // the parts of one omni light, or lights at one place
         u32 i = n < 4 ? n++ : 4;
         if (i == 4)
         {
-            if (g[3].p.z >= weight)
+            if (g[3].z >= weight)
                 return;
             i = 3;
         }
-        for (; i > 0 && g[i - 1].p.z < weight; --i)
+        for (; i > 0 && g[i - 1].z < weight; --i)
             g[i] = g[i - 1];
-        g[i].p.set(u, t, weight, 0.f);
-        g[i].c.set(col.x / m, col.y / m, col.z / m, 0.f);
+        g[i].set(u, t, weight, 0.f);
     };
     if (LP)
     {
@@ -699,11 +695,9 @@ void PipGhostLights(const light_Package* LP)
     }
     for (u32 i = 0; i < 4; ++i)
     {
-        string32 kp, kc;
+        string32 kp;
         xr_sprintf(kp, "s3ds_ghost_p%u", i);
-        xr_sprintf(kc, "s3ds_ghost_c%u", i);
-        shader_exports.set_custom_params(kp, g[i].p);
-        shader_exports.set_custom_params(kc, g[i].c);
+        shader_exports.set_custom_params(kp, g[i]);
     }
 }
 

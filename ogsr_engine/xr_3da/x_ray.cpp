@@ -87,8 +87,6 @@ void InitSettings()
         string32 k;
         xr_sprintf(k, "s3ds_ghost_p%d", i);
         shader_exports.set_custom_params(k, {});
-        xr_sprintf(k, "s3ds_ghost_c%d", i);
-        shader_exports.set_custom_params(k, {});
     }
     //
 
