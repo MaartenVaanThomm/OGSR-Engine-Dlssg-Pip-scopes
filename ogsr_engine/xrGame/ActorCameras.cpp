@@ -23,65 +23,215 @@
 #include "phcollidevalidator.h"
 #include "PHShell.h"
 #include "ImmersionMotion.h"
+#include "ActorCondition.h"
 #include "../Include/pip_dlssg_math.h"
 
 ENGINE_API extern float psHUD_FOV; //--#SM+#--
 ENGINE_API extern float psHUD_FOV_def; //--#SM+#--
 
-// Aiming, gun first (pipdlssg::PipFollowStep): the weapon keeps the aim, the view lags behind it and the eye
-// shifts towards the turn. Weighted by the weapon's aim factor; off from the hip and with 2D scope textures.
+// Aiming after the Bodycam mods' Classic rig (bodycam_camera_rig.cpp, bodycam_simulation.cpp of
+// xray-monolith-bodycam / stalker-dlss-fg-bodycam-pip), own code. The weapon hangs on the aim; the view
+// trails it (g_ads_follow 1: deadzone, 2: continuous follow) and the eye shifts with the trail and with
+// walking; the hands roll the weapon with the mouse (g_ads_arms, player_hud.cpp) and a shot kicks it
+// (g_ads_kick). Weighted by the weapon's aim factor: from the hip ImmersionMotion moves the weapon.
 int g_ads_follow{1};
 float g_ads_follow_shift{1.f};
-// Applied this frame, for the PiP aim log (SkeletonX.cpp): weight, aim ahead of the view (deg) and eye shift (mm), right/up.
+int g_ads_arms{1};
+int g_ads_kick{1};
+// Applied this frame, for the PiP aim log (SkeletonX.cpp): weight, aim ahead of the view (deg) and eye shift (mm),
+// right/up; the weapon's roll from the hands (deg) and the kick back (mm).
 float g_ads_follow_w{};
 float g_ads_follow_lag[2]{};
 float g_ads_follow_eye[2]{};
+float g_ads_log_roll{};
+float g_ads_log_kick{};
 // The HUD weapon's direction (Actor.cpp, each frame while g_ads_follow is on): the render's scope axis.
 Fvector g_ads_aim_dir{0.f, 0.f, 1.f};
 u32 g_ads_aim_frame{u32(-1)};
+SAdsMotion g_ads_motion;
 
 namespace
 {
-pipdlssg::PipFollowState s_follow;
-pipdlssg::PipLookAxis s_look_x, s_look_y;
+using namespace pipdlssg;
 
-// The Bodycam mods' aiming values: full eye shift (m) at a view lag of 3 deg sideways / 2 deg vertically,
-// the vertical shift 0.55 of the sideways one, rate 14 x 0.8 per second.
-constexpr float kAdsShiftM = 0.006f;
-constexpr float kAdsShiftYawDeg = 3.f;
-constexpr float kAdsShiftPitchDeg = 2.f;
-constexpr float kAdsShiftVertical = 0.55f;
-constexpr float kAdsShiftRate = 14.f * 0.8f;
+// The mods' aiming defaults (bodycam_camera_rig.h AdsCameraModeDefaults, CameraDecouplingSettings; bodycam_camera_rig.cpp).
+constexpr float kDeadzoneYawDeg = 0.8f, kDeadzonePitchDeg = 0.55f;
+constexpr float kSoftzoneYawDeg = 1.8f, kSoftzonePitchDeg = 1.2f;
+constexpr float kMaxYawDeg = 3.f, kMaxPitchDeg = 2.f;
+constexpr float kFollowRate = 14.f * 1.f; // follow_speed x follow_damping
+constexpr float kLookPosM = 0.006f; // eye shift at the full trail
+constexpr float kMovePosM = 0.020f, kMoveAdsScale = 0.35f, kMoveForwardShare = 0.65f, kPitchShiftShare = 0.55f;
+constexpr float kPosRate = 14.f * 0.8f * 1.f; // follow_speed x position rate share x damping
+// Input signals (bodycam_simulation.h InputSignalSettings, bodycam_simulation.cpp).
+constexpr float kMouseFilter = 18.f, kMoveFilter = 8.f, kCrouchIntent = 0.45f, kSprintIntent = 1.35f;
+// Arm IK controller (bodycam_simulation.h ArmIkSettings, bodycam_simulation.cpp UpdateArmIk).
+constexpr float kArmStrength = 1.5f, kArmAdsScale = 0.2f, kMouseSensitivity = 1.5f;
+constexpr float kYawThrowDegS = 420.f, kPitchThrowDegS = 320.f;
+constexpr float kMouseRollDeg = 28.f, kMousePitchDeg = 18.f, kMaxRollDeg = 15.5f, kMaxPitchFollowDeg = 18.f;
+constexpr float kWristSettle = .94f, kWristRefSettle = .387f, kWristRefHz = 20.f * .12f;
+constexpr float kFollowSettle = .928f, kFollowRefSettle = .928f, kFollowRefHz = 1.f;
+constexpr float kArmFadeIn = .16f, kArmFadeOut = .30f;
+constexpr float kAdsTension = 1.5f, kSprintTension = .7f, kFatigueTension = .6f, kRefMassKg = 3.5f, kWeightInfluence = .5f;
+// Fire impulse (bodycam_simulation.h FireImpulseSettings).
+constexpr float kKickAds = 1.35f, kKickAdsScale = .18f, kKickRate = 9.f * .78f, kKickDecay = 8.f;
+constexpr float kKickPosCap = .08f, kKickRotCap = 8.f;
+constexpr float kKickDrop = .0015f, kKickBack = .0040f, kKickPitch = .32f, kKickRoll = .10f;
 
-float ads_follow_weight(CActor* actor)
+struct SAdsSim
+{
+    bool aim_valid{};
+    float aim_h{}, aim_p{}; // the look the mouse speed is measured on
+    float speed_h{}, speed_p{}; // rad/s
+    Fvector move{}; // movement intent: x right, z forward
+    PipDeadzone dz;
+    PipFollowState follow;
+    PipLookAxis look_x, look_y;
+    Fvector pos{}; // eye shift spring, view axes (m)
+    float arm_weight{};
+    float wrist[3]{}, wrist_v[3]{}; // degrees
+    float pitch{}, pitch_v{}; // arm follow, degrees
+    Fvector kick_impulse_pos{}, kick_impulse_rot{}, kick_pos{}, kick_rot{};
+} s_sim;
+
+CWeapon* ads_weapon(CActor* actor)
 {
     auto* w = smart_cast<CWeapon*>(actor->inventory().ActiveItem());
-    if (!g_ads_follow || !w || !w->GetHUDmode() || w->UseScopeTexture())
-        return 0.f;
-    return clampr(w->GetZRotatingFactor(), 0.f, 1.f);
+    return (w && w->GetHUDmode() && !w->UseScopeTexture()) ? w : nullptr;
+}
+
+float ads_follow_weight(CWeapon* w)
+{
+    return (g_ads_follow && w) ? clampr(w->GetZRotatingFactor(), 0.f, 1.f) : 0.f;
+}
+
+float smooth(float current, float target, float rate, float dt) { return current + (target - current) * PipBlendRate(rate, dt); }
+
+void ads_signals(CActor* actor, float h, float p, float dt)
+{
+    SAdsSim& S = s_sim;
+    if (!S.aim_valid || !(dt > 1e-6f))
+    {
+        S.aim_h = h, S.aim_p = p, S.speed_h = S.speed_p = 0.f, S.aim_valid = true;
+    }
+    else
+    {
+        const float ph = S.aim_h, pp = S.aim_p;
+        if (g_ads_follow == 2)
+            S.aim_h = h, S.aim_p = p;
+        else
+        {
+            S.aim_h = PipWrapRad(ph + PipWrapRad(h - ph) * PipBlendRate(kMouseFilter, dt));
+            S.aim_p = PipWrapRad(pp + PipWrapRad(p - pp) * PipBlendRate(kMouseFilter, dt));
+        }
+        S.speed_h = PipWrapRad(S.aim_h - ph) / dt;
+        S.speed_p = PipWrapRad(S.aim_p - pp) / dt;
+    }
+    const u32 ms = actor->MovingState();
+    Fvector move{(ms & mcRStrafe ? 1.f : 0.f) - (ms & mcLStrafe ? 1.f : 0.f), 0.f, (ms & mcFwd ? 1.f : 0.f) - (ms & mcBack ? 1.f : 0.f)};
+    if (move.magnitude() > 1.f)
+        move.normalize_safe();
+    if (ms & mcCrouch)
+        move.mul(kCrouchIntent);
+    if (ms & mcSprint)
+        move.mul(kSprintIntent);
+    S.move.x = smooth(S.move.x, move.x, kMoveFilter, dt);
+    S.move.z = smooth(S.move.z, move.z, kMoveFilter, dt);
+}
+
+void ads_arms(CActor* actor, CWeapon* wpn, float w, float dt)
+{
+    SAdsSim& S = s_sim;
+    const float target = (g_ads_arms && wpn) ? 1.f : 0.f;
+    S.arm_weight = smooth(S.arm_weight, target, 3.f / (target > S.arm_weight ? kArmFadeIn : kArmFadeOut), dt);
+    const float mw = S.arm_weight * kArmStrength * (1.f + (kArmAdsScale - 1.f) * w);
+    const float yaw_throw = wpn ? PipSoftLimit(S.speed_h / deg2rad(kYawThrowDegS) * kMouseSensitivity) : 0.f;
+    const float pitch_throw = wpn ? PipSoftLimit(S.speed_p / deg2rad(kPitchThrowDegS) * kMouseSensitivity) : 0.f;
+    const float roll_target = clampr(-yaw_throw * kMouseRollDeg * mw, -kMaxRollDeg, kMaxRollDeg);
+    const float pitch_target = clampr(pitch_throw * kMousePitchDeg * mw, -kMaxPitchFollowDeg, kMaxPitchFollowDeg);
+
+    float tension = 1.f + (kAdsTension - 1.f) * w;
+    if (actor->MovingState() & mcSprint)
+        tension *= kSprintTension;
+    tension *= kFatigueTension + (1.f - kFatigueTension) * clampr(actor->conditions().GetPower(), 0.f, 1.f);
+    if (wpn && wpn->Weight() > 1e-3f)
+        tension *= clampr(std::pow(kRefMassKg / wpn->Weight(), .5f * kWeightInfluence), .6f, 1.4f);
+    const float wrist_omega = 2.f * PI * kWristRefHz * (kWristRefSettle / kWristSettle) * tension;
+    const float follow_omega = 2.f * PI * kFollowRefHz * (kFollowRefSettle / kFollowSettle) * tension;
+    PipCriticalSpring(S.wrist[0], S.wrist_v[0], 0.f, wrist_omega, dt); // the mods' yaw share is 0
+    PipCriticalSpring(S.wrist[1], S.wrist_v[1], 0.f, wrist_omega, dt);
+    PipCriticalSpring(S.wrist[2], S.wrist_v[2], roll_target, wrist_omega, dt);
+    PipCriticalSpring(S.pitch, S.pitch_v, pitch_target, follow_omega, dt);
+}
+
+void ads_kick(float dt, float w)
+{
+    SAdsSim& S = s_sim;
+    const float keep = 1.f - PipBlendRate(kKickDecay, dt);
+    S.kick_impulse_pos.mul(keep);
+    S.kick_impulse_rot.mul(keep);
+    const float scale = 1.f + (kKickAdsScale - 1.f) * w;
+    const float a = PipBlendRate(kKickRate, dt);
+    Fvector t;
+    t.mul(S.kick_impulse_pos, scale);
+    S.kick_pos.lerp(S.kick_pos, t, a);
+    t.mul(S.kick_impulse_rot, scale);
+    S.kick_rot.lerp(S.kick_rot, t, a);
 }
 
 // After ApplyDevice: the device view (and the HUD, which is drawn camera-relative) turns from the aim to the
-// lagged view; the camera manager keeps the aim, so shots and Cameras().Direction() are unchanged.
-void ads_follow_apply(CActor* actor, CCameraBase* C, CCameraManager& cams, float dt)
+// trailing view and the eye shifts; the camera manager keeps the aim, so shots and Cameras().Direction() are unchanged.
+void ads_motion_apply(CActor* actor, CCameraBase* C, CCameraManager& cams, float dt)
 {
+    SAdsSim& S = s_sim;
     float h, p;
     C->vDirection.getHP(h, p);
-    pipdlssg::PipFollowStep(s_follow, h, p, dt);
-    const float alpha = (dt > 0.f && dt <= 0.4f) ? 1.f - expf(-kAdsShiftRate * dt) : 0.f;
-    const float lx = pipdlssg::PipLookAxisStep(s_look_x, rad2deg(pipdlssg::PipWrapRad(h - s_follow.viewH)), kAdsShiftYawDeg, alpha);
-    const float ly = pipdlssg::PipLookAxisStep(s_look_y, rad2deg(p - s_follow.viewP), kAdsShiftPitchDeg, alpha);
+    CWeapon* wpn = ads_weapon(actor);
+    const float w = ads_follow_weight(wpn);
+    ads_signals(actor, h, p, dt);
 
-    const float w = ads_follow_weight(actor);
+    // The view's trail: the deadzone always runs (its eye spring carries the walking shift), the follow on top.
+    PipDeadzoneStep(S.dz, h, p, dt, deg2rad(kDeadzoneYawDeg), deg2rad(kDeadzonePitchDeg), deg2rad(kSoftzoneYawDeg), deg2rad(kSoftzonePitchDeg),
+                    deg2rad(kMaxYawDeg), deg2rad(kMaxPitchDeg), kFollowRate);
+    PipFollowStep(S.follow, h, p, dt);
+    const bool follow = g_ads_follow == 2 && S.follow.valid;
+    const float view_h = follow ? S.follow.viewH : S.dz.h, view_p = follow ? S.follow.viewP : S.dz.p;
+    const float look_pos = follow ? 0.f : kLookPosM;
+    const float yaw_norm = clampr(PipWrapRad(h - S.dz.h) / deg2rad(kMaxYawDeg), -1.f, 1.f);
+    const float pitch_norm = clampr(PipWrapRad(p - S.dz.p) / deg2rad(kMaxPitchDeg), -1.f, 1.f);
+    const Fvector pos_target{-yaw_norm * look_pos - S.move.x * kMovePosM * kMoveAdsScale, pitch_norm * look_pos * kPitchShiftShare,
+                             -S.move.z * kMovePosM * kMoveForwardShare * kMoveAdsScale};
+    S.pos.lerp(S.pos, pos_target, PipBlendRate(kPosRate, dt));
+    const float pos_cap = look_pos + kMovePosM;
+    S.pos.set(clampr(S.pos.x, -pos_cap, pos_cap), clampr(S.pos.y, -pos_cap, pos_cap), clampr(S.pos.z, -pos_cap, pos_cap));
+    const float alpha = (dt > 0.f && dt <= 0.4f) ? PipBlendRate(kPosRate, dt) : 0.f;
+    const float lx = PipLookAxisStep(S.look_x, rad2deg(PipWrapRad(h - S.follow.viewH)), kMaxYawDeg, alpha);
+    const float ly = PipLookAxisStep(S.look_y, rad2deg(PipWrapRad(p - S.follow.viewP)), kMaxPitchDeg, alpha);
+
+    ads_arms(actor, wpn, w, dt);
+    ads_kick(dt, w);
+    // The weapon motion the HUD applies this frame (player_hud.cpp), weighted by the aim factor.
+    const float wa = g_ads_arms ? w : 0.f, wk = g_ads_kick ? w : 0.f;
+    g_ads_motion.frame = Device.dwFrame;
+    for (int i = 0; i < 3; ++i)
+        g_ads_motion.wrist[i] = deg2rad(S.wrist[i]) * wa;
+    g_ads_motion.arm_follow[0] = g_ads_motion.arm_follow[2] = 0.f;
+    g_ads_motion.arm_follow[1] = deg2rad(S.pitch) * wa;
+    g_ads_motion.kick_pos[0] = S.kick_pos.x * wk, g_ads_motion.kick_pos[1] = S.kick_pos.y * wk, g_ads_motion.kick_pos[2] = S.kick_pos.z * wk;
+    g_ads_motion.kick_rot[0] = S.kick_rot.x * wk, g_ads_motion.kick_rot[1] = S.kick_rot.y * wk, g_ads_motion.kick_rot[2] = S.kick_rot.z * wk;
+    g_ads_log_roll = S.wrist[2] * wa;
+    g_ads_log_kick = -S.kick_pos.z * wk * 1000.f;
+
     g_ads_follow_w = w;
     g_ads_follow_lag[0] = g_ads_follow_lag[1] = g_ads_follow_eye[0] = g_ads_follow_eye[1] = 0.f;
-    if (!(w > 0.f) || !s_follow.valid)
+    if (!(w > 0.f) || !S.dz.valid)
         return;
 
-    const float vh = h + w * pipdlssg::PipWrapRad(s_follow.viewH - h);
-    const float vp = p + w * (s_follow.viewP - p);
-    const float amount = kAdsShiftM * w * clampr(g_ads_follow_shift, 0.f, 3.f);
-    const float sx = -lx * amount, sy = ly * amount * kAdsShiftVertical;
+    const float vh = h + w * PipWrapRad(view_h - h);
+    const float vp = p + w * PipWrapRad(view_p - p);
+    const float amount = w * clampr(g_ads_follow_shift, 0.f, 3.f);
+    const float sx = (S.pos.x + (follow ? -lx * kLookPosM : 0.f)) * amount;
+    const float sy = (S.pos.y + (follow ? ly * kLookPosM * kPitchShiftShare : 0.f)) * amount;
+    const float sz = S.pos.z * amount;
 
     Fvector rd, ru, rr, vd, vu, vr;
     rd.setHP(h, p);
@@ -97,19 +247,34 @@ void ads_follow_apply(CActor* actor, CCameraBase* C, CCameraManager& cams, float
     view.mul(eff, delta);
 
     Fvector pos = cams.Position();
-    pos.mad(view.i, sx).mad(view.j, sy);
+    pos.mad(view.i, sx).mad(view.j, sy).mad(view.k, sz);
     Device.mView.build_camera_dir(pos, view.k, view.j);
     Device.vCameraPosition.set(pos);
     Device.vCameraDirection.set(view.k);
     Device.vCameraTop.set(view.j);
     Device.vCameraRight.set(view.i);
 
-    g_ads_follow_lag[0] = rad2deg(pipdlssg::PipWrapRad(vh - h)); // the aim ahead of the view: right (heading falls to the right), up
-    g_ads_follow_lag[1] = rad2deg(p - vp);
+    g_ads_follow_lag[0] = rad2deg(PipWrapRad(vh - h)); // the aim ahead of the view: right (heading falls to the right), up
+    g_ads_follow_lag[1] = rad2deg(PipWrapRad(p - vp));
     g_ads_follow_eye[0] = sx * 1000.f;
     g_ads_follow_eye[1] = sy * 1000.f;
 }
 } // namespace
+
+// A shot of the actor's weapon (bodycam_simulation.cpp NotifyFireImpulseOfShot): the weapon drops, comes back,
+// pitches up and rolls away from the mouse's way; the caps hold over a burst.
+void AdsMotion_OnShot(bool aimed)
+{
+    SAdsSim& S = s_sim;
+    const float pw = aimed ? kKickAds : 5.f;
+    const float side = S.speed_h >= 0.f ? -1.f : 1.f;
+    S.kick_impulse_pos.add(Fvector{0.f, -kKickDrop * pw, -kKickBack * pw});
+    S.kick_impulse_rot.add(Fvector{0.f, kKickPitch * pw, kKickRoll * side * pw});
+    S.kick_impulse_pos.set(clampr(S.kick_impulse_pos.x, -kKickPosCap, kKickPosCap), clampr(S.kick_impulse_pos.y, -kKickPosCap, kKickPosCap),
+                           clampr(S.kick_impulse_pos.z, -kKickPosCap, kKickPosCap));
+    S.kick_impulse_rot.set(clampr(S.kick_impulse_rot.x, -kKickRotCap, kKickRotCap), clampr(S.kick_impulse_rot.y, -kKickRotCap, kKickRotCap),
+                           clampr(S.kick_impulse_rot.z, -kKickRotCap, kKickRotCap));
+}
 
 void CActor::cam_Set(EActorCameras style)
 {
@@ -593,7 +758,7 @@ void CActor::cam_Update(float dt, float fFOV)
             Cameras().SetVPNear(_viewport_near);
             Cameras().ApplyDevice(demo);
             if (!demo && cam_active == eacFirstEye)
-                ads_follow_apply(this, C, Cameras(), dt);
+                ads_motion_apply(this, C, Cameras(), dt);
             else
                 g_ads_follow_w = 0.f;
         }

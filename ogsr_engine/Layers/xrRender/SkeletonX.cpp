@@ -990,6 +990,9 @@ extern float g_3dss_pip_lens_scale_eff; // [PiP okular v3] xrGame\Weapon.cpp: ko
 extern float g_ads_follow_w;
 extern float g_ads_follow_lag[2];
 extern float g_ads_follow_eye[2];
+extern float g_ads_log_roll; // the weapon's roll from the hands (deg), g_ads_arms
+extern float g_ads_log_kick; // the kick back (mm), g_ads_kick
+extern int g_ads_follow;
 extern float g_3dss_pip_body_eff; // [PiP okular v3] xrGame\Weapon.cpp: r_3dss_pip_eyecup_body albo body z configu broni
 extern float g_3dss_pip_aim_k; // [PiP okular v4] xrGame\Weapon.cpp: postep ruchu broni do oka 0..1
 
@@ -2167,7 +2170,7 @@ struct SPipExitPupil
     pipdlssg::PipEyeTrack track{};
     Fvector4 v[PXP_COUNT]{};
     float raw_x{}, raw_y{}, exit_mm{}, mag{}, relief{};
-    float follow_w{}, lag[2]{}, eye[2]{}; // g_ads_follow this frame (ActorCameras.cpp), for r_3dss_pip_aim_log
+    float follow_w{}, lag[2]{}, eye[2]{}, roll{}, kick{}; // aiming this frame (ActorCameras.cpp), for r_3dss_pip_aim_log
     shared_str lens;
 };
 SPipExitPupil g_pxp;
@@ -2301,6 +2304,8 @@ void pip_exit_pupil_update()
         P.lag[1] = g_ads_follow_lag[1];
         P.eye[0] = g_ads_follow_eye[0];
         P.eye[1] = g_ads_follow_eye[1];
+        P.roll = g_ads_log_roll;
+        P.kick = g_ads_log_kick;
     }
     P.v[PXP_A].set(rx - P.track.x, ry - P.track.y, exit_mm * .5f, 1.f);
     P.v[PXP_B].set(o.field, o.tunnel, o.tunnel_soft, ps_r_3dss_pip_eye_pupil);
@@ -2352,9 +2357,9 @@ void PipAimLog_Frame()
         L = SPipAimLog{};
         L.open = true;
         L.t0 = L.t_next = t;
-        Msg("* [PiP aim] start: lens %s | exit pupil %.2f mm, magnification %.2f, eye relief %.0f mm | eye pupil %s | g_ads_follow weight %.2f",
+        Msg("* [PiP aim] start: lens %s | exit pupil %.2f mm, magnification %.2f, eye relief %.0f mm | eye pupil %s | g_ads_follow %d, weight %.2f",
             P.lens.size() ? P.lens.c_str() : "-", P.exit_mm, P.mag, P.relief,
-            ps_r_3dss_pip_eye_pupil > 0.f ? "fixed (r_3dss_pip_eye_pupil)" : "from brightness", P.follow_w);
+            ps_r_3dss_pip_eye_pupil > 0.f ? "fixed (r_3dss_pip_eye_pupil)" : "from brightness", g_ads_follow, P.follow_w);
     }
     L.last_frame = P.ok_frame;
     ++L.samples;
@@ -2369,8 +2374,8 @@ void PipAimLog_Frame()
         L.t_next = t + .2f;
         ++L.lines;
         Msg("* [PiP aim] %.2f s | aim ahead of view %.2f, %.2f deg | eye shift %.2f, %.2f mm | eye offset %.2f, %.2f mm, from the tracked "
-            "eye %.2f, %.2f mm = %.2f of the exit pupil radius | weight %.2f",
-            t - L.t0, P.lag[0], P.lag[1], P.eye[0], P.eye[1], P.raw_x, P.raw_y, P.v[PXP_A].x, P.v[PXP_A].y, res_k, P.follow_w);
+            "eye %.2f, %.2f mm = %.2f of the exit pupil radius | hands roll %.2f deg | kick %.2f mm | weight %.2f",
+            t - L.t0, P.lag[0], P.lag[1], P.eye[0], P.eye[1], P.raw_x, P.raw_y, P.v[PXP_A].x, P.v[PXP_A].y, res_k, P.roll, P.kick, P.follow_w);
     }
 }
 

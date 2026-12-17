@@ -107,18 +107,27 @@ With `r_3dss_pip_pupil_model 1` the shadow in True PiP comes from where the eye 
 | `r_3dss_pip_eye_pupil` | 0 | Eye pupil diameter in mm (0 = from the adapted scene brightness, 2..8 mm) |
 | `r_3dss_pip_aim_log` | 0 | 1 = while aiming through a PiP scope, write the eye offset and the follow below to the log, 5 lines per second, and a summary line when the aim ends (`[PiP aim]`) |
 
-#### Aiming gun first (branch `scope-axis-redone-2`)
+#### Aiming (branch `scope-axis-redone-2`)
 
 *Written by Claude Opus 5.5.*
 
-With `g_ads_follow 1` aiming works as the gun-first follow of the Bodycam mods (xray-monolith-bodycam, stalker-dlss-fg-bodycam-pip): the weapon keeps the aim, the view lags behind it and catches up, and the eye shifts a few millimetres towards the turn. It replaces the ImmersionMotion weapon sway while aiming; from the hip ImmersionMotion stays. Rates and limits follow the mods' defaults: the aim is smoothed at 25/s, the view catches up at 4/s, rising to 16/s as the look speed goes from 125 to 250 deg/s; the eye shift is full (6 mm sideways, 3.3 mm up/down) at a lag of 3 deg sideways / 2 deg vertically. Pure logic: `PipFollowStep`, `PipLookAxisStep` in `ogsr_engine/Include/pip_dlssg_math.h`; engine: `ads_follow_apply` in `ogsr_engine/xrGame/ActorCameras.cpp`.
+While aiming, the weapon moves as in the Classic rig of the Bodycam mods (xray-monolith-bodycam, stalker-dlss-fg-bodycam-pip), in own code with the mods' default values. It replaces the ImmersionMotion weapon sway while aiming; from the hip ImmersionMotion stays. Everything below is weighted by the weapon's aim factor.
+
+- **View trail** (`g_ads_follow`, `ads_motion_apply` in `ogsr_engine/xrGame/ActorCameras.cpp`). The weapon hangs on the aim; the view trails it. Mode 1 (deadzone): the weapon moves freely within 0.8° × 0.55°, beyond that the view catches up at 14/s (smoothstep over 1.8° × 1.2°) and never trails by more than 3° × 2°. Mode 2 (continuous follow): the view lags the aim at 4/s, rising to 16/s as the look speed goes from 125 to 250 deg/s, without a limit. Pure logic: `PipDeadzoneStep`, `PipFollowStep` in `ogsr_engine/Include/pip_dlssg_math.h`.
+- **Eye shift.** The eye moves up to 6 mm towards the trail (3.3 mm vertically) and with walking: 20 mm × 0.35 sideways, × 0.65 × 0.35 forwards, as a spring at 11.2/s.
+- **Hands** (`g_ads_arms`, `player_hud::ads_arms_apply` in `ogsr_engine/xrGame/player_hud.cpp`). Horizontal mouse speed rolls the weapon about its anchor bone (28° per full throw at 420 deg/s × 1.5, × 1.5 strength × 0.2 while aiming, at most 15.5°). Vertical mouse speed swings the elbows (18° at 320 deg/s). Both are critically damped springs, stiffer while aiming (× 1.5), looser when sprinting or tired, slower for guns heavier than 3.5 kg. Both arms reach the moved hands by two-bone IK (`PipSolveTwoBoneJoint`); the shoulders stay where the animation put them. Only in the idle and fire states, without a script animation, with separate hands models.
+- **Kick** (`g_ads_kick`, `AdsMotion_OnShot`). Each shot drops the weapon 1.5 mm and pushes it back 4 mm, pitches it 0.32° and rolls it 0.1° away from the mouse's way (× 1.35 per shot, × 0.18 at full aim). The impulse decays at 8/s and the weapon follows it at 7/s.
 
 The shot keeps the aim (`Cameras().Direction()`). A PiP scope looks along the drawn weapon, and its image and reticle are registered on the weapon's axis point on the screen (they sit at infinity); the glass edge and the pupil shadow stay on the lens (`PipScopeAxis_World` / `PipScopeAxis_GetConstant` in `SkeletonX.cpp`, `pip_axis` in `pip_exit_pupil.h`). Weapons that show a 2D scope texture keep the plain view.
 
+Not taken over from the mods: their Reference layers built on recorded data from the Bodycam game (look sway, regrip clips, recoil curves, head motion), the shoulders following the trailing view (`body_follow`), and the walk motion they measure from the weapon's own animation.
+
 | Command | Default | Meaning |
 | :--- | :--- | :--- |
-| `g_ads_follow` | 1 | 1 = aiming gun first (above), 0 = as before |
+| `g_ads_follow` | 1 | 0 = plain view, 1 = deadzone trail, 2 = continuous follow |
 | `g_ads_follow_shift` | 1 | Scale of the eye shift (0..3) |
+| `g_ads_arms` | 1 | 1 = hands roll the weapon, arms follow by IK |
+| `g_ads_kick` | 1 | 1 = fire impulse while aiming |
 | `g_hip_fire_barrel` | 1 | 1 = from the hip the shot goes along the visible barrel (from branch `scope-axis`) |
 
 ### Per-weapon settings
@@ -133,7 +142,7 @@ Custom reticle shaders that sample the PiP target (s_prev_frame) must route ever
 
 ## ImmersionMotion
 
-ImmersionMotion applies damped spring motion to the camera and HUD weapon. Hip-fire shots go along the visible barrel with `g_hip_fire_barrel 1` (default on branch `scope-axis-redone-2`), and stay on the unswayed weapon ray with 0. While aiming, the camera motion fades to `g_immersion_ads_keep` (always 0 with a 3D PiP scope), and the weapon keeps a reduced sway and roll: with a PiP scope roll ×0.34, rotation ×0.16, X/Y ×0.15 and Z ×0.22, limited to 1.4° yaw, 1.3° pitch, 5.2° roll and 4.5 mm (`ogsr_engine/xrGame/ImmersionMotion.cpp:546-549`, `:699-706`). With `g_ads_follow 1` (default on branch `scope-axis-redone-2`) the aiming sway fades to zero instead and the gun-first follow takes over (see above). From the hip the weapon follows branch `scope-axis`: the front leads a turn, softly on slow turns and fully on fast flicks, and the springs are heavier. *Hip and `g_ads_follow` notes written by Claude Opus 5.5.*
+ImmersionMotion applies damped spring motion to the camera and HUD weapon. Hip-fire shots go along the visible barrel with `g_hip_fire_barrel 1` (default on branch `scope-axis-redone-2`), and stay on the unswayed weapon ray with 0. While aiming, the camera motion fades to `g_immersion_ads_keep` (always 0 with a 3D PiP scope), and the weapon keeps a reduced sway and roll: with a PiP scope roll ×0.34, rotation ×0.16, X/Y ×0.15 and Z ×0.22, limited to 1.4° yaw, 1.3° pitch, 5.2° roll and 4.5 mm (`ogsr_engine/xrGame/ImmersionMotion.cpp:546-549`, `:699-706`). With `g_ads_follow` 1 or 2 (default 1 on branch `scope-axis-redone-2`) the aiming sway fades to zero instead and the aiming motion above takes over. From the hip the weapon follows branch `scope-axis`: the front leads a turn, softly on slow turns and fully on fast flicks, and the springs are heavier. *Hip and `g_ads_follow` notes written by Claude Opus 5.5.*
 
 | Command | Type | Range | Default | Description | Source |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -147,7 +156,7 @@ ImmersionMotion applies damped spring motion to the camera and HUD weapon. Hip-f
 | `g_immersion_cam_stiffness` | Float | 0.4 to 2.5 | 1.0 | Stiffness multiplier for camera springs. | `ogsr_engine/xrGame/console_commands.cpp:1832`; `ogsr_engine/xrGame/ImmersionMotion.cpp:30` |
 | `g_immersion_ads_keep` | Float | 0.0 to 0.35 | 0.0 | Amount of camera motion retained in ADS; PiP ADS forces it to zero. | `ogsr_engine/xrGame/console_commands.cpp:1833`; `ogsr_engine/xrGame/ImmersionMotion.cpp:31` |
 | `g_immersion_ads_wpn` | Integer | 0 to 1 | 1 | Enables weapon motion while aiming; 0 fades it to zero (rigid ADS). | `ogsr_engine/xrGame/console_commands.cpp:1834`; `ogsr_engine/xrGame/ImmersionMotion.cpp:32` |
-| `g_immersion_ads_wpn_scale` | Float | 0.0 to 2.0 | 1.0 | Scale for weapon motion while aiming (no effect with `g_ads_follow 1`). | `ogsr_engine/xrGame/console_commands.cpp:1835`; `ogsr_engine/xrGame/ImmersionMotion.cpp:33` |
+| `g_immersion_ads_wpn_scale` | Float | 0.0 to 2.0 | 1.0 | Scale for weapon motion while aiming (no effect with `g_ads_follow` 1 or 2). | `ogsr_engine/xrGame/console_commands.cpp:1835`; `ogsr_engine/xrGame/ImmersionMotion.cpp:33` |
 | `g_immersion_ads_lead` | Integer | 0 to 1 | 1 | 1 = the front of the weapon leads a turn, 0 = it lags (before `scope-axis`). | `ogsr_engine/xrGame/console_commands.cpp:1836`; `ogsr_engine/xrGame/ImmersionMotion.cpp:34` |
 | `g_immersion_hip_turn` | Float | 0.0 to 4.0 | 1.0 | Scale of the turn motion from the hip; above 1 the hip limits grow too. | `ogsr_engine/xrGame/console_commands.cpp:1837`; `ogsr_engine/xrGame/ImmersionMotion.cpp:35` |
 | `g_immersion_hip_turn_soft` | Float | 0.0 to 1.0 | 0.35 | Share of the hip turn motion on slow turns (full from 6 rad/s). | `ogsr_engine/xrGame/console_commands.cpp:1838`; `ogsr_engine/xrGame/ImmersionMotion.cpp:36` |

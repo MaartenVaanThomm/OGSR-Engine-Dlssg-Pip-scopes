@@ -20,10 +20,24 @@ extern float g_immersion_ads_wpn_scale;
 extern int g_immersion_ads_lead;
 extern float g_immersion_hip_turn;
 extern float g_immersion_hip_turn_soft;
-// Aiming gun first (ActorCameras.cpp) and hip fire along the barrel (Actor_Weapon.cpp)
-extern int g_ads_follow;
+// Aiming after the Bodycam mods (ActorCameras.cpp, player_hud.cpp) and hip fire along the barrel (Actor_Weapon.cpp)
+extern int g_ads_follow; // 0 off, 1 deadzone, 2 continuous follow
 extern float g_ads_follow_shift;
+extern int g_ads_arms;
+extern int g_ads_kick;
 extern int g_hip_fire_barrel;
+// The weapon motion while aiming, worked out once per frame in CActor::cam_Update and applied by player_hud::update
+// (already weighted by the aim factor; zero from the hip).
+struct SAdsMotion
+{
+    u32 frame{u32(-1)};
+    float wrist[3]{}; // the hands turn about the weapon anchor: heading, pitch, bank (radians, hands model)
+    float arm_follow[3]{}; // the elbows turn about the anchor (radians)
+    float kick_pos[3]{}; // fire impulse added to the hands offset (metres)
+    float kick_rot[3]{}; // fire impulse added to the hands offset (degrees, heading, pitch, bank)
+};
+extern SAdsMotion g_ads_motion;
+void AdsMotion_OnShot(bool aimed);
 
 struct SImmersionSpring
 {

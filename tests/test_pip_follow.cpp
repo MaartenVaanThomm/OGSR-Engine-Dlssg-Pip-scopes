@@ -103,3 +103,44 @@ TEST(PipLookAxis, OtherSideAndZeroLimit)
     CHECK_NEAR(PipLookAxisStep(a, 1.f, 0.f, 0.2f), 0.f, 1e-6f);
     CHECK_NEAR(a.value, 0.f, 1e-6f);
 }
+
+TEST(PipDeadzone, StaysInsideThenHoldsTheEdgeAndTheMaximum)
+{
+    PipDeadzone s;
+    const float dt = 1.f / 60.f, dz = 0.8f * kDeg, sz = 1.8f * kDeg, mx = 3.f * kDeg;
+    PipDeadzoneStep(s, 0.f, 0.f, dt, dz, dz, sz, sz, mx, mx, 14.f);
+    PipDeadzoneStep(s, 0.5f * kDeg, 0.f, dt, dz, dz, sz, sz, mx, mx, 14.f);
+    CHECK_NEAR(s.h, 0.f, 1e-6f); // inside the deadzone: no move
+    for (int i = 0; i < 600; ++i)
+        PipDeadzoneStep(s, 2.f * kDeg, 0.f, dt, dz, dz, sz, sz, mx, mx, 14.f);
+    // creeps towards keeping the aim on the deadzone's edge (the soft zone's ramp is flat at its start)
+    CHECK(2.f * kDeg - s.h > dz && 2.f * kDeg - s.h < dz + 0.1f * kDeg);
+    PipDeadzoneStep(s, 20.f * kDeg, 0.f, dt, dz, dz, sz, sz, mx, mx, 14.f);
+    CHECK_NEAR(20.f * kDeg - s.h, mx, 1e-5f); // a jump: never more than the maximum behind
+}
+
+TEST(PipCriticalSpring, SettlesWithoutOvershoot)
+{
+    float x = 0.f, v = 0.f, peak = 0.f;
+    for (int i = 0; i < 600; ++i)
+    {
+        PipCriticalSpring(x, v, 1.f, 10.f, 1.f / 60.f);
+        peak = std::max(peak, x);
+    }
+    CHECK_NEAR(x, 1.f, 1e-4f);
+    CHECK(peak <= 1.f + 1e-5f);
+    CHECK_NEAR(PipSoftLimit(0.1f), 0.1f, 1e-6f);
+    CHECK(PipSoftLimit(10.f) <= 1.f && PipSoftLimit(10.f) > 0.99f);
+}
+
+TEST(PipTwoBone, JointKeepsBothLengthsAndBendsTowardTheOldJoint)
+{
+    const float s[3] = {0.f, 0.f, 0.f}, e[3] = {0.f, 0.f, 0.5f}, cur[3] = {0.f, -1.f, 0.25f};
+    float j[3];
+    PipSolveTwoBoneJoint(s, e, cur, 0.3f, 0.3f, j);
+    const float a = std::sqrt(j[0] * j[0] + j[1] * j[1] + j[2] * j[2]);
+    const float b = std::sqrt(j[0] * j[0] + j[1] * j[1] + (j[2] - 0.5f) * (j[2] - 0.5f));
+    CHECK_NEAR(a, 0.3f, 1e-5f);
+    CHECK_NEAR(b, 0.3f, 1e-5f);
+    CHECK(j[1] < 0.f); // toward the old joint
+}

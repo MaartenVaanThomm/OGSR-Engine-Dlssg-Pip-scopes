@@ -1903,4 +1903,117 @@ inline float PipLookAxisStep(PipLookAxis& s, float next, float limit, float alph
     s.error = next;
     return s.value;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Aiming after the Bodycam mods' Classic rig (bodycam_camera_rig.cpp, bodycam_simulation.cpp,
+// bodycam_hud_arms.cpp of xray-monolith-bodycam / stalker-dlss-fg-bodycam-pip), own code.
+
+// Share of the remaining distance covered in dt at rate (1/s); exact for any frame time.
+inline float PipBlendRate(float rate, float dt)
+{
+    return dt > 0.f ? 1.f - std::exp(-rate * dt) : 0.f;
+}
+
+// Smoothstep of value over width (1 for no width).
+inline float PipSoftRamp(float value, float width)
+{
+    if (!(width > 1e-6f))
+        return 1.f;
+    const float t = std::clamp(value / width, 0.f, 1.f);
+    return t * t * (3.f - 2.f * t);
+}
+
+// Deadzone camera: inside the deadzone the view stays, beyond it (over the soft zone) it heads for keeping the aim
+// on the deadzone's edge at the given rate, and it never trails the aim by more than the maximum. Radians.
+struct PipDeadzone
+{
+    float h{}, p{};
+    bool valid{};
+};
+
+inline float PipDeadzoneTarget(float current, float aim, float deadzone, float softzone)
+{
+    const float error = PipWrapRad(aim - current);
+    if (std::fabs(error) <= deadzone)
+        return current;
+    const float full = PipWrapRad(aim - std::clamp(error, -deadzone, deadzone));
+    return PipWrapRad(current + PipWrapRad(full - current) * PipSoftRamp(std::fabs(error) - deadzone, softzone));
+}
+
+inline void PipDeadzoneStep(PipDeadzone& s, float aimH, float aimP, float dt, float dzH, float dzP, float szH, float szP, float maxH,
+                            float maxP, float rate)
+{
+    if (!s.valid || !std::isfinite(s.h) || !std::isfinite(s.p))
+    {
+        s.h = aimH;
+        s.p = aimP;
+        s.valid = std::isfinite(aimH) && std::isfinite(aimP);
+        return;
+    }
+    const float a = PipBlendRate(rate, dt);
+    const float th = PipDeadzoneTarget(s.h, aimH, dzH, szH), tp = PipDeadzoneTarget(s.p, aimP, dzP, szP);
+    s.h = PipWrapRad(s.h + PipWrapRad(th - s.h) * a);
+    s.p = PipWrapRad(s.p + PipWrapRad(tp - s.p) * a);
+    const float eh = PipWrapRad(aimH - s.h), ep = PipWrapRad(aimP - s.p);
+    if (std::fabs(eh) > maxH)
+        s.h = PipWrapRad(aimH - std::clamp(eh, -maxH, maxH));
+    if (std::fabs(ep) > maxP)
+        s.p = PipWrapRad(aimP - std::clamp(ep, -maxP, maxP));
+}
+
+// Critically damped spring solved exactly for the frame (any frame rate, any omega).
+inline void PipCriticalSpring(float& x, float& v, float goal, float omega, float dt)
+{
+    if (!(dt > 0.f))
+        return;
+    const float decay = std::exp(-omega * dt);
+    const float offset = x - goal;
+    const float slope = v + omega * offset;
+    x = goal + (offset + slope * dt) * decay;
+    v = (v - omega * slope * dt) * decay;
+}
+
+// Passes small values through and approaches +-1 smoothly for large ones.
+inline float PipSoftLimit(float v)
+{
+    return v / std::pow(1.f + std::pow(std::fabs(v), 8.f), 1.f / 8.f);
+}
+
+// The joint of a two-bone chain from start to end with the given bone lengths, bent toward current (the old joint).
+// end must be within reach (the caller clamps it); points as x, y, z.
+inline void PipSolveTwoBoneJoint(const float start[3], const float end[3], const float current[3], float first, float second, float out[3])
+{
+    float line[3] = {end[0] - start[0], end[1] - start[1], end[2] - start[2]};
+    const float d = std::sqrt(line[0] * line[0] + line[1] * line[1] + line[2] * line[2]);
+    if (d < 1e-6f)
+    {
+        out[0] = current[0], out[1] = current[1], out[2] = current[2];
+        return;
+    }
+    for (float& c : line)
+        c /= d;
+    const float along = (first * first - second * second + d * d) / (2.f * d);
+    const float height = std::sqrt(std::max(first * first - along * along, 0.f));
+    float radial[3], center[3];
+    for (int i = 0; i < 3; ++i)
+    {
+        center[i] = start[i] + line[i] * along;
+        radial[i] = current[i] - center[i];
+    }
+    const float dot = radial[0] * line[0] + radial[1] * line[1] + radial[2] * line[2];
+    for (int i = 0; i < 3; ++i)
+        radial[i] -= line[i] * dot;
+    float r = std::sqrt(radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]);
+    if (r < 1e-6f)
+    {
+        // Bend toward up (y), or toward x when the chain points along y.
+        const float up[3] = {std::fabs(line[1]) > 0.99f ? 1.f : 0.f, std::fabs(line[1]) > 0.99f ? 0.f : 1.f, 0.f};
+        const float u = up[0] * line[0] + up[1] * line[1];
+        for (int i = 0; i < 3; ++i)
+            radial[i] = up[i] - line[i] * u;
+        r = std::sqrt(radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]);
+    }
+    for (int i = 0; i < 3; ++i)
+        out[i] = center[i] + radial[i] / r * height;
+}
 } // namespace pipdlssg

@@ -354,6 +354,7 @@ public:
     void load(const shared_str& model_name, bool force = false);
     void load_default() { load("actor_hud_05"); };
     void update(const Fmatrix& trans);
+    void ads_arms_apply(); // g_ads_arms (player_hud.cpp): the hands turn the weapon while aiming, the arms follow by IK
     void render_hud(u32 context_id, IRenderable* root);
     void render_item_ui();
     bool render_item_ui_query();

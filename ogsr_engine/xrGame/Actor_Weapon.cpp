@@ -192,6 +192,8 @@ void CActor::on_weapon_shot_start(CWeapon* weapon)
 
     effector->SetActor(this);
     effector->Shot(weapon->camDispersion + weapon->camDispersionInc * float(weapon->ShotsFired()));
+    if (this == Level().CurrentEntity())
+        AdsMotion_OnShot(weapon->IsZoomed()); // the aiming kick (ActorCameras.cpp)
 
     if (pWM)
     {

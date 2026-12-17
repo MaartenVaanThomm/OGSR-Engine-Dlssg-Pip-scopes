@@ -960,6 +960,196 @@ void player_hud::render_hud(u32 context_id, IRenderable* root)
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// g_ads_arms: while aiming the hands turn the weapon about its anchor bone (the roll from the mouse, ActorCameras.cpp)
+// and both arms reach the moved hands by two-bone IK, the shoulders staying where the animation put them. After the
+// Bodycam mods' arm IK controller (bodycam_hud_arms.cpp SolveArmIkController), own code.
+namespace
+{
+struct SAdsArm
+{
+    u16 clavicle{BI_NONE}, upperarm{BI_NONE}, forearm{BI_NONE}, twist{BI_NONE}, hand{BI_NONE};
+    bool ok() const { return upperarm != BI_NONE && forearm != BI_NONE && hand != BI_NONE; }
+};
+
+SAdsArm ads_arm_bones(IKinematics* K, char side)
+{
+    auto id = [K, side](LPCSTR name) {
+        string64 b;
+        xr_sprintf(b, "%c_%s", side, name);
+        return K->LL_BoneID(b);
+    };
+    SAdsArm a;
+    a.clavicle = id("clavicle");
+    a.upperarm = id("upperarm");
+    a.forearm = id("forearm");
+    a.twist = id("forearm_twist");
+    a.hand = id("hand");
+    return a;
+}
+
+Fvector ads_bone_pos(IKinematics* K, u16 id) { return K->LL_GetBoneInstance(id).mTransform.c; }
+
+void ads_set_bone(IKinematics* K, u16 id, const Fmatrix& m)
+{
+    CBoneInstance& b = K->LL_GetBoneInstance(id);
+    b.mTransform.set(m);
+    b.mRenderTransform.mul_43(b.mTransform, K->LL_GetData(id).m2b_transform);
+}
+
+void ads_move_bone(IKinematics* K, u16 id, const Fmatrix& delta)
+{
+    Fmatrix m;
+    m.mul_43(delta, K->LL_GetBoneInstance(id).mTransform);
+    ads_set_bone(K, id, m);
+}
+
+bool ads_descends(IKinematics* K, u16 id, u16 ancestor)
+{
+    for (u16 c = id; c != BI_NONE && c < K->LL_BoneCount(); c = K->LL_GetData(c).GetParentID())
+        if (c == ancestor)
+            return true;
+    return false;
+}
+
+// Turns the bone about its origin so its child, at old_child, lies toward new_child, and moves it to new_origin.
+void ads_aim_bone(IKinematics* K, u16 id, const Fvector& old_child, const Fvector& new_origin, const Fvector& new_child)
+{
+    Fmatrix m = K->LL_GetBoneInstance(id).mTransform;
+    Fvector a, b;
+    a.sub(old_child, m.c);
+    b.sub(new_child, new_origin);
+    if (a.magnitude() < EPS_S || b.magnitude() < EPS_S)
+        return;
+    a.normalize();
+    b.normalize();
+    Fvector axis;
+    axis.crossproduct(a, b);
+    const float s = axis.magnitude();
+    if (s > EPS_S)
+    {
+        Fmatrix r;
+        r.rotation(axis.div(s), atan2f(s, a.dotproduct(b)));
+        m.mulA_43(r);
+    }
+    m.c.set(new_origin);
+    ads_set_bone(K, id, m);
+}
+
+Fmatrix ads_about(const Fvector& pivot, const Fmatrix& rotation)
+{
+    Fvector turned;
+    rotation.transform_dir(turned, pivot);
+    Fmatrix d = rotation;
+    d.c.sub(pivot, turned);
+    return d;
+}
+
+// The same world motion as delta (in the space of from_model) in the space of to_model.
+Fmatrix ads_convert(const Fmatrix& from_model, const Fmatrix& to_model, const Fmatrix& delta)
+{
+    Fmatrix from_inv, to_inv, world, out;
+    from_inv.invert(from_model);
+    to_inv.invert(to_model);
+    world.mul_43(from_model, delta);
+    world.mulB_43(from_inv);
+    out.mul_43(to_inv, world);
+    out.mulB_43(to_model);
+    return out;
+}
+
+// The hand moves by hand_delta; the elbow bends toward pole; the shoulder stays (a hand out of reach stops short).
+void ads_solve_arm(IKinematics* K, const SAdsArm& arm, const Fmatrix& hand_delta, const Fvector& pole)
+{
+    constexpr float kMargin = 0.0001f;
+    const Fvector shoulder = ads_bone_pos(K, arm.upperarm), elbow = ads_bone_pos(K, arm.forearm), hand = ads_bone_pos(K, arm.hand);
+    const Fvector twist = arm.twist != BI_NONE ? ads_bone_pos(K, arm.twist) : elbow;
+    const float l1 = shoulder.distance_to(elbow), l2 = elbow.distance_to(hand);
+    const float max_reach = _max(l1 + l2 - kMargin, kMargin), min_reach = _abs(l1 - l2) + kMargin;
+    Fvector target;
+    hand_delta.transform_tiny(target, hand);
+    Fvector reach;
+    reach.sub(target, shoulder);
+    const float len = reach.magnitude();
+    if (len > EPS_S && (len > max_reach || len < min_reach))
+        target.mad(shoulder, reach, clampr(len, min_reach, max_reach) / len);
+    const float s3[3]{shoulder.x, shoulder.y, shoulder.z}, t3[3]{target.x, target.y, target.z}, p3[3]{pole.x, pole.y, pole.z};
+    float j3[3];
+    pipdlssg::PipSolveTwoBoneJoint(s3, t3, p3, l1, l2, j3);
+    const Fvector joint{j3[0], j3[1], j3[2]};
+    ads_aim_bone(K, arm.upperarm, elbow, shoulder, joint);
+    ads_aim_bone(K, arm.forearm, hand, joint, target);
+    if (arm.twist != BI_NONE)
+    {
+        Fvector fore, tw;
+        fore.sub(hand, elbow);
+        tw.sub(twist, elbow);
+        const float k = fore.square_magnitude() > EPS_S ? clampr(tw.dotproduct(fore) / fore.square_magnitude(), 0.f, 1.f) : 0.f;
+        Fvector at;
+        at.lerp(joint, target, k);
+        ads_aim_bone(K, arm.twist, hand, at, target);
+    }
+    // The hand and its fingers ride the delta, the hand landing on the solved point.
+    Fvector rigid;
+    hand_delta.transform_tiny(rigid, hand);
+    Fvector fix;
+    fix.sub(target, rigid);
+    for (u16 id = 0; id < K->LL_BoneCount(); ++id)
+    {
+        if (!ads_descends(K, id, arm.hand))
+            continue;
+        Fmatrix m;
+        m.mul_43(hand_delta, K->LL_GetBoneInstance(id).mTransform);
+        m.c.add(fix);
+        ads_set_bone(K, id, m);
+    }
+}
+} // namespace
+
+void player_hud::ads_arms_apply()
+{
+    // The controller fades in and out with the states that leave the hands to it (10/s in, 14/s out, as in the mods).
+    static float weight = 0.f;
+    static u32 weight_frame = u32(-1);
+    attachable_hud_item* item = m_attached_items[0];
+    CWeapon* wpn = item ? smart_cast<CWeapon*>(item->m_parent_hud_item) : nullptr;
+    const u32 st = wpn ? wpn->GetState() : u32(-1);
+    const bool allowed = g_ads_arms && wpn && item->m_has_separated_hands && script_anim_part == u8(-1) && !m_ancors.empty() &&
+        (st == CHUDState::eIdle || st == CHUDState::eFire || st == CHUDState::eFire2) && g_ads_motion.frame == Device.dwFrame;
+    if (weight_frame != Device.dwFrame)
+    {
+        weight_frame = Device.dwFrame;
+        const float step = Device.fTimeDelta * (allowed ? 10.f : 14.f);
+        weight = clampr(weight + clampr((allowed ? 1.f : 0.f) - weight, -step, step), 0.f, 1.f);
+    }
+    if (!wpn || weight < 0.0001f || g_ads_motion.frame + 1 < Device.dwFrame || m_ancors.empty())
+        return;
+
+    IKinematics* primary = m_model->dcast_PKinematics();
+    IKinematics* support = m_model_2->dcast_PKinematics();
+    const SAdsArm right = ads_arm_bones(primary, 'r'), left = ads_arm_bones(support, 'l');
+    const u16 anchor = m_ancors.at(0);
+    if (!right.ok() || anchor == BI_NONE)
+        return;
+
+    Fmatrix turn, follow;
+    turn.setHPB(g_ads_motion.wrist[0] * weight, g_ads_motion.wrist[1] * weight, g_ads_motion.wrist[2] * weight);
+    follow.setHPB(g_ads_motion.arm_follow[0] * weight, g_ads_motion.arm_follow[1] * weight, g_ads_motion.arm_follow[2] * weight);
+    const Fvector pivot = ads_bone_pos(primary, anchor);
+    const Fmatrix delta = ads_about(pivot, turn), arm_follow = ads_about(pivot, follow);
+
+    Fvector pole;
+    arm_follow.transform_tiny(pole, ads_bone_pos(primary, right.forearm));
+    ads_solve_arm(primary, right, delta, pole);
+    if (!ads_descends(primary, anchor, right.hand))
+        ads_move_bone(primary, anchor, delta);
+    if (!left.ok())
+        return;
+    const Fmatrix left_delta = ads_convert(m_transform, m_transform_2, delta), left_follow = ads_convert(m_transform, m_transform_2, arm_follow);
+    left_follow.transform_tiny(pole, ads_bone_pos(support, left.forearm));
+    ads_solve_arm(support, left, left_delta, pole);
+}
+
 #include "../xr_3da/motion.h"
 
 u32 player_hud::motion_length(const shared_str& anim_name, const shared_str& hud_name, const CMotionDef*& md, float speed)
@@ -1120,6 +1310,17 @@ void player_hud::update(const Fmatrix& cam_trans)
         }
     }
 
+    // g_ads_kick: the aiming fire impulse moves the hands offset (ActorCameras.cpp, as the mods' viewmodel offset)
+    if (g_ads_motion.frame == Device.dwFrame)
+    {
+        const Fvector kp{g_ads_motion.kick_pos[0], g_ads_motion.kick_pos[1], g_ads_motion.kick_pos[2]};
+        const Fvector kr{g_ads_motion.kick_rot[0], g_ads_motion.kick_rot[1], g_ads_motion.kick_rot[2]};
+        m1pos.add(kp);
+        m2pos.add(kp);
+        m1rot.add(kr);
+        m2rot.add(kr);
+    }
+
     // override hand offset for single hand animation
     m1rot.mul(PI / 180.f);
     m_attach_offset.setHPB(m1rot.x, m1rot.y, m1rot.z);
@@ -1161,6 +1362,9 @@ void player_hud::update(const Fmatrix& cam_trans)
         m_model_2->UpdateTracks();
         m_model_2->dcast_PKinematics()->CalculateBones_Invalidate();
         m_model_2->dcast_PKinematics()->CalculateBones(TRUE);       
+
+        if (hasHands && !script_anim_item_model)
+            ads_arms_apply();
     }
 
     for (script_layer* anm : m_script_layers)
