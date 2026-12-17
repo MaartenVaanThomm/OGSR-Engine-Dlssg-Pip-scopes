@@ -2143,7 +2143,7 @@ Fvector4 PipEyecup_GetConstant(u32 which)
     return which < PEC_COUNT ? g_pec_view.v[which] : Fvector4{};
 }
 
-// ---- Exit-pupil model (r_3dss_pip_exit_pupil) ----
+// ---- Exit-pupil model (r_3dss_pip_pupil_model) ----
 // The eye's offset from the scope's optical axis darkens the lens (pip_exit_pupil.h). Mechanism after
 // xray-monolith-bodycam: the offset is measured on the eye-relief plane, the eye re-centres slowly within
 // a limit, and only what it has not caught up with reaches the shader. Optical data per lens texture
@@ -2413,7 +2413,7 @@ void PipEyecup_PupilInfo()
         ps_r_3dss_pip_pupil_cap * 100.f, ps_r_3dss_pip_pupil, ps_r_3dss_pip_pupil_spring);
     V.info_cov_max = V.info_w_max = V.info_v_max = V.info_i_max = 0.f;
     const SPipExitPupil& P = g_pxp;
-    Msg("[PiP exit pupil] r_3dss_pip_exit_pupil %d, lens %s (frame %u, now %u): eye offset %.2f, %.2f mm, not re-centred %.2f, %.2f mm, exit pupil %.2f mm, magnification %.2f, eye pupil %s",
+    Msg("[PiP exit pupil] r_3dss_pip_pupil_model %d, lens %s (frame %u, now %u): eye offset %.2f, %.2f mm, not re-centred %.2f, %.2f mm, exit pupil %.2f mm, magnification %.2f, eye pupil %s",
         ps_r_3dss_pip_exit_pupil, P.lens.size() ? P.lens.c_str() : "-", P.ok_frame, Device.dwFrame, P.raw_x, P.raw_y, P.v[PXP_A].x, P.v[PXP_A].y, P.exit_mm, P.mag,
         ps_r_3dss_pip_eye_pupil > 0.f ? "fixed (r_3dss_pip_eye_pupil)" : "from brightness");
 }

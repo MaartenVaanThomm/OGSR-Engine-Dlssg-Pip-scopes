@@ -82,7 +82,7 @@ enum EPipEyecupConst : u32
 // Wartosc stalej dla biezacej klatki (wolane z binderow stalych shaderow).
 Fvector4 PipEyecup_GetConstant(u32 which);
 
-// Exit-pupil model (r_3dss_pip_exit_pupil, config pip_optics.ltx): constants of the lens shaders
+// Exit-pupil model (r_3dss_pip_pupil_model, config pip_optics.ltx): constants of the lens shaders
 // (pip_exit_pupil.h), computed once per frame from this frame's lens disc.
 enum EPipExitPupilConst : u32
 {

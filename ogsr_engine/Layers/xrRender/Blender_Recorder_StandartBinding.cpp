@@ -421,7 +421,7 @@ public:
 static cl_pip_eyecup binder_pip_eyecup_c{PEC_C}, binder_pip_eyecup_a{PEC_A}, binder_pip_eyecup_s{PEC_S}, binder_pip_eyecup_t{PEC_T},
     binder_pip_eyecup_c_old{PEC_C_OLD}, binder_pip_eyecup_a_old{PEC_A_OLD}, binder_pip_eyecup_b{PEC_B}, binder_pip_eyecup_p{PEC_P};
 
-// Exit-pupil model (r_3dss_pip_exit_pupil): see PipEyecup.h and shaders/r3/pip_exit_pupil.h
+// Exit-pupil model (r_3dss_pip_pupil_model): see PipEyecup.h and shaders/r3/pip_exit_pupil.h
 class cl_pip_exit_pupil final : public R_constant_setup
 {
     const u32 m_which;

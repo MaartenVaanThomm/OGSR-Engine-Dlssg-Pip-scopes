@@ -246,7 +246,7 @@ float current_lum()
 // Wszystkie parametry ponizej mozesz dowolnie stroic i zapisac plik (bez rekompilacji EXE):
 // ---------------------------------------------------------------------
 #include "pip_optics_config.h"
-#include "pip_exit_pupil.h" // exit-pupil model (r_3dss_pip_exit_pupil)
+#include "pip_exit_pupil.h" // exit-pupil model (r_3dss_pip_pupil_model)
 
 #define LG_BEND 0.06
 #define LG_DISPERSION 0.18
@@ -796,7 +796,7 @@ float4 main(vf I) : SV_Target
     {
         shadow_texture *= 1 - m_hud_params.x;
     }
-    // Exit-pupil model (r_3dss_pip_exit_pupil): in True PiP it replaces the parallax shadow and the
+    // Exit-pupil model (r_3dss_pip_pupil_model): in True PiP it replaces the parallax shadow and the
     // previous pupil shadow. Computed outside any branch (fwidth).
     float4 pip_pupil_shadow = pip_exit_pupil_shadow(lens_tc);
     if (s3ds_pip_params.y > 0.5 && pip_exit_pupil_on())

@@ -1061,7 +1061,7 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r_3dss_pip_pupil_soft", &ps_r_3dss_pip_pupil_soft, 0.02f, 1.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_cap", &ps_r_3dss_pip_pupil_cap, 0.f, 1.f);
     CMD1(CCC_PipPupilInfo, "r_3dss_pip_pupil_info");
-    CMD4(CCC_Integer, "r_3dss_pip_exit_pupil", &ps_r_3dss_pip_exit_pupil, 0, 1);
+    CMD4(CCC_Integer, "r_3dss_pip_pupil_model", &ps_r_3dss_pip_exit_pupil, 0, 1);
     CMD4(CCC_Float, "r_3dss_pip_eye_pupil", &ps_r_3dss_pip_eye_pupil, 0.f, 8.f);
 
     CMD4(CCC_Integer, "r__no_scale_on_fade", &ps_no_scale_on_fade, 0, 1); // Alundaio

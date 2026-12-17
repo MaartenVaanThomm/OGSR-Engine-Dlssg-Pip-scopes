@@ -249,7 +249,7 @@ float current_lum()
 // Wszystkie parametry ponizej mozesz dowolnie stroic i zapisac plik (bez rekompilacji EXE):
 // ---------------------------------------------------------------------
 #include "pip_optics_config.h"
-#include "pip_exit_pupil.h" // exit-pupil model (r_3dss_pip_exit_pupil)
+#include "pip_exit_pupil.h" // exit-pupil model (r_3dss_pip_pupil_model)
 
 // [PiP okular v3] dynamiczny cien zrenicy (mozna nadpisac w pip_optics_config.h)
 #ifndef PIP_PUPIL_RINGS
@@ -1047,7 +1047,7 @@ float4 main(vf I) : SV_Target
     // [PiP okular v4] stary cien paralaksy S3DSS przy PiP zaciemnia cale szklo naraz - zastepuje go cien zrenicy
     if (pupil3d)
         shadow_texture = float4(0, 0, 0, 0);
-    // Exit-pupil model (r_3dss_pip_exit_pupil): in True PiP it replaces the parallax shadow and the
+    // Exit-pupil model (r_3dss_pip_pupil_model): in True PiP it replaces the parallax shadow and the
     // previous pupil shadow. Computed outside any branch (fwidth).
     float4 pip_pupil_shadow = pip_exit_pupil_shadow(lens_tc);
     if (s3ds_pip_params.y > 0.5 && pip_exit_pupil_on())

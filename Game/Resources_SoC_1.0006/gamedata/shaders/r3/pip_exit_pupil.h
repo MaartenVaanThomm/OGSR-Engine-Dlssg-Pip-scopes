@@ -1,6 +1,6 @@
 #ifndef PIP_EXIT_PUPIL_H
 #define PIP_EXIT_PUPIL_H
-// Exit-pupil model of the True PiP lens (r_3dss_pip_exit_pupil, config pip_optics.ltx).
+// Exit-pupil model of the True PiP lens (r_3dss_pip_pupil_model, config pip_optics.ltx).
 // Written after the mechanism of xray-monolith-bodycam's PiP optics. The scope's exit pupil and
 // the eye's pupil are two discs. The engine measures how far the eye sits off the optical axis on
 // the eye-relief plane and lets the eye re-centre slowly; what the eye has not caught up with
