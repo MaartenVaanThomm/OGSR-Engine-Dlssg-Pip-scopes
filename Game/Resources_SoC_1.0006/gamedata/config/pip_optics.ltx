@@ -1,0 +1,50 @@
+; =====================================================================
+;  PiP optics - exit-pupil model of the True PiP lens (r_3dss_pip_exit_pupil)
+; =====================================================================
+;  The lens is looked up by its 3DSS lens texture name without the folder
+;  (wpn\wpn_3dss_pso1 -> [wpn_3dss_pso1]). A lens with no section uses
+;  [default]. A section starts from [default], takes the keys of its optic
+;  record (key optic) and then its own keys. Every key is optional.
+;  pip_scopes.ltx is not read here and keeps its own per-weapon settings.
+;
+;  magnification         fixed magnification; 0 = from the scope view FOV
+;  objective_mm          clear objective diameter, mm; 0 = exit pupil from
+;                        the 3DSS 3d_exit_pupil share of the lens size
+;  eye_relief_mm         eye relief, mm (scales the eye offset)
+;  pupil_field           how far the exit pupil shifts across the field
+;  tracking_speed        how fast the eye re-centres, 1/s
+;  tracking_accel_mm_s2  how fast that speed may change, mm/s^2
+;  tracking_limit_mm     largest offset the eye re-centres away, mm
+;  tunneling             thin tube ring at the field edge (0 = none)
+;  tunneling_softness    softness of that ring
+;
+;  Values: xray-monolith-bodycam v0.4.1, gamedata/configs/pip_optic_profiles.ltx
+;  [default] and pip_optic_physical_specs.ltx (optic_pso1_4x24, optic_susat_4x25_5).
+; =====================================================================
+
+[default]
+pupil_field           = 0.55
+tracking_speed        = 5.0
+tracking_accel_mm_s2  = 80.0
+tracking_limit_mm     = 7.0
+eye_relief_mm         = 80.0
+tunneling             = 0.04
+tunneling_softness    = 0.018
+
+; Optic records (manufacturer / military manual data)
+[optic_pso1_4x24]
+magnification         = 4
+objective_mm          = 24
+eye_relief_mm         = 68
+
+[optic_susat_4x25_5]
+magnification         = 4
+objective_mm          = 25.5
+eye_relief_mm         = 25
+
+; Lenses (3DSS lens textures)
+[wpn_3dss_pso1]
+optic = optic_pso1_4x24
+
+[wpn_3dss_susat]
+optic = optic_susat_4x25_5

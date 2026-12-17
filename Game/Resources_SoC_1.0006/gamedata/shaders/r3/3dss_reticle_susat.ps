@@ -249,6 +249,7 @@ float current_lum()
 // Wszystkie parametry ponizej mozesz dowolnie stroic i zapisac plik (bez rekompilacji EXE):
 // ---------------------------------------------------------------------
 #include "pip_optics_config.h"
+#include "pip_exit_pupil.h" // exit-pupil model (r_3dss_pip_exit_pupil)
 
 // [PiP okular v3] dynamiczny cien zrenicy (mozna nadpisac w pip_optics_config.h)
 #ifndef PIP_PUPIL_RINGS
@@ -745,7 +746,7 @@ float4 main(vf I) : SV_Target
     // [PiP eyecup] silnik powieksza prawdziwa muszle oczna modelu: bez malowanej obreczy, szklo do outer_lim
     bool eyecup3d = pip_eyecup_active() && (pip_lens_scale > 1.001);
     // [PiP okular v3] dynamiczny cien zrenicy zamiast statycznego lejka (r_3dss_pip_pupil > 0)
-    bool pupil3d = eyecup3d && (pip_eyecup_p.z > 0.5);
+    bool pupil3d = eyecup3d && (pip_eyecup_p.z > 0.5) && !pip_exit_pupil_on(); // the exit-pupil model replaces it
     if (pip_lens_scale > 1.001)
     {
         // Outer authentic SUSAT rim wall (0.25 * R3D, synced with 3dss_reticle_susat.gs - unchanged!)
@@ -754,7 +755,7 @@ float4 main(vf I) : SV_Target
         bezel_in_lim = outer_lim / (1.0 + bezel_extra);
 
         // Recessed 3D tapered funnel carved smoothly inside bezel_in_lim (configurable in pip_optics_config.h)
-        float funnel_w_r3d = pupil3d ? 0.0 : max(PIP_SUSAT_FUNNEL_WIDTH, 0.0) * rim_t;
+        float funnel_w_r3d = (pupil3d || pip_exit_pupil_on()) ? 0.0 : max(PIP_SUSAT_FUNNEL_WIDTH, 0.0) * rim_t;
         float funnel_frac = clamp(funnel_w_r3d / pip_lens_scale, 0.0, 0.36);
         glass_lim = bezel_in_lim * (1.0 - funnel_frac);
 
@@ -1046,6 +1047,11 @@ float4 main(vf I) : SV_Target
     // [PiP okular v4] stary cien paralaksy S3DSS przy PiP zaciemnia cale szklo naraz - zastepuje go cien zrenicy
     if (pupil3d)
         shadow_texture = float4(0, 0, 0, 0);
+    // Exit-pupil model (r_3dss_pip_exit_pupil): in True PiP it replaces the parallax shadow and the
+    // previous pupil shadow. Computed outside any branch (fwidth).
+    float4 pip_pupil_shadow = pip_exit_pupil_shadow(lens_tc);
+    if (s3ds_pip_params.y > 0.5 && pip_exit_pupil_on())
+        shadow_texture = pip_pupil_shadow;
 
     // LED-illuminated inside walls
     float4 inside = s_inside.Sample(smp_base, clamp((reticle_lens_tc - 0.5) * 0.62 + 0.5, 0, 1));

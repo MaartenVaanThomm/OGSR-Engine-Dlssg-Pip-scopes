@@ -93,7 +93,18 @@ Shader routing in `3dss.s` goes by lens texture name: `susat` → `3dss_reticle_
 | `r_3dss_pip_pupil_spring` | 0 | 1 = spring (overshoot to the other side) |
 | `r_3dss_pip_pupil_soft` | 0.35 | Penumbra width |
 | `r_3dss_pip_pupil_cap` | 1 | Maximum coverage |
-| `r_3dss_pip_pupil_info` | | Prints current and peak coverage |
+| `r_3dss_pip_pupil_info` | | Prints current and peak coverage, and the exit-pupil model state |
+
+#### Exit-pupil model (branch `scope-axis-redone-2`)
+
+*Written by Claude Opus 5.5.*
+
+With `r_3dss_pip_exit_pupil 1` the shadow in True PiP comes from where the eye sits relative to the scope's optical axis, after the mechanism of xray-monolith-bodycam: the offset is measured on the eye-relief plane, the eye re-centres slowly within a limit, and the exit pupil and the eye pupil are compared as two discs for every lens point. It replaces the parallax shadow and the turn-speed pupil shadow above. Engine: `PipExitPupil_GetConstant` in `ogsr_engine/Layers/xrRender/SkeletonX.cpp`; shader: `pip_exit_pupil.h`; data: `gamedata/config/pip_optics.ltx` (per lens texture, described in its header). The eye offset comes from this frame's lens disc, so it needs `r_3dss_pip_opt_lens_bounds 1` and `r_3dss_pip_3d_body 1` (both default).
+
+| Command | Default | Meaning |
+| :--- | :--- | :--- |
+| `r_3dss_pip_exit_pupil` | 1 | 1 = exit-pupil model, 0 = the turn-speed pupil shadow above |
+| `r_3dss_pip_eye_pupil` | 0 | Eye pupil diameter in mm (0 = from the adapted scene brightness, 2..8 mm) |
 
 ### Per-weapon settings
 

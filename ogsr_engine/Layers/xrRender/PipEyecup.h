@@ -81,3 +81,14 @@ enum EPipEyecupConst : u32
 
 // Wartosc stalej dla biezacej klatki (wolane z binderow stalych shaderow).
 Fvector4 PipEyecup_GetConstant(u32 which);
+
+// Exit-pupil model (r_3dss_pip_exit_pupil, config pip_optics.ltx): constants of the lens shaders
+// (pip_exit_pupil.h), computed once per frame from this frame's lens disc.
+enum EPipExitPupilConst : u32
+{
+    PXP_A = 0, // xy: eye offset from the optical axis the eye has not re-centred [mm, lens u/v axes], z: exit pupil radius [mm], w: 1 = on
+    PXP_B, // x: field pupil decentre scale, y: tube (tunneling) amount, z: tube edge softness, w: eye pupil diameter [mm] (0 = from brightness)
+    PXP_C, // luminance pass constants: x middle grey, y amount, z floor (the shader reads the adapted brightness from s_tonemap)
+    PXP_COUNT
+};
+Fvector4 PipExitPupil_GetConstant(u32 which);

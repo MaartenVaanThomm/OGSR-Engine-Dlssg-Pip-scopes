@@ -67,6 +67,8 @@ extern float ps_r_3dss_pip_pupil_curve; // [PiP okular v5] krzywa: zakrycie = na
 extern float ps_r_3dss_pip_pupil_attack; // [PiP okular v5] czas narastania cienia [s]
 extern float ps_r_3dss_pip_pupil_soft; // [PiP okular v5] szerokosc polcienia [R]
 extern float ps_r_3dss_pip_pupil_cap; // [PiP okular v5] najwieksze zakrycie (1 = 100%)
+extern int ps_r_3dss_pip_exit_pupil; // exit-pupil model (eye offset from the optical axis, pip_optics.ltx); 0 = previous pupil shadow
+extern float ps_r_3dss_pip_eye_pupil; // eye pupil diameter [mm] for the exit-pupil model; 0 = from the adapted scene brightness
 
 enum : u32
 {

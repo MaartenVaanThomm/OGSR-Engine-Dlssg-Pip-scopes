@@ -2143,6 +2143,166 @@ Fvector4 PipEyecup_GetConstant(u32 which)
     return which < PEC_COUNT ? g_pec_view.v[which] : Fvector4{};
 }
 
+// ---- Exit-pupil model (r_3dss_pip_exit_pupil) ----
+// The eye's offset from the scope's optical axis darkens the lens (pip_exit_pupil.h). Mechanism after
+// xray-monolith-bodycam: the offset is measured on the eye-relief plane, the eye re-centres slowly within
+// a limit, and only what it has not caught up with reaches the shader. Optical data per lens texture
+// from pip_optics.ltx.
+extern float g_fov; // xrGame\Actor.cpp, degrees
+extern float g_3dss_pip_fov; // xrGame\Actor.cpp, scope view FOV in degrees
+namespace
+{
+struct SPipOptic
+{
+    float mag{}, objective{}, relief{80.f}, field{.55f}, speed{5.f}, accel{80.f}, limit{7.f}, tunnel{.04f}, tunnel_soft{.018f};
+};
+struct SPipExitPupil
+{
+    u32 frame{u32(-1)};
+    u32 ok_frame{u32(-1)};
+    pipdlssg::PipEyeTrack track{};
+    Fvector4 v[PXP_COUNT]{};
+    float raw_x{}, raw_y{}, exit_mm{}, mag{};
+    shared_str lens;
+};
+SPipExitPupil g_pxp;
+bool g_pip_optics_loaded{};
+SPipOptic g_pip_optic_default;
+xr_map<xr_string, SPipOptic> g_pip_optics; // lens texture name (lower case, no folder) -> optic
+
+void pip_optic_read(const CInifile& ini, LPCSTR sect, SPipOptic& o)
+{
+    const auto f = [&](LPCSTR key, float& value) {
+        if (ini.line_exist(sect, key))
+            value = ini.r_float(sect, key);
+    };
+    f("magnification", o.mag);
+    f("objective_mm", o.objective);
+    f("eye_relief_mm", o.relief);
+    f("pupil_field", o.field);
+    f("tracking_speed", o.speed);
+    f("tracking_accel_mm_s2", o.accel);
+    f("tracking_limit_mm", o.limit);
+    f("tunneling", o.tunnel);
+    f("tunneling_softness", o.tunnel_soft);
+}
+
+// [default] first; every other section starts from it, takes its optic record (key optic) and then its own keys.
+void pip_optics_load()
+{
+    g_pip_optics_loaded = true;
+    g_pip_optics.clear();
+    g_pip_optic_default = {};
+    string_path fn;
+    FS.update_path(fn, "$game_config$", "pip_optics.ltx");
+    if (!FS.exist(fn))
+    {
+        Msg("! [PiP optics] %s not found: built-in defaults", fn);
+        return;
+    }
+    CInifile ini(fn, TRUE, TRUE, FALSE);
+    if (ini.section_exist("default"))
+        pip_optic_read(ini, "default", g_pip_optic_default);
+    for (const auto& item : ini.sections_ordered())
+    {
+        LPCSTR sect = item.first.c_str();
+        const xr_string name = pipdlssg::ToLowerAscii<xr_string>(sect);
+        if (name == "default")
+            continue;
+        SPipOptic o = g_pip_optic_default;
+        if (ini.line_exist(sect, "optic"))
+        {
+            LPCSTR record = ini.r_string(sect, "optic");
+            if (ini.section_exist(record))
+                pip_optic_read(ini, record, o);
+            else
+                Msg("! [PiP optics] [%s]: optic record [%s] not found", sect, record);
+        }
+        pip_optic_read(ini, sect, o);
+        g_pip_optics[name] = o;
+    }
+    Msg("* [PiP optics] loaded %s: %u sections", fn, u32(g_pip_optics.size()));
+}
+
+const SPipOptic& pip_optic_for(const dxRender_Visual* lens, shared_str& tex_out)
+{
+    if (!g_pip_optics_loaded)
+        pip_optics_load();
+    tex_out = shared_str();
+    if (lens && lens->shader._get() && lens->shader->dbg_texture_name.size())
+    {
+        tex_out = lens->shader->dbg_texture_name;
+        LPCSTR base = tex_out.c_str();
+        for (LPCSTR p = base; *p; ++p)
+            if (*p == '\\' || *p == '/')
+                base = p + 1;
+        const auto it = g_pip_optics.find(pipdlssg::ToLowerAscii<xr_string>(base));
+        if (it != g_pip_optics.end())
+            return it->second;
+    }
+    return g_pip_optic_default;
+}
+
+// Once per frame, after this frame's lens registration (pip_lens_register). Caller holds g_pec_lock.
+void pip_exit_pupil_update()
+{
+    SPipExitPupil& P = g_pxp;
+    if (P.frame == Device.dwFrame)
+        return;
+    P.frame = Device.dwFrame;
+    for (Fvector4& v : P.v)
+        v.set(0.f, 0.f, 0.f, 0.f);
+    const SPipLensFrame& F = g_pip_lens;
+    if (!ps_r_3dss_pip_exit_pupil || !ps_r_3dss_pip || F.frame != Device.dwFrame || !F.count)
+    {
+        P.track.valid = false;
+        return;
+    }
+    const SPipLensDisc& d = F.disc[0];
+    const SPipOptic& o = pip_optic_for(F.visual[0], P.lens);
+    Fvector c, u, v;
+    Device.mView_hud.transform_tiny(c, d.center);
+    Device.mView_hud.transform_dir(u, d.axisU);
+    Device.mView_hud.transform_dir(v, d.axisV);
+    const float cc[3]{c.x, c.y, c.z}, uu[3]{u.x, u.y, u.z}, vv[3]{v.x, v.y, v.z};
+    float rx{}, ry{};
+    if (!pipdlssg::PipEyeOffsetMm(cc, uu, vv, _max(o.relief, 1.f), rx, ry))
+    {
+        P.track.valid = false;
+        return;
+    }
+    float mag = o.mag;
+    if (!(mag > 0.01f) && g_3dss_pip_fov > 0.1f && g_fov > g_3dss_pip_fov)
+        mag = tanf(deg2rad(g_fov) * .5f) / tanf(deg2rad(g_3dss_pip_fov) * .5f);
+    const float share = shader_exports.get_custom_params("s3ds_param_1").z; // 3DSS authored exit pupil (3d_exit_pupil)
+    const float exit_mm = pipdlssg::PipExitPupilMm(o.objective, mag, share, d.radius);
+
+    // A gap (lens not drawn last frame) is a new aim: the eye starts settled where it is.
+    if (P.ok_frame + 1 != Device.dwFrame)
+        P.track.valid = false;
+    P.ok_frame = Device.dwFrame;
+    float tx = rx, ty = ry;
+    pipdlssg::PipLimitOffset(tx, ty, o.limit);
+    pipdlssg::PipEyeTrackStep(P.track, tx, ty, Device.fTimeDelta, o.speed, o.accel);
+
+    P.raw_x = rx;
+    P.raw_y = ry;
+    P.exit_mm = exit_mm;
+    P.mag = mag;
+    P.v[PXP_A].set(rx - P.track.x, ry - P.track.y, exit_mm * .5f, 1.f);
+    P.v[PXP_B].set(o.field, o.tunnel, o.tunnel_soft, ps_r_3dss_pip_eye_pupil);
+    const float amount = ps_r2_ls_flags.test(R2FLAG_TONEMAP) ? ps_r2_tonemap_amount : 0.f;
+    P.v[PXP_C].set(1.f + (ps_r2_tonemap_middlegray - 1.f) * amount, amount, 1.f + (ps_r2_tonemap_low_lum - 1.f) * amount, 0.f);
+}
+} // namespace
+
+Fvector4 PipExitPupil_GetConstant(u32 which)
+{
+    std::scoped_lock lock(g_pec_lock);
+    pip_exit_pupil_update();
+    return which < PXP_COUNT ? g_pxp.v[which] : Fvector4{};
+}
+
 u32 PipLensPrevDiscs(SPipLensDisc (&out)[kPipMaxLensDiscs], PipLensFrameStatus& status)
 {
     std::scoped_lock lock(g_pec_lock);
@@ -2252,4 +2412,8 @@ void PipEyecup_PupilInfo()
         ps_r_3dss_pip_pupil_move, ps_r_3dss_pip_pupil_curve, ps_r_3dss_pip_pupil_attack, ps_r_3dss_pip_pupil_time, ps_r_3dss_pip_pupil_soft,
         ps_r_3dss_pip_pupil_cap * 100.f, ps_r_3dss_pip_pupil, ps_r_3dss_pip_pupil_spring);
     V.info_cov_max = V.info_w_max = V.info_v_max = V.info_i_max = 0.f;
+    const SPipExitPupil& P = g_pxp;
+    Msg("[PiP exit pupil] r_3dss_pip_exit_pupil %d, lens %s (frame %u, now %u): eye offset %.2f, %.2f mm, not re-centred %.2f, %.2f mm, exit pupil %.2f mm, magnification %.2f, eye pupil %s",
+        ps_r_3dss_pip_exit_pupil, P.lens.size() ? P.lens.c_str() : "-", P.ok_frame, Device.dwFrame, P.raw_x, P.raw_y, P.v[PXP_A].x, P.v[PXP_A].y, P.exit_mm, P.mag,
+        ps_r_3dss_pip_eye_pupil > 0.f ? "fixed (r_3dss_pip_eye_pupil)" : "from brightness");
 }

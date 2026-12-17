@@ -1715,4 +1715,112 @@ inline bool PipBoundMayBeVisible(const PipOmniFaceBound& b, const PipFrustumPlan
     }
     return true;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Exit-pupil model (SkeletonX.cpp PipExitPupil_*, shader pip_exit_pupil.h). Written after the
+// mechanism of xray-monolith-bodycam's PiP optics: the eye's offset from the optical axis on the
+// eye-relief plane, an eye that slowly re-centres within a limit, and the exit pupil size.
+// ---------------------------------------------------------------------------------------------
+
+// Where the eye has settled (mm, lens u/v axes on the eye-relief plane) and how fast it moves.
+struct PipEyeTrack
+{
+    float x = 0.f, y = 0.f;
+    float vx = 0.f, vy = 0.f;
+    bool valid = false;
+};
+
+// Scales (x, y) down to length limit when it is longer; a limit <= 0 gives zero.
+inline void PipLimitOffset(float& x, float& y, float limit)
+{
+    const float len2 = x * x + y * y;
+    if (limit <= 0.f)
+    {
+        x = y = 0.f;
+        return;
+    }
+    if (len2 > limit * limit && len2 > 1e-10f)
+    {
+        const float k = limit / std::sqrt(len2);
+        x *= k;
+        y *= k;
+    }
+}
+
+// The eye's sideways offset from the optical axis, in mm on the eye-relief plane, along the lens
+// u and v axes. Inputs are in the eye's view space (eye at the origin): lens centre c and the lens
+// u, v axis vectors (any length). The optical axis is u x v, turned away from the eye.
+// x > 0 means the eye sits on the +u side of the axis. False when the input is degenerate or the
+// lens is seen edge-on.
+inline bool PipEyeOffsetMm(const float c[3], const float u[3], const float v[3], float reliefMm, float& outX, float& outY)
+{
+    outX = outY = 0.f;
+    const auto dot = [](const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+    const float cl = std::sqrt(dot(c, c)), ul = std::sqrt(dot(u, u)), vl = std::sqrt(dot(v, v));
+    if (!(cl > 1e-6f) || !(ul > 1e-9f) || !(vl > 1e-9f) || !(reliefMm > 0.f) || !std::isfinite(cl + ul + vl + reliefMm))
+        return false;
+    const float ray[3]{c[0] / cl, c[1] / cl, c[2] / cl};
+    float n[3]{u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+    const float nl = std::sqrt(dot(n, n));
+    if (!(nl > 1e-12f))
+        return false;
+    const float forward = std::fabs(dot(ray, n)) / nl;
+    if (forward <= 0.001f)
+        return false;
+    outX = -dot(ray, u) / ul / forward * reliefMm;
+    outY = -dot(ray, v) / vl / forward * reliefMm;
+    return std::isfinite(outX) && std::isfinite(outY);
+}
+
+// One step of the eye settling onto the target (mm). It heads for the target at speed times the
+// remaining error (1/s); its speed may change by at most accel * dt (mm/s^2). An invalid track
+// starts settled on the target. dt is clamped to 0..0.05 s.
+inline void PipEyeTrackStep(PipEyeTrack& s, float tx, float ty, float dt, float speed, float accel)
+{
+    if (!s.valid)
+    {
+        s.x = tx;
+        s.y = ty;
+        s.vx = s.vy = 0.f;
+        s.valid = true;
+        return;
+    }
+    dt = std::clamp(dt, 0.f, 0.05f);
+    const float ex = tx - s.x, ey = ty - s.y;
+    const float wantX = ex * speed, wantY = ey * speed;
+    const float dvx = wantX - s.vx, dvy = wantY - s.vy;
+    const float maxDv = std::max(accel, 0.f) * dt;
+    const float dv2 = dvx * dvx + dvy * dvy;
+    if (dv2 <= maxDv * maxDv || dv2 <= 1e-5f)
+    {
+        s.vx = wantX;
+        s.vy = wantY;
+    }
+    else
+    {
+        const float k = maxDv / std::sqrt(dv2);
+        s.vx += dvx * k;
+        s.vy += dvy * k;
+    }
+    const float stepX = s.vx * dt, stepY = s.vy * dt;
+    if (stepX * ex + stepY * ey > 0.f && stepX * stepX + stepY * stepY >= ex * ex + ey * ey)
+    {
+        s.x = tx;
+        s.y = ty;
+        s.vx = s.vy = 0.f;
+        return;
+    }
+    s.x += stepX;
+    s.y += stepY;
+}
+
+// Exit pupil diameter (mm): objective / magnification when both are known; otherwise the 3DSS
+// authored exit-pupil share of the lens diameter (lensRadiusM in metres; share 0.5 when unset).
+inline float PipExitPupilMm(float objectiveMm, float magnification, float authoredShare, float lensRadiusM)
+{
+    if (objectiveMm > 0.01f && magnification > 0.01f)
+        return objectiveMm / magnification;
+    const float share = authoredShare > 0.01f ? authoredShare : 0.5f;
+    return std::max(share * lensRadiusM * 2000.f, 0.f);
+}
 } // namespace pipdlssg
