@@ -16,6 +16,14 @@ extern float g_immersion_cam_stiffness;
 extern float g_immersion_ads_keep;
 extern int g_immersion_ads_wpn;
 extern float g_immersion_ads_wpn_scale;
+// Ported from branch scope-axis (b7e95ab): the hip turn (front leads, progressive on fast flicks)
+extern int g_immersion_ads_lead;
+extern float g_immersion_hip_turn;
+extern float g_immersion_hip_turn_soft;
+// Aiming gun first (ActorCameras.cpp) and hip fire along the barrel (Actor_Weapon.cpp)
+extern int g_ads_follow;
+extern float g_ads_follow_shift;
+extern int g_hip_fire_barrel;
 
 struct SImmersionSpring
 {
@@ -81,6 +89,8 @@ private:
         Fvector aim_rot{};
         bool has_aim_pivot{false};
         float stride_phase{0.f};
+        float z_mult{0.f}; // aim factor of the sway amounts, lagging on the way in (scope-axis)
+        u32 z_mult_frame{u32(-1)};
         Fmatrix sway_world;
         bool sway_valid{false};
     };

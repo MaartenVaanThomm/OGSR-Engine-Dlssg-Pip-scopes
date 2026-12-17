@@ -446,6 +446,24 @@ static_assert(pipdlssg::kPipLensMaxDiscs == kPipMaxLensDiscs, "lens disc limit m
 // must use the formula (not fully aimed, engine zoom, weapon not settled); the observation
 // is still recorded so the next allowed frame can go tight without a restart frame.
 // Returns false to use the formula path below; fills sc/cull/rect on success.
+// g_ads_follow: how far the lens centre (last registration, this frame's HUD camera) sits from the weapon axis point
+// on the screen (the eye's parallax), in texture units. False without a registration.
+bool PipAxisGap(const Fvector4& axis, float& gu, float& gv)
+{
+    SPipLensDisc discs[kPipMaxLensDiscs]{};
+    PipLensFrameStatus status = PipLensFrameStatus::None;
+    if (!PipLensPrevDiscs(discs, status) || status != PipLensFrameStatus::Ready)
+        return false;
+    const Fmatrix& H = Device.mFullTransform_hud;
+    const Fvector& c = discs[0].center;
+    const float w = c.x * H._14 + c.y * H._24 + c.z * H._34 + H._44;
+    if (!(w > 1e-4f))
+        return false;
+    gu = _abs(0.5f * (c.x * H._11 + c.y * H._21 + c.z * H._31 + H._41) / w - axis.x);
+    gv = _abs(-0.5f * (c.x * H._12 + c.y * H._22 + c.z * H._32 + H._42) / w - axis.y);
+    return std::isfinite(gu) && std::isfinite(gv);
+}
+
 bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope_tan, float& sc_hx, float& sc_hy,
     float& cull_tan_y, float& cull_tan_x, pipdlssg::PipLensUvRect& tight_rect)
 {
@@ -528,6 +546,19 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
         dx1[d] = sb.u1;
         dy0[d] = sb.v0;
         dy1[d] = sb.v1;
+    }
+    // g_ads_follow: the lens reads the scope target around the weapon axis point (pip_axis), not the screen centre
+    if (const Fvector4 ax = PipScopeAxis_GetConstant(); ax.z > 0.5f)
+    {
+        cu -= ax.x;
+        cv -= ax.y;
+        for (u32 d = 0; d < disc_count; ++d)
+        {
+            dx0[d] -= ax.x;
+            dx1[d] -= ax.x;
+            dy0[d] -= ax.y;
+            dy1[d] -= ax.y;
+        }
     }
 
     // Same weapon, same active lens set: visual pointers in stored order plus the weapon key
@@ -631,6 +662,8 @@ void CRender::RenderPipScopePass()
     extern float g_3dss_pip_aim_k;
     extern float g_3dss_pip_res_scale_eff;
 
+    PipAimLog_Frame(); // r_3dss_pip_aim_log (SkeletonX.cpp): the last frame's aim, also after the aim ends
+
     // [pip_bench] R5: entry snapshot of the frame being rendered (see g_pip_bench_snap above);
     // written on every call, also on the early-outs below (ran stays false, cpuMs 0)
     g_pip_bench_snap.frame = Device.dwFrame;
@@ -704,7 +737,17 @@ void CRender::RenderPipScopePass()
     TracyPlot("pip_aim_k", g_3dss_pip_aim_k);
     if (g_3dss_pip_aim_k < 0.999f)
         base_hy = 0.50f;
-    const float base_hx = _min(0.50f, base_hy * Device.fASPECT + 0.06f);
+    float base_hx = _min(0.50f, base_hy * Device.fASPECT + 0.06f);
+    // g_ads_follow: the lens reads the scope target around the weapon axis point, off the lens centre by the eye's
+    // parallax: widen the range by that gap (no lens registration: the whole range).
+    if (const Fvector4 ax = PipScopeAxis_GetConstant(); ax.z > 0.5f)
+    {
+        float gu = 0.5f, gv = 0.5f;
+        if (!PipAxisGap(ax, gu, gv))
+            gu = gv = 0.5f;
+        base_hx += gu;
+        base_hy += gv;
+    }
     float sc_hy = _min(0.50f, base_hy * rs + 0.03f);
     float sc_hx = _min(0.50f, base_hx * rs + 0.03f);
     // Formula cull tangents; the tight path below may only narrow them, never widen.
@@ -772,6 +815,21 @@ void CRender::RenderPipScopePass()
     Target->ResetPipFrameMarks();
 
     m_bRenderingPipScope = true;
+
+    // g_ads_follow: the scope looks along the weapon (PipScopeAxis_World); the image keeps the view's up.
+    const Fmatrix saved_view = Device.mView, saved_inv_view = Device.mInvView;
+    const Fvector saved_cam_dir = Device.vCameraDirection, saved_cam_top = Device.vCameraTop, saved_cam_right = Device.vCameraRight;
+    if (Fvector pip_dir; PipScopeAxis_World(pip_dir))
+    {
+        Fvector right, up;
+        right.crossproduct(Device.vCameraTop, pip_dir).normalize_safe();
+        up.crossproduct(pip_dir, right);
+        Device.mView.build_camera_dir(Device.vCameraPosition, pip_dir, up);
+        Device.mInvView.invert(Device.mView);
+        Device.vCameraDirection.set(pip_dir);
+        Device.vCameraTop.set(up);
+        Device.vCameraRight.set(right);
+    }
 
     const float far_plane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
     Device.fFOV = pip_fov;
@@ -867,6 +925,11 @@ void CRender::RenderPipScopePass()
     }
 
     Device.fFOV = saved_fov;
+    Device.mView = saved_view;
+    Device.mInvView = saved_inv_view;
+    Device.vCameraDirection = saved_cam_dir;
+    Device.vCameraTop = saved_cam_top;
+    Device.vCameraRight = saved_cam_right;
     Device.mProject = saved_proj;
     Device.mFullTransform = saved_full;
     Device.mInvFullTransform = saved_inv_full;

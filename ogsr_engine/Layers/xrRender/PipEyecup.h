@@ -92,3 +92,12 @@ enum EPipExitPupilConst : u32
     PXP_COUNT
 };
 Fvector4 PipExitPupil_GetConstant(u32 which);
+
+// g_ads_follow (xrGame ActorCameras.cpp): the scope axis is the direction the HUD weapon is drawn along this frame.
+// PipScopeAxis_World: that direction in world axes (false: no fresh one, the PiP keeps the main view).
+// PipScopeAxis_GetConstant (shader pip_axis): xy = its screen point minus the screen centre (texture units,
+// HUD projection), z = 1 when on.
+bool PipScopeAxis_World(Fvector& dir);
+// r_3dss_pip_aim_log: once per frame (RenderPipScopePass, before its early-outs) - logs the last frame's aim.
+void PipAimLog_Frame();
+Fvector4 PipScopeAxis_GetConstant();

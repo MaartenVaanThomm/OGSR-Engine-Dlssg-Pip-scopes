@@ -23,9 +23,93 @@
 #include "phcollidevalidator.h"
 #include "PHShell.h"
 #include "ImmersionMotion.h"
+#include "../Include/pip_dlssg_math.h"
 
 ENGINE_API extern float psHUD_FOV; //--#SM+#--
 ENGINE_API extern float psHUD_FOV_def; //--#SM+#--
+
+// Aiming, gun first (pipdlssg::PipFollowStep): the weapon keeps the aim, the view lags behind it and the eye
+// shifts towards the turn. Weighted by the weapon's aim factor; off from the hip and with 2D scope textures.
+int g_ads_follow{1};
+float g_ads_follow_shift{1.f};
+// Applied this frame, for the PiP aim log (SkeletonX.cpp): weight, aim ahead of the view (deg) and eye shift (mm), right/up.
+float g_ads_follow_w{};
+float g_ads_follow_lag[2]{};
+float g_ads_follow_eye[2]{};
+// The HUD weapon's direction (Actor.cpp, each frame while g_ads_follow is on): the render's scope axis.
+Fvector g_ads_aim_dir{0.f, 0.f, 1.f};
+u32 g_ads_aim_frame{u32(-1)};
+
+namespace
+{
+pipdlssg::PipFollowState s_follow;
+pipdlssg::PipLookAxis s_look_x, s_look_y;
+
+// The Bodycam mods' aiming values: full eye shift (m) at a view lag of 3 deg sideways / 2 deg vertically,
+// the vertical shift 0.55 of the sideways one, rate 14 x 0.8 per second.
+constexpr float kAdsShiftM = 0.006f;
+constexpr float kAdsShiftYawDeg = 3.f;
+constexpr float kAdsShiftPitchDeg = 2.f;
+constexpr float kAdsShiftVertical = 0.55f;
+constexpr float kAdsShiftRate = 14.f * 0.8f;
+
+float ads_follow_weight(CActor* actor)
+{
+    auto* w = smart_cast<CWeapon*>(actor->inventory().ActiveItem());
+    if (!g_ads_follow || !w || !w->GetHUDmode() || w->UseScopeTexture())
+        return 0.f;
+    return clampr(w->GetZRotatingFactor(), 0.f, 1.f);
+}
+
+// After ApplyDevice: the device view (and the HUD, which is drawn camera-relative) turns from the aim to the
+// lagged view; the camera manager keeps the aim, so shots and Cameras().Direction() are unchanged.
+void ads_follow_apply(CActor* actor, CCameraBase* C, CCameraManager& cams, float dt)
+{
+    float h, p;
+    C->vDirection.getHP(h, p);
+    pipdlssg::PipFollowStep(s_follow, h, p, dt);
+    const float alpha = (dt > 0.f && dt <= 0.4f) ? 1.f - expf(-kAdsShiftRate * dt) : 0.f;
+    const float lx = pipdlssg::PipLookAxisStep(s_look_x, rad2deg(pipdlssg::PipWrapRad(h - s_follow.viewH)), kAdsShiftYawDeg, alpha);
+    const float ly = pipdlssg::PipLookAxisStep(s_look_y, rad2deg(p - s_follow.viewP), kAdsShiftPitchDeg, alpha);
+
+    const float w = ads_follow_weight(actor);
+    g_ads_follow_w = w;
+    g_ads_follow_lag[0] = g_ads_follow_lag[1] = g_ads_follow_eye[0] = g_ads_follow_eye[1] = 0.f;
+    if (!(w > 0.f) || !s_follow.valid)
+        return;
+
+    const float vh = h + w * pipdlssg::PipWrapRad(s_follow.viewH - h);
+    const float vp = p + w * (s_follow.viewP - p);
+    const float amount = kAdsShiftM * w * clampr(g_ads_follow_shift, 0.f, 3.f);
+    const float sx = -lx * amount, sy = ly * amount * kAdsShiftVertical;
+
+    Fvector rd, ru, rr, vd, vu, vr;
+    rd.setHP(h, p);
+    Fvector::generate_orthonormal_basis_normalized(rd, ru, rr);
+    vd.setHP(vh, vp);
+    Fvector::generate_orthonormal_basis_normalized(vd, vu, vr);
+    Fmatrix raw, vis, raw_inv, delta, eff, view;
+    raw.set(rr, ru, rd, Fvector{});
+    vis.set(vr, vu, vd, Fvector{});
+    raw_inv.invert(raw);
+    delta.mul(raw_inv, vis);
+    eff.set(cams.Right(), cams.Up(), cams.Direction(), cams.Position());
+    view.mul(eff, delta);
+
+    Fvector pos = cams.Position();
+    pos.mad(view.i, sx).mad(view.j, sy);
+    Device.mView.build_camera_dir(pos, view.k, view.j);
+    Device.vCameraPosition.set(pos);
+    Device.vCameraDirection.set(view.k);
+    Device.vCameraTop.set(view.j);
+    Device.vCameraRight.set(view.i);
+
+    g_ads_follow_lag[0] = rad2deg(pipdlssg::PipWrapRad(vh - h)); // the aim ahead of the view: right (heading falls to the right), up
+    g_ads_follow_lag[1] = rad2deg(p - vp);
+    g_ads_follow_eye[0] = sx * 1000.f;
+    g_ads_follow_eye[1] = sy * 1000.f;
+}
+} // namespace
 
 void CActor::cam_Set(EActorCameras style)
 {
@@ -508,6 +592,10 @@ void CActor::cam_Update(float dt, float fFOV)
         {
             Cameras().SetVPNear(_viewport_near);
             Cameras().ApplyDevice(demo);
+            if (!demo && cam_active == eacFirstEye)
+                ads_follow_apply(this, C, Cameras(), dt);
+            else
+                g_ads_follow_w = 0.f;
         }
     }
 

@@ -1833,4 +1833,10 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_immersion_ads_keep", &g_immersion_ads_keep, 0.0f, 0.35f);
     CMD4(CCC_Integer, "g_immersion_ads_wpn", &g_immersion_ads_wpn, 0, 1);
     CMD4(CCC_Float, "g_immersion_ads_wpn_scale", &g_immersion_ads_wpn_scale, 0.0f, 2.0f);
+    CMD4(CCC_Integer, "g_immersion_ads_lead", &g_immersion_ads_lead, 0, 1);
+    CMD4(CCC_Float, "g_immersion_hip_turn", &g_immersion_hip_turn, 0.f, 4.f);
+    CMD4(CCC_Float, "g_immersion_hip_turn_soft", &g_immersion_hip_turn_soft, 0.f, 1.f);
+    CMD4(CCC_Integer, "g_ads_follow", &g_ads_follow, 0, 1);
+    CMD4(CCC_Float, "g_ads_follow_shift", &g_ads_follow_shift, 0.f, 3.f);
+    CMD4(CCC_Integer, "g_hip_fire_barrel", &g_hip_fire_barrel, 0, 1);
 }

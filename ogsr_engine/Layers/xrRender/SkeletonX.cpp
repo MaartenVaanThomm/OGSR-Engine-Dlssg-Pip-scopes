@@ -986,6 +986,10 @@ u64 CSkeletonX::PipMeshId()
 }
 
 extern float g_3dss_pip_lens_scale_eff; // [PiP okular v3] xrGame\Weapon.cpp: konsola albo config broni, z narastaniem
+// g_ads_follow, applied this frame (xrGame ActorCameras.cpp): weight, aim ahead of the view (deg), eye shift (mm)
+extern float g_ads_follow_w;
+extern float g_ads_follow_lag[2];
+extern float g_ads_follow_eye[2];
 extern float g_3dss_pip_body_eff; // [PiP okular v3] xrGame\Weapon.cpp: r_3dss_pip_eyecup_body albo body z configu broni
 extern float g_3dss_pip_aim_k; // [PiP okular v4] xrGame\Weapon.cpp: postep ruchu broni do oka 0..1
 
@@ -2162,7 +2166,8 @@ struct SPipExitPupil
     u32 ok_frame{u32(-1)};
     pipdlssg::PipEyeTrack track{};
     Fvector4 v[PXP_COUNT]{};
-    float raw_x{}, raw_y{}, exit_mm{}, mag{};
+    float raw_x{}, raw_y{}, exit_mm{}, mag{}, relief{};
+    float follow_w{}, lag[2]{}, eye[2]{}; // g_ads_follow this frame (ActorCameras.cpp), for r_3dss_pip_aim_log
     shared_str lens;
 };
 SPipExitPupil g_pxp;
@@ -2289,12 +2294,114 @@ void pip_exit_pupil_update()
     P.raw_y = ry;
     P.exit_mm = exit_mm;
     P.mag = mag;
+    P.relief = o.relief;
+    {
+        P.follow_w = g_ads_follow_w;
+        P.lag[0] = g_ads_follow_lag[0];
+        P.lag[1] = g_ads_follow_lag[1];
+        P.eye[0] = g_ads_follow_eye[0];
+        P.eye[1] = g_ads_follow_eye[1];
+    }
     P.v[PXP_A].set(rx - P.track.x, ry - P.track.y, exit_mm * .5f, 1.f);
     P.v[PXP_B].set(o.field, o.tunnel, o.tunnel_soft, ps_r_3dss_pip_eye_pupil);
     const float amount = ps_r2_ls_flags.test(R2FLAG_TONEMAP) ? ps_r2_tonemap_amount : 0.f;
     P.v[PXP_C].set(1.f + (ps_r2_tonemap_middlegray - 1.f) * amount, amount, 1.f + (ps_r2_tonemap_low_lum - 1.f) * amount, 0.f);
 }
 } // namespace
+
+// r_3dss_pip_aim_log: one aim through a PiP scope (lens drawn on consecutive frames) is one log session.
+namespace
+{
+struct SPipAimLog
+{
+    bool open{};
+    u32 last_frame{u32(-1)};
+    float t0{}, t_next{};
+    u32 lines{}, samples{}, over_half{};
+    float max_lag{}, max_eye{}, max_res{}, max_res_k{};
+};
+SPipAimLog g_pal;
+} // namespace
+
+void PipAimLog_Frame()
+{
+    std::scoped_lock lock(g_pec_lock);
+    SPipAimLog& L = g_pal;
+    const SPipExitPupil& P = g_pxp;
+    const bool sample = ps_r_3dss_pip_aim_log && P.ok_frame != u32(-1) && P.ok_frame + 1 == Device.dwFrame && P.ok_frame != L.last_frame;
+    if (!sample)
+    {
+        if (L.open && (!ps_r_3dss_pip_aim_log || Device.dwFrame > L.last_frame + 2))
+        {
+            L.open = false;
+            Msg("* [PiP aim] end: %.2f s, %u frames | max aim ahead of view %.2f deg | max eye shift %.2f mm | max eye offset from the "
+                "tracked eye %.2f mm = %.2f of the exit pupil radius | frames above 0.5 of the radius: %.0f%%",
+                Device.fTimeGlobal - L.t0, L.samples, L.max_lag, L.max_eye, L.max_res, L.max_res_k,
+                L.samples ? 100.f * float(L.over_half) / float(L.samples) : 0.f);
+        }
+        return;
+    }
+    const float t = Device.fTimeGlobal;
+    const float exit_r = _max(P.exit_mm * .5f, 0.01f);
+    const float res = _sqrt(P.v[PXP_A].x * P.v[PXP_A].x + P.v[PXP_A].y * P.v[PXP_A].y);
+    const float res_k = res / exit_r;
+    const float lag = _sqrt(P.lag[0] * P.lag[0] + P.lag[1] * P.lag[1]);
+    const float eye = _sqrt(P.eye[0] * P.eye[0] + P.eye[1] * P.eye[1]);
+    if (!L.open)
+    {
+        L = SPipAimLog{};
+        L.open = true;
+        L.t0 = L.t_next = t;
+        Msg("* [PiP aim] start: lens %s | exit pupil %.2f mm, magnification %.2f, eye relief %.0f mm | eye pupil %s | g_ads_follow weight %.2f",
+            P.lens.size() ? P.lens.c_str() : "-", P.exit_mm, P.mag, P.relief,
+            ps_r_3dss_pip_eye_pupil > 0.f ? "fixed (r_3dss_pip_eye_pupil)" : "from brightness", P.follow_w);
+    }
+    L.last_frame = P.ok_frame;
+    ++L.samples;
+    L.max_lag = _max(L.max_lag, lag);
+    L.max_eye = _max(L.max_eye, eye);
+    L.max_res = _max(L.max_res, res);
+    L.max_res_k = _max(L.max_res_k, res_k);
+    if (res_k > .5f)
+        ++L.over_half;
+    if (t >= L.t_next)
+    {
+        L.t_next = t + .2f;
+        ++L.lines;
+        Msg("* [PiP aim] %.2f s | aim ahead of view %.2f, %.2f deg | eye shift %.2f, %.2f mm | eye offset %.2f, %.2f mm, from the tracked "
+            "eye %.2f, %.2f mm = %.2f of the exit pupil radius | weight %.2f",
+            t - L.t0, P.lag[0], P.lag[1], P.eye[0], P.eye[1], P.raw_x, P.raw_y, P.v[PXP_A].x, P.v[PXP_A].y, res_k, P.follow_w);
+    }
+}
+
+extern Fvector g_ads_aim_dir;
+extern u32 g_ads_aim_frame;
+
+bool PipScopeAxis_World(Fvector& dir)
+{
+    // Only while the follow is applied (aiming, or on the way in/out): from the hip the lens stays as before.
+    if (!ps_r_3dss_pip || !(g_ads_follow_w > 0.f) || g_ads_aim_frame == u32(-1) || g_ads_aim_frame + 1 < Device.dwFrame)
+        return false;
+    dir = g_ads_aim_dir;
+    return _valid(dir) && dir.square_magnitude() > 0.5f;
+}
+
+Fvector4 PipScopeAxis_GetConstant()
+{
+    Fvector d;
+    if (!PipScopeAxis_World(d))
+        return {};
+    const Fmatrix& H = Device.mFullTransform_hud; // HUD view at the eye, lens projection
+    const Fvector p{d.x * 100.f, d.y * 100.f, d.z * 100.f};
+    const float w = p.x * H._14 + p.y * H._24 + p.z * H._34 + H._44;
+    if (!(w > 1e-4f))
+        return {};
+    const float u = 0.5f * (p.x * H._11 + p.y * H._21 + p.z * H._31 + H._41) / w;
+    const float v = -0.5f * (p.x * H._12 + p.y * H._22 + p.z * H._32 + H._42) / w;
+    if (!std::isfinite(u) || !std::isfinite(v))
+        return {};
+    return {clampr(u, -0.5f, 0.5f), clampr(v, -0.5f, 0.5f), 1.f, 0.f};
+}
 
 Fvector4 PipExitPupil_GetConstant(u32 which)
 {

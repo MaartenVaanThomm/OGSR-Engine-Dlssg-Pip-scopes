@@ -24,12 +24,16 @@ int g_immersion_weight_scale{1};
 float g_immersion_cam_scale{1.0f};
 float g_immersion_wpn_scale{1.0f};
 float g_immersion_wpn_roll{1.0f};
-float g_immersion_wpn_stiffness{1.0f};
-float g_immersion_wpn_damping{1.0f};
+// Hip springs: scope-axis made them heavier than PR #8's 1.0 / 1.0 (0.65 / 1.3); a little heavier again here.
+float g_immersion_wpn_stiffness{0.6f};
+float g_immersion_wpn_damping{1.35f};
 float g_immersion_cam_stiffness{1.0f};
 float g_immersion_ads_keep{0.0f};
 int g_immersion_ads_wpn{1};
 float g_immersion_ads_wpn_scale{1.0f};
+int g_immersion_ads_lead{1};
+float g_immersion_hip_turn{1.f};
+float g_immersion_hip_turn_soft{0.35f};
 
 namespace
 {
@@ -165,6 +169,8 @@ void CImmersionMotion::Reset()
         s.last_item_id = u16(-1);
         s.has_aim_pivot = false;
         s.stride_phase = 0.f;
+        s.z_mult = 0.f;
+        s.z_mult_frame = u32(-1);
         s.sway_world.identity();
         s.sway_valid = false;
     }
@@ -524,13 +530,23 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         is_pip_scope = wpn->IsScopeAttached() && wpn->Is3dssEnabled();
     }
     const float z = SmoothStep01(0.0f, 0.85f, zoom_f);
-    const float ads_sc = g_immersion_ads_wpn ? ReadImmersionFloat(g_immersion_ads_wpn_scale, 1.0f, 0.f, 2.0f) : 0.f;
+    // g_ads_follow: aiming belongs to the gun-first follow (ActorCameras.cpp), this sway fades out while aiming.
+    const float ads_sc = (g_immersion_ads_wpn && !g_ads_follow) ? ReadImmersionFloat(g_immersion_ads_wpn_scale, 1.0f, 0.f, 2.0f) : 0.f;
+
+    // [scope-axis] ADS factor for the sway amounts: lags the aim factor on the way in (~0.18 s) so the motion from
+    // before aiming carries into the aim-in instead of being cut at the click; follows quickly on the way out.
+    if (S.z_mult_frame != Device.dwFrame)
+    {
+        S.z_mult_frame = Device.dwFrame;
+        S.z_mult += (z - S.z_mult) * EmaAlpha(cdt, z > S.z_mult ? 0.18f : 0.05f);
+    }
+    const float zm = clampr(S.z_mult, 0.f, 1.f);
 
     // Per-channel multipliers interpolate from hipfire to ADS.
-    const float mult_roll = 1.f + ((is_pip_scope ? 0.34f : 0.44f) * ads_sc - 1.f) * z;
-    const float mult_rot = 1.f + ((is_pip_scope ? 0.16f : 0.30f) * ads_sc - 1.f) * z;
-    const float mult_xy = 1.f + ((is_pip_scope ? 0.15f : 0.34f) * ads_sc - 1.f) * z;
-    const float mult_z = 1.f + ((is_pip_scope ? 0.22f : 0.38f) * ads_sc - 1.f) * z;
+    const float mult_roll = 1.f + ((is_pip_scope ? 0.34f : 0.44f) * ads_sc - 1.f) * zm;
+    const float mult_rot = 1.f + ((is_pip_scope ? 0.16f : 0.30f) * ads_sc - 1.f) * zm;
+    const float mult_xy = 1.f + ((is_pip_scope ? 0.15f : 0.34f) * ads_sc - 1.f) * zm;
+    const float mult_z = 1.f + ((is_pip_scope ? 0.22f : 0.38f) * ads_sc - 1.f) * zm;
 
     // Step weapon springs strictly ONCE per render frame (S4: state is per HUD slot, so the
     // detector and the rifle no longer reset each other)
@@ -573,8 +589,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         const float mass = ComputeMassFactor(item);
         const float inv_sqrt_mass = 1.f / std::sqrt(mass);
         const float w_scale = ReadImmersionFloat(g_immersion_wpn_scale, 1.0f, 0.f, 2.5f) * m_ui_blend;
-        const float w_stiff = ReadImmersionFloat(g_immersion_wpn_stiffness, 1.0f, 0.4f, 2.5f);
-        const float w_damp = ReadImmersionFloat(g_immersion_wpn_damping, 1.0f, 0.5f, 1.8f);
+        const float w_stiff = ReadImmersionFloat(g_immersion_wpn_stiffness, 0.6f, 0.4f, 2.5f);
+        const float w_damp = ReadImmersionFloat(g_immersion_wpn_damping, 1.35f, 0.5f, 1.8f);
 
         const float amp = w_scale * mass;
         const float roll_amp = amp * ReadImmersionFloat(g_immersion_wpn_roll, 1.0f, 0.f, 2.5f);
@@ -604,12 +620,23 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         const float max_pitch = deg2rad(4.2f) * amp;
         const float max_roll = deg2rad(11.5f) * roll_amp;
 
+        // [scope-axis] Turn direction: the front of the weapon leads a turn (+1, g_immersion_ads_lead 1) or lags (-1,
+        // the PR #8 behaviour). From the hip the lead is progressive: only g_immersion_hip_turn_soft of it on slow
+        // turns (a light sway), the full g_immersion_hip_turn on fast flicks (1.5 -> 6 rad/s). The turn no longer
+        // slides the weapon sideways/up as the aim comes in (turn_slide).
+        const float lead_k = g_immersion_ads_lead ? 1.f : -1.f;
+        const float turn_speed = std::sqrt(m_yaw_vel_ema * m_yaw_vel_ema + m_pitch_vel_ema * m_pitch_vel_ema);
+        const float hip_soft = ReadImmersionFloat(g_immersion_hip_turn_soft, 0.35f, 0.f, 1.f);
+        const float hip_turn = ReadImmersionFloat(g_immersion_hip_turn, 1.0f, 0.f, 4.f) * (hip_soft + (1.f - hip_soft) * SmoothStep01(1.5f, 6.0f, turn_speed));
+        const float turn_sign = lead_k * (hip_turn + (1.f - hip_turn) * zm);
+        const float turn_slide = 1.f - zm;
+
         const float tgt_yaw =
-            -SoftClamp(Channel::WpnYaw, m_yaw_vel_ema * 0.0360f * amp, max_yaw, recordWeapon)
+            turn_sign * SoftClamp(Channel::WpnYaw, m_yaw_vel_ema * 0.0360f * amp, max_yaw, recordWeapon)
             - SoftClamp(Channel::WpnYaw, m_local_vel_ema.x * deg2rad(0.36f) * amp, deg2rad(2.0f) * amp, recordWeapon) + st_yaw;
 
         const float tgt_pitch =
-            -SoftClamp(Channel::WpnPitch, m_pitch_vel_ema * 0.0300f * amp, max_pitch, recordWeapon)
+            turn_sign * SoftClamp(Channel::WpnPitch, m_pitch_vel_ema * 0.0300f * amp, max_pitch, recordWeapon)
             - SoftClamp(Channel::WpnPitch, m_local_accel_ema.z * deg2rad(0.13f) * amp, deg2rad(1.7f) * amp, recordWeapon) + st_pitch;
 
         // Metro-style axial pendulum roll (works both in hipfire and around optical axis in ADS):
@@ -619,11 +646,11 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             - SoftClamp(Channel::WpnRoll, m_local_vel_ema.x * deg2rad(0.85f) * roll_amp, deg2rad(4.8f) * roll_amp, recordWeapon) + st_roll;
 
         const float tgt_x =
-            -SoftClamp(Channel::WpnX, m_yaw_vel_ema * 0.0115f * amp, 0.028f * amp, recordWeapon)
+            -SoftClamp(Channel::WpnX, m_yaw_vel_ema * 0.0115f * amp, 0.028f * amp, recordWeapon) * turn_slide
             - SoftClamp(Channel::WpnX, m_local_vel_ema.x * 0.0052f * amp, 0.026f * amp, recordWeapon) + st_x;
 
         const float tgt_y =
-            SoftClamp(Channel::WpnY, m_pitch_vel_ema * 0.0085f * amp, 0.022f * amp, recordWeapon)
+            SoftClamp(Channel::WpnY, m_pitch_vel_ema * 0.0085f * amp, 0.022f * amp, recordWeapon) * turn_slide
             - SoftClamp(Channel::WpnY, m_local_vel_ema.y * 0.0040f * amp, 0.022f * amp, recordWeapon) + st_y;
 
         const float tgt_z =
@@ -667,8 +694,10 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     }
 
     // Smoothly interpolated safety clamps (strict PiP eyebox guard in full zoom even at high ADS scale)
-    const float lim_yaw = deg2rad(8.0f + ((is_pip_scope ? 1.4f : 2.6f) - 8.0f) * z);
-    const float lim_pitch = deg2rad(6.5f + ((is_pip_scope ? 1.3f : 2.4f) - 6.5f) * z);
+    // [scope-axis] The hip limits (8 / 6.5 deg) grow with g_immersion_hip_turn above 1 (12 / 9.75 deg at 2).
+    const float hip_lim = (std::max)(ReadImmersionFloat(g_immersion_hip_turn, 1.0f, 0.f, 4.f), 1.f) - 1.f;
+    const float lim_yaw = deg2rad((8.0f + 4.0f * hip_lim) + ((is_pip_scope ? 1.4f : 2.6f) - (8.0f + 4.0f * hip_lim)) * z);
+    const float lim_pitch = deg2rad((6.5f + 3.25f * hip_lim) + ((is_pip_scope ? 1.3f : 2.4f) - (6.5f + 3.25f * hip_lim)) * z);
     const float lim_roll = deg2rad(15.0f + ((is_pip_scope ? 5.2f : 6.8f) - 15.0f) * z);
     const float lim_x = 0.044f + ((is_pip_scope ? 0.0045f : 0.012f) - 0.044f) * z;
     const float lim_y_dn = 0.045f + ((is_pip_scope ? 0.0045f : 0.012f) - 0.045f) * z;

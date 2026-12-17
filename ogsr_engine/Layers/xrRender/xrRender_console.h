@@ -69,6 +69,7 @@ extern float ps_r_3dss_pip_pupil_soft; // [PiP okular v5] szerokosc polcienia [R
 extern float ps_r_3dss_pip_pupil_cap; // [PiP okular v5] najwieksze zakrycie (1 = 100%)
 extern int ps_r_3dss_pip_exit_pupil; // exit-pupil model (eye offset from the optical axis, pip_optics.ltx); 0 = previous pupil shadow
 extern float ps_r_3dss_pip_eye_pupil; // eye pupil diameter [mm] for the exit-pupil model; 0 = from the adapted scene brightness
+extern int ps_r_3dss_pip_aim_log; // 1: log the eye offset and the gun-first follow while aiming through a PiP scope
 
 enum : u32
 {

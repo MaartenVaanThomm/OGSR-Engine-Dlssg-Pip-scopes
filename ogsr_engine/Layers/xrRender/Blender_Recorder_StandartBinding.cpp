@@ -432,6 +432,13 @@ public:
 };
 static cl_pip_exit_pupil binder_pip_pupil_a{PXP_A}, binder_pip_pupil_b{PXP_B}, binder_pip_pupil_c{PXP_C};
 
+// g_ads_follow: the scope axis on the screen (PipScopeAxis_GetConstant), where the lens shaders register the
+// scope image and the reticle.
+static class cl_pip_axis final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, PipScopeAxis_GetConstant()); }
+} binder_pip_axis;
+
 // PiP lens clamp rect (r_3dss_pip_opt_lens_bounds S1): the PiP render-target UV rect
 // rendered this frame, half-texel inset. Lens shaders clamp every PiP sample to it.
 static class cl_pip_lens_clamp final : public R_constant_setup
@@ -911,6 +918,7 @@ void CBlender_Compile::SetMapping() const
     r_Constant("pip_pupil_a", &binder_pip_pupil_a); // exit-pupil model
     r_Constant("pip_pupil_b", &binder_pip_pupil_b);
     r_Constant("pip_pupil_c", &binder_pip_pupil_c);
+    r_Constant("pip_axis", &binder_pip_axis);
     r_Constant("pip_lens_clamp_rect", &binder_pip_lens_clamp); // [PiP lens_bounds S1] clamp rect for PiP samples
 
     r_Constant("ogsr_game_time", &binder_ogsr_game_time);

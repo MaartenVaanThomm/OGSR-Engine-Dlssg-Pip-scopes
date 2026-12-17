@@ -1823,4 +1823,84 @@ inline float PipExitPupilMm(float objectiveMm, float magnification, float author
     const float share = authoredShare > 0.01f ? authoredShare : 0.5f;
     return std::max(share * lensRadiusM * 2000.f, 0.f);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Aiming: the weapon follows the mouse at once and the view catches up behind it (g_ads_follow).
+// Behaviour and values after the gun-first follow of the Bodycam mods (xray-monolith-bodycam,
+// stalker-dlss-fg-bodycam-pip): the aim is smoothed at 25/s, the view approaches that smoothed aim
+// at a rate that rises from 4/s to 16/s as the look speed goes from 125 to 250 deg/s (eased at
+// 5/s, steps of at most 1/30 s), and long frames (> 0.4 s) restart it on the aim.
+// Angles are the engine's heading and pitch in radians.
+inline float PipWrapRad(float a)
+{
+    a = std::fmod(a + kPi, 2.f * kPi);
+    if (a < 0.f)
+        a += 2.f * kPi;
+    return a - kPi;
+}
+
+struct PipFollowState
+{
+    float ctrlH{}, ctrlP{}; // smoothed aim
+    float viewH{}, viewP{}; // the view
+    float prevH{}, prevP{}; // last aim
+    float speed{4.f}; // current view catch-up rate (1/s)
+    bool valid{};
+};
+
+inline void PipFollowStep(PipFollowState& s, float aimH, float aimP, float dt)
+{
+    if (!s.valid || !(dt > 0.f) || dt > 0.4f || !std::isfinite(aimH) || !std::isfinite(aimP))
+    {
+        s = PipFollowState{};
+        s.ctrlH = s.viewH = s.prevH = aimH;
+        s.ctrlP = s.viewP = s.prevP = aimP;
+        s.valid = std::isfinite(aimH) && std::isfinite(aimP);
+        return;
+    }
+    dt = std::max(dt, 0.0005f);
+    constexpr float kRadToDeg = 180.f / kPi;
+    const float rate = (std::fabs(PipWrapRad(aimH - s.prevH)) + std::fabs(PipWrapRad(aimP - s.prevP))) * kRadToDeg / dt / 125.f;
+    s.prevH = aimH;
+    s.prevP = aimP;
+    const float a = std::min(dt * 25.f, 1.f);
+    s.ctrlH = PipWrapRad(s.ctrlH + PipWrapRad(aimH - s.ctrlH) * a);
+    s.ctrlP += (aimP - s.ctrlP) * a;
+    const float want = 4.f + 12.f * std::clamp(rate - 1.f, 0.f, 1.f);
+    s.speed += (want - s.speed) * std::min(dt * 5.f, 1.f);
+    const float b = std::min(std::min(dt, 1.f / 30.f) * s.speed, 1.f);
+    s.viewH = PipWrapRad(s.viewH + PipWrapRad(s.ctrlH - s.viewH) * b);
+    s.viewP += (s.ctrlP - s.viewP) * b;
+}
+
+// The eye's sideways shift while the view lags (the gun stays, the eye moves towards the turn).
+// next = the lag angle on one axis, limit = the lag at which the shift is full; returns -1..1.
+// The shift grows towards next / limit at the given rate; while the lag shrinks on the same side
+// it shrinks in proportion (no further outward travel after the turn stops).
+struct PipLookAxis
+{
+    float error{}, target{}, value{};
+};
+
+inline float PipLookAxisStep(PipLookAxis& s, float next, float limit, float alpha)
+{
+    if (!(limit > 1e-6f) || !std::isfinite(next))
+    {
+        s = PipLookAxis{};
+        return 0.f;
+    }
+    if (next * s.error > 0.f && std::fabs(next) < std::fabs(s.error) && s.value * next >= 0.f)
+    {
+        s.value *= std::max(next / s.error, 1.f - alpha);
+        s.target = s.value;
+    }
+    else
+    {
+        const float t = next * s.error <= 0.f ? next / limit : s.target + (next - s.error) / limit;
+        s.target = std::clamp(t, -1.f, 1.f);
+        s.value += (s.target - s.value) * alpha;
+    }
+    s.error = next;
+    return s.value;
+}
 } // namespace pipdlssg

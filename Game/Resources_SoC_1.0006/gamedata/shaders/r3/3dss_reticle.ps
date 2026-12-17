@@ -683,12 +683,14 @@ float4 main(vf I) : SV_Target
     // Sight reticle: in True PiP mode, lock reticle rigidly to the optical tube (no drift on turn, no fisheye, no liquid-glass warp)
     float2 reticle_lens_tc;
     float2 reticle_tc;
+    // g_ads_follow: the reticle sits at infinity, on the weapon axis point (pip_exit_pupil.h)
+    const float2 ret_axis_tc = pip_axis_reticle_tc(lens_tc, ddx(lens_tc), ddy(lens_tc), I.hpos.xy);
     if (s3ds_pip_params.y > 0.5)
     {
         float rigid_scale = clamp(orig_reticle_size / (1.0 + RETICLE_PROJECT / max(orig_eye_relief, 0.1)), 0.5, 2.5);
         float zoom_scale = (FFP || RETICLE_TYPE == RT_GIPERON) ? current_zoom : 1.0;
-        reticle_lens_tc = (lens_tc - 0.5) / rigid_scale + 0.5;
-        reticle_tc = (lens_tc - 0.5) / (rigid_scale * zoom_scale) + 0.5;
+        reticle_lens_tc = (ret_axis_tc - 0.5) / rigid_scale + 0.5;
+        reticle_tc = (ret_axis_tc - 0.5) / (rigid_scale * zoom_scale) + 0.5;
     }
     else
     {
@@ -826,7 +828,8 @@ float4 main(vf I) : SV_Target
         zoom = 1.0;
         shift = 0.0;
     }
-    float2 scope_tc = (1.0 / zoom) * (screen_tc.xy - 0.5) + 0.5;
+    // g_ads_follow: magnified about the weapon axis point (pip_axis); the PiP target is centred on it
+    float2 scope_tc = (1.0 / zoom) * (screen_tc.xy - pip_axis_tc()) + ((s3ds_pip_params.y > 0.5) ? float2(0.5, 0.5) : pip_axis_tc());
     V_tangent.x = V_tangent.x / screen_res.x * screen_res.y;
     scope_tc = scope_tc + V_tangent.xy * shift;
 

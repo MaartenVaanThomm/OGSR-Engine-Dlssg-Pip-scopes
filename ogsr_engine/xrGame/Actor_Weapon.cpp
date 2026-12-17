@@ -17,6 +17,10 @@
 #include "../xr_3da/CustomHUD.h"
 #include "WeaponKnife.h"
 #include "WeaponBinoculars.h"
+#include "ImmersionMotion.h"
+
+// Hip fire along the visible barrel (ported from branch scope-axis, where it was g_immersion_shot_axis).
+int g_hip_fire_barrel{1};
 
 constexpr float VEL_MAX = 10.f;
 constexpr float VEL_A_MAX = 10.f;
@@ -82,7 +86,15 @@ void CActor::g_fireParams(CHudItem* pHudItem, Fvector& fire_pos, Fvector& fire_d
     else if (auto weapon = smart_cast<CWeapon*>(pHudItem);
              weapon && !smart_cast<CWeaponKnife*>(pHudItem) && !smart_cast<CMissile*>(pHudItem) && !smart_cast<CWeaponBinoculars*>(pHudItem))
     {
-        if (psHUD_Flags.test(HUD_CROSSHAIR_HARD) && !(weapon->IsZoomed() && !weapon->IsRotatingToZoom()))
+        const bool aimed = weapon->IsZoomed() && !weapon->IsRotatingToZoom();
+        if (g_hip_fire_barrel && !aimed && active_cam() == eacFirstEye && weapon->GetHUDmode())
+        {
+            // Hip fire: along the visible barrel (sway, hand animations and HUD FOV correction included).
+            fire_dir = weapon->get_LastFD();
+            fire_pos = weapon->get_LastShootPoint();
+            fire_dir.normalize_safe();
+        }
+        else if (psHUD_Flags.test(HUD_CROSSHAIR_HARD) && !aimed)
         {
             // B1: the ballistic ray ignores the ImmersionMotion sway (screen-centre with hard crosshair)
             fire_dir = weapon->get_ShotFD();

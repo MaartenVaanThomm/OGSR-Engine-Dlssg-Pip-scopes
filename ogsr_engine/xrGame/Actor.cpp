@@ -913,6 +913,16 @@ void CActor::UpdateCL()
 
     if (IsFocused())
     {
+        // g_ads_follow: the direction the HUD weapon is drawn along this frame; the render turns the PiP scope view
+        // to it and registers the scope image on it (SkeletonX.cpp, PipScopeAxis_World).
+        extern int g_ads_follow;
+        extern Fvector g_ads_aim_dir;
+        extern u32 g_ads_aim_frame;
+        if (g_ads_follow && cam_Active() == cam_FirstEye())
+        {
+            g_ads_aim_dir.normalize_safe(trans.k);
+            g_ads_aim_frame = Device.dwFrame;
+        }
         trans.c.sub(Device.vCameraPosition);
         g_player_hud->update(trans);
     }

@@ -79,4 +79,25 @@ float4 pip_exit_pupil_shadow(float2 lens_tc)
     }
     return float4(0.0, 0.0, 0.0, saturate(1.0 - (1.0 - tube) * pip_exit_pupil_transmission(lens_tc)));
 }
+
+// g_ads_follow (engine PipScopeAxis_GetConstant): xy = the weapon axis point on the screen minus the screen centre
+// (texture units), z = 1 when on. The scope image and the reticle sit at infinity, so they are registered on that
+// point; the glass edge and the pupil shadow stay on the lens.
+uniform float4 pip_axis;
+
+// The screen point the scope image is magnified about.
+float2 pip_axis_tc()
+{
+    return 0.5 + pip_axis.xy;
+}
+
+// Lens coordinates of the reticle at infinity: lens_tc carried so that its centre lands on the axis point
+// (lens_dx / lens_dy = ddx / ddy of lens_tc, taken outside any branch; pixel = SV_Position.xy).
+float2 pip_axis_reticle_tc(float2 lens_tc, float2 lens_dx, float2 lens_dy, float2 pixel)
+{
+    if (pip_axis.z < 0.5)
+        return lens_tc;
+    const float2 d = pixel - pip_axis_tc() * screen_res.xy;
+    return 0.5 + lens_dx * d.x + lens_dy * d.y;
+}
 #endif

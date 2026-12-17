@@ -133,6 +133,7 @@ float ps_r_3dss_pip_pupil_soft{0.35f}; // [PiP okular v5] szerokosc polcienia (c
 float ps_r_3dss_pip_pupil_cap{1.f}; // [PiP okular v5] najwieksze zakrycie (1 = 100%, calkiem czarno)
 int ps_r_3dss_pip_exit_pupil{1}; // exit-pupil model (eye offset from the optical axis, pip_optics.ltx); 0 = previous pupil shadow
 float ps_r_3dss_pip_eye_pupil{0.f}; // eye pupil diameter [mm] for the exit-pupil model; 0 = from the adapted scene brightness
+int ps_r_3dss_pip_aim_log{0}; // 1: log the eye offset and the gun-first follow while aiming through a PiP scope (5 lines/s + a summary)
 
 u32 ps_r_sunshafts_mode = SS_SS_OGSE;
 constexpr xr_token sunshafts_mode_token[]{{"st_opt_off", SS_OFF},
@@ -1063,6 +1064,7 @@ void xrRender_initconsole()
     CMD1(CCC_PipPupilInfo, "r_3dss_pip_pupil_info");
     CMD4(CCC_Integer, "r_3dss_pip_pupil_model", &ps_r_3dss_pip_exit_pupil, 0, 1);
     CMD4(CCC_Float, "r_3dss_pip_eye_pupil", &ps_r_3dss_pip_eye_pupil, 0.f, 8.f);
+    CMD4(CCC_Integer, "r_3dss_pip_aim_log", &ps_r_3dss_pip_aim_log, 0, 1);
 
     CMD4(CCC_Integer, "r__no_scale_on_fade", &ps_no_scale_on_fade, 0, 1); // Alundaio
 
