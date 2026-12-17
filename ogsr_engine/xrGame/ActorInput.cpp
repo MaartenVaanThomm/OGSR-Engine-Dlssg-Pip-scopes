@@ -26,6 +26,7 @@
 #include "InventoryBox.h"
 #include "player_hud.h"
 #include "HudItem.h"
+#include "ImmersionMotion.h"
 #include "WeaponMagazined.h"
 #include "../xr_3da/xr_input.h"
 #include "CustomDetector.h"
@@ -312,6 +313,9 @@ void CActor::IR_OnMouseMove(int dx, int dy)
         m_holder->OnMouseMove(dx, dy);
         return;
     }
+
+    if (iitem && iitem->cast_hud_item() && iitem->cast_hud_item()->HasPipModelBlend())
+        RecordPipMouse(dx,dy);
 
     float LookFactor = GetLookFactor();
 

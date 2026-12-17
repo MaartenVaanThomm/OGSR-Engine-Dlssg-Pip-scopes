@@ -102,12 +102,20 @@ struct Carry
     Vec Roll() const { return bank.offset.Limit(.052f); }
 };
 
+// Tryb 1 zachowuje szybki poczatek obrotu z #368. Tryb 2 izoluje
+// prowadzenie z bazy. W trybie 0 pozostaje pelna odpowiedz #368.
+inline float PanLeadShare(int mode)
+{
+    return mode == 1 ? .18f : (mode == 2 ? 0.f : 1.f);
+}
+
 struct Drive
 {
     Vec right{}, left{}; // niezalezne przemieszczenia barkow
     float yawRate{}, pitchRate{}, mass{3.5f};
     Vec pulse{}, twist{};
     bool momentum{true};
+    float turnShare{1.f};
 };
 
 struct Rig
@@ -138,7 +146,12 @@ struct Rig
         const Vec sweep{in.yawRate,-in.pitchRate,0.f};
         const Vec axis = pair ? bar*(1.f/span) : Vec{0.f,0.f,1.f};
         const float lever = pair ? (std::clamp)(span,.16f,.45f) : .27f;
-        torque = torque + axis.Cross(sweep)*(-.014f*load/lever);
+        const Vec quick = axis.Cross(sweep)*(-.014f*load/lever);
+        // Udzial liczymy po ograniczeniu skladowej, zeby szybki obrot
+        // nie odzyskal pelnej amplitudy kosztem ruchu bazowego.
+        const float k = in.turnShare;
+        const float atten = k/std::sqrt(1.f+(1.f-k*k)*quick.Dot(quick)/(.080f*.080f));
+        torque = torque + quick*atten;
         const Vec turn = torque*(1.f/std::sqrt(1.f+torque.Dot(torque)/(.080f*.080f)));
         const Vec shift = centre*(1.f/std::sqrt(1.f+centre.Dot(centre)/(.018f*.018f)));
         // Wyprzedzenie przodu i przesuwanie srodka sa rownolegle.

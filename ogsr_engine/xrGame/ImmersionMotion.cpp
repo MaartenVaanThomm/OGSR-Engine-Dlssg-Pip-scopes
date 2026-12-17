@@ -49,7 +49,21 @@ int g_pip_aim_path_log{0};
 int g_pip_romeo_motion{1};
 int g_pip_romeo_support{1};
 int g_pip_romeo_momentum{1};
-std::atomic<u32> g_romeo_stop_frame{u32(-1)};
+int g_pip_romeo_pan{1};
+static std::atomic<u32> g_romeo_trace_frame{u32(-1)};
+bool TracePipFrame(u32 frame)
+{
+    return g_romeo_trace_frame.load(std::memory_order_relaxed) == frame;
+}
+
+struct PipMouseSample { int dx{}, dy{}; unsigned events{}; };
+static PipMouseSample mousePan{};
+void RecordPipMouse(int dx, int dy)
+{
+    mousePan.dx += dx;
+    mousePan.dy += dy;
+    ++mousePan.events;
+}
 int g_pip_romeo_glass{1};
 int g_pip_romeo_field{1};
 Fvector g_immersion_kick_shoulder{0.f, -0.10f, -0.10f};
@@ -572,6 +586,50 @@ static romeohands::ArmMount ReadActorArms(CActor* actor, const Fmatrix& view)
     return {};
 }
 
+// Ta sama geometria co w scope-axis. Obracamy model wokol punktu
+// miedzy prawa dlonia i przodem, a przechyl wokol niezaleznej osi.
+static void ComposePipPan(CHudItem* item, const romeohands::PanMotion& pan, float amount,
+                          Fmatrix& local, Fvector& pivot, Fvector& axis)
+{
+    pivot.set(.08f,-.02f,.24f);
+    axis.set(.08f,-.02f,.32f);
+    const auto* hi = item->HudItemData();
+    Fmatrix frame;
+    Fvector hand{};
+    bool found = false;
+    if (hi && g_player_hud->item_frame_in_trans(hi->m_attach_place_idx,frame,hand,found))
+    {
+        if (found && _valid(hand))
+            pivot.set(hand);
+        if (hi->m_model && hi->m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
+        {
+            Fvector tip{}, bore{};
+            hi->m_model->LL_GetTransform(hi->m_measures.m_fire_bone).transform_tiny(tip,hi->m_measures.m_fire_point_offset);
+            frame.transform_tiny(bore,tip);
+            if (_valid(bore))
+            {
+                axis.set(bore.x,bore.y,.32f);
+                if (found && _valid(hand))
+                    pivot.lerp(hand,bore,ReadImmersionFloat(g_immersion_aim_pivot,.3f,0.f,1.f));
+            }
+        }
+    }
+
+    Fmatrix turn, yaw, bank;
+    turn.rotateX(pan.elevation*amount);
+    yaw.rotateY(pan.heading*amount);
+    turn.mulA_43(yaw);
+    bank.rotateZ(pan.roll*amount);
+    Fvector r;
+    turn.transform_dir(r,pivot);
+    turn.c.set(pivot).sub(r);
+    turn.c.z += pan.z*amount;
+    bank.transform_dir(r,axis);
+    bank.c.set(axis).sub(r);
+    turn.mulB_43(bank);
+    local.mulB_43(turn);
+}
+
 void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, const Fmatrix& hudView, float hudRoll)
 {
     const int slot = SlotForItem(item);
@@ -629,10 +687,15 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                 const float dt = fixedDt > 0.f ? fixedDt : clampr(Device.fTimeDelta,0.f,.05f);
                 const float y = angle_difference_signed(guide.yaw,camera->yaw);
                 const float p = angle_difference_signed(guide.pitch,camera->pitch);
-                guide.reset = guide.id != id || Device.dwFrame-guide.frame > 1u ||
+                const int mode = g_pip_romeo_support && g_pip_romeo_momentum && g_immersion_ads_wpn ? g_pip_romeo_pan : 0;
+                guide.reset = guide.mode != mode || guide.id != id || Device.dwFrame-guide.frame > 1u ||
                               (fixedDt == 0.f && Device.fTimeDelta > .1f) || _abs(y) > .65f || _abs(p) > .65f;
+                guide.mode = mode;
                 if (guide.reset)
+                {
                     guide.response = Guidance{};
+                    guide.pan = PanMotion{};
+                }
                 guide.id = id;
                 guide.yaw = camera->yaw;
                 guide.pitch = camera->pitch;
@@ -641,7 +704,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                 guide.pitchRate = p*invTime;
                 const u32 move = actor->MovingState();
                 const int side = (move & mcLStrafe) ? -1 : ((move & mcRStrafe) ? 1 : 0);
-                guide.response.Step(dt,guide.yawRate,guide.pitchRate,side);
+                guide.response.Step(dt,mode ? 0.f : guide.yawRate,mode ? 0.f : guide.pitchRate,side);
                 guide.moving = !m_prev_in_air && actor->AnyMove();
                 guide.mass = 3.5f;
                 if (const auto* w = smart_cast<const CWeapon*>(item); g_immersion_weight_scale && w)
@@ -650,6 +713,34 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                     if (_valid(m) && m > 0.f)
                         guide.mass = m;
                 }
+                if (guide.mode)
+                {
+                    PanSettings cfg{};
+                    cfg.mass = ComputeMassFactor(item);
+                    cfg.stiffness = ReadImmersionFloat(g_immersion_ads_stiffness,1.2f,.4f,2.5f);
+                    cfg.damping = ReadImmersionFloat(g_immersion_ads_damping,.85f,.3f,1.2f);
+                    cfg.scale = ReadImmersionFloat(g_immersion_ads_wpn_scale,.75f,0.f,2.f);
+                    cfg.roll = ReadImmersionFloat(g_immersion_wpn_roll,1.f,0.f,2.5f);
+                    cfg.push = ReadImmersionFloat(g_immersion_ads_push,1.f,0.f,3.f);
+                    cfg.pitchPush = ReadImmersionFloat(g_immersion_ads_push_pitch,1.f,-3.f,3.f);
+                    cfg.lead = g_immersion_ads_lead ? 1.f : -1.f;
+                    guide.pan.Step(dt,guide.reset ? 0.f : m_yaw_vel_ema,guide.reset ? 0.f : m_pitch_vel_ema,cfg);
+                }
+                // Ograniczony zapis ciagly zawiera takze klatki przed hamowaniem
+                // i drobne korekty. Pozycja myszy na pulpicie nie jest odczytywana.
+                static float tracedTime = 0.f;
+                static unsigned tracedFrames = 0;
+                guide.trace = g_pip_aim_path_log || (tracedTime < 30.f && tracedFrames < 4800u);
+                if (guide.trace)
+                {
+                    tracedTime += dt;
+                    ++tracedFrames;
+                    g_romeo_trace_frame.store(Device.dwFrame,std::memory_order_relaxed);
+                }
+                guide.dx = guide.reset ? 0 : mousePan.dx;
+                guide.dy = guide.reset ? 0 : mousePan.dy;
+                guide.events = guide.reset ? 0 : mousePan.events;
+                mousePan = {};
                 guide.sample = ReadActorArms(actor,hudView);
                 guide.frame = Device.dwFrame;
             }
@@ -687,6 +778,19 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             unroll.transform_dir(shift,Fvector{guide.response.X()*amount,guide.response.Y()*amount,0.f});
             sidePose.transform_tiny(guide.shift,shift);
             sidePose.translate_over(guide.shift);
+            Fvector pivot{}, axis{};
+            if (guide.mode)
+                ComposePipPan(item,guide.pan,amount,sidePose,pivot,axis);
+            if (guide.trace)
+            {
+                const auto& a = guide.pan;
+                Msg("[romeo_input] frame=%u ms=%u dt=%.6f item=%u mode=%d reset=%d scale=%.3f mouse=%d,%d events=%u view=%.5f,%.5f filtered=%.5f,%.5f",
+                    Device.dwFrame,Device.dwTimeGlobal,cdt,unsigned(guide.id),guide.mode,int(guide.reset),amount,
+                    guide.dx,guide.dy,guide.events,guide.yawRate,guide.pitchRate,m_yaw_vel_ema,m_pitch_vel_ema);
+                Msg("[romeo_pan] frame=%u angles=%.6f,%.6f,%.6f z=%.6f rates=%.5f,%.5f,%.5f pivot=%.4f,%.4f,%.4f axis=%.4f,%.4f moving=%d",
+                    Device.dwFrame,a.heading,a.elevation,a.roll,a.z,a.yaw.v,a.pitch.v,a.bank.v,
+                    pivot.x,pivot.y,pivot.z,axis.x,axis.y,int(guide.moving));
+            }
             oldInverse.invert(trans);
             moved.mul_43(trans,sidePose);
             guideDelta.mul_43(moved,oldInverse);
@@ -1199,15 +1303,19 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
 
         Drive drive{};
         drive.mass = m_guide.mass;
-        drive.momentum = support && g_pip_romeo_momentum != 0;
+        drive.momentum = !m_guide.mode && support && g_pip_romeo_momentum != 0;
         if (support)
         {
             const bool settled = state.aiming && state.elapsed >= state.duration;
-            h.shoulders.Step(dt,settled ? m_guide.sample : ArmMount{});
+            // W miejscu nie wprowadzaj obrotu kamery drugi raz przez barki
+            // mierzone w ukladzie oka. Warstwa kroku ma wlasna obwiednie.
+            const bool body = settled && (!m_guide.mode || m_guide.moving);
+            h.shoulders.Step(dt,body ? m_guide.sample : ArmMount{});
             drive.right = h.shoulders.right;
             drive.left = h.shoulders.left;
             drive.yawRate = m_guide.yawRate;
             drive.pitchRate = m_guide.pitchRate;
+            drive.turnShare = PanLeadShare(m_guide.mode);
         }
         const auto& e = state.reaction;
         drive.pulse = {e.x,e.y,e.z};
@@ -1219,48 +1327,12 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
     Pose result = h.rig.Result(grip,scale);
     result.travel = result.travel+h.layers.travel*scale;
     result.angle = result.angle+h.layers.rotation*scale;
-    // Do trzech krotkich prob po zatrzymaniu na uruchomienie. Progi sluza
-    // wylacznie diagnostyce, nie zmieniaja ani nie zeruja stanu symulacji.
-    if (advance && dt > 0.f)
+    if (advance && m_guide.trace)
     {
-        static unsigned captures = 0;
-        static constexpr float times[]{0.f,.04f,.08f,.12f,.18f,.24f,.32f,.45f};
-        const float speed = std::hypot(m_guide.yawRate,m_guide.pitchRate);
-        if (!state.aiming || state.elapsed < state.duration || scale < .01f || !support)
-        {
-            h.panTime = 0.f;
-            h.stopSample = 0;
-        }
-        else if (speed > .18f)
-        {
-            h.panTime += dt;
-            h.stopSample = 0;
-        }
-        else if (speed < .03f)
-        {
-            if (h.panTime >= .05f && (captures < 3 || g_pip_aim_path_log))
-            {
-                ++captures;
-                h.stopSample = 1;
-                h.stopTime = 0.f;
-            }
-            h.panTime = 0.f;
-        }
-        if (h.stopSample)
-        {
-            h.stopTime += dt;
-            if (h.stopTime >= times[h.stopSample-1])
-            {
-                const Vec q = h.rig.carry.Shift()*scale;
-                const Vec v = h.rig.carry.travel.velocity;
-                g_romeo_stop_frame.store(Device.dwFrame,std::memory_order_relaxed);
-                Msg("[romeo_stop] frame=%u n=%u t=%.4f enabled=%d speed=%.5f carry_mm=%.3f,%.3f,%.3f roll=%.6f velocity=%.4f,%.4f,%.4f",
-                    Device.dwFrame,captures,h.stopTime,int(g_pip_romeo_momentum),speed,
-                    1000.f*q.x,1000.f*q.y,1000.f*q.z,h.rig.carry.Roll().z*scale,v.x,v.y,v.z);
-                if (++h.stopSample > sizeof(times)/sizeof(times[0]))
-                    h.stopSample = 0;
-            }
-        }
+        const Vec q = h.rig.carry.Shift()*scale;
+        Msg("[romeo_hands_step] frame=%u delta=%.6f,%.6f,%.6f angles=%.6f,%.6f,%.6f legacy=%.6f,%.6f,%.6f",
+            Device.dwFrame,result.travel.x,result.travel.y,result.travel.z,
+            result.angle.x,result.angle.y,result.angle.z,q.x,q.y,q.z);
     }
     if (advance && g_pip_aim_path_log)
     {
@@ -1295,10 +1367,10 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
         const auto& g = state.frame.pose;
         ImmersionReplay::LogOutput(Channel::WpnX,g.x,g.x+m_guide.shift.x+transform.c.x);
         ImmersionReplay::LogOutput(Channel::WpnY,g.y,g.y+m_guide.shift.y+transform.c.y);
-        ImmersionReplay::LogOutput(Channel::WpnZ,g.z,g.z+m_guide.shift.z+transform.c.z);
-        ImmersionReplay::LogOutput(Channel::WpnYaw,g.yaw,g.yaw+m_guide.heading-result.angle.y);
-        ImmersionReplay::LogOutput(Channel::WpnPitch,g.pitch,g.pitch-result.angle.x);
-        ImmersionReplay::LogOutput(Channel::WpnRoll,g.roll,g.roll+m_guide.bank-result.angle.z);
+        ImmersionReplay::LogOutput(Channel::WpnZ,g.z,g.z+m_guide.shift.z+transform.c.z+m_guide.pan.z*scale);
+        ImmersionReplay::LogOutput(Channel::WpnYaw,g.yaw,g.yaw+m_guide.heading+m_guide.pan.heading*scale-result.angle.y);
+        ImmersionReplay::LogOutput(Channel::WpnPitch,g.pitch,g.pitch+m_guide.pan.elevation*scale-result.angle.x);
+        ImmersionReplay::LogOutput(Channel::WpnRoll,g.roll,g.roll+m_guide.bank+m_guide.pan.roll*scale-result.angle.z);
     }
     return true;
 }

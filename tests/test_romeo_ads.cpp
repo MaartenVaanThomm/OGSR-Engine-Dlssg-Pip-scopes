@@ -1,5 +1,6 @@
 #include "mini_test.h"
 #include <cstdio>
+#include "../ogsr_engine/Include/romeo_pan.h"
 #include "../ogsr_engine/Include/romeo_ads.h"
 
 #include "../ogsr_engine/Include/romeo_hands.h"
@@ -542,4 +543,100 @@ TEST(Romeo, MomentumCadenceAndReversal)
             c.Step(dt,1.3f,0.f,0.f);
         CHECK(c.Shift().Size() < .000001f);
     }
+}
+
+TEST(Romeo, PanCoastsInOrderAfterViewSlows)
+{
+    // Krotki syntetyczny obrot. Wyrazny szczyt predkosci, stop, bez nawrotu.
+    constexpr float input[]{0.f,.30f,.56f,.90f,1.20f,1.33f,1.10f,.60f,.43f,.10f};
+    constexpr float dt = 1.f/30.f;
+    float filtered = 0.f;
+    PanSettings p{};
+    p.mass = .952f;
+    PanMotion a{};
+    int turn = 0, tilt = 0, push = 0;
+    float y = 0.f, r = 0.f, z = 0.f;
+    for (int i=0; i<45; ++i)
+    {
+        const float u = i < 10 ? input[i] : 0.f;
+        filtered += (u-filtered)*(1.f-std::exp(-dt/.018f));
+        a.Step(dt,filtered,0.f,p);
+        if (a.heading > y) { turn=i; y=a.heading; }
+        if (-a.roll > r) { tilt=i; r=-a.roll; }
+        if (a.z > z) { push=i; z=a.z; }
+        if (i==5 || i==8 || i==10 || i==13 || i==18)
+            std::printf("ADS_PAN sample=%d rate=%.3f yaw_deg=%.3f roll_deg=%.3f depth_mm=%.3f\n",
+                        i,u,57.29578f*a.heading,57.29578f*a.roll,1000.f*a.z);
+        if (i==13)
+        {
+            CHECK(a.roll < -.008f);
+            CHECK(a.z > .002f);
+        }
+    }
+    std::printf("ADS_PEAK input=5 turn=%d tilt=%d depth=%d\n",turn,tilt,push);
+    CHECK(5 < turn && turn < tilt && tilt < push);
+    CHECK(std::fabs(a.heading) < 1e-5f);
+    CHECK(std::fabs(a.roll) < 1e-5f);
+    CHECK(std::fabs(a.z) < 1e-5f);
+}
+
+TEST(Romeo, PanHoldsBankAndDepthOnSteadyTurn)
+{
+    PanMotion a{}, b{};
+    PanSettings p{};
+    for (int j=0; j<120; ++j)
+    {
+        a.Step(1.f/120.f,1.f,0.f,p);
+        b.Step(1.f/120.f,-1.f,0.f,p);
+    }
+    CHECK_NEAR(a.roll,-b.roll,1e-6f);
+    CHECK_NEAR(a.heading,-b.heading,1e-6f);
+    CHECK(a.roll < -.04f && a.heading > .01f);
+    CHECK(a.z > 0.f && b.z < 0.f);
+    CHECK_NEAR(a.z,-1.5f*b.z,1e-6f);
+    const float prev = a.roll;
+    a.Step(0.f,-1.f,0.f,p);
+    CHECK_NEAR(a.roll,prev,1e-7f);
+    a.Step(1.f/120.f,-1.f,0.f,p);
+    CHECK(a.roll < 0.f);
+    for (int j=0; j<45; ++j)
+        a.Step(1.f/120.f,-1.f,0.f,p);
+    CHECK(a.roll > 0.f);
+}
+
+TEST(Romeo, PanVerticalIsIndependentAndCadenceStable)
+{
+    PanSettings p{};
+    PanMotion ref{};
+    for (int n=0; n<60; ++n)
+        ref.Step(1.f/120.f,0.f,1.f,p);
+    for (int fps : {30,60,120,144})
+    {
+        PanMotion a{};
+        for (int n=0; n<fps/2; ++n)
+            a.Step(1.f/static_cast<float>(fps),0.f,1.f,p);
+        CHECK_NEAR(a.elevation,ref.elevation,1e-6f);
+        CHECK_NEAR(a.z,ref.z,.00005f);
+        CHECK_NEAR(a.roll,0.f,1e-7f);
+        CHECK_NEAR(a.heading,0.f,1e-7f);
+        CHECK(a.elevation > .01f && a.z < 0.f);
+    }
+}
+
+TEST(Romeo, PanLeadDoesNotReintroduceCarry)
+{
+    Drive d{};
+    d.yawRate = -1.f;
+    d.momentum = false;
+    d.turnShare = PanLeadShare(0);
+    const Rig old = follow(60,d,8);
+    d.turnShare = PanLeadShare(1);
+    const Rig fast = follow(60,d,8);
+    d.turnShare = PanLeadShare(2);
+    const Rig base = follow(60,d,8);
+    CHECK(fast.angular.value.y > 0.f);
+    CHECK_NEAR(fast.angular.value.y,.18f*old.angular.value.y,1e-6f);
+    CHECK_NEAR(base.angular.value.Size(),0.f,1e-7f);
+    CHECK_NEAR(fast.carry.Shift().Size(),0.f,1e-7f);
+    CHECK_NEAR(fast.carry.Roll().Size(),0.f,1e-7f);
 }

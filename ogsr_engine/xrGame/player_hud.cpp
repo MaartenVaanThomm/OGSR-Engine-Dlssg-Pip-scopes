@@ -1375,7 +1375,7 @@ void player_hud::update(const Fmatrix& cam_trans)
     {
         auto* att = m_attached_items[0];
         att->update(true);
-        if (need_update_collision_local && g_pip_aim_path_log && att->m_parent_hud_item->IsZoomed())
+        if (need_update_collision_local && (g_pip_aim_path_log || TracePipFrame(Device.dwFrame)) && att->m_parent_hud_item->IsZoomed())
         {
             // Wynik po zlozeniu przyczepienia. Obejmuje tez modele, ktore omijaja solver.
             const Fvector& axis = att->m_item_transform.k;

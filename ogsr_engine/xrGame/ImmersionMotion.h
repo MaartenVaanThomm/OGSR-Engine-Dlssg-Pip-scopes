@@ -3,6 +3,7 @@
 #include "../Include/romeo_ads.h"
 #include "../Include/romeo_hands.h"
 #include "../Include/romeo_guidance.h"
+#include "../Include/romeo_pan.h"
 
 class CActor;
 class CCameraBase;
@@ -53,6 +54,9 @@ extern int g_pip_aim_path_log;
 extern int g_pip_romeo_motion;
 extern int g_pip_romeo_support;
 extern int g_pip_romeo_momentum;
+extern int g_pip_romeo_pan;
+void RecordPipMouse(int dx, int dy);
+bool TracePipFrame(u32 frame);
 extern int g_pip_romeo_glass;
 extern int g_pip_romeo_field;
 // Shot kick while aiming: the shoulder pivot of the muzzle rise, metres from the eye (right, up, forward)
@@ -225,6 +229,11 @@ private:
     struct GuideState
     {
         romeohands::Guidance response{};
+        romeohands::PanMotion pan{};
+        int mode{-1};
+        int dx{}, dy{};
+        unsigned events{};
+        bool trace{};
         romeohands::ArmMount sample{};
         bool moving{}, reset{};
         float yaw{}, pitch{}, yawRate{}, pitchRate{};
@@ -241,8 +250,6 @@ private:
         romeohands::Shoulders shoulders{};
         romeohands::Layers layers{};
         bool support{};
-        float panTime{}, stopTime{};
-        unsigned stopSample{};
         Fvector direction{0.f,0.f,1.f};
         u32 frame{u32(-1)};
         u16 id{u16(-1)};

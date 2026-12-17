@@ -4,6 +4,7 @@ cmd r_fps_lock fpslock60
 cmd g_pip_aim_path_log 1
 cmd g_pip_romeo_support 1
 cmd g_pip_romeo_momentum 1
+cmd g_pip_romeo_pan 1
 marker hip_before
 mouse 180 0 500
 mouse -180 0 500
@@ -73,6 +74,27 @@ mouse 0 90 200
 wait 800
 mouse 0 -90 200
 wait 800
+cmd g_pip_romeo_pan 0
+wait 1000
+marker previous_pan
+mouse 180 0 300
+wait 650
+mouse -180 0 300
+wait 650
+cmd g_pip_romeo_pan 2
+wait 1000
+marker axis_pan
+mouse 180 0 300
+wait 650
+mouse -180 0 300
+wait 650
+cmd g_pip_romeo_pan 1
+wait 1000
+marker axis_fast_front
+mouse 180 0 300
+wait 650
+mouse -180 0 300
+wait 650
 marker exit
 action wpn_zoom up
 wait 1200
