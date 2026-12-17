@@ -1,5 +1,11 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 17 grudnia 2026 · #366 poprawka paczki po awarii #362
+
+W #362 zabrakło nagłówka zgodnego z shaderem PSO. Dwie próby ładowania zakończyły się X3004 na `pip_eyecup_p`. W #366 dołączono obie zależności nagłówkowe i `3dss.s`. Treść kodu silnika i ruch ADS pozostały bez zmian. [Przyczyna, zakres poprawki i sposób przywrócenia](15_PACZKA_PIP.md).
+
+[OGSR-c689cb3e-366.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49935018184/artifacts/17063172340) · [Actions #366](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49935018184) · `c689cb3eec7fa4f8b715ae187087d1a425bb5228`. Przeszły obie kompilacje x64, 83/83 testów oraz po 3/3 kompilacje shaderów ze źródeł i po rozpakowaniu ZIP-u. Archiwum pobrano i zweryfikowano. Do sprawdzenia w grze pozostało przejście przez ładowanie modeli i próba A03.
+
 ## 17 grudnia 2026 · #362 podparcie między dłońmi w ADS PiP
 
 W #360 ruch obu barków prawie stale dochodził do limitu. Usunięto WorldArms, rozdzielono ruch barków i dodano obrót wokół punktu między nadgarstkami. Pozycję okularu można teraz zmierzyć po animacji. [Raport, źródła, ograniczenia i procedura A/B](14_PODPARCIE_DLONI.md) opisują wpływ podparcia i stan instalacji. Wzorzec A03 to m.in. 230 → 255 → 290 Romeo.
