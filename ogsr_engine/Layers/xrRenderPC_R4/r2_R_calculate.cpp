@@ -630,80 +630,8 @@ bool PipTryTightLensBounds(bool allowTight, float rs, float pip_fov, float scope
 }
 } // namespace
 
-// r_3dss_pip_ghost: the light sources the lens ghost reflections come from (3dss_gamma.h pip_ghost). The
-// brightest point/spot lights culled for the PiP view and the sun, projected with the PiP view-projection:
-// s3ds_ghost_pN = PiP image UV (x, y), weight z (0 = none). The reflection takes the light's colour from the
-// picture.
-// Lights within 1.5 m (the player's torch), HUD lights and spots not facing the camera are skipped.
-// Called with the PiP pass's lights from Render() once their export is done (r4_R_render.cpp).
-void PipGhostLights(const light_Package* LP)
-{
-    Fvector4 g[4]{};
-    u32 n = 0;
-    const Fmatrix& M = Device.mFullTransform;
-    auto add = [&](const Fvector& v, float w_in, const Fvector& col, float weight) {
-        const float m = _max(col.x, _max(col.y, col.z));
-        if (!(m > 1e-3f) || !(weight > 1e-3f))
-            return;
-        const float x = v.x * M._11 + v.y * M._21 + v.z * M._31 + w_in * M._41;
-        const float y = v.x * M._12 + v.y * M._22 + v.z * M._32 + w_in * M._42;
-        const float w = v.x * M._14 + v.y * M._24 + v.z * M._34 + w_in * M._44;
-        if (!(w > 1e-4f))
-            return;
-        const float u = 0.5f + 0.5f * x / w, t = 0.5f - 0.5f * y / w;
-        if (!(u > -0.5f && u < 1.5f && t > -0.5f && t < 1.5f))
-            return;
-        for (u32 i = 0; i < n; ++i)
-            if (_abs(g[i].x - u) < 0.01f && _abs(g[i].y - t) < 0.01f)
-                return; // the parts of one omni light, or lights at one place
-        u32 i = n < 4 ? n++ : 4;
-        if (i == 4)
-        {
-            if (g[3].z >= weight)
-                return;
-            i = 3;
-        }
-        for (; i > 0 && g[i - 1].z < weight; --i)
-            g[i] = g[i - 1];
-        g[i].set(u, t, weight, 0.f);
-    };
-    if (LP)
-    {
-        for (const xr_vector<light*>* v : {&LP->v_point, &LP->v_spot, &LP->v_shadowed})
-            for (const light* L : *v)
-            {
-                if (!L || L->flags.bHudMode || L->range <= 0.f)
-                    continue;
-                Fvector to_cam;
-                to_cam.sub(Device.vCameraPosition, L->position);
-                const float dist = to_cam.magnitude();
-                if (dist < 1.5f)
-                    continue;
-                if (L->flags.type == IRender_Light::SPOT && L->direction.dotproduct(to_cam) < dist * _cos(0.5f * L->cone))
-                    continue;
-                const Fvector col{L->color.r, L->color.g, L->color.b};
-                const float k = dist / (4.f * L->range);
-                add(L->position, 1.f, col, 0.5f * _min(_max(col.x, _max(col.y, col.z)), 2.f) / (1.f + k * k));
-            }
-        if (g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv)
-        {
-            const auto* E = g_pGamePersistent->Environment().CurrentEnv;
-            Fvector to_sun;
-            to_sun.invert(E->sun_dir);
-            add(to_sun, 0.f, E->sun_color, _min(_max(E->sun_color.x, _max(E->sun_color.y, E->sun_color.z)), 1.f));
-        }
-    }
-    for (u32 i = 0; i < 4; ++i)
-    {
-        string32 kp;
-        xr_sprintf(kp, "s3ds_ghost_p%u", i);
-        shader_exports.set_custom_params(kp, g[i]);
-    }
-}
-
 void CRender::RenderPipScopePass()
 {
-    PipGhostLights(nullptr); // none until this pass culls its lights
     extern bool Is3dssZoomed;
     extern float g_3dss_pip_fov;
     extern float g_3dss_pip_aim_k;

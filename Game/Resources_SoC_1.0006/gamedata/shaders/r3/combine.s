@@ -42,6 +42,7 @@ function element_2(shader, t_base, t_second, t_detail)
 	shader:dx10texture("s_accumulator", "$user$accum")
 	shader:dx10texture("s_image", "$user$generic0")
 	shader:dx10texture("s_tonemap", "$user$tonemap")
+	shader:dx10texture("s_pip_pre", "$user$generic_temp") -- PiP: the scene before the sorted pass (lens reflections)
 
 	shader:dx10sampler("smp_nofilter")
 	shader:dx10sampler("smp_material")

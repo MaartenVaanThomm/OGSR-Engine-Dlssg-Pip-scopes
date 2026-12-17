@@ -10,7 +10,7 @@
     PiP view as rendered (its magnification is the scope's), seen through: a pincushion
     distortion, a fixed edge ring (zones that bend the light, then compress the picture toward the
     rim), chromatic aberration on the outer part, the glass transmission, and the ghost reflections
-    of the light sources (sharp copies of the light opposite it, one wrapped by the edge ring into an arc).
+    of what shines (sharp copies of the light opposite it, one wrapped by the edge ring into an arc).
     The glass effects end where the shadow starts.
 
     Everything in the glass comes from the lens geometry seen from the eye (V_tangent):
@@ -382,77 +382,47 @@ float pip_aperture(float s, float s0, float e_len, float2 e_px)
     return ds > 1e-5 ? e_len + (s0 - s) / ds : 0.5;
 }
 
-// Ghost reflections inside the scope (r_3dss_pip_ghost): the light sources in the PiP view (lamps, fires,
-// anomalies, the sun; the engine passes up to 4 with their place in the picture and their colour, see
-// PipGhostLights in r2_R_calculate.cpp) are reflected back inside the scope as images of themselves, on the
-// line through the centre opposite the light: a mirrored copy PIP_GHOST_SCALE as large and as far out, and a
-// copy falling on the edge, stretched along it. A reflection is the light's own image, sharp: its brightest
-// parts (keyed to the light's peak) within PIP_GHOST_SRC_R of it, with a small colour split. Both are seen
-// through the glass like the picture (pincushion and edge ring, per colour), so the edge ring crushes the
-// edge copy into an arc wrapped on the last zone before the shadow, and they lie under the shadow. The
-// picture is not searched for lights: only the engine's lights are reflected, and only while in sight
-// (bright where they are). A light under the centre of the reticle has no side, so its edge copy fades.
+// Ghost reflections inside the scope (r_3dss_pip_ghost): what shines in the picture is reflected back inside
+// the scope as sharp images of itself. What shines is marked in the picture's alpha by the PiP tonemap pass
+// (combine_tonemap.ps): the light the sorted pass (fire, sparks, glows of artifacts and anomalies, particles)
+// added to the lit scene, and the sun; walls and the rest of the sky never shine. Two copies, opposite the
+// light: a mirrored copy through the centre, PIP_GHOST_SCALE as large and as far out, and a copy on the edge
+// of the glass: the light at radius rho (aperture radii) seen at the outer zones, rho 1 at their start and
+// PIP_GHOST_EDGE_RMIN at the aperture edge. Both are seen through the glass like the picture (pincushion and
+// edge ring, per colour), so the edge ring crushes the edge copy into an arc on the last zones before the
+// shadow, and both lie under the shadow. A light near the centre (rho < PIP_GHOST_EDGE_RMIN) has no edge
+// copy, and an edge copy shows only where the light is on the far side and not on the near side, so a light
+// under the centre of the reticle never lights the edge all around.
 #define PIP_GHOST_SCALE 1.2 // mirrored copy: size and distance / the light's
-#define PIP_GHOST_SRC_R 0.12 // part of the picture around the light that is reflected, aperture radii
-#define PIP_GHOST_EDGE_D 1.06 // edge copy: distance from the centre before the edge ring, aperture radii
-#define PIP_GHOST_EDGE_KT 4.0 // edge copy: magnification along the edge
-#define PIP_GHOST_EDGE_KR 1.5 // edge copy: magnification across the edge
-#define PIP_GHOST_DISP 0.02 // colour split of the copies (red larger)
+#define PIP_GHOST_K0 0.05 // shine (added brightness) where a copy starts
+#define PIP_GHOST_K1 0.2 // shine of a full copy
+#define PIP_GHOST_EDGE_G0 0.9 // edge copy: sampled radius (aperture radii) where it starts (rho 1)
+#define PIP_GHOST_EDGE_G1 1.33 // edge copy: sampled radius at the aperture edge (rho PIP_GHOST_EDGE_RMIN)
+#define PIP_GHOST_EDGE_RMIN 0.35 // edge copy: nearest light to the centre that reaches it, aperture radii
 
-uniform float4 s3ds_ghost_p0, s3ds_ghost_p1, s3ds_ghost_p2, s3ds_ghost_p3; // light: PiP image UV xy, weight z
-
-// the light's own image at s (aperture radii from the centre; the light at eL, its peak brightness peak)
-float3 pip_ghost_src(float2 scope_tc, float2 e_d, float2 s, float2 eL, float peak, float ap, float2 a, float2 b, float det, float uv_scale)
+// the picture at s (aperture radii from the centre) and how much of it shines
+float4 pip_ghost_src(float2 scope_tc, float2 e_d, float2 s, float ap, float2 a, float2 b, float det, float uv_scale)
 {
-    float3 c = pip_prev_sample0(pip_glass_uv(scope_tc, s * ap - e_d, a, b, det, uv_scale)).rgb;
-    float win = 1.0 - smoothstep(0.7, 1.0, length(s - eL) / PIP_GHOST_SRC_R);
-    float key = smoothstep(0.55 * peak, 0.9 * peak, max(c.r, max(c.g, c.b)));
-    return c * (win * key);
+    float4 c = pip_prev_sample0(pip_glass_uv(scope_tc, s * ap - e_d, a, b, det, uv_scale));
+    return float4(c.rgb, smoothstep(PIP_GHOST_K0, PIP_GHOST_K1, c.a) * (1.0 - smoothstep(0.95, 1.0, length(s))));
 }
 
 // The pixel at e_d (lens UV from the centre) shows the glass along dir at radius g_r (aperture radii, ap lens
 // UV each), the colours spread over g_c (red outward), as pip_glass_sample.
 float3 pip_ghost(float2 scope_tc, float2 e_d, float2 dir, float g_r, float g_c, float ap, float strength, float2 a, float2 b, float det, float uv_scale)
 {
-    float4 lp[4] = {s3ds_ghost_p0, s3ds_ghost_p1, s3ds_ghost_p2, s3ds_ghost_p3};
-    float2 px_uv = screen_res.zw * uv_scale; // picture UV per screen pixel
     float3 gr = g_r + g_c * float3(0.5, 0.0, -0.5);
     float3 sum = float3(0, 0, 0);
-    [unroll] for (int i = 0; i < 4; i++)
+    [unroll] for (int k = 0; k < 3; k++)
     {
-        if (lp[i].z > 0)
+        float4 m = pip_ghost_src(scope_tc, e_d, -dir * (gr[k] / PIP_GHOST_SCALE), ap, a, b, det, uv_scale);
+        sum[k] += 0.6 * m[k] * m.a;
+        if (gr[k] > PIP_GHOST_EDGE_G0)
         {
-            // the light on the glass (aperture radii from the centre): its picture offset in pixels, to lens UV
-            float2 px = (lp[i].xy - scope_tc) / px_uv;
-            float2 eL = (e_d + a * px.x + b * px.y) / ap;
-            float rL = length(eL);
-
-            // in sight: the picture is bright where the light is (5 taps 3 pixels apart)
-            float peak = 0;
-            [unroll] for (int k = 0; k < 5; k++)
-            {
-                float2 o = float2(k == 1 ? 3 : (k == 2 ? -3 : 0), k == 3 ? 3 : (k == 4 ? -3 : 0));
-                float3 c = pip_prev_sample0(lp[i].xy + o * px_uv).rgb;
-                peak = max(peak, max(c.r, max(c.g, c.b)));
-            }
-            float w = lp[i].z * (1.0 - smoothstep(0.9, 1.0, rL)) * smoothstep(0.35, 0.6, peak);
-            if (w > 0)
-            {
-                float2 eLd = eL / max(rL, 1e-5); // toward the light
-                float2 t = float2(-eLd.y, eLd.x);
-                float edge_w = smoothstep(0.03, 0.15, rL);
-                [unroll] for (int k = 0; k < 3; k++)
-                {
-                    float2 q = dir * gr[k];
-                    float f = 1.0 + PIP_GHOST_DISP * (1 - k);
-                    float2 s1 = -q / (PIP_GHOST_SCALE * f);
-                    float ang = atan2(dot(q, -t), dot(q, -eLd)); // from the point opposite the light
-                    float2 s2 = eL - eLd * ((length(q) - PIP_GHOST_EDGE_D) / (PIP_GHOST_EDGE_KR * f)) + t * (ang * PIP_GHOST_EDGE_D / (PIP_GHOST_EDGE_KT * f));
-                    float3 g1 = pip_ghost_src(scope_tc, e_d, s1, eL, peak, ap, a, b, det, uv_scale);
-                    float3 g2 = pip_ghost_src(scope_tc, e_d, s2, eL, peak, ap, a, b, det, uv_scale);
-                    sum[k] += w * (0.6 * g1[k] + edge_w * g2[k]);
-                }
-            }
+            float rho = lerp(1.0, PIP_GHOST_EDGE_RMIN, (gr[k] - PIP_GHOST_EDGE_G0) / (PIP_GHOST_EDGE_G1 - PIP_GHOST_EDGE_G0));
+            float4 far = pip_ghost_src(scope_tc, e_d, -dir * rho, ap, a, b, det, uv_scale);
+            float4 near = pip_ghost_src(scope_tc, e_d, dir * rho, ap, a, b, det, uv_scale);
+            sum[k] += far[k] * max(far.a - near.a, 0.0) * smoothstep(PIP_GHOST_EDGE_RMIN, PIP_GHOST_EDGE_RMIN + 0.1, rho);
         }
     }
     return sum * strength;

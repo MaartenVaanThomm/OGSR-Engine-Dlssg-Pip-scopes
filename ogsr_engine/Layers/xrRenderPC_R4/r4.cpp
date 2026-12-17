@@ -87,6 +87,12 @@ class cl_custom_export final : public R_constant_setup
             cmd_list.set_c(C, Fvector4{ps_r_3dss_pip_edge_width, ps_r_3dss_pip_edge_strength, 0.f, 0.f});
             return;
         }
+        if (is_s3ds_pip_pass)
+        {
+            // combine_tonemap.ps: mark the light of the PiP picture for the lens reflections (r_3dss_pip_ghost)
+            cmd_list.set_c(C, Fvector4{(RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_ghost > 0.f) ? 1.f : 0.f, 0.f, 0.f, 0.f});
+            return;
+        }
         if (is_s3ds_pip_glass)
         {
             // lens of the 3D scopes (3dss_gamma.h): pincushion, chromatic aberration, transmission, ghosts
@@ -101,6 +107,7 @@ class cl_custom_export final : public R_constant_setup
     bool is_s3ds_pip_optics{};
     bool is_s3ds_pip_edge{};
     bool is_s3ds_pip_glass{};
+    bool is_s3ds_pip_pass{};
 
 public:
     cl_custom_export(const shared_str& v)
@@ -109,6 +116,7 @@ public:
         , is_s3ds_pip_optics(xr_strcmp(v.c_str(), "s3ds_pip_optics") == 0)
         , is_s3ds_pip_edge(xr_strcmp(v.c_str(), "s3ds_pip_edge") == 0)
         , is_s3ds_pip_glass(xr_strcmp(v.c_str(), "s3ds_pip_glass") == 0)
+        , is_s3ds_pip_pass(xr_strcmp(v.c_str(), "s3ds_pip_pass") == 0)
     {}
 };
 
