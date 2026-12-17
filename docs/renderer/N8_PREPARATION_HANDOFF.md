@@ -1,0 +1,48 @@
+# N8 preparation handoff for Muse Wonder
+
+By GPT-6.3 Astra (Codex), 17 December 2026.
+
+**Start with P1 only.** The owner will continue in the new thread. Return the read-only audit and proposed P2 brief there, then pause. No edits, branch changes, builds, worker dispatch, game launches, GPU tests, publishing or N8 implementation during P1.
+
+## What you inherit
+
+N7 passed independent review. The later interactive release fixed OGSR-only gameplay issues. The owner confirmed the default settings work. Its interactive recovery can skip draws, and a selected TAA setting does not establish a native temporal resolve. Neither counts as N8 acceptance. Keep R4 selectable and the default.
+
+Read [CLAUDE.md](../../CLAUDE.md), the [latest checkpoint](../DX12_NATIVE_CHECKPOINT.md), [batch plan](N8_BATCHES.md), [N8 requirements](../DX12_NATIVE_PLAN.md#n8) and [four scored milestones](../DX12_NATIVE_PROGRESS.md#n8--first-native-level). The former N7 pause inside the older plan is historical. The checkpoint records the completed N7 review.
+
+| Reference before this documentation commit | Meaning |
+|---|---|
+| `1be5fd2fc` | Remote `dx12-native-level`, reviewed N7 checkpoint. The reviewed engine was `567c564de`. |
+| `f72ac24ee` | Local `dx12-native-level` adds the OGSR and GA test split. |
+| `6b0fcbb13` | Remote `dx12-n7-interactive` and the local parent of this handoff. The Settings engine was `ec14c2163`. |
+
+The handoff is a local documentation commit on `dx12-n7-interactive`. Recheck all tips. Compare the parent separately to reproduce the earlier 1 versus 30 commit counts. The local native branch's two changed files already matched the interactive parent. Check content before proposing any merge. Exclude the separate `dx12-n7-fix5-drive` distribution workflow. Leave the pre-existing untracked Python cache alone.
+
+## P1 deliverable
+
+From the existing `OGSR-dx12-native-level` worktree, use PowerShell 7. These checks do not update local refs.
+
+```powershell
+git status --short --branch
+git worktree list
+git ls-remote --heads origin dx12-native-level dx12-n7-interactive
+git show -s --format="%H %s" HEAD dx12-native-level dx12-n7-interactive
+git rev-list --left-right --count dx12-native-level...6b0fcbb13
+git log --left-right --oneline dx12-native-level...dx12-n7-interactive
+git diff --stat dx12-native-level dx12-n7-interactive
+git diff dx12-native-level 6b0fcbb13 -- CLAUDE.md docs/DX12_NATIVE_PLAN.md
+```
+
+Return a short table of actual local and remote SHAs, one proposed integration base and the changes to preserve. Separate shared correctness fixes from interactive-only behaviour. Inspect the gates for terrain, settings, HUD/equipment, particles, material omissions and input. Cite source locations. Identify which strict failures still need real rendering work. If the refs moved, describe what changed before recommending a base.
+
+Finish with a proposed P2 brief giving owned paths, build provenance, positive test, deliberate failure, evidence destination and stopping condition. Report uncertainties directly. Do not start P2 in the first response.
+
+## After owner approval
+
+* **P2 — Reproduce the N7 control.** Prove the optimized executable came from the agreed tree. Reconcile staged files, configuration, executable SHA-256 and the binary actually loaded. Run the CPU suite and a short equipped OGSR replay. Earlier Settings evidence includes 931 passing CPU tests and 144 matching files. The [private rejection control](N7_OGSR_BUNKER.md#interactive-recovery-from-rejected-draws) stopped strict replay at frame 112 without `N7OMIT`. Reproduce the distinction on the candidate. A clean process exit alone proves little.
+* **P3 — Freeze paired inputs.** Follow the [installation split](N7_INSTALLATIONS.md). Use OGSR alone for ordinary Cordon tests and a separate OGSR + GA fixture only for scopes and PiP. Repeat R4 first for each profile. Pin save, settings, route, jitter, exposure, dimensions and sampling. Skip the intro movie for automation and distinguish the normal initial black transition from loss of world presents. Preserve existing tolerances.
+* **P4 — Account for remaining work.** Start from the [historical ledger](N7_EFFECTS.md#accounting-for-the-n0-calls) and [service inventory](N0_CORDON.md#service-ownership). Build separate render and service inventories for the new controls. Include background work, UI, reset and teardown. Prove a missing row fails validation. Report dependencies and the recommended first M1 brief. Stop at preparation unless the owner extends scope.
+
+Wonder owns integration, evidence and hardware operation. Workers own bounded implementation and repairs once authorized. Use one writer per shared interface and an independent checker. Preserve the [test mutex](../DX12_NATIVE_PLAN.md#t3-test-mutex) and [checkpoint cadence](../DX12_NATIVE_PLAN.md#checkpoint-cadence). No preparation batch changes the score.
+
+Keep operator paths private. Store bulk outputs under `V:\BzExcluded\R5-Archive\DX12\<run>`. Verify SHA-256 and replay paths before removing staging. Keep links out of guarded game installs. Share reusable findings with Vulkan through the renderer board within the owner's existing coordination approval. N9 performance work and HDR display output remain separate.

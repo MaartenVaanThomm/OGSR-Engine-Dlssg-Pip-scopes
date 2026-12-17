@@ -145,6 +145,8 @@ On the agreed Cordon route, render the player's equipped weapon natively in the 
 
 ## N8
 
+The proposed [N8 work batches](renderer/N8_BATCHES.md) break down the four milestones for a coordinator and up to three workers. They preserve the acceptance criteria below.
+
 **Accept the first native level.** Give main and PiP independent camera state, targets, history, velocity, jitter and invalidation on cuts, zoom, reload and resize. Verify lens composition, postprocessing, TAA, HUD and UI against the pinned R4 profile. Resolve all required missing or translated work. Trace startup and frame ownership, including background jobs and presentation. Require zero D3D11On12 creation, translated draws, imported R4 images and unclassified submissions. R4 may run separately for validation.
 
 Run the repeatable route and a human-controlled session. Verify actual desktop Alt+Tab, resize, reload, exit, a clean debug run and successful return to R4 on a separate launch. Publish the revision, build digest, launch steps, coverage ledger, paired intermediate and final images or compact metrics, and limitations. Missing required evidence keeps N8 open. A performance loss is reportable and does not invalidate a correct level. Vendor upscalers, frame generation, third-party injectors, arbitrary mods and other levels remain outside this first profile.
