@@ -201,6 +201,14 @@ ICF float CalcHudSSA(float& dist_sqr, const Fvector& C, dxRender_Visual* V)
 }
 } // namespace
 
+// r_3dss_pip_ghost: in the PiP pass the particles (priority 3, not strict-sorted: fire, sparks, glows) go to
+// mapPipLight, drawn last after the scene copy, so the tonemap pass sees the light they add (r4_R_render.cpp)
+static bool pip_light_item(const ShaderElement* sh)
+{
+    extern float ps_r_3dss_pip_ghost;
+    return sh->flags.iPriority == 3 && !sh->flags.bStrictB2F && ps_r_3dss_pip_ghost > 0.f && RImplementation.IsRenderingPipScope();
+}
+
 void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_Visual* pVisual, Fmatrix& xform, Fvector& center)
 {
     if (pVisual->getVisData().marker[context_id] == marker)
@@ -292,6 +300,11 @@ void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_V
         mapSorted.insert_anyway(dist_sqr, _MatrixItemS({SSA, root, pVisual, xform, sh}));
         return;
     }
+    if (pip_light_item(sh))
+    {
+        mapPipLight.insert_anyway(dist_sqr, _MatrixItemS({SSA, root, pVisual, xform, sh}));
+        return;
+    }
 
     // Emissive geometry should be marked and R2 special-cases it
     // a) Allow to skeep already lit pixels
@@ -358,6 +371,11 @@ void R_dsgraph_structure::r_dsgraph_insert_static(dxRender_Visual* pVisual)
     if (sh->flags.bStrictB2F)
     {
         mapSorted.insert_anyway(dist_sqr, _MatrixItemS({SSA, nullptr, pVisual, Fidentity, sh}));
+        return;
+    }
+    if (pip_light_item(sh))
+    {
+        mapPipLight.insert_anyway(dist_sqr, _MatrixItemS({SSA, nullptr, pVisual, Fidentity, sh}));
         return;
     }
 
@@ -798,6 +816,7 @@ void R_dsgraph_structure::reset()
     }
 
     mapSorted.clear();
+    mapPipLight.clear();
     mapDistort.clear();
 
     mapHUD.destroy();

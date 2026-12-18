@@ -384,8 +384,8 @@ float pip_aperture(float s, float s0, float e_len, float2 e_px)
 
 // Ghost reflections inside the scope (r_3dss_pip_ghost): what shines in the picture is reflected back inside
 // the scope as sharp images of itself. What shines is marked in the picture's alpha by the PiP tonemap pass
-// (combine_tonemap.ps): the light the sorted pass (fire, sparks, glows of artifacts and anomalies, particles)
-// added to the lit scene, and the sun; walls and the rest of the sky never shine. Two copies, opposite the
+// (combine_tonemap.ps): the light the particles (fire, sparks, glows of artifacts and anomalies) added to the
+// scene, and the sun; walls and the rest of the sky never shine. Two copies, opposite the
 // light: a mirrored copy through the centre, PIP_GHOST_SCALE as large and as far out, and a copy on the edge
 // of the glass: the light at radius rho (aperture radii) seen at the outer zones, rho 1 at their start and
 // PIP_GHOST_EDGE_RMIN at the aperture edge. Both are seen through the glass like the picture (pincushion and

@@ -371,6 +371,13 @@ void R_dsgraph_structure::r_dsgraph_render_sorted()
     }
 }
 
+// PiP pass with r_3dss_pip_ghost: the particles, after the scene copy (r4_R_render.cpp render_forward)
+void R_dsgraph_structure::r_dsgraph_render_pip_light()
+{
+    if (!mapPipLight.empty())
+        sort_back_to_front_render_and_clean(context_id, mapPipLight);
+}
+
 //////////////////////////////////////////////////////////////////////////
 // strict-sorted render
 void R_dsgraph_structure::r_dsgraph_render_scope_sorted(const bool upscaled)

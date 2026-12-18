@@ -45,6 +45,7 @@ public:
     R_dsgraph::mapMatrixPasses_T mapMatrixPasses[2];
 
     R_dsgraph::mapSorted_T mapSorted;
+    R_dsgraph::mapSorted_T mapPipLight; // PiP pass with r_3dss_pip_ghost: the particles, drawn after the scene copy
     R_dsgraph::mapSortedLarge_T mapDistort;
 
     R_dsgraph::mapSorted_T mapHUD;
@@ -126,6 +127,7 @@ public:
     void r_dsgraph_render_hud_ui();
     void r_dsgraph_render_lods();
     void r_dsgraph_render_sorted();
+    void r_dsgraph_render_pip_light();
     void r_dsgraph_render_scope_sorted(const bool upscaled);
     void r_dsgraph_render_emissive(bool clear);
     void r_dsgraph_render_wmarks();

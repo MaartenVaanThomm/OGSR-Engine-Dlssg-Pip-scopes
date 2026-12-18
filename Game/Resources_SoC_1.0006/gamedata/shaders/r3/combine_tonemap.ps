@@ -8,7 +8,7 @@
 #endif
 
 uniform float4 s3ds_pip_pass; // x: 1 in the PiP pass with the lens reflections on (r_3dss_pip_ghost, r4.cpp)
-Texture2D s_pip_pre; // PiP: the scene before the sorted pass (r4_R_render.cpp render_forward)
+Texture2D s_pip_pre; // PiP: the scene without the particles (r4_R_render.cpp render_forward)
 
 float4 main(p_screen I) : SV_Target
 {
@@ -75,7 +75,7 @@ float4 main(p_screen I) : SV_Target
     if (s3ds_pip_pass.x > 0.5)
     {
         // r_3dss_pip_ghost: what shines in the PiP picture, for the lens reflections (3dss_gamma.h): the light
-        // the sorted pass (fire, sparks, glows, particles) added to the lit scene, and the sun in the sky
+        // the particles (fire, sparks, glows) added to the scene, and the sun in the sky
         float3 pre = tonemap(s_pip_pre.Load(int3(center.xy * screen_res.xy, 0)).rgb, s_tonemap.Load(int3(0, 0, 0)).x);
         float3 added = img - pre;
         alpha = saturate(max(added.r, max(added.g, added.b)));

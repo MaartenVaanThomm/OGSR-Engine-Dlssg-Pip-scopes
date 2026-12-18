@@ -666,13 +666,15 @@ void CRender::render_forward()
         dsgraph.r_dsgraph_render_graph(1); // normal level, secondary priority
         dsgraph.PortalTraverser.fade_render(cmd_list); // faded-portals
 
-        // r_3dss_pip_ghost: the PiP scene before the sorted pass (fire, sparks, glows, particles), for the
-        // tonemap pass to mark the light they add (combine_tonemap.ps, the lens reflections in 3dss_gamma.h).
-        // Reuses rt_Generic_0_temp: the water that reads it is drawn above.
+        dsgraph.r_dsgraph_render_sorted(); // strict-sorted geoms
+
+        // r_3dss_pip_ghost: the PiP scene without the particles (in this pass they wait in mapPipLight,
+        // r__dsgraph_build.cpp), then the particles, so the tonemap pass marks the light they add
+        // (combine_tonemap.ps, the lens reflections in 3dss_gamma.h). Reuses rt_Generic_0_temp: the
+        // water that reads it is drawn above.
         extern float ps_r_3dss_pip_ghost;
         if (m_bRenderingPipScope && ps_r_3dss_pip_ghost > 0.f)
             HW.get_context(cmd_list.context_id)->CopyResource(Target->rt_Generic_0_temp->pSurface, Target->rt_Generic_0->pSurface);
-
-        dsgraph.r_dsgraph_render_sorted(); // strict-sorted geoms
+        dsgraph.r_dsgraph_render_pip_light();
     }
 }
