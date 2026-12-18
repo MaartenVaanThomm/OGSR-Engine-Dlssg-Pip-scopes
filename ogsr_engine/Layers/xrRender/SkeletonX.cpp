@@ -1310,8 +1310,9 @@ void pec_update_view()
         Device.mView_hud.transform_dir(vv_, g_pec_reg.dv_w);
         uv_.normalize_safe();
         vv_.normalize_safe();
-        // [organika v2] The shot kick moves the glass no more; its displacement W (ImmersionMotion.cpp) is applied to
-        // the eye and the view direction as W^-1 instead -- the same eye against the glass as when the weapon kicked.
+        // [organika v3] The shot blackout: a kick of the glass alone (W, ImmersionMotion.cpp g_pip_lens_kick), applied to
+        // the eye and the view direction as W^-1 -- the same eye against the glass as if the weapon had kicked. It
+        // darkens the glass (pupil shadow, crescent, tunnel), it does not shift the image (e_img below).
         const bool lens_kick = g_pip_lens_kick_frame == F;
         Fmatrix kick_inv;
         if (lens_kick)
@@ -1328,6 +1329,14 @@ void pec_update_view()
         ev.mad(E, nv, -dist);
         const float invR = 1.f / _max(g_pec_reg.R, EPS_S);
         const Fvector2 e{ev.dotproduct(uv_) * invR, ev.dotproduct(vv_) * invR};
+        Fvector2 e_img = e; // the eye for the image shift: without the shot blackout
+        if (lens_kick)
+        {
+            Fvector E0, ev0;
+            E0.invert(cv);
+            ev0.mad(E0, nv, -E0.dotproduct(nv));
+            e_img.set(ev0.dotproduct(uv_) * invR, ev0.dotproduct(vv_) * invR);
+        }
 
         const float dt = Device.fTimeDelta;
         const bool cont = V.pupil_ok && V.pupil_frame + 1 == F && dt > 0.f && dt < 0.25f;
@@ -1420,7 +1429,7 @@ void pec_update_view()
         // Image shift in glass axes: the eye offset from the axis against rest, times r_3dss_pip_pupil_shift. The
         // image goes towards the eye's side (far end of a tube), so the dark appears on the side the eye left.
         const float full = exit_model ? 2.f : pipdlssg::TubeShiftFullDark(field_sh, edge);
-        float sx = (e.x - base.x) * gain * strength, sy = (e.y - base.y) * gain * strength;
+        float sx = (e_img.x - base.x) * gain * strength, sy = (e_img.y - base.y) * gain * strength;
         const float sl = _sqrt(sx * sx + sy * sy); // beyond a fully dark glass nothing changes
         if (sl > full)
         {

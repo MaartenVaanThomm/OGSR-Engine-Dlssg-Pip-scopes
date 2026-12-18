@@ -50,8 +50,11 @@ bool g_immersion_hinge_info_req{false};
 int g_immersion_shot_axis{0};
 float g_pip_aim_align{3.0f};
 float g_pip_kick{1.0f};
-// [organika v2] The shot kick as a displacement of the glass only (camera-relative HUD world, this frame), for the
-// PiP pupil model (SkeletonX.cpp). The weapon itself does not move.
+// [organika v3] Shot blackout: a second kick of the glass that only the PiP pupil model sees (SkeletonX.cpp), with
+// strength g_pip_blackout x the vanilla recoil scale (0 = off) and g_pip_blackout_speed times faster than the kick.
+float g_pip_blackout{1.0f};
+float g_pip_blackout_speed{2.0f};
+// Its displacement of the glass (camera-relative HUD world, this frame); the weapon does not move with it.
 Fmatrix g_pip_lens_kick; // valid only in the frame g_pip_lens_kick_frame
 u32 g_pip_lens_kick_frame{u32(-1)};
 
@@ -968,9 +971,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
 
     // Shot kick: after sway_world, so it stays out of the shot ray and the scope-axis arc (OnShotKick). Muzzle rise
     // and sideways jump about the shoulder, roll about the bore (roll_pivot), then the push towards the eye.
-    // [organika v2] The weapon no longer moves: the kick is kept only as the displacement the glass would have had
-    // (g_pip_lens_kick, camera-relative HUD world), which the PiP pupil model applies to the eye instead
-    // (SkeletonX.cpp pec_update_view). Recoil, the shot and the visible weapon stay vanilla.
+    // [organika v3] The shot blackout runs the same kick on springs of its own (S.blk: z, y, x, pitch, yaw, roll),
+    // g_pip_blackout_speed times faster; it does not move the weapon, only the glass seen by the PiP pupil model.
     if (S.kick_frame != Device.dwFrame)
     {
         S.kick_frame = Device.dwFrame;
@@ -980,42 +982,54 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         S.kick_pitch.Step(0.f, KickOmega(3), KickZeta(3), cdt);
         S.kick_yaw.Step(0.f, KickOmega(4), KickZeta(4), cdt);
         S.kick_roll.Step(0.f, KickOmega(5), KickZeta(5), cdt);
+        const float bdt = cdt * clampr(g_pip_blackout_speed, 0.5f, 5.f);
+        for (int i = 0; i < 6; ++i)
+            S.blk[i].Step(0.f, KickOmega(i), KickZeta(i), bdt);
     }
-    if (_abs(S.kick_z.x) + _abs(S.kick_y.x) + _abs(S.kick_x.x) + _abs(S.kick_pitch.x) + _abs(S.kick_yaw.x) + _abs(S.kick_roll.x) > 1e-6f)
-    {
+    // the kick (z, y, x, pitch, yaw, roll) as a motion in the frame of trans
+    const auto kick_motion = [&](float kz, float ky, float kx, float pitch, float yaw, float roll, Fmatrix& out) {
         Fmatrix inv_swayed;
         inv_swayed.invert(trans);
         Fvector shoulder{};
         inv_swayed.transform_tiny(shoulder, shoulder_w);
 
         Fmatrix K, Ky;
-        K.rotateX(-S.kick_pitch.x); // muzzle up (rotateX(+a) turns forward points down)
-        Ky.rotateY(S.kick_yaw.x);
+        K.rotateX(-pitch); // muzzle up (rotateX(+a) turns forward points down)
+        Ky.rotateY(yaw);
         K.mulA_43(Ky);
         Fvector rK{};
         K.transform_dir(rK, shoulder);
-        K.c.set(shoulder).add(Fvector{S.kick_x.x, -S.kick_y.x, -S.kick_z.x}).sub(rK);
+        K.c.set(shoulder).add(Fvector{kx, -ky, -kz}).sub(rK);
 
         Fmatrix KR;
-        KR.rotateZ(S.kick_roll.x);
+        KR.rotateZ(roll);
         Fvector rR{};
         KR.transform_dir(rR, roll_pivot);
         KR.c.set(roll_pivot).sub(rR);
-
-        // [organika v2] kicked = trans * K * KR; the glass displacement in the space of trans: kicked * trans^-1
-        Fmatrix kicked = trans, inv_trans;
-        kicked.mulB_43(K);
-        kicked.mulB_43(KR);
+        out.mul_43(K, KR);
+    };
+    if (_abs(S.kick_z.x) + _abs(S.kick_y.x) + _abs(S.kick_x.x) + _abs(S.kick_pitch.x) + _abs(S.kick_yaw.x) + _abs(S.kick_roll.x) > 1e-6f)
+    {
+        Fmatrix K;
+        kick_motion(S.kick_z.x, S.kick_y.x, S.kick_x.x, S.kick_pitch.x, S.kick_yaw.x, S.kick_roll.x, K);
+        trans.mulB_43(K);
+    }
+    if (_abs(S.blk[0].x) + _abs(S.blk[1].x) + _abs(S.blk[2].x) + _abs(S.blk[3].x) + _abs(S.blk[4].x) + _abs(S.blk[5].x) > 1e-6f)
+    {
+        // kicked = trans * B; the glass displacement in the space of trans: kicked * trans^-1
+        Fmatrix B, kicked, inv_trans;
+        kick_motion(S.blk[0].x, S.blk[1].x, S.blk[2].x, S.blk[3].x, S.blk[4].x, S.blk[5].x, B);
+        kicked.mul_43(trans, B);
         inv_trans.invert(trans);
         g_pip_lens_kick.mul_43(kicked, inv_trans);
         g_pip_lens_kick_frame = Device.dwFrame;
     }
 }
 
-void CImmersionMotion::OnShotKick(const CHudItem* item, float amp)
+void CImmersionMotion::OnShotKick(const CHudItem* item, float amp, float blackout)
 {
     const int slot = SlotForItem(item);
-    if (slot < 0 || !(amp > 0.f))
+    if (slot < 0 || !(amp > 0.f || blackout > 0.f))
         return;
     SWeaponSlot& S = m_wpn[slot];
     // Every shot differs (pipdlssg::ShotKickPeaks: muzzle 1.5 deg up +-30%, sideways, roll about the bore, push
@@ -1026,13 +1040,25 @@ void CImmersionMotion::OnShotKick(const CHudItem* item, float amp)
     for (u32 i = 0; i < 6; ++i)
         rnd[i] = pipdlssg::HashUnit(S.shot_count, 0x100u + u32(slot) * 16u + i);
     const float level = pipdlssg::MotionLevel(m_move_mem.x, m_move_mem.z, m_turn_mem_yaw, m_turn_mem_pitch);
-    const pipdlssg::ShotKick k = pipdlssg::ShotKickPeaks(amp, level, m_prev_crouch, rnd);
-    S.kick_pitch.Impulse(pipdlssg::SpringImpulseForPeak(k.pitch, KickOmega(3), KickZeta(3)));
-    S.kick_yaw.Impulse(pipdlssg::SpringImpulseForPeak(k.yaw, KickOmega(4), KickZeta(4)));
-    S.kick_roll.Impulse(pipdlssg::SpringImpulseForPeak(k.roll, KickOmega(5), KickZeta(5)));
-    S.kick_z.Impulse(pipdlssg::SpringImpulseForPeak(k.z, KickOmega(0), KickZeta(0)));
-    S.kick_y.Impulse(pipdlssg::SpringImpulseForPeak(k.y, KickOmega(1), KickZeta(1)));
-    S.kick_x.Impulse(pipdlssg::SpringImpulseForPeak(k.x, KickOmega(2), KickZeta(2)));
+    if (amp > 0.f)
+    {
+        const pipdlssg::ShotKick k = pipdlssg::ShotKickPeaks(amp, level, m_prev_crouch, rnd);
+        S.kick_pitch.Impulse(pipdlssg::SpringImpulseForPeak(k.pitch, KickOmega(3), KickZeta(3)));
+        S.kick_yaw.Impulse(pipdlssg::SpringImpulseForPeak(k.yaw, KickOmega(4), KickZeta(4)));
+        S.kick_roll.Impulse(pipdlssg::SpringImpulseForPeak(k.roll, KickOmega(5), KickZeta(5)));
+        S.kick_z.Impulse(pipdlssg::SpringImpulseForPeak(k.z, KickOmega(0), KickZeta(0)));
+        S.kick_y.Impulse(pipdlssg::SpringImpulseForPeak(k.y, KickOmega(1), KickZeta(1)));
+        S.kick_x.Impulse(pipdlssg::SpringImpulseForPeak(k.x, KickOmega(2), KickZeta(2)));
+    }
+    // [organika v3] the shot blackout: the same shot's kick at its own strength; its springs run in faster time
+    // (UpdateWeapon), so the same impulse gives the same peaks sooner
+    if (blackout > 0.f)
+    {
+        const pipdlssg::ShotKick b = pipdlssg::ShotKickPeaks(blackout, level, m_prev_crouch, rnd);
+        const float peak[6] = {b.z, b.y, b.x, b.pitch, b.yaw, b.roll};
+        for (int i = 0; i < 6; ++i)
+            S.blk[i].Impulse(pipdlssg::SpringImpulseForPeak(peak[i], KickOmega(i), KickZeta(i)));
+    }
 }
 
 void CImmersionMotion::ClearWeapon(const CHudItem* item)

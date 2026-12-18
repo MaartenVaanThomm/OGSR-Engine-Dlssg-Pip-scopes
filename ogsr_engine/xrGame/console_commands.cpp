@@ -1842,6 +1842,8 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_immersion_shot_axis", &g_immersion_shot_axis, 0, 1);
     CMD4(CCC_Float, "g_pip_aim_align", &g_pip_aim_align, 1.f, 6.f);
     CMD4(CCC_Float, "g_pip_kick", &g_pip_kick, 0.f, 3.f);
+    CMD4(CCC_Float, "g_pip_blackout", &g_pip_blackout, 0.f, 3.f);
+    CMD4(CCC_Float, "g_pip_blackout_speed", &g_pip_blackout_speed, 0.5f, 5.f);
     CMD4(CCC_Integer, "g_pip_aim_path_log", &g_pip_aim_path_log, 0, 1);
     CMD4(CCC_Integer, "g_immersion_ads_lead", &g_immersion_ads_lead, 0, 1);
     CMD4(CCC_Float, "g_immersion_hip_turn", &g_immersion_hip_turn, 0.f, 4.f);

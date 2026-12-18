@@ -60,6 +60,8 @@ extern int g_immersion_shot_axis;
 // shot ray or the PiP image (applied after the cached sway, see CImmersionMotion::OnShotKick).
 extern float g_pip_aim_align;
 extern float g_pip_kick;
+extern float g_pip_blackout; // [organika v3] shot blackout strength, 0 = off (ImmersionMotion.cpp)
+extern float g_pip_blackout_speed;
 
 // camDir turned by the arc from the clean (unswayed) barrel direction to the visible one, normalized.
 // Returns camDir when the arc is undefined (see pipdlssg::RotateByArc).
@@ -107,7 +109,7 @@ public:
     // (towards the eye, eyepiece down, muzzle up), `amp` = 1 for a medium rifle. Applied in UpdateWeapon
     // AFTER sway_world is cached, so setup_firedeps' clean transform keeps it and the scope-axis arc
     // (clean -> visible) does not: bullets, recoil and the PiP image are unchanged.
-    void OnShotKick(const CHudItem* item, float amp);
+    void OnShotKick(const CHudItem* item, float amp, float blackout);
 
     // Returns the cached world-space sway for the slot holding `item` (B1 ballistic ray:
     // setup_firedeps recovers the clean item transform as sway_world^-1 * swayed).
@@ -144,6 +146,7 @@ private:
         SImmersionSpring kick_pitch;
         SImmersionSpring kick_yaw;
         SImmersionSpring kick_roll;
+        SImmersionSpring blk[6]; // [organika v3] shot blackout, the kick for the glass only: z, y, x, pitch, yaw, roll
         u32 kick_frame{u32(-1)};
         u32 shot_count{0};
         Fvector kick_shoulder{}; // shoulder pivot in the frame of trans, last frame
@@ -176,6 +179,8 @@ private:
             kick_pitch.Reset();
             kick_yaw.Reset();
             kick_roll.Reset();
+            for (SImmersionSpring& b : blk)
+                b.Reset();
             settle_x.Reset();
             settle_y.Reset();
             settle_z.Reset();
