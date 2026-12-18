@@ -124,6 +124,8 @@ float ps_r_3dss_pip_pupil_tilt{15.f}; // [PiP okular v13] przechyl lunety -> ost
 float ps_r_3dss_pip_pupil_blur_move{0.7f}; // [PiP okular v13] jak mocno ruch przy celowaniu (zejscie oka z osi) rozmywa obraz
 float ps_r_3dss_pip_pupil_blur_depth{1.0f}; // [PiP okular v13] jak mocno zla odleglosc oka (wejscie) rozmywa obraz
 float ps_r_3dss_pip_pupil_blur{0.06f}; // [PiP okular v13] rozostrzenie obrazu przy zlym ustawieniu oka [promienie szkla]
+float ps_r_3dss_pip_shot_blur{0.03f}; // [organika v2] rozostrzenie po strzale [promienie szkla] przy odrzucie 1 (vanilla cam_dispersion 0.5 deg); 0 = wyl.
+float ps_r_3dss_pip_shot_focus{5.f}; // [organika v2] szybkosc powrotu ostrosci po strzale (autofocus) [1/s]
 float ps_r_3dss_pip_pupil_close_near{0.12f}; // [PiP okular v12] oko blizej niz w pozie celowania o ten ulamek odleglosci -> tunel zamkniety
 float ps_r_3dss_pip_pupil_close_far{1.0f}; // [PiP okular v12] oko dalej niz w pozie celowania o ten ulamek odleglosci -> tunel zamkniety
 int ps_r_3dss_pip_pupil_log{0}; // [PiP okular v7] 1 = zapis cienia klatka po klatce do logu: 1.5 s od wejscia w celowanie i 0.6 s po kazdym strzale
@@ -1044,6 +1046,8 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r_3dss_pip_pupil_lose", &ps_r_3dss_pip_pupil_lose, 0.2f, 5.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_soft", &ps_r_3dss_pip_pupil_soft, 0.05f, 2.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_blur", &ps_r_3dss_pip_pupil_blur, 0.f, 0.3f);
+    CMD4(CCC_Float, "r_3dss_pip_shot_blur", &ps_r_3dss_pip_shot_blur, 0.f, 0.3f);
+    CMD4(CCC_Float, "r_3dss_pip_shot_focus", &ps_r_3dss_pip_shot_focus, 0.5f, 30.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_tilt", &ps_r_3dss_pip_pupil_tilt, 0.f, 60.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_blur_move", &ps_r_3dss_pip_pupil_blur_move, 0.f, 3.f);
     CMD4(CCC_Float, "r_3dss_pip_pupil_blur_depth", &ps_r_3dss_pip_pupil_blur_depth, 0.f, 3.f);

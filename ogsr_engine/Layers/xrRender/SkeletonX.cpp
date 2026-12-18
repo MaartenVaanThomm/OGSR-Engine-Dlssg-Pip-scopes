@@ -825,6 +825,10 @@ extern float g_3dss_pip_lens_scale_eff; // [PiP okular v3] xrGame\Weapon.cpp: ko
 extern float g_3dss_pip_body_eff; // [PiP okular v3] xrGame\Weapon.cpp: r_3dss_pip_eyecup_body albo body z configu broni
 extern float g_3dss_pip_aim_k; // [PiP okular v4] xrGame\Weapon.cpp: postep ruchu broni do oka 0..1
 
+// [organika v2] The shot kick as a displacement of the glass only (xrGame ImmersionMotion.cpp), this frame.
+extern Fmatrix g_pip_lens_kick;
+extern u32 g_pip_lens_kick_frame;
+
 namespace
 {
 struct SPecCalib
@@ -876,6 +880,8 @@ struct SPecView
     Fvector4 pupil_p{};
     Fvector4 pupil_e{}, pupil_f{}; // [v13] exit-pupil model (PEC_E, PEC_F)
     Fvector2 info_tilt{}; // [v13] scope tilt against the aim pose [rad], for the log
+    float shot_seen{}; // [organika v2] last shot counter seen by the shot defocus
+    float shot_blur{}; // [organika v2] shot defocus now [R]
 };
 
 std::mutex g_pec_lock;
@@ -1304,7 +1310,20 @@ void pec_update_view()
         Device.mView_hud.transform_dir(vv_, g_pec_reg.dv_w);
         uv_.normalize_safe();
         vv_.normalize_safe();
-        E.invert(cv);
+        // [organika v2] The shot kick moves the glass no more; its displacement W (ImmersionMotion.cpp) is applied to
+        // the eye and the view direction as W^-1 instead -- the same eye against the glass as when the weapon kicked.
+        const bool lens_kick = g_pip_lens_kick_frame == F;
+        Fmatrix kick_inv;
+        if (lens_kick)
+            kick_inv.invert(g_pip_lens_kick);
+        if (lens_kick)
+        {
+            Fvector eye_v;
+            Device.mView_hud.transform_tiny(eye_v, kick_inv.c); // W^-1 * eye, the eye at the camera-relative origin
+            E.sub(eye_v, cv);
+        }
+        else
+            E.invert(cv);
         const float dist = E.dotproduct(nv); // eye distance along the glass axis (nv points to the eye)
         ev.mad(E, nv, -dist);
         const float invR = 1.f / _max(g_pec_reg.R, EPS_S);
@@ -1339,7 +1358,10 @@ void pec_update_view()
             {
                 Fvector rdv{}, fwv{}, dv{};
                 Device.mView_hud.transform_dir(rdv, Fvector{rd_x.x, rd_x.y, rd_x.z});
-                Device.mView_hud.transform_dir(fwv, Device.vCameraDirection);
+                Fvector fw_w = Device.vCameraDirection;
+                if (lens_kick)
+                    kick_inv.transform_dir(fw_w, Device.vCameraDirection);
+                Device.mView_hud.transform_dir(fwv, fw_w);
                 dv.sub(fwv, rdv);
                 tilt.set(dv.dotproduct(uv_), dv.dotproduct(vv_));
             }
@@ -1375,7 +1397,22 @@ void pec_update_view()
         // a wrong eye distance (the aim-in) blurs; 0.5 / 0.5 = Lunety_zrenica
         const float bm = clampr(ps_r_3dss_pip_pupil_blur_move, 0.f, 3.f) * _sqrt(pex * pex + pey * pey);
         const float bd = clampr(ps_r_3dss_pip_pupil_blur_depth, 0.f, 3.f) * pk;
-        const float pblur = clampr(ps_r_3dss_pip_pupil_blur, 0.f, 0.3f) * _min(_sqrt(bm * bm + bd * bd), 1.f);
+        float pblur = clampr(ps_r_3dss_pip_pupil_blur, 0.f, 0.3f) * _min(_sqrt(bm * bm + bd * bd), 1.f);
+        // [organika v2] Shot defocus: each shot through the scope blurs the image by r_3dss_pip_shot_blur x its recoil
+        // scale (vanilla cam_dispersion, s3ds_pip_shot.y), up to two shots' worth in a burst; the focus comes back at
+        // r_3dss_pip_shot_focus per second. Adds to the defocus of a misplaced eye.
+        {
+            const Fvector4 shot_x = shader_exports.get_custom_params("s3ds_pip_shot");
+            const float peak = clampr(ps_r_3dss_pip_shot_blur, 0.f, 0.3f);
+            if (!cont)
+                V.shot_blur = 0.f;
+            else
+                V.shot_blur *= expf(-clampr(ps_r_3dss_pip_shot_focus, 0.5f, 30.f) * dt);
+            if (cont && shot_x.x != V.shot_seen)
+                V.shot_blur = _min(V.shot_blur + peak * clampr(shot_x.y, 0.f, 2.f), 2.f * peak * 1.6f);
+            V.shot_seen = shot_x.x;
+            pblur = _min(_sqrt(pblur * pblur + V.shot_blur * V.shot_blur), 0.3f);
+        }
         const float gain = clampr(ps_r_3dss_pip_pupil_shift, 0.f, 8.f);
 
         V.pupil_ok = true;
@@ -1444,9 +1481,9 @@ void pec_update_view()
                 }
                 // 2: every frame while aiming (corrections too), not only after the aim-in and the shots
                 if (now <= V.log_until || (ps_r_3dss_pip_pupil_log >= 2 && rest_ok))
-                    Msg("[PiP log] t=%.3f aim=%.2f obraz=%.3f,%.3f |%.3f| oko=%.3f odl=%.4f %s=%.2f przechyl=%.2f,%.2f ciemne=%.0f%%%s", now - V.log_t0,
+                    Msg("[PiP log] t=%.3f aim=%.2f obraz=%.3f,%.3f |%.3f| oko=%.3f odl=%.4f %s=%.2f przechyl=%.2f,%.2f ciemne=%.0f%% rozmycie=%.3f%s", now - V.log_t0,
                         g_3dss_pip_aim_k, sx, sy, _sqrt(sx * sx + sy * sy), V.info_e, dist / _max(rest_d, EPS_S), exit_model ? "os" : "pole", V.info_k,
-                        rad2deg(V.info_tilt.x), rad2deg(V.info_tilt.y), V.info_cov * 100.f, shot ? " STRZAL" : "");
+                        rad2deg(V.info_tilt.x), rad2deg(V.info_tilt.y), V.info_cov * 100.f, pblur, shot ? " STRZAL" : "");
             }
         }
     }

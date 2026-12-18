@@ -830,8 +830,9 @@ void CWeaponMagazined::OnShot()
     // Camera
     AddShotEffector();
 
-    // While aiming (any sight): visual kick of the weapon (bullets and camera recoil unchanged; ImmersionMotion.h).
-    // With a PiP scope also a shot marker for the pupil (SkeletonX.cpp: rest learning, r_3dss_pip_pupil_log).
+    // While aiming (any sight): the shot kick, since organika v2 of the glass only -- the weapon, bullets and camera
+    // recoil stay vanilla (ImmersionMotion.cpp g_pip_lens_kick). With a PiP scope also a shot marker for the pupil
+    // (SkeletonX.cpp): x = shot count, y = this shot's recoil scale (the shot defocus, r_3dss_pip_shot_blur).
     if (ParentIsActor() && GetHUDmode() && IsZoomed())
     {
         if (g_pip_kick > 0.f)
@@ -840,6 +841,7 @@ void CWeaponMagazined::OnShot()
         {
             Fvector4 shot = shader_exports.get_custom_params("s3ds_pip_shot");
             shot.x += 1.f;
+            shot.y = pipdlssg::PipKickRecoilScale(rad2deg(camDispersion));
             shader_exports.set_custom_params("s3ds_pip_shot", shot);
         }
     }

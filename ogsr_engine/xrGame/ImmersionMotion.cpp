@@ -50,6 +50,10 @@ bool g_immersion_hinge_info_req{false};
 int g_immersion_shot_axis{0};
 float g_pip_aim_align{3.0f};
 float g_pip_kick{1.0f};
+// [organika v2] The shot kick as a displacement of the glass only (camera-relative HUD world, this frame), for the
+// PiP pupil model (SkeletonX.cpp). The weapon itself does not move.
+Fmatrix g_pip_lens_kick; // valid only in the frame g_pip_lens_kick_frame
+u32 g_pip_lens_kick_frame{u32(-1)};
 
 namespace
 {
@@ -964,6 +968,9 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
 
     // Shot kick: after sway_world, so it stays out of the shot ray and the scope-axis arc (OnShotKick). Muzzle rise
     // and sideways jump about the shoulder, roll about the bore (roll_pivot), then the push towards the eye.
+    // [organika v2] The weapon no longer moves: the kick is kept only as the displacement the glass would have had
+    // (g_pip_lens_kick, camera-relative HUD world), which the PiP pupil model applies to the eye instead
+    // (SkeletonX.cpp pec_update_view). Recoil, the shot and the visible weapon stay vanilla.
     if (S.kick_frame != Device.dwFrame)
     {
         S.kick_frame = Device.dwFrame;
@@ -988,14 +995,20 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         Fvector rK{};
         K.transform_dir(rK, shoulder);
         K.c.set(shoulder).add(Fvector{S.kick_x.x, -S.kick_y.x, -S.kick_z.x}).sub(rK);
-        trans.mulB_43(K);
 
         Fmatrix KR;
         KR.rotateZ(S.kick_roll.x);
         Fvector rR{};
         KR.transform_dir(rR, roll_pivot);
         KR.c.set(roll_pivot).sub(rR);
-        trans.mulB_43(KR);
+
+        // [organika v2] kicked = trans * K * KR; the glass displacement in the space of trans: kicked * trans^-1
+        Fmatrix kicked = trans, inv_trans;
+        kicked.mulB_43(K);
+        kicked.mulB_43(KR);
+        inv_trans.invert(trans);
+        g_pip_lens_kick.mul_43(kicked, inv_trans);
+        g_pip_lens_kick_frame = Device.dwFrame;
     }
 }
 

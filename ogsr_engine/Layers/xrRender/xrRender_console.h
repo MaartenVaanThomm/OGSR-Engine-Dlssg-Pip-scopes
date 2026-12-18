@@ -60,6 +60,8 @@ extern float ps_r_3dss_pip_pupil_tilt; // [PiP okular v13] przechyl lunety -> si
 extern float ps_r_3dss_pip_pupil_blur_move; // [PiP okular v13] rozmycie od ruchu przy celowaniu
 extern float ps_r_3dss_pip_pupil_blur_depth; // [PiP okular v13] rozmycie od zlej odleglosci oka
 extern float ps_r_3dss_pip_pupil_blur; // [PiP okular v13] rozostrzenie [R]
+extern float ps_r_3dss_pip_shot_blur; // [organika v2] rozostrzenie po strzale [R]
+extern float ps_r_3dss_pip_shot_focus; // [organika v2] powrot ostrosci po strzale [1/s]
 extern float ps_r_3dss_pip_pupil_close_near; // [PiP okular v12] oko za blisko: przy jakim ulamku odleglosci tunel sie zamyka
 extern float ps_r_3dss_pip_pupil_close_far; // [PiP okular v12] oko za daleko: przy jakim ulamku odleglosci tunel sie zamyka
 extern int ps_r_3dss_pip_pupil_log; // [PiP okular v7] zapis cienia klatka po klatce do logu
