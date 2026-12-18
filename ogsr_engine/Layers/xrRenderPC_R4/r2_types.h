@@ -25,6 +25,8 @@
 #define r2_RT_generic0_prev "$user$generic0_previous"
 #define r2_RT_generic_combine "$user$generic_combine"
 #define r2_RT_generic_combine_scope "$user$generic_combine_scope"
+#define r2_RT_pip_glass_a "$user$pip_glass_a" // [PiP glass] the scope image at half size, blurred (pip_glass.h)
+#define r2_RT_pip_glass_b "$user$pip_glass_b"
 
 #define r2_RT_generic1 "$user$generic1" // ---
 #define r2_RT_generic2 "$user$generic2" // ---	//	for volumetric lights

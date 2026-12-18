@@ -340,6 +340,7 @@ CRenderTarget::CRenderTarget()
     s_taa.create("temporal_antialiasing");
     s_cas.create("contrast_adaptive_sharpening");
     s_temporal_resolve.create("temporal_resolve");
+    s_pip_glass.create("pip_glass_filter");
 
     for (u32 idx{}; const auto& size : options.sun_cascades_smapsize)
     {

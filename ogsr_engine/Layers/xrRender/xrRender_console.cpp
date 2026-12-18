@@ -134,6 +134,28 @@ float ps_r_3dss_pip_pupil_cap{1.f}; // [PiP okular v5] najwieksze zakrycie (1 = 
 int ps_r_3dss_pip_exit_pupil{1}; // exit-pupil model (eye offset from the optical axis, pip_optics.ltx); 0 = previous pupil shadow
 float ps_r_3dss_pip_eye_pupil{0.f}; // eye pupil diameter [mm] for the exit-pupil model; 0 = from the adapted scene brightness
 int ps_r_3dss_pip_aim_log{0}; // 1: log the eye offset and the gun-first follow while aiming through a PiP scope (5 lines/s + a summary)
+// [PiP glass] branch scope-axis-redone-2, shaders/r3/pip_glass.h
+int ps_r_3dss_pip_glass{1}; // 1: the PiP scope glass of branch scope-axis-redone-2 (shaders/r3/pip_glass.h); 0: the bare image
+float ps_r_3dss_pip_glass_transmission{0.9f}; // share of the light the scope lets through
+float ps_r_3dss_pip_glass_saturation{1.f}; // colour saturation of the image
+float ps_r_3dss_pip_glass_hue{0.f}; // hue shift of the image [turns]
+float ps_r_3dss_pip_glass_twilight{1.f}; // twilight dimming when the eye pupil outgrows the exit pupil (needs r_3dss_pip_pupil_model 1)
+float ps_r_3dss_pip_glass_vignette{0.6f}; // zoom vignette opacity
+float ps_r_3dss_pip_glass_vignette_low{0.12f}; // zoom vignette width at the lowest zoom [glass radius]
+float ps_r_3dss_pip_glass_vignette_high{0.35f}; // zoom vignette width at the highest zoom [glass radius]
+float ps_r_3dss_pip_glass_field_stop{0.97f}; // field stop radius [glass radius], 0 = none
+float ps_r_3dss_pip_glass_edge{0.035f}; // width of the blackened lens edge [glass radius]
+float ps_r_3dss_pip_glass_distortion{0.04f}; // image distortion towards the rim (> 0 pulls in, < 0 pushes out)
+float ps_r_3dss_pip_glass_distortion_start{0.5f}; // radius where the distortion starts [glass radius]
+float ps_r_3dss_pip_glass_chroma{1.f}; // lateral chromatic aberration, grows with the zoom
+float ps_r_3dss_pip_glass_glow{1.f}; // glow of the bright parts of the image
+float ps_r_3dss_pip_glass_glow_threshold{0.75f}; // brightness where the glow starts
+float ps_r_3dss_pip_glass_dispersion{1.f}; // colour fringes of the glow
+float ps_r_3dss_pip_glass_ghosts{1.f}; // ghosts of the bright parts, mirrored through the lens centre
+float ps_r_3dss_pip_glass_dirt{1.f}; // dirt on the glass, times the 3DSS dirt of the scope
+float ps_r_3dss_pip_glass_hip_blur{1.f}; // blur of the image while the eye is not at the scope (hip, aim-in)
+float ps_r_3dss_pip_glass_tube{1.f}; // light on the inside of the tube where the exit pupil darkens the glass
+float ps_r_3dss_pip_glass_rain{1.f}; // rain drops on the objective, times the rain density
 
 u32 ps_r_sunshafts_mode = SS_SS_OGSE;
 constexpr xr_token sunshafts_mode_token[]{{"st_opt_off", SS_OFF},
@@ -1065,6 +1087,27 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r_3dss_pip_pupil_model", &ps_r_3dss_pip_exit_pupil, 0, 1);
     CMD4(CCC_Float, "r_3dss_pip_eye_pupil", &ps_r_3dss_pip_eye_pupil, 0.f, 8.f);
     CMD4(CCC_Integer, "r_3dss_pip_aim_log", &ps_r_3dss_pip_aim_log, 0, 1);
+    CMD4(CCC_Integer, "r_3dss_pip_glass", &ps_r_3dss_pip_glass, 0, 1);
+    CMD4(CCC_Float, "r_3dss_pip_glass_transmission", &ps_r_3dss_pip_glass_transmission, 0.f, 1.f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_saturation", &ps_r_3dss_pip_glass_saturation, 0.f, 3.f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_hue", &ps_r_3dss_pip_glass_hue, -0.5f, 0.5f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_twilight", &ps_r_3dss_pip_glass_twilight, 0.f, 1.f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_vignette", &ps_r_3dss_pip_glass_vignette, 0.f, 1.f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_vignette_low", &ps_r_3dss_pip_glass_vignette_low, 0.f, 0.9f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_vignette_high", &ps_r_3dss_pip_glass_vignette_high, 0.f, 0.9f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_field_stop", &ps_r_3dss_pip_glass_field_stop, 0.f, 1.f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_edge", &ps_r_3dss_pip_glass_edge, 0.f, 0.2f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_distortion", &ps_r_3dss_pip_glass_distortion, -0.2f, 0.2f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_distortion_start", &ps_r_3dss_pip_glass_distortion_start, 0.f, 0.95f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_chroma", &ps_r_3dss_pip_glass_chroma, 0.f, 3.f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_glow", &ps_r_3dss_pip_glass_glow, 0.f, 4.f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_glow_threshold", &ps_r_3dss_pip_glass_glow_threshold, 0.f, 4.f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_dispersion", &ps_r_3dss_pip_glass_dispersion, 0.f, 3.f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_ghosts", &ps_r_3dss_pip_glass_ghosts, 0.f, 4.f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_dirt", &ps_r_3dss_pip_glass_dirt, 0.f, 4.f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_hip_blur", &ps_r_3dss_pip_glass_hip_blur, 0.f, 1.f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_tube", &ps_r_3dss_pip_glass_tube, 0.f, 4.f);
+    CMD4(CCC_Float, "r_3dss_pip_glass_rain", &ps_r_3dss_pip_glass_rain, 0.f, 3.f);
 
     CMD4(CCC_Integer, "r__no_scale_on_fade", &ps_no_scale_on_fade, 0, 1); // Alundaio
 

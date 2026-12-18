@@ -70,6 +70,28 @@ extern float ps_r_3dss_pip_pupil_cap; // [PiP okular v5] najwieksze zakrycie (1 
 extern int ps_r_3dss_pip_exit_pupil; // exit-pupil model (eye offset from the optical axis, pip_optics.ltx); 0 = previous pupil shadow
 extern float ps_r_3dss_pip_eye_pupil; // eye pupil diameter [mm] for the exit-pupil model; 0 = from the adapted scene brightness
 extern int ps_r_3dss_pip_aim_log; // 1: log the eye offset and the gun-first follow while aiming through a PiP scope
+// [PiP glass] scope glass of branch scope-axis-redone-2 (xrRender_console.cpp, shaders/r3/pip_glass.h)
+extern int ps_r_3dss_pip_glass;
+extern float ps_r_3dss_pip_glass_transmission;
+extern float ps_r_3dss_pip_glass_saturation;
+extern float ps_r_3dss_pip_glass_hue;
+extern float ps_r_3dss_pip_glass_twilight;
+extern float ps_r_3dss_pip_glass_vignette;
+extern float ps_r_3dss_pip_glass_vignette_low;
+extern float ps_r_3dss_pip_glass_vignette_high;
+extern float ps_r_3dss_pip_glass_field_stop;
+extern float ps_r_3dss_pip_glass_edge;
+extern float ps_r_3dss_pip_glass_distortion;
+extern float ps_r_3dss_pip_glass_distortion_start;
+extern float ps_r_3dss_pip_glass_chroma;
+extern float ps_r_3dss_pip_glass_glow;
+extern float ps_r_3dss_pip_glass_glow_threshold;
+extern float ps_r_3dss_pip_glass_dispersion;
+extern float ps_r_3dss_pip_glass_ghosts;
+extern float ps_r_3dss_pip_glass_dirt;
+extern float ps_r_3dss_pip_glass_hip_blur;
+extern float ps_r_3dss_pip_glass_tube;
+extern float ps_r_3dss_pip_glass_rain;
 
 enum : u32
 {

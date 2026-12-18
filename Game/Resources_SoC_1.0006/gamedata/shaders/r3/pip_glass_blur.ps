@@ -1,0 +1,15 @@
+#include "common.h"
+// [PiP glass] One direction of a Gaussian blur of the half-size scope image (pip_glass_step: one texel along it).
+// Five bilinear taps stand for nine texels, spread 2.5x: about 4 half-size texels of sigma. s_image: common.h.
+uniform float4 pip_glass_step;
+
+float4 main(p_screen I) : SV_Target
+{
+    const float2 s = pip_glass_step.xy * 2.5;
+    float3 c = s_image.SampleLevel(smp_rtlinear, I.tc0, 0).rgb * 0.2270270;
+    c += s_image.SampleLevel(smp_rtlinear, I.tc0 + s * 1.3846154, 0).rgb * 0.3162162;
+    c += s_image.SampleLevel(smp_rtlinear, I.tc0 - s * 1.3846154, 0).rgb * 0.3162162;
+    c += s_image.SampleLevel(smp_rtlinear, I.tc0 + s * 3.2307692, 0).rgb * 0.0702703;
+    c += s_image.SampleLevel(smp_rtlinear, I.tc0 - s * 3.2307692, 0).rgb * 0.0702703;
+    return float4(c, 1.0);
+}

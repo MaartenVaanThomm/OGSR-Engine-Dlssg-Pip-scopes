@@ -439,6 +439,36 @@ static class cl_pip_axis final : public R_constant_setup
     void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, PipScopeAxis_GetConstant()); }
 } binder_pip_axis;
 
+// [PiP glass] the scope glass constants pip_glass_a..f (r_3dss_pip_glass_*, shaders/r3/pip_glass.h); all zero with
+// r_3dss_pip_glass 0 (pip_glass_a.x is the on flag).
+class cl_pip_glass final : public R_constant_setup
+{
+    const u32 m_which;
+
+public:
+    explicit cl_pip_glass(const u32 which) : m_which(which) {}
+    void setup(CBackend& cmd_list, R_constant* C) override
+    {
+        Fvector4 v{};
+        if (ps_r_3dss_pip_glass)
+            switch (m_which)
+            {
+            case 0: v.set(1.f, ps_r_3dss_pip_glass_transmission, ps_r_3dss_pip_glass_saturation, ps_r_3dss_pip_glass_hue); break;
+            case 1:
+                v.set(ps_r_3dss_pip_glass_twilight, ps_r_3dss_pip_glass_vignette, ps_r_3dss_pip_glass_vignette_low, ps_r_3dss_pip_glass_vignette_high);
+                break;
+            case 2:
+                v.set(ps_r_3dss_pip_glass_field_stop, ps_r_3dss_pip_glass_edge, ps_r_3dss_pip_glass_distortion, ps_r_3dss_pip_glass_distortion_start);
+                break;
+            case 3: v.set(ps_r_3dss_pip_glass_chroma, ps_r_3dss_pip_glass_glow, ps_r_3dss_pip_glass_glow_threshold, ps_r_3dss_pip_glass_dispersion); break;
+            case 4: v.set(ps_r_3dss_pip_glass_ghosts, ps_r_3dss_pip_glass_dirt, ps_r_3dss_pip_glass_hip_blur, ps_r_3dss_pip_glass_tube); break;
+            default: v.set(ps_r_3dss_pip_glass_rain, 0.f, 0.f, 0.f); break;
+            }
+        cmd_list.set_c(C, v);
+    }
+};
+static cl_pip_glass binder_pip_glass_a{0}, binder_pip_glass_b{1}, binder_pip_glass_c{2}, binder_pip_glass_d{3}, binder_pip_glass_e{4}, binder_pip_glass_f{5};
+
 // PiP lens clamp rect (r_3dss_pip_opt_lens_bounds S1): the PiP render-target UV rect
 // rendered this frame, half-texel inset. Lens shaders clamp every PiP sample to it.
 static class cl_pip_lens_clamp final : public R_constant_setup
@@ -919,6 +949,12 @@ void CBlender_Compile::SetMapping() const
     r_Constant("pip_pupil_b", &binder_pip_pupil_b);
     r_Constant("pip_pupil_c", &binder_pip_pupil_c);
     r_Constant("pip_axis", &binder_pip_axis);
+    r_Constant("pip_glass_a", &binder_pip_glass_a);
+    r_Constant("pip_glass_b", &binder_pip_glass_b);
+    r_Constant("pip_glass_c", &binder_pip_glass_c);
+    r_Constant("pip_glass_d", &binder_pip_glass_d);
+    r_Constant("pip_glass_e", &binder_pip_glass_e);
+    r_Constant("pip_glass_f", &binder_pip_glass_f);
     r_Constant("pip_lens_clamp_rect", &binder_pip_lens_clamp); // [PiP lens_bounds S1] clamp rect for PiP samples
 
     r_Constant("ogsr_game_time", &binder_ogsr_game_time);

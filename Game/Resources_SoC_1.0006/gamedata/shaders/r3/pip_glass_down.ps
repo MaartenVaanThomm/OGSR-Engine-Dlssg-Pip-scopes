@@ -1,0 +1,18 @@
+#include "common.h"
+// [PiP glass] The scope image at half size: four bilinear taps cover its 4x4 source pixels. Taps stay inside the
+// rect the PiP pass drew this frame (pip_lens_clamp.h).
+Texture2D s_prev_frame;
+#include "pip_lens_clamp.h"
+
+float4 main(p_screen I) : SV_Target
+{
+    float w, h;
+    s_prev_frame.GetDimensions(w, h);
+    const float2 o = float2(1.0 / w, 1.0 / h);
+    float3 c = 0;
+    c += s_prev_frame.SampleLevel(smp_rtlinear, pip_sample_uv(I.tc0 + float2(-o.x, -o.y)), 0).rgb;
+    c += s_prev_frame.SampleLevel(smp_rtlinear, pip_sample_uv(I.tc0 + float2(o.x, -o.y)), 0).rgb;
+    c += s_prev_frame.SampleLevel(smp_rtlinear, pip_sample_uv(I.tc0 + float2(-o.x, o.y)), 0).rgb;
+    c += s_prev_frame.SampleLevel(smp_rtlinear, pip_sample_uv(I.tc0 + float2(o.x, o.y)), 0).rgb;
+    return float4(c * 0.25, 1.0);
+}

@@ -306,6 +306,8 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
                 }
             }
     
+            phase_pip_glass_filter(cmd_list);
+
             t_LUM_src->surface_set(nullptr);
             t_LUM_dest->surface_set(nullptr);
             EndTemporalUpscaleInput();
@@ -786,4 +788,17 @@ void CRenderTarget::render_flare(CBackend& cmd_list, light* L)
 
 
     cmd_list.Render(D3DPT_TRIANGLELIST, VS_Offset, 0, 4, 0, 2);
+}
+
+// [PiP glass] The finished scope image at half size, blurred across and down, for the scope glass (shaders/r3/pip_glass.h:
+// glow and dispersion, ghosts, the glass seen from the hip, lit dirt, tube light). Runs after the PiP pass, unscissored.
+void CRenderTarget::phase_pip_glass_filter(CBackend& cmd_list)
+{
+    if (!ps_r_3dss_pip_glass || !rt_pip_glass_a || !rt_pip_glass_b || !rt_Generic_combine_scope)
+        return;
+    PIX_EVENT(PiP_Glass_Filter);
+    const float sx = 1.f / static_cast<float>(rt_pip_glass_a->dwWidth), sy = 1.f / static_cast<float>(rt_pip_glass_a->dwHeight);
+    RenderScreenTriangle(cmd_list, rt_pip_glass_a, s_pip_glass->E[0]);
+    RenderScreenTriangle(cmd_list, rt_pip_glass_b, s_pip_glass->E[1], [&] { cmd_list.set_c("pip_glass_step", sx, 0.f, 0.f, 0.f); });
+    RenderScreenTriangle(cmd_list, rt_pip_glass_a, s_pip_glass->E[2], [&] { cmd_list.set_c("pip_glass_step", 0.f, sy, 0.f, 0.f); });
 }

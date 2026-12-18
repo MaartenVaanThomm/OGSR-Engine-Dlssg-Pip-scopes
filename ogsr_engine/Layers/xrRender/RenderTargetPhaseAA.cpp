@@ -515,6 +515,8 @@ bool CRenderTarget::reset_3dss_rendertarget(const bool need_reset)
         saved_w = rt_Generic_combine_scope->dwWidth;
         saved_h = rt_Generic_combine_scope->dwHeight;
         rt_Generic_combine_scope.destroy();
+        rt_pip_glass_a.destroy();
+        rt_pip_glass_b.destroy();
     }
 
     u32 w{}, h{};
@@ -527,6 +529,8 @@ bool CRenderTarget::reset_3dss_rendertarget(const bool need_reset)
     }
     constexpr Flags32 flg{CRT::CreateUAV};
     rt_Generic_combine_scope.create(r2_RT_generic_combine_scope, w, h, DXGI_FORMAT_R16G16B16A16_FLOAT, 1, flg);
+    rt_pip_glass_a.create(r2_RT_pip_glass_a, (w + 1) / 2, (h + 1) / 2, DXGI_FORMAT_R16G16B16A16_FLOAT);
+    rt_pip_glass_b.create(r2_RT_pip_glass_b, (w + 1) / 2, (h + 1) / 2, DXGI_FORMAT_R16G16B16A16_FLOAT);
 
     Msg("--[%s] 3D Scope render size: [%u, %u]", __FUNCTION__, w, h);
 

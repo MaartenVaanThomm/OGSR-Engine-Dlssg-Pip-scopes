@@ -93,12 +93,12 @@ struct PipLensUvRect
 // outward PiP-RT sample offset of the lens shaders (3dss_reticle.ps / 3dss_reticle_pso.ps /
 // 3dss_reticle_susat.ps in true-optical mode), expressed in RT UV and divided by resScale:
 //   - NVG blur kernel (blur_sample: taps at 0.006 plus dither at 0.006, i.e. 0.009 per axis,
-//     bounded by 0.012 RT UV) and the thick-glass tangential jitter (PIP_GLASS_SOFTNESS
-//     0.004 in lens-tc units, sub-pixel in RT UV);
-//   - thick-glass bend and dispersion (pip_thick_glass_sample, PIP_GLASS_BEND 0.38) only move
-//     samples inward; the tube-wall reflection (pip_tube_wall_reflection) and the liquid-
-//     glass back sample (lg_back_sample, LG_DISPERSION 0.18) stay within ~0.01 of the glass
-//     diameter past the glass edge;
+//     bounded by 0.012 RT UV);
+//   - the scope glass of branch scope-axis-redone-2 (shaders/r3/pip_glass.h, written by Claude
+//     Opus 5.5): distortion up to 0.06 glass radii outward, chromatic aberration 0.0015 x zoom,
+//     rain drops up to ~0.07, glow dispersion 0.05 and the glow halo 0.12 glass radii; the half-
+//     size blurred copy is filtered from samples clamped to the same rect. Every glass sample
+//     goes through pip_prev_sample / pip_sample_uv, so a tap past the pad repeats the edge pixel;
 //   - the NVG term dominates: 0.012 RT UV = 0.012 / resScale screen UV, at most ~0.034 at
 //     resScale 0.35, inside this pad at every res scale.
 // The Specter X shift (0.20 screen UV) and the chromatic spread (PipLensChromaPadRt, both

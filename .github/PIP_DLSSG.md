@@ -134,9 +134,40 @@ Not taken over from the mods: their Reference layers built on recorded data from
 
 `pip_scopes.ltx`: section = weapon section, keys `lens_scale`, `body`, `z_offset`. The related commands are `r_3dss_pip_cfg 0/1`, `r_3dss_pip_cfg_info`, `r_3dss_pip_cfg_save` and `r_3dss_pip_cfg_reload`. The file header describes them.
 
-### Shader options
+### Scope glass (branch `scope-axis-redone-2`)
 
-`shaders/r3/pip_optics_config.h` holds the glass, dispersion, rim and funnel parameters, and can override `PIP_PUPIL_RINGS`, `PIP_PUPIL_RING_LIGHT` and `PIP_SCOPE_TRANSMISSION` (light transmission, 0.90 = 90%).
+*Written by Claude Opus 5.5.*
+
+The glass of a True PiP scope follows the lens effects of the Slop-Ray and Bodycam mods. The code is new and uses none of their code or recorded data (`shaders/r3/pip_glass.h`). It replaces the earlier glass: thick-glass meniscus and fold-over, spectral rim dispersion, tube-wall arcs, liquid-glass rim, PSO and SUSAT funnels, the ringed pupil wall and `pip_optics_config.h`. Glass reflections and specular are unchanged. With `r_3dss_pip_pupil_model 0` the lens shows the stock 3DSS parallax shadow, because the ringed pupil wall is gone.
+
+After the PiP pass the engine filters the scope image into a blurred half-size copy: a 4-tap downsample, then a 9-texel Gaussian across and down (`CRenderTarget::phase_pip_glass_filter`, `ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp:795`, `shaders/r3/pip_glass_filter.s`). The glow and its dispersion, the ghosts, the glass seen from the hip, the lit dirt and the tube light read that copy.
+
+| Command | Range | Default | Effect |
+| :--- | :--- | :--- | :--- |
+| `r_3dss_pip_glass` | 0 or 1 | 1 | 1 = glass on; 0 = the bare PiP image |
+| `r_3dss_pip_glass_transmission` | 0 to 1 | 0.9 | Share of the light the scope lets through |
+| `r_3dss_pip_glass_saturation` | 0 to 3 | 1 | Colour saturation of the image |
+| `r_3dss_pip_glass_hue` | -0.5 to 0.5 | 0 | Hue shift [turns] |
+| `r_3dss_pip_glass_twilight` | 0 to 1 | 1 | Twilight dimming: when the eye pupil outgrows the exit pupil the image gets (exit / eye)² of the light, down to 60%. Needs `r_3dss_pip_pupil_model 1` |
+| `r_3dss_pip_glass_vignette` | 0 to 1 | 0.6 | Zoom vignette opacity |
+| `r_3dss_pip_glass_vignette_low`, `_high` | 0 to 0.9 | 0.12, 0.35 | Vignette width (glass radius) at the lowest and highest zoom of the scope's own range |
+| `r_3dss_pip_glass_field_stop` | 0 to 1 | 0.97 | Field stop radius (glass radius); its edge softens with the viewing aperture (exit pupil, at most the eye pupil). 0 = none |
+| `r_3dss_pip_glass_edge` | 0 to 0.2 | 0.035 | Width of the blackened lens edge, drawn over the reticle |
+| `r_3dss_pip_glass_distortion` | -0.2 to 0.2 | 0.04 | Image distortion towards the rim; the centre and the rim stay, the image never folds |
+| `r_3dss_pip_glass_distortion_start` | 0 to 0.95 | 0.5 | Radius where the distortion starts |
+| `r_3dss_pip_glass_chroma` | 0 to 3 | 1 | Lateral chromatic aberration, grows with the zoom |
+| `r_3dss_pip_glass_glow` | 0 to 4 | 1 | Glow of the bright parts of the image |
+| `r_3dss_pip_glass_glow_threshold` | 0 to 4 | 0.75 | Brightness where the glow and the ghosts start |
+| `r_3dss_pip_glass_dispersion` | 0 to 3 | 1 | Colour fringes of the glow, running out from the lens centre |
+| `r_3dss_pip_glass_ghosts` | 0 to 4 | 1 | Three ghosts of the bright parts, mirrored through the lens centre and tinted by the coating |
+| `r_3dss_pip_glass_dirt` | 0 to 4 | 1 | Dirt coverage, times the scope's 3DSS dirt; bright light near the dirt lights it up |
+| `r_3dss_pip_glass_hip_blur` | 0 to 1 | 1 | Blur of the image while the eye is not at the scope (hip, aim-in) |
+| `r_3dss_pip_glass_tube` | 0 to 4 | 1 | Light on the inside of the tube where the exit pupil darkens the glass: light from the objective, an illuminated reticle |
+| `r_3dss_pip_glass_rain` | 0 to 3 | 1 | Rain drops on the objective, times the rain density |
+
+Sources: `ogsr_engine/Layers/xrRender/xrRender_console.cpp:138-158` (values), `:1090-1110` (commands), `Blender_Recorder_StandartBinding.cpp:444` (shader constants `pip_glass_a`..`f`).
+
+### Shader options
 
 Custom reticle shaders that sample the PiP target (s_prev_frame) must route every such sample through pip_prev_sample() / pip_prev_sample0() from shaders/r3/pip_lens_clamp.h (declare smp_rtlinear with shader:dx10sampler in the .s file): on tight frames the pixels outside the rendered rect are stale, and only the helpers keep them clamped to the nearest rendered pixel with a clamp-addressed sampler. Without the helpers a custom shader relies on the wider CPU bounds alone.
 

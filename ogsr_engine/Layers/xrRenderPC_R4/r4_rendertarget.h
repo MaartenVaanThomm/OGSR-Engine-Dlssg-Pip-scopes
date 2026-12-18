@@ -56,6 +56,7 @@ public:
     ref_rt rt_Postprocess_0; // full-resolution color after temporal upscaling
     ref_rt rt_Generic_0_temp;
     ref_rt rt_Generic_combine_scope;
+    ref_rt rt_pip_glass_a, rt_pip_glass_b; // [PiP glass] half size of rt_Generic_combine_scope (phase_pip_glass_filter)
 
     //  Second viewport
     ref_rt rt_second_vp; // 32bit		(r,g,b,a) 
@@ -176,6 +177,7 @@ private:
     ref_shader s_taa;
     ref_shader s_cas;
     ref_shader s_temporal_resolve;
+    ref_shader s_pip_glass; // [PiP glass] pip_glass_filter.s
 
     ref_shader s_rain_drops;
     ref_shader s_gasmask_dudv;
@@ -265,6 +267,7 @@ public:
     void phase_gasmask_dudv(CBackend& cmd_list);
     void phase_nightvision(CBackend& cmd_list);
     void phase_heatvision(CBackend& cmd_list); //--DSR-- HeatVision
+    void phase_pip_glass_filter(CBackend& cmd_list); // [PiP glass] the scope image at half size, blurred
     void phase_heatvision_overlay(CBackend& cmd_list);
 
     void draw_rain(CBackend& cmd_list, light& RainSetup);
