@@ -83,6 +83,12 @@ void InitSettings()
     shader_exports.set_custom_params("s3ds_pip_edge", {});
     shader_exports.set_custom_params("s3ds_pip_glass", {});
     shader_exports.set_custom_params("s3ds_pip_pass", {});
+    for (int i = 0; i < 8; ++i) // lens reflection sources (r4_R_render.cpp PipGhostSources)
+    {
+        string32 k;
+        xr_sprintf(k, "s3ds_ghost_p%d", i);
+        shader_exports.set_custom_params(k, {});
+    }
     //
 
     if (pSettings->section_exist("shader_params_export"))

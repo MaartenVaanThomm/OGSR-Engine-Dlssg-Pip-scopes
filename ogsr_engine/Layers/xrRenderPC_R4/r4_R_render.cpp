@@ -629,6 +629,66 @@ void CRender::Render()
     VERIFY(0 == mapDistort.size());
 }
 
+// r_3dss_pip_ghost: the light sources of the lens reflections (3dss_gamma.h pip_ghost), in the PiP image: the sun
+// and the particle systems of this PiP pass (mapPipLight), the largest on screen first; 8 in all. s3ds_ghost_pN:
+// PiP image UV (x, y), radius around it to look for the shine (z, UV), w = 1 for a source, 0 for none. The lens
+// draws a dot only where the picture shines there (combine_tonemap.ps), so smoke and dust give nothing.
+static void PipGhostSources(R_dsgraph::mapSorted_T& particles)
+{
+    constexpr u32 kSlots = 8;
+    Fvector4 g[kSlots]{};
+    u32 n = 0;
+    const Fmatrix& M = Device.mFullTransform;
+    const float uv_per_unit = 0.5f * Device.mProject._11; // UV per unit of size at depth 1
+    auto add = [&](const Fvector& v, float w_in, float size) {
+        const float x = v.x * M._11 + v.y * M._21 + v.z * M._31 + w_in * M._41;
+        const float y = v.x * M._12 + v.y * M._22 + v.z * M._32 + w_in * M._42;
+        const float w = v.x * M._14 + v.y * M._24 + v.z * M._34 + w_in * M._44;
+        if (!(w > 1e-3f) || n >= kSlots)
+            return;
+        const float u = 0.5f + 0.5f * x / w, t = 0.5f - 0.5f * y / w;
+        if (u > -0.1f && u < 1.1f && t > -0.1f && t < 1.1f)
+            g[n++].set(u, t, clampr(size * uv_per_unit / w, 0.002f, 0.03f), 1.f);
+    };
+
+    if (g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv)
+    {
+        Fvector to_sun;
+        to_sun.invert(g_pGamePersistent->Environment().CurrentEnv->sun_dir);
+        add(to_sun, 0.f, 0.02f); // the sun disc, about 1 degree
+    }
+
+    const R_dsgraph::_MatrixItemS* best[kSlots]{};
+    u32 nb = 0;
+    for (auto& node : particles)
+    {
+        const R_dsgraph::_MatrixItemS* it = &node.second;
+        u32 i = nb < kSlots ? nb++ : kSlots;
+        if (i == kSlots)
+        {
+            if (best[kSlots - 1]->ssa >= it->ssa)
+                continue;
+            i = kSlots - 1;
+        }
+        for (; i > 0 && best[i - 1]->ssa < it->ssa; --i)
+            best[i] = best[i - 1];
+        best[i] = it;
+    }
+    for (u32 i = 0; i < nb; ++i)
+    {
+        Fvector c;
+        best[i]->Matrix.transform_tiny(c, best[i]->pVisual->getVisData().sphere.P);
+        add(c, 1.f, best[i]->pVisual->getVisData().sphere.R);
+    }
+
+    for (u32 i = 0; i < kSlots; ++i)
+    {
+        string32 k;
+        xr_sprintf(k, "s3ds_ghost_p%u", i);
+        shader_exports.set_custom_params(k, g[i]);
+    }
+}
+
 void CRender::render_forward()
 {
     ZoneScoped;
@@ -674,7 +734,10 @@ void CRender::render_forward()
         // water that reads it is drawn above.
         extern float ps_r_3dss_pip_ghost;
         if (m_bRenderingPipScope && ps_r_3dss_pip_ghost > 0.f)
+        {
             HW.get_context(cmd_list.context_id)->CopyResource(Target->rt_Generic_0_temp->pSurface, Target->rt_Generic_0->pSurface);
+            PipGhostSources(dsgraph.mapPipLight);
+        }
         dsgraph.r_dsgraph_render_pip_light();
     }
 }
