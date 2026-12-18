@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "pip_tracy_zones.h"
+#include "../../Include/pip_dlssg_math.h" // PipLensClampInset (phase_pip_glass_filter)
 
 void CRenderTarget::phase_combine(CBackend& cmd_list)
 {
@@ -798,7 +799,18 @@ void CRenderTarget::phase_pip_glass_filter(CBackend& cmd_list)
         return;
     PIX_EVENT(PiP_Glass_Filter);
     const float sx = 1.f / static_cast<float>(rt_pip_glass_a->dwWidth), sy = 1.f / static_cast<float>(rt_pip_glass_a->dwHeight);
-    RenderScreenTriangle(cmd_list, rt_pip_glass_a, s_pip_glass->E[0]);
+    // The clamp rect the lens gets only after this pass (r2_R_calculate.cpp, completed tight passes): the downsample
+    // keeps to the pixels the PiP pass drew this frame in the same way.
+    Fvector4 rect{0.f, 0.f, -1.f, -1.f};
+    if (ps_r_3dss_pip_opt_lens_bounds != 0 && RImplementation.IsPipTightLensBounds())
+    {
+        const Irect& r = RImplementation.m_PipScissorRect;
+        const float rw = static_cast<float>(GetRenderWidth()), rh = static_cast<float>(GetRenderHeight());
+        const pipdlssg::PipLensUvRect c =
+            pipdlssg::PipLensClampInset(float(r.x1) / rw, float(r.y1) / rh, float(r.x2) / rw, float(r.y2) / rh, rw, rh);
+        rect.set(c.u0, c.v0, c.u1, c.v1);
+    }
+    RenderScreenTriangle(cmd_list, rt_pip_glass_a, s_pip_glass->E[0], [&] { cmd_list.set_c("pip_lens_clamp_rect", rect); });
     RenderScreenTriangle(cmd_list, rt_pip_glass_b, s_pip_glass->E[1], [&] { cmd_list.set_c("pip_glass_step", sx, 0.f, 0.f, 0.f); });
     RenderScreenTriangle(cmd_list, rt_pip_glass_a, s_pip_glass->E[2], [&] { cmd_list.set_c("pip_glass_step", 0.f, sy, 0.f, 0.f); });
 }
