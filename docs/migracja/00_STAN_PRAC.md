@@ -1,5 +1,11 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 20 grudnia 2026 · #389 ruch #366 z hamowaniem i regulacją optyki
+
+Wersja domyślna używa prowadzenia z #366. Wyjście ma wspólny tor do biodra. Po przeciwnej stronie ostrego sierpa dodano gradient o roboczej głębokości 60%. Osobno można regulować czułość zaciemnienia, reakcję dłoni i dwa rodzaje utraty ostrości. [Ustawienia, porównanie maski i test w grze](18_ADS_I_OSTROSC.md).
+
+[OGSR-009e0e6c-389.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50635232650/artifacts/17369784481) · [Actions #389](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50635232650) · `009e0e6ccefb3dee5cfa7dc157351bcf35a4b3b2`. Przeszły obie kompilacje x64, 97/97 testów i po 3/3 kompilacje shaderów ze źródeł oraz z ZIP-u. Archiwum pobrano i sprawdzono. Względem #366 zmieniły się EXE i pip_romeo.h. W sprawdzonej instalacji różniły się też trzy shadery celowników. Nie wykonano testu w uruchomionej grze.
+
 ## 17 grudnia 2026 · #373 prowadzenie PiP według filmów porównawczych
 
 W #368 okular szybko zmieniał stronę, a przechył za wcześnie podążał za ruchem tła. W nagraniach scope-axis przechył i widoczna skala obudowy miały osobne, późniejsze maksima. Przywrócono ruch w głąb i przechył z bazy oraz zachowano część szybkiej reakcji przodu. [Trzy filmy, dwa logi, pomiary, kod i procedura](17_PROWADZENIE_PIP.md) obejmują nowy ciągły zapis zmian myszy w grze, pracy sprężyn, modelu i okularu.

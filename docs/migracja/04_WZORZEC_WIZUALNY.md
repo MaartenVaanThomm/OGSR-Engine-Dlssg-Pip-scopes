@@ -142,3 +142,9 @@ Relacja gracza dotyczy głównie braku widocznego hamowania przy gwałtownym ust
 ## 17 grudnia 2026 · A03 po trzech nagraniach i logach #368
 
 Przy obrocie poziomym powtarza się późniejszy przechył i zmiana pozornej skali obudowy w obu filmach porównawczych. W #368 wcześniejsze duże przesunięcie w bok nie dawało podobnego wrażenia. [Pomiary i granice wnioskowania](17_PROWADZENIE_PIP.md) obejmują 1829 prób co drugą klatkę i trzy krótkie odcinki mierzone klatka po klatce. Wybrane momenty to 4,27–4,50 s w Astra 6.3, 14,60–15,20 s w 12.48 oraz 7,40–7,95 s w 12.50. Pewność wysoka co do kolejności zmian w pierwszym porównaniu, umiarkowana co do ich znaczenia dla sterowania. Zależność od ruchu pozostaje mieszana. Potrzebny zapis tej samej próby z nowym logiem wejścia i środka szkła.
+
+## 20 grudnia 2026 · A03, A04, A05, B04 i B08 po próbie #366
+
+Gracz wskazał #366 jako preferowany wariant prowadzenia. Przy wyjściu chce prostego zejścia do biodra bez końcowej korekty w górę. To świadomy wybór dla A05. Zachowujemy opis 448–480 jako obserwację nagrania. Dla A03 i A04 sprawdzić krótkie wychylenie przy przyspieszaniu i hamowaniu oraz oddzielnie przy strzale. B04 i B08 obejmują teraz próbę dwóch przeciwległych sierpów i niezależnej utraty ostrości. Proporcja 60% jest założeniem gracza. Nie wynika z pomiaru JPG. Nowe pomiary, podglądy i oględziny 1:1 materiału referencyjnego w tej iteracji wynoszą po 0.
+
+[Próby geometryczne, testy czasu i procedura w grze](18_ADS_I_OSTROSC.md) rozdzielają obliczenia od oceny obrazu i sterowania.

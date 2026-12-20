@@ -390,3 +390,11 @@ W gałęzi PiP Romeo `Rig::Step` prowadzi dodatkowo `Carry` dla translacji środ
 W trybach 1 i 2 `PanMotion` pobiera istniejące filtrowane prędkości widoku. Zachować niezależne stany dla obrotu, przechyłu i głębokości. Z wyliczać z wcześniejszego kąta. Nie dublować tego ruchu przez boczne przesunięcie `Guidance`, podparcie mierzone względem oka podczas postoju ani `Carry` z #368. Przy aktywnej warstwie ustawienia kroku nadal działają. `ComposePipPan` składa dwa obroty wokół osobnych punktów, a `SolvePipHands` dodaje niewielką szybką odpowiedź w trybie 1. Obie zmiany muszą trafić do znacznika ruchu.
 
 [Próba porównawcza i sposób czytania logu](migracja/17_PROWADZENIE_PIP.md) zastępują próbki wyzwalane progiem zatrzymania z #368. Wpisy łączyć przez numer klatki. Odczyt myszy jest diagnostyczny i nie zmienia obsługi sterowania.
+
+### 20 grudnia 2026 · Prowadzenie #366, wyjście i ostrość w PiP
+
+Domyślnie `g_pip_romeo_366 1` wybiera pełne prowadzenie z #366. Nie sumować z nim Carry z #368 ani PanMotion z #373. Starsze tryby pozostają dostępne przy wartości 0. ActorInput przekazuje teraz również różnicę między kątami kamery przed i po obsłużeniu myszy. Zmiana trafia do Brake i obwiedni efektów. Zachować rozdzielenie myszy od odrzutu oraz jeden krok na klatkę. Przy braku wejścia nadal obliczać powrót. Nie wprowadzać filtra w torze kamery.
+
+W `romeo_ads.h` wyjście ma jedną wagę dla wszystkich składowych pozy oraz osobny zegar zamknięcia tunelu. Impuls strzału z OnShot zasila niezależną obwiednię, także przy wyzerowanej animacji odrzutu. HudItem przekazuje wynik PipResponse pod kluczem `s3ds_pip_romeo_fx`. Stała `pip_romeo_fx` ma jawne powiązanie w Blender_Recorder_StandartBinding.cpp. Składowa X zmienia wyłącznie przesłonę. Y i Z to siła rozmycia od ruchu i strzału. W określa aktywność. Nie używać wzmocnionego odchylenia przy obliczaniu UV sceny lub znaku.
+
+[Ustawienia i kontrola #366](migracja/18_ADS_I_OSTROSC.md) opisują testy ruchu i maski, warunki wyłączenia i ograniczenia.
