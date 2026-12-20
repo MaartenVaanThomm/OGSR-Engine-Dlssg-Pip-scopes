@@ -406,3 +406,7 @@ Od #390 `g_pip_scope_axis 1` ma pierwszeństwo przed wyborem prowadzenia z #389.
 ### 20 grudnia 2026 · Ruch sceny pod siatką PSO i SUSAT
 
 Od #391 W w `pip_romeo_fx` określa aktywność i udział geometrii. 0 oznacza brak sterowania HUD, 1 pole ekranowe, a 2 pełną geometrię. Pośrednie wartości zapewniają ciągłość. Źródła to `ogsr_engine/xrGame/ImmersionMotion.cpp:1321` i `ogsr_engine/Include/pip_dlssg_math.h:448`. W trybie osi z aktywną pozycją odniesienia `ogsr_engine/Layers/xrRender/SkeletonX.cpp:1318` dopuszcza obliczenie PEC_P, PEC_E i PEC_F mimo aktywnego pola Romeo. Wyłączenie obliczeń w tym miejscu odtwarza błąd #390. W pełnym ADS położenie znaku jest związane ze szkłem. Przesunięcie PiP, osie cienia i stopień otwarcia muszą pochodzić z tej samej klatki. [Porównanie i procedura sprawdzenia](migracja/20_RUCH_OBRAZU_W_ADS.md).
+
+### 20 grudnia 2026 · Wspólny gest wejścia i pozycja odniesienia okularu
+
+Od #392 przy aktywnym polu Romeo w trybie osi `ogsr_engine/xrGame/HudItem.cpp:1309` przekazuje ponownie obliczoną pozycję odniesienia do `ogsr_engine/xrGame/ImmersionMotion.cpp:818`. Podczas przejścia `ogsr_engine/Include/romeo_ads.h:181` nakłada gest na obie pozycje przed dodaniem obrotu myszy. Przeniesienie pomiaru za obrót usunęłoby sygnał cienia. [Przyczyna i kontrola mrugnięcia](migracja/21_MRUGANIE_PRZY_WEJSCIU.md).

@@ -1,5 +1,12 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 20 grudnia 2026 · #392 mrugnięcie przy wejściu w ADS
+
+Końcowe dosunięcie modelu zamykało już otwarte pole widzenia. W #392 gest jest wspólny dla modelu i pozy odniesienia okularu. Reakcja na mysz pozostaje oddzielna. [Nagranie, przyczyna i testy](21_MRUGANIE_PRZY_WEJSCIU.md).
+
+[OGSR-6453c463-392.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50648521774/artifacts/17374854361) · [Actions #392](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50648521774) · `6453c463c7dcd924d213d25b53b09f3fdb828c2d`. Dwie kompilacje x64, 103/103 testów oraz 3/3 shadery ze źródeł i paczki. Zweryfikowany ZIP zmienia względem #391 wyłącznie EXE. Pozostaje potwierdzenie w grze.
+
+
 ## 20 grudnia 2026 · #391 ruch obrazu pod siatką
 
 Porównanie trzech filmów ujawniło brak reakcji pola widzenia na obrót w #390 mimo aktywnych sprężyn. W #391 PSO i SUSAT w trybie źrenicy 2 korzystają z odchylenia oka i pochylenia lunety. Zachowano tor ruchu modelu. [Klatki porównawcze, diagnoza, testy i cofnięcie](20_RUCH_OBRAZU_W_ADS.md).
