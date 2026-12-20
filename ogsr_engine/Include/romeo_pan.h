@@ -9,6 +9,7 @@ namespace romeohands
 struct PanSettings
 {
     float mass{1.f}, stiffness{1.2f}, damping{.85f}, scale{.75f};
+    float amplitude{1.f};
     float roll{1.f}, push{1.f}, pitchPush{1.f}, lead{1.f};
 };
 
@@ -19,6 +20,11 @@ struct PanSpring
     {
         float a, b;
         pipdlssg::AnalyticDampedSpringStep(x,v,target,omega,zeta,dt,a,b);
+        if (!std::isfinite(a) || !std::isfinite(b))
+        {
+            x = v = 0.f;
+            return;
+        }
         x = a;
         v = b;
     }
@@ -35,13 +41,18 @@ struct PanMotion
             return;
         constexpr float rad = .01745329252f;
         const float k = p.stiffness/std::sqrt(p.mass);
+        // Pelne ADS scope-axis: skala przed sprezynami i AdsPushZ.
+        const float amp = p.amplitude*p.mass;
+        const auto limit = [](float input, float bound) {
+            return bound <= 1e-5f ? 0.f : bound*std::tanh(input/bound);
+        };
         const float bankDamp = (std::clamp)(p.damping*(.58f/.62f),.30f,1.35f);
         const float posDamp = (std::clamp)(p.damping*(.68f/.62f),.30f,1.35f);
         // Poprzedni kat napedza Z. Przechyl ma wlasna predkosc i wraca wolniej.
         const float targetZ = pipdlssg::AdsPushZ(yaw.x,pitch.x,p.push,p.pitchPush);
-        yaw.Step(p.lead*p.mass*5.6f*rad*std::tanh(horizontal*.036f/(5.6f*rad)),16.5f*k,p.damping,dt);
-        pitch.Step(p.lead*p.mass*4.2f*rad*std::tanh(vertical*.030f/(4.2f*rad)),16.5f*k,p.damping,dt);
-        bank.Step(-p.mass*p.roll*11.5f*rad*std::tanh(horizontal*.088f/(11.5f*rad)),10.8f*k,bankDamp,dt);
+        yaw.Step(p.lead*limit(horizontal*.036f*amp,5.6f*rad*amp),16.5f*k,p.damping,dt);
+        pitch.Step(p.lead*limit(vertical*.030f*amp,4.2f*rad*amp),16.5f*k,p.damping,dt);
+        bank.Step(-limit(horizontal*.088f*(amp*p.roll),11.5f*rad*(amp*p.roll)),10.8f*k,bankDamp,dt);
         depth.Step(targetZ,15.f*k,posDamp,dt);
         heading = (std::clamp)(yaw.x*.60f*p.scale,-5.2f*rad,5.2f*rad);
         elevation = (std::clamp)(pitch.x*.60f*p.scale,-4.8f*rad,4.8f*rad);

@@ -760,3 +760,48 @@ TEST(Romeo, ShotFocusSurvivesZeroKickAndRestartsInBurst)
     CHECK_NEAR(c.shot.value,0.f,1e-6f);
     CHECK_NEAR(c.pendingShot,0.f,1e-6f);
 }
+
+// Izolowany wklad myszy w pelnym ADS scope-axis b7e95abe.
+// Niezaleznie od toru PiP odtwarzamy cele i kolejnosc krokow UpdateWeapon.
+TEST(Romeo, ScopeAxisMouseParity)
+{
+    for (int fps : {30,60,120,144})
+    for (float scale : {.45f,1.f,1.9f})
+    {
+        const float dt = 1.f/static_cast<float>(fps);
+        PanMotion pan{};
+        PanSettings cfg{};
+        cfg.amplitude = scale;
+        cfg.mass = 1.18f;
+        cfg.roll = 1.12f;
+        cfg.scale = 1.1f;
+        const float amp = scale*cfg.mass, rollAmp = amp*cfg.roll;
+        const float inv = 1.f/std::sqrt(cfg.mass);
+        constexpr float rad = .01745329252f;
+        float x[4]{}, v[4]{};
+        const auto soft = [](float val, float bound) { return bound*std::tanh(val/bound); };
+        for (int i=0; i<fps*2; ++i)
+        {
+            const float dx = i<fps/3 ? .6f : (i<fps/2 ? -8.f : 0.f);
+            const float dy = i<fps/4 ? -.4f : (i<fps ? 2.8f : 0.f);
+            const float target[] = {soft(dx*.036f*amp,5.6f*rad*amp),
+                soft(dy*.030f*amp,4.2f*rad*amp),-soft(dx*.088f*rollAmp,11.5f*rad*rollAmp),
+                pipdlssg::AdsPushZ(x[0],x[1],1.f,1.f)};
+            const float omega[] = {16.5f,16.5f,10.8f,15.f};
+            const float ratio[] = {.62f,.62f,.58f,.68f};
+            for (int j=0;j<4;++j)
+            {
+                float a,b;
+                pipdlssg::AnalyticDampedSpringStep(x[j],v[j],target[j],omega[j]*1.2f*inv,
+                    ratio[j]*(.85f/.62f),dt,a,b);
+                x[j] = a;
+                v[j] = b;
+            }
+            pan.Step(dt,dx,dy,cfg);
+            CHECK_NEAR(pan.heading,(std::clamp)(x[0]*.60f*cfg.scale,-5.2f*rad,5.2f*rad),1e-5f);
+            CHECK_NEAR(pan.elevation,(std::clamp)(x[1]*.60f*cfg.scale,-4.8f*rad,4.8f*rad),1e-5f);
+            CHECK_NEAR(pan.roll,(std::clamp)(x[2]*.88f*cfg.scale,-13.6f*rad,13.6f*rad),1e-5f);
+            CHECK_NEAR(pan.z,(std::clamp)(x[3]*.76f*cfg.scale,-.028f,.024f),1e-5f);
+        }
+    }
+}

@@ -50,6 +50,7 @@ int g_pip_romeo_motion{1};
 int g_pip_romeo_support{1};
 int g_pip_romeo_momentum{1};
 int g_pip_romeo_pan{1};
+int g_pip_scope_axis{1};
 int g_pip_romeo_366{1};
 float g_pip_brake{1.f};
 float g_pip_blackout{2.5f};
@@ -597,7 +598,7 @@ static romeohands::ArmMount ReadActorArms(CActor* actor, const Fmatrix& view)
 
 // Ta sama geometria co w scope-axis. Obracamy model wokol punktu
 // miedzy prawa dlonia i przodem, a przechyl wokol niezaleznej osi.
-static void ComposePipPan(CHudItem* item, const romeohands::PanMotion& pan, float amount,
+static void ComposePipPan(CHudItem* item, const romeohands::PanMotion& pan, float amount, bool scopeAxis,
                           Fmatrix& local, Fvector& pivot, Fvector& axis)
 {
     pivot.set(.08f,-.02f,.24f);
@@ -606,6 +607,26 @@ static void ComposePipPan(CHudItem* item, const romeohands::PanMotion& pan, floa
     Fmatrix frame;
     Fvector hand{};
     bool found = false;
+    // Tak jak w bazie, przy braku kosci uzyj osi z pozy celowania.
+    if (scopeAxis && hi)
+    {
+        const u8 idx = item->GetCurrentHudOffsetIdx();
+        if (idx > 0 && idx < hud_item_measures::m_hands_offset_type_size)
+        {
+            const auto& offsets = hi->m_measures.m_hands_offset;
+            const auto& pos = offsets[hud_item_measures::m_hands_offset_pos][idx];
+            const auto& rot = offsets[hud_item_measures::m_hands_offset_rot][idx];
+            Fmatrix R, part, inv;
+            R.rotateX(rot.x);
+            part.rotateY(rot.y);
+            R.mulA_43(part);
+            part.rotateZ(rot.z);
+            R.mulA_43(part);
+            inv.invert(R);
+            inv.transform_dir(pivot,Fvector{-pos.x,-pos.y,.24f});
+            inv.transform_dir(axis,Fvector{-pos.x,-pos.y,.32f});
+        }
+    }
     if (hi && g_player_hud->item_frame_in_trans(hi->m_attach_place_idx,frame,hand,found))
     {
         if (found && _valid(hand))
@@ -617,7 +638,7 @@ static void ComposePipPan(CHudItem* item, const romeohands::PanMotion& pan, floa
             frame.transform_tiny(bore,tip);
             if (_valid(bore))
             {
-                axis.set(bore.x,bore.y,.32f);
+                axis.set(bore.x,bore.y,axis.z);
                 if (found && _valid(hand))
                     pivot.lerp(hand,bore,ReadImmersionFloat(g_immersion_aim_pivot,.3f,0.f,1.f));
             }
@@ -696,11 +717,16 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                 const float dt = fixedDt > 0.f ? fixedDt : clampr(Device.fTimeDelta,0.f,.05f);
                 const float y = angle_difference_signed(guide.yaw,camera->yaw);
                 const float p = angle_difference_signed(guide.pitch,camera->pitch);
-                const bool base366 = g_pip_romeo_366 != 0;
-                const int mode = !base366 && g_pip_romeo_support && g_pip_romeo_momentum && g_immersion_ads_wpn ? g_pip_romeo_pan : 0;
-                guide.reset = guide.base366 != base366 || guide.mode != mode || guide.id != id || Device.dwFrame-guide.frame > 1u ||
+                const bool scopeAxis = g_pip_scope_axis != 0;
+                const bool base366 = !scopeAxis && g_pip_romeo_366 != 0;
+                // Tryb 2 nie dodaje drugiego obrotu w nadgarstkach.
+                const int mode = scopeAxis ? 2 :
+                    (!base366 && g_pip_romeo_support && g_pip_romeo_momentum && g_immersion_ads_wpn ? g_pip_romeo_pan : 0);
+                guide.reset = guide.scopeAxis != scopeAxis || guide.base366 != base366 || guide.mode != mode ||
+                              guide.id != id || Device.dwFrame-guide.frame > 1u ||
                               (fixedDt == 0.f && Device.fTimeDelta > .1f) ||
-                              ((!base366 || !mousePan.events) && (_abs(y) > .65f || _abs(p) > .65f));
+                              (((!base366 && !scopeAxis) || !mousePan.events) && (_abs(y) > .65f || _abs(p) > .65f));
+                guide.scopeAxis = scopeAxis;
                 guide.base366 = base366;
                 guide.mode = mode;
                 if (guide.reset)
@@ -731,6 +757,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                 {
                     PanSettings cfg{};
                     cfg.mass = ComputeMassFactor(item);
+                    if (scopeAxis)
+                        cfg.amplitude = k;
                     cfg.stiffness = ReadImmersionFloat(g_immersion_ads_stiffness,1.2f,.4f,2.5f);
                     cfg.damping = ReadImmersionFloat(g_immersion_ads_damping,.85f,.3f,1.2f);
                     cfg.scale = ReadImmersionFloat(g_immersion_ads_wpn_scale,.75f,0.f,2.f);
@@ -738,7 +766,14 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                     cfg.push = ReadImmersionFloat(g_immersion_ads_push,1.f,0.f,3.f);
                     cfg.pitchPush = ReadImmersionFloat(g_immersion_ads_push_pitch,1.f,-3.f,3.f);
                     cfg.lead = g_immersion_ads_lead ? 1.f : -1.f;
-                    guide.pan.Step(dt,guide.reset ? 0.f : m_yaw_vel_ema,guide.reset ? 0.f : m_pitch_vel_ema,cfg);
+                    if (scopeAxis)
+                    {
+                        if (!g_immersion_ads_wpn || k <= 1e-4f)
+                            cfg.scale = 0.f;
+                        guide.pan.Step(cdt,m_yaw_vel_ema,m_pitch_vel_ema,cfg);
+                    }
+                    else
+                        guide.pan.Step(dt,guide.reset ? 0.f : m_yaw_vel_ema,guide.reset ? 0.f : m_pitch_vel_ema,cfg);
                 }
                 // Ograniczony zapis ciagly zawiera takze klatki przed hamowaniem
                 // i drobne korekty. Pozycja myszy na pulpicie nie jest odczytywana.
@@ -800,15 +835,16 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             sidePose.translate_over(guide.shift);
             Fvector pivot{}, axis{};
             if (guide.mode)
-                ComposePipPan(item,guide.pan,amount,sidePose,pivot,axis);
+                ComposePipPan(item,guide.pan,guide.scopeAxis ? item->PipModelBlend() : amount,
+                              guide.scopeAxis,sidePose,pivot,axis);
             if (guide.trace)
             {
                 const auto& a = guide.pan;
                 Msg("[romeo_input] frame=%u ms=%u dt=%.6f item=%u mode=%d reset=%d scale=%.3f mouse=%d,%d events=%u view=%.5f,%.5f filtered=%.5f,%.5f",
                     Device.dwFrame,Device.dwTimeGlobal,cdt,unsigned(guide.id),guide.mode,int(guide.reset),amount,
                     guide.dx,guide.dy,guide.events,guide.yawRate,guide.pitchRate,m_yaw_vel_ema,m_pitch_vel_ema);
-                Msg("[romeo_pan] frame=%u angles=%.6f,%.6f,%.6f z=%.6f rates=%.5f,%.5f,%.5f pivot=%.4f,%.4f,%.4f axis=%.4f,%.4f moving=%d",
-                    Device.dwFrame,a.heading,a.elevation,a.roll,a.z,a.yaw.v,a.pitch.v,a.bank.v,
+                Msg("[romeo_pan] frame=%u scopeAxis=%d angles=%.6f,%.6f,%.6f z=%.6f rates=%.5f,%.5f,%.5f pivot=%.4f,%.4f,%.4f axis=%.4f,%.4f moving=%d",
+                    Device.dwFrame,int(guide.scopeAxis),a.heading,a.elevation,a.roll,a.z,a.yaw.v,a.pitch.v,a.bank.v,
                     pivot.x,pivot.y,pivot.z,axis.x,axis.y,int(guide.moving));
             }
             oldInverse.invert(trans);

@@ -5,6 +5,7 @@ cmd g_pip_aim_path_log 1
 cmd g_pip_romeo_support 1
 cmd g_pip_romeo_momentum 1
 cmd g_pip_romeo_pan 1
+cmd g_pip_scope_axis 0
 cmd g_pip_romeo_366 0
 marker hip_before
 mouse 180 0 500
@@ -114,6 +115,22 @@ mouse 90 0 300
 wait 750
 mouse -90 0 300
 wait 750
+cmd g_pip_scope_axis 1
+wait 1000
+marker scope_axis
+mouse 90 0 300
+wait 750
+mouse -90 0 300
+wait 750
+marker scope_axis_vertical
+mouse 0 90 300
+wait 750
+mouse 0 -90 300
+wait 750
+marker scope_axis_reverse
+mouse 180 90 250
+mouse -180 -90 250
+wait 1000
 marker exit
 action wpn_zoom up
 wait 1200

@@ -55,6 +55,7 @@ extern int g_pip_romeo_motion;
 extern int g_pip_romeo_support;
 extern int g_pip_romeo_momentum;
 extern int g_pip_romeo_pan;
+extern int g_pip_scope_axis;
 extern int g_pip_romeo_366;
 extern float g_pip_brake;
 extern float g_pip_blackout;
@@ -240,7 +241,7 @@ private:
         romeohands::PanMotion pan{};
         romeohands::Brake brake{};
         romeoads::Defocus blur{}, movement{};
-        bool base366{};
+        bool base366{}, scopeAxis{};
         int mode{-1};
         int dx{}, dy{};
         unsigned events{};
