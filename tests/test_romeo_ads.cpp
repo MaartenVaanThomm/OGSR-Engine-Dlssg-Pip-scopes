@@ -940,3 +940,84 @@ TEST(Romeo, EntryReferenceDoesNotCancelMouseOrAlterLegacyPose)
         CHECK_NEAR(shown.y-ref.y,.001f,1e-7f);
     }
 }
+
+TEST(Romeo, TriggerKeepsHeadingAndElevationOnly)
+{
+    for (int rate : {30,60,120,144})
+    {
+        PanSettings base{}, trigger{};
+        trigger.triggerPivot = true;
+        PanMotion old{}, now{};
+        bool horizontal = false, vertical = false, coast = false;
+        for (int i=0; i<rate; ++i)
+        {
+            const float dx = i < rate/4 ? 1.8f : (i < rate/2 ? -1.5f : 0.f);
+            const float dy = i < rate/3 ? -.95f : (i < rate/2 ? 1.1f : 0.f);
+            old.Step(1.f/rate,dx,dy,base);
+            now.Step(1.f/rate,dx,dy,trigger);
+            CHECK_NEAR(now.heading,old.heading,1e-7f);
+            CHECK_NEAR(now.elevation,old.elevation,1e-7f);
+            CHECK_NEAR(now.roll,0.f,1e-7f);
+            CHECK_NEAR(now.z,0.f,1e-7f);
+            horizontal |= std::fabs(now.heading)>.001f;
+            vertical |= std::fabs(now.elevation)>.001f;
+            coast |= i==rate/2 && std::fabs(now.heading)>.001f;
+        }
+        CHECK(horizontal && vertical && coast);
+    }
+}
+
+TEST(Romeo, TriggerToggleClearsBankAndDepth)
+{
+    PanSettings p{};
+    PanMotion a{};
+    for (int i=0;i<20;++i)
+        a.Step(1.f/60.f,1.8f,0.f,p);
+    CHECK(std::fabs(a.roll)>1e-4f);
+    CHECK(std::fabs(a.z)>1e-5f);
+    const float heading = a.heading;
+    p.triggerPivot = true;
+    a.Step(0.f,0.f,0.f,p);
+    CHECK(a.triggerPivot);
+    CHECK_NEAR(a.heading,heading,1e-7f);
+    CHECK_NEAR(a.roll,0.f,1e-7f);
+    CHECK_NEAR(a.z,0.f,1e-7f);
+    CHECK_NEAR(a.bank.v,0.f,1e-7f);
+    CHECK_NEAR(a.depth.v,0.f,1e-7f);
+    p.triggerPivot = false;
+    a.Step(1.f/60.f,1.8f,0.f,p);
+    CHECK(!a.triggerPivot);
+    CHECK(std::fabs(a.roll)>1e-5f);
+}
+
+TEST(Romeo, TriggerStaysFixedThroughoutCombinedTurn)
+{
+    struct Point
+    {
+        float x{},y{},z{};
+        Point& set(const Point& p) { *this=p; return *this; }
+        void sub(const Point& p) { x-=p.x; y-=p.y; z-=p.z; }
+    };
+    struct Turn
+    {
+        Point c{};
+        float yaw{}, pitch{};
+        void transform_dir(Point& dst, const Point& p) const
+        {
+            const float z = p.y*std::sin(pitch)+p.z*std::cos(pitch);
+            dst = {p.x*std::cos(yaw)+z*std::sin(yaw),p.y*std::cos(pitch)-p.z*std::sin(pitch),
+                   z*std::cos(yaw)-p.x*std::sin(yaw)};
+        }
+    };
+    for (float yaw : {-.08f,0.f,.08f})
+        for (float pitch : {-.06f,0.f,.06f})
+        {
+            Turn m{{},yaw,pitch};
+            Point pivot{.035f,-.09f,.18f}, r{};
+            AnchorPan(m,pivot);
+            m.transform_dir(r,pivot);
+            CHECK_NEAR(r.x+m.c.x,pivot.x,1e-7f);
+            CHECK_NEAR(r.y+m.c.y,pivot.y,1e-7f);
+            CHECK_NEAR(r.z+m.c.z,pivot.z,1e-7f);
+        }
+}

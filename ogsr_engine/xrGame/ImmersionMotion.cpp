@@ -51,6 +51,7 @@ int g_pip_romeo_support{1};
 int g_pip_romeo_momentum{1};
 int g_pip_romeo_pan{1};
 int g_pip_scope_axis{1};
+int g_pip_trigger_pivot{1};
 int g_pip_romeo_366{1};
 float g_pip_brake{1.f};
 float g_pip_blackout{1.f};
@@ -596,11 +597,34 @@ static romeohands::ArmMount ReadActorArms(CActor* actor, const Fmatrix& view)
     return {};
 }
 
-// Ta sama geometria co w scope-axis. Obracamy model wokol punktu
-// miedzy prawa dlonia i przodem, a przechyl wokol niezaleznej osi.
-static void ComposePipPan(CHudItem* item, const romeohands::PanMotion& pan, float amount, bool scopeAxis,
+// Kosc spustu w modelu broni. Jej poczatek jest w ukladzie przedmiotu,
+// a obrot HUD dziala przed macierza przedmiotu. Potrzebne jest pelne
+// przeksztalcenie punktu, razem z przesunieciem uchwytu modelu.
+static const char* PipTriggerPoint(IKinematics* model, const Fmatrix& frame, Fvector& pivot)
+{
+    if (!model)
+        return nullptr;
+    static const shared_str names[]{"spusk","trigger","trigger_jnt"};
+    for (const auto& name : names)
+    {
+        const u16 id = model->LL_BoneID(name);
+        if (id == BI_NONE)
+            continue;
+        Fvector point;
+        frame.transform_tiny(point,model->LL_GetTransform(id).c);
+        if (_valid(point))
+        {
+            pivot.set(point);
+            return name.c_str();
+        }
+    }
+    return nullptr;
+}
+
+static const char* ComposePipPan(CHudItem* item, const romeohands::PanMotion& pan, float amount, bool scopeAxis,
                           Fmatrix& local, Fvector& pivot, Fvector& axis)
 {
+    const char* source = "aim";
     pivot.set(.08f,-.02f,.24f);
     axis.set(.08f,-.02f,.32f);
     const auto* hi = item->HudItemData();
@@ -630,8 +654,16 @@ static void ComposePipPan(CHudItem* item, const romeohands::PanMotion& pan, floa
     if (hi && g_player_hud->item_frame_in_trans(hi->m_attach_place_idx,frame,hand,found))
     {
         if (found && _valid(hand))
+        {
             pivot.set(hand);
-        if (hi->m_model && hi->m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
+            source = "hand";
+        }
+        if (pan.triggerPivot)
+        {
+            if (const char* trigger = PipTriggerPoint(hi->m_model,frame,pivot))
+                source = trigger;
+        }
+        else if (hi->m_model && hi->m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
         {
             Fvector tip{}, bore{};
             hi->m_model->LL_GetTransform(hi->m_measures.m_fire_bone).transform_tiny(tip,hi->m_measures.m_fire_point_offset);
@@ -649,15 +681,18 @@ static void ComposePipPan(CHudItem* item, const romeohands::PanMotion& pan, floa
     turn.rotateX(pan.elevation*amount);
     yaw.rotateY(pan.heading*amount);
     turn.mulA_43(yaw);
-    bank.rotateZ(pan.roll*amount);
-    Fvector r;
-    turn.transform_dir(r,pivot);
-    turn.c.set(pivot).sub(r);
-    turn.c.z += pan.z*amount;
-    bank.transform_dir(r,axis);
-    bank.c.set(axis).sub(r);
-    turn.mulB_43(bank);
+    romeohands::AnchorPan(turn,pivot);
+    if (pan.triggerPivot)
+        axis.set(pivot);
+    else
+    {
+        turn.c.z += pan.z*amount;
+        bank.rotateZ(pan.roll*amount);
+        romeohands::AnchorPan(bank,axis);
+        turn.mulB_43(bank);
+    }
     local.mulB_43(turn);
+    return pan.triggerPivot ? source : "legacy";
 }
 
 void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, const Fmatrix& hudView, float hudRoll, Fmatrix* pipRest)
@@ -757,6 +792,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                 {
                     PanSettings cfg{};
                     cfg.mass = ComputeMassFactor(item);
+                    cfg.triggerPivot = scopeAxis && g_pip_trigger_pivot != 0;
                     if (scopeAxis)
                         cfg.amplitude = k;
                     cfg.stiffness = ReadImmersionFloat(g_immersion_ads_stiffness,1.2f,.4f,2.5f);
@@ -834,18 +870,19 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             sidePose.transform_tiny(guide.shift,shift);
             sidePose.translate_over(guide.shift);
             Fvector pivot{}, axis{};
+            const char* pivotSource = "off";
             if (guide.mode)
-                ComposePipPan(item,guide.pan,guide.scopeAxis ? item->PipModelBlend() : amount,
-                              guide.scopeAxis,sidePose,pivot,axis);
+                pivotSource = ComposePipPan(item,guide.pan,guide.scopeAxis ? item->PipModelBlend() : amount,
+                                            guide.scopeAxis,sidePose,pivot,axis);
             if (guide.trace)
             {
                 const auto& a = guide.pan;
                 Msg("[romeo_input] frame=%u ms=%u dt=%.6f item=%u mode=%d reset=%d scale=%.3f mouse=%d,%d events=%u view=%.5f,%.5f filtered=%.5f,%.5f",
                     Device.dwFrame,Device.dwTimeGlobal,cdt,unsigned(guide.id),guide.mode,int(guide.reset),amount,
                     guide.dx,guide.dy,guide.events,guide.yawRate,guide.pitchRate,m_yaw_vel_ema,m_pitch_vel_ema);
-                Msg("[romeo_pan] frame=%u scopeAxis=%d angles=%.6f,%.6f,%.6f z=%.6f rates=%.5f,%.5f,%.5f pivot=%.4f,%.4f,%.4f axis=%.4f,%.4f moving=%d",
+                Msg("[romeo_pan] frame=%u scopeAxis=%d angles=%.6f,%.6f,%.6f z=%.6f rates=%.5f,%.5f,%.5f pivot=%.4f,%.4f,%.4f axis=%.4f,%.4f moving=%d anchor=%s",
                     Device.dwFrame,int(guide.scopeAxis),a.heading,a.elevation,a.roll,a.z,a.yaw.v,a.pitch.v,a.bank.v,
-                    pivot.x,pivot.y,pivot.z,axis.x,axis.y,int(guide.moving));
+                    pivot.x,pivot.y,pivot.z,axis.x,axis.y,int(guide.moving),pivotSource);
             }
             oldInverse.invert(trans);
             moved.mul_43(trans,sidePose);

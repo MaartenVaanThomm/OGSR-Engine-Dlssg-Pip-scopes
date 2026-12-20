@@ -10,6 +10,7 @@ struct PanSettings
 {
     float mass{1.f}, stiffness{1.2f}, damping{.85f}, scale{.75f};
     float amplitude{1.f};
+    bool triggerPivot{};
     float roll{1.f}, push{1.f}, pitchPush{1.f}, lead{1.f};
 };
 
@@ -30,13 +31,31 @@ struct PanSpring
     }
 };
 
+// Przesuniecie c = p - R*p zachowuje punkt p przy dowolnym obrocie R.
+// Osie i punkt musza nalezec do tego samego ukladu wspolrzednych HUD.
+template <class Matrix, class Point>
+inline void AnchorPan(Matrix& rotation, const Point& pivot)
+{
+    Point rotated;
+    rotation.transform_dir(rotated,pivot);
+    rotation.c.set(pivot).sub(rotated);
+}
+
 struct PanMotion
 {
+    bool triggerPivot{};
     PanSpring yaw{}, pitch{}, bank{}, depth{};
     float heading{}, elevation{}, roll{}, z{};
 
     void Step(float dt, float horizontal, float vertical, const PanSettings& p)
     {
+        triggerPivot = p.triggerPivot;
+        if (triggerPivot)
+        {
+            // Takze przy zmianie trybu na pauzie nie zostawiaj poprzedniego przechylu.
+            bank = depth = PanSpring{};
+            roll = z = 0.f;
+        }
         if (!(dt > 0.f))
             return;
         constexpr float rad = .01745329252f;
@@ -52,8 +71,11 @@ struct PanMotion
         const float targetZ = pipdlssg::AdsPushZ(yaw.x,pitch.x,p.push,p.pitchPush);
         yaw.Step(p.lead*limit(horizontal*.036f*amp,5.6f*rad*amp),16.5f*k,p.damping,dt);
         pitch.Step(p.lead*limit(vertical*.030f*amp,4.2f*rad*amp),16.5f*k,p.damping,dt);
-        bank.Step(-limit(horizontal*.088f*(amp*p.roll),11.5f*rad*(amp*p.roll)),10.8f*k,bankDamp,dt);
-        depth.Step(targetZ,15.f*k,posDamp,dt);
+        if (!triggerPivot)
+        {
+            bank.Step(-limit(horizontal*.088f*(amp*p.roll),11.5f*rad*(amp*p.roll)),10.8f*k,bankDamp,dt);
+            depth.Step(targetZ,15.f*k,posDamp,dt);
+        }
         heading = (std::clamp)(yaw.x*.60f*p.scale,-5.2f*rad,5.2f*rad);
         elevation = (std::clamp)(pitch.x*.60f*p.scale,-4.8f*rad,4.8f*rad);
         roll = (std::clamp)(bank.x*.88f*p.scale,-13.6f*rad,13.6f*rad);
