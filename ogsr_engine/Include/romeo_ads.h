@@ -41,11 +41,7 @@ inline Layer Gesture(bool enter, float u)
     const float rise = Crest(u, 0.f, .33f, .78f);
     const float tail = Crest(u, .76f, .87f, 1.f);
     if (!enter)
-    {
-        const float side = Crest(u, 0.f, .28f, .79f);
-        const float drop = Crest(u, 0.f, .55f, 1.f);
-        return {.008f*side, -.038f*drop, .010f*rise, -.003f*rise, .012f*drop, .036f*side};
-    }
+        return {};
     const float cross = Crest(u, 0.f, .265f, .79f);
     const float low = Crest(u, 0.f, .17f, .52f);
     return {-.009f*cross + .0007f*tail, -.026f*low + .0034f*rise - .0028f*tail,
@@ -60,6 +56,22 @@ inline Layer Camera(float t)
             .0068f*Crest(t,0.f,.11f,.30f) - .0032f*Crest(t,.28f,.40f,.54f) + .0013f*Crest(t,.51f,.60f,.80f)};
 }
 
+// Czas powrotu oznacza spadek do 10% amplitudy po impulsie.
+struct Defocus
+{
+    float value{};
+
+    void Step(float dt, float seconds, float impulse)
+    {
+        if (!(dt > 0.f))
+            return;
+        const float k = std::exp(-2.302585093f*dt/(std::max)(.01f,seconds));
+        value = (std::max)(value*k,Unit(impulse));
+        if (value < .001f)
+            value = 0.f;
+    }
+};
+
 struct Controller
 {
     bool active{}, aiming{};
@@ -68,7 +80,8 @@ struct Controller
     struct Wave { float age{}, pose{}, field{}; };
     Wave waves[8]{};
     unsigned int nextWave{};
-    float coverage{};
+    float coverage{}, pendingShot{};
+    Defocus shot{};
     Frame from{}, frame{};
     Layer reaction{};
 
@@ -90,6 +103,7 @@ struct Controller
         if (!active || !aiming || !(strength > 0.f))
             return;
         const float field = (std::min)(strength, 1.6f);
+        pendingShot = Unit(pendingShot+field);
         waves[nextWave] = {0.f, (std::clamp)(field * motionScale, 0.f, 1.5f), field};
         nextWave = (nextWave + 1u) % 8u;
     }
@@ -117,7 +131,7 @@ struct Controller
         reaction = {.0018f*k, -.0105f*k, -.017f*k, 0.f, -.014f*k, .010f*k};
     }
 
-    void Step(bool enter, float dt, float rotate, float rate)
+    void Step(bool enter, float dt, float rotate, float rate, float shotTime = .22f)
     {
         if (!active && !enter)
             return;
@@ -128,18 +142,32 @@ struct Controller
         elapsed += dt;
         const float u = Unit(elapsed / duration);
         const float target = enter ? 1.f : 0.f;
-        frame.lateral = Mix(from.lateral, target, Ease(0.f, enter ? .34f : .68f, u));
-        frame.vertical = Mix(from.vertical, target, Ease(.01f, enter ? .48f : .68f, u));
-        frame.depth = Mix(from.depth, target, Ease(0.f, enter ? .345f : .64f, u));
-        const float k = enter ? .81f*Ease(0.f,.36f,u) + .19f*Ease(.45f,.92f,u) : Ease(0.f,.66f,u);
-        frame.size = Mix(from.size, target, k);
         const float opening = enter ? Ease(.17f*weight, .17f*weight+.30f, u) : Ease(0.f, .205f, u);
         frame.visible = Mix(from.visible, target, opening);
+        if (enter)
+        {
+            frame.lateral = Mix(from.lateral,1.f,Ease(0.f,.34f,u));
+            frame.vertical = Mix(from.vertical,1.f,Ease(.01f,.48f,u));
+            frame.depth = Mix(from.depth,1.f,Ease(0.f,.345f,u));
+            frame.size = Mix(from.size,1.f,.81f*Ease(0.f,.36f,u)+.19f*Ease(.45f,.92f,u));
+            frame.pose = Blend(from.pose,Blend({},Gesture(true,u),weight),Ease(0.f,.065f,u));
+            frame.camera = Blend(from.camera,Blend({},Camera(elapsed),weight),Ease(0.f,.045f,elapsed));
+        }
+        else
+        {
+            // Jeden odcinek od aktualnej pozy do biodra, takze przy przerwanym wejsciu.
+            // Zamkniecie pola pozostaje niezalezne. Bez koncowego gestu i ruchu kamery.
+            const float k = 1.f-Ease(0.f,.68f,u);
+            frame.lateral = from.lateral*k;
+            frame.vertical = from.vertical*k;
+            frame.depth = from.depth*k;
+            frame.size = from.size*k;
+            frame.pose = Blend({},from.pose,k);
+            frame.camera = Blend({},from.camera,k);
+        }
 
-        // Tylko przejscie. Prowadzenie powstaje po obliczeniu kosci w player_hud.
-        frame.pose = Blend(from.pose, Blend({}, Gesture(enter,u), weight), Ease(0.f,.065f,u));
-        frame.camera = Blend(from.camera, Blend({}, Camera(enter ? elapsed : elapsed * .80f / duration), weight), Ease(0.f,.045f,elapsed));
-
+        shot.Step(dt,shotTime,pendingShot);
+        pendingShot = 0.f;
         UpdateWaves(dt, frame.size);
         if (!enter && u >= 1.f)
             *this = Controller{};

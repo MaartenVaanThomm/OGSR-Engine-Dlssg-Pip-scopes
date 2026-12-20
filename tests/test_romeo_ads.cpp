@@ -61,7 +61,8 @@ TEST(Romeo, ExitClosesProgressivelyThenReturns)
     CHECK(c.frame.visible > 0.f && c.frame.visible < .5f);
     c.Step(false, .21f, .35f, 1.f);
     CHECK_NEAR(c.frame.visible, 0.f, 1e-6f);
-    CHECK(c.frame.pose.y < -.035f);
+    CHECK_NEAR(c.frame.pose.y,0.f,1e-7f);
+    CHECK_NEAR(c.frame.camera.pitch,0.f,1e-7f);
     c.Step(false, .30f, .35f, 1.f);
     CHECK(!c.ModelActive());
     CHECK_NEAR(c.frame.pose.y, 0.f, 1e-6f);
@@ -639,4 +640,123 @@ TEST(Romeo, PanLeadDoesNotReintroduceCarry)
     CHECK_NEAR(base.angular.value.Size(),0.f,1e-7f);
     CHECK_NEAR(fast.carry.Shift().Size(),0.f,1e-7f);
     CHECK_NEAR(fast.carry.Roll().Size(),0.f,1e-7f);
+}
+
+TEST(Romeo, ExitUsesOneSegmentIncludingReversal)
+{
+    for (int fps : {30,60,120,144})
+    {
+        for (float entered : {.11f,.29f,1.f})
+        {
+            Controller c;
+            c.Step(true,entered,.35f,1.f);
+            const Frame start = c.frame;
+            float last = 1.f;
+            for (int n=0; n<fps; ++n)
+            {
+                c.Step(false,1.f/static_cast<float>(fps),.35f,1.f);
+                const Frame& f = c.frame;
+                const float k = f.lateral/start.lateral;
+                CHECK(k >= 0.f && k <= last+1e-6f);
+                CHECK_NEAR(f.vertical,start.vertical*k,1e-6f);
+                CHECK_NEAR(f.depth,start.depth*k,1e-6f);
+                CHECK_NEAR(f.size,start.size*k,1e-6f);
+                CHECK_NEAR(f.pose.y,start.pose.y*k,1e-6f);
+                CHECK_NEAR(f.pose.pitch,start.pose.pitch*k,1e-6f);
+                CHECK_NEAR(f.camera.pitch,start.camera.pitch*k,1e-6f);
+                last = k;
+            }
+            CHECK_NEAR(last,0.f,1e-6f);
+        }
+    }
+}
+
+TEST(Romeo, MouseStartsBrakesAndSettlesWithoutSteadyOffset)
+{
+    for (int fps : {30,60,120,144})
+    {
+        Brake b{};
+        const float dt = 1.f/static_cast<float>(fps);
+        for (int n=0; n<fps; ++n)
+        {
+            b.Step(dt,3.5f,.8f,0.f);
+            if (n==0)
+            {
+                CHECK(b.Shift().x > 0.f);
+                CHECK(b.Turn().z < 0.f);
+                CHECK(b.Blur() > 0.f);
+            }
+        }
+        CHECK(b.Shift().Size() < .00001f);
+        CHECK(b.Blur() < .001f);
+        b.Step(dt,3.5f,0.f,0.f);
+        CHECK(b.Shift().x < 0.f);
+        CHECK(b.Turn().z > 0.f);
+        CHECK(b.Blur() > 0.f);
+        bool crossed = false;
+        for (int j=0; j<fps; ++j)
+        {
+            b.Step(dt,3.5f,0.f,0.f);
+            crossed |= b.Shift().x > .00001f;
+        }
+        CHECK(crossed);
+        CHECK(b.Shift().Size() < .00001f);
+    }
+}
+
+TEST(Romeo, BrakeVerticalPauseAndLimits)
+{
+    Brake b{};
+    b.Step(.02f,3.5f,0.f,.75f);
+    CHECK_NEAR(b.Shift().x,0.f,1e-7f);
+    CHECK(b.Shift().y < 0.f);
+    CHECK(b.Turn().x < 0.f);
+    const Vec held = b.Shift();
+    b.Step(0.f,3.5f,0.f,0.f);
+    CHECK_NEAR((b.Shift()-held).Size(),0.f,1e-7f);
+    for (int j=0; j<250; ++j)
+    {
+        b.Step(.033f,6.f,j%2 ? 80.f : -80.f,45.f);
+        CHECK(b.Shift().Size() <= .00601f);
+        CHECK(b.Turn().Size() <= .03501f);
+        CHECK(b.Blur() <= 1.f);
+    }
+}
+
+TEST(Romeo, IndependentRecoveryInSeconds)
+{
+    for (int fps : {30,60,120,144})
+    {
+        Defocus fast{}, slow{};
+        const float dt = 1.f/static_cast<float>(fps);
+        fast.Step(dt,.5f,1.f);
+        slow.Step(dt,1.f,1.f);
+        for (int n=0;n<fps/2;++n)
+        {
+            fast.Step(dt,.5f,0.f);
+            slow.Step(dt,1.f,0.f);
+        }
+        CHECK_NEAR(fast.value,.1f,1e-5f);
+        CHECK_NEAR(slow.value,.31622777f,1e-5f);
+        slow.Step(0.f,1.f,0.f);
+        CHECK_NEAR(slow.value,.31622777f,1e-5f);
+    }
+}
+
+TEST(Romeo, ShotFocusSurvivesZeroKickAndRestartsInBurst)
+{
+    Controller c;
+    c.Step(true,1.f,.35f,1.f);
+    c.Pulse(1.f,0.f);
+    c.Step(true,.016f,.35f,1.f,.5f);
+    CHECK_NEAR(c.shot.value,1.f,1e-6f);
+    CHECK_NEAR(c.reaction.y,0.f,1e-6f);
+    c.Step(true,.5f,.35f,1.f,.5f);
+    CHECK_NEAR(c.shot.value,.1f,1e-5f);
+    c.Pulse(.8f,0.f);
+    c.Step(true,.016f,.35f,1.f,.5f);
+    CHECK_NEAR(c.shot.value,.8f,1e-6f);
+    c.Step(false,1.f,.35f,1.f,.5f);
+    CHECK_NEAR(c.shot.value,0.f,1e-6f);
+    CHECK_NEAR(c.pendingShot,0.f,1e-6f);
 }

@@ -55,7 +55,14 @@ extern int g_pip_romeo_motion;
 extern int g_pip_romeo_support;
 extern int g_pip_romeo_momentum;
 extern int g_pip_romeo_pan;
-void RecordPipMouse(int dx, int dy);
+extern int g_pip_romeo_366;
+extern float g_pip_brake;
+extern float g_pip_blackout;
+extern float g_pip_move_blur;
+extern float g_pip_move_time;
+extern float g_pip_shot_blur;
+extern float g_pip_shot_time;
+void RecordPipMouse(int dx, int dy, float yawDelta, float pitchDelta);
 bool TracePipFrame(u32 frame);
 extern int g_pip_romeo_glass;
 extern int g_pip_romeo_field;
@@ -115,6 +122,7 @@ public:
     // Marks the slot holding `item` sway-free for this frame (per-item opt-outs: allow_inertion /
     // zoom_inertion_allow, CPda / CMissile -- S8). Springs are kept, so re-allowing is snap-free.
     void ClearWeapon(const CHudItem* item);
+    Fvector4 PipResponse(u16 id, const romeoads::Controller& state) const;
 
     // A shot through a PiP scope: starts a short visual kick of the weapon in the slot holding `item`
     // (towards the eye, eyepiece down, muzzle up), `amp` = 1 for a medium rifle. Applied in UpdateWeapon
@@ -230,6 +238,9 @@ private:
     {
         romeohands::Guidance response{};
         romeohands::PanMotion pan{};
+        romeohands::Brake brake{};
+        romeoads::Defocus blur{}, movement{};
+        bool base366{};
         int mode{-1};
         int dx{}, dy{};
         unsigned events{};

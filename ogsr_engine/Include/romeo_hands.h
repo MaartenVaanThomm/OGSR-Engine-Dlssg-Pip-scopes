@@ -84,6 +84,35 @@ struct Suspended
     }
 };
 
+// Krótka odpowiedź na zmianę prędkości samej myszy. Stała rotacja nie
+// wprowadza dodatkowego stałego wychylenia. Bez filtrowania kamery.
+struct Brake
+{
+    Suspended swing{};
+
+    void Step(float dt, float mass, float yawRate, float pitchRate)
+    {
+        const float load = std::sqrt((std::clamp)(mass,1.5f,7.f)/3.5f);
+        const Vec input{yawRate,-pitchRate,0.f};
+        const Vec speed = input*(1.f/std::sqrt(1.f+input.Dot(input)/4.f));
+        swing.Step(dt,29.f/load,.52f,speed);
+    }
+
+    Vec Shift() const
+    {
+        const Vec v = swing.offset;
+        return Vec{.135f*v.x,.110f*v.y,.035f*v.y}.Limit(.006f);
+    }
+
+    Vec Turn() const
+    {
+        const Vec v = swing.offset;
+        return Vec{.16f*v.y,-.16f*v.x,-.75f*v.x}.Limit(.035f);
+    }
+
+    float Blur() const { return (std::min)(1.f,swing.offset.Size()*55.f); }
+};
+
 struct Carry
 {
     Suspended travel{}, bank{};

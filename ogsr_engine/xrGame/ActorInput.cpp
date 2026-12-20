@@ -314,8 +314,6 @@ void CActor::IR_OnMouseMove(int dx, int dy)
         return;
     }
 
-    if (iitem && iitem->cast_hud_item() && iitem->cast_hud_item()->HasPipModelBlend())
-        RecordPipMouse(dx,dy);
 
     float LookFactor = GetLookFactor();
 
@@ -323,6 +321,7 @@ void CActor::IR_OnMouseMove(int dx, int dy)
     extern float ps_r_3dss_pip_zoom_sens;
     extern float g_3dss_pip_fov;
     CCameraBase* C = cameras[cam_active];
+    const float yawBefore = C->yaw, pitchBefore = C->pitch;
     extern float g_3dss_pip_aim_k; // [PiP okular v4] czulosc zmienia sie plynnie razem z ruchem broni do oka
     const float pip_fov = g_fov + (g_3dss_pip_fov - g_fov) * ps_r_3dss_pip_zoom_sens * g_3dss_pip_aim_k;
     const float eff_fov = (ps_r_3dss_pip && g_3dss_pip_fov > 1.f) ? pip_fov : C->f_fov;
@@ -337,6 +336,8 @@ void CActor::IR_OnMouseMove(int dx, int dy)
         float d = ((psMouseInvert.test(1)) ? -1 : 1) * float(dy) * scale * 3.f / 4.f;
         cam_Active()->Move((d > 0) ? kUP : kDOWN, _abs(d));
     }
+    if (iitem && iitem->cast_hud_item() && iitem->cast_hud_item()->HasPipModelBlend())
+        RecordPipMouse(dx,dy,angle_difference_signed(yawBefore,C->yaw),angle_difference_signed(pitchBefore,C->pitch));
 }
 
 bool CActor::use_Holder(CHolderCustom* holder)

@@ -1844,6 +1844,13 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_pip_romeo_support", &g_pip_romeo_support, 0, 1);
     CMD4(CCC_Integer, "g_pip_romeo_momentum", &g_pip_romeo_momentum, 0, 1);
     CMD4(CCC_Integer, "g_pip_romeo_pan", &g_pip_romeo_pan, 0, 2);
+    CMD4(CCC_Integer, "g_pip_romeo_366", &g_pip_romeo_366, 0, 1);
+    CMD4(CCC_Float, "g_pip_brake", &g_pip_brake, 0.f, 2.f);
+    CMD4(CCC_Float, "g_pip_blackout", &g_pip_blackout, 0.f, 8.f);
+    CMD4(CCC_Float, "g_pip_move_blur", &g_pip_move_blur, 0.f, 1.f);
+    CMD4(CCC_Float, "g_pip_move_time", &g_pip_move_time, .03f, 1.5f);
+    CMD4(CCC_Float, "g_pip_shot_blur", &g_pip_shot_blur, 0.f, 1.f);
+    CMD4(CCC_Float, "g_pip_shot_time", &g_pip_shot_time, .03f, 1.5f);
     CMD4(CCC_Integer, "g_pip_romeo_glass", &g_pip_romeo_glass, 0, 1);
     CMD4(CCC_Integer, "g_pip_romeo_field", &g_pip_romeo_field, 0, 1);
     CMD4(CCC_Float, "g_pip_aim_align", &g_pip_aim_align, 1.f, 6.f);

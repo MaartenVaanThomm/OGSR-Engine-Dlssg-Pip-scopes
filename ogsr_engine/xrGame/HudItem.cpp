@@ -941,7 +941,8 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
             const float replayDt = ImmersionReplay::FixedDt();
             const float dt = replayDt > 0.f ? replayDt : clampr(Device.fTimeDelta, 0.f, 0.05f);
             const float rate = _valid(g_immersion_aim_mount_time) ? g_immersion_aim_mount_time : 1.f;
-            pip_motion.Step(IsZoomed(), Device.Paused() ? 0.f : dt, m_fZoomRotateTime, rate);
+            pip_motion.Step(IsZoomed(), Device.Paused() ? 0.f : dt, m_fZoomRotateTime, rate,
+                            _valid(g_pip_shot_time) ? g_pip_shot_time : .22f);
         }
         if (HasPipModelBlend() && pip_aim_idx != hud_item_measures::m_hands_offset_type_normal)
         {
@@ -1333,11 +1334,16 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
             trans.transform_dir(d1, d0);
             rest_dir.set(d1.x, d1.y, d1.z, 1.f);
         }
-        // Jedyne dane animacji potrzebne soczewce. XY wylicza shader ze wspolrzednych szkla.
+        // XY nadal wylicza shader ze wspolrzednych szkla.
         const auto& pose = pip_motion.frame.pose;
         const auto& hit = pip_motion.reaction;
         shader_exports.set_custom_params("s3ds_pip_romeo_view",
             Fvector4{pose.z + hit.z, pip_motion.coverage, pip_motion.frame.visible, HasPipModelBlend() ? 1.f : 0.f});
+        const Fvector4 response = CImmersionMotion::Get().PipResponse(object().ID(),pip_motion);
+        shader_exports.set_custom_params("s3ds_pip_romeo_fx", response);
+        if (g_pip_aim_path_log && response.w > .5f)
+            Msg("[romeo_fx] frame=%u base366=%d gain=%.3f move=%.4f shot=%.4f height=%.5f",
+                Device.dwFrame,g_pip_romeo_366,response.x,response.y,response.z,pip_motion.frame.vertical);
         shader_exports.set_custom_params("s3ds_pip_rest", rest);
         shader_exports.set_custom_params("s3ds_pip_rest_dir", rest_dir);
     }

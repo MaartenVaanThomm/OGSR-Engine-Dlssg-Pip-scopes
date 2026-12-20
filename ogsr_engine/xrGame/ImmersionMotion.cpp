@@ -50,18 +50,27 @@ int g_pip_romeo_motion{1};
 int g_pip_romeo_support{1};
 int g_pip_romeo_momentum{1};
 int g_pip_romeo_pan{1};
+int g_pip_romeo_366{1};
+float g_pip_brake{1.f};
+float g_pip_blackout{2.5f};
+float g_pip_move_blur{.55f};
+float g_pip_move_time{.16f};
+float g_pip_shot_blur{.80f};
+float g_pip_shot_time{.22f};
 static std::atomic<u32> g_romeo_trace_frame{u32(-1)};
 bool TracePipFrame(u32 frame)
 {
     return g_romeo_trace_frame.load(std::memory_order_relaxed) == frame;
 }
 
-struct PipMouseSample { int dx{}, dy{}; unsigned events{}; };
+struct PipMouseSample { int dx{}, dy{}; unsigned events{}; float yaw{}, pitch{}; };
 static PipMouseSample mousePan{};
-void RecordPipMouse(int dx, int dy)
+void RecordPipMouse(int dx, int dy, float yawDelta, float pitchDelta)
 {
     mousePan.dx += dx;
     mousePan.dy += dy;
+    mousePan.yaw += yawDelta;
+    mousePan.pitch += pitchDelta;
     ++mousePan.events;
 }
 int g_pip_romeo_glass{1};
@@ -687,14 +696,19 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                 const float dt = fixedDt > 0.f ? fixedDt : clampr(Device.fTimeDelta,0.f,.05f);
                 const float y = angle_difference_signed(guide.yaw,camera->yaw);
                 const float p = angle_difference_signed(guide.pitch,camera->pitch);
-                const int mode = g_pip_romeo_support && g_pip_romeo_momentum && g_immersion_ads_wpn ? g_pip_romeo_pan : 0;
-                guide.reset = guide.mode != mode || guide.id != id || Device.dwFrame-guide.frame > 1u ||
-                              (fixedDt == 0.f && Device.fTimeDelta > .1f) || _abs(y) > .65f || _abs(p) > .65f;
+                const bool base366 = g_pip_romeo_366 != 0;
+                const int mode = !base366 && g_pip_romeo_support && g_pip_romeo_momentum && g_immersion_ads_wpn ? g_pip_romeo_pan : 0;
+                guide.reset = guide.base366 != base366 || guide.mode != mode || guide.id != id || Device.dwFrame-guide.frame > 1u ||
+                              (fixedDt == 0.f && Device.fTimeDelta > .1f) ||
+                              ((!base366 || !mousePan.events) && (_abs(y) > .65f || _abs(p) > .65f));
+                guide.base366 = base366;
                 guide.mode = mode;
                 if (guide.reset)
                 {
                     guide.response = Guidance{};
                     guide.pan = PanMotion{};
+                    guide.brake = Brake{};
+                    guide.blur = guide.movement = {};
                 }
                 guide.id = id;
                 guide.yaw = camera->yaw;
@@ -740,6 +754,12 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                 guide.dx = guide.reset ? 0 : mousePan.dx;
                 guide.dy = guide.reset ? 0 : mousePan.dy;
                 guide.events = guide.reset ? 0 : mousePan.events;
+                // Wymuszenie tylko od faktycznej zmiany katow pod myszka.
+                // Klatka bez zdarzen wyhamowuje ten sam uklad.
+                const float my = mousePan.yaw*invTime, mp = mousePan.pitch*invTime;
+                guide.brake.Step(dt,guide.mass,my,mp);
+                guide.blur.Step(dt,ReadImmersionFloat(g_pip_move_time,.16f,.03f,1.5f),guide.brake.Blur());
+                guide.movement.Step(dt,.24f,std::hypot(my,mp)*12.f);
                 mousePan = {};
                 guide.sample = ReadActorArms(actor,hudView);
                 guide.frame = Device.dwFrame;
@@ -1252,6 +1272,19 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     }
 }
 
+Fvector4 CImmersionMotion::PipResponse(u16 id, const romeoads::Controller& state) const
+{
+    if (!state.ModelActive() || m_guide.id != id || m_guide.frame != Device.dwFrame)
+        return Fvector4{0.f,0.f,0.f,0.f};
+
+    const float amount = state.frame.size * state.frame.visible * m_ui_blend;
+    const float move = m_guide.blur.value*ReadImmersionFloat(g_pip_move_blur,.55f,0.f,1.f);
+    const float shot = state.shot.value*ReadImmersionFloat(g_pip_shot_blur,.80f,0.f,1.f);
+    const float sensitivity = ReadImmersionFloat(g_pip_blackout,2.5f,0.f,8.f);
+    const float moving = m_guide.movement.value*amount;
+    return Fvector4{romeoads::Mix(1.f,sensitivity,moving),move*amount,shot*amount,1.f};
+}
+
 bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const Fvector& right,
                                      const Fvector* left, bool nativeWalk, Fmatrix& delta)
 {
@@ -1303,7 +1336,7 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
 
         Drive drive{};
         drive.mass = m_guide.mass;
-        drive.momentum = !m_guide.mode && support && g_pip_romeo_momentum != 0;
+        drive.momentum = !m_guide.base366 && !m_guide.mode && support && g_pip_romeo_momentum != 0;
         if (support)
         {
             const bool settled = state.aiming && state.elapsed >= state.duration;
@@ -1325,6 +1358,12 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
 
     const float scale = ReadImmersionFloat(g_immersion_wpn_scale, 1.f, 0.f, 2.5f)*m_ui_blend*state.frame.size;
     Pose result = h.rig.Result(grip,scale);
+    if (m_guide.base366 && support)
+    {
+        const float gain = ReadImmersionFloat(g_pip_brake,1.f,0.f,2.f)*scale;
+        result.travel = result.travel+m_guide.brake.Shift()*gain;
+        result.angle = result.angle+m_guide.brake.Turn()*gain;
+    }
     result.travel = result.travel+h.layers.travel*scale;
     result.angle = result.angle+h.layers.rotation*scale;
     if (advance && m_guide.trace)
