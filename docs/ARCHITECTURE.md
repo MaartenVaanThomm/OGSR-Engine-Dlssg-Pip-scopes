@@ -410,3 +410,7 @@ Od #391 W w `pip_romeo_fx` określa aktywność i udział geometrii. 0 oznacza b
 ### 20 grudnia 2026 · Wspólny gest wejścia i pozycja odniesienia okularu
 
 Od #392 przy aktywnym polu Romeo w trybie osi `ogsr_engine/xrGame/HudItem.cpp:1309` przekazuje ponownie obliczoną pozycję odniesienia do `ogsr_engine/xrGame/ImmersionMotion.cpp:818`. Podczas przejścia `ogsr_engine/Include/romeo_ads.h:181` nakłada gest na obie pozycje przed dodaniem obrotu myszy. Przeniesienie pomiaru za obrót usunęłoby sygnał cienia. [Przyczyna i kontrola mrugnięcia](migracja/21_MRUGANIE_PRZY_WEJSCIU.md).
+
+### 20 grudnia 2026 · Wspólny punkt obrotu w ADS PiP
+
+Od #393 przy `g_pip_scope_axis 1` i `g_pip_trigger_pivot 1` domyślnie działa obrót w poziomie i pionie wokół kości spustu. `ogsr_engine/xrGame/ImmersionMotion.cpp:603` przenosi punkt do układu HUD. `ogsr_engine/Include/romeo_pan.h:52` wyłącza przechył i dosunięcie od myszy bez zmiany dwóch pozostałych sprężyn. Wariant #392 pozostaje dostępny po ustawieniu `g_pip_trigger_pivot 0`. [Geometria, kości i kontrola w grze](migracja/22_PUNKT_OBROTU_ADS.md).

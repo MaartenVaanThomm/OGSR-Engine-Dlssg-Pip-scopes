@@ -1,5 +1,12 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 20 grudnia 2026 · #393 obrót wokół spustu
+
+W ADS PiP pozostają dwa kierunki wychylenia od myszy, poziomy i pionowy. Wspólny punkt obrotu pochodzi z kości spustu. `g_pip_trigger_pivot 0` przywraca zachowanie #392. [Mechanizm, ograniczenia i testy](22_PUNKT_OBROTU_ADS.md).
+
+[OGSR-baf2a5fb-393.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50666554082/artifacts/17383097913) · [Actions #393](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50666554082) · `baf2a5fbf78ed81375a546ca91ca7812f23e1b03`. Dwie kompilacje x64, 106/106 testów oraz 3/3 shadery ze źródeł i paczki. Zweryfikowany ZIP zmienia względem #392 tylko EXE. Pozostaje potwierdzenie ruchu w grze.
+
+
 ## 20 grudnia 2026 · #392 mrugnięcie przy wejściu w ADS
 
 Końcowe dosunięcie modelu zamykało już otwarte pole widzenia. W #392 gest jest wspólny dla modelu i pozy odniesienia okularu. Reakcja na mysz pozostaje oddzielna. [Nagranie, przyczyna i testy](21_MRUGANIE_PRZY_WEJSCIU.md).
