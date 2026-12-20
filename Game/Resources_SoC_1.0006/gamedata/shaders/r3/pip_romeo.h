@@ -3,7 +3,7 @@
 // Stan aktora: szklo, pole, ADS, skala. Stan HUD: glebokosc, zasloniecie po zdarzeniu, widocznosc, aktywnosc.
 uniform float4 s3ds_pip_romeo;
 uniform float4 s3ds_pip_romeo_view;
-// x: czulosc pola w ruchu, yz: nieostrosc myszy i strzalu, w: aktywny HUD
+// x: czulosc pola w ruchu, yz: nieostrosc myszy i strzalu, w: 0 bez HUD, 1 + udzial geometrii
 uniform float4 pip_romeo_fx;
 
 bool romeo_active()
@@ -12,6 +12,13 @@ bool romeo_active()
 }
 bool romeo_field_on() { return romeo_active() && s3ds_pip_romeo.y > 0.5; }
 bool romeo_glass_on() { return romeo_active() && s3ds_pip_romeo.x > 0.5; }
+
+// PSO i SUSAT. Silnik zeruje parametry muszli przy braku pozy celowania.
+// Obraz i obie krawedzie korzystaja z tej samej wagi, takze po puszczeniu myszy.
+float romeo_axis_weight(bool pupil3d)
+{
+    return pupil3d && romeo_field_on() ? saturate(pip_romeo_fx.w - 1.0) : 0.0;
+}
 
 struct RomeoView
 {

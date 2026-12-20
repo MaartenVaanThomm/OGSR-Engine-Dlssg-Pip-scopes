@@ -805,3 +805,75 @@ TEST(Romeo, ScopeAxisMouseParity)
         }
     }
 }
+
+TEST(Romeo, ScopeAxisPupilSurvivesAimAndFallsBackSafely)
+{
+    using namespace pipdlssg;
+    Controller c;
+    CHECK(!UsePupilGeometry(true,0.f,true));
+    for (int i=0; i<90; ++i)
+        c.Step(true,1.f/60.f,.35f,1.f);
+    const auto route = [&]() { return AdsPupilRoute(true,c.frame.size,c.frame.visible,c.coverage); };
+    CHECK_NEAR(route(),2.f,1e-6f);
+    CHECK(UsePupilGeometry(true,route(),true));
+    CHECK(!UsePupilGeometry(true,route(),false));
+    CHECK(!UsePupilGeometry(true,AdsPupilRoute(false,1.f,1.f,0.f),true));
+    CHECK(UsePupilGeometry(false,0.f,false));
+    CHECK_NEAR(AdsPupilRoute(true,.98f,1.f,0.f),1.5f,1e-5f);
+    CHECK_NEAR(AdsPupilRoute(true,1.f,0.f,0.f),1.f,1e-6f);
+    c.Pulse(1.f);
+    c.Step(true,.045f,.35f,1.f);
+    CHECK_NEAR(route(),1.f,1e-6f);
+    for (int i=0; i<30; ++i)
+        c.Step(true,1.f/60.f,.35f,1.f);
+    CHECK_NEAR(route(),2.f,1e-6f);
+    c.Step(false,.05f,.35f,1.f);
+    CHECK(route()<2.f);
+    for (int i=0; i<90; ++i)
+        c.Step(false,1.f/60.f,.35f,1.f);
+    CHECK(!UsePupilGeometry(true,route(),true));
+}
+
+TEST(Romeo, ScopeAxisCrescentAndOppositeGradient)
+{
+    using namespace pipdlssg;
+    for (float sign : {-1.f,1.f})
+    {
+        const auto axis = ResolvePupilAxis(.08f*sign,-.020f*sign,.08f,.15f,15.f,1.f);
+        CHECK_NEAR(axis.eye,sign,1e-6f);
+        CHECK_NEAR(axis.farEnd,.45f*sign,1e-6f);
+        auto visible = [&](float x) {
+            return PupilVisibility(x*sign,0.f,axis.eye,0.f,0.f,2.5f,axis.farEnd,0.f,.08f,.30f);
+        };
+        CHECK_NEAR(visible(0.f),1.f,1e-6f);
+        CHECK_NEAR(visible(-.65f),0.f,1e-6f);
+        CHECK_NEAR(visible(.65f),.5f,1e-5f);
+        const auto half = ResolvePupilAxis(.08f*sign,-.020f*sign,.08f,.15f,15.f,.5f);
+        CHECK_NEAR(half.eye,.5f*axis.eye,1e-6f);
+        CHECK_NEAR(half.farEnd,.5f*axis.farEnd,1e-6f);
+    }
+}
+
+TEST(Romeo, ScopeAxisPupilTracksPanAfterMouseStops)
+{
+    using namespace pipdlssg;
+    for (int rate : {30,60,120})
+    {
+        PanMotion pan;
+        PanSettings cfg;
+        // Izolowany obrot bez przesuniecia oka. Na wprost widac cale szklo.
+        const auto coverage = [&]() {
+            const auto p = ResolvePupilAxis(0.f,pan.heading,.08f,.15f,15.f,1.f);
+            return PupilCoverage(p.eye,0.f,0.f,2.5f,p.farEnd,0.f,.08f,.30f,64);
+        };
+        CHECK_NEAR(coverage(),0.f,1e-6f);
+        for (int i=0; i<rate/5; ++i)
+            pan.Step(1.f/rate,2.f,0.f,cfg);
+        CHECK(coverage()>.1f);
+        pan.Step(1.f/rate,0.f,0.f,cfg);
+        CHECK(coverage()>.1f);
+        for (int i=0; i<rate; ++i)
+            pan.Step(1.f/rate,0.f,0.f,cfg);
+        CHECK_NEAR(coverage(),0.f,1e-5f);
+    }
+}

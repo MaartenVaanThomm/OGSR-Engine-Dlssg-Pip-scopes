@@ -53,7 +53,7 @@ int g_pip_romeo_pan{1};
 int g_pip_scope_axis{1};
 int g_pip_romeo_366{1};
 float g_pip_brake{1.f};
-float g_pip_blackout{2.5f};
+float g_pip_blackout{1.f};
 float g_pip_move_blur{.55f};
 float g_pip_move_time{.16f};
 float g_pip_shot_blur{.80f};
@@ -1316,9 +1316,10 @@ Fvector4 CImmersionMotion::PipResponse(u16 id, const romeoads::Controller& state
     const float amount = state.frame.size * state.frame.visible * m_ui_blend;
     const float move = m_guide.blur.value*ReadImmersionFloat(g_pip_move_blur,.55f,0.f,1.f);
     const float shot = state.shot.value*ReadImmersionFloat(g_pip_shot_blur,.80f,0.f,1.f);
-    const float sensitivity = ReadImmersionFloat(g_pip_blackout,2.5f,0.f,8.f);
+    const float sensitivity = ReadImmersionFloat(g_pip_blackout,1.f,0.f,8.f);
     const float moving = m_guide.movement.value*amount;
-    return Fvector4{romeoads::Mix(1.f,sensitivity,moving),move*amount,shot*amount,1.f};
+    const float route = pipdlssg::AdsPupilRoute(m_guide.scopeAxis,state.frame.size,state.frame.visible,state.coverage);
+    return Fvector4{romeoads::Mix(1.f,sensitivity,moving),move*amount,shot*amount,route};
 }
 
 bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const Fvector& right,

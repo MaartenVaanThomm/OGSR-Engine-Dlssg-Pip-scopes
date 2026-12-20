@@ -441,6 +441,36 @@ inline float SmoothStep(float a, float b, float x)
     const float t = (std::min)((std::max)((x - a) / (std::max)(b - a, 1e-6f), 0.f), 1.f);
     return t * t * (3.f - 2.f * t);
 }
+// PiP Romeo: w=0 bez HUD, 1 dla pola ekranowego, 2 dla pelnej geometrii.
+// Wchodzimy w geometrie dopiero pod koniec dosuwania. W trakcie impulsu
+// wraca dotychczasowe zasloniecie strzalu. Nie bramkuj predkoscia myszy:
+// po jej zatrzymaniu model i obraz musza wspolnie wyhamowac.
+inline float AdsPupilRoute(bool scopeAxis, float size, float visible, float impact)
+{
+    if (!scopeAxis)
+        return 1.f;
+    return 1.f + SmoothStep(.96f, 1.f, size) * SmoothStep(0.f, 1.f, visible)
+                 * (1.f - SmoothStep(0.f, .44f, impact));
+}
+
+inline bool UsePupilGeometry(bool ownField, float route, bool restValid)
+{
+    return !ownField || (route > 1.f && restValid);
+}
+
+struct PupilAxis
+{
+    float eye, farEnd;
+};
+
+// Przesuniecie i pochylenie w osiach szkla. Wzmocnienie dotyczy tylko
+// cienia, bez przesuwania siatki, sceny ani zmiany kinematyki modelu.
+inline PupilAxis ResolvePupilAxis(float offset, float tilt, float exitRadius, float ring, float tiltScale, float sensitivity)
+{
+    const float eye = offset / exitRadius;
+    return {eye * sensitivity, (ring * eye - tiltScale * tilt) * sensitivity};
+}
+
 inline float PupilVisibility(float qx, float qy, float mx, float my, float k, float lose, float cx, float cy, float edge, float soft)
 {
     const float rho = 1.f / (1.f + std::fabs(k));

@@ -1312,9 +1312,12 @@ void pec_update_view()
     const auto& romeo = shader_exports.get_custom_params("s3ds_pip_romeo");
     const bool ownField = romeo.y > 0.5f && (romeo.z > 0.5f || romeo.w > 0.f ||
                           shader_exports.get_custom_params("s3ds_pip_romeo_view").w > 0.5f);
-    if (ownField)
+    const auto& fx = shader_exports.get_custom_params("s3ds_pip_romeo_fx");
+    const Fvector4 rest_x = shader_exports.get_custom_params("s3ds_pip_rest");
+    const bool rest_ok = rest_x.w > 0.5f;
+    if (!pipdlssg::UsePupilGeometry(ownField, fx.w, rest_ok))
     {
-        // Geometria muszli zostaje. Pole i paralakse wylicza jeden shader dla wszystkich materialow PiP.
+        // Bez aktywnej osi zostaje pole Romeo. Nie zostawiaj danych poprzedniej broni.
         V.pupil_p.set(0.f, 0.f, 0.f, 0.f);
         V.pupil_e.set(0.f, 0.f, 0.f, 0.f);
         V.pupil_f.set(0.f, 0.f, 0.f, 0.f);
@@ -1341,8 +1344,6 @@ void pec_update_view()
         // Rest from geometry: the exported eye (camera-relative world, w = 1 while aiming) measured against this
         // visible glass gives the eye distance and offset the weapon has in its aim pose. Without it (not aiming)
         // rest is the eye itself: no shift, no tunnel.
-        const Fvector4 rest_x = shader_exports.get_custom_params("s3ds_pip_rest");
-        const bool rest_ok = rest_x.w > 0.5f;
         Fvector2 base = e;
         float rest_d = dist;
         if (rest_ok)
@@ -1394,7 +1395,10 @@ void pec_update_view()
         // the far tube end: shifted by the eye offset (ring) and by the scope tilt (tilt, glass radii per radian), towards
         // the side the muzzle swung to, so the sharp crescent shows on the other side
         const float ptilt = clampr(ps_r_3dss_pip_pupil_tilt, 0.f, 60.f);
-        const float pcx = pring * pex - ptilt * tilt.x, pcy = pring * pey - ptilt * tilt.y;
+        const float sensitivity = ownField ? clampr(fx.x, 0.f, 8.f) : 1.f;
+        const auto px = pipdlssg::ResolvePupilAxis(e.x - base.x, tilt.x, exit_r, pring, ptilt, sensitivity);
+        const auto py = pipdlssg::ResolvePupilAxis(e.y - base.y, tilt.y, exit_r, pring, ptilt, sensitivity);
+        const float pcx = px.farEnd, pcy = py.farEnd;
         const float psoft = clampr(ps_r_3dss_pip_pupil_soft, 0.05f, 2.f);
         // defocus: r_3dss_pip_pupil_blur_move = how much an eye offset (a move while aiming) blurs, _blur_depth = how much
         // a wrong eye distance (the aim-in) blurs; 0.5 / 0.5 = Lunety_zrenica
@@ -1420,8 +1424,11 @@ void pec_update_view()
         if (strength > 0.001f)
         {
             V.pupil_p.set(sx, sy, field_sh, edge); // w > 0: shadow on (pip_eyecup.h)
-            V.pupil_e.set(pex * strength, pey * strength, pk * strength, exit_model ? plose : 0.f); // w > 0: exit model
+            V.pupil_e.set(px.eye * strength, py.eye * strength, pk * strength, exit_model ? plose : 0.f); // w > 0: exit model
             V.pupil_f.set(pcx * strength, pcy * strength, psoft, exit_model ? pblur * strength : 0.f);
+            if (ownField && (g_pip_aim_path_log || TracePipFrame(F)))
+                Msg("[romeo_pupil] frame=%u mix=%.4f shift=%.5f,%.5f eye=%.5f,%.5f far=%.5f,%.5f k=%.5f exit=%d",
+                    F,fx.w-1.f,sx,sy,V.pupil_e.x,V.pupil_e.y,V.pupil_f.x,V.pupil_f.y,V.pupil_e.z,int(exit_model));
         }
         else
         {
@@ -1433,7 +1440,7 @@ void pec_update_view()
 
         // r_3dss_pip_pupil_info: current state and peaks since the last check
         V.info_cov = (strength <= 0.001f) ? 0.f :
-            exit_model ? pipdlssg::PupilCoverage(pex * strength, pey * strength, pk * strength, plose, pcx * strength, pcy * strength, edge, psoft, 16) : pipdlssg::TubeCoverage(P, edge, 16);
+            exit_model ? pipdlssg::PupilCoverage(px.eye * strength, py.eye * strength, pk * strength, plose, pcx * strength, pcy * strength, edge, psoft, 16) : pipdlssg::TubeCoverage(P, edge, 16);
         V.info_cov_max = _max(V.info_cov_max, V.info_cov);
         V.info_shift_max = _max(V.info_shift_max, _min(sl, full));
         V.info_e = _sqrt((e.x - base.x) * (e.x - base.x) + (e.y - base.y) * (e.y - base.y));

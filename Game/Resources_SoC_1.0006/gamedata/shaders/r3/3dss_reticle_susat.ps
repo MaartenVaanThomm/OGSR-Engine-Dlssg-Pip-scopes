@@ -692,7 +692,8 @@ float4 main(vf I) : SV_Target
     // [PiP eyecup] silnik powieksza prawdziwa muszle oczna modelu: bez malowanej obreczy, szklo do outer_lim
     bool eyecup3d = pip_eyecup_active() && (pip_lens_scale > 1.001);
     // [PiP okular v3] dynamiczny cien zrenicy zamiast statycznego lejka (r_3dss_pip_pupil > 0)
-    bool pupil3d = !romeo_field_on() && eyecup3d && (pip_eyecup_p.w > 0.0); // [v8] w = edge width, 0 = shadow off
+    bool pupil3d = eyecup3d && pip_eyecup_p.w > 0.0 &&
+                   (!romeo_field_on() || (pip_romeo_fx.w > 1.0 && pip_pupil_exit_model()));
     if (pip_lens_scale > 1.001)
     {
         // Outer authentic SUSAT rim wall (0.25 * R3D, synced with 3dss_reticle_susat.gs - unchanged!)
@@ -856,6 +857,7 @@ float4 main(vf I) : SV_Target
     float3 V_tangent = normalize(float3(dot(-I.v_P, TBN[0]), dot(-I.v_P, TBN[1]), dot(-I.v_P, TBN[2])));
     RomeoView rv = romeo_view(lens_tc, I.hpos.xy, lg_a, lg_b, lg_det, V_tangent.xy);
     bool ownField = romeo_field_on() && abs(lg_det) > 1e-14;
+    float axisWeight = ownField ? romeo_axis_weight(pupil3d) : 0.0;
 
     float current_zoom = max(MIN_ZOOM_FOV / ogse_c_screen.x, 1);
     float zoom_part = max(0, (ogse_c_screen.x - MIN_ZOOM_FOV) / (MAX_ZOOM_FOV - MIN_ZOOM_FOV));
@@ -886,7 +888,7 @@ float4 main(vf I) : SV_Target
         float zoom_scale = (FFP || RETICLE_TYPE == RT_GIPERON) ? current_zoom : 1.0;
         float2 local_mark = lens_tc - 0.5;
         if (ownField)
-            local_mark -= 0.5 * rv.offset;
+            local_mark -= 0.5 * rv.offset * (1.0 - axisWeight);
         reticle_lens_tc = local_mark / rigid_scale + 0.5;
         reticle_tc = local_mark / (rigid_scale * zoom_scale) + 0.5;
     }
@@ -1036,16 +1038,13 @@ float4 main(vf I) : SV_Target
     // Scope axis (g_immersion_shot_axis): show the PiP image from where the scope points. The screen-fixed mapping
     // above would leave the image in place while the lens sways; take the lens centre's screen offset (zw) back out
     // and look at the aim direction (xy) instead. All zero when off.
+    // scope-axis: znak pozostaje na szkle. Przesuwa sie tylko scena pod nim.
+    if (s3ds_pip_params.y > 0.5)
+        scope_tc += s3ds_pip_axis.xy - pip_res_scale * s3ds_pip_axis.zw / max(zoom, 0.01);
+    if (pupil3d && abs(lg_det) > 1e-14)
+        scope_tc -= (pip_res_scale / max(zoom, 0.01)) * lg_pixels(tube_shift * 0.5, lg_a, lg_b, lg_det) * screen_res.zw;
     if (ownField)
-        scope_tc = romeo_uv(lens_tc, rv, lg_a, lg_b, lg_det, pip_res_scale, zoom);
-    else
-    {
-        if (s3ds_pip_params.y > 0.5)
-            scope_tc += s3ds_pip_axis.xy - pip_res_scale * s3ds_pip_axis.zw / max(zoom, 0.01);
-        // [v8] exit-pupil tube: the image slides with the field circle; glass radii -> lens tc (x 0.5) -> screen pixels -> scope tc
-        if (pupil3d && abs(lg_det) > 1e-14)
-            scope_tc -= (pip_res_scale / max(zoom, 0.01)) * lg_pixels(tube_shift * 0.5, lg_a, lg_b, lg_det) * screen_res.zw;
-    }
+        scope_tc = lerp(romeo_uv(lens_tc, rv, lg_a, lg_b, lg_det, pip_res_scale, zoom), scope_tc, axisWeight);
 
     if (RETICLE_TYPE == RT_SPECTER)
     {
@@ -1260,6 +1259,7 @@ float4 main(vf I) : SV_Target
     }
     final_scope = lerp(final_scope, final_scope_2.rgb, final_scope_2.a);
 
+    float3 beforePupil = final_scope;
     // [PiP okular v7] exit-pupil shadow. Underneath stay the image and the reticle; dirt and glass highlights (below) lie on top.
     if (pupil3d)
     {
@@ -1290,7 +1290,7 @@ float4 main(vf I) : SV_Target
     }
 
     if (ownField)
-        final_scope = romeo_composite(final_scope, rv, lens_tc);
+        final_scope = lerp(romeo_composite(beforePupil, rv, lens_tc), final_scope, axisWeight);
     final_scope += specular;
     final_scope = lerp(final_scope, final_scope_3.rgb, final_scope_3.a);
 
