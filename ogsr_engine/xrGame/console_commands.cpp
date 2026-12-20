@@ -1846,6 +1846,8 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_pip_romeo_pan", &g_pip_romeo_pan, 0, 2);
     CMD4(CCC_Integer, "g_pip_scope_axis", &g_pip_scope_axis, 0, 1);
     CMD4(CCC_Integer, "g_pip_trigger_pivot", &g_pip_trigger_pivot, 0, 1);
+    CMD4(CCC_Float, "g_pip_return_speed", &g_pip_return_speed, 0.f, 2.5f);
+    CMD4(CCC_Float, "g_pip_rebound", &g_pip_rebound, 0.f, .25f);
     CMD4(CCC_Integer, "g_pip_romeo_366", &g_pip_romeo_366, 0, 1);
     CMD4(CCC_Float, "g_pip_brake", &g_pip_brake, 0.f, 2.f);
     CMD4(CCC_Float, "g_pip_blackout", &g_pip_blackout, 0.f, 8.f);

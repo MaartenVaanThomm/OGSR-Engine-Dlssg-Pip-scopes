@@ -1342,7 +1342,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
             Fvector4{pose.z + hit.z, pip_motion.coverage, pip_motion.frame.visible, HasPipModelBlend() ? 1.f : 0.f});
         const Fvector4 response = CImmersionMotion::Get().PipResponse(object().ID(),pip_motion);
         shader_exports.set_custom_params("s3ds_pip_romeo_fx", response);
-        if (g_pip_aim_path_log && response.w > .5f)
+        if ((g_pip_aim_path_log || TracePipFrame(Device.dwFrame)) && response.w > .5f)
             Msg("[romeo_fx] frame=%u base366=%d gain=%.3f move=%.4f shot=%.4f height=%.5f",
                 Device.dwFrame,g_pip_romeo_366,response.x,response.y,response.z,pip_motion.frame.vertical);
         shader_exports.set_custom_params("s3ds_pip_rest", rest);

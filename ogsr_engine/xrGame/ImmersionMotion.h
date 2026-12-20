@@ -57,6 +57,8 @@ extern int g_pip_romeo_momentum;
 extern int g_pip_romeo_pan;
 extern int g_pip_scope_axis;
 extern int g_pip_trigger_pivot;
+extern float g_pip_return_speed;
+extern float g_pip_rebound;
 extern int g_pip_romeo_366;
 extern float g_pip_brake;
 extern float g_pip_blackout;

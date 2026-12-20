@@ -72,6 +72,19 @@ struct Defocus
     }
 };
 
+// Nie sumuj przeciwstawnych korekt myszy przed wykryciem ruchu.
+// Ta sama informacja steruje ostroscia i wyborem fazy obu sprezyn.
+struct AimInput
+{
+    bool horizontal{}, vertical{};
+    void Record(float yaw, float pitch)
+    {
+        horizontal |= yaw != 0.f;
+        vertical |= pitch != 0.f;
+    }
+    float FocusImpulse(bool walking) const { return (horizontal || vertical || walking) ? 1.f : 0.f; }
+};
+
 struct Controller
 {
     bool active{}, aiming{};
@@ -103,7 +116,9 @@ struct Controller
         if (!active || !aiming || !(strength > 0.f))
             return;
         const float field = (std::min)(strength, 1.6f);
-        pendingShot = Unit(pendingShot+field);
+        // Kazdy strzal daje pelny impuls ostrosci. Sile okresla g_pip_shot_blur.
+        // Rozrzut i skala kopniecia wplywaja dalej na model i maske.
+        pendingShot = 1.f;
         waves[nextWave] = {0.f, (std::clamp)(field * motionScale, 0.f, 1.5f), field};
         nextWave = (nextWave + 1u) % 8u;
     }

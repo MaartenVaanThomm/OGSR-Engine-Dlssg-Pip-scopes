@@ -52,6 +52,8 @@ int g_pip_romeo_momentum{1};
 int g_pip_romeo_pan{1};
 int g_pip_scope_axis{1};
 int g_pip_trigger_pivot{1};
+float g_pip_return_speed{1.35f};
+float g_pip_rebound{.12f};
 int g_pip_romeo_366{1};
 float g_pip_brake{1.f};
 float g_pip_blackout{1.f};
@@ -65,12 +67,19 @@ bool TracePipFrame(u32 frame)
     return g_romeo_trace_frame.load(std::memory_order_relaxed) == frame;
 }
 
-struct PipMouseSample { int dx{}, dy{}; unsigned events{}; float yaw{}, pitch{}; };
+struct PipMouseSample
+{
+    int dx{}, dy{};
+    unsigned events{};
+    float yaw{}, pitch{};
+    romeoads::AimInput input{};
+};
 static PipMouseSample mousePan{};
 void RecordPipMouse(int dx, int dy, float yawDelta, float pitchDelta)
 {
     mousePan.dx += dx;
     mousePan.dy += dy;
+    mousePan.input.Record(yawDelta,pitchDelta);
     mousePan.yaw += yawDelta;
     mousePan.pitch += pitchDelta;
     ++mousePan.events;
@@ -781,6 +790,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                 const int side = (move & mcLStrafe) ? -1 : ((move & mcRStrafe) ? 1 : 0);
                 guide.response.Step(dt,mode ? 0.f : guide.yawRate,mode ? 0.f : guide.pitchRate,side);
                 guide.moving = !m_prev_in_air && actor->AnyMove();
+                const auto input = guide.reset ? romeoads::AimInput{} : mousePan.input;
                 guide.mass = 3.5f;
                 if (const auto* w = smart_cast<const CWeapon*>(item); g_immersion_weight_scale && w)
                 {
@@ -793,6 +803,11 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                     PanSettings cfg{};
                     cfg.mass = ComputeMassFactor(item);
                     cfg.triggerPivot = scopeAxis && g_pip_trigger_pivot != 0;
+                    cfg.mouseX = input.horizontal;
+                    cfg.mouseY = input.vertical;
+                    const float speed = ReadImmersionFloat(g_pip_return_speed,1.35f,0.f,2.5f);
+                    cfg.returnSpeed = speed > 0.f ? clampr(speed,.5f,2.5f) : 0.f;
+                    cfg.rebound = ReadImmersionFloat(g_pip_rebound,.12f,0.f,.25f);
                     if (scopeAxis)
                         cfg.amplitude = k;
                     cfg.stiffness = ReadImmersionFloat(g_immersion_ads_stiffness,1.2f,.4f,2.5f);
@@ -829,7 +844,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                 // Klatka bez zdarzen wyhamowuje ten sam uklad.
                 const float my = mousePan.yaw*invTime, mp = mousePan.pitch*invTime;
                 guide.brake.Step(dt,guide.mass,my,mp);
-                guide.blur.Step(dt,ReadImmersionFloat(g_pip_move_time,.16f,.03f,1.5f),guide.brake.Blur());
+                // Przy stalej predkosci Brake wraca do zera, choc mysz wciaz sie porusza.
+                guide.blur.Step(dt,ReadImmersionFloat(g_pip_move_time,.16f,.03f,1.5f),input.FocusImpulse(guide.moving));
                 guide.movement.Step(dt,.24f,std::hypot(my,mp)*12.f);
                 mousePan = {};
                 guide.sample = ReadActorArms(actor,hudView);

@@ -76,7 +76,9 @@ RomeoView romeo_view(float2 coord, float2 pixel, float2 dx, float2 dy, float det
                         smoothstep(0.90,1.60,separation));
     float closed = max(offAxis, smoothstep(0.44, 1.0, impact));
     v.passage = inner * outer * smoothstep(0.0, 0.19, v.opening) * (1.0 - closed);
-    v.focus = pip_romeo_fx.w > 0.5 ? saturate(max(pip_romeo_fx.y,pip_romeo_fx.z))
+    // Strzal pozostaje widoczny rowniez w ruchu. Obie obwiednie zanikaja osobno.
+    float2 defocus = saturate(pip_romeo_fx.yz);
+    v.focus = pip_romeo_fx.w > 0.5 ? 1.0 - (1.0-defocus.x)*(1.0-defocus.y)
                                   : max(closed, smoothstep(0.12,0.53,eccentricity));
     v.scale = 1.0 + 0.28 * reach + 0.12 * (1.0 - v.opening);
     return v;
@@ -101,18 +103,26 @@ float3 romeo_front(float2 uv, float2 coord, float2 a, float2 b, float det, float
     float band = saturate((r - 0.79) / 0.21);
     float2 sampleUV = uv - radial * (0.145 * band * band * (0.32 + 0.68 * band));
     float3 col = s_prev_frame.SampleLevel(smp_base, saturate(sampleUV), 0).rgb;
-    [branch] if (focus > 0.01)
+    [branch] if (focus > 0.001)
     {
-        // Jedynie scena PiP. Siatka i otoczenie sa skladane pozniej.
-        float2 spread = screen_res.zw * (0.8 + 5.2 * focus);
-        float3 soft = 0.0;
-        [unroll] for (int j=0; j<8; ++j)
+        // Promien szkla w pikselach z pochodnych UV. Skala PiP jak dla sceny.
+        // Pary probek nie przesuwaja srodka obrazu. Znak jest skladany pozniej.
+        float lensRadius = 0.5 * rsqrt(max(abs(det),1e-14));
+        float blurRadius = min(0.055 * lensRadius,0.015 * screen_res.y) * focus;
+        float2 spread = px * blurRadius;
+        float3 soft = col;
+        float weight = 1.0;
+        [unroll] for (int j=0; j<10; ++j)
         {
             float angle = float(j) * 2.39996323;
-            float2 tap = float2(cos(angle),sin(angle)) * sqrt((float(j)+0.5)/8.0);
-            soft += s_prev_frame.SampleLevel(smp_base,saturate(sampleUV+spread*tap),0).rgb;
+            float r2 = (float(j)+0.5)*0.1;
+            float2 tap = spread * float2(cos(angle),sin(angle)) * sqrt(r2);
+            float w = 1.0 - 0.6*r2;
+            soft += w * (s_prev_frame.SampleLevel(smp_base,saturate(sampleUV+tap),0).rgb +
+                         s_prev_frame.SampleLevel(smp_base,saturate(sampleUV-tap),0).rgb);
+            weight += 2.0*w;
         }
-        col = lerp(col,soft*0.125,saturate(focus*1.6));
+        col = lerp(col,soft/weight,smoothstep(0.0,1.0,blurRadius));
     }
     [branch] if (band > 0.0 && band < 1.0)
     {

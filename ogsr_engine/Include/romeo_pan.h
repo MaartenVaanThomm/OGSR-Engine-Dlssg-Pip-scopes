@@ -11,12 +11,15 @@ struct PanSettings
     float mass{1.f}, stiffness{1.2f}, damping{.85f}, scale{.75f};
     float amplitude{1.f};
     bool triggerPivot{};
+    bool mouseX{}, mouseY{};
+    float returnSpeed{1.35f}, rebound{.12f};
     float roll{1.f}, push{1.f}, pitchPush{1.f}, lead{1.f};
 };
 
 struct PanSpring
 {
     float x{}, v{};
+    bool armed{};
     void Step(float target, float omega, float zeta, float dt)
     {
         float a, b;
@@ -28,6 +31,29 @@ struct PanSpring
         }
         x = a;
         v = b;
+    }
+
+    // Ta sama sprezyna i predkosc po zakonczeniu ruchu myszy.
+    // Dla swobodnego powrotu ze spoczynku rebound to stosunek pierwszego
+    // przeciwnego wychylenia do poczatkowego. Kolejne spada jak jego kwadrat.
+    void Aim(float target, float omega, float dt, bool mouse, const PanSettings& p)
+    {
+        if (!p.triggerPivot || !(p.returnSpeed > 0.f))
+            armed = false;
+        else if (mouse)
+            armed = true;
+
+        if (mouse || !armed)
+        {
+            Step(target,omega,p.damping,dt);
+            return;
+        }
+        const float fraction = (std::clamp)(p.rebound,0.f,.25f);
+        const float decay = -std::log((std::max)(fraction,1e-6f));
+        const float damping = fraction > 0.f ? decay/std::sqrt(decay*decay+9.8696044f) : 1.f;
+        Step(target,omega*p.returnSpeed,damping,dt);
+        if (std::fabs(target)<1e-6f && std::fabs(x)<1e-6f && std::fabs(v)<1e-5f)
+            armed = false;
     }
 };
 
@@ -69,8 +95,8 @@ struct PanMotion
         const float posDamp = (std::clamp)(p.damping*(.68f/.62f),.30f,1.35f);
         // Poprzedni kat napedza Z. Przechyl ma wlasna predkosc i wraca wolniej.
         const float targetZ = pipdlssg::AdsPushZ(yaw.x,pitch.x,p.push,p.pitchPush);
-        yaw.Step(p.lead*limit(horizontal*.036f*amp,5.6f*rad*amp),16.5f*k,p.damping,dt);
-        pitch.Step(p.lead*limit(vertical*.030f*amp,4.2f*rad*amp),16.5f*k,p.damping,dt);
+        yaw.Aim(p.lead*limit(horizontal*.036f*amp,5.6f*rad*amp),16.5f*k,dt,p.mouseX,p);
+        pitch.Aim(p.lead*limit(vertical*.030f*amp,4.2f*rad*amp),16.5f*k,dt,p.mouseY,p);
         if (!triggerPivot)
         {
             bank.Step(-limit(horizontal*.088f*(amp*p.roll),11.5f*rad*(amp*p.roll)),10.8f*k,bankDamp,dt);

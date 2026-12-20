@@ -753,9 +753,10 @@ TEST(Romeo, ShotFocusSurvivesZeroKickAndRestartsInBurst)
     CHECK_NEAR(c.reaction.y,0.f,1e-6f);
     c.Step(true,.5f,.35f,1.f,.5f);
     CHECK_NEAR(c.shot.value,.1f,1e-5f);
+    // Slabszy odrzut tez przywraca pelna nastawiona nieostrosc.
     c.Pulse(.8f,0.f);
     c.Step(true,.016f,.35f,1.f,.5f);
-    CHECK_NEAR(c.shot.value,.8f,1e-6f);
+    CHECK_NEAR(c.shot.value,1.f,1e-6f);
     c.Step(false,1.f,.35f,1.f,.5f);
     CHECK_NEAR(c.shot.value,0.f,1e-6f);
     CHECK_NEAR(c.pendingShot,0.f,1e-6f);
@@ -1020,4 +1021,133 @@ TEST(Romeo, TriggerStaysFixedThroughoutCombinedTurn)
             CHECK_NEAR(r.y+m.c.y,pivot.y,1e-7f);
             CHECK_NEAR(r.z+m.c.z,pivot.z,1e-7f);
         }
+}
+
+TEST(Romeo, MotionFocusContinuousMicroCorrectionsAndWalk)
+{
+    for (int rate : {30,60,120,144})
+    {
+        Defocus focus{};
+        const float dt = 1.f/rate;
+        AimInput tiny{};
+        tiny.Record(.00001f,0.f);
+        tiny.Record(-.00001f,0.f);
+        CHECK(tiny.horizontal && !tiny.vertical);
+        for (int i=0; i<rate; ++i)
+        {
+            focus.Step(dt,.5f,tiny.FocusImpulse(false));
+            CHECK_NEAR(focus.value,1.f,1e-6f);
+        }
+        AimInput still{};
+        still.Record(0.f,0.f);
+        for (int i=0; i<rate/2; ++i)
+            focus.Step(dt,.5f,still.FocusImpulse(false));
+        CHECK_NEAR(focus.value,.1f,1e-5f);
+        focus.Step(dt,.5f,still.FocusImpulse(true));
+        CHECK_NEAR(focus.value,1.f,1e-6f);
+        AimInput vertical{};
+        vertical.Record(0.f,-.00001f);
+        CHECK(vertical.vertical && !vertical.horizontal);
+        CHECK_NEAR(vertical.FocusImpulse(false),1.f,1e-6f);
+    }
+}
+
+TEST(Romeo, FocusControlsStayIndependentInBurst)
+{
+    Controller c;
+    Defocus move{};
+    c.Step(true,1.f,.35f,1.f);
+    move.Step(.01f,.1f,1.f);
+    c.Pulse(.6f,0.f);
+    c.Step(true,.01f,.35f,1.f,.4f);
+    for (int i=0; i<10; ++i)
+    {
+        move.Step(.01f,.1f,0.f);
+        c.Step(true,.01f,.35f,1.f,.4f);
+    }
+    CHECK_NEAR(move.value,.1f,1e-5f);
+    CHECK_NEAR(c.shot.value,.5623413f,1e-5f);
+    c.Pulse(.6f,0.f);
+    c.Step(true,.01f,.35f,1.f,.4f);
+    CHECK_NEAR(c.shot.value,1.f,1e-6f);
+    CHECK_NEAR(c.reaction.y,0.f,1e-6f);
+    CHECK_NEAR(move.value,.1f,1e-5f);
+}
+
+TEST(Romeo, TriggerReturnOneSmallRebound)
+{
+    for (int rate : {30,60,120,144})
+    {
+        const float dt = 1.f/rate;
+        PanMotion a{}, old{};
+        PanSettings p{}, before{};
+        p.triggerPivot = before.triggerPivot = true;
+        p.mouseX = true;
+        for (int i=0; i<rate; ++i)
+        {
+            a.Step(dt,1.f,0.f,p);
+            old.Step(dt,1.f,0.f,before);
+            CHECK_NEAR(a.heading,old.heading,1e-7f);
+        }
+        const float start = a.heading;
+        CHECK(start>0.f);
+        p.mouseX = false;
+        float first = 0.f, second = 0.f;
+        int cross = 0, oldCross = 0;
+        for (int i=1; i<=rate; ++i)
+        {
+            a.Step(dt,0.f,0.f,p);
+            old.Step(dt,0.f,0.f,before);
+            if (!cross && a.heading<0.f) cross = i;
+            if (!oldCross && old.heading<0.f) oldCross = i;
+            if (cross)
+            {
+                first = (std::max)(first,-a.heading/start);
+                second = (std::max)(second,a.heading/start);
+            }
+            CHECK_NEAR(a.roll,0.f,1e-7f);
+            CHECK_NEAR(a.z,0.f,1e-7f);
+        }
+        CHECK(cross>0 && oldCross>cross);
+        CHECK(first>.10f && first<.121f);
+        CHECK(second>.010f && second<.015f);
+        CHECK_NEAR(a.heading,0.f,1e-6f);
+    }
+}
+
+TEST(Romeo, TriggerReturnSpeedDampingAndResume)
+{
+    PanMotion slow{}, fast{}, quiet{}, legacy{}, control{};
+    PanSettings p{};
+    p.triggerPivot = true;
+    p.mouseY = true;
+    for (int i=0;i<120;++i)
+        slow.Step(1.f/120.f,0.f,1.f,p);
+    fast = quiet = legacy = control = slow;
+    p.mouseY = false;
+    int a = 0, b = 0;
+    for (int i=1;i<=120;++i)
+    {
+        p.returnSpeed = .8f;
+        p.rebound = .12f;
+        slow.Step(1.f/120.f,0.f,0.f,p);
+        p.returnSpeed = 1.6f;
+        fast.Step(1.f/120.f,0.f,0.f,p);
+        if (!a && slow.elevation<0.f) a = i;
+        if (!b && fast.elevation<0.f) b = i;
+        p.rebound = 0.f;
+        quiet.Step(1.f/120.f,0.f,0.f,p);
+        CHECK(quiet.elevation>=-1e-7f);
+        p.returnSpeed = 0.f;
+        legacy.Step(1.f/120.f,0.f,0.f,p);
+        p.mouseY = true;
+        control.Step(1.f/120.f,0.f,0.f,p);
+        p.mouseY = false;
+        CHECK_NEAR(legacy.elevation,control.elevation,1e-7f);
+    }
+    CHECK(b>0 && b<a);
+    p.returnSpeed = 1.35f;
+    p.mouseY = true;
+    slow.Step(1.f/120.f,0.f,-1.f,p);
+    CHECK(slow.elevation<0.f);
 }
