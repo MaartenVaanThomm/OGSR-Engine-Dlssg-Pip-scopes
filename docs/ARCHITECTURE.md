@@ -398,3 +398,7 @@ Domyślnie `g_pip_romeo_366 1` wybiera pełne prowadzenie z #366. Nie sumować z
 W `romeo_ads.h` wyjście ma jedną wagę dla wszystkich składowych pozy oraz osobny zegar zamknięcia tunelu. Impuls strzału z OnShot zasila niezależną obwiednię, także przy wyzerowanej animacji odrzutu. HudItem przekazuje wynik PipResponse pod kluczem `s3ds_pip_romeo_fx`. Stała `pip_romeo_fx` ma jawne powiązanie w Blender_Recorder_StandartBinding.cpp. Składowa X zmienia wyłącznie przesłonę. Y i Z to siła rozmycia od ruchu i strzału. W określa aktywność. Nie używać wzmocnionego odchylenia przy obliczaniu UV sceny lub znaku.
 
 [Ustawienia i kontrola #366](migracja/18_ADS_I_OSTROSC.md) opisują testy ruchu i maski, warunki wyłączenia i ograniczenia.
+
+### 20 grudnia 2026 · Reakcja na mysz w ADS PiP
+
+Od #390 `g_pip_scope_axis 1` ma pierwszeństwo przed wyborem prowadzenia z #389. Sprężyny PanMotion dostają prędkość z filtra kamery, a amplitudę uwzględniają przed krokiem sprężyny. Wartość Z zależy od poprzedniego kąta. Nie dodawać drugiej odpowiedzi na obrót w Guidance, Carry, Brake ani w nadgarstkach. Brake pozostaje źródłem sygnału ostrości. Zachować osobną animację chodu, położenie spoczynkowe, reakcję na zdarzenia i wyjście z ADS. [Zakres zgodności i test](migracja/19_OBROT_SCOPE_AXIS.md).

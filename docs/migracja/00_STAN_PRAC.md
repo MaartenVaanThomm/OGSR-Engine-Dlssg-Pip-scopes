@@ -1,5 +1,11 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 20 grudnia 2026 · #390 reakcja na mysz w ADS PiP
+
+Domyślnie działa `g_pip_scope_axis 1`. Zmieniono tylko prowadzenie modelu przy obrocie. Zachowano zaakceptowane wyjście z ADS oraz optykę. [Porównanie sprężyn i test](19_OBROT_SCOPE_AXIS.md).
+
+[OGSR-884f9571-390.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50641654698/artifacts/17373550389) · [Actions #390](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50641654698) · `884f95716f89db5ce28e7f13ae0b0224ad9e7b9a`. Obie kompilacje x64 przeszły, podobnie 98/98 testów i 3/3 shadery ze źródeł oraz z paczki. Zweryfikowany ZIP różni się od #389 tylko EXE. Zachowanie w grze do sprawdzenia.
+
 ## 20 grudnia 2026 · #389 ruch #366 z hamowaniem i regulacją optyki
 
 Wersja domyślna używa prowadzenia z #366. Wyjście ma wspólny tor do biodra. Po przeciwnej stronie ostrego sierpa dodano gradient o roboczej głębokości 60%. Osobno można regulować czułość zaciemnienia, reakcję dłoni i dwa rodzaje utraty ostrości. [Ustawienia, porównanie maski i test w grze](18_ADS_I_OSTROSC.md).
