@@ -85,6 +85,65 @@ struct AimInput
     float FocusImpulse(bool walking) const { return (horizontal || vertical || walking) ? 1.f : 0.f; }
 };
 
+// Prog w stopniach zmiany kierunku w ostatnich 100 ms. Sumujemy wektor
+// obrotu z myszy, bez odrzutu, ruchu kamery przy wejsciu i kolysania HUD.
+// Pomiar w czasie zamiast liczby klatek. Najstarsza probke przycinamy.
+struct AimFocusGate
+{
+    struct Sample { float dt, yaw, pitch; };
+    static constexpr unsigned capacity = 128;
+    Sample samples[capacity]{};
+    unsigned next{}, count{};
+    float degrees{}, setting{}, idle{};
+    bool open{};
+
+    float Step(float dt, float yaw, float pitch, const AimInput& input, bool walking, float threshold)
+    {
+        if (!(dt > 0.f))
+            return 0.f;
+        if (threshold != setting)
+        {
+            next = count = 0;
+            open = false;
+            degrees = idle = 0.f;
+            setting = threshold;
+        }
+        if (!(threshold > 0.f))
+            return input.FocusImpulse(walking);
+
+        const bool changed = input.horizontal || input.vertical;
+        idle = changed ? 0.f : idle+dt;
+        // Nie wpuszczaj pojedynczej korekty na sile poprzedniego obrotu.
+        // Toleruj rzadsze probki myszy przy wysokiej liczbie klatek.
+        if (open && idle >= .016f)
+        {
+            next = count = 0;
+            open = false;
+        }
+        samples[next] = {dt,yaw,pitch};
+        next = (next+1u)%capacity;
+        if (count < capacity)
+            ++count;
+        float x = 0.f, y = 0.f, remaining = .100f;
+        for (unsigned i=0; i<count && remaining>0.f; ++i)
+        {
+            const Sample& s = samples[(next+capacity-1u-i)%capacity];
+            const float part = (std::min)(1.f,remaining/s.dt);
+            x += s.yaw*part;
+            y += s.pitch*part;
+            remaining -= s.dt;
+        }
+        degrees = std::hypot(x,y)*57.2957795f;
+        // Nie wyzwalaj efektu przy wypadaniu starej probki z okna.
+        // Mniejszy prog podtrzymania zapobiega migotaniu na granicy.
+        if (open)
+            open = degrees >= .6f*threshold;
+        else
+            open = changed && degrees >= threshold;
+        return (walking || open) ? 1.f : 0.f;
+    }
+};
+
 struct Controller
 {
     bool active{}, aiming{};

@@ -1855,6 +1855,8 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_pip_move_time", &g_pip_move_time, .03f, 1.5f);
     CMD4(CCC_Float, "g_pip_shot_blur", &g_pip_shot_blur, 0.f, 1.f);
     CMD4(CCC_Float, "g_pip_shot_time", &g_pip_shot_time, .03f, 1.5f);
+    CMD4(CCC_Integer, "g_pip_springs", &g_pip_springs, 0, 1);
+    CMD4(CCC_Float, "g_pip_move_threshold", &g_pip_move_threshold, 0.f, 5.f);
     CMD4(CCC_Integer, "g_pip_romeo_glass", &g_pip_romeo_glass, 0, 1);
     CMD4(CCC_Integer, "g_pip_romeo_field", &g_pip_romeo_field, 0, 1);
     CMD4(CCC_Float, "g_pip_aim_align", &g_pip_aim_align, 1.f, 6.f);

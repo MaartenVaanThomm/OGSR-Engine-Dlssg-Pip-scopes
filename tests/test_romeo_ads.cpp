@@ -1151,3 +1151,113 @@ TEST(Romeo, TriggerReturnSpeedDampingAndResume)
     slow.Step(1.f/120.f,0.f,-1.f,p);
     CHECK(slow.elevation<0.f);
 }
+
+TEST(Romeo, DisableSpringsDropsMotionWithoutAStoredKick)
+{
+    for (bool trigger : {false,true})
+    {
+        PanSettings cfg{};
+        cfg.triggerPivot = trigger;
+        cfg.mouseX = cfg.mouseY = true;
+        PanMotion pan{};
+        for (int i=0; i<10; ++i)
+            pan.Step(1.f/60.f,1.f,-.6f,cfg);
+        CHECK(pan.heading>0.f && pan.elevation<0.f);
+        pan.SetEnabled(false);
+        for (int i=0; i<20; ++i)
+        {
+            pan.Step(1.f/60.f,2.f,-2.f,cfg);
+            CHECK(!pan.enabled);
+            CHECK_NEAR(pan.heading,0.f,1e-7f);
+            CHECK_NEAR(pan.elevation,0.f,1e-7f);
+            CHECK_NEAR(pan.roll,0.f,1e-7f);
+            CHECK_NEAR(pan.z,0.f,1e-7f);
+            CHECK_NEAR(pan.yaw.v,0.f,1e-7f);
+            CHECK_NEAR(pan.pitch.v,0.f,1e-7f);
+        }
+        cfg.mouseX = cfg.mouseY = false;
+        pan.SetEnabled(true);
+        pan.Step(1.f/60.f,0.f,0.f,cfg);
+        CHECK(!pan.yaw.armed && !pan.pitch.armed);
+        CHECK_NEAR(pan.heading,0.f,1e-7f);
+        CHECK_NEAR(pan.elevation,0.f,1e-7f);
+        pan.Step(1.f/60.f,1.f,-.6f,cfg);
+        CHECK(pan.heading>0.f && pan.elevation<0.f);
+    }
+}
+
+namespace
+{
+float FocusSample(AimFocusGate& gate, float dt, float x, float y, float threshold = .5f)
+{
+    const float rad = .01745329252f;
+    AimInput input{};
+    input.Record(x*rad,y*rad);
+    return gate.Step(dt,x*rad,y*rad,input,false,threshold);
+}
+}
+
+TEST(Romeo, ThresholdRejectsJitterAtDifferentFrameRates)
+{
+    for (int rate : {30,60,120,144,240})
+    {
+        const float dt = 1.f/rate;
+        AimFocusGate jitter{}, slow{}, turn{};
+        int first = -1;
+        for (int i=0; i<rate; ++i)
+        {
+            CHECK_NEAR(FocusSample(jitter,dt,i%2 ? -.04f : .04f,0.f),0.f,1e-6f);
+            CHECK_NEAR(FocusSample(slow,dt,4.f*dt,0.f),0.f,1e-6f);
+            if (FocusSample(turn,dt,4.f*dt,-4.f*dt)>0.f && first<0)
+                first = i;
+        }
+        CHECK(first>=0 && first*dt<.1f);
+        CHECK_NEAR(slow.degrees,.4f,1e-5f);
+        CHECK_NEAR(turn.degrees,std::sqrt(.32f),1e-5f);
+    }
+}
+
+TEST(Romeo, ThresholdHysteresisAndStopBeforeTinyCorrection)
+{
+    AimFocusGate g{};
+    for (int i=0;i<6;++i)
+        FocusSample(g,.02f,.11f,0.f);
+    CHECK(g.open);
+    for (int i=0;i<10;++i)
+        CHECK_NEAR(FocusSample(g,.02f,.08f,0.f),1.f,1e-6f);
+    for (int i=0;i<6;++i)
+        FocusSample(g,.02f,.04f,0.f);
+    CHECK(!g.open);
+    CHECK_NEAR(FocusSample(g,.017f,1.f,0.f),1.f,1e-6f);
+    CHECK_NEAR(FocusSample(g,.017f,0.f,0.f),0.f,1e-6f);
+    CHECK_NEAR(FocusSample(g,.017f,0.f,-.008f),0.f,1e-6f);
+    CHECK_NEAR(g.degrees,.008f,1e-5f);
+    CHECK_NEAR(FocusSample(g,.017f,0.f,-.008f,0.f),1.f,1e-6f);
+    CHECK_NEAR(FocusSample(g,.017f,0.f,0.f,0.f),0.f,1e-6f);
+    CHECK_NEAR(FocusSample(g,.017f,.8f,0.f,1.f),0.f,1e-6f);
+    CHECK_NEAR(FocusSample(g,.017f,.4f,0.f,1.f),1.f,1e-6f);
+    CHECK_NEAR(FocusSample(g,.017f,.1f,0.f,.5f),0.f,1e-6f);
+}
+
+TEST(Romeo, FocusGateIndependentOfSpringsWalkAndShot)
+{
+    AimFocusGate gate{};
+    AimInput reversed{};
+    reversed.Record(.004f,0.f);
+    reversed.Record(-.004f,0.f);
+    CHECK_NEAR(gate.Step(.016f,0.f,0.f,reversed,false,0.f),1.f,1e-6f);
+    CHECK_NEAR(gate.Step(.016f,0.f,0.f,reversed,false,.5f),0.f,1e-6f);
+    CHECK_NEAR(gate.Step(.016f,0.f,0.f,{},true,5.f),1.f,1e-6f);
+    PanMotion pan{};
+    pan.SetEnabled(false);
+    CHECK_NEAR(FocusSample(gate,.008f,.75f,0.f),1.f,1e-6f);
+    CHECK_NEAR(FocusSample(gate,.008f,0.f,0.f),1.f,1e-6f);
+    CHECK_NEAR(FocusSample(gate,.008f,0.f,0.f),0.f,1e-6f);
+    CHECK(!pan.enabled);
+    Controller c;
+    c.Step(true,1.f,.35f,1.f);
+    c.Pulse(.6f,0.f);
+    c.Step(true,.016f,.35f,1.f);
+    CHECK_NEAR(FocusSample(gate,.016f,0.f,0.f,5.f),0.f,1e-6f);
+    CHECK_NEAR(c.shot.value,1.f,1e-6f);
+}

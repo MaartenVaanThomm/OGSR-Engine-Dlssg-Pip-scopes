@@ -69,12 +69,25 @@ inline void AnchorPan(Matrix& rotation, const Point& pivot)
 
 struct PanMotion
 {
+    bool enabled{true};
     bool triggerPivot{};
     PanSpring yaw{}, pitch{}, bank{}, depth{};
     float heading{}, elevation{}, roll{}, z{};
 
+    void SetEnabled(bool on)
+    {
+        if (on != enabled)
+        {
+            // Takze przy zmianie na pauzie nie zachowuj energii poprzedniego ruchu.
+            *this = PanMotion{};
+            enabled = on;
+        }
+    }
+
     void Step(float dt, float horizontal, float vertical, const PanSettings& p)
     {
+        if (!enabled)
+            return;
         triggerPivot = p.triggerPivot;
         if (triggerPivot)
         {

@@ -61,6 +61,8 @@ float g_pip_move_blur{.55f};
 float g_pip_move_time{.16f};
 float g_pip_shot_blur{.80f};
 float g_pip_shot_time{.22f};
+int g_pip_springs{1};
+float g_pip_move_threshold{.5f};
 static std::atomic<u32> g_romeo_trace_frame{u32(-1)};
 bool TracePipFrame(u32 frame)
 {
@@ -779,6 +781,16 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                     guide.pan = PanMotion{};
                     guide.brake = Brake{};
                     guide.blur = guide.movement = {};
+                    guide.focusGate = {};
+                }
+                // Optyka nadal dostaje ruch myszy. Nie zmieniaj trybu prowadzenia
+                // na starszy i nie zeruj ostrosci po przelaczeniu sprezyn.
+                const bool springs = g_pip_springs != 0;
+                if (springs != guide.pan.enabled)
+                {
+                    guide.pan.SetEnabled(springs);
+                    guide.brake = Brake{};
+                    guide.response.horizontal = guide.response.vertical = guide.response.panSide = 0.f;
                 }
                 guide.id = id;
                 guide.yaw = camera->yaw;
@@ -788,7 +800,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                 guide.pitchRate = p*invTime;
                 const u32 move = actor->MovingState();
                 const int side = (move & mcLStrafe) ? -1 : ((move & mcRStrafe) ? 1 : 0);
-                guide.response.Step(dt,mode ? 0.f : guide.yawRate,mode ? 0.f : guide.pitchRate,side);
+                const bool follow = springs && !mode;
+                guide.response.Step(dt,follow ? guide.yawRate : 0.f,follow ? guide.pitchRate : 0.f,side);
                 guide.moving = !m_prev_in_air && actor->AnyMove();
                 const auto input = guide.reset ? romeoads::AimInput{} : mousePan.input;
                 guide.mass = 3.5f;
@@ -798,7 +811,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                     if (_valid(m) && m > 0.f)
                         guide.mass = m;
                 }
-                if (guide.mode)
+                if (springs && guide.mode)
                 {
                     PanSettings cfg{};
                     cfg.mass = ComputeMassFactor(item);
@@ -843,9 +856,12 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                 // Wymuszenie tylko od faktycznej zmiany katow pod myszka.
                 // Klatka bez zdarzen wyhamowuje ten sam uklad.
                 const float my = mousePan.yaw*invTime, mp = mousePan.pitch*invTime;
-                guide.brake.Step(dt,guide.mass,my,mp);
-                // Przy stalej predkosci Brake wraca do zera, choc mysz wciaz sie porusza.
-                guide.blur.Step(dt,ReadImmersionFloat(g_pip_move_time,.16f,.03f,1.5f),input.FocusImpulse(guide.moving));
+                if (springs)
+                    guide.brake.Step(dt,guide.mass,my,mp);
+                const float threshold = ReadImmersionFloat(g_pip_move_threshold,.5f,0.f,5.f);
+                const float impulse = guide.focusGate.Step(dt,guide.reset ? 0.f : mousePan.yaw,
+                    guide.reset ? 0.f : mousePan.pitch,input,guide.moving,threshold);
+                guide.blur.Step(dt,ReadImmersionFloat(g_pip_move_time,.16f,.03f,1.5f),impulse);
                 guide.movement.Step(dt,.24f,std::hypot(my,mp)*12.f);
                 mousePan = {};
                 guide.sample = ReadActorArms(actor,hudView);
@@ -887,7 +903,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             sidePose.translate_over(guide.shift);
             Fvector pivot{}, axis{};
             const char* pivotSource = "off";
-            if (guide.mode)
+            if (guide.pan.enabled && guide.mode)
                 pivotSource = ComposePipPan(item,guide.pan,guide.scopeAxis ? item->PipModelBlend() : amount,
                                             guide.scopeAxis,sidePose,pivot,axis);
             if (guide.trace)
@@ -896,9 +912,10 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                 Msg("[romeo_input] frame=%u ms=%u dt=%.6f item=%u mode=%d reset=%d scale=%.3f mouse=%d,%d events=%u view=%.5f,%.5f filtered=%.5f,%.5f",
                     Device.dwFrame,Device.dwTimeGlobal,cdt,unsigned(guide.id),guide.mode,int(guide.reset),amount,
                     guide.dx,guide.dy,guide.events,guide.yawRate,guide.pitchRate,m_yaw_vel_ema,m_pitch_vel_ema);
-                Msg("[romeo_pan] frame=%u scopeAxis=%d angles=%.6f,%.6f,%.6f z=%.6f rates=%.5f,%.5f,%.5f pivot=%.4f,%.4f,%.4f axis=%.4f,%.4f moving=%d anchor=%s",
+                Msg("[romeo_pan] frame=%u scopeAxis=%d angles=%.6f,%.6f,%.6f z=%.6f rates=%.5f,%.5f,%.5f pivot=%.4f,%.4f,%.4f axis=%.4f,%.4f moving=%d anchor=%s springs=%d correctionDeg=%.4f threshold=%.3f gate=%d",
                     Device.dwFrame,int(guide.scopeAxis),a.heading,a.elevation,a.roll,a.z,a.yaw.v,a.pitch.v,a.bank.v,
-                    pivot.x,pivot.y,pivot.z,axis.x,axis.y,int(guide.moving),pivotSource);
+                    pivot.x,pivot.y,pivot.z,axis.x,axis.y,int(guide.moving),pivotSource,
+                    int(a.enabled),guide.focusGate.degrees,guide.focusGate.setting,int(guide.focusGate.open));
             }
             oldInverse.invert(trans);
             moved.mul_43(trans,sidePose);
@@ -1404,7 +1421,9 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
     const u16 id = item->object().ID();
     const float replayDt = ImmersionReplay::FixedDt();
     const float dt = replayDt > 0.f ? replayDt : clampr(Device.fTimeDelta, 0.f, .05f);
-    const bool support = g_pip_romeo_support != 0;
+    // Bez sprezyn od myszy nie wprowadzaj obrotu ponownie przez nadgarstki.
+    // Warstwy chodu oraz niezalezny impuls strzalu sa nadal aktywne.
+    const bool support = m_guide.pan.enabled && g_pip_romeo_support != 0;
     const bool reset = h.id != id || h.paired != grip.paired || Device.dwFrame-h.frame > 1u ||
                        (m_guide.reset && h.frame != Device.dwFrame) || eye.k.dotproduct(h.direction) < .80f;
     const bool advance = reset || h.frame != Device.dwFrame;
