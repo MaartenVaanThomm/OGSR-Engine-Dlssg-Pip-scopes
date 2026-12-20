@@ -61,7 +61,9 @@ RomeoView romeo_view(float2 coord, float2 pixel, float2 dx, float2 dy, float det
     float hardDepth = max(0.0, 1.0 + separation - (radius - 0.105));
     float softDepth = 0.60 * hardDepth * smoothstep(0.0,0.07,separation) * v.opening;
     float2 opposite = centre * (softDepth / max(separation,1e-5));
-    float soft = smoothstep(1.0,1.0 + max(softDepth,1e-4),length(q+opposite));
+    // Porownujemy obie krawedzie przy identycznym kryciu 50%.
+    // Szerokosc przejscia rosnie z wychyleniem bez przesuwania jego srodka.
+    float soft = smoothstep(1.0 - 0.65*softDepth,1.0 + max(0.65*softDepth,1e-4),length(q+opposite));
     outer = min(outer, 1.0 - soft);
     float offAxis = max(smoothstep(0.26,0.68,eccentricity*min(1.0,gain)),
                         smoothstep(0.90,1.60,separation));
