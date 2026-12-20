@@ -1,5 +1,12 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 20 grudnia 2026 · #394 powrót po zatrzymaniu i ostrość
+
+Regulacja szybkości powrotu i odbicia obu osi spustu. Stały ruch podtrzymuje utratę ostrości. Strzały mają niezależną siłę i czas powrotu. [Polecenia, wyniki symulacji i testy](23_OSTROSC_I_ODBICIE_ADS.md).
+
+[OGSR-704d6dbc-394.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50671089297/artifacts/17384364319) · [Actions #394](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50671089297) · `704d6dbc10116e76c0bfe9060e33b2afb222f2c1`. Dwie kompilacje x64, 110/110 testów oraz 3/3 shadery ze źródeł i paczki. Zmiany względem #393 obejmują EXE i `pip_romeo.h`. Pozostaje ocena obrazu, kosztu GPU i sterowania w grze.
+
+
 ## 20 grudnia 2026 · #393 obrót wokół spustu
 
 W ADS PiP pozostają dwa kierunki wychylenia od myszy, poziomy i pionowy. Wspólny punkt obrotu pochodzi z kości spustu. `g_pip_trigger_pivot 0` przywraca zachowanie #392. [Mechanizm, ograniczenia i testy](22_PUNKT_OBROTU_ADS.md).

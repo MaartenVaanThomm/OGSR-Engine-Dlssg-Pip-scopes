@@ -414,3 +414,7 @@ Od #392 przy aktywnym polu Romeo w trybie osi `ogsr_engine/xrGame/HudItem.cpp:13
 ### 20 grudnia 2026 · Wspólny punkt obrotu w ADS PiP
 
 Od #393 przy `g_pip_scope_axis 1` i `g_pip_trigger_pivot 1` domyślnie działa obrót w poziomie i pionie wokół kości spustu. `ogsr_engine/xrGame/ImmersionMotion.cpp:603` przenosi punkt do układu HUD. `ogsr_engine/Include/romeo_pan.h:52` wyłącza przechył i dosunięcie od myszy bez zmiany dwóch pozostałych sprężyn. Wariant #392 pozostaje dostępny po ustawieniu `g_pip_trigger_pivot 0`. [Geometria, kości i kontrola w grze](migracja/22_PUNKT_OBROTU_ADS.md).
+
+### 20 grudnia 2026 · Powrót i ostrość w ADS
+
+Od #394 `ogsr_engine/Include/romeo_pan.h:39` ustala prędkość i tłumienie po zatrzymaniu każdej osi myszy. `ogsr_engine/Include/romeo_ads.h:77` wykrywa ruch przed sumowaniem zdarzeń. `ogsr_engine/xrGame/ImmersionMotion.cpp:848` aktualizuje nieostrość w ruchu niezależnie od sprężyny hamowania. Strzał odnawia własny sygnał. `pip_romeo.h:80` łączy obie siły przed próbkowaniem sceny. [Regulacja i porównanie z #393](migracja/23_OSTROSC_I_ODBICIE_ADS.md).
