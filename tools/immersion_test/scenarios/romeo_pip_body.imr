@@ -5,6 +5,7 @@ cmd g_pip_aim_path_log 1
 cmd g_pip_romeo_support 1
 cmd g_pip_romeo_momentum 1
 cmd g_pip_romeo_pan 1
+cmd g_pip_romeo_366 0
 marker hip_before
 mouse 180 0 500
 mouse -180 0 500
@@ -95,6 +96,24 @@ mouse 180 0 300
 wait 650
 mouse -180 0 300
 wait 650
+cmd g_pip_romeo_366 1
+wait 1000
+cmd g_pip_brake 0
+cmd g_pip_move_blur 0
+cmd g_pip_blackout 1
+marker control366
+mouse 90 0 300
+wait 750
+mouse -90 0 300
+wait 750
+cmd g_pip_brake 1
+cmd g_pip_move_blur 0.55
+cmd g_pip_blackout 2.5
+marker brake366
+mouse 90 0 300
+wait 750
+mouse -90 0 300
+wait 750
 marker exit
 action wpn_zoom up
 wait 1200

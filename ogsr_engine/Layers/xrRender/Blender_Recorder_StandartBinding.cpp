@@ -409,6 +409,14 @@ static class cl_hud_params final : public R_constant_setup //--#SM+#--
     void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, shader_exports.get_hud_params()); }
 } binder_hud_params;
 
+static class cl_romeo_fx final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override
+    {
+        cmd_list.set_c(C, shader_exports.get_custom_params("s3ds_pip_romeo_fx"));
+    }
+} binder_romeo_fx;
+
 // [PiP eyecup] prawdziwa muszla oczna powiekszana razem z soczewka PiP (patrz PipEyecup.h)
 class cl_pip_eyecup final : public R_constant_setup
 {
@@ -881,6 +889,7 @@ void CBlender_Compile::SetMapping() const
 
     // misc
     r_Constant("m_hud_params", &binder_hud_params); //--#SM+#--
+    r_Constant("pip_romeo_fx", &binder_romeo_fx);
 
     // [PiP eyecup]
     r_Constant("pip_eyecup_c", &binder_pip_eyecup_c);

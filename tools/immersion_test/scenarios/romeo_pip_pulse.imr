@@ -6,6 +6,16 @@ wait 500
 marker romeo_open
 action wpn_zoom down
 wait 1350
+cmd g_pip_romeo_366 1
+cmd g_pip_move_blur 0
+cmd g_pip_shot_blur 0
+marker sharp_control
+action wpn_fire down
+wait 50
+action wpn_fire up
+wait 800
+cmd g_pip_shot_blur 0.8
+cmd g_pip_shot_time 0.22
 marker romeo_single
 action wpn_fire down
 wait 50
@@ -17,6 +27,7 @@ wait 600
 action wpn_fire up
 marker romeo_recover
 wait 1000
+cmd g_pip_move_blur 0.55
 marker romeo_close
 action wpn_zoom up
 wait 900

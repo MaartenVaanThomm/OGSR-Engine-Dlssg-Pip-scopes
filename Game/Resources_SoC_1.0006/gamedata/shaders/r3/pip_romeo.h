@@ -3,6 +3,8 @@
 // Stan aktora: szklo, pole, ADS, skala. Stan HUD: glebokosc, zasloniecie po zdarzeniu, widocznosc, aktywnosc.
 uniform float4 s3ds_pip_romeo;
 uniform float4 s3ds_pip_romeo_view;
+// x: czulosc pola w ruchu, yz: nieostrosc myszy i strzalu, w: aktywny HUD
+uniform float4 pip_romeo_fx;
 
 bool romeo_active()
 {
@@ -41,7 +43,10 @@ RomeoView romeo_view(float2 coord, float2 pixel, float2 dx, float2 dy, float det
     // Obudowa porusza sie mocniej od obrazu. Znak i scena maja ten sam punkt odniesienia.
     v.offset = 0.82 * local * sensitivity / max(1.0, lenEye);
     float2 q = 2.0 * (coord - 0.5);
-    float2 centre = 0.91 * v.offset - 0.12 * tangent;
+    // Zmieniamy odchylenie w plaszczyznie przeslony. UV i znak zachowuja
+    // wspolny punkt odniesienia z #366, niezalezny od czulosci pola.
+    float gain = pip_romeo_fx.w > 0.5 ? pip_romeo_fx.x : 1.0;
+    float2 centre = (0.91 * v.offset - 0.12 * tangent) * gain;
     float2 kick = float2(0.16, -0.61) * impact;
     // Dwa zachodzace na siebie otwory. Przy oddaleniu najpierw widac waski wycinek.
     float radius = lerp(0.055, 1.15, v.opening) - 0.19 * reach * v.opening;
@@ -49,10 +54,21 @@ RomeoView romeo_view(float2 coord, float2 pixel, float2 dx, float2 dy, float det
     float dist = length(q - centre - travel - kick);
     float inner = 1.0 - smoothstep(radius - 0.21, radius, dist);
     float outer = 1.0 - smoothstep(0.92, 1.11, length(q + 0.27 * centre));
-    float offAxis = smoothstep(0.26, 0.68, eccentricity);
+    // Polowa krycia na ostrym brzegu wypada przy radius - 0.105.
+    // Przeciwlegly gradient ma 60% glebokosci tego sierpa na srednicy.
+    // Bez kierunku i przy zamknietym tunelu nie dodajemy drugiej maski.
+    float separation = length(centre);
+    float hardDepth = max(0.0, 1.0 + separation - (radius - 0.105));
+    float softDepth = 0.60 * hardDepth * smoothstep(0.0,0.07,separation) * v.opening;
+    float2 opposite = centre * (softDepth / max(separation,1e-5));
+    float soft = smoothstep(1.0,1.0 + max(softDepth,1e-4),length(q+opposite));
+    outer = min(outer, 1.0 - soft);
+    float offAxis = max(smoothstep(0.26,0.68,eccentricity*min(1.0,gain)),
+                        smoothstep(0.90,1.60,separation));
     float closed = max(offAxis, smoothstep(0.44, 1.0, impact));
     v.passage = inner * outer * smoothstep(0.0, 0.19, v.opening) * (1.0 - closed);
-    v.focus = max(closed, smoothstep(0.12,0.53,eccentricity));
+    v.focus = pip_romeo_fx.w > 0.5 ? saturate(max(pip_romeo_fx.y,pip_romeo_fx.z))
+                                  : max(closed, smoothstep(0.12,0.53,eccentricity));
     v.scale = 1.0 + 0.28 * reach + 0.12 * (1.0 - v.opening);
     return v;
 }
@@ -78,18 +94,23 @@ float3 romeo_front(float2 uv, float2 coord, float2 a, float2 b, float det, float
     float3 col = s_prev_frame.SampleLevel(smp_base, saturate(sampleUV), 0).rgb;
     [branch] if (focus > 0.01)
     {
-        float2 spread = screen_res.zw * (1.0 + 4.0 * focus);
-        float3 soft = s_prev_frame.SampleLevel(smp_base,saturate(sampleUV+spread),0).rgb;
-        soft += s_prev_frame.SampleLevel(smp_base,saturate(sampleUV-spread),0).rgb;
-        soft += s_prev_frame.SampleLevel(smp_base,saturate(sampleUV+float2(-spread.x,spread.y)),0).rgb;
-        soft += s_prev_frame.SampleLevel(smp_base,saturate(sampleUV+float2(spread.x,-spread.y)),0).rgb;
-        col = lerp(col,soft*0.25,focus*0.75);
+        // Jedynie scena PiP. Siatka i otoczenie sa skladane pozniej.
+        float2 spread = screen_res.zw * (0.8 + 5.2 * focus);
+        float3 soft = 0.0;
+        [unroll] for (int j=0; j<8; ++j)
+        {
+            float angle = float(j) * 2.39996323;
+            float2 tap = float2(cos(angle),sin(angle)) * sqrt((float(j)+0.5)/8.0);
+            soft += s_prev_frame.SampleLevel(smp_base,saturate(sampleUV+spread*tap),0).rgb;
+        }
+        col = lerp(col,soft*0.125,saturate(focus*1.6));
     }
     [branch] if (band > 0.0 && band < 1.0)
     {
         float2 dispersion = radial * (0.012 * band * band);
-        col.r = s_prev_frame.SampleLevel(smp_base, saturate(sampleUV + dispersion), 0).r;
-        col.b = s_prev_frame.SampleLevel(smp_base, saturate(sampleUV - dispersion), 0).b;
+        float red = s_prev_frame.SampleLevel(smp_base, saturate(sampleUV + dispersion), 0).r;
+        float blue = s_prev_frame.SampleLevel(smp_base, saturate(sampleUV - dispersion), 0).b;
+        col.rb = lerp(float2(red,blue),col.rb,saturate(focus*1.6));
         float2 centre = uv - radial*r;
         float source = lerp(0.96,0.025,band);
         float3 mean = 0.0;
