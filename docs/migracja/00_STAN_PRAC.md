@@ -1,5 +1,12 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 20 grudnia 2026 · #395 wyłącznik sprężyn i próg rozmycia
+
+`g_pip_springs 0` wyłącza sprężyny obrotu myszy. `g_pip_move_threshold` domyślnie wymaga korekty o 0,5° w ciągu 100 ms. Zmiany dotyczą ADS PiP. [Polecenia i sprawdzenie na logu #394](24_SPREZYNY_I_PROG_RUCHU.md).
+
+[OGSR-18af9958-395.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50675254880/artifacts/17386651790) · [Actions #395](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50675254880) · `18af995815a2e337b96d6f554de715bc6165010b`. Dwie kompilacje x64, 114/114 testów oraz 3/3 shadery ze źródeł i paczki. Zmiany względem #394 obejmują tylko EXE. Pozostaje ocena obrazu w grze.
+
+
 ## 20 grudnia 2026 · #394 powrót po zatrzymaniu i ostrość
 
 Regulacja szybkości powrotu i odbicia obu osi spustu. Stały ruch podtrzymuje utratę ostrości. Strzały mają niezależną siłę i czas powrotu. [Polecenia, wyniki symulacji i testy](23_OSTROSC_I_ODBICIE_ADS.md).

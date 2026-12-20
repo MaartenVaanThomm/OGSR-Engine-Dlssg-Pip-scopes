@@ -418,3 +418,7 @@ Od #393 przy `g_pip_scope_axis 1` i `g_pip_trigger_pivot 1` domyślnie działa o
 ### 20 grudnia 2026 · Powrót i ostrość w ADS
 
 Od #394 `ogsr_engine/Include/romeo_pan.h:39` ustala prędkość i tłumienie po zatrzymaniu każdej osi myszy. `ogsr_engine/Include/romeo_ads.h:77` wykrywa ruch przed sumowaniem zdarzeń. `ogsr_engine/xrGame/ImmersionMotion.cpp:848` aktualizuje nieostrość w ruchu niezależnie od sprężyny hamowania. Strzał odnawia własny sygnał. `pip_romeo.h:80` łączy obie siły przed próbkowaniem sceny. [Regulacja i porównanie z #393](migracja/23_OSTROSC_I_ODBICIE_ADS.md).
+
+### 20 grudnia 2026 · Próg ruchu i wyłącznik sprężyn
+
+Od #395 `ogsr_engine/Include/romeo_ads.h:91` mierzy zmianę kierunku myszy dla rozmycia. `ogsr_engine/xrGame/ImmersionMotion.cpp:788` steruje sprężynami osobno. Przy ich wyłączeniu nadal aktualizować stan optyki i zerować poprzednie wychylenie. [Próba z logiem #394 i ustawienia](migracja/24_SPREZYNY_I_PROG_RUCHU.md).
