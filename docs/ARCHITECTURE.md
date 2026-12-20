@@ -422,3 +422,7 @@ Od #394 `ogsr_engine/Include/romeo_pan.h:39` ustala prędkość i tłumienie po 
 ### 20 grudnia 2026 · Próg ruchu i wyłącznik sprężyn
 
 Od #395 `ogsr_engine/Include/romeo_ads.h:91` mierzy zmianę kierunku myszy dla rozmycia. `ogsr_engine/xrGame/ImmersionMotion.cpp:788` steruje sprężynami osobno. Przy ich wyłączeniu nadal aktualizować stan optyki i zerować poprzednie wychylenie. [Próba z logiem #394 i ustawienia](migracja/24_SPREZYNY_I_PROG_RUCHU.md).
+
+### 20 grudnia 2026 · Współpraca przechyłu z obrotem na spuście
+
+Od #396 `ogsr_engine/xrGame/ImmersionMotion.cpp:674` pobiera punkty spustu i lufy niezależnie. `ogsr_engine/Include/romeo_pan.h:77` składa przechył z obrotem na spuście. W tym wariancie nie ma osobnego ruchu w głąb. Przechył zachowuje własne tłumienie i ma oddzielną regulację częstotliwości. [Ustawienia i weryfikacja](migracja/25_PRZECHYL_W_ADS.md).

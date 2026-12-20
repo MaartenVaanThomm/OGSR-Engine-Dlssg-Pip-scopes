@@ -1,5 +1,12 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 20 grudnia 2026 · #396 przechył wokół lufy i sztywność w ADS
+
+Przywrócono przechył z #392 przy zachowaniu obrotu w poziomie i pionie wokół spustu. Częstotliwości sprężyn zwiększono odpowiednio o 40% i 12%. Bez dodatkowego przesunięcia w głąb w tym wariancie. [Ustawienia i porównanie na logu #395](25_PRZECHYL_W_ADS.md).
+
+[OGSR-d67e9352-396.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50679410581/artifacts/17387868035) · [Actions #396](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50679410581) · `d67e9352cbbd11343bec538d52e2bf1034cfda39`. Dwie kompilacje x64, 118/118 testów oraz 3/3 shadery ze źródeł i paczki. Zmiany względem #395 obejmują tylko EXE. Pozostaje ocena reakcji w grze.
+
+
 ## 20 grudnia 2026 · #395 wyłącznik sprężyn i próg rozmycia
 
 `g_pip_springs 0` wyłącza sprężyny obrotu myszy. `g_pip_move_threshold` domyślnie wymaga korekty o 0,5° w ciągu 100 ms. Zmiany dotyczą ADS PiP. [Polecenia i sprawdzenie na logu #394](24_SPREZYNY_I_PROG_RUCHU.md).
