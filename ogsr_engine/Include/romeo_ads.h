@@ -173,6 +173,18 @@ struct Controller
             *this = Controller{};
     }
 
+    // Koncowe dosuniecie modelu nie jest odejsciem oka od osi. W trybie
+    // scope-axis nakladamy ten sam gest na punkt odniesienia, zanim do
+    // widocznej pozy dojda sprezyny myszy. Przy nawrocie pozostaje czesc
+    // gestu z poprzedniej klatki. Po osiagnieciu pozy nie ruszamy wzorca.
+    template <class Matrix>
+    void ApplyHudGesture(Matrix& visible, const Matrix& gesture, Matrix* rest, bool scopeAxis) const
+    {
+        visible.mulA_43(gesture);
+        if (scopeAxis && rest && active && elapsed < duration)
+            rest->mulA_43(gesture);
+    }
+
     bool ModelActive() const { return active && (aiming || elapsed < duration); }
 };
 } // namespace romeoads

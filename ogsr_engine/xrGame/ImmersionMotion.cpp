@@ -660,7 +660,7 @@ static void ComposePipPan(CHudItem* item, const romeohands::PanMotion& pan, floa
     local.mulB_43(turn);
 }
 
-void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, const Fmatrix& hudView, float hudRoll)
+void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, const Fmatrix& hudView, float hudRoll, Fmatrix* pipRest)
 {
     const int slot = SlotForItem(item);
     if (slot < 0)
@@ -815,7 +815,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
         gesture.mul_43(placed,invBasis);
         S.sway_world.set(gesture);
         S.sway_valid = true;
-        trans.mulA_43(gesture);
+        item->PipMotion().ApplyHudGesture(trans,gesture,pipRest,slot == 0 && freeHands && m_guide.scopeAxis);
 
         if (slot == 0 && freeHands)
         {

@@ -877,3 +877,66 @@ TEST(Romeo, ScopeAxisPupilTracksPanAfterMouseStops)
         CHECK_NEAR(coverage(),0.f,1e-5f);
     }
 }
+
+// Przekroj pionowy okularu SIG550. Translacja Y sama wystarczala do
+// odtworzenia mrugniecia #391 przy nieruchomej myszy.
+namespace
+{
+struct PupilTranslation
+{
+    float y{}, z{};
+    void mulA_43(const PupilTranslation& g) { y += g.y; z += g.z; }
+};
+}
+
+TEST(Romeo, EntryGestureDoesNotCloseOpenPupil)
+{
+    using namespace pipdlssg;
+    for (int rate : {30,60,120,144})
+    {
+        Controller c;
+        bool reproduced = false;
+        for (int step=0; step<rate; ++step)
+        {
+            c.Step(true,1.f/rate,.35f,1.f);
+            const auto& f = c.frame;
+            if (AdsPupilRoute(true,f.size,f.visible,c.coverage) <= 1.f)
+                continue;
+            const PupilTranslation gesture{f.pose.y,f.pose.z};
+            PupilTranslation visible{}, rest{};
+            c.ApplyHudGesture(visible,gesture,&rest,true);
+            CHECK_NEAR(visible.y,f.pose.y,1e-7f);
+            CHECK_NEAR(visible.z,f.pose.z,1e-7f);
+            const float radius = .013456f;
+            const auto pupil = ResolvePupilAxis((visible.y-rest.y)/radius,0.f,.08f,.15f,15.f,1.f);
+            const float axial = (visible.z-rest.z)/(.175f*.25f);
+            CHECK_NEAR(PupilVisibility(0.f,0.f,0.f,pupil.eye,axial,2.5f,0.f,pupil.farEnd,.08f,.30f),1.f,1e-6f);
+            CHECK_NEAR(pupil.eye,0.f,1e-6f);
+            CHECK_NEAR(axial,0.f,1e-6f);
+            // Kontrola ujemna: nieruchomy wzorzec z #391 przekraczal prog zamkniecia.
+            if (std::fabs(visible.y)/(radius*.08f)>2.5f)
+                reproduced = true;
+        }
+        CHECK(reproduced);
+    }
+}
+
+TEST(Romeo, EntryReferenceDoesNotCancelMouseOrAlterLegacyPose)
+{
+    Controller c;
+    for (int i=0; i<37; ++i)
+        c.Step(true,1.f/60.f,.35f,1.f);
+    for (bool enter : {true,false,true})
+    {
+        c.Step(enter,1.f/120.f,.35f,1.f);
+        const PupilTranslation gesture{c.frame.pose.y,c.frame.pose.z};
+        PupilTranslation shown{}, ref{}, legacy{}, fixed{};
+        c.ApplyHudGesture(shown,gesture,&ref,true);
+        c.ApplyHudGesture(legacy,gesture,&fixed,false);
+        CHECK_NEAR(shown.y,legacy.y,1e-7f);
+        CHECK_NEAR(fixed.y,0.f,1e-7f);
+        CHECK_NEAR(shown.y,ref.y,1e-7f);
+        shown.y += .001f;
+        CHECK_NEAR(shown.y-ref.y,.001f,1e-7f);
+    }
+}

@@ -118,7 +118,8 @@ public:
     // once per frame) and applies the sway to `trans`, so the model, particles, sounds, laser origin and
     // detector UI stay visually coherent. B1: the ballistic ray is kept clean separately -- setup_firedeps
     // recovers the pre-sway item transform as sway_world^-1 * swayed and stores it as vShotPoint/vShotFD.
-    void UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, const Fmatrix& hudView, float hudRoll);
+    // pipRest: pozycja odniesienia okularu obliczona w tej samej klatce przez HUD.
+    void UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans, const Fmatrix& hudView, float hudRoll, Fmatrix* pipRest = nullptr);
 
     // Marks the slot holding `item` sway-free for this frame (per-item opt-outs: allow_inertion /
     // zoom_inertion_allow, CPda / CMissile -- S8). Springs are kept, so re-allowing is snap-free.

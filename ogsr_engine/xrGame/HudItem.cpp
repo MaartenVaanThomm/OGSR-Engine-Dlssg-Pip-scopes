@@ -1306,7 +1306,8 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
         const bool allow_sway = HudInertionEnabled() && HudInertionAllowed() && !smart_cast<CPda*>(this) && !smart_cast<CMissile*>(this);
         if (allow_sway)
             // Non-const actor: CActor::active_cam() lacks a const overload (S6 camera-mode check)
-            CImmersionMotion::Get().UpdateWeapon(this, smart_cast<CActor*>(object().H_Parent()), trans, hudView, current_difference[1].z);
+            CImmersionMotion::Get().UpdateWeapon(this, smart_cast<CActor*>(object().H_Parent()), trans, hudView, current_difference[1].z,
+                g_pip_romeo_field && pip_aim_idx != hud_item_measures::m_hands_offset_type_normal ? &pip_ideal_trans : nullptr);
         else
             CImmersionMotion::Get().ClearWeapon(this);
     }
@@ -1314,7 +1315,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
     UpdateCollision(trans);
 
     // PiP exit pupil (SkeletonX.cpp pec_update_view): where the eye would be relative to the weapon if the weapon
-    // stood exactly in its aim pose. trans is now the visible pose (aim-in on its way, ImmersionMotion sway, aim-in
+    // stood in its aim pose (including the shared PiP raise gesture). trans is now the visible pose (aim-in on its way, ImmersionMotion sway, aim-in
     // approach error and kick, wall collision); G = trans * ideal^-1 carries the aim pose onto it, and the eye
     // (camera-relative origin) carried along, G * 0, measured against the visible glass gives the aim-pose eye
     // distance and offset. Only weapons write it; w = 0 before the weapon was ever aimed.
