@@ -1,5 +1,12 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 20 grudnia 2026 · #391 ruch obrazu pod siatką
+
+Porównanie trzech filmów ujawniło brak reakcji pola widzenia na obrót w #390 mimo aktywnych sprężyn. W #391 PSO i SUSAT w trybie źrenicy 2 korzystają z odchylenia oka i pochylenia lunety. Zachowano tor ruchu modelu. [Klatki porównawcze, diagnoza, testy i cofnięcie](20_RUCH_OBRAZU_W_ADS.md).
+
+[OGSR-d3522a7a-391.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50645392001/artifacts/17374910138) · [Actions #391](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50645392001) · `d3522a7a93cad67a6ec9ecbe6d5bddedee929cce`. Dwie kompilacje x64, 101/101 testów oraz 3/3 shadery ze źródeł i paczki. Zweryfikowany ZIP zmienia względem #390 EXE i trzy pliki shaderów. Pozostaje ocena obrazu i sterowania w grze.
+
+
 ## 20 grudnia 2026 · #390 reakcja na mysz w ADS PiP
 
 Domyślnie działa `g_pip_scope_axis 1`. Zmieniono tylko prowadzenie modelu przy obrocie. Zachowano zaakceptowane wyjście z ADS oraz optykę. [Porównanie sprężyn i test](19_OBROT_SCOPE_AXIS.md).

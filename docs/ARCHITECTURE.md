@@ -402,3 +402,7 @@ W `romeo_ads.h` wyjście ma jedną wagę dla wszystkich składowych pozy oraz os
 ### 20 grudnia 2026 · Reakcja na mysz w ADS PiP
 
 Od #390 `g_pip_scope_axis 1` ma pierwszeństwo przed wyborem prowadzenia z #389. Sprężyny PanMotion dostają prędkość z filtra kamery, a amplitudę uwzględniają przed krokiem sprężyny. Wartość Z zależy od poprzedniego kąta. Nie dodawać drugiej odpowiedzi na obrót w Guidance, Carry, Brake ani w nadgarstkach. Brake pozostaje źródłem sygnału ostrości. Zachować osobną animację chodu, położenie spoczynkowe, reakcję na zdarzenia i wyjście z ADS. [Zakres zgodności i test](migracja/19_OBROT_SCOPE_AXIS.md).
+
+### 20 grudnia 2026 · Ruch sceny pod siatką PSO i SUSAT
+
+Od #391 W w `pip_romeo_fx` określa aktywność i udział geometrii. 0 oznacza brak sterowania HUD, 1 pole ekranowe, a 2 pełną geometrię. Pośrednie wartości zapewniają ciągłość. Źródła to `ogsr_engine/xrGame/ImmersionMotion.cpp:1321` i `ogsr_engine/Include/pip_dlssg_math.h:448`. W trybie osi z aktywną pozycją odniesienia `ogsr_engine/Layers/xrRender/SkeletonX.cpp:1318` dopuszcza obliczenie PEC_P, PEC_E i PEC_F mimo aktywnego pola Romeo. Wyłączenie obliczeń w tym miejscu odtwarza błąd #390. W pełnym ADS położenie znaku jest związane ze szkłem. Przesunięcie PiP, osie cienia i stopień otwarcia muszą pochodzić z tej samej klatki. [Porównanie i procedura sprawdzenia](migracja/20_RUCH_OBRAZU_W_ADS.md).
