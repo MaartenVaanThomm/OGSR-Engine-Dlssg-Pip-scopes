@@ -6,11 +6,15 @@ namespace romeohands
 {
 // Tor obrotu z pelnego ADS scope-axis. Wejscie z tego samego filtra
 // kamery co w bazie, bez dodatkowego opozniania kamery i bez rozniczkowania.
+inline constexpr float DefaultTurnStiffness = 1.12f;
+inline constexpr float DefaultRollStiffness = 1.40f;
+
 struct PanSettings
 {
     float mass{1.f}, stiffness{1.2f}, damping{.85f}, scale{.75f};
     float amplitude{1.f};
     bool triggerPivot{};
+    float turnStiffness{DefaultTurnStiffness}, rollStiffness{DefaultRollStiffness};
     bool mouseX{}, mouseY{};
     float returnSpeed{1.35f}, rebound{.12f};
     float roll{1.f}, push{1.f}, pitchPush{1.f}, lead{1.f};
@@ -67,6 +71,19 @@ inline void AnchorPan(Matrix& rotation, const Point& pivot)
     rotation.c.set(pivot).sub(rotated);
 }
 
+// Os Z przechodzaca przez punkt lufy. Przechyl nakladamy w lokalnym
+// ukladzie modelu przed obrotem w poziomie i pionie, jak w #392.
+template <class Matrix, class Point>
+inline void ApplyBoreRoll(Matrix& turn, const Point& axis, float angle)
+{
+    if (angle == 0.f)
+        return;
+    Matrix bank;
+    bank.rotateZ(angle);
+    AnchorPan(bank,axis);
+    turn.mulB_43(bank);
+}
+
 struct PanMotion
 {
     bool enabled{true};
@@ -89,11 +106,19 @@ struct PanMotion
         if (!enabled)
             return;
         triggerPivot = p.triggerPivot;
+        // Poziom i pion wokol spustu, przechyl osobno wokol osi lufy.
+        // Zachowaj starsze ustawienia w wariancie bez punktu na spuscie.
+        const float turnK = triggerPivot ? p.turnStiffness : 1.f;
+        const float rollK = triggerPivot ? p.rollStiffness : 1.f;
         if (triggerPivot)
         {
-            // Takze przy zmianie trybu na pauzie nie zostawiaj poprzedniego przechylu.
-            bank = depth = PanSpring{};
-            roll = z = 0.f;
+            depth = PanSpring{};
+            z = 0.f;
+        }
+        if (rollK <= 0.f)
+        {
+            bank = PanSpring{};
+            roll = 0.f;
         }
         if (!(dt > 0.f))
             return;
@@ -108,13 +133,13 @@ struct PanMotion
         const float posDamp = (std::clamp)(p.damping*(.68f/.62f),.30f,1.35f);
         // Poprzedni kat napedza Z. Przechyl ma wlasna predkosc i wraca wolniej.
         const float targetZ = pipdlssg::AdsPushZ(yaw.x,pitch.x,p.push,p.pitchPush);
-        yaw.Aim(p.lead*limit(horizontal*.036f*amp,5.6f*rad*amp),16.5f*k,dt,p.mouseX,p);
-        pitch.Aim(p.lead*limit(vertical*.030f*amp,4.2f*rad*amp),16.5f*k,dt,p.mouseY,p);
+        const float turnOmega = 16.5f*k*turnK;
+        yaw.Aim(p.lead*limit(horizontal*.036f*amp,5.6f*rad*amp),turnOmega,dt,p.mouseX,p);
+        pitch.Aim(p.lead*limit(vertical*.030f*amp,4.2f*rad*amp),turnOmega,dt,p.mouseY,p);
+        if (rollK > 0.f)
+            bank.Step(-limit(horizontal*.088f*(amp*p.roll),11.5f*rad*(amp*p.roll)),10.8f*k*rollK,bankDamp,dt);
         if (!triggerPivot)
-        {
-            bank.Step(-limit(horizontal*.088f*(amp*p.roll),11.5f*rad*(amp*p.roll)),10.8f*k,bankDamp,dt);
             depth.Step(targetZ,15.f*k,posDamp,dt);
-        }
         heading = (std::clamp)(yaw.x*.60f*p.scale,-5.2f*rad,5.2f*rad);
         elevation = (std::clamp)(pitch.x*.60f*p.scale,-4.8f*rad,4.8f*rad);
         roll = (std::clamp)(bank.x*.88f*p.scale,-13.6f*rad,13.6f*rad);

@@ -63,6 +63,8 @@ float g_pip_shot_blur{.80f};
 float g_pip_shot_time{.22f};
 int g_pip_springs{1};
 float g_pip_move_threshold{.5f};
+float g_pip_turn_stiffness{romeohands::DefaultTurnStiffness};
+float g_pip_roll_stiffness{romeohands::DefaultRollStiffness};
 static std::atomic<u32> g_romeo_trace_frame{u32(-1)};
 bool TracePipFrame(u32 frame)
 {
@@ -674,7 +676,8 @@ static const char* ComposePipPan(CHudItem* item, const romeohands::PanMotion& pa
             if (const char* trigger = PipTriggerPoint(hi->m_model,frame,pivot))
                 source = trigger;
         }
-        else if (hi->m_model && hi->m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
+        // Takze przy osi spustu odczytaj punkt lufy dla niezaleznego przechylu.
+        if (hi->m_model && hi->m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
         {
             Fvector tip{}, bore{};
             hi->m_model->LL_GetTransform(hi->m_measures.m_fire_bone).transform_tiny(tip,hi->m_measures.m_fire_point_offset);
@@ -682,26 +685,20 @@ static const char* ComposePipPan(CHudItem* item, const romeohands::PanMotion& pa
             if (_valid(bore))
             {
                 axis.set(bore.x,bore.y,axis.z);
-                if (found && _valid(hand))
+                if (!pan.triggerPivot && found && _valid(hand))
                     pivot.lerp(hand,bore,ReadImmersionFloat(g_immersion_aim_pivot,.3f,0.f,1.f));
             }
         }
     }
 
-    Fmatrix turn, yaw, bank;
+    Fmatrix turn, yaw;
     turn.rotateX(pan.elevation*amount);
     yaw.rotateY(pan.heading*amount);
     turn.mulA_43(yaw);
     romeohands::AnchorPan(turn,pivot);
-    if (pan.triggerPivot)
-        axis.set(pivot);
-    else
-    {
+    if (!pan.triggerPivot)
         turn.c.z += pan.z*amount;
-        bank.rotateZ(pan.roll*amount);
-        romeohands::AnchorPan(bank,axis);
-        turn.mulB_43(bank);
-    }
+    romeohands::ApplyBoreRoll(turn,axis,pan.roll*amount);
     local.mulB_43(turn);
     return pan.triggerPivot ? source : "legacy";
 }
@@ -816,6 +813,8 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
                     PanSettings cfg{};
                     cfg.mass = ComputeMassFactor(item);
                     cfg.triggerPivot = scopeAxis && g_pip_trigger_pivot != 0;
+                    cfg.turnStiffness = ReadImmersionFloat(g_pip_turn_stiffness,DefaultTurnStiffness,.5f,2.5f);
+                    cfg.rollStiffness = ReadImmersionFloat(g_pip_roll_stiffness,DefaultRollStiffness,0.f,2.5f);
                     cfg.mouseX = input.horizontal;
                     cfg.mouseY = input.vertical;
                     const float speed = ReadImmersionFloat(g_pip_return_speed,1.35f,0.f,2.5f);

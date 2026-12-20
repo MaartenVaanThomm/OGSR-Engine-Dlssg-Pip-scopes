@@ -59,6 +59,8 @@ extern int g_pip_scope_axis;
 extern int g_pip_trigger_pivot;
 extern int g_pip_springs;
 extern float g_pip_move_threshold;
+extern float g_pip_turn_stiffness;
+extern float g_pip_roll_stiffness;
 extern float g_pip_return_speed;
 extern float g_pip_rebound;
 extern int g_pip_romeo_366;

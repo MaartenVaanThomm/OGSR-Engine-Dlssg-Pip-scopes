@@ -942,12 +942,14 @@ TEST(Romeo, EntryReferenceDoesNotCancelMouseOrAlterLegacyPose)
     }
 }
 
-TEST(Romeo, TriggerKeepsHeadingAndElevationOnly)
+TEST(Romeo, TriggerCanReproduce395WithoutRoll)
 {
     for (int rate : {30,60,120,144})
     {
         PanSettings base{}, trigger{};
         trigger.triggerPivot = true;
+        trigger.turnStiffness = 1.f;
+        trigger.rollStiffness = 0.f;
         PanMotion old{}, now{};
         bool horizontal = false, vertical = false, coast = false;
         for (int i=0; i<rate; ++i)
@@ -978,6 +980,7 @@ TEST(Romeo, TriggerToggleClearsBankAndDepth)
     CHECK(std::fabs(a.z)>1e-5f);
     const float heading = a.heading;
     p.triggerPivot = true;
+    p.rollStiffness = 0.f;
     a.Step(0.f,0.f,0.f,p);
     CHECK(a.triggerPivot);
     CHECK_NEAR(a.heading,heading,1e-7f);
@@ -1105,7 +1108,8 @@ TEST(Romeo, TriggerReturnOneSmallRebound)
                 first = (std::max)(first,-a.heading/start);
                 second = (std::max)(second,a.heading/start);
             }
-            CHECK_NEAR(a.roll,0.f,1e-7f);
+            // Odbicie dwoch osi spustu nie moze dokladac uderzenia do przechylu.
+            CHECK_NEAR(a.roll,old.roll,1e-7f);
             CHECK_NEAR(a.z,0.f,1e-7f);
         }
         CHECK(cross>0 && oldCross>cross);
@@ -1260,4 +1264,132 @@ TEST(Romeo, FocusGateIndependentOfSpringsWalkAndShot)
     c.Step(true,.016f,.35f,1.f);
     CHECK_NEAR(FocusSample(gate,.016f,0.f,0.f,5.f),0.f,1e-6f);
     CHECK_NEAR(c.shot.value,1.f,1e-6f);
+}
+
+TEST(Romeo, TriggerRollMatches392AtUnitStiffness)
+{
+    for (int rate : {30,60,120,144})
+    {
+        PanSettings base{}, p{};
+        p.triggerPivot = true;
+        p.rollStiffness = 1.f;
+        PanMotion old{}, now{};
+        for (int i=0; i<rate; ++i)
+        {
+            const float dx = i<rate/4 ? 1.7f : (i<rate/2 ? -2.1f : 0.f);
+            p.mouseX = dx!=0.f;
+            p.mouseY = i<rate/3;
+            old.Step(1.f/rate,dx,0.f,base);
+            now.Step(1.f/rate,dx,p.mouseY ? 1.f : 0.f,p);
+            CHECK_NEAR(now.roll,old.roll,1e-7f);
+            CHECK_NEAR(now.bank.v,old.bank.v,1e-7f);
+            CHECK_NEAR(now.z,0.f,1e-7f);
+            if (i==rate/6) CHECK(now.roll<0.f);
+            if (i==rate/2) CHECK(now.roll>0.f);
+        }
+    }
+}
+
+TEST(Romeo, FirmerTriggerAndBoreKeepSteadyAngles)
+{
+    PanSettings p{}, ref{};
+    p.triggerPivot = ref.triggerPivot = true;
+    p.mouseX = p.mouseY = ref.mouseX = ref.mouseY = true;
+    ref.turnStiffness = ref.rollStiffness = 1.f;
+    PanMotion a{}, b{};
+    for (int i=0; i<180; ++i)
+    {
+        a.Step(1.f/120.f,1.f,.7f,p);
+        b.Step(1.f/120.f,1.f,.7f,ref);
+        if (i==6)
+        {
+            CHECK(a.heading>b.heading && a.elevation>b.elevation);
+            CHECK(a.roll<b.roll && b.roll<0.f);
+            CHECK(std::fabs(a.roll/b.roll)>a.heading/b.heading);
+        }
+    }
+    CHECK_NEAR(a.heading,b.heading,1e-6f);
+    CHECK_NEAR(a.elevation,b.elevation,1e-6f);
+    CHECK_NEAR(a.roll,b.roll,1e-6f);
+    p.mouseX = p.mouseY = ref.mouseX = ref.mouseY = false;
+    for (int i=0; i<6; ++i)
+    {
+        a.Step(1.f/120.f,0.f,0.f,p);
+        b.Step(1.f/120.f,0.f,0.f,ref);
+    }
+    CHECK(std::fabs(a.roll)<std::fabs(b.roll));
+    CHECK(std::fabs(a.heading)<std::fabs(b.heading));
+    CHECK(std::fabs(a.elevation)<std::fabs(b.elevation));
+}
+
+TEST(Romeo, RollSwitchDoesNotDisturbTriggerTurn)
+{
+    PanMotion a{}, b{};
+    PanSettings p{}, ref{};
+    p.triggerPivot = ref.triggerPivot = true;
+    p.mouseX = ref.mouseX = true;
+    for (int i=0; i<60; ++i)
+    {
+        if (i==20) p.rollStiffness = 0.f;
+        if (i==40) p.rollStiffness = 1.4f;
+        a.Step(1.f/60.f,.9f,.4f,p);
+        b.Step(1.f/60.f,.9f,.4f,ref);
+        CHECK_NEAR(a.heading,b.heading,1e-7f);
+        CHECK_NEAR(a.elevation,b.elevation,1e-7f);
+        CHECK_NEAR(a.z,0.f,1e-7f);
+        if (i>=20 && i<40)
+        {
+            CHECK_NEAR(a.roll,0.f,1e-7f);
+            CHECK_NEAR(a.bank.v,0.f,1e-7f);
+        }
+        else CHECK(a.roll<0.f);
+    }
+    a.SetEnabled(false);
+    CHECK_NEAR(a.roll,0.f,1e-7f);
+    a.SetEnabled(true);
+    a.Step(.016f,0.f,1.f,p);
+    CHECK_NEAR(a.roll,0.f,1e-7f);
+    CHECK(a.elevation>0.f);
+}
+
+TEST(Romeo, LocalBoreRollFixesBarrelLineBeforeTurn)
+{
+    struct Point
+    {
+        float x{},y{},z{};
+        Point& set(const Point& p) { *this=p; return *this; }
+        void sub(const Point& p) { x-=p.x; y-=p.y; z-=p.z; }
+    };
+    struct Matrix
+    {
+        Point c{};
+        float cosine{1.f}, sine{};
+        void rotateZ(float angle) { cosine=std::cos(angle); sine=std::sin(angle); }
+        void transform_dir(Point& dst, const Point& p) const
+        {
+            dst = {cosine*p.x-sine*p.y,sine*p.x+cosine*p.y,p.z};
+        }
+        // Poczatkowa macierz to translacja. Zlozenie obraca lokalnie.
+        void mulB_43(const Matrix& b)
+        {
+            cosine=b.cosine; sine=b.sine;
+            c.x+=b.c.x; c.y+=b.c.y; c.z+=b.c.z;
+        }
+    };
+    const Point bore{-.045f,-.037f,.32f};
+    for (float angle : {-.16f,0.f,.16f})
+    {
+        Matrix m;
+        m.c={.03f,-.02f,0.f};
+        ApplyBoreRoll(m,bore,angle);
+        for (float z : {-.10f,.32f,.74f})
+        {
+            Point r;
+            m.transform_dir(r,Point{bore.x,bore.y,z});
+            CHECK_NEAR(r.x+m.c.x,bore.x+.03f,1e-6f);
+            CHECK_NEAR(r.y+m.c.y,bore.y-.02f,1e-6f);
+            CHECK_NEAR(r.z+m.c.z,z,1e-6f);
+        }
+        CHECK_NEAR(m.sine,std::sin(angle),1e-6f);
+    }
 }
