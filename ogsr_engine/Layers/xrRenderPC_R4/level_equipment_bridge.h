@@ -27,10 +27,15 @@
 // (level_skin_bridge::geometryForHands) and the real current palette
 // (level_skin_bridge::fillPalette). Both kinds use the item world matrix
 // unchanged, object 1, the attachment lifetime and the real model hash and
-// child id; the draw count is never a hardcoded number. Current data is
-// copied to previous until a separate level_skin::History resolves, so every
-// draw keeps previous bitwise identical to world and previousPalette bitwise
-// identical to palette with history false.
+// child id. In N8 native mode, a separate level_skin::History resolves the
+// previous world and palette of matching draws from consecutive valid main
+// views. This changes the history and previous-pose words in .equipment
+// receipts and their LEVELEQUIP digest by design. Legacy N7 and non-native
+// modes use the current pose as previous with history false every frame.
+// The paired HUD view-projections are shared with hands, whose producer
+// samples the same main views even when the hands stream is empty. Hands
+// draws with history false now emit zero velocity instead of a camera-
+// rotation term.
 //
 // Continuity, generation and validation are not owned here: the stream is a
 // level_skin::Stream whose generation is the same view's hands generation,
@@ -44,6 +49,8 @@
 // instead of publishing a view without its equipment.
 //
 // Author: GLM 5.3 Flash (Z.ai, T3 Code)
+
+#include "../../Include/level_equipment.h"
 
 #include <cmath>
 #include <cstddef>
@@ -131,6 +138,7 @@ struct State
     uint32_t selected = 0; // draws built from them
     uint32_t lifetime = 0; // the one common attachment lifetime of this view
     level_skin::Stream stream;
+    level_skin::History history;
     std::vector<level_model_surface::Binding> bindings;
     std::unordered_map<RigidMeshKey, RigidMeshEntry, RigidMeshKeyHash> meshes;
 };
@@ -169,6 +177,7 @@ inline void fail(const char* token)
     s.lifetime = 0;
     // A poisoned producer never keeps a cached mesh with its retained
     // replica pins: stale identity blocks are never silently recovered.
+    s.history.clear();
     s.meshes.clear();
     Msg("LEVELEQUIP error %s", token ? token : "unknown");
 }
@@ -215,8 +224,8 @@ inline bool collecting()
 }
 
 // Level replacement: the stream shares the hands/skin generation and this
-// producer owns no generation of its own, so only the open view state and the
-// rigid mesh cache are dropped at the boundary. No visual pointer is ever
+// producer owns no generation of its own. Drop the open view, history and
+// rigid mesh cache at the boundary. No visual pointer is ever
 // retained past a cache entry's retained handles.
 inline void onLevelLoad()
 {
@@ -229,6 +238,7 @@ inline void onLevelLoad()
         return;
     }
     clearView(s);
+    s.history.clear();
     s.meshes.clear();
 }
 
@@ -236,6 +246,7 @@ inline void onLevelUnload()
 {
     State& s = state();
     clearView(s);
+    s.history.clear();
     s.meshes.clear();
 }
 
@@ -249,13 +260,12 @@ inline void resetView()
     s.bindings.clear();
 }
 
-// Fail/unload/poison reset: drops the scratch and every cached mesh with its
-// retained replica pins, so a failed or replaced level never leaves stale
-// state behind.
+// Fail/unload/poison reset: drop scratch, history and the rigid mesh cache.
 inline void clearCaches()
 {
     State& s = state();
     resetView();
+    s.history.clear();
     s.meshes.clear();
 }
 
@@ -286,17 +296,18 @@ inline bool beginMain(uint32_t dev)
 // Close the current view without publishing anything: drops the request too,
 // so the next view starts clean. A producer failure keeps the request
 // instead, see fail().
-inline void cancel()
+inline void cancel(bool pip = false)
 {
-    clearView(state());
+    if (level_equipment::historyAction(pip, true) != level_equipment::HistoryAction::Cancel)
+        return;
+    State& s = state();
+    clearView(s);
+    s.history.clear();
 }
 
 // Close the current view and install its stream and bindings in the view
-// that is about to be dispatched. No history is resolved here: until a
-// separate level_skin::History exists, every draw keeps previous bitwise
-// identical to world and previousPalette bitwise identical to palette with
-// history false, exactly as the producer built it.
-inline bool prepare(level_view::View& view, uint32_t dev, bool pip)
+// that is about to be dispatched. Resolve continuity before publishing.
+inline bool prepare(level_view::View& view, uint32_t dev, bool pip, bool cut)
 {
     State& s = state();
     s.open = false;
@@ -342,7 +353,7 @@ inline bool prepare(level_view::View& view, uint32_t dev, bool pip)
     // starts clean.
     if (!view.wallmarks.active)
     {
-        clearView(s);
+        cancel();
         return true;
     }
 
@@ -354,9 +365,16 @@ inline bool prepare(level_view::View& view, uint32_t dev, bool pip)
         fail("equipment_validate_failed");
         return false;
     }
-    if (s.bindings.size() != stream.draws.size())
+    if (cut)
+        s.history.clear();
+    if (!s.history.resolve(stream, false, dev))
     {
-        fail("equipment_bindings_size_mismatch");
+        fail("equipment_history_rejected");
+        return false;
+    }
+    if (!level_skin::validate(stream))
+    {
+        fail("equipment_history_validate_failed");
         return false;
     }
 

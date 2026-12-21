@@ -110,7 +110,8 @@ void levelLiveConsiderProgressive(const _NormalItem& item)
 // level catalog in the bridge. Instance payloads copy the first 16
 // FloraVertData floats of each entry in batch order, the same source
 // DoRenderInstanced memcpys, so the recorded data stays stable.
-void levelLiveConsiderTree(u32 context, const _TreeItem& tree, const bool skip_tree_branches)
+void levelLiveConsiderTree(u32 context, const _TreeItem& tree, const bool skip_tree_branches,
+    const level_pip_wind::Binding& treeWind)
 {
     if (!level_live_bridge::collecting())
         return;
@@ -149,7 +150,7 @@ void levelLiveConsiderTree(u32 context, const _TreeItem& tree, const bool skip_t
         std::memcpy(payload.data, instance->data, sizeof(payload.data));
         candidate.instances.push_back(payload);
     }
-    level_live_bridge::considerTree(std::move(candidate));
+    level_live_bridge::considerTree(std::move(candidate), treeWind);
 }
 
 // N7 M1 deferred static material of one pass-0 static group: the L_material
@@ -611,19 +612,32 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                             levelLiveConsiderItem(item, iPass);
                     }
 
+                    if (nativeLiveStatic && level_live_bridge::staticMaterialActive() &&
+                        staticMaterialFirst < level_live_bridge::state().draws.size() &&
+                        level_live_bridge::staticArefRequested(RImplementation.IsRenderingPipScope(), true))
+                    {
+                        level_live_bridge::considerStaticAref(staticMaterialFirst, it->first);
+                    }
+
                     // Foliage: the actual tree batches of this shader join
                     // the view right after its normal items, in the same
                     // container order the instanced loop below renders,
                     // before the native-live clear drops the batch.
-                    if (level_live_bridge::foliageActive())
+                    if (level_live_bridge::foliageActive() && !items.trees->empty())
                     {
+                        const auto treeWind = level_live_bridge::treeWindRequested(
+                                RImplementation.IsRenderingPipScope(),
+                                level_live_bridge::staticMaterialActive(), true)
+                            ? level_live_bridge::captureTreeWind(it->first)
+                            : level_pip_wind::Binding{};
                         for (const auto& tree : *items.trees)
                         {
                             if (!level_live_bridge::collecting())
                                 break;
-                            levelLiveConsiderTree(context_id, tree.second, skip_tree_branches);
+                            levelLiveConsiderTree(context_id, tree.second, skip_tree_branches, treeWind);
                         }
                     }
+
 
                     // N7 M1 deferred: one L_material word per draw this group
                     // just accepted, only when the accepted range is nonempty

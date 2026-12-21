@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../xrRender/ColorMapManager.h"
+#include "../../Include/level_post_pp.h"
 
 class light;
 
@@ -250,8 +251,11 @@ public:
     void u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, ID3DDepthStencilView* zb);
     void u_setrt(CBackend& cmd_list, u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTargetView* _2, ID3DRenderTargetView* _3, ID3DDepthStencilView* zb);
 
-    void u_calc_tc_noise(CBackend& cmd_list, Fvector2& p0, Fvector2& p1);
-    void u_calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1);
+    level_post_pp::UvRect advancePostPpNoise(u32 textureWidth, u32 textureHeight);
+    level_post_pp::Settings postPpSettings(u32 sceneWidth, u32 sceneHeight);
+    std::shared_ptr<const level_post_pp::NoiseImage> postPpNoise_;
+    bool postPpNoiseLoaded_ = false;
+
 
     bool u_need_CM() const;
 
@@ -290,6 +294,7 @@ public:
     void phase_luminance(CBackend& cmd_list);
     void phase_combine(CBackend& cmd_list);
     void phase_pp(CBackend& cmd_list);
+    level_post_pp::Settings capturePostPp();
     void phase_combine_volumetric(CBackend& cmd_list);
 
     void phase_rain_drops(CBackend& cmd_list);

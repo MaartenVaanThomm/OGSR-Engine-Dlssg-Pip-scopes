@@ -124,15 +124,43 @@
 // the view-relative shadow/lmap receivers) and validated by the standalone
 // level_local.h, so again every earlier mode keeps its exact previous bytes.
 // Local receiver stream by Muse Spark 1.3 (Meta, T3 Code).
+// N8 M1 1A adds the per-view frame record: level_frame::Record frameRecord{}
+// appended at the very end of View after local, filled by the producer with
+// the presented frame's identity, generation, jitter phase, history slot and
+// exposure (level_frame.h), so every earlier mode keeps its exact previous
+// bytes. Frame record by Muse Wonder (muse-wonder-1.0, T3 Code).
+// N8 M1 1C adds the per-view motion record: level_motion::ViewMotion motion{}
+// appended at the very end of View after frameRecord, carrying current and
+// previous view-projection (and, via level_motion.h, per-object current and
+// previous transforms plus the NDC velocity rule), so every earlier mode
+// keeps its exact previous bytes. Motion record by Muse Wonder
+// (muse-wonder-1.0, T3 Code).
+// Rest-of-M1 adds the per-view lens and PiP sampling packets:
+// level_lens::Packet lens{} and level_pip::Sampling pipSampling{}
+// appended at the very end of View after motion, filled by the producer
+// only on PiP views (projected lens discs / scissor rect), so every
+// earlier mode keeps its exact previous bytes. Packets by Muse Wonder
+// (muse-wonder-1.0, T3 Code).
 
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "level_catalog.h"
 #include "level_emissive.h"
+#include "level_exposure.h"
+#include "level_frame.h"
+#include "level_lens.h"
+#include "level_motion.h"
+#include "level_pip.h"
+#include "level_pip_wind.h"
+#include "level_post_bloom.h"
+#include "level_post_dof.h"
+#include "level_post_shafts.h"
+#include "level_post_pp.h"
 #include "level_forward.h"
 #include "level_gloss.h"
 #include "level_lighting.h"
@@ -141,6 +169,7 @@
 #include "level_model_surface.h"
 #include "level_particles.h"
 #include "level_receiver.h"
+#include "level_reticle.h"
 #include "level_rigid.h"
 #include "level_shadow.h"
 #include "level_skin.h"
@@ -156,7 +185,7 @@ struct Draw { uint32_t ordinal, visual, material, vb, ib, stride, baseVertex, ve
 // padding; lod is -1 for a ST tree or the selected PM slide-window index;
 // ordinal is the dense per-view draw ordinal of the tree draw (view.draws).
 struct TreeInstance { float data[16]; };
-struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> instances; };
+struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> instances; level_pip_wind::Binding wind{}; };
 // N4 M4 atmosphere: the live environment sample of one lit view. direction is
 // the incoming actual sun_dir, copied as is; nothing is clamped or rescaled.
 // The pads are explicit, always zero from the producer, and excluded from the
@@ -164,7 +193,55 @@ struct TreeBatch { uint32_t ordinal; int32_t lod; std::vector<TreeInstance> inst
 // fog[3] fogFar sun[3] direction[3] ambient[3].
 struct Atmosphere { float sky[3]{}; float fogNear=0; float fog[3]{}; float fogFar=0; float sun[3]{}; float padSun=0; float direction[3]{}; float padDirection=0; float ambient[3]{}; float padAmbient=0; };
 static_assert(sizeof(Atmosphere) == 80, "level_view::Atmosphere must be 80 bytes");
-struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; std::vector<float> staticMaterial{}; std::vector<level_gloss::Binding> staticGloss{}; level_weather::Stream weather{}; level_lighting::Direct direct{}; level_model_surface::Stream modelSurface{}; level_shadow::Stream shadows{}; level_receiver::Stream receiver{}; level_wallmark::Stream wallmarks{}; level_skin::Stream equipment{}; std::vector<level_model_surface::Binding> equipmentBindings{}; level_particles::Stream particles{}; level_forward::Stream forward{}; level_emissive::Stream emissive{}; level_transparent::Stream transparent{}; level_meadow::Stream meadow{}; level_local::Stream local{}; };
+// Only populated on an enabled native deferred main view. Nonempty slots
+// point to canonical PS names from the static gloss inventory.
+struct StaticAref {
+    float threshold = 0.f;
+    std::vector<std::string_view> pixelShaders;
+};
+
+// Live R4 inputs for a graded native deferred MAIN view, sampled independently of SSFX bloom.
+struct MainParity {
+    bool heightFog = false;
+    level_post_bloom::ColorGrade grade{};
+};
+
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; std::vector<float> staticMaterial{}; std::vector<level_gloss::Binding> staticGloss{}; level_weather::Stream weather{}; level_lighting::Direct direct{}; level_model_surface::Stream modelSurface{}; level_shadow::Stream shadows{}; level_receiver::Stream receiver{}; level_wallmark::Stream wallmarks{}; level_skin::Stream equipment{}; std::vector<level_model_surface::Binding> equipmentBindings{}; level_particles::Stream particles{}; level_forward::Stream forward{}; level_emissive::Stream emissive{}; level_transparent::Stream transparent{}; level_meadow::Stream meadow{}; level_local::Stream local{}; level_frame::Record frameRecord{}; level_motion::ViewMotion motion{}; level_lens::Packet lens{}; level_pip::Sampling pipSampling{}; float prevHandsProjection[16]{}; level_reticle::Stream reticle{}; level_post_bloom::Settings postBloom{}; level_post_dof::Inputs postDof{}; bool pipWind = false; level_post_bloom::CombineGates postBloomGates{}; std::optional<float> pipTreeAlphaRef{}; std::optional<level_post_bloom::ImageCorrections> imageCorrections{}; std::optional<level_post_pp::Settings> postPp{}; level_post_shafts::Inputs postShafts{}; bool mainWind = false; std::optional<float> mainTreeAlphaRef{}; level_exposure::LiveInputs exposureInputs{}; std::optional<StaticAref> staticAref{}; std::optional<MainParity> mainParity{}; };
+
+inline bool treeWindEnabled(const View& view) noexcept
+{
+    return view.pip ? view.pipWind : view.mainWind;
+}
+
+inline constexpr bool mainTreeWindEnabled(bool requested, bool producerConfigured, bool playbackAvailable) noexcept
+{
+    return requested && producerConfigured && playbackAvailable;
+}
+
+inline const std::optional<float>& treeAlphaRef(const View& view) noexcept
+{
+    return view.pip ? view.pipTreeAlphaRef : view.mainTreeAlphaRef;
+}
+
+// Outside the live default route an exact one retains the diagnostic opt-in.
+inline constexpr bool mainParityRequested(wchar_t overrideValue, bool liveDefault) noexcept
+{
+    return overrideValue != L'0' && (liveDefault || overrideValue == L'1');
+}
+
+// MAIN parity defaults on for eligible graded runs; only exact zero disables it.
+inline constexpr bool mainTreeParityEnabled(bool eligible, bool gradePresent,
+    wchar_t overrideValue) noexcept
+{
+    return eligible && gradePresent && overrideValue != L'0';
+}
+
+// Exact environment overrides support independent wind and cutoff A/B runs.
+inline constexpr bool pipTreeParityEnabled(bool eligible, bool gradePresent,
+    wchar_t overrideValue) noexcept
+{
+    return eligible && overrideValue != L'0' && (gradePresent || overrideValue == L'1');
+}
 
 // Exact case-sensitive PS resource names whose original shaders override the
 // L_material word apply_lmaterial derives from the sbase texture:

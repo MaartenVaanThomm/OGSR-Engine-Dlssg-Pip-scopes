@@ -61,6 +61,7 @@
 #endif
 
 #include <windows.h>
+#include <shellapi.h>
 #include <d3d12.h>
 #include <wrl/client.h>
 
@@ -68,6 +69,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <cwchar>
 #include <string>
 #include <utility>
 #include <vector>
@@ -76,6 +78,30 @@
 
 namespace r5::native
 {
+
+// N8 M1 FP16 fix: the live colour target format for this process,
+// chosen by the exact -level_grade_present token (FP16) or the
+// historical RGBA8. PSO RTV formats that write the colour target
+// must use this so they can never disagree with the target the
+// backend created.
+inline DXGI_FORMAT liveColorFormat()
+{
+    static const bool grade = [] {
+        int argc = 0;
+        LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        if (!argv)
+            return false;
+        bool found = false;
+        for (int i = 1; i < argc; ++i)
+            if (std::wcscmp(argv[i], L"-level_grade_present") == 0)
+                found = true;
+        LocalFree(argv);
+        return found;
+    }();
+    return grade ? DXGI_FORMAT_R16G16B16A16_FLOAT
+                 : DXGI_FORMAT_R8G8B8A8_UNORM;
+}
+
 class PipelineCache
 {
 public:

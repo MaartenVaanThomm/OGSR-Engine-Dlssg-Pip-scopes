@@ -33,6 +33,7 @@ extern ENGINE_API bool g_r5_native;
 static bool usingR5() { return g_current_renderer == 5; }
 static bool usingNative() { return g_r5_native; }
 static unsigned long long nativePresents = 0;
+static bool liveOutputFormatLogged = false;
 
 static bool levelLiveNoImportRequested()
 {
@@ -51,6 +52,38 @@ static bool levelLiveNoImportRequested()
     }
     LocalFree(argv);
     return false;
+}
+
+static DXGI_FORMAT swapChainFormat()
+{
+    if (!usingR5() || !usingNative() || !r5::levelPathCounters().disabled ||
+        r5::legacyN7Mode())
+    {
+        return DXGI_FORMAT_R8G8B8A8_UNORM;
+    }
+
+    wchar_t value[2]{};
+    if (GetEnvironmentVariableW(L"OGSR_N8_BGRA", value, _countof(value)) != 1 ||
+        value[0] != L'1')
+    {
+        return DXGI_FORMAT_R8G8B8A8_UNORM;
+    }
+
+    int argc = 0;
+    LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv)
+        return DXGI_FORMAT_R8G8B8A8_UNORM;
+    bool grade = false;
+    bool yard = false;
+    for (int i = 1; i < argc; ++i)
+    {
+        grade |= std::wcscmp(argv[i], L"-level_grade_present") == 0;
+        yard |= _wcsicmp(argv[i], L"-r5_yard") == 0 ||
+            _wcsicmp(argv[i], L"-r5_yard_test") == 0 ||
+            _wcsicmp(argv[i], L"-r5_yard_bench") == 0;
+    }
+    LocalFree(argv);
+    return grade && !yard ? DXGI_FORMAT_B8G8R8A8_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
 }
 
 void fill_vid_mode_list(CHW* _hw);
@@ -153,7 +186,7 @@ void CHW::CreateSwapChain2(HWND hw)
 
     SelectResolution(desc.Width, desc.Height);
 
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.Format = swapChainFormat();
     desc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
 
     desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD; // DXGI_SWAP_EFFECT_FLIP_DISCARD or DXGI_SWAP_EFFECT_DISCARD
@@ -195,6 +228,7 @@ void CHW::CreateSwapChain2(HWND hw)
 
     R_CHK(swapchain->GetDesc(&m_ChainDesc));
     R_CHK(swapchain->QueryInterface(IID_PPV_ARGS(&m_pSwapChain)));
+    liveOutputFormatLogged = false;
 
     _RELEASE(swapchain);
 
@@ -862,6 +896,15 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
         r5::LevelLivePresent live{};
         if (r5::takeLivePresent(live))
         {
+            if (!liveOutputFormatLogged)
+            {
+                const DXGI_FORMAT format = r5::lastLiveOutputFormat();
+                Msg("LEVELSDR present=%u format=%s dxgi=%u readback=RGBA8",
+                    live.deviceFrame,
+                    format == DXGI_FORMAT_B8G8R8A8_UNORM ? "B8G8R8A8_UNORM" : "R8G8B8A8_UNORM",
+                    static_cast<unsigned>(format));
+                liveOutputFormatLogged = true;
+            }
             if (live.hasPip)
             {
                 Msg("LEVELIVE present %u %u %u %016llx %u %016llx import=0",
@@ -874,6 +917,13 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
                 Msg("LEVELIVE present %u %u %u %016llx 0 - import=0",
                     live.deviceFrame, live.playFrame, live.mainDraws,
                     static_cast<unsigned long long>(live.mainDigest));
+            }
+            if (live.exposureValid)
+            {
+                Msg("LEVELGRADE present=%u frame=%u gen=%u measured=%.6g adapted=%.6g scale=%.6g",
+                    live.deviceFrame, live.exposureFrame, live.exposureGeneration,
+                    live.exposureMeasured, live.exposureAdapted,
+                    live.exposureScale);
             }
         }
         if (++nativePresents == 1)
@@ -910,6 +960,7 @@ void CHW::ResizeSwapChainBuffers(u32 width, u32 height)
         r5::logLevelLife("resize");
         Msg("R5RESIZE %u %u", width, height);
     }
+    // Keep the swap chain's selected SDR format across resize.
     R_CHK(m_pSwapChain->ResizeBuffers(
         m_ChainDesc.BufferCount,
         width,
@@ -919,6 +970,7 @@ void CHW::ResizeSwapChainBuffers(u32 width, u32 height)
 
     m_ChainDesc.BufferDesc.Width = width;
     m_ChainDesc.BufferDesc.Height = height;
+    liveOutputFormatLogged = false;
 }
 
 //

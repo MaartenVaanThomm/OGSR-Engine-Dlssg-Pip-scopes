@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "r4_attachment_dump.h"
 
 #pragma pack(push, 4)
 struct v_build
@@ -104,10 +105,33 @@ void CRenderTarget::phase_ssfx_bloom(CBackend& cmd_list)
     const bool mask_control = ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK) && ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK_CONTROL);
     const bool visor_control = ps_r2_ls_flags_ext.test(R2FLAGEXT_VISOR_REFL) && ps_r2_ls_flags_ext.test(R2FLAGEXT_VISOR_REFL_CONTROL);
 
+    const bool dumpBloom = !RImplementation.IsRenderingPipScope() && r4dump::selected() && []() {
+        static const bool enabled = []() {
+            int argc = 0;
+            auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+            bool found = false;
+            if (argv)
+            {
+                for (int i = 1; i < argc; ++i)
+                    if (!std::wcscmp(argv[i], L"-r4_bloom_bounds")) { found = true; break; }
+                LocalFree(argv);
+            }
+            return found;
+        }();
+        return enabled;
+    }();
+    if (dumpBloom)
+    {
+        r4dump::rt(cmd_list.context_id, "bloom_build", "blur2", rt_blur_2, false);
+        r4dump::rt(cmd_list.context_id, "bloom_build", "emissive", rt_ssfx_bloom_emissive, false);
+    }
+
     // BLOOM BUILD ////////////////////////////////////////////////////
     // Half resolution is the max size for everything
     set_viewport_size(cmd_list, w / 2.0f, h / 2.0f);
     RenderScreenTriangle(cmd_list, rt_ssfx_bloom1, s_ssfx_bloom->E[0]);
+    if (dumpBloom)
+        r4dump::rt(cmd_list.context_id, "bloom_build", "output", rt_ssfx_bloom1, false);
 
     // BLOOM LENS /////////////////////////////////////////////////////
     if (mask_control)

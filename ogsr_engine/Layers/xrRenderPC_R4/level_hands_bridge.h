@@ -98,6 +98,10 @@ struct State
     uint32_t offered = 0;  // registered hand leaves offered in this view
     uint32_t selected = 0; // draws built from them
     float projection[16]{}; // Device.mFullTransform_hud of this view, bit for bit
+    // Rest-of-M1: previous view's HUD projection for per-object
+    // velocity (the hands stream had no previous projection anywhere).
+    float prevProjection[16]{};
+    bool hasPrevProjection = false;
     level_skin::Stream stream;
     level_skin::History history; // separate from the world skin history
 };
@@ -412,6 +416,16 @@ inline bool prepare(level_view::View& view, uint32_t dev, bool pip)
 
     view.hands = std::move(stream);
     std::memcpy(view.handsProjection, s.projection, sizeof(view.handsProjection));
+    // Rest-of-M1: previous HUD projection for velocity; the first
+    // hands view reuses the current one (the no-history rule).
+    if (s.hasPrevProjection)
+        std::memcpy(view.prevHandsProjection, s.prevProjection,
+            sizeof(view.prevHandsProjection));
+    else
+        std::memcpy(view.prevHandsProjection, s.projection,
+            sizeof(view.prevHandsProjection));
+    std::memcpy(s.prevProjection, s.projection, sizeof(s.prevProjection));
+    s.hasPrevProjection = true;
     s.viewRequested = false;
     return true;
 }

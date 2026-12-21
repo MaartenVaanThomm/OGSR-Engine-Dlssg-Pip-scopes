@@ -808,3 +808,95 @@ TEST(LevelEquipment, ConstantValues)
     volatile uint32_t expected = 0xf0000000u;
     CHECK_EQ(level_equipment::kIdBase, expected);
 }
+
+
+// Equipment continuity tests by GPT-6.2 Sol (Codex, medium).
+TEST(LevelEquipment, HistoryPolicyKeepsOnlyValidNativeMainViews)
+{
+    using level_equipment::historyAction;
+    using Action = level_equipment::HistoryAction;
+
+    CHECK(historyAction(false, false, true, false, true) == Action::Resolve);
+    CHECK(historyAction(false, false, true, true, true) == Action::Restart);
+    CHECK(historyAction(false, false, false, false, true) == Action::Restart);
+    CHECK(historyAction(false, false, true, false, false) == Action::Restart);
+    CHECK(historyAction(false, true) == Action::Cancel);
+    CHECK(historyAction(true, false, true, false, true) == Action::Skip);
+    CHECK(historyAction(true, false, true, false, false) == Action::Skip);
+    CHECK(historyAction(true, true) == Action::Skip);
+}
+
+TEST(LevelEquipment, HistoryMatchesByDrawKeyAndKeepsCurrentReceipt)
+{
+    const auto mesh = MakeEquipmentMesh();
+    auto view = MakeBaseView(5u);
+    view.equipment = Stream{true, 5u, {MakeEquipmentDraw(7u, mesh, 1u, 1.f),
+                                       MakeEquipmentDraw(7u, mesh, 1u, 2.f)}};
+    view.equipment.draws[1].child = 1u;
+    view.equipmentBindings = {MakeHudBinding(3), MakeHudBinding(3)};
+    level_skin::History history;
+    CHECK(history.resolve(view.equipment, false, 10u));
+    CHECK(!view.equipment.draws[0].history);
+    CHECK(!view.equipment.draws[1].history);
+
+    // Reordering the HUD leaves must not pair poses by encounter index.
+    view.equipment.draws = {MakeEquipmentDraw(7u, mesh, 1u, 4.f),
+                            MakeEquipmentDraw(7u, mesh, 1u, 3.f)};
+    view.equipment.draws[0].child = 1u;
+    const auto digest = level_skin::digest(view.equipment);
+    const auto keyDigest = level_skin::keyDigest(view.equipment);
+    CHECK(history.resolve(view.equipment, false, 11u));
+    CHECK_VALID(view);
+    CHECK(level_skin::digest(view.equipment) != digest);
+    CHECK_EQ(level_skin::keyDigest(view.equipment), keyDigest);
+    CHECK(view.equipment.draws[0].history && view.equipment.draws[1].history);
+    CHECK_EQ(view.equipment.draws[0].previous[12], 2.f);
+    CHECK_EQ(view.equipment.draws[0].previousPalette[0].rows[3], 2.f);
+    CHECK_EQ(view.equipment.draws[1].previous[12], 1.f);
+    CHECK_EQ(view.equipment.draws[1].previousPalette[0].rows[3], 1.f);
+}
+
+TEST(LevelEquipment, HistoryResetsAfterSwitchAndMissingDraw)
+{
+    const auto mesh = MakeEquipmentMesh();
+    level_skin::History history;
+    Stream first{true, 5u, {MakeEquipmentDraw(7u, mesh, 1u, 1.f)}};
+    CHECK(history.resolve(first, false, 10u));
+
+    // Reattaching the same model with a different lifetime is a new weapon.
+    Stream switched{true, 5u, {MakeEquipmentDraw(8u, mesh, 1u, 2.f)}};
+    CHECK(history.resolve(switched, false, 11u));
+    CHECK(!switched.draws[0].history);
+    Stream consecutive{true, 5u, {MakeEquipmentDraw(8u, mesh, 1u, 3.f)}};
+    CHECK(history.resolve(consecutive, false, 12u));
+    CHECK(consecutive.draws[0].history);
+
+    Stream missing{true, 5u, {}};
+    CHECK(history.resolve(missing, false, 13u));
+    Stream returned{true, 5u, {MakeEquipmentDraw(8u, mesh, 1u, 4.f)}};
+    CHECK(history.resolve(returned, false, 14u));
+    CHECK(!returned.draws[0].history);
+    CHECK_EQ(returned.draws[0].previous[12], 4.f);
+    CHECK_EQ(returned.draws[0].previousPalette[0].rows[3], 4.f);
+}
+
+TEST(LevelEquipment, HistoryResetsAfterGapGenerationChangeAndClear)
+{
+    const auto mesh = MakeEquipmentMesh();
+    level_skin::History history;
+    Stream first{true, 5u, {MakeEquipmentDraw(7u, mesh, 1u, 1.f)}};
+    CHECK(history.resolve(first, false, 10u));
+    Stream gap{true, 5u, {MakeEquipmentDraw(7u, mesh, 1u, 2.f)}};
+    CHECK(history.resolve(gap, false, 12u));
+    CHECK(!gap.draws[0].history);
+
+    Stream generation{true, 6u, {MakeEquipmentDraw(7u, mesh, 1u, 3.f)}};
+    CHECK(history.resolve(generation, false, 13u));
+    CHECK(!generation.draws[0].history);
+    history.clear();
+    Stream cut{true, 6u, {MakeEquipmentDraw(7u, mesh, 1u, 4.f)}};
+    CHECK(history.resolve(cut, false, 14u));
+    CHECK(!cut.draws[0].history);
+    CHECK_EQ(cut.draws[0].previous[12], 4.f);
+    CHECK_EQ(cut.draws[0].previousPalette[0].rows[3], 4.f);
+}

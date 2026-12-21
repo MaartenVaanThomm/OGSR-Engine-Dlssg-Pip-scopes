@@ -120,9 +120,11 @@
 
 #include "../../Include/level_equipment.h"
 #include "../../Include/level_gbuffer_shader.h"
+#include "../../Include/level_object_velocity_shader.h"
 #include "../../Include/level_skin.h"
 #include "../../Include/level_skin_shader.h"
 #include "r5_native_arena.h"
+#include "r5_native_pipeline.h"
 #include "r5_native_model_bind.h"
 #include "r5_native_shader.h"
 
@@ -404,6 +406,134 @@ public:
         cachedBytes_ = 0;
     }
 
+    // Rest-of-M1: per-object velocity overlay for skinned draws
+    // (world skin, hands and equipment all use this path; the caller
+    // picks the projection pair and the viewport). Re-issues every
+    // draw into the caller's velocity target with depth testing.
+    // Separate hands can pass their G-buffer bindings to replay PN patches.
+    HRESULT recordVelocity(ID3D12Device* device,
+        ID3D12GraphicsCommandList* list, FrameArena* arena,
+        const float viewProjection[16], const float prevViewProjection[16],
+        const level_skin::Stream& stream, bool hud = false,
+        const std::vector<level_model_surface::Binding>* handsBindings = nullptr,
+        const float* deferredView = nullptr, ModelCache* models = nullptr)
+    {
+        if (!stream.active || stream.draws.empty())
+            return S_OK;
+        if (device == nullptr || list == nullptr || arena == nullptr ||
+            viewProjection == nullptr || prevViewProjection == nullptr)
+            return E_POINTER;
+        if (handsBindings && (!hud || !deferredView || !models ||
+            handsBindings->size() != stream.draws.size()))
+            return E_INVALIDARG;
+        auto& pipeline = hud ? hudVelocityPso_ : velocityPso_;
+        ID3D12PipelineState* bound = nullptr;
+        std::uint32_t cursor = 0;
+        for (const level_skin::Draw& draw : stream.draws)
+        {
+            const level_model_surface::Binding* binding =
+                handsBindings ? &(*handsBindings)[cursor] : nullptr;
+            HRESULT hr = S_OK;
+            if (binding && binding->mode == level_model_surface::Mode::HudPN)
+            {
+                hr = ensurePnVelocity(device);
+                if (FAILED(hr))
+                    return hr;
+                if (bound != pnVelocityPso_.Get())
+                {
+                    list->SetGraphicsRootSignature(modelRoot_.Get());
+                    list->SetPipelineState(pnVelocityPso_.Get());
+                    list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST);
+                    ModelStreamBind streamBind{};
+                    hr = beginModelStream(list, kSkinModelRoot, models, streamBind);
+                    if (FAILED(hr))
+                        return hr;
+                    bound = pnVelocityPso_.Get();
+                }
+                hr = drawOnce(device, list, arena, viewProjection, draw, cursor++,
+                    kIdHighBitHands, nullptr, deferredView, models, binding, true,
+                    draw.history ? prevViewProjection : viewProjection);
+                if (FAILED(hr))
+                    return hr;
+                continue;
+            }
+
+            hr = ensureVelocity(device, hud, pipeline);
+            if (FAILED(hr))
+                return hr;
+            if (bound != pipeline.Get())
+            {
+                list->SetGraphicsRootSignature(velocityRoot_.Get());
+                list->SetPipelineState(pipeline.Get());
+                list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                bound = pipeline.Get();
+            }
+            if (!draw.geometry)
+                return E_INVALIDARG;
+            const std::uint32_t influences = draw.geometry->influences;
+            const std::size_t vbCount = draw.geometry->vb.size();
+            const std::size_t ibCount = draw.geometry->ib.size();
+            const std::size_t boneCount = draw.palette.size();
+            if (influences < 1u || influences > 4u || draw.count == 0 ||
+                draw.count % 3 != 0 || vbCount == 0 || ibCount == 0 ||
+                boneCount == 0 || boneCount > kMaxBones ||
+                draw.previousPalette.size() != boneCount ||
+                static_cast<std::uint64_t>(draw.first) + draw.count > ibCount)
+                return E_INVALIDARG;
+            ID3D12Resource* vertexResource = nullptr;
+            ID3D12Resource* indexResource = nullptr;
+            const std::uint64_t vbBytes =
+                static_cast<std::uint64_t>(vbCount) * kVertexBytes;
+            const std::uint64_t ibBytes =
+                static_cast<std::uint64_t>(ibCount) * sizeof(std::uint16_t);
+            hr = findOrUpload(device, draw.mesh, influences,
+                draw.geometry->vb.data(), vbBytes,
+                draw.geometry->ib.data(), ibBytes,
+                &vertexResource, &indexResource);
+            if (FAILED(hr))
+                return hr;
+            level_object_velocity::Constants constants{};
+            std::memcpy(constants.vp, viewProjection, sizeof constants.vp);
+            std::memcpy(constants.world, draw.world, sizeof constants.world);
+            std::memcpy(constants.previous, draw.previous,
+                sizeof constants.previous);
+            // A HUD draw without history reuses today's pose and camera basis.
+            std::memcpy(constants.prevVp,
+                hud && !draw.history ? viewProjection : prevViewProjection,
+                sizeof constants.prevVp);
+            constants.id = cursor;
+            UploadSlice constantsUpload{};
+            hr = arena->constants(&constants, sizeof constants,
+                constantsUpload);
+            if (FAILED(hr))
+                return hr;
+            level_skin::Palettes palettes{};
+            std::memcpy(palettes.current, draw.palette.data(),
+                boneCount * sizeof(level_skin::Bone));
+            std::memcpy(palettes.previous, draw.previousPalette.data(),
+                boneCount * sizeof(level_skin::Bone));
+            UploadSlice paletteUpload{};
+            hr = arena->constants(&palettes, sizeof palettes, paletteUpload);
+            if (FAILED(hr))
+                return hr;
+            list->SetGraphicsRootConstantBufferView(0, constantsUpload.gpu);
+            list->SetGraphicsRootConstantBufferView(1, paletteUpload.gpu);
+            D3D12_VERTEX_BUFFER_VIEW vbView{};
+            vbView.BufferLocation = vertexResource->GetGPUVirtualAddress();
+            vbView.SizeInBytes = static_cast<UINT>(vbBytes);
+            vbView.StrideInBytes = static_cast<UINT>(kVertexBytes);
+            list->IASetVertexBuffers(0, 1, &vbView);
+            D3D12_INDEX_BUFFER_VIEW ibView{};
+            ibView.BufferLocation = indexResource->GetGPUVirtualAddress();
+            ibView.SizeInBytes = static_cast<UINT>(ibBytes);
+            ibView.Format = DXGI_FORMAT_R16_UINT;
+            list->IASetIndexBuffer(&ibView);
+            list->DrawIndexedInstanced(draw.count, 1, draw.first, 0, 0);
+            ++cursor;
+        }
+        return S_OK;
+    }
+
     void reset()
     {
         drain();
@@ -411,6 +541,10 @@ public:
         root_.Reset();
         vs_.Reset();
         ps_.Reset();
+        velocityRoot_.Reset();
+        velocityPso_.Reset();
+        hudVelocityPso_.Reset();
+        pnVelocityPso_.Reset();
         modelRoot_.Reset();
         modelVs_.Reset();
         modelPs_.Reset();
@@ -422,6 +556,140 @@ public:
     }
 
 private:
+    // Keep the G-buffer raster state, input layout and PN shader math.
+    // Only the depth write/test and colour target belong to the overlay.
+    HRESULT ensurePnVelocity(ID3D12Device* device)
+    {
+        if (pnVelocityPso_)
+            return S_OK;
+        if (!modelRoot_)
+            return E_UNEXPECTED;
+        std::string source;
+        try
+        {
+            source = level_skin::pnVelocitySource();
+        }
+        catch (const std::bad_alloc&)
+        {
+            return E_OUTOFMEMORY;
+        }
+        constexpr UINT flags =
+            D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
+        const auto compile = [&](const char* entry, const char* profile,
+            Microsoft::WRL::ComPtr<ID3DBlob>& code) {
+            return D3DCompile(source.data(), source.size(), "level_skin_pn_velocity",
+                nullptr, nullptr, entry, profile, flags, 0, &code, nullptr);
+        };
+        Microsoft::WRL::ComPtr<ID3DBlob> vs, hs, ds, ps;
+        HRESULT hr = compile("VSDeferred", "vs_5_0", vs);
+        if (SUCCEEDED(hr))
+            hr = compile(kModelHsEntry, "hs_5_0", hs);
+        if (SUCCEEDED(hr))
+            hr = compile(kModelDsEntry, "ds_5_0", ds);
+        if (SUCCEEDED(hr))
+            hr = compile("PSPnVelocity", "ps_5_0", ps);
+        if (FAILED(hr))
+            return hr;
+
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+        const ModelInputLayout input = skinModelInputLayout();
+        fillModelPipelineDesc(desc, modelRoot_.Get(), vs.Get(), ps.Get(),
+            input.elements, input.count);
+        fillModelPatchDesc(desc, hs.Get(), ds.Get());
+        desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+        desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
+        desc.NumRenderTargets = 1;
+        desc.RTVFormats[0] = DXGI_FORMAT_R16G16_FLOAT;
+        desc.RTVFormats[1] = DXGI_FORMAT_UNKNOWN;
+        desc.RTVFormats[2] = DXGI_FORMAT_UNKNOWN;
+        return device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pnVelocityPso_));
+    }
+
+    // Rest-of-M1: velocity overlay pipeline (own root: two VS CBVs).
+    HRESULT ensureVelocity(ID3D12Device* device, bool hud,
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>& pipeline)
+    {
+        if (pipeline)
+            return S_OK;
+        constexpr UINT flags =
+            D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
+        const D3D_SHADER_MACRO hudDefines[] = {{"HUD_VELOCITY", "1"}, {nullptr, nullptr}};
+        Microsoft::WRL::ComPtr<ID3DBlob> velocityVs, velocityPs, errors;
+        HRESULT hr = D3DCompile(level_object_velocity::source,
+            sizeof(level_object_velocity::source) - 1,
+            "level_object_velocity_shader.h", hud ? hudDefines : nullptr, nullptr, "VSSkin",
+            "vs_5_0", flags, 0, &velocityVs, &errors);
+        if (FAILED(hr) || !velocityVs)
+            return FAILED(hr) ? hr : E_FAIL;
+        errors.Reset();
+        hr = D3DCompile(level_object_velocity::source,
+            sizeof(level_object_velocity::source) - 1,
+            "level_object_velocity_shader.h", nullptr, nullptr, "PSMain",
+            "ps_5_0", flags, 0, &velocityPs, &errors);
+        if (FAILED(hr) || !velocityPs)
+            return FAILED(hr) ? hr : E_FAIL;
+        if (!velocityRoot_)
+        {
+            D3D12_ROOT_PARAMETER params[2]{};
+            params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+            params[0].Descriptor.ShaderRegister = 0;
+            params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+            params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+            params[1].Descriptor.ShaderRegister = 1;
+            params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+            D3D12_ROOT_SIGNATURE_DESC rootDesc{};
+            rootDesc.NumParameters = 2;
+            rootDesc.pParameters = params;
+            rootDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
+            Microsoft::WRL::ComPtr<ID3DBlob> rootBlob;
+            errors.Reset();
+            hr = D3D12SerializeRootSignature(&rootDesc,
+                D3D_ROOT_SIGNATURE_VERSION_1, &rootBlob, &errors);
+            if (FAILED(hr))
+                return hr;
+            hr = device->CreateRootSignature(0, rootBlob->GetBufferPointer(),
+                rootBlob->GetBufferSize(), IID_PPV_ARGS(&velocityRoot_));
+            if (FAILED(hr))
+                return hr;
+        }
+        static const D3D12_INPUT_ELEMENT_DESC input[] = {
+            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "BLENDINDICES", 0, DXGI_FORMAT_R16G16B16A16_UINT, 0, 24,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "BLENDWEIGHT", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 32,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        };
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+        desc.pRootSignature = velocityRoot_.Get();
+        desc.VS.pShaderBytecode = velocityVs->GetBufferPointer();
+        desc.VS.BytecodeLength = velocityVs->GetBufferSize();
+        desc.PS.pShaderBytecode = velocityPs->GetBufferPointer();
+        desc.PS.BytecodeLength = velocityPs->GetBufferSize();
+        desc.InputLayout.pInputElementDescs = input;
+        desc.InputLayout.NumElements = 4;
+        desc.BlendState.RenderTarget[0].RenderTargetWriteMask =
+            D3D12_COLOR_WRITE_ENABLE_ALL;
+        desc.SampleMask = UINT_MAX;
+        desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc.RasterizerState.DepthClipEnable = TRUE;
+        desc.DepthStencilState.DepthEnable = TRUE;
+        desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+        // EQUAL: see the rigid velocity PSO (alpha-cutout leaks).
+        desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
+        desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+        desc.NumRenderTargets = 1;
+        desc.RTVFormats[0] = DXGI_FORMAT_R16G16_FLOAT;
+        desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+        desc.SampleDesc.Count = 1;
+        hr = device->CreateGraphicsPipelineState(&desc,
+            IID_PPV_ARGS(&pipeline));
+        return FAILED(hr) ? hr : (pipeline ? S_OK : E_FAIL);
+    }
+
     HRESULT recordImpl(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, const float viewProjection[16],
         const level_skin::Stream& stream, std::vector<IssuedDraw>& issued,
@@ -523,7 +791,7 @@ private:
                     return hr;
             }
             hr = drawOnce(device, list, arena, viewProjection, draw,
-                cursor, idHighBit, issued, deferredView, models, binding,
+                cursor, idHighBit, &issued, deferredView, models, binding,
                 hands);
             if (FAILED(hr))
                 return hr;
@@ -665,9 +933,10 @@ private:
     HRESULT drawOnce(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, const float viewProjection[16],
         const level_skin::Draw& draw, std::uint32_t cursor,
-        std::uint32_t idHighBit, std::vector<IssuedDraw>& issued,
+        std::uint32_t idHighBit, std::vector<IssuedDraw>* issued,
         const float* deferredView, ModelCache* models,
-        const level_model_surface::Binding* binding, bool hands)
+        const level_model_surface::Binding* binding, bool hands,
+        const float* velocityPreviousVp = nullptr)
     {
         static_assert((kMaxDraws & (kMaxDraws - 1)) == 0,
             "kMaxDraws must be a power of two");
@@ -757,8 +1026,15 @@ private:
             deferredConstants.viewRotation[2][0] = deferredView[2];
             deferredConstants.viewRotation[2][1] = deferredView[6];
             deferredConstants.viewRotation[2][2] = deferredView[10];
-            hr = arena->constants(&deferredConstants,
-                sizeof deferredConstants, constantsUpload);
+            if (velocityPreviousVp)
+            {
+                level_skin::PnVelocityConstants motionConstants{deferredConstants, {}};
+                std::memcpy(motionConstants.previousVp, velocityPreviousVp,
+                    sizeof motionConstants.previousVp);
+                hr = arena->constants(&motionConstants, sizeof motionConstants, constantsUpload);
+            }
+            else
+                hr = arena->constants(&deferredConstants, sizeof deferredConstants, constantsUpload);
         }
         else
         {
@@ -807,6 +1083,8 @@ private:
         list->IASetIndexBuffer(&ibView);
         list->DrawIndexedInstanced(count, 1, first, 0, 0);
 
+        if (!issued)
+            return S_OK;
         IssuedDraw record{};
         record.object = draw.object;
         record.lifetime = draw.lifetime;
@@ -827,7 +1105,7 @@ private:
             boneCount * sizeof(level_skin::Bone));
         try
         {
-            issued.push_back(record);
+            issued->push_back(record);
         }
         catch (...)
         {
@@ -1047,7 +1325,7 @@ private:
         desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
         desc.NumRenderTargets = 2;
         desc.RTVFormats[0] = DXGI_FORMAT_R32_UINT;
-        desc.RTVFormats[1] = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.RTVFormats[1] = liveColorFormat();
         if (mode_ == Mode::Deferred)
         {
             desc.NumRenderTargets = 3;
@@ -1082,6 +1360,11 @@ private:
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
+    // Rest-of-M1 velocity overlay state.
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> velocityRoot_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> velocityPso_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> hudVelocityPso_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> pnVelocityPso_;
     ID3D12PipelineState* pso_ = nullptr;
     // N7 M1 deferred-model state: its own root signature and PSO (b0,
     // skin b1, b2, six SRV tables, sampler table). Released by reset();

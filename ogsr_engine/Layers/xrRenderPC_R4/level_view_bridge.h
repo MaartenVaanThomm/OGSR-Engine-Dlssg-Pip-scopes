@@ -158,6 +158,15 @@ inline void logView(
             tag, d.ordinal, d.visual, d.material, d.vb, d.ib,
             d.stride, d.baseVertex, d.vertexCount, d.firstIndex, d.indexCount);
     }
+    if (view.reticle.active) {
+        const level_reticle::Stream& r = view.reticle;
+        Msg("LEVELRETICLE %s frame=%u draws=%u in=%u disc=%u pass=%u exp=%u verts=%u clamp=%d digest=%016llx",
+            tag, r.frame, r.counts.draws,
+            r.counts.inputTriangles, r.counts.discardedTriangles,
+            r.counts.passedTriangles, r.counts.expandedTriangles,
+            r.counts.emittedVertices, r.clampActive ? 1 : 0,
+            static_cast<unsigned long long>(level_reticle::digestStream(r)));
+    }
     Msg("LEVELDRAW end %s %u", tag, static_cast<unsigned>(view.draws.size()));
 }
 
@@ -229,6 +238,22 @@ inline void onStaticGraphEnd(
     static_assert(sizeof(view.viewProjection) == sizeof(Fmatrix), "Fmatrix size mismatch");
     std::memcpy(view.viewProjection, &fullTransform, sizeof(view.viewProjection));
     view.directory = s.directory;
+
+    // N8 M1 1A: fill the per-view frame record from the same identity the
+    // header already carries. Only viewProjection is available at this
+    // producer; view/projection stay zero until 1C supplies them separately.
+    view.frameRecord.viewId = level_frame::viewId(pip);
+    view.frameRecord.frame = frame;
+    view.frameRecord.play = view.play;
+    view.frameRecord.generation = 1;
+    view.frameRecord.width = width;
+    view.frameRecord.height = height;
+    std::memcpy(view.frameRecord.viewProjection, view.viewProjection, sizeof(view.frameRecord.viewProjection));
+    view.frameRecord.jitterPhase = frame % view.frameRecord.jitterPeriod;
+    level_frame::jitterOffset(view.frameRecord.jitterPhase, view.frameRecord.jitterPeriod,
+                              view.frameRecord.jitterX, view.frameRecord.jitterY);
+    view.frameRecord.historySlot = frame % level_frame::kHistorySlotsPerView;
+    view.frameRecord.historyValid = false;
 
     std::string error;
     if (!level_view::validateViewHeader(view, error)) {

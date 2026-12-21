@@ -72,6 +72,7 @@
 #include <cstring>
 #include <string>
 
+#include "r5_native_pipeline.h"
 #include "../../Include/level_gbuffer_shader.h"
 #include "../../Include/level_meadow_shader.h"
 

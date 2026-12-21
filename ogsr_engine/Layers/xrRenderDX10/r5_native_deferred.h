@@ -98,6 +98,8 @@
 #endif
 
 #include <windows.h>
+#include <shellapi.h>
+#include <cwchar>
 #include <d3d12.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
@@ -196,6 +198,19 @@ public:
     // Fails closed (E_INVALIDARG on bad input, E_UNEXPECTED on
     // state/identity mismatch, device status on creation failure); never
     // throws.
+    // Rest-of-M1: when true, the display draw writes linear colour
+    // (PSDisplayLinear) because the 1I grade pass applies the single
+    // display map later; default keeps the provisional SDR map.
+    void setDisplayLinear(bool linear) { displayLinear_ = linear; }
+    // N8 M1 round 5: PiP views resolve only inside the published
+    // sampling bounds; nullptr restores the full-target scissor.
+    void setScissorOverride(const D3D12_RECT* rect)
+    {
+        scissorOverrideActive_ = rect != nullptr;
+        if (rect)
+            scissorOverride_ = *rect;
+    }
+
     HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         LightTargets& targets, ID3D12Resource* id,
         D3D12_CPU_DESCRIPTOR_HANDLE displayRtv,
@@ -229,7 +244,8 @@ public:
         TransparentPass* transparentPass = nullptr,
         TransparentPass::Target* transparentTarget = nullptr,
         const TransparentCache* transparentCache = nullptr,
-        ID3D12Resource* localDepth = nullptr) noexcept
+        ID3D12Resource* localDepth = nullptr,
+        bool pointRaw = false, bool heightFog = false) noexcept
     {
         try
         {
@@ -587,7 +603,7 @@ public:
                 return hr;
             hr = fillUpload(
                 stream, width, height, fogNear, fogFar, direct, receiver,
-                upload, localStream);
+                upload, localStream, pointRaw, heightFog);
             if (FAILED(hr))
                 return hr;
 
@@ -666,10 +682,10 @@ public:
             viewport.Height = static_cast<float>(height);
             viewport.MaxDepth = 1.0f;
             list->RSSetViewports(1, &viewport);
-            const D3D12_RECT scissor{
-                0, 0, static_cast<LONG>(width),
-                static_cast<LONG>(height),
-            };
+            const D3D12_RECT scissor = scissorOverrideActive_
+                ? scissorOverride_
+                : D3D12_RECT{ 0, 0, static_cast<LONG>(width),
+                    static_cast<LONG>(height) };
             list->RSSetScissorRects(1, &scissor);
             list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
@@ -976,7 +992,8 @@ public:
                 D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
             list->ResourceBarrier(1, &toDisplay);
 
-            list->SetPipelineState(psoDisplay_.Get());
+            list->SetPipelineState(displayLinear_
+                ? psoDisplayLinear_.Get() : psoDisplay_.Get());
             list->SetGraphicsRootConstantBufferView(0,
                 upload.constants_->GetGPUVirtualAddress());
             list->SetGraphicsRootConstantBufferView(3,
@@ -1023,11 +1040,13 @@ public:
         psoAccum_.Reset();
         psoResolve_.Reset();
         psoDisplay_.Reset();
+        psoDisplayLinear_.Reset();
         root_.Reset();
         vs_.Reset();
         psAccum_.Reset();
         psResolve_.Reset();
         psDisplay_.Reset();
+        psDisplayLinear_.Reset();
         device_ = nullptr;
         ready_ = false;
     }
@@ -1291,7 +1310,9 @@ private:
         Microsoft::WRL::ComPtr<ID3DBlob> psAccum;
         Microsoft::WRL::ComPtr<ID3DBlob> psResolve;
         Microsoft::WRL::ComPtr<ID3DBlob> psDisplay;
-        HRESULT hr = compile(vs, psAccum, psResolve, psDisplay);
+        Microsoft::WRL::ComPtr<ID3DBlob> psDisplayLinear;
+        HRESULT hr = compile(vs, psAccum, psResolve, psDisplay,
+            psDisplayLinear);
         if (FAILED(hr))
             return hr;
         hr = reflect(vs.Get(), psAccum.Get(), psResolve.Get(), psDisplay.Get());
@@ -1306,8 +1327,10 @@ private:
         Microsoft::WRL::ComPtr<ID3D12PipelineState> accum;
         Microsoft::WRL::ComPtr<ID3D12PipelineState> resolve;
         Microsoft::WRL::ComPtr<ID3D12PipelineState> display;
+        Microsoft::WRL::ComPtr<ID3D12PipelineState> displayLinear;
         hr = createPipelines(device, root.Get(), vs.Get(), psAccum.Get(),
-            psResolve.Get(), psDisplay.Get(), accum, resolve, display);
+            psResolve.Get(), psDisplay.Get(), psDisplayLinear.Get(),
+            accum, resolve, display, displayLinear);
         if (FAILED(hr))
         {
             if (device->GetDeviceRemovedReason() != S_OK)
@@ -1319,10 +1342,12 @@ private:
         psAccum_ = std::move(psAccum);
         psResolve_ = std::move(psResolve);
         psDisplay_ = std::move(psDisplay);
+        psDisplayLinear_ = std::move(psDisplayLinear);
         root_ = std::move(root);
         psoAccum_ = std::move(accum);
         psoResolve_ = std::move(resolve);
         psoDisplay_ = std::move(display);
+        psoDisplayLinear_ = std::move(displayLinear);
         device_ = device;
         ready_ = true;
         return S_OK;
@@ -1334,7 +1359,8 @@ private:
     static HRESULT compile(Microsoft::WRL::ComPtr<ID3DBlob>& vs,
         Microsoft::WRL::ComPtr<ID3DBlob>& psAccum,
         Microsoft::WRL::ComPtr<ID3DBlob>& psResolve,
-        Microsoft::WRL::ComPtr<ID3DBlob>& psDisplay)
+        Microsoft::WRL::ComPtr<ID3DBlob>& psDisplay,
+        Microsoft::WRL::ComPtr<ID3DBlob>& psDisplayLinear)
     {
         try
         {
@@ -1349,11 +1375,12 @@ private:
                 const char* target;
                 Microsoft::WRL::ComPtr<ID3DBlob>* out;
             };
-            Job jobs[4] = {
+            Job jobs[5] = {
                 { "VSMain", "vs_5_0", &vs },
                 { "PSAccum", "ps_5_0", &psAccum },
                 { "PSResolve", "ps_5_0", &psResolve },
                 { "PSDisplay", "ps_5_0", &psDisplay },
+                { "PSDisplayLinear", "ps_5_0", &psDisplayLinear },
             };
             for (const Job& job : jobs)
             {
@@ -1656,14 +1683,15 @@ private:
 
     static HRESULT createPipelines(ID3D12Device* device,
         ID3D12RootSignature* root, ID3DBlob* vs, ID3DBlob* psAccum,
-        ID3DBlob* psResolve, ID3DBlob* psDisplay,
+        ID3DBlob* psResolve, ID3DBlob* psDisplay, ID3DBlob* psDisplayLinear,
         Microsoft::WRL::ComPtr<ID3D12PipelineState>& accum,
         Microsoft::WRL::ComPtr<ID3D12PipelineState>& resolve,
-        Microsoft::WRL::ComPtr<ID3D12PipelineState>& display)
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>& display,
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>& displayLinear)
     {
         if (device == nullptr || root == nullptr || vs == nullptr ||
             psAccum == nullptr || psResolve == nullptr ||
-            psDisplay == nullptr)
+            psDisplay == nullptr || psDisplayLinear == nullptr)
         {
             return E_INVALIDARG;
         }
@@ -1687,6 +1715,32 @@ private:
             hr = device->CreateGraphicsPipelineState(
                 &desc, IID_PPV_ARGS(&display));
             if (FAILED(hr) || !display)
+                return FAILED(hr) ? hr : E_FAIL;
+            // N8 M1 FP16 fix: under -level_grade_present the linear
+            // display write stays FP16 until the grade conversion.
+            // Exact argv token, never substring: the backend and the
+            // bridge must never disagree about the mode (round 5).
+            static const bool gradePresent = [] {
+                int argc = 0;
+                LPWSTR* const argv =
+                    CommandLineToArgvW(GetCommandLineW(), &argc);
+                if (!argv)
+                    return false;
+                bool found = false;
+                for (int i = 1; i < argc; ++i)
+                    if (std::wcscmp(argv[i],
+                            L"-level_grade_present") == 0)
+                        found = true;
+                LocalFree(argv);
+                return found;
+            }();
+            fillDesc(desc, root, vs, psDisplayLinear,
+                gradePresent
+                    ? DXGI_FORMAT_R16G16B16A16_FLOAT
+                    : DXGI_FORMAT_R8G8B8A8_UNORM);
+            hr = device->CreateGraphicsPipelineState(
+                &desc, IID_PPV_ARGS(&displayLinear));
+            if (FAILED(hr) || !displayLinear)
                 return FAILED(hr) ? hr : E_FAIL;
             return S_OK;
         }
@@ -2076,7 +2130,7 @@ private:
         UINT width, UINT height, float fogNear, float fogFar,
         const level_lighting::Direct& direct,
         const level_receiver::Stream& receiver, Upload& upload,
-        const level_local::Stream* local)
+        const level_local::Stream* local, bool pointRaw, bool heightFog)
     {
         if (!upload.constants_ || !upload.lights_ ||
             upload.device_ == nullptr)
@@ -2109,9 +2163,10 @@ private:
                 "level_deferred::Constants::unscaledSun must sit at offset 272");
             level_deferred::Constants constants =
                 level_deferred::constants(stream, width, height);
+            constants.pointRaw = pointRaw ? 1u : 0u;
             constants.fogNear = fogNear;
             constants.fogFar = fogFar;
-            constants.padFog0 = 0.0f;
+            constants.heightFog = heightFog ? 1u : 0u;
             constants.padFog1 = 0.0f;
             static_assert(sizeof(constants.response) ==
                     sizeof(direct.response),
@@ -2255,12 +2310,17 @@ private:
     Microsoft::WRL::ComPtr<ID3DBlob> psAccum_;
     Microsoft::WRL::ComPtr<ID3DBlob> psResolve_;
     Microsoft::WRL::ComPtr<ID3DBlob> psDisplay_;
+    Microsoft::WRL::ComPtr<ID3DBlob> psDisplayLinear_;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psoAccum_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psoResolve_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psoDisplay_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psoDisplayLinear_;
     ID3D12Device* device_ = nullptr; // compiling device; non-owned
     bool ready_ = false;
+    bool displayLinear_ = false;
+    bool scissorOverrideActive_ = false;
+    D3D12_RECT scissorOverride_{};
 };
 
 } // namespace r5::native

@@ -32,6 +32,11 @@ bool enqueueLevelView(const level_view::View& view, const LevelDrawOptions& opti
 // directory; an empty directory records no image evidence.
 bool enqueueLiveView(const level_view::View& view);
 
+// N8 M1 GA crash diagnostic: after a failed enqueueLiveView, the first
+// rejecting guard name, its draw ordinal (-1 when none), and the sticky
+// HRESULT the backend poisoned with.
+void liveRejectInfo(const char** guard, int* ordinal, long* hr);
+
 struct LevelLivePresent
 {
     std::uint32_t deviceFrame = 0;
@@ -41,6 +46,13 @@ struct LevelLivePresent
     bool hasPip = false;
     std::uint32_t pipDraws = 0;
     std::uint64_t pipDigest = 0;
+    // N8 M1 fix F2: latest folded per-frame exposure (LEVELGRADE).
+    bool exposureValid = false;
+    std::uint32_t exposureFrame = 0;
+    std::uint32_t exposureGeneration = 0;
+    float exposureMeasured = 0.f;
+    float exposureAdapted = 0.f;
+    float exposureScale = 1.f;
 };
 
 // Consumes the receipt of the latest successful live Present. Returns false

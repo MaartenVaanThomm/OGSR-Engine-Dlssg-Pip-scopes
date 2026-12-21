@@ -53,13 +53,13 @@
 //   separate SDR display map unchanged.
 // - Fog: R4 combine_1 lerps post-gamma with fog_color using
 //   saturate(dist * fog_params.w + fog_params.x). Here fog uses the explicit
-//   endpoints fogNear/fogFar (b0 final row, set by the caller after
+//   endpoints fogNear/fogFar (set by the caller after
 //   constants(); real fogDensity is dimensionless ~0.9, so saturate(dist *
 //   fogDensity) would erase the scene past ~1.1 m): fogF = saturate((dist -
 //   fogNear) / (fogFar - fogNear)), and zero fog when both endpoints are
-//   zero (standalone synthetic only). The lerp happens pre-display in
-//   linear with linearised fog colour; both differences to R4 are
-//   documented gaps, not parity.
+//   zero (standalone synthetic only). Graded live MAIN follows the R4 SSFX
+//   height-fog flag and uses its gamma-space lerp. OGSR_N8_MAIN_HEIGHT_FOG=0
+//   restores the linear fog lerp.
 // - Sun: unshadowed plight_infinity path with the full R4 direct BRDF
 //   (Burley diffuse + GGX specular, response.xy dynamic specular scale with
 //   the raw sun RGB, flora SSS); cascades/shadow/lightmap absent (gap).
@@ -69,9 +69,9 @@
 // - Direct: each light evaluates (diffuse + specular) * nDotL^2 * PI with
 //   its own specular weight driving roughness, plus flora SSS * albedo for
 //   material 0.15 +/- 0.04 (f0 forced to albGloss.g * 0.05), all multiplied
-//   by the linearized light RGB and the linearized attenuation; summed in
-//   float, alpha 0. Backfaces and grazing hits contribute no BRDF (nDotL 0
-//   gate); half-vector and direction normalizes are floored so an exactly
+//   by the light RGB and linearized attenuation; summed in float, alpha 0.
+//   Graded live MAIN uses raw RGB for unshadowed points unless OGSR_N8_POINT_RAW=0.
+//   Backfaces and grazing hits contribute no BRDF (nDotL 0 gate); half-vector and direction normalizes are floored so an exactly
 //   opposed H yields 0, never NaN; no negative fractional powers and no
 //   intermediate SDR saturation.
 // - Local: R4 q-linear attenuation att = SRGBToLinear(saturate(1 - rsqr *
@@ -114,9 +114,17 @@
 
 namespace level_deferred {
 
-// b0 mirror: 288 bytes, 16-byte aligned. The final row carries the fog
-// endpoints (set explicitly by the D3D12 caller after constants()); the two
-// rows after it (response, unscaledSun) are filled by A after constants().
+inline constexpr bool pointRawForView(bool requested, bool graded, bool knownMain) noexcept {
+    return requested && graded && knownMain;
+}
+
+inline constexpr bool heightFogForView(bool requested, bool graded, bool knownMain,
+    bool heightFog) noexcept {
+    return requested && graded && knownMain && heightFog;
+}
+
+// b0 mirror: 288 bytes, 16-byte aligned. The D3D12 caller fills the fog
+// endpoints, parity flags, response and unscaledSun after constants().
 struct alignas(16) Constants {
     float view[16]{};
     float projection[16]{};
@@ -132,10 +140,10 @@ struct alignas(16) Constants {
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t count = 0;
-    uint32_t pad = 0;
+    uint32_t pointRaw = 0;
     float fogNear = 0.0f;
     float fogFar = 0.0f;
-    float padFog0 = 0.0f;
+    uint32_t heightFog = 0;
     float padFog1 = 0.0f;
     float response[4]{};
     float unscaledSun[4]{};
@@ -153,7 +161,9 @@ static_assert(offsetof(Constants, fog) == 192, "Constants::fog offset");
 static_assert(offsetof(Constants, rain) == 208, "Constants::rain offset");
 static_assert(offsetof(Constants, sunActive) == 220, "Constants::sunActive offset");
 static_assert(offsetof(Constants, width) == 224, "Constants::width offset");
+static_assert(offsetof(Constants, pointRaw) == 236, "Constants::pointRaw offset");
 static_assert(offsetof(Constants, fogNear) == 240, "Constants::fogNear offset");
+static_assert(offsetof(Constants, heightFog) == 248, "Constants::heightFog offset");
 static_assert(offsetof(Constants, response) == 256, "Constants::response offset");
 static_assert(offsetof(Constants, unscaledSun) == 272, "Constants::unscaledSun offset");
 
@@ -176,13 +186,11 @@ inline Constants constants(const level_lighting::Stream& stream, uint32_t width,
     c.width = width;
     c.height = height;
     c.count = static_cast<uint32_t>(stream.lights.size());
-    c.pad = 0;
     // Fog endpoints stay zero here; the D3D12 caller sets fogNear/fogFar
     // explicitly after constants() (coordinated separately). Both zero means
     // zero fog for standalone synthetic use.
     c.fogNear = 0.0f;
     c.fogFar = 0.0f;
-    c.padFog0 = 0.0f;
     c.padFog1 = 0.0f;
     return c;
 }
@@ -217,10 +225,10 @@ cbuffer DeferredConstants : register(b0)
     uint width;
     uint height;
     uint count;
-    uint pad;
+    uint pointRaw;
     float fogNear;
     float fogFar;
-    float padFog0;
+    uint heightFog;
     float padFog1;
     float4 response;
     float4 unscaledSun;
@@ -732,7 +740,7 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
         float3 lightColor = asfloat(lightWords.Load3(base + 32u));
         float lightSpec = asfloat(lightWords.Load(base + 44u));
         uint kind = lightWords.Load(base + 48u);
-        bool isPoint = (kind == 1);
+        bool isPoint = (kind == 1u);
         float3 pref = isPoint ? P : (P + N * 0.015f);
         float3 V = N7SafeNorm(-pref);
         float3 L2P = pref - lightPos;
@@ -836,7 +844,10 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
                 cookieLin = N7Linearize(cookie.rgb);
             }
         }
-        acc += att * gate * N7Linearize(lightColor) * shadowLin * cookieLin
+        // A/B transfer for the unshadowed Point path only.
+        float3 lightRgb = (pointRaw == 1u && isPoint && lightShadow == 0u)
+            ? lightColor : N7Linearize(lightColor);
+        acc += att * gate * lightRgb * shadowLin * cookieLin
             * N7DirectShade(Nl, V, toLight, ag, material, lightSpec, lightColor);
     }
 
@@ -886,10 +897,28 @@ float3 N7HemiAmbient(float4 albGloss, float m, float h, float3 wn, float3 wpnt, 
     return diffuse + spec;
 }
 
+// R4 SSFX height fog for the graded main view. The camera view is rigid:
+// subtract its translation before applying the transposed rotation.
+float3 N8HeightFog(float3 scene, float3 P, float distanceFog)
+{
+    if (distanceFog <= 0.0f)
+        return scene;
+
+    float worldY = N7ToWorld(P - view[3].xyz).y;
+    float height = smoothstep(8.0f, -8.0f, worldY);
+    float amount = saturate(distanceFog + height * (distanceFog * 1.3f));
+    float sunFacing = saturate(dot(N7SafeNorm(sunDirection.xyz), -normalize(P)));
+    float3 sunFog = lerp(fog.rgb, sunColor.rgb, sunFacing);
+    float3 fogColor = lerp(fog.rgb, sunFog, height * 0.1f);
+
+    // R4 blends in gamma space. The graded pipeline still receives linear HDR.
+    float3 encoded = pow(scene, 1.0f / 2.2f);
+    return pow(lerp(encoded, fogColor, amount), 2.2f);
+}
+
 // Scene resolve: summed direct term (acc.rgb, already linear) plus the
-// independent measured ambient BRDF, with linear fog, alpha 1. No albedo or
-// gloss is applied to acc here. Discards sky (already in scene) and requires
-// positive depth for lit pixels.
+// independent measured ambient BRDF, with fog and alpha 1. Discards sky
+// (already in scene) and requires positive depth for lit pixels.
 float4 PSResolve(float4 svPos : SV_Position) : SV_Target0
 {
     int2 px = int2(svPos.xy);
@@ -922,7 +951,10 @@ float4 PSResolve(float4 svPos : SV_Position) : SV_Target0
     {
         fogF = saturate((dist - fogNear) / (fogFar - fogNear));
     }
-    scene = lerp(scene, N7Linearize(fog.rgb), fogF);
+    if (heightFog == 1u)
+        scene = N8HeightFog(scene, P, fogF);
+    else
+        scene = lerp(scene, N7Linearize(fog.rgb), fogF);
 
     return float4(scene, 1.0f);
 }
@@ -934,6 +966,16 @@ float4 PSDisplay(float4 svPos : SV_Position) : SV_Target0
     int2 px = int2(svPos.xy);
     float3 s = gScene.Load(int3(px, 0)).rgb;
     return float4(N7ToSdr(s), 1.0f);
+}
+
+// Linear display variant (Rest-of-M1): no transfer at all, used only
+// when the 1I grade pass will apply the single display map + encode
+// later in the frame, so the image is mapped exactly once.
+float4 PSDisplayLinear(float4 svPos : SV_Position) : SV_Target0
+{
+    int2 px = int2(svPos.xy);
+    float3 s = gScene.Load(int3(px, 0)).rgb;
+    return float4(s, 1.0f);
 }
 )";
 

@@ -115,7 +115,7 @@ HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture);
 // For legacy gameplay, flush and unwrap the 11On12 resource, transition
 // from COMMON to PIXEL_SHADER_RESOURCE and back, and return the resource
 // with its completion fence. A queued native live main instead copies its
-// offscreen RGBA8 target directly to the swapchain. Both paths present
+// offscreen SDR target directly to the matching swapchain. Both paths present
 // only after submission.
 //
 // N6 M4 UI pass (A): the appended pair renders one native UI frame over
@@ -128,6 +128,9 @@ HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture);
 // The frame storage must outlive the present() call.
 HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval, unsigned presentFlags,
     const level_ui::Frame* ui = nullptr, level_ui::Result* uiResult = nullptr);
+
+// Back-buffer resource format from the most recent successful live present.
+DXGI_FORMAT lastLiveOutputFormat();
 
 // Disables 11On12 scene import and legacy composition for native live mode.
 // Called once after successful device creation; normal live mode leaves it off.

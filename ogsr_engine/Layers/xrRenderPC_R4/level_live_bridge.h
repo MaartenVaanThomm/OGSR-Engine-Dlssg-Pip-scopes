@@ -196,12 +196,15 @@
 #include "../../Include/level_local.h" // N7 M4 D fx local-light stream
 #include "../../Include/level_hands.h"
 #include "../../Include/level_live.h"
+#include "../xrRenderDX10/level_live_mode.h" // N8 M1 legacy N7 regression token
 #include "../../Include/level_receiver.h" // N7 M4 C level receiver stream
 #include "../../Include/level_wallmark.h" // N7 M4 D fx wallmark stream
 #include "../../Include/level_particles.h" // N7 M4 A particle stream
 #include "../../Include/level_forward.h" // N7 M4 fx forward static stream
 #include "../../Include/level_equipment.h" // N7 M4 B primary HUD equipment stream + validator
 #include "../../Include/level_surface.h"
+#include "../../Include/level_pip_cutout.h"
+#include "../../Include/level_static_aref.h"
 #include "../../Include/level_foliage.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "../../xr_3da/IGame_Persistent.h"
@@ -220,7 +223,10 @@
 #include "level_shadow_model_bridge.h" // N7 M2 D shadow mesh cache drops
 #include "level_equipment_bridge.h" // N7 M4 B primary HUD equipment producer
 #include "../xrRender/dxEnvironmentRender.h"
+#include "../xrRender/PipEyecup.h" // Rest-of-M1: lens disc producer
+#include "../xrRender/xrRender_console.h"
 #include "level_grass_bridge.h" // N7 M4 D sibling grass producer
+#include "level_reticle_bridge.h" // Live per-view 3DSS reticle export for DX12 composition
 
 extern ENGINE_API bool g_r5_native;
 extern ENGINE_API int g_current_renderer;
@@ -273,6 +279,11 @@ inline void clearCaches()
 
 namespace level_live_bridge {
 
+// Shared with the R4 combine diagnostic so both producers report the same inputs.
+level_post_dof::Inputs capturePostDof(const CRenderTarget* target, bool pip, int pnvMode);
+void logPostDof(const level_post_dof::Inputs& inputs, bool native, bool pip,
+    std::uint32_t frame, int play, bool sampled);
+
 struct Binding {
     uint32_t visual = 0;
     uint32_t generation = 0;
@@ -286,6 +297,7 @@ struct State {
     bool parsed = false;
     bool enabled = false;
     bool native = false;
+    bool gradePresent = false;
     bool failed = false;
     bool collecting = false;
     bool open = false;
@@ -300,6 +312,7 @@ struct State {
     std::vector<level_view::TreeBatch> trees; // foliage mode: one batch per nonempty tree draw
     std::vector<float> staticMaterial; // deferred arm: one word per accepted draw, in draw order
     std::vector<level_gloss::Binding> staticGloss; // gloss arm: one binding per accepted draw, in draw order
+    std::vector<std::string_view> staticArefPasses; // canonical PS names at accepted static draw ordinals
     level_catalog::Fnv1a64 progressive{};
     uint32_t progressiveCount = 0;
     uint32_t zeroTriangles = 0; // foliage: zero-triangle window decisions, counted not drawn
@@ -310,7 +323,36 @@ struct State {
     bool atmosphereRequested = false; // valid -level_atmosphere pairing parsed
     bool atmosphereActive = false;    // latched per view while collecting
     std::unordered_map<const void*, Binding> visuals;
+    // N8 M1 1C: previous view-projection per view (0=main, 1=PiP) for the
+    // motion record. hasPrev is false on the first view of each kind, so
+    // velocity starts as the zero-motion path instead of a guess.
+    float prevViewProjection[2][16]{};
+    bool hasPrevViewProjection[2] = { false, false };
+    // N8 M1 1D: per-view frame Sequencer now owns generation, jitter
+    // phase, history slot and history validity for the live producer.
+    // A bridge generation change (reload/resize proxy) cuts both views.
+    level_frame::Sequencer frameSequencer;
+    uint32_t sequencerBridgeGeneration = 0xffffffffu;
+#if defined(OGSR_PRIVATE_FAULT)
+    // Private fault build only (never defined for the shipped
+    // candidate): main views committed so far, for the frame-112
+    // material-binding fault below.
+    uint32_t faultMainViews = 0;
+#endif
 };
+
+#if defined(OGSR_PRIVATE_FAULT)
+// Private fault build only: armed by the -level_fault token. The
+// shipped candidate is compiled without OGSR_PRIVATE_FAULT, so this
+// code and the token have no effect there.
+inline bool faultArmed() {
+    static const bool armed = [] {
+        const char* cmd = GetCommandLineA();
+        return cmd != nullptr && std::strstr(cmd, "-level_fault") != nullptr;
+    }();
+    return armed;
+}
+#endif
 
 inline State& state() {
     static State s;
@@ -341,6 +383,7 @@ inline void fail(const char* token) {
     level_reflection_images::clear();
     // N7 M4 meadow grass (D): the same poison drops the sibling grass cache too.
     level_grass_bridge::clear();
+    level_reticle_bridge::onFailure();
     Msg("LEVELIVE error %s", token ? token : "unknown");
 }
 
@@ -375,7 +418,9 @@ inline void initOnce() {
     std::wstring framesText;
 
     for (int i = 1; i < argc; ++i) {
-        if (std::wcscmp(argv[i], L"-level_live") == 0) {
+        if (std::wcscmp(argv[i], L"-level_grade_present") == 0) {
+            s.gradePresent = true;
+        } else if (std::wcscmp(argv[i], L"-level_live") == 0) {
             if (live || control) {
                 modeError = true;
                 break;
@@ -572,6 +617,7 @@ inline void onLevelLoad() {
     // N7 M4 meadow grass (D): the sibling grass cache never survives a level
     // replacement either.
     level_grass_bridge::clear();
+    level_reticle_bridge::onLevelLoad();
     // N6 M3: the hand stream shares the skin generation; only its continuity
     // and its open view state are dropped at the boundary.
     level_hands_bridge::onLevelLoad();
@@ -591,6 +637,7 @@ inline void onLevelUnload() {
     s.trees.clear();
     s.staticMaterial.clear();
     s.staticGloss.clear();
+    s.staticArefPasses.clear();
     // N7 M1 weather (D): the shared weather image cache never survives an
     // unload either.
     level_weather_images::clear();
@@ -608,6 +655,7 @@ inline void onLevelUnload() {
     level_reflection_images::clear();
     // N7 M4 meadow grass (D): the sibling grass cache never survives an unload either.
     level_grass_bridge::clear();
+    level_reticle_bridge::onLevelUnload();
     // N6 M1 rigid producer: drop the rigid continuity on unload.
     level_rigid_bridge::onLevelUnload();
     // N6 M2 skin producer: drop the skin continuity and its immutable geometry.
@@ -755,6 +803,76 @@ inline bool staticMaterialActive() {
         level_lighting_bridge::active() && level_lighting_bridge::state().deferred;
 }
 
+inline bool treeParityEligible(bool deferred, bool foliage) {
+    return deferred && foliage && state().native && !r5::legacyN7Mode();
+}
+
+inline wchar_t treeParityOverride(const wchar_t* name) {
+    wchar_t value[2]{};
+    return GetEnvironmentVariableW(name, value, 2) == 1 ? value[0] : L'\0';
+}
+
+inline bool staticArefRequested(bool pip, bool deferred) {
+    static const wchar_t overrideValue = treeParityOverride(L"OGSR_N8_STATIC_AREF");
+    static const bool syntheticPost = std::strstr(GetCommandLineA(), "-level_post_trace_test") ||
+        std::strstr(GetCommandLineA(), "-ptt");
+    return level_static_aref::enabled(pip, state().native, deferred, state().gradePresent,
+        r5::legacyN7Mode(), overrideValue, r5::liveStaticMode(), syntheticPost);
+}
+
+inline bool treeWindRequested(bool pip, bool deferred, bool foliage) {
+    const bool eligible = treeParityEligible(deferred, foliage);
+    if (pip) {
+        static const wchar_t overrideValue = treeParityOverride(L"OGSR_N8_PIP_WIND");
+        return level_view::pipTreeParityEnabled(eligible, state().gradePresent, overrideValue);
+    }
+    static const wchar_t overrideValue = treeParityOverride(L"OGSR_N8_MAIN_WIND");
+    return level_view::mainTreeParityEnabled(eligible, state().gradePresent, overrideValue);
+}
+
+inline bool treeCutoutRequested(bool pip, bool deferred, bool foliage) {
+    const bool eligible = treeParityEligible(deferred, foliage);
+    if (pip) {
+        static const wchar_t overrideValue = treeParityOverride(L"OGSR_N8_PIP_CUTOUT");
+        return level_view::pipTreeParityEnabled(eligible, state().gradePresent, overrideValue);
+    }
+    static const wchar_t overrideValue = treeParityOverride(L"OGSR_N8_MAIN_CUTOUT");
+    return level_view::mainTreeParityEnabled(eligible, state().gradePresent, overrideValue);
+}
+
+inline level_pip_wind::Binding captureTreeWind(const SPass* pass) {
+    level_pip_wind::Binding binding{};
+    const SVS* vs = pass ? pass->vs._get() : nullptr;
+    if (!vs || !vs->cName.c_str())
+        return binding;
+    binding.vertexShader = vs->cName.c_str();
+    binding.variant = level_pip_wind::classify(binding.vertexShader);
+    if (!level_pip_wind::moving(binding.variant))
+        return binding;
+
+    binding.currentConstants = vs->constants.get("wind_params")._get() &&
+        vs->constants.get("ssfx_wind_anim")._get() &&
+        vs->constants.get("ssfx_wsetup_trees")._get();
+    if (binding.variant == level_pip_wind::Variant::Branch) {
+        const auto waves = vs->constants.get("s_waves");
+        if (waves._get() && waves->destination == RC_dest_sampler &&
+            waves->type == RC_dx10texture &&
+            waves->samp.index >= static_cast<uint32_t>(CTexture::rstVertex) &&
+            waves->samp.index < static_cast<uint32_t>(CTexture::rstGeometry)) {
+            binding.wavesStage = waves->samp.index;
+            const CTexture* texture = nullptr;
+            using namespace level_gloss_loader::detail;
+            if (findStage(pass, binding.wavesStage, texture) == StageError::None &&
+                texture->cName.c_str()) {
+                binding.wavesName = level_gloss_loader::normalizeName(texture->cName.c_str());
+                if (!appendImageName(binding.wavesName, false, binding.wavesImage))
+                    binding.wavesImage = level_pip_wind::unused;
+            }
+        }
+    }
+    return binding;
+}
+
 // Foliage pass-0 proposal for one actual tree batch, filled by
 // r__dsgraph_render.cpp from the same _TreeItem the engine renders. key is
 // the visual pointer registered by the loader (pointer -> catalog id), geom
@@ -781,7 +899,7 @@ constexpr uint32_t kTreePmType = 11u;
 // exactly the dense row the adapters issue: full ranges for ST, the selected
 // slide window (absolute start iBase + offset, real num_verts/num_tris) for
 // PM. Zero-triangle window decisions only bump zeroTriangles. Fails closed.
-inline void considerTree(TreeCandidate in) {
+inline void considerTree(TreeCandidate in, const level_pip_wind::Binding& wind) {
     State& s = state();
     if (!s.collecting || s.failed || !s.foliageActive) return;
     if (!in.key) {
@@ -973,6 +1091,7 @@ inline void considerTree(TreeCandidate in) {
     batch.ordinal = draw.ordinal;
     batch.lod = lod;
     batch.instances = std::move(in.instances);
+    batch.wind = wind;
     s.draws.push_back(draw);
     s.trees.push_back(std::move(batch));
 }
@@ -1012,6 +1131,114 @@ inline void considerStaticGloss(size_t first, const level_gloss::Binding& value)
     }
     for (size_t i = first; i < s.draws.size(); ++i)
         s.staticGloss.push_back(value);
+}
+
+// Called before the group's accepted tree batches are appended.
+inline void considerStaticAref(size_t first, const SPass* pass) {
+    const auto* ps = pass ? pass->ps._get() : nullptr;
+    const char* psName = ps ? ps->cName.c_str() : nullptr;
+    const auto confirmed = psName ? level_static_aref::confirmedPass(psName) : std::string_view{};
+    if (confirmed.empty())
+        return; // Normal deferred gloss/material validation handles unsupported passes.
+
+    auto& s = state();
+    const auto& surfaces = level_surface::instance().materials;
+    const auto& textures = level_texture::instance();
+    std::optional<std::string> passBase;
+    for (size_t i = first; i < s.draws.size(); ++i) {
+        const auto& draw = s.draws[i];
+        if (draw.material >= surfaces.size() || draw.material >= textures.materials.size()) {
+            fail("static_aref_material_missing");
+            return;
+        }
+        const auto& surface = surfaces[draw.material];
+        if (!level_static_aref::candidate(textures.materials[draw.material].family, surface.kind))
+            continue;
+
+        // Kind 3 samples the catalog's base image. Check that the selected
+        // pass binds the same image at stage zero before enabling its clip.
+        if (!passBase) {
+            const CTexture* base = nullptr;
+            if (level_gloss_loader::detail::findStage(pass, 0, base) != level_gloss_loader::detail::StageError::None) {
+                fail("static_aref_base_stage_invalid");
+                return;
+            }
+            passBase = level_gloss_loader::normalizeName(base->cName.c_str());
+            s.staticArefPasses.resize(s.draws.size());
+        }
+        const auto image = surface.images[0];
+        if (passBase->empty() || image >= textures.names.size() || textures.names[image] != *passBase) {
+            fail("static_aref_base_mismatch");
+            return;
+        }
+        s.staticArefPasses[i] = confirmed;
+    }
+}
+
+inline void logStaticAref(const level_view::View& view) {
+    const auto& packet = *view.staticAref;
+    for (const auto& draw : view.draws) {
+        const auto ps = packet.pixelShaders[draw.ordinal];
+        if (!ps.empty())
+            Msg("LEVELSTATICAREF frame=%u play=%u view=main ordinal=%u visual=%u material=%u ps=%.*s kind=3 alpha_ref=%.9g status=accepted",
+                view.frame, view.play, draw.ordinal, draw.visual, draw.material,
+                static_cast<int>(ps.size()), ps.data(), packet.threshold);
+    }
+}
+
+inline void logTreeWind(const level_view::View& view, const level_view::TreeBatch& tree,
+    uint32_t visual, const char* status) {
+    const auto& binding = tree.wind;
+    Msg("%s frame=%u play=%u view=%s ordinal=%u visual=%u vs=%s "
+        "wind=%s current=%u s_waves_stage=%u s_waves=%s s_waves_image=%u wind_image=%u status=%s",
+        view.pip ? "LEVELPIPWIND" : "LEVELMAINWIND", view.frame, view.play,
+        view.pip ? "pip" : "main", tree.ordinal, visual,
+        binding.vertexShader.empty() ? "missing" : binding.vertexShader.c_str(),
+        level_pip_wind::variantName(binding.variant), static_cast<unsigned>(binding.currentConstants),
+        binding.wavesStage, binding.wavesName.empty() ? "none" : binding.wavesName.c_str(),
+        binding.wavesImage, view.shadows.wind.image, status);
+}
+
+inline bool traceMainFoliage() {
+    static const bool trace = treeParityOverride(L"OGSR_N8_STATIC_TRACE") == L'1';
+    return trace;
+}
+
+inline void logMainFoliage(const level_view::View& view) {
+    using level_pip_wind::Variant;
+    const bool trace = traceMainFoliage();
+    // Leave room for each selected wind family, with and without alpha clip.
+    constexpr unsigned maxPerKind = 2;
+    unsigned samples[static_cast<unsigned>(Variant::Branch) + 1][2]{};
+    for (const auto& tree : view.trees) {
+        const auto& draw = view.draws[tree.ordinal];
+        const level_surface::Binding* surface = nullptr;
+        uint32_t uvOffset = 0;
+        if (!level_surface::resolve(draw, surface, uvOffset))
+            continue;
+        const bool cutout = surface->kind == level_surface::Kind::Cutout;
+        if (!trace && !view.mainWind && !cutout)
+            continue;
+        const auto& wind = tree.wind;
+        auto& count = samples[static_cast<unsigned>(wind.variant)][cutout];
+        if (!trace && count >= maxPerKind)
+            continue;
+        const auto alphaRef = level_pip_cutout::selectAlphaRef(view, draw, &tree, *surface);
+        if (!alphaRef)
+            continue;
+        ++count;
+        Msg("LEVELMAINFOLIAGE frame=%u play=%u view=main ordinal=%u visual=%u vs=%s "
+            "wind=%s current=%u s_waves_stage=%u s_waves=%s s_waves_image=%u wind_image=%u "
+            "cutout=%u live_cutoff=%u material_alpha_ref=%.9g applied_alpha_ref=%.9g status=accepted",
+            view.frame, view.play, draw.ordinal, draw.visual,
+            wind.vertexShader.empty() ? "none" : wind.vertexShader.c_str(),
+            view.mainWind ? level_pip_wind::variantName(wind.variant) : "off",
+            static_cast<unsigned>(wind.currentConstants), wind.wavesStage,
+            wind.wavesName.empty() ? "none" : wind.wavesName.c_str(),
+            wind.wavesImage, view.shadows.wind.image, static_cast<unsigned>(cutout),
+            static_cast<unsigned>(cutout && view.mainTreeAlphaRef.has_value()),
+            surface->alphaRef, *alphaRef);
+    }
 }
 
 // LEVELTREE <dev> <pip|main> <batches> <instances> <hash16> <zeroTriangles>.
@@ -1357,6 +1584,7 @@ inline void beginGBuffer() {
     s.trees.clear();
     s.staticMaterial.clear();
     s.staticGloss.clear();
+    s.staticArefPasses.clear();
     level_model_bridge::resetView();
     // N7 M4 primary HUD equipment (B): the equipment scratch resets at the
     // same view start.
@@ -2216,6 +2444,8 @@ inline void commit(
     SunInput* sunShadow = nullptr) {
     initOnce();
     State& s = state();
+    auto staticArefPasses = std::move(s.staticArefPasses);
+    s.staticArefPasses.clear();
     const bool wasOpen = s.open;
     s.open = false;
     s.collecting = false;
@@ -2225,7 +2455,7 @@ inline void commit(
         s.staticMaterial.clear();
         s.staticGloss.clear();
         level_model_bridge::resetView();
-        level_equipment_bridge::resetView();
+        level_equipment_bridge::cancel(pip);
         return;
     }
 
@@ -2237,7 +2467,7 @@ inline void commit(
         s.staticMaterial.clear();
         s.staticGloss.clear();
         level_model_bridge::resetView();
-        level_equipment_bridge::resetView();
+        level_equipment_bridge::cancel(pip);
         return;
     }
     if (!level_catalog::instance().ready) {
@@ -2246,7 +2476,7 @@ inline void commit(
         s.staticMaterial.clear();
         s.staticGloss.clear();
         level_model_bridge::resetView();
-        level_equipment_bridge::resetView();
+        level_equipment_bridge::cancel(pip);
         fail("catalog_not_ready");
         return;
     }
@@ -2256,7 +2486,7 @@ inline void commit(
         s.staticMaterial.clear();
         s.staticGloss.clear();
         level_model_bridge::resetView();
-        level_equipment_bridge::resetView();
+        level_equipment_bridge::cancel(pip);
         fail("invalid_generation");
         return;
     }
@@ -2267,7 +2497,7 @@ inline void commit(
         s.staticMaterial.clear();
         s.staticGloss.clear();
         level_model_bridge::resetView();
-        level_equipment_bridge::resetView();
+        level_equipment_bridge::cancel(pip);
         fail("missing_view_projection");
         return;
     }
@@ -2759,24 +2989,34 @@ inline void commit(
 
 
 
-    // N7 M4 primary HUD equipment (B): the equipment stream and its model
-    // surface bindings join the view right after the wallmarks and before
-    // any dispatch, exactly when the fx arm is live for this run. A request
-    // that cannot be prepared, or a producer that already failed, fails
-    // this commit instead of publishing an equipment-free view; a view
-    // without active wallmarks (preplay/boot, sunArmed false) closes the
-    // request silently because the frozen activity rule equates the two
-    // streams. Without the fx arm nothing in this block runs.
-    if (level_lighting_bridge::fx() || level_equipment_bridge::failed()) {
-        if (level_equipment_bridge::failed() || (!view.pip && level_equipment_bridge::requested())) {
-            if (!level_equipment_bridge::prepare(view, view.frame, view.pip)) {
-                fail("equipment_prepare_failed");
+    if (treeCutoutRequested(view.pip, view.deferred, view.foliage)) {
+        // R4 calc_alpha_test clips against the binder's m_taa_jitter.w.
+        (view.pip ? view.pipTreeAlphaRef : view.mainTreeAlphaRef) = ps_r_alphatest_threshold;
+    }
+
+    const bool windRequested = treeWindRequested(view.pip, view.deferred, view.foliage);
+    if (view.pip)
+        view.pipWind = windRequested;
+    else
+        view.mainWind = level_view::mainTreeWindEnabled(windRequested, level_lighting_bridge::sun(),
+            play != level_live::kUnavailablePlay);
+    if (level_view::treeWindEnabled(view)) {
+        const uint32_t imageCount = static_cast<uint32_t>(level_texture::instance().names.size());
+        const bool currentWind = view.shadows.active &&
+            level_shadow::validWind(view.shadows.wind, imageCount);
+        for (const auto& tree : view.trees) {
+            if (tree.ordinal >= view.draws.size() || view.draws[tree.ordinal].ordinal != tree.ordinal) {
+                fail(view.pip ? "pip_wind_tree_ordinal" : "main_wind_tree_ordinal");
+                return;
+            }
+            if (const char* error = level_pip_wind::bindingError(
+                    tree.wind, currentWind, view.shadows.wind.image)) {
+                logTreeWind(view, tree, view.draws[tree.ordinal].visual, error);
+                fail(view.pip ? error : "main_wind_binding");
                 return;
             }
         }
     }
-
-
 
     // N7 M1 weather (D): after the lighting prepare, deferred views only
     // (main and PiP; never boot, legacy or R4). The CPU packet comes from the
@@ -2865,6 +3105,16 @@ inline void commit(
         }
         view.staticMaterial = std::move(s.staticMaterial);
         view.staticGloss = std::move(s.staticGloss);
+        if (staticArefRequested(view.pip, view.deferred)) {
+            // The R4 m_taa_jitter.w binder supplies this word to calc_alpha_test.
+            const float threshold = ps_r_alphatest_threshold;
+            if (!level_static_aref::validThreshold(threshold)) {
+                fail("static_aref_threshold_invalid");
+                return;
+            }
+            staticArefPasses.resize(view.draws.size());
+            view.staticAref = level_view::StaticAref{threshold, std::move(staticArefPasses)};
+        }
     }
     s.staticMaterial.clear();
     s.staticGloss.clear();
@@ -2886,6 +3136,86 @@ inline void commit(
         view.modelSurface = std::move(scratch);
     }
     level_model_bridge::resetView();
+
+    // N8 M1 1D: the Sequencer owns this view's frame record (generation,
+    // jitter phase, history slot/validity). A repeated or backwards frame
+    // falls back to the plain fill below so a producer quirk can never
+    // poison the live path; the Sequencer path is the one parts 3-4 read.
+    if (s.generation != s.sequencerBridgeGeneration) {
+        s.frameSequencer.cut(level_frame::ViewId::Main);
+        s.frameSequencer.cut(level_frame::ViewId::Pip);
+        s.sequencerBridgeGeneration = s.generation;
+    }
+    // N8 M1 fix F3: camera-cut invalidation on the native path, using
+    // the same thresholds as the R4 temporal-history reset that the
+    // native branch returns before reaching (r4_R_render.cpp:528).
+    // A cut bumps the main generation (history invalid, phase reset)
+    // and drops the previous view-projection, so velocity starts
+    // from the zero-motion path instead of blending across the cut.
+    if (!pip &&
+        (Device.vCameraPosition.distance_to_sqr(Device.vCameraPositionSaved) > 25.f ||
+         Device.vCameraDirection.dotproduct(Device.vCameraDirectionSaved) < 0.25f)) {
+        s.frameSequencer.cut(level_frame::ViewId::Main);
+        s.hasPrevViewProjection[0] = false;
+    }
+    {
+        level_frame::Record sequenced{};
+        std::string sequencerError;
+        const uint32_t displayWidth = renderer.Target
+            ? renderer.Target->GetDisplayWidth() : view.width;
+        const bool aaJitter = ps_r_pp_aa_mode == DLSS ||
+            ps_r_pp_aa_mode == FSR3 || ps_r_pp_aa_mode == TAA;
+        // Legacy N7 and PiP keep their original record sequence; native main AA-off does not.
+        const bool aaSequence = pip || aaJitter || r5::legacyN7Mode();
+        if (s.frameSequencer.begin(level_frame::viewId(pip), view.frame,
+                view.width, view.height, sequenced, sequencerError, displayWidth, aaSequence)) {
+            view.frameRecord = sequenced;
+            view.frameRecord.play = view.play;
+            // R4 applies jitter only for DLSS/FSR3/TAA (r4_R_render.cpp:535);
+            // legacy N7 mode never jitters. PiP never jitters.
+            if (pip || r5::legacyN7Mode() || !aaJitter) {
+                view.frameRecord.jitterX = 0.f;
+                view.frameRecord.jitterY = 0.f;
+            }
+        } else {
+            view.frameRecord.viewId = level_frame::viewId(pip);
+            view.frameRecord.frame = view.frame;
+            view.frameRecord.play = view.play;
+            view.frameRecord.generation = 1;
+            view.frameRecord.width = view.width;
+            view.frameRecord.height = view.height;
+            view.frameRecord.aaEnabled = aaSequence;
+            view.frameRecord.jitterPhase =
+                view.frame % view.frameRecord.jitterPeriod;
+            level_frame::jitterOffset(view.frameRecord.jitterPhase,
+                view.frameRecord.jitterPeriod, view.frameRecord.jitterX,
+                view.frameRecord.jitterY);
+            if (!aaSequence)
+                view.frameRecord.jitterPhase = 0;
+            if (pip || r5::legacyN7Mode() || !aaJitter) {
+                view.frameRecord.jitterX = 0.f;
+                view.frameRecord.jitterY = 0.f;
+            }
+            view.frameRecord.historySlot =
+                view.frame % level_frame::kHistorySlotsPerView;
+            view.frameRecord.historyValid = false;
+        }
+    }
+    // Resolve equipment after the sequencer so camera cuts and resizes
+    // break continuity as well as producer-level generation or frame gaps.
+    // PiP has no equipment and does not replace the main view's history.
+    if (level_lighting_bridge::fx() || level_equipment_bridge::failed()) {
+        const auto history = level_equipment::historyAction(pip, false, s.native,
+            r5::legacyN7Mode(), view.frameRecord.historyValid);
+        if (level_equipment_bridge::failed() ||
+            (history != level_equipment::HistoryAction::Skip && level_equipment_bridge::requested())) {
+            const bool cut = history == level_equipment::HistoryAction::Restart;
+            if (!level_equipment_bridge::prepare(view, view.frame, pip, cut)) {
+                fail("equipment_prepare_failed");
+                return;
+            }
+        }
+    }
     level_equipment_bridge::resetView();
 
     // N7 M4 primary HUD equipment (B): the frozen portable validator gates
@@ -2897,11 +3227,343 @@ inline void commit(
         return;
     }
 
+    // N8 M1 fix F3: apply the record's jitter to the raster
+    // projection (main view only; PiP never jitters). The offset is
+    // added in clip space through the w column, the matrix form of
+    // R4's per-vertex m_taa_jitter. The previous matrix chained
+    // below is last frame's jittered matrix, so velocity stays
+    // consistent with both rasters. The lighting projection gets
+    // the same adjustment: its reconstruction inverts this matrix's
+    // translation row.
+    if (!pip) {
+        // Record jitter is in pixels; convert to NDC as R4 does
+        // (r4_R_render.cpp:542-543), including the y negation.
+        const float jx = view.width > 0
+            ? 2.f * view.frameRecord.jitterX / static_cast<float>(view.width) : 0.f;
+        const float jy = view.height > 0
+            ? -2.f * view.frameRecord.jitterY / static_cast<float>(view.height) : 0.f;
+        auto applyJitter = [](float m[16], float ox, float oy) {
+            for (int i = 0; i < 4; ++i) {
+                m[i * 4 + 0] += ox * m[i * 4 + 3];
+                m[i * 4 + 1] += oy * m[i * 4 + 3];
+            }
+        };
+        applyJitter(view.viewProjection, jx, jy);
+        if (view.lighting.active)
+            applyJitter(view.lighting.projection, jx, jy);
+        // The emissive/transparent gates recompute world * VP in
+        // double and compare against each draw's stored wvp within
+        // 1e-5. Patching the stored float wvp with the float clip
+        // adjustment drifts past that bound on real draws (GA frame
+        // 1711, emissive draw 5), so the product is recomputed in
+        // double from world * jittered VP and stored once as float:
+        // the closest float to the validator's own reference.
+        auto recomputeWvp = [&view](float wvp[16], const float world[16]) {
+            for (int row = 0; row < 4; ++row)
+                for (int col = 0; col < 4; ++col)
+                {
+                    double sum = 0.0;
+                    for (int k = 0; k < 4; ++k)
+                        sum += static_cast<double>(world[row * 4 + k]) *
+                            static_cast<double>(
+                                view.viewProjection[k * 4 + col]);
+                    wvp[row * 4 + col] = static_cast<float>(sum);
+                }
+        };
+        for (auto& draw : view.emissive.draws)
+            recomputeWvp(draw.geometry.wvp, draw.geometry.world);
+        for (auto& draw : view.transparent.sorted)
+            recomputeWvp(draw.model.wvp, draw.model.world);
+        for (auto& draw : view.transparent.distort)
+            recomputeWvp(draw.model.wvp, draw.model.world);
+        Msg("LEVELFRAME frame=%u play=%u view=main gen=%u phase=%u period=%u "
+            "jx=%.6f jy=%.6f px=%.6f py=%.6f hist=%d prev=%d aa=%d",
+            view.frameRecord.frame, view.frameRecord.play,
+            view.frameRecord.generation, view.frameRecord.jitterPhase,
+            view.frameRecord.jitterPeriod, jx, jy,
+            view.frameRecord.jitterX, view.frameRecord.jitterY,
+            view.frameRecord.historyValid ? 1 : 0,
+            s.hasPrevViewProjection[0] ? 1 : 0,
+            view.frameRecord.aaEnabled ? 1 : 0);
+    }
+    std::memcpy(view.frameRecord.viewProjection, view.viewProjection,
+        sizeof(view.frameRecord.viewProjection));
+
+    // N8 M1 1C: motion record for this view. Previous is the last
+    // view-projection this same view presented; the two views never share
+    // a previous matrix (a swapped previous must fail downstream).
+    {
+        const std::size_t vi = pip ? 1u : 0u;
+        std::memcpy(view.motion.viewProjection.m, view.viewProjection,
+            sizeof(view.motion.viewProjection.m));
+        view.motion.pip = pip;
+        view.motion.hasPrevious = s.hasPrevViewProjection[vi];
+        if (s.hasPrevViewProjection[vi])
+            std::memcpy(view.motion.prevViewProjection.m, s.prevViewProjection[vi],
+                sizeof(view.motion.prevViewProjection.m));
+        else
+            std::memcpy(view.motion.prevViewProjection.m, view.viewProjection,
+                sizeof(view.motion.prevViewProjection.m));
+        std::memcpy(s.prevViewProjection[vi], view.viewProjection,
+            sizeof(s.prevViewProjection[vi]));
+        s.hasPrevViewProjection[vi] = true;
+    }
+
+    // Rest-of-M1: PiP producers. The sampling bounds are the PiP
+    // render's own scissor rect (computed in RenderPipScopePass before
+    // this commit); the lens circle comes from the previous frame's
+    // projected lens discs (the same source R4's tight bounds use),
+    // with the scissor rect as the formula fallback. Main views and
+    // unzoomed frames keep both packets inactive, exactly as before.
+    if (pip) {
+        const Irect& rect = renderer.m_PipScissorRect;
+        if (rect.x2 > rect.x1 && rect.y2 > rect.y1 &&
+            rect.x1 >= 0 && rect.y1 >= 0 &&
+            rect.x2 <= static_cast<int>(view.width) &&
+            rect.y2 <= static_cast<int>(view.height)) {
+            view.pipSampling.active = true;
+            view.pipSampling.bounds.x = rect.x1;
+            view.pipSampling.bounds.y = rect.y1;
+            view.pipSampling.bounds.width = rect.x2 - rect.x1;
+            view.pipSampling.bounds.height = rect.y2 - rect.y1;
+        }
+        view.lens.eyecupShade = 1.f; // no R4 surround-shade scalar exists
+        bool haveCircle = false;
+        {
+            SPipLensDisc discs[kPipMaxLensDiscs];
+            PipLensFrameStatus discStatus = PipLensFrameStatus::None;
+            const u32 discCount = PipLensPrevDiscs(discs, discStatus);
+            if (discStatus == PipLensFrameStatus::Ready && discCount > 0) {
+                const Fmatrix& hud = Device.mFullTransform_hud;
+                auto project = [&hud](const Fvector& p, float& u, float& v) {
+                    const float w = p.x * hud._14 + p.y * hud._24 +
+                        p.z * hud._34 + hud._44;
+                    if (!(w > 1e-4f)) return false;
+                    u = 0.5f + 0.5f * (p.x * hud._11 + p.y * hud._21 +
+                        p.z * hud._31 + hud._41) / w;
+                    v = 0.5f - 0.5f * (p.x * hud._12 + p.y * hud._22 +
+                        p.z * hud._32 + hud._42) / w;
+                    return std::isfinite(u) && std::isfinite(v);
+                };
+                Fvector center{};
+                for (u32 d = 0; d < discCount; ++d) center.add(discs[d].center);
+                center.div(static_cast<float>(discCount));
+                float cu = 0.f, cv = 0.f;
+                if (project(center, cu, cv)) {
+                    const float aspect = view.height > 0
+                        ? static_cast<float>(view.width) / static_cast<float>(view.height)
+                        : 1.f;
+                    float radius = 0.f;
+                    bool ok = true;
+                    for (u32 d = 0; d < discCount && ok; ++d) {
+                        const SPipLensDisc& disc = discs[d];
+                        const float s = 0.5f * disc.scaleK * disc.fit * disc.expMul;
+                        const Fvector edges[4] = {
+                            { disc.center.x + disc.axisV.x * s, disc.center.y + disc.axisV.y * s, disc.center.z + disc.axisV.z * s },
+                            { disc.center.x - disc.axisV.x * s, disc.center.y - disc.axisV.y * s, disc.center.z - disc.axisV.z * s },
+                            { disc.center.x + disc.axisU.x * s, disc.center.y + disc.axisU.y * s, disc.center.z + disc.axisU.z * s },
+                            { disc.center.x - disc.axisU.x * s, disc.center.y - disc.axisU.y * s, disc.center.z - disc.axisU.z * s },
+                        };
+                        for (const Fvector& edge : edges) {
+                            float eu = 0.f, ev = 0.f;
+                            if (!project(edge, eu, ev)) { ok = false; break; }
+                            const float ry = std::fabs(ev - cv);
+                            const float rx = std::fabs(eu - cu) * aspect;
+                            radius = (std::max)(radius, (std::max)(ry, rx));
+                        }
+                    }
+                    if (ok && std::isfinite(radius) && radius > 0.f) {
+                        view.lens.circle.centerX = cu;
+                        view.lens.circle.centerY = cv;
+                        view.lens.circle.radius = radius;
+                        haveCircle = true;
+                    }
+                }
+            }
+        }
+        if (!haveCircle && view.pipSampling.active) {
+            const float w = static_cast<float>(view.width);
+            const float h = static_cast<float>(view.height);
+            view.lens.circle.centerX =
+                (static_cast<float>(rect.x1) + static_cast<float>(rect.x2)) * 0.5f / w;
+            view.lens.circle.centerY =
+                (static_cast<float>(rect.y1) + static_cast<float>(rect.y2)) * 0.5f / h;
+            view.lens.circle.radius =
+                static_cast<float>(rect.y2 - rect.y1) * 0.5f / h;
+            haveCircle = view.lens.circle.radius > 0.f;
+        }
+        view.lens.active = haveCircle && level_lens::validPacket(view.lens);
+        // Deliberate-failure control: -lwm shifts
+        // the circle centre a quarter frame, so the sampled lens
+        // composite lands in the wrong place and the GA verifier
+        // must reject it (mirroring would be invisible: the real
+        // centre sits within 0.002 of the frame centre).
+        if (view.lens.active &&
+            std::strstr(GetCommandLineA(), "-lwm")) {
+            view.lens.circle.centerX += 0.25f;
+            view.lens.circle.centerY += 0.25f;
+        }
+        // N8 M1 scope audit: the native scissor/bounds and lens state
+        // for this PiP view, logged every PiP frame so cadence (one
+        // line per committed PiP frame) and bounds can be checked
+        // against R4's R4LENS rect offline.
+        Msg("LEVELPIP frame=%u play=%u active=%d rect=%d,%d %dx%d "
+            "lens=%d circle=%.6f,%.6f r=%.6f shade=%.6f",
+            view.frame, view.play, view.pipSampling.active ? 1 : 0,
+            view.pipSampling.bounds.x, view.pipSampling.bounds.y,
+            view.pipSampling.bounds.width, view.pipSampling.bounds.height,
+            view.lens.active ? 1 : 0,
+            static_cast<double>(view.lens.circle.centerX),
+            static_cast<double>(view.lens.circle.centerY),
+            static_cast<double>(view.lens.circle.radius),
+            static_cast<double>(view.lens.eyecupShade));
+    }
+
+    // Live per-view 3DSS reticle draw export (main view only, inactive in legacy/unzoomed).
+    if (!pip) {
+        level_reticle_bridge::harvestMain(renderer, view, s.generation);
+        if (view.reticle.active && std::strstr(GetCommandLineA(), "-lwm"))
+            view.reticle.lensMaskControl = true;
+    }
+
+#if defined(OGSR_PRIVATE_FAULT)
+    // Private fault build only: force the historical material-binding
+    // failure from the 112th committed main view, so a strict replay
+    // aborts with LEVELIVE error test_model_unbound and the last
+    // successful present is 111. Interactive runs never reach here as
+    // a proof; strict is the only gate that counts.
+    if (!pip && faultArmed()) {
+        ++s.faultMainViews;
+        if (s.faultMainViews >= 112) {
+            fail("test_model_unbound");
+            return;
+        }
+    }
+#endif
     if (s.native) {
+        view.postDof = capturePostDof(renderer.Target, pip, ps_pnv_mode);
+        const level_post_bloom::ImageCorrections imageCorrections{
+            ps_r2_img_exposure, ps_r2_img_gamma, ps_r2_img_saturation,
+            {ps_r2_img_cg.x, ps_r2_img_cg.y, ps_r2_img_cg.z}};
+        const level_post_bloom::ColorGrade grade{imageCorrections.exposure, imageCorrections.saturation,
+            imageCorrections.color, ps_r2_ls_flags.test(R2FLAGEXT_USE_ACES) != 0};
+        if (!pip) {
+            view.postBloomGates = {shader_exports.get_hud_params().x, scope_fake_radius, ps_pnv_mode};
+            if (s.gradePresent && !r5::legacyN7Mode()) {
+                static const bool syntheticPost = std::strstr(GetCommandLineA(), "-level_post_trace_test") ||
+                    std::strstr(GetCommandLineA(), "-ptt");
+                if (!syntheticPost && view.deferred) {
+                    view.mainParity = level_view::MainParity{
+                        ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG) != 0, grade};
+                }
+                if (auto* target = renderer.Target) {
+                    const bool heatvision = level_post_dof::isHeatvision(ps_pnv_mode);
+                    auto& shafts = view.postShafts;
+                    shafts.display = {target->GetDisplayWidth(), target->GetDisplayHeight()};
+                    if (heatvision || !ps_r_sun_shafts ||
+                        (g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv &&
+                         renderer.Lights.sun_adapted._get())) {
+                        shafts.decision = level_post_shafts::r4Decision(heatvision,
+                            !heatvision && target->need_to_render_sunshafts(),
+                            (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_OGSE);
+                    }
+                    if (shafts.decision == level_post_shafts::Decision::ogse) {
+                        const auto& env = *g_pGamePersistent->Environment().CurrentEnv;
+                        const auto& eye = Device.vCameraPosition;
+                        const auto& forward = Device.vCameraDirection;
+                        auto& blur = shafts.blur;
+                        // R4 uploads the unjittered Fmatrix transposed to shader rows.
+                        for (std::size_t row = 0; row < 4; ++row)
+                            for (std::size_t col = 0; col < 4; ++col)
+                                blur.viewProjection[row * 4 + col] = viewProjection[col * 4 + row];
+                        blur.eyePosition = {eye.x, eye.y, eye.z, 1.f};
+                        blur.eyeDirection = {forward.x, forward.y, forward.z, 0.f};
+                        blur.sunDirection = {env.sun_dir.x, env.sun_dir.y, env.sun_dir.z, 0.f};
+                        blur.intensity = env.m_fSunShaftsIntensity * 3.3f;
+                        blur.length = ps_r_ss_sunshafts_length;
+                        blur.radius = ps_r_ss_sunshafts_radius;
+                        if (!syntheticPost) {
+                            // Match the R4 L_sun_color recorder and E4 Lua texture binding.
+                            shafts.final.sunColor = {env.sun_color.x, env.sun_color.y, env.sun_color.z, 0.f};
+                            if (const auto* resources = Device.m_pRender->GetResourceManager()) {
+                                const auto textures = resources->FindTexture("$user$jitter_hq");
+                                if (!textures.empty()) {
+                                    const auto* texture = static_cast<const CTexture*>(textures.front());
+                                    shafts.final.jitterHq = texture->get_SRView()
+                                        ? level_post_shafts::JitterHq::bound : level_post_shafts::JitterHq::nullSrv;
+                                }
+                            }
+                        }
+                    }
+                }
+                view.imageCorrections = imageCorrections;
+                if (!syntheticPost && view.deferred && r5::liveStaticMode()) {
+                    auto& exposure = view.exposureInputs;
+                    static const bool deviceDt = level_exposure::liveOptionEnabled(
+                        treeParityOverride(L"OGSR_N8_EXPOSURE_DT"));
+                    static const bool resetAtStart = level_exposure::liveOptionEnabled(
+                        treeParityOverride(L"OGSR_N8_EXPOSURE_START"));
+                    if (deviceDt)
+                        exposure.deviceDt = Device.fTimeDelta;
+                    if (resetAtStart) {
+                        using level_exposure::StartupPhase;
+                        exposure.startup = StartupPhase::ordinary;
+                        if (play == level_live::kUnavailablePlay && !view.shadows.active)
+                            exposure.startup = StartupPhase::preplay;
+                        else if (play != level_live::kUnavailablePlay && view.shadows.active)
+                            exposure.startup = StartupPhase::shadowed;
+                    }
+                }
+                // Keep the synthetic post-chain control independent of the live PP clock.
+                if (!syntheticPost && r5::liveStaticMode() && renderer.Target)
+                    view.postPp = renderer.Target->capturePostPp();
+            }
+        }
+
+        // Snapshot the live flag and the same effective settings as the R4
+        // ssfx_bloom_1 binder. Each submitted view owns its snapshot.
+        if (ps_r2_ls_flags.test(R2FLAG_SSFX_BLOOM)) {
+            using level_post_bloom::SettingsSource;
+            if (!ps_ssfx_bloom_use_presets) {
+                view.postBloom = {SettingsSource::console, ps_ssfx_bloom_1.x,
+                    ps_ssfx_bloom_1.y, ps_ssfx_bloom_1.w};
+            } else if (g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv) {
+                const auto& env = *g_pGamePersistent->Environment().CurrentEnv;
+                view.postBloom = {SettingsSource::environment, env.bloom_threshold,
+                    env.bloom_exposure, env.bloom_sky_intensity};
+            } else {
+                view.postBloom.source = SettingsSource::missingEnvironment;
+            }
+            view.postBloom.downsampleRadius = ps_ssfx_bloom_2.x;
+            view.postBloom.vibrance = ps_ssfx_bloom_2.y;
+            // R4 has ended temporal upscale input before bloom, so the
+            // screen_res binder uses the display extent even for a smaller G-buffer.
+            view.postBloom.screenRes = renderer.Target
+                ? level_post_bloom::Extent{renderer.Target->GetDisplayWidth(), renderer.Target->GetDisplayHeight()}
+                : level_post_bloom::Extent{Device.dwWidth, Device.dwHeight};
+            view.postBloom.maskEnabled = ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK);
+            view.postBloom.maskControl = ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK_CONTROL);
+            view.postBloom.grade = grade;
+        }
         if (!r5::enqueueLiveView(view)) {
+            const char* guard = "";
+            int ordinal = -1;
+            long hr = 0;
+            r5::liveRejectInfo(&guard, &ordinal, &hr);
+            Msg("LEVELIVE reject frame=%u play=%u view=%s guard=%s "
+                "ordinal=%d hr=0x%08lx",
+                view.frame, view.play, pip ? "pip" : "main",
+                guard && guard[0] ? guard : "none", ordinal,
+                static_cast<unsigned long>(hr));
             fail(pip ? "backend_rejected_pip" : "backend_rejected_main");
             return;
         }
+        // N8 M1 1D: only an actually enqueued view arms its history for
+        // the next frame; a skipped present must never commit.
+        s.frameSequencer.commitPresented(level_frame::viewId(pip),
+            view.frameRecord.aaEnabled);
+        if (!s.root.empty())
+            logPostDof(view.postDof, true, pip, frame, playIdx, sampled);
     } else if (sampled) {
         if (!r4diag::submit(view, renderer)) {
             fail(pip ? "backend_rejected_pip" : "backend_rejected_main");
@@ -2923,6 +3585,11 @@ inline void commit(
     Msg("%s", lodLine.c_str());
     if (s.foliageActive)
         Msg("%s", formatTreeLine(view.frame, view.pip, s.zeroTriangles, view.trees).c_str());
+    if (view.pipWind && sampled)
+        for (const auto& tree : view.trees)
+            logTreeWind(view, tree, view.draws[tree.ordinal].visual, "accepted");
+    if (!view.pip && sampled && (view.mainWind || view.mainTreeAlphaRef || traceMainFoliage()))
+        logMainFoliage(view);
     if (s.atmosphereActive)
         Msg("%s", formatSkyLine(view.frame, view.pip, view.atmosphere).c_str());
     // N6 M1: accepted-view rows follow the view's LEVELSKY row exactly.
@@ -2997,6 +3664,8 @@ inline void commit(
         // Sampled deferred views only; earlier rows stay byte-identical.
         level_model_bridge::logPN(view.frame, view.pip, view.modelSurface);
     }
+    if (sampled && view.staticAref)
+        logStaticAref(view);
 }
 
 inline void fillBinding(const void* key, level_live::Candidate& candidate) {

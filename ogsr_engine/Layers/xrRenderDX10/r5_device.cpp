@@ -26,6 +26,8 @@
 #include <windows.h>
 #include "../xrRenderPC_R4/level_interactive.h"
 #include "r5_preview_label.h"
+#include <algorithm>
+#include <cwchar>
 #include <limits>
 #include <vector>
 
@@ -80,6 +82,7 @@ struct State
     native::LevelUpload level;
     native::LevelDiagnostic levelDraw;
     native::LevelLive levelLive;
+    DXGI_FORMAT lastLiveOutputFormat = DXGI_FORMAT_UNKNOWN;
     // N6 M4 UI pass (A): flat HUD/menu overlay rendered onto the swap-chain
     // output after the world copy or blank clear, on native no-import only.
     native::NativeUi levelUi;
@@ -643,6 +646,16 @@ bool enqueueLiveView(const level_view::View& view)
     return SUCCEEDED(g.levelLive.enqueue(view));
 }
 
+void liveRejectInfo(const char** guard, int* ordinal, long* hr)
+{
+    if (guard)
+        *guard = g.levelLive.rejectGuard();
+    if (ordinal)
+        *ordinal = g.levelLive.rejectOrdinal();
+    if (hr)
+        *hr = static_cast<long>(g.levelLive.brokenHr());
+}
+
 bool takeLivePresent(LevelLivePresent& out)
 {
     return g.levelLive.takePresent(out);
@@ -698,6 +711,11 @@ LevelPathCounters levelPathCounters()
     return g.levelPath;
 }
 
+DXGI_FORMAT lastLiveOutputFormat()
+{
+    return g.lastLiveOutputFormat;
+}
+
 HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture)
 {
     if (!outTexture)
@@ -728,6 +746,22 @@ HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture)
 
 HRESULT pixels12(ID3D12Device*, ID3D12GraphicsCommandList*, ID3D12Resource*);
 HRESULT savePixels12(const wchar_t*);
+
+enum class UiOrder { Off, Normal, Early };
+
+static UiOrder uiOrderDiagnostic()
+{
+    static const UiOrder order = [] {
+        wchar_t value[7]{};
+        const DWORD length = GetEnvironmentVariableW(L"OGSR_N8_UI_ORDER", value, _countof(value));
+        if (length == 6 && std::wcscmp(value, L"normal") == 0)
+            return UiOrder::Normal;
+        if (length == 5 && std::wcscmp(value, L"early") == 0)
+            return UiOrder::Early;
+        return UiOrder::Off;
+    }();
+    return order;
+}
 
 static HRESULT ensureBlankRtvHeap()
 {
@@ -787,6 +821,14 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     }
     const bool useLive = useNative && g.levelLive.hasMain();
     const bool useBlank = useNative && g.levelPath.disabled && !useLive;
+    const DXGI_FORMAT outputFormat = output->GetDesc().Format;
+    // The compatibility compose and yard capture still require RGBA8.
+    if (outputFormat != kSurfaceFormat &&
+        (outputFormat != DXGI_FORMAT_B8G8R8A8_UNORM ||
+            !useNative || !g.levelPath.disabled || yardActive || samplePath[0]))
+    {
+        return E_INVALIDARG;
+    }
     if (useBlank)
     {
         LevelLivePresent stale{};
@@ -912,8 +954,23 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         }
         if (useLive)
         {
+            // N8 M1 1B: never reuse a history write slot before its fence
+            // retires; wait on the same fence/event as the frame ring.
+            const unsigned long long historyBusy = g.levelLive.pendingHistoryBusyFence(
+                g.fence->GetCompletedValue());
+            if (historyBusy != 0)
+            {
+                hr = WaitForValue(g.fence.Get(), historyBusy, g.fenceEvent);
+                if (FAILED(hr))
+                {
+                    g.list->Close();
+                    abandon();
+                    return hr;
+                }
+            }
             hr = g.levelLive.record(
-                g.device12.Get(), nativeList, g.probe.arenaFor(nativeSlot), nativeSlot);
+                g.device12.Get(), nativeList, g.probe.arenaFor(nativeSlot), nativeSlot,
+                g.fence->GetCompletedValue(), outputFormat);
             if (FAILED(hr))
             {
                 g.list->Close();
@@ -940,6 +997,33 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         D3D12_RESOURCE_STATE_RENDER_TARGET);
     g.list->ResourceBarrier(1, &toOutputWork);
 
+    const bool wantUi = (ui != nullptr) || (uiResult != nullptr);
+    UiOrder uiOrder = UiOrder::Off;
+    // Match the UI device-frame sample to the live play-frame archive that
+    // will hold the final back-buffer readback.
+    if (useLive && g.levelPath.disabled && ui && uiResult && ui->sample && !ui->menu)
+    {
+        const UiOrder requested = uiOrderDiagnostic();
+        if (requested != UiOrder::Off && g.levelLive.hasSampledGradeOutput(ui->deviceFrame) &&
+            std::any_of(ui->draws.begin(), ui->draws.end(), [](const level_ui::Draw& draw) {
+                return !draw.vertices.empty() && draw.clip[0] < draw.clip[2] && draw.clip[1] < draw.clip[3];
+            }))
+        {
+            uiOrder = requested;
+        }
+    }
+    if (uiOrder == UiOrder::Early)
+    {
+        hr = g.levelUi.render(g.device12.Get(), g.list.Get(), output.Get(),
+            index, *ui, *uiResult, true);
+        if (FAILED(hr))
+        {
+            g.list->Close();
+            abandon();
+            return hr;
+        }
+    }
+
     if (useLive)
     {
         hr = g.levelLive.copyToOutput(g.list.Get(), output.Get());
@@ -952,7 +1036,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         if (SUCCEEDED(hr))
         {
             D3D12_RENDER_TARGET_VIEW_DESC view{};
-            view.Format = kSurfaceFormat;
+            view.Format = outputFormat;
             view.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
             view.Texture2D.MipSlice = 0;
             view.Texture2D.PlaneSlice = 0;
@@ -976,12 +1060,11 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             hr = compose(g.device12.Get(), g.list.Get(), scene.Get(),
                 output.Get(), index);
     }
-    // N6 M4 UI pass (A): after the world copy or blank clear, before the
-    // PRESENT transition. The output stays RENDER_TARGET ("writable")
+    // N6 M4 UI pass (A): normally after the world copy or blank clear,
+    // before PRESENT. The output stays RENDER_TARGET while drawing
     // except for the brief COPY_SOURCE windows of the sampled readbacks.
     // Both null keeps every earlier mode identical; a half pair or a UI
     // request off the native no-import world/blank path fails closed.
-    const bool wantUi = (ui != nullptr) || (uiResult != nullptr);
     bool uiSampled = false;
     // Never overwrite a world copy / blank / compose failure with a
     // successful UI render: the existing FAILED(hr) cleanup below stays.
@@ -991,7 +1074,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             hr = E_POINTER;
         else if (!useNative || !g.levelPath.disabled || (!useLive && !useBlank))
             hr = E_UNEXPECTED;
-        else
+        else if (uiOrder != UiOrder::Early)
             hr = g.levelUi.render(g.device12.Get(), g.list.Get(), output.Get(),
                 index, *ui, *uiResult);
         if (FAILED(hr))
@@ -1016,14 +1099,33 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             D3D12_RESOURCE_STATE_COMMON);
         g.list->ResourceBarrier(1, &release);
     }
-    if (useNative && level_interactive::enabled() && g.previewLabel.prepare(g.device12.Get(), output.Get()))
-    {
+    const auto drawPreviewLabel = [&] {
+        if (!g.previewLabel.prepare(g.device12.Get(), output.Get()))
+            return;
         const auto dest = Transition(output.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_DEST);
         g.list->ResourceBarrier(1, &dest);
         g.previewLabel.draw(g.list.Get(), output.Get());
         const auto restore = Transition(output.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_RENDER_TARGET);
         g.list->ResourceBarrier(1, &restore);
+    };
+#if !defined(OGSR_PRIVATE_N8_B5_LABEL)
+    if (useNative && level_interactive::enabled())
+        drawPreviewLabel();
+#endif
+    if (uiOrder != UiOrder::Off)
+    {
+        hr = g.levelLive.recordUiPresentSample(g.list.Get(), output.Get(), uiOrder == UiOrder::Early);
+        if (FAILED(hr))
+        {
+            g.list->Close();
+            abandon();
+            return hr;
+        }
     }
+#if defined(OGSR_PRIVATE_N8_B5_LABEL)
+    if (useNative)
+        drawPreviewLabel();
+#endif
     const D3D12_RESOURCE_BARRIER toPresent = Transition(output.Get(),
         D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
     g.list->ResourceBarrier(1, &toPresent);
@@ -1084,6 +1186,19 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     }
     if (useLive)
     {
+        // N8 M1 1B: stamp the history writes with the fence just signalled
+        // before commit, which never sees the fence value.
+        hr = g.levelLive.publishHistory(g.fenceNext);
+        if (FAILED(hr))
+        {
+            return hr;
+        }
+        // N8 M1 fix F2: stamp this frame's exposure reduction too.
+        hr = g.levelLive.publishExposure(g.fenceNext);
+        if (FAILED(hr))
+        {
+            return hr;
+        }
         hr = g.levelLive.commit();
         if (FAILED(hr))
         {
@@ -1174,7 +1289,10 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
 
     // Present AFTER the compose execute is queued; the runtime orders the
     // present behind the RENDER_TARGET->PRESENT transition on this queue.
-    return swapchain->Present(syncInterval, presentFlags);
+    hr = swapchain->Present(syncInterval, presentFlags);
+    if (SUCCEEDED(hr) && useLive)
+        g.lastLiveOutputFormat = outputFormat;
+    return hr;
 }
 
 HRESULT drain()

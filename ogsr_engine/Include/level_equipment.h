@@ -50,6 +50,20 @@ namespace level_equipment {
 
 inline constexpr uint32_t kIdBase = 0xf0000000u;
 
+// Bridge policy for main-view history. A restart still resolves the current
+// draw set, so a valid native frame can use it as its next predecessor.
+enum class HistoryAction { Skip, Cancel, Restart, Resolve };
+
+inline constexpr HistoryAction historyAction(bool pip, bool canceled, bool native = false,
+    bool legacyN7 = false, bool historyValid = false) noexcept
+{
+    if (pip)
+        return HistoryAction::Skip;
+    if (canceled)
+        return HistoryAction::Cancel;
+    return native && !legacyN7 && historyValid ? HistoryAction::Resolve : HistoryAction::Restart;
+}
+
 inline constexpr bool supports(level_model_surface::Mode mode) noexcept {
     using level_model_surface::Mode;
     return mode == Mode::Hud || mode == Mode::Classic || mode == Mode::Flat;

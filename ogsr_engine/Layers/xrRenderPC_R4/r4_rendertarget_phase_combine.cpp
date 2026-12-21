@@ -10,11 +10,128 @@
 #include "pip_tracy_zones.h"
 #include "r4_draw_capture.h"
 #include "r4_attachment_dump.h"
+#include "../../Include/level_post_dof.h"
+
+extern bool Is3dssZoomed;
+
+bool r4_pp_trace_enabled()
+{
+    static const bool enabled = []() {
+        int argc = 0;
+        auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        bool found = false;
+        if (argv)
+        {
+            for (int i = 1; i < argc; ++i)
+                if (!std::wcscmp(argv[i], L"-r4_pp_trace")) { found = true; break; }
+            LocalFree(argv);
+        }
+        return found;
+    }();
+    return enabled;
+}
+
+namespace level_live_bridge
+{
+level_post_dof::Inputs capturePostDof(const CRenderTarget* target, bool pip, int pnvMode)
+{
+    const auto& params = shader_exports.get_dof_params();
+    level_post_dof::Inputs inputs{};
+    inputs.params = {params.x, params.y, params.z, params.w};
+    inputs.peripheral = ps_ssfx_wpn_dof_2;
+    inputs.projection = {Device.mProjectSaved._43, Device.mProjectSaved._33,
+        Device.mProject_hud._43, Device.mProject_hud._33};
+    if (!pip)
+    {
+        inputs.screenWidth = target ? target->GetDisplayWidth() : Device.dwWidth;
+        inputs.screenHeight = target ? target->GetDisplayHeight() : Device.dwHeight;
+        inputs.depthWidth = target ? target->GetRenderWidth() : Device.dwWidth;
+        inputs.depthHeight = target ? target->GetRenderHeight() : Device.dwHeight;
+    }
+    inputs.pnvMode = pnvMode;
+    inputs.zero = {fis_zero(params.x) != 0, fis_zero(params.y) != 0,
+        fis_zero(params.z) != 0, fis_zero(params.w) != 0};
+    inputs.reason = level_post_dof::r4Decision(pip, pnvMode, inputs.zero);
+    return inputs;
+}
+
+void logPostDof(const level_post_dof::Inputs& inputs, bool native, bool pip,
+    std::uint32_t frame, int play, bool sampled)
+{
+    struct LogState
+    {
+        level_post_dof::Inputs previous;
+        bool seen = false;
+        bool equipped = false;
+        bool seenEquipped = false;
+        unsigned zoomStage = 0;
+        bool zoom3dss = false;
+        unsigned stateRows = 0, valueRows = 0, sampleCount = 0;
+        std::array<int, 16> samplePlays{}; // Both existing frame lists allow at most 16.
+    };
+    static LogState history[2][2];
+    auto& state = history[native][pip];
+
+    bool sample = sampled && state.sampleCount < state.samplePlays.size();
+    for (unsigned i = 0; sample && i < state.sampleCount; ++i)
+        sample = state.samplePlays[i] != play;
+    if (sample)
+        state.samplePlays[state.sampleCount++] = play;
+
+    // Actor::UpdateCL exports zero HUD params without an active weapon.
+    // The rotation word witnesses the aim transition, including iron sights.
+    const auto& hud = shader_exports.get_hud_params();
+    const bool equipped = hud.x != 0.f || hud.y != 0.f || hud.z != 0.f || hud.w != 0.f;
+    const unsigned zoomStage = hud.x <= 0.f ? 0u : (hud.x >= 1.f ? 2u : 1u);
+    const bool zoom3dss = ::Is3dssZoomed;
+    const bool firstEquipped = equipped && !state.seenEquipped;
+    const auto& previous = state.previous;
+    const bool stateChanged = !state.seen || equipped != state.equipped ||
+        zoomStage != state.zoomStage || zoom3dss != state.zoom3dss ||
+        inputs.pnvMode != previous.pnvMode || inputs.zero != previous.zero ||
+        inputs.reason != previous.reason;
+    const bool valuesChanged = inputs.params != previous.params ||
+        inputs.peripheral != previous.peripheral || inputs.projection != previous.projection ||
+        inputs.screenWidth != previous.screenWidth || inputs.screenHeight != previous.screenHeight ||
+        inputs.depthWidth != previous.depthWidth || inputs.depthHeight != previous.depthHeight;
+    state.previous = inputs;
+    state.seen = true;
+    state.equipped = equipped;
+    state.seenEquipped |= equipped;
+    state.zoomStage = zoomStage;
+    state.zoom3dss = zoom3dss;
+
+    // Keep samples and first equip independent of the two change budgets.
+    const bool stateRow = stateChanged && state.stateRows < 64;
+    const bool valueRow = valuesChanged && state.valueRows < 32;
+    if (!sample && !firstEquipped && !stateRow && !valueRow)
+        return;
+    if (!sample && !firstEquipped)
+    {
+        state.stateRows += stateRow;
+        state.valueRows += valueRow && !stateRow;
+    }
+    Msg("LEVELDOF path=%s frame=%u play=%d view=%s sample=%d first_equip=%d "
+        "state_change=%d values_change=%d weapon_hud=%d zoom_stage=%u zoom_rotation=%.9g zoom_3dss=%d "
+        "pnv_mode=%d heatvision=%d fis_zero=%d,%d,%d,%d reason=%s "
+        "dof1=%.9g,%.9g,%.9g,%.9g dof2=%.9g,0 dev_mProject=%.9g,%.9g,%.9g,%.9g "
+        "screen=%ux%u r4_depth_extent=%ux%u",
+        native ? "native" : "r4", frame, play, pip ? "pip" : "main",
+        sample, firstEquipped, stateChanged, valuesChanged, equipped, zoomStage, hud.x, zoom3dss,
+        inputs.pnvMode, level_post_dof::isHeatvision(inputs.pnvMode),
+        inputs.zero[0], inputs.zero[1], inputs.zero[2], inputs.zero[3],
+        level_post_dof::reasonName(inputs.reason), inputs.params[0], inputs.params[1],
+        inputs.params[2], inputs.params[3], inputs.peripheral, inputs.projection[0],
+        inputs.projection[1], inputs.projection[2], inputs.projection[3],
+        inputs.screenWidth, inputs.screenHeight, inputs.depthWidth, inputs.depthHeight);
+}
+} // namespace level_live_bridge
 
 void CRenderTarget::phase_combine(CBackend& cmd_list)
 {
     ZoneScoped;
-    if (r4dump::selected())
+    const bool dofSample = r4dump::selected();
+    if (dofSample)
     {
         const bool dumpPip = RImplementation.IsRenderingPipScope();
         const u32 dumpCtx = cmd_list.context_id;
@@ -268,7 +385,8 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             HW.get_context(cmd_list.context_id)->CopyResource(rt_Generic_0->pSurface, rt_Generic_scene_scratch->pSurface);
         }
     
-        const bool need_heatvision = (ps_pnv_mode == 2 || ps_pnv_mode == 3);
+        const int pnvMode = ps_pnv_mode;
+        const bool need_heatvision = level_post_dof::isHeatvision(pnvMode);
         const bool need_3dss = !dsgraph.mapScopeHUDSorted.empty();
     
         // Stable false-color at render resolution so DLSS/FSR can reconstruct heat shapes.
@@ -332,15 +450,52 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             if (r4dump::selected())
                 r4dump::rt(cmd_list.context_id, "pip_out", "scope_color", rt_Generic_combine_scope, true);
 
+            if (r4dump::state().on)
+                level_live_bridge::logPostDof(level_live_bridge::capturePostDof(this, true, pnvMode),
+                    false, true, Device.dwFrame, ImmersionReplay::PlayFrameIndex(), dofSample);
+
             t_LUM_src->surface_set(nullptr);
             t_LUM_dest->surface_set(nullptr);
             EndTemporalUpscaleInput();
             return;
         }
     
+        if (dofSample && r4_pp_trace_enabled())
+        {
+            Msg("R4_PP_TRACE frame=%u correction_exposure=%.9g gamma=%.9g saturation=%.9g grading=%.9g,%.9g,%.9g "
+                "lut_call=%d lut_values=%.9g,%.9g,%.9g,%.9g lut_draw=%d pnv_mode=%d heatvision=%d "
+                "shafts_call=%d mask_call=%d nightvision_call=%d rain_call=%d flare_old_style_arg=%d",
+                Device.dwFrame, ps_r2_img_exposure, ps_r2_img_gamma, ps_r2_img_saturation,
+                ps_r2_img_cg.x, ps_r2_img_cg.y, ps_r2_img_cg.z,
+                !need_heatvision, ps_ssfx_lut.x, ps_ssfx_lut.y, ps_ssfx_lut.z, ps_ssfx_lut.w,
+                !need_heatvision && !fis_zero(ps_ssfx_lut.x), pnvMode, need_heatvision,
+                !need_heatvision,
+                (!Is3dssZoomed || ps_r_3dss_pip) &&
+                    ((ps_r2_ls_flags_ext.test(R2FLAGEXT_VISOR_REFL_CONTROL) && ps_r2_ls_flags_ext.test(R2FLAGEXT_VISOR_REFL)) ||
+                     (ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK_CONTROL) && ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK))),
+                ps_pnv_mode == 1, ps_r2_ls_flags_ext.test(R2FLAGEXT_RAIN_DROPS),
+                ps_r2_ls_flags_ext.test(R2FLAGEXT_LENS_FLARE) && r_lens_flare_mode == old_style_flare);
+        }
+
         const bool pip_ready = RImplementation.IsPipScopeReady();
         const bool upscaled_3dss = pip_ready || (need_3dss && Phase3DSSUpscale(cmd_list));
     
+        const bool dumpPostBounds = r4dump::selected() && []() {
+            static const bool enabled = []() {
+                int argc = 0;
+                auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+                bool found = false;
+                if (argv)
+                {
+                    for (int i = 1; i < argc; ++i)
+                        if (!std::wcscmp(argv[i], L"-r4_post_bounds")) { found = true; break; }
+                    LocalFree(argv);
+                }
+                return found;
+            }();
+            return enabled;
+        }();
+
         bool temporalOutput{false};
         if (r4dump::selected())
         {
@@ -376,7 +531,11 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         { // Screen space sunshafts
     #pragma todo("Simp: Ощущение что есть микроподергивания лучей (из-за TAA jitter?)")
             PIX_EVENT(phase_ss_ss);
+            if (dumpPostBounds)
+                r4dump::rt(cmd_list.context_id, "pre_ssss", "color", rt_Postprocess_0, false);
             PhaseSSSS(cmd_list);
+            if (dumpPostBounds)
+                r4dump::rt(cmd_list.context_id, "post_ssss", "color", rt_Postprocess_0, false);
         }
     
         if (pip_ready)
@@ -407,10 +566,29 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             cmd_list.set_CullMode(CULL_CCW);
             cmd_list.set_Stencil(FALSE);
             cmd_list.set_ColorWriteEnable();
-    
+
+            const bool dumpLens = pip_ready && r4dump::selected() && []() {
+                static const bool enabled = []() {
+                    int argc = 0;
+                    auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+                    bool found = false;
+                    if (argv)
+                    {
+                        for (int i = 1; i < argc; ++i)
+                            if (!std::wcscmp(argv[i], L"-r4_lens_bounds")) { found = true; break; }
+                        LocalFree(argv);
+                    }
+                    return found;
+                }();
+                return enabled;
+            }();
+            if (dumpLens)
+                r4dump::rt(cmd_list.context_id, "lens_pre", "color", rt_Postprocess_0, false);
             r4draw::beginLens(Device.dwFrame);
             dsgraph.r_dsgraph_render_scope_sorted(upscaled_3dss);
             r4draw::endLens();
+            if (dumpLens)
+                r4dump::rt(cmd_list.context_id, "lens_post", "color", rt_Postprocess_0, false);
         }
     
         // Compute blur textures
@@ -420,6 +598,9 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         if (ps_r2_ls_flags.test(R2FLAG_SSFX_BLOOM))
             phase_ssfx_bloom(cmd_list);
     
+        if (r4dump::state().on)
+            level_live_bridge::logPostDof(level_live_bridge::capturePostDof(this, false, pnvMode),
+                false, false, Device.dwFrame, ImmersionReplay::PlayFrameIndex(), dofSample);
         if (!need_heatvision)
             phase_dof(cmd_list);
     
@@ -432,7 +613,6 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
     */
     
     #pragma todo("Simp: эффект шлема багует в прицеле, надо бы придумать решение получше")
-        extern bool Is3dssZoomed;
         if ((!Is3dssZoomed || ps_r_3dss_pip) &&
             ((ps_r2_ls_flags_ext.test(R2FLAGEXT_VISOR_REFL_CONTROL) && ps_r2_ls_flags_ext.test(R2FLAGEXT_VISOR_REFL)) ||
              (ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK_CONTROL) && ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK))))
@@ -447,6 +627,8 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         if (ps_r2_ls_flags_ext.test(R2FLAGEXT_RAIN_DROPS))
             phase_rain_drops(cmd_list);
     
+        if (dumpPostBounds)
+            r4dump::rt(cmd_list.context_id, "pre_combine2", "color", rt_Postprocess_0, false);
         {
             PIX_EVENT(combine_2);
     
@@ -483,6 +665,8 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             g_pGamePersistent->Environment().RenderFlares(cmd_list, FALSE, ps_r2_ls_flags_ext.test(R2FLAGEXT_LENS_FLARE) && r_lens_flare_mode == old_style_flare, TRUE);
         }
     
+        if (dumpPostBounds)
+            r4dump::rt(cmd_list.context_id, "post_flares", "color", rt_Postprocess_0, false);
         //	PP-if required
         {
             PIX_EVENT(phase_pp);

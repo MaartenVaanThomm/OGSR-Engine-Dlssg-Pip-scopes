@@ -1,0 +1,264 @@
+#pragma once
+
+// level_temporal_shader.h — native main-view temporal resolve pass shader
+// (N8 M1 1E-GPU). One constexpr HLSL source string only, no includes.
+//
+// Implements the portable contract in level_temporal.h on the GPU:
+// fullscreen triangle (SV_VertexID, no input layout), PS loads current
+// colour (t0), previous history (t1, FP16), per-pixel NDC velocity
+// (t2, R16G16_FLOAT; velocity = current NDC - previous NDC), native object
+// IDs (t3), previous frame's HUD mask (t4), current depth (t6, R32_FLOAT),
+// and previous frame's motion magnitude (t7, R16_FLOAT). Reprojection
+// matches level_temporal::reprojectContinuous (pixel y grows against NDC y).
+// Uses R4-parity 3x3 closest-depth motion-vector selection, 4 explicit
+// bilinear history taps with per-tap bounds/HUD-mask/finite rejection,
+// SMAABicubicFilter sharpening, 3x3 current min/max clamp, and R4
+// velocity-magnitude history weighting capped at historyWeight (0.925).
+// Stage D/D2 jitter compensation follows the selected velocity writer.
+// Resolve writes FP16 colour (preserving current.a), R8_UINT HUD mask,
+// and R16_FLOAT motion magnitude. PSCopy reads resolved colour from t5.
+// The PiP view never runs this pass.
+// Author: Muse Wonder (muse-wonder-1.0, T3 Code); C1 R4-parity filter: Gemini Helium (High)
+
+namespace level_temporal_shader
+{
+
+inline constexpr char source[] = R"(
+cbuffer TemporalConstants : register(b0)
+{
+    float historyWeight;
+    uint historyValid;
+    uint width;
+    uint height;
+    float2 worldJitterDeltaNdc;
+    uint depthValid;
+};
+
+Texture2D<float4> t_current : register(t0);
+Texture2D<float4> t_history : register(t1);
+Texture2D<float2> t_velocity : register(t2);
+Texture2D<uint> t_currentId : register(t3);
+Texture2D<uint> t_historyHud : register(t4);
+Texture2D<float4> t_resolved : register(t5);
+Texture2D<float> t_depth : register(t6);
+Texture2D<float> t_historyMotionMag : register(t7);
+
+struct VSOutput
+{
+    float4 position : SV_Position;
+};
+
+VSOutput VSMain(uint vertexId : SV_VertexID)
+{
+    VSOutput output;
+    float x = vertexId == 1u ? 3.0f : -1.0f;
+    float y = vertexId == 2u ? 3.0f : -1.0f;
+    output.position = float4(x, y, 0.0f, 1.0f);
+    return output;
+}
+
+// Must stay equal to level_temporal::kBicubicSharpness (0.468f) and
+// level_temporal::kMaxVelocityNdcSq (8.0f).
+static const float kBicubicSharpness = 0.468f;
+static const float kMaxVelocityNdcSq = 8.0f;
+
+float3 smaaBicubicFilter(float3 currentTop, float3 currentBottom,
+                         float3 currentLeft, float3 currentRight,
+                         float3 currentCenter, float3 previousCenter, float2 f)
+{
+    float2 w = kBicubicSharpness * (f * f - f);
+    float4 color = float4(lerp(currentLeft, currentRight, f.x), 1.0f) * w.x
+                 + float4(lerp(currentTop, currentBottom, f.y), 1.0f) * w.y;
+    color += float4((1.0f + color.w) * previousCenter - color.w * currentCenter, 1.0f);
+    return color.xyz / color.w;
+}
+
+bool isValidVelocity(float2 velocity)
+{
+    if (any(!isfinite(velocity)))
+    {
+        return false;
+    }
+    float lenSq = dot(velocity, velocity);
+    return isfinite(lenSq) && lenSq <= kMaxVelocityNdcSq;
+}
+
+int2 selectClosestDepthOffset(int2 pixel)
+{
+    int2 bestOffset = int2(0, 0);
+    if (depthValid == 0u)
+    {
+        return bestOffset;
+    }
+    float closestDepth = 1.0f;
+    [unroll] for (int oy = -1; oy <= 1; ++oy)
+    {
+        int ny = clamp(pixel.y + oy, 0, (int)height - 1);
+        [unroll] for (int ox = -1; ox <= 1; ++ox)
+        {
+            int nx = clamp(pixel.x + ox, 0, (int)width - 1);
+            float d = t_depth.Load(int3(nx, ny, 0));
+            if (d < closestDepth)
+            {
+                closestDepth = d;
+                bestOffset = int2(ox, oy);
+            }
+        }
+    }
+    return bestOffset;
+}
+
+float computeMotionMag(float2 velocity)
+{
+    return sqrt(5.0f * length(velocity));
+}
+
+float computeHistoryWeight(float maxWeight, float currentMag, float previousMag)
+{
+    if (!isfinite(maxWeight) || !isfinite(currentMag) || !isfinite(previousMag) ||
+        currentMag < 0.0f || previousMag < 0.0f)
+    {
+        return 0.0f;
+    }
+    float delta = abs(currentMag * currentMag - previousMag * previousMag) * 0.2f;
+    return maxWeight * saturate(1.0f - sqrt(delta) * 8.0f);
+}
+
+struct ResolveOutput
+{
+    float4 colour : SV_Target0;
+    uint hud : SV_Target1;
+    float motionMag : SV_Target2;
+};
+
+void resolveColour(int2 pixel, float4 current, uint id, uint hud,
+                   out float4 outColour, out float outMotionMag)
+{
+    outColour = current;
+    outMotionMag = 0.0f;
+    if (historyValid == 0u || any(!isfinite(current.rgb)))
+    {
+        return;
+    }
+    int2 depthOffset = selectClosestDepthOffset(pixel);
+    int2 mvPixel = int2(clamp(pixel.x + depthOffset.x, 0, (int)width - 1),
+                        clamp(pixel.y + depthOffset.y, 0, (int)height - 1));
+    float2 velocity = t_velocity.Load(int3(mvPixel, 0));
+    if (!isValidVelocity(velocity))
+    {
+        return;
+    }
+    uint mvId = (depthOffset.x == 0 && depthOffset.y == 0)
+        ? id : t_currentId.Load(int3(mvPixel, 0));
+    uint mvHud = (mvId >> 28) >= 0xeu ? 1u : 0u;
+    if (mvId != 0u && mvHud == 0u && any(velocity != 0.0f))
+    {
+        velocity -= worldJitterDeltaNdc;
+        if (!isValidVelocity(velocity))
+        {
+            return;
+        }
+    }
+    float prevXf = (float)pixel.x - velocity.x * 0.5f * (float)width;
+    float prevYf = (float)pixel.y + velocity.y * 0.5f * (float)height;
+    if (!isfinite(prevXf) || !isfinite(prevYf) ||
+        prevXf < 0.0f || prevYf < 0.0f ||
+        prevXf > (float)((int)width - 1) || prevYf > (float)((int)height - 1))
+    {
+        return;
+    }
+    int x0 = (int)floor(prevXf);
+    int y0 = (int)floor(prevYf);
+    float fx = prevXf - (float)x0;
+    float fy = prevYf - (float)y0;
+    int sx1 = fx > 0.0f ? x0 + 1 : x0;
+    int sy1 = fy > 0.0f ? y0 + 1 : y0;
+    int2 p00 = int2(x0, y0);
+    int2 p10 = int2(sx1, y0);
+    int2 p01 = int2(x0, sy1);
+    int2 p11 = int2(sx1, sy1);
+    if (hud != t_historyHud.Load(int3(p00, 0)) ||
+        hud != t_historyHud.Load(int3(p10, 0)) ||
+        hud != t_historyHud.Load(int3(p01, 0)) ||
+        hud != t_historyHud.Load(int3(p11, 0)))
+    {
+        return;
+    }
+    float3 h00 = t_history.Load(int3(p00, 0)).rgb;
+    float3 h10 = t_history.Load(int3(p10, 0)).rgb;
+    float3 h01 = t_history.Load(int3(p01, 0)).rgb;
+    float3 h11 = t_history.Load(int3(p11, 0)).rgb;
+    if (any(!isfinite(h00)) || any(!isfinite(h10)) ||
+        any(!isfinite(h01)) || any(!isfinite(h11)))
+    {
+        return;
+    }
+    int2 nearestPrev = int2(clamp((int)floor(prevXf + 0.5f), 0, (int)width - 1),
+                            clamp((int)floor(prevYf + 0.5f), 0, (int)height - 1));
+    float prevMag = t_historyMotionMag.Load(int3(nearestPrev, 0));
+    if (!isfinite(prevMag) || prevMag < 0.0f)
+    {
+        return;
+    }
+    float3 histRgb = lerp(lerp(h00, h10, fx), lerp(h01, h11, fx), fy);
+
+    float3 lo = current.rgb;
+    float3 hi = current.rgb;
+    float3 cTop = current.rgb;
+    float3 cBottom = current.rgb;
+    float3 cLeft = current.rgb;
+    float3 cRight = current.rgb;
+    bool nbrFinite = true;
+    [unroll] for (int oy = -1; oy <= 1; ++oy)
+    {
+        int ny = clamp(pixel.y + oy, 0, (int)height - 1);
+        [unroll] for (int ox = -1; ox <= 1; ++ox)
+        {
+            int nx = clamp(pixel.x + ox, 0, (int)width - 1);
+            float3 v = (ox == 0 && oy == 0)
+                ? current.rgb : t_current.Load(int3(nx, ny, 0)).rgb;
+            if (any(!isfinite(v)))
+            {
+                nbrFinite = false;
+            }
+            lo = min(lo, v);
+            hi = max(hi, v);
+            if (ox == 0 && oy == -1) cTop = v;
+            else if (ox == 0 && oy == 1) cBottom = v;
+            else if (ox == -1 && oy == 0) cLeft = v;
+            else if (ox == 1 && oy == 0) cRight = v;
+        }
+    }
+    if (!nbrFinite)
+    {
+        return;
+    }
+    histRgb = smaaBicubicFilter(cTop, cBottom, cLeft, cRight, current.rgb, histRgb, float2(fx, fy));
+    float3 clamped = clamp(histRgb, lo, hi);
+
+    float curMag = computeMotionMag(velocity);
+    float w = computeHistoryWeight(historyWeight, curMag, prevMag);
+
+    float3 resolved = current.rgb * (1.0f - w) + clamped * w;
+    outColour = float4(resolved, current.a);
+    outMotionMag = curMag;
+}
+
+ResolveOutput PSMain(VSOutput input)
+{
+    int2 pixel = int2(input.position.xy);
+    ResolveOutput output;
+    uint id = t_currentId.Load(int3(pixel, 0));
+    output.hud = (id >> 28) >= 0xeu ? 1u : 0u;
+    resolveColour(pixel, t_current.Load(int3(pixel, 0)), id, output.hud,
+                  output.colour, output.motionMag);
+    return output;
+}
+
+float4 PSCopy(VSOutput input) : SV_Target0
+{
+    return t_resolved.Load(int3(int2(input.position.xy), 0));
+}
+)";
+
+} // namespace level_temporal_shader

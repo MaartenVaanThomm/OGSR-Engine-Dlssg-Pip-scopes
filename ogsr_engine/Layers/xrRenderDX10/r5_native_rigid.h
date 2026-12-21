@@ -80,6 +80,7 @@
 #include <vector>
 
 #include "../../Include/level_gbuffer_shader.h"
+#include "../../Include/level_object_velocity_shader.h"
 #include "../../Include/level_rigid.h"
 #include "../../Include/level_rigid_shader.h"
 #include "r5_native_arena.h"
@@ -317,12 +318,92 @@ public:
         return bytes;
     }
 
+    // Rest-of-M1: per-object velocity overlay. Re-issues every draw of
+    // an active stream into the caller's velocity target (already
+    // bound with the main depth, depth test EQUAL, writes off):
+    // only position coverage matters, so the arena vertex/index copies
+    // are re-uploaded and the model textures are never bound. The
+    // caller binds RTV/DSV and the viewport/scissor.
+    HRESULT recordVelocity(ID3D12Device* device,
+        ID3D12GraphicsCommandList* list, FrameArena* arena,
+        const float viewProjection[16], const float prevViewProjection[16],
+        const level_rigid::Stream& stream)
+    {
+        if (!stream.active || stream.draws.empty())
+            return S_OK;
+        if (device == nullptr || list == nullptr || arena == nullptr ||
+            viewProjection == nullptr || prevViewProjection == nullptr)
+            return E_POINTER;
+        HRESULT hr = ensureVelocity(device);
+        if (FAILED(hr))
+            return hr;
+        list->SetGraphicsRootSignature(velocityRoot_.Get());
+        list->SetPipelineState(velocityPso_.Get());
+        std::uint32_t cursor = 0;
+        for (const level_rigid::Draw& draw : stream.draws)
+        {
+            const std::size_t vbCount = draw.vb.size();
+            const std::size_t ibCount = draw.ib.size();
+            if (draw.count == 0 || draw.count % 3 != 0 || vbCount == 0 ||
+                ibCount == 0 ||
+                static_cast<std::uint64_t>(draw.first) + draw.count > ibCount)
+                return E_INVALIDARG;
+            level_object_velocity::Constants constants{};
+            std::memcpy(constants.vp, viewProjection, sizeof constants.vp);
+            std::memcpy(constants.world, draw.world, sizeof constants.world);
+            std::memcpy(constants.previous, draw.previous,
+                sizeof constants.previous);
+            std::memcpy(constants.prevVp, prevViewProjection,
+                sizeof constants.prevVp);
+            constants.id = kIdHighBit | cursor;
+            UploadSlice constantsUpload{};
+            hr = arena->constants(&constants, sizeof constants,
+                constantsUpload);
+            if (FAILED(hr))
+                return hr;
+            const std::uint64_t vbBytes =
+                static_cast<std::uint64_t>(vbCount) * kVertexBytes;
+            const std::uint64_t ibBytes =
+                static_cast<std::uint64_t>(ibCount) * sizeof(std::uint16_t);
+            UploadSlice vertexUpload{};
+            hr = arena->upload(vbBytes, 16, vertexUpload);
+            if (FAILED(hr))
+                return hr;
+            std::memcpy(vertexUpload.cpu, draw.vb.data(),
+                static_cast<std::size_t>(vbBytes));
+            UploadSlice indexUpload{};
+            hr = arena->upload(ibBytes, 16, indexUpload);
+            if (FAILED(hr))
+                return hr;
+            std::memcpy(indexUpload.cpu, draw.ib.data(),
+                static_cast<std::size_t>(ibBytes));
+            list->SetGraphicsRootConstantBufferView(0, constantsUpload.gpu);
+            D3D12_VERTEX_BUFFER_VIEW vbView{};
+            vbView.BufferLocation = vertexUpload.gpu;
+            vbView.SizeInBytes = static_cast<UINT>(vbBytes);
+            vbView.StrideInBytes = static_cast<UINT>(kVertexBytes);
+            list->IASetVertexBuffers(0, 1, &vbView);
+            D3D12_INDEX_BUFFER_VIEW ibView{};
+            ibView.BufferLocation = indexUpload.gpu;
+            ibView.SizeInBytes = static_cast<UINT>(ibBytes);
+            ibView.Format = DXGI_FORMAT_R16_UINT;
+            list->IASetIndexBuffer(&ibView);
+            list->DrawIndexedInstanced(draw.count, 1, draw.first, 0, 0);
+            ++cursor;
+        }
+        return S_OK;
+    }
+
     void reset()
     {
         cache_.reset();
         pso_ = nullptr;
         vs_.Reset();
         ps_.Reset();
+        velocityRoot_.Reset();
+        velocityVs_.Reset();
+        velocityPs_.Reset();
+        velocityPso_.Reset();
         modelRoot_.Reset();
         modelVs_.Reset();
         modelPs_.Reset();
@@ -334,6 +415,80 @@ public:
     }
 
 private:
+    // Rest-of-M1: velocity overlay pipeline (own root: one VS CBV).
+    HRESULT ensureVelocity(ID3D12Device* device)
+    {
+        if (velocityPso_)
+            return S_OK;
+        constexpr UINT flags =
+            D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
+        Microsoft::WRL::ComPtr<ID3DBlob> errors;
+        HRESULT hr = D3DCompile(level_object_velocity::source,
+            sizeof(level_object_velocity::source) - 1,
+            "level_object_velocity_shader.h", nullptr, nullptr, "VSRigid",
+            "vs_5_0", flags, 0, &velocityVs_, &errors);
+        if (FAILED(hr) || !velocityVs_)
+            return FAILED(hr) ? hr : E_FAIL;
+        errors.Reset();
+        hr = D3DCompile(level_object_velocity::source,
+            sizeof(level_object_velocity::source) - 1,
+            "level_object_velocity_shader.h", nullptr, nullptr, "PSMain",
+            "ps_5_0", flags, 0, &velocityPs_, &errors);
+        if (FAILED(hr) || !velocityPs_)
+            return FAILED(hr) ? hr : E_FAIL;
+        D3D12_ROOT_PARAMETER params[1]{};
+        params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        params[0].Descriptor.ShaderRegister = 0;
+        params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+        D3D12_ROOT_SIGNATURE_DESC rootDesc{};
+        rootDesc.NumParameters = 1;
+        rootDesc.pParameters = params;
+        rootDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
+        Microsoft::WRL::ComPtr<ID3DBlob> rootBlob;
+        errors.Reset();
+        hr = D3D12SerializeRootSignature(&rootDesc,
+            D3D_ROOT_SIGNATURE_VERSION_1, &rootBlob, &errors);
+        if (FAILED(hr))
+            return hr;
+        hr = device->CreateRootSignature(0, rootBlob->GetBufferPointer(),
+            rootBlob->GetBufferSize(), IID_PPV_ARGS(&velocityRoot_));
+        if (FAILED(hr))
+            return hr;
+        static const D3D12_INPUT_ELEMENT_DESC input[] = {
+            { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        };
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+        desc.pRootSignature = velocityRoot_.Get();
+        desc.VS.pShaderBytecode = velocityVs_->GetBufferPointer();
+        desc.VS.BytecodeLength = velocityVs_->GetBufferSize();
+        desc.PS.pShaderBytecode = velocityPs_->GetBufferPointer();
+        desc.PS.BytecodeLength = velocityPs_->GetBufferSize();
+        desc.InputLayout.pInputElementDescs = input;
+        desc.InputLayout.NumElements = 1;
+        desc.BlendState.RenderTarget[0].RenderTargetWriteMask =
+            D3D12_COLOR_WRITE_ENABLE_ALL;
+        desc.SampleMask = UINT_MAX;
+        desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc.RasterizerState.DepthClipEnable = TRUE;
+        desc.DepthStencilState.DepthEnable = TRUE;
+        desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+        // EQUAL, not LESS_EQUAL: the overlay clip math is identical
+        // to the G-buffer draw, so the winner's depth is bit-equal;
+        // LESS_EQUAL also admitted alpha-cutout fragments the
+        // G-buffer discarded (sky-depth leaks, round 5).
+        desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
+        desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+        desc.NumRenderTargets = 1;
+        desc.RTVFormats[0] = DXGI_FORMAT_R16G16_FLOAT;
+        desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+        desc.SampleDesc.Count = 1;
+        hr = device->CreateGraphicsPipelineState(&desc,
+            IID_PPV_ARGS(&velocityPso_));
+        return FAILED(hr) ? hr : (velocityPso_ ? S_OK : E_FAIL);
+    }
+
     HRESULT drawOnce(ID3D12GraphicsCommandList* list, FrameArena* arena,
         const float viewProjection[16], const level_rigid::Draw& draw,
         std::uint32_t cursor, std::vector<IssuedDraw>& issued,
@@ -637,7 +792,7 @@ private:
         desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
         desc.NumRenderTargets = 2;
         desc.RTVFormats[0] = DXGI_FORMAT_R32_UINT;
-        desc.RTVFormats[1] = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.RTVFormats[1] = liveColorFormat();
         if (mode_ == Mode::Deferred)
         {
             desc.NumRenderTargets = 3;
@@ -670,6 +825,11 @@ private:
     std::unique_ptr<PipelineCache> cache_;
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
+    // Rest-of-M1 velocity overlay state.
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> velocityRoot_;
+    Microsoft::WRL::ComPtr<ID3DBlob> velocityVs_;
+    Microsoft::WRL::ComPtr<ID3DBlob> velocityPs_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> velocityPso_;
     ID3D12PipelineState* pso_ = nullptr;
     // N7 M1 deferred-model state: its own root signature and PSO (the
     // fixed-signature PipelineCache cannot represent b2 or the

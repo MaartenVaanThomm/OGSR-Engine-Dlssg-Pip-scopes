@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -20,10 +21,13 @@
 #include "../../Include/level_gloss.h"
 #include "../../Include/level_hemi.h"
 #include "../../Include/level_lighting.h"
+#include "../../Include/level_pip_cutout.h"
+#include "../../Include/level_static_aref.h"
 #include "../../Include/level_surface.h"
 #include "../../Include/level_surface_shader.h"
 #include "../../Include/level_view.h"
 #include "r5_native_arena.h"
+#include "r5_native_pipeline.h"
 #include "r5_native_textures.h"
 
 namespace r5::native
@@ -71,7 +75,8 @@ public:
 
     HRESULT bind(ID3D12GraphicsCommandList* list, FrameArena* arena,
         const level_view::View& view,
-        const level_view::Draw& draw, const level_view::TreeBatch* tree)
+        const level_view::Draw& draw, const level_view::TreeBatch* tree,
+        D3D12_GPU_DESCRIPTOR_HANDLE pipWindTable = {})
     {
         if (list == nullptr || arena == nullptr)
             return E_POINTER;
@@ -92,6 +97,15 @@ public:
             static_cast<std::uint32_t>(level_surface::Kind::Cutout))
         {
             return E_INVALIDARG;
+        }
+        bool staticCutout = false;
+        if (view.staticAref)
+        {
+            const auto& materials = level_texture::instance().materials;
+            if (draw.material >= materials.size() ||
+                !level_static_aref::select(view, draw, deferred_, tree != nullptr,
+                    materials[draw.material].family, binding->kind, staticCutout))
+                return E_INVALIDARG;
         }
         if (view.lit && !level_atmosphere::validate(view.atmosphere))
             return E_INVALIDARG;
@@ -338,6 +352,7 @@ public:
             }
         }
 
+        float alphaRef = binding->alphaRef;
         UploadSlice upload{};
         if (deferred_)
         {
@@ -361,11 +376,25 @@ public:
             constants.materialValue = materialValue;
             constants.hemiSource =
                 static_cast<std::uint32_t>(hemi.source);
-            constants.kind = bindingKind;
+            constants.kind = staticCutout ?
+                static_cast<std::uint32_t>(level_surface::Kind::Cutout) : bindingKind;
             constants.scale = binding->scale;
-            constants.alphaRef = binding->alphaRef;
+            const auto selectedAlphaRef = level_pip_cutout::selectAlphaRef(view, draw, tree, *binding);
+            if (!selectedAlphaRef)
+            {
+                char trace[192]{};
+                std::snprintf(trace, sizeof trace,
+                    "%s invalid live threshold frame=%u play=%u visual=%u material=%u alphaRef=%.9g\n",
+                    view.pip ? "R5PIPCUTOUT" : "R5MAINCUTOUT", view.frame, view.play,
+                    draw.visual, draw.material, *level_view::treeAlphaRef(view));
+                OutputDebugStringA(trace);
+                return E_INVALIDARG;
+            }
+            alphaRef = staticCutout ? view.staticAref->threshold : *selectedAlphaRef;
+            constants.alphaRef = alphaRef;
             constants.lit = 1;
             constants.atmosphere = view.atmosphere;
+            constants.atmosphere.padSun = staticCutout ? 1.0f : 0.0f; // staticArefFinalUv
             std::memcpy(constants.view, view.lighting.view,
                 sizeof constants.view);
             constants.glossMode = glossModeWord;
@@ -418,10 +447,24 @@ public:
                 return hr;
         }
 
-        ID3D12PipelineState* const pso = tree != nullptr ? psos_[2].Get() :
+        ID3D12PipelineState* pso = tree != nullptr ? psos_[2].Get() :
             (uvOffset == 24u ? psos_[0].Get() : psos_[1].Get());
-        if (pso == nullptr || root_ == nullptr)
+        ID3D12RootSignature* root = root_.Get();
+        const auto windVariant = level_view::treeWindEnabled(view) && tree != nullptr ?
+            tree->wind.variant : level_pip_wind::Variant::Still;
+        const bool movingTree = level_pip_wind::moving(windVariant);
+        const bool branch = windVariant == level_pip_wind::Variant::Branch;
+        if (movingTree)
+        {
+            pso = pipWindPsos_[branch ? 1 : 0].Get();
+            root = pipWindRoot_.Get();
+            if (branch && pipWindTable.ptr == 0)
+                return E_UNEXPECTED;
+        }
+        if (pso == nullptr || root == nullptr)
             return E_UNEXPECTED;
+        if (level_view::treeWindEnabled(view))
+            list->SetGraphicsRootSignature(root);
         list->SetPipelineState(pso);
         list->SetGraphicsRootConstantBufferView(0, upload.gpu);
         for (UINT i = 0; i < 6; ++i)
@@ -441,6 +484,30 @@ public:
             if (heightTable.ptr == 0)
                 return E_UNEXPECTED;
             list->SetGraphicsRootDescriptorTable(13, heightTable);
+            if (movingTree)
+            {
+                const auto& wind = view.shadows.wind;
+                const level_shadow_tree::WindConstants constants{
+                    {wind.direction, wind.velocity, 0.0f, 0.0f},
+                    {wind.anim[0], wind.anim[1], wind.anim[2], 0.0f},
+                    {wind.setup[0], wind.setup[1], wind.setup[2], wind.setup[3]},
+                };
+                list->SetGraphicsRoot32BitConstants(14, 12, &constants, 0);
+                // The trunk VS only uses b1. Keep the shared root's table
+                // populated with a valid SRV without looking up wind for it.
+                list->SetGraphicsRootDescriptorTable(15, branch ? pipWindTable : textures[0]);
+            }
+            if (view.pip && alphaRef != binding->alphaRef && !view.directory.empty() &&
+                lastPipCutoutTraceFrame_ != view.frame)
+            {
+                lastPipCutoutTraceFrame_ = view.frame;
+                char trace[192]{};
+                std::snprintf(trace, sizeof trace,
+                    "R5PIPCUTOUT frame=%u play=%u visual=%u material=%u alphaRef=%.9g->%.9g\n",
+                    view.frame, view.play, draw.visual, draw.material,
+                    binding->alphaRef, alphaRef);
+                OutputDebugStringA(trace);
+            }
         }
         return S_OK;
     }
@@ -494,6 +561,58 @@ public:
         return S_OK;
     }
 
+    HRESULT prepareTreeWind(ID3D12Device* device, const level_view::View& view,
+        D3D12_GPU_DESCRIPTOR_HANDLE& windTable)
+    {
+        windTable = {};
+        if (!level_view::treeWindEnabled(view))
+            return S_OK;
+        if (!view.deferred || !view.foliage || !initialized_ || !deferred_)
+            return E_UNEXPECTED;
+
+        const auto imageCount = static_cast<std::uint32_t>(level_texture::instance().names.size());
+        const bool currentWind = view.shadows.active &&
+            level_shadow::validWind(view.shadows.wind, imageCount);
+        bool moving = false;
+        bool branch = false;
+        for (const auto& tree : view.trees)
+        {
+            const auto& binding = tree.wind;
+            if (const char* error = level_pip_wind::bindingError(binding, currentWind,
+                    view.shadows.wind.image))
+            {
+                OutputDebugStringA(error);
+                return E_INVALIDARG;
+            }
+            moving |= level_pip_wind::moving(binding.variant);
+            branch |= binding.variant == level_pip_wind::Variant::Branch;
+        }
+        if (!moving)
+            return S_OK;
+
+        if (branch)
+        {
+            ID3D12Resource* resource = nullptr;
+            D3D12_SHADER_RESOURCE_VIEW_DESC descriptor{};
+            D3D12_CPU_DESCRIPTOR_HANDLE cpu{};
+            const HRESULT hr = textureLookup(view.shadows.wind.image, &resource,
+                &descriptor, &cpu, &windTable);
+            if (FAILED(hr) || resource == nullptr || cpu.ptr == 0 || windTable.ptr == 0 ||
+                descriptor.ViewDimension != D3D12_SRV_DIMENSION_TEXTURE2D ||
+                descriptor.Format == DXGI_FORMAT_UNKNOWN)
+            {
+                OutputDebugStringA(view.pip ? "R5PIPWIND invalid s_waves SRV\n" :
+                    "R5MAINWIND invalid s_waves SRV\n");
+                return FAILED(hr) ? hr : E_UNEXPECTED;
+            }
+        }
+        const HRESULT hr = ensurePipWindPipelines(device);
+        if (FAILED(hr))
+            OutputDebugStringA(view.pip ? "R5PIPWIND pipeline setup failed\n" :
+                "R5MAINWIND pipeline setup failed\n");
+        return hr;
+    }
+
     void reset() noexcept
     {
         psos_[0].Reset();
@@ -501,6 +620,9 @@ public:
         psos_[2].Reset();
         psos_[3].Reset();
         root_.Reset();
+        pipWindPsos_[0].Reset();
+        pipWindPsos_[1].Reset();
+        pipWindRoot_.Reset();
         vs_.Reset();
         vsUv28_.Reset();
         vsTree_.Reset();
@@ -509,13 +631,14 @@ public:
         psSky_.Reset();
         deferred_ = false;
         initialized_ = false;
+        lastPipCutoutTraceFrame_ = UINT64_MAX;
     }
 
 private:
     static HRESULT compileEntry(const char* text, SIZE_T bytes,
         const char* entry, const char* target,
         const D3D_SHADER_MACRO* defines,
-        Microsoft::WRL::ComPtr<ID3DBlob>& out)
+        Microsoft::WRL::ComPtr<ID3DBlob>& out, bool pipWind = false)
     {
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
@@ -524,7 +647,53 @@ private:
             "level_surface_shader.h", defines, nullptr, entry, target,
             flags, 0, &out, &errors);
         if (FAILED(hr) || !out || out->GetBufferSize() == 0)
+        {
+            if (pipWind && errors)
+                OutputDebugStringA(static_cast<const char*>(errors->GetBufferPointer()));
             return FAILED(hr) ? hr : E_FAIL;
+        }
+        return S_OK;
+    }
+
+    HRESULT ensurePipWindPipelines(ID3D12Device* device)
+    {
+        if (pipWindRoot_)
+            return S_OK;
+
+        using namespace level_surface::pip_wind_shader;
+        std::string text(level_gbuffer::source);
+        text.append(constants);
+        text.append(resources);
+        text.append(math);
+        text.append(level_surface::source);
+
+        Microsoft::WRL::ComPtr<ID3D12RootSignature> root;
+        HRESULT hr = createRootSignature(device, true, true, root);
+        if (FAILED(hr))
+            return hr;
+
+        Microsoft::WRL::ComPtr<ID3D12PipelineState> psos[2];
+        const char* variants[] = { "LEVEL_SURFACE_PIP_WIND_TRUNK", "LEVEL_SURFACE_PIP_WIND_BRANCH" };
+        for (std::size_t i = 0; i < 2; ++i)
+        {
+            const D3D_SHADER_MACRO defines[] = {
+                { "LEVEL_SURFACE_DEFERRED", "1" },
+                { variants[i], "1" },
+                { nullptr, nullptr },
+            };
+            Microsoft::WRL::ComPtr<ID3DBlob> vs;
+            hr = compileEntry(text.data(), text.size(), "VSTree", "vs_5_0", defines, vs, true);
+            if (FAILED(hr))
+                return hr;
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+            fillPipelineDesc(desc, root.Get(), vs.Get(), ps_.Get(), 24u, true, false, true);
+            hr = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&psos[i]));
+            if (FAILED(hr) || !psos[i])
+                return FAILED(hr) ? hr : E_FAIL;
+        }
+        pipWindPsos_[0] = std::move(psos[0]);
+        pipWindPsos_[1] = std::move(psos[1]);
+        pipWindRoot_ = std::move(root);
         return S_OK;
     }
 
@@ -596,8 +765,51 @@ private:
         if (FAILED(hr))
             return hr;
 
-        D3D12_DESCRIPTOR_RANGE srvRanges[12]{};
-        D3D12_ROOT_PARAMETER params[14]{};
+        Microsoft::WRL::ComPtr<ID3D12RootSignature> root;
+        hr = createRootSignature(device, deferred, false, root);
+        if (FAILED(hr))
+            return hr;
+
+        Microsoft::WRL::ComPtr<ID3D12PipelineState> psos[4];
+        for (std::size_t i = 0; i < 4; ++i)
+        {
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+            const bool sky = i == 3;
+            ID3DBlob* vsBlob = sky ? vsSky.Get() : vs.Get();
+            if (!sky && i == 1 && deferred)
+                vsBlob = vsUv28.Get();
+            else if (!sky && i == 2)
+                vsBlob = vsTree.Get();
+            fillPipelineDesc(desc, root.Get(), vsBlob,
+                sky ? psSky.Get() : ps.Get(), i == 0 ? 24u : 28u,
+                i == 2, sky, deferred);
+            hr = device->CreateGraphicsPipelineState(
+                &desc, IID_PPV_ARGS(&psos[i]));
+            if (FAILED(hr) || !psos[i])
+                return FAILED(hr) ? hr : E_FAIL;
+        }
+
+        vs_ = std::move(vs);
+        vsUv28_ = std::move(vsUv28);
+        vsTree_ = std::move(vsTree);
+        vsSky_ = std::move(vsSky);
+        ps_ = std::move(ps);
+        psSky_ = std::move(psSky);
+        root_ = std::move(root);
+        psos_[0] = std::move(psos[0]);
+        psos_[1] = std::move(psos[1]);
+        psos_[2] = std::move(psos[2]);
+        psos_[3] = std::move(psos[3]);
+        deferred_ = deferred;
+        initialized_ = true;
+        return S_OK;
+    }
+
+    static HRESULT createRootSignature(ID3D12Device* device, bool deferred, bool pipWind,
+        Microsoft::WRL::ComPtr<ID3D12RootSignature>& root)
+    {
+        D3D12_DESCRIPTOR_RANGE srvRanges[13]{};
+        D3D12_ROOT_PARAMETER params[16]{};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
         params[0].Descriptor.ShaderRegister = 0;
         params[0].Descriptor.RegisterSpace = 0;
@@ -692,11 +904,36 @@ private:
         hemiSampler.RegisterSpace = 0;
         hemiSampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
+        D3D12_STATIC_SAMPLER_DESC staticSamplers[] = { hemiSampler, hemiSampler };
+        if (pipWind)
+        {
+            params[14].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+            params[14].Constants.ShaderRegister = 1;
+            params[14].Constants.Num32BitValues = 12;
+            params[14].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+            srvRanges[12].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+            srvRanges[12].NumDescriptors = 1;
+            srvRanges[12].BaseShaderRegister = 12;
+            params[15].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+            params[15].DescriptorTable.NumDescriptorRanges = 1;
+            params[15].DescriptorTable.pDescriptorRanges = &srvRanges[12];
+            params[15].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+
+            auto& windSampler = staticSamplers[1];
+            windSampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+            windSampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+            windSampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+            windSampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+            windSampler.MaxLOD = D3D12_FLOAT32_MAX;
+            windSampler.ShaderRegister = 2;
+            windSampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+        }
+
         D3D12_ROOT_SIGNATURE_DESC rootDesc{};
-        rootDesc.NumParameters = deferred ? 14u : 8u;
+        rootDesc.NumParameters = pipWind ? 16u : (deferred ? 14u : 8u);
         rootDesc.pParameters = params;
-        rootDesc.NumStaticSamplers = deferred ? 1u : 0u;
-        rootDesc.pStaticSamplers = deferred ? &hemiSampler : nullptr;
+        rootDesc.NumStaticSamplers = pipWind ? 2u : (deferred ? 1u : 0u);
+        rootDesc.pStaticSamplers = deferred ? staticSamplers : nullptr;
         rootDesc.Flags =
             D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
             D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
@@ -704,49 +941,16 @@ private:
             D3D12_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS;
         Microsoft::WRL::ComPtr<ID3DBlob> rootBlob;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        hr = D3D12SerializeRootSignature(
+        HRESULT hr = D3D12SerializeRootSignature(
             &rootDesc, D3D_ROOT_SIGNATURE_VERSION_1, &rootBlob, &errors);
         if (FAILED(hr) || !rootBlob || rootBlob->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
 
-        Microsoft::WRL::ComPtr<ID3D12RootSignature> root;
         hr = device->CreateRootSignature(0, rootBlob->GetBufferPointer(),
             rootBlob->GetBufferSize(), IID_PPV_ARGS(&root));
         if (FAILED(hr) || !root)
             return FAILED(hr) ? hr : E_FAIL;
 
-        Microsoft::WRL::ComPtr<ID3D12PipelineState> psos[4];
-        for (std::size_t i = 0; i < 4; ++i)
-        {
-            D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
-            const bool sky = i == 3;
-            ID3DBlob* vsBlob = sky ? vsSky.Get() : vs.Get();
-            if (!sky && i == 1 && deferred)
-                vsBlob = vsUv28.Get();
-            else if (!sky && i == 2)
-                vsBlob = vsTree.Get();
-            fillPipelineDesc(desc, root.Get(), vsBlob,
-                sky ? psSky.Get() : ps.Get(), i == 0 ? 24u : 28u,
-                i == 2, sky, deferred);
-            hr = device->CreateGraphicsPipelineState(
-                &desc, IID_PPV_ARGS(&psos[i]));
-            if (FAILED(hr) || !psos[i])
-                return FAILED(hr) ? hr : E_FAIL;
-        }
-
-        vs_ = std::move(vs);
-        vsUv28_ = std::move(vsUv28);
-        vsTree_ = std::move(vsTree);
-        vsSky_ = std::move(vsSky);
-        ps_ = std::move(ps);
-        psSky_ = std::move(psSky);
-        root_ = std::move(root);
-        psos_[0] = std::move(psos[0]);
-        psos_[1] = std::move(psos[1]);
-        psos_[2] = std::move(psos[2]);
-        psos_[3] = std::move(psos[3]);
-        deferred_ = deferred;
-        initialized_ = true;
         return S_OK;
     }
 
@@ -921,7 +1125,7 @@ private:
         {
             desc.NumRenderTargets = 2;
             desc.RTVFormats[0] = DXGI_FORMAT_R32_UINT;
-            desc.RTVFormats[1] = DXGI_FORMAT_R8G8B8A8_UNORM;
+            desc.RTVFormats[1] = liveColorFormat();
             desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         }
         desc.SampleDesc.Count = 1;
@@ -930,12 +1134,15 @@ private:
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[4];
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> pipWindRoot_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> pipWindPsos_[2];
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> vsUv28_;
     Microsoft::WRL::ComPtr<ID3DBlob> vsTree_;
     Microsoft::WRL::ComPtr<ID3DBlob> vsSky_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
     Microsoft::WRL::ComPtr<ID3DBlob> psSky_;
+    std::uint64_t lastPipCutoutTraceFrame_ = UINT64_MAX;
     bool deferred_ = false;
     bool initialized_ = false;
 };

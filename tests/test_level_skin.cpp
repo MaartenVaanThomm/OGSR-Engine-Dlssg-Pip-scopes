@@ -2,6 +2,13 @@
 
 #include "../ogsr_engine/Include/level_rigid.h"
 #include "../ogsr_engine/Include/level_skin.h"
+#include "../ogsr_engine/Include/level_skin_shader.h"
+
+#include <d3dcompiler.h>
+#include <d3d11shader.h>
+#include <wrl/client.h>
+
+#pragma comment(lib, "d3dcompiler.lib")
 
 #include <cmath>
 #include <cstddef>
@@ -1191,3 +1198,54 @@ TEST(LevelSkin, HistoryClearDropsContinuity)
     CHECK(SamePalette(s3.draws[0].previousPalette, s3.draws[0].palette));
 }
 } // namespace
+
+TEST(LevelSkin, PnHandsVelocityStagesShareDeferredGeometry)
+{
+    using Microsoft::WRL::ComPtr;
+    const std::string source = level_skin::pnVelocitySource();
+    constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
+    const auto reflect = [&](const char* entry, const char* profile) {
+        ComPtr<ID3DBlob> code, errors;
+        const HRESULT compiled = D3DCompile(source.data(), source.size(), "level_skin_pn_velocity",
+            nullptr, nullptr, entry, profile, flags, 0, &code, &errors);
+        if (FAILED(compiled))
+            mini::Fail(__FILE__, __LINE__, errors ? static_cast<const char*>(errors->GetBufferPointer()) :
+                "D3DCompile failed");
+        ComPtr<ID3D11ShaderReflection> reflection;
+        if (SUCCEEDED(compiled))
+            CHECK(SUCCEEDED(D3DReflect(code->GetBufferPointer(), code->GetBufferSize(),
+                IID_PPV_ARGS(reflection.GetAddressOf()))));
+        return reflection;
+    };
+    const auto vs = reflect("VSDeferred", "vs_5_0");
+    const auto hs = reflect("HSModel", "hs_5_0");
+    const auto ds = reflect("DSModel", "ds_5_0");
+    const auto ps = reflect("PSPnVelocity", "ps_5_0");
+    if (!vs || !hs || !ds || !ps)
+        return;
+
+    D3D11_SHADER_VARIABLE_DESC previous{};
+    CHECK(SUCCEEDED(vs->GetConstantBufferByName("LevelSkinConstants")
+        ->GetVariableByName("prevHudVp")->GetDesc(&previous)));
+    CHECK_EQ(previous.StartOffset, offsetof(level_skin::PnVelocityConstants, previousVp));
+    CHECK_EQ(previous.Size, sizeof(level_skin::PnVelocityConstants::previousVp));
+
+    for (auto* stage : {hs.Get(), ds.Get()})
+    {
+        D3D11_SHADER_INPUT_BIND_DESC pn{};
+        CHECK(SUCCEEDED(stage->GetResourceBindingDescByName("LevelModelPN", &pn)));
+        CHECK_EQ(pn.BindPoint, 3u);
+        D3D11_SHADER_DESC desc{};
+        CHECK(SUCCEEDED(stage->GetDesc(&desc)));
+        CHECK_EQ(desc.BoundResources, 1u);
+    }
+
+    D3D11_SHADER_DESC desc{};
+    CHECK(SUCCEEDED(ps->GetDesc(&desc)));
+    CHECK_EQ(desc.BoundResources, 0u);
+    CHECK_EQ(desc.OutputParameters, 1u);
+    D3D11_SIGNATURE_PARAMETER_DESC target{};
+    CHECK(SUCCEEDED(ps->GetOutputParameterDesc(0, &target)));
+    CHECK_EQ(target.SystemValueType, D3D_NAME_TARGET);
+    CHECK_EQ(target.Mask, 3u);
+}

@@ -929,8 +929,20 @@ private:
         const D3D12_VIEWPORT viewport{ 0.0f, 0.0f,
             static_cast<float>(view.width), static_cast<float>(view.height),
             0.0f, 1.0f };
-        const D3D12_RECT scissor{ 0, 0, static_cast<LONG>(view.width),
+        // N8 M1 round 5: PiP grass rasterizes only inside the
+        // published sampling bounds (validity already enforced by
+        // the view recorder before this pass runs).
+        D3D12_RECT scissor{ 0, 0, static_cast<LONG>(view.width),
             static_cast<LONG>(view.height) };
+        if (view.pip && view.pipSampling.active)
+        {
+            scissor.left = view.pipSampling.bounds.x;
+            scissor.top = view.pipSampling.bounds.y;
+            scissor.right = view.pipSampling.bounds.x +
+                view.pipSampling.bounds.width;
+            scissor.bottom = view.pipSampling.bounds.y +
+                view.pipSampling.bounds.height;
+        }
         const D3D12_GPU_DESCRIPTOR_HANDLE heapGpu =
             target.heap_->GetGPUDescriptorHandleForHeapStart();
         const D3D12_GPU_VIRTUAL_ADDRESS constGpu = target.uploadGpu_;

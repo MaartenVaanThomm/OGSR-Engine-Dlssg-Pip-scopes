@@ -514,6 +514,16 @@ void CRender::Render()
         if (level_lighting_bridge::requested())
             level_lighting_bridge::cancel();
 
+        // Bypass skips phase_combine and scope depth/sorted draws; retire the
+        // main-view scope HUD maps after commit (and reticle harvest) so stale
+        // entries never cross frames or zoom reentry.
+        if (!m_bRenderingPipScope)
+        {
+            dsgraph.mapScopeHUD.clear();
+            dsgraph.mapScopeHUDSorted.clear();
+            dsgraph.mapScopeHUDSorted2.clear();
+        }
+
         Target->EndTemporalUpscaleInput();
         Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
         rmNormal(cmd_list);
@@ -689,6 +699,15 @@ void CRender::Render()
             // like the native path. No TAA work is issued or reported here.
             if (opaqueControl)
             {
+                // Bypass skips phase_combine and scope depth/sorted draws;
+                // retire the main-view scope HUD maps after commit (and reticle
+                // harvest) so stale entries never cross frames or zoom reentry.
+                if (!m_bRenderingPipScope)
+                {
+                    dsgraph.mapScopeHUD.clear();
+                    dsgraph.mapScopeHUDSorted.clear();
+                    dsgraph.mapScopeHUDSorted2.clear();
+                }
                 level_opaque_control::markFirstView();
                 Target->EndTemporalUpscaleInput();
                 Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);

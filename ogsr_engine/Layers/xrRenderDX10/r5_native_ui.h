@@ -1,5 +1,7 @@
 #pragma once
 
+#include "r5_sdr_output.h"
+
 // r5_native_ui.h — native D3D12 flat UI display pass (N6 M4, A).
 //
 // Standalone header-only unit. No PCH, no engine includes — only the
@@ -11,12 +13,12 @@
 // Single render thread; no exceptions escape.
 //
 // One NativeUi renders portable level_ui::Frame packets directly onto the
-// swap-chain output AFTER the native world copy (or blank clear) and
-// before the PRESENT transition, on native no-import only. The output
-// stays RENDER_TARGET between the world copy/clear and Present except for
+// swap-chain output on native no-import only, normally after the world copy
+// or blank clear. The sampled early-order diagnostic draws before the world
+// copy. While the UI owns the output it stays RENDER_TARGET except for
 // the brief COPY_SOURCE windows of the sampled readbacks. Both APIs draw
 // in order over the full display viewport: no depth, no cull, scissor per
-// draw, RGBA8 UNORM RT, RGB straight SRC_ALPHA/INV_SRC_ALPHA ADD, alpha
+// draw, SDR UNORM RT, RGB straight SRC_ALPHA/INV_SRC_ALPHA ADD, alpha
 // ONE/INV_SRC_ALPHA ADD. No exposure or transfer, no multiplying RGB by
 // alpha in the shader.
 //
@@ -75,8 +77,9 @@ public:
     NativeUi(const NativeUi&) = delete;
     NativeUi& operator=(const NativeUi&) = delete;
 
-    // Renders `frame` onto `output` (already holding the world copy or the
-    // blank clear, in RENDER_TARGET state) using swap-chain-index `slot`.
+    // Renders `frame` onto `output` in RENDER_TARGET state using
+    // swap-chain-index `slot`. The early-order diagnostic starts with
+    // opaque black so the same before/after pair still tests the draws.
     // Records texture uploads, the sampled before-copy, every draw in
     // frame order, and the sampled after-copy on the caller's open list;
     // `output` is left in RENDER_TARGET state. Fills out.issued/out.digest
@@ -86,7 +89,7 @@ public:
     // any invalid frame, image, cap overflow, device or list failure.
     HRESULT render(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         ID3D12Resource* output, unsigned slot, const level_ui::Frame& frame,
-        level_ui::Result& out)
+        level_ui::Result& out, bool clearForEarlyOrder = false)
     {
         try
         {
@@ -106,7 +109,7 @@ public:
             if (outDesc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
                 outDesc.Width != frame.width || outDesc.Height != frame.height ||
                 outDesc.DepthOrArraySize != 1 || outDesc.MipLevels != 1 ||
-                outDesc.Format != DXGI_FORMAT_R8G8B8A8_UNORM ||
+                !isSdrOutputFormat(outDesc.Format) ||
                 outDesc.SampleDesc.Count != 1 || outDesc.SampleDesc.Quality != 0)
             {
                 return poison(E_INVALIDARG);
@@ -120,7 +123,7 @@ public:
                 if (totalVertices > kMaxVertices)
                     return poison(E_INVALIDARG);
             }
-            HRESULT hr = ensurePipeline(device);
+            HRESULT hr = ensurePipeline(device, outDesc.Format);
             if (FAILED(hr))
                 return hr;
             Slot& s = slots_[slot];
@@ -151,7 +154,7 @@ public:
                 return hr;
             if (frame.sample)
             {
-                hr = ensureReadbacks(device, s, frame.width, frame.height);
+                hr = ensureReadbacks(device, s, outDesc);
                 if (FAILED(hr))
                     return hr;
             }
@@ -234,6 +237,19 @@ public:
                     ++srvCount_;
                 }
             }
+            D3D12_RENDER_TARGET_VIEW_DESC rtv{};
+            rtv.Format = outDesc.Format;
+            rtv.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+            rtv.Texture2D.MipSlice = 0;
+            rtv.Texture2D.PlaneSlice = 0;
+            const D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle =
+                s.rtvHeap->GetCPUDescriptorHandleForHeapStart();
+            device->CreateRenderTargetView(output, &rtv, rtvHandle);
+            if (clearForEarlyOrder)
+            {
+                constexpr float black[] = { 0.0f, 0.0f, 0.0f, 1.0f };
+                list->ClearRenderTargetView(rtvHandle, black, 0, nullptr);
+            }
             if (frame.sample)
             {
                 hr = copyOutput(device, list, output, s.beforeRb.Get(),
@@ -241,15 +257,6 @@ public:
                 if (FAILED(hr))
                     return hr;
             }
-            // The swap-chain buffer stays the writable render target: no
-            // clear between the world copy and the UI draws.
-            D3D12_RENDER_TARGET_VIEW_DESC rtv{};
-            rtv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-            rtv.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
-            rtv.Texture2D.MipSlice = 0;
-            rtv.Texture2D.PlaneSlice = 0;
-            device->CreateRenderTargetView(output,
-                &rtv, s.rtvHeap->GetCPUDescriptorHandleForHeapStart());
             D3D12_VIEWPORT viewport{};
             viewport.Width = static_cast<float>(frame.width);
             viewport.Height = static_cast<float>(frame.height);
@@ -259,8 +266,6 @@ public:
             full.bottom = static_cast<LONG>(frame.height);
             list->RSSetViewports(1, &viewport);
             list->RSSetScissorRects(1, &full);
-            const D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle =
-                s.rtvHeap->GetCPUDescriptorHandleForHeapStart();
             list->OMSetRenderTargets(1, &rtvHandle, FALSE, nullptr);
             ID3D12DescriptorHeap* heaps[] = { s.srvHeap.Get() };
             list->SetDescriptorHeaps(1, heaps);
@@ -315,8 +320,14 @@ public:
                 list->RSSetScissorRects(1, &scissor);
                 list->SetGraphicsRootDescriptorTable(1,
                     srvGpuFor(s, drawTextures_[i]));
-                list->DrawInstanced(static_cast<UINT>(draw.vertices.size()),
-                    1, startVertex, 0);
+                // Zero-area clip is a legal draw that writes nothing;
+                // issuing it only earns debug ID695. The issued-order
+                // receipt below still records it.
+                if (scissor.right > scissor.left &&
+                    scissor.bottom > scissor.top)
+                    list->DrawInstanced(
+                        static_cast<UINT>(draw.vertices.size()),
+                        1, startVertex, 0);
                 // Record the actual draw order at issue time; the result
                 // digest is computed from this sequence below.
                 try
@@ -387,9 +398,9 @@ public:
             {
                 return poison(E_OUTOFMEMORY);
             }
-            copyTight(before.data(), s.beforeCpu, s.beforeFootprint.Footprint.RowPitch,
+            copyTight(before.data(), s.beforeCpu, s.beforeFootprint.Footprint,
                 width, height);
-            copyTight(after.data(), s.afterCpu, s.afterFootprint.Footprint.RowPitch,
+            copyTight(after.data(), s.afterCpu, s.afterFootprint.Footprint,
                 width, height);
             return S_OK;
         }
@@ -477,7 +488,7 @@ public:
         psoLine_.Reset();
         vs_.Reset();
         ps_.Reset();
-        pipelineReady_ = false;
+        pipelineFormat_ = DXGI_FORMAT_UNKNOWN;
         broken_ = S_OK;
     }
 
@@ -575,10 +586,11 @@ private:
         s.sampled = false;
     }
 
-    HRESULT ensurePipeline(ID3D12Device* device)
+    HRESULT ensurePipeline(ID3D12Device* device, DXGI_FORMAT outputFormat)
     {
-        if (pipelineReady_)
-            return S_OK;
+        // The swap format is fixed until device teardown.
+        if (pipelineFormat_ != DXGI_FORMAT_UNKNOWN)
+            return pipelineFormat_ == outputFormat ? S_OK : poison(E_INVALIDARG);
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
@@ -680,10 +692,10 @@ private:
                 const HRESULT removed = device->GetDeviceRemovedReason();
                 return poison(FAILED(removed) ? removed : (FAILED(hr) ? hr : E_FAIL));
             }
-            hr = makePso(device, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE, &psoTri_);
+            hr = makePso(device, D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE, outputFormat, &psoTri_);
             if (FAILED(hr))
                 return hr;
-            hr = makePso(device, D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE, &psoLine_);
+            hr = makePso(device, D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE, outputFormat, &psoLine_);
             if (FAILED(hr))
                 return hr;
         }
@@ -695,12 +707,12 @@ private:
         {
             return poison(E_FAIL);
         }
-        pipelineReady_ = true;
+        pipelineFormat_ = outputFormat;
         return S_OK;
     }
 
     HRESULT makePso(ID3D12Device* device, D3D12_PRIMITIVE_TOPOLOGY_TYPE topology,
-        ID3D12PipelineState** out)
+        DXGI_FORMAT outputFormat, ID3D12PipelineState** out)
     {
         static const D3D12_INPUT_ELEMENT_DESC input[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0,
@@ -761,7 +773,7 @@ private:
         desc.IBStripCutValue = D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED;
         desc.PrimitiveTopologyType = topology;
         desc.NumRenderTargets = 1;
-        desc.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.RTVFormats[0] = outputFormat;
         desc.DSVFormat = DXGI_FORMAT_UNKNOWN;
         desc.SampleDesc.Count = 1;
         desc.SampleDesc.Quality = 0;
@@ -1124,32 +1136,25 @@ private:
     }
 
     HRESULT ensureReadbacks(ID3D12Device* device, Slot& s,
-        std::uint32_t width, std::uint32_t height)
+        const D3D12_RESOURCE_DESC& desc)
     {
-        if (s.width == width && s.height == height && s.beforeRb && s.afterRb &&
-            s.beforeCpu && s.afterCpu)
+        if (s.width == desc.Width && s.height == desc.Height &&
+            s.beforeFootprint.Footprint.Format == desc.Format &&
+            s.beforeRb && s.afterRb && s.beforeCpu && s.afterCpu)
         {
             return S_OK;
         }
         // Dims changed (or first sample): the slot retired before reuse,
         // so the old persistently mapped readbacks are GPU-idle.
         releaseReadbacks(s);
-        D3D12_RESOURCE_DESC desc{};
-        desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-        desc.Width = width;
-        desc.Height = height;
-        desc.DepthOrArraySize = 1;
-        desc.MipLevels = 1;
-        desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-        desc.SampleDesc.Count = 1;
-        desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
         UINT64 transferBytes = 0;
         device->GetCopyableFootprints(&desc, 0, 1, 0, &footprint, nullptr,
             nullptr, &transferBytes);
         if (transferBytes == 0 ||
             transferBytes > static_cast<UINT64>((std::numeric_limits<SIZE_T>::max)()) ||
-            footprint.Footprint.Width != width || footprint.Footprint.Height != height)
+            footprint.Footprint.Width != desc.Width || footprint.Footprint.Height != desc.Height ||
+            footprint.Footprint.Depth != 1 || footprint.Footprint.Format != desc.Format)
         {
             return poison(E_FAIL);
         }
@@ -1166,8 +1171,8 @@ private:
         }
         s.beforeFootprint = footprint;
         s.afterFootprint = footprint;
-        s.width = width;
-        s.height = height;
+        s.width = static_cast<std::uint32_t>(desc.Width);
+        s.height = desc.Height;
         return S_OK;
     }
 
@@ -1267,14 +1272,16 @@ private:
         return S_OK;
     }
 
-    static void copyTight(std::uint8_t* dst, const BYTE* cpu, UINT rowPitch,
+    static void copyTight(std::uint8_t* dst, const BYTE* cpu,
+        const D3D12_SUBRESOURCE_FOOTPRINT& footprint,
         std::uint32_t width, std::uint32_t height)
     {
         const std::size_t tightRow = static_cast<std::size_t>(width) * 4;
         for (std::uint32_t y = 0; y < height; ++y)
         {
-            std::memcpy(dst + static_cast<std::size_t>(y) * tightRow,
-                cpu + static_cast<std::size_t>(y) * rowPitch, tightRow);
+            copySdrRowToRgba(dst + static_cast<std::size_t>(y) * tightRow,
+                cpu + static_cast<std::size_t>(y) * footprint.RowPitch,
+                tightRow, footprint.Format);
         }
     }
 
@@ -1383,7 +1390,7 @@ private:
     std::vector<std::pair<ID3D12Resource*, UINT>> srvMap_;
     std::vector<ID3D12Resource*> drawTextures_;
     UINT srvCount_ = 0;
-    bool pipelineReady_ = false;
+    DXGI_FORMAT pipelineFormat_ = DXGI_FORMAT_UNKNOWN;
     bool dummyDone_ = false;
     HRESULT broken_ = S_OK;
 };
