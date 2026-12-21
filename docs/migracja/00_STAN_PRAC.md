@@ -1,5 +1,11 @@
 # Stan prac · pierwszy audyt OGSR i GAMMA Romeo
 
+## 21 grudnia 2026 · #409 ruch obrazu z krokiem i czułość winiety
+
+`g_pip_walk_optics` reguluje podążanie obrazu za szkłem i cień od kroku. `g_pip_blackout` w zakresie 0–32 reguluje reakcję na obrót broni w okularze 3D. Obie wartości domyślne wynoszą 1. [Próby, obliczenia na logu #396 i ograniczenia](26_KROK_I_CZULOSC_LUNETY.md).
+
+[OGSR-a02da20f-409.zip](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50869226921/artifacts/17468108491) · [Actions #409](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/50869226921) · `a02da20f1e946d7a0a598c99d6f8e72d0b4d8aab`. Oba warianty x64 gotowe, 121/121 testów, 3/3 shadery ze źródeł i z paczki. Względem #396 zmienił się tylko EXE. Zachowanie podczas chodu i skradania wymaga oceny w grze.
+
 ## 20 grudnia 2026 · #396 przechył wokół lufy i sztywność w ADS
 
 Przywrócono przechył z #392 przy zachowaniu obrotu w poziomie i pionie wokół spustu. Częstotliwości sprężyn zwiększono odpowiednio o 40% i 12%. Bez dodatkowego przesunięcia w głąb w tym wariancie. [Ustawienia i porównanie na logu #395](25_PRZECHYL_W_ADS.md).

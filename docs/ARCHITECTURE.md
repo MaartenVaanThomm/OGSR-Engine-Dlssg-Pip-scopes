@@ -426,3 +426,7 @@ Od #395 `ogsr_engine/Include/romeo_ads.h:91` mierzy zmianę kierunku myszy dla r
 ### 20 grudnia 2026 · Współpraca przechyłu z obrotem na spuście
 
 Od #396 `ogsr_engine/xrGame/ImmersionMotion.cpp:674` pobiera punkty spustu i lufy niezależnie. `ogsr_engine/Include/romeo_pan.h:77` składa przechył z obrotem na spuście. W tym wariancie nie ma osobnego ruchu w głąb. Przechył zachowuje własne tłumienie i ma oddzielną regulację częstotliwości. [Ustawienia i weryfikacja](migracja/25_PRZECHYL_W_ADS.md).
+
+### 21 grudnia 2026 · Obrót i krok w okularze 3D
+
+`ogsr_engine/xrGame/ImmersionMotion.cpp:933` wyodrębnia wpływ obrotu na punkt oka i kierunek w pozie odniesienia. `ogsr_engine/xrGame/player_hud.cpp:1307` zachowuje pozę sprzed warstw chodu. W `ImmersionMotion.cpp:1548` obliczana jest macierz cofająca wyłącznie krok po uwzględnieniu dłoni. `ogsr_engine/Layers/xrRender/SkeletonX.cpp:1404` odczytuje te dane w klatce rejestracji szkła. `ogsr_engine/Include/pip_dlssg_math.h:476,508` rozdziela przesunięcie sceny i położenie źrenicy. [Zakres, ograniczenia i testy](migracja/26_KROK_I_CZULOSC_LUNETY.md).
