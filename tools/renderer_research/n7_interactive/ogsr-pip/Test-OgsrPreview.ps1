@@ -5,11 +5,13 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$NewLog,
-    [Parameter(Mandatory)][string]$LoadLog
+    [Parameter(Mandatory)][string]$LoadLog,
+    [switch]$N8M1
 )
 $ErrorActionPreference = 'Stop'
 function Test-OgsrLog([string]$Path, [string]$Mode) {
     $cmd = $native = $binary = $textures = $false
+    $grades = 0
     $frames = 0
     $last = -1
     $cascade = 0
@@ -20,6 +22,11 @@ function Test-OgsrLog([string]$Path, [string]$Mode) {
         if ($line -match 'CommandLine:') {
             $cmd = $line.Contains('-n7_interactive ') -and $line.Contains('-level_fx ') -and
                 $line.Contains('-level_live_no_import ') -and $line.Contains("server(all/single/alife/$Mode)")
+            if ($N8M1) {
+                $cmd = $cmd -and $line.Contains('-level_grade_present ') -and $line.Contains('-ltx n8_m1.ltx ')
+            }
+        } elseif ($N8M1 -and $line -match 'LEVELGRADE present=\d+ frame=[1-9]\d* gen=[1-9]\d* .* scale=') {
+            $grades++
         } elseif ($line.Contains('R5NATIVE active=renderer_r5_native api=d3d12 ')) {
             $native = $true
         } elseif ($line -match 'Loading shader file: \[.*[\\/]shaders\.xr\]') {
@@ -38,6 +45,7 @@ function Test-OgsrLog([string]$Path, [string]$Mode) {
             $cascade = 0
         }
     }
+    if ($N8M1 -and $grades -lt 90) { throw "$Mode incomplete M1 exposure history ($grades frames)." }
     if (!$cmd -or !$native -or !$binary -or !$textures -or $frames -lt 90) {
         throw "$Mode incomplete. Command $cmd, native $native, binary shaders $binary, textures $textures, frames $frames"
     }

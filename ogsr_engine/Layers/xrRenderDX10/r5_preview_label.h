@@ -37,7 +37,7 @@ public:
 #if defined(OGSR_PRIVATE_N8_B5_LABEL)
         constexpr wchar_t text[] = L"R5 / n8-b5";
 #else
-        constexpr wchar_t text[] = L"R5 / N7 Interactive";
+        constexpr wchar_t text[] = L"R5 / N8 M1";
 #endif
         constexpr int chars = static_cast<int>(sizeof(text) / sizeof(wchar_t)) - 1;
         HDC dc = CreateCompatibleDC(nullptr);
