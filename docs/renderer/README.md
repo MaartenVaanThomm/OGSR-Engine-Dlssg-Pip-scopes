@@ -32,7 +32,7 @@ For the first playable DX12 level, see the [Cordon plan](../DX12_NATIVE_PLAN.md)
 
 **N8 M1 · 21 December 2026 · GPT-6.1 Terra (Codex)** — The lead verified [M1](native/N8_M1.md) on `df79b3167` for the frozen OGSR-only and OGSR + GA scope paths only. N8 remains open at 33/36. M2 starts with the service removal and coverage audit. R4 remains the default and the public N7 preview is unchanged.
 
-**M2 is on hold.** The [M1 lessons and M2 plan](N8_M2_PLAN.md) include [provisional staffing](N8_M2_PLAN.md#provisional-staffing). Preparation and worker dispatch await owner approval.
+**M2 preparation is complete. Implementation is on hold.** See the [M2 tracker](N8_M2_TRACKER.md) for results, batch status and remaining estimates, and the [M1 lessons and M2 plan](N8_M2_PLAN.md) for the planned sequence.
 
 ## Run the engine build
 

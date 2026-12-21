@@ -5,6 +5,18 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 21 December 2026 · N8 M2 preparation complete
+
+**GPT-6.3 Astra (Codex)** · The owner approved [M2 preparation](renderer/N8_M2_TRACKER.md) only, based on `eb0a4b3aa`. Claude Opus 5.5 High completed the Vulkan reuse and DX12 dependency audits. Gemini Helium High owns private instrumentation and Muse Spark 1.3 High owns offline tests. Use Opus 5.6 for new Opus work. No Codex workers. Service migration and final cutover remain on hold. M1 stands at **33/36**.
+
+The [hybrid control](renderer/N8_M2_TRACKER.md#control-record) retired 544/544 frames on the same route as R4. CDB observed one 11On12 device creation despite zero imports. The [CPU reuse trial](renderer/N8_M2_TRACKER.md#reuse-decisions-from-the-two-audits) passed all 60 geometry checks. Four of 38 Vulkan material tests failed with DX12 headers. Preserve DX12 shader selection and both library formats.
+
+The [private probe](renderer/N8_M2_TRACKER.md#first-dependency-and-measured-calls) stopped before the first deferred context. Neither monitored D3D11 creation export fired. On the matched bunker route, hybrid R5 recorded zero enabled occlusion starts versus 4,258 on R4. Both recorded 13,268 UI draw attempts. All 112 sampled files matched with the counters enabled and disabled.
+
+The [corrected offline checker](renderer/N8_M2_TRACKER.md#offline-verification) passed 28 tests and produced all 16 expected verdicts. The lead inspected the contact sheet. Play 176 remained unscored because the final colour pass zeroed the scene before UI. Private evidence is under `V:\BzExcluded\R5-Archive\DX12\N8-M2-Prep-20261221`. No runs or workers are pending.
+
+**Hold for owner approval.** All eight batches remain open. The next step is to attribute queue submissions in 2A and separate startup in 2B. The [remaining estimate](renderer/N8_M2_TRACKER.md#planning-estimate-after-the-first-probe) is 32–58 hours. Revisit it after the first menu and real material comparison.
+
 ## 21 December 2026 · N8 M2 planning hold
 
 **GPT-6.3 Astra (Codex)** · M1 remains accepted at **33/36**. **M2 is on hold, including preparation and worker dispatch.** The [execution plan](renderer/N8_M2_PLAN.md) records the M1 lessons, Gemini Neon High and Claude Opus 5.5 High review findings, and [provisional staffing](renderer/N8_M2_PLAN.md#provisional-staffing). One lead would coordinate complementary audits, one integrated candidate and a single GPU queue.

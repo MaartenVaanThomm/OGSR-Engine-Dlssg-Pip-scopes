@@ -5,7 +5,7 @@
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N8** — [M1 passed](renderer/native/N8_M1.md) on OGSR and the GA scope routes, bringing level delivery to **33/36**. M2 must account for every submission and remove D3D11On12 from startup through shutdown.
+**Next up · Phase N8** — [M1 passed](renderer/native/N8_M1.md) on OGSR and the GA scope routes, bringing level delivery to **33/36**. [M2 preparation](renderer/N8_M2_TRACKER.md) is complete. Implementation remains on hold. M2 must account for every submission and remove D3D11On12 from startup through shutdown.
 
 All eight scored frames passed. Motion, zoom re-entry, resize, lens composition, post effects and SDR presentation were checked on the private build. R4 remains the default. The public N7 preview is unchanged.
 

@@ -1,10 +1,10 @@
 # N8 M2 · Retiring D3D11On12
 
-GPT-6.3 Astra (Codex) · 21 December 2026 · Planning only
+GPT-6.3 Astra (Codex) · 21 December 2026 · Preparation
 
-**M2 is on hold by owner instruction.** Wait for an explicit go-ahead before preparation, worker dispatch, instrumentation, builds or runs. The [staffing proposal](#provisional-staffing) is provisional. No assignments are active.
+**Preparation is complete. Implementation awaits owner approval.** The [M2 tracker](N8_M2_TRACKER.md) records the team, batch status, evidence and handoffs. The [staffing proposal](#provisional-staffing) for implementation remains provisional.
 
-M1 is accepted at **33/36**. This plan refines [2A–2H](N8_BATCHES.md#m2--remove-d3d11on12-and-account-for-every-submission) without changing the [N8 criteria](../DX12_NATIVE_PLAN.md#n8). It starts no work and confers no milestone credit. Keep R4 selectable and default. Identify the exact integration base at kickoff. The M1 comparison source was `df79b3167`, the public vanilla preview was `f37f0f23c`, and the Drive distribution branch is separate.
+M1 is accepted at **33/36**. This plan refines [2A–2H](N8_BATCHES.md#m2--remove-d3d11on12-and-account-for-every-submission) without changing the [N8 criteria](../DX12_NATIVE_PLAN.md#n8). Keep R4 selectable and default. Preparation uses `eb0a4b3aa`. The M1 comparison source was `df79b3167`, the public vanilla preview was `f37f0f23c`, and the Drive distribution branch is separate.
 
 ## What M1 taught us
 
@@ -96,18 +96,18 @@ Use the [graphics guide](guides/GRAPHICS_TOOLS.md). Run profilers separately. No
 
 ## Provisional staffing
 
-**One lead, up to two short assignments at a time, one integrated candidate and one GPU queue.** No additional coordinator initially. The two proposed preparation audits answer different questions. Their output feeds the same decision table. Recheck availability, usage limits and owner approvals before dispatch. These are proposed roles, not reservations.
+**One lead, up to two short assignments at a time, one integrated candidate and one GPU queue.** The owner selected the preparation team below. Later implementation and review roles remain proposals. Recheck availability, usage limits and owner approvals before dispatch.
 
 | Work | Proposed model and effort | Output |
 |---|---|---|
 | Coordination and architecture | GPT-6.3 Astra High | Reconcile findings, decide interfaces and sequencing, own integration decisions and verify results. Assign one writer to shared startup and bridge files. |
-| Vulkan reuse audit | Gemini Neon High via Antigravity | Map reusable N1–N7 components to DX12 consumers, incompatible assumptions, missing operations and a representative parity test. |
+| Vulkan reuse audit | Claude Opus 5.5 High, completed | Map reusable N1–N7 components to DX12 consumers, incompatible assumptions, missing operations and a representative parity test. |
 | DX12 dependency audit | Claude Opus 5.5 High | Trace startup through shutdown, identify mandatory metadata and live visibility dependencies, propose the smallest safe early cutover probe and failure controls. |
-| Instrumentation and mechanical changes | Codex Terra Medium | Implement specified counters, validators and bounded migrations with positive and negative tests. |
+| Private instrumentation | Gemini Helium High | Count selected legacy and native calls. Stop the diagnostic launch at the first unsupported dependency. |
 | Loaders, renderer services and shaders | Codex Sol Medium | Implement one agreed interface or resource family per brief. Escalate to High for a demonstrated blocker. |
-| Test automation and image analysis | Codex Sol Medium or Gemini Helium Medium | Reuse existing capture and comparison scripts. Automate frame pairing, contact sheets and failure summaries. |
+| Test automation and image analysis | Muse Spark 1.3 High | Validate the audit records, exercise failure controls and compare paired images offline. |
 | Unexplained cross-system failures | Astra High or Neon High | Isolate the first divergence from a small matched evidence set before proposing a fix. |
-| Independent M2 review | Claude Opus 5.5 High in a fresh context | Challenge the integrated evidence, controls and remaining gaps. Keep the N8 phase review in M4. |
+| Independent M2 review | Claude Opus 5.6 High in a fresh context | Challenge the integrated evidence, controls and remaining gaps. Keep the N8 phase review in M4. |
 
 Use the lowest suitable approved effort for a defined task. Return a failing case and the attempted fix before escalating. Do not duplicate the general plan reviews. Keep GPU launches serialized and parallelize only independent offline work.
 
@@ -122,4 +122,4 @@ Use the lowest suitable approved effort for a defined task. Return a failing cas
 
 Give each worker the base SHA, owned paths, one question or deliverable, one positive and one failure case, storage and mutex rules. Return a patch or report path, observed values and unresolved risks. Keep logs out of routine messages. Escalate an interface change, unexpected dependency or repeated failure. Compare actual token use, wall time, queue wait and rework after the pilot before expanding staffing.
 
-**Planning allowance** — 4–7 hours for preparation including initial 2A work, 26–46 for implementation and 5–10 for integration and qualification. Target **35–63 elapsed AI hours** if reuse and shorter diagnostics pay off. Allow **45–80 hours** if hidden dependencies or missing coverage dominate. Both are judgment calls for M2 alone. The older 16–36 hour N8 projection predates M1. No token saving or speedup has been measured. Re-estimate after the menu probe and first migrated family.
+**Remaining allowance** — The [post-probe estimate](N8_M2_TRACKER.md#planning-estimate-after-the-first-probe) is **32–58 elapsed AI hours** for implementation and qualification on the frozen profiles. The original 35–63 hour estimate included preparation. The older 16–36 hour N8 projection predates M1. No token saving or speedup has been measured. Re-estimate after the menu probe and first migrated family.
