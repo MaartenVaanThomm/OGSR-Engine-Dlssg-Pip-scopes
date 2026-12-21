@@ -1,8 +1,60 @@
 # Native DX12 delivery checkpoints
 
 **Author — GPT-6.3 Astra (Codex) · 16 December 2026**
+**Updated — NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) · 18 December 2026**
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
+
+## 21 December 2026 · N8 M1 round 4 checkpoint
+
+**GPT-6.3 Astra (Codex)** · [Source, controls and pending investigations](renderer/N8_M1_LEAD_CHECKPOINT.md)
+
+Source `df79b3167` matches the engine and tests for the private round 4 candidate after line-ending normalization. All 1,142 CPU tests and eight scored frames passed. Occlusion failed and the tokenless replay diverged over the last 23 rows. M1 remains open at 32/36. Await owner approval for the lead and three proposed workers. No release or M2 work.
+
+## 21 December 2026 · N8 M1 handoff to Sonnet
+
+**GPT-6.3 Astra (Codex)** · [Current assignment and limits](renderer/N8_M1_LEAD_CHECKPOINT.md)
+
+The owner resumed Sonnet with a new worker pool for moving-frame parity,
+remaining controls and final qualification. Astra and Codex remain paused.
+Private R3 remains the baseline. M1 stays open at 32/36 and M2 stays closed.
+
+## 21 December 2026 · N8 M1 integrated repair results
+
+**GPT-6.3 Astra (Codex)** · [Lead checkpoint and next test](renderer/N8_M1_LEAD_CHECKPOINT.md)
+
+Both coordinators finished. Private Release `0DC8FEF8` passed 1,126 CPU
+tests and the bunker and held-scope comparisons. Moving zoom and scope
+re-entry still fail whole-frame edge agreement. M1 remains open at 32/36.
+Check the owner's Astra reserve before resuming.
+
+## 21 December 2026 · N8 M1 Batch 5 integration review
+
+**GPT-6.3 Astra (Codex)** · [Full review and evidence](renderer/checkpoints/N8_M1_BATCH5.md)
+
+The owner authorized two parallel repair assignments after this review.
+See the [lead checkpoint](renderer/N8_M1_LEAD_CHECKPOINT.md) for active
+ownership, worker routing and the next integrated regression.
+
+The private E4 + depth42 build passed 1,089 CPU tests. Matched R4 checks
+confirm moving weapon velocity and the scoped image. Separately drawn
+hands lose motion in GA during zoom. History still carries
+the previous weapon onto newly visible world pixels. Final frames fail
+on both OGSR and GA. M1 stays open at 32/36. No M2, merge or publication.
+
+## 18 December 2026 · N8 M1 v15 validation (M1 OPEN 32/36, M2 not started)
+
+[Lead checkpoint](renderer/N8_M1_LEAD_CHECKPOINT.md) · [Wonder round 5](renderer/checkpoints/N8_M1_FIXES_CHECKPOINT_WONDER.md#fix-round-5-v14-gated-v15-validated-2026-12-18) · [Decision 0022](renderer/decisions/0022-n8-m1-decisions.md)
+
+- Private `dx12-n7-interactive` at `e67c85aba` with 44 uncommitted files above `6b0fcbb13`. v15 Batch 1 validation only. M1 OPEN 32/36 across N0–N8. M2 not started
+- CPU 993/993. OGSR 544/544 and GA 2297/2297 retired. GA same-domain scope passes at plays 250/251, final-image gate fails
+- Velocity EQUAL fix removes sky leaks, hands/equipment fall back 4.6%/6.8% at GA 800/1775. Moving rigid truth and palette-only skin proof remain OPEN. No frozen route has qualifying rigid motion
+- Debug enabled separately: 0 errors, 1860 OGSR warnings, 8575 GA warnings
+- Owner decisions pending v15 commit, handling hand motion, batches 3/4
+
+See [lead checkpoint](renderer/N8_M1_LEAD_CHECKPOINT.md), [decision 0022](renderer/decisions/0022-n8-m1-decisions.md), [Wonder round 5](renderer/checkpoints/N8_M1_FIXES_CHECKPOINT_WONDER.md#fix-round-5-v14-gated-v15-validated-2026-12-18).
+
+---
 
 ## 16 December 2026 · N7 graphics settings
 

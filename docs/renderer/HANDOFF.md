@@ -1,8 +1,11 @@
 # R5 research handoff
 
 **GPT-6.3 Astra (Codex) · 13 December 2026** · Research closeout `019601d70` · [Dashboard](https://murzinio.github.io/ogsr-dx12-research/)
+**Updated — NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) · 18 December 2026**
 
-**Keep R4 as the default. No existing OGSR level has been rendered end to end by a native R5 backend.** The expected playable DX12 scene remains undelivered. Phase 5 deferred production. No further implementation or hardware runs are scheduled.
+The following research closeout describes the earlier prototypes. See the [native checkpoint](../DX12_NATIVE_CHECKPOINT.md) for the current delivery state.
+
+**N8 M1 · 21 December 2026 · GPT-6.3 Astra (Codex)** — [Round 4](N8_M1_LEAD_CHECKPOINT.md) on `dx12-n7-interactive` passes all eight scored frames. Occlusion and replay drift remain open. R4 stays the default. M1 remains at 32/36 pending owner approval for follow-up. See [v15 decisions](decisions/0022-n8-m1-decisions.md) for the earlier design.
 
 | What you can run | Rendering path | What the evidence supports |
 | --- | --- | --- |
@@ -19,7 +22,7 @@ Use branch `dx12-research` in `E:/Programming Projects/OGSR-dx12-research`. Chec
 - The measured yard and gameplay binary came from `35ce756b9eab94d6c4a4c0bd942e416ed3a153df`. Its local path is `E:/Build/r5-release-35ce756b9/xrEngine.exe` and SHA-256 is `2df2fff22244fa0935f642ad694035cedea6cdd5e139b5aa6dcb1909fdd32c12`.
 - On the original machine, `pwsh -File E:/Build/r5-release-35ce756b9/Start-R5.ps1` starts the yard. Escape exits. Add `-Renderer r4` for the reference or `-SelfTest` for a bounded run. The wrapper checks the binary and uses the disposable install at `E:/Gry/OGSR-R4-smoke-1797084300128`.
 - For another checkout, follow the [build prerequisites](../../CLAUDE.md#project-facts), [yard instructions](phases/PHASE_4B.md#runnable-scene) and [gameplay runner guide](../../tools/renderer_research/timing/RUN_R5.md). Record the executable’s actual source revision and digest. The [timeline pair](phases/PHASE_5.md#engine-timelines) used a separate diagnostic build at `784422bf8`.
-- Git contains [compact evidence](evidence), scripts and hashes. The wrapper, binaries, game files, save and raw runs are local. Matching private inputs are required to reproduce the original scene. Never overwrite an archive to rerun a test.
+- Git contains [compact evidence](evidence/), scripts and hashes. The wrapper, binaries, game files, save and raw runs are local. Matching private inputs are required to reproduce the original scene. Never overwrite an archive to rerun a test.
 
 ## Verification and test ownership
 
@@ -47,7 +50,7 @@ foreach ($segment in 'off','zoom','walk') {
 }
 ```
 
-For future authorized game, GPU or focus tests on this machine, use the shared PowerShell 7 lock at `$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1`. The yard launcher and series runners already acquire it. Do not nest locks. For direct tests check for competing processes inside the lock and hold it only through one active test, child exit and cleanup. Release between launches. Keep builds, offline analysis and retry delays outside. Use only a disposable install and verify profile, executable and shader restoration after failures.
+For future authorized game, GPU or focus tests on this machine, use the shared AgentMutex PowerShell 7 lock at `$HOME/agent-mutex/Invoke-AgentMutex.ps1`. The yard launcher and series runners already acquire it. Do not nest locks. For direct tests check for competing processes inside the lock and hold it only through one active test, child exit and cleanup. Release between launches. Keep builds, offline analysis and retry delays outside. Keep timed-out lock requests pending and retry with bounded waits. Use only a disposable install and verify profile, executable and shader restoration after failures.
 
 ## First real level
 

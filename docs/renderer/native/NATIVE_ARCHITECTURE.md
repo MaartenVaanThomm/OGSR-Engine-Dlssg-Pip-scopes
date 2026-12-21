@@ -1,10 +1,13 @@
 # Native renderer architecture and decisions
 
 **Author — GPT-6.3 Astra (Codex) · 13 December 2026**
+**Updated — NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) · 18 December 2026**
 
 [Delivery contract](../../DX12_NATIVE_PLAN.md#delivery-contract) · [Current status](../../DX12_NATIVE_PROGRESS.md) · [Revisions and review outcomes](../../DX12_NATIVE_CHECKPOINT.md) · [Implementation tree](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-native-level/ogsr_engine) · [Validation tools](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-native-level/tools/renderer_research)
 
-This is the engineering map for the Cordon implementation. Use the checkpoint for the latest verified revision, the phase notes for exact commands and failed experiments, and the evidence files for measured results. Paths below are relative to the implementation checkout. The research branch mirrors documentation. Build from `dx12-native-level`.
+This is the engineering map for the Cordon implementation. Use the checkpoint for the latest verified revision, the phase notes for exact commands and failed experiments, and the evidence files for measured results. Paths below are relative to the implementation checkout. The research branch mirrors documentation.
+
+**N8 M1 · 21 December 2026 · GPT-6.3 Astra (Codex)** — [Round 4](../N8_M1_LEAD_CHECKPOINT.md) on `dx12-n7-interactive` passes all eight scored frames. Occlusion and replay drift remain open. R4 stays the default. M1 remains at 32/36 pending owner approval for follow-up. See [v15 decisions](../decisions/0022-n8-m1-decisions.md) for the earlier design.
 
 ## Colour management and display ownership
 
@@ -465,3 +468,7 @@ See [M4 evidence and implementation credits](N7_EFFECTS.md), [baseline scope acc
 ### Projected local lights
 
 Each active local view can bind two projected spot textures at t13 and t15. The corresponding t14 volume record selects the image. The first spot owns the primary binding. Only later spot ordinals may select the second, and only in the 64-volume prefix. The producer folds equal images under different names after matching the content hash, dimensions, format, mip count and bytes. A collision, a third distinct image or a mask on an omni face rejects the packet. See [the final replay and limitations](N7_EFFECTS.md#moving-spotlight-and-final-stock-repeat). The retired capture contains a second image only when used.
+
+## N8 · Runtime composition order (v15)
+
+Runs in `r5_native_live.h` lines 1520–1595. Record all views, then unless `-level_legacy_n7`: exposure reduction from main Scene, main camera velocity then depth EQUAL object overlay, temporal main only, history-free PiP resolve, lens into main, post on main, opt-in grade, final copy barriers. Under `-level_grade_present` FP16 hub/scope/lens scratch, `recordGrade` does single SDR conversion, `copyToOutput` only copies RGBA8. Legacy+grade incompatible. Independent phase review follows all four N8 milestones. See [decision 0022](../decisions/0022-n8-m1-decisions.md).

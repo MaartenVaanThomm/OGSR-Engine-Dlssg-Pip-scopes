@@ -1,16 +1,17 @@
 # N8 work plan for a Muse Wonder coordinator
 
 By GPT-6.3 Astra (Codex), 17 December 2026.
+**Updated — NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) · 18 December 2026**
 
-**Proposal only.** Keep the [four scored milestones](../DX12_NATIVE_PROGRESS.md#n8--first-native-level) and the [N8 acceptance criteria](../DX12_NATIVE_PLAN.md#n8). Each row below is a separate assignment with a result another person can check. A successful batch earns no milestone credit on its own. Implementation and worker dispatch await owner approval.
+**Historical — P1–4 completed with limits.** See [preparation checkpoint](checkpoints/N8_PREPARATION_CHECKPOINT_WONDER.md) Keep the [four scored milestones](../DX12_NATIVE_PROGRESS.md#n8--first-native-level) and the [N8 acceptance criteria](../DX12_NATIVE_PLAN.md#n8). Each row below is a separate assignment with a result another person can check. A successful batch earns no milestone credit on its own. Implementation and worker dispatch await owner approval
+
+**N8 M1 · 21 December 2026 · GPT-6.3 Astra (Codex)** — [Round 4](N8_M1_LEAD_CHECKPOINT.md) on `dx12-n7-interactive` passes all eight scored frames. Occlusion and replay drift remain open. R4 stays the default. M1 remains at 32/36 pending owner approval for follow-up. See [v15 decisions](decisions/0022-n8-m1-decisions.md) for the earlier design.
 
 ## First assignment
 
 Use the [preparation handoff](N8_PREPARATION_HANDOFF.md) for the starting revisions, evidence and first response.
 
-Start with **P1 only**. Give Wonder the [latest checkpoint](../DX12_NATIVE_CHECKPOINT.md), this page and the two local branch names. Ask for the proposed base SHA, the exact differences that must survive integration, and the commands that will prove the build came from that tree. Stop before changing branches or running the game. This tests whether the coordinator can catch a real integration problem at low cost.
-
-> N8 P1 · Read CLAUDE.md and docs/renderer/N8_BATCHES.md. Work read-only. Compare local and remote tips with `git ls-remote --heads origin dx12-native-level dx12-n7-interactive`, `git rev-list --left-right --count dx12-native-level...dx12-n7-interactive` and `git diff --stat dx12-native-level dx12-n7-interactive`. Check the actual tip contents for overlapping changes. Identify which preview fixes strict mode needs, which fallbacks must stay interactive-only and how to verify both. Return one proposed integration base and a P2 brief. Report any stale references. Stop without edits, builds, worker dispatch or GPU work.
+Start with **P1 only** (historical). The original P1 read-only branch audit is complete. See [preparation checkpoint](checkpoints/N8_PREPARATION_CHECKPOINT_WONDER.md) for the integration base and P2 brief. The original P1 task: give Wonder the latest checkpoint, this page and the two local branch names. Ask for the proposed base SHA, the exact differences that must survive integration, and the commands that will prove the build came from that tree. Stop before changing branches or running the game
 
 | Pilot | Assignment | Required result |
 |---|---|---|

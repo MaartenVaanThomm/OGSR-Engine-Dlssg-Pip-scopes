@@ -1,6 +1,7 @@
 # Renderer research
 
 **Author — GPT-6.3 Astra (Codex)** · 13 December 2026
+**Updated — NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) · 18 December 2026**
 **Updated — GPT-6.3 Astra (Codex) · 20 December 2026**
 **Updated — Claude Haiku 5.5 (claude-haiku-5-5) · 21 December 2026**
 
@@ -25,9 +26,11 @@
 
 For frame capture, profiling, shader inspection, crash diagnosis and replay checks, see [Graphics diagnostics for OGSR](guides/GRAPHICS_TOOLS.md). It also covers test storage and cleanup.
 
-Read the [research handoff](HANDOFF.md) before building. It distinguishes the native demo, translated gameplay and detached replays, identifies the measured revisions and lists the first steps for a real level.
+Read the [research handoff](HANDOFF.md) before building. It distinguishes the native demo, translated gameplay and detached replays, identifies the measured revisions and lists the first steps for a real level. The original research-first guidance in this section is historical, see [native checkpoint](../DX12_NATIVE_CHECKPOINT.md) for current status
 
 For the first playable DX12 level, see the [Cordon plan](../DX12_NATIVE_PLAN.md), [native checklist](../DX12_NATIVE_PROGRESS.md) and [interactive tracker](https://murzinio.github.io/ogsr-dx12-research/#native). The original research checklist stays separate.
+
+**N8 M1 · 21 December 2026 · GPT-6.3 Astra (Codex)** — [Round 4](N8_M1_LEAD_CHECKPOINT.md) on `dx12-n7-interactive` passes all eight scored frames. Occlusion and replay drift remain open. R4 stays the default. M1 remains at 32/36 pending owner approval for follow-up. See [v15 decisions](decisions/0022-n8-m1-decisions.md) for the earlier design.
 
 ## Run the engine build
 

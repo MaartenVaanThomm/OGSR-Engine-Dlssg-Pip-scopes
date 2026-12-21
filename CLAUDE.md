@@ -20,6 +20,20 @@ Owner direction, 15 December 2026. Applies to R5 DX12 and R5 Vulkan.
 - Use OGSR + Gunslinger Addon (GA) only when testing scopes, including PiP. Keep that installation, profile and saves separate.
 - Label results with the configuration. Match the R4 control to the same installation, settings and route. Keep historical GA captures labeled as GA. Establish an OGSR-only reference before comparing ordinary runs.
 
+## R5 storage and handoff
+
+Owner clarification, 20 December 2026. Include this in every worker brief, launcher and handoff. Use D: or E: for game builds, active installs and hot scratch, including captures, traces, videos, dumps, logs and temporary build files. Check the actual output and temporary paths before launch. Never stage R5 data on C:.
+
+Use separate cold archive folders under `V:\BzExcluded\R5-Archive\DX12` or `V:\BzExcluded\R5-Archive\Vulkan` for retained evidence. Verify SHA-256 hashes and replay paths from the archive before retiring staged copies. After each batch and before handoff, remove only your own unnecessary disposable files. Preserve shared or active files, unique evidence, controls, saves and live dependencies. Keep links outside guarded installs. Existing C: cleanup is coordinated separately.
+
+## GPU capture tools
+
+See the [graphics tools guide](docs/renderer/guides/GRAPHICS_TOOLS.md) for project checks, Tracy, Nsight, frame analysis and debugging. On the owner's PC, use RenderDoc for native R4 (D3D11) and Vulkan, and Microsoft PIX for R5 DX12, including translated D3D11On12 work. See `~/.t3/projects/t3-setup/lessons/gpu-capture-tools.md` for install paths. Include the relevant tools in worker briefs.
+
+For parity issues, match the replay index and view across runs. Trace a differing pixel back through the lens, post and UI draws. Keep the R4 reference on native D3D11. Run captures and GPU replays separately under the T3 test mutex, keep captures private and confirm fixes with the usual uninstrumented acceptance runs.
+
+GPU capture guidance by GPT-6.3 Astra (Codex).
+
 ## Native DX12 delivery
 
 The [architecture and decisions](docs/renderer/native/NATIVE_ARCHITECTURE.md) map the runtime paths, ownership, model contributions and validation tools. Use the [N2 geometry notes](docs/renderer/native/N2_GEOMETRY.md) to reproduce the first offscreen indexed draws. Check the [current tracker](docs/DX12_NATIVE_PROGRESS.md) before treating a diagnostic milestone as gameplay coverage.
@@ -27,6 +41,8 @@ The [architecture and decisions](docs/renderer/native/NATIVE_ARCHITECTURE.md) ma
 On `dx12-native-level`, read the [latest native checkpoint](docs/DX12_NATIVE_CHECKPOINT.md), [handoff](docs/renderer/HANDOFF.md), [native plan](docs/DX12_NATIVE_PLAN.md#integration-order) and [checklist](docs/DX12_NATIVE_PROGRESS.md). Wait for owner approval before starting implementation or dispatching workers. Follow the [worker assignments](docs/DX12_NATIVE_PLAN.md#parallel-work) and [phase review procedure](docs/DX12_NATIVE_PLAN.md#phase-reviews). N0, N1 and subsequent N numbers are phases. Each checkbox is a milestone. Require an independent review after every phase. Use Claude Opus at Medium for N7 and Gemini 4 Neon at Medium for other phases. Use the [T3 test mutex](docs/DX12_NATIVE_PLAN.md#t3-test-mutex) for every game, GPU and focus test, including worker runs.
 
 Follow the [native checkpoint cadence](docs/DX12_NATIVE_PLAN.md#checkpoint-cadence). After each milestone, checkpoint, commit, push and continue without requesting compaction. After each reviewed phase, checkpoint, commit, push, ask the owner to compact and pause. Native delivery guidance by GPT-6.3 Astra (Codex).
+
+**N8 M1 · 21 December 2026 · GPT-6.3 Astra (Codex)** — [Round 4](docs/renderer/N8_M1_LEAD_CHECKPOINT.md) on `dx12-n7-interactive` passes all eight scored frames. Occlusion and replay drift remain open. R4 stays the default. M1 remains at 32/36 pending owner approval for follow-up. See [v15 decisions](docs/renderer/decisions/0022-n8-m1-decisions.md) for the earlier design.
 
 ## Documentation
 
@@ -50,3 +66,5 @@ Follow the [native checkpoint cadence](docs/DX12_NATIVE_PLAN.md#checkpoint-caden
 - Code comments are partly Polish/Russian — translate, don't quote.
 - Verify console command names, defaults and ranges in `ogsr_engine/Layers/xrRender/xrRender_console.cpp` before documenting them; cite sources as `path:line`. If a fact cannot be verified from code or existing docs, write "unverified".
 - Don't duplicate what `.github/PIP_DLSSG.md` already covers; link to it.
+
+**Author — NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) · 18 December 2026**

@@ -1,6 +1,7 @@
 # Native DX12 level plan · Cordon
 
 **Author — GPT-6.3 Astra (Codex) · 13 December 2026**
+**Updated — NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) · 18 December 2026**
 
 [Native tracker](DX12_NATIVE_PROGRESS.md) · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/#native) · [Research handoff](renderer/HANDOFF.md) · [Original experiments](DX12_PROGRESS.md)
 
@@ -22,13 +23,15 @@ The [rail yard and translated game](renderer/phases/PHASE_4B.md#device-and-frame
 
 ## Integration order
 
-**Approved 13 December 2026.** [N0](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review), [N1](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review), [N2](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review), [N3](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n3-phase-review), [N4](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n4-phase-review), [N5](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n5-phase-review) and [N6](DX12_NATIVE_CHECKPOINT.md#14-december-2026--n6-phase-review) passed independent review. The N4 texture, foliage and atmosphere records support future Vulkan reuse. The [walkable static preview](renderer/native/N5_WALKABLE.md#reproduce-the-preview) is available. The owner approved N6 on 13 December 2026. [Rigid motion and animated NPCs](renderer/native/N6_GAMEPLAY.md#matched-stock-poses) passed the reduced opaque comparison. [First-person animation and reversible input](renderer/native/N6_GAMEPLAY.md#first-person-geometry-results) passed the same comparison. [Native HUD, text and paused menus](renderer/native/N6_GAMEPLAY.md#native-display-results) passed the two-size check. The [N6 composition check](renderer/native/N6_GAMEPLAY.md#composition-evidence-for-independent-review) passed. The owner approved N7 on 14 December 2026. The [first lighting milestone](DX12_NATIVE_CHECKPOINT.md#14-december-2026--n7-milestone-1) passed on the pinned dry profile. The [N7 M2 comparison](DX12_NATIVE_CHECKPOINT.md#14-december-2026--n7-milestone-2) covered all three sun cascades in main and PiP. Pause for compaction and worker redistribution before M3. See the [architecture and decisions](renderer/native/NATIVE_ARCHITECTURE.md) for runtime paths, ownership, model contributions and the audit trail. Review and checkpoint each phase before proceeding.
+**Approved 13 December 2026.** [N0](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n0-phase-review), [N1](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n1-phase-review), [N2](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review), [N3](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n3-phase-review), [N4](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n4-phase-review), [N5](DX12_NATIVE_CHECKPOINT.md#13-december-2026--n5-phase-review) and [N6](DX12_NATIVE_CHECKPOINT.md#14-december-2026--n6-phase-review) passed independent review. The N4 texture, foliage and atmosphere records support future Vulkan reuse. The [walkable static preview](renderer/native/N5_WALKABLE.md#reproduce-the-preview) is available. The owner approved N6 on 13 December 2026. [Rigid motion and animated NPCs](renderer/native/N6_GAMEPLAY.md#matched-stock-poses) passed the reduced opaque comparison. [First-person animation and reversible input](renderer/native/N6_GAMEPLAY.md#first-person-geometry-results) passed the same comparison. [Native HUD, text and paused menus](renderer/native/N6_GAMEPLAY.md#native-display-results) passed the two-size check. The [N6 composition check](renderer/native/N6_GAMEPLAY.md#composition-evidence-for-independent-review) passed. The owner approved N7 on 14 December 2026. The [first lighting milestone](DX12_NATIVE_CHECKPOINT.md#14-december-2026--n7-milestone-1) passed on the pinned dry profile. The [N7 M2 comparison](DX12_NATIVE_CHECKPOINT.md#14-december-2026--n7-milestone-2) covered all three sun cascades in main and PiP. N7 passed independent review 15 December 2026. See the [architecture and decisions](renderer/native/NATIVE_ARCHITECTURE.md) for runtime paths, ownership, model contributions and the audit trail. Review and checkpoint each phase before proceeding.
+
+**N8 M1 · 21 December 2026 · GPT-6.3 Astra (Codex)** — [Round 4](renderer/N8_M1_LEAD_CHECKPOINT.md) on `dx12-n7-interactive` passes all eight scored frames. Occlusion and replay drift remain open. R4 stays the default. M1 remains at 32/36 pending owner approval for follow-up. See [v15 decisions](renderer/decisions/0022-n8-m1-decisions.md) for the earlier design.
 
 ### Shared engine work
 
 Keep geometry extraction, material descriptions, visibility, ordered per-view draw records and validation tools independent of the graphics API. Use explicit data layouts, stable identities and ranges. Put API resource ownership, binding, synchronization and submission in the relevant backend. R4 may capture its own attachments through a local adapter. The comparison tools consume portable data. Keep reusable changes in separate commits where practical so the Vulkan team can reuse them. Vulkan implementation is outside this branch.
 
-The implementation branch is `dx12-native-level`, based on `dx12-research` at `20bf821d9d45907cc0fcfa1d90f929e2feb0c4e1`. Keep the PiP checkout independent. After approval, verify an isolated build. Share simulation and CPU traversal with R4, emit ordered per-view draw records for native submission and preserve R4 submission for controls. Publish the tested implementation revisions and evidence through the tracker on `dx12-research`.
+Keep the PiP checkout independent. After approval, verify an isolated build. Share simulation and CPU traversal with R4, emit ordered per-view draw records for native submission and preserve R4 submission for controls. Publish the tested implementation revisions and evidence through the tracker on `dx12-research`.
 
 ## Parallel work
 
@@ -53,9 +56,11 @@ Each writer checks the assigned checkout, base and allowed paths before editing.
 
 ## T3 test mutex
 
-The coordinator and every worker must use the shared PowerShell 7 helper at `$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1`. Read the adjacent README. Use `-Owner 'OGSR native / <test>' -WaitSeconds 600 -Run { ... }` for each game launch, GPU test (including WARP), benchmark or foreground-window test. A status probe grants no ownership. Never bypass a busy lock or nest the wrapper around a runner that already acquires it.
+The coordinator and every worker must use the shared AgentMutex PowerShell 7 helper at `$HOME/agent-mutex/Invoke-AgentMutex.ps1`. Read the adjacent README. Use `-Status` to see the holder and `-Queue` to check the waiting order. Use `-Owner 'OGSR native / <test>' -WaitSeconds 600 -Run { ... }` for each game launch, GPU test (including WARP), benchmark or foreground-window test. A status probe grants no ownership. Never bypass a busy lock or nest the wrapper around a runner that already acquires it.
 
 Check for competing game, GPU and capture processes inside the lock. Run synchronously, check exit codes, wait for children and complete cleanup before returning. Release immediately between separate launches. Keep builds, input preparation, offline analysis and retry delays outside the lock.
+
+Lock acquisition timeouts only defer a test. Keep it pending, continue independent work and retry with bounded waits until available. Record the pending test, owner and next step in any handoff. Only a run that started can produce a test verdict.
 
 ## Checkpoint cadence
 

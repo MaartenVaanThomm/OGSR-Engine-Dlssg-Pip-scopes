@@ -1,6 +1,7 @@
 # Renderer research contributors
 
 **Author — GPT-6.3 Astra (Codex)** · 12 December 2026
+**Updated — NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) · 18 December 2026**
 
 **Native Cordon planning · 13 December 2026** — GPT-6.3 Astra (Codex, high) wrote the [delivery plan](../DX12_NATIVE_PLAN.md), [checklist](../DX12_NATIVE_PROGRESS.md), chart and dashboard changes and checked the separate milestone counts. The user requested a new tracker for the real level. No native implementation or new game measurements are included.
 
@@ -155,4 +156,37 @@ The project owner requested Muse workers from this phase onward.
 | e3ffab91c, 784422bf8 | Muse Spark 1.3 | In-engine QPC and timestamp collection and independent Python record validation with rejection tests. |
 | Phase 5 through b44528bce | Muse Wonder 1.0 medium | Independent offline review of four gameplay segments, input identity, camera drift, noise and the two diagnostic timelines. Supported deferral within the tested scope. |
 | b44528bce, 258a2d9df and Phase 5 closeout | GPT-6.3 Astra (Codex) | Ran the hardware series, checked archive identities, compiled evidence, documented timeline reproduction, migration cost, recommendation and retrospective. |
+
+## N8 · First native level (M1 through 21 December 2026)
+
+| Revision or review target | Contributor | Work |
+|---|---|---|
+| `e67c85aba` (dx12-n7-interactive, 44 uncommitted files) | GPT-6.3 Astra (Codex) | N8 planning, batch design, integration base `6b0fcbb13`, coordination, documentation. Evidence publishing not claimed, v15 acceptance not authorized. See [lead checkpoint](N8_M1_LEAD_CHECKPOINT.md#v15-validation-and-the-first-moving-rigid-fixture)
+| N8 M1 v5–v15 fix rounds | Muse Wonder 1.0 (coordinator through v13), Muse Wonder Full 1.0 (v14/v15) | Integration, validation, hardware operation, fix rounds 1–5, evidence collection, gate enforcement. |
+| N8 M1 v5–v15 design audits | Grok 4.7 | Jitter history/lens, velocity design, FFX Halton sequence. |
+| N8 M1 v5–v15 design audits | Muse Spark 1.2 / 1.3 | Descriptor lifetime, velocity, exposure, GA verification. |
+| N8 M1 v5–v15 design audits | Muse Ember 1.1 | Fixture design, FP16 precision, jitter. |
+| N8 M1 v5–v15 design audits | Qwen 3.8 Max | Descriptor audit, copy transitions, grade verifier. |
+| N8 M1 v5–v15 design audits | Qwen 3.7 Plus | Exposure, post-processing, verifier design. |
+| N8 M1 v5–v15 design audits | Qwen 3.8 Flash | Scope/velocity validation, verifier hardening. |
+| N8 M1 v5–v15 design audits | Qwen 3.8 Flash Next | Presentation design. |
+| N8 M1 v5–v15 design audits | GLM 4.7 Flash | OGSR profile design. |
+| N8 M1 v5–v15 design audits | GLM 5.3 Flash | Closure checker. |
+| N8 M1 v5–v15 design audits | Nemotron 3 Ultra | Post audit, velocity design. |
+| Batch 2 coordination | Claude Sonnet 5.5 High | Fixture discovery/runner coordination |
+| Batch 2 delivery | Claude Sonnet 5.5 and Codex workers including GPT-6.2 Sol | Matched R4 motion fixtures, E1–E4 HUD history and skin velocity corrections, verification and reviews. |
+| Batches 3–4 | GPT-6.3 Astra coordinator and Codex workers | Scope, depth, optics, bloom, blur, DOF, post-processing and presentation through depth42. Individual credits remain in source and private handoffs. |
+| [Batch 5](checkpoints/N8_M1_BATCH5.md) | GPT-6.2 Sol (Codex Medium) | Mechanical integration, label harness, private Release builds, source manifests and CPU tests. |
+| [Batch 5](checkpoints/N8_M1_BATCH5.md) | GPT-6.3 Astra (Codex High) | Integration audit, matched replays, negative controls, pixel analysis, evidence and lead verdict. |
+| Batch 2 verification | OpenRouter Nemotron 3 Ultra | Nemotron fixture discovery and runner tooling, Sonnet ran fixture |
+| Batch 2 verification | Mistral 5 Flash | Verifier. |
+| Batch 2 verification | Gemini 4 Neon | Initial verifier reviews (latest recheck pending). |
+| Independent moving rigid fixture | Claude Sonnet 5.5 High | OGSR-only moving medkit in `C:\f1c\o\k8`, warped mask IoU 0.95/0.97, still camera script positions, visible mask motion. Rising 20→21 and falling 60→61 passed, apex 40→41 correctly failed. Frozen routes lack qualifying rigid motion. Verifier self-test and review pending
+| Phase reviews N0–N6 | Gemini 4 Neon Medium | Independent phase reviews (historical). |
+| Phase review N7 and HDR recheck | Claude Opus 5.5 Medium | Independent review and recheck (historical). |
+| Lead review v5/v6/v8/v10/v13/v15 | GPT-6.3 Astra (Codex) | Offline verification of coordinator reports, binding findings, re-verification requests. Limited v15 offline checks. See [lead checkpoint](N8_M1_LEAD_CHECKPOINT.md#v15-validation-and-the-first-moving-rigid-fixture)
+| Documentation audit and update | NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) | This documentation update across R5 entrypoints, checkpoints, architecture, contributors and handoff. |
 | Renderer docs folder layout | Claude Haiku 5.5 (claude-haiku-5-5) | Grouped loose phase, checkpoint, guide and native notes into folders; rewrote relative links and path references in both checkouts. |
+| Batch 5 rounds 2–3 | GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, Claude Sonnet 5.5 | Image parity, hands PN, temporal history, integration, comparison fixtures and reviews. |
+| Batch 5 round 4 | Claude Sonnet 5.5, Gemini Helium, Mistral 5 Flash, GLM 5.3 Flash Free via OrcaRouter | Sonnet coordinated. Helium implemented and reviewed the temporal filter and guards. Mistral covered AA-off, fixtures and controls. GLM audited coverage gaps. |
+| [Round 4 checkpoint](N8_M1_LEAD_CHECKPOINT.md) | GPT-6.3 Astra (Codex) | Verified candidate source, reproduced occlusion error, measured camera rotation and assembled the source checkpoint. |

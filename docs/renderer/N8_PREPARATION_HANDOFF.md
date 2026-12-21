@@ -1,14 +1,17 @@
 # N8 preparation handoff for Muse Wonder
 
 By GPT-6.3 Astra (Codex), 17 December 2026.
+**Updated — NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) · 18 December 2026**
 
-**Start with P1 only.** The owner will continue in the new thread. Return the read-only audit and proposed P2 brief there, then pause. No edits, branch changes, builds, worker dispatch, game launches, GPU tests, publishing or N8 implementation during P1.
+**Historical — P1–4 completed with limits.** See [preparation checkpoint](checkpoints/N8_PREPARATION_CHECKPOINT_WONDER.md) The original P1 read-only branch audit is complete. The owner continued in a new thread
 
 ## What you inherit
 
 N7 passed independent review. The later interactive release fixed OGSR-only gameplay issues. The owner confirmed the default settings work. Its interactive recovery can skip draws, and a selected TAA setting does not establish a native temporal resolve. Neither counts as N8 acceptance. Keep R4 selectable and the default.
 
 Read [CLAUDE.md](../../CLAUDE.md), the [latest checkpoint](../DX12_NATIVE_CHECKPOINT.md), [batch plan](N8_BATCHES.md), [N8 requirements](../DX12_NATIVE_PLAN.md#n8) and [four scored milestones](../DX12_NATIVE_PROGRESS.md#n8--first-native-level). The former N7 pause inside the older plan is historical. The checkpoint records the completed N7 review.
+
+**M1 validation status (18 December 2026):** M1 OPEN 32/36. v15 Batch 1 from `dx12-n7-interactive` e67c85aba + 44 files. Scope gate passes GA 250/251, final-image fails. Velocity EQUAL fixes sky leaks, hands/equipment fall back 4.6–6.8%. Moving rigid truth and palette-only skin proof OPEN. R4 default. See [lead checkpoint](N8_M1_LEAD_CHECKPOINT.md), [decision 0022](decisions/0022-n8-m1-decisions.md)
 
 | Reference before this documentation commit | Meaning |
 |---|---|
