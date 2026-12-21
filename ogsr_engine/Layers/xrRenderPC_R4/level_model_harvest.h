@@ -7,8 +7,8 @@
 // buildBinding turns one accepted animated draw - the actual priority-0
 // pass-0 SPass, the visual's CSkeletonX and the item's live CROS_impl - into
 // one validated level_model_surface::Binding, or a model_* fail token (with
-// exactly one bounded LEVELMODELPASS diagnostic row already logged, so the
-// caller only fails the view). tessLod/tessProjection are the caller's
+// a LEVELMODELPASS row in strict mode or an N7OMIT at the interactive
+// rollback site). tessLod/tessProjection are the caller's
 // harvest-time capture for the PN modes: the actual calcLOD word of the
 // accepted draw and a row-major copy of the live projection it renders with
 // (world Device.mProject, hands Device.mProject_hud, never a combined VP);
@@ -26,10 +26,15 @@
 #include "../xrRender/SkeletonX.h"
 #include "../xrRender/xrRender_console.h"
 #include "level_model_bridge.h"
+#include "level_preview_bridge.h"
 
 namespace level_model_harvest {
 
 inline const char* logFail(const char* psName, const char* token) {
+    // The interactive caller logs the omission after it has verified
+    // and removed the unpaired geometry. Avoid a second row every frame.
+    if (level_interactive::enabled())
+        return token;
     Msg("LEVELMODELPASS %u %.120s %s", Device.dwFrame, psName != nullptr ? psName : "<noname>",
         token != nullptr ? token : "unknown");
     return token;
@@ -101,6 +106,26 @@ struct SkinPin {
     CSkeletonX::SSkinReplica replica;
 };
 
+// Interactive world pass isolation by GPT-6.3 Astra (Codex). Decide before
+// either geometry stream appends a draw. Missing PS objects and malformed
+// supported bindings still follow the normal validation path.
+inline bool classifyPass(SPass* pass, const char* name, bool hands, level_model_surface::Mode& mode) {
+    const SHS* hs = pass->hs._get();
+    const SDS* ds = pass->ds._get();
+    return level_model_surface::classify(name, hands, hs && hs->sh, ds && ds->sh, mode);
+}
+
+inline bool skipUnsupportedWorldPass(SPass* pass) {
+    if (!level_interactive::enabled() || !pass)
+        return false;
+    const SPS* ps = pass->ps._get();
+    const char* name = ps ? ps->cName.c_str() : nullptr;
+    level_model_surface::Mode mode{};
+    if (!name || !*name || classifyPass(pass, name, false, mode))
+        return false;
+    return level_preview::omit(level_preview::Issue::Shader, "model", "model_ps_unsupported", nullptr, name);
+}
+
 // Builds one binding for an accepted draw. hands marks the first-person
 // pairing (Hud/HudPN only); replicaRows is the accepted draw's own full
 // replica row count (never a PM window count). tessLod/tessProjection are
@@ -117,12 +142,8 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     const char* psName = (ps != nullptr && ps->cName.c_str() != nullptr) ? ps->cName.c_str() : nullptr;
     if (psName == nullptr || *psName == '\0')
         return logFail(nullptr, "model_ps_missing");
-    const SHS* hs = pass->hs._get();
-    const SDS* ds = pass->ds._get();
-    const bool hasHs = hs != nullptr && hs->sh != nullptr;
-    const bool hasDs = ds != nullptr && ds->sh != nullptr;
     level_model_surface::Mode mode{};
-    if (!level_model_surface::classify(psName, hands, hasHs, hasDs, mode))
+    if (!classifyPass(pass, psName, hands, mode))
         return logFail(psName, "model_ps_unsupported");
     const uint32_t stages = level_model_surface::stageCount(mode);
     if (stages == 0u || stages > 6u)
@@ -162,17 +183,25 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     }
     const CTexture* base = found[0];
     binding.material = (base->m_material + 0.5f) / 4.f;
-    if (mode == level_model_surface::Mode::DetailClassic ||
-        mode == level_model_surface::Mode::DetailPN)
+    if (mode == level_model_surface::Mode::ColorClassic || mode == level_model_surface::Mode::DetailClassic ||
+        mode == level_model_surface::Mode::DetailPN || mode == level_model_surface::Mode::FlatDetail)
         binding.scale = base->m_detail_scale;
     if (mode == level_model_surface::Mode::Classic ||
-        mode == level_model_surface::Mode::DetailClassic)
+        mode == level_model_surface::Mode::ColorClassic || mode == level_model_surface::Mode::DetailClassic)
         binding.parallax = ps_r2_df_parallax_h;
     // Aref cutout threshold: the live console global exactly as
     // binder_taa_jitter publishes it in m_taa_jitter.w; never derived from
     // a texture and never a hardcoded profile value.
-    if (mode == level_model_surface::Mode::Aref)
+    if (mode == level_model_surface::Mode::Aref || mode == level_model_surface::Mode::ArefFoliage)
         binding.alphaRef = ps_r_alphatest_threshold;
+    if (mode == level_model_surface::Mode::ArefFoliage) {
+        if (!g_pGamePersistent)
+            return logFail(psName, "model_environment_missing");
+        binding.material = 0.15f; // MAT_FLORA
+        binding.wetness = g_pGamePersistent->Environment().wetness_factor;
+        binding.foliageGloss = ps_ssfx_florafixes_1.z +
+            (ps_ssfx_florafixes_1.w - ps_ssfx_florafixes_1.z) * binding.wetness;
+    }
     // PN tessellation words, exclusively on the PN modes: the harvest lod
     // word and the row-major projection copied exactly as captured at this
     // accepted draw. A PN draw without a projection pointer fails loudly;
@@ -291,6 +320,13 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     // cache miss, so a per-draw FNV over every mip chain is never repeated.
     if (!level_model_surface::validateBinding(binding, hands, replicaRows, false))
         return logFail(psName, "model_binding_invalid");
+    if (mode == level_model_surface::Mode::ArefFoliage) {
+        static bool reported = false; // immediate render thread only
+        if (!reported) {
+            Msg("N7MODEL %u %.120s bound", Device.dwFrame, psName);
+            reported = true;
+        }
+    }
     out = std::move(binding);
     return nullptr;
 }

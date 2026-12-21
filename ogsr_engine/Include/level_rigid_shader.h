@@ -247,7 +247,8 @@ PSOutput PSDeferred(VSOutput input)
     output.id = id;
     ModelPsResult shaded = ModelShadePixel(
         input.uv, input.hemi, input.viewDepth, input.viewPos,
-        input.viewTangent, input.viewBinormal, input.viewNormal);
+        input.viewTangent, input.viewBinormal, input.viewNormal,
+        (float3x3)world, viewRotation); // Preview foliage by GPT-6.3 Astra (Codex)
     output.albedoGloss = shaded.albedoGloss;
     output.positionData = shaded.positionData;
     return output;

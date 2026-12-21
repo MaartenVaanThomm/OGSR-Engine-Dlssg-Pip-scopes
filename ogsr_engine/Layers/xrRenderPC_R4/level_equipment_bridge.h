@@ -11,21 +11,18 @@
 // is a skeleton child whose IKinematics parent is the registered primary
 // attachment (levelEquipmentSlot slot 1 with a nonzero pair lifetime);
 // nothing is ever guessed from names, ids, ordinals or draw positions. Every
-// registered leaf is strict: the observed profile is one MT_SKELETON_GEOMDEF_ST
-// full-range window at iBase 0 carrying a single pass with the exact
-// deffer_base_hud_bump-hq pixel shader, the exact
-// deffer_model_hud_bump-hq_0 (rigid single) or deffer_model_hud_bump-hq_1
-// (one-weight skinned) vertex shader and no live hull/domain stages, so the
-// paired level_model_surface::Binding classifies as Mode::Hud. The lens
-// surface of a registered parent (PS 3dss_lplanes or 3dss_base, N8) is the
-// only ignored leaf; every other unsupported registered leaf fails the view
-// loudly through level_live_bridge instead of being dropped or approximated.
+// registered leaf uses a full-range MT_SKELETON_GEOMDEF_ST window at iBase 0
+// and one pass without hull/domain stages. In addition to 1W Hud, ordinary
+// OGSR models use Flat and Classic with a verified skin suffix (GPT-6.3 Astra).
+// The lens surface (PS 3dss_lplanes or 3dss_base, N8) is the
+// only ignored leaf in replay. In interactive mode the producer may omit
+// unsupported passes before offering them here (GPT-6.3 Astra, Codex).
 //
 // Rigid single leaves keep their real render mode: the immutable mesh is the
 // retained vertBoned1W block converted to a one-weight palette mesh (actual
 // position/normal, joint 0, weight 1, the whole retained index replica
 // unchanged), keyed and cached by the retained replica identity with its
-// handles, bounded, and dropped on fail, level load and unload. Skinned 1W
+// handles, bounded, and dropped on fail, level load and unload. Skinned
 // leaves mirror the hands producer: the shared immutable geometry cache
 // (level_skin_bridge::geometryForHands) and the real current palette
 // (level_skin_bridge::fillPalette). Both kinds use the item world matrix
@@ -130,7 +127,7 @@ struct State
     bool open = false;          // a main view is being harvested
     bool viewRequested = false; // that view must be prepared or its commit fails
     uint32_t viewDev = 0;
-    uint32_t offered = 0;  // registered non-lens leaves offered in this view
+    uint32_t offered = 0;  // eligible non-lens leaves offered in this view
     uint32_t selected = 0; // draws built from them
     uint32_t lifetime = 0; // the one common attachment lifetime of this view
     level_skin::Stream stream;

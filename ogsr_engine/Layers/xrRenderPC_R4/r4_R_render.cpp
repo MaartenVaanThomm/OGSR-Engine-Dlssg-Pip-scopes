@@ -350,7 +350,7 @@ void CRender::Render()
         // Split after the early72 pilot by Muse Spark (Meta MSL, T3 Code).
         level_shadow_bridge::SplitSun splitSun(*this, r_sun);
         {
-            const int sunPlayIdx = ImmersionReplay::PlayFrameIndex();
+            const int sunPlayIdx = level_lighting_bridge::renderFrameIndex();
             const uint32_t sunPlay =
                 sunPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(sunPlayIdx);
             if ((sunPlay == level_live::kUnavailablePlay || level_lighting_bridge::sunArmed(sunPlay)) &&
@@ -418,7 +418,7 @@ void CRender::Render()
         level_live_bridge::SunInput sunInput{};
         level_live_bridge::SunInput* sunArg = nullptr;
         {
-            const int sunPlayIdx = ImmersionReplay::PlayFrameIndex();
+            const int sunPlayIdx = level_lighting_bridge::renderFrameIndex();
             const uint32_t sunPlay =
                 sunPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(sunPlayIdx);
             if (level_lighting_bridge::sunArmed(sunPlay))
@@ -449,7 +449,7 @@ void CRender::Render()
         // enter this gate and keep the original behavior.
         if (level_lighting_bridge::fx() && sunArg != nullptr)
         {
-            const int emitPlayIdx = ImmersionReplay::PlayFrameIndex();
+            const int emitPlayIdx = level_lighting_bridge::renderFrameIndex();
             const uint32_t emitPlay =
                 emitPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(emitPlayIdx);
             level_emissive_bridge::harvest(dsgraph, sunInput, Device.dwFrame, emitPlay, m_bRenderingPipScope);
@@ -462,7 +462,7 @@ void CRender::Render()
         // runs never enter this gate and keep the original behavior.
         if (level_lighting_bridge::fx() && sunArg != nullptr)
         {
-            const int transPlayIdx = ImmersionReplay::PlayFrameIndex();
+            const int transPlayIdx = level_lighting_bridge::renderFrameIndex();
             const uint32_t transPlay =
                 transPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(transPlayIdx);
             level_transparent_bridge::harvest(dsgraph, sunInput, Device.dwFrame, transPlay, m_bRenderingPipScope);
@@ -475,7 +475,7 @@ void CRender::Render()
         // gate and keep the original behavior.
         if (level_lighting_bridge::fx() && sunArg != nullptr)
         {
-            const int meadowPlayIdx = ImmersionReplay::PlayFrameIndex();
+            const int meadowPlayIdx = level_lighting_bridge::renderFrameIndex();
             const uint32_t meadowPlay =
                 meadowPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(meadowPlayIdx);
             level_meadow_bridge::harvest(dsgraph, sunInput, Details, Device.dwFrame, meadowPlay, m_bRenderingPipScope);
@@ -490,7 +490,7 @@ void CRender::Render()
         // this gate and keep the original behavior.
         if (level_lighting_bridge::fx() && sunArg != nullptr)
         {
-            const int localPlayIdx = ImmersionReplay::PlayFrameIndex();
+            const int localPlayIdx = level_lighting_bridge::renderFrameIndex();
             const uint32_t localPlay =
                 localPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(localPlayIdx);
             level_local_bridge::harvest(*this, dsgraph, sunInput, Device.dwFrame, localPlay, m_bRenderingPipScope);

@@ -16,6 +16,7 @@
 #include "FTreeVisual.h"
 #include "../xrRenderPC_R4/level_model_bridge.h" // N7 M1 D deferred animated model scratch
 #include "../xrRenderPC_R4/level_model_harvest.h" // N7 M1 D model binding harvest (SkeletonX)
+#include "../xrRenderPC_R4/level_preview_bridge.h"
 #include "../xrRenderPC_R4/level_equipment_bridge.h" // N7 M4 B primary HUD equipment producer
 #include "LightTrack.h" // N6 M2 corrective: CROS_impl::update_smooth parity
 #include <cstdio>
@@ -649,7 +650,13 @@ void R_dsgraph_structure::r_dsgraph_render_graph_static(const u32 _priority, con
                     {
                         level_gloss::Binding gloss{};
                         if (!level_gloss_loader::bind(it->first, gloss))
+                        {
+                            // Include the actual failed variant in the tester log.
+                            const SPass* pass = it->first;
+                            const char* ps = pass && pass->ps._get() ? pass->ps->cName.c_str() : nullptr;
+                            Msg("LEVELGLOSSREJECT %u ps=%.120s", Device.dwFrame, ps ? ps : "-");
                             level_live_bridge::fail("static_gloss_bind_failed");
+                        }
                         else if (level_live_bridge::collecting())
                             level_live_bridge::considerStaticGloss(staticMaterialFirst, gloss);
                     }
@@ -810,6 +817,25 @@ void levelModelFail(SPass* pass, const char* token)
     level_live_bridge::fail(token);
 }
 
+// Interactive material fallback by GPT-6.3 Astra (Codex). Geometry is
+// collected just before its binding, with no history update until commit.
+// Never pop an earlier draw or continue with an inconsistent counter.
+template<class State>
+void levelModelBindingRejected(const char* family, SPass* pass, const char* error,
+    State& state, size_t bindings, uint32_t& offered, uint64_t other = 0)
+{
+    if (!level_preview::discardUnbound(level_interactive::enabled(), state.stream.draws,
+            bindings, state.selected, offered, other))
+    {
+        level_live_bridge::fail(error);
+        return;
+    }
+    const auto* vs = pass ? pass->vs._get() : nullptr;
+    const auto* ps = pass ? pass->ps._get() : nullptr;
+    level_preview::omit(level_preview::Issue::DrawInput, family, error,
+        vs ? vs->cName.c_str() : nullptr, ps ? ps->cName.c_str() : nullptr);
+}
+
 void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigidBefore, size_t skinBefore,
     float harvestLod)
 {
@@ -850,7 +876,9 @@ void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigi
             &Device.mProject.m[0][0], binding);
         if (error)
         {
-            level_live_bridge::fail(error);
+            auto& state = level_rigid_bridge::state();
+            levelModelBindingRejected("rigid", pass, error, state, level_model_bridge::scratch().rigid.size(), state.total,
+                static_cast<uint64_t>(state.multi) + state.other);
             return;
         }
         if (!level_model_bridge::considerRigid(std::move(binding)))
@@ -868,7 +896,8 @@ void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigi
         &Device.mProject.m[0][0], binding);
     if (error)
     {
-        level_live_bridge::fail(error);
+        auto& state = level_skin_bridge::state();
+        levelModelBindingRejected("skin", pass, error, state, level_model_bridge::scratch().skin.size(), state.offered);
         return;
     }
     if (!level_model_bridge::considerSkin(std::move(binding)))
@@ -957,13 +986,21 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
                 }
 
                 const mapMatrixItems& items = it.second;
+                // Keep per-object CPU updates even when an interactive material
+                // is outside the native preview. By GPT-6.3 Astra (Codex).
+                bool collectGroup = harvestPass;
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+                if (harvestPass && nativeRigid && level_lighting_bridge::state().deferred &&
+                    level_model_harvest::skipUnsupportedWorldPass(it.first))
+                    collectGroup = false;
+#endif
                 for (auto& item : *items.items)
                 {
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
                     size_t modelRigidDraws = 0;
                     size_t modelSkinDraws = 0;
                     float harvestLod = 0.f;
-                    if (harvestPass)
+                    if (collectGroup)
                     {
                         harvestLod = calcLOD(item.ssa);
                         modelRigidDraws = level_rigid_bridge::state().stream.draws.size();
@@ -1000,7 +1037,7 @@ void R_dsgraph_structure::r_dsgraph_render_graph_dynamic(u32 _priority)
                     // [N7 M1 D] deferred animated models: one binding per draw
                     // the rigid/skin producers just accepted above, after the
                     // existing update_smooth and before the native continue.
-                    if (harvestPass)
+                    if (collectGroup)
                         levelModelConsiderDynamic(it.first, item, modelRigidDraws, modelSkinDraws,
                             harvestLod);
                     if (nativeRigid)
@@ -1527,14 +1564,12 @@ bool levelEquipmentFail(const char* token)
 // equipment stream exactly when its skeleton parent is the registered primary
 // attachment (levelEquipmentSlot slot 1 with a nonzero pair lifetime);
 // nothing is ever guessed from names, ids, ordinals or draw positions. A
-// registered leaf is strict: the observed profile is one MT_SKELETON_GEOMDEF_ST
-// full-range window at iBase 0 carrying a single pass with the exact
-// deffer_base_hud_bump-hq pixel shader, the exact
-// deffer_model_hud_bump-hq_0 (rigid single) or deffer_model_hud_bump-hq_1
-// (one-weight skinned) vertex shader and no live hull/domain stages. The lens
+// registered leaf requires a full-range MT_SKELETON_GEOMDEF_ST at iBase 0,
+// one supported shader pair matching the skin layout and no tessellation.
+// The lens
 // surface of a registered parent (PS 3dss_lplanes or 3dss_base, N8) is the
-// only ignored leaf; every other unsupported registered leaf fails the view
-// loudly instead of being dropped or approximated.
+// only ignored leaf during replay. Interactive preview may also omit
+// unsupported passes before they enter the draw and binding streams.
 bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
 {
     if (!level_equipment_bridge::collecting())
@@ -1562,7 +1597,16 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     if (slot != 1u || lifetime == 0)
         return levelEquipmentFail("equipment_identity_malformed");
 
-    // Registered leaf, strict profile: anything else fails the view loudly.
+    // Preview fallback by GPT-6.3 Astra (Codex). Decline the complete
+    // item before lifetime, offer, geometry or binding state changes.
+    const auto unsupported = [](level_preview::Issue issue, const char* reason,
+                                 const char* vs = nullptr, const char* ps = nullptr) {
+        if (level_preview::omit(issue, "equipment", reason, vs, ps))
+            return false;
+        return levelEquipmentFail(reason);
+    };
+    if (V->Type == MT_SKELETON_GEOMDEF_PM)
+        return unsupported(level_preview::Issue::PassLayout, "equipment_type_unsupported");
     if (V->Type != MT_SKELETON_GEOMDEF_ST)
         return levelEquipmentFail("equipment_type_unsupported");
     Fvisual* mesh = smart_cast<Fvisual*>(V);
@@ -1576,7 +1620,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     if (!se || se->passes.empty())
         return levelEquipmentFail("equipment_pass_missing");
     if (se->passes.size() != 1)
-        return levelEquipmentFail("equipment_pass_count");
+        return unsupported(level_preview::Issue::PassLayout, "equipment_pass_count");
     SPass* pass = se->passes[0]._get();
     if (!pass)
         return levelEquipmentFail("equipment_pass_missing");
@@ -1585,20 +1629,21 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     if (psName == nullptr || *psName == '\0')
         return levelEquipmentFail("equipment_ps_missing");
     if (std::strcmp(psName, "3dss_lplanes") == 0 || std::strcmp(psName, "3dss_base") == 0)
-        return false; // N8 lens surface of a registered parent: the only ignored leaf
-    if (std::strcmp(psName, "deffer_base_hud_bump-hq") != 0)
-        return levelEquipmentFail("equipment_ps_unsupported");
+        return false; // N8 lens surface of a registered parent
     const bool rigid = skeleton->rigidSingle();
     const SVS* vs = pass->vs._get();
     const char* vsName = (vs != nullptr && vs->cName.c_str() != nullptr) ? vs->cName.c_str() : nullptr;
-    if (vsName == nullptr)
+    if (!vsName || !*vsName)
         return levelEquipmentFail("equipment_vs_missing");
-    if (std::strcmp(vsName, rigid ? "deffer_model_hud_bump-hq_0" : "deffer_model_hud_bump-hq_1") != 0)
-        return levelEquipmentFail("equipment_vs_unsupported");
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
-    if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
-        return levelEquipmentFail("equipment_tess_unsupported");
+    // OGSR first-person model materials by GPT-6.3 Astra (Codex).
+    const unsigned weights = rigid ? 1u : skeleton->skinInfluences();
+    if (weights < 1u || weights > 4u)
+        return levelEquipmentFail("equipment_influences_unsupported");
+    if (const char* issue = level_preview::equipmentShaderIssue(vsName, psName, rigid,
+            hs && hs->sh, ds && ds->sh, weights))
+        return unsupported(level_preview::Issue::Shader, issue, vsName, psName);
 
     level_equipment_bridge::State& s = level_equipment_bridge::state();
     // Every draw of one view shares the registered attachment lifetime.
@@ -1680,10 +1725,8 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     }
     else
     {
-        // One-weight skinned part: the same immutable geometry cache, packing
+        // Skinned part: the same immutable geometry cache, packing
         // and palette rows as the hands producer.
-        if (skeleton->skinInfluences() != 1u)
-            return levelEquipmentFail("equipment_influences_unsupported");
         boneCount = skeleton->skinBones();
         if (boneCount == 0u || boneCount > level_skin_bridge::kMaxBones)
             return levelEquipmentFail("equipment_bone_count");
@@ -1708,7 +1751,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         candidate.count = count;
         candidate.vertices = vertices;
         std::memcpy(candidate.world, world, sizeof(candidate.world));
-        candidate.influences = 1u;
+        candidate.influences = weights;
         candidate.boneCount = boneCount;
         candidate.parentBones = parent->LL_BoneCount();
         candidate.parent = parent;
@@ -1831,7 +1874,8 @@ void levelModelConsiderHands(const R_dsgraph::mapSorted_T::value_type& item)
         calcLOD(item.first), &Device.mProject_hud.m[0][0], binding);
     if (error)
     {
-        level_live_bridge::fail(error);
+        auto& state = level_hands_bridge::state();
+        levelModelBindingRejected("hands", pass, error, state, level_model_bridge::scratch().hands.size(), state.offered);
         return;
     }
     if (!level_model_bridge::considerHands(std::move(binding)))
@@ -1889,12 +1933,14 @@ void levelModelConsiderEquipment(const R_dsgraph::mapSorted_T::value_type& item)
         return;
     }
     level_model_surface::Binding binding{};
+    const bool hudMaterial = std::strcmp(pass->ps->cName.c_str(), "deffer_base_hud_bump-hq") == 0;
     const char* error = level_model_harvest::buildBinding(
-        pass, skeleton, lt, true, static_cast<u32>(draw.geometry->vb.size()),
+        pass, skeleton, lt, hudMaterial, static_cast<u32>(draw.geometry->vb.size()),
         calcLOD(item.first), &Device.mProject_hud.m[0][0], binding);
     if (error)
     {
-        level_live_bridge::fail(error);
+        auto& state = level_equipment_bridge::state();
+        levelModelBindingRejected("equipment", pass, error, state, state.bindings.size(), state.offered);
         return;
     }
     if (!level_equipment_bridge::considerBinding(std::move(binding)))
@@ -1964,7 +2010,7 @@ void level_hands_bridge::onMainDynamicEnd(R_dsgraph_structure& dsgraph, bool dra
     // cache entries - is done only to be discarded at prepare.
     if (level_lighting_bridge::fx())
     {
-        const int playIdx = ImmersionReplay::PlayFrameIndex();
+        const int playIdx = level_lighting_bridge::renderFrameIndex();
         if (playIdx >= 0 && level_lighting_bridge::sunArmed(static_cast<u32>(playIdx)))
             level_equipment_bridge::beginMain(Device.dwFrame);
     }

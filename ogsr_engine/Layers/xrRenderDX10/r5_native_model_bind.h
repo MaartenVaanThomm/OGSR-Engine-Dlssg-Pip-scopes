@@ -163,10 +163,9 @@ static_assert(offsetof(ModelRootConstants, translation) == 48,
 
 // Fills the 16 b2 DWORDs from one accepted Binding: numeric mode word,
 // material/scale/parallax as validated, hemi XYZ with binding.alphaRef in
-// positive.w (root DWORD 7; validated finite in [0,1] on Aref, exact 0
-// elsewhere) and zero w on negative, and the deferredView[12..14]
-// translation with zero w (zero on hands, which carry no
-// lighting-view translation).
+// positive.w and the deferredView[12..14] translation (zero on hands).
+// Negative.w and translation.w hold gloss and wetness for ArefFoliage
+// and zero for every other mode.
 inline void fillModelRootConstants(ModelRootConstants& out,
     const level_model_surface::Binding& binding, const float* deferredView,
     bool hands) noexcept
@@ -182,7 +181,7 @@ inline void fillModelRootConstants(ModelRootConstants& out,
     out.negative[0] = binding.negative[0];
     out.negative[1] = binding.negative[1];
     out.negative[2] = binding.negative[2];
-    out.negative[3] = 0.0f;
+    out.negative[3] = binding.foliageGloss; // Preview foliage by GPT-6.3 Astra (Codex)
     if (!hands && deferredView != nullptr)
     {
         out.translation[0] = deferredView[12];
@@ -195,7 +194,7 @@ inline void fillModelRootConstants(ModelRootConstants& out,
         out.translation[1] = 0.0f;
         out.translation[2] = 0.0f;
     }
-    out.translation[3] = 0.0f;
+    out.translation[3] = binding.wetness;
 }
 
 // Compiles one deferred-model variant and validates its exact resource
@@ -787,13 +786,17 @@ struct ModelDrawBind
 
 inline HRESULT resolveModelDraw(ModelCache* models,
     const level_model_surface::Binding& binding, bool hands,
-    const float* deferredView, std::size_t replicaRows, ModelDrawBind& out)
+    const float* deferredView, std::size_t replicaRows, ModelDrawBind& out,
+    bool equipment = false)
 {
     out = ModelDrawBind{};
     if (models == nullptr || deferredView == nullptr)
         return E_POINTER;
+    // OGSR equipment uses the HUD camera even with ordinary model textures.
+    // Keep the zero translation independent of the material (GPT-6.3 Astra).
+    const bool hudMaterial = hands && (!equipment || binding.mode == level_model_surface::Mode::Hud);
     if (!level_model_surface::validateBinding(
-            binding, hands, replicaRows, false))
+            binding, hudMaterial, replicaRows, false))
         return E_INVALIDARG;
     fillModelRootConstants(out.constants, binding, deferredView, hands);
     fillModelPnConstants(out.pn, binding);
