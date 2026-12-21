@@ -97,7 +97,7 @@ struct Shoulders
 struct Layers
 {
     float walk{}, idle{}, stride{}, phase{};
-    Vec travel{}, rotation{};
+    Vec travel{}, rotation{}, idleRotation{};
 
     void Step(float dt, bool moving, bool nativeWalk)
     {
@@ -111,9 +111,9 @@ struct Layers
         const float s = std::sin(stride), c = 1.f-std::cos(stride);
         const float k = walk;
         travel = Vec{-.0011f*s,-.00145f*c-.0007f*(1.f-std::cos(2.f*stride)),-.00088f*s}*k;
-        rotation = Vec{.00042f*std::cos(2.f*phase+2.3f),.00027f*std::cos(phase-1.2f),
-                        .00058f*std::cos(2.f*phase-1.f)}*idle
-                 + Vec{.0036f*s,.0007f*s,-.006f*c}*k;
+        idleRotation = Vec{.00042f*std::cos(2.f*phase+2.3f),.00027f*std::cos(phase-1.2f),
+                        .00058f*std::cos(2.f*phase-1.f)}*idle;
+        rotation = idleRotation + Vec{.0036f*s,.0007f*s,-.006f*c}*k;
     }
 };
 } // namespace romeohands

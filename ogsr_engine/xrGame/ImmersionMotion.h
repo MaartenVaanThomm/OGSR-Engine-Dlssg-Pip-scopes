@@ -66,6 +66,7 @@ extern float g_pip_rebound;
 extern int g_pip_romeo_366;
 extern float g_pip_brake;
 extern float g_pip_blackout;
+extern float g_pip_walk_optics;
 extern float g_pip_move_blur;
 extern float g_pip_move_time;
 extern float g_pip_shot_blur;
@@ -145,7 +146,7 @@ public:
     bool GetSwayWorld(const CHudItem* item, Fmatrix& out) const;
     // Dopiero po CalculateBones i warstwach animacji znamy aktualne punkty obu dloni.
     bool SolvePipHands(CHudItem* item, const Fmatrix& view, const Fvector& right, const Fvector* left,
-                       bool nativeWalk, Fmatrix& delta);
+                       const Fmatrix* undoWalk, Fmatrix& delta);
 
 private:
     CImmersionMotion() = default;

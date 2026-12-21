@@ -1850,7 +1850,8 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_pip_rebound", &g_pip_rebound, 0.f, .25f);
     CMD4(CCC_Integer, "g_pip_romeo_366", &g_pip_romeo_366, 0, 1);
     CMD4(CCC_Float, "g_pip_brake", &g_pip_brake, 0.f, 2.f);
-    CMD4(CCC_Float, "g_pip_blackout", &g_pip_blackout, 0.f, 8.f);
+    CMD4(CCC_Float, "g_pip_blackout", &g_pip_blackout, 0.f, 32.f);
+    CMD4(CCC_Float, "g_pip_walk_optics", &g_pip_walk_optics, 0.f, 2.f);
     CMD4(CCC_Float, "g_pip_move_blur", &g_pip_move_blur, 0.f, 1.f);
     CMD4(CCC_Float, "g_pip_move_time", &g_pip_move_time, .03f, 1.5f);
     CMD4(CCC_Float, "g_pip_shot_blur", &g_pip_shot_blur, 0.f, 1.f);

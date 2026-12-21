@@ -822,6 +822,7 @@ const void* CSkeletonX::PipDataKey(u32& count)
 }
 
 extern int g_pip_aim_path_log;
+extern int g_immersion_shot_axis;
 extern bool TracePipFrame(u32 frame);
 extern float g_3dss_pip_lens_scale_eff; // [PiP okular v3] xrGame\Weapon.cpp: konsola albo config broni, z narastaniem
 extern float g_3dss_pip_body_eff; // [PiP okular v3] xrGame\Weapon.cpp: r_3dss_pip_eyecup_body albo body z configu broni
@@ -1395,9 +1396,46 @@ void pec_update_view()
         // the far tube end: shifted by the eye offset (ring) and by the scope tilt (tilt, glass radii per radian), towards
         // the side the muzzle swung to, so the sharp crescent shows on the other side
         const float ptilt = clampr(ps_r_3dss_pip_pupil_tilt, 0.f, 60.f);
-        const float sensitivity = ownField ? clampr(fx.x, 0.f, 8.f) : 1.f;
-        const auto px = pipdlssg::ResolvePupilAxis(e.x - base.x, tilt.x, exit_r, pring, ptilt, sensitivity);
-        const auto py = pipdlssg::ResolvePupilAxis(e.y - base.y, tilt.y, exit_r, pring, ptilt, sensitivity);
+        float sensitivity = 1.f;
+        Fvector2 turnOffset{0.f,0.f}, turnTilt{0.f,0.f};
+        pipdlssg::WalkOptics walk{};
+        if (ownField && exit_model)
+        {
+            const Fvector4 pan = shader_exports.get_custom_params("s3ds_pip_turn_eye");
+            sensitivity = clampr(pan.w,0.f,32.f);
+            if (sensitivity != 1.f)
+            {
+                const Fvector4 dir = shader_exports.get_custom_params("s3ds_pip_turn_dir");
+                Fvector de{}, dd{};
+                Device.mView_hud.transform_dir(de,Fvector{pan.x,pan.y,pan.z});
+                Device.mView_hud.transform_dir(dd,Fvector{dir.x,dir.y,dir.z});
+                de.mad(nv,-de.dotproduct(nv));
+                turnOffset.set(de.dotproduct(uv_)*invR,de.dotproduct(vv_)*invR);
+                turnTilt.set(dd.dotproduct(uv_),dd.dotproduct(vv_));
+            }
+            const Fvector4 step = shader_exports.get_custom_params("s3ds_pip_walk");
+            if (step.w > 0.f && cv.z > EPS_S)
+            {
+                // Srodek tej samej soczewki, w tej samej klatce, bez warstwy kroku.
+                const auto column = [](const char* name) {
+                    const Fvector4 v = shader_exports.get_custom_params(name);
+                    return Fvector{v.x,v.y,v.z};
+                };
+                const auto& c = g_pec_reg.c_w;
+                Fvector centre{step.x,step.y,step.z}, neutral{};
+                centre.mad(column("s3ds_pip_walk_i"),c.x);
+                centre.mad(column("s3ds_pip_walk_j"),c.y);
+                centre.mad(column("s3ds_pip_walk_k"),c.z);
+                Device.mView_hud.transform_tiny(neutral,centre);
+                walk = pipdlssg::ProjectWalkOptics(cv,neutral,nv,uv_,vv_,invR,g_pec_reg.K*g_pec_reg.t.z,
+                                                  exit_r,step.w,g_immersion_shot_axis != 0);
+            }
+            if ((step.w > 0.f || sensitivity != 1.f) && (g_pip_aim_path_log || TracePipFrame(F)))
+                Msg("[romeo_optics] frame=%u turn=%.3f walk=%.3f image=%.5f,%.5f eye=%.5f,%.5f",
+                    F,sensitivity,step.w,walk.imageX,walk.imageY,walk.eyeX,walk.eyeY);
+        }
+        const auto px = pipdlssg::MountedPupilAxis(e.x-base.x,tilt.x,turnOffset.x,turnTilt.x,sensitivity,walk.eyeX,exit_r,pring,ptilt);
+        const auto py = pipdlssg::MountedPupilAxis(e.y-base.y,tilt.y,turnOffset.y,turnTilt.y,sensitivity,walk.eyeY,exit_r,pring,ptilt);
         const float pcx = px.farEnd, pcy = py.farEnd;
         const float psoft = clampr(ps_r_3dss_pip_pupil_soft, 0.05f, 2.f);
         // defocus: r_3dss_pip_pupil_blur_move = how much an eye offset (a move while aiming) blurs, _blur_depth = how much
@@ -1412,7 +1450,8 @@ void pec_update_view()
         // Image shift in glass axes: the eye offset from the axis against rest, times r_3dss_pip_pupil_shift. The
         // image goes towards the eye's side (far end of a tube), so the dark appears on the side the eye left.
         const float full = exit_model ? 2.f : pipdlssg::TubeShiftFullDark(field_sh, edge);
-        float sx = (e.x - base.x) * gain * strength, sy = (e.y - base.y) * gain * strength;
+        float sx = ((e.x - base.x) * gain + walk.imageX) * strength;
+        float sy = ((e.y - base.y) * gain + walk.imageY) * strength;
         const float sl = _sqrt(sx * sx + sy * sy); // beyond a fully dark glass nothing changes
         if (sl > full)
         {

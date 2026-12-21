@@ -1393,3 +1393,83 @@ TEST(Romeo, LocalBoreRollFixesBarrelLineBeforeTurn)
         CHECK_NEAR(m.sine,std::sin(angle),1e-6f);
     }
 }
+
+TEST(Romeo, BlackoutControlsTurnOnlyIncludingReturn)
+{
+    using namespace pipdlssg;
+    const auto covered = [](float angle, float gain) {
+        const auto p = MountedPupilAxis(angle,-.2f*angle,angle,-.2f*angle,gain,0.f,.08f,.15f,15.f);
+        return PupilCoverage(p.eye,0.f,0.f,2.5f,p.farEnd,0.f,.08f,.30f,96);
+    };
+    for (float sign : {-1.f,1.f})
+    {
+        CHECK_NEAR(covered(.16f*sign,0.f),0.f,1e-6f);
+        CHECK(covered(.16f*sign,.10f) < .10f);
+        CHECK(covered(.16f*sign,1.f) > .6f);
+        CHECK(covered(.006f*sign,12.f) > covered(.006f*sign,1.f)+.1f);
+        CHECK(covered(.008f*sign,32.f) > .99f);
+    }
+    for (float gain : {0.f,.1f,1.f,12.f,32.f})
+    {
+        const auto a = MountedPupilAxis(.04f,.01f,0.f,0.f,gain,-.2f,.08f,.15f,15.f);
+        CHECK_NEAR(a.eye,.30f,1e-6f);
+        CHECK_NEAR(a.farEnd,-.105f,1e-6f);
+        CHECK_NEAR(covered(0.f,gain),0.f,1e-6f);
+    }
+    const auto mixed = MountedPupilAxis(.05f,.015f,.01f,.005f,0.f,-.2f,.08f,.15f,15.f);
+    CHECK_NEAR(mixed.eye,.30f,1e-6f);
+    CHECK_NEAR(mixed.farEnd,-.105f,1e-6f);
+}
+
+TEST(Romeo, WalkProjectionFollowsGlassAndLeavesEyeBehind)
+{
+    struct V
+    {
+        float x,y,z;
+        float dotproduct(const V& b) const { return x*b.x+y*b.y+z*b.z; }
+    };
+    const auto project = [](V p, V reference, float gain, bool axis) {
+        return pipdlssg::ProjectWalkOptics(p,reference,V{0,0,-1},V{1,0,0},V{0,-1,0},1.f/.013456f,1.5f,.08f,gain,axis);
+    };
+    const V ref{.001f,.002f,.175f};
+    const auto z = project({.002f,.004f,.350f},ref,1.f,false);
+    CHECK_NEAR(z.imageX,0.f,1e-6f);
+    CHECK_NEAR(z.eyeY,0.f,1e-6f);
+    for (float step : {-.003f,-.00015f,.00015f,.003f})
+    {
+        const V p{ref.x+step,ref.y-2.f*step,ref.z};
+        const auto w = project(p,ref,1.f,false);
+        CHECK(w.imageX*step > 0.f && w.eyeX*step < 0.f);
+        CHECK_NEAR(w.imageY,2.f*w.imageX,1e-6f);
+        CHECK_NEAR(w.eyeY,2.f*w.eyeX,1e-5f);
+        const auto axis = project(p,ref,1.f,true);
+        CHECK_NEAR(axis.imageX,0.f,1e-6f);
+        CHECK_NEAR(axis.eyeY,w.eyeY,1e-6f);
+        const auto off = project(p,ref,0.f,false);
+        CHECK_NEAR(off.imageY,0.f,1e-6f);
+        CHECK_NEAR(off.eyeX,0.f,1e-6f);
+    }
+    const auto large = project({.08f,.08f,.17f},ref,2.f,false);
+    CHECK(std::hypot(large.eyeX,large.eyeY) <= 1.1f);
+    CHECK(std::hypot(large.imageX,large.imageY) <= .25f);
+}
+
+TEST(Romeo, WalkOpticsStopsWithLayerWithoutIdleOrDuplicateStride)
+{
+    for (int fps : {30,60,120})
+    {
+        Layers l{};
+        for (int i=0; i<fps/2; ++i)
+            l.Step(1.f/fps,true,false);
+        CHECK(l.travel.Size() > .001f);
+        CHECK((l.rotation-l.idleRotation).Size() > .001f);
+        for (int i=0; i<fps/2; ++i)
+            l.Step(1.f/fps,false,false);
+        CHECK_NEAR(l.travel.Size(),0.f,1e-7f);
+        CHECK_NEAR((l.rotation-l.idleRotation).Size(),0.f,1e-7f);
+        CHECK(l.idleRotation.Size() > 0.f);
+        l.Step(1.f/fps,true,true);
+        CHECK_NEAR(l.travel.Size(),0.f,1e-7f);
+        CHECK_NEAR((l.rotation-l.idleRotation).Size(),0.f,1e-7f);
+    }
+}

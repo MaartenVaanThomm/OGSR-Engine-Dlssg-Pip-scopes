@@ -15,6 +15,7 @@
 #include "Level.h"
 #include "ui/UIDialogWnd.h"
 #include "../xr_3da/CameraBase.h"
+#include "../xr_3da/Render.h"
 
 #include <cmath>
 #include <atomic>
@@ -57,6 +58,7 @@ float g_pip_rebound{.12f};
 int g_pip_romeo_366{1};
 float g_pip_brake{1.f};
 float g_pip_blackout{1.f};
+float g_pip_walk_optics{1.f};
 float g_pip_move_blur{.55f};
 float g_pip_move_time{.16f};
 float g_pip_shot_blur{.80f};
@@ -709,6 +711,11 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     if (slot < 0)
         return;
     SWeaponSlot& S = m_wpn[slot];
+    if (slot == 0)
+    {
+        shader_exports.set_custom_params("s3ds_pip_turn_eye", Fvector4{0.f,0.f,0.f,1.f});
+        shader_exports.set_custom_params("s3ds_pip_walk", Fvector4{});
+    }
 
     if (!IsEnabled() || !item || !actor || !m_initialized)
     {
@@ -901,6 +908,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             sidePose.transform_tiny(guide.shift,shift);
             sidePose.translate_over(guide.shift);
             Fvector pivot{}, axis{};
+            const Fmatrix beforeTurn = sidePose;
             const char* pivotSource = "off";
             if (guide.pan.enabled && guide.mode)
                 pivotSource = ComposePipPan(item,guide.pan,guide.scopeAxis ? item->PipModelBlend() : amount,
@@ -918,6 +926,28 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
             }
             oldInverse.invert(trans);
             moved.mul_43(trans,sidePose);
+            // Roznica G*oko i G*kierunek z obrotem i bez niego. Pochylenie
+            // podczas kroku w bok jest wspolne dla obu poz. Nie skaluj go.
+            if (pipRest && guide.scopeAxis && guide.pan.enabled)
+            {
+                const float sensitivity = ReadImmersionFloat(g_pip_blackout,1.f,0.f,32.f);
+                if (sensitivity != 1.f)
+                {
+                    Fmatrix neutral, inverseRest;
+                    neutral.mul_43(trans,beforeTurn);
+                    inverseRest.invert(*pipRest);
+                    Fvector a0{}, a1{}, forward{};
+                    neutral.transform_tiny(a0,inverseRest.c);
+                    moved.transform_tiny(a1,inverseRest.c);
+                    a0.sub(a1);
+                    shader_exports.set_custom_params("s3ds_pip_turn_eye", Fvector4{a0.x,a0.y,a0.z,sensitivity});
+                    inverseRest.transform_dir(forward,Device.vCameraDirection);
+                    neutral.transform_dir(a0,forward);
+                    moved.transform_dir(a1,forward);
+                    a0.sub(a1);
+                    shader_exports.set_custom_params("s3ds_pip_turn_dir", Fvector4{a0.x,a0.y,a0.z,0.f});
+                }
+            }
             guideDelta.mul_43(moved,oldInverse);
             S.sway_world.mulA_43(guideDelta);
             trans.set(moved);
@@ -1385,6 +1415,7 @@ Fvector4 CImmersionMotion::PipResponse(u16 id, const romeoads::Controller& state
     const float amount = state.frame.size * state.frame.visible * m_ui_blend;
     const float move = m_guide.blur.value*ReadImmersionFloat(g_pip_move_blur,.55f,0.f,1.f);
     const float shot = state.shot.value*ReadImmersionFloat(g_pip_shot_blur,.80f,0.f,1.f);
+    // Starsze pole ekranowe nie rozdziela ruchu od stalego bledu montazu.
     const float sensitivity = ReadImmersionFloat(g_pip_blackout,1.f,0.f,8.f);
     const float moving = m_guide.movement.value*amount;
     const float route = pipdlssg::AdsPupilRoute(m_guide.scopeAxis,state.frame.size,state.frame.visible,state.coverage);
@@ -1392,7 +1423,7 @@ Fvector4 CImmersionMotion::PipResponse(u16 id, const romeoads::Controller& state
 }
 
 bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const Fvector& right,
-                                     const Fvector* left, bool nativeWalk, Fmatrix& delta)
+                                     const Fvector* left, const Fmatrix* undoWalk, Fmatrix& delta)
 {
     using namespace romeohands;
     if (!item || !item->HasPipModelBlend() || !m_wpn[0].sway_valid || Device.Paused() ||
@@ -1440,7 +1471,7 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
         h.id = id;
         h.paired = grip.paired;
         h.frame = Device.dwFrame;
-        h.layers.Step(dt,m_guide.moving,nativeWalk);
+        h.layers.Step(dt,m_guide.moving,undoWalk != nullptr);
 
         Drive drive{};
         drive.mass = m_guide.mass;
@@ -1472,6 +1503,8 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
         result.travel = result.travel+m_guide.brake.Shift()*gain;
         result.angle = result.angle+m_guide.brake.Turn()*gain;
     }
+    Pose noStep = result;
+    noStep.angle = noStep.angle+h.layers.idleRotation*scale;
     result.travel = result.travel+h.layers.travel*scale;
     result.angle = result.angle+h.layers.rotation*scale;
     if (advance && m_guide.trace)
@@ -1493,18 +1526,43 @@ bool CImmersionMotion::SolvePipHands(CHudItem* item, const Fmatrix& eye, const F
             result.travel.x,result.travel.y,result.travel.z);
     }
     const auto fv = [](Vec v) { return Fvector{v.x,v.y,v.z}; };
-    Fmatrix transform, placed;
-    transform.identity();
-    transform.i.set(fv(Rotate(result.angle,{1.f,0.f,0.f})));
-    transform.j.set(fv(Rotate(result.angle,{0.f,1.f,0.f})));
-    transform.k.set(fv(Rotate(result.angle,{0.f,0.f,1.f})));
-    transform.c.set(fv(result.Place({})));
+    const auto handTransform = [&fv](const Pose& pose) {
+        Fmatrix t;
+        t.identity();
+        t.i.set(fv(Rotate(pose.angle,{1.f,0.f,0.f})));
+        t.j.set(fv(Rotate(pose.angle,{0.f,1.f,0.f})));
+        t.k.set(fv(Rotate(pose.angle,{0.f,0.f,1.f})));
+        t.c.set(fv(pose.Place({})));
+        return t;
+    };
+    Fmatrix transform = handTransform(result), placed;
     placed.mul_43(view,transform);
     delta.mul_43(placed,inv);
     if (!_valid(delta))
     {
         h = HandState{};
         return false;
+    }
+    // Okular zostanie rozpoznany dopiero w rendererze. Przekaz przeksztalcenie
+    // z widocznej pozy do tej samej bez kroku. Nie cofaj myszy, oddechu ani strzalu.
+    const float walkGain = ReadImmersionFloat(g_pip_walk_optics,1.f,0.f,2.f);
+    if (m_guide.scopeAxis && walkGain > 0.f && (undoWalk || h.layers.walk > 0.f))
+    {
+        Fmatrix neutral, inverseDelta, toRest;
+        placed.mul_43(view,handTransform(noStep));
+        neutral.mul_43(placed,inv);
+        if (undoWalk)
+            neutral.mulB_43(*undoWalk);
+        inverseDelta.invert(delta);
+        toRest.mul_43(neutral,inverseDelta);
+        if (_valid(toRest))
+        {
+            const auto axis4 = [](const Fvector& v) { return Fvector4{v.x,v.y,v.z,0.f}; };
+            shader_exports.set_custom_params("s3ds_pip_walk_i",axis4(toRest.i));
+            shader_exports.set_custom_params("s3ds_pip_walk_j",axis4(toRest.j));
+            shader_exports.set_custom_params("s3ds_pip_walk_k",axis4(toRest.k));
+            shader_exports.set_custom_params("s3ds_pip_walk",Fvector4{toRest.c.x,toRest.c.y,toRest.c.z,walkGain});
+        }
     }
     m_wpn[0].sway_world.mulA_43(delta);
 

@@ -471,6 +471,53 @@ inline PupilAxis ResolvePupilAxis(float offset, float tilt, float exitRadius, fl
     return {eye * sensitivity, (ring * eye - tiltScale * tilt) * sensitivity};
 }
 
+// Cien od obrotu zawiera sie juz w calym odchyleniu. Regulujemy tylko
+// roznice wzgledem pozy bez obrotu, takze w trakcie powrotu sprezyn.
+inline PupilAxis MountedPupilAxis(float offset, float tilt, float turnOffset, float turnTilt,
+                                  float sensitivity, float walkEye, float exitRadius, float ring, float tiltScale)
+{
+    const float extra = sensitivity - 1.f;
+    return ResolvePupilAxis(offset + extra * turnOffset + walkEye * exitRadius,
+                            tilt + extra * turnTilt, exitRadius, ring, tiltScale, 1.f);
+}
+
+struct WalkOptics
+{
+    float imageX{}, imageY{}, eyeX{}, eyeY{};
+};
+
+// dx,dy: ruch srodka okularu na plaszczyznie szkla w promieniach przed powiekszeniem.
+// Obraz podaza za szklem. Oko zostaje po przeciwnej stronie. Wspolny ogranicznik
+// dla obu osi zachowuje kierunek przy ruchu po przekatnej.
+inline WalkOptics ResolveWalkOptics(float dx, float dy, float magnification, float exitRadius,
+                                    float gain, bool shotAxis)
+{
+    if (!(gain > 0.f && magnification > 0.f && exitRadius > 0.f))
+        return {};
+    const float r2 = dx*dx + dy*dy;
+    const float follow = shotAxis ? 0.f : .85f * gain / magnification;
+    const float shadow = .42f * gain / exitRadius;
+    const float image = follow / std::sqrt(1.f + r2 * follow * follow / (.25f*.25f));
+    const float eye = -shadow / std::sqrt(1.f + r2 * shadow * shadow / (1.1f*1.1f));
+    return {dx*image,dy*image,dx*eye,dy*eye};
+}
+
+// Przeciecie promienia do srodka bez kroku z aktualna plaszczyzna soczewki.
+// Cofniecie wzdluz tego samego promienia nie przesuwa obrazu w bok.
+template <class Vector>
+inline WalkOptics ProjectWalkOptics(const Vector& current, const Vector& neutral, const Vector& normal,
+                                     const Vector& u, const Vector& v, float invR, float scale, float exitRadius,
+                                     float gain, bool shotAxis)
+{
+    const float along = neutral.dotproduct(normal);
+    if (!(current.z > 0.f && neutral.z > 0.f && along < -1e-6f))
+        return {};
+    const float ratio = current.dotproduct(normal) / along;
+    const float dx = (current.dotproduct(u) - ratio * neutral.dotproduct(u)) * invR;
+    const float dy = (current.dotproduct(v) - ratio * neutral.dotproduct(v)) * invR;
+    return ResolveWalkOptics(dx,dy,scale,exitRadius,gain,shotAxis);
+}
+
 inline float PupilVisibility(float qx, float qy, float mx, float my, float k, float lose, float cx, float cy, float edge, float soft)
 {
     const float rho = 1.f / (1.f + std::fabs(k));

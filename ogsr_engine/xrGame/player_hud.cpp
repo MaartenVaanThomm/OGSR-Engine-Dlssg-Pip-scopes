@@ -995,7 +995,7 @@ u32 player_hud::motion_length(const motion_params& P, const motion_descr& M, con
 
 // Po animacjach szkieletu, przed przyczepieniem przedmiotu. Prawa i lewa reka
 // maja oddzielne szkielety HUD. Dla zespolonego modelu obie pochodza z przedmiotu.
-void player_hud::apply_pip_hands(const Fmatrix& view, bool nativeWalk)
+void player_hud::apply_pip_hands(const Fmatrix& view, const Fmatrix* beforeWalk)
 {
     auto* att = m_attached_items[0];
     if (!att || !m_transform_swayed[0] || !att->m_parent_hud_item->HasPipModelBlend() ||
@@ -1044,11 +1044,17 @@ void player_hud::apply_pip_hands(const Fmatrix& view, bool nativeWalk)
         {
             last = Device.dwFrame;
             Msg("[romeo_hands] frame=%u separate=%d right=%d left=%d span=%.4f nativeWalk=%d",
-                Device.dwFrame, int(separate), int(foundRight), int(paired), paired ? right.distance_to(left) : 0.f, int(nativeWalk));
+                Device.dwFrame, int(separate), int(foundRight), int(paired), paired ? right.distance_to(left) : 0.f, int(beforeWalk != nullptr));
         }
     }
-    Fmatrix delta;
-    if (!CImmersionMotion::Get().SolvePipHands(att->m_parent_hud_item,view,right,paired ? &left : nullptr,nativeWalk,delta))
+    Fmatrix delta, inverse, undoWalk;
+    if (beforeWalk)
+    {
+        inverse.invert(m_transform);
+        undoWalk.mul_43(*beforeWalk,inverse);
+    }
+    if (!CImmersionMotion::Get().SolvePipHands(att->m_parent_hud_item,view,right,paired ? &left : nullptr,
+                                               beforeWalk ? &undoWalk : nullptr,delta))
         return;
 
     // Jeden ruch sztywny zachowuje wzajemne polozenie dloni i uchwytu przedmiotu.
@@ -1298,6 +1304,7 @@ void player_hud::update(const Fmatrix& cam_trans)
         }
     }
 
+    const Fmatrix beforeWalk = m_transform;
     bool nativeWalk = false;
     bool need_blend[2];
     need_blend[0] = ((script_anim_part == 0 || script_anim_part == 2) || (m_attached_items[0] && m_attached_items[0]->m_parent_hud_item->NeedBlendAnm()));
@@ -1369,7 +1376,7 @@ void player_hud::update(const Fmatrix& cam_trans)
 
 
     if (need_update_collision_local)
-        apply_pip_hands(cam_trans,nativeWalk);
+        apply_pip_hands(cam_trans,nativeWalk ? &beforeWalk : nullptr);
 
     if (m_attached_items[0])
     {
