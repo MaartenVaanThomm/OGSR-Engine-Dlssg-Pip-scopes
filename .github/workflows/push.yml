@@ -131,6 +131,30 @@ jobs:
         path: OGSR_Engine_SHOC_EDITION_x64_N7-OGSR-Settings-20261216.7z
         archive: false
 
+    - name: Repack the verified N8 M1 vanilla preview for Drive
+      if: github.event_name == 'pull_request' && github.head_ref == 'dx12-n7-fix5-drive'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $zip = 'OGSR-PiP-N8-M1-Vanilla-20261221.zip'
+        $url = "https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/releases/download/n8-m1-vanilla-20261221/$zip"
+        Invoke-WebRequest -Uri $url -OutFile $zip
+        if ((Get-FileHash $zip).Hash -ne '7268c185525cb8362f600c785ff560674b6a70234f6718b76816fa11aa7d3651') {
+          throw 'Unexpected OGSR-only preview digest'
+        }
+        Expand-Archive -LiteralPath $zip -DestinationPath vanilla
+        Set-Location vanilla
+        7z a -t7z -mx=0 ../OGSR_Engine_SHOC_EDITION_x64_N8-M1-Vanilla-20261221.7z OGSR-PiP-N8-M1
+        if ($LASTEXITCODE -ne 0) { throw 'OGSR-only preview repack failed' }
+
+    - name: Upload the playable N8 M1 vanilla preview
+      if: github.event_name == 'pull_request' && github.head_ref == 'dx12-n7-fix5-drive'
+      uses: actions/upload-artifact@v7.0.1
+      with:
+        name: OGSR_Engine_SHOC_EDITION_x64_N8-M1-Vanilla-20261221.7z
+        path: OGSR_Engine_SHOC_EDITION_x64_N8-M1-Vanilla-20261221.7z
+        archive: false
+
   build:
     if: github.event_name != 'workflow_dispatch'
     runs-on: windows-2022
