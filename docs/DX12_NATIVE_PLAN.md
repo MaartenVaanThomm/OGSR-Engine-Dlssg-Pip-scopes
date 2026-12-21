@@ -150,7 +150,7 @@ On the agreed Cordon route, render the player's equipped weapon natively in the 
 
 ## N8
 
-The proposed [N8 work batches](renderer/N8_BATCHES.md) break down the four milestones for a coordinator and up to three workers. They preserve the acceptance criteria below.
+The [N8 work batches](renderer/N8_BATCHES.md) break down the four milestones. **M2 is on hold, including preparation.** The [M2 plan](renderer/N8_M2_PLAN.md) covers the dependency audit, Vulkan reuse, [provisional staffing](renderer/N8_M2_PLAN.md#provisional-staffing) and revised estimate. The acceptance criteria below remain unchanged.
 
 **Accept the first native level.** Give main and PiP independent camera state, targets, history, velocity, jitter and invalidation on cuts, zoom, reload and resize. Verify lens composition, postprocessing, TAA, HUD and UI against the pinned R4 profile. Resolve all required missing or translated work. Trace startup and frame ownership, including background jobs and presentation. Require zero D3D11On12 creation, translated draws, imported R4 images and unclassified submissions. R4 may run separately for validation.
 

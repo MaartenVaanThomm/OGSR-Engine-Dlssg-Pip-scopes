@@ -50,7 +50,7 @@ Follow the measured [R4 combine order](../../ogsr_engine/Layers/xrRenderPC_R4/r4
 
 ## M2 · Remove D3D11On12 and account for every submission
 
-Start P4 instrumentation early. Retire one dependency at a time while preserving the separately selectable R4 control. Treat startup removal and final cutover as the highest-risk work.
+**M2 is on hold, including preparation.** The [M2 plan](N8_M2_PLAN.md) and [provisional staffing proposal](N8_M2_PLAN.md#provisional-staffing) supersede the original Wonder staffing proposal for M2. After owner approval, reuse the P4 inventories and measure live callers before assigning replacements. Probe startup without 11On12 early. Keep final cutover in 2G and preserve the separately selectable R4 control.
 
 | Batch | Writer and task | Evidence before moving on |
 |---|---|---|

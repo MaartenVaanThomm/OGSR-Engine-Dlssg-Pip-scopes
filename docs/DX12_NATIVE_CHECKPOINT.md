@@ -5,6 +5,14 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 21 December 2026 · N8 M2 planning hold
+
+**GPT-6.3 Astra (Codex)** · M1 remains accepted at **33/36**. **M2 is on hold, including preparation and worker dispatch.** The [execution plan](renderer/N8_M2_PLAN.md) records the M1 lessons, Gemini Neon High and Claude Opus 5.5 High review findings, and [provisional staffing](renderer/N8_M2_PLAN.md#provisional-staffing). One lead would coordinate complementary audits, one integrated candidate and a single GPU queue.
+
+For [focused diagnostics](renderer/N8_M2_PLAN.md#diagnostics-and-test-cost), stop after the relevant event and observation window, inspect paired screenshots and short clips, and reuse raw captures offline. Keep the full paired qualification and negative controls. No engine changes, active assignments or pending runs. The public vanilla preview remains at `f37f0f23c`.
+
+Wait for owner approval. Then pin the base, map Vulkan reuse and live DX12 dependencies, and probe startup without 11On12 before assigning replacements. Use AgentMutex per active run, D/E for hot data and verified V archives for retained evidence.
+
 ## 21 December 2026 · N8 M1 accepted
 
 **GPT-6.3 Astra (Codex)** · **33/36**. [Player features, qualification, build and limits](renderer/native/N8_M1.md). The optimized private build at `df79b3167` passed all eight scored frames and 1,142 CPU tests. The corrected occlusion test measured .00117 against .004 using pre-AA albedo. Its .00664 final-colour result remains visible as a diagnostic. Both fresh tokenless replays matched all 298 route rows. The archived misses and shadow differences remain recorded.
