@@ -8,7 +8,7 @@
 
 Phase 2 established the live D3D11 reference for a static opaque family and its shadow casters. Same-frame checks covered two PiP scales and the final output pass. Temporal processing was shared. The first runnable R5 game build remains mandatory at [Phase 4B, milestone 3](DX12_RESEARCH_PLAN.md#4b-first-runnable-build).
 
-[Results](renderer/PHASE_2.md#final-comparison-results) [Binding experiment](renderer/PHASE_2.md#packet-binding-experiment) [Independent review](renderer/PHASE_2.md#independent-phase-2-review) [Checkpoint](DX12_CHECKPOINT.md#phase-2-d3d11-control)
+[Results](renderer/phases/PHASE_2.md#final-comparison-results) [Binding experiment](renderer/phases/PHASE_2.md#packet-binding-experiment) [Independent review](renderer/phases/PHASE_2.md#independent-phase-2-review) [Checkpoint](DX12_CHECKPOINT.md#phase-2-d3d11-control)
 
 ## How to read the chart
 
@@ -29,10 +29,10 @@ Define a small test scene, the images it should produce and how much variation i
 
 Measure where R4 spends each frame, from CPU draw submission to GPU rendering and presentation. Comparing the main and scope views shows which work R5 could share and which costs a switch to DX12 alone would leave unchanged.
 
-- [x] [Audit historical coverage](DX12_CHECKPOINT.md#phase-1a-historical-coverage) and [map the capture points](renderer/PHASE_1A.md).
-- [x] [Qualify the stationary control and measure instrumentation overhead](renderer/PHASE_1A.md#observer-effects-on-the-approved-baseline).
-- [x] [Capture real draw grouping, view overlap, copies and fallback rates](renderer/PHASE_1A.md#live-opaque-draw-capture) for the first opaque pass and depth-copy sites.
-- [x] Explain the [CPU, GPU and presentation critical path](renderer/PHASE_1A.md#draw-dispatch-and-presentation) for the stationary case and [select the next experiment](renderer/decisions/0009-sun-dispatch.md).
+- [x] [Audit historical coverage](DX12_CHECKPOINT.md#phase-1a-historical-coverage) and [map the capture points](renderer/phases/PHASE_1A.md).
+- [x] [Qualify the stationary control and measure instrumentation overhead](renderer/phases/PHASE_1A.md#observer-effects-on-the-approved-baseline).
+- [x] [Capture real draw grouping, view overlap, copies and fallback rates](renderer/phases/PHASE_1A.md#live-opaque-draw-capture) for the first opaque pass and depth-copy sites.
+- [x] Explain the [CPU, GPU and presentation critical path](renderer/phases/PHASE_1A.md#draw-dispatch-and-presentation) for the stationary case and [select the next experiment](renderer/decisions/0009-sun-dispatch.md).
 
 ### 1B · Standalone replay
 
@@ -47,10 +47,10 @@ Render the same synthetic scene through DX11 and DX12 outside the game. This iso
 
 Capture real R4 draws and replay them on DX11 with the same inputs. Matching the images at each step gives R5 a reference and lets us separate the cost of reorganizing draws from the cost of changing graphics APIs.
 
-- [x] [Snapshot an opaque family and its shadow casters](renderer/PHASE_2.md#frame-local-snapshots).
-- [x] [Replay ordered draws with independent view selection and history](renderer/PHASE_2.md#ordered-issue-control).
-- [x] [Check intermediate outputs and fallback coverage across assets and scales](renderer/PHASE_2.md#same-frame-intermediate-comparison).
-- [x] [Compare legacy, ordered and reduced-binding D3D11 replay](renderer/PHASE_2.md#packet-binding-experiment).
+- [x] [Snapshot an opaque family and its shadow casters](renderer/phases/PHASE_2.md#frame-local-snapshots).
+- [x] [Replay ordered draws with independent view selection and history](renderer/phases/PHASE_2.md#ordered-issue-control).
+- [x] [Check intermediate outputs and fallback coverage across assets and scales](renderer/phases/PHASE_2.md#same-frame-intermediate-comparison).
+- [x] [Compare legacy, ordered and reduced-binding D3D11 replay](renderer/phases/PHASE_2.md#packet-binding-experiment).
 
 ### 3 · DX12 parity
 

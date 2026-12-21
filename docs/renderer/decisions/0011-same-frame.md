@@ -14,7 +14,7 @@ Two legacy launches at play frame 314 differed in pose, submitted work and every
 4. Seal the immediate scope after the dynamic graph. Seal each deferred scope before accumulation and read it on the immediate context after list execution, before reuse. Accumulation reads the shadow map and has separate outputs. Count those calls in the ledger and exclude them from mirrored draws. Release the scope's retained views and textures after comparison.
 5. Compare complete logical pixels, excluding staging row padding. A single unequal byte fails the pixel. This includes packed depth and stencil, both velocity components and untouched regions. Force depth to zero on the clones in a separate launch to check the rejection path.
 
-See the [backend](../../../ogsr_engine/Layers/xrRenderPC_R4/r4_twin.cpp), [call sites](../../../ogsr_engine/Layers/xrRenderDX10/dx10R_Backend_Runtime.h), [offline checks](../../../tools/renderer_research/overlap/TWIN.md) and [runs](../PHASE_2.md#same-frame-intermediate-comparison).
+See the [backend](../../../ogsr_engine/Layers/xrRenderPC_R4/r4_twin.cpp), [call sites](../../../ogsr_engine/Layers/xrRenderDX10/dx10R_Backend_Runtime.h), [offline checks](../../../tools/renderer_research/overlap/TWIN.md) and [runs](../phases/PHASE_2.md#same-frame-intermediate-comparison).
 
 ## Limits
 

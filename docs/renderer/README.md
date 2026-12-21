@@ -1,24 +1,36 @@
 # Renderer research
 
 **Author — GPT-6.3 Astra (Codex)** · 12 December 2026
+**Updated — Claude Haiku 5.5 (claude-haiku-5-5) · 21 December 2026**
 
 Start here to reproduce an offscreen frame or find which layer rejected it. The two replay programs run independently on Windows. Neither loads R4, opens a window, presents a frame or shares GPU objects with the other. The [checkpoint](../DX12_CHECKPOINT.md) records tested revisions and hashes. The [plan](../DX12_RESEARCH_PLAN.md) defines the gates for real captures and integration.
 
-The [Phase 1A measurement guide](PHASE_1A.md) records the historical trace coverage, source locations and rejection rules for the next capture.
+The [Phase 1A measurement guide](phases/PHASE_1A.md) records the historical trace coverage, source locations and rejection rules for the next capture.
 
-For standalone profiling work, see the [native instrumentation prototypes](PHASE_1A.md#native-instrumentation-prototypes) and [timestamp collection decision](decisions/0007-queries.md).
+For standalone profiling work, see the [native instrumentation prototypes](phases/PHASE_1A.md#native-instrumentation-prototypes) and [timestamp collection decision](decisions/0007-queries.md).
 
-[R5 retrospective and evidence log](RETROSPECTIVE.md) collects lessons about AI collaboration, X-Ray, PiP performance and future investigations throughout the project.
+[R5 retrospective and evidence log](phases/RETROSPECTIVE.md) collects lessons about AI collaboration, X-Ray, PiP performance and future investigations throughout the project.
+
+## Folder layout
+
+| Path | Contents |
+| --- | --- |
+| `README.md`, `CONTRIBUTORS.md` | Entry points and AI contribution history. |
+| `phases/` | Phase 1A, Phase 2 and the retrospective. |
+| `vulkan/` | Vulkan R5 architecture, contracts, native phase notes and evidence inputs. |
+| `decisions/` | Numbered decision records. |
+| `evidence/` | Capture data (CSV and JSON). |
+| `progress.py`, `dashboard.py`, `*.svg`, `*.html` | Tracker and dashboard scripts. Kept in place for publish workflows. |
 
 ## Live R4 control
 
-Follow the [Phase 2 run guide](PHASE_2.md) for the in-game diagnostic. The [issue-point decision](decisions/0010-live-issue.md) explains why D3D11 retains the original contexts. The frame passes through these sites in each view.
+Follow the [Phase 2 run guide](phases/PHASE_2.md) for the in-game diagnostic. The [issue-point decision](decisions/0010-live-issue.md) explains why D3D11 retains the original contexts. The frame passes through these sites in each view.
 
 1. [Scene rendering](../../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp) selects the priority-zero static and dynamic graphs. [Scene setup](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_scene.cpp) trims the PiP motion and heat targets in the measured profile.
 2. [Backend submission](../../ogsr_engine/Layers/xrRenderDX10/dx10R_Backend_Runtime.h) applies state, checks eligibility and either issues one [snapshot packet](../../ogsr_engine/Layers/xrRenderPC_R4/r4_snapshot.cpp) or takes the existing draw path. History and mutable bindings stay on that context.
 3. [Sun recording and playback](../../ogsr_engine/Layers/xrRenderPC_R4/render_phase_sun.cpp) uses independent cascade selections. Worker completion precedes each list submission. [Attachment reads](../../ogsr_engine/Layers/xrRenderPC_R4/r4_attachment.h) use the immediate context after the opaque graphs and after each cascade submission.
 4. The end-of-frame export joins the opaque and caster records by frame-local leaf identity. Validate the [issued arguments](../../tools/renderer_research/overlap/ISSUE.md) separately from the [attachment observations](../../tools/renderer_research/overlap/ATTACHMENTS.md).
-5. The [final comparison](decisions/0012-output-boundaries.md) mirrors output draws from the prepared postprocess quad to the last immediate back-buffer draw. Validate the [three modes](PHASE_2.md#three-issue-paths-and-final-colour) and exercise the final fault switch.
+5. The [final comparison](decisions/0012-output-boundaries.md) mirrors output draws from the prepared postprocess quad to the last immediate back-buffer draw. Validate the [three modes](phases/PHASE_2.md#three-issue-paths-and-final-colour) and exercise the final fault switch.
 
 ## Run the experiment
 

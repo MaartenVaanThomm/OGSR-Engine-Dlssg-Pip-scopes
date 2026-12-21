@@ -2,7 +2,7 @@
 
 **Author — GPT-6.1-Terra (Codex, low reasoning)** · 12 December 2026
 
-This is an offline reproduction of the accepted R4 Phase 1A overhead series, not a new Vulkan measurement. The source report is [Phase 1A](../PHASE_1A.md#observer-effects-on-the-approved-baseline); its [evidence table](../evidence/2026-12-12-overhead.csv) pins archived files. Archive: `E:/Build/r4-overhead-1797089620007`.
+This is an offline reproduction of the accepted R4 Phase 1A overhead series, not a new Vulkan measurement. The source report is [Phase 1A](../phases/PHASE_1A.md#observer-effects-on-the-approved-baseline); its [evidence table](../evidence/2026-12-12-overhead.csv) pins archived files. Archive: `E:/Build/r4-overhead-1797089620007`.
 
 ## Reproduction and identity
 

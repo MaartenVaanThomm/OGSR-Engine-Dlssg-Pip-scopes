@@ -37,8 +37,8 @@ For broader stationary coverage use the three published offsets 64/192/319 with 
 From the Vulkan checkout, inspect published reports without changing branches:
 
 ```powershell
-git show cd3c4f40f:docs/renderer/PHASE_1A.md
-git show cd3c4f40f:docs/renderer/PHASE_2.md
+git show cd3c4f40f:docs/renderer/phases/PHASE_1A.md
+git show cd3c4f40f:docs/renderer/phases/PHASE_2.md
 git show cd3c4f40f:docs/renderer/PHASE_3.md
 git show cd3c4f40f:docs/renderer/evidence/2026-12-12-frozen.csv
 Get-FileHash 'E:/Build/r4-p3-freeze-8a0cc05c7-0/draw.bin' -Algorithm SHA256

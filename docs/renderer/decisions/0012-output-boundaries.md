@@ -18,7 +18,7 @@ The comparison has two boundaries. The intermediate mirrors check what the chang
 
 ## What the binding experiment adds
 
-The [binding experiment](../PHASE_2.md#packet-binding-experiment) restores seven inputs from the stored record. The original [backend](../../../ogsr_engine/Layers/xrRenderDX10/dx10R_Backend_Runtime.h) uses offset zero for the ordinary vertex stream and R16 indices, with no class instances on the three shader stages. Restrict reconstruction to the non-instanced static family. A forced multi-stream binding or an alternative index format would require a richer record. Keep the current fallback for unsupported calls.
+The [binding experiment](../phases/PHASE_2.md#packet-binding-experiment) restores seven inputs from the stored record. The original [backend](../../../ogsr_engine/Layers/xrRenderDX10/dx10R_Backend_Runtime.h) uses offset zero for the ordinary vertex stream and R16 indices, with no class instances on the three shader stages. Restrict reconstruction to the non-instanced static family. A forced multi-stream binding or an alternative index format would require a richer record. Keep the current fallback for unsupported calls.
 
 The stress case executes the original mirror first. It then deliberately unbinds the seven inputs before restoring them for the production draw. This makes missing reconstruction observable when the affected draw contributes to an attachment. The compact arm can skip the entire group when the previous replay on the same context and device had the same binding index, stride and topology. It relies on the live backend to set the current state after intervening work. A detached replay must invalidate its own cache across changes, list boundaries or context resets.
 

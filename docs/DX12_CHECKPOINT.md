@@ -127,7 +127,7 @@ The [recorder and grouping commands](renderer/README.md#record-a-run-and-check-g
 
 **Analysis and measurement design — GPT-6.3 Astra (Codex)**
 
-At `07559bfd6` the [measurement guide](renderer/PHASE_1A.md) maps the unresolved gap to source locations on the optimization revision. The eight GPU CSV SHA-256 prefixes matched the [published set](RENDERER_LONG_TERM_STRATEGY.md). Timestamp containment and an independent count of marker names agreed on 212,461 Render invocations. Of these, 147,342 main and 64,883 PiP invocations had all three markers. The other 236 main invocations lacked lights and occurred before the first PiP invocation in each trace. They are excluded from complete triples. This historical audit cannot identify the cause of the missing markers or pair views to benchmark frames.
+At `07559bfd6` the [measurement guide](renderer/phases/PHASE_1A.md) maps the unresolved gap to source locations on the optimization revision. The eight GPU CSV SHA-256 prefixes matched the [published set](RENDERER_LONG_TERM_STRATEGY.md). Timestamp containment and an independent count of marker names agreed on 212,461 Render invocations. Of these, 147,342 main and 64,883 PiP invocations had all three markers. The other 236 main invocations lacked lights and occurred before the first PiP invocation in each trace. They are excluded from complete triples. This historical audit cannot identify the cause of the missing markers or pair views to benchmark frames.
 
 **Audit implementation — GPT-6.1 Terra (Codex)** · **Verification — GPT-6.3 Astra (Codex)**
 
@@ -144,7 +144,7 @@ python -B -m unittest discover -s tools/renderer_research/trace_audit -v &&
 
 **Analysis and verification — GPT-6.3 Astra (Codex)** · **Timing tool — GPT-6.1 Terra (Codex)**
 
-At `25519aa94` add `--timings` to the audit command above. All seven CPU tests passed. A separate chronological scan agreed on counts, means, nearest-rank percentiles, aggregate gap shares and slow-view means for both views across all eight hash-checked exports. The [control breakdown](renderer/PHASE_1A.md#slow-pip-views-in-the-historical-control) also reproduces the means independently using the PiP wrappers.
+At `25519aa94` add `--timings` to the audit command above. All seven CPU tests passed. A separate chronological scan agreed on counts, means, nearest-rank percentiles, aggregate gap shares and slow-view means for both views across all eight hash-checked exports. The [control breakdown](renderer/phases/PHASE_1A.md#slow-pip-views-in-the-historical-control) also reproduces the means independently using the PiP wrappers.
 
 The slowest 405 PiP Render invocations averaged 0.807 ms more than the full control population. Lights grew by 0.268 ms and the gap grew by 0.223 ms. Keep both in the next capture. PiP visual acceptance was pending at the optimization checkpoint on `d023920df` with local harness work. No live control or instrumentation overhead measurement ran. Phase 1A remains at one of four milestones.
 
@@ -159,13 +159,13 @@ Two independent checks exercised the API.
 - Enumerate every pair of child intervals with four endpoints in 0 through 7 inside a parent [1,6). Exactly 35 of 4,096 cases satisfied `1 <= a < b <= c < d <= 6`. The validator accepted exactly those cases. Uncovered ticks agreed with set subtraction in every accepted case.
 - Sort the eight audited exports by start, placing Render first at equal starts. Use each complete Render with its G-buffer, gap, lights and combine intervals. Assign synthetic sequential frame keys, treat nanoseconds as ticks at 1 GHz and reverse observation order within batches of 512. All 212,225 durations, gap lengths and outer residuals matched direct endpoint arithmetic. The outer residual sums the intervals before G-buffer, from lights end to combine start and after combine. Across all views it totaled 15,680,536,128 ns. The 236 incomplete views remain excluded.
 
-This checks arithmetic and matching with [synthetic metadata](renderer/PHASE_1A.md#offline-interval-validation). Real query health, scheduling and attribution still need a live capture. The PiP checkpoint still lists visual acceptance as pending. No new milestone was earned.
+This checks arithmetic and matching with [synthetic metadata](renderer/phases/PHASE_1A.md#offline-interval-validation). Real query health, scheduling and attribution still need a live capture. The PiP checkpoint still lists visual acceptance as pending. No new milestone was earned.
 
 ## Phase 1A view overlap
 
 **Implementation — GPT-6.1 Terra (Codex)** · **Verification and capture design — GPT-6.3 Astra (Codex)**
 
-All 31 offline Python tests passed, including six for overlap. The [overlap analyzer](../tools/renderer_research/overlap/README.md) compares explicitly paired submissions. [Decision 0006](renderer/decisions/0006-overlap.md) explains the two counts. The [capture guide](renderer/PHASE_1A.md#pairing-main-and-pip-submissions) maps identity, LOD choice and draw emission to the historical R4 source.
+All 31 offline Python tests passed, including six for overlap. The [overlap analyzer](../tools/renderer_research/overlap/README.md) compares explicitly paired submissions. [Decision 0006](renderer/decisions/0006-overlap.md) explains the two counts. The [capture guide](renderer/phases/PHASE_1A.md#pairing-main-and-pip-submissions) maps identity, LOD choice and draw emission to the historical R4 source.
 
 For the independent control, generate all lists of length zero through three over five records. Start with an eligible (object, mesh, material) triple of (1,1,1). Add three variants changing one field at a time to 2, then a fallback with the original triple. For each of the 156 × 156 list pairs, remove one matching PiP occurrence per eligible main draw. Count each common eligible object once and check unmatched draws and fallbacks separately. All 24,336 cases agreed with the analyzer.
 
@@ -175,8 +175,8 @@ This measures synthetic accounting only. Real overlap, pre-LOD candidate counts,
 
 The owner authorized isolated hooks and stationary runs while PiP visual acceptance remains pending. The [instrumentation branch](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/7b50906f0a731dc5aee72a90d91f85c291dc6811/docs/R4_CAPTURE.md) pins the build inputs, replay and hashes. The game and GPU were released after both launches. The active optimization checkout and installs remain separate.
 
-- The [query window](renderer/PHASE_1A.md#provisional-r4-smoke-run) reconciled 256 paired frames, 768 main depth copies and 256 PiP skips. All six benchmark segments completed after that window.
-- The [draw replay](renderer/PHASE_1A.md#live-opaque-draw-capture) reconciled all 1,508 priority-zero calls. Of 215 eligible PiP draws, 214 matched main draws. Fallbacks covered 629 calls across both views. Both captures were in warm-up.
+- The [query window](renderer/phases/PHASE_1A.md#provisional-r4-smoke-run) reconciled 256 paired frames, 768 main depth copies and 256 PiP skips. All six benchmark segments completed after that window.
+- The [draw replay](renderer/phases/PHASE_1A.md#live-opaque-draw-capture) reconciled all 1,508 priority-zero calls. Of 215 eligible PiP draws, 214 matched main draws. Fallbacks covered 629 calls across both views. Both captures were in warm-up.
 - At `e2808a8bc` the serial Release research suite passed 31/31. Engine tests passed 131/131 at `bdf8450cd`. The WARP adapter harness passed 4/4. The [contributors](renderer/CONTRIBUTORS.md) record worker and coordinator roles.
 
 This advances capture coverage to 2/4 profiling milestones and 10/32 overall. No performance comparison or R5 game build is available.
@@ -185,9 +185,9 @@ This advances capture coverage to 2/4 profiling milestones and 10/32 overall. No
 
 The [provisional branch](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/233646087/docs/R4_CAPTURE.md) completed 36 serial game launches in the disposable install. The game and GPU are released. The original PiP checkout and its installs were left untouched.
 
-- [Frame alignment](renderer/PHASE_1A.md#stationary-alignment-on-provisional-r4) now binds captures to actual counted play frames 314–569. The draw sample had 1,505 calls, 629 fallbacks and 212 matches among 213 eligible PiP draws.
-- [Five control blocks](renderer/PHASE_1A.md#repeated-control-experiment) showed substantial launch variation. Median PiP sun draw-task wait was 0.447 ms. Swap-chain wait and Present were measured separately.
-- [Five GPU pairs](renderer/PHASE_1A.md#gpu-gap-breakdown) located 96.64% of the PiP gap in the sun interval by median share. Extra timestamps and logging coincided with a median +0.042 ms frame difference. The cause of the elapsed interval remains open.
+- [Frame alignment](renderer/phases/PHASE_1A.md#stationary-alignment-on-provisional-r4) now binds captures to actual counted play frames 314–569. The draw sample had 1,505 calls, 629 fallbacks and 212 matches among 213 eligible PiP draws.
+- [Five control blocks](renderer/phases/PHASE_1A.md#repeated-control-experiment) showed substantial launch variation. Median PiP sun draw-task wait was 0.447 ms. Swap-chain wait and Present were measured separately.
+- [Five GPU pairs](renderer/phases/PHASE_1A.md#gpu-gap-breakdown) located 96.64% of the PiP gap in the sun interval by median share. Extra timestamps and logging coincided with a median +0.042 ms frame difference. The cause of the elapsed interval remains open.
 - Release verification passed 131/131 engine tests, 19/19 CPU recorder tests, 6/6 WARP adapter cases and 31/31 research CTests, including 33 timing tests. The build retained C4756 warnings in physics code. See [contributors](renderer/CONTRIBUTORS.md) and [frame ownership](renderer/decisions/0008-stationary.md).
 
 The dashboard stays at 10/32, with 1A at 2/4. The unaccepted PiP baseline and missing queue evidence preclude closing the remaining milestones. There is no runnable R5 game yet. Phase 4B remains mandatory.
@@ -199,13 +199,13 @@ The dashboard stays at 10/32, with 1A at 2/4. The unaccepted PiP baseline and mi
 The [instrumentation branch](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/da8a2d365/docs/R4_CAPTURE.md#sun-workers-and-cascade-playback) is at `da8a2d365`. Research includes the [ETW tools](../tools/renderer_research/etw/README.md), [paired analyzer](../tools/renderer_research/timing/SUN_PAIRS.md) and [contributor record](renderer/CONTRIBUTORS.md). The disposable install completed 36 further serial launches. These comprised one ETW pilot on the prior build, two combined traces, eleven profiling launches, two dispatch checks and twenty paired launches. Game and GPU released. The optimization worktree and active installs were left untouched.
 
 - Both traces matched all 1,536 cascade command-list lifetimes. Scheduler coverage depends on a common GPU clock and cannot assign engine activity to a process. Do not equate elapsed GPU intervals with shader time.
-- [Five paired CPU captures](renderer/PHASE_1A.md#draw-dispatch-and-presentation) showed a median +0.5134 ms in combined sun synchronization and −0.4818 ms in swap-chain wait when recording inline. The separate alignment-only comparison changed sign across pairs. No renderer speedup follows.
+- [Five paired CPU captures](renderer/phases/PHASE_1A.md#draw-dispatch-and-presentation) showed a median +0.5134 ms in combined sun synchronization and −0.4818 ms in swap-chain wait when recording inline. The separate alignment-only comparison changed sign across pairs. No renderer speedup follows.
 - [Decision 0009](renderer/decisions/0009-sun-dispatch.md) keeps asynchronous recording and selects the static opaque family and its shadow casters for investigation after qualification.
 - Release verification passed 131/131 engine tests, the standalone CPU sun test, 8/8 WARP adapter cases and 32/32 research CTests. Existing physics C4756 and harness C4996 warnings remain.
 
 ## Phase 1A stationary control
 
-**12/32 milestones (38%).** The owner approved `d023920df` for the renderer baseline on 12 December. This pins the committed optimization tree and excludes subsequent working edits. The [accepted baseline](renderer/PHASE_1A.md#accepted-stationary-baseline) and [dispatch repeat](renderer/PHASE_1A.md#dispatch-replication) are recorded at `34ec39996`. The [instrumented build](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/da8a2d365/docs/R4_CAPTURE.md) uses code at `6adaf6860`.
+**12/32 milestones (38%).** The owner approved `d023920df` for the renderer baseline on 12 December. This pins the committed optimization tree and excludes subsequent working edits. The [accepted baseline](renderer/phases/PHASE_1A.md#accepted-stationary-baseline) and [dispatch repeat](renderer/phases/PHASE_1A.md#dispatch-replication) are recorded at `34ec39996`. The [instrumented build](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/da8a2d365/docs/R4_CAPTURE.md) uses code at `6adaf6860`.
 
 The isolated clean Release x64 build and all 32 research CTests passed. All 56 serial launches validated, including six warmups. A second calculation from the raw CSVs matched the overhead reporter for all 30 measured launches. Raw QPC intervals confirm the shift between sun synchronization and swap-chain wait in all five CPU pairs. The disposable profile and executable were restored and their hashes verified. Game and GPU released. The optimization checkout and active installs were left untouched.
 
@@ -213,11 +213,11 @@ The isolated clean Release x64 build and all 32 research CTests passed. All 56 s
 - Moving sun recording inline added 0.5040 ms to combined sun synchronization and reduced swap-chain wait by 0.4809 ms across the median paired differences. Aligned mean frame time changed by −0.0009 ms. Retain asynchronous recording.
 - These results qualify one stationary D3D11 workload. GPU execution versus stalls, visual parity, motion and other adapters remain open. No R5 speedup or playable build is claimed. The first runnable R5 game remains mandatory in Phase 4B.
 
-**[Independent review](renderer/PHASE_1A.md#independent-phase-1a-review)** — Claude Opus 5.5 passed Phase 1A for the ordered D3D11 control only. The 400-frame recheck confirmed window sensitivity. Exclude p99 from this decision. Repeat the draw census across multiple frames in at least three launches before optimization selection. Carry GPU occupancy and stall attribution forward.
+**[Independent review](renderer/phases/PHASE_1A.md#independent-phase-1a-review)** — Claude Opus 5.5 passed Phase 1A for the ordered D3D11 control only. The 400-frame recheck confirmed window sensitivity. Exclude p99 from this decision. Repeat the draw census across multiple frames in at least three launches before optimization selection. Carry GPU occupancy and stall attribution forward.
 
 ## Phase 2 frame snapshots
 
-12 December 2026 · Phase 2 milestone 1 of 4 · overall 13 of 32. [Run guide and limitations](renderer/PHASE_2.md) · [nine launch manifests and results](renderer/evidence/2026-12-12-phase2.csv).
+12 December 2026 · Phase 2 milestone 1 of 4 · overall 13 of 32. [Run guide and limitations](renderer/phases/PHASE_2.md) · [nine launch manifests and results](renderer/evidence/2026-12-12-phase2.csv).
 
 Merged approved baseline `d023920df` into research at `8b70fb06b`. GPT-6.1 Terra ported the immediate ledger, implemented the deferred caster and snapshot paths and wrote the validators. GPT-6.3 Astra coordinated, integrated, verified and documented. Keep the timing harness on its separate branch.
 
@@ -227,7 +227,7 @@ Merged approved baseline `d023920df` into research at `8b70fb06b`. GPT-6.1 Terra
 
 ## Phase 2 ordered issue
 
-12 December 2026 · Phase 2 milestone 2 of 4 · overall 14 of 32. [Run guide](renderer/PHASE_2.md#ordered-issue-control) · [seven manifests and hashes](renderer/evidence/2026-12-12-ordered.csv) · [decision 0010](renderer/decisions/0010-live-issue.md).
+12 December 2026 · Phase 2 milestone 2 of 4 · overall 14 of 32. [Run guide](renderer/phases/PHASE_2.md#ordered-issue-control) · [seven manifests and hashes](renderer/evidence/2026-12-12-ordered.csv) · [decision 0010](renderer/decisions/0010-live-issue.md).
 
 - GPT-6.1 Terra implemented live issue and readback through `32347e706` and offline checks through `33e6587ac`. GPT-6.3 Astra coordinated, built Release x64, ran the disposable install and verified the captures. All 131 engine tests and 32 research CTests passed. Existing engine compiler warnings remain.
 - Four legacy and three ordered launches reconciled within their own selected frames. The three ordered runs issued 12,426 static packets and 8,804 fallback calls. All seven passed offline selection reconstruction. The game executable and profile were restored and verified by hash.
@@ -235,7 +235,7 @@ Merged approved baseline `d023920df` into research at `8b70fb06b`. GPT-6.1 Terra
 
 ## Phase 2 intermediate outputs
 
-12 December 2026 · Phase 2 milestone 3 of 4 · overall 15 of 32. [Run guide](renderer/PHASE_2.md#same-frame-intermediate-comparison) · [same-frame runs](renderer/evidence/2026-12-12-twin.csv) · [shader and formula variants](renderer/evidence/2026-12-12-variants.csv) · [decision 0011](renderer/decisions/0011-same-frame.md).
+12 December 2026 · Phase 2 milestone 3 of 4 · overall 15 of 32. [Run guide](renderer/phases/PHASE_2.md#same-frame-intermediate-comparison) · [same-frame runs](renderer/evidence/2026-12-12-twin.csv) · [shader and formula variants](renderer/evidence/2026-12-12-variants.csv) · [decision 0011](renderer/decisions/0011-same-frame.md).
 
 - GPT-6.1 Terra implemented mirrored draws, comparison and lens diagnostics through `b519d0340`, offline lens checks in `922dd698d`, the independent shader and marker check in `354b8a964` and CTest registration in `2889b4c5b`. GPT-6.3 Astra coordinated, built both x64 Release executables, staged the experiments, validated the output and documented the decision. The dashboard description merge at `d4fdbd269` changed documentation only.
 - Twelve positive launches matched 168 intermediate attachments, including packed depth/stencil, main velocity and all six cascade depths per frame. The negative control changed eight depth attachments and was rejected. The controls covered the upstream flat shader on GA geometry, an independent replacement, scales 1 and 0.65 and tight and forced formula bounds. The measured cases are listed individually in the evidence tables. No vanilla level geometry claim.
@@ -243,9 +243,9 @@ Merged approved baseline `d023920df` into research at `8b70fb06b`. GPT-6.1 Terra
 
 ## Phase 2 D3D11 control
 
-12 December 2026 · Phase 2 milestone 4 of 4 · overall 16 of 32. [Comparison](renderer/PHASE_2.md#three-issue-paths-and-final-colour) · [Decision 0012](renderer/decisions/0012-output-boundaries.md) · [First series](renderer/evidence/2026-12-12-final.csv) · [Reconstruction series](renderer/evidence/2026-12-12-rebind.csv) · [Review](renderer/PHASE_2.md#independent-phase-2-review).
+12 December 2026 · Phase 2 milestone 4 of 4 · overall 16 of 32. [Comparison](renderer/phases/PHASE_2.md#three-issue-paths-and-final-colour) · [Decision 0012](renderer/decisions/0012-output-boundaries.md) · [First series](renderer/evidence/2026-12-12-final.csv) · [Reconstruction series](renderer/evidence/2026-12-12-rebind.csv) · [Review](renderer/phases/PHASE_2.md#independent-phase-2-review).
 
-- GPT-6.1 Terra implemented live output comparison, binding reuse, transition checks and packet reconstruction. GPT-6.3 Astra integrated, built, ran the disposable GA install and checked the evidence. Claude Opus 5.5 reviewed the control and its limitations. The [contributor log](renderer/CONTRIBUTORS.md) and [retrospective](renderer/RETROSPECTIVE.md) capture how review changed the experiment.
+- GPT-6.1 Terra implemented live output comparison, binding reuse, transition checks and packet reconstruction. GPT-6.3 Astra integrated, built, ran the disposable GA install and checked the evidence. Claude Opus 5.5 reviewed the control and its limitations. The [contributor log](renderer/CONTRIBUTORS.md) and [retrospective](renderer/phases/RETROSPECTIVE.md) capture how review changed the experiment.
 - Release x64 `f66ce15a6` passed six same-frame controls. The deliberate final clear failed on all 3,686,400 pixels. Zoom traces at both scales briefly returned to formula bounds during settle. The selected frames were tight. The final mirror checks the common output pass, with one shared upstream history.
 - Release x64 `740e9f3bd` passed eight runs, including four that deliberately unbound geometry and shader state before restoring it. Compact replay omitted 4,192 of 16,397 additional setter groups. This measures replay work relative to unconditional reconstruction. There is no demonstrated gain over R4.
 - The coordinator rechecked 15 archives and verified executable and profile restoration. Engine tests passed 131/131, research CTests 33/33 and the final overlap suite 45/45. Existing compiler warnings remain. The live game used Release without debug-layer qualification. No DX12 game executable is available yet.

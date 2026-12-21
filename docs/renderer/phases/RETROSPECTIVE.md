@@ -2,11 +2,11 @@
 
 **Working evidence log · 12 December 2026 · GPT-6.3 Astra (OpenAI Codex)**
 
-The [research plan](../DX12_RESEARCH_PLAN.md#r5-retrospective-and-engineering-handoff) requires the full report after Phase 5, including a decision to defer or stop. The notes below cover work through the Phase 2 comparison. R5 game performance, the production decision and the value of the full AI effort remain open.
+The [research plan](../../DX12_RESEARCH_PLAN.md#r5-retrospective-and-engineering-handoff) requires the full report after Phase 5, including a decision to defer or stop. The notes below cover work through the Phase 2 comparison. R5 game performance, the production decision and the value of the full AI effort remain open.
 
 ## What to preserve during development
 
-At each major checkpoint, add the observations that changed a decision, saved work, caused rework or exposed a gap. Use the existing [contributor history](CONTRIBUTORS.md) for attribution and [checkpoint](../DX12_CHECKPOINT.md) for verified revisions. Link to evidence instead of copying raw logs. Record the following for each significant episode.
+At each major checkpoint, add the observations that changed a decision, saved work, caused rework or exposed a gap. Use the existing [contributor history](../CONTRIBUTORS.md) for attribution and [checkpoint](../../DX12_CHECKPOINT.md) for verified revisions. Link to evidence instead of copying raw logs. Record the following for each significant episode.
 
 - **Intent and context.** Phase, expected outcome, owner, relevant human direction, inputs, build, hardware and constraints.
 - **Execution.** Model and effort if known, task boundaries, concurrent work, serial dependencies, attempts, handoffs and observed time spent implementing, waiting, integrating and verifying.
@@ -19,7 +19,7 @@ Use recorded timestamps, usage exports and pricing applicable to the run where a
 
 ### A passing replay initially hid incorrect work
 
-An unsupported draw repeated opaque geometry at equal depth. Submitting it by mistake could leave the image unchanged. Copying expected skips into the reported result also hid the mistake. The team moved skip accounting to the submission branch and gave the skipped draw observable coverage. Deliberate submission then failed at pixel (8,16). See [decision 0002](decisions/0002-observability.md) and the [fault runs](../DX12_CHECKPOINT.md#reviewed-synthetic-replay-at-ed0bb7bf3).
+An unsupported draw repeated opaque geometry at equal depth. Submitting it by mistake could leave the image unchanged. Copying expected skips into the reported result also hid the mistake. The team moved skip accounting to the submission branch and gave the skipped draw observable coverage. Deliberate submission then failed at pixel (8,16). See [decision 0002](../decisions/0002-observability.md) and the [fault runs](../../DX12_CHECKPOINT.md#reviewed-synthetic-replay-at-ed0bb7bf3).
 
 For future renderer tests, identify the production defect each assertion is meant to detect and demonstrate that defect in a negative control. Credit the initial implementation, finding, fix and verification separately when evaluating agents.
 
@@ -27,11 +27,11 @@ For future renderer tests, identify the production defect each assertion is mean
 
 [Phase 1A](PHASE_1A.md#independent-phase-1a-review) records Claude Opus 5.5 reproducing the measured launch summaries and dispatch comparisons. The coordinator separately checked the GPU interval shares. The review cleared ordered D3D11 work while leaving GPU occupancy unresolved. Record which conclusions each reviewer actually tested, including objections that narrowed a claim without causing a code change.
 
-The PiP sun interval accounted for a median 96.68% of the measured G-buffer-to-lights interval across five detailed launches. That denominator excludes the rest of the frame. Timestamps alone cannot separate execution from stalls. The [dispatch experiment](decisions/0009-sun-dispatch.md) retained asynchronous recording. Revisit this with correlated queue evidence before attributing a scheduling gain.
+The PiP sun interval accounted for a median 96.68% of the measured G-buffer-to-lights interval across five detailed launches. That denominator excludes the rest of the frame. Timestamps alone cannot separate execution from stalls. The [dispatch experiment](../decisions/0009-sun-dispatch.md) retained asynchronous recording. Revisit this with correlated queue evidence before attributing a scheduling gain.
 
 ### Two nominally identical launches disagreed
 
-At play frame 314, two legacy launches differed in view matrices, draw counts and every attachment hash. The [same-frame comparison](decisions/0011-same-frame.md) kept live inputs fixed and gave each route separate output resources. Across [12 positive launches](PHASE_2.md#formula-control-and-combined-result), all 168 intermediate attachment pairs matched. Deliberate depth corruption changed eight attachments. This evidence covers the observed intermediate outputs. A shared selection error or a downstream final-colour defect could still survive.
+At play frame 314, two legacy launches differed in view matrices, draw counts and every attachment hash. The [same-frame comparison](../decisions/0011-same-frame.md) kept live inputs fixed and gave each route separate output resources. Across [12 positive launches](PHASE_2.md#formula-control-and-combined-result), all 168 intermediate attachment pairs matched. Deliberate depth corruption changed eight attachments. This evidence covers the observed intermediate outputs. A shared selection error or a downstream final-colour defect could still survive.
 
 The tighter PiP rectangle changed with scale even though the backing texture stayed at 2560 × 1440. At offset 64, one native run used 762 × 668 pixels and the reduced run used 500 × 436. Shadow-only leaves also survived outside both opaque selections. Record the effective lens region, actual fallback path and separate caster membership when comparing workloads. Scissor area alone cannot predict frame time.
 

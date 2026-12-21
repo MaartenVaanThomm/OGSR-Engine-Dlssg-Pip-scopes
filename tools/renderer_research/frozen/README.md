@@ -7,7 +7,7 @@ They run offscreen. Neither executable launches the game.
 ## Produce a local archive
 
 Build the research engine in Release x64. Start from the disposable GA replay
-and profile in the [Phase 2 reference](../../../docs/renderer/PHASE_2.md).
+and profile in the [Phase 2 reference](../../../docs/renderer/phases/PHASE_2.md).
 Use a new absolute file path in an existing private directory outside the repo.
 Set these environment variables on the launcher so the child inherits them.
 

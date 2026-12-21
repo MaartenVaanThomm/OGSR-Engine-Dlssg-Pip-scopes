@@ -66,7 +66,7 @@ All rows below used Codex. Astra means GPT-6.3 Astra (`gpt-6.3-astra`, medium), 
 | `c96ac55f5` and `4506c79c2` | Terra medium and Astra | Terra added shared ETW build coverage and the paired analyzer. Astra ran and independently verified both dispatch series, including raw QPC intervals through Present, and wrote decision 0009. |
 | `4db102cfd` | Terra medium and Astra | Terra tightened scheduler boundary validation. Astra rechecked both saved traces and the shared suite. |
 | `1e12f2206`, `680334ca4`, `d773f65a8`, `fab741ac7`, `4c558bfb4`, `658d27fcb` | Terra medium and Astra | Terra built the original-format validator, serial overhead and dispatch runners, paired analysis and tests. Astra specified the experiment, built clean R4 from the owner-approved revision, identified the revision and switch mismatches, ran the series, independently checked the raw CSV and log data and documented the decision. |
-| Review of `34ec39996` and instrumentation `6adaf6860` | Claude Opus 5.5 medium and GPT-6.3 Astra | Opus passed the ordered D3D11 control and flagged sample scope, window sensitivity, p99 spikes, partial counterbalancing and unresolved GPU occupancy. Astra [rechecked both windows and archived the matching profiles](PHASE_1A.md#independent-phase-1a-review). |
+| Review of `34ec39996` and instrumentation `6adaf6860` | Claude Opus 5.5 medium and GPT-6.3 Astra | Opus passed the ordered D3D11 control and flagged sample scope, window sensitivity, p99 spikes, partial counterbalancing and unresolved GPU occupancy. Astra [rechecked both windows and archived the matching profiles](phases/PHASE_1A.md#independent-phase-1a-review). |
 
 ## Phase 2 · D3D11 control
 
@@ -82,4 +82,4 @@ All rows below used Codex. Astra means GPT-6.3 Astra (`gpt-6.3-astra`, medium), 
 
 ## Project retrospective
 
-The owner requested an extensive retrospective after R5. OpenAI Codex GPT-6.3 Astra prepared the [report outline and initial evidence](RETROSPECTIVE.md) during Phase 2. Add the final authors and reviewers when the report is completed.
+The owner requested an extensive retrospective after R5. OpenAI Codex GPT-6.3 Astra prepared the [report outline and initial evidence](phases/RETROSPECTIVE.md) during Phase 2. Add the final authors and reviewers when the report is completed.
