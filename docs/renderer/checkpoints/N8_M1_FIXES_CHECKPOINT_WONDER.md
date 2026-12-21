@@ -855,3 +855,51 @@ sampled-frame slideshow; sparse samples, not motion).
 if approved, then tell Sonnet the SHA), then decision 3
 (dispatch the two read-only audits concurrently), keeping
 decision 2 with Sonnet's numbers when they arrive. No M2.
+
+---
+
+## Familiarization checkpoint (2026-12-21, read-only, pre-compaction)
+
+By Muse Code (muse-wonder-full-1.0). The owner asked this
+thread only to get familiar with the latest state. No files
+were edited, built, run or dispatched in this round except
+this checkpoint. The Batch 1 resume order above is
+superseded by the lead record below.
+
+- **Tracker and candidate.** M1 remains open at 32/36, M2
+  closed. Latest private candidate is the R3 build
+  `D:/N8B5R3/b5.exe` SHA-256 `0DC8FEF8...71B8A`, CPU
+  1,126/1,126, per `docs/renderer/N8_M1_LEAD_CHECKPOINT.md`
+  (21 Dec R3 section). Shared checkout is `ef1fc47a3` on
+  `dx12-n7-interactive` with extensive uncommitted changes;
+  reproducible builds come from the archived B5 source plus
+  patches under `V:/BzExcluded/R5-Archive/DX12`, not from
+  this tree alone.
+- **R3 verdict.** OGSR bunker 5/20 and GA held 250/251 pass
+  rank and edge gates. GA moving zoom 127/128 and re-entry
+  486/487 pass rank but fail strong-edge agreement
+  (0.77-0.81 vs 0.90). Hands/equipment velocity matches R4
+  at 100% of strict interior pixels on the moving frames,
+  so the earlier Sonnet-to-Wonder velocity numbers are
+  addressed in that integration. Next lead diagnostic:
+  isolate history sampling and motion weighting on matched
+  temporal inputs; no pass-order change approved.
+- **Still open on R3.** AA-off jitter validation, legacy
+  particle receipt difference, scoped bullets, active
+  deferred eyecup; no fresh fault, legacy, debug, live
+  resize or cross-view controls on that hash.
+- **Ownership.** Sonnet owns the remaining M1 work
+  (diagnosis, integration, fresh controls, independent
+  review) and its thread was running at read time. Wonder
+  and Astra/Codex are paused; do not duplicate Sonnet's
+  assignment. No commit, push, publication or tracker
+  change is authorized.
+- **Current operating rules.** AgentMutex
+  (`$HOME/agent-mutex/Invoke-AgentMutex.ps1 -WaitSeconds 600`)
+  per game/GPU/focus/capture run through cleanup; hot data
+  on D: or E: only, never C:; V: for cold evidence; worker
+  pool is the lead's 1/2/1/1 mix, not the older Batch 1
+  proposal. Frozen thresholds and routes unchanged.
+- **Next concrete action for this thread.** None. Stay
+  paused until the owner assigns Wonder a distinct,
+  non-duplicating slice or Sonnet/lead sends an escalation.
