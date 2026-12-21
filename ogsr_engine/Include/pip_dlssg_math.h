@@ -94,4 +94,80 @@ Str TrimLtx(const Str& s)
         --e;
     return s.substr(b, e - b);
 }
+
+// Attachment menu motion in camera space. Height is relative to the configured lift.
+struct InspectPose
+{
+    float reach{}, turn{}, height{}, release{}, handHeight{};
+};
+
+struct InspectMotion
+{
+    InspectPose pose{}, start{};
+    bool opening{};
+    float phase{1.f};
+
+    static float ease(float t, float begin, float end)
+    {
+        const float u = std::clamp((t - begin) / (end - begin), 0.f, 1.f);
+        return u * u * (3.f - 2.f * u);
+    }
+
+    void advance(bool show, float dt, float speed)
+    {
+        if (show != opening)
+        {
+            start = pose; // Reverse from the displayed pose even on a rapid toggle.
+            opening = show;
+            phase = 0.f;
+        }
+        if (phase >= 1.f)
+            return;
+
+        // Default speed 8: 400 ms to toss, 375 ms to drop and settle.
+        phase += dt * speed / (opening ? 3.2f : 3.f);
+        if (phase >= 1.f)
+        {
+            phase = 1.f;
+            pose = opening ? InspectPose{1.f, 1.f, 1.f, 1.f, 0.f} : InspectPose{};
+            return;
+        }
+
+        const float t = phase;
+        if (opening)
+        {
+            const float amount = 1.f - start.turn;
+            // Reopening during compression must not stack successive dips.
+            const float dip = std::clamp(-.32f - start.height, -.32f, 0.f) * amount * ease(t, 0.f, .22f);
+            const float lift = ease(t, .22f, .73f);
+            const float crest = 1.f + .21f * amount;
+            pose.height = (start.height + dip) * (1.f - lift) + crest * lift - .21f * amount * ease(t, .73f, 1.f);
+            pose.handHeight = (start.handHeight + dip) * (1.f - lift);
+            pose.release = start.release + (1.f - start.release) * ease(t, .22f, .64f);
+            pose.reach = start.reach + (1.f - start.reach) * ease(t, .20f, .82f);
+            pose.turn = start.turn + amount * ease(t, .27f, .93f);
+            return;
+        }
+
+        // Finish the rotation and bring the support hand back just before contact.
+        pose.turn = start.turn * (1.f - ease(t, 0.f, .48f));
+        pose.reach = start.reach * (1.f - ease(t, .04f, .50f));
+        pose.release = start.release * (1.f - ease(t, .06f, .49f));
+        if (t < .50f)
+        {
+            const float fall = 2.f * t;
+            pose.height = start.height * (1.f - fall * fall);
+            pose.handHeight = start.handHeight * (1.f - ease(t, 0.f, .50f));
+            return;
+        }
+
+        // Match the fall's slope (-4) at contact, brake to zero, then rebound together.
+        const float u = std::clamp((t - .50f) / .16f, 0.f, 1.f);
+        const float compression = -.32f * u * (2.f - u);
+        const float rebound = .37f * ease(t, .66f, .87f) - .05f * ease(t, .87f, 1.f);
+        pose.height = start.height > 0.f ? start.height * (compression + rebound) : 0.f;
+        pose.handHeight = pose.height;
+    }
+};
+
 } // namespace pipdlssg

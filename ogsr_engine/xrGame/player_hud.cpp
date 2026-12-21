@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "player_hud.h"
+#include "../Include/pip_dlssg_math.h"
 #include "physic_item.h"
 #include "actor.h"
 #include "ActorEffector.h"
@@ -15,7 +16,7 @@ player_hud* g_player_hud{};
 int g_attach_pose_enable{1};
 int g_attach_pose_onehand{1};
 bool g_attach_pose_active{false};
-float g_attach_pose_blend{0.f};
+static pipdlssg::InspectMotion attach_motion;
 float g_attach_pose_yaw{-44.f};
 float g_attach_pose_pitch{-34.f};
 float g_attach_pose_roll{-24.f};
@@ -1155,20 +1156,13 @@ void player_hud::update(const Fmatrix& cam_trans)
         }
         g_attach_pose_active = want_pose;
 
-        const float step = Device.fTimeDelta * clampr(g_attach_pose_speed, 1.f, 25.f);
-        if (want_pose)
-            g_attach_pose_blend += step;
-        else
-            g_attach_pose_blend -= step;
-        clamp(g_attach_pose_blend, 0.f, 1.f);
+        attach_motion.advance(want_pose, Device.fTimeDelta, clampr(g_attach_pose_speed, 1.f, 25.f));
     }
 
-    if (g_attach_pose_blend > EPS)
+    if (attach_motion.opening || attach_motion.phase < 1.f)
     {
-        // Smooth cubic ease-in/out (Crysis 2 style rigid camera-space tilt around weapon receiver pivot)
-        const float b = g_attach_pose_blend;
-        const float t = b * b * (3.f - 2.f * b);
-
+        const auto& pose = attach_motion.pose;
+        const float t = pose.turn;
         Fmatrix M_pose, tmp;
         M_pose.rotateZ(deg2rad(g_attach_pose_roll * t));
         tmp.rotateX(deg2rad(g_attach_pose_pitch * t));
@@ -1177,7 +1171,7 @@ void player_hud::update(const Fmatrix& cam_trans)
         M_pose.mulA_43(tmp);
 
         const Fvector pivot{0.10f, -0.10f, g_attach_pose_pivot_z};
-        const Fvector pos_off{g_attach_pose_x * t, g_attach_pose_y * t, g_attach_pose_z * t};
+        const Fvector pos_off{g_attach_pose_x * pose.reach, g_attach_pose_y * pose.height, g_attach_pose_z * pose.reach};
         Fvector rP;
         M_pose.transform_dir(rP, pivot);
         M_pose.c.set(pivot).add(pos_off).sub(rP);
@@ -1188,10 +1182,10 @@ void player_hud::update(const Fmatrix& cam_trans)
         {
             // Plynne zejscie lewej reki z loza broni w dol poza kadr (bron trzymana jedna reka jak w Crysis 2)
             Fmatrix M_lhand, ltmp;
-            M_lhand.rotateZ(deg2rad(16.f * t));
-            ltmp.rotateX(deg2rad(32.f * t));
+            M_lhand.rotateZ(deg2rad(16.f * pose.release));
+            ltmp.rotateX(deg2rad(32.f * pose.release));
             M_lhand.mulA_43(ltmp);
-            M_lhand.c.set(-0.18f * t, -0.44f * t, -0.14f * t);
+            M_lhand.c.set(-0.18f * pose.release, -0.44f * pose.release + g_attach_pose_y * pose.handHeight, -0.14f * pose.release);
             trans_2.mulB_43(M_lhand);
         }
         else
