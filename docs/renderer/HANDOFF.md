@@ -5,7 +5,7 @@
 
 The following research closeout describes the earlier prototypes. See the [native checkpoint](../DX12_NATIVE_CHECKPOINT.md) for the current delivery state.
 
-**N8 M1 · 21 December 2026 · GPT-6.3 Astra (Codex)** — [Round 4](N8_M1_LEAD_CHECKPOINT.md) on `dx12-n7-interactive` passes all eight scored frames. Occlusion and replay drift remain open. R4 stays the default. M1 remains at 32/36 pending owner approval for follow-up. See [v15 decisions](decisions/0022-n8-m1-decisions.md) for the earlier design.
+**N8 M1 · 21 December 2026 · GPT-6.1 Terra (Codex)** — The lead verified [M1](native/N8_M1.md) on `df79b3167` for the frozen OGSR-only and OGSR + GA scope paths only. N8 remains open at 33/36. M2 starts with the service removal and coverage audit. R4 remains the default and the public N7 preview is unchanged.
 
 | What you can run | Rendering path | What the evidence supports |
 | --- | --- | --- |

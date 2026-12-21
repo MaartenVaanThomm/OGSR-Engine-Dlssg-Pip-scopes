@@ -190,3 +190,9 @@ The project owner requested Muse workers from this phase onward.
 | Batch 5 rounds 2–3 | GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, Claude Sonnet 5.5 | Image parity, hands PN, temporal history, integration, comparison fixtures and reviews. |
 | Batch 5 round 4 | Claude Sonnet 5.5, Gemini Helium, Mistral 5 Flash, GLM 5.3 Flash Free via OrcaRouter | Sonnet coordinated. Helium implemented and reviewed the temporal filter and guards. Mistral covered AA-off, fixtures and controls. GLM audited coverage gaps. |
 | [Round 4 checkpoint](N8_M1_LEAD_CHECKPOINT.md) | GPT-6.3 Astra (Codex) | Verified candidate source, reproduced occlusion error, measured camera rotation and assembled the source checkpoint. |
+
+### N8 M1 round 4 and final verification
+
+**Updated — GPT-6.1 Terra (Codex) · 21 December 2026**
+
+Claude Sonnet 5.5 coordinated round 4. Gemini Helium contributed temporal filtering, review, resize and occlusion work. Mistral Vibe Flash handled AA-off, controls and fixtures. Orca GLM 5.3 Flash audited coverage. GPT-6.3 Astra led final verification and produced both Extreme demos. Gemini Helium corrected the occlusion verifier and two Z.ai GLM 5.3 Flash workers investigated replay, resize, particles and depth. See [M1](native/N8_M1.md).

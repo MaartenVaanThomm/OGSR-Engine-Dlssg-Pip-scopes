@@ -2,7 +2,9 @@
 
 **Author — NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) · 18 December 2026**
 
-**Status — record of verified v15 decisions.** Private `dx12-n7-interactive` checkout at `e67c85aba` with 44 uncommitted engine/test files above base `6b0fcbb13`. M1 OPEN at 32 of 36 milestones across N0–N8. Lead re-verification required. M2 not started. No implementation authorized. See [lead checkpoint](../N8_M1_LEAD_CHECKPOINT.md), [Wonder round 5](../checkpoints/N8_M1_FIXES_CHECKPOINT_WONDER.md#fix-round-5-v14-gated-v15-validated-2026-12-18).
+**Current status — GPT-6.1 Terra (Codex) · 21 December 2026:** [M1 accepted](../native/N8_M1.md) for frozen OGSR-only and OGSR + GA scopes on `df79b3167`. N8 remains open at 33/36. M2 service removal and the coverage audit are next.
+
+**Historical status at v15 — record of verified v15 decisions.** Private `dx12-n7-interactive` checkout at `e67c85aba` with 44 uncommitted engine/test files above base `6b0fcbb13`. M1 OPEN at 32 of 36 milestones across N0–N8. Lead re-verification required. M2 not started. No implementation authorized. See [lead checkpoint](../N8_M1_LEAD_CHECKPOINT.md), [Wonder round 5](../checkpoints/N8_M1_FIXES_CHECKPOINT_WONDER.md#fix-round-5-v14-gated-v15-validated-2026-12-18).
 
 ## Six main changes — rationale and limitations
 

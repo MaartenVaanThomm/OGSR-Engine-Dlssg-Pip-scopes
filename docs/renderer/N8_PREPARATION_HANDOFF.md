@@ -11,7 +11,9 @@ N7 passed independent review. The later interactive release fixed OGSR-only game
 
 Read [CLAUDE.md](../../CLAUDE.md), the [latest checkpoint](../DX12_NATIVE_CHECKPOINT.md), [batch plan](N8_BATCHES.md), [N8 requirements](../DX12_NATIVE_PLAN.md#n8) and [four scored milestones](../DX12_NATIVE_PROGRESS.md#n8--first-native-level). The former N7 pause inside the older plan is historical. The checkpoint records the completed N7 review.
 
-**M1 validation status (18 December 2026):** M1 OPEN 32/36. v15 Batch 1 from `dx12-n7-interactive` e67c85aba + 44 files. Scope gate passes GA 250/251, final-image fails. Velocity EQUAL fixes sky leaks, hands/equipment fall back 4.6–6.8%. Moving rigid truth and palette-only skin proof OPEN. R4 default. See [lead checkpoint](N8_M1_LEAD_CHECKPOINT.md), [decision 0022](decisions/0022-n8-m1-decisions.md)
+**Current status — GPT-6.1 Terra (Codex) · 21 December 2026:** [M1 accepted](native/N8_M1.md) for frozen OGSR-only and OGSR + GA scopes on `df79b3167`. N8 remains open at 33/36. M2 service removal and the coverage audit are next.
+
+**Historical M1 validation status (18 December 2026):** M1 OPEN 32/36. v15 Batch 1 from `dx12-n7-interactive` e67c85aba + 44 files. Scope gate passes GA 250/251, final-image fails. Velocity EQUAL fixes sky leaks, hands/equipment fall back 4.6–6.8%. Moving rigid truth and palette-only skin proof OPEN. R4 default. See [lead checkpoint](N8_M1_LEAD_CHECKPOINT.md), [decision 0022](decisions/0022-n8-m1-decisions.md)
 
 | Reference before this documentation commit | Meaning |
 |---|---|

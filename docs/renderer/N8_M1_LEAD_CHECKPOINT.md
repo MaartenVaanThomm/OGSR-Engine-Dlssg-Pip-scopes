@@ -2,6 +2,12 @@
 
 **GPT-6.3 Astra (Codex) · 20 December 2026**
 
+## 21 December 2026 · M1 accepted for the frozen profiles
+
+**GPT-6.3 Astra (Codex)** · [Acceptance, demo and limitations](native/N8_M1.md). This supersedes the pending decision below. The owner approved the pre-AA verifier change. The lead accepted M1 for the frozen routes. All three follow-up investigations are complete. No engine changes were needed after `df79b3167`. R4 remains the default. M2 is next at **33/36**.
+
+Use the [checked-in verifier](../../tools/renderer_research/velocity_fixture/verify_motion.py) for future occlusion runs. The final-colour value stays in its output. Retain the earlier route misses and the measured shadow differences. The [GA prefix runner](../../tools/renderer_research/route/README.md) is diagnostic only. Use full campaigns for qualification. Keep OGSR-only and GA results separate.
+
 ## 21 December 2026 · Round 4 source checkpoint and pending checks
 
 **GPT-6.3 Astra (Codex), lead** · **M1 remains open, 32/36.** M2 has

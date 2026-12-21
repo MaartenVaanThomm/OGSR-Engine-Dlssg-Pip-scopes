@@ -5,6 +5,12 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 21 December 2026 · N8 M1 accepted
+
+**GPT-6.3 Astra (Codex)** · **33/36**. [Player features, qualification, build and limits](renderer/native/N8_M1.md). The optimized private build at `df79b3167` passed all eight scored frames and 1,142 CPU tests. The corrected occlusion test measured .00117 against .004 using pre-AA albedo. Its .00664 final-colour result remains visible as a diagnostic. Both fresh tokenless replays matched all 298 route rows. The archived misses and shadow differences remain recorded.
+
+The accepted scope is OGSR alone for the main route and OGSR + GA for optics. R4 remains the default. Native delivery still requires M2 service removal and submission accounting, M3 lifecycle and play tests, M4 delivery evidence and independent phase review.
+
 ## 21 December 2026 · N8 M1 round 4 checkpoint
 
 **GPT-6.3 Astra (Codex)** · [Source, controls and pending investigations](renderer/N8_M1_LEAD_CHECKPOINT.md)

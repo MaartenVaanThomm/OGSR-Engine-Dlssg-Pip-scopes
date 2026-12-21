@@ -3,11 +3,11 @@
 **Author — GPT-6.3 Astra (Codex) · 13 December 2026**
 **Updated — NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) · 18 December 2026**
 
-[Delivery contract](../../DX12_NATIVE_PLAN.md#delivery-contract) · [Current status](../../DX12_NATIVE_PROGRESS.md) · [Revisions and review outcomes](../../DX12_NATIVE_CHECKPOINT.md) · [Implementation tree](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-native-level/ogsr_engine) · [Validation tools](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-native-level/tools/renderer_research)
+[Delivery contract](../../DX12_NATIVE_PLAN.md#delivery-contract) · [Current status](../../DX12_NATIVE_PROGRESS.md) · [Revisions and review outcomes](../../DX12_NATIVE_CHECKPOINT.md) · [Implementation tree](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-n7-interactive/ogsr_engine) · [Validation tools](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-n7-interactive/tools/renderer_research)
 
 This is the engineering map for the Cordon implementation. Use the checkpoint for the latest verified revision, the phase notes for exact commands and failed experiments, and the evidence files for measured results. Paths below are relative to the implementation checkout. The research branch mirrors documentation.
 
-**N8 M1 · 21 December 2026 · GPT-6.3 Astra (Codex)** — [Round 4](../N8_M1_LEAD_CHECKPOINT.md) on `dx12-n7-interactive` passes all eight scored frames. Occlusion and replay drift remain open. R4 stays the default. M1 remains at 32/36 pending owner approval for follow-up. See [v15 decisions](../decisions/0022-n8-m1-decisions.md) for the earlier design.
+**N8 M1 · 21 December 2026 · GPT-6.1 Terra (Codex)** — The lead verified [M1](N8_M1.md) on `df79b3167` for the frozen OGSR-only and OGSR + GA scope paths only. N8 remains open at 33/36. M2 starts with the service removal and coverage audit. R4 remains the default and the public N7 preview is unchanged.
 
 ## Colour management and display ownership
 
@@ -80,7 +80,7 @@ Identical input scripts originally produced different physics, animation, lighti
 
 ### D02 · Split device ownership before replacing the scene
 
-Creating the D3D12 device and queue before attaching the translation layer lets us test native work on the same timeline while R4 continues loading the game. A native command list alone cannot establish that the scene is native. The hybrid markers declare which path supplies the world and presentation. The [startup validator](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-native-level/tools/renderer_research/startup) checks the selected mode and teardown because a fatal pilot returned exit code zero.
+Creating the D3D12 device and queue before attaching the translation layer lets us test native work on the same timeline while R4 continues loading the game. A native command list alone cannot establish that the scene is native. The hybrid markers declare which path supplies the world and presentation. The [startup validator](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/dx12-n7-interactive/tools/renderer_research/startup) checks the selected mode and teardown because a fatal pilot returned exit code zero.
 
 ### D03 · Separate lifetime proofs from world rendering
 
@@ -463,12 +463,12 @@ On the frozen dry replay, `-level_sun` activates the [cascade receiver](../../..
 
 The frame slot retains upload buffers and per-view descriptors through its fence. Local shadow slices can be reused after the view's sampling and copy commands on the same queue. Sampled captures own separate readbacks. Publication checks sizes and draw records after retirement. The [lighting checks](../../../tools/renderer_research/level_lighting/RECEIVER.md) use the pre-emission accumulator. The [HDR readiness check](../../../tools/renderer_research/level_lighting/HIGHLIGHTS.md) reads distinct lit, transparent and bloom-input copies. All three are linear FP16 with unity scale. The swap chain remains SDR.
 
-See [M4 evidence and implementation credits](N7_EFFECTS.md), [baseline scope accounting](N7_EFFECTS.md#accounting-for-the-n0-calls) and [local depth comparison](N7_EFFECTS.md#native-local-shadows-and-the-culling-control). The reference bloom filters, exposure history, final tone mapping, temporal resolve and lens composition still require N8 work. The native preview uses the provisional SDR display shader.
+See [M4 evidence and implementation credits](N7_EFFECTS.md), [baseline scope accounting](N7_EFFECTS.md#accounting-for-the-n0-calls) and [local depth comparison](N7_EFFECTS.md#native-local-shadows-and-the-culling-control). At the N7 milestone the native preview used the provisional SDR display shader. The N8 composition changes are described below.
 
 ### Projected local lights
 
 Each active local view can bind two projected spot textures at t13 and t15. The corresponding t14 volume record selects the image. The first spot owns the primary binding. Only later spot ordinals may select the second, and only in the 64-volume prefix. The producer folds equal images under different names after matching the content hash, dimensions, format, mip count and bytes. A collision, a third distinct image or a mask on an omni face rejects the packet. See [the final replay and limitations](N7_EFFECTS.md#moving-spotlight-and-final-stock-repeat). The retired capture contains a second image only when used.
 
-## N8 · Runtime composition order (v15)
+## N8 · Runtime composition order (round 4)
 
-Runs in `r5_native_live.h` lines 1520–1595. Record all views, then unless `-level_legacy_n7`: exposure reduction from main Scene, main camera velocity then depth EQUAL object overlay, temporal main only, history-free PiP resolve, lens into main, post on main, opt-in grade, final copy barriers. Under `-level_grade_present` FP16 hub/scope/lens scratch, `recordGrade` does single SDR conversion, `copyToOutput` only copies RGBA8. Legacy+grade incompatible. Independent phase review follows all four N8 milestones. See [decision 0022](../decisions/0022-n8-m1-decisions.md).
+**GPT-6.1 Terra (Codex) · 21 December 2026.** In `r5_native_live.h`, after view recording the non-legacy path records exposure reduction, velocity and temporal resolve, then shafts, lens, blur, bloom build/downsample/upsample/combine, post, DOF, grade and post-processing, subject to their gates. Output copying follows. PiP remains history-free. AA off invalidates history and uses zero jitter. See [M1](N8_M1.md) for acceptance and limits. Independent phase review follows all four N8 milestones.

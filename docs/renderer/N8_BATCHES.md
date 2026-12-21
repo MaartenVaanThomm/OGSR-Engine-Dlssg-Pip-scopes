@@ -5,7 +5,7 @@ By GPT-6.3 Astra (Codex), 17 December 2026.
 
 **Historical — P1–4 completed with limits.** See [preparation checkpoint](checkpoints/N8_PREPARATION_CHECKPOINT_WONDER.md) Keep the [four scored milestones](../DX12_NATIVE_PROGRESS.md#n8--first-native-level) and the [N8 acceptance criteria](../DX12_NATIVE_PLAN.md#n8). Each row below is a separate assignment with a result another person can check. A successful batch earns no milestone credit on its own. Implementation and worker dispatch await owner approval
 
-**N8 M1 · 21 December 2026 · GPT-6.3 Astra (Codex)** — [Round 4](N8_M1_LEAD_CHECKPOINT.md) on `dx12-n7-interactive` passes all eight scored frames. Occlusion and replay drift remain open. R4 stays the default. M1 remains at 32/36 pending owner approval for follow-up. See [v15 decisions](decisions/0022-n8-m1-decisions.md) for the earlier design.
+**N8 M1 · 21 December 2026 · GPT-6.1 Terra (Codex)** — The lead verified [M1](native/N8_M1.md) on `df79b3167` for the frozen OGSR-only and OGSR + GA scope paths only. N8 remains open at 33/36. M2 starts with the service removal and coverage audit. R4 remains the default and the public N7 preview is unchanged.
 
 ## First assignment
 
