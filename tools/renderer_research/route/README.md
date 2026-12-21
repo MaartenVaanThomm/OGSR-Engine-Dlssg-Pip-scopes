@@ -78,3 +78,48 @@ A tolerance of 0 means exact equality.
 - Crossings are found between consecutive rows by linear interpolation, so a fast crossing within one frame is interpolated, not sampled.
 - Rays: hit or miss must match exactly; distance is compared only where both runs hit. The 3 m cap of the writer is not enforced.
 - No GUI, plots or image analysis. Pair comparison covers two runs only.
+
+## R5 DX12 Cordon diagnostics on the GA test machine
+
+Added by GPT-6.3 Astra, 21 December 2026.
+
+Use [Invoke-GaDiagnostic.ps1](Invoke-GaDiagnostic.ps1) for local iteration on the
+pinned GA install. Run from the repository root in PowerShell 7 with a unique
+tag and the path to your private candidate. Add `-DryRun` to see the selected
+route and check command length without queuing a game. The runner takes
+AgentMutex itself. Run each invocation separately, outside any other lock.
+
+```powershell
+& ./tools/renderer_research/route/Invoke-GaDiagnostic.ps1 -Tag zoom01 -Exe $candidate -Through Early -Frames 127,128
+& ./tools/renderer_research/route/Invoke-GaDiagnostic.ps1 -Tag scope01 -Exe $candidate -Through Early -Frames 250,251 -DxDbg
+& ./tools/renderer_research/route/Invoke-GaDiagnostic.ps1 -Tag turn01 -Exe $candidate -Through Turn -Frames 510,511
+```
+
+Choose the last **event** needed, including any observation period after the capture.
+The runner extends the route for the highest requested play frame. The first
+ten replay frames precede play frame zero. The cutoffs leave extra frames after capture.
+
+| Through | Highest requested play frame | Last replay frame | Expected presents |
+|---|---:|---:|---:|
+| Early (zoom held) | 1–260 | 300 | 687 |
+| Early or Turn (zoom released and camera turned) | up to 530 when short is insufficient | 560 | 947 |
+| Walk or Acceptance (default), or any later capture | up to 1900 | 1910 | 2297 |
+
+Use the existing full campaign for qualification, whole-route timing, delayed
+faults, walk and doorway regressions. Keep the dedicated re-entry, hook,
+negative-control and R4 runs. This helper cannot certify a milestone.
+The engine's 512-character command buffer limits capture lists, especially
+with `-DxDbg`. Split oversized lists or use the existing campaign.
+
+The helper pins the original fixture, save, TAA profile and prefetch file.
+It preserves the initial settle, fixed timestep and input history and ends by
+issuing `quit`. The two shorter CSV hashes are SHA-256 over the full frozen
+route's header and first 301 or 561 data rows, including original line endings.
+The full route hash is unchanged. Check the actual images separately for every
+new hypothesis. Route equality alone cannot establish visual parity.
+
+Outputs go to `D:\R5-Scratch\DX12\<tag>`. Temporary short paths under
+`D:\GQ` move into that folder after exit. The staged script becomes `c.imr`
+there. The shared `D:\GA` route stays untouched. Preserve valuable evidence
+under `V:\BzExcluded\R5-Archive\DX12`, verify hashes and replay paths,
+and release disposable outputs after each batch.
