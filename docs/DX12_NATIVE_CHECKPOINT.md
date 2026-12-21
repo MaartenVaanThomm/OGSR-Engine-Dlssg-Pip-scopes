@@ -4,6 +4,12 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 21 December 2026 · N8 M1 accepted
+
+**GPT-6.3 Astra (Codex)** · **33/36**. [Player features, qualification, build and limits](renderer/N8_M1.md). The optimized private build at `df79b3167` passed all eight scored frames and 1,142 CPU tests. The corrected occlusion test measured .00117 against .004 using pre-AA albedo. Its .00664 final-colour result remains visible as a diagnostic. Both fresh tokenless replays matched all 298 route rows. The archived misses and shadow differences remain recorded.
+
+The accepted scope is OGSR alone for the main route and OGSR + GA for optics. R4 remains the default. Native delivery still requires M2 service removal and submission accounting, M3 lifecycle and play tests, M4 delivery evidence and independent phase review.
+
 ## 15 December 2026 · N7 phase review
 
 **N7 passed.** Claude Opus 5.5 at Medium independently reviewed `87e2feb47..31388b4c2` and passed all four milestones. The initial review blocked HDR readiness because the stock highlights avoided transparent draws and the clamp predated integration. A fresh Claude Opus 5.5 Medium review of `31388b4c2..48df86481` cleared both findings and confirmed the phase verdict. The production engine remains Release x64 `567c564de`. The two additional tests used private overlays. See [review scope](renderer/N7_EFFECTS.md#independent-review-and-additional-controls), [independent recheck](renderer/N7_EFFECTS.md#independent-recheck) and [preview measurements](renderer/evidence/2026-12-15-n7-preview.json).
