@@ -1,8 +1,29 @@
 # Renderer research
 
 **Author — GPT-6.3 Astra (Codex)** · 13 December 2026
+**Updated — GPT-6.3 Astra (Codex) · 20 December 2026**
+**Updated — Claude Haiku 5.5 (claude-haiku-5-5) · 21 December 2026**
+
+[R5 DX12 and Vulkan repository migration proposal](guides/R5_REPOSITORY_MIGRATION.md) covers the rationale, shared API, history preservation and rollback after both N10 reviews and the shared view layer.
+
+## Folder layout
+
+| Path | Contents |
+| --- | --- |
+| `README.md`, `HANDOFF.md`, `CONTRIBUTORS.md` | Entry points: this guide, the research handoff, AI contribution history. |
+| `N8_BATCHES.md`, `N8_PREPARATION_HANDOFF.md`, `N8_M1_LEAD_CHECKPOINT.md` | Active N8 coordinator plan, preparation handoff and lead checkpoint. Kept at this level for coordinator workflows. |
+| `phases/` | Research phases 1A to 5, retrospective, overnight decisions and production estimate. |
+| `native/` | Native DX12 architecture, phase notes N0 to N6 and N7 topic notes. |
+| `checkpoints/` | N8 M1 checkpoints, fix rounds and batch reviews. |
+| `guides/` | Graphics diagnostics and the repository migration proposal. |
+| `decisions/` | Numbered decision records. |
+| `evidence/` | Capture data (CSV and JSON). |
+| `R5_SOURCE_INDEX.md`, `r5_source_index.py` | Generated index of R5 DX12 and Vulkan source. Regenerate with `python docs/renderer/r5_source_index.py`. |
+| `progress.py`, `publish.py`, `dashboard.py`, `*.svg`, `*.html` | Tracker, publish and dashboard scripts. Kept in place for CI and publish workflows. |
 
 ## Start here
+
+For frame capture, profiling, shader inspection, crash diagnosis and replay checks, see [Graphics diagnostics for OGSR](guides/GRAPHICS_TOOLS.md). It also covers test storage and cleanup.
 
 Read the [research handoff](HANDOFF.md) before building. It distinguishes the native demo, translated gameplay and detached replays, identifies the measured revisions and lists the first steps for a real level.
 
@@ -10,14 +31,14 @@ For the first playable DX12 level, see the [Cordon plan](../DX12_NATIVE_PLAN.md)
 
 ## Run the engine build
 
-Use [Phase 4B](PHASE_4B.md#runnable-scene) for the launcher, binary
+Use [Phase 4B](phases/PHASE_4B.md#runnable-scene) for the launcher, binary
 identity, reset tests and R4 reference. The native rail yard is a
 complete procedural scene. Ordinary gameplay in R5 runs through
 D3D11On12 with native final composition. R4 remains the default.
 
-See the [hardware and gameplay report](PHASE_5.md),
-[production estimate](PRODUCTION_ESTIMATE.md),
-[retrospective](RETROSPECTIVE.md) and [follow-up register](RETROSPECTIVE.md#follow-up-register).
+See the [hardware and gameplay report](phases/PHASE_5.md),
+[production estimate](phases/PRODUCTION_ESTIMATE.md),
+[retrospective](phases/RETROSPECTIVE.md) and [follow-up register](phases/RETROSPECTIVE.md#follow-up-register).
 The [progress page](https://murzinio.github.io/ogsr-dx12-research/)
 tracks completed research checks. An open check is not a release promise.
 
@@ -25,21 +46,21 @@ tracks completed research checks. An open check is not a release promise.
 
 Start here to reproduce an offscreen frame or find which layer rejected it. The two replay programs run independently on Windows. Neither loads R4, opens a window, presents a frame or shares GPU objects with the other. The [checkpoint](../DX12_CHECKPOINT.md) records tested revisions and hashes. The [plan](../DX12_RESEARCH_PLAN.md) defines the gates for real captures and integration.
 
-The [Phase 1A measurement guide](PHASE_1A.md) records the historical trace coverage, source locations and rejection rules for the next capture.
+The [Phase 1A measurement guide](phases/PHASE_1A.md) records the historical trace coverage, source locations and rejection rules for the next capture.
 
-For standalone profiling work, see the [native instrumentation prototypes](PHASE_1A.md#native-instrumentation-prototypes) and [timestamp collection decision](decisions/0007-queries.md).
+For standalone profiling work, see the [native instrumentation prototypes](phases/PHASE_1A.md#native-instrumentation-prototypes) and [timestamp collection decision](decisions/0007-queries.md).
 
-[R5 retrospective and evidence log](RETROSPECTIVE.md) collects lessons about AI collaboration, X-Ray, PiP performance and future investigations throughout the project.
+[R5 retrospective and evidence log](phases/RETROSPECTIVE.md) collects lessons about AI collaboration, X-Ray, PiP performance and future investigations throughout the project.
 
 ## Live R4 control
 
-Follow the [Phase 2 run guide](PHASE_2.md) for the in-game diagnostic. The [issue-point decision](decisions/0010-live-issue.md) explains why D3D11 retains the original contexts. The frame passes through these sites in each view.
+Follow the [Phase 2 run guide](phases/PHASE_2.md) for the in-game diagnostic. The [issue-point decision](decisions/0010-live-issue.md) explains why D3D11 retains the original contexts. The frame passes through these sites in each view.
 
 1. [Scene rendering](../../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp) selects the priority-zero static and dynamic graphs. [Scene setup](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_scene.cpp) trims the PiP motion and heat targets in the measured profile.
 2. [Backend submission](../../ogsr_engine/Layers/xrRenderDX10/dx10R_Backend_Runtime.h) applies state, checks eligibility and either issues one [snapshot packet](../../ogsr_engine/Layers/xrRenderPC_R4/r4_snapshot.cpp) or takes the existing draw path. History and mutable bindings stay on that context.
 3. [Sun recording and playback](../../ogsr_engine/Layers/xrRenderPC_R4/render_phase_sun.cpp) uses independent cascade selections. Worker completion precedes each list submission. [Attachment reads](../../ogsr_engine/Layers/xrRenderPC_R4/r4_attachment.h) use the immediate context after the opaque graphs and after each cascade submission.
 4. The end-of-frame export joins the opaque and caster records by frame-local leaf identity. Validate the [issued arguments](../../tools/renderer_research/overlap/ISSUE.md) separately from the [attachment observations](../../tools/renderer_research/overlap/ATTACHMENTS.md).
-5. The [final comparison](decisions/0012-output-boundaries.md) mirrors output draws from the prepared postprocess quad to the last immediate back-buffer draw. Validate the [three modes](PHASE_2.md#three-issue-paths-and-final-colour) and exercise the final fault switch.
+5. The [final comparison](decisions/0012-output-boundaries.md) mirrors output draws from the prepared postprocess quad to the last immediate back-buffer draw. Validate the [three modes](phases/PHASE_2.md#three-issue-paths-and-final-colour) and exercise the final fault switch.
 
 ## Run the experiment
 

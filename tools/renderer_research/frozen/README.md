@@ -1,13 +1,13 @@
 # Frozen draw tools
 
 These tools isolate R4 indexed submissions and selected connections between them. See the
-[Phase 3 experiment](../../../docs/renderer/PHASE_3.md) for the comparison rule.
+[Phase 3 experiment](../../../docs/renderer/phases/PHASE_3.md) for the comparison rule.
 They run offscreen. Neither executable launches the game.
 
 ## Produce a local archive
 
 Build the research engine in Release x64. Start from the disposable GA replay
-and profile in the [Phase 2 reference](../../../docs/renderer/PHASE_2.md).
+and profile in the [Phase 2 reference](../../../docs/renderer/phases/PHASE_2.md).
 Use a new absolute file path in an existing private directory outside the repo.
 Set these environment variables on the launcher so the child inherits them.
 
@@ -48,7 +48,7 @@ inspect the per-output counts. The negative control must show differing
 bytes on the same outputs that changed during normal replay.
 
 ~~~powershell
-& "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" -Owner 'OGSR R5 / single draw' -WaitSeconds 600 -Run {
+& "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner 'OGSR R5 / single draw' -WaitSeconds 600 -Run {
     if (Get-Process xrEngine,frozen11,frozen12 -ErrorAction SilentlyContinue) { throw 'Renderer already running' }
     foreach ($api in 11,12) {
         $exe = "$b/frozen/Release/frozen$api.exe"

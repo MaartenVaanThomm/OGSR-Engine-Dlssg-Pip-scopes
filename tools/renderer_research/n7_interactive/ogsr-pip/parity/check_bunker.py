@@ -1,6 +1,6 @@
 """Offline OGSR-only Cordon checks for the pinned main-view route.
 
-By GPT-6.3 Astra (Codex). Requires NumPy. See docs/renderer/N7_OGSR_BUNKER.md.
+By GPT-6.3 Astra (Codex). Requires NumPy. See docs/renderer/native/N7_OGSR_BUNKER.md.
 """
 
 import argparse

@@ -27,7 +27,7 @@ Acquire the T3 mutex separately for each run. The test is synchronous and create
 
 ```powershell
 foreach ($mode in '--hardware', '--warp') {
-    & "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" `
+    & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" `
         -Owner "OGSR native / resources $mode" -WaitSeconds 600 -Run {
         if (Get-Process xrEngine,PresentMon*,resource_test,pipeline_test,lifetime_test,renderdoccmd,qrenderdoc,obs64,pixwin,WinPixGpuCapturer,benchmark*,vulkaninfo -ErrorAction SilentlyContinue) {
             throw 'Renderer busy'
@@ -40,4 +40,4 @@ foreach ($mode in '--hardware', '--warp') {
 
 ## Verified results
 
-[Both runs at cad8a7e53](../../../docs/renderer/N1_RESOURCES.md#memory-results) passed 59 checks after the failed control exposed command-list lifetime errors and default-buffer state warnings. The upload counter includes recording-only tests. The verified counter counts one submitted buffer readback. See the [evidence](../../../docs/renderer/evidence/2026-12-13-n1-memory.json) for separate engine counters.
+[Both runs at cad8a7e53](../../../docs/renderer/native/N1_RESOURCES.md#memory-results) passed 59 checks after the failed control exposed command-list lifetime errors and default-buffer state warnings. The upload counter includes recording-only tests. The verified counter counts one submitted buffer readback. See the [evidence](../../../docs/renderer/evidence/2026-12-13-n1-memory.json) for separate engine counters.

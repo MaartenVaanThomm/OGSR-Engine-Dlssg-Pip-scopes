@@ -2,13 +2,13 @@
 
 **Author — GPT-6.3 Astra (Codex) · 13 December 2026**
 
-[Plan](../DX12_NATIVE_PLAN.md#n5) · [Checkpoints](../DX12_NATIVE_CHECKPOINT.md) · [API boundaries](NATIVE_ARCHITECTURE.md#reuse-from-a-vulkan-backend) · [N4 materials](N4_MATERIALS.md)
+[Plan](../../DX12_NATIVE_PLAN.md#n5) · [Checkpoints](../../DX12_NATIVE_CHECKPOINT.md) · [API boundaries](NATIVE_ARCHITECTURE.md#reuse-from-a-vulkan-backend) · [N4 materials](N4_MATERIALS.md)
 
 ## Scope and method
 
 This preview uses the existing actor, collision world, level loader, sector traversal and live camera. The native backend presents textured static geometry and instanced foliage with reduced lighting. A second run issues the same reduced shader family in an isolated D3D11 reference while observing the real R4 static calls. Default R4 remains the gameplay renderer. The reference does not reproduce the final R4 image. The N4 exclusions, translated loading and UI services, and outstanding full-process debug qualification still apply.
 
-All measurements here use the disposable Cordon install, [pinned game inputs](evidence/2026-12-13-game-inputs.json) and Release x64. Keep one T3 test lease per game or GPU launch through exit and cleanup. Restore the original executable, profile and prefetch list, verify their hashes, compare the pre/post screen saver and three keyboard accessibility flags, and release the lease before analysis. Check for existing processes inside the lease. Builds and validators run outside it.
+All measurements here use the disposable Cordon install, [pinned game inputs](../evidence/2026-12-13-game-inputs.json) and Release x64. Keep one T3 test lease per game or GPU launch through exit and cleanup. Restore the original executable, profile and prefetch list, verify their hashes, compare the pre/post screen saver and three keyboard accessibility flags, and release the lease before analysis. Check for existing processes inside the lease. Builds and validators run outside it.
 
 ## Collision and landmarks
 
@@ -26,7 +26,7 @@ During the rotating precache camera, projection scale changes each frame. `CRend
 
 ### Walk results
 
-[Evidence and SHA-256 values](evidence/2026-12-13-n5-walk.json) · Tested Release x64 `c15320bff`, 3,555 staged source files checked against Git. The original and extended pairs matched exactly for all 2,519 and 3,169 views respectively, including loading. The four streams share an identical 2,519-view prefix. Compare `LEVELIVE view`, `LEVELLOD`, `LEVELTREE` and `LEVELSKY` after stripping the timestamp and thread prefix, in log order, UTF-8 with one LF per line. This stronger check includes pre-play frames. The original route CSV also matches the N4 baseline. Both pairs preserve all 65 N4 sampled files. The extended pair matches all 90 files over 18 views. The native run retired 2,947 presents, with 2,919 direct and 28 blank. Both import counters were zero.
+[Evidence and SHA-256 values](../evidence/2026-12-13-n5-walk.json) · Tested Release x64 `c15320bff`, 3,555 staged source files checked against Git. The original and extended pairs matched exactly for all 2,519 and 3,169 views respectively, including loading. The four streams share an identical 2,519-view prefix. Compare `LEVELIVE view`, `LEVELLOD`, `LEVELTREE` and `LEVELSKY` after stripping the timestamp and thread prefix, in log order, UTF-8 with one LF per line. This stronger check includes pre-play frames. The original route CSV also matches the N4 baseline. Both pairs preserve all 65 N4 sampled files. The extended pair matches all 90 files over 18 views. The native run retired 2,947 presents, with 2,919 direct and 28 blank. Both import counters were zero.
 
 The center pixel (1280,720) resolves to terrain visual 2699, material 493 at plays 80 and 800. At the doorway and into the interior it resolves to visual 2059, material 339. That visual covers 86,023 pixels at 1769, 3,303,725 at 2125 and 1,867,726 after retreat at 2500. The comparison covers the complete ID, colour and depth planes as well as all sampled issue and tree records.
 
@@ -45,7 +45,7 @@ All 13 movement checks and 15 synthetic tests passed. The full C++ suite passed 
 
 ## Reload results
 
-[Lifetime evidence](evidence/2026-12-13-n5-reload.json) · Release x64 `5364e539e`, 3,556 staged source files checked against Git. The executable SHA-256 is `ff2ed7cb585dde47984ca46295039d3b6f0f78f4f43a6813c7820ea405a6078e`. All 350 CPU tests passed. One normal launch and one debug-layer launch each loaded the same Cordon save three times. The three scripts use the ordinary clock, walk forward, release the action, then either load the next configuration or quit. Each configuration stops playback, disconnects, starts the save and queues the next script in the same process. These are full engine unloads and reloads. No save is overwritten.
+[Lifetime evidence](../evidence/2026-12-13-n5-reload.json) · Release x64 `5364e539e`, 3,556 staged source files checked against Git. The executable SHA-256 is `ff2ed7cb585dde47984ca46295039d3b6f0f78f4f43a6813c7820ea405a6078e`. All 350 CPU tests passed. One normal launch and one debug-layer launch each loaded the same Cordon save three times. The three scripts use the ordinary clock, walk forward, release the action, then either load the next configuration or quit. Each configuration stops playback, disconnects, starts the save and queues the next script in the same process. These are full engine unloads and reloads. No save is overwritten.
 
 | Run | Main views by generation | Arena peak bytes by generation | Direct + blank | Retired |
 | --- | --- | --- | --- | ---: |
@@ -69,7 +69,7 @@ The first validator rejected legitimate image, buffer and present records. A lat
 
 ## Window results
 
-[Resize and window evidence](evidence/2026-12-13-n5-window.json) · Same Release x64 build `5364e539e`. Use the [fixtures and PowerShell 7 helper](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/57c2d99fa/tools/renderer_research/level_life/fixtures). Launch the long window script in each configuration. The helper follows only the fresh process log, checks ownership of the game window, calls `ShowWindowAsync`, confirms the iconic state, holds it for 420 ms and restores in a finally block. Require the four observed states false, true, true, false. Record the process exit independently. The final normal and debug-layer runs both completed the probe between the minimize and before-restore markers.
+[Resize and window evidence](../evidence/2026-12-13-n5-window.json) · Same Release x64 build `5364e539e`. Use the [fixtures and PowerShell 7 helper](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/57c2d99fa/tools/renderer_research/level_life/fixtures). Launch the long window script in each configuration. The helper follows only the fresh process log, checks ownership of the game window, calls `ShowWindowAsync`, confirms the iconic state, holds it for 420 ms and restores in a finally block. Require the four observed states false, true, true, false. Record the process exit independently. The final normal and debug-layer runs both completed the probe between the minimize and before-restore markers.
 
 | Run | 2560×1440 views | 1280×720 views | Restored 2560×1440 views | Post-restore movement | Retired |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -86,7 +86,7 @@ For each log the lifecycle validator rejected seven independent changes to the u
 
 ## Reproduce the preview
 
-[Final evidence](evidence/2026-12-13-n5-preview.json) · [Tested engine source](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/5364e539e) · [Input scripts and window helper](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/57c2d99fa/tools/renderer_research/level_life/fixtures)
+[Final evidence](../evidence/2026-12-13-n5-preview.json) · [Tested engine source](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/5364e539e) · [Input scripts and window helper](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/57c2d99fa/tools/renderer_research/level_life/fixtures)
 
 This is a static-world engineering preview for a disposable copy of the [N0 game install](N0_CORDON.md). Keep your own saves and normal install separate. Use the same game content, Cordon `test.sav`, prefetch list and 2560×1440 profile. The input manifest identifies the private files. Its older reference executable is unrelated to the N5 executable digest above. The repository excludes game assets, saves, binaries, recordings and machine paths.
 
@@ -106,7 +106,7 @@ Expect black loading frames, then the static level. The no-import mode deliberat
 
 ### Coverage and recording
 
-The final executable reproduced all 90 [walk hashes](evidence/2026-12-13-n5-walk.json), 13 movement checks and all 12,676 ordered view, LOD, tree and atmosphere lines. The two APIs had identical route CSVs. The independent R4 observer counted 2,236,400 submitted static calls across 3,169 views. The selected stream accounted for the same number in matching per-view order. This denominator covers the instrumented static graph only.
+The final executable reproduced all 90 [walk hashes](../evidence/2026-12-13-n5-walk.json), 13 movement checks and all 12,676 ordered view, LOD, tree and atmosphere lines. The two APIs had identical route CSVs. The independent R4 observer counted 2,236,400 submitted static calls across 3,169 views. The selected stream accounted for the same number in matching per-view order. This denominator covers the instrumented static graph only.
 
 | Sampled content | Issued draws | Pixels in 18 views |
 | --- | ---: | ---: |
@@ -152,4 +152,4 @@ For each row run `py -3.11 -B -m unittest discover -s "tools/renderer_research/$
 | Precache schedule | The reference-only change protects the reproducibility gate. The ordinary clock still allows early dispatch. Investigate threshold publication if an ordinary-clock race is observed. |
 | Window helper and comments | Each restart comprises two complete resize pairs. Retain ownership and exit checks around asynchronous calls. Refresh process details when extending the probe. The previous-visibility objection concerns [ShowWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow). [ShowWindowAsync](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindowasync) reports whether the request started. The helper also requires observed iconic and restored states. |
 
-N5 closes only the static-preview criteria. The earlier warning reports, translated services and unscripted play requirement remain visible in the [delivery plan](../DX12_NATIVE_PLAN.md#n8).
+N5 closes only the static-preview criteria. The earlier warning reports, translated services and unscripted play requirement remain visible in the [delivery plan](../../DX12_NATIVE_PLAN.md#n8).

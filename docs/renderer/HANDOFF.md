@@ -6,11 +6,11 @@
 
 | What you can run | Rendering path | What the evidence supports |
 | --- | --- | --- |
-| [Rail yard demo](PHASE_4B.md#runnable-scene) | Engine loop, generated mesh, direct D3D12 draw and presentation. Startup still initializes D3D11On12. | Three back-buffer samples matched the D3D11 control in normal and debug runs. No level loader, actor, PiP or gameplay UI. |
-| [Gameplay](PHASE_5.md#stationary-gameplay) with `-r5` alone | R4 commands translated by D3D11On12, followed by native composition and presentation | Slower p95 in every tested segment on the RTX 3090 with matched TAA. Native gameplay performance remains unknown. |
-| [Detached draw replay](PHASE_3.md) and [indirect tests](PHASE_4.md) | Selected archived game inputs rendered outside the game | Useful for checking individual bindings, images and draw order. No complete gameplay frame or combined timing. |
+| [Rail yard demo](phases/PHASE_4B.md#runnable-scene) | Engine loop, generated mesh, direct D3D12 draw and presentation. Startup still initializes D3D11On12. | Three back-buffer samples matched the D3D11 control in normal and debug runs. No level loader, actor, PiP or gameplay UI. |
+| [Gameplay](phases/PHASE_5.md#stationary-gameplay) with `-r5` alone | R4 commands translated by D3D11On12, followed by native composition and presentation | Slower p95 in every tested segment on the RTX 3090 with matched TAA. Native gameplay performance remains unknown. |
+| [Detached draw replay](phases/PHASE_3.md) and [indirect tests](phases/PHASE_4.md) | Selected archived game inputs rendered outside the game | Useful for checking individual bindings, images and draw order. No complete gameplay frame or combined timing. |
 
-The [31/32 score](../DX12_PROGRESS.md) preserves the original research checklist. The coordinator used the smaller-scene exception in [decision 0019](decisions/0019-scene.md) for all four 4B checks. The user expected a real game scene. Treat native level delivery as an open requirement alongside the [unchecked density comparison](PHASE_4.md#independent-review). Repeating identical submissions on R4 did not establish the density limit of a native port.
+The [31/32 score](../DX12_PROGRESS.md) preserves the original research checklist. The coordinator used the smaller-scene exception in [decision 0019](decisions/0019-scene.md) for all four 4B checks. The user expected a real game scene. Treat native level delivery as an open requirement alongside the [unchecked density comparison](phases/PHASE_4.md#independent-review). Repeating identical submissions on R4 did not establish the density limit of a native port.
 
 ## Builds and evidence
 
@@ -18,8 +18,8 @@ Use branch `dx12-research` in `E:/Programming Projects/OGSR-dx12-research`. Chec
 
 - The measured yard and gameplay binary came from `35ce756b9eab94d6c4a4c0bd942e416ed3a153df`. Its local path is `E:/Build/r5-release-35ce756b9/xrEngine.exe` and SHA-256 is `2df2fff22244fa0935f642ad694035cedea6cdd5e139b5aa6dcb1909fdd32c12`.
 - On the original machine, `pwsh -File E:/Build/r5-release-35ce756b9/Start-R5.ps1` starts the yard. Escape exits. Add `-Renderer r4` for the reference or `-SelfTest` for a bounded run. The wrapper checks the binary and uses the disposable install at `E:/Gry/OGSR-R4-smoke-1797084300128`.
-- For another checkout, follow the [build prerequisites](../../CLAUDE.md#project-facts), [yard instructions](PHASE_4B.md#runnable-scene) and [gameplay runner guide](../../tools/renderer_research/timing/RUN_R5.md). Record the executable’s actual source revision and digest. The [timeline pair](PHASE_5.md#engine-timelines) used a separate diagnostic build at `784422bf8`.
-- Git contains [compact evidence](evidence/), scripts and hashes. The wrapper, binaries, game files, save and raw runs are local. Matching private inputs are required to reproduce the original scene. Never overwrite an archive to rerun a test.
+- For another checkout, follow the [build prerequisites](../../CLAUDE.md#project-facts), [yard instructions](phases/PHASE_4B.md#runnable-scene) and [gameplay runner guide](../../tools/renderer_research/timing/RUN_R5.md). Record the executable’s actual source revision and digest. The [timeline pair](phases/PHASE_5.md#engine-timelines) used a separate diagnostic build at `784422bf8`.
+- Git contains [compact evidence](evidence), scripts and hashes. The wrapper, binaries, game files, save and raw runs are local. Matching private inputs are required to reproduce the original scene. Never overwrite an archive to rerun a test.
 
 ## Verification and test ownership
 
@@ -58,6 +58,6 @@ Suggested sequence if native work resumes. This is a proposed acceptance plan, w
 1. Pin an existing level, save, camera route, profile and shader set. Record R4 images, draw order, fallback counts and view histories. Verify repeatability on R4 before comparing APIs.
 2. Start at the [level loader](../../ogsr_engine/Layers/xrRenderPC_R4/r4_loader.cpp) and [scene traversal](../../ogsr_engine/Layers/xrRenderPC_R4/r4_R_render.cpp). Feed actual level buffers, materials and camera transforms to a native D3D12 opaque pass. Check geometry, colour and depth against R4. Label this first slice partial.
 3. Account for the remaining visible and off-screen work, including animated objects, foliage, all shadow casters, lighting, transparency, PiP, temporal effects and UI. Report any translated or missing draws. Require an interactive level, working camera, resize, desktop Alt+Tab and clean shutdown before claiming native gameplay.
-4. Reopen the density test with distinct objects, matched main and PiP views, all casters, histories and fallbacks. Separate quality diagnostics from timing. Apply the [production criteria](PHASE_5.md#production-decision) before recommending a rollout.
+4. Reopen the density test with distinct objects, matched main and PiP views, all casters, histories and fallbacks. Separate quality diagnostics from timing. Apply the [production criteria](phases/PHASE_5.md#production-decision) before recommending a rollout.
 
-For planning, read the [estimate](PRODUCTION_ESTIMATE.md), [retrospective](RETROSPECTIVE.md), [review and contribution history](CONTRIBUTORS.md) and [overnight decisions](OVERNIGHT.md). The [checkpoint](../DX12_CHECKPOINT.md) is chronological. Its early instructions describe past work.
+For planning, read the [estimate](phases/PRODUCTION_ESTIMATE.md), [retrospective](phases/RETROSPECTIVE.md), [review and contribution history](CONTRIBUTORS.md) and [overnight decisions](phases/OVERNIGHT.md). The [checkpoint](../DX12_CHECKPOINT.md) is chronological. Its early instructions describe past work.

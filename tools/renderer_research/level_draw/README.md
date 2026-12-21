@@ -6,7 +6,7 @@
 
 Offline CPU-only validator for N2 M2/M3/M4 per-view level diagnostic logs and raw dump directories. Requires Python 3.11 and NumPy (no D3D/DXGI/Vulkan dependencies).
 
-Run from the repository root with NumPy installed for the chosen interpreter. Replace the angle-bracket arguments with quoted paths. See the [N2 capture procedure](../../../docs/renderer/N2_GEOMETRY.md#matched-r4-comparison) for the corresponding engine arguments, control pairs and fault checks.
+Run from the repository root with NumPy installed for the chosen interpreter. Replace the angle-bracket arguments with quoted paths. See the [N2 capture procedure](../../../docs/renderer/native/N2_GEOMETRY.md#matched-r4-comparison) for the corresponding engine arguments, control pairs and fault checks.
 
 ```powershell
 py -3.11 -B tools/renderer_research/level_draw/level_draw.py --log <xray.log> --dump <dump-dir> --play 250 --output <report.json>

@@ -19,7 +19,7 @@ Start with **P1 only**. Give Wonder the [latest checkpoint](../DX12_NATIVE_CHECK
 | P3 | Freeze the comparison inputs | Repeat each R4 control before comparing R5. Record data, save, settings, route, camera, sample IDs, dimensions, temporal settings, pass order and existing tolerances. Match OGSR alone for ordinary play and OGSR + GA only for scopes. Never transfer saves or counts between them. |
 | P4 | Measure the two outstanding inventories | Produce one row per required render operation and one per legacy service from startup to exit. Include jobs, direct API calls, copies, dispatches and work outside both views. Attribute each to an owner, a test and an open batch. Block an intentionally missing row. |
 
-Use the [installation split](N7_INSTALLATIONS.md), [OGSR regression gaps](N7_OGSR_BUNKER.md#limits-and-further-tests) and [historical N7 ledger](N7_EFFECTS.md#accounting-for-the-n0-calls). The latter includes 10 lens entries, 182 display/scope/post calls and 222 unattributed screen draws. Those counts describe the old fixture. They are leads for P4, never expected counts for a new OGSR session.
+Use the [installation split](native/N7_INSTALLATIONS.md), [OGSR regression gaps](native/N7_OGSR_BUNKER.md#limits-and-further-tests) and [historical N7 ledger](native/N7_EFFECTS.md#accounting-for-the-n0-calls). The latter includes 10 lens entries, 182 display/scope/post calls and 222 unattributed screen draws. Those counts describe the old fixture. They are leads for P4, never expected counts for a new OGSR session.
 
 ## Working rules
 
@@ -54,7 +54,7 @@ Start P4 instrumentation early. Retire one dependency at a time while preserving
 | Batch | Writer and task | Evidence before moving on |
 |---|---|---|
 | 2A | C instruments whole-process ownership | Detect a known hybrid launch even with zero imported world frames. Detect an unclassified background submission and a missing shutdown record. Module lists alone are insufficient. |
-| 2B | B separates CPU startup and scripting from device creation | Prove game factory, allocator, VM and shader/material metadata initialize before legacy device use. Check [the known allocator dependency](NATIVE_ARCHITECTURE.md#legacy-startup-dependency-discovered-by-vulkan) and R4 startup. |
+| 2B | B separates CPU startup and scripting from device creation | Prove game factory, allocator, VM and shader/material metadata initialize before legacy device use. Check [the known allocator dependency](native/NATIVE_ARCHITECTURE.md#legacy-startup-dependency-discovered-by-vulkan) and R4 startup. |
 | 2C | B replaces loader dependencies, one resource family at a time | Check geometry, texture, state and shader descriptions against live inputs, including both shader library formats. Detect an unexpected legacy allocation. |
 | 2D | A replaces residual GPU services, one caller at a time | Check streams, queries, visibility, background work and deferred lists identified by P4. Compare actual visibility and draw order. Reject a translated call. |
 | 2E | A and B complete loading, menus, pause, overlays and UI in separate briefs | Attribute outside-view work. Exercise cold launch, real loading frames, menus, text, cursor, reticle and return to gameplay. Detect a missing widget or blank substitute. |

@@ -15,7 +15,7 @@ and timing decision before considering any change to the default renderer.
 The original game, a same-device duplicate, and an independent process
 can produce different pixels despite using identical shader bytecode.
 Changing one exposure resource or recreating a pixel shader reproduced
-the same differences. The [fixed-input tests](../PHASE_3.md#comparing-lens-precision-variants)
+the same differences. The [fixed-input tests](../phases/PHASE_3.md#comparing-lens-precision-variants)
 rejected two PS-only changes. Errors near high-contrast boundaries
 also persisted with an exact copy of the PiP producer image.
 

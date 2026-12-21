@@ -14,11 +14,11 @@ commitment or a forecast of model token spend.
 
 ## Work breakdown
 
-Start with the [first supported level](decisions/0019-scene.md),
+Start with the [first supported level](../decisions/0019-scene.md),
 28–53 engineer-weeks. That figure includes the first complete rendering
 path, one scene's materials, shadow passes, post effects, temporal state
 and initial acceptance. The depot does not retire that work. The original
-27–55 week estimate in the [assessment](../DX12_RENDERER_ASSESSMENT.md)
+27–55 week estimate in the [assessment](../../DX12_RENDERER_ASSESSMENT.md)
 is an alternative starting estimate. Do not add it to this one.
 
 | Increment after the first level | Engineer-weeks | Deliverable and exit check |
@@ -58,7 +58,7 @@ SDK maintenance is outside the range.
    analysis and review can overlap. Physics, captured input and every
    API under test must follow the same scenario.
 4. Keep R4 as the default until equivalent quality and recovery pass,
-   the [funding gate](decisions/0020-production.md) is met, and owners
+   the [funding gate](../decisions/0020-production.md) is met, and owners
    accept support obligations. A startup override is useful for recovery.
    A silent mid-frame switch would invalidate history, caches and timing.
 

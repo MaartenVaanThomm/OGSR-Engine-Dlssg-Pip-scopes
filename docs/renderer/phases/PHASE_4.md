@@ -7,8 +7,8 @@ objects consistently. The source population is the union of normal static
 leaves submitted to either priority-zero opaque graph in a single frame.
 Each launch has its own union. Object IDs are local to the frame.
 
-[Decision 0017](decisions/0017-visibility.md) fixes the test and draw safety
-rules. [Capture and format](../../tools/renderer_research/overlap/CANDIDATES.md)
+[Decision 0017](../decisions/0017-visibility.md) fixes the test and draw safety
+rules. [Capture and format](../../../tools/renderer_research/overlap/CANDIDATES.md)
 describes the command line, wire layout and offline checks. The capture
 records world-space boxes before the visual renders. The exporter requires
 identity world transforms and a single view/projection pair per view. It
@@ -26,14 +26,14 @@ Keep the local archives under E:/Build/r4-p4-bounds-d09e35240. L064,
 L0192 and L0319 contain game.log and the corresponding bench CSV. Run
 the stationary validator at the recorded offset, then run candidates.py
 at c7c03bc60 into a new directory. Compare the three file hashes to the
-[evidence ledger](evidence/2026-12-12-visibility.csv). Camera order in the
+[evidence ledger](../evidence/2026-12-12-visibility.csv). Camera order in the
 binary is PiP then main. For each, the double-precision corner test and
 a separate support-point test on the serialized bytes must agree on every
 leaf in order. Never bind reference.json as GPU input.
 
 ### Interpretation
 
-The R4 [PiP calculation](../../ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp#L828)
+The R4 [PiP calculation](../../../ogsr_engine/Layers/xrRenderPC_R4/r2_R_calculate.cpp#L828)
 constructs a separate narrow lens projection for traversal and passes the
 side and far planes to ViewBase. The frustum experiment instead uses the
 actual draw projection and all six D3D planes. A positive geometric result
@@ -72,7 +72,7 @@ boundary controls for both cameras before accepting GPU culling.
 
 ## D3D11 compute culling
 
-The [D3D11 tool](../../tools/renderer_research/visibility/README.md)
+The [D3D11 tool](../../../tools/renderer_research/visibility/README.md)
 classified both views with one dispatch per archive. Each group handles
 64 consecutive leaves. A shared-memory prefix sum keeps visible IDs in
 candidate order. Fixed capacity makes overflow testable and leaves counts
@@ -82,7 +82,7 @@ synchronizes the GPU for validation, so these runs cannot establish cost.
 On the NVIDIA GeForce RTX 3090 at feature level 11.1, the GPU matched
 all 3,986 game-derived CPU decisions and all 66 game-derived bin counts
 and ordered ID lists. The D3D11 debug layer reported no errors or warnings.
-The [run ledger](evidence/2026-12-13-compute.csv) includes hashes of the
+The [run ledger](../evidence/2026-12-13-compute.csv) includes hashes of the
 executable, shader sources, geometry, masks, logs and routed slots.
 
 | Frame | PiP selected / fallback / control | Main selected / fallback / control | Extra PiP leaves without slots |
@@ -118,7 +118,7 @@ any combined timing result.
 
 ## Counted D3D12 indirect draws
 
-The [hardware ledger](evidence/2026-12-13-indirect.csv) records three
+The [hardware ledger](../evidence/2026-12-13-indirect.csv) records three
 stationary inputs and two synthetic controls. On the RTX 3090 the
 debug layer with GPU-based validation accepted the final implementation
 in E:/Build/r5-p4-v12-pilot3. All 3,986 geometric decisions and 66
@@ -132,7 +132,7 @@ The verifier compares counts, arguments, active pixels and untouched
 pixels. The swapped-camera control reversed the two synthetic populations.
 Omitting the first nonempty bin failed at slot zero (expected 9000, got
 zero). The ID target tests command execution and rank. The separate
-[real range protocol](decisions/0018-indirect.md) tests material draws.
+[real range protocol](../decisions/0018-indirect.md) tests material draws.
 
 Early trials caught missing UAV permissions and an invalid root signature
 for an indexed-only command. StartInstanceLocation also failed to encode
@@ -142,7 +142,7 @@ submissions. Fence retirement precedes CPU inspection and resource reuse.
 
 ## Combined R4 controls
 
-The [quality runs](evidence/2026-12-13-caster.csv) used build eb5918db6
+The [quality runs](../evidence/2026-12-13-caster.csv) used build eb5918db6
 and the native stationary GA profile in the disposable install. Compare
 the production path to its same-frame twin at offset 64. Each view has
 one static graph and three deferred sun lists. The replay and caster
@@ -168,17 +168,17 @@ without measuring additional unique objects, changed traversal or
 more shadow-map coverage. It qualifies live R4 shadow sensitivity only.
 The six archives are in E:/Build/r5-p4-shadow-eb5918db6.
 
-Run the [guarded series](../../tools/renderer_research/timing/run_pressure.ps1)
+Run the [guarded series](../../../tools/renderer_research/timing/run_pressure.ps1)
 with the clean and hook executables, both full revisions, disposable
 game directory, a fresh output directory and the accepted 1a run.json as
 BaselineManifest. Use -Execute only for the actual series. Run
-[pressure.py](../../tools/renderer_research/timing/pressure.py) on the
+[pressure.py](../../../tools/renderer_research/timing/pressure.py) on the
 archive directory and keep the warmups separate. The original launch
 script used the same baseline path as a local constant.
 
 ## Stationary pressure result
 
-The [32-launch ledger](evidence/2026-12-13-pressure.csv) includes one
+The [32-launch ledger](../evidence/2026-12-13-pressure.csv) includes one
 warmup per binary. E:/Build/r5-p4-pressure-eb5918db6 contains the source
 logs, CSV files, run manifests and report.json. The runner verified all
 files at the series boundaries and rechecked the executable, profile,
@@ -186,7 +186,7 @@ save and replay for each launch. The content digest matches the Phase 1A
 control. Each launch released its test lock after process exit and cleanup.
 No capture video, frame generation or twin rendering ran during timing.
 
-The [predeclared p95 limit](decisions/0018-indirect.md) is **8.913 ms**
+The [predeclared p95 limit](../decisions/0018-indirect.md) is **8.913 ms**
 and the stretch target is **8.022 ms**. Lower is better. These are
 stationary launch statistics for the approved save and settings on the
 RTX 3090. The clean baseline uses all ten launch p95s. Each other arm has
@@ -218,7 +218,7 @@ and a second real workload remain conditions for revisiting this choice.
 
 ## Actual GPU-generated material draws
 
-The [range ledger](evidence/2026-12-13-ranges.csv) covers main 36–43
+The [range ledger](../evidence/2026-12-13-ranges.csv) covers main 36–43
 at frame 1152, PiP 71–77 at 1150 and PiP 124–130 at 891. The three
 logs and bench CSVs match the same-launch static bounds and archives
 in E:/Build/r5-p4-indirect-70c6f65fe. D3D11 reference and D3D12 indirect
@@ -230,8 +230,8 @@ exact-required bytes matched. Only main velocity used the existing
 no errors. PiP had the known unbound slot 2 warning because it has no
 velocity attachment. No archived frame was timed.
 
-The [runner](../../tools/renderer_research/frozen/run_indirect.ps1)
-and [argument checker](../../tools/renderer_research/overlap/indirect_report.py)
+The [runner](../../../tools/renderer_research/frozen/run_indirect.ps1)
+and [argument checker](../../../tools/renderer_research/overlap/indirect_report.py)
 reject missing or reordered draws. This is a bounded visible sample.
 The full-scene timing comparison remains disqualified.
 

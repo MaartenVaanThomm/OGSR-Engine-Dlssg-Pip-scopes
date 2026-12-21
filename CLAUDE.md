@@ -22,7 +22,7 @@ Owner direction, 15 December 2026. Applies to R5 DX12 and R5 Vulkan.
 
 ## Native DX12 delivery
 
-The [architecture and decisions](docs/renderer/NATIVE_ARCHITECTURE.md) map the runtime paths, ownership, model contributions and validation tools. Use the [N2 geometry notes](docs/renderer/N2_GEOMETRY.md) to reproduce the first offscreen indexed draws. Check the [current tracker](docs/DX12_NATIVE_PROGRESS.md) before treating a diagnostic milestone as gameplay coverage.
+The [architecture and decisions](docs/renderer/native/NATIVE_ARCHITECTURE.md) map the runtime paths, ownership, model contributions and validation tools. Use the [N2 geometry notes](docs/renderer/native/N2_GEOMETRY.md) to reproduce the first offscreen indexed draws. Check the [current tracker](docs/DX12_NATIVE_PROGRESS.md) before treating a diagnostic milestone as gameplay coverage.
 
 On `dx12-native-level`, read the [latest native checkpoint](docs/DX12_NATIVE_CHECKPOINT.md), [handoff](docs/renderer/HANDOFF.md), [native plan](docs/DX12_NATIVE_PLAN.md#integration-order) and [checklist](docs/DX12_NATIVE_PROGRESS.md). Wait for owner approval before starting implementation or dispatching workers. Follow the [worker assignments](docs/DX12_NATIVE_PLAN.md#parallel-work) and [phase review procedure](docs/DX12_NATIVE_PLAN.md#phase-reviews). N0, N1 and subsequent N numbers are phases. Each checkbox is a milestone. Require an independent review after every phase. Use Claude Opus at Medium for N7 and Gemini 4 Neon at Medium for other phases. Use the [T3 test mutex](docs/DX12_NATIVE_PLAN.md#t3-test-mutex) for every game, GPU and focus test, including worker runs.
 

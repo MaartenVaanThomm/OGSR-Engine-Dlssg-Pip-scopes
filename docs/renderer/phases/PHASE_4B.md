@@ -1,13 +1,13 @@
 # Phase 4B · Runnable engine paths
 
-**Scope clarification · GPT-6.3 Astra (Codex)** — The procedural yard satisfied the smaller scene selected in [decision 0019](decisions/0019-scene.md). It did not deliver the expected real OGSR level on native DX12. See the [remaining work](HANDOFF.md#first-real-level) before using this result.
+**Scope clarification · GPT-6.3 Astra (Codex)** — The procedural yard satisfied the smaller scene selected in [decision 0019](../decisions/0019-scene.md). It did not deliver the expected real OGSR level on native DX12. See the [remaining work](../HANDOFF.md#first-real-level) before using this result.
 
 ## Device and frame contract
 
 The selected renderer is fixed before device creation. The [startup
-code](../../ogsr_engine/xr_3da/EngineAPI.cpp) sets g_current_renderer.
-R4 retains its D3D11 device. On R5, [CHW](../../ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp)
-passes the selected DXGI adapter to [the D3D12 device owner](../../ogsr_engine/Layers/xrRenderDX10/r5_device.cpp)
+code](../../../ogsr_engine/xr_3da/EngineAPI.cpp) sets g_current_renderer.
+R4 retains its D3D11 device. On R5, [CHW](../../../ogsr_engine/Layers/xrRenderDX10/dx10HW.cpp)
+passes the selected DXGI adapter to [the D3D12 device owner](../../../ogsr_engine/Layers/xrRenderDX10/r5_device.cpp)
 and creates the flip chain on the direct queue. No FG pacer or NGX
 interpolation is involved in this path. Creation failure must not
 silently downgrade to the D3D11 presenter. Check the active marker and
@@ -23,17 +23,17 @@ flush pending D3D11 work, drain the direct
 queue, release cached composition resources and rebuild the size-dependent
 views. Shutdown follows the same drain before releasing the swap chain.
 
-For the yard, [the engine loop](../../ogsr_engine/xr_3da/device.cpp)
+For the yard, [the engine loop](../../../ogsr_engine/xr_3da/device.cpp)
 pumps real messages while the yard takes over idle rendering. The
-[shared mesh and HLSL](../../ogsr_engine/Layers/xrRenderDX10/r5_yard.h)
-drive [D3D11](../../ogsr_engine/Layers/xrRenderDX10/r5_yard11.cpp) and
-[direct D3D12](../../ogsr_engine/Layers/xrRenderDX10/r5_yard12.cpp).
+[shared mesh and HLSL](../../../ogsr_engine/Layers/xrRenderDX10/r5_yard.h)
+drive [D3D11](../../../ogsr_engine/Layers/xrRenderDX10/r5_yard11.cpp) and
+[direct D3D12](../../../ogsr_engine/Layers/xrRenderDX10/r5_yard12.cpp).
 There is no simulation, level loading, actor, PiP, DLAA or gameplay UI
 in this path. R5 initializes compatibility services during startup and
 retains a D3D11 engine surface, but the native yard draw never samples it.
 
 With no yard switch, R5 flushes the D3D11 context and unwraps the scene surface,
-transitions from COMMON to PIXEL_SHADER_RESOURCE, composes it via an integer-coordinate [fullscreen load](../../ogsr_engine/Layers/xrRenderDX10/r5_compose.cpp),
+transitions from COMMON to PIXEL_SHADER_RESOURCE, composes it via an integer-coordinate [fullscreen load](../../../ogsr_engine/Layers/xrRenderDX10/r5_compose.cpp),
 returns the surface to COMMON and passes the submitted fence to ReturnUnderlyingResource. Queue order provides
 the dependency. This path inherits the compatibility layer's shader and
 feature restrictions and cannot stand in for native whole-game timing.
@@ -61,7 +61,7 @@ The local release folder is `E:/Build/r5-release-35ce756b9`. Run
 `pwsh -File E:/Build/r5-release-35ce756b9/Start-R5.ps1`. Add
 `-Renderer r4` for the reference. Esc exits the looping depot.
 The wrapper checks the binary digest and calls the repository
-[launcher](../../tools/renderer_research/timing/start_yard.ps1).
+[launcher](../../../tools/renderer_research/timing/start_yard.ps1).
 Its bounded `-SelfTest` variant passed 360 frames and restored the
 user profile. The interactive loop was not manually played.
 
@@ -75,7 +75,7 @@ and run the following in PowerShell 7 from the repository root.
 Set `$game` to the disposable install root and `$exe` to the absolute
 path of the binary produced by the linker. Set `$revision` to the full
 40-character commit used to build that binary. For the preserved
-executable use the [pinned revision](HANDOFF.md#builds-and-evidence),
+executable use the [pinned revision](../HANDOFF.md#builds-and-evidence),
 even when running newer scripts. Set `$normal`, `$debugDir` and `$bench`
 to separate unused absolute paths. The local build overrides
 XR_3DA OutDir, which produces MSB8012. Existing overflow warnings also
@@ -100,7 +100,7 @@ before resuming. Use default R4 to return to the production API.
 
 ### Acceptance evidence
 
-[Normal](evidence/2026-12-13-yard.json) and [debug](evidence/2026-12-13-yard-debug.json)
+[Normal](../evidence/2026-12-13-yard.json) and [debug](../evidence/2026-12-13-yard-debug.json)
 reports pin identical images, executable, adapter and settings. The local
 archives are r5-yard-shared and r5-yard-shared-debug under E:/Build.
 Frames 40 and 220 used 2560×1440. Frame 120 used 1280×720. Both paths
@@ -125,9 +125,9 @@ the gameplay path or GPU-based validation.
 
 ## Native yard measurements
 
-[All launches, digests and metrics](evidence/2026-12-13-yard-timing.csv)
+[All launches, digests and metrics](../evidence/2026-12-13-yard-timing.csv)
 come from E:/Build/r5-yard-bench, executable 35ce756b9 as pinned in
-[the image report](evidence/2026-12-13-yard.json). Use
+[the image report](../evidence/2026-12-13-yard.json). Use
 `python -B tools/renderer_research/timing/engine_evidence.py <root> yard <new.csv>`
 to validate the raw logs and reproduce the export. R4 and R5 share the
 same vertex data, projection, shaders and scene. The direct yard draw

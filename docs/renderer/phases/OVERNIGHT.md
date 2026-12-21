@@ -10,7 +10,7 @@ d023920df for the renderer baseline.
 
 | Question | Decision and basis |
 |---|---|
-| Minimum and stretch | The user requires R4 performance as the floor. Use the clean warmed median p95 and an optimistic 10% lower target. [Protocol](decisions/0018-indirect.md) |
+| Minimum and stretch | The user requires R4 performance as the floor. Use the clean warmed median p95 and an optimistic 10% lower target. [Protocol](../decisions/0018-indirect.md) |
 | Phase 4 outcome | A missing full-workload comparison disqualifies GPU-driven production selection. Retain the ordered native path as the integration default unless equivalence and timing support a change. |
 | Phase 4B | A runnable build is mandatory even if slower. Prefer an actual in-engine scene. Explicitly identify any remaining D3D11 services, unsupported effects and untested hardware. |
 | Phase 5 | Make a funding recommendation on the measured scope. Missing equivalence, hardware or noise evidence precludes an affirmative speed claim. Preserve open items in the final retrospective. |

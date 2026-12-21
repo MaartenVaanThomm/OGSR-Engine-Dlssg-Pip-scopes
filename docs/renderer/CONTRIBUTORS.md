@@ -68,7 +68,7 @@ All rows below used Codex. Astra means GPT-6.3 Astra (`gpt-6.3-astra`, medium), 
 | `c96ac55f5` and `4506c79c2` | Terra medium and Astra | Terra added shared ETW build coverage and the paired analyzer. Astra ran and independently verified both dispatch series, including raw QPC intervals through Present, and wrote decision 0009. |
 | `4db102cfd` | Terra medium and Astra | Terra tightened scheduler boundary validation. Astra rechecked both saved traces and the shared suite. |
 | `1e12f2206`, `680334ca4`, `d773f65a8`, `fab741ac7`, `4c558bfb4`, `658d27fcb` | Terra medium and Astra | Terra built the original-format validator, serial overhead and dispatch runners, paired analysis and tests. Astra specified the experiment, built clean R4 from the owner-approved revision, identified the revision and switch mismatches, ran the series, independently checked the raw CSV and log data and documented the decision. |
-| Review of `34ec39996` and instrumentation `6adaf6860` | Claude Opus 5.5 medium and GPT-6.3 Astra | Opus passed the ordered D3D11 control and flagged sample scope, window sensitivity, p99 spikes, partial counterbalancing and unresolved GPU occupancy. Astra [rechecked both windows and archived the matching profiles](PHASE_1A.md#independent-phase-1a-review). |
+| Review of `34ec39996` and instrumentation `6adaf6860` | Claude Opus 5.5 medium and GPT-6.3 Astra | Opus passed the ordered D3D11 control and flagged sample scope, window sensitivity, p99 spikes, partial counterbalancing and unresolved GPU occupancy. Astra [rechecked both windows and archived the matching profiles](phases/PHASE_1A.md#independent-phase-1a-review). |
 
 ## Phase 2 · D3D11 control
 
@@ -84,7 +84,7 @@ All rows below used Codex. Astra means GPT-6.3 Astra (`gpt-6.3-astra`, medium), 
 
 ## Project retrospective
 
-The owner requested an extensive retrospective after R5. OpenAI Codex GPT-6.3 Astra prepared the [report outline and initial evidence](RETROSPECTIVE.md) during Phase 2. Add the final authors and reviewers when the report is completed.
+The owner requested an extensive retrospective after R5. OpenAI Codex GPT-6.3 Astra prepared the [report outline and initial evidence](phases/RETROSPECTIVE.md) during Phase 2. Add the final authors and reviewers when the report is completed.
 
 ## Phase 3 · One opaque submission
 
@@ -93,7 +93,7 @@ The owner requested an extensive retrospective after R5. OpenAI Codex GPT-6.3 As
 | `bf46ec87e`, `139456316`, `074baeaf1`, `de0576a6c`, `8a0cc05c7` | OpenAI Codex GPT-6.1 Terra medium | Retained creation metadata, immediate-context capture, archive and CPU checks, issue wiring and bridge build fix. |
 | `db164a753`, `f530f5b33`, `01325030d`, `6cdbfc5ef` | OpenAI Codex GPT-6.1 Terra medium | Rebuilt D3D11 state, implemented D3D12 transfers, pipeline and hardware replay. |
 | `031897609` | OpenAI Codex GPT-6.1 Terra low | Checked archive identity against the original issue ledger and tested rejection cases. |
-| [Experiment](PHASE_3.md) | OpenAI Codex GPT-6.3 Astra | Specified interfaces, selected the scope, integrated and verified builds and prepared local capture and fault controls. |
+| [Experiment](phases/PHASE_3.md) | OpenAI Codex GPT-6.3 Astra | Specified interfaces, selected the scope, integrated and verified builds and prepared local capture and fault controls. |
 | `c55648ef2`, `6d28c77c2`, `febab9624`, `58284eb2b`, `6318672cb`, `c026ae01d` | OpenAI Codex GPT-6.1 Terra medium | Split depth planes, captured lighting, measured velocity, added the reflected history control and applied the stationary rule using original depth coverage. |
 | `f6b7bab0f`, `7f545bd51`, `a074c1823` | OpenAI Codex GPT-6.1 Terra low | Validated lighting identity, kept tests active in Release and fixed GUID linkage. |
 | [Decision 0013](decisions/0013-frozen-motion.md) | OpenAI Codex GPT-6.3 Astra | Measured plane layouts, checked shader disassembly, defined the fresh-run policy and verified both APIs against local captures. |
@@ -155,3 +155,4 @@ The project owner requested Muse workers from this phase onward.
 | e3ffab91c, 784422bf8 | Muse Spark 1.3 | In-engine QPC and timestamp collection and independent Python record validation with rejection tests. |
 | Phase 5 through b44528bce | Muse Wonder 1.0 medium | Independent offline review of four gameplay segments, input identity, camera drift, noise and the two diagnostic timelines. Supported deferral within the tested scope. |
 | b44528bce, 258a2d9df and Phase 5 closeout | GPT-6.3 Astra (Codex) | Ran the hardware series, checked archive identities, compiled evidence, documented timeline reproduction, migration cost, recommendation and retrospective. |
+| Renderer docs folder layout | Claude Haiku 5.5 (claude-haiku-5-5) | Grouped loose phase, checkpoint, guide and native notes into folders; rewrote relative links and path references in both checkouts. |

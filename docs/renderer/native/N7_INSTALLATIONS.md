@@ -7,7 +7,7 @@ Use **OGSR alone** for ordinary gameplay, image comparisons, stability and perfo
 | | OGSR PiP Scopes fork alone | OGSR + GA scope fixture |
 |---|---|---|
 | Game data | Original Shadow of Chernobyl archives plus this fork's resources | Working GA installation with its own archives, scripts, models and matching fork resources |
-| Launcher | [Start-OGSR-PiP.cmd](../../tools/renderer_research/n7_interactive/ogsr-pip/Start-OGSR-PiP.cmd) beside `OGSR.zip` | [Start-N7.cmd](../../tools/renderer_research/n7_interactive/Start-N7.cmd) beside the GA `fsgame.ltx` |
+| Launcher | [Start-OGSR-PiP.cmd](../../../tools/renderer_research/n7_interactive/ogsr-pip/Start-OGSR-PiP.cmd) beside `OGSR.zip` | [Start-N7.cmd](../../../tools/renderer_research/n7_interactive/Start-N7.cmd) beside the GA `fsgame.ltx` |
 | Profile | Supplied `Play/_appdata_/n7_pip.ltx` | Creates `_appdata_/n7_interactive.ltx` from the GA copy's `user_ogsr.ltx` on first launch |
 | Save | New game unless `Play/_appdata_/savedgames/all.sav` exists | Requires a compatible GA `_appdata_/savedgames/test.sav` for direct load |
 | Observed shader library | Binary `shaders.xr` | Text `shaders.ltx` |
@@ -18,16 +18,16 @@ These are measured fixture counts. An addon or different level can change them. 
 
 ## OGSR alone
 
-1. Extract the [OGSR-only kit](../../tools/renderer_research/n7_interactive/ogsr-pip/README.txt) into a fresh writable directory. Supply the original 14 archives, `gamedata.db0` through `gamedata.dbd`, and the Microsoft Visual C++ x64 runtime. Drag the directory containing the archives onto the launcher, or put the kit directly under that directory and double-click the launcher.
+1. Extract the [OGSR-only kit](../../../tools/renderer_research/n7_interactive/ogsr-pip/README.txt) into a fresh writable directory. Supply the original 14 archives, `gamedata.db0` through `gamedata.dbd`, and the Microsoft Visual C++ x64 runtime. Drag the directory containing the archives onto the launcher, or put the kit directly under that directory and double-click the launcher.
 2. Setup builds an isolated `Play` directory. It links the archives on the same volume or copies them across volumes. Leave linked archives unchanged. It copies OpenAL32 from the source or verifies and extracts OpenAL Soft 1.24.3. The kit supplies the engine, configuration, scripts and shaders. It requires no GA, SWR, DLSS DLLs, existing profile or test save.
 3. Let first-run shader compilation finish. Normal startup includes the movie and a brief black transition. Automated tests skip the movie or load a compatible save. For manual checks use the menu to load other saves. Restart after a preset change. The supplied profile uses TAA, low sun quality, SSFX Shadows and SSS off, and frame generation off.
-4. On an upgrade use a fresh kit folder. An existing `Play/.n7-pip-ready` bypasses extraction, so replacing only the nested ZIP leaves the old executable installed. The [packaging script](../../tools/renderer_research/n7_interactive/ogsr-pip/New-OgsrPreview.ps1) takes an optimized x64 Release executable and exports tracked fork resources from HEAD.
+4. On an upgrade use a fresh kit folder. An existing `Play/.n7-pip-ready` bypasses extraction, so replacing only the nested ZIP leaves the old executable installed. The [packaging script](../../../tools/renderer_research/n7_interactive/ogsr-pip/New-OgsrPreview.ps1) takes an optimized x64 Release executable and exports tracked fork resources from HEAD.
 
 ## OGSR + GA for scope tests
 
-1. Make a separate writable copy of working GA. Keep its file layout, archives and matching runtime DLLs. The [historical GA kit](../../tools/renderer_research/n7_interactive/N7-README.txt) checks for OpenAL32, nvngx_dlss and nvngx_dlssg beside the engine even with frame generation disabled. This launcher check was one source of the apparent baseline dependency.
+1. Make a separate writable copy of working GA. Keep its file layout, archives and matching runtime DLLs. The [historical GA kit](../../../tools/renderer_research/n7_interactive/N7-README.txt) checks for OpenAL32, nvngx_dlss and nvngx_dlssg beside the engine even with frame generation disabled. This launcher check was one source of the apparent baseline dependency.
 2. Use the matching fork shaders and `config/pip_scopes.ltx` with a fresh shader cache. The reference used the summer addon. Keep the original engine and put the preview at `bin_x64/xrEngine-N7.exe`. Use a separate dry daytime Cordon save suitable for the scope test. Preserve existing saves.
-3. Launch with the GA script. If regenerating settings, move only the generated preview profile aside while the game is closed. Follow the [scope plan](../SCOPE_TEST_PLAN.md) for paired checks. N7 lens composition remains incomplete. Earlier [GA evidence](N7_EFFECTS.md) covers a different fixture from the [OGSR-only route](N7_OGSR_BUNKER.md).
+3. Launch with the GA script. If regenerating settings, move only the generated preview profile aside while the game is closed. Follow the [scope plan](../../SCOPE_TEST_PLAN.md) for paired checks. N7 lens composition remains incomplete. Earlier [GA evidence](N7_EFFECTS.md) covers a different fixture from the [OGSR-only route](N7_OGSR_BUNKER.md).
 
 ## Renderer differences that mattered
 
@@ -38,4 +38,4 @@ These are measured fixture counts. An addon or different level can change them. 
 
 ## Evidence to collect
 
-Use the shared T3 test lock for each automated game, GPU or focus run. Keep it through process exit and cleanup. Label the data set, build hash, preset, save and route. Preserve the latest `_appdata_/logs/xray_*.log` from the affected copy and remove personal paths before sharing it. Check `N7OMIT`, `LEVELIVE error`, `REJECT`, `FATAL ERROR` and the D3D12 debug summary. An absent omission marker does not establish visual fidelity. Compare the actual R4 G-buffer as well as the reduced control. Keep the [lifetime profiles](../../tools/renderer_research/level_life/README.md) separate.
+Use the shared T3 test lock for each automated game, GPU or focus run. Keep it through process exit and cleanup. Label the data set, build hash, preset, save and route. Preserve the latest `_appdata_/logs/xray_*.log` from the affected copy and remove personal paths before sharing it. Check `N7OMIT`, `LEVELIVE error`, `REJECT`, `FATAL ERROR` and the D3D12 debug summary. An absent omission marker does not establish visual fidelity. Compare the actual R4 G-buffer as well as the reduced control. Keep the [lifetime profiles](../../../tools/renderer_research/level_life/README.md) separate.

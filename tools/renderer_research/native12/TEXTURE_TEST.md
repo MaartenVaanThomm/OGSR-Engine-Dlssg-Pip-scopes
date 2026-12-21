@@ -136,7 +136,7 @@ Acquire the T3 mutex for the run. The test is synchronous and creates no
 child processes.
 
 ```powershell
-& "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" `
+& "$HOME/agent-mutex/Invoke-AgentMutex.ps1" `
     -Owner "OGSR native / texture_test" -WaitSeconds 600 -Run {
     if (Get-Process xrEngine,PresentMon*,texture_test,resource_test,pipeline_test,lifetime_test,renderdoccmd,qrenderdoc,obs64,pixwin,WinPixGpuCapturer,benchmark*,vulkaninfo -ErrorAction SilentlyContinue) {
         throw 'Renderer busy'
@@ -149,7 +149,7 @@ child processes.
 Then run the control in a second lock acquisition and require exit 1:
 
 ```powershell
-& "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" `
+& "$HOME/agent-mutex/Invoke-AgentMutex.ps1" `
     -Owner "OGSR native / texture_test wrong-bias" -WaitSeconds 600 -Run {
     & "$env:TEMP\texture_test.exe" --wrong-bias
     if ($LASTEXITCODE -ne 1) { throw 'Wrong-bias control must fail with exit 1' }

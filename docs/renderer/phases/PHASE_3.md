@@ -44,7 +44,7 @@ buffer regions and executable shader bytecode.
 
 One match qualifies one submission. It cannot establish full pass order,
 deferred shadow playback, target reuse, temporal history, independent final
-colour or speed. The [first tracker milestone](../DX12_PROGRESS.md#3--dx12-parity)
+colour or speed. The [first tracker milestone](../../DX12_PROGRESS.md#3--dx12-parity)
 requires real opaque and shadow or light passes on DX12.
 
 ## Stationary opaque capture
@@ -52,7 +52,7 @@ requires real opaque and shadow or light passes on DX12.
 The Release x64 producer at `8a0cc05c7` captured engine frame 680,
 64 frames after the still marker. Main static slot 0 was object 1, material 1,
 pass 0, with base vertex 51659, start index 496878 and 339 indices. The
-[identity check](../../tools/renderer_research/overlap/freeze.py) resolved
+[identity check](../../../tools/renderer_research/overlap/freeze.py) resolved
 that slot against the successful legacy issue ledger. The original CSV qualified
 with 400 counted rows. Both the executable and profile were restored by hash.
 
@@ -80,7 +80,7 @@ On the RTX 3090, the device reported separate R32_TYPELESS and R8_TYPELESS
 footprints with logical rows of 10,240 and 2,560 bytes. The original code
 assumed four bytes per pixel for both. Revision `c55648ef2` separates the
 low 24 depth bits and high stencil byte, using independent row pitches. The
-[CPU regression](../../tools/renderer_research/frozen/depth_planes_test.cpp)
+[CPU regression](../../../tools/renderer_research/frozen/depth_planes_test.cpp)
 uses nonzero stencil values and padded rows.
 
 With that correction, the native replay matched position, colour, heat and
@@ -120,7 +120,7 @@ feeds the replayed lighting pass.
 
 ## Validation results
 
-[Archive identities](evidence/2026-12-12-frozen.csv) · [Decision 0013](decisions/0013-frozen-motion.md) · [Tool guide](../../tools/renderer_research/frozen/README.md)
+[Archive identities](../evidence/2026-12-12-frozen.csv) · [Decision 0013](../decisions/0013-frozen-motion.md) · [Tool guide](../../../tools/renderer_research/frozen/README.md)
 
 On 12 December 2026 the RTX 3090 ran the detached D3D11 and D3D12
 executables serially, each with its required debug layer. The game used
@@ -140,7 +140,7 @@ lighting capture here. Game data and shader binaries stay local.
 | Lighting | 192 | 1004 | 3,509,909 | — | — |
 | Opaque | 319 | 1131 | 1,003,911 | 576,135 | 1,003,870 |
 
-The [lighting resolve](../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp)
+The [lighting resolve](../../../ogsr_engine/Layers/xrRenderPC_R4/r4_rendertarget_phase_combine.cpp)
 is the complete single-triangle combine_1 operation after clouds. It reads
 the G-buffer, accumulated lighting and environment textures and shades
 through the existing stencil mask. Both APIs matched the RGBA16F output
@@ -178,10 +178,10 @@ order through shared depth reuse, then test connected combine and motion.
 ## Ordered PiP and connected output
 
 **Experiment and analysis by GPT-6.3 Astra, implementation by GPT-6.1 Terra.**
-[Archive identities](evidence/2026-12-12-continuity.csv) ·
-[Continuity rule](decisions/0014-draw-continuity.md) ·
-[Colour and velocity rules](decisions/0015-linked-colour.md) ·
-[Commands](../../tools/renderer_research/frozen/README.md).
+[Archive identities](../evidence/2026-12-12-continuity.csv) ·
+[Continuity rule](../decisions/0014-draw-continuity.md) ·
+[Colour and velocity rules](../decisions/0015-linked-colour.md) ·
+[Commands](../../../tools/renderer_research/frozen/README.md).
 
 ### Consecutive submissions
 
@@ -250,7 +250,7 @@ dependency, not a reconstruction of every operation between the views.
 D3D12 warned about the absence of a depth view on the measured no-DSV path.
 
 The pilot was frame 878. The two fresh launches below used [decision
-0015](decisions/0015-linked-colour.md) at replay commit `17a211c91`. The table
+0015](../decisions/0015-linked-colour.md) at replay commit `17a211c91`. The table
 counts pixels differing from the original in at least one channel. A numerical
 pass can have differences. Neither launch passed the separate strict pipeline
 test on either API.
@@ -282,7 +282,7 @@ a same-device live duplicate before relaxing any comparison.
 The original 2,616-byte VS declared TEXCOORD7 without writing it. The
 6,292-byte GS read all four components while forwarding the structure.
 D3D12 rejected this pipeline at creation. The captured PS did not consume
-that field. [The VS](../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/3dss_base.vs)
+that field. [The VS](../../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/3dss_base.vs)
 now initializes RDrops to zero in `d23fb9bea`. FXC verified all four writes
 for SKIN_0. A separate SKIN_NONE attempt failed on an existing P_old field
 mismatch. Do not generalize to that permutation.
@@ -306,7 +306,7 @@ R5 game is claimed.
 
 ### Repeated linked submission
 
-The [32-iteration series](evidence/2026-12-12-repeated.csv) uses the
+The [32-iteration series](../evidence/2026-12-12-repeated.csv) uses the
 previously qualified offset 192 pair in the continuity manifest. The same
 device, direct queue and fence survive across iterations. The replay releases
 the per-iteration objects, samples memory and checks the debug queue after
@@ -332,13 +332,13 @@ frame-time comparison follows from this microbenchmark.
 ### Memory and pipeline creation report
 
 The same RTX 3090 ran two fresh processes per workload, each with 32
-iterations of two draws. The [full measurements](evidence/2026-12-12-repeated.csv)
+iterations of two draws. The [full measurements](../evidence/2026-12-12-repeated.csv)
 record raw QPC ticks and bytes after release. Use the
-[continuity manifest](evidence/2026-12-12-continuity.csv) for the inputs.
+[continuity manifest](../evidence/2026-12-12-continuity.csv) for the inputs.
 Run frozen12 with `--repeat 32` and either `--next` for the geometry pair
 or `--source` and `--slot 5` for the linked pair. Keep the stationary
 velocity flag for main, strict mode for PiP and linked colour for the
-offset 192 pair. See the [replay guide](../../tools/renderer_research/frozen/README.md).
+offset 192 pair. See the [replay guide](../../../tools/renderer_research/frozen/README.md).
 
 Each cell in the timing columns gives first creation / median repeat
 in milliseconds for the corresponding draw index. Driver caches may
@@ -370,11 +370,11 @@ captures or demonstrate that caching PSOs improves game frame time.
 
 ### Same-device lens investigation
 
-[Capture identities](evidence/2026-12-12-probes.csv) cover the game logs,
+[Capture identities](../evidence/2026-12-12-probes.csv) cover the game logs,
 replays and archives, including the negative control. The original lens
 draw remains in place. Each diagnostic draws to an independently initialized
 copy before the original, then compares it against the captured original.
-The [offline checker](../../tools/renderer_research/overlap/DUPLICATE.md)
+The [offline checker](../../../tools/renderer_research/overlap/DUPLICATE.md)
 validates record order, identity and the path at the selected frame.
 
 | Offset | Frame | Live changed pixels | Live differences | Detached D3D11 / D3D12 differing pixels | Maximum blue steps vs original |
@@ -443,7 +443,7 @@ these selected opaque draws does not independently reconstruct DLAA.
 
 ### Isolating the exposure input
 
-On frame 1139 the [age probe](../../tools/renderer_research/overlap/DUPLICATE.md)
+On frame 1139 the [age probe](../../../tools/renderer_research/overlap/DUPLICATE.md)
 selected the 87,008-byte pixel shader from the 3dss_reticle.ps cache entry.
 Its reflection names t2 as s_tonemap. The resource is a one-pixel R32_FLOAT
 texture. The shader loads texel zero. Only the t2 replacement among t0–t4
@@ -463,7 +463,7 @@ The linked D3D12 lens differed from the game at 8,284 pixels. Of these,
 273 locations also differed in D3D11 and 259 had identical differing
 values. Both APIs had exactly one component over the limit, blue at
 (1301, 728), actual binary16 bits 9707 versus original 9689 in decimal.
-Both fail [decision 0015](decisions/0015-linked-colour.md).
+Both fail [decision 0015](../decisions/0015-linked-colour.md).
 
 On frame 1149 a disposable override changed the return type of main to
 `precise float4`. Disassembly confirmed precise instructions. All six
@@ -474,7 +474,7 @@ caused solely by the qualifier.
 
 ### Full-size shared depth on the moving pairs
 
-The [depth reuse mode](../../tools/renderer_research/frozen/README.md#reuse-full-resolution-depth-across-views)
+The [depth reuse mode](../../../tools/renderer_research/frozen/README.md#reuse-full-resolution-depth-across-views)
 in `3c3045ca8` verifies the initial clear bytes before submission. The
 first PiP draw writes the same D24S8 allocation subsequently bound for
 main. Between them a full clear resets depth to 1 and stencil to 0.
@@ -496,7 +496,7 @@ allocation, or reproduce the rest of either view.
 
 ### Comparing lens precision variants
 
-The [capture ledger](evidence/2026-12-12-exposure.csv) records the shader
+The [capture ledger](../evidence/2026-12-12-exposure.csv) records the shader
 hashes, unmodified content identity, run inputs, archives and replay reports.
 The table shows peak binary16 component distances from the game at offsets
 64, 192 and 319 in that order. Each column uses the same archived inputs
@@ -514,13 +514,13 @@ gave the same peak distances for the first two rows. On the first row at
 exposure sampling alone is insufficient. The offsets select replay time,
 not identical camera or shader inputs between launches.
 
-The [substitution control](../../tools/renderer_research/frozen/README.md#same-frame-lens-shader-substitution)
+The [substitution control](../../../tools/renderer_research/frozen/README.md#same-frame-lens-shader-substitution)
 kept frame 1139 fixed. Both alternate pixel shaders passed the reflection
 and signature checks. Exposure sampling still produced a peak of 18 steps
 on both APIs. The coordinate-only substitution also peaked at 18, with a
 new green error of 0.002197 at (1248, 776). Neither is a drop-in fix.
 
-The [combined variant](../../tools/renderer_research/frozen/README.md#reproduce-the-precision-variant)
+The [combined variant](../../../tools/renderer_research/frozen/README.md#reproduce-the-precision-variant)
 uses seven precise declarations across three shader stages. All linked
 producer passes and lens passes met the original thresholds on both APIs
 in the three test launches. In the 319 capture the D3D12 producer and
@@ -533,7 +533,7 @@ unmodified game are visually interchangeable. The overlay stays opt-in.
 
 ### Additional precision captures and GPU validation
 
-With the [same overlay](decisions/0016-lens-precision.md) the three new
+With the [same overlay](../decisions/0016-lens-precision.md) the three new
 offsets 101, 217 and 273 passed on both APIs. The D3D11 lens peaked at
 one step in each run. D3D12 peaked at 1, 1 and 2. On frames 935, 1032
 and 1085 the D3D12 lens differed on 330, 256 and 257 pixels. All were
@@ -559,7 +559,7 @@ excluded. They also exposed a capture restriction on stale extra vertex
 bindings. Capture now checks the actual input layout and still rejects a
 second consumed stream.
 
-The [survey](../../tools/renderer_research/overlap/survey.py) reconciles
+The [survey](../../../tools/renderer_research/overlap/survey.py) reconciles
 occlusion query counts against the entire eligible static ledger. Each row
 below is an independent launch. The ordering includes fallback positions.
 Zero samples and fallbacks break a sequence. Surveys nominate candidates
@@ -580,7 +580,7 @@ These deliberately visible samples do not estimate average scene workload.
 
 For each selected range, run the positive sequence once on persistent
 attachments. For each prefix of length k, replay its first k−1 draws and
-omit draw k. Require failure at that readback. The [report checker](../../tools/renderer_research/overlap/coverage_range.py)
+omit draw k. Require failure at that readback. The [report checker](../../../tools/renderer_research/overlap/coverage_range.py)
 checks preceding depth coverage, the new depth mismatch, draw order,
 the diagnostic and the D3D12 fence. Inspect exit status separately. Use
 GPU-based validation on D3D12, strict images on D3D11 and PiP, and only
@@ -605,7 +605,7 @@ bytes differed from the reference. Each D3D12 failure reached exactly
 the expected fence and reported no debug errors. The D3D12 main error
 message mentions velocity because that mode checks all attachments
 together. The per-attachment reports independently show the depth miss.
-The [capture ledger](evidence/2026-12-12-coverage.csv) records the hashes
+The [capture ledger](../evidence/2026-12-12-coverage.csv) records the hashes
 of the positive sequences and the individual omission reports.
 
 ### Lens path at zoom release
@@ -652,5 +652,5 @@ quality and cost comparison against original R4. The memory series covers
 short serial retirement. Longer runs and peak residency remain necessary
 before Phase 4B. No complete scene, independently generated main temporal
 input, deferred shadow replay or performance advantage follows from this
-result. The [Phase 4 plan](../DX12_RESEARCH_PLAN.md#4-test-the-gpu-driven-design)
+result. The [Phase 4 plan](../../DX12_RESEARCH_PLAN.md#4-test-the-gpu-driven-design)
 requires shadow qualification before any combined comparison.

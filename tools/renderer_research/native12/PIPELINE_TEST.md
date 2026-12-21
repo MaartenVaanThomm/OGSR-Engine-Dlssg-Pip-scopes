@@ -10,7 +10,7 @@ The test checks binding mismatches on hits and misses, bytecode ownership, seman
 
 ## Reproduction
 
-Use PowerShell 7 with the x64 Visual Studio developer environment. Build from the repository root outside the test lock. Set `$out` to the private directory containing the [verified shader pair](../../../docs/renderer/N1_RESOURCES.md#reproducing-the-pipeline-inputs). Use a physical GPU.
+Use PowerShell 7 with the x64 Visual Studio developer environment. Build from the repository root outside the test lock. Set `$out` to the private directory containing the [verified shader pair](../../../docs/renderer/native/N1_RESOURCES.md#reproducing-the-pipeline-inputs). Use a physical GPU.
 
 ```powershell
 cl /nologo /W4 /WX /DNOMINMAX /std:c++20 /EHsc /Iogsr_engine\Layers\xrRenderDX10 `
@@ -18,7 +18,7 @@ cl /nologo /W4 /WX /DNOMINMAX /std:c++20 /EHsc /Iogsr_engine\Layers\xrRenderDX10
   tools\renderer_research\native12\pipeline_test.cpp /link d3d12.lib dxgi.lib dxguid.lib d3dcompiler.lib
 if ($LASTEXITCODE) { throw 'Build failed' }
 
-& "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" `
+& "$HOME/agent-mutex/Invoke-AgentMutex.ps1" `
     -Owner "OGSR native / pipeline" -WaitSeconds 600 -Run {
     if (Get-Process xrEngine,PresentMon*,resource_test,pipeline_test,lifetime_test,renderdoccmd,qrenderdoc,obs64,pixwin,WinPixGpuCapturer,benchmark*,vulkaninfo -ErrorAction SilentlyContinue) {
         throw 'Renderer busy'
@@ -32,4 +32,4 @@ if ($LASTEXITCODE) { throw 'Build failed' }
 
 [Revision 9f65727b0](../../../docs/renderer/evidence/2026-12-13-n1-pipeline.json) passed 235 checks on the RTX 3090 with the debug layer enabled. Six draws reused three slots and matched both checked colour targets after retirement. The wrong constant and wrong texel produced the predicted differences. The final printed cache counters reflect a reset followed by one new insertion. Errors, warnings and message loss fail the test.
 
-The [integration notes](../../../docs/renderer/N1_RESOURCES.md#standalone-indexed-draw) cover the invalid inputs rejected in the first attempt and the limits of this comparison.
+The [integration notes](../../../docs/renderer/native/N1_RESOURCES.md#standalone-indexed-draw) cover the invalid inputs rejected in the first attempt and the limits of this comparison.

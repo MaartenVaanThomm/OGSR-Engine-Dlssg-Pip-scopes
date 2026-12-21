@@ -55,8 +55,8 @@ and state exactly what would change the decision.
 
 ## Outcome
 
-The [independent review](../PHASE_5.md#independent-review) supports
-[deferral](../PHASE_5.md#production-decision). Keep the native yard
+The [independent review](../phases/PHASE_5.md#independent-review) supports
+[deferral](../phases/PHASE_5.md#production-decision). Keep the native yard
 as a regression test. The compatibility measurements do not establish
-a native gameplay speed or capacity case. See the [production estimate](../PRODUCTION_ESTIMATE.md)
-and [retrospective](../RETROSPECTIVE.md) before reopening.
+a native gameplay speed or capacity case. See the [production estimate](../phases/PRODUCTION_ESTIMATE.md)
+and [retrospective](../phases/RETROSPECTIVE.md) before reopening.

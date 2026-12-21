@@ -4,7 +4,7 @@
 
 ## Hardware matrix
 
-The [decision rule](decisions/0020-production.md) limits conclusions to
+The [decision rule](../decisions/0020-production.md) limits conclusions to
 the tested workloads and machine. This milestone records the hardware
 audit and gaps. Broad hardware qualification remains open.
 
@@ -18,7 +18,7 @@ audit and gaps. Broad hardware qualification remains open.
 
 ## Memory diagnostics
 
-The [sample archive](evidence/2026-12-13-memory.csv) pins log and
+The [sample archive](../evidence/2026-12-13-memory.csv) pins log and
 counter hashes for one extra launch per cell on 35ce756b9. Each had
 one GPU process-memory instance. Dedicated, shared and committed are
 independently sampled maxima in MiB. Never sum them. The samples begin
@@ -40,9 +40,9 @@ before attributing it to the API translation layer or calling it a leak.
 Both movement pilots supplied 400 rows per segment and executed TAA.
 The extra sampling work disqualifies all four launches from timing.
 
-To reproduce, use the [yard runner](../../tools/renderer_research/timing/run_yard.ps1)
+To reproduce, use the [yard runner](../../../tools/renderer_research/timing/run_yard.ps1)
 with `-Mode bench -Order '0a,0r' -SampleMemory` and the
-[game runner](../../tools/renderer_research/timing/RUN_R5.md) with
+[game runner](../../../tools/renderer_research/timing/RUN_R5.md) with
 `-MatchedTaa -Movement -Order 0a,0r -SampleMemory`. Use a new directory
 for each. Local archives under E:/Build are r5-yard-mem and r5-game-mem2.
 Each entry uses the largest dedicated_bytes, shared_bytes and
@@ -53,14 +53,14 @@ shaders under the lock. Commit 7deb06310 fixed cleanup before the retry.
 
 ## Stationary gameplay
 
-[The 23 launches](evidence/2026-12-13-still-timing.csv) are a different
+[The 23 launches](../evidence/2026-12-13-still-timing.csv) are a different
 experiment from the yard. This is a real loaded GA save. R5 uses the
 R4 scene code through D3D11On12, unwraps the scene texture and submits
 a D3D12 composition pass. The measured executable and adapter match
-[the yard](evidence/2026-12-13-yard.json). The terms below apply to
+[the yard](../evidence/2026-12-13-yard.json). The terms below apply to
 the selected workload and API paths only.
 
-The [predeclared design](decisions/0020-production.md) uses three warmups
+The [predeclared design](../decisions/0020-production.md) uses three warmups
 and five measured blocks with one stock R4 run (S), two precision R4
 controls (A and B) and one precision R5 compatibility run (R). Every
 launch used TAA, FG disabled and the same 10 ms simulation step. The
@@ -93,7 +93,7 @@ A/A magnitude of 0.0830 ms. One stock p95 difference exceeded the
 noise reference but the range crossed zero. Do not infer free precision,
 a stable improvement or equivalent stock images.
 
-The [startup and PiP audit](evidence/2026-12-13-still-audit.csv) confirms
+The [startup and PiP audit](../evidence/2026-12-13-still-audit.csv) confirms
 PiP ran on all 256 selected frames per launch. The median wall interval
 from the renderer request log to replay start was 7.901 s for A/B,
 8.845 s for S and 9.210 s for R. It includes setup and loading, and
@@ -124,7 +124,7 @@ foreach ($seg in 'off','zoom','walk') {
 python -B "$t/game_audit.py" $motion "$motion/audit.csv" --movement
 ```
 
-The [runner guide](../../tools/renderer_research/timing/RUN_R5.md)
+The [runner guide](../../../tools/renderer_research/timing/RUN_R5.md)
 covers the lock, profile and shader restoration. Keep the executable
 outside the install. Use the actual build revision with its digest.
 Read the analyzer result and exit code before using the reports.
@@ -132,7 +132,7 @@ Run engine_evidence.py with the archive root, segment name (still,
 off, zoom or walk) and a fresh CSV path to regenerate each table.
 ## Movement and scope transitions
 
-The [input manifest](evidence/2026-12-13-game-inputs.json) identifies
+The [input manifest](../evidence/2026-12-13-game-inputs.json) identifies
 both series, including the two reticle variants. The same 23 movement
 launches produced all three rows of segments, taking 505.35 process
 seconds including warmups. Each segment contains 400 counted frames.
@@ -142,13 +142,13 @@ A/B use precision R4 and R uses precision R5 compatibility.
 
 | Segment and archive | Arm | Mean | p50 | p95 | p99 | Launch p95 range |
 |---|---|---:|---:|---:|---:|---:|
-| [Unzoomed pan](evidence/2026-12-13-off-timing.csv) | A/B | 5.5608 | 5.4628 | 6.2728 | 7.1974 | 6.1653–6.4196 |
+| [Unzoomed pan](../evidence/2026-12-13-off-timing.csv) | A/B | 5.5608 | 5.4628 | 6.2728 | 7.1974 | 6.1653–6.4196 |
 | Pan | R | 12.2613 | 12.0385 | 14.4348 | 15.9583 | 14.0948–15.8035 |
 | Pan | S | 5.5451 | 5.5041 | 6.2023 | 6.8582 | 6.1611–6.4283 |
-| [Zoom in and out](evidence/2026-12-13-zoom-timing.csv) | A/B | 5.8442 | 5.6014 | 7.7037 | 8.4859 | 7.5874–8.1879 |
+| [Zoom in and out](../evidence/2026-12-13-zoom-timing.csv) | A/B | 5.8442 | 5.6014 | 7.7037 | 8.4859 | 7.5874–8.1879 |
 | Zoom | R | 10.9276 | 11.3494 | 17.3190 | 19.4737 | 16.7173–18.2950 |
 | Zoom | S | 5.8877 | 5.5481 | 7.7990 | 8.5045 | 7.6249–7.8973 |
-| [Forward walk](evidence/2026-12-13-walk-timing.csv) | A/B | 4.6932 | 4.6063 | 5.3791 | 6.3158 | 5.2126–5.7767 |
+| [Forward walk](../evidence/2026-12-13-walk-timing.csv) | A/B | 4.6932 | 4.6063 | 5.3791 | 6.3158 | 5.2126–5.7767 |
 | Walk | R | 5.4185 | 5.2731 | 6.7669 | 8.9681 | 6.6043–7.7001 |
 | Walk | S | 4.7105 | 4.6048 | 5.3531 | 6.3297 | 5.2522–5.4221 |
 
@@ -160,7 +160,7 @@ A/B use precision R4 and R uses precision R5 compatibility.
 
 All R5 p95 differences exceeded the corresponding observed A/A
 magnitude. The stock comparison changed sign for each segment.
-The [camera audit](evidence/2026-12-13-motion-audit.csv) compares
+The [camera audit](../evidence/2026-12-13-motion-audit.csv) compares
 all 20 measured launches with 1a. Actions and integer mouse deltas
 matched every row. The unzoomed pan also matched logged yaw and
 pitch. During zoom, yaw diverged by up to 0.01061 radians and pitch
@@ -180,12 +180,12 @@ count. Add those workloads before a positive production decision.
 
 ## Engine timelines
 
-[Two extra launches](evidence/2026-12-13-engine-timeline.json) on
+[Two extra launches](../evidence/2026-12-13-engine-timeline.json) on
 784422bf8 isolated the timing queries from the clean series. Both
 captured 256 frames at offsets 64–319. Run the same stationary command
 with the diagnostic executable, its revision, a fresh output directory
 and `-Timeline -Order 0a,0r`. Use
-[engine_timeline.py](../../tools/renderer_research/timing/engine_timeline.py)
+[engine_timeline.py](../../../tools/renderer_research/timing/engine_timeline.py)
 with each game.log and bench CSV. Local archive E:/Build/r5-game-timeline
 contains both launches. Hashes and per-interval percentiles are in the
 linked report.

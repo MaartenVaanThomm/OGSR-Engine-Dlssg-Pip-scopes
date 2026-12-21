@@ -4,7 +4,7 @@
 
 ## What the old captures establish
 
-The [December analysis](../RENDERER_LONG_TERM_STRATEGY.md) gives a mean 0.746137 ms between the end of PiP G-buffer and the start of PiP lights in the all-enabled run. That is elapsed GPU timestamp time. The CPU sun zone spans several operations and can overlap GPU work. Subtracting its 0.717016 ms mean from the gap would have no physical interpretation.
+The [December analysis](../../RENDERER_LONG_TERM_STRATEGY.md) gives a mean 0.746137 ms between the end of PiP G-buffer and the start of PiP lights in the all-enabled run. That is elapsed GPU timestamp time. The CPU sun zone spans several operations and can overlap GPU work. Subtracting its 0.717016 ms mean from the gap would have no physical interpretation.
 
 The eight GPU exports contain 147,342 complete main renders and 64,883 complete PiP renders. Another 236 main renders contain G-buffer and combine but lack a lights marker. All 236 precede the first PiP interval in their respective captures. The control alone has 18,092 complete main, 8,095 PiP and 32 incomplete main renders. The exports do not tell us why those markers are absent. Keep these records visible in coverage counts and out of three-zone statistics. Never zip the main zone lists by position. The first missing marker would shift subsequent matches.
 
@@ -14,7 +14,7 @@ A Render invocation is a view. The outer `pip_render` wraps a call to `Render()`
 
 **Keep the lights interval alongside the gap in the next capture.** The gap occupies 45.08% of aggregate PiP Render time. It accounts for 27.63% of the difference between the slowest 405 views and the full set. Lights contributes more to that difference than the gap. A capture restricted to the gap would miss most of the additional elapsed time.
 
-The [historical control](../RENDERER_LONG_TERM_STRATEGY.md#8-reproduction-and-limits) has 8,095 complete PiP views. Select the slowest 5% by nested Render duration, rounding the count up and breaking ties by earlier start. Use that same selection for every column. Times are mean milliseconds. The last row includes the intervals before G-buffer, between lights and combine, and after combine.
+The [historical control](../../RENDERER_LONG_TERM_STRATEGY.md#8-reproduction-and-limits) has 8,095 complete PiP views. Select the slowest 5% by nested Render duration, rounding the count up and breaking ties by earlier start. Use that same selection for every column. Times are mean milliseconds. The last row includes the intervals before G-buffer, between lights and combine, and after combine.
 
 | GPU interval | All views | Slowest 405 | Difference |
 | --- | ---: | ---: | ---: |
@@ -33,7 +33,7 @@ For the next capture preserve all three named zones and their parent. Also recor
 
 ### Independent control calculation
 
-Run the [containment audit](../../tools/renderer_research/trace_audit/README.md) first. Only the complete PiP population in this pinned control permits the sorted one-to-one pairing below. The main view has missing markers. The five output columns follow the first five table rows.
+Run the [containment audit](../../../tools/renderer_research/trace_audit/README.md) first. Only the complete PiP population in this pinned control permits the sorted one-to-one pairing below. The main view has missing markers. The five output columns follow the first five table rows.
 
 ```python
 from pathlib import Path
@@ -79,14 +79,14 @@ Unqualified filenames are in xrRenderPC_R4. Capture queue activity with a system
 
 ## First run and rejection rules
 
-1. Reserve the game and adapter. Pin the accepted build and [stationary D3D11 A/A inputs](../DX12_RESEARCH_PLAN.md#renderer-autotests). Establish variation with identical settings before enabling detailed tracing. Repeat with tracing enabled to measure overhead.
+1. Reserve the game and adapter. Pin the accepted build and [stationary D3D11 A/A inputs](../../DX12_RESEARCH_PLAN.md#renderer-autotests). Establish variation with identical settings before enabling detailed tracing. Repeat with tracing enabled to measure overhead.
 2. Keep timing and draw capture separate. For each timed view reconcile the ordered GPU subintervals against the original endpoints. Report uncovered time separately. Reject overlapping siblings, unaccounted missing spans and mismatched frame IDs. Keep nested parent spans out of sums.
-3. For the draw capture collect per-context records, then flatten each list at its actual execution position. Reconcile against independent submitted draw counts before [grouping](../../tools/renderer_research/grouping/README.md). Split pass IDs across clears, copies and hazards. Preserve fallback reasons. Measure cross-view reuse by stable object, mesh and material identity, keeping visibility and history view-specific.
-4. Report whether a worker completion delays playback and whether the queue actually empties. If the observations cannot establish causality, retain the interval as unresolved. Use the [Phase 1A findings](../DX12_RESEARCH_PLAN.md#1-first-parallel-assignments) to select a representative replay workload. Phase 4B remains required regardless of speedup.
+3. For the draw capture collect per-context records, then flatten each list at its actual execution position. Reconcile against independent submitted draw counts before [grouping](../../../tools/renderer_research/grouping/README.md). Split pass IDs across clears, copies and hazards. Preserve fallback reasons. Measure cross-view reuse by stable object, mesh and material identity, keeping visibility and history view-specific.
+4. Report whether a worker completion delays playback and whether the queue actually empties. If the observations cannot establish causality, retain the interval as unresolved. Use the [Phase 1A findings](../../DX12_RESEARCH_PLAN.md#1-first-parallel-assignments) to select a representative replay workload. Phase 4B remains required regardless of speedup.
 
 ## Offline interval validation
 
-Use the [timing contract and tests](../../tools/renderer_research/timing/README.md) to check a proposed capture layout before adding queries. [Decision 0005](decisions/0005-timing.md) explains the accounting. The producer owns the following checks when adapting R4.
+Use the [timing contract and tests](../../../tools/renderer_research/timing/README.md) to check a proposed capture layout before adding queries. [Decision 0005](../decisions/0005-timing.md) explains the accounting. The producer owns the following checks when adapting R4.
 
 - Take the gap endpoints directly from the G-buffer end and lights start queries. Separate timestamps around an extra marker can shift both boundaries.
 - Keep a manifest of scheduled views independent of successful query results. Record skipped views and resets separately. A gap in logical frame numbers alone cannot tell us whether the game skipped a view.
@@ -97,7 +97,7 @@ The December CSVs contain converted nanoseconds and lack logical frame IDs and q
 
 ## Pairing main and PiP submissions
 
-Use the [overlap analyzer](../../tools/renderer_research/overlap/README.md) for paired submission counts. [Decision 0006](decisions/0006-overlap.md) separates shared objects from matching draws. The following capture points refer to the same historical optimization revision as the timing table. Check them again on the accepted build.
+Use the [overlap analyzer](../../../tools/renderer_research/overlap/README.md) for paired submission counts. [Decision 0006](../decisions/0006-overlap.md) separates shared objects from matching draws. The following capture points refer to the same historical optimization revision as the timing table. Check them again on the accepted build.
 
 | Source under ogsr_engine/Layers | Producer responsibility |
 | --- | --- |
@@ -112,9 +112,9 @@ For a first capture, restrict pairing to the same opaque pass family on both vie
 
 ## Native instrumentation prototypes
 
-[Decision 0007](decisions/0007-queries.md) covers timing ownership and the existing profiler. The [D3D11 collector](../../tools/renderer_research/queries/README.md) records eight endpoints on the immediate context. The standalone test labels synthetic clears with the planned pass names. A real sample still needs the actual subpasses, a scheduler manifest, explicit handling of skipped work and an independent overhead control.
+[Decision 0007](../decisions/0007-queries.md) covers timing ownership and the existing profiler. The [D3D11 collector](../../../tools/renderer_research/queries/README.md) records eight endpoints on the immediate context. The standalone test labels synthetic clears with the planned pass names. A real sample still needs the actual subpasses, a scheduler manifest, explicit handling of skipped work and an independent overhead control.
 
-The [depth-copy counter](../../tools/renderer_research/copies/README.md) covers three full-resource copy sites in the historical G-buffer to lights interval. Source and destination use render dimensions in `r4_rendertarget.cpp:217–228,286–288`. The source depth view comes from `r4_rendertarget.h:240`. Get the actual resource descriptors after allocation and refresh them after resize. A tight lens scissor changes raster coverage while a full copy still covers the resource.
+The [depth-copy counter](../../../tools/renderer_research/copies/README.md) covers three full-resource copy sites in the historical G-buffer to lights interval. Source and destination use render dimensions in `r4_rendertarget.cpp:217–228,286–288`. The source depth view comes from `r4_rendertarget.h:240`. Get the actual resource descriptors after allocation and refresh them after resize. A tight lens scissor changes raster coverage while a full copy still covers the resource.
 
 | View | Required decisions in order | Logical bytes read at 2560 × 1440 | Logical bytes written |
 | --- | --- | ---: | ---: |
@@ -130,7 +130,7 @@ Use one bounded batch per frame. Preserve the frame, view and invocation fields 
 
 The owner authorized an isolated build from `d023920df` while visual acceptance remained pending. The [build and run guide](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/e47778cf6/docs/R4_CAPTURE.md) identifies the dependencies, executable, save and log. No engine changes were applied to the optimization or research checkouts.
 
-The RTX 3090 run returned one valid session from the [R4 log reader](../../tools/renderer_research/timing/README.md#provisional-r4cap-game-logs). All 512 sample keys matched their copy records. The 256 consecutive frames had one PiP and one main view each, sharing a 1 GHz timestamp frequency. Each main invocation copied three 2560 × 1440 depth surfaces. PiP skipped the conditional depth copy in every captured invocation. The scale calculation above agrees with 44,236,800 bytes in each direction per main view. Independent driver-level copy counts remain unavailable.
+The RTX 3090 run returned one valid session from the [R4 log reader](../../../tools/renderer_research/timing/README.md#provisional-r4cap-game-logs). All 512 sample keys matched their copy records. The 256 consecutive frames had one PiP and one main view each, sharing a 1 GHz timestamp frequency. Each main invocation copied three 2560 × 1440 depth surfaces. PiP skipped the conditional depth copy in every captured invocation. The scale calculation above agrees with 44,236,800 bytes in each direction per main view. Independent driver-level copy counts remain unavailable.
 
 The window began at frame 1050 and ended at 1305. Its summary preceded the first benchmark segment by about 2.9 seconds. All six segments subsequently succeeded with 15,680 counted rows, but those rows do not overlap the query window. Treat the run as validation of the collection path. Align frame IDs with counted rows and measure the cost of the hooks against a matched control before using timings for a decision.
 
@@ -148,13 +148,13 @@ A [separate stationary replay](https://github.com/MaartenVaanThomm/OGSR-Engine-D
 
 Fallbacks accounted for 41.7% of issued calls, comprising 319 instanced, 169 dynamic and 141 other unsupported calls. Each instanced submission counts once. The eligible set covers non-instanced static normal leaves only. Among those, 214 distinct leaves occurred in both views. Matching leaf, selected geometry and material with multiplicity gave 214 matches out of 215 PiP and 664 main draws. One PiP draw and 450 main draws remained unmatched. Dynamic overlap is unknown.
 
-The [exporter](../../tools/renderer_research/overlap/r4_draw.py) preserves immediate-context order. An independent tally from the raw log checked each scope against the backend call counter, intersected draw multisets and counted consecutive runs with equal pool, pipeline, material and pass index, splitting at every fallback or scope change. All counts agreed. No material was certified indexable, so M equals B by construction.
+The [exporter](../../../tools/renderer_research/overlap/r4_draw.py) preserves immediate-context order. An independent tally from the raw log checked each scope against the backend call counter, intersected draw multisets and counted consecutive runs with equal pool, pipeline, material and pass index, splitting at every fallback or scope change. All counts agreed. No material was certified indexable, so M equals B by construction.
 
 Static leaf addresses are assumed stable only within this pair. Geometry includes selected buffer ranges. Selected pass, layout and topology provide partial state keys. Neither complete state compatibility nor lifetime across frames has been established. These groups cannot predict how many calls a DX12 backend could eliminate. Later LODs, HUD, details, shadows, lighting and deferred playback are outside these scopes. Repeat in counted segments on the accepted baseline before drawing workload conclusions.
 
 ## Stationary alignment on provisional R4
 
-[Decision 0008](decisions/0008-stationary.md) defines frame attribution and the overhead experiment. The [instrumentation run record](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/ad4353f14/docs/R4_CAPTURE.md#stationary-captures-inside-the-counted-segment) pins the inputs and raw output hashes. All three launches matched 400 counted, aimed PiP rows at play frames 250–649. The first draw-run marker was replay frame 266, one earlier than the other launches. Engine frame, replay frame and play frame are distinct.
+[Decision 0008](../decisions/0008-stationary.md) defines frame attribution and the overhead experiment. The [instrumentation run record](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/ad4353f14/docs/R4_CAPTURE.md#stationary-captures-inside-the-counted-segment) pins the inputs and raw output hashes. All three launches matched 400 counted, aimed PiP rows at play frames 250–649. The first draw-run marker was replay frame 266, one earlier than the other launches. Engine frame, replay frame and play frame are distinct.
 
 - **Timestamp coverage.** All 512 views at play frames 314–569 reconciled without drops, errors, cancellations or pending queries. Mean G-buffer end to lights start was 0.723328 ms for PiP and 1.431152 ms for main. The PiP render interval averaged 1.590548 ms. The gap includes rendering work and potentially idle time. These endpoints alone cannot divide the two.
 - **Copy accounting.** All 256 PiP views reported a skip. The main view reported 768 copies totaling 11,324,620,800 logical bytes in each direction. The hook cannot verify the policy independently.
@@ -181,7 +181,7 @@ The largest measured PiP call was `r_sun.sync()`. It can wait on calculation, wa
 
 ## Repeated control experiment
 
-The [capture procedure](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/b105c5a12/docs/R4_CAPTURE.md#detailed-cpu-capture-and-repeated-controls) fixes the launch order. [Series validation](../../tools/renderer_research/timing/SERIES.md) and an independent calculation from the [20 archived input sets](evidence/2026-12-12-controls.csv) agreed. The CSV lists SHA-256 digests of the log, bench CSV, replay CSV and launch manifest. Original files remain local under `series-20261212153533`.
+The [capture procedure](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/b105c5a12/docs/R4_CAPTURE.md#detailed-cpu-capture-and-repeated-controls) fixes the launch order. [Series validation](../../../tools/renderer_research/timing/SERIES.md) and an independent calculation from the [20 archived input sets](../evidence/2026-12-12-controls.csv) agreed. The CSV lists SHA-256 digests of the log, bench CSV, replay CSV and launch manifest. Original files remain local under `series-20261212153533`.
 
 All 20 launches used instrumentation revision `ed76788ab` on top of provisional R4, the same Release executable, profile, save and replay, and the same disposable installation. The log checks confirmed native D3D11, frame generation disabled, RTX 3090 and a 2560×1440 scope target. Windows reported NVIDIA driver 32.0.16.1742. V-sync and the frame cap were off. No builds ran alongside the series. These controls do not establish uniform CPU scheduling, clocks, shader cache state or image equivalence.
 
@@ -209,7 +209,7 @@ Across five D launches the median of per-launch mean PiP sun sync times was 0.55
 
 **The sun interval accounted for a median 96.64% of the PiP gap across five launches.** The range was 96.56–96.92%. This locates elapsed time between the marker after rain and the marker after sun blending. It includes possible queue starvation and the playback of deferred work. It does not show that the shaders consumed that fraction of GPU capacity or that eliminating this time is feasible.
 
-The [instrumentation guide](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/233646087/docs/R4_CAPTURE.md#gpu-intervals-between-g-buffer-and-lights) describes the seven additional timestamp boundaries. The [archive hashes](evidence/2026-12-12-gaps.csv) identify the original files in `gaps-20261212154232`. The engine was rebuilt at `5e5998adc`. All 11 launches used this same binary, driver and stationary input. Exclude the initial detailed warmup 0g. Alternate ordinary queries Q and detailed queries G in the order QG, GQ, QG, GQ, QG.
+The [instrumentation guide](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/233646087/docs/R4_CAPTURE.md#gpu-intervals-between-g-buffer-and-lights) describes the seven additional timestamp boundaries. The [archive hashes](../evidence/2026-12-12-gaps.csv) identify the original files in `gaps-20261212154232`. The engine was rebuilt at `5e5998adc`. All 11 launches used this same binary, driver and stationary input. Exclude the initial detailed warmup 0g. Alternate ordinary queries Q and detailed queries G in the order QG, GQ, QG, GQ, QG.
 
 | Pair | Q mean frame ms | G mean frame ms | G − Q ms |
 | --- | ---: | ---: | ---: |
@@ -240,9 +240,9 @@ The main sun interval accounted for a median 63.42% of its gap. The next experim
 
 ## Sun recording and playback
 
-The [instrumentation build](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/da8a2d365/docs/R4_CAPTURE.md#sun-workers-and-cascade-playback) recorded task dispatch, recording, render-thread joins and each cascade's deferred command list in one launch. Read [the timing contract](../../tools/renderer_research/timing/README.md) before comparing the clocks. The same pinned replay, save and original profile were used on the RTX 3090. All numbers below are provisional.
+The [instrumentation build](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/da8a2d365/docs/R4_CAPTURE.md#sun-workers-and-cascade-playback) recorded task dispatch, recording, render-thread joins and each cascade's deferred command list in one launch. Read [the timing contract](../../../tools/renderer_research/timing/README.md) before comparing the clocks. The same pinned replay, save and original profile were used on the RTX 3090. All numbers below are provisional.
 
-After one excluded warmup, alternate gap-only G and extra sun profiling S in order GS, SG, GS, SG, GS. Each launch passed all 256 matched frames. [Archive hashes](evidence/2026-12-12-sun.csv) identify the original files in `sunpairs-20261212155815`. Mean frame differences S minus G were −0.0015, −0.0100, −0.0175, +0.0237 and −0.0160 ms. The median was −0.0100 ms. The PiP sun interval itself was longer in all five S launches. Treat the extra markers as a potential perturbation even when whole-frame changes are small.
+After one excluded warmup, alternate gap-only G and extra sun profiling S in order GS, SG, GS, SG, GS. Each launch passed all 256 matched frames. [Archive hashes](../evidence/2026-12-12-sun.csv) identify the original files in `sunpairs-20261212155815`. Mean frame differences S minus G were −0.0015, −0.0100, −0.0175, +0.0237 and −0.0160 ms. The median was −0.0100 ms. The PiP sun interval itself was longer in all five S launches. Treat the extra markers as a potential perturbation even when whole-frame changes are small.
 
 Values below are medians of the five S launch means in milliseconds. Concurrent worker durations overlap. Each GPU interval includes elapsed time between adjacent timestamp commands. The medians of components need not add to a median total.
 
@@ -263,24 +263,24 @@ For each launch, count views where draw completion followed sync entry, then tak
 
 ### Independent Windows traces
 
-Two separate S launches used the [ETW exporter and CPU verifier](../../tools/renderer_research/etw/README.md). Each contained exactly 768 PiP and 768 main cascade correlations with zero reported trace losses. For each cascade, the D3D11 event pair began inside FinishCommandList and ended at or after the return from ExecuteCommandList. The pair is a lifetime observation. The CPU call brackets and GPU queries separate the stages.
+Two separate S launches used the [ETW exporter and CPU verifier](../../../tools/renderer_research/etw/README.md). Each contained exactly 768 PiP and 768 main cascade correlations with zero reported trace losses. For each cascade, the D3D11 event pair began inside FinishCommandList and ended at or after the return from ExecuteCommandList. The pair is a lifetime observation. The CPU call brackets and GPU queries separate the stages.
 
 | Local trace | PID | Unique 450/451 pairs | ETL SHA-256 |
 | --- | ---: | ---: | --- |
 | `sun-20261212155750` | 78976 | 1,578 | `1cb0872f6f1705e922e7c186127518bddbe03e1340185b8f1110fd5f0a7aa463` |
 | `mapped-20261212160158` | 26612 | 1,586 | `92bdbad9ad956ced7c7f411c8c17555901f56f31ed152a0c4c565d3acefe1708` |
 
-The [scheduler diagnostic](../../tools/renderer_research/etw/OCCUPANCY.md) found a running context on node 0, engine 0 for 98.01% and 96.86% of PiP sun ticks **if** the device and scheduler GPU timestamps share an epoch and rate. Shifting by ±10 microseconds barely changed those shares. Main coverage varied from 86.86% to 99.47%. Extra resource events linked devices to contexts and queues in the second trace, but the scheduler identifiers did not match the game's queue handles. These ratios cannot identify process-specific busy time, GPU utilization or an empty queue.
+The [scheduler diagnostic](../../../tools/renderer_research/etw/OCCUPANCY.md) found a running context on node 0, engine 0 for 98.01% and 96.86% of PiP sun ticks **if** the device and scheduler GPU timestamps share an epoch and rate. Shifting by ±10 microseconds barely changed those shares. Main coverage varied from 86.86% to 99.47%. Extra resource events linked devices to contexts and queues in the second trace, but the scheduler identifiers did not match the game's queue handles. These ratios cannot identify process-specific busy time, GPU utilization or an empty queue.
 
 A separate clock sensitivity check used each event 432 calibration point within five seconds of the first and last measured GPU timestamps. At 1 GHz GPU and 10 MHz QPC, compute each offset as GPU ticks minus 100 times CPU ticks. For the first trace the offsets spanned 110,584 ns and for the second 110,432 ns. Even using the largest observed offset, subtracting converted CPU flush end from the same view's GPU sun start gave a minimum PiP lead of 10.02 and 10.18 ms respectively. The observed points do not bracket every frame. This extrapolation assumes a common GPU clock and cannot prove causality. It makes a direct one-for-one conversion of a CPU wait into same-frame GPU idle time especially doubtful.
 
 ## Draw dispatch and presentation
 
-**Keep asynchronous recording enabled.** The extra CPU work from starting draw recording at the join largely coincided with less time spent waiting for the swap chain. Changing dispatch produced no consistent whole-frame benefit across the two measurement modes. [Decision 0009](decisions/0009-sun-dispatch.md) selects the next experiment and lists observations that would change this conclusion.
+**Keep asynchronous recording enabled.** The extra CPU work from starting draw recording at the join largely coincided with less time spent waiting for the swap chain. Changing dispatch produced no consistent whole-frame benefit across the two measurement modes. [Decision 0009](../decisions/0009-sun-dispatch.md) selects the next experiment and lists observations that would change this conclusion.
 
 The only intended profile difference was `r_mt_sun_draw on` (A) versus `off` (B). Both retained `r_mt_sun on`, so the three cascade tasks could still run in parallel. The disposable profile was restored. The B profile SHA-256 was `599b8b666bbf38a43ac0b7ad80cb8adca1dcac09de2b018e9b9e7d99d84fef7b`. Both series ran the same executable, save and replay. The recorded revision changed from `6adaf6860` to `da8a2d365` for documentation only.
 
-Two preliminary S captures confirmed inline draw start at or after sync entry with equal enqueue and start ticks on all 512 B views and zero A views. Exclude these from the comparisons. The [paired reporter](../../tools/renderer_research/timing/SUN_PAIRS.md) revalidates the ten alignment-only launches in [sunorder-20261212160615](evidence/2026-12-12-sun-order.csv) and ten CPU detail launches in [sunpresent-20261212161010](evidence/2026-12-12-sun-present.csv). Both used AB, BA, AB, BA, AB. Each cell below is the B minus A difference in launch means for the same 256 play frames, in ms. The final row is the median of those differences.
+Two preliminary S captures confirmed inline draw start at or after sync entry with equal enqueue and start ticks on all 512 B views and zero A views. Exclude these from the comparisons. The [paired reporter](../../../tools/renderer_research/timing/SUN_PAIRS.md) revalidates the ten alignment-only launches in [sunorder-20261212160615](../evidence/2026-12-12-sun-order.csv) and ten CPU detail launches in [sunpresent-20261212161010](../evidence/2026-12-12-sun-present.csv). Both used AB, BA, AB, BA, AB. Each cell below is the B minus A difference in launch means for the same 256 play frames, in ms. The final row is the median of those differences.
 
 | Pair | Frame, alignment only | Frame, CPU detail | PiP sync | Main sync | Both syncs | Swap wait | Present |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -310,15 +310,15 @@ The uninstrumented executable came from a Git archive of that commit, with separ
 
 ### Comparison protocol
 
-The [serial runner](../../tools/renderer_research/timing/RUN_OVERHEAD.md) uses the same disposable installation for both binaries. The [analyzer](../../tools/renderer_research/timing/OVERHEAD.md) checks two warmups and five blocks of six launches. It excludes both warmups from the results. Each launch contributes one mean and three nearest-rank percentiles from play frames 314 through 569. The experimental unit is a launch. Treating every frame as an independent replicate would understate uncertainty.
+The [serial runner](../../../tools/renderer_research/timing/RUN_OVERHEAD.md) uses the same disposable installation for both binaries. The [analyzer](../../../tools/renderer_research/timing/OVERHEAD.md) checks two warmups and five blocks of six launches. It excludes both warmups from the results. Each launch contributes one mean and three nearest-rank percentiles from play frames 314 through 569. The experimental unit is a launch. Treating every frame as an independent replicate would understate uncertainty.
 
 A and B repeat the clean executable. C runs the instrumented executable with every capture switch absent. D adds frame alignment. Q adds paired queries and copy accounting. S adds gap and cascade timestamps and CPU sun records. Compare B−A for repeatability, C−A for the effect of switching binaries, D−C for alignment, Q−D for query capture and S−Q for detailed profiling. C−A includes any compiler and code layout effects of the two builds. S−Q combines several observers.
 
-The clean replay format lacks an engine frame ID. Its [validator](../../tools/renderer_research/timing/LEGACY.md) matches the log markers and counted play frames. Only the aligned runs establish an explicit engine-frame mapping. A fixed replay script and a successful aimed PiP check do not prove pixel equivalence. The renderer parity tests remain a separate Phase 2 requirement.
+The clean replay format lacks an engine frame ID. Its [validator](../../../tools/renderer_research/timing/LEGACY.md) matches the log markers and counted play frames. Only the aligned runs establish an explicit engine-frame mapping. A fixed replay script and a successful aimed PiP check do not prove pixel equivalence. The renderer parity tests remain a separate Phase 2 requirement.
 
 ### Observer effects on the approved baseline
 
-All 32 launches passed. The [evidence table](evidence/2026-12-12-overhead.csv) records the raw log, CSV and manifest digests, including warmups. The local archive is `E:/Build/r4-overhead-1797089620007`. The [content hash](../../tools/renderer_research/timing/run_overhead.ps1) was `7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72` before and after the series. This covers the loose gamedata, mods, root game archives, bin DLLs and fsgame.ltx. It excludes the mutable shader cache. Profile, save and replay hashes match the earlier stationary series. Each game log confirms the command, RTX 3090 and native D3D11 swap chain with frame generation disabled. The runner restored the original executable and user profile byte for byte.
+All 32 launches passed. The [evidence table](../evidence/2026-12-12-overhead.csv) records the raw log, CSV and manifest digests, including warmups. The local archive is `E:/Build/r4-overhead-1797089620007`. The [content hash](../../../tools/renderer_research/timing/run_overhead.ps1) was `7abc9df4097de5913b9ce77086f4e9f0c4226b96d9eb7df14a3490d47dc50b72` before and after the series. This covers the loose gamedata, mods, root game archives, bin DLLs and fsgame.ltx. It excludes the mutable shader cache. Profile, save and replay hashes match the earlier stationary series. Each game log confirms the command, RTX 3090 and native D3D11 swap chain with frame generation disabled. The runner restored the original executable and user profile byte for byte.
 
 Values are milliseconds. Each column except the range gives the median of five within-block differences. The last row compares the full observer with clean A directly. Medians of differences need not add up.
 
@@ -337,9 +337,9 @@ Across five S launches, the median PiP sun share of the G-buffer-to-lights inter
 
 ### Dispatch replication
 
-The [dispatch runner](../../tools/renderer_research/timing/RUN_DISPATCH.md) completed 12 launches in each mode. Each series warmed both profiles and then alternated five pairs. The local archives use the overhead directory name with `-control` and `-cpu-detail` suffixes. The executable and content digest matched the instrumented overhead runs. The profiles differed by exactly the bytes changing `r_mt_sun_draw on` to `off`. All 24 end profiles matched the intended switch. In each detailed launch, the CPU records confirmed the requested recording path in both views for all 256 frames.
+The [dispatch runner](../../../tools/renderer_research/timing/RUN_DISPATCH.md) completed 12 launches in each mode. Each series warmed both profiles and then alternated five pairs. The local archives use the overhead directory name with `-control` and `-cpu-detail` suffixes. The executable and content digest matched the instrumented overhead runs. The profiles differed by exactly the bytes changing `r_mt_sun_draw on` to `off`. All 24 end profiles matched the intended switch. In each detailed launch, the CPU records confirmed the requested recording path in both views for all 256 frames.
 
-| Inline minus asynchronous, ms | [Aligned control](evidence/2026-12-12-repeat-control.csv) | [CPU detail](evidence/2026-12-12-repeat-cpu-detail.csv) |
+| Inline minus asynchronous, ms | [Aligned control](../evidence/2026-12-12-repeat-control.csv) | [CPU detail](../evidence/2026-12-12-repeat-cpu-detail.csv) |
 | --- | ---: | ---: |
 | Median change in mean frame time | −0.0009 | +0.0170 |
 | Range of mean changes | −0.2987 to +0.0119 | −0.0363 to +0.1072 |
@@ -347,7 +347,7 @@ The [dispatch runner](../../tools/renderer_research/timing/RUN_DISPATCH.md) comp
 
 Block three of the aligned control improved by 0.2987 ms. The two subsequent pairs went the opposite way. The detailed runs again showed increased combined sun synchronization in every pair (median +0.5040 ms) and decreased swap-chain wait in every pair (−0.4809 ms). Median Present CPU time changed by −0.0038 ms. An independent calculation from the raw QPC records gave +0.5153 ms from PiP start to main view end and +0.0259 ms from PiP start through Present return.
 
-Keep [asynchronous recording](decisions/0009-sun-dispatch.md) as the control. This repeat shows no reliable frame-time win from the switch. No images were compared and no visual equivalence or input-to-display latency claim follows. Prioritize a correct ordered D3D11 replay before testing renderer changes.
+Keep [asynchronous recording](../decisions/0009-sun-dispatch.md) as the control. This repeat shows no reliable frame-time win from the switch. No images were compared and no visual equivalence or input-to-display latency claim follows. Prioritize a correct ordered D3D11 replay before testing renderer changes.
 
 ### Independent Phase 1A review
 

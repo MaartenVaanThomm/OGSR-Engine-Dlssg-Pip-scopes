@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex) · 13 December 2026**
 
-[Delivery contract](../DX12_NATIVE_PLAN.md#n4) · [Tracker](../DX12_NATIVE_PROGRESS.md#n4--materials-and-sky) · [Architecture](NATIVE_ARCHITECTURE.md) · [Live camera](N3_LIVE_CAMERA.md) · [Reference](N0_CORDON.md)
+[Delivery contract](../../DX12_NATIVE_PLAN.md#n4) · [Tracker](../../DX12_NATIVE_PROGRESS.md#n4--materials-and-sky) · [Architecture](NATIVE_ARCHITECTURE.md) · [Live camera](N3_LIVE_CAMERA.md) · [Reference](N0_CORDON.md)
 
 ## What crosses the backend boundary
 
@@ -38,7 +38,7 @@ The independent check reads the mounted level, texture and summer add-on archive
 
 ## Texture upload results
 
-Release x64 `5076f741b` ran on the RTX 3090 at 2560×1440. [Recorded measurements and hashes](evidence/2026-12-13-n4-textures.json) cover the native no-import route, R4 control, unflagged R4 smoke and isolated sampler tests. The staged build matched all 3,549 tracked engine, ODE and solution files, allowing line-ending conversion. A successful load requires the full source inventory, every native readback and a matching unload.
+Release x64 `5076f741b` ran on the RTX 3090 at 2560×1440. [Recorded measurements and hashes](../evidence/2026-12-13-n4-textures.json) cover the native no-import route, R4 control, unflagged R4 smoke and isolated sampler tests. The staged build matched all 3,549 tracked engine, ODE and solution files, allowing line-ending conversion. A successful load requires the full source inventory, every native readback and a matching unload.
 
 | Check | Result |
 | --- | --- |
@@ -95,7 +95,7 @@ For both 32-byte mesh declarations, fetch a signed short pair at byte 24 or 28. 
 
 ### Independent fixtures
 
-The permanent [texture diagnostic](../../tools/renderer_research/native12/TEXTURE_TEST.md) at `19ab1a20b` combines the earlier upload and sampling probes. The RTX 3090 run passed 174 checks with 50 uploads over two catalog epochs and six paired samples. With `--wrong-bias`, sample indices 1, 2 and 4 failed in both linear and sRGB checks. Both runs reported zero diagnostic messages and zero discarded messages. Modal Qwen4 35B at XHigh implemented the standalone tool.
+The permanent [texture diagnostic](../../../tools/renderer_research/native12/TEXTURE_TEST.md) at `19ab1a20b` combines the earlier upload and sampling probes. The RTX 3090 run passed 174 checks with 50 uploads over two catalog epochs and six paired samples. With `--wrong-bias`, sample indices 1, 2 and 4 failed in both linear and sRGB checks. Both runs reported zero diagnostic messages and zero discarded messages. Modal Qwen4 35B at XHigh implemented the standalone tool.
 
 The isolated surface probe cycles nine frames through three slots. Each frame has a 31×13 main target and alternate frames also have PiP. The two vertex layouts deliberately encode different UVs into the same bytes. The first selects RGB (100, 120, 140), the second (180, 200, 220). A mask ratio of 1:2:3:4 over four known detail colours produces (56, 54, 57). The two alpha cases check both rejection with clear ID, colour and depth, and acceptance with the expected foreground ID and depth. The comparison covers 5,642 pixels in 14 views.
 
@@ -126,7 +126,7 @@ In `55cdbccc2` the selector checks for that incompatible declaration only after 
 
 ### Surface results
 
-Release x64 `55cdbccc2` on the RTX 3090 used 2560×1440 views and the pinned Cordon replay. The [surface measurements](evidence/2026-12-13-n4-surfaces.json) include the failed controls, hashes and per-view counts. The stand-alone fixture and full game test serve different purposes. Only the small fixture ran with the debug layer here.
+Release x64 `55cdbccc2` on the RTX 3090 used 2560×1440 views and the pinned Cordon replay. The [surface measurements](../evidence/2026-12-13-n4-surfaces.json) include the failed controls, hashes and per-view counts. The stand-alone fixture and full game test serve different purposes. Only the small fixture ran with the debug layer here.
 
 | Check | Result |
 | --- | --- |
@@ -177,7 +177,7 @@ With `88190fbf4` all 13 ordered draw files and all 13 instance files matched. Ev
 
 ### Foliage results
 
-Release x64 `2d2bb3a32` on the RTX 3090 produced the [foliage measurements](evidence/2026-12-13-n4-foliage.json). The original camera route was unchanged. During the measured replay, 1,901 main and 250 PiP views matched between APIs. They contain 462,175 tree batches and 926,448 instances. The separate comparison of R4's selector against its own actual calls also includes all 368 edge views outside playback.
+Release x64 `2d2bb3a32` on the RTX 3090 produced the [foliage measurements](../evidence/2026-12-13-n4-foliage.json). The original camera route was unchanged. During the measured replay, 1,901 main and 250 PiP views matched between APIs. They contain 462,175 tree batches and 926,448 instances. The separate comparison of R4's selector against its own actual calls also includes all 368 edge views outside playback.
 
 One pre-replay view differed between APIs. On device frame 51, before play 0, R4 grouped 1,063 instances into 289 batches and the native run grouped them into 288. The trace does not establish a cause. This row remains in the evidence. The N3 contract compares cross-run order only during playback. Do not infer deterministic loading from these results.
 
@@ -252,7 +252,7 @@ This is a reduced static-world preview. Transparent and sorted passes, detail gr
 
 ### Atmosphere results
 
-Release x64 `459263f0c` on the RTX 3090 passed the [atmosphere checks](evidence/2026-12-13-n4-atmosphere.json). The executable SHA-256 starts with `f5119d2649d06040`. Use the separate R4 control for both the actual call observations and the isolated image comparison. Keep the 11 sample plays listed in the [surface instructions](#reproduce-the-surface-comparison).
+Release x64 `459263f0c` on the RTX 3090 passed the [atmosphere checks](../evidence/2026-12-13-n4-atmosphere.json). The executable SHA-256 starts with `f5119d2649d06040`. Use the separate R4 control for both the actual call observations and the isolated image comparison. Keep the 11 sample plays listed in the [surface instructions](#reproduce-the-surface-comparison).
 
 | Check | Result |
 | --- | --- |

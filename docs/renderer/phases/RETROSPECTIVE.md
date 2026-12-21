@@ -16,7 +16,7 @@ give the scope and conditions for reopening the decision.
 
 | Stage | Question and alternative | Evidence that changed the plan |
 |---|---|---|
-| Feasibility | Could a different API fix scope cost by itself? | The [Vulkan investigation](../VULKAN_RENDERER_ASSESSMENT.md) showed shader feasibility. The [D3D12 assessment](../DX12_RENDERER_ASSESSMENT.md) found a shorter Windows integration route through DXBC and existing presentation work. Neither supplied a whole-frame win. Portability remains a separate reason to consider Vulkan. |
+| Feasibility | Could a different API fix scope cost by itself? | The [Vulkan investigation](../../VULKAN_RENDERER_ASSESSMENT.md) showed shader feasibility. The [D3D12 assessment](../../DX12_RENDERER_ASSESSMENT.md) found a shorter Windows integration route through DXBC and existing presentation work. Neither supplied a whole-frame win. Portability remains a separate reason to consider Vulkan. |
 | Design and profiling | Which shared work could remove a critical dependency? | [Phase 1A](PHASE_1A.md) located long sun intervals. Switching the dispatch path did not give a stable benefit. Separate per-view timing, executed draws and CPU waits became necessary. |
 | Synthetic control | Can a replay detect work that should have changed a pixel? | The oracle first accepted broken cases. Explicit fallback pixels, output retention and fault injection exposed them. |
 | Live control | Can the renderer choose and issue the same draws? | [Phase 2](PHASE_2.md) established ordered issue and same-frame comparisons. It also exposed why a stationary input recording alone is a poor image oracle. |
@@ -35,7 +35,7 @@ production renderer follows from this report.
 
 ### A passing replay initially hid incorrect work
 
-An unsupported draw repeated opaque geometry at equal depth. Submitting it by mistake could leave the image unchanged. Copying expected skips into the reported result also hid the mistake. The team moved skip accounting to the submission branch and gave the skipped draw observable coverage. Deliberate submission then failed at pixel (8,16). See [decision 0002](decisions/0002-observability.md) and the [fault runs](../DX12_CHECKPOINT.md#reviewed-synthetic-replay-at-ed0bb7bf3).
+An unsupported draw repeated opaque geometry at equal depth. Submitting it by mistake could leave the image unchanged. Copying expected skips into the reported result also hid the mistake. The team moved skip accounting to the submission branch and gave the skipped draw observable coverage. Deliberate submission then failed at pixel (8,16). See [decision 0002](../decisions/0002-observability.md) and the [fault runs](../../DX12_CHECKPOINT.md#reviewed-synthetic-replay-at-ed0bb7bf3).
 
 For future renderer tests, identify the production defect each assertion is meant to detect and demonstrate that defect in a negative control. Credit the initial implementation, finding, fix and verification separately when evaluating agents.
 
@@ -43,11 +43,11 @@ For future renderer tests, identify the production defect each assertion is mean
 
 [Phase 1A](PHASE_1A.md#independent-phase-1a-review) records Claude Opus 5.5 reproducing the measured launch summaries and dispatch comparisons. The coordinator separately checked the GPU interval shares. The review cleared ordered D3D11 work while leaving GPU occupancy unresolved. Record which conclusions each reviewer actually tested, including objections that narrowed a claim without causing a code change.
 
-The PiP sun interval accounted for a median 96.68% of the measured G-buffer-to-lights interval across five detailed launches. That denominator excludes the rest of the frame. Timestamps alone cannot separate execution from stalls. The [dispatch experiment](decisions/0009-sun-dispatch.md) retained asynchronous recording. Revisit this with correlated queue evidence before attributing a scheduling gain.
+The PiP sun interval accounted for a median 96.68% of the measured G-buffer-to-lights interval across five detailed launches. That denominator excludes the rest of the frame. Timestamps alone cannot separate execution from stalls. The [dispatch experiment](../decisions/0009-sun-dispatch.md) retained asynchronous recording. Revisit this with correlated queue evidence before attributing a scheduling gain.
 
 ### Two nominally identical launches disagreed
 
-At play frame 314, two legacy launches differed in view matrices, draw counts and every attachment hash. The [same-frame comparison](decisions/0011-same-frame.md) kept live inputs fixed and gave each route separate output resources. Across [12 positive launches](PHASE_2.md#formula-control-and-combined-result), all 168 intermediate attachment pairs matched. Deliberate depth corruption changed eight attachments. This evidence covers the observed intermediate outputs. A shared selection error or a downstream final-colour defect could still survive.
+At play frame 314, two legacy launches differed in view matrices, draw counts and every attachment hash. The [same-frame comparison](../decisions/0011-same-frame.md) kept live inputs fixed and gave each route separate output resources. Across [12 positive launches](PHASE_2.md#formula-control-and-combined-result), all 168 intermediate attachment pairs matched. Deliberate depth corruption changed eight attachments. This evidence covers the observed intermediate outputs. A shared selection error or a downstream final-colour defect could still survive.
 
 The tighter PiP rectangle changed with scale even though the backing texture stayed at 2560 × 1440. At offset 64, one native run used 762 × 668 pixels and the reduced run used 500 × 436. Shadow-only leaves also survived outside both opaque selections. Record the effective lens region, actual fallback path and separate caster membership when comparing workloads. Scissor area alone cannot predict frame time.
 
@@ -77,7 +77,7 @@ The [frozen draw experiment](PHASE_3.md#validation-results) exposed three integr
 
 Velocity differed in hundreds of thousands of pixels. Translating that difference to displacement and deliberately replacing a reflected matrix separated tiny numerical variation from the wrong-history failure. Carry both strict and numerical results forward. The stationary budget has no standing for moving scopes. Compare real depth coverage when classifying untouched pixels.
 
-The shared lock allowed other projects to use the GPU between runs. Its wait time is coordination overhead. Keep that separate from compilation and renderer timing in the agent assessment. The [contributor log](CONTRIBUTORS.md#phase-3--one-opaque-submission) records implementation and integration roles.
+The shared lock allowed other projects to use the GPU between runs. Its wait time is coordination overhead. Keep that separate from compilation and renderer timing in the agent assessment. The [contributor log](../CONTRIBUTORS.md#phase-3--one-opaque-submission) records implementation and integration roles.
 
 ## Phase 3 · Ordering and temporal evidence
 
@@ -187,7 +187,7 @@ data could identify command lists but could not place each GPU execution
 and stall on a calibrated common clock. Keep asynchronous sun recording
 until repeated evidence beats the launch noise. Do not subtract CPU
 zones from GPU timestamps or sum nested zones as independent work.
-See [Phase 1A](PHASE_1A.md) and [the ETW limits](../../tools/renderer_research/etw/OCCUPANCY.md).
+See [Phase 1A](PHASE_1A.md) and [the ETW limits](../../../tools/renderer_research/etw/OCCUPANCY.md).
 
 At one stationary sample, 212 of 213 eligible PiP draws had a matching
 main draw. Across both views, 629 of 1,505 calls still required fallback.
@@ -289,7 +289,7 @@ elapsed time while the shared GPU was occupied.
 
 ### What the attribution record supports
 
-The [contributor log](CONTRIBUTORS.md) is the task and review record.
+The [contributor log](../CONTRIBUTORS.md) is the task and review record.
 The following audit is deliberately narrower. Run
 `python -B docs/renderer/model_inventory.py b44528bce` to count model
 labels through the Phase 5 workload checkpoint. The script walks the first parent,
@@ -331,7 +331,7 @@ individual author success rates. Two of two sampled early review
 objections about target aliasing and fallback observability were confirmed
 and fixed. The later demand to prohibit unwind even on confirmed device
 removal was resolved by documenting and testing the narrower retirement
-rule in [0003](decisions/0003-retirement.md). A count of all delegated
+rule in [0003](../decisions/0003-retirement.md). A count of all delegated
 tasks, first-pass acceptance by model, retries, escalations and escaped
 defects over a common task population is unavailable. The models were
 assigned different kinds of work at different phases. A ranking would
@@ -413,8 +413,8 @@ and P2 requires a new reason to prioritize the work.
 
 Use the [engine launch and rollback instructions](PHASE_4B.md#runnable-scene)
 and [Phase 5 evidence](PHASE_5.md) for final results. The
-[decision history](decisions/0020-production.md), [contributors](CONTRIBUTORS.md)
-and [checkpoints](../DX12_CHECKPOINT.md) separate authorship from
+[decision history](../decisions/0020-production.md), [contributors](../CONTRIBUTORS.md)
+and [checkpoints](../../DX12_CHECKPOINT.md) separate authorship from
 verification. Keep raw captures in private storage. Recreate them from
 licensed content when hashes, driver, shader cache or save state change.
 The repository retains compact results and hashes. Without the matching

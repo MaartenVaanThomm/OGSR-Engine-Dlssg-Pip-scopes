@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex) · 13 December 2026**
 
-[Architecture and decisions](NATIVE_ARCHITECTURE.md) · [Checklist](../DX12_NATIVE_PROGRESS.md#n2--level-geometry) · [R4 control](N0_CORDON.md#ordered-control-at-250-and-251) · [Resource lifetime](N1_RESOURCES.md#frame-ownership)
+[Architecture and decisions](NATIVE_ARCHITECTURE.md) · [Checklist](../../DX12_NATIVE_PROGRESS.md#n2--level-geometry) · [R4 control](N0_CORDON.md#ordered-control-at-250-and-251) · [Resource lifetime](N1_RESOURCES.md#frame-ownership)
 
 ## Loader contract
 
@@ -42,7 +42,7 @@ The three original files describe 16,513 visuals, 549 shader entries and 450,887
 
 ## Reproducing the loader check
 
-Build Release x64 on the implementation branch. Pin the [N0 inputs](evidence/2026-12-13-n0-inputs.json) and use the [N1 session procedure](N1_RESOURCES.md#desktop-session-safeguard). Run each arm separately under the [T3 mutex](../DX12_NATIVE_PLAN.md#t3-test-mutex). Use the disposable executable and working directory from N0. Pass `-r5_native` for the native arm or `-level_catalog` alone for the R4 arm, followed by these arguments.
+Build Release x64 on the implementation branch. Pin the [N0 inputs](../evidence/2026-12-13-n0-inputs.json) and use the [N1 session procedure](N1_RESOURCES.md#desktop-session-safeguard). Run each arm separately under the [T3 mutex](../../DX12_NATIVE_PLAN.md#t3-test-mutex). Use the disposable executable and working directory from N0. Pass `-r5_native` for the native arm or `-level_catalog` alone for the R4 arm, followed by these arguments.
 
 ```text
 -nodlssg -immersion_sim -immersion_reference -r4_ordered -r4_level_inventory -r4_stationary -r4_draw_capture -r4_draw_offset 200 -r4_snapshot -r4_bounds -immersion_replay immersion_replay\cordon.imr -start server(test/single/alife/load) client(localhost)
@@ -66,7 +66,7 @@ The catalog checker assumes the pinned uncompressed chunk format and packed stre
 
 The initial R4 and native smoke tests at `dc24a4365` matched the source digests. The first offline checker at `fbd76ca1e` accepted any well-formed GPU hash and checked window indices against the whole visual. Its verdict alone could miss corrupt readbacks or references outside a selected LOD. The revision at `5a6f9c812` compares the actual GPU digest with the decoded source and checks both full visual spans and each selected window's own vertex limit. The portable catalog at `338dfbf2c` also rejects missing or mismatched native verification and rolls back an invalid append.
 
-The [milestone 1 evidence](evidence/2026-12-13-n2-catalog.json) uses the Release x64 build at `338dfbf2c`. Both Cordon runs reproduced all 1,911 route rows byte for byte and matched the N0 ordered level inventory at play 250, device frame 647. The native run retired 2,297 frames. The original, R4 and native catalog digests agreed on geometry `19649977541bcc79` and materials `043d0e62b9ce34ea`. All 50 native GPU readbacks matched all 88,171,692 source bytes. The R4 arm recorded no GPU hash.
+The [milestone 1 evidence](../evidence/2026-12-13-n2-catalog.json) uses the Release x64 build at `338dfbf2c`. Both Cordon runs reproduced all 1,911 route rows byte for byte and matched the N0 ordered level inventory at play 250, device frame 647. The native run retired 2,297 frames. The original, R4 and native catalog digests agreed on geometry `19649977541bcc79` and materials `043d0e62b9ce34ea`. All 50 native GPU readbacks matched all 88,171,692 source bytes. The R4 arm recorded no GPU hash.
 
 Thirteen changes to the real native log failed validation. They covered incorrect GPU, source, layout, material or geometry digests, changed element count, wrong alternate id, embedded marker, repeated field, omission, truncation, duplication and reordering. The CPU checks passed 178 C++ cases, 28 catalog tests including the private source case, and 355 earlier Python checks. These are geometry storage and identity checks. R4 still supplies all visible world pixels.
 
@@ -115,7 +115,7 @@ The sampling grid, filters and thresholds were set before reading either GPU res
 
 ## Native draw results
 
-The [milestone 2 record](evidence/2026-12-13-n2-geometry.json) pins the executable, ordered frame, input matrices, plane and receipt hashes, selection counts and residuals. Use the loader procedure with both `-r5_native` and `-level_catalog`, adding `-level_draw_dir <fresh-dir>`. The directory must not already exist. For play 250 use offset 200. For play 251 use offset 201 in a separate process with another directory. Leave the game running to normal exit so the fence and file checks complete.
+The [milestone 2 record](../evidence/2026-12-13-n2-geometry.json) pins the executable, ordered frame, input matrices, plane and receipt hashes, selection counts and residuals. Use the loader procedure with both `-r5_native` and `-level_catalog`, adding `-level_draw_dir <fresh-dir>`. The directory must not already exist. For play 250 use offset 200. For play 251 use offset 201 in a separate process with another directory. Leave the game running to normal exit so the fence and file checks complete.
 
 **Preflight.** A private 31 × 13 two-view test on the RTX 3090 exercised the actual native upload and draw classes under the debug layer. The first attempt failed with `E_INVALIDARG`. FXC had removed all pixel-stage resources, but the cache request expected the vertex constant buffer in both stages. Supplying the reflected empty pixel set allowed the draw to run. The next attempt produced correct pixels and four debug warnings, ID 820. Providing matching zero clear values when creating the two render targets in each view eliminated those warnings. The final test checked both 256-byte pitch and tight output, simulated an incomplete fence reading after submission, then collected once and drained again. All 806 pixels had the expected view-specific visual ID, material 300 and depth 0.5. No warning, error or message loss was reported. This synthetic control covers the isolated diagnostic classes.
 
@@ -144,7 +144,7 @@ Repeat with `--play 251` and the offset-201 logs and outputs. A zero exit and an
 
 ### Results at 10841c38c
 
-[Milestone 3 evidence](evidence/2026-12-13-n2-comparison.json) covers four separate launches on the same adapter. Each matched the frozen route and the corresponding N0 ordered level inventory. Both hybrid runs verified and retired all 2,297 frames. Desktop snapshots matched for every run. Overlay modules remained resident. The game debug layer was off.
+[Milestone 3 evidence](../evidence/2026-12-13-n2-comparison.json) covers four separate launches on the same adapter. Each matched the frozen route and the corresponding N0 ordered level inventory. Both hybrid runs verified and retired all 2,297 frames. Desktop snapshots matched for every run. Overlay modules remained resident. The game debug layer was off.
 
 | Play | Device frame | View | Calls per API | Foreground pixels | ID differences | Colour differences | Depth differences |
 | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
@@ -203,7 +203,7 @@ Check the actual reason in both reports. A missing file, malformed log or nonzer
 
 ### Fault results at 65a5c9816
 
-[Milestone 4 evidence](evidence/2026-12-13-n2-faults.json) records the positive pairs, negative reports and input hashes. The main diagnostic covers 3,686,400 pixels. Counts below describe differences against the same-build clean R4 pass at play 250.
+[Milestone 4 evidence](../evidence/2026-12-13-n2-faults.json) records the positive pairs, negative reports and input hashes. The main diagnostic covers 3,686,400 pixels. Counts below describe differences against the same-build clean R4 pass at play 250.
 
 | Main result | Calls | Changed IDs | Changed colours | Changed depths | Marked comparison exit | Blind comparison exit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -227,7 +227,7 @@ For the next phase keep the N1 hybrid debug failure visible. No translated stock
 
 ## Rebuilding and tracing a regression
 
-Use the implementation branch. The documentation mirror on `dx12-research` does not carry the N2 engine files. The final tested source is `65a5c9816372104477afdfcdd491bc8725b1f5a1`. Build a disposable copy with the [repository prerequisites](../../CLAUDE.md#project-facts), preserve the build log outside the checkout and keep the game install separate. The recorded build used VS 2022 Release x64 with this command from the staged solution directory.
+Use the implementation branch. The documentation mirror on `dx12-research` does not carry the N2 engine files. The final tested source is `65a5c9816372104477afdfcdd491bc8725b1f5a1`. Build a disposable copy with the [repository prerequisites](../../../CLAUDE.md#project-facts), preserve the build log outside the checkout and keep the game install separate. The recorded build used VS 2022 Release x64 with this command from the staged solution directory.
 
 ```powershell
 MSBuild.exe Engine.sln -m:6 -nologo -v:m -p:Configuration=Release -p:Platform=x64 -nr:false
@@ -247,4 +247,4 @@ Record the new executable hash. The published digest identifies the tested binar
 
 For a clean rollback launch the default R4 path without `-r5_native`, the native renderer alias or any diagnostic switches. Restore the disposable install's original executable, profile and prefetch file after testing. Recheck the desktop session before releasing the test lease.
 
-See the [independent review](../DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review) and [integration risks](NATIVE_ARCHITECTURE.md#n2-review-and-integration-risks) before extending this diagnostic to multiple frames or levels.
+See the [independent review](../../DX12_NATIVE_CHECKPOINT.md#13-december-2026--n2-phase-review) and [integration risks](NATIVE_ARCHITECTURE.md#n2-review-and-integration-risks) before extending this diagnostic to multiple frames or levels.

@@ -5,7 +5,7 @@ Author: GLM 5.3 Flash (Z.AI)
 `cascades.py` is a bounded offline CPU checker for the R4 shadow-cascade planes of one
 schema-1 `r4_attachment_dump` directory. It scopes stage `sun72`, roles `sun0`, `sun1`,
 `sun2`, and reuses only `fnv1a64` and `strict_loads` from [gbuffer.py](gbuffer.py).
-The [R4 reference](../../../docs/renderer/N7_SHADOWS.md) uses a manifest header and rows without a footer.
+The [R4 reference](../../../docs/renderer/native/N7_SHADOWS.md) uses a manifest header and rows without a footer.
 The paired check passed on two independent launches with 21 maps each.
 
 ## Usage

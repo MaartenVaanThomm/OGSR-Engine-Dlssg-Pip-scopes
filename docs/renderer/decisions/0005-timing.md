@@ -4,7 +4,7 @@
 
 ## Problem and evidence
 
-A missing lights marker shifts all later matches if we join lists by index. The [historical audit](../PHASE_1A.md) found 236 such views. Matching by strict inequalities would also lose real intervals. Across eight exports, lights ended at exactly the start of combine in 146,249 of 147,342 complete main views and 64,454 of 64,883 PiP views. The exported clock can give adjacent events the same timestamp.
+A missing lights marker shifts all later matches if we join lists by index. The [historical audit](../phases/PHASE_1A.md) found 236 such views. Matching by strict inequalities would also lose real intervals. Across eight exports, lights ended at exactly the start of combine in 146,249 of 147,342 complete main views and 64,454 of 64,883 PiP views. The exported clock can give adjacent events the same timestamp.
 
 ## Decision
 

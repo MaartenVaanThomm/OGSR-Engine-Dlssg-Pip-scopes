@@ -17,12 +17,12 @@ input to the second.
 R4 writes [current minus previous projected position](../../../Game/Resources_SoC_1.0006/gamedata/shaders/r3/shared/common.h)
 to a two-component binary16 buffer. A change of one subnormal step changes a
 byte comparison even when the resulting displacement is far smaller than a
-pixel. In the [exploratory sample](../PHASE_3.md#stationary-opaque-capture),
+pixel. In the [exploratory sample](../phases/PHASE_3.md#stationary-opaque-capture),
 the largest difference was one such step. The mismatch count alone cannot
 distinguish that case from a stale matrix.
 
 Keep exact comparison as the default. The separate stationary experiment uses
-the [predeclared rule](../PHASE_3.md#stationary-velocity-policy-for-new-captures).
+the [predeclared rule](../phases/PHASE_3.md#stationary-velocity-policy-for-new-captures).
 A finite error of 1/256 pixel is an engineering limit for this test. It is not
 a perceptual threshold. Never cancel opposite signs or average away an outlier.
 Use a maximum per component, report both RMS values, and check faults against

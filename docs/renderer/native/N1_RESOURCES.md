@@ -2,11 +2,11 @@
 
 **Author — GPT-6.3 Astra (Codex) · 13 December 2026**
 
-[Delivery checklist](../DX12_NATIVE_PROGRESS.md#n1--native-resources) · [Plan](../DX12_NATIVE_PLAN.md#n1) · [R4 reference](N0_CORDON.md) · [Input manifest](evidence/2026-12-13-n0-inputs.json)
+[Delivery checklist](../../DX12_NATIVE_PROGRESS.md#n1--native-resources) · [Plan](../../DX12_NATIVE_PLAN.md#n1) · [R4 reference](N0_CORDON.md) · [Input manifest](../evidence/2026-12-13-n0-inputs.json)
 
 ## Scope
 
-**Hybrid bring-up, partial.** N1 tests D3D12 ownership and submission. R4 still loads Cordon and renders the world, PiP and UI through D3D11On12 in the hybrid path. Composition reads the unwrapped R4 surface. These runs give no native geometry, image parity or performance credit. The [delivery contract](../DX12_NATIVE_PLAN.md#delivery-contract) requires eliminating the remaining translated services by N8.
+**Hybrid bring-up, partial.** N1 tests D3D12 ownership and submission. R4 still loads Cordon and renders the world, PiP and UI through D3D11On12 in the hybrid path. Composition reads the unwrapped R4 surface. These runs give no native geometry, image parity or performance credit. The [delivery contract](../../DX12_NATIVE_PLAN.md#delivery-contract) requires eliminating the remaining translated services by N8.
 
 | Selection | Device and work | Expected startup |
 | --- | --- | --- |
@@ -16,7 +16,7 @@
 
 ## Reproducing the startup checks
 
-Use the [N0 disposable install](N0_CORDON.md#reproduction), pinned TAA profile, save and prefetch file. Verify their hashes, back up the installed executable and profile, and follow the [T3 mutex rules](../DX12_NATIVE_PLAN.md#t3-test-mutex) separately for each run. Keep the game process and restoration inside each lease. Validate the archived log and benchmark CSV offline. Preserve the actual process exit code. Keep the private inputs and logs outside Git.
+Use the [N0 disposable install](N0_CORDON.md#reproduction), pinned TAA profile, save and prefetch file. Verify their hashes, back up the installed executable and profile, and follow the [T3 mutex rules](../../DX12_NATIVE_PLAN.md#t3-test-mutex) separately for each run. Keep the game process and restoration inside each lease. Validate the archived log and benchmark CSV offline. Preserve the actual process exit code. Keep the private inputs and logs outside Git.
 
 Append the following arguments to the selection in the table for the stationary PiP smoke test. The script runs with the regular game clock.
 
@@ -43,7 +43,7 @@ The selection code in `EngineAPI.cpp` uses the portable `renderer_selection.h` p
 
 ## Rejected pilots
 
-Preserve the [pilot records](evidence/2026-12-13-n1-startup.json) when reproducing these checks. At `cd2ae8b5f` a conflicting selection correctly logged rejection, then crashed twice in the static light destructor. Returning through ordinary teardown reached a renderer that had never initialized. The fix at `c322aff4e` closes the splash, core and presence mutex, then exits with failure before the desktop settings guard is constructed.
+Preserve the [pilot records](../evidence/2026-12-13-n1-startup.json) when reproducing these checks. At `cd2ae8b5f` a conflicting selection correctly logged rejection, then crashed twice in the static light destructor. Returning through ordinary teardown reached a renderer that had never initialized. The fix at `c322aff4e` closes the splash, core and presence mutex, then exits with failure before the desktop settings guard is constructed.
 
 The same pilot revision completed a debug PiP replay but failed at `CHW::DestroyDevice` when reading D3D12 diagnostics. The engine's legacy error path returned zero. The validator rejected the fatal log and absent end marker. The missing readout prevents identifying the exact D3D12 message count. The D3D11 trace contained the familiar hull, geometry and unbound target messages, plus 1,458 vertex-to-pixel linkage messages across six texts absent from the N0 clean debug capture. Keep hybrid debug qualification open. A native resource test must also run separately from the translated workload.
 
@@ -53,7 +53,7 @@ The legacy failure handler can exit before the desktop guard in `x_ray.cpp` rest
 
 ## Startup results
 
-[Release x64 at c322aff4e](evidence/2026-12-13-n1-startup.json) used the N0 installation on the RTX 3090. The game content digest matched before the series. Each process used a separate T3 lease, and each restoration checked the original executable, profile and prefetch digests. Both overlay DLLs remained resident. The owner had disabled overlays.
+[Release x64 at c322aff4e](../evidence/2026-12-13-n1-startup.json) used the N0 installation on the RTX 3090. The game content digest matched before the series. Each process used a separate T3 lease, and each restoration checked the original executable, profile and prefetch digests. Both overlay DLLs remained resident. The owner had disabled overlays.
 
 | Selection | Replay | TAA passes | Successful presents | GPU serials verified |
 | --- | --- | ---: | ---: | ---: |
@@ -78,7 +78,7 @@ For a native log, add `--require-memory` to the startup check. The `R5MEM` marke
 
 ## Memory results
 
-[Release x64 at d17468ddd](evidence/2026-12-13-n1-memory.json) completed two launches with the same N0 inputs and both overlay modules still resident. Each launch uploaded three resources in one epoch. The stationary replay verified all 1,073 readbacks and qualified 256 PiP samples. The full route verified all 2,297 readbacks. Its 1,911 route rows matched N0 byte for byte. No native world draws or image parity are claimed.
+[Release x64 at d17468ddd](../evidence/2026-12-13-n1-memory.json) completed two launches with the same N0 inputs and both overlay modules still resident. Each launch uploaded three resources in one epoch. The stationary replay verified all 1,073 readbacks and qualified 256 PiP samples. The full route verified all 2,297 readbacks. Its 1,911 route rows matched N0 byte for byte. No native world draws or image parity are claimed.
 
 The startup validator at `7e8d206af` passed 96 tests. Seven edits to the real stationary log failed validation. These removed or duplicated the memory marker, inserted a compatibility diagnostic or changed one of the four counters.
 
@@ -88,7 +88,7 @@ At `cad8a7e53`, both the RTX 3090 and WARP passed 59 checks with no debug warnin
 
 ## Hybrid debug investigation
 
-Both stationary debug launches in the [memory manifest](evidence/2026-12-13-n1-memory.json) failed the strict startup check. The new bounded queue recorded all warning and error messages with zero discarded. Teardown logged the failure and continued through normal cleanup. A zero process exit alone still cannot certify a run.
+Both stationary debug launches in the [memory manifest](../evidence/2026-12-13-n1-memory.json) failed the strict startup check. The new bounded queue recorded all warning and error messages with zero discarded. Teardown logged the failure and continued through normal cleanup. A zero process exit alone still cannot certify a run.
 
 The pre-fix diagnostic pilot reported 1,762 state errors (ID 527), 881 in each direction between common and render-target states on a single resource. The native hybrid now flushes immediately after acquiring the translated surface. [Microsoft's unwrap documentation](https://learn.microsoft.com/en-us/windows/win32/api/d3d11on12/nf-d3d11on12-id3d11on12device2-unwrapunderlyingresource) explains that unwrapping can schedule work without flushing it. The next 881-frame debug replay reported zero state errors and all 881 memory readbacks matched. The revisions also differ in memory instrumentation. Compatibility keeps its original path.
 
@@ -133,7 +133,7 @@ For this pair the shared `dynamic_transforms` buffer spans 464 bytes. The pixel 
 
 ## Pipeline results
 
-[Release x64 b9da3306e](evidence/2026-12-13-n1-pipeline.json) ran a separate 4 × 4 offscreen draw on the native list for every hybrid present. It sampled texel (5, 3) of the persistent 13 × 7 texture through the slot's descriptor table. A 16-byte constant in a 256-byte allocation varied the red channel with the low byte of the frame serial. After the retirement fence completed, all 16 pixels had to match `((80 + serial) & 255, 96, 64, 255)`. The ring also checked the complete serial separately. Both shaders compiled at startup. The second pipeline request hit the cache and subsequent draws reused that pipeline.
+[Release x64 b9da3306e](../evidence/2026-12-13-n1-pipeline.json) ran a separate 4 × 4 offscreen draw on the native list for every hybrid present. It sampled texel (5, 3) of the persistent 13 × 7 texture through the slot's descriptor table. A 16-byte constant in a 256-byte allocation varied the red channel with the low byte of the frame serial. After the retirement fence completed, all 16 pixels had to match `((80 + serial) & 255, 96, 64, 255)`. The ring also checked the complete serial separately. Both shaders compiled at startup. The second pipeline request hit the cache and subsequent draws reused that pipeline.
 
 | Hybrid launch | Presents | Verified draws | Pipeline creations / hits | Replay result |
 | --- | ---: | ---: | ---: | --- |
@@ -152,7 +152,7 @@ The first version at `8ece0992e` failed 48 checks, including cascading failures 
 
 ## Resize and shutdown
 
-The [lifetime evidence](evidence/2026-12-13-n1-lifetime.json) covers the standalone D3D12 tests and separate game launches. Each process ran under its own T3 mutex lease. The installation digest still matched N0 after testing. All 160 C++ tests and 355 Python tests across the seven reference and startup suites passed.
+The [lifetime evidence](../evidence/2026-12-13-n1-lifetime.json) covers the standalone D3D12 tests and separate game launches. Each process ran under its own T3 mutex lease. The installation digest still matched N0 after testing. All 160 C++ tests and 355 Python tests across the seven reference and startup suites passed.
 
 ### Native D3D12
 

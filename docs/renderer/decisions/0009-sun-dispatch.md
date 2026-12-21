@@ -10,7 +10,7 @@ Keep `r_mt_sun on` and `r_mt_sun_draw on` for the first accepted-build compariso
 
 In the counted sample, 212 of 213 eligible PiP draws had a corresponding main draw. The duplicate identities justify testing shared candidates. They do not prove that the two views select identical geometry for shadows or can share culling, bindings, transforms or history. Tag caster identity, selected geometry and material per cascade before attempting a reduction. Check independent per-view depth and visibility first.
 
-The [sun measurements](../PHASE_1A.md#sun-recording-and-playback) place the longest CPU recording job and the longest PiP GPU interval in different cascades. The render thread often reaches the PiP join before recording completes. Forcing it to start recording there also makes main pay for work that was usually complete in advance. The [paired intervention](../PHASE_1A.md#draw-dispatch-and-presentation) showed that an increase in CPU time before presentation need not increase elapsed frame time by the same amount.
+The [sun measurements](../phases/PHASE_1A.md#sun-recording-and-playback) place the longest CPU recording job and the longest PiP GPU interval in different cascades. The render thread often reaches the PiP join before recording completes. Forcing it to start recording there also makes main pay for work that was usually complete in advance. The [paired intervention](../phases/PHASE_1A.md#draw-dispatch-and-presentation) showed that an increase in CPU time before presentation need not increase elapsed frame time by the same amount.
 
 ## What would change the decision
 

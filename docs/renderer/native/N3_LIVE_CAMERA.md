@@ -2,7 +2,7 @@
 
 **Author — GPT-6.3 Astra (Codex) · 13 December 2026**
 
-[Delivery contract](../DX12_NATIVE_PLAN.md#delivery-contract) · [Tracker](../DX12_NATIVE_PROGRESS.md#n3--live-camera) · [Architecture](NATIVE_ARCHITECTURE.md) · [N2 geometry](N2_GEOMETRY.md) · [N0 reference](N0_CORDON.md)
+[Delivery contract](../../DX12_NATIVE_PLAN.md#delivery-contract) · [Tracker](../../DX12_NATIVE_PROGRESS.md#n3--live-camera) · [Architecture](NATIVE_ARCHITECTURE.md) · [N2 geometry](N2_GEOMETRY.md) · [N0 reference](N0_CORDON.md)
 
 ## What changes at the frame boundary
 
@@ -75,7 +75,7 @@ The matrix log stores each word as **eight hex digits representing a uint32 valu
 
 ## Live camera results
 
-**Milestone 1 · Release x64 `eae6f434c` · [Measurements and file digests](evidence/2026-12-13-n3-camera.json)**
+**Milestone 1 · Release x64 `eae6f434c` · [Measurements and file digests](../evidence/2026-12-13-n3-camera.json)**
 
 The staged build matched all 3,544 tracked engine, ODE and solution files after allowing for line endings. On the RTX 3090, the R4 control and native pilot both reproduced the N0 route byte for byte. Across 1,901 playable frames the main camera produced 1,751 different VP matrices and 1,197 ordered draw digests. Both runs emitted the same 669,743 main and 51,210 PiP draws in this family. The 250 scope views preceded their corresponding main views. All 52 files across the eleven samples matched byte for byte. Each arm also matched all 32 comparisons against the two archived N2 arms after ordinal normalization.
 
@@ -120,7 +120,7 @@ Run both modes with `-r4_lens_trace -r4_pass_inventory -r4_attach_dump_frames` f
 
 The first integrated pair (`846638153`, private tags `walk4` and `walk12`) reproduced the reference camera, sector, lens, progressive ranges and sampled images. Keep its native log as a failing startup control. It reported the right totals but emitted `LEVELPATH` before `R5PIPE`. The checker rejected the run. The fix moved the message, preserved the counters and left the validator unchanged.
 
-The retest at `ad9dcf4b0` uses a fresh pair from one Release x64 executable on the RTX 3090. The [visibility report](evidence/2026-12-13-n3-visibility.json) contains the executable and log digests, normalized message hashes, individual frame counts and scope names. Reproduce the logging with the [visibility procedure](#visibility-verification-method). Use `startup.py --mode r4 --live-control` for the control and `startup.py --mode live --require-path direct` for native, supplying the original log and process exit code. Use `pass_inventory.py` on each log separately. Different pass counts are expected.
+The retest at `ad9dcf4b0` uses a fresh pair from one Release x64 executable on the RTX 3090. The [visibility report](../evidence/2026-12-13-n3-visibility.json) contains the executable and log digests, normalized message hashes, individual frame counts and scope names. Reproduce the logging with the [visibility procedure](#visibility-verification-method). Use `startup.py --mode r4 --live-control` for the control and `startup.py --mode live --require-path direct` for native, supplying the original log and process exit code. Use `pass_inventory.py` on each log separately. Different pass counts are expected.
 
 | Across the eleven instrumented frames | R4 control | Native live |
 | --- | ---: | ---: |
@@ -134,7 +134,7 @@ The R4 observer tallied 176,665 main and 10,977 scope progressive calls during g
 
 ## Ordered draw and image comparison
 
-Read the [order report](evidence/2026-12-13-n3-order.json) together with the [visibility report](evidence/2026-12-13-n3-visibility.json). The same Release pair supplies the ordered controls and the sampled plane evidence. The 1,901 gameplay main views and 250 scope views matched in order with the same device frames, generation, sector, dimensions, VP words and ordered range digests. Native present receipts identify 669,743 main and 51,210 scope draws during play. The R4 observation also counts excluded rows. Its total was 1,681,289 main and 91,983 scope static submissions. Never interpret that larger population as native coverage.
+Read the [order report](../evidence/2026-12-13-n3-order.json) together with the [visibility report](../evidence/2026-12-13-n3-visibility.json). The same Release pair supplies the ordered controls and the sampled plane evidence. The 1,901 gameplay main views and 250 scope views matched in order with the same device frames, generation, sector, dimensions, VP words and ordered range digests. Native present receipts identify 669,743 main and 51,210 scope draws during play. The R4 observation also counts excluded rows. Its total was 1,681,289 main and 91,983 scope static submissions. Never interpret that larger population as native coverage.
 
 | Play | Main sector | Selected draws | Distinct visible IDs | Foreground pixels |
 | --- | ---: | ---: | ---: | ---: |
@@ -163,7 +163,7 @@ For negative controls, keep the full logs and use private copies of only the `f2
 
 ## Direct output with import disabled
 
-**Milestone 4 · Release x64 `ad9dcf4b0` · [Path counters, samples and controls](evidence/2026-12-13-n3-direct.json)**
+**Milestone 4 · Release x64 `ad9dcf4b0` · [Path counters, samples and controls](../evidence/2026-12-13-n3-direct.json)**
 
 Repeat the live command with `-r5_native -level_live -level_live_no_import` and a new dump directory. Keep the trace and replay flags. Validate with `startup.py --mode live --require-path no-import --log $nativeLog --exit-code 0` after confirming the real process exit. Repeat the ordered and projection checks against the same R4 control. The optional switch makes the loading screens black, so leave it off for ordinary use.
 
