@@ -75,3 +75,22 @@ TEST(Inspect, RepeatedEarlyReversalsStayBounded)
         m.advance(false, .02f, 8.f);
     }
 }
+
+TEST(Inspect, MenuFollowsOpeningPhase)
+{
+    for (float speed : {4.f, 8.f})
+    {
+        InspectMotion m;
+        CHECK(!m.menuReady());
+        m.advance(true, 2.55f / speed, speed);
+        CHECK(!m.menuReady());
+        m.advance(true, .02f / speed, speed);
+        CHECK(m.menuReady());
+        m.advance(true, 1.f, speed);
+        CHECK(m.menuReady());
+        m.advance(false, .05f, speed);
+        CHECK(!m.menuReady());
+        m.advance(true, .01f, speed);
+        CHECK(!m.menuReady());
+    }
+}

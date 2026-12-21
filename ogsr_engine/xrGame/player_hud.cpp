@@ -24,7 +24,21 @@ float g_attach_pose_x{0.00f};
 float g_attach_pose_y{0.09f};
 float g_attach_pose_z{0.26f};
 float g_attach_pose_pivot_z{0.38f};
-float g_attach_pose_speed{8.0f};
+float g_attach_pose_speed{4.0f};
+
+static bool CanInspectWeapon(attachable_hud_item* item)
+{
+    if (!g_attach_pose_enable || !item || !item->m_parent_hud_item)
+        return false;
+    auto* weapon = smart_cast<CWeapon*>(item->m_parent_hud_item);
+    return weapon && !weapon->IsZoomed();
+}
+
+bool IsWeaponInspectMenuReady()
+{
+    // A disabled or unavailable pose must never leave the dialog invisible.
+    return !g_pGameLevel || !g_player_hud || !CanInspectWeapon(g_player_hud->attached_item(0)) || attach_motion.menuReady();
+}
 
 Fvector2 GetHudAttachAnchorScreen(int slot_idx)
 {
@@ -1148,11 +1162,7 @@ void player_hud::update(const Fmatrix& cam_trans)
         if (g_attach_pose_enable && g_pGameLevel && g_hud && HUD().GetUI())
         {
             CUIDialogWnd* mir = HUD().GetUI()->MainInputReceiver();
-            if (mir && mir->IsShown() && mir->UseWeaponInspectPose() && m_attached_items[0] && m_attached_items[0]->m_parent_hud_item)
-            {
-                if (auto* wpn = smart_cast<CWeapon*>(m_attached_items[0]->m_parent_hud_item); wpn && !wpn->IsZoomed())
-                    want_pose = true;
-            }
+            want_pose = mir && mir->IsShown() && mir->UseWeaponInspectPose() && CanInspectWeapon(m_attached_items[0]);
         }
         g_attach_pose_active = want_pose;
 

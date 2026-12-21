@@ -41,6 +41,22 @@ CUIDialogWnd::CUIDialogWnd()
 
 CUIDialogWnd::~CUIDialogWnd() {}
 
+extern bool IsWeaponInspectMenuReady();
+
+// Keep Lua tracking, movement and the close hotkey live during the toss.
+void CUIDialogWnd::Draw()
+{
+    if (!UseWeaponInspectPose() || IsWeaponInspectMenuReady())
+        inherited::Draw();
+}
+
+bool CUIDialogWnd::OnMouse(float x, float y, EUIMessages mouse_action)
+{
+    if (UseWeaponInspectPose() && !IsWeaponInspectMenuReady())
+        return true;
+    return inherited::OnMouse(x, y, mouse_action);
+}
+
 void CUIDialogWnd::Show()
 {
     Fvector2 pos = GetUICursor()->GetCursorPosition();

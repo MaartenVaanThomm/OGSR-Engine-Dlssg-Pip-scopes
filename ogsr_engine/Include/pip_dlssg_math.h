@@ -107,6 +107,8 @@ struct InspectMotion
     bool opening{};
     float phase{1.f};
 
+    bool menuReady() const { return opening && phase >= .8f; }
+
     static float ease(float t, float begin, float end)
     {
         const float u = std::clamp((t - begin) / (end - begin), 0.f, 1.f);
@@ -124,7 +126,7 @@ struct InspectMotion
         if (phase >= 1.f)
             return;
 
-        // Default speed 8: 400 ms to toss, 375 ms to drop and settle.
+        // Default speed 4: 800 ms to toss, 750 ms to drop and settle.
         phase += dt * speed / (opening ? 3.2f : 3.f);
         if (phase >= 1.f)
         {

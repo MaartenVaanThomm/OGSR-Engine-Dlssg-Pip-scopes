@@ -29,6 +29,9 @@ public:
     virtual void Show();
     virtual void Hide();
     virtual void Update();
+    using CUIWindow::Draw;
+    void Draw() override;
+    bool OnMouse(float x, float y, EUIMessages mouse_action) override;
 
     virtual bool IR_OnKeyboardPress(int dik);
     virtual bool IR_OnKeyboardRelease(int dik);
