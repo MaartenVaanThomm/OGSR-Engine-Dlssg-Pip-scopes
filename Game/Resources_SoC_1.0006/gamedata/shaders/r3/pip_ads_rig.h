@@ -26,11 +26,12 @@ struct AdsLens
     bool pupil;
     float2 mark;
     float2 screen;
-    float transmission;
-    float3 wall;
+    float3 transmission;
+    float wall;
+    float magnification;
 };
 
-AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, float det, bool optical)
+AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, float det, bool optical, float zoomFactor)
 {
     AdsLens o;
     o.valid = optical && abs(pip_ads_eye.w) > .0001 && abs(det) > 1e-14;
@@ -39,6 +40,7 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     o.screen = .5;
     o.transmission = 1;
     o.wall = 0;
+    o.magnification = saturate((zoomFactor-1.0)/7.0);
     float3 dx = ddx(viewPos), dy = ddy(viewPos);
     // On a tilted plane UV is rational in screen position. UV/Z is affine.
     // Its zero crosses at the projected centre for every pixel on the plane.
@@ -79,70 +81,141 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     float R = fitted ? clamp(pip_ads_track.w,.007,.018) : .011;
     float2 decentre = fitted ? pip_ads_track.xy/R : -off/R-.42*residual;
     float dz = fitted ? pip_ads_track.z : relief;
+    // Separate axial eye relief, lateral pupil clipping and the two stops.
+    // Normalize by the on-axis overlap at each point of the field.
     float axial = abs(dz)/(dz < 0 ? .032 : .048);
-    float opening = smoothstep(.27,.96,pip_ads_eye.w);
+    float opening = smoothstep(.24,.95,pip_ads_eye.w);
     float2 q = 2*(uv-.5);
-    float eyeR = .29;
-    float exitR = lerp(.75,.49,saturate(axial));
-    float2 field = q*(exitR-eyeR)*.96;
-    float admitted = ads_overlap(length(field-decentre),exitR,eyeR);
-    float gate = (1-smoothstep(.72,1.04,axial))*(1-smoothstep(1.02,1.38,length(decentre)));
+    float r = length(q);
+    float mag = o.magnification;
+    float eyeR = .275;
+    float exitR = lerp(.81,.59,mag)*(1-.29*saturate(axial));
+    float fieldRadius = (exitR-.5*eyeR)*.86;
+    float2 field = q*fieldRadius;
+    float aligned = ads_overlap(length(field),exitR,eyeR);
+    float separation = length(field-decentre);
+    float fringe = (.002+.008*mag)*smoothstep(.42,.98,r);
+    float3 pupil = float3(ads_overlap(max(0,separation-fringe),exitR,eyeR),
+                          ads_overlap(separation,exitR,eyeR),
+                          ads_overlap(separation+fringe,exitR,eyeR));
+    pupil = saturate(pupil/max(aligned,.001));
+    float gate = (1-smoothstep(.72,1.03,axial))*(1-smoothstep(.96,1.39,length(decentre)));
+    float2 farQ = q-(.64+.13*saturate(axial))*decentre;
+    float2 nearQ = q+.14*decentre;
+    float farR = lerp(.08,1.08,opening)/(1+.58*axial);
+    float farD = length(farQ), nearD = length(nearQ);
+    float aa = clamp(2*(length(a)+length(b)),.003,.045);
+    float farStop = 1-smoothstep(farR-.052-aa,farR+.012+aa,farD);
+    float nearStop = 1-smoothstep(.964-aa,1.002+aa,nearD);
+    float barrel = 1-smoothstep(.985-aa,1.005+aa,r);
+    o.transmission = pupil*(nearStop*farStop*barrel*gate*opening);
 
-    // Two openings at different depths reveal the tube on the side opposite the eye.
-    float2 farQ = q-.66*decentre;
-    float farR = lerp(.09,1.11,opening)/(1+.58*axial);
-    float through = 1-smoothstep(farR-.14,farR+.015,length(farQ));
-    float nearEdge = 1-smoothstep(.94,1.04,length(q+.14*decentre));
-    o.transmission = saturate(nearEdge*through*admitted*gate*opening);
-
-    // Recessed baffles follow the moving far aperture. Keep the ocular surface
-    // above this layer. When the optical path is lost, the tube falls to black.
-    float h = saturate((length(farQ)-farR+.12)/max(.18,1.16-farR+.55*length(decentre)));
-    float ring = 6.2831853*6.0*(h+.16*h*(1-h));
-    float rib = .5+.5*cos(ring)*saturate(1-.15*fwidth(ring));
-    float shade = saturate(.54-.30*farQ.y+.12*farQ.x);
-    float edgeLight = .24+.63*shade+.13*nearEdge;
-    float tubeLight = (.009+.057*h)*(.45+.55*rib)*edgeLight;
-    o.wall = float3(.002,.0022,.0025)+float3(.88,.94,1)*tubeLight*gate*smoothstep(.1,.55,opening);
+    // Baffles belong to the space between the stops, not to the captured scene.
+    // Their illumination is supplied below from the same sector of the PiP.
+    float h = saturate((farD-farR+.045)/max(.10,1.08-farR+.52*length(decentre)));
+    float rings = (h+.18*h*(1-h))*6.0;
+    float grooves = .70+.30*cos(6.2831853*rings)*saturate(1-fwidth(rings)*2);
+    float wallMask = max(1-farStop,1-nearStop);
+    o.wall = gate*barrel*smoothstep(.07,.55,opening)*wallMask*grooves*(.22+.78*h);
     return o;
 }
 
-// Independent scene warp and spectral roll-off. The bounded scene displacement
-// vanishes at the rim. Only the outer meniscus turns the image back on itself.
-float3 ads_periphery(float2 uv, float radius, float2 dir, float scale, float2 a, float2 b, float det, float2 mark)
+float3 ads_sample(float2 tc)
 {
-    // At steep incidence the mark itself can cross into the meniscus.
-    // Keep the PiP texel under it registered, without straightening the entire rim.
-    float bend = smoothstep(.008,.065,length(mark-.5));
-    float r2 = radius*radius;
-    float t = saturate((radius-.38)/.62);
-    float roll = t*t;
-    float warp = (1-r2)*radius*(.13*r2+.18*roll)*smoothstep(0,.38,t);
-    float curve = .5*(warp+.47*roll*(.42+.58*roll));
-    float width = .20*roll*roll;
+    // Use only the initialized PiP area, including at a reduced capture scale.
+    return pip_prev_sample0(clamp(tc,.5*screen_res.zw,1-.5*screen_res.zw)).rgb;
+}
+
+struct AdsImage
+{
+    float3 scene;
+    float3 wall;
+};
+
+// The middle is a registered PiP image. A continuous radial map bends the field.
+// A separate path folds the scene into the lip of the lens. No history or
+// screen-space colour overlay, and no sampling of the player-facing surface.
+AdsImage ads_image(AdsLens lens, float2 uv, float2 tc, float scale, float2 a, float2 b, float det)
+{
+    AdsImage o;
+    o.scene = 0;
+    o.wall = 0;
+    [branch] if (max(lens.transmission.r,max(lens.transmission.g,lens.transmission.b))+lens.wall < .00001)
+        return o;
+
+    float2 q = 2*(uv-.5);
+    float r = saturate(length(q));
+    float2 dir = q/max(length(q),.00001);
     float2 tangent = float2(-dir.y,dir.x);
-    float3 sum = 0, norm = 0;
-    float3 arcs = 0;
-    float lightWeight = 0;
-    [loop] for (int i=0;i<24;++i)
+    float2 radialUV = lg_pixels(.5*dir,a,b,det)*scale*screen_res.zw;
+    float2 tangentUV = lg_pixels(.5*tangent,a,b,det)*scale*screen_res.zw;
+    float guard = smoothstep(.009,.070,length(lens.mark-.5));
+    float r2 = r*r;
+    float outer = saturate((r2-.16)/.84);
+    float bend = r*(1-r2)*(.14*r2+.16*outer*outer*outer)*smoothstep(.20,.56,r)*guard;
+    float2 principal = tc-radialUV*bend;
+    float3 sharp = ads_sample(principal);
+    o.scene = sharp;
+    float zone = smoothstep(.36,1,r)*guard;
+    [branch] if (zone > .00001)
     {
-        float sp = 2*(float(i)+.5)/24-1;
-        float angle = (frac((float(i)+.5)*.61803399)-.5)*2*width;
-        float sine,cosine;
-        sincos(angle,sine,cosine);
-        float2 radial = cosine*dir+sine*tangent;
-        float2 offset = radial*(.5*radius-curve*(1+.23*sp))-.5*radius*dir;
-        float2 tc = uv+lg_pixels(offset,a,b,det)*(scale*bend)*screen_res.zw;
-        float3 c = pip_prev_sample0(clamp(tc,.002,.998)).rgb;
-        float3 w = .025+saturate(float3(.4-1.6*sp,1-1.55*abs(sp),.4+1.6*sp));
-        sum += c*w;
-        norm += w;
-        // Redistribute bright samples along their own sector, preserving hue.
-        float luma = max(0,dot(c,float3(.2126,.7152,.0722)));
-        float energy = 1+12*luma*luma;
-        arcs += c*energy;
-        lightWeight += energy;
+        // Dispersion of the direct image and tangential field softness.
+        float shift = zone*(.003+.009*lens.magnification)*(.40+.60*r2);
+        float2 spread = radialUV*shift;
+        float3 rgb = float3(ads_sample(principal+spread).r,sharp.g,ads_sample(principal-spread).b);
+        float2 softness = tangentUV*(.009*zone);
+        float3 soft = .5*(ads_sample(principal-softness)+ads_sample(principal+softness));
+        o.scene = lerp(rgb,soft,.22*zone);
     }
-    return lerp(sum/max(norm,1e-4),arcs/max(lightWeight,1e-4),.45*roll*roll);
+
+    float fold = smoothstep(.69,.985,r)*guard;
+    float3 light = sharp;
+    [branch] if (fold > .00001 || lens.wall > .001)
+    {
+        // Keep the fold in the same angular sector, even for mirrored UVs.
+        // Look along the curved ring for bright colours separately from the
+        // dispersed field, preserving the hue of a moving emitter.
+        float knee = smoothstep(.69,1.035,r);
+        float sampleR = max(.13,r-bend-.73*knee);
+        float arc = (.018+.32*knee)*guard;
+        float3 sum = 0, glow = 0;
+        float weight = 0, brightWeight = 0;
+        float width = (.006+.025*knee)*guard;
+        [loop] for (int i=0;i<16;++i)
+        {
+            float t = (float(i)+.5)/8-1;
+            float across = (frac((float(i)+.5)*.61803399)-.5)*2;
+            float slope = t*arc;
+            float rr = (sampleR+across*width)*rsqrt(1+slope*slope);
+            float2 tap = tc+radialUV*(rr-r)+tangentUV*(rr*slope);
+            float3 c = ads_sample(tap);
+            float luma = max(0,dot(c,float3(.2126,.7152,.0722)));
+            float energy = max(luma,.65*max(c.r,max(c.g,c.b)));
+            float w = (1-.52*t*t)*(1+.25*luma);
+            sum += w*c;
+            weight += w;
+            float bright = w*smoothstep(.32,.89,energy);
+            glow += bright*c;
+            brightWeight += bright;
+        }
+        float3 filtered = sum/max(weight,.001);
+        float3 highlights = glow/max(brightWeight,.001);
+        float strength = saturate(4*brightWeight/max(weight,.001));
+        light = lerp(filtered,highlights,strength);
+        // Keep the two chromatic rays distinct even when the light is soft.
+        float2 rimTC = tc+radialUV*(sampleR-r);
+        float2 split = radialUV*((.008+.015*lens.magnification)*knee);
+        float3 spectral = float3(ads_sample(rimTC+split).r,ads_sample(rimTC).g,ads_sample(rimTC-split).b);
+        float3 meniscus = lerp(spectral,filtered,.54);
+        meniscus += max(0,light-meniscus)*(.85*strength);
+        o.scene = lerp(o.scene,meniscus,fold);
+    }
+    o.wall = (.002+light*.093)*lens.wall;
+    return o;
+}
+
+float3 ads_compose(AdsLens lens, AdsImage optics, float3 field)
+{
+    return optics.wall*(1-lens.transmission)+field*lens.transmission;
 }
 #endif

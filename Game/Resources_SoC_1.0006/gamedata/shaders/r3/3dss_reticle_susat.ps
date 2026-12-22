@@ -747,7 +747,9 @@ float4 main(vf I) : SV_Target
     // [PiP eyecup] silnik powieksza prawdziwa muszle oczna modelu: bez malowanej obreczy, szklo do outer_lim
     bool eyecup3d = pip_eyecup_active() && (pip_lens_scale > 1.001);
     // [PiP okular v3] dynamiczny cien zrenicy zamiast statycznego lejka (r_3dss_pip_pupil > 0)
-    bool pupil3d = eyecup3d && (pip_eyecup_p.z > 0.5);
+    bool adsAperture = pip_ads_eye.w > .0001 && s3ds_pip_params.y > .5 &&
+                       int(s3ds_param_3.y) != RT_SCREEN && int(s3ds_param_3.x) == IT_NONE;
+    bool pupil3d = !adsAperture && eyecup3d && (pip_eyecup_p.z > 0.5);
     if (pip_lens_scale > 1.001)
     {
         // Outer authentic SUSAT rim wall (0.25 * R3D, synced with 3dss_reticle_susat.gs - unchanged!)
@@ -756,7 +758,7 @@ float4 main(vf I) : SV_Target
         bezel_in_lim = outer_lim / (1.0 + bezel_extra);
 
         // Recessed 3D tapered funnel carved smoothly inside bezel_in_lim (configurable in pip_optics_config.h)
-        float funnel_w_r3d = pupil3d ? 0.0 : max(PIP_SUSAT_FUNNEL_WIDTH, 0.0) * rim_t;
+        float funnel_w_r3d = (adsAperture || pupil3d) ? 0.0 : max(PIP_SUSAT_FUNNEL_WIDTH, 0.0) * rim_t;
         float funnel_frac = clamp(funnel_w_r3d / pip_lens_scale, 0.0, 0.36);
         glass_lim = bezel_in_lim * (1.0 - funnel_frac);
 
@@ -931,7 +933,7 @@ float4 main(vf I) : SV_Target
 
     // Sight reticle: in True PiP mode, lock reticle rigidly to the optical tube (no drift on turn, no fisheye, no liquid-glass warp)
     AdsLens ads = ads_lens(lens_tc,I.hpos.xy,I.v_P,lg_a,lg_b,lg_det,
-        s3ds_pip_params.y > .5 && RETICLE_TYPE != RT_SCREEN && IMAGE_TYPE == IT_NONE);
+        s3ds_pip_params.y > .5 && RETICLE_TYPE != RT_SCREEN && IMAGE_TYPE == IT_NONE,ZOOM_FACTOR);
     float2 reticle_lens_tc;
     float2 reticle_tc;
     if (s3ds_pip_params.y > 0.5)
@@ -966,7 +968,7 @@ float4 main(vf I) : SV_Target
         mark_texture = s_base.Sample(smp_base, clamp(reticle_tc, 0, 1));
     }
 
-    float4 giperon_sfp;
+    float4 giperon_sfp = 0;
     if (RETICLE_TYPE == RT_GIPERON)
     {
         mark_texture = mark_texture.r;
@@ -1027,45 +1029,7 @@ float4 main(vf I) : SV_Target
         zoom_switch_shadow = sample_zoom_switch_shadow(reticle_lens_tc, MIN_ZOOM_FOV, MAX_ZOOM_FOV);
     }
 
-    // Sight bound (anchored to physical glass edge in PiP mode)
-    float2 bound_tc = (s3ds_pip_params.y > 0.5) ? lens_tc : reticle_lens_tc;
-    float4 mark_shadow = sample_shadow(bound_tc, 0.01);
-    float4 mark_shadow_blue = sample_shadow(bound_tc, CHROMA_POWER / 2);
-    mark_shadow_blue.rgb = float3(0.1, 0.1, 0.65);
-    if (RETICLE_TYPE == RT_SCREEN)
-    {
-        if (reticle_lens_tc.y < 0 || reticle_lens_tc.y > 1 || reticle_lens_tc.x < 0 || reticle_lens_tc.x > 1)
-            mark_shadow = float4(0, 0, 0, 1);
-        else
-            mark_shadow = float4(0, 0, 0, 0);
-    }
-
-    // Parallax shadow
-    float2 exit_pupil_tc = project(lens_tc, V_tangent.xy, -EYE_RELIEF, EXIT_PUPIL * (SETTING(SETTINGS, ST_SEE_THROUGH) ? 1 : m_hud_params.x));
-    float4 shadow_texture = sample_shadow(exit_pupil_tc, SHADOW_WIDTH + 0.02 * (current_zoom - 1));
-    if (!SETTING(SETTINGS, ST_PARALLAX_SHADOW))
-    {
-        shadow_texture *= 1 - m_hud_params.x;
-    }
-    // [PiP okular v4] stary cien paralaksy S3DSS przy PiP zaciemnia cale szklo naraz - zastepuje go cien zrenicy
-    if (pupil3d)
-        shadow_texture = float4(0, 0, 0, 0);
-
-    if (ads.pupil) shadow_texture = 0;
-    // LED-illuminated inside walls
-    float4 inside = s_inside.Sample(smp_base, clamp((reticle_lens_tc - 0.5) * 0.62 + 0.5, 0, 1));
-    inside = float4(mark_color.rgb * inside.r, inside.a);
-    if (RETICLE_TYPE == RT_SCREEN || RETICLE_TYPE == RT_SPECTER || RETICLE_TYPE == RT_ACOG || FFP)
-    {
-        inside = float4(0, 0, 0, 0);
-    }
-
-    // Dirt texture
-    float3 normalmap = float3(lens_tc - 0.5, 1);
-    float3 lensnormal = normalize(float3(dot(normalmap, TBNw_inv[0]), dot(normalmap, TBNw_inv[1]), dot(normalmap, TBNw_inv[2])));
-    float4 dirt = s_dirt.Sample(smp_base, lens_tc);
-    dirt = saturate(float4((1 - dirt.rgb) * 1.5 * calc_model_lq_lighting(lensnormal), dirt.a * DIRT_INTENSITY));
-
+    float2 unscaledSlope = V_tangent.xy;
     // Back image
     float2 screen_tc = I.hpos.xy * screen_res.zw;
     float zoom = lerp(1, IMAGE_SIZE, m_hud_params.x);
@@ -1095,6 +1059,62 @@ float4 main(vf I) : SV_Target
             scope_tc.x += 0.2 * (1 - smooth_zoom_part) * pip_res_scale;
     }
 
+    // One owner of the pupil, image, tube and reticle. The old LED wall,
+    // flat blue rim and surface glints must not light a closed exit pupil.
+    [branch] if (ads.pupil)
+    {
+        AdsImage optics = ads_image(ads,lens_tc,scope_tc,pip_res_scale/max(zoom,.01),lg_a,lg_b,lg_det);
+        float3 field = optics.scene*LENS_COLOR;
+        float4 ink = RETICLE_TYPE == RT_GIPERON ? rgba_blend(mark_texture,giperon_sfp) : mark_texture;
+        if (RETICLE_TYPE == RT_ADDITIVE)
+            field = saturate(field+ink.rgb*ink.a);
+        else
+            field = lerp(field,tonemap(ink.rgb,I.v_P),saturate(ink.a));
+        field = lerp(field,zoom_switch_shadow.rgb,zoom_switch_shadow.a);
+        float3 glass = ads_compose(ads,optics,field);
+        float dust = s_dirt.SampleLevel(smp_base,lens_tc,0).a;
+        glass *= 1-.35*saturate(dust*DIRT_INTENSITY);
+        return float4(lerp(glass,bezel_col.rgb,bezel_blend),lerp(1,bezel_col.a,bezel_blend)*ec_cov);
+    }
+
+    // Sight bound (anchored to physical glass edge in PiP mode)
+    float2 bound_tc = (s3ds_pip_params.y > 0.5) ? lens_tc : reticle_lens_tc;
+    float4 mark_shadow = sample_shadow(bound_tc, 0.01);
+    float4 mark_shadow_blue = sample_shadow(bound_tc, CHROMA_POWER / 2);
+    mark_shadow_blue.rgb = float3(0.1, 0.1, 0.65);
+    if (RETICLE_TYPE == RT_SCREEN)
+    {
+        if (reticle_lens_tc.y < 0 || reticle_lens_tc.y > 1 || reticle_lens_tc.x < 0 || reticle_lens_tc.x > 1)
+            mark_shadow = float4(0, 0, 0, 1);
+        else
+            mark_shadow = float4(0, 0, 0, 0);
+    }
+
+    // Parallax shadow
+    float2 exit_pupil_tc = project(lens_tc, unscaledSlope, -EYE_RELIEF, EXIT_PUPIL * (SETTING(SETTINGS, ST_SEE_THROUGH) ? 1 : m_hud_params.x));
+    float4 shadow_texture = sample_shadow(exit_pupil_tc, SHADOW_WIDTH + 0.02 * (current_zoom - 1));
+    if (!SETTING(SETTINGS, ST_PARALLAX_SHADOW))
+    {
+        shadow_texture *= 1 - m_hud_params.x;
+    }
+    // [PiP okular v4] stary cien paralaksy S3DSS przy PiP zaciemnia cale szklo naraz - zastepuje go cien zrenicy
+    if (pupil3d)
+        shadow_texture = float4(0, 0, 0, 0);
+
+    // LED-illuminated inside walls
+    float4 inside = s_inside.Sample(smp_base, clamp((reticle_lens_tc - 0.5) * 0.62 + 0.5, 0, 1));
+    inside = float4(mark_color.rgb * inside.r, inside.a);
+    if (RETICLE_TYPE == RT_SCREEN || RETICLE_TYPE == RT_SPECTER || RETICLE_TYPE == RT_ACOG || FFP)
+    {
+        inside = float4(0, 0, 0, 0);
+    }
+
+    // Dirt texture
+    float3 normalmap = float3(lens_tc - 0.5, 1);
+    float3 lensnormal = normalize(float3(dot(normalmap, TBNw_inv[0]), dot(normalmap, TBNw_inv[1]), dot(normalmap, TBNw_inv[2])));
+    float4 dirt = s_dirt.Sample(smp_base, lens_tc);
+    dirt = saturate(float4((1 - dirt.rgb) * 1.5 * calc_model_lq_lighting(lensnormal), dirt.a * DIRT_INTENSITY));
+
     float3 back;
     if ((IMAGE_TYPE == IT_THERMAL || IMAGE_TYPE == IT_THERMAL_COLOR) && mark_number.x < 2)
     {
@@ -1119,13 +1139,10 @@ float4 main(vf I) : SV_Target
             float r_norm = saturate(lg_r * 2.0);
             float uv_scale = pip_res_scale / max(zoom, 0.01);
 
-            if (r_norm > (ads.pupil ? .38 : PIP_GLASS_START))
+            if (r_norm > PIP_GLASS_START)
             {
                 // Thick curved meniscus + fold-over wrap with spectral RGB dispersion
-                [branch] if (ads.pupil)
-                    back = ads_periphery(scope_tc,r_norm,lg_dir,uv_scale,lg_a,lg_b,lg_det,ads.mark);
-                else
-                    back = pip_thick_glass_sample(scope_tc, r_norm, lg_dir, uv_scale, lg_a, lg_b, lg_det);
+                back = pip_thick_glass_sample(scope_tc, r_norm, lg_dir, uv_scale, lg_a, lg_b, lg_det);
 
                 // Subtle physical glass-thickness darkening & glossy caustic highlight near the outer bevel
                 float u_edge = saturate((r_norm - PIP_GLASS_START) / max(1.0 - PIP_GLASS_START, 1e-4));
@@ -1143,7 +1160,7 @@ float4 main(vf I) : SV_Target
             }
 
             // Energy-conserving inner tube wall reflection (zero o-ring on bright uniform sky, vivid arcs on dark rims/night)
-            if (!ads.pupil && r_norm > PIP_MIRROR_START)
+            if (r_norm > PIP_MIRROR_START)
             {
                 float4 tube_refl = pip_tube_wall_reflection(scope_tc, lg_r, r_norm, lg_dir, V_tangent.xy, uv_scale, lg_a, lg_b, lg_det);
                 float u_r = saturate((r_norm - PIP_GLASS_START) / max(1.0 - PIP_GLASS_START, 1e-4));
@@ -1279,7 +1296,7 @@ float4 main(vf I) : SV_Target
 
     // [PiP okular v3] dynamiczny cien zrenicy: przyciemniony brzeg pola i wewnetrzna scianka tubusa z przeslonami.
     // Pod spodem zostaja obraz i siatka; brud i odblaski szkla okularu (nizej) leza na wierzchu.
-    if (pupil3d && !ads.pupil)
+    if (pupil3d)
     {
         // [v5] polcien na zewnatrz krawedzi pola, szerokosc pip_eyecup_p.w (r_3dss_pip_pupil_soft); ta sama funkcja co
         // pec_pupil_alpha w silniku, wiec procent zakrycia z silnika to dokladnie zakryta czesc szkla
@@ -1301,8 +1318,6 @@ float4 main(vf I) : SV_Target
         }
     }
 
-    if (ads.pupil)
-        final_scope = lerp(ads.wall,final_scope,ads.transmission);
     final_scope += specular;
     final_scope = lerp(final_scope, final_scope_3.rgb, final_scope_3.a);
 
