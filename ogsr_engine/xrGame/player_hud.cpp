@@ -1312,7 +1312,7 @@ void player_hud::update(const Fmatrix& cam_trans)
             script_anim_part == u8(-1) && !script_anim_item_model && script_anim_offset_factor <= .001f)
         {
             const float progress = gun->GetZRotatingFactor();
-            const float blend = pipads::Ease(progress);
+            const float blend = pipads::MountPose(progress);
             const float amount = blend*g_pip_ads_weight*clampr(g_immersion_ads_wpn_scale*g_immersion_wpn_scale,0.f,1.5f);
             const auto& pose = sample.pose;
             IKinematics* right = hasHands && att->m_has_separated_hands ? m_model->dcast_PKinematics() : nullptr;
@@ -1327,13 +1327,17 @@ void player_hud::update(const Fmatrix& cam_trans)
                 if (_valid(actual) && actual.distance_to_sqr(pivot) < .25f) pivot = actual;
             }
             const float arc = 4.f*blend*(1.f-blend)*g_pip_ads_weight;
-            const Fmatrix delta = pipads::GripDelta(cam_trans,pivot,pose,amount,sample.rollScale,arc);
+            const float direction = std::tanh(gun->PipMountVelocity()*.37f);
+            const Fmatrix delta = pipads::GripDelta(cam_trans,pivot,pose,amount,sample.rollScale,arc,direction);
             Fmatrix torsoR = m_transform, torsoL = m_transform_2;
-            Fvector shift, bend;
+            Fvector shift, counter, bendR, bendL;
             cam_trans.transform_dir(shift,Fvector{pose.shoulderX,pose.shoulderY,pose.shoulderZ});
-            cam_trans.transform_dir(bend,Fvector{0.f,pose.elbow*amount,0.f});
-            torsoR.c.mad(shift,amount);
-            torsoL.c.mad(shift,amount);
+            // Small-angle displacement around the middle of the two shoulders.
+            cam_trans.transform_dir(counter,Fvector{0.f,.17f*pose.cant,-.17f*pose.twist});
+            cam_trans.transform_dir(bendR,Fvector{pose.brace*amount,pose.elbow*amount-.010f*arc,0.f});
+            cam_trans.transform_dir(bendL,Fvector{-.67f*pose.brace*amount,(pose.elbow-.28f*pose.brace)*amount-.017f*arc,0.f});
+            torsoR.c.mad(shift,amount).mad(counter,amount);
+            torsoL.c.mad(shift,amount).mad(counter,-amount);
             m_transform.mulA_43(delta);
             if (!m_attached_items[1]) m_transform_2.mulA_43(delta);
             // Extend the tag on the actual root so clean fire dependencies undo both stages.
@@ -1344,8 +1348,8 @@ void player_hud::update(const Fmatrix& cam_trans)
                 m_transform_swayed[i] = true;
             }
             const bool solve = g_pip_ads_ik && amount > .0001f;
-            const bool ikR = solve && right && pipads::SolveArm(*right,false,anchor,m_transform,torsoR,bend);
-            const bool ikL = solve && left && pipads::SolveArm(*left,true,BI_NONE,m_transform_2,torsoL,bend);
+            const bool ikR = solve && right && pipads::SolveArm(*right,false,anchor,m_transform,torsoR,bendR);
+            const bool ikL = solve && left && pipads::SolveArm(*left,true,BI_NONE,m_transform_2,torsoL,bendL);
 
             // Our HUD origin is the displayed eye. Carry the neutral eye with the gun
             // and express its displacement in the current view, including off-axis rotation.
@@ -1362,10 +1366,15 @@ void player_hud::update(const Fmatrix& cam_trans)
                 shader_exports.set_custom_params("pip_ads_meta",Fvector4{float(gun->ID()),sample.trace ? 1.f : 0.f,0.f,0.f});
             }
             if (sample.trace)
+            {
+                Msg("[pip_mount] f=%u id=%u raise=%d phase=%.4f speed=%.4f blend=%.4f motion=%.4f shoulder=%.5f,%.5f brace=%.5f ik=%d,%d",
+                    Device.dwFrame,unsigned(gun->ID()),int(gun->IsZoomed()),progress,gun->PipMountVelocity(),blend,amount,
+                    pose.twist,pose.cant,pose.brace,int(ikR),int(ikL));
                 Msg("[pip_pose] f=%u ads=%.4f ik=%d,%d anchor=%u pivot=%.4f,%.4f,%.4f xyz=%.5f,%.5f,%.5f angles=%.5f,%.5f,%.5f eye=%.5f,%.5f,%.5f screen=%.6f,%.6f capture=%.6f,%.6f",
                     Device.dwFrame,progress,int(ikR),int(ikL),unsigned(anchor),pivot.x,pivot.y,pivot.z,
                     pose.x,pose.y,pose.z,pose.yaw,pose.pitch,pose.roll,error.x,error.y,error.z,
                     sample.aim.x,sample.aim.y,sample.aim.z,sample.aim.w);
+            }
         }
     }
 

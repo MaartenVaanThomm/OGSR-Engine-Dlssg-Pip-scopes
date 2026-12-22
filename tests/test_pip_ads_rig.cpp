@@ -194,3 +194,29 @@ TEST(PipAds, MeasuredReliefAndTracking)
         CHECK(std::isfinite(retreat.depth));
     }
 }
+
+TEST(PipAds, WristAndShouldersRespondAtDifferentRates)
+{
+    pipads::Rig shortTurn{}, longTurn{};
+    pipads::Input in{};
+    in.horizontal = 1.8f;
+    const auto flick = shortTurn.Update(in,.04f);
+    pipads::Pose held{};
+    for (int i=0;i<60;++i) held = longTurn.Update(in,.01f);
+    CHECK(flick.twist > 0.f && flick.twist < held.twist*.25f);
+    CHECK(flick.yaw > held.yaw*.25f);
+    CHECK(held.brace > 0.f && held.cant < 0.f);
+    in.horizontal = -1.8f;
+    const auto turn = longTurn.Update(in,.075f);
+    CHECK(turn.yaw < 0.f && turn.twist > 0.f);
+    in = {};
+    for (int i=0;i<200;++i) held = longTurn.Update(in,.01f);
+    CHECK_NEAR(held.twist,0.f,.00001f);
+    CHECK_NEAR(held.brace,0.f,.00001f);
+    CHECK_NEAR(held.cant,0.f,.00001f);
+    in.mount = .8f;
+    in.mountSpeed = 3.f;
+    const auto seated = longTurn.Update(in,.08f);
+    CHECK(seated.z < -.002f && seated.pitch < 0.f);
+    CHECK_NEAR(seated.eyeYaw,0.f,.00001f);
+}

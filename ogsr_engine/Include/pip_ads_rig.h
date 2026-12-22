@@ -48,7 +48,7 @@ struct Input
     float horizontal{}, vertical{}; // actual angular travel per second
     float kg{3.5f}, stamina{1.f};
     float right{}, forward{}, accelX{}, accelZ{};
-    float impulse{};
+    float impulse{}, mount{}, mountSpeed{};
     bool grounded{true}, reference{true};
 };
 
@@ -57,6 +57,7 @@ struct Pose
     float x{}, y{}, z{}, yaw{}, pitch{}, roll{};
     float eyeX{}, eyeY{}, eyeYaw{}, eyePitch{};
     float shoulderX{}, shoulderY{}, shoulderZ{}, elbow{};
+    float twist{}, cant{}, brace{};
 };
 
 struct Rig
@@ -64,6 +65,8 @@ struct Rig
     Axis lateral, lift, depth, lead, tilt, bank;
     Axis eyeX, eyeY, shoulderX, shoulderY, shoulderZ, elbow;
     Axis kick, rise, rock, step, strideX, brake;
+    Axis turn, lean, support, seat, strideRoll;
+    float foot{1.f};
     float lagX{}, lagY{}, phase{};
     static float Follow(float error, float speed, float response, float seconds)
     {
@@ -85,6 +88,8 @@ struct Rig
         const float drive = (std::min)(load,1.22f);
         const float walking = in.grounded ? std::sqrt(in.right*in.right+in.forward*in.forward) : 0.f;
         const float gait = Unit(walking/1.8f);
+        const float driving = in.reference ? 1.f : .55f;
+        const float approach = Ease((in.mount-.50f)/.33f)*(1.f-Ease((in.mount-.83f)/.17f));
         const float impulse = (std::clamp)(in.impulse,0.f,3.f)/load;
         if (dt > 0.f && impulse > 0.f)
         {
@@ -111,6 +116,12 @@ struct Rig
             tilt.Advance(.029f*p*drive,28.f*tension,in.reference ? .60f : 1.f,s);
             bank.Advance(-.112f*h*drive,14.f*tension,in.reference ? .52f : 1.f,s);
             depth.Advance(.010f*h*h+.007f*p*p+.055f*std::abs(bank.x),15.f*tension,.75f,s);
+            // Sustained turns load the shoulder girdle. A short reversal changes
+            // the wrist first, while the two shoulders retain their angular velocity.
+            turn.Advance(driving*(.046f*h+.006f*in.right),12.f*tension,.76f,s);
+            lean.Advance(.22f*bank.x+.003f*in.right,14.f*tension,.70f,s);
+            support.Advance(.016f*h-.009f*p+.12f*kick.x,17.f*tension,.72f,s);
+            seat.Advance(-.0048f*approach*Unit(in.mountSpeed*.30f),32.f*tension,.63f,s);
             shoulderX.Advance(.31f*(eyeX.x-.22f*Bound(lagX,.04f)),22.f*tension,.72f,s);
             shoulderY.Advance(.31f*(eyeY.x+.22f*Bound(lagY,.03f)),22.f*tension,.72f,s);
             shoulderZ.Advance(.31f*depth.x,21.f*tension,.74f,s);
@@ -122,28 +133,34 @@ struct Rig
             if (phase >= .76f)
             {
                 phase -= .76f;
-                step.v -= .041f*gait;
+                step.v -= .057f*gait;
+                strideRoll.v += .145f*foot*gait;
+                foot = -foot;
             }
             step.Advance(0.f,20.f,.67f,s);
+            strideRoll.Advance(0.f,15.f,.72f,s);
             kick.Advance(0.f,26.f*tension,.67f,s);
             rise.Advance(0.f,24.f*tension,.61f,s);
             rock.Advance(0.f,19.f*tension,.70f,s);
         }
         Pose result;
-        result.eyeX = eyeX.x;
-        result.eyeY = eyeY.x;
+        result.eyeX = eyeX.x+.023f*lean.x;
+        result.eyeY = eyeY.x+.25f*step.x;
         result.eyeYaw = -Bound(.20f*lagX,.011f);
         result.eyePitch = -Bound(.18f*lagY,.009f);
-        result.x = Bound(lateral.x+strideX.x,.019f);
-        result.y = Bound(lift.x+step.x+.17f*kick.x,.017f);
-        result.z = Bound(depth.x+brake.x+kick.x,.040f);
+        result.x = Bound(lateral.x+strideX.x-.052f*turn.x,.022f);
+        result.y = Bound(lift.x+step.x+.17f*kick.x+.22f*seat.x,.017f);
+        result.z = Bound(depth.x+brake.x+kick.x+seat.x,.040f);
         result.yaw = lead.x;
-        result.pitch = tilt.x+Bound(rise.x,.068f);
-        result.roll = bank.x+Bound(rock.x,.052f);
+        result.pitch = tilt.x+Bound(rise.x,.068f)+1.2f*seat.x;
+        result.roll = bank.x+Bound(rock.x,.052f)+strideRoll.x;
         result.shoulderX = shoulderX.x;
         result.shoulderY = shoulderY.x;
         result.shoulderZ = shoulderZ.x+.22f*kick.x;
         result.elbow = elbow.x;
+        result.twist = turn.x;
+        result.cant = lean.x+.45f*strideRoll.x;
+        result.brace = support.x;
         return result;
     }
 };

@@ -77,27 +77,41 @@ inline bool SolveArm(IKinematics& bones, bool left, u16 anchor, const Fmatrix& m
     const Fmatrix top = Segment(shoulder,elbow,base,joint);
     const Fmatrix bottom = Segment(elbow,grip,joint,grip);
     if (!_valid(top) || !_valid(bottom)) return false;
+    // The clavicle is the fixed end of the chain. Move it with its own
+    // shoulder, keeping siblings (in particular the gun anchor) untouched.
+    const u16 clavicle = left ? Bone(bones,"l_clavicle","bip01_l_clavicle") :
+                                Bone(bones,"r_clavicle","bip01_r_clavicle");
+    if (clavicle != BI_NONE && bones.LL_GetData(upper).GetParentID() == clavicle)
+    {
+        Fmatrix girdle;
+        girdle.mul_43(inv,torso);
+        Fvector wanted;
+        girdle.transform_tiny(wanted,shoulder);
+        girdle.c.add(base).sub(wanted);
+        if (_valid(girdle)) Transport(bones,clavicle,girdle,upper,anchor);
+    }
     Transport(bones,upper,top,lower,anchor);
     Transport(bones,lower,bottom,hand,anchor);
     return true;
 }
 
-inline Fmatrix GripDelta(const Fmatrix& view, const Fvector& pivot, const Pose& pose, float amount, float roll, float transition)
+inline Fmatrix GripDelta(const Fmatrix& view, const Fvector& pivot, const Pose& pose, float amount, float roll, float transition, float direction)
 {
     Fmatrix pitch, yaw, bank, turn, axes = view, inv, result;
     axes.c.set(0.f,0.f,0.f);
     inv.invert(axes);
-    yaw.rotateY(pose.yaw*amount-.018f*transition);
-    pitch.rotateX(pose.pitch*amount+.028f*transition);
-    bank.rotateZ(pose.roll*amount*roll-.066f*transition);
+    yaw.rotateY(pose.yaw*amount-(.016f+.007f*direction)*transition);
+    pitch.rotateX(pose.pitch*amount+(.034f-.012f*direction)*transition);
+    bank.rotateZ(pose.roll*amount*roll-(.078f+.015f*direction)*transition);
     turn.mul_43(yaw,pitch);
     turn.mulB_43(bank);
     result.mul_43(axes,turn);
     result.mulB_43(inv);
     Fvector rotated, travel;
     result.transform_dir(rotated,pivot);
-    axes.transform_dir(travel,Fvector{pose.x*amount-.013f*transition,pose.y*amount-.009f*transition,
-                                      pose.z*amount+.022f*transition});
+    axes.transform_dir(travel,Fvector{pose.x*amount-(.012f+.003f*direction)*transition,
+                                      pose.y*amount-(.013f-.004f*direction)*transition,
+                                      pose.z*amount+(.025f-.005f*direction)*transition});
     result.c.sub(pivot,rotated).add(travel);
     return result;
 }

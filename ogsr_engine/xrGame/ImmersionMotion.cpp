@@ -220,6 +220,8 @@ void PresentEye(CActor* actor)
         in.accelX = right.dotproduct(r.acceleration);
         in.accelZ = ahead.dotproduct(r.acceleration);
         in.impulse = r.impulse;
+        in.mount = weapon->GetZRotatingFactor();
+        in.mountSpeed = weapon->PipMountVelocity();
         r.output = r.rig.Update(in,dt);
         if (g_pip_ads_log)
             Msg("[pip_input] f=%u id=%u mode=%d dt=%.6f mouse=%d,%d n=%d rate=%.5f,%.5f mass=%.2f impulse=%.3f velocity=%.5f,%.5f,%.5f",
