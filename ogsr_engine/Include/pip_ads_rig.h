@@ -46,6 +46,8 @@ struct Axis
 struct Input
 {
     float horizontal{}, vertical{}; // actual angular travel per second
+    float inertia{1.f};
+    bool mouseDriven{true}; // otherwise the angles may come from recoil or a camera effector
     float kg{3.5f}, stamina{1.f};
     float right{}, forward{}, accelX{}, accelZ{};
     float impulse{}, mount{}, mountSpeed{};
@@ -61,6 +63,7 @@ struct Pose
     float eyeX{}, eyeY{}, eyeYaw{}, eyePitch{};
     float shoulderX{}, shoulderY{}, shoulderZ{}, elbow{};
     float twist{}, cant{}, brace{};
+    float carryX{}, carryY{}; // signed contribution already included in x and y
 };
 
 // Motion of the support relative to the eye. Keep the angular mouse response
@@ -146,6 +149,60 @@ struct Body
     }
 };
 
+// Transverse motion of the hands relative to the presented view.
+// A turn at constant speed has no tangential acceleration. On braking the
+// support slows first, leaving the grip moving in the original direction.
+// Do not detect a stop by counting empty mouse packets or play a canned kick.
+struct ArmMomentum
+{
+    Axis side{}, lift{};
+    float rateX{}, rateY{}, priorX{}, priorY{};
+
+    void Advance(float horizontal, float vertical, float drive, float tension, float s)
+    {
+        // Condition only the estimate used by the arms. Low report rates can
+        // deliver a moving mouse as alternating empty and non-empty frames.
+        const float k = -std::expm1(-36.f*s);
+        rateX += (horizontal-rateX)*k;
+        rateY += (vertical-rateY)*k;
+        const float speed2 = rateX*rateX+rateY*rateY;
+        const float gain = (.25f+.75f*speed2/(speed2+.0036f))/std::sqrt(1.f+speed2/.81f);
+        const float nextX = gain*rateX, nextY = gain*rateY;
+        // Integrate -lever * angular acceleration over the substep. Positive
+        // pitch moves the view down. Two half impulses centre the forcing.
+        const float dvX = -.5f*.32f*drive*(nextX-priorX);
+        const float dvY =  .5f*.27f*drive*(nextY-priorY);
+        priorX = nextX;
+        priorY = nextY;
+        side.v += dvX;
+        lift.v += dvY;
+        side.Advance(0.f,17.f*tension,.68f,s);
+        lift.Advance(0.f,19.f*tension,.72f,s);
+        side.v += dvX;
+        lift.v += dvY;
+    }
+
+    void Apply(Pose& p, float amount) const
+    {
+        // Limit the vector as a whole. A diagonal flick has the same envelope
+        // as a horizontal one. Keep this term outside the older pose limiter.
+        const float d = std::sqrt(side.x*side.x+lift.x*lift.x);
+        const float k = amount*(d > .0000001f ? Bound(d,.0055f)/d : 1.f);
+        p.carryX = k*side.x;
+        p.carryY = k*lift.x;
+        p.x += p.carryX;
+        p.y += p.carryY;
+        // The hands move furthest. The proximal chain follows part way and
+        // the existing IK takes up the remaining travel at the elbow.
+        p.shoulderX += .32f*p.carryX;
+        p.shoulderY += .28f*p.carryY;
+        p.twist += 1.15f*p.carryX;
+        p.cant -= .85f*p.carryX;
+        p.elbow += .58f*p.carryY;
+        p.brace += .35f*p.carryX;
+    }
+};
+
 struct Rig
 {
     Axis lateral, lift, depth, lead, tilt, bank;
@@ -153,6 +210,7 @@ struct Rig
     Axis kick, rise, rock, step, strideX, brake;
     Axis turn, lean, support, seat, strideRoll;
     Body body{};
+    ArmMomentum momentum{};
     float foot{1.f};
     float lagX{}, lagY{}, phase{};
     static float Follow(float error, float speed, float response, float seconds)
@@ -186,6 +244,8 @@ struct Rig
         }
         // Keep the coupled stages (eye -> shoulders, rotation -> depth) on small steps.
         float left = (std::clamp)(dt,0.f,.1f);
+        const bool carry = in.reference && in.inertia > 0.f && in.mount > .42f;
+        if (!carry && left > 0.f) momentum = {};
         if (in.body) body.Begin(in,left,load);
         else if (left > 0.f) body = {};
         bool first = true;
@@ -193,6 +253,8 @@ struct Rig
         {
             const float s = (std::min)(left,1.f/240.f);
             left -= s;
+            if (carry)
+                momentum.Advance(in.mouseDriven ? u : 0.f,in.mouseDriven ? v : 0.f,drive,tension,s);
             lagX = Follow(lagX,u,response,s);
             lagY = Follow(lagY,v,response,s);
             eyeX.Advance(-.006f*std::tanh(lagX/.05236f),35.f,1.f,s);
@@ -271,6 +333,7 @@ struct Rig
         result.twist = turn.x;
         result.cant = lean.x+.45f*strideRoll.x+.52f*body.rock.x;
         result.brace = support.x-.8f*bob;
+        if (carry) momentum.Apply(result,(std::min)(in.inertia,1.5f)*Ease((in.mount-.42f)/.51f));
         return result;
     }
 };

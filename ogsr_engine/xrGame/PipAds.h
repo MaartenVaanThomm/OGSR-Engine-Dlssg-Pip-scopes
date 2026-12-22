@@ -10,6 +10,7 @@ extern int g_pip_ads_ik;
 extern int g_pip_ads_body;
 extern int g_pip_ads_optics;
 extern float g_pip_ads_eye;
+extern float g_pip_ads_inertia;
 extern float g_pip_ads_weight;
 extern float g_pip_ads_raise_scale;
 extern float g_pip_ads_lower_scale;
@@ -27,6 +28,7 @@ struct Sample
     Fvector eyeOffset{};
     Fvector4 aim{};
     u32 session{};
+    float quietMs{-1.f};
     bool trace{};
 };
 bool Read(const CHudItem* item, Sample& out);

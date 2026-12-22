@@ -93,6 +93,7 @@ int g_pip_ads_ik{1};
 int g_pip_ads_body{1};
 int g_pip_ads_optics{1};
 float g_pip_ads_eye{1.f};
+float g_pip_ads_inertia{1.f};
 float g_pip_ads_weight{1.f};
 float g_pip_ads_raise_scale{1.35f};
 float g_pip_ads_lower_scale{1.10f};
@@ -228,6 +229,10 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         in.horizontal = clampr((r.events ? r.dx : u)/dt,-12.f,12.f);
         in.vertical = clampr((r.events ? r.dy : v)/dt,-10.f,10.f);
         in.reference = r.mode == 2;
+        in.inertia = ReadImmersionFloat(g_pip_ads_inertia,1.f,0.f,1.5f);
+        in.mouseDriven = r.events > 0;
+        if (r.dx != 0.f || r.dy != 0.f) r.sample.quietMs = 0.f;
+        else if (r.sample.quietMs >= 0.f) r.sample.quietMs += dt*1000.f;
         in.kg = g_immersion_weight_scale ? ReadImmersionFloat(weapon->Weight(),3.5f,1.4f,8.f) : 3.5f;
         in.stamina = Unit(actor->conditions().GetPower());
         const auto flags = actor->MovingState();
@@ -279,6 +284,11 @@ void PresentEye(CActor* actor, bool betweenUpdates)
                 int(in.crouch),in.footfall,r.rig.body.beats,r.rig.body.landings,in.right,in.speedY,in.forward,
                 in.heightRate,in.leanRate,1000.f*r.output.x,1000.f*r.output.y,1000.f*r.output.z,
                 1000.f*r.output.eyeX,1000.f*r.output.eyeY);
+        if (g_pip_ads_log)
+            Msg("[pip_carry] f=%u id=%u session=%u quiet_ms=%.2f gain=%.3f rate=%.5f,%.5f travel_mm=%.3f,%.3f velocity_mm_s=%.3f,%.3f",
+                Device.dwFrame,unsigned(r.id),r.sample.session,r.sample.quietMs,in.inertia,
+                r.rig.momentum.rateX,r.rig.momentum.rateY,1000.f*r.output.carryX,1000.f*r.output.carryY,
+                1000.f*r.rig.momentum.side.v,1000.f*r.rig.momentum.lift.v);
         r.impulse = r.dx = r.dy = 0.f;
         r.events = r.rawX = r.rawY = 0;
     }
