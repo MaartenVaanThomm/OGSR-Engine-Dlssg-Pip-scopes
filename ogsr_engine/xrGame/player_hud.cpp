@@ -1308,8 +1308,13 @@ void player_hud::update(const Fmatrix& cam_trans)
         auto* att = m_attached_items[0];
         auto* gun = att ? smart_cast<CWeapon*>(att->m_parent_hud_item) : nullptr;
         pipads::Sample sample{};
-        if (pipads::Enabled(gun) && pipads::Read(att->m_parent_hud_item,sample) &&
-            script_anim_part == u8(-1) && !script_anim_item_model && script_anim_offset_factor <= .001f)
+        const bool adsEnabled = pipads::Enabled(gun);
+        const bool hasPose = adsEnabled && pipads::Read(att->m_parent_hud_item,sample);
+        const bool scriptFree = script_anim_part == u8(-1) && !script_anim_item_model && script_anim_offset_factor <= .001f;
+        if (g_pip_ads_log && gun && gun->IsZoomed() && (!hasPose || !scriptFree))
+            Msg("[pip_gate] f=%u id=%u enabled=%d pose=%d script_free=%d",Device.dwFrame,
+                unsigned(gun->ID()),int(adsEnabled),int(hasPose),int(scriptFree));
+        if (hasPose && scriptFree)
         {
             const float progress = gun->GetZRotatingFactor();
             const float blend = pipads::MountPose(progress);
@@ -1364,6 +1369,14 @@ void player_hud::update(const Fmatrix& cam_trans)
                     g_pip_ads_optics ? progress : -progress});
                 shader_exports.set_custom_params("pip_ads_axis",sample.aim);
                 shader_exports.set_custom_params("pip_ads_meta",Fvector4{float(gun->ID()),sample.trace ? 1.f : 0.f,float(sample.session),0.f});
+                if (sample.trace)
+                {
+                    // Translation is added after the rotation around the grip.
+                    // Publish it in the same HUD basis as the fitted lens.
+                    Fvector travel;
+                    cam_trans.transform_dir(travel,Fvector{pose.carryX*amount,pose.carryY*amount,0.f});
+                    shader_exports.set_custom_params("pip_ads_travel",Fvector4{travel.x,travel.y,travel.z,sample.quietMs});
+                }
             }
             if (sample.trace)
             {

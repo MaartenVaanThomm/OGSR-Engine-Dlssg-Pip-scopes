@@ -2209,6 +2209,27 @@ Fvector4 PipAds_GetTrackedEye()
     if (n.square_magnitude() < .9f) return {};
     if (n.dotproduct(Device.vCameraDirection) < 0.f) n.invert();
 
+    if (meta.y > .5f)
+    {
+        // Report the fitted centre in the current HUD projection, after the
+        // actual hand, anchor and eye transforms. The comparison removes only
+        // the additional grip translation, leaving animation and rotation intact.
+        const auto travel = shader_exports.get_custom_params("pip_ads_travel");
+        Fvector cv, shift;
+        Device.mView_hud.transform_tiny(cv,centre);
+        Device.mView_hud.transform_dir(shift,Fvector{travel.x,travel.y,travel.z});
+        if (cv.z > .001f && cv.z-shift.z > .001f)
+        {
+            const float sx = Device.mProject_hud._11, sy = Device.mProject_hud._22;
+            const auto glass = pipads::Project(cv.x,cv.y,cv.z,sx,sy);
+            const auto fixed = pipads::Project(cv.x-shift.x,cv.y-shift.y,cv.z-shift.z,sx,sy);
+            const float w = float(Device.dwWidth), h = float(Device.dwHeight);
+            Msg("[pip_stop] f=%u id=%u session=%u quiet_ms=%.2f ads=%.4f viewport=%.0fx%.0f centre_px=%.2f,%.2f carry_px=%.2f,%.2f depth_mm=%.2f",
+                frame,unsigned(meta.x),unsigned(meta.z),travel.w,packet.w,w,h,
+                (.5f+glass.x)*w,(.5f+glass.y)*h,(glass.x-fixed.x)*w,(glass.y-fixed.y)*h,cv.z*1000.f);
+        }
+    }
+
     // HUD coordinates already have the displayed camera origin subtracted.
     Fvector motion;
     motion.mul(Device.vCameraRight,packet.x);
