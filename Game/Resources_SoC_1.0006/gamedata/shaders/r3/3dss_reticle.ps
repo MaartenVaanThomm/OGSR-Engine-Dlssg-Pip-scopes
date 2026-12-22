@@ -868,7 +868,7 @@ float4 main(vf I) : SV_Target
             float r_norm = saturate(lg_r * 2.0);
             float uv_scale = pip_res_scale / max(zoom, 0.01);
 
-            if (r_norm > (ads.pupil ? .49 : PIP_GLASS_START))
+            if (r_norm > (ads.pupil ? .38 : PIP_GLASS_START))
             {
                 // Thick curved meniscus + fold-over wrap with spectral RGB dispersion
                 [branch] if (ads.pupil)
@@ -892,7 +892,7 @@ float4 main(vf I) : SV_Target
             }
 
             // Energy-conserving inner tube wall reflection (zero o-ring on bright uniform sky, vivid arcs on dark rims/night)
-            if (r_norm > PIP_MIRROR_START)
+            if (!ads.pupil && r_norm > PIP_MIRROR_START)
             {
                 float4 tube_refl = pip_tube_wall_reflection(scope_tc, lg_r, r_norm, lg_dir, V_tangent.xy, uv_scale, lg_a, lg_b, lg_det);
                 float u_r = saturate((r_norm - PIP_GLASS_START) / max(1.0 - PIP_GLASS_START, 1e-4));
@@ -1022,7 +1022,7 @@ float4 main(vf I) : SV_Target
     }
     final_scope = lerp(final_scope, final_scope_2.rgb, final_scope_2.a);
     if (ads.pupil)
-        final_scope = lerp(float3(.003,.0035,.004),final_scope,ads.transmission);
+        final_scope = lerp(ads.wall,final_scope,ads.transmission);
     final_scope += specular;
     final_scope = lerp(final_scope, final_scope_3.rgb, final_scope_3.a);
 
