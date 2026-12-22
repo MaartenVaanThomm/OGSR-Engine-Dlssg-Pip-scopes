@@ -1,0 +1,120 @@
+#include "mini_test.h"
+#include "../ogsr_engine/Include/pip_ads_rig.h"
+
+namespace
+{
+pipads::Pose SampleStop(int fps, bool reference)
+{
+    pipads::Rig rig{};
+    pipads::Input in{};
+    in.horizontal = 1.65f;
+    in.vertical = -.8f;
+    in.reference = reference;
+    const float dt = 1.f/float(fps);
+    pipads::Pose p{};
+    for (int i=0;i<fps/2;++i) p = rig.Update(in,dt);
+    CHECK(p.eyeX < 0.f && p.eyeY < 0.f && p.eyeYaw < 0.f);
+    CHECK(p.yaw > 0.f && p.pitch < 0.f && p.roll < 0.f);
+    CHECK(p.x < 0.f && p.y < 0.f && p.z > 0.f);
+    in.horizontal = in.vertical = 0.f;
+    const auto stopped = rig.Update(in,dt);
+    CHECK(stopped.roll < 0.f && stopped.x < 0.f && stopped.z > 0.f);
+    CHECK(rig.lateral.v > 0.f && rig.bank.v > 0.f);
+    CHECK(stopped.eyeYaw > p.eyeYaw);
+    for (int i=1;i<fps/10;++i) p = rig.Update(in,dt);
+    if (fps%10 != 0) p = rig.Update(in,.1f-float(fps/10)*dt);
+    const auto after = p;
+    bool rebound = false;
+    for (int i=0;i<fps*2;++i)
+    {
+        p = rig.Update(in,dt);
+        if (p.roll > .0001f) rebound = true;
+    }
+    CHECK(rebound == reference);
+    CHECK_NEAR(p.roll,0.f,.00001f);
+    CHECK_NEAR(p.z,0.f,.00001f);
+    CHECK_NEAR(p.eyeYaw,0.f,.00001f);
+    return after;
+}
+}
+TEST(PipAds, StopAndRebound)
+{
+    for (int fps : {30,60,90,120,144,240})
+    {
+        const auto r = SampleStop(fps,true);
+        const auto c = SampleStop(fps,false);
+        CHECK(std::isfinite(r.roll) && std::isfinite(c.roll));
+        std::printf("[PipAds] fps=%d 100ms after stop (whole frames %d), roll=%.6f depth=%.6f classic=%.6f\n",
+            fps,fps/10,r.roll,r.z,c.roll);
+        {
+            const auto ideal = SampleStop(240,true);
+            CHECK_NEAR(r.roll,ideal.roll,.0002f);
+            CHECK_NEAR(r.z,ideal.z,.0002f);
+        }
+    }
+}
+
+TEST(PipAds, FlickReverseAndMass)
+{
+    pipads::Rig heavy{}, light{};
+    pipads::Input input{};
+    input.horizontal = 2.4f;
+    input.kg = 5.f;
+    const auto initial = heavy.Update(input,.05f);
+    input.kg = 2.f;
+    light.Update(input,.05f);
+    CHECK(light.lead.x > 0.f);
+    CHECK(std::abs(heavy.bank.v) > 0.f);
+    CHECK(std::abs(heavy.lead.x-light.lead.x) > .00001f);
+    input.kg = 5.f;
+    input.horizontal = 0.f;
+    const auto tail = heavy.Update(input,.015f);
+    CHECK(tail.roll < initial.roll);
+    CHECK(tail.z > initial.z);
+    input.horizontal = -2.4f;
+    const auto turn = heavy.Update(input,.005f);
+    CHECK(turn.roll < 0.f);
+    CHECK(heavy.Update(input,.1f).yaw < 0.f);
+    pipads::Rig rest{};
+    input.horizontal = .001f;
+    CHECK(std::abs(rest.Update(input,.1f).x) < .00001f);
+}
+
+TEST(PipAds, ShotAndWalkAreIndependent)
+{
+    pipads::Rig rig{};
+    pipads::Input in{};
+    in.impulse = 1.f;
+    const auto a = rig.Update(in,.03f);
+    CHECK(a.z < 0.f && a.pitch < 0.f);
+    CHECK_EQ(a.eyeX,0.f);
+    const auto b = rig.Update(in,.03f);
+    CHECK(b.z < a.z);
+    in = {};
+    for (int i=0;i<240;++i) rig.Update(in,.01f);
+    CHECK_NEAR(rig.kick.x,0.f,.00001f);
+    in.forward = 2.f;
+    in.accelZ = -5.f;
+    const auto moving = rig.Update(in,.08f);
+    CHECK(moving.z > 0.f);
+    CHECK_EQ(moving.eyeYaw,0.f);
+    for (int i=0;i<4;++i) rig.Update(in,.08f);
+    CHECK(rig.step.x < 0.f);
+}
+
+TEST(PipAds, ArmReachAndProjection)
+{
+    for (float distance : {.01f,.4f,.72f})
+    {
+        const auto r = pipads::SolveReach(.30f,.26f,distance);
+        CHECK_NEAR(std::hypot(r.along,r.height),.30f,.00001f);
+        CHECK_NEAR(std::hypot(r.distance-r.along,r.height),.26f,.00001f);
+    }
+    CHECK_EQ(pipads::SolveReach(0.f,.2f,.25f).distance,0.f);
+    const auto mainRay = pipads::Project(.01f,-.02f,1.f,.8f,1.5f);
+    const auto zoomRay = pipads::Project(.01f,-.02f,1.f,3.2f,6.f);
+    CHECK_NEAR(zoomRay.x,mainRay.x*4.f,.000001f);
+    CHECK_NEAR(zoomRay.y,mainRay.y*4.f,.000001f);
+    CHECK_EQ(pipads::Ease(0.f),0.f);
+    CHECK_EQ(pipads::Ease(1.f),1.f);
+}
