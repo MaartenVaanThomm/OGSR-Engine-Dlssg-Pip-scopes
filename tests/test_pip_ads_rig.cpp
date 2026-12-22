@@ -220,3 +220,110 @@ TEST(PipAds, WristAndShouldersRespondAtDifferentRates)
     CHECK(seated.z < -.002f && seated.pitch < 0.f);
     CHECK_NEAR(seated.eyeYaw,0.f,.00001f);
 }
+
+TEST(PipAds, MotionComesToRest)
+{
+    for (int fps : {30,60,90,120,144,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipads::Rig rig{};
+        pipads::Input in{};
+        in.horizontal = 1.8f;
+        in.forward = 1.8f;
+        pipads::Pose p{};
+        for (int i=0;i<fps;++i) p = rig.Update(in,dt);
+        CHECK_EQ(rig.body.beats,2);
+        CHECK(p.eyeYaw < 0.f && p.roll < 0.f && p.x < 0.f);
+        in = {};
+        const auto stop = rig.Update(in,dt);
+        CHECK(stop.roll < 0.f && stop.eyeYaw < 0.f);
+        for (int i=0;i<fps*4;++i) p = rig.Update(in,dt);
+        CHECK_EQ(rig.body.beats,2);
+        for (float v : {p.x,p.y,p.z,p.yaw,p.pitch,p.roll,p.eyeYaw,p.eyePitch,p.eyeX,p.eyeY,p.cant})
+            CHECK_NEAR(v,0.f,.00001f);
+    }
+}
+
+TEST(PipAds, LegContactAndTravelDirection)
+{
+    for (int fps : {30,60,90,120,144,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipads::Rig walk{}, back{}, crouched{}, legacy{};
+        pipads::Input in{};
+        in.forward = 1.6f;
+        in.footfall = 1;
+        const auto f = walk.Update(in,dt);
+        in.forward = -1.6f;
+        const auto b = back.Update(in,dt);
+        CHECK(f.z < 0.f && b.z > 0.f);
+        CHECK(f.x > 0.f && f.y < 0.f && f.eyeX > 0.f);
+        in.forward = 1.6f;
+        in.crouch = true;
+        const auto c = crouched.Update(in,dt);
+        CHECK(c.y < 0.f && c.y > f.y);
+        in.body = false;
+        CHECK_EQ(legacy.Update(in,dt).y,0.f);
+        in.crouch = false;
+        in.body = true;
+        // A late duplicate and the distance fallback must not add another kick.
+        for (int i=1;i<fps;++i)
+        {
+            in.footfall = i == 1 ? 1 : (i == fps/2 ? -1 : 0);
+            walk.Update(in,dt);
+        }
+        CHECK_EQ(walk.body.beats,2);
+    }
+}
+
+TEST(PipAds, StanceLeanAndPause)
+{
+    pipads::Rig rig{};
+    pipads::Input in{};
+    in.heightRate = -1.4f;
+    in.leanRate = 2.4f;
+    const auto a = rig.Update(in,.09f);
+    CHECK(a.y > a.eyeY && a.eyeY > 0.f && a.shoulderY > 0.f);
+    CHECK(a.x < a.eyeX && a.eyeX < 0.f && a.roll < 0.f);
+    CHECK_EQ(a.eyeYaw,0.f);
+    in = {};
+    const auto pause = rig.Update(in,0.f);
+    CHECK_EQ(pause.x,a.x);
+    CHECK_EQ(pause.y,a.y);
+    CHECK_EQ(pause.roll,a.roll);
+    in.crouch = true;
+    pipads::Pose rest{};
+    for (int i=0;i<180;++i) rest = rig.Update(in,.01f);
+    CHECK_NEAR(rest.x,0.f,.00001f);
+    CHECK_NEAR(rest.y,0.f,.00001f);
+    CHECK_NEAR(rest.roll,0.f,.00001f);
+}
+
+TEST(PipAds, SingleLandingAndLadder)
+{
+    pipads::Rig fall{}, ladder{};
+    pipads::Input in{};
+    in.grounded = false;
+    in.speedY = -5.f;
+    for (int i=0;i<10;++i)
+    {
+        fall.Update(in,.01f);
+        ladder.Update(in,.01f);
+    }
+    in.ladder = true;
+    ladder.Update(in,.01f);
+    in = {};
+    in.contactSpeed = 7.f;
+    fall.Update(in,0.f);
+    CHECK_EQ(fall.body.landings,0);
+    fall.Update(in,.02f);
+    CHECK(fall.body.compression.x < 0.f);
+    for (int i=0;i<120;++i)
+    {
+        fall.Update(in,.01f);
+        ladder.Update(in,.01f);
+    }
+    CHECK_EQ(fall.body.landings,1);
+    CHECK_EQ(ladder.body.landings,0);
+    CHECK_NEAR(fall.body.compression.x,0.f,.00001f);
+}

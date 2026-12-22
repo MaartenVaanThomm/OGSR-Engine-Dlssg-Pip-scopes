@@ -1833,6 +1833,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_immersion_cam_stiffness", &g_immersion_cam_stiffness, 0.4f, 2.5f);
     CMD4(CCC_Float, "g_immersion_ads_keep", &g_immersion_ads_keep, 0.0f, 0.35f);
     CMD4(CCC_Integer, "g_pip_ads_mode", &g_pip_ads_mode, 0, 2);
+    CMD4(CCC_Integer, "g_pip_ads_body", &g_pip_ads_body, 0, 1);
     CMD4(CCC_Integer, "g_pip_ads_ik", &g_pip_ads_ik, 0, 1);
     CMD4(CCC_Integer, "g_pip_ads_log", &g_pip_ads_log, 0, 1);
     CMD4(CCC_Integer, "g_pip_ads_optics", &g_pip_ads_optics, 0, 1);

@@ -17,6 +17,8 @@ class CStepManager
     CBlend* m_blend;
 
     u32 m_time_anim_started;
+    u32 m_contact_serial{};
+    int m_contact_side{};
 
 public:
     CStepManager();
@@ -30,6 +32,10 @@ public:
     void on_animation_start(MotionID motion_id, CBlend* blend);
     // call on updateCL
     void update();
+
+    // Read-only observation of the last contact, independent of sound playback.
+    u32 StepSerial() const { return m_contact_serial; }
+    int StepSide() const { return m_contact_side; }
 
     // process event
     virtual void event_on_step() {}

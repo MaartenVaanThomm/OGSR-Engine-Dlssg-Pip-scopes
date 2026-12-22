@@ -6,6 +6,7 @@
 #include "../Include/pip_dlssg_math.h"
 
 #include "Actor.h"
+#include "ActorEffector.h"
 #include "Weapon.h"
 #include "HudItem.h"
 #include "player_hud.h"
@@ -89,6 +90,7 @@ inline float ComputeMassFactor(const CHudItem* item)
 int g_pip_ads_mode{2};
 int g_pip_ads_log{0};
 int g_pip_ads_ik{1};
+int g_pip_ads_body{1};
 int g_pip_ads_optics{1};
 float g_pip_ads_eye{1.f};
 float g_pip_ads_weight{1.f};
@@ -109,6 +111,8 @@ struct Runtime
     const CHudItem* owner{};
     int mode{};
     float yaw{}, pitch{}, impulse{};
+    float lastHeight{}, lastRoll{}, heightRate{}, leanRate{};
+    u32 lastContact{}, cameraTick{};
     float dx{}, dy{};
     int rawX{}, rawY{}, events{};
     Fvector position{}, velocity{}, acceleration{};
@@ -156,9 +160,23 @@ bool Read(const CHudItem* item, Sample& out)
     return true;
 }
 
-void PresentEye(CActor* actor)
+void PresentEye(CActor* actor, bool betweenUpdates)
 {
     auto& r = runtime;
+    if (betweenUpdates)
+    {
+        if (!r.owner || r.frame == Device.dwFrame || Device.Paused() ||
+            Device.dwTimeGlobal-r.cameraTick > 100u || Device.dwPrecacheFrame) return;
+        // Restore the clean manager pose on every intermediate frame. Starting at
+        // the eye presented last frame would integrate the same offset repeatedly.
+        Fmatrix clean;
+        actor->Cameras().camera_Matrix(clean);
+        Device.vCameraPosition.set(clean.c);
+        Device.vCameraDirection.set(clean.k);
+        Device.vCameraRight.set(clean.i);
+        Device.vCameraTop.set(clean.j);
+        Device.mView.build_camera_dir(clean.c,clean.k,clean.j);
+    }
     auto* weapon = smart_cast<CWeapon*>(actor->inventory().ActiveItem());
     if (!Enabled(weapon) || !actor->g_Alive() || !g_player_hud || !weapon->HudItemData() ||
         g_player_hud->attached_item(0) != weapon->HudItemData() ||
@@ -177,8 +195,8 @@ void PresentEye(CActor* actor)
     const auto position = actor->XFORM().c;
     const bool reset = r.owner != weapon || r.id != weapon->ID() || r.mode != g_pip_ads_mode ||
         elapsed > 100u || position.distance_to_sqr(r.position) > 6.25f;
-    // The camera is scheduled. A skipped render frame must not discard momentum.
-    const float dt = replay > 0.f ? replay : (reset ? Device.fTimeDelta : float(elapsed)*.001f);
+    const float dt = replay > 0.f ? replay :
+        (reset || r.frame+1u == Device.dwFrame ? Device.fTimeDelta : float(elapsed)*.001f);
     if (reset)
     {
         r = Runtime{};
@@ -188,7 +206,14 @@ void PresentEye(CActor* actor)
         r.yaw = camera->yaw;
         r.pitch = camera->pitch;
         r.position = position;
+        r.lastHeight = actor->CurrentHeight;
+        r.lastRoll = actor->Orientation().roll;
+        r.lastContact = actor->StepSerial();
+        static u32 session{};
+        session = session % 0x00ffffffu + 1u; // exactly representable in the shader packet
+        r.sample.session = session;
     }
+    if (!betweenUpdates) r.cameraTick = now;
     // A second scheduler invocation may publish again, but never charges another step.
     if (r.frame != Device.dwFrame && dt > .00001f && dt <= .1f && !Device.Paused())
     {
@@ -205,11 +230,32 @@ void PresentEye(CActor* actor)
         in.reference = r.mode == 2;
         in.kg = g_immersion_weight_scale ? ReadImmersionFloat(weapon->Weight(),3.5f,1.4f,8.f) : 3.5f;
         in.stamina = Unit(actor->conditions().GetPower());
-        in.grounded = !(actor->MovingState() & (mcFall | mcJump));
-        // Differentiate in world space before projecting onto the two ground axes.
-        Fvector vel, prev = r.velocity, acc;
-        vel.sub(position,r.position).div(dt);
+        const auto flags = actor->MovingState();
+        auto* mv = actor->character_physics_support() ? actor->character_physics_support()->movement() : nullptr;
+        in.body = g_pip_ads_body != 0;
+        in.ladder = (flags & mcClimb) || (mv && mv->Environment() == CPHMovementControl::peAtWall);
+        in.crouch = (flags & mcCrouch) != 0;
+        in.grounded = in.body && mv ? !in.ladder && mv->Environment() == CPHMovementControl::peOnGround :
+            !(flags & (mcFall | mcJump));
+        // Sample actual travel before projecting into the rotating camera basis.
+        Fvector vel{}, prev = r.velocity, acc;
+        if (in.body && mv) mv->GetCharacterVelocity(vel);
+        else vel.sub(position,r.position).div(dt);
+        if (!_valid(vel)) vel.set(0.f,0.f,0.f);
         r.position = position;
+        if (reset) prev = vel;
+        in.speedY = clampr(vel.y,-20.f,20.f);
+        in.contactSpeed = mv ? clampr(mv->GetContactSpeed(),0.f,12.f) : 0.f;
+        in.footfall = actor->StepSerial() != r.lastContact ? actor->StepSide() : 0;
+        r.lastContact = actor->StepSerial();
+        const float height = actor->CurrentHeight, roll = actor->Orientation().roll;
+        const float response = EmaAlpha(dt,.035f);
+        r.heightRate += response*(clampr((height-r.lastHeight)/dt,-8.f,8.f)-r.heightRate);
+        r.leanRate += response*(clampr((roll-r.lastRoll)/dt,-14.f,14.f)-r.leanRate);
+        in.heightRate = r.heightRate;
+        in.leanRate = r.leanRate;
+        r.lastHeight = height;
+        r.lastRoll = roll;
         r.velocity.lerp(prev,vel,EmaAlpha(dt,.045f));
         acc.sub(r.velocity,prev).div(dt);
         r.acceleration.lerp(r.acceleration,acc,EmaAlpha(dt,.055f));
@@ -227,6 +273,12 @@ void PresentEye(CActor* actor)
             Msg("[pip_input] f=%u id=%u mode=%d dt=%.6f mouse=%d,%d n=%d rate=%.5f,%.5f mass=%.2f impulse=%.3f velocity=%.5f,%.5f,%.5f",
                 Device.dwFrame,unsigned(r.id),r.mode,dt,r.rawX,r.rawY,r.events,in.horizontal,in.vertical,in.kg,in.impulse,
                 r.rig.lateral.v,r.rig.bank.v,r.rig.depth.v);
+        if (g_pip_ads_log)
+            Msg("[pip_body] f=%u id=%u session=%u gap=%d ads=%.4f enabled=%d ground=%d low=%d step=%d beats=%d landings=%d speed=%.3f,%.3f,%.3f heightRate=%.3f leanRate=%.3f hand_mm=%.2f,%.2f,%.2f eye_mm=%.2f,%.2f",
+                Device.dwFrame,unsigned(r.id),r.sample.session,int(betweenUpdates),in.mount,int(in.body),int(in.grounded),
+                int(in.crouch),in.footfall,r.rig.body.beats,r.rig.body.landings,in.right,in.speedY,in.forward,
+                in.heightRate,in.leanRate,1000.f*r.output.x,1000.f*r.output.y,1000.f*r.output.z,
+                1000.f*r.output.eyeX,1000.f*r.output.eyeY);
         r.impulse = r.dx = r.dy = 0.f;
         r.events = r.rawX = r.rawY = 0;
     }

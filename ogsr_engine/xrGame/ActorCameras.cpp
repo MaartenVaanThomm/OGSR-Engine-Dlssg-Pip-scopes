@@ -291,7 +291,11 @@ void CActor::cam_Update(float dt, float fFOV)
         if (eacFirstEye == cam_active)
         {
             if (pItem)
+            {
+                if (!m_holder && IsFocused() && pItem->HudItemData() && !Level().Cameras().GetCamEffector(cefDemo))
+                    pItem->AdvancePipMount(); // same guarded step as the HUD and PiP selection
                 psHUD_FOV = pItem->GetHudFov();
+            }
             else if (pDet)
                 psHUD_FOV = pDet->GetHudFov();
             else

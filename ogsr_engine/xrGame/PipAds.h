@@ -7,6 +7,7 @@ class CWeapon;
 extern int g_pip_ads_mode;
 extern int g_pip_ads_log;
 extern int g_pip_ads_ik;
+extern int g_pip_ads_body;
 extern int g_pip_ads_optics;
 extern float g_pip_ads_eye;
 extern float g_pip_ads_weight;
@@ -18,13 +19,14 @@ namespace pipads
 bool Enabled(const CWeapon* weapon);
 void Mouse(int dx, int dy, float horizontal, float vertical);
 void Shot(CWeapon* weapon, float strength);
-void PresentEye(CActor* actor);
+void PresentEye(CActor* actor, bool betweenUpdates = false);
 struct Sample
 {
     Pose pose{};
     float rollScale{1.f};
     Fvector eyeOffset{};
     Fvector4 aim{};
+    u32 session{};
     bool trace{};
 };
 bool Read(const CHudItem* item, Sample& out);

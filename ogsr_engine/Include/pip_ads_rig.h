@@ -50,6 +50,9 @@ struct Input
     float right{}, forward{}, accelX{}, accelZ{};
     float impulse{}, mount{}, mountSpeed{};
     bool grounded{true}, reference{true};
+    bool body{true}, crouch{}, ladder{};
+    float heightRate{}, leanRate{}, speedY{}, contactSpeed{};
+    int footfall{}; // signed leg event from the actor animation, zero if absent
 };
 
 struct Pose
@@ -60,12 +63,96 @@ struct Pose
     float twist{}, cant{}, brace{};
 };
 
+// Motion of the support relative to the eye. Keep the angular mouse response
+// independent of locomotion, and never write offsets back into the actor.
+struct Body
+{
+    Axis heave, rock, sweep, lean, settle, compression;
+    float peakDown{}, phase{}, side{1.f}, distanceSinceBeat{1.f}, contactAge{10.f};
+    bool airborne{};
+    int beats{}, landings{};
+
+    void Begin(const Input& in, float dt, float load)
+    {
+        if (!(dt > 0.f)) return;
+        if (in.ladder)
+        {
+            airborne = false;
+            peakDown = 0.f;
+        }
+        else if (!in.grounded)
+        {
+            peakDown = (std::max)(peakDown,-in.speedY);
+            airborne = true;
+        }
+        else if (airborne)
+        {
+            const float impact = (std::max)(peakDown,in.contactSpeed);
+            if (peakDown > 1.8f)
+            {
+                const float k = Unit((impact-1.5f)/6.5f)/load;
+                compression.v -= .29f*k;
+                ++landings;
+            }
+            airborne = false;
+            peakDown = 0.f;
+        }
+    }
+
+    // Consume an animation contact once. Recover a cadence from distance only
+    // when the current leg animation does not supply usable step markers.
+    float Contact(const Input& in, float walking, float dt, bool first)
+    {
+        contactAge += dt;
+        if (walking < .07f || in.ladder)
+        {
+            phase = 0.f;
+            distanceSinceBeat = 1.f;
+            contactAge = 10.f;
+            return 0.f;
+        }
+        const float stride = in.crouch ? .52f : .76f;
+        const float travel = walking*dt/stride;
+        distanceSinceBeat += travel;
+        phase += travel;
+        const bool marker = first && in.footfall != 0;
+        if (!marker && (phase < 1.f || contactAge < .12f)) return 0.f;
+        if (marker)
+        {
+            contactAge = 0.f;
+            phase = -.35f; // allow the next animation marker to arrive first
+            side = in.footfall > 0 ? 1.f : -1.f;
+        }
+        else
+            phase -= 1.f;
+        const float leg = side;
+        side = -side;
+        if (distanceSinceBeat < .40f) return 0.f;
+        distanceSinceBeat = 0.f;
+        ++beats;
+        return leg;
+    }
+
+    void Step(const Input& in, float load, float tension, float s)
+    {
+        const float vertical = in.ladder ? 0.f : in.heightRate+.24f*in.speedY;
+        const float tilt = in.ladder ? 0.f : in.leanRate;
+        heave.Advance(-.0055f*std::tanh(vertical*.70f)*load,20.f*tension,.74f,s);
+        lean.Advance(-.0045f*std::tanh(tilt*.46f)*load,18.f*tension,.67f,s);
+        rock.Advance(3.2f*lean.x,15.f*tension,.69f,s);
+        compression.Advance(0.f,22.f*tension,.67f,s);
+        sweep.Advance(0.f,14.f*tension,.68f,s);
+        settle.Advance(0.f,17.f*tension,.72f,s);
+    }
+};
+
 struct Rig
 {
     Axis lateral, lift, depth, lead, tilt, bank;
     Axis eyeX, eyeY, shoulderX, shoulderY, shoulderZ, elbow;
     Axis kick, rise, rock, step, strideX, brake;
     Axis turn, lean, support, seat, strideRoll;
+    Body body{};
     float foot{1.f};
     float lagX{}, lagY{}, phase{};
     static float Follow(float error, float speed, float response, float seconds)
@@ -99,6 +186,9 @@ struct Rig
         }
         // Keep the coupled stages (eye -> shoulders, rotation -> depth) on small steps.
         float left = (std::clamp)(dt,0.f,.1f);
+        if (in.body) body.Begin(in,left,load);
+        else if (left > 0.f) body = {};
+        bool first = true;
         while (left > 0.f)
         {
             const float s = (std::min)(left,1.f/240.f);
@@ -128,15 +218,33 @@ struct Rig
             elbow.Advance(.020f*p-.012f*h,16.f*tension,.7f,s);
             strideX.Advance(-Bound(.00012f*in.accelX,.003f)-.001f*in.right,21.f,.8f,s);
             brake.Advance(-Bound(.00012f*in.accelZ,.004f),18.f,.74f,s);
-            // Step contacts estimated from distance on the ground, independent of turn rate.
-            phase += walking*s;
-            if (phase >= .76f)
+            if (in.body)
             {
-                phase -= .76f;
-                step.v -= .057f*gait;
-                strideRoll.v += .145f*foot*gait;
-                foot = -foot;
+                const float leg = body.Contact(in,walking,s,first);
+                if (leg != 0.f)
+                {
+                    const float strength = gait*(in.crouch ? .64f : 1.f);
+                    const float strafe = in.right/walking;
+                    const float forward = in.forward/walking;
+                    step.v -= .057f*strength;
+                    strideRoll.v += strength*(.145f*leg-.065f*strafe);
+                    body.sweep.v += strength*(.044f*leg-.053f*strafe);
+                    body.settle.v -= strength*.065f*forward;
+                }
+                body.Step(in,load,tension,s);
             }
+            else
+            {
+                phase += walking*s;
+                if (phase >= .76f)
+                {
+                    phase -= .76f;
+                    step.v -= .057f*gait;
+                    strideRoll.v += .145f*foot*gait;
+                    foot = -foot;
+                }
+            }
+            first = false;
             step.Advance(0.f,20.f,.67f,s);
             strideRoll.Advance(0.f,15.f,.72f,s);
             kick.Advance(0.f,26.f*tension,.67f,s);
@@ -144,23 +252,25 @@ struct Rig
             rock.Advance(0.f,19.f*tension,.70f,s);
         }
         Pose result;
-        result.eyeX = eyeX.x+.023f*lean.x;
-        result.eyeY = eyeY.x+.25f*step.x;
+        const float bob = body.heave.x+body.compression.x;
+        const float sway = body.lean.x+body.sweep.x;
+        result.eyeX = eyeX.x+.023f*lean.x+.19f*sway;
+        result.eyeY = eyeY.x+.25f*step.x+.21f*bob;
         result.eyeYaw = -Bound(.20f*lagX,.011f);
         result.eyePitch = -Bound(.18f*lagY,.009f);
-        result.x = Bound(lateral.x+strideX.x-.052f*turn.x,.022f);
-        result.y = Bound(lift.x+step.x+.17f*kick.x+.22f*seat.x,.017f);
-        result.z = Bound(depth.x+brake.x+kick.x+seat.x,.040f);
-        result.yaw = lead.x;
-        result.pitch = tilt.x+Bound(rise.x,.068f)+1.2f*seat.x;
-        result.roll = bank.x+Bound(rock.x,.052f)+strideRoll.x;
-        result.shoulderX = shoulderX.x;
-        result.shoulderY = shoulderY.x;
-        result.shoulderZ = shoulderZ.x+.22f*kick.x;
+        result.x = Bound(lateral.x+strideX.x-.052f*turn.x+sway,.022f);
+        result.y = Bound(lift.x+step.x+.17f*kick.x+.22f*seat.x+bob,.017f);
+        result.z = Bound(depth.x+brake.x+kick.x+seat.x+body.settle.x+.31f*bob,.040f);
+        result.yaw = lead.x-.70f*sway;
+        result.pitch = tilt.x+Bound(rise.x,.068f)+1.2f*seat.x-1.65f*bob;
+        result.roll = bank.x+Bound(rock.x,.052f)+strideRoll.x+body.rock.x;
+        result.shoulderX = shoulderX.x+.60f*sway;
+        result.shoulderY = shoulderY.x+.56f*bob;
+        result.shoulderZ = shoulderZ.x+.22f*kick.x+.43f*body.settle.x;
         result.elbow = elbow.x;
         result.twist = turn.x;
-        result.cant = lean.x+.45f*strideRoll.x;
-        result.brace = support.x;
+        result.cant = lean.x+.45f*strideRoll.x+.52f*body.rock.x;
+        result.brace = support.x-.8f*bob;
         return result;
     }
 };

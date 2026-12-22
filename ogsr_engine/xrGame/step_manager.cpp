@@ -183,6 +183,8 @@ void CStepManager::update()
             }
 
             // Play Camera FXs
+            ++m_contact_serial;
+            m_contact_side = (i & 1u) ? 1 : -1;
             event_on_step();
 
             // обновить поле handle

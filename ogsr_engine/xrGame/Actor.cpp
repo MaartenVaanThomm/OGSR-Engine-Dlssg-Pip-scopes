@@ -32,6 +32,7 @@
 #include "Actor.h"
 #include "actor_anim_defs.h"
 #include "HudItem.h"
+#include "PipAds.h"
 #include "ai_sounds.h"
 #include "ai_space.h"
 #include "trade.h"
@@ -782,6 +783,7 @@ float CActor::currentFOV()
 }
 
 bool Is3dssZoomed{};
+static u32 pipCameraFrame{u32(-1)};
 
 void CActor::UpdateCL()
 {
@@ -905,6 +907,13 @@ void CActor::UpdateCL()
             xr_delete(m_sndShockEffector);
     }
 
+    // A render frame can fall between two actor scheduler ticks. Only the local
+    // first-person view may fill this gap, before the device freezes its matrices.
+    if (pipCameraFrame != Device.dwFrame && !m_holder && IsFocused() && cam_Active() == cam_FirstEye() &&
+        this == Level().CurrentControlEntity() && this == Level().CurrentEntity() &&
+        !Level().Cameras().GetCamEffector(cefDemo))
+        pipads::PresentEye(this,true);
+
     Fmatrix trans;
     if (cam_Active() == cam_FirstEye())
     {
@@ -1023,6 +1032,7 @@ void CActor::shedule_Update(u32 DT)
     if (m_holder)
         m_holder->UpdateEx(currentFOV());
 
+    if (this == Level().CurrentControlEntity()) pipCameraFrame = Device.dwFrame;
     Device.Statistic->cam_Update.Begin();
     cam_Update(float(Device.dwTimeDelta) / 1000.0f, currentFOV());
     Device.Statistic->cam_Update.End();
