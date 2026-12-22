@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "ImmersionMotion.h"
+#include "PipAds.h"
+#include "ActorCondition.h"
 #include "ImmersionReplay.h"
 #include "../Include/pip_dlssg_math.h"
 
@@ -83,6 +85,168 @@ inline float ComputeMassFactor(const CHudItem* item)
 }
 } // namespace
 
+
+int g_pip_ads_mode{2};
+int g_pip_ads_log{0};
+int g_pip_ads_ik{1};
+int g_pip_ads_optics{1};
+float g_pip_ads_eye{1.f};
+float g_pip_ads_weight{1.f};
+extern int ps_r_3dss_pip;
+extern float g_3dss_pip_fov;
+
+namespace pipads
+{
+struct Runtime
+{
+    Rig rig{};
+    Input input{};
+    u32 frame{u32(-1)};
+    u16 id{u16(-1)};
+    const CHudItem* owner{};
+    int mode{};
+    float yaw{}, pitch{}, impulse{};
+    float dx{}, dy{};
+    int rawX{}, rawY{}, events{};
+    Fvector position{}, velocity{}, acceleration{};
+    Pose output{};
+    Sample sample{};
+};
+static Runtime runtime;
+
+bool Enabled(const CWeapon* weapon)
+{
+    return g_pip_ads_mode && ps_r_3dss_pip && g_immersion_motion && g_immersion_ads_wpn &&
+        g_immersion_ads_wpn_scale > 0.f && g_immersion_wpn_scale > 0.f && weapon &&
+        weapon->IsScopeAttached() && weapon->Is3dssEnabled() && !weapon->IsGrenadeMode();
+}
+
+void Mouse(int dx, int dy, float horizontal, float vertical)
+{
+    if (!runtime.owner) return;
+    runtime.rawX += dx;
+    runtime.rawY += dy;
+    runtime.dx += horizontal;
+    runtime.dy += vertical;
+    ++runtime.events;
+}
+
+void Shot(CWeapon* weapon, float strength)
+{
+    if (runtime.owner == weapon && weapon->IsZoomed() && Enabled(weapon))
+        runtime.impulse += clampr(strength/.018f,.35f,1.8f);
+}
+
+bool Read(const CHudItem* item, Sample& out)
+{
+    if (!item || runtime.owner != item || !g_pip_ads_mode || runtime.mode != g_pip_ads_mode ||
+        Device.dwFrame-runtime.frame > 1u || Device.Paused())
+        return false;
+    out = runtime.sample;
+    return true;
+}
+
+void PresentEye(CActor* actor)
+{
+    auto& r = runtime;
+    auto* weapon = smart_cast<CWeapon*>(actor->inventory().ActiveItem());
+    if (!Enabled(weapon) || !actor->g_Alive() || !g_player_hud || !weapon->HudItemData() ||
+        g_player_hud->attached_item(0) != weapon->HudItemData() ||
+        g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model ||
+        (!weapon->IsZoomed() && weapon->GetZRotatingFactor() <= 0.f) ||
+        (g_hud && HUD().GetUI() && HUD().GetUI()->MainInputReceiver()))
+    {
+        if (r.owner) r = Runtime{};
+        return;
+    }
+
+    auto* camera = actor->cam_FirstEye();
+    const float replay = ImmersionReplay::FixedDt();
+    const float dt = replay > 0.f ? replay : Device.fTimeDelta;
+    const auto position = actor->XFORM().c;
+    const bool reset = r.owner != weapon || r.id != weapon->ID() || r.mode != g_pip_ads_mode ||
+        Device.dwFrame-r.frame > 1u || dt > .1f || position.distance_to_sqr(r.position) > 6.25f;
+    if (reset)
+    {
+        r = Runtime{};
+        r.owner = weapon;
+        r.id = weapon->ID();
+        r.mode = g_pip_ads_mode;
+        r.yaw = camera->yaw;
+        r.pitch = camera->pitch;
+        r.position = position;
+    }
+    // A second scheduler invocation may publish again, but never charges another step.
+    if (r.frame != Device.dwFrame && dt > .00001f && dt <= .1f && !Device.Paused())
+    {
+        r.frame = Device.dwFrame;
+        auto& in = r.input;
+        const float u = std::remainder(camera->yaw-r.yaw,float(PI_MUL_2));
+        const float v = std::remainder(camera->pitch-r.pitch,float(PI_MUL_2));
+        r.yaw = camera->yaw;
+        r.pitch = camera->pitch;
+        // Mouse deltas already include the game's PiP sensitivity. Never filter control.
+        in.horizontal = clampr((r.events ? r.dx : u)/dt,-12.f,12.f);
+        in.vertical = clampr((r.events ? r.dy : v)/dt,-10.f,10.f);
+        in.reference = r.mode == 2;
+        in.kg = g_immersion_weight_scale ? ReadImmersionFloat(weapon->Weight(),3.5f,1.4f,8.f) : 3.5f;
+        in.stamina = Unit(actor->conditions().GetPower());
+        in.grounded = !(actor->MovingState() & (mcFall | mcJump));
+        // Differentiate in world space before projecting onto the two ground axes.
+        Fvector vel, prev = r.velocity, acc;
+        vel.sub(position,r.position).div(dt);
+        r.position = position;
+        r.velocity.lerp(prev,vel,EmaAlpha(dt,.045f));
+        acc.sub(r.velocity,prev).div(dt);
+        r.acceleration.lerp(r.acceleration,acc,EmaAlpha(dt,.055f));
+        const float sy = std::sin(camera->yaw), cy = std::cos(camera->yaw);
+        const Fvector right{cy,0.f,-sy}, ahead{sy,0.f,cy};
+        in.right = clampr(right.dotproduct(r.velocity),-6.f,6.f);
+        in.forward = clampr(ahead.dotproduct(r.velocity),-6.f,6.f);
+        in.accelX = right.dotproduct(r.acceleration);
+        in.accelZ = ahead.dotproduct(r.acceleration);
+        in.impulse = r.impulse;
+        r.output = r.rig.Update(in,dt);
+        if (g_pip_ads_log)
+            Msg("[pip_input] f=%u id=%u mode=%d dt=%.6f mouse=%d,%d n=%d rate=%.5f,%.5f mass=%.2f impulse=%.3f velocity=%.5f,%.5f,%.5f",
+                Device.dwFrame,unsigned(r.id),r.mode,dt,r.rawX,r.rawY,r.events,in.horizontal,in.vertical,in.kg,in.impulse,
+                r.rig.lateral.v,r.rig.bank.v,r.rig.depth.v);
+        r.impulse = r.dx = r.dy = 0.f;
+        r.events = r.rawX = r.rawY = 0;
+    }
+    auto& sample = r.sample;
+    sample.pose = r.output;
+    sample.trace = g_pip_ads_log != 0;
+    const float progress = weapon->GetZRotatingFactor();
+    sample.rollScale = ReadImmersionFloat(g_immersion_wpn_roll,1.f,0.f,2.5f);
+    const float k = Ease(progress)*ReadImmersionFloat(g_pip_ads_eye,1.f,0.f,1.5f);
+    // ApplyDevice has just restored the unmodified aim. Keep that direction in the
+    // camera manager for picking, firing and the HUD; adjust the presented eye only.
+    const Fvector aim = Device.vCameraDirection;
+    const auto& p = sample.pose;
+    Fmatrix basis, yaw, pitch, view;
+    basis.set(Device.vCameraRight,Device.vCameraTop,aim,Fvector{});
+    yaw.rotateY(k*p.eyeYaw);
+    pitch.rotateX(k*p.eyePitch);
+    view.mul_43(basis,yaw);
+    view.mulB_43(pitch);
+    basis.transform_dir(sample.eyeOffset,Fvector{k*p.eyeX,k*p.eyeY,0.f});
+    if (k > 0.f)
+    {
+        Device.vCameraPosition.add(sample.eyeOffset);
+        Device.vCameraDirection.set(view.k);
+        Device.vCameraRight.set(view.i);
+        Device.vCameraTop.set(view.j);
+        Device.mView.build_camera_dir(Device.vCameraPosition,view.k,view.j);
+    }
+    const float x = aim.dotproduct(view.i), y = aim.dotproduct(view.j), z = aim.dotproduct(view.k);
+    const float sy = 1.f/std::tan(.5f*deg2rad(clampr(g_3dss_pip_fov,1.f,150.f)));
+    const auto screen = Project(x,y,z,Device.mProject._11,Device.mProject._22);
+    const auto capture = Project(x,y,z,sy*Device.fASPECT,sy);
+    sample.aim.set(screen.x,screen.y,capture.x,capture.y);
+}
+} // namespace pipads
+
 float SImmersionSpring::Step(float target, float omega, float zeta, float dt)
 {
     if (dt <= 1e-6f || omega <= 1e-4f)
@@ -124,6 +288,7 @@ int CImmersionMotion::SlotForItem(const CHudItem* item) const
 
 void CImmersionMotion::Reset()
 {
+    pipads::runtime = pipads::Runtime{};
     m_initialized = false;
     // R7: the hook-time anchor is intentionally left alone -- the next hook call measures the real
     // gap since the last one and re-inits on a true discontinuity (> 0.25 s).
@@ -676,12 +841,14 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     const float lim_z_dn = 0.038f + ((is_pip_scope ? 0.0075f : 0.014f) - 0.038f) * z;
     const float lim_z_up = 0.032f + ((is_pip_scope ? 0.0065f : 0.012f) - 0.032f) * z;
 
-    const float out_yaw = clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw);
-    const float out_pitch = clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch);
-    const float out_roll = clampr(S.roll.x * mult_roll, -lim_roll, lim_roll);
-    const float out_x = clampr(S.x.x * mult_xy, -lim_x, lim_x);
-    const float out_y = clampr(S.y.x * mult_xy, -lim_y_dn, lim_y_up);
-    const float out_z = clampr(S.z.x * mult_z, -lim_z_dn, lim_z_up);
+    pipads::Sample ads{};
+    const float legacy = slot == 0 && is_pip_scope && pipads::Read(item,ads) ? 1.f-pipads::Ease(zoom_f) : 1.f;
+    const float out_yaw = legacy * clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw);
+    const float out_pitch = legacy * clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch);
+    const float out_roll = legacy * clampr(S.roll.x * mult_roll, -lim_roll, lim_roll);
+    const float out_x = legacy * clampr(S.x.x * mult_xy, -lim_x, lim_x);
+    const float out_y = legacy * clampr(S.y.x * mult_xy, -lim_y_dn, lim_y_up);
+    const float out_z = legacy * clampr(S.z.x * mult_z, -lim_z_dn, lim_z_up);
 
     if (recordWeapon)
     {

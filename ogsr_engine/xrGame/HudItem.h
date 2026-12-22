@@ -313,6 +313,8 @@ private:
     Fvector m_nearwall_last_pos{}, m_nearwall_last_rot{};
 
     Fvector m_strafe_offset[3][2]{}, m_lookout_offset[3][2]{}, m_jump_offset[3][2]{}, m_fall_offset[2][2]{}, m_landing_offset[2][2]{}, m_move_offset[3]{}, m_walk_offset[3]{};
+    Fvector pip_enter_offset[2]{};
+    bool pip_enter_valid{};
     Fvector current_difference[2]{}, current_strafe[2]{}, current_lookout[2]{}, current_jump[2]{}, current_move[2]{}, current_walk[2]{};
 
     float m_base_fov{};

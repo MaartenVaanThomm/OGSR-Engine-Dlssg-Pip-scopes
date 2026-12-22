@@ -16,6 +16,7 @@
 #include "../../xr_3da/igame_persistent.h"
 #include "Pda.h"
 #include "ImmersionMotion.h"
+#include "PipAds.h"
 
 ENGINE_API extern float psHUD_FOV_def;
 
@@ -900,21 +901,43 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
     //============= Поворот ствола во время аима =============//
     {
         const float factor = Device.fTimeDelta / m_fZoomRotateTime;
-
-        // I AM DEAD - Dirty hack from delayed exit from aim
+        const float previous = m_fZoomRotationFactor;
         if (IsZoomed())
             m_fZoomRotationFactor += factor * 2.f;
         else
             m_fZoomRotationFactor -= factor * 2.f;
-
         clamp(m_fZoomRotationFactor, 0.f, 1.f);
 
-        if (!zr_offs.similar(current_difference[0], EPS))
-            current_difference[0].lerp(current_difference[0], zr_offs, factor * 2.f);
-
-        if (!zr_rot.similar(current_difference[1], EPS))
-            current_difference[1].lerp(current_difference[1], zr_rot, factor * 2.f);
-
+        // A single reversible transition for the pose. Preserve native zoom timing and sensitivity.
+        if (pipads::Enabled(smart_cast<CWeapon*>(this)) && (IsZoomed() || previous > 0.f))
+        {
+            if (IsZoomed())
+            {
+                pip_enter_offset[0] = zr_offs;
+                pip_enter_offset[1] = zr_rot;
+                pip_enter_valid = true;
+            }
+            const float blend = pipads::Ease(m_fZoomRotationFactor);
+            if (pip_enter_valid)
+            {
+                const auto& home = hi->m_measures.m_hands_offset;
+                current_difference[0].lerp(home[hud_item_measures::m_hands_offset_pos][0],pip_enter_offset[0],blend);
+                current_difference[1].lerp(home[hud_item_measures::m_hands_offset_rot][0],pip_enter_offset[1],blend);
+            }
+            else
+            {
+                current_difference[0].lerp(current_difference[0],zr_offs,pipads::Unit(factor*2.f));
+                current_difference[1].lerp(current_difference[1],zr_rot,pipads::Unit(factor*2.f));
+            }
+        }
+        else
+        {
+            pip_enter_valid = false;
+            if (!zr_offs.similar(current_difference[0], EPS))
+                current_difference[0].lerp(current_difference[0], zr_offs, factor * 2.f);
+            if (!zr_rot.similar(current_difference[1], EPS))
+                current_difference[1].lerp(current_difference[1], zr_rot, factor * 2.f);
+        }
         summary_offset.add(current_difference[0]);
     }
     //====================================================//

@@ -4,6 +4,7 @@
 #include "stdafx.h"
 
 #include "actor.h"
+#include "PipAds.h"
 #include "actoreffector.h"
 #include "Missile.h"
 #include "inventory.h"
@@ -179,7 +180,10 @@ void CActor::on_weapon_shot_start(CWeapon* weapon)
     };
 
     effector->SetActor(this);
-    effector->Shot(weapon->camDispersion + weapon->camDispersionInc * float(weapon->ShotsFired()));
+    const float dispersion = weapon->camDispersion + weapon->camDispersionInc * float(weapon->ShotsFired());
+    if (IsFocused())
+        pipads::Shot(weapon,dispersion);
+    effector->Shot(dispersion);
 
     if (pWM)
     {

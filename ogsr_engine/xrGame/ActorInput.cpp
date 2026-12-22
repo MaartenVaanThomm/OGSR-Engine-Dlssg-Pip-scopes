@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include <dinput.h>
 #include "Actor.h"
+#include "PipAds.h"
 #include "Torch.h"
 #include "trade.h"
 #include "../xr_3da/camerabase.h"
@@ -323,6 +324,8 @@ void CActor::IR_OnMouseMove(int dx, int dy)
     const float pip_fov = g_fov + (g_3dss_pip_fov - g_fov) * ps_r_3dss_pip_zoom_sens * g_3dss_pip_aim_k;
     const float eff_fov = (ps_r_3dss_pip && g_3dss_pip_fov > 1.f) ? pip_fov : C->f_fov;
     float scale = (eff_fov / g_fov) * psMouseSens * psMouseSensScale / 50.f / LookFactor;
+    if (C == cam_FirstEye() && IsFocused())
+        pipads::Mouse(dx,dy,float(dx)*scale,(psMouseInvert.test(1) ? -1.f : 1.f)*float(dy)*scale*.75f);
     if (dx)
     {
         float d = float(dx) * scale;

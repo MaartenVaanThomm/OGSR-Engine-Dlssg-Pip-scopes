@@ -9,6 +9,7 @@
 #include "weapon.h"
 #include "../Include/pip_dlssg_math.h" // PipHudMotionExceeds (r_3dss_pip_opt_lens_bounds)
 #include "ImmersionMotion.h"
+#include "PipArmPose.h"
 
 player_hud* g_player_hud{};
 
@@ -1297,6 +1298,74 @@ void player_hud::update(const Fmatrix& cam_trans)
         }
     }
 
+
+    if (need_update_collision_local)
+    {
+        // Reset the packet even on a swap to a non-PiP item.
+        shader_exports.set_custom_params("pip_ads_eye",Fvector4{0.f,0.f,0.f,0.f});
+        shader_exports.set_custom_params("pip_ads_axis",Fvector4{0.f,0.f,0.f,0.f});
+        auto* att = m_attached_items[0];
+        auto* gun = att ? smart_cast<CWeapon*>(att->m_parent_hud_item) : nullptr;
+        pipads::Sample sample{};
+        if (pipads::Enabled(gun) && pipads::Read(att->m_parent_hud_item,sample) &&
+            script_anim_part == u8(-1) && !script_anim_item_model && script_anim_offset_factor <= .001f)
+        {
+            const float progress = gun->GetZRotatingFactor();
+            const float blend = pipads::Ease(progress);
+            const float amount = blend*g_pip_ads_weight*clampr(g_immersion_ads_wpn_scale*g_immersion_wpn_scale,0.f,1.5f);
+            const auto& pose = sample.pose;
+            IKinematics* right = hasHands && att->m_has_separated_hands ? m_model->dcast_PKinematics() : nullptr;
+            IKinematics* left = right && !m_attached_items[1] ? m_model_2->dcast_PKinematics() : nullptr;
+            const u16 anchor = right && !m_ancors.empty() ? m_ancors[0] : BI_NONE;
+            Fvector pivot;
+            cam_trans.transform_tiny(pivot,Fvector{.055f,-.075f,.245f});
+            if (right && anchor != BI_NONE && anchor < right->LL_BoneCount())
+            {
+                Fvector actual;
+                m_transform.transform_tiny(actual,right->LL_GetTransform(anchor).c);
+                if (_valid(actual) && actual.distance_to_sqr(pivot) < .25f) pivot = actual;
+            }
+            const float arc = 4.f*blend*(1.f-blend)*g_pip_ads_weight;
+            const Fmatrix delta = pipads::GripDelta(cam_trans,pivot,pose,amount,sample.rollScale,arc);
+            Fmatrix torsoR = m_transform, torsoL = m_transform_2;
+            Fvector shift, bend;
+            cam_trans.transform_dir(shift,Fvector{pose.shoulderX,pose.shoulderY,pose.shoulderZ});
+            cam_trans.transform_dir(bend,Fvector{0.f,pose.elbow*amount,0.f});
+            torsoR.c.mad(shift,amount);
+            torsoL.c.mad(shift,amount);
+            m_transform.mulA_43(delta);
+            if (!m_attached_items[1]) m_transform_2.mulA_43(delta);
+            // Extend the tag on the actual root so clean fire dependencies undo both stages.
+            for (int i=0; i<(m_attached_items[1] ? 1 : 2); ++i)
+            {
+                if (m_transform_swayed[i]) m_transform_sway[i].mulA_43(delta);
+                else m_transform_sway[i].set(delta);
+                m_transform_swayed[i] = true;
+            }
+            const bool solve = g_pip_ads_ik && amount > .0001f;
+            const bool ikR = solve && right && pipads::SolveArm(*right,false,anchor,m_transform,torsoR,bend);
+            const bool ikL = solve && left && pipads::SolveArm(*left,true,BI_NONE,m_transform_2,torsoL,bend);
+
+            // Our HUD origin is the displayed eye. Carry the neutral eye with the gun
+            // and express its displacement in the current view, including off-axis rotation.
+            Fvector nominal, carried;
+            nominal.mul(sample.eyeOffset,-1.f);
+            delta.transform_tiny(carried,nominal);
+            const Fvector error{carried.dotproduct(Device.vCameraRight),carried.dotproduct(Device.vCameraTop),
+                                carried.dotproduct(Device.vCameraDirection)};
+            if (progress > .0001f)
+            {
+                shader_exports.set_custom_params("pip_ads_eye",Fvector4{error.x,error.y,error.z,
+                    g_pip_ads_optics ? progress : -progress});
+                shader_exports.set_custom_params("pip_ads_axis",sample.aim);
+            }
+            if (sample.trace)
+                Msg("[pip_pose] f=%u ads=%.4f ik=%d,%d anchor=%u pivot=%.4f,%.4f,%.4f xyz=%.5f,%.5f,%.5f angles=%.5f,%.5f,%.5f eye=%.5f,%.5f,%.5f screen=%.6f,%.6f capture=%.6f,%.6f",
+                    Device.dwFrame,progress,int(ikR),int(ikL),unsigned(anchor),pivot.x,pivot.y,pivot.z,
+                    pose.x,pose.y,pose.z,pose.yaw,pose.pitch,pose.roll,error.x,error.y,error.z,
+                    sample.aim.x,sample.aim.y,sample.aim.z,sample.aim.w);
+        }
+    }
 
     if (m_attached_items[0])
         m_attached_items[0]->update(true);

@@ -23,6 +23,7 @@
 #include "phcollidevalidator.h"
 #include "PHShell.h"
 #include "ImmersionMotion.h"
+#include "PipAds.h"
 
 ENGINE_API extern float psHUD_FOV; //--#SM+#--
 ENGINE_API extern float psHUD_FOV_def; //--#SM+#--
@@ -508,6 +509,8 @@ void CActor::cam_Update(float dt, float fFOV)
         {
             Cameras().SetVPNear(_viewport_near);
             Cameras().ApplyDevice(demo);
+            if (!demo && cam_active == eacFirstEye && this == Level().CurrentControlEntity())
+                pipads::PresentEye(this);
         }
     }
 

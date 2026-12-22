@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "ImmersionReplay.h"
 #include "ImmersionMotion.h"
+#include "PipAds.h"
 #include "..\xr_3da\XR_IOConsole.h"
 #include "..\xr_3da\xr_ioc_cmd.h"
 #include "../xr_3da/customhud.h"
@@ -1831,6 +1832,12 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "g_immersion_wpn_damping", &g_immersion_wpn_damping, 0.5f, 1.8f);
     CMD4(CCC_Float, "g_immersion_cam_stiffness", &g_immersion_cam_stiffness, 0.4f, 2.5f);
     CMD4(CCC_Float, "g_immersion_ads_keep", &g_immersion_ads_keep, 0.0f, 0.35f);
+    CMD4(CCC_Integer, "g_pip_ads_mode", &g_pip_ads_mode, 0, 2);
+    CMD4(CCC_Integer, "g_pip_ads_ik", &g_pip_ads_ik, 0, 1);
+    CMD4(CCC_Integer, "g_pip_ads_log", &g_pip_ads_log, 0, 1);
+    CMD4(CCC_Integer, "g_pip_ads_optics", &g_pip_ads_optics, 0, 1);
+    CMD4(CCC_Float, "g_pip_ads_eye", &g_pip_ads_eye, 0.f, 1.5f);
+    CMD4(CCC_Float, "g_pip_ads_weight", &g_pip_ads_weight, 0.f, 2.f);
     CMD4(CCC_Integer, "g_immersion_ads_wpn", &g_immersion_ads_wpn, 0, 1);
     CMD4(CCC_Float, "g_immersion_ads_wpn_scale", &g_immersion_ads_wpn_scale, 0.0f, 2.0f);
 }
