@@ -2,6 +2,9 @@ name: Main Workflow
 
 on:
   push:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
   pull_request:
   release:
     types:
@@ -31,6 +34,23 @@ jobs:
       shell: cmd
       run: |
         tests\run_tests.cmd
+
+    - name: Sprawdź trzy shadery PiP w FXC
+      if: github.ref == 'refs/heads/slop-ray-optics-transfer' && github.event_name == 'push'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $fxc = Get-ChildItem -LiteralPath "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory |
+          Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'x64\fxc.exe' } |
+          Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        if (!$fxc) { throw 'Brak FXC w Windows SDK' }
+        Write-Host $fxc
+        Set-Location -LiteralPath 'Game/Resources_SoC_1.0006/gamedata/shaders/r3'
+        foreach ($ps in '3dss_reticle.ps','3dss_reticle_pso.ps','3dss_reticle_susat.ps') {
+          Write-Host "FXC ps_5_0 $ps"
+          & $fxc /nologo /T ps_5_0 /E main /Fo "$env:RUNNER_TEMP\$ps.cso" $ps
+          if ($LASTEXITCODE -ne 0) { throw "Blad kompilacji $ps" }
+        }
 
   build:
     if: github.event_name != 'workflow_dispatch'
@@ -70,8 +90,93 @@ jobs:
         set APPVEYOR_REPO_NAME=${{ github.repository }}
         set CONFIGURATION_GA=${{ matrix.Configuration }}
         
-        msbuild Engine.sln /t:Rebuild /p:Configuration=${{ matrix.ConfigurationReal }} /p:Platform=${{ matrix.Platform }}
+        msbuild Engine.sln /m:2 /t:Rebuild /p:Configuration=${{ matrix.ConfigurationReal }} /p:Platform=${{ matrix.Platform }}
+    - name: Sprawdź i spakuj wersję ADS
+      if: github.ref == 'refs/heads/slop-ray-optics-transfer' && github.event_name == 'push' && matrix.Configuration == 'Release'
+      id: ads
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $base = 'b00c1ec8b9d1485f7619e75172e7518fa9050e61'
+
+        if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Niezgodny commit' }
+        git merge-base --is-ancestor $base HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'Brak bazy pip-dlssg' }
+        $zip = "OGSR-$($env:GITHUB_SHA.Substring(0,8))-$env:GITHUB_RUN_NUMBER.zip"
+        $paths = @('bin_x64/xrEngine.exe','bin_x64/OpenAL32.dll','bin_x64/nvngx_dlss.dll','bin_x64/dbghelp.dll')
+        $root = 'Game/Resources_SoC_1.0006/'
+        # Pliki zmienione wzgledem bazy i zaleznosci wymagane przez te shadery
+        # sa osobnymi listami. Instalacja moze miec inne naglowki niz runner.
+        $shaderDir = 'gamedata/shaders/r3'
+        $modified = @('3dss_reticle.ps','3dss_reticle_pso.ps','3dss_reticle_susat.ps','pip_ads_rig.h')
+        $required = @('pip_eyecup.h','pip_lens_clamp.h','pip_optics_config.h','3dss.s')
+        $assets = @(($modified + $required) | ForEach-Object { "$shaderDir/$_" })
+        $expected = @($modified | ForEach-Object { "$root$shaderDir/$_" })
+        $changed = @(git diff --name-only $base HEAD -- Game)
+        if ($LASTEXITCODE -ne 0 -or (Compare-Object $expected $changed -CaseSensitive)) { throw 'Inny zestaw zasobów' }
+        $sources = @($assets | ForEach-Object { "$root$_" })
+        git diff --exit-code HEAD -- $sources
+        if ($LASTEXITCODE -ne 0) { throw 'Zmiana zasobów na runnerze' }
+        $paths += $assets
+        function Resolve-ADSSource([string]$name) {
+          if ($name.StartsWith('gamedata/')) { return "$root$name" }
+          return $name
+        }
+        $out = [IO.Compression.ZipFile]::Open((Join-Path $PWD $zip), 'Create')
+        try {
+          foreach ($path in $paths) {
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($out, (Resolve-Path -LiteralPath (Resolve-ADSSource $path)).Path, $path)
+          }
+        } finally { $out.Dispose() }
+        $check = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD $zip))
+        try {
+          if (Compare-Object $paths $check.Entries.FullName) { throw 'Niezgodna lista plików' }
+          foreach ($entry in $check.Entries) {
+            $name = $entry.FullName
+            if ($name -cnotin $paths -or !$entry.Length) { throw $name }
+            $stream = $entry.Open()
+            try { $hash = (Get-FileHash -InputStream $stream).Hash } finally { $stream.Dispose() }
+            if ($hash -ne (Get-FileHash -LiteralPath (Resolve-ADSSource $name)).Hash) { throw $name }
+            Write-Host "$name $hash"
+          }
+        } finally { $check.Dispose() }
+        # Zbuduj widok instalacji z bazowych shaderów i faktycznych plików ZIP.
+        # Usuń z katalogu testowego zależności PiP, aby FXC nie wziął ich z checkoutu.
+        $stage = Join-Path $env:RUNNER_TEMP ("ads-" + [guid]::NewGuid().ToString('N'))
+        $r3 = Join-Path $stage $shaderDir
+        [void][IO.Directory]::CreateDirectory($r3)
+        foreach ($item in Get-ChildItem -LiteralPath "$root$shaderDir") {
+          if ($item.Name -like 'pip_*' -or $item.Name -like '3dss_reticle*.ps' -or $item.Name -eq '3dss.s') { continue }
+          Copy-Item -LiteralPath $item.FullName -Destination $r3 -Recurse
+        }
+        [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path -LiteralPath $zip).Path, $stage)
+        foreach ($file in '3dss.s','pip_eyecup.h','pip_lens_clamp.h','pip_optics_config.h','pip_ads_rig.h') {
+          if (!(Test-Path -LiteralPath (Join-Path $r3 $file) -PathType Leaf)) { throw "Brak w ZIP: $file" }
+        }
+        $fxc = Get-ChildItem -LiteralPath "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory |
+          Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'x64\fxc.exe' } |
+          Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        if (!$fxc) { throw 'Brak FXC w Windows SDK' }
+        Write-Host $fxc
+        Push-Location -LiteralPath $r3
+        try {
+          foreach ($ps in '3dss_reticle.ps','3dss_reticle_pso.ps','3dss_reticle_susat.ps') {
+            & $fxc /nologo /T ps_5_0 /E main /Fo "$stage\$ps.cso" $ps
+            if ($LASTEXITCODE -ne 0) { throw "Nieudana kompilacja z ZIP: $ps" }
+            Write-Host "ZIP FXC OK $ps"
+          }
+        } finally { Pop-Location }
+        Get-FileHash -LiteralPath $zip | Format-List
+        "zip=$zip" >> $env:GITHUB_OUTPUT
+    - name: Udostępnij ZIP ADS bez dodatkowego opakowania
+      if: steps.ads.outcome == 'success'
+      uses: actions/upload-artifact@v7.0.1
+      with:
+        name: ${{ steps.ads.outputs.zip }}
+        path: ${{ steps.ads.outputs.zip }}
+        archive: false
     - name: Prepare artifacts
+      if: steps.ads.outcome != 'success'
       shell: cmd
       run: |
         set APPVEYOR_BUILD_VERSION=3.${{ github.run_number }}
@@ -88,6 +193,7 @@ jobs:
         
         7z a -t7z -m0=LZMA2:d=96m:fb=273 -mx=9 -mmt=2 ..\..\%OGSR_ARTIFACT_NAME% .\
     - name: Upload OGSR artifact
+      if: steps.ads.outcome != 'success'
       uses: actions/upload-artifact@v7.0.1
       with:
         name: OGSR_Engine_SHOC_EDITION_${{ matrix.Platform }}_3.${{ github.run_number }}_${{ matrix.Configuration }}.7z
