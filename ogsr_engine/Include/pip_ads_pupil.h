@@ -10,6 +10,28 @@ struct LensSample
     float u{}, v{}, depth{};
 };
 
+// A short interruption in fitting the disc must not turn a displaced pose
+// into the next neutral. Bounds in both frames and milliseconds reject stalls.
+struct FitHistory
+{
+    unsigned frame{}, tick{};
+    float owner{}, session{};
+    LensSample offset{};
+    bool Recent(unsigned now, unsigned ms, float id, float generation, bool reacquiring) const
+    {
+        if (generation == 0.f || generation != session || id != owner || now < frame || ms < tick)
+            return false;
+        return now-frame <= (reacquiring ? 4u : 3u) && ms-tick <= (reacquiring ? 90u : 65u);
+    }
+
+    // Only the carried eye changes during a gap. Do not feed the prediction
+    // back to the filter or advance the timestamp of the last real measurement.
+    LensSample Predict(LensSample delta) const
+    {
+        return {offset.u-delta.u,offset.v-delta.v,offset.depth+delta.depth};
+    }
+};
+
 struct PupilTracker
 {
     LensSample zero{};
@@ -21,7 +43,7 @@ struct PupilTracker
     LensSample Update(LensSample measured, LensSample carried, float phase, float dt)
     {
         const LensSample neutral{measured.u-carried.u,measured.v-carried.v,measured.depth-carried.depth};
-        if (!seated && phase >= .999f)
+        if (dt > 0.f && !seated && phase >= .999f)
         {
             zero = neutral;
             seated = true;

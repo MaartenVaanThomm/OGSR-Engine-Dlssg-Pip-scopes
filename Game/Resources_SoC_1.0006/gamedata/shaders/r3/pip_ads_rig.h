@@ -40,10 +40,17 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     o.transmission = 1;
     o.wall = 0;
     float3 dx = ddx(viewPos), dy = ddy(viewPos);
+    // On a tilted plane UV is rational in screen position. UV/Z is affine.
+    // Its zero crosses at the projected centre for every pixel on the plane.
+    float invZ = rcp(max(.001,viewPos.z));
+    float2 weighted = (uv-.5)*invZ;
+    float2 ax = ddx(weighted), ay = ddy(weighted);
+    float projectDet = ax.x*ay.y-ay.x*ax.y;
     if (!o.valid) return o;
 
-    // Share one registration for the reticle and the PiP texel under its centre.
     float2 fromCentre = lg_pixels(uv-.5,a,b,det);
+    if (viewPos.z > .001 && abs(projectDet) > 1e-14)
+        fromCentre = lg_pixels(weighted,ax,ay,projectDet);
     float2 centre = (pixel-fromCentre)*screen_res.zw;
     float2 control = .5+pip_ads_axis.xy;
     float seating = smoothstep(.32,.94,abs(pip_ads_eye.w));
@@ -56,11 +63,14 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     // and of the HUD's non-world FOV. Retain the axis orientation of mirrored UVs.
     float3 U = (dx*b.y-dy*a.y)/det;
     float3 V = (dy*a.x-dx*b.x)/det;
+    U *= rsqrt(max(dot(U,U),1e-12));
+    V -= U*dot(U,V);
+    V *= rsqrt(max(dot(V,V),1e-12));
     float3 N = cross(U,V);
     N *= (N.z < 0 ? -1.0 : 1.0)*rsqrt(max(dot(N,N),1e-16));
     float3 e = pip_ads_eye.xyz;
     float relief = dot(N,e);
-    float2 off = float2(dot(e,U)*rsqrt(max(dot(U,U),1e-12)),dot(e,V)*rsqrt(max(dot(V,V),1e-12)));
+    float2 off = float2(dot(e,U),dot(e,V));
     float2 residual = a*(pixel.x-fromCentre.x-control.x*screen_res.x)
                     + b*(pixel.y-fromCentre.y-control.y*screen_res.y);
     // The fitted mesh already includes the pose, the recoil animation and the
@@ -99,8 +109,11 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
 
 // Independent scene warp and spectral roll-off. The bounded scene displacement
 // vanishes at the rim. Only the outer meniscus turns the image back on itself.
-float3 ads_periphery(float2 uv, float radius, float2 dir, float scale, float2 a, float2 b, float det)
+float3 ads_periphery(float2 uv, float radius, float2 dir, float scale, float2 a, float2 b, float det, float2 mark)
 {
+    // At steep incidence the mark itself can cross into the meniscus.
+    // Keep the PiP texel under it registered, without straightening the entire rim.
+    float bend = smoothstep(.008,.065,length(mark-.5));
     float r2 = radius*radius;
     float t = saturate((radius-.38)/.62);
     float roll = t*t;
@@ -119,7 +132,7 @@ float3 ads_periphery(float2 uv, float radius, float2 dir, float scale, float2 a,
         sincos(angle,sine,cosine);
         float2 radial = cosine*dir+sine*tangent;
         float2 offset = radial*(.5*radius-curve*(1+.23*sp))-.5*radius*dir;
-        float2 tc = uv+lg_pixels(offset,a,b,det)*scale*screen_res.zw;
+        float2 tc = uv+lg_pixels(offset,a,b,det)*(scale*bend)*screen_res.zw;
         float3 c = pip_prev_sample0(clamp(tc,.002,.998)).rgb;
         float3 w = .025+saturate(float3(.4-1.6*sp,1-1.55*abs(sp),.4+1.6*sp));
         sum += c*w;

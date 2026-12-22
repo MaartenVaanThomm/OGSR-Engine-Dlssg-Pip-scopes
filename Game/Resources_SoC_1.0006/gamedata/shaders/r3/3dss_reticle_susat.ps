@@ -1123,7 +1123,7 @@ float4 main(vf I) : SV_Target
             {
                 // Thick curved meniscus + fold-over wrap with spectral RGB dispersion
                 [branch] if (ads.pupil)
-                    back = ads_periphery(scope_tc,r_norm,lg_dir,uv_scale,lg_a,lg_b,lg_det);
+                    back = ads_periphery(scope_tc,r_norm,lg_dir,uv_scale,lg_a,lg_b,lg_det,ads.mark);
                 else
                     back = pip_thick_glass_sample(scope_tc, r_norm, lg_dir, uv_scale, lg_a, lg_b, lg_det);
 

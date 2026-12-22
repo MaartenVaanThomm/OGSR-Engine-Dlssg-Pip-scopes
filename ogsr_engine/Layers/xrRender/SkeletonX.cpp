@@ -2146,6 +2146,15 @@ Fvector4 PipAds_GetTrackedEye()
     std::scoped_lock lock(g_pec_lock);
     const u32 frame = Device.dwFrame;
 
+    static pipads::PupilTracker state{};
+    static pipads::FitHistory history{};
+    static const dxRender_Visual* lastLens{};
+    static Fvector4 cache{};
+    static Fvector lastMotion{}, localU{}, localV{}, localN{};
+    const u32 now = Device.dwTimeGlobal;
+    const bool recent = history.Recent(frame,now,meta.x,meta.z,true);
+    if (!recent) history = {};
+
     // Use this draw's fitted ocular, not the previous scissor or an unscaled HUD pivot.
     const dxRender_Visual* lens = nullptr;
     Fvector centre, u, v;
@@ -2169,19 +2178,29 @@ Fvector4 PipAds_GetTrackedEye()
     }
     else
     {
+        const bool ambiguous = g_pip_lens.frame == frame &&
+            (g_pip_lens.count > 1 || g_pip_lens.overflow ||
+             (g_pip_lens.count == 1 && g_pip_lens.visual[0] != lastLens));
+        if (!ambiguous && history.Recent(frame,now,meta.x,meta.z,false))
+        {
+            Fvector delta{packet.x-lastMotion.x,packet.y-lastMotion.y,packet.z-lastMotion.z};
+            const auto eye = history.Predict({delta.dotproduct(localU),delta.dotproduct(localV),delta.dotproduct(localN)});
+            if (meta.y > .5f) Msg("[pip_lens] f=%u id=%u held=1 age=%u ads=%.4f",frame,unsigned(meta.x),frame-history.frame,packet.w);
+            return Fvector4{eye.u,eye.v,eye.depth,cache.w};
+        }
+        if (ambiguous) history = {};
         if (meta.y > .5f) Msg("[pip_lens] f=%u id=%u fallback=1 ads=%.4f",frame,unsigned(meta.x),packet.w);
         return {};
     }
 
-    static pipads::PupilTracker state{};
-    static const dxRender_Visual* lastLens{};
-    static u32 lastFrame{u32(-1)};
-    static float lastOwner{-1.f};
-    static Fvector4 cache{};
-    const bool same = lens == lastLens && meta.x == lastOwner;
-    if (same && lastFrame == frame) return cache;
-    if (!same || frame-lastFrame != 1u) state = {};
-    if (!_valid(centre) || !_valid(u) || !_valid(v) || !(radius > EPS_S) || !std::isfinite(radius)) return {};
+    const bool same = recent && lens == lastLens;
+    if (same && history.frame == frame) return cache;
+    if (!same)
+    {
+        history = {};
+        state = {};
+    }
+    if (!lens || !_valid(centre) || !_valid(u) || !_valid(v) || !(radius > EPS_S) || !std::isfinite(radius)) return {};
     u.normalize_safe();
     v.mad(u,-u.dotproduct(v));
     v.normalize_safe();
@@ -2199,9 +2218,17 @@ Fvector4 PipAds_GetTrackedEye()
     const pipads::LensSample carried{motion.dotproduct(u),motion.dotproduct(v),motion.dotproduct(n)};
     const auto eye = state.Update(measured,carried,packet.w,Device.Paused() ? 0.f : Device.fTimeDelta);
     cache.set(eye.u,eye.v,eye.depth,radius);
-    lastFrame = frame;
+    history = {frame,now,meta.x,meta.z,eye};
     lastLens = lens;
-    lastOwner = meta.x;
+    lastMotion.set(packet.x,packet.y,packet.z);
+    const auto toView = [](const Fvector& axis)
+    {
+        return Fvector{axis.dotproduct(Device.vCameraRight),axis.dotproduct(Device.vCameraTop),
+                       axis.dotproduct(Device.vCameraDirection)};
+    };
+    localU = toView(u);
+    localV = toView(v);
+    localN = toView(n);
     if (meta.y > .5f)
         Msg("[pip_lens] f=%u id=%u fallback=0 seated=%d ads=%.4f radius_mm=%.2f measured_mm=%.2f,%.2f,%.2f eye_mm=%.2f,%.2f,%.2f",
             frame,unsigned(meta.x),int(state.seated),packet.w,1000.f*radius,

@@ -327,3 +327,45 @@ TEST(PipAds, SingleLandingAndLadder)
     CHECK_EQ(ladder.body.landings,0);
     CHECK_NEAR(fall.body.compression.x,0.f,.00001f);
 }
+
+TEST(PipAds, ShortLossOfLensFit)
+{
+    pipads::FitHistory h{100u,1200u,42.f,7.f,{-.006f,.002f,-.010f}};
+    CHECK(h.Recent(101u,1216u,42.f,7.f,false));
+    CHECK(h.Recent(103u,1250u,42.f,7.f,false));
+    CHECK(!h.Recent(104u,1266u,42.f,7.f,false));
+    CHECK(h.Recent(104u,1266u,42.f,7.f,true));
+    CHECK(!h.Recent(105u,1270u,42.f,7.f,true));
+    CHECK(!h.Recent(101u,1350u,42.f,7.f,true));
+    CHECK(!h.Recent(101u,1220u,43.f,7.f,false));
+    CHECK(!h.Recent(101u,1220u,42.f,8.f,false));
+    CHECK(!h.Recent(0u,1220u,42.f,7.f,true));
+    CHECK(!h.Recent(101u,0u,42.f,7.f,true));
+    const auto predicted = h.Predict({.003f,-.001f,-.007f});
+    CHECK_NEAR(predicted.u,-.009f,.000001f);
+    CHECK_NEAR(predicted.v,.003f,.000001f);
+    CHECK_NEAR(predicted.depth,-.017f,.000001f);
+    CHECK_EQ(h.frame,100u);
+    CHECK_EQ(h.Predict({}).depth,h.offset.depth);
+}
+
+TEST(PipAds, PausedPupilAndReversal)
+{
+    pipads::PupilTracker t{};
+    const pipads::LensSample neutral{.002f,-.003f,.114f};
+    const pipads::LensSample shifted{.014f,-.009f,.092f};
+    t.Update(shifted,{},1.f,0.f);
+    CHECK(!t.seated);
+    t.Update(neutral,{},1.f,.016f);
+    CHECK(t.seated);
+    const auto displaced = t.Update(shifted,{},.76f,.016f);
+    const auto pause = t.Update(shifted,{},.76f,0.f);
+    CHECK_EQ(displaced.u,pause.u);
+    CHECK_EQ(displaced.v,pause.v);
+    CHECK_EQ(displaced.depth,pause.depth);
+    t.Update(shifted,{},.52f,.016f);
+    const auto reacquired = t.Update(shifted,{},.90f,.016f);
+    CHECK_EQ(t.zero.u,neutral.u);
+    CHECK_EQ(t.zero.depth,neutral.depth);
+    CHECK(reacquired.u < -.009f && reacquired.v > .003f && reacquired.depth < -.019f);
+}
