@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/cpu_startup.h"
 
 #include "../../xr_3da/Render.h"
 
@@ -451,6 +452,16 @@ static void* __cdecl luabind_allocator(luabind::memory_allocation_function_param
     return xr_realloc(non_const_pointer, size);
 }
 
+// CPU startup owns the allocator: every Lua VM (shader and game) needs it.
+void cpu_startup::installLuabindAllocator()
+{
+    R_ASSERT(!luabind::allocator, "! luabind allocator installed twice");
+    luabind::allocator = &luabind_allocator;
+    luabind::allocator_parameter = nullptr;
+}
+
+bool cpu_startup::luabindAllocatorInstalled() { return luabind::allocator != nullptr; }
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void ScriptLuaLog(const char* caMessage) { Log(caMessage); }
@@ -462,8 +473,7 @@ void CResourceManager::LS_Load()
 
     R_ASSERT(!LSVM, "! LuaJIT is already running"); //На всякий случай
 
-    luabind::allocator = &luabind_allocator; // Аллокатор инитится только здесь и только один раз!
-    luabind::allocator_parameter = nullptr;
+    R_ASSERT(cpu_startup::luabindAllocatorInstalled(), "! luabind allocator missing before the shader VM");
 
     LSVM = luaL_newstate(); //Запускаем LuaJIT. Память себе он выделит сам.
     luaL_openlibs(LSVM); //Инициализация функций LuaJIT
@@ -584,12 +594,17 @@ void CResourceManager::LS_Load()
 
 void CResourceManager::LS_Unload()
 {
+    if (!LSVM) // startup failed or ran without the shader VM
+        return;
     lua_close(LSVM);
     LSVM = nullptr;
 }
 
 BOOL CResourceManager::_lua_HasShader(LPCSTR s_shader)
 {
+    if (!LSVM)
+        return FALSE;
+
     string256 undercorated;
     for (int i = 0, l = xr_strlen(s_shader) + 1; i < l; i++)
         undercorated[i] = ('\\' == s_shader[i]) ? '_' : s_shader[i];

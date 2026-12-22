@@ -44,6 +44,8 @@ void CRender::render_lights_shadowed_one(light_ctx& task)
 
         dsgraph.max_render_distance = std::max(30.f, L->get_range() + 20.f);
 
+        if (visdigest::mode())
+            visdigest::setFace(dsgraph.vis_shadow, L->flags.type, L->position, L->direction, L->right, L->cone, L->range);
         dsgraph.build_subspace(L->spatial.sector_id, view_frustum, L->X.S.combine, L->position, TRUE);
 
         const bool bNormal = dsgraph.mapNormalCount > 0 || dsgraph.mapMatrixCount > 0;

@@ -1656,7 +1656,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     if (weights < 1u || weights > 4u)
         return levelEquipmentFail("equipment_influences_unsupported");
     if (const char* issue = level_preview::equipmentShaderIssue(vsName, psName, rigid,
-            hs && hs->sh, ds && ds->sh, weights))
+            hs && hs->present, ds && ds->present, weights))
         return unsupported(level_preview::Issue::Shader, issue, vsName, psName);
 
     level_equipment_bridge::State& s = level_equipment_bridge::state();

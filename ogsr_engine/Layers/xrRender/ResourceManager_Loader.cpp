@@ -57,6 +57,27 @@ void CResourceManager::OnDeviceCreate()
     m_textures_description.Load();
 }
 
+bool CResourceManager::HasShader(LPCSTR name) { return _lua_HasShader(name) || m_blenders.find(name) != m_blenders.end(); }
+
+void CResourceManager::LibraryEntries(xr_vector<std::pair<xr_string, std::pair<u64, u16>>>& out) const
+{
+    for (const auto& [name, blender] : m_blenders)
+        out.emplace_back(name, std::pair<u64, u16>{blender->getDescription().CLS, blender->getDescription().version});
+}
+
+bool CResourceManager::EraseBlender(LPCSTR name)
+{
+    const auto it = m_blenders.find(name);
+    if (it == m_blenders.end())
+        return false;
+    char* key = (char*)it->first;
+    IBlenderXr* blender = it->second;
+    m_blenders.erase(it);
+    xr_free(key);
+    IBlenderXr::Destroy(blender);
+    return true;
+}
+
 // Native OGSR surface metadata from the actual binary library. GPT-6.3 Astra (Codex).
 bool CResourceManager::DescribeBlender(LPCSTR name, CInifile& ini) const
 {

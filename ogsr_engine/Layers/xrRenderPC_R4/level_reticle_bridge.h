@@ -369,7 +369,7 @@ inline void harvestItem(level_reticle::Stream& stream,
     const std::string_view gsName = gsRaw ? std::string_view(gsRaw) : std::string_view{};
     const std::string_view psName = psRaw ? std::string_view(psRaw) : std::string_view{};
 
-    if ((hs && hs->sh) || (ds && ds->sh)) {
+    if ((hs && hs->present) || (ds && ds->present)) {
         recordReject(stream, level_reticle::RejectReason::ShaderMismatch, "unexpected_hs_ds");
         logDiagOnce(stream.generation, stream.frame, stream.play,
                     "reject", "unexpected_hs_ds", slotLabel, modelRaw, vsName, gsName, psName);

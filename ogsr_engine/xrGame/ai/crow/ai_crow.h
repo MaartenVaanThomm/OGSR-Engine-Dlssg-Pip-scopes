@@ -128,7 +128,12 @@ protected:
 
     void UpdateWorkload(float DT);
 
+    // -r5_crow (supplemental replay comparison, needs -r5_sfresh and reference
+    // mode): R5CrowStep advances living crows, rendering does not.
+    bool r5_step_owned();
+
 public:
+    void r5_step(float dt);
     std::atomic_uint o_workload_frame;
     std::atomic_uint o_workload_rframe;
 
@@ -162,3 +167,6 @@ public:
     virtual BOOL UsedAI_Locations();
     virtual void create_physic_shell();
 };
+
+// Main thread, before the frame's first view, sun or light traversal.
+void R5CrowStep();

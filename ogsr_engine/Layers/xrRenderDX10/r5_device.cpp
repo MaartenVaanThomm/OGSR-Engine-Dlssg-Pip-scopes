@@ -9,6 +9,7 @@
 // Native yard frames never check out the compatibility texture.
 
 #include "r5_device.h"
+#include "../../Include/r5_audit.h"
 #include "../../Include/level_ui.h"
 #include "r5_native_ui.h"
 #include "r5_level_draw.h"
@@ -203,6 +204,8 @@ HRESULT createCore(IDXGIAdapter* adapter, bool wantDebug, Core& core)
     if (!event)
         return HRESULT_FROM_WIN32(GetLastError());
 
+    r5_audit::installQueue(directQueue.Get());
+
     core.device12 = device12;
     core.directQueue = directQueue;
     core.fence = fence;
@@ -225,12 +228,14 @@ HRESULT attachLegacy(const Core& core, unsigned flags, Legacy& legacy,
     ComPtr<ID3D11Device> outDevice;
     ComPtr<ID3D11DeviceContext> outContext;
     chosen = D3D_FEATURE_LEVEL_11_0;
+    r5_audit::count(r5_audit::Id::On12);
     HRESULT hr = D3D11On12CreateDevice(core.device12.Get(),
         static_cast<D3D11_CREATE_DEVICE_FLAG>(flags), kLevels,
         sizeof(kLevels) / sizeof(kLevels[0]), queues, 1, 0, &outDevice,
         &outContext, &chosen);
     if (FAILED(hr))
         return hr;
+    r5_audit::installD3D11(outDevice.Get(), outContext.Get());
 
     ComPtr<ID3D11On12Device2> on12;
     hr = outDevice.As(&on12);
@@ -488,6 +493,61 @@ HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device**
     *device11 = legacy.device11.Detach();
     *immediateContext = legacy.immediateContext.Detach();
     *chosenLevel = chosen;
+    return S_OK;
+}
+
+HRESULT createNativeCoreProbe(IDXGIAdapter* adapter, unsigned flags)
+{
+    if (g.device12)
+        return HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED);
+
+    const bool wantDebug = (flags & D3D11_CREATE_DEVICE_DEBUG) != 0;
+
+    Core core;
+    HRESULT hr = createCore(adapter, wantDebug, core);
+    if (FAILED(hr))
+        return hr;
+
+    if (wantDebug)
+    {
+        hr = ArmHybridInfoQueue(core.device12.Get());
+        if (FAILED(hr))
+        {
+            closeCoreEvent(core);
+            return hr;
+        }
+    }
+
+    hr = g.native.init(core.device12.Get());
+    if (FAILED(hr))
+    {
+        closeCoreEvent(core);
+        return hr;
+    }
+
+    hr = g.probe.init(core.device12.Get());
+    if (FAILED(hr))
+    {
+        g.native.release();
+        closeCoreEvent(core);
+        return hr;
+    }
+
+    hr = g.draw.init(core.device12.Get());
+    if (FAILED(hr))
+    {
+        g.probe.reset();
+        g.native.release();
+        closeCoreEvent(core);
+        return hr;
+    }
+
+    // Stop strictly before attachLegacy: zero D3D11 creation, release all
+    // temporary native core resources via the existing rollback path.
+    g.draw.reset();
+    g.probe.reset();
+    g.native.release();
+    closeCoreEvent(core);
     return S_OK;
 }
 
@@ -790,6 +850,7 @@ static HRESULT ensureBlankRtvHeap()
 HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     unsigned presentFlags, const level_ui::Frame* ui, level_ui::Result* uiResult)
 {
+    r5_audit::count(r5_audit::Id::Present);
     if (!swapchain)
         return E_POINTER;
     if (!g.device12 || !g.surface11)
@@ -877,8 +938,12 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
 
     ComPtr<ID3D12Resource> scene;
     if (useLive || useBlank)
+    {
+        r5_audit::count(r5_audit::Id::Flush);
         g.immediateContext->Flush();
+    }
     else if (!yardActive) {
+        r5_audit::count(r5_audit::Id::Flush);
         g.immediateContext->Flush();
         ++g.levelPath.unwrap;
         if (g.levelPath.disabled)
@@ -888,6 +953,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             g.list->Close();
             return E_UNEXPECTED;
         }
+        r5_audit::count(r5_audit::Id::Unwrap);
         hr = g.on12->UnwrapUnderlyingResource(g.surface11.Get(), g.directQueue.Get(), IID_PPV_ARGS(&scene));
         if (FAILED(hr))
         {
@@ -899,7 +965,10 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         // Native hybrid only: Unwrap schedules GPU work without flushing,
         // so flush again before the D3D12 side touches the resource.
         if (useNative)
+        {
+            r5_audit::count(r5_audit::Id::Flush);
             g.immediateContext->Flush();
+        }
         const auto read = Transition(scene.Get(), D3D12_RESOURCE_STATE_COMMON,
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         g.list->ResourceBarrier(1, &read);
@@ -1155,11 +1224,15 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         if (useLive)
         {
             ID3D12CommandList* const lists[] = { nativeList, g.list.Get() };
+            r5_audit::count(r5_audit::Id::Execute12);
+            r5_audit::SubmitScope submit("present");
             g.directQueue->ExecuteCommandLists(2, lists);
         }
         else
         {
             ID3D12CommandList* const lists[] = { g.list.Get(), nativeList };
+            r5_audit::count(r5_audit::Id::Execute12);
+            r5_audit::SubmitScope submit("present");
             g.directQueue->ExecuteCommandLists(2, lists);
         }
         g.probe.executed();
@@ -1167,6 +1240,8 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     else
     {
         ID3D12CommandList* const lists[] = { g.list.Get() };
+        r5_audit::count(r5_audit::Id::Execute12);
+        r5_audit::SubmitScope submit("present");
         g.directQueue->ExecuteCommandLists(1, lists);
     }
 
@@ -1289,7 +1364,10 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
 
     // Present AFTER the compose execute is queued; the runtime orders the
     // present behind the RENDER_TARGET->PRESENT transition on this queue.
-    hr = swapchain->Present(syncInterval, presentFlags);
+    {
+        r5_audit::PresentScope presenting;
+        hr = swapchain->Present(syncInterval, presentFlags);
+    }
     if (SUCCEEDED(hr) && useLive)
         g.lastLiveOutputFormat = outputFormat;
     return hr;
@@ -1300,6 +1378,7 @@ HRESULT drain()
     if (!g.device12)
         return S_FALSE; // never created: nothing to do
 
+    r5_audit::count(r5_audit::Id::Flush);
     g.immediateContext->Flush();
 
     // Whole direct queue idle: every signalled value (all per-index
@@ -1420,6 +1499,7 @@ void destroy()
     // Retire every per-index fence (shutdown path). Best effort: destroy()
     // is void, so failures here cannot propagate; the releases below run
     // regardless.
+    r5_audit::count(r5_audit::Id::Flush);
     g.immediateContext->Flush();
     const unsigned long long value = g.fenceNext++;
     const bool queueIdle = SUCCEEDED(g.directQueue->Signal(g.fence.Get(), value))

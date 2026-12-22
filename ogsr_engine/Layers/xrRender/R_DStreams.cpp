@@ -5,6 +5,7 @@
 #include "R_DStreams.h"
 
 #include "../xrRender/dxRenderDeviceRender.h"
+#include "../../Include/r5_audit.h"
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
@@ -15,6 +16,14 @@ int rsDIB_Size = 512;
 void _VertexStream::Create()
 {
     mSize = rsDVB_Size * 1024;
+    if (HW.noLegacy) // CPU memory only, Buffer() stays null
+    {
+        xr_free(mCpu); // a second Create without Destroy must not leak
+        mCpu = xr_alloc<u8>(mSize);
+        mPosition = 0;
+        mDiscardID = 0;
+        return;
+    }
 
     D3D_BUFFER_DESC bufferDesc;
     bufferDesc.ByteWidth = mSize;
@@ -39,12 +48,18 @@ void _VertexStream::Destroy()
 {
     HW.stats_manager.decrement_stats_vb(pVB);
     _RELEASE(pVB);
+    xr_free(mCpu);
     _clear();
 }
 
 void* _VertexStream::Lock(u32 vl_Count, u32 Stride, u32& vOffset)
 {
     D3D11_MAPPED_SUBRESOURCE MappedSubRes;
+    if (HW.noLegacy && !mCpu) // no storage: stop rather than hand out a near-null pointer
+    {
+        r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "stream_unallocated");
+        FATAL("No-legacy dynamic stream locked without storage");
+    }
 
 #ifdef DEBUG
     PGO(Msg("PGO:VB_LOCK:%d", vl_Count));
@@ -73,7 +88,10 @@ void* _VertexStream::Lock(u32 vl_Count, u32 Stride, u32& vOffset)
         vOffset = 0;
         mDiscardID++;
 
-        HW.get_context(CHW::IMM_CTX_ID)->Map(pVB, 0, D3D_MAP_WRITE_DISCARD, 0, &MappedSubRes);
+        if (HW.noLegacy)
+            MappedSubRes.pData = mCpu;
+        else
+            HW.get_context(CHW::IMM_CTX_ID)->Map(pVB, 0, D3D_MAP_WRITE_DISCARD, 0, &MappedSubRes);
         pData = (BYTE*)MappedSubRes.pData;
         pData += vOffset;
 
@@ -84,7 +102,10 @@ void* _VertexStream::Lock(u32 vl_Count, u32 Stride, u32& vOffset)
         mPosition = vl_mPosition * Stride;
         vOffset = vl_mPosition;
 
-        HW.get_context(CHW::IMM_CTX_ID)->Map(pVB, 0, D3D_MAP_WRITE_NO_OVERWRITE, 0, &MappedSubRes);
+        if (HW.noLegacy)
+            MappedSubRes.pData = mCpu;
+        else
+            HW.get_context(CHW::IMM_CTX_ID)->Map(pVB, 0, D3D_MAP_WRITE_NO_OVERWRITE, 0, &MappedSubRes);
         pData = (BYTE*)MappedSubRes.pData;
         pData += vOffset * Stride;
 
@@ -102,6 +123,9 @@ void _VertexStream::Unlock(u32 Count, u32 Stride)
     dbg_lock--;
 #endif
     mPosition += Count * Stride;
+
+    if (HW.noLegacy)
+        return;
 
     VERIFY(pVB);
 
@@ -138,6 +162,14 @@ void _VertexStream::_clear()
 void _IndexStream::Create()
 {
     mSize = rsDIB_Size * 1024;
+    if (HW.noLegacy) // CPU memory only, Buffer() stays null
+    {
+        xr_free(mCpu); // a second Create without Destroy must not leak
+        mCpu = xr_alloc<u8>(mSize);
+        mPosition = 0;
+        mDiscardID = 0;
+        return;
+    }
 
     D3D_BUFFER_DESC bufferDesc;
     bufferDesc.ByteWidth = mSize;
@@ -162,12 +194,18 @@ void _IndexStream::Destroy()
 {
     HW.stats_manager.decrement_stats_ib(pIB);
     _RELEASE(pIB);
+    xr_free(mCpu);
     _clear();
 }
 
 u16* _IndexStream::Lock(u32 Count, u32& vOffset)
 {
     D3D11_MAPPED_SUBRESOURCE MappedSubRes;
+    if (HW.noLegacy && !mCpu) // no storage: stop rather than hand out a near-null pointer
+    {
+        r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "stream_unallocated");
+        FATAL("No-legacy dynamic stream locked without storage");
+    }
     PGO(Msg("PGO:IB_LOCK:%d", Count));
     vOffset = 0;
     BYTE* pLockedData = nullptr;
@@ -189,7 +227,10 @@ u16* _IndexStream::Lock(u32 Count, u32& vOffset)
     // ASSERT_FMT(Device.OnMainThread(), "!![%s] NOT ON MAIN THREAD! THREAD ID: [%u]", __FUNCTION__, _Thrd_id());
 
     const D3D_MAP MapMode = (dwFlags == LOCKFLAGS_APPEND) ? D3D_MAP_WRITE_NO_OVERWRITE : D3D_MAP_WRITE_DISCARD;
-    HW.get_context(CHW::IMM_CTX_ID)->Map(pIB, 0, MapMode, 0, &MappedSubRes);
+    if (HW.noLegacy)
+        MappedSubRes.pData = mCpu;
+    else
+        HW.get_context(CHW::IMM_CTX_ID)->Map(pIB, 0, MapMode, 0, &MappedSubRes);
     pLockedData = (BYTE*)MappedSubRes.pData;
     pLockedData += mPosition * 2;
 
@@ -204,6 +245,8 @@ void _IndexStream::Unlock(u32 RealCount)
 {
     PGO(Msg("PGO:IB_UNLOCK:%d", RealCount));
     mPosition += RealCount;
+    if (HW.noLegacy)
+        return;
     VERIFY(pIB);
 
     // ASSERT_FMT(Device.OnMainThread(), "!![%s] NOT ON MAIN THREAD! THREAD ID: [%u]", __FUNCTION__, _Thrd_id());

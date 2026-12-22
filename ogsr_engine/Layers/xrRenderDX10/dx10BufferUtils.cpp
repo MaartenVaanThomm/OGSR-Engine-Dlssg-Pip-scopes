@@ -1,11 +1,23 @@
 #include "stdafx.h"
 #include "dx10BufferUtils.h"
+#include "../../Include/r5_audit.h"
 
 namespace dx10BufferUtils
 {
+// No-legacy startup: any D3D11 buffer request is a later-batch dependency.
+static bool refuseLegacyBuffer()
+{
+    if (!HW.noLegacy)
+        return false;
+    r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "legacy_buffer");
+    return true;
+}
 
 HRESULT IC CreateBuffer(ID3DBuffer** ppBuffer, const void* pData, UINT DataSize, bool bImmutable, bool bIndexBuffer)
 {
+    if (refuseLegacyBuffer())
+        return E_FAIL;
+
     D3D_BUFFER_DESC desc;
     desc.ByteWidth = DataSize;
     // desc.Usage = bImmutable ? D3D_USAGE_IMMUTABLE : D3D_USAGE_DEFAULT;
@@ -28,6 +40,9 @@ HRESULT CreateIndexBuffer(ID3DIndexBuffer** ppBuffer, const void* pData, UINT Da
 
 HRESULT CreateConstantBuffer(ID3DBuffer** ppBuffer, UINT DataSize)
 {
+    if (refuseLegacyBuffer())
+        return E_FAIL;
+
     D3D_BUFFER_DESC desc;
     desc.ByteWidth = DataSize;
     desc.Usage = D3D_USAGE_DYNAMIC;

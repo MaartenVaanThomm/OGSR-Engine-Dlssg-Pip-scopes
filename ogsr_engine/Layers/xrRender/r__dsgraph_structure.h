@@ -4,6 +4,7 @@
 #include "../../xrcdb/ispatial.h"
 
 #include "r__dsgraph_types.h"
+#include "r__dsgraph_digest.h"
 #include "r__sector.h"
 #include "SectorPortalStructure.h"
 
@@ -77,6 +78,18 @@ public:
     u32 context_id{CHW::INVALID_CONTEXT_ID};
 
     u32 counter_S{};
+
+    visdigest::Graph vis; // -r5_vis_digest only: the camera view
+    // Shadow walks record apart: with r_mt_lights off they run on the
+    // immediate context, between the camera walk and the view's flush.
+    visdigest::Graph vis_shadow;
+    visdigest::Walk vis_walk;
+    // Shadow walks: this walk traversed portals, and the object now handed to
+    // renderable_Render is in a sector that traversal reached.
+    bool walk_traversed{};
+    bool walk_current{};
+    void vis_at(IRender_Sector::sector_id_t sector, IRenderable* renderable);
+    void vis_reject(const char* why, IRender_Sector::sector_id_t sector, IRenderable* renderable);
 
 public:
     void set_Feedback(R_feedback* V, u32 id)

@@ -2,6 +2,7 @@
 
 #include "../Include/xrRender/DrawUtils.h"
 #include "render.h"
+#include "../Include/r5_audit.h"
 
 void CRenderDevice::_SetupStates()
 {
@@ -58,8 +59,33 @@ void CRenderDevice::Create()
     fFOV = 90.f;
     fASPECT = 1.f;
     m_pRender->Create(m_hWnd, dwWidth, dwHeight, fWidth_2, fHeight_2);
- 
+    if (r5_audit::stopped())
+    {
+        RenderFactory->DestroyRenderDeviceRender(m_pRender);
+        m_pRender = nullptr;
+        xr_delete(Statistic);
+        return;
+    }
+
+    if (r5_audit::noLegacyRequested())
+    {
+        // CPU startup only; DestroyCpuOnly() is the matching teardown.
+        b_is_Ready = TRUE;
+        _SetupStates();
+        m_pRender->OnDeviceCreate();
+        return;
+    }
+
     _Create();
 
     PreCache(0, false, false);
+}
+
+void CRenderDevice::DestroyCpuOnly()
+{
+    b_is_Ready = FALSE; // resource teardown requires a not-ready device
+    m_pRender->Destroy();
+    RenderFactory->DestroyRenderDeviceRender(m_pRender);
+    m_pRender = nullptr;
+    xr_delete(Statistic);
 }

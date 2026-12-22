@@ -61,7 +61,8 @@ SState* CResourceManager::_CreateState(SimulatorStates& state_code)
     // Create New
     v_states.push_back(xr_new<SState>());
     v_states.back()->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-    v_states.back()->state = ID3DState::Create(state_code);
+    // No-legacy keeps the state words only; D3D11 state objects are later work.
+    v_states.back()->state = HW.noLegacy ? nullptr : ID3DState::Create(state_code);
     v_states.back()->state_code = state_code;
     return v_states.back();
 }
@@ -143,6 +144,8 @@ SVS* CResourceManager::_CreateVS(LPCSTR _name)
         FS.update_path(cname, fsgame::game_shaders, cname);
 
         IReader* file = FS.r_open(cname);
+        if (!file && SkipProbeShader(shName, ".vs", "absent"))
+            return _vs;
         R_ASSERT(file, cname);
 
         file->skip_bom(cname);
@@ -170,6 +173,8 @@ SVS* CResourceManager::_CreateVS(LPCSTR _name)
 
         FS.r_close(file);
 
+        if (FAILED(_hr) && SkipProbeShader(shName, ".vs", "compile"))
+            return _vs;
         ASSERT_FMT(!FAILED(_hr), "Can't compile shader [%s] file [%s]", name, cname);
 
         return _vs;
@@ -189,6 +194,8 @@ void CResourceManager::_DeleteVS(const SVS* vs)
 
         for (const auto& iDecl : v_declarations)
         {
+            if (!vs->signature._get())
+                break;
             auto iLayout = iDecl->vs_to_layout.find(vs->signature->signature);
             if (iLayout != iDecl->vs_to_layout.end())
             {
@@ -234,6 +241,8 @@ SPS* CResourceManager::_CreatePS(LPCSTR _name)
         FS.update_path(cname, fsgame::game_shaders, cname);
 
         IReader* file = FS.r_open(cname);
+        if (!file && SkipProbeShader(shName, ".ps", "absent"))
+            return _ps;
         R_ASSERT(file, cname);
 
         file->skip_bom(cname);
@@ -261,6 +270,8 @@ SPS* CResourceManager::_CreatePS(LPCSTR _name)
 
         FS.r_close(file);
 
+        if (FAILED(_hr) && SkipProbeShader(shName, ".ps", "compile"))
+            return _ps;
         ASSERT_FMT(!FAILED(_hr), "Can't compile shader [%s] file [%s]", name, cname);
 
         return _ps;
@@ -383,17 +394,23 @@ void CResourceManager::DBG_VerifyGeoms()
 
 SGeometry* CResourceManager::CreateGeom(const D3DVERTEXELEMENT9* decl, ID3DVertexBuffer* vb, ID3DIndexBuffer* ib)
 {
-    R_ASSERT(decl && vb);
+    // No-legacy has no D3D11 buffers; geometry keeps the declaration and stride.
+    R_ASSERT(decl && (vb || HW.noLegacy));
 
     SDeclaration* dcl = _CreateDecl(decl);
     const u32 vb_stride = FVF::ComputeVertexSize(decl, 0);
 
     // ***** first pass - search already loaded shader
-    for (const auto& v_geom : v_geoms)
+    // Without buffers (no-legacy only; vb is never null otherwise) there is
+    // nothing to tell geometries apart, so each request stays distinct.
+    if (vb || ib)
     {
-        SGeometry& G = *v_geom;
-        if ((G.dcl == dcl) && (G.vb == vb) && (G.ib == ib) && (G.vb_stride == vb_stride))
-            return v_geom;
+        for (const auto& v_geom : v_geoms)
+        {
+            SGeometry& G = *v_geom;
+            if ((G.dcl == dcl) && (G.vb == vb) && (G.ib == ib) && (G.vb_stride == vb_stride))
+                return v_geom;
+        }
     }
 
     SGeometry* Geom = xr_new<SGeometry>();

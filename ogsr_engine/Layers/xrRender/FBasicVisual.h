@@ -28,6 +28,10 @@ struct IRender_Mesh
 
     u32 dwPrimitives;
 
+    // -r5_no_legacy only: bytes of a visual's own buffers (not level
+    // containers), for which no native source is established yet.
+    std::shared_ptr<const std::vector<u8>> cpuVertices, cpuIndices;
+
     IRender_Mesh()
     {
         p_rm_Vertices = nullptr;

@@ -35,6 +35,7 @@ public:
     static constexpr auto INVALID_CONTEXT_ID = static_cast<u32>(-1);
 
     ID3D11Device* pDevice = nullptr; // render device
+    bool noLegacy = false; // -r5_no_legacy: no D3D11 object exists
 
     IDXGIFactory1* m_pFactory = nullptr;
     IDXGIAdapter1* m_pAdapter = nullptr;

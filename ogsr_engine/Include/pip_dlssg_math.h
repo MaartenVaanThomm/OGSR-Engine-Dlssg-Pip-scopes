@@ -1706,4 +1706,26 @@ inline bool PipBoundMayBeVisible(const PipOmniFaceBound& b, const PipFrustumPlan
     }
     return true;
 }
+
+// True when the command line holds this switch as a whole word.
+inline bool PipHasCommandToken(const char* line, const char* token)
+{
+    if (!line || !token || !*token)
+        return false;
+    const auto blank = [](char c) { return c == '\0' || c == ' ' || c == '\t'; };
+    for (const char* start = line; *start;)
+    {
+        const char* a = start;
+        const char* b = token;
+        while (*b && *a == *b)
+            ++a, ++b;
+        if (!*b && blank(*a))
+            return true;
+        while (!blank(*start))
+            ++start;
+        while (*start == ' ' || *start == '\t')
+            ++start;
+    }
+    return false;
+}
 } // namespace pipdlssg

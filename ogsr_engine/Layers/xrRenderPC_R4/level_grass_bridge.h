@@ -332,7 +332,7 @@ inline bool harvest(
             // hs/ds wrappers may be non-null empty: only a live ->sh rejects.
             const SHS* hs = pass->hs._get();
             const SDS* ds = pass->ds._get();
-            if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
+            if ((hs != nullptr && hs->present) || (ds != nullptr && ds->present))
             {
                 rejectRow("hull_domain", pip, objectId);
                 return false;

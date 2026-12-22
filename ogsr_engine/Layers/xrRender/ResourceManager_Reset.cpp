@@ -3,10 +3,16 @@
 
 #include "ResourceManager.h"
 #include "../../xr_3da/Render.h"
+#include "../../Include/r5_audit.h"
 
 
 void CResourceManager::reset_begin()
 {
+    if (HW.noLegacy) // would recreate D3D11 state objects and buffers
+    {
+        r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "device_reset");
+        return;
+    }
     // destroy everything, renderer may use
     RImplementation.reset_begin();
 
@@ -31,6 +37,11 @@ bool cmp_rt(const CRT* A, const CRT* B) { return A->_order < B->_order; }
 
 void CResourceManager::reset_end()
 {
+    if (HW.noLegacy) // would recreate D3D11 state objects and buffers
+    {
+        r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "device_reset");
+        return;
+    }
     // create RDStreams
     RImplementation.Vertex.reset_end();
     RImplementation.Index.reset_end();

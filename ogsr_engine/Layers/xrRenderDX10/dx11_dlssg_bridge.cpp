@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/r5_audit.h"
 #include "../../xrGame/ImmersionReplay.h"
 
 #include "dx11_dlssg_bridge.h"
@@ -950,7 +951,10 @@ bool CDx11DlssGBridge::CreateSwapChain(
     m_swapChainFlags = scDesc.Flags;
 
     IDXGISwapChain1* pSwapChain1 = nullptr;
-    HRESULT hr = pFactory2->CreateSwapChainForHwnd(m_pPresentQueue12, hWnd, &scDesc, &fsDesc, nullptr, &pSwapChain1);
+    HRESULT hr = [&] {
+        r5_audit::SwapchainScope swapchainCall;
+        return pFactory2->CreateSwapChainForHwnd(m_pPresentQueue12, hWnd, &scDesc, &fsDesc, nullptr, &pSwapChain1);
+    }();
     if (FAILED(hr) || !pSwapChain1)
     {
         Msg("!![DLSS-G Bridge] CreateSwapChainForHwnd(D3D12 PRESENT queue) failed (hr=0x%08X).", static_cast<unsigned int>(hr));
@@ -1817,7 +1821,10 @@ HRESULT CDx11DlssGBridge::ResizeBuffers(UINT width, UINT height, DXGI_SWAP_CHAIN
     ReleaseSharedSceneBuffers();
     ReleaseSwapChainBuffersAndProxy();
 
-    const HRESULT hr = m_pSwapChain3->ResizeBuffers(0, safeWidth, safeHeight, DXGI_FORMAT_UNKNOWN, m_swapChainFlags);
+    const HRESULT hr = [&] {
+        r5_audit::SwapchainScope swapchainCall;
+        return m_pSwapChain3->ResizeBuffers(0, safeWidth, safeHeight, DXGI_FORMAT_UNKNOWN, m_swapChainFlags);
+    }();
     if (FAILED(hr))
     {
         Msg("!![DLSS-G Bridge] ResizeBuffers(%ux%u) failed (hr=0x%08X).", safeWidth, safeHeight, static_cast<unsigned int>(hr));
@@ -1900,6 +1907,7 @@ HRESULT CDx11DlssGBridge::PresentTextureLocked(
         return hr;
 
     ID3D12CommandList* const ppCmdLists[] = {m_pPresentCmdList12};
+    r5_audit::SubmitScope submit("dlssg_present");
     m_pPresentQueue12->ExecuteCommandLists(1, ppCmdLists);
 
     // ReShade already ran mid-frame: keep its on_present pass from processing this frame again.
@@ -1911,7 +1919,10 @@ HRESULT CDx11DlssGBridge::PresentTextureLocked(
         restoreEffects = true;
     }
 
-    hr = m_pSwapChain3->Present(syncInterval, presentFlags);
+    {
+        r5_audit::PresentScope presenting;
+        hr = m_pSwapChain3->Present(syncInterval, presentFlags);
+    }
 
     if (restoreEffects && m_pActiveReShadeRuntime)
     {
@@ -2057,6 +2068,7 @@ HRESULT CDx11DlssGBridge::Present(UINT syncInterval, UINT presentFlags)
         if (created)
         {
             ID3D12CommandList* const initLists[] = {m_pWorkCmdList12};
+            r5_audit::SubmitScope submit("dlssg_init");
             m_pWorkQueue12->ExecuteCommandLists(1, initLists);
         }
         ++m_workFenceValue;
@@ -2199,6 +2211,7 @@ HRESULT CDx11DlssGBridge::Present(UINT syncInterval, UINT presentFlags)
 
     m_pWorkCmdList12->Close();
     ID3D12CommandList* const evalLists[] = {m_pWorkCmdList12};
+    r5_audit::SubmitScope submit("dlssg_eval");
     m_pWorkQueue12->ExecuteCommandLists(1, evalLists);
 
     ++m_workFenceValue;

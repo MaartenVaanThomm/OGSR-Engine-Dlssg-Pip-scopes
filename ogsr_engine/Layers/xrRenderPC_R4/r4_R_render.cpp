@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../../Include/r5_audit.h"
+#include "../../xrGame/ImmersionReplay.h"
 #include "r4_draw_capture.h"
 #include "level_view_bridge.h"
 #include "level_live_bridge.h"
@@ -245,7 +247,11 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
             v_orig.hom_frame = v_copy.hom_frame;
             v_orig.hom_tested = v_copy.hom_tested;
             if (!bVisible)
+            {
+                if (visdigest::mode())
+                    dsgraph.vis_reject("hom", sector_id, renderable);
                 continue; // exit loop on frustums
+            }
 
             if (!renderable->renderable.visual->ignore_optimization)
             {
@@ -258,11 +264,19 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
                     auto* sector = dsgraph.sector_portals_structure.Sectors[sector_id];
 
                     if (dsgraph.PortalTraverser.marker() != sector->r_marker)
+                    {
+                        if (visdigest::mode())
+                            dsgraph.vis_reject("unreached_far", sector_id, renderable);
                         continue; // inactive (untouched) sector
+                    }
                 }
 
                 if (!InFieldOfViewR(pos, ps_r__opt_dist, true))
+                {
+                    if (visdigest::mode())
+                        dsgraph.vis_reject("out_of_view", sector_id, renderable);
                     continue;
+                }
             }
 
             //for (auto& view : sector->r_frustums)
@@ -271,7 +285,10 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
                 //    continue;
 
                 // Rendering
+                if (visdigest::mode())
+                    dsgraph.vis_at(sector_id, renderable);
                 renderable->renderable_Render(dsgraph.context_id, renderable);
+                dsgraph.vis_walk = {};
 
                 //break; // exit loop on frustums
             }
@@ -289,6 +306,19 @@ void CRender::main_pass_dynamic(R_dsgraph_structure& dsgraph, bool fill_lights)
 
 void CRender::Render()
 {
+    const r5_audit::ViewScope auditView(m_bRenderingPipScope ? r5_audit::View::Pip : r5_audit::View::Main);
+    struct VisFlush // every exit of a rendered view writes its -r5_vis_digest lines
+    {
+        CRender& renderer;
+        ~VisFlush()
+        {
+            if (!visdigest::mode())
+                return;
+            renderer.r_main.sync();
+            visdigest::flush(renderer.get_imm_context().vis, ImmersionReplay::PlayFrameIndex(), Device.dwFrame,
+                renderer.IsRenderingPipScope() ? "pip" : "main", [](const char* line) { Msg("%s", line); });
+        }
+    } visFlush{*this};
     const bool liveStatic = r5::liveStaticMode();
     // N6 M1 opaque control (diagnostic only): exact-flag R4 path that issues
     // the real priority-0 opaque work and returns before light_waiter.wait().

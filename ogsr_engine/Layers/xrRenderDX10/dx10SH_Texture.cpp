@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../../Include/r5_audit.h"
+#include "../../Include/texture_meta.h"
 
 
 #include "../xrRender/ResourceManager.h"
@@ -358,12 +360,122 @@ void CTexture::Preload(const char* Name)
     m_detail_scale = DEV->m_textures_description.GetScale(Name);
 }
 
+namespace texture_meta
+{
+void readSequence(const char* path, Sequence& out)
+{
+    out = {};
+    string256 buffer;
+    IReader* file = FS.r_open(path);
+    R_ASSERT(file);
+    file->r_string(buffer, sizeof(buffer));
+    if (0 == _stricmp(buffer, "cycled"))
+    {
+        out.cycled = true;
+        file->r_string(buffer, sizeof(buffer));
+    }
+    const u32 fps = atoi(buffer);
+    R_ASSERT(fps, path);
+    out.msPerFrame = 1000 / fps;
+    while (!file->eof())
+    {
+        file->r_string(buffer, sizeof(buffer));
+        _Trim(buffer);
+        if (buffer[0])
+            out.frames.emplace_back(buffer);
+    }
+    FS.r_close(file);
+}
+
+bool decodeMovieFrame(const char* path, std::uint32_t timeMs, MovieFrame& out)
+{
+    out = {};
+    CTheoraSurface movie;
+    if (!movie.Load(path))
+        return false;
+    // Not looped: past the end Update reports false instead of reading on.
+    movie.Play(FALSE, 0);
+    if (!movie.Update(timeMs))
+        return false;
+    out.width = movie.Width(false);
+    out.height = movie.Height(false);
+    out.frameWidth = movie.Width(true);
+    out.frameHeight = movie.Height(true);
+    // The staging apply_theora uses for the native UI snapshot.
+    return level_ui_images::stageMovieFrame(out.width, out.height, out.frameWidth, out.frameHeight,
+        [&movie](u32* dst, u32 pad, int& pos) { movie.DecompressFrame(dst, pad, pos); }, out.vuya);
+}
+} // namespace texture_meta
+
 void CTexture::Load() { Load(cName.c_str()); }
 
 void CTexture::Load(const char* Name)
 {
     if (flags.bLoaded)
         return;
+
+    if (HW.noLegacy)
+    {
+        // N8 M2 2C: names, dimensions and playback state, no resource or view.
+        const bool special = 0 == _stricmp(Name, "$null") || nullptr != strstr(Name, "$user$");
+        string_path fn;
+        const bool movie = !special && FS.exist(fn, fsgame::game_textures, Name, ".ogm");
+        if (!special && !movie && FS.exist(fn, fsgame::game_textures, Name, ".avi"))
+        {
+            // No AVI asset is established, so it stays unsupported.
+            r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "texture_load");
+            return;
+        }
+
+        flags.bLoaded = true;
+        loadedName = Name;
+        flags.memUsage = 0;
+        if (special)
+            return;
+
+        Preload(Name);
+
+        if (movie)
+        {
+            pTheora = xr_new<CTheoraSurface>();
+            m_play_time = 0xFFFFFFFF;
+            if (!pTheora->Load(fn))
+            {
+                xr_delete(pTheora);
+                FATAL("Can't open video stream");
+            }
+            flags.memUsage = pTheora->Width(true) * pTheora->Height(true) * 4;
+            pTheora->Play(TRUE, Device.dwTimeContinual);
+            desc_Width = pTheora->Width(false);
+            desc_Height = pTheora->Height(false);
+        }
+        else
+        {
+            const auto apply = [this](LPCSTR file) {
+                texture_meta::Info info;
+                if (texture_meta::read(file, info) && info.width)
+                {
+                    desc_Width = info.width;
+                    desc_Height = info.height;
+                }
+            };
+            if (FS.exist(fn, fsgame::game_textures, Name, ".seq"))
+            {
+                // Dimensions of the last listed frame, as the D3D11 path reports.
+                texture_meta::Sequence sequence;
+                texture_meta::readSequence(fn, sequence);
+                flags.seqCycles = sequence.cycled;
+                seqMSPF = sequence.msPerFrame;
+                for (const auto& frame : sequence.frames)
+                    apply(frame.c_str());
+            }
+            else
+                apply(Name);
+        }
+
+        PostLoad();
+        return;
+    }
 
     flags.bLoaded = true;
 
@@ -595,6 +707,13 @@ void CTexture::UnloadImpl()
     // if (flags.bLoaded) Msg("* Unloaded: %s",cName.c_str());
 
     flags.bLoaded = false;
+
+    // Nothing else holds the size without a device; a reload must recompute it.
+    if (HW.noLegacy)
+    {
+        desc_Width = 0;
+        desc_Height = 0;
+    }
 
     if (!seqDATA.empty())
     {

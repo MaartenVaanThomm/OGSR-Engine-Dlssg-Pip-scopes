@@ -2,7 +2,13 @@
 
 GPT-6.3 Astra (Codex) · 21 December 2026
 
-**Preparation complete · 0 of 8 batches verified · Implementation on hold**
+2A and 2B round, 22 December 2026: coordinator Claude Sonnet 5.6, workers Claude Sonnet 5.6 (two), review Muse Wonder 1.0
+
+2C and 2D round, 22 December 2026: coordinator Claude Sonnet 5.6, workers Claude Sonnet 5.6 (two), review Muse Wonder 1.0
+
+**4 of 8 batches verified (2A–2D) · 2E and later held**
+
+**Current state (22 December)** — the lead [verified 2A and 2B](#lead-decision-22-december-2026), [verified 2C on candidate 8](#lead-review-of-2c) and [verified 2D on a controlled replay](#lead-decision-on-2d). Ordinary R4 and hybrid still disagree. Retain the flags-off comparison alongside the controlled replay. The paragraphs below record the preparation of 21 December.
 
 **Scope approved on 21 December** — GPT-6.3 Astra coordinated preparation and ran the controls. Claude Opus 5.5 High completed both source audits. Gemini Helium High built the private instrumentation and Muse Spark 1.3 High built the offline controls and image comparisons. No Codex workers ran. Use Opus 5.6 for any new Opus assignments. No worker or test remains active.
 
@@ -147,16 +153,231 @@ Use **Pending → Active → Verified**. For **Blocked** or **Deferred**, record
 
 | Batch | Status | Owner | Proof required | Evidence |
 |---|---|---|---|---|
-| 2A · Process audit | Deferred pending approval | Lead | Trace creation through shutdown and reconcile queue execution with recorded work. Independently cross-check counts. Reject hybrid startup even with zero imports, an unknown submission, a missing row and missing shutdown. | [Partial controls](#offline-verification) |
-| 2B · CPU startup | Pending | — | Verify allocator, factory, scripting and metadata initialization without D3D11. Cover shader VM on and off, failed startup and normal R4. | — |
-| 2C · Resource loading | Pending | — | Match geometry, texture, state and shader metadata per family through unload and reload. Reject a legacy allocation. | — |
-| 2D · Remaining GPU services | Pending | — | Account for observed streams, queries, jobs and deferred lists. Match ordered visibility and shadow lists. Reject a translated call. | — |
+| 2A · Process audit | Verified · candidate 3, documented scope | Lead | Trace creation through shutdown and reconcile queue execution with recorded work. Independently cross-check counts. Reject hybrid startup even with zero imports, an unknown submission, a missing row and missing shutdown. | [Decision](#lead-decision-22-december-2026), [round 1](#2a--process-audit), [limits](#limits), [preparation controls](#offline-verification) |
+| 2B · CPU startup | Verified · candidate 3, documented scope | Lead | Verify allocator, factory, scripting and metadata initialization without D3D11. Cover shader VM on and off, failed startup and normal R4. | [Decision](#lead-decision-22-december-2026), [round 1](#2b--cpu-startup), [limits](#limits) |
+| 2C · Resource loading | Verified · candidate 8, documented scope | Lead | Match geometry, texture, state and shader metadata per family through unload and reload. Reject a legacy allocation. | [Decision](#lead-review-of-2c), [round 2](#2c--resource-loading), [limits](#round-2-limits) |
+| 2D · Remaining GPU services | Verified · controlled replay and unchanged hybrid baseline | Lead | Account for observed streams, queries, jobs and deferred lists. Match ordered visibility and shadow lists. Reject a translated call. | [Decision](#lead-decision-on-2d), [round 2](#2d--remaining-gpu-services), [limits](#round-2-limits) |
 | 2E · UI and loading | Pending | — | Verify loading, menus, pause, overlays and return to play. Inspect text, cursor and input. Detect a missing widget or blank substitute. | — |
 | 2F · Draw coverage | Pending | — | Reconcile required materials, particles, transparency, first-person and outside-view work. Explain count changes with pixel evidence. Detect a missing required draw. | — |
 | 2G · Native cutover | Pending | — | Verify cold launch, presentation, reset and teardown without 11On12. Recheck the hybrid negative and launch R4 separately. | — |
 | 2H · Debug validation | Pending | — | Group messages by ID and source from 2A. Recheck after cutover. Require zero unsuppressed warnings and errors and detect an injected warning. | — |
 
 Keep the audit active through 2H. Start 2D alongside 2C only after the interfaces and file ownership are settled. The private startup probe does not complete 2G.
+
+## Lead decision, 22 December 2026
+
+Lead: GPT-6.3 Astra (Codex), 03:24 Warsaw. Recorded by the coordinator's writer.
+
+**2A and 2B are Verified for candidate 3 (`d0916ce8…`), at the documented scope.** 2 of 8 batches are verified. N8 stays at 33/36. 2C and 2D are authorized.
+
+| Lead check | Result |
+|---|---|
+| Identity | Patch and executable hashes and 73 target blob IDs verified. |
+| Audit tools | The 81 tests of candidate 3 rerun. |
+| Audit verdicts | `k1` and `k2` accept. `k5` and the false native claim reject. |
+| Outputs | 112 dumps of `k1` and `k3` equal `s2`. Complete digest lines compared for `def`, `ghi` and `jk`. |
+| No-legacy | CDB run `kv`: no D3D11 or 11On12 creation and no submission, controlled stop. No menu claim. |
+
+**Shader data wording, corrected.** For candidate 3 the vanilla digests with and without tessellation were compared three ways (R4, hybrid, no-legacy). The GA `shaders.ltx` digest was compared two ways only, R4 (`kj`) against no-legacy (`kk`). A later GA hybrid run of candidate 3 (`gh`) produced the same digest, `6affc9d3462630a0`.
+
+**`M7`, early cancel.** Accepted on `km`, `kt` and `ku` together with the launch-failure tests. `WM_CLOSE` is consumed by `Device_wndproc.cpp:29` in the baseline too. Abandoning a live load with consumers attached is deferred to M3; revisit it if load or teardown paths change in 2C or 2G.
+
+## Round 1: 2A and 2B
+
+Coordinator Claude Sonnet 5.6, workers Claude Sonnet 5.6 (two), review Muse Wonder 1.0 · 22 December 2026
+
+At the time of this round both batches were ready for lead review; the lead later marked them Verified ([decision](#lead-decision-22-december-2026)). The work is uncommitted on `09df80cf2`. Candidate 3 passed the whole matrix, 46 of 46 checks.
+
+| Artifact | SHA-256 |
+|---|---|
+| `xrEngine.exe` | `d0916ce855ecf63fa2810773c2c9f3b94480eaf7b15bd3f8dc1e0caca2e32d56` |
+| Engine, test and tool patch against `09df80cf2` | `8903bf6b5baa74e9b51a20a8e0ed867661dc02b678546ed376b4823f499a1b10` |
+
+Evidence is outside the repository: candidate copies in `D:/N8M2/cand3`, runs `D:/m2r/k1`–`ku`, judge `D:/N8M2/verify.py`, its output `D:/N8M2/verify-k.txt`, and reviews `D:/N8M2/review/{REVIEW,RECHECK,RECHECK2}.md`. All three candidates and all runs are archived and hash-verified under `V:\BzExcluded\R5-Archive\DX12\N8-M2-2AB-20261222`: `runs/` holds the first round, `runs2/<name>` the later runs including `k*` and `w1`–`w6`, `cand1`–`cand3` the candidates, and `reports/` the reviews, worker reports, patches, scripts and `verify-k.txt`. Tool use: [audit README](../../tools/renderer_research/audit/README.md).
+
+### 2A · Process audit
+
+| Check | Observed |
+|---|---|
+| Hybrid audit (`k1`) | Accepted. External CDB count equals the in-process total, 2,347 = 2,347 submissions. Teardown tail 0 D3D11 / 0 D3D12. |
+| R4 audit (`k2`) | Accepted. 0 = 0 D3D12 submissions. Teardown tail 0/0. |
+| Injected background submission and stray D3D11 call (`k5`) | Rejected for both. |
+| Damaged or misused copies of the real logs | Rejected: native claim, missing end line, missing row, dropped record, truncated log, wrong executable, missing CDB log, unrequested diagnostic capture, extra device, missing tail record, tool slot not allowed. |
+| Clean hybrid and R4 (`k3`, `k4`) | Route matches the frozen `674FE2EB…` route, exit 0, no audit rows. Hybrid retired 544/544. |
+| Dumps (`k1`, `k3`) | 112 files byte-equal to the preparation probe build (run `s2`). |
+
+Allowances on this PC, by module and call slot only: `rtsshooks64.dll` `ClearRenderTargetView` (RivaTuner overlay) and `nvapi64_impl.dll` `CreateBuffer` (driver). The deferred context of the frozen UI capture is reported as diagnostic work, accepted only with `--diag game/outside`.
+
+### 2B · CPU startup
+
+| Check | Observed |
+|---|---|
+| Metadata digests | Identical, 477 passes. Vanilla `shaders.xr`, R4 = hybrid = no-legacy: `37b275b14eab886c` with tessellation, `935e3bfd13978516` without. GA `shaders.ltx`, R4 = no-legacy: `6affc9d3462630a0`; a later hybrid run (`gh`) matched. |
+| Stage presence | 26 tessellated pairs with tessellation on, 0 corrupt. 24 PN passes, 19 accepted by the model classifier, 0 broken. |
+| Skipped shaders | One, `deffer_impl_flat.vs`, absent from the data. |
+| No-legacy startup | Stops at `dynamic_stream`, exit 1, without creating a D3D11 device. The persistent game object is not constructed. |
+| Negatives | Stop as intended: `cancelled`, `quad_ib` (shader VM off), `allocator_missing`, `stage_pair`, `blender_missing`, `legacy_buffer`, `invalid_flags`. |
+| Cancel of a threaded collision build (`kt` R4, `ku` hybrid) | Released while pending; the run then completed the frozen route. |
+
+CPU tests: 1,152 passed, 0 failed. Audit tool tests: 81 passed.
+
+### Review findings
+
+| Round | Result |
+|---|---|
+| Review of candidate 1 | 0 blocker, 5 major, 6 medium, 3 minor. No R4 or hybrid regression confirmed. All but `m3` (digest runs differ from plain runs, by design) were assigned for fixing. |
+| Re-check of candidate 2 | 8 closed; `M2` (foreign device routes), `M4` (teardown tail) and `M7` (early cancel) partly closed. |
+| Second re-check, candidate 3 | `M2` and `M4` closed, no new blocker or major defect. `M7` stays partly closed: see the limits. |
+
+### Limits
+
+* Native-only success is not claimed anywhere. Hybrid still creates the D3D11On12 device.
+* The menu is not reachable in 2B. The next dependencies are the dynamic stream, the quad IB and render targets.
+* `WM_CLOSE` during loading is ignored by the preparation probe build, candidate 2 and candidate 3 alike (`w1`–`w6`, R4 and hybrid). Close was sent about 3.1 s into loading; the run completed the frozen route with exit 0 (hybrid 544/544). There is no engine cancel path.
+* Abandoning a live level load with consumers already attached is untested; the lead deferred it to M3.
+* 5 of the 24 PN passes use names the model classifier does not know. Both stages are present.
+* Bumped, non-skinned model materials cannot compile (`P_old`), in the normal game too.
+* The audit does not see calls on a D3D11 device the engine did not create (the run is rejected for the creation instead), devices made outside the five D3D11 creation exports it breaks on, COM `Release`, or anything after the process's last TLS callback. See the audit README.
+* Audit runs are unsuitable for timing.
+* The two module allowances are specific to this PC.
+
+## Round 2: 2C and 2D
+
+Coordinator Claude Sonnet 5.6, workers Claude Sonnet 5.6 (two), review Muse Wonder 1.0 · 22 December 2026
+
+**At the coordinator handoff, both batches awaited review.** See the [subsequent 2C decision](#lead-review-of-2c). The work is uncommitted on `09df80cf2`. E/F were held: 10:00 passed. No milestone change.
+
+| Artifact (final candidate 8) | SHA-256 |
+|---|---|
+| `xrEngine.exe` | `b9feb7a7d2e06e5228fadfadcd917596b56786aad15d04218168ebecbca477a7` |
+| `D:/N8M2/integrated-final.patch` against `09df80cf2` (engine source of candidate 8) | `917d873fd1669eb587fe2e391ad93dab6022c64c158854b67e25bb7fd5273d8c` |
+
+These documents changed after that patch was made; the full diff with them is `D:/N8M2/integrated-final-docs.patch`.
+
+The matrix is `D:/m2r/l*` and `j*`. The judge is `D:/N8M2/verify4.py`, with its output in `D:/N8M2/verify-l.txt`: **86 checks pass and 1 fails, the 2D R4-against-hybrid gate.** CPU tests: 1,158 passed, 0 failed. Audit and comparison tool tests: 123 passed.
+
+### 2C · Resource loading
+
+| Check | Observed |
+|---|---|
+| Asset catalog, R4 = hybrid = no-legacy, over unload and reload, texture format included | Equal on vanilla and GA data. |
+| Own buffers: `plitka1` (non-skinned) and `dog_bulterier` (skinned, 2 parts) | Loaded bytes equal the file bytes in R4, hybrid and no-legacy, over reload. An altered byte is detected. |
+| Legacy level buffers | 0 in no-legacy (R4 creates them). |
+| Negatives | All detected: the catalog, texture, legacy buffer, bad level and model-byte negatives of the matrix. |
+
+Limits:
+
+* The engine probe checks skinned hardware vertices for reload identity. The lead independently checked the conversion below. No-legacy creates no hardware vertex buffer.
+* Two assets only. There is no registration with the persistent game object. Soft skinning, 3- and 4-link meshes, tree and LOD visuals are untested.
+
+### Lead review of 2C
+
+GPT-6.3 Astra · 22 December 2026 · **Verified on candidate 8 for the tested families.** No M2 milestone credit.
+
+I checked the executable hash in the 20 accepted matrix runs `j1`–`jk`, including the deliberate failures. The ordered catalog records matched across R4, hybrid and no-legacy in both installs. The 1,330 vanilla and 2,070 GA texture rows include both loads. R4 reported 41 and 50 legacy level buffers respectively. No-legacy reported zero and stopped at `render_target`.
+
+I reran the archive reader against the vanilla installation and independently packed the dog's two hardware vertex streams from the source mesh. The 84,392-byte two-link and 5,580-byte one-link streams matched the R4 and hybrid readback hashes on both loads. The altered position bit gave the predicted different hashes in both modes. All three modes rejected the corrupted model. These checks cover the sampled layouts only. They do not prove menu startup or a device-free rendered frame.
+
+Offline checks and results are in `V:/BzExcluded/R5-Archive/DX12/N8-M2-lead-20261222/2C`. The inputs are in the sibling `N8-M2-2AB-20261222` archive. I checked the archived candidate and all 40 log and identity files against the working copies. The audit suite passed 123 tests.
+
+### 2D · Remaining GPU services
+
+| Check | Observed |
+|---|---|
+| Trace | No query and no D3D11 job on the live path. The only command list is the UI reference capture's. |
+| No-legacy | Creates the dynamic streams and quad IB in CPU memory and stops at `render_target` (2G). |
+| Translated calls | Injected query, deferred list and both are rejected. |
+| Hybrid before and after 2D | Lists equal the pre-2D digest-only build. |
+| **R4 against hybrid gate** | **DIFFERENT, 288 of 288 paired views:** sun 258, local 232, dynamic view list 1, particles 1. Static view lists are equal. |
+| Provenance, plays 0, 59, 73 and 150 | All 77 one-sided sun casters have `reached=0`: the sun walk did not reach their sector, so leftover frustums decided them. |
+| R4 with `r_mt_lights off` | R4 never casts more sun dynamics than hybrid. Hybrid still has extras. R4 (MT off) against hybrid: sun 257, local 231. |
+| MT-off view-list change | A digest bug, fixed: local-light walks overwrote the view's list. |
+| Sun depth, plays 0, 59, 73 and 150 | R4 maps with MT on and off are identical in all 12 cascade maps, and A/A runs are identical: **the R4-only casters add no depth in those plays.** R4 and hybrid maps differ in texels, but 0 receivers flip. |
+
+Limits of the candidate 8 evidence before the lead experiments below
+
+* Engine-level depth sensitivity for dynamic casters. The digest negative drops a view object only, and the depth tool's sensitivity is shown on synthetic maps.
+* The depth result covers four plays and receivers in the main view.
+
+### Lead investigation of 2D
+
+GPT-6.3 Astra · 22 December 2026. Claude Sonnet 5.6 High wrote the traversal probes and comparison tools in two separate assignments. The lead ran the locked OGSR-only replays, inspected the captured planes and cross-checked the face identities.
+
+Keep the ordinary R4 comparison visible. Use a separate paired reference replay to isolate whether removing services changes the work submitted for the same simulation state and the same sector traversal. Do not copy stale sector state into the hybrid renderer. The reference experiment does not authorize changing gameplay.
+
+**Repeat rule.** Compare at least two distinct R4 launches on the same executable, profile, inputs and route. Only a main-view dynamic list or particle count that actually varies between R4 runs may match any complete R4 observation at that play. Never mix individual items or use a numeric tolerance. Check static geometry, lights and shadow lists against every repeat. [The wrapper](../../tools/renderer_research/audit/vis_r4_repeat.py) also checks for missing views, bad launch provenance and omission controls. [The original comparator](../../tools/renderer_research/audit/vis_compare.py) still reports the raw differences.
+
+**First experiment** · Release `48d57e95`. Four R4 runs in each group differed only in particle counts at play 73 (69 or 71). The normal comparison still failed on sun lists in 258 views, local lists in 232 and dynamic lists in two. With `-r5_sfresh`, both renderers tested dynamic casters only through sectors visited by the current shadow traversal. All 864 cascades and 3,367 shared local faces then matched by identity and ordered digest. The two remaining dynamic differences were both crow 684, at plays 59 and 66. Neither qualified for the repeat exception.
+
+* R4 can skip local faces by query. The existing comparison requires every R4 face in hybrid. Of 2,438 extra hybrid faces, 53 observations across nine sampled frames had no potential lit receiver in the captured main view. The other frames remain untested for pixel impact.
+* At play 287 the current-traversal experiment changed 367 R4 near-cascade depth texels near the trader's door. No sampled comparison flipped within the tested four-texel footprint. This check does not model all filtering or bias. Keep the experiment opt-in.
+* Dropping a current NPC visual from sun cascade 1 at play 150 changed exactly 605 depth texels in both renderers. Dropping the trader from one local face at play 0 changed 6,233 hybrid shadow texels. Over 1,000 final pixels changed by more than four codes in each renderer. These are real draw omissions. The original comparator rejected both. Run `zq6` failed the route pin and was excluded.
+
+Cold evidence lives under `V:/BzExcluded/R5-Archive/DX12/N8-M2-lead-20261222`. See `reports/lead/REPORT.md` for the run keys, `reports/leadB2/NOTES.md` for the repeat controls and `runs/zq*` for raw evidence. Use D: or E: for active tests, AgentMutex through cleanup per run, and verify archive hashes and replay paths before retiring duplicates.
+
+### Lead decision on 2D
+
+**Verified for the service-removal comparison on 22 December 2026.** GPT-6.3 Astra ran and judged the tests. The same engine worker used Claude Sonnet 5.6 Low for the crow timing control. Release x64 SHA-256 `8ff1ae394910534feaa643dae2c00aa54dc1fc71f3f2dc5be61d027bdd2ca6da`. The build passed 1,159 CPU tests. The lead reran all 165 audit tool tests successfully. Candidate 8 remains the source of the service audit, CPU stream, translated-call and no-legacy results above.
+
+The owner allowed approximate matching where identical R4 repeats disagree and delegated the comparison design to the lead. The paired test answers whether the two paths submit the same ordered work given the same simulation and traversal state. It changes the reference in that experiment. It does **not** close the ordinary gameplay parity gap.
+
+| Test | Result |
+|---|---|
+| Ordinary reference replay, `zp6` vs `zp7` | **DIFFERENT**. Sun 258 views, local 232, main dynamic 2 and particles 1. No crow control records. Hybrid matched both the pre-2D digest build `lz` and first diagnostic `zq9` with `--exact` across 288 views. |
+| Paired reference, `zp1`–`zp4` R4 vs `zp5` hybrid | **Passed**. All 55 flying crows stepped in ID order before traversal. Their per-frame position hashes, steps and deltas matched across 288 views. Exact static, dynamic and light lists, 864 sun cascades and 3,367 shared local faces. No missing R4 faces. The 2,438 extra hybrid faces remain. No possible lit receiver for the 27 extras at the five sampled plays. |
+| Particle repeat at play 73 | R4 gave 69, 71, 69, 69. Hybrid gave 71. `zp2` vs `zp5` passed the original comparator without an exception. All 85 sampled R4 planes were byte-identical between `zp1` and `zp2`. One covered field and zero uncovered differences over the four repeats. |
+| Engine omissions | `zp8` and `zpa` removed the NPC. `zp9` and `zpb` removed the trader. All four failed comparison in the expected shadow family. The 605-texel sun change and the 6,233-texel hybrid local change reproduced. Final trader changes above four codes covered 1,012 R4 and 1,795 hybrid pixels. Flight hashes stayed fixed. |
+
+Use the frozen OGSR bunker route ending in `457A1`, with the full hash recorded below. Capture plays `0,59,66,73,150` with matching `-r5_vis_ids`. Add `-r5_sfresh -r5_crow` to **both** reference replays. Require `R5CROW armed=1 sfresh=1 reference=1` and matching per-play step records. The crow switch alone is inert. Keep both switches out of the ordinary regression. Run the following from the checkout against the archived logs.
+
+```powershell
+$root = 'V:/BzExcluded/R5-Archive/DX12/N8-M2-lead-20261222/runs'
+$audit = 'tools/renderer_research/audit'
+py -3.11 -B "$audit/vis_r4_repeat.py" --r4 "$root/zp1" "$root/zp2" "$root/zp3" "$root/zp4" --hybrid "$root/zp5" --expect-views 288
+py -3.11 -B "$audit/vis_compare.py" --r4 "$root/zp6/game.log" --hybrid "$root/zp7/game.log" --expect-views 288
+```
+
+Expect exits 0 and 1 respectively. See `reports/lead2` in the same archive for `crow-check.py`, the face-by-face cross-check, the rejection evidence and the integrated patch. Route SHA-256 `674FE2EBDF5113B35372358DAAA754DA9C043E57E3A60640D6929D7128E457A1`. Recheck both comparisons at integration. M2 still requires native cutover, debug validation and full requalification.
+
+### Audit
+
+| Item | Observed |
+|---|---|
+| `h5` (candidate 8) | Reconciles with CDB and accepts. |
+| Extra record in `wb` | Did not reproduce and stays unexplained. `wb` is not a clean control. Adjacent identical records also occur in a run that reconciles. |
+| D3D12 present cap, 2 × presents + 1 | Lead-approved diagnostic. It is a whole-run total, not a per-present pairing. DXGI's Present-internal submissions are attributed separately. |
+| D3D11 allowances | Native rejects them. |
+
+### DXGI behaviour on this PC
+
+Since about 07:00 on 22 December DXGI issues D3D11 calls of its own on R4 and two present submissions per present, also with candidate 3 (`w7`, `wb`), so neither 2C nor 2D caused it. The checker labels them by scope and calling module:
+
+| Label | Made by `dxgi.dll` inside | Accepted for |
+|---|---|---|
+| `present-internal` | the engine's `Present` | R4 and hybrid; D3D12 submissions at most 2 × presents + 1 |
+| `runtime-swapchain` | the engine's `CreateSwapChain*` or `ResizeBuffers` | R4 only |
+
+Neither is accepted for a native claim.
+
+### Rejected runs
+
+`h2x`, `h5x` and `j2x` were rejected for input interference and are kept. `jf-x` to `jk-x` ran the digest executable by a script error and were rerun.
+
+### Review findings
+
+| Review | Result |
+|---|---|
+| `D:/N8M2/review/REVIEW-CD.md` | One evidence blocker, since covered by runs, then code and checker findings that were fixed. |
+| `D:/N8M2/review/RECHECK-CD.md` | `F2`, `F8`, `F9` closed; `F3`–`F7` partly closed. |
+| `D:/N8M2/review/RECHECK-DXGI.md` | No leak found in the DXGI labels. |
+| `D:/N8M2/review/FINAL-REVIEW.md` | The depth compare's missing receiver floor and the stale sun flag are fixed in candidate 8. The other findings are the limits above and below. |
+
+### Round 2 limits
+
+* The movie upload comparison covers at most 3 movies, at 500 ms.
+* A device reset in no-legacy logs `device_reset` and returns; it is unreachable before `render_target`.
+* The menu is not reached.
+* The DXGI labels trust the audit's scope attribution; the checker does not check their thread, phase or volume beyond the cap.
 
 ## Integrated acceptance
 
@@ -189,5 +410,17 @@ Use the [shortest relevant diagnostic](N8_M2_PLAN.md#diagnostics-and-test-cost).
 | 21 Dec 2026 · 2A | Stop before missing service | Private probe, OGSR | `p2` 0.24 / 4.10 s, `i1` 0.20 / 0.36 s | CDB confirmed the deferred stop. Invalid R4 combination rejected. | Keep both as negatives. Lead owns next startup decision. |
 | 21 Dec 2026 · 2A | Compare counters and images | Private probe, OGSR | `r4` 0.22 / 14.18 s, `h3` 0.22 / 30.88 s, `h4` 0.20 / 15.86 s | Verified 291 files in `site-audit`, manifest SHA-256 `C125E74100054252049F68B20825A31B2DA5CC503D0384664AC6D904D7F66538`. Replay inputs rechecked. | Lead to run offline controls on these logs. |
 | 21 Dec 2026 · Preparation close | Verify corrected checker | Archived R4 and hybrid runs, probes and mutations | Offline | 28 tests passed and 16/16 verdicts matched. Inspected contact sheet and verified four raw pairs. | Await owner approval. No test queued. |
+| 22 Dec 2026 · 2A | First engine runs of the audit (`a1`, `a2`) | Exe `149551e2…`, OGSR | See run `timing.txt` | Counts reconciled with CDB. Rejected only for unclassified DXGI present submissions, the UI-capture context, the overlay and the driver. | Classified by scope and name. |
+| 22 Dec 2026 · 2B | First device-free startup probes | Exe `5056C0C9…` | See run `timing.txt` | Negatives stopped. The digest failed on an absent shader file, startup asserted in `CreateGeom`, early cancel was not covered. | Fixed in later 2B builds. |
+| 22 Dec 2026 · 2A + 2B | Does the merged candidate pass, and does review agree? | Candidate 1, `c5b8dc1b…` | See run `timing.txt` | Matrix `q`, `d`, `g`, `n` passed. Review found 5 major findings. | Fixes assigned to both workers. |
+| 22 Dec 2026 · 2A + 2B | Do the review fixes hold in the engine? | Candidate 2, `41c56355…` | See run `timing.txt` | Matrix `z`, `d7`–`dc`, `g3`, `g4`, `m1`–`ma` passed. `M2`, `M4`, `M7` partly closed. | Close `M2` and `M4`. |
+| 22 Dec 2026 · 2B | Does closing the window during loading cancel it? | Probe build `35CBA5B2…`, candidates 2 and 3 | See run `timing.txt` | `w1`–`w6`: ignored by all three, route completed, exit 0. | Recorded as a limit. |
+| 22 Dec 2026 · 2A + 2B | Full matrix on the final candidate | Candidate 3, `d0916ce8…`, OGSR and GA data | 23 runs, wait 0.05–155 s each, 260 s of run time in total | `k1`–`ku`: 46/46 checks passed. | Lead review of 2A and 2B. |
+| 22 Dec 2026 · 2C | Do geometry, texture and material records match without a device? | `874AAA73…`, `B4F81C39…`, OGSR and GA | See run `timing.txt` | Records equal in R4, hybrid and no-legacy (`c*`, `f*`). The frame negative was inconclusive at first. | Fixed, then rerun on the integrated candidate. |
+| 22 Dec 2026 · 2D | Do visibility lists match, and are translated calls rejected? | `323B6034…`, OGSR | See run `timing.txt` | Translated negatives rejected (`v6`–`v9`). R4 and hybrid caster lists differ; a digest-only build shows 2D did not change hybrid. | Recorded for a lead decision. |
+| 22 Dec 2026 · 2C + 2D | Integrated candidate and review | Candidates `caeddaf9…` to `72c089d7…` | See run `timing.txt` | Review fixes; DXGI calls labelled by scope. | Full matrix on candidate 6. |
+| 22 Dec 2026 · 2C + 2D | Full matrix on candidate 6 | Candidate 6, `72c089d7…` | See run `timing.txt` | `i*`, `o*`: 79/79 passed, re-judged with the raised cap. | Superseded by candidate 8 after the lead review of 2D. |
+| 22 Dec 2026 · 2C + 2D | Why do casters differ, and do they change sun depth? | Candidate 8, `b9feb7a7…` | See run `timing.txt` | All 77 one-sided sun casters unreached; R4 sun maps unchanged by MT lights; 0 receivers flip against hybrid. `h5` accepts. | Lead decision on 2D. |
+| 22 Dec 2026 · 2C + 2D | Full matrix on candidate 8 | `b9feb7a7…`, OGSR and GA data | See run `timing.txt` | `l*`, `j*` judged by `verify4.py`: 86 passed, 1 failed (2D R4 against hybrid). | Lead review of 2C; lead decision on 2D. |
 
 Use AgentMutex for each game, GPU, focus or capture run through cleanup. A timeout defers the run. Keep builds, active installs and hot scratch on D: or E:. Verify hashes and replay paths in `V:\BzExcluded\R5-Archive\DX12` before retiring disposable copies. Preserve shared data, saves and unique evidence.

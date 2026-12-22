@@ -49,7 +49,8 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
         VERIFY(NULL == p_rm_Vertices);
 
         p_rm_Vertices = RImplementation.getVB(ID);
-        p_rm_Vertices->AddRef();
+        if (p_rm_Vertices) // null under no-legacy
+            p_rm_Vertices->AddRef();
 
         // indices
         ID = data->r_u32();
@@ -61,7 +62,8 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 
         VERIFY(NULL == p_rm_Indices);
         p_rm_Indices = RImplementation.getIB(ID);
-        p_rm_Indices->AddRef();
+        if (p_rm_Indices) // null under no-legacy
+            p_rm_Indices->AddRef();
 
         loaded_v = true;
         lv_normal.valid = true;
@@ -85,7 +87,8 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 
             VERIFY(NULL == m_fast->p_rm_Vertices);
             m_fast->p_rm_Vertices = RImplementation.getVB(ID, true);
-            m_fast->p_rm_Vertices->AddRef();
+            if (m_fast->p_rm_Vertices) // null under no-legacy
+                m_fast->p_rm_Vertices->AddRef();
             D3DVERTEXELEMENT9* fmt = RImplementation.getVB_Format(ID, true);
 
             // indices
@@ -99,7 +102,8 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 
             VERIFY(NULL == m_fast->p_rm_Indices);
             m_fast->p_rm_Indices = RImplementation.getIB(ID, true);
-            m_fast->p_rm_Indices->AddRef();
+            if (m_fast->p_rm_Indices) // null under no-legacy
+                m_fast->p_rm_Indices->AddRef();
 
             // geom
             m_fast->rm_geom.create(fmt, m_fast->p_rm_Vertices, m_fast->p_rm_Indices);
@@ -126,9 +130,17 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
                 const u32 vStride = FVF::ComputeVertexSize(fvf);
 
                 VERIFY(NULL == p_rm_Vertices);
-                R_CHK(dx10BufferUtils::CreateVertexBuffer(&p_rm_Vertices, data->pointer(), vCount * vStride));
-                DXUT_SetDebugName(p_rm_Vertices, "Fvisual VB");
-                HW.stats_manager.increment_stats_vb(p_rm_Vertices);
+                if (HW.noLegacy)
+                {
+                    const auto* bytes = static_cast<const u8*>(data->pointer());
+                    cpuVertices = std::make_shared<const std::vector<u8>>(bytes, bytes + size_t(vCount) * vStride);
+                }
+                else
+                {
+                    R_CHK(dx10BufferUtils::CreateVertexBuffer(&p_rm_Vertices, data->pointer(), vCount * vStride));
+                    DXUT_SetDebugName(p_rm_Vertices, "Fvisual VB");
+                    HW.stats_manager.increment_stats_vb(p_rm_Vertices);
+                }
             }
         }
 
@@ -145,9 +157,17 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
             dwPrimitives = iCount / 3;
 
             VERIFY(NULL == p_rm_Indices);
-            R_CHK(dx10BufferUtils::CreateIndexBuffer(&p_rm_Indices, data->pointer(), iCount * 2));
-            DXUT_SetDebugName(p_rm_Indices, "Fvisual IB");
-            HW.stats_manager.increment_stats_ib(p_rm_Indices);
+            if (HW.noLegacy)
+            {
+                const auto* bytes = static_cast<const u8*>(data->pointer());
+                cpuIndices = std::make_shared<const std::vector<u8>>(bytes, bytes + size_t(iCount) * 2);
+            }
+            else
+            {
+                R_CHK(dx10BufferUtils::CreateIndexBuffer(&p_rm_Indices, data->pointer(), iCount * 2));
+                DXUT_SetDebugName(p_rm_Indices, "Fvisual IB");
+                HW.stats_manager.increment_stats_ib(p_rm_Indices);
+            }
         }
     }
 
@@ -197,6 +217,8 @@ void Fvisual::Copy(dxRender_Visual* pSrc)
     PCOPY(p_rm_Vertices);
     if (p_rm_Vertices)
         p_rm_Vertices->AddRef();
+    PCOPY(cpuVertices);
+    PCOPY(cpuIndices);
     PCOPY(vBase);
     PCOPY(vCount);
 

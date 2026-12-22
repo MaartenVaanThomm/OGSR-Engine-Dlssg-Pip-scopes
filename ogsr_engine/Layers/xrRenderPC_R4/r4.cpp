@@ -10,6 +10,7 @@
 #include "r4_twin.h"
 #include "r4_casters.h"
 #include "../../Include/r4_stationary.h"
+#include "../../Include/r5_audit.h"
 #include "r5_timeline.h"
 #include <shellapi.h>
 #include "../xrRender/fbasicvisual.h"
@@ -102,16 +103,10 @@ public:
 };
 
 
-//////////////////////////////////////////////////////////////////////////
-// Just two static storage
-void CRender::create()
+// Shader compile options and custom constant setups. CPU only: no-legacy
+// startup calls this without creating any render target.
+void CRender::createOptions()
 {
-    particles_pool.init();
-    light_pool.init();
-    r_sun.sun_cascade_pool.init();
-
-    Device.seqFrame.Add(this, REG_PRIORITY_HIGH + 10000);
-
     m_SMAPSize = 0; //этому параметру присваивается нужное значение непосредственно перед компиляцией нужного шейдера, т.к. в каждом шейдере теперь используется разный размер smap
 
     // options (smap-pool-size)
@@ -143,6 +138,25 @@ void CRender::create()
 
         Msg("Export custom shader done!!!");
     }
+}
+
+//////////////////////////////////////////////////////////////////////////
+// Just two static storage
+void CRender::create()
+{
+    if (HW.noLegacy) // render targets are batch 2G: stop before any is created
+    {
+        r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "render_target");
+        return;
+    }
+
+    particles_pool.init();
+    light_pool.init();
+    r_sun.sun_cascade_pool.init();
+
+    Device.seqFrame.Add(this, REG_PRIORITY_HIGH + 10000);
+
+    createOptions();
 
     Target = xr_new<CRenderTarget>(); // Main target
 
@@ -538,7 +552,8 @@ u32 CRender::GetCacheStatPolys()
 template <typename T>
 static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 const buffer_size, LPCSTR const file_name, T*& result, bool const disasm, const char* dbg_name)
 {
-    result->sh = ShaderTypeTraits<T>::CreateHWShader(buffer, buffer_size);
+    result->sh = HW.noLegacy ? nullptr : ShaderTypeTraits<T>::CreateHWShader(buffer, buffer_size);
+    result->present = HW.noLegacy || result->sh;
 
     if (result->sh)
     {
@@ -567,6 +582,7 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
 
 static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 const buffer_size, LPCSTR const file_name, void*& result, bool const disasm)
 {
+    r5_audit::count(r5_audit::Id::Shader);
     string128 dbg_name{}, dbg_ext{};
     _splitpath(file_name, nullptr, nullptr, dbg_name, dbg_ext);
     strcat_s(dbg_name, dbg_ext);
@@ -575,13 +591,15 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
     if (pTarget[0] == 'p')
     {
         SPS* sps_result = (SPS*)result;
-        _result = HW.pDevice->CreatePixelShader(buffer, buffer_size, nullptr, &sps_result->sh);
+        // No-legacy keeps a null handle; reflection below needs only bytecode.
+        _result = HW.noLegacy ? S_OK : HW.pDevice->CreatePixelShader(buffer, buffer_size, nullptr, &sps_result->sh);
         if (FAILED(_result))
         {
             Msg("! PS: [%s]", file_name);
             Msg("! CreatePixelShader hr == 0x%08x", _result);
             return E_FAIL;
         }
+        sps_result->present = true;
 
         if (sps_result->sh)
         {
@@ -628,7 +646,7 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
     {
         SVS* svs_result = (SVS*)result;
 
-        _result = HW.pDevice->CreateVertexShader(buffer, buffer_size, nullptr, &svs_result->sh);
+        _result = HW.noLegacy ? S_OK : HW.pDevice->CreateVertexShader(buffer, buffer_size, nullptr, &svs_result->sh);
 
         if (FAILED(_result))
         {
@@ -636,6 +654,7 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
             Msg("! CreatePixelShader hr == 0x%08x", _result);
             return E_FAIL;
         }
+        svs_result->present = true;
 
         if (svs_result->sh)
         {
@@ -1206,7 +1225,10 @@ void CRender::End()
     const bool snapshotsOk = r4snapshot::complete();
     r4snapshot::reset();
     r4draw::endFrameComplete(castersOk && snapshotsOk);
-    TracyD3D11Collect(HW.profiler_ctx);
+    {
+        r5_audit::ToolScope tool("tracy");
+        TracyD3D11Collect(HW.profiler_ctx);
+    }
 
     Target->reset_target_dimensions();
 }

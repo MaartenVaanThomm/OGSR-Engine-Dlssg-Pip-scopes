@@ -20,6 +20,7 @@
 #include <dxgi1_6.h>
 #include <d3d12.h>
 #include "r5_device.h"
+#include "../../Include/r5_audit.h"
 #include "../xrRenderPC_R4/level_ui_tap.h"
 #include "../xrRenderPC_R4/level_ui_bridge.h"
 #include "r5_level_draw.h"
@@ -222,7 +223,10 @@ void CHW::CreateSwapChain2(HWND hw)
 
     IDXGISwapChain1* swapchain{};
     IUnknown* presenter = usingR5() ? static_cast<IUnknown*>(r5::queue()) : static_cast<IUnknown*>(pDevice);
-    R_CHK(pFactory2->CreateSwapChainForHwnd(presenter, hw, &desc, &fullscreen_desc, nullptr, &swapchain));
+    {
+        r5_audit::SwapchainScope swapchainCall;
+        R_CHK(pFactory2->CreateSwapChainForHwnd(presenter, hw, &desc, &fullscreen_desc, nullptr, &swapchain));
+    }
 
     _RELEASE(pFactory2);
 
@@ -266,7 +270,36 @@ void CHW::CreateDevice(HWND m_hWnd)
         D3D_FEATURE_LEVEL_11_0,
     };
 
-    if (usingR5())
+    const bool noLegacyWanted = r5_audit::noLegacyRequested();
+    if (noLegacyWanted)
+    {
+        const bool strictOk = usingR5() && usingNative() && r5::liveStaticMode() &&
+            levelLiveNoImportRequested() && r5_audit::noLegacyFlagsValid(true);
+        if (!strictOk)
+        {
+            r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "invalid_flags");
+            DestroyD3D();
+            return;
+        }
+        const HRESULT probeHr = r5::createNativeCoreProbe(m_pAdapter, createDeviceFlags);
+        if (FAILED(probeHr))
+        {
+            Msg("* R5 no-legacy probe: native core init failed hr=0x%08x", static_cast<unsigned>(probeHr));
+            r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "core_init");
+            DestroyD3D();
+            return;
+        }
+        Msg("* R5 no-legacy probe: native core created and rolled back before attachLegacy (d3d11=0)");
+
+        // CPU startup needs only caps and display size. Swapchain, D3D11
+        // contexts, Tracy and ImGui belong to later batches and are not made.
+        noLegacy = true;
+        FeatureLevel = D3D_FEATURE_LEVEL_11_0;
+        m_ChainDesc.BufferDesc.Width = psCurrentVidMode[0];
+        m_ChainDesc.BufferDesc.Height = psCurrentVidMode[1];
+        return;
+    }
+    else if (usingR5())
     {
         nativePresents = 0;
         if (usingNative())
@@ -277,6 +310,8 @@ void CHW::CreateDevice(HWND m_hWnd)
             usingNative() && r5::liveStaticMode() && levelLiveNoImportRequested());
     }
     else
+    {
+    r5_audit::count(r5_audit::Id::Device11);
     R_CHK(D3D11CreateDevice(
         m_pAdapter
         , D3D_DRIVER_TYPE_UNKNOWN // Если мы выбираем конкретный адаптер, то мы обязаны использовать D3D_DRIVER_TYPE_UNKNOWN.
@@ -288,13 +323,17 @@ void CHW::CreateDevice(HWND m_hWnd)
         , &pDevice
         , &FeatureLevel
         , &pContext));
+    r5_audit::installD3D11(pDevice, pContext);
+    }
 
     R_ASSERT(FeatureLevel >= D3D_FEATURE_LEVEL_11_0); //На всякий случай
 
     for (int id = 0; id < R__NUM_PARALLEL_CONTEXTS; ++id)
     {
+        r5_audit::count(r5_audit::Id::Deferred);
         const HRESULT R = pDevice->CreateDeferredContext(0, &d3d_contexts_pool[id]);
         R_ASSERT(SUCCEEDED(R));
+        r5_audit::registerContext(d3d_contexts_pool[id], id + 1);
     }
 
     CreateSwapChain2(m_hWnd);
@@ -337,7 +376,10 @@ void CHW::CreateDevice(HWND m_hWnd)
     _SHOW_REF("* CREATE: DeviceREF:", pDevice);
 
      // Register immediate context in profiler
-    profiler_ctx = TracyD3D11Context(pDevice, pContext);
+    {
+        r5_audit::ToolScope tool("tracy");
+        profiler_ctx = TracyD3D11Context(pDevice, pContext);
+    }
 
     SetFullscreenState(psDeviceFlags.test(rsFullscreen));
 
@@ -401,15 +443,26 @@ void CHW::CreateDevice(HWND m_hWnd)
     SetupStyle(style_idx);
 
     ImGui_ImplWin32_Init(m_hWnd);
+    r5_audit::ToolScope tool("imgui");
     ImGui_ImplDX11_Init(pDevice, pContext);
 }
 
 void CHW::DestroyDevice()
 {
+    if (noLegacy)
+    {
+        DestroyD3D();
+        return;
+    }
+
     r5::resetYard11();
     extern unsigned r5TaaPasses, r5OtherPasses;
     Msg("R5AA taa=%u other=%u", r5TaaPasses, r5OtherPasses);
-    ImGui_ImplDX11_Shutdown();
+    r5_audit::frameEnd(r5_audit::Phase::Shutdown);
+    {
+        r5_audit::ToolScope tool("imgui");
+        ImGui_ImplDX11_Shutdown();
+    }
 
     //	Destroy state managers
     RSManager.ClearStateArray();
@@ -514,8 +567,19 @@ void CHW::DestroyDevice()
 
     _RELEASE(pDevice);
 
-    TracyD3D11Destroy(profiler_ctx);
+    {
+        r5_audit::ToolScope tool("tracy");
+        TracyD3D11Destroy(profiler_ctx);
+    }
     if (usingR5()) r5::destroy();
+
+    if (r5_audit::enabled() && !r5_audit::stopped())
+    {
+        // "native" only when no legacy device was ever created; the checker verifies it.
+        const bool legacy = r5_audit::read(r5_audit::Id::On12) || r5_audit::read(r5_audit::Id::Device11);
+        const char* mode = !usingR5() ? "r4" : (usingNative() && !legacy) ? "native" : "hybrid";
+        r5_audit::emitCompleted([](const char* line) { Msg("%s", line); }, mode);
+    }
 
     DestroyD3D();
 
@@ -529,7 +593,11 @@ void CHW::DestroyDevice()
 //////////////////////////////////////////////////////////////////////
 void CHW::ResetDevice(HWND m_hWnd)
 {
-    ImGui_ImplDX11_InvalidateDeviceObjects();
+    r5_audit::PhaseScope resizing(r5_audit::Phase::Resize);
+    {
+        r5_audit::ToolScope tool("imgui");
+        ImGui_ImplDX11_InvalidateDeviceObjects();
+    }
 
     DXGI_SWAP_CHAIN_DESC& cd = m_ChainDesc;
 
@@ -544,6 +612,7 @@ void CHW::ResetDevice(HWND m_hWnd)
 
     Device.ShowMainWindow();
 
+    r5_audit::ToolScope tool("imgui");
     ImGui_ImplDX11_CreateDeviceObjects();
 }
 
@@ -874,10 +943,33 @@ HRESULT CHW::AcquireBackBufferSurface(ID3D11Texture2D** ppSurface)
     return m_pSwapChain->GetBuffer(0, IID_PPV_ARGS(ppSurface));
 }
 
+namespace
+{
+r5_audit::Phase auditPhase()
+{
+    if (!g_loading_events.empty() || load_screen_renderer.IsActive())
+        return r5_audit::Phase::Loading;
+    if (IsMainMenuActive())
+        return r5_audit::Phase::Menu;
+    if (Device.Paused())
+        return r5_audit::Phase::Pause;
+    return g_pGameLevel ? r5_audit::Phase::Game : r5_audit::Phase::Menu;
+}
+} // namespace
+
 void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
 {
     if (!m_pSwapChain)
         return;
+
+    struct AuditFrame
+    {
+        ~AuditFrame()
+        {
+            if (r5_audit::enabled())
+                r5_audit::frameEnd(auditPhase());
+        }
+    } auditFrame;
 
     if (m_dlssgBridge.IsActive())
     {
@@ -936,7 +1028,10 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
         level_ui_bridge::finishPresent();
         return;
     }
-    R_CHK(m_pSwapChain->Present(syncInterval, flags));
+    {
+        r5_audit::PresentScope presenting;
+        R_CHK(m_pSwapChain->Present(syncInterval, flags));
+    }
     level_ui_bridge::bypassPresent();
 }
 
@@ -944,6 +1039,8 @@ void CHW::ResizeSwapChainBuffers(u32 width, u32 height)
 {
     if (!m_pSwapChain)
         return;
+
+    r5_audit::PhaseScope resizing(r5_audit::Phase::Resize);
 
     if (m_dlssgBridge.IsActive())
     {
@@ -961,12 +1058,15 @@ void CHW::ResizeSwapChainBuffers(u32 width, u32 height)
         Msg("R5RESIZE %u %u", width, height);
     }
     // Keep the swap chain's selected SDR format across resize.
-    R_CHK(m_pSwapChain->ResizeBuffers(
-        m_ChainDesc.BufferCount,
-        width,
-        height,
-        m_ChainDesc.BufferDesc.Format,
-        DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH | DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT));
+    {
+        r5_audit::SwapchainScope swapchainCall;
+        R_CHK(m_pSwapChain->ResizeBuffers(
+            m_ChainDesc.BufferCount,
+            width,
+            height,
+            m_ChainDesc.BufferDesc.Format,
+            DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH | DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT));
+    }
 
     m_ChainDesc.BufferDesc.Width = width;
     m_ChainDesc.BufferDesc.Height = height;

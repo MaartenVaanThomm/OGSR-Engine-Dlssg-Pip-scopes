@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/r5_audit.h"
 #include "../xrGame/ImmersionReplay.h"
 
 #include "x_ray.h"
@@ -101,6 +102,7 @@ void CRenderDevice::End()
     {
         ImGui::Render();
 
+        r5_audit::ToolScope tool("imgui");
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
     }
 
@@ -246,6 +248,7 @@ void CRenderDevice::on_idle()
 
         if (is_editor_active)
         {
+            r5_audit::ToolScope tool("imgui");
             ImGui_ImplDX11_NewFrame(); // должно быть перед FrameMove
             ImGui_ImplWin32_NewFrame();
             ImGui::NewFrame();
@@ -618,6 +621,7 @@ void CLoadScreenRenderer::start(bool b_user_input)
 {
     Device.seqRender.Add(this);
     b_registered = true;
+    r5_audit::setPhase(r5_audit::Phase::Loading);
     b_need_user_input = b_user_input;
 }
 

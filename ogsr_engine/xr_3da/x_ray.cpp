@@ -7,6 +7,10 @@
 //-----------------------------------------------------------------------------
 #include "stdafx.h"
 #include "../Include/renderer_selection.h"
+#include "../Include/r5_audit.h"
+#include "../Include/cpu_startup.h"
+#include "../Include/shader_stage.h"
+#include "../xrCDB/xrCDB.h"
 #include <cstdlib>
 #include <shellapi.h>
 #include "../Include/immersion_replay_script.h"
@@ -204,8 +208,66 @@ void execUserScript()
     }
 }
 
+namespace m2c
+{
+void probeLevelAssets(); // xrRender_R4: r4_loader.cpp
+}
+
+static bool g_cpuStartupFailed = false;
+
+static void destroyStoppedStartup()
+{
+    HideSplash();
+    destroyInput();
+    destroySettings();
+    destroyConsole();
+    destroySound();
+    destroyEngine();
+}
+
+// -r5_no_legacy after device-free metadata: object factory, game script VM and
+// CPU geometry services, then stop at the next later-batch dependency.
+static void runNoLegacyFactory()
+{
+    if (r5_audit::stopped())
+        return;
+    const auto log = [](const char* line) { Msg("%s", line); };
+    if (shader_stage::hasToken(Core.Params, "-m2b_cancel"))
+    {
+        // Early cancel: a level abandoned before CObjectSpace::Load leaves an
+        // unstarted collision model. Without the guard this destructor spins.
+        {
+            CDB::MODEL unstarted;
+        }
+        Msg("M2B cancel unstarted_collision_model=released");
+        r5_audit::emitStop(log, "cancelled");
+        return;
+    }
+    LALib.OnCreate();
+    cpu_startup::startGameScriptVM();
+    // The persistent game object is not built: in boot order it follows render
+    // target creation.
+    Msg("M2B factory=script_only persistent=not_constructed");
+    LALib.OnDestroy();
+    if (r5_audit::stopped())
+        return;
+    cpu_startup::createCpuGeometry();
+    if (r5_audit::stopped())
+        return;
+    // The stop comes from the guard inside the operation itself.
+    cpu_startup::attemptRenderTargets();
+    if (!r5_audit::stopped())
+    {
+        Msg("! M2B error: the no-legacy guard did not stop");
+        r5_audit::emitStop(log, "guard_missing");
+    }
+}
+
 void Startup()
 {
+    // CPU startup owns the luabind allocator, before any script VM exists.
+    if (!shader_stage::hasToken(Core.Params, "-m2b_neg_alloc"))
+        cpu_startup::installLuabindAllocator();
     InitSound1();
     execUserScript();
     InitSound2();
@@ -226,7 +288,30 @@ void Startup()
     // Initialize APP
     use_reshade = init_reshade();
 
+    if (!cpu_startup::luabindAllocatorInstalled())
+    {
+        Msg("! M2B error: luabind allocator not registered");
+        g_cpuStartupFailed = true;
+        if (r5_audit::noLegacyRequested())
+            r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "allocator_missing");
+        destroyStoppedStartup();
+        return;
+    }
+
     Device.Create();
+    // N8 M2 2C: opt-in (-m2c_catalog) level asset metadata probe; a no-op without the flag.
+    if (Device.b_is_Ready && !r5_audit::stopped())
+        m2c::probeLevelAssets();
+    if (r5_audit::noLegacyRequested() && Device.b_is_Ready)
+    {
+        runNoLegacyFactory();
+        Device.DestroyCpuOnly();
+    }
+    if (r5_audit::stopped())
+    {
+        destroyStoppedStartup();
+        return;
+    }
     LALib.OnCreate();
     pApp = xr_new<CApplication>();
     g_pGamePersistent = (IGame_Persistent*)NEW_INSTANCE(CLSID_GAME_PERSISTANT);
@@ -440,6 +525,21 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
                 CloseHandle(hCheckPresenceMutex);
             std::quick_exit(EXIT_FAILURE);
         }
+        r5_audit::installD3D12(); // -r5_audit only: hook queues before any exists
+        if (r5_audit::noLegacyRequested())
+        {
+            const bool selectionOk = sel.native && !sel.r4 && !sel.r5 && !sel.yard &&
+                !sel.timeline && !sel.invalid && !sel.missing_value && !rs::is_conflict(sel);
+            if (!r5_audit::noLegacyFlagsValid(selectionOk))
+            {
+                r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "invalid_flags");
+                HideSplash();
+                Core._destroy();
+                if (hCheckPresenceMutex != INVALID_HANDLE_VALUE)
+                    CloseHandle(hCheckPresenceMutex);
+                std::quick_exit(EXIT_FAILURE);
+            }
+        }
     }
 
     InitSettings();
@@ -462,6 +562,7 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
         Engine.External.Initialize();
         Console->Execute("stat_memory");
         Startup();
+        r5_audit::emitLate([](const char* line) { Msg("%s", line); });
         Core._destroy();
 
         if (!strstr(lpCmdLine, "-multi_instances")) // Delete application presence mutex
@@ -469,18 +570,18 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
     }
     // here damn_keys_filter class instanse will be destroyed
 
-    return 0;
+    return r5_audit::stopped() || g_cpuStartupFailed ? EXIT_FAILURE : 0;
 }
 
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lpCmdLine, int nCmdShow)
 {
     gModulesLoaded = true;
 
-    WinMain_impl(hInstance, hPrevInstance, lpCmdLine, nCmdShow);
+    const int exitCode = WinMain_impl(hInstance, hPrevInstance, lpCmdLine, nCmdShow);
 
     ExitFromWinMain = true;
 
-    return 0;
+    return exitCode;
 }
 
 CApplication::CApplication() : loadingScreen(nullptr)

@@ -47,6 +47,12 @@ private:
 
 class dxRender_Visual;
 struct light_ctx;
+namespace m2c
+{
+struct Result;
+struct Negatives;
+void probeLevelAssets(); // -m2c_catalog, m2c_catalog.h
+} // namespace m2c
 
 // definition
 class CRender : public IRender_interface, public pureFrame
@@ -180,6 +186,11 @@ private:
     void Load3DFluid();
 
 public:
+    // N8 M2 2C probe: load and unload the level assets level_Load reads.
+    bool m2cLoadAssets(m2c::Result& out, const m2c::Negatives& negative);
+    void m2cUnloadAssets();
+    bool m2cModels(bool corrupt, xr_vector<std::string>& lines, u32& errors); // -m2c_models, m2c_models.h
+
     static bool InFieldOfViewR(Fvector pos, float max_dist, bool check_direction);
 
 //-- draw rts to imgui
@@ -267,6 +278,7 @@ public:
 
     // Loading / Unloading
     virtual void create();
+    void createOptions(); // device-free half of create()
     virtual void destroy();
     virtual void reset_begin();
     virtual void reset_end();

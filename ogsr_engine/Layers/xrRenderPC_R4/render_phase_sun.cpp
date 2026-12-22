@@ -6,6 +6,7 @@
 #include "r4_twin.h"
 #include "r4_density.h"
 #include "r4_casters.h"
+#include "r4_attachment_dump.h"
 #include "r4_R_sun_support.h"
 #include "../../Include/pip_dlssg_math.h" // PipSunUseTightFrustum (r_3dss_pip_opt_sun_frustum)
 
@@ -296,6 +297,8 @@ void render_sun::calculate()
         {
             dsgraph.phase = CRender::PHASE_SMAP;
             dsgraph.r_pmask(true, false);
+            if (visdigest::mode())
+                std::snprintf(dsgraph.vis_shadow.label, sizeof(dsgraph.vis_shadow.label), "sun%u", cascade_ind);
 
             IRender_Sector::sector_id_t id = RImplementation.get_largest_sector();
 
@@ -340,6 +343,9 @@ namespace { bool r4attach_sun_rendered[R__NUM_SUN_CASCADES] = {}; }
 
 void render_sun::render()
 {
+    // Never carry an earlier frame's "rendered" into this one.
+    std::fill(std::begin(r4attach_sun_rendered), std::end(r4attach_sun_rendered), false);
+
     if (!o.active)
         return;
 
@@ -473,6 +479,11 @@ void render_sun::accumulate_cascade(u32 cascade_ind)
     }
 
     dsgraph.cmd_list.submit(); // TODO: move into release (rename to submit?)
+    // -r4_attach_dump_frames: this cascade's depth and matrices, R4 only.
+    if (r4attach_sun_rendered[cascade_ind] && r4dump::selected())
+        r4dump::sunDepth(RImplementation.Target->rt_smap_sun_cascade[cascade_ind]->pZRT[dsgraph.cmd_list.context_id],
+            cascade_ind, RImplementation.IsRenderingPipScope(),
+            &m_sun_cascades[cascade_ind].cull_xform.m[0][0], &Device.mView.m[0][0]);
     if (r4attach_sun_rendered[cascade_ind] && r4attach::twinEnabled(Device.dwFrame))
         r4twin::compare(dsgraph.cmd_list.context_id);
     if (r4attach_sun_rendered[cascade_ind] && r4attach::enabled(Device.dwFrame))
@@ -481,6 +492,7 @@ void render_sun::accumulate_cascade(u32 cascade_ind)
         r4attach::dsv(RImplementation.Target->rt_smap_sun_cascade[cascade_ind]->pZRT[dsgraph.cmd_list.context_id],
             Device.dwFrame, RImplementation.IsRenderingPipScope(), roles[cascade_ind]);
     }
+    r4attach_sun_rendered[cascade_ind] = false; // consumed: an accumulate without a render dumps nothing
     RImplementation.release_context(dsgraph.context_id);
 }
 

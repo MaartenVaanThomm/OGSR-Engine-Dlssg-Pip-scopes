@@ -139,6 +139,11 @@ inline T* CResourceManager::CreateShader(const char* name)
 
         // duplicate and zero-terminate
         IReader* file = FS.r_open(cname);
+        if (!file && SkipProbeShader(shName, ShaderTypeTraits<T>::GetShaderExt(), "absent"))
+        {
+            sh->sh = NULL;
+            return sh;
+        }
         R_ASSERT(file, cname);
 
         file->skip_bom(cname);
@@ -159,6 +164,8 @@ inline T* CResourceManager::CreateShader(const char* name)
 
         FS.r_close(file);
 
+        if (FAILED(_hr) && SkipProbeShader(shName, ShaderTypeTraits<T>::GetShaderExt(), "compile"))
+            return sh;
         ASSERT_FMT(!FAILED(_hr), "Can't compile shader [%s] file [%s]", name, cname);
 
         return sh;

@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "r__occlusion.h"
 #include "QueryHelper.h"
+#include "../../Include/r5_audit.h"
 #include "../../xrGame/ImmersionReplay.h"
 
 #include <chrono>
@@ -56,6 +57,7 @@ void R_occlusion::occq_begin(u32& ID, const u32 context_id)
         return;
     }
 
+    r5_audit::count(r5_audit::Id::Occq);
     std::scoped_lock slock(lock);
 
     if (last_frame != Device.dwFrame)

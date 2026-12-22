@@ -658,6 +658,9 @@ IC void CBackend::ApplyVertexLayout()
     VERIFY(decl);
     VERIFY(m_pInputSignature);
 
+    if (HW.noLegacy) // no input assembler exists
+        return;
+
     ID3DInputLayout* pLayout{};
 
     if (auto it = decl->vs_to_layout.find(m_pInputSignature); it != decl->vs_to_layout.end())

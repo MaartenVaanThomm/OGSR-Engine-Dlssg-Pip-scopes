@@ -118,7 +118,7 @@ inline bool liveHullOrDomain(const SPass& pass)
 {
     const SHS* hs = pass.hs._get();
     const SDS* ds = pass.ds._get();
-    return (hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr);
+    return (hs != nullptr && hs->present) || (ds != nullptr && ds->present);
 }
 
 // Exact pixel stages: Vertex has only stage 0; Water has exactly 0..9. Each

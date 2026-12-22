@@ -61,6 +61,12 @@ HRESULT create(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
 HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
     ID3D11DeviceContext** immediateContext, D3D_FEATURE_LEVEL* chosenLevel);
 
+// Private M2 preparation probe: creates native core (device, direct queue,
+// fence, info queue if debug, ring, probe, draw), stops strictly before
+// attachLegacy (zero D3D11 creation), and rolls back all temporary core
+// resources using the same rollback path as createNativeHybrid().
+HRESULT createNativeCoreProbe(IDXGIAdapter* adapter, unsigned flags);
+
 // Cumulative GPU-verified native proof frames (0 until createNativeHybrid).
 // Verifies only after retirement at ring reuse and drain, so the count
 // grows at drain/resize; it survives teardown for shutdown logging.

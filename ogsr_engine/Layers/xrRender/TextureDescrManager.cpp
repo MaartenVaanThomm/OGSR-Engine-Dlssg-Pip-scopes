@@ -338,3 +338,11 @@ BOOL CTextureDescrMngr::GetDetailTexture(const shared_str& tex_name, LPCSTR& res
     }
     return FALSE;
 }
+
+void CTextureDescrMngr::ListBumped(xr_vector<shared_str>& out) const
+{
+    for (const auto& [name, desc] : m_texture_details)
+        if (desc.m_spec && desc.m_spec->m_bump_name.size())
+            out.push_back(name);
+    std::sort(out.begin(), out.end(), [](const shared_str& a, const shared_str& b) { return xr_strcmp(a, b) < 0; });
+}

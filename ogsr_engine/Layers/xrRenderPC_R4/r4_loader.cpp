@@ -16,10 +16,12 @@
 #include "../xrRender/FVisual.h"
 #include "r4_level_inventory.h"
 #include "../../Include/level_catalog.h"
+#include "../../Include/r5_audit.h"
 #include "../xrRenderDX10/r5_level_upload.h"
 #include "../xrRenderDX10/r5_level_life_log.h"
 #include "level_live_bridge.h"
 #include "level_texture_loader.h"
+#include "../../Include/shader_stage.h"
 #include "level_gloss_loader.h"
 #include "level_ui_images.h"
 
@@ -64,6 +66,8 @@ r4level::VertexLayout levelInvLayout(const D3DVERTEXELEMENT9* dcl, u32 stride, u
     }
     return l;
 }
+bool g_m2cProbing = false; // -m2c_catalog: no diagnostics or live bridge
+
 void registerLevelVisual(dxRender_Visual* V, u32 index)
 {
     r4level::VisualMeta m;
@@ -542,7 +546,7 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
     xr_vector<ID3DVertexBuffer*>& _VB = _alternative ? xVB : nVB;
     xr_vector<ID3DIndexBuffer*>& _IB = _alternative ? xIB : nIB;
 
-    const bool inventory = r4level::enabled();
+    const bool inventory = r4level::enabled() && !g_m2cProbing;
     const bool catalogActive = level_catalog::instance().active;
 
     // Vertex buffers
@@ -607,8 +611,23 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
                     std::strcpy(verHex, "-");
                 Msg("LEVELCAT buffer %c v %u %u %u %s %s %s", _alternative ? 'x' : 'n', i, vCount, vSize, layoutHex, srcHex, verHex);
             }
-            R_CHK(dx10BufferUtils::CreateVertexBuffer(&_VB[i], pData, vCount * vSize));
-            DXUT_SetDebugName(_VB[i], "fsL_VB");
+            if (HW.noLegacy)
+            {
+                // _VB[i] stays null. The negative forces one D3D11 buffer,
+                // which the buffer guard must stop.
+                if (i == 0 && !_alternative && shader_stage::hasToken(Core.Params, "-m2c_neg_vb"))
+                {
+                    r5_audit::count(r5_audit::Id::LevelVb);
+                    const HRESULT hr = dx10BufferUtils::CreateVertexBuffer(&_VB[i], pData, vCount * vSize);
+                    Msg("M2C negative vb hr=0x%08x buffer=%d", static_cast<unsigned>(hr), int(_VB[i] != nullptr));
+                }
+            }
+            else
+            {
+                r5_audit::count(r5_audit::Id::LevelVb);
+                R_CHK(dx10BufferUtils::CreateVertexBuffer(&_VB[i], pData, vCount * vSize));
+                DXUT_SetDebugName(_VB[i], "fsL_VB");
+            }
             xr_free(pData);
 
             //			fs->advance			(vCount*vSize);
@@ -660,8 +679,11 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
                     std::strcpy(verHex, "-");
                 Msg("LEVELCAT buffer %c i %u %u 2 - %s %s", _alternative ? 'x' : 'n', i, iCount, srcHex, verHex);
             }
-            R_CHK(dx10BufferUtils::CreateIndexBuffer(&_IB[i], pData, iCount * 2));
-            DXUT_SetDebugName(_IB[i], "fsL_IB");
+            if (!HW.noLegacy) // _IB[i] stays null
+            {
+                R_CHK(dx10BufferUtils::CreateIndexBuffer(&_IB[i], pData, iCount * 2));
+                DXUT_SetDebugName(_IB[i], "fsL_IB");
+            }
             xr_free(pData);
 
             //			fs().advance		(iCount*2);
@@ -685,11 +707,11 @@ void CRender::LoadVisuals(IReader* fs)
         V = Models->Instance_Create(H.type);
         V->Load(nullptr, chunk, 0);
         V->is_level_static = true;
-        if (r4level::enabled())
+        if (r4level::enabled() && !g_m2cProbing)
             registerLevelVisual(V, index);
         if (level_catalog::instance().active)
             registerCatalogVisual(V, index, H, chunk);
-        if (level_live_bridge::enabled())
+        if (level_live_bridge::enabled() && !g_m2cProbing)
         {
             level_geometry::GeometryRef liveNormal{};
             level_geometry::GeometryRef liveAlternate{};
@@ -935,3 +957,5 @@ void CRender::Load3DFluid()
 
 #endif
 }
+
+#include "../xrRender/m2c_catalog.h"

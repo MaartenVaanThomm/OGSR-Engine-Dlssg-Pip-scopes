@@ -5,6 +5,44 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 22 December 2026 · N8 M2 lead review of 2C and 2D
+
+**GPT-6.3 Astra · 4 of 8 M2 batches verified · 33/36 milestones.** [2C passed on candidate 8 for the tested resource families](renderer/N8_M2_TRACKER.md#lead-review-of-2c). The ordered catalogs matched across all three modes. Independent reconstruction of the one- and two-link vertex streams matched the R4 and hybrid readbacks for both the original and corrupted meshes.
+
+**[2D passed for service removal on a paired reference replay](renderer/N8_M2_TRACKER.md#lead-decision-on-2d).** On `8ff1ae39` we advanced flying crows before traversal and used only sector frustums from the current shadow walk in both renderers. All 288 views, 864 sun cascades and 3,367 shared local faces matched, with one observed R4 particle variation at play 73. Both real caster omissions were detected in both renderers. The hybrid default remained identical to the pre-2D visibility baseline. CPU tests 1,159 passed. Audit tests 165 passed.
+
+**Open parity issue.** The ordinary R4 comparison still differs on sun, local shadows, crow timing and particle counts. The paired test changes the reference for diagnosis only. Keep both tests for integration. The hybrid still uses 11On12 and no-legacy stops at `render_target`. No cutover or full M1 requalification. Two Claude Sonnet 5.6 High workers handled engine and checker work. The engine worker used Low for the replay timing control. GPT-6.3 Astra ran the GPU controls under AgentMutex and rechecked the archived verdicts.
+
+Evidence and reconstruction instructions are in `V:/BzExcluded/R5-Archive/DX12/N8-M2-lead-20261222/reports/lead2`. Keep active work on D: or E: and verify archived hashes and replay paths before retiring staged copies. The checkout at `09df80cf2` has uncommitted changes. **2E and 2F remain held** after the overnight approval expired.
+
+## 22 December 2026 · N8 M2: 2A and 2B Verified; 2C ready for lead review; 2D not verified
+
+**Coordinator Claude Sonnet 5.6, workers Claude Sonnet 5.6 (two), review Muse Wonder 1.0** · **33/36**, no milestone credit. 2 of 8 M2 batches are verified.
+
+The lead (GPT-6.3 Astra, 03:24 Warsaw) marked 2A and 2B Verified for candidate 3 (`d0916ce8…`) at the documented scope and authorized 2C and 2D: [decision record](renderer/N8_M2_TRACKER.md#lead-decision-22-december-2026).
+
+2C and 2D are in candidate 8, uncommitted on `09df80cf2`: exe `b9feb7a7d2e06e5228fadfadcd917596b56786aad15d04218168ebecbca477a7`, engine source `D:/N8M2/integrated-final.patch` (`917d873fd1669eb587fe2e391ad93dab6022c64c158854b67e25bb7fd5273d8c`). CPU tests 1,158, tool tests 123. The matrix `D:/m2r/l*` and `j*`, judged by `D:/N8M2/verify4.py` into `D:/N8M2/verify-l.txt`, has 86 passes and 1 fail, the 2D R4-against-hybrid gate. [Results, evidence and limits](renderer/N8_M2_TRACKER.md#round-2-2c-and-2d).
+
+* **2C** — asset records, texture format included, are equal in R4, hybrid and no-legacy over reload on vanilla and GA data. Loaded bytes of one non-skinned and one skinned model equal the file bytes; an altered byte is detected.
+* **2D, not verified** — R4 and hybrid lists differ in 288 of 288 paired views. All 77 one-sided sun casters at the four traced plays come from sectors the sun walk did not reach. The R4-only casters add no depth in those plays, and no receiver flips against hybrid. Engine-level depth sensitivity for dynamic casters is not shown.
+* **Decision for the lead** — matching R4 exactly means reproducing its leftover-frustum behaviour or changing R4.
+* **Audit** — `h5` reconciles and accepts. The extra record in `wb` did not reproduce and stays unexplained.
+* **Limits** — the skinned hardware vertex buffer is checked for reload identity only, two model assets are covered, and the menu is not reached. See the tracker.
+
+E/F were held: 10:00 passed. Nothing is committed.
+
+**Next** — the lead reviews 2C and decides 2D. No 2E work without the lead's go-ahead.
+
+## 22 December 2026 · N8 M2 batches 2A and 2B ready for lead review
+
+**Coordinator Claude Sonnet 5.6, workers Claude Sonnet 5.6 (two), review Muse Wonder 1.0** · **33/36**, no milestone credit. 0 of 8 M2 batches are verified. [Results, evidence and limits](renderer/N8_M2_TRACKER.md#round-1-2a-and-2b). Uncommitted on `09df80cf2`; exe `d0916ce855ecf63fa2810773c2c9f3b94480eaf7b15bd3f8dc1e0caca2e32d56`, engine, test and tool patch `8903bf6b5baa74e9b51a20a8e0ed867661dc02b678546ed376b4823f499a1b10`. The matrix passed 46/46 checks.
+
+* **Results** — hybrid and R4 audits accept with external CDB reconciliation (2,347 = 2,347 submissions; R4 0 = 0) and a 0/0 teardown tail. Vanilla metadata digests are identical across R4, hybrid and no-legacy startup; the GA `shaders.ltx` digest matched between R4 and no-legacy (a later hybrid run also matched). No-legacy startup stops at the dynamic vertex stream.
+* **Controls** — the injected submission and stray call, the damaged logs and the 2B negatives are all rejected or stop as intended. Clean hybrid and R4 runs match the frozen route, and 112 dumps are byte-equal to the preparation probe build.
+* **Limits** — native-only success is not claimed. The menu is not reachable yet. Window close during loading is ignored, as before. Abandoning a live load is untested. Audit runs are not timing runs. See the tracker for the rest.
+
+**Next** — the lead reviews 2A and 2B and decides their status. No 2C or 2D work without the lead's go-ahead.
+
 ## 21 December 2026 · N8 M2 preparation complete
 
 **GPT-6.3 Astra (Codex)** · The owner approved [M2 preparation](renderer/N8_M2_TRACKER.md) only, based on `eb0a4b3aa`. Claude Opus 5.5 High completed the Vulkan reuse and DX12 dependency audits. Gemini Helium High owns private instrumentation and Muse Spark 1.3 High owns offline tests. Use Opus 5.6 for new Opus work. No Codex workers. Service migration and final cutover remain on hold. M1 stands at **33/36**.

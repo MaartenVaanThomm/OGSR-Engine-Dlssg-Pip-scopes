@@ -2,6 +2,8 @@
 
 #define XRCDB_API
 
+#include "cdb_build_wait.h"
+
 class CFrustum;
 namespace Opcode
 {
@@ -41,9 +43,10 @@ class XRCDB_API MODEL : Noncopyable
     friend class COLLIDER;
     enum : u32
     {
-        S_INIT = 0,
-        S_BUILD = 1,
-        S_READY = 2
+        S_INIT = kModelIdle,
+        S_BUILD = kModelBuilding,
+        S_READY = kModelReady,
+        S_REQUESTED = kModelRequested
     };
 
 private:
@@ -59,6 +62,15 @@ private:
 public:
     MODEL() = default;
     ~MODEL();
+
+    // Launches the thread that will call build(). False: the launch threw and
+    // nothing is pending; the caller may build synchronously.
+    template <class Launch>
+    bool launch_build(Launch&& launch)
+    {
+        return launchPendingBuild(status, launch);
+    }
+    bool build_pending() const { return S_READY != status && S_INIT != status; }
 
     IC Fvector* get_verts() { return verts; }
     IC const Fvector* get_verts() const { return verts; }

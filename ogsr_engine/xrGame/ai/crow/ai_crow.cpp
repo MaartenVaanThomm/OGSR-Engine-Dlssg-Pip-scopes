@@ -15,6 +15,9 @@
 #include "xrserver_objects_alife_monsters.h"
 #include "../../ImmersionReplay.h"
 #include "../../../Include/immersion_sim_clock.h"
+#include "../../../Include/pip_dlssg_math.h"
+
+#include <algorithm>
 
 namespace
 {
@@ -52,7 +55,76 @@ u32 crow_ref_next(u32 seed, u32 calls)
     h = crow_ref_mix(h, calls);
     return static_cast<u32>(crow_ref_avalanche(h) >> 32);
 }
+
+// -r5_crow. Normally a crow flies from whichever renderable_Render reaches it
+// first, or from its scheduled update when none does, so what each renderer
+// admits changes where the crow is. Under this switch one step per device frame
+// flies every living crow instead. Claude Sonnet 5.6 (claude-sonnet-5-6).
+xr_vector<CAI_Crow*> r5_crows; // spawned crows; main thread only
+
+bool r5_crow_active()
+{
+    static const bool asked = pipdlssg::PipHasCommandToken(Core.Params, "-r5_crow") &&
+        pipdlssg::PipHasCommandToken(Core.Params, "-r5_sfresh");
+    return asked && ImmersionReplay::ReferenceActive();
+}
 } // namespace
+
+bool CAI_Crow::r5_step_owned()
+{
+    return r5_crow_active() && (st_current == eFlyIdle || st_current == eFlyUp) && g_Alive();
+}
+
+void CAI_Crow::r5_step(float dt)
+{
+    if (getDestroy() || !r5_step_owned() || o_workload_frame == Device.dwFrame)
+        return;
+    UpdateWorkload(dt);
+    // Keep the spatial database on the new position now: otherwise it moves in
+    // UpdateCL, which only runs for crows that something rendered.
+    if (spatial.node_ptr)
+        spatial_move();
+}
+
+void R5CrowStep()
+{
+    static bool announced = false;
+    if (!announced)
+    {
+        announced = true;
+        if (pipdlssg::PipHasCommandToken(Core.Params, "-r5_crow"))
+            Msg("R5CROW armed=%d sfresh=%d reference=%d", r5_crow_active() ? 1 : 0,
+                pipdlssg::PipHasCommandToken(Core.Params, "-r5_sfresh") ? 1 : 0, ImmersionReplay::ReferenceActive() ? 1 : 0);
+    }
+    const float dt = Device.fTimeDelta;
+    if (!r5_crow_active() || dt <= EPS_S)
+        return;
+
+    std::sort(r5_crows.begin(), r5_crows.end(), [](const CAI_Crow* a, const CAI_Crow* b) { return a->ID() < b->ID(); });
+    static u32 steps = 0; // every step of this launch, including those before playback
+    ++steps;
+    const int play = ImmersionReplay::PlayFrameIndex();
+    const bool all = play == 0 || play == 59 || play == 66 || play == 73 || play == 150;
+    u32 count = 0;
+    u64 hash = 1469598103934665603ull;
+    for (CAI_Crow* crow : r5_crows)
+    {
+        const u32 before = crow->o_workload_frame;
+        crow->r5_step(dt);
+        if (before == crow->o_workload_frame)
+            continue;
+        ++count;
+        const Fvector& p = crow->Position();
+        u32 bits[3];
+        std::memcpy(bits, &p, sizeof(bits));
+        for (const u32 word : {u32(crow->ID()), bits[0], bits[1], bits[2]})
+            hash = crow_ref_mix(hash, word);
+        if (play >= 0 && (all || crow->ID() == 684))
+            Msg("R5CROW crow play=%d frame=%u id=%u pos=%.4f,%.4f,%.4f", play, Device.dwFrame, u32(crow->ID()), p.x, p.y, p.z);
+    }
+    if (play >= 0)
+        Msg("R5CROW step play=%d frame=%u dt=%.5f steps=%u n=%u h=%016llx", play, Device.dwFrame, dt, steps, count, hash);
+}
 
 void CAI_Crow::crow_ref_seed(u16 id)
 {
@@ -260,11 +332,16 @@ BOOL CAI_Crow::net_Spawn(CSE_Abstract* DC)
 
     renderable.visual->ignore_optimization = true;
 
+    if (R)
+        r5_crows.push_back(this);
+
     return R;
 }
 
 void CAI_Crow::net_Destroy()
 {
+    std::erase(r5_crows, this);
+
     inherited::net_Destroy();
 
     m_Anims.m_death.m_Animations.clear();
@@ -395,7 +472,7 @@ void CAI_Crow::UpdateCL()
 }
 void CAI_Crow::renderable_Render(u32 context_id, IRenderable* root)
 {
-    if (o_workload_rframe != Device.dwFrame)
+    if (o_workload_rframe != Device.dwFrame && !r5_step_owned())
     {
         // CAI_Crow::renderable_Render вызывается только для ВИДИМЫХ В ЭТОМ КАДРЕ объектов --#SM+#--
         // из-за этого вороны, видимые в мире, но не видимые в зуме, замедляются - fDeltaTime для кадров линзы не учитывается
@@ -465,7 +542,7 @@ void CAI_Crow::shedule_Update(u32 DT)
     m_Sounds.m_idle.SetPosition(Position());
 
     // work
-    if (o_workload_rframe >= (Device.dwFrame - 2)) //--#SM+#--
+    if (r5_step_owned() || o_workload_rframe >= (Device.dwFrame - 2)) //--#SM+#--
         ;
     else
         UpdateWorkload(fDT);

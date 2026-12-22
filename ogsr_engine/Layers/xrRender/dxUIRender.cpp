@@ -4,6 +4,7 @@
 #include "dxUIShader.h"
 
 #include "level_ui_collect.h"
+#include "../../Include/r5_audit.h"
 
 dxUIRender UIRenderImpl;
 
@@ -188,6 +189,7 @@ void dxUIRender::FlushPrimitive()
 
     if (primCount > 0)
     {
+        r5_audit::count(r5_audit::Id::UiDraw);
         RCache.Render(d3dPrimType, vOffset, primCount);
 
         // N6 M4 D: submit strictly after the real issue, in issue order, with

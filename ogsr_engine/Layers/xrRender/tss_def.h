@@ -40,6 +40,12 @@ public:
     void set_SAMP(u32 a, u32 b, u32 c);
     BOOL equal(SimulatorStates& S) const;
     void clear();
+    template <class F>
+    void for_each(F f) const
+    {
+        for (const State& s : States)
+            f(s.type, s.v1, s.v2, s.v3);
+    }
     IDirect3DStateBlock9* record();
     void UpdateState(dx10State& state) const;
     void UpdateDesc(D3D_RASTERIZER_DESC& desc) const;

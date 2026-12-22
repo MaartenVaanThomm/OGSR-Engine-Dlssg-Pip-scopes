@@ -25,6 +25,7 @@ typedef resptr_core<SInputSignature, resptr_base<SInputSignature>> ref_input_sig
 struct ECORE_API SVS : public xr_resource_named
 {
     ID3DVertexShader* sh;
+    bool present{}; // real bytecode; independent of the D3D11 handle
     R_constant_table constants;
 
     ref_input_sign signature;
@@ -38,6 +39,7 @@ typedef resptr_core<SVS, resptr_base<SVS>> ref_vs;
 struct ECORE_API SPS : public xr_resource_named
 {
     ID3DPixelShader* sh;
+    bool present{}; // real bytecode; independent of the D3D11 handle
     R_constant_table constants;
     ~SPS();
 };
@@ -47,6 +49,7 @@ typedef resptr_core<SPS, resptr_base<SPS>> ref_ps;
 struct ECORE_API SGS : public xr_resource_named
 {
     ID3DGeometryShader* sh;
+    bool present{}; // real bytecode; independent of the D3D11 handle
     R_constant_table constants;
     ~SGS();
 };
@@ -55,6 +58,7 @@ typedef resptr_core<SGS, resptr_base<SGS>> ref_gs;
 struct ECORE_API SHS : public xr_resource_named
 {
     ID3D11HullShader* sh;
+    bool present{}; // real bytecode; independent of the D3D11 handle
     R_constant_table constants;
     ~SHS();
 };
@@ -63,6 +67,7 @@ typedef resptr_core<SHS, resptr_base<SHS>> ref_hs;
 struct ECORE_API SDS : public xr_resource_named
 {
     ID3D11DomainShader* sh;
+    bool present{}; // real bytecode; independent of the D3D11 handle
     R_constant_table constants;
     ~SDS();
 };
@@ -71,6 +76,7 @@ typedef resptr_core<SDS, resptr_base<SDS>> ref_ds;
 struct ECORE_API SCS : public xr_resource_named
 {
     ID3D11ComputeShader* sh;
+    bool present{}; // real bytecode; independent of the D3D11 handle
     R_constant_table constants;
     ~SCS();
 };

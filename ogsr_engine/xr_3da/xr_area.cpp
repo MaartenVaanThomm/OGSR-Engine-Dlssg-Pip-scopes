@@ -6,6 +6,7 @@
 #include "xrLevel.h"
 #include "feel_sound.h"
 #include "x_ray.h"
+#include "../Include/shader_stage.h"
 #include "GameFont.h"
 
 using namespace collide;
@@ -187,26 +188,62 @@ int CObjectSpace::GetNearest(xr_vector<CObject*>& q_nearest, ICollisionForm* obj
 //----------------------------------------------------------------------
 static void build_callback(Fvector* V, const size_t Vcnt, CDB::TRI* T, const size_t Tcnt, void* params) { g_pGameLevel->Load_GameSpecific_CFORM(T, Tcnt); }
 
-void CObjectSpace::Load()
+void CObjectSpace::StartStaticBuild(IReader* reader, const hdrCFORM& H, bool notifyGame)
 {
-    static IReader* F{};
+    const auto job = [H, this, reader, notifyGame]() {
+        auto* verts = reinterpret_cast<const Fvector*>(reader->pointer());
+        auto* tris = reinterpret_cast<const CDB::TRI*>(verts + H.vertcount);
 
-    F = FS.r_open(fsgame::level, fsgame::level_files::level_cform);
+        Static.build(verts, H.vertcount, tris, H.facecount, notifyGame ? build_callback : nullptr);
+
+        IReader* done = reader;
+        FS.r_close(done);
+    };
+    if (!Static.launch_build([&] { std::thread{job}.detach(); }))
+    {
+        Msg("! CFORM build thread failed to start; building synchronously");
+        job();
+    }
+}
+
+static IReader* open_cform(hdrCFORM& H)
+{
+    IReader* F = FS.r_open(fsgame::level, fsgame::level_files::level_cform);
     R_ASSERT(F);
 
-    hdrCFORM H;
     F->r(&H, sizeof(hdrCFORM));
 
     R_ASSERT(CFORM_CURRENT_VERSION == H.version);
+    return F;
+}
 
-    std::thread{[H, this] {
-        auto* verts = reinterpret_cast<const Fvector*>(F->pointer());
-        auto* tris = reinterpret_cast<const CDB::TRI*>(verts + H.vertcount);
+void CObjectSpace::CancelPendingLoadCheck()
+{
+    // Real level collision, built as a load would, then abandoned at once. The
+    // game callback stays off: the temporary space must not touch the level.
+    CTimer timer;
+    bool pending{};
+    {
+        CObjectSpace temporary;
+        hdrCFORM H;
+        IReader* F = open_cform(H);
+        Msg("M2B cancel_level begin verts=%u tris=%u", H.vertcount, H.facecount);
+        temporary.StartStaticBuild(F, H, false);
+        pending = temporary.Static.build_pending();
+        Msg("M2B cancel_level destroy pending=%d", int(pending));
+        timer.Start();
+    }
+    Msg("M2B cancel_level released wait_ms=%u", timer.GetElapsed_ms());
+}
 
-        Static.build(verts, H.vertcount, tris, H.facecount, build_callback);
+void CObjectSpace::Load()
+{
+    if (shader_stage::hasToken(Core.Params, "-m2b_cancel_level"))
+        CancelPendingLoadCheck();
 
-        FS.r_close(F);
-    }}.detach();
+    hdrCFORM H;
+    IReader* F = open_cform(H);
+    StartStaticBuild(F, H, true);
 
     m_BoundingVolume.set(H.aabb);
     g_SpatialSpace->initialize(H.aabb);

@@ -559,9 +559,9 @@ inline bool consider(SPass* pass, const R_dsgraph::_MatrixItem& item, float lod,
     // Real hull/domain stages never belong to a depth pair.
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
-    if (hs != nullptr && hs->sh != nullptr)
+    if (hs != nullptr && hs->present)
         return reject(vsn, psn, "hs_present");
-    if (ds != nullptr && ds->sh != nullptr)
+    if (ds != nullptr && ds->present)
         return reject(vsn, psn, "ds_present");
     bool cutout = false;
     uint32_t suffix = 0;

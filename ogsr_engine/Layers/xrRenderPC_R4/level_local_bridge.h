@@ -196,7 +196,7 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
     // "null" wrappers every compiled pass carries stay allowed.
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
-    if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
+    if ((hs != nullptr && hs->present) || (ds != nullptr && ds->present))
         return reject("hsds_present", psn);
     if (std::strcmp(psn, detail::wantPs(omni)) != 0)
         return reject("ps_mismatch", psn);
@@ -308,6 +308,8 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
     CFrustum frustum;
     frustum.CreateFromMatrix(L->X.S.combine, FRUSTUM_P_ALL & (~FRUSTUM_P_NEAR));
     graph.max_render_distance = std::max(30.f, L->get_range() + 20.f);
+    if (visdigest::mode())
+        visdigest::setFace(graph.vis_shadow, L->flags.type, L->position, L->direction, L->right, L->cone, L->range);
     graph.build_subspace(L->spatial.sector_id, frustum, L->X.S.combine, L->position, TRUE);
 
     level_shadow::Cascade cascade{};

@@ -3,6 +3,7 @@
 #include "../../xr_3da/fmesh.h"
 #include "../../xr_3da/irenderable.h"
 #include "../../xr_3da/CustomHUD.h"
+#include "../../xr_3da/xr_object.h"
 
 #include "fhierrarhyvisual.h"
 #include "../../xrGame/ImmersionReplay.h"
@@ -200,7 +201,159 @@ ICF float CalcHudSSA(float& dist_sqr, const Fvector& C, dxRender_Visual* V)
     dist_sqr = Fvector{}.distance_to_sqr(C) + EPS;
     return R / dist_sqr;
 }
+// Stable across launches: data from the level and model files, object ids.
+u64 VisualId(dxRender_Visual* visual)
+{
+    const vis_data& v = visual->getVisData();
+    u64 id = visdigest::mix(visual->getType(), visdigest::text(visual->getDebugName().c_str()));
+    id = visdigest::mix(id, visdigest::bits(v.sphere.R));
+    id = visdigest::mix(id, visdigest::bits(v.sphere.P.x));
+    id = visdigest::mix(id, visdigest::bits(v.sphere.P.y));
+    return visdigest::mix(id, visdigest::bits(v.sphere.P.z));
+}
+
+// The part of an item line after " @ ": provenance, not compared by identity.
+void AppendWalk(char* item, size_t size, const R_dsgraph_structure& graph)
+{
+    const visdigest::Walk& w = graph.vis_walk;
+    const size_t used = std::strlen(item);
+    const u64 face = graph.phase == CRender::PHASE_NORMAL ? 0 : graph.vis_shadow.face.id;
+    if (!w.valid)
+        std::snprintf(item + used, size - used, " @ ctx=%u sector=-1 face=%016llx", graph.context_id, face);
+    else
+        std::snprintf(item + used, size - used,
+            " @ ctx=%u sector=%d reached=%d nfr=%u traversed=%d dist=%.2f W=%.3f,%.3f,%.3f walk=%d cur=%d face=%016llx",
+            graph.context_id, w.sector, w.reached, w.frustums, w.traversed, w.dist, w.x, w.y, w.z, w.walk, w.current,
+            face);
+}
+
+// -r5_vis_ids: what one recorded visual is.
+void NoteItem(const R_dsgraph_structure& structure, visdigest::Graph& graph, const char* kind, u64 id,
+    dxRender_Visual* visual, const CObject* object)
+{
+    const vis_data& v = visual->getVisData();
+    char item[768];
+    std::snprintf(item, sizeof(item), "kind=%s id=%016llx obj=%d type=%u R=%.3f P=%.3f,%.3f,%.3f name=%s shader=%s owner=%s",
+        kind, id, object ? int(object->ID()) : -1, visual->getType(), v.sphere.R, v.sphere.P.x, v.sphere.P.y,
+        v.sphere.P.z, visual->getDebugName().c_str(),
+        visual->shader._get() ? visual->shader->dbg_shader_name.c_str() : "-",
+        object ? object->cNameSect_str() : "-");
+    AppendWalk(item, sizeof(item), structure);
+    graph.items.emplace_back(item);
+}
+
+visdigest::Graph& DigestGraph(R_dsgraph_structure& graph)
+{
+    return graph.phase == CRender::PHASE_NORMAL ? graph.vis : graph.vis_shadow;
+}
+
+// Only the camera view and shadow graphs are recorded.
+bool Recorded(const R_dsgraph_structure& graph) { return graph.phase != CRender::PHASE_NORMAL || graph.main_pass; }
+
+// Called where a visual enters a draw list, after every rejection. False: the
+// -r5_vis_digest_neg negative takes this one, and it must not be listed.
+bool RecordStatic(R_dsgraph_structure& graph, dxRender_Visual* visual)
+{
+    if (!visdigest::mode() || !Recorded(graph))
+        return true;
+    if (visdigest::mode() == 2 && graph.phase == CRender::PHASE_NORMAL && !graph.vis.dropped)
+    {
+        graph.vis.dropped = true;
+        return false;
+    }
+    const u64 id = VisualId(visual);
+    DigestGraph(graph).statics.add(id);
+    if (visdigest::wantsItems(ImmersionReplay::PlayFrameIndex()))
+        NoteItem(graph, DigestGraph(graph), "static", id, visual, nullptr);
+    return true;
+}
+
+// -r5_somit: true when this shadow caster is the chosen one and current, so its
+// submission is skipped. Every match in a playback frame is noted either way.
+bool OmitCaster(R_dsgraph_structure& graph, u64 id, const CObject* object)
+{
+    const visdigest::Options& options = visdigest::options();
+    if (!options.omit || graph.phase == CRender::PHASE_NORMAL || id != options.omitId ||
+        ImmersionReplay::PlayFrameIndex() < 0)
+        return false;
+    char face[24]{};
+    if (graph.vis_shadow.face.id)
+        std::snprintf(face, sizeof(face), "%016llx", graph.vis_shadow.face.id);
+    const char* const light = face[0] ? face : graph.vis_shadow.label;
+    if (_stricmp(light, options.omitLight) != 0)
+        return false;
+    char note[160];
+    std::snprintf(note, sizeof(note), "id=%016llx obj=%d skipped=%d why=%s", id, object ? int(object->ID()) : -1,
+        graph.walk_current ? 1 : 0, graph.walk_current ? "omitted" : "not_current");
+    graph.vis_shadow.omits.emplace_back(note);
+    return graph.walk_current;
+}
+
+// False: -r5_somit takes this visual; it must not be listed or submitted.
+bool RecordDynamic(R_dsgraph_structure& graph, IRenderable* root, dxRender_Visual* visual)
+{
+    if (!visdigest::mode() || !Recorded(graph))
+        return true;
+    const u32 type = visual->getType();
+    if (type == MT_PARTICLE_EFFECT || type == MT_PARTICLE_GROUP)
+    {
+        ++DigestGraph(graph).particles;
+        return true;
+    }
+    const CObject* const object = dynamic_cast<CObject*>(root);
+    const u64 id = visdigest::mix(object ? object->ID() : 0xffffffffu, VisualId(visual));
+    if (OmitCaster(graph, id, object))
+        return false;
+    DigestGraph(graph).dynamics.add(id);
+    if (visdigest::wantsItems(ImmersionReplay::PlayFrameIndex()))
+        NoteItem(graph, DigestGraph(graph), "dynamic", id, visual, object);
+    return true;
+}
 } // namespace
+
+void R_dsgraph_structure::vis_at(IRender_Sector::sector_id_t sector_id, IRenderable* renderable)
+{
+    vis_walk = {};
+    if (!visdigest::mode() || !renderable || !visdigest::wantsItems(ImmersionReplay::PlayFrameIndex()))
+        return;
+    vis_walk.valid = true;
+    vis_walk.traversed = PortalTraverser.frame() == Device.dwFrame;
+    if (sector_id != IRender_Sector::INVALID_SECTOR_ID)
+    {
+        const auto* const sector = sector_portals_structure.Sectors.at(sector_id);
+        vis_walk.sector = int(sector_id);
+        vis_walk.reached = PortalTraverser.marker() == sector->r_marker;
+        vis_walk.frustums = u32(sector->r_frustums.size());
+    }
+    if (phase != CRender::PHASE_NORMAL)
+    {
+        vis_walk.walk = walk_traversed;
+        vis_walk.current = walk_traversed && vis_walk.reached;
+    }
+    Fvector pos;
+    renderable->renderable.xform.transform_tiny(pos, renderable->renderable.visual->getVisData().sphere.P);
+    vis_walk.dist = Device.vCameraPosition.distance_to(pos);
+    vis_walk.x = pos.x;
+    vis_walk.y = pos.y;
+    vis_walk.z = pos.z;
+}
+
+// An object the walk met and did not hand to renderable_Render. Never hashed.
+void R_dsgraph_structure::vis_reject(const char* why, IRender_Sector::sector_id_t sector_id, IRenderable* renderable)
+{
+    if (!visdigest::mode() || !Recorded(*this) || !renderable || !renderable->renderable.visual ||
+        !visdigest::wantsItems(ImmersionReplay::PlayFrameIndex()))
+        return;
+    vis_at(sector_id, renderable);
+    const CObject* const object = dynamic_cast<CObject*>(renderable);
+    char item[768];
+    std::snprintf(item, sizeof(item), "kind=reject why=%s obj=%d name=%s owner=%s", why,
+        object ? int(object->ID()) : -1, renderable->renderable.visual->getDebugName().c_str(),
+        object ? object->cNameSect_str() : "-");
+    AppendWalk(item, sizeof(item), *this);
+    DigestGraph(*this).items.emplace_back(item);
+    vis_walk = {};
+}
 
 void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_Visual* pVisual, Fmatrix& xform, Fvector& center)
 {
@@ -225,8 +378,12 @@ void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_V
     // b) Should be rendered to special distort buffer in another pass
     VERIFY(pVisual->shader._get());
     ShaderElement* sh_d = &*pVisual->shader->E[4];
+    bool recorded = false; // -r5_vis_digest: once per visual and graph
     if (RImplementation.o.distortion && sh_d && sh_d->flags.bDistort && pmask[sh_d->flags.iPriority / 2])
     {
+        if (!RecordDynamic(*this, root, pVisual))
+            return;
+        recorded = true;
         mapMatrixItems& matrixItems = mapDistort[sh_d->passes[0]._get()];
         matrixItems.items->emplace_back(_MatrixItem{.ssa = SSA, .pObject = root, .pVisual = pVisual, .Matrix = xform});
     }
@@ -241,6 +398,8 @@ void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_V
     // HUD rendering
     if (root && root->renderable_HUD())
     {
+        if (!recorded && !RecordDynamic(*this, root, pVisual)) // every HUD path below lists it
+            return;
         extern bool Is3dssZoomed;
         if (sh->flags.iScopeLense)
         {
@@ -285,6 +444,8 @@ void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_V
     // Shadows registering
 
     if (root && root->renderable_Invisible())
+        return;
+    if (!recorded && !RecordDynamic(*this, root, pVisual)) // every path below lists it
         return;
 
     // strict-sorting selection
@@ -350,8 +511,12 @@ void R_dsgraph_structure::r_dsgraph_insert_static(dxRender_Visual* pVisual)
     VERIFY(pVisual->shader._get());
     const Shader* vis_sh = pVisual->shader._get();
     ShaderElement* sh_d = vis_sh ? vis_sh->E[4]._get() : nullptr; // 4=L_special
+    bool recorded = false; // -r5_vis_digest: once per visual and graph
     if (RImplementation.o.distortion && sh_d && sh_d->flags.bDistort && pmask[sh_d->flags.iPriority / 2])
     {
+        if (!RecordStatic(*this, pVisual))
+            return;
+        recorded = true;
         mapMatrixItems& matrixItems = mapDistort[sh_d->passes[0]._get()];
         matrixItems.items->emplace_back(_MatrixItem{.ssa = SSA, .pObject = nullptr, .pVisual = pVisual, .Matrix = Fidentity});
     }
@@ -361,6 +526,8 @@ void R_dsgraph_structure::r_dsgraph_insert_static(dxRender_Visual* pVisual)
     if (nullptr == sh)
         return;
     if (!pmask[sh->flags.iPriority / 2])
+        return;
+    if (!recorded && !RecordStatic(*this, pVisual)) // every path below lists it
         return;
 
     // strict-sorting selection
@@ -570,6 +737,8 @@ void R_dsgraph_structure::add_leafs_static(dxRender_Visual* pVisual)
 
         if (ssa < r_ssaLOD_A && phase == CRender::PHASE_NORMAL)
         {
+            if (!RecordStatic(*this, pVisual))
+                return;
             lstLODs.emplace_back(ssa, pVisual);
         }
 
@@ -685,6 +854,18 @@ void R_dsgraph_structure::build_subspace(const IRender_Sector::sector_id_t& star
 
     render_position = camera_position;
 
+    const bool shadowDigest = visdigest::mode() && phase != CRender::PHASE_NORMAL;
+    if (shadowDigest)
+    {
+        vis_shadow.statics = {};
+        vis_shadow.dynamics = {};
+        vis_shadow.particles = 0;
+        vis_shadow.items.clear();
+        vis_shadow.omits.clear();
+    }
+    walk_traversed = start_sector_id != IRender_Sector::INVALID_SECTOR_ID;
+    walk_current = false;
+
     VERIFY(_sector);
     marker++; // !!! critical here
 
@@ -745,6 +926,8 @@ void R_dsgraph_structure::build_subspace(const IRender_Sector::sector_id_t& star
             const auto& sector_id = spatial->spatial.sector_id;
             if (sector_id == IRender_Sector::INVALID_SECTOR_ID)
             {
+                if (visdigest::mode() && (spatial->spatial.type & STYPE_RENDERABLE))
+                    vis_reject("no_sector", sector_id, spatial->dcast_Renderable());
                 continue; // disassociated from S/P structure
             }
 
@@ -769,7 +952,10 @@ void R_dsgraph_structure::build_subspace(const IRender_Sector::sector_id_t& star
                     if (distance > 15.f)
                     {
                         if (PortalTraverser.marker() != sector->r_marker)
+                        {
+                            vis_reject("unreached_far", sector_id, renderable);
                             continue; // inactive (untouched) sector
+                        }
                     }
                 }
 
@@ -779,21 +965,47 @@ void R_dsgraph_structure::build_subspace(const IRender_Sector::sector_id_t& star
                     renderable->renderable.xform.transform_tiny(pos, v_orig.sphere.P);
 
                     if (!renderable->renderable.visual->ignore_optimization && render_position.distance_to(pos) - v_orig.sphere.R / 2 > max_render_distance)
+                    {
+                        vis_reject("max_distance", sector_id, renderable);
                         continue;
+                    }
                 }
 
+                // A sector this walk did not reach still holds the frustums of an
+                // earlier walk on this context. -r5_sfresh (experiment only)
+                // does not admit through them.
+                walk_current = walk_traversed && PortalTraverser.marker() == sector->r_marker;
+                if (visdigest::sfresh() && !walk_current)
+                {
+                    vis_reject("stale", sector_id, renderable);
+                    continue;
+                }
+
+                bool walked = false; // -r5_vis_ids only
                 for (auto& view : sector->r_frustums)
                 {
                     if (!view.testSphere_dirty(spatial->spatial.sphere.P, spatial->spatial.sphere.R))
                         continue;
 
+                    if (visdigest::mode())
+                        vis_at(sector_id, renderable);
+                    const size_t listed = vis_shadow.items.size();
+                    const u32 particles = vis_shadow.particles;
                     renderable->renderable_Render(context_id, renderable);
+                    vis_walk = {};
+                    walked = true;
+                    // Passed the frustum, nothing listed (ids frames only).
+                    if (visdigest::mode() && listed == vis_shadow.items.size() && particles == vis_shadow.particles)
+                        vis_reject("no_visual", sector_id, renderable);
 
                     break; // exit loop on frustums
                 }
+                if (!walked && visdigest::mode())
+                    vis_reject(sector->r_frustums.empty() ? "no_frustum" : "outside_frustum", sector_id, renderable);
             }
         }
 
+        walk_current = false;
         if (g_pGameLevel && g_hud)
         {
             if (phase != CRender::PHASE_NORMAL)
@@ -801,6 +1013,22 @@ void R_dsgraph_structure::build_subspace(const IRender_Sector::sector_id_t& star
                 g_hud->Render_SMAP(context_id);
             }
         }
+    }
+
+    if (shadowDigest)
+    {
+        // Local lights are named by position; sun cascades by their setter.
+        char local[48];
+        if (phase == CRender::PHASE_SMAP_LIGHTS)
+            std::snprintf(local, sizeof(local), "local@%.2f,%.2f,%.2f", camera_position.x, camera_position.y,
+                camera_position.z);
+        // Lights are named here; a sun label is used once, so a reused context
+        // never passes it on.
+        vis_shadow.query = {context_id, add_dynamic ? u32(lstRenderables.size()) : 0u,
+            walk_traversed ? u32(PortalTraverser.r_sectors.size()) : 0u,
+            walk_traversed ? int(start_sector_id) : -1, walk_traversed};
+        visdigest::addShadow(phase == CRender::PHASE_SMAP_LIGHTS ? local : vis_shadow.label[0] ? vis_shadow.label : "other", vis_shadow);
+        vis_shadow.label[0] = 0;
     }
 }
 
@@ -841,6 +1069,9 @@ void R_dsgraph_structure::reset()
 
     main_pass = false;
     max_render_distance = -1.f;
+    vis = {};
+    vis_shadow = {};
+    vis_walk = {};
 }
 
 void R_dsgraph_structure::load(const xr_vector<CSector::level_sector_data_t>& sectors_data, const xr_vector<CPortal::level_portal_data_t>& portals_data)

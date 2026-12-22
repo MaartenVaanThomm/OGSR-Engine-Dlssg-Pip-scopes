@@ -78,6 +78,7 @@
 // Author (N6 M2 skin pass): Mistral Large 4 (T3 Code)
 // Author (N6 M3 hands pass): Mistral Large 4 (T3 Code)
 
+#include "../../Include/r5_audit.h"
 #include <climits>
 #include <cstdint>
 #include <cstdio>
@@ -1187,6 +1188,7 @@ inline bool submitSurface(const level_view::View& view, CRender& renderer) {
         Msg("LEVELDRAW error r4diag_create_deferred_ctx_0x%08x", static_cast<unsigned>(hr));
         return false;
     }
+    const r5_audit::DiagnosticContextScope auditCapture(deferred.Get()); // released before the ComPtr
 
     const float clearZero[4]{ 0.0f, 0.0f, 0.0f, 0.0f };
     deferred->ClearRenderTargetView(targets.idRtv.Get(), clearZero);
@@ -1643,6 +1645,7 @@ inline bool submit(const level_view::View& view, CRender& renderer) {
         Msg("LEVELDRAW error r4diag_create_deferred_ctx_0x%08x", static_cast<unsigned>(hr));
         return false;
     }
+    const r5_audit::DiagnosticContextScope auditCapture(deferred.Get()); // released before the ComPtr
 
     const float clearZero[4]{ 0.0f, 0.0f, 0.0f, 0.0f };
     deferred->ClearRenderTargetView(targets.idRtv.Get(), clearZero);

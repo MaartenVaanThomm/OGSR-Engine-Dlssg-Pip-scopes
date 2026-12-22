@@ -11,6 +11,7 @@
 #define NOMINMAX
 #endif
 
+#include "../../Include/r5_audit.h"
 #include "../../Include/level_texture.h"
 #include "r5_native_frames.h"
 
@@ -336,6 +337,7 @@ public:
         if (FAILED(hr))
             return poison(hr);
         ID3D12CommandList* const lists[] = { list_.Get() };
+        r5_audit::SubmitScope submit("texture_upload");
         queue->ExecuteCommandLists(1, lists);
 
         const UINT64 signalled = fenceNext;

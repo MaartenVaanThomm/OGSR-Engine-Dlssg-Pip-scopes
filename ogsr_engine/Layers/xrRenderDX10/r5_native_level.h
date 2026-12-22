@@ -16,6 +16,7 @@
 #define NOMINMAX
 #endif
 
+#include "../../Include/r5_audit.h"
 #include <windows.h>
 #include <d3d12.h>
 #include <wrl/client.h>
@@ -170,6 +171,7 @@ public:
         if (FAILED(hr))
             return poison(hr);
         ID3D12CommandList* const lists[] = { list_.Get() };
+        r5_audit::SubmitScope submit("level_upload");
         queue->ExecuteCommandLists(1, lists);
         resources_.submitted();
 

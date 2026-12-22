@@ -224,6 +224,7 @@ public:
     void ShowMainWindow() const;
     void Run(void);
     void Destroy(void);
+    void DestroyCpuOnly(); // -r5_no_legacy teardown
     void Reset(bool precache = true);
 
     void Initialize(void);

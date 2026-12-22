@@ -697,7 +697,7 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     }
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
-    if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
+    if ((hs != nullptr && hs->present) || (ds != nullptr && ds->present))
     {
         if (!level_preview::omit(level_preview::Issue::Shader, "transparent", "hsds_present", vsn, psn))
             reject(vsn, psn, "hsds_present");
@@ -792,7 +792,7 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
     }
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
-    if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
+    if ((hs != nullptr && hs->present) || (ds != nullptr && ds->present))
     {
         if (!level_preview::omit(level_preview::Issue::Shader, "transparent", "hsds_present", vsn, psn))
             reject(vsn, psn, "hsds_present");

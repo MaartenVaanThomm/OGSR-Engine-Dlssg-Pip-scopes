@@ -157,7 +157,7 @@ inline bool resolveGroupImages(ShaderElement* se,
     }
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
-    if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
+    if ((hs != nullptr && hs->present) || (ds != nullptr && ds->present))
     {
         rejectRow(dev, play, pip, vsn, psn, item, "hsds_present");
         return false;

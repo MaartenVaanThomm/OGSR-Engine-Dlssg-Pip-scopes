@@ -7,7 +7,7 @@ using namespace Opcode;
 
 MODEL::~MODEL()
 {
-    syncronize(); // maybe model still in building
+    waitForPendingBuild(status); // an unstarted model has nothing to wait for
     status = S_INIT;
     xr_delete(tree);
     xr_free(tris);
@@ -18,8 +18,9 @@ MODEL::~MODEL()
 
 void MODEL::build(const Fvector* V, const size_t Vcnt, const TRI* T, const size_t Tcnt, build_callback* bc, void* bcp)
 {
-    R_ASSERT(S_INIT == status);
     R_ASSERT((Vcnt >= 4) && (Tcnt >= 2));
+    const bool claimed = claimBuild(status); // before the copies, which teardown must not race
+    R_ASSERT(claimed, "! xrCDB: model is already built or building");
 
     build_internal(V, Vcnt, T, Tcnt, bc, bcp);
     status = S_READY;
@@ -69,7 +70,7 @@ void MODEL::build_internal(const Fvector* V, const size_t Vcnt, const TRI* T, co
 
 u32 MODEL::memory()
 {
-    if (S_BUILD == status)
+    if (build_pending())
     {
         Msg("! xrCDB: model still isn't ready");
         return 0;

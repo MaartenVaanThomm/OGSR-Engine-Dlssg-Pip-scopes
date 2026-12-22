@@ -296,6 +296,28 @@ inline void rtv(u32 contextId, const char* stage, const char* role, ID3D11Render
     if (res) res->Release();
 }
 // Same, but records an error instead of reading a bridge-owned shared back buffer.
+// Sun cascade depth (one single-slice map per cascade), on the immediate
+// context after its list executed. The R4SUN log line carries the matrices
+// (row-vector, 16 floats as hex words) the depth compare tool needs.
+inline void sunDepth(ID3D11View* view, unsigned cascade, bool pip, const float* combine,
+    const float* cameraView) {
+    if (!selected() || !view) return;
+    ID3D11Resource* res = nullptr;
+    view->GetResource(&res);
+    if (!res) return;
+    const char* const roles[3] = {"sun0", "sun1", "sun2"};
+    dump(CHW::IMM_CTX_ID, "sun_smap", roles[cascade], res, pip);
+    res->Release();
+    char words[2][160] = {};
+    const float* const source[2] = {combine, cameraView};
+    for (int m = 0; m < 2; ++m)
+        for (int i = 0; i < 16; ++i) {
+            uint32_t word; std::memcpy(&word, source[m] + i, sizeof(word));
+            std::snprintf(words[m] + i * 9, 10, "%08x%s", word, i == 15 ? "" : ",");
+        }
+    Msg("R4SUN play=%d view=%s cascade=%u combine=%s camview=%s", state().curPlay, pip ? "pip" : "main",
+        cascade, words[0], words[1]);
+}
 inline void baseRt(u32 contextId, const char* stage, const char* role, ID3D11RenderTargetView* view, bool bridgeActive) {
     if (bridgeActive) { errorRecord(stage, role, false, "dlssg_bridge_base_rt"); return; }
     rtv(contextId, stage, role, view, false);

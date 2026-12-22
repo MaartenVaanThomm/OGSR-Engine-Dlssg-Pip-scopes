@@ -21,6 +21,7 @@
 // closed with a LEVELUI error line and false.
 // Author (N6 M4 UI reference): Mistral Large 4 (T3 Code)
 
+#include "../../Include/r5_audit.h"
 #include <cstdint>
 #include <cstring>
 #include <unordered_map>
@@ -506,6 +507,7 @@ inline bool render(const level_ui::Frame& frame, const std::vector<uint8_t>& bef
         Msg("LEVELUI error r4ui_create_deferred_ctx_0x%08x", static_cast<unsigned>(hr));
         return false;
     }
+    const r5_audit::DiagnosticContextScope auditCapture(deferred.Get()); // released before the ComPtr
 
     // The target already holds the identical CPU 'before' pixels from initial
     // data; composite directly over them.

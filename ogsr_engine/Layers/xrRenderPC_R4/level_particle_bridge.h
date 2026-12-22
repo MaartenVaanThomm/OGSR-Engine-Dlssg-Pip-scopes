@@ -53,7 +53,7 @@ inline bool liveHullOrDomain(const SPass& pass)
 {
     const SHS* hs = pass.hs._get();
     const SDS* ds = pass.ds._get();
-    return (hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr);
+    return (hs != nullptr && hs->present) || (ds != nullptr && ds->present);
 }
 
 inline bool exactStages(

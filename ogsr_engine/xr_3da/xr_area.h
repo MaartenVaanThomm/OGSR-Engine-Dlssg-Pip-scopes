@@ -36,6 +36,14 @@ public:
 
     void Load();
 
+private:
+    // Builds Static from an open cform on its own thread; the thread closes it.
+    void StartStaticBuild(IReader* reader, const hdrCFORM& H, bool notifyGame);
+    // -m2b_cancel_level: destroy a temporary space while its build is pending.
+    static void CancelPendingLoadCheck();
+
+public:
+
     // Occluded/No
     BOOL RayTest(const Fvector& start, const Fvector& dir, float range, collide::rq_target tgt, collide::ray_cache* cache, const CObject* ignore_object);
 

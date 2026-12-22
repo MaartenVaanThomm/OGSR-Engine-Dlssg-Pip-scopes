@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "../xrRenderDX10/dx10BufferUtils.h"
+#include "../../Include/r5_audit.h"
 
 CBackend::CBackend()
     : xforms(*this)
@@ -43,6 +44,9 @@ public:
 // Create Quad-IB
 void CRender::CreateQuadIB()
 {
+    r5_audit::count(r5_audit::Id::Quad);
+    if (HW.noLegacy) // the indices stay in CPU memory (IndexBuffer), QuadIB stays null
+        return;
     D3D_BUFFER_DESC desc{};
     desc.ByteWidth = sizeof IndexBuffer.Indices;
     // desc.Usage = D3D_USAGE_IMMUTABLE;
@@ -69,6 +73,10 @@ void CBackend::OnDeviceCreate()
 
     // invalidate caching
     Invalidate();
+
+    // Instanced tree and grass buffers: only the R4 draw path reads them.
+    if (HW.noLegacy)
+        return;
 
     for (const auto& size : FloraVbufSizes)
     {

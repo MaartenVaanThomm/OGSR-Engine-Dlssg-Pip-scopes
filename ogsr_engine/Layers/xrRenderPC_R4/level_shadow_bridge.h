@@ -259,8 +259,8 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
         // Real hull/domain stages never belong to a depth pair.
         const SHS* hs = grp.pass->hs._get();
         const SDS* ds = grp.pass->ds._get();
-        const bool realHs = (hs != nullptr) && (hs->sh != nullptr);
-        const bool realDs = (ds != nullptr) && (ds->sh != nullptr);
+        const bool realHs = (hs != nullptr) && (hs->present);
+        const bool realDs = (ds != nullptr) && (ds->present);
         const bool opaquePair = detail::nameEq(vsn, "shadow_direct_base") && detail::nameEq(psn, "dumb");
         const bool cutoutPair = detail::nameEq(vsn, "shadow_direct_base_aref") &&
             detail::nameEq(psn, "shadow_direct_base_aref");

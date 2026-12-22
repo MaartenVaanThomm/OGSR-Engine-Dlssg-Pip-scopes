@@ -146,7 +146,7 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
     // A real hull or domain stage never belongs to a deferred flat pair.
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
-    if ((hs != nullptr && hs->sh != nullptr) || (ds != nullptr && ds->sh != nullptr))
+    if ((hs != nullptr && hs->present) || (ds != nullptr && ds->present))
     {
         if (!level_preview::omit(level_preview::Issue::Shader, "emissive", "hsds_present", vsn, psn))
             reject(vsn, psn, "hsds_present");

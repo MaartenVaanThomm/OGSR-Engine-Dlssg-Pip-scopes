@@ -449,6 +449,9 @@ void CLevel::OnRender()
 {
     inherited::OnRender();
 
+    void R5CrowStep(); // ai/crow/ai_crow.cpp; inert without -r5_crow
+    R5CrowStep();
+
     Render->Calculate();
     Render->Render();
 

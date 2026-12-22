@@ -207,13 +207,13 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
     // An empty stage wrapper is fine; a real hull or domain shader is not,
     // tested exactly like the model harvest does.
     const SHS* hs = pass->hs._get();
-    if (hs != nullptr && hs->sh != nullptr)
+    if (hs != nullptr && hs->present)
     {
         level_preview::unsupported(level_preview::Issue::Shader, "wallmark", "wm_hull_shader_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
     const SDS* ds = pass->ds._get();
-    if (ds != nullptr && ds->sh != nullptr)
+    if (ds != nullptr && ds->present)
     {
         level_preview::unsupported(level_preview::Issue::Shader, "wallmark", "wm_domain_shader_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;

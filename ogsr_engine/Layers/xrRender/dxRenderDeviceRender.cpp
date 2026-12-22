@@ -2,6 +2,12 @@
 
 #include "dxRenderDeviceRender.h"
 #include "ResourceManager.h"
+#include "../../Include/r5_audit.h"
+#include "m2b_digest.h"
+#include "../../Include/cpu_startup.h"
+#include "../xrRenderDX10/dx10BufferUtils.h"
+
+extern int rsDIB_Size;
 
 #define USE_RENDERDOC
 
@@ -14,8 +20,86 @@ dxRenderDeviceRender::dxRenderDeviceRender() : Resources(nullptr) { ; }
 
 void dxRenderDeviceRender::Copy(IRenderDeviceRender& _in) { *this = *smart_cast<dxRenderDeviceRender*>(&_in); }
 
+namespace
+{
+void applyMetadataNegativeAndDigest(CResourceManager& resources)
+{
+    const auto log = [](const char* line) { Msg("%s", line); };
+    if (m2b::flag("-m2b_neg_blender"))
+        Msg("M2B negative blender removed=%d name=models\\model", int(resources.EraseBlender("models\\model")));
+
+    const bool negativeStage = m2b::flag("-m2b_neg_stage");
+    if (!negativeStage && !m2b::flag("-m2b_neg_blender") && !m2b::flag("-m2b_digest"))
+        return;
+
+    const u32 smapSize = RImplementation.m_SMAPSize;
+    RImplementation.m_SMAPSize = 0;
+    const char* fault = m2b::run(resources, negativeStage);
+    RImplementation.m_SMAPSize = smapSize;
+    if (!fault)
+        return;
+    Msg("! M2B metadata fault=%s", fault);
+    if (r5_audit::noLegacyRequested())
+        r5_audit::emitStop(log, fault);
+}
+
+// -r5_no_legacy: shader VM, blender library, texture descriptions and shader
+// reflection, with no D3D11 object. Buffers, streams and targets come later.
+void createCpuMetadata(CResourceManager& resources)
+{
+    if (m2b::flag("-m2b_no_shader_vm"))
+    {
+        Msg("M2B shader_vm=absent metadata=skipped");
+        return;
+    }
+    resources.OnDeviceCreate();
+    Msg("M2B shader_vm=present");
+    RImplementation.createOptions();
+    applyMetadataNegativeAndDigest(resources);
+    if (m2b::flag("-m2b_neg_buffer"))
+    {
+        ID3DBuffer* buffer{};
+        const HRESULT hr = dx10BufferUtils::CreateConstantBuffer(&buffer, 16);
+        Msg("M2B negative buffer hr=0x%08x buffer=%d", static_cast<unsigned>(hr), int(buffer != nullptr));
+    }
+}
+} // namespace
+
+// Quad IB, dynamic streams and backend contexts in CPU memory, in the order of
+// OnDeviceCreate. Each stream is locked once to show it is usable.
+void cpu_startup::createCpuGeometry()
+{
+    RImplementation.CreateQuadIB();
+    RImplementation.Vertex.Create();
+    RImplementation.Index.Create();
+    RImplementation.OnDeviceCreate();
+
+    u32 vertexOffset{}, indexOffset{};
+    void* const vertices = RImplementation.Vertex.Lock(4, 32, vertexOffset);
+    const bool vertexWritable = vertices != nullptr;
+    if (vertexWritable)
+        std::memset(vertices, 0, 4 * 32);
+    RImplementation.Vertex.Unlock(4, 32);
+    u16* const indices = RImplementation.Index.Lock(6, indexOffset);
+    const bool indexWritable = indices != nullptr;
+    if (indexWritable)
+        std::memset(indices, 0, 6 * sizeof(u16));
+    RImplementation.Index.Unlock(6);
+    Msg("M2D cpu_geometry vb_stream=%u ib_stream=%u quad_null=%d vb_null=%d ib_null=%d lock=%d%d",
+        RImplementation.Vertex.GetSize(), rsDIB_Size * 1024, int(RImplementation.QuadIB == nullptr),
+        int(RImplementation.Vertex.Buffer() == nullptr), int(RImplementation.Index.Buffer() == nullptr),
+        int(vertexWritable), int(indexWritable));
+}
+void cpu_startup::attemptRenderTargets() { RImplementation.create(); }
+
 void dxRenderDeviceRender::OnDeviceCreate()
 {
+    if (HW.noLegacy)
+    {
+        createCpuMetadata(*Resources);
+        return;
+    }
+
     // Signal everyone - device created
     RImplementation.CreateQuadIB();
 
@@ -27,6 +111,7 @@ void dxRenderDeviceRender::OnDeviceCreate()
 
     Resources->OnDeviceCreate();
     RImplementation.create();
+    applyMetadataNegativeAndDigest(*Resources);
     Device.Statistic->OnDeviceCreate();
 
     {
@@ -63,12 +148,26 @@ void dxRenderDeviceRender::OnDeviceDestroy(BOOL bKeepTextures)
 
 void dxRenderDeviceRender::Destroy()
 {
+    // No-legacy never ran OnDeviceDestroy: release the library, shader VM and
+    // the CPU streams.
+    if (HW.noLegacy && Resources)
+    {
+        Resources->OnDeviceDestroy(FALSE);
+        RImplementation.OnDeviceDestroy();
+        RImplementation.Index.Destroy();
+        RImplementation.Vertex.Destroy();
+    }
     xr_delete(Resources);
     HW.DestroyDevice();
 }
 
 void dxRenderDeviceRender::Reset(HWND hWnd, u32& dwWidth, u32& dwHeight, float& fWidth_2, float& fHeight_2)
 {
+    if (HW.noLegacy) // reset recreates D3D11 objects; unsupported before 2G
+    {
+        r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "device_reset");
+        return;
+    }
 #ifdef DEBUG
     _SHOW_REF("*ref -CRenderDevice::ResetTotal: DeviceREF:", HW.pDevice);
 #endif // DEBUG
@@ -145,6 +244,8 @@ void dxRenderDeviceRender::Create(HWND hWnd, u32& dwWidth, u32& dwHeight, float&
 #endif
 
     HW.CreateDevice(hWnd);
+    if (r5_audit::stopped())
+        return;
 
     dwWidth = HW.m_ChainDesc.BufferDesc.Width;
     dwHeight = HW.m_ChainDesc.BufferDesc.Height;

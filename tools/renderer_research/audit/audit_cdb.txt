@@ -1,0 +1,14 @@
+sxd ch
+sxd -c2 ".echo R5EXT second_chance_av; kv 40; q" av
+sxe ld:d3d12core
+bu d3d11!D3D11On12CreateDevice ".echo R5EXT on12_create; g"
+bu d3d11!D3D11CreateDevice ".printf \"R5EXT create11 api=device caller=%y\\n\", poi(@rsp); g"
+bu d3d11!D3D11CreateDeviceAndSwapChain ".printf \"R5EXT create11 api=swapchain caller=%y\\n\", poi(@rsp); g"
+bu d3d11!D3D11CoreCreateDevice ".printf \"R5EXT create11 api=core caller=%y\\n\", poi(@rsp); g"
+bu d3d11!D3D11CreateDeviceForD3D12 ".printf \"R5EXT create11 api=fromd3d12 caller=%y\\n\", poi(@rsp); g"
+bu ntdll!RtlExitUserProcess ".printf \"R5EXT exit=%d\\n\", @ecx; g"
+g
+bm d3d12core!CCommandQueue*::ExecuteCommandLists ".printf \"R5EXT ecl q=%p n=%x tid=%x rsp=%p lists=%p list0=%p\\n\", @rcx, @edx, @$tid, @rsp, @r8, poi(@r8); kc 30; .echo R5EXT end; g"
+.printf "R5EXT armed\n"
+sxd ld
+g

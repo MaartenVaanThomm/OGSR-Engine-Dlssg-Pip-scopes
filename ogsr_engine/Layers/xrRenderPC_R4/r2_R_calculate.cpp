@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/r5_audit.h"
 #include "../../xr_3da/ps_instance.h"
 #include "../../xr_3da/customhud.h"
 #include "../xrRender/FBasicVisual.h"
@@ -325,6 +326,8 @@ void CRender::ExportLights()
         //if (lod > EPS_L)
         {
             Lights.add_light(L);
+            if (visdigest::mode())
+                visdigest::addLight(L->flags.type, L->position.x, L->position.y, L->position.z, L->range);
         }
     }
 
@@ -361,7 +364,11 @@ void CRender::ExportLights()
             }
 
             if (can_add)
+            {
                 Lights.add_light(L);
+                if (visdigest::mode())
+                    visdigest::addLight(L->flags.type, L->position.x, L->position.y, L->position.z, L->range);
+            }
         }
     }
 }
@@ -816,6 +823,7 @@ void CRender::RenderPipScopePass()
     // the scope target was actually written. The H2 sentinel above stays until then.
     r_main.sync();
     r_main.reset_static_frame();
+    const r5_audit::ViewScope auditView(r5_audit::View::Pip);
     HW.get_context(CHW::IMM_CTX_ID)->ClearState();
     cleanup_contexts();
     Target->ResetPipFrameMarks();

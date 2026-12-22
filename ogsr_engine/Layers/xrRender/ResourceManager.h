@@ -99,6 +99,25 @@ public:
 
     // Serialize a loaded shader family into caller-owned memory without exporting files.
     bool DescribeBlender(LPCSTR name, CInifile& ini) const;
+    // N8 M2 2B metadata digest and its removed-blender negative.
+    bool HasShader(LPCSTR name);
+    void LibraryEntries(xr_vector<std::pair<xr_string, std::pair<u64, u16>>>& out) const;
+    bool EraseBlender(LPCSTR name);
+    // Set only while the digest compiles its probe list: an absent or failing
+    // shader file leaves an empty stub and is counted instead of asserting.
+    bool probingShaders{};
+    u32 probeSkips{};
+    xr_string probeSkippedFile;
+    bool SkipProbeShader(const char* shader, const char* extension, const char* reason)
+    {
+        if (!probingShaders)
+            return false;
+        probeSkippedFile = shader;
+        probeSkippedFile += extension;
+        ++probeSkips;
+        Msg("MDIGEST skip file=%s reason=%s", probeSkippedFile.c_str(), reason);
+        return true;
+    }
     bool IsTerrainBlender(LPCSTR name) const;
     void _GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps);
     void _DumpMemoryUsage();

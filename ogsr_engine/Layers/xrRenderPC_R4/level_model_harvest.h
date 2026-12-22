@@ -112,7 +112,7 @@ struct SkinPin {
 inline bool classifyPass(SPass* pass, const char* name, bool hands, level_model_surface::Mode& mode) {
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
-    return level_model_surface::classify(name, hands, hs && hs->sh, ds && ds->sh, mode);
+    return level_model_surface::classify(name, hands, hs && hs->present, ds && ds->present, mode);
 }
 
 inline bool skipUnsupportedWorldPass(SPass* pass) {
