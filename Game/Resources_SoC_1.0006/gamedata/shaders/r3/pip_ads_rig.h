@@ -8,6 +8,8 @@ uniform float4 pip_ads_axis; // control ray offsets from centre in screen and un
 
 uniform float4 pip_ads_track; // measured eye UV displacement, signed relief error, fitted radius (m)
 
+uniform float4 pip_ads_meta; // w = actual capture / primary projection scale
+
 // Fraction of the eye disc that receives light. Both areas are in units of R^2.
 float ads_overlap(float d, float exitR, float eyeR)
 {
@@ -40,7 +42,9 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     o.screen = .5;
     o.transmission = 1;
     o.wall = 0;
-    o.magnification = saturate((zoomFactor-1.0)/7.0);
+    // Do not magnify the image a second time. This value shapes the exit pupil
+    // and spectral separation only. Keep the authored factor for digital optics.
+    o.magnification = saturate((max(pip_ads_meta.w,zoomFactor)-1.0)/7.0);
     float3 dx = ddx(viewPos), dy = ddy(viewPos);
     // On a tilted plane UV is rational in screen position. UV/Z is affine.
     // Its zero crosses at the projected centre for every pixel on the plane.

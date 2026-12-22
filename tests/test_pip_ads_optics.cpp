@@ -22,8 +22,8 @@ namespace
 using Microsoft::WRL::ComPtr;
 constexpr unsigned side = 128;
 struct Pixel { float r, g, b, a; };
-struct Packet { Pixel eye, axis, track; };
-static_assert(sizeof(Packet)==48);
+struct Packet { Pixel eye, axis, track, meta; };
+static_assert(sizeof(Packet)==64);
 using Frame = std::vector<Pixel>;
 
 void RequireHR(HRESULT hr)
@@ -77,7 +77,7 @@ float4 main(float4 pixel : SV_Position) : SV_Target
     float2 a = ddx(uv), b = ddy(uv);
     float det = a.x*b.y-b.x*a.y;
     float3 pos = float3((tc-.5)*float2(.024,-.024),.105);
-    AdsLens lens = ads_lens(uv,pixel.xy,pos,a,b,det,true,4.);
+    AdsLens lens = ads_lens(uv,pixel.xy,pos,a,b,det,true,1.);
     if (!lens.pupil) return float4(-1,-1,-1,-1);
     AdsImage optics = ads_image(lens,uv,tc,1.,a,b,det);
     // White mode includes the equivalent of an opaque lit aiming mark.
@@ -134,9 +134,9 @@ public:
         context->PSSetConstantBuffers(0,1,constants.GetAddressOf());
     }
 
-    Frame Render(float mode, float x=0.f, float z=0.f, float phase=1.f)
+    Frame Render(float mode, float x=0.f, float z=0.f, float phase=1.f, float opticalPower=4.f)
     {
-        const Packet c{{0,0,0,phase},{0,0,0,mode},{x,0,z,.010f}};
+        const Packet c{{0,0,0,phase},{0,0,0,mode},{x,0,z,.010f},{0,0,0,opticalPower}};
         context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
         context->OMSetRenderTargets(1,view.GetAddressOf(),nullptr);
         context->Draw(3,0);
@@ -166,6 +166,16 @@ TEST(PipOptics, RenderLensWithWarp)
     CHECK_NEAR(middle.a,1.f,.00001f);
     CHECK(at(clear,106).r > at(clear,106).b);
     CHECK(at(clear,123).g < at(clear,110).g);
+    const auto native1 = probe.Render(0,0,0,1,1);
+    const auto native7 = probe.Render(0,0,0,1,7);
+    CHECK_NEAR(at(native1,64).g,at(native7,64).g,.00001f);
+    const auto spread = [&](const Frame& data) {return at(data,106).r-at(data,106).b;};
+    CHECK(spread(native7) > spread(native1));
+    const auto wide = probe.Render(1,.006f,0,1,1);
+    const auto narrow = probe.Render(1,.006f,0,1,7);
+    CHECK(at(narrow,64).a < at(wide,64).a);
+    std::printf("[PipPower] fixed digital=1 capture=1/7 pupil=%.4f/%.4f split=%.6f/%.6f\n",
+        at(wide,64).a,at(narrow,64).a,spread(native1),spread(native7));
     const auto right = probe.Render(1,.006f);
     const auto left = probe.Render(1,-.006f);
     CHECK(at(right,96).a > at(right,31).a);

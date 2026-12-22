@@ -27,6 +27,7 @@ struct Sample
     float rollScale{1.f};
     Fvector eyeOffset{};
     Fvector4 aim{};
+    float opticalPower{}; // actual PiP / main projection scale for lens shading only
     u32 session{};
     float quietMs{-1.f};
     bool trace{};

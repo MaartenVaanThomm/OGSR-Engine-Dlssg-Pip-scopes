@@ -158,6 +158,9 @@ bool Read(const CHudItem* item, Sample& out)
     const float sy = g_3dss_pip_fov > 1.f ? 1.f/std::tan(.5f*deg2rad(clampr(g_3dss_pip_fov,1.f,150.f))) : 0.f;
     const auto capture = Project(c.x,c.y,c.z,sy*Device.fASPECT,sy);
     out.aim.set(screen.x,screen.y,capture.x,capture.y);
+    // A native fixed scope can export a digital zoom of 1 while the capture
+    // is already magnified. Measure the two vertical projection scales.
+    out.opticalPower = sy > 0.f && Device.mProject._22 > .001f ? sy/Device.mProject._22 : 0.f;
     return true;
 }
 

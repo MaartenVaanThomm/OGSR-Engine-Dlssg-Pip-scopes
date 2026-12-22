@@ -1368,7 +1368,7 @@ void player_hud::update(const Fmatrix& cam_trans)
                 shader_exports.set_custom_params("pip_ads_eye",Fvector4{error.x,error.y,error.z,
                     g_pip_ads_optics ? progress : -progress});
                 shader_exports.set_custom_params("pip_ads_axis",sample.aim);
-                shader_exports.set_custom_params("pip_ads_meta",Fvector4{float(gun->ID()),sample.trace ? 1.f : 0.f,float(sample.session),0.f});
+                shader_exports.set_custom_params("pip_ads_meta",Fvector4{float(gun->ID()),sample.trace ? 1.f : 0.f,float(sample.session),sample.opticalPower});
                 if (sample.trace)
                 {
                     // Translation is added after the rotation around the grip.
