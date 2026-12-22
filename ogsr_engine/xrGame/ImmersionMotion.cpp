@@ -101,7 +101,8 @@ struct Runtime
 {
     Rig rig{};
     Input input{};
-    u32 frame{u32(-1)};
+    u32 frame{u32(-1)}, tick{};
+    Fvector control{0.f,0.f,1.f};
     u16 id{u16(-1)};
     const CHudItem* owner{};
     int mode{};
@@ -140,9 +141,16 @@ void Shot(CWeapon* weapon, float strength)
 bool Read(const CHudItem* item, Sample& out)
 {
     if (!item || runtime.owner != item || !g_pip_ads_mode || runtime.mode != g_pip_ads_mode ||
-        Device.dwFrame-runtime.frame > 1u || Device.Paused())
+        Device.dwTimeGlobal-runtime.tick > 100u || runtime.frame == u32(-1) || Device.Paused())
         return false;
     out = runtime.sample;
+    // The local actor selects the current scope FOV after the camera callback.
+    // Wait until HUD publication to project the control ray into both images.
+    const auto& c = runtime.control;
+    const auto screen = Project(c.x,c.y,c.z,Device.mProject._11,Device.mProject._22);
+    const float sy = g_3dss_pip_fov > 1.f ? 1.f/std::tan(.5f*deg2rad(clampr(g_3dss_pip_fov,1.f,150.f))) : 0.f;
+    const auto capture = Project(c.x,c.y,c.z,sy*Device.fASPECT,sy);
+    out.aim.set(screen.x,screen.y,capture.x,capture.y);
     return true;
 }
 
@@ -162,10 +170,13 @@ void PresentEye(CActor* actor)
 
     auto* camera = actor->cam_FirstEye();
     const float replay = ImmersionReplay::FixedDt();
-    const float dt = replay > 0.f ? replay : Device.fTimeDelta;
+    const u32 now = Device.dwTimeGlobal;
+    const u32 elapsed = now-r.tick;
     const auto position = actor->XFORM().c;
     const bool reset = r.owner != weapon || r.id != weapon->ID() || r.mode != g_pip_ads_mode ||
-        Device.dwFrame-r.frame > 1u || dt > .1f || position.distance_to_sqr(r.position) > 6.25f;
+        elapsed > 100u || position.distance_to_sqr(r.position) > 6.25f;
+    // The camera is scheduled. A skipped render frame must not discard momentum.
+    const float dt = replay > 0.f ? replay : (reset ? Device.fTimeDelta : float(elapsed)*.001f);
     if (reset)
     {
         r = Runtime{};
@@ -180,6 +191,7 @@ void PresentEye(CActor* actor)
     if (r.frame != Device.dwFrame && dt > .00001f && dt <= .1f && !Device.Paused())
     {
         r.frame = Device.dwFrame;
+        r.tick = now;
         auto& in = r.input;
         const float u = std::remainder(camera->yaw-r.yaw,float(PI_MUL_2));
         const float v = std::remainder(camera->pitch-r.pitch,float(PI_MUL_2));
@@ -239,11 +251,7 @@ void PresentEye(CActor* actor)
         Device.vCameraTop.set(view.j);
         Device.mView.build_camera_dir(Device.vCameraPosition,view.k,view.j);
     }
-    const float x = aim.dotproduct(view.i), y = aim.dotproduct(view.j), z = aim.dotproduct(view.k);
-    const float sy = 1.f/std::tan(.5f*deg2rad(clampr(g_3dss_pip_fov,1.f,150.f)));
-    const auto screen = Project(x,y,z,Device.mProject._11,Device.mProject._22);
-    const auto capture = Project(x,y,z,sy*Device.fASPECT,sy);
-    sample.aim.set(screen.x,screen.y,capture.x,capture.y);
+    r.control.set(aim.dotproduct(view.i),aim.dotproduct(view.j),aim.dotproduct(view.k));
 }
 } // namespace pipads
 

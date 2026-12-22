@@ -4,6 +4,7 @@
 #include "stdafx.h"
 
 #include "Weapon.h"
+#include "PipAds.h"
 #include "../Include/pip_dlssg_math.h"
 #include "ParticlesObject.h"
 #include "entity_alive.h"
@@ -2638,26 +2639,47 @@ void PipScope_UpdateZoom(CWeapon* w, bool& zoomed, float& pip_fov)
 {
     static const CWeapon* s_w{};
     static float s_fov{};
-
+    static bool s_optical{};
     if (!w || !w->IsScopeAttached() || !w->Is3dssEnabled())
+    {
+        s_w = nullptr;
         return;
+    }
+    const bool rig = pipads::Enabled(w);
+    if (rig && (s_w != w || (!w->IsZoomed() && w->GetZRotatingFactor() <= 0.f)))
+        s_w = nullptr;
 
     if (zoomed && pip_fov > 1.f)
     {
         s_w = w;
         s_fov = pip_fov;
+        s_optical = g_3dss_pip_optical;
         return;
     }
 
     const float f = w->GetZRotatingFactor();
-    if (zoomed || f <= clampr(ps_r_3dss_pip_lens_ramp, 0.f, 0.95f))
+    const float ramp = clampr(ps_r_3dss_pip_lens_ramp, 0.f, 0.95f);
+    // Warm up the live image before the pupil opens. Do not change the sensitivity ramp.
+    if (zoomed || f <= (rig && g_pip_ads_optics ? _min(.25f,ramp) : ramp))
         return;
 
     float fov = 0.f;
     if (w->IsZoomed())
+    {
         fov = PipScope_ScopeFov(w, &g_3dss_pip_optical);
+        if (rig && fov > 1.f)
+        {
+            // A partial, interrupted ADS also has a valid image to carry through exit.
+            s_w = w;
+            s_fov = fov;
+            s_optical = g_3dss_pip_optical;
+        }
+    }
     else if (s_w == w)
+    {
         fov = s_fov;
+        if (rig) g_3dss_pip_optical = s_optical;
+    }
 
     if (fov > 1.f)
     {
