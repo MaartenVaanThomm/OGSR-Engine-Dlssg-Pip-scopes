@@ -4,6 +4,31 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Soczewka po [wersji 416](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/ace3120cfbd9d926e119a0c18ca44c9f76b5000b)
+
+Autor zmian i testu — GPT-6 (Codex). Przegląd kodu OGSR i Slop-Ray — GPT-6.2 Sol.
+
+Najlepsza próba to ciemniejsze tło z pojedynczym jasnym punktem wewnątrz obrazu PiP. Chodzi o wygięcie sceny przy brzegu, rozdzielenie barw na kontrastowych krawędziach i rozciągnięcie jasnego punktu wzdłuż tej samej strony pierścienia. Przesunięcie oka ma odsłonić ściankę tubusu i stopniowo zgasić obraz wraz z siatką. Położenie karabinu, kości i kamery pozostało takie jak w 416.
+
+### Co się zmienia
+
+W 416 obok modelu źrenicy działały jeszcze stara winieta, niebieski brzeg i warstwy rozjaśniające okular po zamknięciu prześwitu. W wariantach PSO i SUSAT stary lejek mógł dodatkowo przesuwać współrzędne obrazu. Obecnie przy aktywnej optyce ADS zwykły celownik PiP, PSO i SUSAT mają własną wspólną ścieżkę. Zachowano obrys oprawy, geometrię gumy, tekstury siatek i projekcję sterowania. Zmiana dotyczy zwykłego obrazu optycznego. Ekrany, termowizja i noktowizja korzystają z wcześniejszego przetwarzania.
+
+- `pip_ads_rig.h` w katalogu shaderów oddziela ostry obraz bezpośredni, podłużne rozmycie przy brzegu oraz światło wnętrza. Krawędź obrazu zawija się na osobnym odcinku. Czerwony i niebieski kanał pobierają próbki z różnych promieni. W pobliżu środka siatki deformacja wygasa.
+- Jasność i kolor łuku pochodzą z próbek bieżącego obrazu PiP. Kierunek wynika ze współrzędnych szkła. Sam łuk nie identyfikuje obiektu ani rodzaju światła. Źródło poza wycinkiem odczytywanym z PiP może go nie wywołać. Odbicia świata za postacią są odłożone.
+- Osobno liczone są odległość oka od okularu, przesunięcie w bok, wielkość źrenicy przy zmianie powiększenia oraz widoczność przez bliższy i dalszy otwór. Przepuszczalność jest odnoszona do widoku osiowego. Obejmuje obraz i siatkę. Przy pełnym zaniku światła dodatkowy odblask nie rozświetla środka.
+- Punkty odniesienia w Slop-Ray to [przebieg obrazu i źrenicy](https://github.com/smoke-0n-the-water/stalker-dlss-fg-bodycam-pip/blob/6d894ba0a3864a29a66920e13f321ce2cc364b12/gamedata/shaders/r3/scope_reference_image.ps#L46-L76), [filtry światła i dyspersji](https://github.com/smoke-0n-the-water/stalker-dlss-fg-bodycam-pip/blob/6d894ba0a3864a29a66920e13f321ce2cc364b12/gamedata/shaders/r3/scope_reference_filter.h#L23-L69), [ugięcie obrazu](https://github.com/smoke-0n-the-water/stalker-dlss-fg-bodycam-pip/blob/6d894ba0a3864a29a66920e13f321ce2cc364b12/gamedata/shaders/r3/scope_scene_warp.h#L8-L36) oraz [normalizacja nakładania źrenic](https://github.com/smoke-0n-the-water/stalker-dlss-fg-bodycam-pip/blob/6d894ba0a3864a29a66920e13f321ce2cc364b12/gamedata/shaders/r3/svp_hooks_shadow.h#L94-L129). OGSR oblicza te warstwy w jednym przebiegu korzystając z istniejącego PiP. Slop-Ray wykorzystuje też pośrednie obrazy i dane profilu optyki. Kształt krzywizny i wagi filtrów są założeniami tej adaptacji. Zgodność z nagraniem oraz koszt na GPU wymagają próby w grze.
+
+### Jak zweryfikować
+
+Na Windows `tests/test_pip_ads_optics.cpp` wykonuje wspólny kod HLSL za pomocą Direct3D 11 WARP. Odczytuje piksele syntetycznego obrazu 128 × 128. Sprawdza środek, rozdzielenie kanałów, zawinięcie brzegu, zmianę strony jasnego punktu, jego wygaszenie, lustrzane przesłonięcie po zejściu z osi, częściowe otwarcie i pełne wygaszenie w obu kierunkach głębokości. Model testowy zastępuje rzeczywistą scenę, siatkę broni i kamerę. Niezależnie FXC sprawdza trzy pełne shadery w repozytorium i po odtworzeniu ich z ZIP-a.
+
+W grze porównaj ten sam kadr przy `g_pip_ads_optics 1` i `0` po wyjściu z ADS między próbami. Wartość 0 wybiera bazową optykę. Dokładne porównanie z wersją 416 wymaga jej paczki. Zacznij od LR300 z SUSAT, następnie powtórz z PSO. Przesuń jasny punkt do przeciwległej połowy, potem usuń go z pola. Sprawdź również ciemny kadr, prostą krawędź przy środku i brzegu, przerwane podnoszenie oraz ponowne otwarcie po serii. Porównuj taką samą skalę soczewki i PiP.
+
+### Odłożone prace
+
+Po próbie 416 użytkownik widział głównie krótkie drgnięcie lunety. Po wdrożeniu pełniejszej kinetyki ramion i kości trzeba zgrać wygaszanie ruchu całego karabinu na kilku osiach po zatrzymaniu myszy. Dotychczasowy test środka okularu nie rozstrzyga odczucia masy broni.
+
 ## Hamowanie po ruchu myszą od [wersji 415](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/d29fc040af1c857209b07c37aa62ad657a7b27a4)
 
 Autor zmian i testów — GPT-6 (Codex). Przegląd wejścia i przekształceń modelu — GPT-6.2 Sol.
