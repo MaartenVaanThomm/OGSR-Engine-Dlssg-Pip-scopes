@@ -4,6 +4,28 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Hamowanie po ruchu myszą od [wersji 415](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/d29fc040af1c857209b07c37aa62ad657a7b27a4)
+
+Autor zmian i testów — GPT-6 (Codex). Przegląd wejścia i przekształceń modelu — GPT-6.2 Sol.
+
+W trybie 2 przy rozpoczęciu obrotu ręce mają zostać trochę z tyłu. Przy gwałtownym zatrzymaniu mają jeszcze przez chwilę nieść karabin w dotychczasową stronę, wyhamować i wrócić. Powolne wytracanie prędkości powinno dać słabszy efekt. To cel do sprawdzenia w grze.
+
+W wersji 415 zatrzymanie myszy nie zerowało sprężyn. Przy stałej prędkości obracania chwyt dochodził do stałego wychylenia, a jego prędkość względem oka mogła spaść prawie do zera. Po zatrzymaniu zostawała głównie reakcja powrotna. Ruch oka, przesunięcie chwytu oraz obroty wokół kotwicy mogą się częściowo znosić w projekcji. Stopień tego znoszenia zależy od animacji i geometrii. Zwykły log bez śladu ruchu nie pozwala ustalić jego wartości.
+
+W Slop-Ray [osobne położenia rąk i kamery](https://github.com/smoke-0n-the-water/stalker-dlss-fg-bodycam-pip/blob/6d894ba0a3864a29a66920e13f321ce2cc364b12/src/xrGame/bodycam_reference/camera.cpp#L165-L177) współpracują z [filtracją ruchu i sprężynami uwzględniającymi prędkość celu](https://github.com/smoke-0n-the-water/stalker-dlss-fg-bodycam-pip/blob/6d894ba0a3864a29a66920e13f321ce2cc364b12/src/xrGame/bodycam_reference/spring.cpp#L173-L213). Własna adaptacja OGSR zachowuje reakcję widoku, czułość i wyprzedzenie lufy z 415. `ArmMomentum` w `ogsr_engine/Include/pip_ads_rig.h:156` wyprowadza względną prędkość dłoni ze zmiany prędkości kątowej myszy. Poziom i pion mają oddzielne sprężyny. Masa i kondycja zmieniają odpowiedź. Ukośne ruchy mają wspólny limit przesunięcia. Parametry i efektywne ramiona ruchu są założeniami tej adaptacji. To model proceduralny.
+
+Nowy składnik zmienia przesunięcie chwytu, barki i pozycje łokci. Nie jest dodawany do sterowania, do kierunku strzału ani do ruchu oka. Zmiana kąta samej kamery przy braku zdarzenia myszy nie ładuje dodatkowej bezwładności. Ruch wygasa podczas opuszczania karabinu. Przy biodrze, w trybie 1 i przy wyłączonej funkcji nowy składnik pozostaje zerowy.
+
+### Próba porównawcza
+
+1. Ustaw `g_pip_ads_mode 2` i `g_immersion_ads_wpn_scale 1`. Zatrzymaj postać. Na pełnym ADS wykonaj równy obrót, zatrzymaj nagle mysz i obserwuj krawędź obudowy względem środka ekranu. Powtórz w pionie, po skosie i z powolnym hamowaniem. Przy drobnej poprawce sprawdź, czy celowanie pozostaje precyzyjne.
+2. Po wyjściu z ADS zmień wyłącznie `g_pip_ads_inertia` z 1 na 0 i powtórz. Wartość 0 pozwala porównać ruch z wersją 415. Po próbie przywróć 1. Przeprowadź taki sam test na SUSAT i PSO.
+3. Przy wątpliwościach włącz na czas jednego powtórzenia `g_pip_ads_log 1` i przywróć 0. Porównuj klatki z tym samym identyfikatorem broni i numerem sesji. `quiet_ms` oznacza czas modelu od ostatniego niezerowego przesunięcia myszy, a −1 oznacza brak takiej próbki. Ta wartość nie mierzy opóźnienia sprzętu.
+
+`[pip_carry]` zawiera oszacowaną prędkość obrotu, wkład przesunięcia przed skalą HUD oraz prędkość sprężyn przed ograniczeniem. `[pip_gate]` sygnalizuje pominiętą pozę w ADS. `[pip_stop]` wymaga włączonej optyki i aktualnego dopasowania geometrii. Pokazuje przewidywany środek okularu w pikselach projekcji HUD i oddzielnie zmianę po odjęciu dodatkowej translacji chwytu. Przy braku dopasowania sprawdź `[pip_lens]`. To wyliczenie z geometrii przed przetwarzaniem obrazu, bez odczytu pikseli gry.
+
+Test `ProjectedEyeAfterMouseStop` porównuje ruch ze składnikiem i bez niego przy prędkości 0,25 rad/s i częstotliwościach 30–240 kl./s. Używa przykładowego punktu w odległości 100 mm, zastępczej kotwicy i rzutu 3840 × 2160. Wynik nie określa przesunięcia konkretnego modelu. Pozostałe próby obejmują zmianę kierunku, pauzę, masę, ruch ukośny, stopniowe hamowanie i nierówny rozkład zdarzeń myszy.
+
 ## Zmiany po [buildzie 414](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/3a472213c4af713371080db47acd19ab7b348aa9)
 
 Autor aktualizacji i kodu — GPT-6 (Codex). Przegląd ruchu i optyki — GPT-6.2 Sol. Przegląd testów — GPT-6 Luna.
@@ -50,12 +72,13 @@ Przetestuj pełne i przerwane przejście do celowania, krok w bok, hamowanie, po
 
 Korzystaj z tej samej broni, pozycji i czułości. Zmieniaj jedną rzecz naraz po wyjściu z celowania. Zapisz dotychczasowe ustawienia. Potrzebne są włączone `r_3dss_pip`, `g_immersion_motion` i `g_immersion_ads_wpn` oraz dodatnie skale ruchu broni i ADS.
 
-Zakresy poleceń określają `ogsr_engine/xrGame/console_commands.cpp:1835-1845` i `ogsr_engine/Layers/xrRender/xrRender_console.cpp:1016`. Wartości początkowe modelu zapisano w `ogsr_engine/xrGame/ImmersionMotion.cpp:34-35` oraz `ogsr_engine/xrGame/ImmersionMotion.cpp:90-98`.
+Zakresy poleceń określają `ogsr_engine/xrGame/console_commands.cpp:1835-1846` i `ogsr_engine/Layers/xrRender/xrRender_console.cpp:1016`. Wartości początkowe modelu zapisano w `ogsr_engine/xrGame/ImmersionMotion.cpp:34-35` oraz `ogsr_engine/xrGame/ImmersionMotion.cpp:90-99`.
 
 | Polecenie i wartość początkowa | Próba |
 | --- | --- |
 | `g_pip_ads_mode 2` | 0 przywraca działanie bazy, 1 mocniej tłumi powrót, 2 pozwala na przejście przez pozycję spoczynkową. |
 | `g_pip_ads_body 1` | 0 przywraca poprzedni model chodu liczony z przemieszczenia, wyłącza nowe reakcje na postawę i lądowanie. Nie zmienia odpowiedzi na ruch myszy. |
+| `g_pip_ads_inertia 1` | W trybie 2 skaluje reakcję ramion na przyspieszanie i hamowanie myszą. Zakres 0–1,5. |
 | `g_pip_ads_weight 1` | 0 wyłącza przemieszczenie chwytu i dodany łuk wejścia. Zakres 0–2. |
 | `g_pip_ads_raise_scale 1.35` | Mnożnik czasu podnoszenia w zakresie 0,5–3. Większa wartość wydłuża ruch. |
 | `g_pip_ads_lower_scale 1.1` | Mnożnik czasu opuszczania w zakresie 0,5–3. |

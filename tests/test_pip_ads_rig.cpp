@@ -369,3 +369,193 @@ TEST(PipAds, PausedPupilAndReversal)
     CHECK_EQ(t.zero.depth,neutral.depth);
     CHECK(reacquired.u < -.009f && reacquired.v > .003f && reacquired.depth < -.019f);
 }
+
+namespace
+{
+// Synthetic unanimated lens, 100 mm in front of the neutral eye. Use the
+// fallback grip pivot from player_hud and the order in GripDelta. No claim
+// about the actual attachment distance of a particular asset.
+pipads::Projection LensPixels(const pipads::Pose& p, float depth = .100f)
+{
+    auto rotate = [](float& a, float& b, float angle)
+    {
+        const float c = std::cos(angle), s = std::sin(angle);
+        const float old = a;
+        a = c*old-s*b;
+        b = s*old+c*b;
+    };
+    float x = -.055f, y = .075f, z = depth-.245f;
+    rotate(x,y,p.roll);
+    rotate(y,z,p.pitch);
+    rotate(z,x,p.yaw);
+    x += .055f+p.x-p.eyeX;
+    y += -.075f+p.y-p.eyeY;
+    z += .245f+p.z;
+    rotate(z,x,-p.eyeYaw);
+    rotate(y,z,-p.eyePitch);
+    const float sy = 1.f/std::tan(.5f*54.4f*.01745329252f);
+    const auto uv = pipads::Project(x,y,z,sy*9.f/16.f,sy);
+    return {3840.f*uv.x,2160.f*uv.y};
+}
+
+pipads::Pose Hold(pipads::Rig& rig, const pipads::Input& input, int fps, float seconds)
+{
+    const float dt = 1.f/float(fps);
+    const int frames = int(seconds*float(fps));
+    pipads::Pose result{};
+    for (int i=0;i<frames;++i) result = rig.Update(input,dt);
+    const float remaining = seconds-float(frames)*dt;
+    if (remaining > .000001f) result = rig.Update(input,remaining);
+    return result;
+}
+}
+
+TEST(PipAds, ProjectedEyeAfterMouseStop)
+{
+    for (int fps : {30,60,90,120,144,240})
+    {
+        pipads::Rig moving{}, baseline{};
+        pipads::Input input{};
+        input.mount = 1.f;
+        input.horizontal = .25f;
+        auto off = input;
+        off.inertia = 0.f;
+        const auto start = Hold(moving,input,fps,1.f);
+        const auto oldStart = Hold(baseline,off,fps,1.f);
+        CHECK_NEAR(start.carryX,0.f,.000001f);
+        input.horizontal = off.horizontal = 0.f;
+        input.mouseDriven = off.mouseDriven = false;
+        const auto p = Hold(moving,input,fps,.1f);
+        const auto q = Hold(baseline,off,fps,.1f);
+        CHECK_EQ(p.eyeX,q.eyeX);
+        CHECK_EQ(p.eyeYaw,q.eyeYaw);
+        CHECK_EQ(p.eyePitch,q.eyePitch);
+        CHECK_EQ(p.yaw,q.yaw);
+        CHECK_EQ(p.roll,q.roll);
+        CHECK_EQ(q.carryX,0.f);
+        CHECK(p.x > q.x && p.shoulderX > q.shoulderX);
+        CHECK_NEAR(p.x-q.x,p.carryX,.000001f);
+        CHECK(p.carryX > 0.f && p.carryY == 0.f);
+        for (float depth : {.075f,.10f,.16f})
+        {
+            const auto glass = LensPixels(p,depth);
+            const auto old = LensPixels(q,depth);
+            CHECK(glass.x > old.x);
+            CHECK(glass.x > LensPixels(start,depth).x);
+        }
+        const float travel = LensPixels(p).x-LensPixels(start).x;
+        const float before = LensPixels(q).x-LensPixels(oldStart).x;
+        std::printf("[PipStop] fps=%d rate=.25 100ms delta_px=%.3f old_px=%.3f added_mm=%.4f\n",
+            fps,travel,before,1000.f*p.carryX);
+        const auto settled = Hold(moving,input,fps,2.f);
+        CHECK_NEAR(settled.carryX,0.f,.000001f);
+        CHECK_NEAR(LensPixels(settled).x,0.f,.005f);
+    }
+}
+
+TEST(PipAds, BrakeDirectionAndTiming)
+{
+    for (int fps : {30,60,90,120,144,240})
+    {
+        pipads::Input in{};
+        in.mount = 1.f;
+        in.horizontal = -.40f;
+        in.vertical = .30f;
+        pipads::Rig rig{}, reference{};
+        Hold(rig,in,fps,1.f);
+        Hold(reference,in,240,1.f);
+        in.horizontal = in.vertical = 0.f;
+        in.mouseDriven = false;
+        const auto down = rig.Update(in,1.f/float(fps));
+        CHECK(down.carryX < 0.f && down.carryY < 0.f);
+        const auto p = Hold(rig,in,fps,.1f-1.f/float(fps));
+        const auto q = Hold(reference,in,240,.10f);
+        CHECK(p.carryX < down.carryX && p.carryY < down.carryY);
+        CHECK_NEAR(p.carryX,q.carryX,.00001f);
+        CHECK_NEAR(p.carryY,q.carryY,.00001f);
+        const auto tail = Hold(rig,in,fps,.15f);
+        CHECK(std::abs(tail.carryX) < std::abs(p.carryX));
+        CHECK(std::abs(tail.carryY) < std::abs(p.carryY));
+    }
+}
+
+TEST(PipAds, MomentumIsolationAndPause)
+{
+    pipads::Input in{};
+    in.mount = 1.f;
+    in.horizontal = .35f;
+    pipads::Rig rig{};
+    const auto a = rig.Update(in,.06f);
+    CHECK(a.carryX < 0.f);
+    in.horizontal = -.35f;
+    const auto pause = rig.Update(in,0.f);
+    CHECK_EQ(a.carryX,pause.carryX);
+    CHECK_EQ(a.x,pause.x);
+    CHECK(rig.Update(in,.005f).carryX < 0.f);
+    CHECK(rig.Update(in,.1f).carryX > 0.f);
+    in.mount = 0.f;
+    CHECK_EQ(rig.Update(in,.01f).carryX,0.f);
+    in.mount = 1.f;
+    in.reference = false;
+    CHECK_EQ(rig.Update(in,.08f).carryX,0.f);
+    in.reference = true;
+    in.mouseDriven = false;
+    in.impulse = 1.f;
+    const auto recoil = rig.Update(in,.08f);
+    CHECK_EQ(recoil.carryX,0.f);
+    CHECK(recoil.z < 0.f);
+}
+
+TEST(PipAds, MomentumEnvelopeAndMass)
+{
+    pipads::Rig heavy{}, light{}, small{}, fast{};
+    pipads::Input in{};
+    in.mount = 1.f;
+    in.horizontal = .3f;
+    in.kg = 5.f;
+    const auto h = heavy.Update(in,.08f);
+    in.kg = 2.f;
+    const auto l = light.Update(in,.08f);
+    CHECK(h.carryX < l.carryX && l.carryX < 0.f);
+    in.kg = 3.5f;
+    in.horizontal = .001f;
+    CHECK(std::abs(small.Update(in,.08f).carryX) < .00001f);
+    for (int i=0;i<200;++i)
+    {
+        in.horizontal = (i/8)%2 ? 10.f : -10.f;
+        in.vertical = .75f*in.horizontal;
+        const auto p = fast.Update(in,.01f);
+        CHECK(std::isfinite(p.carryX) && std::isfinite(p.carryY));
+        CHECK(std::hypot(p.carryX,p.carryY) <= .005501f);
+    }
+}
+
+TEST(PipAds, AbruptAndGradualBraking)
+{
+    pipads::Rig abrupt{}, smooth{}, packets{};
+    pipads::Input in{};
+    in.mount = 1.f;
+    in.horizontal = .30f;
+    Hold(abrupt,in,120,1.f);
+    Hold(smooth,in,120,1.f);
+    for (int i=0;i<120;++i)
+    {
+        in.horizontal = i%2 ? 0.f : .60f;
+        in.mouseDriven = i%2 == 0;
+        packets.Update(in,1.f/120.f);
+    }
+    in.mouseDriven = true;
+    for (int i=1;i<=60;++i)
+    {
+        in.horizontal = .30f*(1.f-float(i)/60.f);
+        smooth.Update(in,1.f/120.f);
+    }
+    in.horizontal = 0.f;
+    in.mouseDriven = false;
+    const auto hard = Hold(abrupt,in,120,.1f);
+    const auto soft = Hold(smooth,in,120,.1f);
+    const auto uneven = Hold(packets,in,120,.1f);
+    CHECK(hard.carryX > soft.carryX && soft.carryX > 0.f);
+    CHECK(uneven.carryX > 0.f);
+    CHECK_NEAR(uneven.carryX,hard.carryX,.00020f);
+}
