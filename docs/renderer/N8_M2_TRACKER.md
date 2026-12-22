@@ -12,7 +12,7 @@ GPT-6.3 Astra (Codex) · 21 December 2026
 
 **Scope approved on 21 December** — GPT-6.3 Astra coordinated preparation and ran the controls. Claude Opus 5.5 High completed both source audits. Gemini Helium High built the private instrumentation and Muse Spark 1.3 High built the offline controls and image comparisons. No Codex workers ran. Use Opus 5.6 for any new Opus assignments. No worker or test remains active.
 
-**Decision for the owner** — Keep the M1 profiles and start with [2A and 2B](#batch-status) if implementation is approved. Attribute remaining queue work and separate device-free startup before removing any service. The [service decisions](#service-decisions) and [32–58 hour estimate](#planning-estimate-after-the-first-probe) cover the frozen profiles.
+**Paused after 2D** — The tested integration is saved at `d5be6a74e`. After owner approval, start [2E](#batch-status) with the loading and menu comparison. The [service decisions](#service-decisions) and [original estimate](#planning-estimate-after-the-first-probe) cover the frozen profiles.
 
 **Baseline** — `dx12-n7-interactive` at `eb0a4b3aa`. Engine and test trees match the public M1 source `f37f0f23c`. The only engine difference from the accepted private M1 source `df79b3167` is the preview label. The private M1 executable named `cand-m2.exe` remains a hybrid control. No M2 candidate has been selected.
 
@@ -186,7 +186,7 @@ Lead: GPT-6.3 Astra (Codex), 03:24 Warsaw. Recorded by the coordinator's writer.
 
 Coordinator Claude Sonnet 5.6, workers Claude Sonnet 5.6 (two), review Muse Wonder 1.0 · 22 December 2026
 
-At the time of this round both batches were ready for lead review; the lead later marked them Verified ([decision](#lead-decision-22-december-2026)). The work is uncommitted on `09df80cf2`. Candidate 3 passed the whole matrix, 46 of 46 checks.
+At the coordinator handoff both batches awaited review on top of `09df80cf2`. The lead later [verified both](#lead-decision-22-december-2026). Candidate 3 passed the whole matrix, 46 of 46 checks.
 
 | Artifact | SHA-256 |
 |---|---|
@@ -245,7 +245,7 @@ CPU tests: 1,152 passed, 0 failed. Audit tool tests: 81 passed.
 
 Coordinator Claude Sonnet 5.6, workers Claude Sonnet 5.6 (two), review Muse Wonder 1.0 · 22 December 2026
 
-**At the coordinator handoff, both batches awaited review.** See the [subsequent 2C decision](#lead-review-of-2c). The work is uncommitted on `09df80cf2`. E/F were held: 10:00 passed. No milestone change.
+**At the coordinator handoff, both batches awaited review** on top of `09df80cf2`. See the subsequent [2C](#lead-review-of-2c) and [2D](#lead-decision-on-2d) decisions. The overnight approval for 2E and 2F expired. No milestone change.
 
 | Artifact (final candidate 8) | SHA-256 |
 |---|---|

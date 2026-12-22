@@ -13,7 +13,9 @@
 
 **Open parity issue.** The ordinary R4 comparison still differs on sun, local shadows, crow timing and particle counts. The paired test changes the reference for diagnosis only. Keep both tests for integration. The hybrid still uses 11On12 and no-legacy stops at `render_target`. No cutover or full M1 requalification. Two Claude Sonnet 5.6 High workers handled engine and checker work. The engine worker used Low for the replay timing control. GPT-6.3 Astra ran the GPU controls under AgentMutex and rechecked the archived verdicts.
 
-Evidence and reconstruction instructions are in `V:/BzExcluded/R5-Archive/DX12/N8-M2-lead-20261222/reports/lead2`. Keep active work on D: or E: and verify archived hashes and replay paths before retiring staged copies. The checkout at `09df80cf2` has uncommitted changes. **2E and 2F remain held** after the overnight approval expired.
+**Saved revision** · `d5be6a74e59666220bc6f4449dcfdb96f66ec595` on `dx12-n7-interactive`. Its Git tree matches the archived 106-file patch applied to `09df80cf2`. Evidence and reconstruction instructions are in `V:/BzExcluded/R5-Archive/DX12/N8-M2-lead-20261222/reports/lead2`. Keep active work on D: or E: and verify archived hashes and replay paths before retiring staged copies.
+
+**Paused at the owner's request.** No workers, tests or pending runs. Keep 2E and later on hold until the owner resumes work. Start 2E with a focused loading and menu comparison on vanilla OGSR, including missing-widget and blank-screen controls. Use AgentMutex for each run. Keep the ordinary and paired comparisons for integration.
 
 ## 22 December 2026 · N8 M2: 2A and 2B Verified; 2C ready for lead review; 2D not verified
 
