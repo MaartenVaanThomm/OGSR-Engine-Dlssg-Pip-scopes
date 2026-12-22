@@ -135,14 +135,9 @@ struct AdsImage
 // The middle is a registered PiP image. A continuous radial map bends the field.
 // A separate path folds the scene into the lip of the lens. No history or
 // screen-space colour overlay, and no sampling of the player-facing surface.
-AdsImage ads_image(AdsLens lens, float2 uv, float2 tc, float scale, float2 a, float2 b, float det)
+AdsImage ads_open_image(AdsLens lens, float2 uv, float2 tc, float scale, float2 a, float2 b, float det)
 {
-    AdsImage o;
-    o.scene = 0;
-    o.wall = 0;
-    [branch] if (max(lens.transmission.r,max(lens.transmission.g,lens.transmission.b))+lens.wall < .00001)
-        return o;
-
+    AdsImage o = (AdsImage)0;
     float2 q = 2*(uv-.5);
     float r = saturate(length(q));
     float2 dir = q/max(length(q),.00001);
@@ -212,6 +207,15 @@ AdsImage ads_image(AdsLens lens, float2 uv, float2 tc, float scale, float2 a, fl
     }
     o.wall = (.002+light*.093)*lens.wall;
     return o;
+}
+
+AdsImage ads_image(AdsLens lens, float2 uv, float2 tc, float scale, float2 a, float2 b, float det)
+{
+    AdsImage result = (AdsImage)0;
+    float visible = max(lens.transmission.r,max(lens.transmission.g,lens.transmission.b))+lens.wall;
+    [branch] if (visible >= .00001)
+        result = ads_open_image(lens,uv,tc,scale,a,b,det);
+    return result;
 }
 
 float3 ads_compose(AdsLens lens, AdsImage optics, float3 field)

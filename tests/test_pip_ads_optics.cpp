@@ -65,19 +65,21 @@ float4 pip_prev_sample0(float2 uv)
     float mode = pip_ads_axis.w;
     if (mode < .5) return float4(uv.xxx,1);
     if (mode < 1.5) return 1;
-    if (mode > 3.5) return 0;
-    float x = mode < 2.5 ? .67 : .33;
+    if (mode == 4) return 0;
+    float x = mode == 3 ? .33 : .67;
     return float4(.04,.34,1,1)*(1-smoothstep(.018,.028,distance(uv,float2(x,.5))));
 }
 float4 main(float4 pixel : SV_Position) : SV_Target
 {
-    float2 uv = pixel.xy*screen_res.zw;
+    float2 tc = pixel.xy*screen_res.zw;
+    // Mirroring the mesh must not mirror the world.
+    float2 uv = pip_ads_axis.w == 5 ? float2(1-tc.x,tc.y) : tc;
     float2 a = ddx(uv), b = ddy(uv);
     float det = a.x*b.y-b.x*a.y;
-    float3 pos = float3((uv-.5)*float2(.024,-.024),.105);
+    float3 pos = float3((tc-.5)*float2(.024,-.024),.105);
     AdsLens lens = ads_lens(uv,pixel.xy,pos,a,b,det,true,4.);
     if (!lens.pupil) return float4(-1,-1,-1,-1);
-    AdsImage optics = ads_image(lens,uv,uv,1.,a,b,det);
+    AdsImage optics = ads_image(lens,uv,tc,1.,a,b,det);
     // White mode includes the equivalent of an opaque lit aiming mark.
     float3 field = pip_ads_axis.w == 1 ? float3(1,1,1) : optics.scene;
     return float4(ads_compose(lens,optics,field),lens.transmission.g);
@@ -199,6 +201,9 @@ TEST(PipOptics, RenderLensWithWarp)
     CHECK(r > 0u && l > 0u);
     CHECK_EQ(sector(blueR,false),0u);
     CHECK_EQ(sector(blueL,true),0u);
+    const auto mirrored = probe.Render(5);
+    CHECK(sector(mirrored,true) > 0u);
+    CHECK_EQ(sector(mirrored,false),0u);
     const auto unlit = probe.Render(4);
     CHECK_EQ(sector(unlit,true),0u);
     CHECK_EQ(sector(unlit,false),0u);

@@ -25,6 +25,14 @@ Na Windows `tests/test_pip_ads_optics.cpp` wykonuje wspólny kod HLSL za pomocą
 
 W grze porównaj ten sam kadr przy `g_pip_ads_optics 1` i `0` po wyjściu z ADS między próbami. Wartość 0 wybiera bazową optykę. Dokładne porównanie z wersją 416 wymaga jej paczki. Zacznij od LR300 z SUSAT, następnie powtórz z PSO. Przesuń jasny punkt do przeciwległej połowy, potem usuń go z pola. Sprawdź również ciemny kadr, prostą krawędź przy środku i brzegu, przerwane podnoszenie oraz ponowne otwarcie po serii. Porównuj taką samą skalę soczewki i PiP.
 
+### Punkty odniesienia w nagraniu
+
+- W klatce 50 prześwit jest jeszcze wąski. W 80 widać już otwarte pole i siatkę.
+- W klatkach 283, 287, 290, 293 i 298 niebieskiemu punktowi w górnej prawej części obrazu towarzyszy wąski łuk przy obrzeżu. Na wycinkach 287, 290 i 293 w skali 1:1 widać wyraźnie kształt i zwężenie końców łuku. Test WARP sprawdza stronę łuku także po odwróceniu współrzędnych siatki.
+- Porównaj 404, 408, 410, 412 i 417. Dolna część pola ciemnieje, otwiera się i ponownie ciemnieje. Oceniaj zasięg przesłonięcia i powrót widoczności. Zawartość odbicia w zamkniętym okularze zostaje na osobny etap.
+
+To wybrane momenty z sekwencji referencyjnej. Same klatki nie pozwalają wskazać konkretnego algorytmu ani zmierzyć zgodności z nowym buildem.
+
 ### Odłożone prace
 
 Po próbie 416 użytkownik widział głównie krótkie drgnięcie lunety. Po wdrożeniu pełniejszej kinetyki ramion i kości trzeba zgrać wygaszanie ruchu całego karabinu na kilku osiach po zatrzymaniu myszy. Dotychczasowy test środka okularu nie rozstrzyga odczucia masy broni.
