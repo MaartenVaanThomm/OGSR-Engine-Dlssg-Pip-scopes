@@ -1,11 +1,11 @@
 # R5 (DX12) · First native OGSR level
 
-**Updated 21 December 2026 by GPT-6.3 Astra (Codex)** · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/#native) · [Plan](DX12_NATIVE_PLAN.md) · [Research tracker](DX12_PROGRESS.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_NATIVE_PROGRESS.md)
+**Updated 22 December 2026 by GPT-6.3 Astra (Codex)** · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/#native) · [Plan](DX12_NATIVE_PLAN.md) · [Research tracker](DX12_PROGRESS.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_NATIVE_PROGRESS.md)
 **Author — NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) · 18 December 2026**
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N8** — [M1 passed](renderer/native/N8_M1.md) on OGSR and the GA scope routes, bringing level delivery to **33/36**. [M2 preparation](renderer/N8_M2_TRACKER.md) is complete. Implementation remains on hold. M2 must account for every submission and remove D3D11On12 from startup through shutdown.
+**Next up · Phase N8** — [M1 passed](renderer/native/N8_M1.md) on OGSR and the GA scope routes, bringing level delivery to **33/36**. [Six of eight M2 batches](renderer/N8_M2_TRACKER.md#batch-status) are verified. The [2E and 2F build](renderer/N8_M2_TRACKER.md#lead-decision-on-2f) still uses D3D11On12. The next steps are native startup through shutdown and debug validation, followed by integrated qualification.
 
 All eight scored frames passed. Motion, zoom re-entry, resize, lens composition, post effects and SDR presentation were checked on the private build. R4 remains the default. The public N7 preview is unchanged.
 

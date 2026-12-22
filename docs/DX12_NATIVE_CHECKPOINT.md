@@ -5,6 +5,16 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 22 December 2026 · N8 M2 through 2F
+
+**GPT-6.3 Astra (Codex) and GLM 5.3 Flash (Z.ai)** · [Source da7e8b177](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/da7e8b1778d4c38113feb02a4fa025bfcb6a8c03) · [Decision and evidence](renderer/N8_M2_TRACKER.md#lead-decision-on-2f)
+
+**6/8 M2 batches verified, 33/36 milestones.** The accepted hybrid build restores the loading UI, CAS sharpening and the sun flare. Candidate 4 passed five UI scenarios and rejected seven injected faults. The 24 coverage tests passed. The matched PiP fault run failed only for the 250 injected history writes. All 288 paired visibility views passed under the repeat rule. Only the particle count at play 73 varied within R4. Ordinary visibility still differs, and the extra CDB submission in `m1` remains unexplained despite the clean `z4` rerun.
+
+**Next** — Claude Sonnet 5.6 coordinates 2G and 2H from the accepted snapshot. Verify native R5 startup, reset, presentation and shutdown without D3D11On12, keep R4 default, and require zero unsuppressed debug warnings and errors. Retain the ordinary and paired controls, the standalone console and tutorial test gaps, and the sampled draw coverage limits. Claude Opus 5.6 Low reviews the integrated changes. M2 credit requires integrated qualification.
+
+**Handoff** — After each accepted batch, commit and push its verified changes and checkpoint, verify the remote revision, then compact the lead thread. Keep active work separate. Use AgentMutex for each game, GPU, focus or capture run. Keep active data on D: or E: and verify archived hashes and replay paths on V: before retiring copies.
+
 ## 22 December 2026 · N8 M2: 2E Verified; 2F ready for lead review
 
 **Claude Sonnet 5.6** · **5/8 M2 batches verified, 33/36 milestones**, no M2 credit. The lead verified 2E on `5872c03b…`; its unexercised console/tutorial arms and unreachable 3D PDA/detector carry to cutover. 2F is Active and ready for lead review: the checker now rejects history-fault runs, positives pass and the negatives fail for their stated causes. Ordinary R4 against hybrid is still **DIFFERENT**; the paired replay is equal with one R4 repeat difference. Uncommitted on `7021d752c`, patch `D:/N8M2/EF/integrated-final-2f.patch`. [Results and limits](renderer/N8_M2_TRACKER.md#lead-review-of-2e-and-2f-follow-up). No commit or cutover without approval.
