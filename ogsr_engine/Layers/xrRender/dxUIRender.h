@@ -37,6 +37,10 @@ private:
     u32 m_iMaxVerts;
     u32 vOffset;
 
+    // 2E: capture-only batch (no D3D11 vertex lock or draw).
+    bool m_captureOnly{};
+    xr_vector<u8> m_scratch;
+
     FVF::TL* TL_start_pv;
     FVF::TL* TL_pv;
 

@@ -188,6 +188,7 @@
 #include <utility>
 #include <vector>
 #include <shellapi.h>
+#include "level_flare_bridge.h"
 
 #include "../../Include/level_atmosphere.h"
 #include "../../Include/level_emissive.h" // N7 M4 D fx emissive stream
@@ -3516,7 +3517,11 @@ inline void commit(
                 }
                 // Keep the synthetic post-chain control independent of the live PP clock.
                 if (!syntheticPost && r5::liveStaticMode() && renderer.Target)
+                {
                     view.postPp = renderer.Target->capturePostPp();
+                    view.flare = level_flare_bridge::capture(view.frame, view.play, view.pip);
+                    view.cas = ps_r_cas;
+                }
             }
         }
 

@@ -31,8 +31,18 @@ void dxFontRender::RenderFragment(CGameFont& owner, u32& i, bool shadow_mode, fl
     level_ui_collect::begin_font(shadow_mode);
 
     // lock AGP memory
-    u32 vOffset;
-    FVF::TL* v = (FVF::TL*)RImplementation.Vertex.Lock(length * 4, pGeom.stride(), vOffset);
+    u32 vOffset = 0;
+    // 2E: capture only while the native presenter collects (no D3D11 issue).
+    const bool captureOnly = level_ui_tap::collecting();
+    static xr_vector<FVF::TL> scratch;
+    FVF::TL* v;
+    if (captureOnly)
+    {
+        scratch.resize(size_t(length) * 4);
+        v = scratch.data();
+    }
+    else
+        v = (FVF::TL*)RImplementation.Vertex.Lock(length * 4, pGeom.stride(), vOffset);
     const FVF::TL* start = v;
 
     for (; i < last; i++)
@@ -138,11 +148,15 @@ void dxFontRender::RenderFragment(CGameFont& owner, u32& i, bool shadow_mode, fl
 
     // Unlock and draw
     const u32 vCount = (u32)(v - start);
-    RImplementation.Vertex.Unlock(vCount, pGeom.stride());
+    if (!captureOnly)
+        RImplementation.Vertex.Unlock(vCount, pGeom.stride());
     if (vCount)
     {
-        RCache.set_Geometry(pGeom);
-        RCache.Render(D3DPT_TRIANGLELIST, vOffset, 0, vCount, 0, vCount / 2);
+        if (!captureOnly)
+        {
+            RCache.set_Geometry(pGeom);
+            RCache.Render(D3DPT_TRIANGLELIST, vOffset, 0, vCount, 0, vCount / 2);
+        }
 
         // N6 M4 D: submit right after the real issue. The font role comes from
         // the actual pixel shader of the font element, never from a shader name

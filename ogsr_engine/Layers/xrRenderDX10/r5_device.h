@@ -132,6 +132,10 @@ HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture);
 // always receives issued/digest for a frame actually rendered, plus the
 // top-down raw RGBA8 before/after pair only when frame.sample is set.
 // The frame storage must outlive the present() call.
+// Names the step and native record call behind a failed present().
+const char* presentFailureStep();
+const char* presentFailureLiveCall();
+
 HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval, unsigned presentFlags,
     const level_ui::Frame* ui = nullptr, level_ui::Result* uiResult = nullptr);
 

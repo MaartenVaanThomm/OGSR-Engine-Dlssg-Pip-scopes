@@ -127,6 +127,24 @@ void dxUIRender::StartPrimitive(u32 iMaxVerts, ePrimitiveType primType, ePointTy
         topology = level_ui_collect::Topology::LineList;
     level_ui_collect::begin_ui(topology, pointType == pttTL);
 
+    // 2E: while the native presenter captures, the UI is capture only. Vertices
+    // go to CPU scratch and nothing is issued to D3D11.
+    m_captureOnly = level_ui_tap::collecting();
+    if (m_captureOnly)
+    {
+        if (m_PointType == pttTL)
+        {
+            m_scratch.resize(size_t(m_iMaxVerts) * sizeof(FVF::TL));
+            TL_start_pv = TL_pv = reinterpret_cast<FVF::TL*>(m_scratch.data());
+        }
+        else
+        {
+            m_scratch.resize(size_t(m_iMaxVerts) * sizeof(FVF::LIT));
+            LIT_start_pv = LIT_pv = reinterpret_cast<FVF::LIT*>(m_scratch.data());
+        }
+        return;
+    }
+
     switch (m_PointType)
     {
     case pttLIT:
@@ -152,15 +170,21 @@ void dxUIRender::FlushPrimitive()
         p_cnt = LIT_pv - LIT_start_pv;
         VERIFY(u32(p_cnt) <= m_iMaxVerts);
 
-        RImplementation.Vertex.Unlock(u32(p_cnt), hGeom_LIT.stride());
-        RCache.set_Geometry(hGeom_LIT);
+        if (!m_captureOnly)
+        {
+            RImplementation.Vertex.Unlock(u32(p_cnt), hGeom_LIT.stride());
+            RCache.set_Geometry(hGeom_LIT);
+        }
         break;
     case pttTL:
         p_cnt = TL_pv - TL_start_pv;
         VERIFY(u32(p_cnt) <= m_iMaxVerts);
 
-        RImplementation.Vertex.Unlock(u32(p_cnt), hGeom_TL.stride());
-        RCache.set_Geometry(hGeom_TL);
+        if (!m_captureOnly)
+        {
+            RImplementation.Vertex.Unlock(u32(p_cnt), hGeom_TL.stride());
+            RCache.set_Geometry(hGeom_TL);
+        }
         break;
     default: NODEFAULT;
     }
@@ -189,8 +213,11 @@ void dxUIRender::FlushPrimitive()
 
     if (primCount > 0)
     {
-        r5_audit::count(r5_audit::Id::UiDraw);
-        RCache.Render(d3dPrimType, vOffset, primCount);
+        if (!m_captureOnly)
+        {
+            r5_audit::count(r5_audit::Id::UiDraw);
+            RCache.Render(d3dPrimType, vOffset, primCount);
+        }
 
         // N6 M4 D: submit strictly after the real issue, in issue order, with
         // the vertex count the primitive actually consumed. Only the bound

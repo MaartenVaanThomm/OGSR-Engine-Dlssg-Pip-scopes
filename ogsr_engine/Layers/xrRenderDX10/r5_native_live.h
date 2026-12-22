@@ -78,6 +78,7 @@
 #include "r5_native_post_bloom.h"
 #include "r5_native_post_dof.h"
 #include "r5_native_post_pp.h"
+#include "r5_native_flare.h"
 #include "r5_native_distortion.h"
 #include "r5_native_emissive.h"
 #include "r5_native_emissive_target.h"
@@ -595,6 +596,8 @@ public:
         auto& noise = slots_[recordingSlot_].targets[0].postPpNoise;
         if (noise.uploadRecorded)
             noise.ready = true;
+        if (slots_[recordingSlot_].targets[0].flareImage.uploadRecorded)
+            slots_[recordingSlot_].targets[0].flareImage.ready = true;
         recording_ = false;
         return S_OK;
     }
@@ -615,6 +618,8 @@ public:
     // N8 M1 1H: the post chain log of the last recorded frame, in the
     // contract's run:/skip: shape (empty before the first frame).
     const std::string& postChainLog() const { return postLog_; }
+    // The last record step entered; names the failure when recordFrame fails.
+    const char* failedCall() const { return failedCall_; }
 
     // N8 M1 1B: fence value the caller must wait for before record() may
     // reuse a pending view's history write slot, or 0 when that slot has
@@ -824,6 +829,7 @@ public:
         gradePso_.Reset();
         gradeFp16Pso_.Reset();
         postPp_.reset();
+        flare_.reset();
         gradeVs_.Reset();
         gradePs_.Reset();
         gradeSrvHeap_.Reset();
@@ -938,6 +944,8 @@ public:
                     count += readback.resource.Get() != nullptr;
                 count += target.postPpNoise.texture.Get() != nullptr;
                 count += target.postPpNoise.upload.Get() != nullptr;
+                count += target.flareImage.texture.Get() != nullptr;
+                count += target.flareImage.upload.Get() != nullptr;
                 if (target.idReadback.resource)
                     ++count;
                 if (target.colorReadback.resource)
@@ -1156,6 +1164,7 @@ private:
             bool uploadRecorded = false;
             bool ready = false;
         } postPpNoise;
+        PostPpNoise flareImage; // R4 sun gradient texture (2F)
         Readback idReadback;
         Readback colorReadback;
         Readback depthReadback;
@@ -1491,6 +1500,7 @@ private:
         FrameArena* arena, unsigned slotIndex)
     {
         const bool surface = level_surface::instance().ready;
+        failedCall_ = "recordFrame validation";
         HRESULT hr = S_OK;
         // N7 M1 deferred (G): the whole frame shares one deferred flag
         // (mixed flags are rejected at enqueue). Deferred frames bind the
@@ -1599,40 +1609,40 @@ private:
         {
             if (!surface)
                 return E_INVALIDARG;
-            hr = gbufferSurface_.prepare(device, list, true);
+            failedCall_ = "gbufferSurface_.prepare", hr = gbufferSurface_.prepare(device, list, true);
             if (FAILED(hr))
                 return hr;
         }
         else if (surface)
         {
-            hr = surface_.prepare(device, list);
+            failedCall_ = "surface_.prepare", hr = surface_.prepare(device, list);
             if (FAILED(hr))
                 return hr;
         }
         else
         {
-            hr = ensurePipeline(device);
+            failedCall_ = "ensurePipeline", hr = ensurePipeline(device);
             if (FAILED(hr))
                 return hr;
         }
         if (active_.front().wallmarks.active)
         {
-            hr = wallmark_.prepare(device);
+            failedCall_ = "wallmark_.prepare", hr = wallmark_.prepare(device);
             if (FAILED(hr))
                 return hr;
         }
         if (active_.front().particles.active)
         {
-            hr = particles_.prepare(device);
+            failedCall_ = "particles_.prepare", hr = particles_.prepare(device);
             if (FAILED(hr))
                 return hr;
-            hr = distortion_.prepare(device);
+            failedCall_ = "distortion_.prepare", hr = distortion_.prepare(device);
             if (FAILED(hr))
                 return hr;
         }
         if (active_.front().forward.active)
         {
-            hr = forward_.prepare(device);
+            failedCall_ = "forward_.prepare", hr = forward_.prepare(device);
             if (FAILED(hr))
                 return hr;
         }
@@ -1648,7 +1658,7 @@ private:
         }
         if (waterActive)
         {
-            hr = water_.prepare(device);
+            failedCall_ = "water_.prepare", hr = water_.prepare(device);
             if (FAILED(hr))
                 return hr;
         }
@@ -1662,7 +1672,7 @@ private:
             // drain/reset owns that). Begun before ensureTargets so the
             // six particle Position SRV tail slots exist when targets are
             // prepared after retirement.
-            hr = models_.begin(device, active_.front().lighting.generation,
+            failedCall_ = "models_.begin", hr = models_.begin(device, active_.front().lighting.generation,
                 slot.modelUpload);
             if (FAILED(hr))
                 return hr;
@@ -1673,14 +1683,14 @@ private:
             // released on failure (idle drain/reset owns that).
             if (active_.front().transparent.active)
             {
-                hr = transparent_.begin(device,
+                failedCall_ = "transparent_.begin", hr = transparent_.begin(device,
                     active_.front().transparent.generation,
                     slot.transparentUpload);
                 if (FAILED(hr))
                     return hr;
             }
         }
-        hr = ensureTargets(device, slotIndex);
+        failedCall_ = "ensureTargets", hr = ensureTargets(device, slotIndex);
         if (FAILED(hr))
             return hr;
         Target& main = slot.targets[0];
@@ -1697,6 +1707,7 @@ private:
         main.prePpCaptured = false;
         main.postPpSkip = nullptr;
         main.postPpNoise.uploadRecorded = false;
+        main.flareImage.uploadRecorded = false;
         main.postDofDepthReady = false;
         main.postDofFixtureReady = false;
         // N8 M1 1B: clear only this frame's history write slot per view,
@@ -1745,7 +1756,7 @@ private:
                     return E_INVALIDARG;
             }
 #endif
-            hr = recordView(device, list, arena, view, slot, targetIndex, surface);
+            failedCall_ = "recordView", hr = recordView(device, list, arena, view, slot, targetIndex, surface);
             if (FAILED(hr))
                 return hr;
         }
@@ -1755,42 +1766,42 @@ private:
         {
         // N8 M1 fix F2: per-frame exposure reduction of the main
         // Scene plane, independent of sampled dumps.
-        hr = recordExposureReduction(device, list, slot, slotIndex);
+        failedCall_ = "recordExposureReduction", hr = recordExposureReduction(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
         // N8 M1 1C follow-up: camera velocity from depth, main view
         // only, before the temporal resolve consumes the target.
-        hr = recordVelocity(device, list, slot, slotIndex);
+        failedCall_ = "recordVelocity", hr = recordVelocity(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
         // Rest-of-M1: per-object velocity overlay over the camera
         // fill, before the temporal resolve consumes the target.
-        hr = recordObjectVelocity(device, list, arena, slot, slotIndex);
+        failedCall_ = "recordObjectVelocity", hr = recordObjectVelocity(device, list, arena, slot, slotIndex);
         if (FAILED(hr))
             return hr;
         // N8 M1 1E: main-view temporal resolve, after every view has
         // recorded and before the frame is committed. PiP never runs it.
-        hr = recordTemporal(device, list, slot, slotIndex);
+        failedCall_ = "recordTemporal", hr = recordTemporal(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
-        hr = recordPostShafts(device, list, slot, slotIndex);
+        failedCall_ = "recordPostShafts", hr = recordPostShafts(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
         // N8 M1 1F: PiP scope copy/resolve into the scope target. No
         // history input exists on this path, by construction.
-        hr = recordPipResolve(device, list, slot, slotIndex);
+        failedCall_ = "recordPipResolve", hr = recordPipResolve(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
         // N8 M1 1G: lens composite over the main view (PiP frames only).
-        hr = recordLens(device, list, slot, slotIndex);
+        failedCall_ = "recordLens", hr = recordLens(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
         // Batch 3: true DX12 generic reticle + glass composition into FP16
         // main target post-lens, before recordPost / recordGrade.
-        hr = recordReticle(device, list, slot, slotIndex);
+        failedCall_ = "recordReticle", hr = recordReticle(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
-        hr = recordPostBlur(device, list, slot, slotIndex);
+        failedCall_ = "recordPostBlur", hr = recordPostBlur(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
         // Bloom BUILD and the presentation grade share this frame's exposure and ACES selection.
@@ -1809,24 +1820,24 @@ private:
             if (main.gradeMainAces && !level_post_bloom::valid(grade))
                 return E_INVALIDARG;
         }
-        hr = recordPostBloomBuild(device, list, slot, slotIndex);
+        failedCall_ = "recordPostBloomBuild", hr = recordPostBloomBuild(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
-        hr = recordPostBloomDownsample(device, list, slot, slotIndex);
+        failedCall_ = "recordPostBloomDownsample", hr = recordPostBloomDownsample(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
-        hr = recordPostBloomUpsample(device, list, slot, slotIndex);
+        failedCall_ = "recordPostBloomUpsample", hr = recordPostBloomUpsample(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
-        hr = recordPostBloomCombine(device, list, slot, slotIndex);
+        failedCall_ = "recordPostBloomCombine", hr = recordPostBloomCombine(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
         // The grade route keeps the scene intact until live DOF. SSFX
         // bloom is consumed later, within the sole presentation grade.
-        hr = recordPost(device, list, slot, slotIndex);
+        failedCall_ = "recordPost", hr = recordPost(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
-        hr = recordPostDof(device, list, slot, slotIndex);
+        failedCall_ = "recordPostDof", hr = recordPostDof(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
         // Capture the actual FP16 grade input after live DOF. The synthetic
@@ -1844,10 +1855,10 @@ private:
             main.postSceneCaptured = true;
         }
         // N8 M1 1I: presentation grade on the main view, opt-in only.
-        hr = recordGrade(device, list, slot, slotIndex);
+        failedCall_ = "recordGrade", hr = recordGrade(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
-        hr = recordPostPp(device, list, slot, slotIndex);
+        failedCall_ = "recordPostPp", hr = recordPostPp(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
         }
@@ -2136,7 +2147,7 @@ private:
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         params[0].Constants.ShaderRegister = 0;
         params[0].Constants.RegisterSpace = 0;
-        params[0].Constants.Num32BitValues = 7;
+        params[0].Constants.Num32BitValues = 8;
         params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
         params[1].DescriptorTable.NumDescriptorRanges = 1;
@@ -2241,6 +2252,7 @@ private:
                 h.contentsValid = false;
                 h.jitterPixels = {};
             }
+            coverageRow("LEVELCAS %u %u main intensity=%.3f applied=0", mainView->frame, mainView->play, mainView->cas);
             return S_OK;
         }
         float expectedX = 0.f, expectedY = 0.f;
@@ -2318,11 +2330,32 @@ private:
             uint32_t height;
             level_temporal::Jitter worldJitterDeltaNdc;
             uint32_t depthValid;
+            float casIntensity;
         };
-        static_assert(sizeof(Constants) == 28);
+        static_assert(sizeof(Constants) == 32);
         const Constants constants{level_temporal::kHistoryWeight,
             useHistory ? 1u : 0u, rec.width, rec.height, worldJitterDelta,
-            hasDepthSrv ? 1u : 0u};
+            hasDepthSrv ? 1u : 0u, mainView->cas};
+        coverageRow("LEVELCAS %u %u main intensity=%.3f applied=%u", mainView->frame, mainView->play, mainView->cas, mainView->cas > 0.f ? 1u : 0u);
+
+        static const bool historyFault = exactToken(L"-level_pip_hfault");
+        if (historyFault && useHistory && findView(true))
+        {
+            Target& pip = slot.targets[1];
+            if (!pip.color || pip.color->GetDesc().Format != histPrev.color->GetDesc().Format ||
+                pip.color->GetDesc().Width != histPrev.color->GetDesc().Width ||
+                pip.color->GetDesc().Height != histPrev.color->GetDesc().Height)
+                return E_UNEXPECTED; // the negative must not silently do nothing
+            D3D12_RESOURCE_BARRIER copy[2]{
+                transition(pip.color.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE),
+                transition(histPrev.color.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_DEST)};
+            list->ResourceBarrier(2, copy);
+            list->CopyResource(histPrev.color.Get(), pip.color.Get());
+            for (auto& barrier : copy)
+                std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+            list->ResourceBarrier(2, copy);
+            coverageRow("R5HISTFAULT %u %u pip_into_main_history", mainView->frame, mainView->play);
+        }
 
         D3D12_RESOURCE_BARRIER toSrv[7]{};
         UINT toSrvCount = 0;
@@ -2390,7 +2423,9 @@ private:
             D3D12_RESOURCE_STATE_RENDER_TARGET,
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         list->ResourceBarrier(afterCount, afterResolve);
-        if (useHistory)
+        // A warm-up resolve equals the current colour, so the copy changes
+        // nothing there unless CAS is on.
+        if (useHistory || mainView->cas > 0.f)
         {
             list->SetPipelineState(temporalPsoCopy_.Get());
             const D3D12_CPU_DESCRIPTOR_HANDLE colorRtv = offset(
@@ -4961,12 +4996,63 @@ private:
         return S_OK;
     }
 
+    template <class... Args>
+    static void coverageRow(const char* format, Args... args)
+    {
+        if (!level_flare::sink)
+            return;
+        char line[128];
+        std::snprintf(line, sizeof(line), format, args...);
+        level_flare::sink(line);
+    }
+
+    // R4 RenderFlares' sun gradient, drawn before phase_pp samples the scene.
+    HRESULT recordFlare(ID3D12Device* device, ID3D12GraphicsCommandList* list, Target& main,
+        const level_view::View& view, unsigned slotIndex)
+    {
+        const auto& quad = *view.flare;
+        ID3D12Resource* position = main.light.texture(LightTargets::Plane::Position);
+        if (!quad.texture || !position)
+        {
+            failedCall_ = !quad.texture ? "recordFlare: gradient texture not loaded" : "recordFlare: no position plane";
+            return E_UNEXPECTED;
+        }
+        failedCall_ = "recordFlare: gradient upload";
+        HRESULT hr = recordPostPpNoise(device, list, quad.texture, main.flareImage);
+        if (hr != S_OK)
+            return FAILED(hr) ? hr : E_UNEXPECTED;
+        auto barrier = transition(position, D3D12_RESOURCE_STATE_RENDER_TARGET,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        list->ResourceBarrier(1, &barrier);
+        failedCall_ = "recordFlare: draw";
+        hr = flare_.record(device, list, slotIndex, main.prePp.Get(), main.flareImage.texture.Get(),
+            position, view.viewProjection, quad);
+        barrier = transition(position, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+            D3D12_RESOURCE_STATE_RENDER_TARGET);
+        list->ResourceBarrier(1, &barrier);
+        if (FAILED(hr))
+            return hr;
+        failedCall_ = "recordPostPp";
+        coverageRow("LEVELFLAREDRAW %u %u main issued=%u", view.frame, view.play, hr == S_OK ? 1u : 0u);
+        list->OMSetRenderTargets(0, nullptr, FALSE, nullptr);
+        return S_OK;
+    }
+
     HRESULT recordPostPp(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         Slot& slot, unsigned slotIndex)
     {
         const auto* view = findView(false);
         if (!gradePresentEnabled() || !view || !view->postPp || postTraceTestEnabled())
+        {
+            // No pre-postprocess target exists. Say so; with the grade on, fail.
+            if (view && view->flare)
+            {
+                coverageRow("LEVELFLAREDRAW %u %u main issued=0 reason=no_post_chain", view->frame, view->play);
+                if (gradePresentEnabled() && !postTraceTestEnabled())
+                    return E_UNEXPECTED;
+            }
             return S_OK;
+        }
 
         auto& main = slot.targets[0];
         const auto& settings = *view->postPp;
@@ -4986,6 +5072,12 @@ private:
 
         constexpr auto kRt = D3D12_RESOURCE_STATE_RENDER_TARGET;
         constexpr auto kSrv = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        if (view->flare)
+        {
+            const HRESULT hr = recordFlare(device, list, main, *view, slotIndex);
+            if (FAILED(hr))
+                return hr;
+        }
         if (postBlurTraceEnabled() && !view->directory.empty())
         {
             const HRESULT hr = copyPostBlurTrace(device, list,
@@ -9530,6 +9622,8 @@ private:
     DofPass postDof_;
     ShaftsPass postShafts_;
     PostPpPass<kNativeFrameSlots> postPp_;
+    FlarePass flare_;
+    const char* failedCall_ = "";
     // N8 M1 1H: post chain pipeline, heaps, config and executed log.
     Microsoft::WRL::ComPtr<ID3D12RootSignature> postRoot_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> postPsoFp16_;

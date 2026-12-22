@@ -32,6 +32,7 @@ cbuffer TemporalConstants : register(b0)
     uint height;
     float2 worldJitterDeltaNdc;
     uint depthValid;
+    float casIntensity; // r_aa_cas; 0 leaves the resolved colour unchanged
 };
 
 Texture2D<float4> t_current : register(t0);
@@ -255,9 +256,36 @@ ResolveOutput PSMain(VSOutput input)
     return output;
 }
 
+// R4 ProcessCAS (postprocess_cas.ps) on the scene copy; history keeps the
+// unsharpened resolve. Added by Claude Sonnet 5.6 (N8 M2 2F).
+float3 casTap(int2 p)
+{
+    float3 v = t_resolved.Load(int3(clamp(p, int2(0, 0), int2(width, height) - 1), 0)).xyz;
+    return v * rcp(1.0f + v);
+}
+
 float4 PSCopy(VSOutput input) : SV_Target0
 {
-    return t_resolved.Load(int3(int2(input.position.xy), 0));
+    int2 p = int2(input.position.xy);
+    float4 source = t_resolved.Load(int3(p, 0));
+    if (casIntensity <= 0.0f)
+        return source;
+
+    float3 a = casTap(p + int2(-1, -1)), b = casTap(p + int2(0, -1)), c = casTap(p + int2(1, -1));
+    float3 d = casTap(p + int2(-1, 0)), e = casTap(p), f = casTap(p + int2(1, 0));
+    float3 g = casTap(p + int2(-1, 1)), h = casTap(p + int2(0, 1)), i = casTap(p + int2(1, 1));
+
+    float3 mnRGB = min(min(min(d, e), min(f, b)), h);
+    mnRGB += min(mnRGB, min(min(a, c), min(g, i)));
+    float3 mxRGB = max(max(max(d, e), max(f, b)), h);
+    mxRGB += max(mxRGB, max(max(a, c), max(g, i)));
+
+    float3 ampRGB = rsqrt(saturate(min(mnRGB, 2.0 - mxRGB) * rcp(max(mxRGB, 1e-6))));
+    float3 wRGB = -rcp(ampRGB * 5.0);
+    float3 window = (b + d) + (f + h);
+    float3 outColor = saturate((window * wRGB + e) * rcp(4.0 * wRGB + 1.0));
+    outColor = lerp(e, outColor, max(casIntensity, 0.01f));
+    return float4(outColor * rcp(max(0.00001f, 1.0 - outColor)), 1.0f);
 }
 )";
 

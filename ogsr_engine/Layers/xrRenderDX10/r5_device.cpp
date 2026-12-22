@@ -847,10 +847,17 @@ static HRESULT ensureBlankRtvHeap()
     return S_OK;
 }
 
+// Last present() step entered, for the failure log.
+const char* presentStep = "";
+
+const char* presentFailureStep() { return presentStep; }
+const char* presentFailureLiveCall() { return g.levelLive.failedCall(); }
+
 HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     unsigned presentFlags, const level_ui::Frame* ui, level_ui::Result* uiResult)
 {
     r5_audit::count(r5_audit::Id::Present);
+    presentStep = "validation";
     if (!swapchain)
         return E_POINTER;
     if (!g.device12 || !g.surface11)
@@ -876,7 +883,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     const bool useNative = g.nativeActive;
     if (useNative)
     {
-        hr = g.levelLive.presentStatus();
+        presentStep = "g.levelLive.presentStatus", hr = g.levelLive.presentStatus();
         if (FAILED(hr))
             return hr;
     }
@@ -897,11 +904,11 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     }
     if (useNative)
     {
-        hr = g.native.begin(g.fence.Get(), g.fenceEvent,
+        presentStep = "g.native.begin", hr = g.native.begin(g.fence.Get(), g.fenceEvent,
             &nativeList, &nativeSlot, &nativeSerial);
         if (FAILED(hr))
             return hr;
-        hr = g.levelDraw.collect(g.fence->GetCompletedValue());
+        presentStep = "g.levelDraw.collect", hr = g.levelDraw.collect(g.fence->GetCompletedValue());
         if (FAILED(hr))
         {
             g.native.abandon(nativeSlot);
@@ -913,7 +920,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     // is still busy with a previous frame. Otherwise fire-and-forget.
     if (g.indexFence[index] != 0)
     {
-        hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
+        presentStep = "WaitForValue", hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
         if (FAILED(hr))
         {
             if (useNative)
@@ -921,14 +928,14 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             return hr;
         }
     }
-    hr = g.allocator[index]->Reset();
+    presentStep = "g.allocator[index]->Reset", hr = g.allocator[index]->Reset();
     if (FAILED(hr))
     {
         if (useNative)
             g.native.abandon(nativeSlot);
         return hr;
     }
-    hr = g.list->Reset(g.allocator[index].Get(), nullptr);
+    presentStep = "g.list->Reset", hr = g.list->Reset(g.allocator[index].Get(), nullptr);
     if (FAILED(hr))
     {
         if (useNative)
@@ -954,7 +961,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             return E_UNEXPECTED;
         }
         r5_audit::count(r5_audit::Id::Unwrap);
-        hr = g.on12->UnwrapUnderlyingResource(g.surface11.Get(), g.directQueue.Get(), IID_PPV_ARGS(&scene));
+        presentStep = "g.on12->UnwrapUnderlyingResource", hr = g.on12->UnwrapUnderlyingResource(g.surface11.Get(), g.directQueue.Get(), IID_PPV_ARGS(&scene));
         if (FAILED(hr))
         {
             if (useNative)
@@ -996,7 +1003,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     if (useNative)
     {
         const unsigned long long completed = g.fence->GetCompletedValue();
-        hr = g.probe.beginFrame(nativeList, nativeSlot, completed);
+        presentStep = "g.probe.beginFrame", hr = g.probe.beginFrame(nativeList, nativeSlot, completed);
         if (FAILED(hr))
         {
             g.list->Close();
@@ -1005,7 +1012,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         }
         // Pipe draw on the same open list: samples the M2 epoch texture
         // through the probe's fresh t0 table with a per-frame b0 serial.
-        hr = g.draw.beginFrame(nativeList, nativeSlot, nativeSerial,
+        presentStep = "g.draw.beginFrame", hr = g.draw.beginFrame(nativeList, nativeSlot, nativeSerial,
             g.probe.arenaFor(nativeSlot), g.probe.frameTable());
         if (FAILED(hr))
         {
@@ -1013,7 +1020,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             abandon();
             return hr;
         }
-        hr = g.levelDraw.record(
+        presentStep = "g.levelDraw.record", hr = g.levelDraw.record(
             g.device12.Get(), nativeList, g.probe.arenaFor(nativeSlot));
         if (FAILED(hr))
         {
@@ -1029,7 +1036,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
                 g.fence->GetCompletedValue());
             if (historyBusy != 0)
             {
-                hr = WaitForValue(g.fence.Get(), historyBusy, g.fenceEvent);
+                presentStep = "WaitForValue", hr = WaitForValue(g.fence.Get(), historyBusy, g.fenceEvent);
                 if (FAILED(hr))
                 {
                     g.list->Close();
@@ -1037,7 +1044,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
                     return hr;
                 }
             }
-            hr = g.levelLive.record(
+            presentStep = "g.levelLive.record", hr = g.levelLive.record(
                 g.device12.Get(), nativeList, g.probe.arenaFor(nativeSlot), nativeSlot,
                 g.fence->GetCompletedValue(), outputFormat);
             if (FAILED(hr))
@@ -1083,7 +1090,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     }
     if (uiOrder == UiOrder::Early)
     {
-        hr = g.levelUi.render(g.device12.Get(), g.list.Get(), output.Get(),
+        presentStep = "g.levelUi.render", hr = g.levelUi.render(g.device12.Get(), g.list.Get(), output.Get(),
             index, *ui, *uiResult, true);
         if (FAILED(hr))
         {
@@ -1095,13 +1102,13 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
 
     if (useLive)
     {
-        hr = g.levelLive.copyToOutput(g.list.Get(), output.Get());
+        presentStep = "g.levelLive.copyToOutput", hr = g.levelLive.copyToOutput(g.list.Get(), output.Get());
         if (SUCCEEDED(hr))
             ++g.levelPath.direct;
     }
     else if (useBlank)
     {
-        hr = ensureBlankRtvHeap();
+        presentStep = "ensureBlankRtvHeap", hr = ensureBlankRtvHeap();
         if (SUCCEEDED(hr))
         {
             D3D12_RENDER_TARGET_VIEW_DESC view{};
@@ -1126,7 +1133,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         if (g.levelPath.disabled)
             hr = E_UNEXPECTED;
         else
-            hr = compose(g.device12.Get(), g.list.Get(), scene.Get(),
+            presentStep = "compose", hr = compose(g.device12.Get(), g.list.Get(), scene.Get(),
                 output.Get(), index);
     }
     // N6 M4 UI pass (A): normally after the world copy or blank clear,
@@ -1144,7 +1151,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         else if (!useNative || !g.levelPath.disabled || (!useLive && !useBlank))
             hr = E_UNEXPECTED;
         else if (uiOrder != UiOrder::Early)
-            hr = g.levelUi.render(g.device12.Get(), g.list.Get(), output.Get(),
+            presentStep = "g.levelUi.render", hr = g.levelUi.render(g.device12.Get(), g.list.Get(), output.Get(),
                 index, *ui, *uiResult);
         if (FAILED(hr))
         {
@@ -1156,7 +1163,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         uiSampled = ui->sample;
     }
     if (SUCCEEDED(hr) && samplePath[0])
-        hr = pixels12(g.device12.Get(), g.list.Get(), output.Get());
+        presentStep = "pixels12", hr = pixels12(g.device12.Get(), g.list.Get(), output.Get());
     if (FAILED(hr))
     {
         g.list->Close();
@@ -1183,7 +1190,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
 #endif
     if (uiOrder != UiOrder::Off)
     {
-        hr = g.levelLive.recordUiPresentSample(g.list.Get(), output.Get(), uiOrder == UiOrder::Early);
+        presentStep = "g.levelLive.recordUiPresentSample", hr = g.levelLive.recordUiPresentSample(g.list.Get(), output.Get(), uiOrder == UiOrder::Early);
         if (FAILED(hr))
         {
             g.list->Close();
@@ -1198,7 +1205,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     const D3D12_RESOURCE_BARRIER toPresent = Transition(output.Get(),
         D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
     g.list->ResourceBarrier(1, &toPresent);
-    hr = g.list->Close();
+    presentStep = "g.list->Close", hr = g.list->Close();
     if (FAILED(hr))
     {
         abandon();
@@ -1209,7 +1216,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     // list executes, nothing is signalled or counted.
     if (useNative)
     {
-        hr = nativeList->Close();
+        presentStep = "nativeList->Close", hr = nativeList->Close();
         if (FAILED(hr))
         {
             abandon();
@@ -1245,7 +1252,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         g.directQueue->ExecuteCommandLists(1, lists);
     }
 
-    hr = g.directQueue->Signal(g.fence.Get(), g.fenceNext);
+    presentStep = "g.directQueue->Signal", hr = g.directQueue->Signal(g.fence.Get(), g.fenceNext);
     if (FAILED(hr))
     {
         // Work is queued with no fence to retire it: poison the ring so
@@ -1263,18 +1270,18 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     {
         // N8 M1 1B: stamp the history writes with the fence just signalled
         // before commit, which never sees the fence value.
-        hr = g.levelLive.publishHistory(g.fenceNext);
+        presentStep = "g.levelLive.publishHistory", hr = g.levelLive.publishHistory(g.fenceNext);
         if (FAILED(hr))
         {
             return hr;
         }
         // N8 M1 fix F2: stamp this frame's exposure reduction too.
-        hr = g.levelLive.publishExposure(g.fenceNext);
+        presentStep = "g.levelLive.publishExposure", hr = g.levelLive.publishExposure(g.fenceNext);
         if (FAILED(hr))
         {
             return hr;
         }
-        hr = g.levelLive.commit();
+        presentStep = "g.levelLive.commit", hr = g.levelLive.commit();
         if (FAILED(hr))
         {
             return hr;
@@ -1289,7 +1296,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         // both sides so the frame never counts half-committed. The signal
         // above already carries a real fence, so return the checked-out
         // scene first and never leak the checkout on this path.
-        hr = g.probe.commit(signalled);
+        presentStep = "g.probe.commit", hr = g.probe.commit(signalled);
         if (FAILED(hr))
         {
             if (scene)
@@ -1299,7 +1306,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             }
             return hr;
         }
-        hr = g.levelDraw.commit(signalled);
+        presentStep = "g.levelDraw.commit", hr = g.levelDraw.commit(signalled);
         if (FAILED(hr))
         {
             if (scene)
@@ -1313,7 +1320,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         // Seal the pipe draw with the same submission fence; a seal
         // failure poisons the draw and returns the checked-out scene the
         // same way.
-        hr = g.draw.commit(signalled);
+        presentStep = "g.draw.commit", hr = g.draw.commit(signalled);
         if (FAILED(hr))
         {
             if (scene)
@@ -1326,23 +1333,23 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     }
     if (scene) {
         ID3D12Fence* fence = g.fence.Get();
-        hr = g.on12->ReturnUnderlyingResource(g.surface11.Get(), 1, &g.indexFence[index], &fence);
+        presentStep = "g.on12->ReturnUnderlyingResource", hr = g.on12->ReturnUnderlyingResource(g.surface11.Get(), 1, &g.indexFence[index], &fence);
         if (FAILED(hr)) return hr;
     }
     if (samplePath[0])
     {
-        hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
+        presentStep = "WaitForValue", hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
         if (FAILED(hr)) return hr;
-        hr = savePixels12(samplePath);
+        presentStep = "savePixels12", hr = savePixels12(samplePath);
         if (FAILED(hr)) return hr;
     }
     if (uiSampled)
     {
         // The UI copies ran on g.list above; the fence already covers them.
         // No mapped upload is read: only the retired readback maps.
-        hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
+        presentStep = "WaitForValue", hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
         if (FAILED(hr)) return hr;
-        hr = g.levelUi.finishSample(index, ui->width, ui->height,
+        presentStep = "g.levelUi.finishSample", hr = g.levelUi.finishSample(index, ui->width, ui->height,
             uiResult->before, uiResult->after);
         if (FAILED(hr)) return hr;
     }
@@ -1350,13 +1357,13 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     {
         if (g.levelLive.needsSampleWait())
         {
-            hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
+            presentStep = "WaitForValue", hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
             if (FAILED(hr)) return hr;
-            hr = g.levelLive.finishSample();
+            presentStep = "g.levelLive.finishSample", hr = g.levelLive.finishSample();
         }
         else
         {
-            hr = g.levelLive.finishUnsampled();
+            presentStep = "g.levelLive.finishUnsampled", hr = g.levelLive.finishUnsampled();
         }
         if (FAILED(hr))
             return hr;
@@ -1366,7 +1373,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     // present behind the RENDER_TARGET->PRESENT transition on this queue.
     {
         r5_audit::PresentScope presenting;
-        hr = swapchain->Present(syncInterval, presentFlags);
+        presentStep = "swapchain->Present", hr = swapchain->Present(syncInterval, presentFlags);
     }
     if (SUCCEEDED(hr) && useLive)
         g.lastLiveOutputFormat = outputFormat;

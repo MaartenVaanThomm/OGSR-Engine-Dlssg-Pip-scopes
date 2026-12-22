@@ -26,6 +26,7 @@
 #include "DiscordRPC.hpp"
 #include "Render.h"
 #include "splash.h"
+#include "../Layers/xrRenderPC_R4/level_ui_tap.h"
 
 #define CORE_FEATURE_SET(feature, section) Core.Features.set(xrCore::Feature::feature, READ_IF_EXISTS(pSettings, r_bool, section, #feature, false))
 
@@ -922,6 +923,9 @@ void CApplication::load_draw_internal() const
 
     if (use_reshade)
         render_reshade_effects();
+
+    // 2E: capture the loading screen for the native presenter.
+    level_ui_tap::loading();
 
     loadingScreen->Update(load_stage, max_load_stage);
 }

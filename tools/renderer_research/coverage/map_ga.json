@@ -1,0 +1,19 @@
+{
+ "author": "Claude Sonnet 5.6",
+ "comment": "GA scope route. R4 draws the native main view does not issue as draws. At PiP plays the native lens composite covers both; at the sampled hip plays R4 shows no HUD pixel the native frame lacks. Plays where PiP starts or ends are not yet sampled.",
+ "unissued": {
+  "main": {
+   "hud_hands_and_equipment": {
+    "count": 1,
+    "why": "Lens surface in mapHUD (PS 3dss_base/3dss_lplanes), skipped by levelEquipmentAcceptItem."
+   },
+   "sorted_forward_particles_distortion": {
+    "count": 1,
+    "why": "3dss_reticle element in mapDistort (Family::Scope), skipped by the transparent harvest."
+   }
+  }
+ },
+ "blank_ok": {
+  "1775/main.accum.raw": "Dark interior: R4 issues the sun light passes; no light reaches a pixel natively. R4's accumulator was not dumped."
+ }
+}

@@ -42,6 +42,7 @@
 // flags are atomic; all capture mutation stays on the main thread.
 // Author (N6 M4 UI capture): Muse Code (muse-spark-1.3)
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -57,6 +58,7 @@
 
 #include "../../Include/level_live.h"
 #include "../../Include/level_ui.h"
+#include "../../Include/r5_ui_neg.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "../xrRenderDX10/r5_device.h"
 #include "level_ui_images.h"
@@ -76,6 +78,9 @@ struct State {
     std::atomic<bool> open{false};
     std::atomic<bool> exitMenu{false};
     bool menuFrame = false;
+    bool loadingFrame = false;
+    bool mergeable = false; // opened by loading or an overlay; level/menu join it
+    r5_ui_neg::Options neg;
     uint32_t openDev = 0;
     uint32_t selected[kMaxUiFrames]{};
     uint32_t selectedCount = 0;
@@ -107,6 +112,21 @@ inline void fail(const char* token) {
     s.pendingResult = level_ui::Result{};
     Msg("LEVELUI error %s", token ? token : "unknown");
     FATAL("LEVELUI error %s", token ? token : "unknown");
+}
+
+// Negative controls only mean something with the UI mode armed; a log that
+// carries R5UINEG is never acceptance evidence.
+inline bool parseNegative(r5_ui_neg::Options& out) {
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv)
+        return false;
+    const bool ok = r5_ui_neg::parse(argc, argv, out);
+    LocalFree(argv);
+    if (ok && out.any())
+        Msg("R5UINEG drop=%s blank=%u freeze=%u noload=%u", out.drop.c_str(), out.blank ? 1u : 0u,
+            out.freeze ? 1u : 0u, out.noLoading ? 1u : 0u);
+    return ok;
 }
 
 inline void initOnce() {
@@ -220,6 +240,10 @@ inline void initOnce() {
     // Live preview has no selected frames, archive, reference pass or auto-exit.
     if (level_interactive::enabled()) {
         Msg("N7INTERACTIVE live input, native UI, unsampled");
+        if (!parseNegative(s.neg)) {
+            fail("invalid_r5_ui_drop");
+            return;
+        }
         s.enabled.store(true, std::memory_order_release);
         s.parsed.store(true, std::memory_order_release);
         return;
@@ -302,9 +326,26 @@ inline void initOnce() {
         return;
     }
 
+    if (!parseNegative(s.neg)) {
+        fail("invalid_r5_ui_drop");
+        return;
+    }
+
     s.enabled.store(true, std::memory_order_release);
     s.exitMenu.store(sawExit, std::memory_order_release);
     s.parsed.store(true, std::memory_order_release);
+}
+
+// Mode armed: native no-import UI. The D3D11 copy of a UI surface has no
+// consumer in this mode.
+inline bool armed() {
+    initOnce();
+    const State& s = state();
+    return s.enabled.load() && !s.failed.load();
+}
+
+inline bool freezeMovies() {
+    return armed() && state().neg.freeze;
 }
 
 inline bool captureOpen() {
@@ -327,6 +368,11 @@ inline void beginFrame(bool menu) {
     if (!s.enabled.load() || s.failed.load())
         return;
     if (s.open.load()) {
+        // The in-frame load screen renderer may have opened the capture first.
+        if (s.mergeable) {
+            s.menuFrame = s.menuFrame || menu;
+            return;
+        }
         fail("nested_ui_begin");
         return;
     }
@@ -336,8 +382,36 @@ inline void beginFrame(bool menu) {
     }
     s.draws.clear();
     s.menuFrame = menu;
+    s.loadingFrame = false;
+    s.mergeable = false;
     s.openDev = Device.dwFrame;
     s.open.store(true);
+}
+
+// Console and tutorial/intro sequencer: open a capture only when no level,
+// menu or loading screen already did in this frame.
+inline void beginOverlay() {
+    if (!armed() || state().open.load())
+        return;
+    if (!ImmersionReplay::ReferenceActive() && !level_interactive::enabled())
+        return;
+    beginFrame(false);
+    state().mergeable = true;
+}
+
+// CApplication::load_draw_internal. Loading happens outside a replay, so the
+// sampled reference mode leaves it uncaptured instead of failing.
+inline void beginLoading() {
+    if (!armed())
+        return;
+    State& s = state();
+    if (s.neg.noLoading || s.open.load())
+        return;
+    if (!ImmersionReplay::ReferenceActive() && !level_interactive::enabled())
+        return;
+    beginFrame(false);
+    s.loadingFrame = true;
+    s.mergeable = true;
 }
 
 // True when a submitted draw may be stored: mode armed and a capture open.
@@ -386,6 +460,17 @@ inline HRESULT present(IDXGISwapChain3* chain, unsigned syncInterval, unsigned p
     s.pendingFrame.height = Device.dwHeight;
     s.pendingFrame.menu = s.menuFrame;
     s.pendingFrame.sample = selectedIndex(Device.dwFrame) >= 0;
+    // Negative runs only: name every atlas once, so a drop string that matches
+    // nothing is visible in the log and can be corrected.
+    if (!s.neg.drop.empty()) {
+        static std::vector<std::string> seen;
+        for (const level_ui::Draw& d : s.draws)
+            if (std::find(seen.begin(), seen.end(), d.name) == seen.end()) {
+                seen.push_back(d.name);
+                Msg("R5UINEG %s %s", d.name.find(s.neg.drop) != std::string::npos ? "removed" : "kept", d.name.c_str());
+            }
+    }
+    r5_ui_neg::apply(s.neg, s.draws);
     s.pendingFrame.draws = std::move(s.draws);
     s.draws.clear();
     s.pendingResult = level_ui::Result{};
@@ -508,6 +593,8 @@ inline void finishPresent() {
         return;
     }
     const uint64_t digest = level_ui::digest(f);
+    if (s.loadingFrame)
+        Msg("LEVELUILOAD %u", f.deviceFrame);
     if (r.issued != static_cast<uint32_t>(f.draws.size()) || r.digest != digest) {
         fail("result_mismatch");
         return;

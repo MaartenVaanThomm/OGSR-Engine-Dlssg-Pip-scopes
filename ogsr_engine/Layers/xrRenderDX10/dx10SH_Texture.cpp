@@ -220,7 +220,21 @@ void CTexture::Apply(CBackend& cmd_list, u32 dwStage) const
 
 void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
 {
-    if (pTheora->Update(m_play_time != 0xFFFFFFFF ? m_play_time : Device.dwTimeContinual))
+    const bool updated = pTheora->Update(m_play_time != 0xFFFFFFFF ? m_play_time : Device.dwTimeContinual);
+    if (updated && level_ui_tap::collecting())
+    {
+        // 2E: decode on the CPU only. The native presenter owns the pixels, so
+        // the D3D11 movie texture is not mapped. Outside a capture (3D world
+        // video) the D3D11 upload below is unchanged.
+        std::vector<uint8_t> vuya;
+        if (!level_ui_images::stageMovieFrame(pTheora->Width(false), pTheora->Height(false), pTheora->Width(true),
+                pTheora->Height(true), [this](u32* dst, u32 pad, int& pos) { pTheora->DecompressFrame(dst, pad, pos); }, vuya))
+            FATAL("LEVELUI error movie_stage name=%s", cName.c_str());
+        if (!level_ui_images::noteMovieFrame(cName.c_str(), pTheora->Width(false), pTheora->Height(false), vuya,
+                level_ui_tap::freezeMovies()))
+            FATAL("LEVELUI error movie_snapshot name=%s", cName.c_str());
+    }
+    else if (updated)
     {
         D3D_RESOURCE_DIMENSION type;
         pSurface->GetType(&type);
@@ -233,60 +247,12 @@ void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
         // R_CHK(T2D->LockRect(0,&R,&rect,0));
 
         R_CHK(HW.get_context(cmd_list.context_id)->Map(T2D, 0, D3D_MAP_WRITE_DISCARD, 0, &mapData));
-        bool movieSnapshotFailed = false;
-        if (level_ui_tap::collecting())
-        {
-            // Write-only map: the actual pitch may exceed the tight row size, only a
-            // pitch smaller than one row is unsafe. This guard must hold in release
-            // builds (VERIFY alone disappears there), so check explicitly and Unmap
-            // before failing.
-            const size_t rowBytes = size_t(_w) * 4;
-            if (size_t(mapData.RowPitch) < rowBytes)
-            {
-                HW.get_context(cmd_list.context_id)->Unmap(T2D, 0);
-                FATAL("LEVELUI error movie_pitch name=%s", cName.c_str());
-            }
-            // N6 M4 G: the atlas is the allocated Width(false) x Height(false)
-            // pow2 ceil frame; the decoder writes only Height(true) padded
-            // rows. Decode once into owned zero-initialized CPU staging (one
-            // extra sentinel u32; the decoder's optional alpha pass writes
-            // data[++pos] past the decoded rows), emit the full padded atlas
-            // with zero-filled trailing rows to Height(false), then copy
-            // forward pitch-correct to the write-only map and snapshot the
-            // immutable raw V U Y A bytes by name. The mapped memory is
-            // never read.
-            const u32 _h = pTheora->Height(false);
-            std::vector<uint8_t> vuya;
-            if (!level_ui_images::stageMovieFrame(_w, _h, pTheora->Width(true), pTheora->Height(true),
-                    [this](u32* dst, u32 pad, int& pos) { pTheora->DecompressFrame(dst, pad, pos); }, vuya))
-            {
-                HW.get_context(cmd_list.context_id)->Unmap(T2D, 0);
-                FATAL("LEVELUI error movie_stage name=%s", cName.c_str());
-            }
-            // Count guard before the copy: the staged atlas must carry exactly
-            // _h rows of rowBytes, otherwise the pitch-correct copy would read
-            // past the staging buffer.
-            if (vuya.size() != rowBytes * size_t(_h))
-            {
-                HW.get_context(cmd_list.context_id)->Unmap(T2D, 0);
-                FATAL("LEVELUI error movie_count name=%s", cName.c_str());
-            }
-            for (u32 y = 0; y < _h; ++y)
-                CopyMemory(static_cast<BYTE*>(mapData.pData) + size_t(y) * mapData.RowPitch,
-                    vuya.data() + y * rowBytes, rowBytes);
-            movieSnapshotFailed = !level_ui_images::noteMovieFrame(cName.c_str(), _w, _h, vuya);
-        }
-        else
-        {
-            R_ASSERT(mapData.RowPitch == int(_w * 4));
-            int _pos = 0;
-            pTheora->DecompressFrame((u32*)mapData.pData, _w - pTheora->Width(true), _pos);
-            VERIFY(u32(_pos) == pTheora->Height(true) * _w);
-        }
+        R_ASSERT(mapData.RowPitch == int(_w * 4));
+        int _pos = 0;
+        pTheora->DecompressFrame((u32*)mapData.pData, _w - pTheora->Width(true), _pos);
+        VERIFY(u32(_pos) == pTheora->Height(true) * _w);
         // R_CHK				(T2D->UnlockRect(0));
         HW.get_context(cmd_list.context_id)->Unmap(T2D, 0);
-        if (movieSnapshotFailed)
-            FATAL("LEVELUI error movie_snapshot name=%s", cName.c_str());
     }
     // CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
     Apply(cmd_list, dwStage);

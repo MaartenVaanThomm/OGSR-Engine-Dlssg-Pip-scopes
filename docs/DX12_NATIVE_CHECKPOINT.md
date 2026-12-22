@@ -5,6 +5,22 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 22 December 2026 · N8 M2: 2E Verified; 2F ready for lead review
+
+**Claude Sonnet 5.6** · **5/8 M2 batches verified, 33/36 milestones**, no M2 credit. The lead verified 2E on `5872c03b…`; its unexercised console/tutorial arms and unreachable 3D PDA/detector carry to cutover. 2F is Active and ready for lead review: the checker now rejects history-fault runs, positives pass and the negatives fail for their stated causes. Ordinary R4 against hybrid is still **DIFFERENT**; the paired replay is equal with one R4 repeat difference. Uncommitted on `7021d752c`, patch `D:/N8M2/EF/integrated-final-2f.patch`. [Results and limits](renderer/N8_M2_TRACKER.md#lead-review-of-2e-and-2f-follow-up). No commit or cutover without approval.
+
+## 22 December 2026 · N8 M2: 2E and 2F ready for lead review
+
+**Claude Sonnet 5.6 (coordinator), two Claude Sonnet 5.6 Low workers, review Gemini Neon (Medium)** · **4/8 M2 batches verified, 33/36 milestones.** 2E and 2F are Active and ready for lead review, not Verified. Gemini Neon approved both. M2 reaches 6 of 8 only if the lead approves them.
+
+Uncommitted on `7021d752c`. Exe `5872c03bea1a7f2ba15d3a96dfebe3b21524e4a1c028a45d0c174de9d50efdb8`, source `D:/N8M2/EF/integrated-review.patch` (`ff0f0e69a4eb4ca082f0c3992a53f993193c0a90412fcc0cb61b59d5f4b9ebbf`). CPU 1,165, coverage 23, UI checker 7, audit 165 tests.
+
+* **2E** — the black R5 loading screen is fixed. The checked R4 comparisons match and 7 injected faults are rejected.
+* **2F** — CAS and the sun flare were missing and are now drawn. OGSR and GA coverage pass.
+* **Controls** — 81 2A–2D checks pass on this exe; the failures are explained. The ordinary R4-against-hybrid visibility comparison is still different.
+
+[Results, limits and evidence](renderer/N8_M2_TRACKER.md#round-3-2e-and-2f-candidate-4). **Next** — the lead reviews 2E and 2F. No commit or cutover without approval.
+
 ## 22 December 2026 · N8 M2 lead review of 2C and 2D
 
 **GPT-6.3 Astra · 4 of 8 M2 batches verified · 33/36 milestones.** [2C passed on candidate 8 for the tested resource families](renderer/N8_M2_TRACKER.md#lead-review-of-2c). The ordered catalogs matched across all three modes. Independent reconstruction of the one- and two-link vertex streams matched the R4 and hybrid readbacks for both the original and corrupted meshes.

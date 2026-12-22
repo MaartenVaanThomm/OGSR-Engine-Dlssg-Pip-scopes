@@ -1,0 +1,299 @@
+{
+ "author": "Claude Sonnet 5.6",
+ "comment": "R4 scope key is <enclosing immediate scope>/<scope>@<imm|def>. r4 keys may end in * (prefix).",
+ "counts": [
+  {
+   "name": "static_immediate",
+   "r4": [
+    "DEFER_PART0_SPLIT/dsgraph_render_static@imm"
+   ],
+   "native": {
+    "issued": 1
+   }
+  },
+  {
+   "name": "forward",
+   "r4": [
+    "dsgraph_render_graph/dsgraph_render_static@imm"
+   ],
+   "native": {
+    "forward": 1
+   }
+  },
+  {
+   "name": "sorted_forward_particles_distortion",
+   "r4": [
+    "render_forward/dsgraph_render_sorted@imm",
+    "dsgraph_render_graph/dsgraph_render_dynamic@imm",
+    "render_distort_objects/dsgraph_render_distort@imm"
+   ],
+   "native": {
+    "trans": 1,
+    "part": 1
+   }
+  },
+  {
+   "name": "wallmarks",
+   "r4": [
+    "DEFER_WALLMARKS/dsgraph_render_wmarks@imm"
+   ],
+   "native": {
+    "wmark": 1
+   }
+  },
+  {
+   "name": "lod_impostors",
+   "r4": [
+    "DEFER_PART1_SPLIT/dsgraph_render_lods@imm"
+   ],
+   "native": {
+    "lods": 1
+   }
+  },
+  {
+   "name": "detail_grass",
+   "r4": [
+    "DEFER_PART1_SPLIT/DetailManager_Render@imm"
+   ],
+   "native": {
+    "grass": 1
+   }
+  },
+  {
+   "name": "emissive_and_its_bloom_target",
+   "r4": [
+    "DEFER_SELF_ILLUM/dsgraph_render_emissive@imm"
+   ],
+   "native": {
+    "emit": 2
+   }
+  },
+  {
+   "name": "sun_gradient_flare",
+   "r4": [
+    "DEFER_COMBINE/RenderFlares@imm"
+   ],
+   "native": {
+    "flare": 1
+   }
+  },
+  {
+   "name": "cas",
+   "r4": [
+    "DEFER_COMBINE/CAS@imm"
+   ],
+   "native": {
+    "cas": 1
+   }
+  },
+  {
+   "name": "immediate_dynamic",
+   "r4": [
+    "DEFER_PART0_SPLIT/dsgraph_render_dynamic@imm"
+   ],
+   "native": {
+    "rigid_skin": 1
+   }
+  },
+  {
+   "name": "hud_hands_and_equipment",
+   "r4": [
+    "DEFER_PART1_SPLIT/dsgraph_render_hud@imm"
+   ],
+   "native": {
+    "hands": 1,
+    "equip": 1
+   }
+  },
+  {
+   "name": "sorted_scope_reticle",
+   "r4": [
+    "phase_3DSSReticle/dsgraph_render_scope_sorted@imm"
+   ],
+   "native": {
+    "reticle": 1
+   }
+  }
+ ],
+ "nonzero": [
+  {
+   "name": "local_lights",
+   "r4": [
+    "DEFER_LIGHT/SPOT_LIGHTS_ACCUM_VOLUMETRIC@imm",
+    "DEFER_LIGHT/POINT_LIGHTS_ACCUM@imm"
+   ],
+   "native": "local",
+   "why": "R4 counts stencil and light passes per light (camera-dependent); native draws one volume per light. Light identity is 2D's ordered list."
+  },
+  {
+   "name": "geometry_and_shadow_workers",
+   "r4": [
+    "*@def"
+   ],
+   "native": "geometry",
+   "why": "Deferred contexts run concurrently, so a draw cannot be assigned to G-buffer or a shadow view from the log. Identity is checked per stream (LEVELISSUE/LEVELTREEISSUE, level_live.py, 2D lists)."
+  }
+ ],
+ "passes": [
+  {
+   "r4": "SKY_RENDER/SKY_RENDER@imm",
+   "files": [
+    "main.sky.raw"
+   ]
+  },
+  {
+   "r4": "DEFER_COMBINE/CLOUDS_RENDER@imm",
+   "files": [
+    "main.weather.raw"
+   ]
+  },
+  {
+   "r4": "SE_SUN_NEAR_sub_phase*",
+   "files": [
+    "main.sun0.raw"
+   ]
+  },
+  {
+   "r4": "DEFER_SUN/SE_SUN_NEAR_sub_phase*",
+   "files": [
+    "main.sun0.raw"
+   ]
+  },
+  {
+   "r4": "*/Perform_lighting@*",
+   "files": [
+    "main.accum.raw"
+   ]
+  },
+  {
+   "r4": "*/SE_SUN_NEAR_sub_phase@*",
+   "files": [
+    "main.accum.raw"
+   ]
+  },
+  {
+   "r4": "DEFER_COMBINE/combine_1@imm",
+   "files": [
+    "main.scene.raw"
+   ]
+  },
+  {
+   "r4": "DEFER_COMBINE/phase_bloom@imm",
+   "files": [
+    "main.bloom_input.raw"
+   ]
+  },
+  {
+   "r4": "DEFER_COMBINE/combine_tonemap@imm",
+   "files": [
+    "main.color.raw"
+   ],
+   "pip_files": [
+    "main.color.raw"
+   ]
+  },
+  {
+   "r4": "DEFER_COMBINE/TAA@imm",
+   "files": [
+    "main.velocity.raw"
+   ]
+  },
+  {
+   "r4": "phase_ss_ss/phase_SS_SS_OGSE@imm",
+   "files": [
+    "main.ssss.final.txt",
+    "main.ssss.post.raw"
+   ]
+  },
+  {
+   "r4": "DEFER_COMBINE/PHASE_BLUR@imm",
+   "files": [
+    "main.blur.h2.raw",
+    "main.blur.8.raw"
+   ]
+  },
+  {
+   "r4": "DEFER_COMBINE/phase_ssfx_bloom@imm",
+   "files": [
+    "main.ssfx_bloom.build.raw",
+    "main.ssfx_bloom.combine.raw"
+   ]
+  },
+  {
+   "r4": "DEFER_COMBINE/combine_2@imm",
+   "files": [
+    "main.pre_pp.raw"
+   ]
+  },
+  {
+   "r4": "DEFER_COMBINE/phase_pp@imm",
+   "files": [
+    "main.phase_pp.txt"
+   ]
+  },
+  {
+   "r4": "DEFER_COMBINE/combine_distort@imm",
+   "files": [
+    "main.distort.raw"
+   ]
+  },
+  {
+   "r4": "DEFER_PART1_SPLIT/dsgraph_render_hud_scope_depth@imm",
+   "files": [
+    "pip.scope.raw"
+   ],
+   "pip_files": [
+    "pip.scope.raw"
+   ]
+  }
+ ],
+ "exclusions": [
+  {
+   "r4": "DEFER_TEST_LIGHT_VIS*",
+   "why": "Occlusion query boxes write no pixels; the native path issues no queries (2D)."
+  },
+  {
+   "r4": "frame:UNSCOPED",
+   "why": "UI and outside-view work: batch 2E."
+  }
+ ],
+ "zero": [
+  "DEFER_RAIN",
+  "DEFER_PART0_SPLIT",
+  "phase_scene_prepare",
+  "copy_zbuffer",
+  "copy_zbuffer_scope",
+  "copy_zbuffer_scope_depth",
+  "accum_direct_blend",
+  "SHADOWED_LIGHTS",
+  "render_forward",
+  "CRender_Render"
+ ],
+ "receipts_identity": [
+  "main.cookie",
+  "main.equipment",
+  "main.hands",
+  "main.local",
+  "main.rigid",
+  "main.skin",
+  "main.sun0.issued",
+  "main.sun0.models",
+  "main.sun0.trees",
+  "main.sun1.issued",
+  "main.sun1.models",
+  "main.sun1.trees",
+  "main.sun2.issued",
+  "main.sun2.models",
+  "main.sun2.trees",
+  "main.trees"
+ ],
+ "receipts_counted": [
+  "main.issued",
+  "main.forward",
+  "main.trans",
+  "main.particles",
+  "main.wmarks",
+  "main.meadow",
+  "main.emit"
+ ]
+}

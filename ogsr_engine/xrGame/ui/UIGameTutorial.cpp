@@ -8,6 +8,7 @@
 #include "../xr_level_controller.h"
 #include "../script_engine.h"
 #include "../ai_space.h"
+#include "../../Layers/xrRenderPC_R4/level_ui_tap.h"
 
 void CUISequenceItem::Load(CUIXml* xml, int idx)
 {
@@ -176,6 +177,9 @@ void CUISequencer::OnFrame()
 
 void CUISequencer::OnRender()
 {
+    // 2E: intro logos run with no level or menu capture.
+    level_ui_tap::overlay();
+
     if (m_UIWindow->IsShown())
         m_UIWindow->Draw();
     VERIFY(m_items.size());

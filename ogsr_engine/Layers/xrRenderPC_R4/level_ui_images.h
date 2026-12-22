@@ -205,7 +205,7 @@ inline std::shared_ptr<const level_ui::Image> resolve(const std::string& name, l
 // so movie memory never accumulates. Returns false on any limit violation;
 // the caller fails loudly after unmap instead of reusing a stale snapshot.
 inline bool noteMovieFrame(const std::string& name, uint32_t width, uint32_t height,
-    const std::vector<uint8_t>& vuya) {
+    const std::vector<uint8_t>& vuya, bool keepFirst = false) {
     if (width == 0 || height == 0 || width > maxDimension || height > maxDimension)
         return false;
     const size_t expected = static_cast<size_t>(width) * height * 4;
@@ -214,6 +214,8 @@ inline bool noteMovieFrame(const std::string& name, uint32_t width, uint32_t hei
     State& s = state();
     const auto key = normalizeName(name);
     const auto old = s.movies.find(key);
+    if (keepFirst && old != s.movies.end())
+        return true;
     if (old == s.movies.end() && s.cache.size() + s.movies.size() >= maxEntries)
         return false;
     // A replacement subtracts the old byte size BEFORE the budget comparison.

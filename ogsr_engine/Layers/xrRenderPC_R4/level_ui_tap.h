@@ -39,6 +39,13 @@ void game();
 // Begin the paused-menu UI capture. Called from CMainMenu::OnRender
 // immediately before DoRenderDialogs().
 void menu();
+// 2E: begin the loading screen capture. A no-op while a capture is already
+// open, so the in-frame load screen renderer merges with the level UI.
+void loading();
+// Console and tutorial/intro sequencer: capture when nothing else has.
+void overlay();
+// Negative control -r5_ui_freeze.
+bool freezeMovies();
 // Exact-parsed -level_ui_exit_menu: true only on an armed valid mode with
 // the switch present exactly once. MainMenu.cpp tests only this value for
 // the auto-quit gate, never a substring of the raw command line.

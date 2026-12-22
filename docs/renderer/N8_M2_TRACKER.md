@@ -6,13 +6,13 @@ GPT-6.3 Astra (Codex) · 21 December 2026
 
 2C and 2D round, 22 December 2026: coordinator Claude Sonnet 5.6, workers Claude Sonnet 5.6 (two), review Muse Wonder 1.0
 
-**4 of 8 batches verified (2A–2D) · 2E and later held**
+**5 of 8 batches verified (2A–2E) · 2F ready for lead review · later batches held**
 
 **Current state (22 December)** — the lead [verified 2A and 2B](#lead-decision-22-december-2026), [verified 2C on candidate 8](#lead-review-of-2c) and [verified 2D on a controlled replay](#lead-decision-on-2d). Ordinary R4 and hybrid still disagree. Retain the flags-off comparison alongside the controlled replay. The paragraphs below record the preparation of 21 December.
 
 **Scope approved on 21 December** — GPT-6.3 Astra coordinated preparation and ran the controls. Claude Opus 5.5 High completed both source audits. Gemini Helium High built the private instrumentation and Muse Spark 1.3 High built the offline controls and image comparisons. No Codex workers ran. Use Opus 5.6 for any new Opus assignments. No worker or test remains active.
 
-**Paused after 2D** — The tested integration is saved at `d5be6a74e`. After owner approval, start [2E](#batch-status) with the loading and menu comparison. The [service decisions](#service-decisions) and [original estimate](#planning-estimate-after-the-first-probe) cover the frozen profiles.
+**2E and 2F** — Both are uncommitted on `7021d752c`. The lead [verified 2E](#lead-review-of-2e-and-2f-follow-up). 2F awaits review. The [service decisions](#service-decisions) and [original estimate](#planning-estimate-after-the-first-probe) cover the frozen profiles.
 
 **Baseline** — `dx12-n7-interactive` at `eb0a4b3aa`. Engine and test trees match the public M1 source `f37f0f23c`. The only engine difference from the accepted private M1 source `df79b3167` is the preview label. The private M1 executable named `cand-m2.exe` remains a hybrid control. No M2 candidate has been selected.
 
@@ -157,8 +157,8 @@ Use **Pending → Active → Verified**. For **Blocked** or **Deferred**, record
 | 2B · CPU startup | Verified · candidate 3, documented scope | Lead | Verify allocator, factory, scripting and metadata initialization without D3D11. Cover shader VM on and off, failed startup and normal R4. | [Decision](#lead-decision-22-december-2026), [round 1](#2b--cpu-startup), [limits](#limits) |
 | 2C · Resource loading | Verified · candidate 8, documented scope | Lead | Match geometry, texture, state and shader metadata per family through unload and reload. Reject a legacy allocation. | [Decision](#lead-review-of-2c), [round 2](#2c--resource-loading), [limits](#round-2-limits) |
 | 2D · Remaining GPU services | Verified · controlled replay and unchanged hybrid baseline | Lead | Account for observed streams, queries, jobs and deferred lists. Match ordered visibility and shadow lists. Reject a translated call. | [Decision](#lead-decision-on-2d), [round 2](#2d--remaining-gpu-services), [limits](#round-2-limits) |
-| 2E · UI and loading | Pending | — | Verify loading, menus, pause, overlays and return to play. Inspect text, cursor and input. Detect a missing widget or blank substitute. | — |
-| 2F · Draw coverage | Pending | — | Reconcile required materials, particles, transparency, first-person and outside-view work. Explain count changes with pixel evidence. Detect a missing required draw. | — |
+| 2E · UI and loading | Verified · candidate 4, documented scope | Lead | Verify loading, menus, pause, overlays and return to play. Inspect text, cursor and input. Detect a missing widget or blank substitute. | [Candidate 4](#round-3-2e-and-2f-candidate-4), [lead review](#lead-review-of-2e-and-2f-follow-up) |
+| 2F · Draw coverage | Active · ready for lead review | Lead | Reconcile required materials, particles, transparency, first-person and outside-view work. Explain count changes with pixel evidence. Detect a missing required draw. | [Candidate 4](#round-3-2e-and-2f-candidate-4), [follow-up](#lead-review-of-2e-and-2f-follow-up) |
 | 2G · Native cutover | Pending | — | Verify cold launch, presentation, reset and teardown without 11On12. Recheck the hybrid negative and launch R4 separately. | — |
 | 2H · Debug validation | Pending | — | Group messages by ID and source from 2A. Recheck after cutover. Require zero unsuppressed warnings and errors and detect an injected warning. | — |
 
@@ -378,6 +378,59 @@ Neither is accepted for a native claim.
 * A device reset in no-legacy logs `device_reset` and returns; it is unreachable before `render_target`.
 * The menu is not reached.
 * The DXGI labels trust the audit's scope attribution; the checker does not check their thread, phase or volume beyond the cap.
+
+## Round 3: 2E and 2F (candidate 4)
+
+**Author — Claude Sonnet 5.6** · 22 December 2026 · coordinator Claude Sonnet 5.6, workers Claude Sonnet 5.6 (two, Low), review Gemini Neon (Medium), which [approved both batches](#round-3-evidence). Neither batch is Verified until the lead decides.
+
+Base `7021d752c`, uncommitted. Exe `5872c03bea1a7f2ba15d3a96dfebe3b21524e4a1c028a45d0c174de9d50efdb8`. Engine source `D:/N8M2/EF/integrated-review.patch`, SHA-256 `ff0f0e69a4eb4ca082f0c3992a53f993193c0a90412fcc0cb61b59d5f4b9ebbf`. CPU tests 1,165, coverage 23, UI checker 7, audit 165.
+
+### 2E · UI and loading
+
+* **Fixed** — R5 showed a black loading screen. Loading is now captured. The UI is capture-only and movies are decoded on the CPU.
+* **Positives** — load, boot, pause, inventory and console match R4 in the checked crops.
+* **Negatives** — 7 injected faults are rejected: no loading capture, blank UI, menu widget, menu text, cursor, HUD and frozen movie.
+* **Limits** — the new console and tutorial capture paths are not exercised in game. The 3D PDA and detector screens are unreachable in this data. Movies on 3D world surfaces keep the D3D11 path, as described in `E/REPORT.md`. Text crops are coarse (level 48). This is not the 2G cutover.
+
+### 2F · Draw coverage
+
+* **Fixed** — CAS and the sun flare were omitted and are now drawn. They change final images: the error against R4 falls at plays 5, 20 and 65 and is unchanged elsewhere. With CAS off, the dumps are byte-equal to the earlier ones.
+* **Positives** — OGSR coverage and GA main and PiP coverage pass.
+* **Negatives** — omitted flare, CAS off, PiP history contamination and offline row removals are detected.
+* **Limits** — lights and shadow workers are checked for presence only. Poses are not verified. Fullscreen passes are checked for non-blank output only. GA distortion and lens are judged by pixels. `coverage.py` now rejects `R5HISTFAULT` ([follow-up](#lead-review-of-2e-and-2f-follow-up)). Details are in `F/REPORT-FINAL.md` and `F/REPORT-REVIEW.md`.
+
+### Controls for 2A–2D on candidate 4
+
+81 checks pass (`D:/N8M2/verify-c4.txt`). The failures are explained: one intermittent extra CDB submission (the rerun accepts) and dump differences caused only by CAS. The ordinary R4-against-hybrid visibility comparison is still **DIFFERENT** and stays an open item.
+
+### Round 3 evidence
+
+Reports are under `D:/N8M2/EF`: `review/REVIEW.md`, `review/RECHECK.md`, `E/REPORT.md`, `F/REPORT-FINAL.md` and `F/REPORT-REVIEW.md`.
+
+## Lead review of 2E and 2F follow-up
+
+**Author — Claude Sonnet 5.6** · 22 December 2026. The lead's decisions are recorded as relayed by the coordinator. No M2 credit; N8 stays at 33/36.
+
+**2E is Verified** on `5872c03b…`. Carried to cutover (E-B4): the standalone console and tutorial capture arms are unexercised (the in-game console is exercised), and the 3D PDA and detector screens are unreachable.
+
+**2F is ready for lead review.** `coverage.py` now fails any run with an `R5HISTFAULT` row. Results are in `D:/N8M2/EF/F/cov-final/`; the OGSR control needs `--control-dump D:/m2r/ff5/l` ([commands](../../tools/renderer_research/coverage/README.md)).
+
+| Run | Role | Result |
+|---|---|---|
+| `fh1`, `gg8` | OGSR and GA positives | PASS |
+| `fh2` | flare omitted | FAIL: flare at plays 125, 176, 250 only |
+| `fh3` | CAS off | FAIL: `cas` at all seven plays |
+| `gi9` | `gg8` switches plus `-level_pip_hfault`; 2297/2297, 0 debug | FAIL: 250 `R5HISTFAULT` rows only |
+| `gg8` log plus one `gg9` row | checker negative (`F/neg-hist/`) | FAIL for that row only |
+
+`gi9` against `gg8`: play 80 is identical, plays 250 and 251 change (`D:/N8M2/EF/hfault-matched.txt`).
+
+**Retained failure:** audit run `m1` counted one unexplained extra submission; the rerun `z4` accepts. **Accepted by the lead** for sampled draw coverage: the F-M2 limits (poses, non-blank fullscreen outputs and `phase_bloom` mapping, the dark-play waiver, emissive by count, unattributed eyepiece pixels).
+
+| R4 against hybrid visibility on candidate 4 | Result |
+|---|---|
+| Ordinary, flags off (`D:/N8M2/verify-c4.txt`) | **DIFFERENT**: sun 258, local 232, dynamic 1 |
+| Paired, R4 `p1`–`p3`, `p6`, `p7` with `-r5_sfresh -r5_crow`, hybrid `p5` (`D:/N8M2/EF/paired.txt`) | **EQUAL_WITH_R4_REPEAT**: 288 views, 1 covered difference (particles at play 73, `p7` gave 71), 0 uncovered. `p4` rejected: an input changed its route |
 
 ## Integrated acceptance
 

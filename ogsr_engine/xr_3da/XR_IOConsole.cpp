@@ -14,6 +14,7 @@
 #include "GameFont.h"
 
 #include "../Include/xrRender/UIRender.h"
+#include "../Layers/xrRenderPC_R4/level_ui_tap.h"
 
 constexpr float UI_BASE_WIDTH = 1024.0f;
 constexpr float UI_BASE_HEIGHT = 768.0f;
@@ -280,7 +281,10 @@ void CConsole::OnRender()
 	{
 		return;
 	}
-	
+
+	// 2E: the console can be up without a level or menu capture.
+	level_ui_tap::overlay();
+
 	if (!m_hShader_back)
 	{
 		m_hShader_back = xr_new<FactoryPtr<IUIShader>>();

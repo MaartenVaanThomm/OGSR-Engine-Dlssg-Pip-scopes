@@ -98,6 +98,9 @@ bool collecting() { return level_ui_bridge::captureOpen(); }
 void fail(const char* token) { level_ui_bridge::fail(token ? token : "unknown"); }
 void game() { level_ui_bridge::beginFrame(false); }
 void menu() { level_ui_bridge::beginFrame(true); }
+void loading() { level_ui_bridge::beginLoading(); }
+void overlay() { level_ui_bridge::beginOverlay(); }
+bool freezeMovies() { return level_ui_bridge::freezeMovies(); }
 void submit(level_ui::Draw&& draw) { level_ui_bridge::submitDraw(std::move(draw)); }
 bool exitMenu() { return level_ui_bridge::exitMenuOptIn(); }
 } // namespace level_ui_tap
@@ -984,6 +987,9 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
         R_CHK(m_pSwapChain->QueryInterface(IID_PPV_ARGS(&chain)));
         const HRESULT result = level_ui_bridge::present(chain, syncInterval, flags);
         chain->Release();
+        if (FAILED(result))
+            Msg("! r5 present failed: hr=0x%08x step=[%s] native_record=[%s]", static_cast<u32>(result),
+                r5::presentFailureStep(), r5::presentFailureLiveCall());
         R_CHK(result);
         r5::LevelLivePresent live{};
         if (r5::takeLivePresent(live))
