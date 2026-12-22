@@ -20,6 +20,10 @@
 
 class dxRender_Visual;
 
+// Current HUD pass only. xyz = eye displacement in glass UV axes and signed
+// departure from seated relief, w = unscaled radius (zero selects shader fallback).
+Fvector4 PipAds_GetTrackedEye();
+
 // Wolane z r_dsgraph_insert_dynamic dla soczewki 3DSS na HUD-zie (tylko gdy Is3dssZoomed).
 void PipEyecup_OnLensInserted(dxRender_Visual* lens_visual, const Fmatrix& xform);
 

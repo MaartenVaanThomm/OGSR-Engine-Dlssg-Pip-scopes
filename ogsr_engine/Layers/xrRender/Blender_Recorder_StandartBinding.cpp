@@ -428,6 +428,11 @@ static class cl_pip_lens_clamp final : public R_constant_setup
     void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, g_pip_lens_clamp_rect_rt); }
 } binder_pip_lens_clamp;
 
+static class cl_ads_tracking final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, PipAds_GetTrackedEye()); }
+} binder_ads_tracking;
+
 class cl_ads_packet final : public R_constant_setup
 {
     const char* key;
@@ -911,6 +916,7 @@ void CBlender_Compile::SetMapping() const
     r_Constant("pip_eyecup_p", &binder_pip_eyecup_p); // [v3] cien zrenicy
     r_Constant("pip_ads_eye", &binder_ads_eye);
     r_Constant("pip_ads_axis", &binder_ads_axis);
+    r_Constant("pip_ads_track", &binder_ads_tracking);
     r_Constant("pip_lens_clamp_rect", &binder_pip_lens_clamp); // [PiP lens_bounds S1] clamp rect for PiP samples
 
     r_Constant("ogsr_game_time", &binder_ogsr_game_time);

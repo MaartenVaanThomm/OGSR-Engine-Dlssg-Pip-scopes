@@ -1,5 +1,6 @@
 #include "mini_test.h"
 #include "../ogsr_engine/Include/pip_ads_rig.h"
+#include "../ogsr_engine/Include/pip_ads_pupil.h"
 
 namespace
 {
@@ -154,4 +155,42 @@ TEST(PipAds, MountTimingAndReversal)
     CHECK(turn > t && turn < .5f);
     CHECK_EQ(pipads::StepMount(turn,rate,false,.275f,0.f),turn);
     CHECK(pipads::StepMount(turn,rate,false,.275f,.08f) < t);
+}
+
+TEST(PipAds, MeasuredReliefAndTracking)
+{
+    for (int fps : {30,60,90,120,144,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipads::PupilTracker tracker{};
+        const pipads::LensSample neutral{.002f,-.003f,.114f};
+        const auto first = tracker.Update(neutral,{},1.f,dt);
+        CHECK(tracker.seated);
+        CHECK_NEAR(first.u,0.f,.000001f);
+        CHECK_NEAR(first.v,0.f,.000001f);
+        CHECK_NEAR(first.depth,0.f,.000001f);
+        // Same grip packet, different animated geometry: the lens must respond.
+        auto moved = neutral;
+        moved.u += .009f;
+        moved.v -= .004f;
+        moved.depth -= .019f;
+        const auto kick = tracker.Update(moved,{},1.f,dt);
+        CHECK(kick.u < -.007f && kick.v > .003f && kick.depth < -.017f);
+        const pipads::LensSample motion{.009f,-.004f,-.019f};
+        auto hold = kick;
+        for (int j=0;j<fps;++j) hold = tracker.Update(moved,motion,1.f,dt);
+        CHECK(hold.u > kick.u && hold.u < -.005f);
+        CHECK(hold.v < kick.v && hold.v > .002f);
+        auto rest = hold;
+        for (int j=0;j<fps;++j) rest = tracker.Update(neutral,{},1.f,dt);
+        CHECK_NEAR(rest.u,0.f,.0001f);
+        CHECK_NEAR(rest.v,0.f,.0001f);
+        CHECK_NEAR(rest.depth,0.f,.00025f);
+        tracker = {};
+        const auto active = tracker.Update(moved,motion,1.f,dt);
+        CHECK(active.u < -.007f && active.v > .003f);
+        CHECK_NEAR(active.depth,-.019f,.000001f);
+        const auto retreat = tracker.Update(neutral,{},.55f,dt);
+        CHECK(std::isfinite(retreat.depth));
+    }
 }

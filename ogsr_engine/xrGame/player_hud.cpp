@@ -1304,6 +1304,7 @@ void player_hud::update(const Fmatrix& cam_trans)
         // Reset the packet even on a swap to a non-PiP item.
         shader_exports.set_custom_params("pip_ads_eye",Fvector4{0.f,0.f,0.f,0.f});
         shader_exports.set_custom_params("pip_ads_axis",Fvector4{0.f,0.f,0.f,0.f});
+        shader_exports.set_custom_params("pip_ads_meta",Fvector4{0.f,0.f,0.f,0.f});
         auto* att = m_attached_items[0];
         auto* gun = att ? smart_cast<CWeapon*>(att->m_parent_hud_item) : nullptr;
         pipads::Sample sample{};
@@ -1358,6 +1359,7 @@ void player_hud::update(const Fmatrix& cam_trans)
                 shader_exports.set_custom_params("pip_ads_eye",Fvector4{error.x,error.y,error.z,
                     g_pip_ads_optics ? progress : -progress});
                 shader_exports.set_custom_params("pip_ads_axis",sample.aim);
+                shader_exports.set_custom_params("pip_ads_meta",Fvector4{float(gun->ID()),sample.trace ? 1.f : 0.f,0.f,0.f});
             }
             if (sample.trace)
                 Msg("[pip_pose] f=%u ads=%.4f ik=%d,%d anchor=%u pivot=%.4f,%.4f,%.4f xyz=%.5f,%.5f,%.5f angles=%.5f,%.5f,%.5f eye=%.5f,%.5f,%.5f screen=%.6f,%.6f capture=%.6f,%.6f",

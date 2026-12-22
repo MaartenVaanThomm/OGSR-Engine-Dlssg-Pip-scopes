@@ -1,0 +1,66 @@
+#pragma once
+#include "pip_ads_rig.h"
+
+namespace pipads
+{
+// Coordinates in the fitted ocular frame, in metres. The emitter is stationary in
+// that frame. Movement of the grip already appears in the measured centre.
+struct LensSample
+{
+    float u{}, v{}, depth{};
+};
+
+struct PupilTracker
+{
+    LensSample zero{};
+    bool seated{};
+    float x{}, y{}, vx{}, vy{};
+
+    // The eye can recenter a few mm during a sustained turn. A flick is too fast
+    // to follow. The state belongs to this sight only and never feeds the camera.
+    LensSample Update(LensSample measured, LensSample carried, float phase, float dt)
+    {
+        const LensSample neutral{measured.u-carried.u,measured.v-carried.v,measured.depth-carried.depth};
+        if (!seated && phase >= .999f)
+        {
+            zero = neutral;
+            seated = true;
+        }
+        else if (seated && phase >= .999f && std::abs(carried.depth) < .004f &&
+                 carried.u*carried.u+carried.v*carried.v < .000016f)
+        {
+            const float k = -std::expm1(-2.f*Unit(dt));
+            zero.u += k*(neutral.u-zero.u);
+            zero.v += k*(neutral.v-zero.v);
+            zero.depth += k*(neutral.depth-zero.depth);
+        }
+
+        // At first approach the seated relief is unknown. Use the measured axis
+        // near the start, then remove the authored static offset as the stock seats.
+        const float capture = Ease((phase-.48f)/.51f);
+        const float du = seated ? measured.u-zero.u :
+            carried.u+(1.f-capture)*Bound(neutral.u,.020f);
+        const float dv = seated ? measured.v-zero.v :
+            carried.v+(1.f-capture)*Bound(neutral.v,.020f);
+        const float depth = seated ? measured.depth-zero.depth :
+            carried.depth+.018f*(1.f-MountPose(phase));
+        const float len = std::sqrt(du*du+dv*dv);
+        const float fraction = (.29f*capture)*(std::min)(1.f,.011f/(std::max)(len,.00001f));
+        float left = (std::clamp)(dt,0.f,.1f);
+        while (left > 0.f)
+        {
+            const float t = (std::min)(left,1.f/240.f);
+            left -= t;
+            const float ax = 625.f*(du*fraction-x)-50.f*vx;
+            const float ay = 625.f*(dv*fraction-y)-50.f*vy;
+            const float accel = std::sqrt(ax*ax+ay*ay);
+            const float k = t*(std::min)(1.f,.85f/(std::max)(accel,.00001f));
+            vx += ax*k;
+            vy += ay*k;
+            x += vx*t;
+            y += vy*t;
+        }
+        return {x-du,y-dv,depth};
+    }
+};
+} // namespace pipads

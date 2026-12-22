@@ -10,6 +10,7 @@
 #include "../../xr_3da/fmesh.h"
 #include "../../xrCDB/cl_intersect.h"
 #include "PipEyecup.h"
+#include "../../Include/pip_ads_pupil.h"
 #include "../../Include/pip_dlssg_math.h" // PipLensFrameResolve (pure registration decision)
 #include <mutex>
 #include <atomic>
@@ -1051,7 +1052,7 @@ std::atomic<u32> g_pec_draw_frame{u32(-1)}; // [v2] klatka, w ktorej stan per-dr
 
 // r_3dss_pip_opt_lens_bounds: glass discs of every 3DSS HUD lens, also for scopes without the 3D
 // eyecup (their lens GS scales the glass to radius 0.5 * K in lens UV, see 3dss_reticle.gs). Used
-// only for the PiP scissor / cull bounds, never for shader constants. Guarded by g_pec_lock.
+// Used by PiP bounds and, for the current frame only, ADS pupil tracking. Guarded by g_pec_lock.
 struct SPipLensFitCache
 {
     pipdlssg::PipLensKey key{};
@@ -1196,7 +1197,10 @@ const SPipLensFitCache& pip_lens_fit(CSkeletonX* X, const char* tex)
 // Called for every 3DSS lens visual inserted into the HUD graph while zoomed.
 void pip_lens_register(dxRender_Visual* lens_visual, const Fmatrix& xform)
 {
-    if (!ps_r_3dss_pip || !ps_r_3dss_pip_opt_lens_bounds || !ps_r_3dss_pip_3d_body || !lens_visual || !lens_visual->shader._get())
+    if (!ps_r_3dss_pip || !lens_visual || !lens_visual->shader._get())
+        return;
+    if ((!ps_r_3dss_pip_opt_lens_bounds || !ps_r_3dss_pip_3d_body) &&
+        shader_exports.get_custom_params("pip_ads_eye").w <= .0001f)
         return;
     const float K = clampr(g_3dss_pip_lens_scale_eff, 1.0f, 2.5f); // = s3ds_pip_params.w of the lens shader
     // J2: no K <= 1.001 early-out. At S == 1 the GS passes every triangle through
@@ -2132,6 +2136,77 @@ void PipEyecup_OnLensInserted(dxRender_Visual* lens_visual, const Fmatrix& xform
                 if (const CSkeletonX* S = dynamic_cast<const CSkeletonX*>(Kin->children[cal->body_idx[i]]))
                     g_pec_reg.body[g_pec_reg.body_cnt++] = S;
     g_pec_draw_frame.store(Device.dwFrame, std::memory_order_release);
+}
+
+Fvector4 PipAds_GetTrackedEye()
+{
+    const Fvector4 packet = shader_exports.get_custom_params("pip_ads_eye");
+    if (packet.w <= .0001f) return {};
+    const Fvector4 meta = shader_exports.get_custom_params("pip_ads_meta");
+    std::scoped_lock lock(g_pec_lock);
+    const u32 frame = Device.dwFrame;
+
+    // Use this draw's fitted ocular, not the previous scissor or an unscaled HUD pivot.
+    const dxRender_Visual* lens = nullptr;
+    Fvector centre, u, v;
+    float radius;
+    if (g_pec_reg.frame == frame && g_pec_reg.lens && g_pec_reg.R > EPS_S)
+    {
+        lens = g_pec_reg.lens;
+        centre = g_pec_reg.c_w;
+        u = g_pec_reg.du_w;
+        v = g_pec_reg.dv_w;
+        radius = g_pec_reg.R;
+    }
+    else if (g_pip_lens.frame == frame && g_pip_lens.count == 1 && !g_pip_lens.overflow && !g_pip_lens.invalid)
+    {
+        lens = g_pip_lens.visual[0];
+        const auto& d = g_pip_lens.disc[0];
+        centre = d.center;
+        u = d.axisU;
+        v = d.axisV;
+        radius = d.radius;
+    }
+    else
+    {
+        if (meta.y > .5f) Msg("[pip_lens] f=%u id=%u fallback=1 ads=%.4f",frame,unsigned(meta.x),packet.w);
+        return {};
+    }
+
+    static pipads::PupilTracker state{};
+    static const dxRender_Visual* lastLens{};
+    static u32 lastFrame{u32(-1)};
+    static float lastOwner{-1.f};
+    static Fvector4 cache{};
+    const bool same = lens == lastLens && meta.x == lastOwner;
+    if (same && lastFrame == frame) return cache;
+    if (!same || frame-lastFrame != 1u) state = {};
+    if (!_valid(centre) || !_valid(u) || !_valid(v) || !(radius > EPS_S) || !std::isfinite(radius)) return {};
+    u.normalize_safe();
+    v.mad(u,-u.dotproduct(v));
+    v.normalize_safe();
+    Fvector n;
+    n.crossproduct(u,v);
+    if (n.square_magnitude() < .9f) return {};
+    if (n.dotproduct(Device.vCameraDirection) < 0.f) n.invert();
+
+    // HUD coordinates already have the displayed camera origin subtracted.
+    Fvector motion;
+    motion.mul(Device.vCameraRight,packet.x);
+    motion.mad(Device.vCameraTop,packet.y);
+    motion.mad(Device.vCameraDirection,packet.z);
+    const pipads::LensSample measured{centre.dotproduct(u),centre.dotproduct(v),centre.dotproduct(n)};
+    const pipads::LensSample carried{motion.dotproduct(u),motion.dotproduct(v),motion.dotproduct(n)};
+    const auto eye = state.Update(measured,carried,packet.w,Device.Paused() ? 0.f : Device.fTimeDelta);
+    cache.set(eye.u,eye.v,eye.depth,radius);
+    lastFrame = frame;
+    lastLens = lens;
+    lastOwner = meta.x;
+    if (meta.y > .5f)
+        Msg("[pip_lens] f=%u id=%u fallback=0 seated=%d ads=%.4f radius_mm=%.2f measured_mm=%.2f,%.2f,%.2f eye_mm=%.2f,%.2f,%.2f",
+            frame,unsigned(meta.x),int(state.seated),packet.w,1000.f*radius,
+            1000.f*measured.u,1000.f*measured.v,1000.f*measured.depth,1000.f*eye.u,1000.f*eye.v,1000.f*eye.depth);
+    return cache;
 }
 
 Fvector4 PipEyecup_GetConstant(u32 which)
