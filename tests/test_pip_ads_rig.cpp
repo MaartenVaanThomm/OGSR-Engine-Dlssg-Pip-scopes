@@ -118,3 +118,40 @@ TEST(PipAds, ArmReachAndProjection)
     CHECK_EQ(pipads::Ease(0.f),0.f);
     CHECK_EQ(pipads::Ease(1.f),1.f);
 }
+
+TEST(PipAds, MountTimingAndReversal)
+{
+    for (int fps : {30,60,90,120,144,240})
+    {
+        const float dt = 1.f/float(fps);
+        float rate = 0.f, t = 0.f;
+        int up = 0, down = 0;
+        while (t < 1.f && up < fps)
+        {
+            const float old = t;
+            t = pipads::StepMount(t,rate,true,.25f*1.35f,dt);
+            CHECK(pipads::MountPose(t) >= pipads::MountPose(old));
+            ++up;
+        }
+        CHECK_EQ(t,1.f);
+        CHECK_EQ(rate,0.f);
+        while (t > 0.f && down < fps)
+        {
+            const float old = t;
+            t = pipads::StepMount(t,rate,false,.25f*1.10f,dt);
+            CHECK(pipads::MountPose(t) <= pipads::MountPose(old));
+            ++down;
+        }
+        CHECK_EQ(t,0.f);
+        CHECK_EQ(rate,0.f);
+        CHECK_NEAR(up*dt,.25f*1.35f*1.075f,dt+.0001f);
+        CHECK_NEAR(down*dt,.25f*1.10f*1.075f,dt+.0001f);
+        std::printf("[PipMount] fps=%d up=%d down=%d\n",fps,up,down);
+    }
+    float rate = 0.f;
+    float t = pipads::StepMount(0.f,rate,true,.34f,.15f);
+    const auto turn = pipads::StepMount(t,rate,false,.275f,.005f);
+    CHECK(turn > t && turn < .5f);
+    CHECK_EQ(pipads::StepMount(turn,rate,false,.275f,0.f),turn);
+    CHECK(pipads::StepMount(turn,rate,false,.275f,.08f) < t);
+}

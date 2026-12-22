@@ -1838,6 +1838,8 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_pip_ads_optics", &g_pip_ads_optics, 0, 1);
     CMD4(CCC_Float, "g_pip_ads_eye", &g_pip_ads_eye, 0.f, 1.5f);
     CMD4(CCC_Float, "g_pip_ads_weight", &g_pip_ads_weight, 0.f, 2.f);
+    CMD4(CCC_Float, "g_pip_ads_raise_scale", &g_pip_ads_raise_scale, .5f, 3.f);
+    CMD4(CCC_Float, "g_pip_ads_lower_scale", &g_pip_ads_lower_scale, .5f, 3.f);
     CMD4(CCC_Integer, "g_immersion_ads_wpn", &g_immersion_ads_wpn, 0, 1);
     CMD4(CCC_Float, "g_immersion_ads_wpn_scale", &g_immersion_ads_wpn_scale, 0.0f, 2.0f);
 }

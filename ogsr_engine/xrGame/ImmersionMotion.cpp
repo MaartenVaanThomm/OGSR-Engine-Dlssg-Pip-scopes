@@ -92,6 +92,8 @@ int g_pip_ads_ik{1};
 int g_pip_ads_optics{1};
 float g_pip_ads_eye{1.f};
 float g_pip_ads_weight{1.f};
+float g_pip_ads_raise_scale{1.35f};
+float g_pip_ads_lower_scale{1.10f};
 extern int ps_r_3dss_pip;
 extern float g_3dss_pip_fov;
 

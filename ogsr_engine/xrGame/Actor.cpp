@@ -825,6 +825,10 @@ void CActor::UpdateCL()
 
     if (CWeapon* pWeapon = smart_cast<CWeapon*>(inventory().ActiveItem()))
     {
+        // Publish the same phase to PiP selection, lens size and hand pose in this frame.
+        // The HUD's collision and final passes share a single step.
+        if (IsFocused() && cam_Active() == cam_FirstEye() && pWeapon->HudItemData())
+            pWeapon->AdvancePipMount();
         if (pWeapon->IsZoomed())
         {
             float full_fire_disp = pWeapon->GetFireDispersion(true);

@@ -10,6 +10,8 @@ extern int g_pip_ads_ik;
 extern int g_pip_ads_optics;
 extern float g_pip_ads_eye;
 extern float g_pip_ads_weight;
+extern float g_pip_ads_raise_scale;
+extern float g_pip_ads_lower_scale;
 
 namespace pipads
 {

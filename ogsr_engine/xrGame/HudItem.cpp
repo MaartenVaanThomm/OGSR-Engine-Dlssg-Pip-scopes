@@ -883,6 +883,23 @@ void CHudItem::UpdateInertion(Fmatrix& trans)
 }
 
 // Обновление координат текущего худа
+bool CHudItem::AdvancePipMount()
+{
+    if (pip_mount_frame == Device.dwFrame) return true;
+    if ((!IsZoomed() && m_fZoomRotationFactor <= 0.f) || !pipads::Enabled(smart_cast<CWeapon*>(this)))
+    {
+        pip_mount_speed = 0.f;
+        return false;
+    }
+    if (pip_mount_frame + 1 != Device.dwFrame) pip_mount_speed = 0.f;
+    pip_mount_frame = Device.dwFrame;
+    const float scale = IsZoomed() ? g_pip_ads_raise_scale : g_pip_ads_lower_scale;
+    const float seconds = (m_fZoomRotateTime > .001f ? m_fZoomRotateTime : .25f)*scale;
+    m_fZoomRotationFactor = pipads::StepMount(m_fZoomRotationFactor,pip_mount_speed,IsZoomed(),
+                                              seconds,Device.Paused() ? 0.f : Device.fTimeDelta);
+    return true;
+}
+
 void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collision)
 {
     if (!need_update_collision)
@@ -900,16 +917,8 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
 
     //============= Поворот ствола во время аима =============//
     {
-        const float factor = Device.fTimeDelta / m_fZoomRotateTime;
-        const float previous = m_fZoomRotationFactor;
-        if (IsZoomed())
-            m_fZoomRotationFactor += factor * 2.f;
-        else
-            m_fZoomRotationFactor -= factor * 2.f;
-        clamp(m_fZoomRotationFactor, 0.f, 1.f);
-
-        // A single reversible transition for the pose. Preserve native zoom timing and sensitivity.
-        if (pipads::Enabled(smart_cast<CWeapon*>(this)) && (IsZoomed() || previous > 0.f))
+        const float factor = Device.fTimeDelta / (m_fZoomRotateTime > .001f ? m_fZoomRotateTime : .25f);
+        if (AdvancePipMount())
         {
             if (IsZoomed())
             {
@@ -917,7 +926,7 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
                 pip_enter_offset[1] = zr_rot;
                 pip_enter_valid = true;
             }
-            const float blend = pipads::Ease(m_fZoomRotationFactor);
+            const float blend = pipads::MountPose(m_fZoomRotationFactor);
             if (pip_enter_valid)
             {
                 const auto& home = hi->m_measures.m_hands_offset;
@@ -933,6 +942,8 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
         else
         {
             pip_enter_valid = false;
+            m_fZoomRotationFactor += (IsZoomed() ? 2.f : -2.f)*factor;
+            clamp(m_fZoomRotationFactor, 0.f, 1.f);
             if (!zr_offs.similar(current_difference[0], EPS))
                 current_difference[0].lerp(current_difference[0], zr_offs, factor * 2.f);
             if (!zr_rot.similar(current_difference[1], EPS))

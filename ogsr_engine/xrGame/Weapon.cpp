@@ -2178,9 +2178,10 @@ float CWeapon::GetHudFov()
                     clamp(target_hf_deg, 1.01f, 75.f);
                 }
 
-                g_3dss_pip_z_shift = dz_target * m_fZoomRotationFactor;
+                const float travel = pipads::Enabled(this) ? pipads::MountPose(m_fZoomRotationFactor) : m_fZoomRotationFactor;
+                g_3dss_pip_z_shift = dz_target * travel;
 
-                const float res_deg = target_hf_deg + ((base_hf_deg - target_hf_deg) * (1.f - m_fZoomRotationFactor));
+                const float res_deg = target_hf_deg + ((base_hf_deg - target_hf_deg) * (1.f - travel));
                 return _max(res_deg, 1.01f);
             }
             // В линзе зума
@@ -2660,7 +2661,7 @@ void PipScope_UpdateZoom(CWeapon* w, bool& zoomed, float& pip_fov)
     const float f = w->GetZRotatingFactor();
     const float ramp = clampr(ps_r_3dss_pip_lens_ramp, 0.f, 0.95f);
     // Warm up the live image before the pupil opens. Do not change the sensitivity ramp.
-    if (zoomed || f <= (rig && g_pip_ads_optics ? _min(.25f,ramp) : ramp))
+    if (zoomed || f <= (rig && g_pip_ads_optics ? _min(.12f,ramp) : ramp))
         return;
 
     float fov = 0.f;

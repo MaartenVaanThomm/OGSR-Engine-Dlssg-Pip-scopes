@@ -9,6 +9,28 @@ inline float Unit(float x) { return (std::clamp)(x, 0.f, 1.f); }
 inline float Ease(float x) { x = Unit(x); return x*x*(3.f-2.f*x); }
 inline float Bound(float x, float limit) { return limit*std::tanh(x/limit); }
 
+// The speed is local to the pose. Never integrate or smooth the player's look input here.
+inline float StepMount(float phase, float& speed, bool raising, float seconds, float dt)
+{
+    if (!(dt > 0.f) || !std::isfinite(dt)) return phase;
+    const float duration = (std::clamp)(seconds,.09f,1.5f);
+    const float target = (raising ? 1.f : -1.f)/duration;
+    const float tau = .075f*duration;
+    const float k = -std::expm1(-dt/tau);
+    // Exact distance travelled during acceleration, including changes of direction.
+    const float next = phase + target*dt + (speed-target)*tau*k;
+    speed += (target-speed)*k;
+    if (next >= 1.f || next <= 0.f) speed = 0.f;
+    return Unit(next);
+}
+
+inline float MountPose(float phase)
+{
+    const float x = Unit(phase);
+    const float mid = x*(1.f-x);
+    return Ease(x)+1.4f*mid*mid; // lift first, then seat the ocular
+}
+
 struct Axis
 {
     float x{}, v{};
