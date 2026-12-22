@@ -711,6 +711,16 @@ void CRender::RenderPipScopePass()
     float cull_tan_y = scope_tan * _min(1.0f, base_hy * 2.2f);
     float cull_tan_x = (scope_tan / _max(Device.fASPECT, 0.1f)) * _min(1.0f, base_hx * 2.2f);
 
+    // A translated pupil and the projected control ray can reach outside the
+    // previous frame's mesh. Keep the whole capture available during this pass.
+    const bool ads_rig = _abs(shader_exports.get_custom_params("pip_ads_eye").w) > .0001f;
+    if (ads_rig)
+    {
+        sc_hx = sc_hy = .5f;
+        cull_tan_y = scope_tan / rs;
+        cull_tan_x = cull_tan_y / _max(Device.fASPECT,.1f);
+    }
+
     // r_3dss_pip_opt_lens_bounds: scissor + cull from the projected lens disc instead of the
     // fixed formula above. Engine-zoom scopes keep the formula: their lens-shader parallax
     // shift is not covered by the pad, and a firing/reloading weapon kicks the lens by an
@@ -737,7 +747,7 @@ void CRender::RenderPipScopePass()
         const Fvector4& p3c = shader_exports.get_custom_params("s3ds_param_3");
         const Fvector4& p4c = shader_exports.get_custom_params("s3ds_param_4");
         const bool chromaFinite = std::isfinite(p3c.w) && std::isfinite(p4c.w);
-        const bool allow_tight = g_3dss_pip_aim_k >= 0.999f && g_3dss_pip_optical && g_3dss_pip_weapon_settled &&
+        const bool allow_tight = !ads_rig && g_3dss_pip_aim_k >= 0.999f && g_3dss_pip_optical && g_3dss_pip_weapon_settled &&
             ps_r_3dss_pip_scissor != 0 && pip_scope_same_dims && chromaFinite;
         pip_tight_bounds = PipTryTightLensBounds(allow_tight, rs, pip_fov, scope_tan, sc_hx, sc_hy, cull_tan_y, cull_tan_x, pip_tight_rect);
         TracyPlot("pip_gate_optical", g_3dss_pip_optical ? 1.0 : 0.0);

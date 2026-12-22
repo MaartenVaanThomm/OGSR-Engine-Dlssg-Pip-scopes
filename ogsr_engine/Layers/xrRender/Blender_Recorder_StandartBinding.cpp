@@ -428,6 +428,18 @@ static class cl_pip_lens_clamp final : public R_constant_setup
     void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, g_pip_lens_clamp_rect_rt); }
 } binder_pip_lens_clamp;
 
+class cl_ads_packet final : public R_constant_setup
+{
+    const char* key;
+public:
+    explicit cl_ads_packet(const char* name) : key(name) {}
+    void setup(CBackend& cmd_list, R_constant* C) override
+    {
+        cmd_list.set_c(C, shader_exports.get_custom_params(key));
+    }
+};
+static cl_ads_packet binder_ads_eye{"pip_ads_eye"}, binder_ads_axis{"pip_ads_axis"};
+
 static class cl_ogsr_game_time final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override
@@ -897,6 +909,8 @@ void CBlender_Compile::SetMapping() const
     r_Constant("pip_eyecup_a_old", &binder_pip_eyecup_a_old);
     r_Constant("pip_eyecup_b", &binder_pip_eyecup_b); // [v2] korpus lunety; pip_eyecup_d ustawia CSkeletonX::_Render
     r_Constant("pip_eyecup_p", &binder_pip_eyecup_p); // [v3] cien zrenicy
+    r_Constant("pip_ads_eye", &binder_ads_eye);
+    r_Constant("pip_ads_axis", &binder_ads_axis);
     r_Constant("pip_lens_clamp_rect", &binder_pip_lens_clamp); // [PiP lens_bounds S1] clamp rect for PiP samples
 
     r_Constant("ogsr_game_time", &binder_ogsr_game_time);
