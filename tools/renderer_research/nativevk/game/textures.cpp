@@ -1,4 +1,5 @@
 // Author: Amazon Ergo 1.0 (Bedrock US), approved Ergo worker A2.
+// Cube support: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "textures.h"
 
 #include "buffers.h"
@@ -203,7 +204,7 @@ struct PackedLayout
 };
 
 void imageBarrier(VkCommandBuffer command, VkImage image, uint32_t mipCount,
-    VkImageLayout oldLayout, VkImageLayout newLayout,
+    uint32_t layers, VkImageLayout oldLayout, VkImageLayout newLayout,
     VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess,
     VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess)
 {
@@ -217,7 +218,7 @@ void imageBarrier(VkCommandBuffer command, VkImage image, uint32_t mipCount,
     barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.image = image;
-    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mipCount, 0, 1};
+    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mipCount, 0, layers};
 
     VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
     dependency.imageMemoryBarrierCount = 1;
@@ -238,16 +239,18 @@ struct Textures::State
         uint32_t count, const level_texture::Sampler& sampler);
     ~State();
 
-    uint64_t upload(const level_texture::Image& image);
+    uint64_t upload(const level_texture::Image& image, uint32_t layers);
     void seal();
     VkImageView view(uint32_t id) const;
     VkSampler samplerHandle() const;
 
     void validateDevice(VkPhysicalDevice physical);
-    void validateImage(const level_texture::Image& image, const FormatInfo& format) const;
-    PackedLayout pack(const level_texture::Image& image, const FormatInfo& format) const;
+    void validateImage(const level_texture::Image& image, const FormatInfo& format,
+        uint32_t layers) const;
+    PackedLayout pack(const level_texture::Image& image, const FormatInfo& format,
+        uint32_t layers) const;
     std::unique_ptr<Entry> createEntry(const level_texture::Image& image,
-        const FormatInfo& format) const;
+        const FormatInfo& format, uint32_t layers) const;
     void submitAndWait(VkCommandBuffer command);
 
     VkPhysicalDevice physical_ = VK_NULL_HANDLE;
@@ -363,8 +366,14 @@ void Textures::State::validateDevice(VkPhysicalDevice physical)
 }
 
 void Textures::State::validateImage(const level_texture::Image& image,
-    const FormatInfo& format) const
+    const FormatInfo& format, uint32_t layers) const
 {
+    if (layers == 6)
+    {
+        check(image.width == image.height, "level cube faces must be square");
+        check(image.width <= properties_.limits.maxImageDimensionCube,
+            "level cube exceeds the Vulkan cube dimension limit");
+    }
     check(format.compressed == (level_texture::detail::formatCompressed(image.format)),
         "level texture format metadata mismatch");
     check(image.width <= properties_.limits.maxImageDimension2D &&
@@ -387,21 +396,22 @@ void Textures::State::validateImage(const level_texture::Image& image,
         VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     VkImageFormatProperties imageProperties{};
     require(vkGetPhysicalDeviceImageFormatProperties(physical_, format.format,
-        VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, usage, 0, &imageProperties),
+        VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, usage,
+        layers == 6 ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0, &imageProperties),
         "vkGetPhysicalDeviceImageFormatProperties(level texture)");
     check(imageProperties.maxExtent.width >= image.width &&
         imageProperties.maxExtent.height >= image.height && imageProperties.maxExtent.depth >= 1,
         "level texture exceeds the Vulkan image format extent limit");
     check(imageProperties.maxMipLevels >= image.mips.size(),
         "level texture exceeds the Vulkan image format mip limit");
-    check(imageProperties.maxArrayLayers >= 1,
-        "level texture requires a 2D array layer");
+    check(imageProperties.maxArrayLayers >= layers,
+        "level texture requires more array layers than the format offers");
     check((imageProperties.sampleCounts & VK_SAMPLE_COUNT_1_BIT) != 0,
         "level texture format does not support single-sampled images");
 }
 
 PackedLayout Textures::State::pack(const level_texture::Image& image,
-    const FormatInfo& format) const
+    const FormatInfo& format, uint32_t layers) const
 {
     const VkDeviceSize rowAlignment = std::lcm(rowPitchAlignment_,
         static_cast<VkDeviceSize>(format.blockBytes));
@@ -434,9 +444,9 @@ PackedLayout Textures::State::pack(const level_texture::Image& image,
         check(placement.bufferRowLength >= mip.width,
             "packed level texture row is narrower than the logical mip");
 
-        check(placement.rows <= maxDeviceSize / placement.rowPitch,
+        check(placement.rows <= maxDeviceSize / placement.rowPitch / layers,
             "Vulkan texture staging size overflow");
-        const VkDeviceSize mipBytes = placement.rowPitch * placement.rows;
+        const VkDeviceSize mipBytes = placement.rowPitch * placement.rows * layers;
         check(placement.offset <= maxDeviceSize - mipBytes,
             "Vulkan texture staging size overflow");
         cursor = placement.offset + mipBytes;
@@ -449,7 +459,7 @@ PackedLayout Textures::State::pack(const level_texture::Image& image,
 }
 
 std::unique_ptr<Entry> Textures::State::createEntry(const level_texture::Image& image,
-    const FormatInfo& format) const
+    const FormatInfo& format, uint32_t layers) const
 {
     auto entry = std::make_unique<Entry>(device_);
     const uint32_t mipCount = static_cast<uint32_t>(image.mips.size());
@@ -459,7 +469,9 @@ std::unique_ptr<Entry> Textures::State::createEntry(const level_texture::Image& 
     imageInfo.format = format.format;
     imageInfo.extent = {image.width, image.height, 1};
     imageInfo.mipLevels = mipCount;
-    imageInfo.arrayLayers = 1;
+    imageInfo.arrayLayers = layers;
+    if (layers == 6)
+        imageInfo.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
     imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
     imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
     imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
@@ -482,9 +494,9 @@ std::unique_ptr<Entry> Textures::State::createEntry(const level_texture::Image& 
 
     VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     view.image = entry->image;
-    view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view.viewType = layers == 6 ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D;
     view.format = format.format;
-    view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mipCount, 0, 1};
+    view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mipCount, 0, layers};
     require(vkCreateImageView(device_, &view, nullptr, &entry->view),
         "vkCreateImageView(level texture)");
     return entry;
@@ -519,7 +531,7 @@ void Textures::State::submitAndWait(VkCommandBuffer command)
     }
 }
 
-uint64_t Textures::State::upload(const level_texture::Image& image)
+uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t layers)
 {
     check(!sealed_, "level textures are already sealed");
     check(image.id == entries_.size() && image.id < count_,
@@ -530,12 +542,30 @@ uint64_t Textures::State::upload(const level_texture::Image& image)
     uint64_t sourceHash = 0;
     check(level_texture::inspect(image, activeBytes, sourceHash) && activeBytes != 0,
         "invalid level texture image or mip chain");
+    if (layers > 1)
+    {
+        // inspect() covered face 0; the expected hash covers every face, mip-major.
+        auto expected = makeFnv();
+        for (const level_texture::Mip& mip : image.mips)
+        {
+            uint32_t rowBytes = 0, rows = 0;
+            check(level_texture::layout(image.format, mip.width, mip.height, rowBytes, rows),
+                "invalid level cube mip layout");
+            check(mip.slicePitch >= static_cast<size_t>(rows - 1) * mip.rowPitch + rowBytes,
+                "level cube face pitch is too small");
+            for (uint32_t face = 0; face < layers; ++face)
+                for (uint32_t row = 0; row < rows; ++row)
+                    expected.updateBytes(mip.data + face * mip.slicePitch + row * mip.rowPitch, rowBytes);
+        }
+        sourceHash = expected.state;
+        activeBytes *= layers;
+    }
     check(image.mips.size() <= (std::numeric_limits<uint32_t>::max)(),
         "too many level texture mip levels");
-    validateImage(image, format);
-    const PackedLayout packed = pack(image, format);
+    validateImage(image, format, layers);
+    const PackedLayout packed = pack(image, format, layers);
 
-    std::unique_ptr<Entry> entry = createEntry(image, format);
+    std::unique_ptr<Entry> entry = createEntry(image, format, layers);
     upload_.ensure(memory_, packed.bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
     readback_.ensure(memory_, packed.bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
 
@@ -543,13 +573,15 @@ uint64_t Textures::State::upload(const level_texture::Image& image)
     {
         const level_texture::Mip& mip = image.mips[i];
         const MipPlacement& placement = packed.mips[i];
-        for (uint32_t row = 0; row < placement.rows; ++row)
-        {
-            const uint8_t* source = mip.data + static_cast<size_t>(row) * mip.rowPitch;
-            uint8_t* destination = upload_.mapped + static_cast<size_t>(placement.offset) +
-                static_cast<size_t>(row) * static_cast<size_t>(placement.rowPitch);
-            std::memcpy(destination, source, placement.rowBytes);
-        }
+        for (uint32_t face = 0; face < layers; ++face)
+            for (uint32_t row = 0; row < placement.rows; ++row)
+            {
+                const uint8_t* source = mip.data + face * mip.slicePitch +
+                    static_cast<size_t>(row) * mip.rowPitch;
+                uint8_t* destination = upload_.mapped + static_cast<size_t>(placement.offset) +
+                    static_cast<size_t>(face * placement.rows + row) * static_cast<size_t>(placement.rowPitch);
+                std::memcpy(destination, source, placement.rowBytes);
+            }
     }
     upload_.flush();
 
@@ -564,7 +596,7 @@ uint64_t Textures::State::upload(const level_texture::Image& image)
         copy.bufferRowLength = placement.bufferRowLength;
         copy.bufferImageHeight = 0; // logical height; compressed blocks stay logical
         copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT,
-            static_cast<uint32_t>(i), 0, 1};
+            static_cast<uint32_t>(i), 0, layers};
         copy.imageOffset = {0, 0, 0};
         copy.imageExtent = {mip.width, mip.height, 1};
         copies.push_back(copy);
@@ -593,7 +625,7 @@ uint64_t Textures::State::upload(const level_texture::Image& image)
     uploadDependency.pBufferMemoryBarriers = &uploadBarrier;
     vkCmdPipelineBarrier2(command.command, &uploadDependency);
 
-    imageBarrier(command.command, entry->image, mipCount,
+    imageBarrier(command.command, entry->image, mipCount, layers,
         VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE,
         VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
@@ -602,7 +634,7 @@ uint64_t Textures::State::upload(const level_texture::Image& image)
         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<uint32_t>(copies.size()),
         copies.data());
 
-    imageBarrier(command.command, entry->image, mipCount,
+    imageBarrier(command.command, entry->image, mipCount, layers,
         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
         VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
         VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
@@ -623,7 +655,7 @@ uint64_t Textures::State::upload(const level_texture::Image& image)
     shaderBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     shaderBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     shaderBarrier.image = entry->image;
-    shaderBarrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mipCount, 0, 1};
+    shaderBarrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mipCount, 0, layers};
 
     VkBufferMemoryBarrier2 hostBarrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2};
     hostBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
@@ -654,12 +686,14 @@ uint64_t Textures::State::upload(const level_texture::Image& image)
     {
         const level_texture::Mip& mip = image.mips[i];
         const MipPlacement& placement = packed.mips[i];
-        for (uint32_t row = 0; row < placement.rows; ++row)
+        for (uint32_t at = 0; at < placement.rows * layers; ++at)
         {
-            const uint8_t* source = mip.data + static_cast<size_t>(row) * mip.rowPitch;
+            const uint32_t face = at / placement.rows, row = at % placement.rows;
+            const uint8_t* source = mip.data + face * mip.slicePitch +
+                static_cast<size_t>(row) * mip.rowPitch;
             const uint8_t* actual = readback_.mapped +
                 static_cast<size_t>(placement.offset) +
-                static_cast<size_t>(row) * static_cast<size_t>(placement.rowPitch);
+                static_cast<size_t>(at) * static_cast<size_t>(placement.rowPitch);
             if (std::memcmp(source, actual, placement.rowBytes) != 0)
             {
                 throw std::runtime_error("level texture readback mismatch at id " +
@@ -713,7 +747,12 @@ Textures::~Textures() = default;
 
 uint64_t Textures::upload(const level_texture::Image& image)
 {
-    return state_->upload(image);
+    return state_->upload(image, 1);
+}
+
+uint64_t Textures::uploadCube(const level_texture::Image& cube)
+{
+    return state_->upload(cube, 6);
 }
 
 void Textures::seal()
