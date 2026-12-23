@@ -103,6 +103,69 @@ local function tr(key)
 	return TEXT.en[key] or ""
 end
 
+local function text_width(font, str)
+	if font and type(font.SizeOf) == "function" and type(str) == "string" then
+		local ok, w = pcall(function() return font:SizeOf(str) end)
+		if ok and type(w) == "number" and w > 0 then return w end
+	end
+	return (str and #str or 0) * 7
+end
+
+local function compute_card_width(kx, icon_w)
+	local font = GetFontLetterica16Russian()
+	local pair_need = 0
+	local name_need = 0
+	for _, lang in ipairs({"pl", "en"}) do
+		local t = TEXT[lang]
+		local titles = { t.slot_silencer, t.slot_launcher, t.slot_scope }
+		local badges = {
+			t.badge_attached, t.badge_in_bag, t.badge_none, t.badge_fixed,
+			string.format(t.badge_in_bag_x, 99),
+		}
+		for _, title_s in ipairs(titles) do
+			for _, badge_s in ipairs(badges) do
+				local w = text_width(font, title_s) + text_width(font, badge_s)
+				if w > pair_need then pair_need = w end
+			end
+		end
+		for _, ns in ipairs({ t.name_not_supported, t.name_integrated }) do
+			local nw = text_width(font, ns) + icon_w + 23
+			if nw > name_need then name_need = nw end
+		end
+	end
+	local min_w = math.floor(236 * kx + 0.5)
+	local pair_w = math.ceil(pair_need) + 22 + 14
+	local w = math.max(min_w, pair_w, name_need)
+	return math.min(math.floor(w + 0.5), 520)
+end
+
+local function compute_panel_width(kx)
+	local font = GetFontLetterica16Russian()
+	local need_btn = 0
+	local need_hint = 0
+	for _, lang in ipairs({"pl", "en"}) do
+		local t = TEXT[lang]
+		for _, s in ipairs({
+			t.mode_hold, t.mode_toggle, t.empty_show, t.empty_hide, t.int_show, t.int_hide,
+			t.key_prefix .. "XXXXXX", t.rebind_press,
+		}) do
+			local w = text_width(font, s)
+			if w > need_btn then need_btn = w end
+		end
+		for _, s in ipairs({ t.hint_rebind, t.hint_close, t.hint_initial }) do
+			local w = text_width(font, s)
+			if w > need_hint then need_hint = w end
+		end
+		for _, act in ipairs({ "kWPN_FIREMODE_NEXT", "kQUICK_SLOT_1", "kWPN_FIREMODE_PREV" }) do
+			local ws = text_width(font, string.format(t.key_warn_fmt, act))
+			if ws > need_hint then need_hint = ws end
+		end
+	end
+	local min_w = math.floor(236 * kx + 0.5)
+	local w = math.max(min_w, math.ceil(need_btn) + 20, math.ceil(need_hint) + 16)
+	return math.min(math.floor(w + 0.5), 560)
+end
+
 -- Stany CHudItem / CWeapon (HudItem.h) blokujace montaz w trakcie animacji
 local BUSY_STATES = {
 	[3]  = true, -- eReload
@@ -799,18 +862,20 @@ function CUIWpnAttachMenu:BuildLayout()
 	self.kx = kx
 
 	-- Smukle, podluzne kafelki bez zbednego promptu "Kliknij..." (46 px wysokosci!)
-	local card_w  = math.floor(236 * kx + 0.5)
+	local icon_w_base = math.floor(44 * kx + 0.5)
+	local card_w  = compute_card_width(kx, icon_w_base)
 	local card_h  = 46
 	local num_w   = math.floor(24 * kx + 0.5)
 	local num_h   = 24
 	local num_gap = math.floor(5 * kx + 0.5)
 	local lead_w  = math.floor(22 * kx + 0.5)
+	local card_min_x = 150
 
 	-- Pozycje startowe / fallback (natychmiast przejmowane przez sledzenie 3D modelu broni!)
 	local fallback_pos = {
-		[1] = { x = math.floor(455 - card_w - num_w - num_gap), y = 165 },
-		[2] = { x = math.floor(555 - card_w - num_w - num_gap), y = 285 },
-		[3] = { x = math.floor(705 - card_w - num_w - num_gap), y = 465 },
+		[1] = { x = math.max(card_min_x, math.floor(455 - card_w - num_w - num_gap)), y = 165 },
+		[2] = { x = math.max(card_min_x, math.floor(555 - card_w - num_w - num_gap)), y = 285 },
+		[3] = { x = math.max(card_min_x, math.floor(705 - card_w - num_w - num_gap)), y = 465 },
 	}
 
 	local tex_bg  = "ui_frame_03_back"
@@ -1031,7 +1096,7 @@ function CUIWpnAttachMenu:BuildLayout()
 	end)
 	self:ApplyGearVisual()
 
-	local pw = math.floor(236 * kx + 0.5)
+	local pw = compute_panel_width(kx)
 	local ph = 160
 	local px = 1024 - pw - math.floor(16 * kx + 0.5)
 	local py = gy - ph - 8
@@ -1222,8 +1287,8 @@ function CUIWpnAttachMenu:UpdateTracking(snap)
 				local ty = pt.y - c.h * 0.5
 
 				-- Bezpieczne granice ekranu (z rezerwa na minimape po lewej na dole i zebatke po prawej na dole)
-				local min_x = 16
-				local max_x = 1024 - total_w - 28
+				local min_x = 150
+				local max_x = math.max(min_x, 1024 - total_w - 32)
 				if tx < min_x then tx = min_x end
 				if tx > max_x then tx = max_x end
 
