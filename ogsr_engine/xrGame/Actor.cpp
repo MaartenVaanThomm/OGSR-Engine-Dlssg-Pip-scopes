@@ -813,20 +813,62 @@ void CActor::TryStartWpnAttachMenu()
     if (!FS.exist("$game_scripts$", "wpn_attach_menu.script"))
         return;
 
-    try
+    IReader* reader = FS.r_open("$game_scripts$", "wpn_attach_menu.script");
+    if (!reader)
     {
-        luabind::functor<void> start_fn;
-        if (!ai().script_engine().functor("wpn_attach_menu.start", start_fn))
-        {
-            Msg("! wpn_attach_menu: failed to load script or find wpn_attach_menu.start()");
-            return;
-        }
-        start_fn();
+        Msg("! wpn_attach_menu: failed to open wpn_attach_menu.script");
+        return;
     }
-    catch (...)
+    reader->skip_bom("wpn_attach_menu.script");
+    std::string code(static_cast<const char*>(reader->pointer()), static_cast<size_t>(reader->elapsed()));
+    FS.r_close(reader);
+
+    static constexpr const char* kAutostartChunk = R"LUA(local code = ...
+local ok, err = pcall(function()
+    local M = rawget(_G, 'wpn_attach_menu')
+    if type(M) ~= 'table' then
+        local loader, lerr = loadstring(code, '@wpn_attach_menu.script')
+        if not loader then error(tostring(lerr or 'loadstring failed'), 0) end
+        local m = { _NAME = 'wpn_attach_menu', _M = nil, _PACKAGE = '' }
+        m._M = m
+        setmetatable(m, { __index = _G })
+        rawset(_G, 'wpn_attach_menu', m)
+        setfenv(loader, m)
+        local ok_load, err_load = pcall(loader)
+        if not ok_load then error(err_load, 0) end
+        M = m
+    end
+    if type(M.start) ~= 'function' then
+        error('wpn_attach_menu.start is not a function', 0)
+    end
+    local ok_start, err_start = pcall(M.start)
+    if not ok_start then error(err_start, 0) end
+end)
+return ok, ok and '' or tostring(err))LUA";
+
+    auto clean_log = [](const char* s) {
+        std::string out = s ? s : "unknown error";
+        for (char& ch : out)
+            if (ch == '\r' || ch == '\n')
+                ch = ' ';
+        if (out.size() > 300)
+            out.resize(300);
+        return out;
+    };
+
+    if (luaL_loadbuffer(L, kAutostartChunk, strlen(kAutostartChunk), "@wpn_menu_autostart") != 0)
     {
-        Msg("! wpn_attach_menu: error while loading script or calling wpn_attach_menu.start()");
+        Msg("! wpn_attach_menu: %s", clean_log(lua_tostring(L, -1)).c_str());
+        return;
     }
+    lua_pushlstring(L, code.data(), code.size());
+    if (lua_pcall(L, 1, 2, 0) != 0)
+    {
+        Msg("! wpn_attach_menu: %s", clean_log(lua_tostring(L, -1)).c_str());
+        return;
+    }
+    if (!lua_toboolean(L, -2))
+        Msg("! wpn_attach_menu: load/start failed: %s", clean_log(lua_tostring(L, -1)).c_str());
 }
 
 void CActor::UpdateCL()
