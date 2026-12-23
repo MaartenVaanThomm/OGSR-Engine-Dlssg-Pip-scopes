@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/level_backend.h"
 
 #include "../../xr_3da/fmesh.h"
 #include "../../xr_3da/irenderable.h"
@@ -238,7 +239,7 @@ void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_V
             // cleared again before any hand list is traversed). No-op otherwise.
             cordon_model::noteHudInsert(root, pVisual, dist_sqr);
         }
-        if (vk_game::live)
+        if (vk_game::live && !level_backend::collecting())
         {
             // [N6.3] -level_hands (Vulkan route): the HUD root of the main view stops
             // here like every other dynamic leaf, before any shader selection, so

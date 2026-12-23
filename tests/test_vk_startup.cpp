@@ -525,3 +525,16 @@ TEST(VkStartup, WalkTelemetryRequiresLiveAndRejectsImmersion)
     CHECK(walk.error == nullptr);
     CHECK(walk.live && walk.walk && walk.atmosphere && walk.foliage && walk.surface && walk.textures && walk.world);
 }
+
+TEST(VkStartup, CollectNeedsTheLiveWorldRouteAndNoOldRouteSwitch)
+{
+    const auto live = Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-vk_collect", L"-start", L"server(escape)"});
+    CHECK(live.mode == Mode::game);
+    CHECK(live.collect);
+    CHECK(!Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-start", L"server(escape)"}).collect);
+    CHECK(Select({L"-vk_collect"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_collect", L"-load", L"save"}).mode == Mode::invalid);
+    const auto mixed = Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-vk_collect", L"-vk_textures", L"-load", L"save"});
+    CHECK(mixed.mode == Mode::invalid);
+    CHECK(!mixed.collect);
+}

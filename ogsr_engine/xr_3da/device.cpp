@@ -383,7 +383,7 @@ void CRenderDevice::on_idle()
         // does not consume the future: the later awaiter.valid()/wait() stays valid and returns at once.
         // The job only touches second_tasks from inside itself, so it is complete after this join.
         // Not taken in normal play: Render then overlaps the worker as before.
-        if ((vk_startup::options.matchedRigidControl() || (vk_startup::options.rigid && vk_startup::options.mode != vk_startup::Mode::r4)) && ImmersionReplay::ReferenceActive() && awaiter.valid())
+        if ((vk_startup::options.collect || vk_startup::options.matchedRigidControl() || (vk_startup::options.rigid && vk_startup::options.mode != vk_startup::Mode::r4)) && ImmersionReplay::ReferenceActive() && awaiter.valid())
             awaiter.wait();
 
         Statistic->RenderTOTAL_Real.FrameStart();
@@ -408,7 +408,16 @@ void CRenderDevice::on_idle()
                     // flat submit: world.frame() submits the game frame, the menu submits here. A menu
                     // frame never reaches the world pass. Ordinary runs take the unchanged Render().
                     bool flatMenu = false;
-                    if (vk_startup::options.flat)
+                    // -vk_collect: R4's CLevel::OnRender order, Calculate then Render then
+                    // the real UI, so replays see the same state at each step.
+                    const bool collect = vk_startup::options.collect && !(vk_startup::options.flat && IsMainMenuActive());
+                    if (collect)
+                    {
+                        ::Render->Calculate();
+                        if (!vk_game::failed)
+                            ::Render->Render();
+                    }
+                    if (vk_startup::options.flat && !vk_game::failed)
                     {
                         flatMenu = IsMainMenuActive();
                         if (flatMenu)
@@ -425,7 +434,7 @@ void CRenderDevice::on_idle()
                             vk_game::failed = true;
                         }
                     }
-                    if (!flatMenu && !vk_game::failed)
+                    if (!collect && !flatMenu && !vk_game::failed)
                         ::Render->Render();
                     if (!vk_game::failed)
                     {

@@ -101,14 +101,8 @@ public:
 
 //////////////////////////////////////////////////////////////////////////
 // Just two static storage
-void CRender::create()
+void CRender::createOptions()
 {
-    particles_pool.init();
-    light_pool.init();
-    r_sun.sun_cascade_pool.init();
-
-    Device.seqFrame.Add(this, REG_PRIORITY_HIGH + 10000);
-
     m_SMAPSize = 0; //этому параметру присваивается нужное значение непосредственно перед компиляцией нужного шейдера, т.к. в каждом шейдере теперь используется разный размер smap
 
     // options (smap-pool-size)
@@ -139,6 +133,28 @@ void CRender::create()
         }
 
         Msg("Export custom shader done!!!");
+    }
+}
+
+void CRender::create()
+{
+    particles_pool.init();
+    light_pool.init();
+    r_sun.sun_cascade_pool.init();
+
+    Device.seqFrame.Add(this, REG_PRIORITY_HIGH + 10000);
+
+    createOptions();
+
+    if (HW.noLegacy)
+    {
+        // vk_collect: Vulkan owns the GPU targets. Keep the CPU pools, the model
+        // factory, the shader library and a dimension-only Target.
+        Target = xr_new<CRenderTarget>();
+        Models = xr_new<CModelPool>();
+        PSLibrary.OnCreate();
+        Msg("R5VK collect CPU renderer ready");
+        return;
     }
 
     Target = xr_new<CRenderTarget>(); // Main target

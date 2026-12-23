@@ -64,7 +64,11 @@ class VkDeviceRender final : public IRenderDeviceRender
 public:
     ~VkDeviceRender() override { Destroy(); }
     void Copy(IRenderDeviceRender&) override {}
-    void OnDeviceDestroy(BOOL) override {}
+    void OnDeviceDestroy(BOOL keepTextures) override
+    {
+        void VkCollectDeviceDestroy(bool);
+        VkCollectDeviceDestroy(!!keepTextures);
+    }
     void SetupStates() override {}
     void OnDeviceCreate() override { if (vk_game::live) ::Render->create(); }
 
@@ -157,6 +161,8 @@ public:
 
     void Destroy() override
     {
+        void VkCollectDeviceRelease();
+        VkCollectDeviceRelease();
         if (module)
         {
             const auto* api = std::exchange(vk_game::api, nullptr);
@@ -192,7 +198,11 @@ public:
     void ResourcesPrefetchCreateTexture(LPCSTR) override {}
     DeviceState GetDeviceState() override { return vk_game::api && !vk_game::failed ? dsOK : dsLost; }
     void OnAssetsChanged() override {}
-    IResourceManager* GetResourceManager() const override { return nullptr; }
+    IResourceManager* GetResourceManager() const override
+    {
+        IResourceManager* VkCollectResourceManager();
+        return VkCollectResourceManager(); // null unless -vk_collect
+    }
 
 private:
     HMODULE module = nullptr;

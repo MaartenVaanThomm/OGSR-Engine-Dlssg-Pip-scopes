@@ -1123,8 +1123,11 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
             fs->r(pData, vCount * vSize);
             if (inventory)
                 r4level::vertexBuffer(_alternative != FALSE, i, levelInvLayout(dcl, vSize, vCount));
-            R_CHK(dx10BufferUtils::CreateVertexBuffer(&_VB[i], pData, vCount * vSize));
-            DXUT_SetDebugName(_VB[i], "fsL_VB");
+            if (!HW.noLegacy)
+            {
+                R_CHK(dx10BufferUtils::CreateVertexBuffer(&_VB[i], pData, vCount * vSize));
+                DXUT_SetDebugName(_VB[i], "fsL_VB");
+            }
             xr_free(pData);
 
             //			fs->advance			(vCount*vSize);
@@ -1150,8 +1153,11 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
             //	Check if buffer is less then 2048 kb
             BYTE* pData = xr_alloc<BYTE>(iCount * 2);
             fs->r(pData, iCount * 2);
-            R_CHK(dx10BufferUtils::CreateIndexBuffer(&_IB[i], pData, iCount * 2));
-            DXUT_SetDebugName(_IB[i], "fsL_IB");
+            if (!HW.noLegacy)
+            {
+                R_CHK(dx10BufferUtils::CreateIndexBuffer(&_IB[i], pData, iCount * 2));
+                DXUT_SetDebugName(_IB[i], "fsL_IB");
+            }
             xr_free(pData);
 
             //			fs().advance		(iCount*2);
@@ -1345,6 +1351,9 @@ void CRender::LoadSWIs(CStreamReader* base_fs)
 
 void CRender::Load3DFluid()
 {
+    if (HW.noLegacy) // fluid volumes are D3D11 simulations; not collected
+        return;
+
     if (!ps_r2_ls_flags.test(R3FLAG_VOLUMETRIC_SMOKE))
         return;
 

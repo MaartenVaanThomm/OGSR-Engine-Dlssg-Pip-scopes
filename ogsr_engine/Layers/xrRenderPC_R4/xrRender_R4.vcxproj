@@ -499,6 +499,7 @@
     <ClInclude Include="vk_flat_bridge.inl" />
     <ClInclude Include="vk_flat_collect.h" />
     <ClInclude Include="vk_loading_renderer.h" />
+    <ClInclude Include="vk_collect_renderer.h" />
     <ClInclude Include="vk_loading_services.h" />
     <ClInclude Include="vk_ui.h" />
     <ClInclude Include="vk_ui_dds.h" />

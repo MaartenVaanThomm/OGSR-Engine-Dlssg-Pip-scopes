@@ -65,6 +65,7 @@ struct Options
     unsigned pose = 0;
     bool startupOnly = false;
     bool walk = false; // -vk_walk: opt-in live telemetry for no-replay in-level player control
+    bool collect = false; // -vk_collect: DX12 CPU scene collection; only with -vk_live -vk_world
     std::string replayNext; // -vk_replay_next <relative .imr>: the one continuation replay; empty = off (only with flat)
 
     // The matched opaque R4 control (-r4_rigid_control) on the R4 reference path. Select() already
@@ -124,6 +125,7 @@ inline Options Select(const wchar_t* const* args, int count)
     bool duplicateSim = false;
     bool hasReplay = false;
     bool duplicateReplay = false;
+    bool collectSwitch = false;
     bool hasReplayNext = false;
     bool duplicateReplayNext = false;
     const char* replayNextProblem = nullptr;
@@ -301,6 +303,8 @@ inline Options Select(const wchar_t* const* args, int count)
             if (!problem && replayNextValue.empty())
                 replayNextValue = narrow;
         }
+        else if (arg == L"-vk_collect")
+            collectSwitch = true;
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -408,7 +412,7 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "duplicate flat UI route request";
     else if (levelUiExitMenu && levelUiInventory)
         result.error = "choose one flat UI route";
-    else if (levelUi && !handsSwitch)
+    else if (levelUi && !handsSwitch && !collectSwitch)
         result.error = "flat UI requires -level_hands";
     else if (levelUi && (!hasReference || duplicateReference))
         result.error = "flat UI requires exactly one -immersion_reference";
@@ -416,6 +420,13 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "flat UI requires exactly one -immersion_sim";
     else if (levelUi && (!hasReplay || duplicateReplay))
         result.error = "flat UI requires exactly one -immersion_replay";
+    // -vk_collect replaces the old route's per-stream switches, so it takes none of them.
+    else if (collectSwitch && !(game && result.live && result.world))
+        result.error = "-vk_collect requires -renderer_r5_vk -vk_live -vk_world";
+    else if (collectSwitch && (result.textures || vkSurface || r4Surface || vkFoliage || r4Foliage || vkAtmosphere ||
+        r4Atmosphere || vkRigid || r4Rigid || r4RigidControl || vkSkin || r4Skin || actorRoute || handsSwitch ||
+        lightInputsSwitch || staticInputsSwitch || modelInputsSwitch || deferredSwitch || hasReplayNext))
+        result.error = "-vk_collect rejects the old Vulkan route's switches";
     else if (lightInputsSwitch && duplicateLightInputs)
         result.error = "duplicate lighting input request";
     else if (lightInputsSwitch && !handsSwitch)
@@ -591,6 +602,7 @@ inline Options Select(const wchar_t* const* args, int count)
     else if (game)
         result.mode = Mode::game;
 
+    result.collect = collectSwitch && !result.error;
     return result;
 }
 }

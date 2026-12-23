@@ -62,6 +62,8 @@ public:
     ICF ID3D11DeviceContext* get_context(u32 context_id) const
     {
         ASSERT_FMT(context_id < R__NUM_CONTEXTS, "wrong context id: [%u]", context_id);
+        if (noLegacy)
+            FATAL("R5VK vk_collect: D3D device use: context");
         return d3d_contexts_pool[context_id];
     }
 

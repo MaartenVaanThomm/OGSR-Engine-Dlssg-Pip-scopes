@@ -195,6 +195,9 @@ public:
     // [N6.1] CPU-only dynamic walk of the Vulkan route (-vk_rigid): the candidate
     // rules of main_pass_dynamic without lights, ROS, HUD, workers or any D3D.
     bool main_pass_dynamic_cpu(R_dsgraph_structure& dsgraph);
+    void createOptions(); // shader options and custom constants, no GPU object
+    // -vk_collect adapter: collide marks arrive as a shader name, not a dxUIShader.
+    void addStaticWallmarkShader(ref_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* V) { add_StaticWallmark(S, P, s, T, V); }
     void RenderCollect(); // -vk_collect branch of Render (level_collect_render.cpp)
 
     void render_forward();

@@ -17,6 +17,8 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, DXGI_FORMAT f, u32 SampleCount /*= 1
     if (pSurface)
         return;
 
+    if (HW.noLegacy)
+        FATAL("R5VK vk_collect: D3D device use: render target");
     R_ASSERT(HW.pDevice && Name && Name[0] && w && h);
     _order = CPU::GetCLK(); // Device.GetTimerGlobal()->GetElapsed_clk();
 

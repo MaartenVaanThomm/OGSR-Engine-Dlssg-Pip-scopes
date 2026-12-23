@@ -657,6 +657,7 @@ private:
 IUIRender* VkUiRender() { return &ui; }
 IUIShader* VkCreateShader() { return xr_new<VkShader>(); }
 IFontRender* VkCreateFont() { return xr_new<VkFontRender>(); }
+const char* VkShaderTexture(const IUIShader* shader) { return static_cast<const VkShader*>(shader)->textureName.c_str(); }
 void VkDestroyShader(IUIShader* shader) { xr_delete(shader); }
 void VkDestroyFont(IFontRender* font) { xr_delete(font); }
 

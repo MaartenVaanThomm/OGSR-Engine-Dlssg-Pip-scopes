@@ -5,11 +5,19 @@
 #include "../../Include/xrRender/RenderDeviceRender.h"
 
 class CResourceManager;
+class dxRenderDeviceRender;
+
+// -vk_collect only: Device.m_pRender is the Vulkan device, so the CPU resource
+// manager lives in this separate object. Null on every other route.
+extern dxRenderDeviceRender* g_collectDeviceRender;
 
 class dxRenderDeviceRender : public IRenderDeviceRender
 {
 public:
-    static dxRenderDeviceRender& Instance() { return *smart_cast<dxRenderDeviceRender*>(Device.m_pRender); }
+    static dxRenderDeviceRender& Instance()
+    {
+        return g_collectDeviceRender ? *g_collectDeviceRender : *smart_cast<dxRenderDeviceRender*>(Device.m_pRender);
+    }
 
     dxRenderDeviceRender();
 
