@@ -26,6 +26,7 @@ param(
     [ValidateRange(1,51)][int]$CaptureQuality = 23,
     [int]$TimeoutSec = 120,
     [string]$ExtraArgs = '',
+    [ValidateSet('ddagrab','gdigrab')][string]$CaptureBackend = 'ddagrab',
     # Checkout the install must match (default: the checkout this script lives in).
     [string]$RepoRoot = '',
     [switch]$ScopeInventory,
@@ -119,7 +120,7 @@ if ($ScopeInventory) {
 }
 $gameArgs = New-OgsrLaunchLine -Prefix @('-nodlssg', $ExtraArgs, "-immersion_replay immersion_replay\$scenarioName") -Save $Save
 Write-Host "Copy $Exe -> $gameExe`nCopy $Scenario -> $scenarioDest`nLaunch: $gameExe $gameArgs"
-if ($TimingOnly) { Write-Host "Capture disabled" } else { Write-Host "Capture: ffmpeg ddagrab client rectangle at $Fps fps, h264_nvenc cq $CaptureQuality -> $dest\video.mp4" }
+if ($TimingOnly) { Write-Host "Capture disabled" } else { Write-Host "Capture ($CaptureBackend): ffmpeg client rectangle at $Fps fps, h264_nvenc cq $CaptureQuality -> $dest\video.mp4" }
 if ($wantsBench) { Write-Host 'Scenario runs pip_bench replay: the <csv base>.bench.csv beside the replay CSV is required and copied to the run folder.' }
 [void](Test-OgsrInstallFiles -Install $Install -RepoRoot $repo -StrictInstall:$StrictInstall)
 if (-not $PSCmdlet.ShouldProcess($Install, 'Launch and record replay')) { return }
@@ -151,8 +152,14 @@ try {
         $screen = $screens | Where-Object { $_.Bounds.Contains($w.X, $w.Y) -and $_.Bounds.Contains($w.X + $width - 1, $w.Y + $height - 1) } | Select-Object -First 1
         if (-not $screen) { throw 'Client rectangle spans monitors or is outside the desktop.' }
         $index = Get-OgsrDdaOutputIndex $screen.DeviceName ([array]::IndexOf($screens, $screen)); $rect = @{x = $w.X; y = $w.Y; width = $width; height = $height; output = $index; output_name = $screen.DeviceName}
-        $filter = "ddagrab=output_idx=${index}:framerate=${Fps}:video_size=${width}x${height}:offset_x=$($w.X-$screen.Bounds.X):offset_y=$($w.Y-$screen.Bounds.Y),hwdownload,format=bgra"
-        $ffArgs = @('-y', '-loglevel', 'warning', '-f', 'lavfi', '-i', $filter, '-c:v', 'h264_nvenc', '-cq', "$CaptureQuality", '-pix_fmt', 'yuv420p', (Join-Path $dest 'video.mp4'))
+        $outMp4 = Join-Path $dest 'video.mp4'
+        if ($CaptureBackend -eq 'gdigrab') {
+            # GDI desktop capture uses absolute virtual screen coordinates for offset_x/offset_y.
+            $ffArgs = @('-y', '-loglevel', 'warning', '-f', 'gdigrab', '-framerate', "$Fps", '-video_size', "${width}x${height}", '-offset_x', "$($w.X)", '-offset_y', "$($w.Y)", '-i', 'desktop', '-c:v', 'h264_nvenc', '-cq', "$CaptureQuality", '-pix_fmt', 'yuv420p', $outMp4)
+        } else {
+            $filter = "ddagrab=output_idx=${index}:framerate=${Fps}:video_size=${width}x${height}:offset_x=$($w.X-$screen.Bounds.X):offset_y=$($w.Y-$screen.Bounds.Y),hwdownload,format=bgra"
+            $ffArgs = @('-y', '-loglevel', 'warning', '-f', 'lavfi', '-i', $filter, '-c:v', 'h264_nvenc', '-cq', "$CaptureQuality", '-pix_fmt', 'yuv420p', $outMp4)
+        }
         $ffCommand = 'ffmpeg ' + (($ffArgs | ForEach-Object { '"' + $_ + '"' }) -join ' ')
         $psi = [Diagnostics.ProcessStartInfo]::new(); $psi.FileName = 'ffmpeg'; $psi.UseShellExecute = $false; $psi.RedirectStandardInput = $true; foreach ($arg in $ffArgs) { [void]$psi.ArgumentList.Add($arg) }; $ff = [Diagnostics.Process]::Start($psi)
     }
