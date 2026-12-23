@@ -32,7 +32,17 @@ offscreen::Outcome run(const offscreen::Device& device)
     const equipment_fixture::Image want = equipment_fixture::expected(scene, tolerance);
 
     // Only the level sampler is used here (wrap, linear).
+    // Textures hands out its sampler only when sealed, so it gets one unused texel.
     gamevk::Textures level(device.physical, device.device, device.queue, device.family, 1, {});
+    {
+        const uint8_t texel[4]{};
+        level_texture::Image image;
+        image.width = image.height = 1;
+        image.format = level_texture::Format::RGBA8;
+        image.mips = {{1, 1, texel, 4, 4}};
+        level.upload(image);
+        level.seal();
+    }
     const gamevk::Target id(device.physical, device.device, VK_FORMAT_R32_UINT, kWidth, kHeight);
     const gamevk::Target albedo(device.physical, device.device, VK_FORMAT_R8G8B8A8_UNORM, kWidth, kHeight);
     const gamevk::Target position(device.physical, device.device, VK_FORMAT_R16G16B16A16_SFLOAT, kWidth, kHeight);
