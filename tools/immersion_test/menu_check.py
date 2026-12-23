@@ -51,6 +51,9 @@ B5_ZOOM_TOL = 0.05
 B5_ANGLE_TOL = 0.02
 B5_POS_TOL = 0.005
 CTRL_ZOOM_MIN = 0.5
+WALK_OPEN_MIN_PATH_M = 0.5
+WALK_OPEN_MIN_SPEED_MPS = 0.4
+SCENARIO_EXTRA_COLS = {'menu_walk': ['actor_x', 'actor_y', 'actor_z']}
 
 INVENTORY_LISTING_NOTE = (
     'Exact item sections before/after are not obtainable from an existing engine console command, '
@@ -217,28 +220,29 @@ def check_rows(scenario, rows, meta):
         open_frac = (sum(1 for r in interior if num(r, 'ui_menu') == 1) / len(interior)) if interior else None
         add('menu_open_while_moving', open_frac is not None and open_frac == 1.0, f'interior rows={len(interior)} ui_menu==1 fraction={fnum(open_frac)}')
 
-        def activity(rs):
+        def pos_stats(rs):
             if len(rs) < 2:
-                return None, None
-            vals = [num(r, 'cam_y.out') for r in rs]
-            ptp = max(vals) - min(vals)
-            step = sum(abs(b - a) for a, b in zip(vals, vals[1:])) / (len(vals) - 1)
-            return ptp, step
+                return None, None, None
+            pts = [(num(r, 'actor_x'), num(r, 'actor_z')) for r in rs]
+            path = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+            dt_s = max(1e-6, (tms(rs[-1]) - tms(rs[0])) / 1000.0)
+            net = math.hypot(pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1])
+            return path, path / dt_s, net
 
         tw0, tw1 = tms(row_at(rows, 'walk_before')), tms(row_at(rows, 'sprint_before'))
         pre_rs = in_win(rows, tw0, tw1)
         open_rs = in_win(rows, t0, t1)
         ts = tms(row_at(rows, 'stopped'))
         stop_rs = [r for r in rows if tms(r) >= ts + 100]
-        pre_ptp, pre_step = activity(pre_rs)
-        open_ptp, open_step = activity(open_rs)
-        stop_ptp, stop_step = activity(stop_rs)
-        moved = (open_ptp is not None and pre_ptp is not None and open_step is not None and pre_step is not None
-                 and open_ptp > max(0.0002, 0.5 * pre_ptp) and open_step > 0.5 * pre_step)
+        pre_path, pre_spd, pre_net = pos_stats(pre_rs)
+        open_path, open_spd, open_net = pos_stats(open_rs)
+        stop_path, stop_spd, stop_net = pos_stats(stop_rs)
+        moved = (open_path is not None and open_spd is not None and stop_spd is not None
+                 and open_path > WALK_OPEN_MIN_PATH_M and open_spd > max(WALK_OPEN_MIN_SPEED_MPS, 2.0 * stop_spd))
         add('actor_keeps_moving_with_menu_open', moved,
-            f'cam_y.out ptp open={fnum(open_ptp)} vs pre_walk={fnum(pre_ptp)} vs stopped={fnum(stop_ptp)}; mean|step| open={fnum(open_step)} pre={fnum(pre_step)} stopped={fnum(stop_step)} (position XYZ not in non-bench CSV)')
-        metrics.update(open_cam_y_ptp=open_ptp, pre_walk_cam_y_ptp=pre_ptp, stopped_cam_y_ptp=stop_ptp,
-                       open_cam_y_mean_step=open_step, stopped_cam_y_mean_step=stop_step,
+            f'actor position path open={fnum(open_path)} m (> {WALK_OPEN_MIN_PATH_M} m) speed={fnum(open_spd)} m/s (> {WALK_OPEN_MIN_SPEED_MPS} and > 2x stopped {fnum(stop_spd)} m/s); net open={fnum(open_net)} m; pre_walk path={fnum(pre_path)} m speed={fnum(pre_spd)} m/s; stopped path={fnum(stop_path)} m')
+        metrics.update(open_path_m=open_path, open_speed_mps=open_spd, open_net_disp_m=open_net,
+                       pre_walk_path_m=pre_path, pre_walk_speed_mps=pre_spd, stopped_path_m=stop_path, stopped_speed_mps=stop_spd,
                        open_cam_yaw_span=(max(num(r, 'cam_yaw') for r in open_rs) - min(num(r, 'cam_yaw') for r in open_rs)) if open_rs else None)
 
     elif scenario == 'menu_blocked':
@@ -549,7 +553,9 @@ def prepare_run(run_dir, out_stills_dir):
         hdr = next(csv.reader(fh), None)
     if not hdr:
         raise InputError(f'empty CSV header in {cs[0]}')
-    missing_cols = [c for c in REQUIRED_COLS if c not in hdr]
+    scenario_hint = Path(str(json.loads((p / 'meta.json').read_text(encoding='utf-8-sig')).get('scenario') or '')).stem
+    req_cols = REQUIRED_COLS + SCENARIO_EXTRA_COLS.get(scenario_hint, [])
+    missing_cols = [c for c in req_cols if c not in hdr]
     if missing_cols:
         raise InputError(f'CSV {cs[0]} missing columns: {missing_cols}')
     meta = json.loads((p / 'meta.json').read_text(encoding='utf-8-sig'))
