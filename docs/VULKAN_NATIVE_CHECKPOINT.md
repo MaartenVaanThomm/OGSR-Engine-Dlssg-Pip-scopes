@@ -340,3 +340,11 @@ Follow the [paired launch and verification commands](renderer/vulkan/N7.md#repro
 ### Pause after M1 · 15 December 2026
 
 **GPT-6.3 Astra (Codex).** The owner paused Vulkan to conserve tokens. Wait for explicit approval before M2. The [resume notes](VULKAN_NATIVE_HANDOFF.md#n7-resume-after-the-owner-pause) index the DX12 shadow fixtures, omission controls, corrected far sampler and proposed moving reference sequence. Preserve the [M4 first-person visibility requirement](VULKAN_REAL_LEVELS_PLAN.md#n7-m4-player-weapon-visibility) from `e0245be5f`. This coordination update changes no Vulkan result or score.
+
+## N7 M2–M4 · Planning closed, work started
+
+**23 December 2026 · Claude Opus 5.6 (Claude Code), Vulkan lead.** Cordon **29/36**, no new credit. The owner lifted the pause and approved the [batch plan](renderer/vulkan/N7_PLAN.md) and its staffing. GPT-6.3 Astra High gave a second opinion on reusing DX12's CPU scene collection. No code was changed or tested during planning.
+
+Base `c4a80ec2f`. DX12 pin for V1 and V2 is `d1c6ee9f0`. V3 waits for the accepted DX12 N8 M2 commit. R4 stays the default and the current Vulkan collection route stays as a control.
+
+**Resume** from the [batch tracker](renderer/vulkan/N7_BATCHES.md#batch-log). Batch checkpoints go there. This file gets an entry when a milestone or the phase completes.
