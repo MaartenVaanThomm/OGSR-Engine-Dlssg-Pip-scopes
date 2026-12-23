@@ -383,7 +383,7 @@ void CRenderDevice::on_idle()
         // does not consume the future: the later awaiter.valid()/wait() stays valid and returns at once.
         // The job only touches second_tasks from inside itself, so it is complete after this join.
         // Not taken in normal play: Render then overlaps the worker as before.
-        if ((vk_startup::options.collect || vk_startup::options.matchedRigidControl() || (vk_startup::options.rigid && vk_startup::options.mode != vk_startup::Mode::r4)) && ImmersionReplay::ReferenceActive() && awaiter.valid())
+        if ((vk_startup::options.pinsReferencePose() || vk_startup::options.matchedRigidControl() || (vk_startup::options.rigid && vk_startup::options.mode != vk_startup::Mode::r4)) && ImmersionReplay::ReferenceActive() && awaiter.valid())
             awaiter.wait();
 
         Statistic->RenderTOTAL_Real.FrameStart();

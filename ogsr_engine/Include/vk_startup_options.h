@@ -66,6 +66,10 @@ struct Options
     bool startupOnly = false;
     bool walk = false; // -vk_walk: opt-in live telemetry for no-replay in-level player control
     bool collect = false; // -vk_collect: DX12 CPU scene collection; only with -vk_live -vk_world
+    // -r4_reference_pose: the R4 control of the -vk_collect route. It adds only the physics join and the
+    // stable crouch choice to a reference replay; -vk_collect applies both by itself.
+    bool r4ReferencePose = false;
+    bool pinsReferencePose() const { return collect || r4ReferencePose; }
     std::string replayNext; // -vk_replay_next <relative .imr>: the one continuation replay; empty = off (only with flat)
 
     // The matched opaque R4 control (-r4_rigid_control) on the R4 reference path. Select() already
@@ -126,6 +130,7 @@ inline Options Select(const wchar_t* const* args, int count)
     bool hasReplay = false;
     bool duplicateReplay = false;
     bool collectSwitch = false;
+    bool referencePoseSwitch = false;
     bool hasReplayNext = false;
     bool duplicateReplayNext = false;
     const char* replayNextProblem = nullptr;
@@ -305,6 +310,8 @@ inline Options Select(const wchar_t* const* args, int count)
         }
         else if (arg == L"-vk_collect")
             collectSwitch = true;
+        else if (arg == L"-r4_reference_pose")
+            referencePoseSwitch = true;
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -420,6 +427,8 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "flat UI requires exactly one -immersion_sim";
     else if (levelUi && (!hasReplay || duplicateReplay))
         result.error = "flat UI requires exactly one -immersion_replay";
+    else if (referencePoseSwitch && (game || nonR4Renderer))
+        result.error = "-r4_reference_pose is for the R4 control only";
     // -vk_collect replaces the old route's per-stream switches, so it takes none of them.
     else if (collectSwitch && !(game && result.live && result.world))
         result.error = "-vk_collect requires -renderer_r5_vk -vk_live -vk_world";
@@ -603,6 +612,7 @@ inline Options Select(const wchar_t* const* args, int count)
         result.mode = Mode::game;
 
     result.collect = collectSwitch && !result.error;
+    result.r4ReferencePose = referencePoseSwitch && !result.error;
     return result;
 }
 }

@@ -531,6 +531,12 @@ TEST(VkStartup, CollectNeedsTheLiveWorldRouteAndNoOldRouteSwitch)
     const auto live = Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-vk_collect", L"-start", L"server(escape)"});
     CHECK(live.mode == Mode::game);
     CHECK(live.collect);
+    CHECK(live.pinsReferencePose());
+    const auto control = Select({L"-r4_reference_pose", L"-load", L"save"});
+    CHECK(control.pinsReferencePose());
+    CHECK(!control.matchedRigidControl());
+    CHECK(!Select({L"-load", L"save"}).pinsReferencePose());
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-r4_reference_pose", L"-load", L"save"}).mode == Mode::invalid);
     CHECK(!Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-start", L"server(escape)"}).collect);
     CHECK(Select({L"-vk_collect"}).mode == Mode::invalid);
     CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_collect", L"-load", L"save"}).mode == Mode::invalid);
