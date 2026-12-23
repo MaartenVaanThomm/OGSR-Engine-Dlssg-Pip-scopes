@@ -879,13 +879,12 @@ function CUIWpnAttachMenu:BuildLayout()
 	local num_h   = 24
 	local num_gap = math.floor(5 * kx + 0.5)
 	local lead_w  = math.floor(22 * kx + 0.5)
-	local card_min_x = 150
 
 	-- Pozycje startowe / fallback (natychmiast przejmowane przez sledzenie 3D modelu broni!)
 	local fallback_pos = {
-		[1] = { x = math.max(card_min_x, math.floor(455 - card_w - num_w - num_gap)), y = 165 },
-		[2] = { x = math.max(card_min_x, math.floor(555 - card_w - num_w - num_gap)), y = 285 },
-		[3] = { x = math.max(card_min_x, math.floor(705 - card_w - num_w - num_gap)), y = 465 },
+		[1] = { x = math.floor(455 - card_w - num_w - num_gap), y = 165 },
+		[2] = { x = math.floor(555 - card_w - num_w - num_gap), y = 285 },
+		[3] = { x = math.floor(705 - card_w - num_w - num_gap), y = 465 },
 	}
 
 	local tex_bg  = "ui_frame_03_back"
@@ -1297,8 +1296,8 @@ function CUIWpnAttachMenu:UpdateTracking(snap)
 				local ty = pt.y - c.h * 0.5
 
 				-- Bezpieczne granice ekranu (z rezerwa na minimape po lewej na dole i zebatke po prawej na dole)
-				local min_x = 150
-				local max_x = math.max(min_x, 1024 - total_w - 32)
+				local min_x = 16
+				local max_x = 1024 - total_w - 28
 				if tx < min_x then tx = min_x end
 				if tx > max_x then tx = max_x end
 
