@@ -143,6 +143,30 @@ inline bool depthForParticle(const SPass& pass)
         desc.DepthWriteMask == D3D_DEPTH_WRITE_MASK_ZERO;
 }
 
+// Named report only: the draw is still captured.
+inline void reportClampedSprite(const SPass& pass, const char* effect)
+{
+    const ref_constant constant = pass.constants._get() ? pass.constants->get("smp_base") : ref_constant{};
+    if (!constant || !pass.state._get())
+        return;
+    const int slot = static_cast<int>(constant->samp.index) - static_cast<int>(CTexture::rstPixel);
+    if (slot < 0 || slot >= D3D_COMMONSHADER_SAMPLER_SLOT_COUNT)
+        return;
+    D3D_SAMPLER_DESC samplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
+    bool used[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT]{};
+    for (auto& desc : samplers)
+        dx10StateUtils::ResetDescription(desc);
+    pass.state->state_code.UpdateDesc(samplers, used, CTexture::rstPixel);
+    if (!used[slot] || !level_preview::particleSpriteClamped(samplers[slot].AddressU, samplers[slot].AddressV))
+        return;
+    static level_preview::Reports reports;
+    const char* source = effect ? effect : "-";
+    if (const auto count = reports.sample("particle", "particle_clamp_unsupported",
+            pass.vs->cName.c_str(), pass.ps->cName.c_str(), source))
+        Msg("N7APPROX %u particle particle_clamp_unsupported %s %s bucket=%u source=%.80s", Device.dwFrame,
+            pass.vs->cName.c_str(), pass.ps->cName.c_str(), count, source);
+}
+
 inline void considerParticle(
     level_particles::Stream& stream,
     level_particles::Phase phase,
@@ -282,6 +306,7 @@ inline void considerParticle(
         return;
     }
 
+    reportClampedSprite(*pass, effect->m_Def->Name());
     std::vector<FVF::LIT> source(static_cast<size_t>(count) * 4u);
     ParticleRenderStream(*effect, particles, source.data(), 0, count);
 
