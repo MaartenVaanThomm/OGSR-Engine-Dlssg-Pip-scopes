@@ -1301,7 +1301,6 @@ void player_hud::update(const Fmatrix& cam_trans)
         Fvector rP;
         M_pose.transform_dir(rP, pivot);
         M_pose.c.set(pivot).add(pos_off).sub(rP);
-        M_pose.c.mul(poseFade);
 
         m_transform_pose[0] = pipdlssg::ConjugateByTransform(trans, M_pose);
         m_transform_pose_valid[0] = true;
