@@ -49,12 +49,14 @@ enum class Control : uint32_t
     NoLocalShadows, // localWords[0] = 0
     RowMatrices,    // shadow and lmap rows uploaded untransposed
     SwapCookie,     // useCookie2 inverted
+    ReversedTriangle, // the fullscreen triangle wound the wrong way: culled, nothing drawn
     Count
 };
 inline const char* name(Control c)
 {
     static constexpr const char* names[] = {"none", "sun_cull", "remove_caster", "swap_slices", "no_local_shadows",
-        "row_matrices", "swap_cookie"};
+        "row_matrices", "swap_cookie",
+        "reversed_triangle"};
     static_assert(std::size(names) == static_cast<size_t>(Control::Count));
     return names[static_cast<uint32_t>(c)];
 }
@@ -470,12 +472,12 @@ inline void raster(ShadowLayer& out, const ClipVertex (&tri)[3], bool cull, cons
 // Depth of one volume as the local shadow pass must render it into its layer.
 inline ShadowLayer expectedShadow(const Scene& s, uint32_t volume, Control control, const Tolerance& tolerance)
 {
+    ShadowLayer out;
+    out.edge = s.volumes[volume].edge; // the layer keeps its tile
     if (control == Control::SwapSlices && volume < 2)
         volume = 1 - volume;
     const vk_frame::LocalVolume& v = s.volumes[volume];
-    ShadowLayer out;
-    out.edge = v.edge;
-    out.code.assign(size_t{v.edge} * v.edge, kClearCode);
+    out.code.assign(size_t{out.edge} * out.edge, kClearCode);
     out.slope.assign(out.code.size(), 0.f);
     out.scored.assign(out.code.size(), 1);
     const float* m = v.graph.transform;
@@ -587,6 +589,8 @@ inline LightImage expectedLight(const Scene& s, const std::vector<ShadowLayer>& 
     out.rgb.assign(size_t{kWidth} * kHeight * 3, 0.f);
     out.slack = out.rgb;
     out.scored.assign(size_t{kWidth} * kHeight, 1);
+    if (control == Control::ReversedTriangle) // the target keeps its clear
+        return out;
     const float ag[4] = {kAlbedoGloss[0] / 255.f, kAlbedoGloss[1] / 255.f, kAlbedoGloss[2] / 255.f, kAlbedoGloss[3] / 255.f};
     const V3 N{kNormal[0], kNormal[1], kNormal[2]};
     const Texture cookies[2] = {cookieTexture(kCookieA), cookieTexture(kCookieB)};

@@ -28,6 +28,9 @@ struct LocalLightInputs
     const level_lighting::Light* lights = nullptr; // DeferredPacket::lights
     uint32_t lightCount = 0;
     uint32_t pointRaw = 0;
+    // Test only: winds the fullscreen triangle counter-clockwise (positive
+    // viewport height). Back culling must then draw nothing.
+    bool reversedWinding = false;
     // Null when no light casts shadows. volumes[i] belongs to lights[i].
     const vk_frame::LocalShadows* local = nullptr;
     VkImageView shadows = VK_NULL_HANDLE;    // LocalShadowArray::arrayView, DEPTH_STENCIL_READ_ONLY_OPTIMAL

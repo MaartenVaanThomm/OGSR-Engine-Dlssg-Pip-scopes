@@ -352,6 +352,12 @@ struct LocalLightPass::State
         vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
         setViewport(command, out.extent());
+        if (in.reversedWinding)
+        {
+            const VkViewport upright{0.f, 0.f, static_cast<float>(out.extent().width),
+                static_cast<float>(out.extent().height), 0.f, 1.f};
+            vkCmdSetViewport(command, 0, 1, &upright);
+        }
         vkCmdDraw(command, 3, 1, 0, 0);
         vkCmdEndRendering(command);
     }

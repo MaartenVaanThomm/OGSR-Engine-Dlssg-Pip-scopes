@@ -63,6 +63,23 @@ TEST(VkLocalLights, FrameDataIsLegal)
     CHECK(level_lighting::validate(stream, error));
 }
 
+// The records the shadow pass draws pass the module's own graph checks.
+TEST(VkLocalLights, CasterGraphsAreLegal)
+{
+    const Fixture& f = fixture();
+    vk_frame::Frame frame{};
+    frame.meshes = &f.scene.mesh;
+    frame.meshCount = 1;
+    const vk_frame::Resident resident{1, 1, 16, 16, &f.scene.level};
+    vk_frame::Result result{};
+    vk_frame::detail::Checker checker{frame, resident, result};
+    uint64_t casters = 0;
+    for (const vk_frame::LocalVolume& volume : f.scene.volumes)
+        CHECK(checker.graph(volume.graph, "local", casters));
+    if (result.token[0])
+        std::printf("    token %s\n", result.token);
+}
+
 TEST(VkLocalLights, ShadowLayers)
 {
     const Fixture& f = fixture();
@@ -105,12 +122,7 @@ TEST(VkLocalLights, ExpectedImageAndPlantedFaults)
             for (uint32_t v = 0; v < kVolumes; ++v)
             {
                 planted.push_back(expectedShadow(f.scene, v, control, f.tolerance));
-                // A swapped slice is compared over the smaller of the two edges.
-                if (planted[v].edge == f.shadows[v].edge)
-                    wrong += differing(f.shadows[v], planted[v].code.data(), f.tolerance);
-                else
-                    for (size_t i = 0; i < std::min(planted[v].code.size(), f.shadows[v].code.size()); ++i)
-                        wrong += (planted[v].code[i] == kClearCode) != (f.shadows[v].code[i] == kClearCode);
+                wrong += differing(f.shadows[v], planted[v].code.data(), f.tolerance);
             }
         }
         else
