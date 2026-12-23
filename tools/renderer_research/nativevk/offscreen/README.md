@@ -27,6 +27,7 @@ Add files under `passes/`; no existing file changes.
 |---|---|
 | Colour or depth target, graphics pipeline, D3D-style viewport | `../game/gpu_pass.h` |
 | Every pinned N7 SPIR-V module | `#include "n7_spv.h"` (generated) |
+| Shadow caster depth into any number of targets | `../game/caster_recorder.h` |
 | Target readback, submit, hashing, output files | `host.h` |
 
 Upload level geometry with `gamevk::LevelGpu` (`../game/level_gpu.h`). The module's `uploadLevel` uses the same class.

@@ -145,6 +145,7 @@ int main(int argc, char** argv)
 
     vkwsi::Context context;
     vkwsi::Context::Options options;
+    options.countPerformanceWarnings = true;
     options.log = [](const std::string& line) { std::fprintf(stderr, "%s\n", line.c_str()); };
     if (!context.create(options))
     {

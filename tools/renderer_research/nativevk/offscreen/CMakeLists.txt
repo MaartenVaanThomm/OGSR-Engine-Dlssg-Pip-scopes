@@ -15,7 +15,8 @@ add_custom_command(OUTPUT "${n7_spv}"
     DEPENDS "${game_root}/compile_n7_spv.py" "${game_root}/compile_n7.py" "${game_root}/n7_dump.cpp"
         "${game_root}/n7_shaders.manifest.json" ${n7_hlsl} VERBATIM)
 add_executable(n7_offscreen host.cpp "${game_root}/level_gpu.cpp" "${game_root}/textures.cpp"
-    "${game_root}/gpu_pass.cpp" "${n7_spv}" ${pass_sources})
+    "${game_root}/gpu_pass.cpp" "${game_root}/caster_recorder.cpp"
+    "${n7_spv}" ${pass_sources})
 target_include_directories(n7_offscreen PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${game_root}" "${engine_include}"
     "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(n7_offscreen PRIVATE vkwsi_context)

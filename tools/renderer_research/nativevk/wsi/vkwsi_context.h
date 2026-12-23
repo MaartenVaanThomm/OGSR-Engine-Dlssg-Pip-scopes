@@ -36,6 +36,10 @@ public:
     // (maxTessellationPatchSize >= 3, maxTessellationGenerationLevel >= 8) are
     // rejected during selection and create() fails if none remains.
     bool tessellationShader = false;
+    // Also count performance-type warnings (the layer files shader interface
+    // mismatches there). Off by default: the module's teardown fails on any
+    // counted warning.
+    bool countPerformanceWarnings = false;
     std::function<void(const std::string &)> log;
   };
 
@@ -77,7 +81,8 @@ public:
   // performance warnings). Never a device selection requirement. Reset by
   // destroy().
   bool maintenance4 = false;
-  // Counters survive destroy(). Errors: any ERROR message. Warnings: WARNING of type VALIDATION.
+  // Counters survive destroy(). Errors: any ERROR message. Warnings: WARNING of type VALIDATION,
+  // plus PERFORMANCE with Options::countPerformanceWarnings.
   std::atomic<unsigned> validationErrors{0}, validationWarnings{0};
 
   void onMessage(VkDebugUtilsMessageSeverityFlagBitsEXT sev, VkDebugUtilsMessageTypeFlagsEXT type, const char *msg);
