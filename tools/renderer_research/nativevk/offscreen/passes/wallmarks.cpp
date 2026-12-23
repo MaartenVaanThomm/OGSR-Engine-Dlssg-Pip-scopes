@@ -61,9 +61,10 @@ offscreen::Outcome run(const offscreen::Device& device)
         in.objectId = id.sampledView();
         if (control == Control::CullNone)
             in.cull = VK_CULL_MODE_NONE;
+        in.pinnedNormal = control == Control::PinnedNormal;
 
         constexpr raster_fixture::Rect all{0, 0, kWidth, kHeight};
-        VkClearValue covered{}, empty{}, colour{}, receiver{}, occluder{};
+        VkClearValue covered{}, empty{}, colour{}, receiver{}, occluder{}, split{};
         covered.color.uint32[0] = 7;
         for (int c = 0; c < 4; ++c)
             colour.color.float32[c] = static_cast<float>(wallmark_fixture::kAlbedo[c]) / 255.f;
@@ -71,6 +72,7 @@ offscreen::Outcome run(const offscreen::Device& device)
         occluder.depthStencil.depth = control == Control::NoOccluder
             ? receiver.depthStencil.depth
             : raster_fixture::ndcDepth(wallmark_fixture::kOccluderZ);
+        split.depthStencil.depth = wallmark_fixture::splitDepth(scene.marks);
         if (control == Control::NoBackground)
             empty = covered;
         device.submit([&](VkCommandBuffer command) {
@@ -79,7 +81,8 @@ offscreen::Outcome run(const offscreen::Device& device)
             depth.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
             prefill::apply(command, id, {{all, covered}, {wallmark_fixture::kBackground, empty}});
             prefill::apply(command, albedo, {{all, colour}});
-            prefill::apply(command, depth, {{all, receiver}, {wallmark_fixture::kOccluder, occluder}});
+            prefill::apply(command, depth, {{all, receiver}, {wallmark_fixture::kOccluder, occluder},
+                {wallmark_fixture::kSplit, split}});
             id.transition(command, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
             albedo.transition(
                 command, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);

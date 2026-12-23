@@ -5,8 +5,11 @@
 // effects_wallmarkblend.s (src alpha / inverse src alpha, depth test without
 // write, colour mask RGB), phase_wallmarks (CULL_CCW: back faces culled; stencil
 // >= 1, here object id != 0; r4_rendertarget_phase_combine.cpp:661-668).
-// R4's wmark.vs reads the packed normal without the .bgr swizzle the N7 module
-// applies; the normals here have equal x and z, so both give the same position.
+// R4 loads the packed normal as R8G8B8A8_UNORM unswizzled (dx10BufferUtils.cpp:54)
+// and wmark.vs uses it as is, so x and z are swapped in the offset. The pinned
+// module reads .bgr; it is a planted fault here. The marks face the camera with
+// true normal (0, 0, -1), so R4 moves them along -x and the pinned module 7 mm
+// towards the eye, and the fourth mark's depth rectangle separates the two.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
 #include "raster_fixture.h"
@@ -19,12 +22,18 @@ namespace wallmark_fixture
 {
 using namespace raster_fixture;
 
-constexpr uint32_t kImages = 2, kTextureEdge = 8, kMarks = 3;
+constexpr uint32_t kImages = 2, kTextureEdge = 8, kMarks = 4;
 constexpr uint8_t kAlbedo[4]{100, 120, 140, 77};
 constexpr float kReceiverZ = 5.f, kOccluderZ = 3.f;
 // Prefill over the albedo, depth at kReceiverZ and id 7.
 constexpr Rect kOccluder{70, 60, 30, 70}; // depth nearer than the marks
 constexpr Rect kBackground{130, 80, 40, 60}; // object id 0
+// Over the left half of the fourth mark: depth between R4's and the pinned
+// module's position of its centre.
+constexpr Rect kSplit{100, 14, 28, 24};
+constexpr float kSplitCentre[3]{0.f, 2.8f, kReceiverZ};
+// Packed D3DCOLOR bytes (z, y, x) of the true normal (0, 0, -1).
+constexpr uint8_t kNormal[4]{0, 128, 128, 0};
 
 enum class Control : uint32_t
 {
@@ -33,11 +42,12 @@ enum class Control : uint32_t
     NoOccluder,   // the near depth rectangle is missing
     NoBackground, // every pixel has an object id
     SwapOrder,    // the two overlapping marks in the other order
+    PinnedNormal, // the pinned .bgr vertex shader
     Count
 };
 inline const char* name(Control c)
 {
-    static constexpr const char* names[] = {"none", "cull_none", "no_occluder", "no_background", "swap_order"};
+    static constexpr const char* names[] = {"none", "cull_none", "no_occluder", "no_background", "swap_order", "pinned_normal"};
     static_assert(std::size(names) == static_cast<size_t>(Control::Count));
     return names[static_cast<uint32_t>(c)];
 }
@@ -90,8 +100,8 @@ inline void build(Scene& s, Control control = Control::None)
         const float corner[4][4]{{x0, y0, 0, 1}, {x0, y1, 0, 0}, {x1, y1, 1, 0}, {x1, y0, 1, 1}};
         for (const float(&c)[4] : corner)
         {
-            // Packed D3DCOLOR normal (-0.707, 0, -0.707): x and z bytes equal.
-            Vertex v{{c[0], c[1], kReceiverZ}, {37, 128, 37, 0}, {128, 128, 128, 51}, {128, 128, 128, 102}, {}};
+            Vertex v{{c[0], c[1], kReceiverZ}, {}, {128, 128, 128, 51}, {128, 128, 128, 102}, {}};
+            std::memcpy(v.normal, kNormal, sizeof(v.normal));
             const int slot = uvOffset == 24u ? 0 : 2;
             v.uv[slot] = static_cast<int16_t>(c[2] * 1024);
             v.uv[slot + 1] = static_cast<int16_t>(c[3] * 1024);
@@ -115,6 +125,7 @@ inline void build(Scene& s, Control control = Control::None)
     quad(-3.6f, -2.2f, 0.6f, 1.6f, 24, 0, false);
     quad(-0.9f, -1.4f, 2.4f, 2.2f, 28, 1, false);
     quad(2.8f, -2.6f, 4.4f, -0.4f, 24, 1, true); // wrong winding: not drawn
+    quad(-1.f, 2.6f, 1.f, 3.f, 24, 1, false);    // across the split depth
     if (control == Control::SwapOrder)
     {
         std::swap(s.draws[0], s.draws[1]);
@@ -146,14 +157,14 @@ inline bool load(const std::string& path, Tolerance& out)
 }
 
 // shared/wmark.h, with eye_position and eye_direction from the stream.
-inline Point shifted(const vk_frame::Wallmarks& w, const Vertex& v, uint32_t uvOffset)
+inline Point shifted(const vk_frame::Wallmarks& w, const Vertex& v, uint32_t uvOffset, bool pinnedNormal = false)
 {
     float p[3]{v.position[0], v.position[1], v.position[2]};
     const float d = std::sqrt((w.eye[0] - p[0]) * (w.eye[0] - p[0]) + (w.eye[1] - p[1]) * (w.eye[1] - p[1]) +
         (w.eye[2] - p[2]) * (w.eye[2] - p[2]));
     const float s = 0.003f + (0.011f - 0.003f) * d;
     for (int i = 0; i < 3; ++i)
-        p[i] += (2.f * static_cast<float>(v.normal[i]) / 255.f - 1.f) * 0.007f;
+        p[i] += (2.f * static_cast<float>(v.normal[pinnedNormal ? 2 - i : i]) / 255.f - 1.f) * 0.007f;
     float view[3], length = 0.f;
     for (int i = 0; i < 3; ++i)
         view[i] = p[i] - w.eye[i], length += view[i] * view[i];
@@ -165,6 +176,14 @@ inline Point shifted(const vk_frame::Wallmarks& w, const Vertex& v, uint32_t uvO
     const int slot = uvOffset == 24u ? 0 : 2;
     return {p[0], p[1], p[2], (static_cast<float>(v.uv[slot]) + static_cast<float>(v.tangent[3]) / 255.f) / 1024.f,
         (static_cast<float>(v.uv[slot + 1]) + static_cast<float>(v.binormal[3]) / 255.f) / 1024.f};
+}
+
+// The depth of the kSplit rectangle.
+inline float splitDepth(const vk_frame::Wallmarks& w)
+{
+    Vertex v{{kSplitCentre[0], kSplitCentre[1], kSplitCentre[2]}, {}, {}, {}, {}};
+    std::memcpy(v.normal, kNormal, sizeof(v.normal));
+    return 0.5f * (ndcDepth(shifted(w, v, 24).z) + ndcDepth(shifted(w, v, 24, true).z));
 }
 
 struct Image
@@ -186,12 +205,16 @@ inline Image expected(const Scene& s, const Tolerance& t, Control control = Cont
         {
             Point p[3];
             for (int k = 0; k < 3; ++k)
-                p[k] = shifted(s.marks, s.vertices[d.baseVertex + s.indices[d.firstIndex + first + k]], d.uvOffset);
+                p[k] = shifted(s.marks, s.vertices[d.baseVertex + s.indices[d.firstIndex + first + k]], d.uvOffset,
+                    control == Control::PinnedNormal);
             triangle(p, control != Control::CullNone, t.edgePx, out.scored,
                 [&](size_t at, float ndc, float u, float v) {
                     const uint32_t px = static_cast<uint32_t>(at % kWidth), py = static_cast<uint32_t>(at / kWidth);
                     const bool occluded = control != Control::NoOccluder && kOccluder.contains(px, py);
-                    if (ndc > ndcDepth(occluded ? kOccluderZ : kReceiverZ))
+                    const float stored = occluded ? ndcDepth(kOccluderZ)
+                        : kSplit.contains(px, py) ? splitDepth(s.marks)
+                                                  : ndcDepth(kReceiverZ);
+                    if (ndc > stored)
                         return;
                     if (control != Control::NoBackground && kBackground.contains(px, py))
                         return;
