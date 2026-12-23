@@ -657,8 +657,9 @@ inline const vk_game::DeferredPacket* PacketStorage::pack(
     m_packet.handCount = static_cast<uint32_t>(m_hands.size());
     m_packet.modelImages = m_modelImages.data();
     m_packet.modelImageCount = static_cast<uint32_t>(m_modelImages.size());
-    // The identity maps only live for one pack call; drop the raw source
-    // keys so no pointer to caller data is retained beyond the packet.
+    // Weather source keys are dropped here. m_modelIds lives until reset() or
+    // the next pack, so later ABI 13 sections share the packet's image table;
+    // its keys are only compared, never dereferenced.
     m_weatherIds.clear();
     return &m_packet;
 }

@@ -52,7 +52,7 @@ namespace
 {
 constexpr uint32_t frameSlots = gamevk::Ui::slotCount;
 constexpr uint32_t maxSurfaceMaterials = 65536;
-static_assert(vk_game::version == 13, "N7 M1 deferred host requires Vulkan game ABI 12");
+static_assert(vk_game::version == 13, "N7 M1 deferred host requires Vulkan game ABI 13");
 static_assert(offsetof(vk_game::Api, treeFrame) + sizeof(void*) == offsetof(vk_game::Api, litFrame),
     "litFrame must directly follow treeFrame");
 static_assert(offsetof(vk_game::Api, litFrame) + sizeof(void*) == offsetof(vk_game::Api, rigidFrame),

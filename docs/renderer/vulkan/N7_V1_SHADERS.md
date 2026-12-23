@@ -150,5 +150,5 @@ Re-import, add the three entry points to `compile_n7.py` and `n7_dump.cpp`, and 
 
 ## Open
 
-- No full engine build: third-party dependencies are not fetched in this worktree. `renderer_r5_vk` builds; the edits to `level_model_harvest.h` and `level_gloss_loader_dx12_oracle.h`, and the R4 code that includes the new headers, are not compiled.
+- A full `Engine.sln` x64 Release build succeeded on 2026-12-23 with the frame format changes, including the R4 code that uses these headers (added by Claude Sonnet 5.6).
 - No GPU run. M1 behaviour is argued from identical SPIR-V, the gate and CPU tests.

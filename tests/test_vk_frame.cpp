@@ -335,6 +335,13 @@ struct Fixture
     level_catalog::Catalog catalog{};
     level_texture::Catalog textures{};
     vk_frame::Storage storage;
+    // A UI overlay: one glyph quad and one reticle line.
+    uint8_t texels[64]{};
+    vk_game::FlatImage uiImage{4, 4, 1, texels, 64};
+    level_ui::Vertex uiVertices[6]{};
+    vk_game::FlatDraw uiDraws[2]{{2, false, {0, 0, 640, 480}, "ui\\font", 7, &uiImage, uiVertices, 6},
+        {4, false, {0, 0, 640, 480}, nullptr, 0, nullptr, uiVertices, 2}};
+    vk_game::FlatFrame ui{11, 640, 480, false, false, uiDraws, 2};
     uint32_t sections = vk_frame::Section::all;
 
     explicit Fixture(bool filled = true)
@@ -492,6 +499,7 @@ struct Fixture
     {
         vk_frame::Input in{view, hemi, extra, scene, {catalog, textures}};
         in.sections = sections, in.worldGeneration = kWorld, in.textureCount = kTextures, in.deviceFrame = 11;
+        in.ui = &ui;
         in.check = &accept;
         return in;
     }
@@ -949,4 +957,130 @@ TEST(VkFrame, SourceValidatorsRejectBadStreams)
     f.view.wallmarks.active = true;
     CHECK(!vk_frame::checkSources(in, error));
     CHECK_EQ(error, std::string("source_wallmarks_invalid"));
+}
+
+TEST(VkFrame, CarriedRecordFaults)
+{
+    Fixture f;
+    const vk_frame::Frame* frame = f.pack();
+    if (!frame)
+        return;
+    Faults fault{f, *frame};
+    const vk_frame::View& v = frame->views[0];
+    const vk_game::DeferredPacket& p = *v.deferred;
+
+    // 1. Model bindings.
+    fault(mut(p.rigid[0].images[0]), kNone, "rigid_binding_image_missing");
+    fault(mut(p.rigid[0].images[5]), 0u, "rigid_binding_image_unexpected");
+    fault(mut(v.equipment->bindings[0].images[0]), kNone, "equipment_binding_image_missing");
+    fault(mut(p.skin[0].geometryVertexCount), 3u, "skin_binding_geometry_rows");
+
+    // 2. Static gloss.
+    level_gloss::Binding& gloss = mut(p.staticGloss[0]);
+    level_gloss::Binding bad = gloss;
+    bad.mode = static_cast<level_gloss::Mode>(77);
+    fault(gloss, bad, "gloss_binding");
+    bad = gloss, bad.parallax = static_cast<level_gloss::Parallax>(77);
+    fault(gloss, bad, "gloss_binding");
+    bad = makeGloss(3)[2], bad.parallax = level_gloss::Parallax::Classic;
+    fault(gloss, bad, "gloss_binding");
+    fault(mut(p.staticGloss[1].foliageNormal), kTextures, "gloss_level_image_index");
+
+    // 3 and 4. Hemisphere and lights.
+    fault(mut(p.staticHemi[0].source), static_cast<level_hemi::Source>(77), "hemi_source");
+    fault(mut(p.lights[1].kind), static_cast<level_lighting::Kind>(77), "light_kind");
+    fault(mut(p.lights[1].shadow), 77u, "light_shadow");
+
+    // 5. Weather.
+    vk_game::DeferredPacket& packet = mut(p);
+    const vk_game::DeferredWeatherImage& image = p.weatherImages[0];
+    fault(mut(image.bytes), nullptr, "weather_image_pointer");
+    fault(mut(image.name), nullptr, "weather_image_pointer");
+    fault(mut(image.nameBytes), 0u, "weather_image_name");
+    fault(mut(image.format), 77u, "weather_image_shape");
+    fault(mut(image.edge), 5000u, "weather_image_shape");
+    fault(mut(image.byteCount), image.byteCount - 1, "weather_image_bytes");
+    fault(mut(image.hash), 0u, "weather_image_hash");
+    fault(mut(image.cube), !image.cube, "weather_image_bytes");
+    fault(packet.weatherSky.images[0], kNone, "weather_image_missing");
+    fault(packet.weatherEnvironment[1], kNone, "weather_image_missing");
+    fault(packet.weatherSky.images[0], p.weatherDome.images[0], "weather_image_cube");
+    fault(packet.weatherDome.images[0], p.weatherSky.images[0], "weather_image_cube");
+    fault(packet.weatherSky.vertices, nullptr, "weather_sky_null");
+    fault(packet.weatherSky.indexCount, 3u, "weather_sky_geometry");
+    fault(packet.weatherDome.indices, nullptr, "weather_dome_null");
+    fault(packet.weatherDome.indexCount, 4u, "weather_dome_geometry");
+    fault(packet.weatherActive, false, "weather_inactive");
+    fault(packet.weatherTime, -1.f, "weather_time");
+    fault(packet.weatherImageCount, 7u, "weather_image_count");
+
+    // 6. UI.
+    fault(f.uiDraws[0].vertices, nullptr, "ui_vertices_null");
+    fault(f.uiDraws[0].image, nullptr, "ui_image_missing");
+    const vk_game::FlatDraw glyph = f.uiDraws[0];
+    f.uiDraws[0].vertices = nullptr, f.uiDraws[0].image = nullptr;
+    CHECK_EQ(f.check(*frame), std::string("ui_image_missing"));
+    f.uiDraws[0] = glyph;
+    fault(f.uiDraws[0].role, 77u, "ui_draw_role");
+    fault(f.uiDraws[0].vertexCount, 3u, "ui_draw_vertex_count");
+    fault(f.uiDraws[0].name, nullptr, "ui_draw_name");
+    fault(f.uiDraws[0].clip[2], 641, "ui_draw_clip");
+    fault(f.uiDraws[1].shadow, true, "ui_draw_shadow");
+    fault(f.uiDraws[1].image, &f.uiImage, "ui_reticle_resources");
+    fault(f.uiDraws[1].vertexCount, 262144u, "ui_vertex_limit");
+    fault(f.ui.draws, nullptr, "ui_draws_null");
+    fault(f.ui.menu, true, "ui_menu");
+    fault(f.ui.deviceFrame, 12u, "ui_device_frame");
+    fault(f.uiImage.width, 0u, "ui_image_extent");
+    fault(f.uiImage.rgba, nullptr, "ui_image_payload");
+    fault(f.uiImage.bytes, 63u, "ui_image_payload");
+
+    // Model and cube image records.
+    fault(mut(frame->images[0].byteCount), 63u, "image_bytes");
+    fault(mut(frame->images[0].width), 8u, "image_bytes");
+    fault(mut(frame->images[0].name), "A", "image_name");
+    fault(mut(frame->cubes[0].byteCount), 383u, "cube_bytes");
+}
+
+TEST(VkFrame, ShadowWordWithoutLocalAndDomeWithoutClouds)
+{
+    Fixture f;
+    f.view.local = {};
+    f.view.weather = makeWeather(false);
+    f.view.lighting.lights = {makePoint(), makeSpot()};
+    f.sections = vk_frame::Section::all & ~vk_frame::Section::local;
+    const vk_frame::Frame* frame = f.pack();
+    if (!frame)
+        return;
+    CHECK_EQ(f.check(*frame), std::string());
+    Faults fault{f, *frame};
+    vk_game::DeferredPacket& p = mut(*frame->views[0].deferred);
+    fault(mut(p.lights[0].shadow), 77u, "light_shadow");
+    fault(p.weatherDome.images[0], 0u, "weather_dome_image_unexpected");
+    fault(p.weatherWind, 1u, "weather_wind");
+    fault(p.weatherDome.vertexCount, 3u, "weather_dome_geometry");
+}
+
+TEST(VkFrame, ModelModesTenToTwelveCopyFoliageWords)
+{
+    using level_model_surface::Mode;
+    for (const Mode mode : {Mode::FlatDetail, Mode::ArefFoliage, Mode::ColorClassic})
+    {
+        Fixture f;
+        level_model_surface::Binding b = makeModelBinding(mode, "rigid");
+        if (mode == Mode::ArefFoliage)
+            b.material = 0.15f, b.alphaRef = 0.5f, b.foliageGloss = 0.75f, b.wetness = 0.25f;
+        else
+            b.scale = 0.5f;
+        f.view.modelSurface.rigid = {b};
+        const vk_frame::Frame* frame = f.pack();
+        if (!frame)
+            return;
+        CHECK_EQ(f.check(*frame), std::string());
+        const vk_game::DeferredModelBinding& out = frame->views[0].deferred->rigid[0];
+        CHECK_EQ(out.mode, static_cast<uint32_t>(mode));
+        CHECK_EQ(out.foliageGloss, mode == Mode::ArefFoliage ? 0.75f : 0.f);
+        CHECK_EQ(out.wetness, mode == Mode::ArefFoliage ? 0.25f : 0.f);
+        CHECK_EQ(out.scale, b.scale);
+    }
 }

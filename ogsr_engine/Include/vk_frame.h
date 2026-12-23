@@ -474,16 +474,27 @@ struct Checker
     bool imageRecord(const vk_game::DeferredModelImage& image, bool cube, uint64_t& total) noexcept
     {
         const char* prefix = cube ? "cube" : "image";
-        if (!image.name || !image.bytes || image.nameBytes == 0 || image.nameBytes > level_model_surface::detail::kMaxNameBytes)
+        if (!image.name || !image.bytes)
             return fail(prefix, "pointer");
+        if (image.nameBytes > level_model_surface::detail::kMaxNameBytes ||
+            !level_model_surface::validName({image.name, image.nameBytes}))
+            return fail(prefix, "name");
         const uint32_t edge = cube ? level_reflection::maxEdge : level_model_surface::detail::kMaxDimension;
         const uint32_t levels = cube ? level_reflection::maxLevels : level_model_surface::detail::kMaxLevels;
+        const auto format = static_cast<level_texture::Format>(image.format);
+        const bool blocks = format == level_texture::Format::BC1 || format == level_texture::Format::BC2 ||
+            format == level_texture::Format::BC3;
         if (image.width == 0 || image.height == 0 || image.width > edge || image.height > edge ||
-            (cube && image.width != image.height) || image.levels == 0 || image.levels > levels ||
-            !level_model_surface::detail::allowedFormat(static_cast<level_texture::Format>(image.format)))
+            (cube && (image.width != image.height || (blocks && image.width % 4u))) || image.levels == 0 ||
+            image.levels > levels || !level_model_surface::detail::allowedFormat(format))
             return fail(prefix, "shape");
-        if (image.byteCount == 0 || image.byteCount > level_model_surface::maxImageBytes)
+        uint64_t chain = 0;
+        if (!level_model_surface::detail::tightChainBytes(format, image.width, image.height, image.levels, chain) ||
+            image.byteCount != chain * (cube ? level_reflection::kFaceCount : 1u) ||
+            image.byteCount > level_model_surface::maxImageBytes)
             return fail(prefix, "bytes");
+        if (image.hash == 0)
+            return fail(prefix, "hash");
         total += image.byteCount;
         return total <= level_model_surface::maxTextureBytes || fail(prefix, "total_bytes");
     }
@@ -792,12 +803,22 @@ struct Checker
             return fail(prefix, "binding_mode");
         if (!b.geometryVertices || b.geometryVertexCount == 0)
             return fail(prefix, "geometry_null");
-        for (uint32_t image : b.images)
+        const uint32_t stages = level_model_surface::stageCount(static_cast<level_model_surface::Mode>(b.mode));
+        for (uint32_t i = 0; i < std::size(b.images); ++i)
+        {
+            const uint32_t image = b.images[i];
+            if (i >= stages && image != unused)
+                return fail(prefix, "binding_image_unexpected");
+            if (i < stages && image == unused)
+                return fail(prefix, "binding_image_missing");
             if (!frameImage(image, false, prefix))
                 return false;
+        }
         return true;
     }
-    bool bindings(const vk_game::DeferredModelBinding* data, uint32_t count, uint32_t draws, const char* prefix) noexcept
+    template <class Draw>
+    bool bindings(const vk_game::DeferredModelBinding* data, uint32_t count, const Draw* records, uint32_t draws,
+        const char* prefix) noexcept
     {
         if (count != draws)
             return fail(prefix, "binding_count");
@@ -808,21 +829,87 @@ struct Checker
             ordinal = i;
             if (!binding(data[i], prefix))
                 return false;
+            if (data[i].geometryVertexCount != records[i].vertexCount)
+                return fail(prefix, "binding_geometry_rows");
         }
         ordinal = unused;
         return true;
     }
 
-    bool weatherLayer(const vk_game::DeferredWeatherLayer& layer, uint32_t images) noexcept
+    bool weatherImage(const vk_game::DeferredWeatherImage& image) noexcept
     {
-        if (!finite(layer.wvp, 16))
+        if (!image.name || !image.bytes)
+            return fail("weather_image", "pointer");
+        if (image.nameBytes == 0 || image.nameBytes > level_weather::detail::kMaxNameBytes ||
+            std::memchr(image.name, 0, image.nameBytes))
+            return fail("weather_image", "name");
+        const std::size_t bytes = level_weather::detail::tightByteCount(
+            static_cast<level_weather::Format>(image.format), image.edge, image.cube);
+        if (bytes == 0)
+            return fail("weather_image", "shape");
+        if (image.byteCount != bytes || bytes > level_weather::detail::kMaxImageBytes)
+            return fail("weather_image", "bytes");
+        return image.hash != 0 || fail("weather_image", "hash");
+    }
+    // An image one active layer needs.
+    bool weatherRef(const vk_game::DeferredPacket& p, uint32_t image, bool cube) noexcept
+    {
+        if (image == unused)
+            return fail("weather", "image_missing");
+        if (image >= p.weatherImageCount)
+            return fail("weather", "weather_image_index");
+        return p.weatherImages[image].cube == cube || fail("weather", "image_cube");
+    }
+    bool weather(const vk_game::DeferredPacket& p) noexcept
+    {
+        if (!p.weatherActive)
+            return fail("weather", "inactive");
+        if (p.weatherTime < 0.f)
+            return fail("weather", "time");
+        if (!p.weatherImages)
+            return fail("weather", "images_null");
+        if (p.weatherImageCount == 0 || p.weatherImageCount > (p.weatherClouds ? 6u : 4u))
+            return fail("weather", "image_count");
+        for (uint32_t i = 0; i < p.weatherImageCount; ++i)
+            if (ordinal = i, !weatherImage(p.weatherImages[i]))
+                return false;
+        ordinal = unused;
+
+        const vk_game::DeferredWeatherLayer& sky = p.weatherSky;
+        const vk_game::DeferredWeatherLayer& dome = p.weatherDome;
+        if (!finite(sky.wvp, 16) || !finite(dome.wvp, 16))
             return fail("weather", "matrix_nonfinite");
-        if (!pointer(layer.vertices, layer.vertexCount, "weather", "vertices_null") ||
-            !pointer(layer.indices, layer.indexCount, "weather", "indices_null"))
-            return false;
-        for (uint32_t image : layer.images)
-            if (image != unused && image >= images)
-                return fail("weather", "weather_image_index");
+        if (sky.vertexCount != 12u || sky.indexCount != 60u)
+            return fail("weather", "sky_geometry");
+        if (!sky.vertices || !sky.indices)
+            return fail("weather", "sky_null");
+        for (uint32_t image : sky.images)
+            if (!weatherRef(p, image, true))
+                return false;
+        if (!p.weatherClouds)
+        {
+            if (p.weatherWind)
+                return fail("weather", "wind");
+            if (dome.vertexCount || dome.indexCount)
+                return fail("weather", "dome_geometry");
+            for (uint32_t image : dome.images)
+                if (image != unused)
+                    return fail("weather", "dome_image_unexpected");
+        }
+        else
+        {
+            if (dome.vertexCount < 3u || dome.vertexCount > 65535u || dome.indexCount < 3u ||
+                dome.indexCount > 393216u || dome.indexCount % 3u)
+                return fail("weather", "dome_geometry");
+            if (!dome.vertices || !dome.indices)
+                return fail("weather", "dome_null");
+            for (uint32_t image : dome.images)
+                if (!weatherRef(p, image, false))
+                    return false;
+        }
+        for (uint32_t image : p.weatherEnvironment)
+            if (!weatherRef(p, image, true))
+                return false;
         return true;
     }
 
@@ -853,6 +940,11 @@ struct Checker
             if (!finite(l.position, 3) || !finite(l.direction, 3) || !finite(l.color, 3) ||
                 !finite(values, std::size(values)))
                 return fail("light", "nonfinite");
+            if (l.kind != level_lighting::Kind::Point && l.kind != level_lighting::Kind::Spot &&
+                l.kind != level_lighting::Kind::OmniFace)
+                return fail("light", "kind");
+            if (l.shadow > 1u)
+                return fail("light", "shadow");
         }
         ordinal = unused;
         if (p.staticMaterialCount != s.count || p.staticGlossCount != s.count || p.staticHemiCount != s.count)
@@ -874,20 +966,20 @@ struct Checker
                 !levelImage(g.detailCorrection, false, "gloss") || !levelImage(g.heightImage, false, "gloss") ||
                 !levelImage(p.staticHemi[i].image, true, "hemi"))
                 return false;
+            if (static_cast<uint32_t>(p.staticHemi[i].source) > static_cast<uint32_t>(level_hemi::Source::Tree))
+                return fail("hemi", "source");
             const float values[] = {g.scale, g.dry, g.wet, g.flatDetailScale, g.parallaxHeight};
             if (!finite(values, std::size(values)) || !finite(g.pom, 4))
                 return fail("gloss", "nonfinite");
+            if (!level_gloss::validateParallax(g, resident.textureCount))
+                return fail("gloss", "binding");
         }
         ordinal = unused;
-        if (p.weatherImageCount && !p.weatherImages)
-            return fail("weather", "images_null");
-        if (!weatherLayer(p.weatherSky, p.weatherImageCount) || !weatherLayer(p.weatherDome, p.weatherImageCount))
+        if (!weather(p))
             return false;
-        for (uint32_t image : p.weatherEnvironment)
-            if (image != unused && image >= p.weatherImageCount)
-                return fail("weather", "weather_image_index");
-        return bindings(p.rigid, p.rigidCount, s.rigidCount, "rigid") &&
-            bindings(p.skin, p.skinCount, s.skinCount, "skin") && bindings(p.hands, p.handCount, s.handCount, "hands");
+        return bindings(p.rigid, p.rigidCount, s.rigid, s.rigidCount, "rigid") &&
+            bindings(p.skin, p.skinCount, s.skin, s.skinCount, "skin") &&
+            bindings(p.hands, p.handCount, s.hands, s.handCount, "hands");
     }
 
     bool wind(const Wind& w) noexcept
@@ -1056,6 +1148,8 @@ struct Checker
                 return fail("equipment", "binding_mode");
             if (!binding(e.bindings[i], "equipment"))
                 return false;
+            if (e.bindings[i].geometryVertexCount != e.draws[i].vertexCount)
+                return fail("equipment", "binding_geometry_rows");
         }
         return true;
     }
@@ -1333,6 +1427,85 @@ struct Checker
         return true;
     }
 
+    bool ui(const vk_game::FlatFrame& f) noexcept
+    {
+        namespace limits = level_ui::detail;
+        if (f.deviceFrame == 0 || f.deviceFrame != frame.deviceFrame)
+            return fail("ui", "device_frame");
+        if (f.menu) // a menu has no scene; this frame always has a view
+            return fail("ui", "menu");
+        if (f.width == 0 || f.height == 0 || f.width > limits::kMaxExtent || f.height > limits::kMaxExtent)
+            return fail("ui", "extent");
+        if (f.count > limits::kMaxDraws)
+            return fail("ui", "count_limit");
+        if (!pointer(f.draws, f.count, "ui", "draws_null"))
+            return false;
+        std::array<const vk_game::FlatImage*, limits::kMaxDraws> images;
+        std::size_t used = 0;
+        uint64_t vertices = 0;
+        for (uint32_t i = 0; i < f.count; ++i)
+        {
+            const vk_game::FlatDraw& d = f.draws[i];
+            ordinal = i;
+            if (d.role < static_cast<uint32_t>(level_ui::Role::Artwork) ||
+                d.role > static_cast<uint32_t>(level_ui::Role::TintedGlyph))
+                return fail("ui", "draw_role");
+            const auto role = static_cast<level_ui::Role>(d.role);
+            const bool font = role == level_ui::Role::Glyph || role == level_ui::Role::Inverse ||
+                role == level_ui::Role::TintedGlyph;
+            if (d.shadow && !font)
+                return fail("ui", "draw_shadow");
+            if (role == level_ui::Role::Reticle)
+            {
+                if (d.vertexCount == 0 || d.vertexCount % 2u)
+                    return fail("ui", "draw_vertex_count");
+                if (d.name || d.nameBytes || d.image)
+                    return fail("ui", "reticle_resources");
+            }
+            else
+            {
+                if (d.vertexCount == 0 || d.vertexCount % (font ? 6u : 3u))
+                    return fail("ui", "draw_vertex_count");
+                if (!d.name || d.nameBytes == 0 || d.nameBytes > limits::kMaxNameBytes)
+                    return fail("ui", "draw_name");
+                for (uint32_t c = 0; c < d.nameBytes; ++c)
+                    if (d.name[c] == 0 || d.name[c] == '/' || (d.name[c] >= 'A' && d.name[c] <= 'Z'))
+                        return fail("ui", "draw_name");
+                if (!d.image)
+                    return fail("ui", "image_missing");
+                images[used++] = d.image;
+            }
+            if (!d.vertices)
+                return fail("ui", "vertices_null");
+            vertices += d.vertexCount;
+            if (vertices > limits::kMaxVertices)
+                return fail("ui", "vertex_limit");
+            const int32_t l = d.clip[0], t = d.clip[1], r = d.clip[2], b = d.clip[3];
+            if (l < 0 || t < 0 || l > r || t > b || r > static_cast<int32_t>(f.width) ||
+                b > static_cast<int32_t>(f.height))
+                return fail("ui", "draw_clip");
+        }
+        ordinal = unused;
+        std::sort(images.begin(), images.begin() + used);
+        uint64_t payload = 0;
+        for (std::size_t i = 0; i < used; ++i)
+        {
+            if (i && images[i] == images[i - 1])
+                continue;
+            const vk_game::FlatImage& image = *images[i];
+            if (image.width == 0 || image.height == 0 || image.width > limits::kMaxExtent ||
+                image.height > limits::kMaxExtent)
+                return fail("ui", "image_extent");
+            const uint64_t bytes = uint64_t{image.width} * image.height * 4u;
+            if (bytes > limits::kMaxImageBytes || image.bytes != bytes || !image.rgba || image.hash == 0)
+                return fail("ui", "image_payload");
+            payload += bytes;
+            if (payload > limits::kMaxFrameImageBytes)
+                return fail("ui", "image_total");
+        }
+        return true;
+    }
+
     bool run() noexcept
     {
         if (frame.version != vk_game::version)
@@ -1369,18 +1542,8 @@ struct Checker
             if (ordinal = i, !mesh(frame.meshes[i], geometry))
                 return false;
         ordinal = unused;
-        if (const vk_game::FlatFrame* ui = frame.ui)
-        {
-            if (ui->deviceFrame != frame.deviceFrame)
-                return fail("ui", "device_frame");
-            if (ui->width == 0 || ui->height == 0 || ui->width > level_ui::detail::kMaxExtent ||
-                ui->height > level_ui::detail::kMaxExtent)
-                return fail("ui", "extent");
-            if (ui->count > level_ui::detail::kMaxDraws)
-                return fail("ui", "count_limit");
-            if (!pointer(ui->draws, ui->count, "ui", "draws_null"))
-                return false;
-        }
+        if (frame.ui && !ui(*frame.ui))
+            return false;
         viewIndex = 0;
         return view(frame.views[0]);
     }
