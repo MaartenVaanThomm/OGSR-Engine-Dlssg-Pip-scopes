@@ -175,6 +175,16 @@ inline bool writeSunCapture(const vk_frame::Frame& frame, const std::wstring& di
     return true;
 }
 
+// The packer takes wind from the shadow stream only; an inactive sun has none.
+inline vk_frame::Wind frameWind(const level_shadow::Wind& w) noexcept
+{
+    vk_frame::Wind out{};
+    out.image = w.image, out.direction = w.direction, out.velocity = w.velocity;
+    std::memcpy(out.anim, w.anim, sizeof out.anim);
+    std::memcpy(out.setup, w.setup, sizeof out.setup);
+    return out;
+}
+
 // Section bits of the pointers the packer filled.
 inline uint32_t armedSections(const vk_frame::View& v) noexcept
 {

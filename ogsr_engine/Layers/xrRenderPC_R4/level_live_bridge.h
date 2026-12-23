@@ -1189,7 +1189,7 @@ inline void logTreeWind(const level_view::View& view, const level_view::TreeBatc
         binding.vertexShader.empty() ? "missing" : binding.vertexShader.c_str(),
         level_pip_wind::variantName(binding.variant), static_cast<unsigned>(binding.currentConstants),
         binding.wavesStage, binding.wavesName.empty() ? "none" : binding.wavesName.c_str(),
-        binding.wavesImage, view.shadows.wind.image, status);
+        binding.wavesImage, level_view::frameWind(view).image, status);
 }
 
 inline bool traceMainFoliage() {
@@ -1228,7 +1228,7 @@ inline void logMainFoliage(const level_view::View& view) {
             view.mainWind ? level_pip_wind::variantName(wind.variant) : "off",
             static_cast<unsigned>(wind.currentConstants), wind.wavesStage,
             wind.wavesName.empty() ? "none" : wind.wavesName.c_str(),
-            wind.wavesImage, view.shadows.wind.image, static_cast<unsigned>(cutout),
+            wind.wavesImage, level_view::frameWind(view).image, static_cast<unsigned>(cutout),
             static_cast<unsigned>(cutout && view.mainTreeAlphaRef.has_value()),
             surface->alphaRef, *alphaRef);
     }
@@ -1665,6 +1665,9 @@ struct SunInput {
     // N7 M4 local lights: one volume per shadowed local light of the same
     // view, harvested after the meadow stream by level_local_bridge.h.
     level_local::Stream local{};
+    // No sun this view: the stream carries only generation and wind for the
+    // harvests, its cascades and the receiver stay empty.
+    bool inactive = false;
 };
 
 // N7 M2 sun rows (D): after a successful enqueue, an armed playback view
@@ -2661,38 +2664,47 @@ inline void commit(
     uint32_t sunPending[3] = {};
     if (sunArmed) {
         if (sunShadow->stream.active &&
-            (!view.deferred || !view.lighting.active || view.lighting.sunActive != 1u ||
+            (!view.deferred || !view.lighting.active || view.lighting.sunActive != (sunShadow->inactive ? 0u : 1u) ||
                 view.play == level_live::kUnavailablePlay ||
                 sunShadow->stream.generation != view.lighting.generation)) {
             fail("shadow_generation_mismatch");
             return;
         }
         const uint32_t imageCount = static_cast<uint32_t>(level_texture::instance().names.size());
-        // N7 M2 sun shadows (D): committed streams were fully rehashed at
-        // publication, so the per-frame commit check takes the published
-        // O(1) model path over the same words.
-        if (!level_shadow::validatePublished(sunShadow->stream, level_catalog::instance(), imageCount)) {
-            fail("shadow_validation_failed");
-            return;
+        const uint32_t shadowGeneration = sunShadow->stream.generation;
+        if (sunShadow->inactive) {
+            if (!level_shadow::validWind(sunShadow->stream.wind, imageCount)) {
+                fail("shadow_validation_failed");
+                return;
+            }
+            view.inactiveSunWind = sunShadow->stream.wind;
+        } else {
+            // N7 M2 sun shadows (D): committed streams were fully rehashed at
+            // publication, so the per-frame commit check takes the published
+            // O(1) model path over the same words.
+            if (!level_shadow::validatePublished(sunShadow->stream, level_catalog::instance(), imageCount)) {
+                fail("shadow_validation_failed");
+                return;
+            }
+            sunPending[0] = sunShadow->pending[0];
+            sunPending[1] = sunShadow->pending[1];
+            sunPending[2] = sunShadow->pending[2];
+            view.shadows = std::move(sunShadow->stream);
+            // N7 M4 level receiver (C): the receiver stream of the same view must be
+            // active, carry the stream and lighting generation and pass the portable
+            // validation - the producer already proved all three on its own words -
+            // before it joins the view next to the shadow stream. A missing or
+            // mismatched receiver poisons the commit before any enqueue.
+            if (!sunShadow->receiver.active ||
+                sunShadow->receiver.generation == 0 ||
+                sunShadow->receiver.generation != view.shadows.generation ||
+                sunShadow->receiver.generation != view.lighting.generation ||
+                !level_receiver::validate(sunShadow->receiver)) {
+                fail("receiver_validation_failed");
+                return;
+            }
+            view.receiver = sunShadow->receiver;
         }
-        sunPending[0] = sunShadow->pending[0];
-        sunPending[1] = sunShadow->pending[1];
-        sunPending[2] = sunShadow->pending[2];
-        view.shadows = std::move(sunShadow->stream);
-        // N7 M4 level receiver (C): the receiver stream of the same view must be
-        // active, carry the stream and lighting generation and pass the portable
-        // validation - the producer already proved all three on its own words -
-        // before it joins the view next to the shadow stream. A missing or
-        // mismatched receiver poisons the commit before any enqueue.
-        if (!sunShadow->receiver.active ||
-            sunShadow->receiver.generation == 0 ||
-            sunShadow->receiver.generation != view.shadows.generation ||
-            sunShadow->receiver.generation != view.lighting.generation ||
-            !level_receiver::validate(sunShadow->receiver)) {
-            fail("receiver_validation_failed");
-            return;
-        }
-        view.receiver = sunShadow->receiver;
         // N7 M4 fx wallmarks (D): with the exact -level_fx arm live, the
         // passive mapWmark harvest of the same view joins level_view::View::
         // wallmarks next to the receiver: active, the shadow generation,
@@ -2705,7 +2717,7 @@ inline void commit(
                 fail("wallmark_stream_inactive");
                 return;
             }
-            if (sunShadow->wallmarks.generation != view.shadows.generation) {
+            if (sunShadow->wallmarks.generation != shadowGeneration) {
                 fail("wallmark_generation_mismatch");
                 return;
             }
@@ -2995,15 +3007,16 @@ inline void commit(
             play != level_live::kUnavailablePlay);
     if (level_view::treeWindEnabled(view)) {
         const uint32_t imageCount = static_cast<uint32_t>(level_texture::instance().names.size());
-        const bool currentWind = view.shadows.active &&
-            level_shadow::validWind(view.shadows.wind, imageCount);
+        const level_shadow::Wind& frameWind = level_view::frameWind(view);
+        const bool currentWind = (view.shadows.active || view.inactiveSunWind) &&
+            level_shadow::validWind(frameWind, imageCount);
         for (const auto& tree : view.trees) {
             if (tree.ordinal >= view.draws.size() || view.draws[tree.ordinal].ordinal != tree.ordinal) {
                 fail(view.pip ? "pip_wind_tree_ordinal" : "main_wind_tree_ordinal");
                 return;
             }
             if (const char* error = level_pip_wind::bindingError(
-                    tree.wind, currentWind, view.shadows.wind.image)) {
+                    tree.wind, currentWind, frameWind.image)) {
                 logTreeWind(view, tree, view.draws[tree.ordinal].visual, error);
                 fail(view.pip ? error : "main_wind_binding");
                 return;

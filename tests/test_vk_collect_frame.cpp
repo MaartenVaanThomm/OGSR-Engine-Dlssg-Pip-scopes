@@ -99,3 +99,22 @@ TEST(VkCollect, StaticExtraMapsWindAndAlphaTest)
     CHECK_EQ(extra[1].alphaRef, 0.25f);
     CHECK_EQ(extra[1].wind, 3u);
 }
+
+TEST(VkCollect, InactiveSunKeepsTheViewWind)
+{
+    level_view::View view{};
+    view.shadows.wind.image = 1;
+    CHECK_EQ(level_view::frameWind(view).image, 1u);
+    level_shadow::Wind wind{};
+    wind.image = 5, wind.direction = 1.5f, wind.velocity = 2.f;
+    wind.anim[2] = 3.f, wind.setup[3] = 4.f;
+    view.inactiveSunWind = wind;
+    CHECK_EQ(level_view::frameWind(view).image, 5u);
+
+    const vk_frame::Wind out = vk_collect::frameWind(level_view::frameWind(view));
+    CHECK_EQ(out.image, 5u);
+    CHECK_EQ(out.direction, 1.5f);
+    CHECK_EQ(out.velocity, 2.f);
+    CHECK_EQ(out.anim[2], 3.f);
+    CHECK_EQ(out.setup[3], 4.f);
+}

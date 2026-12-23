@@ -51,6 +51,7 @@ class VkLevelBackend final : public level_backend::Backend
         vk_game::FlatScene scene{};
         vk_frame::Frame frame{};
         vk_frame::View packed{};
+        vk_frame::Wind wind{};
     } pending;
     vk_frame::Storage storage;
     bool hasPending = false, loggedPass = false, loggedDeclined = false, loggedSkip = false;
@@ -314,6 +315,11 @@ public:
             return reject(error);
         pending.frame = *frame;
         pending.packed = frame->views[0];
+        if (pending.view.inactiveSunWind)
+        {
+            pending.wind = vk_collect::frameWind(*pending.view.inactiveSunWind);
+            pending.packed.wind = &pending.wind;
+        }
         pending.packed.sections = vk_collect::armedSections(pending.packed);
         pending.frame.views = &pending.packed;
         uint32_t ordinal = 0;

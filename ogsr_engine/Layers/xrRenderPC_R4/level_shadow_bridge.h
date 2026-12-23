@@ -687,9 +687,9 @@ public:
                 sun_.init();
                 if (!sun_.o.active || sun_.sun == nullptr)
                 {
+                    // Night: init allocated no context and there is nothing to walk.
                     sun_.o.active = false;
-                    level_live_bridge::fail("shadow_sun_inactive");
-                    return false;
+                    return true;
                 }
                 haveContexts_ = true;
                 sun_.calculate();
@@ -768,14 +768,17 @@ public:
                 lastOptions = options;
             }
         }
+        inactive_ = false;
         try
         {
             sun_.init();
             if (!sun_.o.active || sun_.sun == nullptr)
             {
+                // Night: init allocated no context. consume() still publishes
+                // the generation and wind, so the other harvests run.
                 sun_.o.active = false;
-                level_live_bridge::fail("shadow_sun_inactive");
-                return false;
+                inactive_ = true;
+                return true;
             }
             haveContexts_ = true;
             // The only graph fill: real cascade build on this thread, never
@@ -808,7 +811,7 @@ public:
         // Fail closed when the early half never armed this playback view (or
         // already poisoned): never walk without prepared graphs and never
         // release contexts twice.
-        if (!kept_ || !haveContexts_)
+        if (!inactive_ && (!kept_ || !haveContexts_))
         {
             releaseSun();
             level_live_bridge::fail("shadow_not_prepared");
@@ -970,7 +973,7 @@ private:
             stream.wind.setup[3] = ps_ssfx_wind_trees.w;
         }
 
-        for (uint32_t c = 0; c < 3u; ++c)
+        for (uint32_t c = 0; c < 3u && !inactive_; ++c)
         {
             level_shadow::Cascade& kc = stream.cascades[c];
             R_dsgraph_structure& graph = renderer.get_context(sun.contexts_ids[c]);
@@ -987,7 +990,7 @@ private:
         // adapted sun, filled after the genuine cascades were calculated and
         // before the release, generation = stream.generation.
         level_receiver::Stream receiver{};
-        if (!fillReceiver(stream.generation, receiver))
+        if (!inactive_ && !fillReceiver(stream.generation, receiver))
         {
             releaseSun();
             level_live_bridge::fail("shadow_receiver_invalid");
@@ -1000,6 +1003,7 @@ private:
         out.pending[1] = pending[1];
         out.pending[2] = pending[2];
         out.receiver = receiver;
+        out.inactive = inactive_;
         return true;
     }
     catch (...)
@@ -1016,6 +1020,7 @@ private:
     uint32_t quality_ = 0;
     bool haveContexts_ = false;
     bool kept_ = false;
+    bool inactive_ = false; // this view has no sun; prepare() set it
 }; // class SplitSun
 
 } // namespace level_shadow_bridge
