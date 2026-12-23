@@ -9,7 +9,8 @@
     The DX12 collector keeps its own -level_* switches; the launcher passes the whole chain
     (-level_live, -level_live_no_import, -level_grade_present, -level_materials, -level_surface,
     -level_foliage, -level_atmosphere, -level_rigid, -level_skin, -level_light_inputs,
-    -level_hands, -level_deferred, -level_sun, -level_fx) next to -vk_collect and -level_ui.
+    -level_hands, -level_deferred, -level_sun, -level_fx) next to -vk_collect.
+    A V3a run has no UI capture unless -LevelUi adds -level_ui.
 
     Output in <OutRoot>\<Name>: args.txt, exit.txt, game.log, hashes.json and l\f<Frame>\ with
     main.sun{0,1,2}.{issued,trees,models}; module captures go to m\.
@@ -39,6 +40,7 @@ param(
     [string]$MonitorScript = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223\movewin.ps1',
     [string]$Monitor = 'DELA252',
     [int]$TimeoutSec = 600,
+    [switch]$LevelUi,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -48,7 +50,8 @@ $game = Join-Path $Play 'bin_x64\xrEngine.exe'
 
 $chain = '-level_live -level_live_no_import -level_grade_present -level_materials -level_surface -level_foliage ' +
     '-level_atmosphere -level_rigid -level_skin -level_light_inputs -level_hands -level_deferred -level_sun -level_fx'
-$argLine = "-ltx $Ltx -bg_window -renderer_r5_vk -vk_validation -vk_live -vk_world -vk_collect -level_ui $chain " +
+$ui = if ($LevelUi) { '-level_ui ' } else { '' }
+$argLine = "-ltx $Ltx -bg_window -renderer_r5_vk -vk_validation -vk_live -vk_world -vk_collect $ui$chain " +
     "-immersion_sim -immersion_reference -immersion_replay $Replay -start $Start " +
     "-level_live_dir l -level_live_frames $Frame"
 $length = $argLine.Length + $game.Length + 3   # quotes and the space after the exe
