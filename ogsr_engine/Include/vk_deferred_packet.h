@@ -173,6 +173,9 @@ struct DeferredModelBinding
     const level_model_surface::Vertex* geometryVertices;
     uint32_t geometryVertexCount;
     uint32_t images[6];
+    // ABI 13, zero on the ABI 12 route (model modes 10-12 carry them).
+    float foliageGloss;
+    float wetness;
 };
 
 // One deferred main-view packet: borrowed arrays with explicit counts plus
@@ -317,6 +320,18 @@ public:
     // The last successfully packed packet.
     const vk_game::DeferredPacket& packet() const { return m_packet; }
 
+    // ABI 13 (vk_frame::Storage): later sections add to the packet's image
+    // table, then publishImages points the packet at the final table.
+    uint32_t modelImage(const std::shared_ptr<const level_model_surface::Image>& image) { return modelSlot(image); }
+    bool modelBinding(const level_model_surface::Binding& binding, bool hands, std::size_t rows,
+        vk_game::DeferredModelBinding& out);
+    const vk_game::DeferredPacket* publishImages()
+    {
+        m_packet.modelImages = m_modelImages.data();
+        m_packet.modelImageCount = static_cast<uint32_t>(m_modelImages.size());
+        return &m_packet;
+    }
+
     // Drops the packed packet and every owned metadata entry. Capacity is kept
     // so repeated frames reuse the metadata allocations.
     void reset();
@@ -397,6 +412,35 @@ inline uint32_t PacketStorage::modelSlot(const std::shared_ptr<const level_model
     return index;
 }
 
+
+inline bool PacketStorage::modelBinding(const level_model_surface::Binding& binding, bool hands, std::size_t rows,
+    vk_game::DeferredModelBinding& out)
+{
+    if (!level_model_surface::validateBinding(binding, hands, rows, false))
+        return false;
+    out = {};
+    out.mode = static_cast<uint32_t>(binding.mode);
+    out.material = binding.material;
+    out.scale = binding.scale;
+    out.parallax = binding.parallax;
+    for (uint32_t i = 0; i < 3u; ++i)
+    {
+        out.positive[i] = binding.positive[i];
+        out.negative[i] = binding.negative[i];
+    }
+    out.alphaRef = binding.alphaRef;
+    out.tessLod = binding.tessLod;
+    for (uint32_t i = 0; i < 16u; ++i)
+        out.tessProjection[i] = binding.tessProjection[i];
+    out.geometryHash = binding.geometry->hash;
+    out.geometryVertices = binding.geometry->vertices.data();
+    out.geometryVertexCount = static_cast<uint32_t>(binding.geometry->vertices.size());
+    for (uint32_t i = 0; i < 6u; ++i)
+        out.images[i] = modelSlot(binding.images[i]);
+    out.foliageGloss = binding.foliageGloss;
+    out.wetness = binding.wetness;
+    return true;
+}
 
 inline const vk_game::DeferredPacket* PacketStorage::pack(
     const level_lighting::Stream& lighting,
@@ -542,31 +586,12 @@ inline const vk_game::DeferredPacket* PacketStorage::pack(
             // every other word is checked frozen-strict. The 128 MiB image
             // and 1 Mi-vertex validator bounds keep every narrowing below
             // inside uint32_t. Backend VB/IB validation is not duplicated.
-            if (!level_model_surface::validateBinding(binding, hands,
-                    static_cast<std::size_t>(draws[ordinal].vertexCount), false))
+            vk_game::DeferredModelBinding record{};
+            if (!modelBinding(binding, hands, static_cast<std::size_t>(draws[ordinal].vertexCount), record))
             {
                 error = "model_binding_invalid";
                 return false;
             }
-            vk_game::DeferredModelBinding record{};
-            record.mode = static_cast<uint32_t>(binding.mode);
-            record.material = binding.material;
-            record.scale = binding.scale;
-            record.parallax = binding.parallax;
-            for (uint32_t i = 0; i < 3u; ++i)
-            {
-                record.positive[i] = binding.positive[i];
-                record.negative[i] = binding.negative[i];
-            }
-            record.alphaRef = binding.alphaRef;
-            record.tessLod = binding.tessLod;
-            for (uint32_t i = 0; i < 16u; ++i)
-                record.tessProjection[i] = binding.tessProjection[i];
-            record.geometryHash = binding.geometry->hash;
-            record.geometryVertices = binding.geometry->vertices.data();
-            record.geometryVertexCount = static_cast<uint32_t>(binding.geometry->vertices.size());
-            for (uint32_t i = 0; i < 6u; ++i)
-                record.images[i] = modelSlot(binding.images[i]);
             out.push_back(record);
         }
         return true;
@@ -635,7 +660,6 @@ inline const vk_game::DeferredPacket* PacketStorage::pack(
     // The identity maps only live for one pack call; drop the raw source
     // keys so no pointer to caller data is retained beyond the packet.
     m_weatherIds.clear();
-    m_modelIds.clear();
     return &m_packet;
 }
 

@@ -29,6 +29,7 @@
 #include "level_texture.h"
 #include "level_ui.h"
 #include "vk_deferred_packet.h"
+#include "vk_frame.h"
 
 #if defined(OGSR_VK_TEST_LABEL)
 #include "test_label.h"
@@ -51,7 +52,7 @@ namespace
 {
 constexpr uint32_t frameSlots = gamevk::Ui::slotCount;
 constexpr uint32_t maxSurfaceMaterials = 65536;
-static_assert(vk_game::version == 12, "N7 M1 deferred host requires Vulkan game ABI 12");
+static_assert(vk_game::version == 13, "N7 M1 deferred host requires Vulkan game ABI 12");
 static_assert(offsetof(vk_game::Api, treeFrame) + sizeof(void*) == offsetof(vk_game::Api, litFrame),
     "litFrame must directly follow treeFrame");
 static_assert(offsetof(vk_game::Api, litFrame) + sizeof(void*) == offsetof(vk_game::Api, rigidFrame),
@@ -68,8 +69,14 @@ static_assert(offsetof(vk_game::Api, flatFrame) + sizeof(void*) == offsetof(vk_g
     "createDeferred must directly follow flatFrame");
 static_assert(offsetof(vk_game::Api, createDeferred) + sizeof(void*) == offsetof(vk_game::Api, deferredFrame),
     "deferredFrame must directly follow createDeferred");
-static_assert(offsetof(vk_game::Api, deferredFrame) + sizeof(void*) == sizeof(vk_game::Api),
-    "deferredFrame must be the final appended ABI member");
+static_assert(offsetof(vk_game::Api, deferredFrame) + sizeof(void*) == offsetof(vk_game::Api, frameLayout),
+    "frameLayout must directly follow deferredFrame");
+static_assert(offsetof(vk_game::Api, frameLayout) + sizeof(uint64_t) == offsetof(vk_game::Api, uploadLevel),
+    "uploadLevel must directly follow frameLayout");
+static_assert(offsetof(vk_game::Api, uploadLevel) + sizeof(void*) == offsetof(vk_game::Api, submitFrame),
+    "submitFrame must directly follow uploadLevel");
+static_assert(offsetof(vk_game::Api, submitFrame) + sizeof(void*) == sizeof(vk_game::Api),
+    "submitFrame must be the final appended ABI member");
 
 struct Renderer
 {
@@ -1078,6 +1085,40 @@ bool __cdecl deferredFrame(const vk_game::FlatScene* scene, const vk_game::Defer
     });
 }
 
+// N7 ABI 13 (V1): the entry points exist and check their input. No level is
+// uploaded and nothing is drawn, so neither touches renderer state.
+bool __cdecl uploadLevel(const vk_frame::LevelBuffers*) noexcept
+{
+    return call<bool>([](Renderer& state) {
+        if (state.log) state.log("! R5VK uploadLevel: %s", "frame_route_not_implemented");
+        return false;
+    });
+}
+
+bool __cdecl submitFrame(const vk_frame::Frame* frame, vk_frame::Result* result) noexcept
+{
+    // Nothing of the frame is read without a result to report into.
+    if (!result || result->bytes != sizeof(vk_frame::Result))
+        return false;
+    const auto report = [result](vk_frame::Status status, const char* token) {
+        *result = {sizeof(vk_frame::Result), static_cast<uint32_t>(status), vk_frame::unused, vk_frame::unused,
+            vk_frame::unused, 0, {}};
+        std::strncpy(result->token, token, sizeof(result->token) - 1);
+    };
+    if (!frame || !renderer)
+    {
+        report(vk_frame::Status::Rejected, !frame ? "frame_null" : "renderer_missing");
+        return false;
+    }
+    const Renderer& state = *renderer;
+    const vk_frame::Resident resident{state.world ? state.world->generation() : 0u, state.textureCount,
+        state.reportedExtent.width, state.reportedExtent.height, nullptr};
+    if (vk_frame::validate(*frame, resident, *result))
+        report(vk_frame::Status::Failed, "frame_route_not_implemented");
+    if (state.log) state.log("! R5VK submitFrame: %s", result->token);
+    return false;
+}
+
 bool __cdecl unloadWorld(uint32_t generation) noexcept
 {
     return call<bool>([&](Renderer& state) {
@@ -1134,7 +1175,7 @@ bool __cdecl surfaceBegin(uint32_t generation, const level_surface::Binding* bin
 constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, resize, begin, texture, release, draw,
     end, destroy, controls, uploadWorld, worldFrame, unloadWorld, textureBegin, textureUpload, textureEnd,
     surfaceBegin, treeFrame, litFrame, rigidFrame, skinFrame, handsFrame, createFlat, flatFrame,
-    createDeferred, deferredFrame};
+    createDeferred, deferredFrame, vk_frame::layout, uploadLevel, submitFrame};
 }
 
 extern "C" __declspec(dllexport) const vk_game::Api* __cdecl GetVkGameApi() noexcept

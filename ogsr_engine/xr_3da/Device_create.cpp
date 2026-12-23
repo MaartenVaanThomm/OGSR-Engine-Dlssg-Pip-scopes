@@ -15,6 +15,7 @@
 #include "../Include/xrRender/DrawUtils.h"
 #include "render.h"
 #include "../Include/vk_game_api.h"
+#include "../Include/vk_frame.h"
 #include "vk_startup.h"
 
 #include <utility>
@@ -91,7 +92,8 @@ public:
         }
 
         const auto* api = query();
-        if (!api || api->abi != vk_game::version || api->bytes < sizeof(vk_game::Api))
+        if (!api || api->abi != vk_game::version || api->bytes != sizeof(vk_game::Api) ||
+            api->frameLayout != vk_frame::layout)
         {
             Msg("! R5VK game ABI mismatch expected=%u/%zu received=%u/%u", vk_game::version, sizeof(vk_game::Api),
                 api ? api->abi : 0u, api ? api->bytes : 0u);
@@ -121,7 +123,8 @@ public:
             || !api->destroy || !api->controls || !api->uploadWorld || !api->worldFrame || !api->unloadWorld
             || !api->textureBegin || !api->textureUpload || !api->textureEnd || !api->surfaceBegin
             || !api->treeFrame || !api->litFrame || !api->rigidFrame || !api->skinFrame || !api->handsFrame
-            || !api->createFlat || !api->flatFrame || !api->createDeferred || !api->deferredFrame)
+            || !api->createFlat || !api->flatFrame || !api->createDeferred || !api->deferredFrame
+            || !api->uploadLevel || !api->submitFrame)
         {
             Fail("incomplete module API");
             return;

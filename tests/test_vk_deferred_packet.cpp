@@ -520,7 +520,7 @@ TEST(VkDeferredPacket, LayoutOffsets)
     CHECK_EQ(frozen(offsetof(DeferredWeatherLayer, indexCount)), std::size_t(96));
     CHECK_EQ(frozen(offsetof(DeferredWeatherLayer, images)), std::size_t(100));
 
-    CHECK_EQ(frozen(std::size_t(sizeof(DeferredModelBinding))), std::size_t(160));
+    CHECK_EQ(frozen(std::size_t(sizeof(DeferredModelBinding))), std::size_t(168));
     CHECK_EQ(frozen(offsetof(DeferredModelBinding, mode)), std::size_t(0));
     CHECK_EQ(frozen(offsetof(DeferredModelBinding, material)), std::size_t(4));
     CHECK_EQ(frozen(offsetof(DeferredModelBinding, scale)), std::size_t(8));
@@ -1028,7 +1028,7 @@ TEST(VkDeferredPacket, ResetAndRepack)
 
 TEST(VkDeferredPacket, AbiTwelveMirror)
 {
-    CHECK_EQ(frozen(vk_game::version), 12u);
+    CHECK_EQ(frozen(vk_game::version), 13u);
     CHECK(frozen(offsetof(vk_game::Api, createDeferred)) > frozen(offsetof(vk_game::Api, flatFrame)));
     CHECK(frozen(offsetof(vk_game::Api, deferredFrame)) > frozen(offsetof(vk_game::Api, createDeferred)));
     CHECK_EQ(frozen(offsetof(vk_game::Api, deferredFrame)),

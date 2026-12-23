@@ -25,10 +25,12 @@ namespace level_lighting { struct Light; }
 namespace level_gloss { struct Binding; }
 namespace level_model_surface { struct Vertex; }
 namespace level_weather { struct Vertex; }
+// N7 ABI 13 frame records (vk_frame.h).
+namespace vk_frame { struct LevelBuffers; struct Frame; struct Result; }
 
 namespace vk_game
 {
-constexpr uint32_t version = 12;
+constexpr uint32_t version = 13;
 // Surface vertex-buffer layout tag for the static-tree input: Short4
 // TEXCOORD0 at byte 24. Ordinary surfaceBegin uvOffsets entries keep their
 // existing meaning (0 unsupported, 24 or 28 Short2); a tree vertex buffer is
@@ -263,6 +265,11 @@ struct Api
     // stream participates.
     bool (__cdecl* createDeferred)(void* hwnd, Log log, bool validation);
     bool (__cdecl* deferredFrame)(const FlatScene* scene, const DeferredPacket* deferred);
+    // N7 ABI 13 (docs/renderer/vulkan/N7_FRAME_FORMAT.md, Claude Sonnet 5.6).
+    // uploadLevel replaces uploadWorld on the new route. Drawing starts in V2.
+    uint64_t frameLayout; // vk_frame::layout of the module build
+    bool (__cdecl* uploadLevel)(const vk_frame::LevelBuffers* level);
+    bool (__cdecl* submitFrame)(const vk_frame::Frame* frame, vk_frame::Result* result);
 };
 using Query = const Api* (__cdecl*)(); // export GetVkGameApi
 // Engine-side state. Never share globals across the module boundary.
