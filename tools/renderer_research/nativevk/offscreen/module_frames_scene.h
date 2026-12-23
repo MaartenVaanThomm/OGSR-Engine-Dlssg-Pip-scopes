@@ -265,6 +265,9 @@ struct Frame
     std::vector<level_gloss::Binding> gloss;
     std::vector<level_hemi::Binding> hemi;
     level_model_surface::Stream models;
+    // The packet borrows from the streams it was packed from.
+    level_lighting::Stream lighting;
+    level_weather::Stream weather;
     vk_deferred::PacketStorage storage;
     const vk_game::DeferredPacket* packet = nullptr;
     std::vector<vk_frame::StaticExtra> extra;
@@ -324,8 +327,9 @@ struct Frame
         direct.active = true;
         direct.response[0] = 0.5f, direct.response[1] = 0.75f, direct.response[2] = 1.5f, direct.response[3] = 0.25f;
         direct.sun[0] = 1.f, direct.sun[1] = 0.9f, direct.sun[2] = 0.8f;
-        packet = storage.pack(lightingStream(options.generation, options.plant == Plant::Light), staticMaterial,
-            gloss, hemi, weatherStream(options.generation, options.plant == Plant::Weather), direct, models,
+        lighting = lightingStream(options.generation, options.plant == Plant::Light);
+        weather = weatherStream(options.generation, options.plant == Plant::Weather);
+        packet = storage.pack(lighting, staticMaterial, gloss, hemi, weather, direct, models,
             flatScene, textureCount, error);
         if (!packet)
             return;
@@ -386,6 +390,54 @@ private:
         std::memcpy(d.previous, d.world, sizeof(d.world));
         stream.draws.push_back(std::move(d));
     }
+};
+
+// Frame::images, cubes and meshes with one entry nothing refers to, listed
+// first so that every binding index moves.
+struct UnusedTables
+{
+    std::vector<uint8_t> texels = std::vector<uint8_t>(384, 90);
+    float points[9]{};
+    std::vector<vk_game::DeferredModelImage> images;
+    std::vector<vk_game::DeferredModelBinding> rigid, skin, hands;
+    vk_game::DeferredModelImage cube{};
+    vk_frame::Mesh mesh{};
+    vk_game::DeferredPacket packet{};
+
+    explicit UnusedTables(Frame& frame)
+    {
+        static const char name[] = "spare";
+        const uint64_t hash = level_model_surface::hashBytes(texels.data(), 64);
+        const auto format = static_cast<uint32_t>(level_texture::Format::RGBA8);
+        packet = *frame.packet;
+        images.push_back({name, 5, 4, 4, 1, format, hash, texels.data(), 64});
+        images.insert(images.end(), packet.modelImages, packet.modelImages + packet.modelImageCount);
+        const auto shift = [](std::vector<vk_game::DeferredModelBinding>& out,
+                               const vk_game::DeferredModelBinding* data, uint32_t count) {
+            out.assign(data, data + count);
+            for (auto& binding : out)
+                for (uint32_t& image : binding.images)
+                    if (image != vk_frame::unused)
+                        ++image;
+            return out.data();
+        };
+        packet.rigid = shift(rigid, packet.rigid, packet.rigidCount);
+        packet.skin = shift(skin, packet.skin, packet.skinCount);
+        packet.hands = shift(hands, packet.hands, packet.handCount);
+        packet.modelImages = images.data();
+        packet.modelImageCount = static_cast<uint32_t>(images.size());
+        cube = {name, 5, 4, 4, 1, format, level_model_surface::hashBytes(texels.data(), texels.size()), texels.data(),
+            384};
+        mesh = {1, points, nullptr, static_cast<uint32_t>(vk_frame::MeshKind::Normals), 12, 3, 0, 0, 0};
+        frame.view.deferred = &packet;
+        frame.frame.images = packet.modelImages;
+        frame.frame.imageCount = packet.modelImageCount;
+        frame.frame.cubes = &cube;
+        frame.frame.cubeCount = 1;
+        frame.frame.meshes = &mesh;
+        frame.frame.meshCount = 1;
+    }
+    UnusedTables(const UnusedTables&) = delete;
 };
 
 // UI: two opaque rectangles, one translucent rectangle and two reticle lines,

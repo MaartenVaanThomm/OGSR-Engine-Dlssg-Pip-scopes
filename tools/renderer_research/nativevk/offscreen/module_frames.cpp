@@ -4,6 +4,9 @@
 //   old <renderer_r5_vk.dll> <outdir>      old calls only (createDeferred and
 //                                          flatFrame), works with a base DLL
 //   compare <dirA> <dirB>                  byte comparison of two old outputs
+//   new <renderer_r5_vk.dll> <outdir> <olddir>
+//                                          uploadLevel and submitFrame, checked
+//                                          against the old output
 // outdir must not exist yet.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include <windows.h>
@@ -189,10 +192,269 @@ void oldMode(const Module& module, const fs::path& out)
         const std::vector<uint32_t> words = receiptOf(ui);
         check("flatFrame digest " + tag, result.digest == level_ui::digest(ui.portable()));
         write(out / "ui" / (tag + ".draws.bin"), words.data(), words.size() * 4);
+        write(out / "ui" / (tag + ".before.raw"), before.data(), before.size());
         write(out / "ui" / (tag + ".after.raw"), after.data(), after.size());
     }
     check("flat destroy clean", api.destroy());
     check("flat: no validation messages", logged("validationErrors=0 validationWarnings=0"));
+}
+
+constexpr const char* planes[] = {"main.id.raw", "main.color.raw", "main.depth.raw", "main.issued",
+    "main.position.raw", "main.albedo.raw", "main.accum.raw", "main.scene.raw", "main.sky.raw", "main.weather.raw"};
+
+// The planes that carry no scene generation.
+void samePlanes(const std::string& what, const fs::path& a, const fs::path& b)
+{
+    for (const char* name : planes)
+    {
+        const auto left = read(a / name);
+        check(what + ": " + name, !left.empty() && left == read(b / name));
+    }
+}
+
+bool submit(const vk_game::Api& api, const vk_frame::Frame& frame, vk_frame::Status status, const std::string& token,
+    const std::string& what, uint32_t section = vk_frame::unused)
+{
+    vk_frame::Result result{};
+    result.bytes = sizeof(result);
+    const bool accepted = api.submitFrame(&frame, &result);
+    const bool ok = result.status == static_cast<uint32_t>(status) && token == result.token &&
+        result.section == section && accepted == (status == vk_frame::Status::Submitted);
+    check(what + (ok ? "" : " (status " + std::to_string(result.status) + " token '" + result.token + "')"), ok);
+    return ok;
+}
+
+bool uploadLevel(const vk_game::Api& api, const scene::Level& level, uint32_t generation)
+{
+    vk_frame::LevelBuffers buffers{};
+    buffers.bytes = sizeof(buffers);
+    buffers.worldGeneration = generation;
+    buffers.sets[0] = {level.vertexSources, &level.indexSource, 2, 1};
+    return api.uploadLevel(&buffers) && textures(api, level, generation) && surface(api, level, generation);
+}
+
+// Which pixels of one quad (draw 1 static, 2 static with parallax, 3 tree) the
+// given alphaRef covers. Skips pixels near quad and alpha band edges. Returns
+// the number of pixels that disagree with main.depth.raw.
+struct Coverage { uint32_t tested = 0, wrong = 0; };
+Coverage coverage(const std::vector<char>& depthBytes, uint32_t draw, float alphaRef, bool parallax)
+{
+    Coverage out;
+    if (depthBytes.size() != size_t(scene::width) * scene::height * 4)
+        return out;
+    const auto depth = [&](uint32_t x, uint32_t y) {
+        float value;
+        std::memcpy(&value, depthBytes.data() + (size_t(y) * scene::width + x) * 4, 4);
+        return value;
+    };
+    const float background = depth(1, 1), left = scene::quadLeft[draw], z = scene::quadDepth;
+    for (uint32_t py = 0; py < scene::height; ++py)
+        for (uint32_t px = 0; px < scene::width; ++px)
+        {
+            const float x = ((px + 0.5f) / (scene::width / 2.f) - 1.f) * z / scene::m0;
+            const float y = (1.f - (py + 0.5f) / (scene::height / 2.f)) * z / scene::m5;
+            const float margin = 0.08f;
+            if (x < left + margin || x > left + scene::quadSize - margin || y < scene::quadBottom + margin ||
+                y > scene::quadBottom + scene::quadSize - margin)
+                continue;
+            float u = (x - left) / scene::quadSize;
+            // Classic parallax with height 1: uv + 0.5 * height * eye.xy.
+            if (parallax)
+                u += 0.5f * scene::parallaxHeight * -x / std::sqrt(x * x + y * y + z * z);
+            const float edge = 0.02f;
+            if (u < edge || u > 1.f - edge || std::fabs(u - 1.f / 3.f) < edge || std::fabs(u - 2.f / 3.f) < edge)
+                continue;
+            const float alpha = u < 1.f / 3.f ? 0.f : u < 2.f / 3.f ? 64.f / 255.f : 191.f / 255.f;
+            ++out.tested;
+            out.wrong += (depth(px, py) != background) != (alpha >= alphaRef);
+        }
+    return out;
+}
+
+// UI pixels: opaque rectangles equal the old route's, pixels outside every UI
+// draw are untouched by the UI.
+void checkUi(const fs::path& newDir, const fs::path& oldUi, const std::string& tag)
+{
+    const auto before = read(newDir / "before.raw"), after = read(newDir / "after.raw");
+    const auto oldBefore = read(oldUi / (tag + ".before.raw")), oldAfter = read(oldUi / (tag + ".after.raw"));
+    const size_t bytes = size_t(scene::width) * scene::height * 4;
+    check("ui sizes " + tag, before.size() == bytes && after.size() == bytes && oldBefore.size() == bytes &&
+                                 oldAfter.size() == bytes);
+    if (before.size() != bytes || after.size() != bytes || oldBefore.size() != bytes || oldAfter.size() != bytes)
+        return;
+    const auto draws = read(newDir / "draws.bin");
+    check("ui draws.bin " + tag, !draws.empty() && draws == read(oldUi / (tag + ".draws.bin")));
+    const int boxes[][4] = {{458, 278, 522, 342}, {538, 278, 602, 342}, {398, 278, 442, 342}, {468, 258, 592, 263},
+        {618, 268, 623, 342}};
+    uint32_t opaqueWrong = 0, outsideWrong = 0, covered = 0;
+    for (int y = 0; y < int(scene::height); ++y)
+        for (int x = 0; x < int(scene::width); ++x)
+        {
+            const size_t at = (size_t(y) * scene::width + x) * 4;
+            for (const auto& r : scene::opaqueRects)
+                if (x >= r[0] && x < r[2] && y >= r[1] && y < r[3])
+                    ++covered, opaqueWrong += std::memcmp(&after[at], &oldAfter[at], 4) != 0;
+            bool inside = false;
+            for (const auto& b : boxes)
+                inside = inside || (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]);
+            if (!inside)
+                outsideWrong += std::memcmp(&before[at], &after[at], 4) != 0 ||
+                    std::memcmp(&oldBefore[at], &oldAfter[at], 4) != 0;
+        }
+    check("ui opaque pixels equal the old route " + tag, covered == 7200 && opaqueWrong == 0);
+    check("ui leaves other pixels alone " + tag, outsideWrong == 0);
+}
+
+void newMode(const Module& module, const fs::path& out, const fs::path& old)
+{
+    const vk_game::Api& api = *module.api;
+    const scene::Level level;
+    const auto options = [](int32_t capturePlay, scene::Plant plant = scene::Plant::None) {
+        scene::Options o;
+        o.worldGeneration = 101;
+        o.capturePlay = capturePlay;
+        o.plant = plant;
+        return o;
+    };
+    fs::create_directories(out / "output");
+    check("capture directory", captureRoot(out / "world"));
+    check("output directory", SetEnvironmentVariableW(L"OGSR_VK_OUTPUT", fs::absolute(out / "output").c_str()) != 0);
+    check("createDeferred", api.createDeferred(module.window, log, true));
+    check("uploadLevel, textures, surfaceBegin", uploadLevel(api, level, 101));
+
+    // The same frames as the old route, byte for byte.
+    for (int32_t i = 0; i < static_cast<int32_t>(std::size(cases)); ++i)
+    {
+        const scene::Frame frame(level, options(i, cases[i].plant));
+        check(std::string("packet ") + frame.error, frame.packet != nullptr);
+        if (!frame.packet)
+            return;
+        submit(api, frame.frame, vk_frame::Status::Submitted, "", std::string("submitFrame ") + cases[i].name);
+    }
+    for (size_t i = 0; i < std::size(cases); ++i)
+        compare(std::string("old = new ") + cases[i].name, old / "world" / ("f" + std::to_string(i)),
+            out / "world" / ("f" + std::to_string(i)));
+    const fs::path baseline = out / "world" / "f0";
+
+    // A new scene generation on the same level, with rigid, skinned and hands draws.
+    {
+        scene::Options o = options(8);
+        o.generation = 202;
+        const scene::Frame frame(level, o);
+        submit(api, frame.frame, vk_frame::Status::Submitted, "", "new scene generation");
+        samePlanes("new scene generation", baseline, out / "world" / "f8");
+    }
+
+    // StaticExtra cutout: draw 1 static, 2 static with parallax, 3 tree.
+    const struct { int32_t play; uint32_t draw; bool parallax; float unchanged; const char* name; } cutouts[] = {
+        {9, 1, false, 0.f, "static"}, {10, 3, false, scene::treeBindingRef, "tree"},
+        {11, 2, true, 0.f, "static with parallax"}};
+    for (const auto& c : cutouts)
+    {
+        scene::Frame frame(level, options(c.play));
+        frame.extra[c.draw] = {scene::cutoutRef, 1, 0, 0};
+        submit(api, frame.frame, vk_frame::Status::Submitted, "", std::string("cutout ") + c.name);
+        const auto depth = read(out / "world" / ("f" + std::to_string(c.play)) / "main.depth.raw");
+        const Coverage got = coverage(depth, c.draw, scene::cutoutRef, c.parallax);
+        const Coverage ignored = coverage(depth, c.draw, c.unchanged, false);
+        std::printf("  cutout %s tested=%u wrong=%u ignoredOverrideWrong=%u\n", c.name, got.tested, got.wrong,
+            ignored.wrong);
+        check(std::string("cutout coverage ") + c.name, got.tested > 1000 && got.wrong == 0);
+        check(std::string("ignored override detected ") + c.name, ignored.wrong > 100);
+        if (c.parallax)
+            check("unshifted clip detected", coverage(depth, c.draw, scene::cutoutRef, false).wrong > 100);
+    }
+
+    // Wind without the Wind section is drawn still and logged once.
+    for (const int32_t play : {12, 13})
+    {
+        scene::Frame frame(level, options(play));
+        frame.extra[3].wind = 1;
+        submit(api, frame.frame, vk_frame::Status::Submitted, "", "static wind");
+        samePlanes("static wind drawn still", baseline, out / "world" / ("f" + std::to_string(play)));
+    }
+    size_t logs = 0;
+    for (size_t at = lines.find("static wind ignored draws=1"); at != std::string::npos;
+         at = lines.find("static wind ignored draws=1", at + 1))
+        ++logs;
+    check("static wind logged once", logs == 1);
+
+    // Unused entries in the image, cube and mesh tables.
+    {
+        scene::Frame frame(level, options(14));
+        const scene::UnusedTables tables(frame);
+        submit(api, frame.frame, vk_frame::Status::Submitted, "", "unused table entries");
+        samePlanes("unused table entries", baseline, out / "world" / "f14");
+    }
+
+    // UI over the lit frame.
+    for (const bool planted : {false, true})
+    {
+        scene::Frame frame(level, options(-1));
+        const scene::Ui ui(planted ? 502 : 501, planted);
+        frame.frame.ui = &ui.frame;
+        frame.frame.deviceFrame = ui.frame.deviceFrame;
+        const std::string tag = planted ? "planted" : "baseline";
+        submit(api, frame.frame, vk_frame::Status::Submitted, "", "ui " + tag);
+        checkUi(out / "output" / "flat" / ("d" + std::to_string(ui.frame.deviceFrame)), old / "ui", tag);
+    }
+    check("planted ui difference visible", read(out / "output" / "flat" / "d501" / "after.raw") !=
+        read(out / "output" / "flat" / "d502" / "after.raw"));
+
+    // Every section is rejected by name, and the device stays usable.
+    const char* const sections[] = {"wind", "sun", "local", "wallmarks", "meadow", "equipment", "emissive",
+        "forward", "blended"};
+    for (uint32_t i = 0; i < 9; ++i)
+    {
+        scene::Frame frame(level, options(-1));
+        frame.view.sections = 1u << i;
+        submit(api, frame.frame, vk_frame::Status::Rejected, std::string("section_") + sections[i] + "_not_drawn",
+            std::string("reject section ") + sections[i], 1u << i);
+    }
+    {
+        const scene::Frame frame(level, options(-1));
+        submit(api, frame.frame, vk_frame::Status::Submitted, "", "submit after rejections");
+    }
+
+    // Unload and a second level.
+    check("unload", api.unloadWorld(101));
+    check("second capture directory", captureRoot(out / "world2"));
+    check("second level", uploadLevel(api, level, 102));
+    {
+        scene::Options o = options(0);
+        o.worldGeneration = 102;
+        o.generation = 103;
+        const scene::Frame frame(level, o);
+        submit(api, frame.frame, vk_frame::Status::Submitted, "", "second level frame");
+        samePlanes("second level", baseline, out / "world2" / "f0");
+    }
+    check("second unload", api.unloadWorld(102));
+    check("destroy clean", api.destroy());
+    check("no validation messages", logged("validationErrors=0 validationWarnings=0"));
+    SetEnvironmentVariableW(L"OGSR_VK_WORLD_CAPTURE", nullptr);
+    SetEnvironmentVariableW(L"OGSR_VK_OUTPUT", nullptr);
+
+    // Old frame calls are rejected by name on an uploadLevel level.
+    lines.clear();
+    check("create for old calls", api.createDeferred(module.window, log, true));
+    check("level for old calls", uploadLevel(api, level, 101));
+    check("worldFrame rejected", !api.worldFrame(101, nullptr, nullptr, 0, -1));
+    check("treeFrame rejected", !api.treeFrame(101, nullptr, nullptr, 0, -1, nullptr, 0));
+    check("litFrame rejected", !api.litFrame(101, nullptr, nullptr, 0, -1, nullptr, 0, nullptr));
+    check("rigidFrame rejected", !api.rigidFrame(101, nullptr, nullptr, 0, -1, nullptr, 0, nullptr, nullptr, 0));
+    check("skinFrame rejected",
+        !api.skinFrame(101, nullptr, nullptr, 0, -1, nullptr, 0, nullptr, nullptr, 0, nullptr, 0));
+    check("handsFrame rejected", !api.handsFrame(101, nullptr, nullptr, 0, -1, nullptr, 0, nullptr, nullptr, 0,
+                                     nullptr, 0, nullptr, 0, nullptr));
+    check("deferredFrame rejected", !api.deferredFrame(nullptr, nullptr));
+    check("flatFrame rejected", !api.flatFrame(nullptr, nullptr, nullptr));
+    for (const char* call : {"worldFrame", "treeFrame", "litFrame", "rigidFrame", "skinFrame", "handsFrame",
+             "deferredFrame", "flatFrame"})
+        check(std::string("named ") + call, logged((std::string(call) + "_rejected_on_uploadLevel_level").c_str()));
+    check("unload after old calls", api.unloadWorld(101));
+    check("destroy reports the rejections", !api.destroy());
+    check("no validation messages after old calls", logged("validationErrors=0 validationWarnings=0"));
+    check("nothing left loaded", !logged("unreleased"));
 }
 
 // Planted frames must differ from the baseline in at least one pixel plane.
@@ -232,9 +494,20 @@ int main(int argc, char** argv)
         check("planted difference visible: ui",
             read(out / "ui" / "baseline.after.raw") != read(out / "ui" / "planted.after.raw"));
     }
+    else if (mode == "new" && argc == 5 && !fs::exists(argv[3]) && fs::is_directory(argv[4]))
+    {
+        Module module;
+        if (!module.open(argv[2]))
+        {
+            std::printf("FAIL module, ABI or window\n");
+            return 2;
+        }
+        newMode(module, argv[3], argv[4]);
+    }
     else
     {
-        std::printf("usage: n7_module_frames old <dll> <new outdir> | compare <dirA> <dirB>\n");
+        std::printf("usage: n7_module_frames old <dll> <new outdir> | compare <dirA> <dirB> | "
+                    "new <dll> <new outdir> <olddir>\n");
         return 2;
     }
     std::printf("RESULT %s failures=%d\n", failures ? "fail" : "pass", failures);
