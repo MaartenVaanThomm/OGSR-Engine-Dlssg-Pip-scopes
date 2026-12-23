@@ -119,6 +119,8 @@ struct Renderer
     // level's ignored static wind was already logged.
     std::vector<level_surface::Binding> surfaceBindings;
     bool windLogged = false;
+    // frame_world_generation repeats every frame while uploads are declined.
+    bool worldGenerationLogged = false;
     std::filesystem::path outputRoot; // OGSR_VK_OUTPUT of a deferred device
 
     bool validWorld(uint32_t generation) const
@@ -145,6 +147,7 @@ struct Renderer
         deferredArmedGeneration = 0;
         surfaceBindings.clear();
         windLogged = false;
+        worldGenerationLogged = false;
     }
 
     bool textureBegin(uint32_t generation, uint32_t count, uint32_t anisotropy, float mipBias)
@@ -852,7 +855,14 @@ struct Renderer
         const vk_frame::Resident resident{level->generation(), textureCount,
             static_cast<uint32_t>(client.right), static_cast<uint32_t>(client.bottom), &level->resident()};
         if (!vk_frame::validate(input, resident, result))
+        {
+            if (std::strcmp(result.token, "frame_world_generation"))
+                return logged();
+            if (worldGenerationLogged)
+                return false;
+            worldGenerationLogged = true;
             return logged();
+        }
         level_ui::Frame uiFrame;
         std::filesystem::path uiCapture;
         if (input.ui)
