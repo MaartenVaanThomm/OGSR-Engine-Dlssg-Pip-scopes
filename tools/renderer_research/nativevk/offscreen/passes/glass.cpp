@@ -118,7 +118,7 @@ struct Resources
 
 Images draw(const offscreen::Device& device, const Resources& resources, fx::Fault fault)
 {
-    fx::Scene scene;
+    fx::Scene scene(fault == fx::Fault::WorldFog);
     if (fault == fx::Fault::SortedReversed)
         std::reverse(scene.sorted.begin(), scene.sorted.end());
     if (fault == fx::Fault::NoFog)
@@ -194,7 +194,8 @@ offscreen::Outcome run(const offscreen::Device& device)
         const char* name;
         fx::Fault fault;
     } cases[]{{"scored", fx::Fault::None}, {"cull_none", fx::Fault::CullNone},
-        {"sorted_reversed", fx::Fault::SortedReversed}, {"no_fog", fx::Fault::NoFog}};
+        {"sorted_reversed", fx::Fault::SortedReversed}, {"no_fog", fx::Fault::NoFog},
+        {"world_fog", fx::Fault::WorldFog}};
     const std::vector<fx::Pixel> want = fx::expected();
     for (const auto& c : cases)
     {

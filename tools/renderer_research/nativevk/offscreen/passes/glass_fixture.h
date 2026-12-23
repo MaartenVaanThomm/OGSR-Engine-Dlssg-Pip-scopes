@@ -14,7 +14,9 @@
 //   4 collimator  models_collimsight.ps: as 1 with m_affects = 0.
 //   5 lightmap    lmape.vs/.ps.
 //   6 glass       model_distort4glass.vs, particle_distort.ps, into the mask:
-//                 a = base.a * 0.9 * fade * 0.33 * 3 * fog^2.
+//                 a = base.a * 0.9 * fade * 0.33 * 3 * fog^2. fog is taken from the
+//                 position before the world transform (calc_fogging(v.P);
+//                 level_transparent_shader.h:231).
 //   blend         families 1, 4 SRCALPHA/ONE (models_collimsight.s,
 //                 models_lightplanes.s); 2, 5, 6 SRCALPHA/INVSRCALPHA
 //                 (models_transparent.s, "Blender_Lm(EbB).cpp":73); 3 the same
@@ -56,6 +58,7 @@ constexpr float kAmbient[3]{.1f, .15f, .2f}, kHemi[3]{.3f, .2f, .1f}, kSunColour
 constexpr float kHemiWeight = .5f, kSunWeight = .8f;
 constexpr float kBoneShift[3]{.25f, -.5f, 0.f}; // bone 1 translates by this
 constexpr float kWorldShift[3]{.5f, .25f, 0.f}; // tile 12's world translation
+constexpr float kPushZ = 2.f; // tile 15's world translation along z: model z 3, fog .95
 
 constexpr float wallDepth(float z) { return (z * kQ - kNear * kQ) / z; }
 
@@ -79,6 +82,7 @@ struct Tile
     Normal normal = Normal::Camera;
     bool skinned = false, reversed = false, moved = false;
     float wallZ = 10.f;
+    float pushZ = 0.f;
 };
 inline constexpr Tile kTileCases[kTiles]{
     {"planes", 1, BaseHalf},
@@ -96,7 +100,7 @@ inline constexpr Tile kTileCases[kTiles]{
     {"world_moved", 3, BaseHalf, Normal::Tilted, false, false, true},
     {"diffuse_back", 3, BaseHalf, Normal::Tilted, false, true},
     {"environment_clear", 2, BaseClear},
-    {"empty", 0, 0}};
+    {"glass_world", 6, GlassMap, Normal::Camera, false, false, false, 10.f, kPushZ}};
 inline constexpr Tile kStackSecond{"stack_top", 3, BaseHalf, Normal::Tilted};
 constexpr uint32_t kStackTile = 10;
 
@@ -154,12 +158,13 @@ struct Scene
     vk_game::FlatScene flat{};
     vk_game::DeferredPacket deferred{};
     vk_frame::Forward forward{};
-    vk_frame::Wallmarks wallmarks{};
     vk_frame::Blended blended{};
     vk_frame::View view{};
     vk_frame::Frame frame{};
 
-    Scene()
+    const bool worldFog; // the planted world-space-fog fault
+
+    explicit Scene(bool worldFog = false) : worldFog(worldFog)
     {
         geometry.reserve(kTiles + 1);
         for (uint32_t t = 0; t < kTiles; ++t)
@@ -189,7 +194,7 @@ struct Scene
         view.scene = &flat;
         view.deferred = &deferred;
         view.forward = &forward;
-        view.wallmarks = &wallmarks;
+        // No wallmarks section: the pass must not need one.
         view.blended = &blended;
         frame.views = &view;
         frame.viewCount = 1;
@@ -239,6 +244,8 @@ private:
             ModelVertex& v = g.vertices[i];
             for (int a = 0; a < 3; ++a)
                 v.position[a] = at[i][a] - (c.skinned ? kBoneShift[a] : 0.f) - (c.moved ? kWorldShift[a] : 0.f);
+            if (!worldFog)
+                v.position[2] -= c.pushZ;
             v.uv[0] = v.uv[1] = .5f;
             v.joints[0] = c.skinned ? 1 : 0;
             v.weights[0] = 1.f;
@@ -256,6 +263,9 @@ private:
         std::copy(std::begin(kIdentity), std::end(kIdentity), d.model.world);
         if (c.moved)
             std::copy(std::begin(kWorldShift), std::end(kWorldShift), d.model.world + 12);
+        // The fault puts the same quad down in world coordinates instead.
+        if (!worldFog)
+            d.model.world[14] += c.pushZ;
         d.model.ordinal = ordinal;
         d.model.type = 5;
         d.model.indexCount = 6;
@@ -281,7 +291,8 @@ enum class Fault
     None,
     CullNone,       // Raster cull none: the back-wound quads appear
     SortedReversed, // Blended::sorted walked backwards
-    NoFog           // fog plane 0,0,0,1
+    NoFog,          // fog plane 0,0,0,1
+    WorldFog        // glass fog from the world position (same quad, identity world)
 };
 
 struct Pixel
@@ -317,7 +328,7 @@ struct Varying
     Vec light{}, hemi{}, sun{}, reflection{};
 };
 
-inline Varying vertex(const Tile& c, const std::array<float, 3>& at, bool noFog)
+inline Varying vertex(const Tile& c, const std::array<float, 3>& at, bool noFog, bool worldFog = false)
 {
     Varying out;
     const Vec position{at[0], at[1], at[2]};
@@ -330,6 +341,9 @@ inline Varying vertex(const Tile& c, const std::array<float, 3>& at, bool noFog)
     const Vec sun{-kSunDirection[0], -kSunDirection[1], -kSunDirection[2]};
     double fog = noFog ? 1.0 : saturate(position[0] * kFogPlane[0] + position[1] * kFogPlane[1] +
                                         position[2] * kFogPlane[2] + kFogPlane[3]);
+    if (c.family == 6 && !worldFog && !noFog) // glass: model space
+        fog = saturate(position[0] * kFogPlane[0] + position[1] * kFogPlane[1] +
+            (position[2] - c.pushZ) * kFogPlane[2] + kFogPlane[3]);
     out.fog = fog;
     out.fade = std::abs(dot(normalize(position), normal));
     const Vec view = normalize(position); // eye at the origin
@@ -434,7 +448,7 @@ inline std::vector<Pixel> expected(Fault fault = Fault::None)
                 const auto at = corners(tile, false);
                 std::array<detail::Varying, 4> v;
                 for (int i = 0; i < 4; ++i)
-                    v[i] = detail::vertex(c, at[i], fault == Fault::NoFog);
+                    v[i] = detail::vertex(c, at[i], fault == Fault::NoFog, fault == Fault::WorldFog);
                 detail::shade(c, detail::interpolate(v, s, t), out, mask);
             }
             if (out.maskDrawn)

@@ -56,7 +56,7 @@ TEST(VkGlass, ReflectionsStayClearOfCubeFaceEdges)
 TEST(VkGlass, NoPlantedFaultSitsOnTheTolerance)
 {
     const auto want = gx::expected();
-    for (const gx::Fault fault : {gx::Fault::CullNone, gx::Fault::SortedReversed, gx::Fault::NoFog})
+    for (const gx::Fault fault : {gx::Fault::CullNone, gx::Fault::SortedReversed, gx::Fault::NoFog, gx::Fault::WorldFog})
     {
         const auto bad = gx::expected(fault);
         float scene[gx::kTiles]{};
@@ -87,7 +87,8 @@ TEST(VkGlass, EveryPlantedFaultIsDetectable)
     const uint32_t fog = gx::differingTiles(want, gx::expected(gx::Fault::NoFog));
     CHECK(fog & (1u << 7));
     CHECK(!(fog & 1u));
-    CHECK_EQ(fog, 0x15acu);
+    CHECK_EQ(fog, 0x95acu);
+    CHECK_EQ(gx::differingTiles(want, gx::expected(gx::Fault::WorldFog)), 1u << 15);
 }
 
 TEST(VkDistortion, ExpectedValuesMatchHandArithmetic)

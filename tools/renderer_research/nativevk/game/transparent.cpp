@@ -6,6 +6,7 @@
 #include "buffers.h"
 #include "gpu_pass.h"
 #include "n7_spv.h"
+#include "transparent_constants.h"
 
 #include <array>
 #include <cstring>
@@ -13,8 +14,6 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-
-#include "level_transparent_shader.h"
 
 namespace gamevk
 {
@@ -180,10 +179,13 @@ void Transparent::prepare(const vk_frame::Frame& frame, uint32_t view, const Lev
     State& s = *state_;
     check(view < frame.viewCount, "view out of range");
     const vk_frame::View& v = frame.views[view];
-    check(v.scene && v.scene->vp && v.scene->atmosphere && v.deferred && v.forward && v.wallmarks && v.blended,
-        "view lacks a stream");
+    s.blended = nullptr; // a rejected frame cannot be recorded
+    s.draws.clear();
+    check(v.blended, "view lacks the blended section");
     const vk_frame::Blended& blended = *v.blended;
-    s.blended = &blended;
+    if (blended.transparentCount)
+        if (const char* section = gamevk::transparent::missingSection(v))
+            throw std::runtime_error(std::string("transparent: draws need the view's ") + section + " section");
     s.draws.assign(blended.transparentCount, {});
 
     // Validate, and size the two host-visible buffers.
@@ -243,7 +245,10 @@ void Transparent::prepare(const vk_frame::Frame& frame, uint32_t view, const Lev
         uniformBytes += kConstantsStride + (out.bones ? kPaletteBytes : 0);
     }
     if (s.draws.empty())
+    {
+        s.blended = &blended;
         return;
+    }
     if (geometryBytes)
         s.geometry.ensure(s.memory, geometryBytes,
             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
@@ -266,25 +271,8 @@ void Transparent::prepare(const vk_frame::Frame& frame, uint32_t view, const Lev
         const vk_frame::TransparentDraw& d = blended.transparent[i];
         State::Draw& out = s.draws[i];
 
-        level_transparent_shader::Constants c{};
-        std::memcpy(c.forward.viewProjection, v.scene->vp, sizeof(c.forward.viewProjection));
-        std::memcpy(c.forward.ambient, v.forward->ambient, 12);
-        std::memcpy(c.forward.hemi, v.forward->hemi, 12);
-        std::memcpy(c.forward.sunDirection, v.forward->sunDirection, 12);
-        std::memcpy(c.forward.sunColor, v.deferred->directSun, 16);
-        std::memcpy(c.forward.fogPlane, blended.fogPlane, 16);
-        std::memcpy(c.forward.fogColor, v.scene->atmosphere->fog, 12);
-        c.forward.flags[0] = v.forward->heightFog ? 1.f : 0.f;
-        if (d.family == kLightmap)
-            c.world[0] = c.world[5] = c.world[10] = c.world[15] = 1.f;
-        else
-            std::memcpy(c.world, d.model.world, sizeof(c.world));
-        std::memcpy(c.view, v.deferred->view, sizeof(c.view));
-        std::memcpy(c.eyeTime, v.wallmarks->eye, 12);
-        c.eyeTime[3] = v.deferred->weatherTime;
-        c.material[0] = d.hemi;
-        c.material[1] = d.sun;
-        c.material[2] = static_cast<float>(blended.affects);
+        const level_transparent_shader::Constants c =
+            gamevk::transparent::constants(v, d, d.family == kLightmap);
         uint8_t* uniform = s.uniforms.mapped + constantsAt[i];
         std::memcpy(uniform, &c, sizeof(c));
 
@@ -367,6 +355,7 @@ void Transparent::prepare(const vk_frame::Frame& frame, uint32_t view, const Lev
     if (geometryBytes)
         s.geometry.flush();
     s.uniforms.flush();
+    s.blended = &blended;
 }
 
 void Transparent::draw(VkCommandBuffer command, const vk_frame::PassItem& item) const
