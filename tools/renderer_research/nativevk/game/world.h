@@ -23,6 +23,7 @@
 
 namespace level_surface { struct Binding; }
 namespace level_ui { struct Frame; struct Result; }
+namespace vk_frame { struct StaticExtra; }
 
 namespace gamevk
 {
@@ -118,8 +119,9 @@ public:
         const vk_game::DeferredPacket& packet) const;
     // N7 M1 deferred main-view recording into the presenter's frame slot.
     // The scene and packet are borrowed for this call only.
+    // extra is null or one vk_frame::StaticExtra per scene draw.
     void recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
-        const vk_game::DeferredPacket& packet);
+        const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra = nullptr);
     bool submitted(const vkwsi::Frame& frame);
 private:
     void recordFrame(const vkwsi::Frame& frame, const float* vp,

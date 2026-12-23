@@ -21,6 +21,7 @@
 #include "flat.h"
 #include "ui.h"
 #include "level_gpu.h"
+#include "submit_check.h"
 #include "world.h"
 #include "textures.h"
 #include "mip_probe.h"
@@ -111,6 +112,11 @@ struct Renderer
     // handsFrame boot on the first world submission of each generation.
     bool deferredEnabled = false;
     uint32_t deferredArmedGeneration = 0;
+    HWND window = nullptr;
+    // ABI 13: surface bindings for the StaticExtra checks, and whether this
+    // level's ignored static wind was already logged.
+    std::vector<level_surface::Binding> surfaceBindings;
+    bool windLogged = false;
 
     bool validWorld(uint32_t generation) const
     {
@@ -134,6 +140,8 @@ struct Renderer
         surfaceMode = false;
         worldFrameStarted = false;
         deferredArmedGeneration = 0;
+        surfaceBindings.clear();
+        windLogged = false;
     }
 
     bool textureBegin(uint32_t generation, uint32_t count, uint32_t anisotropy, float mipBias)
@@ -275,6 +283,7 @@ struct Renderer
             world->enableDeferred();
             deferredArmedGeneration = generation;
         }
+        surfaceBindings.assign(bindings, bindings + count);
         surfaceMode = true;
         if (log)
             log("R5VK surface begin generation=%u bindings=%u vbs=%u", generation, count, vbCount);
@@ -746,10 +755,138 @@ struct Renderer
         return true;
     }
 
+    // ABI 13 submitFrame on an uploadLevel level. A rejected frame records
+    // nothing and leaves the device usable; a failure after acquisition does
+    // not.
+    bool submit(const vk_frame::Frame& input, vk_frame::Result& result)
+    {
+        const auto report = [&](vk_frame::Status status, const char* token) {
+            result = {sizeof(vk_frame::Result), static_cast<uint32_t>(status), vk_frame::unused, vk_frame::unused,
+                vk_frame::unused, 0, {}};
+            std::strncpy(result.token, token, sizeof(result.token) - 1);
+        };
+        const auto logged = [&] {
+            if (log) log("! R5VK submitFrame: %s", result.token);
+            return false;
+        };
+        const auto reject = [&](const char* token) {
+            report(vk_frame::Status::Rejected, token);
+            return logged();
+        };
+        const auto broken = [&](const char* token) {
+            report(vk_frame::Status::Failed, token);
+            failed = true;
+            return logged();
+        };
+        if (failed)
+        {
+            report(vk_frame::Status::Failed, "device_failed");
+            return logged();
+        }
+        if (open || textureOpen)
+            return reject("frame_state");
+        if (!level)
+            return reject("level_not_uploaded");
+        if (!deferredEnabled)
+            return reject("requires_createDeferred");
+        if (!surfaceMode || !textureSealed || deferredArmedGeneration != level->generation())
+            return reject("surface_not_armed");
+
+        uint32_t viewIndex = 0, section = 0;
+        if (const char* token = gamevk::submit::undrawn(input, viewIndex, section))
+        {
+            reject(token);
+            result.view = viewIndex;
+            result.section = section;
+            return false;
+        }
+        RECT client{};
+        if (!GetClientRect(window, &client))
+            return broken("window_lost");
+        const vk_frame::Resident resident{level->generation(), textureCount,
+            static_cast<uint32_t>(client.right), static_cast<uint32_t>(client.bottom), &level->resident()};
+        if (!vk_frame::validate(input, resident, result))
+            return logged();
+        if (input.ui)
+            return reject("ui_not_drawn");
+
+        const vk_frame::View& view = input.views[0];
+        if (!view.scene || !view.deferred)
+            return reject("view_without_scene");
+        if (view.staticExtraCount && view.staticExtraCount != view.scene->count)
+            return reject("static_extra_count");
+        const vk_frame::StaticExtra* extra = view.staticExtraCount ? view.staticExtra : nullptr;
+        uint32_t ordinal = vk_frame::unused;
+        if (extra)
+            if (const char* token = gamevk::submit::staticExtra(view, surfaceBindings.data(),
+                    static_cast<uint32_t>(surfaceBindings.size()), ordinal))
+            {
+                reject(token);
+                result.ordinal = ordinal;
+                return false;
+            }
+        if (!view.scene->atmosphere || !level_atmosphere::validate(*view.scene->atmosphere))
+            return reject("atmosphere");
+
+        gamevk::submit::Compact compact;
+        const vk_game::FlatScene scene = gamevk::submit::completeScene(*view.scene);
+        try
+        {
+            compact.build(*view.deferred);
+            world->validateDeferred(scene, compact.packet);
+        }
+        catch (const std::exception& error)
+        {
+            if (log) log("! R5VK submitFrame validation: %s", error.what());
+            return reject("module_validate");
+        }
+
+        worldFrameStarted = true;
+        vkwsi::Frame target{};
+        const auto acquired = presenter.beginFrame(target);
+        if (acquired.fatal())
+            return broken("acquire");
+        if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
+        {
+            report(vk_frame::Status::Skipped, "not_acquired");
+            return true;
+        }
+        open = true;
+        try
+        {
+            world->recordDeferred(target, scene, compact.packet, extra);
+            const auto presented = presenter.endFrame(target);
+            open = false;
+            if (presented.status != vkwsi::Status::Ok && presented.status != vkwsi::Status::Suboptimal)
+                return broken("present");
+            world->submitted(target);
+        }
+        catch (const std::exception& error)
+        {
+            if (log) log("! R5VK submitFrame: %s", error.what());
+            return broken("record");
+        }
+
+        if (!windLogged && extra)
+        {
+            uint32_t windy = 0;
+            for (uint32_t i = 0; i < view.staticExtraCount; ++i)
+                windy += extra[i].wind != 0;
+            if (windy && log)
+                log("R5VK wind section inactive, static wind ignored draws=%u", windy);
+            windLogged = windy != 0;
+        }
+        report(vk_frame::Status::Submitted, "");
+        if (log)
+            log("R5VK world presented generation=%u serial=%llu", scene.generation, target.serial);
+        return true;
+    }
+
     bool create(HWND window, bool validation, bool withFlat = false, bool deferred = false)
     {
         if (!IsWindow(window))
             return fail("invalid engine HWND");
+        this->window = window;
 
         vkwsi::Context::Options options;
         options.validation = validation;
@@ -1142,13 +1279,19 @@ bool __cdecl submitFrame(const vk_frame::Frame* frame, vk_frame::Result* result)
         report(vk_frame::Status::Rejected, !frame ? "frame_null" : "renderer_missing");
         return false;
     }
-    const Renderer& state = *renderer;
-    const vk_frame::Resident resident{
-        state.level ? state.level->generation() : state.world ? state.world->generation() : 0u, state.textureCount,
-        state.reportedExtent.width, state.reportedExtent.height, state.level ? &state.level->resident() : nullptr};
-    if (vk_frame::validate(*frame, resident, *result))
-        report(vk_frame::Status::Failed, "frame_route_not_implemented");
-    if (state.log) state.log("! R5VK submitFrame: %s", result->token);
+    try
+    {
+        return renderer->submit(*frame, *result);
+    }
+    catch (const std::exception& error)
+    {
+        renderer->fail(error.what());
+    }
+    catch (...)
+    {
+        renderer->fail("unexpected module exception");
+    }
+    report(vk_frame::Status::Failed, "exception");
     return false;
 }
 
