@@ -1792,4 +1792,33 @@ inline bool PipBoundMayBeVisible(const PipOmniFaceBound& b, const PipFrustumPlan
     }
     return true;
 }
+
+// Q = T * M * T^-1 in world space, from pre-pose transform T and local pose matrix M.
+// Generic on a matrix type providing identity(), invert() and mul(A, B).
+template <class Mat>
+Mat ConjugateByTransform(const Mat& T, const Mat& M)
+{
+    Mat t_inv, tmp, q;
+    t_inv.invert(T);
+    tmp.mul(M, t_inv);
+    q.mul(T, tmp);
+    return q;
+}
+
+// Removes an outer pose tag Q and then an outer sway tag W: clean = W^-1 * Q^-1 * item,
+// using identity for whichever tag is absent. Travels with the transform's tags, never live state.
+template <class Mat>
+Mat UnapplyWorldTags(const Mat& itemTransform, const Mat& swayWorld, bool hasSway, const Mat& poseWorld, bool hasPose)
+{
+    Mat identity;
+    identity.identity();
+    const Mat& S = hasSway ? swayWorld : identity;
+    const Mat& Q = hasPose ? poseWorld : identity;
+    Mat s_inv, q_inv, unposed, clean;
+    s_inv.invert(S);
+    q_inv.invert(Q);
+    unposed.mul(q_inv, itemTransform);
+    clean.mul(s_inv, unposed);
+    return clean;
+}
 } // namespace pipdlssg

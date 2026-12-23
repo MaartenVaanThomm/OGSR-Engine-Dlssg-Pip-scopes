@@ -415,7 +415,9 @@ void attachable_hud_item::setup_firedeps(firedeps& fd)
     fd.vShotPoint = fd.vLastShootPoint;
     fd.vShotFD = fd.vLastFD;
     fd.bShotClean = false;
-    if (m_item_swayed && m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
+    // B4: un-apply the tagged inspect pose Q the same way as sway so ballistic shots ignore the pose
+    // while muzzle flash, sound and visible m_item_transform stay posed. Identity tag when absent.
+    if ((m_item_swayed || m_item_pose_valid) && m_measures.m_prop_flags.test(hud_item_measures::e_fire_point))
     {
         // Derivation: UpdateWeapon sways trans as T_s = T_c * M, with T_c the post-vanilla
         // pre-collision root. Nearwall C, attach offset A, script/movement blends B and the
@@ -425,10 +427,7 @@ void attachable_hud_item::setup_firedeps(firedeps& fd)
         // p to m_transform (.c.mad after the build); it rides through as (R_w - I) * p with p at
         // mm scale, i.e. sub-mm -- accepted, and exactly 0 at full PiP zoom where the sway is 0 (B2).
         {
-            Fmatrix sway_inv;
-            sway_inv.invert(m_item_sway_world);
-            Fmatrix clean_item;
-            clean_item.mul(sway_inv, m_item_transform);
+            const Fmatrix clean_item = pipdlssg::UnapplyWorldTags(m_item_transform, m_item_sway_world, m_item_swayed, m_item_pose_world, m_item_pose_valid);
 
             Fmatrix& fire_mat = m_model->LL_GetTransform(m_measures.m_fire_bone);
             if (m_measures.useCopFirePoint)
@@ -863,6 +862,8 @@ player_hud::player_hud()
     m_transform_2.identity();
     m_transform_sway[0].identity();
     m_transform_sway[1].identity();
+    m_transform_pose[0].identity();
+    m_transform_pose[1].identity();
 
     script_anim_part = u8(-1);
     script_anim_offset_factor = 0.f;
@@ -1179,6 +1180,8 @@ void player_hud::update(const Fmatrix& cam_trans)
     {
         m_transform_swayed[0] = false;
         m_transform_swayed[1] = false;
+        m_transform_pose_valid[0] = false;
+        m_transform_pose_valid[1] = false;
     }
 
     // B1: with a single attached item the other primary matrix is built from the same trans,
@@ -1188,11 +1191,15 @@ void player_hud::update(const Fmatrix& cam_trans)
     {
         m_transform_sway[0].set(m_transform_sway[1]);
         m_transform_swayed[0] = m_transform_swayed[1];
+        m_transform_pose[0].set(m_transform_pose[1]);
+        m_transform_pose_valid[0] = m_transform_pose_valid[1];
     }
     else if (m_attached_items[0] && !m_attached_items[1])
     {
         m_transform_sway[1].set(m_transform_sway[0]);
         m_transform_swayed[1] = m_transform_swayed[0];
+        m_transform_pose[1].set(m_transform_pose[0]);
+        m_transform_pose_valid[1] = m_transform_pose_valid[0];
     }
 
     {
@@ -1209,6 +1216,8 @@ void player_hud::update(const Fmatrix& cam_trans)
             // B1: the sway is discarded with trans, so the tags no longer describe m_transform/_2
             m_transform_swayed[0] = false;
             m_transform_swayed[1] = false;
+            m_transform_pose_valid[0] = false;
+            m_transform_pose_valid[1] = false;
         }
         else if (script_anim_offset_factor != 0.f)
         {
@@ -1225,6 +1234,7 @@ void player_hud::update(const Fmatrix& cam_trans)
                 // B1: blended with the raw trans_b, so this is no longer exactly the tagged sway;
                 // the shot uses the visible pair while blending.
                 m_transform_swayed[0] = false;
+                m_transform_pose_valid[0] = false;
             }
             else
             {
@@ -1233,6 +1243,7 @@ void player_hud::update(const Fmatrix& cam_trans)
                 // B1: blended with the raw trans_b, so this is no longer exactly the tagged sway;
                 // the shot uses the visible pair while blending.
                 m_transform_swayed[1] = false;
+                m_transform_pose_valid[1] = false;
             }
         }
     }
@@ -1287,6 +1298,8 @@ void player_hud::update(const Fmatrix& cam_trans)
         M_pose.transform_dir(rP, pivot);
         M_pose.c.set(pivot).add(pos_off).sub(rP);
 
+        m_transform_pose[0] = pipdlssg::ConjugateByTransform(trans, M_pose);
+        m_transform_pose_valid[0] = true;
         trans.mulB_43(M_pose);
 
         if (g_attach_pose_onehand && !m_attached_items[1])
@@ -1297,12 +1310,21 @@ void player_hud::update(const Fmatrix& cam_trans)
             ltmp.rotateX(deg2rad(32.f * pose.release));
             M_lhand.mulA_43(ltmp);
             M_lhand.c.set(-0.18f * pose.release, -0.44f * pose.release + g_attach_pose_y * pose.handHeight, -0.14f * pose.release);
+            m_transform_pose[1] = pipdlssg::ConjugateByTransform(trans_2, M_lhand);
+            m_transform_pose_valid[1] = true;
             trans_2.mulB_43(M_lhand);
         }
         else
         {
+            m_transform_pose[1] = pipdlssg::ConjugateByTransform(trans_2, M_pose);
+            m_transform_pose_valid[1] = true;
             trans_2.mulB_43(M_pose);
         }
+    }
+    else
+    {
+        m_transform_pose_valid[0] = false;
+        m_transform_pose_valid[1] = false;
     }
 
     m_transform.mul(trans, m_attach_offset);

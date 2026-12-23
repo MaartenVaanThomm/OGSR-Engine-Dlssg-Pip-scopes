@@ -311,11 +311,14 @@ public:
     // always describe the same transform (unlike the live module state across the double pass).
     Fmatrix m_item_sway_world;
     bool m_item_swayed{};
+    // B4: world-space inspect pose Q = T * M_pose * T^-1 contained in m_item_transform, tagged like sway.
+    Fmatrix m_item_pose_world;
+    bool m_item_pose_valid{};
 
     // props
     u32 m_upd_firedeps_frame;
 
-    attachable_hud_item(player_hud* pparent) : m_parent(pparent), m_upd_firedeps_frame(u32(-1)) { m_item_sway_world.identity(); }
+    attachable_hud_item(player_hud* pparent) : m_parent(pparent), m_upd_firedeps_frame(u32(-1)) { m_item_sway_world.identity(); m_item_pose_world.identity(); }
     ~attachable_hud_item();
 
     void load(const shared_str& sect_name);
@@ -402,6 +405,13 @@ public:
             }
             else
                 att->m_item_swayed = false;
+            if (m_transform_pose_valid[tag_slot])
+            {
+                att->m_item_pose_world.set(m_transform_pose[tag_slot]);
+                att->m_item_pose_valid = true;
+            }
+            else
+                att->m_item_pose_valid = false;
         }
     }
     void tune(const Ivector& values);
@@ -486,6 +496,9 @@ private:
     // cleared in the inner pass (raw transforms) and when script_anim overrides replace trans.
     Fmatrix m_transform_sway[2];
     bool m_transform_swayed[2]{};
+    // B4: world-space pose Q = T * M * T^-1 per slot transform, tagged/cleared/mirrored alongside sway.
+    Fmatrix m_transform_pose[2];
+    bool m_transform_pose_valid[2]{};
     IKinematicsAnimated *m_model{}, *m_model_2{};
     xr_vector<u16> m_ancors;
     attachable_hud_item* m_attached_items[2]{};
