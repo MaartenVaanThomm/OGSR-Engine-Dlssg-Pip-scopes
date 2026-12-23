@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+#include "gpu_pass.h"
+
 namespace offscreen
 {
 struct Device
@@ -30,6 +32,11 @@ struct Device
     // Throws on any Vulkan failure.
     void submit(const std::function<void(VkCommandBuffer)>& record) const;
 };
+
+// The target's texels, rows top down and tightly packed. Depth formats give the
+// depth aspect: 4 bytes a texel, D24 in the low 24 bits. layout is the target's
+// current layout and is restored.
+std::vector<uint8_t> readback(const Device& device, const gamevk::Target& target, VkImageLayout layout);
 
 // FNV-1a 64, chained through seed.
 uint64_t hash(const void* data, size_t bytes, uint64_t seed = 14695981039346656037ULL);

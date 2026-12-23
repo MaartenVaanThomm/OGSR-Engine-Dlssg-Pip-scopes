@@ -27,6 +27,48 @@ uint64_t hash(const void* data, size_t bytes, uint64_t seed)
     return seed;
 }
 
+std::vector<uint8_t> readback(const Device& device, const gamevk::Target& target, VkImageLayout layout)
+{
+    uint32_t texel = 0;
+    switch (target.format())
+    {
+    case VK_FORMAT_R8_UNORM: texel = 1; break;
+    case VK_FORMAT_R8G8B8A8_UNORM:
+    case VK_FORMAT_B8G8R8A8_UNORM:
+    case VK_FORMAT_R16G16_SFLOAT:
+    case VK_FORMAT_R32_UINT:
+    case VK_FORMAT_R32_SFLOAT:
+    case VK_FORMAT_D32_SFLOAT:
+    case VK_FORMAT_D24_UNORM_S8_UINT: texel = 4; break;
+    case VK_FORMAT_R16G16B16A16_SFLOAT: texel = 8; break;
+    default: throw std::runtime_error("readback: unsupported format");
+    }
+    const VkExtent2D extent = target.extent();
+    const size_t bytes = size_t(extent.width) * extent.height * texel;
+    gamevk::MappedBuffer buffer(device.device);
+    buffer.ensure(device.memory, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+    device.submit([&](VkCommandBuffer command) {
+        target.transition(command, layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        VkBufferImageCopy copy{};
+        copy.imageSubresource = {static_cast<VkImageAspectFlags>(
+            target.depth() ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT), 0, 0, 1};
+        copy.imageExtent = {extent.width, extent.height, 1};
+        vkCmdCopyImageToBuffer(command, target.image(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer.buffer, 1, &copy);
+        VkMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        barrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+        barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        barrier.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;
+        barrier.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+        VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.memoryBarrierCount = 1;
+        dependency.pMemoryBarriers = &barrier;
+        vkCmdPipelineBarrier2(command, &dependency);
+        target.transition(command, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, layout);
+    });
+    buffer.invalidate();
+    return {buffer.mapped, buffer.mapped + bytes};
+}
+
 void write(const Device& device, const std::string& name, const void* data, size_t bytes)
 {
     if (device.out.empty())

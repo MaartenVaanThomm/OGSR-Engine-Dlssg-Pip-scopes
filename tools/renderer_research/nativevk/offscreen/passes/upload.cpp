@@ -67,6 +67,17 @@ offscreen::Outcome run(const offscreen::Device& device)
             });
             readback.invalidate();
             const vk_level::Range ranges[3]{set.vertices[0], set.vertices[1], set.indices[0]};
+            // Planted fault: one changed byte in the middle range of each set
+            // must be seen by the same comparison.
+            {
+                const uint8_t* uploaded = readback.mapped + ranges[1].offset;
+                std::vector<uint8_t> faulty = bytes[s][1];
+                faulty[faulty.size() / 2] ^= 1;
+                const bool detected = std::memcmp(uploaded, faulty.data(), faulty.size()) != 0;
+                if (alternate)
+                    std::printf("upload: set %u planted byte %s\n", s, detected ? "detected" : "MISSED");
+                outcome.passed &= detected;
+            }
             for (uint32_t r = 0; r < 3; ++r)
             {
                 const bool equal =
