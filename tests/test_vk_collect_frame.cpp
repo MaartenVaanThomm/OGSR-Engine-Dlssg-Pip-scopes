@@ -1,0 +1,101 @@
+// -vk_collect engine helpers: static extras, caster words and the removed-caster control.
+// Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
+#include "mini_test.h"
+#include "../ogsr_engine/Include/vk_collect_frame.h"
+
+#include <cstring>
+#include <memory>
+
+TEST(VkCollect, DropCasterClosesTheOrdinalGapAndRemovesOneRecord)
+{
+    level_shadow::Cascade cascade;
+    level_shadow::Static first{}, second{};
+    first.ordinal = 0, first.visual = 7;
+    second.ordinal = 2, second.visual = 9;
+    cascade.statics = {first, second};
+    level_shadow::Tree tree{};
+    tree.draw.ordinal = 1;
+    cascade.trees = {tree};
+    level_shadow_model::Draw model{};
+    model.ordinal = 3;
+    cascade.models = {model};
+
+    level_shadow::Static dropped{};
+    CHECK(vk_collect::dropCaster(cascade, dropped));
+    CHECK_EQ(dropped.visual, 7u);
+    CHECK_EQ(cascade.statics.size(), size_t{1});
+    CHECK_EQ(cascade.statics[0].ordinal, 1u);
+    CHECK_EQ(cascade.trees[0].draw.ordinal, 0u);
+    CHECK_EQ(cascade.models[0].ordinal, 2u);
+    level_shadow::Cascade empty;
+    CHECK(!vk_collect::dropCaster(empty, dropped));
+}
+
+TEST(VkCollect, CasterWordsUseTheReceiptLayout)
+{
+    const vk_frame::LevelDraw level{1, 2, 3, 1, 4, 5, 32, 6, 7, 8, 9, -1, 24, 10, 0.5f, 2};
+    float instance[16]{};
+    instance[0] = 1.f;
+    const vk_frame::TreeDraw tree{level, instance, 1, 3};
+    float palette[12]{};
+    const vk_frame::Mesh mesh{0x1122334455667788ull, nullptr, nullptr, 1, 44, 0, 0, 2, 0};
+    vk_frame::ModelDraw model{};
+    model.model = 0xAABBCCDD00000001ull;
+    model.mesh = 0;
+    model.image = vk_frame::unused;
+    model.boneCount = 1;
+    model.palette = palette;
+    vk_frame::Frame frame{};
+    frame.meshes = &mesh;
+    frame.meshCount = 1;
+    vk_frame::CasterGraph graph{};
+    graph.statics = &level, graph.staticCount = 1;
+    graph.trees = &tree, graph.treeCount = 1;
+    graph.models = &model, graph.modelCount = 1;
+
+    const vk_collect::CasterWords words = vk_collect::casterWords(frame, graph);
+    CHECK_EQ(words.statics.size(), size_t{16});
+    CHECK_EQ(words.statics[10], 0xffffffffu); // lod
+    CHECK_EQ(words.statics[11], 1u);          // alternate set
+    CHECK_EQ(words.statics[12], 2u);          // mode
+    CHECK_EQ(words.trees.size(), size_t{16 + 2 + 16});
+    CHECK_EQ(words.trees[16], 3u);
+    CHECK_EQ(words.trees[17], 1u);
+    CHECK_EQ(words.models.size(), size_t{65 + 12});
+    CHECK_EQ(words.models[16], 1u); // bone count, at compare.py's index
+    CHECK_EQ(words.models[10], 2u); // influences
+    CHECK_EQ(words.models[11], 0x55667788u);
+    CHECK_EQ(words.models[13], 0u); // no alpha image
+}
+
+TEST(VkCollect, StaticExtraMapsWindAndAlphaTest)
+{
+    CHECK_EQ(vk_collect::windKind(level_pip_wind::Variant::Trunk), 1u);
+    CHECK_EQ(vk_collect::windKind(level_pip_wind::Variant::Still), 2u);
+    CHECK_EQ(vk_collect::windKind(level_pip_wind::Variant::Branch), 3u);
+    CHECK_EQ(vk_collect::windKind(level_pip_wind::Variant::Unknown), 0u);
+
+    level_view::View view{};
+    view.draws.resize(2);
+    view.draws[1].ordinal = 1;
+    view.foliage = view.deferred = true;
+    view.mainWind = true;
+    view.mainTreeAlphaRef = 0.25f;
+    level_view::TreeBatch tree{};
+    tree.ordinal = 1;
+    tree.instances.resize(1);
+    tree.wind.variant = level_pip_wind::Variant::Branch;
+    view.trees = {tree};
+    view.staticAref = level_view::StaticAref{0.75f, {"ps", ""}};
+    level_surface::Binding binding{};
+    binding.kind = level_surface::Kind::Cutout;
+    std::vector<vk_frame::StaticExtra> extra;
+    CHECK(vk_collect::staticExtra(view, [&](const level_view::Draw&) { return &binding; }, extra));
+    CHECK_EQ(extra.size(), size_t{2});
+    CHECK_EQ(extra[0].cutout, 1u);
+    CHECK_EQ(extra[0].alphaRef, 0.75f);
+    CHECK_EQ(extra[0].wind, 0u);
+    CHECK_EQ(extra[1].cutout, 1u);
+    CHECK_EQ(extra[1].alphaRef, 0.25f);
+    CHECK_EQ(extra[1].wind, 3u);
+}

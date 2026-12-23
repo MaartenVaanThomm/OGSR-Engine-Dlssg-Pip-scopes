@@ -543,4 +543,9 @@ TEST(VkStartup, CollectNeedsTheLiveWorldRouteAndNoOldRouteSwitch)
     const auto mixed = Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-vk_collect", L"-vk_textures", L"-load", L"save"});
     CHECK(mixed.mode == Mode::invalid);
     CHECK(!mixed.collect);
+    // DX12's chain tokens pass through to the collector and select no old-route feature.
+    const auto chain = Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-vk_collect", L"-level_hands",
+        L"-level_light_inputs", L"-level_deferred", L"-level_sun", L"-load", L"save"});
+    CHECK(chain.mode == Mode::game);
+    CHECK(chain.collect && !chain.hands && !chain.lightInputs && !chain.deferred);
 }

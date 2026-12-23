@@ -12,6 +12,9 @@
 #include "r4_rendertarget.h"
 #include "vk_level_backend.h"
 
+// Set for this route only; device.cpp calls it after the UI of a world frame.
+extern ENGINE_API void (*g_level_collect_flush)();
+
 void VkCollectDeviceDestroy(bool keepTextures)
 {
     if (!g_collectDeviceRender)
@@ -93,6 +96,7 @@ class VkCollectRenderer final : public VkLoadingRenderer
         if (!vk_game::live) return;
         R_ASSERT(!g_collectDeviceRender && !RImplementation.Models);
         VkInstallLevelBackend();
+        g_level_collect_flush = &VkFlushCollectFrame;
         HW.noLegacy = true;
         HW.FeatureLevel = D3D_FEATURE_LEVEL_11_0;
         HW.Caps.Update();
@@ -111,6 +115,7 @@ class VkCollectRenderer final : public VkLoadingRenderer
     }
     void destroy() override
     {
+        g_level_collect_flush = nullptr;
         if (g_collectDeviceRender)
             RImplementation.destroy();
         VkClearFlatUiCache();

@@ -370,6 +370,11 @@ inline Options Select(const wchar_t* const* args, int count)
         }
     }
 
+    // The collect route arms DX12's producers with their own -level_* chain. Three of
+    // those tokens are also old-route switches; on this route they select nothing here.
+    if (collectSwitch)
+        handsSwitch = lightInputsSwitch = deferredSwitch = false;
+
     result.surface = vkSurface || r4Surface;
     result.foliage = vkFoliage || r4Foliage;
     result.atmosphere = vkAtmosphere || r4Atmosphere;
@@ -433,8 +438,8 @@ inline Options Select(const wchar_t* const* args, int count)
     else if (collectSwitch && !(game && result.live && result.world))
         result.error = "-vk_collect requires -renderer_r5_vk -vk_live -vk_world";
     else if (collectSwitch && (result.textures || vkSurface || r4Surface || vkFoliage || r4Foliage || vkAtmosphere ||
-        r4Atmosphere || vkRigid || r4Rigid || r4RigidControl || vkSkin || r4Skin || actorRoute || handsSwitch ||
-        lightInputsSwitch || staticInputsSwitch || modelInputsSwitch || deferredSwitch || hasReplayNext))
+        r4Atmosphere || vkRigid || r4Rigid || r4RigidControl || vkSkin || r4Skin || actorRoute || staticInputsSwitch ||
+        modelInputsSwitch || hasReplayNext))
         result.error = "-vk_collect rejects the old Vulkan route's switches";
     else if (lightInputsSwitch && duplicateLightInputs)
         result.error = "duplicate lighting input request";

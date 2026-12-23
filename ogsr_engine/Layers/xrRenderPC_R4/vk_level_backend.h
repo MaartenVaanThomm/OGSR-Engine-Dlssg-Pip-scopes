@@ -8,3 +8,6 @@
 void VkInstallLevelBackend();
 // What the engine-side frame check validates against (vk_frame::validate).
 vk_frame::Resident VkLevelResident();
+// Adds the flat UI to the frame of this device frame and submits it; called
+// after the UI has drawn, before present.
+void VkFlushCollectFrame();

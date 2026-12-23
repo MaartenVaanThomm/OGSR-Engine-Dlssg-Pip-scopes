@@ -122,6 +122,8 @@ BOOL CRenderDevice::Begin()
 
 void CRenderDevice::Clear() { ::Render->Clear(); }
 
+extern ENGINE_API void (*g_level_collect_flush)();
+
 void CRenderDevice::End()
 {
     if (dwPrecacheFrame)
@@ -436,6 +438,8 @@ void CRenderDevice::on_idle()
                     }
                     if (!collect && !flatMenu && !vk_game::failed)
                         ::Render->Render();
+                    if (collect && g_level_collect_flush)
+                        g_level_collect_flush(); // the collected frame plus its UI
                     if (!vk_game::failed)
                     {
                         ImmersionReplay::OnPresentedFrame();
