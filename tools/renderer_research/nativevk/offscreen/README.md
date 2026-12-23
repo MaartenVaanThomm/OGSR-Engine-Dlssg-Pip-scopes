@@ -32,3 +32,7 @@ Add files under `passes/`; no existing file changes.
 Upload level geometry with `gamevk::LevelGpu` (`../game/level_gpu.h`). The module's `uploadLevel` uses the same class.
 
 Build: `cmake -S tools/renderer_research -B <dir> -A x64 -DRESEARCH_VULKAN=ON`, then `cmake --build <dir> --config Release --target n7_offscreen`.
+
+## Module entry point check
+
+`n7_module_level <renderer_r5_vk.dll>` loads the module and calls `uploadLevel` for real: upload and unload, then a rejected second upload followed by a clean unload. It creates a GPU device and a hidden window: run it under the shared test lock. It exits 0 and ends with `RESULT pass failures=0`. The rejected upload is recorded as a module failure, so `destroy` returns false in that session by design.

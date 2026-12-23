@@ -26,3 +26,11 @@ file(GLOB pass_fragments CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/passes/*
 foreach(fragment IN LISTS pass_fragments)
     include("${fragment}")
 endforeach()
+
+# The module's own uploadLevel entry point, called once through the DLL.
+add_executable(n7_module_level module_level.cpp)
+target_include_directories(n7_module_level PRIVATE "${engine_include}")
+target_link_libraries(n7_module_level PRIVATE Vulkan::Headers)
+target_compile_features(n7_module_level PRIVATE cxx_std_20)
+target_compile_options(n7_module_level PRIVATE /utf-8 /W4 /permissive-)
+target_compile_definitions(n7_module_level PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
