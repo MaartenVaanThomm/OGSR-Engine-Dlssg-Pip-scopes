@@ -12,7 +12,7 @@
     -level_hands, -level_deferred, -level_sun, -level_fx) next to -vk_collect and -level_ui.
 
     Output in <OutRoot>\<Name>: args.txt, exit.txt, game.log, hashes.json and l\f<Frame>\ with
-    main.sun{0,1,2}.{issued,trees,models}.
+    main.sun{0,1,2}.{issued,trees,models}; module captures go to m\.
 
     The engine copies the whole command line into 512 bytes (xrCore.cpp), so it must stay
     under 511 characters; keep OutRoot, Name and the install path short.
@@ -68,6 +68,9 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
     @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\$Ltx") |
         ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json | Set-Content "$outDir\hashes.json"
     $argLine | Set-Content "$outDir\args.txt"
+    # Module captures (world, f<play>) stay out of the engine's l\f<play>. The module needs an empty directory.
+    New-Item -ItemType Directory "$outDir\m" | Out-Null
+    $env:OGSR_VK_WORLD_CAPTURE = "$outDir\m"
     if ($DropCascade -ge 0) { $env:OGSR_VK_DROP_CASTER = "$DropCascade" }
     else { Remove-Item Env:OGSR_VK_DROP_CASTER -ErrorAction SilentlyContinue }
     $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru `
@@ -81,7 +84,7 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
         Sort-Object LastWriteTime | Select-Object -Last 1
     if ($log) {
         Copy-Item $log.FullName "$outDir\game.log"
-        Select-String -LiteralPath "$outDir\game.log" -Pattern 'R5VK collect (validate|no_device|capture|control|submit)' |
+        Select-String -LiteralPath "$outDir\game.log" -Pattern 'R5VK collect (validate|no_device|capture|control|submit|static)' |
             ForEach-Object Line
     }
     "name=$Name exit=$exit"

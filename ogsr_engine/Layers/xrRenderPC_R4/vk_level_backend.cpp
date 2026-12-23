@@ -54,7 +54,8 @@ class VkLevelBackend final : public level_backend::Backend
         vk_frame::Wind wind{};
     } pending;
     vk_frame::Storage storage;
-    bool hasPending = false, loggedPass = false, loggedDeclined = false, loggedSkip = false;
+    bool hasPending = false, loggedPass = false, loggedDeclined = false, loggedSkip = false,
+         loggedDropped = false; // once per level
     std::string rejected = "none";
     int rejectedOrdinal = -1;
 
@@ -118,7 +119,8 @@ class VkLevelBackend final : public level_backend::Backend
         scene.vp = view.viewProjection;
         scene.draws = view.draws.data();
         scene.count = static_cast<uint32_t>(view.draws.size());
-        scene.capturePlay = -1; // the engine writes this route's captures
+        // A captured view sends its play number: the module samples it.
+        scene.capturePlay = view.directory.empty() ? -1 : static_cast<int32_t>(view.play);
         scene.batches = pending.batches.data();
         scene.batchCount = static_cast<uint32_t>(pending.batches.size());
         scene.atmosphere = &view.atmosphere;
@@ -155,6 +157,9 @@ class VkLevelBackend final : public level_backend::Backend
             pending.packed.sections, ui ? static_cast<int>(ui->count) : -1);
         Msg("R5VK collect no_device d3d11_device=%u d3d12core_loaded=%u no_legacy=%u", HW.pDevice ? 1u : 0u,
             GetModuleHandleW(L"d3d12core.dll") ? 1u : 0u, HW.noLegacy ? 1u : 0u);
+        const vk_collect::StaticCounts counts = vk_collect::staticCounts(pending.view, pending.extra);
+        Msg("R5VK collect static play=%u cutout_tree=%u cutout_static=%u wind=%u", pending.view.play, counts.cutoutTree,
+            counts.cutoutStatic, counts.wind);
         loggedPass = true;
     }
 
@@ -167,6 +172,7 @@ class VkLevelBackend final : public level_backend::Backend
         buffers = {};
         textureCount = textureUploaded = 0;
         moduleHasLevel = false;
+        loggedDropped = false;
     }
 
 public:
@@ -360,19 +366,29 @@ public:
                 vk_game::failed = true;
             return;
         }
+        // The full frame is checked and captured; the module gets what it draws.
+        const uint32_t dropped = pending.packed.sections & ~vk_collect::submittedSections;
+        if (dropped && !loggedDropped)
+        {
+            Msg("R5VK collect submit dropped_sections=0x%x", dropped);
+            loggedDropped = true;
+        }
         const bool captured = !pending.view.directory.empty();
         if (captured || !loggedPass)
             report(pending.frame.ui);
         if (captured)
         {
             const bool written = vk_collect::writeSunCapture(pending.frame, pending.view.directory);
-            Msg("R5VK collect capture play=%u sun=%u written=%u", pending.view.play, pending.packed.sun ? 1u : 0u,
-                written ? 1u : 0u);
+            Msg("R5VK collect capture play=%u sun=%u written=%u dropped_sections=0x%x", pending.view.play,
+                pending.packed.sun ? 1u : 0u, written ? 1u : 0u, dropped);
         }
 
+        const vk_frame::View drawn = vk_collect::submittedView(pending.packed);
+        vk_frame::Frame submitted = pending.frame;
+        submitted.views = &drawn;
         vk_frame::Result result{};
         result.bytes = sizeof(result);
-        if (!vk_game::api->submitFrame(&pending.frame, &result))
+        if (!vk_game::api->submitFrame(&submitted, &result))
         {
             // Without the module's level upload (V3a) nothing can be drawn.
             if (moduleHasLevel)

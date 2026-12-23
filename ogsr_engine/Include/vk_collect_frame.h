@@ -62,6 +62,52 @@ bool staticExtra(const level_view::View& view, Surface&& surface, std::vector<vk
     return true;
 }
 
+// Sections the module draws. The collector builds, checks and captures the full view;
+// submitFrame gets only these. V3 draws none; V4 and V5 add a bit in the commit that draws it.
+inline constexpr uint32_t submittedSections = 0;
+
+inline vk_frame::View submittedView(vk_frame::View view, uint32_t allowed = submittedSections) noexcept
+{
+    const auto trim = [allowed](uint32_t bit, auto*& pointer) {
+        if (!(allowed & bit))
+            pointer = nullptr;
+    };
+    namespace s = vk_frame::Section;
+    trim(s::wind, view.wind);
+    trim(s::sun, view.sun);
+    trim(s::local, view.local);
+    trim(s::wallmarks, view.wallmarks);
+    trim(s::meadow, view.meadow);
+    trim(s::equipment, view.equipment);
+    trim(s::emissive, view.emissive);
+    trim(s::forward, view.forward);
+    trim(s::blended, view.blended);
+    view.sections &= allowed;
+    return view;
+}
+
+// Static draws (scene ordinals) with alpha test or wind. A tree batch is one draw.
+struct StaticCounts
+{
+    uint32_t cutoutTree = 0, cutoutStatic = 0, wind = 0;
+};
+inline StaticCounts staticCounts(const level_view::View& view, const std::vector<vk_frame::StaticExtra>& extra)
+{
+    std::vector<bool> tree(extra.size());
+    for (const level_view::TreeBatch& batch : view.trees)
+        if (batch.ordinal < tree.size())
+            tree[batch.ordinal] = true;
+    StaticCounts out;
+    for (size_t i = 0; i < extra.size(); ++i)
+    {
+        if (extra[i].cutout)
+            ++(tree[i] ? out.cutoutTree : out.cutoutStatic);
+        if (extra[i].wind)
+            ++out.wind;
+    }
+    return out;
+}
+
 // The removed-caster control: drops the first static caster of one cascade and
 // closes the ordinal gap, so the frame stays valid and only the comparison against
 // the reference can find it.
