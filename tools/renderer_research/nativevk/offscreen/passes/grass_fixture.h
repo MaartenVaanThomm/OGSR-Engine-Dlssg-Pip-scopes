@@ -83,11 +83,18 @@ inline Texture flowTexture()
         }
     return t;
 }
-// Bilinear, wrap addressing, texel centres at (i + 0.5) / edge.
-inline std::array<float, 4> sample(const Texture& t, float u, float v)
+// Bilinear, wrap addressing, texel centres at (i + 0.5) / edge. weightSteps
+// rounds the weights as the sampler's fixed point does (D3D11 and the GPU under
+// test: 8 bits); zero keeps them exact.
+inline std::array<float, 4> sample(const Texture& t, float u, float v, float weightSteps = 0.f)
 {
     const float x = u * static_cast<float>(t.edge) - 0.5f, y = v * static_cast<float>(t.edge) - 0.5f;
-    const float fx = x - std::floor(x), fy = y - std::floor(y);
+    float fx = x - std::floor(x), fy = y - std::floor(y);
+    if (weightSteps > 0.f)
+    {
+        fx = std::round(fx * weightSteps) / weightSteps;
+        fy = std::round(fy * weightSteps) / weightSteps;
+    }
     const int x0 = static_cast<int>(std::floor(x)), y0 = static_cast<int>(std::floor(y));
     const int edge = static_cast<int>(t.edge);
     std::array<float, 4> out{};
@@ -267,7 +274,7 @@ inline Float3 worldPosition(const Scene& s, const Texture& flow, const Vertex& v
     const float limit = std::clamp(height * height - 0.01f, 0.f, 1.f) * std::clamp(1.f - height * 0.1f, 0.f, 1.f);
     const float* g = s.meadow.params; // anim speed, turbulence, push, wave
     const std::array<float, 4> f =
-        sample(flow, (p.x - s.wind.anim[0] * g[0]) * 0.018f, (p.z - s.wind.anim[1] * g[0]) * 0.018f);
+        sample(flow, (p.x - s.wind.anim[0] * g[0]) * 0.018f, (p.z - s.wind.anim[1] * g[0]) * 0.018f, 256.f);
     const float swayX = (f[0] * 2.f - 1.f) * g[1], swayZ = (f[1] * 2.f - 1.f) * g[1];
     p.x += (swayX + f[2] * std::cos(radians) * g[2]) * speed * limit;
     p.y += f[2] * g[3] * speed * limit;
