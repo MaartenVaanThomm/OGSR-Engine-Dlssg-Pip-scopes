@@ -22,6 +22,15 @@ CEffect_Rain::CEffect_Rain()
 
     snd_Ambient.create("ambient\\rain", st_Effect, sg_Undefined);
 
+    // Optional loops for weak, medium and heavy rain, played on top of ambient\rain
+    constexpr LPCSTR loops[]{"rain_loops\\loop_weak\\rain_loop_weak", "rain_loops\\loop_medium\\rain_loop_medium", "rain_loops\\loop_storm\\rain_loop_storm"};
+    for (size_t i = 0; i < std::size(snd_Loops); i++)
+    {
+        string_path path;
+        if (FS.exist(path, "$game_sounds$", loops[i], ".ogg"))
+            snd_Loops[i].create(loops[i], st_Effect, sg_Undefined);
+    }
+
     RainPerlin = xr_new<CPerlinNoise1D>(Random.randI(0, 0xFFFF));
     RainPerlin->SetOctaves(2);
     RainPerlin->SetAmplitude(0.66666f);
@@ -33,6 +42,8 @@ CEffect_Rain::~CEffect_Rain()
 {
     xr_delete(RainPerlin);
     snd_Ambient.destroy();
+    for (auto& snd : snd_Loops)
+        snd.destroy();
 
     p_destroy();
 }
@@ -121,6 +132,41 @@ void CEffect_Rain::RenewItem(Item& dest, float height, BOOL bHit)
     }
 }
 
+// Fades to the loop that fits the rain density
+void CEffect_Rain::UpdateLoops(float rain_density, float volume)
+{
+    const size_t current = rain_density > 0.8f ? 2 : rain_density > 0.4f ? 1 : 0;
+
+    for (size_t i = 0; i < std::size(snd_Loops); i++)
+    {
+        auto& snd = snd_Loops[i];
+        if (!snd._handle())
+            continue;
+
+        const float target = rain_density > EPS_L && i == current ? volume : 0.f;
+        const float step = Device.fTimeDelta * 0.5f;
+        loops_volume[i] += std::clamp(target - loops_volume[i], -step, step);
+
+        if (loops_volume[i] < EPS_L)
+        {
+            if (snd._feedback())
+                snd.stop();
+            continue;
+        }
+
+        if (!snd._feedback())
+        {
+            snd.play(nullptr, sm_Looped | sm_2D);
+            if (snd._feedback())
+                snd.set_position({});
+            snd.set_range(source_offset, source_offset * 2.f);
+        }
+
+        if (snd._feedback())
+            snd.set_volume(loops_volume[i]);
+    }
+}
+
 void CEffect_Rain::OnFrame()
 {
     if (!g_pGameLevel)
@@ -151,6 +197,8 @@ void CEffect_Rain::OnFrame()
         clamp(t, 0.001f, 1.0f);
         hemi_factor = hemi_factor * (1.0f - t) + f * t;
     }
+
+    UpdateLoops(rain_density, _max(0.1f, factor) * hemi_factor);
 
     switch (state)
     {

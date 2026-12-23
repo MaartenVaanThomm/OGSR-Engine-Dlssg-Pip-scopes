@@ -86,6 +86,8 @@ private:
 
     // Sounds
     ref_sound snd_Ambient;
+    ref_sound snd_Loops[3];
+    float loops_volume[3]{};
 
     // Utilities
     void p_create();
@@ -102,6 +104,7 @@ private:
     void Hit(Fvector& pos);
     BOOL RayPick(const Fvector& s, const Fvector& d, float& range, collide::rq_target tgt);
     void RenewItem(Item& dest, float height, BOOL bHit);
+    void UpdateLoops(float rain_density, float volume);
     void Prepare(Fvector2& offset, Fvector3& axis, float Wind_Vel, float Wind_Dir);
 
 public:

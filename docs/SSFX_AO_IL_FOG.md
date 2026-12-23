@@ -1,8 +1,8 @@
-# Ambient occlusion, indirect light and fog scattering stages
+# Ambient occlusion, indirect light, fog scattering and rain loops
 
 *Written by Claude Opus 5.6.*
 
-Branch `cop-melancholy-weathers`. Three render stages in the pass order of Screen Space Shaders 24 (ascii1457), so that shader packs built on them (Melancholy Weathers by PIPNIK) can run on OGSR. All of them are off by default.
+Branch `cop-melancholy-weathers`. Three render stages in the pass order of Screen Space Shaders 24 (ascii1457), so that shader packs built on them (Melancholy Weathers by PIPNIK) can run on OGSR. All of them are off by default. The branch also plays rain loops of three strengths.
 
 **The shaders are not in this repository and must not be added**: their authors have not allowed publishing. Without them the engine creates no buffers and runs none of this code.
 
@@ -44,3 +44,13 @@ Differences from the original engine that the shaders have to handle:
 - `$user$velocity` holds only the motion in clip space (current minus previous, y up). There is no material id in it: the weapon in hand is where the position with and without the HUD differ.
 
 The buffers cost 36 bytes per pixel of render resolution (about 130 MB at 2560x1440 without upscaling).
+
+## Rain loops
+
+When these files exist, `CEffect_Rain` plays the one that fits `rain_density` and fades between them. They sound on top of `ambient\rain`; a pack that wants only the loops ships a silent `ambient\rain.ogg`. The files are not in this repository either.
+
+| File in `gamedata\sounds` | `rain_density` |
+|---|---|
+| `rain_loops\loop_weak\rain_loop_weak.ogg` | up to 0.4 |
+| `rain_loops\loop_medium\rain_loop_medium.ogg` | above 0.4, up to 0.8 |
+| `rain_loops\loop_storm\rain_loop_storm.ogg` | above 0.8 |
