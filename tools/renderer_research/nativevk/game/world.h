@@ -121,7 +121,9 @@ public:
     // The scene and packet are borrowed for this call only.
     // extra is null or one vk_frame::StaticExtra per scene draw.
     void recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
-        const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra = nullptr);
+        const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra = nullptr,
+        Flat* flat = nullptr, const level_ui::Frame* flatUi = nullptr,
+        level_ui::Result* flatResult = nullptr);
     bool submitted(const vkwsi::Frame& frame);
 private:
     void recordFrame(const vkwsi::Frame& frame, const float* vp,

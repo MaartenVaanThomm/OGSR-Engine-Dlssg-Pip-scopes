@@ -2333,7 +2333,8 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
 }
 
 void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
-    const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra)
+    const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra,
+    Flat* flat, const level_ui::Frame* flatUi, level_ui::Result* flatResult)
 {
     auto& s = *state_;
     check(frame.cmd != VK_NULL_HANDLE && frame.slot < Ui::slotCount &&
@@ -2555,6 +2556,9 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         targets.stageCopies(frame, cmd);
         State::copyPlanes(frame, slot);
     }
+    // The UI goes over the lit display image, after the world planes are copied.
+    if (flat && flatUi && flatResult)
+        flat->record(frame, *flatUi, *flatResult);
 #if defined(OGSR_VK_TEST_LABEL)
     testlabel::record(cmd, frame.image, frame.view, frame.extent);
 #endif
