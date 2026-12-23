@@ -164,6 +164,7 @@ Fvector4 ps_scope3_params = Fvector4().set(1.25f, 4.f, 0.0f, 0.0f); // relative 
 // R2-specific
 Flags64 ps_r2_ls_flags = {
     R2FLAG_SUN |
+    R2FLAG_SMAP_HUD |
     R3FLAG_DYN_WET_SURF |
     R3FLAG_VOLUMETRIC_SMOKE |
     R2FLAG_DETAIL_BUMP | 
@@ -862,6 +863,7 @@ void xrRender_initconsole()
 
     CMD3(CCC_Mask64, "r_smap_2side", &ps_r2_ls_flags, R2FLAG_SMAP_2SIDE);
     CMD3(CCC_Mask64, "r_smap_lights_2side", &ps_r2_ls_flags, R2FLAG_SMAP_LIGHTS_2SIDE);
+    CMD3(CCC_Mask64, "r_smap_hud", &ps_r2_ls_flags, R2FLAG_SMAP_HUD);
 
     CMD4(CCC_Float, "r2_sun_depth_far_scale", &ps_r2_sun_depth_far_scale, 0.5, 1.5);
     CMD4(CCC_Float, "r2_sun_depth_near_scale", &ps_r2_sun_depth_near_scale, 0.5, 1.5);

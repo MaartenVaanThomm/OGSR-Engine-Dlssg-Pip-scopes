@@ -320,6 +320,42 @@ void R_dsgraph_structure::r_dsgraph_render_hud()
     }
 }
 
+template <class T>
+void render_hud_shadow_item(u32 context_id, const T& item)
+{
+    dxRender_Visual* V = item.second.pVisual;
+    ShaderElement* se = V->shader->E[SE_R2_SHADOW]._get();
+    // The elements of a scope lens are its own passes, none of them is a shadow
+    if (!se || V->shader->E[SE_R2_NORMAL_HQ]->flags.iScopeLense)
+        return;
+
+    auto& cmd_list = RImplementation.get_context(context_id).cmd_list;
+
+    cmd_list.set_Element(se);
+    cmd_list.set_xform_world(item.second.Matrix);
+
+    const float lod = calcLOD(item.second.ssa);
+    cmd_list.lod.set_lod(lod);
+    V->Render(cmd_list, lod, true);
+}
+
+// Before r_dsgraph_render_hud(), which clears mapHUD
+void R_dsgraph_structure::r_dsgraph_render_hud_shadow()
+{
+    if (!mapHUD.empty())
+    {
+        ZoneScoped;
+
+        PIX_EVENT_CTX(cmd_list, dsgraph_render_hud_shadow);
+
+        RImplementation.Target->phase_smap_hud(cmd_list);
+
+        mapHUD.traverse_left_right(context_id, render_hud_shadow_item);
+
+        RImplementation.Target->phase_smap_hud_end(cmd_list);
+    }
+}
+
 void R_dsgraph_structure::r_dsgraph_render_hud_scope_depth()
 {
     if (!mapScopeHUD.empty())

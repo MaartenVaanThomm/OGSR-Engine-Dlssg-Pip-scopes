@@ -65,3 +65,17 @@ When these files exist, `CEffect_Rain` plays the one that fits `rain_density` an
 - 600 m with 8192 texels has the same texel size (7 cm) as 300 m with 4096. The cost is mostly the trees drawn into the map.
 - The light of the far map stands `max(500, 1.7 * width)` metres behind the camera, so that with a low sun distant hills still cast shadows.
 - The depth bias of the far map is constant in metres (0.29 m, the value of the defaults) unless the texels are larger than the default ones.
+
+## Weapon shadow map
+
+The sun cascades do not hold the weapon and hands: these are drawn with their own FOV around a camera at the origin. So they had no shadow of their own except the 9 cm screen-space one.
+
+`r_dsgraph_render_hud_shadow()` draws the models of `mapHUD` once more, from the sun, into `$user$smap_hud` (2048 x 2048, a box of 1.8 m in front of the camera, 0.9 mm a texel). It runs right before the main view draws them. `accum_sun_cascade0.ps` reads the map for the pixels in the first 2% of the depth range, which only the weapon and hands use. `m_shadow_hud` turns the position from the gbuffer, which is restored with the FOV of the scene, into a place in the map.
+
+| Command | Default | Meaning |
+|---|---|---|
+| `r_smap_hud` | `on` | sun shadow of the weapon and hands on themselves; works at once |
+
+- The weapon does not throw a shadow on the world, and the shadow is only from the sun or moon, not from lamps.
+- Scope lenses are left out: the elements of their shader are not shadow passes.
+- `accum_sun_cascade0.s` binds `$user$smap_hud`, so these shaders need an engine with this map.

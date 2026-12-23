@@ -269,6 +269,7 @@ enum : u64
     R2FLAGEXT_SHADER_CACHE = 1ull << 60,
 	R2FLAG_SMAP_LIGHTS_2SIDE = 1ull << 61,
     R2FLAG_EXP_MT_LODS = 1ull << 62,
+    R2FLAG_SMAP_HUD = 1ull << 63,
 };
 
 extern void xrRender_initconsole();

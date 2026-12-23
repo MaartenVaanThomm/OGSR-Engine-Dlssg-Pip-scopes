@@ -9,9 +9,36 @@
 #include "screenspace_shadows.h"
 #endif
 
+// Sun shadow map of the weapon and hands, see CRenderTarget::phase_smap_hud in the engine
+Texture2D s_smap_hud;
+Texture2D t_zbuffer;
+uniform float4x4 m_shadow_hud;
+
+float hud_shadow(float3 P, float3 N, float2 pos2d)
+{
+    float s = 1.0f;
+
+    // Only the weapon and hands are drawn into the first 2% of the depth range (rmNear in the engine)
+    [branch] if (t_zbuffer.Load(int3(pos2d, 0)).x < 0.02f)
+    {
+        float3 tc = mul(m_shadow_hud, float4(P + N * 0.004f, 1.0f)).xyz; // orthographic, no division by w. 4 mm: against stripes from the reach of the filter below
+
+        if (all(tc.xy == saturate(tc.xy)))
+        {
+            s = 0.0f;
+            [unroll] for (uint i = 0; i < 16; ++i)
+                s += s_smap_hud.SampleCmpLevelZero(smp_smap, tc.xy + poissonDisk[i] * (2.5f / 2048.0f), tc.z).x;
+            s /= 16.0f;
+        }
+    }
+
+    return s;
+}
+
 float4 main(v2p_volume I) : SV_Target
 {
     gbuffer_data gbd = gbuffer_load_data(I.tc.xy / I.tc.w, I.hpos);
+    float HudShadow = hud_shadow(gbd.P, gbd.N, I.hpos.xy);
 
     // Emulate virtual offset
     gbd.P += gbd.N * 0.015f;
@@ -39,6 +66,7 @@ float4 main(v2p_volume I) : SV_Target
     float4 PS = mul(m_shadow, P4);
     float s = sunmask(P4);
     s *= shadow(PS);
+    s *= HudShadow;
 
 #ifdef SSFX_SSS
     s *= SSFX_ScreenSpaceShadows(_P, I.hpos, 0);

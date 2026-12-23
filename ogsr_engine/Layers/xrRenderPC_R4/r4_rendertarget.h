@@ -107,6 +107,9 @@ public:
 
     // sun smap
     ref_rt rt_smap_sun_cascade[R__NUM_SUN_CASCADES];
+    // sun smap of the weapon and hands
+    ref_rt rt_smap_hud;
+    Fmatrix m_smap_hud{}; // gbuffer position -> rt_smap_hud. All zeros (everything lit) in the frames without that map
     // rain smap
     ref_rt rt_smap_rain;
     // lights smap
@@ -260,6 +263,8 @@ public:
     void phase_wallmarks(CBackend& cmd_list);
     // only sun && rain
     void phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase);
+    void phase_smap_hud(CBackend& cmd_list);
+    void phase_smap_hud_end(CBackend& cmd_list) const;
     void phase_smap_spot_clear(CBackend& cmd_list);
     void phase_smap_spot(CBackend& cmd_list, light* L) const;
     void phase_smap_spot_end(CBackend& cmd_list) const;
