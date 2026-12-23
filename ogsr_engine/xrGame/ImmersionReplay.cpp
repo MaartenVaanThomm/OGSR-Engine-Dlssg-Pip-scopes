@@ -13,19 +13,29 @@
 #include "level_graph.h"
 #include "Level.h"
 #include "Weapon.h"
+#include "GameObject.h"
+#include "ActorEffector.h"
+#include "player_hud.h"
+#include "HUDManager.h"
+#include "UI.h"
+#include "ui/UIDialogWnd.h"
+#include "UICursor.h"
 #include "xr_level_controller.h"
 #include "../xr_3da/CameraBase.h"
+#include "../xr_3da/xr_input.h"
 #include "../xr_3da/XR_IOConsole.h"
 #include "../xr_3da/xr_ioc_cmd.h"
 
 #include <shellapi.h>
 #include <array>
+#include <cmath>
 #include <chrono>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <locale>
+#include <map>
 #include <sstream>
 #include <set>
 
@@ -106,8 +116,10 @@ struct Replay
     fs::path outputPath;
     Script script;
     std::vector<EGameActions> actionIds;
+    std::vector<int> keyDiks;
     std::ofstream csv;
     std::vector<HeldAction> held;
+    std::vector<int> heldKeys;
     CLevel* level{};
     CActor* actor{};
     Clock::time_point readySince{};
@@ -161,12 +173,25 @@ void Release(CActor& actor, const HeldAction& action)
         actor.IR_OnKeyboardPress(kSPRINT_TOGGLE);
 }
 
+void ReleaseKeys(Replay& run)
+{
+    if (pInput)
+        pInput->ClearInjectedKeyStates();
+    if (g_pGameLevel)
+        for (const int dik : run.heldKeys)
+            Level().IR_OnKeyboardRelease(dik);
+    run.heldKeys.clear();
+}
+
 void Finish()
 {
     // The bench CSV is closed here (or earlier, on the last frame) before the replay reports done.
     PipBench_ReplayAbort("replay_finished");
     auto finished = std::move(replay);
-    if (!finished || !finished->csv.is_open())
+    if (!finished)
+        return;
+    ReleaseKeys(*finished);
+    if (!finished->csv.is_open())
         return;
 
     if (finished->actor && Actor() == finished->actor)
@@ -231,8 +256,40 @@ void Arm(fs::path scriptPath, fs::path outputPath = {})
         }
         next->actionIds[i] = action->id;
     }
+
+    next->keyDiks.assign(next->script.commands.size(), -1);
+    for (size_t i = 0; i < next->script.commands.size(); ++i)
+    {
+        const auto& command = next->script.commands[i];
+        if (command.op != Op::KeyDown && command.op != Op::KeyUp)
+            continue;
+        const auto* key = keyname_to_ptr(command.text.c_str());
+        if (!key || key->dik < 0 || key->dik > MOUSE_8)
+        {
+            Error(Utf8(next->scriptPath) + ": line " + std::to_string(command.line) + ": unknown key " + command.text);
+            return;
+        }
+        next->keyDiks[i] = key->dik;
+    }
     next->benchReplay = HasLeadingPipBenchReplay(next->script);
     replay = std::move(next);
+}
+
+void WriteField(std::ostream& out, std::string_view text)
+{
+    if (text.find_first_of(",\"\r\n") == text.npos)
+    {
+        out << text;
+        return;
+    }
+    out << '"';
+    for (const auto ch : text)
+    {
+        if (ch == '"')
+            out << '"';
+        out << ch;
+    }
+    out << '"';
 }
 
 bool OpenCsv(Replay& run)
@@ -288,26 +345,11 @@ bool OpenCsv(Replay& run)
             run.csv << ',' << name << suffix;
     if (run.benchReplay)
         run.csv << ",level,weather,actor_x,actor_y,actor_z,god_mode,host_id,scope_id,dynamic_zoom,pip_fov,opt_mask,env_seconds,rain_density,zoomed,active_id";
+    run.csv << ",ui_menu,cursor_x,cursor_y,hud_yaw,hud_pitch,hud_roll,hud_x,hud_y,hud_z,shot_yaw_err,shot_pitch_err,active_section,addon_flags,scope_section,inv_count,hud_state,ammo,";
+    WriteField(run.csv, "inv_sections");
     run.csv << '\n';
     Log("immersion_replay: start " + Utf8(run.scriptPath) + " csv=" + Utf8(run.outputPath));
     return true;
-}
-
-void WriteField(std::ostream& out, std::string_view text)
-{
-    if (text.find_first_of(",\"\r\n") == text.npos)
-    {
-        out << text;
-        return;
-    }
-    out << '"';
-    for (const auto ch : text)
-    {
-        if (ch == '"')
-            out << '"';
-        out << ch;
-    }
-    out << '"';
 }
 
 // Use the merged game configuration, including packed data and inherited entries.
@@ -399,6 +441,8 @@ void PlayFrame(Replay& run, bool firstPlayedFrame)
     // at least FlashFrames frames and 100 ms, so a fast machine shows many more flash frames).
     double budgetMs = firstPlayedFrame ? 0.0 :
         1000.0 * (run.script.fixedDt > 0 ? run.script.fixedDt : Device.fTimeDeltaReal);
+    for (const int dik : run.heldKeys)
+        Level().IR_OnKeyboardHold(dik);
     while (run.nextCommand < run.script.commands.size())
     {
         const auto& command = run.script.commands[run.nextCommand];
@@ -443,6 +487,49 @@ void PlayFrame(Replay& run, bool firstPlayedFrame)
         case Op::Up:
             SetAction(run, command, run.actionIds[index]);
             break;
+        case Op::KeyDown: {
+            const int dik = run.keyDiks[index];
+            if (std::find(run.heldKeys.begin(), run.heldKeys.end(), dik) != run.heldKeys.end())
+                break;
+            run.heldKeys.push_back(dik);
+            if (pInput)
+                pInput->SetInjectedKeyState(dik, true);
+            Level().IR_OnKeyboardPress(dik);
+            break;
+        }
+        case Op::KeyUp: {
+            const int dik = run.keyDiks[index];
+            const auto it = std::find(run.heldKeys.begin(), run.heldKeys.end(), dik);
+            if (it == run.heldKeys.end())
+                break;
+            run.heldKeys.erase(it);
+            if (pInput)
+                pInput->SetInjectedKeyState(dik, false);
+            Level().IR_OnKeyboardRelease(dik);
+            break;
+        }
+        case Op::Cursor: {
+            Fvector2 pos;
+            pos.set(std::clamp<float>(static_cast<float>(command.dx), 0.f, UI_BASE_WIDTH),
+                std::clamp<float>(static_cast<float>(command.dy), 0.f, UI_BASE_HEIGHT));
+            if (GetUICursor())
+                GetUICursor()->SetUICursorPosition(pos);
+            if (Has_HUD() && HUD().GetUI())
+                if (auto* receiver = HUD().GetUI()->MainInputReceiver())
+                    receiver->OnMouse(pos.x, pos.y, WINDOW_MOUSE_MOVE);
+            break;
+        }
+        case Op::Give: {
+            if (!pSettings->section_exist(command.text.c_str()))
+            {
+                Error("line " + std::to_string(command.line) + ": section does not exist: " + command.text);
+                break;
+            }
+            Console->Execute(("g_spawn_to_inventory " + command.text).c_str());
+            if (replay.get() != &run || !replay->pendingFrame)
+                return;
+            break;
+        }
         case Op::Quit:
             run.quitAfterFrame = true;
             run.nextCommand = run.script.commands.size();
@@ -737,6 +824,7 @@ void OnFrame()
             return;
         if (!OpenCsv(run))
         {
+            ReleaseKeys(run);
             PipBench_ReplayAbort("replay_csv_failed");
             replay.reset();
             return;
@@ -744,6 +832,7 @@ void OnFrame()
         if (run.exportInventory && !ExportInventory(run))
         {
             Error("could not write scope inventory");
+            ReleaseKeys(run);
             PipBench_ReplayAbort("inventory_failed");
             replay.reset();
             return;
@@ -755,6 +844,7 @@ void OnFrame()
             {
                 // No bench, no replay: a replay recorded without its timings is useless.
                 Error("pip_bench replay did not start");
+                ReleaseKeys(run);
                 run.csv.close();
                 std::error_code removeError;
                 fs::remove(run.outputPath, removeError);
@@ -800,6 +890,7 @@ void OnLevelUnload(CLevel& level)
         Finish();
     else
     {
+        ReleaseKeys(*replay);
         PipBench_ReplayAbort("level_unload"); // armed but not started: drop the bench with the level
         replay->level = nullptr;
         replay->actor = nullptr;
@@ -893,6 +984,69 @@ void OnPresentedFrame()
         run.csv << ',' << env.GameTimeSeconds() << ',' << env.CurrentEnv->rain_density << ','
                 << (weapon && weapon->IsZoomed()) << ',' << (weapon ? weapon->ID() : -1);
     }
+
+    run.csv << ',' << (Has_HUD() && HUD().GetUI() && HUD().GetUI()->MainInputReceiver() ? 1 : 0) << ',';
+    if (GetUICursor())
+        run.csv << GetUICursor()->GetCursorPosition().x << ',' << GetUICursor()->GetCursorPosition().y;
+    else
+        run.csv << "0,0";
+
+    const auto* attached = g_player_hud ? g_player_hud->attached_item(0) : nullptr;
+    if (attached && camera)
+    {
+        Fmatrix camBasis, invBasis, rel;
+        if (run.actor->cam_Active() == run.actor->cam_FirstEye())
+            run.actor->Cameras().hud_camera_Matrix(camBasis);
+        else
+            run.actor->Cameras().camera_Matrix(camBasis);
+        camBasis.c.set(0.f, 0.f, 0.f);
+        invBasis.invert(camBasis);
+        rel.mul(invBasis, attached->m_item_transform);
+        float hudYaw{}, hudPitch{}, hudRoll{};
+        rel.getHPB(hudYaw, hudPitch, hudRoll);
+        run.csv << ',' << hudYaw << ',' << hudPitch << ',' << hudRoll << ',' << rel.c.x << ',' << rel.c.y << ',' << rel.c.z;
+    }
+    else
+        run.csv << ",,,,,,";
+
+    auto* activeHudItem = smart_cast<CHudItem*>(run.actor->inventory().ActiveItem());
+    if (weapon && activeHudItem && camera)
+    {
+        Fvector firePos, fireDir;
+        run.actor->g_fireParams(activeHudItem, firePos, fireDir);
+        const auto yawOf = [](const Fvector& dir) { return std::atan2(-static_cast<double>(dir.x), static_cast<double>(dir.z)); };
+        const auto pitchOf = [](const Fvector& dir) {
+            return std::atan2(static_cast<double>(dir.y), std::sqrt(static_cast<double>(dir.x) * dir.x + static_cast<double>(dir.z) * dir.z));
+        };
+        constexpr double twoPi = 6.28318530717958647692;
+        const double yawErr = std::remainder(yawOf(fireDir) - yawOf(camera->Direction()), twoPi);
+        const double pitchErr = pitchOf(fireDir) - pitchOf(camera->Direction());
+        run.csv << ',' << yawErr << ',' << pitchErr;
+    }
+    else
+        run.csv << ",,";
+
+    run.csv << ',';
+    if (auto* activeObject = smart_cast<CGameObject*>(run.actor->inventory().ActiveItem()))
+        WriteField(run.csv, activeObject->cNameSect().c_str());
+    run.csv << ',' << (weapon ? static_cast<int>(weapon->GetAddonsState()) : 0) << ',';
+    if (weapon && weapon->IsScopeAttached())
+        WriteField(run.csv, weapon->GetScopeName().size() ? weapon->GetScopeName().c_str() : weapon->cNameSect().c_str());
+    std::map<std::string, int> sectionCounts;
+    for (auto* item : run.actor->inventory().m_all)
+        if (item)
+            ++sectionCounts[item->object().cNameSect().c_str()];
+    std::string invSections;
+    for (const auto& [sect, count] : sectionCounts)
+    {
+        if (!invSections.empty())
+            invSections += ';';
+        invSections += sect + ':' + std::to_string(count);
+    }
+    run.csv << ',' << static_cast<int>(run.actor->inventory().m_all.size())
+            << ',' << (activeHudItem ? activeHudItem->GetState() : 0)
+            << ',' << (weapon ? weapon->GetAmmoElapsed() : 0) << ',';
+    WriteField(run.csv, invSections);
     run.csv << '\n';
 
     ++run.frames;

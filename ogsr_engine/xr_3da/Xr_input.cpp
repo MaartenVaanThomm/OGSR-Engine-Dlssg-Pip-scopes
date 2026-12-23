@@ -195,8 +195,22 @@ bool CInput::get_dik_name(int dik, LPSTR dest_str, int dest_sz) const
     return cnt != -1;
 }
 
+void CInput::SetInjectedKeyState(int dik, bool down)
+{
+    if (dik >= 0 && dik <= MOUSE_8)
+        injectedKeys[dik] = down;
+}
+
+void CInput::ClearInjectedKeyStates()
+{
+    ZeroMemory(injectedKeys, sizeof(injectedKeys));
+}
+
 BOOL CInput::iGetAsyncKeyState(int dik, bool hold) const
 {
+    if (dik >= 0 && dik <= MOUSE_8 && injectedKeys[dik])
+        return TRUE;
+
     // KRodin: да-да, я знаю, что этот код ужасен.
     switch (dik)
     {

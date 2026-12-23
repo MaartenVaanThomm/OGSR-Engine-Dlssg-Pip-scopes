@@ -1,0 +1,80 @@
+# menu_swap_switch_weapon on GA (OGSR-pr9-ga, save pr9ga, menu key kB hold mode).
+# Second weapon wpn_abakan_pso gets PSO genuinely attached via menu first; start AK-74 PSO -> Kobra swap, switch to wpn_abakan_pso ~150 ms after k3, wait 4 s.
+fixed_dt 0.01
+settle 3500
+cmd r_fps_lock fpslock60
+give wpn_abakan_pso
+wait 600
+give wpn_addon_scope_pso
+wait 600
+key kI down
+wait 30
+key kI up
+wait 600
+cursor 91 115
+wait 60
+key mouse1 down
+wait 20
+key mouse1 up
+wait 30
+key mouse1 down
+wait 20
+key mouse1 up
+wait 200
+key kI down
+wait 30
+key kI up
+wait 800
+key kB down
+wait 700
+key k3 down
+wait 30
+key k3 up
+wait 1500
+marker abakan_pso_ready
+key kB up
+wait 600
+key k3 down
+wait 30
+key k3 up
+wait 1500
+give wpn_addon_scope_kobra
+wait 600
+marker ak_ready
+wait 100
+key kB down
+wait 700
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 80
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 80
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 80
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 80
+marker kobra_selected
+wait 100
+key k3 down
+wait 30
+key k3 up
+marker swap_started
+wait 120
+key kB up
+wait 20
+key k2 down
+wait 30
+key k2 up
+wait 300
+marker weapon_switched
+wait 3500
+marker after_4s
+wait 200
+quit

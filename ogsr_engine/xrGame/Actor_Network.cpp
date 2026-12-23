@@ -52,6 +52,7 @@ CActor* Actor()
 
 BOOL CActor::net_Spawn(CSE_Abstract* DC)
 {
+    m_wpn_menu_engine_started = false;
     m_holder_id = ALife::_OBJECT_ID(-1);
     m_feel_touch_characters = 0;
     m_snd_noise = 0.0f;

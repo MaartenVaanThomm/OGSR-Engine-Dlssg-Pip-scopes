@@ -49,6 +49,7 @@ private:
     BOOL mouseState[COUNT_MOUSE_BUTTONS]{};
     u32 mouseTime[COUNT_MOUSE_BUTTONS]{};
     uint8_t KBState[COUNT_KB_BUTTONS]{};
+    bool injectedKeys[MOUSE_8 + 1]{};
 
     HRESULT CreateInputDevice(LPDIRECTINPUTDEVICE8* device, GUID guidDevice, const DIDATAFORMAT* pdidDataFormat, u32 dwFlags, u32 buf_size) const;
 
@@ -74,6 +75,8 @@ public:
     void iCapture(IInputReceiver* pc);
     void iRelease(IInputReceiver* pc);
     BOOL iGetAsyncKeyState(int dik, bool hold = false) const;
+    void SetInjectedKeyState(int dik, bool down);
+    void ClearInjectedKeyStates();
 
     virtual void OnFrame(void);
     virtual void OnAppActivate(void);
