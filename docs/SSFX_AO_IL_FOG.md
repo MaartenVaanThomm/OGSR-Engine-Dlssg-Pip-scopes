@@ -54,3 +54,14 @@ When these files exist, `CEffect_Rain` plays the one that fits `rain_density` an
 | `rain_loops\loop_weak\rain_loop_weak.ogg` | up to 0.4 |
 | `rain_loops\loop_medium\rain_loop_medium.ogg` | above 0.4, up to 0.8 |
 | `rain_loops\loop_storm\rain_loop_storm.ogg` | above 0.8 |
+
+## Sun shadows up to 600 m
+
+| Command | Default | Values |
+|---|---|---|
+| `ssfx_shadow_cascades` | `25,60,160` | width in metres of the near, middle and far sun shadow map; the far one goes up to 600 (300 before) |
+| `r__smap_cascade2_size` | `1024x1024` | texels of the far map, now up to `8192x8192` (256 MB); needs a restart. `r__smap_cascade0_size` sets the other two |
+
+- 600 m with 8192 texels has the same texel size (7 cm) as 300 m with 4096. The cost is mostly the trees drawn into the map.
+- The light of the far map stands `max(500, 1.7 * width)` metres behind the camera, so that with a low sun distant hills still cast shadows.
+- The depth bias of the far map is constant in metres (0.29 m, the value of the defaults) unless the texels are larger than the default ones.
