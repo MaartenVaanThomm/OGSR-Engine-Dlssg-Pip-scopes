@@ -490,7 +490,7 @@ def noise_rms(rows_a, rows_b, col):
         while j + 1 < len(b) and abs(num(b[j + 1], 't_ms') - t) < abs(num(b[j], 't_ms') - t):
             j += 1
         dt = num(b[j], 'dt')
-        if abs(num(b[j], 't_ms') - t) <= max(1, dt * 500):
+        if abs(num(b[j], 't_ms') - t) <= max(1, dt * 500) and r.get(col) not in (None, '') and b[j].get(col) not in (None, ''):
             dif.append((num(r, col) - num(b[j], col)) ** 2)
     return math.sqrt(sum(dif) / len(dif)) if dif else None
 
