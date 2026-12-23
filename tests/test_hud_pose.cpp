@@ -119,6 +119,23 @@ TEST(HudPose, ConjugateByTransformIsTMTinv)
     Q.expect_near(expected, 1e-4f);
 }
 
+TEST(HudPose, PoseZoomFadeSmoothstepBoundsAndMonotonic)
+{
+    CHECK_NEAR(pipdlssg::InspectPoseZoomFade(0.f), 1.f, 1e-7f);
+    CHECK_NEAR(pipdlssg::InspectPoseZoomFade(1.f), 0.f, 1e-7f);
+    CHECK_NEAR(pipdlssg::InspectPoseZoomFade(0.5f), 0.5f, 1e-6f);
+    CHECK_NEAR(pipdlssg::InspectPoseZoomFade(-0.2f), 1.f, 1e-7f);
+    CHECK_NEAR(pipdlssg::InspectPoseZoomFade(1.2f), 0.f, 1e-7f);
+    float prev = 1.f;
+    for (int i = 1; i <= 20; ++i)
+    {
+        const float f = pipdlssg::InspectPoseZoomFade(static_cast<float>(i) / 20.f);
+        CHECK(f <= prev + 1e-7f);
+        CHECK(f >= 0.f && f <= 1.f);
+        prev = f;
+    }
+}
+
 TEST(HudPose, UnapplyWorldTagsRemovesPoseAndSway)
 {
     const PureMat4 raw = PureMat4::make_affine(0.1f, 0.05f, -0.04f, 0.01f, 0.02f, 0.3f);

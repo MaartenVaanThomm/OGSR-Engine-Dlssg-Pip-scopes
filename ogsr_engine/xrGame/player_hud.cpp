@@ -1281,10 +1281,13 @@ void player_hud::update(const Fmatrix& cam_trans)
         attach_motion.advance(want_pose, Device.fTimeDelta, clampr(g_attach_pose_speed, 1.f, 25.f));
     }
 
-    if (attach_motion.opening || attach_motion.phase < 1.f)
+    const CWeapon* poseWeapon = m_attached_items[0] ? smart_cast<const CWeapon*>(m_attached_items[0]->m_parent_hud_item) : nullptr;
+    const float poseFade = pipdlssg::InspectPoseZoomFade(poseWeapon ? poseWeapon->GetZRotatingFactor() : 0.f);
+
+    if ((attach_motion.opening || attach_motion.phase < 1.f) && poseFade > 0.f)
     {
         const auto& pose = attach_motion.pose;
-        const float t = pose.turn;
+        const float t = pose.turn * poseFade;
         Fmatrix M_pose, tmp;
         M_pose.rotateZ(deg2rad(g_attach_pose_roll * t));
         tmp.rotateX(deg2rad(g_attach_pose_pitch * t));
@@ -1293,10 +1296,12 @@ void player_hud::update(const Fmatrix& cam_trans)
         M_pose.mulA_43(tmp);
 
         const Fvector pivot{0.10f, -0.10f, g_attach_pose_pivot_z};
-        const Fvector pos_off{g_attach_pose_x * pose.reach, g_attach_pose_y * pose.height, g_attach_pose_z * pose.reach};
+        Fvector pos_off{g_attach_pose_x * pose.reach, g_attach_pose_y * pose.height, g_attach_pose_z * pose.reach};
+        pos_off.mul(poseFade);
         Fvector rP;
         M_pose.transform_dir(rP, pivot);
         M_pose.c.set(pivot).add(pos_off).sub(rP);
+        M_pose.c.mul(poseFade);
 
         m_transform_pose[0] = pipdlssg::ConjugateByTransform(trans, M_pose);
         m_transform_pose_valid[0] = true;
@@ -1305,11 +1310,13 @@ void player_hud::update(const Fmatrix& cam_trans)
         if (g_attach_pose_onehand && !m_attached_items[1])
         {
             // Plynne zejscie lewej reki z loza broni w dol poza kadr (bron trzymana jedna reka jak w Crysis 2)
+            const float pr = pose.release * poseFade;
+            const float ph = pose.handHeight * poseFade;
             Fmatrix M_lhand, ltmp;
-            M_lhand.rotateZ(deg2rad(16.f * pose.release));
-            ltmp.rotateX(deg2rad(32.f * pose.release));
+            M_lhand.rotateZ(deg2rad(16.f * pr));
+            ltmp.rotateX(deg2rad(32.f * pr));
             M_lhand.mulA_43(ltmp);
-            M_lhand.c.set(-0.18f * pose.release, -0.44f * pose.release + g_attach_pose_y * pose.handHeight, -0.14f * pose.release);
+            M_lhand.c.set(-0.18f * pr, -0.44f * pr + g_attach_pose_y * ph, -0.14f * pr);
             m_transform_pose[1] = pipdlssg::ConjugateByTransform(trans_2, M_lhand);
             m_transform_pose_valid[1] = true;
             trans_2.mulB_43(M_lhand);

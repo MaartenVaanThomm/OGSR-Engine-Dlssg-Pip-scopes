@@ -1793,6 +1793,14 @@ inline bool PipBoundMayBeVisible(const PipOmniFaceBound& b, const PipFrustumPlan
     return true;
 }
 
+// Smoothstepped inspect-pose fade from ADS zoom factor: 1 at hip-fire (zoom 0), 0 at full zoom.
+inline float InspectPoseZoomFade(float zoomFactor)
+{
+    const float z = std::clamp(zoomFactor, 0.f, 1.f);
+    const float s = z * z * (3.f - 2.f * z);
+    return 1.f - s;
+}
+
 // Q = T * M * T^-1 in world space, from pre-pose transform T and local pose matrix M.
 // Generic on a matrix type providing identity(), invert() and mul(A, B).
 template <class Mat>
