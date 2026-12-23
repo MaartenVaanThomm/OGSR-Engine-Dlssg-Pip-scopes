@@ -2,6 +2,9 @@
 #include "../ogsr_engine/Include/vk_ui_seq.h"
 #include "mini_test.h"
 
+#include <algorithm>
+#include <initializer_list>
+
 TEST(VkUiSeq, ParsesPlainAndCycledFiles)
 {
     vk_ui_seq::Sequence s;
@@ -41,4 +44,17 @@ TEST(VkUiSeq, CycledGoesForwardThenBack)
     const size_t expected[] = {0, 1, 2, 2, 1, 0, 0, 1};
     for (uint32_t i = 0; i < 8; ++i)
         CHECK_EQ(vk_ui_seq::frameIndex(s, i * 100), expected[i]);
+}
+
+TEST(VkUiSeq, SequenceWinsOverDdsButNotOverMovies)
+{
+    const auto uses = [](std::initializer_list<std::string_view> files) {
+        return vk_ui_seq::usesSequence(
+            [&](std::string_view extension) { return std::find(files.begin(), files.end(), extension) != files.end(); });
+    };
+    CHECK(uses({".seq", ".dds"}));
+    CHECK(uses({".seq"}));
+    CHECK(!uses({".dds"}));
+    CHECK(!uses({".ogm", ".seq", ".dds"}));
+    CHECK(!uses({".avi", ".seq"}));
 }

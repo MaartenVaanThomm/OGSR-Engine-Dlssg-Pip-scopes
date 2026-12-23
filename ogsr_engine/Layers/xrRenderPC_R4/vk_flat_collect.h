@@ -88,8 +88,8 @@ struct MovieSource
 class FlatState
 {
 public:
-    // The texture name to draw now for a UI material texture: the name itself when it has a .dds
-    // (or no .seq), else the .seq frame R4 would bind at this time. Call once per shader set, so
+    // The texture name to draw now for a UI material texture: the .seq frame R4 would bind at this
+    // time when R4 would load the name as a sequence (even if it also has a .dds), else the name. Call once per shader set, so
     // size, image and drawn texture come from one frame. A missing or bad .seq and a missing frame
     // .dds are reported by the caller's .dds lookup.
     std::string FrameName(const std::string& name)
@@ -290,13 +290,8 @@ private:
     static std::optional<vk_ui_seq::Sequence> LoadSequence(const std::string& name)
     {
         string_path path{};
-        constexpr LPCSTR search[] = {"$level$", "$game_saves$", "$game_textures$"};
-        for (LPCSTR alias : search)
-        {
-            if (FS.path_exist(alias) && FS.exist(path, alias, name.c_str(), ".dds"))
-                return std::nullopt;
-        }
-        if (!FS.exist(path, "$game_textures$", name.c_str(), ".seq"))
+        const auto exists = [&](const char* extension) { return !!FS.exist(path, "$game_textures$", name.c_str(), extension); };
+        if (!vk_ui_seq::usesSequence(exists))
             return std::nullopt;
 
         IReader* reader = FS.r_open(path);

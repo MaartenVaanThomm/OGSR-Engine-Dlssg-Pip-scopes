@@ -69,6 +69,14 @@ inline bool parse(std::string_view text, Sequence& out)
     return !out.frames.empty();
 }
 
+// Whether CTexture::Load takes the .seq route: it tries .ogm, .avi, .seq and only then .dds, the
+// first three in $game_textures$ only. exists(extension) answers for that folder.
+template <class Exists>
+bool usesSequence(Exists&& exists)
+{
+    return !exists(".ogm") && !exists(".avi") && exists(".seq");
+}
+
 // The frame R4 binds at this Device.dwTimeContinual. Only for a successfully parsed sequence.
 inline size_t frameIndex(const Sequence& sequence, uint32_t timeMs)
 {
