@@ -185,8 +185,8 @@ inline Image expected(const Scene& s, const Tolerance& t, Control control = Cont
             triangle(p, control != Control::CullNone, t.edgePx, out.scored,
                 [&](size_t at, float ndc, float u, float v) {
                     const uint32_t px = static_cast<uint32_t>(at % kWidth), py = static_cast<uint32_t>(at / kWidth);
-                    const bool near = control != Control::NoOccluder && kOccluder.contains(px, py);
-                    if (ndc > (near ? ndcDepth(kOccluderZ) : ndcDepth(kReceiverZ) + kDepthMargin))
+                    const bool occluded = control != Control::NoOccluder && kOccluder.contains(px, py);
+                    if (ndc > (occluded ? ndcDepth(kOccluderZ) : ndcDepth(kReceiverZ) + kDepthMargin))
                         return;
                     covered[at] = 1;
                     const std::array<float, 4> c = sample(albedo, u, v, true);

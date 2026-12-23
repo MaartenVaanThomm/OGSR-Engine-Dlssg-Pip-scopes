@@ -190,8 +190,8 @@ inline Image expected(const Scene& s, const Tolerance& t, Control control = Cont
             triangle(p, control != Control::CullNone, t.edgePx, out.scored,
                 [&](size_t at, float ndc, float u, float v) {
                     const uint32_t px = static_cast<uint32_t>(at % kWidth), py = static_cast<uint32_t>(at / kWidth);
-                    const bool near = control != Control::NoOccluder && kOccluder.contains(px, py);
-                    if (ndc > ndcDepth(near ? kOccluderZ : kReceiverZ))
+                    const bool occluded = control != Control::NoOccluder && kOccluder.contains(px, py);
+                    if (ndc > ndcDepth(occluded ? kOccluderZ : kReceiverZ))
                         return;
                     if (control != Control::NoBackground && kBackground.contains(px, py))
                         return;

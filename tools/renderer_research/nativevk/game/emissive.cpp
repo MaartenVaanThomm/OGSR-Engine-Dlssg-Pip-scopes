@@ -1,0 +1,244 @@
+// Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+#include "emissive.h"
+
+#include "buffers.h"
+#include "n7_spv.h"
+#include "textures.h"
+
+#include <array>
+#include <cstring>
+#include <stdexcept>
+#include <vector>
+
+namespace gamevk
+{
+namespace
+{
+constexpr VkFormat kColor[1]{VK_FORMAT_R16G16B16A16_SFLOAT};
+constexpr VkFormat kDepth = VK_FORMAT_D32_SFLOAT;
+// Uniform offsets: both are multiples of the largest alignment Vulkan allows.
+constexpr uint32_t kConstantStride = 256, kPaletteBytes = 6144;
+
+// level_emissive_shader::Constants, padded to the module's 144 bytes.
+struct Constants
+{
+    float world[16], vp[16];
+    uint32_t mode;
+    float affects, pad[2];
+};
+static_assert(sizeof(Constants) == 144);
+}
+
+struct EmissivePass::State
+{
+    VkPhysicalDevice physical;
+    VkDevice device;
+    VkPhysicalDeviceMemoryProperties memory{};
+    VkDescriptorSetLayout setLayout{};
+    VkPipelineLayout layout{};
+    VkDescriptorPool pool{};
+    VkPipeline pipelines[2][2]{}; // [one bone][cull none]
+    MappedBuffer constants, palettes, vertices, indices;
+
+    State(VkPhysicalDevice physical, VkDevice device)
+        : physical(physical), device(device), constants(device), palettes(device), vertices(device), indices(device)
+    {
+    }
+    ~State()
+    {
+        for (const auto& row : pipelines)
+            for (const VkPipeline p : row)
+                if (p) vkDestroyPipeline(device, p, nullptr);
+        if (pool) vkDestroyDescriptorPool(device, pool, nullptr);
+        if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
+        if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
+    }
+
+    // The stride is the mesh's, so it is dynamic.
+    VkPipeline createPipeline(bool skinned, VkCullModeFlags cull) const
+    {
+        const VkVertexInputBindingDescription bindings[1]{{0, 44, VK_VERTEX_INPUT_RATE_VERTEX}};
+        const VkVertexInputAttributeDescription attributes[3]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+            {1, 0, VK_FORMAT_R32G32_SFLOAT, 12}, {2, 0, VK_FORMAT_R16G16B16A16_UINT, 20}};
+        PipelineDesc desc;
+        desc.vertex = skinned ? Shader{n7_spv::emissive1_VSMain, "VSMain"} : Shader{n7_spv::emissive0_VSMain, "VSMain"};
+        desc.pixel = {n7_spv::emissive_PSMain, "PSMain"};
+        desc.layout = layout;
+        desc.bindings = bindings;
+        desc.attributes = {attributes, skinned ? 3u : 2u};
+        desc.dynamicStride = true;
+        desc.colors = kColor;
+        desc.depth = kDepth;
+        desc.depthWrite = false;
+        desc.cull = cull;
+        return graphicsPipeline(device, desc);
+    }
+
+    void create()
+    {
+        vkGetPhysicalDeviceMemoryProperties(physical, &memory);
+        constexpr VkShaderStageFlags vs = VK_SHADER_STAGE_VERTEX_BIT, ps = VK_SHADER_STAGE_FRAGMENT_BIT;
+        const VkDescriptorSetLayoutBinding bindings[4]{{0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, vs | ps},
+            {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, vs}, {16, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, ps},
+            {48, VK_DESCRIPTOR_TYPE_SAMPLER, 1, ps}};
+        VkDescriptorSetLayoutCreateInfo setInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        setInfo.bindingCount = 4;
+        setInfo.pBindings = bindings;
+        require(vkCreateDescriptorSetLayout(device, &setInfo, nullptr, &setLayout), "emissive set layout");
+        VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        layoutInfo.setLayoutCount = 1;
+        layoutInfo.pSetLayouts = &setLayout;
+        require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout), "emissive pipeline layout");
+        for (int skinned = 0; skinned < 2; ++skinned)
+        {
+            pipelines[skinned][0] = createPipeline(skinned != 0, VK_CULL_MODE_BACK_BIT);
+            pipelines[skinned][1] = createPipeline(skinned != 0, VK_CULL_MODE_NONE);
+        }
+    }
+
+    std::vector<VkDescriptorSet> fill(const EmissiveInputs& in)
+    {
+        const vk_frame::Emissive& e = *in.emissive;
+        size_t vertexBytes = 0, indexBytes = 0;
+        for (uint32_t i = 0; i < e.count; ++i)
+        {
+            const uint32_t mesh = e.draws[i].model.mesh;
+            if (mesh >= in.meshCount || in.meshes[mesh].influences > 1u)
+                throw std::runtime_error("emissive: mesh");
+            vertexBytes += size_t{in.meshes[mesh].vertexCount} * in.meshes[mesh].stride;
+            indexBytes += size_t{in.meshes[mesh].indexCount} * 2;
+        }
+        constants.ensure(memory, size_t{e.count} * kConstantStride, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        palettes.ensure(memory, size_t{e.count} * kPaletteBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        vertices.ensure(memory, vertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        indices.ensure(memory, indexBytes, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+
+        if (pool)
+            vkDestroyDescriptorPool(device, pool, nullptr);
+        pool = VK_NULL_HANDLE;
+        const VkDescriptorPoolSize sizes[3]{{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, e.count * 2},
+            {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, e.count}, {VK_DESCRIPTOR_TYPE_SAMPLER, e.count}};
+        VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        poolInfo.maxSets = e.count;
+        poolInfo.poolSizeCount = 3;
+        poolInfo.pPoolSizes = sizes;
+        require(vkCreateDescriptorPool(device, &poolInfo, nullptr, &pool), "emissive pool");
+        const std::vector<VkDescriptorSetLayout> layouts(e.count, setLayout);
+        std::vector<VkDescriptorSet> sets(e.count);
+        VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        allocate.descriptorPool = pool;
+        allocate.descriptorSetCount = e.count;
+        allocate.pSetLayouts = layouts.data();
+        require(vkAllocateDescriptorSets(device, &allocate, sets.data()), "emissive sets");
+
+        size_t vertexAt = 0, indexAt = 0;
+        for (uint32_t i = 0; i < e.count; ++i)
+        {
+            const vk_frame::EmissiveDraw& d = e.draws[i];
+            const vk_frame::Mesh& mesh = in.meshes[d.model.mesh];
+            std::memcpy(vertices.mapped + vertexAt, mesh.vertices, size_t{mesh.vertexCount} * mesh.stride);
+            std::memcpy(indices.mapped + indexAt, mesh.indices, size_t{mesh.indexCount} * 2);
+            vertexAt += size_t{mesh.vertexCount} * mesh.stride;
+            indexAt += size_t{mesh.indexCount} * 2;
+
+            Constants c{};
+            std::memcpy(c.world, d.model.world, 64);
+            std::memcpy(c.vp, in.viewProjection, 64);
+            c.mode = d.mode;
+            c.affects = e.affects;
+            std::memcpy(constants.mapped + size_t{i} * kConstantStride, &c, sizeof(c));
+            if (mesh.influences)
+                std::memcpy(palettes.mapped + size_t{i} * kPaletteBytes, d.model.palette,
+                    size_t{d.model.boneCount} * 48);
+
+            const VkDescriptorBufferInfo buffers[2]{
+                {constants.buffer, VkDeviceSize{i} * kConstantStride, sizeof(Constants)},
+                {palettes.buffer, VkDeviceSize{i} * kPaletteBytes, kPaletteBytes}};
+            const VkDescriptorImageInfo images[2]{
+                {VK_NULL_HANDLE, in.frameImages->view(d.image), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                {in.frameImages->sampler(), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}};
+            const uint32_t slots[4]{0, 1, 16, 48};
+            std::array<VkWriteDescriptorSet, 4> writes{};
+            for (uint32_t s = 0; s < 4; ++s)
+            {
+                writes[s] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                writes[s].dstSet = sets[i];
+                writes[s].dstBinding = slots[s];
+                writes[s].descriptorCount = 1;
+                writes[s].descriptorType = s < 2 ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
+                    : s == 2                     ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE
+                                                 : VK_DESCRIPTOR_TYPE_SAMPLER;
+                if (s < 2)
+                    writes[s].pBufferInfo = &buffers[s];
+                else
+                    writes[s].pImageInfo = &images[s - 2];
+            }
+            vkUpdateDescriptorSets(device, 4, writes.data(), 0, nullptr);
+        }
+        constants.flush();
+        palettes.flush();
+        vertices.flush();
+        indices.flush();
+        return sets;
+    }
+
+    void record(VkCommandBuffer command, const EmissiveInputs& in, const Target& accum, const Target& depth)
+    {
+        if (accum.format() != kColor[0] || depth.format() != kDepth)
+            throw std::runtime_error("emissive: target format");
+        if (!in.emissive || !in.viewProjection)
+            throw std::runtime_error("emissive: missing inputs");
+        const vk_frame::Emissive& e = *in.emissive;
+        if (!e.count)
+            return;
+        if (!in.meshes || !in.frameImages)
+            throw std::runtime_error("emissive: missing meshes or images");
+        const std::vector<VkDescriptorSet> sets = fill(in);
+
+        VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        color.imageView = accum.view();
+        color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingAttachmentInfo tested = color;
+        tested.imageView = depth.view();
+        tested.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = accum.extent();
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &color;
+        rendering.pDepthAttachment = &tested;
+        vkCmdBeginRendering(command, &rendering);
+        setViewport(command, accum.extent());
+        VkDeviceSize vertexAt = 0, indexAt = 0;
+        for (uint32_t i = 0; i < e.count; ++i)
+        {
+            const vk_frame::ModelDraw& d = e.draws[i].model;
+            const vk_frame::Mesh& mesh = in.meshes[d.mesh];
+            const VkDeviceSize stride = mesh.stride;
+            vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                pipelines[mesh.influences][in.cull == VK_CULL_MODE_NONE]);
+            vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &sets[i], 0, nullptr);
+            vkCmdBindVertexBuffers2(command, 0, 1, &vertices.buffer, &vertexAt, nullptr, &stride);
+            vkCmdBindIndexBuffer(command, indices.buffer, indexAt, VK_INDEX_TYPE_UINT16);
+            vkCmdDrawIndexed(command, d.indexCount, 1, d.firstIndex, 0, 0);
+            vertexAt += VkDeviceSize{mesh.vertexCount} * mesh.stride;
+            indexAt += VkDeviceSize{mesh.indexCount} * 2;
+        }
+        vkCmdEndRendering(command);
+    }
+};
+
+EmissivePass::EmissivePass(VkPhysicalDevice physical, VkDevice device)
+    : state_(std::make_unique<State>(physical, device))
+{
+    state_->create();
+}
+EmissivePass::~EmissivePass() = default;
+void EmissivePass::record(
+    VkCommandBuffer command, const EmissiveInputs& inputs, const Target& accum, const Target& depth)
+{
+    state_->record(command, inputs, accum, depth);
+}
+}
