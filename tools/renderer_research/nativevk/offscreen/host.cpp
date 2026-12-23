@@ -181,9 +181,10 @@ int main(int argc, char** argv)
     context.destroy(); // validation also reports leaked objects here
     const unsigned errors = context.validationErrors.load();
     const unsigned other = context.otherWarnings.load();
-    std::printf("validation errors=%u warnings=%u other=%u expected=%u\n", errors, context.validationWarnings.load(),
-        other, context.expectedWarnings.load());
-    const bool ok = !failed && !errors && !other && !selected.empty();
+    const unsigned warnings = context.validationWarnings.load();
+    std::printf("validation errors=%u warnings=%u other=%u expected=%u loader=%u\n", errors, warnings, other,
+        context.expectedWarnings.load(), context.loaderWarnings.load());
+    const bool ok = !failed && !errors && !warnings && !other && !selected.empty();
     std::printf("RESULT %s passes=%zu failed=%u\n", ok ? "pass" : "fail", selected.size(), failed);
     return ok ? 0 : 1;
 }

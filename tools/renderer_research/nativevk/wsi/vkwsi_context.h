@@ -83,10 +83,12 @@ public:
   bool maintenance4 = false;
   // Counters survive destroy(). Errors: any ERROR message. Warnings: WARNING of type VALIDATION,
   // plus PERFORMANCE with Options::countPerformanceWarnings. Every other WARNING is in otherWarnings,
-  // except the one named in message_class.h, which is in expectedWarnings.
-  std::atomic<unsigned> validationErrors{0}, validationWarnings{0}, otherWarnings{0}, expectedWarnings{0};
+  // except the two named in message_class.h, which are in expectedWarnings and loaderWarnings.
+  std::atomic<unsigned> validationErrors{0}, validationWarnings{0}, otherWarnings{0}, expectedWarnings{0},
+      loaderWarnings{0};
 
-  void onMessage(VkDebugUtilsMessageSeverityFlagBitsEXT sev, VkDebugUtilsMessageTypeFlagsEXT type, const char *msg);
+  void onMessage(VkDebugUtilsMessageSeverityFlagBitsEXT sev, VkDebugUtilsMessageTypeFlagsEXT type, const char *id,
+                 const char *msg);
 
 private:
   bool fail(const std::string &e, bool unavailable);

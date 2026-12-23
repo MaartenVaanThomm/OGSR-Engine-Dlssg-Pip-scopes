@@ -18,6 +18,9 @@ int main() {
   std::string location4 = expected;
   location4.replace(location4.find("Location 3"), 10, "Location 4");
 
+  const std::string naming = std::string("Layer name GalaxyOverlayVkLayer ") + vkwsi::kLayerNaming;
+  const char *loader = vkwsi::kLoaderMessageId;
+
   int failures = 0;
   auto check = [&](int line, MessageClass got, MessageClass want) {
     if (got != want) {
@@ -26,15 +29,25 @@ int main() {
     }
   };
   for (bool count : {false, true}) {
-    check(__LINE__, vkwsi::classify(error, performance, expected.c_str(), count), MessageClass::Error);
-    check(__LINE__, vkwsi::classify(info, general, "x", count), MessageClass::Ignored);
-    check(__LINE__, vkwsi::classify(warning, validation, "x", count), MessageClass::Warning);
-    check(__LINE__, vkwsi::classify(warning, general, "x", count), MessageClass::Other);
-    check(__LINE__, vkwsi::classify(warning, performance, expected.c_str(), count), MessageClass::Expected);
-    check(__LINE__, vkwsi::classify(warning, validation, expected.c_str(), count), MessageClass::Warning);
-    check(__LINE__, vkwsi::classify(warning, general, expected.c_str(), count), MessageClass::Other);
-    check(__LINE__, vkwsi::classify(warning, performance, location4.c_str(), count),
+    check(__LINE__, vkwsi::classify(error, performance, nullptr, expected.c_str(), count), MessageClass::Error);
+    check(__LINE__, vkwsi::classify(info, general, nullptr, "x", count), MessageClass::Ignored);
+    check(__LINE__, vkwsi::classify(warning, validation, nullptr, "x", count), MessageClass::Warning);
+    check(__LINE__, vkwsi::classify(warning, general, nullptr, "x", count), MessageClass::Other);
+    check(__LINE__, vkwsi::classify(warning, performance, nullptr, expected.c_str(), count), MessageClass::Expected);
+    check(__LINE__, vkwsi::classify(warning, validation, nullptr, expected.c_str(), count), MessageClass::Warning);
+    check(__LINE__, vkwsi::classify(warning, general, nullptr, expected.c_str(), count), MessageClass::Other);
+    check(__LINE__, vkwsi::classify(warning, performance, nullptr, location4.c_str(), count),
           count ? MessageClass::Warning : MessageClass::Other);
+    check(__LINE__, vkwsi::classify(warning, general, loader, naming.c_str(), count), MessageClass::Loader);
+    check(__LINE__, vkwsi::classify(error, general, loader, naming.c_str(), count), MessageClass::Error);
+    check(__LINE__, vkwsi::classify(info, general, loader, naming.c_str(), count), MessageClass::Ignored);
+    check(__LINE__, vkwsi::classify(warning, validation, loader, naming.c_str(), count), MessageClass::Warning);
+    check(__LINE__, vkwsi::classify(warning, general | validation, loader, naming.c_str(), count), MessageClass::Warning);
+    check(__LINE__, vkwsi::classify(warning, performance, loader, naming.c_str(), count),
+          count ? MessageClass::Warning : MessageClass::Other);
+    check(__LINE__, vkwsi::classify(warning, general, nullptr, naming.c_str(), count), MessageClass::Other);
+    check(__LINE__, vkwsi::classify(warning, general, "Loader Message 2", naming.c_str(), count), MessageClass::Other);
+    check(__LINE__, vkwsi::classify(warning, general, loader, "another loader warning", count), MessageClass::Other);
   }
   std::printf("message_class_test failures=%d\n", failures);
   return failures ? 1 : 0;
