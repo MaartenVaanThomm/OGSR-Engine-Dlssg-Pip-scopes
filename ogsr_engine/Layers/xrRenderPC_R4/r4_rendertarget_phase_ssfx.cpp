@@ -82,6 +82,9 @@ void CRenderTarget::phase_ssfx_ao_il(CBackend& cmd_list)
         }
     }
 
+    // The passes above may leave a scaled viewport, and nothing before combine_1 resets it when there are no clouds
+    RImplementation.rmNormal(cmd_list);
+
     context->CopyResource(rt_ssfx_prev_pos->pSurface, rt_Position->pSurface);
 }
 

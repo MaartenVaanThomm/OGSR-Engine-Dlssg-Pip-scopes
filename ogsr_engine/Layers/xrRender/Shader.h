@@ -138,7 +138,7 @@ typedef resptr_core<ShaderElement, resptr_base<ShaderElement>> ref_selement;
 struct ECORE_API Shader : public xr_resource_flagged
 {
 public:
-    ref_selement E[6]; // R2 - 0=deffer,			1=norm_lod1(normal),	2=psm,			3=ssm,		4=dsm
+    ref_selement E[SHADER_ELEMENTS_MAX]; // R2 - 0=deffer,			1=norm_lod1(normal),	2=psm,			3=ssm,		4=dsm
 
     shared_str dbg_shader_name;
     shared_str dbg_texture_name;
