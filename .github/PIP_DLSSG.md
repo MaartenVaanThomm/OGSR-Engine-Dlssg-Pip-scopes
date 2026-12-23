@@ -132,6 +132,35 @@ These drive the in-game replay tests in `tools/immersion_test/` (see its [README
 | `immersion_replay <file> [csv_out]` | Runs a `.imr` replay script and writes one CSV row per frame. Relative paths resolve against `_appdata_`. | `ogsr_engine/xrGame/ImmersionReplay.cpp:431` |
 | `immersion_replay_stop` | Aborts a running replay and releases held actions. | `ogsr_engine/xrGame/ImmersionReplay.cpp:432` |
 | `-immersion_replay <file>` (command line) | Arms a replay that starts once a level is loaded and the actor exists. Put `-start server(<save>/single/alife/load) client(localhost)` last. | `ogsr_engine/xrGame/ImmersionReplay.cpp:417` |
+## Weapon attachment menu
+
+Weapon attachment menu section by Kimi K3.2 Flash
+
+The weapon attachment menu is a quick in-game UI for changing weapon add-ons. While open it draws up to three Crysis-style 3D-tracked cards anchored near the HUD weapon for silencer (`SILENCER` / `TŁUMIK`), grenade launcher (`LAUNCHER` / `GRANATNIK`) and scope (`SCOPE` / `CELOWNIK`), plus a settings gear icon in the bottom-right corner. Click a card or press its number hotkey (`1`, `2`, `3`) to detach the attached add-on, attach the selected bag item or start a scope swap; `<`/`>` arrows or `LEFT`/`RIGHT` cycle scope candidates. Movement keys stay usable while the menu is open and the weapon uses the inspect pose (the dialog calls `SetAllowMovement(true)` and `SetWeaponInspectPose(true)` via `pcall`).
+
+- **Startup:** the engine starts the menu once per level load for the local player actor on its first update after the script binder object and `db.actor` exist (`CActor::TryStartWpnAttachMenu` in `ogsr_engine/xrGame/Actor.cpp:788`, `script_engine().functor` at `ogsr_engine/xrGame/Actor.cpp:819`). It checks `FS.exist` for `$game_scripts$wpn_attach_menu.script` first, so when the script file is absent nothing happens (no error and no log spam). Mod-pack hooks that also call `wpn_attach_menu.start()` keep working: the `started` guard (`Game/Resources_SoC_1.0006/gamedata/scripts/wpn_attach_menu.script:2089`, `Game/Resources_SoC_1.0006/gamedata/scripts/wpn_attach_menu.script:2094`) keeps exactly one `level.add_call` poll callback and `load_cfg` reloads settings.
+- **Default key and settings:** script default key is `DIK_B` (`B`) with `hold_mode = true`, `play_sounds = true`, `show_empty = false`, `show_integrated = true` (`Game/Resources_SoC_1.0006/gamedata/scripts/wpn_attach_menu.script:25`). The gear icon opens the settings panel: rebind key (press new key, `ESC` cancels), toggle hold/toggle mode, show/hide empty slots, show/hide integrated add-ons. Values changed in the menu are stored in the save (`pstor` via `xr_logic.pstor_store`) and take priority over `wpn_attach_menu.ltx` on load because `load_cfg` reads the ltx first and then applies `pstor` overrides (`Game/Resources_SoC_1.0006/gamedata/scripts/wpn_attach_menu.script:317`). `play_sounds` is read from the ltx only. If the chosen key is also bound to a game action (primary or secondary binding via `dik_to_bind`), the settings hint line shows an amber warning (`WARN: key already in use`, or Polish equivalent); the warning never blocks or changes the key. Console-command binds (`bindConsoleCmds`) are not exposed to Lua script, so they are not checked.
+- **Language:** all labels come from the `TEXT` table inside `wpn_attach_menu.script` (not XML string tables, which packs may override). Polish is used when `g_language` (read via `get_console():get_string("g_language")`) is `pol` or `pl` (case-insensitive); English is used for all other values or if it cannot be read.
+- **Files:**
+  - Script: `Game/Resources_SoC_1.0006/gamedata/scripts/wpn_attach_menu.script` (`$game_scripts$wpn_attach_menu.script`).
+  - Default config: `Game/Resources_SoC_1.0006/gamedata/config/misc/wpn_attach_menu.ltx` (`$game_config$misc\wpn_attach_menu.ltx`, section `[wpn_attach_menu]` with `key`, `hold_mode`, `play_sounds`, `show_empty`, `show_integrated`). Pose speed is not an ltx key.
+
+### Inspect pose console commands
+
+Registered in `ogsr_engine/xrGame/console_commands.cpp:1700-1709` with defaults in `ogsr_engine/xrGame/player_hud.cpp:17-28` and applied in `player_hud.cpp` (`ogsr_engine/xrGame/player_hud.cpp:1281`).
+
+| Command | Type | Range | Default | Description | Source |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `g_attach_pose_enable` | Integer | 0 to 1 | 1 | Enables the attachment inspect pose; 0 disables it. | `ogsr_engine/xrGame/console_commands.cpp:1700`; `ogsr_engine/xrGame/player_hud.cpp:17` |
+| `g_attach_pose_onehand` | Integer | 0 to 1 | 1 | Uses the one-hand pose without the left hand on the grip when enabled. | `ogsr_engine/xrGame/console_commands.cpp:1701`; `ogsr_engine/xrGame/player_hud.cpp:18` |
+| `g_attach_pose_yaw` | Float | -90 to 90 | -44 | Inspect pose rotation yaw in degrees. | `ogsr_engine/xrGame/console_commands.cpp:1702`; `ogsr_engine/xrGame/player_hud.cpp:21` |
+| `g_attach_pose_pitch` | Float | -90 to 90 | -34 | Inspect pose rotation pitch in degrees. | `ogsr_engine/xrGame/console_commands.cpp:1703`; `ogsr_engine/xrGame/player_hud.cpp:22` |
+| `g_attach_pose_roll` | Float | -90 to 90 | -24 | Inspect pose rotation roll in degrees. | `ogsr_engine/xrGame/console_commands.cpp:1704`; `ogsr_engine/xrGame/player_hud.cpp:23` |
+| `g_attach_pose_x` | Float | -0.5 to 0.5 | 0.0 | Inspect pose position offset X in metres. | `ogsr_engine/xrGame/console_commands.cpp:1705`; `ogsr_engine/xrGame/player_hud.cpp:24` |
+| `g_attach_pose_y` | Float | -0.5 to 0.5 | 0.09 | Inspect pose position offset Y in metres. | `ogsr_engine/xrGame/console_commands.cpp:1706`; `ogsr_engine/xrGame/player_hud.cpp:25` |
+| `g_attach_pose_z` | Float | -0.5 to 0.5 | 0.26 | Inspect pose position offset Z in metres. | `ogsr_engine/xrGame/console_commands.cpp:1707`; `ogsr_engine/xrGame/player_hud.cpp:26` |
+| `g_attach_pose_pivot_z` | Float | 0.0 to 1 | 0.38 | Inspect pose pivot Z offset used for pivot compensation. | `ogsr_engine/xrGame/console_commands.cpp:1708`; `ogsr_engine/xrGame/player_hud.cpp:27` |
+| `g_attach_pose_speed` | Float | 1 to 25 | 4 | Inspect pose animation speed; console command only, not an ltx key. | `ogsr_engine/xrGame/console_commands.cpp:1709`; `ogsr_engine/xrGame/player_hud.cpp:28`, `ogsr_engine/xrGame/player_hud.cpp:1281` |
 
 ## Credits
 
