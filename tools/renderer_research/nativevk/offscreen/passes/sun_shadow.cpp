@@ -71,7 +71,7 @@ struct Harness
                 throw std::runtime_error(std::string("fixture rejected: ") + result.token);
 
         const gamevk::SunCasters inputs{&scene.sun, &scene.wind, scene.meshes.data(), frame.meshCount, &geometry,
-            &level, &images};
+            &level, &images, scene.twoSidedStatic};
         device.submit([&](VkCommandBuffer command) { pass.record(command, inputs); });
         Depth depth;
         for (uint32_t c = 0; c < 3; ++c)

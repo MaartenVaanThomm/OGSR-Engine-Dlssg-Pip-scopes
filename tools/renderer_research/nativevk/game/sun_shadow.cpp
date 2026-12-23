@@ -8,14 +8,24 @@
 //                r5_native_shadow_pipeline.h:511-516.
 //  bias          none, depth clip on: DX12 r5_native_shadow_pipeline.h:502-505
 //                (the cascade matrices already carry it, level_shadow_bridge.h).
-//  front face    clockwise: DX12 r5_native_shadow_pipeline.h:501.
-//  culling       static opaque none: DX12 r5_native_shadow_pipeline.h:498-500,
-//                R4 xrRenderPC_R4/blender_deffer_flat.cpp:83-92 (SE_R2_SHADOW with
-//                R2FLAG_SMAP_2SIDE, on by default: xrRender/xrRender_console.cpp:256);
-//                cutout back: DX12 r5_native_shadow_pipeline.h:498-500;
-//                trees back: r5_native_shadow_tree_pipeline.h:583-584;
-//                models back: r5_native_shadow_model_pipeline.h:570-571;
-//                R4 default xrRender/R_Backend_Runtime.cpp:27.
+//  front face    clockwise on screen: R4 FrontCounterClockwise FALSE,
+//                xrRenderDX10/dx10StateUtils.cpp:120; DX12
+//                r5_native_shadow_pipeline.h:501. setViewport flips y, so the
+//                framebuffer equals D3D's and VK_FRONT_FACE_CLOCKWISE holds.
+//  culling       R4's default is back (xrRenderDX10/dx10StateUtils.cpp:119);
+//                a shadow element changes it only with D3DRS_CULLMODE. Per draw:
+//                opaque level: none under r_smap_2side, on by default
+//                  (xrRenderPC_R4/blender_deffer_flat.cpp:83-92,
+//                  xrRender/Blender_BmmD.cpp:137-146,
+//                  xrRender/xrRender_console.cpp:256), else back;
+//                cutout level: back (xrRenderPC_R4/blender_deffer_aref.cpp:117);
+//                trees: back (xrRender/Blender_tree.cpp:111);
+//                models: back (xrRenderPC_R4/blender_deffer_model.cpp:145,
+//                  xrRender/Blender_Model_EbB.cpp:120).
+//                Mirrored transforms do not flip the state. LevelDraw names no
+//                blender, so every opaque level caster follows the terrain and
+//                flat blenders. DX12 agrees (r5_native_shadow_pipeline.h:498-500,
+//                tree :583-584, model :570-571).
 //  sampler       linear min/mag/mip, wrap, no bias:
 //                r5_native_shadow_pipeline.h:376-389.
 //  vertex input  r5_native_shadow_pipeline.h:433-459, tree :520-546, model
@@ -46,6 +56,7 @@ constexpr uint32_t kPaletteBytes = 6144, kInstanceBytes = 64;
 enum Kind : uint32_t
 {
     OpaqueStatic,
+    OpaqueStaticCulled, // r_smap_2side off
     Cutout24,
     Cutout28,
     TreeTrunk,
@@ -160,6 +171,8 @@ struct SunShadowPass::State
 
         pipelines[OpaqueStatic] = pipeline({n7_spv::shadow_opaque_VSMain, "VSMain"}, {},
             {&perVertex, 1}, {&position, 1}, none);
+        pipelines[OpaqueStaticCulled] = pipeline({n7_spv::shadow_opaque_VSMain, "VSMain"}, {},
+            {&perVertex, 1}, {&position, 1}, back);
         for (const uint32_t uvOffset : {24u, 28u})
         {
             const VkVertexInputAttributeDescription cutout[4]{position,
@@ -342,7 +355,8 @@ struct SunShadowPass::State
         const bool cutout = d.mode == static_cast<uint32_t>(level_shadow::Mode::Cutout);
         const VkDescriptorSet set = descriptors(graph.transform, cutout ? d.alphaRef : 0.f, nullptr, 0, 0,
             cutout ? in.levelTextures->view(d.image) : VK_NULL_HANDLE, VK_NULL_HANDLE);
-        bind(command, !cutout ? OpaqueStatic : d.uvOffset == 24 ? Cutout24 : Cutout28, set);
+        bind(command, !cutout ? (in.twoSidedStatic ? OpaqueStatic : OpaqueStaticCulled)
+                              : d.uvOffset == 24 ? Cutout24 : Cutout28, set);
         bindLevel(command, *in.level, d);
         vkCmdDrawIndexed(command, d.indexCount, 1, d.firstIndex, static_cast<int32_t>(d.baseVertex), 0);
     }

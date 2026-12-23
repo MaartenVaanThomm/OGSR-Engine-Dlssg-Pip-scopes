@@ -68,6 +68,8 @@ enum class Control : uint32_t
     IgnoreCutout,       // alphaRef 0
     IdentityPalette,
     NoWind,
+    CulledFacesFront,  // the wrongly wound casters wound correctly
+    CullOpaqueStatic,  // r_smap_2side off
     Count
 };
 
@@ -76,7 +78,7 @@ inline const char* name(Control c)
     static constexpr const char* names[] = {"none", "remove_opaque", "remove_alternate", "remove_cutout",
         "remove_trunk", "remove_still", "remove_branch", "remove_rigid", "remove_rigid_alpha", "remove_skinned",
         "remove_skinned_alpha", "shift_matrix", "normal_for_alternate", "ignore_cutout", "identity_palette",
-        "no_wind"};
+        "no_wind", "culled_faces_front", "cull_opaque_static"};
     static_assert(std::size(names) == static_cast<size_t>(Control::Count));
     return names[static_cast<uint32_t>(c)];
 }
@@ -162,6 +164,7 @@ struct Scene
     std::deque<std::vector<float>> palettes;
     vk_frame::Wind wind{};
     vk_frame::SunShadows sun{};
+    bool twoSidedStatic = true; // SunCasters::twoSidedStatic
     uint32_t treeInstances = 0;
 
     Scene() = default;
@@ -279,7 +282,9 @@ inline void build(Scene& s, Control control)
     vk_frame::LevelDraw cutouts[3] = {
         detail::addQuad(s, 1, column(3), rowY[0], 1.1f, -0.5f, 1.f, true, Mode::Cutout, 24),
         detail::addQuad(s, 1, column(4), rowY[0], 0.9f, 0.7f, -1.f, true, Mode::Cutout, 28),
-        detail::addQuad(s, 1, column(5), rowY[0], 1.1f, 0.f, 0.f, false, Mode::Cutout, 24)};
+        detail::addQuad(s, 1, column(5), rowY[0], 1.1f, 0.f, 0.f, control == Control::CulledFacesFront,
+            Mode::Cutout, 24)};
+    s.twoSidedStatic = control != Control::CullOpaqueStatic;
     for (int i = 0; i < 3; ++i)
     {
         if (control == Control::IgnoreCutout)
@@ -330,7 +335,7 @@ inline void build(Scene& s, Control control)
     addTree(TreeMode::Trunk, {{column(0), base, 0.3f}, {column(1), base, -0.4f}}, true, !removed(Kind::Trunk));
     addTree(TreeMode::Still, {{column(2), base, 0.2f}}, true, !removed(Kind::Still));
     addTree(TreeMode::Branch, {{column(3), base, 0.f}}, true, !removed(Kind::Branch));
-    addTree(TreeMode::Still, {{column(5), base, 0.f}}, false, true); // culled back face
+    addTree(TreeMode::Still, {{column(5), base, 0.f}}, control == Control::CulledFacesFront, true); // wrong winding
 
     // Rows 2 and 3: models with 0..4 influences, opaque then with an alpha image.
     detail::quadIndices(s.meshIndices, true);
@@ -400,6 +405,24 @@ inline void build(Scene& s, Control control)
                 s.models[c].push_back(d);
             }
         }
+
+    {
+        vk_frame::ModelDraw d = s.models[0].empty() ? vk_frame::ModelDraw{} : s.models[0].back();
+        d.ordinal = item(vk_frame::ItemKind::Model, static_cast<uint32_t>(s.models[0].size()));
+        d.mesh = 0;
+        d.boneCount = 0;
+        d.palette = nullptr;
+        d.image = vk_frame::unused;
+        d.alphaRef = 0.f;
+        for (uint32_t c = 0; c < 3; ++c)
+        {
+            Matrix wvp = translated(cascades[c], column(5), rowY[2], 0.f);
+            if (control != Control::CulledFacesFront)
+                wvp[0] = -wvp[0];
+            std::memcpy(d.wvp, wvp.data(), sizeof(d.wvp));
+            s.models[c].push_back(d);
+        }
+    }
 
     s.sun.nearEdge = kNearEdge;
     s.sun.farEdge = kFarEdge;
@@ -718,8 +741,8 @@ inline Expected expect(const Scene& s, uint32_t cascade, const Tolerance& tolera
                     }
                     p[k] = detail::project(position, g.transform, u, w);
                 }
-                // Static opaque sun casters are unculled, cutouts cull back faces.
-                raster.triangle(p, cutout, cutout ? &alpha : nullptr, d.alphaRef,
+                // Opaque level casters are unculled under r_smap_2side; cutouts cull back faces.
+                raster.triangle(p, cutout || !s.twoSidedStatic, cutout ? &alpha : nullptr, d.alphaRef,
                     cutout ? Kind::Cutout : d.set ? Kind::Alternate : Kind::Opaque);
             }
         }

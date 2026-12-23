@@ -29,6 +29,9 @@ struct SunCasters
     const LevelGpu* level = nullptr;
     const Textures* levelTextures = nullptr; // by level texture ID
     const Textures* frameImages = nullptr;   // by Frame::images index; may be null
+    // R4's r_smap_2side (on by default): opaque level casters cull nothing.
+    // The frame has no field for it; the caller passes R4's flag.
+    bool twoSidedStatic = true;
 };
 
 class SunShadowPass
