@@ -20,6 +20,7 @@
 // Gemini 4 Hydrogen (Medium), 15 December 2026.
 #include "flat.h"
 #include "ui.h"
+#include "level_gpu.h"
 #include "world.h"
 #include "textures.h"
 #include "mip_probe.h"
@@ -85,6 +86,7 @@ struct Renderer
     std::unique_ptr<gamevk::Ui> ui;
     std::unique_ptr<gamevk::Flat> flat;
     std::unique_ptr<gamevk::World> world;
+    std::unique_ptr<gamevk::LevelGpu> level; // uploadLevel route; never together with world
     std::unique_ptr<gamevk::Textures> textures;
     uint32_t textureGeneration = 0;
     uint32_t textureCount = 0;
@@ -113,6 +115,12 @@ struct Renderer
         return world && world->generation() == generation;
     }
 
+    // The texture calls and unloadWorld serve either route.
+    bool validGeometry(uint32_t generation) const
+    {
+        return validWorld(generation) || (level && level->generation() == generation);
+    }
+
     void retireTextures()
     {
         textures.reset();
@@ -130,7 +138,7 @@ struct Renderer
     {
         if (failed || open)
             return fail("invalid texture begin state");
-        if (!validWorld(generation))
+        if (!validGeometry(generation))
             return fail("invalid texture begin generation");
         if (textures || textureOpen || textureSealed)
             return fail("texture sequence already active");
@@ -174,7 +182,7 @@ struct Renderer
             return fail("invalid texture upload state");
         if (!verifiedHash || !mips || !mipCount || mipCount > 16)
             return fail("invalid texture upload arguments");
-        if (!validWorld(generation) || generation != textureGeneration || !textures ||
+        if (!validGeometry(generation) || generation != textureGeneration || !textures ||
             !textureOpen || textureSealed)
             return fail("invalid texture upload generation or sequence");
         if (id >= textureCount)
@@ -202,7 +210,7 @@ struct Renderer
     {
         if (failed || open)
             return fail("invalid texture end state");
-        if (!validWorld(generation) || generation != textureGeneration || !textures ||
+        if (!validGeometry(generation) || generation != textureGeneration || !textures ||
             !textureOpen || textureSealed)
             return fail("invalid texture end generation or sequence");
         if (textureUploaded != textureCount)
@@ -845,6 +853,8 @@ struct Renderer
         flat.reset();
         if (world) fail("unreleased world at shutdown");
         world.reset();
+        if (level) fail("unreleased level at shutdown");
+        level.reset();
         if (textures) fail("unreleased textures at shutdown");
         retireTextures();
         const bool resourcesClean = ui->shutdown();
@@ -981,7 +991,7 @@ bool __cdecl controls() noexcept
 bool __cdecl uploadWorld(const vk_game::WorldBuffers* src) noexcept
 {
     return call<bool>([&](Renderer& state) {
-        if (state.failed || state.open || state.world || state.textures || !src || src->generation <= state.lastGeneration)
+        if (state.failed || state.open || state.world || state.level || state.textures || !src || src->generation <= state.lastGeneration)
             return state.fail("invalid world upload generation or state");
         state.world = std::make_unique<gamevk::World>(state.context.physical, state.context.device, state.log, *src);
         if (state.lastGeneration)
@@ -1085,13 +1095,22 @@ bool __cdecl deferredFrame(const vk_game::FlatScene* scene, const vk_game::Defer
     });
 }
 
-// N7 ABI 13 (V1): the entry points exist and check their input. No level is
-// uploaded and nothing is drawn, so neither touches renderer state.
-bool __cdecl uploadLevel(const vk_frame::LevelBuffers*) noexcept
+// N7 ABI 13. uploadLevel replaces uploadWorld on the new route: both geometry
+// sets, once per level. submitFrame checks its input and draws nothing yet.
+bool __cdecl uploadLevel(const vk_frame::LevelBuffers* src) noexcept
 {
-    return call<bool>([](Renderer& state) {
-        if (state.log) state.log("! R5VK uploadLevel: %s", "frame_route_not_implemented");
-        return false;
+    return call<bool>([&](Renderer& state) {
+        // bytes guards the layout: check it before any other field is read.
+        if (state.failed || state.open || state.world || state.level || state.textures || !src ||
+            src->bytes != sizeof(vk_frame::LevelBuffers) || src->worldGeneration <= state.lastGeneration)
+            return state.fail("invalid level upload generation or state");
+        state.level = std::make_unique<gamevk::LevelGpu>(state.context.physical, state.context.device,
+            state.context.queue, state.context.family, *src);
+        state.lastGeneration = src->worldGeneration;
+        if (state.log)
+            state.log("R5VK level uploaded generation=%u set0=%u set1=%u", src->worldGeneration,
+                state.level->layout(0).bytes, state.level->layout(1).bytes);
+        return true;
     });
 }
 
@@ -1111,8 +1130,9 @@ bool __cdecl submitFrame(const vk_frame::Frame* frame, vk_frame::Result* result)
         return false;
     }
     const Renderer& state = *renderer;
-    const vk_frame::Resident resident{state.world ? state.world->generation() : 0u, state.textureCount,
-        state.reportedExtent.width, state.reportedExtent.height, nullptr};
+    const vk_frame::Resident resident{
+        state.level ? state.level->generation() : state.world ? state.world->generation() : 0u, state.textureCount,
+        state.reportedExtent.width, state.reportedExtent.height, state.level ? &state.level->resident() : nullptr};
     if (vk_frame::validate(*frame, resident, *result))
         report(vk_frame::Status::Failed, "frame_route_not_implemented");
     if (state.log) state.log("! R5VK submitFrame: %s", result->token);
@@ -1122,7 +1142,7 @@ bool __cdecl submitFrame(const vk_frame::Frame* frame, vk_frame::Result* result)
 bool __cdecl unloadWorld(uint32_t generation) noexcept
 {
     return call<bool>([&](Renderer& state) {
-        if (!state.validWorld(generation))
+        if (!state.validGeometry(generation))
             return state.fail("invalid world unload generation");
         if (vkDeviceWaitIdle(state.context.device) != VK_SUCCESS)
             return state.fail("world retirement failed");
@@ -1135,6 +1155,7 @@ bool __cdecl unloadWorld(uint32_t generation) noexcept
         if (hadSurface) state.world.reset();
         state.retireTextures();
         if (!hadSurface) state.world.reset();
+        state.level.reset();
         if (state.log) state.log("R5VK world unloaded generation=%u", generation);
         return true;
     });
