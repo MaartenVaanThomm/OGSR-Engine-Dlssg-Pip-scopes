@@ -210,7 +210,7 @@ public:
         {
             level_ui_collect::clear_ui_shader();
             flat.ResetActive();
-            currentTexture = uiShader.inited() ? GetTexture(uiShader.textureName, vk_ui::ImageUse::color) : UiTexture{};
+            currentTexture = uiShader.inited() ? GetTexture(flat.FrameName(uiShader.textureName), vk_ui::ImageUse::color) : UiTexture{};
             return;
         }
 
@@ -244,8 +244,9 @@ public:
         {
             uint32_t width = 0;
             uint32_t height = 0;
-            flat.ResolveDdsExtent(uiShader.textureName, width, height);
-            flat.SetActiveTexture(uiShader.textureName, width, height);
+            const std::string image = flat.FrameName(uiShader.textureName);
+            flat.ResolveDdsExtent(image, width, height);
+            flat.SetActiveTexture(image, width, height);
         }
     }
 
