@@ -20,6 +20,8 @@
 //             (r4_rendertarget_phase_combine.cpp:212). Scene write mask RGB, mask
 //             RGBA (r5_native_particles.h createPso, createDistortionPso).
 //   indices   0,1,2,3,2,1 per quad (R_Backend.cpp:26-40).
+//   cull      none without dfCulling (ParticleEffect.cpp:563), so quads wound
+//             counter-clockwise (tiles 0, 1, 2, 13) are drawn like the others.
 //
 // Tolerances
 //   colour 0.002 absolute per channel. The target is RGBA16F: one ulp in [1, 2)
@@ -82,6 +84,7 @@ struct Sprite
     level_particles::Blend blend;
     uint32_t texture, colour;
     float u;
+    bool reversed = false; // wound counter-clockwise, D3D's back face
 };
 struct Tile
 {
@@ -100,13 +103,13 @@ inline constexpr Tile kTileCases[kTiles]{{"add_far", 10, 10}, {"alphaadd_far", 1
 
 // Submission order is list order within each phase.
 inline constexpr Sprite kSprites[]{
-    {0, Phase::Additive, Blend::Add, Solid, kColourA, .5f},
-    {1, Phase::Additive, Blend::AlphaAdd, Solid, kColourA, .5f},
+    {0, Phase::Additive, Blend::Add, Solid, kColourA, .5f, true},
+    {1, Phase::Additive, Blend::AlphaAdd, Solid, kColourA, .5f, true},
     {7, Phase::Additive, Blend::Add, Solid, kColourA, .5f},
     {10, Phase::Additive, Blend::Add, Solid, kColourA, .5f},
     {11, Phase::Additive, Blend::Add, ZeroAlpha, kColourA, .5f},
     {12, Phase::Additive, Blend::Add, TwoTexel, kWhite, 1.25f}, // wrap: texel 0, clamp would give texel 1
-    {2, Phase::Sorted, Blend::Alpha, Solid, kColourA, .5f},
+    {2, Phase::Sorted, Blend::Alpha, Solid, kColourA, .5f, true},
     {3, Phase::Sorted, Blend::Alpha, Solid, kColourA, .5f},
     {4, Phase::Sorted, Blend::Alpha, Solid, kColourA, .5f},
     {5, Phase::Sorted, Blend::Alpha, Solid, kColourA, .5f},
@@ -116,7 +119,7 @@ inline constexpr Sprite kSprites[]{
     {9, Phase::Sorted, Blend::Alpha, Solid, kColourB, .5f},
     {10, Phase::Sorted, Blend::Alpha, Solid, kColourB, .5f},
     {15, Phase::Sorted, Blend::Alpha, Solid, kColourA, .5f},
-    {13, Phase::Distortion, Blend::Alpha, Distort, kColourA, .5f},
+    {13, Phase::Distortion, Blend::Alpha, Distort, kColourA, .5f, true},
     {14, Phase::Distortion, Blend::Alpha, Distort, kColourA, .5f},
     {15, Phase::Distortion, Blend::Alpha, Distort, kColourA, .5f}};
 
@@ -147,6 +150,8 @@ struct Scene
             const float y1 = (1.f - static_cast<float>(s.tile / 4) * .5f) * kDepth, y0 = y1 - .5f * kDepth;
             vertices.push_back({{{x0, y0, kDepth}, s.colour, {s.u, .5f}}, {{x0, y1, kDepth}, s.colour, {s.u, .5f}},
                 {{x1, y0, kDepth}, s.colour, {s.u, .5f}}, {{x1, y1, kDepth}, s.colour, {s.u, .5f}}});
+            if (s.reversed)
+                std::swap(vertices.back()[1], vertices.back()[2]);
             auto& list = s.phase == Phase::Additive ? additive : s.phase == Phase::Sorted ? sorted : distort;
             const uint32_t ordinal = static_cast<uint32_t>(list.size());
             list.push_back({ordinal, static_cast<uint32_t>(vk_frame::ItemKind::Particle),
@@ -183,7 +188,8 @@ enum class Fault
     Linearised,     // the d1c6ee9f0 PSMain: rgb = pow(rgb, 2.2)
     SortedReversed, // Blended::sorted walked backwards
     NoFog,          // fog plane 0,0,0,1
-    NoSoft          // position buffer all sky
+    NoSoft,         // position buffer all sky
+    CullBack        // Raster::cull back: the reversed quads vanish, the rest stay
 };
 
 struct Pixel
@@ -216,6 +222,8 @@ inline Pixel expected(uint32_t tile, Fault fault = Fault::None)
     const double fog = fault == Fault::NoFog ? 1.0 : std::clamp(kFogPlane[2] * kDepth + kFogPlane[3], 0.f, 1.f);
     for (const Sprite& s : order)
     {
+        if (s.reversed && fault == Fault::CullBack)
+            continue;
         const Texels& t = texels[s.texture];
         const size_t texel = t.width == 2 && std::fmod(s.u, 1.f) >= .5f ? 4 : 0;
         const double colour[4]{((s.colour >> 16) & 255) / 255.0, ((s.colour >> 8) & 255) / 255.0,

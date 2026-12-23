@@ -68,6 +68,21 @@ TEST(VkParticles, EveryPlantedFaultIsDetectable)
     CHECK_EQ(detected(fx::Fault::SortedReversed), 1u << 9);
     CHECK(detected(fx::Fault::NoFog) & (1u << 2));
     CHECK(detected(fx::Fault::NoSoft) & (1u << 4));
+    CHECK_EQ(detected(fx::Fault::CullBack), 0x0007u); // tile 13 is mask only
+    CHECK_EQ(fx::expected(13, fx::Fault::CullBack).maskDrawn, false);
+}
+
+TEST(VkParticles, ReversedSpritesAreBackFaces)
+{
+    const fx::Scene s;
+    for (size_t i = 0; i < s.particles.size(); ++i)
+    {
+        const level_particles::Vertex* v = s.particles[i].vertices;
+        // z of the screen-space cross product, y up: negative is clockwise.
+        const float cross = (v[1].position[0] - v[0].position[0]) * (v[2].position[1] - v[0].position[1]) -
+            (v[1].position[1] - v[0].position[1]) * (v[2].position[0] - v[0].position[0]);
+        CHECK(fx::kSprites[i].reversed ? cross > 0 : cross < 0);
+    }
 }
 
 TEST(VkParticles, FixtureObeysTheFrameRules)
@@ -89,7 +104,8 @@ TEST(VkParticles, FixtureObeysTheFrameRules)
 // predicted tile set would depend on GPU rounding.
 TEST(VkParticles, NoPlantedFaultSitsOnTheTolerance)
 {
-    for (const fx::Fault fault : {fx::Fault::Linearised, fx::Fault::SortedReversed, fx::Fault::NoFog, fx::Fault::NoSoft})
+    for (const fx::Fault fault : {fx::Fault::Linearised, fx::Fault::SortedReversed, fx::Fault::NoFog, fx::Fault::NoSoft,
+             fx::Fault::CullBack})
         for (uint32_t t = 0; t < fx::kTiles; ++t)
         {
             const fx::Pixel want = fx::expected(t), bad = fx::expected(t, fault);

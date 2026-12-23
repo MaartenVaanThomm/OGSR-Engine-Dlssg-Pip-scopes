@@ -7,9 +7,14 @@
 // scene. Encoding a linear scene before this pass and decoding it afterwards is
 // a separate step that is NOT here: open until DX12 N8 M2 is accepted.
 //
-// Not in the frame format, so not handled: per-effect culling (R4
-// ParticleEffect.cpp Render; drawn with CULL_NONE as at d1c6ee9f0), clamped
-// sprite addressing (Blender_Particle.cpp oClamp) and HUD-mode particles.
+// Raster state: R4 sets the cull mode per effect (ParticleEffect.cpp:563):
+// none unless the effect has dfCulling, then CULL_CCW or CULL_CW. The front
+// face is clockwise on screen (dx10StateUtils.cpp:120; CULL_CCW is D3D back,
+// :25). vk_frame::ParticleDraw carries no cull mode, so every draw gets the
+// no-flag state, none: effects with dfCulling are wrong until the format has it.
+//
+// Also not in the frame format: clamped sprite addressing
+// (Blender_Particle.cpp oClamp) and HUD-mode particles.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
 #include <vulkan/vulkan.h>
@@ -37,9 +42,18 @@ public:
     {
         Shader vertex, pixel, distort;
     };
+    // For all pipelines. The defaults are R4's state for an effect without
+    // dfCulling; other values only serve the test until vk_frame carries them.
+    // VK_FRONT_FACE_CLOCKWISE is D3D's clockwise because setViewport's negative
+    // height keeps D3D's picture, and Vulkan takes winding in framebuffer space.
+    struct Raster
+    {
+        VkCullModeFlags cull = VK_CULL_MODE_NONE;
+        VkFrontFace front = VK_FRONT_FACE_CLOCKWISE;
+    };
 
     Particles(VkPhysicalDevice physical, VkDevice device, const Shaders& shaders, VkFormat scene, VkFormat mask,
-        VkFormat depth);
+        VkFormat depth, const Raster& raster = {});
     ~Particles();
     Particles(const Particles&) = delete;
     Particles& operator=(const Particles&) = delete;

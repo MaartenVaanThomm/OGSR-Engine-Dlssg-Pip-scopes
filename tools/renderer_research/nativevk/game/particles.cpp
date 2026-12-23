@@ -24,7 +24,7 @@ constexpr uint32_t kBindingConstants = 0, kBindingSprite = 16, kBindingPosition 
 
 VkPipeline pipeline(VkDevice device, VkPipelineLayout layout, const Shader& vertex, const Shader& pixel,
     VkFormat color, VkFormat depthFormat, VkBlendFactor source, VkBlendFactor destination,
-    VkColorComponentFlags writes)
+    VkColorComponentFlags writes, const Particles::Raster& state)
 {
     std::array<VkShaderModule, 2> modules{};
     std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
@@ -55,7 +55,8 @@ VkPipeline pipeline(VkDevice device, VkPipelineLayout layout, const Shader& vert
     VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
     viewport.viewportCount = viewport.scissorCount = 1;
     VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
-    raster.cullMode = VK_CULL_MODE_NONE;
+    raster.cullMode = state.cull;
+    raster.frontFace = state.front;
     raster.lineWidth = 1.f;
     VkPipelineMultisampleStateCreateInfo multisample{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
@@ -129,7 +130,7 @@ struct Particles::State
 };
 
 Particles::Particles(VkPhysicalDevice physical, VkDevice device, const Shaders& shaders, VkFormat scene,
-    VkFormat mask, VkFormat depth)
+    VkFormat mask, VkFormat depth, const Raster& raster)
     : state_(std::make_unique<State>(device))
 {
     State& s = *state_;
@@ -159,13 +160,15 @@ Particles::Particles(VkPhysicalDevice physical, VkDevice device, const Shaders& 
     constexpr VkColorComponentFlags rgb =
         VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
     const auto scenePipeline = [&](VkBlendFactor source, VkBlendFactor destination) {
-        return pipeline(device, s.layout, shaders.vertex, shaders.pixel, scene, depth, source, destination, rgb);
+        return pipeline(device, s.layout, shaders.vertex, shaders.pixel, scene, depth, source, destination, rgb,
+            raster);
     };
     s.pipelines[Add] = scenePipeline(VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE);
     s.pipelines[AlphaAdd] = scenePipeline(VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE);
     s.pipelines[Alpha] = scenePipeline(VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);
     s.pipelines[Distort] = pipeline(device, s.layout, shaders.vertex, shaders.distort, mask, depth,
-        VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, rgb | VK_COLOR_COMPONENT_A_BIT);
+        VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, rgb | VK_COLOR_COMPONENT_A_BIT,
+        raster);
 }
 
 Particles::~Particles() = default;
