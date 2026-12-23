@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../xrGame/ImmersionReplay.h"
 
 #include "x_ray.h"
 #include "render.h"
@@ -502,6 +503,7 @@ void CRenderDevice::FrameMove()
     // Frame move
     Statistic->EngineTOTAL.Begin();
 
+    ImmersionReplay::OnFrame();
     Device.seqFrame.Process(rp_Frame);
 
     Statistic->EngineTOTAL.End();

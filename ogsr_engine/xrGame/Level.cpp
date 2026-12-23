@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ImmersionReplay.h"
 #include "../xr_3da/fdemorecord.h"
 #include "../xr_3da/fdemoplay.h"
 #include "../xr_3da/environment.h"
@@ -130,6 +131,7 @@ CLevel::CLevel()
 
 CLevel::~CLevel()
 {
+    ImmersionReplay::OnLevelUnload(*this);
     xr_delete(g_player_hud);
     //	g_pGameLevel		= NULL;
     Msg("- Destroying level");

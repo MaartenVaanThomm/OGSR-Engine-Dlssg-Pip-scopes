@@ -92,6 +92,43 @@ Deeper zones show the following rounded values; child sums can differ from paren
 2. Capture a fixed-camera PiP off/on pair to measure the real frame-time and FPS delta. Also A/B `r_3dss_pip_details`, `r_3dss_pip_share_sun`, `r_3dss_pip_share_rain`, and resolution scale instead of assuming savings.
 3. Use the new sub-zones to decide whether the first optimization should target render-body synchronization, shadowed-light work or static draw submission. `CalculateInternal()` is not a worthwhile direct main-thread target, but reducing or sharing its dispatched async jobs may reduce waits inside `Render()`. Outer scope-pass bookkeeping is not a worthwhile first target.
 
+## Fixed-camera baseline (phase 1)
+
+Date: 2026-12-10. Run manifest `pip_run_base_20261210_011316.json` (local, in the GA install's `_appdata_\logs`, not committed). Exe `xrEngine.pipbase.exe` at commit `766fd44fe` (ReleaseTracyProfiler, SHA-256 prefix `ba97f50a3d704050`). Save `test`: Cordon village, AK-74 + PSO, aimed at an NPC with houses and trees behind ([screenshot, segment 3](optimization/screens/baseline_seg3.jpg)). 2560x1440; the bench forces v-sync, fps lock and DLSS-G off. Launch: `tools\run_scope_bench.ps1 -Install E:\Gry\OGSR-GA -Exe base`. 6 x 20 s interleaved segments, all valid on the first attempt, game exit code 0.
+
+| PiP | Frames | Avg FPS | 1% low FPS | Frame time mean / p95 (ms) |
+|---|---:|---:|---:|---:|
+| off (seg 0, 2, 4) | 8845 | 155.2 | 126.9 | 6.44 / 6.97 |
+| on (seg 1, 3, 5) | 5724 | 101.7 | 75.5 | 9.83 / 10.50 |
+
+Segment means: off 6.38 / 6.48 / 6.47 ms, on 9.77 / 9.92 / 9.80 ms.
+
+- **PiP cost: 3.39 ms per frame** (on mean - off mean), noise band 0.15 ms (largest segment-mean range). PiP takes the frame rate from 155 to 102 FPS (-34%).
+- This is larger than the 2026-12-09 trace (1.70 ms CPU / 2.11 ms GPU): this view (village, NPC, trees) is heavier, and it is the view phase 4 uses.
+- Launch-to-launch drift: an earlier run of the same view (before the screenshot fix, recomputed without the screenshot frames) had off 7.00 ms and cost 3.54 ms. Absolute frame times move ~8% between launches; the cost moves ~0.15 ms, inside the verdict threshold. Compare costs, not absolute FPS, across launches.
+- No real PiP-on spikes: the only counted frames > 20 ms (2 of 5724, ~21 ms) are the frame right after each bench screenshot. The earlier run had one 44-105 ms cluster about 1 s into the first PiP-on segment (PiP CPU 23-38 ms); it did not repeat.
+
+Tracy means, ms (`pip_*` zones are the PiP pass only; CPU = main thread):
+
+| Part | PiP pass | Main pass | Note |
+|---|---:|---:|---|
+| whole pass, CPU | `pip_scope_pass` 2.99 | - | `pip_inner_scene` 2.97 |
+| whole pass, GPU | `pip_render` 3.76 | `Render` 5.56 (all frames) | PiP GPU > CPU: PiP-on frames are likely GPU-bound |
+| G-buffer, CPU / GPU | 1.17 / 0.81 | 1.09 / 1.14 | |
+| lights, CPU / GPU | 1.15 / 1.24 | 0.53 / 0.48 | **PiP lights cost 2-2.5x the main pass** |
+| shadowed lights, CPU | 1.11 | 0.49 | of which shadow-map generation 0.88 vs 0.41, accumulation 0.22 vs 0.08 |
+| sun, CPU | 0.29 | 0.31 | |
+| scene part 1, CPU | 0.11 | 0.17 | |
+| combine, CPU / GPU | 0.15 / 0.61 | 0.34 / 3.11 | |
+
+Findings for phase 2:
+
+1. Lighting is the largest PiP part: 1.15 ms CPU and 1.24 ms GPU, 2-2.5x the main pass for a smaller view. Shadow-map generation alone is 0.88 ms CPU. Either the PiP pass re-renders shadow maps the main pass already has, or more shadowed lights pass the PiP frustum. Needs a light count per pass.
+2. The PiP G-buffer costs about as much CPU as the main G-buffer (1.17 vs 1.09 ms) despite the narrow FOV: draw submission, not pixels, dominates.
+3. The 0.564 ms unzoned `CRender::Render` self time from the 2026-12-09 report is now split; no unzoned part stands out (`rr_tail`, `rr_light_wait`, `rr_copy_zbuffer` are each < 0.03 ms).
+
+Harness fixes found during phase 1: `-load <save>` crashes at startup (the bench now uses `-start server(<save>/single/alife/load) client(localhost)`, see `docs/BUILDING_AND_TESTING.md`); `tracy-csvexport` writes zone names with unquoted commas (C++ templates), which `tools/compare_scope_bench.ps1` now handles; the bench counted its own ~240 ms screenshot frames, which inflated the PiP-on mean by ~0.13 ms and cut the 1% low from ~75 to ~30 FPS (fixed in `766fd44fe`).
+
 ## Build verification
 
 - `tests\run_tests.cmd`: 25 tests, 0 failed.

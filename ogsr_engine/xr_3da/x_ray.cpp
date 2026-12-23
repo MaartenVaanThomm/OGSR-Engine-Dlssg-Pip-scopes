@@ -6,6 +6,7 @@
 //	AlexMX		- Alexander Maksimchuk
 //-----------------------------------------------------------------------------
 #include "stdafx.h"
+#include "../Include/immersion_replay_script.h"
 #include "igame_level.h"
 #include "igame_persistent.h"
 #include "xr_input.h"
@@ -207,13 +208,14 @@ void Startup()
     InitSound2();
 
     // ...command line for auto start
+    const auto startupParams = immersion_replay::WithoutReplayOption(Core.Params);
     {
-        LPCSTR pStartup = strstr(Core.Params, "-start ");
+        LPCSTR pStartup = strstr(startupParams.c_str(), "-start ");
         if (pStartup)
             Console->Execute(pStartup + 1);
     }
     {
-        LPCSTR pStartup = strstr(Core.Params, "-load ");
+        LPCSTR pStartup = strstr(startupParams.c_str(), "-load ");
         if (pStartup)
             Console->Execute(pStartup + 1);
     }

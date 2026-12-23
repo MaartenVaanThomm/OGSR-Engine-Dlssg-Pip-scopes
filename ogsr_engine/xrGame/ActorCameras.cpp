@@ -22,6 +22,7 @@
 #include "EffectorShot.h"
 #include "phcollidevalidator.h"
 #include "PHShell.h"
+#include "ImmersionMotion.h"
 
 ENGINE_API extern float psHUD_FOV; //--#SM+#--
 ENGINE_API extern float psHUD_FOV_def; //--#SM+#--
@@ -432,6 +433,8 @@ void CActor::cam_Update(float dt, float fFOV)
     xform.transform_tiny(point);
 
     CCameraBase* C = cam_Active();
+    if (this == Level().CurrentControlEntity() && cam_active == eacFirstEye && !m_holder)
+        CImmersionMotion::Get().UpdateAndApplyCamera(this, C, dt, point, dangle);
     C->Update(point, dangle);
     C->f_fov = fFOV;
 

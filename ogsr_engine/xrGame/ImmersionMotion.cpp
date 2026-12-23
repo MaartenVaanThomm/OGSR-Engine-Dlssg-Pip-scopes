@@ -1,0 +1,783 @@
+#include "stdafx.h"
+#include "ImmersionMotion.h"
+#include "ImmersionReplay.h"
+#include "../Include/pip_dlssg_math.h"
+
+#include "Actor.h"
+#include "Weapon.h"
+#include "HudItem.h"
+#include "player_hud.h"
+#include "HUDManager.h"
+#include "CharacterPhysicsSupport.h"
+#include "PHMovementControl.h"
+#include "Inventory.h"
+#include "inventory_item.h"
+#include "Level.h"
+#include "ui/UIDialogWnd.h"
+#include "../xr_3da/CameraBase.h"
+
+#include <cmath>
+
+// Global console variables (persisted automatically in user_ogsr.ltx via console_commands.cpp)
+int g_immersion_motion{1};
+int g_immersion_weight_scale{1};
+float g_immersion_cam_scale{1.0f};
+float g_immersion_wpn_scale{1.0f};
+float g_immersion_wpn_roll{1.0f};
+float g_immersion_wpn_stiffness{1.0f};
+float g_immersion_wpn_damping{1.0f};
+float g_immersion_cam_stiffness{1.0f};
+float g_immersion_ads_keep{0.0f};
+int g_immersion_ads_wpn{1};
+float g_immersion_ads_wpn_scale{1.0f};
+
+namespace
+{
+using ImmersionReplay::Channel;
+inline float ReadImmersionFloat(float value, float defaultValue, float minValue, float maxValue)
+{
+    if (!std::isfinite(value))
+        return defaultValue;
+    return clampr(value, minValue, maxValue);
+}
+
+inline float SmoothStep01(float edge0, float edge1, float x)
+{
+    if (edge1 <= edge0)
+        return (x >= edge1) ? 1.f : 0.f;
+    float t = clampr((x - edge0) / (edge1 - edge0), 0.f, 1.f);
+    return t * t * (3.f - 2.f * t);
+}
+
+inline float SoftClamp(Channel channel, float value, float limit, bool record = true)
+{
+    const float limited = limit <= 1e-5f ? 0.f : limit * std::tanh(value / limit);
+    if (record)
+        ImmersionReplay::LogSoftClamp(channel, value, limited);
+    return limited;
+}
+
+inline float EmaAlpha(float dt, float tau)
+{
+    if (tau <= 1e-5f)
+        return 1.f;
+    return 1.f - std::exp(-dt / tau);
+}
+
+inline float ComputeMassFactor(const CHudItem* item)
+{
+    if (!g_immersion_weight_scale || !item)
+        return 1.0f;
+
+    float w = 3.5f;
+    if (const auto* wpn = smart_cast<const CWeapon*>(item))
+        w = wpn->Weight();
+    else
+        w = item->item().Weight();
+
+    // Normalized around a 3.5 kg assault rifle:
+    //   ~0.9 kg pistol -> ~0.74 (snappy, agile)
+    //   ~3.5 kg rifle  -> ~1.00 (balanced STALKER 2 baseline)
+    //   ~7.5 kg PKM    -> ~1.40 (heavy inertia, deeper settle)
+    return clampr(0.72f + (w - 0.8f) * 0.105f, 0.72f, 1.42f);
+}
+} // namespace
+
+float SImmersionSpring::Step(float target, float omega, float zeta, float dt)
+{
+    if (dt <= 1e-6f || omega <= 1e-4f)
+        return x;
+
+    float x1 = 0.f;
+    float v1 = 0.f;
+    pipdlssg::AnalyticDampedSpringStep(x, v, target, omega, zeta, dt, x1, v1);
+
+    if (!_valid(x1) || !_valid(v1))
+    {
+        Reset();
+        return 0.f;
+    }
+
+    x = x1;
+    v = v1;
+    return x;
+}
+
+CImmersionMotion& CImmersionMotion::Get()
+{
+    static CImmersionMotion instance;
+    return instance;
+}
+
+int CImmersionMotion::SlotForItem(const CHudItem* item) const
+{
+    if (!item || !g_player_hud)
+        return -1;
+    for (int i = 0; i < 2; ++i)
+    {
+        const attachable_hud_item* att = g_player_hud->attached_item((u16)i);
+        if (att && att->m_parent_hud_item == item)
+            return i;
+    }
+    return -1;
+}
+
+void CImmersionMotion::Reset()
+{
+    m_initialized = false;
+    // R7: the hook-time anchor is intentionally left alone -- the next hook call measures the real
+    // gap since the last one and re-inits on a true discontinuity (> 0.25 s).
+    m_last_actor_ptr = nullptr;
+    m_last_actor_id = u16(-1);
+
+    m_prev_yaw = 0.f;
+    m_prev_pitch = 0.f;
+    m_prev_pos.set(0.f, 0.f, 0.f);
+    m_prev_local_vel.set(0.f, 0.f, 0.f);
+    m_prev_in_air = false;
+    m_prev_crouch = false;
+    m_prev_landing = false;
+    m_peak_air_down_speed = 0.f;
+    m_landing_armed = false;
+
+    m_yaw_vel_ema = 0.f;
+    m_pitch_vel_ema = 0.f;
+    m_local_vel_ema.set(0.f, 0.f, 0.f);
+    m_local_accel_ema.set(0.f, 0.f, 0.f);
+    m_ads_blend = 0.f;
+    m_ui_blend = 1.f;
+
+    m_cam_roll.Reset();
+    m_cam_pitch.Reset();
+    m_cam_y.Reset();
+    m_cam_surge.Reset();
+    m_cam_lat.Reset();
+
+    for (auto& s : m_wpn)
+    {
+        s.yaw.Reset();
+        s.pitch.Reset();
+        s.roll.Reset();
+        s.x.Reset();
+        s.y.Reset();
+        s.z.Reset();
+        s.last_frame = u32(-1);
+        s.last_item_id = u16(-1);
+        s.has_aim_pivot = false;
+        s.stride_phase = 0.f;
+        s.sway_world.identity();
+        s.sway_valid = false;
+    }
+}
+
+void CImmersionMotion::UpdateAndApplyCamera(CActor* actor, CCameraBase* cam, float dt, Fvector& point, Fvector& dangle)
+{
+    if (!IsEnabled())
+    {
+        if (m_initialized)
+            Reset();
+        return;
+    }
+
+    if (!actor || !cam || !actor->g_Alive())
+    {
+        if (m_initialized)
+            Reset();
+        return;
+    }
+
+    const float fixedDt = ImmersionReplay::FixedDt();
+    if (Device.Paused() || (fixedDt == 0.f && dt <= 1e-6f))
+        return;
+
+    // R7: the hook runs on the scheduler with integer-ms dt (which can be 0), not every render frame.
+    // Measure real elapsed time between hook calls here (S1's intent; u32 ms subtraction is wrap-safe)
+    // and use it for all derivatives and EMAs. Only spring stepping uses the clamped value.
+    // The passed dt is ignored beyond the guard above.
+    const u32 now_ms = Device.dwTimeGlobal;
+    const float hook_dt = float(now_ms - m_last_hook_time_ms) / 1000.f;
+    const bool same_tick = fixedDt == 0.f && hook_dt < 0.0005f && m_initialized;
+
+    // S1: real elapsed time for derivatives and smoothing; the clamped value only steps the springs.
+    const float rdt = fixedDt > 0.f ? fixedDt : _max(hook_dt, 1e-6f);
+    const float cdt = fixedDt > 0.f ? fixedDt : clampr(hook_dt, 0.0005f, 0.05f);
+    const Fvector cur_pos = actor->XFORM().c;
+    const u32 mstate = actor->MovingState();
+    const bool ui_open = (g_hud && HUD().GetUI() && HUD().GetUI()->MainInputReceiver() != nullptr);
+
+    // Detect level change, save load, actor respawn/recreate or teleport -> clean re-init without impulse spike.
+    // The actor pointer catches same-level quick loads that reuse the actor ID within metres and frames (S6).
+    // Reinit on real discontinuities only: a 1-2 frame scheduler gap must NOT reset anything (R7).
+    const bool need_reinit = !m_initialized || (actor != m_last_actor_ptr) || (actor->ID() != m_last_actor_id) || (cur_pos.distance_to_sqr(m_prev_pos) > 6.25f) ||
+        (fixedDt == 0.f && hook_dt > 0.25f);
+
+    if (need_reinit)
+    {
+        Reset();
+        m_initialized = true;
+        m_last_actor_ptr = actor;
+        m_last_actor_id = actor->ID();
+        m_last_hook_time_ms = now_ms;
+        m_prev_yaw = cam->yaw;
+        m_prev_pitch = cam->pitch;
+        m_prev_pos = cur_pos;
+        m_prev_crouch = (mstate & mcCrouch) != 0;
+        m_prev_landing = (mstate & (mcLanding | mcLanding2)) != 0;
+        return;
+    }
+
+    m_last_hook_time_ms = now_ms;
+
+    // A fixed step is charged at most once per rendered frame. Other scheduler
+    // calls still apply the current spring position and keep the real-time anchor fresh.
+    if (!same_tick && (fixedDt == 0.f || ImmersionReplay::TakeFixedCameraStep()))
+    {
+        ImmersionReplay::BeginCameraSample(cdt);
+        // 1. Angular camera velocities (rad/s) directly from camera yaw/pitch -> 0 ms aim input lag
+        float raw_yaw_vel = angle_difference_signed(cam->yaw, m_prev_yaw) / rdt;
+        float raw_pitch_vel = angle_difference_signed(cam->pitch, m_prev_pitch) / rdt;
+        m_prev_yaw = cam->yaw;
+        m_prev_pitch = cam->pitch;
+
+        // Suppress mouse turn impulse while a UI dialog owns cursor
+        if (ui_open)
+        {
+            raw_yaw_vel = 0.f;
+            raw_pitch_vel = 0.f;
+        }
+
+        clamp(raw_yaw_vel, -14.f, 14.f);
+        clamp(raw_pitch_vel, -10.f, 10.f);
+
+        const float a_ang = EmaAlpha(rdt, 0.018f);
+        m_yaw_vel_ema += (raw_yaw_vel - m_yaw_vel_ema) * a_ang;
+        m_pitch_vel_ema += (raw_pitch_vel - m_pitch_vel_ema) * a_ang;
+
+        // 2. Horizontal world velocity projected into flat camera basis (right / forward)
+        Fvector world_vel{};
+        world_vel.sub(cur_pos, m_prev_pos);
+        world_vel.div(rdt);
+        m_prev_pos = cur_pos;
+
+        // Flat basis from cam->yaw (X-Ray CameraFirstEye: yaw grows turning right -> +X = sin(yaw), +Z = cos(yaw))
+        const float sy = std::sin(cam->yaw);
+        const float cy = std::cos(cam->yaw);
+        const Fvector flat_fwd{sy, 0.f, cy};
+        const Fvector flat_right{cy, 0.f, -sy};
+
+        Fvector local_vel{};
+        local_vel.x = world_vel.dotproduct(flat_right);
+        local_vel.y = world_vel.y;
+        local_vel.z = world_vel.dotproduct(flat_fwd);
+
+        clamp(local_vel.x, -12.f, 12.f);
+        clamp(local_vel.y, -20.f, 20.f);
+        clamp(local_vel.z, -14.f, 14.f);
+
+        const float a_vel = EmaAlpha(rdt, 0.040f);
+        m_local_vel_ema.lerp(m_local_vel_ema, local_vel, a_vel);
+
+        Fvector raw_accel{};
+        raw_accel.sub(m_local_vel_ema, m_prev_local_vel);
+        raw_accel.div(rdt);
+        m_prev_local_vel = m_local_vel_ema;
+
+        clamp(raw_accel.x, -18.f, 18.f);
+        clamp(raw_accel.y, -24.f, 24.f);
+        clamp(raw_accel.z, -18.f, 18.f);
+
+        const float a_acc = EmaAlpha(rdt, 0.050f);
+        m_local_accel_ema.lerp(m_local_accel_ema, raw_accel, a_acc);
+
+        // 3. Smooth ADS & UI attenuation factors (critical for True PiP Scopes eyebox stability!).
+        // Computed before the impulses so one-shot kicks use the same ADS attenuation as the targets (S2).
+        float target_ads = actor->IsZoomAimingMode() ? 1.f : 0.f;
+        bool is_3dss_pip_scope = false;
+        if (const auto* wpn = smart_cast<const CWeapon*>(actor->inventory().ActiveItem()))
+        {
+            is_3dss_pip_scope = wpn->IsScopeAttached() && wpn->Is3dssEnabled();
+            const float zf = wpn->GetZRotatingFactor();
+            if (zf > target_ads)
+                target_ads = zf;
+            if (wpn->IsZoomed() && target_ads < 0.01f)
+                target_ads = 1.f;
+        }
+        // Track fast when entering ADS (instant eyebox stabilization), smooth when leaving
+        const float ads_tau = (target_ads > m_ads_blend) ? 0.025f : 0.08f;
+        m_ads_blend += (target_ads - m_ads_blend) * EmaAlpha(rdt, ads_tau);
+        clamp(m_ads_blend, 0.f, 1.f);
+
+        // S8: a dialog owning the cursor stills the hands completely, not to 15%
+        const float ui_tgt = ui_open ? 0.f : 1.0f;
+        m_ui_blend += (ui_tgt - m_ui_blend) * EmaAlpha(rdt, 0.06f);
+
+        const float ads_keep = is_3dss_pip_scope ? 0.f : ReadImmersionFloat(g_immersion_ads_keep, 0.0f, 0.0f, 0.35f);
+        const float cam_ads_mult = 1.f - SmoothStep01(0.0f, 0.85f, m_ads_blend) * (1.f - ads_keep);
+
+        // 4. Landing & crouch transition detection (smooth velocity impulses, zero hard snaps)
+        auto* mv = actor->character_physics_support() ? actor->character_physics_support()->movement() : nullptr;
+        const bool in_air = mv ? (mv->Environment() == CPHMovementControl::peInAir) : ((mstate & (mcFall | mcJump)) != 0);
+        const bool on_ladder = mv && (mv->Environment() == CPHMovementControl::peAtWall);
+        const bool is_landing = (mstate & (mcLanding | mcLanding2)) != 0;
+        const bool is_crouch = (mstate & mcCrouch) != 0;
+
+        // S2: one-shot kicks scale with the user scales -- 0 means no kick, not the same kick.
+        // Roll kicks additionally respect g_immersion_wpn_roll 0. Camera kicks use the same ADS
+        // attenuation as the continuous targets (computed above).
+        const float cam_imp = ReadImmersionFloat(g_immersion_cam_scale, 1.0f, 0.f, 2.5f) * cam_ads_mult;
+        const float wpn_imp = ReadImmersionFloat(g_immersion_wpn_scale, 1.0f, 0.f, 2.5f);
+        const float roll_imp = wpn_imp * ReadImmersionFloat(g_immersion_wpn_roll, 1.0f, 0.f, 2.5f);
+
+        if (in_air && !on_ladder)
+        {
+            if (-local_vel.y > m_peak_air_down_speed)
+                m_peak_air_down_speed = -local_vel.y;
+            m_landing_armed = true; // S3: arm while airborne, fire at most once below
+        }
+        else
+        {
+            // S3: single landing edge. A hard slope contact can set mcLanding while the controller
+            // still reports peInAir; the old code fired on that edge and again on leaving the air.
+            // Grabbing a ladder (peAtWall) disarms without firing -- it is not a landing.
+            const bool left_air = m_prev_in_air && !in_air;
+            if (m_landing_armed && !on_ladder && ((left_air && m_peak_air_down_speed > 1.8f) || (is_landing && !m_prev_landing)))
+            {
+                float impact = m_peak_air_down_speed;
+                if (mv && mv->GetContactSpeed() > impact)
+                    impact = mv->GetContactSpeed();
+                const float strength = clampr((impact - 1.5f) / 6.5f, 0.20f, 1.35f);
+
+                // Camera knee compression + slight forward head nod
+                m_cam_y.Impulse(-0.42f * strength * cam_imp);
+                m_cam_pitch.Impulse(deg2rad(18.0f) * strength * cam_imp);
+                m_cam_roll.Impulse(deg2rad(5.0f) * strength * cam_imp * ((m_local_vel_ema.x >= 0.f) ? -1.f : 1.f));
+
+                // Heavy weapon drop & nose dip in hands (actor-global event -> all slots)
+                for (auto& s : m_wpn)
+                {
+                    s.y.Impulse(-0.20f * strength * wpn_imp);
+                    s.pitch.Impulse(deg2rad(26.0f) * strength * wpn_imp);
+                    s.roll.Impulse(deg2rad(-14.0f) * strength * roll_imp);
+                    s.z.Impulse(-0.045f * strength * wpn_imp);
+                }
+            }
+            m_landing_armed = false;
+            if (!in_air)
+                m_peak_air_down_speed = 0.f;
+        }
+
+        if (is_crouch != m_prev_crouch)
+        {
+            if (is_crouch)
+            {
+                // Dropping into crouch: compact downward settle
+                m_cam_y.Impulse(-0.16f * cam_imp);
+                m_cam_pitch.Impulse(deg2rad(7.5f) * cam_imp);
+                for (auto& s : m_wpn)
+                {
+                    s.y.Impulse(-0.09f * wpn_imp);
+                    s.pitch.Impulse(deg2rad(10.0f) * wpn_imp);
+                    s.roll.Impulse(deg2rad(-9.0f) * roll_imp);
+                }
+            }
+            else
+            {
+                // Standing up: subtle upward heave
+                m_cam_y.Impulse(0.11f * cam_imp);
+                m_cam_pitch.Impulse(deg2rad(-4.5f) * cam_imp);
+                for (auto& s : m_wpn)
+                {
+                    s.y.Impulse(0.06f * wpn_imp);
+                    s.pitch.Impulse(deg2rad(-7.0f) * wpn_imp);
+                    s.roll.Impulse(deg2rad(6.0f) * roll_imp);
+                }
+            }
+        }
+
+        m_prev_in_air = in_air;
+        m_prev_landing = is_landing;
+        m_prev_crouch = is_crouch;
+
+        // 5. Step camera 2nd-order springs
+        const float c_stiff = ReadImmersionFloat(g_immersion_cam_stiffness, 1.0f, 0.4f, 2.5f);
+        const float cam_scale = ReadImmersionFloat(g_immersion_cam_scale, 1.0f, 0.f, 2.5f) * cam_ads_mult;
+
+        // Horizon roll: mouse turn banking and strafe lean.
+        const bool is_unarmed = (actor->inventory().ActiveItem() == nullptr);
+        const float turn_boost = is_unarmed ? 1.45f : 1.0f;
+        const float roll_from_strafe = -SoftClamp(Channel::CamRoll, m_local_vel_ema.x * deg2rad(0.36f), deg2rad(2.00f));
+        const float roll_from_turn = -SoftClamp(Channel::CamRoll, m_yaw_vel_ema * deg2rad(0.72f) * turn_boost, deg2rad(2.25f) * (is_unarmed ? 1.32f : 1.0f));
+        const float tgt_cam_roll = (roll_from_strafe + roll_from_turn) * cam_scale;
+        const float tgt_cam_lat = SoftClamp(Channel::CamLat, m_yaw_vel_ema * 0.0052f * turn_boost, 0.013f * turn_boost) * cam_scale;
+
+        // Braking/acceleration pitch & surge (e.g. abrupt stop from sprint: soft nose dive & forward lean)
+        // X-Ray sign: positive dangle.x dips camera nose DOWN
+        float tgt_cam_pitch = 0.f;
+        float tgt_cam_surge = 0.f;
+        if (m_local_accel_ema.z < -1.0f)
+        {
+            const float decel = (-m_local_accel_ema.z) - 1.0f;
+            tgt_cam_pitch = SoftClamp(Channel::CamPitch, decel * deg2rad(0.14f), deg2rad(1.85f)) * cam_scale;
+            tgt_cam_surge = SoftClamp(Channel::CamSurge, decel * 0.0020f, 0.024f) * cam_scale;
+        }
+        else if (m_local_accel_ema.z > 1.2f)
+        {
+            const float accel = m_local_accel_ema.z - 1.2f;
+            tgt_cam_pitch = -SoftClamp(Channel::CamPitch, accel * deg2rad(0.08f), deg2rad(0.95f)) * cam_scale;
+            tgt_cam_surge = -SoftClamp(Channel::CamSurge, accel * 0.0012f, 0.014f) * cam_scale;
+        }
+
+        // Smooth, well-damped springs (zeta >= 0.74 -> tactile settle, zero jitter for DLSS-G Optical Flow)
+        const float roll_omega = (is_unarmed ? 9.6f : 10.2f) * c_stiff;
+        const float roll_zeta = is_unarmed ? 0.74f : 0.76f;
+        m_cam_roll.Step(tgt_cam_roll, roll_omega, roll_zeta, cdt);
+        ImmersionReplay::LogSpring(Channel::CamRoll, tgt_cam_roll, m_cam_roll.x, m_cam_roll.v);
+        m_cam_pitch.Step(tgt_cam_pitch, 10.0f * c_stiff, 0.78f, cdt);
+        ImmersionReplay::LogSpring(Channel::CamPitch, tgt_cam_pitch, m_cam_pitch.x, m_cam_pitch.v);
+        m_cam_y.Step(0.f, 11.5f * c_stiff, 0.76f, cdt);
+        ImmersionReplay::LogSpring(Channel::CamY, 0.f, m_cam_y.x, m_cam_y.v);
+        m_cam_surge.Step(tgt_cam_surge, 9.5f * c_stiff, 0.82f, cdt);
+        ImmersionReplay::LogSpring(Channel::CamSurge, tgt_cam_surge, m_cam_surge.x, m_cam_surge.v);
+        m_cam_lat.Step(tgt_cam_lat, 9.8f * c_stiff, 0.78f, cdt);
+        ImmersionReplay::LogSpring(Channel::CamLat, tgt_cam_lat, m_cam_lat.x, m_cam_lat.v);
+    }
+
+    // 6. Apply camera springs to point & dangle (consumed immediately by C->Update -> ApplyDevice -> OnCameraUpdated)
+    // Fade residual spring motion too, so fully aimed PiP has a stationary camera.
+    const auto* active_wpn = smart_cast<const CWeapon*>(actor->inventory().ActiveItem());
+    const bool pip = active_wpn && active_wpn->IsScopeAttached() && active_wpn->Is3dssEnabled();
+    const float keep = pip ? 0.f : ReadImmersionFloat(g_immersion_ads_keep, 0.f, 0.f, 0.35f);
+    const float apply_mult = (1.f - SmoothStep01(0.f, 0.85f, m_ads_blend) * (1.f - keep)) *
+        (ReadImmersionFloat(g_immersion_cam_scale, 1.0f, 0.f, 2.5f) > 0.f ? 1.f : 0.f);
+
+    if (apply_mult > 1e-4f)
+    {
+        const float sy = std::sin(cam->yaw);
+        const float cy = std::cos(cam->yaw);
+        const Fvector flat_fwd{sy, 0.f, cy};
+        const Fvector flat_right{cy, 0.f, -sy};
+
+        const float out_pitch = clampr(m_cam_pitch.x * apply_mult, -deg2rad(4.0f), deg2rad(5.0f));
+        const float out_roll = clampr(m_cam_roll.x * apply_mult, -deg2rad(4.2f), deg2rad(4.2f));
+        const float out_y = clampr(m_cam_y.x * apply_mult, -0.075f, 0.045f);
+        const float out_surge = clampr(m_cam_surge.x * apply_mult, -0.025f, 0.032f);
+        const float out_lat = clampr(m_cam_lat.x * apply_mult, -0.022f, 0.022f);
+
+        ImmersionReplay::LogOutput(Channel::CamPitch, m_cam_pitch.x * apply_mult, out_pitch);
+        ImmersionReplay::LogOutput(Channel::CamRoll, m_cam_roll.x * apply_mult, out_roll);
+        ImmersionReplay::LogOutput(Channel::CamY, m_cam_y.x * apply_mult, out_y);
+        ImmersionReplay::LogOutput(Channel::CamSurge, m_cam_surge.x * apply_mult, out_surge);
+        ImmersionReplay::LogOutput(Channel::CamLat, m_cam_lat.x * apply_mult, out_lat);
+
+        dangle.x += out_pitch;
+        dangle.z += out_roll;
+        point.y += out_y;
+        point.mad(flat_fwd, out_surge);
+        point.mad(flat_right, out_lat);
+    }
+}
+
+void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& trans)
+{
+    const int slot = SlotForItem(item);
+    if (slot < 0)
+        return;
+    SWeaponSlot& S = m_wpn[slot];
+
+    if (!IsEnabled() || !item || !actor || !m_initialized)
+    {
+        S.sway_valid = false;
+        return;
+    }
+
+    // S6: actor recreated (level load / quick load reusing the ID) or camera left first-eye
+    // (third person, holder) -> drop everything; the camera path re-inits on return.
+    if (actor != m_last_actor_ptr || !actor->g_Alive() || actor->active_cam() != eacFirstEye)
+    {
+        S.sway_valid = false;
+        if (actor != m_last_actor_ptr || (actor && actor->active_cam() != eacFirstEye))
+            Reset();
+        return;
+    }
+
+    // R7: the HUD runs on render frames while the hook runs on the scheduler, so step/apply while
+    // the last hook call is fresh (< 0.25 s) instead of dropping a frame. Beyond that the EMAs are
+    // stale: trans stays unswayed and the slot is invalidated (a stale W must never meet an
+    // unswayed transform in setup_firedeps).
+    const float fixedDt = ImmersionReplay::FixedDt();
+    if ((fixedDt == 0.f && Device.dwTimeGlobal - m_last_hook_time_ms >= 250) || Device.Paused())
+    {
+        S.sway_valid = false;
+        return;
+    }
+
+    const float cdt = fixedDt > 0.f ? fixedDt : clampr(Device.fTimeDelta, 0.0005f, 0.05f);
+    const bool recordWeapon = ImmersionReplay::Recording() && actor->inventory().ActiveItem() == &item->item();
+
+    // Detect zoom factor and whether an active 3D True PiP scope is mounted.
+    float zoom_f = actor->IsZoomAimingMode() ? 1.f : 0.f;
+    bool is_pip_scope = false;
+    if (const auto* wpn = smart_cast<const CWeapon*>(item))
+    {
+        // Follow the same interpolated zoom factor as the HUD for continuous transitions.
+        zoom_f = wpn->GetZRotatingFactor();
+        is_pip_scope = wpn->IsScopeAttached() && wpn->Is3dssEnabled();
+    }
+    const float z = SmoothStep01(0.0f, 0.85f, zoom_f);
+    const float ads_sc = g_immersion_ads_wpn ? ReadImmersionFloat(g_immersion_ads_wpn_scale, 1.0f, 0.f, 2.0f) : 0.f;
+
+    // Per-channel multipliers interpolate from hipfire to ADS.
+    const float mult_roll = 1.f + ((is_pip_scope ? 0.34f : 0.44f) * ads_sc - 1.f) * z;
+    const float mult_rot = 1.f + ((is_pip_scope ? 0.16f : 0.30f) * ads_sc - 1.f) * z;
+    const float mult_xy = 1.f + ((is_pip_scope ? 0.15f : 0.34f) * ads_sc - 1.f) * z;
+    const float mult_z = 1.f + ((is_pip_scope ? 0.22f : 0.38f) * ads_sc - 1.f) * z;
+
+    // Step weapon springs strictly ONCE per render frame (S4: state is per HUD slot, so the
+    // detector and the rifle no longer reset each other)
+    if (Device.dwFrame != S.last_frame)
+    {
+        S.last_frame = Device.dwFrame;
+        if (recordWeapon)
+            ImmersionReplay::BeginWeaponSample(cdt, z);
+
+        // Reset this slot cleanly when its item changes (draw/holster); the other slot is untouched
+        const u16 wpn_id = item->object().ID();
+        if (wpn_id != S.last_item_id)
+        {
+            S.last_item_id = wpn_id;
+            S.has_aim_pivot = false;
+            S.yaw.Reset();
+            S.pitch.Reset();
+            S.roll.Reset();
+            S.x.Reset();
+            S.y.Reset();
+            S.z.Reset();
+        }
+
+        // Cache exact optical/sight centerline in pre-aim space (-aim_hud_offset_pos) so ADS/PiP roll
+        // never shifts the eyebox. Cached AFTER the reset above so the first zoomed frame already
+        // has it (S4); rebuilt every frame so weapon switches mid-ADS re-target at once.
+        if (const attachable_hud_item* hi = item->HudItemData())
+        {
+            const u8 off_idx = item->GetCurrentHudOffsetIdx();
+            if (off_idx > 0 && off_idx < hud_item_measures::m_hands_offset_type_size)
+            {
+                const Fvector& aim_pos = hi->m_measures.m_hands_offset[hud_item_measures::m_hands_offset_pos][off_idx];
+                const Fvector& aim_rot = hi->m_measures.m_hands_offset[hud_item_measures::m_hands_offset_rot][off_idx];
+                S.aim_pivot.set(-aim_pos.x, -aim_pos.y, 0.30f);
+                S.aim_rot = aim_rot;
+                S.has_aim_pivot = true;
+            }
+        }
+
+        const float mass = ComputeMassFactor(item);
+        const float inv_sqrt_mass = 1.f / std::sqrt(mass);
+        const float w_scale = ReadImmersionFloat(g_immersion_wpn_scale, 1.0f, 0.f, 2.5f) * m_ui_blend;
+        const float w_stiff = ReadImmersionFloat(g_immersion_wpn_stiffness, 1.0f, 0.4f, 2.5f);
+        const float w_damp = ReadImmersionFloat(g_immersion_wpn_damping, 1.0f, 0.5f, 1.8f);
+
+        const float amp = w_scale * mass;
+        const float roll_amp = amp * ReadImmersionFloat(g_immersion_wpn_roll, 1.0f, 0.f, 2.5f);
+
+        // Movement-driven stride disruption ONLY while walking/strafing on ground in ADS (strictly 0.0 when standing still!)
+        const float horiz_speed = std::sqrt(m_local_vel_ema.x * m_local_vel_ema.x + m_local_vel_ema.z * m_local_vel_ema.z);
+        const float move_weight = m_prev_in_air ? 0.f : SmoothStep01(0.18f, 1.15f, horiz_speed);
+        if (move_weight > 0.001f)
+        {
+            const float stride_omega = clampr(4.2f + horiz_speed * 2.15f, 4.5f, 10.5f);
+            S.stride_phase += cdt * stride_omega;
+            if (S.stride_phase > PI_MUL_2)
+                S.stride_phase -= PI_MUL_2;
+        }
+        const float crouch_k = m_prev_crouch ? 0.62f : 1.0f;
+        const float stride_ads = z * (ads_sc > 0.f ? 1.f : 0.f) * move_weight * crouch_k * amp;
+        const float stride_roll = stride_ads * ReadImmersionFloat(g_immersion_wpn_roll, 1.0f, 0.f, 2.5f);
+
+        const float st_yaw = std::cos(S.stride_phase) * deg2rad(1.35f) * stride_ads;
+        const float st_pitch = std::sin(2.f * S.stride_phase - 0.5f) * deg2rad(1.55f) * stride_ads;
+        const float st_roll = std::sin(S.stride_phase) * deg2rad(3.20f) * stride_roll;
+        const float st_x = std::sin(S.stride_phase) * 0.0080f * stride_ads;
+        const float st_y = std::cos(2.f * S.stride_phase) * 0.0075f * stride_ads;
+        const float st_z = -std::fabs(std::sin(S.stride_phase)) * 0.0040f * stride_ads;
+
+        const float max_yaw = deg2rad(5.6f) * amp;
+        const float max_pitch = deg2rad(4.2f) * amp;
+        const float max_roll = deg2rad(11.5f) * roll_amp;
+
+        const float tgt_yaw =
+            -SoftClamp(Channel::WpnYaw, m_yaw_vel_ema * 0.0360f * amp, max_yaw, recordWeapon)
+            - SoftClamp(Channel::WpnYaw, m_local_vel_ema.x * deg2rad(0.36f) * amp, deg2rad(2.0f) * amp, recordWeapon) + st_yaw;
+
+        const float tgt_pitch =
+            -SoftClamp(Channel::WpnPitch, m_pitch_vel_ema * 0.0300f * amp, max_pitch, recordWeapon)
+            - SoftClamp(Channel::WpnPitch, m_local_accel_ema.z * deg2rad(0.13f) * amp, deg2rad(1.7f) * amp, recordWeapon) + st_pitch;
+
+        // Metro-style axial pendulum roll (works both in hipfire and around optical axis in ADS):
+        // Turning RIGHT (+yaw_vel) or strafing RIGHT (+local_vel.x) -> bottom lags LEFT (-roll) and catches up later.
+        const float tgt_roll =
+            -SoftClamp(Channel::WpnRoll, m_yaw_vel_ema * 0.0880f * roll_amp, max_roll, recordWeapon)
+            - SoftClamp(Channel::WpnRoll, m_local_vel_ema.x * deg2rad(0.85f) * roll_amp, deg2rad(4.8f) * roll_amp, recordWeapon) + st_roll;
+
+        const float tgt_x =
+            -SoftClamp(Channel::WpnX, m_yaw_vel_ema * 0.0115f * amp, 0.028f * amp, recordWeapon)
+            - SoftClamp(Channel::WpnX, m_local_vel_ema.x * 0.0052f * amp, 0.026f * amp, recordWeapon) + st_x;
+
+        const float tgt_y =
+            SoftClamp(Channel::WpnY, m_pitch_vel_ema * 0.0085f * amp, 0.022f * amp, recordWeapon)
+            - SoftClamp(Channel::WpnY, m_local_vel_ema.y * 0.0040f * amp, 0.022f * amp, recordWeapon) + st_y;
+
+        const float tgt_z =
+            -SoftClamp(Channel::WpnZ, m_local_accel_ema.z * 0.0022f * amp, 0.024f * amp, recordWeapon)
+            - SoftClamp(Channel::WpnZ, m_local_vel_ema.z * 0.0020f * w_scale, 0.015f * w_scale, recordWeapon) + st_z;
+
+        // Slightly tighter, better-damped settle in ADS so sight picture recovers crisply after movement stops
+        const float ads_stiff_boost = 1.f + 0.14f * z;
+        const float ads_damp_boost = 1.f + 0.12f * z;
+
+        const float omega_rot = 16.5f * w_stiff * ads_stiff_boost * inv_sqrt_mass;
+        const float omega_roll = 10.8f * w_stiff * ads_stiff_boost * inv_sqrt_mass;
+        const float omega_pos = 15.0f * w_stiff * ads_stiff_boost * inv_sqrt_mass;
+        const float zeta_rot = clampr(0.62f * w_damp * ads_damp_boost, 0.42f, 1.35f);
+        const float zeta_roll = clampr(0.58f * w_damp * ads_damp_boost, 0.40f, 1.35f);
+        const float zeta_pos = clampr(0.68f * w_damp * ads_damp_boost, 0.45f, 1.35f);
+
+        S.yaw.Step(tgt_yaw, omega_rot, zeta_rot, cdt);
+        S.pitch.Step(tgt_pitch, omega_rot, zeta_rot, cdt);
+        S.roll.Step(tgt_roll, omega_roll, zeta_roll, cdt);
+        S.x.Step(tgt_x, omega_pos, zeta_pos, cdt);
+        S.y.Step(tgt_y, omega_pos, zeta_pos, cdt);
+        S.z.Step(tgt_z, omega_pos, zeta_pos, cdt);
+
+        if (recordWeapon)
+        {
+            ImmersionReplay::LogSpring(Channel::WpnYaw, tgt_yaw, S.yaw.x, S.yaw.v);
+            ImmersionReplay::LogSpring(Channel::WpnPitch, tgt_pitch, S.pitch.x, S.pitch.v);
+            ImmersionReplay::LogSpring(Channel::WpnRoll, tgt_roll, S.roll.x, S.roll.v);
+            ImmersionReplay::LogSpring(Channel::WpnX, tgt_x, S.x.x, S.x.v);
+            ImmersionReplay::LogSpring(Channel::WpnY, tgt_y, S.y.x, S.y.v);
+            ImmersionReplay::LogSpring(Channel::WpnZ, tgt_z, S.z.x, S.z.v);
+        }
+    }
+
+    if ((mult_roll <= 1e-4f && mult_rot <= 1e-4f && mult_xy <= 1e-4f && mult_z <= 1e-4f) || ReadImmersionFloat(g_immersion_wpn_scale, 1.0f, 0.f, 2.5f) <= 1e-4f)
+    {
+        // Fully faded (ADS with g_immersion_ads_wpn 0, or zero user scale): trans stays unswayed.
+        S.sway_valid = false;
+        return;
+    }
+
+    // Smoothly interpolated safety clamps (strict PiP eyebox guard in full zoom even at high ADS scale)
+    const float lim_yaw = deg2rad(8.0f + ((is_pip_scope ? 1.4f : 2.6f) - 8.0f) * z);
+    const float lim_pitch = deg2rad(6.5f + ((is_pip_scope ? 1.3f : 2.4f) - 6.5f) * z);
+    const float lim_roll = deg2rad(15.0f + ((is_pip_scope ? 5.2f : 6.8f) - 15.0f) * z);
+    const float lim_x = 0.044f + ((is_pip_scope ? 0.0045f : 0.012f) - 0.044f) * z;
+    const float lim_y_dn = 0.045f + ((is_pip_scope ? 0.0045f : 0.012f) - 0.045f) * z;
+    const float lim_y_up = 0.032f + ((is_pip_scope ? 0.0040f : 0.010f) - 0.032f) * z;
+    const float lim_z_dn = 0.038f + ((is_pip_scope ? 0.0075f : 0.014f) - 0.038f) * z;
+    const float lim_z_up = 0.032f + ((is_pip_scope ? 0.0065f : 0.012f) - 0.032f) * z;
+
+    const float out_yaw = clampr(S.yaw.x * mult_rot, -lim_yaw, lim_yaw);
+    const float out_pitch = clampr(S.pitch.x * mult_rot, -lim_pitch, lim_pitch);
+    const float out_roll = clampr(S.roll.x * mult_roll, -lim_roll, lim_roll);
+    const float out_x = clampr(S.x.x * mult_xy, -lim_x, lim_x);
+    const float out_y = clampr(S.y.x * mult_xy, -lim_y_dn, lim_y_up);
+    const float out_z = clampr(S.z.x * mult_z, -lim_z_dn, lim_z_up);
+
+    if (recordWeapon)
+    {
+        ImmersionReplay::LogOutput(Channel::WpnYaw, S.yaw.x * mult_rot, out_yaw);
+        ImmersionReplay::LogOutput(Channel::WpnPitch, S.pitch.x * mult_rot, out_pitch);
+        ImmersionReplay::LogOutput(Channel::WpnRoll, S.roll.x * mult_roll, out_roll);
+        ImmersionReplay::LogOutput(Channel::WpnX, S.x.x * mult_xy, out_x);
+        ImmersionReplay::LogOutput(Channel::WpnY, S.y.x * mult_xy, out_y);
+        ImmersionReplay::LogOutput(Channel::WpnZ, S.z.x * mult_z, out_z);
+    }
+
+    // S5: blend pivots from hipfire bore/grip to ADS optical centerline (zero PiP ocular drift).
+    // The tuned ADS pivot is exact for a zero aim rotation; with a non-zero aim_hud_offset_rot it is
+    // additionally counter-rotated by the inverse TARGET aim rotation (same Rx*Ry*Rz chain as
+    // CHudItem::UpdateHudAdditional), so the eyepiece rolls in place instead of orbiting.
+    // Approximation: targets, not the interpolated current_difference (private to CHudItem, and its
+    // header is outside this fix) -- exact once the zoom transition settles, with a small transient
+    // residual while current lags target.
+    Fmatrix Rinv;
+    Rinv.identity();
+    if (S.has_aim_pivot && z > 1e-4f)
+    {
+        Fmatrix R;
+        R.rotateX(S.aim_rot.x);
+        Fmatrix tmp;
+        tmp.rotateY(S.aim_rot.y);
+        R.mulA_43(tmp);
+        tmp.rotateZ(S.aim_rot.z);
+        R.mulA_43(tmp);
+        Rinv.invert(R);
+    }
+    auto ConjPivot = [&Rinv](const Fvector& p) {
+        Fvector r{};
+        Rinv.transform_dir(r, p);
+        return r;
+    };
+
+    // S4: slot 1 is the left hand -- mirror the right-hand hip pivots on X, otherwise a detector
+    // swings in an arc around the right-hand bore. Per-item ADS pivots already carry their own side.
+    const float mirror_x = (slot == 1) ? -1.f : 1.f;
+    const Fvector ads_sep_piv = S.has_aim_pivot ? ConjPivot(Fvector{S.aim_pivot.x, S.aim_pivot.y, 0.24f}) : Fvector{0.08f * mirror_x, -0.02f, 0.24f};
+    const Fvector ads_roll_piv = S.has_aim_pivot ? ConjPivot(Fvector{S.aim_pivot.x, S.aim_pivot.y, 0.32f}) : Fvector{0.08f * mirror_x, -0.02f, 0.32f};
+
+    Fvector sep_pivot{}, roll_pivot{};
+    sep_pivot.lerp(Fvector{0.06f * mirror_x, -0.08f, 0.24f}, ads_sep_piv, z);
+    roll_pivot.lerp(Fvector{0.095f * mirror_x, -0.055f, 0.36f}, ads_roll_piv, z);
+
+    // 1. Yaw + Pitch + XYZ separation
+    Fmatrix M_sep, tmp;
+    M_sep.rotateX(out_pitch);
+    tmp.rotateY(out_yaw);
+    M_sep.mulA_43(tmp);
+    Fvector rP{};
+    M_sep.transform_dir(rP, sep_pivot);
+    M_sep.c.set(sep_pivot).add(Fvector{out_x, out_y, out_z}).sub(rP);
+
+    // 2. Metro-style axial roll strictly around bore (hipfire) or exact optical centerline (ADS/PiP)
+    Fmatrix M_roll;
+    M_roll.rotateZ(out_roll);
+    Fvector rR{};
+    M_roll.transform_dir(rR, roll_pivot);
+    M_roll.c.set(roll_pivot).sub(rR);
+
+    // B1: compose the trans-frame sway M = M_sep * M_roll, then convert to a world-space sway
+    // W = trans * M * trans^-1 and cache it. setup_firedeps() recovers the clean item transform as
+    // W^-1 * swayed for the ballistic ray (vShotPoint/vShotFD), while the visible HUD keeps the sway
+    // so the model, particles, sounds, laser origin and detector UI stay coherent. `trans` here is the
+    // post-vanilla, pre-collision HUD root -- the same application point as before.
+    Fmatrix M;
+    M.mul(M_sep, M_roll);
+    Fmatrix invT;
+    invT.invert(trans);
+    Fmatrix TM;
+    TM.mul(trans, M);
+    S.sway_world.mul(TM, invT);
+    S.sway_valid = true;
+
+    trans.mulB_43(M_sep);
+    trans.mulB_43(M_roll);
+}
+
+void CImmersionMotion::ClearWeapon(const CHudItem* item)
+{
+    const int slot = SlotForItem(item);
+    if (slot >= 0)
+        m_wpn[slot].sway_valid = false;
+}
+
+bool CImmersionMotion::GetSwayWorld(const CHudItem* item, Fmatrix& out) const
+{
+    if (!IsEnabled() || !item)
+        return false;
+    const int slot = SlotForItem(item);
+    // A non-finite W (only possible via out-of-scope NaN console values) must never reach invert().
+    if (slot < 0 || !m_wpn[slot].sway_valid || !_valid(m_wpn[slot].sway_world))
+        return false;
+    out.set(m_wpn[slot].sway_world);
+    return true;
+}

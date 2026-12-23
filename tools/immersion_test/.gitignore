@@ -1,0 +1,5 @@
+__pycache__/
+selftest/A/
+selftest/B/
+selftest/output/
+selftest/single/

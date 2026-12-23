@@ -180,7 +180,7 @@ After closing the game:  pwsh tools\check_scope_test_log.ps1 -Install "$Install"
 # --- 5. launch ---------------------------------------------------------------------------------------------------
 if ($Launch) {
     $argList = $GameArgs
-    if ($Save) { $argList += " -load $Save" } # the engine runs "load <name>" (x_ray.cpp, -load)
+    if ($Save) { $argList += " -start server($Save/single/alife/load) client(localhost)" } # not -load: crashes in luabind::open (script engine before the renderer)
     Step "Launching: xrEngine.exe $argList"
     Start-Process -FilePath (Join-Path $binDst 'xrEngine.exe') -ArgumentList $argList -WorkingDirectory $binDst
 }

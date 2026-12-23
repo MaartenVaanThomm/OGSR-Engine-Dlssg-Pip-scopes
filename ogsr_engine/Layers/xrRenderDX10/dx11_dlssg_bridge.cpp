@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../xrGame/ImmersionReplay.h"
 
 #include "dx11_dlssg_bridge.h"
 #include "../xrRender/HW.h"
@@ -1965,6 +1966,8 @@ HRESULT CDx11DlssGBridge::Present(UINT syncInterval, UINT presentFlags)
         m_midFrameWaitQpc = 0;
     };
 
+    const bool replayFlash = ImmersionReplay::FlashFrame();
+
     // Plain (non-FG) present of the D3D11 frame on the PRESENT queue
     auto presentPassthrough = [&]() -> HRESULT {
         if (m_hWaitableLatencyObj)
@@ -1975,7 +1978,7 @@ HRESULT CDx11DlssGBridge::Present(UINT syncInterval, UINT presentFlags)
         {
             std::lock_guard<std::mutex> presentLock(m_pPacer->presentMutex);
             CheckFenceHr(m_pPresentQueue12->Wait(m_pFence11To12_12, finalUiFence), "PresentQueue.Wait(finalUi)");
-            phr = PresentTextureLocked(m_pSharedBackbuffer12, syncInterval, sanitizedFlags, m_bReShadeRenderedThisFrame, &releaseFence);
+            phr = PresentTextureLocked(m_pSharedBackbuffer12, syncInterval, sanitizedFlags, m_bReShadeRenderedThisFrame || replayFlash, &releaseFence);
         }
         if (releaseFence)
             CheckFenceHr(m_pContext11_4->Wait(m_pPresentFence11, releaseFence), "Context11.Wait(release)");
@@ -1983,6 +1986,7 @@ HRESULT CDx11DlssGBridge::Present(UINT syncInterval, UINT presentFlags)
     };
 
     const bool canRunFg =
+        !replayFlash &&
         (m_fgMode > 0) &&
         m_bSceneInputsValidThisFrame &&
         m_ngxDlssG.IsSupported() &&

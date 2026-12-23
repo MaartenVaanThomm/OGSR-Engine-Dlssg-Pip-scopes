@@ -1,0 +1,22 @@
+fixed_dt 0.016667
+settle 3000
+cmd r_fps_lock fpslock60
+# Raw mouse counts may need tuning in-game.
+marker flick_right
+mouse 400 0 150
+wait 1000
+marker flick_left
+mouse -400 0 150
+wait 1000
+marker flick_up
+mouse 0 -400 150
+wait 1000
+marker flick_down
+mouse 0 400 150
+wait 1000
+marker sweep_right
+mouse_smooth 800 0 1500
+marker sweep_left
+mouse_smooth -800 0 1500
+wait 1000
+quit

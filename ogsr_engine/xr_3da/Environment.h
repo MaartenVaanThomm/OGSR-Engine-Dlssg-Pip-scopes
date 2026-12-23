@@ -349,6 +349,7 @@ public:
     const shared_str& GetWeather() const { return CurrentWeatherName; }
     const shared_str& GetPrevWeather() const { return PrevWeatherName; }
     void SetWeatherNext(const shared_str& name);
+    float GameTimeSeconds() const { return fGameTime; }
     void ChangeGameTime(float game_time);
     void SetGameTime(float game_time, float time_factor);
 

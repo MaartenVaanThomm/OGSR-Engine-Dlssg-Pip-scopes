@@ -14,16 +14,21 @@ Fork of the OGSR engine (S.T.A.L.K.E.R. Shadow of Chernobyl, C++/DX11), based on
 
 ## Documentation
 
+- [Branch changelog](CHANGELOG.md) and [engineering history](docs/BRANCHES.md) — start here for prior decisions, failed experiments and measured revisions. Check the pinned branch and commit before applying a finding to the current checkout.
 - `.github/README.md` — fork box at the top (keep it accurate), then the untouched upstream OGSR README below it.
 - `.github/PIP_DLSSG.md` — user-facing console commands, config keys, modding notes.
-- `docs/ARCHITECTURE.md` — developer guide to the fork internals (DLSS-G bridge, PiP render path, eyecup/pupil, file map), with `path:line` citations.
+- `docs/ARCHITECTURE.md` — developer guide to the fork internals (DLSS-G bridge, PiP render path, eyecup/pupil, ImmersionMotion rules, file map), with `path:line` citations.
 - `docs/MODDING.md` — step-by-step: adding PiP to a weapon.
 - `docs/BUILDING_AND_TESTING.md` — build, test install, autostart flags, log lines.
 - `docs/SCOPE_TEST_PLAN.md` — human in-game test scenarios; prepared with `tools\prepare_scope_test.ps1` (OGSR GA install) or `tools\setup_swr_test.ps1` (SWR install), checked with `tools\check_scope_test_log.ps1`.
+- `docs/PR_BUILD_UPLOADS.md` — Google Drive upload of PR builds: workflow behaviour, OAuth and secret setup, privacy policy (`docs/PRIVACY.md`).
+- `docs/PR_TESTING.md` — what a pull request that changes in-game behaviour must test and report (spec, in-game replay A/B, clean install, human check).
+- `tools/immersion_test/` — in-game replay autotests (`README.md`, `CONTRACT.md`); one install per branch with that branch's gamedata.
 
 ## Conventions
 
 - Docs in English, plain and concise; tables for commands/config keys; no marketing language.
+- Every AI-generated document must include a visible author byline naming the exact model that wrote it. Credit each contributing model on jointly authored documents and preserve existing author credits when revising them. A commit trailer alone does not count as a signature.
 - Code comments are partly Polish/Russian — translate, don't quote.
 - Verify console command names, defaults and ranges in `ogsr_engine/Layers/xrRender/xrRender_console.cpp` before documenting them; cite sources as `path:line`. If a fact cannot be verified from code or existing docs, write "unverified".
 - Don't duplicate what `.github/PIP_DLSSG.md` already covers; link to it.

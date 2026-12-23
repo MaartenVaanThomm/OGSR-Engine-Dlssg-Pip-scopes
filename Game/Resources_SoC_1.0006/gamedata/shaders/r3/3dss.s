@@ -44,6 +44,7 @@ local function models_scope_reticle(rendertarget_name, shader, t_base, t_second,
     shader:dx10texture("s_dirt", "shaders\\scope_utility\\dirt")
     shader:dx10texture("s_reflection", "shaders\\scope_utility\\reflection")
     shader:dx10texture("s_heat_map", "shaders\\scope_utility\\heat_map")
+    shader:dx10sampler("smp_rtlinear")
     if is_susat then
         shader:dx10texture("s_bezel", "wpn\\wpn_upgrade")
         shader:dx10texture("s_bezel_bump", "wpn\\wpn_upgrade_bump")

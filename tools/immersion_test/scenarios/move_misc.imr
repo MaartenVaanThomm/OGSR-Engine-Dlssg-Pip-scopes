@@ -1,0 +1,32 @@
+fixed_dt 0.016667
+settle 3000
+cmd r_fps_lock fpslock60
+marker sprint
+action forward down
+action sprint down
+wait 2000
+action sprint up
+action forward up
+marker stop
+wait 1000
+marker crouch_walk
+action crouch down
+action forward down
+wait 2000
+action forward up
+action crouch up
+marker jump
+action jump down
+wait 100
+action jump up
+wait 1500
+marker ads_crouch_walk
+action wpn_zoom down
+wait 800
+action crouch down
+action forward down
+wait 2000
+action forward up
+action crouch up
+action wpn_zoom up
+quit
