@@ -4,18 +4,25 @@
 
 [Plan and approval criteria](N7_PLAN.md) · [N7 record](N7.md) · [Checklist](../../VULKAN_NATIVE_PROGRESS.md)
 
-**3 of 8 batches approved · Vulkan 29/36 · V2 active**
+**4 of 8 batches approved · Vulkan 29/36 · V3 active**
 
 | Batch | Content | Owner | Status | Revision | Decision and evidence |
 |---|---|---|---|---|---|
 | V0 | No-device collection test | Worker B | Approved | `d1c6ee9f0` + candidate 6 patch + throwaway delta (uncommitted) | DX12 collection runs without a D3D device, so V3 can reuse it. `V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223` |
 | V0b | Flat frame format specification | Lead | Approved | `93c97f06c` | [Frame format, ABI 13](N7_FRAME_FORMAT.md). Written and approved by the lead, with no independent review |
 | V1 | Formats, tests, shaders, format header | Worker A | Approved | `e3d143916` | CPU tests 1415/0. Startup smoke passes on vanilla; GA deferred frame byte-equal to the unfixed base. `V:\BzExcluded\R5-Archive\Vulkan\N7-V1-20261223` |
-| V2 | Offscreen sun shadow pass | Worker A | Active | – | – |
-| V3 | DX12 collection inside Vulkan | Worker B | Waiting for DX12 N8 M2 | – | – |
+| V2 | Offscreen sun shadow pass | Worker A | Approved | `a20f99805` | Offscreen only: depth matches the CPU expectation in all three cascades and every planted fault is detected. `V:\BzExcluded\R5-Archive\Vulkan\N7-V2-20261223` |
+| V3 | DX12 collection inside Vulkan | Worker B | Active | – | V3a: import list first, on provisional pin `d1c6ee9f0`. Approval still needs the accepted N8 M2 commit |
 | V4 | Live sun shadows and local lights (M2) | Workers A and B | Not started | – | – |
 | V5 | Effects and first-person weapon (M3, M4) | Workers A and B | Not started | – | – |
 | V6 | Preview, evidence and external review | Coordinator | Not started | – | – |
+
+**Parallel tracks** (not batches; offscreen results earn no milestone credit):
+
+| Track | Content | Owner | State | Counts towards |
+|---|---|---|---|---|
+| P1 | Offscreen local lights and shadows, then grass, water, wallmarks, emissive, first-person weapon | Worker C | Active: local lights first | V4, V5 |
+| P2 | Offscreen particles, glass, distortion | Worker D | Active: particles first | V5 |
 
 **Statuses:** Not started · Waiting (name what for) · Active · Ready for review · Returned · Approved · Failed
 
@@ -25,7 +32,7 @@
 |---|---|
 | DX12 N8 M2 | 6 of 8 batches verified. Candidate 6 in qualification, not accepted or committed |
 | DX12 pin for V1 and V2 | `d1c6ee9f0` |
-| DX12 pin for V3 | To be set when N8 M2 is accepted |
+| DX12 pin for V3 | `d1c6ee9f0` provisional for the import; final pin when N8 M2 is accepted |
 
 ## Vanilla OGSR fixes needed
 
@@ -41,11 +48,22 @@ User decision, 23 December 2026 (relayed by the lead): intermediate N7 work (V1 
 | VF-2 | `ogsr_engine/Layers/xrRenderPC_R4/vk_static_material.h:184` at `3cbf630b8` | Same | Code reading | Same as VF-1 | V3, to be confirmed by a vanilla run | Open |
 | VF-3 | `ogsr_engine/Layers/xrRenderPC_R4/vk_model_material.h:164` at `3cbf630b8` | Same | Code reading | Same as VF-1 | V3, to be confirmed by a vanilla run | Open |
 
+## DX12 changes to re-import at the final pin
+
+Every DX12 change to a file V3 copied goes here. Source: the drift audit of 23 December 2026.
+
+| Source | Change |
+|---|---|
+| Candidate 7 (not accepted) | `level_live_bridge.h`, `level_lighting_bridge.h`, `level_particle_bridge.h`, `level_shadow_bridge.h`, `level_transparent_bridge.h`, `r__dsgraph_render.cpp`, `r4_R_render.cpp`, `level_particles.h` |
+| Candidate 7 (not accepted) | `release_live_caches()` in `CRender::destroy`; `CDetail::LoadGeom` without a device; sun arming before the route starts; particle culling; skipping draws whose vertex layout cannot exist in R4 |
+
 ## Open decisions
 
 | Decision | Owner |
 |---|---|
 | Display inputs for bloom, exposure and grading: a second format step before V5, once DX12 N8 M2 is accepted | Lead |
+| Two-sided shadow flags: R4 has separate settings for the sun (`r_smap_2side`, on by default) and local lights (`r_smap_lights_2side`, off by default). The frame has no field for either. Until the next format step, passes take them as parameters with R4's defaults | Lead |
+| Frames in flight: `SunShadowPass` reuses its buffers and targets, so the previous recording must have finished. V4 uses one instance per frame slot or an equivalent wait | Lead, at V4 |
 
 ## Batch log
 
@@ -53,6 +71,20 @@ Add the newest entry first, after every batch report and every lead decision. In
 
 | Date | Batch | Entry |
 |---|---|---|
+| 23 Dec 2026 | V2 | **Approved. Checkpoint.** Claude Opus 5.6 read the upload, pipeline helpers, shadow pass, scoring code and module test; checked the cull states against R4's blenders and the DX12 host; verified all evidence hashes; compared both archived runs (identical) and the M1 shader header (identical to the base); and reran the CPU tests on a clean export (1421/0). The lead did not rerun the GPU passes or builds, and read the CPU expectation code only through its use and tests. **Limits accepted:** synthetic fixture only, no live frame; the module does not call the pass yet; opaque level casters all follow R4's flat and terrain shadow state. **For V4:** see the two new open decisions. **For P1:** local-light shadows use R4's separate two-sided setting, which is off by default. Next: V3a commit 3, and first reviews of P1 and P2. |
+| 23 Dec 2026 | V3a | **Commit 2: `b5b6eaf66`** (worker B): device-free startup and adapter; Release x64 builds, 1416 tests (worker-reported). The route has not run and cannot render until uploads and submit exist. Sun shafts record `nullSrv` for `$user$jitter_hq` (fix in commit 4). Waiting for the Claude window before commit 3. |
+| 23 Dec 2026 | P1 | **Local-light accumulation, first GPU run** (worker C, `2fe4ab4f0`; tolerance `7ce4509f7`): two locked runs identical, wrong=0, three planted faults detected, 0 validation errors (`D:/VKN7/P1/lights_*.log`). The shadow-drawing half waits for a shared caster recorder from worker A. |
+| 23 Dec 2026 | V2 | **Ready for review**, `a20f99805` (worker A, Claude Sonnet 5.6 Low, 0 fix rounds). All five criteria pass; wrong=0 in three cascades, all controls detected, two identical locked runs, 0 validation errors, CPU tests 1421/0 and M1 header identical (coordinator reruns). Limits: not wired to the module; opaque level casters treated as two-sided. Vanilla entries: none found. Evidence `V:\BzExcluded\R5-Archive\Vulkan\N7-V2-20261223`. |
+| 23 Dec 2026 | P2 | **Particle pass, first GPU run** (worker D, `6bc0ae328`; tolerance `787f96f6b` committed first). Two runs under the GPU lock: identical outputs, 0 validation errors, four planted faults detected (`D:/VKN7/P2/particles_*.log`). Returned to D for R4 culling and a pipeline-interface warning before the lead report. |
+| 23 Dec 2026 | V3a, P1, P2 | **Drift audit items** (lead; `D:/R5Lead/drift-audit/REPORT.md`). Every new pass takes culling from R4 (sent to A, C and D). Next V3 brief, after commit 2: crouch choice and a small R4 switch for join plus crouch, the grass wait, multi-mip weather images, and in commit 3 the `level_backend.h` interface changes. Before V4: load-cancel race, startup without a mouse, animated `.seq` UI textures; interactive play needs `-r5_native` today. |
+| 23 Dec 2026 | V3a | **Commit 1 of 5: `797c1afe7`** (worker B): DX12's collector imported with the route off, `r5::` calls behind `Include/level_backend.h`; Release x64 engine builds (worker-reported, 3 jobs: 8 ran out of commit memory). Baseline engine in `D:/VKN7/V3/baseline`. Finding for commit 2: `dxRenderDeviceRender::Instance()` casts the active device object, wrong under Vulkan, so the new route gets its own resource manager object, returned only when collecting. Worker restarted with a fresh context for commit 2. No GA dependencies found. |
+| 23 Dec 2026 | V2 | **Helpers commit `41f75bae5`, tolerance commit `088d44a47`** (worker A). Two runs under the GPU lock: `helpers` and `upload` pass with equal digests, a planted byte is detected in each set, 0 validation errors and warnings (`D:/VKN7/V2/shared2_run*.log`). The tolerance was committed before the first scored run. Workers C and D told to rebase onto it. |
+| 23 Dec 2026 | V2, P1, P2 | **Shared commit `64434ac67` accepted as the base** (lead; not V2 approval). P1 (worker C) and P2 (worker D), both Claude Sonnet 5.6 Low, started in `D:/VKN7/P1/src` and `D:/VKN7/P2/src`. Worker A adds a follow-up commit first: `gamevk::Textures` in the host, shared target/readback/pipeline helpers, an upload planted fault, and the rule that drawing code lives in `game/<pass>.{h,cpp}`. `sun_shadow_tolerance.txt` approved if committed before the first scored run. The V2 report still needs one real module `uploadLevel` call (with a rejected second upload and clean unload) and the M1 shader compare. |
+| 23 Dec 2026 | V2 | **Shared commit `64434ac67` sent to the lead** (real `uploadLevel`, offscreen host, pass registration). Coordinator: clean-checkout CPU tests 1419/0, module and host build; two offscreen runs under the GPU lock pass with equal digests and 0 validation errors and warnings. Logs `D:/VKN7/V2/shared_run*.log`. The upload pass has no planted fault; no engine source changed; M1 shader compare due with the V2 report. Vanilla entries: none found. P1 and P2 wait for acceptance. |
+| 23 Dec 2026 | V3a | **Import list approved with changes** (lead); worker B started step 2. **Correction:** the device-free startup is not in `d1c6ee9f0` (it is uncommitted N8 M2 work V0 relied on), so Vulkan writes its own small one behind `HW.noLegacy` with DX12's hook points. Changes: a separate renderer adapter instead of branches in `VkLoadingRenderer`; inactive sun as a last, separate commit with independent wind (this settles the V4 night question: with the sun off, everything else is still collected); Lua allocator installed early only on the new route. Commits: import with route off, startup and adapter, uploads, validated frame, inactive sun. Ready when a vanilla play-250 frame validates with no D3D device, the nine caster streams compare with V0, a removed caster is detected, and R4 and the old route are unchanged against `dc6aa230d`. |
+| 23 Dec 2026 | V3a | **Import list sent to the lead, awaiting approval.** `D:/VKN7/V3/import_list.md` (worker B, Claude Sonnet 5.6 Low; read-only, no code). Open decision: `d1c6ee9f0` has no device-free renderer, so write a small Vulkan-owned CPU-only init (worker and coordinator lean) or wait for the accepted N8 M2 commit. New GA dependencies: none found (unverified until a vanilla run). |
+| 23 Dec 2026 | V2, V3a | **Started** (lead). Worker A: V2 in `D:/VKN7/V2/src` (`vulkan-n7-v2` from `dc6aa230d`), shared upload/host/registration committed first. Worker B: V3a import list, read-only, in `D:/VKN7/V3/src` (`vulkan-n7-v3` from `dc6aa230d`). Both Claude Sonnet 5.6 Low. Tracks P1 (worker C) and P2 (worker D), approved by the user, wait for the shared commit. Builds are serialized with `D:/VKN7/Invoke-BuildLock.ps1`. The merged V1 worktree, branch and `D:/VKN7/V1` scratch were removed. Claude 5 h window 15%, D: 164 GB free at start. |
+| 23 Dec 2026 | V2 | **Coordinator checkpoint before compaction** (Claude Sonnet 5.6). Lead released V2 to worker A (Claude Sonnet 5.6 Low, existing thread `thread:delegated-task:command%3Amcp%3Af4770f56-507a-49f9-b22d-b71dc7c54f46%3Adelegate-task%3Avkn7-v1-worker-a`); worker B stays idle. Nothing started yet. Next: create branch `vulkan-n7-v2` and worktree `D:/VKN7/V2/src` from `dc6aa230d`; remove the V1 worktree `D:/VKN7/V1/src` and branch `vulkan-n7-v1` (checked: nothing beyond `dc6aa230d`, no untracked files) and the V1 scratch under `D:/VKN7/V1`; brief worker A with the lead's V2 scope and five pass criteria; lead must approve the depth tolerance before any change to it (state it before the first scored run). Offscreen runs may use `-Resource gpu` if the lock helper is 1.1.0 or later. |
 | 23 Dec 2026 | V1 | **Approved. Checkpoint.** Claude Opus 5.6 read `vk_frame.h`, the entry points and the fix, reran the CPU tests (1415/0) and its own probe (all malformed records rejected), checked all evidence hashes and compared the GA captures: base and V1 match on 196 of 196 files. The extra rejections worker A added are accepted, because they match the source validators and the existing `flatFrame` checks. **Limits accepted:** no live frame uses the new route yet. The deferred comparison ran on OGSR+GA only, and vanilla has a startup smoke only. The lead didn't rerun the engine build or the shader compilation. **For V3:** `submitFrame` has no readback output, unlike `flatFrame`, so captures must come from the module. **For V6:** a normal 2560x1440 window is clamped to 2560x1421 here, so the archived N7 M1 digests can't be reproduced. New Vulkan and R4 pairs must use the same unclamped size. Next: worker A starts V2. |
 | 23 Dec 2026 | V1 | **Ready for review after fix round 1.** `e3d143916`. All six malformed records are now rejected, each with its own token; the lead's probe confirms (its UI draw stops at `ui_draw_role` because the probe leaves the role at 0). Worker also added rejections for binding geometry rows, model and cube image name, bytes and hash, and a UI marked `menu`. Modes 10–12 packed. CPU tests 1415/0 (coordinator rerun). Both binaries rebuilt after the last source edit. **Standalone startup smoke, pass:** base `3cbf630b8` (ABI 12) and V1 (ABI 13) each presented UI frames with 0 validation errors and warnings, clean teardown, exit 0; V1 engine refused the base module (`expected=13/232 received=12/208`, exit 3). The menu is unreachable on this route, so these runs use the save autostart without world flags and close at the first UI present. UI captures not compared. **Deferred frame, OGSR+GA only** (disposable copy of the N7 M1 install, `cordon.imr`): base and V1 are byte-equal on all 196 capture files; V1 repeated byte-equal; 2,297 frames, 0 validation errors, exit 0. Both differ from `n7-stock.json` in 14 of 14 views: the window is now clamped to 2560x1421 (the archive is 16:9; only `proj0` differs in the route), so the setup drifted and the archived digests are not reproducible on this display setup. **Failed or rejected runs:** `base1` on vanilla (exit 3, `shaders_ltx_missing`); three menu launches rejected for a missing `-start`; `gav1` with a normal window (same 1421 clamp). Vanilla entries: VF-1 to VF-3, none from V1's own changes. The old route cannot run on vanilla, so it is not the live control there for V2 or V3. User's decision: V1–V5 may run on OGSR+GA, V6 is accepted on vanilla only. Fix rounds: 1. Models: Claude Sonnet 5.6 Low (worker A), Claude Sonnet 5.6 Medium (coordinator). Evidence: `V:\BzExcluded\R5-Archive\Vulkan\N7-V1-20261223\fix1`. Smoke disposables deleted. |
 | 23 Dec 2026 | V1 | **Changes requested, fix round 1** (lead, Claude Opus 5.6, on `ea3c40a6e`). Structs, packer, pass lists, geometry ranges, layout hash and startup check match the spec; the lead's CPU rerun gave 1412/0 and the evidence hashes check. Blocking: `vk_frame::validate` returns success for malformed records in the parts carried over from ABI 12 (model binding images, static gloss, hemisphere source, light kind and inactive shadow, weather images, UI draws). Also: tests for model modes 10–12 with non-zero `foliageGloss` and `wetness`, and three text tidies. Then one smoke run of the old ABI 12 deferred route on ordinary OGSR with validation on, against the archived N7 M1 control. Other limits accepted for V1. Not V1 defects, carried forward. **V4:** at `d1c6ee9f0`, DX12 requires active sun shadows for local lights and meadow, and wind travels in the sun shadow stream; the spec allows local lights at night, but this source cannot supply wind then, so the lead decides night handling before V4. **V3:** the collector must resolve `StaticExtra`, and the caller must leave the Sun bit unarmed when the sun is inactive, or the frame is rejected as `section_missing`. |

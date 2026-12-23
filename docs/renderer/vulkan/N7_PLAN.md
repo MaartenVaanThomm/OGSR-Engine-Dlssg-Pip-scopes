@@ -17,7 +17,7 @@ Reuse DX12's CPU scene collection instead of extending Vulkan's own collector on
 | Source | Pin | Use |
 |---|---|---|
 | Portable formats, shaders and tests | `d1c6ee9f0` (N8 M2, 2A–2F) | V1 and V2 |
-| Scene collection and CPU-only loading | The accepted N8 M2 commit, not available yet | V3 |
+| Scene collection and CPU-only loading | Import starts on `d1c6ee9f0` (provisional). Approval needs the accepted N8 M2 commit, not available yet | V3 |
 | Candidate 6, `D:/N8M2/GH/cand6` | Private snapshot, still in qualification | V0 only, in a disposable copy |
 
 Do not merge the DX12 branch or import its D3D12 drawing code. Do not modify the DX12 checkout, its candidates or its installs.
@@ -40,11 +40,11 @@ Paths are on the DX12 branch at `d1c6ee9f0` unless stated.
 |---|---|---|
 | Lead | Claude Opus 5.6 | Plan, V0b format, batch reviews and approvals, coordination with DX12, escalations |
 | Coordinator | Claude Sonnet 5.6 Medium | Owns each batch: worker briefs, builds, all game and GPU launches, fix rounds, evidence, tracker |
-| Workers A and B | Claude Sonnet 5.6 Low | Implementation and tests. Keep the same threads across related batches |
+| Workers A to D | Claude Sonnet 5.6 Low | Implementation and tests. Keep the same threads across related batches. The owner approved C and D on 23 December 2026 |
 | External reviewer | GPT-6.3 Astra Medium, fresh thread | One N7 phase review in V6, plus rechecks |
 | Second opinion | GPT-6.3 Astra High | V3 integration design, or a failure that has us stuck |
 
-Use Sonnet Medium for a worker only after a failed Low attempt, and say so in the batch report. The owner replaced Gemini 4 Neon Medium with Astra Medium for this review. Astra worked on earlier Vulkan phases and leads DX12, so its brief must ask it to check results against ordinary R4.
+Use Sonnet Medium for a worker only as an escalation after a failed Low attempt, and say so in the batch report. The owner expects it not to be needed. The owner replaced Gemini 4 Neon Medium with Astra Medium for this review. Astra worked on earlier Vulkan phases and leads DX12, so its brief must ask it to check results against ordinary R4.
 
 The coordinator contacts the lead only when a batch is ready for approval, or when:
 
@@ -69,6 +69,24 @@ The coordinator contacts the lead only when a batch is ready for approval, or wh
 V0, V0b and the first part of V1 can run in parallel. While V3 waits for DX12, the coordinator can prepare R4 references on standalone OGSR.
 
 **Where batches run (owner, 23 December 2026).** V1 to V5 may use OGSR + GA. V6 is approved only on vanilla, meaning standalone OGSR, against ordinary R4 there. Log each needed vanilla fix in the [tracker](N7_BATCHES.md) as it is found. V6 can't be approved while one is open.
+
+### Parallel work
+
+Agreed with the owner on 23 December 2026 to shorten N7. It moves work earlier. It does not change what any batch must prove or the approval order V3, V4, V5, V6.
+
+| Track | Worker | Work | Starts | Counts towards |
+|---|---|---|---|---|
+| V2 | A | Shared upload, offscreen host and pass registration first, then the sun shadow pass | Now | V2 |
+| V3a | B | Import of DX12 collection on provisional pin `d1c6ee9f0`. The lead approves the import list before any code | Now | V3 |
+| P1 | C | Offscreen passes: local lights and their shadows, then grass, water, wallmarks, emissive and the first-person weapon | When the lead accepts V2's shared commit | V4, V5 |
+| P2 | D | Offscreen passes: particles, glass and distortion | When the lead accepts V2's shared commit | V5 |
+
+- P1 and P2 use the approved ABI 13 format with synthetic frames. Expected values come from the CPU or from R4's formulas and are stated before the first scored run. Each pass needs a planted fault that the test detects.
+- Offscreen results earn no milestone credit. V4 and V5 still need live comparisons with ordinary R4.
+- Each pass has its own files. Only worker A edits the shared upload, host and registration code. Other tracks request changes there through the coordinator.
+- `vk_frame.h` stays frozen. The lead decides any change to it.
+- Bloom, exposure, grading and other post-processing wait for the lead's display format.
+- Particle blending follows R4 (gamma-encoded). DX12's fix for it is not committed yet, so P2 leaves that step separate and records it as open until N8 M2 is accepted.
 
 ### V0 · No-device test
 
