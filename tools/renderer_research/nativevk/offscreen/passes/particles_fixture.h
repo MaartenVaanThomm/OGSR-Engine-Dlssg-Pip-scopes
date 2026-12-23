@@ -25,7 +25,8 @@
 //   colour 0.002 absolute per channel. The target is RGBA16F: one ulp in [1, 2)
 //     is 0.001 and a pixel takes at most two blends. Inputs are constant over
 //     each quad, so interpolation and filtering add nothing measurable. The
-//     smallest planted fault changes a channel by more than 0.008.
+//     smallest planted fault difference is 0.0031 (linearised, alpha_soft_low),
+//     where the RGBA16F rounding error is below 0.0003.
 //   mask 1 step of 255: UNORM conversion and fixed-point blending may round
 //     either way.
 //   pixels no particle reaches (clear, discarded, occluded): exact.

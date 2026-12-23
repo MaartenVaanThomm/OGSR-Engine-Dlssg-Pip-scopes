@@ -84,3 +84,23 @@ TEST(VkParticles, FixtureObeysTheFrameRules)
     }
     CHECK_EQ(fx::positionImage().size(), size_t(fx::kSize) * fx::kSize * 4);
 }
+
+// A fault must move a tile well past the tolerance or not at all, or the
+// predicted tile set would depend on GPU rounding.
+TEST(VkParticles, NoPlantedFaultSitsOnTheTolerance)
+{
+    for (const fx::Fault fault : {fx::Fault::Linearised, fx::Fault::SortedReversed, fx::Fault::NoFog, fx::Fault::NoSoft})
+        for (uint32_t t = 0; t < fx::kTiles; ++t)
+        {
+            const fx::Pixel want = fx::expected(t), bad = fx::expected(t, fault);
+            float scene = 0;
+            int mask = 0;
+            for (int i = 0; i < 4; ++i)
+            {
+                scene = std::max(scene, std::abs(want.scene[i] - bad.scene[i]));
+                mask = std::max(mask, std::abs(want.mask[i] - bad.mask[i]));
+            }
+            CHECK(mask > 2 * fx::kMaskTolerance || mask == 0 || scene > 1.5f * fx::kColourTolerance);
+            CHECK(scene > 1.5f * fx::kColourTolerance || scene < 0.5f * fx::kColourTolerance);
+        }
+}

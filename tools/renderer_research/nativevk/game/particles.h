@@ -1,0 +1,66 @@
+#pragma once
+// Particle pass (ABI 13 Blended::particles): the offscreen host and, later, the
+// module record the same commands.
+//
+// Blending follows R4: the fragment shader must write gamma-encoded colour
+// (particle_spv.h, not the linearising d1c6ee9f0 PSMain) into a gamma-encoded
+// scene. Encoding a linear scene before this pass and decoding it afterwards is
+// a separate step that is NOT here: open until DX12 N8 M2 is accepted.
+//
+// Not in the frame format, so not handled: per-effect culling (R4
+// ParticleEffect.cpp Render; drawn with CULL_NONE as at d1c6ee9f0), clamped
+// sprite addressing (Blender_Particle.cpp oClamp) and HUD-mode particles.
+// Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+
+#include <vulkan/vulkan.h>
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <span>
+
+#include "gpu_pass.h"
+#include "textures.h"
+#include "vk_frame.h"
+
+namespace gamevk
+{
+class Particles
+{
+public:
+    enum class Stage
+    {
+        Scene, // Blended::additive, then Blended::sorted
+        Mask   // Blended::distort
+    };
+    struct Shaders
+    {
+        Shader vertex, pixel, distort;
+    };
+
+    Particles(VkPhysicalDevice physical, VkDevice device, const Shaders& shaders, VkFormat scene, VkFormat mask,
+        VkFormat depth);
+    ~Particles();
+    Particles(const Particles&) = delete;
+    Particles& operator=(const Particles&) = delete;
+
+    // Copies the particle vertices and binds this frame's resources. images
+    // holds Frame::images by index. position is the view-space position buffer
+    // (z is read per pixel), in SHADER_READ_ONLY_OPTIMAL. One instance per
+    // frame in flight: the previous use must have completed.
+    void prepare(const vk_frame::Blended& blended, const Textures& images, uint32_t imageCount, VkImageView position,
+        const float viewProjection[16]);
+
+    // Records inside the caller's dynamic rendering (colour of the stage and the
+    // camera depth, which is tested and not written) after the caller set the
+    // viewport (setViewport). Walks the stage's lists in order. A transparent
+    // item goes to other, which may rebind anything; without it such an item
+    // throws.
+    void record(VkCommandBuffer command, Stage stage,
+        const std::function<void(const vk_frame::PassItem&)>& other = {}) const;
+
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
+}
