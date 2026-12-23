@@ -200,8 +200,10 @@ local function save_cfg()
 		if not full_path or full_path == "" then return end
 		local f = io.open(full_path, "w")
 		if not f then return end
-		f:write("; Konfiguracja menu dodatkow broni w locie (wpn_attach_menu.script)\n")
-		f:write("; Mozesz zmieniac klawisz i tryb tutaj albo przez ikonke zebatki w prawym dolnym rogu.\n")
+		f:write("; Configuration for the weapon attachment quick menu (wpn_attach_menu.script).\n")
+		f:write("; Values changed in the menu are stored in the save (actor pstor) and take priority over this file on load.\n")
+		f:write("; You can change defaults here in the file or in the menu through the gear icon in the bottom-right corner.\n")
+		f:write("; Pose animation speed is not set in this file; use console command g_attach_pose_speed (default 4, range 1 to 25).\n")
 		f:write("[" .. CFG_SECTION .. "]\n")
 		f:write("key         = " .. tostring(cfg.key_name) .. "\n")
 		f:write("hold_mode   = " .. (cfg.hold_mode and "true" or "false") .. "\n")
