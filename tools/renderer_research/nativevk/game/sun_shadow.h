@@ -1,10 +1,9 @@
 #pragma once
-// Sun shadow depth: three cascades of static, tree and model casters, walked in
-// PassItem order with the pinned level_shadow_*.h SPIR-V modules. Cascade
+// Sun shadow depth: three cascades drawn by caster_recorder.h. Cascade
 // transforms and model wvp matrices are used as given: no fit, bias or texel
 // adjustment. State follows R4 and the DX12 host at d1c6ee9f0
 // (E:/Programming Projects/OGSR-dx12-native-level,
-// ogsr_engine/Layers/xrRenderDX10); citations are in sun_shadow.cpp.
+// ogsr_engine/Layers/xrRenderDX10); citations are in caster_recorder.cpp.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
 #include <vulkan/vulkan.h>
@@ -12,13 +11,11 @@
 #include <cstdint>
 #include <memory>
 
-#include "vk_frame.h"
+#include "caster_recorder.h"
 
 namespace gamevk
 {
-class LevelGpu;
 class Target;
-class Textures;
 
 struct SunCasters
 {

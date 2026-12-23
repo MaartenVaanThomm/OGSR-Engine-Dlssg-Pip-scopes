@@ -145,6 +145,7 @@ int main(int argc, char** argv)
 
     vkwsi::Context context;
     vkwsi::Context::Options options;
+    options.countPerformanceWarnings = true;
     options.log = [](const std::string& line) { std::fprintf(stderr, "%s\n", line.c_str()); };
     if (!context.create(options))
     {
@@ -179,8 +180,11 @@ int main(int argc, char** argv)
     vkDeviceWaitIdle(context.device);
     context.destroy(); // validation also reports leaked objects here
     const unsigned errors = context.validationErrors.load();
-    std::printf("validation errors=%u warnings=%u\n", errors, context.validationWarnings.load());
-    const bool ok = !failed && !errors && !selected.empty();
+    const unsigned other = context.otherWarnings.load();
+    const unsigned warnings = context.validationWarnings.load();
+    std::printf("validation errors=%u warnings=%u other=%u expected=%u loader=%u\n", errors, warnings, other,
+        context.expectedWarnings.load(), context.loaderWarnings.load());
+    const bool ok = !failed && !errors && !warnings && !other && !selected.empty();
     std::printf("RESULT %s passes=%zu failed=%u\n", ok ? "pass" : "fail", selected.size(), failed);
     return ok ? 0 : 1;
 }

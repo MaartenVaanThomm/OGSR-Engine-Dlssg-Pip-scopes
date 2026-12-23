@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
-`n7_offscreen [--out <dir>] [pass...]` creates one Vulkan device with validation and synchronization validation, runs the registered passes in name order and exits 0 only when every pass succeeded and validation reported no error. It opens no window. It does use the GPU: run it under the shared test lock.
+`n7_offscreen [--out <dir>] [pass...]` creates one Vulkan device with validation and synchronization validation, runs the registered passes in name order and exits 0 only when every pass succeeded and validation reported no error and no warning outside the two named ones. The last lines print `errors`, `warnings` (validation and performance types), `other` (every other warning), `expected` (vertex outputs the fragment shader does not read) and `loader` (the loader's layer naming notice). `errors`, `warnings` or `other` above 0 fails the run; see `../wsi/message_class.h`. It opens no window. It does use the GPU: run it under the shared test lock.
 
 Stdout is the same on every run. `--out` also writes each pass's files to `<dir>/<pass>/`; two runs must produce equal files.
 
@@ -27,6 +27,7 @@ Add files under `passes/`; no existing file changes.
 |---|---|
 | Colour or depth target, graphics pipeline, D3D-style viewport | `../game/gpu_pass.h` |
 | Every pinned N7 SPIR-V module | `#include "n7_spv.h"` (generated) |
+| Shadow caster depth into any number of targets | `../game/caster_recorder.h` |
 | Target readback, submit, hashing, output files | `host.h` |
 
 Upload level geometry with `gamevk::LevelGpu` (`../game/level_gpu.h`). The module's `uploadLevel` uses the same class.
