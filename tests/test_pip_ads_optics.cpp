@@ -7,6 +7,8 @@
 #endif
 #include <windows.h>
 #include <d3d11.h>
+#include <d3d11shader.h>
+#include <algorithm>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 #include <filesystem>
@@ -16,6 +18,7 @@
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "d3dcompiler.lib")
+#pragma comment(lib, "dxguid.lib")
 
 namespace
 {
@@ -138,6 +141,150 @@ public:
     {
         const Packet c{{0,0,0,phase},{0,0,0,mode},{x,0,z,.010f},{0,0,0,opticalPower}};
         context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
+        return Draw();
+    }
+
+    // Exercise the real pixel entry points, including code above and below ads_lens.
+    // The test triangle supplies a planar ocular. No changes to the shaders on disk.
+    void CheckIsolation(const char* name)
+    {
+        const auto file = std::filesystem::path(__FILE__).parent_path().parent_path() /
+            "Game/Resources_SoC_1.0006/gamedata/shaders/r3" / name;
+        ComPtr<ID3DBlob> code, diag;
+        const HRESULT hr = D3DCompileFromFile(file.c_str(),nullptr,D3D_COMPILE_STANDARD_FILE_INCLUDE,
+            "main","ps_5_0",0,0,code.GetAddressOf(),diag.GetAddressOf());
+        if (FAILED(hr) && diag) throw std::runtime_error(static_cast<const char*>(diag->GetBufferPointer()));
+        RequireHR(hr);
+        ComPtr<ID3D11ShaderReflection> reflection;
+        RequireHR(D3DReflect(code->GetBufferPointer(),code->GetBufferSize(),IID_ID3D11ShaderReflection,
+            reinterpret_cast<void**>(reflection.GetAddressOf())));
+        const auto vertex = CompileLens(R"(
+struct Out {
+    float4 h : SV_Position; float2 uv : TEXCOORD0;
+    float3 wp : POSITION0; float3 wt : TANGENT0; float3 wb : BINORMAL0; float3 wn : NORMAL0;
+    float3 vp : POSITION1; float3 vt : TANGENT1; float3 vb : BINORMAL1; float3 vn : NORMAL1;
+};
+Out main(uint id : SV_VertexID)
+{
+    Out o;
+    float2 uv = float2((id<<1)&2,id&2);
+    o.uv = uv;
+    o.h = float4(uv*float2(2,-2)+float2(-1,1),0,1);
+    o.wp = o.vp = float3((uv-.5)*float2(.03,-.03),.105);
+    o.wt = o.vt = float3(1,0,0);
+    o.wb = o.vb = float3(0,-1,0);
+    o.wn = o.vn = float3(0,0,-1);
+    return o;
+}
+)","vs_5_0");
+        RequireHR(device->CreateVertexShader(vertex->GetBufferPointer(),vertex->GetBufferSize(),nullptr,vs.ReleaseAndGetAddressOf()));
+        RequireHR(device->CreatePixelShader(code->GetBufferPointer(),code->GetBufferSize(),nullptr,ps.ReleaseAndGetAddressOf()));
+        context->VSSetShader(vs.Get(),nullptr,0);
+        context->PSSetShader(ps.Get(),nullptr,0);
+        const auto slot = [&](const char* key) {
+            D3D11_SHADER_INPUT_BIND_DESC d{};
+            RequireHR(reflection->GetResourceBindingDescByName(key,&d));
+            return d.BindPoint;
+        };
+        Frame scene(side*side);
+        for (unsigned y=0;y<side;++y)
+            for (unsigned x=0;x<side;++x)
+                scene[y*side+x] = {.15f+.8f*float(x)/side,.65f,.2f+.6f*float(y)/side,1.f};
+        D3D11_TEXTURE2D_DESC desc{};
+        output->GetDesc(&desc);
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        const D3D11_SUBRESOURCE_DATA data{scene.data(),side*UINT(sizeof(Pixel)),0};
+        ComPtr<ID3D11Texture2D> texture;
+        ComPtr<ID3D11ShaderResourceView> source;
+        RequireHR(device->CreateTexture2D(&desc,&data,texture.GetAddressOf()));
+        RequireHR(device->CreateShaderResourceView(texture.Get(),nullptr,source.GetAddressOf()));
+        context->PSSetShaderResources(slot("s_prev_frame"),1,source.GetAddressOf());
+        context->PSSetShaderResources(slot("s_tonemap"),1,source.GetAddressOf());
+        auto* shared = reflection->GetConstantBufferByName("static_globals");
+        D3D11_SHADER_BUFFER_DESC sharedLayout{};
+        RequireHR(shared->GetDesc(&sharedLayout));
+        std::vector<unsigned char> camera(sharedLayout.Size);
+        const auto configure = [&](const char* key,Pixel value) {
+            D3D11_SHADER_VARIABLE_DESC d{};
+            RequireHR(shared->GetVariableByName(key)->GetDesc(&d));
+            if (d.Size > sizeof(value) || d.StartOffset+d.Size > sharedLayout.Size) throw std::runtime_error(key);
+            std::memcpy(camera.data()+d.StartOffset,&value,d.Size);
+        };
+        configure("screen_res",{128,128,1.f/128.f,1.f/128.f});
+        configure("ogse_c_screen",{35,1,1,0});
+        configure("L_sun_dir_w",{0,-1,0,0});
+        D3D11_BUFFER_DESC scb{};
+        scb.ByteWidth = sharedLayout.Size;
+        scb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        const D3D11_SUBRESOURCE_DATA init{camera.data(),0,0};
+        ComPtr<ID3D11Buffer> sharedBuffer;
+        RequireHR(device->CreateBuffer(&scb,&init,sharedBuffer.GetAddressOf()));
+        context->PSSetConstantBuffers(slot("static_globals"),1,sharedBuffer.GetAddressOf());
+        auto* globals = reflection->GetConstantBufferByName("$Globals");
+        D3D11_SHADER_BUFFER_DESC layout{};
+        RequireHR(globals->GetDesc(&layout));
+        D3D11_BUFFER_DESC cb{};
+        cb.ByteWidth = layout.Size;
+        cb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        ComPtr<ID3D11Buffer> buffer;
+        RequireHR(device->CreateBuffer(&cb,nullptr,buffer.GetAddressOf()));
+        context->PSSetConstantBuffers(slot("$Globals"),1,buffer.GetAddressOf());
+        const auto render = [&](float phase,float decentre,bool legacy) {
+            std::vector<unsigned char> bytes(layout.Size);
+            const auto put = [&](const char* key,Pixel value) {
+                D3D11_SHADER_VARIABLE_DESC d{};
+                RequireHR(globals->GetVariableByName(key)->GetDesc(&d));
+                if (d.Size != sizeof(value) || d.StartOffset+d.Size > layout.Size) throw std::runtime_error(key);
+                std::memcpy(bytes.data()+d.StartOffset,&value,sizeof(value));
+            };
+            put("m_hud_params",{1,85,0,30});
+            put("s3ds_param_1",{2,4,legacy ? .2f : 1.f,0});
+            put("s3ds_param_2",{0,0,0,1});
+            put("s3ds_param_3",{0,0,0,legacy ? .3f : .005f});
+            put("s3ds_param_4",{1,1,1,legacy ? 18.f : 0.f});
+            put("s3ds_pip_params",{1,2,1,1.5f});
+            put("mark_number",{0,legacy ? 2.f : 0.f,.2f,0});
+            put("pip_lens_clamp_rect",{0,0,1,1});
+            put("pip_ads_meta",{0,0,0,4});
+            put("pip_ads_eye",{0,0,0,phase});
+            put("pip_ads_track",{decentre,0,0,.01f});
+            if (std::strcmp(name,"3dss_reticle.ps")!=0)
+            {
+                put("pip_eyecup_c",{0,0,0,1.5f});
+                put("pip_eyecup_p",legacy ? Pixel{2.4f,0,1,.1f} : Pixel{0,0,0,.3f});
+            }
+            ID3D11ShaderResourceView* inside = legacy ? source.Get() : nullptr;
+            context->PSSetShaderResources(slot("s_inside"),1,&inside);
+            context->UpdateSubresource(buffer.Get(),0,nullptr,bytes.data(),0,0);
+            return Draw();
+        };
+        const auto change = [](const Frame& a,const Frame& b) {
+            float peak = 0.f;
+            for (size_t i=0;i<a.size();++i)
+                peak = std::max({peak,std::abs(a[i].r-b[i].r),std::abs(a[i].g-b[i].g),
+                    std::abs(a[i].b-b[i].b),std::abs(a[i].a-b[i].a)});
+            return peak;
+        };
+        const auto open = render(1,0,false);
+        const auto closed = render(1,.03f,true);
+        const float aligned = change(open,render(1,0,true));
+        const float partial = change(render(.72f,.004f,false),render(.72f,.004f,true));
+        const float blackout = change(closed,render(1,.03f,false));
+        // Positive control: the same switches must affect the previous optical path.
+        const float control = change(render(-1,0,false),render(-1,0,true));
+        std::printf("[PipIsolation] %s aligned=%g partial=%g closed=%g legacy=%g\n",name,aligned,partial,blackout,control);
+        CHECK(open[64*side+64].g > .4f);
+        CHECK(closed[64*side+64].g < .001f);
+        CHECK(control > .01f);
+        CHECK_NEAR(aligned,0.f,.000001f);
+        CHECK_NEAR(partial,0.f,.000001f);
+        CHECK_NEAR(blackout,0.f,.000001f);
+    }
+
+    Frame Draw()
+    {
+        const float clear[4]{};
+        context->ClearRenderTargetView(view.Get(),clear);
         context->OMSetRenderTargets(1,view.GetAddressOf(),nullptr);
         context->Draw(3,0);
         context->OMSetRenderTargets(0,nullptr,nullptr);
@@ -222,5 +369,13 @@ TEST(PipOptics, RenderLensWithWarp)
     CHECK(at(blueL,43).b > .5f && at(blueL,84).b < .001f);
     std::printf("[PipOptics] WARP centre=%.5f rimRGB=%.5f/%.5f/%.5f pupilLR=%.4f/%.4f arcLR=%u/%u\n",
         middle.g,at(clear,106).r,at(clear,106).g,at(clear,106).b,at(right,31).a,at(right,96).a,l,r);
+}
+TEST(PipOptics, LegacyLayersDoNotLeakIntoAds)
+{
+    for (const char* name : {"3dss_reticle.ps","3dss_reticle_pso.ps","3dss_reticle_susat.ps"})
+    {
+        OpticsProbe fixture;
+        fixture.CheckIsolation(name);
+    }
 }
 #endif
