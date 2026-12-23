@@ -1,25 +1,29 @@
-# menu_walk: movement via bound keys forward=kW, sprint_toggle=kX (OGSR-pr9 ltx).
-# Camera blocking is NOT tested: replay mouse goes straight to actor, so no mouse command is sent here.
 fixed_dt 0.01
 settle 3500
 cmd r_fps_lock fpslock60
+# menu_walk: forward kW, sprint_toggle kX via key. Camera blocking untested (mouse goes straight to actor, not sent).
 marker start
+wait 100
 key kW down
-wait 800
+wait 200
 marker walk_before
+wait 50
 key kX down
 wait 50
 key kX up
-wait 800
+wait 150
 marker sprint_before
+wait 50
 key kC down
 wait 600
 marker walk_open
-wait 2000
+wait 1500
 marker walk_open_late
+wait 20
 key kC up
 wait 800
 marker walk_closed
+wait 50
 key kW up
 wait 800
 marker stopped

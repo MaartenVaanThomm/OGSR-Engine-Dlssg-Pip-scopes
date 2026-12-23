@@ -371,25 +371,29 @@ def check_rows(scenario, rows, meta):
 
         inv_before = iv(r_sel, 'inv_count')
         inv_at_swap, inv_after2 = iv(r_sw, 'inv_count'), iv(r_2s, 'inv_count')
-        sel_t, ac_t = tms(r_sel), tms(r_ac)
-        post_sel_rows = [r for r in rows if sel_t <= tms(r) <= ac_t]
-        secs_seen = sorted({r.get('active_section', '') for r in post_sel_rows})
-        active_changed = any(s != 'wpn_ak74' for s in secs_seen)
+        sw_scope = r_sw.get('scope_section', '')
+        end_scope = r_2s.get('scope_section', '')
         fl_sw, fl_2s = iv(r_sw, 'addon_flags'), iv(r_2s, 'addon_flags')
-        scope_lost = (fl_sw & 1) == 0 or (fl_2s & 1) == 0
+        scope_kept = (fl_sw & 1) == 1 and (fl_2s & 1) == 1
+        swapped_to_kobra = (sw_scope == 'wpn_addon_scope_kobra' and end_scope == 'wpn_addon_scope_kobra')
         inv_net = inv_after2 - inv_before
+        add('scenario_preconditions_ak74_menu_pso', c_eq and c_open and c_pso,
+            f'equipped_section={eq_sec!r} (ui_menu at menu_open={int(ui_mo)}) pso_attached scope={pso_scope!r} bit1={pso_flags & 1}')
         if not (c_eq and c_open and c_pso):
             verdict = 'inconclusive'
-        elif active_changed or scope_lost or inv_net != 0:
+        elif (not swapped_to_kobra) or (not scope_kept) or inv_net != 0:
             verdict = 'reproduced'
         else:
             verdict = 'not reproduced'
+        sec_seq = [r_eq.get('active_section'), r_pso.get('active_section'), r_sel.get('active_section'),
+                   r_sw.get('active_section'), r_2s.get('active_section')]
         finding = {'verdict': verdict,
-                   'rule': 'reproduced (given PSO attach & open preconditions) if active_section changes from wpn_ak74 between kobra_selected and after_close, or scope bit (addon_flags&1) drops at swapped/after_2s, or net inv_count change (after_2s - kobra_selected) != 0; not reproduced if all clean; inconclusive if preconditions fail',
-                   'detail': f'inv kobra_selected={inv_before} swapped={inv_at_swap} after_2s={inv_after2} (net {inv_net:+d}); active_section set from sel..close={secs_seen}; addon_flags pso/swap/2s={pso_flags}/{fl_sw}/{fl_2s}; scope_section pso/swap/2s={pso_scope!r}/{r_sw.get("scope_section")!r}/{r_2s.get("scope_section")!r}'}
+                   'rule': 'reproduced (given ak74 equipped + menu open + PSO attached preconditions) if scope_section is not wpn_addon_scope_kobra at swapped AND after_2s, or scope bit (addon_flags&1) drops at swapped/after_2s, or net inv_count change (after_2s - kobra_selected) != 0; not reproduced if all clean; inconclusive if preconditions fail. GA scope_respawn changes active_section to variant sections by config; those changes are reported rather than treated as anomalies by themselves.',
+                   'detail': f'scope_section pso/swap/2s={pso_scope!r}/{sw_scope!r}/{end_scope!r} kobra_both={swapped_to_kobra}; inv kobra_selected={inv_before} swapped={inv_at_swap} after_2s={inv_after2} (net {inv_net:+d}); addon_flags pso/swap/2s={pso_flags}/{fl_sw}/{fl_2s} scope_kept={scope_kept}; active_section eq/pso/sel/swap/2s={sec_seq}'}
         metrics.update(inv_kobra_selected=inv_before, inv_swapped=inv_at_swap, inv_after_2s=inv_after2, inv_net_change=inv_net,
-                       active_sections_seen=secs_seen, addon_flags_pso_swap_2s=[pso_flags, fl_sw, fl_2s],
-                       scope_section_pso_swap_2s=[pso_scope, r_sw.get('scope_section'), r_2s.get('scope_section')],
+                       scope_swapped_to_kobra=swapped_to_kobra, scope_kept=scope_kept,
+                       active_section_seq=sec_seq, addon_flags_pso_swap_2s=[pso_flags, fl_sw, fl_2s],
+                       scope_section_pso_swap_2s=[pso_scope, sw_scope, end_scope],
                        inventory_listing=INVENTORY_LISTING_NOTE)
 
     elif scenario == 'menu_console':

@@ -357,7 +357,7 @@ For a broad change that also affects Off/Off, compare the later Off recording wi
 
 These scenarios and `menu_check.py` exercise the weapon attachment menu through replay input commands (`key`, `cursor`, `give`), not by calling the actor directly. They never patch `wpn_attach_menu.script` or engine code. Thresholds below are constants in `menu_check.py`; failing checks on a build are reported as results, not worked around.
 
-Every attachment-menu scenario starts with `fixed_dt 0.01`, `settle 3500`, `cmd r_fps_lock fpslock60`. The 60 FPS lock is needed because `InspectMotion` advances on real `Device.fTimeDelta` while script `wait` uses `fixed_dt`: unthrottled ~300 FPS makes a 2 s script hold only ~0.6 s real, shorter than the 0.64 s `menuReady` (phase 0.8) threshold.
+Every attachment-menu scenario starts with `fixed_dt 0.01`, `settle 3500`, `cmd r_fps_lock fpslock60`. The 60 FPS lock is needed because `InspectMotion` advances on real `Device.fTimeDelta` while script `wait` uses `fixed_dt`: unthrottled ~300 FPS makes a 2 s script hold only ~0.6 s real, shorter than the 0.64 s `menuReady` (phase 0.8) threshold. Instant commands run on one CSV row until a `wait` breaks the frame loop, so each state `marker` line is immediately followed by `wait` (≥20 ms, since `wait 10` finishes inside one `fixed_dt` budget and does not break) to isolate marker rows from later actions.
 
 | Scenario | Install (save, menu key) | Input sequence and purpose |
 |---|---|---|
