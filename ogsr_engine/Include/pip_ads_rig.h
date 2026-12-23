@@ -64,7 +64,17 @@ struct Pose
     float shoulderX{}, shoulderY{}, shoulderZ{}, elbow{};
     float twist{}, cant{}, brace{};
     float carryX{}, carryY{}; // signed contribution already included in x and y
+    float stockYaw{}, stockPitch{}, stockRoll{}; // angular part of the same momentum
 };
+
+// Use the measured support line in view space. The caller removes the
+// translation already present in Pose::x/y before applying this transform.
+inline pipdlssg::StockFrame StockMotion(const Pose& p, pipdlssg::StockPoint shoulder,
+                                        pipdlssg::StockPoint front, float amount, float roll)
+{
+    const auto seat = pipdlssg::StockPoint{.32f*p.carryX,.28f*p.carryY,0.f}*amount;
+    return pipdlssg::StockArc(shoulder,front,seat,p.stockYaw*amount,p.stockPitch*amount,p.stockRoll*amount*roll);
+}
 
 // Motion of the support relative to the eye. Keep the angular mouse response
 // independent of locomotion, and never write offsets back into the actor.
@@ -156,9 +166,10 @@ struct Body
 struct ArmMomentum
 {
     Axis side{}, lift{};
+    Axis swing{}, elevation{}, torsion{};
     float rateX{}, rateY{}, priorX{}, priorY{};
 
-    void Advance(float horizontal, float vertical, float drive, float tension, float s)
+    void Advance(float horizontal, float vertical, float drive, float tension, float s, float brace)
     {
         // Condition only the estimate used by the arms. Low report rates can
         // deliver a moving mouse as alternating empty and non-empty frames.
@@ -172,6 +183,20 @@ struct ArmMomentum
         // pitch moves the view down. Two half impulses centre the forcing.
         const float dvX = -.5f*.32f*drive*(nextX-priorX);
         const float dvY =  .5f*.27f*drive*(nextY-priorY);
+        // Torque at the rear support comes from the same change of angular
+        // velocity. Keep angular momentum across empty packets and reversals.
+        const float yawKick = -.5f*.86f*drive*(nextX-priorX);
+        const float pitchKick = -.5f*.74f*drive*(nextY-priorY);
+        const float rollKick = -.78f*yawKick+.20f*pitchKick;
+        const float rate = tension*brace;
+        const auto swingStep = [s,rate](Axis& axis,float kick,float frequency,float damping) {
+            axis.v += kick;
+            axis.Advance(0.f,frequency*rate,damping,s);
+            axis.v += kick;
+        };
+        swingStep(swing,yawKick,12.f,.63f);
+        swingStep(elevation,pitchKick,14.f,.69f);
+        swingStep(torsion,rollKick,10.5f,.64f);
         priorX = nextX;
         priorY = nextY;
         side.v += dvX;
@@ -188,6 +213,11 @@ struct ArmMomentum
         // as a horizontal one. Keep this term outside the older pose limiter.
         const float d = std::sqrt(side.x*side.x+lift.x*lift.x);
         const float k = amount*(d > .0000001f ? Bound(d,.0055f)/d : 1.f);
+        const float arc = std::hypot(swing.x,elevation.x);
+        const float limit = amount*(arc > .0000001f ? Bound(arc,.022f)/arc : 1.f);
+        p.stockYaw = limit*swing.x;
+        p.stockPitch = limit*elevation.x;
+        p.stockRoll = amount*Bound(torsion.x,.024f);
         p.carryX = k*side.x;
         p.carryY = k*lift.x;
         p.x += p.carryX;
@@ -254,7 +284,8 @@ struct Rig
             const float s = (std::min)(left,1.f/240.f);
             left -= s;
             if (carry)
-                momentum.Advance(in.mouseDriven ? u : 0.f,in.mouseDriven ? v : 0.f,drive,tension,s);
+                momentum.Advance(in.mouseDriven ? u : 0.f,in.mouseDriven ? v : 0.f,drive,tension,s,
+                    in.body && in.crouch && in.grounded && !in.ladder ? 1.14f : 1.f);
             lagX = Follow(lagX,u,response,s);
             lagY = Follow(lagY,v,response,s);
             eyeX.Advance(-.006f*std::tanh(lagX/.05236f),35.f,1.f,s);

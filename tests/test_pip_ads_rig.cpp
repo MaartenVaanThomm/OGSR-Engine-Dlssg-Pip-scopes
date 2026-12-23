@@ -559,3 +559,135 @@ TEST(PipAds, AbruptAndGradualBraking)
     CHECK(uneven.carryX > 0.f);
     CHECK_NEAR(uneven.carryX,hard.carryX,.00020f);
 }
+
+namespace
+{
+using pipdlssg::StockPoint;
+// A short two-handed mount in metres. These are synthetic contacts, not an
+// inferred skeleton from a video. The renderer consumes this same transform.
+constexpr StockPoint shoulder{.135f,-.125f,-.080f};
+constexpr StockPoint trigger{.055f,-.088f,.21f};
+constexpr StockPoint support{-.025f,-.075f,.44f};
+constexpr StockPoint muzzle{0.f,-.04f,.78f};
+constexpr StockPoint ocular{0.f,0.f,.10f};
+
+pipads::Pose StockStop(int fps, float kg, float x, float y, float duration, bool low=false)
+{
+    pipads::Rig rig{};
+    pipads::Input in{};
+    in.kg = kg;
+    in.mount = 1.f;
+    in.crouch = low;
+    in.horizontal = x;
+    in.vertical = y;
+    Hold(rig,in,fps,1.5f);
+    in.mouseDriven = false;
+    in.horizontal = in.vertical = 0.f;
+    return Hold(rig,in,fps,duration);
+}
+}
+
+TEST(PipAds, RigidRifleAfterMouseStop)
+{
+    const auto reference = StockStop(240,3.5f,.25f,.12f,.1f);
+    for (int fps : {30,60,90,120,144,240})
+    {
+        const auto p = StockStop(fps,3.5f,.25f,.12f,.1f);
+        const auto frame = pipads::StockMotion(p,shoulder,support,1.f,1.f);
+        CHECK_NEAR(p.stockYaw,reference.stockYaw,.00001f);
+        CHECK_NEAR(p.stockPitch,reference.stockPitch,.00001f);
+        CHECK_NEAR(p.stockRoll,reference.stockRoll,.00001f);
+        CHECK(p.stockYaw > 0.f && p.stockPitch > 0.f && p.stockRoll < 0.f);
+        const auto rear = frame.Move(trigger)-trigger;
+        const auto front = frame.Move(support)-support;
+        const auto end = frame.Move(muzzle)-muzzle;
+        const auto lens = frame.Move(ocular)-ocular;
+        CHECK(end.x > front.x && front.x > rear.x && rear.x > 0.f);
+        CHECK(end.y < front.y && front.y < 0.f && lens.x > 0.f);
+        CHECK(std::abs(end.z) > .00001f);
+        CHECK_NEAR((frame.Move(trigger)-frame.Move(support)).Length(),(trigger-support).Length(),.000001f);
+        CHECK_NEAR((frame.Move(ocular)-frame.Move(muzzle)).Length(),(ocular-muzzle).Length(),.000001f);
+        CHECK_NEAR(frame.i.Dot(frame.j),0.f,.000001f);
+        CHECK_NEAR(frame.i.Dot(frame.k),0.f,.000001f);
+        CHECK_NEAR(frame.j.Dot(frame.k),0.f,.000001f);
+        CHECK_NEAR(frame.k.Length(),1.f,.000001f);
+        std::printf("[PipStock] fps=%d 100ms right/left/ocular/muzzle X mm %.3f %.3f %.3f %.3f yaw/pitch/roll mrad %.3f %.3f %.3f\n",
+            fps,1000.f*rear.x,1000.f*front.x,1000.f*lens.x,1000.f*end.x,
+            1000.f*p.stockYaw,1000.f*p.stockPitch,1000.f*p.stockRoll);
+    }
+}
+
+TEST(PipAds, StockAxesAndBracing)
+{
+    const auto early = StockStop(120,3.5f,.25f,0.f,.02f);
+    const auto peak = StockStop(120,3.5f,.25f,0.f,.13f);
+    const auto low = StockStop(120,3.5f,.25f,0.f,.13f,true);
+    const auto reverse = StockStop(120,3.5f,-.25f,0.f,.13f);
+    const auto heavy = StockStop(120,6.f,.25f,0.f,.13f);
+    const auto up = StockStop(120,3.5f,0.f,-.25f,.13f);
+    CHECK(peak.stockYaw > early.stockYaw && early.stockYaw > 0.f);
+    CHECK(heavy.stockYaw > peak.stockYaw && low.stockYaw < peak.stockYaw);
+    CHECK_NEAR(peak.stockYaw,-reverse.stockYaw,.000001f);
+    CHECK_NEAR(peak.stockRoll,-reverse.stockRoll,.000001f);
+    CHECK_EQ(peak.stockPitch,0.f);
+    CHECK(up.stockPitch < 0.f && up.stockYaw == 0.f);
+    const auto returned = StockStop(120,3.5f,.25f,0.f,.46f);
+    CHECK(returned.stockYaw < 0.f && -returned.stockYaw < peak.stockYaw);
+    const auto rest = StockStop(120,3.5f,.25f,-.25f,2.f);
+    CHECK_NEAR(rest.stockYaw,0.f,.000001f);
+    CHECK_NEAR(rest.stockPitch,0.f,.000001f);
+    CHECK_NEAR(rest.stockRoll,0.f,.000001f);
+}
+
+TEST(PipAds, ShoulderContactAndClavicleReach)
+{
+    const auto bank = pipdlssg::StockArc(shoulder,support,{},0.f,0.f,.07f);
+    CHECK_NEAR((bank.Move(shoulder)-shoulder).Length(),0.f,.000001f);
+    CHECK_NEAR((bank.Move(support)-support).Length(),0.f,.000001f);
+    CHECK((bank.Move(ocular)-ocular).Length() > .001f);
+    const auto invalid = pipdlssg::StockArc(shoulder,shoulder,{},.7f,.5f,.3f);
+    CHECK_EQ((invalid.Move(trigger)-trigger).Length(),0.f);
+    const StockPoint root{.01f,-.12f,-.09f};
+    const StockPoint travel{.012f,.02f,.03f};
+    const auto tip = pipdlssg::ClavicleTip(root,shoulder,travel,.2f);
+    CHECK_NEAR((tip-root).Length(),(shoulder-root).Length(),.000001f);
+    CHECK(tip.z > shoulder.z && tip.y > shoulder.y);
+    CHECK_EQ((pipdlssg::ClavicleTip(root,root,travel,.2f)-root).Length(),0.f);
+    CHECK_NEAR((pipdlssg::ClavicleTip(root,shoulder,travel,0.f)-shoulder).Length(),0.f,.000001f);
+}
+
+TEST(PipAds, StockIsolationAndPause)
+{
+    pipads::Rig rig{};
+    pipads::Input in{};
+    in.horizontal = 1.6f;
+    in.vertical = -1.f;
+    const auto off = [](const pipads::Pose& p) {
+        CHECK(p.stockYaw == 0.f && p.stockPitch == 0.f && p.stockRoll == 0.f);
+    };
+    off(rig.Update(in,.04f));
+    in.mount = 1.f;
+    in.reference = false;
+    off(rig.Update(in,.04f));
+    in.reference = true;
+    in.mouseDriven = false;
+    in.impulse = .8f;
+    off(rig.Update(in,.04f));
+    in.impulse = 0.f;
+    in.mouseDriven = true;
+    auto compare = rig;
+    const auto loaded = rig.Update(in,.08f);
+    CHECK(loaded.stockYaw < 0.f && loaded.stockPitch > 0.f);
+    CHECK_EQ(loaded.stockYaw,rig.Update(in,0.f).stockYaw);
+    in.inertia = 0.f;
+    const auto baseline = compare.Update(in,.08f);
+    off(baseline);
+    CHECK_EQ(baseline.eyeYaw,loaded.eyeYaw);
+    CHECK_EQ(baseline.eyePitch,loaded.eyePitch);
+    CHECK_EQ(baseline.eyeX,loaded.eyeX);
+    CHECK_EQ(baseline.eyeY,loaded.eyeY);
+    off(rig.Update(in,.01f));
+    in.inertia = 1.f;
+    in.mouseDriven = false;
+    off(rig.Update(in,.02f));
+}

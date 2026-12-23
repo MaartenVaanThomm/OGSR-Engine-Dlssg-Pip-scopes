@@ -1715,4 +1715,61 @@ inline bool PipBoundMayBeVisible(const PipOmniFaceBound& b, const PipFrustumPlan
     }
     return true;
 }
+
+// View-space metres. A single rigid transform carries both wrists, the weapon
+// anchor and the ocular. The same basis is consumed by the HUD and CPU tests.
+struct StockPoint
+{
+    float x{}, y{}, z{};
+    StockPoint operator+(StockPoint q) const { return {x+q.x,y+q.y,z+q.z}; }
+    StockPoint operator-(StockPoint q) const { return {x-q.x,y-q.y,z-q.z}; }
+    StockPoint operator*(float s) const { return {x*s,y*s,z*s}; }
+    float Dot(StockPoint q) const { return x*q.x+y*q.y+z*q.z; }
+    float Length() const { return std::sqrt(Dot(*this)); }
+};
+
+struct StockFrame
+{
+    StockPoint i{1,0,0}, j{0,1,0}, k{0,0,1}, c{};
+    StockPoint Rotate(StockPoint p) const { return i*p.x+j*p.y+k*p.z; }
+    StockPoint Move(StockPoint p) const { return Rotate(p)+c; }
+};
+
+// Bank about the line of support first. Swing the assembly about the
+// shoulder in the horizontal and vertical planes of the displayed view.
+inline StockFrame StockArc(StockPoint shoulder, StockPoint front, StockPoint travel,
+                           float yaw, float pitch, float roll)
+{
+    StockFrame frame;
+    const auto offset = front-shoulder;
+    const float span = offset.Length();
+    if (!(span > .001f) || !std::isfinite(span)) return frame;
+    const auto n = offset*(1.f/span);
+    const float cy = std::cos(yaw), sy = std::sin(yaw);
+    const float cp = std::cos(pitch), sp = std::sin(pitch);
+    const float cr = std::cos(roll), sr = std::sin(roll);
+    const auto turn = [&](StockPoint p) {
+        const StockPoint cross{n.y*p.z-n.z*p.y,n.z*p.x-n.x*p.z,n.x*p.y-n.y*p.x};
+        const auto v = p*cr+cross*sr+n*((1.f-cr)*n.Dot(p));
+        const float z = v.y*sp+v.z*cp;
+        return StockPoint{v.x*cy+z*sy,v.y*cp-v.z*sp,z*cy-v.x*sy};
+    };
+    frame.i = turn({1,0,0});
+    frame.j = turn({0,1,0});
+    frame.k = turn({0,0,1});
+    frame.c = shoulder-frame.Rotate(shoulder)+travel;
+    return frame;
+}
+
+// Move the outer end of the clavicle towards the wrist without lengthening
+// it. The arm solver can still translate the whole girdle if reach runs out.
+inline StockPoint ClavicleTip(StockPoint root, StockPoint tip, StockPoint wristDelta, float share)
+{
+    const auto bone = tip-root;
+    const float length = bone.Length();
+    const auto goal = bone+wristDelta*share;
+    const float distance = goal.Length();
+    if (!(length > .001f && distance > .001f)) return tip;
+    return root+goal*(length/distance);
+}
 } // namespace pipdlssg
