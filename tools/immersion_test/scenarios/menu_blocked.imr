@@ -1,0 +1,36 @@
+# menu_blocked on OGSR-pr9: fire=mouse1, aim=mouse2, reload=kR, slot=k4 (wpn_4), next weapon=kT (wpn_next).
+fixed_dt 0.01
+settle 3500
+cmd r_fps_lock fpslock60
+marker pre
+wait 300
+key kC down
+wait 700
+marker open
+wait 200
+key mouse1 down
+wait 30
+key mouse1 up
+wait 150
+key mouse2 down
+wait 150
+key mouse2 up
+wait 150
+key kR down
+wait 30
+key kR up
+wait 200
+key k4 down
+wait 30
+key k4 up
+wait 150
+key kT down
+wait 30
+key kT up
+wait 200
+marker presses_end
+wait 400
+key kC up
+marker closed
+wait 1000
+quit

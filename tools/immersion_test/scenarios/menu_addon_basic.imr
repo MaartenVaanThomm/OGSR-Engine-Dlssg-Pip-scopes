@@ -1,0 +1,53 @@
+# menu_addon_basic on OGSR-pr9 (menu key kC). Scope detach/reattach on wpn_val, silencer toggle on given wpn_ak74.
+# Slot 1 silencer slot uses k1; wpn_ak74 equip uses k2 after dropping the original active weapon (in-memory only; save not written).
+fixed_dt 0.01
+settle 3500
+cmd r_fps_lock fpslock60
+give wpn_addon_scope
+wait 600
+marker idle
+key kC down
+wait 700
+marker scope_ready
+key k3 down
+wait 30
+key k3 up
+wait 600
+marker scope_detached
+key k3 down
+wait 30
+key k3 up
+wait 600
+marker scope_reattached
+key kC up
+wait 800
+marker scope_closed
+key kBACKSLASH down
+wait 30
+key kBACKSLASH up
+wait 500
+give wpn_ak74
+give wpn_addon_silencer
+wait 600
+key k2 down
+wait 30
+key k2 up
+wait 1500
+marker weapon_ready
+key kC down
+wait 700
+marker sil_ready
+key k1 down
+wait 30
+key k1 up
+wait 600
+marker sil_toggled_1
+key k1 down
+wait 30
+key k1 up
+wait 600
+marker sil_toggled_2
+key kC up
+wait 600
+marker end
+quit

@@ -1,0 +1,21 @@
+# menu_console (B6) on OGSR-pr9: console key kGRAVE opens console via Level(); cmd hide closes it (Level key path cannot close CConsole).
+fixed_dt 0.01
+settle 3500
+cmd r_fps_lock fpslock60
+marker pre_console
+key kGRAVE down
+wait 20
+key kGRAVE up
+wait 400
+marker console_open
+key kC down
+wait 600
+marker key_held
+key kC up
+wait 300
+marker key_released
+cmd hide
+wait 50
+marker console_closed
+wait 1500
+quit

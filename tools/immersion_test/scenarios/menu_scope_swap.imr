@@ -1,0 +1,43 @@
+# menu_scope_swap on OGSR-pr9-ga (menu key default kB hold mode, save pr9ga). Finding B2.
+fixed_dt 0.01
+settle 3500
+cmd r_fps_lock fpslock60
+marker before
+key kG down
+wait 30
+key kG up
+wait 400
+give wpn_ak74
+wait 500
+give wpn_addon_scope_pso
+give wpn_addon_scope_kobra
+wait 600
+marker after_give
+key k2 down
+wait 30
+key k2 up
+wait 1500
+marker equipped
+key kB down
+wait 700
+marker menu_open
+key k3 down
+wait 30
+key k3 up
+wait 800
+marker pso_attached
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 400
+marker kobra_selected
+key k3 down
+wait 30
+key k3 up
+marker swapped
+wait 2000
+marker after_2s
+key kB up
+wait 800
+marker after_close
+quit

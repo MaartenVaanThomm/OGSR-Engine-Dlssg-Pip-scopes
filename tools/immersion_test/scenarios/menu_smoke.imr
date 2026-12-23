@@ -1,0 +1,15 @@
+fixed_dt 0.01
+settle 3500
+cmd r_fps_lock fpslock60
+marker idle
+wait 1500
+key kC down
+marker open
+wait 800
+cursor 345 190
+marker held
+wait 1200
+key kC up
+marker closed
+wait 1500
+quit

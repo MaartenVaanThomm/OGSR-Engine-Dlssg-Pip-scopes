@@ -1,0 +1,26 @@
+# menu_ads_after_close (B5) on OGSR-pr9, menu key kC, aim bound to mouse2 (wpn_zoom). Control aims with no menu first.
+fixed_dt 0.01
+settle 3500
+cmd r_fps_lock fpslock60
+marker ctrl_start
+key mouse2 down
+wait 1500
+marker ctrl_settled
+wait 200
+key mouse2 up
+wait 1200
+marker ctrl_done
+key kC down
+wait 700
+marker b5_open
+key kC up
+marker b5_closed
+wait 50
+marker b5_ads_start
+key mouse2 down
+wait 2000
+marker b5_settled
+wait 200
+key mouse2 up
+wait 500
+quit

@@ -349,3 +349,46 @@ For a broad change that also affects Off/Off, compare the later Off recording wi
 & $py -I tools/immersion_test/archive/repeat_ab.py $root "$root/later-off" calibration__wpn_addon_scope_kashtan__wpn_ak74
 & $py -I tools/immersion_test/archive/review.py $root
 ```
+
+
+## Attachment menu tests
+
+*Author — Kimi K3.2 Flash*
+
+These scenarios and `menu_check.py` exercise the weapon attachment menu through replay input commands (`key`, `cursor`, `give`), not by calling the actor directly. They never patch `wpn_attach_menu.script` or engine code. Thresholds below are constants in `menu_check.py`; failing checks on a build are reported as results, not worked around.
+
+Every attachment-menu scenario starts with `fixed_dt 0.01`, `settle 3500`, `cmd r_fps_lock fpslock60`. The 60 FPS lock is needed because `InspectMotion` advances on real `Device.fTimeDelta` while script `wait` uses `fixed_dt`: unthrottled ~300 FPS makes a 2 s script hold only ~0.6 s real, shorter than the 0.64 s `menuReady` (phase 0.8) threshold.
+
+| Scenario | Install (save, menu key) | Input sequence and purpose |
+|---|---|---|
+| `menu_smoke.imr` | OGSR-pr9 (`pr9`, `kC`) | Idle, hold `kC` 2 s script time with `open`/`held` markers, `cursor 345 190` over a card, release, `closed`, 1.5 s settle. |
+| `menu_toggle.imr` | OGSR-pr9 | Six fast `kC` down/up presses 100–300 ms apart (`burst_start`..`burst_end`), then 1.5 s settle. Hold-mode re-entry/`wait_release` behaviour. |
+| `menu_walk.imr` | OGSR-pr9 | Bound forward `kW` held, sprint toggle `kX` tapped via `key`, menu opened while moving and kept open for 2 s, then closed. Camera blocking is **untested**: replay `mouse` dispatches straight to the actor, so no `mouse` is sent. |
+| `menu_blocked.imr` | OGSR-pr9 | With menu open, press fire (`mouse1`), aim (`mouse2`), reload bound key (`kR`), slot `k4` (`wpn_4`) and next weapon `kT` (`wpn_next`). `k1`–`k3` are menu hotkeys so `k4` and `kT` test non-menu slot actions. |
+| `menu_fire_after_close.imr` | OGSR-pr9 | `cmd hud_crosshair_hard on`, aim off. Five separate open/close cycles firing one `mouse1` shot after `wait 50/150/250/400/900` ms script time (`shot_<D>` marker). Finding B4. |
+| `menu_ads_after_close.imr` | OGSR-pr9 | Control aim with no menu (`mouse2` held, `ctrl_settled`), then menu open/close, `wait 50`, aim held (`b5_ads_start`) until `b5_settled`. Finding B5. |
+| `menu_addon_basic.imr` | OGSR-pr9 | `give wpn_addon_scope`; detach then re-attach current scope on `wpn_val` with `k3`. Then drops original active item in memory (`kBACKSLASH`, save file unchanged), `give wpn_ak74` and `give wpn_addon_silencer`, equips with `k2`, toggles silencer twice with `k1`. |
+| `menu_scope_swap.imr` | OGSR-pr9-ga (`pr9ga`, default `kB`) | Drops active item in memory (`kG`), `give wpn_ak74`, `wpn_addon_scope_pso`, `wpn_addon_scope_kobra`; equips with `k2`; attaches PSO via menu (`k3`), cycles with `kRIGHT`, swaps with `k3`, waits 2 s, closes. Finding B2. |
+| `menu_console.imr` | OGSR-pr9 | Opens console via `key kGRAVE`, injects `kC` down/up while console open, closes console with `cmd hide` (`Level().IR_OnKeyboardPress` cannot reach console's input editor callbacks to close it). Finding B6. |
+
+`menu_check.py <run dir> [<reference run dir>] --out <dir>` uses only Python 3 stdlib plus ffmpeg (and imports `analyze.load` for flash-aligned still timing). It fails loudly (exit 2, never a silent pass) on missing `meta.json`/`game.log`/`video.mp4`/CSV, an empty CSV, missing required columns, ragged rows or missing required markers, and writes outputs into `--out` even when rule checks fail:
+
+- `summary.json` and stdout `PASS`/`FAIL` lines with measured numbers for each check; exit code 0 when all checks pass, 1 on a rule failure, 2 on structural input errors.
+- `stills/<marker>.png` for every marker label (or `stills/A/` and `stills/B/` with two runs), aligned to the video's white-flash onset.
+- With a reference run: `side_by_side.mp4` (A left, B right, labelled, aligned on flash) and `index.html` linking both original videos and the side-by-side video with check tables and marker stills. For `menu_smoke` pairs `summary.json` also records per-`hud_*` noise (`idle_std` per run and nearest-sample `noise_rms_a_b` computed with `analyze.py`'s formula).
+- `column_changes.json`: every CSV row where `active_section`, `scope_section`, `addon_flags` or `inv_count` changes (plus per-column counts in `summary.json`).
+
+Checks and finding verdict rules (all thresholds are constants at the top of `menu_check.py`):
+
+- `menu_smoke`: `ui_menu` 0→1→0; `hud_*` excursion from pre-open idle mean >0.05 rad (angles) or >0.01 m (positions) while `ui_menu=1`; post-close last-500 ms mean within 0.01 rad / 0.005 m of idle mean.
+- `menu_toggle`: menu opens during burst (`ui_menu` max = 1) and `ui_menu` has zero transitions in the final 1 s. Burst transition count and final `ui_menu` are reported.
+- `menu_walk`: `ui_menu=1` on all interior rows between `walk_open` and `walk_open_late`, and `cam_y.out` activity (peak-to-peak and mean absolute frame step) during open movement stays above 50 % of pre-menu walking activity (and peak-to-peak >0.0002 m). Non-bench CSV has no position XYZ column, so `cam_y.out` bobbing/spring activity is the movement proxy; camera blocking is reported as untested.
+- `menu_blocked`: `ui_menu=1` throughout `[open, presses_end]`; `ammo` min = max = baseline, `active_section` identical, `zoom` max |deviation| ≤ 0.001.
+- `menu_fire_after_close` (B4): preconditions (menu opened and closed each cycle, `ammo` drops ≥1 within 200 ms after each shot) must hold, else finding verdict is `inconclusive`. Finding is `reproduced` when `hypot(shot_yaw_err, shot_pitch_err)` at `shot_50` or `shot_150` exceeds `max(0.01, 1.5*err_900 + 0.002)` rad, else `not reproduced`. Signed yaw/pitch errors and actual `t_ms` offsets after close are also reported.
+- `menu_ads_after_close` (B5): preconditions: control settled `zoom` >0.5, menu opened and closed before `b5_ads_start`. `reproduced` if B5 settled mean `zoom` differs from control by >0.05, or settled `hud_*` mean differs from control by >0.02 rad (angles) or >0.005 m (positions); `not reproduced` if within those bounds; `inconclusive` if preconditions fail.
+- `menu_addon_basic`: scope phase keeps one `active_section`, scope bit (`addon_flags & 1`) goes 1→0→1 with `scope_section` emptied at detach and non-empty at re-attach, and `inv_count` rises on detach then falls on re-attach. Silencer phase requires `active_section == wpn_ak74` at all four markers, silencer bit (`addon_flags & 4`) toggles on first press and back on second, `inv_count` changes on toggle and returns (`inv_1 != inv_ready`, `inv_2 == inv_ready`).
+- `menu_scope_swap` (B2): preconditions: `active_section == wpn_ak74` at `equipped`, menu open at `menu_open` and `kobra_selected` and closed after `after_close`, and scope bit + `scope_section` non-empty at `pso_attached` (else finding `inconclusive`). Given preconditions, `reproduced` if `active_section` differs from `wpn_ak74` on any row from `kobra_selected` to `after_close`, or scope bit is 0 at `swapped` or `after_2s`, or net `inv_count` change (`after_2s` minus `kobra_selected`) ≠ 0; otherwise `not reproduced`.
+  - Inventory item sections before/after cannot be listed by an existing console command, `game.log` lines or CSV columns (`g_spawn_to_inventory` logs no item sections; only `lua_help` exists; attach/detach logs no item section list). `inv_count` alone cannot separate a lost scope from a duplicated weapon, and `scope_section` is `CWeapon::GetScopeName()`, which `Weapon.cpp` sets only once at construction from `scope_name` (not updated on addon swap). Proposed smallest harness column (for a later harness phase; not added here): `inv_sections` appended after all existing columns, sorted `section:count` entries of `inventory().m_all` joined by `;` and written via `WriteField`, so exact sections, losses and duplicates are all visible.
+- `menu_console` (B6): scenario check requires a `ui_menu=0` baseline before console and non-empty windows. Finding `reproduced` if `ui_menu` reaches 1 either while the console is open after injecting the menu key or after `cmd hide` closes the console; `not reproduced` if `ui_menu` stays 0 throughout. Both `ui_menu` maxima and last-1s mean are printed to distinguish transient opening from a stuck menu.
+
+Offline self-test (synthetic tiny videos and CSVs, includes deliberately bad rule, missing-marker, empty-CSV and missing-file inputs, plus B4 verdict unit cases): `python -I tools/immersion_test/selftest/test_menu_check.py`.
