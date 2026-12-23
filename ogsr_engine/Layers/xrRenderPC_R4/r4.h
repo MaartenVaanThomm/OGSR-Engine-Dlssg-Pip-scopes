@@ -199,6 +199,7 @@ public:
     // -vk_collect adapter: collide marks arrive as a shader name, not a dxUIShader.
     void addStaticWallmarkShader(ref_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* V) { add_StaticWallmark(S, P, s, T, V); }
     void RenderCollect(); // -vk_collect branch of Render (level_collect_render.cpp)
+    void EndCollectFrame(); // the context cleanup of End(), which live Vulkan frames never reach
 
     void render_forward();
 

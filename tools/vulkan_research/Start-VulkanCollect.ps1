@@ -95,3 +95,9 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
     }
     "name=$Name exit=$exit"
 }
+
+# A collection error stops the harvest but the replay still exits 0: require the sampled capture.
+# A view without a sun has nothing to write (sun=0 written=0).
+$captured = (Test-Path -LiteralPath "$outDir\game.log") -and (Select-String -LiteralPath "$outDir\game.log" -Quiet `
+    -Pattern "R5VK collect capture play=$Frame (sun=1 written=1|sun=0 )")
+if (-not $captured) { throw "play $Frame was not captured; see $outDir\game.log" }

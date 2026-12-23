@@ -24,6 +24,15 @@
 
 void level_collect_load::updateSun(CRender& renderer) { level_lighting_bridge::updateSun(renderer, true, false); }
 
+// DX12 empties the dsgraph contexts in CRender::End(). The harvesters only read
+// the forward, sorted, distort, emissive and wallmark maps, so without this the
+// maps grow every frame (particle_draw_limit, duplicated draws).
+void CRender::EndCollectFrame()
+{
+    r_main.sync(); // Render may have returned before joining Calculate's job
+    cleanup_contexts();
+}
+
 void CRender::RenderCollect()
 {
     ZoneScoped;

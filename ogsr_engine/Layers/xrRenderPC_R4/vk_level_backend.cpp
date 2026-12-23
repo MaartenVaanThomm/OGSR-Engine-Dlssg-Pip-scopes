@@ -409,7 +409,11 @@ public:
 VkLevelBackend backend;
 } // namespace
 
-void VkFlushCollectFrame() { backend.flush(); }
+void VkFlushCollectFrame()
+{
+    backend.flush();
+    RImplementation.EndCollectFrame(); // every collect frame, also one without a view
+}
 
 void VkInstallLevelBackend() { level_backend::select(backend); }
 vk_frame::Resident VkLevelResident() { return backend.resident(); }
