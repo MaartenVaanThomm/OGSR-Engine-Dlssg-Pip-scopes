@@ -57,7 +57,11 @@
 #define OGSR_R4_STATIC_MATERIAL_ORACLE 1
 #define OGSR_R4_STATIC_MATERIAL_ORACLE_LOCAL 1
 #endif
+// The oracle keeps a smaller level_gloss_loader::State than the collector's loader;
+// under one name the linker merges their static storage (C4743).
+#define level_gloss_loader level_gloss_loader_oracle
 #include "r4_static_material_oracle.h" // N7 M1 -level_static_inputs matched R4 oracle (Mistral Vibe, mistral-large-4-0); locally enabled for r4_loader.cpp only (Gemini 4 Hydrogen (Medium))
+#undef level_gloss_loader
 #if defined(OGSR_R4_STATIC_MATERIAL_ORACLE_LOCAL)
 #undef OGSR_R4_STATIC_MATERIAL_ORACLE
 #undef OGSR_R4_STATIC_MATERIAL_ORACLE_LOCAL

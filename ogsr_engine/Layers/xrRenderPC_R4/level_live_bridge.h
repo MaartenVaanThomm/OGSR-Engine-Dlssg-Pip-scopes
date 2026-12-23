@@ -3483,7 +3483,8 @@ inline void commit(
                                 const auto textures = resources->FindTexture("$user$jitter_hq");
                                 if (!textures.empty()) {
                                     const auto* texture = static_cast<const CTexture*>(textures.front());
-                                    shafts.final.jitterHq = texture->get_SRView()
+                                    // vk_collect has no D3D view; a registered texture is what R4 binds.
+                                    shafts.final.jitterHq = level_backend::collecting() || texture->get_SRView()
                                         ? level_post_shafts::JitterHq::bound : level_post_shafts::JitterHq::nullSrv;
                                 }
                             }
