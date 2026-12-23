@@ -328,22 +328,47 @@ def check_rows(scenario, rows, meta):
         add('control_aim_reaches_zoom', c1, f'control settled zoom mean={fnum(zc)} (min {CTRL_ZOOM_MIN}, n={len(cw)}) aim starts tc0={fnum(tc0)} tb0={fnum(tb0)}')
         add('menu_opened_and_closed_before_aim', c2 and c3, f'b5_open ui={int(u_open_row)} max ui in [closed,aim]={fnum(u_close_max)}')
 
-        hold = [r for r in rows if tb0 is not None and tb0 <= tms(r) <= tb_set + 150 and num(r, 'zoom') >= 0.99] if tb0 is not None else []
+        c_full_rows = []
+        seen_full = False
+        for r in rows:
+            if tc0 is None or tms(r) < tc0:
+                continue
+            if num(r, 'zoom') >= 0.99:
+                seen_full = True
+                c_full_rows.append(r)
+            elif seen_full:
+                break
+        ct = [tms(r) for r in c_full_rows]
+        c_start_off = (ct[0] - tc0) if (len(ct) >= 2 and tc0 is not None) else None
+        c_end_off = (ct[-1] - tc0) if (len(ct) >= 2 and tc0 is not None) else None
+        hold = ([r for r in rows if tb0 is not None and c_start_off is not None and c_end_off is not None
+                 and tb0 <= tms(r) <= tb_set + 150 and num(r, 'zoom') >= 0.99
+                 and c_start_off <= (tms(r) - tb0) <= c_end_off]) if tb0 is not None else []
         ang_diffs, pos_diffs = [], []
         unmatched = 0
         for r in hold:
             target = tc0 + (tms(r) - tb0)
-            cr = min(rows, key=lambda x: abs(tms(x) - target))
-            if abs(tms(cr) - target) > max(2.0, num(cr, 'dt') * 500):
+            j = bisect.bisect_left(ct, target)
+            if j == 0 and j < len(ct) and ct[j] == target:
+                cr0 = cr1 = c_full_rows[j]
+            elif 0 < j < len(ct):
+                cr0, cr1 = c_full_rows[j - 1], c_full_rows[j]
+            else:
                 unmatched += 1
                 continue
-            ang_diffs.append(max(abs(num(r, c) - num(cr, c)) for c in HUD_ANGLES))
-            pos_diffs.append(max(abs(num(r, c) - num(cr, c)) for c in HUD_POS))
+            t0c, t1c = tms(cr0), tms(cr1)
+            w = 0.0 if t1c <= t0c else (target - t0c) / (t1c - t0c)
+            cz = num(cr0, 'zoom') + (num(cr1, 'zoom') - num(cr0, 'zoom')) * w
+            if cz < 0.99:
+                unmatched += 1
+                continue
+            ang_diffs.append(max(abs(num(r, c) - (num(cr0, c) + (num(cr1, c) - num(cr0, c)) * w)) for c in HUD_ANGLES))
+            pos_diffs.append(max(abs(num(r, c) - (num(cr0, c) + (num(cr1, c) - num(cr0, c)) * w)) for c in HUD_POS))
         max_ang_d = max(ang_diffs) if ang_diffs else None
         max_pos_d = max(pos_diffs) if pos_diffs else None
-        matched_ok = bool(hold) and unmatched == 0 and max_ang_d is not None and max_pos_d is not None
+        matched_ok = bool(hold) and len(ang_diffs) >= 10 and unmatched == 0 and max_ang_d is not None and max_pos_d is not None
         add('transition_compared_rows_matched', matched_ok,
-            f'B5 hold rows with zoom>=0.99: {len(hold)}, matched to control time-aligned to aim start: {len(ang_diffs)}, unmatched: {unmatched}')
+            f'B5 hold rows with zoom>=0.99 inside control full-zoom span ({len(ang_diffs) + unmatched}): linearly interpolated {len(ang_diffs)}, unmatched: {unmatched}')
         if not (c1 and c2 and c3 and matched_ok):
             verdict = 'inconclusive'
         elif max_ang_d > B5_ANGLE_TOL or max_pos_d > B5_POS_TOL:
@@ -351,7 +376,7 @@ def check_rows(scenario, rows, meta):
         else:
             verdict = 'not reproduced'
         finding = {'verdict': verdict,
-                   'rule': f'time-aligned to each aim start (first row with frame-to-frame zoom rise >0.05), over B5 hold rows with zoom>=0.99: max |hud angle diff| <= {B5_ANGLE_TOL} rad and max |hud pos diff| <= {B5_POS_TOL} m else finding reproduced; verdict not reproduced passes, reproduced/inconclusive FAIL overall check',
+                   'rule': f'time-aligned to each aim start (first row with frame-to-frame zoom rise >0.05), over B5 hold rows with zoom>=0.99 inside overlap of both contiguous zoom>=0.99 spans relative to each aim start (control linearly interpolated in t_ms): max |hud angle diff| <= {B5_ANGLE_TOL} rad and max |hud pos diff| <= {B5_POS_TOL} m else finding reproduced; requires >=10 matched rows and 0 unmatched; verdict not reproduced passes, reproduced/inconclusive FAIL overall check',
                    'detail': f'max angle diff while zoom>=0.99={fnum(max_ang_d)} rad (tol {B5_ANGLE_TOL}), max pos diff={fnum(max_pos_d)} m (tol {B5_POS_TOL}), n={len(ang_diffs)}; settled zoom b5={fnum(zb)} ctrl={fnum(zc)}'}
         hd = {c: (mean_col(bw, c) - mean_col(cw, c)) if bw and cw else None for c in HUD_COLS}
         metrics.update(b5_zoom=zb, control_zoom=zc, max_transition_hud_angle_diff_rad=max_ang_d, max_transition_hud_pos_diff_m=max_pos_d, transition_rows=len(ang_diffs), hud_mean_diff=hd)
