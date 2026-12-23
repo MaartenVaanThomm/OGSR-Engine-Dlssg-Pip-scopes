@@ -11,11 +11,13 @@ Exit codes:
   2 = structural input error (missing files, empty CSV, missing columns, missing required markers)
 """
 import argparse
+import bisect
 import csv
 import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -440,22 +442,45 @@ def safe_name(s):
 
 def extract_stills(vid_path, rows, flash, out_dir):
     out_dir = Path(out_dir)
+    if out_dir.exists():
+        for old in out_dir.glob('*.png'):
+            old.unlink()
     out_dir.mkdir(parents=True, exist_ok=True)
+    q = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'frame=pts_time',
+                        '-of', 'csv=p=0', str(vid_path)], capture_output=True, text=True, check=True)
+    pts = [float(line.strip().split(',')[0]) for line in q.stdout.splitlines() if line.strip()]
+    if not pts:
+        raise InputError(f'ffprobe found no frames in {vid_path}')
     labels = []
     for r in rows:
         for m in marker_tokens(r):
             if m != 'flash' and m not in labels:
                 labels.append(m)
-    paths = {}
+    # Exact decode-index selection: input -ss seeks by DTS on VFR/B-frame MP4 and can land on the wrong frame.
+    idx_map = {}
     for m in labels:
         match = next(r for r in rows if m in marker_tokens(r))
-        tvid = flash + num(match, 't_ms') / 1000.0
-        dst = out_dir / f'{safe_name(m)}.png'
-        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-ss', f'{tvid:.4f}', '-i', str(vid_path),
-                        '-frames:v', '1', '-update', '1', str(dst)], check=True)
-        if not dst.exists() or dst.stat().st_size == 0:
-            raise InputError(f'still extraction failed for marker {m}: {dst}')
-        paths[m] = dst
+        target = flash + num(match, 't_ms') / 1000.0
+        pos = bisect.bisect_left(pts, target)
+        cands = [i for i in (pos - 1, pos) if 0 <= i < len(pts)]
+        idx = min(cands, key=lambda i: abs(pts[i] - target))
+        idx_map.setdefault(idx, []).append(m)
+    ordered = sorted(idx_map.items())
+    expr = '+'.join('eq(n\\,' + str(idx) + ')' for idx, _ in ordered)
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(vid_path), '-vf', f'select={expr}',
+                    '-vsync', '0', '-start_number', '0', str(out_dir / '_sel_%05d.png')], check=True)
+    paths = {}
+    for seq, (_, ms) in enumerate(ordered):
+        src = out_dir / f'_sel_{seq:05d}.png'
+        if not src.is_file() or src.stat().st_size == 0:
+            raise InputError(f'exact-index still {seq} was not produced')
+        for m in ms:
+            dst = out_dir / f'{safe_name(m)}.png'
+            shutil.copyfile(src, dst)
+            if dst.stat().st_size == 0:
+                raise InputError(f'still extraction produced empty file {dst}')
+            paths[m] = dst
+        src.unlink()
     return paths
 
 
