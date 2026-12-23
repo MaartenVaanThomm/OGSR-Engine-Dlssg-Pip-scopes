@@ -456,6 +456,9 @@
     </ClCompile>
     <ClCompile Include="r4.cpp" />
     <ClCompile Include="r4_imgui.cpp" />
+    <ClCompile Include="level_backend.cpp" />
+    <ClCompile Include="level_collect_dsgraph.cpp" />
+    <ClCompile Include="level_collect_render.cpp" />
     <ClCompile Include="r4_loader.cpp" />
     <ClCompile Include="r4_rendertarget.cpp" />
     <ClCompile Include="r4_rendertarget_accum_direct.cpp" />

@@ -359,6 +359,8 @@ void R_dsgraph_structure::r_dsgraph_insert_dynamic(IRenderable* root, dxRender_V
         mapMatrix_T& map = mapMatrixPasses[sh->flags.iPriority / 2][iPass];
         SPass* pass = sh->passes[iPass]._get();
         mapMatrixItems& matrixItems = map[pass];
+        if (matrixItems.items->empty())
+            matrixItems.refOrder = u32(map.size() - 1);
 
         matrixItems.items->emplace_back(_MatrixItem{.ssa= SSA, .pObject= root, .pVisual= pVisual, .Matrix= xform});
     }

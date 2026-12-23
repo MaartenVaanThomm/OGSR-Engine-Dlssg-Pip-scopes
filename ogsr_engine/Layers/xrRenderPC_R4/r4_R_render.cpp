@@ -2,6 +2,7 @@
 #include "r4_draw_capture.h"
 #include "r4_attachment.h"
 #include "r4_twin.h"
+#include "../../Include/level_backend.h"
 #include "cordon_live.h"
 #include "cordon_rigid.h" // N6.1 dynamic rigid harvest (Claude Sonnet 5.5)
 // N7 M1 -level_light_inputs beginView/ExportLights/cancel wiring on both diagnostic paths by Mistral Vibe (mistral-large-4-0), 14 December 2026;
@@ -392,6 +393,12 @@ bool CRender::main_pass_dynamic_cpu(R_dsgraph_structure& dsgraph)
 
 void CRender::Render()
 {
+    if (level_backend::collecting())
+    {
+        RenderCollect();
+        return;
+    }
+
     // [N6.1] -r4_rigid_control (matched opaque control, diagnostic only): real R4
     // priority 0 opaque setup, submission and observer, then an early return
     // before the light tail. Reports an invalid reference once and never falls
