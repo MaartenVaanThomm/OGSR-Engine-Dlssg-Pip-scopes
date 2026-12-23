@@ -85,8 +85,10 @@ struct Renderer
     vkwsi::Context context;
     std::unique_ptr<gamevk::Ui> ui;
     std::unique_ptr<gamevk::Flat> flat;
+    // uploadLevel route. World borrows the level's buffers, so level is
+    // declared first and world is always released first.
+    std::unique_ptr<gamevk::LevelGpu> level;
     std::unique_ptr<gamevk::World> world;
-    std::unique_ptr<gamevk::LevelGpu> level; // uploadLevel route; never together with world
     std::unique_ptr<gamevk::Textures> textures;
     uint32_t textureGeneration = 0;
     uint32_t textureCount = 0;
@@ -1010,6 +1012,7 @@ bool __cdecl uploadWorld(const vk_game::WorldBuffers* src) noexcept
 bool __cdecl worldFrame(uint32_t generation, const float* vp, const level_view::Draw* draws, uint32_t count, int32_t capturePlay) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("worldFrame_rejected_on_uploadLevel_level");
         return state.submitFrame(false, generation, vp, draws, count, capturePlay, nullptr, 0);
     });
 }
@@ -1020,6 +1023,7 @@ bool __cdecl treeFrame(uint32_t generation, const float* vp, const level_view::D
     uint32_t batchCount) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("treeFrame_rejected_on_uploadLevel_level");
         return state.submitFrame(true, generation, vp, draws, count, capturePlay, batches, batchCount);
     });
 }
@@ -1032,6 +1036,7 @@ bool __cdecl litFrame(uint32_t generation, const float* vp, const level_view::Dr
     uint32_t batchCount, const level_view::Atmosphere* atmosphere) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("litFrame_rejected_on_uploadLevel_level");
         return state.litFrame(generation, vp, draws, count, capturePlay,
             batches, batchCount, atmosphere);
     });
@@ -1044,6 +1049,7 @@ bool __cdecl rigidFrame(uint32_t generation, const float* vp, const level_view::
     const vk_game::RigidDraw* rigid, uint32_t rigidCount) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("rigidFrame_rejected_on_uploadLevel_level");
         return state.rigidFrame(generation, vp, draws, count, capturePlay,
             batches, batchCount, atmosphere, rigid, rigidCount);
     });
@@ -1057,6 +1063,7 @@ bool __cdecl skinFrame(uint32_t generation, const float* vp, const level_view::D
     const vk_game::SkinDraw* skin, uint32_t skinCount) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("skinFrame_rejected_on_uploadLevel_level");
         return state.skinFrame(generation, vp, draws, count, capturePlay,
             batches, batchCount, atmosphere, rigid, rigidCount, skin, skinCount);
     });
@@ -1072,6 +1079,7 @@ bool __cdecl handsFrame(uint32_t generation, const float* vp, const level_view::
     const float* handsProjection) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("handsFrame_rejected_on_uploadLevel_level");
         return state.handsFrame(generation, vp, draws, count, capturePlay,
             batches, batchCount, atmosphere, rigid, rigidCount, skin, skinCount,
             hands, handCount, handsProjection);
@@ -1082,6 +1090,7 @@ bool __cdecl flatFrame(const vk_game::FlatScene* scene, const vk_game::FlatFrame
     vk_game::FlatResult* result) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("flatFrame_rejected_on_uploadLevel_level");
         return state.flatFrame(scene, frame, result);
     });
 }
@@ -1091,6 +1100,7 @@ bool __cdecl flatFrame(const vk_game::FlatScene* scene, const vk_game::FlatFrame
 bool __cdecl deferredFrame(const vk_game::FlatScene* scene, const vk_game::DeferredPacket* deferred) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("deferredFrame_rejected_on_uploadLevel_level");
         return state.deferredFrame(scene, deferred);
     });
 }
@@ -1104,8 +1114,11 @@ bool __cdecl uploadLevel(const vk_frame::LevelBuffers* src) noexcept
         if (state.failed || state.open || state.world || state.level || state.textures || !src ||
             src->bytes != sizeof(vk_frame::LevelBuffers) || src->worldGeneration <= state.lastGeneration)
             return state.fail("invalid level upload generation or state");
-        state.level = std::make_unique<gamevk::LevelGpu>(state.context.physical, state.context.device,
+        auto level = std::make_unique<gamevk::LevelGpu>(state.context.physical, state.context.device,
             state.context.queue, state.context.family, *src);
+        auto world = std::make_unique<gamevk::World>(state.context.physical, state.context.device, state.log, *level);
+        state.level = std::move(level);
+        state.world = std::move(world);
         state.lastGeneration = src->worldGeneration;
         if (state.log)
             state.log("R5VK level uploaded generation=%u set0=%u set1=%u", src->worldGeneration,

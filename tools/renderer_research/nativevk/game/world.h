@@ -27,12 +27,16 @@ namespace level_ui { struct Frame; struct Result; }
 namespace gamevk
 {
 class Flat;
+class LevelGpu;
 class Textures;
 
 class World
 {
 public:
     World(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, const vk_game::WorldBuffers& sources);
+    // Draws from the level's primary set instead of an own copy. The level
+    // must outlive World. Frames then carry their own scene generation.
+    World(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, const LevelGpu& level);
     ~World();
     uint32_t generation() const;
     uint32_t vertexBufferCount() const;
