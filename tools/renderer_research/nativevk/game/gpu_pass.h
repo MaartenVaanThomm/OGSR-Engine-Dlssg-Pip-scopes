@@ -61,7 +61,13 @@ struct PipelineDesc
     std::span<const VkVertexInputAttributeDescription> attributes;
     bool dynamicStride = false; // then bind with vkCmdBindVertexBuffers2 and strides
     std::span<const VkFormat> colors;
-    VkFormat depth = VK_FORMAT_UNDEFINED; // test LESS_OR_EQUAL and write when set
+    VkFormat depth = VK_FORMAT_UNDEFINED; // the next three apply only when set
+    bool depthTest = true;
+    bool depthWrite = true; // false: test only. Ignored without depthTest.
+    VkCompareOp depthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
+    // Blend state and write mask, one per colour attachment. Empty: no
+    // blending, all channels written.
+    std::span<const VkPipelineColorBlendAttachmentState> blend;
     VkCullModeFlags cull = VK_CULL_MODE_NONE;
 };
 VkPipeline graphicsPipeline(VkDevice device, const PipelineDesc& desc);

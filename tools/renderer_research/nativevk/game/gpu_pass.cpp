@@ -93,6 +93,8 @@ void Target::transition(VkCommandBuffer command, VkImageLayout from, VkImageLayo
 
 VkPipeline graphicsPipeline(VkDevice device, const PipelineDesc& desc)
 {
+    if (!desc.blend.empty() && desc.blend.size() != desc.colors.size())
+        throw std::runtime_error("pass pipeline: blend states and colour formats differ");
     std::array<VkShaderModule, 2> modules{};
     std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
     uint32_t stageCount = 0;
@@ -134,12 +136,17 @@ VkPipeline graphicsPipeline(VkDevice device, const PipelineDesc& desc)
     VkPipelineMultisampleStateCreateInfo multisample{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
-    depth.depthTestEnable = depth.depthWriteEnable = desc.depth != VK_FORMAT_UNDEFINED;
-    depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-    std::vector<VkPipelineColorBlendAttachmentState> attachments(desc.colors.size());
-    for (auto& attachment : attachments)
-        attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+    depth.depthTestEnable = desc.depth != VK_FORMAT_UNDEFINED && desc.depthTest;
+    depth.depthWriteEnable = depth.depthTestEnable && desc.depthWrite;
+    depth.depthCompareOp = desc.depthCompare;
+    std::vector<VkPipelineColorBlendAttachmentState> attachments(desc.blend.begin(), desc.blend.end());
+    if (attachments.empty())
+    {
+        VkPipelineColorBlendAttachmentState opaque{};
+        opaque.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
             VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+        attachments.assign(desc.colors.size(), opaque);
+    }
     VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     blend.attachmentCount = static_cast<uint32_t>(attachments.size());
     blend.pAttachments = attachments.data();
