@@ -600,6 +600,7 @@ end
 -- Okno UI: smukle paski Crysis 2 sledzace punkty 3D broni + zebatka ustawien
 -- ---------------------------------------------------------------------------
 local active_wnd   = nil
+local pending_swap = nil
 local wait_release = false
 local started      = false
 
@@ -1414,6 +1415,7 @@ function CUIWpnAttachMenu:RefreshUI(reset_sel)
 			end
 		end
 
+		if pending_swap and pending_swap.slot_idx == idx then c.interactive = false end
 		self:ApplyCardVisualState(idx)
 	end
 
@@ -1422,6 +1424,7 @@ function CUIWpnAttachMenu:RefreshUI(reset_sel)
 end
 
 function CUIWpnAttachMenu:CycleScope(delta)
+	if pending_swap then return end
 	if not self.data then return end
 	local slot = self.data.slots[3]
 	if not slot or #slot.candidates <= 1 then return end
@@ -1435,13 +1438,22 @@ function CUIWpnAttachMenu:CycleScope(delta)
 end
 
 -- B2/B3 pending scope swap: never act on a weapon object replaced by ScopeRespawn.
--- Failed attach never consumes a bag scope; detach failure aborts before any attach.
-local pending_swap = nil
-
+-- After detach the old scope is already in the bag; cancellation only clears pending state.
 local function swap_hud_not_busy(wpn_obj)
 	if not wpn_obj then return false end
 	local ok_st, st = safe_call(wpn_obj, "get_hud_item_state")
 	return not (ok_st and st and BUSY_STATES[st])
+end
+
+local function attached_scope_sect(wpn_obj)
+	if not wpn_obj then return nil end
+	local ok_fl, fl = safe_call(wpn_obj, "get_addon_flags")
+	local flags = (ok_fl and type(fl) == "number") and fl or 0
+	if bit_and(flags, 1) == 0 then return nil end
+	local ok_w, w = safe_call(wpn_obj, "get_weapon")
+	local sn = (ok_w and w and w.scope_name) or nil
+	if not sn or sn == "" then return nil end
+	return sn
 end
 
 local function swap_find_bag_item(sect)
@@ -1455,9 +1467,10 @@ local function swap_find_bag_item(sect)
 	return found
 end
 
-local function swap_attach_live_scope(sect)
+local function swap_attach_live_scope(sect, expected_wpn_id)
 	if not db.actor then return false end
 	local wpn_obj = db.actor:active_item()
+	if not wpn_obj or (expected_wpn_id and wpn_obj:id() ~= expected_wpn_id) then return false end
 	if not swap_hud_not_busy(wpn_obj) then return false end
 	local ok_m, wm = safe_call(wpn_obj, "get_weapon_m")
 	if not ok_m or not wm then return false end
@@ -1469,20 +1482,48 @@ local function swap_attach_live_scope(sect)
 	return ok_att and att_res ~= false
 end
 
-local function swap_ensure_scopes_in_bag(p)
-	if not db.actor then return end
-	local wpn_obj = db.actor:active_item()
-	if wpn_obj and swap_hud_not_busy(wpn_obj) then
-		local ok_m, wm = safe_call(wpn_obj, "get_weapon_m")
-		local ok_fl, fl = safe_call(wpn_obj, "get_addon_flags")
-		local flags = (ok_fl and type(fl) == "number") and fl or 0
-		if ok_m and wm and bit_and(flags, 1) ~= 0 then
-			local ok_w, w = safe_call(wpn_obj, "get_weapon")
-			local attached_sect = (ok_w and w and w.scope_name) or nil
-			if attached_sect and (attached_sect == p.old_scope_sect or attached_sect == p.wanted_sect) then
-				safe_call(wm, "detach_addon", attached_sect, true)
+local function refresh_menu_scope_selection(wnd, slot_idx, preferred_sect, fallback_sect)
+	if not wnd or wnd.closing then return end
+	wnd:RefreshUI(false)
+	local key = slot_idx or 3
+	local slot = wnd.data and wnd.data.slots[key]
+	if slot and slot.candidates then
+		local target = (slot.attached and slot.attached_s) or preferred_sect or fallback_sect
+		for ci, cand in ipairs(slot.candidates) do
+			if cand.sect == target then
+				wnd.slot_sel_idx[key] = ci
+				break
 			end
 		end
+	end
+	wnd:RefreshUI(false)
+end
+
+local function swap_finish(p, mode, silent)
+	if pending_swap ~= p then return end
+	pending_swap = nil
+	local now = time_global()
+	local target_sect = (mode == "wanted") and p.wanted_sect or ((mode == "old") and p.old_scope_sect or nil)
+	local actor = db.actor
+	if not silent and actor and actor:alive() then
+		if target_sect then
+			play_ui_sound("attach")
+		elseif p.detached then
+			play_ui_sound("detach")
+		end
+	end
+	if active_wnd and not active_wnd.closing then
+		local wnd = active_wnd
+		wnd.cooldown_until = now + 220
+		wnd.refresh_at = now + 130
+		refresh_menu_scope_selection(wnd, p.slot_idx or 3, target_sect, p.old_scope_sect)
+		wnd.pending_scope_sync = {
+			slot_idx = p.slot_idx or 3,
+			target_sect = target_sect,
+			immediate = (target_sect == nil),
+			deadline = now + 1200,
+			next_poll = now + 120,
+		}
 	end
 end
 
@@ -1495,8 +1536,7 @@ local function process_pending_swap()
 	end
 	local now = time_global()
 	if now >= p.deadline then
-		swap_ensure_scopes_in_bag(p)
-		pending_swap = nil
+		swap_finish(p, "abort", false)
 		return
 	end
 
@@ -1504,19 +1544,21 @@ local function process_pending_swap()
 		local actor = db.actor
 		local wpn_obj = actor:active_item()
 		if not wpn_obj or wpn_obj:id() ~= p.old_wpn_id then
-			pending_swap = nil
+			swap_finish(p, "abort", false)
 			return
 		end
 		local ok_m, wm = safe_call(wpn_obj, "get_weapon_m")
 		if not ok_m or not wm then
-			pending_swap = nil
+			swap_finish(p, "abort", false)
 			return
 		end
 		local ok_det, det_res = safe_call(wm, "detach_addon", p.old_scope_sect, true)
 		if not (ok_det and det_res ~= false) then
-			pending_swap = nil
+			swap_finish(p, "abort", false)
 			return
 		end
+		p.detached = true
+		play_ui_sound("detach")
 		p.phase = p.expected_repl_sect and "wait_respawn" or "attach"
 		if not p.expected_repl_sect then
 			p.weapon_id = wpn_obj:id()
@@ -1526,23 +1568,28 @@ local function process_pending_swap()
 
 	if p.phase == "wait_respawn" then
 		local item = db.actor:active_item()
-		if item and item:id() ~= p.old_wpn_id and item:section() == p.expected_repl_sect and swap_hud_not_busy(item) then
-			if not p.repl_seen_at or p.repl_id ~= item:id() then
-				p.repl_seen_at = now
-				p.repl_id = item:id()
-			elseif now - p.repl_seen_at >= 150 then
-				p.weapon_id = item:id()
-				p.phase = "attach"
-				p.attach_t0 = nil
+		if item and item:id() ~= p.old_wpn_id then
+			if item:section() ~= p.expected_repl_sect then
+				swap_finish(p, "abort", false)
 				return
+			end
+			if swap_hud_not_busy(item) then
+				if not p.repl_seen_at or p.repl_id ~= item:id() then
+					p.repl_seen_at = now
+					p.repl_id = item:id()
+				elseif now - p.repl_seen_at >= 150 then
+					p.weapon_id = item:id()
+					p.phase = "attach"
+					p.attach_t0 = nil
+					return
+				end
+			else
+				p.repl_seen_at = nil
+				p.repl_id = nil
 			end
 		else
 			p.repl_seen_at = nil
 			p.repl_id = nil
-			if item and item:id() ~= p.old_wpn_id and item:section() ~= p.expected_repl_sect and swap_hud_not_busy(item) then
-				swap_ensure_scopes_in_bag(p)
-				pending_swap = nil
-			end
 		end
 		return
 	end
@@ -1550,12 +1597,11 @@ local function process_pending_swap()
 	if p.phase == "attach" then
 		local item = db.actor:active_item()
 		if not item or (p.weapon_id and item:id() ~= p.weapon_id) then
-			swap_ensure_scopes_in_bag(p)
-			pending_swap = nil
+			swap_finish(p, "abort", false)
 			return
 		end
-		if swap_attach_live_scope(p.wanted_sect) then
-			pending_swap = nil
+		if swap_attach_live_scope(p.wanted_sect, p.weapon_id) then
+			swap_finish(p, "wanted", false)
 		else
 			if not p.attach_t0 then p.attach_t0 = now end
 			if now - p.attach_t0 >= 500 then
@@ -1568,12 +1614,11 @@ local function process_pending_swap()
 	if p.phase == "reattach_old" then
 		local item = db.actor:active_item()
 		if not item or (p.weapon_id and item:id() ~= p.weapon_id) then
-			swap_ensure_scopes_in_bag(p)
-			pending_swap = nil
+			swap_finish(p, "abort", false)
 			return
 		end
-		if swap_attach_live_scope(p.old_scope_sect) then
-			pending_swap = nil
+		if swap_attach_live_scope(p.old_scope_sect, p.weapon_id) then
+			swap_finish(p, "old", false)
 		end
 		return
 	end
@@ -1633,6 +1678,8 @@ function CUIWpnAttachMenu:OnSlotAction(idx)
 				t0 = now,
 				deadline = now + 3000,
 			}
+			self.cooldown_until = now + 220
+			self:RefreshUI(false)
 			return
 		end
 		local iptr = get_inv_item_ptr(sel.obj)
@@ -1642,7 +1689,15 @@ function CUIWpnAttachMenu:OnSlotAction(idx)
 			play_ui_sound("attach")
 			self.cooldown_until = now + 220
 			self.refresh_at     = now + 130
-			self:RefreshUI(false)
+			refresh_menu_scope_selection(self, idx, sel.sect, nil)
+			if slot.id == "scope" then
+				self.pending_scope_sync = {
+					slot_idx = idx,
+					target_sect = sel.sect,
+					deadline = now + 1600,
+					next_poll = now + 120,
+				}
+			end
 		end
 	end
 end
@@ -1730,6 +1785,19 @@ function CUIWpnAttachMenu:Update()
 	if self.refresh_at > 0 and now >= self.refresh_at then
 		self.refresh_at = 0
 		self:RefreshUI(false)
+	end
+	if self.pending_scope_sync then
+		local s = self.pending_scope_sync
+		if now >= s.next_poll then
+			s.next_poll = now + 120
+			local w = db.actor and db.actor:active_item() or nil
+			local cur_scope = attached_scope_sect(w)
+			if (s.target_sect and cur_scope == s.target_sect) or (not s.target_sect and s.immediate) or now >= s.deadline then
+				self.pending_scope_sync = nil
+				self.cooldown_until = now + 220
+				refresh_menu_scope_selection(self, s.slot_idx, cur_scope or s.target_sect, nil)
+			end
+		end
 	end
 end
 
