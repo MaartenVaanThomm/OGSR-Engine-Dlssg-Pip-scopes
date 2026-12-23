@@ -526,6 +526,20 @@ TEST(VkStartup, WalkTelemetryRequiresLiveAndRejectsImmersion)
     CHECK(walk.live && walk.walk && walk.atmosphere && walk.foliage && walk.surface && walk.textures && walk.world);
 }
 
+TEST(VkStartup, StillWindNeedsTheReferenceRunAndThePoseSwitch)
+{
+    const auto on = Select({L"-immersion_reference", L"-r4_reference_pose", L"-r4_still_wind", L"-load", L"save"});
+    CHECK(on.r4StillWind);
+    CHECK(on.mode == Mode::r4);
+    CHECK(!Select({L"-immersion_reference", L"-r4_reference_pose", L"-load", L"save"}).r4StillWind);
+    CHECK(Select({L"-r4_still_wind"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_reference_pose", L"-r4_still_wind"}).mode == Mode::invalid);
+    const auto noPose = Select({L"-immersion_reference", L"-r4_still_wind"});
+    CHECK(noPose.mode == Mode::invalid);
+    CHECK(!noPose.r4StillWind);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-immersion_reference", L"-r4_reference_pose", L"-r4_still_wind", L"-load", L"save"}).mode == Mode::invalid);
+}
+
 TEST(VkStartup, CollectNeedsTheLiveWorldRouteAndNoOldRouteSwitch)
 {
     const auto live = Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-vk_collect", L"-start", L"server(escape)"});

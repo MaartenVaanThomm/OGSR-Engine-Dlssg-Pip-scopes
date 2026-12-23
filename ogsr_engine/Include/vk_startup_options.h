@@ -70,6 +70,9 @@ struct Options
     // stable crouch choice to a reference replay; -vk_collect applies both by itself.
     bool r4ReferencePose = false;
     bool pinsReferencePose() const { return collect || r4ReferencePose; }
+    // -r4_still_wind: R4 comparison control. Shaders get zero wind velocity and tree setup, so trees and
+    // grass do not move; the environment keeps the real wind. Only with -immersion_reference and -r4_reference_pose.
+    bool r4StillWind = false;
     std::string replayNext; // -vk_replay_next <relative .imr>: the one continuation replay; empty = off (only with flat)
 
     // The matched opaque R4 control (-r4_rigid_control) on the R4 reference path. Select() already
@@ -131,6 +134,7 @@ inline Options Select(const wchar_t* const* args, int count)
     bool duplicateReplay = false;
     bool collectSwitch = false;
     bool referencePoseSwitch = false;
+    bool stillWindSwitch = false;
     bool hasReplayNext = false;
     bool duplicateReplayNext = false;
     const char* replayNextProblem = nullptr;
@@ -312,6 +316,8 @@ inline Options Select(const wchar_t* const* args, int count)
             collectSwitch = true;
         else if (arg == L"-r4_reference_pose")
             referencePoseSwitch = true;
+        else if (arg == L"-r4_still_wind")
+            stillWindSwitch = true;
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -434,6 +440,8 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "flat UI requires exactly one -immersion_replay";
     else if (referencePoseSwitch && (game || nonR4Renderer))
         result.error = "-r4_reference_pose is for the R4 control only";
+    else if (stillWindSwitch && !(hasReference && referencePoseSwitch))
+        result.error = "-r4_still_wind requires -immersion_reference and -r4_reference_pose";
     // -vk_collect replaces the old route's per-stream switches, so it takes none of them.
     else if (collectSwitch && !(game && result.live && result.world))
         result.error = "-vk_collect requires -renderer_r5_vk -vk_live -vk_world";
@@ -618,6 +626,7 @@ inline Options Select(const wchar_t* const* args, int count)
 
     result.collect = collectSwitch && !result.error;
     result.r4ReferencePose = referencePoseSwitch && !result.error;
+    result.r4StillWind = stillWindSwitch && !result.error;
     return result;
 }
 }
