@@ -10,6 +10,8 @@
 #include "../xrRender/PipEyecup.h" // PipLensPrevDiscs: previous frame's lens registration
 #include "r4_attachment.h"
 #include "../../xr_3da/vk_startup.h" // N6.1 -r4_rigid_control task selection (Claude Sonnet 5.5)
+#include "../../Include/level_backend.h"
+#include "level_collect_load.h"
 #include "vk_lighting_bridge.h" // [N7 M1] -level_light_inputs pinned sun gate (Mistral Vibe, mistral-large-4-0, 14 December 2026)
 
 float g_fSCREEN;
@@ -1002,6 +1004,12 @@ void CRender::CalculateInternal()
     const bool nativeLightSite = vk_startup::options.rigid && vk_startup::options.world;
     vk_lighting_bridge::updateSun(*this, nativeLightSite, vk_startup::options.matchedRigidControl());
 
+    // -vk_collect: the task selection of DX12's liveStatic path. RenderCollect
+    // runs r_sun and ExportLights itself, and no D3D11 shadow or rain work may start.
+    const bool collect = level_backend::collecting();
+    if (collect)
+        level_collect_load::updateSun(*this);
+
     if (m_bFirstFrameAfterReset)
         return;
 
@@ -1013,7 +1021,7 @@ void CRender::CalculateInternal()
 
     // Update sun only once per frame when sharing sun shadowmaps; otherwise full native sun per pass
     const bool reuse_pip_sun = (!m_bRenderingPipScope && ps_r_3dss_pip_share_sun && m_bPipSunShadowsReady);
-    if (!reuse_pip_sun && !matchedControl && !(vk_lighting_bridge::armed() && nativeLightSite))
+    if (!collect && !reuse_pip_sun && !matchedControl && !(vk_lighting_bridge::armed() && nativeLightSite))
     Lights.UpdateSun();
 
     // Clear selection
@@ -1035,6 +1043,8 @@ void CRender::CalculateInternal()
     if (matchedControl)
         return;
     update_sectors_awaiter = TTAPI->submit([this] { UpdateSectors(); });
+    if (collect)
+        return;
     light_waiter = TTAPI->submit([this] { ExportLights(); });
 
     if ((m_bRenderingPipScope || !m_bPipScopeReady) && ps_r2_ls_flags.test(R2FLAG_EXP_MT_RAIN))

@@ -1118,6 +1118,9 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
         _VB.resize(count);
         if (inventory)
             r4level::beginVertexBuffers(_alternative != FALSE, count);
+        if (level_catalog::instance().active && level_backend::catalogUploads() &&
+            !level_catalog::instance().beginVertexBuffers(_alternative != FALSE, count))
+            FATAL("level_catalog: %s", level_catalog::instance().lastError.c_str());
 
         // decl
         const u32 buffer_size = (MAXD3DDECLLENGTH + 1) * sizeof(D3DVERTEXELEMENT9);
@@ -1172,6 +1175,9 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
         _IB.resize(count);
         if (inventory)
             r4level::beginIndexBuffers(_alternative != FALSE, count);
+        if (level_catalog::instance().active && level_backend::catalogUploads() &&
+            !level_catalog::instance().beginIndexBuffers(_alternative != FALSE, count))
+            FATAL("level_catalog: %s", level_catalog::instance().lastError.c_str());
         for (u32 i = 0; i < count; i++)
         {
             const u32 iCount = fs->r_u32();

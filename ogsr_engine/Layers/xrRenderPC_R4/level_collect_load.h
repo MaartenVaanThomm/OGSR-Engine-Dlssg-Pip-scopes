@@ -6,6 +6,7 @@
 
 struct ogf_header;
 class dxRender_Visual;
+class CRender;
 
 namespace level_collect_load
 {
@@ -13,4 +14,7 @@ void begin();
 void visual(dxRender_Visual* V, u32 index, const ogf_header& H, IReader* chunk);
 void finish(const xr_vector<ref_shader>& shaders);
 void unload();
+// DX12's pinned sun update for an armed view (CalculateInternal). Defined in
+// level_collect_render.cpp, next to the lighting bridge.
+void updateSun(CRender& renderer);
 } // namespace level_collect_load

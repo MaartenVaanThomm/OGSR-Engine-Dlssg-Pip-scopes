@@ -15,7 +15,8 @@
     main.sun{0,1,2}.{issued,trees,models}; module captures go to m\.
 
     The engine copies the whole command line into 512 bytes (xrCore.cpp), so it must stay
-    under 511 characters; keep OutRoot, Name and the install path short.
+    under 511 characters; keep the install path short. The engine gets -level_live_dir l
+    (relative to Play); the launcher moves it to <OutRoot>\<Name>\l after the run.
 
 .PARAMETER Play
     Prepared game install: bin_x64 (with the Vulkan module), _appdata_ with the replay.
@@ -47,11 +48,11 @@ $game = Join-Path $Play 'bin_x64\xrEngine.exe'
 
 $chain = '-level_live -level_live_no_import -level_grade_present -level_materials -level_surface -level_foliage ' +
     '-level_atmosphere -level_rigid -level_skin -level_light_inputs -level_hands -level_deferred -level_sun -level_fx'
-$argLine = "-ltx $Ltx -bg_window -renderer_r5_vk -vk_live -vk_world -vk_collect -level_ui $chain " +
+$argLine = "-ltx $Ltx -bg_window -renderer_r5_vk -vk_validation -vk_live -vk_world -vk_collect -level_ui $chain " +
     "-immersion_sim -immersion_reference -immersion_replay $Replay -start $Start " +
-    "-level_live_dir $outDir\l -level_live_frames $Frame"
+    "-level_live_dir l -level_live_frames $Frame"
 $length = $argLine.Length + $game.Length + 3   # quotes and the space after the exe
-if ($length -ge 511) { throw "argument line too long: $length; use a shorter -OutRoot or -Name" }
+if ($length -ge 511) { throw "argument line too long: $length; use a shorter -Play or file names" }
 if ($DryRun) { "length=$length"; $argLine; return }
 
 . $MonitorScript
@@ -62,8 +63,8 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
     if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
     New-Item -ItemType Directory -Force $outDir | Out-Null
     Copy-Item -LiteralPath $Exe -Destination $game -Force
-    if ($Module) { Copy-Item -LiteralPath $Module -Destination (Join-Path $Play 'bin_x64') -Force }
-    Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
+    if ($Module) { Copy-Item -LiteralPath $Module -Destination (Join-Path $Play 'bin_x64\renderer_r5_vk.dll') -Force }
+    Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay", "$Play\l" -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
     @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\$Ltx") |
         ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json | Set-Content "$outDir\hashes.json"
@@ -80,6 +81,8 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
     if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
     $exit = if ($timedOut) { 'timeout' } else { $p.ExitCode }
     "$exit" | Set-Content "$outDir\exit.txt"
+    # The engine writes its captures to <Play>\l: a relative path keeps the command line short.
+    if (Test-Path -LiteralPath "$Play\l") { Move-Item -LiteralPath "$Play\l" -Destination "$outDir\l" }
     $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime | Select-Object -Last 1
     if ($log) {

@@ -14,6 +14,7 @@
 #include "level_live_bridge.h"
 #include "level_texture_loader.h"
 #include "level_gloss_loader.h"
+#include "level_ui_images.h"
 #include "level_collect_load.h"
 
 #include <limits>
@@ -198,5 +199,6 @@ void unload()
     cat.clear();
     level_texture_loader::unload();
     level_gloss_loader::unload();
+    level_ui_images::clear(); // the shared sample-image cache goes with the level
 }
 } // namespace level_collect_load

@@ -19,7 +19,10 @@
 #include "level_transparent_bridge.h"
 #include "level_meadow_bridge.h"
 #include "level_local_bridge.h"
+#include "level_collect_load.h"
 #include <cstring>
+
+void level_collect_load::updateSun(CRender& renderer) { level_lighting_bridge::updateSun(renderer, true, false); }
 
 void CRender::RenderCollect()
 {
