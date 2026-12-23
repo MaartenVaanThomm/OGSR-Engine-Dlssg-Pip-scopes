@@ -94,7 +94,7 @@ public:
 
     float GetAlcohol() { return m_fAlcohol; }
     float GetPsy() { return 1.0f - GetPsyHealth(); }
-    float GetSatiety() { return m_fSatiety; }
+    float GetSatiety() const { return m_fSatiety; }
     float GetThirst() { return m_fThirst; }
     IC float GetSatietyPower() const { return m_fV_SatietyPower * m_fSatiety; };
 
