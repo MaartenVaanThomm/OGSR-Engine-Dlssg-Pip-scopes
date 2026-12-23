@@ -1,0 +1,277 @@
+// Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+#include "grass.h"
+
+#include "buffers.h"
+#include "n7_spv.h"
+#include "textures.h"
+
+#include <array>
+#include <cstring>
+#include <stdexcept>
+#include <vector>
+
+namespace gamevk
+{
+namespace
+{
+constexpr VkFormat kColors[3]{VK_FORMAT_R32_UINT, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16B16A16_SFLOAT};
+constexpr VkFormat kDepth = VK_FORMAT_D32_SFLOAT;
+constexpr uint32_t kVertexStride = 24, kInstanceStride = 80, kDrawIdStride = 256;
+
+// level_meadow_shader::Constants; the modules declare the matrices row_major.
+struct Constants
+{
+    float vp[16], view[16], projection[16];
+    float grass[4], setup[4], params[4], wind[4], anim[4], screen[4];
+    float benders[32][4];
+};
+static_assert(sizeof(Constants) == 800);
+}
+
+struct GrassPass::State
+{
+    VkPhysicalDevice physical;
+    VkDevice device;
+    VkPhysicalDeviceMemoryProperties memory{};
+    VkSampler linearWrap{};
+    VkDescriptorSetLayout setLayout{};
+    VkPipelineLayout layout{};
+    VkDescriptorPool pool{};
+    VkPipeline none{}, back{};
+    MappedBuffer constants, drawIds, vertices, indices, instances;
+
+    State(VkPhysicalDevice physical, VkDevice device)
+        : physical(physical), device(device), constants(device), drawIds(device), vertices(device), indices(device),
+          instances(device)
+    {
+    }
+    ~State()
+    {
+        if (none) vkDestroyPipeline(device, none, nullptr);
+        if (back) vkDestroyPipeline(device, back, nullptr);
+        if (pool) vkDestroyDescriptorPool(device, pool, nullptr);
+        if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
+        if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
+        if (linearWrap) vkDestroySampler(device, linearWrap, nullptr);
+    }
+
+    VkPipeline createPipeline(VkCullModeFlags cull) const
+    {
+        const VkVertexInputBindingDescription bindings[2]{
+            {0, kVertexStride, VK_VERTEX_INPUT_RATE_VERTEX}, {1, kInstanceStride, VK_VERTEX_INPUT_RATE_INSTANCE}};
+        std::array<VkVertexInputAttributeDescription, 7> attributes{
+            {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}, {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 12}}};
+        for (uint32_t i = 0; i < 5; ++i)
+            attributes[2 + i] = {2 + i, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 16 * i};
+        PipelineDesc desc;
+        desc.vertex = {n7_spv::meadow_VSGrass, "VSGrass"};
+        desc.pixel = {n7_spv::meadow_PSGrass, "PSGrass"};
+        desc.layout = layout;
+        desc.bindings = bindings;
+        desc.attributes = attributes;
+        desc.colors = kColors;
+        desc.depth = kDepth;
+        desc.cull = cull;
+        return graphicsPipeline(device, desc);
+    }
+
+    void create()
+    {
+        vkGetPhysicalDeviceMemoryProperties(physical, &memory);
+        VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        sampler.magFilter = sampler.minFilter = VK_FILTER_LINEAR;
+        sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        sampler.addressModeU = sampler.addressModeV = sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        sampler.maxLod = VK_LOD_CLAMP_NONE;
+        require(vkCreateSampler(device, &sampler, nullptr, &linearWrap), "grass sampler");
+
+        constexpr VkShaderStageFlags vs = VK_SHADER_STAGE_VERTEX_BIT, ps = VK_SHADER_STAGE_FRAGMENT_BIT;
+        const VkDescriptorSetLayoutBinding bindings[6]{{0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, vs | ps},
+            {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, ps}, {16, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, ps},
+            {18, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, vs}, {48, VK_DESCRIPTOR_TYPE_SAMPLER, 1, ps},
+            {49, VK_DESCRIPTOR_TYPE_SAMPLER, 1, vs}};
+        VkDescriptorSetLayoutCreateInfo setInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        setInfo.bindingCount = 6;
+        setInfo.pBindings = bindings;
+        require(vkCreateDescriptorSetLayout(device, &setInfo, nullptr, &setLayout), "grass set layout");
+        VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        layoutInfo.setLayoutCount = 1;
+        layoutInfo.pSetLayouts = &setLayout;
+        require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout), "grass pipeline layout");
+        none = createPipeline(VK_CULL_MODE_NONE);
+        back = createPipeline(VK_CULL_MODE_BACK_BIT);
+        constants.ensure(memory, sizeof(Constants), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+    }
+
+    // Uploads every batch and writes one descriptor set each.
+    std::vector<VkDescriptorSet> fill(const GrassInputs& in, VkExtent2D extent)
+    {
+        const vk_frame::Meadow& m = *in.meadow;
+        const vk_frame::Wind& w = *in.wind;
+        Constants c{};
+        std::memcpy(c.vp, in.viewProjection, 64);
+        std::memcpy(c.view, in.view, 64);
+        std::memcpy(c.projection, in.projection, 64);
+        std::memcpy(c.grass, m.params, 16); // Meadow::params is R4's ssfx_wsetup_grass
+        std::memcpy(c.setup, m.setup, 16);
+        const float params[4]{m.alphaRef, m.gloss, m.align, 0.f};
+        std::memcpy(c.params, params, 16);
+        const float wind[4]{w.direction, w.velocity, w.setup[3], 0.f};
+        std::memcpy(c.wind, wind, 16);
+        std::memcpy(c.anim, w.anim, 12);
+        c.screen[0] = static_cast<float>(extent.width);
+        c.screen[1] = static_cast<float>(extent.height);
+        std::memcpy(c.benders, m.benders, sizeof(c.benders));
+        std::memcpy(constants.mapped, &c, sizeof(c));
+        constants.flush();
+
+        size_t vertexBytes = 0, indexBytes = 0, instanceBytes = 0;
+        for (uint32_t i = 0; i < m.grassCount; ++i)
+        {
+            const vk_frame::GrassBatch& b = m.grass[i];
+            if (b.mesh >= in.meshCount)
+                throw std::runtime_error("grass: mesh index");
+            vertexBytes += size_t{in.meshes[b.mesh].vertexCount} * kVertexStride;
+            indexBytes += size_t{in.meshes[b.mesh].indexCount} * 2;
+            instanceBytes += size_t{b.count} * kInstanceStride;
+        }
+        vertices.ensure(memory, vertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        indices.ensure(memory, indexBytes, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        instances.ensure(memory, instanceBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        drawIds.ensure(memory, size_t{m.grassCount} * kDrawIdStride, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+
+        if (pool)
+            vkDestroyDescriptorPool(device, pool, nullptr);
+        pool = VK_NULL_HANDLE;
+        const VkDescriptorPoolSize sizes[3]{{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, m.grassCount * 2},
+            {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, m.grassCount * 2}, {VK_DESCRIPTOR_TYPE_SAMPLER, m.grassCount * 2}};
+        VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        poolInfo.maxSets = m.grassCount;
+        poolInfo.poolSizeCount = 3;
+        poolInfo.pPoolSizes = sizes;
+        require(vkCreateDescriptorPool(device, &poolInfo, nullptr, &pool), "grass pool");
+        const std::vector<VkDescriptorSetLayout> layouts(m.grassCount, setLayout);
+        std::vector<VkDescriptorSet> sets(m.grassCount);
+        VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        allocate.descriptorPool = pool;
+        allocate.descriptorSetCount = m.grassCount;
+        allocate.pSetLayouts = layouts.data();
+        require(vkAllocateDescriptorSets(device, &allocate, sets.data()), "grass sets");
+
+        size_t vertexAt = 0, indexAt = 0, instanceAt = 0;
+        for (uint32_t i = 0; i < m.grassCount; ++i)
+        {
+            const vk_frame::GrassBatch& b = m.grass[i];
+            const vk_frame::Mesh& mesh = in.meshes[b.mesh];
+            std::memcpy(vertices.mapped + vertexAt, mesh.vertices, size_t{mesh.vertexCount} * kVertexStride);
+            std::memcpy(indices.mapped + indexAt, mesh.indices, size_t{mesh.indexCount} * 2);
+            std::memcpy(instances.mapped + instanceAt, b.instances, size_t{b.count} * kInstanceStride);
+            vertexAt += size_t{mesh.vertexCount} * kVertexStride;
+            indexAt += size_t{mesh.indexCount} * 2;
+            instanceAt += size_t{b.count} * kInstanceStride;
+            const uint32_t drawId = kGrassDrawId | i;
+            std::memcpy(drawIds.mapped + size_t{i} * kDrawIdStride, &drawId, 4);
+
+            const VkDescriptorBufferInfo buffers[2]{{constants.buffer, 0, sizeof(Constants)},
+                {drawIds.buffer, VkDeviceSize{i} * kDrawIdStride, 16}};
+            const VkDescriptorImageInfo images[4]{
+                {VK_NULL_HANDLE, in.frameImages->view(b.image), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                {VK_NULL_HANDLE, in.levelTextures->view(w.image), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                {in.frameImages->sampler(), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED},
+                {linearWrap, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}};
+            std::array<VkWriteDescriptorSet, 6> writes{};
+            const uint32_t slots[6]{0, 1, 16, 18, 48, 49};
+            for (uint32_t s = 0; s < 6; ++s)
+            {
+                VkWriteDescriptorSet& write = writes[s];
+                write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                write.dstSet = sets[i];
+                write.dstBinding = slots[s];
+                write.descriptorCount = 1;
+                write.descriptorType = s < 2 ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
+                    : s < 4                  ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE
+                                             : VK_DESCRIPTOR_TYPE_SAMPLER;
+                if (s < 2)
+                    write.pBufferInfo = &buffers[s];
+                else
+                    write.pImageInfo = &images[s - 2];
+            }
+            vkUpdateDescriptorSets(device, 6, writes.data(), 0, nullptr);
+        }
+        vertices.flush();
+        indices.flush();
+        instances.flush();
+        drawIds.flush();
+        return sets;
+    }
+
+    void record(VkCommandBuffer command, const GrassInputs& in, const GrassTargets& targets, VkAttachmentLoadOp load)
+    {
+        const Target* colors[3]{targets.id, targets.albedoGloss, targets.position};
+        for (int i = 0; i < 3; ++i)
+            if (!colors[i] || colors[i]->format() != kColors[i])
+                throw std::runtime_error("grass: colour target format");
+        if (!targets.depth || targets.depth->format() != kDepth)
+            throw std::runtime_error("grass: depth target format");
+        if (!in.meadow || !in.wind || !in.view || !in.projection || !in.viewProjection)
+            throw std::runtime_error("grass: missing inputs");
+        const vk_frame::Meadow& m = *in.meadow;
+        const VkExtent2D extent = targets.depth->extent();
+        if (m.grassCount && (!in.meshes || !in.levelTextures || !in.frameImages))
+            throw std::runtime_error("grass: missing mesh or textures");
+        const std::vector<VkDescriptorSet> sets = m.grassCount ? fill(in, extent) : std::vector<VkDescriptorSet>{};
+
+        std::array<VkRenderingAttachmentInfo, 3> attachments{};
+        for (int i = 0; i < 3; ++i)
+        {
+            attachments[i] = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            attachments[i].imageView = colors[i]->view();
+            attachments[i].imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            attachments[i].loadOp = load;
+            attachments[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        }
+        VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        depth.imageView = targets.depth->view();
+        depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        depth.loadOp = load;
+        depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        depth.clearValue.depthStencil = {1.f, 0};
+        VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = extent;
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 3;
+        rendering.pColorAttachments = attachments.data();
+        rendering.pDepthAttachment = &depth;
+        vkCmdBeginRendering(command, &rendering);
+        vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, in.cull == VK_CULL_MODE_BACK_BIT ? back : none);
+        setViewport(command, extent);
+        VkDeviceSize vertexAt = 0, indexAt = 0, instanceAt = 0;
+        for (uint32_t i = 0; i < m.grassCount; ++i)
+        {
+            const vk_frame::GrassBatch& b = m.grass[i];
+            const vk_frame::Mesh& mesh = in.meshes[b.mesh];
+            const VkBuffer buffers[2]{vertices.buffer, instances.buffer};
+            const VkDeviceSize offsets[2]{vertexAt, instanceAt};
+            vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &sets[i], 0, nullptr);
+            vkCmdBindVertexBuffers(command, 0, 2, buffers, offsets);
+            vkCmdBindIndexBuffer(command, indices.buffer, indexAt, VK_INDEX_TYPE_UINT16);
+            vkCmdDrawIndexed(command, mesh.indexCount, b.count, 0, 0, 0);
+            vertexAt += VkDeviceSize{mesh.vertexCount} * kVertexStride;
+            indexAt += VkDeviceSize{mesh.indexCount} * 2;
+            instanceAt += VkDeviceSize{b.count} * kInstanceStride;
+        }
+        vkCmdEndRendering(command);
+    }
+};
+
+GrassPass::GrassPass(VkPhysicalDevice physical, VkDevice device) : state_(std::make_unique<State>(physical, device))
+{
+    state_->create();
+}
+GrassPass::~GrassPass() = default;
+void GrassPass::record(
+    VkCommandBuffer command, const GrassInputs& inputs, const GrassTargets& targets, VkAttachmentLoadOp load)
+{
+    state_->record(command, inputs, targets, load);
+}
+}

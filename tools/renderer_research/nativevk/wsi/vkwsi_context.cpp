@@ -5,6 +5,8 @@
 // N7.1 Patch 3 opt-in maintenance4 confirmation for the deferred PN path by GLM 5.3 Flash (Z.ai), 14 December 2026.
 #include "vkwsi_context.h"
 
+#include "message_class.h"
+
 #include <vulkan/vk_enum_string_helper.h>
 
 #include <algorithm>
@@ -18,7 +20,7 @@ constexpr const char *kLayer = "VK_LAYER_KHRONOS_validation";
 VKAPI_ATTR VkBool32 VKAPI_CALL messageCallback(VkDebugUtilsMessageSeverityFlagBitsEXT sev,
                                                VkDebugUtilsMessageTypeFlagsEXT type,
                                                const VkDebugUtilsMessengerCallbackDataEXT *data, void *user) {
-  static_cast<Context *>(user)->onMessage(sev, type, data->pMessage ? data->pMessage : "");
+  static_cast<Context *>(user)->onMessage(sev, type, data->pMessageIdName, data->pMessage ? data->pMessage : "");
   return VK_FALSE;
 }
 
@@ -30,13 +32,14 @@ std::string versionString(uint32_t v) {
 }
 }  // namespace
 
-void Context::onMessage(VkDebugUtilsMessageSeverityFlagBitsEXT sev, VkDebugUtilsMessageTypeFlagsEXT type, const char *msg) {
-  const bool isError = (sev & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0;
-  const bool isValidationWarning = (sev & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) &&
-                                   (type & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT);
-  if (isError) ++validationErrors;
-  else if (isValidationWarning) ++validationWarnings;
-  if (opts_.log) opts_.log(std::string(isError ? "validation ERROR: " : "validation warning: ") + msg);
+void Context::onMessage(VkDebugUtilsMessageSeverityFlagBitsEXT sev, VkDebugUtilsMessageTypeFlagsEXT type, const char *id, const char *msg) {
+  const MessageClass c = classify(sev, type, id, msg, opts_.countPerformanceWarnings);
+  if (c == MessageClass::Error) ++validationErrors;
+  else if (c == MessageClass::Warning) ++validationWarnings;
+  else if (c == MessageClass::Expected) ++expectedWarnings;
+  else if (c == MessageClass::Loader) ++loaderWarnings;
+  else if (c == MessageClass::Other) ++otherWarnings;
+  if (opts_.log) opts_.log(std::string(c == MessageClass::Error ? "validation ERROR: " : "validation warning: ") + msg);
 }
 
 bool Context::fail(const std::string &e, bool unavailable) {
@@ -48,7 +51,7 @@ bool Context::fail(const std::string &e, bool unavailable) {
 
 void Context::injectValidationMessage() {
   onMessage(VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT, VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT,
-            "injected synthetic validation error (negative control)");
+            nullptr, "injected synthetic validation error (negative control)");
 }
 
 bool Context::create(const Options &o) {
