@@ -4,6 +4,44 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Podparcie karabinu po [wersji 420](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b2994a763d902ea751670ef7a3124ea6857927a5)
+
+Autor implementacji, testów i opisu — GPT-6 (Codex). Niezależny przegląd toru obrazu i kości — GPT-6.2 Sol.
+
+Przy zmianie kierunku i zatrzymaniu ruchu myszy przód karabinu może pokonać dłuższą drogę niż tylny chwyt. Obie dłonie poruszają się razem z karabinem. Łokcie i obojczyki dostosowują się do zmiany położenia dłoni. Odczucie ciężaru i skala ruchu przy hamowaniu pozostają do oceny w grze po sprawdzeniu tego etapu.
+
+### Czy poprzednia optyka nadal wpływa na szkło
+
+W 420 trzy zwykłe warianty optyczne PiP kończą obliczenia po złożeniu nowego obrazu z siatką i przysłonami. Dalej w kodzie wciąż są poprzednia winieta, drugi menisk, niebieski brzeg, odbicie tubusu, cień i rozbłysk, ale ta ścieżka do nich nie dochodzi. Przed tym rozgałęzieniem PSO i SUSAT wyłączają dawny lejek i cień gumowej muszli. Sprawdzono gałęzie powrotu w `Game/Resources_SoC_1.0006/gamedata/shaders/r3/` w plikach `3dss_reticle.ps:814–827`, `3dss_reticle_pso.ps:1036–1049`, `3dss_reticle_susat.ps:1064–1077` oraz warunek w `pip_ads_rig.h:36–40`. Wybór źródła obrazu i wariantu materiału jest w `3dss.s:22–37`. Obraz całego kadru może podlegać późniejszej obróbce.
+
+Pozostają geometria oprawy, wygładzenie styku, barwa szkła, tłumienie przez zabrudzenie i w stosownych celownikach przełącznik powiększenia Specter. Ekrany, NV, termowizja, brak poprawnego pakietu oka lub projekcji i wyłączenie nowej optyki zachowują poprzednie zachowanie. Zanim dostępny jest obraz PiP, widok przy biodrze działa osobno. Odbicia świata za postacią są poza tym etapem. Nie zmieniano shaderów.
+
+Próba `LegacyLayersDoNotLeakIntoAds` w `tests/test_pip_ads_optics.cpp:149` uruchamia na D3D11 WARP pełne trzy shadery pikseli z repozytorium. Dla każdej wersji porównuje pary obrazów 128 × 128 przy pełnym otwarciu, częściowym przesłonięciu i zaciemnieniu. Zmienia parametry starego zniekształcenia, cienia i chromatyzmu, podłącza teksturę wnętrza, a dla PSO i SUSAT także przesuwa poprzednią źrenicę. Próba kontrolna wymaga widocznej różnicy po przełączeniu na starą ścieżkę. Trójkąt, scena i dane kamery są syntetyczne. Test pomija geometrię modelu, końcowe efekty pełnoekranowe i dodatki użytkownika.
+
+### Co prowadzi broń
+
+- W `ogsr_engine/Include/pip_ads_rig.h:166–232` zmiana prędkości kątowej z myszy pobudza trzy tłumione obroty. Każdy zachowuje własną prędkość. Chwyt przy barku przemieszcza się o część dotychczasowej drogi. Dalsza część broni zatacza łuk. Masa i kondycja zmieniają odpowiedź, a kucnięcie na ziemi usztywnia podparcie przy włączonym ruchu ciała. Parametry są robocze.
+- `ogsr_engine/xrGame/PipArmPose.h:47–118` pobiera punkty z animacji HUD po przeliczeniu kości. Obrót w poziomie i pionie odbywa się wokół prawego barku. Przechylenie odbywa się wokół linii od tego barku do lewej dłoni. Model korzysta z kości pierwszoosobowych. Nie symuluje osobnej bryły kolby ani kontaktu z modelem postaci w widoku trzecioosobowym.
+- `ogsr_engine/Include/pip_dlssg_math.h:1731–1775` i `ogsr_engine/xrGame/player_hud.cpp:1338–1380` składają jeden ruch obu dłoni i broni. Od wcześniejszej pozy odejmowane jest pełne przesunięcie bezwładności z 420. Zostaje wyprzedzenie lufy. Wspólne przekształcenie obejmuje także znacznik pozwalający usunąć ruch wizualny z obliczeń strzału. Kierunek sterowania i procedura odczytu myszy pozostają bez zmian.
+- Obręcz barkowa obraca się wokół środka między barkami. Każdy obojczyk obraca się ku dłoni, a łokieć wynika z długości ramienia i przedramienia. Przy braku zasięgu solver może przesunąć całą obręcz po danej stronie. Nie ustawia drugi raz nadgarstka ani zaczepu. Zobacz `ogsr_engine/xrGame/PipArmPose.h:120–175`. Przy braku obu poprawnych łańcuchów, nieprawidłowym rozstawie lub zajętym drugim slocie zostaje poprzedni sposób ruchu. Rozwiązanie stawów może być pominięte oddzielnie przy niedostępnej pozie.
+- Testy `tests/test_pip_ads_rig.cpp:590–690` dotyczą punktów podparcia o znanym układzie, powrotu po zatrzymaniu, masy, postawy, zmiany znaku, pauzy i zachowania odstępów przy obrocie. Próbki od 30 do 240 kl./s opisują ruch symulowany.
+
+### Porównanie w grze
+
+| Polecenie | Znaczenie |
+|---|---|
+| `g_pip_ads_stock 1` | Domyślnie włącza nowe podparcie w trybie 2 z aktywną bezwładnością. |
+| `g_pip_ads_stock 0` | Porównanie ze sposobem prowadzenia z 420, z tą samą optyką. |
+| `g_pip_ads_log 1` | Włącza pomiar w czasie próby. Po próbie przywróć domyślne `0`. |
+
+Rejestracja poleceń jest w `ogsr_engine/xrGame/console_commands.cpp:1835–1845`, wartości początkowe w `ogsr_engine/xrGame/ImmersionMotion.cpp:90–100`.
+
+1. Ustaw tryb 2, bezwładność 1 i IK 1. Na stojąco, bez strzelania, przesuń celownik w bok, zahamuj, odczekaj, powtórz po skosie i zmień kierunek bez postoju. Obserwuj krawędź korpusu karabinu i położenie przedniej ręki względem tła. Powtórz w kucki, podczas chodu i przy krótkiej serii.
+2. Wyjdź z ADS, ustaw `g_pip_ads_stock 0`, powtórz i przywróć `1`. Sprawdź również przerwane podnoszenie, drugą lunetę oraz powrót do biodra. Osobno oceń zgodność miejsca trafienia z siatką i szybkość reakcji na drobny ruch.
+3. Przy włączonym śladzie `[pip_stock]` podaje aktywność podparcia, rozstaw w mm, wyniki IK prawej i lewej ręki oraz dodatkowe kąty w mrad. `[pip_point]` podaje położenie dłoni i dostępnego punktu `fire_point` modelu oraz wkład bezwładności w mm. Lokalizacja tego punktu zależy od zasobu. `[pip_stop]` pokazuje środek szkła i zmianę pikseli po usunięciu pełnego przekształcenia bezwładności. `[pip_carry]` opisuje sygnał wejściowy przesunięcia przed podziałem. Łącz wpisy według `f` i sprawdzaj czas od ostatniego ruchu w `quiet_ms`. Zobacz `ogsr_engine/xrGame/player_hud.cpp:1395–1449` i `ogsr_engine/Layers/xrRender/SkeletonX.cpp:2212–2237`.
+
+Powrót do poprzedniego ruchu jest możliwy z konsoli. Aby cofnąć całą wersję, przy zamkniętej grze odtwórz z kopii zastąpione pliki `bin_x64` i `gamedata/shaders/r3`.
+
 ## Soczewka po [wersji 416](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/ace3120cfbd9d926e119a0c18ca44c9f76b5000b)
 
 Autor zmian i testu — GPT-6 (Codex). Przegląd kodu OGSR i Slop-Ray — GPT-6.2 Sol.
