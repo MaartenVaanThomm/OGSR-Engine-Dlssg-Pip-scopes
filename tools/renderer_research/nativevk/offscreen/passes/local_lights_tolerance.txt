@@ -1,0 +1,30 @@
+# Local-light pass tolerances. Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+# Written before the first scored run. Only the lead may change them afterwards.
+#
+# Shadow layers, compared in D24 codes:
+#   |measured - expected| <= base_codes + gradient_px * slope
+# float32 position and depth interpolation plus rounding to D24
+base_codes 4
+# pixels: vertex snapping (1/256 px grid) with a factor of four margin
+gradient_px 0.015625
+# pixel centres closer than this to a triangle edge are not scored (fill rule, snapping)
+edge_px 0.01
+# alpha values closer than this to alphaRef are not scored (8 bit filter weights)
+alpha_band 0.02
+# receiver pixels whose compare reference is this close to a shadow texel are not scored
+compare_codes 64
+#
+# Accumulation (RGBA16F), per channel:
+#   |measured - expected| <= light_absolute + light_relative * expected + light_filter * unshadowed
+# half-float rounding near zero (spacing 2^-10 at 1.0) and denormal flush
+light_absolute 0.001
+# half-float rounding (2^-11) plus GPU pow, rsqrt and normalize over about ten operations
+light_relative 0.01
+# only where the comparison or cookie filter is partial: its weights have 1/256
+# precision, and x^2.2 has slope at most 2.2
+light_filter 0.01
+#
+# unscored share of pixels that still counts as a valid comparison
+max_unscored_fraction 0.08
+# a planted fault is detected only with at least this many wrong pixels
+min_control_pixels 100
