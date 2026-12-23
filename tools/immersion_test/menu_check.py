@@ -75,6 +75,9 @@ REQUIRED_MARKERS = {
     'menu_scope_swap': ['before', 'after_give', 'equipped', 'menu_open', 'pso_attached', 'kobra_selected',
                         'swapped', 'after_2s', 'after_close'],
     'menu_console': ['pre_console', 'console_open', 'key_held', 'key_released', 'console_closed'],
+    'menu_swap_close_100ms': ['before', 'menu_open', 'kobra_selected', 'menu_closed_100', 'after_wait'],
+    'menu_swap_back_to_pso': ['before', 'kobra_selected_1', 'after_first_swap', 'back_selected', 'after_back', 'closed_end'],
+    'menu_swap_switch_weapon': ['before', 'kobra_selected', 'swap_started', 'weapon_switched', 'after_4s'],
 }
 
 
@@ -105,6 +108,43 @@ def tms(r):
 
 def marker_tokens(r):
     return [m for m in (r.get('marker') or '').split('+') if m]
+
+
+def parse_inv_sections(text):
+    out = {}
+    if not text:
+        return out
+    for part in text.split(';'):
+        if ':' not in part:
+            continue
+        k, v = part.rsplit(':', 1)
+        try:
+            n = int(v)
+        except ValueError:
+            continue
+        if n:
+            out[k] = out.get(k, 0) + n
+    return out
+
+
+def clean_inv_dict(d):
+    return {k: v for k, v in d.items() if v != 0}
+
+
+def expected_scope_exchange_inv(inv0, removed_bag_sect, added_bag_sect, old_wpn_sect, new_wpn_sect):
+    """After swap: removed_bag_sect left bag to weapon, added_bag_sect returned from weapon to bag."""
+    exp = dict(inv0)
+    exp[removed_bag_sect] = exp.get(removed_bag_sect, 0) - 1
+    exp[added_bag_sect] = exp.get(added_bag_sect, 0) + 1
+    if old_wpn_sect and new_wpn_sect and old_wpn_sect != new_wpn_sect:
+        exp[old_wpn_sect] = exp.get(old_wpn_sect, 0) - 1
+        exp[new_wpn_sect] = exp.get(new_wpn_sect, 0) + 1
+    return clean_inv_dict(exp)
+
+
+def inv_dict_diff(exp, got):
+    keys = sorted(set(exp) | set(got))
+    return {k: [exp.get(k, 0), got.get(k, 0)] for k in keys if exp.get(k, 0) != got.get(k, 0)}
 
 
 def row_at(rows, marker):
@@ -429,25 +469,109 @@ def check_rows(scenario, rows, meta):
         scope_kept = bool(settled) and all((iv(r, 'addon_flags') & 1) == 1 for r in settled)
         add('scenario_preconditions_ak74_menu_pso', c_eq and c_open and c_pso,
             f'equipped_section={eq_sec!r} (ui_menu at menu_open={int(ui_mo)}) pso_attached scope={pso_scope!r} bit1={pso_flags & 1}')
+        inv_txt_sel, inv_txt_2s, inv_txt_ac = (r_sel.get('inv_sections', ''), r_2s.get('inv_sections', ''), r_ac.get('inv_sections', ''))
+        inv_exp = expected_scope_exchange_inv(parse_inv_sections(inv_txt_sel), 'wpn_addon_scope_kobra', 'wpn_addon_scope_pso',
+                                              r_sel.get('active_section', ''), r_ac.get('active_section', '')) if (inv_txt_sel and inv_txt_ac) else None
+        inv2_diff = inv_dict_diff(inv_exp, parse_inv_sections(inv_txt_2s)) if inv_exp is not None and inv_txt_2s else {'missing_inv_sections_2s': [1, 0]}
+        invac_diff = inv_dict_diff(inv_exp, parse_inv_sections(inv_txt_ac)) if inv_exp is not None and inv_txt_ac else {'missing_inv_sections_after_close': [1, 0]}
+        inv_ok = inv_exp is not None and not inv2_diff and not invac_diff
+        add('inv_sections_exact_exchange', inv_ok,
+            f'after (after_2s and after_close) == kobra_selected with kobra->weapon, PSO->bag and weapon variant exchanged, nothing else changed; inv0={parse_inv_sections(inv_txt_sel)} diff_2s={inv2_diff} diff_after_close={invac_diff}')
         if not (c_eq and c_open and c_pso):
             verdict = 'inconclusive'
-        elif (not swapped_to_kobra) or (not scope_kept) or inv_net != 0:
+        elif (not swapped_to_kobra) or (not scope_kept) or inv_net != 0 or not inv_ok:
             verdict = 'reproduced'
         else:
             verdict = 'not reproduced'
         sec_seq = [r_eq.get('active_section'), r_pso.get('active_section'), r_sel.get('active_section'),
                    r_sw.get('active_section'), r_2s.get('active_section')]
         finding = {'verdict': verdict,
-                   'rule': f'reproduced (given ak74 equipped + menu open + PSO attached preconditions) if on settled window [after_2s, after_close] (n={len(settled)}) all rows do not have scope_section wpn_addon_scope_kobra, or scope bit (addon_flags&1) drops on any settled row, or net inv_count change (after_close - kobra_selected) != 0; not reproduced if all clean; inconclusive if preconditions fail. GA scope_respawn changes active_section to variant sections by config; those changes are reported rather than treated as anomalies by themselves.',
-                   'detail': f'scope_section at after_2s={end_scope!r} all_kobra_in_settled={swapped_to_kobra} settled_rows={len(settled)}; inv kobra_selected={inv_before} after_2s={inv_after2} after_close={inv_after_close} (net {inv_net:+d}); addon_flags after_2s/after_close={fl_2s}/{fl_ac} scope_kept={scope_kept}; active_section eq/pso/sel/swap/2s={sec_seq}'}
+                   'rule': f'reproduced (given ak74 equipped + menu open + PSO attached preconditions) if on settled window [after_2s, after_close] (n={len(settled)}) all rows do not have scope_section wpn_addon_scope_kobra, or scope bit (addon_flags&1) drops on any settled row, or net inv_count change (after_close - kobra_selected) != 0, or full inv_sections after_2s/after_close != kobra_selected with PSO and Kobra and variant exchanged (and nothing else changed); not reproduced if all clean; inconclusive if preconditions fail. GA scope_respawn changes active_section to variant sections by config; those changes are reported rather than treated as anomalies by themselves.',
+                   'detail': f'scope_section at after_2s={end_scope!r} all_kobra_in_settled={swapped_to_kobra} settled_rows={len(settled)}; inv kobra_selected={inv_before} after_2s={inv_after2} after_close={inv_after_close} (net {inv_net:+d}); addon_flags after_2s/after_close={fl_2s}/{fl_ac} scope_kept={scope_kept}; inv_sections_exact={inv_ok}; active_section eq/pso/sel/swap/2s={sec_seq}'}
         metrics.update(inv_kobra_selected=inv_before, inv_after_2s=inv_after2, inv_after_close=inv_after_close, inv_net_change=inv_net,
                        scope_swapped_to_kobra=swapped_to_kobra, scope_kept=scope_kept,
                        active_section_seq=sec_seq, addon_flags_after_2s_close=[fl_2s, fl_ac],
                        scope_section_pso_after_2s=[pso_scope, end_scope],
+                       inv_sections_exact=inv_ok, inv_sections_expected=inv_exp, inv_sections_diff_after_2s=inv2_diff, inv_sections_diff_after_close=invac_diff,
                        inventory_listing=INVENTORY_LISTING_NOTE)
         if 'inv_sections' in rows[0]:
             inv_lists = {m: row_at(rows, m).get('inv_sections', '') for m in ('before', 'after_give', 'pso_attached', 'kobra_selected', 'swapped', 'after_2s')}
             metrics['inv_sections_at_markers'] = inv_lists
+
+    elif scenario == 'menu_swap_close_100ms':
+        r_mo, r_sel, r_mc, r_aw = (row_at(rows, m) for m in ('menu_open', 'kobra_selected', 'menu_closed_100', 'after_wait'))
+        tmc, taw = tms(r_mc), tms(r_aw)
+        ui_closed_max = max(num(r, 'ui_menu') for r in rows if tmc <= tms(r) <= tms(rows[-1]))
+        c_open = num(r_mo, 'ui_menu') == 1 and num(r_sel, 'ui_menu') == 1
+        c_closed = num(r_mc, 'ui_menu') == 0 and ui_closed_max == 0
+        add('menu_open_then_closed_and_stayed_closed', c_open and c_closed,
+            f'ui menu_open={int(num(r_mo, "ui_menu"))} kobra_selected={int(num(r_sel, "ui_menu"))} menu_closed_100={int(num(r_mc, "ui_menu"))} max_after={fnum(ui_closed_max)}')
+        sel_pso = r_sel.get('scope_section') == 'wpn_addon_scope_pso' and (iv(r_sel, 'addon_flags') & 1) == 1
+        add('pso_attached_before_swap', sel_pso, f'kobra_selected scope_section={r_sel.get("scope_section")!r} flags={iv(r_sel, "addon_flags")} inv={iv(r_sel, "inv_count")}')
+        settled = in_win(rows, taw - 1000, taw)
+        c_att = bool(settled) and all(r.get('scope_section') == 'wpn_addon_scope_kobra' and (iv(r, 'addon_flags') & 1) == 1 and num(r, 'ui_menu') == 0 for r in settled)
+        add('kobra_attached_after_close', c_att,
+            f'settled rows={len(settled)} scope_section set={sorted(set(r.get("scope_section") for r in settled))} flags set={sorted(set(r.get("addon_flags") for r in settled))}')
+        inv0 = parse_inv_sections(r_sel.get('inv_sections', ''))
+        invf = parse_inv_sections(r_aw.get('inv_sections', ''))
+        exp = expected_scope_exchange_inv(inv0, 'wpn_addon_scope_kobra', 'wpn_addon_scope_pso', r_sel.get('active_section', ''), r_aw.get('active_section', ''))
+        inv_diff = inv_dict_diff(exp, invf) if (r_sel.get('inv_sections') and r_aw.get('inv_sections')) else {'missing_inv_sections': [1, 0]}
+        add('inv_sections_exact_exchange', not inv_diff and iv(r_aw, 'inv_count') == iv(r_sel, 'inv_count'),
+            f'inv kobra_selected={iv(r_sel, "inv_count")} after_wait={iv(r_aw, "inv_count")} inv0={inv0} inv_after={invf} diff={inv_diff}')
+
+    elif scenario == 'menu_swap_back_to_pso':
+        r_b, r_af, r_bs, r_ab, r_ce = (row_at(rows, m) for m in ('before', 'after_first_swap', 'back_selected', 'after_back', 'closed_end'))
+        ui_bs, ui_ab, ui_ce = num(r_bs, 'ui_menu'), num(r_ab, 'ui_menu'), num(r_ce, 'ui_menu')
+        add('ui_menu_reopen_and_close_flow', ui_bs == 1 and ui_ab == 1 and ui_ce == 0,
+            f'ui back_selected={int(ui_bs)} after_back={int(ui_ab)} closed_end={int(ui_ce)}')
+        c1 = r_af.get('scope_section') == 'wpn_addon_scope_kobra' and (iv(r_af, 'addon_flags') & 1) == 1
+        add('first_swap_attached_kobra', c1, f'after_first_swap scope_section={r_af.get("scope_section")!r} flags={iv(r_af, "addon_flags")} inv={iv(r_af, "inv_count")}')
+        settled = in_win(rows, tms(r_ab), tms(r_ce))
+        c2 = bool(settled) and all(r.get('scope_section') == 'wpn_addon_scope_pso' and (iv(r, 'addon_flags') & 1) == 1 for r in settled)
+        add('back_swap_attached_pso_settled', c2,
+            f'settled rows={len(settled)} scope set={sorted(set(r.get("scope_section") for r in settled))} flags set={sorted(set(r.get("addon_flags") for r in settled))}')
+        inv1 = parse_inv_sections(r_af.get('inv_sections', ''))
+        invf = parse_inv_sections(r_ce.get('inv_sections', ''))
+        exp = expected_scope_exchange_inv(inv1, 'wpn_addon_scope_pso', 'wpn_addon_scope_kobra', r_af.get('active_section', ''), r_ce.get('active_section', ''))
+        inv_diff = inv_dict_diff(exp, invf) if (r_af.get('inv_sections') and r_ce.get('inv_sections')) else {'missing_inv_sections': [1, 0]}
+        add('inv_sections_reverse_exchange_exact', not inv_diff and iv(r_ce, 'inv_count') == iv(r_af, 'inv_count') == iv(r_b, 'inv_count'),
+            f'inv before={iv(r_b, "inv_count")} after_first={iv(r_af, "inv_count")} closed_end={iv(r_ce, "inv_count")} diff={inv_diff}')
+
+    elif scenario == 'menu_swap_switch_weapon':
+        r_b, r_sel, r_ss, r_ws, r_a4 = (row_at(rows, m) for m in ('before', 'kobra_selected', 'swap_started', 'weapon_switched', 'after_4s'))
+        t_ws, t_a4 = tms(r_ws), tms(r_a4)
+        inv_sel_txt = r_sel.get('inv_sections', '')
+        inv0 = parse_inv_sections(inv_sel_txt)
+        invf = parse_inv_sections(r_a4.get('inv_sections', ''))
+        inv0_abakan = inv0.get('wpn_abakan_pso', 0)
+        sel_pso = r_sel.get('scope_section') == 'wpn_addon_scope_pso' and (iv(r_sel, 'addon_flags') & 1) == 1
+        switch_win = in_win(rows, t_ws - 50, t_ws + 600)
+        switched_seen = any(r.get('active_section') == 'wpn_abakan_pso' for r in switch_win)
+        settled = in_win(rows, t_a4 - 1500, t_a4)
+        add('preconditions_pso_kobra_ready_and_abakan_given', sel_pso and inv0_abakan == 1 and switched_seen,
+            f'kobra_selected active={r_sel.get("active_section")!r} scope={r_sel.get("scope_section")!r} flags={iv(r_sel, "addon_flags")} wpn_abakan_pso_in_inv={inv0_abakan} switched_to_abakan_in_window={switched_seen}')
+        c_kept = bool(settled) and all(
+            r.get('active_section') == 'wpn_abakan_pso' and r.get('scope_section') == 'wpn_addon_scope_pso' and (iv(r, 'addon_flags') & 1) == 1
+            for r in settled)
+        add('second_weapon_kept_its_pso', c_kept,
+            f'settled window [after_4s-1500, after_4s] rows={len(settled)} active set={sorted(set(r.get("active_section") for r in settled))} scope set={sorted(set(r.get("scope_section") for r in settled))} flags set={sorted(set(r.get("addon_flags") for r in settled))}')
+        # Expected exact inventory at after_4s when swap cancelled at weapon switch after detach:
+        # PSO detached into bag (+1 in m_all), AK74 variant respawned wpn_ak74_pso -> wpn_ak74, Kobra never consumed, Abakan untouched.
+        exp = dict(inv0)
+        exp['wpn_addon_scope_pso'] = exp.get('wpn_addon_scope_pso', 0) + 1
+        old_wpn = r_sel.get('active_section', '')
+        repl_wpn = 'wpn_ak74'
+        exp[old_wpn] = exp.get(old_wpn, 0) - 1
+        exp[repl_wpn] = exp.get(repl_wpn, 0) + 1
+        exp = clean_inv_dict(exp)
+        inv_diff = inv_dict_diff(exp, invf) if (inv_sel_txt and r_a4.get('inv_sections')) else {'missing_inv_sections': [1, 0]}
+        inv_count_ok = iv(r_a4, 'inv_count') == iv(r_sel, 'inv_count') + 1
+        add('inv_sections_nothing_lost_or_duplicated', not inv_diff and inv_count_ok,
+            f'inv_count kobra_selected={iv(r_sel, "inv_count")} after_4s={iv(r_a4, "inv_count")} inv_after={invf} expected_cancel_after={exp} diff={inv_diff}')
+        metrics.update(switch_active_at_after_4s=r_a4.get('active_section'), switch_scope_at_after_4s=r_a4.get('scope_section'),
+                       switch_flags_at_after_4s=iv(r_a4, 'addon_flags'), inv_count_at_kobra_selected=iv(r_sel, 'inv_count'),
+                       inv_count_at_after_4s=iv(r_a4, 'inv_count'), inv_sections_at_after_4s=r_a4.get('inv_sections', ''),
+                       inv_sections_diff=inv_diff)
 
     elif scenario == 'menu_console':
         ro, rh, rc = row_at(rows, 'console_open'), row_at(rows, 'key_held'), row_at(rows, 'console_closed')

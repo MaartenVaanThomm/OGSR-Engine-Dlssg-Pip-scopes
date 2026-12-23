@@ -224,7 +224,9 @@ class MenuCheckSelfTest(unittest.TestCase):
     def test_b2_async_settled_window_rule(self):
         rows = []
         for m, t, sec, sc, flags, inv, ui in [
+            ('before', 50.0, 'wpn_ak74', '', '0', '9', '0'),
             ('equipped', 100.0, 'wpn_ak74', '', '0', '9', '0'),
+            ('after_give', 150.0, 'wpn_ak74', '', '0', '9', '0'),
             ('menu_open', 200.0, 'wpn_ak74', '', '0', '9', '1'),
             ('pso_attached', 400.0, 'wpn_ak74_pso', 'wpn_addon_scope_pso', '1', '8', '1'),
             ('kobra_selected', 500.0, 'wpn_ak74_pso', 'wpn_addon_scope_pso', '1', '8', '1'),
@@ -234,7 +236,9 @@ class MenuCheckSelfTest(unittest.TestCase):
             ('after_close', 3500.0, 'wpn_ak74_cobra', 'wpn_addon_scope_kobra', '1', '8', '0'),
         ]:
             r = {c: '0' for c in menu_check.REQUIRED_COLS}
-            r.update({'t_ms': str(t), 'dt': '0.016', 'marker': m or '', 'active_section': sec, 'scope_section': sc, 'addon_flags': flags, 'inv_count': inv, 'ui_menu': ui})
+            inv_sec = 'bolt:1;wpn_addon_scope_kobra:1;wpn_ak74_pso:1' if t <= 510.0 else 'bolt:1;wpn_addon_scope_pso:1;wpn_ak74_cobra:1'
+            r.update({'t_ms': str(t), 'dt': '0.016', 'marker': m or '', 'active_section': sec, 'scope_section': sc,
+                      'addon_flags': flags, 'inv_count': inv, 'ui_menu': ui, 'inv_sections': inv_sec})
             rows.append(r)
         meta = {'exit_reason': 'done', '_log_text': 'immersion_replay: done frames=10 csv=x\n'}
         ok = menu_check.check_rows('menu_scope_swap', rows, meta)
@@ -247,6 +251,70 @@ class MenuCheckSelfTest(unittest.TestCase):
                 r['addon_flags'] = '0'
         bad = menu_check.check_rows('menu_scope_swap', bad_rows, meta)
         self.assertEqual(bad['finding']['verdict'], 'reproduced')
+        self.assertFalse(bad['pass'])
+
+        bad_inv_rows = [dict(r) for r in rows]
+        for r in bad_inv_rows:
+            if float(r['t_ms']) >= 2600.0:
+                r['inv_sections'] = 'bolt:2;wpn_addon_scope_pso:1;wpn_ak74_cobra:1'
+        bad_inv = menu_check.check_rows('menu_scope_swap', bad_inv_rows, meta)
+        self.assertEqual(bad_inv['finding']['verdict'], 'reproduced')
+        self.assertFalse(bad_inv['pass'])
+
+    def test_menu_swap_close_100ms_rule(self):
+        spec = [
+            ('before', 100.0, 'wpn_ak74_pso', 'wpn_addon_scope_pso', '1', '7', '0', 'bolt:1;wpn_ak74_pso:1'),
+            ('menu_open', 800.0, 'wpn_ak74_pso', 'wpn_addon_scope_pso', '1', '8', '1', 'bolt:1;wpn_addon_scope_kobra:1;wpn_ak74_pso:1'),
+            ('kobra_selected', 1700.0, 'wpn_ak74_pso', 'wpn_addon_scope_pso', '1', '8', '1', 'bolt:1;wpn_addon_scope_kobra:1;wpn_ak74_pso:1'),
+            ('menu_closed_100', 1900.0, 'wpn_ak74', '', '0', '9', '0', 'bolt:1;wpn_addon_scope_kobra:1;wpn_addon_scope_pso:1;wpn_ak74:1'),
+            (None, 3500.0, 'wpn_ak74_cobra', 'wpn_addon_scope_kobra', '1', '8', '0', 'bolt:1;wpn_addon_scope_pso:1;wpn_ak74_cobra:1'),
+            ('after_wait', 5400.0, 'wpn_ak74_cobra', 'wpn_addon_scope_kobra', '1', '8', '0', 'bolt:1;wpn_addon_scope_pso:1;wpn_ak74_cobra:1'),
+        ]
+        rows = []
+        for m, t, sec, sc, flags, inv, ui, isec in spec:
+            r = {c: '0' for c in menu_check.REQUIRED_COLS}
+            r.update({'t_ms': str(t), 'dt': '0.016', 'marker': m or '', 'active_section': sec, 'scope_section': sc,
+                      'addon_flags': flags, 'inv_count': inv, 'ui_menu': ui, 'inv_sections': isec})
+            rows.append(r)
+        meta = {'exit_reason': 'done', '_log_text': 'immersion_replay: done frames=6 csv=x\n'}
+        ok = menu_check.check_rows('menu_swap_close_100ms', rows, meta)
+        self.assertTrue(ok['pass'], ok['checks'])
+        bad_rows = [dict(r) for r in rows]
+        for r in bad_rows:
+            if float(r['t_ms']) >= 1900.0 and float(r['t_ms']) < 3000.0:
+                r['ui_menu'] = '1'
+        bad = menu_check.check_rows('menu_swap_close_100ms', bad_rows, meta)
+        self.assertFalse(bad['pass'])
+
+    def test_menu_swap_switch_weapon_rule(self):
+        inv0 = 'bolt:1;wpn_abakan_pso:1;wpn_addon_scope_kobra:1;wpn_ak74_pso:1'
+        inv_after = 'bolt:1;wpn_abakan_pso:1;wpn_addon_scope_kobra:1;wpn_addon_scope_pso:1;wpn_ak74:1'
+        rows = []
+
+        def push(t, m, sec, sc, fl, inv, isec):
+            r = {c: '0' for c in menu_check.REQUIRED_COLS}
+            r.update({'t_ms': str(t), 'dt': '0.016', 'marker': m or '', 'active_section': sec, 'scope_section': sc,
+                      'addon_flags': fl, 'inv_count': inv, 'ui_menu': '0', 'inv_sections': isec})
+            rows.append(r)
+
+        push(100.0, 'before', 'wpn_ak74_pso', 'wpn_addon_scope_pso', '1', '9', 'bolt:1;wpn_abakan_pso:1;wpn_addon_scope_kobra:1;wpn_ak74_pso:1')
+        push(200.0, 'kobra_selected', 'wpn_ak74_pso', 'wpn_addon_scope_pso', '1', '9', inv0)
+        push(220.0, 'swap_started', 'wpn_ak74', '', '0', '10', inv_after)
+        for t in range(280, 4501, 40):
+            push(float(t), 'weapon_switched' if t == 280 else '', 'wpn_abakan_pso', 'wpn_addon_scope_pso', '1', '10', inv_after)
+        push(4360.0, 'after_4s', 'wpn_abakan_pso', 'wpn_addon_scope_pso', '1', '10', inv_after)
+        meta = {'exit_reason': 'done', '_log_text': 'immersion_replay: done frames=200 csv=x\n'}
+        ok = menu_check.check_rows('menu_swap_switch_weapon', rows, meta)
+        self.assertTrue(ok['pass'], ok['checks'])
+
+        bad_rows = [dict(r) for r in rows]
+        for r in bad_rows:
+            if float(r['t_ms']) >= 3800.0:
+                r['active_section'] = 'wpn_abakan'
+                r['scope_section'] = ''
+                r['addon_flags'] = '0'
+                r['inv_sections'] = 'bolt:1;wpn_abakan_pso:1;wpn_addon_scope_kobra:1;wpn_addon_scope_pso:2;wpn_ak74:1'
+        bad = menu_check.check_rows('menu_swap_switch_weapon', bad_rows, meta)
         self.assertFalse(bad['pass'])
 
 if __name__ == '__main__':

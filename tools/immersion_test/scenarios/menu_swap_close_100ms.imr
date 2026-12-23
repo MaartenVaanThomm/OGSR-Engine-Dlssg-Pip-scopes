@@ -1,0 +1,41 @@
+# menu_swap_close_100ms on GA (OGSR-pr9-ga, save pr9ga, menu key kB hold mode).
+# Close menu ~100 ms after pressing k3 to start PSO -> Kobra swap; swap must finish after close.
+fixed_dt 0.01
+settle 3500
+cmd r_fps_lock fpslock60
+marker before
+wait 200
+give wpn_addon_scope_kobra
+wait 600
+key kB down
+wait 700
+marker menu_open
+wait 100
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 80
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 80
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 80
+key kRIGHT down
+wait 30
+key kRIGHT up
+wait 80
+marker kobra_selected
+wait 100
+key k3 down
+wait 100
+key kB up
+wait 20
+key k3 up
+marker menu_closed_100
+wait 3500
+marker after_wait
+wait 200
+quit
