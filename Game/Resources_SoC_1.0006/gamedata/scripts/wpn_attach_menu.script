@@ -55,7 +55,7 @@ local TEXT = {
 		empty_hide = "Puste sloty: Ukryj",
 		int_show = "Zintegrowane: Poka¿",
 		int_hide = "Zintegrowane: Ukryj",
-		key_warn_fmt = "UWAGA: konflikt z akcj¹ %s",
+		key_warn = "UWAGA: klawisz jest ju¿ u¿ywany",
 	},
 	en = {
 		slot_silencer = "SILENCER",
@@ -81,7 +81,7 @@ local TEXT = {
 		empty_hide = "Empty slots: Hide",
 		int_show = "Integrated: Show",
 		int_hide = "Integrated: Hide",
-		key_warn_fmt = "WARN: also bound to %s",
+		key_warn = "WARN: key already in use",
 	},
 }
 
@@ -166,10 +166,8 @@ local function compute_panel_width(kx)
 			local w = text_width(font, s)
 			if w > need_hint then need_hint = w end
 		end
-		for _, act in ipairs({ "kWPN_FIREMODE_NEXT", "kQUICK_SLOT_1", "kWPN_FIREMODE_PREV" }) do
-			local ws = text_width(font, string.format(t.key_warn_fmt, act))
-			if ws > need_hint then need_hint = ws end
-		end
+		local ws = text_width(font, t.key_warn)
+		if ws > need_hint then need_hint = ws end
 	end
 	local min_w = math.floor(236 * kx + 0.5)
 	local w = math.max(min_w, math.ceil(need_btn) + 20, math.ceil(need_hint) + 16)
@@ -253,20 +251,12 @@ local function safe_call(obj, method, ...)
 	return pcall(fn, obj, ...)
 end
 
-local function key_bound_action_name(dik)
-	if not dik or type(dik_to_bind) ~= "function" then return nil end
+local function key_bound_to_game_action(dik)
+	if not dik or type(dik_to_bind) ~= "function" then return false end
 	local ok, b = pcall(dik_to_bind, dik)
-	if not ok or type(b) ~= "number" then return nil end
-	if b == -2 or b == 4294967294 or b < 0 then return nil end
-	local label = nil
-	if key_bindings ~= nil then
-		pcall(function()
-			for k, v in pairs(key_bindings) do
-				if v == b and type(k) == "string" then label = k break end
-			end
-		end)
-	end
-	return label or tostring(b)
+	if not ok or type(b) ~= "number" then return false end
+	if b == -2 or b == 4294967294 or b < 0 then return false end
+	return true
 end
 local function get_ui_event(name)
 	local ok, val = pcall(function() return ui_events[name] end)
@@ -1392,10 +1382,9 @@ function CUIWpnAttachMenu:UpdateSettingsPanel()
 	else
 		self.btn_rebind:SetText(tr("key_prefix") .. ktxt)
 		self.btn_hovers["rebind"].active = false
-		local bound_name = key_bound_action_name(cfg.key_dik)
-		if bound_name then
-			self.cfg_hint:SetText(string.format(tr("key_warn_fmt"), bound_name))
-			self.cfg_hint:SetTextColor(255, 175, 95, 255)
+		if key_bound_to_game_action(cfg.key_dik) then
+			self.cfg_hint:SetText(tr("key_warn"))
+			self.cfg_hint:SetTextColor(255, 255, 175, 95)
 		else
 			self.cfg_hint:SetText(tr("hint_close"))
 			self.cfg_hint:SetTextColor(215, 185, 198, 212)
