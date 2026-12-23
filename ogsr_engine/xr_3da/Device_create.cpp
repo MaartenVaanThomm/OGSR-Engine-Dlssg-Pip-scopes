@@ -30,7 +30,9 @@ bool ConfigureVkWindow(HWND window)
         return false;
     }
 
-    constexpr DWORD style = WS_OVERLAPPEDWINDOW;
+    // A captioned window cannot be as tall as the monitor, so Windows cuts the client to less than
+    // the desktop mode. -vk_collect compares its view with R4 runs at that mode: borderless, not exclusive.
+    const DWORD style = vk_startup::options.collect ? WS_POPUP : WS_OVERLAPPEDWINDOW;
     RECT bounds{0, 0, static_cast<LONG>(psCurrentVidMode[0]), static_cast<LONG>(psCurrentVidMode[1])};
     const auto extendedStyle = static_cast<DWORD>(GetWindowLongPtrW(window, GWL_EXSTYLE));
     SetLastError(ERROR_SUCCESS);
