@@ -70,7 +70,7 @@ Images draw(const offscreen::Device& device, const gamevk::Textures& textures, f
     if (fault == fx::Fault::Linearised)
         shaders.pixel = {n7_spv::particle_PSMain, "PSMain"};
     gamevk::Particles particles(device.physical, device.device, shaders, kScene, kMask, kDepthFormat,
-        {static_cast<VkCullModeFlags>(fault == fx::Fault::CullBack ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE)});
+        static_cast<VkCullModeFlags>(fault == fx::Fault::CullBack ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE));
     particles.prepare(scene.blended, textures, static_cast<uint32_t>(scene.images.size()), position.sampledView(),
         fx::kViewProjection);
 

@@ -42,18 +42,12 @@ public:
     {
         Shader vertex, pixel, distort;
     };
-    // For all pipelines. The defaults are R4's state for an effect without
-    // dfCulling; other values only serve the test until vk_frame carries them.
-    // VK_FRONT_FACE_CLOCKWISE is D3D's clockwise because setViewport's negative
-    // height keeps D3D's picture, and Vulkan takes winding in framebuffer space.
-    struct Raster
-    {
-        VkCullModeFlags cull = VK_CULL_MODE_NONE;
-        VkFrontFace front = VK_FRONT_FACE_CLOCKWISE;
-    };
-
+    // cull: the default is R4's state for an effect without dfCulling; other
+    // values only serve the test until vk_frame carries them. gpu_pass.h fixes
+    // the front face to VK_FRONT_FACE_CLOCKWISE, which is D3D's clockwise
+    // because setViewport's negative height keeps D3D's picture.
     Particles(VkPhysicalDevice physical, VkDevice device, const Shaders& shaders, VkFormat scene, VkFormat mask,
-        VkFormat depth, const Raster& raster = {});
+        VkFormat depth, VkCullModeFlags cull = VK_CULL_MODE_NONE);
     ~Particles();
     Particles(const Particles&) = delete;
     Particles& operator=(const Particles&) = delete;

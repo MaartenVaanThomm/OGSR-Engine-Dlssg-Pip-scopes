@@ -189,7 +189,7 @@ enum class Fault
     SortedReversed, // Blended::sorted walked backwards
     NoFog,          // fog plane 0,0,0,1
     NoSoft,         // position buffer all sky
-    CullBack        // Raster::cull back: the reversed quads vanish, the rest stay
+    CullBack        // cull back: the reversed quads vanish, the rest stay
 };
 
 struct Pixel

@@ -1,8 +1,6 @@
 // Particle pass. Raster state and blending: Blender_Particle.cpp:93-97 and
 // r5_native_particles.h (createPso, createDistortionPso) at d1c6ee9f0.
 // Bindings: n7_shaders.manifest.json, particle_*.
-// The pipelines are built here because gpu_pass.h has no blending and always
-// writes depth.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "particles.h"
 
@@ -24,82 +22,26 @@ constexpr uint32_t kBindingConstants = 0, kBindingSprite = 16, kBindingPosition 
 
 VkPipeline pipeline(VkDevice device, VkPipelineLayout layout, const Shader& vertex, const Shader& pixel,
     VkFormat color, VkFormat depthFormat, VkBlendFactor source, VkBlendFactor destination,
-    VkColorComponentFlags writes, const Particles::Raster& state)
+    VkColorComponentFlags writes, VkCullModeFlags cull)
 {
-    std::array<VkShaderModule, 2> modules{};
-    std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
-    VkResult result = VK_SUCCESS;
-    const Shader* shaders[2]{&vertex, &pixel};
-    for (uint32_t i = 0; i < 2 && result == VK_SUCCESS; ++i)
-    {
-        VkShaderModuleCreateInfo module{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-        module.codeSize = shaders[i]->code.size_bytes();
-        module.pCode = shaders[i]->code.data();
-        result = vkCreateShaderModule(device, &module, nullptr, &modules[i]);
-        stages[i] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
-        stages[i].stage = i ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT;
-        stages[i].module = modules[i];
-        stages[i].pName = shaders[i]->entry;
-    }
     const VkVertexInputBindingDescription binding{0, sizeof(level_particles::Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
     // R8G8B8A8 on a D3DCOLOR word; the vertex shader swizzles it back.
     const VkVertexInputAttributeDescription attributes[3]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
         {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 12}, {2, 0, VK_FORMAT_R32G32_SFLOAT, 16}};
-    VkPipelineVertexInputStateCreateInfo input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-    input.vertexBindingDescriptionCount = 1;
-    input.pVertexBindingDescriptions = &binding;
-    input.vertexAttributeDescriptionCount = 3;
-    input.pVertexAttributeDescriptions = attributes;
-    VkPipelineInputAssemblyStateCreateInfo assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
-    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
-    viewport.viewportCount = viewport.scissorCount = 1;
-    VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
-    raster.cullMode = state.cull;
-    raster.frontFace = state.front;
-    raster.lineWidth = 1.f;
-    VkPipelineMultisampleStateCreateInfo multisample{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
-    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
-    depth.depthTestEnable = VK_TRUE;
-    depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-    VkPipelineColorBlendAttachmentState attachment{};
-    attachment.blendEnable = VK_TRUE;
-    attachment.srcColorBlendFactor = attachment.srcAlphaBlendFactor = source;
-    attachment.dstColorBlendFactor = attachment.dstAlphaBlendFactor = destination;
-    attachment.colorWriteMask = writes;
-    VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
-    blend.attachmentCount = 1;
-    blend.pAttachments = &attachment;
-    const VkDynamicState states[2]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-    VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-    dynamic.dynamicStateCount = 2;
-    dynamic.pDynamicStates = states;
-    VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
-    rendering.colorAttachmentCount = 1;
-    rendering.pColorAttachmentFormats = &color;
-    rendering.depthAttachmentFormat = depthFormat;
-    VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
-    info.pNext = &rendering;
-    info.stageCount = 2;
-    info.pStages = stages.data();
-    info.pVertexInputState = &input;
-    info.pInputAssemblyState = &assembly;
-    info.pViewportState = &viewport;
-    info.pRasterizationState = &raster;
-    info.pMultisampleState = &multisample;
-    info.pDepthStencilState = &depth;
-    info.pColorBlendState = &blend;
-    info.pDynamicState = &dynamic;
-    info.layout = layout;
-    VkPipeline out{};
-    if (result == VK_SUCCESS)
-        result = vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &out);
-    for (const VkShaderModule module : modules)
-        if (module)
-            vkDestroyShaderModule(device, module, nullptr);
-    require(result, "create particle pipeline");
-    return out;
+    const VkPipelineColorBlendAttachmentState blend{VK_TRUE, source, destination, VK_BLEND_OP_ADD, source,
+        destination, VK_BLEND_OP_ADD, writes};
+    PipelineDesc desc;
+    desc.vertex = vertex;
+    desc.pixel = pixel;
+    desc.layout = layout;
+    desc.bindings = {&binding, 1};
+    desc.attributes = attributes;
+    desc.colors = {&color, 1};
+    desc.depth = depthFormat;
+    desc.depthWrite = false;
+    desc.blend = {&blend, 1};
+    desc.cull = cull;
+    return graphicsPipeline(device, desc);
 }
 }
 
@@ -130,7 +72,7 @@ struct Particles::State
 };
 
 Particles::Particles(VkPhysicalDevice physical, VkDevice device, const Shaders& shaders, VkFormat scene,
-    VkFormat mask, VkFormat depth, const Raster& raster)
+    VkFormat mask, VkFormat depth, VkCullModeFlags cull)
     : state_(std::make_unique<State>(device))
 {
     State& s = *state_;
@@ -161,14 +103,14 @@ Particles::Particles(VkPhysicalDevice physical, VkDevice device, const Shaders& 
         VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
     const auto scenePipeline = [&](VkBlendFactor source, VkBlendFactor destination) {
         return pipeline(device, s.layout, shaders.vertex, shaders.pixel, scene, depth, source, destination, rgb,
-            raster);
+            cull);
     };
     s.pipelines[Add] = scenePipeline(VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE);
     s.pipelines[AlphaAdd] = scenePipeline(VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE);
     s.pipelines[Alpha] = scenePipeline(VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);
     s.pipelines[Distort] = pipeline(device, s.layout, shaders.vertex, shaders.distort, mask, depth,
         VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, rgb | VK_COLOR_COMPONENT_A_BIT,
-        raster);
+        cull);
 }
 
 Particles::~Particles() = default;
