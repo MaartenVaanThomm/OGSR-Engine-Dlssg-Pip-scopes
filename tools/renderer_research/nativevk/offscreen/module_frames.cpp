@@ -286,14 +286,19 @@ void checkUi(const fs::path& newDir, const fs::path& oldUi, const std::string& t
     check("ui draws.bin " + tag, !draws.empty() && draws == read(oldUi / (tag + ".draws.bin")));
     const int boxes[][4] = {{458, 278, 522, 342}, {538, 278, 602, 342}, {398, 278, 442, 342}, {468, 258, 592, 263},
         {618, 268, 623, 342}};
-    uint32_t opaqueWrong = 0, outsideWrong = 0, covered = 0;
+    uint32_t opaqueWrong = 0, outsideWrong = 0, covered = 0, undrawn = 0;
     for (int y = 0; y < int(scene::height); ++y)
         for (int x = 0; x < int(scene::width); ++x)
         {
             const size_t at = (size_t(y) * scene::width + x) * 4;
             for (const auto& r : scene::opaqueRects)
                 if (x >= r[0] && x < r[2] && y >= r[1] && y < r[3])
-                    ++covered, opaqueWrong += std::memcmp(&after[at], &oldAfter[at], 4) != 0;
+                {
+                    ++covered;
+                    opaqueWrong += std::memcmp(&after[at], &oldAfter[at], 4) != 0;
+                    undrawn += std::memcmp(&after[at], &before[at], 4) == 0 ||
+                        std::memcmp(&oldAfter[at], &oldBefore[at], 4) == 0;
+                }
             bool inside = false;
             for (const auto& b : boxes)
                 inside = inside || (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]);
@@ -302,6 +307,7 @@ void checkUi(const fs::path& newDir, const fs::path& oldUi, const std::string& t
                     std::memcmp(&oldBefore[at], &oldAfter[at], 4) != 0;
         }
     check("ui opaque pixels equal the old route " + tag, covered == 7200 && opaqueWrong == 0);
+    check("ui opaque pixels are drawn in both routes " + tag, undrawn == 0);
     check("ui leaves other pixels alone " + tag, outsideWrong == 0);
 }
 

@@ -442,7 +442,10 @@ struct UnusedTables
 
 // UI: two opaque rectangles, one translucent rectangle and two reticle lines,
 // all in the lower right corner, away from the 3D content.
-constexpr int opaqueRects[2][4] = {{460, 280, 520, 340}, {540, 280, 600, 340}};
+// The pixels the two opaque quads cover, not their vertex coordinates: flat.vert
+// adds half a pixel and divides by w=0.9999, so right of and below the screen
+// centre a quad starting at 460 first covers pixel 461.
+constexpr int opaqueRects[2][4] = {{461, 281, 521, 341}, {541, 281, 601, 341}};
 constexpr uint32_t reticleColor = 0xff00ff00u;
 
 struct Ui
