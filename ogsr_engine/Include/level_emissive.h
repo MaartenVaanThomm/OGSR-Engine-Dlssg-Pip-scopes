@@ -1,0 +1,131 @@
+#pragma once
+// N7 M4 portable lamp and emissive deferred stream (level_emissive). Standalone
+// standard C++20 header (C++ standard library + level_shadow_model.h only): no
+// D3D/DXGI/Vulkan/engine types appear here. Every Draw reuses the complete
+// level_shadow_model::Draw geometry packet (world, any supplied transform
+// including perspective, window, palette, mesh hash and cutout rules are all
+// checked by level_shadow_model::validateDraw) plus the base surface image.
+//
+// classify() maps the exact deferred VS and PS names to a Mode. The supported
+// set is the 2x2 cross product: the VS is selected by the mesh influence
+// count (deffer_model_flat_0 for 0 rigid influences, deffer_model_flat_1 for
+// 1 bone), and either PS (accum_lamp -> Lamp, accum_emissivel -> Emissive)
+// pairs with either VS. Names are matched exactly and case sensitively, with
+// no prefix fallback. Only a successful classification writes out.
+//
+// validate() fail-closes a whole stream. An inactive stream is valid exactly
+// when generation is 0, affects is 0 and draws is empty; the transform is not
+// read. An active stream needs a nonzero generation, a finite affects value
+// (the live m_affects.x), a non-null finite row-major 16-float viewProjection
+// even when draws is empty, and at most kMaxDraws draws (zero draws is legal).
+// Every draw needs dense 0-based geometry ordinals, a known mode, a geometry
+// with no cutout alpha image and alphaRef exactly 0, a mesh with 0 or 1
+// influences, a type 5 (ST) window that covers the whole mesh (first 0, count
+// equal to the IB size, vertices equal to the VB size) or a type 4 (PM)
+// window that passes validateDraw, validateDraw(geometry, viewProjection,
+// inspect), and a base image that passes level_model_surface::validateImage
+// with the same inspect flag. inspect=false keeps the per-draw path O(1) for
+// the metadata that validateDraw itself already limits. Sharing meshes and
+// images between draws is legal. No allocation, no I/O, no exceptions.
+//
+// Author: Claude Haiku 5.5 (Anthropic, T3 Code)
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string_view>
+#include <vector>
+
+#include "level_model_surface.h"
+#include "level_shadow_model.h"
+
+namespace level_emissive {
+
+// The numeric values are the deferred emissive/lamp mode words, so they must
+// never change.
+enum class Mode : std::uint32_t {
+    Lamp = 1,
+    Emissive = 2,
+};
+
+struct Draw {
+    Mode mode{};
+    level_shadow_model::Draw geometry{};
+    std::shared_ptr<const level_model_surface::Image> base{};
+};
+
+struct Stream {
+    bool active = false;
+    std::uint32_t generation = 0;
+    float affects = 0.f;
+    std::vector<Draw> draws{};
+};
+
+inline constexpr std::uint32_t kMaxDraws = 4096u;
+
+// Exact-name classification of one deferred VS/PS pairing for a mesh with
+// the given influence count. Writes out only on success.
+inline bool classify(std::string_view vs, std::string_view ps, std::uint32_t influences, Mode& out) {
+    std::string_view expectedVs{};
+    if (influences == 0u)
+        expectedVs = "deffer_model_flat_0";
+    else if (influences == 1u)
+        expectedVs = "deffer_model_flat_1";
+    else
+        return false;
+    if (vs != expectedVs)
+        return false;
+    Mode mode{};
+    if (ps == "accum_lamp")
+        mode = Mode::Lamp;
+    else if (ps == "accum_emissivel")
+        mode = Mode::Emissive;
+    else
+        return false;
+    out = mode;
+    return true;
+}
+
+inline bool validate(const Stream& stream, const float viewProjection[16], bool inspect = true) {
+    if (!stream.active)
+        return stream.generation == 0u && stream.affects == 0.f && stream.draws.empty();
+    if (stream.generation == 0u || !std::isfinite(stream.affects))
+        return false;
+    if (viewProjection == nullptr)
+        return false;
+    for (std::uint32_t i = 0; i < 16u; ++i) {
+        if (!std::isfinite(viewProjection[i]))
+            return false;
+    }
+    if (stream.draws.size() > kMaxDraws)
+        return false;
+    for (std::size_t i = 0; i < stream.draws.size(); ++i) {
+        const Draw& d = stream.draws[i];
+        const level_shadow_model::Draw& g = d.geometry;
+        if (g.ordinal != static_cast<std::uint32_t>(i))
+            return false;
+        if (d.mode != Mode::Lamp && d.mode != Mode::Emissive)
+            return false;
+        if (g.alpha || g.alphaRef != 0.f)
+            return false;
+        if (!g.mesh || g.mesh->influences > 1u)
+            return false;
+        if (g.type == 5u) {
+            // ST draws cover the whole mesh: no partial window is legal.
+            if (g.first != 0u ||
+                static_cast<std::uint64_t>(g.count) != static_cast<std::uint64_t>(g.mesh->ib.size()) ||
+                static_cast<std::uint64_t>(g.vertices) != static_cast<std::uint64_t>(g.mesh->vb.size()))
+                return false;
+        } else if (g.type != 4u) {
+            return false;
+        }
+        if (!level_shadow_model::validateDraw(g, viewProjection, inspect))
+            return false;
+        if (!d.base || !level_model_surface::validateImage(*d.base, inspect))
+            return false;
+    }
+    return true;
+}
+
+} // namespace level_emissive

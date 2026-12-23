@@ -19,9 +19,13 @@
 // one); DeferredConstants extend b0 to 256 bytes, b1 is unchanged.
 
 #include "level_skin.h"
+#include "level_gbuffer_shader.h"
+#include "level_model_shader.h"
+#include "level_model_pn_shader.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 namespace level_skin
 {
@@ -209,6 +213,9 @@ cbuffer LevelSkinConstants : register(b0)
     uint id;
     uint3 pad;
     float4 viewRotation[3];
+#ifdef HUD_PN_VELOCITY
+    row_major float4x4 prevHudVp;
+#endif
 };
 
 cbuffer LevelSkinPalettes : register(b1)
@@ -240,6 +247,10 @@ struct VSOutput
     float3 viewPos : TEXCOORD4;
     float3 viewTangent : TEXCOORD5;
     float3 viewBinormal : TEXCOORD6;
+#ifdef HUD_PN_VELOCITY
+    float4 curClip : TEXCOORD7;
+    float4 prevClip : TEXCOORD8;
+#endif
 };
 
 precise float orderedDot3(precise float3 lhs, precise float3 rhs)
@@ -281,6 +292,9 @@ VSOutput VSDeferred(VSInput input)
     precise float3 skinnedNormal = float3(0.0f, 0.0f, 0.0f);
     precise float3 skinnedTangent = float3(0.0f, 0.0f, 0.0f);
     precise float3 skinnedBinormal = float3(0.0f, 0.0f, 0.0f);
+#ifdef HUD_PN_VELOCITY
+    precise float3 skinnedPrevious = float3(0.0f, 0.0f, 0.0f);
+#endif
     [unroll] for (uint k = 0; k < 4; ++k)
     {
         uint bone = input.joints[k];
@@ -290,6 +304,12 @@ VSOutput VSDeferred(VSInput input)
             orderedDot4(pin, current[base]),
             orderedDot4(pin, current[base + 1]),
             orderedDot4(pin, current[base + 2]));
+#ifdef HUD_PN_VELOCITY
+        skinnedPrevious += weight * float3(
+            orderedDot4(pin, previousPalette[base]),
+            orderedDot4(pin, previousPalette[base + 1]),
+            orderedDot4(pin, previousPalette[base + 2]));
+#endif
         skinnedNormal += weight * float3(
             orderedDot4(nin, current[base]),
             orderedDot4(nin, current[base + 1]),
@@ -339,6 +359,11 @@ VSOutput VSDeferred(VSInput input)
     output.hemi = ModelHemi(worldNormal, modelPositive.xyz, modelNegative.xyz);
     output.uv = input.uv;
     output.viewDepth = output.position.w;
+#ifdef HUD_PN_VELOCITY
+    output.curClip = output.position;
+    precise float4 previousPosition = mul(float4(skinnedPrevious, 1.0f), previous);
+    output.prevClip = mul(previousPosition, prevHudVp);
+#endif
     return output;
 }
 
@@ -358,11 +383,22 @@ PSOutput PSDeferred(VSOutput input)
     output.id = id;
     ModelPsResult shaded = ModelShadePixel(
         input.uv, input.hemi, input.viewDepth, input.viewPos,
-        input.viewTangent, input.viewBinormal, input.viewNormal);
+        input.viewTangent, input.viewBinormal, input.viewNormal,
+        (float3x3)world, viewRotation); // Preview foliage by GPT-6.3 Astra (Codex)
     output.albedoGloss = shaded.albedoGloss;
     output.positionData = shaded.positionData;
     return output;
 }
+
+#ifdef HUD_PN_VELOCITY
+float2 PSPnVelocity(VSOutput input) : SV_Target0
+{
+    if (abs(input.curClip.w) < 1e-8f || abs(input.prevClip.w) < 1e-8f ||
+        input.curClip.z / input.curClip.w >= 0.99999f)
+        return float2(0.0f, 0.0f);
+    return input.curClip.xy / input.curClip.w - input.prevClip.xy / input.prevClip.w;
+}
+#endif
 )";
 
 struct DeferredConstants
@@ -381,5 +417,24 @@ static_assert(offsetof(DeferredConstants, world) == 64, "world must start at 64"
 static_assert(offsetof(DeferredConstants, previous) == 128, "previous must start at 128");
 static_assert(offsetof(DeferredConstants, id) == 192, "id must start at 192");
 static_assert(offsetof(DeferredConstants, viewRotation) == 208, "viewRotation must start at 208");
+
+struct PnVelocityConstants
+{
+    DeferredConstants draw;
+    float previousVp[16];
+};
+static_assert(offsetof(PnVelocityConstants, previousVp) == 256);
+static_assert(sizeof(PnVelocityConstants) == 320);
+
+// Compile the same geometry stages as the deferred pass, with motion clips.
+inline std::string pnVelocitySource()
+{
+    std::string shader = "#define HUD_PN_VELOCITY 1\n";
+    shader += level_gbuffer::source;
+    shader += level_model_shader::source;
+    shader += deferredSource;
+    shader += level_model_pn::source;
+    return shader;
+}
 
 } // namespace level_skin

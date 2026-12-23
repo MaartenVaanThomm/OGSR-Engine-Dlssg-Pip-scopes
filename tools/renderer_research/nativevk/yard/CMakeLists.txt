@@ -84,14 +84,14 @@ add_custom_command(OUTPUT "${deferred_spv}"
     COMMAND "${Python3_EXECUTABLE}" -B compile_deferred.py "${deferred_spv}"
     WORKING_DIRECTORY "${game_root}"
     DEPENDS "${game_root}/compile_deferred.py" "${game_root}/compile_surface.py"
-        "${engine_include}/level_gbuffer_shader.h"
-        "${engine_include}/level_deferred_shader.h"
-        "${engine_include}/level_weather_shader.h"
-        "${engine_include}/level_surface_shader.h"
-        "${engine_include}/level_model_shader.h"
-        "${engine_include}/level_rigid_shader.h"
-        "${engine_include}/level_skin_shader.h"
-        "${engine_include}/level_model_pn_shader.h" VERBATIM)
+        "${game_root}/m1_hlsl/level_gbuffer_shader.h"
+        "${game_root}/m1_hlsl/level_deferred_shader.h"
+        "${game_root}/m1_hlsl/level_weather_shader.h"
+        "${game_root}/m1_hlsl/level_surface_shader.h"
+        "${game_root}/m1_hlsl/level_model_shader.h"
+        "${game_root}/m1_hlsl/level_rigid_shader.h"
+        "${game_root}/m1_hlsl/level_skin_shader.h"
+        "${game_root}/m1_hlsl/level_model_pn_shader.h" VERBATIM)
 # N7 M1 deferred pass sources and provenance, 15 December 2026:
 # light_targets.cpp (World::Target light slots) from N71Targets through
 # N71Targets4 by GLM 5.3 Flash and Claude Sonnet 5.5; deferred_surface.cpp by

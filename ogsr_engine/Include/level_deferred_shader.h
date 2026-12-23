@@ -18,8 +18,8 @@
 // common_brdf, pbr_brdf, srgb, common_functions gbuffer/fog blocks) and the
 // CPU R4 source (level_lighting_bridge, r4_rendertarget_accum_*,
 // r4_rendertarget_phase_combine, r2_types u_diffuse2s, light.cpp face
-// export). No R4 text or private assets are copied here; the HLSL below is
-// an original diagnostic simplification with the exact math documented.
+// export). The native quality filter also uses the project's shadow.h
+// disk offsets. No private assets are included.
 //
 // Input meaning honoured:
 // - t1 albedoGloss: RGB is the R4 s_diffuse base colour C (gamma-space),
@@ -53,13 +53,13 @@
 //   separate SDR display map unchanged.
 // - Fog: R4 combine_1 lerps post-gamma with fog_color using
 //   saturate(dist * fog_params.w + fog_params.x). Here fog uses the explicit
-//   endpoints fogNear/fogFar (b0 final row, set by the caller after
+//   endpoints fogNear/fogFar (set by the caller after
 //   constants(); real fogDensity is dimensionless ~0.9, so saturate(dist *
 //   fogDensity) would erase the scene past ~1.1 m): fogF = saturate((dist -
 //   fogNear) / (fogFar - fogNear)), and zero fog when both endpoints are
-//   zero (standalone synthetic only). The lerp happens pre-display in
-//   linear with linearised fog colour; both differences to R4 are
-//   documented gaps, not parity.
+//   zero (standalone synthetic only). Graded live MAIN follows the R4 SSFX
+//   height-fog flag and uses its gamma-space lerp. OGSR_N8_MAIN_HEIGHT_FOG=0
+//   restores the linear fog lerp.
 // - Sun: unshadowed plight_infinity path with the full R4 direct BRDF
 //   (Burley diffuse + GGX specular, response.xy dynamic specular scale with
 //   the raw sun RGB, flora SSS); cascades/shadow/lightmap absent (gap).
@@ -69,9 +69,9 @@
 // - Direct: each light evaluates (diffuse + specular) * nDotL^2 * PI with
 //   its own specular weight driving roughness, plus flora SSS * albedo for
 //   material 0.15 +/- 0.04 (f0 forced to albGloss.g * 0.05), all multiplied
-//   by the linearized light RGB and the linearized attenuation; summed in
-//   float, alpha 0. Backfaces and grazing hits contribute no BRDF (nDotL 0
-//   gate); half-vector and direction normalizes are floored so an exactly
+//   by the light RGB and linearized attenuation; summed in float, alpha 0.
+//   Graded live MAIN uses raw RGB for unshadowed points unless OGSR_N8_POINT_RAW=0.
+//   Backfaces and grazing hits contribute no BRDF (nDotL 0 gate); half-vector and direction normalizes are floored so an exactly
 //   opposed H yields 0, never NaN; no negative fractional powers and no
 //   intermediate SDR saturation.
 // - Local: R4 q-linear attenuation att = SRGBToLinear(saturate(1 - rsqr *
@@ -114,9 +114,17 @@
 
 namespace level_deferred {
 
-// b0 mirror: 288 bytes, 16-byte aligned. The final row carries the fog
-// endpoints (set explicitly by the D3D12 caller after constants()); the two
-// rows after it (response, unscaledSun) are filled by A after constants().
+inline constexpr bool pointRawForView(bool requested, bool graded, bool knownMain) noexcept {
+    return requested && graded && knownMain;
+}
+
+inline constexpr bool heightFogForView(bool requested, bool graded, bool knownMain,
+    bool heightFog) noexcept {
+    return requested && graded && knownMain && heightFog;
+}
+
+// b0 mirror: 288 bytes, 16-byte aligned. The D3D12 caller fills the fog
+// endpoints, parity flags, response and unscaledSun after constants().
 struct alignas(16) Constants {
     float view[16]{};
     float projection[16]{};
@@ -132,10 +140,10 @@ struct alignas(16) Constants {
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t count = 0;
-    uint32_t pad = 0;
+    uint32_t pointRaw = 0;
     float fogNear = 0.0f;
     float fogFar = 0.0f;
-    float padFog0 = 0.0f;
+    uint32_t heightFog = 0;
     float padFog1 = 0.0f;
     float response[4]{};
     float unscaledSun[4]{};
@@ -153,7 +161,9 @@ static_assert(offsetof(Constants, fog) == 192, "Constants::fog offset");
 static_assert(offsetof(Constants, rain) == 208, "Constants::rain offset");
 static_assert(offsetof(Constants, sunActive) == 220, "Constants::sunActive offset");
 static_assert(offsetof(Constants, width) == 224, "Constants::width offset");
+static_assert(offsetof(Constants, pointRaw) == 236, "Constants::pointRaw offset");
 static_assert(offsetof(Constants, fogNear) == 240, "Constants::fogNear offset");
+static_assert(offsetof(Constants, heightFog) == 248, "Constants::heightFog offset");
 static_assert(offsetof(Constants, response) == 256, "Constants::response offset");
 static_assert(offsetof(Constants, unscaledSun) == 272, "Constants::unscaledSun offset");
 
@@ -176,13 +186,11 @@ inline Constants constants(const level_lighting::Stream& stream, uint32_t width,
     c.width = width;
     c.height = height;
     c.count = static_cast<uint32_t>(stream.lights.size());
-    c.pad = 0;
     // Fog endpoints stay zero here; the D3D12 caller sets fogNear/fogFar
     // explicitly after constants() (coordinated separately). Both zero means
     // zero fog for standalone synthetic use.
     c.fogNear = 0.0f;
     c.fogFar = 0.0f;
-    c.padFog0 = 0.0f;
     c.padFog1 = 0.0f;
     return c;
 }
@@ -217,13 +225,22 @@ cbuffer DeferredConstants : register(b0)
     uint width;
     uint height;
     uint count;
-    uint pad;
+    uint pointRaw;
     float fogNear;
     float fogFar;
-    float padFog0;
+    uint heightFog;
     float padFog1;
     float4 response;
     float4 unscaledSun;
+};
+
+cbuffer LevelReceiver : register(b1)
+{
+    row_major float4x4 recvVolume[3];
+    row_major float4x4 recvShadow[3];
+    uint recvActive;
+    uint recvSamples;
+    uint2 recvPad;
 };
 
 // Byte offsets per 64-byte row (match level_lighting::Light exactly):
@@ -238,7 +255,24 @@ Texture2D<float4> gAccumulated : register(t3);
 Texture2D<float4> gScene : register(t4);
 TextureCube<float4> gEnv0 : register(t6);
 TextureCube<float4> gEnv1 : register(t7);
+Texture2D<float> recvNear : register(t8);
+Texture2D<float> recvMiddle : register(t9);
+Texture2D<float> recvFar : register(t10);
+Texture2D<float> recvDepth : register(t11);
+// PSAccum-only staged local-light graph (N7 M2 recorder): t12 is the tiled
+// depth array (slices 0..63), t13 the projected cookie, t14 the raw header
+// ([active,volumeCount,arrayEdge,0] at byte 0, then 64 rows of stride 144:
+// [edge,hasGeometry,useCookie2,0] at +0, row-major shadow 4x4 at +16, lmap
+// at +80) and t15 the second projected cookie selected by useCookie2.
+// Sampled with the existing s1 comparison sampler and s0 linear sampler;
+// b0/b1/t5 are unchanged.
+Texture2DArray<float> localDepth : register(t12);
+Texture2D<float4> localCookie : register(t13);
+Texture2D<float4> localCookie2 : register(t15);
+ByteAddressBuffer localWords : register(t14);
 SamplerState gSmp : register(s0);
+SamplerComparisonState recvCompare : register(s1);
+SamplerComparisonState recvCompareFar : register(s2);
 
 // R4 cheap sRGB curves (srgb.h uses pow(c, 2.2) and pow(c, 1/2.2)).
 float3 N7Linearize(float3 c)
@@ -461,7 +495,8 @@ float3 N7DirectSpecGGX(float nDotL, float nDotH, float nDotV, float vDotH, float
     return (d * v) * f;
 }
 
-// Full direct-light BRDF for one light (R4 Lit_BRDF): (diffuse + specular) *
+)"
+R"(// Full direct-light BRDF for one light (R4 Lit_BRDF): (diffuse + specular) *
 // nDotL^2 * PI, plus flora SSS * albedo. The caller multiplies by the
 // linearized light RGB and the existing linearized attenuation. No
 // intermediate SDR saturation; pow bases are floored so a zero half-vector,
@@ -505,7 +540,71 @@ float3 N7DirectShade(float3 N, float3 V, float3 L, float4 ag, float m, float spe
     return brdf;
 }
 
-// Direct-light accumulation: full R4 BRDF per light summed in float linear
+)"
+R"(
+// Native sun quality by GPT-6.3 Astra (Codex). Disk offsets and quality
+// schedule from gamedata/shaders/r3/shadow.h. Use each live cascade's
+// actual edge for the filter and the Extreme blocker search.
+static const float2 N7SunDisk[32] = {
+    float2(0.0617981, 0.07294159),  float2(0.6470215, 0.7474022),   float2(-0.5987766, -0.7512833), float2(-0.693034, 0.6913887),   float2(0.6987045, -0.6843052),
+    float2(-0.9402866, 0.04474335), float2(0.8934509, 0.07369385),  float2(0.1592735, -0.9686295),  float2(-0.05664673, 0.995282),  float2(-0.1203411, -0.1301079),
+    float2(0.1741608, -0.1682285),  float2(-0.09369049, 0.3196758), float2(0.185363, 0.3213367),    float2(-0.1493771, -0.3147511), float2(0.4452095, 0.2580113),
+    float2(-0.1080467, -0.5329178), float2(0.1604507, 0.5460774),   float2(-0.4037193, -0.2611179), float2(0.5947998, -0.2146744),  float2(0.3276062, 0.9244621),
+    float2(-0.6518704, -0.2503952), float2(-0.3580975, 0.2806469),  float2(0.8587891, 0.4838005),   float2(-0.1596546, -0.8791054), float2(-0.3096867, 0.5588146),
+    float2(-0.5128918, 0.1448544),  float2(0.8581337, -0.424046),   float2(0.1562584, -0.5610626),  float2(-0.7647934, 0.2709858),  float2(-0.3090832, 0.9020988),
+    float2(0.3935608, 0.4609676),   float2(0.3929337, -0.5010948),
+};
+
+float N7SunFilter(Texture2D<float> depthMap, SamplerComparisonState comparison,
+    float3 uvz, float edge)
+{
+    // Keep the original one-tap path for Low and strict captures.
+    float result = 1.0f;
+    if (recvSamples <= 1u || recvSamples > 32u)
+    {
+        result = depthMap.SampleCmpLevelZero(comparison,
+            uvz.xy + float2(0.1235962f, 0.14588318f) / edge, uvz.z);
+    }
+    else
+    {
+        float radius = 2.0f;
+        bool filterSun = true;
+        [branch] if (recvSamples == 32u)
+        {
+            int2 center = int2(uvz.xy * edge);
+            float sum = 0.0f;
+            uint count = 0;
+            [loop] for (int y = -4; y <= 4; y += 2)
+            {
+                [loop] for (int x = -4; x <= 4; x += 2)
+                {
+                    float depth = depthMap.Load(int3(center + int2(x, y), 0));
+                    if (depth < uvz.z - 0.0001f)
+                    {
+                        sum += depth;
+                        ++count;
+                    }
+                }
+            }
+            filterSun = count != 0u;
+            float blocker = sum / float(max(1u, count));
+            float width = saturate((uvz.z - blocker) * 150.0f / max(blocker, 1.0e-8f));
+            radius = max(1.0f, 4.0f * width * width);
+        }
+        [branch] if (filterSun)
+        {
+            float visibility = 0.0f;
+            [loop] for (uint tap = 0; tap < recvSamples; ++tap)
+                visibility += depthMap.SampleCmpLevelZero(comparison,
+                    uvz.xy + N7SunDisk[tap] * (radius / edge), uvz.z);
+            result = visibility / float(recvSamples);
+        }
+    }
+    return result;
+}
+
+)"
+R"(// Direct-light accumulation: full R4 BRDF per light summed in float linear
 // RGB with alpha 0; 0 on background (sky id 0, non-positive depth). Reads t1
 // albedoGloss plus the prior resources. Sun uses the mesh normal with the
 // R4 virtual offset (P + 0.015 * N, view direction from the shifted point);
@@ -514,7 +613,19 @@ float3 N7DirectShade(float3 N, float3 V, float3 L, float4 ag, float m, float spe
 // accum_omni_unshadowed: |m - 0.15| <= 0.05) replaces N by the light vector
 // and scales gloss by 0.3 for locals only, before the BRDF. Prior light
 // order, raw t5 loads, cone/face gates and the 0.1 attenuation floor are
-// unchanged; no shadowing or projected cookies yet.
+// unchanged. Local shadow + projected cookie (N7 M2 graph at t12/t13/t14):
+// after the gates, a light with the t5 shadow flag samples one array-slice
+// comparison through the tile remap and, for spots, the lmap cookie at mip
+// 0 (t13, or t15 when the row useCookie2 flag is nonzero);
+// N7Linearize(visibility.xxx) and N7Linearize(cookie.rgb) scale the direct
+// term only. Inactive graph, unflagged lights, empty rows and bad projections
+// keep the old exact math (zero contribution only inside the armed path).
+// N7 M4 sun receiver: when recvActive != 0, clip-volume select cascade 0/1
+// else far, sample comparison on recvNear/Middle/Far with cascade-specific
+// edge from the bound maps and fixed jitter offset, far cascade lerps visibility
+// to edge via four smoothsteps on original projected UV. Sun RGB multiplied
+// by N7Linearize(visibility.xxx) before local loop. Local lights and alpha
+// unchanged. Pinned low sun quality, SSFX_SSS/SHADOWS and sun mask off.
 float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
 {
     int2 px = int2(svPos.xy);
@@ -534,15 +645,87 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
     float material = DecodeSurface(posData.w).y;
     float3 P = N7ReconstructViewPos(svPos.xy, depth);
 
+    float3 Pcascade = P;
+    if (recvActive != 0)
+    {
+        float rawDepth = recvDepth.Load(int3(px, 0));
+        float denom = rawDepth - projection[2][2];
+        if (denom != 0.0f)
+        {
+            float hwDepth = projection[3][2] / denom;
+            float3 Praw = N7ReconstructViewPos(svPos.xy, hwDepth);
+            Pcascade = Praw;
+        }
+    }
+
     float3 acc = 0.0f;
 
+    float3 visibility = 1.0f;
     if (sunActive != 0)
     {
         float3 Ps = P + N * 0.015f;
         float3 toSun = N7SafeNorm(-sunDirection.xyz);
         float3 V = N7SafeNorm(-Ps);
-        acc += N7Linearize(sunColor.rgb)
+
+        if (recvActive != 0)
+        {
+            float mask = dot(toSun, N) * sqrt(dot(sunColor.rgb, float3(0.3f, 0.48f, 0.22f)) + 1e-5f);
+            if (mask >= 0.1f / 255.0f)
+            {
+                int cascade = 2;
+                float4 clip0 = mul(float4(Pcascade, 1.0f), recvVolume[0]);
+                if (all(abs(clip0.xy) <= clip0.w) && clip0.z >= 0.7f * clip0.w && clip0.z <= clip0.w)
+                {
+                    cascade = 0;
+                }
+                else
+                {
+                    float4 clip1 = mul(float4(Pcascade, 1.0f), recvVolume[1]);
+                    if (all(abs(clip1.xy) <= clip1.w) && clip1.z >= 0.7f * clip1.w && clip1.z <= clip1.w)
+                    {
+                        cascade = 1;
+                    }
+                }
+
+                float4 sh = mul(float4(Ps, 1.0f), recvShadow[cascade]);
+                float3 uvz = sh.xyz / sh.w;
+
+                // The near and middle maps share one edge. Use actual texture
+                // dimensions for the sub-texel offset on every preview preset.
+                uint width, height;
+                if (cascade == 2)
+                    recvFar.GetDimensions(width, height);
+                else
+                    recvNear.GetDimensions(width, height);
+                float edge = float(width);
+                float cmp;
+                [branch] if (cascade == 0)
+                    cmp = N7SunFilter(recvNear, recvCompare, uvz, edge);
+                else if (cascade == 1)
+                    cmp = N7SunFilter(recvMiddle, recvCompare, uvz, edge);
+                else
+                    cmp = N7SunFilter(recvFar, recvCompareFar, uvz, edge);
+
+                if (cascade == 2)
+                {
+                    float4 fade = smoothstep(0.0f, 0.1f, float4(uvz.x, 1.0f - uvz.x, uvz.y, 1.0f - uvz.y));
+                    float edgeFade = fade.x * fade.y * fade.z * fade.w;
+                    visibility = lerp(float3(1.0f, 1.0f, 1.0f), float3(cmp, cmp, cmp), edgeFade);
+                }
+                else
+                {
+                    visibility = float3(cmp, cmp, cmp);
+                }
+            }
+            else
+            {
+                visibility = 0.0f;
+            }
+        }
+
+        float3 sunTerm = N7Linearize(sunColor.rgb) * N7Linearize(visibility)
             * N7DirectShade(N, V, toSun, albGloss, material, sunColor.w, sunColor.rgb);
+        acc += sunTerm;
     }
 
     for (uint i = 0; i < count; ++i)
@@ -557,7 +740,7 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
         float3 lightColor = asfloat(lightWords.Load3(base + 32u));
         float lightSpec = asfloat(lightWords.Load(base + 44u));
         uint kind = lightWords.Load(base + 48u);
-        bool isPoint = (kind == 1);
+        bool isPoint = (kind == 1u);
         float3 pref = isPoint ? P : (P + N * 0.015f);
         float3 V = N7SafeNorm(-pref);
         float3 L2P = pref - lightPos;
@@ -595,7 +778,76 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
             Nl = toLight;
             ag.a *= 0.3f;
         }
-        acc += att * gate * N7Linearize(lightColor)
+        // Measured local shadow + projected cookie (accum_base formulas in own
+        // form; SSFX_SHADOWS is off so no extra normal bias). Runs only when
+        // the staged graph is active and this light carries the t5 shadow
+        // flag; otherwise both factors stay 1 and the math below is exact.
+        uint lightShadow = lightWords.Load(base + 52u);
+        float3 shadowLin = float3(1.0f, 1.0f, 1.0f);
+        float3 cookieLin = float3(1.0f, 1.0f, 1.0f);
+        uint localActive = localWords.Load(0u);
+        if (localActive != 0u && lightShadow != 0u)
+        {
+            uint volumeCount = localWords.Load(4u);
+            uint arrayEdge = localWords.Load(8u);
+            // Row i doubles as the t5 candidate index and the depth-array
+            // slice; only the shadowed prefix carries rows.
+            bool localBad = (i >= 64u) || (i >= volumeCount) || (arrayEdge == 0u);
+            uint rowBase = 16u + i * 144u;
+            uint tileEdge = 0u;
+            uint hasGeometry = 0u;
+            if (!localBad)
+            {
+                tileEdge = localWords.Load(rowBase);
+                hasGeometry = localWords.Load(rowBase + 4u);
+                localBad = (hasGeometry == 0u) || (tileEdge == 0u);
+            }
+            if (localBad)
+            {
+                continue;
+            }
+            float4 shRow0 = asfloat(localWords.Load4(rowBase + 16u));
+            float4 shRow1 = asfloat(localWords.Load4(rowBase + 32u));
+            float4 shRow2 = asfloat(localWords.Load4(rowBase + 48u));
+            float4 shRow3 = asfloat(localWords.Load4(rowBase + 64u));
+            // R4 virtual offset for every kind; explicit row-vector product.
+            float4 P4 = float4(P + N * 0.015f, 1.0f);
+            float4 sh = float4(dot(P4, shRow0), dot(P4, shRow1), dot(P4, shRow2), dot(P4, shRow3));
+            if (!(sh.w > 0.0f) || !isfinite(sh.x) || !isfinite(sh.y) || !isfinite(sh.z) || !isfinite(sh.w))
+            {
+                continue;
+            }
+            float3 luvz = sh.xyz / sh.w;
+            if (!isfinite(luvz.x) || !isfinite(luvz.y) || !isfinite(luvz.z))
+            {
+                continue;
+            }
+            // Tile-normalized UV to the physical array; single comparison.
+            float2 physUv = (luvz.xy * float(tileEdge) + float2(0.1235962f, 0.14588318f)) / float(arrayEdge);
+            float vis = localDepth.SampleCmpLevelZero(recvCompare, float3(physUv, float(i)), luvz.z);
+            shadowLin = N7Linearize(float3(vis, vis, vis));
+            if (kind == 2)
+            {
+                // lmap projection is tile-independent and already carries the
+                // .5/3072 shift; the divisor is the shadow w above.
+                float4 lmapRow0 = asfloat(localWords.Load4(rowBase + 80u));
+                float4 lmapRow1 = asfloat(localWords.Load4(rowBase + 96u));
+                float2 cookieUv = float2(dot(P4, lmapRow0), dot(P4, lmapRow1)) / sh.w;
+                if (!isfinite(cookieUv.x) || !isfinite(cookieUv.y))
+                {
+                    continue;
+                }
+                uint useCookie2 = localWords.Load(rowBase + 8u);
+                float4 cookie = (useCookie2 != 0u)
+                    ? localCookie2.SampleLevel(gSmp, cookieUv, 0)
+                    : localCookie.SampleLevel(gSmp, cookieUv, 0);
+                cookieLin = N7Linearize(cookie.rgb);
+            }
+        }
+        // A/B transfer for the unshadowed Point path only.
+        float3 lightRgb = (pointRaw == 1u && isPoint && lightShadow == 0u)
+            ? lightColor : N7Linearize(lightColor);
+        acc += att * gate * lightRgb * shadowLin * cookieLin
             * N7DirectShade(Nl, V, toLight, ag, material, lightSpec, lightColor);
     }
 
@@ -645,10 +897,28 @@ float3 N7HemiAmbient(float4 albGloss, float m, float h, float3 wn, float3 wpnt, 
     return diffuse + spec;
 }
 
+// R4 SSFX height fog for the graded main view. The camera view is rigid:
+// subtract its translation before applying the transposed rotation.
+float3 N8HeightFog(float3 scene, float3 P, float distanceFog)
+{
+    if (distanceFog <= 0.0f)
+        return scene;
+
+    float worldY = N7ToWorld(P - view[3].xyz).y;
+    float height = smoothstep(8.0f, -8.0f, worldY);
+    float amount = saturate(distanceFog + height * (distanceFog * 1.3f));
+    float sunFacing = saturate(dot(N7SafeNorm(sunDirection.xyz), -normalize(P)));
+    float3 sunFog = lerp(fog.rgb, sunColor.rgb, sunFacing);
+    float3 fogColor = lerp(fog.rgb, sunFog, height * 0.1f);
+
+    // R4 blends in gamma space. The graded pipeline still receives linear HDR.
+    float3 encoded = pow(scene, 1.0f / 2.2f);
+    return pow(lerp(encoded, fogColor, amount), 2.2f);
+}
+
 // Scene resolve: summed direct term (acc.rgb, already linear) plus the
-// independent measured ambient BRDF, with linear fog, alpha 1. No albedo or
-// gloss is applied to acc here. Discards sky (already in scene) and requires
-// positive depth for lit pixels.
+// independent measured ambient BRDF, with fog and alpha 1. Discards sky
+// (already in scene) and requires positive depth for lit pixels.
 float4 PSResolve(float4 svPos : SV_Position) : SV_Target0
 {
     int2 px = int2(svPos.xy);
@@ -681,7 +951,10 @@ float4 PSResolve(float4 svPos : SV_Position) : SV_Target0
     {
         fogF = saturate((dist - fogNear) / (fogFar - fogNear));
     }
-    scene = lerp(scene, N7Linearize(fog.rgb), fogF);
+    if (heightFog == 1u)
+        scene = N8HeightFog(scene, P, fogF);
+    else
+        scene = lerp(scene, N7Linearize(fog.rgb), fogF);
 
     return float4(scene, 1.0f);
 }
@@ -693,6 +966,16 @@ float4 PSDisplay(float4 svPos : SV_Position) : SV_Target0
     int2 px = int2(svPos.xy);
     float3 s = gScene.Load(int3(px, 0)).rgb;
     return float4(N7ToSdr(s), 1.0f);
+}
+
+// Linear display variant (Rest-of-M1): no transfer at all, used only
+// when the 1I grade pass will apply the single display map + encode
+// later in the frame, so the image is mapped exactly once.
+float4 PSDisplayLinear(float4 svPos : SV_Position) : SV_Target0
+{
+    int2 px = int2(svPos.xy);
+    float3 s = gScene.Load(int3(px, 0)).rgb;
+    return float4(s, 1.0f);
 }
 )";
 

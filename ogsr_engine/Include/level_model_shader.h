@@ -16,8 +16,8 @@
 // modelMode, modelMaterial, modelScale, modelParallax, modelPositive,
 // modelNegative, modelTranslation. XYZ of modelPositive/modelNegative carry
 // the hemi data, XYZ of modelTranslation carries deferredView[12..14]
-// (zero on hands); every w is zero except modelPositive.w, which carries
-// binding.alphaRef (Aref cutout threshold, exact 0 on non-Aref modes).
+// (zero on hands). The w lanes carry alphaRef, foliage gloss and wetness.
+// Interactive foliage shading by GPT-6.3 Astra (Codex).
 //
 // Author: Muse Spark 1.3 (T3 Code).
 
@@ -124,15 +124,32 @@ ModelPsResult ModelShadePixel(
     float3 viewPos,
     float3 viewTangent,
     float3 viewBinormal,
-    float3 viewNormal)
+    float3 viewNormal,
+    float3x3 modelWorld,
+    float4 cameraRotation[3])
 {
     ModelPsResult result;
+    [branch] if (modelMode == 11u)
+    {
+        // R4 deffer_base_aref_bump-hq uses the object axes, not a tangent
+        // basis. It has no parallax and its virtual height is zero.
+        float4 base = modelTex0.Sample(modelSampler, uv);
+        float2 xy = modelTex1.Sample(modelSampler, uv).ab * 2.0f - 1.0f;
+        clip(base.a - modelPositive.w);
+        xy = (xy + 0.02f) * max(5.0f * modelTranslation.w, 3.0f);
+        float3 n = mul(float3(xy.x, 1.0f, xy.y), modelWorld);
+        float3 vn = ModelSafeNormal(float3(dot(n, cameraRotation[0].xyz),
+            dot(n, cameraRotation[1].xyz), dot(n, cameraRotation[2].xyz)));
+        result.albedoGloss = float4(base.rgb, modelNegative.w);
+        result.positionData = PackPosition(vn, viewDepth, hemi, modelMaterial);
+        return result;
+    }
     float2 baseUv = uv;
     float2 finalUv = baseUv;
     float height = 0.0f;
     bool hasBasis = dot(viewTangent, viewTangent) > 0.000000000001f
         && dot(viewBinormal, viewBinormal) > 0.000000000001f;
-    [branch] if (modelMode == 4u || modelMode == 5u)
+    [branch] if (modelMode == 4u || modelMode == 5u || modelMode == 12u)
     {
         // Classic parallax only: height from t2 alpha at the ORIGINAL uv,
         // tangent-space eye from -viewPos, safely normalized; zero when
@@ -149,7 +166,7 @@ ModelPsResult ModelShadePixel(
     float gloss;
     float3 viewN;
     float depth;
-    [branch] if (modelMode == 1u || modelMode == 2u)
+    [branch] if (modelMode == 1u || modelMode == 2u || modelMode == 10u)
     {
         // Flat/Aref: raw t0 albedo, normalized mesh normal, pinned gloss.
         // Aref (mode 2) clips against modelPositive.w (binding.alphaRef);
@@ -160,6 +177,8 @@ ModelPsResult ModelShadePixel(
             clip(flatSample.a - modelPositive.w);
         }
         albedo = flatSample.rgb;
+        [branch] if (modelMode == 10u)
+            albedo *= 2.0f * modelTex1.Sample(modelSampler, finalUv * modelScale).rgb;
         viewN = ModelSafeNormal(viewNormal);
         gloss = 2.0f / 255.0f;
         depth = viewDepth + viewN.z * 0.025f;
@@ -201,6 +220,13 @@ ModelPsResult ModelShadePixel(
         else
         {
             albedo = modelTex0.Sample(modelSampler, finalUv).rgb;
+            // OGSR USE_TDETAIL without USE_TDETAIL_BUMP (GPT-6.3 Astra, Codex).
+            [branch] if (modelMode == 12u)
+            {
+                float4 detail = modelTex3.Sample(modelSampler, finalUv * modelScale);
+                albedo *= detail.rgb * 2.0f;
+                gloss *= detail.a * 2.0f;
+            }
         }
         viewN = ModelSafeNormal(viewNormal);
         [branch] if (hasBasis)

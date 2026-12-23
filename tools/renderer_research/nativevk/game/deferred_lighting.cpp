@@ -628,7 +628,7 @@ struct DeferredLighting::State
             "Direct::sun must fill Constants::unscaledSun exactly");
         constants.fogNear = atmosphere.fogNear;
         constants.fogFar = atmosphere.fogFar;
-        constants.padFog0 = 0.0f;
+        constants.heightFog = 0u; // unused by the frozen M1 shader
         constants.padFog1 = 0.0f;
         std::memcpy(constants.response, direct.response, sizeof(constants.response));
         std::memcpy(constants.unscaledSun, direct.sun, sizeof(constants.unscaledSun));

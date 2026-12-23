@@ -77,6 +77,7 @@
 #include <vector>
 
 #include "level_model_surface.h"
+#include "vk_m1_gate.h"
 #include "level_static_material.h"
 
 namespace level_model_material {
@@ -750,7 +751,7 @@ public:
             const std::string base0Key = listName(base0Raw);
             const std::string psName = "deffer_base_flat";
             level_model_surface::Mode mode{};
-            if (!level_model_surface::classify(psName, false, false, false, mode)) {
+            if (!vk_m1::classifyModel(psName, false, false, false, mode)) {
                 error = "model_ps_unsupported";
                 return false;
             }
@@ -908,7 +909,7 @@ public:
 
         const bool tessActive = flags.tessellation && bump && hq && scriptTessMethod != 0;
         level_model_surface::Mode mode{};
-        if (!level_model_surface::classify(psName, hud, tessActive, tessActive, mode)) {
+        if (!vk_m1::classifyModel(psName, hud, tessActive, tessActive, mode)) {
             error = "model_ps_unsupported";
             return false;
         }

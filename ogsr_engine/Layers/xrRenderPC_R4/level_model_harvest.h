@@ -25,6 +25,7 @@
 #include "../xrRender/SkeletonX.h"
 #include "../xrRender/xrRender_console.h"
 #include "level_model_bridge.h"
+#include "../../Include/vk_m1_gate.h"
 
 namespace level_model_harvest {
 
@@ -121,7 +122,7 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     const bool hasHs = hs != nullptr && hs->sh != nullptr;
     const bool hasDs = ds != nullptr && ds->sh != nullptr;
     level_model_surface::Mode mode{};
-    if (!level_model_surface::classify(psName, hands, hasHs, hasDs, mode))
+    if (!vk_m1::classifyModel(psName, hands, hasHs, hasDs, mode))
         return logFail(psName, "model_ps_unsupported");
     const uint32_t stages = level_model_surface::stageCount(mode);
     if (stages == 0u || stages > 6u)
