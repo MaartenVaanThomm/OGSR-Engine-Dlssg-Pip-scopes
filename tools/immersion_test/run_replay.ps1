@@ -37,6 +37,60 @@ param(
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\common\OgsrTestLaunch.psm1') -Force
 
+# Map GDI monitor device name (\\.\DISPLAYn) to ddagrab's DXGI output index on adapter 0.
+# WinForms Screen.AllScreens order differs from IDXGIAdapter::EnumOutputs order (e.g. primary DISPLAY2 can be output 0).
+if (-not ('OgsrDdaOutputMap' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class OgsrDdaOutputMap {
+    [DllImport("dxgi.dll")] static extern int CreateDXGIFactory1(ref Guid riid, out IntPtr factory);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int EnumAdapters1Del(IntPtr self, uint index, out IntPtr adapter);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int EnumOutputsDel(IntPtr self, uint index, out IntPtr output);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate void GetDescDel(IntPtr self, out OutputDesc desc);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate uint ReleaseDel(IntPtr self);
+    [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct OutputDesc {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string DeviceName;
+        public int Left, Top, Right, Bottom;
+        public int AttachedToDesktop;
+        public int Rotation;
+        public IntPtr Monitor;
+    }
+    static T V<T>(IntPtr obj, int slot) {
+        IntPtr vt = Marshal.ReadIntPtr(obj);
+        IntPtr fn = Marshal.ReadIntPtr(vt, slot * IntPtr.Size);
+        return (T)(object)Marshal.GetDelegateForFunctionPointer(fn, typeof(T));
+    }
+    public static int FindOutput(string deviceName) {
+        Guid iid = new Guid("770aae78-f26f-4dba-a829-253c83d1b387"); // IDXGIFactory1
+        IntPtr fac;
+        if (CreateDXGIFactory1(ref iid, out fac) != 0) return -1;
+        var enumAd = V<EnumAdapters1Del>(fac, 12);
+        IntPtr ad; int found = -1;
+        if (enumAd(fac, 0, out ad) == 0) {
+            var enumOut = V<EnumOutputsDel>(ad, 7);
+            for (uint oi = 0; oi < 16; oi++) {
+                IntPtr outp;
+                if (enumOut(ad, oi, out outp) != 0) break;
+                OutputDesc d; V<GetDescDel>(outp, 7)(outp, out d);
+                if (string.Equals(d.DeviceName, deviceName, StringComparison.OrdinalIgnoreCase)) found = (int)oi;
+                V<ReleaseDel>(outp, 2)(outp);
+            }
+            V<ReleaseDel>(ad, 2)(ad);
+        }
+        V<ReleaseDel>(fac, 2)(fac);
+        return found;
+    }
+}
+'@
+}
+function Get-OgsrDdaOutputIndex([string]$DeviceName, [int]$FallbackIndex) {
+    $ddaIndex = [OgsrDdaOutputMap]::FindOutput($DeviceName)
+    if ($ddaIndex -ge 0) { return $ddaIndex }
+    Write-Warning "DXGI output for monitor $DeviceName not found on adapter 0; falling back to screen index $FallbackIndex."
+    return $FallbackIndex
+}
+
 if (-not $Install) { throw 'Pass -Install or set OGSR_TEST_INSTALL.' }
 $repo = Resolve-OgsrRepoRoot -RepoRoot $RepoRoot -Default (Split-Path (Split-Path $PSScriptRoot))
 $Install = (Resolve-Path -LiteralPath $Install).Path; $Exe = (Resolve-Path -LiteralPath $Exe).Path; $Scenario = (Resolve-Path -LiteralPath $Scenario).Path
@@ -96,7 +150,7 @@ try {
         $screens = @([Windows.Forms.Screen]::AllScreens)
         $screen = $screens | Where-Object { $_.Bounds.Contains($w.X, $w.Y) -and $_.Bounds.Contains($w.X + $width - 1, $w.Y + $height - 1) } | Select-Object -First 1
         if (-not $screen) { throw 'Client rectangle spans monitors or is outside the desktop.' }
-        $index = [array]::IndexOf($screens, $screen); $rect = @{x = $w.X; y = $w.Y; width = $width; height = $height; output = $index; output_name = $screen.DeviceName}
+        $index = Get-OgsrDdaOutputIndex $screen.DeviceName ([array]::IndexOf($screens, $screen)); $rect = @{x = $w.X; y = $w.Y; width = $width; height = $height; output = $index; output_name = $screen.DeviceName}
         $filter = "ddagrab=output_idx=${index}:framerate=${Fps}:video_size=${width}x${height}:offset_x=$($w.X-$screen.Bounds.X):offset_y=$($w.Y-$screen.Bounds.Y),hwdownload,format=bgra"
         $ffArgs = @('-y', '-loglevel', 'warning', '-f', 'lavfi', '-i', $filter, '-c:v', 'h264_nvenc', '-cq', "$CaptureQuality", '-pix_fmt', 'yuv420p', (Join-Path $dest 'video.mp4'))
         $ffCommand = 'ffmpeg ' + (($ffArgs | ForEach-Object { '"' + $_ + '"' }) -join ' ')
