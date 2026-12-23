@@ -68,6 +68,8 @@ The coordinator contacts the lead only when a batch is ready for approval, or wh
 
 V0, V0b and the first part of V1 can run in parallel. While V3 waits for DX12, the coordinator can prepare R4 references on standalone OGSR.
 
+**Where batches run (owner, 23 December 2026).** V1 to V5 may use OGSR + GA. V6 is approved only on vanilla, meaning standalone OGSR, against ordinary R4 there. Log each needed vanilla fix in the [tracker](N7_BATCHES.md) as it is found. V6 can't be approved while one is open.
+
 ### V0 · No-device test
 
 Work in a disposable copy of candidate 6 on D: or E:. Stub out the D3D12 device and replace the submit step with a checker that validates each frame on the CPU. Run one Cordon frame after loading has finished.
@@ -79,7 +81,7 @@ This does not test Vulkan startup, which belongs to V3. It gives no milestone cr
 
 ### V3 · Evidence that must be repeated
 
-Existing N6 and N7 M1 results do not qualify new collection code. Keep the current Vulkan collection route selectable as a control until the lead approves V3. Then compare routes, draws, materials, animation, images and Vulkan validation against ordinary R4 again.
+Existing N6 and N7 M1 results do not qualify new collection code. Keep the current Vulkan collection route selectable as a control until the lead approves V3. That route needs `shaders.ltx`, so it runs on OGSR + GA only. On vanilla, compare with ordinary R4 and use the DX12 collection dumps for single draws. V3 includes a vanilla run. Then compare routes, draws, materials, animation, images and Vulkan validation against ordinary R4 again.
 
 ## Lessons from DX12 to apply
 
@@ -98,7 +100,7 @@ Existing N6 and N7 M1 results do not qualify new collection code. Keep the curre
 ## Working rules
 
 - Stop starting new work when the Claude 5-hour window reaches 75%. DX12 shares it. Resume after the reset without changing models.
-- Use the OGSR fork alone for ordinary tests and OGSR + GA only for scope work, each with its own R4 control.
+- Use OGSR + GA for V1 to V5 where it helps, and vanilla for V6. Give each install its own R4 control, and say in the tracker when a batch was tested only on GA.
 - Take the shared lock, `$HOME/agent-mutex/Invoke-AgentMutex.ps1`, for every game, GPU or capture run through cleanup. A busy lock only defers the run. Show test windows on the AW2725DF monitor.
 - Use D: or E: for builds and active data and `V:\BzExcluded\R5-Archive\Vulkan` for finished evidence. Nothing goes on C:.
 - Start with the shortest run that answers the question. Save full routes for V3, V4 and V5 qualification.
