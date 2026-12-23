@@ -5,6 +5,8 @@
 // N7.1 Patch 3 opt-in maintenance4 confirmation for the deferred PN path by GLM 5.3 Flash (Z.ai), 14 December 2026.
 #include "vkwsi_context.h"
 
+#include "message_class.h"
+
 #include <vulkan/vk_enum_string_helper.h>
 
 #include <algorithm>
@@ -31,13 +33,12 @@ std::string versionString(uint32_t v) {
 }  // namespace
 
 void Context::onMessage(VkDebugUtilsMessageSeverityFlagBitsEXT sev, VkDebugUtilsMessageTypeFlagsEXT type, const char *msg) {
-  const bool isError = (sev & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0;
-  const bool isValidationWarning = (sev & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) &&
-                                   (type & (VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
-                                            (opts_.countPerformanceWarnings ? VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT : 0)));
-  if (isError) ++validationErrors;
-  else if (isValidationWarning) ++validationWarnings;
-  if (opts_.log) opts_.log(std::string(isError ? "validation ERROR: " : "validation warning: ") + msg);
+  const MessageClass c = classify(sev, type, msg, opts_.countPerformanceWarnings);
+  if (c == MessageClass::Error) ++validationErrors;
+  else if (c == MessageClass::Warning) ++validationWarnings;
+  else if (c == MessageClass::Expected) ++expectedWarnings;
+  else if (c == MessageClass::Other) ++otherWarnings;
+  if (opts_.log) opts_.log(std::string(c == MessageClass::Error ? "validation ERROR: " : "validation warning: ") + msg);
 }
 
 bool Context::fail(const std::string &e, bool unavailable) {

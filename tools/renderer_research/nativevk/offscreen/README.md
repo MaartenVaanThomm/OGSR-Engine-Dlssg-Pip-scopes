@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
-`n7_offscreen [--out <dir>] [pass...]` creates one Vulkan device with validation and synchronization validation, runs the registered passes in name order and exits 0 only when every pass succeeded and validation reported no error. It opens no window. It does use the GPU: run it under the shared test lock.
+`n7_offscreen [--out <dir>] [pass...]` creates one Vulkan device with validation and synchronization validation, runs the registered passes in name order and exits 0 only when every pass succeeded and validation reported no error and no uncounted warning. The last lines print `errors`, `warnings` (validation and performance types), `other` (every other warning; any fails the run) and `expected` (the particle pipelines' unread vertex output at Location 3, see `../wsi/message_class.h`). It opens no window. It does use the GPU: run it under the shared test lock.
 
 Stdout is the same on every run. `--out` also writes each pass's files to `<dir>/<pass>/`; two runs must produce equal files.
 

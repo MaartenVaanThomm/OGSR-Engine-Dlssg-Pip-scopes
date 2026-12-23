@@ -30,3 +30,12 @@ endforeach()
 target_link_libraries(vkwsi_test PRIVATE vkwsi vkwsi_context)
 # Deliberately no add_test(): the executable opens windows and uses the GPU, so it must only
 # run on purpose (under the shared test lock), never from a stray ctest.
+
+# CPU only: no instance, no device.
+add_executable(message_class_test message_class_test.cpp)
+target_compile_features(message_class_test PRIVATE cxx_std_20)
+target_link_libraries(message_class_test PRIVATE Vulkan::Headers)
+if(MSVC)
+    target_compile_options(message_class_test PRIVATE /W4 /permissive- /utf-8)
+endif()
+add_test(NAME vkwsi_message_class COMMAND message_class_test)

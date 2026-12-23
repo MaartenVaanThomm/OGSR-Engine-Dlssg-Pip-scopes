@@ -180,8 +180,10 @@ int main(int argc, char** argv)
     vkDeviceWaitIdle(context.device);
     context.destroy(); // validation also reports leaked objects here
     const unsigned errors = context.validationErrors.load();
-    std::printf("validation errors=%u warnings=%u\n", errors, context.validationWarnings.load());
-    const bool ok = !failed && !errors && !selected.empty();
+    const unsigned other = context.otherWarnings.load();
+    std::printf("validation errors=%u warnings=%u other=%u expected=%u\n", errors, context.validationWarnings.load(),
+        other, context.expectedWarnings.load());
+    const bool ok = !failed && !errors && !other && !selected.empty();
     std::printf("RESULT %s passes=%zu failed=%u\n", ok ? "pass" : "fail", selected.size(), failed);
     return ok ? 0 : 1;
 }
