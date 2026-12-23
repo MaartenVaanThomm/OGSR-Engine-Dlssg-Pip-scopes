@@ -1505,12 +1505,8 @@ local function swap_finish(p, mode, silent)
 	local now = time_global()
 	local target_sect = (mode == "wanted") and p.wanted_sect or ((mode == "old") and p.old_scope_sect or nil)
 	local actor = db.actor
-	if not silent and actor and actor:alive() then
-		if target_sect then
-			play_ui_sound("attach")
-		elseif p.detached then
-			play_ui_sound("detach")
-		end
+	if not silent and target_sect and actor and actor:alive() then
+		play_ui_sound("attach")
 	end
 	if active_wnd and not active_wnd.closing then
 		local wnd = active_wnd
