@@ -1,3 +1,8 @@
+> ## Branch `cop`: OGSR for Call of Pripyat, with PiP scopes and DLSS Frame Generation planned
+>
+> Based on the OGSR release `3.616_CoP`. It is meant to bring the true 3D PiP scopes and DLSS Frame Generation from the Shadow of Chernobyl branch, [`pip-dlssg`](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/tree/pip-dlssg), to Call of Pripyat. **Neither is ported yet.** Everything below this box is the original OGSR README.
+>
+> Ready-made builds: [Main Workflow](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/workflows/push.yml), runs of `cop` branches (GitHub login needed). Working rules: [CLAUDE.md](../CLAUDE.md). License: [LICENSE.md](../LICENSE.md) (GSC Game World code; non-commercial use only).
 
 ![logo](https://github.com/OGSR/OGSR-Engine/assets/16670637/980c7b2c-03cb-4c89-b132-424254faa398)
 
