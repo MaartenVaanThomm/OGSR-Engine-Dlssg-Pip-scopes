@@ -13,7 +13,7 @@
 
 namespace immersion_replay
 {
-enum class Op { Console, Wait, Mouse, MouseSmooth, Down, Up, Marker, Quit };
+enum class Op { Console, Wait, Mouse, MouseSmooth, Down, Up, KeyDown, KeyUp, Cursor, Give, Marker, Quit };
 
 struct Command
 {
@@ -47,6 +47,43 @@ inline std::string_view TakeWord(std::string_view& text)
     const auto word = text.substr(0, end);
     text = end == text.npos ? std::string_view{} : Trim(text.substr(end));
     return word;
+}
+
+// Key names from keyboards[] in xrGame/xr_level_controller.cpp, kept here so the pure-std parser
+// can reject unknown names at load time. Runtime lookup still resolves the DIK through keyname_to_ptr.
+constexpr std::string_view KeyNames[] = {
+    "kESCAPE", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8", "k9", "k0",
+    "kMINUS", "kEQUALS", "kBACK", "kTAB", "kQ", "kW", "kE", "kR", "kT", "kY", "kU", "kI", "kO", "kP",
+    "kLBRACKET", "kRBRACKET", "kRETURN", "kLCONTROL", "kA", "kS", "kD", "kF", "kG", "kH", "kJ", "kK",
+    "kL", "kSEMICOLON", "kAPOSTROPHE", "kGRAVE", "kLSHIFT", "kBACKSLASH", "kZ", "kX", "kC", "kV", "kB",
+    "kN", "kM", "kCOMMA", "kPERIOD", "kSLASH", "kRSHIFT", "kMULTIPLY", "kLMENU", "kSPACE", "kCAPITAL",
+    "kF1", "kF2", "kF3", "kF4", "kF5", "kF6", "kF7", "kF8", "kF9", "kF10", "kNUMLOCK", "kSCROLL",
+    "kNUMPAD7", "kNUMPAD8", "kNUMPAD9", "kSUBTRACT", "kNUMPAD4", "kNUMPAD5", "kNUMPAD6", "kADD",
+    "kNUMPAD1", "kNUMPAD2", "kNUMPAD3", "kNUMPAD0", "kDECIMAL", "kF11", "kF12", "kF13", "kF14", "kF15",
+    "kKANA", "kCONVERT", "kNOCONVERT", "kYEN", "kNUMPADEQUALS", "kCIRCUMFLEX", "kAT", "kCOLON",
+    "kUNDERLINE", "kKANJI", "kSTOP", "kAX", "kUNLABELED", "kNUMPADENTER", "kRCONTROL", "kNUMPADCOMMA",
+    "kDIVIDE", "kSYSRQ", "kRMENU", "kHOME", "kUP", "kPRIOR", "kLEFT", "kRIGHT", "kEND", "kDOWN", "kNEXT",
+    "kINSERT", "kDELETE", "kLWIN", "kRWIN", "kAPPS", "kPAUSE",
+    "mouse1", "mouse2", "mouse3", "mouse4", "mouse5", "mouse6", "mouse7", "mouse8"};
+
+inline bool IsKnownKeyName(std::string_view name)
+{
+    const auto fold = [](char ch) { return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch; };
+    for (const auto candidate : KeyNames)
+    {
+        if (candidate.size() != name.size())
+            continue;
+        bool match = true;
+        for (size_t i = 0; i < name.size(); ++i)
+            if (fold(candidate[i]) != fold(name[i]))
+            {
+                match = false;
+                break;
+            }
+        if (match)
+            return true;
+    }
+    return false;
 }
 
 template <class T>
@@ -132,6 +169,31 @@ inline bool ParseScript(std::istream& stream, Script& script, std::string& error
             if (command.text.empty() || (remaining != "down" && remaining != "up"))
                 return fail("expected action <name> down|up");
             command.op = remaining == "down" ? Op::Down : Op::Up;
+        }
+        else if (name == "key")
+        {
+            command.text = TakeWord(remaining);
+            const auto state = TakeWord(remaining);
+            if (command.text.empty() || (state != "down" && state != "up") || !remaining.empty())
+                return fail("expected key <name> down|up");
+            if (!IsKnownKeyName(command.text))
+                return fail("unknown key name");
+            command.op = state == "down" ? Op::KeyDown : Op::KeyUp;
+        }
+        else if (name == "cursor")
+        {
+            command.op = Op::Cursor;
+            if (!ReadNumber(remaining, command.dx) || !ReadNumber(remaining, command.dy) || !remaining.empty())
+                return fail("expected cursor <x> <y>");
+        }
+        else if (name == "give")
+        {
+            command.op = Op::Give;
+            command.text = TakeWord(remaining);
+            if (command.text.empty() || !remaining.empty())
+                return fail("expected give <section>");
+            if (command.text.find('"') != std::string::npos)
+                return fail("invalid section name");
         }
         else if (name == "quit" && remaining.empty())
         {
