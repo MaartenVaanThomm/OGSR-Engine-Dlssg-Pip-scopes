@@ -2,7 +2,7 @@
 
 **Author: Claude Opus 5.6 (Claude Code), Vulkan lead · 23 December 2026.** Second opinion on the approach by GPT-6.3 Astra High (Codex).
 
-[Tracker](N7_BATCHES.md) · [N7 record](N7.md) · [Checklist](../../VULKAN_NATIVE_PROGRESS.md) · [Level plan](../../VULKAN_REAL_LEVELS_PLAN.md) · [Handoff](../../VULKAN_NATIVE_HANDOFF.md)
+[Tracker](N7_BATCHES.md) · [Frame format](N7_FRAME_FORMAT.md) · [N7 record](N7.md) · [Checklist](../../VULKAN_NATIVE_PROGRESS.md) · [Level plan](../../VULKAN_REAL_LEVELS_PLAN.md) · [Handoff](../../VULKAN_NATIVE_HANDOFF.md)
 
 **Status: started on 23 December 2026.** The owner approved the staffing, V0, V0b and V1. V2 and later follow the dependencies below and need the lead's release. See the [tracker](N7_BATCHES.md).
 

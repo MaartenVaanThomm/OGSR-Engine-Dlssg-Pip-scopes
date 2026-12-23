@@ -4,13 +4,13 @@
 
 [Plan and approval criteria](N7_PLAN.md) · [N7 record](N7.md) · [Checklist](../../VULKAN_NATIVE_PROGRESS.md)
 
-**0 of 8 batches approved · Vulkan 29/36 · V0, V0b and V1 active**
+**1 of 8 batches approved · Vulkan 29/36 · V0 and V1 active**
 
 | Batch | Content | Owner | Status | Revision | Decision and evidence |
 |---|---|---|---|---|---|
 | V0 | No-device collection test | Worker B | Active | – | – |
-| V0b | Flat frame format specification | Lead | Active | – | – |
-| V1 | Formats, tests, shaders, format header | Worker A | Active, header waits for V0b | – | – |
+| V0b | Flat frame format specification | Lead | Approved | This commit | [Frame format, ABI 13](N7_FRAME_FORMAT.md). Written and approved by the lead, with no independent review |
+| V1 | Formats, tests, shaders, format header | Worker A | Active, header can start | – | – |
 | V2 | Offscreen sun shadow pass | Worker A | Not started | – | – |
 | V3 | DX12 collection inside Vulkan | Worker B | Waiting for DX12 N8 M2 | – | – |
 | V4 | Live sun shadows and local lights (M2) | Workers A and B | Not started | – | – |
@@ -31,7 +31,7 @@
 
 | Decision | Owner |
 |---|---|
-| None | – |
+| Display inputs for bloom, exposure and grading: a second format step before V5, once DX12 N8 M2 is accepted | Lead |
 
 ## Batch log
 
@@ -39,6 +39,7 @@ Add the newest entry first, after every batch report and every lead decision. In
 
 | Date | Batch | Entry |
 |---|---|---|
+| 23 Dec 2026 | V0b | **Approved. Checkpoint.** Claude Opus 5.6 specified the frame format from `d1c6ee9f0` and ABI 12. It keeps the ABI 12 scene and deferred packet, adds the alternate geometry set and nine sections, and separates world and scene generations. The struct definitions compiled with MSVC x64 and gave the listed sizes. Nothing else is implemented or tested yet. Next: worker A implements `vk_frame.h` in V1, and the lead reviews V0 and V1 when they arrive. |
 | 23 Dec 2026 | Start | **Checkpoint.** Planning closed. The owner approved the staffing and V0, V0b and V1, plus push, checkpoint and compaction after every approved batch. The lead (Claude Opus 5.6) writes V0b. The coordinator (Claude Sonnet 5.6 Medium) runs V0 with worker B and V1 with worker A, both Sonnet 5.6 Low. Next lead action: write `N7_FRAME_FORMAT.md` (V0b), then review V1 and V0 as they arrive. |
 | 23 Dec 2026 | Planning | Plan agreed with the owner. Reuse of DX12 scene collection approved if V0 passes. GPT-6.3 Astra High reviewed the approach, and Claude Opus 5.6 checked its main claims in the code. No code changed and no tests run. |
 
