@@ -1,5 +1,7 @@
 #include "stdafx.h"
 
+using namespace DirectX;
+
 // Only sun && rain
 void CRenderTarget::phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase)
 {
