@@ -5,6 +5,7 @@
 
 #include "../tools/renderer_research/nativevk/offscreen/passes/distortion_fixture.h"
 #include "../tools/renderer_research/nativevk/offscreen/passes/glass_fixture.h"
+#include "../ogsr_engine/Include/vk_level.h"
 
 
 namespace gx = glass_fixture;
@@ -108,4 +109,12 @@ TEST(VkDistortion, EveryPlantedFaultIsDetectable)
     CHECK(dx::differingPixels(dx::Fault::NoDepthTest) > 0u);
     CHECK_EQ(dx::differingPixels(dx::Fault::CullFront), dx::kSize * dx::kSize);
     CHECK_EQ(dx::differingPixels(dx::Fault::NoDepthTest), 356u);
+}
+
+// The harness uploads the fixture's level through vk_level::plan.
+TEST(VkGlass, FixtureLevelIsAcceptedByTheUploadPlan)
+{
+    const gx::Scene scene;
+    vk_level::Plan plan;
+    CHECK(vk_level::plan(&scene.level, plan) == nullptr);
 }
