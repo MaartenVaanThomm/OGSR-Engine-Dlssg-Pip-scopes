@@ -44,16 +44,84 @@ inline void Transport(IKinematics& bones, u16 id, const Fmatrix& delta, u16 stop
         Transport(bones,child->GetSelfID(),delta,stop,anchor);
 }
 
-inline bool SolveArm(IKinematics& bones, bool left, u16 anchor, const Fmatrix& mounted,
-                     const Fmatrix& torso, const Fvector& poleDelta)
+struct ArmChain
 {
+    u16 upper = BI_NONE, lower = BI_NONE, hand = BI_NONE, clavicle = BI_NONE;
+    bool valid{};
+};
+
+inline ArmChain ReadArm(IKinematics* model, bool left, u16 anchor)
+{
+    if (!model) return {};
+    IKinematics& bones = *model;
     const u16 upper = left ? Bone(bones,"l_upperarm","bip01_l_upperarm") : Bone(bones,"r_upperarm","bip01_r_upperarm");
     const u16 lower = left ? Bone(bones,"l_forearm","bip01_l_forearm") : Bone(bones,"r_forearm","bip01_r_forearm");
     const u16 hand = left ? Bone(bones,"l_hand","bip01_l_hand") : Bone(bones,"r_hand","bip01_r_hand");
+    const u16 clavicle = left ? Bone(bones,"l_clavicle","bip01_l_clavicle") : Bone(bones,"r_clavicle","bip01_r_clavicle");
     if (upper == BI_NONE || lower == BI_NONE || hand == BI_NONE || anchor == upper || anchor == lower ||
         !bones.LL_GetBoneVisible(upper) || !bones.LL_GetBoneVisible(lower) || !bones.LL_GetBoneVisible(hand) ||
         bones.LL_GetData(lower).GetParentID() != upper || bones.LL_GetData(hand).GetParentID() != lower)
-        return false;
+        return {};
+    return {upper,lower,hand,clavicle,true};
+}
+
+inline pipdlssg::StockPoint Point(const Fvector& v) { return {v.x,v.y,v.z}; }
+inline Fvector Vector(pipdlssg::StockPoint v) { return Fvector{v.x,v.y,v.z}; }
+
+inline Fmatrix InHud(const Fmatrix& view,const Fmatrix& inv,const pipdlssg::StockFrame& frame)
+{
+    Fmatrix local, result;
+    local.set(Vector(frame.i),Vector(frame.j),Vector(frame.k),Vector(frame.c));
+    result.mul_43(view,local);
+    result.mulB_43(inv);
+    return result;
+}
+
+struct Mount
+{
+    Fmatrix motion, torso;
+    float span{};
+    bool supported{};
+};
+
+// Warp neither wrist separately. Resolve both contacts from the animated
+// skeletons before any write, in the same HUD basis as the gun anchor.
+inline Mount Support(const Fmatrix& view, const Fmatrix& right, const Fmatrix& left,
+                     const Fvector& rear, const Fvector& other, const Fvector& hand,
+                     const Pose& pose, float amount, float roll)
+{
+    Mount mount{};
+    Fmatrix inv, r, l;
+    inv.invert(view);
+    r.mul_43(inv,right);
+    l.mul_43(inv,left);
+    Fvector a,b,f;
+    r.transform_tiny(a,rear);
+    l.transform_tiny(b,other);
+    l.transform_tiny(f,hand);
+    const float span = a.distance_to(f);
+    if (!_valid(a) || !_valid(b) || !_valid(f) || !(span > .06f && span < 1.45f) ||
+        a.distance_to_sqr(b) > 1.f) return mount;
+    const auto shoulder = Point(a);
+    const auto centre = (shoulder+Point(b))*.5f;
+    const auto chest = pipdlssg::StockArc(centre,centre+pipdlssg::StockPoint{0,0,1},
+        pipdlssg::StockPoint{pose.shoulderX,pose.shoulderY,pose.shoulderZ}*amount,
+        pose.twist*amount,0.f,pose.cant*amount);
+    // Replace the previous whole-grip translation. The shoulder travels with
+    // the torso, and the difference between rear and forward travel is angular.
+    const auto stock = StockMotion(pose,shoulder,Point(f),amount,roll);
+    mount.torso = InHud(view,inv,chest);
+    mount.motion = InHud(view,inv,stock);
+    mount.span = span;
+    mount.supported = _valid(mount.torso) && _valid(mount.motion);
+    return mount;
+}
+
+inline bool SolveArm(IKinematics& bones, const ArmChain& chain, u16 anchor, const Fmatrix& mounted,
+                     const Fmatrix& torso, const Fvector& poleDelta, float share)
+{
+    if (!chain.valid) return false;
+    const u16 upper = chain.upper, lower = chain.lower, hand = chain.hand, clavicle = chain.clavicle;
     const Fvector shoulder = bones.LL_GetTransform(upper).c;
     const Fvector elbow = bones.LL_GetTransform(lower).c;
     const Fvector grip = bones.LL_GetTransform(hand).c;
@@ -63,13 +131,29 @@ inline bool SolveArm(IKinematics& bones, bool left, u16 anchor, const Fmatrix& m
     torso.transform_tiny(base,shoulder);
     inv.transform_tiny(base);
     inv.transform_dir(move,poleDelta);
+    const bool collar = clavicle != BI_NONE && clavicle != anchor &&
+        bones.LL_GetData(upper).GetParentID() == clavicle && bones.LL_GetBoneVisible(clavicle);
+    Fmatrix girdle;
+    girdle.mul_43(inv,torso);
+    Fvector bend = elbow;
+    if (collar && share > 0.f)
+    {
+        Fvector root, wrist;
+        girdle.transform_tiny(root,bones.LL_GetTransform(clavicle).c);
+        girdle.transform_tiny(wrist,grip);
+        const auto tip = pipdlssg::ClavicleTip(Point(root),Point(base),Point(grip)-Point(wrist),share);
+        const Fmatrix swivel = Segment(root,base,root,Vector(tip));
+        girdle.mulA_43(swivel);
+        girdle.transform_tiny(base,shoulder);
+        girdle.transform_tiny(bend,elbow);
+    }
     line.sub(grip,base);
     const float len = line.magnitude();
     const auto reach = SolveReach(shoulder.distance_to(elbow),elbow.distance_to(grip),len);
     if (reach.distance == 0.f || std::abs(reach.distance-len) > .09f) return false;
     line.div(len);
     base.mad(grip,line,-reach.distance);
-    pole.sub(elbow,base).add(move);
+    pole.sub(bend,base).add(move);
     pole.mad(line,-pole.dotproduct(line));
     if (pole.square_magnitude() < .000001f) return false;
     pole.normalize_safe();
@@ -77,14 +161,9 @@ inline bool SolveArm(IKinematics& bones, bool left, u16 anchor, const Fmatrix& m
     const Fmatrix top = Segment(shoulder,elbow,base,joint);
     const Fmatrix bottom = Segment(elbow,grip,joint,grip);
     if (!_valid(top) || !_valid(bottom)) return false;
-    // The clavicle is the fixed end of the chain. Move it with its own
-    // shoulder, keeping siblings (in particular the gun anchor) untouched.
-    const u16 clavicle = left ? Bone(bones,"l_clavicle","bip01_l_clavicle") :
-                                Bone(bones,"r_clavicle","bip01_r_clavicle");
-    if (clavicle != BI_NONE && bones.LL_GetData(upper).GetParentID() == clavicle)
+    // Transfer any remaining reach correction to the whole clavicle.
+    if (collar)
     {
-        Fmatrix girdle;
-        girdle.mul_43(inv,torso);
         Fvector wanted;
         girdle.transform_tiny(wanted,shoulder);
         girdle.c.add(base).sub(wanted);
@@ -93,6 +172,19 @@ inline bool SolveArm(IKinematics& bones, bool left, u16 anchor, const Fmatrix& m
     Transport(bones,upper,top,lower,anchor);
     Transport(bones,lower,bottom,hand,anchor);
     return true;
+}
+
+inline void TracePoint(const char* label, u32 frame, const Fmatrix& view, const Fmatrix& undo, const Fvector& point)
+{
+    Fmatrix inv;
+    inv.invert(view);
+    Fvector raw, pos, diff;
+    undo.transform_tiny(raw,point);
+    inv.transform_tiny(pos,point);
+    diff.sub(point,raw);
+    inv.transform_dir(diff);
+    Msg("[pip_point] f=%u point=%s pos_mm=%.3f,%.3f,%.3f inertial_mm=%.3f,%.3f,%.3f",
+        frame,label,1000.f*pos.x,1000.f*pos.y,1000.f*pos.z,1000.f*diff.x,1000.f*diff.y,1000.f*diff.z);
 }
 
 inline Fmatrix GripDelta(const Fmatrix& view, const Fvector& pivot, const Pose& pose, float amount, float roll, float transition, float direction)

@@ -1835,6 +1835,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_pip_ads_mode", &g_pip_ads_mode, 0, 2);
     CMD4(CCC_Integer, "g_pip_ads_body", &g_pip_ads_body, 0, 1);
     CMD4(CCC_Integer, "g_pip_ads_ik", &g_pip_ads_ik, 0, 1);
+    CMD4(CCC_Integer, "g_pip_ads_stock", &g_pip_ads_stock, 0, 1);
     CMD4(CCC_Integer, "g_pip_ads_log", &g_pip_ads_log, 0, 1);
     CMD4(CCC_Integer, "g_pip_ads_optics", &g_pip_ads_optics, 0, 1);
     CMD4(CCC_Float, "g_pip_ads_inertia", &g_pip_ads_inertia, 0.f, 1.5f);

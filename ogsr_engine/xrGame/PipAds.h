@@ -7,6 +7,7 @@ class CWeapon;
 extern int g_pip_ads_mode;
 extern int g_pip_ads_log;
 extern int g_pip_ads_ik;
+extern int g_pip_ads_stock;
 extern int g_pip_ads_body;
 extern int g_pip_ads_optics;
 extern float g_pip_ads_eye;

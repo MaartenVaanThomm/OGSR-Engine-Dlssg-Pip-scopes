@@ -90,6 +90,7 @@ inline float ComputeMassFactor(const CHudItem* item)
 int g_pip_ads_mode{2};
 int g_pip_ads_log{0};
 int g_pip_ads_ik{1};
+int g_pip_ads_stock{1};
 int g_pip_ads_body{1};
 int g_pip_ads_optics{1};
 float g_pip_ads_eye{1.f};
