@@ -88,7 +88,6 @@ private:
     Shader* _cpp_Create(IBlender* B, LPCSTR s_shader = nullptr, LPCSTR s_textures = nullptr, LPCSTR s_constants = nullptr, LPCSTR s_matrices = nullptr);
 
     Shader* _lua_Create(LPCSTR s_shader, LPCSTR s_textures);
-    BOOL _lua_HasShader(LPCSTR s_shader);
 
     void LoadShaderFile(LPCSTR name);
     void LoadShaderLtxFile(LPCSTR name);
@@ -96,6 +95,8 @@ private:
 public:
     CResourceManager() : bDeferredLoad(TRUE) {}
     ~CResourceManager();
+
+    BOOL _lua_HasShader(LPCSTR s_shader);
 
     void _GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps);
     void _DumpMemoryUsage();
