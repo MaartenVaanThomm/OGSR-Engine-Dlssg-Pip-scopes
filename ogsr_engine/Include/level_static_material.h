@@ -74,6 +74,7 @@
 #include <vector>
 
 #include "level_gloss.h"
+#include "vk_m1_gate.h"
 #include "level_view.h"
 
 namespace level_static_material {
@@ -753,7 +754,7 @@ inline bool resolveVariant(const ShaderEntry& entry, const BlenderScript& script
     v.quality = quality;
     v.psName = ps;
     v.baseScale = baseScale;
-    v.classified = level_gloss::classify(ps, v.mode);
+    v.classified = vk_m1::classifyGloss(ps, v.mode);
     if (!v.classified) {
         out = std::move(v);
         return true;

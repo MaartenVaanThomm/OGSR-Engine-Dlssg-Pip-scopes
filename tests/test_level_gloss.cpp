@@ -30,7 +30,8 @@ using level_gloss::unused;
 constexpr uint32_t kSlotSentinel = 0xfeedfaceu;
 constexpr Mode kModeSentinel = static_cast<Mode>(0xfeedu);
 
-// The frozen contract selector set: all 23 exact PS variant names and the
+// Added the non-GA lightmapped steep detail variant by GPT-6.3 Astra (Codex).
+// The contract selector set: all 38 exact PS variant names and the
 // one mode each must classify to.
 struct Selector { const char* ps; Mode mode; };
 constexpr Selector kSelectors[] = {
@@ -50,11 +51,26 @@ constexpr Selector kSelectors[] = {
     {"deffer_base_bump_d-hq", Mode::Detail},
     {"deffer_base_lmh_bump_d-hq", Mode::Detail},
     {"deffer_base_steep_d-hq", Mode::Detail},
+    {"deffer_base_lmh_steep_d-hq", Mode::Detail},
     {"deffer_base_bump_db-hq", Mode::DetailBump},
     {"deffer_base_aref_bump_db-hq", Mode::DetailBump},
     {"deffer_base_lmh_bump_db-hq", Mode::DetailBump},
     {"deffer_base_steep_db-hq", Mode::DetailBump},
     {"deffer_base_lmh_steep_db-hq", Mode::DetailBump},
+    {"deffer_base_aref_flat_d", Mode::Flat},
+    {"deffer_base_aref_bump_d-hq", Mode::Detail},
+    {"deffer_base_aref_steep-hq", Mode::Bump},
+    {"deffer_base_aref_steep_d-hq", Mode::Detail},
+    {"deffer_base_aref_steep_db-hq", Mode::DetailBump},
+    {"deffer_base_lmh_aref_flat", Mode::Flat},
+    {"deffer_base_lmh_aref_flat_d", Mode::Flat},
+    {"deffer_base_lmh_aref_bump", Mode::Bump},
+    {"deffer_base_lmh_aref_bump-hq", Mode::Bump},
+    {"deffer_base_lmh_aref_bump_d-hq", Mode::Detail},
+    {"deffer_base_lmh_aref_bump_db-hq", Mode::DetailBump},
+    {"deffer_base_lmh_aref_steep-hq", Mode::Bump},
+    {"deffer_base_lmh_aref_steep_d-hq", Mode::Detail},
+    {"deffer_base_lmh_aref_steep_db-hq", Mode::DetailBump},
     {"deffer_impl_flat_d", Mode::Terrain},
     {"deffer_impl_flat", Mode::TerrainFlat},
 };
@@ -82,7 +98,9 @@ constexpr const char* kNearMisses[] = {
     "deffer_base_lm_flat",
     "deffer_base_lmhflat",
     "deffer_base_aref_flatx",
-    "deffer_base_aref_flat_d",
+    "deffer_base_aref_flat_dd",
+    "deffer_base_lmh_aref_steep-hq_",
+    "deffer_base_lmh_aref_bump_d-hq2",
     "deffer_base_aref_bump_hq",
     "deffer_base_aref_bump--hq",
     "deffer_base-aref_bump-hq",
@@ -105,6 +123,7 @@ constexpr const char* kNearMisses[] = {
     "deffer_base_steep_db",
     "deffer_base_steep-hqq",
     "deffer_base_lmh_steep-hq_",
+    "deffer_base_lmh_steep_d-hqq",
     "deffer_base_lmh_steep_db-hqq",
     "deffer_impl",
     "deffer_impl_flat_",
@@ -232,7 +251,7 @@ TEST(LevelGloss, EveryExactSelectorClassifiesToItsMode)
         CHECK_EQ(static_cast<uint32_t>(out), static_cast<uint32_t>(s.mode));
         ++seen;
     }
-    const std::size_t wantSelectorCount = 23;
+    const std::size_t wantSelectorCount = 38;
     CHECK_EQ(seen, wantSelectorCount);
     CHECK_EQ(seen, kSelectorCount);
 }
@@ -568,7 +587,7 @@ TEST(LevelGloss, ValidateSurfacePinsUnsetNormalOffFoliage)
 // look at them, DetailBump needs both detail ids in range with zero scale,
 // Flat takes the plain or the detail form, every other mode (including
 // Detail, whose real detail already lives in images[1]) needs both ids
-// unset with zero scale, and flatDetail() matches exactly the two detail
+// unset with zero scale, and flatDetail() matches exactly the four detail
 // Flat PS names. Boundary ids and negative/nonfinite scales included.
 
 // Tests by Muse Spark (Meta, T3 Code).
@@ -605,6 +624,8 @@ TEST(LevelGloss, LegacyValidatorsIgnoreDetailFields)
 TEST(LevelGloss, FlatDetailMatcherIsExact)
 {
     CHECK(level_gloss::flatDetail("deffer_base_flat_d"));
+    CHECK(level_gloss::flatDetail("deffer_base_aref_flat_d"));
+    CHECK(level_gloss::flatDetail("deffer_base_lmh_aref_flat_d"));
     CHECK(level_gloss::flatDetail("deffer_base_lmh_flat_d"));
 
     // Near misses: plain Flat names, other families, case, padding, suffix.
@@ -840,8 +861,12 @@ constexpr std::size_t kParallaxCount = 5;
 struct ParallaxSelector { const char* ps; Parallax parallax; };
 
 // The frozen parallax contract restated independently of the header: exactly
-// seven Classic names and exactly five Steep names.
+// eleven Classic names and exactly twelve Steep names.
 constexpr ParallaxSelector kClassicSelectors[] = {
+    {"deffer_base_aref_bump_d-hq", Parallax::Classic},
+    {"deffer_base_lmh_aref_bump-hq", Parallax::Classic},
+    {"deffer_base_lmh_aref_bump_d-hq", Parallax::Classic},
+    {"deffer_base_lmh_aref_bump_db-hq", Parallax::Classic},
     {"deffer_base_bump-hq", Parallax::Classic},
     {"deffer_base_lmh_bump-hq", Parallax::Classic},
     {"deffer_base_bump_d-hq", Parallax::Classic},
@@ -851,9 +876,16 @@ constexpr ParallaxSelector kClassicSelectors[] = {
     {"deffer_base_aref_bump_db-hq", Parallax::Classic},
 };
 constexpr ParallaxSelector kSteepSelectors[] = {
+    {"deffer_base_aref_steep-hq", Parallax::Steep},
+    {"deffer_base_aref_steep_d-hq", Parallax::Steep},
+    {"deffer_base_aref_steep_db-hq", Parallax::Steep},
+    {"deffer_base_lmh_aref_steep-hq", Parallax::Steep},
+    {"deffer_base_lmh_aref_steep_d-hq", Parallax::Steep},
+    {"deffer_base_lmh_aref_steep_db-hq", Parallax::Steep},
     {"deffer_base_steep-hq", Parallax::Steep},
     {"deffer_base_lmh_steep-hq", Parallax::Steep},
     {"deffer_base_steep_d-hq", Parallax::Steep},
+    {"deffer_base_lmh_steep_d-hq", Parallax::Steep},
     {"deffer_base_steep_db-hq", Parallax::Steep},
     {"deffer_base_lmh_steep_db-hq", Parallax::Steep},
 };
@@ -861,6 +893,10 @@ constexpr ParallaxSelector kSteepSelectors[] = {
 // Gloss selectors that must stay parallax-disabled: every Flat, the Foliage
 // (mode 2) name, every LQ bump name, both terrain names.
 constexpr const char* kDisabledSelectors[] = {
+    "deffer_base_aref_flat_d",
+    "deffer_base_lmh_aref_flat",
+    "deffer_base_lmh_aref_flat_d",
+    "deffer_base_lmh_aref_bump",
     "deffer_base_flat",
     "deffer_base_flat_d",
     "deffer_base_lmh_flat",
@@ -905,6 +941,27 @@ Binding ValidParallaxBinding(Mode mode, Parallax parallax)
 
 } // namespace
 
+TEST(LevelGloss, OgsrLightmappedSteepDetailUsesBothDetailAndHeight)
+{
+    constexpr auto name = "deffer_base_lmh_steep_d-hq";
+    Mode mode{};
+    CHECK(level_gloss::classify(name, mode));
+    uint32_t slots[4]{};
+    CHECK(level_gloss::stages(mode, slots));
+    CHECK_EQ(slots[0], 1u);
+    CHECK_EQ(slots[1], 3u);
+    CHECK_EQ(slots[2], unused);
+    CHECK_EQ(slots[3], unused);
+
+    Binding binding = ValidParallaxBinding(mode, level_gloss::parallaxFor(name));
+    CHECK(level_gloss::validateParallax(binding, kParallaxCount));
+    binding.heightImage = unused;
+    CHECK(!level_gloss::validateParallax(binding, kParallaxCount));
+    binding.heightImage = 4;
+    binding.images[1] = unused;
+    CHECK(!level_gloss::validateParallax(binding, kParallaxCount));
+}
+
 TEST(LevelGloss, ParallaxValuesArePinned)
 {
     uint32_t wantNone = 0u, wantClassic = 1u, wantSteep = 2u;
@@ -936,7 +993,7 @@ TEST(LevelGloss, EveryParallaxSelectorClassifiesToItsClass)
                  static_cast<uint32_t>(Parallax::Steep));
         ++seen;
     }
-    CHECK_EQ(seen, 7u + 5u);
+    CHECK_EQ(seen, 11u + 12u);
 
     // Disabled selectors stay None: foliage, terrain and LQ names included.
     for (const char* ps : kDisabledSelectors)
@@ -988,6 +1045,7 @@ TEST(LevelGloss, ParallaxNearMissesStayNone)
         "DEFFER_BASE_STEEP-HQ",
         "deffer_base_steep_d-hq ",
         "deffer_base_lmh_steep-hq_",
+        "deffer_base_lmh_steep_d-hqq",
         "deffer_base_lmh_steep_db-hqq",
         "deffer_base_lmh_steep_db",
         "deffer_impl_flat_d",
@@ -1289,4 +1347,27 @@ TEST(LevelGloss, ValidateParallaxGatesOnDetailValidation)
     b.scale = 2.f;
     CHECK(!level_gloss::validate(b, kParallaxCount));
     CHECK(!level_gloss::validateParallax(b, kParallaxCount));
+}
+
+// N7 interactive terrain regression by GPT-6.3 Astra (Codex).
+TEST(LevelGloss, PreviewHighTerrainUsesAllFourNormalMaps)
+{
+    for (const char* ps : {"deffer_terrain_high_flat", "deffer_terrain_high_flat_d"})
+    {
+        CHECK(level_gloss::findVariant(ps, false) == nullptr);
+        const auto* variant = level_gloss::findVariant(ps, true);
+        CHECK(variant != nullptr);
+        if (!variant) continue;
+        CHECK(variant->mode == level_gloss::Mode::Terrain);
+        CHECK(variant->parallax == level_gloss::Parallax::None);
+        CHECK(!variant->flatDetail);
+        uint32_t stages[4]{};
+        CHECK(level_gloss::stages(variant->mode, stages));
+        for (uint32_t i = 0; i != 4; ++i)
+            CHECK_EQ(stages[i], 6u + i);
+    }
+    CHECK(!level_gloss::findVariant("deffer_terrain_high_flat_dx", true));
+    CHECK(!level_gloss::findVariant("deffer_terrain_high_flat_d-hq", true));
+    CHECK(level_gloss::findVariant("deffer_impl_flat_d", true) ==
+          level_gloss::findVariant("deffer_impl_flat_d", false));
 }

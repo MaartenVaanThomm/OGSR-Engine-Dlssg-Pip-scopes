@@ -74,7 +74,10 @@ import tempfile
 from compile_surface import (array, block_struct, canonical, check_entry,
                              collect, parse_lines, run, sdk_tool)
 
-INCLUDE_DIR = Path(__file__).resolve().parents[4] / "ogsr_engine" / "Include"
+# Frozen N7 M1 HLSL: verbatim copies of the fcef15e26 import, so the M1 modules
+# stay byte-identical while ogsr_engine/Include carries the later N7 sources
+# that compile_n7.py builds (Claude Sonnet 5.6).
+INCLUDE_DIR = Path(__file__).resolve().parent / "m1_hlsl"
 
 RAW_SOURCE = re.compile(r'= R"\((.*?)\)";', re.S)
 ADJACENT_SEAM = re.compile(r'\)"\r?\nR"\(')

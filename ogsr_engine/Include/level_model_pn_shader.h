@@ -190,6 +190,10 @@ VSOutput HSModel(InputPatch<VSOutput, 3> ip, uint pointId : SV_OutputControlPoin
     result.viewPos = ip[pointId].viewPos;
     result.viewTangent = ip[pointId].viewTangent;
     result.viewBinormal = ip[pointId].viewBinormal;
+#ifdef HUD_PN_VELOCITY
+    result.curClip = ip[pointId].curClip;
+    result.prevClip = ip[pointId].prevClip;
+#endif
     return result;
 }
 
@@ -245,6 +249,12 @@ VSOutput DSModel(PnConstantData input, float3 bary : SV_DomainLocation, const Ou
     float4 clip = mul(float4(displaced, 1.0f), pnProjection);
     result.position = clip;
     result.viewDepth = clip.w;
+#ifdef HUD_PN_VELOCITY
+    // R4 displaces raster position only. Motion clips follow the warped
+    // barycentrics on the original control triangle.
+    result.curClip = tri[0].curClip * w0 + tri[1].curClip * w1 + tri[2].curClip * w2;
+    result.prevClip = tri[0].prevClip * w0 + tri[1].prevClip * w1 + tri[2].prevClip * w2;
+#endif
     return result;
 }
 )";

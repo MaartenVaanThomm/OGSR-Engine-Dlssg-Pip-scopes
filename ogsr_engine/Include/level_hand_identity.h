@@ -19,3 +19,17 @@
 ENGINE_API unsigned levelHandSlot(const void* renderVisual, unsigned& lifetime);
 ENGINE_API unsigned levelHandBind(const void* hand1, const void* hand2);
 ENGINE_API void levelHandUnbind(const void* renderVisual);
+
+// N7 M4 primary attached HUD item identity for the exact -level_fx observer.
+// This is independent of levelHandSlot: slot 1 is the live m_attached_items[0]
+// model's IRenderVisual, with a nonzero generation for that attachment
+// lifetime. Stable rebinding of the same live visual keeps its generation;
+// callers revoke it before replacing, detaching, reloading or deleting it.
+// No identifiers, model names or ordinals are involved, and the class layout
+// is unchanged.
+// Equipment extension: mai-code-2.
+ENGINE_API unsigned levelEquipmentSlot(const void* renderVisual, unsigned& lifetime);
+ENGINE_API unsigned levelEquipmentBind(const void* renderVisual);
+ENGINE_API bool levelEquipmentEnabled();
+ENGINE_API void levelEquipmentUnbind(const void* renderVisual);
+ENGINE_API void levelEquipmentUnbind();

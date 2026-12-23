@@ -1,0 +1,5300 @@
+{
+ "dxc": "dxcompiler.dll: 1.9(5512-01b62ad4)(1.9.0.5512) - 1.9.0.5512 (01b62ad47)",
+ "flags": [
+  "-spirv",
+  "-Ges",
+  "-O3",
+  "-fspv-target-env=vulkan1.2",
+  "-fvk-use-dx-layout",
+  "-fvk-t-shift",
+  "16",
+  "0",
+  "-fvk-s-shift",
+  "48",
+  "0"
+ ],
+ "modules": {
+  "bloom_build_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     40
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ],
+    [
+     0,
+     49,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "a572aee4d5febd88720ea81d27c94d1a82758e43b05377d2c5f98bb556f6fb74",
+   "spirv_sha256": "08715c5f7426ec819fa273add13cd4c83897c2c87c6a9a368a5b640fd6899155",
+   "unit": "bloom_build"
+  },
+  "bloom_build_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "a572aee4d5febd88720ea81d27c94d1a82758e43b05377d2c5f98bb556f6fb74",
+   "spirv_sha256": "a1c59f7b23c6907f939f0dfeb66f365f9c8c8c17b6f3c58551ea2ad2c0339c47",
+   "unit": "bloom_build"
+  },
+  "bloom_combine_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     28
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "db11c30e3ea1eaa50cc9056401d9657fe33f0b68c88d52f61ab1aa82e4d5e5c4",
+   "spirv_sha256": "269b127fff2f7d1653ca2a789b373feaf665e31a7a412c4b0bd97d4eb75eee47",
+   "unit": "bloom_combine"
+  },
+  "bloom_downsample_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     16
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "ac9b9476292e32e26a4a41ed518dcc39148062905c69e0880582e79f42cbd23b",
+   "spirv_sha256": "1ab2015e765f075da93974a954c17018e357ca30985acabb12ff55cc5154e254",
+   "unit": "bloom_downsample"
+  },
+  "bloom_map_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     24
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "88febde7109fe878912463e85bdfa599a4eb8e1efbb1c07a0a5a986f29324c1b",
+   "spirv_sha256": "6e33779b5e168f7636a53de3d4c47222b3e51fe58eae8217fb6c8192ddd8540e",
+   "unit": "bloom_map"
+  },
+  "bloom_upsample_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     16
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "97c1b97f596b68424db85374f537e05b8bb499388be670f23511d53c07690db6",
+   "spirv_sha256": "344eb8432fc437acd2fa041593e583a1622360de4fa6118f46d58a9760f1491f",
+   "unit": "bloom_upsample"
+  },
+  "deferred_PSAccum": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     288
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     400
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     21,
+     "ssbos",
+     0
+    ],
+    [
+     0,
+     24,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     25,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     26,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     27,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     28,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     29,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     30,
+     "ssbos",
+     0
+    ],
+    [
+     0,
+     31,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ],
+    [
+     0,
+     49,
+     "separate_samplers",
+     0
+    ],
+    [
+     0,
+     50,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSAccum",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "df25d60167df2ad8b5bf479eb565fb862aff5561c8f211461718a01444a65e38",
+   "spirv_sha256": "e98f9828e8a232fe327771eb88a5d7c98469a0a8c84bf39869c3543a42eb768e",
+   "unit": "deferred"
+  },
+  "deferred_PSDisplay": {
+   "bindings": [
+    [
+     0,
+     20,
+     "separate_images",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSDisplay",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "df25d60167df2ad8b5bf479eb565fb862aff5561c8f211461718a01444a65e38",
+   "spirv_sha256": "59f99552f46350f37c272a5b9cf5cae8c4229bd6b2a3a9aeeb76c69349319604",
+   "unit": "deferred"
+  },
+  "deferred_PSDisplayLinear": {
+   "bindings": [
+    [
+     0,
+     20,
+     "separate_images",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSDisplayLinear",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "df25d60167df2ad8b5bf479eb565fb862aff5561c8f211461718a01444a65e38",
+   "spirv_sha256": "90db44beb956f31c5e96fc096e9b8013ef879fb1333010f54388e4e541866e47",
+   "unit": "deferred"
+  },
+  "deferred_PSResolve": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     288
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     19,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     22,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     23,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSResolve",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "df25d60167df2ad8b5bf479eb565fb862aff5561c8f211461718a01444a65e38",
+   "spirv_sha256": "9302a1864db408eaaf9ce13b53a142a1e08b3d8358db9867ef1891b7f1eeabad",
+   "unit": "deferred"
+  },
+  "deferred_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [],
+   "source_sha256": "df25d60167df2ad8b5bf479eb565fb862aff5561c8f211461718a01444a65e38",
+   "spirv_sha256": "db42cb5068a9bb632cf9ce7a4f52c907f44249dafde287e40470dc6076de4c4f",
+   "unit": "deferred"
+  },
+  "distortion_PSCombine": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     16
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSCombine",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "4ef604c32a6a9be5d1b4858a72f5ad6c343c1b44623b882748d1d8c440aa73d2",
+   "spirv_sha256": "e910f43a1a511693be706e0f494e10f8f5cd583502ddf0ce544f111c4d88d237",
+   "unit": "distortion"
+  },
+  "distortion_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [],
+   "source_sha256": "4ef604c32a6a9be5d1b4858a72f5ad6c343c1b44623b882748d1d8c440aa73d2",
+   "spirv_sha256": "cc8887a0c7c09e63657f068f495948b6f60487039d38449137f94257743c2143",
+   "unit": "distortion"
+  },
+  "emissive0_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     136
+    ]
+   ],
+   "defines": [
+    "EMISSIVE_ONE_BONE=0"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "7e03b3e06d48a1e2250bf3b59323b6a24d89724fce692acd68f99a390adc8973",
+   "spirv_sha256": "a303c5aac099edaf72231abccc82554e7544b8e9854a2b8eddca89e96c8941e6",
+   "unit": "emissive"
+  },
+  "emissive1_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     136
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     6144
+    ]
+   ],
+   "defines": [
+    "EMISSIVE_ONE_BONE=1"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "uvec4"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "7e03b3e06d48a1e2250bf3b59323b6a24d89724fce692acd68f99a390adc8973",
+   "spirv_sha256": "d5b3857c196d50e359c6b2c5d1c5ab69354ec43bc28c4412d09455c9471ff19c",
+   "unit": "emissive"
+  },
+  "emissive_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     136
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "7e03b3e06d48a1e2250bf3b59323b6a24d89724fce692acd68f99a390adc8973",
+   "spirv_sha256": "cd683f5f8159e2f750426bd5b638c0bf1aa4978469bece5734af76c59b862f21",
+   "unit": "emissive"
+  },
+  "flare_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     144
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "d7af032724c6364afa0a443bbb89976759057b7775c146f2c29714ca9c779a24",
+   "spirv_sha256": "f9a46dae3efdf10828adee0f892f24814b92dead8387feba54698397a37b8ad2",
+   "unit": "flare"
+  },
+  "flare_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     144
+    ]
+   ],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "d7af032724c6364afa0a443bbb89976759057b7775c146f2c29714ca9c779a24",
+   "spirv_sha256": "b55a92563861f97b30ecdcf20eebc987c5a07950863381c43d5abe887a77f6d3",
+   "unit": "flare"
+  },
+  "forward_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     176
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "float"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "3936674e5da95db794bd2f007e8b0f17ec1da7044ed1ca4c842561c30832537e",
+   "spirv_sha256": "2ae38b90ff19aa287f7de569abdb6bc29f40604c70e29f4e30f5a36c7d72d43f",
+   "unit": "forward"
+  },
+  "forward_PSPlane": {
+   "bindings": [
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSPlane",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     2,
+     "float"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "3936674e5da95db794bd2f007e8b0f17ec1da7044ed1ca4c842561c30832537e",
+   "spirv_sha256": "0157e2c0f9161dff19891b2e8b321fca7840b9d67b7621b36529902faf414f44",
+   "unit": "forward"
+  },
+  "forward_PSPreserve": {
+   "bindings": [],
+   "defines": [],
+   "entry": "PSPreserve",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "3936674e5da95db794bd2f007e8b0f17ec1da7044ed1ca4c842561c30832537e",
+   "spirv_sha256": "5eec7bb58dd38e0fb341e34a2369f72d87f98ee6f9c74af67191c732f38efd7d",
+   "unit": "forward"
+  },
+  "forward_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     176
+    ]
+   ],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "vec4"
+    ],
+    [
+     5,
+     "ivec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "float"
+    ]
+   ],
+   "source_sha256": "3936674e5da95db794bd2f007e8b0f17ec1da7044ed1ca4c842561c30832537e",
+   "spirv_sha256": "0a033f201f61d3d7df04d8ad1613081f5c3597710063e3b0c94a39e912be05d6",
+   "unit": "forward"
+  },
+  "forward_VSPlane": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     176
+    ]
+   ],
+   "defines": [],
+   "entry": "VSPlane",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     5,
+     "ivec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "float"
+    ]
+   ],
+   "source_sha256": "3936674e5da95db794bd2f007e8b0f17ec1da7044ed1ca4c842561c30832537e",
+   "spirv_sha256": "f6a199ca2e0570c32f425e89dc38a195eb3f78ebc5b51d8103f0bf7853885531",
+   "unit": "forward"
+  },
+  "forward_VSPreserve": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     176
+    ]
+   ],
+   "defines": [],
+   "entry": "VSPreserve",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ]
+   ],
+   "outputs": [],
+   "source_sha256": "3936674e5da95db794bd2f007e8b0f17ec1da7044ed1ca4c842561c30832537e",
+   "spirv_sha256": "6065147ba6fbcfb64112a70ddcbe9846c3876678491b75f255f396faaf099dec",
+   "unit": "forward"
+  },
+  "meadow_PSGrass": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     800
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     4
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSGrass",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "float"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "uint"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "c1294b3cbbfa456554d44615a6d587e94f0752f1f6d9949d96c2b43fa9f63ab7",
+   "spirv_sha256": "fe6f8e9a6aa71a194349d8e48b73a39028d64871aea359bcbaa13e1e3aa551f1",
+   "unit": "meadow"
+  },
+  "meadow_PSLod": {
+   "bindings": [
+    [
+     0,
+     1,
+     "ubos",
+     4
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ],
+    [
+     0,
+     49,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSLod",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec4"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "uint"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "c1294b3cbbfa456554d44615a6d587e94f0752f1f6d9949d96c2b43fa9f63ab7",
+   "spirv_sha256": "572d51727dfaf5708148051ab92fdb2a984975ad01d745d7f0350621db2b475d",
+   "unit": "meadow"
+  },
+  "meadow_VSGrass": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     800
+    ],
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     49,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "VSGrass",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "vec4"
+    ],
+    [
+     5,
+     "vec4"
+    ],
+    [
+     6,
+     "vec4"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "float"
+    ]
+   ],
+   "source_sha256": "c1294b3cbbfa456554d44615a6d587e94f0752f1f6d9949d96c2b43fa9f63ab7",
+   "spirv_sha256": "e6b701bd8c8498ad8e809cc10108eaddd98e4673a0905fedb09569f67632e652",
+   "unit": "meadow"
+  },
+  "meadow_VSLod": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     800
+    ]
+   ],
+   "defines": [],
+   "entry": "VSLod",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     4,
+     "vec4"
+    ],
+    [
+     5,
+     "vec2"
+    ],
+    [
+     6,
+     "vec2"
+    ],
+    [
+     7,
+     "vec4"
+    ],
+    [
+     8,
+     "vec4"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "c1294b3cbbfa456554d44615a6d587e94f0752f1f6d9949d96c2b43fa9f63ab7",
+   "spirv_sha256": "857bea64e084240300aaeeb264d09a60b5b2396d3b8f8091eebb82b487cab3a9",
+   "unit": "meadow"
+  },
+  "particle_PSDistort": {
+   "bindings": [
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     49,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSDistort",
+   "inputs": [
+    [
+     0,
+     "vec4"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "float"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "8938ab71f0495d7974f2d003b3f258c07df02f6da14210e1d660155de6434c88",
+   "spirv_sha256": "a43f2aa75797650b9ba93b31191d95b4a0f85c4f673df8f7098c8f0239fc770a",
+   "unit": "particle"
+  },
+  "particle_PSMain": {
+   "bindings": [
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec4"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "float"
+    ],
+    [
+     3,
+     "float"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "8938ab71f0495d7974f2d003b3f258c07df02f6da14210e1d660155de6434c88",
+   "spirv_sha256": "63675e4c7dcc15a7fe521db6b9e33c4bdaa4b990635cdd01d754d17c1c87985b",
+   "unit": "particle"
+  },
+  "particle_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     80
+    ]
+   ],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "float"
+    ],
+    [
+     3,
+     "float"
+    ]
+   ],
+   "source_sha256": "8938ab71f0495d7974f2d003b3f258c07df02f6da14210e1d660155de6434c88",
+   "spirv_sha256": "48b8aa40f11a04b78cd2ccab7f32d819bc1367f15638cec9f23f9658c29a0538",
+   "unit": "particle"
+  },
+  "post_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     32
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "df7fee2a8d5df6bf296841cdb427075de33db424bd3486cb4c63711354e9584f",
+   "spirv_sha256": "fffadc9cf72f92b90d29378ea7a5a91bc5e77da6d1f316e47bcb1d27a5972a6a",
+   "unit": "post"
+  },
+  "post_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [],
+   "source_sha256": "df7fee2a8d5df6bf296841cdb427075de33db424bd3486cb4c63711354e9584f",
+   "spirv_sha256": "57b371f796c5efcb25bf6c2eadeecc37a16efaf53ef2f1a0b239c83afd87d36a",
+   "unit": "post"
+  },
+  "post_blur_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     36
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "99e025665b5b63cc910759b02c6403c27a6ebf8f86066dadd2b0f935210bb00c",
+   "spirv_sha256": "06d7b7a79f6ac4b755204d290de9cbcd2eab1ee3412c4353f6ce532da8e17768",
+   "unit": "post_blur"
+  },
+  "post_blur_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [],
+   "source_sha256": "99e025665b5b63cc910759b02c6403c27a6ebf8f86066dadd2b0f935210bb00c",
+   "spirv_sha256": "2a33363fb1794c8b212589fff46fe474c7f7fa2c0776d849527205c6708445b9",
+   "unit": "post_blur"
+  },
+  "post_dof_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     44
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ],
+    [
+     0,
+     49,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "493bbd4309e24296f9636e7158bf655dab79e18b4fd252395590922fe838a681",
+   "spirv_sha256": "b28a1d3b53daadc128a781e2b75c8075c32e2a917f763fdd580e9e3afd928e09",
+   "unit": "post_dof"
+  },
+  "post_dof_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [],
+   "source_sha256": "493bbd4309e24296f9636e7158bf655dab79e18b4fd252395590922fe838a681",
+   "spirv_sha256": "cbca92fd1edd58a297e9b9380a7dbfdce5bd80332d1918362f7233cafdd2f15e",
+   "unit": "post_dof"
+  },
+  "post_pp_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     84
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ],
+    [
+     0,
+     49,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "b827486043c1f3ff7340d45fdf6187a03867992047838bcdd7477484f25bb0da",
+   "spirv_sha256": "13ae9e5d101007e9a4e733cd4815c0ce0a73aeea2733a0600af774ef72da8b0c",
+   "unit": "post_pp"
+  },
+  "post_pp_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [],
+   "source_sha256": "b827486043c1f3ff7340d45fdf6187a03867992047838bcdd7477484f25bb0da",
+   "spirv_sha256": "cbca92fd1edd58a297e9b9380a7dbfdce5bd80332d1918362f7233cafdd2f15e",
+   "unit": "post_pp"
+  },
+  "post_shafts_PSBlur": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     160
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSBlur",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "848719b43a0e4ed2c0760e32f5286eeed15a76a60d38ac849882add95a284f22",
+   "spirv_sha256": "cee9ba09b359b0311f750b1e7cd7f3703dd0b38ff6cb72611bc3c94669ff9f8b",
+   "unit": "post_shafts"
+  },
+  "post_shafts_PSFinal": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     160
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSFinal",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "848719b43a0e4ed2c0760e32f5286eeed15a76a60d38ac849882add95a284f22",
+   "spirv_sha256": "51c3e5daa4967f4121c16400a88ae74467fe65645c3df82cb7144f6bec9dc382",
+   "unit": "post_shafts"
+  },
+  "post_shafts_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     160
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "848719b43a0e4ed2c0760e32f5286eeed15a76a60d38ac849882add95a284f22",
+   "spirv_sha256": "8db14da3f91d52586880c1d7f3483836ec51124eaea9f45cfff2cfc89d344d12",
+   "unit": "post_shafts"
+  },
+  "post_shafts_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "848719b43a0e4ed2c0760e32f5286eeed15a76a60d38ac849882add95a284f22",
+   "spirv_sha256": "9ab2b572f3f78a1a6b7378f0f610138536d54cd62ab05fd8b30b5f73b76750f2",
+   "unit": "post_shafts"
+  },
+  "rigid_PSDeferred": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ],
+    [
+     0,
+     2,
+     "ubos",
+     64
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     19,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     20,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     21,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSDeferred",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "float"
+    ],
+    [
+     2,
+     "vec2"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "uint"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "30b765e1487f5de555d79ff6d5a288a14fc233fc069090216010a10752948af8",
+   "spirv_sha256": "dd2023d4feb70816bb34ca600bfddb6f8a597271220c206dfa3ee12e6d80bd94",
+   "unit": "rigid"
+  },
+  "rigid_VSDeferred": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ],
+    [
+     0,
+     2,
+     "ubos",
+     64
+    ]
+   ],
+   "defines": [],
+   "entry": "VSDeferred",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "vec2"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "float"
+    ],
+    [
+     2,
+     "vec2"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ]
+   ],
+   "source_sha256": "30b765e1487f5de555d79ff6d5a288a14fc233fc069090216010a10752948af8",
+   "spirv_sha256": "4e01bacf1bf05c82118a08419e851ce28e2ab0b2a1fb13c7ee31dd8060f103a3",
+   "unit": "rigid"
+  },
+  "rigid_pn_DSModel": {
+   "bindings": [
+    [
+     0,
+     3,
+     "ubos",
+     80
+    ]
+   ],
+   "defines": [],
+   "entry": "DSModel",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ],
+    [
+     7,
+     "vec3"
+    ],
+    [
+     8,
+     "vec3"
+    ],
+    [
+     9,
+     "vec3"
+    ],
+    [
+     10,
+     "vec3"
+    ],
+    [
+     12,
+     "vec2"
+    ],
+    [
+     13,
+     "float"
+    ],
+    [
+     14,
+     "vec3"
+    ],
+    [
+     15,
+     "vec3"
+    ],
+    [
+     16,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "float"
+    ],
+    [
+     2,
+     "vec2"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ]
+   ],
+   "source_sha256": "ca499009088df301635a3d2b1f82b51653dbb76b405670a0bed38aa07873d2b3",
+   "spirv_sha256": "8c00fde1b07969016c21f2ef32d9adb588f7698b6a22d1ed5c7755738c3ea2ba",
+   "unit": "rigid_pn"
+  },
+  "rigid_pn_HSModel": {
+   "bindings": [
+    [
+     0,
+     3,
+     "ubos",
+     80
+    ]
+   ],
+   "defines": [],
+   "entry": "HSModel",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "float"
+    ],
+    [
+     2,
+     "vec2"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ],
+    [
+     7,
+     "vec3"
+    ],
+    [
+     8,
+     "vec3"
+    ],
+    [
+     9,
+     "vec3"
+    ],
+    [
+     10,
+     "vec3"
+    ],
+    [
+     11,
+     "float"
+    ],
+    [
+     12,
+     "vec2"
+    ],
+    [
+     13,
+     "float"
+    ],
+    [
+     14,
+     "vec3"
+    ],
+    [
+     15,
+     "vec3"
+    ],
+    [
+     16,
+     "vec3"
+    ]
+   ],
+   "source_sha256": "ca499009088df301635a3d2b1f82b51653dbb76b405670a0bed38aa07873d2b3",
+   "spirv_sha256": "38bae5942b549bedc6f8752acc510e00ebaf69184c8097a40ed28045ba376378",
+   "unit": "rigid_pn"
+  },
+  "shadow_cutout_ps_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [],
+   "source_sha256": "6f6512c555ce93cd4753ca6d28d96bf08d3800a63e0341721d30f39cc8bc1426",
+   "spirv_sha256": "ce74c79c42767dba7acb069abdfdba9a391a18e1e7ff9ca6c038e4efba721875",
+   "unit": "shadow_cutout_ps"
+  },
+  "shadow_cutout_vs_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ]
+   ],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "ivec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "27ec5306f0a12910aa16716d00f45bff2c648828ee216dad50d8b14e435918bb",
+   "spirv_sha256": "05585be49829339bee51d6585e33aef8997caa00b6ccfd32ae6e76577c3944f0",
+   "unit": "shadow_cutout_vs"
+  },
+  "shadow_model0_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ]
+   ],
+   "defines": [
+    "INFLUENCES=0"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ]
+   ],
+   "outputs": [],
+   "source_sha256": "dd2fe2a2cd9c0c6d26d93ded1235c323bfc9f0683610062bd47ff1dfb62a272b",
+   "spirv_sha256": "3f18bb727b34d43eb7edf68eff6f1dbd31e544474dbc067174eb4aa97c012c89",
+   "unit": "shadow_model"
+  },
+  "shadow_model0_aref_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ]
+   ],
+   "defines": [
+    "USE_AREF=1",
+    "INFLUENCES=0"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "dd2fe2a2cd9c0c6d26d93ded1235c323bfc9f0683610062bd47ff1dfb62a272b",
+   "spirv_sha256": "71a39188e031c65402fe38b31d0a97cf189257e1e63c55ebc8171ad5459c31d9",
+   "unit": "shadow_model"
+  },
+  "shadow_model1_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     6144
+    ]
+   ],
+   "defines": [
+    "INFLUENCES=1"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "uvec4"
+    ]
+   ],
+   "outputs": [],
+   "source_sha256": "dd2fe2a2cd9c0c6d26d93ded1235c323bfc9f0683610062bd47ff1dfb62a272b",
+   "spirv_sha256": "b6c03c7f85a1a55497ecee303ec27e15dd573df42da340449b34dfb7d272bba4",
+   "unit": "shadow_model"
+  },
+  "shadow_model1_aref_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     6144
+    ]
+   ],
+   "defines": [
+    "USE_AREF=1",
+    "INFLUENCES=1"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "uvec4"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "dd2fe2a2cd9c0c6d26d93ded1235c323bfc9f0683610062bd47ff1dfb62a272b",
+   "spirv_sha256": "813efdbdb278844c8d819897146a7aa75fdfccef840198d4b0f3b1ddbfddb688",
+   "unit": "shadow_model"
+  },
+  "shadow_model2_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     6144
+    ]
+   ],
+   "defines": [
+    "INFLUENCES=2"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "uvec4"
+    ],
+    [
+     2,
+     "vec4"
+    ]
+   ],
+   "outputs": [],
+   "source_sha256": "dd2fe2a2cd9c0c6d26d93ded1235c323bfc9f0683610062bd47ff1dfb62a272b",
+   "spirv_sha256": "8060bc48346eba3eb22c92442cd9847f571a53ae9c84af08abaec897a2875a7e",
+   "unit": "shadow_model"
+  },
+  "shadow_model2_aref_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     6144
+    ]
+   ],
+   "defines": [
+    "USE_AREF=1",
+    "INFLUENCES=2"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "uvec4"
+    ],
+    [
+     3,
+     "vec4"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "dd2fe2a2cd9c0c6d26d93ded1235c323bfc9f0683610062bd47ff1dfb62a272b",
+   "spirv_sha256": "bca13971b070ef889a126d6c0b541ac04846066e31546c35ebde9bfe5d60b235",
+   "unit": "shadow_model"
+  },
+  "shadow_model3_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     6144
+    ]
+   ],
+   "defines": [
+    "INFLUENCES=3"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "uvec4"
+    ],
+    [
+     2,
+     "vec4"
+    ]
+   ],
+   "outputs": [],
+   "source_sha256": "dd2fe2a2cd9c0c6d26d93ded1235c323bfc9f0683610062bd47ff1dfb62a272b",
+   "spirv_sha256": "663a4d11f5b829c9f20f9a5e1ee42f777781765f62e9355f91e45caefec77eae",
+   "unit": "shadow_model"
+  },
+  "shadow_model3_aref_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     6144
+    ]
+   ],
+   "defines": [
+    "USE_AREF=1",
+    "INFLUENCES=3"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "uvec4"
+    ],
+    [
+     3,
+     "vec4"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "dd2fe2a2cd9c0c6d26d93ded1235c323bfc9f0683610062bd47ff1dfb62a272b",
+   "spirv_sha256": "769a3933efa6d90f7764dae94af95073908dfc3fe7944a8bdb956190a996bef3",
+   "unit": "shadow_model"
+  },
+  "shadow_model4_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     6144
+    ]
+   ],
+   "defines": [
+    "INFLUENCES=4"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "uvec4"
+    ],
+    [
+     2,
+     "vec4"
+    ]
+   ],
+   "outputs": [],
+   "source_sha256": "dd2fe2a2cd9c0c6d26d93ded1235c323bfc9f0683610062bd47ff1dfb62a272b",
+   "spirv_sha256": "9fc4b40059d2edec997acc020dd929828538a432c26511585b4e5e79360201e6",
+   "unit": "shadow_model"
+  },
+  "shadow_model4_aref_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     6144
+    ]
+   ],
+   "defines": [
+    "USE_AREF=1",
+    "INFLUENCES=4"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "uvec4"
+    ],
+    [
+     3,
+     "vec4"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "dd2fe2a2cd9c0c6d26d93ded1235c323bfc9f0683610062bd47ff1dfb62a272b",
+   "spirv_sha256": "7e839375e764d23671f3d4b04a53a7741ef980d24135236cd794db1b11ff4c7f",
+   "unit": "shadow_model"
+  },
+  "shadow_model_aref_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [
+    "USE_AREF=1"
+   ],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [],
+   "source_sha256": "dd2fe2a2cd9c0c6d26d93ded1235c323bfc9f0683610062bd47ff1dfb62a272b",
+   "spirv_sha256": "ebf21f575e8310561fe376a6ed15f9eefa771c32e9f7c56acd86cf10f0656b56",
+   "unit": "shadow_model"
+  },
+  "shadow_opaque_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ]
+   ],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ]
+   ],
+   "outputs": [],
+   "source_sha256": "5aac642b35fe32258c7be2b34e47ed1b45e366bafc7bd071365468435b2680d3",
+   "spirv_sha256": "c74002fae34c663da3d942fc87965b70dcf10f52d1b7321ef90f2d232ee01730",
+   "unit": "shadow_opaque"
+  },
+  "shadow_tree_branch_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [
+    "USE_AREF=1"
+   ],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [],
+   "source_sha256": "9acb76aea0a0822c364a5e8c1628c5c83537391c17d6b2573198b729eb03dd3f",
+   "spirv_sha256": "e4f3750530e2f42948d35cfeb62df5ba51bbc55ef1c6fc1c5fce1a408b5f4b5f",
+   "unit": "shadow_tree"
+  },
+  "shadow_tree_branch_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     48
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [
+    "USE_AREF=1"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "ivec4"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "vec4"
+    ],
+    [
+     5,
+     "vec4"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "9acb76aea0a0822c364a5e8c1628c5c83537391c17d6b2573198b729eb03dd3f",
+   "spirv_sha256": "1fca4255e818f42264c52c7516d7727d136f94c6e7371cb99368eb0db49a12d7",
+   "unit": "shadow_tree"
+  },
+  "shadow_tree_still_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ]
+   ],
+   "defines": [
+    "DISABLE_WIND=1"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "vec4"
+    ]
+   ],
+   "outputs": [],
+   "source_sha256": "9acb76aea0a0822c364a5e8c1628c5c83537391c17d6b2573198b729eb03dd3f",
+   "spirv_sha256": "2cd3541af5ce28b96e3241b51e95f468bbc02a67a390e58611cc21c6215c3c5c",
+   "unit": "shadow_tree"
+  },
+  "shadow_tree_trunk_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     68
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     48
+    ]
+   ],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "vec4"
+    ]
+   ],
+   "outputs": [],
+   "source_sha256": "9acb76aea0a0822c364a5e8c1628c5c83537391c17d6b2573198b729eb03dd3f",
+   "spirv_sha256": "d349d7ce99342c3f048a3410cfa56dab0fb9d62494e71dcf99270a3c8d70e9a4",
+   "unit": "shadow_tree"
+  },
+  "skin_PSDeferred": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ],
+    [
+     0,
+     2,
+     "ubos",
+     64
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     19,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     20,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     21,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSDeferred",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "float"
+    ],
+    [
+     2,
+     "vec2"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "uint"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "28c7b46ede14d81936ac09594b214d1be20afe7ac571a8f468f71b4060dc3bc6",
+   "spirv_sha256": "f7e1a5134923601259372dff5546b6d34a4310d7917a75fd45c2ae069000659e",
+   "unit": "skin"
+  },
+  "skin_VSDeferred": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     12288
+    ],
+    [
+     0,
+     2,
+     "ubos",
+     64
+    ]
+   ],
+   "defines": [],
+   "entry": "VSDeferred",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "uvec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "vec2"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "float"
+    ],
+    [
+     2,
+     "vec2"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ]
+   ],
+   "source_sha256": "28c7b46ede14d81936ac09594b214d1be20afe7ac571a8f468f71b4060dc3bc6",
+   "spirv_sha256": "df900a2a12b90da1674fac3d9e1f44134a92345b2872ca898f0e8e66bf68c60f",
+   "unit": "skin"
+  },
+  "skin_pn_DSModel": {
+   "bindings": [
+    [
+     0,
+     3,
+     "ubos",
+     80
+    ]
+   ],
+   "defines": [],
+   "entry": "DSModel",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ],
+    [
+     7,
+     "vec3"
+    ],
+    [
+     8,
+     "vec3"
+    ],
+    [
+     9,
+     "vec3"
+    ],
+    [
+     10,
+     "vec3"
+    ],
+    [
+     12,
+     "vec2"
+    ],
+    [
+     13,
+     "float"
+    ],
+    [
+     14,
+     "vec3"
+    ],
+    [
+     15,
+     "vec3"
+    ],
+    [
+     16,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "float"
+    ],
+    [
+     2,
+     "vec2"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ]
+   ],
+   "source_sha256": "bd459a7a74617a986109824cc2f7cd1a7bcd70664d18027dbbd713cbfba2c3c4",
+   "spirv_sha256": "8c00fde1b07969016c21f2ef32d9adb588f7698b6a22d1ed5c7755738c3ea2ba",
+   "unit": "skin_pn"
+  },
+  "skin_pn_HSModel": {
+   "bindings": [
+    [
+     0,
+     3,
+     "ubos",
+     80
+    ]
+   ],
+   "defines": [],
+   "entry": "HSModel",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "float"
+    ],
+    [
+     2,
+     "vec2"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ],
+    [
+     7,
+     "vec3"
+    ],
+    [
+     8,
+     "vec3"
+    ],
+    [
+     9,
+     "vec3"
+    ],
+    [
+     10,
+     "vec3"
+    ],
+    [
+     11,
+     "float"
+    ],
+    [
+     12,
+     "vec2"
+    ],
+    [
+     13,
+     "float"
+    ],
+    [
+     14,
+     "vec3"
+    ],
+    [
+     15,
+     "vec3"
+    ],
+    [
+     16,
+     "vec3"
+    ]
+   ],
+   "source_sha256": "bd459a7a74617a986109824cc2f7cd1a7bcd70664d18027dbbd713cbfba2c3c4",
+   "spirv_sha256": "38bae5942b549bedc6f8752acc510e00ebaf69184c8097a40ed28045ba376378",
+   "unit": "skin_pn"
+  },
+  "surface_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     19,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     20,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     21,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     22,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     23,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     24,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     25,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     26,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     27,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ],
+    [
+     0,
+     49,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [
+    "LEVEL_SURFACE_DEFERRED=1"
+   ],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "float"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec2"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ],
+    [
+     7,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "uint"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "cc226961bfd1b4073cc4c2764515f026fba79fe125ed4c916d83ccbcda8c8888",
+   "spirv_sha256": "03a6885106bbd577bb6711aeb949e0881efd6c2ddc6c1cefb0b5170473d0b11a",
+   "unit": "surface"
+  },
+  "surface_PSSky": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ]
+   ],
+   "defines": [
+    "LEVEL_SURFACE_DEFERRED=1"
+   ],
+   "entry": "PSSky",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "cc226961bfd1b4073cc4c2764515f026fba79fe125ed4c916d83ccbcda8c8888",
+   "spirv_sha256": "ebb2cb20c5ff50cbd8d8076d625180742312f09c8f29a5983059186bfcdf04bb",
+   "unit": "surface"
+  },
+  "surface_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ]
+   ],
+   "defines": [
+    "LEVEL_SURFACE_DEFERRED=1"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "ivec2"
+    ],
+    [
+     5,
+     "ivec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "float"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec2"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ],
+    [
+     7,
+     "vec3"
+    ]
+   ],
+   "source_sha256": "cc226961bfd1b4073cc4c2764515f026fba79fe125ed4c916d83ccbcda8c8888",
+   "spirv_sha256": "e067666fb11573f8420c9d323b5d6d97f781d2904bd37a48f659851e9aa9cda1",
+   "unit": "surface"
+  },
+  "surface_VSSky": {
+   "bindings": [],
+   "defines": [
+    "LEVEL_SURFACE_DEFERRED=1"
+   ],
+   "entry": "VSSky",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "cc226961bfd1b4073cc4c2764515f026fba79fe125ed4c916d83ccbcda8c8888",
+   "spirv_sha256": "230e4369ead7210bdd1cfe776c0a6b37368e27fbd030249cc3f5dbcab02c3be0",
+   "unit": "surface"
+  },
+  "surface_VSTree": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ]
+   ],
+   "defines": [
+    "LEVEL_SURFACE_DEFERRED=1"
+   ],
+   "entry": "VSTree",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "ivec4"
+    ],
+    [
+     5,
+     "vec4"
+    ],
+    [
+     6,
+     "vec4"
+    ],
+    [
+     7,
+     "vec4"
+    ],
+    [
+     8,
+     "vec4"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "float"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec2"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ],
+    [
+     7,
+     "vec3"
+    ]
+   ],
+   "source_sha256": "cc226961bfd1b4073cc4c2764515f026fba79fe125ed4c916d83ccbcda8c8888",
+   "spirv_sha256": "83b1f3a738abb62bbd6c3166cbec577f819228ccce8631a7cdbcf9f863f94f11",
+   "unit": "surface"
+  },
+  "surface_uv28_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ]
+   ],
+   "defines": [
+    "LEVEL_SURFACE_DEFERRED=1",
+    "LEVEL_SURFACE_UV28=1"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "ivec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "float"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec2"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ],
+    [
+     7,
+     "vec3"
+    ]
+   ],
+   "source_sha256": "cc226961bfd1b4073cc4c2764515f026fba79fe125ed4c916d83ccbcda8c8888",
+   "spirv_sha256": "086112c34ead3943129e603082a7bf25fadedea777adf93b647bbeb890718aea",
+   "unit": "surface"
+  },
+  "surface_wind_branch_VSTree": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     48
+    ],
+    [
+     0,
+     28,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     50,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [
+    "LEVEL_SURFACE_DEFERRED=1",
+    "LEVEL_SURFACE_PIP_WIND_BRANCH=1"
+   ],
+   "entry": "VSTree",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "ivec4"
+    ],
+    [
+     5,
+     "vec4"
+    ],
+    [
+     6,
+     "vec4"
+    ],
+    [
+     7,
+     "vec4"
+    ],
+    [
+     8,
+     "vec4"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "float"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec2"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ],
+    [
+     7,
+     "vec3"
+    ]
+   ],
+   "source_sha256": "29a35b886c32565982d221e596a318f9b7e6ba265bb424942b7df4922ca60e1b",
+   "spirv_sha256": "dcba41a0b50f90527628871325ebc827ea4cd29b4c7ba6dcd1762033f267b5d3",
+   "unit": "surface_wind"
+  },
+  "surface_wind_trunk_VSTree": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     48
+    ]
+   ],
+   "defines": [
+    "LEVEL_SURFACE_DEFERRED=1",
+    "LEVEL_SURFACE_PIP_WIND_TRUNK=1"
+   ],
+   "entry": "VSTree",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "ivec4"
+    ],
+    [
+     5,
+     "vec4"
+    ],
+    [
+     6,
+     "vec4"
+    ],
+    [
+     7,
+     "vec4"
+    ],
+    [
+     8,
+     "vec4"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec3"
+    ],
+    [
+     2,
+     "float"
+    ],
+    [
+     3,
+     "float"
+    ],
+    [
+     4,
+     "vec2"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ],
+    [
+     7,
+     "vec3"
+    ]
+   ],
+   "source_sha256": "29a35b886c32565982d221e596a318f9b7e6ba265bb424942b7df4922ca60e1b",
+   "spirv_sha256": "d44068b3b2843ff18493a17eaf4e4417c8aefd3340bba9e18a5b8ff415d76e95",
+   "unit": "surface_wind"
+  },
+  "transparent1_PSMain": {
+   "bindings": [
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=1",
+    "TRANSPARENT_ONE_BONE=0"
+   ],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     6,
+     "float"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "3512ae6568df5f2a894cc43732c632351384507644ac4d54db1eb359ca69b3d7",
+   "unit": "transparent"
+  },
+  "transparent1_bone0_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     336
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=1",
+    "TRANSPARENT_ONE_BONE=0"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "float"
+    ],
+    [
+     7,
+     "float"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "c7df571fa8b1313055ba9620cc23fde36c6829565dc772e0998914b5f26308d0",
+   "unit": "transparent"
+  },
+  "transparent1_bone1_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     336
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     6144
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=1",
+    "TRANSPARENT_ONE_BONE=1"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "uvec4"
+    ],
+    [
+     3,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "float"
+    ],
+    [
+     7,
+     "float"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "6f13ea315d40a6efe9d4e2854ad93eb30fe9d1a5d38e01eee1e81c72a0de29de",
+   "unit": "transparent"
+  },
+  "transparent2_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     336
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     19,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ],
+    [
+     0,
+     49,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=2",
+    "TRANSPARENT_ONE_BONE=0"
+   ],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     7,
+     "float"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "3703e666999818df106b186184a121b9afaabdb81e0fd1e40890f54f3af506c8",
+   "unit": "transparent"
+  },
+  "transparent2_bone0_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     336
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=2",
+    "TRANSPARENT_ONE_BONE=0"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "float"
+    ],
+    [
+     7,
+     "float"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "bb849766d3b1edd3ec183d6ee114910966f82aaf0b1ed701601a2d6fb9989c3d",
+   "unit": "transparent"
+  },
+  "transparent2_bone1_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     336
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     6144
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=2",
+    "TRANSPARENT_ONE_BONE=1"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "uvec4"
+    ],
+    [
+     3,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "float"
+    ],
+    [
+     7,
+     "float"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "398827d9cad6998e7e65c3f2de81743e02e0f17aebed1079dff7ef6a77175959",
+   "unit": "transparent"
+  },
+  "transparent3_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     336
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=3",
+    "TRANSPARENT_ONE_BONE=0"
+   ],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     7,
+     "float"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "c7300d15a67e800612ad12871b04677272873fe38bcfc1a931e3dfb1be51fe9f",
+   "unit": "transparent"
+  },
+  "transparent3_bone0_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     336
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=3",
+    "TRANSPARENT_ONE_BONE=0"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "float"
+    ],
+    [
+     7,
+     "float"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "05471acf43d25d6f2dab699231a415a20565ca7a4dcd953f7873e9bb2bc07a0d",
+   "unit": "transparent"
+  },
+  "transparent4_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     336
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=4",
+    "TRANSPARENT_ONE_BONE=0"
+   ],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     6,
+     "float"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "27588248861e9660df4ceb62467bb8dbf8545b0aea6efcaae2dd3e2e2cfb2322",
+   "unit": "transparent"
+  },
+  "transparent4_bone1_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     336
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     6144
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=4",
+    "TRANSPARENT_ONE_BONE=1"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "uvec4"
+    ],
+    [
+     3,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "float"
+    ],
+    [
+     7,
+     "float"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "6f13ea315d40a6efe9d4e2854ad93eb30fe9d1a5d38e01eee1e81c72a0de29de",
+   "unit": "transparent"
+  },
+  "transparent5_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     336
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     19,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ],
+    [
+     0,
+     49,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=5",
+    "TRANSPARENT_ONE_BONE=0"
+   ],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     7,
+     "float"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "d0797879e8ac5e2a42d1b083b1a6053030d1d28c3fd73cac129731d3abe7363b",
+   "unit": "transparent"
+  },
+  "transparent5_bone0_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     336
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=5",
+    "TRANSPARENT_ONE_BONE=0"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "ivec2"
+    ],
+    [
+     5,
+     "ivec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "float"
+    ],
+    [
+     7,
+     "float"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "ff8ca5a6b07705caae14981eb1771d0b0d67776389e4daee67c996c4097ea27a",
+   "unit": "transparent"
+  },
+  "transparent6_PSMain": {
+   "bindings": [
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     50,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=6",
+    "TRANSPARENT_ONE_BONE=0"
+   ],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     6,
+     "float"
+    ],
+    [
+     7,
+     "float"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "9f68369732cb72d3832462945c7a90424c2c0a359c6d9652ac3b77d0ed006ff5",
+   "unit": "transparent"
+  },
+  "transparent6_bone0_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     336
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=6",
+    "TRANSPARENT_ONE_BONE=0"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "float"
+    ],
+    [
+     7,
+     "float"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "fffe9b488176b802bd9db2cc9ab843ae3bbff39417051875e7f0a40c38b4d803",
+   "unit": "transparent"
+  },
+  "transparent6_bone1_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     336
+    ],
+    [
+     0,
+     1,
+     "ubos",
+     6144
+    ]
+   ],
+   "defines": [
+    "TRANSPARENT_FAMILY=6",
+    "TRANSPARENT_ONE_BONE=1"
+   ],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "uvec4"
+    ],
+    [
+     3,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "float"
+    ],
+    [
+     7,
+     "float"
+    ]
+   ],
+   "source_sha256": "dd0a257615745e75104450662c297e0ac848701fb76ee0fb1c9dec96dfe1b8df",
+   "spirv_sha256": "2afb960dc8936cbe9a113d74ede0dc112c48134440505196113436ef5897a5c6",
+   "unit": "transparent"
+  },
+  "wallmark_PSMain": {
+   "bindings": [
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "9479670d26d2438927408da1ea5123f229b0c04a71304627bdd64a7993a20e91",
+   "spirv_sha256": "df2b5c5ff711e6a47dfd3d9d3271e6a3ff647416be1ea34d00b293cc2108c29d",
+   "unit": "wallmark"
+  },
+  "wallmark_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     96
+    ]
+   ],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "ivec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "9479670d26d2438927408da1ea5123f229b0c04a71304627bdd64a7993a20e91",
+   "spirv_sha256": "e8112bee9624c0c1e66e78d800a9d2e6533609f333edf305a1acca400859a08e",
+   "unit": "wallmark"
+  },
+  "water_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     368
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     19,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     20,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     21,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     22,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     23,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     25,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ],
+    [
+     0,
+     49,
+     "separate_samplers",
+     0
+    ],
+    [
+     0,
+     50,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ],
+    [
+     7,
+     "vec3"
+    ],
+    [
+     8,
+     "float"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "0f129605754b1d991bb1cc1c9a0b7a74d9eb8ea475ca1790e164f16c1cd3588c",
+   "spirv_sha256": "c0c023c3493c0f2382f29121586454e2dfbed5f88c4a6dced5a8bd804c8e3d4f",
+   "unit": "water"
+  },
+  "water_VSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     368
+    ]
+   ],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec4"
+    ],
+    [
+     3,
+     "vec4"
+    ],
+    [
+     4,
+     "vec4"
+    ],
+    [
+     5,
+     "ivec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec2"
+    ],
+    [
+     1,
+     "vec4"
+    ],
+    [
+     2,
+     "vec3"
+    ],
+    [
+     3,
+     "vec3"
+    ],
+    [
+     4,
+     "vec3"
+    ],
+    [
+     5,
+     "vec3"
+    ],
+    [
+     6,
+     "vec3"
+    ],
+    [
+     7,
+     "vec3"
+    ],
+    [
+     8,
+     "float"
+    ]
+   ],
+   "source_sha256": "0f129605754b1d991bb1cc1c9a0b7a74d9eb8ea475ca1790e164f16c1cd3588c",
+   "spirv_sha256": "e5a72c874365b522605c51b6a5f344e9d3cad5a5f7feceb941f9ca4803e8a52d",
+   "unit": "water"
+  },
+  "weather_PSCloud": {
+   "bindings": [
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     19,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     49,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSCloud",
+   "inputs": [
+    [
+     0,
+     "vec4"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "1495c174cc12f0cf4d89d9cba09019f2e9cacabbcabc05565f91117528439910",
+   "spirv_sha256": "9042d3a96121e5610167b0617c67963cf97ff0ece3f4e06159e609a5f7466f8b",
+   "unit": "weather"
+  },
+  "weather_PSFull": {
+   "bindings": [
+    [
+     0,
+     20,
+     "separate_images",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSFull",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "1495c174cc12f0cf4d89d9cba09019f2e9cacabbcabc05565f91117528439910",
+   "spirv_sha256": "62608b9ba6a63f883b3a304035a9c6382dc389491048472f7b807d3414a0e3b5",
+   "unit": "weather"
+  },
+  "weather_PSSky": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSSky",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "1495c174cc12f0cf4d89d9cba09019f2e9cacabbcabc05565f91117528439910",
+   "spirv_sha256": "7a5017178b05eb6a6a9e3a4eb3eb14af820d0b123e784654174c1b404e373257",
+   "unit": "weather"
+  },
+  "weather_VSCloud": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ]
+   ],
+   "defines": [],
+   "entry": "VSCloud",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ],
+    [
+     1,
+     "vec2"
+    ],
+    [
+     2,
+     "vec2"
+    ]
+   ],
+   "source_sha256": "1495c174cc12f0cf4d89d9cba09019f2e9cacabbcabc05565f91117528439910",
+   "spirv_sha256": "146992a5c3b0bdae72c71798e21f224249f26982b8a4b59ff75cd92033c2bd99",
+   "unit": "weather"
+  },
+  "weather_VSFull": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSFull",
+   "inputs": [],
+   "outputs": [],
+   "source_sha256": "1495c174cc12f0cf4d89d9cba09019f2e9cacabbcabc05565f91117528439910",
+   "spirv_sha256": "e1546438d3ee83a045469877dbf11412db9adb81c6ad22c318af17e8a7c3dd8f",
+   "unit": "weather"
+  },
+  "weather_VSSky": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     256
+    ]
+   ],
+   "defines": [],
+   "entry": "VSSky",
+   "inputs": [
+    [
+     0,
+     "vec3"
+    ],
+    [
+     1,
+     "vec3"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec3"
+    ]
+   ],
+   "source_sha256": "1495c174cc12f0cf4d89d9cba09019f2e9cacabbcabc05565f91117528439910",
+   "spirv_sha256": "21867beab3f7fa488741c506c8ba05901d5bd2b1dad35271a05270a735a70fbb",
+   "unit": "weather"
+  }
+ }
+}

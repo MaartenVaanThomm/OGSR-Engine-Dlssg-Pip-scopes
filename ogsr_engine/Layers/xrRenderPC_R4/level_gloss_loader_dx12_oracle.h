@@ -56,6 +56,7 @@
 #include <unordered_map>
 
 #include "../../Include/level_gloss.h"
+#include "../../Include/vk_m1_gate.h"
 #include "../../Include/level_texture.h"
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/xrRender_console.h"
@@ -256,7 +257,7 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
             if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
                 continue;
             level_gloss::Mode mode{};
-            if (!level_gloss::classify(pass->ps->cName.c_str(), mode))
+            if (!vk_m1::classifyGloss(pass->ps->cName.c_str(), mode))
                 continue;
             uint32_t req[4]{level_gloss::unused, level_gloss::unused, level_gloss::unused,
                 level_gloss::unused};
@@ -313,7 +314,7 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
             if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
                 continue;
             level_gloss::Mode mode{};
-            if (!level_gloss::classify(pass->ps->cName.c_str(), mode))
+            if (!vk_m1::classifyGloss(pass->ps->cName.c_str(), mode))
                 continue;
             uint32_t extra[2]{level_gloss::unused, level_gloss::unused};
             uint32_t extraCount = 0;
@@ -363,7 +364,7 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
             if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
                 continue;
             level_gloss::Mode mode{};
-            if (!level_gloss::classify(pass->ps->cName.c_str(), mode))
+            if (!vk_m1::classifyGloss(pass->ps->cName.c_str(), mode))
                 continue;
             if (level_gloss::parallaxFor(pass->ps->cName.c_str()) == level_gloss::Parallax::None)
                 continue;
@@ -399,7 +400,7 @@ inline bool bind(SPass* pass, level_gloss::Binding& out) {
     if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
         return false;
     level_gloss::Mode mode{};
-    if (!level_gloss::classify(pass->ps->cName.c_str(), mode))
+    if (!vk_m1::classifyGloss(pass->ps->cName.c_str(), mode))
         return false;
     uint32_t req[4]{level_gloss::unused, level_gloss::unused, level_gloss::unused,
         level_gloss::unused};

@@ -38,7 +38,7 @@
 #include <utility>
 #include <vector>
 
-static_assert(vk_game::version == 12, "Vulkan DeferredWeather requires deferred packet ABI 12");
+static_assert(vk_game::version == 13, "Vulkan DeferredWeather requires deferred packet ABI 13");
 static_assert(2 * sizeof(level_weather::Constants) == 512,
     "Vulkan DeferredWeather constants pair must mirror the frozen 256-byte WeatherConstants");
 

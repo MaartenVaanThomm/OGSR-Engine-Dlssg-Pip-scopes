@@ -2,12 +2,33 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 #include "level_gloss.h"
+#include "level_shadow_tree_shader.h"
 #include "level_view.h"
 
 namespace level_surface
 {
+
+// Reuse N7 wind constants and deformation in the deferred tree VS for
+// MAIN and PiP. The shadow shader keeps its own register layout.
+namespace pip_wind_shader
+{
+inline constexpr std::string_view shadowText = level_shadow_tree::source;
+inline constexpr auto constantsBegin = shadowText.find("cbuffer TreeWind");
+inline constexpr auto constantsEnd = shadowText.find("Texture2D albedoMap");
+inline constexpr auto mathBegin = shadowText.find("float3 TreeTrunk(");
+inline constexpr auto mathEnd = shadowText.find("TreeDepthOut VSMain(");
+static_assert(constantsBegin < constantsEnd && constantsEnd < mathBegin &&
+    mathBegin < mathEnd && mathEnd < shadowText.size());
+inline constexpr auto constants = shadowText.substr(constantsBegin, constantsEnd - constantsBegin);
+inline constexpr auto math = shadowText.substr(mathBegin, mathEnd - mathBegin);
+inline constexpr char resources[] = R"(
+Texture2D windWaves : register(t12);
+SamplerState linearWrap : register(s2);
+)";
+} // namespace pip_wind_shader
 
 // The HLSL SurfaceGloss branches below switch on these exact LEVELGBGLOSS
 // mode words; they must track level_gloss::Mode, whose values never change.
@@ -40,7 +61,11 @@ cbuffer LevelConstants : register(b0)
     float3 fog;
     float fogFar;
     float3 sun;
+#ifdef LEVEL_SURFACE_DEFERRED
+    float staticArefFinalUv;
+#else
     float padSun;
+#endif
     float3 direction;
     float padDirection;
     float3 ambient;
@@ -171,6 +196,13 @@ VSOutput VSTree(VSTreeInput input)
         dot(input.instance1, position),
         dot(input.instance2, position));
     precise float2 texcoord = float2(input.texcoord.xy) * input.instance3.xy;
+#if defined(LEVEL_SURFACE_PIP_WIND_BRANCH)
+    instancePosition += TreeBranches(input.instance1, instancePosition,
+        instancePosition.y - input.instance1.w, texcoord.y);
+#elif defined(LEVEL_SURFACE_PIP_WIND_TRUNK)
+    float3 trunk = TreeTrunk(input.instance1.w, instancePosition.y - input.instance1.w);
+    instancePosition.xz += trunk.xy;
+#endif
     precise float3 objectNormal = 2.0f * input.normal.bgr - 1.0f;
     output.position = mul(float4(instancePosition, 1.0f), vp);
     output.texcoord = texcoord;
@@ -447,7 +479,6 @@ PSOutput PSMain(VSOutput input)
     // final UV plus the G-buffer height H. The draw-uniform branches below
     // keep implicit derivatives defined (no Sample sits in a
     // pixel-varying conditional); steep marching uses explicit lod only.
-    // The kind-3 clip below still reads the original UV.
     precise float parallaxWord = ParallaxMode();
     precise float2 finalUv = input.texcoord;
     precise float parallaxH = 0.0f;
@@ -468,14 +499,20 @@ PSOutput PSMain(VSOutput input)
         // albedo *= lerp(1, saturate((H + 0.15) * 2), pom.w).
         parallaxH = heightTexture.Sample(smp_base, finalUv).r;
     }
-    // Kind-3 coverage always reads the original mesh UV, even when parallax
-    // shifted the base sample; the kind branch is draw-uniform, so the two
-    // unconditional fetches keep defined derivatives (identical UVs fold
-    // to one fetch under /O3).
+    // Confirmed static AREF clips the shifted base sample as in R4 sload.
+    // Other cutouts use the mesh UV for coverage. Both branches are draw-uniform.
     float4 albedo;
     [branch] if (kind == 3u)
     {
-        clip(baseTexture.Sample(smp_base, input.texcoord).a - alphaRef);
+        albedo = baseTexture.Sample(smp_base, finalUv);
+        float coverage = albedo.a;
+        [branch] if (staticArefFinalUv == 0.0f)
+            coverage = baseTexture.Sample(smp_base, input.texcoord).a;
+        clip(coverage - alphaRef);
+    }
+    else if (glossMode == 7u)
+    {
+        // R4 deffer_impl_flat has no USE_TDETAIL at distance (GPT-6.3 Astra).
         albedo = baseTexture.Sample(smp_base, finalUv);
     }
     else
@@ -753,8 +790,8 @@ static_assert(offsetof(Constants, atmosphere) == 96);
 // 96..108 (sky.rgb) carry pom x, y, z, byte 108 (fogNear) carries pom w,
 // byte 112 (fog.r) carries parallaxHeight (Classic only, else 0) and byte
 // 116 (fog.g) carries the parallax mode as float (0 None, 1 Classic,
-// 2 Steep, tracking level_gloss::Parallax). Every other atmosphere byte
-// keeps the real atmosphere; the sky PSO binds the same struct with the
+// 2 Steep, tracking level_gloss::Parallax). Byte 140 (padSun) carries the
+// staticArefFinalUv flag on geometry draws. The sky PSO binds the same struct with the
 // real atmosphere untouched. The caller requires a lit view with an active
 // validated level_lighting stream; Constants above stays the forward-mode
 // struct and is untouched.
@@ -782,6 +819,8 @@ static_assert(offsetof(DeferredConstants, viewProjection) == 0);
 static_assert(offsetof(DeferredConstants, materialValue) == 88);
 static_assert(offsetof(DeferredConstants, hemiSource) == 92);
 static_assert(offsetof(DeferredConstants, atmosphere) == 96);
+static_assert(offsetof(DeferredConstants, atmosphere) +
+    offsetof(level_view::Atmosphere, padSun) == 140);
 // Static parallax byte layout inside the atmosphere mirror above: sky.rgb at
 // +0, fogNear at +12, fog[0] at +16, fog[1] at +20.
 static_assert(offsetof(level_view::Atmosphere, sky) == 0);
