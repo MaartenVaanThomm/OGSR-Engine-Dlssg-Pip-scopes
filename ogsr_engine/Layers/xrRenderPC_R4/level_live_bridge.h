@@ -277,11 +277,6 @@ inline void clearCaches()
 
 namespace level_live_bridge {
 
-// Shared with the R4 combine diagnostic so both producers report the same inputs.
-level_post_dof::Inputs capturePostDof(const CRenderTarget* target, bool pip, int pnvMode);
-void logPostDof(const level_post_dof::Inputs& inputs, bool native, bool pip,
-    std::uint32_t frame, int play, bool sampled);
-
 struct Binding {
     uint32_t visual = 0;
     uint32_t generation = 0;
@@ -3439,7 +3434,8 @@ inline void commit(
     }
 #endif
     if (s.native) {
-        // view.postDof stays default: N8 post-processing is not imported.
+        if (level_backend::wantsPost())
+            view.postDof = level_backend::postDof(renderer.Target, pip, ps_pnv_mode);
         const level_post_bloom::ImageCorrections imageCorrections{
             ps_r2_img_exposure, ps_r2_img_gamma, ps_r2_img_saturation,
             {ps_r2_img_cg.x, ps_r2_img_cg.y, ps_r2_img_cg.z}};
@@ -3515,7 +3511,8 @@ inline void commit(
                 // Keep the synthetic post-chain control independent of the live PP clock.
                 if (!syntheticPost && level_backend::collecting() && renderer.Target)
                 {
-                    // view.postPp stays default: N8 post-processing is not imported.
+                    if (level_backend::wantsPost())
+                        view.postPp = level_backend::postPp(renderer.Target);
                     view.flare = level_flare_bridge::capture(view.frame, view.play, view.pip);
                     view.cas = ps_r_cas;
                 }
@@ -3564,6 +3561,8 @@ inline void commit(
         // the next frame; a skipped present must never commit.
         s.frameSequencer.commitPresented(level_frame::viewId(pip),
             view.frameRecord.aaEnabled);
+        if (level_backend::wantsPost() && !s.root.empty())
+            level_backend::logPostDof(view.postDof, pip, frame, playIdx, sampled);
     }
 
     if (sunArmed && view.shadows.active)

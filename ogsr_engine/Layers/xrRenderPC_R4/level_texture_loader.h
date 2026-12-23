@@ -127,10 +127,10 @@ inline void initOnce() {
 
     if (!materials)
         return;
-    if (level_backend::collecting() && live && !control) {
+    if (level_backend::catalogUploads() && live && !control) {
         s.native = true;
         s.enabled = true;
-    } else if (!level_backend::collecting() && g_current_renderer != 5 && control && catalog && !live) {
+    } else if (!level_backend::catalogUploads() && g_current_renderer != 5 && control && catalog && !live) {
         s.enabled = true;
     }
     s.surface = surface;

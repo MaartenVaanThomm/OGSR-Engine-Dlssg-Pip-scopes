@@ -10,6 +10,7 @@
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/dxWallMarkArray.h"
 #include "r4_rendertarget.h"
+#include "vk_level_backend.h"
 
 void VkCollectDeviceDestroy(bool keepTextures)
 {
@@ -91,6 +92,7 @@ class VkCollectRenderer final : public VkLoadingRenderer
     {
         if (!vk_game::live) return;
         R_ASSERT(!g_collectDeviceRender && !RImplementation.Models);
+        VkInstallLevelBackend();
         HW.noLegacy = true;
         HW.FeatureLevel = D3D_FEATURE_LEVEL_11_0;
         HW.Caps.Update();

@@ -97,6 +97,9 @@ public:
     CResourceManager() : bDeferredLoad(TRUE) {}
     ~CResourceManager();
 
+    // Shader family queries of the shared texture loader (from DX12).
+    bool DescribeBlender(LPCSTR name, CInifile& ini) const;
+    bool IsTerrainBlender(LPCSTR name) const;
     void _GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps);
     void _DumpMemoryUsage();
 

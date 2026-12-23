@@ -2,6 +2,7 @@
 
 #include "ResourceManager.h"
 #include "blenders/blender.h"
+#include "blenders/Blender_CLSID.h"
 
 BOOL bShadersXrExport{};
 
@@ -54,6 +55,21 @@ void CResourceManager::OnDeviceCreate()
     }
 
     m_textures_description.Load();
+}
+
+bool CResourceManager::DescribeBlender(LPCSTR name, CInifile& ini) const
+{
+    const auto it = m_blenders.find(name);
+    if (it == m_blenders.end() || !it->second)
+        return false;
+    it->second->SaveIni(&ini, name);
+    return ini.section_exist(name);
+}
+
+bool CResourceManager::IsTerrainBlender(LPCSTR name) const
+{
+    const auto it = m_blenders.find(name);
+    return it != m_blenders.end() && it->second && it->second->getDescription().CLS == B_BmmD;
 }
 
 void CResourceManager::LoadShaderFile(LPCSTR fname)
