@@ -55,6 +55,7 @@ local TEXT = {
 		empty_hide = "Puste sloty: Ukryj",
 		int_show = "Zintegrowane: Poka¿",
 		int_hide = "Zintegrowane: Ukryj",
+		key_warn_fmt = "UWAGA: konflikt z akcj¹ %s",
 	},
 	en = {
 		slot_silencer = "SILENCER",
@@ -80,6 +81,7 @@ local TEXT = {
 		empty_hide = "Empty slots: Hide",
 		int_show = "Integrated: Show",
 		int_hide = "Integrated: Hide",
+		key_warn_fmt = "WARN: also bound to %s",
 	},
 }
 
@@ -178,6 +180,21 @@ local function safe_call(obj, method, ...)
 	return pcall(fn, obj, ...)
 end
 
+local function key_bound_action_name(dik)
+	if not dik or type(dik_to_bind) ~= "function" then return nil end
+	local ok, b = pcall(dik_to_bind, dik)
+	if not ok or type(b) ~= "number" then return nil end
+	if b == -2 or b == 4294967294 or b < 0 then return nil end
+	local label = nil
+	if key_bindings ~= nil then
+		pcall(function()
+			for k, v in pairs(key_bindings) do
+				if v == b and type(k) == "string" then label = k break end
+			end
+		end)
+	end
+	return label or tostring(b)
+end
 local function get_ui_event(name)
 	local ok, val = pcall(function() return ui_events[name] end)
 	if ok and val ~= nil then return val end
@@ -1297,10 +1314,18 @@ function CUIWpnAttachMenu:UpdateSettingsPanel()
 		self.btn_rebind:SetText(tr("rebind_press"))
 		self.btn_hovers["rebind"].active = true
 		self.cfg_hint:SetText(tr("hint_rebind"))
+		self.cfg_hint:SetTextColor(215, 185, 198, 212)
 	else
 		self.btn_rebind:SetText(tr("key_prefix") .. ktxt)
 		self.btn_hovers["rebind"].active = false
-		self.cfg_hint:SetText(tr("hint_close"))
+		local bound_name = key_bound_action_name(cfg.key_dik)
+		if bound_name then
+			self.cfg_hint:SetText(string.format(tr("key_warn_fmt"), bound_name))
+			self.cfg_hint:SetTextColor(255, 175, 95, 255)
+		else
+			self.cfg_hint:SetText(tr("hint_close"))
+			self.cfg_hint:SetTextColor(215, 185, 198, 212)
+		end
 	end
 	self.btn_mode:SetText(cfg.hold_mode and tr("mode_hold") or tr("mode_toggle"))
 	self.btn_empty:SetText(cfg.show_empty and tr("empty_show") or tr("empty_hide"))
