@@ -30,7 +30,11 @@ wait 30
 key k3 up
 wait 800
 marker pso_attached
-wait 200
+wait 100
+key kB up
+wait 600
+key kB down
+wait 700
 key kRIGHT down
 wait 30
 key kRIGHT up
