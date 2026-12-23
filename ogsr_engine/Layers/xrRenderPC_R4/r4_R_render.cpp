@@ -438,6 +438,9 @@ void CRender::Render()
         copy_scene_depth(Target->rt_zbuffer);
     }
 
+    if (Target->ssfx_ao_il_enabled())
+        Target->phase_ssfx_special_pos(cmd_list);
+
     // Wall marks
     if (Wallmarks)
     {
@@ -446,9 +449,6 @@ void CRender::Render()
         Target->phase_wallmarks(cmd_list);
         Wallmarks->Render(); // wallmarks has priority as normal geometry
     }
-
-    if (Target->ssfx_ao_il_enabled())
-        Target->phase_ssfx_special_pos(cmd_list);
 
     {
         //	TODO: DX10: Implement DX10 rain.
