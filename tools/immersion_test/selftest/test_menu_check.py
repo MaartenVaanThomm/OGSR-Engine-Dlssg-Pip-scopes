@@ -297,7 +297,8 @@ class MenuCheckSelfTest(unittest.TestCase):
                       'addon_flags': fl, 'inv_count': inv, 'ui_menu': '0', 'inv_sections': isec})
             rows.append(r)
 
-        push(100.0, 'before', 'wpn_ak74_pso', 'wpn_addon_scope_pso', '1', '9', 'bolt:1;wpn_abakan_pso:1;wpn_addon_scope_kobra:1;wpn_ak74_pso:1')
+        push(80.0, 'abakan_pso_ready', 'wpn_abakan_pso', 'wpn_addon_scope_pso', '1', '9', inv0)
+        push(100.0, 'ak_ready', 'wpn_ak74_pso', 'wpn_addon_scope_pso', '1', '9', 'bolt:1;wpn_abakan_pso:1;wpn_addon_scope_kobra:1;wpn_ak74_pso:1')
         push(200.0, 'kobra_selected', 'wpn_ak74_pso', 'wpn_addon_scope_pso', '1', '9', inv0)
         push(220.0, 'swap_started', 'wpn_ak74', '', '0', '10', inv_after)
         for t in range(280, 4501, 40):

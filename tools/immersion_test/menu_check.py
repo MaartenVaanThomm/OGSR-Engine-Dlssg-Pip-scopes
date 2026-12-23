@@ -77,7 +77,7 @@ REQUIRED_MARKERS = {
     'menu_console': ['pre_console', 'console_open', 'key_held', 'key_released', 'console_closed'],
     'menu_swap_close_100ms': ['before', 'menu_open', 'kobra_selected', 'menu_closed_100', 'after_wait'],
     'menu_swap_back_to_pso': ['before', 'kobra_selected_1', 'after_first_swap', 'back_selected', 'after_back', 'closed_end'],
-    'menu_swap_switch_weapon': ['before', 'kobra_selected', 'swap_started', 'weapon_switched', 'after_4s'],
+    'menu_swap_switch_weapon': ['abakan_pso_ready', 'ak_ready', 'kobra_selected', 'swap_started', 'weapon_switched', 'after_4s'],
 }
 
 
@@ -538,18 +538,20 @@ def check_rows(scenario, rows, meta):
             f'inv before={iv(r_b, "inv_count")} after_first={iv(r_af, "inv_count")} closed_end={iv(r_ce, "inv_count")} diff={inv_diff}')
 
     elif scenario == 'menu_swap_switch_weapon':
-        r_b, r_sel, r_ss, r_ws, r_a4 = (row_at(rows, m) for m in ('before', 'kobra_selected', 'swap_started', 'weapon_switched', 'after_4s'))
+        r_ab0, r_ak0, r_sel, r_ss, r_ws, r_a4 = (row_at(rows, m) for m in ('abakan_pso_ready', 'ak_ready', 'kobra_selected', 'swap_started', 'weapon_switched', 'after_4s'))
         t_ws, t_a4 = tms(r_ws), tms(r_a4)
         inv_sel_txt = r_sel.get('inv_sections', '')
         inv0 = parse_inv_sections(inv_sel_txt)
         invf = parse_inv_sections(r_a4.get('inv_sections', ''))
         inv0_abakan = inv0.get('wpn_abakan_pso', 0)
+        ab_pso_ready = r_ab0.get('active_section') == 'wpn_abakan_pso' and r_ab0.get('scope_section') == 'wpn_addon_scope_pso' and (iv(r_ab0, 'addon_flags') & 1) == 1
+        ak_pso_ready = r_ak0.get('active_section', '').startswith('wpn_ak74') and r_ak0.get('scope_section') == 'wpn_addon_scope_pso' and (iv(r_ak0, 'addon_flags') & 1) == 1
         sel_pso = r_sel.get('scope_section') == 'wpn_addon_scope_pso' and (iv(r_sel, 'addon_flags') & 1) == 1
         switch_win = in_win(rows, t_ws - 50, t_ws + 600)
         switched_seen = any(r.get('active_section') == 'wpn_abakan_pso' for r in switch_win)
         settled = in_win(rows, t_a4 - 1500, t_a4)
-        add('preconditions_pso_kobra_ready_and_abakan_given', sel_pso and inv0_abakan == 1 and switched_seen,
-            f'kobra_selected active={r_sel.get("active_section")!r} scope={r_sel.get("scope_section")!r} flags={iv(r_sel, "addon_flags")} wpn_abakan_pso_in_inv={inv0_abakan} switched_to_abakan_in_window={switched_seen}')
+        add('preconditions_pso_kobra_ready_and_abakan_given', ab_pso_ready and ak_pso_ready and sel_pso and inv0_abakan == 1 and switched_seen,
+            f'abakan_pso_ready active={r_ab0.get("active_section")!r} scope={r_ab0.get("scope_section")!r} flags={iv(r_ab0, "addon_flags")}; ak_ready active={r_ak0.get("active_section")!r} scope={r_ak0.get("scope_section")!r} flags={iv(r_ak0, "addon_flags")}; kobra_selected active={r_sel.get("active_section")!r} scope={r_sel.get("scope_section")!r} flags={iv(r_sel, "addon_flags")} wpn_abakan_pso_in_inv={inv0_abakan} switched_to_abakan_in_window={switched_seen}')
         c_kept = bool(settled) and all(
             r.get('active_section') == 'wpn_abakan_pso' and r.get('scope_section') == 'wpn_addon_scope_pso' and (iv(r, 'addon_flags') & 1) == 1
             for r in settled)
