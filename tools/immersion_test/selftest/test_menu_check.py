@@ -221,5 +221,33 @@ class MenuCheckSelfTest(unittest.TestCase):
         self.assertEqual(s['finding']['verdict'], 'reproduced')
 
 
+    def test_b2_async_settled_window_rule(self):
+        rows = []
+        for m, t, sec, sc, flags, inv, ui in [
+            ('equipped', 100.0, 'wpn_ak74', '', '0', '9', '0'),
+            ('menu_open', 200.0, 'wpn_ak74', '', '0', '9', '1'),
+            ('pso_attached', 400.0, 'wpn_ak74_pso', 'wpn_addon_scope_pso', '1', '8', '1'),
+            ('kobra_selected', 500.0, 'wpn_ak74_pso', 'wpn_addon_scope_pso', '1', '8', '1'),
+            ('swapped', 510.0, 'wpn_ak74_pso', 'wpn_addon_scope_pso', '1', '8', '1'),
+            ('after_2s', 2600.0, 'wpn_ak74_cobra', 'wpn_addon_scope_kobra', '1', '8', '1'),
+            (None, 3000.0, 'wpn_ak74_cobra', 'wpn_addon_scope_kobra', '1', '8', '0'),
+            ('after_close', 3500.0, 'wpn_ak74_cobra', 'wpn_addon_scope_kobra', '1', '8', '0'),
+        ]:
+            r = {c: '0' for c in menu_check.REQUIRED_COLS}
+            r.update({'t_ms': str(t), 'dt': '0.016', 'marker': m or '', 'active_section': sec, 'scope_section': sc, 'addon_flags': flags, 'inv_count': inv, 'ui_menu': ui})
+            rows.append(r)
+        meta = {'exit_reason': 'done', '_log_text': 'immersion_replay: done frames=10 csv=x\n'}
+        ok = menu_check.check_rows('menu_scope_swap', rows, meta)
+        self.assertEqual(ok['finding']['verdict'], 'not reproduced', ok)
+        self.assertTrue(ok['pass'], ok['checks'])
+        bad_rows = [dict(r) for r in rows]
+        for r in bad_rows:
+            if float(r['t_ms']) >= 2600.0:
+                r['scope_section'] = ''
+                r['addon_flags'] = '0'
+        bad = menu_check.check_rows('menu_scope_swap', bad_rows, meta)
+        self.assertEqual(bad['finding']['verdict'], 'reproduced')
+        self.assertFalse(bad['pass'])
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

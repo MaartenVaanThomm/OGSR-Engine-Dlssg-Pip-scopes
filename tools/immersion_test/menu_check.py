@@ -394,13 +394,14 @@ def check_rows(scenario, rows, meta):
         add('pso_attached_after_first_k3', c_pso, f'pso_attached addon_flags={pso_flags} bit1={pso_flags & 1} scope_section={pso_scope!r}')
 
         inv_before = iv(r_sel, 'inv_count')
-        inv_at_swap, inv_after2 = iv(r_sw, 'inv_count'), iv(r_2s, 'inv_count')
-        sw_scope = r_sw.get('scope_section', '')
+        inv_after_close = iv(r_ac, 'inv_count')
+        inv_after2 = iv(r_2s, 'inv_count')
+        inv_net = inv_after_close - inv_before
+        settled = in_win(rows, tms(r_2s), tms(r_ac))
+        fl_2s, fl_ac = iv(r_2s, 'addon_flags'), iv(r_ac, 'addon_flags')
         end_scope = r_2s.get('scope_section', '')
-        fl_sw, fl_2s = iv(r_sw, 'addon_flags'), iv(r_2s, 'addon_flags')
-        scope_kept = (fl_sw & 1) == 1 and (fl_2s & 1) == 1
-        swapped_to_kobra = (sw_scope == 'wpn_addon_scope_kobra' and end_scope == 'wpn_addon_scope_kobra')
-        inv_net = inv_after2 - inv_before
+        swapped_to_kobra = bool(settled) and all(r.get('scope_section') == 'wpn_addon_scope_kobra' for r in settled)
+        scope_kept = bool(settled) and all((iv(r, 'addon_flags') & 1) == 1 for r in settled)
         add('scenario_preconditions_ak74_menu_pso', c_eq and c_open and c_pso,
             f'equipped_section={eq_sec!r} (ui_menu at menu_open={int(ui_mo)}) pso_attached scope={pso_scope!r} bit1={pso_flags & 1}')
         if not (c_eq and c_open and c_pso):
@@ -412,12 +413,12 @@ def check_rows(scenario, rows, meta):
         sec_seq = [r_eq.get('active_section'), r_pso.get('active_section'), r_sel.get('active_section'),
                    r_sw.get('active_section'), r_2s.get('active_section')]
         finding = {'verdict': verdict,
-                   'rule': 'reproduced (given ak74 equipped + menu open + PSO attached preconditions) if scope_section is not wpn_addon_scope_kobra at swapped AND after_2s, or scope bit (addon_flags&1) drops at swapped/after_2s, or net inv_count change (after_2s - kobra_selected) != 0; not reproduced if all clean; inconclusive if preconditions fail. GA scope_respawn changes active_section to variant sections by config; those changes are reported rather than treated as anomalies by themselves.',
-                   'detail': f'scope_section pso/swap/2s={pso_scope!r}/{sw_scope!r}/{end_scope!r} kobra_both={swapped_to_kobra}; inv kobra_selected={inv_before} swapped={inv_at_swap} after_2s={inv_after2} (net {inv_net:+d}); addon_flags pso/swap/2s={pso_flags}/{fl_sw}/{fl_2s} scope_kept={scope_kept}; active_section eq/pso/sel/swap/2s={sec_seq}'}
-        metrics.update(inv_kobra_selected=inv_before, inv_swapped=inv_at_swap, inv_after_2s=inv_after2, inv_net_change=inv_net,
+                   'rule': f'reproduced (given ak74 equipped + menu open + PSO attached preconditions) if on settled window [after_2s, after_close] (n={len(settled)}) all rows do not have scope_section wpn_addon_scope_kobra, or scope bit (addon_flags&1) drops on any settled row, or net inv_count change (after_close - kobra_selected) != 0; not reproduced if all clean; inconclusive if preconditions fail. GA scope_respawn changes active_section to variant sections by config; those changes are reported rather than treated as anomalies by themselves.',
+                   'detail': f'scope_section at after_2s={end_scope!r} all_kobra_in_settled={swapped_to_kobra} settled_rows={len(settled)}; inv kobra_selected={inv_before} after_2s={inv_after2} after_close={inv_after_close} (net {inv_net:+d}); addon_flags after_2s/after_close={fl_2s}/{fl_ac} scope_kept={scope_kept}; active_section eq/pso/sel/swap/2s={sec_seq}'}
+        metrics.update(inv_kobra_selected=inv_before, inv_after_2s=inv_after2, inv_after_close=inv_after_close, inv_net_change=inv_net,
                        scope_swapped_to_kobra=swapped_to_kobra, scope_kept=scope_kept,
-                       active_section_seq=sec_seq, addon_flags_pso_swap_2s=[pso_flags, fl_sw, fl_2s],
-                       scope_section_pso_swap_2s=[pso_scope, sw_scope, end_scope],
+                       active_section_seq=sec_seq, addon_flags_after_2s_close=[fl_2s, fl_ac],
+                       scope_section_pso_after_2s=[pso_scope, end_scope],
                        inventory_listing=INVENTORY_LISTING_NOTE)
         if 'inv_sections' in rows[0]:
             inv_lists = {m: row_at(rows, m).get('inv_sections', '') for m in ('before', 'after_give', 'pso_attached', 'kobra_selected', 'swapped', 'after_2s')}
