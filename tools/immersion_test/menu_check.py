@@ -6,8 +6,8 @@ Python 3 standard library only, plus ffmpeg/ffprobe for stills and comparison vi
 Reuses analyze.load (CSV/video/flash alignment) and analyze helpers.
 
 Exit codes:
-  0 = all scenario rule checks PASS (both runs when a reference run is given)
-  1 = scenario rule checks FAIL (summary/stills/video still written)
+  0 = all scenario rule checks PASS and every finding verdict is 'not reproduced' (both runs when a reference run is given)
+  1 = a precondition/rule check FAILS or a finding verdict is 'reproduced'/'inconclusive' (summary/stills/video still written)
   2 = structural input error (missing files, empty CSV, missing columns, missing required markers)
 """
 import argparse
@@ -47,24 +47,20 @@ BLOCKED_ZOOM_EPS = 0.001
 B4_MIN_ERR_RAD = 0.01
 B4_RATIO = 1.5
 B4_MARGIN_RAD = 0.002
-B5_ZOOM_TOL = 0.05
 B5_ANGLE_TOL = 0.02
-B5_POS_TOL = 0.005
+B5_POS_TOL = 0.01
 CTRL_ZOOM_MIN = 0.5
 WALK_OPEN_MIN_PATH_M = 0.5
 WALK_OPEN_MIN_SPEED_MPS = 0.4
 SCENARIO_EXTRA_COLS = {'menu_walk': ['actor_x', 'actor_y', 'actor_z']}
 
 INVENTORY_LISTING_NOTE = (
-    'Exact item sections before/after are not obtainable from an existing engine console command, '
-    'existing game.log lines or existing CSV columns (checked console_commands.cpp: g_spawn_to_inventory '
-    'logs no item sections; no Lua-exec console command exists, only lua_help; smoke/GA logs contain no item '
-    'section spawn/despawn lines). inv_count and scope_section cannot distinguish a lost scope from a duplicated '
-    'weapon, and scope_section is CWeapon::GetScopeName() which Weapon.cpp only assigns at construction from '
-    'config scope_name (it never changes to the swapped scope section). Proposed smallest harness column, '
-    'appended after all existing columns: inv_sections = sorted multiset "section:count" entries of all items in '
-    'actor inventory().m_all joined by ";" (escaped with WriteField), so exact sections, losses and duplicates '
-    'are all visible in one column.'
+    'Exact item sections before/after are read from the appended inv_sections column (sorted section:count entries '
+    'of inventory().m_all joined by ";") when the build has it. On runs without inv_sections, exact sections cannot be '
+    'obtained from an existing engine console command, existing game.log lines or older CSV columns (g_spawn_to_inventory '
+    'logs no item sections; only lua_help exists). inv_count alone cannot tell a lost scope from a duplicated weapon, and '
+    'scope_section is CWeapon::GetScopeName() (set at construction from config scope_name; GA scope_respawn respawns a '
+    'new variant weapon object whose own scope_name config differs).'
 )
 
 REQUIRED_MARKERS = {
@@ -308,33 +304,57 @@ def check_rows(scenario, rows, meta):
         metrics['csv_tms_after_close'] = offsets
 
     elif scenario == 'menu_ads_after_close':
-        tc_s = tms(row_at(rows, 'ctrl_settled'))
-        tb_set = tms(row_at(rows, 'b5_settled'))
-        tb_open, tb_closed, tb_ads = tms(row_at(rows, 'b5_open')), tms(row_at(rows, 'b5_closed')), tms(row_at(rows, 'b5_ads_start'))
+        tc_s, tc_m = tms(row_at(rows, 'ctrl_settled')), tms(row_at(rows, 'ctrl_start'))
+        tb_set, tb_ads = tms(row_at(rows, 'b5_settled')), tms(row_at(rows, 'b5_ads_start'))
+        tb_open, tb_closed = tms(row_at(rows, 'b5_open')), tms(row_at(rows, 'b5_closed'))
+
+        def aim_start_time(t0, t1):
+            for i in range(1, len(rows)):
+                ti = tms(rows[i])
+                if t0 <= ti <= t1 and num(rows[i], 'zoom') - num(rows[i - 1], 'zoom') > 0.05:
+                    return ti
+            return None
+
+        tc0 = aim_start_time(tc_m - 50, tc_s)
+        tb0 = aim_start_time(tb_ads, tb_set)
         cw = in_win(rows, tc_s - 300, tc_s + 150)
         bw = in_win(rows, tb_set - 300, tb_set + 150)
         zc, zb = mean_col(cw, 'zoom'), mean_col(bw, 'zoom')
-        c1 = zc is not None and zc > CTRL_ZOOM_MIN
+        c1 = zc is not None and zc > CTRL_ZOOM_MIN and tc0 is not None and tb0 is not None
         u_open_row = num(row_at(rows, 'b5_open'), 'ui_menu')
         c2 = u_open_row == 1
-        between_close_aim = in_win(rows, tb_closed, tb_ads)
-        u_close_max = max(num(r, 'ui_menu') for r in between_close_aim) if between_close_aim else None
+        u_close_max = max((num(r, 'ui_menu') for r in in_win(rows, tb_closed, tb_ads)), default=None)
         c3 = u_close_max is not None and u_close_max == 0
-        add('control_aim_reaches_zoom', c1, f'control settled zoom mean={fnum(zc)} (min {CTRL_ZOOM_MIN}, n={len(cw)})')
+        add('control_aim_reaches_zoom', c1, f'control settled zoom mean={fnum(zc)} (min {CTRL_ZOOM_MIN}, n={len(cw)}) aim starts tc0={fnum(tc0)} tb0={fnum(tb0)}')
         add('menu_opened_and_closed_before_aim', c2 and c3, f'b5_open ui={int(u_open_row)} max ui in [closed,aim]={fnum(u_close_max)}')
-        zd = (zb - zc) if zb is not None and zc is not None else None
-        hd = {c: (mean_col(bw, c) - mean_col(cw, c)) if bw and cw else None for c in HUD_COLS}
-        max_ang_d = max((abs(hd[c]) for c in HUD_ANGLES if hd[c] is not None), default=None)
-        max_pos_d = max((abs(hd[c]) for c in HUD_POS if hd[c] is not None), default=None)
-        if not (c1 and c2 and c3) or zd is None or max_ang_d is None or max_pos_d is None:
+
+        hold = [r for r in rows if tb0 is not None and tb0 <= tms(r) <= tb_set + 150 and num(r, 'zoom') >= 0.99] if tb0 is not None else []
+        ang_diffs, pos_diffs = [], []
+        unmatched = 0
+        for r in hold:
+            target = tc0 + (tms(r) - tb0)
+            cr = min(rows, key=lambda x: abs(tms(x) - target))
+            if abs(tms(cr) - target) > max(2.0, num(cr, 'dt') * 500):
+                unmatched += 1
+                continue
+            ang_diffs.append(max(abs(num(r, c) - num(cr, c)) for c in HUD_ANGLES))
+            pos_diffs.append(max(abs(num(r, c) - num(cr, c)) for c in HUD_POS))
+        max_ang_d = max(ang_diffs) if ang_diffs else None
+        max_pos_d = max(pos_diffs) if pos_diffs else None
+        matched_ok = bool(hold) and unmatched == 0 and max_ang_d is not None and max_pos_d is not None
+        add('transition_compared_rows_matched', matched_ok,
+            f'B5 hold rows with zoom>=0.99: {len(hold)}, matched to control time-aligned to aim start: {len(ang_diffs)}, unmatched: {unmatched}')
+        if not (c1 and c2 and c3 and matched_ok):
             verdict = 'inconclusive'
-        elif abs(zd) > B5_ZOOM_TOL or max_ang_d > B5_ANGLE_TOL or max_pos_d > B5_POS_TOL:
+        elif max_ang_d > B5_ANGLE_TOL or max_pos_d > B5_POS_TOL:
             verdict = 'reproduced'
         else:
             verdict = 'not reproduced'
-        finding = {'verdict': verdict, 'rule': f'reproduced if settled |b5_zoom-control_zoom| > {B5_ZOOM_TOL} or max |hud angle mean diff| > {B5_ANGLE_TOL} rad or max |hud pos mean diff| > {B5_POS_TOL} m; else not reproduced (inconclusive if preconditions fail)',
-                   'detail': f'zoom b5={fnum(zb)} ctrl={fnum(zc)} diff={fnum(zd)}; max hud angle diff={fnum(max_ang_d)} rad max hud pos diff={fnum(max_pos_d)} m'}
-        metrics.update(b5_zoom=zb, control_zoom=zc, zoom_diff=zd, hud_mean_diff=hd)
+        finding = {'verdict': verdict,
+                   'rule': f'time-aligned to each aim start (first row with frame-to-frame zoom rise >0.05), over B5 hold rows with zoom>=0.99: max |hud angle diff| <= {B5_ANGLE_TOL} rad and max |hud pos diff| <= {B5_POS_TOL} m else finding reproduced; verdict not reproduced passes, reproduced/inconclusive FAIL overall check',
+                   'detail': f'max angle diff while zoom>=0.99={fnum(max_ang_d)} rad (tol {B5_ANGLE_TOL}), max pos diff={fnum(max_pos_d)} m (tol {B5_POS_TOL}), n={len(ang_diffs)}; settled zoom b5={fnum(zb)} ctrl={fnum(zc)}'}
+        hd = {c: (mean_col(bw, c) - mean_col(cw, c)) if bw and cw else None for c in HUD_COLS}
+        metrics.update(b5_zoom=zb, control_zoom=zc, max_transition_hud_angle_diff_rad=max_ang_d, max_transition_hud_pos_diff_m=max_pos_d, transition_rows=len(ang_diffs), hud_mean_diff=hd)
 
     elif scenario == 'menu_addon_basic':
         r_sr, r_sd, r_sa = (row_at(rows, m) for m in ('scope_ready', 'scope_detached', 'scope_reattached'))
@@ -399,6 +419,9 @@ def check_rows(scenario, rows, meta):
                        active_section_seq=sec_seq, addon_flags_pso_swap_2s=[pso_flags, fl_sw, fl_2s],
                        scope_section_pso_swap_2s=[pso_scope, sw_scope, end_scope],
                        inventory_listing=INVENTORY_LISTING_NOTE)
+        if 'inv_sections' in rows[0]:
+            inv_lists = {m: row_at(rows, m).get('inv_sections', '') for m in ('before', 'after_give', 'pso_attached', 'kobra_selected', 'swapped', 'after_2s')}
+            metrics['inv_sections_at_markers'] = inv_lists
 
     elif scenario == 'menu_console':
         ro, rh, rc = row_at(rows, 'console_open'), row_at(rows, 'key_held'), row_at(rows, 'console_closed')
@@ -423,6 +446,8 @@ def check_rows(scenario, rows, meta):
                    'detail': f'max ui_menu while console open={fnum(ui_while)} (key_held ui={fnum(num(rh, "ui_menu"))}), max after console_closed={fnum(ui_after)}, last1s mean={fnum(ui_l1s)}, final={fnum(num(rows[-1], "ui_menu"))}'}
         metrics.update(ui_max_while_console_open=ui_while, ui_max_after_console_close=ui_after, ui_last1s_mean=ui_l1s, ui_final=num(rows[-1], 'ui_menu'))
 
+    if finding is not None:
+        add('finding_not_reproduced', finding['verdict'] == 'not reproduced', f'verdict={finding["verdict"]}')
     ok = all(c['pass'] for c in checks)
     return {'scenario': scenario, 'pass': ok, 'checks': checks, 'finding': finding, 'metrics': metrics,
             'column_change_counts': {c: sum(1 for ch in col_changes(rows) for k in ch['changes'] if k == c) for c in TRACKED_CHANGE_COLS},
@@ -649,6 +674,9 @@ def main():
             f = res['finding']
             print(f'FINDING {scenario} {label}: {f["verdict"]} | {f["detail"]} | rule: {f["rule"]}')
         print(f'INFO {scenario} {label} column_changes={json.dumps(res["column_change_counts"])} -> {out / "column_changes.json"}')
+        if res.get('metrics', {}).get('inv_sections_at_markers'):
+            for mk, val in res['metrics']['inv_sections_at_markers'].items():
+                print(f'INV_SECTIONS {scenario} {label} {mk}: {val}')
     if 'noise_rms_a_b' in summary:
         print('INFO noise_rms_a_b ' + json.dumps({k: round(v, 7) if v is not None else None for k, v in summary['noise_rms_a_b'].items()}))
     print(f'{"PASS" if overall_pass else "FAIL"} menu_check {scenario} (summary: {out / "summary.json"}, index: {out / "index.html"})')

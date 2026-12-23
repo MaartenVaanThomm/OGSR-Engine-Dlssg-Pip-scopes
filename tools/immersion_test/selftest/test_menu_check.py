@@ -140,6 +140,7 @@ class MenuCheckSelfTest(unittest.TestCase):
                 r['shot_yaw_err'] = '0.2'
         bad = menu_check.check_rows('menu_fire_after_close', early, meta)
         self.assertEqual(bad['finding']['verdict'], 'reproduced')
+        self.assertFalse(bad['pass'])
 
         nofire = [dict(r) for r in base]
         for r in nofire:
@@ -148,6 +149,76 @@ class MenuCheckSelfTest(unittest.TestCase):
         inc = menu_check.check_rows('menu_fire_after_close', nofire, meta)
         self.assertEqual(inc['finding']['verdict'], 'inconclusive')
         self.assertFalse(inc['pass'])
+
+    def b5_rows(self, with_spike):
+        rows = []
+        for i in range(200):
+            t = 100.0 + i * 20.0
+            marker = {200.0: 'ctrl_start', 1500.0: 'ctrl_settled', 1900.0: 'ctrl_done', 2100.0: 'b5_open',
+                      2300.0: 'b5_closed', 2400.0: 'b5_ads_start', 3700.0: 'b5_settled'}.get(t, '')
+            ui = 1 if 2100.0 <= t < 2300.0 else 0
+            z = 0.0
+            if 220.0 <= t < 1500.0:
+                z = min(1.0, 0.2 * (1 + (t - 220.0) / 20.0))
+            elif 1500.0 <= t < 1900.0:
+                z = 1.0
+            if 2420.0 <= t < 3700.0:
+                z = min(1.0, 0.2 * (1 + (t - 2420.0) / 20.0))
+            elif t >= 3700.0:
+                z = 1.0
+            hy = 0.0
+            if with_spike and 2520.0 <= t <= 2560.0:
+                hy = 0.25
+            r = {c: '0' for c in menu_check.REQUIRED_COLS}
+            r.update({'frame': str(i), 't_ms': str(t), 'dt': '0.016', 'marker': marker, 'ui_menu': str(ui), 'zoom': str(z),
+                      'hud_yaw': str(hy), 'active_section': 'wpn_val', 'scope_section': 'wpn_addon_scope',
+                      'addon_flags': '1', 'inv_count': '78', 'ammo': '20', 'cam_y.out': '0'})
+            rows.append(r)
+        return rows
+
+    def test_b5_transition_rule(self):
+        meta = {'exit_reason': 'done', '_log_text': 'immersion_replay: done frames=1 csv=x\n'}
+        clean = menu_check.check_rows('menu_ads_after_close', self.b5_rows(False), meta)
+        self.assertEqual(clean['finding']['verdict'], 'not reproduced', clean)
+        self.assertTrue(clean['pass'], clean['checks'])
+        spike = menu_check.check_rows('menu_ads_after_close', self.b5_rows(True), meta)
+        self.assertEqual(spike['finding']['verdict'], 'reproduced', spike)
+        self.assertFalse(spike['pass'])
+
+    def test_cli_fails_when_finding_reproduced_or_inconclusive(self):
+        # Reproduced B4 finding through full CLI exits 1.
+        rows = []
+        t = 0.0
+        all_rows = []
+        for d in (50, 150, 250, 400, 900):
+            all_rows.append({'t_ms': str(t), 'ui_menu': '1', 'marker': f'open_{d}', 'ammo': '20', 'zoom': '0'})
+            t += 20.0
+            all_rows.append({'t_ms': str(t), 'ui_menu': '0', 'marker': f'close_{d}', 'ammo': '20', 'zoom': '0'})
+            t += float(d)
+            all_rows.append({'t_ms': str(t), 'ui_menu': '0', 'marker': f'shot_{d}', 'ammo': '19', 'zoom': '0',
+                             'shot_yaw_err': '0.3' if d == 50 else '0.0', 'shot_pitch_err': '0.0'})
+            t += 200.0
+        full = []
+        r = {c: '0' for c in menu_check.REQUIRED_COLS}
+        r.update({'t_ms': '0', 'dt': '0.016', 'marker': 'idle', 'ui_menu': '0', 'active_section': 'wpn_val', 'inv_count': '78'})
+        full.append(r)
+        for i, ar in enumerate(all_rows):
+            row = dict(r)
+            row.update(ar)
+            row['frame'] = str(i + 1)
+            if 'shot_yaw_err' not in ar:
+                row['shot_yaw_err'] = '0.0'
+                row['shot_pitch_err'] = '0.0'
+            full.append(row)
+        self.make_run('cli_b4_fail_dir', full)
+        d = self.tmp / 'cli_b4_fail_dir'
+        # point meta scenario at menu_fire_after_close
+        (d / 'meta.json').write_text(json.dumps({'label': 'cli_b4', 'scenario': 'menu_fire_after_close.imr', 'exit_reason': 'done'}), encoding='utf-8')
+        p = self.cli(d, '--out', self.tmp / 'out_cli_b4')
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        s = json.loads((self.tmp / 'out_cli_b4' / 'summary.json').read_text(encoding='utf-8'))
+        self.assertFalse(s['pass'])
+        self.assertEqual(s['finding']['verdict'], 'reproduced')
 
 
 if __name__ == '__main__':
