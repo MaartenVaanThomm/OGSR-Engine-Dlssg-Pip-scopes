@@ -1,0 +1,19 @@
+# Sun shadow pass tolerance. Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+# Written before the first scored run. Only the lead may change it afterwards.
+# Depth is compared in D24 codes: |measured - expected| <= base_codes + gradient_px * slope,
+# plus tree_codes on tree pixels. slope = expected triangle's depth change in codes per pixel.
+
+# float32 position and depth interpolation plus rounding to D24
+base_codes 4
+# pixels: rasterizer vertex snapping (1/256 px grid), with a factor of four margin
+gradient_px 0.015625
+# SPIR-V allows sin/cos an absolute error of 2^-11; the wind math amplifies it into depth
+tree_codes 64
+# pixel centres closer than this to a triangle edge are not scored (fill rule, snapping)
+edge_px 0.01
+# alpha values closer than this to alphaRef are not scored (8 bit filter weights)
+alpha_band 0.02
+# unscored share of covered pixels that still counts as a valid comparison
+max_unscored_fraction 0.02
+# a negative control is detected only with at least this many wrong pixels
+min_control_pixels 200
