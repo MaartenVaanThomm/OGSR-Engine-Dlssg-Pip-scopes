@@ -440,6 +440,7 @@
     <ClCompile Include="r4_rendertarget_phase_accumulator.cpp" />
     <ClCompile Include="r4_rendertarget_phase_benders.cpp" />
     <ClCompile Include="r4_rendertarget_phase_bloom.cpp" />
+    <ClCompile Include="r4_rendertarget_phase_ssfx.cpp" />
     <ClCompile Include="r4_rendertarget_phase_combine.cpp" />
     <ClCompile Include="r4_rendertarget_phase_luminance.cpp" />
     <ClCompile Include="r4_rendertarget_phase_lut.cpp" />

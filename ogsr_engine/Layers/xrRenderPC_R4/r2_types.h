@@ -93,6 +93,14 @@
 #define r2_RT_ssr1 "$user$ssr1" // [Ascii1457] SSS new Phase
 #define r2_RT_ssr2 "$user$ssr2" // [ SSS ] Full res - D3DFMT_A8B8G8R8F
 
+#define r2_RT_ssfx_temp "$user$ssfx_temp" // AO
+#define r2_RT_ssfx_temp2 "$user$ssfx_temp2" // IL
+#define r2_RT_ssfx_temp3 "$user$ssfx_temp3" // Blur of both
+#define r2_RT_ssfx_ao "$user$ssfx_ao" // AO of the previous frame
+#define r2_RT_ssfx_il "$user$ssfx_il" // IL of the previous frame
+#define r2_RT_ssfx_prevPos "$user$ssfx_prev_p" // Position of the previous frame
+#define r2_RT_ssfx_pos_special "$user$ssfx_pos_special" // Depth without HUD, depth, material id
+
 #define r2_RT_ssfx_bloom1 "$user$ssfx_bloom1" // Bloom
 #define r2_RT_ssfx_bloom_emissive "$user$ssfx_bloom_emissive" // Bloom
 #define r2_RT_ssfx_bloom_lens "$user$ssfx_bloom_lens" // Bloom

@@ -17,6 +17,9 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             t_LUM_dest->surface_set(rt_LUM_pool[1]->pSurface);
     }
 
+    if (s_ssfx_ao)
+        phase_ssfx_ao_il(cmd_list);
+
     u_setrt(cmd_list, rt_Generic_0, nullptr, nullptr, nullptr, rt_Base_Depth->pZRT[cmd_list.context_id]);
     cmd_list.set_CullMode(CULL_NONE);
     cmd_list.set_Stencil(FALSE);
@@ -88,6 +91,9 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
 
         cmd_list.set_c("env_color", envclr);
         cmd_list.set_c("fog_color", fogclr);
+
+        cmd_list.set_c("ssfx_il_setup", ps_ssfx_il);
+        cmd_list.set_c("ssfx_il_setup2", ps_ssfx_il_setup1);
 
         cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, 3, 0, 1);
     }
@@ -179,6 +185,9 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         RenderScreenTriangle(cmd_list, rt_Generic_scene_scratch, s_combine->E[2]);
         HW.get_context(cmd_list.context_id)->CopyResource(rt_Generic_0->pSurface, rt_Generic_scene_scratch->pSurface);
     }
+
+    if (s_ssfx_fog_scattering && ps_ssfx_fog_scattering > 0.f)
+        phase_ssfx_fog_scattering(cmd_list);
 
     const bool need_heatvision = (ps_pnv_mode == 2 || ps_pnv_mode == 3);
     const bool need_3dss = !dsgraph.mapScopeHUDSorted.empty();

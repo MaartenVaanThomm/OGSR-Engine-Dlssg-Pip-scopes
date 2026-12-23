@@ -327,6 +327,25 @@ CRenderTarget::CRenderTarget()
     s_flare.create("effects\\lensflare", "shaders\\lensflare");
     s_lut.create("ogsr_lut");
     s_ssr.create("ogsr_ssr");
+
+    if (DEV->_lua_HasShader("ssfx_ao"))
+    {
+        const u32 w = GetRenderWidth(), h = GetRenderHeight();
+
+        rt_ssfx_temp.create(r2_RT_ssfx_temp, w, h, DXGI_FORMAT_R8G8B8A8_UNORM);
+        rt_ssfx_temp2.create(r2_RT_ssfx_temp2, w, h, DXGI_FORMAT_R8G8B8A8_UNORM);
+        rt_ssfx_temp3.create(r2_RT_ssfx_temp3, w, h, DXGI_FORMAT_R8G8B8A8_UNORM);
+        rt_ssfx_ao.create(r2_RT_ssfx_ao, w, h, DXGI_FORMAT_R8G8B8A8_UNORM);
+        rt_ssfx_il.create(r2_RT_ssfx_il, w, h, DXGI_FORMAT_R8G8B8A8_UNORM);
+        rt_ssfx_prev_pos.create(r2_RT_ssfx_prevPos, w, h, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        rt_ssfx_pos_special.create(r2_RT_ssfx_pos_special, w, h, DXGI_FORMAT_R16G16B16A16_FLOAT);
+
+        s_ssfx_ao.create("ssfx_ao");
+    }
+
+    if (DEV->_lua_HasShader("ssfx_fog_scattering"))
+        s_ssfx_fog_scattering.create("ssfx_fog_scattering");
+
     InitBendersMap();
     s_ssfx_bloom.create("ogsr_bloom");
     s_ssfx_bloom_lens.create("ogsr_bloom_flares");

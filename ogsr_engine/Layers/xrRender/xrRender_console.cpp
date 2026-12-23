@@ -266,6 +266,13 @@ Fvector4 ps_ssfx_terrain_pom{12, 20, 0.04f, 1.0f}; // Samples, Range, Height, Wa
 Fvector4 ps_ssfx_terrain_offset{};
 Fvector4 ps_ssfx_ssr_1{1.f, 0.f, 0.f, 0.f}, ps_ssfx_ssr_2{1.f, 1.f, 0.2f, 0.015f};
 
+// Y = 0 turns the stage off
+Fvector4 ps_ssfx_ao{1.f, 0.f, 0.f, 2.5f}; // Resolution divisor, Intensity, Min blur, Radius
+Fvector4 ps_ssfx_ao_setup1{150.f, 1.f, 1.f, 0.f}; // Distance, HUD, Flora, Max occlusion
+Fvector4 ps_ssfx_il{2.f, 0.f, 1.f, 1.f}; // Resolution divisor, Intensity, Vibrance, Blur
+Fvector4 ps_ssfx_il_setup1{150.f, 1.f, 0.5f, 0.f}; // Distance, HUD, Flora, -
+float ps_ssfx_fog_scattering{};
+
 // Screen Space Shaders Stuff
 Fvector4 ps_ssfx_wind_grass{9.5f, 1.4f, 1.5f, 0.4f}; // Anim Speed, Turbulence, Push, Wave
 Fvector4 ps_ssfx_wind_trees{11.0f, 0.15f, 0.5f, 0.1f}; // Branches Speed, Trunk Speed, Bending, Min Wind Speed
@@ -1059,6 +1066,12 @@ void xrRender_initconsole()
     CMD4(CCC_Vector4, "ssfx_terrain_offset", &ps_ssfx_terrain_offset, (Fvector4{-1.f, -1.f, -1.f, -1.f}), (Fvector4{1.f, 1.f, 1.f, 1.f}));
     CMD4(CCC_Vector4, "ssfx_ssr_1", &ps_ssfx_ssr_1, (Fvector4{1.f, 0.f, 0.f, 0.f}), (Fvector4{2.f, 1.f, 1.f, 1.f}));
     CMD4(CCC_Vector4, "ssfx_ssr_2", &ps_ssfx_ssr_2, (Fvector4{}), (Fvector4{2.f, 2.f, 2.f, 2.f}));
+
+    CMD4(CCC_Vector4, "ssfx_ao", &ps_ssfx_ao, (Fvector4{1.f, 0.f, 0.f, 0.f}), (Fvector4{8.f, 10.f, 1.f, 10.f}));
+    CMD4(CCC_Vector4, "ssfx_ao_setup1", &ps_ssfx_ao_setup1, (Fvector4{}), (Fvector4{300.f, 1.f, 1.f, 1.f}));
+    CMD4(CCC_Vector4, "ssfx_il", &ps_ssfx_il, (Fvector4{1.f, 0.f, 0.f, 0.f}), (Fvector4{8.f, 10.f, 3.f, 6.f}));
+    CMD4(CCC_Vector4, "ssfx_il_setup1", &ps_ssfx_il_setup1, (Fvector4{}), (Fvector4{300.f, 1.f, 1.f, 1.f}));
+    CMD4(CCC_Float, "ssfx_fog_scattering", &ps_ssfx_fog_scattering, 0.f, 1.f);
 
     CMD4(CCC_Float, "ssfx_exposure", &ps_r2_img_exposure, 0.5f, 1.5f);
     CMD4(CCC_Float, "ssfx_gamma", &ps_r2_img_gamma, 0.5f, 1.5f);

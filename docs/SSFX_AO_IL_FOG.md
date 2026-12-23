@@ -1,0 +1,46 @@
+# Ambient occlusion, indirect light and fog scattering stages
+
+*Written by Claude Opus 5.6.*
+
+Branch `cop-melancholy-weathers`. Three render stages in the pass order of Screen Space Shaders 24 (ascii1457), so that shader packs built on them (Melancholy Weathers by PIPNIK) can run on OGSR. All of them are off by default.
+
+**The shaders are not in this repository and must not be added**: their authors have not allowed publishing. Without them the engine creates no buffers and runs none of this code.
+
+| Stage | Runs when | Where |
+|---|---|---|
+| Ambient occlusion | `ssfx_ao.s` exists and `ssfx_ao` y > 0 | before `combine_1` |
+| Indirect light | `ssfx_ao.s` exists and `ssfx_il` y > 0 | before `combine_1` |
+| Fog scattering | `ssfx_fog_scattering.s` exists and `ssfx_fog_scattering` > 0 | after `combine_tonemap`, before the upscaler |
+
+## Console commands
+
+| Command | Default | Values |
+|---|---|---|
+| `ssfx_ao` | `1,0,0,2.5` | resolution divisor, intensity (0 = off), min blur, radius |
+| `ssfx_ao_setup1` | `150,1,1,0` | distance, HUD, flora, max occlusion |
+| `ssfx_il` | `2,0,1,1` | resolution divisor, intensity (0 = off), vibrance, blur |
+| `ssfx_il_setup1` | `150,1,0.5,0` | distance, HUD, flora, unused |
+| `ssfx_fog_scattering` | `0` | strength 0 to 1 (0 = off) |
+
+## What the shader pack has to provide
+
+`ssfx_ao.s`, seven elements:
+
+| Element | Pass | Reads | Writes |
+|---|---|---|---|
+| 0 | AO | `$user$position`, `$user$ssfx_pos_special`, `$user$velocity`, `$user$ssfx_ao`, `$user$ssfx_prev_p` | `$user$ssfx_temp` |
+| 1, 2 | AO blur, run twice | `$user$ssfx_temp`, `$user$ssfx_temp3` | the other one |
+| 3 | indirect light | `$user$position`, `$user$accum`, `$user$velocity`, `$user$ssfx_il`, `$user$ssfx_prev_p` | `$user$ssfx_temp2` |
+| 4, 5 | indirect light blur, run twice | `$user$ssfx_temp2`, `$user$ssfx_temp3` | the other one |
+| 6 | special position | `$user$position`, `$user$accum` (at that moment: the position without the HUD) | `$user$ssfx_pos_special` |
+
+`ssfx_fog_scattering.s`, three elements: blur of `$user$generic0`, blur of `$user$blur_h_4`, and the mix that reads `$user$generic0` and `$user$blur_h_2`.
+
+`combine_1` reads `$user$ssfx_temp` (w = AO) and `$user$ssfx_temp2` (rgb = indirect light). A stage that is off leaves `(0,0,0,1)` there, which must mean "no effect".
+
+Differences from the original engine that the shaders have to handle:
+
+- With a resolution divisor above 1 the pass fills the top left part of a full-size buffer. The vertex shader still outputs texture coordinates 0 to 1 over that part.
+- `$user$velocity` holds only the motion in clip space (current minus previous, y up). There is no material id in it: the weapon in hand is where the position with and without the HUD differ.
+
+The buffers cost 36 bytes per pixel of render resolution (about 130 MB at 2560x1440 without upscaling).

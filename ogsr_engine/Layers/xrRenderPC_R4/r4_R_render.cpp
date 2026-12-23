@@ -416,6 +416,10 @@ void CRender::Render()
             copy_scene_depth(Target->rt_tempzb);
         }
 
+        // Scene position without HUD for phase_ssfx_special_pos. The first phase_accumulator() clears the accumulator.
+        if (Target->ssfx_ao_il_enabled())
+            HW.get_context(cmd_list.context_id)->CopyResource(Target->rt_Accumulator->pSurface, Target->rt_Position->pSurface);
+
         dsgraph.r_dsgraph_render_hud();
 
         // Snapshot scene+HUD depth for DOF. Same enable check as phase_dof.
@@ -442,6 +446,9 @@ void CRender::Render()
         Target->phase_wallmarks(cmd_list);
         Wallmarks->Render(); // wallmarks has priority as normal geometry
     }
+
+    if (Target->ssfx_ao_il_enabled())
+        Target->phase_ssfx_special_pos(cmd_list);
 
     {
         //	TODO: DX10: Implement DX10 rain.

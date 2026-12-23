@@ -90,6 +90,12 @@ public:
 
     ref_rt rt_ssr1, rt_ssr2;
 
+    // SSFX ambient occlusion / indirect light, only created when their shaders exist
+    ref_rt rt_ssfx_temp, rt_ssfx_temp2, rt_ssfx_temp3; // AO result, IL result, blur
+    ref_rt rt_ssfx_ao, rt_ssfx_il; // previous frame
+    ref_rt rt_ssfx_prev_pos, rt_ssfx_pos_special;
+    Fmatrix m_ssfx_prev_inv_view{Fidentity};
+
     ref_rt rt_LUM_pool[2]; // 1xfp32,1x1, exp-result -> scaler
 
     ref_texture t_LUM_src; // source
@@ -171,6 +177,8 @@ private:
 
     ref_shader s_blur;
     ref_shader s_ssr;
+    ref_shader s_ssfx_ao; // optional, see r4_rendertarget_phase_ssfx.cpp
+    ref_shader s_ssfx_fog_scattering;
     ref_shader s_dof;
     ref_shader s_lut;
     ref_shader s_taa;
@@ -288,6 +296,11 @@ public:
     void phase_pp(CBackend& cmd_list);
     void phase_combine_volumetric(CBackend& cmd_list);
 
+    bool ssfx_ao_il_enabled() const { return s_ssfx_ao && (ps_ssfx_ao.y > 0.f || ps_ssfx_il.y > 0.f); }
+    void phase_ssfx_special_pos(CBackend& cmd_list);
+    void phase_ssfx_ao_il(CBackend& cmd_list);
+    void phase_ssfx_fog_scattering(CBackend& cmd_list);
+
     void phase_rain_drops(CBackend& cmd_list);
     void phase_fakescope(CBackend& cmd_list); // crookr
     void phase_flares(CBackend& cmd_list);
@@ -350,7 +363,7 @@ public:
 #endif
 
 private:
-    void RenderScreenTriangle(CBackend& cmd_list, const ref_rt& rt, ref_selement& sh, const std::function<void()>& lambda = dummy);
+    void RenderScreenTriangle(CBackend& cmd_list, const ref_rt& rt, ref_selement& sh, const std::function<void()>& lambda = dummy, float viewport_divisor = 1.f);
     void RenderScreenQuad(CBackend& cmd_list, const u32 w, u32 const h, const ref_rt& rt, ref_selement& sh, const std::function<void()>& lambda = dummy);
 
     // Anti Aliasing

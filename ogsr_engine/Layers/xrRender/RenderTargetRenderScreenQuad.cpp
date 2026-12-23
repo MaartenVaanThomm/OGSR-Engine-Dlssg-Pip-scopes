@@ -6,10 +6,10 @@ void CRenderTarget::DrawScreenTriangle(CBackend& cmd_list)
     cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, 3, 0, 1);
 }
 
-void CRenderTarget::RenderScreenTriangle(CBackend& cmd_list, const ref_rt& rt, ref_selement& sh, const std::function<void()>& lambda)
+void CRenderTarget::RenderScreenTriangle(CBackend& cmd_list, const ref_rt& rt, ref_selement& sh, const std::function<void()>& lambda, float viewport_divisor)
 {
     u_setrt(cmd_list, rt->dwWidth, rt->dwHeight, rt->pRT, nullptr, nullptr, nullptr);
-    cmd_list.SetViewport({0.f, 0.f, static_cast<float>(rt->dwWidth), static_cast<float>(rt->dwHeight), 0.f, 1.f});
+    cmd_list.SetViewport({0.f, 0.f, static_cast<float>(rt->dwWidth) / viewport_divisor, static_cast<float>(rt->dwHeight) / viewport_divisor, 0.f, 1.f});
 
     cmd_list.set_CullMode(CULL_NONE);
     cmd_list.set_Stencil(FALSE);
