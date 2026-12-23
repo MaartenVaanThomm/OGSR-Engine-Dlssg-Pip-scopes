@@ -1,6 +1,10 @@
 #pragma once
 // Synthetic local-light scene and its CPU expectation: shadow maps for the
 // shadowed volumes and the accumulated light over a flat synthetic G-buffer.
+// Static opaque casters of local lights are back-culled in R4, unlike the sun's:
+// R2FLAG_SMAP_LIGHTS_2SIDE is off by default (xrRender_console.cpp:256,
+// blender_deffer_flat.cpp:90) and the phase sets CULL_CCW
+// (r4_rendertarget_phase_smap_S.cpp:23).
 // Nothing here reads a GPU pass. The expected values restate the raster rules of
 // the DX12 host (r5_native_shadow_pipeline.h at d1c6ee9f0: local opaque BACK,
 // clockwise front, depth LESS_EQUAL, no bias), the samplers of
