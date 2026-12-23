@@ -5,6 +5,7 @@
 #include "level_gpu.h"
 #include "n7_spv.h"
 #include "textures.h"
+#include "wallmark_spv.h"
 
 #include <array>
 #include <cstring>
@@ -36,22 +37,23 @@ struct WallmarkPass::State
     VkDescriptorSetLayout setLayout{};
     VkPipelineLayout layout{};
     VkDescriptorPool pool{};
-    VkPipeline pipelines[2][2]{}; // [uv at 28][cull none]
+    VkPipeline pipelines[2][2][2]{}; // [uv at 28][cull none][pinned normal]
     MappedBuffer constants;
 
     State(VkPhysicalDevice physical, VkDevice device) : physical(physical), device(device), constants(device) {}
     ~State()
     {
-        for (const auto& row : pipelines)
-            for (const VkPipeline p : row)
-                if (p) vkDestroyPipeline(device, p, nullptr);
+        for (const auto& uv : pipelines)
+            for (const auto& cull : uv)
+                for (const VkPipeline p : cull)
+                    if (p) vkDestroyPipeline(device, p, nullptr);
         if (pool) vkDestroyDescriptorPool(device, pool, nullptr);
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
         if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
         if (sampler) vkDestroySampler(device, sampler, nullptr);
     }
 
-    VkPipeline createPipeline(uint32_t uvOffset, VkCullModeFlags cull) const
+    VkPipeline createPipeline(uint32_t uvOffset, VkCullModeFlags cull, bool pinnedNormal) const
     {
         const VkVertexInputBindingDescription bindings[1]{{0, kStride, VK_VERTEX_INPUT_RATE_VERTEX}};
         const VkVertexInputAttributeDescription attributes[5]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
@@ -66,7 +68,7 @@ struct WallmarkPass::State
         blend[0].colorWriteMask =
             VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
         PipelineDesc desc;
-        desc.vertex = {n7_spv::wallmark_VSMain, "VSMain"};
+        desc.vertex = pinnedNormal ? Shader{n7_spv::wallmark_VSMain, "VSMain"} : Shader{wallmark_spv::VSMain, "VSMain"};
         desc.pixel = {n7_spv::wallmark_PSMain, "PSMain"};
         desc.layout = layout;
         desc.bindings = bindings;
@@ -103,10 +105,10 @@ struct WallmarkPass::State
         layoutInfo.pSetLayouts = &setLayout;
         require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout), "wallmark pipeline layout");
         for (int uv = 0; uv < 2; ++uv)
-        {
-            pipelines[uv][0] = createPipeline(uv ? 28 : 24, VK_CULL_MODE_BACK_BIT);
-            pipelines[uv][1] = createPipeline(uv ? 28 : 24, VK_CULL_MODE_NONE);
-        }
+            for (int cull = 0; cull < 2; ++cull)
+                for (int pinned = 0; pinned < 2; ++pinned)
+                    pipelines[uv][cull][pinned] = createPipeline(
+                        uv ? 28 : 24, cull ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT, pinned != 0);
         constants.ensure(memory, sizeof(Constants), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     }
 
@@ -202,7 +204,7 @@ struct WallmarkPass::State
             const VkBuffer buffer = in.level->buffer(d.set);
             const VkDeviceSize offset = plan.vertices[d.vb].offset;
             vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                pipelines[d.uvOffset == 28u][in.cull == VK_CULL_MODE_NONE]);
+                pipelines[d.uvOffset == 28u][in.cull == VK_CULL_MODE_NONE][in.pinnedNormal]);
             vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &sets[i], 0, nullptr);
             vkCmdBindVertexBuffers(command, 0, 1, &buffer, &offset);
             vkCmdBindIndexBuffer(command, buffer, plan.indices[d.ib].offset, VK_INDEX_TYPE_UINT16);
