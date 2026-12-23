@@ -10,16 +10,30 @@ namespace vkwsi {
 enum class MessageClass {
   Error,     // any ERROR
   Warning,   // WARNING of a counted type
-  Expected,  // the unread particle output below
+  Expected,  // an unread vertex output
   Loader,    // the loader's layer naming notice below
   Other,     // any other WARNING
   Ignored,   // below WARNING
 };
 
-// Expected: the particle pipelines' vertex shader writes Location 3, which their fragment shaders do not read.
-inline constexpr const char *kUnreadParticleOutput =
-    "[VK_SHADER_STAGE_VERTEX_BIT] has an Output value declared at Location 3 Component 0, "
-    "but there is no corresponding Input declared in [VK_SHADER_STAGE_FRAGMENT_BIT].";
+// Expected: a vertex output, at any location and component, that the fragment shader does not read.
+inline bool unreadVertexOutput(const char *msg) {
+  const auto skip = [&msg](const char *text) {
+    const size_t n = std::strlen(text);
+    if (std::strncmp(msg, text, n)) return false;
+    msg += n;
+    return true;
+  };
+  const auto number = [&msg] {
+    const size_t n = std::strspn(msg, "0123456789");
+    msg += n;
+    return n != 0;
+  };
+  constexpr const char *start = "[VK_SHADER_STAGE_VERTEX_BIT] has an Output value declared at Location ";
+  msg = std::strstr(msg, start);
+  return msg && skip(start) && number() && skip(" Component ") && number() &&
+         skip(", but there is no corresponding Input declared in [VK_SHADER_STAGE_FRAGMENT_BIT].");
+}
 
 // Expected: the loader (not the layer) on an implicit layer whose name lacks VK_LAYER_, here GalaxyOverlay.
 // Vulkan-Loader v1.4.363: loader/log.c sets the ID and GENERAL type, loader/loader.c writes the text.
@@ -30,7 +44,7 @@ inline MessageClass classify(VkDebugUtilsMessageSeverityFlagBitsEXT sev, VkDebug
                              const char *id, const char *msg, bool countPerformanceWarnings) {
   if (sev & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) return MessageClass::Error;
   if (!(sev & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT)) return MessageClass::Ignored;
-  if (type == VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT && std::strstr(msg, kUnreadParticleOutput))
+  if (type == VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT && unreadVertexOutput(msg))
     return MessageClass::Expected;
   if (type == VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT && id && !std::strcmp(id, kLoaderMessageId) &&
       std::strstr(msg, kLayerNaming))
