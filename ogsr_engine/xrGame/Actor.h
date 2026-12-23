@@ -511,6 +511,8 @@ public:
 protected:
     //если актер целится в прицел
     bool m_bZoomAimingMode;
+    bool m_wpn_menu_engine_started;
+    void TryStartWpnAttachMenu();
 
     //настройки аккуратности стрельбы
     //базовая дисперсия (когда игрок стоит на месте)
