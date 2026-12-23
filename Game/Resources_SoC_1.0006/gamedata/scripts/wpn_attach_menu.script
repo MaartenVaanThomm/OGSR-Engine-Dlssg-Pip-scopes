@@ -103,12 +103,22 @@ local function tr(key)
 	return TEXT.en[key] or ""
 end
 
+local function ui_scale_x()
+	local ok, sx = pcall(function()
+		local dev = device()
+		if dev and dev.width and dev.width > 0 then return dev.width / 1024.0 end
+		return nil
+	end)
+	if ok and type(sx) == "number" and sx > 0 then return sx end
+	return 1.0
+end
+
 local function text_width(font, str)
 	if font and type(font.SizeOf) == "function" and type(str) == "string" then
 		local ok, w = pcall(function() return font:SizeOf(str) end)
-		if ok and type(w) == "number" and w > 0 then return w end
+		if ok and type(w) == "number" and w > 0 then return w / ui_scale_x() end
 	end
-	return (str and #str or 0) * 7
+	return (str and #str or 0) * 6.5
 end
 
 local function compute_card_width(kx, icon_w)
