@@ -75,12 +75,17 @@ struct Point // a view-space position (w = z) and its uv
 template <class Pixel>
 void triangle(const Point (&p)[3], bool cullBack, double edgePx, std::vector<uint8_t>& scored, Pixel&& pixel)
 {
-    float sx[3], sy[3], invW[3];
+    float sx[3], sy[3], invW[3], exactX[3], exactY[3];
     for (int k = 0; k < 3; ++k)
     {
         invW[k] = 1.f / p[k].z;
-        sx[k] = (p[k].x * kProjectionX * invW[k] * 0.5f + 0.5f) * kWidth;
-        sy[k] = (0.5f - p[k].y * kProjectionY * invW[k] * 0.5f) * kHeight;
+        exactX[k] = (p[k].x * kProjectionX * invW[k] * 0.5f + 0.5f) * kWidth;
+        exactY[k] = (0.5f - p[k].y * kProjectionY * invW[k] * 0.5f) * kHeight;
+        // Vertices snap to 1/256 pixel (D3D11 and the GPU under test: 8
+        // subpixel bits). It moves uv too: on the texture's wrap seam that is one
+        // filter weight step.
+        sx[k] = std::round(exactX[k] * 256.f) / 256.f;
+        sy[k] = std::round(exactY[k] * 256.f) / 256.f;
     }
     const float area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sy[1] - sy[0]) * (sx[2] - sx[0]);
     if (area == 0.f || (cullBack && area < 0.f)) // positive: clockwise on screen
@@ -98,8 +103,10 @@ void triangle(const Point (&p)[3], bool cullBack, double edgePx, std::vector<uin
                 const float ex = sx[c] - sx[a], ey = sy[c] - sy[a];
                 weight[k] = (ex * (cy - sy[a]) - ey * (cx - sx[a])) / area;
                 inside &= weight[k] >= 0.f;
-                const float t = std::clamp(((cx - sx[a]) * ex + (cy - sy[a]) * ey) / (ex * ex + ey * ey), 0.f, 1.f);
-                if (std::hypot(cx - sx[a] - t * ex, cy - sy[a] - t * ey) < edgePx)
+                // The edge skip uses the unsnapped positions.
+                const float dx = exactX[c] - exactX[a], dy = exactY[c] - exactY[a];
+                const float t = std::clamp(((cx - exactX[a]) * dx + (cy - exactY[a]) * dy) / (dx * dx + dy * dy), 0.f, 1.f);
+                if (std::hypot(cx - exactX[a] - t * dx, cy - exactY[a] - t * dy) < edgePx)
                     scored[at] = 0;
             }
             if (!inside)
