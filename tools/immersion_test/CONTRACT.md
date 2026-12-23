@@ -111,3 +111,9 @@ The motion CSV also includes `env_seconds,rain_density,zoomed,active_id`. The ID
 After the flash, the D3D11.1 present hook writes the low 16 bits of the play index followed by their complement, least significant bit first, in 32 black or white 8 × 8 cells along the top left. Supported scripts must stay below 65,536 play frames. The decoder rejects ambiguous cells, reversed order, mismatched dimensions and missing tags. Only the first sample per ID enters comparison. The top-left 256 × 8 strip is blacked out before downsampling. Compare exact play IDs, segment, injected input, pose, FOV, zoom and PiP state, then check an outside landmark. Never interpolate absent ticks. A recording repeat and a new ID with frozen content are separate observations. Raw video PTS and engine present times have distinct origins.
 
 For a configured fixture, `cmd scope_wheel up` and `cmd scope_wheel down` during playback inject a +120 or −120 wheel delta through `CLevel::IR_OnMouseWheel`. They are replay directives. GA handles magnification through the script callback in `Level_input.cpp:64`. Actor keyboard actions alone cannot change it because `CWeapon::ZoomChange` returns immediately for 3DSS in `Weapon.cpp:1287–1295`. Require the actual PiP FOV to change in both directions. Use the script hash and recorded FOV trace to reproduce the sweep.
+
+## Inventory sections column (inv_sections)
+
+*Author — Kimi K3.2 Flash*
+
+Every replay motion CSV appends `inv_sections` as the last CSV column, after all other columns (after `ammo` on builds with the menu input extension columns). Its value is sorted `section:count` entries of all items in the actor's `inventory().m_all` (`std::map` key order), joined by `;` (section names contain no CSV delimiter characters). Duplicate sections appear once with their count, so a lost item can be told apart from a duplicated weapon; an empty inventory writes an empty cell.

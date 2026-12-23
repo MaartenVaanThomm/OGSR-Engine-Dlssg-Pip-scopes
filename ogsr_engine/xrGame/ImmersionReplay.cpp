@@ -35,6 +35,7 @@
 #include <fstream>
 #include <iomanip>
 #include <locale>
+#include <map>
 #include <sstream>
 #include <set>
 
@@ -274,6 +275,33 @@ void Arm(fs::path scriptPath, fs::path outputPath = {})
     replay = std::move(next);
 }
 
+void AppendInvSectionsHeaderBeforeEol(std::ofstream& out)
+{
+    out.flush();
+    out.seekp(-1, std::ios_base::end);
+    out << ",inv_sections" << '\n';
+}
+
+void AppendInvSectionsBeforeEol(std::ofstream& out, const Replay& run)
+{
+    std::map<std::string, int> sectionCounts;
+    for (auto* item : run.actor->inventory().m_all)
+        if (item)
+            ++sectionCounts[item->object().cNameSect().c_str()];
+    std::string invSections;
+    for (const auto& [sect, count] : sectionCounts)
+    {
+        if (!invSections.empty())
+            invSections += ';';
+        invSections += sect + ':' + std::to_string(count);
+    }
+    out.flush();
+    out.seekp(-1, std::ios_base::end);
+    out << ',';
+    out << invSections;
+    out << '\n';
+}
+
 bool OpenCsv(Replay& run)
 {
     std::error_code error;
@@ -329,6 +357,7 @@ bool OpenCsv(Replay& run)
         run.csv << ",level,weather,actor_x,actor_y,actor_z,god_mode,host_id,scope_id,dynamic_zoom,pip_fov,opt_mask,env_seconds,rain_density,zoomed,active_id";
     run.csv << ",ui_menu,cursor_x,cursor_y,hud_yaw,hud_pitch,hud_roll,hud_x,hud_y,hud_z,shot_yaw_err,shot_pitch_err,active_section,addon_flags,scope_section,inv_count,hud_state,ammo";
     run.csv << '\n';
+    AppendInvSectionsHeaderBeforeEol(run.csv);
     Log("immersion_replay: start " + Utf8(run.scriptPath) + " csv=" + Utf8(run.outputPath));
     return true;
 }
@@ -1034,6 +1063,7 @@ void OnPresentedFrame()
             << ',' << (activeHudItem ? activeHudItem->GetState() : 0)
             << ',' << (weapon ? weapon->GetAmmoElapsed() : 0);
     run.csv << '\n';
+    AppendInvSectionsBeforeEol(run.csv, run);
 
     ++run.frames;
     run.pendingFrame = false;
