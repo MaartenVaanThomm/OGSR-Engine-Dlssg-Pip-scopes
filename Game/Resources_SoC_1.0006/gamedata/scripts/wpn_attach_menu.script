@@ -1527,13 +1527,22 @@ local function process_pending_swap()
 	if p.phase == "wait_respawn" then
 		local item = db.actor:active_item()
 		if item and item:id() ~= p.old_wpn_id and item:section() == p.expected_repl_sect and swap_hud_not_busy(item) then
-			p.weapon_id = item:id()
-			p.phase = "attach"
-			return
-		end
-		if item and item:id() ~= p.old_wpn_id and item:section() ~= p.expected_repl_sect and swap_hud_not_busy(item) then
-			swap_ensure_scopes_in_bag(p)
-			pending_swap = nil
+			if not p.repl_seen_at or p.repl_id ~= item:id() then
+				p.repl_seen_at = now
+				p.repl_id = item:id()
+			elseif now - p.repl_seen_at >= 150 then
+				p.weapon_id = item:id()
+				p.phase = "attach"
+				p.attach_t0 = nil
+				return
+			end
+		else
+			p.repl_seen_at = nil
+			p.repl_id = nil
+			if item and item:id() ~= p.old_wpn_id and item:section() ~= p.expected_repl_sect and swap_hud_not_busy(item) then
+				swap_ensure_scopes_in_bag(p)
+				pending_swap = nil
+			end
 		end
 		return
 	end
@@ -1548,7 +1557,10 @@ local function process_pending_swap()
 		if swap_attach_live_scope(p.wanted_sect) then
 			pending_swap = nil
 		else
-			p.phase = "reattach_old"
+			if not p.attach_t0 then p.attach_t0 = now end
+			if now - p.attach_t0 >= 500 then
+				p.phase = "reattach_old"
+			end
 		end
 		return
 	end
