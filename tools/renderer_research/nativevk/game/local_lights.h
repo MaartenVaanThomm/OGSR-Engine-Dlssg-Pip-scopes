@@ -1,11 +1,11 @@
 #pragma once
-// Light accumulation for the live lights of one view, with the shadow volumes
-// and projected cookies of the local lights: one fullscreen triangle of the
-// pinned N7 module deferred_PSAccum into an RGBA16F target. State follows the
+// Light accumulation for the live lights of one view: the sun with its three
+// shadow cascades, and the local lights with their shadow volumes and projected
+// cookies. One fullscreen triangle of the pinned N7 module deferred_PSAccum into an RGBA16F target. State follows the
 // DX12 host at d1c6ee9f0 (E:/Programming Projects/OGSR-dx12-native-level,
 // ogsr_engine/Layers/xrRenderDX10); citations are in local_lights.cpp.
-// The sun is off (sunActive 0, receiver inactive): the sun receiver of V4 binds
-// b1 and t8..t11, which hold placeholders here.
+// With sunActive 0 the sun receiver (b1, t8..t11) holds placeholders and the
+// sun fields are ignored.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
 #include <vulkan/vulkan.h>
@@ -35,6 +35,21 @@ struct LocalLightInputs
     const vk_frame::LocalShadows* local = nullptr;
     VkImageView shadows = VK_NULL_HANDLE;    // LocalShadowArray::arrayView, DEPTH_STENCIL_READ_ONLY_OPTIMAL
     const Textures* frameImages = nullptr;   // cookies, by Frame::images index
+    // Sun, from the DeferredPacket. Colour and direction are four floats and
+    // required when sunActive is not 0.
+    uint32_t sunActive = 0;
+    const float* sunColor = nullptr;     // w: specular weight
+    const float* sunDirection = nullptr; // view space, the way the light travels
+    // DeferredPacket::directSun. Flora of the local lights reads it too, so it
+    // is used with the sun off as well; null: zeros.
+    const float* unscaledSun = nullptr;
+    // The receiver: View::sun with its three maps. Null: the sun is unshadowed.
+    const vk_frame::SunShadows* sun = nullptr;
+    // SunShadowPass::cascade(i).sampledView(), DEPTH_STENCIL_READ_ONLY_OPTIMAL.
+    VkImageView cascades[3]{};
+    // The camera's hardware depth, which picks the cascade.
+    VkImageView cameraDepth = VK_NULL_HANDLE;
+    VkImageLayout cameraDepthLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     // G-buffer, all SHADER_READ_ONLY_OPTIMAL.
     VkImageView objectId = VK_NULL_HANDLE;   // R32_UINT
     VkImageView albedoGloss = VK_NULL_HANDLE;

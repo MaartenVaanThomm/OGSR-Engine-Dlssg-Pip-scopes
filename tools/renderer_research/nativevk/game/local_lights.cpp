@@ -5,7 +5,10 @@
 //             dx10StateUtils.cpp:119-120. The fullscreen triangle of VSMain is
 //             clockwise on screen. (The DX12 host leaves this draw unculled.)
 //  samplers   s0 linear clamp mip 0; s1, s2 comparison LESS_EQUAL, linear,
-//             clamp: DX12 r5_native_deferred.h:1544-1577.
+//             clamp: DX12 r5_native_deferred.h:1544-1577. s1 and s2 differ only
+//             in border colour, which clamping never reads: one sampler.
+//  sun        b1 rows bit copied, taps from level_receiver::sunSamples:
+//             DX12 r5_native_deferred.h:2194-2204.
 //  lights     64-byte rows bit copied, 1024 rows: DX12 r5_native_deferred.h
 //             upload (t5) and level_deferred_shader.h:249.
 //  t14 words  [active, count, arrayEdge, 0], then 144-byte rows
@@ -18,6 +21,11 @@
 
 #include "buffers.h"
 #include "gpu_pass.h"
+#if __has_include("../../../../ogsr_engine/Include/level_receiver.h")
+#include "../../../../ogsr_engine/Include/level_receiver.h"
+#else
+#include "level_receiver.h"
+#endif
 #include "n7_spv.h"
 #include "textures.h"
 
@@ -45,7 +53,13 @@ struct Constants
     float pad, response[4], unscaledSun[4];
 };
 static_assert(sizeof(Constants) == 288);
-constexpr VkDeviceSize kReceiverBytes = 400;
+struct Receiver
+{
+    float volume[3][16], shadow[3][16];
+    uint32_t active, samples, pad[2];
+};
+static_assert(sizeof(Receiver) == 400);
+constexpr VkDeviceSize kReceiverBytes = sizeof(Receiver);
 
 void transpose(uint8_t* out, const float (&in)[16])
 {
@@ -239,8 +253,30 @@ struct LocalLightPass::State
         c.height = extent.height;
         c.count = in.lightCount;
         c.pointRaw = in.pointRaw;
+        if (in.unscaledSun)
+            std::memcpy(c.unscaledSun, in.unscaledSun, sizeof(c.unscaledSun));
+        Receiver b1{};
+        if (in.sunActive)
+        {
+            if (!in.sunColor || !in.sunDirection)
+                throw std::runtime_error("local lights: sun without colour or direction");
+            c.sunActive = in.sunActive;
+            std::memcpy(c.sunColor, in.sunColor, sizeof(c.sunColor));
+            std::memcpy(c.sunDirection, in.sunDirection, sizeof(c.sunDirection));
+            if (in.sun)
+            {
+                if (!in.cascades[0] || !in.cascades[1] || !in.cascades[2] || !in.cameraDepth)
+                    throw std::runtime_error("local lights: sun receiver without its depth maps");
+                std::memcpy(b1.volume, in.sun->volume, sizeof(b1.volume));
+                std::memcpy(b1.shadow, in.sun->shadow, sizeof(b1.shadow));
+                b1.active = 1;
+                b1.samples = level_receiver::sunSamples(in.sun->quality);
+                if (!b1.samples)
+                    throw std::runtime_error("local lights: sun quality");
+            }
+        }
         std::memcpy(constants.mapped, &c, sizeof(c));
-        std::memset(receiver.mapped, 0, kReceiverBytes);
+        std::memcpy(receiver.mapped, &b1, sizeof(b1));
         std::memset(lights.mapped, 0, kLightBytes);
         if (in.lightCount)
             std::memcpy(lights.mapped, in.lights, size_t{in.lightCount} * sizeof(level_lighting::Light));
@@ -308,9 +344,17 @@ struct LocalLightPass::State
         VkDescriptorImageInfo depth = sampled(dummyViews[1]);
         if (shadowed)
             depth = {VK_NULL_HANDLE, in.shadows, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL};
+        std::array<VkDescriptorImageInfo, 4> receiverImages;
+        receiverImages.fill(sampled(dummyViews[0]));
+        if (in.sunActive && in.sun)
+        {
+            for (int c = 0; c < 3; ++c)
+                receiverImages[c] = {VK_NULL_HANDLE, in.cascades[c], VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL};
+            receiverImages[3] = {VK_NULL_HANDLE, in.cameraDepth, in.cameraDepthLayout};
+        }
         const std::array<std::pair<uint32_t, VkDescriptorImageInfo>, 10> images{{{16, sampled(in.objectId)},
-            {17, sampled(in.albedoGloss)}, {18, sampled(in.position)}, {24, sampled(dummyViews[0])},
-            {25, sampled(dummyViews[0])}, {26, sampled(dummyViews[0])}, {27, sampled(dummyViews[0])}, {28, depth},
+            {17, sampled(in.albedoGloss)}, {18, sampled(in.position)}, {24, receiverImages[0]},
+            {25, receiverImages[1]}, {26, receiverImages[2]}, {27, receiverImages[3]}, {28, depth},
             {29, sampled(cookies[0])}, {31, sampled(cookies[1])}}};
         const VkDescriptorImageInfo samplers[3]{{linear, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED},
             {compare, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}, {compare, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}};
