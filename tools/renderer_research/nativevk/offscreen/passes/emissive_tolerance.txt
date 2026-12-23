@@ -1,0 +1,14 @@
+# Emissive pass tolerances. Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+# Written before the first scored run. Only the lead may change them afterwards.
+#
+# pixel centres closer than this to a triangle edge are not scored (snapping, 1/256 px)
+edge_px 0.05
+# RGBA16F, per channel: |measured - expected| <= accum_absolute + accum_relative * expected
+# half spacing near zero
+accum_absolute 0.001
+# half rounding toward zero (2^-10) plus GPU pow and filtering
+accum_relative 0.01
+# unscored share of covered pixels that still counts as a valid comparison
+max_unscored_fraction 0.08
+# a planted fault is detected only with at least this many wrong pixels
+min_control_pixels 100

@@ -1,0 +1,11 @@
+# Wallmark pass tolerances. Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+# Written before the first scored run. Only the lead may change them afterwards.
+#
+# pixel centres closer than this to a triangle edge are not scored (snapping, 1/256 px)
+edge_px 0.05
+# albedo, 8 bit codes: sample, blend and unorm rounding over two layers
+albedo_codes 2
+# unscored share of changed pixels that still counts as a valid comparison
+max_unscored_fraction 0.08
+# a planted fault is detected only with at least this many wrong pixels
+min_control_pixels 100
