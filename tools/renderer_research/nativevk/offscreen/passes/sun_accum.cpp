@@ -39,7 +39,8 @@ struct DepthMap
         info.extent = {edge, edge, 1};
         info.mipLevels = info.arrayLayers = 1;
         info.samples = VK_SAMPLE_COUNT_1_BIT;
-        info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT; // for the read-only depth layout
         require(vkCreateImage(device, &info, nullptr, &image), "create cascade map");
         VkMemoryRequirements requirements{};
         vkGetImageMemoryRequirements(device, image, &requirements);
