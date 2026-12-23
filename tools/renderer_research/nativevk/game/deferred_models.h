@@ -94,6 +94,16 @@
 
 namespace gamevk
 {
+// Raster state that differs between users. The defaults are the module's M1
+// main view. EquipmentPass passes R4's HUD state.
+struct DeferredModelStyle
+{
+    uint32_t handsIdBase = 0xe0000000u; // object id space of stream 2
+    VkCullModeFlags cull = VK_CULL_MODE_NONE;
+    VkFrontFace frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    VkCompareOp depth = VK_COMPARE_OP_LESS;
+};
+
 class DeferredModels
 {
 public:
@@ -113,7 +123,7 @@ public:
     // lists over the id/albedoGloss/positionData/depth attachment formats);
     // a failure part-way releases every handle created so far before
     // rethrowing.
-    DeferredModels(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, VkSampler sampler);
+    DeferredModels(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, VkSampler sampler, const DeferredModelStyle& style = {});
     ~DeferredModels();
     DeferredModels(const DeferredModels&) = delete;
     DeferredModels& operator=(const DeferredModels&) = delete;
