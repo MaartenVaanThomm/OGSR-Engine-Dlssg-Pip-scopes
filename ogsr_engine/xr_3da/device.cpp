@@ -601,6 +601,12 @@ void CRenderDevice::Run()
             // N5.1: allow normal keyboard/mouse player control when live without immersion replay flags.
             if (vk_game::live && !ImmersionReplay::ReferenceActive() && !strstr(Core.Params, "-immersion_"))
                 pInput->clip_cursor(true);
+            // Reference replay: R4 starts the simulated clock in the first FrameMove, before the
+            // start command runs. Here the level starts before any FrameMove, so the server latched
+            // game time on the wall clock and the jump to the clock base added about 100 game seconds
+            // (another sun direction). No level exists yet: the clock starts and holds, without a tick.
+            if (vk_startup::options.collect && ImmersionReplay::ReferenceActive())
+                ImmersionReplay::OnFrame();
             StartVkLevelLoading();
         }
     }
