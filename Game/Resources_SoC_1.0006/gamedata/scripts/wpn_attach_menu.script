@@ -1791,10 +1791,18 @@ end
 -- ---------------------------------------------------------------------------
 local was_down = false
 
+-- B6: refuse opening the menu while the console is open; safe fallback on older engines.
+local function is_console_open()
+	if type(get_console) ~= "function" then return false end
+	local ok, v = pcall(function() return get_console().visible end)
+	return ok and v == true
+end
+
 local function can_open_menu()
 	local actor = db.actor
 	if not actor or not actor:alive() then return false end
 	if level.main_input_receiver() then return false end
+	if is_console_open() then return false end
 	local ok_z, zoomed = safe_call(actor, "zoom_mode")
 	if ok_z and zoomed then return false end
 	local item = actor:active_item()
