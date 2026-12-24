@@ -12,7 +12,7 @@ param(
     [Parameter(Mandatory)][string]$Prefix,    # names the viewpoint, for example trees
     [string]$Replay = 'b.imr',                # file name in _appdata_
     [string]$Start = 'server(all/single/alife/load) client(localhost)',
-    [string]$Frames = '80,250,800',
+    [string]$Frames = '80,250',   # b.imr ends before play 800
     [string]$Play = 'D:\VKN7\V3\play',
     [string]$OutRoot = 'D:\VKN7\o',
     [string]$Monitor = 'DELA1EB',
