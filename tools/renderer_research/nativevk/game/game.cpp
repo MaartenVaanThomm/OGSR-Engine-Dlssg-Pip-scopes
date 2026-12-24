@@ -1069,6 +1069,11 @@ struct Renderer
             if (view.sections & vk_frame::Section::meadow)
                 sections.meadow = view.meadow;
             sections.mipBias = surfaceMipBias;
+            if (view.sections & vk_frame::Section::equipment)
+                sections.equipment = view.equipment;
+            sections.images = input.images;
+            sections.imageCount = input.imageCount;
+            sections.sceneGeneration = input.sceneGeneration;
             sections.meshes = input.meshes;
             sections.meshCount = input.meshCount;
             sections.frameImages = lightImages(input, sections.sun, sections.local, sections.meadow, target.slot);

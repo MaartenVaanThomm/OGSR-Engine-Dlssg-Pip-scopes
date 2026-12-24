@@ -26,6 +26,7 @@
 #include "level_local.h"
 #include "level_texture.h"
 #include "module_frames_scene.h"
+#include "passes/equipment_fixture.h"
 #include "passes/grass_distant_fixture.h"
 
 namespace fs = std::filesystem;
@@ -1477,11 +1478,52 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         }
     }
 
+    // The Equipment section: the equipment fixture's quads in the HUD depth
+    // range, through the module's hands projection.
+    {
+        equipment_fixture::Scene items;
+        equipment_fixture::build(items);
+        const auto equipped = [&](int32_t play, const std::string& token, const std::string& what) {
+            scene::Frame frame(level, options(play));
+            frame.view.sections = vk_frame::Section::equipment;
+            frame.view.equipment = &items.equipment;
+            frame.frame.images = items.images;
+            frame.frame.imageCount = equipment_fixture::kImages;
+            const uint32_t reserved = items.equipment.reserved;
+            if (!token.empty())
+                items.equipment.reserved = 1;
+            submit(api, frame.frame, token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token,
+                what, token.empty() ? vk_frame::unused : 5u);
+            items.equipment.reserved = reserved;
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const fs::path on = equipped(123, "", "equipment section");
+        samePlanes("equipment repeats", on, equipped(124, "", "equipment section again"));
+        const auto before = read(baseline / "main.id.raw"), after = read(on / "main.id.raw");
+        size_t drawnItems = 0, other = 0;
+        for (size_t at = 0; at + 4 <= after.size() && after.size() == before.size(); at += 4)
+        {
+            uint32_t was = 0, is = 0;
+            std::memcpy(&was, &before[at], 4);
+            std::memcpy(&is, &after[at], 4);
+            if (is != was)
+                ++((is & 0xf0000000u) == 0xf0000000u ? drawnItems : other);
+        }
+        std::printf("  equipment: drawn=%zu other changed=%zu\n", drawnItems, other);
+        check("equipment draws its items and nothing else", drawnItems > 1000 && !other);
+        equipped(-1, "equipment_reserved", "equipment with a wrong reserved field");
+        {
+            scene::Frame frame(level, options(125));
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "after equipment, section inactive");
+            samePlanes("inactive equipment after active", baseline, out / "world" / "f125");
+        }
+    }
+
     // Every section is rejected by name, and the device stays usable.
     const char* const sections[] = {"wind", "sun", "local", "wallmarks", "meadow", "equipment", "emissive",
         "forward", "blended"};
     constexpr uint32_t drawn = vk_frame::Section::wind | vk_frame::Section::sun | vk_frame::Section::local |
-        vk_frame::Section::meadow;
+        vk_frame::Section::meadow | vk_frame::Section::equipment;
     for (uint32_t i = 0; i < 9; ++i)
     {
         if (drawn & 1u << i)

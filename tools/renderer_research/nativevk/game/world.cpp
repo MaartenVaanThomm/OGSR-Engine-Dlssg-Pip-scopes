@@ -2486,18 +2486,21 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         vkCmdPipelineBarrier2(cmd, &dependency);
     };
     const vk_frame::Meadow* meadow = sections ? sections->meadow : nullptr;
+    const auto sectionPasses = [&]() -> SectionPasses& {
+        auto& passes = s.sectionPasses[frame.slot];
+        if (!passes)
+            passes = std::make_unique<SectionPasses>(s.physicalDevice, s.device);
+        return *passes;
+    };
+    const SectionViews views{slot.targets[0].view, targets.view(LightTargets::Plane::Albedo),
+        targets.view(LightTargets::Plane::Position), slot.targets[2].view, frame.extent};
     if (meadow)
     {
         vkCmdEndRendering(cmd);
         reopen();
         // After the static and dynamic geometry, before the HUD (R4 lods
         // r4_R_render.cpp:608, Details :610).
-        auto& passes = s.sectionPasses[frame.slot];
-        if (!passes)
-            passes = std::make_unique<SectionPasses>(s.physicalDevice, s.device);
-        const SectionViews views{slot.targets[0].view, targets.view(LightTargets::Plane::Albedo),
-            targets.view(LightTargets::Plane::Position), slot.targets[2].view, frame.extent};
-        passes->meadow(cmd, *sections, packet.view, packet.projection, scene.vp, *s.textures, views);
+        sectionPasses().meadow(cmd, *sections, packet.view, packet.projection, scene.vp, *s.textures, views);
         reopen();
         for (VkRenderingAttachmentInfo& color : colors)
             color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
@@ -2510,6 +2513,13 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     s.deferredModels->record(frame, 2, r4State);
     vkCmdSetViewport(cmd, 0, 1, &vpRect);
     vkCmdEndRendering(cmd);
+    // HUD set with the hands; both only depth-test against each other.
+    if (sections && sections->equipment)
+    {
+        reopen();
+        sectionPasses().equipment(cmd, *sections, packet.view, scene.handsProjection, *s.textures, views);
+        reopen();
+    }
 
     // Opaque receipts, byte-identical to the N6 forms.
     uint64_t triangles = 0;

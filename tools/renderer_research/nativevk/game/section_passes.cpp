@@ -1,6 +1,7 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "section_passes.h"
 
+#include "equipment.h"
 #include "grass.h"
 #include "textures.h"
 
@@ -30,5 +31,24 @@ void SectionPasses::meadow(VkCommandBuffer command, const FrameSections& section
     in.frameImages = sections.frameImages;
     in.sampler = levelTextures.sampler();
     grass_->record(command, in, {&id, &albedo, &position, &depth});
+}
+
+void SectionPasses::equipment(VkCommandBuffer command, const FrameSections& sections, const float* view,
+    const float* handsProjection, const Textures& levelTextures, const SectionViews& views)
+{
+    if (!equipment_)
+        equipment_ = std::make_unique<EquipmentPass>(physical_, device_, levelTextures.sampler());
+    const Target id(views.id, VK_FORMAT_R32_UINT, views.extent);
+    const Target albedo(views.albedo, VK_FORMAT_R8G8B8A8_UNORM, views.extent);
+    const Target position(views.position, VK_FORMAT_R16G16B16A16_SFLOAT, views.extent);
+    const Target depth(views.depth, VK_FORMAT_D32_SFLOAT, views.extent);
+    EquipmentInputs in;
+    in.equipment = sections.equipment;
+    in.generation = sections.sceneGeneration;
+    in.handsProjection = handsProjection;
+    in.view = view;
+    in.images = sections.images;
+    in.imageCount = sections.imageCount;
+    equipment_->record(command, in, id, albedo, position, depth);
 }
 }

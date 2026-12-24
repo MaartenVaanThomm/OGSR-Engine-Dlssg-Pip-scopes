@@ -12,6 +12,7 @@
 
 namespace gamevk
 {
+class EquipmentPass;
 class GrassPass;
 
 struct SectionViews // colours in COLOR_ATTACHMENT, depth in DEPTH_STENCIL_ATTACHMENT layout
@@ -31,10 +32,14 @@ public:
     // have finished.
     void meadow(VkCommandBuffer command, const FrameSections& sections, const float* view, const float* projection,
         const float* viewProjection, const Textures& levelTextures, const SectionViews& views);
+    // sections.equipment must not be null.
+    void equipment(VkCommandBuffer command, const FrameSections& sections, const float* view,
+        const float* handsProjection, const Textures& levelTextures, const SectionViews& views);
 
 private:
     VkPhysicalDevice physical_;
     VkDevice device_;
     std::unique_ptr<GrassPass> grass_;
+    std::unique_ptr<EquipmentPass> equipment_;
 };
 }
