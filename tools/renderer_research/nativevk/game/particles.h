@@ -13,8 +13,11 @@
 // :25). vk_frame::ParticleDraw carries no cull mode, so every draw gets the
 // no-flag state, none: effects with dfCulling are wrong until the format has it.
 //
-// Also not in the frame format: clamped sprite addressing
-// (Blender_Particle.cpp oClamp) and HUD-mode particles.
+// Clamped sprite addressing (Blender_Particle.cpp:103, oClamp) and HUD-mode
+// particles are not in ABI 13 either. prepare() takes them as ABI 14's
+// ParticleDraw::state: bit 0 no culling, bit 1 clamped sprite, bit 2 HUD
+// projection. Clamping applies to the colour sprite only; R4's sampler change
+// is on smp_base.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
 #include <vulkan/vulkan.h>
@@ -52,12 +55,15 @@ public:
     Particles(const Particles&) = delete;
     Particles& operator=(const Particles&) = delete;
 
+    // states: empty (ABI 13: repeated sprite, no culling) or one ABI 14 state
+    // per particle draw, by index. Throws by name on a culled or HUD particle
+    // and on an unknown bit.
     // Copies the particle vertices and binds this frame's resources. images
     // holds Frame::images by index. position is the view-space position buffer
     // (z is read per pixel), in SHADER_READ_ONLY_OPTIMAL. One instance per
     // frame in flight: the previous use must have completed.
     void prepare(const vk_frame::Blended& blended, const Textures& images, uint32_t imageCount, VkImageView position,
-        const float viewProjection[16]);
+        const float viewProjection[16], std::span<const uint32_t> states = {});
 
     // Records inside the caller's dynamic rendering (colour of the stage and the
     // camera depth, which is tested and not written) after the caller set the

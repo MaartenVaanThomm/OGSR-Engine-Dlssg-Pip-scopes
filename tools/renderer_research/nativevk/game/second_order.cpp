@@ -145,7 +145,8 @@ struct SecondOrder::State
                 transparent.prepare(*in.frame, in.view, *in.level, *in.frameImages, *in.levelTextures, in.cubes,
                     in.environment);
             if (b->particleCount)
-                particles.prepare(*b, *in.frameImages, in.frame->imageCount, in.position, v.scene->vp);
+                particles.prepare(*b, *in.frameImages, in.frame->imageCount, in.position, v.scene->vp,
+                    in.particleStates);
         }
         const auto transparentItem = [&](const vk_frame::PassItem& item) { transparent.draw(command, item); };
         const auto list = [&](Particles::Stage stage) {

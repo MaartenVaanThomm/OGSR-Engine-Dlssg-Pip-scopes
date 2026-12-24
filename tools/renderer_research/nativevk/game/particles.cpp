@@ -69,6 +69,8 @@ struct Particles::State
     MappedBuffer constants, vertices, indices;
     const vk_frame::Blended* blended = nullptr;
     std::vector<int32_t> firstVertex; // by particle index
+    std::vector<uint8_t> clamped;     // by particle index
+    uint32_t imageCount = 0;          // the clamped sets follow the repeated ones
 };
 
 Particles::Particles(VkPhysicalDevice physical, VkDevice device, const Shaders& shaders, VkFormat scene,
@@ -116,10 +118,25 @@ Particles::Particles(VkPhysicalDevice physical, VkDevice device, const Shaders& 
 Particles::~Particles() = default;
 
 void Particles::prepare(const vk_frame::Blended& blended, const Textures& images, uint32_t imageCount,
-    VkImageView position, const float viewProjection[16])
+    VkImageView position, const float viewProjection[16], std::span<const uint32_t> states)
 {
     State& s = *state_;
+    s.blended = nullptr; // a rejected frame cannot be recorded
+    if (!states.empty() && states.size() != blended.particleCount)
+        throw std::runtime_error("particles: one state per draw");
+    s.clamped.assign(blended.particleCount, 0);
+    for (size_t i = 0; i < states.size(); ++i)
+    {
+        if (states[i] & ~7u)
+            throw std::runtime_error("particles: unknown state bit");
+        if (!(states[i] & 1u))
+            throw std::runtime_error("particles: culled particle effect is not supported");
+        if (states[i] & 4u)
+            throw std::runtime_error("particles: HUD-projection particle is not supported");
+        s.clamped[i] = (states[i] & 2u) != 0;
+    }
     s.blended = &blended;
+    s.imageCount = imageCount;
 
     float constants[20];
     std::memcpy(constants, viewProjection, 16 * sizeof(float));
@@ -157,34 +174,35 @@ void Particles::prepare(const vk_frame::Blended& blended, const Textures& images
     if (s.pool)
         vkDestroyDescriptorPool(s.device, s.pool, nullptr);
     s.pool = VK_NULL_HANDLE;
-    const VkDescriptorPoolSize sizes[3]{{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, imageCount},
-        {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, imageCount * 2}, {VK_DESCRIPTOR_TYPE_SAMPLER, imageCount * 2}};
+    const VkDescriptorPoolSize sizes[3]{{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, imageCount * 2},
+        {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, imageCount * 4}, {VK_DESCRIPTOR_TYPE_SAMPLER, imageCount * 4}};
     VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-    pool.maxSets = imageCount;
+    pool.maxSets = imageCount * 2;
     pool.poolSizeCount = 3;
     pool.pPoolSizes = sizes;
     require(vkCreateDescriptorPool(s.device, &pool, nullptr, &s.pool), "particle descriptor pool");
-    const std::vector<VkDescriptorSetLayout> layouts(imageCount, s.setLayout);
-    s.sets.resize(imageCount);
+    const std::vector<VkDescriptorSetLayout> layouts(size_t(imageCount) * 2, s.setLayout);
+    s.sets.resize(layouts.size());
     VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
     allocate.descriptorPool = s.pool;
-    allocate.descriptorSetCount = imageCount;
+    allocate.descriptorSetCount = imageCount * 2;
     allocate.pSetLayouts = layouts.data();
     require(vkAllocateDescriptorSets(s.device, &allocate, s.sets.data()), "particle descriptor sets");
 
     const VkDescriptorBufferInfo uniform{s.constants.buffer, 0, sizeof(constants)};
-    for (uint32_t id = 0; id < imageCount; ++id)
+    for (uint32_t set = 0; set < imageCount * 2; ++set)
     {
+        const uint32_t id = set % imageCount;
         const VkDescriptorImageInfo infos[4]{
             {VK_NULL_HANDLE, images.view(id), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-            {VK_NULL_HANDLE, position, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}, {images.sampler()},
+            {VK_NULL_HANDLE, position, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}, {set < imageCount ? images.sampler() : images.clampedSampler()},
             {s.distortSampler}};
         const uint32_t slots[4]{kBindingSprite, kBindingPosition, kBindingSpriteSampler, kBindingDistortSampler};
         std::array<VkWriteDescriptorSet, 5> writes{};
         for (uint32_t i = 0; i < 5; ++i)
         {
             writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-            writes[i].dstSet = s.sets[id];
+            writes[i].dstSet = s.sets[set];
             writes[i].descriptorCount = 1;
         }
         for (uint32_t i = 0; i < 4; ++i)
@@ -236,7 +254,7 @@ void Particles::record(VkCommandBuffer command, Stage stage,
                 : d.blend == static_cast<uint32_t>(level_particles::Blend::AlphaAdd) ? AlphaAdd
                                                                                     : Alpha;
             vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, s.pipelines[kind]);
-            vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, s.layout, 0, 1, &s.sets[d.image], 0,
+            vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, s.layout, 0, 1, &s.sets[d.image + (s.clamped[item.index] ? s.imageCount : 0)], 0,
                 nullptr);
             vkCmdDrawIndexed(command, d.vertexCount / 4 * 6, 1, 0, s.firstVertex[item.index], 0);
         }
