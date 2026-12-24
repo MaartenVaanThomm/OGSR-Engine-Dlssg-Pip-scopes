@@ -48,7 +48,7 @@ function Assert-Log($log, $name, [string]$required) {
 if ('vk' -in $Only) {
     Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
     & "$PSScriptRoot\Start-VulkanCollect.ps1" -Play $Play -Exe $Exe -Module $Module -Name "$Prefix-vk" -OutRoot $OutRoot `
-        -Ltx n.ltx -LtxSource "$ltxDir\n.ltx" -Frame $Frames -Monitor $Monitor -DryRun:$DryRun
+        -Ltx n.ltx -LtxSource "$ltxDir\n.ltx" -Frame $Frames -Monitor $Monitor -NoGrass -DryRun:$DryRun
     if (-not $DryRun) { Assert-Log "$OutRoot\$Prefix-vk\game.log" 'vk' }
 }
 

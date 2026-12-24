@@ -20,6 +20,7 @@ Exit: 0 passed, 1 gate failed, 2 bad or refused input.
 """
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -67,6 +68,25 @@ def same_inputs(runs, same_ltx):
         keys = ["exe", "imr", "sav"] + (["ltx"] if name in same_ltx else [])
         for key in keys:
             need(value[key] == all_hashes["still"][key], f"{name}: {key} differs from the still run")
+
+
+# What a Vulkan run's launcher sets (Start-VulkanCollect.ps1); an R4 run sets nothing.
+VK_SWITCHES = {"OGSR_VK_NO_GRASS": "1", "OGSR_VK_WORLD_CAPTURE": ".+"}
+
+
+def check_switches(run, name, expected):
+    """The run's game.log names exactly the switches `expected` maps to a value pattern."""
+    log = run / "game.log"
+    need(log.is_file(), f"{name}: no game.log")
+    text = log.read_text(encoding="utf-8", errors="replace")
+    counts = re.findall(r"Test switches count=(\d+)", text)
+    got = dict(re.findall(r"Test switch (OGSR_\w+)=([^\r\n]*)", text))
+    need(len(counts) == 1 and int(counts[0]) == len(got),
+         f"{name}: the log does not list the test switches; run it with the current exe")
+    for key, value in got.items():
+        need(key in expected, f"{name}: {key}={value} is set, the control does not call for it")
+    for key, pattern in expected.items():
+        need(key in got and re.fullmatch(pattern, got[key].rstrip()), f"{name}: {key} is {got.get(key, 'not set')}")
 
 
 def r4_frame(run, frame, scene=False):
@@ -211,6 +231,8 @@ def score(args):
     if args.grass_on:
         runs["grass-on"] = args.grass_on
     same_inputs(runs, {"still", "still-b", "wind", "vk"})
+    for name, run in runs.items():
+        check_switches(run, name, VK_SWITCHES if name == "vk" else {})
     comparisons = {"r4_repeat": "still-b", "r4_wind": "wind"}
     frames, failures, report = {}, [], {"limits": limits}
     for frame in args.frames:

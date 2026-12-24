@@ -309,6 +309,15 @@ int Startup()
 {
     InitSound1();
     execUserScript();
+    // Every run names its test switches; the scorers require these lines.
+    if (wchar_t* block = GetEnvironmentStringsW())
+    {
+        const auto switches = vk_startup::TestSwitches(block);
+        FreeEnvironmentStringsW(block);
+        Msg("Test switches count=%u", static_cast<u32>(switches.size()));
+        for (const std::string& line : switches)
+            Msg("Test switch %s", line.c_str());
+    }
     // After the user script, so no ltx line can set the flag again.
     wchar_t noGrass[2]{};
     if (vk_startup::options.collect && GetEnvironmentVariableW(L"OGSR_VK_NO_GRASS", noGrass, 2) == 1 && noGrass[0] == L'1')

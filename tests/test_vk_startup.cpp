@@ -580,3 +580,14 @@ TEST(VkStartup, CollectNeedsTheLiveWorldRouteAndNoOldRouteSwitch)
     CHECK(chain.needsDeferredDevice() && live.needsDeferredDevice());
     CHECK(!Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-start", L"server(escape)"}).needsDeferredDevice());
 }
+
+TEST(VkStartup, TestSwitchesNamesEveryOgsrVariable)
+{
+    const wchar_t block[] = L"=C:=C:\\x\0OGSR=1\0ogsr_vk_no_grass=1\0OGSR_VK_OUTPUT=D:\\a b\0PATH=OGSR_X=1\0OGSR_R4_WORLD_CAPTURE=\u0105\0";
+    const auto found = vk_startup::TestSwitches(block);
+    CHECK_EQ(found.size(), size_t{3});
+    CHECK_EQ(found[0], std::string("OGSR_VK_NO_GRASS=1"));
+    CHECK_EQ(found[1], std::string("OGSR_VK_OUTPUT=D:\\a b"));
+    CHECK_EQ(found[2], std::string("OGSR_R4_WORLD_CAPTURE=?"));
+    CHECK(vk_startup::TestSwitches(L"\0").empty());
+}
