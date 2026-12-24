@@ -64,6 +64,11 @@ TEST(VkForward, FixtureCoversEveryKindAndItsFaults)
             std::isfinite(pixel[3]);
     CHECK(finite == fx::kPixels);
     CHECK(fx::differing(want, want.colour, t) == 0);
+    fx::Scene dry; // the pass scores it too
+    fx::build(dry, fx::Control::None, false);
+    const fx::Image still = fx::expected(dry, t);
+    printf("  dry unscored=%zu\n", still.unscored);
+    CHECK(still.unscored <= still.covered * t.maxUnscored);
     // The faults the pass plants through its pipeline (cull, depth) need the GPU.
     for (const fx::Control control : {fx::Control::RainOff, fx::Control::HeightFogOff, fx::Control::Underground,
              fx::Control::SkyHemi, fx::Control::SkyBlendIgnored, fx::Control::PlaneUnswizzled,
