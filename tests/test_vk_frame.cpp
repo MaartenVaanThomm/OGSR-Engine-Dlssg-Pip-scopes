@@ -343,7 +343,7 @@ struct Fixture
     vk_game::FlatDraw uiDraws[2]{{2, false, {0, 0, 640, 480}, "ui\\font", 7, &uiImage, uiVertices, 6},
         {4, false, {0, 0, 640, 480}, nullptr, 0, nullptr, uiVertices, 2}};
     vk_game::FlatFrame ui{11, 640, 480, false, false, uiDraws, 2};
-    uint32_t sections = vk_frame::Section::all;
+    uint32_t sections = vk_frame::Section::all & ~vk_frame::Section::display; // the packer has no display source
 
     explicit Fixture(bool filled = true)
     {
@@ -551,7 +551,9 @@ TEST(VkFrame, CompleteFramePasses)
     CHECK_EQ(f.check(*frame), std::string());
     const vk_frame::View& v = frame->views[0];
     CHECK(v.wind && v.sun && v.local && v.wallmarks && v.meadow && v.equipment && v.emissive && v.forward && v.blended);
-    CHECK_EQ(v.sections, vk_frame::Section::all);
+    CHECK_EQ(v.sections, vk_frame::Section::all & ~vk_frame::Section::display); // the packer has no display source
+    CHECK_EQ(v.heightFog, 1u);
+    CHECK(v.sun->twoSided == 1u && v.local->twoSided == 0u && v.wallmarks->draws[0].mode == 1u);
 }
 
 TEST(VkFrame, SubmittedViewDropsSectionsAndStillPasses)
@@ -571,7 +573,7 @@ TEST(VkFrame, SubmittedViewDropsSectionsAndStillPasses)
     vk_frame::Frame submitted = *frame;
     submitted.views = &drawn;
     CHECK_EQ(f.check(submitted), std::string());
-    CHECK(full.sun && full.sections == vk_frame::Section::all); // the full view is untouched
+    CHECK(full.sun && full.sections == (vk_frame::Section::all & ~vk_frame::Section::display)); // untouched
 
     const vk_frame::View sun = vk_collect::submittedView(full, vk_frame::Section::wind | vk_frame::Section::sun);
     CHECK_EQ(vk_collect::armedSections(sun), sun.sections);
@@ -822,7 +824,7 @@ TEST(VkFrame, HeaderAndGenerationFaults)
     Faults fault{f, *frame};
     vk_frame::Frame& h = mut(*frame);
     const vk_frame::View& v = frame->views[0];
-    fault(h.version, 12u, "frame_version");
+    fault(h.version, 13u, "frame_version");
     fault(h.bytes, 80u, "frame_bytes");
     fault(h.layout, 1u, "frame_layout");
     fault(h.reserved, 1u, "frame_reserved");
@@ -835,8 +837,10 @@ TEST(VkFrame, HeaderAndGenerationFaults)
     fault(f.rigid[0].words[13], 8u, "rigid_generation");
     fault(f.skin[0].words[14], 8u, "skin_generation");
     fault(f.hands[0].words[14], 8u, "hands_generation");
-    fault(mut(v.reserved), 1u, "view_reserved");
-    fault(mut(v.sun->reserved), 1u, "sun_reserved");
+    fault(mut(v.heightFog), 2u, "view_height_fog");
+    fault(mut(v.sun->twoSided), 2u, "sun_two_sided");
+    fault(mut(v.local->twoSided), 2u, "local_two_sided");
+    fault(mut(v.local->reserved), 1u, "local_reserved");
     fault(mut(v.local->volumes[0].reserved), 1u, "local_reserved");
     fault(mut(v.wallmarks->reserved), 1u, "wallmark_reserved");
     fault(mut(v.meadow->reserved), 1.f, "meadow_reserved");
@@ -844,8 +848,8 @@ TEST(VkFrame, HeaderAndGenerationFaults)
     fault(mut(v.equipment->reserved), 1u, "equipment_reserved");
     fault(mut(v.forward->reserved), 1.f, "forward_reserved");
     fault(mut(v.blended->reserved), 1u, "blended_reserved");
-    fault(mut(v.blended->transparent[0].reserved), 1u, "transparent_reserved");
-    fault(mut(v.blended->particles[0].reserved), 1u, "particle_reserved");
+    fault(mut(v.blended->transparent[0].state), 0u, "transparent_state");
+    fault(mut(v.blended->particles[0].state), 0u, "particle_state");
     fault(mut(v.staticExtra[0].reserved), 1u, "static_extra_reserved");
 
     // A wrong result size returns before the frame is read.
@@ -893,7 +897,7 @@ TEST(VkFrame, PointerImageAndGeometryFaults)
     fault(mut(frame->images), nullptr, "frame_images_null");
     fault(mut(v.sun), nullptr, "section_missing");
     fault(mut(v.blended), nullptr, "section_missing");
-    fault(mut(v.sections), vk_frame::Section::all & ~vk_frame::Section::meadow, "section_unexpected");
+    fault(mut(v.sections), v.sections & ~vk_frame::Section::meadow, "section_unexpected");
 
     // Four image spaces and the mesh table.
     fault(mut(g.statics[2].image), kTextures, "sun_caster_level_image_index");
@@ -960,6 +964,138 @@ TEST(VkFrame, OrderMathAndSectionFaults)
 
     fault(mut(frame->viewCount), 2u, "view_count");
     fault(mut(v.kind), 1u, "view_kind");
+}
+
+namespace
+{
+// A legal display section over the packed frame's images.
+struct DisplayFixture
+{
+    vk_frame::SunShafts shafts{1.f, 0.5f, 0.5f};
+    vk_frame::FlareQuad flare{};
+    vk_frame::Display display{};
+    vk_frame::View view{};
+    vk_frame::Frame frame{};
+
+    explicit DisplayFixture(const vk_frame::Frame& packed) : view(packed.views[0]), frame(packed)
+    {
+        display.shafts = &shafts, display.flare = &flare;
+        display.middleGray[0] = 1.f, display.middleGray[2] = 1.f;
+        display.blur[0] = 1.f;
+        display.exposure = display.gamma = display.saturation = 1.f;
+        display.sunDirection[1] = -1.f;
+        view.display = &display;
+        view.sections |= vk_frame::Section::display;
+        frame.views = &view;
+    }
+};
+} // namespace
+
+TEST(VkFrame, DisplaySectionActiveInactiveAndWrong)
+{
+    Fixture f;
+    const vk_frame::Frame* packed = f.pack();
+    CHECK(packed != nullptr);
+    if (!packed)
+        return;
+    DisplayFixture d(*packed);
+    CHECK_EQ(f.check(d.frame), std::string());
+    CHECK_EQ(vk_collect::armedSections(d.view), vk_frame::Section::all);
+    CHECK(vk_collect::submittedView(d.view).display == nullptr);
+    d.display.shafts = nullptr, d.display.flare = nullptr; // R4 draws neither this frame
+    CHECK_EQ(f.check(d.frame), std::string());
+    d.display.shafts = &d.shafts, d.display.flare = &d.flare;
+
+    Faults fault{f, d.frame};
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const uint32_t images = d.frame.imageCount;
+    vk_frame::Display& x = d.display;
+    fault(x.exposure, 0.49f, "display_exposure_range");
+    fault(x.gamma, 1.51f, "display_exposure_range");
+    fault(x.saturation, 0.49f, "display_exposure_range");
+    fault(x.exposure, nan, "display_nonfinite");
+    fault(x.flareBlend, nan, "display_nonfinite");
+    fault(x.sunColor[2], nan, "display_nonfinite");
+    fault(x.final.base1[3], nan, "display_nonfinite");
+    fault(x.grading[1], 1.1f, "display_grading_range");
+    fault(x.bloom[2], -0.1f, "display_bloom_range");
+    fault(x.blur[0], 0.9f, "display_blur_range");
+    fault(x.blur[3], 10.5f, "display_blur_range");
+    fault(x.middleGray[0], 0.f, "display_middle_gray");
+    fault(x.middleGray[1], -1.f, "display_middle_gray");
+    fault(x.middleGray[2], 0.f, "display_middle_gray");
+    fault(x.middleGray[3], -1.f, "display_middle_gray");
+    fault(x.sunDirection[1], -1.01f, "display_sun_direction");
+    fault(x.flags, 4u, "display_flags");
+    fault(x.reserved, 1u, "display_reserved");
+    fault(x.blueNoise, images, "display_frame_image_index");
+    fault(x.final.noiseImage, images, "display_frame_image_index");
+    fault(d.flare.image, images, "display_frame_image_index");
+    fault(d.flare.reserved, 1u, "display_reserved");
+    fault(d.flare.corners[2][1], nan, "display_nonfinite");
+    fault(d.shafts.intensity, 0.f, "display_shafts_intensity");
+    fault(d.shafts.radius, nan, "display_nonfinite");
+    fault(d.view.display, nullptr, "section_missing");
+    fault(d.view.sections, d.view.sections & ~vk_frame::Section::display, "section_unexpected");
+}
+
+TEST(VkFrame, Abi14Corrections)
+{
+    Fixture f;
+    const vk_frame::Frame* frame = f.pack();
+    CHECK(frame != nullptr);
+    if (!frame)
+        return;
+    Faults fault{f, *frame};
+    const vk_frame::View& v = frame->views[0];
+    vk_frame::LevelDraw& mark = mut(v.wallmarks->draws[0]);
+    for (uint32_t mode : {1u, 2u, 3u})
+    {
+        mark.mode = mode;
+        CHECK_EQ(f.check(*frame), std::string());
+    }
+    mark.mode = 1;
+    fault(mark.mode, 0u, "wallmark_mode");
+    fault(mark.mode, 4u, "wallmark_mode");
+
+    vk_frame::TransparentDraw& t = mut(v.blended->transparent[0]);
+    fault(t.state, 4u, "transparent_state");
+    fault(t.state, 1u | (1u << 9), "transparent_state");
+    const uint32_t state = t.state;
+    t.state = 2u | (1u << 8);
+    CHECK_EQ(f.check(*frame), std::string());
+    t.state = state;
+
+    vk_frame::ParticleDraw& p = mut(v.blended->particles[0]);
+    fault(p.state, 1u | 16u, "particle_state");
+    fault(p.state, 1u | 8u, "blended_hud_matrix"); // HUD without the matrix
+    float matrix[16]{};
+    vk_frame::Blended& b = mut(*v.blended);
+    fault(b.hudViewProjection, static_cast<const float*>(matrix), "blended_hud_matrix"); // matrix without HUD
+    p.state = 3u | 4u | 8u;
+    b.hudViewProjection = matrix;
+    CHECK_EQ(f.check(*frame), std::string());
+    matrix[5] = std::numeric_limits<float>::quiet_NaN();
+    CHECK_EQ(f.check(*frame), std::string("blended_hud_matrix"));
+    p.state = 1u;
+    b.hudViewProjection = nullptr;
+
+    // Result::section is the bit index in the "needs" checks too.
+    vk_frame::View view = v;
+    vk_frame::Frame changed = *frame;
+    changed.views = &view;
+    const auto section = [&](uint32_t bit) {
+        view.sections = v.sections & ~bit;
+        vk_frame::Result result{sizeof(vk_frame::Result)};
+        CHECK(!vk_frame::validate(changed, f.resident(), result));
+        return result.section;
+    };
+    view.forward = nullptr;
+    CHECK_EQ(section(vk_frame::Section::forward), 8u);
+    CHECK_EQ(f.check(changed), std::string("blended_needs_forward"));
+    view = v;
+    view.wind = nullptr;
+    CHECK_EQ(section(vk_frame::Section::wind), 1u);
 }
 
 TEST(VkFrame, ShadowFlagAfterPrefixIsRejected)
@@ -1110,7 +1246,7 @@ TEST(VkFrame, ShadowWordWithoutLocalAndDomeWithoutClouds)
     f.view.local = {};
     f.view.weather = makeWeather(false);
     f.view.lighting.lights = {makePoint(), makeSpot()};
-    f.sections = vk_frame::Section::all & ~vk_frame::Section::local;
+    f.sections = vk_frame::Section::all & ~vk_frame::Section::local & ~vk_frame::Section::display;
     const vk_frame::Frame* frame = f.pack();
     if (!frame)
         return;

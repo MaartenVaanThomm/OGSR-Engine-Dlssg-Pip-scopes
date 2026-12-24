@@ -1,7 +1,8 @@
 #pragma once
-// ABI 13 Vulkan frame format: the flat plain-data frame between the engine and
+// ABI 14 Vulkan frame format: the flat plain-data frame between the engine and
 // the Vulkan module, its device-free checks and the engine-side packer.
-// Specification: docs/renderer/vulkan/N7_FRAME_FORMAT.md (Claude Opus 5.6).
+// Specification: docs/renderer/vulkan/N7_FRAME_FORMAT.md (ABI 13) and
+// N7_DISPLAY_FORMAT.md (ABI 14: display section and corrections) (Claude Opus 5.6).
 // Structs, limits and failure rules change only there. Standard C++20 and the
 // portable level_*.h contracts only.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
@@ -51,7 +52,8 @@ enum class Status : uint32_t { Submitted = 1, Skipped = 2, Rejected = 3, Failed 
 namespace Section
 {
 constexpr uint32_t wind = 1u << 0, sun = 1u << 1, local = 1u << 2, wallmarks = 1u << 3, meadow = 1u << 4,
-                   equipment = 1u << 5, emissive = 1u << 6, forward = 1u << 7, blended = 1u << 8, all = 0x1ffu;
+                   equipment = 1u << 5, emissive = 1u << 6, forward = 1u << 7, blended = 1u << 8, display = 1u << 9,
+                   all = 0x3ffu;
 }
 
 // One entry of a flattened pass list.
@@ -115,7 +117,7 @@ struct SunShadows
     CasterGraph cascades[3];
     float volume[3][16];         // view to cascade clip
     float shadow[3][16];         // view to shadow UVZ
-    uint32_t nearEdge, farEdge, quality, reserved;
+    uint32_t nearEdge, farEdge, quality, twoSided; // r_smap_2side
 };
 struct LocalVolume
 {
@@ -127,6 +129,7 @@ struct LocalShadows
 {
     const LocalVolume* volumes;
     uint32_t count, atlasEdge, arrayEdge, minimumEdge;
+    uint32_t twoSided, reserved; // r_smap_lights_2side
 };
 
 struct Wallmarks
@@ -167,12 +170,13 @@ struct TransparentDraw
     uint32_t family, normals, image, cube; // normals: Frame::meshes, cube: Frame::cubes
     uint32_t hemiImage, lightImage;        // level texture IDs
     float hemi, sun, lod;
-    uint32_t reserved;
+    uint32_t state; // bits 0-7 blend (1 alpha, 2 additive, 3 source-alpha additive), bit 8 depth write
 };
 struct ParticleDraw
 {
     const level_particles::Vertex* vertices;
-    uint32_t vertexCount, image, phase, blend, ordinal, reserved;
+    // state: bits 0-1 cull (1 none, 2 back, 3 front), bit 2 clamped sprite, bit 3 HUD projection.
+    uint32_t vertexCount, image, phase, blend, ordinal, state;
 };
 struct Blended
 {
@@ -182,6 +186,41 @@ struct Blended
     uint32_t transparentCount, particleCount;
     float affects, fogPlane[4];
     uint32_t reserved;
+    const float* hudViewProjection; // 16 floats, null exactly when no particle has the HUD bit
+};
+
+struct SunShafts // OGSE mode
+{
+    float intensity, length, radius; // intensity includes R4's factor 3.3
+};
+struct FlareQuad // sun gradient sprite
+{
+    float corners[4][4]; // world xyz, w = 1; a strip with UVs (0,0) (0,1) (1,0) (1,1)
+    float color[4];
+    uint32_t image, reserved; // Frame::images
+};
+struct FinalPass // phase_pp
+{
+    uint32_t color, gray; // vertex colours, alpha: noise and grey amount
+    float brightness[3];
+    float base0[4], base1[4], noise[4]; // u0 v0 u1 v1
+    uint32_t noiseImage;                // Frame::images
+};
+struct Display
+{
+    const SunShafts* shafts; // null: R4 draws none this frame
+    const FlareQuad* flare;  // null: R4 draws none this frame
+    FinalPass final;
+    float middleGray[4]; // phase_luminance: x, y, z and the adaptation factor of this frame
+    float bloom[4];      // ssfx_bloom_1 after presets: threshold, exposure, emissive, sky
+    float blur[4];       // ssfx_bloom_2: radius, vibrance, lens, dirt
+    float exposure, gamma, saturation, flareBlend; // flareBlend 0: no screen-space sun flare
+    float grading[3];                              // pp_img_cg
+    float sunDirection[3];                         // world space, the way the light travels
+    float sunColor[3];                             // L_sun_color
+    uint32_t reserved;                             // 0
+    uint32_t blueNoise;                            // Frame::images
+    uint32_t flags; // bit 0: USE_ACES. Bit 1: the final combine adds the bloom and flares
 };
 
 // Static draw data that v12 has no field for. One per scene draw.
@@ -193,7 +232,7 @@ struct View
     const vk_game::FlatScene* scene;
     const vk_game::DeferredPacket* deferred;
     const StaticExtra* staticExtra;
-    uint32_t staticExtraCount, reserved;
+    uint32_t staticExtraCount, heightFog; // heightFog: ssfx_height_fog, 0 or 1
     const Wind* wind;            // null means the section is inactive
     const SunShadows* sun;
     const LocalShadows* local;
@@ -203,6 +242,7 @@ struct View
     const Emissive* emissive;
     const Forward* forward;
     const Blended* blended;
+    const Display* display;
 };
 
 struct Frame
@@ -239,7 +279,7 @@ VK_FRAME_POD(CasterGraph, 120);
 VK_FRAME_POD(Wind, 40);
 VK_FRAME_POD(SunShadows, 760);
 VK_FRAME_POD(LocalVolume, 264);
-VK_FRAME_POD(LocalShadows, 24);
+VK_FRAME_POD(LocalShadows, 32);
 VK_FRAME_POD(Wallmarks, 104);
 VK_FRAME_POD(GrassBatch, 24);
 VK_FRAME_POD(LodGroup, 24);
@@ -251,9 +291,13 @@ VK_FRAME_POD(ForwardDraw, 80);
 VK_FRAME_POD(Forward, 64);
 VK_FRAME_POD(TransparentDraw, 360);
 VK_FRAME_POD(ParticleDraw, 32);
-VK_FRAME_POD(Blended, 96);
+VK_FRAME_POD(Blended, 104);
+VK_FRAME_POD(SunShafts, 12);
+VK_FRAME_POD(FlareQuad, 88);
+VK_FRAME_POD(FinalPass, 72);
+VK_FRAME_POD(Display, 200);
 VK_FRAME_POD(StaticExtra, 16);
-VK_FRAME_POD(View, 120);
+VK_FRAME_POD(View, 128);
 VK_FRAME_POD(Frame, 88);
 VK_FRAME_POD(Result, 88);
 #undef VK_FRAME_POD
@@ -307,9 +351,10 @@ constexpr uint64_t computeLayout() noexcept
     HASH(CasterGraph, AT(transform), AT(order), AT(statics), AT(trees), AT(models), AT(staticCount), AT(treeCount),
         AT(modelCount), AT(treeInstances))
     HASH(Wind, AT(image), AT(direction), AT(velocity), AT(anim), AT(setup))
-    HASH(SunShadows, AT(cascades), AT(volume), AT(shadow), AT(nearEdge), AT(farEdge), AT(quality), AT(reserved))
+    HASH(SunShadows, AT(cascades), AT(volume), AT(shadow), AT(nearEdge), AT(farEdge), AT(quality), AT(twoSided))
     HASH(LocalVolume, AT(graph), AT(shadow), AT(lmap), AT(light), AT(edge), AT(cookie), AT(reserved))
-    HASH(LocalShadows, AT(volumes), AT(count), AT(atlasEdge), AT(arrayEdge), AT(minimumEdge))
+    HASH(LocalShadows, AT(volumes), AT(count), AT(atlasEdge), AT(arrayEdge), AT(minimumEdge),
+        AT(twoSided), AT(reserved))
     HASH(Wallmarks, AT(draws), AT(count), AT(reserved), AT(eye), AT(direction), AT(viewProjection))
     HASH(GrassBatch, AT(instances), AT(count), AT(mesh), AT(image), AT(object))
     HASH(LodGroup, AT(vertices), AT(count), AT(baseImage), AT(hemiImage), AT(reserved))
@@ -322,14 +367,20 @@ constexpr uint64_t computeLayout() noexcept
     HASH(Forward, AT(draws), AT(count), AT(heightFog), AT(underground), AT(skyRotation), AT(ambient), AT(hemi),
         AT(sunDirection), AT(reserved))
     HASH(TransparentDraw, AT(model), AT(level), AT(family), AT(normals), AT(image), AT(cube), AT(hemiImage),
-        AT(lightImage), AT(hemi), AT(sun), AT(lod), AT(reserved))
-    HASH(ParticleDraw, AT(vertices), AT(vertexCount), AT(image), AT(phase), AT(blend), AT(ordinal), AT(reserved))
+        AT(lightImage), AT(hemi), AT(sun), AT(lod), AT(state))
+    HASH(ParticleDraw, AT(vertices), AT(vertexCount), AT(image), AT(phase), AT(blend), AT(ordinal), AT(state))
     HASH(Blended, AT(transparent), AT(particles), AT(additive), AT(sorted), AT(distort), AT(transparentCount),
-        AT(particleCount), AT(affects), AT(fogPlane), AT(reserved))
+        AT(particleCount), AT(affects), AT(fogPlane), AT(reserved), AT(hudViewProjection))
+    HASH(SunShafts, AT(intensity), AT(length), AT(radius))
+    HASH(FlareQuad, AT(corners), AT(color), AT(image), AT(reserved))
+    HASH(FinalPass, AT(color), AT(gray), AT(brightness), AT(base0), AT(base1), AT(noise), AT(noiseImage))
+    HASH(Display, AT(shafts), AT(flare), AT(final), AT(middleGray), AT(bloom), AT(blur), AT(exposure), AT(gamma),
+        AT(saturation), AT(flareBlend), AT(grading), AT(sunDirection), AT(sunColor), AT(reserved), AT(blueNoise),
+        AT(flags))
     HASH(StaticExtra, AT(alphaRef), AT(cutout), AT(wind), AT(reserved))
     HASH(View, AT(kind), AT(width), AT(height), AT(sections), AT(scene), AT(deferred), AT(staticExtra),
-        AT(staticExtraCount), AT(reserved), AT(wind), AT(sun), AT(local), AT(wallmarks), AT(meadow), AT(equipment),
-        AT(emissive), AT(forward), AT(blended))
+        AT(staticExtraCount), AT(heightFog), AT(wind), AT(sun), AT(local), AT(wallmarks), AT(meadow), AT(equipment),
+        AT(emissive), AT(forward), AT(blended), AT(display))
     HASH(Frame, AT(version), AT(bytes), AT(layout), AT(worldGeneration), AT(sceneGeneration), AT(deviceFrame),
         AT(viewCount), AT(views), AT(images), AT(cubes), AT(meshes), AT(imageCount), AT(cubeCount), AT(meshCount),
         AT(reserved), AT(ui))
@@ -992,8 +1043,8 @@ struct Checker
 
     bool sun(const SunShadows& s) noexcept
     {
-        if (s.reserved)
-            return fail("sun", "reserved");
+        if (s.twoSided > 1u)
+            return fail("sun", "two_sided");
         if (!level_shadow::SunSizes::supported(s.nearEdge) || !level_shadow::SunSizes::supported(s.farEdge))
             return fail("sun", "edge");
         if (s.quality > 4u)
@@ -1015,6 +1066,10 @@ struct Checker
             return fail("local", "count_limit");
         if (!pointer(l.volumes, l.count, "local", "volumes_null"))
             return false;
+        if (l.twoSided > 1u)
+            return fail("local", "two_sided");
+        if (l.reserved)
+            return fail("local", "reserved");
         const level_local::Sizes sizes{l.atlasEdge, l.arrayEdge, l.minimumEdge};
         if (!sizes.valid())
             return fail("local", "sizes");
@@ -1077,7 +1132,7 @@ struct Checker
             ordinal = i;
             if (!dense(w.draws[i].ordinal, i, "wallmark"))
                 return false;
-            if (w.draws[i].mode != 0u)
+            if (w.draws[i].mode < 1u || w.draws[i].mode > 3u) // alpha, multiply, opaque with depth write
                 return fail("wallmark", "mode");
             if (!level(w.draws[i], Use::Wallmark, "wallmark"))
                 return false;
@@ -1211,8 +1266,8 @@ struct Checker
     bool transparent(const TransparentDraw& d) noexcept
     {
         using Family = level_transparent::Family;
-        if (d.reserved)
-            return fail("transparent", "reserved");
+        if ((d.state & 0xffu) < 1u || (d.state & 0xffu) > 3u || (d.state >> 9))
+            return fail("transparent", "state");
         const float values[] = {d.hemi, d.sun, d.lod};
         if (!finite(values, 3))
             return fail("transparent", "nonfinite");
@@ -1263,6 +1318,7 @@ struct Checker
         std::bitset<kTransparent> usedTransparent;
         std::bitset<kParticles> usedParticles;
         uint64_t quads = 0;
+        bool hud = false;
         const PassList* lists[3] = {&b.additive, &b.sorted, &b.distort};
         const char* names[3] = {"additive", "sorted", "distort"};
         const level_particles::Phase phases[3] = {level_particles::Phase::Additive, level_particles::Phase::Sorted,
@@ -1312,8 +1368,9 @@ struct Checker
                         return fail(name, "entry_reused");
                     usedParticles.set(item.index);
                     const ParticleDraw& d = b.particles[item.index];
-                    if (d.reserved)
-                        return fail("particle", "reserved");
+                    if ((d.state & 3u) == 0u || (d.state >> 4))
+                        return fail("particle", "state");
+                    hud |= (d.state & 8u) != 0u;
                     if (d.ordinal != item.ordinal)
                         return fail(name, "entry_ordinal");
                     if (d.phase != static_cast<uint32_t>(phases[l]))
@@ -1341,15 +1398,71 @@ struct Checker
         }
         if (usedTransparent.count() != b.transparentCount || usedParticles.count() != b.particleCount)
             return fail("blended", "unused_entry");
+        ordinal = unused;
+        if (hud != (b.hudViewProjection != nullptr) || (hud && !finite(b.hudViewProjection, 16)))
+            return fail("blended", "hud_matrix");
         return true;
+    }
+
+    bool display(const Display& d) noexcept
+    {
+        const auto in = [](float value, float low, float high) { return value >= low && value <= high; };
+        const float scalars[] = {d.exposure, d.gamma, d.saturation, d.flareBlend};
+        if (!finite(d.middleGray, 4) || !finite(d.bloom, 4) || !finite(d.blur, 4) || !finite(scalars, 4) ||
+            !finite(d.grading, 3) || !finite(d.sunDirection, 3) || !finite(d.sunColor, 3) ||
+            !finite(d.final.brightness, 3) || !finite(d.final.base0, 4) || !finite(d.final.base1, 4) ||
+            !finite(d.final.noise, 4))
+            return fail("display", "nonfinite");
+        if (d.reserved)
+            return fail("display", "reserved");
+        if (d.flags & ~3u)
+            return fail("display", "flags");
+        if (!in(d.exposure, 0.5f, 1.5f) || !in(d.gamma, 0.5f, 1.5f) || !in(d.saturation, 0.5f, 1.5f))
+            return fail("display", "exposure_range");
+        for (float value : d.grading)
+            if (!in(value, 0.f, 1.f))
+                return fail("display", "grading_range");
+        // With bloom presets the values come from the weather, and the frame does
+        // not say which source was used: only the sign is checked.
+        for (float value : d.bloom)
+            if (value < 0.f)
+                return fail("display", "bloom_range");
+        // ssfx_bloom_2's console range.
+        if (!in(d.blur[0], 1.f, 5.f) || !in(d.blur[1], 0.f, 10.f) || !in(d.blur[2], 0.f, 10.f) ||
+            !in(d.blur[3], 0.f, 10.f))
+            return fail("display", "blur_range");
+        if (!(d.middleGray[0] > 0.f) || d.middleGray[1] < 0.f || !(d.middleGray[2] > 0.f) || d.middleGray[3] < 0.f)
+            return fail("display", "middle_gray");
+        const float length = std::sqrt(d.sunDirection[0] * d.sunDirection[0] +
+            d.sunDirection[1] * d.sunDirection[1] + d.sunDirection[2] * d.sunDirection[2]);
+        if (!(std::fabs(length - 1.f) <= 1e-3f))
+            return fail("display", "sun_direction");
+        if (d.shafts)
+        {
+            const float values[] = {d.shafts->intensity, d.shafts->length, d.shafts->radius};
+            if (!finite(values, 3))
+                return fail("display", "nonfinite");
+            if (!(d.shafts->intensity > 0.f))
+                return fail("display", "shafts_intensity");
+        }
+        if (d.flare)
+        {
+            if (!finite(&d.flare->corners[0][0], 16) || !finite(d.flare->color, 4))
+                return fail("display", "nonfinite");
+            if (d.flare->reserved)
+                return fail("display", "reserved");
+            if (!frameImage(d.flare->image, true, "display"))
+                return false;
+        }
+        return frameImage(d.final.noiseImage, true, "display") && frameImage(d.blueNoise, true, "display");
     }
 
     bool view(const View& v) noexcept
     {
         if (v.kind != static_cast<uint32_t>(ViewKind::Main))
             return fail("view", "kind");
-        if (v.reserved)
-            return fail("view", "reserved");
+        if (v.heightFog > 1u)
+            return fail("view", "height_fog");
         if (v.width == 0 || v.height == 0 || v.width > level_view::kMaxRenderWidth ||
             v.height > level_view::kMaxRenderHeight ||
             (resident.width && resident.height && (v.width != resident.width || v.height != resident.height)))
@@ -1357,7 +1470,7 @@ struct Checker
         if (v.sections & ~Section::all)
             return fail("view", "sections");
         const void* pointers[] = {v.wind, v.sun, v.local, v.wallmarks, v.meadow, v.equipment, v.emissive, v.forward,
-            v.blended};
+            v.blended, v.display};
         for (uint32_t i = 0; i < std::size(pointers); ++i)
         {
             section = i;
@@ -1389,17 +1502,23 @@ struct Checker
         }
         ordinal = unused;
 
-        // Needs.
+        // Needs. Result::section is the section's bit index here too.
+        const auto needs = [&](uint32_t index, const char* prefix, const char* what) {
+            section = index;
+            return fail(prefix, what);
+        };
         if (v.sun && !v.wind)
-            return fail("sun", "needs_wind");
+            return needs(1, "sun", "needs_wind");
         if (v.sun && !v.deferred->sunActive)
-            return fail("sun", "inactive");
+            return needs(1, "sun", "inactive");
         if (v.local && !v.wind)
-            return fail("local", "needs_wind");
+            return needs(2, "local", "needs_wind");
         if (v.meadow && !v.wind)
-            return fail("meadow", "needs_wind");
+            return needs(4, "meadow", "needs_wind");
         if (v.equipment && !v.scene->hands)
-            return fail("equipment", "needs_hands");
+            return needs(5, "equipment", "needs_hands");
+        if (v.blended && !v.forward)
+            return needs(8, "blended", "needs_forward");
 
         const auto in = [&](uint32_t bit) {
             section = bit;
@@ -1423,6 +1542,8 @@ struct Checker
         if (v.forward && in(7) && !forward(*v.forward))
             return false;
         if (v.blended && in(8) && !blended(*v.blended))
+            return false;
+        if (v.display && in(9) && !display(*v.display))
             return false;
         return true;
     }
@@ -1584,6 +1705,8 @@ struct Input
     uint32_t sections = 0;                              // armed Section bits
     uint32_t worldGeneration = 0, textureCount = 0, deviceFrame = 0;
     const vk_game::FlatFrame* ui = nullptr;
+    // ABI 14 values level_view does not carry; the defaults are R4's console defaults.
+    bool heightFog = true, sunTwoSided = true, localTwoSided = false;
     // The level_* validators and catalog checks. Replaced only by tests of
     // the packer itself on synthetic views.
     bool (*check)(const Input&, std::string&) = &checkSources;
@@ -1901,6 +2024,7 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
         std::memcpy(m_sun.shadow, v.receiver.shadow, sizeof m_sun.shadow);
         m_sun.nearEdge = v.shadows.sizes.nearEdge, m_sun.farEdge = v.shadows.sizes.farEdge;
         m_sun.quality = v.receiver.quality;
+        m_sun.twoSided = input.sunTwoSided ? 1u : 0u;
         m_view.sun = &m_sun;
     }
     if (v.local.active)
@@ -1921,13 +2045,13 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
             m_volumes.push_back(out);
         }
         m_local = {m_volumes.data(), static_cast<uint32_t>(m_volumes.size()), local.sizes.atlas, local.sizes.array,
-            local.sizes.minimum};
+            local.sizes.minimum, input.localTwoSided ? 1u : 0u, 0u};
         m_view.local = &m_local;
     }
     if (v.wallmarks.active)
     {
         for (const level_wallmark::Draw& d : v.wallmarks.draws)
-            m_wallmarkDraws.push_back(detail::levelDraw(d, 0));
+            m_wallmarkDraws.push_back(detail::levelDraw(d, 1)); // alpha; the source has no multiply or opaque
         m_wallmarks.draws = m_wallmarkDraws.data();
         m_wallmarks.count = static_cast<uint32_t>(m_wallmarkDraws.size());
         std::memcpy(m_wallmarks.eye, v.wallmarks.eye, sizeof m_wallmarks.eye);
@@ -2022,6 +2146,9 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
                 out.cube = cube(d.cube);
             }
             out.family = static_cast<uint32_t>(d.family);
+            // The blend the transparent pass draws per family; no depth write.
+            out.state = d.family == level_transparent::Family::Planes ||
+                    d.family == level_transparent::Family::Collimator ? 3u : 1u;
             out.hemiImage = d.hemiImage, out.lightImage = d.lightImage;
             out.hemi = d.hemi, out.sun = d.sun, out.lod = d.lod;
             items.push_back({d.ordinal, static_cast<uint32_t>(ItemKind::Transparent),
@@ -2039,7 +2166,8 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
             items.push_back({d.ordinal, static_cast<uint32_t>(ItemKind::Particle),
                 static_cast<uint32_t>(m_particles.size())});
             m_particles.push_back({d.vertices.data(), static_cast<uint32_t>(d.vertices.size()), image(d.image),
-                static_cast<uint32_t>(d.phase), static_cast<uint32_t>(d.blend), d.ordinal, 0});
+                static_cast<uint32_t>(d.phase), static_cast<uint32_t>(d.blend), d.ordinal,
+                1u}); // cull none, no clamp, no HUD: the source has no particle state
         }
         detail::merge(m_sorted, sortedMeshes, sortedParticles);
         detail::merge(m_distort, distortMeshes, distortParticles);
@@ -2059,6 +2187,7 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
     const vk_game::DeferredPacket* packet = m_packet.publishImages();
     m_staticExtra = input.staticExtra;
     m_view.kind = static_cast<uint32_t>(ViewKind::Main);
+    m_view.heightFog = input.heightFog ? 1u : 0u;
     m_view.width = v.width, m_view.height = v.height;
     m_view.sections = input.sections;
     m_view.scene = &scene;

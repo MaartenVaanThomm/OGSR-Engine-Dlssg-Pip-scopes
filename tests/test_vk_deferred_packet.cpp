@@ -1028,7 +1028,7 @@ TEST(VkDeferredPacket, ResetAndRepack)
 
 TEST(VkDeferredPacket, AbiTwelveMirror)
 {
-    CHECK_EQ(frozen(vk_game::version), 13u);
+    CHECK_EQ(frozen(vk_game::version), 14u);
     CHECK(frozen(offsetof(vk_game::Api, createDeferred)) > frozen(offsetof(vk_game::Api, flatFrame)));
     CHECK(frozen(offsetof(vk_game::Api, deferredFrame)) > frozen(offsetof(vk_game::Api, createDeferred)));
     CHECK_EQ(frozen(offsetof(vk_game::Api, deferredFrame)),

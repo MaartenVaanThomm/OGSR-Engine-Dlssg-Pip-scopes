@@ -477,6 +477,7 @@ struct Frame
         view.deferred = packet;
         view.staticExtra = extra.data();
         view.staticExtraCount = static_cast<uint32_t>(extra.size());
+        view.heightFog = 1;
         frame = {vk_game::version, sizeof(vk_frame::Frame), vk_frame::layout, options.worldGeneration,
             options.generation, options.deviceFrame, 1, &view, packet->modelImages, nullptr, nullptr,
             packet->modelImageCount, 0, 0, 0, nullptr};

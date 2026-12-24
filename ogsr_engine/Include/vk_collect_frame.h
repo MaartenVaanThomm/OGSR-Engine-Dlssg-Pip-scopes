@@ -76,6 +76,7 @@ inline vk_frame::View submittedView(vk_frame::View view, uint32_t allowed = subm
             pointer = nullptr;
     };
     namespace s = vk_frame::Section;
+    trim(s::display, view.display);
     trim(s::wind, view.wind);
     trim(s::sun, view.sun);
     trim(s::local, view.local);
@@ -341,7 +342,8 @@ inline vk_frame::Wind frameWind(const level_shadow::Wind& w) noexcept
 // Section bits of the pointers the packer filled.
 inline uint32_t armedSections(const vk_frame::View& v) noexcept
 {
-    const void* pointers[] = {v.wind, v.sun, v.local, v.wallmarks, v.meadow, v.equipment, v.emissive, v.forward, v.blended};
+    const void* pointers[] = {v.wind, v.sun, v.local, v.wallmarks, v.meadow, v.equipment, v.emissive, v.forward, v.blended,
+        v.display};
     uint32_t sections = 0;
     for (uint32_t i = 0; i < std::size(pointers); ++i)
         if (pointers[i])

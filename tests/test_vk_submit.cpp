@@ -174,8 +174,30 @@ TEST(VkSubmit, NamesWhatIsNotDrawn)
     frame.view.sections = vk_frame::Section::forward | vk_frame::Section::blended;
     CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)),
         std::string("section_forward_not_drawn"));
-    CHECK_EQ(section, vk_frame::Section::forward);
+    CHECK_EQ(section, 7u); // the bit index
+    frame.view.sections = vk_frame::Section::display;
+    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)),
+        std::string("section_display_not_drawn"));
+    CHECK_EQ(section, 9u);
     frame.view.sections = 0;
+    frame.view.heightFog = 0;
+    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("height_fog_off_not_drawn"));
+    frame.view.heightFog = 1;
+    vk_frame::LevelDraw mark{};
+    mark.mode = 2;
+    vk_frame::Wallmarks marks{};
+    marks.draws = &mark, marks.count = 1;
+    frame.view.wallmarks = &marks;
+    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("wallmark_mode_not_drawn"));
+    CHECK_EQ(section, 3u);
+    mark.mode = 1;
+    vk_frame::LocalShadows shadows{};
+    shadows.twoSided = 1;
+    frame.view.local = &shadows;
+    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)),
+        std::string("local_two_sided_not_drawn"));
+    CHECK_EQ(section, 2u);
+    frame.view.wallmarks = nullptr, frame.view.local = nullptr;
     frame.view.kind = static_cast<uint32_t>(vk_frame::ViewKind::Pip);
     CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("pip_view_not_drawn"));
 }

@@ -3,6 +3,7 @@
 // frame form the M1 modules accept. vk_frame::validate runs separately.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
+#include <bit>
 #include <cstdint>
 #include <vector>
 
@@ -18,8 +19,8 @@ inline const char* sectionToken(uint32_t bit)
     static constexpr const char* names[] = {"section_wind_not_drawn", "section_sun_not_drawn",
         "section_local_not_drawn", "section_wallmarks_not_drawn", "section_meadow_not_drawn",
         "section_equipment_not_drawn", "section_emissive_not_drawn", "section_forward_not_drawn",
-        "section_blended_not_drawn"};
-    for (uint32_t i = 0; i < 9; ++i)
+        "section_blended_not_drawn", "section_display_not_drawn"};
+    for (uint32_t i = 0; i < 10; ++i)
         if (bit == 1u << i)
             return names[i];
     return "section_unknown_not_drawn";
@@ -45,8 +46,24 @@ inline const char* undrawn(const vk_frame::Frame& frame, uint32_t& view, uint32_
             return "pip_view_not_drawn";
         if (const uint32_t rest = current.sections & ~drawnSections)
         {
-            section = rest & (~rest + 1u);
-            return sectionToken(section);
+            const uint32_t bit = rest & (~rest + 1u);
+            section = static_cast<uint32_t>(std::countr_zero(bit));
+            return sectionToken(bit);
+        }
+        // What an accepted section may now say and the passes do not draw.
+        if (!current.heightFog)
+            return "height_fog_off_not_drawn";
+        if (const vk_frame::Wallmarks* marks = current.wallmarks; marks && marks->draws)
+            for (uint32_t i = 0; i < marks->count && i < level_wallmark::kMaxDraws; ++i)
+                if (marks->draws[i].mode != 1u)
+                {
+                    section = 3;
+                    return "wallmark_mode_not_drawn";
+                }
+        if (current.local && current.local->twoSided)
+        {
+            section = 2;
+            return "local_two_sided_not_drawn";
         }
     }
     view = vk_frame::unused;
