@@ -26,7 +26,7 @@ SCALE = 1.0
 
 def log(run, wind="1,2"):
     old = (run / "game.log").read_text().splitlines(True)
-    (run / "game.log").write_text("".join(x for x in old if "Test switch" in x) +
+    (run / "game.log").write_text("".join(x for x in old if "Test switch" in x or "N7LATEBONES" in x) +
                                   f"x R4DUMP wind play=250 v={wind}\n"
                                   "x R4DUMP tonemap play=250 aces=1 exposure=1 saturation=1 cg=0.5,0.5,0.5\n")
 
@@ -259,6 +259,17 @@ class Score(unittest.TestCase):
             code, _, err = self.run_score()
             self.assertEqual(code, 2, f"{name} {found}")
             self.assertIn("OGSR_VK_", err)
+            path.write_text(kept)
+        self.assertEqual(self.run_score()[0], 0)
+
+    def test_late_bone_calc_on_a_scored_frame_is_refused(self):
+        for name in ("r4-a", "vk"):
+            path = self.root / name / "game.log"
+            kept = path.read_text()
+            path.write_text(kept + "x N7LATEBONES play=250 dev=1 model=a pass=vk_skin\n")
+            code, _, err = self.run_score()
+            self.assertEqual(code, 2, name)
+            self.assertIn(f"{name}: invalid run", err)
             path.write_text(kept)
         self.assertEqual(self.run_score()[0], 0)
 

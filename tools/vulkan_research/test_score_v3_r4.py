@@ -39,7 +39,7 @@ def hashes(run, ltx="L"):
 
 
 def switches(run, found):
-    lines = [f"x Test switches count={len(found)}"] + [f"x Test switch {k}={v}" for k, v in found.items()]
+    lines = ["x N7LATEBONES armed", f"x Test switches count={len(found)}"] + [f"x Test switch {k}={v}" for k, v in found.items()]
     run.mkdir(parents=True, exist_ok=True)
     (run / "game.log").write_text("\n".join(lines) + "\n")
 
@@ -140,6 +140,20 @@ class Score(unittest.TestCase):
         (self.root / "still" / "game.log").write_text("an older exe\n")
         self.assertEqual(self.run_score()[0], 2)
         self.assertIn("does not list the test switches", self.stderr)
+
+    def test_late_bone_calc_on_a_scored_frame_is_refused(self):
+        for name in ("still", "vk"):
+            path = self.root / name / "game.log"
+            kept = path.read_text()
+            path.write_text(kept + "x N7LATEBONES play=999 dev=1 model=a pass=r4_main\n")
+            self.assertEqual(self.run_score()[0], 0)
+            path.write_text(kept + "x N7LATEBONES play=250 dev=1 model=a pass=r4_main\n")
+            self.assertEqual(self.run_score()[0], 2)
+            self.assertIn(f"{name}: invalid run", self.stderr)
+            path.write_text(kept.replace("N7LATEBONES armed", ""))
+            self.assertEqual(self.run_score()[0], 2)
+            self.assertIn("no late bone watch", self.stderr)
+            path.write_text(kept)
 
     def test_grass_run_must_differ_from_the_still_run(self):
         self.assertEqual(self.run_score()[1]["frames"]["250"]["grass_pixels"], H)

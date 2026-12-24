@@ -89,6 +89,15 @@ def check_switches(run, name, expected):
         need(key in got and re.fullmatch(pattern, got[key].rstrip()), f"{name}: {key} is {got.get(key, 'not set')}")
 
 
+def check_late_bones(run, name, frames):
+    """No scored frame recalculated a skeleton after drawing it (lead's rule: such a run is invalid)."""
+    text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
+    need("N7LATEBONES armed" in text, f"{name}: no late bone watch in the log; run it with the current exe")
+    late = [line for line in re.findall(r"N7LATEBONES play=(-?\d+) ([^\r\n]*)", text) if int(line[0]) in frames]
+    need(not late, f"{name}: invalid run, {len(late)} skeletons recalculated after their draw, "
+         + "; ".join(f"play={play} {rest}" for play, rest in late[:4]))
+
+
 def r4_frame(run, frame, scene=False):
     """One main-view frame: planes, size and the recorded view-projection matrix."""
     root = run / "dump"
@@ -233,6 +242,7 @@ def score(args):
     same_inputs(runs, {"still", "still-b", "wind", "vk"})
     for name, run in runs.items():
         check_switches(run, name, VK_SWITCHES if name == "vk" else {})
+        check_late_bones(run, name, args.frames)
     comparisons = {"r4_repeat": "still-b", "r4_wind": "wind"}
     frames, failures, report = {}, [], {"limits": limits}
     for frame in args.frames:

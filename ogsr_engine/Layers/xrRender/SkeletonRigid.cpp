@@ -43,6 +43,16 @@ int skeleton_reference_visibox_jitter(const char* name, u32 frame, int count)
 void check_kinematics(CKinematics* _k, LPCSTR s);
 #endif
 
+void CKinematics::ReferenceDrawn(const char* pass)
+{
+    if (!ImmersionReplay::ReferenceActive())
+        return;
+    // The scorers require this line, so an exe without the watch cannot pass as clean.
+    static std::once_flag armed;
+    std::call_once(armed, [] { Msg("N7LATEBONES armed"); });
+    LateBones.Drawn(Device.dwFrame, pass);
+}
+
 void CKinematics::CalculateBones(BOOL bForceExact)
 {
     std::scoped_lock UCalc_Lock(UCalc_Mutex);
@@ -75,6 +85,10 @@ void CKinematics::CalculateBones(BOOL bForceExact)
 #endif
 
     Bone_Calculate(bones->at(iRoot), &Fidentity);
+
+    if (ImmersionReplay::ReferenceActive())
+        if (const char* drawn = LateBones.Recalculated(Device.dwFrame))
+            Msg("N7LATEBONES play=%d dev=%u model=%s pass=%s", ImmersionReplay::PlayFrameIndex(), Device.dwFrame, dbg_name.c_str(), drawn);
 
 #ifdef DEBUG
     check_kinematics(this, dbg_name.c_str());

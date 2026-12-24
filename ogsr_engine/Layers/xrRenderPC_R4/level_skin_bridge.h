@@ -560,6 +560,7 @@ inline bool beginView(uint32_t dev, bool pip)
 // uploads. False on a non-finite row.
 inline bool fillPalette(CKinematics* parent, uint32_t boneCount, std::vector<level_skin::Bone>& out)
 {
+    parent->ReferenceDrawn("vk_skin");
     out.assign(boneCount, level_skin::Bone{});
     for (uint32_t mid = 0; mid < boneCount; ++mid)
     {

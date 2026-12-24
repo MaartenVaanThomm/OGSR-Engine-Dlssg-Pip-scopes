@@ -5,6 +5,7 @@
 // the test runner compiles this file without the engine.
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -1726,4 +1727,27 @@ inline bool PipBoundMayBeVisible(const PipOmniFaceBound& b, const PipFrustumPlan
     }
     return true;
 }
+
+// Reference mode: finds a skeleton recalculated in a frame that already drew it.
+// The draw side marks before it reads the bones; the calc side asks after writing them.
+struct LateBoneMark
+{
+    static constexpr uint32_t None = 0xffffffffu;
+    std::atomic<uint32_t> frame{None};
+    std::atomic<const char*> pass{""}; // string literals only
+
+    void Drawn(uint32_t drawFrame, const char* drawPass)
+    {
+        pass.store(drawPass);
+        frame.store(drawFrame);
+    }
+
+    // The pass that drew this frame, or nullptr. A draw is reported once.
+    const char* Recalculated(uint32_t calcFrame)
+    {
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+        uint32_t expected = calcFrame;
+        return frame.compare_exchange_strong(expected, None) ? pass.load() : nullptr;
+    }
+};
 } // namespace pipdlssg

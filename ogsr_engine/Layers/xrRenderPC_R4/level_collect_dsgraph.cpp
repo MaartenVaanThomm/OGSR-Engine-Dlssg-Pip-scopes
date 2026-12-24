@@ -285,6 +285,7 @@ void levelRigidConsiderItem(const _MatrixItem& item, float lod)
         return;
     }
     Fmatrix world;
+    parent->ReferenceDrawn("vk_rigid");
     world.mul_43(item.Matrix, parent->LL_GetTransform_R(u16(bone)));
     std::memcpy(candidate.world, &world, sizeof(candidate.world));
 
@@ -1226,6 +1227,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         meshHash = entry->hash;
         boneCount = 1u;
         palette.assign(1u, level_skin::Bone{});
+        parent->ReferenceDrawn("vk_equipment");
         const Fmatrix& M = parent->LL_GetTransform_R(static_cast<u16>(bone));
         float* rows = palette[0].rows;
         rows[0] = M._11;

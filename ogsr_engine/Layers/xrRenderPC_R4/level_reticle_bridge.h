@@ -503,6 +503,7 @@ inline void harvestItem(level_reticle::Stream& stream,
 
     // Exact rigid world / WV / WVP transforms matching 3dss_reticle.vs + X-Ray Fmatrix::mul order.
     Fmatrix worldF;
+    parent->ReferenceDrawn("vk_reticle");
     worldF.mul_43(item.Matrix, parent->LL_GetTransform_R(static_cast<u16>(bone)));
     Fmatrix wvF;
     wvF.mul(hudView, worldF);

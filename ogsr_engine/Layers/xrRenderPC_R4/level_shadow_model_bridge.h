@@ -335,6 +335,7 @@ inline bool buildGeometryDraw(const Item& item, const Fmatrix& objectMatrix, con
         const uint32_t bone = skeleton->rigidBone();
         if (bone >= parent->LL_BoneCount())
             return reject(vsn, psn, "bone_out_of_range");
+        parent->ReferenceDrawn("vk_shadow");
         worldF.mul_43(objectMatrix, parent->LL_GetTransform_R(static_cast<u16>(bone)));
     }
     else

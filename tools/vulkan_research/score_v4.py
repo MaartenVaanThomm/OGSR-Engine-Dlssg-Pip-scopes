@@ -224,6 +224,7 @@ def score(args):
     same_inputs(runs, args.frames)
     for name, run in runs.items():
         v3.check_switches(run, name, SWITCHES.get(name, {}))
+        v3.check_late_bones(run, name, args.frames)
     gated = GATED + (("local_lit",) if args.local_lit else ())
     failures, frames, prepared = [], {}, {}
     for frame in args.frames:
