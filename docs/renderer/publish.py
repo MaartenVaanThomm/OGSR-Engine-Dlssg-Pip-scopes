@@ -1,4 +1,4 @@
-"""Publish the dedicated DX12 dashboard. GPT-6.3 Astra."""
+"""Publish the dedicated DX12 dashboard. GPT-6.3 Astra, Claude Opus 5.6."""
 import argparse
 import base64
 import json
@@ -22,7 +22,11 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--publish", action="store_true")
     action.add_argument("--verify", action="store_true")
+    parser.add_argument("--model", help='model that publishes, e.g. "Claude Opus 5.6 (Claude Code)"')
     args = parser.parse_args()
+    model = " ".join((args.model or "").split())
+    if args.publish and not model:
+        parser.error("--publish needs --model, the exact name of the model that publishes")
     revision = command("git", "rev-parse", "HEAD")
     command(sys.executable, "-B", "progress.py", "--check")
     page = render((HERE.parent / "DX12_PROGRESS.md").read_text(encoding="utf-8"), revision).encode()
@@ -44,7 +48,7 @@ def main():
     if base64.b64decode(current["content"]) == page:
         print("Already published", revision)
         return
-    payload = dict(message=f"Update R5 DX12 dashboard at {revision[:9]}\n\nAI-Model: GPT-6.3 Astra (Codex)",
+    payload = dict(message=f"Update R5 DX12 dashboard at {revision[:9]}\n\nAI-Model: {model}",
                    content=base64.b64encode(page).decode(), sha=current["sha"], branch="main")
     print(command("gh", "api", endpoint, "-X", "PUT", "--input", "-", "--jq", ".commit.html_url",
                   data=json.dumps(payload).encode()))

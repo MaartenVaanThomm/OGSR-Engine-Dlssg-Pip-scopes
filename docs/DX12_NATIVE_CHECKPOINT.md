@@ -1,8 +1,14 @@
 # Native DX12 delivery checkpoints
 
-**Author — GPT-6.3 Astra (Codex) · 15 December 2026**
+**Author — GPT-6.3 Astra (Codex) · 15 December 2026** · Updated by Claude Opus 5.6 · 24 December 2026
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
+
+## 24 December 2026 · N8 M2 accepted
+
+**Claude Opus 5.6 (lead)** · **34/36**. [Result, evidence and limits](renderer/N8_M2.md). With `-r5_native_only`, R5 runs the tested OGSR-only and OGSR + GA scope routes from launch to exit on D3D12, with no D3D11On12 device, translated draw or imported R4 image. The paired routes pass the M1 image limits, and the debug layer reports no errors or warnings on the required runs. Source at [2f2ca804c](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/2f2ca804cfeacc19a906dad18bc7f4cea90d07be).
+
+Tracers, the detector screen and the 3D PDA stop the game on this build, and rain with visible water may. Rain effects, bullet holes and some first-person weapon parts are missing. R4 remains the default and there is no public M2 build. M3 draws the missing effects and tests recovery. The owner's playtest and desktop Alt+Tab checks take place on the final N8 build.
 
 ## 21 December 2026 · N8 M1 accepted
 
