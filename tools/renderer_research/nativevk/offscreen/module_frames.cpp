@@ -1063,6 +1063,37 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
                     before != 0 && before != ~0u && after == (i == bit ? 0u : before));
             }
         }
+        // Tessellated: the patch pipelines must cull the same side.
+        const auto patch = [&](int32_t play, uint32_t backFaces) {
+            scene::Options o = options(play);
+            o.backFaces = backFaces;
+            o.modelMode = 6; // BumpPN on the rigid and skinned quads
+            o.generation = 200u + static_cast<uint32_t>(play);
+            const scene::Frame frame(level, o);
+            check("packet tessellated " + frame.error, frame.packet != nullptr);
+            if (frame.packet)
+                submit(api, frame.frame, vk_frame::Status::Submitted, "", "tessellated winding frame");
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const fs::path front = patch(63, 0);
+        for (const uint32_t i : {2u, 3u})
+        {
+            const uint32_t id = idAt(front, spots[i].x, spots[i].y);
+            check(std::string("tessellated front face drawn: ") + spots[i].name,
+                id != 0 && id == idAt(baseline, spots[i].x, spots[i].y));
+        }
+        for (const uint32_t bit : {2u, 3u})
+        {
+            const fs::path turned = patch(62 + int32_t(bit), 1u << bit);
+            for (const uint32_t i : {2u, 3u})
+            {
+                const uint32_t before = idAt(front, spots[i].x, spots[i].y);
+                check(std::string("tessellated, turned ") + spots[bit].name + ", " + spots[i].name +
+                        (i == bit ? " culled" : " still drawn"),
+                    before != 0 && before != ~0u && idAt(turned, spots[i].x, spots[i].y) == (i == bit ? 0u : before));
+            }
+        }
+
         const fs::path twice = winding(60, 0, true);
         const uint32_t first = idAt(baseline, spots[0].x, spots[0].y);
         const uint32_t second = idAt(twice, spots[0].x, spots[0].y);

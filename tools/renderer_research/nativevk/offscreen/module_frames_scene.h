@@ -273,7 +273,7 @@ struct Options
     // 4 hands turn their back to the camera.
     uint32_t backFaces = 0;
     bool coincident = false; // draw 4 repeats static draw 0 with material 2
-    // Modes 10-12 on the rigid and skinned quads; 0 keeps Bump.
+    // 6 (tessellated BumpPN) or 10-12 on the rigid and skinned quads; 0 keeps Bump.
     uint32_t modelMode = 0;
     float detailScale = 4.f, foliageGloss = 0.6f, wetness = 0.3f;
     // Past the whole scene: the two routes fog differently, so identity and
@@ -392,6 +392,11 @@ struct Frame
                 binding.alphaRef = cutoutRef;
                 binding.foliageGloss = options.foliageGloss;
                 binding.wetness = options.wetness;
+            }
+            if (level_model_surface::isPN(mode))
+            {
+                binding.tessLod = 1.f;
+                std::memcpy(binding.tessProjection, projection, sizeof(binding.tessProjection));
             }
             models.rigid.push_back(binding);
             models.skin.push_back(binding);
