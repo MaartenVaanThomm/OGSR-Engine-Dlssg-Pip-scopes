@@ -23,7 +23,8 @@
 
 namespace level_surface { struct Binding; }
 namespace level_ui { struct Frame; struct Result; }
-namespace vk_frame { struct StaticExtra; }
+namespace vk_frame { struct StaticExtra;
+struct Wind; }
 
 namespace gamevk
 {
@@ -123,7 +124,7 @@ public:
     void recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
         const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra = nullptr,
         Flat* flat = nullptr, const level_ui::Frame* flatUi = nullptr,
-        level_ui::Result* flatResult = nullptr);
+        level_ui::Result* flatResult = nullptr, const vk_frame::Wind* wind = nullptr);
     bool submitted(const vkwsi::Frame& frame);
 private:
     void recordFrame(const vkwsi::Frame& frame, const float* vp,

@@ -647,7 +647,7 @@ uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t lay
     VkImageMemoryBarrier2 shaderBarrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
     shaderBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
     shaderBarrier.srcAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
-    shaderBarrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+    shaderBarrier.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
         VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     shaderBarrier.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
     shaderBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;

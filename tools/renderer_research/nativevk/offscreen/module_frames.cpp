@@ -385,6 +385,60 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         ++logs;
     check("static wind logged once", logs == 1);
 
+    // Tree wind. Draw 3 is the only tree; its instance stands on quadBottom.
+    {
+        const auto windy = [&](int32_t play, uint32_t mode, float direction, float strength, const std::string& what) {
+            scene::Frame frame(level, options(play));
+            vk_frame::Wind wind{};
+            wind.image = 1;
+            wind.direction = direction;
+            wind.velocity = 1000.f * strength;
+            wind.anim[2] = 0.3f - scene::quadBottom; // phase 0.3: a strong wave
+            wind.setup[1] = 1.f, wind.setup[2] = 4.f, wind.setup[3] = strength;
+            frame.extra[3].wind = mode;
+            frame.view.sections = vk_frame::Section::wind;
+            frame.view.wind = &wind;
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", what);
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        // Mean x of the tree's own id; taken at the centre of the still quad.
+        const auto centroid = [&](const fs::path& dir) {
+            const auto ids = read(dir / "main.id.raw"), stillIds = read(baseline / "main.id.raw");
+            const float z = scene::quadDepth, x = scene::quadLeft[3] + scene::quadSize / 2;
+            const float y = scene::quadBottom + scene::quadSize / 2;
+            const auto px = uint32_t((x * scene::m0 / z + 1) * scene::width / 2);
+            const auto py = uint32_t((1 - y * scene::m5 / z) * scene::height / 2);
+            double sum = 0, count = 0;
+            if (ids.size() == size_t(scene::width) * scene::height * 4 && ids.size() == stillIds.size() &&
+                px < scene::width && py < scene::height)
+                for (uint32_t row = 0; row < scene::height; ++row)
+                    for (uint32_t column = 0; column < scene::width; ++column)
+                        if (!std::memcmp(&ids[(size_t(row) * scene::width + column) * 4],
+                                &stillIds[(size_t(py) * scene::width + px) * 4], 4))
+                            sum += column, ++count;
+            return count ? sum / count : 0.;
+        };
+        const float east = 1.57079f, west = -1.57079f;
+        const fs::path trunk = windy(20, 1, east, 1.f, "trunk wind");
+        const fs::path again = windy(21, 1, east, 1.f, "trunk wind again");
+        samePlanes("trunk wind repeats", trunk, again);
+        const fs::path weak = windy(22, 1, east, 0.5f, "trunk wind, weaker");
+        const fs::path wrong = windy(23, 1, west, 1.f, "trunk wind, wrong direction");
+        const double still = centroid(baseline), moved = centroid(trunk);
+        std::printf("  tree centroid still=%.2f east=%.2f weak=%.2f west=%.2f\n", still, moved, centroid(weak),
+            centroid(wrong));
+        check("trunk wind moves the tree east", still > 0 && moved > still + 1);
+        check("weaker wind moves it less", centroid(weak) > still && centroid(weak) < moved - 0.5);
+        check("wrong direction detected", centroid(wrong) < still - 1);
+        samePlanes("still tree mode under wind", baseline, windy(24, 2, east, 1.f, "still tree under wind"));
+        check("branch wind moves the tree",
+            read(windy(25, 3, east, 1.f, "branch wind") / "main.depth.raw") != read(baseline / "main.depth.raw"));
+        scene::Frame frame(level, options(26));
+        frame.extra[3].wind = 1;
+        submit(api, frame.frame, vk_frame::Status::Submitted, "", "after wind, section inactive");
+        samePlanes("inactive wind after active", baseline, out / "world" / "f26");
+    }
+
     // Unused entries in the image, cube and mesh tables.
     {
         scene::Frame frame(level, options(14));
@@ -410,7 +464,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
     // Every section is rejected by name, and the device stays usable.
     const char* const sections[] = {"wind", "sun", "local", "wallmarks", "meadow", "equipment", "emissive",
         "forward", "blended"};
-    for (uint32_t i = 0; i < 9; ++i)
+    for (uint32_t i = 1; i < 9; ++i) // 0, wind, is drawn
     {
         scene::Frame frame(level, options(-1));
         frame.view.sections = 1u << i;

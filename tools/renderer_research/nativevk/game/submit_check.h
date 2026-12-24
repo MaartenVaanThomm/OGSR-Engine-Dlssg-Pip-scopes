@@ -25,6 +25,8 @@ inline const char* sectionToken(uint32_t bit)
     return "section_unknown_not_drawn";
 }
 
+inline constexpr uint32_t drawnSections = vk_frame::Section::wind;
+
 // Names the first part of a structurally readable frame that is not drawn, or
 // returns null. view and section receive the Result fields.
 inline const char* undrawn(const vk_frame::Frame& frame, uint32_t& view, uint32_t& section)
@@ -39,9 +41,9 @@ inline const char* undrawn(const vk_frame::Frame& frame, uint32_t& view, uint32_
         view = v;
         if (current.kind != static_cast<uint32_t>(vk_frame::ViewKind::Main))
             return "pip_view_not_drawn";
-        if (current.sections)
+        if (const uint32_t rest = current.sections & ~drawnSections)
         {
-            section = current.sections & (~current.sections + 1u);
+            section = rest & (~rest + 1u);
             return sectionToken(section);
         }
     }

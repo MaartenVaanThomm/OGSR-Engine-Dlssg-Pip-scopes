@@ -37,6 +37,7 @@
 
 #include "deferred_surface.h"
 
+#include "n7_spv.h"
 #include "buffers.h"
 #include "game_deferred_spv.h"
 #include "level_atmosphere.h"
@@ -388,6 +389,11 @@ struct DeferredSurface::State
     VkShaderModule vsTreeModule = VK_NULL_HANDLE;
     VkShaderModule psMainModule = VK_NULL_HANDLE;
     VkShaderModule psArefModule = VK_NULL_HANDLE;
+    VkShaderModule vsTrunkModule = VK_NULL_HANDLE;
+    VkShaderModule vsBranchModule = VK_NULL_HANDLE;
+    VkPipeline pipelineTrunk = VK_NULL_HANDLE;
+    VkPipeline pipelineBranch = VK_NULL_HANDLE;
+    VkSampler waveSampler = VK_NULL_HANDLE;
     VkPipeline pipelineUv24Aref = VK_NULL_HANDLE;
     VkPipeline pipelineUv28Aref = VK_NULL_HANDLE;
     VkPipeline pipelineUv24 = VK_NULL_HANDLE;
@@ -460,6 +466,19 @@ struct DeferredSurface::State
         if (pipelineUv24Aref)
             vkDestroyPipeline(device, pipelineUv24Aref, nullptr);
         pipelineUv28Aref = pipelineUv24Aref = VK_NULL_HANDLE;
+        if (pipelineTrunk)
+            vkDestroyPipeline(device, pipelineTrunk, nullptr);
+        if (pipelineBranch)
+            vkDestroyPipeline(device, pipelineBranch, nullptr);
+        if (vsTrunkModule)
+            vkDestroyShaderModule(device, vsTrunkModule, nullptr);
+        if (vsBranchModule)
+            vkDestroyShaderModule(device, vsBranchModule, nullptr);
+        if (waveSampler)
+            vkDestroySampler(device, waveSampler, nullptr);
+        pipelineTrunk = pipelineBranch = VK_NULL_HANDLE;
+        vsTrunkModule = vsBranchModule = VK_NULL_HANDLE;
+        waveSampler = VK_NULL_HANDLE;
         if (pipelineTree)
             vkDestroyPipeline(device, pipelineTree, nullptr);
         if (pipelineUv28)
@@ -532,6 +551,10 @@ struct DeferredSurface::State
             {15, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {16, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {17, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            // Tree wind: b1, t12 and s2 of the N7 surface_wind modules.
+            {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr},
+            {28, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr},
+            {50, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr},
         };
         VkDescriptorSetLayoutCreateInfo setInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         setInfo.bindingCount =
@@ -582,6 +605,19 @@ struct DeferredSurface::State
         pipelineUv28 = makeSurfacePipeline(device, uv28Stages, pipelineLayout, kUv28Input);
         VkPipelineShaderStageCreateInfo treeStages[]{vsTreeStage, psMainStage};
         pipelineTree = makeSurfacePipeline(device, treeStages, pipelineLayout, kTreeInput);
+
+        sampler = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        sampler.magFilter = sampler.minFilter = VK_FILTER_LINEAR;
+        sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        sampler.addressModeU = sampler.addressModeV = sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        sampler.maxLod = VK_LOD_CLAMP_NONE;
+        require(vkCreateSampler(device, &sampler, nullptr, &waveSampler), "create deferred surface wave sampler");
+        VkPipelineShaderStageCreateInfo trunkStages[]{shaderStage(device, vsTrunkModule, VK_SHADER_STAGE_VERTEX_BIT,
+            n7_spv::surface_wind_trunk_VSTree, "VSTree"), psMainStage};
+        pipelineTrunk = makeSurfacePipeline(device, trunkStages, pipelineLayout, kTreeInput);
+        VkPipelineShaderStageCreateInfo branchStages[]{shaderStage(device, vsBranchModule, VK_SHADER_STAGE_VERTEX_BIT,
+            n7_spv::surface_wind_branch_VSTree, "VSTree"), psMainStage};
+        pipelineBranch = makeSurfacePipeline(device, branchStages, pipelineLayout, kTreeInput);
 
         // N7 V3b: static def_aref draws with parallax clip at the shifted UV.
         const VkPipelineShaderStageCreateInfo psArefStage = shaderStage(device, psArefModule,
@@ -737,10 +773,11 @@ struct DeferredSurface::State
         const uint32_t capacity = std::max(count, slot.poolCapacity * 2u);
         check(12u * capacity / 12u == capacity && 2u * capacity / 2u == capacity,
             "Vulkan DeferredSurface descriptor pool capacity overflow");
-        const std::array<VkDescriptorPoolSize, 3> poolSizes{
+        const std::array<VkDescriptorPoolSize, 4> poolSizes{
             VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, capacity},
-            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 12u * capacity},
-            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLER, 2u * capacity},
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 13u * capacity},
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLER, 3u * capacity},
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, capacity},
         };
         VkDescriptorPoolCreateInfo info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         info.maxSets = capacity;
@@ -756,7 +793,7 @@ struct DeferredSurface::State
     }
 
     void prepare(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
-        const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra)
+        const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra, const vk_frame::Wind* wind)
     {
         // ---- Validation: nothing mutates before every guard passes. ----
         validate(scene, packet);
@@ -789,9 +826,11 @@ struct DeferredSurface::State
         slot.draws.clear();
         slot.sets.clear();
         const VkDeviceSize stride = alignUp(kConstantsBytes, offsetAlignment);
-        const VkDeviceSize constantsBytes = scene.count == 0
-            ? stride
-            : stride * static_cast<VkDeviceSize>(scene.count - 1) + kConstantsBytes;
+        // The wind block follows the draw rows.
+        const VkDeviceSize windOffset = stride * static_cast<VkDeviceSize>(std::max(scene.count, 1u));
+        constexpr VkDeviceSize kWindBytes = 48;
+        const VkDeviceSize constantsBytes = windOffset + kWindBytes;
+        check(!wind || wind->image < textureCount, "Vulkan DeferredSurface wind image out of range");
         check(constantsBytes >= stride,
             "Vulkan DeferredSurface constant buffer arithmetic overflow");
         slot.constants.ensure(memoryProperties, constantsBytes,
@@ -817,6 +856,13 @@ struct DeferredSurface::State
         }
         slot.draws.clear();
         slot.draws.reserve(scene.count);
+        if (wind)
+        {
+            const float words[12]{wind->direction, wind->velocity, 0.f, 0.f, wind->anim[0], wind->anim[1],
+                wind->anim[2], 0.f, wind->setup[0], wind->setup[1], wind->setup[2], wind->setup[3]};
+            static_assert(sizeof(words) == kWindBytes);
+            std::memcpy(slot.constants.mapped + static_cast<size_t>(windOffset), words, sizeof(words));
+        }
 
         uint32_t trees = 0;
         for (uint32_t ordinal = 0; ordinal < scene.count; ++ordinal)
@@ -957,10 +1003,39 @@ struct DeferredSurface::State
             }
             vkUpdateDescriptorSets(device, static_cast<uint32_t>(writes.size()),
                 writes.data(), 0, nullptr);
+            // StaticExtra::wind is a level_shadow::TreeMode; only trunks and branches move.
+            VkPipeline moving = VK_NULL_HANDLE;
+            if (wind && tree && extra)
+                moving = extra[ordinal].wind == 1u ? pipelineTrunk
+                    : extra[ordinal].wind == 3u ? pipelineBranch : VK_NULL_HANDLE;
+            if (moving)
+            {
+                const VkDescriptorBufferInfo windInfo{slot.constants.buffer, windOffset, kWindBytes};
+                const VkDescriptorImageInfo wave{VK_NULL_HANDLE, textures.view(wind->image),
+                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+                const VkDescriptorImageInfo waveState{waveSampler, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
+                VkWriteDescriptorSet windWrites[3]{};
+                for (auto& write : windWrites)
+                {
+                    write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                    write.dstSet = slot.sets[ordinal];
+                    write.descriptorCount = 1;
+                }
+                windWrites[0].dstBinding = 1;
+                windWrites[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+                windWrites[0].pBufferInfo = &windInfo;
+                windWrites[1].dstBinding = 28;
+                windWrites[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+                windWrites[1].pImageInfo = &wave;
+                windWrites[2].dstBinding = 50;
+                windWrites[2].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+                windWrites[2].pImageInfo = &waveState;
+                vkUpdateDescriptorSets(device, 3, windWrites, 0, nullptr);
+            }
 
             DrawMeta meta{};
             const bool shifted = cutout && gloss.parallax != level_gloss::Parallax::None;
-            meta.pipeline = tree ? pipelineTree
+            meta.pipeline = tree ? (moving ? moving : pipelineTree)
                 : uvOffsets[draw.vb] == kUv28 ? (shifted ? pipelineUv28Aref : pipelineUv28)
                                               : (shifted ? pipelineUv24Aref : pipelineUv24);
             meta.set = scene.count > 0 ? slot.sets[ordinal] : VK_NULL_HANDLE;
@@ -1091,9 +1166,9 @@ void DeferredSurface::validate(const vk_game::FlatScene& scene,
 }
 
 void DeferredSurface::prepare(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
-    const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra)
+    const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra, const vk_frame::Wind* wind)
 {
-    state_->prepare(frame, scene, packet, extra);
+    state_->prepare(frame, scene, packet, extra, wind);
 }
 
 void DeferredSurface::record(const vkwsi::Frame& frame, VkBuffer geometry,

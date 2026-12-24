@@ -2334,7 +2334,7 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
 
 void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
     const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra,
-    Flat* flat, const level_ui::Frame* flatUi, level_ui::Result* flatResult)
+    Flat* flat, const level_ui::Frame* flatUi, level_ui::Result* flatResult, const vk_frame::Wind* wind)
 {
     auto& s = *state_;
     check(frame.cmd != VK_NULL_HANDLE && frame.slot < Ui::slotCount &&
@@ -2390,7 +2390,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     targets.prepare(frame, frame.extent.width, frame.extent.height, sampled);
     targets.beginFrame(frame.cmd);
     s.deferredAssets->prepare(frame, scene, packet);
-    s.deferredSurface->prepare(frame, scene, packet, extra);
+    s.deferredSurface->prepare(frame, scene, packet, extra, wind);
 
     // Byte-offset conversion of the existing N6 plans into the deferred
     // stream rows (dynamic replicas and palettes keep their plan offsets).

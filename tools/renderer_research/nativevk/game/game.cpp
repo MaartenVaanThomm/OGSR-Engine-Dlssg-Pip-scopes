@@ -902,6 +902,7 @@ struct Renderer
         if (view.staticExtraCount && view.staticExtraCount != view.scene->count)
             return reject("static_extra_count");
         const vk_frame::StaticExtra* extra = view.staticExtraCount ? view.staticExtra : nullptr;
+        const vk_frame::Wind* wind = view.sections & vk_frame::Section::wind ? view.wind : nullptr;
         uint32_t ordinal = vk_frame::unused;
         if (extra)
             if (const char* token = gamevk::submit::staticExtra(view, surfaceBindings.data(),
@@ -970,7 +971,7 @@ struct Renderer
         {
             level_ui::Result uiResult{};
             world->recordDeferred(target, scene, compact.packet, extra,
-                input.ui ? flat.get() : nullptr, &uiFrame, &uiResult);
+                input.ui ? flat.get() : nullptr, &uiFrame, &uiResult, wind);
             const auto presented = presenter.endFrame(target);
             open = false;
             dropped = presented.status == vkwsi::Status::OutOfDate;
@@ -994,7 +995,7 @@ struct Renderer
             return broken("record");
         }
 
-        if (!windLogged && extra)
+        if (!windLogged && extra && !wind)
         {
             uint32_t windy = 0;
             for (uint32_t i = 0; i < view.staticExtraCount; ++i)
