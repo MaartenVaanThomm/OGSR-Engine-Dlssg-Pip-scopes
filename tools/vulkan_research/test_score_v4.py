@@ -37,6 +37,7 @@ class Score(unittest.TestCase):
         self.root = Path(tmp.name)
         limits = json.loads(s.LIMITS.read_text())
         limits["min_class_pixels"] = {"opaque": 16, "unlit": 4, "trees": 8, "local_lit": 1}
+        limits["min_frame_gate_pixels"] = 1
         limits["removed_caster"] = {"min_good_to_bad": 4, "min_good_to_bad_per_bad_to_good": 20}
         previous = s.LIMITS
         self.addCleanup(setattr, s, "LIMITS", previous)
@@ -53,6 +54,12 @@ class Score(unittest.TestCase):
         dropped = encoded()
         dropped[:, 3:5] = 0.25
         self.vk("offview", dropped)
+        self.vk("cutout", dropped)
+
+    def limit(self, key, value):
+        limits = json.loads(s.LIMITS.read_text())
+        limits[key] = value
+        s.LIMITS.write_text(json.dumps(limits))
 
     def r4(self, name, colour, ltx="L"):
         run = self.root / name
@@ -76,8 +83,8 @@ class Score(unittest.TestCase):
         for flag, name in (("--r4-a", "r4-a"), ("--r4-b", "r4-b"), ("--sunless", "sunless"), ("--vk", "vk"),
                            ("--vk-b", "vk-b")):
             argv += [flag, str(self.root / name)]
-        if casters:
-            argv += ["--offview", str(self.root / "offview")]
+        for name in ("offview", "cutout") if casters is True else casters or ():
+            argv += [f"--{name}", str(self.root / name)]
         argv += ["--frames", "250", *extra, "--out", str(self.root / "report.json")]
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
@@ -96,7 +103,31 @@ class Score(unittest.TestCase):
         self.assertLess(opaque["error_255"]["max"], 1)
         self.assertEqual(set(opaque["channels"]), {"r", "g", "b"})
         self.assertEqual(report["removed_caster"]["offview"], {"good_to_bad": 8, "bad_to_good": 0})
-        self.assertEqual(report["not_run"], ["vk-cutout"])
+        self.assertEqual((report["not_run"], report["status"]), ([], "gate_passed"))
+        self.assertEqual(frame["lights"], {"rows": 1, "point": 1, "spot": 0, "omni_face": 0, "shadowed": 0})
+
+    def test_missing_caster_run_is_incomplete(self):
+        for casters, missing in ((("offview",), ["vk-cutout"]), (("cutout",), ["vk-offview"]),
+                                 (False, ["vk-offview", "vk-cutout"])):
+            code, report, _ = self.run_score(casters=casters)
+            self.assertEqual((code, report["status"], report["not_run"]), (3, "incomplete", missing))
+        code, report, _ = self.run_score("--r4-only", casters=False)
+        self.assertEqual((code, report["status"]), (0, "gate_passed"))
+
+    def test_small_classes_are_gated_over_all_frames_only(self):
+        self.limit("min_frame_gate_pixels", 16)  # opaque has 16 pixels, trees 8, unlit 4
+        for name in ("vk", "vk-b"):
+            self.vk(name, encoded(ENCODED + 4 / 255))
+        _, report, _ = self.run_score()
+        bias = [f for f in report["failures"] if "bias" in f]
+        self.assertTrue(any(f.startswith("frame 250 Vulkan opaque") for f in bias))
+        self.assertFalse(any(f.startswith(("frame 250 Vulkan trees", "frame 250 Vulkan unlit")) for f in bias))
+        for name in ("opaque", "trees", "unlit"):
+            self.assertTrue(any(f.startswith(f"all frames Vulkan {name}") for f in bias), name)
+        self.r4("r4-b", encoded(ENCODED + 8 / 255))
+        _, report, _ = self.run_score()
+        self.assertFalse(any(f.startswith("frame 250 R4 repeat trees") for f in report["failures"]))
+        self.assertIn("all frames R4 repeat trees: bad 1.00000", report["failures"])
 
     def test_bad_pixels_and_bias_fail(self):
         for name in ("vk", "vk-b"):

@@ -15,8 +15,10 @@ object IDs), unlit (R4 colour does not change with the sun at zero), opaque (eve
 geometry on one side only included). --local-lit adds the overlapping "local_lit" class.
 Nothing is masked out: pixels of sections that are not drawn yet count.
 
-Bad ratios and bias are gated per frame; class sizes and the removed-caster counts over all frames.
-Exit: 0 passed, 1 gate failed, 2 bad or refused input.
+Bad ratios and bias are gated per frame where the class has at least min_frame_gate_pixels in it,
+and always over all frames together, small frames included. Class sizes and the removed-caster
+counts are over all frames. A full score without both --offview and --cutout is incomplete.
+Exit: 0 passed, 1 gate failed, 2 bad or refused input, 3 incomplete.
 """
 import argparse
 import json
@@ -99,6 +101,33 @@ def total(frames, comparison, name, key):
     return sum(f[comparison].get(name, {}).get(key, 0) for f in frames.values())
 
 
+def pooled(frames, comparison, name):
+    """Pixels, bad ratio and per-channel bias of one class over all frames together."""
+    parts = [f[comparison][name] for f in frames.values() if f[comparison][name]["pixels"]]
+    pixels = sum(p["pixels"] for p in parts)
+    if not pixels:
+        return {"pixels": 0, "bad_ratio": 0.0, "bias_255": {}}
+    return {"pixels": pixels, "bad_ratio": sum(p["bad"] for p in parts) / pixels,
+            "bias_255": {c: sum(p["channels"][c]["bias_255"] * p["pixels"] for p in parts) / pixels
+                         for c in CHANNELS}}
+
+
+def gate(failures, where, got, max_ratio, max_bias=None):
+    if got["bad_ratio"] > max_ratio:
+        failures.append(f"{where}: bad {got['bad_ratio']:.5f}")
+    if max_bias is not None:
+        values = got.get("bias_255") or {c: v["bias_255"] for c, v in got.get("channels", {}).items()}
+        for channel, bias in values.items():
+            if not abs(bias) <= max_bias:
+                failures.append(f"{where}: {channel} bias {bias:.3f}")
+
+
+def light_kinds(rows):
+    return {"rows": int(len(rows)), "point": int((rows["kind"] == lit.POINT).sum()),
+            "spot": int((rows["kind"] == lit.SPOT).sum()), "omni_face": int((rows["kind"] == lit.OMNI_FACE).sum()),
+            "shadowed": int((rows["shadow"] != 0).sum())}
+
+
 def files(folder):
     need(folder.is_dir(), f"{folder} is missing")
     return {p.name: p for p in folder.iterdir() if p.is_file()}
@@ -127,9 +156,9 @@ def prepare(args, limits, frame):
     vk = v3.vk_frame(args.vk, frame, still)
     classes = v3.classify(still, still, vk, vk["trees"], sunless)
     geometry = still["position"][..., 2] != 0
-    entry = {}
+    lights = lit.read_lights(args.vk / "l" / f"f{frame}" / "main.lights")
+    entry = {"lights": light_kinds(lights["rows"])}
     if args.local_lit:
-        lights = lit.read_lights(args.vk / "l" / f"f{frame}" / "main.lights")
         got = lit.local_lit(still["position"], still["color"], still["scene_color"], lights)
         classes["local_lit"] = got["mask"]
         classes["local_lit_shadowed"] = got["shadowed"] & got["mask"]
@@ -159,14 +188,17 @@ def score(args):
         prepared[frame] = prepare(args, limits, frame)
         entry = frames[str(frame)] = prepared[frame][-1]
         for name in gated:
-            ratio = entry["r4_repeat"][name]["bad_ratio"]
-            if ratio > limits["r4_repeat_max_bad_ratio"]:
-                failures.append(f"frame {frame} R4 repeat {name}: {ratio:.5f}")
+            got = entry["r4_repeat"][name]
+            if got["pixels"] >= limits["min_frame_gate_pixels"]:
+                gate(failures, f"frame {frame} R4 repeat {name}", got, limits["r4_repeat_max_bad_ratio"])
         if args.local_lit:
             check = entry["local_lit_check"]
             if check["pixels"] and check["planted_pixels"] >= check["pixels"]:
                 failures.append(f"frame {frame} local lit: removing a light row does not shrink the class")
-    report = {"limits": limits, "r4_only": args.r4_only, "frames": frames, "failures": failures}
+    report = {"limits": limits, "r4_only": args.r4_only, "frames": frames, "failures": failures,
+              "over_frames": {"r4_repeat": {name: pooled(frames, "r4_repeat", name) for name in gated}}}
+    for name, got in report["over_frames"]["r4_repeat"].items():
+        gate(failures, f"all frames R4 repeat {name}", got, limits["r4_repeat_max_bad_ratio"])
     if args.r4_only or failures:
         for name in gated:
             pixels = total(frames, "r4_repeat", name, "pixels")
@@ -185,11 +217,9 @@ def score(args):
         entry["vk"] = {name: stats(diff, mask) for name, mask in classes.items()}
         for name in gated:
             got = entry["vk"][name]
-            if got["bad_ratio"] > limits["max_bad_ratio"][name]:
-                failures.append(f"frame {frame} Vulkan {name}: bad {got['bad_ratio']:.5f}")
-            for channel, values in got.get("channels", {}).items():
-                if not abs(values["bias_255"]) <= limits["max_bias_255"]:
-                    failures.append(f"frame {frame} Vulkan {name}: {channel} bias {values['bias_255']:.3f}")
+            if got["pixels"] >= limits["min_frame_gate_pixels"]:
+                gate(failures, f"frame {frame} Vulkan {name}", got, limits["max_bad_ratio"][name],
+                     limits["max_bias_255"])
         entry["gbuffer"] = v3.measure(still, still, vk, vk["trees"], sunless, gbuffer_limits)
         for name in v3.GATED:
             ratio = entry["gbuffer"][name]["bad_ratio"]
@@ -205,6 +235,9 @@ def score(args):
             other = compare(still["rgb"], geometry, vk_colour(run, frame, shape), position[..., 2] != 0, limits)
             moved[name][0] += int((~diff["bad"] & other["bad"]).sum())
             moved[name][1] += int((diff["bad"] & ~other["bad"]).sum())
+    report["over_frames"]["vk"] = {name: pooled(frames, "vk", name) for name in gated}
+    for name, got in report["over_frames"]["vk"].items():
+        gate(failures, f"all frames Vulkan {name}", got, limits["max_bad_ratio"][name], limits["max_bias_255"])
     for name in gated:
         pixels = total(frames, "vk", name, "pixels")
         if pixels < limits["min_class_pixels"][name]:
@@ -217,7 +250,7 @@ def score(args):
             failures.append(f"removed caster {name}: {worse} good to bad, {better} bad to good")
     report["not_run"] = [f"vk-{name}" for name in ("offview", "cutout") if name not in casters]
     report["vulkan_scored"] = True
-    report["status"] = "gate_failed" if failures else "gate_passed"
+    report["status"] = "gate_failed" if failures else "incomplete" if report["not_run"] else "gate_passed"
     return report
 
 
@@ -241,7 +274,7 @@ def main(argv=None):
     if args.out:
         args.out.write_text(text)
     print(text)
-    return 1 if report["failures"] else 0
+    return 1 if report["failures"] else 3 if report["status"] == "incomplete" else 0
 
 
 if __name__ == "__main__":

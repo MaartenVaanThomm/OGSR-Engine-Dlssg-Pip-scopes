@@ -51,10 +51,13 @@ The class overlaps the opaque and unlit classes.
 |---|---|
 | Order | the R4 repeat is gated first; if it fails, or with `--r4-only`, no Vulkan colour is read. The Vulkan run is still needed for tree object IDs and light rows |
 | Unlit class | R4 colour does not change in the `r4-sunless` run. Height fog takes the sun colour, so fogged pixels facing the sun can leave this class for opaque |
-| Bias | gated per frame, per class and per channel, over all pixels of the class |
+| Small classes | the per-frame bad ratio and bias are gated only where the class has at least 1000 pixels in that frame (Vulkan score and R4 repeat). Both are always also gated over all the viewpoint's frames together, small frames included |
+| Bias | per class and per channel, over all pixels of the class. Not gated in the R4 repeat, which has only a bad-ratio limit |
+| G-buffer | the V3 limits, per frame, with no 1000-pixel floor |
+| Lights | each frame reports the point, spot, omni face and shadowed rows of `main.lights` |
 | Class sizes, removed caster | counted over the viewpoint's frames |
 | Vulkan repeat | every capture file of the frame, `main.vp` and `main.lights` |
-| Removed caster | `--offview`, `--cutout`; a run not given is listed under `not_run` |
+| Removed caster | `--offview`, `--cutout`. Without both, a full score is `incomplete` (exit 3). V4 approval needs both on the stock and torch routes |
 
 ```
 python score_v4.py --r4-a <o>\v-r4-a --r4-b <o>\v-r4-b --sunless <o>\v-r4-sunless --vk <o>\v-vk --vk-b <o>\v-vk-b \

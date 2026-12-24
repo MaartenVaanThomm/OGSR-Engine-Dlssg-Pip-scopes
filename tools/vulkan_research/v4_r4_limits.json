@@ -9,5 +9,6 @@
  "min_class_pixels": {"opaque": 20000, "unlit": 20000, "trees": 20000, "local_lit": 20000},
  "r4_repeat_max_bad_ratio": 0.001,
  "local_lit": {"min_encoded_change_255": 6, "planted_row_removal_must_shrink": true},
+ "min_frame_gate_pixels": 1000,
  "removed_caster": {"min_good_to_bad": 200, "min_good_to_bad_per_bad_to_good": 20}
 }
