@@ -26,6 +26,7 @@
 #include "level_local.h"
 #include "level_texture.h"
 #include "module_frames_scene.h"
+#include "passes/grass_distant_fixture.h"
 
 namespace fs = std::filesystem;
 
@@ -1410,11 +1411,81 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
     check("planted ui difference visible", read(out / "output" / "flat" / "d501" / "after.raw") !=
         read(out / "output" / "flat" / "d502" / "after.raw"));
 
+    // The Meadow section: the distant-grass fixture's LOD quads and grass in
+    // front of the module scene (R4 lods r4_R_render.cpp:608, Details :610).
+    {
+        namespace fixture = grass_distant_fixture;
+        fixture::Scene meadow;
+        fixture::build(meadow);
+        std::vector<uint8_t> texels[2];
+        std::vector<vk_game::DeferredModelImage> images;
+        static const char name[] = "meadow";
+        for (uint32_t i = 0; i < 2; ++i)
+        {
+            texels[i] = fixture::mip(i, 0).texels;
+            const uint32_t edge = fixture::mip(i, 0).edge, bytes = static_cast<uint32_t>(texels[i].size());
+            images.push_back({name, 6, edge, edge, 1, static_cast<uint32_t>(level_texture::Format::RGBA8),
+                level_model_surface::hashBytes(texels[i].data(), bytes), texels[i].data(), bytes});
+        }
+        enum class Wrong { Nothing, Object, Wind };
+        const auto grassed = [&](int32_t play, Wrong wrong, const std::string& token, const std::string& what) {
+            scene::Frame frame(level, options(play));
+            frame.view.sections = vk_frame::Section::wind | vk_frame::Section::meadow;
+            frame.view.wind = wrong == Wrong::Wind ? nullptr : &meadow.wind;
+            if (wrong == Wrong::Wind)
+                frame.view.sections = vk_frame::Section::meadow;
+            frame.view.meadow = &meadow.meadow;
+            frame.frame.images = images.data();
+            frame.frame.imageCount = static_cast<uint32_t>(images.size());
+            frame.frame.meshes = meadow.meshes;
+            frame.frame.meshCount = 3;
+            const uint32_t object = meadow.batches[0].object;
+            if (wrong == Wrong::Object)
+                meadow.batches[0].object = level_meadow::kMaxObjects;
+            // vk_frame::validate reports a section by its index, not its bit.
+            submit(api, frame.frame,
+                token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token, what,
+                token.empty() ? vk_frame::unused : 4u);
+            meadow.batches[0].object = object;
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const fs::path on = grassed(120, Wrong::Nothing, "", "meadow section");
+        const fs::path again = grassed(121, Wrong::Nothing, "", "meadow section again");
+        samePlanes("meadow repeats", on, again);
+        const auto before = read(baseline / "main.id.raw"), after = read(on / "main.id.raw");
+        size_t grass = 0, lod = 0, other = 0;
+        for (size_t at = 0; at + 4 <= after.size() && after.size() == before.size(); at += 4)
+        {
+            uint32_t was = 0, is = 0;
+            std::memcpy(&was, &before[at], 4);
+            std::memcpy(&is, &after[at], 4);
+            if ((is & 0xf0000000u) == 0x40000000u)
+                ++grass;
+            else if ((is & 0xf0000000u) == 0x50000000u)
+                ++lod;
+            else
+                other += is != was;
+        }
+        std::printf("  meadow: grass=%zu lod=%zu other changed=%zu\n", grass, lod, other);
+        check("meadow draws grass and LODs and nothing else", grass > 1000 && lod > 1000 && !other);
+        grassed(-1, Wrong::Object, "meadow_object", "meadow with a wrong object");
+        grassed(-1, Wrong::Wind, "meadow_needs_wind", "meadow without wind");
+        {
+            scene::Frame frame(level, options(122));
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "after meadow, section inactive");
+            samePlanes("inactive meadow after active", baseline, out / "world" / "f122");
+        }
+    }
+
     // Every section is rejected by name, and the device stays usable.
     const char* const sections[] = {"wind", "sun", "local", "wallmarks", "meadow", "equipment", "emissive",
         "forward", "blended"};
-    for (uint32_t i = 3; i < 9; ++i) // 0 to 2, wind, sun and local, are drawn
+    constexpr uint32_t drawn = vk_frame::Section::wind | vk_frame::Section::sun | vk_frame::Section::local |
+        vk_frame::Section::meadow;
+    for (uint32_t i = 0; i < 9; ++i)
     {
+        if (drawn & 1u << i)
+            continue;
         scene::Frame frame(level, options(-1));
         frame.view.sections = 1u << i;
         submit(api, frame.frame, vk_frame::Status::Rejected, std::string("section_") + sections[i] + "_not_drawn",

@@ -1,0 +1,34 @@
+// Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+#include "section_passes.h"
+
+#include "grass.h"
+#include "textures.h"
+
+namespace gamevk
+{
+SectionPasses::SectionPasses(VkPhysicalDevice physical, VkDevice device) : physical_(physical), device_(device) {}
+SectionPasses::~SectionPasses() = default;
+
+void SectionPasses::meadow(VkCommandBuffer command, const FrameSections& sections, const float* view,
+    const float* projection, const float* viewProjection, const Textures& levelTextures, const SectionViews& views)
+{
+    if (!grass_)
+        grass_ = std::make_unique<GrassPass>(physical_, device_, sections.mipBias);
+    const Target id(views.id, VK_FORMAT_R32_UINT, views.extent);
+    const Target albedo(views.albedo, VK_FORMAT_R8G8B8A8_UNORM, views.extent);
+    const Target position(views.position, VK_FORMAT_R16G16B16A16_SFLOAT, views.extent);
+    const Target depth(views.depth, VK_FORMAT_D32_SFLOAT, views.extent);
+    GrassInputs in;
+    in.meadow = sections.meadow;
+    in.wind = sections.wind;
+    in.view = view;
+    in.projection = projection;
+    in.viewProjection = viewProjection;
+    in.meshes = sections.meshes;
+    in.meshCount = sections.meshCount;
+    in.levelTextures = &levelTextures;
+    in.frameImages = sections.frameImages;
+    in.sampler = levelTextures.sampler();
+    grass_->record(command, in, {&id, &albedo, &position, &depth});
+}
+}

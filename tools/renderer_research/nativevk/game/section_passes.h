@@ -1,0 +1,40 @@
+#pragma once
+// The ABI 13 section passes of one frame slot, recorded into World's targets.
+// They live apart from world.cpp, whose own Target and Shader types clash with
+// gpu_pass.h.
+// Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+
+#include <vulkan/vulkan.h>
+
+#include <memory>
+
+#include "world.h"
+
+namespace gamevk
+{
+class GrassPass;
+
+struct SectionViews // colours in COLOR_ATTACHMENT, depth in DEPTH_STENCIL_ATTACHMENT layout
+{
+    VkImageView id{}, albedo{}, position{}, depth{};
+    VkExtent2D extent{};
+};
+
+class SectionPasses
+{
+public:
+    SectionPasses(VkPhysicalDevice physical, VkDevice device);
+    ~SectionPasses();
+
+    // Loads and stores every view; barriers around the call are the caller's.
+    // sections.meadow must not be null. The slot's previous recording must
+    // have finished.
+    void meadow(VkCommandBuffer command, const FrameSections& sections, const float* view, const float* projection,
+        const float* viewProjection, const Textures& levelTextures, const SectionViews& views);
+
+private:
+    VkPhysicalDevice physical_;
+    VkDevice device_;
+    std::unique_ptr<GrassPass> grass_;
+};
+}

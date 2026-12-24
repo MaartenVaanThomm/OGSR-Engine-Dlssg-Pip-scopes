@@ -225,7 +225,7 @@ struct GrassPass::State
             const VkDescriptorImageInfo images[4]{
                 {VK_NULL_HANDLE, in.frameImages->view(b.image), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
                 {VK_NULL_HANDLE, in.levelTextures->view(w.image), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-                {in.frameImages->sampler(), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED},
+                {(in.sampler ? in.sampler : in.frameImages->sampler()), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED},
                 {linearWrap, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}};
             write(sets[i], 18, buffers, images);
         }
@@ -244,7 +244,7 @@ struct GrassPass::State
             const VkDescriptorImageInfo images[4]{
                 {VK_NULL_HANDLE, in.frameImages->view(g.baseImage), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
                 {VK_NULL_HANDLE, in.frameImages->view(g.hemiImage), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-                {in.frameImages->sampler(), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED},
+                {(in.sampler ? in.sampler : in.frameImages->sampler()), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED},
                 {linearWrap, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}};
             write(sets[set], 17, buffers, images);
         }

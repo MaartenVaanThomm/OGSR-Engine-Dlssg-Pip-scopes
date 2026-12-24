@@ -37,6 +37,7 @@
 #include "game_deferred_spv.h"
 #include "textures.h"
 #include "light_stage.h"
+#include "section_passes.h"
 #include "vk_deferred_packet.h"
 #include "level_atmosphere.h"
 #include "level_hands.h"
@@ -1029,6 +1030,7 @@ struct World::State
     const Textures* textures = nullptr;
     const LevelGpu* levelGpu = nullptr; // uploadLevel route only
     std::array<std::unique_ptr<LightStage>, Ui::slotCount> lightStages;
+    std::array<std::unique_ptr<SectionPasses>, Ui::slotCount> sectionPasses; // buffers live per slot
     bool deferredArmed = false;
     std::unique_ptr<DeferredSurface> deferredSurface;
     std::unique_ptr<DeferredModelAssets> deferredAssets;
@@ -2471,6 +2473,38 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     s.deferredSurface->record(frame, s.geometry, slot.instances.buffer, rows.data(), scene.count, r4State);
     s.deferredModels->record(frame, 0, r4State);
     s.deferredModels->record(frame, 1, r4State);
+    // The section passes open their own rendering, so the hands move to a
+    // second scope after them: R4 draws the HUD last (r4_R_render.cpp:621).
+    const auto reopen = [&] {
+        VkMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        barrier.srcStageMask = barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT;
+        barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.memoryBarrierCount = 1;
+        dependency.pMemoryBarriers = &barrier;
+        vkCmdPipelineBarrier2(cmd, &dependency);
+    };
+    const vk_frame::Meadow* meadow = sections ? sections->meadow : nullptr;
+    if (meadow)
+    {
+        vkCmdEndRendering(cmd);
+        reopen();
+        // After the static and dynamic geometry, before the HUD (R4 lods
+        // r4_R_render.cpp:608, Details :610).
+        auto& passes = s.sectionPasses[frame.slot];
+        if (!passes)
+            passes = std::make_unique<SectionPasses>(s.physicalDevice, s.device);
+        const SectionViews views{slot.targets[0].view, targets.view(LightTargets::Plane::Albedo),
+            targets.view(LightTargets::Plane::Position), slot.targets[2].view, frame.extent};
+        passes->meadow(cmd, *sections, packet.view, packet.projection, scene.vp, *s.textures, views);
+        reopen();
+        for (VkRenderingAttachmentInfo& color : colors)
+            color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        vkCmdBeginRendering(cmd, &ri);
+        vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
+    }
     const VkViewport handsVp{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 0.02f};
     vkCmdSetViewport(cmd, 0, 1, &handsVp);
     s.deferredModels->record(frame, 2, r4State);

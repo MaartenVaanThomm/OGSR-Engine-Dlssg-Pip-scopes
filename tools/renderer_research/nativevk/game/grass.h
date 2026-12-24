@@ -40,6 +40,7 @@ struct GrassInputs
     uint32_t meshCount = 0;
     const Textures* levelTextures = nullptr; // flow map, by level texture ID
     const Textures* frameImages = nullptr;   // base images, by Frame::images index; its sampler is s0
+    VkSampler sampler = VK_NULL_HANDLE;      // s0 instead of frameImages->sampler()
     // Test only: the planted fault is BACK.
     VkCullModeFlags cull = VK_CULL_MODE_NONE;
     // Test only: the planted fault is NONE.
