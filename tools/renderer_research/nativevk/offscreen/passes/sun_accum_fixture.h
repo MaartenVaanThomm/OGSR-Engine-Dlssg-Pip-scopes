@@ -104,8 +104,9 @@ inline double compare(const std::vector<uint32_t>& codes, uint32_t edge, double 
     return (at(x, y) * (1 - fx) + at(x + 1, y) * fx) * (1 - fy) + (at(x, y + 1) * (1 - fx) + at(x + 1, y + 1) * fx) * fy;
 }
 
-// N7SunFilter. scored is cleared where the blocker search is not defined: its
-// centre is truncated from uv, and a Load off the map is undefined in Vulkan.
+// N7SunFilter. A Load off the map returns 0, as in D3D (robustImageAccess in
+// Vulkan), and counts as a blocker. scored is cleared where the truncated centre
+// of the blocker search is within rounding of the next texel.
 inline double filter(const std::vector<uint32_t>& codes, uint32_t edge, double u, double v, uint32_t quality,
     bool& scored)
 {
@@ -117,8 +118,7 @@ inline double filter(const std::vector<uint32_t>& codes, uint32_t edge, double u
     {
         const double px = u * edge, py = v * edge;
         const int cx = static_cast<int>(px), cy = static_cast<int>(py);
-        if (std::abs(px - std::round(px)) < 0.002 || std::abs(py - std::round(py)) < 0.002 || cx < 4 || cy < 4 ||
-            cx + 4 >= static_cast<int>(edge) || cy + 4 >= static_cast<int>(edge))
+        if (std::abs(px - std::round(px)) < 0.002 || std::abs(py - std::round(py)) < 0.002)
         {
             scored = false;
             return 1.0;
@@ -128,7 +128,10 @@ inline double filter(const std::vector<uint32_t>& codes, uint32_t edge, double u
         for (int y = -4; y <= 4; y += 2)
             for (int x = -4; x <= 4; x += 2)
             {
-                const double depth = codes[static_cast<size_t>(cy + y) * edge + static_cast<size_t>(cx + x)] / 16777215.0;
+                const int tx = cx + x, ty = cy + y;
+                const bool inside = tx >= 0 && ty >= 0 && tx < static_cast<int>(edge) && ty < static_cast<int>(edge);
+                const double depth =
+                    inside ? codes[static_cast<size_t>(ty) * edge + static_cast<size_t>(tx)] / 16777215.0 : 0.0;
                 if (depth < kReference - 0.0001)
                 {
                     sum += depth;

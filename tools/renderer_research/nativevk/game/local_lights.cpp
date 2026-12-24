@@ -253,8 +253,9 @@ struct LocalLightPass::State
         c.height = extent.height;
         c.count = in.lightCount;
         c.pointRaw = in.pointRaw;
-        if (in.unscaledSun)
-            std::memcpy(c.unscaledSun, in.unscaledSun, sizeof(c.unscaledSun));
+        if (!in.unscaledSun)
+            throw std::runtime_error("local lights: unscaledSun missing");
+        std::memcpy(c.unscaledSun, in.unscaledSun, sizeof(c.unscaledSun));
         Receiver b1{};
         if (in.sunActive)
         {

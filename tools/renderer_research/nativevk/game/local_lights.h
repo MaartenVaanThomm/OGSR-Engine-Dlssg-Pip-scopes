@@ -41,7 +41,7 @@ struct LocalLightInputs
     const float* sunColor = nullptr;     // w: specular weight
     const float* sunDirection = nullptr; // view space, the way the light travels
     // DeferredPacket::directSun. Flora of the local lights reads it too, so it
-    // is used with the sun off as well; null: zeros.
+    // is used with the sun off as well. Required: a record without it throws.
     const float* unscaledSun = nullptr;
     // The receiver: View::sun with its three maps. Null: the sun is unshadowed.
     const vk_frame::SunShadows* sun = nullptr;

@@ -227,6 +227,8 @@ struct Harness
         in.view = view;
         in.projection = projection;
         in.response = local_fixture::kResponse;
+        constexpr static float noSun[4]{}; // material 0: nothing reads it here
+        in.unscaledSun = noSun;
         in.lights = scene.lights;
         in.lightCount = local_fixture::kLights;
         in.local = control == Control::NoLocalShadows ? nullptr : &scene.local;
