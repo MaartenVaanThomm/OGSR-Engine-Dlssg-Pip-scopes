@@ -50,9 +50,10 @@ public:
     // depth (D32_SFLOAT, DEPTH_STENCIL_ATTACHMENT_OPTIMAL) tested. Both are
     // loaded. The inputs must have passed vk_frame::validate. Buffers made here
     // live until the next record. Throws on Vulkan failure.
-    void record(VkCommandBuffer command, const EmissiveInputs& inputs, const Target& accum, const Target& depth);
+    // Both return the draws issued.
+    uint32_t record(VkCommandBuffer command, const EmissiveInputs& inputs, const Target& accum, const Target& depth);
     // The same with a D32_SFLOAT depth view of accum's size that the caller owns.
-    void record(VkCommandBuffer command, const EmissiveInputs& inputs, const Target& accum, VkImageView depth);
+    uint32_t record(VkCommandBuffer command, const EmissiveInputs& inputs, const Target& accum, VkImageView depth);
 
 private:
     struct State;

@@ -168,7 +168,7 @@ struct WallmarkPass::State
         return sets;
     }
 
-    void record(VkCommandBuffer command, const WallmarkInputs& in, const Target& albedo, const Target& depth)
+    uint32_t record(VkCommandBuffer command, const WallmarkInputs& in, const Target& albedo, const Target& depth)
     {
         if (albedo.format() != kColor[0] || depth.format() != kDepth)
             throw std::runtime_error("wallmarks: target format");
@@ -176,7 +176,7 @@ struct WallmarkPass::State
             throw std::runtime_error("wallmarks: missing inputs");
         const vk_frame::Wallmarks& w = *in.wallmarks;
         if (!w.count)
-            return;
+            return 0;
         if (!in.level || !in.levelTextures || !in.objectId)
             throw std::runtime_error("wallmarks: missing level, textures or object id");
         const std::vector<VkDescriptorSet> sets = fill(in);
@@ -211,6 +211,7 @@ struct WallmarkPass::State
             vkCmdDrawIndexed(command, d.indexCount, 1, d.firstIndex, static_cast<int32_t>(d.baseVertex), 0);
         }
         vkCmdEndRendering(command);
+        return w.count;
     }
 };
 
@@ -220,9 +221,9 @@ WallmarkPass::WallmarkPass(VkPhysicalDevice physical, VkDevice device, float mip
     state_->create(mipBias);
 }
 WallmarkPass::~WallmarkPass() = default;
-void WallmarkPass::record(
+uint32_t WallmarkPass::record(
     VkCommandBuffer command, const WallmarkInputs& inputs, const Target& albedo, const Target& depth)
 {
-    state_->record(command, inputs, albedo, depth);
+    return state_->record(command, inputs, albedo, depth);
 }
 }

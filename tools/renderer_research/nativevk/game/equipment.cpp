@@ -47,7 +47,7 @@ EquipmentPass::EquipmentPass(
 
 EquipmentPass::~EquipmentPass() = default;
 
-void EquipmentPass::record(VkCommandBuffer command, const EquipmentInputs& in, const Target& id,
+uint32_t EquipmentPass::record(VkCommandBuffer command, const EquipmentInputs& in, const Target& id,
     const Target& albedo, const Target& position, const Target& depth)
 {
     State& s = *state_;
@@ -55,7 +55,7 @@ void EquipmentPass::record(VkCommandBuffer command, const EquipmentInputs& in, c
         throw std::runtime_error("equipment pass: missing inputs");
     const vk_frame::Equipment& e = *in.equipment;
     if (!e.count)
-        return;
+        return 0;
 
     const equipment_plan::Plan plan = equipment_plan::plan(e.draws, e.count, s.alignment);
     s.vertices.ensure(s.memory, plan.vbBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
@@ -130,5 +130,6 @@ void EquipmentPass::record(VkCommandBuffer command, const EquipmentInputs& in, c
     for (uint32_t stream = 0; stream < 3; ++stream)
         s.models.record(frame, stream);
     vkCmdEndRendering(command);
+    return static_cast<uint32_t>(rows.size());
 }
 }

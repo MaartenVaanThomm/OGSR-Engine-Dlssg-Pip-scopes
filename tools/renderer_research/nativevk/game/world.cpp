@@ -2497,6 +2497,8 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     };
     const SectionViews views{slot.targets[0].view, targets.view(LightTargets::Plane::Albedo),
         targets.view(LightTargets::Plane::Position), slot.targets[2].view, frame.extent};
+    // Draws the section passes recorded, for the "sections recorded" line.
+    uint32_t wallmarkDraws = 0, emissiveDraws = 0, equipmentDraws = 0, grassDraws = 0, lodDraws = 0;
     bool marked = false;
 #ifdef R5VK_PLANTED
     if (planted::fault() != planted::Fault::None && s.log)
@@ -2508,7 +2510,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         vkCmdEndRendering(cmd);
         reopen();
         slot.targets[0].toSampled(cmd);
-        sectionPasses().wallmarks(cmd, *sections, *s.levelGpu, *s.textures, views);
+        wallmarkDraws = sectionPasses().wallmarks(cmd, *sections, *s.levelGpu, *s.textures, views);
         // Back to an attachment for the draws that follow.
         VkImageMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
         barrier.srcStageMask = barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
@@ -2540,7 +2542,8 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         reopen();
         // After the static and dynamic geometry, before the HUD (R4 lods
         // r4_R_render.cpp:608, Details :610).
-        sectionPasses().meadow(cmd, *sections, packet.view, packet.projection, scene.vp, *s.textures, views);
+        grassDraws = sectionPasses().meadow(cmd, *sections, packet.view, packet.projection, scene.vp, *s.textures,
+            views, &lodDraws);
         reopen();
         for (VkRenderingAttachmentInfo& color : colors)
             color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
@@ -2557,7 +2560,8 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     if (sections && sections->equipment)
     {
         reopen();
-        sectionPasses().equipment(cmd, *sections, packet.view, scene.handsProjection, *s.textures, views);
+        equipmentDraws =
+            sectionPasses().equipment(cmd, *sections, packet.view, scene.handsProjection, *s.textures, views);
         reopen();
     }
 
@@ -2644,7 +2648,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     {
         check(s.levelGpu != nullptr, "wallmark section without uploaded level");
         reopen();
-        sectionPasses().wallmarks(cmd, *sections, *s.levelGpu, *s.textures, views);
+        wallmarkDraws = sectionPasses().wallmarks(cmd, *sections, *s.levelGpu, *s.textures, views);
         reopen();
     }
     targets.toSampled(cmd, LightTargets::Plane::Albedo);
@@ -2706,12 +2710,16 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
                 const VkImageLayout kept = slot.targets[2].layout;
                 if (kept != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
                     depthLayout(kept, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-                sectionPasses().emissive(command, *sections, scene.vp, *s.textures, accum, slot.targets[2].view);
+                emissiveDraws = sectionPasses().emissive(
+                    command, *sections, scene.vp, *s.textures, accum, slot.targets[2].view);
                 if (kept != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
                     depthLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, kept);
             };
         accumulation = stage->record(cmd, casters, light, frame.extent, glow);
     }
+    if (sections && s.log)
+        s.log("R5VK sections recorded wallmarks=%u emissive=%u equipment=%u grass=%u lods=%u", wallmarkDraws,
+            emissiveDraws, equipmentDraws, grassDraws, lodDraws);
     const auto environment = s.deferredWeather->record(frame, targets, lit);
     s.deferredLighting->record(frame, targets, lit, *scene.atmosphere,
         slot.targets[0].view, environment[0], environment[1], slot.targets[1].view, accumulation,

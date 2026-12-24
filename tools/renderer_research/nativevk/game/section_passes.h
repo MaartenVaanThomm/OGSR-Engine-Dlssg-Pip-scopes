@@ -34,18 +34,19 @@ public:
     // Loads and stores every view; barriers around the call are the caller's.
     // sections.meadow must not be null. The slot's previous recording must
     // have finished.
-    void meadow(VkCommandBuffer command, const FrameSections& sections, const float* view, const float* projection,
-        const float* viewProjection, const Textures& levelTextures, const SectionViews& views);
+    // Every call returns the draws it recorded (meadow: grass, and LODs in lodDraws).
+    uint32_t meadow(VkCommandBuffer command, const FrameSections& sections, const float* view, const float* projection,
+        const float* viewProjection, const Textures& levelTextures, const SectionViews& views, uint32_t* lodDraws);
     // sections.equipment must not be null.
-    void equipment(VkCommandBuffer command, const FrameSections& sections, const float* view,
+    uint32_t equipment(VkCommandBuffer command, const FrameSections& sections, const float* view,
         const float* handsProjection, const Textures& levelTextures, const SectionViews& views);
     // sections.emissive must not be null. accum: RGBA16F in
     // COLOR_ATTACHMENT_OPTIMAL; depth is tested, DEPTH_STENCIL_ATTACHMENT layout.
-    void emissive(VkCommandBuffer command, const FrameSections& sections, const float* viewProjection,
+    uint32_t emissive(VkCommandBuffer command, const FrameSections& sections, const float* viewProjection,
         const Textures& levelTextures, const Target& accum, VkImageView depth);
     // sections.wallmarks must not be null. views.id must be in
     // SHADER_READ_ONLY_OPTIMAL; only albedo is written, depth is tested.
-    void wallmarks(VkCommandBuffer command, const FrameSections& sections, const LevelGpu& level,
+    uint32_t wallmarks(VkCommandBuffer command, const FrameSections& sections, const LevelGpu& level,
         const Textures& levelTextures, const SectionViews& views);
 
 private:

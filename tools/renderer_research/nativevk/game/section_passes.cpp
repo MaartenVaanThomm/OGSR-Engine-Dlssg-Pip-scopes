@@ -15,8 +15,8 @@ namespace gamevk
 SectionPasses::SectionPasses(VkPhysicalDevice physical, VkDevice device) : physical_(physical), device_(device) {}
 SectionPasses::~SectionPasses() = default;
 
-void SectionPasses::meadow(VkCommandBuffer command, const FrameSections& sections, const float* view,
-    const float* projection, const float* viewProjection, const Textures& levelTextures, const SectionViews& views)
+uint32_t SectionPasses::meadow(VkCommandBuffer command, const FrameSections& sections, const float* view,
+    const float* projection, const float* viewProjection, const Textures& levelTextures, const SectionViews& views, uint32_t* lodDraws)
 {
     if (!grass_)
         grass_ = std::make_unique<GrassPass>(physical_, device_, sections.mipBias);
@@ -35,10 +35,10 @@ void SectionPasses::meadow(VkCommandBuffer command, const FrameSections& section
     in.levelTextures = &levelTextures;
     in.frameImages = sections.frameImages;
     in.sampler = levelTextures.sampler();
-    grass_->record(command, in, {&id, &albedo, &position, &depth});
+    return grass_->record(command, in, {&id, &albedo, &position, &depth}, VK_ATTACHMENT_LOAD_OP_LOAD, lodDraws);
 }
 
-void SectionPasses::equipment(VkCommandBuffer command, const FrameSections& sections, const float* view,
+uint32_t SectionPasses::equipment(VkCommandBuffer command, const FrameSections& sections, const float* view,
     const float* handsProjection, const Textures& levelTextures, const SectionViews& views)
 {
     if (!equipment_)
@@ -54,10 +54,10 @@ void SectionPasses::equipment(VkCommandBuffer command, const FrameSections& sect
     in.view = view;
     in.images = sections.images;
     in.imageCount = sections.imageCount;
-    equipment_->record(command, in, id, albedo, position, depth);
+    return equipment_->record(command, in, id, albedo, position, depth);
 }
 
-void SectionPasses::wallmarks(VkCommandBuffer command, const FrameSections& sections, const LevelGpu& level,
+uint32_t SectionPasses::wallmarks(VkCommandBuffer command, const FrameSections& sections, const LevelGpu& level,
     const Textures& levelTextures, const SectionViews& views)
 {
     if (!wallmarks_)
@@ -69,10 +69,10 @@ void SectionPasses::wallmarks(VkCommandBuffer command, const FrameSections& sect
     in.level = &level;
     in.levelTextures = &levelTextures;
     in.objectId = views.id;
-    wallmarks_->record(command, in, albedo, depth);
+    return wallmarks_->record(command, in, albedo, depth);
 }
 
-void SectionPasses::emissive(VkCommandBuffer command, const FrameSections& sections, const float* viewProjection,
+uint32_t SectionPasses::emissive(VkCommandBuffer command, const FrameSections& sections, const float* viewProjection,
     const Textures& levelTextures, const Target& accum, VkImageView depth)
 {
     if (!emissive_)
@@ -94,6 +94,6 @@ void SectionPasses::emissive(VkCommandBuffer command, const FrameSections& secti
     in.meshCount = sections.meshCount;
     in.frameImages = sections.frameImages;
     in.sampler = levelTextures.sampler();
-    pass->record(command, in, accum, depth);
+    return pass->record(command, in, accum, depth);
 }
 }

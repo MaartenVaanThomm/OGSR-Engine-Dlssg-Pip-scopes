@@ -76,7 +76,7 @@ struct Options
     // -r4_still_wind: R4 comparison control. Shaders get zero wind velocity and tree setup, so trees and
     // grass do not move; the environment keeps the real wind. Only with -immersion_reference and -r4_reference_pose.
     bool r4StillWind = false;
-    // -r4_no_grass: R4 comparison control, rsDetails is cleared at startup (rs_detail exists only in
+    // -r4_no_grass: R4 comparison control (R4 and -vk_collect runs), rsDetails is cleared at startup (rs_detail exists only in
     // Debug builds). Same guards as -r4_still_wind.
     bool r4NoGrass = false;
     std::string replayNext; // -vk_replay_next <relative .imr>: the one continuation replay; empty = off (only with flat)
@@ -451,8 +451,8 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "-r4_reference_pose is for the R4 control only";
     else if (stillWindSwitch && !(hasReference && referencePoseSwitch))
         result.error = "-r4_still_wind requires -immersion_reference and -r4_reference_pose";
-    else if (noGrassSwitch && !(hasReference && referencePoseSwitch))
-        result.error = "-r4_no_grass requires -immersion_reference and -r4_reference_pose";
+    else if (noGrassSwitch && !(hasReference && (referencePoseSwitch || collectSwitch)))
+        result.error = "-r4_no_grass requires -immersion_reference and -r4_reference_pose or -vk_collect";
     // -vk_collect replaces the old route's per-stream switches, so it takes none of them.
     else if (collectSwitch && !(game && result.live && result.world))
         result.error = "-vk_collect requires -renderer_r5_vk -vk_live -vk_world";

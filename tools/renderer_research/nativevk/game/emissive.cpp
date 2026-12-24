@@ -195,7 +195,7 @@ struct EmissivePass::State
         return sets;
     }
 
-    void record(VkCommandBuffer command, const EmissiveInputs& in, const Target& accum, VkImageView depth)
+    uint32_t record(VkCommandBuffer command, const EmissiveInputs& in, const Target& accum, VkImageView depth)
     {
         if (accum.format() != color)
             throw std::runtime_error("emissive: target format");
@@ -203,7 +203,7 @@ struct EmissivePass::State
             throw std::runtime_error("emissive: missing inputs");
         const vk_frame::Emissive& e = *in.emissive;
         if (!e.count)
-            return;
+            return 0;
         if (!in.meshes || !in.frameImages)
             throw std::runtime_error("emissive: missing meshes or images");
         const std::vector<VkDescriptorSet> sets = fill(in);
@@ -240,6 +240,7 @@ struct EmissivePass::State
             indexAt += VkDeviceSize{mesh.indexCount} * 2;
         }
         vkCmdEndRendering(command);
+        return e.count;
     }
 };
 
@@ -257,16 +258,16 @@ EmissivePass::EmissivePass(VkPhysicalDevice physical, VkDevice device, VkFormat 
     state_->create();
 }
 EmissivePass::~EmissivePass() = default;
-void EmissivePass::record(
+uint32_t EmissivePass::record(
     VkCommandBuffer command, const EmissiveInputs& inputs, const Target& accum, const Target& depth)
 {
     if (depth.format() != kDepth)
         throw std::runtime_error("emissive: target format");
-    state_->record(command, inputs, accum, depth.view());
+    return state_->record(command, inputs, accum, depth.view());
 }
-void EmissivePass::record(
+uint32_t EmissivePass::record(
     VkCommandBuffer command, const EmissiveInputs& inputs, const Target& accum, VkImageView depth)
 {
-    state_->record(command, inputs, accum, depth);
+    return state_->record(command, inputs, accum, depth);
 }
 }

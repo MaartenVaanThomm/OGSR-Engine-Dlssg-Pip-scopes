@@ -50,7 +50,8 @@ public:
     // (D32_SFLOAT, DEPTH_STENCIL_ATTACHMENT_OPTIMAL) tested. Both are loaded.
     // The inputs must have passed vk_frame::validate. Buffers made here live
     // until the next record. Throws on Vulkan failure.
-    void record(VkCommandBuffer command, const WallmarkInputs& inputs, const Target& albedo, const Target& depth);
+    // Returns the draws issued.
+    uint32_t record(VkCommandBuffer command, const WallmarkInputs& inputs, const Target& albedo, const Target& depth);
 
 private:
     struct State;

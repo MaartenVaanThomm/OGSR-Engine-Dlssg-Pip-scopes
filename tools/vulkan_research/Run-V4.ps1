@@ -1,8 +1,9 @@
 #Requires -Version 7.0
 <#
 V4 captures for one viewpoint: R4 references and the Vulkan runs with the same install, exe, save,
-replay, frames and resolution, no temporal AA, live wind on both sides. R4 runs have grass off
-(-r4_no_grass; rs_detail is a Debug-only command). The lead launches; every
+replay, frames and resolution, no temporal AA, live wind on both sides. Both sides have grass off
+(-r4_no_grass; rs_detail is a Debug-only command), and a Vulkan run that logs any grass draw
+fails. Its section draw counts (sent by the engine, recorded by the module) must agree. The lead launches; every
 launch takes the shared test lock. Run r4-a,r4-b first (the default) and score that repeat before
 any Vulkan run. r4-sunless (sun at zero) gives the scorer's unlit class. Every run's wind values are
 checked against r4-a's. score_v4.py scores the folders.
@@ -88,6 +89,28 @@ function Assert-Log($log, $name, [string]$required) {
     }
 }
 
+# No grass draw in any frame, and for each captured play the module recorded what the engine sent.
+function Assert-Sections($log, $name, $frames) {
+    $sent = $null
+    $checked = @{}
+    foreach ($line in Get-Content -LiteralPath $log) {
+        if ($line -match 'R5VK collect sent play=(\d+) (.*\S)') { $sent = @($Matches[1], $Matches[2]) }
+        elseif ($line -match 'R5VK sections recorded (.*\S)') {
+            $recorded = $Matches[1]
+            if ($recorded -notmatch ' grass=0 ') { throw "$name drew grass: $recorded" }
+            if ($sent) {
+                if ($recorded -cne $sent[1]) { throw "$name play $($sent[0]): sent '$($sent[1])', recorded '$recorded'" }
+                $checked[$sent[0]] = $recorded
+                $sent = $null
+            }
+        }
+    }
+    foreach ($f in $frames) {
+        if (-not $checked[$f]) { throw "$name play $f has no sent and recorded section counts" }
+        "$name play $f $($checked[$f])"
+    }
+}
+
 # Wind of each captured play frame, as logged by the engine.
 function Get-Wind($log) {
     $wind = @{}
@@ -117,7 +140,7 @@ foreach ($name in $Only) {
             try {
                 & "$PSScriptRoot\Start-VulkanCollect.ps1" -Play $Play -Exe $Exe -Module $Module -Name "$Prefix-fogoff" `
                     -OutRoot $OutRoot -Replay $Replay -Start $Start -Ltx v4.ltx -LtxSource $ltxFile -Frame $first `
-                    -Monitor $Monitor -TimeoutSec $TimeoutSec -DryRun:$DryRun
+                    -Monitor $Monitor -TimeoutSec $TimeoutSec -NoGrass -DryRun:$DryRun
             }
             catch {
                 # No frame is captured: that is the expected end of this run.
@@ -138,7 +161,7 @@ foreach ($name in $Only) {
         }
         & "$PSScriptRoot\Start-VulkanCollect.ps1" -Play $Play -Exe $Exe -Module $Module -Name "$Prefix-$name" `
             -OutRoot $OutRoot -Replay $Replay -Start $Start -Ltx v4.ltx -LtxSource $ltxFile -Frame $Frames `
-            -Monitor $Monitor -TimeoutSec $TimeoutSec -DryRun:$DryRun @drop
+            -Monitor $Monitor -TimeoutSec $TimeoutSec -NoGrass -DryRun:$DryRun @drop
         if ($DryRun) { continue }
         if ($drop.Count -and -not (Select-String -LiteralPath "$outDir\game.log" -Quiet -Pattern 'drop_caster .* applied=1')) {
             throw "$name removed no caster; choose another cascade or frame"
@@ -175,7 +198,8 @@ foreach ($name in $Only) {
             if ($timedOut -or $p.ExitCode -or -not (Test-Path "$outDir\dump\manifest.jsonl")) { throw "$name failed; see $outDir" }
         }
     }
-    Assert-Log "$outDir\game.log" $name $(if ($name -like 'r4-*') { 'R4 no_grass on: rsDetails cleared' })
+    Assert-Log "$outDir\game.log" $name 'R4 no_grass on: rsDetails cleared'
+    if ($name -like 'vk*') { Assert-Sections "$outDir\game.log" $name @($Frames -split ',') }
     # The values the run had, from the ltx the engine rewrote on exit.
     $recorded = 'r2_light_details', 'r2_sun_details', 'r__tf_aniso_smap', 'r__tf_mipbias_smap'
     Get-Content -LiteralPath "$Play\_appdata_\v4.ltx" | Where-Object { ($_ -split ' ')[0] -in $recorded } |

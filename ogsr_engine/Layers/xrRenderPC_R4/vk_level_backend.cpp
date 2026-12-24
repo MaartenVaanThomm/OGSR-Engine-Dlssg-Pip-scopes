@@ -403,6 +403,12 @@ public:
         }
 
         const vk_frame::View drawn = vk_collect::submittedView(pending.packed);
+        // What the module is given; its "R5VK sections recorded" line follows from submitFrame.
+        if (captured)
+            Msg("R5VK collect sent play=%u wallmarks=%u emissive=%u equipment=%u grass=%u lods=%u", pending.view.play,
+                drawn.wallmarks ? drawn.wallmarks->count : 0u, drawn.emissive ? drawn.emissive->count : 0u,
+                drawn.equipment ? drawn.equipment->count : 0u, drawn.meadow ? drawn.meadow->grassCount : 0u,
+                drawn.meadow ? drawn.meadow->lodCount : 0u);
         vk_frame::Frame submitted = pending.frame;
         submitted.views = &drawn;
         vk_frame::Result result{};

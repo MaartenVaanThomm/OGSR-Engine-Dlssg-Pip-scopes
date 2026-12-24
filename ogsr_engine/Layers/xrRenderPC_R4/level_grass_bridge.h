@@ -208,7 +208,9 @@ inline bool harvest(
             rejectRow("no_db", pip, 0);
             return false;
         }
-        if (!psDeviceFlags.is(rsDetails))
+        // -r4_no_grass keeps the stream scalars and collects no batches, as R4 draws none.
+        const bool noGrass = !psDeviceFlags.is(rsDetails) && vk_startup::options.r4NoGrass;
+        if (!psDeviceFlags.is(rsDetails) && !noGrass)
         {
             rejectRow("details_disabled", pip, 0);
             return false;
@@ -300,6 +302,8 @@ inline bool harvest(
         std::memcpy(stream.setup, setup, sizeof(stream.setup));
         std::memcpy(stream.benders, benders, sizeof(stream.benders));
         stream.batches.clear();
+        if (noGrass)
+            return true;
 
         // Same PiP slot test and bend margin as hw_Render: unshadowed normal
         // pass only, slots outside the PiP frustum (plus margin) are dropped.

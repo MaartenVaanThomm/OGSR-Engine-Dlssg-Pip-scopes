@@ -43,6 +43,7 @@ param(
     [string]$Monitor = 'DELA1EB',
     [int]$TimeoutSec = 600,
     [switch]$LevelUi,
+    [switch]$NoGrass,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -55,7 +56,8 @@ $game = Join-Path $Play 'bin_x64\xrEngine.exe'
 $chain = '-level_live -level_live_no_import -level_grade_present -level_materials -level_surface -level_foliage ' +
     '-level_atmosphere -level_rigid -level_skin -level_light_inputs -level_hands -level_deferred -level_sun -level_fx'
 $ui = if ($LevelUi) { '-level_ui ' } else { '' }
-$argLine = "-ltx $Ltx -bg_window -renderer_r5_vk -vk_validation -vk_live -vk_world -vk_collect $ui$chain " +
+$grass = if ($NoGrass) { '-r4_no_grass ' } else { '' }
+$argLine = "-ltx $Ltx -bg_window -renderer_r5_vk -vk_validation -vk_live -vk_world -vk_collect $grass$ui$chain " +
     "-immersion_sim -immersion_reference -immersion_replay $Replay -start $Start " +
     "-level_live_dir l -level_live_frames $Frame"
 $length = $argLine.Length + $game.Length + 3   # quotes and the space after the exe
