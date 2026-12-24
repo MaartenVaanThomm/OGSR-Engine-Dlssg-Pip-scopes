@@ -498,7 +498,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             statics.visual = quad.visual, statics.material = quad.material;
             statics.stride = quad.stride, statics.baseVertex = quad.baseVertex;
             statics.vertexCount = quad.vertexCount, statics.firstIndex = quad.firstIndex;
-            statics.indexCount = quad.indexCount, statics.lod = -1, statics.uvOffset = 24;
+            statics.indexCount = quad.indexCount, statics.lod = -1;
             statics.image = vk_frame::unused;
             statics.mode = static_cast<uint32_t>(level_shadow::Mode::Opaque);
 
