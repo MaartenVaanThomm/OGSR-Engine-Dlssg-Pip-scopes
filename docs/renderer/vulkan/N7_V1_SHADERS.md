@@ -152,3 +152,7 @@ Re-import, add the three entry points to `compile_n7.py` and `n7_dump.cpp`, and 
 
 - A full `Engine.sln` x64 Release build succeeded on 2026-12-23 with the frame format changes, including the R4 code that uses these headers (added by Claude Sonnet 5.6).
 - No GPU run. M1 behaviour is argued from identical SPIR-V, the gate and CPU tests.
+
+## V5 display units
+
+Added 24 December 2026 by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), worker D. The build now pins 114 modules. New: `level_display_shader.h` with `lum_build`, `lum_first`, `lum_filter`, `lum_adapt`, `tonemap` and `combine`, translated from the R4 shaders. The DX12 headers reduce exposure in one pass (`level_exposure_shader.h`) and fuse tone mapping with the final combine (`level_grade_shader.h`); neither is imported.
