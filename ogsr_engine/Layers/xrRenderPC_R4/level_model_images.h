@@ -17,8 +17,8 @@
 // Names are normalized before the VFS (ASCII lowercase, '/' folded to '\',
 // one trailing ".dds" stripped) and gated by the shared portable validator
 // level_model_surface::validName, so empty, null, malformed and traversal
-// names return nullptr before any FS call. Missing files decode to nullptr
-// with no fallback and no state change.
+// names return nullptr before any FS call. Missing files take R4's placeholder (see resolve)
+// rather than returning nullptr.
 //
 // Decode is metadata first: the raw file is capped at 128 MiB + 148 B of DDS
 // header before any decode, then GetMetadataFromDDSMemory gates dimensions,
@@ -62,6 +62,8 @@ constexpr std::size_t maxRawBytes =
 
 struct State {
     std::unordered_map<std::string, std::shared_ptr<const level_model_surface::Image>> cache;
+    // Missing names bound to R4's placeholder; they take no cache slot or bytes.
+    std::unordered_map<std::string, std::shared_ptr<const level_model_surface::Image>> placeholders;
     std::uint64_t bytes = 0;
 };
 
@@ -243,8 +245,9 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
     return level_model_surface::validateImage(out, true) || refuse("validate" + shape);
 }
 
-// Resolve a logical model texture to a shared immutable image. Anything
-// missing, malformed, over a limit or over the cache bounds returns nullptr
+// Resolve a logical model texture to a shared immutable image. A missing file
+// takes R4's placeholder, logged once per name. Anything else that is
+// malformed, over a limit or over the cache bounds returns nullptr
 // with no state change and no substitute. why, when given, names the refusal.
 inline std::shared_ptr<const level_model_surface::Image> resolve(const char* name, std::string* why = nullptr) {
     const auto refuse = [why](const std::string& reason) {
@@ -262,12 +265,37 @@ inline std::shared_ptr<const level_model_surface::Image> resolve(const char* nam
     const auto cached = s.cache.find(key);
     if (cached != s.cache.end())
         return cached->second;
+    const auto substituted = s.placeholders.find(key);
+    if (substituted != s.placeholders.end())
+        return substituted->second;
 
+    // Missing files follow R4 (CRender::texture_load, dx10Texture.cpp:25-39;
+    // Claude Sonnet 5.6): a "_bump" name absent from $game_textures$, wherever
+    // else it may be, takes ed_dummy_bump# or ed_dummy_bump; any other name
+    // absent from all three roots takes ed_not_existing_texture.
     string_path path{};
-    if (!FS.exist(path, "$level$", key.c_str(), ".dds") &&
-        !FS.exist(path, "$game_saves$", key.c_str(), ".dds") &&
-        !FS.exist(path, "$game_textures$", key.c_str(), ".dds"))
-        return refuse("no_dds_in $level$ $game_saves$ $game_textures$");
+    const bool bump = key.find("_bump") != std::string::npos;
+    const bool found = bump ? !!FS.exist(path, "$game_textures$", key.c_str(), ".dds") : false;
+    if ((bump && !found) || (!FS.exist(path, "$level$", key.c_str(), ".dds") &&
+            !FS.exist(path, "$game_saves$", key.c_str(), ".dds") &&
+            !FS.exist(path, "$game_textures$", key.c_str(), ".dds"))) {
+        // R4 plays these instead of loading a DDS (dx10SH_Texture.cpp:402-495),
+        // and "$" names are not files: neither gets a placeholder.
+        if (key[0] == '$' || FS.exist(path, "$game_textures$", key.c_str(), ".ogm") ||
+            FS.exist(path, "$game_textures$", key.c_str(), ".avi") ||
+            FS.exist(path, "$game_textures$", key.c_str(), ".seq"))
+            return refuse("not_a_dds_texture");
+        const std::string placeholder = !bump ? "ed\\ed_not_existing_texture"
+            : key.find("_bump#") != std::string::npos ? "ed\\ed_dummy_bump#" : "ed\\ed_dummy_bump";
+        if (key == placeholder)
+            return refuse("placeholder_missing");
+        std::shared_ptr<const level_model_surface::Image> image = resolve(placeholder.c_str(), why);
+        if (!image)
+            return image;
+        s.placeholders.emplace(key, image);
+        Msg("LEVELMODELIMAGE missing name=[%s] placeholder=[%s]", key.c_str(), placeholder.c_str());
+        return image;
+    }
     IReader* file = FS.r_open(path);
     if (!file)
         return refuse(std::string("open_failed path=") + path);
