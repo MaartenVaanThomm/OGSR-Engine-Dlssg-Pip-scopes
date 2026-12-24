@@ -24,7 +24,7 @@
 namespace level_surface { struct Binding; }
 namespace level_ui { struct Frame; struct Result; }
 namespace vk_frame { struct StaticExtra;
-struct Wind; struct SunShadows; struct Mesh; }
+struct Wind; struct SunShadows; struct LocalShadows; struct Mesh; }
 
 namespace gamevk
 {
@@ -39,9 +39,11 @@ struct FrameSections
     // Null: no direct sun at all, as R4 with bSUN false (its sun is only
     // lit inside the cascade pass).
     const vk_frame::SunShadows* sun = nullptr;
+    // Shadow maps of the lights with Light::shadow set, and the spot cookies.
+    const vk_frame::LocalShadows* local = nullptr;
     const vk_frame::Mesh* meshes = nullptr; // Frame::meshes
     uint32_t meshCount = 0;
-    const Textures* frameImages = nullptr;  // alpha model casters, by Frame::images index
+    const Textures* frameImages = nullptr;  // alpha casters and cookies, by Frame::images index
 };
 
 class World

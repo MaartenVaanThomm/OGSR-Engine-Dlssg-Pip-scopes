@@ -65,12 +65,33 @@ TEST(VkSubmit, NamesWhatIsNotDrawn)
     scene::Frame frame(level, scene::Options{});
     uint32_t view = 0, section = 0;
     CHECK(gamevk::submit::undrawn(frame.frame, view, section) == nullptr);
-    frame.view.sections = vk_frame::Section::local | vk_frame::Section::blended;
-    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("section_local_not_drawn"));
-    CHECK_EQ(section, vk_frame::Section::local);
+    frame.view.sections = vk_frame::Section::wallmarks | vk_frame::Section::blended;
+    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)),
+        std::string("section_wallmarks_not_drawn"));
+    CHECK_EQ(section, vk_frame::Section::wallmarks);
     frame.view.sections = 0;
     frame.view.kind = static_cast<uint32_t>(vk_frame::ViewKind::Pip);
     CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("pip_view_not_drawn"));
+}
+
+TEST(VkSubmit, ChecksShadowedLightsAndCookies)
+{
+    level_lighting::Light lights[2]{};
+    vk_game::DeferredPacket packet{};
+    packet.lights = lights;
+    packet.lightCount = 2;
+    uint32_t ordinal = 0;
+    CHECK(gamevk::submit::localLights(packet, nullptr, ordinal) == nullptr);
+    lights[1].shadow = 1;
+    CHECK_EQ(std::string(gamevk::submit::localLights(packet, nullptr, ordinal)), std::string("local_shadow_missing"));
+    CHECK_EQ(ordinal, 1u);
+    vk_frame::LocalVolume volumes[4]{};
+    volumes[0].cookie = 7, volumes[1].cookie = vk_frame::unused, volumes[2].cookie = 8, volumes[3].cookie = 7;
+    vk_frame::LocalShadows local{volumes, 4, 3072, 1536, 1024};
+    CHECK(gamevk::submit::localLights(packet, &local, ordinal) == nullptr);
+    volumes[3].cookie = 9;
+    CHECK_EQ(std::string(gamevk::submit::localLights(packet, &local, ordinal)), std::string("local_cookie_limit"));
+    CHECK_EQ(ordinal, 3u);
 }
 
 TEST(VkSubmit, ChecksStaticCutout)

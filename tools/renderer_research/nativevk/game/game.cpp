@@ -91,8 +91,8 @@ struct Renderer
     // uploadLevel route. World borrows the level's buffers, so level is
     // declared first and world is always released first.
     std::unique_ptr<gamevk::LevelGpu> level;
-    // Frame::images of alpha model casters, per frame slot, kept while the
-    // frame's image set is unchanged.
+    // Frame::images of alpha model casters and cookies, per frame slot, kept
+    // while the frame's image set is unchanged.
     struct CasterImages
     {
         std::vector<uint64_t> hashes;
@@ -164,16 +164,27 @@ struct Renderer
         worldGenerationLogged = false;
     }
 
-    // Null unless a cascade has an alpha model. The frame passed
-    // vk_frame::validate, and the slot's previous frame has finished.
-    const gamevk::Textures* sunCasterImages(const vk_frame::Frame& input, const vk_frame::SunShadows& sun,
-        uint32_t slot)
+    // Null unless a caster graph has an alpha model or a volume a cookie. The
+    // frame passed vk_frame::validate, and the slot's previous frame has
+    // finished.
+    const gamevk::Textures* lightImages(const vk_frame::Frame& input, const vk_frame::SunShadows* sun,
+        const vk_frame::LocalShadows* local, uint32_t slot)
     {
-        bool alpha = false;
-        for (const vk_frame::CasterGraph& graph : sun.cascades)
-            for (uint32_t i = 0; i < graph.modelCount; ++i)
-                alpha |= graph.models[i].image != vk_frame::unused;
-        if (!alpha)
+        bool needed = false;
+        const auto graph = [&](const vk_frame::CasterGraph& g) {
+            for (uint32_t i = 0; i < g.modelCount; ++i)
+                needed |= g.models[i].image != vk_frame::unused;
+        };
+        if (sun)
+            for (const vk_frame::CasterGraph& cascade : sun->cascades)
+                graph(cascade);
+        if (local)
+            for (uint32_t i = 0; i < local->count; ++i)
+            {
+                graph(local->volumes[i].graph);
+                needed |= local->volumes[i].cookie != vk_frame::unused;
+            }
+        if (!needed)
             return nullptr;
         CasterImages& cache = casterImages[slot];
         std::vector<uint64_t> hashes(input.imageCount);
@@ -197,7 +208,7 @@ struct Renderer
                 uint32_t rowBytes = 0, rows = 0;
                 if (!level_texture::layout(image.format, width, height, rowBytes, rows) ||
                     offset + size_t(rowBytes) * rows > source.byteCount)
-                    throw std::runtime_error("sun caster image layout");
+                    throw std::runtime_error("light image layout");
                 image.mips.push_back({width, height, source.bytes + offset, rowBytes, size_t(rowBytes) * rows});
                 offset += size_t(rowBytes) * rows;
                 width = std::max(1u, width / 2), height = std::max(1u, height / 2);
@@ -959,6 +970,13 @@ struct Renderer
         const vk_frame::StaticExtra* extra = view.staticExtraCount ? view.staticExtra : nullptr;
         const vk_frame::Wind* wind = view.sections & vk_frame::Section::wind ? view.wind : nullptr;
         uint32_t ordinal = vk_frame::unused;
+        const vk_frame::LocalShadows* local = view.sections & vk_frame::Section::local ? view.local : nullptr;
+        if (const char* token = gamevk::submit::localLights(*view.deferred, local, ordinal))
+        {
+            reject(token);
+            result.ordinal = ordinal;
+            return false;
+        }
         if (extra)
             if (const char* token = gamevk::submit::staticExtra(view, surfaceBindings.data(),
                     static_cast<uint32_t>(surfaceBindings.size()), ordinal))
@@ -1028,12 +1046,12 @@ struct Renderer
             gamevk::FrameSections sections;
             sections.wind = wind;
             if (view.sections & vk_frame::Section::sun)
-            {
                 sections.sun = view.sun;
-                sections.meshes = input.meshes;
-                sections.meshCount = input.meshCount;
-                sections.frameImages = sunCasterImages(input, *view.sun, target.slot);
-            }
+            if (view.sections & vk_frame::Section::local)
+                sections.local = view.local;
+            sections.meshes = input.meshes;
+            sections.meshCount = input.meshCount;
+            sections.frameImages = lightImages(input, sections.sun, sections.local, target.slot);
             world->recordDeferred(target, scene, compact.packet, extra,
                 input.ui ? flat.get() : nullptr, &uiFrame, &uiResult, &sections);
             const auto presented = presenter.endFrame(target);
