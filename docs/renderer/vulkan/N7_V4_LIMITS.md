@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 
-**Status: limits fixed by the lead before any Vulkan score; the "local lit" mask is a proposal.** Machine-readable copy: `tools/vulkan_research/v4_r4_limits.json`. Nothing is loosened after a Vulkan frame is scored.
+**Status: limits and the "local lit" mask fixed by the lead before any Vulkan score.** Machine-readable copy: `tools/vulkan_research/v4_r4_limits.json`. Nothing is loosened after a Vulkan frame is scored.
 
 ## Compared plane
 
@@ -29,18 +29,19 @@ R4 encodes with `pow(x, 1/2.2)` (`srgb.h`, `LinearTosRGB`) and then applies heig
 - Each class reports the p50, p95, p99 and maximum error.
 - A frame is refused when the view-projection matrix or the wind values differ.
 
-## "Local lit" mask (proposed, needs approval before the first such score)
+## "Local lit" mask
 
-A pixel is local lit when at least one local light of the frame satisfies all of:
+Approved by the lead. Code: `tools/vulkan_research/v4_local_lit.py`. Inputs: the R4 G-buffer, R4 `pre_aa/scene_color` and the submitted light rows (`main.lights`: `R5LT`, count, view, projection, 64-byte rows; written by each captured Vulkan frame). No Vulkan colour or depth is used.
 
-1. `d * d * invRange2 < 1`, with `d` the distance from the R4 G-buffer position to the light;
-2. `N . L > 0` with the R4 G-buffer normal;
-3. for a spot, the position is inside its cone;
-4. `(1 - d * d * invRange2) * (N . L) * max(r, g, b) >= 6/255` (linear light colour, before albedo).
+A pixel counts when, for at least one light, `enc(c) - enc(max(c - contribution, 0)) >= 6/255` in any channel, with `c` the R4 colour decoded by `pow(x, 2.2)` and `enc(x) = pow(x, 1/2.2)`. `contribution` is the light's unshadowed diffuse term as `PSAccum` computes it, with its range, facing, spot cone and omni face. The spot cookie is not in the rows and is ignored.
 
-No Vulkan colour or depth is used. Shadows are ignored, so shadowed pixels stay in the class and shadow errors are scored. The class overlaps the opaque and unlit classes.
+| Rule | Value |
+|---|---|
+| Pixels in the light's shadow | stay in the class; a missing shadow counts as bad |
+| Shadowed part | reported separately, not gated: counting pixels whose R4 colour is below the contribution. This is a lower bound, not a shadow test |
+| Planted check | the class without the light row that alone holds the most pixels must be smaller |
 
-The light rows are those the engine submits. The run captures do not write them yet; the capture needs to add them (`main.lights`) before this mask can be computed.
+The class overlaps the opaque and unlit classes.
 
 ## Captures
 

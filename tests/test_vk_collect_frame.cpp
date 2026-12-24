@@ -146,3 +146,31 @@ TEST(VkCollect, InactiveSunKeepsTheViewWind)
     CHECK_EQ(out.anim[2], 3.f);
     CHECK_EQ(out.setup[3], 4.f);
 }
+
+TEST(VkCollect, LightCaptureHoldsTheSubmittedRows)
+{
+    level_lighting::Light rows[2]{};
+    rows[1].position[0] = 3.f;
+    vk_game::DeferredPacket packet{};
+    packet.lights = rows;
+    packet.lightCount = 2;
+    packet.view[0] = 1.f;
+    packet.projection[15] = 2.f;
+    vk_frame::View view{};
+    view.deferred = &packet;
+    vk_frame::Frame frame{};
+    frame.views = &view;
+    CHECK(vk_collect::writeLightCapture(frame, L"."));
+
+    FILE* file = nullptr;
+    CHECK(!_wfopen_s(&file, L".\\main.lights", L"rb") && file);
+    std::vector<uint8_t> bytes(136 + sizeof rows + 1);
+    bytes.resize(std::fread(bytes.data(), 1, bytes.size(), file));
+    std::fclose(file);
+    _wremove(L".\\main.lights");
+    CHECK_EQ(bytes.size(), 136 + sizeof rows);
+    CHECK(!std::memcmp(bytes.data(), "R5LT\2\0\0\0", 8));
+    CHECK(!std::memcmp(bytes.data() + 8, packet.view, 64));
+    CHECK(!std::memcmp(bytes.data() + 72, packet.projection, 64));
+    CHECK(!std::memcmp(bytes.data() + 136, rows, sizeof rows));
+}

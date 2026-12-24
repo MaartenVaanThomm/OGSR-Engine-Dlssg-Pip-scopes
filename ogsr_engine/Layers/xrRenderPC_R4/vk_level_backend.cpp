@@ -397,8 +397,9 @@ public:
                 Msg("R5VK collect wind play=%u v=%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", pending.view.play,
                     w->direction, w->velocity, w->anim[0], w->anim[1], w->anim[2], w->setup[0], w->setup[1],
                     w->setup[2], w->setup[3]);
-            Msg("R5VK collect capture play=%u sun=%u written=%u dropped_sections=0x%x", pending.view.play,
-                pending.packed.sun ? 1u : 0u, written ? 1u : 0u, dropped);
+            const bool lights = vk_collect::writeLightCapture(pending.frame, pending.view.directory);
+            Msg("R5VK collect capture play=%u sun=%u written=%u lights=%u dropped_sections=0x%x", pending.view.play,
+                pending.packed.sun ? 1u : 0u, written ? 1u : 0u, lights ? 1u : 0u, dropped);
         }
 
         const vk_frame::View drawn = vk_collect::submittedView(pending.packed);

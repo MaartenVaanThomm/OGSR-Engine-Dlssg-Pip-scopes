@@ -259,6 +259,24 @@ inline bool writeSunCapture(const vk_frame::Frame& frame, const std::wstring& di
     return true;
 }
 
+// Writes main.lights into an existing directory: "R5LT", the light count, the view and projection,
+// then the submitted level_lighting::Light rows (view space).
+inline bool writeLightCapture(const vk_frame::Frame& frame, const std::wstring& directory)
+{
+    if (!frame.views || !frame.views[0].deferred || directory.empty())
+        return false;
+    const vk_game::DeferredPacket& packet = *frame.views[0].deferred;
+    FILE* file = nullptr;
+    if (_wfopen_s(&file, (directory + L"\\main.lights").c_str(), L"wb") || !file)
+        return false;
+    const uint32_t header[2]{0x544C3552u, packet.lightCount}; // "R5LT"
+    bool ok = std::fwrite(header, 4, 2, file) == 2 && std::fwrite(packet.view, 4, 16, file) == 16 &&
+        std::fwrite(packet.projection, 4, 16, file) == 16;
+    ok = ok && (!packet.lightCount ||
+        std::fwrite(packet.lights, sizeof(level_lighting::Light), packet.lightCount, file) == packet.lightCount);
+    return std::fclose(file) == 0 && ok;
+}
+
 // The packer takes wind from the shadow stream only; an inactive sun has none.
 inline vk_frame::Wind frameWind(const level_shadow::Wind& w) noexcept
 {
