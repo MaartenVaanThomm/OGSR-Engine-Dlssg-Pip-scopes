@@ -67,6 +67,8 @@ Every DX12 change to a file V3 copied goes here. Source: the drift audit of 23 D
 
 ## Format revision before V5
 
+**Draft: [N7_DISPLAY_FORMAT.md](N7_DISPLAY_FORMAT.md) (ABI 14, provisional).** Its open checks 1 to 5 belong to worker B.
+
 One ABI revision, owned by the lead, together with the display section above. B's list of effects used on the Cordon route decides which fields are needed.
 
 | Record | Missing |
@@ -82,6 +84,9 @@ Add the newest entry first, after every batch report and every lead decision. In
 
 | Date | Batch | Entry |
 |---|---|---|
+| 24 Dec 2026 | V5 | **ABI 14 draft written, provisional** (lead: Claude Opus 5.6): exposure, tone mapping, sun shafts, bloom, final combine, sun sprite and `phase_pp`, plus the ABI 13 corrections. Read from R4 source; nothing implemented or run. Exposure is the only history in the section, and R4's old bloom build reads the scale of two frames ago. It becomes final after DX12's N8 M2 is accepted and the open checks are answered. |
+| 24 Dec 2026 | V4 | **Plan approved, work started provisionally** (lead: Claude Opus 5.6; worker A, Claude Sonnet 5.6 Low) on `3ed48b0f6` plus V3b `e3ca155c8`; rechecked on V3's final pin. Order: an out-of-date swapchain skips the frame instead of failing the device, with full accounting and a real resize test; wind; sun cascades and accumulation in one commit; local lights; culling and depth compare as a separate commit on the new route only. The lit-colour limits go to the lead before the first Vulkan frame is scored. |
+| 24 Dec 2026 | V3 | **R4 scorer approved for scored runs at `7dba9da80`, after one fix** (lead: Claude Opus 5.6): non-finite depth and normals must count as bad, with a test. Limits are in `v3_r4_limits.json`; nothing is loosened after a Vulkan frame is scored. The R4-only gate runs first. |
 | 24 Dec 2026 | P1, P2 | **Second offscreen integration merged into `vulkan-native`** (lead: Claude Opus 5.6): first-person equipment, cube upload, sun and local lights in one accumulation pass, `robustImageAccess`, `unscaledSun` required. The lead read the last change, checked that both merges are clean, all archive hashes, that both runs are identical and that every approved digest is unchanged, and reran the CPU tests on a clean export (1458/0). GPU passes and builds not rerun by the lead. **No milestone credit.** Follow-up for D, low priority: make the fixture tell an outside read (0, a blocker) from "lit". |
 | 24 Dec 2026 | P1 | **Forward pass (water, vert, light planes) approved at `35117eeeb`** (lead: Claude Opus 5.6), tolerances included; offscreen only, merged with the next integration after a run on the merged base. The lead compared the shaders with R4's `water`, `vert`, `base_lplanes` and their includes: same constants, order and state. Own rescoring including the unscored pixels: 4 (dry) and 6 (rain) of 49,152 beyond tolerance, largest error 0.042. CPU tests rerun: 1459/0. `vert.vs` reads the packed normal without the x/z swap: kept, R4 is the reference. **Temporal jitter:** R4 applies it only with TAA, DLSS or FSR; it goes to N8 with motion vectors, and N7 comparisons run without temporal anti-aliasing on both sides. |
 | 24 Dec 2026 | V3 | **R4 scorer `46728f235` returned** (lead: Claude Opus 5.6): same install and projection on both sides, R4 reference without grass, normals, hemi and material scored, missing data must fail, R4-against-R4 runs first. Limits set before any Vulkan frame was scored: bad ratio opaque 1%, unlit 1%, trees 3%. |

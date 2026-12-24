@@ -1,0 +1,138 @@
+# N7 · Vulkan frame format, ABI 14: display section and corrections
+
+**Author: Claude Opus 5.6 (Claude Code), Vulkan lead · 24 December 2026**
+
+> **Status: provisional draft.** Nothing here is implemented. It becomes final when the DX12 N8 M2 work is accepted and the open checks at the end are answered. Until then a worker may write shaders and offscreen passes against it, but must not change `vk_frame.h`.
+
+[Plan](N7_PLAN.md) · [Tracker](N7_BATCHES.md) · [ABI 13](N7_FRAME_FORMAT.md)
+
+V5 has to match the picture ordinary R4 shows, so it needs what R4 does between the lit scene and the UI. ABI 14 adds one section for that and fixes the gaps found in ABI 13 during P1 and P2. All other ABI 13 rules stay.
+
+**Sources.** R4 at `3ed48b0f6`: order in `r4_rendertarget_phase_combine.cpp:205-510`, shaders in `gamedata/shaders/r3`. Settings: the frozen vanilla `p.ltx` of the V3 install. DX12 at `d1c6ee9f0`: `level_exposure.h`, `level_post_bloom.h`, `level_post_shafts.h`, `level_post_pp.h`, `level_flare_bridge.h`, `level_live_bridge.h:3445-3551`. DX12 is a second reading of R4, not the reference.
+
+## What R4 runs after the lit scene
+
+| Step, in order | Vanilla settings | N7 |
+|---|---|---|
+| Wet-surface reflections (`r_sslr_enable`) | On, but only when `wetness_factor` is not 0. Uses the previous frame | **Refused by name** when wetness is not 0. N8, with the other temporal inputs |
+| Forward, transparent, particles, distortion | On | ABI 13 sections |
+| Luminance and exposure (`phase_bloom`, then `phase_luminance`) | On. The old bloom image is only the source of the luminance: the new bloom replaces it in the final combine | Drawn |
+| Tone mapping (`combine_tonemap`) | On, with the ACES curve (`ssfx_use_aces`) | Drawn |
+| Temporal anti-aliasing (`r_aa_mode`) | TAA in `p.ltx` | Off on both sides in every N7 comparison. N8 |
+| Sun shafts, OGSE mode | On when shaft intensity times sun brightness is not 0 | Drawn |
+| Blur chain | On. The new bloom reads its half-size output | Drawn, half-size level only |
+| New bloom (`phase_ssfx_bloom`) | Always on (`ssfx_bloom` has no console command). Includes a second copy of the emissive draws | Drawn, without the mask branch |
+| Depth of field | Off unless a script sets it | **Refused by name** when any parameter is not 0 |
+| Lookup-table grading (`ssfx_lut`) | Off | **Refused by name** |
+| Visor, gas mask, night vision, heat vision, `r2_rain_drops` | Off | **Refused by name** |
+| Final combine: bloom, screen-space sun flare, lamp flares, exposure, saturation, gamma, colour grading | On | Drawn, except lamp flares (open check 1) |
+| Motion blur (`r2_mblur_enable`), sky debanding, indirect light | Off | **Refused by name** |
+| Sun gradient sprite (`RenderFlares`) | On. The old-style flares stay off in the vanilla mode | Drawn |
+| `phase_pp`: tint, grey, noise, double vision, brightness | Always runs. Neutral unless a script or an injury sets it | Drawn, without the colour map (`param_color_map_influence` above 0.001 is refused) |
+| UI | On | ABI 13 |
+
+"Refused" means that the engine reports the setting by name and the frame is not submitted. A comparison must never pass because an effect was silently left out.
+
+## Display section
+
+`Section::display = 1u << 9`; `Section::all` becomes `0x3ff`. `View` gets `const Display* display` as its last field. The section belongs to the main view.
+
+```cpp
+struct SunShafts                 // OGSE mode
+{
+    float intensity, length, radius; // intensity includes R4's factor 3.3
+    uint32_t jitter0, jitter1, jitterHq; // Frame::images; jitterHq may be unused, R4 then reads 0
+};
+struct FlareQuad                 // sun gradient sprite
+{
+    float corners[4][4];         // world xyz, w = 1; a strip with UVs (0,0) (0,1) (1,0) (1,1)
+    float color[4];
+    uint32_t image, reserved;    // Frame::images
+};
+struct FinalPass                 // phase_pp
+{
+    uint32_t color, gray;        // vertex colours, alpha: noise and grey amount
+    float brightness[3];
+    float base0[4], base1[4], noise[4]; // u0 v0 u1 v1
+    uint32_t noiseImage;         // Frame::images
+};
+struct Display
+{
+    const SunShafts* shafts;     // null: R4 draws none this frame
+    const FlareQuad* flare;      // null: R4 draws none this frame
+    FinalPass final;
+    float middleGray[4];         // phase_luminance: x, y, z and the adaptation factor of this frame
+    float bloom[4];              // ssfx_bloom_1 after presets: threshold, exposure, emissive, sky
+    float blur[4];               // ssfx_bloom_2: radius, vibrance, lens, dirt
+    float exposure, gamma, saturation, flareBlend; // flareBlend 0: no screen-space sun flare
+    float grading[3];            // pp_img_cg
+    float sunDirection[3];       // world space, the way the light travels
+    float sunColor[3];           // L_sun_color
+    float farPlane;
+    uint32_t blueNoise, lensDirt; // Frame::images
+    uint32_t aces, reserved;     // USE_ACES of the engine's shader options
+};
+```
+
+Sizes: `SunShafts` 24, `FlareQuad` 88, `FinalPass` 72, `Display` 208. Matrices, eye position and time come from the deferred packet of the same view.
+
+### Exposure history
+
+The scale lives in the module: two 1x1 `R32_SFLOAT` images that swap after every main view, as `rt_LUM_pool`. It is the only state the section keeps between frames.
+
+- `bloom_luminance_3` blends the previous scale towards the new one by `middleGray[3]`. The engine computes that factor as R4 does, from the frame time (`r4_rendertarget_phase_luminance.cpp:161`).
+- Both images start with R4's clear value (`0x7f7f7f7f`, `r4_rendertarget.cpp:428`). DX12 jumps to the target on the first frame instead. The module follows R4.
+- **Keep this R4 quirk:** `bloom_build` reads `$user$tonemap` before this frame writes it. That image was swapped, so it holds the scale of two frames ago, not of the last one. `combine_tonemap` reads it after the write and gets this frame's scale.
+- The old bloom threshold (`r2_ls_bloom_threshold`) isn't an input: it only reaches the alpha of the old bloom image, which the luminance passes don't read.
+- `r2_tonemap` off isn't a special case: the engine then sends 1, 0, 1 with the factor.
+- A skipped or rejected frame changes neither image and doesn't swap them. The engine's factor has moved on by then, so a comparison run must have no skipped frames.
+- Captured frames also write the scale, so that a difference in exposure is told apart from a difference in light.
+
+### Rules
+
+1. The engine takes every value at the point where R4 reads it, once per view. `phase_pp` draws random numbers for its noise offset, so the engine computes the UVs and the module never does.
+2. The emissive draws feed the bloom's own target, cleared to black, with the scene depth. They are the `Emissive` section's draws. `display` without `emissive` is allowed and means an empty emissive target.
+3. Targets have R4's formats. Several passes store 8-bit values between steps, so a wider format is a visible difference, not an improvement. The worker lists each target's format with its R4 line.
+4. `lensDirt` is multiplied by `mask_control.x`, which is 0 on vanilla. The multiplication and `blend_soft` stay: `blend_soft` with 0 is not an exact copy.
+5. The final target is the swapchain image, and the UI is drawn over it.
+
+### Validation
+
+- All floats are finite. `exposure`, `gamma` and `saturation` are 0.5 to 1.5 and `grading` is 0 to 1, as their console ranges (`xrRender_console.cpp:1160`, `:1186-1188`).
+- `bloom` and `blur` stay in their console ranges (`:1175-1176`). With presets, `bloom` comes from the weather and only has to be finite and not negative.
+- `middleGray[0]` and `middleGray[2]` are above 0, `middleGray[1]` and `middleGray[3]` are not negative (R4 doesn't clamp the factor). `aces` is 0 or 1.
+- `farPlane` is above 0 and `sunDirection` has length 1 within 1e-3.
+- Every image index exists, except `jitterHq`, which may be `unused`.
+- `shafts->intensity` is above 0.
+- Tokens: `display_bloom_range`, `display_image_index`, `display_sun_direction` and so on, in the ABI 13 form.
+
+## Corrections to ABI 13
+
+| Record | Change | Why |
+|---|---|---|
+| `Wallmarks` | `LevelDraw::mode` gets values: 1 alpha, 2 multiply (destination colour, source colour), 3 opaque with depth write. No size change | `effects_wallmarkblend`, `mult` and `set` differ only there |
+| `ParticleDraw` | `reserved` becomes `state`: bit 0 no culling, bit 1 clamped sprite, bit 2 HUD projection (`FlatScene::handsProjection`) | R4 culls particles per effect. P2 reports the last two by name today |
+| `TransparentDraw` | `reserved` becomes `state`: bits 0 to 7 blend (1 alpha, 2 additive, 3 source-alpha additive), bit 8 depth write | `forward_collimator` is additive |
+| `SunShadows` | `reserved` becomes `twoSided` | `r_smap_2side`, on by default |
+| `LocalShadows` | Adds `twoSided` and `reserved`, size 32 | `r_smap_lights_2side`, off by default |
+| Validator | `blended` requires `forward` | Both use the scene copy that forward creates |
+
+Unknown bits and modes are rejected. Values start at 1, so a forgotten field fails.
+
+## Tests before the ABI is accepted
+
+1. Everything ABI 13 tests, with the new section active, inactive and wrong in one field at a time.
+2. An offscreen pass per step (exposure over several frames, tone mapping, shafts, blur and bloom, final combine, flare sprite, `phase_pp`) with a CPU expectation and planted faults. Each has a tolerance committed before its first scored run. Planted faults include steps in the wrong order, `bloom_build` with last frame's scale, a wider target format, and bloom without the emissive copy.
+3. In the game, R4's own dumps are the reference: `pre_aa/scene_color`, `post_combine2/display_color` and `post_pp/base_color`. Compare each stage, so that an error is found at its own step.
+4. An R4 repeat run first. Noise offset, dust and sun blending depend on time, so the repeat run shows whether the reference clock covers them.
+
+## Open checks
+
+| # | Question | Who |
+|---|---|---|
+| 1 | Lamp flares: `render_flare` runs for spot lights and uses ray picks that lag behind. Does any lamp on the Cordon route draw one? If yes, `Display` gets a sprite list. If not, refuse them by name | B |
+| 2 | Is `wetness_factor` 0 on every frame of the comparison replays? | B |
+| 3 | Does the script side set depth of field on the vanilla route, for example while reloading? | B |
+| 4 | Which blend, cull, clamp and HUD states occur on the route? This confirms the correction table | B |
+| 5 | How many frames does the exposure need to settle, so that a capture doesn't depend on the loading screen? The R4 repeat run answers it | B |
+| 6 | Changes in DX12's inputs when M2 is accepted | Lead |
