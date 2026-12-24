@@ -33,6 +33,8 @@ param(
     # The casters predict_casters.py chose; -1 keeps the first offview or cutout caster.
     [int]$OffviewVisual = -1,
     [int]$CutoutVisual = -1,
+    [int]$CutoutTreeVisual = -1,              # a tree record; wins over CutoutVisual
+    [ValidateRange(-1, 2)][int]$CutoutCascade = -1,   # -1: DropCascade
     [switch]$HeightFogOffTest,
     [switch]$DryRun
 )
@@ -138,7 +140,11 @@ foreach ($name in $Only) {
         $drop = @{}
         if ($name -in 'vk-offview', 'vk-cutout') { $visual = if ($name -eq 'vk-offview') { $OffviewVisual } else { $CutoutVisual }
             $kind = if ($visual -ge 0) { "visual=$visual" } else { $name.Substring(3) }
-            $drop = @{ DropCascade = $DropCascade; DropKind = $kind } }
+            $cascade = $DropCascade
+            if ($name -eq 'vk-cutout') {
+                if ($CutoutTreeVisual -ge 0) { $kind = "tree=$CutoutTreeVisual" }
+                if ($CutoutCascade -ge 0) { $cascade = $CutoutCascade } }
+            $drop = @{ DropCascade = $cascade; DropKind = $kind } }
         if ($HeightFogOffTest) {
             $first = ($Frames -split ',')[0]
             $outDir = "$OutRoot\$Prefix-fogoff"
