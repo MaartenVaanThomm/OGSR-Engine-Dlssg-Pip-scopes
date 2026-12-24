@@ -14,7 +14,7 @@ These replace what the sections below say where they differ. `game/display_chain
 | First clear | Committed in `Exposure::swap()`, not in `record()`: a frame never queued changes nothing |
 | Inputs | On top of the V4 branch; the submit route passes scene, position, depth and output view |
 | Output | BGRA8_UNORM, never sRGB. Captures are written as RGBA |
-| History | Survives a new `sceneGeneration`; reset on resize or a new device or module. The ABI 13 correction goes on the ABI 14 list |
+| History | Survives a new `sceneGeneration`; reset on resize or a new device or module. The ABI 13 correction goes on the ABI 14 list. Settled by the lead: loading a game does not reset R4's device, so the history also survives a load |
 | Emissive | The chain owns and clears the target; the existing emissive pass records into it |
 | Captures | Owned by the submit route; the chain exposes its images and the scale by name |
 
@@ -65,7 +65,7 @@ A slot is reused only after its fence. Anything the CPU writes, or that names a 
 | Frame reaches the queue (including `present_out_of_date`) | `Exposure::swap()` once |
 | Frame skipped or rejected before that | No record, no swap |
 | First frame | Both scale images hold 127/255, as R4. `record()` marks the clear done when it records, so that frame must be submitted |
-| New `sceneGeneration` | No reset: R4's level load and unload (`r4_loader.cpp:681`, `:977`) don't recreate the targets. Not checked at runtime. See question 3 |
+| New `sceneGeneration` | No reset: R4's level load and unload (`r4_loader.cpp:681`, `:977`) don't recreate the targets, and loading a game does not reset the device (settled by the lead) |
 | Resize | Reset: R4 recreates its targets (`r4.cpp:230`, `:236`) and clears the scale (`r4_rendertarget.cpp:427-428`) |
 
 ## Resize
@@ -88,6 +88,5 @@ A slot is reused only after its fence. Anything the CPU writes, or that names a 
 |---|---|---|
 | 1 | V4's submit route is not in `vulkan-native` yet. Is this wired on top of it, and who names the final `scene`, position and depth images? | Lead, A |
 | 2 | The swapchain is BGRA8, R4's base target and the offscreen `phase_pp` pass are RGBA8. `PhasePp` can write BGRA8 directly: captures of `post_pp` must then compare the same channels. Agreed? | Lead |
-| 3 | [ABI 13](N7_FRAME_FORMAT.md) says a new scene generation discards exposure history. R4, by source reading, keeps it. Which one holds? Also unchecked: whether loading a game triggers a device reset | Lead |
-| 4 | Who records step 1: the chain, or A's emissive pass into a target the chain gives it? | Lead, A |
-| 5 | Do captures of each stage (`pre_aa`, `post_combine2`, `post_pp`) and the scale belong to the chain or to the submit route? | Lead |
+| 3 | Who records step 1: the chain, or A's emissive pass into a target the chain gives it? | Lead, A |
+| 4 | Do captures of each stage (`pre_aa`, `post_combine2`, `post_pp`) and the scale belong to the chain or to the submit route? | Lead |
