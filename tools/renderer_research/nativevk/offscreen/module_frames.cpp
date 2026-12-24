@@ -26,6 +26,7 @@
 #include "level_local.h"
 #include "level_texture.h"
 #include "module_frames_scene.h"
+#include "passes/emissive_fixture.h"
 #include "passes/equipment_fixture.h"
 #include "passes/grass_distant_fixture.h"
 
@@ -1573,11 +1574,92 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         }
     }
 
+    // The Emissive section: the emissive fixture's quads at z = 5. They replace
+    // the sun's accumulation and take the local lights on top, so the sun does
+    // not reach them and a changed point light does.
+    {
+        emissive_fixture::Scene glow;
+        emissive_fixture::build(glow);
+        for (uint32_t i = 0; i < glow.emissive.count; ++i)
+        {
+            vk_frame::ModelDraw& d = glow.draws[i].model;
+            std::memset(d.wvp, 0, sizeof(d.wvp));
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    for (int k = 0; k < 4; ++k)
+                        d.wvp[r * 4 + c] += d.world[r * 4 + k] * scene::projection[k * 4 + c];
+        }
+        const auto albedo = emissive_fixture::texture();
+        const uint32_t bytes = static_cast<uint32_t>(albedo.texels.size());
+        static const char name[] = "glow";
+        const vk_game::DeferredModelImage image{name, 4, albedo.edge, albedo.edge, 1,
+            static_cast<uint32_t>(level_texture::Format::RGBA8),
+            level_model_surface::hashBytes(albedo.texels.data(), bytes), albedo.texels.data(), bytes};
+        const vk_frame::SunShadows sun{};
+        vk_frame::Wind wind{};
+        wind.image = 1;
+        const auto lamp = [&](int32_t play, bool sunny, scene::Plant plant, const std::string& token,
+                              const std::string& what) {
+            scene::Options o = options(play);
+            o.plant = plant;
+            scene::Frame frame(level, o);
+            frame.view.sections = vk_frame::Section::emissive;
+            frame.view.emissive = &glow.emissive;
+            if (sunny)
+            {
+                frame.view.sections |= vk_frame::Section::wind | vk_frame::Section::sun;
+                frame.view.wind = &wind;
+                frame.view.sun = &sun;
+            }
+            frame.frame.images = &image;
+            frame.frame.imageCount = 1;
+            frame.frame.meshes = glow.meshes;
+            frame.frame.meshCount = 2;
+            const uint32_t mode = glow.draws[0].mode;
+            if (!token.empty())
+                glow.draws[0].mode = 0xffu;
+            submit(api, frame.frame, token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token,
+                what, token.empty() ? vk_frame::unused : 6u);
+            glow.draws[0].mode = mode;
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const fs::path on = lamp(129, false, scene::Plant::None, "", "emissive section");
+        samePlanes("emissive repeats", on, lamp(130, false, scene::Plant::None, "", "emissive section again"));
+        const fs::path sunlit = lamp(131, true, scene::Plant::None, "", "emissive under the sun");
+        const fs::path relit = lamp(132, false, scene::Plant::Light, "", "emissive, changed point light");
+        for (const char* plane : {"main.id.raw", "main.albedo.raw", "main.position.raw"})
+            check(std::string("emissive leaves ") + plane, read(baseline / plane) == read(on / plane));
+        const auto before = read(baseline / "main.accum.raw"), after = read(on / "main.accum.raw"),
+                   under = read(sunlit / "main.accum.raw"), moved = read(relit / "main.accum.raw");
+        size_t glowing = 0, sunReached = 0, lightReached = 0;
+        for (size_t at = 0; at + 8 <= after.size() && after.size() == before.size() && under.size() == after.size() &&
+             moved.size() == after.size(); at += 8)
+        {
+            if (!std::memcmp(&before[at], &after[at], 8))
+                continue;
+            ++glowing;
+            sunReached += std::memcmp(&after[at], &under[at], 8) != 0;
+            lightReached += std::memcmp(&after[at], &moved[at], 8) != 0;
+        }
+        std::printf("  emissive: pixels=%zu sun reaches=%zu changed light reaches=%zu\n", glowing, sunReached,
+            lightReached);
+        check("emissive writes the accumulation", glowing > 1000);
+        check("emissive replaces the sun", glowing && !sunReached);
+        check("local lights are added over emissive", lightReached > 0);
+        lamp(-1, false, scene::Plant::None, "emissive_mode", "emissive with a wrong mode");
+        {
+            scene::Frame frame(level, options(133));
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "after emissive, section inactive");
+            samePlanes("inactive emissive after active", baseline, out / "world" / "f133");
+        }
+    }
+
     // Every section is rejected by name, and the device stays usable.
     const char* const sections[] = {"wind", "sun", "local", "wallmarks", "meadow", "equipment", "emissive",
         "forward", "blended"};
     constexpr uint32_t drawn = vk_frame::Section::wind | vk_frame::Section::sun | vk_frame::Section::local |
-        vk_frame::Section::wallmarks | vk_frame::Section::meadow | vk_frame::Section::equipment;
+        vk_frame::Section::wallmarks | vk_frame::Section::meadow | vk_frame::Section::equipment |
+        vk_frame::Section::emissive;
     for (uint32_t i = 0; i < 9; ++i)
     {
         if (drawn & 1u << i)

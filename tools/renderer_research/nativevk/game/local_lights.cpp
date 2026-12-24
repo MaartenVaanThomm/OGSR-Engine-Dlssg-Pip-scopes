@@ -73,6 +73,7 @@ void transpose(uint8_t* out, const float (&in)[16])
 
 struct LocalLightPass::State
 {
+    bool additive = false;
     VkPhysicalDevice physical;
     VkDevice device;
     VkPhysicalDeviceMemoryProperties memory{};
@@ -189,6 +190,14 @@ struct LocalLightPass::State
         desc.layout = layout;
         desc.colors = color;
         desc.cull = VK_CULL_MODE_BACK_BIT;
+        VkPipelineColorBlendAttachmentState add[1]{};
+        add[0].blendEnable = VK_TRUE;
+        add[0].srcColorBlendFactor = add[0].dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        add[0].srcAlphaBlendFactor = add[0].dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        add[0].colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
+            VK_COLOR_COMPONENT_A_BIT;
+        if (additive)
+            desc.blend = add;
         pipeline = graphicsPipeline(device, desc);
 
         constants.ensure(memory, sizeof(Constants), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
@@ -382,11 +391,12 @@ struct LocalLightPass::State
             write(48 + i, VK_DESCRIPTOR_TYPE_SAMPLER, nullptr, &samplers[i]);
         vkUpdateDescriptorSets(device, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
 
-        out.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        out.transition(command, additive ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
+            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         color.imageView = out.view();
         color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        color.loadOp = additive ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
         color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
         rendering.renderArea.extent = out.extent();
@@ -408,9 +418,10 @@ struct LocalLightPass::State
     }
 };
 
-LocalLightPass::LocalLightPass(VkPhysicalDevice physical, VkDevice device)
+LocalLightPass::LocalLightPass(VkPhysicalDevice physical, VkDevice device, bool additive)
     : state_(std::make_unique<State>(physical, device))
 {
+    state_->additive = additive;
     state_->create();
 }
 LocalLightPass::~LocalLightPass() = default;

@@ -12,9 +12,11 @@
 
 namespace gamevk
 {
+class EmissivePass;
 class EquipmentPass;
 class GrassPass;
 class LevelGpu;
+class Target;
 class WallmarkPass;
 
 struct SectionViews // colours in COLOR_ATTACHMENT, depth in DEPTH_STENCIL_ATTACHMENT layout
@@ -37,6 +39,10 @@ public:
     // sections.equipment must not be null.
     void equipment(VkCommandBuffer command, const FrameSections& sections, const float* view,
         const float* handsProjection, const Textures& levelTextures, const SectionViews& views);
+    // sections.emissive must not be null. accum: RGBA16F in
+    // COLOR_ATTACHMENT_OPTIMAL; depth is tested, DEPTH_STENCIL_ATTACHMENT layout.
+    void emissive(VkCommandBuffer command, const FrameSections& sections, const float* viewProjection,
+        const Textures& levelTextures, const Target& accum, VkImageView depth);
     // sections.wallmarks must not be null. views.id must be in
     // SHADER_READ_ONLY_OPTIMAL; only albedo is written, depth is tested.
     void wallmarks(VkCommandBuffer command, const FrameSections& sections, const LevelGpu& level,
@@ -47,6 +53,7 @@ private:
     VkDevice device_;
     std::unique_ptr<GrassPass> grass_;
     std::unique_ptr<EquipmentPass> equipment_;
+    std::unique_ptr<EmissivePass> emissive_;
     std::unique_ptr<WallmarkPass> wallmarks_;
 };
 }

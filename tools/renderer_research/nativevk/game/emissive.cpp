@@ -156,7 +156,7 @@ struct EmissivePass::State
                 {palettes.buffer, VkDeviceSize{i} * kPaletteBytes, kPaletteBytes}};
             const VkDescriptorImageInfo images[2]{
                 {VK_NULL_HANDLE, in.frameImages->view(d.image), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-                {in.frameImages->sampler(), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}};
+                {(in.sampler ? in.sampler : in.frameImages->sampler()), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}};
             const uint32_t slots[4]{0, 1, 16, 48};
             std::array<VkWriteDescriptorSet, 4> writes{};
             for (uint32_t s = 0; s < 4; ++s)

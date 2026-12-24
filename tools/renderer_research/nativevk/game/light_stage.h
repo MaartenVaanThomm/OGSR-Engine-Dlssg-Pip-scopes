@@ -13,6 +13,8 @@
 #include "local_shadows.h"
 #include "sun_shadow.h"
 
+#include <functional>
+
 namespace gamevk
 {
 class LightStage
@@ -27,8 +29,12 @@ public:
     // filled here from casters. The returned RGBA16F image holds the
     // accumulated light in TRANSFER_SRC_OPTIMAL. The same command buffer
     // lifetime rules as the three passes. Throws on failure.
+    // With emissive, the sun is accumulated first, then emissive draws over
+    // it (no blend), then the local lights are added: R4's order
+    // (accum_direct_blend r4_R_render.cpp:716, emissive :736, lights :786).
+    // emissive gets accum in COLOR_ATTACHMENT_OPTIMAL and must leave it so.
     VkImage record(VkCommandBuffer command, const CasterInputs& casters, LocalLightInputs accumulation,
-        VkExtent2D extent);
+        VkExtent2D extent, const std::function<void(VkCommandBuffer, const Target&)>& emissive = {});
 
 private:
     VkPhysicalDevice physical_;
@@ -36,6 +42,7 @@ private:
     SunShadowPass sun_;
     LocalShadowPass local_;
     LocalLightPass lights_;
+    std::unique_ptr<LocalLightPass> added_; // local lights over the emissive draws
     std::unique_ptr<LocalShadowArray> array_;
     std::unique_ptr<Target> accum_;
 };

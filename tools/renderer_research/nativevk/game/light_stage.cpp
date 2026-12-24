@@ -13,7 +13,7 @@ LightStage::LightStage(VkPhysicalDevice physical, VkDevice device)
 LightStage::~LightStage() = default;
 
 VkImage LightStage::record(VkCommandBuffer command, const CasterInputs& casters, LocalLightInputs accumulation,
-    VkExtent2D extent)
+    VkExtent2D extent, const std::function<void(VkCommandBuffer, const Target&)>& emissive)
 {
     if (!accum_ || accum_->extent().width != extent.width || accum_->extent().height != extent.height)
     {
@@ -38,7 +38,24 @@ VkImage LightStage::record(VkCommandBuffer command, const CasterInputs& casters,
         local_.record(command, *local, casters, *array_);
         accumulation.shadows = array_->arrayView();
     }
-    lights_.record(command, accumulation, *accum_);
+    if (emissive)
+    {
+        // Two draws of the one shader: it sums the sun and the lights.
+        LocalLightInputs sunOnly = accumulation;
+        sunOnly.lightCount = 0;
+        sunOnly.local = nullptr;
+        lights_.record(command, sunOnly, *accum_);
+        accum_->transition(command, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        emissive(command, *accum_);
+        if (!added_)
+            added_ = std::make_unique<LocalLightPass>(physical_, device_, true);
+        LocalLightInputs localOnly = accumulation;
+        localOnly.sunActive = 0;
+        localOnly.sun = nullptr;
+        added_->record(command, localOnly, *accum_);
+    }
+    else
+        lights_.record(command, accumulation, *accum_);
     accum_->transition(command, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     return accum_->image();
 }

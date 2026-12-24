@@ -27,6 +27,7 @@ struct EmissiveInputs
     const vk_frame::Mesh* meshes = nullptr; // Frame::meshes
     uint32_t meshCount = 0;
     const Textures* frameImages = nullptr; // by Frame::images index; its sampler is s0
+    VkSampler sampler = VK_NULL_HANDLE;    // s0 instead of frameImages->sampler()
     // Test only: the planted fault is NONE.
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
 };

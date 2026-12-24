@@ -65,10 +65,10 @@ TEST(VkSubmit, NamesWhatIsNotDrawn)
     scene::Frame frame(level, scene::Options{});
     uint32_t view = 0, section = 0;
     CHECK(gamevk::submit::undrawn(frame.frame, view, section) == nullptr);
-    frame.view.sections = vk_frame::Section::emissive | vk_frame::Section::blended;
+    frame.view.sections = vk_frame::Section::forward | vk_frame::Section::blended;
     CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)),
-        std::string("section_emissive_not_drawn"));
-    CHECK_EQ(section, vk_frame::Section::emissive);
+        std::string("section_forward_not_drawn"));
+    CHECK_EQ(section, vk_frame::Section::forward);
     frame.view.sections = 0;
     frame.view.kind = static_cast<uint32_t>(vk_frame::ViewKind::Pip);
     CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("pip_view_not_drawn"));

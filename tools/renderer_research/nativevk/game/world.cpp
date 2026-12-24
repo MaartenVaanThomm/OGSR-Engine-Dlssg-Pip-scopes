@@ -2615,7 +2615,8 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         lit.sunActive = 0;
     VkImage accumulation = VK_NULL_HANDLE;
     const bool local = sections && sections->local && sections->local->count;
-    if (sections && (sections->sun || local))
+    const bool emissive = sections && sections->emissive && sections->emissive->count;
+    if (sections && (sections->sun || local || emissive))
     {
         check(s.levelGpu != nullptr, "light sections without uploaded level");
         if (sections->sun)
@@ -2642,7 +2643,33 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         light.objectId = slot.targets[0].view;
         light.albedoGloss = targets.view(LightTargets::Plane::Albedo);
         light.position = targets.view(LightTargets::Plane::Position);
-        accumulation = stage->record(cmd, casters, light, frame.extent);
+        std::function<void(VkCommandBuffer, const gamevk::Target&)> glow;
+        if (emissive)
+            glow = [&](VkCommandBuffer command, const gamevk::Target& accum) {
+                // The sun's receiver left the depth sampled; emissive tests it.
+                const auto depthLayout = [&](VkImageLayout from, VkImageLayout to) {
+                    VkImageMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+                    barrier.srcStageMask = barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+                    barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+                    barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+                    barrier.oldLayout = from;
+                    barrier.newLayout = to;
+                    barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    barrier.image = slot.targets[2].image;
+                    barrier.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+                    VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                    dependency.imageMemoryBarrierCount = 1;
+                    dependency.pImageMemoryBarriers = &barrier;
+                    vkCmdPipelineBarrier2(command, &dependency);
+                };
+                const VkImageLayout kept = slot.targets[2].layout;
+                if (kept != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+                    depthLayout(kept, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+                sectionPasses().emissive(command, *sections, scene.vp, *s.textures, accum, slot.targets[2].view);
+                if (kept != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+                    depthLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, kept);
+            };
+        accumulation = stage->record(cmd, casters, light, frame.extent, glow);
     }
     const auto environment = s.deferredWeather->record(frame, targets, lit);
     s.deferredLighting->record(frame, targets, lit, *scene.atmosphere,

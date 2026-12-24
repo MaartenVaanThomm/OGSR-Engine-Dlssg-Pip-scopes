@@ -1,6 +1,7 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "section_passes.h"
 
+#include "emissive.h"
 #include "equipment.h"
 #include "grass.h"
 #include "textures.h"
@@ -66,5 +67,20 @@ void SectionPasses::wallmarks(VkCommandBuffer command, const FrameSections& sect
     in.levelTextures = &levelTextures;
     in.objectId = views.id;
     wallmarks_->record(command, in, albedo, depth);
+}
+
+void SectionPasses::emissive(VkCommandBuffer command, const FrameSections& sections, const float* viewProjection,
+    const Textures& levelTextures, const Target& accum, VkImageView depth)
+{
+    if (!emissive_)
+        emissive_ = std::make_unique<EmissivePass>(physical_, device_);
+    EmissiveInputs in;
+    in.emissive = sections.emissive;
+    in.viewProjection = viewProjection;
+    in.meshes = sections.meshes;
+    in.meshCount = sections.meshCount;
+    in.frameImages = sections.frameImages;
+    in.sampler = levelTextures.sampler();
+    emissive_->record(command, in, accum, depth);
 }
 }
