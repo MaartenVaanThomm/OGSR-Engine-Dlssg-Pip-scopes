@@ -379,6 +379,13 @@ public:
         if (captured)
         {
             const bool written = vk_collect::writeSunCapture(pending.frame, pending.view.directory);
+            // The camera the module rasterizes with; the V3 scorer compares it with R4's.
+            FILE* matrix = nullptr;
+            if (!_wfopen_s(&matrix, (pending.view.directory + L"\\main.vp").c_str(), L"wb") && matrix)
+            {
+                std::fwrite(pending.view.viewProjection, sizeof(float), 16, matrix);
+                std::fclose(matrix);
+            }
             Msg("R5VK collect capture play=%u sun=%u written=%u dropped_sections=0x%x", pending.view.play,
                 pending.packed.sun ? 1u : 0u, written ? 1u : 0u, dropped);
         }
