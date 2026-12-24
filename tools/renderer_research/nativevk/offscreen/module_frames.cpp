@@ -114,6 +114,43 @@ uint32_t idAt(const fs::path& dir, uint32_t x, uint32_t y)
     return id;
 }
 
+// Static draws 1 and 2 (the cutout and parallax quads), left of the tree.
+constexpr uint32_t draw1X = 230, draw2X = 374;
+
+float halfFloat(uint16_t h)
+{
+    const int exponent = (h >> 10) & 31, mantissa = h & 1023;
+    const float value = exponent ? std::ldexp(float(mantissa + 1024), exponent - 25)
+                                 : std::ldexp(float(mantissa), -24);
+    return (h & 0x8000) ? -value : value;
+}
+
+// Stored depth and view normal z of one pixel of main.position.raw (oct xy,
+// view depth z); depth -1 without a capture.
+struct Position { float depth = -1.f, nz = 0.f; };
+Position positionAt(const fs::path& dir, uint32_t x, uint32_t y)
+{
+    const auto bytes = read(dir / "main.position.raw");
+    Position out;
+    if (bytes.size() != size_t(scene::width) * scene::height * 8)
+        return out;
+    uint16_t texel[4];
+    std::memcpy(texel, &bytes[(size_t(y) * scene::width + x) * 8], 8);
+    const float fx = halfFloat(texel[0]) * 2.f - 1.f, fy = halfFloat(texel[1]) * 2.f - 1.f;
+    const float az = 1.f - std::fabs(fx) - std::fabs(fy), t = std::fmin(std::fmax(-az, 0.f), 1.f);
+    const float nx = fx + (fx >= 0.f ? -t : t), ny = fy + (fy >= 0.f ? -t : t);
+    out.nz = az / std::sqrt(nx * nx + ny * ny + az * az);
+    out.depth = halfFloat(texel[2]);
+    return out;
+}
+
+// R4's stored depth on a camera-facing quad at view depth 10: z + Ne.z * k.
+// The half-float step there is 1/128.
+bool storedDepth(const Position& p, float k)
+{
+    return std::fabs(p.depth - (scene::quadDepth + p.nz * k)) <= 1.f / 128.f;
+}
+
 struct Module
 {
     const vk_game::Api* api = nullptr;
@@ -386,9 +423,78 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         submit(api, frame.frame, vk_frame::Status::Submitted, "", std::string("submitFrame ") + cases[i].name);
     }
     for (size_t i = 0; i < std::size(cases); ++i)
-        compare(std::string("old = new ") + cases[i].name, old / "world" / ("f" + std::to_string(i)),
-            out / "world" / ("f" + std::to_string(i)));
+    {
+        // The submit route stores R4's offset depth: lighting planes differ
+        // from the old route, the geometry planes do not.
+        const fs::path before = old / "world" / ("f" + std::to_string(i));
+        const fs::path after = out / "world" / ("f" + std::to_string(i));
+        for (const char* name : {"main.id.raw", "main.depth.raw", "main.issued", "main.albedo.raw",
+                 "main.sky.raw", "main.weather.raw"})
+        {
+            const auto left = read(before / name);
+            check(std::string("old = new ") + cases[i].name + ": " + name,
+                !left.empty() && left == read(after / name));
+        }
+    }
     const fs::path baseline = out / "world" / "f0";
+
+    // R4's stored depth per static mode; the old route is the zero offset.
+    {
+        const fs::path before = old / "world" / "f0";
+        const struct { const char* name; uint32_t x; float k; } flat[] = {
+            {"static Flat", spots[0].x, 0.025f}, {"static Flat cutout quad", draw1X, 0.025f},
+            {"tree Flat", spots[1].x, 0.025f}, {"static parallax Bump height 1", draw2X, 0.05f}};
+        for (const auto& c : flat)
+        {
+            const Position now = positionAt(baseline, c.x, spots[0].y);
+            std::printf("  %s nz=%.4f depth=%.4f expected=%.4f\n", c.name, now.nz, now.depth,
+                scene::quadDepth + now.nz * c.k);
+            check(std::string("stored depth ") + c.name, now.nz < -0.5f && storedDepth(now, c.k));
+        }
+        // The old route offsets parallax only.
+        for (uint32_t i = 0; i < 3; ++i)
+            check(std::string("planted zero offset detected: ") + flat[i].name,
+                !storedDepth(positionAt(before, flat[i].x, spots[0].y), flat[i].k));
+        for (const uint32_t i : {2u, 3u})
+            check(std::string("stored depth Bump without parallax: ") + spots[i].name,
+                storedDepth(positionAt(baseline, spots[i].x, spots[i].y), 0.f));
+
+        const auto draw = [&](int32_t play, uint32_t glossMode, uint32_t modelMode) {
+            scene::Options o = options(play);
+            o.glossMode = glossMode;
+            o.modelMode = modelMode;
+            o.generation = 200u + static_cast<uint32_t>(play);
+            const scene::Frame frame(level, o);
+            check("packet depth mode " + frame.error, frame.packet != nullptr);
+            if (frame.packet)
+                submit(api, frame.frame, vk_frame::Status::Submitted, "", "depth mode frame");
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const struct { int32_t play; level_gloss::Mode mode; float k; const char* name; } statics[] = {
+            {30, level_gloss::Mode::Foliage, 0.f, "static Foliage"},
+            {31, level_gloss::Mode::Terrain, 0.025f, "static Terrain"},
+            {32, level_gloss::Mode::TerrainFlat, 0.025f, "static TerrainFlat"}};
+        for (const auto& c : statics)
+        {
+            const Position now = positionAt(draw(c.play, static_cast<uint32_t>(c.mode), 0), draw1X, spots[0].y);
+            std::printf("  %s nz=%.4f depth=%.4f expected=%.4f\n", c.name, now.nz, now.depth,
+                scene::quadDepth + now.nz * c.k);
+            check(std::string("stored depth ") + c.name, storedDepth(now, c.k));
+        }
+        const struct { int32_t play; uint32_t mode; float k; const char* name; } modes[] = {
+            {33, 1, 0.025f, "Flat"}, {34, 10, 0.025f, "FlatDetail"}, {35, 11, 0.f, "ArefFoliage"}};
+        for (const auto& c : modes)
+        {
+            const fs::path dir = draw(c.play, 0, c.mode);
+            for (const uint32_t i : {2u, 3u})
+            {
+                const Position now = positionAt(dir, spots[i].x, spots[i].y);
+                std::printf("  model %s %s nz=%.4f depth=%.4f expected=%.4f\n", c.name, spots[i].name, now.nz,
+                    now.depth, scene::quadDepth + now.nz * c.k);
+                check(std::string("stored depth model ") + c.name + " " + spots[i].name, storedDepth(now, c.k));
+            }
+        }
+    }
 
     // A new scene generation on the same level, with rigid, skinned and hands draws.
     {

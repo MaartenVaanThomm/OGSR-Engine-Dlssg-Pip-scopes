@@ -331,6 +331,7 @@ struct DeferredSurface::State
     struct DrawMeta
     {
         VkPipeline pipeline = VK_NULL_HANDLE;
+        VkPipeline r4Pipeline = VK_NULL_HANDLE; // R4 stored-depth variant
         VkDescriptorSet set = VK_NULL_HANDLE;
         VkDeviceSize dynamicOffset = 0;
         uint32_t indexCount = 0;
@@ -394,6 +395,10 @@ struct DeferredSurface::State
     VkPipeline pipelineUv24 = VK_NULL_HANDLE;
     VkPipeline pipelineUv28 = VK_NULL_HANDLE;
     VkPipeline pipelineTree = VK_NULL_HANDLE;
+    // Submit-route variants: uv24, uv28, tree, uv24 aref, uv28 aref.
+    VkShaderModule psR4Module = VK_NULL_HANDLE;
+    VkShaderModule psArefR4Module = VK_NULL_HANDLE;
+    std::array<VkPipeline, 5> r4Pipelines{};
 
     State(VkPhysicalDevice phys, VkDevice dev, vk_game::Log callback, const Textures& tex,
         uint32_t texCount, const std::vector<level_surface::Binding>& bindingList,
@@ -461,6 +466,18 @@ struct DeferredSurface::State
         if (pipelineUv24Aref)
             vkDestroyPipeline(device, pipelineUv24Aref, nullptr);
         pipelineUv28Aref = pipelineUv24Aref = VK_NULL_HANDLE;
+        for (VkPipeline& pipeline : r4Pipelines)
+        {
+            if (pipeline)
+                vkDestroyPipeline(device, pipeline, nullptr);
+            pipeline = VK_NULL_HANDLE;
+        }
+        for (VkShaderModule* shader : {&psR4Module, &psArefR4Module})
+        {
+            if (*shader)
+                vkDestroyShaderModule(device, *shader, nullptr);
+            *shader = VK_NULL_HANDLE;
+        }
         if (pipelineTree)
             vkDestroyPipeline(device, pipelineTree, nullptr);
         if (pipelineUv28)
@@ -591,6 +608,21 @@ struct DeferredSurface::State
         pipelineUv24Aref = makeSurfacePipeline(device, uv24ArefStages, pipelineLayout, kUv24Input);
         VkPipelineShaderStageCreateInfo uv28ArefStages[]{vsUv28Stage, psArefStage};
         pipelineUv28Aref = makeSurfacePipeline(device, uv28ArefStages, pipelineLayout, kUv28Input);
+
+        const VkPipelineShaderStageCreateInfo psR4Stage = shaderStage(device, psR4Module,
+            VK_SHADER_STAGE_FRAGMENT_BIT, deferred_spv::surfaceR4PSMain, "PSMain");
+        const VkPipelineShaderStageCreateInfo psArefR4Stage = shaderStage(device, psArefR4Module,
+            VK_SHADER_STAGE_FRAGMENT_BIT, deferred_spv::surfaceArefR4PSMain, "PSMain");
+        VkPipelineShaderStageCreateInfo uv24R4[]{vsMainStage, psR4Stage};
+        r4Pipelines[0] = makeSurfacePipeline(device, uv24R4, pipelineLayout, kUv24Input);
+        VkPipelineShaderStageCreateInfo uv28R4[]{vsUv28Stage, psR4Stage};
+        r4Pipelines[1] = makeSurfacePipeline(device, uv28R4, pipelineLayout, kUv28Input);
+        VkPipelineShaderStageCreateInfo treeR4[]{vsTreeStage, psR4Stage};
+        r4Pipelines[2] = makeSurfacePipeline(device, treeR4, pipelineLayout, kTreeInput);
+        VkPipelineShaderStageCreateInfo uv24ArefR4[]{vsMainStage, psArefR4Stage};
+        r4Pipelines[3] = makeSurfacePipeline(device, uv24ArefR4, pipelineLayout, kUv24Input);
+        VkPipelineShaderStageCreateInfo uv28ArefR4[]{vsUv28Stage, psArefR4Stage};
+        r4Pipelines[4] = makeSurfacePipeline(device, uv28ArefR4, pipelineLayout, kUv28Input);
     }
 
     // Full fail-closed consistency proof; const and slot-free so it is also
@@ -964,6 +996,8 @@ struct DeferredSurface::State
             meta.pipeline = tree ? pipelineTree
                 : uvOffsets[draw.vb] == kUv28 ? (shifted ? pipelineUv28Aref : pipelineUv28)
                                               : (shifted ? pipelineUv24Aref : pipelineUv24);
+            meta.r4Pipeline = r4Pipelines[tree ? 2u
+                : (uvOffsets[draw.vb] == kUv28 ? 1u : 0u) + (shifted ? 3u : 0u)];
             meta.set = scene.count > 0 ? slot.sets[ordinal] : VK_NULL_HANDLE;
             meta.dynamicOffset = offset;
             meta.indexCount = draw.indexCount;
@@ -988,7 +1022,7 @@ struct DeferredSurface::State
     }
 
     void record(const vkwsi::Frame& frame, VkBuffer geometry, VkBuffer treeInstances,
-        const DeferredSurface::DrawBuffers* rows, uint32_t count)
+        const DeferredSurface::DrawBuffers* rows, uint32_t count, bool r4State)
     {
         // ---- Validation: nothing records before every guard passes. ----
         check(frame.cmd != VK_NULL_HANDLE,
@@ -1039,10 +1073,11 @@ struct DeferredSurface::State
         {
             const DrawMeta& meta = slot.draws[ordinal];
             const DeferredSurface::DrawBuffers& row = rows[ordinal];
-            if (meta.pipeline != current)
+            const VkPipeline pipeline = r4State ? meta.r4Pipeline : meta.pipeline;
+            if (pipeline != current)
             {
-                vkCmdBindPipeline(frame.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, meta.pipeline);
-                current = meta.pipeline;
+                vkCmdBindPipeline(frame.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+                current = pipeline;
             }
             if (meta.tree)
             {
@@ -1107,7 +1142,7 @@ void DeferredSurface::record(const vkwsi::Frame& frame, VkBuffer geometry,
         vkCmdSetFrontFace(frame.cmd, VK_FRONT_FACE_CLOCKWISE);
         vkCmdSetDepthCompareOp(frame.cmd, r4State ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_LESS);
     }
-    state_->record(frame, geometry, treeInstances, rows, count);
+    state_->record(frame, geometry, treeInstances, rows, count, r4State);
 }
 
 } // namespace gamevk

@@ -295,6 +295,8 @@ CONTRACTS = {
 }
 # Same interface and kill count as the M1 module it is derived from.
 CONTRACTS["surfaceArefPSMain"] = CONTRACTS["surfacePSMain"]
+CONTRACTS["surfaceR4PSMain"] = CONTRACTS["surfacePSMain"]
+CONTRACTS["surfaceArefR4PSMain"] = CONTRACTS["surfacePSMain"]
 
 # label, hlsl tag, prefix defines, source parts, entries; the array name of
 # each module is label + entry, in this experiment order.
@@ -308,6 +310,11 @@ FAMILIES = (
     ("surface28", "", "#define LEVEL_SURFACE_UV28 1\n#define LEVEL_SURFACE_DEFERRED 1\n",
      ("gbuffer", "surface"), ("VSMain",)),
     ("surfaceAref", "aref", "#define LEVEL_SURFACE_DEFERRED 1\n",
+     ("gbuffer", "surface"), ("PSMain",)),
+    # Submit-route variants with R4's stored-depth offset (Claude Sonnet 5.6).
+    ("surfaceR4", "", "#define LEVEL_SURFACE_DEFERRED 1\n#define LEVEL_SURFACE_R4_DEPTH 1\n",
+     ("gbuffer", "surface"), ("PSMain",)),
+    ("surfaceArefR4", "aref", "#define LEVEL_SURFACE_DEFERRED 1\n#define LEVEL_SURFACE_R4_DEPTH 1\n",
      ("gbuffer", "surface"), ("PSMain",)),
     ("rigid", "", "", ("gbuffer", "model", "rigid"),
      ("VSDeferred", "PSDeferred")),

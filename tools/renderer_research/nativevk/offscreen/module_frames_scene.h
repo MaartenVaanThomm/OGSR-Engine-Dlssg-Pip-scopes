@@ -252,6 +252,7 @@ struct Options
     bool coincident = false; // draw 4 repeats static draw 0 with material 2
     // 6 (tessellated BumpPN) or 10-12 on the rigid and skinned quads; 0 keeps Bump.
     uint32_t modelMode = 0;
+    uint32_t glossMode = 0; // level_gloss::Mode of static draw 1; 0 keeps Flat
     float detailScale = 4.f, foliageGloss = 0.6f, wetness = 0.3f;
 };
 
@@ -339,6 +340,15 @@ struct Frame
         gloss[2].parallax = level_gloss::Parallax::Classic;
         gloss[2].heightImage = 3;
         gloss[2].parallaxHeight = parallaxHeight;
+        if (options.glossMode)
+        {
+            auto& g = gloss[1];
+            g.mode = static_cast<level_gloss::Mode>(options.glossMode);
+            if (g.mode == level_gloss::Mode::Foliage)
+                g.foliageNormal = 2, g.dry = g.wet = 0.5f;
+            if (g.mode == level_gloss::Mode::Terrain)
+                g.images[0] = g.images[1] = g.images[2] = g.images[3] = 2;
+        }
         hemi.resize(draws.size());
         for (size_t i = 0; i < draws.size(); ++i)
             hemi[i] = {i == 3 ? level_hemi::Source::Tree : level_hemi::Source::Vertex,
