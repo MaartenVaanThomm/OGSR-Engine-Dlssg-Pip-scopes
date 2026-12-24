@@ -6,7 +6,8 @@
 // 0,1,2 3,2,1), trilinear mip selection with a -0.5 bias (smp_base, smp_linear),
 // lod before detail objects (r4_R_render.cpp), deffer_grass for the grass.
 // Every quad faces the camera at one depth, so the mip level is exact on the
-// CPU. Anisotropic filtering is not covered: it is implementation defined.
+// CPU. Anisotropic filtering has no expectation (implementation defined): the
+// device pass only requires 1x and 16x to differ on an oblique surface.
 // Standard library and vk_frame.h only.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
@@ -28,6 +29,8 @@ constexpr uint32_t kBelowId = 0x00000123u; // the earlier geometry's object ID
 constexpr uint8_t kBelowAlbedo[4]{10, 200, 90, 33};
 constexpr float kBelowPosition[4]{0.25f, 0.75f, 12.f, 0.5f};
 constexpr Rect kNear{40, 60, 30, 70}; // earlier geometry in front of everything
+
+constexpr uint32_t kGrassFloorId = 0x40000000u; // grass batch 0
 
 enum class Control : uint32_t
 {
@@ -317,6 +320,33 @@ inline Image expected(const Tolerance& tolerance)
         g.unscored += !g.scored[at];
     }
     return out;
+}
+
+// Scored LOD pixels the deferred resolve would skip: it lights object ID != 0
+// with depth > 0.
+inline uint32_t unresolvedLod(const grass_fixture::Image& want, const Planes& got)
+{
+    uint32_t count = 0;
+    for (size_t at = 0; at < kPixels; ++at)
+        if (want.scored[at] && (want.id[at] & 0xf0000000u) == 0x50000000u)
+            count += !got.id[at] || !(got.depth[at] > 0.f) ||
+                !(grass_fixture::halfToFloat(got.position[at * 4 + 2]) > 0.f);
+    return count;
+}
+
+// Grass batch 0 alone, laid flat below the eye so its footprint is anisotropic.
+inline void floorScene(Scene& s)
+{
+    const auto vertex = [](float x, float z, float u, float v) {
+        return grass_fixture::Vertex{{x, 0.f, z}, {u, v, 0.f}};
+    };
+    s.quads[0] = {vertex(0, 2, 0, 10), vertex(0, 10, 0, 0), vertex(6, 10, 6, 0), vertex(6, 2, 6, 10)};
+    s.instances[0].clear();
+    grass_fixture::addInstance(s.instances[0], 1.f, -3.f, -1.f, 0.f, 0.5f, 1.f, 1.f, 0, 1, 0);
+    s.meshes[0].vertices = s.quads[0].data();
+    s.batches[0].instances = s.instances[0].data();
+    s.meadow.grassCount = 1;
+    s.meadow.lodCount = 0;
 }
 
 // Pixels, among those the reference scores, where any plane is out of tolerance.

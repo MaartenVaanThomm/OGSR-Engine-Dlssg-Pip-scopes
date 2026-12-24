@@ -30,4 +30,8 @@ TEST(VkGrassDistant, ExpectationCoversLodGrassAndEarlierGeometry)
     CHECK(want.below > 10000);
     CHECK(want.g.unscored <= want.g.covered * t.maxUnscored);
     CHECK(differing(want.g, grass_fixture::planesOf(want.g), t) == 0);
+    CHECK(unresolvedLod(want.g, grass_fixture::planesOf(want.g)) == 0);
+    Planes empty = grass_fixture::planesOf(want.g);
+    empty.id.assign(empty.id.size(), 0);
+    CHECK(unresolvedLod(want.g, empty) > 4000);
 }

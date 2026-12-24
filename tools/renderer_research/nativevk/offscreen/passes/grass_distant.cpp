@@ -54,16 +54,18 @@ offscreen::Outcome run(const offscreen::Device& device)
     const gamevk::Target position(device.physical, device.device, VK_FORMAT_R16G16B16A16_SFLOAT, kWidth, kHeight);
     const gamevk::Target depth(device.physical, device.device, VK_FORMAT_D32_SFLOAT, kWidth, kHeight);
 
-    const auto draw = [&](Control control) {
+    const auto draw = [&](Control control, uint32_t anisotropy = 1, bool floor = false) {
         fx::Scene scene;
         fx::build(scene, control);
+        if (floor)
+            fx::floorScene(scene);
         const float bias = control == Control::NoBias ? 0.f : fx::kBias;
         // The level set holds the grass flow map; no batch waves, so any image does.
         gamevk::Textures level(device.physical, device.device, device.queue, device.family, 1, {});
         upload(level, 0, 0, false);
         level.seal();
         gamevk::Textures images(
-            device.physical, device.device, device.queue, device.family, fx::kImages, {1, bias});
+            device.physical, device.device, device.queue, device.family, fx::kImages, {anisotropy, bias});
         for (uint32_t i = 0; i < fx::kImages; ++i)
             upload(images, i, i, control != Control::NoMips);
         images.seal();
@@ -136,6 +138,26 @@ offscreen::Outcome run(const offscreen::Device& device)
             detected ? "detected" : "MISSED");
         passed &= detected;
     }
+    const uint32_t unresolved = fx::unresolvedLod(want.g, first);
+    std::printf("grass_distant: unresolved lod pixels=%u\n", unresolved);
+    passed &= !unresolved;
+    // The same oblique surface at anisotropy 1 and 16 must differ.
+    const grass_fixture::Planes flat = draw(Control::None, 1, true);
+    const grass_fixture::Planes sharp = draw(Control::None, 16, true);
+    uint32_t surface = 0, filtered = 0;
+    for (size_t at = 0; at < fx::kPixels; ++at)
+    {
+        if (flat.id[at] != fx::kGrassFloorId)
+            continue;
+        ++surface;
+        bool differs = false;
+        for (int k = 0; k < 4; ++k)
+            differs |= std::abs(int{flat.albedo[at * 4 + k]} - int{sharp.albedo[at * 4 + k]}) >
+                tolerance.albedoCodes;
+        filtered += differs;
+    }
+    std::printf("grass_distant: aniso 1 vs 16 surface=%u differ=%u\n", surface, filtered);
+    passed &= filtered >= tolerance.minControlPixels;
     // The first frame again: the controls must not leave state behind.
     passed &= digest(draw(Control::None)) == digest(first);
 
