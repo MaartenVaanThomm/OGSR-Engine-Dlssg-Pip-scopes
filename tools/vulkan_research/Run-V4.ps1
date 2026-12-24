@@ -1,7 +1,8 @@
 #Requires -Version 7.0
 <#
 V4 captures for one viewpoint: R4 references and the Vulkan runs with the same install, exe, save,
-replay, frames and resolution, no temporal AA, live wind on both sides. The lead launches; every
+replay, frames and resolution, no temporal AA, live wind on both sides. R4 runs have grass off
+(-r4_no_grass; rs_detail is a Debug-only command). The lead launches; every
 launch takes the shared test lock. Run r4-a,r4-b first (the default) and score that repeat before
 any Vulkan run. Every run's wind values are checked against r4-a's.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
@@ -24,8 +25,9 @@ $ErrorActionPreference = 'Stop'
 $archive = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223'
 if (($Only -like 'vk*') -and -not $Module) { throw '-Module is needed for the Vulkan runs' }
 
-$set = 'r_aa_mode st_opt_off', 'rs_detail off'
-$keys = $set | ForEach-Object { ($_ -split ' ')[0] }
+$set = @('r_aa_mode st_opt_off')
+$added = $set | ForEach-Object { ($_ -split ' ')[0] }
+$keys = @($added) + 'rs_detail' # unknown to Release builds
 $ltx = @(Get-Content -LiteralPath "$archive\frozen\p.ltx" | Where-Object { ($_ -split ' ')[0] -notin $keys }) + $set
 # Neither side draws these two passes, so R4 must not either. A missing key means the engine default: refuse.
 foreach ($key in 'ssfx_shadows_enable', 'ssfx_sss_enable') {
@@ -33,6 +35,17 @@ foreach ($key in 'ssfx_shadows_enable', 'ssfx_sss_enable') {
     if (-not $values -or ($values | Where-Object { $_ -ne 'off' })) { throw "$key must be off in the run ltx" }
 }
 $ltxFile = "$OutRoot\$Prefix.ltx"
+
+# A setting the engine did not take makes the run worthless.
+function Assert-Log($log, $name, [string]$required) {
+    if (-not (Test-Path -LiteralPath $log)) { throw "$name has no game.log" }
+    foreach ($key in $added) {
+        if (Select-String -LiteralPath $log -SimpleMatch "Unknown command: $key" -Quiet) { throw "$name did not accept $key" }
+    }
+    if ($required -and -not (Select-String -LiteralPath $log -SimpleMatch $required -Quiet)) {
+        throw "$name log lacks '$required'"
+    }
+}
 
 # Wind of each captured play frame, as logged by the engine.
 function Get-Wind($log) {
@@ -65,7 +78,7 @@ foreach ($name in $Only) {
     else {
         $game = "$Play\bin_x64\xrEngine.exe"
         $argLine = "-ltx v4.ltx -bg_window -nodlssg -immersion_sim -immersion_reference -immersion_replay $Replay " +
-            "-r4_reference_pose -r4_attach_dump_frames $Frames -r4_attach_dump_dir $outDir\dump -start $Start"
+            "-r4_reference_pose -r4_no_grass -r4_attach_dump_frames $Frames -r4_attach_dump_dir $outDir\dump -start $Start"
         if ($argLine.Length + $game.Length + 3 -ge 511) { throw 'argument line too long' }
         if ($DryRun) { "${name}: $argLine"; continue }
         . "$archive\movewin.ps1"
@@ -93,6 +106,11 @@ foreach ($name in $Only) {
             if ($timedOut -or $p.ExitCode -or -not (Test-Path "$outDir\dump\manifest.jsonl")) { throw "$name failed; see $outDir" }
         }
     }
+    Assert-Log "$outDir\game.log" $name $(if ($name -like 'r4-*') { 'R4 no_grass on: rsDetails cleared' })
+    # The values the run had, from the ltx the engine rewrote on exit.
+    $recorded = 'r2_light_details', 'r2_sun_details', 'r__tf_aniso_smap', 'r__tf_mipbias_smap'
+    Get-Content -LiteralPath "$Play\_appdata_\v4.ltx" | Where-Object { ($_ -split ' ')[0] -in $recorded } |
+        Set-Content "$outDir\settings.txt"
     $reference = "$OutRoot\$Prefix-r4-a\game.log"
     if (-not (Test-Path -LiteralPath $reference)) { throw "no r4-a run to check the wind against" }
     $want = Get-Wind $reference
