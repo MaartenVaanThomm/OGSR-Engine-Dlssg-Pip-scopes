@@ -82,7 +82,8 @@ def within(ref, other, rule):
 
 
 def tonemap_gate(run, frame, post):
-    """R4 alone: our tone map of its pre-tonemap plane against its own result, and two planted faults."""
+    """R4 alone: our tone map of its pre-tonemap plane against its own result, and two planted faults.
+    Returns the pre-tonemap plane too: the classes are defined on it."""
     pre, scale = tone.inputs(run, frame, post.shape[:2])
     grade = {"scale": scale, **tone.settings(run, frame)}
     rule = TONEMAP
@@ -90,7 +91,7 @@ def tonemap_gate(run, frame, post):
            "match": within(post, tone.tonemap(pre, **grade), rule),
            "planted_exposure": within(post, tone.tonemap(pre, **{**grade, "scale": scale * rule["plant_scale"]}), rule),
            "planted_skipped": within(post, pre, rule)}
-    return grade, got
+    return grade, pre, got
 
 
 def compare(ref, ref_geometry, other, other_geometry, limits):
@@ -176,18 +177,30 @@ def prepare(args, limits, frame):
     v3.check_matrix(still["matrix"], v3.read(args.vk / "l" / f"f{frame}" / "main.vp", "<f4", (16,)),
                     f"Vulkan frame {frame}")
     vk = v3.vk_frame(args.vk, frame, still)
+    # Classes and G-buffer classes come from the planes before the tone map; "rgb", the compared colour, stays
+    # the post-tonemap plane. Sunless runs have their own exposure, which must not move pixels between classes.
+    grade, pre, check = tonemap_gate(args.r4_a, frame, still["rgb"])
+    post_classes = v3.classify(still, still, vk, vk["trees"], sunless)
+    post = still["scene_color"]
+    still = {**still, "scene_color": pre}
+    sunless = {**sunless, "scene_color": tone.inputs(args.sunless, frame, shape)[0]}
     classes = v3.classify(still, still, vk, vk["trees"], sunless)
     geometry = still["position"][..., 2] != 0
     lights = lit.read_lights(args.vk / "l" / f"f{frame}" / "main.lights")
     entry = {"lights": light_kinds(lights["rows"])}
-    grade, entry["tonemap"] = tonemap_gate(args.r4_a, frame, still["rgb"])
+    entry["tonemap"] = check
+    entry["class_pixels"] = {"post_tonemap": {n: int(m.sum()) for n, m in post_classes.items()}}
     if args.local_lit:
         got = lit.local_lit(still["position"], still["color"], still["scene_color"], lights)
         classes["local_lit"] = got["mask"]
         classes["local_lit_shadowed"] = got["shadowed"] & got["mask"]
         pixels = int(got["mask"].sum())
+        entry["class_pixels"]["post_tonemap"]["local_lit"] = int(lit.local_lit(
+            still["position"], still["color"], post, lights)["mask"].sum())
         entry["local_lit_check"] = {"pixels": pixels, "planted_pixels": got["planted_pixels"],
                                     "lights": int(len(lights["rows"]))}
+    entry["class_pixels"]["pre_tonemap"] = {
+        n: int(m.sum()) for n, m in classes.items() if n != "local_lit_shadowed"}
     repeat_geometry = repeat["position"][..., 2] != 0
     diff = compare(still["rgb"], geometry, repeat["rgb"], repeat_geometry, limits)
     entry["r4_repeat"] = {name: stats(diff, mask) for name, mask in classes.items()}

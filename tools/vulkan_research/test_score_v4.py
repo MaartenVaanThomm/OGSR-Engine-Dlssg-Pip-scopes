@@ -250,5 +250,28 @@ class Score(unittest.TestCase):
 
 
 
+    def post(self, run, plane):
+        (self.root / run / "dump" / "scene_color.raw").write_bytes(np.asarray(plane, "<f2").tobytes())
+
+    def test_a_sunless_run_that_differs_only_in_exposure_leaves_unlit_unchanged(self):
+        # Same light before the tone map on every pixel; the sunless run's exposure brightens its result.
+        self.r4("sunless", encoded(), ltx="S")
+        self.post("sunless", toned(shifted(encoded(), 8 / 255)))
+        _, report, _ = self.run_score("--r4-only")
+        sizes = report["frames"]["250"]["class_pixels"]
+        self.assertEqual((sizes["pre_tonemap"]["unlit"], sizes["pre_tonemap"]["opaque"]), (20, 0))
+        self.assertEqual(sizes["post_tonemap"]["unlit"], 0)
+
+    def test_local_lit_uses_the_plane_before_the_tone_map(self):
+        bright = encoded(4.0)  # decoded as linear light this hides every lamp
+        for run in ("r4-a", "r4-b"):
+            self.post(run, bright)
+        _, report, _ = self.run_score("--local-lit", "--r4-only")
+        sizes = report["frames"]["250"]["class_pixels"]
+        self.assertEqual(sizes["post_tonemap"]["local_lit"], 0)
+        self.assertGreater(sizes["pre_tonemap"]["local_lit"], 0)
+        self.assertEqual(report["frames"]["250"]["local_lit_check"]["pixels"], sizes["pre_tonemap"]["local_lit"])
+
+
 if __name__ == "__main__":
     unittest.main()

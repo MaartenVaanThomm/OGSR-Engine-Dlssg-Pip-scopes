@@ -2,11 +2,11 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 
-**Status: limits and the "local lit" mask fixed by the lead before any Vulkan score; the compared-plane correction below awaits the lead.** Machine-readable copy: `tools/vulkan_research/v4_r4_limits.json`. Nothing is loosened after a Vulkan frame is scored.
+**Status: limits and the "local lit" mask fixed by the lead before any Vulkan score. The compared-plane correction and the tone-map gate were approved by the lead, 24 December, before the second score; the approval holds only if the gate passes 99.9 % on every frame of real R4 data.** Machine-readable copy: `tools/vulkan_research/v4_r4_limits.json`. Nothing is loosened after a Vulkan frame is scored.
 
 ## Compared plane
 
-**Correction (24 December 2026, pending the lead's approval).** The first version of this section said that R4 `pre_aa/scene_color` is "before post-processing". It is not: it is dumped after `combine_tonemap`. The module's scene plane is before the tone map, so the first V4 score compared two different stages. The error is the lead's. No limit or threshold changes.
+**Correction (24 December 2026, approved by the lead).** The first version of this section said that R4 `pre_aa/scene_color` is "before post-processing". It is not: it is dumped after `combine_tonemap`. The module's scene plane is before the tone map, so the first V4 score compared two different stages. The error is the lead's. No limit or threshold changes.
 
 R4 `pre_aa/scene_color` (no temporal AA, **after** the tone map) against the module's `f<play>/main.scene.raw` under `OGSR_VK_WORLD_CAPTURE` (RGBA16F, view size, linear, unclamped, before the tone map and UI). The scorer encodes the module's RGB with `pow(max(x, 0), 1/2.2)` and applies R4's tone map (`v4_tonemap.py`) with the 1x1 exposure value R4 read on that frame (`pre_tonemap/exposure`) and R4's logged `ssfx_exposure`, `ssfx_saturation` and `ssfx_color_grading`. The exposure is never fitted. `ssfx_use_aces` off is refused. Alpha is not compared.
 
@@ -39,11 +39,31 @@ R4 encodes with `pow(x, 1/2.2)` (`srgb.h`, `LinearTosRGB`) and then applies heig
 - Each class reports the p50, p95, p99 and maximum error.
 - A frame is refused when the view-projection matrix or the wind values differ.
 
+## Class definitions use the plane before the tone map
+
+**Changed (24 December 2026, lead's decision).** Two class definitions read R4's post-tonemap plane, the same stage error as above. Both now read `pre_tonemap/scene_color`; their thresholds are unchanged.
+
+| Class | Reason | Unchanged |
+|---|---|---|
+| Unlit against opaque | the `r4-sunless` run has its own exposure, which moved pixels into opaque after the tone map | 1/256 |
+| Local lit | decoding by `pow(x, 2.2)` is only valid before the tone map | 6/255, 20000 pixels |
+
+The G-buffer classes follow the same split. The colour comparison still uses the post-tonemap plane. `score_v3_r4.py` is unchanged.
+
+**V3** split unlit from opaque on the post-tonemap plane. Its provisional result stands (both classes are far below the same 1 % limit); its final re-run should use this definition.
+
+Class sizes, all frames of a viewpoint together, from the scorer's `class_pixels` on the new R4 runs (the minimum sizes must still be met):
+
+| Viewpoint | Class | Post-tonemap (old) | Pre-tonemap (new) |
+|---|---|---|---|
+| Stock | pending | | |
+| Torch | pending | | |
+
 ## "Local lit" mask
 
-Approved by the lead. Code: `tools/vulkan_research/v4_local_lit.py`. Inputs: the R4 G-buffer, R4 `pre_aa/scene_color` and the submitted light rows (`main.lights`: `R5LT`, count, view, projection, 64-byte rows; written by each captured Vulkan frame). No Vulkan colour or depth is used.
+Approved by the lead. Code: `tools/vulkan_research/v4_local_lit.py`. Inputs: the R4 G-buffer, R4 `pre_tonemap/scene_color` and the submitted light rows (`main.lights`: `R5LT`, count, view, projection, 64-byte rows; written by each captured Vulkan frame). No Vulkan colour or depth is used.
 
-A pixel counts when, for at least one light, `enc(c) - enc(max(c - contribution, 0)) >= 6/255` in any channel, with `c` the R4 colour decoded by `pow(x, 2.2)` and `enc(x) = pow(x, 1/2.2)`. `contribution` is the light's unshadowed diffuse term as `PSAccum` computes it, with its range, facing, spot cone and omni face. The spot cookie is not in the rows and is ignored.
+A pixel counts when, for at least one light, `enc(c) - enc(max(c - contribution, 0)) >= 6/255` in any channel, with `c` the R4 pre-tonemap colour decoded by `pow(x, 2.2)` and `enc(x) = pow(x, 1/2.2)`. `contribution` is the light's unshadowed diffuse term as `PSAccum` computes it, with its range, facing, spot cone and omni face. The spot cookie is not in the rows and is ignored.
 
 | Rule | Value |
 |---|---|
@@ -60,7 +80,7 @@ The class overlaps the opaque and unlit classes.
 | Choice | How the scorer does it |
 |---|---|
 | Order | the R4 repeat is gated first; if it fails, or with `--r4-only`, no Vulkan colour is read. The Vulkan run is still needed for tree object IDs and light rows |
-| Unlit class | R4 colour does not change in the `r4-sunless` run. Height fog takes the sun colour, so fogged pixels facing the sun can leave this class for opaque |
+| Unlit class | R4 colour before the tone map does not change in the `r4-sunless` run. Height fog takes the sun colour, so fogged pixels facing the sun can leave this class for opaque |
 | Small classes | the per-frame bad ratio, bias and G-buffer limits are gated only where the class has at least 1000 pixels in that frame (Vulkan score and R4 repeat). Both are always also gated over all the viewpoint's frames together, small frames included |
 | Bias | per class and per channel, over all pixels of the class; 2/255 in the Vulkan score and in the R4 repeat |
 | G-buffer | the V3 limits, per frame where the class has at least 1000 pixels and always over all frames together. `score_v3_r4.py` is unchanged |
