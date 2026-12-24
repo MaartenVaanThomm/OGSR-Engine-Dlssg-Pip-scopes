@@ -7,9 +7,10 @@
 
 namespace gamevk
 {
-PhasePp::PhasePp(VkPhysicalDevice physical, VkDevice device, float mipBias, VkSamplerAddressMode noiseAddress)
+PhasePp::PhasePp(VkPhysicalDevice physical, VkDevice device, float mipBias, VkSamplerAddressMode noiseAddress,
+    VkFormat output, uint32_t sets)
     : device_(device), pass_(physical, device, {n7_spv::post_pp_VSMain, "VSMain"},
-                           {n7_spv::post_pp_PSMain, "PSMain"}, VK_FORMAT_R8G8B8A8_UNORM, 2, 2, 84)
+                           {n7_spv::post_pp_PSMain, "PSMain"}, output, 2, 2, 84, sets)
 {
     scene_ = displaySampler(device, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, mipBias);
     try
@@ -29,14 +30,15 @@ PhasePp::~PhasePp()
     vkDestroySampler(device_, noise_, nullptr);
 }
 
-void PhasePp::prepare(VkImageView scene, VkImageView noise)
+void PhasePp::prepare(VkImageView scene, VkImageView noise, uint32_t set)
 {
     const VkImageView images[]{scene, noise};
     const VkSampler samplers[]{scene_, noise_};
-    pass_.bind(0, images, samplers);
+    pass_.bind(set, images, samplers);
 }
 
-void PhasePp::record(VkCommandBuffer command, const PhasePpInputs& inputs, VkImageView output, VkExtent2D extent) const
+void PhasePp::record(VkCommandBuffer command, const PhasePpInputs& inputs, VkImageView output, VkExtent2D extent,
+    uint32_t set) const
 {
     // PostPpConstants of level_post_pp_shader.h.
     struct
@@ -56,6 +58,6 @@ void PhasePp::record(VkCommandBuffer command, const PhasePpInputs& inputs, VkIma
     c.color = inputs.color;
     c.gray = inputs.gray;
     c.apply = 1;
-    pass_.record(command, 0, output, extent, &c);
+    pass_.record(command, set, output, extent, &c);
 }
 }

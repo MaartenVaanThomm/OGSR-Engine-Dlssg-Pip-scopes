@@ -92,9 +92,16 @@ struct DisplayPasses::State
     VkDevice device;
     VkPhysicalDeviceMemoryProperties memory{};
     VkSampler linearClamp{}, linearWrap{}, pointClamp{};
-    VkDescriptorPool pool{};
-    MappedBuffer constants, indices;
-    uint32_t used = 0;
+    struct Slot
+    {
+        VkDescriptorPool pool{};
+        MappedBuffer constants;
+        uint32_t used = 0;
+        explicit Slot(VkDevice device) : constants(device) {}
+    };
+    std::vector<std::unique_ptr<Slot>> slots;
+    Slot* slot = nullptr;
+    MappedBuffer indices;
     struct Entry
     {
         Program program;
@@ -106,7 +113,7 @@ struct DisplayPasses::State
     std::vector<Entry> entries;
 
     State(VkPhysicalDevice physical, VkDevice device)
-        : physical(physical), device(device), constants(device), indices(device)
+        : physical(physical), device(device), indices(device)
     {
     }
     ~State()
@@ -120,8 +127,9 @@ struct DisplayPasses::State
         for (const VkSampler s : {linearClamp, linearWrap, pointClamp})
             if (s)
                 vkDestroySampler(device, s, nullptr);
-        if (pool)
-            vkDestroyDescriptorPool(device, pool, nullptr);
+        for (const auto& each : slots)
+            if (each->pool)
+                vkDestroyDescriptorPool(device, each->pool, nullptr);
     }
 
     VkSampler sampler(VkFilter filter, VkSamplerAddressMode address) const
@@ -134,7 +142,7 @@ struct DisplayPasses::State
         return out;
     }
 
-    void create()
+    void create(uint32_t count)
     {
         vkGetPhysicalDeviceMemoryProperties(physical, &memory);
         linearClamp = sampler(VK_FILTER_LINEAR, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
@@ -146,8 +154,13 @@ struct DisplayPasses::State
         poolInfo.maxSets = kDraws;
         poolInfo.poolSizeCount = 3;
         poolInfo.pPoolSizes = sizes;
-        require(vkCreateDescriptorPool(device, &poolInfo, nullptr, &pool), "display pool");
-        constants.ensure(memory, size_t{kDraws} * kStride, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            slots.push_back(std::make_unique<Slot>(device));
+            require(vkCreateDescriptorPool(device, &poolInfo, nullptr, &slots.back()->pool), "display pool");
+            slots.back()->constants.ensure(memory, size_t{kDraws} * kStride, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        }
+        slot = slots.at(0).get();
         const uint16_t strip[6]{0, 1, 2, 2, 1, 3};
         indices.ensure(memory, sizeof(strip), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
         std::memcpy(indices.mapped, strip, sizeof(strip));
@@ -194,19 +207,19 @@ struct DisplayPasses::State
     void draw(VkCommandBuffer command, Program program, const void* data, size_t bytes,
         std::initializer_list<VkImageView> images, std::initializer_list<VkSampler> samplers, const Target& out)
     {
-        if (used == kDraws)
+        if (slot->used == kDraws)
             throw std::runtime_error("display: too many draws without reset");
         const Entry e = entry(program, out.format());
-        const VkDeviceSize offset = VkDeviceSize{used++} * kStride;
-        std::memcpy(constants.mapped + offset, data, bytes);
-        constants.flush();
+        const VkDeviceSize offset = VkDeviceSize{slot->used++} * kStride;
+        std::memcpy(slot->constants.mapped + offset, data, bytes);
+        slot->constants.flush();
         VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-        allocate.descriptorPool = pool;
+        allocate.descriptorPool = slot->pool;
         allocate.descriptorSetCount = 1;
         allocate.pSetLayouts = &e.setLayout;
         VkDescriptorSet set{};
         require(vkAllocateDescriptorSets(device, &allocate, &set), "display set");
-        const VkDescriptorBufferInfo buffer{constants.buffer, offset, bytes};
+        const VkDescriptorBufferInfo buffer{slot->constants.buffer, offset, bytes};
         std::vector<VkDescriptorImageInfo> infos;
         for (const VkImageView view : images)
             infos.push_back({VK_NULL_HANDLE, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
@@ -277,17 +290,18 @@ struct DisplayPasses::State
     }
 };
 
-DisplayPasses::DisplayPasses(VkPhysicalDevice physical, VkDevice device)
+DisplayPasses::DisplayPasses(VkPhysicalDevice physical, VkDevice device, uint32_t slots)
     : state_(std::make_unique<State>(physical, device))
 {
-    state_->create();
+    state_->create(slots);
 }
 DisplayPasses::~DisplayPasses() = default;
 
-void DisplayPasses::reset()
+void DisplayPasses::reset(uint32_t slot)
 {
-    require(vkResetDescriptorPool(state_->device, state_->pool, 0), "display pool reset");
-    state_->used = 0;
+    state_->slot = state_->slots.at(slot).get();
+    require(vkResetDescriptorPool(state_->device, state_->slot->pool, 0), "display pool reset");
+    state_->slot->used = 0;
 }
 
 void DisplayPasses::shaftMask(VkCommandBuffer command, const DisplaySettings& s, VkImageView position,

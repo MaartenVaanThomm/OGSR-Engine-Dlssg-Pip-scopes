@@ -4,6 +4,20 @@
 
 Against the provisional [N7_DISPLAY_FORMAT.md](N7_DISPLAY_FORMAT.md). One module object, `DisplayChain`, holds the passes and targets. The submit route calls it for the main view, after the lit scene and before the UI.
 
+## Lead decisions, 24 December 2026
+
+These replace what the sections below say where they differ. `game/display_chain.{h,cpp}` implements them offscreen; it is not wired into the module.
+
+| Topic | Decision |
+|---|---|
+| Scene image | `LightTargets` exist per slot, so `Exposure` and `Tonemap` sets that read `scene` are one per slot and history side. The chain's own images stay single |
+| First clear | Committed in `Exposure::swap()`, not in `record()`: a frame never queued changes nothing |
+| Inputs | On top of the V4 branch; the submit route passes scene, position, depth and output view |
+| Output | BGRA8_UNORM, never sRGB. Captures are written as RGBA |
+| History | Survives a new `sceneGeneration`; reset on resize or a new device or module. The ABI 13 correction goes on the ABI 14 list |
+| Emissive | The chain owns and clears the target; the existing emissive pass records into it |
+| Captures | Owned by the submit route; the chain exposes its images and the scale by name |
+
 ## Order
 
 | # | Step (class) | Reads | Writes |
