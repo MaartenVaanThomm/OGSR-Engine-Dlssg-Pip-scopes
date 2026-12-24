@@ -1,0 +1,18 @@
+# Display passes (shafts, blur, bloom, combine, sun sprite) tolerances.
+# Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+# Written before the first scored run. Only the lead may change them afterwards.
+#
+# RGBA8 targets (shafts mask/blur, blur_h_2, blur_2): the read byte must equal
+# the expected byte. Where the unquantised expected value is within
+# unorm_boundary_lsb of a rounding boundary, +-1 is accepted and the pixel is
+# counted as unscored.
+unorm_boundary_lsb 0.15
+# RGBA16F targets, per channel: |measured - expected| <= half_absolute + half_relative * |expected|
+half_absolute 0.004
+half_relative 0.01
+# sun sprite: pixel centres closer than this to the quad outline are not scored
+edge_px 0.05
+# unscored share of compared pixels that still counts as a valid comparison
+max_unscored_fraction 0.35
+# a planted fault is detected only with at least this many wrong pixels
+min_control_pixels 100
