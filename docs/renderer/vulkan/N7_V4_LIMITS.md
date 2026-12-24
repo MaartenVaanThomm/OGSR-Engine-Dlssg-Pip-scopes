@@ -48,9 +48,9 @@ R4 encodes with `pow(x, 1/2.2)` (`srgb.h`, `LinearTosRGB`) and then applies heig
 | Unlit against opaque | the `r4-sunless` run has its own exposure, which moved pixels into opaque after the tone map | 1/256 |
 | Local lit | decoding by `pow(x, 2.2)` is only valid before the tone map | 6/255, 20000 pixels |
 
-The G-buffer classes follow the same split. The colour comparison still uses the post-tonemap plane. `score_v3_r4.py` is unchanged.
+The G-buffer classes follow the same split. The colour comparison still uses the post-tonemap plane. `score_v3_r4.py` keeps its own post-tonemap split.
 
-**V3** split unlit from opaque on the post-tonemap plane. Its provisional result stands (both classes are far below the same 1 % limit); its final re-run should use this definition.
+**V3** splits unlit from opaque on the post-tonemap plane. Its revision 1 final score failed and stays recorded as failed; the criteria were revised after that result ([N7_V3_LIMITS.md](N7_V3_LIMITS.md)), and revision 2 keeps this split.
 
 Class sizes, all frames of a viewpoint together, from the scorer's `class_pixels` on the new R4 runs (the minimum sizes must still be met):
 
@@ -83,7 +83,7 @@ The class overlaps the opaque and unlit classes.
 | Unlit class | R4 colour before the tone map does not change in the `r4-sunless` run. Height fog takes the sun colour, so fogged pixels facing the sun can leave this class for opaque |
 | Small classes | the per-frame bad ratio, bias and G-buffer limits are gated only where the class has at least 1000 pixels in that frame (Vulkan score and R4 repeat). Both are always also gated over all the viewpoint's frames together, small frames included |
 | Bias | per class and per channel, over all pixels of the class; 2/255 in the Vulkan score and in the R4 repeat |
-| G-buffer | the V3 limits, per frame where the class has at least 1000 pixels and always over all frames together. `score_v3_r4.py` is unchanged |
+| G-buffer | the V3 limits, per frame where the class has at least 1000 pixels and always over all frames together. The limits and the `score_v3_r4.py` functions used here are the same after V3 revision 2 |
 | Lights | each frame reports the point, spot, omni face and shadowed rows of `main.lights` |
 | Class sizes, removed caster | counted over the viewpoint's frames |
 | Vulkan repeat | every capture file of the frame, `main.vp` and `main.lights` |
