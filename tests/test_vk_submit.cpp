@@ -1,0 +1,115 @@
+// Device-free checks of the module's submitFrame helpers and of the synthetic
+// level its GPU host draws (offscreen/module_frames_scene.h).
+// Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+#include "mini_test.h"
+
+#include "../tools/renderer_research/nativevk/game/submit_check.h"
+#include "../tools/renderer_research/nativevk/offscreen/module_frames_scene.h"
+#include "vk_level.h"
+
+#include <string>
+
+namespace
+{
+std::string validate(const scene::Level& level, const vk_frame::Frame& frame)
+{
+    vk_frame::LevelBuffers buffers{};
+    buffers.bytes = sizeof(buffers);
+    buffers.worldGeneration = 1;
+    buffers.sets[0] = {level.vertexSources, &level.indexSource, 2, 1};
+    vk_level::Plan plan;
+    if (const char* token = vk_level::plan(&buffers, plan))
+        return token;
+    const vk_level::Resident resident(1, plan);
+    const vk_frame::Resident loaded{1, scene::textureCount, scene::width, scene::height, &resident.view()};
+    vk_frame::Result result{};
+    result.bytes = sizeof(result);
+    return vk_frame::validate(frame, loaded, result) ? "" : result.token;
+}
+}
+
+TEST(VkSubmit, SyntheticFramesPassFrameValidation)
+{
+    const scene::Level level;
+    for (int plant = 0; plant <= static_cast<int>(scene::Plant::Weather); ++plant)
+    {
+        scene::Options options;
+        options.plant = static_cast<scene::Plant>(plant);
+        const scene::Frame frame(level, options);
+        CHECK_EQ(frame.error, std::string());
+        CHECK_EQ(validate(level, frame.frame), std::string());
+    }
+}
+
+TEST(VkSubmit, SyntheticUiAndUnusedTablesPassFrameValidation)
+{
+    const scene::Level level;
+    scene::Frame frame(level, scene::Options{});
+    const scene::UnusedTables tables(frame);
+    const scene::Ui ui(501, false);
+    frame.frame.ui = &ui.frame;
+    frame.frame.deviceFrame = ui.frame.deviceFrame;
+    CHECK_EQ(validate(level, frame.frame), std::string());
+}
+
+TEST(VkSubmit, SyntheticUiIsPortable)
+{
+    const scene::Ui ui(501, false);
+    CHECK(level_ui::validate(ui.portable()));
+    CHECK(!level_ui::receipt(ui.portable()).empty());
+}
+
+TEST(VkSubmit, NamesWhatIsNotDrawn)
+{
+    const scene::Level level;
+    scene::Frame frame(level, scene::Options{});
+    uint32_t view = 0, section = 0;
+    CHECK(gamevk::submit::undrawn(frame.frame, view, section) == nullptr);
+    frame.view.sections = vk_frame::Section::local | vk_frame::Section::blended;
+    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("section_local_not_drawn"));
+    CHECK_EQ(section, vk_frame::Section::local);
+    frame.view.sections = 0;
+    frame.view.kind = static_cast<uint32_t>(vk_frame::ViewKind::Pip);
+    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("pip_view_not_drawn"));
+}
+
+TEST(VkSubmit, ChecksStaticCutout)
+{
+    const scene::Level level;
+    scene::Frame frame(level, scene::Options{});
+    const auto count = static_cast<uint32_t>(level.bindings.size());
+    uint32_t ordinal = 0;
+    frame.extra[1] = {0.5f, 1, 0, 0};
+    CHECK(gamevk::submit::staticExtra(frame.view, level.bindings.data(), count, ordinal) == nullptr);
+    frame.extra[1].alphaRef = 1.5f;
+    CHECK_EQ(std::string(gamevk::submit::staticExtra(frame.view, level.bindings.data(), count, ordinal)),
+        std::string("static_extra_alpha_ref"));
+    CHECK_EQ(ordinal, 1u);
+}
+
+TEST(VkSubmit, DropsUnusedModelImages)
+{
+    const scene::Level level;
+    const scene::Frame frame(level, scene::Options{});
+    CHECK(frame.packet != nullptr);
+    if (!frame.packet)
+        return;
+    std::vector<vk_game::DeferredModelImage> images{frame.packet->modelImages[0]};
+    images.insert(images.end(), frame.packet->modelImages, frame.packet->modelImages + frame.packet->modelImageCount);
+    std::vector<vk_game::DeferredModelBinding> rigid(frame.packet->rigid, frame.packet->rigid + frame.packet->rigidCount);
+    for (uint32_t& image : rigid[0].images)
+        if (image != vk_frame::unused)
+            ++image;
+    vk_game::DeferredPacket source = *frame.packet;
+    source.modelImages = images.data();
+    source.modelImageCount = static_cast<uint32_t>(images.size());
+    source.rigid = rigid.data();
+
+    gamevk::submit::Compact compact;
+    compact.build(source);
+    CHECK(compact.packet.modelImageCount <= frame.packet->modelImageCount);
+    for (uint32_t i = 0; i < 6; ++i)
+        if (rigid[0].images[i] != vk_frame::unused)
+            CHECK_EQ(compact.packet.modelImages[compact.packet.rigid[0].images[i]].hash,
+                images[rigid[0].images[i]].hash);
+}

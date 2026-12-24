@@ -20,6 +20,7 @@
 // 15 December 2026.
 #include "world.h"
 #include "flat.h"
+#include "level_gpu.h"
 #include "ui.h"
 #include "buffers.h"
 #include "light_targets.h"
@@ -1039,6 +1040,9 @@ struct World::State
     VkBuffer geometry{};
     VkDeviceMemory allocation{};
     bool transferPending = true;
+    // True when geometry belongs to a LevelGpu. The level then lives longer
+    // than a scene, so frames bring their own scene generation.
+    bool borrowed = false;
     uint32_t transferSlot = UINT32_MAX;
     std::filesystem::path captureRoot, capture;
 
@@ -1062,13 +1066,12 @@ struct World::State
         for (auto& pair : pipelines)
             if (pair.second) vkDestroyPipeline(device, pair.second, nullptr);
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
-        if (geometry) vkDestroyBuffer(device, geometry, nullptr);
+        if (geometry && !borrowed) vkDestroyBuffer(device, geometry, nullptr);
         if (allocation) vkFreeMemory(device, allocation, nullptr);
     }
 
-    void create(VkPhysicalDevice physical, const vk_game::WorldBuffers& src)
+    void prepare(VkPhysicalDevice physical)
     {
-        check(generation && src.vertices && src.indices && src.vbCount && src.ibCount, "invalid world sources");
         this->physicalDevice = physical;
         vkGetPhysicalDeviceMemoryProperties(physical, &memory);
         VkPhysicalDeviceProperties props{};
@@ -1084,6 +1087,37 @@ struct World::State
             check(captureDir.is_absolute() && std::filesystem::is_directory(captureDir) && std::filesystem::is_empty(captureDir),
                 "world capture requires an empty absolute directory");
         }
+    }
+
+    void createLayout()
+    {
+        VkPushConstantRange pc{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(Constants)};
+        VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        li.pushConstantRangeCount = 1;
+        li.pPushConstantRanges = &pc;
+        require(vkCreatePipelineLayout(device, &li, nullptr, &layout), "create world layout");
+    }
+
+    // The level's primary set is already uploaded and visible to vertex and
+    // index reads; World only records its ranges.
+    void create(VkPhysicalDevice physical, const LevelGpu& level)
+    {
+        borrowed = true;
+        transferPending = false;
+        geometry = level.buffer(0);
+        check(generation && geometry, "invalid level geometry");
+        for (const auto& range : level.layout(0).vertices)
+            vertices.push_back({range.offset, range.count, range.stride});
+        for (const auto& range : level.layout(0).indices)
+            indices.push_back({range.offset, range.count, range.stride});
+        prepare(physical);
+        createLayout();
+    }
+
+    void create(VkPhysicalDevice physical, const vk_game::WorldBuffers& src)
+    {
+        check(generation && src.vertices && src.indices && src.vbCount && src.ibCount, "invalid world sources");
+        prepare(physical);
         VkDeviceSize bytes = 0;
         auto append = [&](auto& ranges, const void* data, uint32_t count, uint32_t stride) {
             const uint64_t size = uint64_t(count) * stride;
@@ -1112,11 +1146,7 @@ struct World::State
         alloc.memoryTypeIndex = memoryType(memory, req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         require(vkAllocateMemory(device, &alloc, nullptr, &allocation), "allocate geometry");
         require(vkBindBufferMemory(device, geometry, allocation, 0), "bind geometry");
-        VkPushConstantRange pc{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(Constants)};
-        VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-        li.pushConstantRangeCount = 1;
-        li.pPushConstantRanges = &pc;
-        require(vkCreatePipelineLayout(device, &li, nullptr, &layout), "create world layout");
+        createLayout();
         if (log) log("R5VK world staged generation=%u vbs=%u ibs=%u bytes=%llu", generation, src.vbCount, src.ibCount, bytes);
     }
 
@@ -1223,17 +1253,17 @@ struct World::State
             return plan;
         }
         plan.active = true;
-        check(expectedGeneration == generation && generation != 0, "invalid rigid generation");
+        check((borrowed || expectedGeneration == generation) && expectedGeneration != 0, "invalid rigid generation");
         check(rigidCount <= level_rigid::detail::kMaxDraws, "rigid draw count exceeds limit");
         plan.stream.active = true;
-        plan.stream.generation = generation;
+        plan.stream.generation = expectedGeneration;
         plan.stream.draws.reserve(rigidCount);
         for (uint32_t i = 0; i < rigidCount; ++i)
         {
             const vk_game::RigidDraw& src = rigid[i];
             check(src.words[0] == i, "rigid receipt ordinal mismatch");
             check(src.words[12] == 0u || src.words[12] == 1u, "rigid receipt history flag invalid");
-            check(src.words[13] == generation, "rigid receipt generation mismatch");
+            check(src.words[13] == expectedGeneration, "rigid receipt generation mismatch");
             check(src.vertices != nullptr && src.vertexCount > 0 &&
                 src.vertexCount <= level_rigid::detail::kMaxVertices,
                 "invalid rigid vertex buffer");
@@ -1288,10 +1318,10 @@ struct World::State
         SkinPlan plan;
         check(skin != nullptr, "invalid skin draw pointer");
         plan.active = true;
-        check(expectedGeneration == generation && generation != 0, "invalid skin generation");
+        check((borrowed || expectedGeneration == generation) && expectedGeneration != 0, "invalid skin generation");
         check(skinCount <= level_skin::detail::kMaxDraws, "skin draw count exceeds limit");
         plan.stream.active = true;
-        plan.stream.generation = generation;
+        plan.stream.generation = expectedGeneration;
         plan.stream.draws.reserve(skinCount);
 
         struct MeshKey
@@ -1326,7 +1356,7 @@ struct World::State
             check(influences >= 1u && influences <= 4u, "invalid skin influences");
             check(boneCount >= 1u && boneCount <= level_skin::detail::kMaxBones, "invalid skin bone count");
             check(src.words[13] == 0u || src.words[13] == 1u, "skin receipt history flag invalid");
-            check(src.words[14] == generation, "skin receipt generation mismatch");
+            check(src.words[14] == expectedGeneration, "skin receipt generation mismatch");
             check(src.palette != nullptr && src.previousPalette != nullptr, "invalid skin palette");
             check(src.vertices != nullptr && src.vertexCount > 0 &&
                 src.vertexCount <= level_skin::detail::kMaxVertices,
@@ -1426,7 +1456,7 @@ struct World::State
         view.pip = false;
         std::memcpy(view.viewProjection, vp, sizeof(view.viewProjection));
         view.skin.active = true;
-        view.skin.generation = generation;
+        view.skin.generation = expectedGeneration;
         view.hands = plan.stream;
         std::memcpy(view.handsProjection, handsProjection, sizeof(view.handsProjection));
         std::string handsError;
@@ -1747,7 +1777,7 @@ struct World::State
         const vk_game::DeferredPacket& packet) const
     {
         check(deferredArmed, "deferred path is not armed");
-        check(generation != 0 && scene.generation == generation, "invalid deferred generation");
+        check(scene.generation != 0 && (borrowed || scene.generation == generation), "invalid deferred generation");
         check(packet.generation == scene.generation, "deferred packet generation mismatch");
         check(scene.capturePlay >= -1, "invalid deferred capture play");
         check(scene.vp != nullptr, "invalid deferred view");
@@ -1796,6 +1826,12 @@ World::World(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, const
     : state_(std::make_unique<State>(device, log, sources.generation))
 {
     state_->create(physical, sources);
+}
+
+World::World(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, const LevelGpu& level)
+    : state_(std::make_unique<State>(device, log, level.generation()))
+{
+    state_->create(physical, level);
 }
 World::~World() = default;
 uint32_t World::generation() const { return state_->generation; }
@@ -2297,7 +2333,8 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
 }
 
 void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
-    const vk_game::DeferredPacket& packet)
+    const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra,
+    Flat* flat, const level_ui::Frame* flatUi, level_ui::Result* flatResult)
 {
     auto& s = *state_;
     check(frame.cmd != VK_NULL_HANDLE && frame.slot < Ui::slotCount &&
@@ -2353,7 +2390,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     targets.prepare(frame, frame.extent.width, frame.extent.height, sampled);
     targets.beginFrame(frame.cmd);
     s.deferredAssets->prepare(frame, scene, packet);
-    s.deferredSurface->prepare(frame, scene, packet);
+    s.deferredSurface->prepare(frame, scene, packet, extra);
 
     // Byte-offset conversion of the existing N6 plans into the deferred
     // stream rows (dynamic replicas and palettes keep their plan offsets).
@@ -2519,6 +2556,9 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         targets.stageCopies(frame, cmd);
         State::copyPlanes(frame, slot);
     }
+    // The UI goes over the lit display image, after the world planes are copied.
+    if (flat && flatUi && flatResult)
+        flat->record(frame, *flatUi, *flatResult);
 #if defined(OGSR_VK_TEST_LABEL)
     testlabel::record(cmd, frame.image, frame.view, frame.extent);
 #endif

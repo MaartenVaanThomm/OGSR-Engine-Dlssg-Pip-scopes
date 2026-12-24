@@ -387,6 +387,9 @@ struct DeferredSurface::State
     VkShaderModule vsUv28Module = VK_NULL_HANDLE;
     VkShaderModule vsTreeModule = VK_NULL_HANDLE;
     VkShaderModule psMainModule = VK_NULL_HANDLE;
+    VkShaderModule psArefModule = VK_NULL_HANDLE;
+    VkPipeline pipelineUv24Aref = VK_NULL_HANDLE;
+    VkPipeline pipelineUv28Aref = VK_NULL_HANDLE;
     VkPipeline pipelineUv24 = VK_NULL_HANDLE;
     VkPipeline pipelineUv28 = VK_NULL_HANDLE;
     VkPipeline pipelineTree = VK_NULL_HANDLE;
@@ -452,6 +455,11 @@ struct DeferredSurface::State
 
     void destroyAll() noexcept
     {
+        if (pipelineUv28Aref)
+            vkDestroyPipeline(device, pipelineUv28Aref, nullptr);
+        if (pipelineUv24Aref)
+            vkDestroyPipeline(device, pipelineUv24Aref, nullptr);
+        pipelineUv28Aref = pipelineUv24Aref = VK_NULL_HANDLE;
         if (pipelineTree)
             vkDestroyPipeline(device, pipelineTree, nullptr);
         if (pipelineUv28)
@@ -467,6 +475,9 @@ struct DeferredSurface::State
             vkDestroyShaderModule(device, vsUv28Module, nullptr);
         if (vsTreeModule)
             vkDestroyShaderModule(device, vsTreeModule, nullptr);
+        if (psArefModule)
+            vkDestroyShaderModule(device, psArefModule, nullptr);
+        psArefModule = VK_NULL_HANDLE;
         if (psMainModule)
             vkDestroyShaderModule(device, psMainModule, nullptr);
         vsMainModule = VK_NULL_HANDLE;
@@ -571,6 +582,14 @@ struct DeferredSurface::State
         pipelineUv28 = makeSurfacePipeline(device, uv28Stages, pipelineLayout, kUv28Input);
         VkPipelineShaderStageCreateInfo treeStages[]{vsTreeStage, psMainStage};
         pipelineTree = makeSurfacePipeline(device, treeStages, pipelineLayout, kTreeInput);
+
+        // N7 V3b: static def_aref draws with parallax clip at the shifted UV.
+        const VkPipelineShaderStageCreateInfo psArefStage = shaderStage(device, psArefModule,
+            VK_SHADER_STAGE_FRAGMENT_BIT, deferred_spv::surfaceArefPSMain, "PSMain");
+        VkPipelineShaderStageCreateInfo uv24ArefStages[]{vsMainStage, psArefStage};
+        pipelineUv24Aref = makeSurfacePipeline(device, uv24ArefStages, pipelineLayout, kUv24Input);
+        VkPipelineShaderStageCreateInfo uv28ArefStages[]{vsUv28Stage, psArefStage};
+        pipelineUv28Aref = makeSurfacePipeline(device, uv28ArefStages, pipelineLayout, kUv28Input);
     }
 
     // Full fail-closed consistency proof; const and slot-free so it is also
@@ -737,7 +756,7 @@ struct DeferredSurface::State
     }
 
     void prepare(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
-        const vk_game::DeferredPacket& packet)
+        const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra)
     {
         // ---- Validation: nothing mutates before every guard passes. ----
         validate(scene, packet);
@@ -823,6 +842,14 @@ struct DeferredSurface::State
             constants.materialValue = packet.staticMaterial[ordinal];
             constants.hemiSource = static_cast<uint32_t>(hemi.source);
             constants.atmosphere = *scene.atmosphere;
+            // ABI 13: a def_aref draw arrives with a Diagnostic binding and
+            // M1 clips only kind 3, so the override sets both words.
+            const bool cutout = extra && extra[ordinal].cutout;
+            if (cutout)
+            {
+                constants.kind = static_cast<uint32_t>(level_surface::Kind::Cutout);
+                constants.alphaRef = extra[ordinal].alphaRef;
+            }
             // Static parallax words into the geometry-only atmosphere
             // mirror (documented byte layout in level_surface_shader.h):
             // sky.rgb + fogNear carry pom xyzw, fog.r the Classic
@@ -932,8 +959,10 @@ struct DeferredSurface::State
                 writes.data(), 0, nullptr);
 
             DrawMeta meta{};
+            const bool shifted = cutout && gloss.parallax != level_gloss::Parallax::None;
             meta.pipeline = tree ? pipelineTree
-                : (uvOffsets[draw.vb] == kUv28 ? pipelineUv28 : pipelineUv24);
+                : uvOffsets[draw.vb] == kUv28 ? (shifted ? pipelineUv28Aref : pipelineUv28)
+                                              : (shifted ? pipelineUv24Aref : pipelineUv24);
             meta.set = scene.count > 0 ? slot.sets[ordinal] : VK_NULL_HANDLE;
             meta.dynamicOffset = offset;
             meta.indexCount = draw.indexCount;
@@ -1062,9 +1091,9 @@ void DeferredSurface::validate(const vk_game::FlatScene& scene,
 }
 
 void DeferredSurface::prepare(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
-    const vk_game::DeferredPacket& packet)
+    const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra)
 {
-    state_->prepare(frame, scene, packet);
+    state_->prepare(frame, scene, packet, extra);
 }
 
 void DeferredSurface::record(const vkwsi::Frame& frame, VkBuffer geometry,

@@ -57,6 +57,7 @@
 
 #include "vk_game_api.h"
 #include "vk_deferred_packet.h"
+#include "vk_frame.h"
 #include "level_surface.h"
 #include "textures.h"
 #include "vkwsi.h"
@@ -134,7 +135,8 @@ public:
     // rebuilding a bigger pool before releasing the smaller one, so a
     // failure never loses capacity. Throws std::runtime_error on failure.
     void prepare(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
-        const vk_game::DeferredPacket& packet);
+        const vk_game::DeferredPacket& packet,
+        const vk_frame::StaticExtra* extra = nullptr);
 
     // Records the prepared draws onto frame.cmd inside the caller's active
     // rendering scope: per row, the deferred pipeline matching the prepared
