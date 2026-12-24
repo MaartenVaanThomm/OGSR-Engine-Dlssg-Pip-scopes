@@ -10,6 +10,9 @@ checked against r4-a's. score_v4.py scores the folders.
 -Route stock or torch is one of the plan's two routes (N7.md M1): the repo's replay, the pinned
 test save and the frames below. It needs a disposable OGSR+GA install with savedgames\test.sav as
 -Play; the save does not load on vanilla. Keep -Play short (E:\Gry\V4R fits, 19 characters at most).
+-HeightFogOffTest (test only, with -Only vk) turns ssfx_height_fog off for one Vulkan run of the
+first frame and passes only if the engine rejects the views as height_fog_off and no frame is
+submitted. Its folder, <Prefix>-fogoff, is not a capture for the scorer.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 #>
 param(
@@ -25,10 +28,12 @@ param(
     [string]$Monitor = 'DELA1EB',
     [ValidateRange(0, 2)][int]$DropCascade = 0,
     [ValidateSet('r4-a', 'r4-b', 'r4-sunless', 'vk', 'vk-b', 'vk-offview', 'vk-cutout')][string[]]$Only = @('r4-a', 'r4-b', 'r4-sunless'),
+    [switch]$HeightFogOffTest,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
 $archive = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223'
+if ($HeightFogOffTest -and "$Only" -cne 'vk') { throw '-HeightFogOffTest takes -Only vk' }
 if (($Only -like 'vk*') -and -not $Module) { throw '-Module is needed for the Vulkan runs' }
 $fixture = $null
 if ($Route) {
@@ -63,6 +68,10 @@ foreach ($key in 'ssfx_shadows_enable', 'ssfx_sss_enable') {
 $values = @($ltx | Where-Object { ($_ -split ' ')[0] -eq 'ssfx_height_fog' } | ForEach-Object { ($_ -split ' ', 2)[1].Trim() })
 if (-not $values -or ($values | Where-Object { $_ -ne 'on' })) { throw 'ssfx_height_fog must be on in the run ltx' }
 $ltxFile = "$OutRoot\$Prefix.ltx"
+if ($HeightFogOffTest) {
+    $ltx = @($ltx | ForEach-Object { if (($_ -split ' ')[0] -eq 'ssfx_height_fog') { 'ssfx_height_fog off' } else { $_ } })
+    $ltxFile = "$OutRoot\$Prefix-fogoff.ltx"
+}
 $sunlessFile = "$OutRoot\$Prefix-sunless.ltx"
 $sunless = @($ltx | Where-Object { ($_ -split ' ')[0] -ne 'r2_sun_lumscale' }) + 'r2_sun_lumscale 0'
 
@@ -101,6 +110,31 @@ foreach ($name in $Only) {
         if (-not $DryRun) { Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force }
         $drop = @{}
         if ($name -in 'vk-offview', 'vk-cutout') { $drop = @{ DropCascade = $DropCascade; DropKind = $name.Substring(3) } }
+        if ($HeightFogOffTest) {
+            $first = ($Frames -split ',')[0]
+            $outDir = "$OutRoot\$Prefix-fogoff"
+            try {
+                & "$PSScriptRoot\Start-VulkanCollect.ps1" -Play $Play -Exe $Exe -Module $Module -Name "$Prefix-fogoff" `
+                    -OutRoot $OutRoot -Replay $Replay -Start $Start -Ltx v4.ltx -LtxSource $ltxFile -Frame $first `
+                    -Monitor $Monitor -DryRun:$DryRun
+            }
+            catch {
+                # No frame is captured: that is the expected end of this run.
+                if ("$_" -notlike "play $first was not captured*") { throw }
+            }
+            if ($DryRun) { continue }
+            $log = "$outDir\game.log"
+            if ((Get-Content -LiteralPath "$outDir\exit.txt") -ne '0') { throw "$name fog off: the game did not exit cleanly" }
+            if (-not (Select-String -LiteralPath $log -Quiet -Pattern 'R5VK collect validate result=FAIL .*token=height_fog_off .*fatal=1')) {
+                throw "no fatal height_fog_off line in $log"
+            }
+            if (Select-String -LiteralPath $log -Quiet -Pattern 'R5VK collect capture play=|R5VK deferred lighting recorded') {
+                throw "a frame was submitted with the height fog off; see $log"
+            }
+            if (Get-ChildItem "$outDir\m" -Filter 'f*' -Directory) { throw "the module captured a frame; see $outDir\m" }
+            "height_fog_off: rejected, no frame submitted"
+            continue
+        }
         & "$PSScriptRoot\Start-VulkanCollect.ps1" -Play $Play -Exe $Exe -Module $Module -Name "$Prefix-$name" `
             -OutRoot $OutRoot -Replay $Replay -Start $Start -Ltx v4.ltx -LtxSource $ltxFile -Frame $Frames `
             -Monitor $Monitor -DryRun:$DryRun @drop
