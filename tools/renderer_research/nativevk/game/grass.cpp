@@ -192,7 +192,7 @@ struct GrassPass::State
             vkDestroyDescriptorPool(device, pool, nullptr);
         pool = VK_NULL_HANDLE;
         const VkDescriptorPoolSize sizes[3]{{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, total * 2},
-            {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, total * 2}, {VK_DESCRIPTOR_TYPE_SAMPLER, total * 2}};
+            {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, total * 3}, {VK_DESCRIPTOR_TYPE_SAMPLER, total * 2}}; // per setLayout
         VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         poolInfo.maxSets = total;
         poolInfo.poolSizeCount = 3;
