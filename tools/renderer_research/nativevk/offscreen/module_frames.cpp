@@ -231,8 +231,9 @@ void oldMode(const Module& module, const fs::path& out)
     {
         scene::Options options;
         options.capturePlay = play;
+        // The same scene generation as the cases: this route accepts only the
+        // armed level generation.
         options.glossMode = static_cast<uint32_t>(mode);
-        options.generation = 200u + static_cast<uint32_t>(play);
         const scene::Frame frame(level, options);
         check("packet terrain " + frame.error, frame.packet != nullptr);
         if (frame.packet)
