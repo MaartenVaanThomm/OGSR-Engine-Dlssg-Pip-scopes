@@ -30,6 +30,8 @@ CLASSES = ("sky", "trees", "unlit", "opaque")
 GATED = ("trees", "unlit", "opaque")
 CRITERIA = ("coverage", "albedo_rgb", "alpha", "depth", "normal", "hemi", "material")
 MATRIX_TOLERANCE = 1e-6
+# Grass must be there in the grass run and gone from the still run: depth differs at this frame.
+GRASS_FRAME, GRASS_MIN_PIXELS = 250, 20000
 
 
 class Bad(Exception):
@@ -205,6 +207,7 @@ def score(args):
     limits = json.loads(LIMITS.read_text())
     need(limits.get("status") == "approved" and limits.get("approver"), "limits are not approved")
     runs = {"still": args.still, "still-b": args.still_b, "wind": args.wind, "sunless": args.sunless, "vk": args.vk}
+    need(GRASS_FRAME not in args.frames or args.grass_on, f"--grass-on is required with frame {GRASS_FRAME}")
     if args.grass_on:
         runs["grass-on"] = args.grass_on
     same_inputs(runs, {"still", "still-b", "wind", "vk"})
@@ -226,8 +229,10 @@ def score(args):
             grass = r4_frame(args.grass_on, frame)
             check_matrix(still["matrix"], grass["matrix"], f"grass-on frame {frame}")
             za, zb = still["position"][..., 2].astype(np.float32), grass["position"][..., 2].astype(np.float32)
-            entry["report_only_grass_pixels"] = int((np.abs(za - zb) > limits["bad_pixel"]["depth_relative"] * np.abs(za)).sum())
+            entry["grass_pixels"] = int((np.abs(za - zb) > limits["bad_pixel"]["depth_relative"] * np.abs(za)).sum())
         frames[str(frame)] = entry
+        if frame == GRASS_FRAME and entry["grass_pixels"] < GRASS_MIN_PIXELS:
+            failures.append(f"frame {frame} grass run differs from still on {entry['grass_pixels']} px, need {GRASS_MIN_PIXELS}")
         for name in GATED:
             ratio = entry["r4_repeat"][name]["bad_ratio"]
             if ratio > limits["r4_repeat_max_bad_ratio"]:
@@ -256,7 +261,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for flag in ("--still", "--still-b", "--wind", "--sunless", "--vk"):
         p.add_argument(flag, type=Path, required=True)
-    p.add_argument("--grass-on", type=Path, help="report only")
+    p.add_argument("--grass-on", type=Path, help="R4 run with grass")
     p.add_argument("--frames", type=lambda s: [int(x) for x in s.split(",")], required=True)
     p.add_argument("--r4-only", action="store_true")
     p.add_argument("--out", type=Path)

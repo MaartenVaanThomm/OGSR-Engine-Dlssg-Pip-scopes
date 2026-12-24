@@ -309,6 +309,12 @@ int Startup()
 {
     InitSound1();
     execUserScript();
+    // After the user script, so no ltx line can set the flag again.
+    if (vk_startup::options.r4NoGrass)
+    {
+        psDeviceFlags.set(rsDetails, FALSE);
+        Msg("R4 no_grass on: rsDetails cleared");
+    }
     InitSound2();
 
     // The Vulkan load command runs after the game app services have started.
