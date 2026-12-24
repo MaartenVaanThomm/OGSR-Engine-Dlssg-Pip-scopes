@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <optional>
 
+#include "level_live.h"
 #include "level_pip_cutout.h"
 #include "vk_frame.h"
 
@@ -296,5 +297,13 @@ inline uint32_t armedSections(const vk_frame::View& v) noexcept
         if (pointers[i])
             sections |= 1u << i;
     return sections;
+}
+
+// A loading view (no play number) has no frame to judge: the collector harvests
+// no sun, meadow or local streams before play, so the module may refuse it. Its
+// rejection drops the frame; every other status, and any rejection in play, is fatal.
+inline bool dropSubmit(uint32_t status, uint32_t play) noexcept
+{
+    return status == static_cast<uint32_t>(vk_frame::Status::Rejected) && play == level_live::kUnavailablePlay;
 }
 } // namespace vk_collect

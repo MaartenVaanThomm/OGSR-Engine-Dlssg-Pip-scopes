@@ -410,7 +410,10 @@ public:
         if (!vk_game::api->submitFrame(&submitted, &result))
         {
             // Without the module's level upload (V3a) nothing can be drawn.
-            if (moduleHasLevel)
+            if (moduleHasLevel && vk_collect::dropSubmit(result.status, pending.view.play))
+                Msg("R5VK collect submit dropped dev=%u play=%u token=%.64s fatal=0", pending.view.frame,
+                    pending.view.play, result.token);
+            else if (moduleHasLevel)
             {
                 Msg("! R5VK collect submit failed dev=%u token=%.64s", pending.view.frame, result.token);
                 vk_game::failed = true;

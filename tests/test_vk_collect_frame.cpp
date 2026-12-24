@@ -174,3 +174,13 @@ TEST(VkCollect, LightCaptureHoldsTheSubmittedRows)
     CHECK(!std::memcmp(bytes.data() + 72, packet.projection, 64));
     CHECK(!std::memcmp(bytes.data() + 136, rows, sizeof rows));
 }
+
+TEST(VkCollect, OnlyARejectedLoadingViewIsDropped)
+{
+    const auto rejected = static_cast<uint32_t>(vk_frame::Status::Rejected);
+    const auto failed = static_cast<uint32_t>(vk_frame::Status::Failed);
+    CHECK(vk_collect::dropSubmit(rejected, level_live::kUnavailablePlay));
+    CHECK(!vk_collect::dropSubmit(rejected, 250));
+    CHECK(!vk_collect::dropSubmit(failed, level_live::kUnavailablePlay));
+    CHECK(!vk_collect::dropSubmit(failed, 250));
+}
