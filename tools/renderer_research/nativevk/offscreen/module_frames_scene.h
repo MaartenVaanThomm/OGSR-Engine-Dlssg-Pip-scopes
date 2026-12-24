@@ -55,7 +55,7 @@ inline StaticVertex vertex(float x, float y, float z, float u, float v)
 struct Level
 {
     std::vector<StaticVertex> statics, tree;
-    std::vector<uint16_t> indices{0, 1, 2, 0, 2, 3};
+    std::vector<uint16_t> indices{0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2}; // second: back
     vk_game::VertexSource vertexSources[2]{};
     vk_game::IndexSource indexSource{};
     uint32_t uvOffsets[2] = {24, vk_game::treeLayout};
@@ -246,7 +246,11 @@ struct Options
     uint32_t worldGeneration = 1, generation = 101, deviceFrame = 500;
     int32_t capturePlay = -1;
     Plant plant = Plant::None;
-    // Modes 10-12 on the rigid and skinned quads; 0 keeps Bump.
+    // Planted winding: bit 0 static draw 0, 1 the tree, 2 rigid, 3 skinned,
+    // 4 hands turn their back to the camera.
+    uint32_t backFaces = 0;
+    bool coincident = false; // draw 4 repeats static draw 0 with material 2
+    // 6 (tessellated BumpPN) or 10-12 on the rigid and skinned quads; 0 keeps Bump.
     uint32_t modelMode = 0;
     float detailScale = 4.f, foliageGloss = 0.6f, wetness = 0.3f;
 };
@@ -284,6 +288,11 @@ struct Frame
             {2, 102, 3, 0, 0, 32, 8, 4, 0, 6}, {3, 103, 4, 1, 0, 32, 0, 4, 0, 6}};
         if (options.plant == Plant::Static)
             draws[0].indexCount = 3;
+        for (uint32_t i : {0u, 3u})
+            if (options.backFaces & (i ? 2u : 1u))
+                draws[i].firstIndex = 6;
+        if (options.coincident)
+            draws.push_back({4, 104, 2, 0, 0, 32, 0, 4, 0, 6});
         const float treeX = quadLeft[3] + (options.plant == Plant::Tree ? 1.f : 0.f);
         const float rows[16] = {1, 0, 0, treeX, 0, 1, 0, quadBottom, 0, 0, 1, quadDepth, 1.f / 1024.f, 1.f / 1024.f, 1, 0};
         std::memcpy(instances[0].data, rows, sizeof(rows));
@@ -297,6 +306,19 @@ struct Frame
         buildRigid(options);
         buildSkin(skin, options, 1, "skin", options.plant == Plant::Skin ? -3.f : -4.f, -4.f, 10.f, 2.f);
         buildSkin(hands, options, 1, "hands", options.plant == Plant::Hands ? 0.6f : 0.45f, -0.35f, 1.f, 0.15f);
+        if (options.backFaces & 4u)
+        {
+            rigid.draws[0].ib = {0, 2, 1, 0, 3, 2};
+            rigid.draws[0].mesh = level_rigid::meshHash(rigid.draws[0]);
+        }
+        for (auto [stream, bit] : {std::pair{&skin, 8u}, std::pair{&hands, 16u}})
+            if (options.backFaces & bit)
+            {
+                auto mesh = std::make_shared<level_skin::Mesh>(*stream->draws[0].geometry);
+                mesh->ib = {0, 2, 1, 0, 3, 2};
+                stream->draws[0].mesh = level_skin::meshHash(*mesh);
+                stream->draws[0].geometry = mesh;
+            }
         vk_rigid::marshal(rigid, rigidDraws);
         vk_skin::marshal(skin, skinDraws);
         vk_skin::marshal(hands, handDraws);
@@ -341,6 +363,11 @@ struct Frame
                 binding.alphaRef = cutoutRef;
                 binding.foliageGloss = options.foliageGloss;
                 binding.wetness = options.wetness;
+            }
+            if (level_model_surface::isPN(mode))
+            {
+                binding.tessLod = 1.f;
+                std::memcpy(binding.tessProjection, projection, sizeof(binding.tessProjection));
             }
             models.rigid.push_back(binding);
             models.skin.push_back(binding);

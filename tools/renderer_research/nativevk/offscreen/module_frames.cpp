@@ -98,6 +98,22 @@ void compare(const std::string& what, const fs::path& a, const fs::path& b)
     }
 }
 
+// Where one quad of each draw type is on screen: static, tree, rigid, skinned,
+// hands (Options::backFaces bit order).
+struct Spot { const char* name; uint32_t x, y; };
+constexpr Spot spots[] = {{"static", 86, 90}, {"tree", 518, 90}, {"rigid", 104, 252}, {"skinned", 248, 252},
+    {"hands", 401, 243}};
+
+// The object id at one pixel of a captured frame, or ~0 without a capture.
+uint32_t idAt(const fs::path& dir, uint32_t x, uint32_t y)
+{
+    const auto bytes = read(dir / "main.id.raw");
+    uint32_t id = ~0u;
+    if (bytes.size() == size_t(scene::width) * scene::height * 4)
+        std::memcpy(&id, &bytes[(size_t(y) * scene::width + x) * 4], 4);
+    return id;
+}
+
 struct Module
 {
     const vk_game::Api* api = nullptr;
@@ -174,6 +190,38 @@ void oldMode(const Module& module, const fs::path& out)
     check("unload", api.unloadWorld(101));
     check("destroy clean", api.destroy());
     check("no validation messages", logged("validationErrors=0 validationWarnings=0"));
+
+    // The M1 route culls nothing and keeps the first of two equal depths.
+    lines.clear();
+    check("capture directory winding", captureRoot(out / "world_winding"));
+    check("createDeferred winding", api.createDeferred(module.window, log, true));
+    check("uploadWorld winding", api.uploadWorld(&buffers));
+    check("textures winding", textures(api, level, 101));
+    check("surfaceBegin winding", surface(api, level, 101));
+    for (int32_t i = 0; i < 2; ++i)
+    {
+        scene::Options options;
+        options.capturePlay = i;
+        options.backFaces = i ? 0u : 31u;
+        options.coincident = i == 1;
+        const scene::Frame frame(level, options);
+        check("packet winding " + frame.error, frame.packet != nullptr);
+        if (!frame.packet)
+            break;
+        check("deferredFrame winding", api.deferredFrame(&frame.flatScene, frame.packet));
+    }
+    check("unload winding", api.unloadWorld(101));
+    check("destroy winding clean", api.destroy());
+    check("winding: no validation messages", logged("validationErrors=0 validationWarnings=0"));
+    for (const Spot& spot : spots)
+    {
+        const uint32_t drawn = idAt(out / "world" / "f0", spot.x, spot.y);
+        check(std::string("M1 draws the back face: ") + spot.name,
+            drawn != 0 && drawn != ~0u && idAt(out / "world_winding" / "f0", spot.x, spot.y) == drawn);
+    }
+    check("M1 keeps the first of two equal depths",
+        idAt(out / "world_winding" / "f1", spots[0].x, spots[0].y) ==
+            idAt(out / "world" / "f0", spots[0].x, spots[0].y));
     SetEnvironmentVariableW(L"OGSR_VK_WORLD_CAPTURE", nullptr);
 
     // The same UI through the old flat route, on a menu frame.
@@ -384,6 +432,69 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
          at = lines.find("static wind ignored draws=1", at + 1))
         ++logs;
     check("static wind logged once", logs == 1);
+
+    // R4's main-view state on this route: back faces culled, LESS_OR_EQUAL. The
+    // front-facing quads of every frame above are the control that no draw type
+    // disappears.
+    {
+        const auto winding = [&](int32_t play, uint32_t backFaces, bool coincident) {
+            scene::Options o = options(play);
+            o.backFaces = backFaces;
+            o.coincident = coincident;
+            const scene::Frame frame(level, o);
+            check("packet winding " + frame.error, frame.packet != nullptr);
+            if (frame.packet)
+                submit(api, frame.frame, vk_frame::Status::Submitted, "", "winding frame");
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        for (uint32_t bit = 0; bit < 5; ++bit)
+        {
+            const fs::path turned = winding(55 + int32_t(bit), 1u << bit, false);
+            for (uint32_t i = 0; i < 5; ++i)
+            {
+                const uint32_t before = idAt(baseline, spots[i].x, spots[i].y);
+                const uint32_t after = idAt(turned, spots[i].x, spots[i].y);
+                check(std::string("turned ") + spots[bit].name + ", " + spots[i].name +
+                        (i == bit ? " culled" : " still drawn"),
+                    before != 0 && before != ~0u && after == (i == bit ? 0u : before));
+            }
+        }
+        // Tessellated: the patch pipelines must cull the same side.
+        const auto patch = [&](int32_t play, uint32_t backFaces) {
+            scene::Options o = options(play);
+            o.backFaces = backFaces;
+            o.modelMode = 6; // BumpPN on the rigid and skinned quads
+            o.generation = 200u + static_cast<uint32_t>(play);
+            const scene::Frame frame(level, o);
+            check("packet tessellated " + frame.error, frame.packet != nullptr);
+            if (frame.packet)
+                submit(api, frame.frame, vk_frame::Status::Submitted, "", "tessellated winding frame");
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const fs::path front = patch(63, 0);
+        for (const uint32_t i : {2u, 3u})
+        {
+            const uint32_t id = idAt(front, spots[i].x, spots[i].y);
+            check(std::string("tessellated front face drawn: ") + spots[i].name,
+                id != 0 && id == idAt(baseline, spots[i].x, spots[i].y));
+        }
+        for (const uint32_t bit : {2u, 3u})
+        {
+            const fs::path turned = patch(62 + int32_t(bit), 1u << bit);
+            for (const uint32_t i : {2u, 3u})
+            {
+                const uint32_t before = idAt(front, spots[i].x, spots[i].y);
+                check(std::string("tessellated, turned ") + spots[bit].name + ", " + spots[i].name +
+                        (i == bit ? " culled" : " still drawn"),
+                    before != 0 && before != ~0u && idAt(turned, spots[i].x, spots[i].y) == (i == bit ? 0u : before));
+            }
+        }
+
+        const fs::path twice = winding(60, 0, true);
+        const uint32_t first = idAt(baseline, spots[0].x, spots[0].y);
+        const uint32_t second = idAt(twice, spots[0].x, spots[0].y);
+        check("the later of two equal depths wins", second != first && second != 0 && second != ~0u);
+    }
 
     // Unused entries in the image, cube and mesh tables.
     {

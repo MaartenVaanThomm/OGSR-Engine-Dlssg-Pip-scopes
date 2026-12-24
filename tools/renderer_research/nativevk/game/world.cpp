@@ -2459,12 +2459,15 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     const VkViewport vpRect{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 1.f};
     vkCmdSetViewport(cmd, 0, 1, &vpRect);
     vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
-    s.deferredSurface->record(frame, s.geometry, slot.instances.buffer, rows.data(), scene.count);
-    s.deferredModels->record(frame, 0);
-    s.deferredModels->record(frame, 1);
+    // The submitFrame route draws with R4's culling and depth test; the M1
+    // route keeps its own, so its output does not change.
+    const bool r4State = sections != nullptr;
+    s.deferredSurface->record(frame, s.geometry, slot.instances.buffer, rows.data(), scene.count, r4State);
+    s.deferredModels->record(frame, 0, r4State);
+    s.deferredModels->record(frame, 1, r4State);
     const VkViewport handsVp{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 0.02f};
     vkCmdSetViewport(cmd, 0, 1, &handsVp);
-    s.deferredModels->record(frame, 2);
+    s.deferredModels->record(frame, 2, r4State);
     vkCmdSetViewport(cmd, 0, 1, &vpRect);
     vkCmdEndRendering(cmd);
 
