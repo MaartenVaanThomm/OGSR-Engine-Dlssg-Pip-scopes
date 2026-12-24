@@ -32,6 +32,8 @@
 // Stage / role names (stable). View main unless noted; sizes are the real resource sizes:
 //   gbuffer       position (rt_Position), color (rt_Color), depth (rt_Base_Depth), velocity (rt_Velocity)
 //                 Taken at the start of phase_combine, i.e. after the geometry pass. Not lighting output.
+//   pre_tonemap   scene_color (rt_Generic_0 as combine_tonemap reads it), exposure (rt_LUM_pool[1], the 1x1
+//                 "$user$tonemap" this frame's phase_luminance wrote and combine_tonemap reads)
 //   pre_aa        scene_color (rt_Generic_0, lit/tonemapped, render size), taa_history_in (rt_Generic_0_prev),
 //                 velocity, depth
 //   post_aa       aa_output (rt_Generic_combine if DLSS/FSR produced it, else rt_Generic_0), taa_history_out
@@ -206,6 +208,12 @@ inline bool selected() {
         }
     }
     return true;
+}
+// The grading settings combine_tonemap reads on a selected frame (V4 scorer; Claude Sonnet 5.6).
+inline void logTonemap() {
+    Msg("R4DUMP tonemap play=%d aces=%d exposure=%.9g saturation=%.9g cg=%.9g,%.9g,%.9g", state().curPlay,
+        ps_r2_ls_flags.test(R2FLAGEXT_USE_ACES) ? 1 : 0, ps_r2_img_exposure, ps_r2_img_saturation, ps_r2_img_cg.x,
+        ps_r2_img_cg.y, ps_r2_img_cg.z);
 }
 // A lamp flare sprite was drawn in this device frame.
 inline void lampFlare() {

@@ -21,8 +21,28 @@ def encoded(value=ENCODED):
     return out
 
 
+SCALE = 1.0
+
+
 def log(run, wind="1,2"):
-    (run / "game.log").write_text(f"x R4DUMP wind play=250 v={wind}\n")
+    (run / "game.log").write_text(f"x R4DUMP wind play=250 v={wind}\n"
+                                  "x R4DUMP tonemap play=250 aces=1 exposure=1 saturation=1 cg=0.5,0.5,0.5\n")
+
+
+def toned(plane):
+    out = np.ones((H, W, 4), "<f2")
+    out[..., :3] = s.tone.tonemap(plane[..., :3].astype(np.float32), SCALE)
+    return out
+
+
+def shifted(plane, delta):
+    """A pre-tonemap plane whose tone-mapped result differs from plane's by about delta."""
+    lo, hi = 0.0, 4.0
+    target = float(toned(plane)[0, 0, 1]) + delta
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if float(toned(encoded(mid))[0, 0, 1]) < target else (lo, mid)
+    return encoded(mid)
 
 
 def linear(plane):
@@ -64,7 +84,15 @@ class Score(unittest.TestCase):
     def r4(self, name, colour, ltx="L"):
         run = self.root / name
         v3t.r4(run, *v3t.gbuffer(), ltx=ltx)
-        (run / "dump" / "scene_color.raw").write_bytes(colour.tobytes())
+        (run / "dump" / "scene_color.raw").write_bytes(toned(colour).tobytes())
+        (run / "dump" / "pre.raw").write_bytes(colour.tobytes())
+        (run / "dump" / "scale.raw").write_bytes(np.array([SCALE], "<f4").tobytes())
+        with (run / "dump" / "manifest.jsonl").open("a") as manifest:
+            for role, name, fmt, size in (("scene_color", "pre.raw", "r16g16b16a16_float", (W, H)),
+                                          ("exposure", "scale.raw", "r32_float", (1, 1))):
+                manifest.write(json.dumps({"kind": "dump", "play_frame": 250, "view": "main", "stage": "pre_tonemap",
+                                           "role": role, "file": name, "format": fmt, "width": size[0],
+                                           "height": size[1]}) + "\n")
         log(run)
 
     def vk(self, name, colour):
@@ -117,20 +145,20 @@ class Score(unittest.TestCase):
     def test_small_classes_are_gated_over_all_frames_only(self):
         self.limit("min_frame_gate_pixels", 16)  # opaque has 16 pixels, trees 8, unlit 4
         for name in ("vk", "vk-b"):
-            self.vk(name, encoded(ENCODED + 4 / 255))
+            self.vk(name, shifted(encoded(), 4 / 255))
         _, report, _ = self.run_score()
         bias = [f for f in report["failures"] if "bias" in f]
         self.assertTrue(any(f.startswith("frame 250 Vulkan opaque") for f in bias))
         self.assertFalse(any(f.startswith(("frame 250 Vulkan trees", "frame 250 Vulkan unlit")) for f in bias))
         for name in ("opaque", "trees", "unlit"):
             self.assertTrue(any(f.startswith(f"all frames Vulkan {name}") for f in bias), name)
-        self.r4("r4-b", encoded(ENCODED + 8 / 255))
+        self.r4("r4-b", shifted(encoded(), 8 / 255))
         _, report, _ = self.run_score()
         self.assertFalse(any(f.startswith("frame 250 R4 repeat trees") for f in report["failures"]))
         self.assertIn("all frames R4 repeat trees: bad 1.00000", report["failures"])
 
     def test_r4_repeat_bias_fails_without_a_bad_pixel(self):
-        self.r4("r4-b", encoded(ENCODED + 4 / 255))
+        self.r4("r4-b", shifted(encoded(), 4 / 255))
         code, report, _ = self.run_score("--r4-only")
         self.assertEqual(code, 1)
         self.assertEqual(report["frames"]["250"]["r4_repeat"]["opaque"]["bad"], 0)
@@ -150,18 +178,18 @@ class Score(unittest.TestCase):
 
     def test_bad_pixels_and_bias_fail(self):
         for name in ("vk", "vk-b"):
-            self.vk(name, encoded(ENCODED + 4 / 255))  # under the pixel limit, over the bias limit
+            self.vk(name, shifted(encoded(), 4 / 255))  # under the pixel limit, over the bias limit
         code, report, _ = self.run_score(casters=False)
         self.assertEqual(code, 1)
         self.assertEqual(report["frames"]["250"]["vk"]["opaque"]["bad"], 0)
         self.assertTrue(any("bias" in f for f in report["failures"]))
         for name in ("vk", "vk-b"):
-            self.vk(name, encoded(ENCODED + 8 / 255))
+            self.vk(name, shifted(encoded(), 8 / 255))
         code, report, _ = self.run_score(casters=False)
         self.assertEqual(report["frames"]["250"]["vk"]["opaque"]["bad_ratio"], 1.0)
 
     def test_r4_repeat_stops_the_vulkan_score(self):
-        self.r4("r4-b", encoded(ENCODED + 8 / 255))
+        self.r4("r4-b", shifted(encoded(), 8 / 255))
         for extra in ((), ("--r4-only",)):
             code, report, _ = self.run_score(*extra)
             self.assertEqual((code, report["vulkan_scored"]), (1, False))
@@ -199,6 +227,50 @@ class Score(unittest.TestCase):
         self.assertEqual(frame["vk"]["local_lit"]["pixels"], check["pixels"])
         self.assertIn("local_lit_shadowed", frame["vk"])
         self.assertEqual((code, report["failures"]), (0, []))
+
+
+
+    def test_tonemap_gate_is_r4_alone_and_catches_plants(self):
+        code, report, _ = self.run_score("--r4-only")
+        check = report["frames"]["250"]["tonemap"]
+        self.assertEqual(check["match"], 1.0)
+        self.assertLess(check["planted_exposure"], 0.999)
+        self.assertLess(check["planted_skipped"], 0.999)
+        (self.root / "r4-a" / "dump" / "scale.raw").write_bytes(np.array([SCALE * 1.5], "<f4").tobytes())
+        code, report, _ = self.run_score()
+        self.assertEqual((code, report["vulkan_scored"]), (1, False))
+        self.assertTrue(any("tone map" in f for f in report["failures"]))
+
+    def test_unsupported_grading_is_refused(self):
+        log_path = self.root / "r4-a" / "game.log"
+        log_path.write_text(log_path.read_text().replace("aces=1", "aces=0"))
+        code, _, err = self.run_score()
+        self.assertEqual(code, 2)
+        self.assertIn("ssfx_use_aces", err)
+
+
+
+    def post(self, run, plane):
+        (self.root / run / "dump" / "scene_color.raw").write_bytes(np.asarray(plane, "<f2").tobytes())
+
+    def test_a_sunless_run_that_differs_only_in_exposure_leaves_unlit_unchanged(self):
+        # Same light before the tone map on every pixel; the sunless run's exposure brightens its result.
+        self.r4("sunless", encoded(), ltx="S")
+        self.post("sunless", toned(shifted(encoded(), 8 / 255)))
+        _, report, _ = self.run_score("--r4-only")
+        sizes = report["frames"]["250"]["class_pixels"]
+        self.assertEqual((sizes["pre_tonemap"]["unlit"], sizes["pre_tonemap"]["opaque"]), (20, 0))
+        self.assertEqual(sizes["post_tonemap"]["unlit"], 0)
+
+    def test_local_lit_uses_the_plane_before_the_tone_map(self):
+        bright = encoded(4.0)  # decoded as linear light this hides every lamp
+        for run in ("r4-a", "r4-b"):
+            self.post(run, bright)
+        _, report, _ = self.run_score("--local-lit", "--r4-only")
+        sizes = report["frames"]["250"]["class_pixels"]
+        self.assertEqual(sizes["post_tonemap"]["local_lit"], 0)
+        self.assertGreater(sizes["pre_tonemap"]["local_lit"], 0)
+        self.assertEqual(report["frames"]["250"]["local_lit_check"]["pixels"], sizes["pre_tonemap"]["local_lit"])
 
 
 if __name__ == "__main__":
