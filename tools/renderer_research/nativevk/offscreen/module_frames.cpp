@@ -221,14 +221,17 @@ std::vector<uint32_t> receiptOf(const scene::Ui& ui) { return level_ui::receipt(
 
 constexpr float fogTestNear = 13.f, fogTestFar = 40.f;
 
-scene::Options fogOptions(int32_t capturePlay, bool fogged)
+// Strong fog on the z = 10 quads, where R4's blend into the sky is large.
+constexpr float skyTestNear = 2.f, skyTestFar = 14.f;
+
+scene::Options fogOptions(int32_t capturePlay, bool fogged, float nearFog = fogTestNear, float farFog = fogTestFar)
 {
     scene::Options o;
     o.capturePlay = capturePlay;
     o.sunActive = false;
     o.sunAhead = true;
     if (fogged)
-        o.fogNear = fogTestNear, o.fogFar = fogTestFar;
+        o.fogNear = nearFog, o.fogFar = farFog;
     return o;
 }
 
@@ -239,16 +242,21 @@ float halfToFloat(uint16_t h)
     return h & 0x8000 ? -value : value;
 }
 
-// R4's screenspace_fog.h on the pixels of the z = 10 quads, against the same
+// R4 is the expectation; the other two are planted faults of its sky blend.
+enum class Blend { R4, Skipped, Linear };
+
+// R4's screenspace_fog.h and combine_1 sky blend on the pixels of the z = 10 quads, against the same
 // frame without fog. The view is identity, so view and world coordinates agree.
 struct Fog { uint32_t clear = 0, clearChanged = 0, fogged = 0, visible = 0, wrong = 0; };
-Fog fogCheck(const fs::path& base, const fs::path& fogged)
+Fog fogCheck(const fs::path& base, const fs::path& fogged, Blend blend = Blend::R4,
+    float fogNear = fogTestNear, float fogFar = fogTestFar)
 {
     Fog out;
     const size_t pixels = size_t(scene::width) * scene::height;
     const auto depth = read(base / "main.depth.raw"), a = read(base / "main.scene.raw"), b = read(fogged / "main.scene.raw"),
-               position = read(base / "main.position.raw");
-    if (depth.size() != pixels * 4 || a.size() != pixels * 8 || b.size() != pixels * 8 || position.size() != pixels * 8)
+               position = read(base / "main.position.raw"), sky = read(fogged / "main.weather.raw");
+    if (depth.size() != pixels * 4 || a.size() != pixels * 8 || b.size() != pixels * 8 || position.size() != pixels * 8 ||
+        sky.size() != pixels * 8)
         return out;
     // The resolve rebuilds P from the stored view depth, which the submit route
     // offsets from the quads' plane by up to 0.025.
@@ -268,14 +276,14 @@ Fog fogCheck(const fs::path& base, const fs::path& fogged)
             const float x = ((px + 0.5f) / (scene::width / 2.f) - 1.f) * z / scene::m0;
             const float y = (1.f - (py + 0.5f) / (scene::height / 2.f)) * z / scene::m5;
             const float length = std::sqrt(x * x + y * y + z * z);
-            const float distance = std::clamp((length - fogTestNear) / (fogTestFar - fogTestNear), 0.f, 1.f);
-            if (length < fogTestNear - 0.05f)
+            const float distance = std::clamp((length - fogNear) / (fogFar - fogNear), 0.f, 1.f);
+            if (length < fogNear - 0.05f)
             {
                 ++out.clear;
                 out.clearChanged += std::memcmp(&a[at * 8], &b[at * 8], 8) != 0;
                 continue;
             }
-            if (length < fogTestNear + 0.05f)
+            if (length < fogNear + 0.05f)
                 continue;
             const float t = std::clamp((y - 8.f) / -16.f, 0.f, 1.f), height = t * t * (3.f - 2.f * t);
             const float amount = std::clamp(distance + height * distance * 1.3f, 0.f, 1.f);
@@ -290,7 +298,18 @@ Fog fogCheck(const fs::path& base, const fs::path& fogged)
                 const float encoded = std::pow(std::max(halfToFloat(before), 0.f), 1.f / 2.2f);
                 const float sunFog = fog[c] + (sun[c] - fog[c]) * facing;
                 const float colour = fog[c] + (sunFog - fog[c]) * height * 0.1f;
-                const float expected = encoded + (colour - encoded) * amount;
+                float expected = encoded + (colour - encoded) * amount;
+                // main.weather.raw holds the encoded sky and clouds.
+                uint16_t stored_sky;
+                std::memcpy(&stored_sky, &sky[at * 8 + c * 2], 2);
+                const float behind = halfToFloat(stored_sky), toSky = distance * distance * distance;
+                if (blend == Blend::R4)
+                    expected += (behind - expected) * toSky;
+                else if (blend == Blend::Linear)
+                {
+                    const float linear = std::pow(std::max(expected, 0.f), 2.2f);
+                    expected = std::pow(linear + (std::pow(std::max(behind, 0.f), 2.2f) - linear) * toSky, 1.f / 2.2f);
+                }
                 const float got = std::pow(std::max(halfToFloat(after), 0.f), 1.f / 2.2f);
                 wrong = wrong || std::fabs(got - expected) > 1.f / 255.f;
                 visible = visible || std::fabs(got - encoded) > 6.f / 255.f;
@@ -652,6 +671,22 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         check("no fog before fogNear", got.clear > 500 && got.clearChanged == 0);
         check("fog visible at distance", got.fogged > 1000 && got.visible > 1000);
         check("fog matches R4's height fog", got.fogged > 1000 && got.wrong == 0);
+        for (const int32_t play : {361, 362})
+        {
+            scene::Options o = fogOptions(play, play == 362, skyTestNear, skyTestFar);
+            o.worldGeneration = 101;
+            const scene::Frame frame(level, o);
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", play == 362 ? "sky blend frame" : "sky blend base frame");
+        }
+        const fs::path clearSky = out / "world" / "f361", foggedSky = out / "world" / "f362";
+        const Fog blended = fogCheck(clearSky, foggedSky, Blend::R4, skyTestNear, skyTestFar);
+        const Fog skipped = fogCheck(clearSky, foggedSky, Blend::Skipped, skyTestNear, skyTestFar);
+        const Fog inLinear = fogCheck(clearSky, foggedSky, Blend::Linear, skyTestNear, skyTestFar);
+        std::printf("  sky blend fogged=%u wrong=%u, planted skipped wrong=%u, planted linear wrong=%u\n",
+            blended.fogged, blended.wrong, skipped.wrong, inLinear.wrong);
+        check("fog blends into the sky as R4's combine_1", blended.fogged > 1000 && blended.wrong == 0);
+        check("planted skipped sky blend detected", skipped.wrong > 500);
+        check("planted linear sky blend detected", inLinear.wrong > 500);
         const Fog linear = fogCheck(old / "world_fog" / "f0", old / "world_fog" / "f1");
         std::printf("  planted heightFog=0 fogged=%u wrong=%u\n", linear.fogged, linear.wrong);
         check("planted heightFog=0 detected", linear.wrong > 500);

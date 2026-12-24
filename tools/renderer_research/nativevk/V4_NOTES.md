@@ -11,6 +11,7 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 - R4 `pre_aa/scene_color` is `pow(x, 1/2.2)` with height fog applied after encoding. The `submitFrame` route applies the same fog (`PSResolve` with `heightFog` 1); the M1 route keeps its linear fog, so its fogged pixels do not match R4.
 - `result.section` is a section index from `vk_frame::validate` but a section bit from the module's "not drawn" rejection.
 - All caster and cookie images are re-uploaded when a frame's image set changes (no performance work yet).
+- The `submitFrame` resolve also blends into the sky as R4 does: `combine_1.ps` returns `fog^3` of the distance fog and `combine.s` blends it with the sky and clouds in encoded values. The module copies the scene plane before the resolve and uses a Vulkan-only variant (`deferred_skyblend_PSResolve`, made by `compile_n7.py`); the shared shader text is unchanged. For the DX12 list: DX12 pin `d1c6ee9f0` has no such blend.
 
 ## Lit-colour limits
 

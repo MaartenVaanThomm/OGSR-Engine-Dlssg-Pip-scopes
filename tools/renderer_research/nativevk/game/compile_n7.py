@@ -65,6 +65,7 @@ def modules():
         add(f"shadow_model{count}_aref_VSMain", "shadow_model", "VSMain", "USE_AREF=1", f"INFLUENCES={count}")
     add("shadow_model_aref_PSMain", "shadow_model", "PSMain", "USE_AREF=1")
     plain("deferred", "VSMain", "PSAccum", "PSResolve", "PSDisplay", "PSDisplayLinear")
+    plain("deferred_skyblend", "PSResolve")
     plain("weather", "VSSky", "PSSky", "VSCloud", "PSCloud", "VSFull", "PSFull")
     deferred = "LEVEL_SURFACE_DEFERRED=1"
     for entry in ("VSMain", "VSTree", "VSSky", "PSMain", "PSSky"):
@@ -133,10 +134,37 @@ def reflect(cross, spv):
     return {"bindings": sorted(bindings), "inputs": interface("inputs"), "outputs": interface("outputs")}
 
 
+# R4's combine_1 returns alpha = saturate(pow(fog, 3)) and combine.s blends it
+# (invsrcalpha, srcalpha) onto the sky and clouds already in rt_Generic_0, in
+# encoded values; fog is SSFX_HEIGHT_FOG's distance fog, without the height
+# part. DX12 has no such blend, so this Vulkan variant is made here and the
+# shared shader text stays as it is. gScene (t4) holds the linear sky.
+SKY_ANCHOR = "    if (heightFog == 1u)\n        scene = N8HeightFog(scene, P, fogF);\n"
+SKY_BLEND = """    if (heightFog == 1u)
+    {
+        scene = N8HeightFog(scene, P, fogF);
+        float skyBlend = saturate(pow(fogF, 3.0f));
+        if (skyBlend > 0.0f)
+        {
+            float3 sky = pow(max(gScene.Load(int3(px, 0)).rgb, 0.0f), 1.0f / 2.2f);
+            scene = pow(lerp(pow(max(scene, 0.0f), 1.0f / 2.2f), sky, skyBlend), 2.2f);
+        }
+    }
+"""
+
+
+def write_sky_blend(work):
+    source = (work / "deferred.hlsl").read_bytes().decode("utf-8").replace("\r\n", "\n")
+    if source.count(SKY_ANCHOR) != 1:
+        raise SystemExit("compile_n7: sky blend anchor is not unique in deferred")
+    (work / "deferred_skyblend.hlsl").write_bytes(source.replace(SKY_ANCHOR, SKY_BLEND).encode("utf-8"))
+
+
 def compile_units(work, dumper_out, mutate=None):
     run([dumper_out, work])
     for path in work.glob("*_pn.hlsl"):
         path.write_text(pn_source(path.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+    write_sky_blend(work)
     if mutate:
         unit, old, new = mutate
         path = work / f"{unit}.hlsl"
