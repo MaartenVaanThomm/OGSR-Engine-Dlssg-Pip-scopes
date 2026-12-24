@@ -1,0 +1,19 @@
+# Equipment pass tolerances. Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+# Written before the first scored run. Only the lead may change them afterwards.
+# Object id and the packed surface word must match exactly.
+#
+# pixel centres closer than this to a triangle edge are not scored (snapping, 1/256 px)
+edge_px 0.05
+# albedo and gloss, 8 bit codes: unorm rounding plus filter weight precision
+albedo_codes 2
+# octahedral normal, per component (half float spacing 2^-11 below 1.0)
+normal_absolute 0.001
+# view depth in the position plane: half float spacing is 0.0005 below 1.0;
+# below the 0.025 and 0.045 offsets the shader adds
+depth_absolute 0.001
+# depth buffer (D32) inside 0..0.02; draws differ by at least 0.000001
+ndc_absolute 0.0000005
+# unscored share of covered pixels that still counts as a valid comparison
+max_unscored_fraction 0.08
+# a planted fault is detected only with at least this many wrong pixels
+min_control_pixels 100

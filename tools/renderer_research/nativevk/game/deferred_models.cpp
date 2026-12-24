@@ -98,7 +98,6 @@ constexpr uint32_t kStreamCount = 3; // 0 rigid, 1 skin, 2 hands
 constexpr uint32_t kModelTextureCount = 6;
 constexpr uint32_t kIdHighBitRigid = 0x80000000u;
 constexpr uint32_t kIdHighBitSkin = 0xc0000000u;
-constexpr uint32_t kIdHighBitHands = 0xe0000000u;
 constexpr VkDeviceSize kB0Bytes = 256;
 constexpr VkDeviceSize kB1Bytes = 12288;
 constexpr VkDeviceSize kB2Bytes = 64;
@@ -350,6 +349,7 @@ struct DeferredModels::State
     VkPhysicalDeviceMemoryProperties memoryProperties{};
     vk_game::Log log = nullptr;
     VkSampler sampler = VK_NULL_HANDLE; // borrowed Textures::sampler, never destroyed
+    DeferredModelStyle style;
     VkDeviceSize uniformAlignment = 16; // max(16, minUniformBufferOffsetAlignment)
     std::array<Slot, Ui::slotCount> slots;
 
@@ -380,8 +380,9 @@ struct DeferredModels::State
     VkPipeline skinTriangle = VK_NULL_HANDLE;
     VkPipeline skinPatch = VK_NULL_HANDLE;
 
-    State(VkPhysicalDevice phys, VkDevice dev, vk_game::Log callback, VkSampler borrowedSampler)
-        : physical(phys), device(dev), log(callback), sampler(borrowedSampler),
+    State(VkPhysicalDevice phys, VkDevice dev, vk_game::Log callback, VkSampler borrowedSampler,
+        const DeferredModelStyle& modelStyle)
+        : physical(phys), device(dev), log(callback), sampler(borrowedSampler), style(modelStyle),
         slots(makeSlots(dev, std::make_index_sequence<Ui::slotCount>()))
     {
         // Null handles are rejected before any Vulkan call is made with them.
@@ -576,14 +577,15 @@ struct DeferredModels::State
         viewport.viewportCount = viewport.scissorCount = 1;
         VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
         rs.polygonMode = VK_POLYGON_MODE_FILL;
-        rs.cullMode = VK_CULL_MODE_NONE;
+        rs.cullMode = style.cull;
+        rs.frontFace = style.frontFace;
         rs.lineWidth = 1.0f;
         VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
         ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
         VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
         ds.depthTestEnable = VK_TRUE;
         ds.depthWriteEnable = VK_TRUE;
-        ds.depthCompareOp = VK_COMPARE_OP_LESS;
+        ds.depthCompareOp = style.depth;
         VkPipelineColorBlendAttachmentState blends[3]{};
         for (VkPipelineColorBlendAttachmentState& blend : blends)
             blend.colorWriteMask = 15;
@@ -813,7 +815,7 @@ struct DeferredModels::State
         const uint32_t sceneCount = hands ? scene.handCount : scene.skinCount;
         const vk_game::SkinDraw* draws = hands ? scene.hands : scene.skin;
         const vk_game::DeferredModelBinding* bindings = hands ? packet.hands : packet.skin;
-        const uint32_t idHighBit = hands ? kIdHighBitHands : kIdHighBitSkin;
+        const uint32_t idHighBit = hands ? style.handsIdBase : kIdHighBitSkin;
         const uint32_t streamIndex = hands ? 2u : 1u;
         check(sceneCount == packetCount,
             "Vulkan DeferredModels skin stream counts are not aligned");
@@ -1177,8 +1179,8 @@ struct DeferredModels::State
 };
 
 DeferredModels::DeferredModels(VkPhysicalDevice physical, VkDevice device, vk_game::Log log,
-    VkSampler sampler)
-    : state_(std::make_unique<State>(physical, device, log, sampler))
+    VkSampler sampler, const DeferredModelStyle& style)
+    : state_(std::make_unique<State>(physical, device, log, sampler, style))
 {
 }
 

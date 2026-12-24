@@ -82,7 +82,9 @@ public:
     // made. Probes the six allowed stage formats (BC1/BC2/BC3, RGBA8, BGRA8,
     // BGRX8 per the model validator) for sampled + transfer support and BC
     // compression; any failure throws before the instance exists.
-    DeferredModelAssets(VkPhysicalDevice physical, VkDevice device, vk_game::Log log);
+    // equipmentHands: stream 2 is first-person equipment, where each binding
+    // is checked by its own material (Hud as hands, Classic and Flat not).
+    DeferredModelAssets(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, bool equipmentHands = false);
     ~DeferredModelAssets();
     DeferredModelAssets(const DeferredModelAssets&) = delete;
     DeferredModelAssets& operator=(const DeferredModelAssets&) = delete;

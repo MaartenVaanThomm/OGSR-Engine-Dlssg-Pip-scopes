@@ -22,78 +22,6 @@ namespace
 constexpr VkFormat kScene = VK_FORMAT_R16G16B16A16_SFLOAT, kMask = VK_FORMAT_R8G8B8A8_UNORM,
                    kDepthFormat = VK_FORMAT_D32_SFLOAT;
 
-// gamevk::Textures has no cube support, so the fixture's cube is uploaded here.
-struct Cube
-{
-    explicit Cube(const offscreen::Device& device) : device(device.device)
-    {
-        VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-        info.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
-        info.imageType = VK_IMAGE_TYPE_2D;
-        info.format = VK_FORMAT_R8G8B8A8_UNORM;
-        info.extent = {fx::kCubeEdge, fx::kCubeEdge, 1};
-        info.mipLevels = 1;
-        info.arrayLayers = 6;
-        info.samples = VK_SAMPLE_COUNT_1_BIT;
-        info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        gamevk::require(vkCreateImage(device.device, &info, nullptr, &image), "cube image");
-        VkMemoryRequirements requirements{};
-        vkGetImageMemoryRequirements(device.device, image, &requirements);
-        VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        allocation.allocationSize = requirements.size;
-        allocation.memoryTypeIndex = gamevk::memoryType(device.memory, requirements.memoryTypeBits,
-            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        gamevk::require(vkAllocateMemory(device.device, &allocation, nullptr, &memory), "cube memory");
-        gamevk::require(vkBindImageMemory(device.device, image, memory, 0), "cube bind");
-
-        constexpr uint32_t face = fx::kCubeEdge * fx::kCubeEdge;
-        gamevk::MappedBuffer staging(device.device);
-        staging.ensure(device.memory, 6 * face * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-        for (uint32_t i = 0; i < 6 * face; ++i)
-            std::memcpy(staging.mapped + i * 4, fx::kCubeFaces[i / face].data(), 4);
-        staging.flush();
-        device.submit([&](VkCommandBuffer command) {
-            VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-            barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-            barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-            barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            barrier.image = image;
-            barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 6};
-            vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
-                nullptr, 0, nullptr, 1, &barrier);
-            VkBufferImageCopy copy{};
-            copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 6};
-            copy.imageExtent = info.extent;
-            vkCmdCopyBufferToImage(command, staging.buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
-            barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-            barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-            barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-            barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
-                nullptr, 0, nullptr, 1, &barrier);
-        });
-        VkImageViewCreateInfo viewInfo{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-        viewInfo.image = image;
-        viewInfo.viewType = VK_IMAGE_VIEW_TYPE_CUBE;
-        viewInfo.format = info.format;
-        viewInfo.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 6};
-        gamevk::require(vkCreateImageView(device.device, &viewInfo, nullptr, &view), "cube view");
-    }
-    ~Cube()
-    {
-        vkDestroyImageView(device, view, nullptr);
-        vkDestroyImage(device, image, nullptr);
-        vkFreeMemory(device, memory, nullptr);
-    }
-    Cube(const Cube&) = delete;
-    Cube& operator=(const Cube&) = delete;
-
-    VkDevice device;
-    VkImage image{};
-    VkDeviceMemory memory{};
-    VkImageView view{};
-};
-
 void upload(gamevk::Textures& textures, const fx::Texel* texels, uint32_t count)
 {
     for (uint32_t id = 0; id < count; ++id)
@@ -105,6 +33,19 @@ void upload(gamevk::Textures& textures, const fx::Texel* texels, uint32_t count)
     textures.seal();
 }
 
+// The fixture's one mip, six faces, through Textures' cube path.
+void uploadCube(gamevk::Textures& textures)
+{
+    constexpr uint32_t edge = fx::kCubeEdge, face = edge * edge;
+    std::vector<uint8_t> texels(size_t{6} * face * 4);
+    for (uint32_t i = 0; i < 6 * face; ++i)
+        std::memcpy(&texels[size_t{i} * 4], fx::kCubeFaces[i / face].data(), 4);
+    level_texture::Image image{0, edge, edge, level_texture::Format::RGBA8, {}};
+    image.mips.push_back({edge, edge, texels.data(), edge * 4, size_t{face} * 4});
+    textures.uploadCube(image);
+    textures.seal();
+}
+
 struct Images
 {
     std::vector<uint8_t> scene, mask; // readback bytes
@@ -113,7 +54,7 @@ struct Images
 struct Resources
 {
     const gamevk::Textures &images, &levelTextures;
-    const Cube& cube;
+    VkImageView cube;
 };
 
 Images draw(const offscreen::Device& device, const Resources& resources, fx::Fault fault)
@@ -132,8 +73,8 @@ Images draw(const offscreen::Device& device, const Resources& resources, fx::Fau
     const gamevk::Target depth(device.physical, device.device, kDepthFormat, fx::kSize, fx::kSize);
     gamevk::Transparent transparent(device.physical, device.device, kScene, kMask, kDepthFormat,
         static_cast<VkCullModeFlags>(fault == fx::Fault::CullNone ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT));
-    transparent.prepare(scene.frame, 0, level, resources.images, resources.levelTextures, {&resources.cube.view, 1},
-        resources.cube.view);
+    transparent.prepare(scene.frame, 0, level, resources.images, resources.levelTextures, {&resources.cube, 1},
+        resources.cube);
 
     device.submit([&](VkCommandBuffer command) {
         constexpr VkImageLayout colorLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -185,8 +126,9 @@ offscreen::Outcome run(const offscreen::Device& device)
     gamevk::Textures levelTextures(device.physical, device.device, device.queue, device.family, fx::LevelImageCount,
         level_texture::Sampler{});
     upload(levelTextures, fx::kLevelImages, fx::LevelImageCount);
-    const Cube cube(device);
-    const Resources resources{images, levelTextures, cube};
+    gamevk::Textures cubes(device.physical, device.device, device.queue, device.family, 1, {});
+    uploadCube(cubes);
+    const Resources resources{images, levelTextures, cubes.view(0)};
 
     offscreen::Outcome outcome{true, offscreen::hash(nullptr, 0)};
     const struct

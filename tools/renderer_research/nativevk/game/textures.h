@@ -1,4 +1,5 @@
 // Author: Amazon Ergo 1.0 (Bedrock US), approved Ergo worker A2.
+// Cube support: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #pragma once
 
 #include <vulkan/vulkan.h>
@@ -31,6 +32,11 @@ public:
     Textures& operator=(Textures&&) = delete;
 
     uint64_t upload(const level_texture::Image& image);
+    // A six-face cube in the same id space; view(id) is then a CUBE view. Each
+    // mip's data holds the faces +X -X +Y -Y +Z -Z, slicePitch bytes apart
+    // (level_reflection::Cube's mip-major layout). Returns the FNV-1a 64 of the
+    // tightly packed bytes read back, in that order (level_reflection::Cube::hash).
+    uint64_t uploadCube(const level_texture::Image& cube);
     void seal();
     VkImageView view(uint32_t id) const;
     VkSampler sampler() const;

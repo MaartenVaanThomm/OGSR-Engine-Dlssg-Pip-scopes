@@ -306,6 +306,8 @@ std::string imageName(const vk_game::DeferredModelImage& image)
 
 struct DeferredModelAssets::State
 {
+    bool equipmentHands = false;
+
     // One resident stage image; name is an owned bounded copy, everything
     // else is an owned Vulkan handle or a scalar shape word.
     struct ImageEntry
@@ -663,7 +665,10 @@ struct DeferredModelAssets::State
                     "Vulkan DeferredModelAssets draw replica row count out of range");
                 check(draw.vertices != nullptr,
                     "Vulkan DeferredModelAssets draw without replica rows");
-                check(bindingScalarsValid(binding, hands,
+                const bool handsMaterial = hands && equipmentHands
+                    ? binding.mode == static_cast<uint32_t>(level_model_surface::Mode::Hud)
+                    : hands;
+                check(bindingScalarsValid(binding, handsMaterial,
                           static_cast<uint64_t>(binding.geometryVertexCount)),
                     "Vulkan DeferredModelAssets invalid model binding words");
                 // The binding geometry is the FULL original replica, the
@@ -1429,9 +1434,10 @@ struct DeferredModelAssets::State
 };
 
 DeferredModelAssets::DeferredModelAssets(VkPhysicalDevice physical, VkDevice device,
-    vk_game::Log log)
+    vk_game::Log log, bool equipmentHands)
     : state_(std::make_unique<State>(physical, device, log))
 {
+    state_->equipmentHands = equipmentHands;
 }
 
 DeferredModelAssets::~DeferredModelAssets() = default;
