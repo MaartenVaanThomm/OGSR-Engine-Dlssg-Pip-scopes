@@ -703,13 +703,16 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             static const char* const names[3] = {"cookie0", "cookie1", "cookie2"};
             for (uint32_t c = 0; c < set.cookies; ++c)
             {
-                texels[c].assign(64, 255);
+                // 64 texels wide: the filtered edge between the halves is a few
+                // pixels, clear of the columns compared. With 4 texels it
+                // spanned a quarter of the light's projection.
+                texels[c].assign(1024, 255);
                 const bool half = (c == 0 && set.halfCookie) || (c == 1 && set.halfSecond);
-                for (uint32_t i = 0; half && i < 16; ++i)
-                    if (i % 4 < 2)
+                for (uint32_t i = 0; half && i < 256; ++i)
+                    if (i % 64 < 32)
                         texels[c][i * 4] = texels[c][i * 4 + 1] = texels[c][i * 4 + 2] = 0;
-                images.push_back({names[c], 7, 4, 4, 1, static_cast<uint32_t>(level_texture::Format::RGBA8),
-                    level_model_surface::hashBytes(texels[c].data(), texels[c].size()), texels[c].data(), 64});
+                images.push_back({names[c], 7, 64, 4, 1, static_cast<uint32_t>(level_texture::Format::RGBA8),
+                    level_model_surface::hashBytes(texels[c].data(), texels[c].size()), texels[c].data(), 1024});
             }
             packet.modelImages = images.data();
             packet.modelImageCount = static_cast<uint32_t>(images.size());
