@@ -88,7 +88,7 @@ void light::vis_prepare(CBackend& cmd_list, float safe_area)
         vis.visible = true;
         vis.pending = false;
 
-        vis.frame2test = frame + vis_retest_delay(*this, frame, delay_small_min, delay_small_max);
+        vis.frame2test = frame + vis_retest_delay(*this, ImmersionReplay::ReferenceTick(), delay_small_min, delay_small_max);
 
         return;
     }
@@ -138,10 +138,10 @@ void light::vis_update()
 
     if (vis.visible)
     {
-        vis.frame2test = frame + vis_retest_delay(*this, frame, delay_visible_min, delay_visible_max);
+        vis.frame2test = frame + vis_retest_delay(*this, ImmersionReplay::ReferenceTick(), delay_visible_min, delay_visible_max);
     }
     else
     {
-        vis.frame2test = frame + vis_retest_delay(*this, frame, delay_invisible_min, delay_invisible_max);
+        vis.frame2test = frame + vis_retest_delay(*this, ImmersionReplay::ReferenceTick(), delay_invisible_min, delay_invisible_max);
     }
 }

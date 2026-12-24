@@ -236,7 +236,7 @@ void CHOM::Render_DB(CFrustum& base)
         occTri& T = m_pTris[it->id];
         // Reference mode: same skip window for the same triangle on the same frame,
         // in the live [3, 10) range, without drawing the shared ::Random stream.
-        const u32 next = _frame + (reference ? hom_tri_skip_delay(it->id, T.center, _frame)
+        const u32 next = _frame + (reference ? hom_tri_skip_delay(it->id, T.center, ImmersionReplay::ReferenceTick())
                                              : static_cast<u32>(::Random.randI(3, 10)));
 
         // Test for good occluder - should be improved :)
@@ -389,7 +389,7 @@ BOOL CHOM::visible(vis_data& vis)
     if (result)
         // visible - delay next test
         vis.hom_frame = frame_current + (ImmersionReplay::ReferenceActive()
-                                             ? hom_vis_retest_delay(vis, frame_current)
+                                             ? hom_vis_retest_delay(vis, ImmersionReplay::ReferenceTick())
                                              : static_cast<u32>(::Random.randI(5 * 2, 5 * 5)));
     else
         // hidden - schedule to next frame
