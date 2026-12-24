@@ -151,6 +151,11 @@ def hemi_material(position):
     return hemi, material
 
 
+def finite(gbuffer):
+    """Pixels whose packed normal (xy) and view depth (z) are both finite."""
+    return np.isfinite(gbuffer["position"][..., :3]).all(axis=-1)
+
+
 def differences(ref, other, limits):
     bad_limits = limits["bad_pixel"]
     za, zb = ref["position"][..., 2].astype(np.float32), other["position"][..., 2].astype(np.float32)
@@ -160,7 +165,7 @@ def differences(ref, other, limits):
     hemi_a, material_a = hemi_material(ref["position"])
     hemi_b, material_b = hemi_material(other["position"])
     return {
-        "coverage": (za != 0) != (zb != 0),
+        "coverage": ((za != 0) != (zb != 0)) | ~(finite(ref) & finite(other)),
         "albedo_rgb": both & (colour[..., :3].max(axis=-1) > bad_limits["albedo_codes_255"]),
         "alpha": both & (colour[..., 3] > bad_limits["albedo_codes_255"]),
         "depth": both & (np.abs(za - zb) > bad_limits["depth_relative"] * np.abs(za)),
@@ -171,7 +176,7 @@ def differences(ref, other, limits):
 
 
 def classify(still, ref, other, trees, sunless):
-    sky = (ref["position"][..., 2] == 0) & (other["position"][..., 2] == 0)
+    sky = (ref["position"][..., 2] == 0) & (other["position"][..., 2] == 0) & finite(ref) & finite(other)
     a, b = still["scene_color"][..., :3].astype(np.float32), sunless["scene_color"][..., :3].astype(np.float32)
     unlit = (np.abs(a - b).max(axis=-1) <= 1.0 / 256) & (still["position"][..., 2] != 0)  # still run only
     trees = trees & ~sky

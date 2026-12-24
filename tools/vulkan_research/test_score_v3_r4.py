@@ -147,6 +147,21 @@ class Score(unittest.TestCase):
                 opaque = report["frames"]["250"]["vk_still"]["opaque"]
                 self.assertEqual((code, opaque["bad"], opaque["coverage"] > 0), (1, 1, True))
 
+    def test_non_finite_depth_or_normal_is_bad_on_either_side(self):
+        for channel in (0, 1, 2):
+            for value in (np.nan, np.inf):
+                for column in (3, 7):  # geometry, sky
+                    with self.subTest(side="vk", channel=channel, value=value, column=column):
+                        code, report = self.vk_with(lambda p, c: p.__setitem__((0, column, channel), value))
+                        opaque = report["frames"]["250"]["vk_still"]["opaque"]
+                        self.assertEqual((code, opaque["bad"], opaque["coverage"] > 0), (1, 1, True))
+        position, color = gbuffer(lambda p: p.__setitem__((0, 3, 0), np.nan))
+        vk(self.root / "vk", position, color)
+        for run in ("still", "still-b"):  # the same NaN on both R4 sides still counts
+            r4(self.root / run, position, color)
+        code, report = self.run_score()
+        self.assertEqual((code, report["frames"]["250"]["r4_repeat"]["opaque"]["bad"]), (1, 1))
+
     def test_minimum_pixels_and_missed_planted_fault(self):
         self.limits["min_class_pixels"]["unlit"] = 100
         s.LIMITS.write_text(json.dumps(self.limits))
