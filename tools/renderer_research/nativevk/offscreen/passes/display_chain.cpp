@@ -19,6 +19,7 @@
 #include "prefill.h"
 #include "textures.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -420,7 +421,12 @@ offscreen::Outcome chainPass(const offscreen::Device& device)
     const auto score = [&](const std::string& name, const Image& expect, const Image& got, bool bytes) {
         const size_t n = wrong(expect, got, bytes);
         const bool ok = n <= expect.texels.size() * t["max_bad_fraction"];
-        std::printf("display_chain: %s wrong=%zu of %zu %s\n", name.c_str(), n, expect.texels.size(), ok ? "ok" : "BAD");
+        float largest = 0; // report only: codes for 8-bit images, value for RGBA16F
+        for (size_t i = 0; i < expect.texels.size(); ++i)
+            for (int c = 0; c < 4; ++c)
+                largest = std::max(largest, std::fabs(got.texels[i][c] - expect.texels[i][c]));
+        std::printf("display_chain: %s wrong=%zu of %zu largest_error=%.5f%s %s\n", name.c_str(), n,
+            expect.texels.size(), bytes ? largest * 255.f : largest, bytes ? " codes" : "", ok ? "ok" : "BAD");
         outcome.passed &= ok;
     };
     const auto matches = [&](float got, float expect) {
