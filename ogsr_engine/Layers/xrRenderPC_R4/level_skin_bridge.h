@@ -691,6 +691,38 @@ inline bool packRow(const CSkeletonX::SSkinReplica& replica, uint32_t row, uint3
     return core::packVertex(position, normal, joints, weights, influences, out, error);
 }
 
+// Diagnostic by Claude Sonnet 5.6: a rejected skin mesh names its model, how
+// many source rows break the weight rules and the raw values of the first ones.
+inline void reportBadWeights(const Candidate& c)
+{
+    if (c.influences < 2u || c.influences > 4u)
+        return;
+    uint32_t bad = 0;
+    for (uint32_t row = 0; row < c.replica.rows; ++row)
+    {
+        float w[3] = {0.f, 0.f, 0.f};
+        if (c.influences == 2u)
+            w[0] = static_cast<const vertBoned2W*>(c.replica.vertices)[row].w;
+        else if (c.influences == 3u)
+            std::memcpy(w, static_cast<const vertBoned3W*>(c.replica.vertices)[row].w, 2u * sizeof(float));
+        else
+            std::memcpy(w, static_cast<const vertBoned4W*>(c.replica.vertices)[row].w, sizeof(w));
+        float residual = 1.f;
+        bool outside = false;
+        for (uint32_t i = 0; i + 1u < c.influences; ++i)
+        {
+            outside = outside || !(w[i] >= 0.f && w[i] <= 1.f);
+            residual -= w[i];
+        }
+        if (!outside && residual >= -1.f / 255.f)
+            continue;
+        if (bad++ < 8u)
+            Msg("N7SKINWEIGHT model=[%s] child=%u influences=%u row=%u/%u w=%.9g,%.9g,%.9g residual=%.9g",
+                c.model ? c.model : "-", c.child, c.influences, row, c.replica.rows, w[0], w[1], w[2], residual);
+    }
+    Msg("N7SKINWEIGHT model=[%s] child=%u bad_rows=%u", c.model ? c.model : "-", c.child, bad);
+}
+
 // Resolves (or builds once) the immutable geometry of one replica in the one
 // shared per-generation cache. On a miss every source row is validated and
 // packed; on a hit the cached mesh is reused and only the O(1) joint bound of
@@ -737,6 +769,7 @@ inline const GeometryEntry* geometryForHands(const Candidate& c, const char*& ou
     {
         if (!packRow(c.replica, row, c.influences, mesh->vb[row], error))
         {
+            reportBadWeights(c);
             outError = error;
             return nullptr;
         }
