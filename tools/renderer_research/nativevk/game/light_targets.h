@@ -160,6 +160,10 @@ public:
     void toSampled(VkCommandBuffer cmd, Plane plane);
     void toAttachment(VkCommandBuffer cmd, Plane plane);
 
+    // Replaces the accum plane with source (same extent and format, in
+    // TRANSFER_SRC_OPTIMAL) and leaves the plane sampled. Outside rendering.
+    void copyIntoAccum(VkCommandBuffer cmd, VkImage source);
+
     // Copies the accum plane into the sky or weather readback and returns the
     // plane to the colour attachment layout. Requires a sampled bound epoch,
     // both snapshots recorded at most once each and in sky-then-weather order

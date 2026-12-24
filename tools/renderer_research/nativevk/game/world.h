@@ -24,13 +24,25 @@
 namespace level_surface { struct Binding; }
 namespace level_ui { struct Frame; struct Result; }
 namespace vk_frame { struct StaticExtra;
-struct Wind; }
+struct Wind; struct SunShadows; struct Mesh; }
 
 namespace gamevk
 {
 class Flat;
 class LevelGpu;
 class Textures;
+
+// The sections of a submitFrame frame. The old route passes none.
+struct FrameSections
+{
+    const vk_frame::Wind* wind = nullptr;
+    // Null: no direct sun at all, as R4 with bSUN false (its sun is only
+    // lit inside the cascade pass).
+    const vk_frame::SunShadows* sun = nullptr;
+    const vk_frame::Mesh* meshes = nullptr; // Frame::meshes
+    uint32_t meshCount = 0;
+    const Textures* frameImages = nullptr;  // alpha model casters, by Frame::images index
+};
 
 class World
 {
@@ -124,7 +136,7 @@ public:
     void recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
         const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra = nullptr,
         Flat* flat = nullptr, const level_ui::Frame* flatUi = nullptr,
-        level_ui::Result* flatResult = nullptr, const vk_frame::Wind* wind = nullptr);
+        level_ui::Result* flatResult = nullptr, const FrameSections* sections = nullptr);
     bool submitted(const vkwsi::Frame& frame);
 private:
     void recordFrame(const vkwsi::Frame& frame, const float* vp,

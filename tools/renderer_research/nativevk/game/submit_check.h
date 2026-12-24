@@ -25,7 +25,7 @@ inline const char* sectionToken(uint32_t bit)
     return "section_unknown_not_drawn";
 }
 
-inline constexpr uint32_t drawnSections = vk_frame::Section::wind;
+inline constexpr uint32_t drawnSections = vk_frame::Section::wind | vk_frame::Section::sun;
 
 // Names the first part of a structurally readable frame that is not drawn, or
 // returns null. view and section receive the Result fields.

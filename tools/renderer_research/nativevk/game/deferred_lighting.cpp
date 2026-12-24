@@ -572,7 +572,7 @@ struct DeferredLighting::State
     void record(const vkwsi::Frame& frame, LightTargets& targets,
         const vk_game::DeferredPacket& packet, const level_view::Atmosphere& atmosphere,
         VkImageView idView, VkImageView environment0, VkImageView environment1,
-        VkImageView cleanColor)
+        VkImageView cleanColor, VkImage accumulation)
     {
         // ---- Validation: nothing mutates before every guard passes. ----
         const VkCommandBuffer cmd = frame.cmd;
@@ -687,10 +687,16 @@ struct DeferredLighting::State
         const VkExtent2D extent{targets.width(), targets.height()};
         // PSAccum: the sampled weather scratch returns to its attachment
         // layout for the load, then accumulates into the RGBA16F Accum plane.
-        targets.toAttachment(cmd, LightTargets::Plane::Accum);
-        renderFullscreen(cmd, accumView, extent, accumPipeline, accumLayout, slot.accumSet,
-            VK_ATTACHMENT_LOAD_OP_LOAD);
-        targets.toSampled(cmd, LightTargets::Plane::Accum);
+        // With the Sun section the accumulation was drawn by sun_stage.cpp.
+        if (accumulation)
+            targets.copyIntoAccum(cmd, accumulation);
+        else
+        {
+            targets.toAttachment(cmd, LightTargets::Plane::Accum);
+            renderFullscreen(cmd, accumView, extent, accumPipeline, accumLayout, slot.accumSet,
+                VK_ATTACHMENT_LOAD_OP_LOAD);
+            targets.toSampled(cmd, LightTargets::Plane::Accum);
+        }
         // PSResolve: explicit Scene load ordering (the prepopulated sky must
         // survive the id-0 discards), resolve accum + both environment cubes.
         targets.toAttachment(cmd, LightTargets::Plane::Scene);
@@ -731,10 +737,10 @@ DeferredLighting::~DeferredLighting() = default;
 void DeferredLighting::record(const vkwsi::Frame& frame, LightTargets& targets,
     const vk_game::DeferredPacket& packet, const level_view::Atmosphere& atmosphere,
     VkImageView idView, VkImageView environment0, VkImageView environment1,
-    VkImageView cleanColor)
+    VkImageView cleanColor, VkImage accumulation)
 {
     state_->record(frame, targets, packet, atmosphere, idView, environment0,
-        environment1, cleanColor);
+        environment1, cleanColor, accumulation);
 }
 
 void DeferredLighting::validate(const vk_game::DeferredPacket& packet,
