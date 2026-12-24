@@ -30,7 +30,9 @@ bool ConfigureVkWindow(HWND window)
         return false;
     }
 
-    constexpr DWORD style = WS_OVERLAPPEDWINDOW;
+    // A captioned window cannot be as tall as the monitor, so Windows cuts the client to less than
+    // the desktop mode. -vk_collect compares its view with R4 runs at that mode: borderless, not exclusive.
+    const DWORD style = vk_startup::options.collect ? WS_POPUP : WS_OVERLAPPEDWINDOW;
     RECT bounds{0, 0, static_cast<LONG>(psCurrentVidMode[0]), static_cast<LONG>(psCurrentVidMode[1])};
     const auto extendedStyle = static_cast<DWORD>(GetWindowLongPtrW(window, GWL_EXSTYLE));
     SetLastError(ERROR_SUCCESS);
@@ -64,7 +66,11 @@ class VkDeviceRender final : public IRenderDeviceRender
 public:
     ~VkDeviceRender() override { Destroy(); }
     void Copy(IRenderDeviceRender&) override {}
-    void OnDeviceDestroy(BOOL) override {}
+    void OnDeviceDestroy(BOOL keepTextures) override
+    {
+        void VkCollectDeviceDestroy(bool);
+        VkCollectDeviceDestroy(!!keepTextures);
+    }
     void SetupStates() override {}
     void OnDeviceCreate() override { if (vk_game::live) ::Render->create(); }
 
@@ -129,7 +135,7 @@ public:
             Fail("incomplete module API");
             return;
         }
-        const bool created = vk_startup::options.deferred
+        const bool created = vk_startup::options.needsDeferredDevice()
             ? api->createDeferred(window, Msg, vk_startup::options.validation)
             : vk_startup::options.flat
                 ? api->createFlat(window, Msg, vk_startup::options.validation)
@@ -157,6 +163,8 @@ public:
 
     void Destroy() override
     {
+        void VkCollectDeviceRelease();
+        VkCollectDeviceRelease();
         if (module)
         {
             const auto* api = std::exchange(vk_game::api, nullptr);
@@ -192,7 +200,11 @@ public:
     void ResourcesPrefetchCreateTexture(LPCSTR) override {}
     DeviceState GetDeviceState() override { return vk_game::api && !vk_game::failed ? dsOK : dsLost; }
     void OnAssetsChanged() override {}
-    IResourceManager* GetResourceManager() const override { return nullptr; }
+    IResourceManager* GetResourceManager() const override
+    {
+        IResourceManager* VkCollectResourceManager();
+        return VkCollectResourceManager(); // null unless -vk_collect
+    }
 
 private:
     HMODULE module = nullptr;

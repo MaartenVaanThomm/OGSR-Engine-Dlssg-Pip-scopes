@@ -640,6 +640,10 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
 
     vk_game::selected = mode == Mode::game;
     vk_game::live = vk_game::selected && vk_startup::options.live;
+    {
+        extern ENGINE_API bool g_level_collect;
+        g_level_collect = vk_game::live && vk_startup::options.collect;
+    }
 
     // Adjust player & computer name for Asian
     if (pSettings->line_exist("string_table", "no_native_input"))

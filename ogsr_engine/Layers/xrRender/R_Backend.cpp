@@ -43,6 +43,9 @@ public:
 // Create Quad-IB
 void CRender::CreateQuadIB()
 {
+    if (HW.noLegacy) // the indices stay in CPU memory, QuadIB stays null
+        return;
+
     D3D_BUFFER_DESC desc{};
     desc.ByteWidth = sizeof IndexBuffer.Indices;
     // desc.Usage = D3D_USAGE_IMMUTABLE;
@@ -61,6 +64,12 @@ void CRender::CreateQuadIB()
 // Device dependance
 void CBackend::OnDeviceCreate()
 {
+    if (HW.noLegacy) // no annotation, debug draw or instanced flora buffers
+    {
+        Invalidate();
+        return;
+    }
+
 #ifdef TRACY_ENABLE
     HW.get_context(context_id)->QueryInterface(IID_PPV_ARGS(&pAnnotation));
 #endif

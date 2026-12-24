@@ -53,11 +53,16 @@ dx10ConstantBuffer::dx10ConstantBuffer(ID3DShaderReflectionConstantBuffer* pTabl
 
     m_uiMembersCRC = crc32(&m_MembersList[0], Desc.Variables * sizeof(m_MembersList[0]));
 
-    R_CHK(dx10BufferUtils::CreateConstantBuffer(&m_pBuffer, Desc.Size));
+    // Reflection metadata and the CPU shadow survive without a device.
+    if (HW.noLegacy)
+        m_pBuffer = nullptr;
+    else
+        R_CHK(dx10BufferUtils::CreateConstantBuffer(&m_pBuffer, Desc.Size));
 
     m_pBufferData = xr_malloc(Desc.Size);
 
-    DXUT_SetDebugName(m_pBuffer, Desc.Name);
+    if (m_pBuffer)
+        DXUT_SetDebugName(m_pBuffer, Desc.Name);
 }
 
 bool dx10ConstantBuffer::Similar(const dx10ConstantBuffer& _in) const

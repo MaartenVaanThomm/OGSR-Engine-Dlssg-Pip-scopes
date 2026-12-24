@@ -269,6 +269,9 @@ struct Options
     // along +z from shadowedAt.
     uint32_t shadowed = 0;
     bool spot = false;
+    // Modes 10-12 on the rigid and skinned quads; 0 keeps Bump.
+    uint32_t modelMode = 0;
+    float detailScale = 4.f, foliageGloss = 0.6f, wetness = 0.3f;
 };
 
 // One frame. Owns everything the pointers reach; not copyable.
@@ -342,8 +345,29 @@ struct Frame
             hemi[i] = {i == 3 ? level_hemi::Source::Tree : level_hemi::Source::Vertex,
                 level.bindings[draws[i].material].images[0]};
 
-        models.rigid.push_back(modelBinding(level_model_surface::Mode::Bump, "rigid", 2.f));
-        models.skin.push_back(modelBinding(level_model_surface::Mode::Bump, "skinned", 2.f));
+        if (options.modelMode == 0)
+        {
+            models.rigid.push_back(modelBinding(level_model_surface::Mode::Bump, "rigid", 2.f));
+            models.skin.push_back(modelBinding(level_model_surface::Mode::Bump, "skinned", 2.f));
+        }
+        else
+        {
+            const auto mode = static_cast<level_model_surface::Mode>(options.modelMode);
+            auto binding = modelBinding(mode, "mode" + std::to_string(options.modelMode), 2.f);
+            if (mode == level_model_surface::Mode::FlatDetail || mode == level_model_surface::Mode::ColorClassic)
+                binding.scale = options.detailScale;
+            if (mode == level_model_surface::Mode::ColorClassic)
+                binding.parallax = 0.02f;
+            if (mode == level_model_surface::Mode::ArefFoliage)
+            {
+                binding.material = 0.15f;
+                binding.alphaRef = cutoutRef;
+                binding.foliageGloss = options.foliageGloss;
+                binding.wetness = options.wetness;
+            }
+            models.rigid.push_back(binding);
+            models.skin.push_back(binding);
+        }
         models.hands.push_back(modelBinding(level_model_surface::Mode::Hud, "arm", 0.15f));
 
         level_lighting::Direct direct{};

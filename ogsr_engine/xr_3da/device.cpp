@@ -122,6 +122,8 @@ BOOL CRenderDevice::Begin()
 
 void CRenderDevice::Clear() { ::Render->Clear(); }
 
+extern ENGINE_API void (*g_level_collect_flush)();
+
 void CRenderDevice::End()
 {
     if (dwPrecacheFrame)
@@ -383,7 +385,7 @@ void CRenderDevice::on_idle()
         // does not consume the future: the later awaiter.valid()/wait() stays valid and returns at once.
         // The job only touches second_tasks from inside itself, so it is complete after this join.
         // Not taken in normal play: Render then overlaps the worker as before.
-        if ((vk_startup::options.matchedRigidControl() || (vk_startup::options.rigid && vk_startup::options.mode != vk_startup::Mode::r4)) && ImmersionReplay::ReferenceActive() && awaiter.valid())
+        if ((vk_startup::options.pinsReferencePose() || vk_startup::options.matchedRigidControl() || (vk_startup::options.rigid && vk_startup::options.mode != vk_startup::Mode::r4)) && ImmersionReplay::ReferenceActive() && awaiter.valid())
             awaiter.wait();
 
         Statistic->RenderTOTAL_Real.FrameStart();
@@ -408,7 +410,16 @@ void CRenderDevice::on_idle()
                     // flat submit: world.frame() submits the game frame, the menu submits here. A menu
                     // frame never reaches the world pass. Ordinary runs take the unchanged Render().
                     bool flatMenu = false;
-                    if (vk_startup::options.flat)
+                    // -vk_collect: R4's CLevel::OnRender order, Calculate then Render then
+                    // the real UI, so replays see the same state at each step.
+                    const bool collect = vk_startup::options.collect && !(vk_startup::options.flat && IsMainMenuActive());
+                    if (collect)
+                    {
+                        ::Render->Calculate();
+                        if (!vk_game::failed)
+                            ::Render->Render();
+                    }
+                    if (vk_startup::options.flat && !vk_game::failed)
                     {
                         flatMenu = IsMainMenuActive();
                         if (flatMenu)
@@ -425,8 +436,10 @@ void CRenderDevice::on_idle()
                             vk_game::failed = true;
                         }
                     }
-                    if (!flatMenu && !vk_game::failed)
+                    if (!collect && !flatMenu && !vk_game::failed)
                         ::Render->Render();
+                    if (collect && g_level_collect_flush)
+                        g_level_collect_flush(); // the collected frame plus its UI
                     if (!vk_game::failed)
                     {
                         ImmersionReplay::OnPresentedFrame();
@@ -588,6 +601,12 @@ void CRenderDevice::Run()
             // N5.1: allow normal keyboard/mouse player control when live without immersion replay flags.
             if (vk_game::live && !ImmersionReplay::ReferenceActive() && !strstr(Core.Params, "-immersion_"))
                 pInput->clip_cursor(true);
+            // Reference replay: R4 starts the simulated clock in the first FrameMove, before the
+            // start command runs. Here the level starts before any FrameMove, so the server latched
+            // game time on the wall clock and the jump to the clock base added about 100 game seconds
+            // (another sun direction). No level exists yet: the clock starts and holds, without a tick.
+            if (vk_startup::options.collect && ImmersionReplay::ReferenceActive())
+                ImmersionReplay::OnFrame();
             StartVkLevelLoading();
         }
     }

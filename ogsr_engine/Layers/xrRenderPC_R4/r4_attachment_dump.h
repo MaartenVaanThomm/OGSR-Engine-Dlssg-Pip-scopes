@@ -77,7 +77,8 @@ struct State {
     // Per-view snapshot taken at the start of that view's phase_combine; used by every record of the
     // view so jitter/size state cannot drift (the PiP view overwrites the jitter globals).
     struct ViewState { bool set = false; int resetPending = -1; unsigned rw = 0, rh = 0, dw = 0, dh = 0;
-        unsigned aaMode = 0; bool jitterValid = false; float jpx[2] = {}, jndc[2] = {}, phase = 0.f; };
+        unsigned aaMode = 0; bool jitterValid = false; float jpx[2] = {}, jndc[2] = {}, phase = 0.f;
+        float vp[16] = {}; };
     ViewState view[2];
 };
 inline State& state() { static State s; return s; }
@@ -198,6 +199,7 @@ inline void noteView(bool pip, int resetPending, unsigned rw, unsigned rh, unsig
     State::ViewState& v = state().view[pip ? 1 : 0];
     v.set = true; v.resetPending = resetPending; v.rw = rw; v.rh = rh; v.dw = dw; v.dh = dh;
     v.aaMode = pip ? NO_AA : unsigned(ps_r_pp_aa_mode); // PiP never runs an AA pass
+    std::memcpy(v.vp, &Device.mFullTransform, sizeof(v.vp)); // read-only record
     v.jitterValid = ps_r_taa_jitter.z >= 0.f;
     v.jpx[0] = ps_r_taa_jitter_full.x; v.jpx[1] = ps_r_taa_jitter_full.y;
     v.jndc[0] = ps_r_taa_jitter.x; v.jndc[1] = ps_r_taa_jitter.y; v.phase = ps_r_taa_jitter.z;
@@ -271,18 +273,22 @@ inline void dump(u32 contextId, const char* stage, const char* role, ID3D11Resou
     src->Release();
     if (!ok) { char det[24]; std::snprintf(det, sizeof(det), "gle=%lu", GetLastError()); errorRecord(stage, role, pip, "write_file", det); return; }
     s.used += bytes;
-    char b[900];
+    const float* cam = vs.set ? vs.vp : &Device.mFullTransform.m[0][0];
+    char vp[320];
+    std::snprintf(vp, sizeof(vp), "[%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g]",
+        cam[0], cam[1], cam[2], cam[3], cam[4], cam[5], cam[6], cam[7], cam[8], cam[9], cam[10], cam[11], cam[12], cam[13], cam[14], cam[15]);
+    char b[1400];
     std::snprintf(b, sizeof(b),
         "{\"kind\":\"dump\",\"play_frame\":%d,\"device_frame\":%u,\"view\":\"%s\",\"seq\":%u,\"stage\":\"%s\",\"role\":\"%s\",\"width\":%u,\"height\":%u,"
         "\"format\":\"%s\",\"bytes_per_pixel\":%u,\"components\":%u,\"component_bits\":\"%s\",\"numeric\":\"%s\",\"array_slice0\":%s,\"byte_size\":%llu,"
         "\"file\":\"%s\",\"fnv1a64\":\"%016llx\",\"taa\":{\"aa_mode\":\"%s\",\"jitter_valid\":%s,\"jitter_px\":[%.9g,%.9g],\"jitter_ndc\":[%.9g,%.9g],\"jitter_phase\":%.9g},"
-        "\"history_reset_pending\":%d,\"render_size\":[%u,%u],\"display_size\":[%u,%u]}",
+        "\"history_reset_pending\":%d,\"render_size\":[%u,%u],\"display_size\":[%u,%u],\"view_projection\":%s}",
         s.curPlay, unsigned(Device.dwFrame), pip ? "pip" : "main", s.seq[view]++, stage, role, d.Width, d.Height,
         f.label, f.bpp, f.components, f.bits, f.numeric, d.ArraySize > 1 ? "true" : "false", bytes, name, static_cast<unsigned long long>(hash),
         aaLabel(vs.set ? vs.aaMode : (pip ? unsigned(NO_AA) : unsigned(ps_r_pp_aa_mode))), jv ? "true" : "false",
         vs.set ? vs.jpx[0] : ps_r_taa_jitter_full.x, vs.set ? vs.jpx[1] : ps_r_taa_jitter_full.y,
         vs.set ? vs.jndc[0] : ps_r_taa_jitter.x, vs.set ? vs.jndc[1] : ps_r_taa_jitter.y, vs.set ? vs.phase : ps_r_taa_jitter.z,
-        vs.resetPending, vs.rw, vs.rh, vs.dw, vs.dh);
+        vs.resetPending, vs.rw, vs.rh, vs.dw, vs.dh, vp);
     manifestWrite(b);
     Msg("R4DUMP dump %d %s %s %s %ux%u %s %llu bytes", s.curPlay, pip ? "pip" : "main", stage, role, d.Width, d.Height, f.label, bytes);
 }

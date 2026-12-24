@@ -283,6 +283,9 @@ public:
     void phase_ssfx_bloom(CBackend& cmd_list);
     void phase_luminance(CBackend& cmd_list);
     void phase_combine(CBackend& cmd_list);
+    // Borrowed by the local-light harvest (level_local_bridge.h).
+    const ref_shader& borrowed_accum_point() const { return s_accum_point; }
+    const ref_shader& borrowed_accum_spot() const { return s_accum_spot; }
     void phase_pp(CBackend& cmd_list);
     void phase_combine_volumetric(CBackend& cmd_list);
 

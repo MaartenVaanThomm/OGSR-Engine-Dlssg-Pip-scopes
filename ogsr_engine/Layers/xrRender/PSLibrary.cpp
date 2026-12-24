@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../Include/level_backend.h"
 #include "../../Include/vk_game_api.h"
 
 #include "PSLibrary.h"
@@ -26,7 +27,7 @@ void CPSLibrary::LoadAll()
         }
     }
 
-    if (!vk_game::live)
+    if (!vk_game::live || level_backend::collecting())
         for (auto& pair : m_PEDs)
             pair.second->CreateShader();
 }

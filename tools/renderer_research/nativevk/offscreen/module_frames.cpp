@@ -853,6 +853,70 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         samePlanes("unused table entries", baseline, out / "world" / "f14");
     }
 
+    // Model modes 10-12 (the N7 modules) on the rigid and skinned quads.
+    {
+        // Centres of the two quads: (-12,-4,10) and (-4,-4,10).
+        const size_t pixels[] = {252u * scene::width + 104u, 252u * scene::width + 248u};
+        const auto draw = [&](int32_t play, const scene::Options& overrides, const std::string& what) {
+            scene::Options o = overrides;
+            o.worldGeneration = 101;
+            o.capturePlay = play;
+            o.generation = 200u + static_cast<uint32_t>(play);
+            const scene::Frame frame(level, o);
+            check("packet " + what + " " + frame.error, frame.packet != nullptr);
+            if (frame.packet)
+                submit(api, frame.frame, vk_frame::Status::Submitted, "", what);
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const auto texel = [](const fs::path& dir, const char* name, size_t pixel, size_t size) {
+            const auto bytes = read(dir / name);
+            return bytes.size() >= (pixel + 1) * size
+                ? std::vector<char>(bytes.begin() + pixel * size, bytes.begin() + (pixel + 1) * size)
+                : std::vector<char>{};
+        };
+        // albedo is RGBA8, gloss in alpha.
+        const auto gloss = [&](const fs::path& dir, size_t pixel) {
+            const auto value = texel(dir, "main.albedo.raw", pixel, 4);
+            return value.empty() ? -1 : int(static_cast<uint8_t>(value[3]));
+        };
+        const auto mode = [](uint32_t value) {
+            scene::Options o;
+            o.modelMode = value;
+            return o;
+        };
+        const fs::path flatDetail = draw(15, mode(10), "mode 10 FlatDetail");
+        const fs::path foliage = draw(16, mode(11), "mode 11 ArefFoliage");
+        const fs::path color = draw(17, mode(12), "mode 12 ColorClassic");
+        scene::Options o = mode(10);
+        o.detailScale = 1.f;
+        const fs::path wrongScale = draw(18, o, "planted mode 10 scale");
+        o = mode(11);
+        o.foliageGloss = 0.f;
+        const fs::path noGloss = draw(19, o, "planted mode 11 gloss");
+        o = mode(11);
+        o.wetness = 0.9f;
+        const fs::path wet = draw(29, o, "mode 11 wet");
+        for (const size_t pixel : pixels)
+        {
+            const std::string at = pixel == pixels[0] ? " rigid" : " skinned";
+            for (const auto& [dir, name] : {std::pair{flatDetail, "10"}, std::pair{foliage, "11"},
+                     std::pair{color, "12"}})
+            {
+                const auto albedo = texel(dir, "main.albedo.raw", pixel, 4);
+                check(std::string("mode ") + name + " drawn" + at, !albedo.empty() &&
+                    albedo != texel(baseline, "main.albedo.raw", pixel, 4) &&
+                    texel(dir, "main.id.raw", pixel, 4) == texel(baseline, "main.id.raw", pixel, 4));
+            }
+            check("mode 10 gloss" + at, gloss(flatDetail, pixel) == 2);
+            check("mode 11 gloss" + at, std::abs(gloss(foliage, pixel) - 153) <= 1);
+            check("planted zero foliage gloss detected" + at, gloss(noGloss, pixel) == 0);
+            check("mode 11 wetness moves the normal" + at,
+                texel(foliage, "main.position.raw", pixel, 8) != texel(wet, "main.position.raw", pixel, 8));
+        }
+        check("planted wrong detail scale detected",
+            read(flatDetail / "main.albedo.raw") != read(wrongScale / "main.albedo.raw"));
+    }
+
     // UI over the lit frame.
     for (const bool planted : {false, true})
     {

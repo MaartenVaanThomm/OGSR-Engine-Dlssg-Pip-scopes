@@ -5,6 +5,7 @@
 // N6.1 add_Visual forwarding for the -vk_rigid CPU dynamic walk by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 // N6.1 gameplay ViewBase frustum update in OnCameraUpdated by Gemini 4 Hydrogen (Medium), 14 December 2026.
 // N6.3 -level_ui paused-menu prelude tolerance and flat UI cache cleanup by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+// N7 V3 -vk_collect adapter (vk_collect_renderer.h) derives from these classes, by Claude Sonnet 5.6.
 // N6.4 console save Screenshot(SM_FOR_GAMESAVE) queue and unload check by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #pragma once
 #include "../../Include/vk_game_api.h"
@@ -16,7 +17,7 @@ void DestroyVkDeviceRender(IRenderDeviceRender*);
 
 namespace
 {
-class VkLoadingFactory final : public IRenderFactory
+class VkLoadingFactory : public IRenderFactory
 {
     IUIShader* CreateUIShader() override { return VkCreateShader(); }
     void DestroyUIShader(IUIShader* shader) override { VkDestroyShader(shader); }
@@ -48,8 +49,9 @@ class VkLoadingFactory final : public IRenderFactory
     void DestroyRenderDeviceRender(IRenderDeviceRender* device) override { DestroyVkDeviceRender(device); }
 };
 
-class VkLoadingRenderer final : public IRender_interface
+class VkLoadingRenderer : public IRender_interface
 {
+protected:
     static void unsupported(const char* operation)
     {
         Msg("! R5VK unsupported renderer operation %s", operation);
@@ -266,10 +268,13 @@ VkLoadingFactory loadingFactory;
 VkLoadingRenderer loadingRenderer;
 }
 
+#include "vk_collect_renderer.h"
+
 void AttachVkRender()
 {
-    ::Render = &loadingRenderer;
-    ::RenderFactory = &loadingFactory;
+    const bool collect = vk_startup::options.collect;
+    ::Render = collect ? static_cast<IRender_interface*>(&collectRenderer) : &loadingRenderer;
+    ::RenderFactory = collect ? static_cast<IRenderFactory*>(&collectFactory) : &loadingFactory;
     ::DU = nullptr;
     DRender = &loadingDebug;
     UIRender = VkUiRender();

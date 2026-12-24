@@ -730,7 +730,7 @@ void CModelPool::memory_stats(u32& vb_mem_video, u32& vb_mem_system, u32& ib_mem
         dxRender_Visual* ptr = it->model;
         const Fvisual* vis_ptr = smart_cast<Fvisual*>(ptr);
 
-        if (vis_ptr == nullptr)
+        if (vis_ptr == nullptr || HW.noLegacy) // no D3D11 buffers to measure
             continue;
 
         D3D_BUFFER_DESC IB_desc;

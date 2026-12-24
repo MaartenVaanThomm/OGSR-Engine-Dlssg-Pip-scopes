@@ -101,14 +101,8 @@ public:
 
 //////////////////////////////////////////////////////////////////////////
 // Just two static storage
-void CRender::create()
+void CRender::createOptions()
 {
-    particles_pool.init();
-    light_pool.init();
-    r_sun.sun_cascade_pool.init();
-
-    Device.seqFrame.Add(this, REG_PRIORITY_HIGH + 10000);
-
     m_SMAPSize = 0; //этому параметру присваивается нужное значение непосредственно перед компиляцией нужного шейдера, т.к. в каждом шейдере теперь используется разный размер smap
 
     // options (smap-pool-size)
@@ -139,6 +133,28 @@ void CRender::create()
         }
 
         Msg("Export custom shader done!!!");
+    }
+}
+
+void CRender::create()
+{
+    particles_pool.init();
+    light_pool.init();
+    r_sun.sun_cascade_pool.init();
+
+    Device.seqFrame.Add(this, REG_PRIORITY_HIGH + 10000);
+
+    createOptions();
+
+    if (HW.noLegacy)
+    {
+        // vk_collect: Vulkan owns the GPU targets. Keep the CPU pools, the model
+        // factory, the shader library and a dimension-only Target.
+        Target = xr_new<CRenderTarget>();
+        Models = xr_new<CModelPool>();
+        PSLibrary.OnCreate();
+        Msg("R5VK collect CPU renderer ready");
+        return;
     }
 
     Target = xr_new<CRenderTarget>(); // Main target
@@ -527,7 +543,8 @@ u32 CRender::GetCacheStatPolys()
 template <typename T>
 static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 const buffer_size, LPCSTR const file_name, T*& result, bool const disasm, const char* dbg_name)
 {
-    result->sh = ShaderTypeTraits<T>::CreateHWShader(buffer, buffer_size);
+    result->sh = HW.noLegacy ? nullptr : ShaderTypeTraits<T>::CreateHWShader(buffer, buffer_size);
+    result->present = HW.noLegacy || result->sh;
 
     if (result->sh)
     {
@@ -564,13 +581,16 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
     if (pTarget[0] == 'p')
     {
         SPS* sps_result = (SPS*)result;
-        _result = HW.pDevice->CreatePixelShader(buffer, buffer_size, nullptr, &sps_result->sh);
+        // No-legacy keeps a null handle; reflection below needs only bytecode.
+        _result = HW.noLegacy ? S_OK : HW.pDevice->CreatePixelShader(buffer, buffer_size, nullptr, &sps_result->sh);
         if (FAILED(_result))
         {
             Msg("! PS: [%s]", file_name);
             Msg("! CreatePixelShader hr == 0x%08x", _result);
             return E_FAIL;
         }
+
+        sps_result->present = true;
 
         if (sps_result->sh)
         {
@@ -602,7 +622,7 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
     {
         SVS* svs_result = (SVS*)result;
 
-        _result = HW.pDevice->CreateVertexShader(buffer, buffer_size, nullptr, &svs_result->sh);
+        _result = HW.noLegacy ? S_OK : HW.pDevice->CreateVertexShader(buffer, buffer_size, nullptr, &svs_result->sh);
 
         if (FAILED(_result))
         {
@@ -610,6 +630,8 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
             Msg("! CreatePixelShader hr == 0x%08x", _result);
             return E_FAIL;
         }
+
+        svs_result->present = true;
 
         if (svs_result->sh)
         {

@@ -120,6 +120,9 @@ public:
     void r_dsgraph_insert_static(dxRender_Visual* pVisual);
     void r_dsgraph_insert_dynamic(IRenderable* root, dxRender_Visual* pVisual, Fmatrix& xform, Fvector& center);
 
+    // -vk_collect: harvest-only walks (level_collect_dsgraph.cpp).
+    void collect_graph_static();
+    void collect_graph_dynamic();
     void r_dsgraph_render_graph_static(const u32 _priority, const bool skip_tree_branches = false);
     void r_dsgraph_render_graph_dynamic(u32 _priority);
 

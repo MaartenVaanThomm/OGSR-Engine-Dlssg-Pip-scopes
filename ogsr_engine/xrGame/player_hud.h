@@ -368,11 +368,7 @@ public:
     attachable_hud_item* attached_item(u16 item_idx) { return m_attached_items[item_idx]; };
     void detach_item_idx(u16 idx);
     void detach_item(CHudItem* item);
-    void detach_all_items()
-    {
-        m_attached_items[0] = nullptr;
-        m_attached_items[1] = nullptr;
-    }
+    void detach_all_items();
 
     void calc_transform(u16 attach_slot_idx, const Fmatrix& offset, Fmatrix& result);
     // B1: which primary transform an attached item derives from (mirrored by sync_item_sway;

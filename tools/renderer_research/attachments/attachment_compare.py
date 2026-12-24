@@ -254,7 +254,7 @@ def _validate_full_gate(tolerances, expect, thr, rep):
 # ----------------------------------------------------------------------------- manifest side
 def _validate_dump(r, frames):
     p = []
-    if set(r) != DUMP_KEYS:
+    if set(r) - {"view_projection"} != DUMP_KEYS:  # optional: newer dumps record the matrix
         p.append(f"keys differ from schema 1 (missing {sorted(DUMP_KEYS - set(r))}, extra {sorted(set(r) - DUMP_KEYS)})")
         return p
     if not (_is_int(r["play_frame"]) and r["play_frame"] in frames):
