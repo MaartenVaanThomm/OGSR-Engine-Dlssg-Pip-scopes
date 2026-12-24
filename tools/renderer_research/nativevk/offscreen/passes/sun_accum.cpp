@@ -200,6 +200,18 @@ offscreen::Outcome run(const offscreen::Device& device)
     control(fx::Fault::NoSunShadow);
     control(fx::Fault::GBufferDepth);
 
+    // The quality 4 image must not match an expectation that reads the outside
+    // of a map as lit: the edge reads really return 0.
+    {
+        const local_fixture::LightImage lit = fx::expected(local, 4, fx::Fault::OutsideLit, tolerance);
+        const std::vector<float> measured = rgb(render(4, fx::Fault::None, 1));
+        const uint32_t differ = local_fixture::differing(lit, measured.data(), tolerance);
+        const bool detected = differ >= tolerance.minControlPixels;
+        std::printf("sun_accum: control %s wrong=%u %s\n", fx::name(fx::Fault::OutsideLit), differ,
+            detected ? "detected" : "MISSED");
+        outcome.passed &= detected;
+    }
+
     // Sun and local maps swapped, then restored.
     std::vector<local_fixture::ShadowLayer> swapped = layers;
     for (uint32_t v = 0; v < local_fixture::kVolumes; ++v)
