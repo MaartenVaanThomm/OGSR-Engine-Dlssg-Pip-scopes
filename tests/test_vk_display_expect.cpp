@@ -52,8 +52,7 @@ TEST(VkDisplay, ShaftsFaults)
 {
     const fixture::Inputs in;
     const auto good = shafts(in.sceneImage, in.positionImage, in.display, in.camera);
-    const auto wide = shafts(in.sceneImage, in.positionImage, in.display, in.camera, Format::half);
-    CHECK(report("wider shaft targets", wrong(wide.pass3, good.pass3, unorm, 0)) >= minimum);
+    // No wider-target fault: the shafts shaders round to UNORM8 themselves.
     Display d = in.display;
     SunShafts s = in.shafts;
     s.intensity /= 3.3f;

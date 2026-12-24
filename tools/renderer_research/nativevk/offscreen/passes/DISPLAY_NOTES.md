@@ -37,19 +37,25 @@ Order: shafts (`r4_rendertarget_phase_combine.cpp:373-378`), reticle, blur (`:41
 
 | Group | Fault |
 |---|---|
-| Shafts | RGBA16F mask and blur targets; RGBA8 combined target; no 3.3 factor |
+| Shafts | RGBA8 combined target; no 3.3 factor |
 | Blur | RGBA16F targets; blur before shafts; one step only |
 | Bloom | RGBA16F emissive target (R4 clips at 1); no emissive; no sky scale; reads `blur_h_2`; RGBA8 build and result |
 | Combine | combine before bloom; RGBA8 target; no sun flare; no ACES; bloom and flare gate off |
 | Sprite | sprite before combine; no HUD clip; RGBA8 target |
 
 Targets that are RGBA8 in R4 get a wider fault, RGBA16F ones a narrower one.
+The shafts mask and blur targets have none: `level_post_shafts_shader.h`
+`PSMain` and `PSBlur` round to UNORM8 themselves, so a wider target stores the
+same values and cannot be told apart.
 
 In the game the final combine is compared at `post_combine2/display_color`,
 which has no sun sprite, and the sprite at `post_pp/base_color`.
 
 ## R4 behaviour the shaders must keep
 
+- Bloom build reads the depth with a point sampler at the corner of four full-size
+  texels (R4 does the same). On the RTX 3090 all pixels read texel (2x, 2y); the
+  test does not score pixels where the four disagree on sky.
 - Bloom `blur_setup` is the fractional `W/n`, the target is the integer size.
 - The sun sprite draws into `generic_combine` after the copy, so R4's `post_combine2/display_color` dump does not contain it and `phase_pp` does.
 - The screen-space sun flare only shows with the sun close to the screen centre.

@@ -305,7 +305,6 @@ offscreen::Outcome shafts(const offscreen::Device& device)
     h.nominal("mask", mask, bytes(kWidth, kHeight,
         [&](float u, float v, int, int) { return shaftMask(in.positionImage, u, v); }));
 
-    Expected pass3;
     for (int i = 0; i < 3; ++i)
     {
         const Source source(device, *inputs[i]);
@@ -316,8 +315,6 @@ offscreen::Outcome shafts(const offscreen::Device& device)
         });
         const std::string name = "pass" + std::to_string(i + 1);
         h.nominal(name.c_str(), out, e);
-        if (i == 2)
-            pass3 = e;
     }
     const Source last(device, want.pass3);
     const Target combined = h.target(kWidth, kHeight, kHalf);
@@ -325,15 +322,8 @@ offscreen::Outcome shafts(const offscreen::Device& device)
     h.submit([&](VkCommandBuffer c) { h.passes.shaftFinal(c, s, last, scene, combined); });
     h.nominal("combined", combined, lit);
 
-    // The mask and the three blurs chained in FP16 instead of R4's RGBA8.
-    const Target a = h.target(kWidth, kHeight, kHalf), b = h.target(kWidth, kHeight, kHalf);
-    h.submit([&](VkCommandBuffer c) {
-        h.passes.shaftMask(c, s, position, kScreen, a);
-        h.passes.shaftBlur(c, s, 1.f, a.sampledView(), b);
-        h.passes.shaftBlur(c, s, .7f, b.sampledView(), a);
-        h.passes.shaftBlur(c, s, .3f, a.sampledView(), b);
-    });
-    h.control("wider_target", b, pass3);
+    // No wider-target fault: post_shafts PSMain and PSBlur round to UNORM8 in
+    // the shader, so an FP16 mask or blur target holds the same values.
     gamevk::DisplaySettings weak = s;
     weak.shaftIntensity /= 3.3f;
     h.submit([&](VkCommandBuffer c) { h.passes.shaftFinal(c, weak, last, scene, combined); });
@@ -429,7 +419,22 @@ offscreen::Outcome bloom(const offscreen::Device& device)
 
     const Target build = h.target(kWidth / 2, kHeight / 2, kHalf);
     h.submit([&](VkCommandBuffer c) { h.passes.bloomBuild(c, s, blur2, emissive, position, build); });
-    h.nominal("build", build, half(want.build));
+    // A half-size pixel centre is the corner of four full-size depth texels, so
+    // which one the point sample reads is not defined. Pixels where those four
+    // disagree on sky are not scored.
+    Expected wantBuild = half(want.build);
+    wantBuild.skip.assign(want.build.texels.size(), 0);
+    size_t ties = 0;
+    for (int y = 0; y < kHeight / 2; ++y)
+        for (int x = 0; x < kWidth / 2; ++x)
+        {
+            int sky = 0;
+            for (int k = 0; k < 4; ++k)
+                sky += in.positionImage.at(2 * x + (k & 1), 2 * y + (k >> 1)).z <= .001f;
+            ties += wantBuild.skip[size_t(y) * (kWidth / 2) + x] = sky != 0 && sky != 4;
+        }
+    std::printf("display_bloom: build sky ties not scored=%zu\n", ties);
+    h.nominal("build", build, wantBuild);
 
     const Image* source = &want.build;
     for (int i = 0; i < 6; ++i)
@@ -459,7 +464,7 @@ offscreen::Outcome bloom(const offscreen::Device& device)
     const auto fault = [&](const char* name, const gamevk::DisplaySettings& f, VkImageView from,
                            VkImageView emitted) {
         h.submit([&](VkCommandBuffer c) { h.passes.bloomBuild(c, f, from, emitted, position, build); });
-        h.control(name, build, half(want.build));
+        h.control(name, build, wantBuild);
     };
     fault("no_emissive", s, blur2, black);
     fault("wider_emissive", s, blur2, wideTarget.sampledView());
@@ -469,7 +474,7 @@ offscreen::Outcome bloom(const offscreen::Device& device)
     fault("from_blur_h", s, blurH, emissive);
     const Target smallBuild = h.target(kWidth / 2, kHeight / 2, kByte);
     h.submit([&](VkCommandBuffer c) { h.passes.bloomBuild(c, s, blur2, emissive, position, smallBuild); });
-    h.narrow("rgba8_build", smallBuild, half(want.build));
+    h.narrow("rgba8_build", smallBuild, wantBuild);
     h.submit([&](VkCommandBuffer c) { h.passes.bloomCombine(c, s, kScreen, up2, smallBuild); });
     h.narrow("rgba8_result", smallBuild, half(want.result));
     return h.outcome();
