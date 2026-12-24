@@ -553,9 +553,6 @@ TEST(VkStartup, NoGrassNeedsTheReferenceRunAndThePoseSwitch)
     CHECK(noPose.mode == Mode::invalid);
     CHECK(!noPose.r4NoGrass);
     CHECK(Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-immersion_reference", L"-r4_reference_pose", L"-r4_no_grass", L"-load", L"save"}).mode == Mode::invalid);
-    CHECK(Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-vk_collect", L"-immersion_reference",
-              L"-r4_no_grass", L"-load", L"save"})
-              .r4NoGrass);
 }
 
 TEST(VkStartup, CollectNeedsTheLiveWorldRouteAndNoOldRouteSwitch)

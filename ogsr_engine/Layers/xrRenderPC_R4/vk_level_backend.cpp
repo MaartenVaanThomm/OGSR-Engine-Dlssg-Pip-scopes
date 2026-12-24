@@ -3,6 +3,7 @@
 #include "stdafx.h"
 #include "vk_level_backend.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -410,6 +411,19 @@ public:
                 drawn.wallmarks ? drawn.wallmarks->count : 0u, drawn.emissive ? drawn.emissive->count : 0u,
                 drawn.equipment ? drawn.equipment->count : 0u, drawn.meadow ? drawn.meadow->grassCount : 0u,
                 drawn.meadow ? drawn.meadow->lodCount : 0u);
+        // Which wallmarks those are, by texture.
+        if (captured && drawn.wallmarks)
+        {
+            std::map<std::string, uint32_t> names;
+            const auto& catalog = level_catalog::instance().names;
+            for (uint32_t i = 0; i < drawn.wallmarks->count; ++i)
+            {
+                const uint32_t image = drawn.wallmarks->draws[i].image;
+                ++names[image < catalog.size() ? catalog[image] : std::string("?")];
+            }
+            for (const auto& [name, count] : names)
+                Msg("R5VK collect wallmark play=%u name=%s draws=%u", pending.view.play, name.c_str(), count);
+        }
         vk_frame::Frame submitted = pending.frame;
         submitted.views = &drawn;
         vk_frame::Result result{};

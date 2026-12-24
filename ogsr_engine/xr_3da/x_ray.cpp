@@ -310,6 +310,9 @@ int Startup()
     InitSound1();
     execUserScript();
     // After the user script, so no ltx line can set the flag again.
+    wchar_t noGrass[2]{};
+    if (vk_startup::options.collect && GetEnvironmentVariableW(L"OGSR_VK_NO_GRASS", noGrass, 2) == 1 && noGrass[0] == L'1')
+        vk_startup::options.r4NoGrass = true;
     if (vk_startup::options.r4NoGrass)
     {
         psDeviceFlags.set(rsDetails, FALSE);
