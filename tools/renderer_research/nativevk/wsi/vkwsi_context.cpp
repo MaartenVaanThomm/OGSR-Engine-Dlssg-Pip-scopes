@@ -158,6 +158,9 @@ bool Context::create(const Options &o) {
     f2.pNext = &f13;
     vkGetPhysicalDeviceFeatures2(gpus[i], &f2);
     if (!f13.dynamicRendering || !f13.synchronization2) { reject("dynamicRendering/synchronization2 missing"); continue; }
+    // N7: the sun's blocker search loads outside the shadow map and relies on
+    // D3D's rule that such a read returns 0.
+    if (!f13.robustImageAccess) { reject("robustImageAccess missing"); continue; }
     if (opts_.tessellationShader) {
       // N7.1: reject adapters without the core tessellationShader feature or
       // the patch/control limits the deferred PN path needs (3 control points,
@@ -181,7 +184,7 @@ bool Context::create(const Options &o) {
         ", api " + versionString(props.apiVersion) + ", driver raw " + std::to_string(props.driverVersion));
     if (score > bestScore) { best = static_cast<int>(i); bestScore = score; bestFamily = static_cast<uint32_t>(fam); }
   }
-  if (best < 0) return fail("no suitable GPU (1.3, swapchain, dynamic rendering, sync2, presentation queue)", true);
+  if (best < 0) return fail("no suitable GPU (1.3, swapchain, dynamic rendering, sync2, robustImageAccess, presentation queue)", true);
   physical = gpus[static_cast<size_t>(best)];
   family = bestFamily;
   VkPhysicalDeviceProperties props{};
@@ -220,6 +223,7 @@ bool Context::create(const Options &o) {
   VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
   f13.dynamicRendering = VK_TRUE;
   f13.synchronization2 = VK_TRUE;
+  f13.robustImageAccess = VK_TRUE;
   if (o.tessellationShader && maintenance4Available) f13.maintenance4 = VK_TRUE;
   std::vector<const char *> devExt = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
   VkPhysicalDeviceLineRasterizationFeaturesEXT lineEnable{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_LINE_RASTERIZATION_FEATURES_EXT};

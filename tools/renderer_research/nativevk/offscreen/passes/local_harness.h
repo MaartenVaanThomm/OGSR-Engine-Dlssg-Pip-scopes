@@ -198,7 +198,10 @@ struct Harness
         });
     }
 
-    std::vector<uint8_t> render(Control control)
+    // adjust, when set, changes the inputs before the record (the sun of the
+    // sun_accum pass).
+    std::vector<uint8_t> render(Control control,
+        const std::function<void(gamevk::LocalLightInputs&)>& adjust = {})
     {
         local_fixture::Scene scene;
         local_fixture::build(scene);
@@ -224,6 +227,8 @@ struct Harness
         in.view = view;
         in.projection = projection;
         in.response = local_fixture::kResponse;
+        constexpr static float noSun[4]{}; // material 0: nothing reads it here
+        in.unscaledSun = noSun;
         in.lights = scene.lights;
         in.lightCount = local_fixture::kLights;
         in.local = control == Control::NoLocalShadows ? nullptr : &scene.local;
@@ -233,6 +238,8 @@ struct Harness
         in.albedoGloss = albedo.view;
         in.position = position.view;
         in.reversedWinding = control == Control::ReversedTriangle;
+        if (adjust)
+            adjust(in);
         device.submit([&](VkCommandBuffer command) { pass.record(command, in, out); });
         return offscreen::readback(device, out, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     }
