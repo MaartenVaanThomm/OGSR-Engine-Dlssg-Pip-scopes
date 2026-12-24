@@ -415,7 +415,7 @@ public:
         if (captured && drawn.wallmarks)
         {
             std::map<std::string, uint32_t> names;
-            const auto& catalog = level_catalog::instance().names;
+            const auto& catalog = level_texture::instance().names;
             for (uint32_t i = 0; i < drawn.wallmarks->count; ++i)
             {
                 const uint32_t image = drawn.wallmarks->draws[i].image;

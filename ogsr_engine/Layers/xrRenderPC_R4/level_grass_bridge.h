@@ -52,6 +52,7 @@
 #include <mutex>
 #include <vector>
 
+#include "../../xr_3da/vk_startup.h"
 #include "../../Include/level_meadow.h"
 #include "../xrRender/DetailManager.h"
 #include "../xrRender/Shader.h"
