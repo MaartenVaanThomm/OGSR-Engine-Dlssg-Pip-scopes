@@ -17,7 +17,7 @@ R4 encodes with `pow(x, 1/2.2)` (`srgb.h`, `LinearTosRGB`) and then applies heig
 | Bad pixel | any of encoded R, G, B differs by more than 6/255, or there is geometry on one side only |
 | Max bad ratio per frame: opaque lit / unlit / trees | 0.02 / 0.02 / 0.05 |
 | Bias: mean signed difference per class and channel | within 2/255 |
-| R4 repeat with live wind, per class | bad ratio at most 0.001, else no Vulkan score for that viewpoint |
+| R4 repeat with live wind, per class | bad ratio at most 0.001 and bias within 2/255, else no Vulkan score for that viewpoint |
 | Vulkan repeat (`vk` against `vk-b`) | byte-identical |
 | Class size over the viewpoint's frames | at least 20000 pixels |
 | Removed caster (`vk-offview`, `vk-cutout`) | at least 200 pixels go from good to bad against R4, and at least 20 times more than go from bad to good |
@@ -51,9 +51,9 @@ The class overlaps the opaque and unlit classes.
 |---|---|
 | Order | the R4 repeat is gated first; if it fails, or with `--r4-only`, no Vulkan colour is read. The Vulkan run is still needed for tree object IDs and light rows |
 | Unlit class | R4 colour does not change in the `r4-sunless` run. Height fog takes the sun colour, so fogged pixels facing the sun can leave this class for opaque |
-| Small classes | the per-frame bad ratio and bias are gated only where the class has at least 1000 pixels in that frame (Vulkan score and R4 repeat). Both are always also gated over all the viewpoint's frames together, small frames included |
-| Bias | per class and per channel, over all pixels of the class. Not gated in the R4 repeat, which has only a bad-ratio limit |
-| G-buffer | the V3 limits, per frame, with no 1000-pixel floor |
+| Small classes | the per-frame bad ratio, bias and G-buffer limits are gated only where the class has at least 1000 pixels in that frame (Vulkan score and R4 repeat). Both are always also gated over all the viewpoint's frames together, small frames included |
+| Bias | per class and per channel, over all pixels of the class; 2/255 in the Vulkan score and in the R4 repeat |
+| G-buffer | the V3 limits, per frame where the class has at least 1000 pixels and always over all frames together. `score_v3_r4.py` is unchanged |
 | Lights | each frame reports the point, spot, omni face and shadowed rows of `main.lights` |
 | Class sizes, removed caster | counted over the viewpoint's frames |
 | Vulkan repeat | every capture file of the frame, `main.vp` and `main.lights` |

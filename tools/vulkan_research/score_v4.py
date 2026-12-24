@@ -7,7 +7,7 @@ Every input is a run folder written by Run-V4.ps1: R4 runs hold hashes.json, gam
 Vulkan runs hold hashes.json, game.log, l/f<frame>/{main.vp,main.lights} and m/f<frame>/.
 Limits: v4_r4_limits.json (N7_V4_LIMITS.md) and, for the G-buffer, v3_r4_limits.json.
 
-The R4 repeat (r4-a against r4-b, live wind) is gated first. If it fails, or with --r4-only, no
+The R4 repeat (r4-a against r4-b, live wind; bad ratio and bias) is gated first. If it fails, or with --r4-only, no
 Vulkan colour is read. The Vulkan run is still needed for the tree object IDs and light rows.
 
 Classes, exclusive, in order: sky (both sides without geometry, reported only), trees (Vulkan tree
@@ -16,7 +16,7 @@ geometry on one side only included). --local-lit adds the overlapping "local_lit
 Nothing is masked out: pixels of sections that are not drawn yet count.
 
 Bad ratios and bias are gated per frame where the class has at least min_frame_gate_pixels in it,
-and always over all frames together, small frames included. Class sizes and the removed-caster
+and always over all frames together, small frames included; so are the V3 G-buffer limits. Class sizes and the removed-caster
 counts are over all frames. A full score without both --offview and --cutout is incomplete.
 Exit: 0 passed, 1 gate failed, 2 bad or refused input, 3 incomplete.
 """
@@ -190,7 +190,8 @@ def score(args):
         for name in gated:
             got = entry["r4_repeat"][name]
             if got["pixels"] >= limits["min_frame_gate_pixels"]:
-                gate(failures, f"frame {frame} R4 repeat {name}", got, limits["r4_repeat_max_bad_ratio"])
+                gate(failures, f"frame {frame} R4 repeat {name}", got, limits["r4_repeat_max_bad_ratio"],
+                     limits["max_bias_255"])
         if args.local_lit:
             check = entry["local_lit_check"]
             if check["pixels"] and check["planted_pixels"] >= check["pixels"]:
@@ -198,7 +199,7 @@ def score(args):
     report = {"limits": limits, "r4_only": args.r4_only, "frames": frames, "failures": failures,
               "over_frames": {"r4_repeat": {name: pooled(frames, "r4_repeat", name) for name in gated}}}
     for name, got in report["over_frames"]["r4_repeat"].items():
-        gate(failures, f"all frames R4 repeat {name}", got, limits["r4_repeat_max_bad_ratio"])
+        gate(failures, f"all frames R4 repeat {name}", got, limits["r4_repeat_max_bad_ratio"], limits["max_bias_255"])
     if args.r4_only or failures:
         for name in gated:
             pixels = total(frames, "r4_repeat", name, "pixels")
@@ -222,8 +223,9 @@ def score(args):
                      limits["max_bias_255"])
         entry["gbuffer"] = v3.measure(still, still, vk, vk["trees"], sunless, gbuffer_limits)
         for name in v3.GATED:
-            ratio = entry["gbuffer"][name]["bad_ratio"]
-            if ratio > gbuffer_limits["max_bad_ratio"][name]:
+            got = entry["gbuffer"][name]
+            ratio = got["bad_ratio"]
+            if got["pixels"] >= limits["min_frame_gate_pixels"] and ratio > gbuffer_limits["max_bad_ratio"][name]:
                 failures.append(f"frame {frame} G-buffer {name}: {ratio:.5f}")
         entry["vk_repeat_differs"] = differing_files(args.vk, args.vk_b, frame)
         if entry["vk_repeat_differs"]:
@@ -238,6 +240,10 @@ def score(args):
     report["over_frames"]["vk"] = {name: pooled(frames, "vk", name) for name in gated}
     for name, got in report["over_frames"]["vk"].items():
         gate(failures, f"all frames Vulkan {name}", got, limits["max_bad_ratio"][name], limits["max_bias_255"])
+    for name in v3.GATED:
+        pixels, ratio = v3.total(frames, "gbuffer", name)
+        if ratio > gbuffer_limits["max_bad_ratio"][name]:
+            failures.append(f"all frames G-buffer {name}: {ratio:.5f}")
     for name in gated:
         pixels = total(frames, "vk", name, "pixels")
         if pixels < limits["min_class_pixels"][name]:

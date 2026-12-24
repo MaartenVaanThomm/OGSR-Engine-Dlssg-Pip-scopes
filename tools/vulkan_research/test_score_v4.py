@@ -129,6 +129,25 @@ class Score(unittest.TestCase):
         self.assertFalse(any(f.startswith("frame 250 R4 repeat trees") for f in report["failures"]))
         self.assertIn("all frames R4 repeat trees: bad 1.00000", report["failures"])
 
+    def test_r4_repeat_bias_fails_without_a_bad_pixel(self):
+        self.r4("r4-b", encoded(ENCODED + 4 / 255))
+        code, report, _ = self.run_score("--r4-only")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["frames"]["250"]["r4_repeat"]["opaque"]["bad"], 0)
+        for where in ("frame 250", "all frames"):
+            self.assertTrue(any(f.startswith(f"{where} R4 repeat opaque: r bias") for f in report["failures"]))
+
+    def test_gbuffer_floor_is_per_frame_and_all_frames_are_always_gated(self):
+        self.limit("min_frame_gate_pixels", 16)  # opaque has 16 pixels, trees 8
+        _, color = v3t.gbuffer(albedo=200)
+        (self.root / "vk" / "m" / "f250" / "main.albedo.raw").write_bytes(color.tobytes())
+        _, report, _ = self.run_score(casters=False)
+        failures = report["failures"]
+        self.assertTrue(any(f.startswith("frame 250 G-buffer opaque") for f in failures))
+        self.assertFalse(any(f.startswith("frame 250 G-buffer trees") for f in failures))
+        for name in ("opaque", "trees"):
+            self.assertTrue(any(f.startswith(f"all frames G-buffer {name}") for f in failures), name)
+
     def test_bad_pixels_and_bias_fail(self):
         for name in ("vk", "vk-b"):
             self.vk(name, encoded(ENCODED + 4 / 255))  # under the pixel limit, over the bias limit
