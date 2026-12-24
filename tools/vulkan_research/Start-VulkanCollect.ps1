@@ -38,7 +38,7 @@ param(
     [ValidatePattern('^\d+(,\d+)*$')][string]$Frame = '250',   # play frames, comma separated
     [string]$LtxSource,              # copied over _appdata_\$Ltx before the run (the engine rewrites it)
     [ValidateRange(-1, 2)][int]$DropCascade = -1,
-    [ValidateSet('', 'offview', 'cutout')][string]$DropKind = '',
+    [ValidatePattern('^(|offview|cutout|visual=\d{1,7})$')][string]$DropKind = '',
     [string]$MonitorScript = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223\movewin.ps1',
     [string]$Monitor = 'DELA1EB',
     [int]$TimeoutSec = 600,

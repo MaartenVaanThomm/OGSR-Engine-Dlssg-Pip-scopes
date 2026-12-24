@@ -141,19 +141,37 @@ inline bool dropCaster(level_shadow::Cascade& cascade, level_shadow::Static& dro
 }
 
 // Which caster the control removes. Offview: a visual the main view does not draw,
-// so its shadow can only come from the caster stream. Unknown text matches nothing.
-enum class DropKind { Any, Offview, Cutout, Unknown };
+// so its shadow can only come from the caster stream. Visual: the one predict_casters.py
+// named. Unknown text matches nothing.
+enum class DropKind { Any, Offview, Cutout, Visual, Unknown };
+// N of ":visual=N", or -1.
+inline int64_t dropVisual(const char* text) noexcept
+{
+    if (std::strncmp(text, ":visual=", 8) || !text[8])
+        return -1;
+    int64_t visual = 0;
+    for (const char* at = text + 8; *at; ++at)
+    {
+        if (*at < '0' || *at > '9' || visual > 0xffffff)
+            return -1;
+        visual = visual * 10 + (*at - '0');
+    }
+    return visual;
+}
 inline DropKind dropKind(const char* text) noexcept
 {
     if (!*text)
         return DropKind::Any;
     if (!std::strcmp(text, ":offview"))
         return DropKind::Offview;
+    if (dropVisual(text) >= 0)
+        return DropKind::Visual;
     return std::strcmp(text, ":cutout") ? DropKind::Unknown : DropKind::Cutout;
 }
 
 inline bool dropCaster(
-    level_shadow::Cascade& cascade, const level_view::View& view, DropKind kind, level_shadow::Static& dropped)
+    level_shadow::Cascade& cascade, const level_view::View& view, DropKind kind, level_shadow::Static& dropped,
+    int64_t visual = -1)
 {
     return dropCaster(cascade, dropped, [&](const level_shadow::Static& s) {
         if (kind == DropKind::Offview)
@@ -165,6 +183,8 @@ inline bool dropCaster(
         }
         if (kind == DropKind::Cutout)
             return s.mode == level_shadow::Mode::Cutout;
+        if (kind == DropKind::Visual)
+            return s.visual == visual;
         return kind == DropKind::Any;
     });
 }

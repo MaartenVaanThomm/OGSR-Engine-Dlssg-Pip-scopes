@@ -38,6 +38,20 @@ TEST(VkCollect, DropCasterPicksOffviewAndCutoutCasters)
     CHECK(vk_collect::dropKind(":offview") == Kind::Offview);
     CHECK(vk_collect::dropKind(":cutout") == Kind::Cutout);
     CHECK(vk_collect::dropKind(":tree") == Kind::Unknown);
+    CHECK(vk_collect::dropKind(":visual=2874") == Kind::Visual);
+    CHECK(vk_collect::dropVisual(":visual=2874") == 2874);
+    CHECK(vk_collect::dropKind(":visual=") == Kind::Unknown);
+    CHECK(vk_collect::dropKind(":visual=2x") == Kind::Unknown);
+    {
+        level_shadow::Cascade two;
+        level_shadow::Static first{}, second{}, got{};
+        first.visual = 3, second.ordinal = 1, second.visual = 2874;
+        two.statics = {first, second};
+        const level_view::View none{};
+        CHECK(!vk_collect::dropCaster(two, none, Kind::Visual, got, 9));
+        CHECK(vk_collect::dropCaster(two, none, Kind::Visual, got, 2874));
+        CHECK(got.visual == 2874 && two.statics.size() == 1 && two.statics[0].visual == 3);
+    }
 
     level_shadow::Static seen{}, hidden{}, leaf{};
     seen.ordinal = 0, seen.visual = 7;
