@@ -1526,18 +1526,18 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         lamp(-1, {81, 81}, "81 local volumes", vk_frame::Status::Rejected, "local_count_limit",
             localIndex);
         // M2: 80 volumes, and the second cookie on a volume beyond bit 63.
-        const fs::path eighty = lamp(55, {80, 80}, "80 local volumes");
+        const fs::path eighty = lamp(170, {80, 80}, "80 local volumes");
         check("80 volumes add up", all(change(most, eighty, 60, 112), &Change::brighter));
         const auto beyond = [&](int32_t play, bool half, bool mask64, const std::string& what) {
             Lamp set{72, 72, Caster::Outside, true, false, false, true, 2, half};
             set.cookie2At = 70, set.mask64 = mask64;
             return lamp(play, set, what);
         };
-        const fs::path farWhite = beyond(56, false, false, "volume 70, white second cookie");
-        const fs::path farHalf = beyond(57, true, false, "volume 70, half second cookie");
+        const fs::path farWhite = beyond(171, false, false, "volume 70, white second cookie");
+        const fs::path farHalf = beyond(172, true, false, "volume 70, half second cookie");
         check("cookie on volume 70 is sampled", all(change(farWhite, farHalf, 60, 76), &Change::darker) &&
             same(change(farWhite, farHalf, 96, 112)));
-        const fs::path farLost = beyond(58, true, true, "volume 70, mask read as 64 bits");
+        const fs::path farLost = beyond(173, true, true, "volume 70, mask read as 64 bits");
         check("planted 64-bit cookie mask detected", same(change(farWhite, farLost, 60, 76)));
         lamp(-1, {1, 1, Caster::Outside, false, false, false, false}, "local without wind",
             vk_frame::Status::Rejected, "local_needs_wind");
