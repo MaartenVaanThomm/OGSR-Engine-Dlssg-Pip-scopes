@@ -148,7 +148,7 @@ offscreen::Outcome run(const offscreen::Device& device)
         if (variant == Variant::BlendedOnly)
             base.forward.count = 0; // transparent draws still need the section
         if (variant == Variant::WrongForwardField)
-            base.forward.skyRotation += 1.f;
+            base.forward.heightFog = 0; // reaches every water pixel, unlike the sky rotation
         if (variant == Variant::WrongBlendedField)
             base.blended.fogPlane[3] -= .25f;
         const gamevk::LevelGpu geometry(device.physical, device.device, device.queue, device.family, s.forward.level);
