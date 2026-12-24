@@ -115,8 +115,12 @@ TEST(VkDisplay, CombineFaults)
     CHECK(report("no sun flare",
         wrong(finalCombine(scene, c.bloomImages.result, d, in.camera), c.combined, halfAbs, halfRel)) >= minimum);
     d = in.display;
-    d.aces = 0;
+    d.flags = 2;
     CHECK(report("no ACES",
+        wrong(finalCombine(scene, c.bloomImages.result, d, in.camera), c.combined, halfAbs, halfRel)) >= minimum);
+    d = in.display;
+    d.flags = 1;
+    CHECK(report("bloom and flare gate off",
         wrong(finalCombine(scene, c.bloomImages.result, d, in.camera), c.combined, halfAbs, halfRel)) >= minimum);
 }
 

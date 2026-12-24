@@ -10,7 +10,9 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 | `display_tolerance.txt` | Tolerances, committed before any GPU run |
 | `tests/test_vk_display_expect.cpp` | `tests\run_tests.cmd VkDisplay`: every planted fault changes the expectation |
 
-No GPU pass exists yet: the shader units come first.
+GPU: drawing code in `game/display.{h,cpp}`, passes `display_blur`, `display_bloom`,
+`display_combine`, `display_shafts`, `display_sprite` in `passes/display.cpp`.
+Each step reads the CPU expectation of the step before it.
 
 ## Order and targets
 
@@ -38,7 +40,7 @@ Order: shafts (`r4_rendertarget_phase_combine.cpp:373-378`), reticle, blur (`:41
 | Shafts | RGBA16F mask and blur targets; no 3.3 factor |
 | Blur | RGBA16F targets; blur before shafts; one step only |
 | Bloom | no emissive; unclipped emissive; no sky scale; reads `blur_h_2` |
-| Combine | combine before bloom; RGBA8 target; no sun flare; no ACES |
+| Combine | combine before bloom; RGBA8 target; no sun flare; no ACES; bloom and flare gate off |
 | Sprite | sprite before combine; no HUD clip |
 
 A wider format than R4's RGBA16F is not planted: the difference is below the tolerance.
@@ -48,21 +50,14 @@ A wider format than R4's RGBA16F is not planted: the difference is below the tol
 - Bloom `blur_setup` is the fractional `W/n`, the target is the integer size.
 - The sun sprite draws into `generic_combine` after the copy, so R4's `post_combine2/display_color` dump does not contain it and `phase_pp` does.
 - The screen-space sun flare only shows with the sun close to the screen centre.
-- The sprite's vertex colour is floored to 8 bits (`Fcolor::get`).
+- The sprite's vertex colour is floored to 8 bits (`Fcolor::get`) before it reaches the module.
 - Blur noise and offsets use the display size; `shafts` uses the constant FARPLANE 180.
-
-## Gaps in the draft
-
-- `Display` has no `timeSeconds` (`timers.x`, shaft dust) and no sun direction in view space (`L_sun_dir_e`, dust scroll). Both only matter with `jitterHq` bound; if it is always unused, `jitter0`, `jitter1` and `jitterHq` can go.
-- None of these five passes reads `farPlane`.
-- R4 skips bloom and both flares when `m_hud_params.x >= 1` and `fakescope.y > 0`; the draft has neither. Refuse it by name or add a flag.
-- `FlareQuad::color` should be stated as floored to 8 bits, by the engine or by the module.
 
 ## DX12 at `d1c6ee9f0` against R4
 
 | Pass | Difference |
 |---|---|
-| Shafts | Adds shafts to pre-grade linear HDR; R4 adds them to the tonemapped `postprocess0`. No dust (equal while `jitterHq` is unused) |
+| Shafts | Adds shafts to pre-grade linear HDR; R4 adds them to the tonemapped `postprocess0`. No dust (R4 has none either: `jitter_hq` does not exist) |
 | Blur, bloom | Input is linear: an ACES mapping is inserted (in blur or in bloom build) that R4 does not have |
 | Bloom combine | Mask-off `blend_soft` with precomputed graded black and `max(0, ...)` clamps; no lens dirt |
 | Sun sprite | Same shader as R4; vertex colour quantisation is left to the caller (`level_flare.h` floors it) |

@@ -86,7 +86,7 @@ struct Inputs
 {
     Image sceneImage = scene(), positionImage = position(), emissiveImage = emissive(), noiseImage = noise(),
           gradientImage = gradient();
-    SunShafts shafts{.8f * 3.3f * .3f, 1.f, 2.f, nullptr, nullptr, nullptr};
+    SunShafts shafts{.8f * 3.3f * .3f, 1.f, 2.f};
     FlareQuad flare{};
     Display display{};
     View camera = view();
@@ -118,8 +118,7 @@ struct Inputs
         display.saturation = 1.1f;
         display.flareBlend = .8f;
         display.blueNoise = &noiseImage;
-        display.lensDirt = &noiseImage;
-        display.aces = 1;
+        display.flags = 3;
         // Sprite 10 units away, centred on the sun, across the HUD block.
         const float cx = .8f, cy = .6f, cz = 10.f, r = 2.5f;
         const float corners[4][4] = {{cx + r, cy - r, cz, 1}, {cx + r, cy + r, cz, 1},
@@ -129,7 +128,7 @@ struct Inputs
         {
             for (int j = 0; j < 4; ++j)
                 flare.corners[i][j] = corners[i][j];
-            flare.color[i] = color[i];
+            flare.color[i] = std::floor(color[i] * 255.f) / 255.f; // Fcolor::get()
         }
         flare.image = &gradientImage;
     }

@@ -13,15 +13,12 @@ struct Image; // display_expect.h
 struct SunShafts
 {
     float intensity, length, radius; // intensity includes R4's factor 3.3
-    const Image* jitter0;
-    const Image* jitter1;
-    const Image* jitterHq; // null: R4 reads 0
 };
 
 struct FlareQuad
 {
     float corners[4][4]; // world xyz, w = 1; strip with UVs (0,0) (0,1) (1,0) (1,1)
-    float color[4];
+    float color[4]; // R4's 8-bit vertex colour
     const Image* image;
 };
 
@@ -35,10 +32,8 @@ struct Display
     float grading[3];
     float sunDirection[3];   // world space, the way the light travels
     float sunColor[3];
-    float timeSeconds;       // timers.x; only the dust in the shafts reads it
     const Image* blueNoise;
-    const Image* lensDirt;
-    uint32_t aces;
+    uint32_t flags;          // bit 0: USE_ACES. Bit 1: the final combine adds the bloom and flares
 };
 
 // From the deferred packet of the same view. Row vectors, D3D clip space.

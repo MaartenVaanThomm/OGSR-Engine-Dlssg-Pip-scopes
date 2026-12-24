@@ -37,7 +37,7 @@ inline float roundHalf(float v)
     if (v == 0.f || !std::isfinite(v))
         return v;
     int exponent = 0;
-    std::frexp(v, &exponent); // |v| in [2^(exponent-1), 2^exponent)
+    (void)std::frexp(v, &exponent); // |v| in [2^(exponent-1), 2^exponent)
     const int step = std::max(exponent - 11, -24);
     const float r = std::ldexp(std::nearbyint(std::ldexp(v, -step)), step);
     return std::clamp(r, -65504.f, 65504.f);
@@ -179,7 +179,8 @@ inline F4 shaftBlur(const Image& source, const Display& d, const View& view, flo
 }
 
 // ssss_ogse_final.ps. scene is postprocess0; the result goes to generic_combine.
-inline F4 shaftFinal(const Image& scene, const Image& shafts, const Image& position, const Display& d,
+// No dust: it is multiplied by jitter_hq, which the engine never creates.
+inline F4 shaftFinal(const Image& scene, const Image& shafts, const Display& d,
     const View& view, float u, float v)
 {
     const SunShafts& s = *d.shafts;
@@ -194,25 +195,10 @@ inline F4 shaftFinal(const Image& scene, const Image& shafts, const Image& posit
     const float ou = dy / scene.width, ov = dx / scene.height; // direction.yx * screen_res.zw
     const F4 smooth = shafts.linear(u, v, false) * .5f + shafts.linear(u + ou, v + ov, false) * .25f +
         shafts.linear(u - ou, v - ov, false) * .25f;
-    float dust = 0;
-    if (s.jitterHq && s.jitter0 && s.jitter1)
-    {
-        // The L_sun_dir_e scroll offset is not in the draft; taken as 0.
-        const float size = 8 / .7f, time = d.timeSeconds * .01f * .4f;
-        const float jx = s.jitter0->point(u * size, (v + time) * size, true).x;
-        const float jy = s.jitter1->point((u + time) * size, v * size, true).y;
-        const float jz = saturate(s.jitterHq->point(u, v, true).x);
-        dust = saturate(jx * jy * jz) * 2.f;
-    }
-    float depth = position.load(int(u * position.width), int(v * position.height)).z;
-    if (depth < .00001f)
-        depth = 10000.f;
-    const float sky = depth <= .001f ? 1.f : 0.f;
-    dust = dust * ((1 - saturate(depth * .2f)) * (1 - sky)) + 1;
     const F4 img = scene.linear(u, v, false);
     F4 out{0, 0, 0, 1};
     for (int i = 0; i < 3; ++i)
-        out[i] = img[i] + smooth[i] * d.sunColor[i] * (1 - img[i]) * s.intensity * dust;
+        out[i] = img[i] + smooth[i] * d.sunColor[i] * (1 - img[i]) * s.intensity;
     return out;
 }
 
@@ -234,7 +220,7 @@ inline Shafts shafts(const Image& scene, const Image& position, const Display& d
     r.pass2 = blurStep(r.pass1, .7f);
     r.pass3 = blurStep(r.pass2, .3f);
     r.combined = fullscreen(w, h, combine,
-        [&](float u, float v, int, int) { return shaftFinal(scene, r.pass3, position, d, view, u, v); });
+        [&](float u, float v, int, int) { return shaftFinal(scene, r.pass3, d, view, u, v); });
     return r;
 }
 
@@ -294,7 +280,7 @@ inline F3 acesLmt(F3 value, const Display& d)
     // mul(vector, correctionMatrix): the columns of the HLSL initialiser.
     static constexpr float blueFix[9] = {0.9404372683f, -0.0183068787f, 0.0778696104f, 0.0083786969f,
         0.8286599939f, 0.1629613092f, 0.0005471261f, -0.0008833746f, 1.0003362486f};
-    if (d.aces)
+    if ((d.flags & 1u))
         value = transform(ap0ToAp1, value);
     float c[3] = {value.x, value.y, value.z};
     for (int i = 0; i < 3; ++i)
@@ -315,7 +301,7 @@ inline F3 acesLmt(F3 value, const Display& d)
         c[i] = std::pow(x, .7f) * .18f / std::pow(.18f, .7f);
     }
     value = {c[0], c[1], c[2]};
-    if (d.aces)
+    if ((d.flags & 1u))
         value = transform(blueFix, transform(ap1ToAp0, value));
     return value;
 }
@@ -529,11 +515,15 @@ inline Image finalCombine(const Image& scene, const Image& bloomImage, const Dis
 {
     return fullscreen(scene.width, scene.height, target, [&](float u, float v, int x, int y) {
         const F4 b = bloomImage.linear(u, v, false);
-        F3 img = blendSoft(rgb(scene.load(x, y)), {b.x * b.w, b.y * b.w, b.z * b.w}, d);
-        if (d.flareBlend > 0)
+        F3 img = rgb(scene.load(x, y));
+        if (d.flags & 2u) // m_hud_params.x < 1 || fakescope.y <= 0
         {
-            const F3 f = sunFlare(d, view, scene.width, scene.height, u, v);
-            img = {img.x + f.x, img.y + f.y, img.z + f.z};
+            img = blendSoft(img, {b.x * b.w, b.y * b.w, b.z * b.w}, d);
+            if (d.flareBlend > 0)
+            {
+                const F3 f = sunFlare(d, view, scene.width, scene.height, u, v);
+                img = {img.x + f.x, img.y + f.y, img.z + f.z};
+            }
         }
         img = imageCorrections(img, d);
         return F4{img.x, img.y, img.z, 1};
@@ -558,9 +548,6 @@ inline void flareSprite(Image& target, const Image& position, const FlareQuad& q
         p[i] = {(c.x / c.w * .5f + .5f) * target.width, (.5f - c.y / c.w * .5f) * target.height, 1 / c.w,
             uv[i][0], uv[i][1]};
     }
-    float color[4];
-    for (int i = 0; i < 4; ++i) // D3DCOLOR: Fcolor::get() floors to a byte.
-        color[i] = std::clamp(std::floor(quad.color[i] * 255.f), 0.f, 255.f) / 255.f;
     if (covered)
         covered->assign(target.texels.size(), 0);
     if (unscored)
@@ -601,7 +588,7 @@ inline void flareSprite(Image& target, const Image& position, const FlareQuad& q
                     const F4 texel = quad.image->linear(tu, tv, true);
                     F4 source;
                     for (int i = 0; i < 4; ++i)
-                        source[i] = texel[i] * color[i];
+                        source[i] = texel[i] * quad.color[i];
                     target.store(x, y, source * saturate(source.w) + target.at(x, y));
                     if (covered)
                         (*covered)[index] = 1;
