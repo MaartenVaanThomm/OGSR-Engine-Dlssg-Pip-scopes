@@ -35,6 +35,10 @@ from score_v3_r4 import Bad, need
 
 LIMITS = Path(__file__).with_name("v4_r4_limits.json")
 GATED = ("opaque", "unlit", "trees")
+# The test switches each Vulkan run is launched with; R4 runs have none.
+SWITCHES = {"vk": v3.VK_SWITCHES, "vk-b": v3.VK_SWITCHES,
+            "vk-offview": {**v3.VK_SWITCHES, "OGSR_VK_DROP_CASTER": r"[0-2]:(offview|visual=\d+)"},
+            "vk-cutout": {**v3.VK_SWITCHES, "OGSR_VK_DROP_CASTER": r"[0-2]:(cutout|(visual|tree)=\d+)"}}
 CHANNELS = "rgb"
 # Lead's rule for the R4-only tone-map check; a property of the port, not one of the V4 limits.
 TONEMAP = {"max_255": 1.0, "min_share": 0.999, "plant_scale": 1.1}
@@ -218,6 +222,8 @@ def score(args):
     if not args.r4_only:
         runs.update({"vk-b": args.vk_b, **{f"vk-{name}": run for name, run in casters.items()}})
     same_inputs(runs, args.frames)
+    for name, run in runs.items():
+        v3.check_switches(run, name, SWITCHES.get(name, {}))
     gated = GATED + (("local_lit",) if args.local_lit else ())
     failures, frames, prepared = [], {}, {}
     for frame in args.frames:

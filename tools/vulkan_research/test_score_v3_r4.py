@@ -38,8 +38,18 @@ def hashes(run, ltx="L"):
     (run / "hashes.json").write_text(json.dumps(entries))
 
 
+def switches(run, found):
+    lines = [f"x Test switches count={len(found)}"] + [f"x Test switch {k}={v}" for k, v in found.items()]
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "game.log").write_text("\n".join(lines) + "\n")
+
+
+VK = {"OGSR_VK_NO_GRASS": "1", "OGSR_VK_WORLD_CAPTURE": "D:\\o\\a run\\m"}
+
+
 def r4(run, position, color, scene=0.5, matrix=MATRIX, aa="none", ltx="L"):
     hashes(run, ltx)
+    switches(run, {})
     lines = [json.dumps({"kind": "run"})]
     scene_plane = np.full((H, W, 4), scene, "<f2")
     if scene == 0.25:
@@ -55,6 +65,7 @@ def r4(run, position, color, scene=0.5, matrix=MATRIX, aa="none", ltx="L"):
 
 def vk(run, position, color, matrix=MATRIX):
     hashes(run)
+    switches(run, VK)
     folder = run / "m" / "f250"
     ids = np.full((H, W), 7, "<u4")
     ids[:, 0:2] = 42
@@ -111,6 +122,24 @@ class Score(unittest.TestCase):
         change(position, color)
         vk(self.root / "vk", position, color)
         return self.run_score()
+
+    def test_test_switches_must_be_the_controls(self):
+        vk_run = self.root / "vk"
+        for found, message in (({}, "OGSR_VK_NO_GRASS is not set"),
+                               ({**VK, "OGSR_VK_NO_GRASS": "0"}, "OGSR_VK_NO_GRASS is 0"),
+                               ({**VK, "OGSR_VK_INJECT_OUT_OF_DATE": "present:2"}, "does not call for it"),
+                               ({**VK, "OGSR_VK_DROP_CASTER": "0:offview"}, "does not call for it")):
+            switches(vk_run, found)
+            self.assertEqual(self.run_score()[0], 2)
+            self.assertIn(message, self.stderr)
+        switches(vk_run, VK)
+        for name in ("OGSR_VK_PROOF", "OGSR_VK_SHADOW", "OGSR_VK_TWIN", "OGSR_VK_OUTPUT"):
+            switches(self.root / "still", {name: "1"})
+            self.assertEqual(self.run_score()[0], 2)
+            self.assertIn(f"still: {name}=1 is set", self.stderr)
+        (self.root / "still" / "game.log").write_text("an older exe\n")
+        self.assertEqual(self.run_score()[0], 2)
+        self.assertIn("does not list the test switches", self.stderr)
 
     def test_grass_run_must_differ_from_the_still_run(self):
         self.assertEqual(self.run_score()[1]["frames"]["250"]["grass_pixels"], H)

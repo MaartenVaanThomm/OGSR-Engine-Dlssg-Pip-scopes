@@ -28,6 +28,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace vk_startup
 {
@@ -88,6 +89,32 @@ struct Options
 };
 
 // Takes arguments after the executable name. Windows supplies the tokenization.
+// The OGSR_* variables of an environment block (GetEnvironmentStringsW), as
+// "NAME=value" with the name in upper case. Every one is a test switch: the
+// engine log names them all and the scorers reject one the run does not call for.
+inline std::vector<std::string> TestSwitches(const wchar_t* block)
+{
+    std::vector<std::string> found;
+    for (const wchar_t* at = block; at && *at; at += std::wstring_view(at).size() + 1)
+    {
+        const std::wstring_view entry(at);
+        const size_t equals = entry.find(L'=', 1);
+        if (equals == std::wstring_view::npos || equals < 5)
+            continue;
+        std::string line;
+        for (size_t i = 0; i < entry.size(); ++i)
+        {
+            wchar_t c = entry[i];
+            if (i < equals && c >= L'a' && c <= L'z')
+                c -= L'a' - L'A';
+            line += c >= 32 && c < 127 ? static_cast<char>(c) : '?';
+        }
+        if (line.compare(0, 5, "OGSR_") == 0)
+            found.push_back(line);
+    }
+    return found;
+}
+
 inline Options Select(const wchar_t* const* args, int count)
 {
     Options result;

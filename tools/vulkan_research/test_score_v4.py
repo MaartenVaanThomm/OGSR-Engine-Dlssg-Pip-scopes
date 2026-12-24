@@ -25,7 +25,9 @@ SCALE = 1.0
 
 
 def log(run, wind="1,2"):
-    (run / "game.log").write_text(f"x R4DUMP wind play=250 v={wind}\n"
+    old = (run / "game.log").read_text().splitlines(True)
+    (run / "game.log").write_text("".join(x for x in old if "Test switch" in x) +
+                                  f"x R4DUMP wind play=250 v={wind}\n"
                                   "x R4DUMP tonemap play=250 aces=1 exposure=1 saturation=1 cg=0.5,0.5,0.5\n")
 
 
@@ -48,6 +50,9 @@ def shifted(plane, delta):
 def linear(plane):
     out = plane.astype(np.float32) ** 2.2
     return out.astype("<f2")
+
+
+DROPS = {"offview": "0:visual=2874", "cutout": "1:tree=10756"}
 
 
 class Score(unittest.TestCase):
@@ -73,8 +78,8 @@ class Score(unittest.TestCase):
             self.vk(name, encoded())
         dropped = encoded()
         dropped[:, 3:5] = 0.25
-        self.vk("offview", dropped)
-        self.vk("cutout", dropped)
+        for name in ("offview", "cutout"):
+            self.vk(name, dropped)
 
     def limit(self, key, value):
         limits = json.loads(s.LIMITS.read_text())
@@ -98,6 +103,8 @@ class Score(unittest.TestCase):
     def vk(self, name, colour):
         run = self.root / name
         v3t.vk(run, *v3t.gbuffer())
+        if name in DROPS:
+            v3t.switches(run, {**v3t.VK, "OGSR_VK_DROP_CASTER": DROPS[name]})
         (run / "m" / "f250" / "main.scene.raw").write_bytes(linear(colour).tobytes())
         rows = np.zeros(1, s.lit.LIGHT)
         rows["position"], rows["inv_range2"], rows["color"], rows["kind"] = (0, 0, 8), 1e-4, 1, s.lit.POINT
@@ -240,6 +247,20 @@ class Score(unittest.TestCase):
         code, report, _ = self.run_score()
         self.assertEqual((code, report["vulkan_scored"]), (1, False))
         self.assertTrue(any("tone map" in f for f in report["failures"]))
+
+    def test_each_control_takes_only_its_switches(self):
+        for name, found in (("r4-b", v3t.VK), ("vk-b", {**v3t.VK, "OGSR_VK_DROP_CASTER": "0:offview"}),
+                            ("offview", v3t.VK), ("offview", {**v3t.VK, "OGSR_VK_DROP_CASTER": "1:tree=1"}),
+                            ("cutout", {**v3t.VK, "OGSR_VK_DROP_CASTER": "0:offview"})):
+            path = self.root / name / "game.log"
+            kept = path.read_text()
+            v3t.switches(self.root / name, found)
+            path.write_text(path.read_text() + "".join(x for x in kept.splitlines(True) if "Test switch" not in x))
+            code, _, err = self.run_score()
+            self.assertEqual(code, 2, f"{name} {found}")
+            self.assertIn("OGSR_VK_", err)
+            path.write_text(kept)
+        self.assertEqual(self.run_score()[0], 0)
 
     def test_unsupported_grading_is_refused(self):
         log_path = self.root / "r4-a" / "game.log"
