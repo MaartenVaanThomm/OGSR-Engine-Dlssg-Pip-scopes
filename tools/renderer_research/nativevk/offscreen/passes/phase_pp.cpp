@@ -19,7 +19,7 @@ enum class Fault
 {
     None,
     NoHalfPixel, // base UVs without the half pixel
-    SwappedBases,
+    SingleBase, // base1 = base0: no double vision
     SwappedColors,
     ClampedNoise
 };
@@ -46,8 +46,8 @@ std::vector<uint8_t> draw(const offscreen::Device& device, Fault fault)
         for (float* base : {inputs.base0, inputs.base1})
             for (int i = 0; i < 4; ++i)
                 base[i] -= .5f / (i % 2 ? fx::kHeight : fx::kWidth);
-    if (fault == Fault::SwappedBases)
-        std::swap(inputs.base0, inputs.base1);
+    if (fault == Fault::SingleBase)
+        std::memcpy(inputs.base1, inputs.base0, sizeof(inputs.base1));
     if (fault == Fault::SwappedColors)
         std::swap(inputs.color, inputs.gray);
 
@@ -66,7 +66,7 @@ offscreen::Outcome run(const offscreen::Device& device)
     {
         const char* name;
         Fault fault;
-    } cases[]{{"scored", Fault::None}, {"no_half_pixel", Fault::NoHalfPixel}, {"swapped_bases", Fault::SwappedBases},
+    } cases[]{{"scored", Fault::None}, {"no_half_pixel", Fault::NoHalfPixel}, {"single_base", Fault::SingleBase},
         {"swapped_colors", Fault::SwappedColors}, {"clamped_noise", Fault::ClampedNoise}};
     for (const auto& c : cases)
     {

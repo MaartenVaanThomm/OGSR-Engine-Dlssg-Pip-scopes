@@ -10,7 +10,8 @@
 // u_calc_tc_noise: (shift + .5)/tile, plus size/tile (integer division) + 1.
 // out = ((lerp(n*noise*2, n, color.a) * color.rgb + brightness) * 2, 1), where
 // n = lerp(dot(image, gray.rgb), image, gray.a) and image is the mean of the
-// two scene samples. Colours are D3DCOLOR (ARGB). The noise image has one mip,
+// two scene samples, so exchanging base0 and base1 changes nothing and is not a
+// planted fault. Colours are D3DCOLOR (ARGB). The noise image has one mip,
 // so the fixture does not test the mip level or r__tf_mipbias.
 // Tolerance, stated before the first scored run: 1 code of the 8-bit target
 // (GPU filter rounding); a planted fault must miss at least 100 pixels.
