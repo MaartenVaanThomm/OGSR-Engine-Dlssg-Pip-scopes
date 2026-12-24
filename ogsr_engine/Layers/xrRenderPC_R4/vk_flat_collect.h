@@ -7,12 +7,14 @@
 #include "../xrRender/level_ui_collect.h"
 #include "level_ui_images.h"
 #include "level_ui_tap.h"
+#include "../../Include/vk_ui_seq.h"
 #include "../../xr_3da/xrTheora_Surface.h"
 
 #include <DirectXTex.h>
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -86,6 +88,23 @@ struct MovieSource
 class FlatState
 {
 public:
+    // The texture name to draw now for a UI material texture: the .seq frame R4 would bind at this
+    // time when R4 would load the name as a sequence (even if it also has a .dds), else the name. Call once per shader set, so
+    // size, image and drawn texture come from one frame. A missing or bad .seq and a missing frame
+    // .dds are reported by the caller's .dds lookup.
+    std::string FrameName(const std::string& name)
+    {
+        if (name.empty())
+            return name;
+
+        auto [entry, inserted] = sequences.try_emplace(name);
+        if (inserted)
+            entry->second = LoadSequence(name);
+        if (!entry->second)
+            return name;
+        return entry->second->frames[vk_ui_seq::frameIndex(*entry->second, Device.dwTimeContinual)];
+    }
+
     std::string activeTextureName;
     uint32_t activeTextureWidth = 1;
     uint32_t activeTextureHeight = 1;
@@ -259,6 +278,7 @@ public:
     void Clear()
     {
         ResetActive();
+        sequences.clear();
         ddsExtents.clear();
         movies.clear();
         level_ui_collect::clear_ui_shader();
@@ -267,6 +287,43 @@ public:
     }
 
 private:
+    static std::optional<vk_ui_seq::Sequence> LoadSequence(const std::string& name)
+    {
+        string_path path{};
+        const auto exists = [&](const char* extension) { return !!FS.exist(path, "$game_textures$", name.c_str(), extension); };
+        if (!vk_ui_seq::usesSequence(exists))
+            return std::nullopt;
+
+        IReader* reader = FS.r_open(path);
+        if (!reader)
+        {
+            Msg("! VKUI error open_seq name=%s", name.c_str());
+            return std::nullopt;
+        }
+        vk_ui_seq::Sequence sequence;
+        const bool parsed = vk_ui_seq::parse(
+            {static_cast<const char*>(reader->pointer()), static_cast<size_t>(reader->length())}, sequence);
+        FS.r_close(reader);
+        if (!parsed)
+        {
+            Msg("! VKUI error bad_seq name=%s", name.c_str());
+            return std::nullopt;
+        }
+        for (std::string& frame : sequence.frames)
+        {
+            frame = NormalizeMaterialName(frame.c_str());
+            const size_t dot = frame.find_last_of('.');
+            if (dot != std::string::npos)
+            {
+                const auto extension = frame.substr(dot);
+                if (extension == ".dds" || extension == ".tga" || extension == ".bmp")
+                    frame.resize(dot);
+            }
+        }
+        return sequence;
+    }
+
+    std::unordered_map<std::string, std::optional<vk_ui_seq::Sequence>> sequences;
     std::unordered_map<std::string, TextureExtent> ddsExtents;
     std::unordered_map<std::string, MovieSource> movies;
 };

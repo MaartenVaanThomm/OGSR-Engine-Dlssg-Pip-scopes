@@ -47,7 +47,8 @@ void FTreeVisual::Load(const char* N, IReader* data, u32 dwFlags)
         q_hash(base_crc, vCount);
 
         p_rm_Vertices = RImplementation.getVB(ID);
-        p_rm_Vertices->AddRef();
+        if (p_rm_Vertices) // null under vk_collect
+            p_rm_Vertices->AddRef();
         tree_geom.vbId = ID;
 
         // indices
@@ -65,7 +66,8 @@ void FTreeVisual::Load(const char* N, IReader* data, u32 dwFlags)
         dwPrimitives = iCount / 3;
 
         p_rm_Indices = RImplementation.getIB(ID);
-        p_rm_Indices->AddRef();
+        if (p_rm_Indices) // null under vk_collect
+            p_rm_Indices->AddRef();
 
         tree_geom.valid = true;
         tree_geom.vBase = vBase;

@@ -9,6 +9,7 @@ class IFontRender;
 
 IUIRender* VkUiRender();
 IUIShader* VkCreateShader();
+const char* VkShaderTexture(const IUIShader* shader); // shader from VkCreateShader
 IFontRender* VkCreateFont();
 void VkDestroyShader(IUIShader* shader);
 void VkDestroyFont(IFontRender* font);

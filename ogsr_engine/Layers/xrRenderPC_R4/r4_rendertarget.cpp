@@ -191,7 +191,8 @@ CRenderTarget::CRenderTarget()
     const auto& options = RImplementation.o;
 
     SetTemporalRenderSize(Device.dwWidth, Device.dwHeight, Device.dwWidth, Device.dwHeight);
-    ConfigureTemporalRenderSize();
+    if (!HW.noLegacy)
+        ConfigureTemporalRenderSize();
 
     param_blur = 0.f;
     param_gray = 0.f;
@@ -209,6 +210,21 @@ CRenderTarget::CRenderTarget()
     param_color_gray = color_rgba(85, 85, 85, 0);
     // param_color_add		= color_rgba(0,0,0,			0);
     param_color_add.set(0.0f, 0.0f, 0.0f);
+
+    if (HW.noLegacy)
+    {
+        // vk_collect: dimensions, post values and the two accumulation shaders
+        // that the local-light producer reads. No D3D11 resource.
+        reset_target_dimensions();
+        dwLightMarkerID = 0;
+        m_bHasActiveVolumetric = false;
+        param_color_map_influence = 0.f;
+        param_color_map_interpolate = 0.f;
+        RImplementation.m_SMAPSize = options.lights_smapsize;
+        s_accum_point.create("accum_omni");
+        s_accum_spot.create("accum_spot", "lights\\lights_spot01");
+        return;
+    }
 
     dwAccumulatorClearMark = 0;
     dwFlareClearMark = 0;
@@ -552,6 +568,9 @@ CRenderTarget::CRenderTarget()
 
 CRenderTarget::~CRenderTarget()
 {
+    if (HW.noLegacy)
+        return;
+
     t_LUM_src->surface_set(nullptr);
     t_LUM_dest->surface_set(nullptr);
 

@@ -62,7 +62,8 @@ SState* CResourceManager::_CreateState(SimulatorStates& state_code)
     // Create New
     v_states.push_back(xr_new<SState>());
     v_states.back()->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-    v_states.back()->state = ID3DState::Create(state_code);
+    // vk_collect keeps the state words only; no D3D11 state object exists.
+    v_states.back()->state = HW.noLegacy ? nullptr : ID3DState::Create(state_code);
     v_states.back()->state_code = state_code;
     return v_states.back();
 }
@@ -388,17 +389,22 @@ void CResourceManager::DBG_VerifyGeoms()
 
 SGeometry* CResourceManager::CreateGeom(const D3DVERTEXELEMENT9* decl, ID3DVertexBuffer* vb, ID3DIndexBuffer* ib)
 {
-    R_ASSERT(decl && vb);
+    // vk_collect has no D3D11 buffers; geometry keeps the declaration and stride.
+    R_ASSERT(decl && (vb || HW.noLegacy));
 
     SDeclaration* dcl = _CreateDecl(decl);
     const u32 vb_stride = FVF::ComputeVertexSize(decl, 0);
 
     // ***** first pass - search already loaded shader
-    for (const auto& v_geom : v_geoms)
+    // Without buffers nothing tells geometries apart, so each request stays distinct.
+    if (vb || ib)
     {
-        SGeometry& G = *v_geom;
-        if ((G.dcl == dcl) && (G.vb == vb) && (G.ib == ib) && (G.vb_stride == vb_stride))
-            return v_geom;
+        for (const auto& v_geom : v_geoms)
+        {
+            SGeometry& G = *v_geom;
+            if ((G.dcl == dcl) && (G.vb == vb) && (G.ib == ib) && (G.vb_stride == vb_stride))
+                return v_geom;
+        }
     }
 
     SGeometry* Geom = xr_new<SGeometry>();

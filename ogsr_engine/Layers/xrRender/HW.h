@@ -35,6 +35,7 @@ public:
     static constexpr auto INVALID_CONTEXT_ID = static_cast<u32>(-1);
 
     ID3D11Device* pDevice = nullptr; // render device
+    bool noLegacy = false; // -vk_collect: no D3D11 object exists (DX12 name and meaning)
 
     IDXGIFactory1* m_pFactory = nullptr;
     IDXGIAdapter1* m_pAdapter = nullptr;
@@ -61,6 +62,8 @@ public:
     ICF ID3D11DeviceContext* get_context(u32 context_id) const
     {
         ASSERT_FMT(context_id < R__NUM_CONTEXTS, "wrong context id: [%u]", context_id);
+        if (noLegacy)
+            FATAL("R5VK vk_collect: D3D device use: context");
         return d3d_contexts_pool[context_id];
     }
 

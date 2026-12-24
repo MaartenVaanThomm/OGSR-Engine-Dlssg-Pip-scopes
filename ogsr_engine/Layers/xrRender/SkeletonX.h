@@ -115,6 +115,7 @@ public:
     // freed replica.
     // Model ownership by Muse Spark (Meta, T3 Code).
     ref_smem<vertBoned1W> retainRigidVertices1W() const { return Vertices1W; }
+    ref_smem<u16> retainRigidIndices() const { return m_Indices; }
     const u16* rigidIndices(u32& count) { count = m_Indices.size(); return *m_Indices; }
     CKinematics* rigidParent() const { return Parent; }
 

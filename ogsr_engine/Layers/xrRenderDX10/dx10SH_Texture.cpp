@@ -365,6 +365,18 @@ void CTexture::Load(const char* Name)
     if (flags.bLoaded)
         return;
 
+    if (HW.noLegacy)
+    {
+        // vk_collect: names and texture descriptions only, no resource or view.
+        // Game code reloads textures (weapon bullet textures), so no stop here.
+        flags.bLoaded = true;
+        loadedName = Name;
+        flags.memUsage = 0;
+        if (0 != _stricmp(Name, "$null") && nullptr == strstr(Name, "$user$"))
+            Preload(Name);
+        return;
+    }
+
     flags.bLoaded = true;
 
     loadedName = Name;

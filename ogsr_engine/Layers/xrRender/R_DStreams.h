@@ -13,6 +13,7 @@ private:
     u32 mSize; // size in bytes
     u32 mPosition; // position in bytes
     u32 mDiscardID; // ID of discard - usually for caching
+    u8* mCpu{}; // no-legacy only: stream memory, pVB stays null
 public:
     ID3DVertexBuffer* old_pVB;
 #ifdef DEBUG
@@ -46,6 +47,7 @@ private:
     u32 mSize; // real size (usually mCount, aligned on 512b boundary)
     u32 mPosition;
     u32 mDiscardID;
+    u8* mCpu{}; // no-legacy only: stream memory, pIB stays null
 
 public:
     ID3DIndexBuffer* old_pIB;

@@ -525,3 +525,41 @@ TEST(VkStartup, WalkTelemetryRequiresLiveAndRejectsImmersion)
     CHECK(walk.error == nullptr);
     CHECK(walk.live && walk.walk && walk.atmosphere && walk.foliage && walk.surface && walk.textures && walk.world);
 }
+
+TEST(VkStartup, StillWindNeedsTheReferenceRunAndThePoseSwitch)
+{
+    const auto on = Select({L"-immersion_reference", L"-r4_reference_pose", L"-r4_still_wind", L"-load", L"save"});
+    CHECK(on.r4StillWind);
+    CHECK(on.mode == Mode::r4);
+    CHECK(!Select({L"-immersion_reference", L"-r4_reference_pose", L"-load", L"save"}).r4StillWind);
+    CHECK(Select({L"-r4_still_wind"}).mode == Mode::invalid);
+    CHECK(Select({L"-r4_reference_pose", L"-r4_still_wind"}).mode == Mode::invalid);
+    const auto noPose = Select({L"-immersion_reference", L"-r4_still_wind"});
+    CHECK(noPose.mode == Mode::invalid);
+    CHECK(!noPose.r4StillWind);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-immersion_reference", L"-r4_reference_pose", L"-r4_still_wind", L"-load", L"save"}).mode == Mode::invalid);
+}
+
+TEST(VkStartup, CollectNeedsTheLiveWorldRouteAndNoOldRouteSwitch)
+{
+    const auto live = Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-vk_collect", L"-start", L"server(escape)"});
+    CHECK(live.mode == Mode::game);
+    CHECK(live.collect);
+    CHECK(live.pinsReferencePose());
+    const auto control = Select({L"-r4_reference_pose", L"-load", L"save"});
+    CHECK(control.pinsReferencePose());
+    CHECK(!control.matchedRigidControl());
+    CHECK(!Select({L"-load", L"save"}).pinsReferencePose());
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-r4_reference_pose", L"-load", L"save"}).mode == Mode::invalid);
+    CHECK(!Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-start", L"server(escape)"}).collect);
+    CHECK(Select({L"-vk_collect"}).mode == Mode::invalid);
+    CHECK(Select({L"-renderer_r5_vk", L"-vk_world", L"-vk_collect", L"-load", L"save"}).mode == Mode::invalid);
+    const auto mixed = Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-vk_collect", L"-vk_textures", L"-load", L"save"});
+    CHECK(mixed.mode == Mode::invalid);
+    CHECK(!mixed.collect);
+    // DX12's chain tokens pass through to the collector and select no old-route feature.
+    const auto chain = Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-vk_collect", L"-level_hands",
+        L"-level_light_inputs", L"-level_deferred", L"-level_sun", L"-load", L"save"});
+    CHECK(chain.mode == Mode::game);
+    CHECK(chain.collect && !chain.hands && !chain.lightInputs && !chain.deferred);
+}
