@@ -85,7 +85,7 @@ The scale lives in the module: two 1x1 `R32_SFLOAT` images that swap after every
 - **Keep this R4 quirk:** `bloom_build` reads `$user$tonemap` before this frame writes it. That image was swapped, so it holds the scale of two frames ago, not of the last one. `combine_tonemap` reads it after the write and gets this frame's scale.
 - The old bloom threshold (`r2_ls_bloom_threshold`) isn't an input: it only reaches the alpha of the old bloom image, which the luminance passes don't read.
 - `r2_tonemap` off isn't a special case: the engine then sends 1, 0, 1 with the factor.
-- A skipped or rejected frame changes neither image and doesn't swap them. The engine's factor has moved on by then, so a comparison run must have no skipped frames.
+- The images swap when the frame's commands reach the queue, as in R4, even if the present is then dropped (`present_out_of_date`). A frame that is skipped or rejected before that changes neither image. The engine's factor has moved on by then, so a comparison run must have no such frames.
 - Captured frames also write the scale, so that a difference in exposure is told apart from a difference in light.
 
 ### Rules
