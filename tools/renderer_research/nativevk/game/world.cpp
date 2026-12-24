@@ -2658,10 +2658,11 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     if (sections && !sections->sun)
         lit.sunActive = 0;
     VkImage accumulation = VK_NULL_HANDLE;
-    const bool local = sections && sections->local && sections->local->count;
     // Chosen by the section alone, never by what it holds.
     const bool emissive = sections && sections->emissive;
-    if (sections && (sections->sun || local || emissive))
+    // Every submit-route frame accumulates here: the deferred pass is frozen M1
+    // HLSL (game/m1_hlsl), which has no pointRaw.
+    if (sections)
     {
         check(s.levelGpu != nullptr, "light sections without uploaded level");
         if (sections->sun)

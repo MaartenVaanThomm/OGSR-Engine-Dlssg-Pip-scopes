@@ -668,9 +668,6 @@ struct DeferredLighting::State
         constants.fogNear = atmosphere.fogNear;
         constants.fogFar = atmosphere.fogFar;
         constants.heightFog = heightFog ? 1u : 0u; // the frozen M1 shader ignores it
-        // The submit route without a sun, local or emissive section lights
-        // here: R4's raw colour for unshadowed point lights, as in LightStage.
-        constants.pointRaw = heightFog ? 1u : 0u;
         constants.padFog1 = 0.0f;
         std::memcpy(constants.response, direct.response, sizeof(constants.response));
         std::memcpy(constants.unscaledSun, direct.sun, sizeof(constants.unscaledSun));
