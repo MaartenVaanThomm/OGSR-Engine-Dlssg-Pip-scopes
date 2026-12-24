@@ -37,6 +37,10 @@
 #include "game_deferred_spv.h"
 #include "textures.h"
 #include "light_stage.h"
+#include "section_passes.h"
+#ifdef R5VK_PLANTED
+#include "planted.h"
+#endif
 #include "vk_deferred_packet.h"
 #include "level_atmosphere.h"
 #include "level_hands.h"
@@ -1029,6 +1033,7 @@ struct World::State
     const Textures* textures = nullptr;
     const LevelGpu* levelGpu = nullptr; // uploadLevel route only
     std::array<std::unique_ptr<LightStage>, Ui::slotCount> lightStages;
+    std::array<std::unique_ptr<SectionPasses>, Ui::slotCount> sectionPasses; // buffers live per slot
     bool deferredArmed = false;
     std::unique_ptr<DeferredSurface> deferredSurface;
     std::unique_ptr<DeferredModelAssets> deferredAssets;
@@ -2471,11 +2476,90 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     s.deferredSurface->record(frame, s.geometry, slot.instances.buffer, rows.data(), scene.count, r4State);
     s.deferredModels->record(frame, 0, r4State);
     s.deferredModels->record(frame, 1, r4State);
+    // The section passes open their own rendering, so the hands move to a
+    // second scope after them: R4 draws the HUD last (r4_R_render.cpp:621).
+    const auto reopen = [&] {
+        VkMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        barrier.srcStageMask = barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT;
+        barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.memoryBarrierCount = 1;
+        dependency.pMemoryBarriers = &barrier;
+        vkCmdPipelineBarrier2(cmd, &dependency);
+    };
+    const vk_frame::Meadow* meadow = sections ? sections->meadow : nullptr;
+    const auto sectionPasses = [&]() -> SectionPasses& {
+        auto& passes = s.sectionPasses[frame.slot];
+        if (!passes)
+            passes = std::make_unique<SectionPasses>(s.physicalDevice, s.device);
+        return *passes;
+    };
+    const SectionViews views{slot.targets[0].view, targets.view(LightTargets::Plane::Albedo),
+        targets.view(LightTargets::Plane::Position), slot.targets[2].view, frame.extent};
+    bool marked = false;
+#ifdef R5VK_PLANTED
+    if (planted::fault() != planted::Fault::None && s.log)
+        s.log("R5VK planted fault %s", planted::name(planted::fault()));
+    if (planted::fault() == planted::Fault::WallmarksBeforeGrass && sections && sections->wallmarks &&
+        sections->wallmarks->count)
+    {
+        check(s.levelGpu != nullptr, "wallmark section without uploaded level");
+        vkCmdEndRendering(cmd);
+        reopen();
+        slot.targets[0].toSampled(cmd);
+        sectionPasses().wallmarks(cmd, *sections, *s.levelGpu, *s.textures, views);
+        // Back to an attachment for the draws that follow.
+        VkImageMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+        barrier.srcStageMask = barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        barrier.oldLayout = slot.targets[0].layout;
+        barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = slot.targets[0].image;
+        barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.imageMemoryBarrierCount = 1;
+        dependency.pImageMemoryBarriers = &barrier;
+        vkCmdPipelineBarrier2(cmd, &dependency);
+        slot.targets[0].layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        reopen();
+        for (VkRenderingAttachmentInfo& color : colors)
+            color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        vkCmdBeginRendering(cmd, &ri);
+        vkCmdSetViewport(cmd, 0, 1, &vpRect);
+        vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
+        marked = true;
+    }
+#endif
+    if (meadow)
+    {
+        vkCmdEndRendering(cmd);
+        reopen();
+        // After the static and dynamic geometry, before the HUD (R4 lods
+        // r4_R_render.cpp:608, Details :610).
+        sectionPasses().meadow(cmd, *sections, packet.view, packet.projection, scene.vp, *s.textures, views);
+        reopen();
+        for (VkRenderingAttachmentInfo& color : colors)
+            color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        vkCmdBeginRendering(cmd, &ri);
+        vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
+    }
     const VkViewport handsVp{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 0.02f};
     vkCmdSetViewport(cmd, 0, 1, &handsVp);
     s.deferredModels->record(frame, 2, r4State);
     vkCmdSetViewport(cmd, 0, 1, &vpRect);
     vkCmdEndRendering(cmd);
+    // HUD set with the hands; both only depth-test against each other.
+    if (sections && sections->equipment)
+    {
+        reopen();
+        sectionPasses().equipment(cmd, *sections, packet.view, scene.handsProjection, *s.textures, views);
+        reopen();
+    }
 
     // Opaque receipts, byte-identical to the N6 forms.
     uint64_t triangles = 0;
@@ -2554,6 +2638,15 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     // ID, Albedo and Position to sampled (explicit colour-write -> shader-read),
     // then the weather graph and the deferred lighting passes; no waits anywhere.
     slot.targets[0].toSampled(cmd);
+    // Wallmarks go over the albedo after the HUD, tested against its depth
+    // and masked by the object id (R4 r4_R_render.cpp:671).
+    if (!marked && sections && sections->wallmarks && sections->wallmarks->count)
+    {
+        check(s.levelGpu != nullptr, "wallmark section without uploaded level");
+        reopen();
+        sectionPasses().wallmarks(cmd, *sections, *s.levelGpu, *s.textures, views);
+        reopen();
+    }
     targets.toSampled(cmd, LightTargets::Plane::Albedo);
     targets.toSampled(cmd, LightTargets::Plane::Position);
     // A new-route frame without the Sun section has no direct sun.
@@ -2562,7 +2655,9 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         lit.sunActive = 0;
     VkImage accumulation = VK_NULL_HANDLE;
     const bool local = sections && sections->local && sections->local->count;
-    if (sections && (sections->sun || local))
+    // Chosen by the section alone, never by what it holds.
+    const bool emissive = sections && sections->emissive;
+    if (sections && (sections->sun || local || emissive))
     {
         check(s.levelGpu != nullptr, "light sections without uploaded level");
         if (sections->sun)
@@ -2589,7 +2684,33 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         light.objectId = slot.targets[0].view;
         light.albedoGloss = targets.view(LightTargets::Plane::Albedo);
         light.position = targets.view(LightTargets::Plane::Position);
-        accumulation = stage->record(cmd, casters, light, frame.extent);
+        std::function<void(VkCommandBuffer, const gamevk::Target&)> glow;
+        if (emissive)
+            glow = [&](VkCommandBuffer command, const gamevk::Target& accum) {
+                // The sun's receiver left the depth sampled; emissive tests it.
+                const auto depthLayout = [&](VkImageLayout from, VkImageLayout to) {
+                    VkImageMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+                    barrier.srcStageMask = barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+                    barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+                    barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+                    barrier.oldLayout = from;
+                    barrier.newLayout = to;
+                    barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    barrier.image = slot.targets[2].image;
+                    barrier.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+                    VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                    dependency.imageMemoryBarrierCount = 1;
+                    dependency.pImageMemoryBarriers = &barrier;
+                    vkCmdPipelineBarrier2(command, &dependency);
+                };
+                const VkImageLayout kept = slot.targets[2].layout;
+                if (kept != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+                    depthLayout(kept, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+                sectionPasses().emissive(command, *sections, scene.vp, *s.textures, accum, slot.targets[2].view);
+                if (kept != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+                    depthLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, kept);
+            };
+        accumulation = stage->record(cmd, casters, light, frame.extent, glow);
     }
     const auto environment = s.deferredWeather->record(frame, targets, lit);
     s.deferredLighting->record(frame, targets, lit, *scene.atmosphere,

@@ -108,8 +108,30 @@ add_custom_command(OUTPUT "${n7_spv}"
     WORKING_DIRECTORY "${game_root}"
     DEPENDS "${game_root}/compile_n7_spv.py" "${game_root}/compile_n7.py" "${game_root}/n7_dump.cpp"
         "${game_root}/n7_shaders.manifest.json" ${n7_hlsl} VERBATIM)
-add_library(renderer_r5_vk SHARED "${n7_spv}" "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/flat.cpp" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}" "${lighting_spv}" "${rigid_spv}" "${skin_spv}" "${flat_spv}" "${deferred_spv}" "${game_root}/light_targets.cpp" "${game_root}/deferred_surface.cpp" "${game_root}/deferred_model_assets.cpp" "${game_root}/deferred_models.cpp" "${game_root}/deferred_weather.cpp" "${game_root}/deferred_lighting.cpp" "${game_root}/level_gpu.cpp" "${game_root}/gpu_pass.cpp" "${game_root}/caster_recorder.cpp" "${game_root}/sun_shadow.cpp" "${game_root}/local_lights.cpp" "${game_root}/light_stage.cpp" "${game_root}/local_shadows.cpp" "${game_root}/local_shadow_array.cpp")
+# R4 reads the wallmark normal unswizzled: a vertex shader variant of the pinned one.
+set(wallmark_spv "${CMAKE_CURRENT_BINARY_DIR}/wallmark_spv.h")
+add_custom_command(OUTPUT "${wallmark_spv}"
+    COMMAND "${Python3_EXECUTABLE}" -B compile_wallmarks.py "${CMAKE_CURRENT_BINARY_DIR}/n7_spv" "${wallmark_spv}"
+    WORKING_DIRECTORY "${game_root}"
+    DEPENDS "${game_root}/compile_wallmarks.py" "${n7_spv}" VERBATIM)
+set(module_sources "${n7_spv}" "${wallmark_spv}" "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/flat.cpp" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}" "${lighting_spv}" "${rigid_spv}" "${skin_spv}" "${flat_spv}" "${deferred_spv}" "${game_root}/light_targets.cpp" "${game_root}/deferred_surface.cpp" "${game_root}/deferred_model_assets.cpp" "${game_root}/deferred_models.cpp" "${game_root}/deferred_weather.cpp" "${game_root}/deferred_lighting.cpp" "${game_root}/level_gpu.cpp" "${game_root}/gpu_pass.cpp" "${game_root}/caster_recorder.cpp" "${game_root}/sun_shadow.cpp" "${game_root}/local_lights.cpp" "${game_root}/light_stage.cpp" "${game_root}/local_shadows.cpp" "${game_root}/local_shadow_array.cpp" "${game_root}/grass.cpp" "${game_root}/section_passes.cpp" "${game_root}/equipment.cpp" "${game_root}/wallmarks.cpp" "${game_root}/emissive.cpp")
+add_library(renderer_r5_vk SHARED ${module_sources})
 target_include_directories(renderer_r5_vk PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${yard_root}" "${engine_include}")
 target_link_libraries(renderer_r5_vk PRIVATE vkwsi vkwsi_context)
 target_compile_features(renderer_r5_vk PRIVATE cxx_std_20)
 target_compile_options(renderer_r5_vk PRIVATE /utf-8 /W4 /permissive-)
+
+# Test only: the same module with planted faults (game/planted.h). The engine and
+# the launchers refuse it; without the option no planting code is built.
+option(OGSR_VK_PLANTED "Build the test-only renderer_r5_vk_planted.dll" OFF)
+if(OGSR_VK_PLANTED)
+    add_library(renderer_r5_vk_planted SHARED ${module_sources})
+    add_dependencies(renderer_r5_vk_planted renderer_r5_vk) # the generated shader headers once
+    target_compile_definitions(renderer_r5_vk_planted PRIVATE R5VK_PLANTED)
+    foreach(property INCLUDE_DIRECTORIES LINK_LIBRARIES COMPILE_FEATURES COMPILE_OPTIONS COMPILE_DEFINITIONS)
+        get_target_property(value renderer_r5_vk ${property})
+        if(value)
+            set_property(TARGET renderer_r5_vk_planted APPEND PROPERTY ${property} ${value})
+        endif()
+    endforeach()
+endif()

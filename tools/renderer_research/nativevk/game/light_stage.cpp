@@ -3,6 +3,9 @@
 
 #include "gpu_pass.h"
 #include "local_shadow_array.h"
+#ifdef R5VK_PLANTED
+#include "planted.h"
+#endif
 
 namespace gamevk
 {
@@ -13,7 +16,7 @@ LightStage::LightStage(VkPhysicalDevice physical, VkDevice device)
 LightStage::~LightStage() = default;
 
 VkImage LightStage::record(VkCommandBuffer command, const CasterInputs& casters, LocalLightInputs accumulation,
-    VkExtent2D extent)
+    VkExtent2D extent, const std::function<void(VkCommandBuffer, const Target&)>& emissive)
 {
     if (!accum_ || accum_->extent().width != extent.width || accum_->extent().height != extent.height)
     {
@@ -38,7 +41,52 @@ VkImage LightStage::record(VkCommandBuffer command, const CasterInputs& casters,
         local_.record(command, *local, casters, *array_);
         accumulation.shadows = array_->arrayView();
     }
-    lights_.record(command, accumulation, *accum_);
+    const auto barrier = [&] {
+        accum_->transition(command, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    };
+    const auto added = [&](const LocalLightInputs& inputs) {
+        if (!added_)
+            added_ = std::make_unique<LocalLightPass>(physical_, device_, true);
+        added_->record(command, inputs, *accum_);
+    };
+#ifdef R5VK_PLANTED
+    const planted::Fault fault = planted::fault();
+    if (emissive && fault == planted::Fault::EmissiveAfterLocals)
+    {
+        lights_.record(command, accumulation, *accum_);
+        barrier();
+        emissive(command, *accum_);
+    }
+    else if (emissive && fault == planted::Fault::EmissiveBeforeSun)
+    {
+        LocalLightInputs nothing = accumulation;
+        nothing.sunActive = 0;
+        nothing.sun = nullptr;
+        nothing.lightCount = 0;
+        nothing.local = nullptr;
+        lights_.record(command, nothing, *accum_);
+        barrier();
+        emissive(command, *accum_);
+        added(accumulation);
+    }
+    else
+#endif
+    if (emissive)
+    {
+        // Two draws of the one shader: it sums the sun and the lights.
+        LocalLightInputs sunOnly = accumulation;
+        sunOnly.lightCount = 0;
+        sunOnly.local = nullptr;
+        lights_.record(command, sunOnly, *accum_);
+        barrier();
+        emissive(command, *accum_);
+        LocalLightInputs localOnly = accumulation;
+        localOnly.sunActive = 0;
+        localOnly.sun = nullptr;
+        added(localOnly);
+    }
+    else
+        lights_.record(command, accumulation, *accum_);
     accum_->transition(command, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     return accum_->image();
 }

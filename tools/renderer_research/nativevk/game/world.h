@@ -24,7 +24,8 @@
 namespace level_surface { struct Binding; }
 namespace level_ui { struct Frame; struct Result; }
 namespace vk_frame { struct StaticExtra;
-struct Wind; struct SunShadows; struct LocalShadows; struct Mesh; }
+struct Wind; struct SunShadows; struct LocalShadows; struct Mesh; struct Meadow; struct Equipment; struct Wallmarks; struct Emissive; }
+namespace vk_game { struct DeferredModelImage; }
 
 namespace gamevk
 {
@@ -43,7 +44,15 @@ struct FrameSections
     const vk_frame::LocalShadows* local = nullptr;
     const vk_frame::Mesh* meshes = nullptr; // Frame::meshes
     uint32_t meshCount = 0;
-    const Textures* frameImages = nullptr;  // alpha casters and cookies, by Frame::images index
+    const Textures* frameImages = nullptr;  // alpha casters, cookies and meadow images, by Frame::images index
+    const vk_frame::Meadow* meadow = nullptr; // needs wind
+    float mipBias = 0.f;                      // the level sampler's
+    const vk_frame::Wallmarks* wallmarks = nullptr; // needs the uploaded level
+    const vk_frame::Equipment* equipment = nullptr;
+    const vk_frame::Emissive* emissive = nullptr; // into the accumulation, between sun and local lights
+    const vk_game::DeferredModelImage* images = nullptr; // Frame::images
+    uint32_t imageCount = 0;
+    uint32_t sceneGeneration = 0;             // Frame::sceneGeneration
 };
 
 class World

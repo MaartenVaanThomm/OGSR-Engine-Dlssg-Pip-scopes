@@ -28,6 +28,7 @@
 #include "level_post_pp_shader.h"
 #include "level_post_shafts_shader.h"
 #include "level_post_bloom_shader.h"
+#include "level_display_shader.h"
 
 #include <fstream>
 #include <string>
@@ -75,5 +76,11 @@ int main(int argc, char** argv) {
     ok = put("bloom_downsample", level_post_bloom_shader::downsample) && ok;
     ok = put("bloom_upsample", level_post_bloom_shader::upsample) && ok;
     ok = put("bloom_combine", level_post_bloom_shader::combine) && ok;
+    ok = put("lum_build", level_display_shader::lumBuild) && ok;
+    ok = put("lum_first", level_display_shader::lumFirst) && ok;
+    ok = put("lum_filter", level_display_shader::lumFilter) && ok;
+    ok = put("lum_adapt", level_display_shader::lumAdapt) && ok;
+    ok = put("tonemap", level_display_shader::tonemap) && ok;
+    ok = put("combine", level_display_shader::combine) && ok;
     return ok ? 0 : 1;
 }

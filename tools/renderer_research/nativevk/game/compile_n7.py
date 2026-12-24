@@ -19,7 +19,7 @@ M1 shifts (t+4, s+16). N7 modules use t+16 and s+48; b registers stay at 0..3.
 The M1 modules keep their own build (compile_deferred.py, m1_hlsl/).
 
 Not covered: N8 sources (temporal, velocity and HUD_PN_VELOCITY, lens,
-reticle, scope, grade, exposure), the N6 ID diagnostics and UI.
+reticle, scope, grade, exposure's one-pass form), the N6 ID diagnostics and UI.
 """
 
 import argparse
@@ -98,6 +98,8 @@ def modules():
     plain("bloom_build", "VSMain", "PSMain")
     for unit in ("bloom_map", "bloom_downsample", "bloom_upsample", "bloom_combine"):
         plain(unit, "PSMain")
+    for unit in ("lum_build", "lum_first", "lum_filter", "lum_adapt", "tonemap", "combine"):
+        plain(unit, "VSMain", "PSMain")
     return rows
 
 

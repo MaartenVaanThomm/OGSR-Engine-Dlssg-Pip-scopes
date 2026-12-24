@@ -25,7 +25,7 @@
 
 #include "level_local.h"
 #include "level_texture.h"
-#include "module_frames_scene.h"
+#include "module_frames_sections.h"
 
 namespace fs = std::filesystem;
 
@@ -159,12 +159,14 @@ struct Module
 {
     const vk_game::Api* api = nullptr;
     HWND window = nullptr;
+    bool planted = false; // renderer_r5_vk_planted.dll
 
     bool open(const char* path)
     {
         const HMODULE module = LoadLibraryA(path);
         const auto query = module ? reinterpret_cast<vk_game::Query>(GetProcAddress(module, "GetVkGameApi")) : nullptr;
         api = query ? query() : nullptr;
+        planted = module && GetProcAddress(module, "r5vkPlanted");
         if (!api || api->abi != vk_game::version || api->bytes != sizeof(vk_game::Api) ||
             api->frameLayout != vk_frame::layout)
             return false;
@@ -485,6 +487,47 @@ constexpr const char* planes[] = {"main.id.raw", "main.color.raw", "main.depth.r
     "main.position.raw", "main.albedo.raw", "main.accum.raw", "main.scene.raw", "main.sky.raw", "main.weather.raw"};
 
 // The planes that carry no scene generation.
+// A draw of mesh 0 moved far to the right of the view.
+void offScreen(vk_frame::EmissiveDraw& d, uint32_t image, uint32_t indices)
+{
+    for (int i = 0; i < 4; ++i)
+        d.model.world[i * 5] = d.model.objectWorld[i * 5] = 1.f;
+    d.model.world[12] = d.model.objectWorld[12] = 1000.f;
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c)
+            for (int k = 0; k < 4; ++k)
+                d.model.wvp[r * 4 + c] += d.model.world[r * 4 + k] * scene::projection[k * 4 + c];
+    d.model.model = 7;
+    d.model.indexCount = indices, d.model.vertexCount = 4;
+    d.model.image = vk_frame::unused;
+    d.mode = static_cast<uint32_t>(level_emissive::Mode::Emissive);
+    d.image = image;
+}
+
+// The accumulation may differ by one half-float step per channel: the split
+// stores the sun before the lights are added.
+void sameWithinHalfStep(const std::string& what, const fs::path& a, const fs::path& b)
+{
+    const auto left = read(a / "main.accum.raw"), right = read(b / "main.accum.raw");
+    int largest = left.empty() || left.size() != right.size() ? 1 << 30 : 0;
+    size_t differing = 0;
+    for (size_t at = 0; at + 2 <= left.size() && left.size() == right.size(); at += 2)
+    {
+        uint16_t p, q;
+        std::memcpy(&p, &left[at], 2);
+        std::memcpy(&q, &right[at], 2);
+        const auto ordered = [](uint16_t h) { return h & 0x8000 ? -int(h & 0x7fff) : int(h); };
+        const int steps = std::abs(ordered(p) - ordered(q));
+        largest = std::max(largest, steps);
+        differing += steps != 0;
+    }
+    std::printf("  %s: largest accumulation difference %d half-float steps, %zu channels differ\n", what.c_str(),
+        largest, differing);
+    check(what + ": accumulation within one half-float step", largest <= 1);
+    for (const char* name : {"main.id.raw", "main.albedo.raw", "main.position.raw"})
+        check(what + ": " + name, read(a / name) == read(b / name));
+}
+
 void samePlanes(const std::string& what, const fs::path& a, const fs::path& b)
 {
     for (const char* name : planes)
@@ -1017,6 +1060,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             // 16 x 16 image.
             uint32_t extras = 0;
             bool extrasFirst = false, twin = false;
+            bool glow = false; // an Emissive section whose one draw is off screen
         };
         const auto lamp = [&](int32_t play, const Lamp& set, const std::string& what,
                               vk_frame::Status status = vk_frame::Status::Submitted, const char* token = "",
@@ -1146,6 +1190,11 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
                 frame.view.sections |= vk_frame::Section::wind, frame.view.wind = &wind;
             if (set.sun)
                 frame.view.sections |= vk_frame::Section::sun, frame.view.sun = &sun;
+            vk_frame::EmissiveDraw hidden{};
+            offScreen(hidden, 0, 6);
+            const vk_frame::Emissive glow{&hidden, 1, 1.f};
+            if (set.glow)
+                frame.view.sections |= vk_frame::Section::emissive, frame.view.emissive = &glow;
             submit(api, frame.frame, status, token, what, section);
             return dir;
         };
@@ -1194,6 +1243,12 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         const fs::path bothFront = lamp(49, {1, 1, Caster::Front, false, false, true}, "sun and local, caster");
         check("sun adds to the local light", all(change(lit, both, 60, 112), &Change::brighter));
         check("local caster shadows under the sun", all(change(both, bothFront, 60, 112), &Change::darker));
+        sameWithinHalfStep("empty emissive, shadowed local", front,
+            lamp(140, {1, 1, Caster::Front, false, false, false, true, 1, false, 0.f, 0, false, false, true},
+                "local with an emissive section that covers no pixel"));
+        sameWithinHalfStep("empty emissive, sun and shadowed local", bothFront,
+            lamp(141, {1, 1, Caster::Front, false, false, true, true, 1, false, 0.f, 0, false, false, true},
+                "sun and local with an emissive section that covers no pixel"));
 
         // The planted shift moves the shadow off the box and onto the strip.
         const fs::path moved = lamp(51, {1, 1, Caster::Front, false, false, false, true, 1, false, -1.5f},
@@ -1410,11 +1465,286 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
     check("planted ui difference visible", read(out / "output" / "flat" / "d501" / "after.raw") !=
         read(out / "output" / "flat" / "d502" / "after.raw"));
 
+    // The Meadow section: the distant-grass fixture's LOD quads and grass in
+    // front of the module scene (R4 lods r4_R_render.cpp:608, Details :610).
+    {
+        sections::Meadow meadow;
+        enum class Wrong { Nothing, Object, Wind };
+        const auto grassed = [&](int32_t play, Wrong wrong, const std::string& token, const std::string& what) {
+            scene::Frame frame(level, options(play));
+            meadow.apply(frame);
+            if (wrong == Wrong::Wind)
+                frame.view.sections = vk_frame::Section::meadow, frame.view.wind = nullptr;
+            auto& batch = meadow.fixture.batches[0];
+            const uint32_t object = batch.object;
+            if (wrong == Wrong::Object)
+                batch.object = level_meadow::kMaxObjects;
+            // vk_frame::validate reports a section by its index, not its bit.
+            submit(api, frame.frame,
+                token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token, what,
+                token.empty() ? vk_frame::unused : 4u);
+            batch.object = object;
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const fs::path on = grassed(120, Wrong::Nothing, "", "meadow section");
+        const fs::path again = grassed(121, Wrong::Nothing, "", "meadow section again");
+        samePlanes("meadow repeats", on, again);
+        const auto before = read(baseline / "main.id.raw"), after = read(on / "main.id.raw");
+        size_t grass = 0, lod = 0, other = 0;
+        for (size_t at = 0; at + 4 <= after.size() && after.size() == before.size(); at += 4)
+        {
+            uint32_t was = 0, is = 0;
+            std::memcpy(&was, &before[at], 4);
+            std::memcpy(&is, &after[at], 4);
+            if ((is & 0xf0000000u) == 0x40000000u)
+                ++grass;
+            else if ((is & 0xf0000000u) == 0x50000000u)
+                ++lod;
+            else
+                other += is != was;
+        }
+        std::printf("  meadow: grass=%zu lod=%zu other changed=%zu\n", grass, lod, other);
+        check("meadow draws grass and LODs and nothing else", grass > 1000 && lod > 1000 && !other);
+        grassed(-1, Wrong::Object, "meadow_object", "meadow with a wrong object");
+        grassed(-1, Wrong::Wind, "meadow_needs_wind", "meadow without wind");
+        {
+            scene::Frame frame(level, options(122));
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "after meadow, section inactive");
+            samePlanes("inactive meadow after active", baseline, out / "world" / "f122");
+        }
+    }
+
+    // The Equipment section: the equipment fixture's quads in the HUD depth
+    // range, through the module's hands projection.
+    {
+        sections::Equipment items;
+        const auto equipped = [&](int32_t play, const std::string& token, const std::string& what) {
+            scene::Frame frame(level, options(play));
+            items.apply(frame);
+            auto& equipment = items.fixture.equipment;
+            const uint32_t reserved = equipment.reserved;
+            if (!token.empty())
+                equipment.reserved = 1;
+            submit(api, frame.frame, token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token,
+                what, token.empty() ? vk_frame::unused : 5u);
+            equipment.reserved = reserved;
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const fs::path on = equipped(123, "", "equipment section");
+        samePlanes("equipment repeats", on, equipped(124, "", "equipment section again"));
+        const auto before = read(baseline / "main.id.raw"), after = read(on / "main.id.raw");
+        size_t drawnItems = 0, other = 0;
+        for (size_t at = 0; at + 4 <= after.size() && after.size() == before.size(); at += 4)
+        {
+            uint32_t was = 0, is = 0;
+            std::memcpy(&was, &before[at], 4);
+            std::memcpy(&is, &after[at], 4);
+            if (is != was)
+                ++((is & 0xf0000000u) == 0xf0000000u ? drawnItems : other);
+        }
+        std::printf("  equipment: drawn=%zu other changed=%zu\n", drawnItems, other);
+        check("equipment draws its items and nothing else", drawnItems > 1000 && !other);
+        equipped(-1, "equipment_reserved", "equipment with a wrong reserved field");
+        {
+            scene::Frame frame(level, options(125));
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "after equipment, section inactive");
+            samePlanes("inactive equipment after active", baseline, out / "world" / "f125");
+        }
+    }
+
+    // The Wallmarks section: one mark on the first static quad's geometry. It
+    // changes that quad's albedo only, so it runs after the geometry and before
+    // the lighting.
+    {
+        const auto marked = [&](int32_t play, const std::string& token, const std::string& what) {
+            scene::Frame frame(level, options(play));
+            sections::Wallmark mark;
+            mark.apply(frame);
+            mark.draw.mode = token.empty() ? 0u : 1u;
+            submit(api, frame.frame, token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token,
+                what, token.empty() ? vk_frame::unused : 3u);
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const fs::path on = marked(126, "", "wallmarks section");
+        samePlanes("wallmarks repeat", on, marked(127, "", "wallmarks section again"));
+        for (const char* name : {"main.id.raw", "main.position.raw"})
+            check(std::string("wallmarks leave ") + name, read(baseline / name) == read(on / name));
+        const auto before = read(baseline / "main.albedo.raw"), after = read(on / "main.albedo.raw");
+        const auto ids = read(baseline / "main.id.raw");
+        const uint32_t quadId = idAt(baseline, 92, 90); // the middle of the first quad
+        size_t marked0 = 0, other = 0;
+        for (size_t at = 0; at + 4 <= after.size() && after.size() == before.size() && ids.size() == after.size();
+             at += 4)
+        {
+            if (!std::memcmp(&before[at], &after[at], 4))
+                continue;
+            uint32_t id = 0;
+            std::memcpy(&id, &ids[at], 4);
+            ++(id == quadId ? marked0 : other);
+        }
+        std::printf("  wallmarks: quad0 changed=%zu other changed=%zu\n", marked0, other);
+        check("wallmark changes its quad only", quadId != 0 && marked0 > 1000 && !other);
+        marked(-1, "wallmark_mode", "wallmarks with a wrong mode");
+        {
+            scene::Frame frame(level, options(128));
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "after wallmarks, section inactive");
+            samePlanes("inactive wallmarks after active", baseline, out / "world" / "f128");
+        }
+    }
+
+    // The Emissive section: the emissive fixture's quads at z = 5. They replace
+    // the sun's accumulation and take the local lights on top, so the sun does
+    // not reach them and a changed point light does.
+    {
+        sections::Glow glow;
+        const vk_frame::SunShadows sun{};
+        vk_frame::Wind wind{};
+        wind.image = 1;
+        const auto lamp = [&](int32_t play, bool sunny, scene::Plant plant, const std::string& token,
+                              const std::string& what) {
+            scene::Options o = options(play);
+            o.plant = plant;
+            scene::Frame frame(level, o);
+            frame.view.sections = 0;
+            if (sunny)
+            {
+                frame.view.sections = vk_frame::Section::wind | vk_frame::Section::sun;
+                frame.view.wind = &wind;
+                frame.view.sun = &sun;
+            }
+            glow.apply(frame);
+            auto& first = glow.fixture.draws[0];
+            const uint32_t mode = first.mode;
+            if (!token.empty())
+                first.mode = 0xffu;
+            submit(api, frame.frame, token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token,
+                what, token.empty() ? vk_frame::unused : 6u);
+            first.mode = mode;
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const fs::path on = lamp(129, false, scene::Plant::None, "", "emissive section");
+        samePlanes("emissive repeats", on, lamp(130, false, scene::Plant::None, "", "emissive section again"));
+        const fs::path sunlit = lamp(131, true, scene::Plant::None, "", "emissive under the sun");
+        const fs::path relit = lamp(132, false, scene::Plant::Light, "", "emissive, changed point light");
+        for (const char* plane : {"main.id.raw", "main.albedo.raw", "main.position.raw"})
+            check(std::string("emissive leaves ") + plane, read(baseline / plane) == read(on / plane));
+        const auto before = read(baseline / "main.accum.raw"), after = read(on / "main.accum.raw"),
+                   under = read(sunlit / "main.accum.raw"), moved = read(relit / "main.accum.raw");
+        size_t glowing = 0, sunReached = 0, lightReached = 0;
+        for (size_t at = 0; at + 8 <= after.size() && after.size() == before.size() && under.size() == after.size() &&
+             moved.size() == after.size(); at += 8)
+        {
+            if (!std::memcmp(&before[at], &after[at], 8))
+                continue;
+            ++glowing;
+            sunReached += std::memcmp(&after[at], &under[at], 8) != 0;
+            lightReached += std::memcmp(&after[at], &moved[at], 8) != 0;
+        }
+        std::printf("  emissive: pixels=%zu sun reaches=%zu changed light reaches=%zu\n", glowing, sunReached,
+            lightReached);
+        check("emissive writes the accumulation", glowing > 1000);
+        check("emissive replaces the sun", glowing && !sunReached);
+        check("local lights are added over emissive", lightReached > 0);
+        // Planted wrong orders, under the sun: each must change emissive pixels.
+        for (const auto& [fault, play] : {std::pair{"emissive_after_locals", 142},
+                 std::pair{"emissive_before_sun", 143}, std::pair{"emissive_added", 144}})
+        {
+            if (!module.planted)
+                break;
+            SetEnvironmentVariableA("OGSR_VK_PLANT", fault);
+            const size_t mark = lines.size();
+            const fs::path planted = lamp(play, true, scene::Plant::None, "", std::string("planted ") + fault);
+            SetEnvironmentVariableA("OGSR_VK_PLANT", nullptr);
+            check(std::string("plant armed ") + fault,
+                lines.find(std::string("R5VK planted fault ") + fault, mark) != std::string::npos);
+            const auto got = read(planted / "main.accum.raw");
+            size_t wrong = 0;
+            for (size_t at = 0; at + 8 <= after.size() && got.size() == after.size() && under.size() == after.size();
+                 at += 8)
+                if (std::memcmp(&before[at], &after[at], 8))
+                    wrong += std::memcmp(&under[at], &got[at], 8) != 0;
+            std::printf("  planted %s: wrong emissive pixels=%zu\n", fault, wrong);
+            check(std::string("planted fault detected: ") + fault, wrong > 0);
+        }
+        // The same frames with an emissive draw that covers no pixel: sun only,
+        // and neither sun nor local lights.
+        glow.hide();
+        sameWithinHalfStep("empty emissive, no light sections", baseline,
+            lamp(145, false, scene::Plant::None, "", "emissive section that covers no pixel"));
+        {
+            scene::Frame frame(level, options(146));
+            frame.view.sections = vk_frame::Section::wind | vk_frame::Section::sun;
+            frame.view.wind = &wind;
+            frame.view.sun = &sun;
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "sun without emissive");
+        }
+        sameWithinHalfStep("empty emissive, sun", out / "world" / "f146",
+            lamp(147, true, scene::Plant::None, "", "sun with an emissive section that covers no pixel"));
+        lamp(-1, false, scene::Plant::None, "emissive_mode", "emissive with a wrong mode");
+        {
+            scene::Frame frame(level, options(133));
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "after emissive, section inactive");
+            samePlanes("inactive emissive after active", baseline, out / "world" / "f133");
+        }
+    }
+
+    // Wallmarks over grass: a mark at 0.3 of the second quad's distance, in
+    // front of the meadow, as R4 draws marks after the grass and the HUD.
+    {
+        sections::Meadow meadow;
+        sections::Wallmark mark;
+        const auto grassMarked = [&](int32_t play, bool marked, const std::string& what) {
+            scene::Frame frame(level, options(play));
+            meadow.apply(frame);
+            if (marked)
+                mark.apply(frame, 1, 0.3f);
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", what);
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const fs::path grass = grassMarked(148, false, "meadow without a mark");
+        const fs::path both = grassMarked(149, true, "mark over meadow");
+        const auto ids = read(grass / "main.id.raw"), plain = read(grass / "main.albedo.raw"),
+                   over = read(both / "main.albedo.raw");
+        const auto onGrass = [&](size_t at) {
+            uint32_t id = 0;
+            std::memcpy(&id, &ids[at], 4);
+            return (id & 0xe0000000u) == 0x40000000u; // grass or LOD
+        };
+        const bool sized = ids.size() == plain.size() && over.size() == plain.size();
+        size_t covered = 0;
+        for (size_t at = 0; sized && at + 4 <= over.size(); at += 4)
+            covered += onGrass(at) && std::memcmp(&plain[at], &over[at], 4);
+        std::printf("  mark over meadow: grass pixels changed=%zu\n", covered);
+        check("a mark in front of the grass draws over it", covered > 100);
+        if (module.planted)
+        {
+            SetEnvironmentVariableA("OGSR_VK_PLANT", "wallmarks_before_grass");
+            const size_t armed = lines.size();
+            const fs::path early = grassMarked(150, true, "planted wallmarks_before_grass");
+            SetEnvironmentVariableA("OGSR_VK_PLANT", nullptr);
+            check("plant armed wallmarks_before_grass",
+                lines.find("R5VK planted fault wallmarks_before_grass", armed) != std::string::npos);
+            const auto got = read(early / "main.albedo.raw");
+            size_t lost = 0;
+            for (size_t at = 0; sized && got.size() == over.size() && at + 4 <= over.size(); at += 4)
+                lost += onGrass(at) && std::memcmp(&over[at], &got[at], 4);
+            std::printf("  planted wallmarks_before_grass: grass pixels wrong=%zu\n", lost);
+            check("planted fault detected: wallmarks_before_grass", lost > 0);
+        }
+        else
+            std::printf("  planted faults skipped: production module\n");
+    }
+
     // Every section is rejected by name, and the device stays usable.
     const char* const sections[] = {"wind", "sun", "local", "wallmarks", "meadow", "equipment", "emissive",
         "forward", "blended"};
-    for (uint32_t i = 3; i < 9; ++i) // 0 to 2, wind, sun and local, are drawn
+    constexpr uint32_t drawn = vk_frame::Section::wind | vk_frame::Section::sun | vk_frame::Section::local |
+        vk_frame::Section::wallmarks | vk_frame::Section::meadow | vk_frame::Section::equipment |
+        vk_frame::Section::emissive;
+    for (uint32_t i = 0; i < 9; ++i)
     {
+        if (drawn & 1u << i)
+            continue;
         scene::Frame frame(level, options(-1));
         frame.view.sections = 1u << i;
         submit(api, frame.frame, vk_frame::Status::Rejected, std::string("section_") + sections[i] + "_not_drawn",

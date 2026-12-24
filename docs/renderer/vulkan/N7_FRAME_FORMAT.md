@@ -401,7 +401,7 @@ N8 also adds previous-frame matrices, lens, reticle and scope data. Don't add pl
 | Status | Meaning | Return | Engine action |
 |---|---|---|---|
 | Submitted | The frame was recorded and queued | `true` | Continue |
-| Skipped | There is no drawable surface, for example a minimised window. The frame passed all checks | `true` | Continue without counting a presentation |
+| Skipped | Nothing was shown. Either there is no drawable surface, for example a minimised window, and nothing was recorded, or the frame was queued and only its present was dropped (`present_out_of_date`): its slot, captures and history then advance as for a submitted frame. The frame passed all checks | `true` | Continue without counting a presentation |
 | Rejected | The frame broke a rule here. No GPU or resident state changed | `false` | Log the result once, set `vk_game::failed` and disconnect cleanly |
 | Failed | A Vulkan call or resource failed | `false` | Same. The device can't be used again |
 

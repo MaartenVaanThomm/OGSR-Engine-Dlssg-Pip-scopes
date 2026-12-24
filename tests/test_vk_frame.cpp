@@ -563,9 +563,10 @@ TEST(VkFrame, SubmittedViewDropsSectionsAndStillPasses)
         return;
     const vk_frame::View& full = frame->views[0];
     const vk_frame::View drawn = vk_collect::submittedView(full);
-    CHECK_EQ(vk_collect::armedSections(drawn),
-        vk_frame::Section::wind | vk_frame::Section::sun | vk_frame::Section::local);
-    CHECK(drawn.wind && drawn.sun && drawn.local && !drawn.wallmarks);
+    CHECK_EQ(vk_collect::armedSections(drawn), vk_frame::Section::wind | vk_frame::Section::sun |
+        vk_frame::Section::local | vk_frame::Section::wallmarks | vk_frame::Section::meadow |
+        vk_frame::Section::equipment | vk_frame::Section::emissive);
+    CHECK(drawn.wind && drawn.sun && drawn.local && drawn.meadow && drawn.equipment && drawn.wallmarks && drawn.emissive && !drawn.forward);
     CHECK_EQ(drawn.sections, vk_collect::submittedSections);
     vk_frame::Frame submitted = *frame;
     submitted.views = &drawn;

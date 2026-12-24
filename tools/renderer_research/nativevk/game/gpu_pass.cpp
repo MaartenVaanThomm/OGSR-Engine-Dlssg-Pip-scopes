@@ -53,6 +53,7 @@ Target::~Target() { release(); }
 
 void Target::release() noexcept
 {
+    if (!device_) return; // borrowed
     if (sampled_) vkDestroyImageView(device_, sampled_, nullptr);
     if (view_) vkDestroyImageView(device_, view_, nullptr);
     if (image_) vkDestroyImage(device_, image_, nullptr);

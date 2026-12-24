@@ -106,6 +106,7 @@ struct Renderer
     bool textureOpen = false;
     bool textureSealed = false;
     bool surfaceMode = false;
+    float surfaceMipBias = 0.f;
     bool worldFrameStarted = false;
     uint32_t lastGeneration = 0;
     vkwsi::Presenter presenter;
@@ -168,9 +169,10 @@ struct Renderer
     // frame passed vk_frame::validate, and the slot's previous frame has
     // finished.
     const gamevk::Textures* lightImages(const vk_frame::Frame& input, const vk_frame::SunShadows* sun,
-        const vk_frame::LocalShadows* local, uint32_t slot)
+        const vk_frame::LocalShadows* local, const vk_frame::Meadow* meadow,
+        const vk_frame::Emissive* emissive, uint32_t slot)
     {
-        bool needed = false;
+        bool needed = (meadow && (meadow->grassCount || meadow->lodCount)) || (emissive && emissive->count);
         const auto graph = [&](const vk_frame::CasterGraph& g) {
             for (uint32_t i = 0; i < g.modelCount; ++i)
                 needed |= g.models[i].image != vk_frame::unused;
@@ -249,6 +251,7 @@ struct Renderer
         level_texture::Sampler sampler;
         sampler.anisotropy = anisotropy;
         sampler.mipBias = mipBias;
+        surfaceMipBias = mipBias;
         // N42Bias: empirical hypothesis for the level sampler only — TERRAIN.md 3.1 measured
         // 16x anisotropy with bias -0.5 -> -0.75 on this adapter. No driver bug is claimed and
         // every other adapter keeps the requested default.
@@ -1064,9 +1067,21 @@ struct Renderer
                 sections.sun = view.sun;
             if (view.sections & vk_frame::Section::local)
                 sections.local = view.local;
+            if (view.sections & vk_frame::Section::meadow)
+                sections.meadow = view.meadow;
+            sections.mipBias = surfaceMipBias;
+            if (view.sections & vk_frame::Section::wallmarks)
+                sections.wallmarks = view.wallmarks;
+            if (view.sections & vk_frame::Section::emissive)
+                sections.emissive = view.emissive;
+            if (view.sections & vk_frame::Section::equipment)
+                sections.equipment = view.equipment;
+            sections.images = input.images;
+            sections.imageCount = input.imageCount;
+            sections.sceneGeneration = input.sceneGeneration;
             sections.meshes = input.meshes;
             sections.meshCount = input.meshCount;
-            sections.frameImages = lightImages(input, sections.sun, sections.local, target.slot);
+            sections.frameImages = lightImages(input, sections.sun, sections.local, sections.meadow, sections.emissive, target.slot);
             world->recordDeferred(target, scene, compact.packet, extra,
                 input.ui ? flat.get() : nullptr, &uiFrame, &uiResult, &sections);
             const auto presented = presenter.endFrame(target);
@@ -1631,6 +1646,14 @@ constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, r
     surfaceBegin, treeFrame, litFrame, rigidFrame, skinFrame, handsFrame, createFlat, flatFrame,
     createDeferred, deferredFrame, vk_frame::layout, uploadLevel, submitFrame};
 }
+
+#ifdef R5VK_PLANTED
+// Marks the test build: the engine and the launchers refuse a module with it.
+extern "C" __declspec(dllexport) int __cdecl r5vkPlanted() noexcept
+{
+    return 1;
+}
+#endif
 
 extern "C" __declspec(dllexport) const vk_game::Api* __cdecl GetVkGameApi() noexcept
 {

@@ -27,6 +27,7 @@ struct EmissiveInputs
     const vk_frame::Mesh* meshes = nullptr; // Frame::meshes
     uint32_t meshCount = 0;
     const Textures* frameImages = nullptr; // by Frame::images index; its sampler is s0
+    VkSampler sampler = VK_NULL_HANDLE;    // s0 instead of frameImages->sampler()
     // Test only: the planted fault is NONE.
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
 };
@@ -34,16 +35,24 @@ struct EmissiveInputs
 class EmissivePass
 {
 public:
-    EmissivePass(VkPhysicalDevice physical, VkDevice device);
+    // color: the accumulator, or the RGBA8 target of R4's bloom copy.
+    EmissivePass(VkPhysicalDevice physical, VkDevice device, VkFormat color = VK_FORMAT_R16G16B16A16_SFLOAT
+#ifdef R5VK_PLANTED
+        ,
+        bool plantedAdd = false // blend ONE/ONE
+#endif
+    );
     ~EmissivePass();
     EmissivePass(const EmissivePass&) = delete;
     EmissivePass& operator=(const EmissivePass&) = delete;
 
-    // Draws over accum (R16G16B16A16_SFLOAT, COLOR_ATTACHMENT_OPTIMAL) with
+    // Draws over accum (the constructor's format, COLOR_ATTACHMENT_OPTIMAL) with
     // depth (D32_SFLOAT, DEPTH_STENCIL_ATTACHMENT_OPTIMAL) tested. Both are
     // loaded. The inputs must have passed vk_frame::validate. Buffers made here
     // live until the next record. Throws on Vulkan failure.
     void record(VkCommandBuffer command, const EmissiveInputs& inputs, const Target& accum, const Target& depth);
+    // The same with a D32_SFLOAT depth view of accum's size that the caller owns.
+    void record(VkCommandBuffer command, const EmissiveInputs& inputs, const Target& accum, VkImageView depth);
 
 private:
     struct State;

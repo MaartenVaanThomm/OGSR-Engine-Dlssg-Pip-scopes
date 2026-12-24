@@ -1,0 +1,18 @@
+# Whole display chain (display_chain) tolerances.
+# Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+# Written before the first GPU run. Only the lead may change them afterwards.
+#
+# The CPU chain runs from the inputs alone, so differences carry from step to step.
+# 8-bit targets and the output: codes per channel
+byte_codes 2
+# RGBA16F targets: |measured - expected| <= half_absolute + half_relative * |expected|
+half_absolute 0.008
+half_relative 0.02
+# pixels of an image that may miss the above, as a share of the image
+max_bad_fraction 0.005
+# R32F exposure scale: |measured - expected| <= scale_relative * expected
+scale_relative 0.01
+# a planted fault is detected when the scale misses by this many times scale_relative
+control_ratio 4
+# or, for images, with at least this many wrong pixels
+min_control_pixels 1000

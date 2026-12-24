@@ -59,7 +59,9 @@ struct LocalLightInputs
 class LocalLightPass
 {
 public:
-    LocalLightPass(VkPhysicalDevice physical, VkDevice device);
+    // additive: record() adds to out, which must be in
+    // COLOR_ATTACHMENT_OPTIMAL, instead of replacing its content.
+    LocalLightPass(VkPhysicalDevice physical, VkDevice device, bool additive = false);
     ~LocalLightPass();
     LocalLightPass(const LocalLightPass&) = delete;
     LocalLightPass& operator=(const LocalLightPass&) = delete;

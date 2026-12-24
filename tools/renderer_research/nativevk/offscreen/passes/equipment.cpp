@@ -53,7 +53,9 @@ offscreen::Outcome run(const offscreen::Device& device)
         std::vector<uint8_t> id, albedo, position, depth;
         bool operator==(const Planes&) const = default;
     };
-    const auto draw = [&](Control control) {
+    // unnamed: one more image that no binding names, as Frame::images holds
+    // for the frame's other users.
+    const auto draw = [&](Control control, bool unnamed = false) {
         gamevk::EquipmentStyle style;
         if (control == Control::CullNone)
             style.cull = VK_CULL_MODE_NONE;
@@ -72,6 +74,20 @@ offscreen::Outcome run(const offscreen::Device& device)
         in.view = scene.view;
         in.images = scene.images;
         in.imageCount = equipment_fixture::kImages;
+        std::vector<vk_game::DeferredModelImage> wider(scene.images, scene.images + equipment_fixture::kImages);
+        if (unnamed)
+        {
+            wider.insert(wider.begin(), scene.images[0]);
+            wider.front().name = "unnamed";
+            wider.front().nameBytes = 7;
+            // The bindings move with their images.
+            for (auto& binding : scene.bindings)
+                for (uint32_t& image : binding.images)
+                    if (image != vk_game::deferredImageUnused)
+                        ++image;
+            in.images = wider.data();
+            in.imageCount = static_cast<uint32_t>(wider.size());
+        }
 
         constexpr raster_fixture::Rect all{0, 0, kWidth, kHeight};
         VkClearValue clearId{}, black{}, world{}, nearer{};
@@ -93,6 +109,11 @@ offscreen::Outcome run(const offscreen::Device& device)
             depth.transition(command, depthLayout, depthLayout);
             pass.record(command, in, id, albedo, position, depth);
         });
+        if (unnamed)
+            for (auto& binding : scene.bindings)
+                for (uint32_t& image : binding.images)
+                    if (image != vk_game::deferredImageUnused)
+                        --image;
         const auto colorLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         return Planes{offscreen::readback(device, id, colorLayout), offscreen::readback(device, albedo, colorLayout),
             offscreen::readback(device, position, colorLayout),
@@ -128,6 +149,10 @@ offscreen::Outcome run(const offscreen::Device& device)
             detected ? "detected" : "MISSED");
         passed &= detected;
     }
+    // Without the pass keeping only the named images, record() throws here.
+    const bool extra = draw(Control::None, true) == first;
+    std::printf("equipment: an unnamed image in the table %s\n", extra ? "changes nothing" : "CHANGES THE FRAME");
+    passed &= extra;
     // The first frame again: the controls must not leave state behind.
     passed &= draw(Control::None) == first;
 

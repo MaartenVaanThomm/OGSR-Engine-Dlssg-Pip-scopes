@@ -1,7 +1,12 @@
 #pragma once
 // Grass (R4's detail objects) into the G-buffer: one instanced draw per
 // vk_frame::GrassBatch with the pinned meadow_VSGrass / meadow_PSGrass
-// modules. LOD quads (Meadow::lods) are not drawn here.
+// modules. Before them, as R4 orders them (r4_R_render.cpp, part 1), the
+// distant LOD quads of Meadow::lods (R4's FLOD impostors, lod.vs / lod.ps) with
+// meadow_VSLod / meadow_PSLod: back faces culled, depth LESS_OR_EQUAL with
+// write, QuadIB order 0,1,2, 3,2,1. No stencil (the targets have none).
+// Both sample their base image through the frame images' sampler, so
+// mipmapping, anisotropy and mip bias (R4's smp_base) are that sampler's.
 // Raster state: no culling, as R4 sets CULL_NONE around the detail draw
 // (DetailManager.cpp:406, restored at :413); front is clockwise
 // (dx10StateUtils.cpp:120); depth LESS_OR_EQUAL with write, no bias, no blend.
@@ -22,6 +27,7 @@ namespace gamevk
 class Textures;
 
 constexpr uint32_t kGrassDrawId = 0x40000000u; // | batch ordinal
+constexpr uint32_t kLodDrawId = 0x50000000u;   // | LOD group ordinal
 
 struct GrassInputs
 {
@@ -34,8 +40,11 @@ struct GrassInputs
     uint32_t meshCount = 0;
     const Textures* levelTextures = nullptr; // flow map, by level texture ID
     const Textures* frameImages = nullptr;   // base images, by Frame::images index; its sampler is s0
+    VkSampler sampler = VK_NULL_HANDLE;      // s0 instead of frameImages->sampler()
     // Test only: the planted fault is BACK.
     VkCullModeFlags cull = VK_CULL_MODE_NONE;
+    // Test only: the planted fault is NONE.
+    VkCullModeFlags lodCull = VK_CULL_MODE_BACK_BIT;
 };
 
 struct GrassTargets // one extent; colours in COLOR_ATTACHMENT_OPTIMAL, depth in DEPTH_STENCIL_ATTACHMENT_OPTIMAL
@@ -49,7 +58,9 @@ struct GrassTargets // one extent; colours in COLOR_ATTACHMENT_OPTIMAL, depth in
 class GrassPass
 {
 public:
-    GrassPass(VkPhysicalDevice physical, VkDevice device);
+    // mipBias: r__tf_mipbias, for smp_linear (the LOD normal/hemi image); R4
+    // applies it to every sampler (dx10SamplerStateCache.cpp:33).
+    GrassPass(VkPhysicalDevice physical, VkDevice device, float mipBias = 0.f);
     ~GrassPass();
     GrassPass(const GrassPass&) = delete;
     GrassPass& operator=(const GrassPass&) = delete;
