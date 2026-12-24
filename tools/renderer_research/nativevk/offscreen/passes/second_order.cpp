@@ -89,6 +89,9 @@ struct Scene
         base.blended.additive = {additive.data(), 1, 0};
         base.blended.sorted = {sorted.data(), static_cast<uint32_t>(sorted.size()), 0};
         base.forward = forward.forward;
+        // Water's sky reflection is sky_color times the cubes (forward.hlsl:254-263),
+        // so the glass scene's black sky would hide the sky rotation.
+        base.atmosphere = forward.atmosphere;
         std::memcpy(base.deferred.view, forward.view, sizeof(forward.view));
         std::memcpy(base.deferred.projection, forward.projection, sizeof(forward.projection));
         base.deferred.weatherTime = forward.time;
