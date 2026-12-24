@@ -2,6 +2,7 @@
 // through DeferredModels as its hands stream, with their own id space.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "equipment.h"
+#include "submit_check.h"
 
 #include "buffers.h"
 #include "deferred_model_assets.h"
@@ -88,15 +89,19 @@ void EquipmentPass::record(VkCommandBuffer command, const EquipmentInputs& in, c
     packet.handCount = e.count;
     packet.modelImages = in.images;
     packet.modelImageCount = in.imageCount;
+    // Frame::images also holds what the other users of the frame refer to; the
+    // model assets reject an image no binding names, so keep only the named.
+    submit::Compact named;
+    named.build(packet);
 
     vkwsi::Frame frame{};
     frame.cmd = command;
     frame.extent = id.extent();
     frame.serial = ++s.serial;
-    s.assets.prepare(frame, scene, packet);
+    s.assets.prepare(frame, scene, named.packet);
     const DeferredModels::Stream streams[3]{
         {}, {}, {s.vertices.buffer, s.indices.buffer, s.palettes.buffer, rows.data(), e.count}};
-    s.models.prepare(frame, scene, packet, s.assets, streams);
+    s.models.prepare(frame, scene, named.packet, s.assets, streams);
 
     VkRenderingAttachmentInfo colors[3]{};
     const Target* targets[3]{&id, &albedo, &position};

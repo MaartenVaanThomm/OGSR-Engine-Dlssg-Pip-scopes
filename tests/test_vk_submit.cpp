@@ -4,7 +4,7 @@
 #include "mini_test.h"
 
 #include "../tools/renderer_research/nativevk/game/submit_check.h"
-#include "../tools/renderer_research/nativevk/offscreen/module_frames_scene.h"
+#include "../tools/renderer_research/nativevk/offscreen/module_frames_sections.h"
 #include "vk_level.h"
 
 #include <string>
@@ -57,6 +57,67 @@ TEST(VkSubmit, SyntheticUiIsPortable)
     const scene::Ui ui(501, false);
     CHECK(level_ui::validate(ui.portable()));
     CHECK(!level_ui::receipt(ui.portable()).empty());
+}
+
+TEST(VkSubmit, SyntheticSectionFramesPassFrameValidation)
+{
+    const scene::Level level;
+    scene::Options options;
+    options.worldGeneration = 1;
+    {
+        sections::Meadow meadow;
+        scene::Frame frame(level, options);
+        meadow.apply(frame);
+        CHECK_EQ(validate(level, frame.frame), std::string());
+    }
+    {
+        sections::Equipment equipment;
+        scene::Frame frame(level, options);
+        equipment.apply(frame);
+        CHECK_EQ(validate(level, frame.frame), std::string());
+    }
+    {
+        sections::Wallmark wallmark;
+        scene::Frame frame(level, options);
+        wallmark.apply(frame);
+        CHECK_EQ(validate(level, frame.frame), std::string());
+    }
+    {
+        sections::Glow glow;
+        scene::Frame frame(level, options);
+        glow.apply(frame);
+        CHECK_EQ(validate(level, frame.frame), std::string());
+        glow.hide();
+        CHECK_EQ(validate(level, frame.frame), std::string());
+    }
+}
+
+// EquipmentPass compacts Frame::images to the ones its bindings name.
+TEST(VkSubmit, CompactKeepsOnlyNamedImages)
+{
+    const scene::Level level;
+    scene::Options options;
+    sections::Equipment equipment;
+    scene::Frame frame(level, options);
+    equipment.apply(frame);
+    vk_game::DeferredPacket packet{};
+    packet.hands = equipment.fixture.bindings;
+    packet.handCount = equipment_fixture::kDraws;
+    packet.modelImages = frame.frame.images;
+    packet.modelImageCount = frame.frame.imageCount;
+    gamevk::submit::Compact named;
+    named.build(packet);
+    CHECK(equipment.images.base > 0); // the scene's own images come first
+    CHECK_EQ(named.packet.modelImageCount, equipment_fixture::kImages);
+    for (uint32_t i = 0; i < equipment_fixture::kDraws; ++i)
+        for (uint32_t k = 0; k < 6; ++k)
+        {
+            const uint32_t was = equipment.fixture.bindings[i].images[k], is = named.packet.hands[i].images[k];
+            if (was == vk_game::deferredImageUnused)
+                CHECK_EQ(is, was);
+            else
+                CHECK_EQ(named.packet.modelImages[is].hash, frame.frame.images[was].hash);
+        }
 }
 
 TEST(VkSubmit, NamesWhatIsNotDrawn)

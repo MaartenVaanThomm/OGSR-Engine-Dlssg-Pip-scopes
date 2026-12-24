@@ -25,10 +25,7 @@
 
 #include "level_local.h"
 #include "level_texture.h"
-#include "module_frames_scene.h"
-#include "passes/emissive_fixture.h"
-#include "passes/equipment_fixture.h"
-#include "passes/grass_distant_fixture.h"
+#include "module_frames_sections.h"
 
 namespace fs = std::filesystem;
 
@@ -1469,39 +1466,22 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
     // The Meadow section: the distant-grass fixture's LOD quads and grass in
     // front of the module scene (R4 lods r4_R_render.cpp:608, Details :610).
     {
-        namespace fixture = grass_distant_fixture;
-        fixture::Scene meadow;
-        fixture::build(meadow);
-        std::vector<uint8_t> texels[2];
-        std::vector<vk_game::DeferredModelImage> images;
-        static const char name[] = "meadow";
-        for (uint32_t i = 0; i < 2; ++i)
-        {
-            texels[i] = fixture::mip(i, 0).texels;
-            const uint32_t edge = fixture::mip(i, 0).edge, bytes = static_cast<uint32_t>(texels[i].size());
-            images.push_back({name, 6, edge, edge, 1, static_cast<uint32_t>(level_texture::Format::RGBA8),
-                level_model_surface::hashBytes(texels[i].data(), bytes), texels[i].data(), bytes});
-        }
+        sections::Meadow meadow;
         enum class Wrong { Nothing, Object, Wind };
         const auto grassed = [&](int32_t play, Wrong wrong, const std::string& token, const std::string& what) {
             scene::Frame frame(level, options(play));
-            frame.view.sections = vk_frame::Section::wind | vk_frame::Section::meadow;
-            frame.view.wind = wrong == Wrong::Wind ? nullptr : &meadow.wind;
+            meadow.apply(frame);
             if (wrong == Wrong::Wind)
-                frame.view.sections = vk_frame::Section::meadow;
-            frame.view.meadow = &meadow.meadow;
-            frame.frame.images = images.data();
-            frame.frame.imageCount = static_cast<uint32_t>(images.size());
-            frame.frame.meshes = meadow.meshes;
-            frame.frame.meshCount = 3;
-            const uint32_t object = meadow.batches[0].object;
+                frame.view.sections = vk_frame::Section::meadow, frame.view.wind = nullptr;
+            auto& batch = meadow.fixture.batches[0];
+            const uint32_t object = batch.object;
             if (wrong == Wrong::Object)
-                meadow.batches[0].object = level_meadow::kMaxObjects;
+                batch.object = level_meadow::kMaxObjects;
             // vk_frame::validate reports a section by its index, not its bit.
             submit(api, frame.frame,
                 token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token, what,
                 token.empty() ? vk_frame::unused : 4u);
-            meadow.batches[0].object = object;
+            batch.object = object;
             return out / "world" / ("f" + std::to_string(play));
         };
         const fs::path on = grassed(120, Wrong::Nothing, "", "meadow section");
@@ -1535,20 +1515,17 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
     // The Equipment section: the equipment fixture's quads in the HUD depth
     // range, through the module's hands projection.
     {
-        equipment_fixture::Scene items;
-        equipment_fixture::build(items);
+        sections::Equipment items;
         const auto equipped = [&](int32_t play, const std::string& token, const std::string& what) {
             scene::Frame frame(level, options(play));
-            frame.view.sections = vk_frame::Section::equipment;
-            frame.view.equipment = &items.equipment;
-            frame.frame.images = items.images;
-            frame.frame.imageCount = equipment_fixture::kImages;
-            const uint32_t reserved = items.equipment.reserved;
+            items.apply(frame);
+            auto& equipment = items.fixture.equipment;
+            const uint32_t reserved = equipment.reserved;
             if (!token.empty())
-                items.equipment.reserved = 1;
+                equipment.reserved = 1;
             submit(api, frame.frame, token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token,
                 what, token.empty() ? vk_frame::unused : 5u);
-            items.equipment.reserved = reserved;
+            equipment.reserved = reserved;
             return out / "world" / ("f" + std::to_string(play));
         };
         const fs::path on = equipped(123, "", "equipment section");
@@ -1579,23 +1556,9 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
     {
         const auto marked = [&](int32_t play, const std::string& token, const std::string& what) {
             scene::Frame frame(level, options(play));
-            const level_view::Draw& quad = frame.draws[0];
-            vk_frame::LevelDraw draw{};
-            draw.visual = quad.visual, draw.material = quad.material;
-            draw.vb = quad.vb, draw.ib = quad.ib;
-            draw.stride = quad.stride, draw.baseVertex = quad.baseVertex;
-            draw.vertexCount = quad.vertexCount, draw.firstIndex = quad.firstIndex;
-            draw.indexCount = quad.indexCount, draw.lod = -1;
-            draw.uvOffset = 24;
-            draw.image = 1; // the alpha bands
-            draw.mode = token.empty() ? 0u : 1u;
-            vk_frame::Wallmarks marks{};
-            marks.draws = &draw;
-            marks.count = 1;
-            marks.direction[2] = 1.f;
-            std::memcpy(marks.viewProjection, scene::projection, sizeof(marks.viewProjection));
-            frame.view.sections = vk_frame::Section::wallmarks;
-            frame.view.wallmarks = &marks;
+            sections::Wallmark mark;
+            mark.apply(frame);
+            mark.draw.mode = token.empty() ? 0u : 1u;
             submit(api, frame.frame, token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token,
                 what, token.empty() ? vk_frame::unused : 3u);
             return out / "world" / ("f" + std::to_string(play));
@@ -1631,23 +1594,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
     // the sun's accumulation and take the local lights on top, so the sun does
     // not reach them and a changed point light does.
     {
-        emissive_fixture::Scene glow;
-        emissive_fixture::build(glow);
-        for (uint32_t i = 0; i < glow.emissive.count; ++i)
-        {
-            vk_frame::ModelDraw& d = glow.draws[i].model;
-            std::memset(d.wvp, 0, sizeof(d.wvp));
-            for (int r = 0; r < 4; ++r)
-                for (int c = 0; c < 4; ++c)
-                    for (int k = 0; k < 4; ++k)
-                        d.wvp[r * 4 + c] += d.world[r * 4 + k] * scene::projection[k * 4 + c];
-        }
-        const auto albedo = emissive_fixture::texture();
-        const uint32_t bytes = static_cast<uint32_t>(albedo.texels.size());
-        static const char name[] = "glow";
-        const vk_game::DeferredModelImage image{name, 4, albedo.edge, albedo.edge, 1,
-            static_cast<uint32_t>(level_texture::Format::RGBA8),
-            level_model_surface::hashBytes(albedo.texels.data(), bytes), albedo.texels.data(), bytes};
+        sections::Glow glow;
         const vk_frame::SunShadows sun{};
         vk_frame::Wind wind{};
         wind.image = 1;
@@ -1656,24 +1603,21 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             scene::Options o = options(play);
             o.plant = plant;
             scene::Frame frame(level, o);
-            frame.view.sections = vk_frame::Section::emissive;
-            frame.view.emissive = &glow.emissive;
+            frame.view.sections = 0;
             if (sunny)
             {
-                frame.view.sections |= vk_frame::Section::wind | vk_frame::Section::sun;
+                frame.view.sections = vk_frame::Section::wind | vk_frame::Section::sun;
                 frame.view.wind = &wind;
                 frame.view.sun = &sun;
             }
-            frame.frame.images = &image;
-            frame.frame.imageCount = 1;
-            frame.frame.meshes = glow.meshes;
-            frame.frame.meshCount = 2;
-            const uint32_t mode = glow.draws[0].mode;
+            glow.apply(frame);
+            auto& first = glow.fixture.draws[0];
+            const uint32_t mode = first.mode;
             if (!token.empty())
-                glow.draws[0].mode = 0xffu;
+                first.mode = 0xffu;
             submit(api, frame.frame, token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token,
                 what, token.empty() ? vk_frame::unused : 6u);
-            glow.draws[0].mode = mode;
+            first.mode = mode;
             return out / "world" / ("f" + std::to_string(play));
         };
         const fs::path on = lamp(129, false, scene::Plant::None, "", "emissive section");
@@ -1720,16 +1664,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         }
         // The same frames with an emissive draw that covers no pixel: sun only,
         // and neither sun nor local lights.
-        for (uint32_t i = 0; i < glow.emissive.count; ++i)
-        {
-            vk_frame::ModelDraw& d = glow.draws[i].model;
-            d.world[12] += 1000.f;
-            std::memset(d.wvp, 0, sizeof(d.wvp));
-            for (int r = 0; r < 4; ++r)
-                for (int c = 0; c < 4; ++c)
-                    for (int k = 0; k < 4; ++k)
-                        d.wvp[r * 4 + c] += d.world[r * 4 + k] * scene::projection[k * 4 + c];
-        }
+        glow.hide();
         sameWithinHalfStep("empty emissive, no light sections", baseline,
             lamp(145, false, scene::Plant::None, "", "emissive section that covers no pixel"));
         {
