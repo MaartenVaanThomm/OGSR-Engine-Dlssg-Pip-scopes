@@ -481,6 +481,8 @@ inline bool buildGeometryDraw(const Item& item, const Fmatrix& objectMatrix, con
         built->hash = level_shadow_model::meshHash(*built);
         if (!level_shadow_model::validateMesh(*built))
             return reject(vsn, psn, "mesh_invalid");
+        if (influences != 0u)
+            level_skin_bridge::reportClampedWeights(pin.skin, influences, modelName.c_str());
         GeometryEntry entry;
         entry.mesh = built;
         entry.pin = std::move(pin);

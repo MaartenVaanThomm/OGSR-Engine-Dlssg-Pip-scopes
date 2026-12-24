@@ -65,6 +65,8 @@
 //
 // Authors: DeepSeek V4.1 Flash 1017 (deepseek)
 
+#include <set>
+#include <string>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -111,12 +113,13 @@ constexpr uint32_t kMaxRows = 65536u;
 namespace core
 {
 
-// u8(clampr(iFloor(w * 255.f + .5f), 0, 255)) of the vertHW setters, without
-// the clamp: the producer already rejected a source weight outside [0,1], and
-// w == 1 quantizes to 255 exactly.
+// u8(clampr(iFloor(w * 255.f + .5f), 0, 255)) of the vertHW setters, as the
+// float the shader reads. R4 clamps stored weights outside [0,1]; the clamp is
+// done in float so a huge finite value never reaches the int conversion.
 inline float quantizeWeight(float w)
 {
-    return static_cast<float>(static_cast<int>(std::floor(w * 255.f + 0.5f))) / 255.f;
+    const float scaled = std::floor(w * 255.f + 0.5f);
+    return static_cast<float>(static_cast<int>(scaled < 0.f ? 0.f : (scaled > 255.f ? 255.f : scaled))) / 255.f;
 }
 
 // u8(clampr(iFloor((v + 1.f) * 127.5f), 0, 255)) of q_N.
@@ -146,37 +149,17 @@ inline void normalizeSafe(float n[3])
     }
 }
 
-// Interactive preview by GPT-6.3 Astra (Codex). R4 FSkinned.cpp saturates
-// the stored byte weights. Clamp finite source values before multiplication
-// to avoid integer overflow. Leave implicit residuals and replay untouched.
-inline bool preparePreviewWeights(float (&weights)[4], uint32_t influences,
-    uint32_t& changed, const char*& error)
+// Lowest residual that quantized weights in [0,1] can leave: 1 minus one, two
+// or three of them. R4's shader uses a negative residual as it is.
+inline float residualFloor(uint32_t influences)
 {
-    changed = 0;
-    if (influences < 1u || influences > 4u) {
-        error = "skin_influences";
-        return false;
-    }
-    for (uint32_t i = 0; i + 1u < influences; ++i) {
-        uint32_t bits = 0;
-        std::memcpy(&bits, &weights[i], sizeof(bits));
-        if ((bits & 0x7f800000u) == 0x7f800000u) {
-            error = "skin_weight_not_finite";
-            return false;
-        }
-        if (weights[i] < 0.f || weights[i] > 1.f) {
-            weights[i] = weights[i] < 0.f ? 0.f : 1.f;
-            changed |= 1u << i;
-        }
-    }
-    return true;
+    return (influences > 2u ? 2.f - static_cast<float>(influences) : 0.f) - 1e-5f;
 }
 
 // One portable vertex row from one source row. influences is the number of
 // joint slots (1..4); explicitWeights holds the influences-1 stored source
 // weights (2W: the weight of slot 1, 3W/4W: w[0..n-2]). Validates the source
-// data and the reconstructed residual, never repairs it: a negative residual
-// inside the frozen bound is kept bitwise. error names the failing rule and is
+// data and clamps stored weights like R4; a negative residual is kept bitwise. error names the failing rule and is
 // never null on failure.
 inline bool packVertex(
     const float position[3],
@@ -237,11 +220,6 @@ inline bool packVertex(
                 error = "skin_weight_not_finite";
                 return false;
             }
-            if (w < 0.f || w > 1.f)
-            {
-                error = "skin_weight_out_of_range";
-                return false;
-            }
         }
 
         if (influences == 2u)
@@ -250,7 +228,7 @@ inline bool packVertex(
             // residual, exactly the shader's lerp(m0_0, m0_1, w).
             const float q = quantizeWeight(explicitWeights[0]);
             const float residual = 1.f - q;
-            if (residual < -1.f / 255.f - 1e-5f || residual > 1.00001f)
+            if (residual < residualFloor(influences) || residual > 1.00001f)
             {
                 error = "skin_residual_range";
                 return false;
@@ -272,7 +250,7 @@ inline bool packVertex(
                 out.weights[i] = q;
                 residual -= q;
             }
-            if (residual < -1.f / 255.f - 1e-5f || residual > 1.00001f)
+            if (residual < residualFloor(influences) || residual > 1.00001f)
             {
                 error = "skin_residual_range";
                 return false;
@@ -676,51 +654,42 @@ inline bool packRow(const CSkeletonX::SSkinReplica& replica, uint32_t row, uint3
         break;
     }
     }
-    if (level_interactive::enabled()) {
-        uint32_t changed = 0;
-        if (!core::preparePreviewWeights(weights, influences, changed, error))
-            return false;
-        if (changed) {
-            static uint32_t reports = 0;
-            if (reports < 12u) {
-                ++reports;
-                Msg("N7SKINCLAMP %u row=%u influences=%u mask=%u", Device.dwFrame, row, influences, changed);
-            }
-        }
-    }
     return core::packVertex(position, normal, joints, weights, influences, out, error);
 }
 
-// Diagnostic by Claude Sonnet 5.6: a rejected skin mesh names its model, how
-// many source rows break the weight rules and the raw values of the first ones.
-inline void reportBadWeights(const Candidate& c)
+// Weight clamp report by Claude Sonnet 5.6: once per model, how many vertices
+// of a mesh store weights outside [0,1], which R4 and packVertex clamp.
+inline void reportClampedWeights(const CSkeletonX::SSkinReplica& replica, uint32_t influences, const char* model)
 {
-    if (c.influences < 2u || c.influences > 4u)
+    if (influences < 2u || influences > 4u)
         return;
-    uint32_t bad = 0;
-    for (uint32_t row = 0; row < c.replica.rows; ++row)
+    uint32_t affected = 0;
+    float low = 0.f, high = 1.f;
+    for (uint32_t row = 0; row < replica.rows; ++row)
     {
         float w[3] = {0.f, 0.f, 0.f};
-        if (c.influences == 2u)
-            w[0] = static_cast<const vertBoned2W*>(c.replica.vertices)[row].w;
-        else if (c.influences == 3u)
-            std::memcpy(w, static_cast<const vertBoned3W*>(c.replica.vertices)[row].w, 2u * sizeof(float));
+        if (influences == 2u)
+            w[0] = static_cast<const vertBoned2W*>(replica.vertices)[row].w;
+        else if (influences == 3u)
+            std::memcpy(w, static_cast<const vertBoned3W*>(replica.vertices)[row].w, 2u * sizeof(float));
         else
-            std::memcpy(w, static_cast<const vertBoned4W*>(c.replica.vertices)[row].w, sizeof(w));
-        float residual = 1.f;
+            std::memcpy(w, static_cast<const vertBoned4W*>(replica.vertices)[row].w, sizeof(w));
         bool outside = false;
-        for (uint32_t i = 0; i + 1u < c.influences; ++i)
+        for (uint32_t i = 0; i + 1u < influences; ++i)
         {
-            outside = outside || !(w[i] >= 0.f && w[i] <= 1.f);
-            residual -= w[i];
+            outside = outside || w[i] < 0.f || w[i] > 1.f;
+            low = w[i] < low ? w[i] : low;
+            high = w[i] > high ? w[i] : high;
         }
-        if (!outside && residual >= -1.f / 255.f)
-            continue;
-        if (bad++ < 8u)
-            Msg("N7SKINWEIGHT model=[%s] child=%u influences=%u row=%u/%u w=%.9g,%.9g,%.9g residual=%.9g",
-                c.model ? c.model : "-", c.child, c.influences, row, c.replica.rows, w[0], w[1], w[2], residual);
+        affected += outside ? 1u : 0u;
     }
-    Msg("N7SKINWEIGHT model=[%s] child=%u bad_rows=%u", c.model ? c.model : "-", c.child, bad);
+    if (affected == 0u)
+        return;
+    static std::set<std::string> reported;
+    const char* name = model ? model : "-";
+    if (reported.insert(name).second)
+        Msg("N7SKINCLAMP model=[%s] influences=%u vertices=%u/%u min=%.9g max=%.9g", name, influences, affected,
+            replica.rows, low, high);
 }
 
 // Resolves (or builds once) the immutable geometry of one replica in the one
@@ -769,7 +738,6 @@ inline const GeometryEntry* geometryForHands(const Candidate& c, const char*& ou
     {
         if (!packRow(c.replica, row, c.influences, mesh->vb[row], error))
         {
-            reportBadWeights(c);
             outError = error;
             return nullptr;
         }
@@ -786,6 +754,7 @@ inline const GeometryEntry* geometryForHands(const Candidate& c, const char*& ou
         }
     }
 
+    reportClampedWeights(c.replica, c.influences, c.model);
     entry.geometry = mesh;
     entry.mesh = level_skin::meshHash(*mesh);
     entry.maxJoint = maxJoint;

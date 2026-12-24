@@ -341,14 +341,14 @@ TEST(LevelShadowModel, ValidateMeshSkinnedWeights) {
         m->hash = meshHash(*m);
         CHECK(!validateMesh(*m));
     }
-    // A reconstructed residual outside the quantization range fails even
-    // when the stored weights sum to 1.
+    // A residual below -1/255 is valid: R4 clamps each stored weight to [0,1]
+    // and uses whatever the subtraction leaves.
     {
-        const float w[4] = {0.6f, 0.6f, -0.2f, 0.f};
+        const float w[4] = {0.6f, 0.6f, 1.f - 0.6f - 0.6f, 0.f};
         const std::uint16_t j[4] = {0, 0, 0, 0};
         auto m = MakeSkinnedMesh(3, w, j);
         m->hash = meshHash(*m);
-        CHECK(!validateMesh(*m));
+        CHECK(validateMesh(*m));
     }
     // The stored residual must reproduce the sequential float32
     // 1-minus-explicitWeights reconstruction within 1e-5: the skin-legal
