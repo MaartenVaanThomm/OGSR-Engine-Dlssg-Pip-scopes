@@ -479,11 +479,12 @@ void swapchainMode(const Module& module, const fs::path& out, const fs::path& ba
     check("swapchain capture directory", captureRoot(out / "swapchain"));
     check("swapchain output directory",
         SetEnvironmentVariableW(L"OGSR_VK_OUTPUT", fs::absolute(out / "swapchain_output").c_str()) != 0);
-    // 2: present on a captured frame, 4: acquire, 6: present on a UI frame.
-    SetEnvironmentVariableA("OGSR_VK_INJECT_OUT_OF_DATE", "present:2,acquire:4,present:6");
+    // 2: present on a captured frame, 4: acquire, 6: present on a UI frame,
+    // 10: the window changes size between the size check and the acquire.
+    SetEnvironmentVariableA("OGSR_VK_INJECT_OUT_OF_DATE", "present:2,acquire:4,present:6,resize_:10");
     check("create with injection", api.createDeferred(module.window, log, true));
     SetEnvironmentVariableA("OGSR_VK_INJECT_OUT_OF_DATE", nullptr);
-    check("injection logged", logged("test inject armed present:2,acquire:4,present:6"));
+    check("injection logged", logged("test inject armed present:2,acquire:4,present:6,resize_:10"));
     check("level for injection", uploadLevel(api, level, 101));
 
     const auto captured = [&](int32_t play, vk_frame::Status status, const char* token, const std::string& what) {
@@ -531,6 +532,34 @@ void swapchainMode(const Module& module, const fs::path& out, const fs::path& ba
     check("restore window",
         SetWindowPos(module.window, nullptr, 0, 0, scene::width, scene::height, keep) != 0);
     captured(6, vk_frame::Status::Submitted, "", "after resizing back");
+
+    // Recording 10.
+    {
+        const scene::Frame frame(level, options(-1));
+        submit(api, frame.frame, vk_frame::Status::Skipped, "extent_changed", "size changed before acquire");
+        check("resize injected", logged("test inject resize recording=10"));
+    }
+    check("restore after injected resize",
+        SetWindowPos(module.window, nullptr, 0, 0, scene::width, scene::height, keep) != 0);
+    captured(7, vk_frame::Status::Submitted, "", "after size change before acquire");
+
+    // Minimised with UI, then restored. Neither call takes focus.
+    ShowWindow(module.window, SW_SHOWMINNOACTIVE);
+    RECT client{};
+    check("window minimised", IsIconic(module.window) && GetClientRect(module.window, &client) && !client.right);
+    for (int i = 0; i < 2; ++i)
+    {
+        scene::Frame frame(level, options(-1));
+        const scene::Ui ui(603 + i, false);
+        frame.frame.ui = &ui.frame;
+        frame.frame.deviceFrame = ui.frame.deviceFrame;
+        submit(api, frame.frame, vk_frame::Status::Skipped, "not_acquired", "minimised with ui");
+    }
+    ShowWindow(module.window, SW_SHOWNOACTIVATE);
+    ShowWindow(module.window, SW_HIDE);
+    check("window restored", !IsIconic(module.window) && GetClientRect(module.window, &client) &&
+                                 client.right == LONG(scene::width) && client.bottom == LONG(scene::height));
+    captured(8, vk_frame::Status::Submitted, "", "after restore");
 
     check("swapchain unload", api.unloadWorld(101));
     check("swapchain destroy clean", api.destroy());

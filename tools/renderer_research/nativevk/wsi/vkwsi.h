@@ -34,6 +34,7 @@ enum class Status {
   NotReady,    // acquire or fence wait timed out; retry
   WindowLost,  // HWND destroyed or surface lost; fatal, latched
   Error,       // any other Vulkan failure; fatal, latched
+  ExtentChanged,  // nothing acquired: the swapchain is not the size the caller expected
 };
 
 const char *toString(Status s);
@@ -103,7 +104,8 @@ public:
   // but the device must still be valid.
   void destroy();
 
-  Result beginFrame(Frame &out);
+  // With expected, a swapchain of another size is not acquired from (ExtentChanged).
+  Result beginFrame(Frame &out, const VkExtent2D *expected = nullptr);
   Result endFrame(const Frame &frame);
 
   void requestRecreate() { needsRecreate_ = true; ++stats_.requestedRecreate; }

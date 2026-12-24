@@ -125,6 +125,7 @@ struct Renderer
     // Test only (OGSR_VK_INJECT_OUT_OF_DATE, deferred device with validation):
     // the 1-based submitFrame recordings before which to inject.
     std::vector<std::pair<uint64_t, vkwsi::Inject>> injections;
+    std::vector<uint64_t> resizes; // grow the window to 800x450 after the size check
     uint64_t submitRecordings = 0;
 
     bool validWorld(uint32_t generation) const
@@ -878,7 +879,9 @@ struct Renderer
             }
             if (uiFrame.menu)
                 return reject("ui_menu_on_level");
-            if (uiFrame.width != resident.width || uiFrame.height != resident.height)
+            // A minimised window has no client size; the presenter skips it.
+            if (resident.width && resident.height &&
+                (uiFrame.width != resident.width || uiFrame.height != resident.height))
                 return reject("ui_extent");
             if (uiFrame.sample)
             {
@@ -936,8 +939,22 @@ struct Renderer
                 if (log) log("R5VK test inject out_of_date %s recording=%llu",
                     where == vkwsi::Inject::Acquire ? "acquire" : "present", submitRecordings);
             }
+        for (const uint64_t at : resizes)
+            if (at == submitRecordings)
+            {
+                SetWindowPos(window, nullptr, 0, 0, 800, 450, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                if (log) log("R5VK test inject resize recording=%llu", submitRecordings);
+            }
         vkwsi::Frame target{};
-        const auto acquired = presenter.beginFrame(target);
+        // The frame was checked against the client size; a zero size is left to
+        // the presenter, which reports Minimized.
+        const VkExtent2D expected{resident.width, resident.height};
+        const auto acquired = presenter.beginFrame(target, &expected);
+        if (acquired.status == vkwsi::Status::ExtentChanged)
+        {
+            report(vk_frame::Status::Skipped, "extent_changed");
+            return true;
+        }
         if (acquired.fatal())
             return broken("acquire");
         if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
@@ -1058,7 +1075,7 @@ struct Renderer
         return true;
     }
 
-    // "present:2,acquire:5": inject before the 2nd and 5th recording.
+    // "present:2,acquire:5,resize_:7": inject before those recordings.
     bool readInjections(bool validation)
     {
         char text[256];
@@ -1075,13 +1092,17 @@ struct Renderer
         for (const char* at = text; *at;)
         {
             const bool acquire = !std::strncmp(at, "acquire:", 8);
-            if (!acquire && std::strncmp(at, "present:", 8))
+            const bool resize = !std::strncmp(at, "resize_:", 8);
+            if (!acquire && !resize && std::strncmp(at, "present:", 8))
                 return fail("OGSR_VK_INJECT_OUT_OF_DATE malformed");
             char* end = nullptr;
             const uint64_t number = std::strtoull(at + 8, &end, 10);
             if (!number || (*end && *end != ','))
                 return fail("OGSR_VK_INJECT_OUT_OF_DATE malformed");
-            injections.emplace_back(number, acquire ? vkwsi::Inject::Acquire : vkwsi::Inject::Present);
+            if (resize)
+                resizes.push_back(number);
+            else
+                injections.emplace_back(number, acquire ? vkwsi::Inject::Acquire : vkwsi::Inject::Present);
             at = *end ? end + 1 : end;
         }
         if (log) log("R5VK test inject armed %s", text);
