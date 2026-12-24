@@ -14,6 +14,26 @@
 
 namespace pipdlssg
 {
+
+// -immersion_reference seeds. The time input is the fixed-clock milliseconds,
+// never the device frame: two renderers boot in different numbers of frames.
+inline uint32_t ReferenceTick(uint32_t /*deviceFrame*/, uint32_t timeMs) { return timeMs; }
+
+// The foot unstuck delay offset in [0, range): FNV-1a then splitmix64.
+inline uint32_t ReferenceUnstuckOffset(uint32_t tick, uint32_t seed, uint32_t limb, const uint32_t (&goal)[3], uint32_t range)
+{
+    uint64_t h = 1469598103934665603ull;
+    for (const uint64_t word : {uint64_t(tick), uint64_t(seed), uint64_t(limb), uint64_t(goal[0]), uint64_t(goal[1]), uint64_t(goal[2])})
+    {
+        h ^= word;
+        h *= 1099511628211ull;
+    }
+    uint64_t z = h + 0x9e3779b97f4a7c15ull;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    z ^= z >> 31;
+    return static_cast<uint32_t>(z % range);
+}
 // ---------------------------------------------------------------------------------------------
 // DLSS-G pacing (dx11_dlssg_bridge.cpp)
 // ---------------------------------------------------------------------------------------------

@@ -235,7 +235,7 @@ void CParticlesObject::shedule_Update(u32 _dt)
     {
         const shared_str effect_name = Name();
         const char* name = effect_name.c_str() ? effect_name.c_str() : "";
-        slack = particle_reference_seed(name, effect_name.size(), m_refSpawnPos, Device.dwFrame, Device.dwTimeGlobal) % 60;
+        slack = particle_reference_seed(name, effect_name.size(), m_refSpawnPos, ImmersionReplay::ReferenceTick(), Device.dwTimeGlobal) % 60;
     }
     else
     {
@@ -269,7 +269,7 @@ void CParticlesObject::DoWork()
             const shared_str effect_name = reference ? V->Name() : shared_str();
             const char* name = effect_name.c_str() ? effect_name.c_str() : "";
             const CParticleReferenceRng ref_rng(
-                reference ? particle_reference_seed(name, effect_name.size(), m_refSpawnPos, Device.dwFrame, Device.dwTimeGlobal) : 0u);
+                reference ? particle_reference_seed(name, effect_name.size(), m_refSpawnPos, ImmersionReplay::ReferenceTick(), Device.dwTimeGlobal) : 0u);
             V->OnFrame(dt);
 
             dwLastTime = Device.dwTimeGlobal;

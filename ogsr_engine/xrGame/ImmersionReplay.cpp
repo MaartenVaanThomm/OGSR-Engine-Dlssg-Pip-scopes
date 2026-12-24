@@ -2,6 +2,7 @@
 // N6.4 one-shot -vk_replay_next continuation handoff by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #include "stdafx.h"
 #include "ImmersionReplay.h"
+#include "../Include/pip_dlssg_math.h"
 #include "../Include/immersion_replay_script.h"
 #include "../Include/immersion_sim_clock.h"
 #include "../Include/vk_replay_next.h"
@@ -1163,6 +1164,7 @@ void ArmFromCommandLine()
 } // namespace
 
 bool ReferenceActive() { return LaunchFlags().referenceReady() && !g_reference_refused.load(std::memory_order_relaxed); }
+unsigned int ReferenceTick() { return pipdlssg::ReferenceTick(Device.dwFrame, Device.dwTimeGlobal); }
 
 // Exact -level_hands plus reference replay only; no rows in any older mode.
 bool LevelHandsActive() { return LevelHandsRequested() && ReferenceActive(); }

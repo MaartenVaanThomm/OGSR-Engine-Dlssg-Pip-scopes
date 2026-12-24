@@ -93,7 +93,7 @@ void CKinematics::CalculateBones(BOOL bForceExact)
         // Reference mode: same jitter for the same model on the same frame, in the live
         // [0, psSkeletonUpdate - 1) range, without drawing the worker threads' ::Random streams.
         UCalc_Visibox = -(ImmersionReplay::ReferenceActive()
-                              ? skeleton_reference_visibox_jitter(dbg_name.c_str(), Device.dwFrame, psSkeletonUpdate - 1)
+                              ? skeleton_reference_visibox_jitter(dbg_name.c_str(), ImmersionReplay::ReferenceTick(), psSkeletonUpdate - 1)
                               : ::Random.randI(psSkeletonUpdate - 1));
 
         u32 count_bones = 0;

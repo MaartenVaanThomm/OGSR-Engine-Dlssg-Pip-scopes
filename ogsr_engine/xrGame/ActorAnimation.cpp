@@ -644,7 +644,7 @@ void CActor::g_SetAnimation(u32 mstate_rl)
         if ((!(mstate_old & mcAnyMove)) && (mstate_real & mcAnyMove))
         {
             if (ImmersionReplay::ReferenceActive())
-                pos = 0.5f * static_cast<float>(gait_ref_first_foot_draw(static_cast<u32>(ID()), Device.dwFrame));
+                pos = 0.5f * static_cast<float>(gait_ref_first_foot_draw(static_cast<u32>(ID()), ImmersionReplay::ReferenceTick()));
             else
                 pos = 0.5f * Random.randI(2);
             if (ImmersionReplay::ReferenceActive() && gait_hemi_trace_enabled())
