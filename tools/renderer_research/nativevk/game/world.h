@@ -23,16 +23,21 @@
 
 namespace level_surface { struct Binding; }
 namespace level_ui { struct Frame; struct Result; }
+namespace vk_frame { struct StaticExtra; }
 
 namespace gamevk
 {
 class Flat;
+class LevelGpu;
 class Textures;
 
 class World
 {
 public:
     World(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, const vk_game::WorldBuffers& sources);
+    // Draws from the level's primary set instead of an own copy. The level
+    // must outlive World. Frames then carry their own scene generation.
+    World(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, const LevelGpu& level);
     ~World();
     uint32_t generation() const;
     uint32_t vertexBufferCount() const;
@@ -114,8 +119,11 @@ public:
         const vk_game::DeferredPacket& packet) const;
     // N7 M1 deferred main-view recording into the presenter's frame slot.
     // The scene and packet are borrowed for this call only.
+    // extra is null or one vk_frame::StaticExtra per scene draw.
     void recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
-        const vk_game::DeferredPacket& packet);
+        const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra = nullptr,
+        Flat* flat = nullptr, const level_ui::Frame* flatUi = nullptr,
+        level_ui::Result* flatResult = nullptr);
     bool submitted(const vkwsi::Frame& frame);
 private:
     void recordFrame(const vkwsi::Frame& frame, const float* vp,

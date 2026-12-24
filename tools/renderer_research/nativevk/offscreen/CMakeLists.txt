@@ -35,3 +35,12 @@ target_link_libraries(n7_module_level PRIVATE Vulkan::Headers)
 target_compile_features(n7_module_level PRIVATE cxx_std_20)
 target_compile_options(n7_module_level PRIVATE /utf-8 /W4 /permissive-)
 target_compile_definitions(n7_module_level PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+
+# The synthetic level drawn through the module's table: the old calls against
+# submitFrame.
+add_executable(n7_module_frames module_frames.cpp)
+target_include_directories(n7_module_frames PRIVATE "${engine_include}")
+target_link_libraries(n7_module_frames PRIVATE Vulkan::Headers)
+target_compile_features(n7_module_frames PRIVATE cxx_std_20)
+target_compile_options(n7_module_frames PRIVATE /utf-8 /W4 /permissive-)
+target_compile_definitions(n7_module_frames PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
