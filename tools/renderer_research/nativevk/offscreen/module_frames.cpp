@@ -1479,10 +1479,11 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             const uint32_t object = batch.object;
             if (wrong == Wrong::Object)
                 batch.object = level_meadow::kMaxObjects;
-            // vk_frame::validate reports a section by its index, not its bit.
+            // vk_frame::validate reports a section by its index, not its bit; a
+            // missing section is found before any section is read.
             submit(api, frame.frame,
                 token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token, what,
-                token.empty() ? vk_frame::unused : 4u);
+                wrong == Wrong::Object ? 4u : vk_frame::unused);
             batch.object = object;
             return out / "world" / ("f" + std::to_string(play));
         };
@@ -1597,7 +1598,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
     // not reach them and a changed point light does.
     {
         sections::Glow glow;
-        const vk_frame::SunShadows sun{};
+        const vk_frame::SunShadows sun = sections::openSun();
         vk_frame::Wind wind{};
         wind.image = 1;
         const auto lamp = [&](int32_t play, bool sunny, scene::Plant plant, const std::string& token,
