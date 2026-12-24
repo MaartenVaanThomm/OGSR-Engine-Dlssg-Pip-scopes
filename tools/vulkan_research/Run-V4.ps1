@@ -30,6 +30,9 @@ param(
     [ValidateRange(0, 2)][int]$DropCascade = 0,
     [ValidateSet('r4-a', 'r4-b', 'r4-sunless', 'vk', 'vk-b', 'vk-offview', 'vk-cutout')][string[]]$Only = @('r4-a', 'r4-b', 'r4-sunless'),
     [int]$TimeoutSec = 600,                   # per Vulkan run; a limit, not a criterion
+    # The casters predict_casters.py chose; -1 keeps the first offview or cutout caster.
+    [int]$OffviewVisual = -1,
+    [int]$CutoutVisual = -1,
     [switch]$HeightFogOffTest,
     [switch]$DryRun
 )
@@ -133,7 +136,9 @@ foreach ($name in $Only) {
     if ($name -like 'vk*') {
         if (-not $DryRun) { Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force }
         $drop = @{}
-        if ($name -in 'vk-offview', 'vk-cutout') { $drop = @{ DropCascade = $DropCascade; DropKind = $name.Substring(3) } }
+        if ($name -in 'vk-offview', 'vk-cutout') { $visual = if ($name -eq 'vk-offview') { $OffviewVisual } else { $CutoutVisual }
+            $kind = if ($visual -ge 0) { "visual=$visual" } else { $name.Substring(3) }
+            $drop = @{ DropCascade = $DropCascade; DropKind = $kind } }
         if ($HeightFogOffTest) {
             $first = ($Frames -split ',')[0]
             $outDir = "$OutRoot\$Prefix-fogoff"

@@ -87,7 +87,7 @@ class VkLevelBackend final : public level_backend::Backend
     // An environment variable, because the command line is close to its 511 byte limit.
     void applyControl()
     {
-        // <cascade>[:offview|:cutout]
+        // <cascade>[:offview|:cutout|:visual=<n>]
         char value[16]{};
         const DWORD length = GetEnvironmentVariableA("OGSR_VK_DROP_CASTER", value, sizeof(value));
         if (!length || length >= sizeof(value) || pending.view.directory.empty() || !pending.view.shadows.active)
@@ -95,7 +95,8 @@ class VkLevelBackend final : public level_backend::Backend
         const uint32_t cascade = static_cast<uint32_t>(value[0] - '0');
         level_shadow::Static dropped{};
         const bool ok = cascade < 3u && vk_collect::dropCaster(
-            pending.view.shadows.cascades[cascade], pending.view, vk_collect::dropKind(value + 1), dropped);
+            pending.view.shadows.cascades[cascade], pending.view, vk_collect::dropKind(value + 1), dropped,
+            vk_collect::dropVisual(value + 1));
         Msg("R5VK collect control drop_caster cascade=%u kind=%s applied=%u ordinal=%u visual=%u", cascade,
             value + 1, ok ? 1u : 0u, dropped.ordinal, dropped.visual);
     }
