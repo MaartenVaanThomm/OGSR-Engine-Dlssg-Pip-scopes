@@ -120,3 +120,4 @@ Listed with F4 and F5; not part of V4.
 | Item | Detail |
 |---|---|
 | `view_extent` | In interactive play a changed window size must drop the frame and recreate the targets, as R4 survives it. Seen in `o/torch-vk-offview-failed1`, play 399 |
+| Tree hemisphere with tree wind off | The collector sends wind kind 0, which names no shader, so nothing is clamped, but R4 still clamps. The engine sends the shader class even without wind, or submit refuses that setting by name |
