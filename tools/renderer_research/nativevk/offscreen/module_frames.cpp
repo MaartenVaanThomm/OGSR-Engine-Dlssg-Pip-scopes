@@ -224,6 +224,20 @@ void oldMode(const Module& module, const fs::path& out)
             break;
         check(std::string("deferredFrame ") + cases[i].name, api.deferredFrame(&frame.flatScene, frame.packet));
     }
+    // The planted zero offset of the terrain modes: this route stores the
+    // plain view depth for them.
+    for (const auto& [play, mode] : {std::pair{31, level_gloss::Mode::Terrain},
+             std::pair{32, level_gloss::Mode::TerrainFlat}})
+    {
+        scene::Options options;
+        options.capturePlay = play;
+        options.glossMode = static_cast<uint32_t>(mode);
+        options.generation = 200u + static_cast<uint32_t>(play);
+        const scene::Frame frame(level, options);
+        check("packet terrain " + frame.error, frame.packet != nullptr);
+        if (frame.packet)
+            check("deferredFrame terrain", api.deferredFrame(&frame.flatScene, frame.packet));
+    }
     check("unload", api.unloadWorld(101));
     check("destroy clean", api.destroy());
     check("no validation messages", logged("validationErrors=0 validationWarnings=0"));
@@ -450,6 +464,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             std::printf("  %s nz=%.4f depth=%.4f expected=%.4f\n", c.name, now.nz, now.depth,
                 scene::quadDepth + now.nz * c.k);
             check(std::string("stored depth ") + c.name, now.nz < -0.5f && storedDepth(now, c.k));
+            check(std::string("zero offset told apart: ") + c.name, !storedDepth(now, 0.f));
         }
         // The old route offsets parallax only.
         for (uint32_t i = 0; i < 3; ++i)
@@ -463,6 +478,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             scene::Options o = options(play);
             o.glossMode = glossMode;
             o.modelMode = modelMode;
+            o.steepFoliage = modelMode == 11;
             o.generation = 200u + static_cast<uint32_t>(play);
             const scene::Frame frame(level, o);
             check("packet depth mode " + frame.error, frame.packet != nullptr);
@@ -479,7 +495,14 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             const Position now = positionAt(draw(c.play, static_cast<uint32_t>(c.mode), 0), draw1X, spots[0].y);
             std::printf("  %s nz=%.4f depth=%.4f expected=%.4f\n", c.name, now.nz, now.depth,
                 scene::quadDepth + now.nz * c.k);
+            check(std::string("normal leans enough to see an offset: ") + c.name, std::fabs(now.nz) > 0.5f);
             check(std::string("stored depth ") + c.name, storedDepth(now, c.k));
+            if (c.k != 0.f)
+            {
+                check(std::string("zero offset told apart: ") + c.name, !storedDepth(now, 0.f));
+                check(std::string("planted zero offset detected: ") + c.name,
+                    !storedDepth(positionAt(old / "world" / ("f" + std::to_string(c.play)), draw1X, spots[0].y), c.k));
+            }
         }
         const struct { int32_t play; uint32_t mode; float k; const char* name; } modes[] = {
             {33, 1, 0.025f, "Flat"}, {34, 10, 0.025f, "FlatDetail"}, {35, 11, 0.f, "ArefFoliage"}};
@@ -491,7 +514,14 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
                 const Position now = positionAt(dir, spots[i].x, spots[i].y);
                 std::printf("  model %s %s nz=%.4f depth=%.4f expected=%.4f\n", c.name, spots[i].name, now.nz,
                     now.depth, scene::quadDepth + now.nz * c.k);
+                check(std::string("normal leans enough to see an offset: model ") + c.name + " " + spots[i].name,
+                    std::fabs(now.nz) > 0.5f);
                 check(std::string("stored depth model ") + c.name + " " + spots[i].name, storedDepth(now, c.k));
+                // Both routes draw models with the offset, so no old frame has
+                // none; the check is that this frame cannot pass as zero.
+                if (c.k != 0.f)
+                    check(std::string("zero offset told apart: model ") + c.name + " " + spots[i].name,
+                        !storedDepth(now, 0.f));
             }
         }
     }
