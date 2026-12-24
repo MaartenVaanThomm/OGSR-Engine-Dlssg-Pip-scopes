@@ -1,0 +1,155 @@
+# Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
+import contextlib
+import io
+import json
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+import score_v4 as s
+import test_score_v3_r4 as v3t
+
+W, H = v3t.W, v3t.H  # columns: 0-1 trees, 2 unlit, 3-6 opaque, 7 sky
+ENCODED = 0.5
+
+
+def encoded(value=ENCODED):
+    out = np.full((H, W, 4), value, "<f2")
+    return out
+
+
+def log(run, wind="1,2"):
+    (run / "game.log").write_text(f"x R4DUMP wind play=250 v={wind}\n")
+
+
+def linear(plane):
+    out = plane.astype(np.float32) ** 2.2
+    return out.astype("<f2")
+
+
+class Score(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        limits = json.loads(s.LIMITS.read_text())
+        limits["min_class_pixels"] = {"opaque": 16, "unlit": 4, "trees": 8, "local_lit": 1}
+        limits["removed_caster"] = {"min_good_to_bad": 4, "min_good_to_bad_per_bad_to_good": 20}
+        previous = s.LIMITS
+        self.addCleanup(setattr, s, "LIMITS", previous)
+        s.LIMITS = self.root / "limits.json"
+        s.LIMITS.write_text(json.dumps(limits))
+        position, color = v3t.gbuffer()
+        for name in ("r4-a", "r4-b"):
+            self.r4(name, encoded())
+        sunless = encoded(0.25)
+        sunless[:, 2] = ENCODED  # column 2 does not change with the sun: unlit
+        self.r4("sunless", sunless, ltx="S")
+        for name in ("vk", "vk-b"):
+            self.vk(name, encoded())
+        dropped = encoded()
+        dropped[:, 3:5] = 0.25
+        self.vk("offview", dropped)
+
+    def r4(self, name, colour, ltx="L"):
+        run = self.root / name
+        v3t.r4(run, *v3t.gbuffer(), ltx=ltx)
+        (run / "dump" / "scene_color.raw").write_bytes(colour.tobytes())
+        log(run)
+
+    def vk(self, name, colour):
+        run = self.root / name
+        v3t.vk(run, *v3t.gbuffer())
+        (run / "m" / "f250" / "main.scene.raw").write_bytes(linear(colour).tobytes())
+        rows = np.zeros(1, s.lit.LIGHT)
+        rows["position"], rows["inv_range2"], rows["color"], rows["kind"] = (0, 0, 8), 1e-4, 1, s.lit.POINT
+        projection = np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 1], [0, 0, -1, 0]], "<f4")
+        (run / "l" / "f250" / "main.lights").write_bytes(
+            b"R5LT" + struct.pack("<I", 1) + np.eye(4, dtype="<f4").tobytes() + projection.tobytes() + rows.tobytes())
+        log(run)
+
+    def run_score(self, *extra, casters=True):
+        argv = []
+        for flag, name in (("--r4-a", "r4-a"), ("--r4-b", "r4-b"), ("--sunless", "sunless"), ("--vk", "vk"),
+                           ("--vk-b", "vk-b")):
+            argv += [flag, str(self.root / name)]
+        if casters:
+            argv += ["--offview", str(self.root / "offview")]
+        argv += ["--frames", "250", *extra, "--out", str(self.root / "report.json")]
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            code = s.main(argv)
+        report = json.loads((self.root / "report.json").read_text()) if code != 2 else None
+        return code, report, err.getvalue()
+
+    def test_matching_runs_pass_with_a_report_per_class_and_channel(self):
+        code, report, _ = self.run_score()
+        self.assertEqual((code, report["failures"]), (0, []))
+        frame = report["frames"]["250"]
+        self.assertEqual({k: v["pixels"] for k, v in frame["vk"].items()},
+                         {"sky": 4, "trees": 8, "unlit": 4, "opaque": 16})
+        opaque = frame["vk"]["opaque"]
+        self.assertEqual(set(opaque["error_255"]), {"p50", "p95", "p99", "max"})
+        self.assertLess(opaque["error_255"]["max"], 1)
+        self.assertEqual(set(opaque["channels"]), {"r", "g", "b"})
+        self.assertEqual(report["removed_caster"]["offview"], {"good_to_bad": 8, "bad_to_good": 0})
+        self.assertEqual(report["not_run"], ["vk-cutout"])
+
+    def test_bad_pixels_and_bias_fail(self):
+        for name in ("vk", "vk-b"):
+            self.vk(name, encoded(ENCODED + 4 / 255))  # under the pixel limit, over the bias limit
+        code, report, _ = self.run_score(casters=False)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["frames"]["250"]["vk"]["opaque"]["bad"], 0)
+        self.assertTrue(any("bias" in f for f in report["failures"]))
+        for name in ("vk", "vk-b"):
+            self.vk(name, encoded(ENCODED + 8 / 255))
+        code, report, _ = self.run_score(casters=False)
+        self.assertEqual(report["frames"]["250"]["vk"]["opaque"]["bad_ratio"], 1.0)
+
+    def test_r4_repeat_stops_the_vulkan_score(self):
+        self.r4("r4-b", encoded(ENCODED + 8 / 255))
+        for extra in ((), ("--r4-only",)):
+            code, report, _ = self.run_score(*extra)
+            self.assertEqual((code, report["vulkan_scored"]), (1, False))
+            self.assertNotIn("vk", report["frames"]["250"])
+
+    def test_repeat_caster_and_gbuffer_checks(self):
+        self.vk("vk-b", encoded(0.51))
+        self.vk("offview", encoded())  # nothing removed
+        code, report, _ = self.run_score()
+        self.assertEqual(code, 1)
+        self.assertEqual(report["frames"]["250"]["vk_repeat_differs"], ["main.scene.raw"])
+        self.assertTrue(any("removed caster" in f for f in report["failures"]))
+        position, color = v3t.gbuffer(albedo=200)
+        (self.root / "vk" / "m" / "f250" / "main.albedo.raw").write_bytes(color.tobytes())
+        code, report, _ = self.run_score(casters=False)
+        self.assertTrue(any("G-buffer" in f for f in report["failures"]))
+
+    def test_inputs_are_refused(self):
+        log(self.root / "vk", "9,9")
+        code, _, err = self.run_score()
+        self.assertEqual(code, 2)
+        self.assertIn("wind", err)
+        log(self.root / "vk")
+        (self.root / "vk" / "l" / "f250" / "main.vp").write_bytes(np.zeros(16, "<f4").tobytes())
+        code, _, err = self.run_score()
+        self.assertEqual(code, 2)
+        self.assertIn("view-projection", err)
+
+    def test_local_lit_class(self):
+        code, report, err = self.run_score("--local-lit")
+        frame = report["frames"]["250"]
+        check = frame["local_lit_check"]
+        self.assertGreater(check["pixels"], 0, err)
+        self.assertLess(check["planted_pixels"], check["pixels"])
+        self.assertEqual(frame["vk"]["local_lit"]["pixels"], check["pixels"])
+        self.assertIn("local_lit_shadowed", frame["vk"])
+        self.assertEqual((code, report["failures"]), (0, []))
+
+
+if __name__ == "__main__":
+    unittest.main()

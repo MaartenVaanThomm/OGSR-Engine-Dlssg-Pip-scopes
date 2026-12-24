@@ -48,6 +48,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $outDir = Join-Path $OutRoot $Name
 if (Test-Path -LiteralPath $outDir) { throw "$outDir already exists" }
+if ($Start -notmatch 'server\(([^/]+)/') { throw '-Start names no save' }
+$save = "$($Matches[1]).sav"
 $game = Join-Path $Play 'bin_x64\xrEngine.exe'
 
 $chain = '-level_live -level_live_no_import -level_grade_present -level_materials -level_surface -level_foliage ' +
@@ -72,7 +74,7 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
     Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay", "$Play\l" -Recurse -Force -ErrorAction SilentlyContinue
     if ($LtxSource) { Copy-Item -LiteralPath $LtxSource -Destination "$Play\_appdata_\$Ltx" -Force }
     New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
-    @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\$Ltx", "$Play\_appdata_\savedgames\all.sav") |
+    @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\$Ltx", "$Play\_appdata_\savedgames\$save") |
         ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json | Set-Content "$outDir\hashes.json"
     $argLine | Set-Content "$outDir\args.txt"
     # Module captures (world, f<play>) stay out of the engine's l\f<play>. The module needs an empty directory.

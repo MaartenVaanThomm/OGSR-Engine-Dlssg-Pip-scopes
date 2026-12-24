@@ -4,13 +4,19 @@ V4 captures for one viewpoint: R4 references and the Vulkan runs with the same i
 replay, frames and resolution, no temporal AA, live wind on both sides. R4 runs have grass off
 (-r4_no_grass; rs_detail is a Debug-only command). The lead launches; every
 launch takes the shared test lock. Run r4-a,r4-b first (the default) and score that repeat before
-any Vulkan run. Every run's wind values are checked against r4-a's.
+any Vulkan run. r4-sunless (sun at zero) gives the scorer's unlit class. Every run's wind values are
+checked against r4-a's. score_v4.py scores the folders.
+
+-Route stock or torch is one of the plan's two routes (N7.md M1): the repo's replay, the pinned
+test save and the frames below. It needs a disposable OGSR+GA install with savedgames\test.sav as
+-Play; the save does not load on vanilla. Keep -Play short (E:\Gry\V4R fits, 19 characters at most).
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 #>
 param(
     [Parameter(Mandatory)][string]$Exe,       # built from this branch: it logs the wind
     [string]$Module,                          # Vulkan module; needed for the vk runs
     [Parameter(Mandatory)][string]$Prefix,    # names the viewpoint, for example trees
+    [ValidateSet('', 'stock', 'torch')][string]$Route = '',
     [string]$Replay = 'b.imr',                # file name in _appdata_
     [string]$Start = 'server(all/single/alife/load) client(localhost)',
     [string]$Frames = '80,250',   # b.imr ends before play 800
@@ -18,12 +24,31 @@ param(
     [string]$OutRoot = 'D:\VKN7\o',
     [string]$Monitor = 'DELA1EB',
     [ValidateRange(0, 2)][int]$DropCascade = 0,
-    [ValidateSet('r4-a', 'r4-b', 'vk', 'vk-b', 'vk-offview', 'vk-cutout')][string[]]$Only = @('r4-a', 'r4-b'),
+    [ValidateSet('r4-a', 'r4-b', 'r4-sunless', 'vk', 'vk-b', 'vk-offview', 'vk-cutout')][string[]]$Only = @('r4-a', 'r4-b', 'r4-sunless'),
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
 $archive = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223'
 if (($Only -like 'vk*') -and -not $Module) { throw '-Module is needed for the Vulkan runs' }
+$fixture = $null
+if ($Route) {
+    if (-not $PSBoundParameters.ContainsKey('Play')) { throw '-Route needs -Play: an OGSR+GA copy with test.sav' }
+    $repo = "$PSScriptRoot\..\renderer_research"
+    $fixture, $digest, $frameList = if ($Route -eq 'stock') {
+        "$repo\route\fixtures\cordon.imr", 'CE35BB79D0CD6DED20C2296E851A6E7087D9458B1E94C3067765E6E79E18C296', '250,800,1769'
+    } else {
+        # The torch is on for plays 490 through 759.
+        "$repo\level_action\cordon-hands.imr", '90A97DE7300E906F45EE9556BDC6A660DD312432887E0EB91AF8B062FC2D8466', '250,490,710,759'
+    }
+    if ((Get-FileHash -LiteralPath $fixture).Hash -ne $digest) { throw "$fixture is not the recorded $Route replay" }
+    $Replay = "$($Route[0]).imr" # s.imr, t.imr: the engine command line is close to its limit
+    if (-not $PSBoundParameters.ContainsKey('Start')) { $Start = 'server(test/single/alife/load) client(localhost)' }
+    if (-not $PSBoundParameters.ContainsKey('Frames')) { $Frames = $frameList }
+}
+if ($Start -notmatch 'server\(([^/]+)/') { throw '-Start names no save' }
+$save = "$($Matches[1]).sav"
+if ($Route -and -not $DryRun -and (Get-FileHash -LiteralPath "$Play\_appdata_\savedgames\$save").Hash -ne
+    '7BD26E8808CD0A81D2CE005F40715968FC89279173359CA079CEED5B1E471799') { throw "$save is not the pinned route save" }
 
 $set = @('r_aa_mode st_opt_off')
 $added = $set | ForEach-Object { ($_ -split ' ')[0] }
@@ -38,11 +63,14 @@ foreach ($key in 'ssfx_shadows_enable', 'ssfx_sss_enable') {
 $values = @($ltx | Where-Object { ($_ -split ' ')[0] -eq 'ssfx_height_fog' } | ForEach-Object { ($_ -split ' ', 2)[1].Trim() })
 if (-not $values -or ($values | Where-Object { $_ -ne 'on' })) { throw 'ssfx_height_fog must be on in the run ltx' }
 $ltxFile = "$OutRoot\$Prefix.ltx"
+$sunlessFile = "$OutRoot\$Prefix-sunless.ltx"
+$sunless = @($ltx | Where-Object { ($_ -split ' ')[0] -ne 'r2_sun_lumscale' }) + 'r2_sun_lumscale 0'
 
 # A setting the engine did not take makes the run worthless.
 function Assert-Log($log, $name, [string]$required) {
     if (-not (Test-Path -LiteralPath $log)) { throw "$name has no game.log" }
-    foreach ($key in $added) {
+    $keys = @($added) + $(if ($name -eq 'r4-sunless') { 'r2_sun_lumscale' })
+    foreach ($key in $keys) {
         if (Select-String -LiteralPath $log -SimpleMatch "Unknown command: $key" -Quiet) { throw "$name did not accept $key" }
     }
     if ($required -and -not (Select-String -LiteralPath $log -SimpleMatch $required -Quiet)) {
@@ -61,10 +89,13 @@ function Get-Wind($log) {
 
 foreach ($name in $Only) {
     $outDir = "$OutRoot\$Prefix-$name"
+    $runLtx = if ($name -eq 'r4-sunless') { $sunlessFile } else { $ltxFile }
     if (-not $DryRun) {
         if (Test-Path -LiteralPath $outDir) { throw "$outDir already exists" }
         New-Item -ItemType Directory -Force $OutRoot | Out-Null
         Set-Content -LiteralPath $ltxFile -Value $ltx    # the engine rewrites the run copy on exit
+        Set-Content -LiteralPath $sunlessFile -Value $sunless
+        if ($fixture) { Copy-Item -LiteralPath $fixture -Destination "$Play\_appdata_\$Replay" -Force }
     }
     if ($name -like 'vk*') {
         if (-not $DryRun) { Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force }
@@ -91,11 +122,11 @@ foreach ($name in $Only) {
             if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
             New-Item -ItemType Directory $outDir | Out-Null
             Copy-Item -LiteralPath $Exe -Destination $game -Force
-            Copy-Item -LiteralPath $ltxFile "$Play\_appdata_\v4.ltx" -Force
+            Copy-Item -LiteralPath $runLtx "$Play\_appdata_\v4.ltx" -Force
             Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
             Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
             New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
-            @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\v4.ltx", "$Play\_appdata_\savedgames\all.sav") |
+            @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\v4.ltx", "$Play\_appdata_\savedgames\$save") |
                 ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json |
                 Set-Content "$outDir\hashes.json"
             $argLine | Set-Content "$outDir\args.txt"

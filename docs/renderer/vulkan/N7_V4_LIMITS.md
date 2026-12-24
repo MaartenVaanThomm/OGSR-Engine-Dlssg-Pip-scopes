@@ -43,16 +43,38 @@ A pixel counts when, for at least one light, `enc(c) - enc(max(c - contribution,
 
 The class overlaps the opaque and unlit classes.
 
+## Scorer
+
+`tools/vulkan_research/score_v4.py` (limits from `v4_r4_limits.json` and, for the G-buffer, `v3_r4_limits.json`). It needs NumPy.
+
+| Choice | How the scorer does it |
+|---|---|
+| Order | the R4 repeat is gated first; if it fails, or with `--r4-only`, no Vulkan colour is read. The Vulkan run is still needed for tree object IDs and light rows |
+| Unlit class | R4 colour does not change in the `r4-sunless` run. Height fog takes the sun colour, so fogged pixels facing the sun can leave this class for opaque |
+| Bias | gated per frame, per class and per channel, over all pixels of the class |
+| Class sizes, removed caster | counted over the viewpoint's frames |
+| Vulkan repeat | every capture file of the frame, `main.vp` and `main.lights` |
+| Removed caster | `--offview`, `--cutout`; a run not given is listed under `not_run` |
+
+```
+python score_v4.py --r4-a <o>\v-r4-a --r4-b <o>\v-r4-b --sunless <o>\v-r4-sunless --vk <o>\v-vk --vk-b <o>\v-vk-b \
+    --offview <o>\v-vk-offview --cutout <o>\v-vk-cutout --frames 250,800 --out v.json
+```
+
+Add `--local-lit` for lamp and torch viewpoints.
+
 ## Captures
 
-`tools/vulkan_research/Run-V4.ps1`, one `-Prefix` per viewpoint. Default runs are `r4-a` and `r4-b`; score them before `vk`, `vk-b`, `vk-offview`, `vk-cutout`.
+`tools/vulkan_research/Run-V4.ps1`, one `-Prefix` per viewpoint. Default runs are `r4-a`, `r4-b` and `r4-sunless`; `vk` follows, then `--r4-only` scoring, then the rest.
 
-| Viewpoint | Replay and save |
-|---|---|
-| Near trees and their shadows | not chosen; `b.imr` is the V3 replay, its tree and shadow coverage is unchecked |
-| Lamps at night | none exists yet |
-| Indoors | none exists yet |
-| Stock and torch routes | not prepared for this launcher |
+| Viewpoint | Replay and save | Frames |
+|---|---|---|
+| `b.imr` (V3 replay; tree and shadow coverage unchecked) | `b.imr` in the V3 play folder, save `all.sav`, vanilla | 80, 250 |
+| Stock route (`-Route stock`) | `tools/renderer_research/route/fixtures/cordon.imr`, save `test.sav`, OGSR+GA | 250, 800, 1769 |
+| Torch route (`-Route torch`) | `tools/renderer_research/level_action/cordon-hands.imr`, save `test.sav`, OGSR+GA | 250, 490, 710, 759 (torch on 490 to 759) |
+| Lamps at night, indoors | none exists | |
+
+The stock and torch routes are M1's ([N7.md](N7.md)). They need a disposable copy of an OGSR+GA install whose `test.sav` has the recorded digest, passed as `-Play`. Not yet run: whether that install takes the frozen V0 ltx, and whether the route frames reach the class sizes.
 
 The launcher refuses an ltx with `ssfx_shadows_enable` or `ssfx_sss_enable` on or `ssfx_height_fog` off, and fails a run whose logged wind differs from `r4-a` on any captured frame. `-r4_still_wind` is not used.
 

@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Gates Vulkan V4 lit colour against R4 captures of one viewpoint, by pixel class.
+
+Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
+
+Every input is a run folder written by Run-V4.ps1: R4 runs hold hashes.json, game.log and dump/;
+Vulkan runs hold hashes.json, game.log, l/f<frame>/{main.vp,main.lights} and m/f<frame>/.
+Limits: v4_r4_limits.json (N7_V4_LIMITS.md) and, for the G-buffer, v3_r4_limits.json.
+
+The R4 repeat (r4-a against r4-b, live wind) is gated first. If it fails, or with --r4-only, no
+Vulkan colour is read. The Vulkan run is still needed for the tree object IDs and light rows.
+
+Classes, exclusive, in order: sky (both sides without geometry, reported only), trees (Vulkan tree
+object IDs), unlit (R4 colour does not change with the sun at zero), opaque (everything else,
+geometry on one side only included). --local-lit adds the overlapping "local_lit" class.
+Nothing is masked out: pixels of sections that are not drawn yet count.
+
+Bad ratios and bias are gated per frame; class sizes and the removed-caster counts over all frames.
+Exit: 0 passed, 1 gate failed, 2 bad or refused input.
+"""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+
+import score_v3_r4 as v3
+import v4_local_lit as lit
+from score_v3_r4 import Bad, need
+
+LIMITS = Path(__file__).with_name("v4_r4_limits.json")
+GATED = ("opaque", "unlit", "trees")
+CHANNELS = "rgb"
+WIND = re.compile(r"(?:R4DUMP|R5VK collect) wind play=(\d+) v=(\S+)")
+
+
+def wind(run):
+    log = run / "game.log"
+    need(log.is_file(), f"{run}: no game.log")
+    return dict(WIND.findall(log.read_text(encoding="utf-8", errors="replace")))
+
+
+def same_inputs(runs, frames):
+    """Exe, replay, save and wind equal everywhere; the ltx too except in the sunless run."""
+    base = v3.hashes(runs["r4-a"])
+    base_wind = wind(runs["r4-a"])
+    for name, run in runs.items():
+        got = v3.hashes(run)
+        for key in ("exe", "imr", "sav") + (() if name == "sunless" else ("ltx",)):
+            need(got[key] == base[key], f"{name}: {key} differs from r4-a")
+        other = wind(run)
+        for frame in frames:
+            need(str(frame) in base_wind and other.get(str(frame)) == base_wind[str(frame)],
+                 f"{name}: wind of frame {frame} is missing or differs from r4-a")
+
+
+def r4_frame(run, frame):
+    out = v3.r4_frame(run, frame, scene=True)
+    out["rgb"] = out["scene_color"][..., :3].astype(np.float32)
+    return out
+
+
+def vk_colour(run, frame, shape):
+    """The module's linear scene plane, encoded as R4's combine_1 encodes."""
+    scene = v3.read(run / "m" / f"f{frame}" / "main.scene.raw", "<f2", shape + (4,))[..., :3].astype(np.float32)
+    with np.errstate(invalid="ignore"):
+        return np.maximum(scene, 0) ** np.float32(1 / 2.2)
+
+
+def compare(ref, ref_geometry, other, other_geometry, limits):
+    """Per pixel: signed difference other - ref, absolute error in 1/255 and badness."""
+    with np.errstate(invalid="ignore"):
+        signed = other - ref
+    error = np.abs(signed).max(axis=-1) * 255
+    error = np.where(np.isfinite(error), error, np.inf)
+    one_sided = ref_geometry != other_geometry
+    return {"signed": signed, "error": error, "bad": (error > limits["bad_pixel"]["rgb_255"]) | one_sided}
+
+
+def stats(diff, mask):
+    n = int(mask.sum())
+    if not n:
+        return {"pixels": 0, "bad": 0, "bad_ratio": 0.0}
+    signed, error = diff["signed"][mask], diff["error"][mask]
+    bad = int(diff["bad"][mask].sum())
+    p50, p95, p99 = (float(x) for x in np.percentile(error, (50, 95, 99), method="nearest"))
+    out = {"pixels": n, "bad": bad, "bad_ratio": bad / n,
+           "error_255": {"p50": p50, "p95": p95, "p99": p99, "max": float(error.max())}, "channels": {}}
+    for i, channel in enumerate(CHANNELS):
+        values = signed[:, i].astype(np.float64) * 255
+        out["channels"][channel] = {"bias_255": float(values.mean()), "mean_abs_255": float(np.abs(values).mean()),
+                                    "over_ratio": float((np.abs(values) > 6).mean())}
+    return out
+
+
+def total(frames, comparison, name, key):
+    return sum(f[comparison].get(name, {}).get(key, 0) for f in frames.values())
+
+
+def files(folder):
+    need(folder.is_dir(), f"{folder} is missing")
+    return {p.name: p for p in folder.iterdir() if p.is_file()}
+
+
+def differing_files(a, b, frame):
+    """Capture files of the frame that are not byte-identical between two Vulkan runs."""
+    left, right = files(a / "m" / f"f{frame}"), files(b / "m" / f"f{frame}")
+    for name in ("main.vp", "main.lights"):
+        left[name], right[name] = a / "l" / f"f{frame}" / name, b / "l" / f"f{frame}" / name
+    return sorted(n for n in set(left) | set(right)
+                  if n not in left or n not in right or left[n].read_bytes() != right[n].read_bytes())
+
+
+def prepare(args, limits, frame):
+    """The R4 planes, classes and the R4 repeat of one frame."""
+    still = r4_frame(args.r4_a, frame)
+    repeat = r4_frame(args.r4_b, frame)
+    sunless = r4_frame(args.sunless, frame)
+    shape = (still["height"], still["width"])
+    for name, other in (("r4-b", repeat), ("sunless", sunless)):
+        v3.check_matrix(still["matrix"], other["matrix"], f"{name} frame {frame}")
+        need((other["width"], other["height"]) == (still["width"], still["height"]), f"{name}: resolution differs")
+    v3.check_matrix(still["matrix"], v3.read(args.vk / "l" / f"f{frame}" / "main.vp", "<f4", (16,)),
+                    f"Vulkan frame {frame}")
+    vk = v3.vk_frame(args.vk, frame, still)
+    classes = v3.classify(still, still, vk, vk["trees"], sunless)
+    geometry = still["position"][..., 2] != 0
+    entry = {}
+    if args.local_lit:
+        lights = lit.read_lights(args.vk / "l" / f"f{frame}" / "main.lights")
+        got = lit.local_lit(still["position"], still["color"], still["scene_color"], lights)
+        classes["local_lit"] = got["mask"]
+        classes["local_lit_shadowed"] = got["shadowed"] & got["mask"]
+        pixels = int(got["mask"].sum())
+        entry["local_lit_check"] = {"pixels": pixels, "planted_pixels": got["planted_pixels"],
+                                    "lights": int(len(lights["rows"]))}
+    repeat_geometry = repeat["position"][..., 2] != 0
+    diff = compare(still["rgb"], geometry, repeat["rgb"], repeat_geometry, limits)
+    entry["r4_repeat"] = {name: stats(diff, mask) for name, mask in classes.items()}
+    return still, vk, sunless, classes, geometry, entry
+
+
+def score(args):
+    limits = json.loads(LIMITS.read_text())
+    gbuffer_limits = json.loads(v3.LIMITS.read_text())
+    for data in (limits, gbuffer_limits):
+        need(data.get("status") == "approved" and data.get("approver"), "limits are not approved")
+    need(args.r4_only or args.vk_b, "--vk-b is required: the Vulkan repeat must be byte-identical")
+    runs = {"r4-a": args.r4_a, "r4-b": args.r4_b, "sunless": args.sunless, "vk": args.vk}
+    casters = {name: run for name, run in (("offview", args.offview), ("cutout", args.cutout)) if run}
+    if not args.r4_only:
+        runs.update({"vk-b": args.vk_b, **{f"vk-{name}": run for name, run in casters.items()}})
+    same_inputs(runs, args.frames)
+    gated = GATED + (("local_lit",) if args.local_lit else ())
+    failures, frames, prepared = [], {}, {}
+    for frame in args.frames:
+        prepared[frame] = prepare(args, limits, frame)
+        entry = frames[str(frame)] = prepared[frame][-1]
+        for name in gated:
+            ratio = entry["r4_repeat"][name]["bad_ratio"]
+            if ratio > limits["r4_repeat_max_bad_ratio"]:
+                failures.append(f"frame {frame} R4 repeat {name}: {ratio:.5f}")
+        if args.local_lit:
+            check = entry["local_lit_check"]
+            if check["pixels"] and check["planted_pixels"] >= check["pixels"]:
+                failures.append(f"frame {frame} local lit: removing a light row does not shrink the class")
+    report = {"limits": limits, "r4_only": args.r4_only, "frames": frames, "failures": failures}
+    if args.r4_only or failures:
+        for name in gated:
+            pixels = total(frames, "r4_repeat", name, "pixels")
+            if pixels < limits["min_class_pixels"][name]:
+                failures.append(f"only {pixels} {name} pixels over all frames, need {limits['min_class_pixels'][name]}")
+        report["vulkan_scored"] = False
+        report["status"] = "gate_failed" if failures else "gate_passed"
+        return report
+
+    moved = {name: [0, 0] for name in casters}  # good to bad, bad to good
+    for frame in args.frames:
+        still, vk, sunless, classes, geometry, entry = prepared[frame]
+        shape = geometry.shape
+        vk_geometry = vk["position"][..., 2] != 0
+        diff = compare(still["rgb"], geometry, vk_colour(args.vk, frame, shape), vk_geometry, limits)
+        entry["vk"] = {name: stats(diff, mask) for name, mask in classes.items()}
+        for name in gated:
+            got = entry["vk"][name]
+            if got["bad_ratio"] > limits["max_bad_ratio"][name]:
+                failures.append(f"frame {frame} Vulkan {name}: bad {got['bad_ratio']:.5f}")
+            for channel, values in got.get("channels", {}).items():
+                if not abs(values["bias_255"]) <= limits["max_bias_255"]:
+                    failures.append(f"frame {frame} Vulkan {name}: {channel} bias {values['bias_255']:.3f}")
+        entry["gbuffer"] = v3.measure(still, still, vk, vk["trees"], sunless, gbuffer_limits)
+        for name in v3.GATED:
+            ratio = entry["gbuffer"][name]["bad_ratio"]
+            if ratio > gbuffer_limits["max_bad_ratio"][name]:
+                failures.append(f"frame {frame} G-buffer {name}: {ratio:.5f}")
+        entry["vk_repeat_differs"] = differing_files(args.vk, args.vk_b, frame)
+        if entry["vk_repeat_differs"]:
+            failures.append(f"frame {frame} Vulkan repeat differs: {', '.join(entry['vk_repeat_differs'])}")
+        for name, run in casters.items():
+            v3.check_matrix(still["matrix"], v3.read(run / "l" / f"f{frame}" / "main.vp", "<f4", (16,)),
+                            f"vk-{name} frame {frame}")
+            position = v3.read(run / "m" / f"f{frame}" / "main.position.raw", "<f2", shape + (4,))
+            other = compare(still["rgb"], geometry, vk_colour(run, frame, shape), position[..., 2] != 0, limits)
+            moved[name][0] += int((~diff["bad"] & other["bad"]).sum())
+            moved[name][1] += int((diff["bad"] & ~other["bad"]).sum())
+    for name in gated:
+        pixels = total(frames, "vk", name, "pixels")
+        if pixels < limits["min_class_pixels"][name]:
+            failures.append(f"only {pixels} {name} pixels over all frames, need {limits['min_class_pixels'][name]}")
+    rule = limits["removed_caster"]
+    report["removed_caster"] = {}
+    for name, (worse, better) in moved.items():
+        report["removed_caster"][name] = {"good_to_bad": worse, "bad_to_good": better}
+        if worse < rule["min_good_to_bad"] or worse < rule["min_good_to_bad_per_bad_to_good"] * better:
+            failures.append(f"removed caster {name}: {worse} good to bad, {better} bad to good")
+    report["not_run"] = [f"vk-{name}" for name in ("offview", "cutout") if name not in casters]
+    report["vulkan_scored"] = True
+    report["status"] = "gate_failed" if failures else "gate_passed"
+    return report
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for flag in ("--r4-a", "--r4-b", "--sunless", "--vk"):
+        p.add_argument(flag, type=Path, required=True)
+    for flag in ("--vk-b", "--offview", "--cutout"):
+        p.add_argument(flag, type=Path)
+    p.add_argument("--frames", type=lambda s: [int(x) for x in s.split(",")], required=True)
+    p.add_argument("--local-lit", action="store_true", help="lamp and torch viewpoints")
+    p.add_argument("--r4-only", action="store_true")
+    p.add_argument("--out", type=Path)
+    args = p.parse_args(argv)
+    try:
+        report = score(args)
+    except (Bad, OSError, ValueError, KeyError, IndexError, TypeError) as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 2
+    text = json.dumps(report, indent=1)
+    if args.out:
+        args.out.write_text(text)
+    print(text)
+    return 1 if report["failures"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
