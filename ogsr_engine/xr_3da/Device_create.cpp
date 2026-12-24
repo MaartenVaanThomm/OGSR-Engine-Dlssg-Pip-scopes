@@ -135,7 +135,7 @@ public:
             Fail("incomplete module API");
             return;
         }
-        const bool created = vk_startup::options.deferred
+        const bool created = vk_startup::options.needsDeferredDevice()
             ? api->createDeferred(window, Msg, vk_startup::options.validation)
             : vk_startup::options.flat
                 ? api->createFlat(window, Msg, vk_startup::options.validation)
