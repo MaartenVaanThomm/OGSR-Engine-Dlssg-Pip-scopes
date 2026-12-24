@@ -45,8 +45,10 @@ Order: shafts (`r4_rendertarget_phase_combine.cpp:373-378`), reticle, blur (`:41
 
 Targets that are RGBA8 in R4 get a wider fault, RGBA16F ones a narrower one.
 The shafts mask and blur targets have none: `level_post_shafts_shader.h`
-`PSMain` and `PSBlur` round to UNORM8 themselves, so a wider target stores the
-same values and cannot be told apart.
+`PSMain` and `PSBlur` round to UNORM8 themselves and `loadShafts` rounds again,
+so the mask and blur textures are identical in value with a wider target. Only
+`PSFinal`, which filters the last one without rounding, can differ, by less than
+0.0003: below the tolerance.
 
 In the game the final combine is compared at `post_combine2/display_color`,
 which has no sun sprite, and the sprite at `post_pp/base_color`.
