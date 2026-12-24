@@ -95,6 +95,8 @@ struct Frame
     float scale = 0.f;                       // this frame's
 };
 
+inline void adapt(Frame& f, float previous);
+
 inline Frame luminance(const std::vector<uint16_t>& image, float bloomScale, float previous)
 {
     Frame f;
@@ -114,6 +116,13 @@ inline Frame luminance(const std::vector<uint16_t>& image, float bloomScale, flo
                 f.bloom[(size_t(j) * 256 + i) * 3 + c] =
                     static_cast<uint8_t>(std::floor(std::clamp(sum[c] / 2.f, 0.f, 1.f) * 255.f + 0.5f));
         }
+    adapt(f, previous);
+    return f;
+}
+
+// The luminance steps over f.bloom (bloom_luminance_1 to 3): lum64, lum8, scale.
+inline void adapt(Frame& f, float previous)
+{
     const auto value = [&](uint32_t x, uint32_t y) {
         const uint8_t* t = &f.bloom[(size_t(y) * 256 + x) * 3];
         return (t[0] * 0.2125f + t[1] * 0.7154f + t[2] * 0.0721f) * 9.f / 255.f;
@@ -150,7 +159,6 @@ inline Frame luminance(const std::vector<uint16_t>& image, float bloomScale, flo
     const float result = toLinear((last[0] + last[1] + last[2] + last[3]) / 4.f);
     const float target = kMiddleGray[0] / (result * kMiddleGray[1] + kMiddleGray[2]);
     f.scale = previous + (target - previous) * kMiddleGray[3];
-    return f;
 }
 
 inline std::vector<Frame> frames()
