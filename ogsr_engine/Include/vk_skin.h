@@ -114,12 +114,13 @@ inline int capturePlay(int play, bool actorRoute)
 namespace core
 {
 
-// u8(clampr(iFloor(w * 255.f + .5f), 0, 255)) of the vertHW setters, without
-// the clamp: the producer already rejected a source weight outside [0,1], and
-// w == 1 quantizes to 255 exactly.
+// u8(clampr(iFloor(w * 255.f + .5f), 0, 255)) of the vertHW setters, as the
+// float the shader reads. R4 clamps stored weights outside [0,1]; the clamp is
+// done in float so a huge finite value never reaches the int conversion.
 inline float quantizeWeight(float w)
 {
-    return static_cast<float>(static_cast<int>(std::floor(w * 255.f + 0.5f))) / 255.f;
+    const float scaled = std::floor(w * 255.f + 0.5f);
+    return static_cast<float>(static_cast<int>(scaled < 0.f ? 0.f : (scaled > 255.f ? 255.f : scaled))) / 255.f;
 }
 
 // u8(clampr(iFloor((v + 1.f) * 127.5f), 0, 255)) of q_N.
@@ -149,11 +150,17 @@ inline void normalizeSafe(float n[3])
     }
 }
 
+// Lowest residual that quantized weights in [0,1] can leave: 1 minus one, two
+// or three of them. R4's shader uses a negative residual as it is.
+inline float residualFloor(uint32_t influences)
+{
+    return (influences > 2u ? 2.f - static_cast<float>(influences) : 0.f) - 1e-5f;
+}
+
 // One portable vertex row from one source row. influences is the number of
 // joint slots (1..4); explicitWeights holds the influences-1 stored source
 // weights (2W: the weight of slot 1, 3W/4W: w[0..n-2]). Validates the source
-// data and the reconstructed residual, never repairs it: a negative residual
-// inside the frozen bound is kept bitwise. error names the failing rule and is
+// data and clamps stored weights like R4; a negative residual is kept bitwise. error names the failing rule and is
 // never null on failure.
 inline bool packVertex(const float position[3], const float normal[3], const uint16_t joints[4], const float explicitWeights[4],
     uint32_t influences, level_skin::Vertex& out, const char*& error)
@@ -208,11 +215,6 @@ inline bool packVertex(const float position[3], const float normal[3], const uin
                 error = "skin_weight_not_finite";
                 return false;
             }
-            if (w < 0.f || w > 1.f)
-            {
-                error = "skin_weight_out_of_range";
-                return false;
-            }
         }
 
         if (influences == 2u)
@@ -221,7 +223,7 @@ inline bool packVertex(const float position[3], const float normal[3], const uin
             // residual, exactly the shader's lerp(m0_0, m0_1, w).
             const float q = quantizeWeight(explicitWeights[0]);
             const float residual = 1.f - q;
-            if (residual < -1.f / 255.f - 1e-5f || residual > 1.00001f)
+            if (residual < residualFloor(influences) || residual > 1.00001f)
             {
                 error = "skin_residual_range";
                 return false;
@@ -243,7 +245,7 @@ inline bool packVertex(const float position[3], const float normal[3], const uin
                 out.weights[i] = q;
                 residual -= q;
             }
-            if (residual < -1.f / 255.f - 1e-5f || residual > 1.00001f)
+            if (residual < residualFloor(influences) || residual > 1.00001f)
             {
                 error = "skin_residual_range";
                 return false;

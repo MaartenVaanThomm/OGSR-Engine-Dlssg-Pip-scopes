@@ -113,6 +113,9 @@ class mapMatrixItems
 {
 public:
     mapMatrixDirect* items{};
+    // Stable first-insertion ordinal in the current map; read only by the
+    // collection walk under a reference replay.
+    u32 refOrder{};
 
     mapMatrixItems() { items = xr_new<mapMatrixDirect>(); }
 

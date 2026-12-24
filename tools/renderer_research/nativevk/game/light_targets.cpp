@@ -92,7 +92,7 @@ struct LightTargets::State
     // move planes between Attachment and ShaderRead outside rendering scopes,
     // so a recording starts from Uninitialized (fresh planes), Attachment
     // (reused planes), or ShaderRead (planes the caller left sampled).
-    enum class Tracked { Uninitialized, Attachment, ShaderRead, TransferSrc };
+    enum class Tracked { Uninitialized, Attachment, ShaderRead, TransferSrc, TransferDst };
 
     struct PlaneRes
     {
@@ -207,6 +207,7 @@ struct LightTargets::State
             b.oldLayout = tracked == Tracked::Uninitialized ? VK_IMAGE_LAYOUT_UNDEFINED
                           : tracked == Tracked::Attachment  ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
                           : tracked == Tracked::ShaderRead  ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+                          : tracked == Tracked::TransferDst ? VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL
                                                             : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
             b.newLayout = to == Tracked::Attachment   ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
                           : to == Tracked::ShaderRead  ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
@@ -256,6 +257,7 @@ struct LightTargets::State
     VkPhysicalDeviceMemoryProperties memoryProperties{};
     vk_game::Log log = nullptr;
     std::array<PlaneRes, planeCount> planes{};
+    PlaneRes behind; // sky and clouds behind the resolve; never read back
     Readbacks readbacks;
     uint32_t boundSlot = LightTargets::kUnboundSlot;
     uint32_t width = 0;
@@ -282,6 +284,7 @@ struct LightTargets::State
         // for any plane in any lifecycle state (fresh, resized, reset).
         for (auto& plane : planes)
             plane.bind(device);
+        behind.bind(device);
     }
 
     ~State()
@@ -290,6 +293,7 @@ struct LightTargets::State
         // reference dies (same retirement discipline as the world targets).
         for (auto& plane : planes)
             plane.destroy();
+        behind.destroy();
     }
 
     bool planesComplete() const
@@ -316,6 +320,7 @@ struct LightTargets::State
     {
         for (auto& plane : planes)
             plane.destroy();
+        behind.destroy();
     }
 
     // Pure queries, no mutation: a device that cannot hold the planes rejects
@@ -352,6 +357,7 @@ struct LightTargets::State
         {
             for (uint32_t i = 0; i < planeCount; ++i)
                 planes[i].create(device, memoryProperties, extent, kPlaneFormats[i]);
+            behind.create(device, memoryProperties, extent, kFloatFormat);
         }
         catch (...)
         {
@@ -539,6 +545,49 @@ struct LightTargets::State
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                 VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
         }
+    }
+
+    void copyIntoAccum(VkCommandBuffer cmd, VkImage source)
+    {
+        check(cmd != VK_NULL_HANDLE && source != VK_NULL_HANDLE,
+            "Vulkan LightTargets copyIntoAccum without a command buffer or source");
+        check(bound() && frameBegun, "Vulkan LightTargets copyIntoAccum before beginFrame");
+        PlaneRes& accum = planes[planeIndex(LightTargets::Plane::Accum)];
+        check(accum.tracked == Tracked::Attachment || accum.tracked == Tracked::ShaderRead,
+            "Vulkan LightTargets copyIntoAccum in unexpected tracked layout");
+        accum.barrier(cmd, Tracked::TransferDst, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        VkImageCopy region{};
+        region.srcSubresource = region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.extent = {width, height, 1};
+        vkCmdCopyImage(cmd, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, accum.image,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        accum.barrier(cmd, Tracked::ShaderRead, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
+    }
+
+    VkImageView copySceneBehind(VkCommandBuffer cmd)
+    {
+        check(cmd != VK_NULL_HANDLE, "Vulkan LightTargets copySceneBehind without a command buffer");
+        check(bound() && frameBegun, "Vulkan LightTargets copySceneBehind before beginFrame");
+        PlaneRes& scene = planes[planeIndex(LightTargets::Plane::Scene)];
+        check(scene.tracked == Tracked::Attachment,
+            "Vulkan LightTargets copySceneBehind in unexpected tracked layout");
+        scene.barrier(cmd, Tracked::TransferSrc, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        behind.barrier(cmd, Tracked::TransferDst, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        VkImageCopy region{};
+        region.srcSubresource = region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.extent = {width, height, 1};
+        vkCmdCopyImage(cmd, scene.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, behind.image,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        behind.barrier(cmd, Tracked::ShaderRead, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
+        scene.barrier(cmd, Tracked::Attachment, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_NONE,
+            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        return behind.view;
     }
 
     void snapshot(VkCommandBuffer cmd, LightTargets::Snapshot which)
@@ -754,6 +803,16 @@ void LightTargets::toSampled(VkCommandBuffer cmd, Plane plane)
 void LightTargets::toAttachment(VkCommandBuffer cmd, Plane plane)
 {
     state_->toAttachment(cmd, plane);
+}
+
+void LightTargets::copyIntoAccum(VkCommandBuffer cmd, VkImage source)
+{
+    state_->copyIntoAccum(cmd, source);
+}
+
+VkImageView LightTargets::copySceneBehind(VkCommandBuffer cmd)
+{
+    return state_->copySceneBehind(cmd);
 }
 
 void LightTargets::snapshot(VkCommandBuffer cmd, Snapshot which)

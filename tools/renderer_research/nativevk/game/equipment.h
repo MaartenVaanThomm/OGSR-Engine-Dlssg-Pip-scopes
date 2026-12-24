@@ -50,7 +50,8 @@ public:
     // (D32_SFLOAT, DEPTH_STENCIL_ATTACHMENT_OPTIMAL); all are loaded. The
     // inputs must have passed vk_frame::validate, and the previous recording
     // must have finished. Throws on Vulkan failure.
-    void record(VkCommandBuffer command, const EquipmentInputs& inputs, const Target& id, const Target& albedo,
+    // Returns the rows handed to the model pipelines.
+    uint32_t record(VkCommandBuffer command, const EquipmentInputs& inputs, const Target& id, const Target& albedo,
         const Target& position, const Target& depth);
 
 private:

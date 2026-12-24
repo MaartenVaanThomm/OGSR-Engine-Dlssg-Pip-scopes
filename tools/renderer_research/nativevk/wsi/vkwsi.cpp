@@ -17,6 +17,7 @@ const char *toString(Status s) {
   case Status::NotReady: return "NotReady";
   case Status::WindowLost: return "WindowLost";
   case Status::Error: return "Error";
+  case Status::ExtentChanged: return "ExtentChanged";
   }
   return "?";
 }
@@ -339,7 +340,7 @@ void Presenter::collectRetired(bool force) {
 }
 
 // ---------------------------------------------------------------- frame loop
-Result Presenter::beginFrame(Frame &out) {
+Result Presenter::beginFrame(Frame &out, const VkExtent2D *expected) {
   if (!device_) return make(Status::Error, VK_SUCCESS, "beginFrame", "presenter not created");
   if (failed_) return failure_;
   if (frameOpen_) return fatal(Status::Error, VK_SUCCESS, "beginFrame", "previous frame not ended");
@@ -368,6 +369,11 @@ Result Presenter::beginFrame(Frame &out) {
     const Result r = createSwapchain();
     if (r.status != Status::Ok) return r;
   }
+
+  const auto otherSize = [&] {
+    return expected && (cur_.extent.width != expected->width || cur_.extent.height != expected->height);
+  };
+  if (otherSize()) return make(Status::ExtentChanged, VK_SUCCESS, "beginFrame", "swapchain size");
 
   Slot &slot = slots_[serial_ % frames_];
   vr = vkWaitForFences(device_, 1, &slot.fence, VK_TRUE, timeoutNs_);
@@ -398,6 +404,7 @@ Result Presenter::beginFrame(Frame &out) {
       if (attempt >= 2) return fatal(Status::Error, vr, "vkAcquireNextImageKHR", "still out of date after recreation");
       const Result r = createSwapchain();
       if (r.status != Status::Ok) return r;  // Minimized is fine: caller retries next frame
+      if (otherSize()) return make(Status::ExtentChanged, VK_SUCCESS, "beginFrame", "swapchain size");
       continue;
     }
     if (vr == VK_TIMEOUT || vr == VK_NOT_READY) {

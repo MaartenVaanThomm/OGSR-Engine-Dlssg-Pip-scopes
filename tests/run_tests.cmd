@@ -22,7 +22,7 @@ if errorlevel 1 exit /b 2
 :have_cl
 if not exist "%OUT%" mkdir "%OUT%"
 
-cl /nologo /std:c++20 /EHsc /W4 /WX /permissive- /Zc:__cplusplus /Fo"%OUT%\\" /Fe"%OUT%\tests.exe" "%~dp0*.cpp"
+cl /nologo /std:c++20 /EHsc /W4 /WX /permissive- /Zc:__cplusplus /I"%ROOT%\ogsr_engine\Include" /Fo"%OUT%\\" /Fe"%OUT%\tests.exe" "%~dp0*.cpp"
 if errorlevel 1 goto build_failed
 
 "%OUT%\tests.exe" --root "%ROOT%" %*

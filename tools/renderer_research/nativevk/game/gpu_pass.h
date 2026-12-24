@@ -18,6 +18,13 @@ class Target
 {
 public:
     Target(VkPhysicalDevice physical, VkDevice device, VkFormat format, uint32_t width, uint32_t height);
+    // A view of an image someone else owns: nothing is created or destroyed,
+    // and transition() must not be used. For passes recorded into the module's
+    // own world targets.
+    Target(VkImageView view, VkFormat format, VkExtent2D extent)
+        : device_(VK_NULL_HANDLE), format_(format), extent_(extent), view_(view), sampled_(view)
+    {
+    }
     ~Target();
     Target(const Target&) = delete;
     Target& operator=(const Target&) = delete;

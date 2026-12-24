@@ -493,12 +493,11 @@ TEST(LevelSkin, Residual2WFirst)
     Draw d = MakeDrawOn(mesh, 1u, 2u, "mat", 3u, 0u, 3u, 4u, 1.0f, 1.0f, false);
     CHECK(level_skin::validate(MakeStream(1u, {d}, true)));
 
-    // 0.9 sources quantize high enough that the residual leaves the allowed
-    // band; that is a producer error, not something validate may repair.
-    const auto bad = MakeMesh(3u, 1u, 4u, {0.9f, 0.9f}, 3u);
-    CHECK(bad->vb[0].weights[2] < -1.0f / 255.0f - 1e-5f);
-    Draw badDraw = MakeDrawOn(bad, 1u, 2u, "mat", 3u, 0u, 3u, 4u, 1.0f, 1.0f, false);
-    CHECK(!level_skin::validate(MakeStream(1u, {badDraw}, true)));
+    // Two 0.9 sources on 3W leave a residual far below -1/255; R4 draws it.
+    const auto low = MakeMesh(3u, 1u, 4u, {0.9f, 0.9f}, 3u);
+    CHECK(low->vb[0].weights[2] < -1.0f / 255.0f - 1e-5f);
+    Draw lowDraw = MakeDrawOn(low, 1u, 2u, "mat", 3u, 0u, 3u, 4u, 1.0f, 1.0f, false);
+    CHECK(level_skin::validate(MakeStream(1u, {lowDraw}, true)));
 }
 
 TEST(LevelSkin, Residual3WNegativeTwice)

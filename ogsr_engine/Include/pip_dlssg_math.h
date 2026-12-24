@@ -5,6 +5,7 @@
 // the test runner compiles this file without the engine.
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +15,26 @@
 
 namespace pipdlssg
 {
+
+// -immersion_reference seeds. The time input is the fixed-clock milliseconds,
+// never the device frame: two renderers boot in different numbers of frames.
+inline uint32_t ReferenceTick(uint32_t /*deviceFrame*/, uint32_t timeMs) { return timeMs; }
+
+// The foot unstuck delay offset in [0, range): FNV-1a then splitmix64.
+inline uint32_t ReferenceUnstuckOffset(uint32_t tick, uint32_t seed, uint32_t limb, const uint32_t (&goal)[3], uint32_t range)
+{
+    uint64_t h = 1469598103934665603ull;
+    for (const uint64_t word : {uint64_t(tick), uint64_t(seed), uint64_t(limb), uint64_t(goal[0]), uint64_t(goal[1]), uint64_t(goal[2])})
+    {
+        h ^= word;
+        h *= 1099511628211ull;
+    }
+    uint64_t z = h + 0x9e3779b97f4a7c15ull;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    z ^= z >> 31;
+    return static_cast<uint32_t>(z % range);
+}
 // ---------------------------------------------------------------------------------------------
 // DLSS-G pacing (dx11_dlssg_bridge.cpp)
 // ---------------------------------------------------------------------------------------------
@@ -1706,4 +1727,27 @@ inline bool PipBoundMayBeVisible(const PipOmniFaceBound& b, const PipFrustumPlan
     }
     return true;
 }
+
+// Reference mode: finds a skeleton recalculated in a frame that already drew it.
+// The draw side marks before it reads the bones; the calc side asks after writing them.
+struct LateBoneMark
+{
+    static constexpr uint32_t None = 0xffffffffu;
+    std::atomic<uint32_t> frame{None};
+    std::atomic<const char*> pass{""}; // string literals only
+
+    void Drawn(uint32_t drawFrame, const char* drawPass)
+    {
+        pass.store(drawPass);
+        frame.store(drawFrame);
+    }
+
+    // The pass that drew this frame, or nullptr. A draw is reported once.
+    const char* Recalculated(uint32_t calcFrame)
+    {
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+        uint32_t expected = calcFrame;
+        return frame.compare_exchange_strong(expected, None) ? pass.load() : nullptr;
+    }
+};
 } // namespace pipdlssg

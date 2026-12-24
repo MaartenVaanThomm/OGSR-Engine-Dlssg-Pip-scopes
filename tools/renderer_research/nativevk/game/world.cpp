@@ -20,6 +20,7 @@
 // 15 December 2026.
 #include "world.h"
 #include "flat.h"
+#include "level_gpu.h"
 #include "ui.h"
 #include "buffers.h"
 #include "light_targets.h"
@@ -35,6 +36,11 @@
 #include "game_skin_spv.h"
 #include "game_deferred_spv.h"
 #include "textures.h"
+#include "light_stage.h"
+#include "section_passes.h"
+#ifdef R5VK_PLANTED
+#include "planted.h"
+#endif
 #include "vk_deferred_packet.h"
 #include "level_atmosphere.h"
 #include "level_hands.h"
@@ -237,14 +243,16 @@ struct Target
     // transition of a sampled-usage colour plane (the R32_UINT ID target).
     void toSampled(VkCommandBuffer cmd)
     {
-        check(aspect == VK_IMAGE_ASPECT_COLOR_BIT, "only colour targets can be sampled");
-        check(layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, "target is not in the attachment layout");
+        const bool depth = aspect == VK_IMAGE_ASPECT_DEPTH_BIT;
+        check(layout == (depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+                               : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL), "target is not in the attachment layout");
         VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-        b.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-        b.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        b.srcStageMask = depth ? VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT
+                               : VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        b.srcAccessMask = depth ? VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT : VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
         b.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
         b.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
-        b.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        b.oldLayout = layout;
         b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b.image = image;
@@ -1023,6 +1031,9 @@ struct World::State
     // by enableDeferred and die with this State after queue idle, before the
     // borrowed Textures. One LightTargets per slot, the rest once per World.
     const Textures* textures = nullptr;
+    const LevelGpu* levelGpu = nullptr; // uploadLevel route only
+    std::array<std::unique_ptr<LightStage>, Ui::slotCount> lightStages;
+    std::array<std::unique_ptr<SectionPasses>, Ui::slotCount> sectionPasses; // buffers live per slot
     bool deferredArmed = false;
     std::unique_ptr<DeferredSurface> deferredSurface;
     std::unique_ptr<DeferredModelAssets> deferredAssets;
@@ -1039,6 +1050,9 @@ struct World::State
     VkBuffer geometry{};
     VkDeviceMemory allocation{};
     bool transferPending = true;
+    // True when geometry belongs to a LevelGpu. The level then lives longer
+    // than a scene, so frames bring their own scene generation.
+    bool borrowed = false;
     uint32_t transferSlot = UINT32_MAX;
     std::filesystem::path captureRoot, capture;
 
@@ -1062,13 +1076,12 @@ struct World::State
         for (auto& pair : pipelines)
             if (pair.second) vkDestroyPipeline(device, pair.second, nullptr);
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
-        if (geometry) vkDestroyBuffer(device, geometry, nullptr);
+        if (geometry && !borrowed) vkDestroyBuffer(device, geometry, nullptr);
         if (allocation) vkFreeMemory(device, allocation, nullptr);
     }
 
-    void create(VkPhysicalDevice physical, const vk_game::WorldBuffers& src)
+    void prepare(VkPhysicalDevice physical)
     {
-        check(generation && src.vertices && src.indices && src.vbCount && src.ibCount, "invalid world sources");
         this->physicalDevice = physical;
         vkGetPhysicalDeviceMemoryProperties(physical, &memory);
         VkPhysicalDeviceProperties props{};
@@ -1084,6 +1097,38 @@ struct World::State
             check(captureDir.is_absolute() && std::filesystem::is_directory(captureDir) && std::filesystem::is_empty(captureDir),
                 "world capture requires an empty absolute directory");
         }
+    }
+
+    void createLayout()
+    {
+        VkPushConstantRange pc{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(Constants)};
+        VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        li.pushConstantRangeCount = 1;
+        li.pPushConstantRanges = &pc;
+        require(vkCreatePipelineLayout(device, &li, nullptr, &layout), "create world layout");
+    }
+
+    // The level's primary set is already uploaded and visible to vertex and
+    // index reads; World only records its ranges.
+    void create(VkPhysicalDevice physical, const LevelGpu& level)
+    {
+        borrowed = true;
+        levelGpu = &level;
+        transferPending = false;
+        geometry = level.buffer(0);
+        check(generation && geometry, "invalid level geometry");
+        for (const auto& range : level.layout(0).vertices)
+            vertices.push_back({range.offset, range.count, range.stride});
+        for (const auto& range : level.layout(0).indices)
+            indices.push_back({range.offset, range.count, range.stride});
+        prepare(physical);
+        createLayout();
+    }
+
+    void create(VkPhysicalDevice physical, const vk_game::WorldBuffers& src)
+    {
+        check(generation && src.vertices && src.indices && src.vbCount && src.ibCount, "invalid world sources");
+        prepare(physical);
         VkDeviceSize bytes = 0;
         auto append = [&](auto& ranges, const void* data, uint32_t count, uint32_t stride) {
             const uint64_t size = uint64_t(count) * stride;
@@ -1112,11 +1157,7 @@ struct World::State
         alloc.memoryTypeIndex = memoryType(memory, req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         require(vkAllocateMemory(device, &alloc, nullptr, &allocation), "allocate geometry");
         require(vkBindBufferMemory(device, geometry, allocation, 0), "bind geometry");
-        VkPushConstantRange pc{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(Constants)};
-        VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-        li.pushConstantRangeCount = 1;
-        li.pPushConstantRanges = &pc;
-        require(vkCreatePipelineLayout(device, &li, nullptr, &layout), "create world layout");
+        createLayout();
         if (log) log("R5VK world staged generation=%u vbs=%u ibs=%u bytes=%llu", generation, src.vbCount, src.ibCount, bytes);
     }
 
@@ -1223,17 +1264,17 @@ struct World::State
             return plan;
         }
         plan.active = true;
-        check(expectedGeneration == generation && generation != 0, "invalid rigid generation");
+        check((borrowed || expectedGeneration == generation) && expectedGeneration != 0, "invalid rigid generation");
         check(rigidCount <= level_rigid::detail::kMaxDraws, "rigid draw count exceeds limit");
         plan.stream.active = true;
-        plan.stream.generation = generation;
+        plan.stream.generation = expectedGeneration;
         plan.stream.draws.reserve(rigidCount);
         for (uint32_t i = 0; i < rigidCount; ++i)
         {
             const vk_game::RigidDraw& src = rigid[i];
             check(src.words[0] == i, "rigid receipt ordinal mismatch");
             check(src.words[12] == 0u || src.words[12] == 1u, "rigid receipt history flag invalid");
-            check(src.words[13] == generation, "rigid receipt generation mismatch");
+            check(src.words[13] == expectedGeneration, "rigid receipt generation mismatch");
             check(src.vertices != nullptr && src.vertexCount > 0 &&
                 src.vertexCount <= level_rigid::detail::kMaxVertices,
                 "invalid rigid vertex buffer");
@@ -1288,10 +1329,10 @@ struct World::State
         SkinPlan plan;
         check(skin != nullptr, "invalid skin draw pointer");
         plan.active = true;
-        check(expectedGeneration == generation && generation != 0, "invalid skin generation");
+        check((borrowed || expectedGeneration == generation) && expectedGeneration != 0, "invalid skin generation");
         check(skinCount <= level_skin::detail::kMaxDraws, "skin draw count exceeds limit");
         plan.stream.active = true;
-        plan.stream.generation = generation;
+        plan.stream.generation = expectedGeneration;
         plan.stream.draws.reserve(skinCount);
 
         struct MeshKey
@@ -1326,7 +1367,7 @@ struct World::State
             check(influences >= 1u && influences <= 4u, "invalid skin influences");
             check(boneCount >= 1u && boneCount <= level_skin::detail::kMaxBones, "invalid skin bone count");
             check(src.words[13] == 0u || src.words[13] == 1u, "skin receipt history flag invalid");
-            check(src.words[14] == generation, "skin receipt generation mismatch");
+            check(src.words[14] == expectedGeneration, "skin receipt generation mismatch");
             check(src.palette != nullptr && src.previousPalette != nullptr, "invalid skin palette");
             check(src.vertices != nullptr && src.vertexCount > 0 &&
                 src.vertexCount <= level_skin::detail::kMaxVertices,
@@ -1426,7 +1467,7 @@ struct World::State
         view.pip = false;
         std::memcpy(view.viewProjection, vp, sizeof(view.viewProjection));
         view.skin.active = true;
-        view.skin.generation = generation;
+        view.skin.generation = expectedGeneration;
         view.hands = plan.stream;
         std::memcpy(view.handsProjection, handsProjection, sizeof(view.handsProjection));
         std::string handsError;
@@ -1530,7 +1571,7 @@ struct World::State
             slot->targets[0].create(device, memory, frame.extent, idFormat,
                 wantSampledId ? VK_IMAGE_USAGE_SAMPLED_BIT : VkImageUsageFlags(0));
             slot->targets[1].create(device, memory, frame.extent, colorFormat);
-            slot->targets[2].create(device, memory, frame.extent, depthFormat);
+            slot->targets[2].create(device, memory, frame.extent, depthFormat, VK_IMAGE_USAGE_SAMPLED_BIT);
         }
         slot->issued.clear();
         slot->trees.clear();
@@ -1747,7 +1788,7 @@ struct World::State
         const vk_game::DeferredPacket& packet) const
     {
         check(deferredArmed, "deferred path is not armed");
-        check(generation != 0 && scene.generation == generation, "invalid deferred generation");
+        check(scene.generation != 0 && (borrowed || scene.generation == generation), "invalid deferred generation");
         check(packet.generation == scene.generation, "deferred packet generation mismatch");
         check(scene.capturePlay >= -1, "invalid deferred capture play");
         check(scene.vp != nullptr, "invalid deferred view");
@@ -1796,6 +1837,12 @@ World::World(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, const
     : state_(std::make_unique<State>(device, log, sources.generation))
 {
     state_->create(physical, sources);
+}
+
+World::World(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, const LevelGpu& level)
+    : state_(std::make_unique<State>(device, log, level.generation()))
+{
+    state_->create(physical, level);
 }
 World::~World() = default;
 uint32_t World::generation() const { return state_->generation; }
@@ -2297,7 +2344,8 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
 }
 
 void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
-    const vk_game::DeferredPacket& packet)
+    const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra,
+    Flat* flat, const level_ui::Frame* flatUi, level_ui::Result* flatResult, const FrameSections* sections)
 {
     auto& s = *state_;
     check(frame.cmd != VK_NULL_HANDLE && frame.slot < Ui::slotCount &&
@@ -2353,7 +2401,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     targets.prepare(frame, frame.extent.width, frame.extent.height, sampled);
     targets.beginFrame(frame.cmd);
     s.deferredAssets->prepare(frame, scene, packet);
-    s.deferredSurface->prepare(frame, scene, packet);
+    s.deferredSurface->prepare(frame, scene, packet, extra, sections ? sections->wind : nullptr);
 
     // Byte-offset conversion of the existing N6 plans into the deferred
     // stream rows (dynamic replicas and palettes keep their plan offsets).
@@ -2422,14 +2470,100 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     const VkViewport vpRect{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 1.f};
     vkCmdSetViewport(cmd, 0, 1, &vpRect);
     vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
-    s.deferredSurface->record(frame, s.geometry, slot.instances.buffer, rows.data(), scene.count);
-    s.deferredModels->record(frame, 0);
-    s.deferredModels->record(frame, 1);
+    // The submitFrame route draws with R4's culling and depth test; the M1
+    // route keeps its own, so its output does not change.
+    const bool r4State = sections != nullptr;
+    s.deferredSurface->record(frame, s.geometry, slot.instances.buffer, rows.data(), scene.count, r4State);
+    s.deferredModels->record(frame, 0, r4State);
+    s.deferredModels->record(frame, 1, r4State);
+    // The section passes open their own rendering, so the hands move to a
+    // second scope after them: R4 draws the HUD last (r4_R_render.cpp:621).
+    const auto reopen = [&] {
+        VkMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        barrier.srcStageMask = barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT;
+        barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.memoryBarrierCount = 1;
+        dependency.pMemoryBarriers = &barrier;
+        vkCmdPipelineBarrier2(cmd, &dependency);
+    };
+    const vk_frame::Meadow* meadow = sections ? sections->meadow : nullptr;
+    const auto sectionPasses = [&]() -> SectionPasses& {
+        auto& passes = s.sectionPasses[frame.slot];
+        if (!passes)
+            passes = std::make_unique<SectionPasses>(s.physicalDevice, s.device);
+        return *passes;
+    };
+    const SectionViews views{slot.targets[0].view, targets.view(LightTargets::Plane::Albedo),
+        targets.view(LightTargets::Plane::Position), slot.targets[2].view, frame.extent};
+    // Draws the section passes recorded, for the "sections recorded" line.
+    uint32_t wallmarkDraws = 0, emissiveDraws = 0, equipmentDraws = 0, grassDraws = 0, lodDraws = 0;
+    bool marked = false;
+#ifdef R5VK_PLANTED
+    if (planted::fault() != planted::Fault::None && s.log)
+        s.log("R5VK planted fault %s", planted::name(planted::fault()));
+    if (planted::fault() == planted::Fault::WallmarksBeforeGrass && sections && sections->wallmarks &&
+        sections->wallmarks->count)
+    {
+        check(s.levelGpu != nullptr, "wallmark section without uploaded level");
+        vkCmdEndRendering(cmd);
+        reopen();
+        slot.targets[0].toSampled(cmd);
+        wallmarkDraws = sectionPasses().wallmarks(cmd, *sections, *s.levelGpu, *s.textures, views);
+        // Back to an attachment for the draws that follow.
+        VkImageMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+        barrier.srcStageMask = barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        barrier.oldLayout = slot.targets[0].layout;
+        barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = slot.targets[0].image;
+        barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.imageMemoryBarrierCount = 1;
+        dependency.pImageMemoryBarriers = &barrier;
+        vkCmdPipelineBarrier2(cmd, &dependency);
+        slot.targets[0].layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        reopen();
+        for (VkRenderingAttachmentInfo& color : colors)
+            color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        vkCmdBeginRendering(cmd, &ri);
+        vkCmdSetViewport(cmd, 0, 1, &vpRect);
+        vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
+        marked = true;
+    }
+#endif
+    if (meadow)
+    {
+        vkCmdEndRendering(cmd);
+        reopen();
+        // After the static and dynamic geometry, before the HUD (R4 lods
+        // r4_R_render.cpp:608, Details :610).
+        grassDraws = sectionPasses().meadow(cmd, *sections, packet.view, packet.projection, scene.vp, *s.textures,
+            views, &lodDraws);
+        reopen();
+        for (VkRenderingAttachmentInfo& color : colors)
+            color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        vkCmdBeginRendering(cmd, &ri);
+        vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
+    }
     const VkViewport handsVp{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 0.02f};
     vkCmdSetViewport(cmd, 0, 1, &handsVp);
-    s.deferredModels->record(frame, 2);
+    s.deferredModels->record(frame, 2, r4State);
     vkCmdSetViewport(cmd, 0, 1, &vpRect);
     vkCmdEndRendering(cmd);
+    // HUD set with the hands; both only depth-test against each other.
+    if (sections && sections->equipment)
+    {
+        reopen();
+        equipmentDraws =
+            sectionPasses().equipment(cmd, *sections, packet.view, scene.handsProjection, *s.textures, views);
+        reopen();
+    }
 
     // Opaque receipts, byte-identical to the N6 forms.
     uint64_t triangles = 0;
@@ -2508,17 +2642,101 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     // ID, Albedo and Position to sampled (explicit colour-write -> shader-read),
     // then the weather graph and the deferred lighting passes; no waits anywhere.
     slot.targets[0].toSampled(cmd);
+    // Wallmarks go over the albedo after the HUD, tested against its depth
+    // and masked by the object id (R4 r4_R_render.cpp:671).
+    if (!marked && sections && sections->wallmarks && sections->wallmarks->count)
+    {
+        check(s.levelGpu != nullptr, "wallmark section without uploaded level");
+        reopen();
+        wallmarkDraws = sectionPasses().wallmarks(cmd, *sections, *s.levelGpu, *s.textures, views);
+        reopen();
+    }
     targets.toSampled(cmd, LightTargets::Plane::Albedo);
     targets.toSampled(cmd, LightTargets::Plane::Position);
-    const auto environment = s.deferredWeather->record(frame, targets, packet);
-    s.deferredLighting->record(frame, targets, packet, *scene.atmosphere,
-        slot.targets[0].view, environment[0], environment[1], slot.targets[1].view);
+    // A new-route frame without the Sun section has no direct sun.
+    vk_game::DeferredPacket lit = packet;
+    if (sections && !sections->sun)
+        lit.sunActive = 0;
+    VkImage accumulation = VK_NULL_HANDLE;
+    // Chosen by the section alone, never by what it holds.
+    const bool emissive = sections && sections->emissive;
+    // Every submit-route frame accumulates here: the deferred pass is frozen M1
+    // HLSL (game/m1_hlsl), which has no pointRaw.
+    if (sections)
+    {
+        check(s.levelGpu != nullptr, "light sections without uploaded level");
+        if (sections->sun)
+            slot.targets[2].toSampled(cmd);
+        auto& stage = s.lightStages[frame.slot];
+        if (!stage)
+            stage = std::make_unique<LightStage>(s.physicalDevice, s.device);
+        const CasterInputs casters{sections->wind, sections->meshes, sections->meshCount, s.levelGpu, s.textures,
+            sections->frameImages};
+        LocalLightInputs light;
+        light.view = packet.view;
+        light.projection = packet.projection;
+        light.response = packet.directResponse;
+        // R4's accum_omni_unshadowed.ps multiplies by the raw light colour (it
+        // does not include check_screenspace.h); every other light linearises.
+        light.pointRaw = 1;
+        light.lights = packet.lights;
+        light.lightCount = packet.lightCount;
+        light.sun = sections->sun;
+        light.sunActive = lit.sunActive;
+        light.sunColor = packet.sunColor;
+        light.sunDirection = packet.sunDirection;
+        light.unscaledSun = packet.directSun;
+        light.local = sections->local;
+        light.frameImages = sections->frameImages;
+        light.cameraDepth = slot.targets[2].view;
+        light.objectId = slot.targets[0].view;
+        light.albedoGloss = targets.view(LightTargets::Plane::Albedo);
+        light.position = targets.view(LightTargets::Plane::Position);
+        std::function<void(VkCommandBuffer, const gamevk::Target&)> glow;
+        if (emissive)
+            glow = [&](VkCommandBuffer command, const gamevk::Target& accum) {
+                // The sun's receiver left the depth sampled; emissive tests it.
+                const auto depthLayout = [&](VkImageLayout from, VkImageLayout to) {
+                    VkImageMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+                    barrier.srcStageMask = barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+                    barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+                    barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+                    barrier.oldLayout = from;
+                    barrier.newLayout = to;
+                    barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    barrier.image = slot.targets[2].image;
+                    barrier.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+                    VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                    dependency.imageMemoryBarrierCount = 1;
+                    dependency.pImageMemoryBarriers = &barrier;
+                    vkCmdPipelineBarrier2(command, &dependency);
+                };
+                const VkImageLayout kept = slot.targets[2].layout;
+                if (kept != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+                    depthLayout(kept, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+                emissiveDraws = sectionPasses().emissive(
+                    command, *sections, scene.vp, *s.textures, accum, slot.targets[2].view);
+                if (kept != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+                    depthLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, kept);
+            };
+        accumulation = stage->record(cmd, casters, light, frame.extent, glow);
+    }
+    if (sections && s.log)
+        s.log("R5VK sections recorded wallmarks=%u emissive=%u equipment=%u grass=%u lods=%u", wallmarkDraws,
+            emissiveDraws, equipmentDraws, grassDraws, lodDraws);
+    const auto environment = s.deferredWeather->record(frame, targets, lit);
+    s.deferredLighting->record(frame, targets, lit, *scene.atmosphere,
+        slot.targets[0].view, environment[0], environment[1], slot.targets[1].view, accumulation,
+        r4State);
 
     if (sampled)
     {
         targets.stageCopies(frame, cmd);
         State::copyPlanes(frame, slot);
     }
+    // The UI goes over the lit display image, after the world planes are copied.
+    if (flat && flatUi && flatResult)
+        flat->record(frame, *flatUi, *flatResult);
 #if defined(OGSR_VK_TEST_LABEL)
     testlabel::record(cmd, frame.image, frame.view, frame.extent);
 #endif

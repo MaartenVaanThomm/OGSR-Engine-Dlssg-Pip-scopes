@@ -160,6 +160,15 @@ public:
     void toSampled(VkCommandBuffer cmd, Plane plane);
     void toAttachment(VkCommandBuffer cmd, Plane plane);
 
+    // Copies the scene plane (the composited sky and clouds) into an image the
+    // resolve can sample while it draws into the scene plane; returns its view.
+    // Outside rendering, with the scene plane in attachment layout.
+    VkImageView copySceneBehind(VkCommandBuffer cmd);
+
+    // Replaces the accum plane with source (same extent and format, in
+    // TRANSFER_SRC_OPTIMAL) and leaves the plane sampled. Outside rendering.
+    void copyIntoAccum(VkCommandBuffer cmd, VkImage source);
+
     // Copies the accum plane into the sky or weather readback and returns the
     // plane to the colour attachment layout. Requires a sampled bound epoch,
     // both snapshots recorded at most once each and in sky-then-weather order

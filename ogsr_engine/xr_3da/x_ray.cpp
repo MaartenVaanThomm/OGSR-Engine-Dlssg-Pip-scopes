@@ -309,6 +309,24 @@ int Startup()
 {
     InitSound1();
     execUserScript();
+    // Every run names its test switches; the scorers require these lines.
+    if (wchar_t* block = GetEnvironmentStringsW())
+    {
+        const auto switches = vk_startup::TestSwitches(block);
+        FreeEnvironmentStringsW(block);
+        Msg("Test switches count=%u", static_cast<u32>(switches.size()));
+        for (const std::string& line : switches)
+            Msg("Test switch %s", line.c_str());
+    }
+    // After the user script, so no ltx line can set the flag again.
+    wchar_t noGrass[2]{};
+    if (vk_startup::options.collect && GetEnvironmentVariableW(L"OGSR_VK_NO_GRASS", noGrass, 2) == 1 && noGrass[0] == L'1')
+        vk_startup::options.r4NoGrass = true;
+    if (vk_startup::options.r4NoGrass)
+    {
+        psDeviceFlags.set(rsDetails, FALSE);
+        Msg("R4 no_grass on: rsDetails cleared");
+    }
     InitSound2();
 
     // The Vulkan load command runs after the game app services have started.
@@ -640,6 +658,10 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
 
     vk_game::selected = mode == Mode::game;
     vk_game::live = vk_game::selected && vk_startup::options.live;
+    {
+        extern ENGINE_API bool g_level_collect;
+        g_level_collect = vk_game::live && vk_startup::options.collect;
+    }
 
     // Adjust player & computer name for Asian
     if (pSettings->line_exist("string_table", "no_native_input"))

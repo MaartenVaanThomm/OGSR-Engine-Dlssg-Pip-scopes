@@ -28,6 +28,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace vk_startup
 {
@@ -65,6 +66,21 @@ struct Options
     unsigned pose = 0;
     bool startupOnly = false;
     bool walk = false; // -vk_walk: opt-in live telemetry for no-replay in-level player control
+    bool collect = false; // -vk_collect: DX12 CPU scene collection; only with -vk_live -vk_world
+    // -r4_reference_pose: the R4 control of the -vk_collect route. It adds only the physics join and the
+    // stable crouch choice to a reference replay; -vk_collect applies both by itself.
+    bool r4ReferencePose = false;
+    bool pinsReferencePose() const { return collect || r4ReferencePose; }
+    // The module takes submitFrame only on a deferred device. -vk_collect submits that way
+    // without -level_deferred's old-route packet, so this is wider than `deferred`.
+    bool needsDeferredDevice() const { return deferred || collect; }
+    // -r4_still_wind: R4 comparison control. Shaders get zero wind velocity and tree setup, so trees and
+    // grass do not move; the environment keeps the real wind. Only with -immersion_reference and -r4_reference_pose.
+    bool r4StillWind = false;
+    // -r4_no_grass: R4 comparison control, or OGSR_VK_NO_GRASS=1 for a -vk_collect run (its argument
+    // line has no room for a switch), rsDetails is cleared at startup (rs_detail exists only in
+    // Debug builds). Same guards as -r4_still_wind.
+    bool r4NoGrass = false;
     std::string replayNext; // -vk_replay_next <relative .imr>: the one continuation replay; empty = off (only with flat)
 
     // The matched opaque R4 control (-r4_rigid_control) on the R4 reference path. Select() already
@@ -73,6 +89,32 @@ struct Options
 };
 
 // Takes arguments after the executable name. Windows supplies the tokenization.
+// The OGSR_* variables of an environment block (GetEnvironmentStringsW), as
+// "NAME=value" with the name in upper case. Every one is a test switch: the
+// engine log names them all and the scorers reject one the run does not call for.
+inline std::vector<std::string> TestSwitches(const wchar_t* block)
+{
+    std::vector<std::string> found;
+    for (const wchar_t* at = block; at && *at; at += std::wstring_view(at).size() + 1)
+    {
+        const std::wstring_view entry(at);
+        const size_t equals = entry.find(L'=', 1);
+        if (equals == std::wstring_view::npos || equals < 5)
+            continue;
+        std::string line;
+        for (size_t i = 0; i < entry.size(); ++i)
+        {
+            wchar_t c = entry[i];
+            if (i < equals && c >= L'a' && c <= L'z')
+                c -= L'a' - L'A';
+            line += c >= 32 && c < 127 ? static_cast<char>(c) : '?';
+        }
+        if (line.compare(0, 5, "OGSR_") == 0)
+            found.push_back(line);
+    }
+    return found;
+}
+
 inline Options Select(const wchar_t* const* args, int count)
 {
     Options result;
@@ -124,6 +166,10 @@ inline Options Select(const wchar_t* const* args, int count)
     bool duplicateSim = false;
     bool hasReplay = false;
     bool duplicateReplay = false;
+    bool collectSwitch = false;
+    bool referencePoseSwitch = false;
+    bool stillWindSwitch = false;
+    bool noGrassSwitch = false;
     bool hasReplayNext = false;
     bool duplicateReplayNext = false;
     const char* replayNextProblem = nullptr;
@@ -301,6 +347,14 @@ inline Options Select(const wchar_t* const* args, int count)
             if (!problem && replayNextValue.empty())
                 replayNextValue = narrow;
         }
+        else if (arg == L"-vk_collect")
+            collectSwitch = true;
+        else if (arg == L"-r4_reference_pose")
+            referencePoseSwitch = true;
+        else if (arg == L"-r4_still_wind")
+            stillWindSwitch = true;
+        else if (arg == L"-r4_no_grass")
+            noGrassSwitch = true;
         else if (arg == L"-vk_controls")
             result.controls = true;
         else if (arg == L"-vk_startup_only")
@@ -359,6 +413,11 @@ inline Options Select(const wchar_t* const* args, int count)
         }
     }
 
+    // The collect route arms DX12's producers with their own -level_* chain. Three of
+    // those tokens are also old-route switches; on this route they select nothing here.
+    if (collectSwitch)
+        handsSwitch = lightInputsSwitch = deferredSwitch = false;
+
     result.surface = vkSurface || r4Surface;
     result.foliage = vkFoliage || r4Foliage;
     result.atmosphere = vkAtmosphere || r4Atmosphere;
@@ -408,7 +467,7 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "duplicate flat UI route request";
     else if (levelUiExitMenu && levelUiInventory)
         result.error = "choose one flat UI route";
-    else if (levelUi && !handsSwitch)
+    else if (levelUi && !handsSwitch && !collectSwitch)
         result.error = "flat UI requires -level_hands";
     else if (levelUi && (!hasReference || duplicateReference))
         result.error = "flat UI requires exactly one -immersion_reference";
@@ -416,6 +475,19 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "flat UI requires exactly one -immersion_sim";
     else if (levelUi && (!hasReplay || duplicateReplay))
         result.error = "flat UI requires exactly one -immersion_replay";
+    else if (referencePoseSwitch && (game || nonR4Renderer))
+        result.error = "-r4_reference_pose is for the R4 control only";
+    else if (stillWindSwitch && !(hasReference && referencePoseSwitch))
+        result.error = "-r4_still_wind requires -immersion_reference and -r4_reference_pose";
+    else if (noGrassSwitch && !(hasReference && referencePoseSwitch))
+        result.error = "-r4_no_grass requires -immersion_reference and -r4_reference_pose";
+    // -vk_collect replaces the old route's per-stream switches, so it takes none of them.
+    else if (collectSwitch && !(game && result.live && result.world))
+        result.error = "-vk_collect requires -renderer_r5_vk -vk_live -vk_world";
+    else if (collectSwitch && (result.textures || vkSurface || r4Surface || vkFoliage || r4Foliage || vkAtmosphere ||
+        r4Atmosphere || vkRigid || r4Rigid || r4RigidControl || vkSkin || r4Skin || actorRoute || staticInputsSwitch ||
+        modelInputsSwitch || hasReplayNext))
+        result.error = "-vk_collect rejects the old Vulkan route's switches";
     else if (lightInputsSwitch && duplicateLightInputs)
         result.error = "duplicate lighting input request";
     else if (lightInputsSwitch && !handsSwitch)
@@ -591,6 +663,10 @@ inline Options Select(const wchar_t* const* args, int count)
     else if (game)
         result.mode = Mode::game;
 
+    result.collect = collectSwitch && !result.error;
+    result.r4ReferencePose = referencePoseSwitch && !result.error;
+    result.r4StillWind = stillWindSwitch && !result.error;
+    result.r4NoGrass = noGrassSwitch && !result.error;
     return result;
 }
 }

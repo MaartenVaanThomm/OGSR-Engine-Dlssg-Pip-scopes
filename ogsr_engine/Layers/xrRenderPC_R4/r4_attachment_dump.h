@@ -32,6 +32,8 @@
 // Stage / role names (stable). View main unless noted; sizes are the real resource sizes:
 //   gbuffer       position (rt_Position), color (rt_Color), depth (rt_Base_Depth), velocity (rt_Velocity)
 //                 Taken at the start of phase_combine, i.e. after the geometry pass. Not lighting output.
+//   pre_tonemap   scene_color (rt_Generic_0 as combine_tonemap reads it), exposure (rt_LUM_pool[1], the 1x1
+//                 "$user$tonemap" this frame's phase_luminance wrote and combine_tonemap reads)
 //   pre_aa        scene_color (rt_Generic_0, lit/tonemapped, render size), taa_history_in (rt_Generic_0_prev),
 //                 velocity, depth
 //   post_aa       aa_output (rt_Generic_combine if DLSS/FSR produced it, else rt_Generic_0), taa_history_out
@@ -62,6 +64,9 @@
 #include <vector>
 #include <shellapi.h>
 #include "../../xrGame/ImmersionReplay.h"
+#include "../../xr_3da/igame_persistent.h"
+#include "../../xr_3da/environment.h"
+#include "../xrRender/xrRender_console.h"
 
 namespace r4dump {
 struct Format { const char* label; unsigned bpp; unsigned components; const char* bits; const char* numeric; };
@@ -73,11 +78,14 @@ struct State {
     FILE* manifest = nullptr;
     unsigned long long budget = 0, used = 0;
     int curPlay = -2;
+    int envPlay = -2;
+    unsigned flareFrame = 0, flares = 0;
     unsigned seq[2] = {0, 0};
     // Per-view snapshot taken at the start of that view's phase_combine; used by every record of the
     // view so jitter/size state cannot drift (the PiP view overwrites the jitter globals).
     struct ViewState { bool set = false; int resetPending = -1; unsigned rw = 0, rh = 0, dw = 0, dh = 0;
-        unsigned aaMode = 0; bool jitterValid = false; float jpx[2] = {}, jndc[2] = {}, phase = 0.f; };
+        unsigned aaMode = 0; bool jitterValid = false; float jpx[2] = {}, jndc[2] = {}, phase = 0.f;
+        float vp[16] = {}; };
     ViewState view[2];
 };
 inline State& state() { static State s; return s; }
@@ -189,8 +197,39 @@ inline bool selected() {
     State& s = state();
     const int play = ImmersionReplay::PlayFrameIndex();
     if (play < 0 || std::find(s.frames.begin(), s.frames.end(), play) == s.frames.end()) return false;
-    if (play != s.curPlay) { s.curPlay = play; s.seq[0] = s.seq[1] = 0; s.view[0] = s.view[1] = State::ViewState{}; }
+    if (play != s.curPlay) {
+        s.curPlay = play; s.seq[0] = s.seq[1] = 0; s.view[0] = s.view[1] = State::ViewState{};
+        // The sources of the Vulkan collector's Wind section, in the same order (level_shadow_bridge.h).
+        if (g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv) {
+            CEnvironment& e = g_pGamePersistent->Environment();
+            const Fvector4& t = ps_ssfx_wind_trees;
+            Msg("R4DUMP wind play=%d v=%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", play, e.CurrentEnv->wind_direction,
+                e.CurrentEnv->wind_velocity, e.wind_anim.x, e.wind_anim.y, e.wind_anim.z, t.x, t.y, t.z, t.w);
+        }
+    }
     return true;
+}
+// The grading settings combine_tonemap reads on a selected frame (V4 scorer; Claude Sonnet 5.6).
+inline void logTonemap() {
+    Msg("R4DUMP tonemap play=%d aces=%d exposure=%.9g saturation=%.9g cg=%.9g,%.9g,%.9g", state().curPlay,
+        ps_r2_ls_flags.test(R2FLAGEXT_USE_ACES) ? 1 : 0, ps_r2_img_exposure, ps_r2_img_saturation, ps_r2_img_cg.x,
+        ps_r2_img_cg.y, ps_r2_img_cg.z);
+}
+// A lamp flare sprite was drawn in this device frame.
+inline void lampFlare() {
+    State& s = state();
+    if (s.flareFrame != unsigned(Device.dwFrame)) { s.flareFrame = unsigned(Device.dwFrame); s.flares = 0; }
+    ++s.flares;
+}
+// Once per selected play frame, at the main view's phase_combine: what the V5 display step would need.
+inline void logDisplayInputs(const Fvector4& dof) {
+    State& s = state();
+    if (s.envPlay == s.curPlay || !g_pGamePersistent || !g_pGamePersistent->Environment().CurrentEnv) return;
+    s.envPlay = s.curPlay;
+    CEnvironment& e = g_pGamePersistent->Environment();
+    Msg("R4DUMP display play=%d rain=%.9g wetness=%.9g dof=%.9g,%.9g,%.9g,%.9g lamp_flares=%u", s.curPlay,
+        e.CurrentEnv->rain_density, e.wetness_factor, dof.x, dof.y, dof.z, dof.w,
+        s.flareFrame == unsigned(Device.dwFrame) ? s.flares : 0u);
 }
 // Call at the start of a view's phase_combine (before its first dump) with the pending history-reset
 // flag (main only; pass -1 for PiP) and the target sizes. Snapshots the TAA/jitter globals for that view.
@@ -198,6 +237,7 @@ inline void noteView(bool pip, int resetPending, unsigned rw, unsigned rh, unsig
     State::ViewState& v = state().view[pip ? 1 : 0];
     v.set = true; v.resetPending = resetPending; v.rw = rw; v.rh = rh; v.dw = dw; v.dh = dh;
     v.aaMode = pip ? NO_AA : unsigned(ps_r_pp_aa_mode); // PiP never runs an AA pass
+    std::memcpy(v.vp, &Device.mFullTransform, sizeof(v.vp)); // read-only record
     v.jitterValid = ps_r_taa_jitter.z >= 0.f;
     v.jpx[0] = ps_r_taa_jitter_full.x; v.jpx[1] = ps_r_taa_jitter_full.y;
     v.jndc[0] = ps_r_taa_jitter.x; v.jndc[1] = ps_r_taa_jitter.y; v.phase = ps_r_taa_jitter.z;
@@ -271,18 +311,22 @@ inline void dump(u32 contextId, const char* stage, const char* role, ID3D11Resou
     src->Release();
     if (!ok) { char det[24]; std::snprintf(det, sizeof(det), "gle=%lu", GetLastError()); errorRecord(stage, role, pip, "write_file", det); return; }
     s.used += bytes;
-    char b[900];
+    const float* cam = vs.set ? vs.vp : &Device.mFullTransform.m[0][0];
+    char vp[320];
+    std::snprintf(vp, sizeof(vp), "[%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g]",
+        cam[0], cam[1], cam[2], cam[3], cam[4], cam[5], cam[6], cam[7], cam[8], cam[9], cam[10], cam[11], cam[12], cam[13], cam[14], cam[15]);
+    char b[1400];
     std::snprintf(b, sizeof(b),
         "{\"kind\":\"dump\",\"play_frame\":%d,\"device_frame\":%u,\"view\":\"%s\",\"seq\":%u,\"stage\":\"%s\",\"role\":\"%s\",\"width\":%u,\"height\":%u,"
         "\"format\":\"%s\",\"bytes_per_pixel\":%u,\"components\":%u,\"component_bits\":\"%s\",\"numeric\":\"%s\",\"array_slice0\":%s,\"byte_size\":%llu,"
         "\"file\":\"%s\",\"fnv1a64\":\"%016llx\",\"taa\":{\"aa_mode\":\"%s\",\"jitter_valid\":%s,\"jitter_px\":[%.9g,%.9g],\"jitter_ndc\":[%.9g,%.9g],\"jitter_phase\":%.9g},"
-        "\"history_reset_pending\":%d,\"render_size\":[%u,%u],\"display_size\":[%u,%u]}",
+        "\"history_reset_pending\":%d,\"render_size\":[%u,%u],\"display_size\":[%u,%u],\"view_projection\":%s}",
         s.curPlay, unsigned(Device.dwFrame), pip ? "pip" : "main", s.seq[view]++, stage, role, d.Width, d.Height,
         f.label, f.bpp, f.components, f.bits, f.numeric, d.ArraySize > 1 ? "true" : "false", bytes, name, static_cast<unsigned long long>(hash),
         aaLabel(vs.set ? vs.aaMode : (pip ? unsigned(NO_AA) : unsigned(ps_r_pp_aa_mode))), jv ? "true" : "false",
         vs.set ? vs.jpx[0] : ps_r_taa_jitter_full.x, vs.set ? vs.jpx[1] : ps_r_taa_jitter_full.y,
         vs.set ? vs.jndc[0] : ps_r_taa_jitter.x, vs.set ? vs.jndc[1] : ps_r_taa_jitter.y, vs.set ? vs.phase : ps_r_taa_jitter.z,
-        vs.resetPending, vs.rw, vs.rh, vs.dw, vs.dh);
+        vs.resetPending, vs.rw, vs.rh, vs.dw, vs.dh, vp);
     manifestWrite(b);
     Msg("R4DUMP dump %d %s %s %s %ux%u %s %llu bytes", s.curPlay, pip ? "pip" : "main", stage, role, d.Width, d.Height, f.label, bytes);
 }

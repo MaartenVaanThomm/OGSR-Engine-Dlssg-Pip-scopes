@@ -10,6 +10,7 @@
 #include "pose_extrapolation.h"
 #include "buffer_vector.h"
 #include "../ImmersionReplay.h"
+#include "../../Include/pip_dlssg_math.h"
 #include "../../Include/immersion_sim_clock.h"
 #include <cstring>
 #ifdef DEBUG
@@ -706,32 +707,15 @@ namespace
 // the same foot re-plants its unstuck deadline on different frames run to run; the auto-unstuck
 // gate in SetNewStepGoal then persists different goals and the root shifts by millimeters. In
 // reference mode the delay is instead a uniform draw over the same [min, max) range the live code
-// uses, keyed by the stable frame, the limb id and the bit-exact goal translation (stable inputs,
+// uses, keyed by the fixed-clock time, the limb id and the bit-exact goal translation (stable inputs,
 // never a pointer), mixed with immersion_sim::Seed (FNV-1a plus splitmix64, as in SkeletonRigid.cpp
 // and HOM.cpp). Without the reference flag nothing here runs and the default stream is untouched.
-u32 reference_unstuck_offset(u32 frame, u16 limb_id, const Fvector& goal_translation)
+u32 reference_unstuck_offset(u32 tick, u16 limb_id, const Fvector& goal_translation)
 {
-    u64 h = 1469598103934665603ull;
-    h ^= frame;
-    h *= 1099511628211ull;
-    h ^= immersion_sim::Seed;
-    h *= 1099511628211ull;
-    h ^= limb_id;
-    h *= 1099511628211ull;
     u32 bits[3];
     std::memcpy(bits, &goal_translation.x, sizeof(bits));
-    h ^= bits[0];
-    h *= 1099511628211ull;
-    h ^= bits[1];
-    h *= 1099511628211ull;
-    h ^= bits[2];
-    h *= 1099511628211ull;
-    // splitmix64 avalanche (same mixer as SkeletonRigid.cpp and HOM.cpp).
-    u64 z = h + 0x9e3779b97f4a7c15ull;
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
-    z ^= z >> 31;
-    return static_cast<u32>(z % static_cast<u64>(unstuck_time_delta_max - unstuck_time_delta_min));
+    return pipdlssg::ReferenceUnstuckOffset(tick, immersion_sim::Seed, limb_id, bits,
+        static_cast<u32>(unstuck_time_delta_max - unstuck_time_delta_min));
 }
 } // namespace
 IC void new_foot_matrix(const ik_goal_matrix& m, SCalculateData& cd)
@@ -741,7 +725,7 @@ IC void new_foot_matrix(const ik_goal_matrix& m, SCalculateData& cd)
     if (ImmersionReplay::ReferenceActive())
     {
         const u16 limb_id = cd.m_limb ? cd.m_limb->get_id() : u16(0);
-        delta = static_cast<u32>(unstuck_time_delta_min) + reference_unstuck_offset(Device.dwFrame, limb_id, m.get().c);
+        delta = static_cast<u32>(unstuck_time_delta_min) + reference_unstuck_offset(ImmersionReplay::ReferenceTick(), limb_id, m.get().c);
     }
     else
         delta = static_cast<u32>(Random.randI(unstuck_time_delta_min, unstuck_time_delta_max));

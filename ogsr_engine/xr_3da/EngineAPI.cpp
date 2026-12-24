@@ -26,6 +26,8 @@ CEngineAPI::~CEngineAPI()
 }
 
 ENGINE_API int g_current_renderer = 0;
+ENGINE_API bool g_level_collect = false; // -vk_collect: DX12 CPU scene collection (level_backend.h)
+ENGINE_API void (*g_level_collect_flush)() = nullptr; // submits the collected frame after its UI
 
 //ENGINE_API bool is_enough_address_space_available()
 //{

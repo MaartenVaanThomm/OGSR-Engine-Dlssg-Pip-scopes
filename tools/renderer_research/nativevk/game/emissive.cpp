@@ -14,7 +14,6 @@ namespace gamevk
 {
 namespace
 {
-constexpr VkFormat kColor[1]{VK_FORMAT_R16G16B16A16_SFLOAT};
 constexpr VkFormat kDepth = VK_FORMAT_D32_SFLOAT;
 // Uniform offsets: both are multiples of the largest alignment Vulkan allows.
 constexpr uint32_t kConstantStride = 256, kPaletteBytes = 6144;
@@ -31,8 +30,12 @@ static_assert(sizeof(Constants) == 144);
 
 struct EmissivePass::State
 {
+#ifdef R5VK_PLANTED
+    bool plantedAdd = false;
+#endif
     VkPhysicalDevice physical;
     VkDevice device;
+    VkFormat color;
     VkPhysicalDeviceMemoryProperties memory{};
     VkDescriptorSetLayout setLayout{};
     VkPipelineLayout layout{};
@@ -40,8 +43,8 @@ struct EmissivePass::State
     VkPipeline pipelines[2][2]{}; // [one bone][cull none]
     MappedBuffer constants, palettes, vertices, indices;
 
-    State(VkPhysicalDevice physical, VkDevice device)
-        : physical(physical), device(device), constants(device), palettes(device), vertices(device), indices(device)
+    State(VkPhysicalDevice physical, VkDevice device, VkFormat color)
+        : physical(physical), device(device), color(color), constants(device), palettes(device), vertices(device), indices(device)
     {
     }
     ~State()
@@ -67,10 +70,20 @@ struct EmissivePass::State
         desc.bindings = bindings;
         desc.attributes = {attributes, skinned ? 3u : 2u};
         desc.dynamicStride = true;
-        desc.colors = kColor;
+        desc.colors = {&color, 1};
         desc.depth = kDepth;
         desc.depthWrite = false;
         desc.cull = cull;
+#ifdef R5VK_PLANTED
+        VkPipelineColorBlendAttachmentState add[1]{};
+        add[0].blendEnable = VK_TRUE;
+        add[0].srcColorBlendFactor = add[0].dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        add[0].srcAlphaBlendFactor = add[0].dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        add[0].colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
+            VK_COLOR_COMPONENT_A_BIT;
+        if (plantedAdd)
+            desc.blend = add;
+#endif
         return graphicsPipeline(device, desc);
     }
 
@@ -156,7 +169,7 @@ struct EmissivePass::State
                 {palettes.buffer, VkDeviceSize{i} * kPaletteBytes, kPaletteBytes}};
             const VkDescriptorImageInfo images[2]{
                 {VK_NULL_HANDLE, in.frameImages->view(d.image), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-                {in.frameImages->sampler(), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}};
+                {(in.sampler ? in.sampler : in.frameImages->sampler()), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}};
             const uint32_t slots[4]{0, 1, 16, 48};
             std::array<VkWriteDescriptorSet, 4> writes{};
             for (uint32_t s = 0; s < 4; ++s)
@@ -182,32 +195,32 @@ struct EmissivePass::State
         return sets;
     }
 
-    void record(VkCommandBuffer command, const EmissiveInputs& in, const Target& accum, const Target& depth)
+    uint32_t record(VkCommandBuffer command, const EmissiveInputs& in, const Target& accum, VkImageView depth)
     {
-        if (accum.format() != kColor[0] || depth.format() != kDepth)
+        if (accum.format() != color)
             throw std::runtime_error("emissive: target format");
         if (!in.emissive || !in.viewProjection)
             throw std::runtime_error("emissive: missing inputs");
         const vk_frame::Emissive& e = *in.emissive;
         if (!e.count)
-            return;
+            return 0;
         if (!in.meshes || !in.frameImages)
             throw std::runtime_error("emissive: missing meshes or images");
         const std::vector<VkDescriptorSet> sets = fill(in);
 
-        VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        color.imageView = accum.view();
-        color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-        color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        VkRenderingAttachmentInfo tested = color;
-        tested.imageView = depth.view();
+        VkRenderingAttachmentInfo output{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        output.imageView = accum.view();
+        output.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        output.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        output.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingAttachmentInfo tested = output;
+        tested.imageView = depth;
         tested.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
         rendering.renderArea.extent = accum.extent();
         rendering.layerCount = 1;
         rendering.colorAttachmentCount = 1;
-        rendering.pColorAttachments = &color;
+        rendering.pColorAttachments = &output;
         rendering.pDepthAttachment = &tested;
         vkCmdBeginRendering(command, &rendering);
         setViewport(command, accum.extent());
@@ -227,18 +240,34 @@ struct EmissivePass::State
             indexAt += VkDeviceSize{mesh.indexCount} * 2;
         }
         vkCmdEndRendering(command);
+        return e.count;
     }
 };
 
-EmissivePass::EmissivePass(VkPhysicalDevice physical, VkDevice device)
-    : state_(std::make_unique<State>(physical, device))
+EmissivePass::EmissivePass(VkPhysicalDevice physical, VkDevice device, VkFormat color
+#ifdef R5VK_PLANTED
+    ,
+    bool plantedAdd
+#endif
+    )
+    : state_(std::make_unique<State>(physical, device, color))
 {
+#ifdef R5VK_PLANTED
+    state_->plantedAdd = plantedAdd;
+#endif
     state_->create();
 }
 EmissivePass::~EmissivePass() = default;
-void EmissivePass::record(
+uint32_t EmissivePass::record(
     VkCommandBuffer command, const EmissiveInputs& inputs, const Target& accum, const Target& depth)
 {
-    state_->record(command, inputs, accum, depth);
+    if (depth.format() != kDepth)
+        throw std::runtime_error("emissive: target format");
+    return state_->record(command, inputs, accum, depth.view());
+}
+uint32_t EmissivePass::record(
+    VkCommandBuffer command, const EmissiveInputs& inputs, const Target& accum, VkImageView depth)
+{
+    return state_->record(command, inputs, accum, depth);
 }
 }

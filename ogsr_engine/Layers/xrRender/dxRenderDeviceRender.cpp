@@ -10,6 +10,8 @@
 RENDERDOC_API_1_0_0* g_renderdoc_api{};
 #endif
 
+dxRenderDeviceRender* g_collectDeviceRender = nullptr;
+
 dxRenderDeviceRender::dxRenderDeviceRender() : Resources(nullptr) { ; }
 
 void dxRenderDeviceRender::Copy(IRenderDeviceRender& _in) { *this = *smart_cast<dxRenderDeviceRender*>(&_in); }

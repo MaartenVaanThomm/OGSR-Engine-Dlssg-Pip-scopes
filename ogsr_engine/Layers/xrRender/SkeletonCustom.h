@@ -1,6 +1,7 @@
 #pragma once
 
 #include "fhierrarhyvisual.h"
+#include "../../Include/pip_dlssg_math.h" // LateBoneMark
 #include "../../xr_3da/bone.h"
 #include "../../Include/xrRender/Kinematics.h"
 #include "../../xr_3da/vismask.h"
@@ -156,6 +157,10 @@ protected:
 public:
     UpdateCallback Update_Callback;
     void* Update_Callback_Param;
+
+    // Reference mode only: call before reading the bones for a draw. pass is a string literal.
+    pipdlssg::LateBoneMark LateBones;
+    void ReferenceDrawn(const char* pass);
 
 public:
     // wallmarks

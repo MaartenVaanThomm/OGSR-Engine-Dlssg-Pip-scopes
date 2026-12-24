@@ -2,6 +2,7 @@
 // through DeferredModels as its hands stream, with their own id space.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "equipment.h"
+#include "submit_check.h"
 
 #include "buffers.h"
 #include "deferred_model_assets.h"
@@ -46,7 +47,7 @@ EquipmentPass::EquipmentPass(
 
 EquipmentPass::~EquipmentPass() = default;
 
-void EquipmentPass::record(VkCommandBuffer command, const EquipmentInputs& in, const Target& id,
+uint32_t EquipmentPass::record(VkCommandBuffer command, const EquipmentInputs& in, const Target& id,
     const Target& albedo, const Target& position, const Target& depth)
 {
     State& s = *state_;
@@ -54,7 +55,7 @@ void EquipmentPass::record(VkCommandBuffer command, const EquipmentInputs& in, c
         throw std::runtime_error("equipment pass: missing inputs");
     const vk_frame::Equipment& e = *in.equipment;
     if (!e.count)
-        return;
+        return 0;
 
     const equipment_plan::Plan plan = equipment_plan::plan(e.draws, e.count, s.alignment);
     s.vertices.ensure(s.memory, plan.vbBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
@@ -88,15 +89,19 @@ void EquipmentPass::record(VkCommandBuffer command, const EquipmentInputs& in, c
     packet.handCount = e.count;
     packet.modelImages = in.images;
     packet.modelImageCount = in.imageCount;
+    // Frame::images also holds what the other users of the frame refer to; the
+    // model assets reject an image no binding names, so keep only the named.
+    submit::Compact named;
+    named.build(packet);
 
     vkwsi::Frame frame{};
     frame.cmd = command;
     frame.extent = id.extent();
     frame.serial = ++s.serial;
-    s.assets.prepare(frame, scene, packet);
+    s.assets.prepare(frame, scene, named.packet);
     const DeferredModels::Stream streams[3]{
         {}, {}, {s.vertices.buffer, s.indices.buffer, s.palettes.buffer, rows.data(), e.count}};
-    s.models.prepare(frame, scene, packet, s.assets, streams);
+    s.models.prepare(frame, scene, named.packet, s.assets, streams);
 
     VkRenderingAttachmentInfo colors[3]{};
     const Target* targets[3]{&id, &albedo, &position};
@@ -125,5 +130,6 @@ void EquipmentPass::record(VkCommandBuffer command, const EquipmentInputs& in, c
     for (uint32_t stream = 0; stream < 3; ++stream)
         s.models.record(frame, stream);
     vkCmdEndRendering(command);
+    return static_cast<uint32_t>(rows.size());
 }
 }

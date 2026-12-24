@@ -36,13 +36,15 @@ struct DisplaySprite
 class DisplayPasses
 {
 public:
-    DisplayPasses(VkPhysicalDevice physical, VkDevice device);
+    // slots: descriptor pools and constants for frames in flight; pipelines are shared.
+    DisplayPasses(VkPhysicalDevice physical, VkDevice device, uint32_t slots = 1);
     ~DisplayPasses();
     DisplayPasses(const DisplayPasses&) = delete;
     DisplayPasses& operator=(const DisplayPasses&) = delete;
 
-    // Frees the descriptors and constants of the previous submission.
-    void reset();
+    // Selects the slot for the following draws and frees its previous
+    // descriptors and constants. The slot must be idle.
+    void reset(uint32_t slot = 0);
 
     void shaftMask(VkCommandBuffer command, const DisplaySettings& s, VkImageView position, VkExtent2D render,
         const Target& out);

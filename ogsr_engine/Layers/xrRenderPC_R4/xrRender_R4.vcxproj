@@ -456,6 +456,11 @@
     </ClCompile>
     <ClCompile Include="r4.cpp" />
     <ClCompile Include="r4_imgui.cpp" />
+    <ClCompile Include="level_backend.cpp" />
+    <ClCompile Include="level_collect_dsgraph.cpp" />
+    <ClCompile Include="level_collect_load.cpp" />
+    <ClCompile Include="level_collect_render.cpp" />
+    <ClCompile Include="vk_level_backend.cpp" />
     <ClCompile Include="r4_loader.cpp" />
     <ClCompile Include="r4_rendertarget.cpp" />
     <ClCompile Include="r4_rendertarget_accum_direct.cpp" />
@@ -496,6 +501,9 @@
     <ClInclude Include="vk_flat_bridge.inl" />
     <ClInclude Include="vk_flat_collect.h" />
     <ClInclude Include="vk_loading_renderer.h" />
+    <ClInclude Include="vk_collect_renderer.h" />
+    <ClInclude Include="vk_level_backend.h" />
+    <ClInclude Include="level_collect_load.h" />
     <ClInclude Include="vk_loading_services.h" />
     <ClInclude Include="vk_ui.h" />
     <ClInclude Include="vk_ui_dds.h" />

@@ -40,6 +40,7 @@ struct GrassInputs
     uint32_t meshCount = 0;
     const Textures* levelTextures = nullptr; // flow map, by level texture ID
     const Textures* frameImages = nullptr;   // base images, by Frame::images index; its sampler is s0
+    VkSampler sampler = VK_NULL_HANDLE;      // s0 instead of frameImages->sampler()
     // Test only: the planted fault is BACK.
     VkCullModeFlags cull = VK_CULL_MODE_NONE;
     // Test only: the planted fault is NONE.
@@ -68,8 +69,9 @@ public:
     // 1) to start a G-buffer. Barriers are the caller's. The inputs must have
     // passed vk_frame::validate. Buffers made here live until the next record.
     // Throws on Vulkan failure.
-    void record(VkCommandBuffer command, const GrassInputs& inputs, const GrassTargets& targets,
-        VkAttachmentLoadOp load = VK_ATTACHMENT_LOAD_OP_LOAD);
+    // Returns the grass draws issued; lodDraws (may be null) gets the LOD draws.
+    uint32_t record(VkCommandBuffer command, const GrassInputs& inputs, const GrassTargets& targets,
+        VkAttachmentLoadOp load = VK_ATTACHMENT_LOAD_OP_LOAD, uint32_t* lodDraws = nullptr);
 
 private:
     struct State;

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Deferred level-lighting shader build: the eight imported level_*_shader.h
-HLSL headers -> one embedded SPIR-V header with all 22 deferred modules.
+HLSL headers -> one embedded SPIR-V header with the 22 M1 deferred modules
+and the N7 V3b surfaceArefPSMain variant (Claude Sonnet 5.6).
 
 GLM-5.3-flash (T3 Code), worker N71Shaders, December 2026.
 Shader sources keep their original authors: the eight imported DX12 N7 M1
@@ -292,6 +293,10 @@ CONTRACTS = {
                            {"TessCoord": "vec3"}, {"Position": "vec4"},
                            ((3, 80, PN_MEMBERS),)),
 }
+# Same interface and kill count as the M1 module it is derived from.
+CONTRACTS["surfaceArefPSMain"] = CONTRACTS["surfacePSMain"]
+CONTRACTS["surfaceR4PSMain"] = CONTRACTS["surfacePSMain"]
+CONTRACTS["surfaceArefR4PSMain"] = CONTRACTS["surfacePSMain"]
 
 # label, hlsl tag, prefix defines, source parts, entries; the array name of
 # each module is label + entry, in this experiment order.
@@ -304,6 +309,13 @@ FAMILIES = (
      ("gbuffer", "surface"), ("VSMain", "VSTree", "PSMain")),
     ("surface28", "", "#define LEVEL_SURFACE_UV28 1\n#define LEVEL_SURFACE_DEFERRED 1\n",
      ("gbuffer", "surface"), ("VSMain",)),
+    ("surfaceAref", "aref", "#define LEVEL_SURFACE_DEFERRED 1\n",
+     ("gbuffer", "surface"), ("PSMain",)),
+    # Submit-route variants with R4's stored-depth offset (Claude Sonnet 5.6).
+    ("surfaceR4", "", "#define LEVEL_SURFACE_DEFERRED 1\n#define LEVEL_SURFACE_R4_DEPTH 1\n",
+     ("gbuffer", "surface"), ("PSMain",)),
+    ("surfaceArefR4", "aref", "#define LEVEL_SURFACE_DEFERRED 1\n#define LEVEL_SURFACE_R4_DEPTH 1\n",
+     ("gbuffer", "surface"), ("PSMain",)),
     ("rigid", "", "", ("gbuffer", "model", "rigid"),
      ("VSDeferred", "PSDeferred")),
     ("skin", "", "", ("gbuffer", "model", "skin"),
@@ -371,6 +383,18 @@ def pn_source(body):
     if converted.count(INTEGER_PARTITIONING) != 1 or converted.count(FACTOR_ASSIGN_CLAMPED) != 4:
         raise SystemExit("compile_deferred: PN conversion replaced an unexpected count")
     return converted
+
+
+M1_CUTOUT_CLIP = "clip(baseTexture.Sample(smp_base, input.texcoord).a - alphaRef);"
+AREF_CUTOUT_CLIP = "clip(baseTexture.Sample(smp_base, finalUv).a - alphaRef);"
+
+
+def aref_source(body):
+    """N7 V3b variant for static def_aref draws with parallax: coverage follows
+    the parallax-shifted UV, as DX12 does (Claude Sonnet 5.6)."""
+    if body.count(M1_CUTOUT_CLIP) != 1:
+        raise SystemExit("compile_deferred: surface source must carry exactly one kind 3 clip")
+    return body.replace(M1_CUTOUT_CLIP, AREF_CUTOUT_CLIP)
 
 
 def execution_modes(disassembly, entry_id):
@@ -566,12 +590,14 @@ def build(dxc, spirv_val, spirv_dis, work_dir):
     expected_names = {label + entry for label, _, _, _, entries in FAMILIES
                       for entry in entries}
     if expected_names != set(CONTRACTS):
-        raise SystemExit("compile_deferred: the module contracts do not cover the 22 families")
+        raise SystemExit("compile_deferred: the module contracts do not cover the families")
     arrays = []
     for label, tag, defines, parts, entries in FAMILIES:
         text = defines + "".join(header_source(part) for part in parts)
         if tag == "pn":
             text += pn_source(header_source("model_pn"))
+        elif tag == "aref":
+            text = aref_source(text)
         for entry_name in entries:
             if f"{entry_name}(" not in text:
                 raise SystemExit(f"compile_deferred: family {label}{tag} lost the {entry_name} entry point")
@@ -594,7 +620,7 @@ def build(dxc, spirv_val, spirv_dis, work_dir):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Compile the 22 deferred level shaders to an embedded SPIR-V header.")
+        description="Compile the deferred level shaders to an embedded SPIR-V header.")
     parser.add_argument("out", type=Path,
                         help="output header path (game_deferred_spv.h)")
     args = parser.parse_args()

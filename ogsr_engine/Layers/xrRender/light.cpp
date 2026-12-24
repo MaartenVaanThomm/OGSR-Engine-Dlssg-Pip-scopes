@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "../../Include/level_backend.h"
 #include "../../Include/vk_game_api.h"
 #include "light.h"
 
@@ -76,7 +77,7 @@ light::~light()
 
 void light::set_texture(LPCSTR name)
 {
-    if (vk_game::live) return;
+    if (vk_game::live && !level_backend::collecting()) return;
     ZoneScoped;
 
     if ((nullptr == name) || (0 == name[0]))

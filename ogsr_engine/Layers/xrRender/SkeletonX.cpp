@@ -77,6 +77,9 @@ bool fill_array(Fvector4* bones_array, CKinematics* parent, bool need_old, u32 s
 //////////////////////////////////////////////////////////////////////
 void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
 {
+#if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+    Parent->ReferenceDrawn(RImplementation.get_context(cmd_list.context_id).phase == CRender::PHASE_SMAP ? "r4_shadow" : "r4_main");
+#endif
     Parent->StoreVisualMatrix(cmd_list.xforms.m_w);
     cmd_list.set_xform_world_old(Parent->mOldWorldMartrix);
     pec_set_draw_constant(cmd_list, this); // [PiP eyecup v2] czy ten draw to korpus lunety (SUSAT, od v6 takze PSO)

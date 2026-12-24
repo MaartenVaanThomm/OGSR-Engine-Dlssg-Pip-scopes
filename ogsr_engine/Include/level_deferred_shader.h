@@ -261,7 +261,7 @@ Texture2D<float> recvFar : register(t10);
 Texture2D<float> recvDepth : register(t11);
 // PSAccum-only staged local-light graph (N7 M2 recorder): t12 is the tiled
 // depth array (slices 0..63), t13 the projected cookie, t14 the raw header
-// ([active,volumeCount,arrayEdge,0] at byte 0, then 64 rows of stride 144:
+// ([active,volumeCount,arrayEdge,0] at byte 0, then 80 rows of stride 144:
 // [edge,hasGeometry,useCookie2,0] at +0, row-major shadow 4x4 at +16, lmap
 // at +80) and t15 the second projected cookie selected by useCookie2.
 // Sampled with the existing s1 comparison sampler and s0 linear sampler;
@@ -792,7 +792,7 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
             uint arrayEdge = localWords.Load(8u);
             // Row i doubles as the t5 candidate index and the depth-array
             // slice; only the shadowed prefix carries rows.
-            bool localBad = (i >= 64u) || (i >= volumeCount) || (arrayEdge == 0u);
+            bool localBad = (i >= 80u) || (i >= volumeCount) || (arrayEdge == 0u);
             uint rowBase = 16u + i * 144u;
             uint tileEdge = 0u;
             uint hasGeometry = 0u;

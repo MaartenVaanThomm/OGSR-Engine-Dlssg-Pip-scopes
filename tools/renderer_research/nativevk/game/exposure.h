@@ -41,17 +41,24 @@ struct ExposureFaults
 class Exposure
 {
 public:
-    Exposure(VkPhysicalDevice physical, VkDevice device, const ExposureFaults& faults = {});
+    // slots: frames that may be in flight, each with its own scene image.
+    Exposure(VkPhysicalDevice physical, VkDevice device, const ExposureFaults& faults = {}, uint32_t slots = 1);
     ~Exposure();
     Exposure(const Exposure&) = delete;
     Exposure& operator=(const Exposure&) = delete;
 
-    // The lit scene (RGBA16F, SHADER_READ_ONLY_OPTIMAL). Not while in use.
+    // The lit scene (RGBA16F, SHADER_READ_ONLY_OPTIMAL) for every slot. Not while in use.
     void prepare(VkImageView scene, VkExtent2D extent);
-    // Outside rendering. Writes this frame's scale.
-    void record(VkCommandBuffer command, const ExposureInputs& inputs);
-    // After the frame's commands reach the queue.
-    void swap() { current_ ^= 1; }
+    // The same for one slot, which must be idle.
+    void bindScene(uint32_t slot, VkImageView scene, VkExtent2D extent);
+    // Outside rendering. Writes this frame's scale. Changes no history state:
+    // a recording that never reaches the queue leaves the object as it was.
+    void record(VkCommandBuffer command, const ExposureInputs& inputs, uint32_t slot = 0);
+    // Only after a recorded frame reaches the queue: commits the first clear
+    // and swaps the history side.
+    void swap();
+    // The next record() clears the history again (resize; a new device makes a new object).
+    void reset();
 
     // Index of this frame's scale image. The images below are left in
     // SHADER_READ_ONLY_OPTIMAL.
@@ -77,15 +84,17 @@ struct TonemapInputs
 class Tonemap
 {
 public:
-    Tonemap(VkPhysicalDevice physical, VkDevice device);
+    Tonemap(VkPhysicalDevice physical, VkDevice device, uint32_t slots = 1);
 
-    void prepare(VkImageView scene, const Exposure& exposure);
+    void prepare(VkImageView scene, const Exposure& exposure); // every slot
+    void bindScene(uint32_t slot, VkImageView scene, const Exposure& exposure);
     // Outside rendering, after Exposure::record. The output (RGBA16F) is in
     // COLOR_ATTACHMENT_OPTIMAL.
     void record(VkCommandBuffer command, const TonemapInputs& inputs, uint32_t scaleIndex, VkImageView output,
-        VkExtent2D extent) const;
+        VkExtent2D extent, uint32_t slot = 0) const;
 
 private:
+    uint32_t slots_;
     DisplayPass pass_;
 };
 }

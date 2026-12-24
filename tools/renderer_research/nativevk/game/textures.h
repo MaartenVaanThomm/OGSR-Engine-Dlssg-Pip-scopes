@@ -16,6 +16,15 @@
 namespace gamevk
 {
 
+// What one uploaded image holds. Two sets may share an entry only when all of it
+// matches: equal bytes with another size or format are another image.
+struct ImageKey
+{
+    uint64_t hash = 0, bytes = 0; // FNV-1a 64 and count of the tightly packed bytes
+    uint32_t width = 0, height = 0, format = 0, levels = 0;
+    bool operator==(const ImageKey&) const = default;
+};
+
 // Per-level immutable texture set. Uploads are synchronous and verified before
 // seal(); no image or sampler is visible through the public API before the
 // complete dense id range [0, count) has been uploaded and sealed.
@@ -37,6 +46,10 @@ public:
     // (level_reflection::Cube's mip-major layout). Returns the FNV-1a 64 of the
     // tightly packed bytes read back, in that order (level_reflection::Cube::hash).
     uint64_t uploadCube(const level_texture::Image& cube);
+    // Places an entry already uploaded to another set of this device at id, the
+    // next dense id. False when the other set holds no entry with this key. The
+    // image lives until the last set holding it is destroyed.
+    bool share(uint32_t id, const Textures& other, const ImageKey& key);
     void seal();
     VkImageView view(uint32_t id) const;
     VkSampler sampler() const;

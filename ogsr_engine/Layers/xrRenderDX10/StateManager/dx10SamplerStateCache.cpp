@@ -20,6 +20,10 @@ dx10SamplerStateCache::~dx10SamplerStateCache() { ClearStateArray(); }
 
 dx10SamplerStateCache::SHandle dx10SamplerStateCache::GetStateHandle(D3D_SAMPLER_DESC& desc)
 {
+    // vk_collect never applies a sampler; shader compile only records the slot.
+    if (HW.noLegacy)
+        return static_cast<SHandle>(hInvalidHandle);
+
     dx10StateUtils::ValidateState(desc);
 
     const u32 xxh = dx10StateUtils::GetHash(desc);

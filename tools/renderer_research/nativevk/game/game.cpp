@@ -21,6 +21,7 @@
 #include "flat.h"
 #include "ui.h"
 #include "level_gpu.h"
+#include "submit_check.h"
 #include "world.h"
 #include "textures.h"
 #include "mip_probe.h"
@@ -43,6 +44,8 @@
 #include <cstddef>
 #include <cstring>
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
@@ -85,8 +88,17 @@ struct Renderer
     vkwsi::Context context;
     std::unique_ptr<gamevk::Ui> ui;
     std::unique_ptr<gamevk::Flat> flat;
+    // uploadLevel route. World borrows the level's buffers, so level is
+    // declared first and world is always released first.
+    std::unique_ptr<gamevk::LevelGpu> level;
+    // Frame::images of alpha model casters and cookies, per frame slot, kept
+    // while the frame's image set is unchanged.
+    struct CasterImages
+    {
+        std::vector<gamevk::ImageKey> keys;
+        std::unique_ptr<gamevk::Textures> textures;
+    } casterImages[gamevk::Ui::slotCount];
     std::unique_ptr<gamevk::World> world;
-    std::unique_ptr<gamevk::LevelGpu> level; // uploadLevel route; never together with world
     std::unique_ptr<gamevk::Textures> textures;
     uint32_t textureGeneration = 0;
     uint32_t textureCount = 0;
@@ -94,6 +106,7 @@ struct Renderer
     bool textureOpen = false;
     bool textureSealed = false;
     bool surfaceMode = false;
+    float surfaceMipBias = 0.f;
     bool worldFrameStarted = false;
     uint32_t lastGeneration = 0;
     vkwsi::Presenter presenter;
@@ -109,6 +122,19 @@ struct Renderer
     // handsFrame boot on the first world submission of each generation.
     bool deferredEnabled = false;
     uint32_t deferredArmedGeneration = 0;
+    HWND window = nullptr;
+    // ABI 13: surface bindings for the StaticExtra checks, and whether this
+    // level's ignored static wind was already logged.
+    std::vector<level_surface::Binding> surfaceBindings;
+    bool windLogged = false;
+    // frame_world_generation repeats every frame while uploads are declined.
+    bool worldGenerationLogged = false;
+    std::filesystem::path outputRoot; // OGSR_VK_OUTPUT of a deferred device
+    // Test only (OGSR_VK_INJECT_OUT_OF_DATE, deferred device with validation):
+    // the 1-based submitFrame recordings before which to inject.
+    std::vector<std::pair<uint64_t, vkwsi::Inject>> injections;
+    std::vector<uint64_t> resizes; // grow the window to 800x450 after the size check
+    uint64_t submitRecordings = 0;
 
     bool validWorld(uint32_t generation) const
     {
@@ -124,6 +150,8 @@ struct Renderer
     void retireTextures()
     {
         textures.reset();
+        for (CasterImages& cache : casterImages)
+            cache = {};
         textureGeneration = 0;
         textureCount = 0;
         textureUploaded = 0;
@@ -132,6 +160,82 @@ struct Renderer
         surfaceMode = false;
         worldFrameStarted = false;
         deferredArmedGeneration = 0;
+        surfaceBindings.clear();
+        windLogged = false;
+        worldGenerationLogged = false;
+    }
+
+    // Null unless a caster graph has an alpha model or a volume a cookie. The
+    // frame passed vk_frame::validate, and the slot's previous frame has
+    // finished.
+    const gamevk::Textures* lightImages(const vk_frame::Frame& input, const vk_frame::SunShadows* sun,
+        const vk_frame::LocalShadows* local, const vk_frame::Meadow* meadow,
+        const vk_frame::Emissive* emissive, uint32_t slot)
+    {
+        bool needed = (meadow && (meadow->grassCount || meadow->lodCount)) || (emissive && emissive->count);
+        const auto graph = [&](const vk_frame::CasterGraph& g) {
+            for (uint32_t i = 0; i < g.modelCount; ++i)
+                needed |= g.models[i].image != vk_frame::unused;
+        };
+        if (sun)
+            for (const vk_frame::CasterGraph& cascade : sun->cascades)
+                graph(cascade);
+        if (local)
+            for (uint32_t i = 0; i < local->count; ++i)
+            {
+                graph(local->volumes[i].graph);
+                needed |= local->volumes[i].cookie != vk_frame::unused;
+            }
+        if (!needed)
+            return nullptr;
+        CasterImages& cache = casterImages[slot];
+        std::vector<gamevk::ImageKey> keys(input.imageCount);
+        for (uint32_t i = 0; i < input.imageCount; ++i)
+        {
+            const vk_game::DeferredModelImage& source = input.images[i];
+            keys[i] = {source.hash, source.byteCount, source.width, source.height, source.format, source.levels};
+        }
+        if (cache.textures && cache.keys == keys)
+            return cache.textures.get();
+        auto built = std::make_unique<gamevk::Textures>(context.physical, context.device, context.queue,
+            context.family, input.imageCount, level_texture::Sampler{});
+        // Only images neither slot holds are uploaded: an upload is synchronous.
+        uint32_t uploaded = 0;
+        for (uint32_t i = 0; i < input.imageCount; ++i)
+        {
+            bool shared = false;
+            for (const CasterImages& held : casterImages)
+                if (!shared && held.textures)
+                    shared = built->share(i, *held.textures, keys[i]);
+            if (shared)
+                continue;
+            ++uploaded;
+            const vk_game::DeferredModelImage& source = input.images[i];
+            level_texture::Image image;
+            image.id = i;
+            image.width = source.width, image.height = source.height;
+            image.format = static_cast<level_texture::Format>(source.format);
+            size_t offset = 0;
+            uint32_t width = source.width, height = source.height;
+            for (uint32_t mip = 0; mip < source.levels; ++mip)
+            {
+                uint32_t rowBytes = 0, rows = 0;
+                if (!level_texture::layout(image.format, width, height, rowBytes, rows) ||
+                    offset + size_t(rowBytes) * rows > source.byteCount)
+                    throw std::runtime_error("light image layout");
+                image.mips.push_back({width, height, source.bytes + offset, rowBytes, size_t(rowBytes) * rows});
+                offset += size_t(rowBytes) * rows;
+                width = std::max(1u, width / 2), height = std::max(1u, height / 2);
+            }
+            built->upload(image);
+        }
+        built->seal();
+        cache.textures = std::move(built);
+        cache.keys = std::move(keys);
+        if (log)
+            log("R5VK light images slot=%u count=%u uploaded=%u shared=%u", slot, input.imageCount, uploaded,
+                input.imageCount - uploaded);
+        return cache.textures.get();
     }
 
     bool textureBegin(uint32_t generation, uint32_t count, uint32_t anisotropy, float mipBias)
@@ -147,6 +251,7 @@ struct Renderer
         level_texture::Sampler sampler;
         sampler.anisotropy = anisotropy;
         sampler.mipBias = mipBias;
+        surfaceMipBias = mipBias;
         // N42Bias: empirical hypothesis for the level sampler only — TERRAIN.md 3.1 measured
         // 16x anisotropy with bias -0.5 -> -0.75 on this adapter. No driver bug is claimed and
         // every other adapter keeps the requested default.
@@ -273,6 +378,7 @@ struct Renderer
             world->enableDeferred();
             deferredArmedGeneration = generation;
         }
+        surfaceBindings.assign(bindings, bindings + count);
         surfaceMode = true;
         if (log)
             log("R5VK surface begin generation=%u bindings=%u vbs=%u", generation, count, vbCount);
@@ -502,102 +608,76 @@ struct Renderer
         return true;
     }
 
-    bool flatFrame(const vk_game::FlatScene* scene, const vk_game::FlatFrame* flatInput,
-        vk_game::FlatResult* flatOutput)
+    // Checks a borrowed ABI flat frame and copies it into the portable form.
+    // Returns null or the reason.
+    static const char* convertUi(const vk_game::FlatFrame& input, level_ui::Frame& uiFrame)
     {
-        if (flatOutput)
-        {
-            flatOutput->issued = 0;
-            flatOutput->digest = 0;
-        }
-        if (failed || open || textureOpen)
-            return fail("invalid flat frame state");
-        if (!flatEnabled)
-            return fail("flatFrame requires createFlat");
-        if (!flatInput || !flatOutput)
-            return fail("invalid flatFrame arguments");
-        if (flatInput->menu != (scene == nullptr))
-            return fail("flatFrame menu/scene mismatch");
-        if (flatInput->deviceFrame == 0u)
-            return fail("invalid flat deviceFrame");
-        if (flatInput->width == 0u || flatInput->width > level_ui::detail::kMaxExtent ||
-            flatInput->height == 0u || flatInput->height > level_ui::detail::kMaxExtent)
-            return fail("invalid flat frame extent");
-        if (flatInput->count > level_ui::detail::kMaxDraws)
-            return fail("flat draw count exceeds limit");
-        if (flatInput->count > 0u && !flatInput->draws)
-            return fail("invalid flat draws pointer");
-
-        const uint64_t expectedReadbackBytes =
-            static_cast<uint64_t>(flatInput->width) * static_cast<uint64_t>(flatInput->height) * 4ull;
-        if (flatInput->sample)
-        {
-            if (!flatOutput->before || !flatOutput->after ||
-                static_cast<uint64_t>(flatOutput->bytes) != expectedReadbackBytes)
-                return fail("invalid flat sample readback buffers");
-        }
-        else if (flatOutput->before != nullptr || flatOutput->after != nullptr || flatOutput->bytes != 0u)
-        {
-            return fail("unexpected flat non-sample readback buffers");
-        }
-
+        if (input.deviceFrame == 0u)
+            return "invalid flat deviceFrame";
+        if (input.width == 0u || input.width > level_ui::detail::kMaxExtent ||
+            input.height == 0u || input.height > level_ui::detail::kMaxExtent)
+            return "invalid flat frame extent";
+        if (input.count > level_ui::detail::kMaxDraws)
+            return "flat draw count exceeds limit";
+        if (input.count > 0u && !input.draws)
+            return "invalid flat draws pointer";
         // Validate all borrowed pointers, lengths, and cumulative portable limits
         // before allocating any level_ui buffers.
         uint64_t totalVertices = 0;
         uint64_t totalImageBytes = 0;
         std::unordered_set<const vk_game::FlatImage*> seenImages;
-        for (uint32_t i = 0; i < flatInput->count; ++i)
+        for (uint32_t i = 0; i < input.count; ++i)
         {
-            const vk_game::FlatDraw& fd = flatInput->draws[i];
+            const vk_game::FlatDraw& fd = input.draws[i];
             if (fd.role < static_cast<uint32_t>(level_ui::Role::Artwork) ||
                 fd.role > static_cast<uint32_t>(level_ui::Role::TintedGlyph))
-                return fail("invalid flat draw role");
+                return "invalid flat draw role";
             const bool reticle = fd.role == static_cast<uint32_t>(level_ui::Role::Reticle);
             const bool font = fd.role == static_cast<uint32_t>(level_ui::Role::Glyph) ||
                 fd.role == static_cast<uint32_t>(level_ui::Role::Inverse) ||
                 fd.role == static_cast<uint32_t>(level_ui::Role::TintedGlyph);
             if (fd.shadow && !font)
-                return fail("invalid flat draw shadow flag");
+                return "invalid flat draw shadow flag";
             if (reticle)
             {
                 if (fd.vertexCount == 0u || (fd.vertexCount & 1u) != 0u)
-                    return fail("invalid flat reticle vertex count");
+                    return "invalid flat reticle vertex count";
                 if (fd.name != nullptr || fd.nameBytes != 0u || fd.image != nullptr)
-                    return fail("flat reticle must not have name or image");
+                    return "flat reticle must not have name or image";
             }
             else
             {
                 if (fd.vertexCount == 0u || (fd.vertexCount % 3u) != 0u ||
                     (font && (fd.vertexCount % 6u) != 0u))
-                    return fail("invalid flat draw vertex count");
+                    return "invalid flat draw vertex count";
                 if (!fd.name || fd.nameBytes == 0u ||
                     fd.nameBytes > level_ui::detail::kMaxNameBytes || !fd.image)
-                    return fail("invalid flat draw name or image");
+                    return "invalid flat draw name or image";
                 for (uint32_t b = 0; b < fd.nameBytes; ++b)
                 {
                     const char c = fd.name[b];
                     if (c == '\0' || c == '/' || (c >= 'A' && c <= 'Z'))
-                        return fail("invalid flat draw name character");
+                        return "invalid flat draw name character";
                 }
             }
             if (!fd.vertices)
-                return fail("invalid flat draw vertices pointer");
+                return "invalid flat draw vertices pointer";
             totalVertices += fd.vertexCount;
             if (totalVertices > level_ui::detail::kMaxVertices)
-                return fail("flat vertex count exceeds limit");
+                return "flat vertex count exceeds limit";
 
             const int32_t l = fd.clip[0], t = fd.clip[1], r = fd.clip[2], b = fd.clip[3];
             if (l < 0 || t < 0 || r < 0 || b < 0 || l > r || t > b ||
-                r > static_cast<int32_t>(flatInput->width) ||
-                b > static_cast<int32_t>(flatInput->height))
-                return fail("invalid flat draw clip");
+                r > static_cast<int32_t>(input.width) ||
+                b > static_cast<int32_t>(input.height))
+                return "invalid flat draw clip";
 
             for (uint32_t v = 0; v < fd.vertexCount; ++v)
             {
                 const level_ui::Vertex& vert = fd.vertices[v];
                 if (!std::isfinite(vert.x) || !std::isfinite(vert.y) ||
                     !std::isfinite(vert.u) || !std::isfinite(vert.v))
-                    return fail("non-finite flat vertex");
+                    return "non-finite flat vertex";
             }
 
             if (fd.image && seenImages.insert(fd.image).second)
@@ -605,16 +685,16 @@ struct Renderer
                 const vk_game::FlatImage& img = *fd.image;
                 if (img.width == 0u || img.width > level_ui::detail::kMaxExtent ||
                     img.height == 0u || img.height > level_ui::detail::kMaxExtent)
-                    return fail("invalid flat image extent");
+                    return "invalid flat image extent";
                 const uint64_t len = static_cast<uint64_t>(img.width) * static_cast<uint64_t>(img.height) * 4ull;
                 if (len > level_ui::detail::kMaxImageBytes ||
                     static_cast<uint64_t>(img.bytes) != len || !img.rgba || img.hash == 0ull)
-                    return fail("invalid flat image payload");
-                if (flatInput->sample && img.hash != level_ui::hashBytes(img.rgba, img.bytes))
-                    return fail("flat image hash mismatch");
+                    return "invalid flat image payload";
+                if (input.sample && img.hash != level_ui::hashBytes(img.rgba, img.bytes))
+                    return "flat image hash mismatch";
                 totalImageBytes += len;
                 if (totalImageBytes > level_ui::detail::kMaxFrameImageBytes)
-                    return fail("flat frame image payload exceeds limit");
+                    return "flat frame image payload exceeds limit";
             }
         }
 
@@ -631,16 +711,15 @@ struct Renderer
             imageMap.emplace(srcImg, std::move(dstImg));
         }
 
-        level_ui::Frame uiFrame;
-        uiFrame.deviceFrame = flatInput->deviceFrame;
-        uiFrame.width = flatInput->width;
-        uiFrame.height = flatInput->height;
-        uiFrame.menu = flatInput->menu;
-        uiFrame.sample = flatInput->sample;
-        uiFrame.draws.reserve(flatInput->count);
-        for (uint32_t i = 0; i < flatInput->count; ++i)
+        uiFrame.deviceFrame = input.deviceFrame;
+        uiFrame.width = input.width;
+        uiFrame.height = input.height;
+        uiFrame.menu = input.menu;
+        uiFrame.sample = input.sample;
+        uiFrame.draws.reserve(input.count);
+        for (uint32_t i = 0; i < input.count; ++i)
         {
-            const vk_game::FlatDraw& fd = flatInput->draws[i];
+            const vk_game::FlatDraw& fd = input.draws[i];
             level_ui::Draw d;
             d.role = static_cast<level_ui::Role>(fd.role);
             d.shadow = fd.shadow;
@@ -654,7 +733,43 @@ struct Renderer
             uiFrame.draws.push_back(std::move(d));
         }
         if (!level_ui::validate(uiFrame))
-            return fail("flat frame failed portable validation");
+            return "flat frame failed portable validation";
+        return nullptr;
+    }
+
+    bool flatFrame(const vk_game::FlatScene* scene, const vk_game::FlatFrame* flatInput,
+        vk_game::FlatResult* flatOutput)
+    {
+        if (flatOutput)
+        {
+            flatOutput->issued = 0;
+            flatOutput->digest = 0;
+        }
+        if (failed || open || textureOpen)
+            return fail("invalid flat frame state");
+        if (!flatEnabled)
+            return fail("flatFrame requires createFlat");
+        if (!flatInput || !flatOutput)
+            return fail("invalid flatFrame arguments");
+        if (flatInput->menu != (scene == nullptr))
+            return fail("flatFrame menu/scene mismatch");
+
+        const uint64_t expectedReadbackBytes =
+            static_cast<uint64_t>(flatInput->width) * static_cast<uint64_t>(flatInput->height) * 4ull;
+        if (flatInput->sample)
+        {
+            if (!flatOutput->before || !flatOutput->after ||
+                static_cast<uint64_t>(flatOutput->bytes) != expectedReadbackBytes)
+                return fail("invalid flat sample readback buffers");
+        }
+        else if (flatOutput->before != nullptr || flatOutput->after != nullptr || flatOutput->bytes != 0u)
+        {
+            return fail("unexpected flat non-sample readback buffers");
+        }
+
+        level_ui::Frame uiFrame;
+        if (const char* error = convertUi(*flatInput, uiFrame))
+            return fail(error);
 
         if (scene)
         {
@@ -744,14 +859,282 @@ struct Renderer
         return true;
     }
 
+    // The old route's layout (vk_flat_bridge.inl): flat/d<deviceFrame>/ with
+    // draws.bin, before.raw and after.raw, and the images under flat/images.
+    static bool writeUiCapture(const std::filesystem::path& directory, const level_ui::Frame& frame,
+        const level_ui::Result& result)
+    {
+        const size_t bytes = size_t(frame.width) * frame.height * 4u;
+        if (result.before.size() != bytes || result.after.size() != bytes)
+            return false;
+        const std::filesystem::path images = directory.parent_path() / "images";
+        std::filesystem::create_directories(images);
+        if (!std::filesystem::create_directory(directory))
+            return false;
+        const auto write = [](const std::filesystem::path& path, const void* data, size_t size) {
+            std::ofstream out(path, std::ios::binary);
+            out.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+            out.close();
+            return !out.fail();
+        };
+        const std::vector<uint32_t> receipt = level_ui::receipt(frame);
+        bool ok = write(directory / "draws.bin", receipt.data(), receipt.size() * sizeof(uint32_t)) &&
+            write(directory / "before.raw", result.before.data(), bytes) &&
+            write(directory / "after.raw", result.after.data(), bytes);
+        for (const level_ui::Draw& draw : frame.draws)
+        {
+            if (!draw.image)
+                continue;
+            char name[24];
+            std::snprintf(name, sizeof(name), "%016llx.rgba", static_cast<unsigned long long>(draw.image->hash));
+            if (!std::filesystem::exists(images / name))
+                ok = write(images / name, draw.image->rgba.data(), draw.image->rgba.size()) && ok;
+        }
+        return ok;
+    }
+
+    // ABI 13 submitFrame on an uploadLevel level. A rejected frame records
+    // nothing and leaves the device usable; a failure after acquisition does
+    // not.
+    bool submit(const vk_frame::Frame& input, vk_frame::Result& result)
+    {
+        const auto report = [&](vk_frame::Status status, const char* token) {
+            result = {sizeof(vk_frame::Result), static_cast<uint32_t>(status), vk_frame::unused, vk_frame::unused,
+                vk_frame::unused, 0, {}};
+            std::strncpy(result.token, token, sizeof(result.token) - 1);
+        };
+        const auto logged = [&] {
+            if (log) log("! R5VK submitFrame: %s", result.token);
+            return false;
+        };
+        const auto reject = [&](const char* token) {
+            report(vk_frame::Status::Rejected, token);
+            return logged();
+        };
+        const auto broken = [&](const char* token) {
+            report(vk_frame::Status::Failed, token);
+            failed = true;
+            return logged();
+        };
+        if (failed)
+        {
+            report(vk_frame::Status::Failed, "device_failed");
+            return logged();
+        }
+        if (open || textureOpen)
+            return reject("frame_state");
+        if (!level)
+            return reject("level_not_uploaded");
+        if (!deferredEnabled)
+            return reject("requires_createDeferred");
+        if (!surfaceMode || !textureSealed || deferredArmedGeneration != level->generation())
+            return reject("surface_not_armed");
+
+        uint32_t viewIndex = 0, section = 0;
+        if (const char* token = gamevk::submit::undrawn(input, viewIndex, section))
+        {
+            reject(token);
+            result.view = viewIndex;
+            result.section = section;
+            return false;
+        }
+        RECT client{};
+        if (!GetClientRect(window, &client))
+            return broken("window_lost");
+        const vk_frame::Resident resident{level->generation(), textureCount,
+            static_cast<uint32_t>(client.right), static_cast<uint32_t>(client.bottom), &level->resident()};
+        if (!vk_frame::validate(input, resident, result))
+        {
+            if (std::strcmp(result.token, "frame_world_generation"))
+                return logged();
+            if (worldGenerationLogged)
+                return false;
+            worldGenerationLogged = true;
+            return logged();
+        }
+        level_ui::Frame uiFrame;
+        std::filesystem::path uiCapture;
+        if (input.ui)
+        {
+            if (const char* error = convertUi(*input.ui, uiFrame))
+            {
+                if (log) log("! R5VK submitFrame ui: %s", error);
+                return reject("ui_invalid");
+            }
+            if (uiFrame.menu)
+                return reject("ui_menu_on_level");
+            // A minimised window has no client size; the presenter skips it.
+            if (resident.width && resident.height &&
+                (uiFrame.width != resident.width || uiFrame.height != resident.height))
+                return reject("ui_extent");
+            if (uiFrame.sample)
+            {
+                if (outputRoot.empty())
+                    return reject("ui_capture_without_OGSR_VK_OUTPUT");
+                if (!context.bresenhamLines)
+                    return reject("ui_capture_without_bresenham_lines");
+                uiCapture = outputRoot / "flat" / ("d" + std::to_string(uiFrame.deviceFrame));
+                std::error_code error;
+                if (std::filesystem::exists(uiCapture, error) || error)
+                    return reject("ui_capture_exists");
+            }
+        }
+
+        const vk_frame::View& view = input.views[0];
+        if (!view.scene || !view.deferred)
+            return reject("view_without_scene");
+        if (view.staticExtraCount && view.staticExtraCount != view.scene->count)
+            return reject("static_extra_count");
+        const vk_frame::StaticExtra* extra = view.staticExtraCount ? view.staticExtra : nullptr;
+        const vk_frame::Wind* wind = view.sections & vk_frame::Section::wind ? view.wind : nullptr;
+        uint32_t ordinal = vk_frame::unused;
+        const vk_frame::LocalShadows* local = view.sections & vk_frame::Section::local ? view.local : nullptr;
+        if (const char* token = gamevk::submit::localLights(*view.deferred, local, ordinal))
+        {
+            reject(token);
+            result.ordinal = ordinal;
+            return false;
+        }
+        if (extra)
+            if (const char* token = gamevk::submit::staticExtra(view, surfaceBindings.data(),
+                    static_cast<uint32_t>(surfaceBindings.size()), ordinal))
+            {
+                reject(token);
+                result.ordinal = ordinal;
+                return false;
+            }
+        if (!view.scene->atmosphere || !level_atmosphere::validate(*view.scene->atmosphere))
+            return reject("atmosphere");
+
+        gamevk::submit::Compact compact;
+        const vk_game::FlatScene scene = gamevk::submit::completeScene(*view.scene);
+        try
+        {
+            compact.build(*view.deferred);
+            world->validateDeferred(scene, compact.packet);
+        }
+        catch (const std::exception& error)
+        {
+            if (log) log("! R5VK submitFrame validation: %s", error.what());
+            return reject("module_validate");
+        }
+
+        if (input.ui && !flat)
+            flat = std::make_unique<gamevk::Flat>(context.physical, context.device, log, context.bresenhamLines);
+
+        worldFrameStarted = true;
+        ++submitRecordings;
+        for (const auto& [at, where] : injections)
+            if (at == submitRecordings)
+            {
+                presenter.injectOutOfDate(where);
+                if (log) log("R5VK test inject out_of_date %s recording=%llu",
+                    where == vkwsi::Inject::Acquire ? "acquire" : "present", submitRecordings);
+            }
+        for (const uint64_t at : resizes)
+            if (at == submitRecordings)
+            {
+                SetWindowPos(window, nullptr, 0, 0, 800, 450, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                if (log) log("R5VK test inject resize recording=%llu", submitRecordings);
+            }
+        vkwsi::Frame target{};
+        // The frame was checked against the client size; a zero size is left to
+        // the presenter, which reports Minimized.
+        const VkExtent2D expected{resident.width, resident.height};
+        const auto acquired = presenter.beginFrame(target, &expected);
+        if (acquired.status == vkwsi::Status::ExtentChanged)
+        {
+            report(vk_frame::Status::Skipped, "extent_changed");
+            return true;
+        }
+        if (acquired.fatal())
+            return broken("acquire");
+        if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
+        {
+            report(vk_frame::Status::Skipped, "not_acquired");
+            return true;
+        }
+        open = true;
+        // A dropped present: the commands reached the queue, so the frame is
+        // finished like any other and only the status differs.
+        bool dropped = false;
+        try
+        {
+            level_ui::Result uiResult{};
+            gamevk::FrameSections sections;
+            sections.wind = wind;
+            if (view.sections & vk_frame::Section::sun)
+                sections.sun = view.sun;
+            if (view.sections & vk_frame::Section::local)
+                sections.local = view.local;
+            if (view.sections & vk_frame::Section::meadow)
+                sections.meadow = view.meadow;
+            sections.mipBias = surfaceMipBias;
+            if (view.sections & vk_frame::Section::wallmarks)
+                sections.wallmarks = view.wallmarks;
+            if (view.sections & vk_frame::Section::emissive)
+                sections.emissive = view.emissive;
+            if (view.sections & vk_frame::Section::equipment)
+                sections.equipment = view.equipment;
+            sections.images = input.images;
+            sections.imageCount = input.imageCount;
+            sections.sceneGeneration = input.sceneGeneration;
+            sections.meshes = input.meshes;
+            sections.meshCount = input.meshCount;
+            sections.frameImages = lightImages(input, sections.sun, sections.local, sections.meadow, sections.emissive, target.slot);
+            world->recordDeferred(target, scene, compact.packet, extra,
+                input.ui ? flat.get() : nullptr, &uiFrame, &uiResult, &sections);
+            const auto presented = presenter.endFrame(target);
+            open = false;
+            dropped = presented.status == vkwsi::Status::OutOfDate;
+            if (!dropped && presented.status != vkwsi::Status::Ok && presented.status != vkwsi::Status::Suboptimal)
+                return broken("present");
+            const bool waited = world->submitted(target);
+            if (input.ui && uiResult.issued != uiFrame.draws.size())
+                return broken("ui_issued_count");
+            if (!uiCapture.empty())
+            {
+                if (!waited && vkDeviceWaitIdle(context.device) != VK_SUCCESS)
+                    return broken("ui_capture_wait");
+                flat->finishAfterWait(target, uiResult);
+                if (!writeUiCapture(uiCapture, uiFrame, uiResult))
+                    return broken("ui_capture_write");
+            }
+        }
+        catch (const std::exception& error)
+        {
+            if (log) log("! R5VK submitFrame: %s", error.what());
+            return broken("record");
+        }
+
+        if (!windLogged && extra && !wind)
+        {
+            uint32_t windy = 0;
+            for (uint32_t i = 0; i < view.staticExtraCount; ++i)
+                windy += extra[i].wind != 0;
+            if (windy && log)
+                log("R5VK wind section inactive, static wind ignored draws=%u", windy);
+            windLogged = windy != 0;
+        }
+        if (dropped)
+            report(vk_frame::Status::Skipped, "present_out_of_date");
+        else
+            report(vk_frame::Status::Submitted, "");
+        if (log)
+            log("R5VK world %s generation=%u serial=%llu", dropped ? "dropped" : "presented", scene.generation,
+                target.serial);
+        return true;
+    }
+
     bool create(HWND window, bool validation, bool withFlat = false, bool deferred = false)
     {
         if (!IsWindow(window))
             return fail("invalid engine HWND");
+        this->window = window;
 
         vkwsi::Context::Options options;
         options.validation = validation;
-        options.bresenhamLines = withFlat;
+        options.bresenhamLines = withFlat || deferred;
         // N7 M1: only the deferred route requests tessellationShader; the
         // Bresenham opt-in and the flat state stay off on this route.
         options.tessellationShader = deferred;
@@ -768,7 +1151,7 @@ struct Renderer
             return fail("deferred device features unavailable (tessellationShader, samplerAnisotropy, textureCompressionBC)");
         flatEnabled = withFlat;
         deferredEnabled = deferred;
-        if (flatEnabled && !context.bresenhamLines && log)
+        if ((flatEnabled || deferred) && !context.bresenhamLines && log)
             log("R5VK flat line rasterization fallback: VK_EXT_line_rasterization/bresenhamLines unavailable; "
                 "reticle uses default line rasterization");
         ui = std::make_unique<gamevk::Ui>(context.physical, context.device, log);
@@ -781,15 +1164,61 @@ struct Renderer
         info.queueFamily = context.family;
         info.hwnd = window;
         info.framesInFlight = frameSlots;
-        info.readback = ui->readbackRequested() || flatEnabled;
+        // UI captures of the ABI 13 route need the swapchain readback.
+        if (deferred)
+        {
+            wchar_t path[32768];
+            const DWORD length = GetEnvironmentVariableW(L"OGSR_VK_OUTPUT", path, static_cast<DWORD>(std::size(path)));
+            if (length >= std::size(path))
+                return fail("OGSR_VK_OUTPUT too long");
+            outputRoot.assign(path, path + length);
+        }
+        info.readback = ui->readbackRequested() || flatEnabled || !outputRoot.empty();
         info.presentMode = VK_PRESENT_MODE_MAILBOX_KHR;
         info.log = options.log;
         if (presenter.create(info).fatal())
             return fail(presenter.lastError().c_str());
 
+        if (deferred && !readInjections(validation))
+            return false;
+
         if (log)
             log("R5VK game ready hwnd=%p slots=%u validation=%u", static_cast<void*>(window), frameSlots,
                 static_cast<unsigned>(context.validationActive));
+        return true;
+    }
+
+    // "present:2,acquire:5,resize_:7": inject before those recordings.
+    bool readInjections(bool validation)
+    {
+        char text[256];
+        const DWORD length = GetEnvironmentVariableA("OGSR_VK_INJECT_OUT_OF_DATE", text, sizeof(text));
+        if (!length)
+            return true;
+        if (length >= sizeof(text))
+            return fail("OGSR_VK_INJECT_OUT_OF_DATE too long");
+        if (!validation)
+        {
+            if (log) log("! R5VK test inject ignored without validation");
+            return true;
+        }
+        for (const char* at = text; *at;)
+        {
+            const bool acquire = !std::strncmp(at, "acquire:", 8);
+            const bool resize = !std::strncmp(at, "resize_:", 8);
+            if (!acquire && !resize && std::strncmp(at, "present:", 8))
+                return fail("OGSR_VK_INJECT_OUT_OF_DATE malformed");
+            char* end = nullptr;
+            const uint64_t number = std::strtoull(at + 8, &end, 10);
+            if (!number || (*end && *end != ','))
+                return fail("OGSR_VK_INJECT_OUT_OF_DATE malformed");
+            if (resize)
+                resizes.push_back(number);
+            else
+                injections.emplace_back(number, acquire ? vkwsi::Inject::Acquire : vkwsi::Inject::Present);
+            at = *end ? end + 1 : end;
+        }
+        if (log) log("R5VK test inject armed %s", text);
         return true;
     }
 
@@ -863,6 +1292,8 @@ struct Renderer
         const auto& stats = presenter.stats();
         const unsigned errors = context.validationErrors.load();
         const unsigned warnings = context.validationWarnings.load();
+        if (log)
+            log("R5VK game warnings other=%u loader=%u", context.otherWarnings.load(), context.loaderWarnings.load());
         if (log)
             log("R5VK game teardown begun=%llu presented=%llu minimize=%llu notReady=%llu "
                 "resizeExtent=%llu resizeRequested=%llu acquireOutOfDate=%llu presentOutOfDate=%llu "
@@ -1010,6 +1441,7 @@ bool __cdecl uploadWorld(const vk_game::WorldBuffers* src) noexcept
 bool __cdecl worldFrame(uint32_t generation, const float* vp, const level_view::Draw* draws, uint32_t count, int32_t capturePlay) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("worldFrame_rejected_on_uploadLevel_level");
         return state.submitFrame(false, generation, vp, draws, count, capturePlay, nullptr, 0);
     });
 }
@@ -1020,6 +1452,7 @@ bool __cdecl treeFrame(uint32_t generation, const float* vp, const level_view::D
     uint32_t batchCount) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("treeFrame_rejected_on_uploadLevel_level");
         return state.submitFrame(true, generation, vp, draws, count, capturePlay, batches, batchCount);
     });
 }
@@ -1032,6 +1465,7 @@ bool __cdecl litFrame(uint32_t generation, const float* vp, const level_view::Dr
     uint32_t batchCount, const level_view::Atmosphere* atmosphere) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("litFrame_rejected_on_uploadLevel_level");
         return state.litFrame(generation, vp, draws, count, capturePlay,
             batches, batchCount, atmosphere);
     });
@@ -1044,6 +1478,7 @@ bool __cdecl rigidFrame(uint32_t generation, const float* vp, const level_view::
     const vk_game::RigidDraw* rigid, uint32_t rigidCount) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("rigidFrame_rejected_on_uploadLevel_level");
         return state.rigidFrame(generation, vp, draws, count, capturePlay,
             batches, batchCount, atmosphere, rigid, rigidCount);
     });
@@ -1057,6 +1492,7 @@ bool __cdecl skinFrame(uint32_t generation, const float* vp, const level_view::D
     const vk_game::SkinDraw* skin, uint32_t skinCount) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("skinFrame_rejected_on_uploadLevel_level");
         return state.skinFrame(generation, vp, draws, count, capturePlay,
             batches, batchCount, atmosphere, rigid, rigidCount, skin, skinCount);
     });
@@ -1072,6 +1508,7 @@ bool __cdecl handsFrame(uint32_t generation, const float* vp, const level_view::
     const float* handsProjection) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("handsFrame_rejected_on_uploadLevel_level");
         return state.handsFrame(generation, vp, draws, count, capturePlay,
             batches, batchCount, atmosphere, rigid, rigidCount, skin, skinCount,
             hands, handCount, handsProjection);
@@ -1082,6 +1519,7 @@ bool __cdecl flatFrame(const vk_game::FlatScene* scene, const vk_game::FlatFrame
     vk_game::FlatResult* result) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("flatFrame_rejected_on_uploadLevel_level");
         return state.flatFrame(scene, frame, result);
     });
 }
@@ -1091,6 +1529,7 @@ bool __cdecl flatFrame(const vk_game::FlatScene* scene, const vk_game::FlatFrame
 bool __cdecl deferredFrame(const vk_game::FlatScene* scene, const vk_game::DeferredPacket* deferred) noexcept
 {
     return call<bool>([&](Renderer& state) {
+        if (state.level) return state.fail("deferredFrame_rejected_on_uploadLevel_level");
         return state.deferredFrame(scene, deferred);
     });
 }
@@ -1104,8 +1543,11 @@ bool __cdecl uploadLevel(const vk_frame::LevelBuffers* src) noexcept
         if (state.failed || state.open || state.world || state.level || state.textures || !src ||
             src->bytes != sizeof(vk_frame::LevelBuffers) || src->worldGeneration <= state.lastGeneration)
             return state.fail("invalid level upload generation or state");
-        state.level = std::make_unique<gamevk::LevelGpu>(state.context.physical, state.context.device,
+        auto level = std::make_unique<gamevk::LevelGpu>(state.context.physical, state.context.device,
             state.context.queue, state.context.family, *src);
+        auto world = std::make_unique<gamevk::World>(state.context.physical, state.context.device, state.log, *level);
+        state.level = std::move(level);
+        state.world = std::move(world);
         state.lastGeneration = src->worldGeneration;
         if (state.log)
             state.log("R5VK level uploaded generation=%u set0=%u set1=%u", src->worldGeneration,
@@ -1129,13 +1571,19 @@ bool __cdecl submitFrame(const vk_frame::Frame* frame, vk_frame::Result* result)
         report(vk_frame::Status::Rejected, !frame ? "frame_null" : "renderer_missing");
         return false;
     }
-    const Renderer& state = *renderer;
-    const vk_frame::Resident resident{
-        state.level ? state.level->generation() : state.world ? state.world->generation() : 0u, state.textureCount,
-        state.reportedExtent.width, state.reportedExtent.height, state.level ? &state.level->resident() : nullptr};
-    if (vk_frame::validate(*frame, resident, *result))
-        report(vk_frame::Status::Failed, "frame_route_not_implemented");
-    if (state.log) state.log("! R5VK submitFrame: %s", result->token);
+    try
+    {
+        return renderer->submit(*frame, *result);
+    }
+    catch (const std::exception& error)
+    {
+        renderer->fail(error.what());
+    }
+    catch (...)
+    {
+        renderer->fail("unexpected module exception");
+    }
+    report(vk_frame::Status::Failed, "exception");
     return false;
 }
 
@@ -1198,6 +1646,14 @@ constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, r
     surfaceBegin, treeFrame, litFrame, rigidFrame, skinFrame, handsFrame, createFlat, flatFrame,
     createDeferred, deferredFrame, vk_frame::layout, uploadLevel, submitFrame};
 }
+
+#ifdef R5VK_PLANTED
+// Marks the test build: the engine and the launchers refuse a module with it.
+extern "C" __declspec(dllexport) int __cdecl r5vkPlanted() noexcept
+{
+    return 1;
+}
+#endif
 
 extern "C" __declspec(dllexport) const vk_game::Api* __cdecl GetVkGameApi() noexcept
 {

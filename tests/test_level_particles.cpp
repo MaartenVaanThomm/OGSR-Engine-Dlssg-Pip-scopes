@@ -148,6 +148,14 @@ TEST(LevelParticles, OnlySingleTextureXaddCanOmitUnboundDistortion) {
     CHECK(!optionalParticleDistortion(true, shader, sprite, 1, 0, true));
 }
 
+TEST(LevelParticles, ClampAddressingIsReportedOnEitherAxis) {
+    using level_preview::particleSpriteClamped;
+    CHECK(particleSpriteClamped(3, 3));
+    CHECK(particleSpriteClamped(3, 1));
+    CHECK(particleSpriteClamped(1, 3));
+    CHECK(!particleSpriteClamped(1, 1));
+}
+
 TEST(LevelParticles, DistortionGapKeepsSpriteAndLaterMaskOrdinal) {
     auto img = std::make_shared<const Image>(MakeTinyImage("particles\\gap"));
     Stream stream = MakeStream({

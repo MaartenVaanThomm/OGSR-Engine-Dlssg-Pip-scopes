@@ -225,7 +225,7 @@ struct GrassPass::State
             const VkDescriptorImageInfo images[4]{
                 {VK_NULL_HANDLE, in.frameImages->view(b.image), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
                 {VK_NULL_HANDLE, in.levelTextures->view(w.image), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-                {in.frameImages->sampler(), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED},
+                {(in.sampler ? in.sampler : in.frameImages->sampler()), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED},
                 {linearWrap, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}};
             write(sets[i], 18, buffers, images);
         }
@@ -244,7 +244,7 @@ struct GrassPass::State
             const VkDescriptorImageInfo images[4]{
                 {VK_NULL_HANDLE, in.frameImages->view(g.baseImage), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
                 {VK_NULL_HANDLE, in.frameImages->view(g.hemiImage), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-                {in.frameImages->sampler(), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED},
+                {(in.sampler ? in.sampler : in.frameImages->sampler()), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED},
                 {linearWrap, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}};
             write(sets[set], 17, buffers, images);
         }
@@ -281,8 +281,10 @@ struct GrassPass::State
         vkUpdateDescriptorSets(device, 6, writes.data(), 0, nullptr);
     }
 
-    void record(VkCommandBuffer command, const GrassInputs& in, const GrassTargets& targets, VkAttachmentLoadOp load)
+    uint32_t record(VkCommandBuffer command, const GrassInputs& in, const GrassTargets& targets, VkAttachmentLoadOp load,
+        uint32_t* lodDraws)
     {
+        uint32_t grassDraws = 0, lods = 0;
         const Target* colors[3]{targets.id, targets.albedoGloss, targets.position};
         for (int i = 0; i < 3; ++i)
             if (!colors[i] || colors[i]->format() != kColors[i])
@@ -337,6 +339,7 @@ struct GrassPass::State
                     &sets[m.grassCount + i], 0, nullptr);
                 vkCmdDrawIndexed(command, m.lods[i].count / 4u * 6u, 1, 0, first, 0);
                 first += static_cast<int32_t>(m.lods[i].count);
+                ++lods;
             }
         }
         vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, in.cull == VK_CULL_MODE_BACK_BIT ? back : none);
@@ -351,11 +354,15 @@ struct GrassPass::State
             vkCmdBindVertexBuffers(command, 0, 2, buffers, offsets);
             vkCmdBindIndexBuffer(command, indices.buffer, indexAt, VK_INDEX_TYPE_UINT16);
             vkCmdDrawIndexed(command, mesh.indexCount, b.count, 0, 0, 0);
+            ++grassDraws;
             vertexAt += VkDeviceSize{mesh.vertexCount} * kVertexStride;
             indexAt += VkDeviceSize{mesh.indexCount} * 2;
             instanceAt += VkDeviceSize{b.count} * kInstanceStride;
         }
         vkCmdEndRendering(command);
+        if (lodDraws)
+            *lodDraws = lods;
+        return grassDraws;
     }
 };
 
@@ -365,9 +372,10 @@ GrassPass::GrassPass(VkPhysicalDevice physical, VkDevice device, float mipBias)
     state_->create(mipBias);
 }
 GrassPass::~GrassPass() = default;
-void GrassPass::record(
-    VkCommandBuffer command, const GrassInputs& inputs, const GrassTargets& targets, VkAttachmentLoadOp load)
+uint32_t GrassPass::record(
+    VkCommandBuffer command, const GrassInputs& inputs, const GrassTargets& targets, VkAttachmentLoadOp load,
+    uint32_t* lodDraws)
 {
-    state_->record(command, inputs, targets, load);
+    return state_->record(command, inputs, targets, load, lodDraws);
 }
 }

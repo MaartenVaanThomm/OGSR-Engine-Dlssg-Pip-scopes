@@ -39,6 +39,7 @@
 
 #include "buffers.h"
 #include "game_deferred_spv.h"
+#include "n7_spv.h"
 #include "level_model_surface.h"
 #include "level_rigid.h"
 #include "level_rigid_shader.h"
@@ -148,6 +149,7 @@ struct DrawMeta
     VkDeviceSize replicaOffset = 0;
     VkImageView images[kModelTextureCount] = {}; // stage views, fallback stage 0
     bool patch = false; // level_model_surface::isPN mode
+    bool n7 = false;    // modes 10-12: the pinned N7 modules and their bindings
     uint8_t b0[kB0Bytes] = {};
     uint8_t b2[kB2Bytes] = {};
     uint8_t b3[kB3Bytes] = {};
@@ -292,14 +294,14 @@ void fillB2(uint8_t* dst, const vk_game::DeferredModelBinding& binding,
     b2.negative[0] = binding.negative[0];
     b2.negative[1] = binding.negative[1];
     b2.negative[2] = binding.negative[2];
-    b2.negative[3] = 0.0f;
+    b2.negative[3] = binding.foliageGloss; // zero except ArefFoliage
     if (!hands)
     {
         b2.translation[0] = view[12];
         b2.translation[1] = view[13];
         b2.translation[2] = view[14];
     }
-    b2.translation[3] = 0.0f;
+    b2.translation[3] = binding.wetness; // zero except ArefFoliage
     std::memcpy(dst, &b2, sizeof(b2));
 }
 
@@ -358,6 +360,16 @@ struct DeferredModels::State
     VkDescriptorSetLayout skinSetLayout = VK_NULL_HANDLE;
     VkPipelineLayout rigidLayout = VK_NULL_HANDLE;
     VkPipelineLayout skinLayout = VK_NULL_HANDLE;
+    VkDescriptorSetLayout n7RigidSetLayout = VK_NULL_HANDLE;
+    VkDescriptorSetLayout n7SkinSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout n7RigidLayout = VK_NULL_HANDLE;
+    VkPipelineLayout n7SkinLayout = VK_NULL_HANDLE;
+    VkShaderModule n7RigidVsModule = VK_NULL_HANDLE;
+    VkShaderModule n7RigidPsModule = VK_NULL_HANDLE;
+    VkShaderModule n7SkinVsModule = VK_NULL_HANDLE;
+    VkShaderModule n7SkinPsModule = VK_NULL_HANDLE;
+    VkPipeline n7RigidTriangle = VK_NULL_HANDLE;
+    VkPipeline n7SkinTriangle = VK_NULL_HANDLE;
     VkDescriptorPool pools[Ui::slotCount] = {};
     struct PoolCapacity
     {
@@ -428,7 +440,26 @@ struct DeferredModels::State
         rigidPatch = VK_NULL_HANDLE;
         skinTriangle = VK_NULL_HANDLE;
         skinPatch = VK_NULL_HANDLE;
-        VkShaderModule* modules[] = {&rigidVsModule, &rigidPsModule, &rigidHsModule,
+        for (VkPipeline* pipeline : {&n7RigidTriangle, &n7SkinTriangle})
+        {
+            if (*pipeline)
+                vkDestroyPipeline(device, *pipeline, nullptr);
+            *pipeline = VK_NULL_HANDLE;
+        }
+        for (VkPipelineLayout* layout : {&n7RigidLayout, &n7SkinLayout})
+        {
+            if (*layout)
+                vkDestroyPipelineLayout(device, *layout, nullptr);
+            *layout = VK_NULL_HANDLE;
+        }
+        for (VkDescriptorSetLayout* layout : {&n7RigidSetLayout, &n7SkinSetLayout})
+        {
+            if (*layout)
+                vkDestroyDescriptorSetLayout(device, *layout, nullptr);
+            *layout = VK_NULL_HANDLE;
+        }
+        VkShaderModule* modules[] = {&n7RigidVsModule, &n7RigidPsModule, &n7SkinVsModule, &n7SkinPsModule,
+            &rigidVsModule, &rigidPsModule, &rigidHsModule,
             &rigidDsModule, &skinVsModule, &skinPsModule, &skinHsModule, &skinDsModule};
         for (VkShaderModule* module : modules)
         {
@@ -475,10 +506,14 @@ struct DeferredModels::State
         sampler = VK_NULL_HANDLE;
     }
 
+    // M1 (modes 1-9) and N7 (modes 10-12) shift textures and samplers differently.
+    static uint32_t textureBinding(bool n7) { return n7 ? 16u : 4u; }
+    static uint32_t samplerBinding(bool n7) { return n7 ? 48u : 16u; }
+
     // Exactly the reflected deferred-model bindings: dynamic constant blocks
     // at 0..3 (b1 skin-only, vertex stage), the six model textures at 4..9
     // and the sampler at 16, one descriptor each.
-    VkDescriptorSetLayout makeSetLayout(bool skin)
+    VkDescriptorSetLayout makeSetLayout(bool skin, bool n7)
     {
         VkDescriptorSetLayoutBinding bindings[11]{};
         bindings[0] = {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1,
@@ -496,10 +531,10 @@ struct DeferredModels::State
             nullptr};
         for (uint32_t i = 0; i < kModelTextureCount; ++i)
         {
-            bindings[count++] = {4 + i, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1,
+            bindings[count++] = {textureBinding(n7) + i, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1,
                 VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
         }
-        bindings[count++] = {16, VK_DESCRIPTOR_TYPE_SAMPLER, 1,
+        bindings[count++] = {samplerBinding(n7), VK_DESCRIPTOR_TYPE_SAMPLER, 1,
             VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
         VkDescriptorSetLayoutCreateInfo info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         info.bindingCount = count;
@@ -558,7 +593,7 @@ struct DeferredModels::State
     // write, one viewport/scissor as dynamic state (never recorded here),
     // no blending. patch selects the HSModel/DSModel twin with 3-control-
     // point patch lists; triangle keeps the plain VS/PS pair.
-    VkPipeline makePipeline(VkPipelineLayout layout, bool skinFamily, bool patch)
+    VkPipeline makePipeline(VkPipelineLayout layout, bool skinFamily, bool patch, bool n7 = false)
     {
         VkVertexInputBindingDescription vertexBindings[2];
         std::array<VkVertexInputAttributeDescription, 7> attributes{};
@@ -592,9 +627,10 @@ struct DeferredModels::State
         VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
         cb.attachmentCount = 3;
         cb.pAttachments = blends;
-        const VkDynamicState dynamicStates[]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        const VkDynamicState dynamicStates[]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
+            VK_DYNAMIC_STATE_CULL_MODE, VK_DYNAMIC_STATE_FRONT_FACE, VK_DYNAMIC_STATE_DEPTH_COMPARE_OP};
         VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-        dyn.dynamicStateCount = 2;
+        dyn.dynamicStateCount = 5;
         dyn.pDynamicStates = dynamicStates;
         const VkFormat formats[]{kIdFormat, kAlbedoFormat, kPositionFormat};
         VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
@@ -606,12 +642,12 @@ struct DeferredModels::State
         uint32_t stageCount = 0;
         if (skinFamily)
         {
-            stages[stageCount++] = shaderStage(VK_SHADER_STAGE_VERTEX_BIT, skinVsModule,
+            stages[stageCount++] = shaderStage(VK_SHADER_STAGE_VERTEX_BIT, n7 ? n7SkinVsModule : skinVsModule,
                 "VSDeferred");
         }
         else
         {
-            stages[stageCount++] = shaderStage(VK_SHADER_STAGE_VERTEX_BIT, rigidVsModule,
+            stages[stageCount++] = shaderStage(VK_SHADER_STAGE_VERTEX_BIT, n7 ? n7RigidVsModule : rigidVsModule,
                 "VSDeferred");
         }
         if (patch)
@@ -633,12 +669,12 @@ struct DeferredModels::State
         }
         if (skinFamily)
         {
-            stages[stageCount++] = shaderStage(VK_SHADER_STAGE_FRAGMENT_BIT, skinPsModule,
+            stages[stageCount++] = shaderStage(VK_SHADER_STAGE_FRAGMENT_BIT, n7 ? n7SkinPsModule : skinPsModule,
                 "PSDeferred");
         }
         else
         {
-            stages[stageCount++] = shaderStage(VK_SHADER_STAGE_FRAGMENT_BIT, rigidPsModule,
+            stages[stageCount++] = shaderStage(VK_SHADER_STAGE_FRAGMENT_BIT, n7 ? n7RigidPsModule : rigidPsModule,
                 "PSDeferred");
         }
 
@@ -663,10 +699,14 @@ struct DeferredModels::State
 
     void createStatic()
     {
-        rigidSetLayout = makeSetLayout(false);
-        skinSetLayout = makeSetLayout(true);
+        rigidSetLayout = makeSetLayout(false, false);
+        skinSetLayout = makeSetLayout(true, false);
+        n7RigidSetLayout = makeSetLayout(false, true);
+        n7SkinSetLayout = makeSetLayout(true, true);
         rigidLayout = makeLayout(rigidSetLayout);
         skinLayout = makeLayout(skinSetLayout);
+        n7RigidLayout = makeLayout(n7RigidSetLayout);
+        n7SkinLayout = makeLayout(n7SkinSetLayout);
         rigidVsModule = createShaderModule(device, deferred_spv::rigidVSDeferred);
         rigidPsModule = createShaderModule(device, deferred_spv::rigidPSDeferred);
         rigidHsModule = createShaderModule(device, deferred_spv::rigidHSModel);
@@ -679,6 +719,13 @@ struct DeferredModels::State
         rigidPatch = makePipeline(rigidLayout, false, true);
         skinTriangle = makePipeline(skinLayout, true, false);
         skinPatch = makePipeline(skinLayout, true, true);
+        n7RigidVsModule = createShaderModule(device, n7_spv::rigid_VSDeferred);
+        n7RigidPsModule = createShaderModule(device, n7_spv::rigid_PSDeferred);
+        n7SkinVsModule = createShaderModule(device, n7_spv::skin_VSDeferred);
+        n7SkinPsModule = createShaderModule(device, n7_spv::skin_PSDeferred);
+        // No PN variants: isPN is false for modes 10-12.
+        n7RigidTriangle = makePipeline(n7RigidLayout, false, false, true);
+        n7SkinTriangle = makePipeline(n7SkinLayout, true, false, true);
     }
 
     // Grows (recreating) the slot pool when any descriptor count outgrows
@@ -792,6 +839,7 @@ struct DeferredModels::State
             fillB3(draw.b3, binding);
             draw.patch =
                 level_model_surface::isPN(static_cast<level_model_surface::Mode>(binding.mode));
+            draw.n7 = binding.mode >= static_cast<uint32_t>(level_model_surface::Mode::FlatDetail);
             const DeferredModelAssets::Replica replica = assets.geometry(frame, 0, i);
             draw.replicaBuffer = replica.buffer;
             draw.replicaOffset = replica.offset;
@@ -871,6 +919,7 @@ struct DeferredModels::State
             fillB3(draw.b3, binding);
             draw.patch =
                 level_model_surface::isPN(static_cast<level_model_surface::Mode>(binding.mode));
+            draw.n7 = binding.mode >= static_cast<uint32_t>(level_model_surface::Mode::FlatDetail);
             const DeferredModelAssets::Replica replica = assets.geometry(frame, streamIndex, i);
             draw.replicaBuffer = replica.buffer;
             draw.replicaOffset = replica.offset;
@@ -936,7 +985,7 @@ struct DeferredModels::State
         {
             writes[count] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
             writes[count].dstSet = set;
-            writes[count].dstBinding = 4 + i;
+            writes[count].dstBinding = textureBinding(draw.n7) + i;
             writes[count].descriptorCount = 1;
             writes[count].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
             writes[count].pImageInfo = &imageInfos[i];
@@ -944,7 +993,7 @@ struct DeferredModels::State
         }
         writes[count] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[count].dstSet = set;
-        writes[count].dstBinding = 16;
+        writes[count].dstBinding = samplerBinding(draw.n7);
         writes[count].descriptorCount = 1;
         writes[count].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
         writes[count].pImageInfo = &samplerInfo;
@@ -1078,8 +1127,9 @@ struct DeferredModels::State
             layouts.reserve(needed.sets);
             for (uint32_t s = 0; s < kStreamCount; ++s)
             {
-                layouts.insert(layouts.end(), prepared[s].draws.size(),
-                    s == 0 ? rigidSetLayout : skinSetLayout);
+                for (const DrawMeta& draw : prepared[s].draws)
+                    layouts.push_back(s == 0 ? (draw.n7 ? n7RigidSetLayout : rigidSetLayout)
+                                             : (draw.n7 ? n7SkinSetLayout : skinSetLayout));
             }
             allocated.resize(needed.sets);
             VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
@@ -1148,24 +1198,24 @@ struct DeferredModels::State
         const VkPipelineLayout layout = skinFamily ? skinLayout : rigidLayout;
         const VkPipeline triangle = skinFamily ? skinTriangle : rigidTriangle;
         const VkPipeline patch = skinFamily ? skinPatch : rigidPatch;
-        bool currentPatch = false;
-        bool haveCurrent = false;
+        VkPipeline current = VK_NULL_HANDLE;
         const size_t count = slot.draws[stream].size();
         for (size_t i = 0; i < count; ++i)
         {
             const DrawMeta& draw = slot.draws[stream][i];
-            if (!haveCurrent || draw.patch != currentPatch)
+            const VkPipeline pipeline = draw.n7 ? (skinFamily ? n7SkinTriangle : n7RigidTriangle)
+                                                : draw.patch ? patch : triangle;
+            if (pipeline != current)
             {
-                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    draw.patch ? patch : triangle);
-                currentPatch = draw.patch;
-                haveCurrent = true;
+                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+                current = pipeline;
             }
             VkDescriptorSet set = slot.sets[stream][i];
             check(set != VK_NULL_HANDLE, "invalid deferred models descriptor set");
             const DynamicOffsetPack dynamicOffsets = packDynamicOffsets(
                 skinFamily, draw.b0Offset, draw.b1Offset, draw.b2Offset, draw.b3Offset);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set,
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                draw.n7 ? (skinFamily ? n7SkinLayout : n7RigidLayout) : layout, 0, 1, &set,
                 dynamicOffsets.count, dynamicOffsets.offsets);
             const VkBuffer buffers[2] = {slot.vertexBuffers[stream], draw.replicaBuffer};
             const VkDeviceSize offsets[2] = {draw.vbOffset, draw.replicaOffset};
@@ -1193,8 +1243,15 @@ void DeferredModels::prepare(const vkwsi::Frame& frame, const vk_game::FlatScene
     state_->prepare(frame, scene, packet, assets, streams);
 }
 
-void DeferredModels::record(const vkwsi::Frame& frame, uint32_t stream)
+void DeferredModels::record(const vkwsi::Frame& frame, uint32_t stream, bool r4State)
 {
+    if (frame.cmd)
+    {
+        const DeferredModelStyle& style = state_->style;
+        vkCmdSetCullMode(frame.cmd, r4State ? VK_CULL_MODE_BACK_BIT : style.cull);
+        vkCmdSetFrontFace(frame.cmd, r4State ? VK_FRONT_FACE_CLOCKWISE : style.frontFace);
+        vkCmdSetDepthCompareOp(frame.cmd, r4State ? VK_COMPARE_OP_LESS_OR_EQUAL : style.depth);
+    }
     state_->record(frame, stream);
 }
 

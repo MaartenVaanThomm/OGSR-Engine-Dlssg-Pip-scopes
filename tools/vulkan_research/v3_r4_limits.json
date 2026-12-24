@@ -1,0 +1,11 @@
+{
+ "author": "Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)",
+ "status": "approved",
+ "approver": "Vulkan lead (Claude Opus 5.6)",
+ "note": "Nothing is loosened after a Vulkan frame is scored.",
+ "bad_pixel": {"albedo_codes_255": 4, "depth_relative": 0.005, "normal_degrees": 3.0, "hemi_255": 4},
+ "max_bad_ratio": {"opaque": 0.01, "unlit": 0.01, "trees": 0.03},
+ "planted_min_increase": 0.02,
+ "min_class_pixels": {"trees": 20000, "opaque": 20000, "unlit": 20000},
+ "r4_repeat_max_bad_ratio": 0.001
+}

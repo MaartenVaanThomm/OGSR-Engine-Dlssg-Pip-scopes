@@ -43,6 +43,16 @@ int skeleton_reference_visibox_jitter(const char* name, u32 frame, int count)
 void check_kinematics(CKinematics* _k, LPCSTR s);
 #endif
 
+void CKinematics::ReferenceDrawn(const char* pass)
+{
+    if (!ImmersionReplay::ReferenceActive())
+        return;
+    // The scorers require this line, so an exe without the watch cannot pass as clean.
+    static std::once_flag armed;
+    std::call_once(armed, [] { Msg("N7LATEBONES armed"); });
+    LateBones.Drawn(Device.dwFrame, pass);
+}
+
 void CKinematics::CalculateBones(BOOL bForceExact)
 {
     std::scoped_lock UCalc_Lock(UCalc_Mutex);
@@ -76,6 +86,10 @@ void CKinematics::CalculateBones(BOOL bForceExact)
 
     Bone_Calculate(bones->at(iRoot), &Fidentity);
 
+    if (ImmersionReplay::ReferenceActive())
+        if (const char* drawn = LateBones.Recalculated(Device.dwFrame))
+            Msg("N7LATEBONES play=%d dev=%u model=%s pass=%s", ImmersionReplay::PlayFrameIndex(), Device.dwFrame, dbg_name.c_str(), drawn);
+
 #ifdef DEBUG
     check_kinematics(this, dbg_name.c_str());
     Device.Statistic->Animation.End();
@@ -93,7 +107,7 @@ void CKinematics::CalculateBones(BOOL bForceExact)
         // Reference mode: same jitter for the same model on the same frame, in the live
         // [0, psSkeletonUpdate - 1) range, without drawing the worker threads' ::Random streams.
         UCalc_Visibox = -(ImmersionReplay::ReferenceActive()
-                              ? skeleton_reference_visibox_jitter(dbg_name.c_str(), Device.dwFrame, psSkeletonUpdate - 1)
+                              ? skeleton_reference_visibox_jitter(dbg_name.c_str(), ImmersionReplay::ReferenceTick(), psSkeletonUpdate - 1)
                               : ::Random.randI(psSkeletonUpdate - 1));
 
         u32 count_bones = 0;

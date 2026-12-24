@@ -389,17 +389,32 @@ TEST(VkSkin, PackingKeepsTheFSkinnedWeightLayoutAndNeverRepairsTheResidual)
     CHECK(!vk_skin::core::packVertex(badPos, nrm, j2, w2, 2, v, error) && std::string(error) == "skin_position_not_finite");
     const float badNrm[3] = {0, nan, 0};
     CHECK(!vk_skin::core::packVertex(pos, badNrm, j2, w2, 2, v, error) && std::string(error) == "skin_normal_not_finite");
-    const float big[4] = {1.5f, 0, 0, 0};
-    CHECK(!vk_skin::core::packVertex(pos, nrm, j2, big, 2, v, error) && std::string(error) == "skin_weight_out_of_range");
-    const float negative[4] = {-0.1f, 0, 0, 0};
-    CHECK(!vk_skin::core::packVertex(pos, nrm, j2, negative, 2, v, error) && std::string(error) == "skin_weight_out_of_range");
     const float nanWeight[4] = {nan, 0, 0, 0};
     CHECK(!vk_skin::core::packVertex(pos, nrm, j2, nanWeight, 2, v, error) && std::string(error) == "skin_weight_not_finite");
     CHECK(!vk_skin::core::packVertex(pos, nrm, j2, w2, 0, v, error) && std::string(error) == "skin_influences");
     CHECK(!vk_skin::core::packVertex(pos, nrm, j2, w2, 5, v, error) && std::string(error) == "skin_influences");
-    // 3W with three explicit weights summing far past 1 leaves an out-of-range residual.
-    const float wide[4] = {0.9f, 0.9f, 0, 0};
-    CHECK(!vk_skin::core::packVertex(pos, nrm, j3, wide, 3, v, error) && std::string(error) == "skin_residual_range");
+    // Stored weights outside [0,1] take R4's clamped byte, u8(clampr(iFloor(w*255+.5),0,255))
+    // (FSkinned.cpp:97, :150-151, :226-227).
+    const auto r4 = [](float w) {
+        const float f = std::floor(w * 255.f + .5f);
+        return static_cast<float>(static_cast<uint8_t>(f < 0.f ? 0.f : (f > 255.f ? 255.f : f))) / 255.f;
+    };
+    for (const float w : {1.5f, -0.1f, 1e30f, -1e30f})
+    {
+        const float stored[4] = {w, 0, 0, 0};
+        CHECK(vk_skin::core::packVertex(pos, nrm, j2, stored, 2, v, error));
+        CHECK_EQ(v.weights[1], r4(w));
+        CHECK_EQ(v.weights[0], 1.f - r4(w));
+    }
+    // 4W residual far below -1/255 is what R4's shader reads; kept bitwise.
+    const uint16_t four[4] = {0, 1, 2, 3};
+    const float heavy[4] = {0.9f, 1.2f, 0.8f, 0};
+    CHECK(vk_skin::core::packVertex(pos, nrm, four, heavy, 4, v, error));
+    CHECK_EQ(v.weights[0], r4(0.9f));
+    CHECK_EQ(v.weights[1], 1.f);
+    CHECK_EQ(v.weights[2], r4(0.8f));
+    CHECK_EQ(v.weights[3], 1.f - r4(0.9f) - r4(1.2f) - r4(0.8f));
+    CHECK(v.weights[3] < -1.f);
 
     // A degenerate normal stays untouched by normalize_safe and then quantizes to the centre.
     const float zero[3] = {0, 0, 0};

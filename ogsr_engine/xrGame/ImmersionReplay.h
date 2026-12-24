@@ -45,6 +45,10 @@ bool SimClockActive();
 // True when the launch asked for -immersion_reference and it was not refused. Valid from the first
 // call, before any replay is armed, and callable from any thread.
 bool ReferenceActive();
+// The time input of every reference-mode seed. Device.dwTimeGlobal, not
+// Device.dwFrame: under the fixed clock it matches between two runs, while the
+// frame number depends on how long each renderer's boot took.
+unsigned int ReferenceTick();
 // Generator for camera effects (zoom sway, shot kick, psy shake): the main-thread ::Random unless
 // ReferenceActive(), then a dedicated fixed-seed stream that the rest of the game cannot disturb.
 CRandom& CameraRandom();

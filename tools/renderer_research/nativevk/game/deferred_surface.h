@@ -57,6 +57,7 @@
 
 #include "vk_game_api.h"
 #include "vk_deferred_packet.h"
+#include "vk_frame.h"
 #include "level_surface.h"
 #include "textures.h"
 #include "vkwsi.h"
@@ -134,7 +135,9 @@ public:
     // rebuilding a bigger pool before releasing the smaller one, so a
     // failure never loses capacity. Throws std::runtime_error on failure.
     void prepare(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
-        const vk_game::DeferredPacket& packet);
+        const vk_game::DeferredPacket& packet,
+        const vk_frame::StaticExtra* extra = nullptr,
+        const vk_frame::Wind* wind = nullptr); // null: trees are still
 
     // Records the prepared draws onto frame.cmd inside the caller's active
     // rendering scope: per row, the deferred pipeline matching the prepared
@@ -147,8 +150,9 @@ public:
     // layout changes; no slot mutation beyond the once-per-frame record
     // mark. Throws std::runtime_error when the frame was not prepared or
     // any row contract breaks.
+    // r4State as in DeferredModels::record; false keeps the M1 state.
     void record(const vkwsi::Frame& frame, VkBuffer geometry,
-        VkBuffer treeInstances, const DrawBuffers* rows, uint32_t count);
+        VkBuffer treeInstances, const DrawBuffers* rows, uint32_t count, bool r4State = false);
 
 private:
     struct State;

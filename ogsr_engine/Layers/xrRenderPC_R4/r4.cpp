@@ -12,6 +12,8 @@
 #include "cordon_rigid.h" // N6.1 (Claude Sonnet 5.5)
 #include "vk_flat_bridge.h" // N6.3 -level_ui tap finish (Claude Sonnet 5.5, 14 December 2026)
 #include "r4_casters.h"
+#include "level_collect_load.h"
+#include "../../Include/level_backend.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xr_3da/CustomHUD.h"
 #include "../../xr_3da/igame_persistent.h"
@@ -101,14 +103,8 @@ public:
 
 //////////////////////////////////////////////////////////////////////////
 // Just two static storage
-void CRender::create()
+void CRender::createOptions()
 {
-    particles_pool.init();
-    light_pool.init();
-    r_sun.sun_cascade_pool.init();
-
-    Device.seqFrame.Add(this, REG_PRIORITY_HIGH + 10000);
-
     m_SMAPSize = 0; //этому параметру присваивается нужное значение непосредственно перед компиляцией нужного шейдера, т.к. в каждом шейдере теперь используется разный размер smap
 
     // options (smap-pool-size)
@@ -140,6 +136,28 @@ void CRender::create()
 
         Msg("Export custom shader done!!!");
     }
+}
+
+void CRender::create()
+{
+    particles_pool.init();
+    light_pool.init();
+    r_sun.sun_cascade_pool.init();
+
+    Device.seqFrame.Add(this, REG_PRIORITY_HIGH + 10000);
+
+    createOptions();
+
+    if (HW.noLegacy)
+    {
+        // vk_collect: Vulkan owns the GPU targets. Keep the CPU pools, the model
+        // factory, the shader library and a dimension-only Target.
+        Target = xr_new<CRenderTarget>();
+        Models = xr_new<CModelPool>();
+        PSLibrary.OnCreate();
+        Msg("R5VK collect CPU renderer ready");
+        return;
+    }
 
     Target = xr_new<CRenderTarget>(); // Main target
 
@@ -166,6 +184,11 @@ void CRender::destroy()
 #ifdef DX10_FLUID_ENABLE
     FluidManager.Destroy();
 #endif
+
+    // A quit can reach destroy() with the level still loaded (no level_Unload):
+    // release it while xrCore is alive. unload() is a no-op once the catalog is clear.
+    if (level_backend::catalogUploads())
+        level_collect_load::unload();
 
     lstRenderables.clear();
     lstLights.clear();
@@ -527,7 +550,8 @@ u32 CRender::GetCacheStatPolys()
 template <typename T>
 static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 const buffer_size, LPCSTR const file_name, T*& result, bool const disasm, const char* dbg_name)
 {
-    result->sh = ShaderTypeTraits<T>::CreateHWShader(buffer, buffer_size);
+    result->sh = HW.noLegacy ? nullptr : ShaderTypeTraits<T>::CreateHWShader(buffer, buffer_size);
+    result->present = HW.noLegacy || result->sh;
 
     if (result->sh)
     {
@@ -564,13 +588,16 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
     if (pTarget[0] == 'p')
     {
         SPS* sps_result = (SPS*)result;
-        _result = HW.pDevice->CreatePixelShader(buffer, buffer_size, nullptr, &sps_result->sh);
+        // No-legacy keeps a null handle; reflection below needs only bytecode.
+        _result = HW.noLegacy ? S_OK : HW.pDevice->CreatePixelShader(buffer, buffer_size, nullptr, &sps_result->sh);
         if (FAILED(_result))
         {
             Msg("! PS: [%s]", file_name);
             Msg("! CreatePixelShader hr == 0x%08x", _result);
             return E_FAIL;
         }
+
+        sps_result->present = true;
 
         if (sps_result->sh)
         {
@@ -602,7 +629,7 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
     {
         SVS* svs_result = (SVS*)result;
 
-        _result = HW.pDevice->CreateVertexShader(buffer, buffer_size, nullptr, &svs_result->sh);
+        _result = HW.noLegacy ? S_OK : HW.pDevice->CreateVertexShader(buffer, buffer_size, nullptr, &svs_result->sh);
 
         if (FAILED(_result))
         {
@@ -610,6 +637,8 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
             Msg("! CreatePixelShader hr == 0x%08x", _result);
             return E_FAIL;
         }
+
+        svs_result->present = true;
 
         if (svs_result->sh)
         {

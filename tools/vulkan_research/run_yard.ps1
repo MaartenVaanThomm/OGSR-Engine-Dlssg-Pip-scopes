@@ -10,6 +10,7 @@ $exe="$bin/xrEngine-vulkan-yard.exe"
 $dll="$bin/renderer_r5_vk.dll"
 $src="$r/engine/bin_x64/xrEngine.exe"
 $lib="$r/standalone/nativevk/yard/Release/renderer_r5_vk.dll"
+if([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($lib)).Contains('r5vkPlanted')){throw "Refusing the test build with planted faults: $lib"}
 $flags='-nodlssg -renderer_r5_vk -r5_yard '+$(if($Benchmark){'-vk_bench'}else{'-vk_test'})
 if($Fifo){$flags+=' -vk_fifo'}
 if($Amd){$flags+=' -vk_amd'}

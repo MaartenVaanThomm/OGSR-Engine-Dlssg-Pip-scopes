@@ -27,15 +27,17 @@ class PhasePp
 public:
     // noiseAddress: the test plants a clamped noise sampler; R4 wraps.
     PhasePp(VkPhysicalDevice physical, VkDevice device, float mipBias = 0.f,
-        VkSamplerAddressMode noiseAddress = VK_SAMPLER_ADDRESS_MODE_REPEAT);
+        VkSamplerAddressMode noiseAddress = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        VkFormat output = VK_FORMAT_R8G8B8A8_UNORM, uint32_t sets = 1);
     ~PhasePp();
     PhasePp(const PhasePp&) = delete;
     PhasePp& operator=(const PhasePp&) = delete;
 
     // Both views in SHADER_READ_ONLY_OPTIMAL.
-    void prepare(VkImageView scene, VkImageView noise);
-    // Outside rendering. The output is R8G8B8A8_UNORM in COLOR_ATTACHMENT_OPTIMAL.
-    void record(VkCommandBuffer command, const PhasePpInputs& inputs, VkImageView output, VkExtent2D extent) const;
+    void prepare(VkImageView scene, VkImageView noise, uint32_t set = 0); // the set must be idle
+    // Outside rendering. The output has the constructor's format, in COLOR_ATTACHMENT_OPTIMAL.
+    void record(VkCommandBuffer command, const PhasePpInputs& inputs, VkImageView output, VkExtent2D extent,
+        uint32_t set = 0) const;
 
 private:
     VkDevice device_;

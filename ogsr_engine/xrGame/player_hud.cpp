@@ -607,6 +607,7 @@ void hud_item_measures::load(const shared_str& sect_name, IKinematics* K)
 attachable_hud_item::~attachable_hud_item()
 {
     IRenderVisual* v = m_model->dcast_RenderVisual();
+    levelEquipmentUnbind(v);
     ::Render->model_Delete(v);
     m_model = nullptr;
 }
@@ -782,6 +783,7 @@ player_hud::player_hud()
 
 player_hud::~player_hud()
 {
+    levelEquipmentUnbind();
     if (m_model)
     {
         IRenderVisual* v = m_model->dcast_RenderVisual();
@@ -817,6 +819,7 @@ void player_hud::load(const shared_str& player_hud_sect, bool force)
 
     if (script_override_arms) return;
 
+    levelEquipmentUnbind();
     const bool b_reload = m_model != nullptr || m_model_2 != nullptr;
     if (m_model)
     {
@@ -902,6 +905,9 @@ void player_hud::load(const shared_str& player_hud_sect, bool force)
 
     m_model->dcast_RenderVisual()->MarkAsHot(true);
     m_model_2->dcast_RenderVisual()->MarkAsHot(true);
+
+    if (m_attached_items[0] && m_attached_items[0]->m_model && levelEquipmentEnabled())
+        levelEquipmentBind(m_attached_items[0]->m_model->dcast_RenderVisual());
 }
 
 bool player_hud::render_item_ui_query()
@@ -1508,6 +1514,9 @@ void player_hud::attach_item(CHudItem* item)
 
     if (m_attached_items[item_idx] != pi || pi->m_parent_hud_item != item)
     {
+        if (item_idx == 0)
+            levelEquipmentUnbind();
+
         if (m_attached_items[item_idx])
             m_attached_items[item_idx]->m_parent_hud_item->on_b_hud_detach();
 
@@ -1519,6 +1528,9 @@ void player_hud::attach_item(CHudItem* item)
 
         item->on_a_hud_attach();
 
+        if (item_idx == 0 && pi->m_model && levelEquipmentEnabled())
+            levelEquipmentBind(pi->m_model->dcast_RenderVisual());
+
         updateMovementLayerState();
     }
     pi->m_parent_hud_item = item;
@@ -1528,6 +1540,9 @@ void player_hud::detach_item_idx(u16 idx)
 {
     if (!attached_item(idx))
         return;
+
+    if (idx == 0)
+        levelEquipmentUnbind();
 
     const bool hasHands = attached_item(idx)->m_has_separated_hands;
 
@@ -1588,6 +1603,13 @@ void player_hud::detach_item(CHudItem* item)
     u16 item_idx = item->HudItemData()->m_attach_place_idx;
     if (m_attached_items[item_idx] == item->HudItemData())
         detach_item_idx(item_idx);
+}
+
+void player_hud::detach_all_items()
+{
+    levelEquipmentUnbind();
+    m_attached_items[0] = nullptr;
+    m_attached_items[1] = nullptr;
 }
 
 void player_hud::calc_transform(u16 attach_slot_idx, const Fmatrix& offset, Fmatrix& result)

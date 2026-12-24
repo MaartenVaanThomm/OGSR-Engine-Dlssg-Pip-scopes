@@ -363,11 +363,11 @@ void CROS_impl::smart_update(IRenderable* O, bool trace_sun)
         last_position = position;
 
         if (result_count < lt_hemisamples)
-            ticks_to_update = cros_tick_delay(obj_id, Device.dwFrame, cros_site_first, s_iUTFirstTimeMin, s_iUTFirstTimeMax + 1);
+            ticks_to_update = cros_tick_delay(obj_id, ImmersionReplay::ReferenceTick(), cros_site_first, s_iUTFirstTimeMin, s_iUTFirstTimeMax + 1);
         else if (sky_rays_uptodate < lt_hemisamples)
-            ticks_to_update = cros_tick_delay(obj_id, Device.dwFrame, cros_site_moved, s_iUTPosChangedMin, s_iUTPosChangedMax + 1);
+            ticks_to_update = cros_tick_delay(obj_id, ImmersionReplay::ReferenceTick(), cros_site_moved, s_iUTPosChangedMin, s_iUTPosChangedMax + 1);
         else
-            ticks_to_update = cros_tick_delay(obj_id, Device.dwFrame, cros_site_idle, s_iUTIdleMin, s_iUTIdleMax + 1);
+            ticks_to_update = cros_tick_delay(obj_id, ImmersionReplay::ReferenceTick(), cros_site_idle, s_iUTIdleMin, s_iUTIdleMax + 1);
     }
     else
     {
@@ -379,9 +379,9 @@ void CROS_impl::smart_update(IRenderable* O, bool trace_sun)
             last_position = position;
 
             if (result_count < lt_hemisamples)
-                ticks_to_update = cros_tick_delay(obj_id, Device.dwFrame, cros_site_first, s_iUTFirstTimeMin, s_iUTFirstTimeMax + 1);
+                ticks_to_update = cros_tick_delay(obj_id, ImmersionReplay::ReferenceTick(), cros_site_first, s_iUTFirstTimeMin, s_iUTFirstTimeMax + 1);
             else
-                ticks_to_update = cros_tick_delay(obj_id, Device.dwFrame, cros_site_moved, s_iUTPosChangedMin, s_iUTPosChangedMax + 1);
+                ticks_to_update = cros_tick_delay(obj_id, ImmersionReplay::ReferenceTick(), cros_site_moved, s_iUTPosChangedMin, s_iUTPosChangedMax + 1);
         }
     }
 }
@@ -419,7 +419,7 @@ void CROS_impl::calc_sun_value(const Fvector& position, const CObject* _object)
     {
         if (--result_sun < 0)
         {
-            result_sun += cros_tick_delay(_object ? _object->ID() : 0, Device.dwFrame, cros_site_sun, lt_hemisamples / 4, lt_hemisamples / 2);
+            result_sun += cros_tick_delay(_object ? _object->ID() : 0, ImmersionReplay::ReferenceTick(), cros_site_sun, lt_hemisamples / 4, lt_hemisamples / 2);
             Fvector direction;
             direction.set(sun->direction).invert().normalize();
             sun_value = !(g_pGameLevel->ObjectSpace.RayTest(position, direction, 500.f, collide::rqtBoth, &cache_sun, _object)) ? 1.f : 0.f;

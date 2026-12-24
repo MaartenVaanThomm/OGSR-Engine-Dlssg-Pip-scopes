@@ -186,6 +186,7 @@ struct Entry
     VkImage image = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;
+    ImageKey key;
 };
 
 struct MipPlacement
@@ -271,7 +272,7 @@ struct Textures::State
     FenceOwner fence_;
     MappedBuffer upload_;
     MappedBuffer readback_;
-    std::vector<std::unique_ptr<Entry>> entries_;
+    std::vector<std::shared_ptr<Entry>> entries_;
 };
 
 Textures::State::State(VkPhysicalDevice physical, VkDevice device, VkQueue queue,
@@ -647,7 +648,7 @@ uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t lay
     VkImageMemoryBarrier2 shaderBarrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
     shaderBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
     shaderBarrier.srcAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
-    shaderBarrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+    shaderBarrier.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
         VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     shaderBarrier.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
     shaderBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
@@ -707,6 +708,8 @@ uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t lay
     check(verifiedBytes == activeBytes, "level texture readback byte count mismatch");
     check(fnv.state == sourceHash, "level texture readback FNV mismatch");
 
+    entry->key = {sourceHash, activeBytes, image.width, image.height, static_cast<uint32_t>(image.format),
+        static_cast<uint32_t>(image.mips.size())};
     entries_.push_back(std::move(entry));
     return fnv.state;
 }
@@ -753,6 +756,21 @@ uint64_t Textures::upload(const level_texture::Image& image)
 uint64_t Textures::uploadCube(const level_texture::Image& cube)
 {
     return state_->upload(cube, 6);
+}
+
+bool Textures::share(uint32_t id, const Textures& other, const ImageKey& key)
+{
+    check(!state_->sealed_, "level textures are already sealed");
+    check(id == state_->entries_.size() && id < state_->count_,
+        "level texture ids must be dense, ordered and start at zero");
+    check(state_->device_ == other.state_->device_, "level textures of another device");
+    for (const auto& entry : other.state_->entries_)
+        if (entry->key == key)
+        {
+            state_->entries_.push_back(entry);
+            return true;
+        }
+    return false;
 }
 
 void Textures::seal()

@@ -3,6 +3,7 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "mini_test.h"
 
+#include "../ogsr_engine/Include/vk_collect_frame.h"
 #include "../ogsr_engine/Include/vk_frame.h"
 
 #include <cmath>
@@ -553,6 +554,32 @@ TEST(VkFrame, CompleteFramePasses)
     CHECK_EQ(v.sections, vk_frame::Section::all);
 }
 
+TEST(VkFrame, SubmittedViewDropsSectionsAndStillPasses)
+{
+    Fixture f;
+    const vk_frame::Frame* frame = f.pack();
+    CHECK(frame != nullptr);
+    if (!frame)
+        return;
+    const vk_frame::View& full = frame->views[0];
+    const vk_frame::View drawn = vk_collect::submittedView(full);
+    CHECK_EQ(vk_collect::armedSections(drawn), vk_frame::Section::wind | vk_frame::Section::sun |
+        vk_frame::Section::local | vk_frame::Section::wallmarks | vk_frame::Section::meadow |
+        vk_frame::Section::equipment | vk_frame::Section::emissive);
+    CHECK(drawn.wind && drawn.sun && drawn.local && drawn.meadow && drawn.equipment && drawn.wallmarks && drawn.emissive && !drawn.forward);
+    CHECK_EQ(drawn.sections, vk_collect::submittedSections);
+    vk_frame::Frame submitted = *frame;
+    submitted.views = &drawn;
+    CHECK_EQ(f.check(submitted), std::string());
+    CHECK(full.sun && full.sections == vk_frame::Section::all); // the full view is untouched
+
+    const vk_frame::View sun = vk_collect::submittedView(full, vk_frame::Section::wind | vk_frame::Section::sun);
+    CHECK_EQ(vk_collect::armedSections(sun), sun.sections);
+    CHECK(sun.wind && sun.sun && !sun.local);
+    submitted.views = &sun;
+    CHECK_EQ(f.check(submitted), std::string());
+}
+
 TEST(VkFrame, ActiveEmptyAndSunLocalOnlyPass)
 {
     Fixture empty(false);
@@ -722,6 +749,41 @@ TEST(VkFrame, PackingCopiesEveryValue)
     CHECK_EQ(v.deferred->modelImageCount, frame->imageCount);
     CHECK_EQ(v.deferred->rigid[0].foliageGloss, 0.f);
     CHECK_EQ(v.deferred->rigid[0].wetness, 0.f);
+}
+
+// M2: 80 shadow volumes, and the second cookie beyond bit 63.
+// Test by Claude Sonnet 5.6.
+TEST(VkFrame, VolumesBeyond64KeepTheirCookie)
+{
+    Fixture f;
+    const level_local::Volume first = f.view.local.volumes[0];
+    const auto spot = f.view.lighting.lights[0];
+    const auto point = f.view.lighting.lights[1];
+    const auto fill = [&](uint32_t count) {
+        f.view.lighting.lights.assign(count, spot);
+        f.view.lighting.lights.push_back(point);
+        f.view.local.volumes.assign(count, first);
+        for (uint32_t i = 0; i < count; ++i)
+            f.view.local.volumes[i].ordinal = i;
+    };
+    fill(level_local::kMaxVolumes);
+    f.view.local.cookie2 = picture("cookie2");
+    f.view.local.cookie2Mask.set(70);
+    const vk_frame::Frame* frame = f.pack();
+    if (frame)
+    {
+        const vk_frame::LocalShadows& local = *frame->views[0].local;
+        const auto named = [&](uint32_t id) { return std::string(frame->images[id].name); };
+        CHECK_EQ(local.count, level_local::kMaxVolumes);
+        CHECK_EQ(named(local.volumes[70].cookie), std::string("cookie2"));
+        CHECK_EQ(named(local.volumes[6].cookie), std::string("cookie"));
+        CHECK_EQ(named(local.volumes[69].cookie), std::string("cookie"));
+        CHECK_EQ(f.check(*frame), std::string());
+    }
+    fill(level_local::kMaxVolumes + 1u);
+    std::string error;
+    CHECK(f.storage.pack(f.input(), error) == nullptr);
+    CHECK_EQ(error, std::string("local_volume_limit"));
 }
 
 TEST(VkFrame, BlendedListsMergeByOrdinal)

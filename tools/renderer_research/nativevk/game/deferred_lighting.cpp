@@ -43,6 +43,7 @@
 #include "buffers.h"
 #include "game_deferred_spv.h"
 #include "level_deferred_shader.h"
+#include "n7_spv.h"
 #include "ui.h"
 
 #include <array>
@@ -66,6 +67,9 @@ constexpr VkImageSubresourceRange kColorRange{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0
 
 // Frozen b0 mirror size and the 64 KiB raw light-word table (1024 rows of 64
 // bytes, the level_lighting::Light layout bit-copied).
+// Binding numbers of the height-fog resolve: b0, t0..t3, t6, t7, s0.
+constexpr uint32_t kFogBindings[]{0, 16, 17, 18, 19, 22, 23, 48};
+constexpr uint32_t kSkyBinding = 20; // t4: the sky and clouds behind the pixel
 constexpr VkDeviceSize kConstantsBytes = static_cast<VkDeviceSize>(sizeof(level_deferred::Constants));
 constexpr uint32_t kMaxLights = 1024;
 constexpr VkDeviceSize kLightsBytes =
@@ -259,6 +263,7 @@ struct DeferredLighting::State
         MappedBuffer lights; // 64 KiB raw light rows, zero-filled dummy at 0
         VkDescriptorSet accumSet = VK_NULL_HANDLE;
         VkDescriptorSet resolveSet = VK_NULL_HANDLE;
+        VkDescriptorSet fogSet = VK_NULL_HANDLE;
         VkDescriptorSet displaySet = VK_NULL_HANDLE;
         uint64_t lastSerial = 0;
         bool used = false;
@@ -279,18 +284,22 @@ struct DeferredLighting::State
     // Static resources shared by every record.
     VkDescriptorSetLayout accumSetLayout = VK_NULL_HANDLE;
     VkDescriptorSetLayout resolveSetLayout = VK_NULL_HANDLE;
+    VkDescriptorSetLayout fogSetLayout = VK_NULL_HANDLE;
     VkDescriptorSetLayout displaySetLayout = VK_NULL_HANDLE;
     VkPipelineLayout accumLayout = VK_NULL_HANDLE;
     VkPipelineLayout resolveLayout = VK_NULL_HANDLE;
+    VkPipelineLayout fogLayout = VK_NULL_HANDLE;
     VkPipelineLayout displayLayout = VK_NULL_HANDLE;
     VkSampler environmentSampler = VK_NULL_HANDLE;
     VkDescriptorPool pool = VK_NULL_HANDLE;
     VkShaderModule vertexModule = VK_NULL_HANDLE;
     VkShaderModule psAccumModule = VK_NULL_HANDLE;
     VkShaderModule psResolveModule = VK_NULL_HANDLE;
+    VkShaderModule psFogModule = VK_NULL_HANDLE;
     VkShaderModule psDisplayModule = VK_NULL_HANDLE;
     VkPipeline accumPipeline = VK_NULL_HANDLE;
     VkPipeline resolvePipeline = VK_NULL_HANDLE;
+    VkPipeline fogPipeline = VK_NULL_HANDLE;
     std::unordered_map<VkFormat, VkPipeline> displayPipelines;
 
     State(VkPhysicalDevice phys, VkDevice dev, vk_game::Log callback)
@@ -327,6 +336,9 @@ struct DeferredLighting::State
         displayPipelines.clear();
         if (accumPipeline)
             vkDestroyPipeline(device, accumPipeline, nullptr);
+        if (fogPipeline)
+            vkDestroyPipeline(device, fogPipeline, nullptr);
+        fogPipeline = VK_NULL_HANDLE;
         if (resolvePipeline)
             vkDestroyPipeline(device, resolvePipeline, nullptr);
         accumPipeline = VK_NULL_HANDLE;
@@ -335,6 +347,9 @@ struct DeferredLighting::State
             vkDestroyShaderModule(device, vertexModule, nullptr);
         if (psAccumModule)
             vkDestroyShaderModule(device, psAccumModule, nullptr);
+        if (psFogModule)
+            vkDestroyShaderModule(device, psFogModule, nullptr);
+        psFogModule = VK_NULL_HANDLE;
         if (psResolveModule)
             vkDestroyShaderModule(device, psResolveModule, nullptr);
         if (psDisplayModule)
@@ -351,6 +366,9 @@ struct DeferredLighting::State
         environmentSampler = VK_NULL_HANDLE;
         if (accumLayout)
             vkDestroyPipelineLayout(device, accumLayout, nullptr);
+        if (fogLayout)
+            vkDestroyPipelineLayout(device, fogLayout, nullptr);
+        fogLayout = VK_NULL_HANDLE;
         if (resolveLayout)
             vkDestroyPipelineLayout(device, resolveLayout, nullptr);
         if (displayLayout)
@@ -360,6 +378,9 @@ struct DeferredLighting::State
         displayLayout = VK_NULL_HANDLE;
         if (accumSetLayout)
             vkDestroyDescriptorSetLayout(device, accumSetLayout, nullptr);
+        if (fogSetLayout)
+            vkDestroyDescriptorSetLayout(device, fogSetLayout, nullptr);
+        fogSetLayout = VK_NULL_HANDLE;
         if (resolveSetLayout)
             vkDestroyDescriptorSetLayout(device, resolveSetLayout, nullptr);
         if (displaySetLayout)
@@ -373,6 +394,7 @@ struct DeferredLighting::State
             slot.lights.clear();
             slot.accumSet = VK_NULL_HANDLE;
             slot.resolveSet = VK_NULL_HANDLE;
+            slot.fogSet = VK_NULL_HANDLE;
             slot.displaySet = VK_NULL_HANDLE;
             slot.lastSerial = 0;
             slot.used = false;
@@ -405,6 +427,17 @@ struct DeferredLighting::State
             {16, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
         };
         resolveSetLayout = makeSetLayout(resolveBindings);
+        // The submitFrame route resolves with R4's height fog: the pinned N7
+        // PSResolve, whose reflection shifts textures to 16.. and s0 to 48.
+        VkDescriptorSetLayoutBinding fogBindings[std::size(resolveBindings) + 1];
+        for (size_t i = 0; i < std::size(resolveBindings); ++i)
+        {
+            fogBindings[i] = resolveBindings[i];
+            fogBindings[i].binding = kFogBindings[i];
+        }
+        fogBindings[std::size(resolveBindings)] = {
+            kSkyBinding, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
+        fogSetLayout = makeSetLayout(fogBindings);
         // Display pass: the sampled Scene plane only.
         VkDescriptorSetLayoutBinding displayBindings[]{
             {8, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
@@ -413,6 +446,7 @@ struct DeferredLighting::State
 
         accumLayout = makeLayout(accumSetLayout);
         resolveLayout = makeLayout(resolveSetLayout);
+        fogLayout = makeLayout(fogSetLayout);
         displayLayout = makeLayout(displaySetLayout);
 
         // Static environment sampler, the DX12 twin's s0: linear filter,
@@ -435,21 +469,22 @@ struct DeferredLighting::State
             "create deferred lighting environment sampler");
 
         // Per-slot sets: three per slot, allocated once, updated per record.
-        std::array<VkDescriptorSetLayout, 3u * Ui::slotCount> setLayouts{};
+        std::array<VkDescriptorSetLayout, 4u * Ui::slotCount> setLayouts{};
         for (uint32_t slot = 0; slot < Ui::slotCount; ++slot)
         {
-            setLayouts[3u * slot + 0u] = accumSetLayout;
-            setLayouts[3u * slot + 1u] = resolveSetLayout;
-            setLayouts[3u * slot + 2u] = displaySetLayout;
+            setLayouts[4u * slot + 0u] = accumSetLayout;
+            setLayouts[4u * slot + 1u] = resolveSetLayout;
+            setLayouts[4u * slot + 2u] = displaySetLayout;
+            setLayouts[4u * slot + 3u] = fogSetLayout;
         }
         std::array<VkDescriptorPoolSize, 4> poolSizes{
-            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2u * Ui::slotCount},
-            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 10u * Ui::slotCount},
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 3u * Ui::slotCount},
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 17u * Ui::slotCount},
             VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, Ui::slotCount},
-            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLER, Ui::slotCount},
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLER, 2u * Ui::slotCount},
         };
         VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        poolInfo.maxSets = 3u * Ui::slotCount;
+        poolInfo.maxSets = 4u * Ui::slotCount;
         poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
         poolInfo.pPoolSizes = poolSizes.data();
         require(vkCreateDescriptorPool(device, &poolInfo, nullptr, &pool),
@@ -458,14 +493,15 @@ struct DeferredLighting::State
         allocate.descriptorPool = pool;
         allocate.descriptorSetCount = static_cast<uint32_t>(setLayouts.size());
         allocate.pSetLayouts = setLayouts.data();
-        std::array<VkDescriptorSet, 3u * Ui::slotCount> sets{};
+        std::array<VkDescriptorSet, 4u * Ui::slotCount> sets{};
         require(vkAllocateDescriptorSets(device, &allocate, sets.data()),
             "allocate deferred lighting descriptor sets");
         for (uint32_t slot = 0; slot < Ui::slotCount; ++slot)
         {
-            slots[slot].accumSet = sets[3u * slot + 0u];
-            slots[slot].resolveSet = sets[3u * slot + 1u];
-            slots[slot].displaySet = sets[3u * slot + 2u];
+            slots[slot].accumSet = sets[4u * slot + 0u];
+            slots[slot].resolveSet = sets[4u * slot + 1u];
+            slots[slot].displaySet = sets[4u * slot + 2u];
+            slots[slot].fogSet = sets[4u * slot + 3u];
         }
 
         // Static shader modules from the generated SPIR-V, then the two
@@ -487,6 +523,9 @@ struct DeferredLighting::State
         accumPipeline = makePipeline(device, kFloatFormat, accumLayout, accumStages);
         VkPipelineShaderStageCreateInfo resolveStages[]{vertexStage, psResolveStage};
         resolvePipeline = makePipeline(device, kFloatFormat, resolveLayout, resolveStages);
+        VkPipelineShaderStageCreateInfo fogStages[]{vertexStage,
+            shaderStage(device, psFogModule, VK_SHADER_STAGE_FRAGMENT_BIT, n7_spv::deferred_skyblend_PSResolve, "PSResolve")};
+        fogPipeline = makePipeline(device, kFloatFormat, fogLayout, fogStages);
         displayVertexStage = vertexStage;
         displayFragmentStage = psDisplayStage;
     }
@@ -572,7 +611,7 @@ struct DeferredLighting::State
     void record(const vkwsi::Frame& frame, LightTargets& targets,
         const vk_game::DeferredPacket& packet, const level_view::Atmosphere& atmosphere,
         VkImageView idView, VkImageView environment0, VkImageView environment1,
-        VkImageView cleanColor)
+        VkImageView cleanColor, VkImage accumulation, bool heightFog)
     {
         // ---- Validation: nothing mutates before every guard passes. ----
         const VkCommandBuffer cmd = frame.cmd;
@@ -628,7 +667,7 @@ struct DeferredLighting::State
             "Direct::sun must fill Constants::unscaledSun exactly");
         constants.fogNear = atmosphere.fogNear;
         constants.fogFar = atmosphere.fogFar;
-        constants.heightFog = 0u; // unused by the frozen M1 shader
+        constants.heightFog = heightFog ? 1u : 0u; // the frozen M1 shader ignores it
         constants.padFog1 = 0.0f;
         std::memcpy(constants.response, direct.response, sizeof(constants.response));
         std::memcpy(constants.unscaledSun, direct.sun, sizeof(constants.unscaledSun));
@@ -680,6 +719,17 @@ struct DeferredLighting::State
         samplerInfo.sampler = environmentSampler;
         write(slot.resolveSet, 16, VK_DESCRIPTOR_TYPE_SAMPLER, &samplerInfo);
 
+        if (heightFog)
+        {
+            const VkDescriptorImageInfo* images[]{&idInfo, &albedoInfo, &positionInfo, &accumInfo, &env0Info, &env1Info};
+            write(slot.fogSet, kFogBindings[0], VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, &constantsInfo);
+            for (size_t i = 0; i < std::size(images); ++i)
+                write(slot.fogSet, kFogBindings[i + 1], VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, images[i]);
+            write(slot.fogSet, kFogBindings[7], VK_DESCRIPTOR_TYPE_SAMPLER, &samplerInfo);
+            const VkDescriptorImageInfo behindInfo = sampledImage(targets.copySceneBehind(cmd));
+            write(slot.fogSet, kSkyBinding, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &behindInfo);
+        }
+
         const VkDescriptorImageInfo sceneInfo = sampledImage(sceneView);
         write(slot.displaySet, 8, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &sceneInfo);
 
@@ -687,14 +737,21 @@ struct DeferredLighting::State
         const VkExtent2D extent{targets.width(), targets.height()};
         // PSAccum: the sampled weather scratch returns to its attachment
         // layout for the load, then accumulates into the RGBA16F Accum plane.
-        targets.toAttachment(cmd, LightTargets::Plane::Accum);
-        renderFullscreen(cmd, accumView, extent, accumPipeline, accumLayout, slot.accumSet,
-            VK_ATTACHMENT_LOAD_OP_LOAD);
-        targets.toSampled(cmd, LightTargets::Plane::Accum);
+        // With the Sun section the accumulation was drawn by sun_stage.cpp.
+        if (accumulation)
+            targets.copyIntoAccum(cmd, accumulation);
+        else
+        {
+            targets.toAttachment(cmd, LightTargets::Plane::Accum);
+            renderFullscreen(cmd, accumView, extent, accumPipeline, accumLayout, slot.accumSet,
+                VK_ATTACHMENT_LOAD_OP_LOAD);
+            targets.toSampled(cmd, LightTargets::Plane::Accum);
+        }
         // PSResolve: explicit Scene load ordering (the prepopulated sky must
         // survive the id-0 discards), resolve accum + both environment cubes.
         targets.toAttachment(cmd, LightTargets::Plane::Scene);
-        renderFullscreen(cmd, sceneView, extent, resolvePipeline, resolveLayout, slot.resolveSet,
+        renderFullscreen(cmd, sceneView, extent, heightFog ? fogPipeline : resolvePipeline,
+            heightFog ? fogLayout : resolveLayout, heightFog ? slot.fogSet : slot.resolveSet,
             VK_ATTACHMENT_LOAD_OP_LOAD);
         targets.toSampled(cmd, LightTargets::Plane::Scene);
         // PSDisplay twice, presentation first then the clean capture target,
@@ -731,10 +788,10 @@ DeferredLighting::~DeferredLighting() = default;
 void DeferredLighting::record(const vkwsi::Frame& frame, LightTargets& targets,
     const vk_game::DeferredPacket& packet, const level_view::Atmosphere& atmosphere,
     VkImageView idView, VkImageView environment0, VkImageView environment1,
-    VkImageView cleanColor)
+    VkImageView cleanColor, VkImage accumulation, bool heightFog)
 {
     state_->record(frame, targets, packet, atmosphere, idView, environment0,
-        environment1, cleanColor);
+        environment1, cleanColor, accumulation, heightFog);
 }
 
 void DeferredLighting::validate(const vk_game::DeferredPacket& packet,

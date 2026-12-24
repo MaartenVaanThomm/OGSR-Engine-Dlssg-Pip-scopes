@@ -23,16 +23,45 @@
 
 namespace level_surface { struct Binding; }
 namespace level_ui { struct Frame; struct Result; }
+namespace vk_frame { struct StaticExtra;
+struct Wind; struct SunShadows; struct LocalShadows; struct Mesh; struct Meadow; struct Equipment; struct Wallmarks; struct Emissive; }
+namespace vk_game { struct DeferredModelImage; }
 
 namespace gamevk
 {
 class Flat;
+class LevelGpu;
 class Textures;
+
+// The sections of a submitFrame frame. The old route passes none.
+struct FrameSections
+{
+    const vk_frame::Wind* wind = nullptr;
+    // Null: no direct sun at all, as R4 with bSUN false (its sun is only
+    // lit inside the cascade pass).
+    const vk_frame::SunShadows* sun = nullptr;
+    // Shadow maps of the lights with Light::shadow set, and the spot cookies.
+    const vk_frame::LocalShadows* local = nullptr;
+    const vk_frame::Mesh* meshes = nullptr; // Frame::meshes
+    uint32_t meshCount = 0;
+    const Textures* frameImages = nullptr;  // alpha casters, cookies and meadow images, by Frame::images index
+    const vk_frame::Meadow* meadow = nullptr; // needs wind
+    float mipBias = 0.f;                      // the level sampler's
+    const vk_frame::Wallmarks* wallmarks = nullptr; // needs the uploaded level
+    const vk_frame::Equipment* equipment = nullptr;
+    const vk_frame::Emissive* emissive = nullptr; // into the accumulation, between sun and local lights
+    const vk_game::DeferredModelImage* images = nullptr; // Frame::images
+    uint32_t imageCount = 0;
+    uint32_t sceneGeneration = 0;             // Frame::sceneGeneration
+};
 
 class World
 {
 public:
     World(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, const vk_game::WorldBuffers& sources);
+    // Draws from the level's primary set instead of an own copy. The level
+    // must outlive World. Frames then carry their own scene generation.
+    World(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, const LevelGpu& level);
     ~World();
     uint32_t generation() const;
     uint32_t vertexBufferCount() const;
@@ -114,8 +143,11 @@ public:
         const vk_game::DeferredPacket& packet) const;
     // N7 M1 deferred main-view recording into the presenter's frame slot.
     // The scene and packet are borrowed for this call only.
+    // extra is null or one vk_frame::StaticExtra per scene draw.
     void recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
-        const vk_game::DeferredPacket& packet);
+        const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra = nullptr,
+        Flat* flat = nullptr, const level_ui::Frame* flatUi = nullptr,
+        level_ui::Result* flatResult = nullptr, const FrameSections* sections = nullptr);
     bool submitted(const vkwsi::Frame& frame);
 private:
     void recordFrame(const vkwsi::Frame& frame, const float* vp,
