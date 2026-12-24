@@ -612,8 +612,20 @@ PSOutput PSMain(VSOutput input)
     // Packed depth: the interpolated clip W plus the final normalized
     // view-space normal z times the parallax height times 0.05. Hardware
     // depth still comes from SV_Position, untouched above.
+#ifdef LEVEL_SURFACE_R4_DEPTH
+    // Submit-route variant (Claude Sonnet 5.6). R4 moves the stored position
+    // along the normal by def_virtualh (0.05): flat statics, trees and
+    // impl terrain by half of it, bump by height times it (0 without
+    // parallax), foliage (aref_bump-hq, no parallax) by 0.
+    precise float virtualHeight = parallaxH * 0.05f;
+    if (glossMode == 1u || glossMode == 6u || glossMode == 7u)
+        virtualHeight = 0.025f;
+    precise float packedDepth =
+        input.viewDepth + viewNormal.z * virtualHeight;
+#else
     precise float packedDepth =
         input.viewDepth + viewNormal.z * parallaxH * 0.05f;
+#endif
     output.positionData =
         PackPosition(viewNormal, packedDepth, hemi, materialValue);
     return output;

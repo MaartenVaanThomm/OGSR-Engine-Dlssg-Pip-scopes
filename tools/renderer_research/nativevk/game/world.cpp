@@ -2594,7 +2594,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     const auto environment = s.deferredWeather->record(frame, targets, lit);
     s.deferredLighting->record(frame, targets, lit, *scene.atmosphere,
         slot.targets[0].view, environment[0], environment[1], slot.targets[1].view, accumulation,
-        sections != nullptr);
+        r4State);
 
     if (sampled)
     {

@@ -25,7 +25,7 @@
 namespace scene
 {
 constexpr uint32_t width = 640, height = 360;
-constexpr uint32_t textureCount = 4; // 0 opaque, 1 alpha bands, 2 bump gloss, 3 height
+constexpr uint32_t textureCount = 5; // 0 opaque, 1 alpha bands, 2 flat bump gloss, 3 height, 4 foliage normal
 // 90 degree vertical field of view, 16:9, near 0.1, far 100; view is identity.
 constexpr float m0 = 0.5625f, m5 = 1.0f;
 const float projection[16] = {m0, 0, 0, 0, 0, m5, 0, 0, 0, 0, 100.f / 99.9f, 1, 0, 0, -0.1f * 100.f / 99.9f, 0};
@@ -61,7 +61,7 @@ struct Level
     uint32_t uvOffsets[2] = {24, vk_game::treeLayout};
     std::vector<level_surface::Binding> bindings;
     std::vector<uint8_t> texels[textureCount];
-    uint32_t textureWidth[textureCount] = {4, 96, 4, 4};
+    uint32_t textureWidth[textureCount] = {4, 96, 4, 4, 4};
 
     Level()
     {
@@ -101,8 +101,10 @@ struct Level
                     p[0] = ((x + i / 4u) & 1u) ? 220 : 90, p[1] = 160, p[2] = 70, p[3] = 255;
                 else if (t == 1) // thirds: alpha 0, 0.25, 0.75
                     p[0] = x < 32 ? 200 : 60, p[1] = x < 64 ? 90 : 210, p[2] = 120, p[3] = x < 32 ? 0 : x < 64 ? 64 : 191;
-                else if (t == 2)
-                    p[0] = 128, p[1] = 128, p[2] = 255, p[3] = 128;
+                else if (t == 2) // tangent normal (0, 0, 1): the mesh normal, toward the camera
+                    p[0] = 128, p[1] = 255, p[2] = 128, p[3] = 128;
+                else if (t == 4) // foliage normal steeply toward the camera
+                    p[0] = 128, p[1] = 128, p[2] = 0, p[3] = 128;
                 else
                     p[0] = 128, p[1] = 128, p[2] = 128, p[3] = 255;
             }
@@ -275,12 +277,14 @@ struct Options
     bool coincident = false; // draw 4 repeats static draw 0 with material 2
     // 6 (tessellated BumpPN) or 10-12 on the rigid and skinned quads; 0 keeps Bump.
     uint32_t modelMode = 0;
+    uint32_t glossMode = 0; // level_gloss::Mode of static draw 1; 0 keeps Flat
     float detailScale = 4.f, foliageGloss = 0.6f, wetness = 0.3f;
     // Past the whole scene: the two routes fog differently, so identity and
     // lighting checks run without fog.
     float fogNear = 1000.f, fogFar = 2000.f;
     // The sun's light travels towards the camera, so the fog takes sun colour.
     bool sunAhead = false;
+    bool steepFoliage = false; // mode 11: a normal that leans to the camera
 };
 
 // One frame. Owns everything the pointers reach; not copyable.
@@ -368,6 +372,15 @@ struct Frame
         gloss[2].parallax = level_gloss::Parallax::Classic;
         gloss[2].heightImage = 3;
         gloss[2].parallaxHeight = parallaxHeight;
+        if (options.glossMode)
+        {
+            auto& g = gloss[1];
+            g.mode = static_cast<level_gloss::Mode>(options.glossMode);
+            if (g.mode == level_gloss::Mode::Foliage)
+                g.foliageNormal = 4, g.dry = g.wet = 0.5f;
+            if (g.mode == level_gloss::Mode::Terrain)
+                g.images[0] = g.images[1] = g.images[2] = g.images[3] = 2;
+        }
         hemi.resize(draws.size());
         for (size_t i = 0; i < draws.size(); ++i)
             hemi[i] = {i == 3 ? level_hemi::Source::Tree : level_hemi::Source::Vertex,
@@ -392,6 +405,20 @@ struct Frame
                 binding.alphaRef = cutoutRef;
                 binding.foliageGloss = options.foliageGloss;
                 binding.wetness = options.wetness;
+                if (options.steepFoliage)
+                {
+                    level_model_surface::Image image = *binding.images[1];
+                    image.name += "_steep";
+                    for (size_t i = 0; i < image.bytes.size(); ++i)
+                        image.bytes[i] = i % 4u == 2u ? 0u : 128u;
+                    image.hash = level_model_surface::hashBytes(image.bytes.data(), image.bytes.size());
+                    binding.images[1] = std::make_shared<const level_model_surface::Image>(std::move(image));
+                }
+            }
+            if (level_model_surface::isPN(mode))
+            {
+                binding.tessLod = 1.f;
+                std::memcpy(binding.tessProjection, projection, sizeof(binding.tessProjection));
             }
             if (level_model_surface::isPN(mode))
             {

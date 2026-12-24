@@ -118,6 +118,43 @@ uint32_t idAt(const fs::path& dir, uint32_t x, uint32_t y)
     return id;
 }
 
+// Static draws 1 and 2 (the cutout and parallax quads), left of the tree.
+constexpr uint32_t draw1X = 230, draw2X = 374;
+
+float halfFloat(uint16_t h)
+{
+    const int exponent = (h >> 10) & 31, mantissa = h & 1023;
+    const float value = exponent ? std::ldexp(float(mantissa + 1024), exponent - 25)
+                                 : std::ldexp(float(mantissa), -24);
+    return (h & 0x8000) ? -value : value;
+}
+
+// Stored depth and view normal z of one pixel of main.position.raw (oct xy,
+// view depth z); depth -1 without a capture.
+struct Position { float depth = -1.f, nz = 0.f; };
+Position positionAt(const fs::path& dir, uint32_t x, uint32_t y)
+{
+    const auto bytes = read(dir / "main.position.raw");
+    Position out;
+    if (bytes.size() != size_t(scene::width) * scene::height * 8)
+        return out;
+    uint16_t texel[4];
+    std::memcpy(texel, &bytes[(size_t(y) * scene::width + x) * 8], 8);
+    const float fx = halfFloat(texel[0]) * 2.f - 1.f, fy = halfFloat(texel[1]) * 2.f - 1.f;
+    const float az = 1.f - std::fabs(fx) - std::fabs(fy), t = std::fmin(std::fmax(-az, 0.f), 1.f);
+    const float nx = fx + (fx >= 0.f ? -t : t), ny = fy + (fy >= 0.f ? -t : t);
+    out.nz = az / std::sqrt(nx * nx + ny * ny + az * az);
+    out.depth = halfFloat(texel[2]);
+    return out;
+}
+
+// R4's stored depth on a camera-facing quad at view depth 10: z + Ne.z * k.
+// The half-float step there is 1/128.
+bool storedDepth(const Position& p, float k)
+{
+    return std::fabs(p.depth - (scene::quadDepth + p.nz * k)) <= 1.f / 128.f;
+}
+
 struct Module
 {
     const vk_game::Api* api = nullptr;
@@ -209,10 +246,13 @@ Fog fogCheck(const fs::path& base, const fs::path& fogged)
 {
     Fog out;
     const size_t pixels = size_t(scene::width) * scene::height;
-    const auto depth = read(base / "main.depth.raw"), a = read(base / "main.scene.raw"), b = read(fogged / "main.scene.raw");
-    if (depth.size() != pixels * 4 || a.size() != pixels * 8 || b.size() != pixels * 8)
+    const auto depth = read(base / "main.depth.raw"), a = read(base / "main.scene.raw"), b = read(fogged / "main.scene.raw"),
+               position = read(base / "main.position.raw");
+    if (depth.size() != pixels * 4 || a.size() != pixels * 8 || b.size() != pixels * 8 || position.size() != pixels * 8)
         return out;
-    const float z = scene::quadDepth, quad = scene::projection[10] + scene::projection[14] / z;
+    // The resolve rebuilds P from the stored view depth, which the submit route
+    // offsets from the quads' plane by up to 0.025.
+    const float quad = scene::projection[10] + scene::projection[14] / scene::quadDepth;
     const float fog[3] = {0.4f, 0.5f, 0.6f}, sun[3] = {1.f, 0.9f, 0.8f};
     for (uint32_t py = 0; py < scene::height; ++py)
         for (uint32_t px = 0; px < scene::width; ++px)
@@ -222,6 +262,9 @@ Fog fogCheck(const fs::path& base, const fs::path& fogged)
             std::memcpy(&d, &depth[at * 4], 4);
             if (std::fabs(d - quad) > 2e-6f)
                 continue;
+            uint16_t stored;
+            std::memcpy(&stored, &position[at * 8 + 4], 2);
+            const float z = halfToFloat(stored);
             const float x = ((px + 0.5f) / (scene::width / 2.f) - 1.f) * z / scene::m0;
             const float y = (1.f - (py + 0.5f) / (scene::height / 2.f)) * z / scene::m5;
             const float length = std::sqrt(x * x + y * y + z * z);
@@ -281,9 +324,55 @@ void oldMode(const Module& module, const fs::path& out)
         claimPlay(i);
         check(std::string("deferredFrame ") + cases[i].name, api.deferredFrame(&frame.flatScene, frame.packet));
     }
+    // The planted zero offset of the terrain modes: this route stores the
+    // plain view depth for them.
+    for (const auto& [play, mode] : {std::pair{31, level_gloss::Mode::Terrain},
+             std::pair{32, level_gloss::Mode::TerrainFlat}})
+    {
+        scene::Options options;
+        options.capturePlay = play;
+        options.glossMode = static_cast<uint32_t>(mode);
+        options.generation = 200u + static_cast<uint32_t>(play);
+        const scene::Frame frame(level, options);
+        check("packet terrain " + frame.error, frame.packet != nullptr);
+        if (frame.packet)
+            check("deferredFrame terrain", api.deferredFrame(&frame.flatScene, frame.packet));
+    }
     check("unload", api.unloadWorld(101));
     check("destroy clean", api.destroy());
     check("no validation messages", logged("validationErrors=0 validationWarnings=0"));
+
+    // The M1 route culls nothing and keeps the first of two equal depths.
+    lines.clear();
+    check("capture directory winding", captureRoot(out / "world_winding"));
+    check("createDeferred winding", api.createDeferred(module.window, log, true));
+    check("uploadWorld winding", api.uploadWorld(&buffers));
+    check("textures winding", textures(api, level, 101));
+    check("surfaceBegin winding", surface(api, level, 101));
+    for (int32_t i = 0; i < 2; ++i)
+    {
+        scene::Options options;
+        options.capturePlay = i;
+        options.backFaces = i ? 0u : 31u;
+        options.coincident = i == 1;
+        const scene::Frame frame(level, options);
+        check("packet winding " + frame.error, frame.packet != nullptr);
+        if (!frame.packet)
+            break;
+        check("deferredFrame winding", api.deferredFrame(&frame.flatScene, frame.packet));
+    }
+    check("unload winding", api.unloadWorld(101));
+    check("destroy winding clean", api.destroy());
+    check("winding: no validation messages", logged("validationErrors=0 validationWarnings=0"));
+    for (const Spot& spot : spots)
+    {
+        const uint32_t drawn = idAt(out / "world" / "f0", spot.x, spot.y);
+        check(std::string("M1 draws the back face: ") + spot.name,
+            drawn != 0 && drawn != ~0u && idAt(out / "world_winding" / "f0", spot.x, spot.y) == drawn);
+    }
+    check("M1 keeps the first of two equal depths",
+        idAt(out / "world_winding" / "f1", spots[0].x, spots[0].y) ==
+            idAt(out / "world" / "f0", spots[0].x, spots[0].y));
     SetEnvironmentVariableW(L"OGSR_VK_WORLD_CAPTURE", nullptr);
 
     // The same UI through the old flat route, on a menu frame.
@@ -532,8 +621,19 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         submit(api, frame.frame, vk_frame::Status::Submitted, "", std::string("submitFrame ") + cases[i].name);
     }
     for (size_t i = 0; i < std::size(cases); ++i)
-        compare(std::string("old without sun = new without Sun section, ") + cases[i].name,
-            old / "world_nosun" / ("f" + std::to_string(i)), out / "world" / ("f" + std::to_string(i)));
+    {
+        // The submit route stores R4's offset depth: lighting planes differ
+        // from the old route, the geometry planes do not.
+        const fs::path before = old / "world_nosun" / ("f" + std::to_string(i));
+        const fs::path after = out / "world" / ("f" + std::to_string(i));
+        for (const char* name : {"main.id.raw", "main.depth.raw", "main.issued", "main.albedo.raw",
+                 "main.sky.raw", "main.weather.raw"})
+        {
+            const auto left = read(before / name);
+            check(std::string("old = new ") + cases[i].name + ": " + name,
+                !left.empty() && left == read(after / name));
+        }
+    }
     const fs::path baseline = out / "world" / "f0";
 
     // Height fog: nothing before fogNear, R4's formula beyond it.
@@ -554,6 +654,83 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         const Fog linear = fogCheck(old / "world_fog" / "f0", old / "world_fog" / "f1");
         std::printf("  planted heightFog=0 fogged=%u wrong=%u\n", linear.fogged, linear.wrong);
         check("planted heightFog=0 detected", linear.wrong > 500);
+    }
+
+
+    // R4's stored depth per static mode; the old route is the zero offset.
+    {
+        const fs::path before = old / "world" / "f0";
+        const struct { const char* name; uint32_t x; float k; } flat[] = {
+            {"static Flat", spots[0].x, 0.025f}, {"static Flat cutout quad", draw1X, 0.025f},
+            {"tree Flat", spots[1].x, 0.025f}, {"static parallax Bump height 1", draw2X, 0.05f}};
+        for (const auto& c : flat)
+        {
+            const Position now = positionAt(baseline, c.x, spots[0].y);
+            std::printf("  %s nz=%.4f depth=%.4f expected=%.4f\n", c.name, now.nz, now.depth,
+                scene::quadDepth + now.nz * c.k);
+            check(std::string("stored depth ") + c.name, now.nz < -0.5f && storedDepth(now, c.k));
+            check(std::string("zero offset told apart: ") + c.name, !storedDepth(now, 0.f));
+        }
+        // The old route offsets parallax only.
+        for (uint32_t i = 0; i < 3; ++i)
+            check(std::string("planted zero offset detected: ") + flat[i].name,
+                !storedDepth(positionAt(before, flat[i].x, spots[0].y), flat[i].k));
+        for (const uint32_t i : {2u, 3u})
+            check(std::string("stored depth Bump without parallax: ") + spots[i].name,
+                storedDepth(positionAt(baseline, spots[i].x, spots[i].y), 0.f));
+
+        // The old route keeps its play numbers; 30-35 are the sun frames here.
+        const auto draw = [&](int32_t oldPlay, uint32_t glossMode, uint32_t modelMode) {
+            const int32_t play = oldPlay + 36;
+            scene::Options o = options(play);
+            o.glossMode = glossMode;
+            o.modelMode = modelMode;
+            o.steepFoliage = modelMode == 11;
+            o.generation = 200u + static_cast<uint32_t>(play);
+            const scene::Frame frame(level, o);
+            check("packet depth mode " + frame.error, frame.packet != nullptr);
+            if (frame.packet)
+                submit(api, frame.frame, vk_frame::Status::Submitted, "", "depth mode frame");
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const struct { int32_t play; level_gloss::Mode mode; float k; const char* name; } statics[] = {
+            {30, level_gloss::Mode::Foliage, 0.f, "static Foliage"},
+            {31, level_gloss::Mode::Terrain, 0.025f, "static Terrain"},
+            {32, level_gloss::Mode::TerrainFlat, 0.025f, "static TerrainFlat"}};
+        for (const auto& c : statics)
+        {
+            const Position now = positionAt(draw(c.play, static_cast<uint32_t>(c.mode), 0), draw1X, spots[0].y);
+            std::printf("  %s nz=%.4f depth=%.4f expected=%.4f\n", c.name, now.nz, now.depth,
+                scene::quadDepth + now.nz * c.k);
+            check(std::string("normal leans enough to see an offset: ") + c.name, std::fabs(now.nz) > 0.5f);
+            check(std::string("stored depth ") + c.name, storedDepth(now, c.k));
+            if (c.k != 0.f)
+            {
+                check(std::string("zero offset told apart: ") + c.name, !storedDepth(now, 0.f));
+                check(std::string("planted zero offset detected: ") + c.name,
+                    !storedDepth(positionAt(old / "world" / ("f" + std::to_string(c.play)), draw1X, spots[0].y), c.k));
+            }
+        }
+        const struct { int32_t play; uint32_t mode; float k; const char* name; } modes[] = {
+            {33, 1, 0.025f, "Flat"}, {34, 10, 0.025f, "FlatDetail"}, {35, 11, 0.f, "ArefFoliage"}};
+        for (const auto& c : modes)
+        {
+            const fs::path dir = draw(c.play, 0, c.mode);
+            for (const uint32_t i : {2u, 3u})
+            {
+                const Position now = positionAt(dir, spots[i].x, spots[i].y);
+                std::printf("  model %s %s nz=%.4f depth=%.4f expected=%.4f\n", c.name, spots[i].name, now.nz,
+                    now.depth, scene::quadDepth + now.nz * c.k);
+                check(std::string("normal leans enough to see an offset: model ") + c.name + " " + spots[i].name,
+                    std::fabs(now.nz) > 0.5f);
+                check(std::string("stored depth model ") + c.name + " " + spots[i].name, storedDepth(now, c.k));
+                // Both routes draw models with the offset, so no old frame has
+                // none; the check is that this frame cannot pass as zero.
+                if (c.k != 0.f)
+                    check(std::string("zero offset told apart: model ") + c.name + " " + spots[i].name,
+                        !storedDepth(now, 0.f));
+            }
+        }
     }
 
     // A new scene generation on the same level, with rigid, skinned and hands draws.
