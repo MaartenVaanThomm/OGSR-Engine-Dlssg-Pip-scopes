@@ -7,7 +7,7 @@
 
 void CBackend::OnFrameEnd()
 {
-    // if (context_id == CHW::IMM_CTX_ID)
+    if (!HW.nativeOnly)
         HW.get_context(context_id)->ClearState();
 
     Invalidate();
@@ -17,6 +17,11 @@ void CBackend::OnFrameBegin()
 {
     PGO(Msg("PGO:*****frame[%d]*****", Device.dwFrame));
     Invalidate();
+    if (HW.nativeOnly)
+    {
+        Memory.mem_fill(&stat, 0, sizeof(stat));
+        return;
+    }
     //	DX9 sets base rt nd base zb by default
     RImplementation.rmNormal(*this);
     set_RT(RImplementation.Target->get_base_rt());

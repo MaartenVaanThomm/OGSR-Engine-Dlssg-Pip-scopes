@@ -44,9 +44,16 @@ public:
     const char* GetLoadedName() const override { return loadedName.c_str(); }
 
     // Native UI captures the actual bound frame, including a cached bind.
-    // Keep GetName() as the logical texture identity. By GPT-6.3 Astra (Codex).
+    // Keep GetName() as the logical texture identity. Native-only sequences
+    // use their CPU frame index because no D3D11 view exists to compare.
     const char* GetUiImageName() const
     {
+        if (m_uiSeqFrame != static_cast<u32>(-1))
+        {
+            if (m_uiSeqFrame >= m_seqSRView.size())
+                return nullptr;
+            return m_seqSRView[m_uiSeqFrame].name.c_str();
+        }
         if (m_seqSRView.empty())
             return GetName();
         for (const auto& frame : m_seqSRView)
@@ -142,8 +149,11 @@ private:
     {
         ID3DShaderResourceView* view{};
         shared_str name;
+        u32 width{};
+        u32 height{};
     };
     xr_vector<SequenceView> m_seqSRView;
+    u32 m_uiSeqFrame{static_cast<u32>(-1)};
 
     shared_str loadedName;
 

@@ -97,6 +97,12 @@ float4 PSCombine(float4 position : SV_Position) : SV_Target0
 
 } // namespace distortion_shader
 
+// R4's neutral distortion value. Resource creation and clearMask use the same
+// bytes so the optimized clear value cannot diverge (D3D12 ID820).
+inline constexpr float kDistortionMaskClear[4] = {
+    127.0f / 255.0f, 127.0f / 255.0f, 0.0f, 127.0f / 255.0f,
+};
+
 class DistortionPass
 {
 public:
@@ -515,9 +521,12 @@ public:
             maskDesc.SampleDesc.Quality = 0;
             maskDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
             maskDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+            D3D12_CLEAR_VALUE maskClear{};
+            maskClear.Format = maskDesc.Format;
+            std::memcpy(maskClear.Color, kDistortionMaskClear, sizeof(maskClear.Color));
             HRESULT hr = device->CreateCommittedResource(&heap,
                 D3D12_HEAP_FLAG_NONE, &maskDesc,
-                D3D12_RESOURCE_STATE_RENDER_TARGET, nullptr,
+                D3D12_RESOURCE_STATE_RENDER_TARGET, &maskClear,
                 IID_PPV_ARGS(&mask_));
             if (FAILED(hr) || !mask_)
                 return FAILED(hr) ? hr : E_FAIL;
@@ -751,10 +760,7 @@ public:
         {
             return E_UNEXPECTED;
         }
-        const float clear[4] = {
-            127.0f / 255.0f, 127.0f / 255.0f, 0.0f, 127.0f / 255.0f,
-        };
-        list->ClearRenderTargetView(target.maskRtv(), clear, 0, nullptr);
+        list->ClearRenderTargetView(target.maskRtv(), kDistortionMaskClear, 0, nullptr);
         return S_OK;
     }
 

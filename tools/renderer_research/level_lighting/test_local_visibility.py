@@ -98,7 +98,8 @@ def local_log_lines(dev, play, view, vols, cookie_hash, cookie2_hash=None,
         lines = [f"LEVELLOCAL {dev} {play} {view} {len(vols)} {cookie_hash}"]
     else:
         lines = [f"LEVELLOCAL {dev} {play} {view} {len(vols)} {cookie_hash} "
-                 f"{cookie2_hash} {mask:016x}"]
+                 f"{cookie2_hash} {mask & (1 << 64) - 1:016x}"
+                 + (f" {mask >> 64:016x}" if mask >> 64 else "")]
     for i, vol in enumerate(vols):
         counts = " ".join(str(c) for c in vol["counts"])
         lines.append(f"LEVELLOCALVOL {dev} {play} {view} {i} "
@@ -690,6 +691,13 @@ class TwoCookieTests(unittest.TestCase):
             "0000000000000004".split())
         self.assertEqual(row8["cookie2"], "cd" * 8)
         self.assertEqual(row8["cookie2Mask"], 4)
+        # Claude Sonnet 5.6: bits 64 and up arrive as a ninth word.
+        row9 = lv.parse_local_row(
+            f"LEVELLOCAL 1 2 main 80 {'ab' * 8} {'cd' * 8} 8000000000000000 0000000000008001".split())
+        self.assertEqual(row9["cookie2Mask"], (1 << 63) | (1 << 64) | (1 << 79))
+        with self.assertRaises(ValueError):
+            lv.parse_local_row(
+                f"LEVELLOCAL 1 2 main 80 {'ab' * 8} {'cd' * 8} {'0' * 16} {'0' * 16}".split())
         with self.assertRaises(ValueError):
             lv.parse_local_row(
                 f"LEVELLOCAL 1 2 main 3 {'ab' * 8} {'cd' * 8}".split())
@@ -732,7 +740,7 @@ class TwoCookieTests(unittest.TestCase):
         self.assertEqual(float(np.abs(masked[1] - plain[1]).max()), 0.0)
 
     def test_hostile_mask_bits(self):
-        for mask in (0b001, 0b010, 1 << 5, 1 << 63, 0):
+        for mask in (0b001, 0b010, 1 << 5, 1 << 63, 1 << 64, 1 << 79, 0):
             run = self.valid_two(mask=mask)
             self.assertIn("local_mask", self.codes(run.analyze()),
                           f"mask {mask:#x}")

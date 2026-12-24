@@ -67,7 +67,7 @@ void CRenderDevice::Create()
         return;
     }
 
-    if (r5_audit::noLegacyRequested())
+    if (r5_audit::noLegacyRequested() && !r5_audit::nativeOnlyRequested())
     {
         // CPU startup only; DestroyCpuOnly() is the matching teardown.
         b_is_Ready = TRUE;

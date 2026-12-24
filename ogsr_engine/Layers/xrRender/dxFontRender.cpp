@@ -2,6 +2,7 @@
 #include "dxFontRender.h"
 
 #include "level_ui_collect.h"
+#include "level_ui_native.h"
 
 #include "../../xr_3da/GameFont.h"
 
@@ -191,7 +192,16 @@ void dxFontRender::OnRender(CGameFont& owner)
         return;
 
     if (pShader)
-        RCache.set_Shader(pShader);
+    {
+        if (HW.nativeOnly)
+        {
+            if (!level_ui_tap::collecting())
+                level_ui_native::unsupported("ui_capture_required");
+            level_ui_native::bindShaderMetadata(pShader._get());
+        }
+        else
+            RCache.set_Shader(pShader);
+    }
 
     if (!(owner.uFlags & CGameFont::fsValid))
     {

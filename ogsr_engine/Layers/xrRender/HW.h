@@ -35,7 +35,8 @@ public:
     static constexpr auto INVALID_CONTEXT_ID = static_cast<u32>(-1);
 
     ID3D11Device* pDevice = nullptr; // render device
-    bool noLegacy = false; // -r5_no_legacy: no D3D11 object exists
+    bool noLegacy = false; // no D3D11 object exists (probe or native-only)
+    bool nativeOnly = false; // -r5_native_only: real D3D12 cutover, not the CPU probe
 
     IDXGIFactory1* m_pFactory = nullptr;
     IDXGIAdapter1* m_pAdapter = nullptr;
@@ -59,11 +60,7 @@ public:
     void ApplyBorderlessFullscreen();
     void ApplyWindowedMode();
 
-    ICF ID3D11DeviceContext* get_context(u32 context_id) const
-    {
-        ASSERT_FMT(context_id < R__NUM_CONTEXTS, "wrong context id: [%u]", context_id);
-        return d3d_contexts_pool[context_id];
-    }
+    ID3D11DeviceContext* get_context(u32 context_id) const;
 
     bool ThisInstanceIsGlobal() const;
     void WaitOnSwapChain() const;

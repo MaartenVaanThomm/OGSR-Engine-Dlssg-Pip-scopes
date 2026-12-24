@@ -35,9 +35,15 @@ enum class View : unsigned { Outside = 0, Main, Pip };
 // Exact case-sensitive command-line token checks (cached once, thread-safe).
 bool enabled();           // true iff exact -r5_audit is present
 bool noLegacyRequested(); // true iff exact -r5_no_legacy is present
+// True iff exact -r5_native_only is present. This is the real 2G cutover;
+// -r5_no_legacy remains the earlier CPU-only probe.
+bool nativeOnlyRequested();
 // true iff exact -r5_audit, -r5_no_legacy, -r5_native, -level_live and
 // -level_live_no_import are all present and selectionOk (no conflict/invalid).
 bool noLegacyFlagsValid(bool selectionOk);
+// Native-only requires the native/live/no-import selection, but not -r5_audit:
+// clean uninstrumented qualification uses the same device path.
+bool nativeOnlyFlagsValid(bool selectionOk);
 
 // Process-local, lock-free, thread-safe increment (no-op unless -r5_audit).
 void count(Id id);
@@ -122,6 +128,9 @@ void emitCompleted(LogFn logFn, const char* mode);
 // Emits begin v=1 mode=probe, all 12 rows (including zeros), and stop <id>
 // with NO end line, and marks stopped() == true.
 void emitStop(LogFn logFn, const char* stopId);
+// Native-only unsupported caller: emit the stop and raw return addresses so
+// CDB can resolve the exact stack without changing the old probe log contract.
+void emitStopWithStack(LogFn logFn, const char* stopId);
 // Emits "R5AUDIT late count=<n>": hooked calls seen after emitCompleted.
 // No-op unless a completed block was emitted.
 void emitLate(LogFn logFn);

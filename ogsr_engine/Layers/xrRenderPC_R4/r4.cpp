@@ -144,7 +144,23 @@ void CRender::createOptions()
 // Just two static storage
 void CRender::create()
 {
-    if (HW.noLegacy) // render targets are batch 2G: stop before any is created
+    if (HW.nativeOnly)
+    {
+        // The native backend owns GPU targets. Keep the CPU pools, model
+        // factory, shader library and frame subscription needed by the real
+        // level, but do not construct the R4 D3D11 target graph.
+        particles_pool.init();
+        light_pool.init();
+        r_sun.sun_cascade_pool.init();
+        Device.seqFrame.Add(this, REG_PRIORITY_HIGH + 10000);
+        createOptions();
+        Target = xr_new<CRenderTarget>();
+        Models = xr_new<CModelPool>();
+        PSLibrary.OnCreate();
+        Msg("R5NATIVE render_targets=native cpu_models=1");
+        return;
+    }
+    if (HW.noLegacy) // the earlier CPU probe stops before any target is created
     {
         r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "render_target");
         return;
@@ -192,6 +208,9 @@ void CRender::destroy()
     lstUpdateSector.clear();
 
     HWOCC.occq_destroy();
+    // The live bridge's static caches hold shared-memory pins. Drop them while
+    // xrCore is alive: WM_QUIT skips level_Unload().
+    release_live_caches();
     xr_delete(Models);
     xr_delete(Target);
     PSLibrary.OnDestroy();
@@ -250,6 +269,25 @@ void CRender::reset_begin()
     HWOCC.occq_destroy();
 }
 
+void CRender::reset_native()
+{
+    // Join producers before the native queue drain. Unlike reset_begin(),
+    // this keeps the CPU catalog, model factory and dimension-only target.
+    r_main.sync();
+    r_sun.sync();
+    r_rain.sync();
+    light_pool.wait_for_tasks();
+    m_bFirstFrameAfterReset = true;
+}
+
+void CRender::reset_native_dimensions(u32 width, u32 height)
+{
+    if (!Target)
+        return;
+    Target->SetTemporalRenderSize(width, height, width, height);
+    Target->reset_target_dimensions();
+}
+
 void CRender::reset_end()
 {
     Target = xr_new<CRenderTarget>();
@@ -302,13 +340,18 @@ void CRender::OnFrame()
 }
 
 // После рендера мира и пост-эффектов --#SM+#-- +SecondVP+
-void CRender::AfterWorldRender() { Target->u_setrt(get_imm_context().cmd_list, Device.dwWidth, Device.dwHeight, Target->rt_second_vp->pRT, nullptr, nullptr, nullptr); }
+void CRender::AfterWorldRender()
+{
+    if (HW.nativeOnly)
+        return; // the native presenter owns the output binding
+    Target->u_setrt(get_imm_context().cmd_list, Device.dwWidth, Device.dwHeight, Target->rt_second_vp->pRT, nullptr, nullptr, nullptr);
+}
 
 void CRender::AfterUIRender() { SetupDisplayBackbuffer(); }
 
 void CRender::SetupDisplayBackbuffer()
 {
-    if (!Target)
+    if (!Target || HW.nativeOnly)
         return;
 
     // Loading / 2D UI can run without CRender::Render(), so do not inherit the
@@ -1001,6 +1044,8 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
 
 void CRender::ClearTarget()
 {
+    if (HW.nativeOnly)
+        return; // the native blank/UI present supplies the black clear
     RCache.ClearRT(RCache.get_RT(), {}); // black
 }
 
@@ -1110,6 +1155,8 @@ void CRender::Begin()
 
 void CRender::Clear()
 {
+    if (HW.nativeOnly)
+        return; // native record/present clears its own targets and output
     RCache.ClearZB(RCache.get_ZB(), 1.0f, 0);
     if (psDeviceFlags.test(rsClearBB))
     {
@@ -1124,7 +1171,8 @@ void CRender::End()
 
     // DoAsyncScreenshot();
 
-    R_ASSERT(HW.pDevice);
+    if (!HW.nativeOnly)
+        R_ASSERT(HW.pDevice);
 
     {
         ZoneScopedN("Cleanup");
@@ -1188,12 +1236,16 @@ void CRender::End()
     {
         ZoneScopedN("Present");
 
-        if (ImmersionReplay::FlashFrame())
+        if (ImmersionReplay::FlashFrame() && !HW.nativeOnly)
         {
             // Clear the actual present surface after scene, HUD and editor rendering.
             HW.m_dlssgBridge.BeforeBackbufferWrite();
             RCache.ClearRT(Target->get_base_rt(), Fcolor{1.f, 1.f, 1.f, 1.f});
         }
+        // Native direct presentation does not consume the R4 base RT, just as
+        // the existing direct hybrid path. Most importantly, do not return
+        // before PresentSwapChain: doing so strands the live view and UI capture
+        // and causes secondary pair_mismatch/nested_ui_begin failures.
 
         // After scene, HUD, UI and ImGui; the exact surface handed to Present.
         if (r4dump::selected())
@@ -1225,6 +1277,7 @@ void CRender::End()
     const bool snapshotsOk = r4snapshot::complete();
     r4snapshot::reset();
     r4draw::endFrameComplete(castersOk && snapshotsOk);
+    if (!HW.nativeOnly)
     {
         r5_audit::ToolScope tool("tracy");
         TracyD3D11Collect(HW.profiler_ctx);

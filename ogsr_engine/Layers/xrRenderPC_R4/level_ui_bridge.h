@@ -12,17 +12,20 @@
 // OnRender calls (counted in MainMenu.cpp). Malformed, duplicate or orphan
 // flags fail loudly via Msg("LEVELUI error ...") + FATAL, on any renderer:
 // the parse runs on first tap use even on non-R5, so a wrong mode or flag
-// set is never silent. All flags absent means zero rows and no state.
+// set is never silent. All flags absent means no diagnostic rows or archive;
+// native-only still captures production UI for its D3D12 presenter.
 //
 // Lifetime: game() arms at CLevel::OnRender right before HUD().RenderUI(),
-// menu() arms in CMainMenu::OnRender right before DoRenderDialogs(); both
-// require active reference playback outside the interactive preview. D submits batches
-// in actual RCache issue order. CHW::PresentSwapChain routes the R5 present
-// through present(), which hands A the non-null Frame/Result pair (null
-// pair otherwise), then finishPresent() archives/logs after the successful
-// present. The open frame's device id is verified unchanged at present;
-// nested begins, stray submits and bypassed presents fail loudly. Inactive
-// or no-world prelevel loading never arms a capture.
+// menu() arms in CMainMenu::OnRender right before DoRenderDialogs(). Diagnostic
+// captures require active reference playback outside the interactive preview;
+// native-only production captures do not. D submits batches in actual RCache
+// issue order. CHW::PresentSwapChain routes the R5 present through present(),
+// which hands A the non-null Frame/Result pair (null pair otherwise), then
+// finishPresent() validates issuance and archives/logs diagnostic frames only.
+// The open frame's device id is verified unchanged at present; nested begins,
+// stray submits and bypassed presents fail loudly. Inactive or no-world
+// prelevel loading never arms a diagnostic capture; native production loading
+// UI is still collected and presented.
 //
 // Samples (device frames in -level_ui_frames) run the isolated D3D11
 // reference (C's r4diag::ui::render over A's before pixels) and are
@@ -336,12 +339,13 @@ inline void initOnce() {
     s.parsed.store(true, std::memory_order_release);
 }
 
-// Mode armed: native no-import UI. The D3D11 copy of a UI surface has no
-// consumer in this mode.
+// Native-only production always needs portable UI pixels for its D3D12
+// presenter. Diagnostic logging/archive/reference sampling is a separate,
+// opt-in state (s.enabled); production captures never invoke that D3D11 path.
 inline bool armed() {
     initOnce();
     const State& s = state();
-    return s.enabled.load() && !s.failed.load();
+    return (s.enabled.load() || HW.nativeOnly) && !s.failed.load();
 }
 
 inline bool freezeMovies() {
@@ -351,7 +355,7 @@ inline bool freezeMovies() {
 inline bool captureOpen() {
     initOnce();
     const State& s = state();
-    return s.enabled.load() && !s.failed.load() && s.open.load();
+    return (s.enabled.load() || HW.nativeOnly) && !s.failed.load() && s.open.load();
 }
 
 // Exact-parsed -level_ui_exit_menu on an armed valid mode. Published to
@@ -365,7 +369,7 @@ inline bool exitMenuOptIn() {
 inline void beginFrame(bool menu) {
     initOnce();
     State& s = state();
-    if (!s.enabled.load() || s.failed.load())
+    if ((!s.enabled.load() && !HW.nativeOnly) || s.failed.load())
         return;
     if (s.open.load()) {
         // The in-frame load screen renderer may have opened the capture first.
@@ -376,7 +380,7 @@ inline void beginFrame(bool menu) {
         fail("nested_ui_begin");
         return;
     }
-    if (!ImmersionReplay::ReferenceActive() && !level_interactive::enabled()) {
+    if (s.enabled.load() && !ImmersionReplay::ReferenceActive() && !level_interactive::enabled()) {
         fail("reference_inactive");
         return;
     }
@@ -393,7 +397,7 @@ inline void beginFrame(bool menu) {
 inline void beginOverlay() {
     if (!armed() || state().open.load())
         return;
-    if (!ImmersionReplay::ReferenceActive() && !level_interactive::enabled())
+    if (state().enabled.load() && !ImmersionReplay::ReferenceActive() && !level_interactive::enabled())
         return;
     beginFrame(false);
     state().mergeable = true;
@@ -407,7 +411,7 @@ inline void beginLoading() {
     State& s = state();
     if (s.neg.noLoading || s.open.load())
         return;
-    if (!ImmersionReplay::ReferenceActive() && !level_interactive::enabled())
+    if (s.enabled.load() && !ImmersionReplay::ReferenceActive() && !level_interactive::enabled())
         return;
     beginFrame(false);
     s.loadingFrame = true;
@@ -419,7 +423,7 @@ inline void beginLoading() {
 // free.
 inline bool submitCheck() {
     State& s = state();
-    if (!s.enabled.load() || s.failed.load())
+    if ((!s.enabled.load() && !HW.nativeOnly) || s.failed.load())
         return false;
     if (!s.open.load()) {
         fail("stray_ui_submit");
@@ -448,7 +452,7 @@ inline int selectedIndex(uint32_t dev) {
 inline HRESULT present(IDXGISwapChain3* chain, unsigned syncInterval, unsigned presentFlags) {
     initOnce();
     State& s = state();
-    if (!s.enabled.load() || s.failed.load() || !s.open.load())
+    if ((!s.enabled.load() && !HW.nativeOnly) || s.failed.load() || !s.open.load())
         return r5::present(chain, syncInterval, presentFlags);
     if (Device.dwFrame != s.openDev) {
         fail("device_frame_changed");
@@ -459,7 +463,7 @@ inline HRESULT present(IDXGISwapChain3* chain, unsigned syncInterval, unsigned p
     s.pendingFrame.width = Device.dwWidth;
     s.pendingFrame.height = Device.dwHeight;
     s.pendingFrame.menu = s.menuFrame;
-    s.pendingFrame.sample = selectedIndex(Device.dwFrame) >= 0;
+    s.pendingFrame.sample = s.enabled.load() && selectedIndex(Device.dwFrame) >= 0;
     // Negative runs only: name every atlas once, so a drop string that matches
     // nothing is visible in the log and can be corrected.
     if (!s.neg.drop.empty()) {
@@ -523,7 +527,8 @@ inline void recordImage(const std::wstring& path, const level_ui::Image& image) 
         fail("output_write_failed");
 }
 
-inline void archiveSample(const level_ui::Frame& f, const level_ui::Result& r, const level_ui::Result& ref) {
+// ref is null under native-only, which has no D3D11 reference: no reference.raw.
+inline void archiveSample(const level_ui::Frame& f, const level_ui::Result& r, const level_ui::Result* ref) {
     State& s = state();
     const uint32_t dev = f.deviceFrame;
     const std::wstring dir = s.root + L"\\d" + std::to_wstring(dev);
@@ -548,7 +553,7 @@ inline void archiveSample(const level_ui::Frame& f, const level_ui::Result& r, c
         fail("output_write_failed");
         return;
     }
-    if (!writeFile(dir + L"\\reference.raw", ref.after.data(), ref.after.size())) {
+    if (ref && !writeFile(dir + L"\\reference.raw", ref->after.data(), ref->after.size())) {
         fail("output_write_failed");
         return;
     }
@@ -579,7 +584,7 @@ inline void archiveSample(const level_ui::Frame& f, const level_ui::Result& r, c
 // Non-samples log only the LEVELUI row. Pending state is always released.
 inline void finishPresent() {
     State& s = state();
-    if (!s.enabled.load() || s.failed.load() || !s.open.load())
+    if ((!s.enabled.load() && !HW.nativeOnly) || s.failed.load() || !s.open.load())
         return;
     s.open.store(false);
     level_ui::Frame& f = s.pendingFrame;
@@ -597,6 +602,13 @@ inline void finishPresent() {
         Msg("LEVELUILOAD %u", f.deviceFrame);
     if (r.issued != static_cast<uint32_t>(f.draws.size()) || r.digest != digest) {
         fail("result_mismatch");
+        return;
+    }
+    if (!s.enabled.load()) {
+        // Native-only production: the D3D12 presenter consumed the validated
+        // portable frame. No diagnostic row, archive or D3D11 reference run.
+        s.pendingFrame = level_ui::Frame{};
+        s.pendingResult = level_ui::Result{};
         return;
     }
     if (!f.sample) {
@@ -618,24 +630,29 @@ inline void finishPresent() {
         fail("duplicate_ui_present");
         return;
     }
+    // Native-only archives the D3D12 sample alone: its after.raw is compared
+    // offline with the reference.raw of a hybrid run at the same frames.
     level_ui::Result ref{};
-    if (!r4diag::ui::render(f, r.before, ref)) {
-        fail("reference_failed");
-        return;
+    if (!HW.nativeOnly) {
+        if (!r4diag::ui::render(f, r.before, ref)) {
+            fail("reference_failed");
+            return;
+        }
+        if (ref.issued != r.issued || ref.digest != r.digest || ref.after != r.after) {
+            fail("reference_mismatch");
+            return;
+        }
     }
-    if (ref.issued != r.issued || ref.digest != r.digest || ref.after != r.after) {
-        fail("reference_mismatch");
-        return;
-    }
-    archiveSample(f, r, ref);
+    archiveSample(f, r, HW.nativeOnly ? nullptr : &ref);
     if (s.failed.load())
         return;
     Msg("LEVELUI %u %s %u %u %u %016llx %u %016llx %u", f.deviceFrame, f.menu ? "menu" : "game",
         f.width, f.height, static_cast<uint32_t>(f.draws.size()),
         static_cast<unsigned long long>(digest), r.issued,
         static_cast<unsigned long long>(r.digest), 1u);
-    Msg("LEVELUIREF %u %u %016llx", f.deviceFrame, ref.issued,
-        static_cast<unsigned long long>(ref.digest));
+    if (!HW.nativeOnly)
+        Msg("LEVELUIREF %u %u %016llx", f.deviceFrame, ref.issued,
+            static_cast<unsigned long long>(ref.digest));
     s.pendingFrame = level_ui::Frame{};
     s.pendingResult = level_ui::Result{};
 }

@@ -47,7 +47,7 @@ AUTHOR = "Muse Code (Muse Spark, T3 Code)"
 MIN_EDGE = 1024
 MAX_EDGE = 1536
 ARRAY_EDGE = 1536
-MAX_VOLUMES = 64
+MAX_VOLUMES = 80
 MAX_LEVELS = 15
 MAX_DIM = 16384
 MAX_IMAGE_BYTES = 128 << 20
@@ -102,8 +102,8 @@ def parse_local_row(tokens):
     """LEVELLOCAL dev play view nvol cookie16 [cookie2_16 mask16] (6 or 8
     fields). The 8-token form is the two-cookie view only: the second
     projected-cookie hash then the cookie2 mask as lowercase hex16."""
-    if len(tokens) not in (6, 8):
-        raise ValueError(f"LEVELLOCAL needs 6 or 8 fields, got {len(tokens)}")
+    if len(tokens) not in (6, 8, 9):
+        raise ValueError(f"LEVELLOCAL needs 6, 8 or 9 fields, got {len(tokens)}")
     dev = _u32_token(tokens[1], "dev")
     play = _u32_token(tokens[2], "play")
     view = tokens[3]
@@ -116,9 +116,14 @@ def parse_local_row(tokens):
                 "cookie": cookie, "cookie2": None, "cookie2Mask": 0}
     cookie2 = _hex16_token(tokens[6])
     mask = _hex16_token(tokens[7])
+    high = 0
+    if len(tokens) == 9:  # bits 64 and up, written only when set
+        high = int(_hex16_token(tokens[8]), 16)
+        if high == 0:
+            raise ValueError("LEVELLOCAL high mask word must be nonzero")
     return {"dev": dev, "play": play, "view": view, "nvol": nvol,
             "cookie": cookie, "cookie2": cookie2,
-            "cookie2Mask": int(mask, 16)}
+            "cookie2Mask": int(mask, 16) | (high << 64)}
 
 
 def parse_vol_row(tokens):
@@ -362,7 +367,7 @@ def check_local_rows(rep, local_rows, vol_rows, mat_rows, samples):
             first_spot = next(i for i, light in enumerate(prefix)
                               if light["kind"] == 2)
             bad = None
-            for i in range(64):
+            for i in range(mask.bit_length()):
                 if (mask >> i) & 1:
                     if i >= nvol:
                         bad = (f"mask bit {i} is out of range "

@@ -83,7 +83,7 @@ LATE_RE = re.compile(PREFIX + r"R5AUDIT late count=(\d+)\s*$")
 
 # Engine sites that may submit (SubmitScope tags in the source).
 ENGINE_SITES = ("present", "level_upload", "texture_upload", "dlssg_present",
-                "dlssg_init", "dlssg_eval")
+                "dlssg_init", "dlssg_eval", "screen_capture")
 TOOLS_IN_PROCESS = ("tool:imgui", "tool:tracy")
 # Where a -r5_no_legacy probe (or its 2B negative controls) may stop. Every probe
 # log is rejected as acceptance evidence; an id outside this list is also named.
@@ -644,6 +644,16 @@ def main(argv=None):
             errs = reconcile.compare(ext, totals, rows)
             if mode in ("hybrid", "r4") and not ext["on12_create"] + ext["d3d11_create"]:
                 errs.append("no D3D11 device creation breakpoint ever hit")
+            if args.expect == "native" or mode == "native":
+                # Independent CDB evidence for a native claim: the debugger saw
+                # no D3D11 and no D3D11On12 device creation, and the process
+                # exited cleanly under it.
+                created = ext["on12_create"] + ext["d3d11_create"]
+                if created:
+                    errs.append("CDB saw %d D3D11/11On12 device creation(s), "
+                                "native wants 0" % created)
+                if 0 not in ext["exit"]:
+                    errs.append("no clean CDB exit record (R5EXT exit=0)")
             if errs:
                 fail(checks, failures, "reconcile", "; ".join(errs))
             else:
@@ -758,6 +768,14 @@ def check_v2(args, checks, failures, mode, rows, events, totals_hits, totals,
             fail(checks, failures, "native-claim", "no engine submissions")
         if rows.get("present", 0) <= 0:
             fail(checks, failures, "native-claim", "no presents")
+        if len(ends) != 1 or ends[0][2] != 0:
+            fail(checks, failures, "native-shutdown",
+                 "no completed clean shutdown record (end rows=12 dropped=0)")
+        elif lates and lates[0][1] != 0:
+            fail(checks, failures, "native-shutdown",
+                 "%d hooked calls after the block" % lates[0][1])
+        else:
+            ok(checks, "native-shutdown", "clean shutdown record complete")
 
     if len(totals_hits) != 1:
         fail(checks, failures, "total", "need exactly one total line, got %d" % len(totals_hits))

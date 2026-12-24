@@ -50,6 +50,9 @@ Texture2D<float4> t_bloom : register(t1);
 Texture2D<float4> t_lensBack : register(t2);
 Texture2D<float4> t_lensScope1 : register(t3);
 Texture2D<float4> t_lensScope2 : register(t4);
+#ifdef R5_SHAFTS_TERM
+Texture2D<float4> t_shaftsTerm : register(t5);
+#endif
 SamplerState linearClamp : register(s0);
 
 )",
@@ -125,6 +128,50 @@ float3 imgCorrections(float3 rgb)
     return pow(rgb, 1.0f / pp_img_corrections.y);
 }
 
+#ifdef R5_SHAFTS_TERM
+// R4 PhaseSSSS: img + shafts * (1 - img), img being the display image.
+float3 addShafts(float3 display, int2 pixel)
+{
+    return saturate(display + t_shaftsTerm.Load(int3(pixel, 0)).rgb * (1.0f - display));
+}
+#endif
+
+#ifdef R5_LENS_DISPLAY
+// Housing and lens edge, as R4's 3DSS pass blends them into the display image:
+// three scene samples below the rim, mapped, times the bezel factor.
+// back = (centre uv, outer radius px, alpha / 2); scope1 = (factor, seam
+// blend); scope2 = glass display colour at the seam.
+float3 lensHousing(float3 mapped, int2 pixel)
+{
+    const float4 back = t_lensBack.Load(int3(pixel, 0));
+    if (!(back.a > 0.0f && back.a <= 0.5f))
+        return mapped;
+    const float4 part = t_lensScope1.Load(int3(pixel, 0));
+    float2 extent;
+    t_scene.GetDimensions(extent.x, extent.y);
+    const float2 offsets[3] = {float2(-0.34f, 1.03f), float2(0.0f, 1.08f), float2(0.34f, 1.03f)};
+    float3 sum = 0.0f;
+    for (int i = 0; i < 3; ++i)
+    {
+        const float2 uv = back.z > 0.0f
+            ? clamp(back.xy + offsets[i] * back.z / extent, 0.002f, 0.998f) : back.xy;
+        const float3 scene = t_scene.SampleLevel(linearClamp, uv, 0).rgb * exposureScale;
+        float3 display = float3(encodeSrgb(displayMap(scene.r)), encodeSrgb(displayMap(scene.g)),
+            encodeSrgb(displayMap(scene.b)));
+        [branch] if (useMainAces != 0u)
+            display = r4MainAcesDisplay(scene, gradeColor, gradeExposure, gradeSaturation);
+#ifdef R5_SHAFTS_TERM
+        display = addShafts(display, int2(uv * extent));
+#endif
+        sum += display;
+    }
+    const float3 bezel = saturate(sum / 3.0f * part.r);
+    const float3 glass = t_lensScope2.Load(int3(pixel, 0)).rgb;
+    // A display value: clamped as R4's UNORM target, and so blend_soft's pow is defined.
+    return saturate(lerp(mapped, lerp(glass, bezel, part.g), 2.0f * back.a));
+}
+#endif
+
 float4 PSMain(VSOutput input) : SV_Target0
 {
     int2 pixel = int2(input.position.xy);
@@ -143,6 +190,14 @@ float4 PSMain(VSOutput input) : SV_Target0
     float3 mapped = 0.0f;
     [branch] if (mainAces)
         mapped = r4MainAcesDisplay(sceneLinear, gradeColor, gradeExposure, gradeSaturation);
+#ifdef R5_SHAFTS_TERM
+    [branch] if (mainAces)
+        mapped = addShafts(mapped, pixel);
+#endif
+#ifdef R5_LENS_DISPLAY
+    [branch] if (mainAces)
+        mapped = lensHousing(mapped, pixel);
+#endif
 
     [branch] if (consumeBloom != 0u)
     {
@@ -157,6 +212,15 @@ float4 PSMain(VSOutput input) : SV_Target0
         mapped = float3(encodeSrgb(displayMap(sceneLinear.r)),
                         encodeSrgb(displayMap(sceneLinear.g)),
                         encodeSrgb(displayMap(sceneLinear.b)));
+#ifdef R5_SHAFTS_TERM
+    // R4 draws the lens after the shafts, so pure glass gets none.
+    [branch] if (!mainAces && !pureGlass)
+        mapped = addShafts(mapped, pixel);
+#endif
+#ifdef R5_LENS_DISPLAY
+    [branch] if (!mainAces && !pureGlass)
+        mapped = lensHousing(mapped, pixel);
+#endif
     [branch] if (pureGlass)
     {
         const float4 scope1 = t_lensScope1.Load(int3(pixel, 0));

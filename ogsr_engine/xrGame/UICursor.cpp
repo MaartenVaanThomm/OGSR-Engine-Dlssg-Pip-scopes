@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "uicursor.h"
 #include "ui/UIStatic.h"
+#include "../Include/window_mode.h"
 
 CUICursor::CUICursor()
 {
@@ -71,7 +72,8 @@ void CUICursor::UpdateCursorPosition(const int _dx, const int _dy)
     const u32 screen_size_x = GetSystemMetrics(SM_CXSCREEN);
     const u32 screen_size_y = GetSystemMetrics(SM_CYSCREEN);
 
-    const bool m_b_use_win_cursor = (screen_size_y >= Device.dwHeight && screen_size_x >= Device.dwWidth);
+    const bool m_b_use_win_cursor = !window_mode::background() &&
+        (screen_size_y >= Device.dwHeight && screen_size_x >= Device.dwWidth);
 
     if (m_b_use_win_cursor)
     {
@@ -103,5 +105,6 @@ void CUICursor::SetUICursorPosition(const Fvector2& pos)
     const int x = iFloor(vPos.x / (UI_BASE_WIDTH / (float)Device.dwWidth));
     const int y = iFloor(vPos.y / (UI_BASE_HEIGHT / (float)Device.dwHeight));
 
-    ::SetCursorPos(x, y);
+    if (!window_mode::background())
+        ::SetCursorPos(x, y);
 }

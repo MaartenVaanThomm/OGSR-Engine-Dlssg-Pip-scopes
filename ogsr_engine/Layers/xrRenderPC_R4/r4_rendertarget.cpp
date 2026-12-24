@@ -3,9 +3,15 @@
 #include "../xrRender/resourcemanager.h"
 #include "../xrRender/dxRenderDeviceRender.h"
 #include "../xrRenderDX10/dx10BufferUtils.h"
+#include "../../Include/r5_audit.h"
 
 void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, const ref_rt& _4, ID3DDepthStencilView* zb)
 {
+    if (HW.nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_render_target");
+        FATAL("R5 native-only: unsupported D3D11 render-target binding");
+    }
     VERIFY(_1 || zb);
     if (_1)
     {
@@ -44,6 +50,11 @@ void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& 
 
 void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, ID3DDepthStencilView* zb)
 {
+    if (HW.nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_render_target");
+        FATAL("R5 native-only: unsupported D3D11 render-target binding");
+    }
     VERIFY(_1 || zb);
     if (_1)
     {
@@ -81,6 +92,11 @@ void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& 
 
 void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, ID3DDepthStencilView* zb)
 {
+    if (HW.nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_render_target");
+        FATAL("R5 native-only: unsupported D3D11 render-target binding");
+    }
     VERIFY(_1 || zb);
     if (_1)
     {
@@ -116,6 +132,14 @@ void CRenderTarget::u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& 
 
 void CRenderTarget::u_setrt(CBackend& cmd_list, u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTargetView* _2, ID3DRenderTargetView* _3, ID3DDepthStencilView* zb)
 {
+    if (HW.nativeOnly)
+    {
+        // The native presenter owns the actual output binding. Dimension
+        // tracking remains CPU-side for the live view and UI capture.
+        dwWidth[cmd_list.context_id] = W;
+        dwHeight[cmd_list.context_id] = H;
+        return;
+    }
     // [DLSS-G pacer v3] first bind of the shared backbuffer in a frame: deferred wait for the previous DLSS-G evaluation
     if (_1 && cmd_list.context_id == CHW::IMM_CTX_ID && _1 == get_base_rt())
         HW.m_dlssgBridge.BeforeBackbufferWrite();
@@ -191,7 +215,6 @@ CRenderTarget::CRenderTarget()
     const auto& options = RImplementation.o;
 
     SetTemporalRenderSize(Device.dwWidth, Device.dwHeight, Device.dwWidth, Device.dwHeight);
-    ConfigureTemporalRenderSize();
 
     param_blur = 0.f;
     param_gray = 0.f;
@@ -209,6 +232,27 @@ CRenderTarget::CRenderTarget()
     param_color_gray = color_rgba(85, 85, 85, 0);
     // param_color_add		= color_rgba(0,0,0,			0);
     param_color_add.set(0.0f, 0.0f, 0.0f);
+
+    if (HW.nativeOnly)
+    {
+        // Native live owns all GPU targets in r5::native::LevelLive. This
+        // object supplies only the CPU dimensions/settings used by traversal
+        // and the portable post-input capture; it owns no D3D11 resource.
+        reset_target_dimensions();
+        dwLightMarkerID = 0;
+        m_bHasActiveVolumetric = false;
+        param_color_map_influence = 0.f;
+        param_color_map_interpolate = 0.f;
+        // Local-light harvest reads the same compiled shader metadata as R4.
+        // With HW.noLegacy these creates retain reflection/pass/texture words
+        // and null API handles; they do not create D3D11 shaders.
+        RImplementation.m_SMAPSize = options.lights_smapsize;
+        s_accum_point.create("accum_omni");
+        s_accum_spot.create("accum_spot", "lights\\lights_spot01");
+        return;
+    }
+
+    ConfigureTemporalRenderSize();
 
     dwAccumulatorClearMark = 0;
     dwFlareClearMark = 0;
@@ -552,6 +596,8 @@ CRenderTarget::CRenderTarget()
 
 CRenderTarget::~CRenderTarget()
 {
+    if (HW.nativeOnly)
+        return;
     t_LUM_src->surface_set(nullptr);
     t_LUM_dest->surface_set(nullptr);
 

@@ -244,7 +244,11 @@ bool CImGuiEditor::Editor_KeyPress(int key)
 {
     if (key == DIK_F10)
     {
-        if (GetShift())
+        bool shift = GetShift();
+#if defined(OGSR_PRIVATE_FAULT)
+        shift = shift || std::strstr(GetCommandLineA(), "-level_editor_fault") != nullptr;
+#endif
+        if (shift)
         {
             target_stage = static_cast<EditorStage>((static_cast<int>(target_stage) + 1) % static_cast<int>(EditorStage::Count));
             return true;

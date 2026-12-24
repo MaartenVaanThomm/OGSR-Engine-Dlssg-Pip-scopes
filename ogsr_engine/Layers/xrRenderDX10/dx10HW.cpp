@@ -27,6 +27,7 @@
 #include "r5_level_life_log.h"
 #include "r5_scene.h"
 #include "level_live_mode.h"
+#include "../../Include/window_mode.h"
 #pragma comment(lib, "d3d12.lib")
 
 extern ENGINE_API int g_current_renderer;
@@ -35,6 +36,7 @@ static bool usingR5() { return g_current_renderer == 5; }
 static bool usingNative() { return g_r5_native; }
 static unsigned long long nativePresents = 0;
 static bool liveOutputFormatLogged = false;
+static bool imguiDx11Active = false;
 
 static bool levelLiveNoImportRequested()
 {
@@ -213,6 +215,9 @@ void CHW::CreateSwapChain2(HWND hw)
 
     IDXGIFactory2* pFactory2{};
     m_pAdapter->GetParent(IID_PPV_ARGS(&pFactory2));
+    if (window_mode::background())
+        R_CHK(pFactory2->MakeWindowAssociation(hw,
+            DXGI_MWA_NO_WINDOW_CHANGES | DXGI_MWA_NO_ALT_ENTER));
 
     if (!usingR5() && m_dlssgBridge.InitDevice(m_pAdapter, pDevice, d3d_contexts_pool[CHW::IMM_CTX_ID]) &&
         m_dlssgBridge.CreateSwapChain(pFactory2, hw, desc, fullscreen_desc, &m_pSwapChain, &m_ChainDesc))
@@ -274,7 +279,32 @@ void CHW::CreateDevice(HWND m_hWnd)
     };
 
     const bool noLegacyWanted = r5_audit::noLegacyRequested();
-    if (noLegacyWanted)
+    const bool nativeOnlyWanted = r5_audit::nativeOnlyRequested();
+    if (nativeOnlyWanted)
+    {
+        const bool strictOk = usingR5() && usingNative() && r5::liveStaticMode() &&
+            levelLiveNoImportRequested() && r5_audit::nativeOnlyFlagsValid(true);
+        if (!strictOk)
+        {
+            r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "invalid_flags");
+            DestroyD3D();
+            return;
+        }
+        const HRESULT nativeHr = r5::createNativeOnly(m_pAdapter, createDeviceFlags);
+        if (FAILED(nativeHr))
+        {
+            Msg("* R5 native-only: native core init failed hr=0x%08x", static_cast<unsigned>(nativeHr));
+            r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "core_init");
+            DestroyD3D();
+            return;
+        }
+        noLegacy = true;
+        nativeOnly = true;
+        nativePresents = 0;
+        FeatureLevel = D3D_FEATURE_LEVEL_11_0;
+        Msg("* R5 native-only: D3D12 core and presentation lists created (d3d11=0 d3d11on12=0)");
+    }
+    else if (noLegacyWanted)
     {
         const bool strictOk = usingR5() && usingNative() && r5::liveStaticMode() &&
             levelLiveNoImportRequested() && r5_audit::noLegacyFlagsValid(true);
@@ -331,16 +361,25 @@ void CHW::CreateDevice(HWND m_hWnd)
 
     R_ASSERT(FeatureLevel >= D3D_FEATURE_LEVEL_11_0); //На всякий случай
 
-    for (int id = 0; id < R__NUM_PARALLEL_CONTEXTS; ++id)
+    if (!nativeOnly)
     {
-        r5_audit::count(r5_audit::Id::Deferred);
-        const HRESULT R = pDevice->CreateDeferredContext(0, &d3d_contexts_pool[id]);
-        R_ASSERT(SUCCEEDED(R));
-        r5_audit::registerContext(d3d_contexts_pool[id], id + 1);
+        for (int id = 0; id < R__NUM_PARALLEL_CONTEXTS; ++id)
+        {
+            r5_audit::count(r5_audit::Id::Deferred);
+            const HRESULT R = pDevice->CreateDeferredContext(0, &d3d_contexts_pool[id]);
+            R_ASSERT(SUCCEEDED(R));
+            r5_audit::registerContext(d3d_contexts_pool[id], id + 1);
+        }
     }
 
     CreateSwapChain2(m_hWnd);
-    if (usingNative())
+    if (nativeOnly)
+    {
+        Msg("R5NATIVE active=renderer_r5_native api=d3d12 mode=native partial=0 d11on12=0 world=static present=direct vendor=%04x device=%04x size=%ux%u",
+            Desc.VendorId, Desc.DeviceId, m_ChainDesc.BufferDesc.Width, m_ChainDesc.BufferDesc.Height);
+        Msg("R5NATIVE services=native-load,native-resources,native-world,native-ui");
+    }
+    else if (usingNative())
     {
         if (r5::liveStaticMode())
         {
@@ -369,7 +408,7 @@ void CHW::CreateDevice(HWND m_hWnd)
     // Enforce 1-frame maximum queue depth on D3D11 device for minimum input latency
     // (only on the DLSS-G bridge path; native path keeps the engine default)
     IDXGIDevice1* pDeviceDXGI = nullptr;
-    if (SUCCEEDED(pDevice->QueryInterface(IID_PPV_ARGS(&pDeviceDXGI))) && pDeviceDXGI)
+    if (!nativeOnly && pDevice && SUCCEEDED(pDevice->QueryInterface(IID_PPV_ARGS(&pDeviceDXGI))) && pDeviceDXGI)
     {
         if (m_dlssgBridge.IsActive())
             pDeviceDXGI->SetMaximumFrameLatency(1);
@@ -379,6 +418,7 @@ void CHW::CreateDevice(HWND m_hWnd)
     _SHOW_REF("* CREATE: DeviceREF:", pDevice);
 
      // Register immediate context in profiler
+    if (!nativeOnly)
     {
         r5_audit::ToolScope tool("tracy");
         profiler_ctx = TracyD3D11Context(pDevice, pContext);
@@ -391,7 +431,7 @@ void CHW::CreateDevice(HWND m_hWnd)
 
     fill_vid_mode_list(this);
 
-    if (UseDXDBG)
+    if (UseDXDBG && !nativeOnly)
     { // https://walbourn.github.io/direct3d-sdk-debug-layer-tricks/
         Microsoft::WRL::ComPtr<ID3D11Debug> d3dDebug;
         if (SUCCEEDED(pDevice->QueryInterface(IID_PPV_ARGS(&d3dDebug))))
@@ -446,32 +486,42 @@ void CHW::CreateDevice(HWND m_hWnd)
     SetupStyle(style_idx);
 
     ImGui_ImplWin32_Init(m_hWnd);
-    r5_audit::ToolScope tool("imgui");
-    ImGui_ImplDX11_Init(pDevice, pContext);
+    if (!nativeOnly)
+    {
+        r5_audit::ToolScope tool("imgui");
+        ImGui_ImplDX11_Init(pDevice, pContext);
+        imguiDx11Active = true; // preserve the legacy shutdown contract
+    }
 }
 
 void CHW::DestroyDevice()
 {
-    if (noLegacy)
+    if (noLegacy && !nativeOnly)
     {
         DestroyD3D();
         return;
     }
 
-    r5::resetYard11();
+    if (!nativeOnly)
+        r5::resetYard11();
     extern unsigned r5TaaPasses, r5OtherPasses;
     Msg("R5AA taa=%u other=%u", r5TaaPasses, r5OtherPasses);
     r5_audit::frameEnd(r5_audit::Phase::Shutdown);
+    if (imguiDx11Active)
     {
         r5_audit::ToolScope tool("imgui");
         ImGui_ImplDX11_Shutdown();
+        imguiDx11Active = false;
     }
 
     //	Destroy state managers
-    RSManager.ClearStateArray();
-    DSSManager.ClearStateArray();
-    BSManager.ClearStateArray();
-    SSManager.ClearStateArray();
+    if (!nativeOnly)
+    {
+        RSManager.ClearStateArray();
+        DSSManager.ClearStateArray();
+        BSManager.ClearStateArray();
+        SSManager.ClearStateArray();
+    }
 
     if (usingNative())
     {
@@ -511,7 +561,7 @@ void CHW::DestroyDevice()
         // end marker fails validation instead.
         const auto diagnostics = r5::debugStatus(errors, warnings, discarded, [](UINT severity, UINT id, const char* text) {
             Msg("R5NINFO severity=%u id=%u %.950s", severity, id, text);
-        }, true);
+        }, true, nativeOnly);
         if (FAILED(diagnostics))
         {
             Msg("R5NATIVE error=diagnostics hr=0x%08x errors=%u warnings=%u discarded=%llu",
@@ -556,7 +606,7 @@ void CHW::DestroyDevice()
     }
 
     ID3D11Debug* d3dDebug = nullptr;
-    if (SUCCEEDED(pDevice->QueryInterface(IID_PPV_ARGS(&d3dDebug))))
+    if (pDevice && SUCCEEDED(pDevice->QueryInterface(IID_PPV_ARGS(&d3dDebug))))
     {
         d3dDebug->ReportLiveDeviceObjects(D3D11_RLDO_DETAIL | D3D11_RLDO_IGNORE_INTERNAL);
 
@@ -570,11 +620,21 @@ void CHW::DestroyDevice()
 
     _RELEASE(pDevice);
 
+    if (!nativeOnly)
     {
         r5_audit::ToolScope tool("tracy");
         TracyD3D11Destroy(profiler_ctx);
     }
-    if (usingR5()) r5::destroy();
+    if (usingR5())
+    {
+        r5::TeardownStatus teardown;
+        r5::destroy(&teardown, [](UINT severity, UINT id, const char* text) {
+            Msg("R5NINFO teardown severity=%u id=%u %.900s", severity, id, text);
+        });
+        if (teardown.checked)
+            Msg("R5NATIVE teardown complete=%d refs=%u errors=%u warnings=%u", int(!teardown.failed),
+                teardown.refs, teardown.errors, teardown.warnings);
+    }
 
     if (r5_audit::enabled() && !r5_audit::stopped())
     {
@@ -597,6 +657,7 @@ void CHW::DestroyDevice()
 void CHW::ResetDevice(HWND m_hWnd)
 {
     r5_audit::PhaseScope resizing(r5_audit::Phase::Resize);
+    if (imguiDx11Active)
     {
         r5_audit::ToolScope tool("imgui");
         ImGui_ImplDX11_InvalidateDeviceObjects();
@@ -608,21 +669,35 @@ void CHW::ResetDevice(HWND m_hWnd)
 
     SelectResolution(desc.Width, desc.Height);
 
-    CHK_DX(m_pSwapChain->ResizeTarget(&desc));
+    // DXGI ScenarioResizeTarget calls SetWindowPos without SWP_NOACTIVATE and
+    // steals foreground during vid_restart. Background mode already applies
+    // the same extent/position in UpdateWindowProps below, without activation.
+    // Keep ResizeBuffers and every renderer reset step; normal mode is unchanged.
+    if (!window_mode::background())
+        CHK_DX(m_pSwapChain->ResizeTarget(&desc));
     ResizeSwapChainBuffers(desc.Width, desc.Height);
 
     SetFullscreenState(psDeviceFlags.test(rsFullscreen));
 
     Device.ShowMainWindow();
 
-    r5_audit::ToolScope tool("imgui");
-    ImGui_ImplDX11_CreateDeviceObjects();
+    if (imguiDx11Active)
+    {
+        r5_audit::ToolScope tool("imgui");
+        ImGui_ImplDX11_CreateDeviceObjects();
+    }
 }
 
 bool CHW::CheckFormatSupport(const DXGI_FORMAT format, const u32 feature) const
 {
     u32 supports;
 
+    if (nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "format_support");
+        FATAL("R5 native-only: unsupported D3D11 format query");
+        return false;
+    }
     if (SUCCEEDED(pDevice->CheckFormatSupport(format, &supports)))
     {
         if (supports & feature)
@@ -648,6 +723,18 @@ void CHW::OnAppActivate()
 
 void CHW::OnAppDeactivate()
 {
+}
+
+ID3D11DeviceContext* CHW::get_context(u32 context_id) const
+{
+    ASSERT_FMT(context_id < R__NUM_CONTEXTS, "wrong context id: [%u]", context_id);
+    if (nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_context");
+        FATAL("R5 native-only: unsupported D3D11 context caller");
+        return nullptr;
+    }
+    return d3d_contexts_pool[context_id];
 }
 
 bool CHW::ThisInstanceIsGlobal() const
@@ -761,12 +848,23 @@ void CHW::UpdateWindowProps(HWND m_hWnd) const
     if (bBordersMode)
         AdjustWindowRect(&m_rcWindowBounds, DWORD(dwWindowStyle), FALSE);
 
+    const auto& position = window_mode::position();
+    if (window_mode::background() && position.valid)
+    {
+        const LONG width = m_rcWindowBounds.right - m_rcWindowBounds.left;
+        const LONG height = m_rcWindowBounds.bottom - m_rcWindowBounds.top;
+        m_rcWindowBounds.left = position.x;
+        m_rcWindowBounds.top = position.y - fYOffset;
+        m_rcWindowBounds.right = position.x + width;
+        m_rcWindowBounds.bottom = position.y - fYOffset + height;
+    }
     SetWindowPos(m_hWnd, HWND_NOTOPMOST
         , m_rcWindowBounds.left
         , m_rcWindowBounds.top + fYOffset
         , (m_rcWindowBounds.right - m_rcWindowBounds.left)
         , (m_rcWindowBounds.bottom - m_rcWindowBounds.top)
-        , SWP_NOCOPYBITS | SWP_FRAMECHANGED);
+        , SWP_NOCOPYBITS | SWP_FRAMECHANGED |
+            (window_mode::background() ? SWP_NOACTIVATE : 0));
 }
 
 struct _uniq_mode
@@ -906,7 +1004,11 @@ void CHW::SetFullscreenState(bool fullscreen)
 
 void CHW::ApplyBorderlessFullscreen()
 {
-    HMONITOR hMonitor = MonitorFromWindow(Device.m_hWnd, MONITOR_DEFAULTTOPRIMARY);
+    const auto& position = window_mode::position();
+    const bool backgroundPosition = window_mode::background() && position.valid;
+    HMONITOR hMonitor = backgroundPosition
+        ? MonitorFromPoint(POINT{ position.x, position.y }, MONITOR_DEFAULTTOPRIMARY)
+        : MonitorFromWindow(Device.m_hWnd, MONITOR_DEFAULTTOPRIMARY);
     MONITORINFO mi{};
     mi.cbSize = sizeof(MONITORINFO);
     GetMonitorInfo(hMonitor, &mi);
@@ -917,7 +1019,10 @@ void CHW::ApplyBorderlessFullscreen()
     LONG_PTR dwWindowStyle{};
     SetWindowLongPtr(Device.m_hWnd, GWL_STYLE, dwWindowStyle);
 
-    SetWindowPos(Device.m_hWnd, HWND_NOTOPMOST, mi.rcMonitor.left, mi.rcMonitor.top, desktopWidth, desktopHeight, SWP_NOCOPYBITS | SWP_FRAMECHANGED);
+    const int left = backgroundPosition ? position.x : mi.rcMonitor.left;
+    const int top = backgroundPosition ? position.y : mi.rcMonitor.top;
+    SetWindowPos(Device.m_hWnd, HWND_NOTOPMOST, left, top, desktopWidth, desktopHeight,
+        SWP_NOCOPYBITS | SWP_FRAMECHANGED | (window_mode::background() ? SWP_NOACTIVATE : 0));
 }
 
 void CHW::ApplyWindowedMode()
@@ -940,6 +1045,11 @@ HRESULT CHW::AcquireBackBufferSurface(ID3D11Texture2D** ppSurface)
     if (m_dlssgBridge.IsActive())
     {
         return m_dlssgBridge.AcquireBackBufferD3D11(ppSurface);
+    }
+    if (nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_surface");
+        return E_UNEXPECTED;
     }
     if (usingR5())
         return r5::surface(m_ChainDesc.BufferDesc.Width, m_ChainDesc.BufferDesc.Height, ppSurface);
@@ -1056,7 +1166,8 @@ void CHW::ResizeSwapChainBuffers(u32 width, u32 height)
         return;
     }
 
-    r5::resetYard11();
+    if (!nativeOnly)
+        r5::resetYard11();
     if (usingR5())
     {
         R_CHK(r5::drain());
@@ -1093,7 +1204,7 @@ bool RunR5YardFrame()
     static UINT width = psCurrentVidMode[0], height = psCurrentVidMode[1];
     static bool wasActive = true;
     if (yardTest && yardBench) FATAL("Select either the yard test or the benchmark");
-    if (GetAsyncKeyState(VK_ESCAPE) & 0x8000) { PostQuitMessage(0); return true; }
+    if (!window_mode::background() && (GetAsyncKeyState(VK_ESCAPE) & 0x8000)) { PostQuitMessage(0); return true; }
     if (wasActive != !!Device.b_is_Active)
     {
         wasActive = !!Device.b_is_Active;
@@ -1109,7 +1220,9 @@ bool RunR5YardFrame()
     }
     // Exercise the real WM_ACTIVATE handlers without sending global keys
     // or choosing an unrelated user's window as the alternate application.
-    if (yardTest && yardFrame == 200)
+    if (yardTest && yardFrame == 200 && window_mode::background())
+        Msg("R5YARD activation_test=skipped_bg_window");
+    if (yardTest && yardFrame == 200 && !window_mode::background())
     {
         // A locked desktop may refuse foreground ownership. Test actual
         // thread activation and log system foreground ownership separately.

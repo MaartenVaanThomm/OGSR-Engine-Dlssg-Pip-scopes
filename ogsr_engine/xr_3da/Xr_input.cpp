@@ -2,6 +2,7 @@
 
 #include "xr_input.h"
 #include "IInputReceiver.h"
+#include "../Include/window_mode.h"
 
 CInput* pInput = nullptr;
 IInputReceiver dummyController;
@@ -15,7 +16,7 @@ ENGINE_API Flags32 psMouseInvert = {FALSE};
 
 CInput::CInput(bool bExclusive, int deviceForInit)
 {
-    is_exclusive_mode = bExclusive;
+    is_exclusive_mode = bExclusive && !window_mode::background();
 
     Log("Starting INPUT device...");
 
@@ -112,6 +113,10 @@ HRESULT CInput::CreateInputDevice(LPDIRECTINPUTDEVICE8* device, GUID guidDevice,
 
 void CInput::SetAllAcquire(BOOL bAcquire) const
 {
+    // -bg_window: never acquire, so no live mouse or keyboard input reaches the game.
+    if (window_mode::background())
+        return;
+
     if (pMouse)
         bAcquire ? pMouse->Acquire() : pMouse->Unacquire();
     if (pKeyboard)
@@ -120,17 +125,19 @@ void CInput::SetAllAcquire(BOOL bAcquire) const
 
 void CInput::exclusive_mode(const bool exclusive)
 {
-    is_exclusive_mode = exclusive;
+    is_exclusive_mode = exclusive && !window_mode::background();
 
     pKeyboard->Unacquire();
-    R_CHK(pKeyboard->SetCooperativeLevel(Device.m_hWnd, (exclusive ? DISCL_EXCLUSIVE : DISCL_NONEXCLUSIVE) | DISCL_FOREGROUND));
-    pKeyboard->Acquire();
+    R_CHK(pKeyboard->SetCooperativeLevel(Device.m_hWnd, (is_exclusive_mode ? DISCL_EXCLUSIVE : DISCL_NONEXCLUSIVE) | DISCL_FOREGROUND));
+    if (!window_mode::background())
+        pKeyboard->Acquire();
 
     if (!pMouse)
         return;
     pMouse->Unacquire();
-    R_CHK(pMouse->SetCooperativeLevel(Device.m_hWnd, (exclusive ? DISCL_EXCLUSIVE : DISCL_NONEXCLUSIVE) | DISCL_FOREGROUND | DISCL_NOWINKEY));
-    pMouse->Acquire();
+    R_CHK(pMouse->SetCooperativeLevel(Device.m_hWnd, (is_exclusive_mode ? DISCL_EXCLUSIVE : DISCL_NONEXCLUSIVE) | DISCL_FOREGROUND | DISCL_NOWINKEY));
+    if (!window_mode::background())
+        pMouse->Acquire();
 }
 
 //-----------------------------------------------------------------------
@@ -144,6 +151,9 @@ void CInput::KeyUpdate()
     DWORD key = 0;
 
     VERIFY(pKeyboard);
+
+    if (window_mode::background())
+        return;
 
     hr = pKeyboard->GetDeviceData(sizeof(DIDEVICEOBJECTDATA), &od[0], &dwElements, 0);
     if ((hr == DIERR_INPUTLOST) || (hr == DIERR_NOTACQUIRED))
@@ -206,6 +216,9 @@ bool CInput::get_dik_name(int dik, LPSTR dest_str, int dest_sz) const
 
 BOOL CInput::iGetAsyncKeyState(int dik, bool hold) const
 {
+    if (window_mode::background())
+        return FALSE; // GetAsyncKeyState sees keys typed into other windows
+
     // KRodin: да-да, я знаю, что этот код ужасен.
     switch (dik)
     {
@@ -254,6 +267,9 @@ void CInput::MouseUpdate()
     DIDEVICEOBJECTDATA od[MOUSEBUFFERSIZE];
 
     VERIFY(pMouse);
+
+    if (window_mode::background())
+        return;
 
     hr = pMouse->GetDeviceData(sizeof(DIDEVICEOBJECTDATA), &od[0], &dwElements, 0);
     if ((hr == DIERR_INPUTLOST) || (hr == DIERR_NOTACQUIRED))
@@ -549,6 +565,8 @@ u16 CInput::DikToChar(const int dik, const bool utf) const
 // https://stackoverflow.com/a/36827574
 void CInput::clip_cursor(bool clip)
 {
+    if (window_mode::background())
+        return; // never hide, confine, or release the OS cursor in background mode
     if (clip)
     {
         while (ShowCursor(FALSE) >= 0)

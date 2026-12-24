@@ -67,6 +67,7 @@
 // (false). No allocation, no exceptions.
 // Author: Muse Spark 1.3 (Meta, T3 Code)
 
+#include <bitset>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -82,7 +83,12 @@
 
 namespace level_local {
 
-inline constexpr uint32_t kMaxVolumes = 64;
+inline constexpr uint32_t kMaxVolumes = 80;
+// One bit per shadow volume; the width follows the cap.
+using CookieMask = std::bitset<kMaxVolumes>;
+static_assert(kMaxVolumes > 64 && kMaxVolumes <= 128, "the logged mask has a low and a high word");
+inline uint64_t maskLow(const CookieMask& mask) noexcept { return (mask & CookieMask(~0ULL)).to_ullong(); }
+inline uint64_t maskHigh(const CookieMask& mask) noexcept { return (mask >> 64).to_ullong(); }
 inline constexpr uint32_t kMinEdge = 1024;
 inline constexpr uint32_t kMaxEdge = 1536;
 inline constexpr uint32_t kAtlasSize = 3072;
@@ -124,10 +130,10 @@ struct Stream {
     std::shared_ptr<const level_model_surface::Image> cookie{};
     // Second distinct projected spot image of the same view. Null when the
     // prefix holds zero or one distinct spot cookie; cookie2Mask bit i
-    // (0..63) is set iff shadow volume i uses cookie2, indexed by the
+    // (below kMaxVolumes) is set iff shadow volume i uses cookie2, indexed by the
     // original ordinal.
     std::shared_ptr<const level_model_surface::Image> cookie2{};
-    uint64_t cookie2Mask = 0;
+    CookieMask cookie2Mask{};
     Sizes sizes{};
 };
 
@@ -356,7 +362,7 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
             return fail("inactive_cookie", kNoIndex);
         if (s.cookie2 != nullptr)
             return fail("inactive_cookie2", kNoIndex);
-        if (s.cookie2Mask != 0u)
+        if (s.cookie2Mask.any())
             return fail("inactive_cookie2_mask", kNoIndex);
         return true;
     }
@@ -416,7 +422,7 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
         if (!level_model_surface::validateImage(*s.cookie, inspect))
             return fail("cookie_invalid", kNoIndex);
         if (s.cookie2 == nullptr) {
-            if (s.cookie2Mask != 0u)
+            if (s.cookie2Mask.any())
                 return fail("cookie2_mask_without_cookie2", kNoIndex);
         } else {
             if (!level_model_surface::validateImage(*s.cookie2, inspect))
@@ -427,7 +433,7 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
                 return fail("cookie2_hash_duplicate", kNoIndex);
             if (s.cookie2->hash == s.cookie->hash)
                 return fail("cookie_hash_collision", kNoIndex);
-            if (s.cookie2Mask == 0u)
+            if (s.cookie2Mask.none())
                 return fail("cookie2_mask_empty", kNoIndex);
         }
     } else {
@@ -435,19 +441,17 @@ inline bool validate(const Stream& s, const level_lighting::Stream& lights,
             return fail("unexpected_cookie", kNoIndex);
         if (s.cookie2 != nullptr)
             return fail("unexpected_cookie2", kNoIndex);
-        if (s.cookie2Mask != 0u)
+        if (s.cookie2Mask.any())
             return fail("unexpected_cookie2_mask", kNoIndex);
     }
     // Mask shape: zero iff no cookie2; no bit on OmniFace, the first Spot
-    // or out of range. Shifts stay below 64 by testing bits with a right
-    // shift, never (1ULL << i) at i == 64.
+    // or out of range.
     if (s.cookie2 == nullptr) {
-        if (s.cookie2Mask != 0u)
+        if (s.cookie2Mask.any())
             return fail("cookie2_mask_without_cookie2", kNoIndex);
     } else {
-        for (size_t i = 0; i < 64; ++i) {
-            const bool bit = ((s.cookie2Mask >> i) & 1ULL) != 0ULL;
-            if (!bit)
+        for (size_t i = 0; i < kMaxVolumes; ++i) {
+            if (!s.cookie2Mask.test(i))
                 continue;
             if (i >= prefix)
                 return fail("cookie2_mask_range", i);

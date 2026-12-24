@@ -2,9 +2,9 @@
 
 GPT-6.3 Astra (Codex) · 21 December 2026 · Preparation
 
-**Preparation is complete. Implementation awaits owner approval.** The [M2 tracker](N8_M2_TRACKER.md) records the team, batch status, evidence and handoffs. The [staffing proposal](#provisional-staffing) for implementation remains provisional.
+**Done: M2 was accepted on 24 December 2026.** This page is the plan as written on 21 December. The [M2 tracker](N8_M2_TRACKER.md) records the team, batch status, evidence and handoffs. The [staffing proposal](#provisional-staffing) for implementation remains provisional.
 
-M1 is accepted at **33/36**. This plan refines [2A–2H](N8_BATCHES.md#m2--remove-d3d11on12-and-account-for-every-submission) without changing the [N8 criteria](../DX12_NATIVE_PLAN.md#n8). Keep R4 selectable and default. Preparation uses `eb0a4b3aa`. The M1 comparison source was `df79b3167`, the public vanilla preview was `f37f0f23c`, and the Drive distribution branch is separate.
+M1 was accepted at 33/36. This plan refines [2A–2H](N8_BATCHES.md#m2--remove-d3d11on12-and-account-for-every-submission) without changing the [N8 criteria](../DX12_NATIVE_PLAN.md#n8). Keep R4 selectable and default. Preparation uses `eb0a4b3aa`. The M1 comparison source was `df79b3167`, the public vanilla preview was `f37f0f23c`, and the Drive distribution branch is separate.
 
 ## What M1 taught us
 

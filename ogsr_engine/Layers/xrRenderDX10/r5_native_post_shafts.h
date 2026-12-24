@@ -91,6 +91,38 @@ public:
         return S_OK;
     }
 
+    // The composite's added term, shafts * sun colour * intensity, without
+    // the (1 - scene) factor: PSFinal with a null scene. Grade and the bloom
+    // map apply that factor to their own display value.
+    HRESULT recordTerm(ID3D12Device* device, ID3D12GraphicsCommandList* list, std::size_t slot,
+        const level_post_shafts::Inputs& inputs, level_post_shafts::Extent extent, Image& output)
+    {
+        if (slot >= Slots || !extent.width || !extent.height ||
+            inputs.final.jitterHq != level_post_shafts::JitterHq::nullSrv)
+            return E_INVALIDARG;
+        constexpr std::size_t lastBlur = level_post_shafts::blurSteps.size() % 2;
+        if (!targets_[slot][lastBlur])
+            return E_UNEXPECTED;
+        const HRESULT hr = ensureTarget(device, slot, kFinal, extent);
+        if (FAILED(hr))
+            return hr;
+
+        D3D12_SHADER_RESOURCE_VIEW_DESC none{};
+        none.Format = kFormat;
+        none.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        none.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        none.Texture2D.MipLevels = 1;
+        device->CreateShaderResourceView(nullptr, &none, cpuSrv(slot, kFinal));
+        const auto& blur = inputs.blur;
+        const FinalConstants constants{{level_post_shafts::renderRes(inputs.display),
+            blur.eyePosition, blur.eyeDirection, blur.sunDirection, blur.viewProjection,
+            {blur.intensity, blur.length, 0.f, blur.radius}}, inputs.final.sunColor};
+        output = draw(list, slot, kFinal, extent, pipeline_.final.Get(), pipeline_.srvs.Get(),
+            gpuSrv(slot, lastBlur), targets_[slot][lastBlur].Get(), &constants, kFinalDwords,
+            nullptr, gpuSrv(slot, kFinal));
+        return S_OK;
+    }
+
     std::size_t resourceCount() const
     {
         std::size_t count = 0;
@@ -182,7 +214,7 @@ private:
         list->SetPipelineState(pso);
         list->SetGraphicsRoot32BitConstants(0, dwords, constants, 0);
         list->SetGraphicsRootDescriptorTable(1, srv);
-        if (scene)
+        if (scene || sceneSrv.ptr)
             list->SetGraphicsRootDescriptorTable(2, sceneSrv);
         list->RSSetViewports(1, &viewport);
         list->RSSetScissorRects(1, &scissor);

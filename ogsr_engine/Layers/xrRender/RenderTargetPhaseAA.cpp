@@ -883,6 +883,8 @@ void CRenderTarget::DestroyFSR()
 void CRenderTarget::ResetTemporalHistory()
 {
     m_resetTemporalHistory = true;
+    if (HW.nativeOnly)
+        return;
     NGXWrapper.RequestHistoryReset();
     Fsr3Wrapper.RequestHistoryReset();
     Fsr3WrapperScope.RequestHistoryReset();

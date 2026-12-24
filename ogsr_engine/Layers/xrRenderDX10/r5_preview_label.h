@@ -21,12 +21,8 @@ public:
     bool prepare(ID3D12Device* device, ID3D12Resource* output)
     {
         const auto desc = output->GetDesc();
-#if defined(OGSR_PRIVATE_N8_B5_LABEL)
         const bool bgra = desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM;
         if ((!bgra && desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM) || desc.Height < 360)
-#else
-        if (desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM || desc.Height < 360)
-#endif
             return false;
         if (pixels_)
             return x_ + layout_.Footprint.Width <= desc.Width && y_ + layout_.Footprint.Height <= desc.Height;
@@ -37,7 +33,7 @@ public:
 #if defined(OGSR_PRIVATE_N8_B5_LABEL)
         constexpr wchar_t text[] = L"R5 / n8-b5";
 #else
-        constexpr wchar_t text[] = L"R5 / N8 M1";
+        constexpr wchar_t text[] = L"R5 DX12";
 #endif
         constexpr int chars = static_cast<int>(sizeof(text) / sizeof(wchar_t)) - 1;
         HDC dc = CreateCompatibleDC(nullptr);
@@ -89,11 +85,7 @@ public:
                     {
                         const auto bgr = static_cast<const uint32_t*>(bits)[y * w + x];
                         const auto rgb = ((bgr & 255) << 16) | (bgr & 0xff00) | ((bgr >> 16) & 255);
-#if defined(OGSR_PRIVATE_N8_B5_LABEL)
-                    row[x] = 0xff000000u | (bgra ? (bgr & 0x00ffffff) : rgb);
-#else
-                    row[x] = 0xff000000u | rgb;
-#endif
+                        row[x] = 0xff000000u | (bgra ? (bgr & 0x00ffffff) : rgb);
                     }
                 }
                 upload->Unmap(0, nullptr);

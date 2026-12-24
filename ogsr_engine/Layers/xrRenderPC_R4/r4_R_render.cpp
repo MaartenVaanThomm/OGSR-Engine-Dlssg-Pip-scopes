@@ -329,7 +329,10 @@ void CRender::Render()
     const r4pass::ViewGuard passView(m_bRenderingPipScope); // -r4_pass_inventory view tag; restored on every return
     ZoneScoped;
 
-    TracyD3D11Zone(HW.profiler_ctx, "Render");
+    if (!HW.nativeOnly)
+    {
+        TracyD3D11Zone(HW.profiler_ctx, "Render");
+    }
 
     auto& dsgraph = get_imm_context();
     auto& cmd_list = dsgraph.cmd_list;
@@ -339,15 +342,21 @@ void CRender::Render()
     VERIFY(0 == mapDistort.size());
 
     Target->BeginTemporalUpscaleInput();
-    Target->u_setrt(cmd_list, Target->GetRenderWidth(), Target->GetRenderHeight(), nullptr, nullptr, nullptr, nullptr);
-    rmNormal(cmd_list);
+    if (!HW.nativeOnly)
+    {
+        Target->u_setrt(cmd_list, Target->GetRenderWidth(), Target->GetRenderHeight(), nullptr, nullptr, nullptr, nullptr);
+        rmNormal(cmd_list);
+    }
 
     if (ShouldSkipRender())
     {
         Target->ResetTemporalHistory();
         Target->EndTemporalUpscaleInput();
-        Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
-        rmNormal(cmd_list);
+        if (!HW.nativeOnly)
+        {
+            Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
+            rmNormal(cmd_list);
+        }
         if (!liveStatic)
             r4draw::cancel();
         return;
@@ -357,8 +366,11 @@ void CRender::Render()
     {
         m_bFirstFrameAfterReset = false;
         Target->EndTemporalUpscaleInput();
-        Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
-        rmNormal(cmd_list);
+        if (!HW.nativeOnly)
+        {
+            Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
+            rmNormal(cmd_list);
+        }
         if (!liveStatic)
             r4draw::cancel();
         return;
@@ -396,7 +408,8 @@ void CRender::Render()
                 // exact -level_fx arm, reconcile the sibling's pending async
                 // grass load only - no stream, no harvest. Playback and
                 // unarmed runs never enter.
-                if (sunPlay == level_live::kUnavailablePlay && level_lighting_bridge::fx())
+                if (sunPlay == level_live::kUnavailablePlay && level_lighting_bridge::fx() &&
+                    !level_lighting_bridge::sunArmed(sunPlay))
                     (void)level_grass_bridge::join(Details);
             }
         }
@@ -552,11 +565,28 @@ void CRender::Render()
             dsgraph.mapScopeHUD.clear();
             dsgraph.mapScopeHUDSorted.clear();
             dsgraph.mapScopeHUDSorted2.clear();
+
+            // Named M2 limit: native has no rain producer. Log only, once.
+            static bool rainOmissionLogged = false;
+            auto& weather = g_pGamePersistent->Environment();
+            if (!rainOmissionLogged && weather.CurrentEnv &&
+                (weather.CurrentEnv->rain_density > 0.f || weather.wetness_factor > 0.f ||
+                    weather.CurrentEnv->tb_id.size() != 0))
+            {
+                rainOmissionLogged = true;
+                Msg("R5OMIT %u weather not_drawn=rain_streaks,rain_splashes,thunderbolts,wet_surfaces,puddles "
+                    "rain=%.3f wetness=%.3f thunderbolt=%s",
+                    Device.dwFrame, weather.CurrentEnv->rain_density, weather.wetness_factor,
+                    weather.CurrentEnv->tb_id.size() != 0 ? weather.CurrentEnv->tb_id.c_str() : "-");
+            }
         }
 
         Target->EndTemporalUpscaleInput();
-        Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
-        rmNormal(cmd_list);
+        if (!HW.nativeOnly)
+        {
+            Target->u_setrt(cmd_list, Device.dwWidth, Device.dwHeight, Target->get_base_rt(), nullptr, nullptr, nullptr);
+            rmNormal(cmd_list);
+        }
         return;
     }
 

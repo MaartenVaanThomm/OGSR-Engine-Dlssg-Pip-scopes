@@ -1195,3 +1195,40 @@ TEST(LevelLocal, CookieHashCollisionFailsClosed)
 }
 
 } // namespace
+
+// 80-volume cap by Claude Sonnet 5.6 (Claude Code).
+TEST(LevelLocal, CookieBitsAbove63AndVolumeCap)
+{
+    level_catalog::Catalog cat;
+    CHECK(MakeCatalog(cat));
+    auto build = [&](int count, Stream& lights) {
+        lights = BaseLighting();
+        for (int i = 0; i < count; ++i)
+            lights.lights.push_back(Spot(1.0f + static_cast<float>(i), -3.0f, 20.0f));
+        std::vector<float> cones(static_cast<size_t>(count), 1.047f);
+        level_local::Stream local = ActiveStream(lights, cones, 1024);
+        local.cookie = MakeCookie();
+        local.cookie2 = MakeCookie2();
+        return local;
+    };
+    Stream lights;
+    level_local::Stream local = build(80, lights);
+    for (const size_t bit : {63u, 64u, 79u}) {
+        local.cookie2Mask.reset();
+        local.cookie2Mask.set(bit);
+        CHECK(Valid(local, lights, cat));
+        CHECK_EQ(level_local::maskLow(local.cookie2Mask), bit < 64 ? (1ULL << bit) : 0ULL);
+        CHECK_EQ(level_local::maskHigh(local.cookie2Mask), bit < 64 ? 0ULL : (1ULL << (bit - 64)));
+    }
+    // A stale bit past the last row.
+    Stream shorter;
+    level_local::Stream stale = build(70, shorter);
+    stale.cookie2Mask.set(69);
+    CHECK(Valid(stale, shorter, cat));
+    stale.cookie2Mask.set(70);
+    CHECK(!Valid(stale, shorter, cat));
+    Stream over;
+    level_local::Stream tooMany = build(81, over);
+    tooMany.cookie2Mask.set(1);
+    CHECK(!Valid(tooMany, over, cat));
+}

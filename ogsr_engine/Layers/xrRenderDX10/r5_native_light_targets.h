@@ -7,7 +7,7 @@
 //
 // Standalone header-only unit. No PCH, no engine includes — only the
 // Windows SDK, WRL and the C++ standard library, plus the portable
-// level_local.h stock (standard C++ only, for the 64-slice count).
+// level_local.h stock (standard C++ only, for the 80-slice count).
 // C++20, NOMINMAX,
 // namespace r5::native. CPU-recorded D3D12 work only; no waits, no
 // persistent maps, no exceptions escape, no global state.
@@ -572,7 +572,7 @@ private:
         cameraDepth.ptr += static_cast<SIZE_T>(
             srvStride_ * kCameraDepthSrv);
         device->CreateShaderResourceView(nullptr, &nullShadow, cameraDepth);
-        // N7 M4 local slots: initialized null depth array (t12, 64 slices)
+        // N7 M4 local slots: initialized null depth array (t12, 80 slices)
         // and null cookies (t13, t15) so the heap is deterministic before
         // the first DeferredPass::record rewrites them.
         D3D12_SHADER_RESOURCE_VIEW_DESC nullLocalDepth{};

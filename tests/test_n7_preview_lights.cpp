@@ -68,46 +68,46 @@ level_lighting::Light makeRow(Kind kind, uint32_t shadow, float range)
 TEST(N7LightBudget, NoChangeAtCapacityOrInReplay)
 {
     BudgetFixture f;
-    f.spots(58);
+    f.spots(74);
     f.cube();
-    CHECK(f.plan() && f.keep == 64);
+    CHECK(f.plan() && f.keep == 80);
     f.spots(1);
-    CHECK(f.plan(false) && f.keep == 65);
-    CHECK(f.plan() && f.keep == 64);
+    CHECK(f.plan(false) && f.keep == 81);
+    CHECK(f.plan() && f.keep == 80);
 }
 
 TEST(N7LightBudget, NeverSplitsAnOmniLight)
 {
     BudgetFixture f;
-    for (int i = 0; i < 11; ++i)
+    for (int i = 0; i < 14; ++i)
         f.cube();
-    CHECK(f.plan() && f.keep == 60);
+    CHECK(f.plan() && f.keep == 78);
     level_lighting::Stream s{};
-    s.lights.resize(60);
+    s.lights.resize(78);
     CHECK(level_preview_lights::appendOverflow(f.list, f.keep, omni, s,
         [&](Candidate* light, Kind kind, uint32_t shadow, bool fromCube) {
-            CHECK(light == f.list[60] && fromCube && kind == Kind::Point && shadow == 0);
+            CHECK(light == f.list[78] && fromCube && kind == Kind::Point && shadow == 0);
             s.lights.push_back(makeRow(kind, shadow, light->range));
         }));
-    CHECK(s.lights.size() == 61);
-    CHECK(f.list.size() == 66 && f.plan() && f.keep == 60);
+    CHECK(s.lights.size() == 79);
+    CHECK(f.list.size() == 84 && f.plan() && f.keep == 78);
 }
 
 TEST(N7LightBudget, MixedTailMatchesLightingValidator)
 {
     BudgetFixture f;
-    f.spots(59, 20);
+    f.spots(75, 20);
     f.cube(15);
     f.spots(1, 12);
     f.cube(8);
-    CHECK(f.plan() && f.keep == 59);
+    CHECK(f.plan() && f.keep == 75);
     level_lighting::Stream s{};
     s.active = true;
     s.generation = 1;
     s.view[0] = s.view[5] = s.view[10] = s.view[15] = 1;
     s.projection[0] = s.projection[5] = s.projection[11] = 1;
     s.projection[14] = -1;
-    s.lights.assign(59, makeRow(Kind::Spot, 1, 20));
+    s.lights.assign(75, makeRow(Kind::Spot, 1, 20));
     s.lights.push_back(makeRow(Kind::Point, 0, 9));
     s.lights.push_back(makeRow(Kind::Spot, 0, 5));
     CHECK(level_preview_lights::appendOverflow(f.list, f.keep, omni, s,
@@ -115,16 +115,16 @@ TEST(N7LightBudget, MixedTailMatchesLightingValidator)
             CHECK(fromCube == (light->flags.type == omni));
             s.lights.push_back(makeRow(kind, shadow, light->range));
         }));
-    CHECK(s.lights.size() == 64 && level_lighting::validate(s));
-    CHECK(s.lights.at(58).shadow == 1 && s.lights.at(59).shadow == 0);
-    CHECK(s.lights.at(59).range == 15 && s.lights.at(60).range == 9 && s.lights.at(61).range == 8);
-    CHECK(s.lights.at(62).kind == Kind::Spot && s.lights.at(62).range == 12);
+    CHECK(s.lights.size() == 80 && level_lighting::validate(s));
+    CHECK(s.lights.at(74).shadow == 1 && s.lights.at(75).shadow == 0);
+    CHECK(s.lights.at(75).range == 15 && s.lights.at(76).range == 9 && s.lights.at(77).range == 8);
+    CHECK(s.lights.at(78).kind == Kind::Spot && s.lights.at(78).range == 12);
 }
 
 TEST(N7LightBudget, RejectBrokenCubesAndWrongTypes)
 {
     BudgetFixture f;
-    f.spots(64);
+    f.spots(80);
     f.cube();
     Candidate* last = f.list.back();
     const auto original = *last;
@@ -149,7 +149,7 @@ TEST(N7LightBudget, RejectBrokenCubesAndWrongTypes)
     CHECK(!f.plan());
     f.list.pop_back();
     CHECK(!f.plan());
-    f.list.resize(65);
+    f.list.resize(81);
     f.list.back()->flags.type = 99;
     CHECK(!f.plan());
 }

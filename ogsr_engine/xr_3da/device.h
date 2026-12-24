@@ -221,7 +221,7 @@ public:
     // Creation & Destroying
     void ConnectToRender();
     void Create(void);
-    void ShowMainWindow() const;
+    void ShowMainWindow();
     void Run(void);
     void Destroy(void);
     void DestroyCpuOnly(); // -r5_no_legacy teardown

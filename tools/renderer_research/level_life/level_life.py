@@ -52,7 +52,7 @@ cycles plus one shutdown:
   growth (a strictly increasing high-water sequence across generations).
 - With --local the log must also carry at least one well-formed
   ``LEVELLOCAL dev play main|pip n cookieHash`` line (decimal dev/play,
-  n=0..64, lowercase hex16 cookie hash, timestamp prefix tolerated like
+  n=0..80, lowercase hex16 cookie hash, timestamp prefix tolerated like
   LEVELLIFE); ``LEVELLOCALVOL`` / ``LEVELLOCALMAT`` lines are different
   metrics and do not count as evidence.
 - --cycles is hard-bounded (no range(cycles) allocation for absurd callers).
@@ -157,12 +157,15 @@ R5NATIVE_END_RE = re.compile(
     r"^R5NATIVE end presents=(" + CANON_UINT_RE.pattern[1:-1] + r")"
     r" retired=(" + CANON_UINT_RE.pattern[1:-1] + r")$"
 )
-# LEVELLOCAL dev play main|pip n cookieHash16, decimal dev/play, n=0..64
-# (range checked in parse_log), lowercase hex16 cookie hash.
+# LEVELLOCAL dev play main|pip n cookieHash16 [cookie2Hash16 maskLow16 [maskHigh16]]
+# (6, 8 or 9 fields): decimal dev/play, n=0..80 (80 = level_local::kMaxVolumes,
+# checked in parse_log), lowercase hex16 words. The high mask word (bits 64-79)
+# is only logged when nonzero.
 LEVELLOCAL_RE = re.compile(
     r"^LEVELLOCAL (" + CANON_UINT_RE.pattern[1:-1] + r")"
     r" (" + CANON_UINT_RE.pattern[1:-1] + r") (main|pip)"
-    r" (" + CANON_UINT_RE.pattern[1:-1] + r") ([0-9a-f]{16})$"
+    r" (" + CANON_UINT_RE.pattern[1:-1] + r") ([0-9a-f]{16})"
+    r"(?: [0-9a-f]{16} [0-9a-f]{16}(?: (?!0{16}$)[0-9a-f]{16})?)?$"
 )
 
 
@@ -210,7 +213,7 @@ def parse_log(lines: list[str]) -> ParsedLog:
             continue
         if msg.startswith("LEVELLOCAL"):
             m = LEVELLOCAL_RE.match(msg)
-            if not m or int(m.group(4)) > 64:
+            if not m or int(m.group(4)) > 80:
                 run.errors.append(f"malformed_levellocal_line_{lineno}:{msg[:160]}")
                 continue
             run.local_evidence.append((lineno, m.group(3), int(m.group(4))))

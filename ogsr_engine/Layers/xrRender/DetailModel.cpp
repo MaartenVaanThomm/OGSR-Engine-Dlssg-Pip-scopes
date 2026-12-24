@@ -103,26 +103,31 @@ void CDetail::LoadGeom()
         detail_verts.emplace_back(DetailVertData{vert.P.x, vert.P.y, vert.P.z, vert.u, vert.v, vert.P.y / (bv_bb.max.y - bv_bb.min.y)});
     }
 
-    D3D11_BUFFER_DESC vbuff_desc{};
-    vbuff_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-    vbuff_desc.Usage = D3D11_USAGE_IMMUTABLE;
-    vbuff_desc.StructureByteStride = sizeof(DetailVertData);
-    vbuff_desc.ByteWidth = number_vertices * sizeof(DetailVertData);
-    D3D11_SUBRESOURCE_DATA vdata{};
-    vdata.pSysMem = detail_verts.data();
-    HW.pDevice->CreateBuffer(&vbuff_desc, &vdata, &DetailVb);
-    DXUT_SetDebugName(DetailVb, "CDetail VB");
+    if (!HW.noLegacy)
+    {
+        D3D11_BUFFER_DESC vbuff_desc{};
+        vbuff_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        vbuff_desc.Usage = D3D11_USAGE_IMMUTABLE;
+        vbuff_desc.StructureByteStride = sizeof(DetailVertData);
+        vbuff_desc.ByteWidth = number_vertices * sizeof(DetailVertData);
+        D3D11_SUBRESOURCE_DATA vdata{};
+        vdata.pSysMem = detail_verts.data();
+        HW.pDevice->CreateBuffer(&vbuff_desc, &vdata, &DetailVb);
+        DXUT_SetDebugName(DetailVb, "CDetail VB");
 
-    D3D11_BUFFER_DESC ibuff_desc{};
-    ibuff_desc.BindFlags = D3D11_BIND_INDEX_BUFFER;
-    ibuff_desc.Usage = D3D11_USAGE_IMMUTABLE;
-    ibuff_desc.StructureByteStride = sizeof(u16);
-    ibuff_desc.ByteWidth = number_indices * sizeof(u16);
-    D3D11_SUBRESOURCE_DATA idata{};
-    idata.pSysMem = indices;
-    HW.pDevice->CreateBuffer(&ibuff_desc, &idata, &DetailIb);
-    DXUT_SetDebugName(DetailIb, "CDetail IB");
-
+        D3D11_BUFFER_DESC ibuff_desc{};
+        ibuff_desc.BindFlags = D3D11_BIND_INDEX_BUFFER;
+        ibuff_desc.Usage = D3D11_USAGE_IMMUTABLE;
+        ibuff_desc.StructureByteStride = sizeof(u16);
+        ibuff_desc.ByteWidth = number_indices * sizeof(u16);
+        D3D11_SUBRESOURCE_DATA idata{};
+        idata.pSysMem = indices;
+        HW.pDevice->CreateBuffer(&ibuff_desc, &idata, &DetailIb);
+        DXUT_SetDebugName(DetailIb, "CDetail IB");
+    }
+    // Native meadow harvest consumes the CPU vertices/indices and catalog
+    // identity. DetailGeom keeps its declaration with null API buffers, just
+    // like the other no-legacy geometry paths; no D3D11 allocation is hidden.
     DetailGeom.create(dwDecl, DetailVb, DetailIb);
 
     for (size_t it{2}; it <= 6; ++it)

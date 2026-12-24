@@ -96,6 +96,7 @@
 #include "stdafx.h"
 
 #include "imgui.h"
+#include "../../Include/window_mode.h"
 #ifndef IMGUI_DISABLE
 #include "imgui_impl_win32.h"
 #ifndef WIN32_LEAN_AND_MEAN
@@ -369,6 +370,8 @@ static void ImGui_ImplWin32_UpdateMouseData(ImGuiIO& io, ImGuiPlatformIO& platfo
 {
     ImGui_ImplWin32_Data* bd = ImGui_ImplWin32_GetBackendData(io);
     IM_ASSERT(bd->hWnd != 0);
+    if (window_mode::background())
+        return; // no OS cursor positioning or focus-dependent mouse capture
 
     POINT mouse_screen_pos;
     bool has_mouse_screen_pos = ::GetCursorPos(&mouse_screen_pos) != 0;
@@ -817,7 +820,7 @@ IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandlerEx(HWND hwnd, UINT msg, WPA
         HWND hwnd_with_capture = ::GetCapture();
         if (bd->MouseButtonsDown != 0 && hwnd_with_capture != hwnd) // Did we externally lost capture?
             bd->MouseButtonsDown = 0;
-        if (bd->MouseButtonsDown == 0 && hwnd_with_capture == nullptr)
+        if (!window_mode::background() && bd->MouseButtonsDown == 0 && hwnd_with_capture == nullptr)
             ::SetCapture(hwnd); // Allow us to read mouse coordinates when dragging mouse outside of our window bounds.
         bd->MouseButtonsDown |= 1 << button;
         io.AddMouseSourceEvent(mouse_source);
@@ -1234,7 +1237,8 @@ static void ImGui_ImplWin32_DestroyWindow(ImGuiViewport* viewport)
         {
             // Transfer capture so if we started dragging from a window that later disappears, we'll still receive the MOUSEUP event.
             ::ReleaseCapture();
-            ::SetCapture(bd->hWnd);
+            if (!window_mode::background())
+                ::SetCapture(bd->hWnd);
         }
         if (vd->Hwnd && vd->HwndOwned)
             ::DestroyWindow(vd->Hwnd);
@@ -1255,7 +1259,9 @@ static void ImGui_ImplWin32_ShowWindow(ImGuiViewport* viewport)
     if (avoid_bringing_parent_to_front)
         ::SetWindowLongPtr(vd->Hwnd, GWLP_HWNDPARENT, (LONG_PTR)nullptr);
 
-    if (viewport->Flags & ImGuiViewportFlags_NoFocusOnAppearing)
+    if (window_mode::background())
+        ::ShowWindow(vd->Hwnd, SW_SHOWNOACTIVATE);
+    else if (viewport->Flags & ImGuiViewportFlags_NoFocusOnAppearing)
         ::ShowWindow(vd->Hwnd, SW_SHOWNA);
     else
         ::ShowWindow(vd->Hwnd, SW_SHOW);
@@ -1363,6 +1369,8 @@ static void ImGui_ImplWin32_SetWindowFocus(ImGuiViewport* viewport)
 {
     ImGui_ImplWin32_ViewportData* vd = (ImGui_ImplWin32_ViewportData*)viewport->PlatformUserData;
     IM_ASSERT(vd->Hwnd != 0);
+    if (window_mode::background())
+        return;
     ::BringWindowToTop(vd->Hwnd);
     ::SetForegroundWindow(vd->Hwnd);
     ::SetFocus(vd->Hwnd);

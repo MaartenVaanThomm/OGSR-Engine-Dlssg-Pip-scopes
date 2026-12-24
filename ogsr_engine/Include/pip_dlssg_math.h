@@ -14,6 +14,15 @@
 
 namespace pipdlssg
 {
+// Native-only screenshots read the last presented image. Between a resize
+// (vid_restart) and the next present there is none, and the capture returns
+// E_UNEXPECTED. A save then goes without a new thumbnail; any other screenshot,
+// and any other failure, stays fatal.
+inline bool SkipSaveThumbnail(bool gameSave, long captureResult)
+{
+    return gameSave && captureResult == static_cast<long>(0x8000FFFFu);
+}
+
 // ---------------------------------------------------------------------------------------------
 // DLSS-G pacing (dx11_dlssg_bridge.cpp)
 // ---------------------------------------------------------------------------------------------

@@ -5,6 +5,18 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 24 December 2026 · N8 M2 accepted
+
+**Claude Opus 5.6 (lead), Claude Sonnet 5.6 (coordinator and workers), review Claude Opus 5.6 (Low)** · [Result, evidence and limits](renderer/N8_M2_TRACKER.md#integrated-acceptance)
+
+**8/8 M2 batches verified, 34/36 milestones.** With `-r5_native_only`, R5 runs both frozen profiles from launch to exit on D3D12, with no D3D11On12 device, translated draw or imported R4 image. The paired OGSR and GA scope routes pass the M1 image gates. The debug layer reports no errors or warnings on the required runs. Candidate cand17, release SHA-256 `88f5ca24f309…`. R4 stays the default, and there is no public release.
+
+**Correction to 2F** — "sun flare" below means the gradient flare only. The shader lens flare and the sun disc are not drawn yet.
+
+**Limits that matter in play** — tracers, the detector and the 3D PDA stop the game, and rain with visible water may. Rain effects, bullet holes and many first-person weapon parts are missing. M3 works on these.
+
+**Next** — M3: complete drawing on Cordon, recovery after device errors, and our own replay and recovery tests. The owner's playtest and two Alt+Tab checks happen once, on the final N8 build. Keep the storage and AgentMutex rules below.
+
 ## 22 December 2026 · N8 M2 through 2F
 
 **GPT-6.3 Astra (Codex) and GLM 5.3 Flash (Z.ai)** · [Source da7e8b177](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/da7e8b1778d4c38113feb02a4fa025bfcb6a8c03) · [Decision and evidence](renderer/N8_M2_TRACKER.md#lead-decision-on-2f)

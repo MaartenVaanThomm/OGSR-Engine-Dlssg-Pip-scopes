@@ -190,6 +190,11 @@ void CTexture::apply_load(CBackend& cmd_list, u32 dwStage)
 
 void CTexture::Apply(CBackend& cmd_list, u32 dwStage) const
 {
+    // Native presenters consume the CPU image/metadata captured by the bind
+    // above. Never turn a null native view into pending D3D11 device state.
+    if (HW.nativeOnly)
+        return;
+
     if (dwStage < rstVertex) //	Pixel shader stage resources
     {
         cmd_list.SRVSManager.SetPSResource(dwStage, m_pSRView);
@@ -224,8 +229,8 @@ void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
     if (updated && level_ui_tap::collecting())
     {
         // 2E: decode on the CPU only. The native presenter owns the pixels, so
-        // the D3D11 movie texture is not mapped. Outside a capture (3D world
-        // video) the D3D11 upload below is unchanged.
+        // the D3D11 movie texture is not mapped. R4/hybrid keeps the upload
+        // below; an updated world movie in native-only stops with its stack.
         std::vector<uint8_t> vuya;
         if (!level_ui_images::stageMovieFrame(pTheora->Width(false), pTheora->Height(false), pTheora->Width(true),
                 pTheora->Height(true), [this](u32* dst, u32 pad, int& pos) { pTheora->DecompressFrame(dst, pad, pos); }, vuya))
@@ -236,6 +241,13 @@ void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
     }
     else if (updated)
     {
+        if (HW.noLegacy)
+        {
+            r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_movie");
+            if (HW.nativeOnly)
+                FATAL("R5 native-only: unsupported world movie caller: %s", cName.c_str());
+            return;
+        }
         D3D_RESOURCE_DIMENSION type;
         pSurface->GetType(&type);
         R_ASSERT(D3D_RESOURCE_DIMENSION_TEXTURE2D == type);
@@ -260,6 +272,13 @@ void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
 
 void CTexture::apply_avi(CBackend& cmd_list, u32 dwStage)
 {
+    if (HW.nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_avi");
+        FATAL("R5 native-only: unsupported AVI texture caller: %s", cName.c_str());
+        return;
+    }
+
     if (pAVI->NeedUpdate())
     {
         D3D_RESOURCE_DIMENSION type;
@@ -284,6 +303,23 @@ void CTexture::apply_avi(CBackend& cmd_list, u32 dwStage)
 
 void CTexture::apply_seq(CBackend& cmd_list, u32 dwStage)
 {
+    if (HW.nativeOnly)
+    {
+        u32 frameId = 0;
+        if (!texture_meta::sequenceFrameIndex(Device.dwTimeContinual, seqMSPF,
+                m_seqSRView.size(), flags.seqCycles != 0, frameId))
+        {
+            r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_sequence");
+            FATAL("R5 native-only: invalid sequence texture state: %s", cName.c_str());
+            return;
+        }
+        m_uiSeqFrame = frameId;
+        desc_Width = m_seqSRView[frameId].width;
+        desc_Height = m_seqSRView[frameId].height;
+        Apply(cmd_list, dwStage); // metadata only; Apply returns before D3D11
+        return;
+    }
+
     // SEQ
     const u32 frame = Device.dwTimeContinual / seqMSPF; // Device.dwTimeGlobal
     const u32 frame_data = m_seqSRView.size();
@@ -388,7 +424,14 @@ void CTexture::Load(const char* Name)
         const bool movie = !special && FS.exist(fn, fsgame::game_textures, Name, ".ogm");
         if (!special && !movie && FS.exist(fn, fsgame::game_textures, Name, ".avi"))
         {
-            // No AVI asset is established, so it stays unsupported.
+            // No AVI asset is established, so it stays unsupported. Native-only
+            // must not return into apply_load and recurse with no loaded bind.
+            if (HW.nativeOnly)
+            {
+                r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "texture_load_avi");
+                FATAL("R5 native-only: unsupported AVI texture load: %s", Name);
+                return;
+            }
             r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "texture_load");
             return;
         }
@@ -418,22 +461,45 @@ void CTexture::Load(const char* Name)
         else
         {
             const auto apply = [this](LPCSTR file) {
-                texture_meta::Info info;
+                texture_meta::Info info{};
                 if (texture_meta::read(file, info) && info.width)
                 {
                     desc_Width = info.width;
                     desc_Height = info.height;
                 }
+                return info;
             };
             if (FS.exist(fn, fsgame::game_textures, Name, ".seq"))
             {
                 // Dimensions of the last listed frame, as the D3D11 path reports.
+                // Native-only additionally retains every CPU frame identity and
+                // size; the old no-legacy probe keeps its previous empty view list.
                 texture_meta::Sequence sequence;
                 texture_meta::readSequence(fn, sequence);
                 flags.seqCycles = sequence.cycled;
                 seqMSPF = sequence.msPerFrame;
+                if (HW.nativeOnly && sequence.frames.empty())
+                {
+                    r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "texture_sequence_empty");
+                    FATAL("R5 native-only: empty sequence texture: %s", Name);
+                    return;
+                }
                 for (const auto& frame : sequence.frames)
-                    apply(frame.c_str());
+                {
+                    const texture_meta::Info info = apply(frame.c_str());
+                    if (!HW.nativeOnly)
+                        continue;
+                    if (!info.width || !info.height)
+                    {
+                        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "texture_sequence_frame");
+                        FATAL("R5 native-only: unreadable sequence frame %s in %s", frame.c_str(), Name);
+                        return;
+                    }
+                    m_seqSRView.emplace_back();
+                    m_seqSRView.back().name = frame.c_str();
+                    m_seqSRView.back().width = info.width;
+                    m_seqSRView.back().height = info.height;
+                }
             }
             else
                 apply(Name);
@@ -689,11 +755,13 @@ void CTexture::UnloadImpl()
             _RELEASE(m_seqSRView[I].view);
         }
         seqDATA.clear();
-        m_seqSRView.clear();
 
         pSurface = nullptr;
         m_pSRView = nullptr;
     }
+    // Native sequences have names/dimensions but no seqDATA or views.
+    m_seqSRView.clear();
+    m_uiSeqFrame = static_cast<u32>(-1);
 
 #ifdef DEBUG
     _SHOW_REF(msg_buff, pSurface);

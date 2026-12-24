@@ -132,7 +132,8 @@ public:
         const auto sourceRtv = rtvCpu(rtvBase + kTraceDrawCount);
         if (!trace.source)
         {
-            hr = createTarget(device, traceExtent, D3D12_RESOURCE_STATE_RENDER_TARGET, trace.source);
+            constexpr float clear[4]{};
+            hr = createTarget(device, traceExtent, D3D12_RESOURCE_STATE_RENDER_TARGET, trace.source, clear);
             if (FAILED(hr))
                 return hr;
             device->CreateRenderTargetView(trace.source.Get(), nullptr, sourceRtv);
@@ -145,11 +146,30 @@ public:
         if (FAILED(hr))
             return hr;
 
+        // Each texture is cleared only to its optimized clear value (debug
+        // warning 820), so the impulse is a cleared texel copied into the source.
+        // CPU RTVs are consumed at record time: one descriptor serves both.
         constexpr float black[4]{};
         const float highlight[4]{red, 0.f, 0.f, 0.f};
-        constexpr D3D12_RECT impulse{traceX, traceY, traceX + 1, traceY + 1};
+        if (!trace.impulse)
+        {
+            hr = createTarget(device, {1, 1}, D3D12_RESOURCE_STATE_RENDER_TARGET, trace.impulse, highlight);
+            if (FAILED(hr))
+                return hr;
+        }
+        device->CreateRenderTargetView(trace.impulse.Get(), nullptr, sourceRtv);
+        list->ClearRenderTargetView(sourceRtv, highlight, 0, nullptr);
+        device->CreateRenderTargetView(trace.source.Get(), nullptr, sourceRtv);
         list->ClearRenderTargetView(sourceRtv, black, 0, nullptr);
-        list->ClearRenderTargetView(sourceRtv, highlight, 1, &impulse);
+        transition(list, trace.impulse.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        transition(list, trace.source.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_DEST);
+        D3D12_TEXTURE_COPY_LOCATION from{}, to{};
+        from.pResource = trace.impulse.Get();
+        from.Type = to.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        to.pResource = trace.source.Get();
+        list->CopyTextureRegion(&to, traceX, traceY, 0, &from, nullptr);
+        transition(list, trace.impulse.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        transition(list, trace.source.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_RENDER_TARGET);
         recordDraws(list, trace.source.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET,
             trace.blur, pair, srvBase, rtvBase, clampFirst ? OutputConversion::clamp : OutputConversion::linear);
         return S_OK;
@@ -192,6 +212,7 @@ public:
             for (const auto& target : traces_[i].blur.targets)
                 count += target.Get() != nullptr;
             count += traces_[i].source.Get() != nullptr;
+            count += traces_[i].impulse.Get() != nullptr;
         }
         return count;
     }
@@ -229,6 +250,7 @@ private:
     {
         Slot blur;
         Texture source;
+        Texture impulse;
     };
 
     static Output outputOf(const Slot& slot, level_post_blur::Image image)
@@ -328,7 +350,7 @@ private:
     }
 
     static HRESULT createTarget(ID3D12Device* device, level_post_blur::Extent extent,
-        D3D12_RESOURCE_STATES state, Texture& target)
+        D3D12_RESOURCE_STATES state, Texture& target, const float* clear = nullptr)
     {
         D3D12_HEAP_PROPERTIES heap{};
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
@@ -344,8 +366,12 @@ private:
 
         desc.Width = extent.width;
         desc.Height = extent.height;
+        D3D12_CLEAR_VALUE value{};
+        value.Format = kFormat;
+        if (clear)
+            std::copy_n(clear, 4, value.Color);
         return device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE,
-            &desc, state, nullptr, IID_PPV_ARGS(&target));
+            &desc, state, clear ? &value : nullptr, IID_PPV_ARGS(&target));
     }
 
     HRESULT ensureTargets(ID3D12Device* device, Slot& slot, level_post_blur::Extent display,

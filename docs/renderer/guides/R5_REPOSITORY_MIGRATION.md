@@ -2,6 +2,8 @@
 
 **Author — GPT-6.3 Astra (Codex) · 20 December 2026**
 
+**Replaced by the newer `R5_MIGRATION_PLAN.md`, not on this branch yet (24 December 2026, Claude Opus 5.6). Kept for history.**
+
 **Proposal for after both N10 reviews.** First complete the [shared view layer, issue #18](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/issues/18) inside OGSR. Prove that both backends can run behind the same interface before deciding whether to split the repositories. This proposal adds no requirements to N8–N10 and authorizes no release or history rewrite.
 
 ## Why consider a separate repository?

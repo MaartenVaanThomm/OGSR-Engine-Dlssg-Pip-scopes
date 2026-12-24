@@ -593,6 +593,9 @@ struct Stream {
     float eyecupFitZ = 0.f;
     Vec4 eyecupPupil{}; // pip_eyecup_p: lens-space shift, active flag, edge softness
     std::vector<Draw> draws{};
+    // R4's eye_position and L_sun_dir_w for this frame (bezel lighting).
+    Vec3 eyeWorld{};
+    Vec3 sunDirWorld{0.f, -1.f, 0.f};
     Counts counts{};
     RejectReason lastReject = RejectReason::None;
     std::string lastRejectDetail{};

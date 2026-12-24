@@ -55,6 +55,7 @@ struct Flags
 {
     bool audit = false;
     bool noLegacy = false;
+    bool nativeOnly = false;
     bool nativeExact = false;
     bool levelLive = false;
     bool levelLiveNoImport = false;
@@ -78,6 +79,8 @@ const Flags& flags()
                 out.audit = true;
             else if (std::wcscmp(argv[i], L"-r5_no_legacy") == 0)
                 out.noLegacy = true;
+            else if (std::wcscmp(argv[i], L"-r5_native_only") == 0)
+                out.nativeOnly = true;
             else if (std::wcscmp(argv[i], L"-r5_native") == 0)
                 out.nativeExact = true;
             else if (std::wcscmp(argv[i], L"-level_live") == 0)
@@ -1562,6 +1565,18 @@ bool noLegacyFlagsValid(bool selectionOk)
     return selectionOk && f.audit && f.noLegacy && f.nativeExact && f.levelLive && f.levelLiveNoImport;
 }
 
+bool nativeOnlyRequested()
+{
+    return flags().nativeOnly;
+}
+
+bool nativeOnlyFlagsValid(bool selectionOk)
+{
+    const Flags& f = flags();
+    return selectionOk && f.nativeOnly && !f.noLegacy && f.nativeExact &&
+        f.levelLive && f.levelLiveNoImport;
+}
+
 void count(Id id)
 {
     if (!flags().audit)
@@ -1749,6 +1764,22 @@ void emitStop(LogFn logFn, const char* stopId)
     char line[128];
     std::snprintf(line, sizeof(line), "R5AUDIT stop %s", stopId ? stopId : "unknown");
     logFn(line);
+}
+
+void emitStopWithStack(LogFn logFn, const char* stopId)
+{
+    void* frames[32]{};
+    const USHORT count = CaptureStackBackTrace(0, 32, frames, nullptr);
+    emitStop(logFn, stopId);
+    if (!logFn)
+        return;
+    char line[160];
+    for (USHORT i = 0; i < count; ++i)
+    {
+        std::snprintf(line, sizeof(line), "R5STACK %s %u %p",
+            stopId ? stopId : "unknown", static_cast<unsigned>(i), frames[i]);
+        logFn(line);
+    }
 }
 
 void emitLate(LogFn logFn)

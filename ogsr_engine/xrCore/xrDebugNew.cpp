@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "xrdebug.h"
+#include "../Include/window_mode.h"
 
 #include <new.h> // for _set_new_mode
 #include <signal.h> // for signals
@@ -19,6 +20,10 @@ static bool error_after_dialog = false;
 
 static bool open_log()
 {
+    // A background test run must never hand focus to Notepad or another
+    // registered log-file handler. Normal fatal behavior is unchanged.
+    if (window_mode::background())
+        return false;
     if (logFName[0])
     {
         ShellExecute(nullptr, "open", logFName, nullptr, nullptr, SW_SHOW);
@@ -35,8 +40,9 @@ static void ShowErrorMessage(const char* msg, const bool show_msg = false)
     LogD3D11DebugMessages();
 
     const bool on_ttapi_thread = !OnMainThread();
+    const bool background = window_mode::background();
 
-    if (!on_ttapi_thread)
+    if (!on_ttapi_thread && !background)
     {
         ShowWindow(gGameWindow, SW_HIDE);
 
@@ -44,7 +50,7 @@ static void ShowErrorMessage(const char* msg, const bool show_msg = false)
             ;
     }
 
-    if (!IsDebuggerPresent())
+    if (!IsDebuggerPresent() && !background)
     {
         if (!show_msg)
             if (open_log())

@@ -50,7 +50,7 @@ Follow the measured [R4 combine order](../../ogsr_engine/Layers/xrRenderPC_R4/r4
 
 ## M2 · Remove D3D11On12 and account for every submission
 
-**M2 preparation is complete. Implementation is on hold.** Follow the [M2 tracker](N8_M2_TRACKER.md) for evidence and the [M2 plan](N8_M2_PLAN.md) for the sequence. The first probe stopped before deferred context creation. Keep final cutover in 2G and preserve the separately selectable R4 control.
+**M2 was accepted on 24 December 2026.** See the [M2 tracker](N8_M2_TRACKER.md) for evidence and the [M2 plan](N8_M2_PLAN.md) for the sequence. Preserve the separately selectable R4 control.
 
 | Batch | Writer and task | Evidence before moving on |
 |---|---|---|

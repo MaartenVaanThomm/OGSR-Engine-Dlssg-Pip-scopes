@@ -1,3 +1,4 @@
+#include <limits>
 #include "mini_test.h"
 
 #include "../ogsr_engine/Include/level_particles.h"
@@ -282,6 +283,18 @@ TEST(LevelParticles, ValidateAcceptsMultiPhaseStream) {
     CHECK(validate(s, true));
 }
 
+TEST(LevelParticles, ValidateChecksCullMode) {
+    auto img = std::make_shared<const Image>(MakeTinyImage("particles\\cull"));
+    Draw d = MakeDraw(Phase::Sorted, Blend::Alpha, 1, img, 1);
+    CHECK(d.cull == level_particles::Cull::None);
+    d.cull = level_particles::Cull::Back;
+    CHECK(validate(MakeStream({d}), false));
+    d.cull = level_particles::Cull::Front;
+    CHECK(validate(MakeStream({d}), false));
+    d.cull = static_cast<level_particles::Cull>(3);
+    CHECK(!validate(MakeStream({d}), false));
+}
+
 TEST(LevelParticles, ValidateAcceptsRepeatedImages) {
     auto img = std::make_shared<const Image>(MakeTinyImage("particles\\repeat"));
     CHECK(validateImage(*img, true));
@@ -543,3 +556,53 @@ TEST(LevelParticles, EmptyDrawsValid) {
 }
 
 } // namespace
+
+// HUD-mode sprites by Claude Sonnet 5.6 (Claude Code).
+TEST(LevelParticles, HudMatrixRequiredExactlyForHudDraws) {
+    level_particles::Stream s{};
+    CHECK(level_particles::validHudMatrix(s));
+    s.draws.emplace_back();
+    CHECK(level_particles::validHudMatrix(s));
+    s.draws[0].hud = true;
+    CHECK(level_particles::hasHud(s));
+    CHECK(!level_particles::validHudMatrix(s));
+    s.hudViewProjection[0] = 1.0f;
+    CHECK(level_particles::validHudMatrix(s));
+    s.hudViewProjection[5] = std::numeric_limits<float>::infinity();
+    CHECK(!level_particles::validHudMatrix(s));
+    s.hudViewProjection[5] = 0.0f;
+    s.draws[0].hud = false;
+    CHECK(!level_particles::validHudMatrix(s));
+    s.draws.clear();
+    CHECK(!level_particles::validate(s));
+}
+
+TEST(LevelParticles, ClearedHudPayloadIsContained) {
+    for (const bool hud : {false, true}) {
+        level_particles::Stream s{};
+        s.active = true;
+        s.generation = 1;
+        s.fogPlane[0] = 1.0f;
+        level_particles::Draw d{}; // no image: invalid payload
+        d.hud = hud;
+        if (hud)
+            s.hudViewProjection[0] = 1.0f;
+        s.draws.push_back(d);
+        int reported = 0;
+        CHECK(level_preview::validateOptional(true,
+            [&] { return level_particles::validate(s, false); }, [&] { ++reported; }, s.draws));
+        CHECK_EQ(reported, 1);
+        CHECK(s.draws.empty());
+        CHECK(level_particles::validate(s, false));
+    }
+    // Cleared draws do not excuse a non-finite matrix or an inactive residue.
+    level_particles::Stream s{};
+    s.hudViewProjection[3] = 1.0f;
+    CHECK(!level_particles::validate(s));
+    s.active = true;
+    s.generation = 1;
+    s.fogPlane[0] = 1.0f;
+    CHECK(level_particles::validate(s));
+    s.hudViewProjection[3] = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!level_particles::validate(s));
+}

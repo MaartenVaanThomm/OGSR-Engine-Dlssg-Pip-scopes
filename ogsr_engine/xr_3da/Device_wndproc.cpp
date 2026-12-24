@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/window_mode.h"
 
 bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, LRESULT& result)
 {
@@ -34,6 +35,12 @@ bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 
     return (false);
 }
+static bool is_input_message(UINT msg)
+{
+    return msg == WM_INPUT || (msg >= WM_KEYFIRST && msg <= WM_KEYLAST) || (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) ||
+        (msg >= WM_NCMOUSEMOVE && msg <= WM_NCXBUTTONDBLCLK) || (msg >= WM_NCMOUSEHOVER && msg <= WM_MOUSELEAVE);
+}
+
 //-----------------------------------------------------------------------------
 // Name: WndProc()
 // Desc: Static msg handler which passes messages to the application class.
@@ -42,7 +49,8 @@ extern LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam
 LRESULT CALLBACK WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
     extern bool is_editor_active;
-    if (is_editor_active && ImGui_ImplWin32_WndProcHandler(hWnd, uMsg, wParam, lParam))
+    // -bg_window: the editor overlay must not see live mouse or keyboard messages either.
+    if (is_editor_active && !(window_mode::background() && is_input_message(uMsg)) && ImGui_ImplWin32_WndProcHandler(hWnd, uMsg, wParam, lParam))
         return true;
 
     LRESULT result;

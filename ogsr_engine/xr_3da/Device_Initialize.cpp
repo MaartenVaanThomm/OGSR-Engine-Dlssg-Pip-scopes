@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "resource.h"
+#include "../Include/window_mode.h"
 #include <winternl.h>
 
 static void LogOsVersion()
@@ -66,10 +67,20 @@ void CRenderDevice::Initialize()
         SetRect(&rc, 0, 0, 640, 480);
         AdjustWindowRect(&rc, m_dwWindowStyle, FALSE);
 
-        // Create the render window
-        m_hWnd = CreateWindowEx(WS_EX_TOPMOST,
+        // Create the render window. Background mode must already be on the
+        // target monitor before DXGI or any ShowWindow call can make it visible.
+        const bool backgroundMode = window_mode::background();
+        const auto& position = window_mode::position();
+        if (backgroundMode && (!position.requested || !position.valid))
+        {
+            FATAL("bg_window requires -window_pos x y or R5_WINDOW_POS=x,y");
+            return;
+        }
+        const int initialX = backgroundMode && position.valid ? position.x : CW_USEDEFAULT;
+        const int initialY = backgroundMode && position.valid ? position.y : CW_USEDEFAULT;
+        m_hWnd = CreateWindowEx(backgroundMode ? 0 : WS_EX_TOPMOST,
             wndclass, "OGSR Engine", m_dwWindowStyle,
-            /*rc.left, rc.top, */ CW_USEDEFAULT, CW_USEDEFAULT, (rc.right - rc.left), (rc.bottom - rc.top), 0L, 0, hInstance, 0L);
+            initialX, initialY, (rc.right - rc.left), (rc.bottom - rc.top), 0L, 0, hInstance, 0L);
         gGameWindow = m_hWnd;
 
         TracySetProgramName("OGSR Engine");

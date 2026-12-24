@@ -4,6 +4,7 @@
 #include "dxUIShader.h"
 
 #include "level_ui_collect.h"
+#include "level_ui_native.h"
 #include "../../Include/r5_audit.h"
 
 dxUIRender UIRenderImpl;
@@ -25,7 +26,14 @@ void dxUIRender::SetShader(IUIShader& shader)
     dxUIShader* pShader = smart_cast<dxUIShader*>(&shader);
     VERIFY(&pShader);
     VERIFY(pShader->hShader);
-    RCache.set_Shader(pShader->hShader);
+    if (HW.nativeOnly)
+    {
+        // Outside a capture a bind draws nothing; FlushPrimitive stops real draws.
+        if (level_ui_tap::collecting())
+            level_ui_native::bindShaderMetadata(pShader->hShader._get());
+    }
+    else
+        RCache.set_Shader(pShader->hShader);
 
     // N6 M4 D: the backend keeps no readable shader pointer after the bind, and
     // a batch may bind its shader after StartPrimitive (the crosshair does), so
@@ -54,14 +62,26 @@ void dxUIRender::SetShader(IUIShader& shader)
 
 void dxUIRender::SetAlphaRef(int aref)
 {
+    if (HW.nativeOnly)
+    {
+        // Zero is the default/reset and needs no API work. A real alpha-ref
+        // dependency is not representable in the frozen portable Draw packet;
+        // stop rather than dropping it silently.
+        if (aref != 0)
+            level_ui_native::unsupported("ui_alpha_ref");
+        return;
+    }
     // CHK_DX(HW.pDevice->SetRenderState(D3DRS_ALPHAREF,aref));
     RCache.set_AlphaRef(aref);
 }
 
 void dxUIRender::SetScissor(Irect* rect)
 {
-    RCache.set_Scissor(rect);
-    RCache.StateManager.OverrideScissoring(rect ? true : false, TRUE);
+    if (!HW.nativeOnly) // native scissor input is the portable clip below
+    {
+        RCache.set_Scissor(rect);
+        RCache.StateManager.OverrideScissoring(rect ? true : false, TRUE);
+    }
 
     // N6 M4 D: set_Scissor applies the rectangle and forgets it, so mirror the
     // exact clip here for the portable stream. Four integers, no allocation.
@@ -173,7 +193,8 @@ void dxUIRender::FlushPrimitive()
         if (!m_captureOnly)
         {
             RImplementation.Vertex.Unlock(u32(p_cnt), hGeom_LIT.stride());
-            RCache.set_Geometry(hGeom_LIT);
+            if (!HW.nativeOnly)
+                RCache.set_Geometry(hGeom_LIT);
         }
         break;
     case pttTL:
@@ -183,7 +204,8 @@ void dxUIRender::FlushPrimitive()
         if (!m_captureOnly)
         {
             RImplementation.Vertex.Unlock(u32(p_cnt), hGeom_TL.stride());
-            RCache.set_Geometry(hGeom_TL);
+            if (!HW.nativeOnly)
+                RCache.set_Geometry(hGeom_TL);
         }
         break;
     default: NODEFAULT;
@@ -211,6 +233,11 @@ void dxUIRender::FlushPrimitive()
     default: NODEFAULT;
     }
 
+    // World-space primitives (bullet tracers, device screens) have no native
+    // presenter. Stop only when one would actually draw.
+    if (HW.nativeOnly && !m_captureOnly && primCount > 0)
+        level_ui_native::unsupported("ui_world_draw");
+
     if (primCount > 0)
     {
         if (!m_captureOnly)
@@ -236,6 +263,24 @@ void dxUIRender::FlushPrimitive()
     m_PointType = pttNone;
 }
 
-void dxUIRender::CacheSetXformWorld(const Fmatrix& M) { RCache.set_xform_world(M); }
+void dxUIRender::CacheSetXformWorld(const Fmatrix& M)
+{
+    if (HW.nativeOnly)
+    {
+        if (level_ui_tap::collecting())
+            level_ui_native::unsupported("ui_world_transform");
+        return;
+    }
+    RCache.set_xform_world(M);
+}
 
-void dxUIRender::CacheSetCullMode(CullMode m) { RCache.set_CullMode(CULL_NONE + m); }
+void dxUIRender::CacheSetCullMode(CullMode m)
+{
+    if (HW.nativeOnly)
+    {
+        if (level_ui_tap::collecting())
+            level_ui_native::unsupported("ui_cull_mode");
+        return;
+    }
+    RCache.set_CullMode(CULL_NONE + m);
+}

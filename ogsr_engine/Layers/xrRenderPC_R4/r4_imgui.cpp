@@ -3,9 +3,24 @@
 //----------------------------------------------------------
 #include "stdafx.h"
 #include "..\xrRenderDX10\imgui_impl_dx11.h"
+#include "../../Include/r5_audit.h"
+
+namespace
+{
+// The editor draws through R4 targets and D3D11, which native-only never
+// creates: stop by name before anything is dereferenced.
+void requireEditorRenderer()
+{
+    if (!HW.nativeOnly)
+        return;
+    r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "imgui_editor");
+    FATAL("R5 native-only: the in-game editor is not supported");
+}
+} // namespace
 
 void CRender::CaptureMainRTTexture()
 {
+    requireEditorRenderer();
     ID3D11Resource* baseRes{};
     Target->get_base_rt()->GetResource(&baseRes);
 
@@ -18,12 +33,14 @@ void CRender::CaptureMainRTTexture()
 
 void CRender::DrawMainRTTexture(float width, float height)
 {
+    requireEditorRenderer();
     if (Target->m_ImguiSRV)
         ImGui::Image(Target->m_ImguiSRV, ImVec2{width, height});
 }
 
 void CRender::DrawRTTextures()
 {
+    requireEditorRenderer();
     if (!RTdbgBS)
     {
         D3D11_BLEND_DESC desc{};

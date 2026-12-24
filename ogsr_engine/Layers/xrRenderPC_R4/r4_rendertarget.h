@@ -243,8 +243,8 @@ public:
 
     void u_compute_texgen_screen(CBackend& cmd_list, Fmatrix& dest);
 
-    ID3DRenderTargetView* get_base_rt() const { return rt_base[0/*HW.CurrentBackBuffer*/]->pRT; }
-    ID3DDepthStencilView* get_base_zb() const { return rt_Base_Depth->pZRT[CHW::IMM_CTX_ID]; }
+    ID3DRenderTargetView* get_base_rt() const { return rt_base.empty() ? nullptr : rt_base[0/*HW.CurrentBackBuffer*/]->pRT; }
+    ID3DDepthStencilView* get_base_zb() const { return rt_Base_Depth ? rt_Base_Depth->pZRT[CHW::IMM_CTX_ID] : nullptr; }
 
     void u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, const ref_rt& _4, ID3DDepthStencilView* zb);
     void u_setrt(CBackend& cmd_list, const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, ID3DDepthStencilView* zb);

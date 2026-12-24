@@ -4,6 +4,7 @@ more R4 runs of the same build and inputs. vis_compare.py keeps the exact gate;
 this tool prints its output unchanged and then judges one narrow exception.
 
 Author - Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code in T3 Code) - 22 December 2026.
+-r5_native_only acceptance - Claude Sonnet 5.6 (W2) - 23 December 2026.
 
   py -3 vis_r4_repeat.py --r4 <run dir> <run dir> [...] --hybrid <run dir> [--expect-views 288] [--out J]
 
@@ -30,7 +31,10 @@ A run directory holds game.log, args.txt, hashes.json, exit.txt and one
 | route | same *.route.csv SHA-256 in every run |
 | args.txt | matches the log's CommandLine; R4 runs equal except the capture
   directories (frame lists must be equal); hybrid equal to R4 apart from
-  -r4, -r4_attach_dump_*, -r5_native and -level_* |
+  -r4, -r4_attach_dump_*, -r5_native, -r5_native_only and -level_* |
+| native cutover | -r5_native_only (the D3D12-only candidate) is allowed on the
+  R5 run only, never on R4; it must agree with the log: mode=native if and only
+  if the flag is present |
 | -r5_sfresh | the same in every run, in args and in every face row |
 | negative controls | no -r5_somit, -r5_vis_digest_neg, neg=1 or omit row |
 | rows | the views are exactly the route's play frames, --expect-views main
@@ -82,7 +86,7 @@ def repeat_key(args):
 def shared_key(args):
     """What R4 and hybrid must have in common."""
     return [(f, v) for f, v in args
-            if not (f in ("-r4", "-r5_native") or f.startswith(("-r4_attach_dump_", "-level_")))]
+            if not (f in ("-r4", "-r5_native", "-r5_native_only") or f.startswith(("-r4_attach_dump_", "-level_")))]
 
 
 def sha256(data):
@@ -204,10 +208,14 @@ def check_identity(r4, hybrid):
             break
     first = r4[0]
     for r in r4:
-        if "-r4" not in flags(r) or "-r5_native" in flags(r) or "R5NATIVE active=" in r["text"]:
+        if ("-r4" not in flags(r) or flags(r) & {"-r5_native", "-r5_native_only"}
+                or "R5NATIVE active=" in r["text"]):
             out.append("%s is not an R4 run" % r["run"])
     if "-r5_native" not in flags(hybrid) or "-r4" in flags(hybrid) or "R5NATIVE active=" not in hybrid["text"]:
         out.append("%s is not a native hybrid run" % hybrid["run"])
+    native_log = bool(re.search(r"R5NATIVE active=.*\bmode=native\b", hybrid["text"]))
+    if native_log != ("-r5_native_only" in flags(hybrid)):
+        out.append("%s: -r5_native_only and the log's R5NATIVE mode disagree" % hybrid["run"])
     for r in r4[1:] + [hybrid]:
         if r["hashes"] != first["hashes"]:
             names = sorted(k for k in set(r["hashes"]) | set(first["hashes"])

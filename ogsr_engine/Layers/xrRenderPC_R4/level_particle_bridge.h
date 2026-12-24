@@ -19,6 +19,7 @@
 #include "level_live_bridge.h"
 #include "level_preview_bridge.h"
 #include "level_model_images.h"
+#include "../../Include/r5_audit.h"
 
 void ParticleRenderStream(PS::CParticleEffect& effect, PAPI::Particle* particles,
     FVF::LIT* vertices, u32 from, u32 to);
@@ -187,15 +188,11 @@ inline void considerParticle(
     }
     if (effect->m_Def == nullptr || !effect->m_Def->m_Flags.is(PS::CPEDef::dfSprite))
         return;
-    if (effect->GetHudMode())
+    const bool hud = effect->GetHudMode() != FALSE;
+    if (hud && !r5_audit::nativeOnlyRequested())
     {
         // visitOrdinal still consumes this slot. Never use the world projection for a HUD sprite.
         level_preview::unsupported(level_preview::Issue::Projection, "particle", "particle_hud_unsupported", failRow);
-        return;
-    }
-    if (effect->m_Def->m_Flags.is(PS::CPEDef::dfCulling))
-    {
-        level_preview::unsupported(level_preview::Issue::RenderState, "particle", "particle_cull_unsupported", failRow);
         return;
     }
     const level_preview::DrawFailure reject{"particle", failRow, pass, effect->m_Def->Name()};
@@ -288,8 +285,19 @@ inline void considerParticle(
     level_particles::Draw draw{};
     draw.phase = phase;
     draw.blend = blend;
+    // Same choice as CParticleEffect::Render.
+    if (effect->m_Def->m_Flags.is(PS::CPEDef::dfCulling))
+        draw.cull = effect->m_Def->m_Flags.is(PS::CPEDef::dfCullCCW)
+            ? level_particles::Cull::Back : level_particles::Cull::Front;
     draw.ordinal = ordinal;
     draw.image = image;
+    if (hud)
+    {
+        // Same matrix as R4: CHUDTransformHelper::SetHUDMode with hud_zero_pos false.
+        static_assert(sizeof(stream.hudViewProjection) == sizeof(Fmatrix), "Fmatrix size mismatch");
+        std::memcpy(stream.hudViewProjection, &Device.mFullTransform_hud2, sizeof(stream.hudViewProjection));
+        draw.hud = true;
+    }
     draw.vertices.resize(source.size());
     std::memcpy(draw.vertices.data(), source.data(),
         source.size() * sizeof(level_particles::Vertex));

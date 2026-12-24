@@ -24,6 +24,16 @@ inline uint32_t historyDescriptorIndex(level_frame::ViewId view, uint32_t slot) 
     return static_cast<uint32_t>(view) * kSlotsPerView + slot;
 }
 
+// The resource's optimized clear value and the diagnostic write-slot poison
+// clear must be identical (D3D12 ID820 otherwise): main red, PiP green.
+inline void historyClearColor(level_frame::ViewId view, float out[4]) {
+    const bool pip = view == level_frame::ViewId::Pip;
+    out[0] = pip ? 0.0f : 1.0f;
+    out[1] = pip ? 1.0f : 0.0f;
+    out[2] = 0.0f;
+    out[3] = 1.0f;
+}
+
 struct Slot {
     int owner = -1; // level_frame::ViewId index, -1 = unbound, -2 = stale
     uint32_t generation = 0;

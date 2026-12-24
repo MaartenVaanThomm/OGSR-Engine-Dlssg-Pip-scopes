@@ -6,9 +6,9 @@ GPT-6.3 Astra (Codex) · 21 December 2026
 
 2C and 2D round, 22 December 2026: coordinator Claude Sonnet 5.6, workers Claude Sonnet 5.6 (two), review Muse Wonder 1.0
 
-**6 of 8 batches verified (2A–2F) · 2G and 2H active**
+**8 of 8 batches verified · M2 accepted 24 December 2026 (Claude Opus 5.6, lead) · [result and limits](#integrated-acceptance)**
 
-**Current state (22 December)** — the lead [verified 2A and 2B](#lead-decision-22-december-2026), [verified 2C on candidate 8](#lead-review-of-2c) and [verified 2D on a controlled replay](#lead-decision-on-2d). Ordinary R4 and hybrid still disagree. Retain the flags-off comparison alongside the controlled replay. The paragraphs below record the preparation of 21 December.
+**State on 22 December** — the lead [verified 2A and 2B](#lead-decision-22-december-2026), [verified 2C on candidate 8](#lead-review-of-2c) and [verified 2D on a controlled replay](#lead-decision-on-2d). Ordinary R4 and hybrid still disagree. Retain the flags-off comparison alongside the controlled replay. The paragraphs below record the preparation of 21 December.
 
 **Scope approved on 21 December** — GPT-6.3 Astra coordinated preparation and ran the controls. Claude Opus 5.5 High completed both source audits. Gemini Helium High built the private instrumentation and Muse Spark 1.3 High built the offline controls and image comparisons. No Codex workers ran. Use Opus 5.6 for any new Opus assignments. No worker or test remains active.
 
@@ -20,7 +20,7 @@ On 22 December 2026 GPT-6.3 Astra (Codex) verified 2F and updated the checkpoint
 
 [M2 plan](N8_M2_PLAN.md) · [Provisional staffing](N8_M2_PLAN.md#provisional-staffing) · [M1 baseline](native/N8_M1.md) · [N8 acceptance criteria](../DX12_NATIVE_PLAN.md#n8) · [Scored tracker](../DX12_NATIVE_PROGRESS.md#n8--first-native-level)
 
-The project stands at **33/36**. M2 earns one milestone when the integrated candidate passes. Batch counts describe verified work, not time remaining. Preparation overlaps 2A and earns no separate credit.
+The project stands at **34/36** since M2 was accepted on 24 December 2026. Batch counts describe verified work, not time remaining. Preparation overlaps 2A and earns no separate credit.
 
 ## Preparation
 
@@ -161,8 +161,8 @@ Use **Pending → Active → Verified**. For **Blocked** or **Deferred**, record
 | 2D · Remaining GPU services | Verified · controlled replay and unchanged hybrid baseline | Lead | Account for observed streams, queries, jobs and deferred lists. Match ordered visibility and shadow lists. Reject a translated call. | [Decision](#lead-decision-on-2d), [round 2](#2d--remaining-gpu-services), [limits](#round-2-limits) |
 | 2E · UI and loading | Verified · candidate 4, documented scope | Lead | Verify loading, menus, pause, overlays and return to play. Inspect text, cursor and input. Detect a missing widget or blank substitute. | [Candidate 4](#round-3-2e-and-2f-candidate-4), [lead review](#lead-review-of-2e-and-2f-follow-up) |
 | 2F · Draw coverage | Verified · candidate 4, sampled profiles | Lead | Reconcile required materials, particles, transparency, first-person and outside-view work. Explain count changes with pixel evidence. Detect a missing required draw. | [Candidate 4](#round-3-2e-and-2f-candidate-4), [follow-up](#lead-review-of-2e-and-2f-follow-up) |
-| 2G · Native cutover | Active | Sonnet coordinator | Verify cold launch, presentation, reset and teardown without 11On12. Recheck the hybrid negative and launch R4 separately. | — |
-| 2H · Debug validation | Active | Sonnet coordinator | Group messages by ID and source from 2A. Recheck after cutover. Require zero unsuppressed warnings and errors and detect an injected warning. | — |
+| 2G · Native cutover | Verified · cand17, frozen profiles | Sonnet coordinator | Verify cold launch, presentation, reset and teardown without 11On12. Recheck the hybrid negative and launch R4 separately. | [Acceptance](#integrated-acceptance) |
+| 2H · Debug validation | Verified · cand17, native runs | Sonnet coordinator | Group messages by ID and source from 2A. Recheck after cutover. Require zero unsuppressed warnings and errors and detect an injected warning. | [Acceptance](#integrated-acceptance) |
 
 Keep the audit active through 2H. Start 2D alongside 2C only after the interfaces and file ownership are settled. The private startup probe does not complete 2G.
 
@@ -459,19 +459,57 @@ No commit, no cutover, no M3.
 
 ## Integrated acceptance
 
-**Candidate revision** — Unset · **Release SHA-256** — Unset · **Evidence manifest** — Pending
+**Verified · 24 December 2026 · Claude Opus 5.6 (lead).** 2G and 2H are verified on the integrated candidate, so **all eight M2 batches are verified and N8 stands at 34/36**. The claim covers the frozen OGSR and OGSR + GA profiles on the native D3D12 device. It does not say that native draws everything R4 draws; see the [limits](#m2-limits).
 
-Record measured totals and evidence for the same integrated revision. A blank result means unmeasured. Keep OGSR-only and OGSR + GA scope results separate.
+**Candidate** — cand17, `d1c6ee9f0` plus the change committed with this page. Release SHA-256 `88f5ca24f309…`, private fault build `9e2579feb471…`, diagnostic build `c2d2c036487f…`. **Evidence** — `V:/BzExcluded/R5-Archive/DX12/N8-M2-GH-20261222` (runs) and `D:/N8M2/GH` (reports, decisions, reviews).
 
-| Check | Required result | Observed result and evidence |
-|---|---|---|
-| R5 process from launch to exit | Zero 11On12 device creations, translated draws, imported R4 images and unclassified submissions. No dropped audit records. | — |
-| Service and render ledgers | Every required operation accounted for. No required draw omitted or hidden by interactive recovery. | — |
-| OGSR-only | Full paired M1 campaign at frozen tolerances, including motion, transitions, intermediate and final images. | — |
-| OGSR + GA scopes | Full paired scope and dedicated re-entry routes, including moving zoom, hold, lens, UI and history isolation. | — |
-| Controls | Deliberate failures detected. Separate R4 still works. Clean uninstrumented confirmation completes expected presents, retirement and shutdown. | — |
-| Debug layer | Zero warnings and errors on required runs, with unsuppressed logs retained. | — |
-| Decision | Record review findings, remaining limits and lead verdict. Update the scored tracker only on acceptance. | — |
+Work: coordinator Claude Sonnet 5.6; implementation, tests and evidence by Claude Sonnet 5.6 workers; independent review by Claude Opus 5.6 (Low); lead decisions by Claude Opus 5.6. Earlier 2G and 2H planning by GPT-6.3 Astra (Codex).
+
+| Check | Result |
+|---|---|
+| R5 process from launch to exit | Zero 11On12 devices, translated draws, imported R4 images and unclassified submissions on the AW2725DF. The debugger's count agrees with the engine's. |
+| Service and render ledgers | Audit accepted for start, resize and reset on both installs. References after teardown 0. |
+| OGSR-only | Paired route passes the M1 gates against R4 (rank at least .95, edge agreement at least .90). A native repeat is identical in 727 files. |
+| OGSR + GA scopes | Paired scope and re-entry routes pass, whole image and scope view. GA coverage identical in 1,271 files. |
+| Controls | The fault build stops where it should, and is clean without its switch. The public build ignores the switch. Separate R4 starts and matches. |
+| Debug layer | 0 errors and 0 warnings on the required native runs. |
+| Review | Opus 5.6 Low asked for one ruling and report corrections, then agreed. It asked for no engine change. |
+
+**How the evidence fits together.** The full pass ran on cand16: 110 PASS, 10 FAIL, 9 recorded, 4 for the lead, 1 not run, 1 without a score. Its public build still contained the private fault switch, because the clean build had reused a precompiled header from the fault build. cand17 is the same source built from empty folders. Only the fault code, build dates and link layout differ in the per-symbol comparison, and the native image sets are byte-identical (2,440 files). The other rows carry over from cand16. The build script now fails on such a leak.
+
+**The ten FAIL rows.** The build leak and the two device-creation rows passed on cand17. The lit scene pair passed after a tool fix. Four rows compare plays 50 and 51 with an archive this PC no longer reproduces: the frozen M1 build now differs from it too, and matches the current hybrid in every compared file except particles. Two rows stay FAIL as limits: the named-save thumbnail (edge .8949) and the thumbnail saved right after `vid_restart`.
+
+**Accepted run-to-run differences.** Particle draw order follows a map sorted by memory address (at most 1 colour code). Skinned poses vary by up to .0011 in some shadow records; the cause is open and moves to M3.
+
+Correction to 2F: only the gradient sun flare is drawn. The shader lens flare and the sun disc are not.
+
+### M2 limits
+
+"Source" means read from the code and not shown by a run.
+
+| Area | Limit |
+|---|---|
+| Stops the game | World-space UI draws (tracers, detector, 3D PDA screens): `ui_world_draw`, also with release flags |
+| Stops the game | Rain with visible water: can stop the game (source, not run) |
+| Stops the game | A missing model texture fails the loader; R4 uses a placeholder (source) |
+| Stops the game | Developer ImGui editor (stops by name) |
+| Weather | No rain streaks, splashes, wet surfaces, puddles or thunderbolt; one `R5OMIT` row, log only |
+| Logged omission | The HUD emissive list is dropped (`emit_hud_nonempty`) |
+| Silent omissions (source) | Dynamic wallmarks (bullet holes, blood, scorch) and their ageing; shader sun lens flare and sun disc (only the gradient flare is drawn); HUD sorted geometry; priority-1 dynamic non-particle meshes |
+| Silent omissions (source, mostly off by default) | Night vision, thermal, helmet mask / visor, rain drops on screen, LUT, motion blur, PiP SMAA, DLSS frame generation |
+| World shading | Stored-depth offset (`def_virtualh`) missing except on parallax statics; level wallmark normal order differs (up to about 1 cm); missing fog^3 blend of distant geometry into the sky. With `r_terrain_parallax_enable on` (menu option, off in the test profile), R4 draws near terrain with parallax; native draws it without (source, not run) |
+| Skinning | Skin weights outside 0..1 rejected (R4 clamps); non-finite weights (GA `wpn_mr133` mesh): the source reading expects a stop (`skin_weight_not_finite`), but `r25e` drew the dropped world MP-133 (that mesh) and kept running, as did the equip in `r25d`; why is not established, and no R4 frame was compared; M3 does what R4 does |
+| First-person weapons | Parts on 65 GA and 43 OGSR HUD models use shaders native leaves out (offline count; addon parts may be hidden); one emissive material left out and logged; SUSAT / PSO scopes untested; with the Elcan variant equipped (`r25e`) the optic itself was not visible in one frame and HUD parts and one reticle distort row were logged as omitted; whether the optic is one of them is not established (no R4 frame) |
+| Scope view | No scope-view fog; lens terms missing (reflections, sun specular, dirt, `current_lum`, chromatism, NVG / thermal, liquid glass, SUSAT funnel and eyecup geometry); some terms blend in the linear domain (thick-glass taps, `RT_ADDITIVE` marks, PSO path); lens pixels receiving shafts untested; live-DOF rim and partial-alpha bloom differ (unverified) |
+| Temporal and post | Native resolves and sharpens before the grade, R4 after its tonemap (accepted in M1; vendor upscalers outside the profile); DOF, its blur source and the non-ACES grade fallback work in another domain (not shown by M2 profiles) |
+| Lights and memory | 80 shadowed local volumes: strict runs reject above, release flags trim and log `N7LIGHTBUDGET`; the 80-slice arrays add about 400 MiB if both exist |
+| Saves | Named-save thumbnail edge .8949 against gate .90 (accepted exception, raw FAIL kept); a thumbnail saved right after `vid_restart` is black with HUD (raw FAIL, "not exercised") |
+| Exit | `WM_CLOSE` swallowed (unverified); raw `WM_QUIT` with a level loaded: access violation in `CRender::~CRender` |
+| Display | On one of the two test monitors (DELL), DXGI itself created one D3D11 device after a resize; none on the other (AW2725DF). Cause unknown |
+| Variation | Pose variation E2 open for M3 (items 35, 36); particle order can differ between runs (items 24, 34) |
+| Evidence | Ordinary R4 against native visibility DIFFERENT (recorded, not gated); hybrid debug layer warnings not gated; blank reference frames earn no image credit; the old M1 `vl` archive no longer matches this PC (cause unknown); owner playtest and two Alt+Tab checks not done (end of N8) |
+
+The public build also keeps four older test switches from N2 and M1, off by default: `-level_pip_hfault`, `-level_draw_fault`, `-r4_final_fault`, `-r4_twin_fault`. M4 decides whether a release keeps them.
 
 Manual lifecycle acceptance stays in M3. Delivery and the independent N8 phase review stay in M4.
 

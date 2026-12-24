@@ -37,7 +37,8 @@ class Run:
         p = "[22.12.26 01:00:00.000] [%d] " % pid
         out = [p + 'CommandLine: ["D:\\x\\xrEngine.exe" %s]' % args]
         if self.renderer == "hybrid":
-            out.append(p + "R5NATIVE active=1")
+            mode = getattr(self, "mode", "hybrid")
+            out.append(p + "R5NATIVE active=renderer_r5_native api=d3d12 mode=%s" % mode)
         sfresh = 1 if "-r5_sfresh" in args else 0
         for play in PLAYS:
             f = self.fields[play]
@@ -92,6 +93,35 @@ class RepeatTest(unittest.TestCase):
         report = self.judge()
         self.assertEqual((report["verdict"], report["rejected"]), ("DIFFERENT", []))
         self.assertIn(field, report["uncovered"])
+
+    # native cutover (-r5_native_only)
+    def native(self):
+        self.h.args = HY_ARGS.replace("-r5_native", "-r5_native_only -r5_native")
+        self.h.mode = "native"
+
+    def test_native_only_run_is_accepted_with_the_same_rule(self):
+        self.native()
+        self.assertEqual(self.judge()["verdict"], "EQUAL")
+        self.h.fields[2]["particles"] = "70"
+        self.different("particles")
+
+    def test_native_only_flag_must_match_the_log_mode(self):
+        self.native()
+        self.h.mode = "hybrid"
+        self.rejected("R5NATIVE mode disagree")
+
+    def test_native_log_needs_the_flag(self):
+        self.h.mode = "native"
+        self.rejected("R5NATIVE mode disagree")
+
+    def test_native_only_flag_on_r4_is_refused(self):
+        self.a.args = self.b.args = R4_ARGS.replace("-r4 ", "-r4 -r5_native_only ")
+        self.rejected("is not an R4 run")
+
+    def test_native_only_does_not_admit_other_flags(self):
+        self.native()
+        self.h.args = self.h.args.replace("-nodlssg", "-nodlssg -r5_somethingelse")
+        self.rejected("other shared flags")
 
     # accepted
     def test_equal_and_capture_directory_may_differ(self):

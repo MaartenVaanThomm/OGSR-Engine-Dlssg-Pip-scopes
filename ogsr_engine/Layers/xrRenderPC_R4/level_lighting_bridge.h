@@ -410,12 +410,20 @@ inline bool fx()
 // the sun arm is accepted, lighting is active and deferred, and the play id
 // is real. Mirrors the live adapter's shadowGate minus the sunActive word,
 // which only the lighting prepare can fill.
+inline bool isIdentityProjection(const Fmatrix& m);
+
+// A replay's frames before the route starts have no play index, but they show the
+// world: arm them like any other, or they present an unshadowed scene without
+// emissive, particles and the other harvests. Precache and the identity camera
+// stay unarmed, the same rule as renderFrameIndex() in interactive play.
 inline bool sunArmed(uint32_t play)
 {
     if (!state().parsed)
         initOnce();
     const State& s = state();
-    return s.sun && s.enabled && !s.failed && s.deferred && play != level_live::kUnavailablePlay;
+    return s.sun && s.enabled && !s.failed && s.deferred &&
+        (play != level_live::kUnavailablePlay ||
+            (!Device.dwPrecacheFrame && !isIdentityProjection(Device.mProject)));
 }
 
 // True from beginLightView until prepare, cancel, failure or unload: this

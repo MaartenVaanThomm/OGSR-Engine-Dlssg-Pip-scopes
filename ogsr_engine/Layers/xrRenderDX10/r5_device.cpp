@@ -28,12 +28,15 @@
 #include "../xrRenderPC_R4/level_interactive.h"
 #include "r5_preview_label.h"
 #include <algorithm>
+#include <cerrno>
+#include <cstring>
 #include <cwchar>
 #include <limits>
 #include <vector>
 
 #include <d3d11on12.h>
 #include <d3d12sdklayers.h> // ID3D12Debug / ID3D12InfoQueue (debug path only)
+#include <shellapi.h> // 2H: -r5_debug_inject argv scan
 #include <wrl/client.h>
 
 #pragma comment(lib, "d3d12.lib")
@@ -71,6 +74,10 @@ struct State
     ComPtr<ID3D11Texture2D> surface11;
     unsigned width = 0, height = 0;
     bool debug = false;
+    // Native-only: copy of the last presented image, at rest in COPY_DEST.
+    ComPtr<ID3D12Resource> lastPresent;
+    bool lastPresentValid = false;
+    UINT64 debugSeen = 0; // info-queue messages debugStatus has reported
     // Hybrid native ring (N1): independent per-slot allocators, lists and
     // proof buffers. Active only after createNativeHybrid(); shares the
     // single directQueue and the one monotonic fenceNext timeline above.
@@ -93,6 +100,7 @@ struct State
     // M2 epoch texture; one PSO cache retained across resize epochs.
     native::Draw draw;
     bool nativeActive = false;
+    bool nativeOnly = false;
     LevelPathCounters levelPath{};
     // N5 level-life evidence (M2/M3): device-wide generation counter, the
     // per-generation arena high-water, the most recent measured unload/drain
@@ -271,6 +279,34 @@ HRESULT attachLegacy(const Core& core, unsigned flags, Legacy& legacy,
     return S_OK;
 }
 
+// Native-only presentation lists. These are the same D3D12 allocator/list
+// objects used by the hybrid compose path, but no D3D11 object is attached.
+HRESULT attachNativePresentation(const Core& core, Legacy& legacy)
+{
+    ComPtr<ID3D12CommandAllocator> allocator[kMaxBuffers];
+    for (unsigned i = 0; i < kMaxBuffers; ++i)
+    {
+        const HRESULT hr = core.device12->CreateCommandAllocator(
+            D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator[i]));
+        if (FAILED(hr))
+            return hr;
+    }
+
+    ComPtr<ID3D12GraphicsCommandList> list;
+    HRESULT hr = core.device12->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT,
+        allocator[0].Get(), nullptr, IID_PPV_ARGS(&list));
+    if (FAILED(hr))
+        return hr;
+    hr = list->Close();
+    if (FAILED(hr))
+        return hr;
+
+    for (unsigned i = 0; i < kMaxBuffers; ++i)
+        legacy.allocator[i] = allocator[i];
+    legacy.list = list;
+    return S_OK;
+}
+
 // Enables the D3D12 debug layer. Must run BEFORE D3D12CreateDevice.
 // Fails closed: a requested-but-unavailable layer is an error, never a
 // silent non-debug device.
@@ -282,6 +318,58 @@ HRESULT EnableDebugLayer()
         return hr;
     debug->EnableDebugLayer();
     return S_OK;
+}
+
+// 2H negative control: one deliberately injected WARNING message. The id
+// comes from -r5_debug_inject <n>; an absent token disables it. Malformed,
+// duplicate, zero, negative, overflowing, or trailing-text values are rejected
+// by debugStatus rather than silently becoming a no-op.
+struct DebugInject
+{
+    bool present = false;
+    bool valid = false;
+    unsigned id = 0;
+};
+
+constexpr char kDebugInjectDescription[] =
+    "R5DEBUGINJECT injected negative-control warning";
+
+const DebugInject& debugInject()
+{
+    static const DebugInject parsed = [] {
+        DebugInject out;
+        int argc = 0;
+        LPWSTR* const argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        if (!argv)
+            return out;
+        for (int i = 1; i < argc; ++i)
+        {
+            if (std::wcscmp(argv[i], L"-r5_debug_inject") != 0)
+                continue;
+            if (out.present)
+            {
+                out.valid = false;
+                continue;
+            }
+            out.present = true;
+            if (i + 1 >= argc)
+                continue;
+            const wchar_t* const text = argv[++i];
+            if (!text || !text[0])
+                continue;
+            wchar_t* end = nullptr;
+            errno = 0;
+            const unsigned long value = std::wcstoul(text, &end, 10);
+            if (errno == ERANGE || end == text || !end || *end != 0 ||
+                value == 0 || value > 0x7fffffffu)
+                continue;
+            out.id = static_cast<unsigned>(value);
+            out.valid = true;
+        }
+        LocalFree(argv);
+        return out;
+    }();
+    return parsed;
 }
 
 // Arms break-on-corruption/error on the D3D12 info queue so driver
@@ -378,6 +466,7 @@ HRESULT create(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
     }
     g.list = legacy.list;
     g.debug = wantDebug;
+    g.nativeOnly = false;
     g.levelPath = {};
     resetLevelLife();
 
@@ -487,6 +576,7 @@ HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device**
     g.list = legacy.list;
     g.debug = wantDebug;
     g.nativeActive = true;
+    g.nativeOnly = false;
     g.levelPath = {};
     resetLevelLife();
 
@@ -494,6 +584,94 @@ HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device**
     *immediateContext = legacy.immediateContext.Detach();
     *chosenLevel = chosen;
     return S_OK;
+}
+
+HRESULT createNativeOnly(IDXGIAdapter* adapter, unsigned flags)
+{
+    if (g.device12)
+        return HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED);
+
+    const bool wantDebug = (flags & D3D11_CREATE_DEVICE_DEBUG) != 0;
+    Core core;
+    HRESULT hr = createCore(adapter, wantDebug, core);
+    if (FAILED(hr))
+        return hr;
+
+    if (wantDebug)
+    {
+        hr = ArmHybridInfoQueue(core.device12.Get());
+        if (FAILED(hr))
+        {
+            closeCoreEvent(core);
+            return hr;
+        }
+    }
+
+    hr = g.native.init(core.device12.Get());
+    if (FAILED(hr))
+    {
+        closeCoreEvent(core);
+        return hr;
+    }
+    hr = g.probe.init(core.device12.Get());
+    if (FAILED(hr))
+    {
+        g.native.release();
+        closeCoreEvent(core);
+        return hr;
+    }
+    hr = g.draw.init(core.device12.Get());
+    if (FAILED(hr))
+    {
+        g.probe.reset();
+        g.native.release();
+        closeCoreEvent(core);
+        return hr;
+    }
+
+    Legacy presentation;
+    hr = attachNativePresentation(core, presentation);
+    if (FAILED(hr))
+    {
+        g.draw.reset();
+        g.probe.reset();
+        g.native.release();
+        closeCoreEvent(core);
+        return hr;
+    }
+
+    // Commit only after every fallible native object exists. In particular,
+    // no D3D11 output or compatibility surface is part of this state.
+    g.device12 = core.device12;
+    g.directQueue = core.directQueue;
+    g.fence = core.fence;
+    g.fenceEvent = core.event;
+    core.event = nullptr;
+    g.fenceNext = 1;
+    for (unsigned i = 0; i < kMaxBuffers; ++i)
+    {
+        g.allocator[i] = presentation.allocator[i];
+        g.indexFence[i] = 0;
+    }
+    g.list = presentation.list;
+    g.device11.Reset();
+    g.immediateContext.Reset();
+    g.on12.Reset();
+    g.surface11.Reset();
+    g.width = g.height = 0;
+    g.debug = wantDebug;
+    g.nativeActive = true;
+    g.nativeOnly = true;
+    g.levelPath = {};
+    g.levelPath.disabled = true;
+    resetLevelLife();
+    return S_OK;
+}
+
+bool nativeOnlyActive()
+{
+    return g.nativeActive && g.nativeOnly && g.device12 && !g.device11 &&
+        !g.immediateContext && !g.on12 && !g.surface11;
 }
 
 HRESULT createNativeCoreProbe(IDXGIAdapter* adapter, unsigned flags)
@@ -781,6 +959,8 @@ HRESULT surface(unsigned width, unsigned height, ID3D11Texture2D** outTexture)
     if (!outTexture)
         return E_POINTER;
     *outTexture = nullptr;
+    if (g.nativeOnly)
+        return E_UNEXPECTED; // native-only has no D3D11 surface
     if (!g.device12)
         return E_UNEXPECTED; // create() first
     if (width == 0 || height == 0)
@@ -853,6 +1033,103 @@ const char* presentStep = "";
 const char* presentFailureStep() { return presentStep; }
 const char* presentFailureLiveCall() { return g.levelLive.failedCall(); }
 
+static HRESULT ensureLastPresent(const D3D12_RESOURCE_DESC& output)
+{
+    if (g.lastPresent)
+    {
+        const D3D12_RESOURCE_DESC kept = g.lastPresent->GetDesc();
+        if (kept.Width == output.Width && kept.Height == output.Height && kept.Format == output.Format)
+            return S_OK;
+        // The drain at resize already dropped it; a change without one is a fault.
+        return E_UNEXPECTED;
+    }
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    D3D12_RESOURCE_DESC desc = output;
+    desc.Flags = D3D12_RESOURCE_FLAG_NONE;
+    return g.device12->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+        D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&g.lastPresent));
+}
+
+HRESULT captureLastPresent(std::vector<unsigned char>& pixels, unsigned& width,
+    unsigned& height, DXGI_FORMAT& format)
+try
+{
+    if (!g.device12 || !g.nativeOnly || !g.lastPresent || !g.lastPresentValid)
+        return E_UNEXPECTED;
+    const D3D12_RESOURCE_DESC desc = g.lastPresent->GetDesc();
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout{};
+    UINT64 bytes = 0;
+    g.device12->GetCopyableFootprints(&desc, 0, 1, 0, &layout, nullptr, nullptr, &bytes);
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type = D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC buffer{};
+    buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    buffer.Width = bytes;
+    buffer.Height = 1;
+    buffer.DepthOrArraySize = 1;
+    buffer.MipLevels = 1;
+    buffer.SampleDesc.Count = 1;
+    buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ComPtr<ID3D12Resource> readback;
+    ComPtr<ID3D12CommandAllocator> allocator;
+    ComPtr<ID3D12GraphicsCommandList> list;
+    HRESULT hr = g.device12->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &buffer,
+        D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&readback));
+    if (SUCCEEDED(hr))
+        hr = g.device12->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator));
+    if (SUCCEEDED(hr))
+        hr = g.device12->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator.Get(), nullptr,
+            IID_PPV_ARGS(&list));
+    if (FAILED(hr))
+        return hr;
+    const auto source = Transition(g.lastPresent.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    list->ResourceBarrier(1, &source);
+    D3D12_TEXTURE_COPY_LOCATION to{};
+    to.pResource = readback.Get();
+    to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    to.PlacedFootprint = layout;
+    D3D12_TEXTURE_COPY_LOCATION from{};
+    from.pResource = g.lastPresent.Get();
+    from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+    const auto back = Transition(g.lastPresent.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+    list->ResourceBarrier(1, &back);
+    hr = list->Close();
+    if (FAILED(hr))
+        return hr;
+    {
+        ID3D12CommandList* const lists[] = { list.Get() };
+        r5_audit::SubmitScope submit("screen_capture");
+        g.directQueue->ExecuteCommandLists(1, lists);
+    }
+    const unsigned long long value = g.fenceNext;
+    hr = g.directQueue->Signal(g.fence.Get(), value);
+    if (FAILED(hr))
+        return hr;
+    ++g.fenceNext;
+    hr = WaitForValue(g.fence.Get(), value, g.fenceEvent);
+    if (FAILED(hr))
+        return hr;
+    const D3D12_RANGE read{ 0, static_cast<SIZE_T>(bytes) };
+    void* mapped = nullptr;
+    hr = readback->Map(0, &read, &mapped);
+    if (FAILED(hr))
+        return hr;
+    width = static_cast<unsigned>(desc.Width);
+    height = desc.Height;
+    format = desc.Format;
+    const std::size_t row = static_cast<std::size_t>(width) * 4u;
+    pixels.resize(row * height);
+    for (unsigned y = 0; y < height; ++y)
+        std::memcpy(pixels.data() + row * y,
+            static_cast<const unsigned char*>(mapped) + static_cast<std::size_t>(layout.Footprint.RowPitch) * y, row);
+    const D3D12_RANGE none{ 0, 0 };
+    readback->Unmap(0, &none);
+    return S_OK;
+}
+catch (...) { return E_OUTOFMEMORY; }
+
 HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     unsigned presentFlags, const level_ui::Frame* ui, level_ui::Result* uiResult)
 {
@@ -860,8 +1137,10 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     presentStep = "validation";
     if (!swapchain)
         return E_POINTER;
-    if (!g.device12 || !g.surface11)
+    if (!g.device12 || (!g.nativeOnly && !g.surface11))
         return E_UNEXPECTED; // create() + surface() first, no live frame
+    if (g.nativeOnly && (!g.nativeActive || g.device11 || g.immediateContext || g.on12 || g.surface11))
+        return E_UNEXPECTED; // native-only state must never acquire legacy objects
 
     const unsigned index = swapchain->GetCurrentBackBufferIndex();
     if (index >= kMaxBuffers)
@@ -946,10 +1225,29 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     ComPtr<ID3D12Resource> scene;
     if (useLive || useBlank)
     {
-        r5_audit::count(r5_audit::Id::Flush);
-        g.immediateContext->Flush();
+        if (!g.nativeOnly)
+        {
+            r5_audit::count(r5_audit::Id::Flush);
+            g.immediateContext->Flush();
+        }
     }
     else if (!yardActive) {
+        if (g.nativeOnly)
+        {
+            // No compatibility compose is legal here. Close and abandon the
+            // already-acquired native work rather than leaking an open list.
+            g.list->Close();
+            if (useNative)
+            {
+                g.draw.abandon();
+                g.probe.abandon();
+                g.levelDraw.abandon();
+                if (useLive)
+                    g.levelLive.abandon();
+                g.native.abandon(nativeSlot);
+            }
+            return E_UNEXPECTED;
+        }
         r5_audit::count(r5_audit::Id::Flush);
         g.immediateContext->Flush();
         ++g.levelPath.unwrap;
@@ -1202,6 +1500,21 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     if (useNative)
         drawPreviewLabel();
 #endif
+    if (g.nativeOnly)
+    {
+        presentStep = "ensureLastPresent", hr = ensureLastPresent(output->GetDesc());
+        if (FAILED(hr))
+        {
+            g.list->Close();
+            abandon();
+            return hr;
+        }
+        const auto source = Transition(output.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        g.list->ResourceBarrier(1, &source);
+        g.list->CopyResource(g.lastPresent.Get(), output.Get());
+        const auto target = Transition(output.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        g.list->ResourceBarrier(1, &target);
+    }
     const D3D12_RESOURCE_BARRIER toPresent = Transition(output.Get(),
         D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
     g.list->ResourceBarrier(1, &toPresent);
@@ -1377,6 +1690,8 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     }
     if (SUCCEEDED(hr) && useLive)
         g.lastLiveOutputFormat = outputFormat;
+    if (SUCCEEDED(hr) && g.nativeOnly)
+        g.lastPresentValid = true;
     return hr;
 }
 
@@ -1385,8 +1700,11 @@ HRESULT drain()
     if (!g.device12)
         return S_FALSE; // never created: nothing to do
 
-    r5_audit::count(r5_audit::Id::Flush);
-    g.immediateContext->Flush();
+    if (!g.nativeOnly)
+    {
+        r5_audit::count(r5_audit::Id::Flush);
+        g.immediateContext->Flush();
+    }
 
     // Whole direct queue idle: every signalled value (all per-index
     // fences ride this one queue) is covered by one signal + wait.
@@ -1448,6 +1766,8 @@ HRESULT drain()
 
     // Drop the surface; device/queue/fence/allocators/list are preserved
     // for the next surface() (resize path).
+    g.lastPresent.Reset();
+    g.lastPresentValid = false;
     g.surface11.Reset();
     g.width = 0;
     g.height = 0;
@@ -1463,11 +1783,12 @@ HRESULT drain()
 // at severity WARNING or worse; no INFO/MESSAGE, no aggregation and no
 // suppressions even when messages repeat. Always fails on message loss;
 // error-severity messages fail only when `failOnErrors` is set (native).
-// Warnings alone pass. The native caller logs the counts and keeps tearing
-// down (no fatal here): the missing end marker fails validation instead of
-// aborting OS restoration.
+// Warnings pass only when failOnWarnings is false (the hybrid compatibility
+// contract). Native-only passes failOnWarnings=true. The caller logs the counts
+// and keeps tearing down (no fatal here): the missing end marker fails
+// validation instead of aborting OS restoration.
 HRESULT debugStatus(UINT& errors, UINT& warnings, UINT64& discarded,
-    void (*report)(UINT, UINT, const char*), bool failOnErrors)
+    void (*report)(UINT, UINT, const char*), bool failOnErrors, bool failOnWarnings)
 try
 {
     errors = warnings = 0;
@@ -1476,6 +1797,18 @@ try
     ComPtr<ID3D12InfoQueue> info;
     HRESULT hr = g.device12.As(&info);
     if (FAILED(hr)) return hr;
+    const DebugInject& inject = debugInject();
+    if (inject.present)
+    {
+        if (!inject.valid)
+            return E_INVALIDARG;
+        hr = info->AddMessage(D3D12_MESSAGE_CATEGORY_APPLICATION_DEFINED,
+            D3D12_MESSAGE_SEVERITY_WARNING,
+            static_cast<D3D12_MESSAGE_ID>(inject.id),
+            kDebugInjectDescription);
+        if (FAILED(hr))
+            return hr;
+    }
     discarded = info->GetNumMessagesDiscardedByMessageCountLimit();
     const UINT64 n = info->GetNumStoredMessagesAllowedByRetrievalFilter();
     for (UINT64 i = 0; i < n; ++i)
@@ -1487,27 +1820,89 @@ try
         auto* msg = reinterpret_cast<D3D12_MESSAGE*>(data.data());
         hr = info->GetMessage(i, msg, &bytes);
         if (FAILED(hr)) return hr;
+        D3D12_MESSAGE_ID reportedId = msg->ID;
+        // The runtime canonicalizes application strings to
+        // D3D12_MESSAGE_ID_STRING_FROM_APPLICATION (1), so an arbitrary enum
+        // cast is not preserved. Tag only our exact signed negative control
+        // with its requested ID; every driver/runtime message keeps its real
+        // ID, and category, severity, description and counts are untouched.
+        if (inject.present && inject.valid &&
+            msg->Category == D3D12_MESSAGE_CATEGORY_APPLICATION_DEFINED &&
+            msg->ID == D3D12_MESSAGE_ID_STRING_FROM_APPLICATION &&
+            msg->pDescription &&
+            std::strcmp(msg->pDescription, kDebugInjectDescription) == 0)
+            reportedId = static_cast<D3D12_MESSAGE_ID>(inject.id);
         if (report && msg->Severity <= D3D12_MESSAGE_SEVERITY_WARNING)
-            report(msg->Severity, msg->ID, msg->pDescription);
+            report(msg->Severity, reportedId, msg->pDescription);
         errors += msg->Severity <= D3D12_MESSAGE_SEVERITY_ERROR;
         warnings += msg->Severity == D3D12_MESSAGE_SEVERITY_WARNING;
     }
-    if (discarded || (failOnErrors && errors))
+    g.debugSeen = n;
+    if (discarded || (failOnErrors && errors) || (failOnWarnings && warnings))
         return E_FAIL;
     return S_OK;
 }
 catch (...) { return E_OUTOFMEMORY; }
 
-void destroy()
+// Runs with only g.device12 left of this module's objects. Releases it.
+static void checkTeardown(TeardownStatus& out, void (*report)(UINT, UINT, const char*))
 {
+    out.checked = true;
+    ComPtr<ID3D12InfoQueue> info;
+    ComPtr<ID3D12DebugDevice> live;
+    if (FAILED(g.device12.As(&info)) || FAILED(g.device12.As(&live)))
+    {
+        out.failed = true;
+        return;
+    }
+    g.device12.Reset();
+    live->AddRef();
+    // Two references are ours: `info` and `live`.
+    const ULONG refs = live->Release();
+    out.refs = refs > 2 ? refs - 2 : 0;
+    if (out.refs && FAILED(live->ReportLiveDeviceObjects(static_cast<D3D12_RLDO_FLAGS>(
+            D3D12_RLDO_DETAIL | D3D12_RLDO_IGNORE_INTERNAL))))
+        out.failed = true;
+    const UINT64 n = info->GetNumStoredMessagesAllowedByRetrievalFilter();
+    out.failed |= info->GetNumMessagesDiscardedByMessageCountLimit() != 0;
+    for (UINT64 i = g.debugSeen; i < n; ++i)
+    {
+        SIZE_T bytes = 0;
+        if (FAILED(info->GetMessage(i, nullptr, &bytes)))
+        {
+            out.failed = true;
+            continue;
+        }
+        std::vector<unsigned char> data(bytes);
+        auto* msg = reinterpret_cast<D3D12_MESSAGE*>(data.data());
+        if (FAILED(info->GetMessage(i, msg, &bytes)))
+        {
+            out.failed = true;
+            continue;
+        }
+        if (report && msg->Severity <= D3D12_MESSAGE_SEVERITY_WARNING)
+            report(msg->Severity, msg->ID, msg->pDescription);
+        out.errors += msg->Severity <= D3D12_MESSAGE_SEVERITY_ERROR;
+        out.warnings += msg->Severity == D3D12_MESSAGE_SEVERITY_WARNING;
+    }
+}
+
+void destroy(TeardownStatus* out, void (*report)(UINT, UINT, const char*))
+{
+    if (out)
+        *out = {};
     if (!g.device12)
         return;
+    const bool check = out && g.debug && g.nativeOnly;
 
     // Retire every per-index fence (shutdown path). Best effort: destroy()
     // is void, so failures here cannot propagate; the releases below run
     // regardless.
-    r5_audit::count(r5_audit::Id::Flush);
-    g.immediateContext->Flush();
+    if (!g.nativeOnly)
+    {
+        r5_audit::count(r5_audit::Id::Flush);
+        g.immediateContext->Flush();
+    }
     const unsigned long long value = g.fenceNext++;
     const bool queueIdle = SUCCEEDED(g.directQueue->Signal(g.fence.Get(), value))
         && SUCCEEDED(WaitForValue(g.fence.Get(), value, g.fenceEvent));
@@ -1533,6 +1928,8 @@ void destroy()
     g.draw.reset();
     g.probe.reset();
     g.previewLabel = {};
+    g.lastPresent.Reset();
+    g.lastPresentValid = false;
     g.levelUi.reset();
     g.native.release();
     g.nativeActive = false;
@@ -1559,9 +1956,14 @@ void destroy()
     g.immediateContext.Reset();
     g.device11.Reset();
     g.directQueue.Reset();
+    if (check)
+        checkTeardown(*out, report);
     g.device12.Reset();
+    g.debugSeen = 0;
     g.fenceNext = 1;
     g.debug = false;
+    g.nativeOnly = false;
+    g.levelPath = {};
 }
 
 } // namespace r5

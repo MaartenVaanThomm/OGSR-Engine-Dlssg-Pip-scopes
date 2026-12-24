@@ -94,7 +94,7 @@ void cpu_startup::attemptRenderTargets() { RImplementation.create(); }
 
 void dxRenderDeviceRender::OnDeviceCreate()
 {
-    if (HW.noLegacy)
+    if (HW.noLegacy && !HW.nativeOnly)
     {
         createCpuMetadata(*Resources);
         return;
@@ -150,7 +150,7 @@ void dxRenderDeviceRender::Destroy()
 {
     // No-legacy never ran OnDeviceDestroy: release the library, shader VM and
     // the CPU streams.
-    if (HW.noLegacy && Resources)
+    if (HW.noLegacy && !HW.nativeOnly && Resources)
     {
         Resources->OnDeviceDestroy(FALSE);
         RImplementation.OnDeviceDestroy();
@@ -163,7 +163,18 @@ void dxRenderDeviceRender::Destroy()
 
 void dxRenderDeviceRender::Reset(HWND hWnd, u32& dwWidth, u32& dwHeight, float& fWidth_2, float& fHeight_2)
 {
-    if (HW.noLegacy) // reset recreates D3D11 objects; unsupported before 2G
+    if (HW.nativeOnly)
+    {
+        RImplementation.reset_native();
+        HW.ResetDevice(hWnd);
+        dwWidth = HW.m_ChainDesc.BufferDesc.Width;
+        dwHeight = HW.m_ChainDesc.BufferDesc.Height;
+        fWidth_2 = float(dwWidth / 2);
+        fHeight_2 = float(dwHeight / 2);
+        RImplementation.reset_native_dimensions(dwWidth, dwHeight);
+        return;
+    }
+    if (HW.noLegacy) // the earlier CPU probe has no reset implementation
     {
         r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "device_reset");
         return;

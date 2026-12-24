@@ -14,6 +14,9 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import reconcile  # noqa: E402
+
 CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                      "r5audit_check.py")
 IDS = ("on12", "device11", "deferred", "quad", "shader", "level_vb",
@@ -111,6 +114,49 @@ def run_checker(log_text, expect, route_sha="X", extra=None, renderer=None,
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     # last line is the one-line verdict summary
     return p.returncode, p.stdout.strip().splitlines()[-1], p.stdout
+
+
+class ReconcileParseTest(unittest.TestCase):
+    head = ("R5EXT ecl q=000002c1d2a3b900 n=2 tid=10d9c rsp=000000f5843ff208 "
+            "lists=000002c22edd7880 list0=000002c1d73badc0")
+    frames = "D3D12Core!CCommandQueue<0>::ExecuteCommandLists\nxrEngine!r5::submit"
+
+    def parse(self, head, end):
+        return reconcile.parse_cdb("\n".join((head, "Call Site", self.frames, end)))
+
+    def test_game_output_glued_to_markers_is_still_counted(self):
+        ext = self.parse("LEVELCAS 34 main applied=1" + self.head, "R5EXT endLEVELCAS 35")
+        self.assertEqual((ext["ecl"], ext["lists"], ext["unparsed"], ext["other"]), (1, 2, 0, []))
+
+    def test_glued_creation_and_av_markers_are_counted(self):
+        ext = reconcile.parse_cdb("\n".join((
+            "LEVELCAS 1 applied=1R5EXT on12_create",
+            "LEVELCAS 2R5EXT create11 api=device caller=xrEngine!CHW::CreateDevice+0x1",
+            "LEVELCAS 3R5EXT create11 api=core caller=d3d11!D3D11CreateDevice+0x2",
+            "LEVELCAS 4R5EXT second_chance_av",
+            "LEVELCAS 5R5EXT exit=0")))
+        self.assertEqual((ext["on12_create"], ext["d3d11_create"], ext["core_hits"], ext["av"],
+                          ext["exit"], ext["unparsed"]), (1, 1, 1, 1, [0], 0))
+
+    def test_creation_sharing_a_line_with_exit_is_counted(self):
+        create = "R5EXT create11 api=device caller=xrEngine!CHW::CreateDevice+0x1"
+        for line in (create + "R5EXT exit=0", "R5EXT exit=0" + create):
+            ext = reconcile.parse_cdb(line)
+            self.assertEqual((ext["d3d11_create"], ext["exit"]), (1, [0]), line)
+
+    def test_echoed_script_is_not_a_marker(self):
+        ext = reconcile.parse_cdb(
+            '0:000> sxd -c2 ".echo R5EXT second_chance_av; kv 40; q" av\n'
+            '0:000> bu d3d11!D3D11On12CreateDevice ".echo R5EXT on12_create; g"')
+        self.assertEqual((ext["av"], ext["on12_create"], ext["unparsed"]), (0, 0, 0))
+
+    def test_split_marker_fails_closed(self):
+        ext = reconcile.parse_cdb("R5EXT on12_creLEVELCAS 4")
+        self.assertEqual((ext["on12_create"], ext["unparsed"]), (0, 1))
+
+    def test_split_header_fails_closed(self):
+        ext = self.parse(self.head[:40] + "LEVELCAS 34", "R5EXT end")
+        self.assertEqual((ext["ecl"], ext["unparsed"]), (0, 1))
 
 
 class AuditTest(unittest.TestCase):

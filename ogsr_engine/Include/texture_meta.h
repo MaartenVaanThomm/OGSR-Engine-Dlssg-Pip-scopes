@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -78,6 +79,31 @@ struct Sequence
     std::uint32_t msPerFrame{};
     std::vector<std::string> frames;
 };
+
+// The exact CTexture::apply_seq clock calculation, shared with the native
+// metadata-only binder. Cycled sequences repeat both endpoints, as the legacy
+// binder does: 0,1,...,N-1,N-1,...,1,0,0,1,... . The output is unchanged on
+// invalid input.
+inline bool sequenceFrameIndex(std::uint32_t timeMs, std::uint32_t msPerFrame,
+    std::size_t frameCount, bool cycled, std::uint32_t& out)
+{
+    if (msPerFrame == 0 || frameCount == 0 ||
+        frameCount > std::numeric_limits<std::uint32_t>::max())
+        return false;
+    const std::uint32_t count = static_cast<std::uint32_t>(frameCount);
+    std::uint32_t frame = timeMs / msPerFrame;
+    if (cycled)
+    {
+        frame = static_cast<std::uint32_t>(frame % (std::uint64_t(count) * 2));
+        if (frame >= count)
+            frame = (count - 1) - (frame % count);
+    }
+    else
+        frame %= count;
+    out = frame;
+    return true;
+}
+
 // path is the resolved .seq file.
 void readSequence(const char* path, Sequence& out);
 

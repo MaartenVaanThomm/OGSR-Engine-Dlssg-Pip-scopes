@@ -3,6 +3,10 @@
 #include <wincodec.h>
 #include <DirectXTex.h>
 
+#include "../xrRenderDX10/r5_device.h"
+#include "../../Include/r5_audit.h"
+#include "../../Include/pip_dlssg_math.h"
+
 using namespace DirectX;
 
 extern bool use_reshade;
@@ -34,6 +38,36 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name)
     //    std::memcpy(data, pixels.data(), pixels.size());
     //}
     //else
+    if (HW.nativeOnly)
+    {
+        // No R4 base target: take the last presented image from the D3D12 side.
+        std::vector<unsigned char> pixels;
+        unsigned width = 0, height = 0;
+        DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
+        const HRESULT hr = r5::captureLastPresent(pixels, width, height, format);
+        if (pipdlssg::SkipSaveThumbnail(mode == IRender_interface::SM_FOR_GAMESAVE, hr))
+        {
+            Msg("! R5CAPTURE thumbnail skipped: no presented image yet, the save is kept hr=0x%08x", static_cast<u32>(hr));
+            return;
+        }
+        if (FAILED(hr))
+        {
+            r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "screen_capture");
+            Msg("! R5 screen capture failed hr=0x%08x", static_cast<u32>(hr));
+            FATAL("R5 native-only: screen capture failed");
+        }
+        CHK_DX(SImage.Initialize2D(format, width, height, 1, 1));
+        const Image* image = SImage.GetImage(0, 0, 0);
+        for (unsigned y = 0; y < height; ++y)
+        {
+            std::uint8_t* row = image->pixels + image->rowPitch * y;
+            std::memcpy(row, pixels.data() + std::size_t(width) * 4u * y, std::size_t(width) * 4u);
+            for (unsigned x = 0; x < width; ++x)
+                row[x * 4u + 3u] = 0xff; // the presented image is opaque
+        }
+        Msg("R5CAPTURE mode=%u extent=%ux%u", unsigned(mode), width, height);
+    }
+    else
     {
         Microsoft::WRL::ComPtr<ID3DResource> pSrcTexture;
         Target->get_base_rt()->GetResource(pSrcTexture.GetAddressOf());

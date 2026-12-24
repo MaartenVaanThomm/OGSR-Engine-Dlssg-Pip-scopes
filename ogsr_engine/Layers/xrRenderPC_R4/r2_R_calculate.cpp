@@ -29,7 +29,11 @@ SPipBenchSnapshot g_pip_bench_snap{};
 
 // [pip_bench] R10: unbind the back buffer before Render->Screenshot() (a resource bound as
 // RTV must not be a copy source). Lives here because HW.h does not compile in xrGame TUs.
-void PipBench_UnbindRenderTargets() { HW.get_context(CHW::IMM_CTX_ID)->OMSetRenderTargets(0, nullptr, nullptr); }
+void PipBench_UnbindRenderTargets()
+{
+    if (!HW.nativeOnly) // native capture reads the presented image; no D3D11 state to unbind
+        HW.get_context(CHW::IMM_CTX_ID)->OMSetRenderTargets(0, nullptr, nullptr);
+}
 
 extern std::uint64_t g_pip_lens_weapon_key; // Weapon.cpp: last weapon seen by PipScope_UpdateFrame
 extern float r_dtex_paralax_range;
@@ -407,6 +411,8 @@ void CRender::UpdateSectors()
 
 void CRender::ApplyPipScissor(CBackend& cmd_list, bool enable) const
 {
+    if (HW.nativeOnly)
+        return; // the native view consumes m_PipScissorRect, not D3D11 state
     if (enable && ps_r_3dss_pip_scissor)
     {
         Irect r = m_PipScissorRect;
@@ -422,6 +428,8 @@ void CRender::ApplyPipScissor(CBackend& cmd_list, bool enable) const
 
 void CRender::ApplyPipScissorScaled(CBackend& cmd_list, float divisor) const
 {
+    if (HW.nativeOnly)
+        return; // the native view consumes m_PipScissorRect, not D3D11 state
     if (!ps_r_3dss_pip_scissor)
         return;
 
@@ -774,9 +782,13 @@ void CRender::RenderPipScopePass()
         // tight path is off there (clamp inactive, combine_direct off with it). With
         // r_3dss_pip_scissor 0 no scissor is applied at all, so the nominal rect means
         // nothing: tight off as well.
-        const bool pip_scope_same_dims = Target->rt_Generic_combine_scope &&
-            Target->rt_Generic_combine_scope->dwWidth == Target->rt_Generic_0->dwWidth &&
-            Target->rt_Generic_combine_scope->dwHeight == Target->rt_Generic_0->dwHeight;
+        // Native-only has no R4 targets: it renders at display size, so the scope
+        // target R4 would create matches only at scale factor 1.
+        const bool pip_scope_same_dims = HW.nativeOnly
+            ? ps_r_dlss_3dss_scale_factor <= 1.f
+            : Target->rt_Generic_combine_scope &&
+                Target->rt_Generic_combine_scope->dwWidth == Target->rt_Generic_0->dwWidth &&
+                Target->rt_Generic_combine_scope->dwHeight == Target->rt_Generic_0->dwHeight;
         // H6: a non-finite chroma power or setting word is unboundable (formula path).
         const Fvector4& p3c = shader_exports.get_custom_params("s3ds_param_3");
         const Fvector4& p4c = shader_exports.get_custom_params("s3ds_param_4");
@@ -824,7 +836,8 @@ void CRender::RenderPipScopePass()
     r_main.sync();
     r_main.reset_static_frame();
     const r5_audit::ViewScope auditView(r5_audit::View::Pip);
-    HW.get_context(CHW::IMM_CTX_ID)->ClearState();
+    if (!HW.nativeOnly)
+        HW.get_context(CHW::IMM_CTX_ID)->ClearState();
     cleanup_contexts();
     Target->ResetPipFrameMarks();
 
@@ -887,7 +900,10 @@ void CRender::RenderPipScopePass()
 
         CalculateInternal();
         {
-            TracyD3D11Zone(HW.profiler_ctx, "pip_render");
+            if (!HW.nativeOnly)
+            {
+                TracyD3D11Zone(HW.profiler_ctx, "pip_render");
+            }
             Render();
         }
     }
@@ -895,7 +911,8 @@ void CRender::RenderPipScopePass()
     ApplyPipScissor(get_imm_context().cmd_list, false);
     r_main.sync();
     r_main.reset_static_frame();
-    HW.get_context(CHW::IMM_CTX_ID)->ClearState();
+    if (!HW.nativeOnly)
+        HW.get_context(CHW::IMM_CTX_ID)->ClearState();
     cleanup_contexts();
     Target->ResetPipFrameMarks();
 

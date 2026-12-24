@@ -287,11 +287,11 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
             return reject("cookie_hash_collision", got[2]);
         } else if (stream.cookie2 == nullptr) {
             stream.cookie2 = image;
-            stream.cookie2Mask |= (1ULL << idx);
+            stream.cookie2Mask.set(idx);
         } else if (stream.cookie2 == image) {
-            stream.cookie2Mask |= (1ULL << idx);
+            stream.cookie2Mask.set(idx);
         } else if (level_local::sameImageContent(*stream.cookie2, *image)) {
-            stream.cookie2Mask |= (1ULL << idx);
+            stream.cookie2Mask.set(idx);
         } else if (stream.cookie2->hash == image->hash) {
             return reject("cookie_hash_collision", got[2]);
         } else

@@ -11,7 +11,7 @@
 // no waits, no persistent maps, no exceptions escape, no global state.
 //
 // One LocalTargets is shared across all views/slots. It owns a single
-// reusable 64-slice R24G8_TYPELESS depth array plus one CPU DSV heap;
+// reusable 80-slice R24G8_TYPELESS depth array plus one CPU DSV heap;
 // the caller creates its own R24_UNORM_X8_TYPELESS SRVs later, so no
 // SRV heap lives here. Each retired view gets its own nested Capture,
 // which owns exactly one readback buffer sized for that view's volume
@@ -61,14 +61,14 @@ namespace r5::native
 class LocalTargets
 {
 public:
-    static constexpr UINT kSlices = 64;
+    static constexpr UINT kSlices = level_local::kMaxVolumes;
     static constexpr UINT kEdge = 1536;
     // Worst-case padded footprint for the whole array: 1536*1536 at
     // 4 bytes/pixel is 9 MiB tight per slice, RowPitch already
-    // 256-aligned, plus placement alignment per slice. 64 slices stay
-    // far below the cap, so a legal ensure()/prepare() never fails on
+    // 256-aligned, plus placement alignment per slice. 80 slices (720 MiB)
+    // stay below the cap, so a legal ensure()/prepare() never fails on
     // size alone.
-    static constexpr UINT64 kMaxReadbackBytes = 640ull * 1024ull * 1024ull;
+    static constexpr UINT64 kMaxReadbackBytes = 800ull * 1024ull * 1024ull;
 
     static_assert(kSlices == level_local::kMaxVolumes);
     static_assert(kEdge == level_local::kMaxEdge);
@@ -437,7 +437,7 @@ public:
     ~LocalTargets() = default;
 
     // (Re)uses the shared depth array. First call creates the
-    // 64-slice R24G8_TYPELESS texture at the requested edge with a D24_UNORM_S8_UINT
+    // 80-slice R24G8_TYPELESS texture at the requested edge with a D24_UNORM_S8_UINT
     // 1/0 optimized clear, initially in DEPTH_WRITE, plus one CPU DSV
     // heap with a per-slice DSV; later calls reuse everything and
     // never release. Requires a different device to fail rather than

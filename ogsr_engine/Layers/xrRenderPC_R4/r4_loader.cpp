@@ -430,6 +430,8 @@ void CRender::level_Load(IReader* fs)
     b_loaded = TRUE;
 }
 
+void CRender::release_live_caches() { level_live_bridge::onLevelUnload(); }
+
 void CRender::level_Unload()
 {
     if (nullptr == g_pGameLevel)

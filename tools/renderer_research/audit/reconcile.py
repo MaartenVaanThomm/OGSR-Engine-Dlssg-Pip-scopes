@@ -22,11 +22,15 @@ import re
 import sys
 
 NOISE = re.compile(r"\*\*\* (?:WARNING|ERROR):[^\n]*\n")
+# The debuggee writes its log to the same file as CDB, so game output can be
+# glued in front of a breakpoint header or its end marker. Search, never anchor at
+# the line start; a header that still does not parse fails the run.
 HEAD = re.compile(r"R5EXT ecl q=\s*([0-9a-fA-F`]+) n=([0-9a-fA-F]+)"
                   r"(?: tid=([0-9a-fA-F]+) rsp=([0-9a-fA-F`]+) lists=([0-9a-fA-F`]+) list0=([0-9a-fA-F`]+))?\s*$")
 # bm lists what it resolved; the direct queue's class must be among them.
 RESOLVED = '@!"D3D12Core!CCommandQueue<0>::ExecuteCommandLists"'
 CREATE = re.compile(r"R5EXT create11 api=(\w+) caller=(.*)$")
+EXIT = re.compile(r"R5EXT exit=(\d+)")
 TAIL = re.compile(r"R5TAIL d3d11=(\d+) d3d12=(\d+)$")
 SKIP_MODULES = ("d3d12core", "d3d12sdklayers")  # the runtime and debug-layer wrapper
 
@@ -49,7 +53,7 @@ def parse_cdb(text):
     lines = text.split("\n")
     out = {"ecl": 0, "lists": 0, "on12": 0, "engine": 0, "other": [], "on12_create": 0,
            "d3d11_create": 0, "replay": 0, "av": 0, "present": 0, "exit": [], "armed": False,
-           "core_hits": 0, "tail": [], "tail_calls": [], "adjacent_identical": []}
+           "core_hits": 0, "unparsed": 0, "tail": [], "tail_calls": [], "adjacent_identical": []}
     previous = None  # (identity, log line, hit ordinal)
     exception = False
     hits = 0
@@ -58,23 +62,28 @@ def parse_cdb(text):
     while i < len(lines):
         s = lines[i].strip()
         exception = exception or "(first chance)" in s
+        # Game output can put a creation and the exit marker on one line.
+        created = CREATE.search(s)
+        exited = EXIT.search(s)
         if s.endswith(RESOLVED):
             resolved = True
-        elif s == "R5EXT armed":
+        elif ".echo " in s or ".printf " in s:
+            pass  # the debugger echoing its own script
+        elif "R5EXT armed" in s:
             out["armed"] = resolved  # printed by the script either way
-        elif s == "R5EXT second_chance_av":
+        elif "R5EXT second_chance_av" in s:
             out["av"] += 1
-        elif s.startswith("R5EXT exit="):
-            out["exit"].append(int(s[len("R5EXT exit="):]))
-        elif s == "R5EXT on12_create":
-            out["on12_create"] += 1
-        elif CREATE.match(s):
-            # Every route ends in D3D11CoreCreateDevice, called from inside
-            # d3d11.dll; count only calls that enter d3d11.dll from outside.
-            api, caller = CREATE.match(s).groups()
-            out["core_hits"] += api == "core"
-            if not caller.lower().startswith("d3d11!"):
-                out["d3d11_create"] += 1
+        elif exited or created or "R5EXT on12_create" in s:
+            out["on12_create"] += "R5EXT on12_create" in s
+            if created:
+                # Every route ends in D3D11CoreCreateDevice, called from inside
+                # d3d11.dll; count only calls that enter d3d11.dll from outside.
+                api, caller = created.groups()
+                out["core_hits"] += api == "core"
+                if not caller.lower().startswith("d3d11!"):
+                    out["d3d11_create"] += 1
+            if exited:
+                out["exit"].append(int(exited[1]))
         elif TAIL.match(s):
             # After the exit breakpoint, or it is not the teardown tail.
             if out["exit"]:
@@ -82,13 +91,17 @@ def parse_cdb(text):
         elif s.startswith("R5TAIL call "):
             out["tail_calls"].append(s[len("R5TAIL call "):])
         else:
-            m = HEAD.match(s)
+            m = HEAD.search(s)
+            # Any other marker text is one that did not parse: fail closed.
+            if not m and "R5EXT " in s and "R5EXT end" not in s:
+                out["other"].append("unparsed-header")
+                out["unparsed"] += 1
             if m:
                 frames = []
                 first = i + 1
                 hits += 1
                 i += 1
-                while i < len(lines) and lines[i].strip() != "R5EXT end":
+                while i < len(lines) and "R5EXT end" not in lines[i]:
                     f = lines[i].strip()
                     if "!" in f or "+0x" in f:
                         frames.append(f)
@@ -130,6 +143,8 @@ def compare(ext, totals, rows):
         errors.append("CDB breakpoints were never armed (no resolved ExecuteCommandLists breakpoint)")
     if ext.get("av"):
         errors.append("unhandled access violation under CDB")
+    if ext.get("unparsed"):
+        errors.append("%d CDB markers could not be parsed" % ext["unparsed"])
     replay = ext.get("replay", 0)
     want = [
         ("ecl_replay", totals.get("ecl_replay", 0), replay),

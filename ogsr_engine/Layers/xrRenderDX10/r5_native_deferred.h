@@ -37,7 +37,7 @@
 // them), root CBVs for b0 at VA+0 and LevelReceiver b1 at VA+512 in a
 // 1024-byte upload, a root SRV for t5 lightWords at lights VA+0 and a
 // root SRV for t14 localWords at lights VA+65536 (one upload of
-// 65536 + 9232 bytes, both uploads map write-only with an explicit
+// 65536 + 11536 bytes, both uploads map write-only with an explicit
 // empty read range, never read), static linear-clamp s0,
 // comparison-clamp s1 and far-border comparison s2 samplers, fresh
 // TextureCube SRVs at heap slots 5/6 for the two required environment
@@ -72,7 +72,7 @@
 // alone still triggers the distortion combine, and the target must
 // report complete() before BloomInput. The local depth array rides on
 // forwardView->local (trailing, null when inactive): the caller-owned
-// profile-sized R24G8_TYPELESS 64-slice array, validated with the volume
+// profile-sized R24G8_TYPELESS 80-slice array, validated with the volume
 // stream; the projected cookies are borrowed from models and never
 // transitioned.
 //
@@ -81,7 +81,7 @@
 // and every entry point is D3DReflect-validated against the exact
 // frozen registers (b0 288 bytes incl. fogNear/fogFar plus the Direct
 // response/unscaledSun tail; t5 raw light words over the first 64 KiB of
-// the lights upload and t14 raw local words over the trailing 9232 bytes;
+// the lights upload and t14 raw local words over the trailing 11536 bytes;
 // PSResolve additionally requires t6/t7 TextureCubes and the s0
 // sampler) and single-SV_Target0 signatures.
 // FXC thins entry-local dead bindings under O3, so each entry is
@@ -126,6 +126,8 @@
 #include "r5_native_distortion.h"
 #include "r5_native_emissive.h"
 #include "r5_native_emissive_target.h"
+#include <optional>
+
 #include "r5_native_forward.h"
 #include "r5_native_fx_capture.h"
 #include "r5_native_light_targets.h"
@@ -202,6 +204,8 @@ public:
     // (PSDisplayLinear) because the 1I grade pass applies the single
     // display map later; default keeps the provisional SDR map.
     void setDisplayLinear(bool linear) { displayLinear_ = linear; }
+    // Native-only: forward draws and water blend into the encoded Scene, as in R4.
+    void setForwardEncoded(bool encoded) { forwardEncoded_ = encoded; }
     // N8 M1 round 5: PiP views resolve only inside the published
     // sampling bounds; nullptr restores the full-target scissor.
     void setScissorOverride(const D3D12_RECT* rect)
@@ -409,7 +413,7 @@ public:
             // Inactive or missing views imply no localDepth; an active but
             // empty stream binds the same null local SRVs with no
             // transitions and a header of active=1, count=0; a nonempty
-            // stream needs the profile-sized 64-slice R24G8_TYPELESS depth
+            // stream needs the profile-sized 80-slice R24G8_TYPELESS depth
             // array plus the borrowed cookie(s).
             const level_local::Stream* localStream = nullptr;
             const bool localActive = forwardView != nullptr &&
@@ -488,7 +492,7 @@ public:
                     }
                     // A nonzero mask without its image fails closed: the
                     // shader would otherwise sample a null t15.
-                    if (localStream->cookie2Mask != 0u &&
+                    if (localStream->cookie2Mask.any() &&
                         localStream->cookie2 == nullptr)
                     {
                         return E_INVALIDARG;
@@ -832,12 +836,25 @@ public:
             // samples pre-forward Lit and never reads writable Scene in the
             // vertex pass loop. The following particle pass rebinds its own
             // state.
+            // Priority-1 static forward and water write R4's encoded values
+            // and blend in that domain. The scope covers them, the particles
+            // and the sorted glass, and ends before distortion.
+            std::optional<ParticlePass::GammaScope> forwardGamma;
             if (forwardPass != nullptr)
             {
                 if (forwardTarget == nullptr || forwardView == nullptr ||
                     cameraDsv.ptr == 0)
                 {
                     return E_INVALIDARG;
+                }
+                if (forwardEncoded_ && particlePass != nullptr && particleTarget != nullptr &&
+                    !forwardView->forward.draws.empty())
+                {
+                    forwardGamma.emplace();
+                    const HRESULT gammaHr = forwardGamma->begin(*particlePass, list,
+                        *particleTarget, scene, sceneRtv, viewport, scissor);
+                    if (FAILED(gammaHr))
+                        return gammaHr;
                 }
                 if (forwardWater)
                 {
@@ -894,11 +911,12 @@ public:
                 const HRESULT particleHr = particlePass->record(list,
                     arena, *particles, particleViewProjection, *models,
                     positionData, *particleTarget, particleSceneRtv,
-                    cameraDsv, viewport, scissor, transparentPass,
-                    transparentTarget);
+                    cameraDsv, viewport, scissor, scene, transparentPass,
+                    transparentTarget, forwardGamma.has_value());
                 if (FAILED(particleHr))
                     return particleHr;
             }
+            forwardGamma.reset(); // decode
             if (forwardPass != nullptr || particlePass != nullptr)
             {
                 // Restore the deferred descriptor heap, root signature,
@@ -1118,7 +1136,7 @@ private:
             { nullptr, 2 /*TEXTURE*/, 13, 1,
                 4 /*TEXTURE2D*/, 0 }, // t13 local cookie
             { nullptr, 7 /*BYTEADDRESS*/, 14, 1,
-                1 /*BUFFER*/, 0 }, // t14 local words (raw 9232 B tail)
+                1 /*BUFFER*/, 0 }, // t14 local words (raw 11536 B tail)
             { nullptr, 2 /*TEXTURE*/, 15, 1,
                 4 /*TEXTURE2D*/, 0 }, // t15 second local cookie
         };
@@ -1199,7 +1217,7 @@ private:
                     else if (bind.Type == D3D_SIT_BYTEADDRESS)
                     {
                         // t5 lightWords (64 KiB at kLightsBytes) and t14
-                        // localWords (9232 B tail) only: raw buffer views,
+                        // localWords (11536 B tail) only: raw buffer views,
                         // no size in reflection (sizes enforced above).
                         if (bind.Dimension != D3D_SRV_DIMENSION_BUFFER)
                         {
@@ -1768,10 +1786,12 @@ private:
     static constexpr UINT64 kLocalRowShadowOff = 16;
     static constexpr UINT64 kLocalRowLmapOff = 80;
     static constexpr UINT64 kLocalBytes = kLocalHeaderBytes +
-        level_local::kMaxVolumes * kLocalRowBytes; // 9232
+        level_local::kMaxVolumes * kLocalRowBytes; // 11536
     static constexpr UINT64 kUploadLightsBytes = kLightsBytes + kLocalBytes;
-    static_assert(kLocalBytes == 9232,
-        "t14 tail must be 16 + 64*144 bytes");
+    static_assert(kLocalBytes == 11536,
+        "t14 tail must be 16 + 80*144 bytes");
+    // level_deferred_shader.h bounds the volume rows with the same number.
+    static_assert(level_local::kMaxVolumes == 80);
     static_assert(kLocalRowShadowOff + 64 == kLocalRowLmapOff &&
             kLocalRowLmapOff + 64 == kLocalRowBytes,
         "t14 row must pack edge, shadow columns and lmap columns");
@@ -2043,7 +2063,7 @@ private:
         return S_OK;
     }
 
-    // (Re)writes the t12 depth-array SRV: the real 64-slice array on an
+    // (Re)writes the t12 depth-array SRV: the real 80-slice array on an
     // active nonempty stream, the initialized null array otherwise.
     static void writeLocalDepthSrv(ID3D12Device* device,
         LightTargets& targets, ID3D12Resource* depth)
@@ -2235,7 +2255,7 @@ private:
             BYTE* localBase = static_cast<BYTE*>(cpu) + kLightsBytes;
             std::uint32_t header[4] = {};
             std::size_t localRows = 0;
-            std::uint64_t cookie2Mask = 0u;
+            level_local::CookieMask cookie2Mask{};
             if (local != nullptr && local->active)
             {
                 localRows = local->volumes.size();
@@ -2250,9 +2270,8 @@ private:
                 // past the last row: either would make the shader sample
                 // a null t15 or read a stale flag. The full kind/shape
                 // rules stay in level_local::validate (called by record).
-                if ((cookie2Mask != 0u && local->cookie2 == nullptr) ||
-                    (localRows < 64u &&
-                        (cookie2Mask >> localRows) != 0u))
+                if ((cookie2Mask.any() && local->cookie2 == nullptr) ||
+                    (cookie2Mask >> localRows).any())
                 {
                     const D3D12_RANGE wroteNone{ 0, 0 };
                     upload.lights_->Unmap(0, &wroteNone);
@@ -2273,7 +2292,7 @@ private:
                     volume.graph.treeBatches != 0 ||
                     volume.graph.dynamic != 0;
                 const std::uint32_t useCookie2 =
-                    ((cookie2Mask >> i) & 1ULL) != 0ULL ? 1u : 0u;
+                    cookie2Mask.test(i) ? 1u : 0u;
                 const std::uint32_t edge[4] = { volume.edge,
                     hasGeometry ? 1u : 0u, useCookie2, 0u };
                 std::memcpy(row + kLocalRowEdgeOff, edge, sizeof(edge));
@@ -2319,6 +2338,7 @@ private:
     ID3D12Device* device_ = nullptr; // compiling device; non-owned
     bool ready_ = false;
     bool displayLinear_ = false;
+    bool forwardEncoded_ = false;
     bool scissorOverrideActive_ = false;
     D3D12_RECT scissorOverride_{};
 };

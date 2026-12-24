@@ -74,6 +74,21 @@ TEST(LevelTargets, HistoryDescriptorIndexLayout) {
               level_targets::historyDescriptorIndex(ViewId::Pip, s));
 }
 
+TEST(LevelTargets, HistoryClearColorMatchesViewPoison) {
+    float main[4]{};
+    float pip[4]{};
+    level_targets::historyClearColor(ViewId::Main, main);
+    level_targets::historyClearColor(ViewId::Pip, pip);
+    CHECK_EQ(main[0], 1.0f);
+    CHECK_EQ(main[1], 0.0f);
+    CHECK_EQ(main[2], 0.0f);
+    CHECK_EQ(main[3], 1.0f);
+    CHECK_EQ(pip[0], 0.0f);
+    CHECK_EQ(pip[1], 1.0f);
+    CHECK_EQ(pip[2], 0.0f);
+    CHECK_EQ(pip[3], 1.0f);
+}
+
 TEST(LevelTargets, PoisonOtherViewIsolation) {
     Pool pool;
     pool.bind(ViewId::Main, 1, 1280, 720);

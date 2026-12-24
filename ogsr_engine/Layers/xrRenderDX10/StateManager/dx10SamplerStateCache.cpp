@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "dx10SamplerStateCache.h"
+#include "../../../Include/r5_audit.h"
 #include "../dx10StateUtils.h"
 #include <comdef.h> // for _com_error
 
@@ -82,6 +83,11 @@ dx10SamplerStateCache::SHandle dx10SamplerStateCache::GetStateHandle(D3D_SAMPLER
 
 void dx10SamplerStateCache::CreateState(const StateDecs& desc, IDeviceState** ppIState)
 {
+    if (HW.nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_state");
+        FATAL("R5 native-only: unsupported D3D11 sampler state");
+    }
     const auto hr = HW.pDevice->CreateSamplerState(&desc, ppIState);
     if (FAILED(hr))
     {

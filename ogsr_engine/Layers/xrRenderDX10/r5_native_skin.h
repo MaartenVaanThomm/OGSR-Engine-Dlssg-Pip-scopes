@@ -102,6 +102,7 @@
 #define NOMINMAX
 #endif
 
+#include "r5_native_cull.h"
 #include <windows.h>
 #include <d3d12.h>
 #include <d3dcompiler.h>
@@ -767,7 +768,7 @@ private:
         else
         {
             list->SetGraphicsRootSignature(root_.Get());
-            list->SetPipelineState(pso_);
+            list->SetPipelineState(pso_.Get());
         }
         // The mesh bucket is draw.mesh: the producer hashed the whole
         // immutable payload and level_skin::validate re-checked it at
@@ -1306,7 +1307,7 @@ private:
         }
         desc.SampleMask = UINT_MAX;
         desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
-        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc.RasterizerState.CullMode = r5::sceneCullMode();
         desc.RasterizerState.DepthClipEnable = TRUE;
         desc.DepthStencilState.DepthEnable = TRUE;
         desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
@@ -1365,7 +1366,9 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> velocityPso_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> hudVelocityPso_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pnVelocityPso_;
-    ID3D12PipelineState* pso_ = nullptr;
+    // Owning: CreateGraphicsPipelineState returns a reference. A raw view
+    // here leaked it at reset().
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> pso_;
     // N7 M1 deferred-model state: its own root signature and PSO (b0,
     // skin b1, b2, six SRV tables, sampler table). Released by reset();
     // call after GPU idle, like the mesh cache drain.
@@ -1378,8 +1381,7 @@ private:
     // N7 M1 PN patch twin: same VS/PS, states and buffers as modelPso_,
     // PATCH topology with the HSModel/DSModel pair. Selected per draw on
     // isPN (world and hands alike); released with the triangle PSO above.
-    // Both are owning (CreateGraphicsPipelineState); the legacy PSO stays
-    // a non-owning raw view.
+    // Both are owning (CreateGraphicsPipelineState), like the legacy PSO.
     Microsoft::WRL::ComPtr<ID3D12PipelineState> modelPatchPso_;
 };
 

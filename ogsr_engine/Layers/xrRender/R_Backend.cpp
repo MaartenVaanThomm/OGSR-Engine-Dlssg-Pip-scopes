@@ -66,7 +66,8 @@ void CRender::CreateQuadIB()
 void CBackend::OnDeviceCreate()
 {
 #ifdef TRACY_ENABLE
-    HW.get_context(context_id)->QueryInterface(IID_PPV_ARGS(&pAnnotation));
+    if (!HW.noLegacy)
+        HW.get_context(context_id)->QueryInterface(IID_PPV_ARGS(&pAnnotation));
 #endif
     // Debug Draw
     InitializeDebugDraw();

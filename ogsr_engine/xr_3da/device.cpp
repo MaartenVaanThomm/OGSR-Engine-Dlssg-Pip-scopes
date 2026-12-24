@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "../Include/r5_audit.h"
+#include "../Include/window_mode.h"
 #include "../xrGame/ImmersionReplay.h"
 
 #include "x_ray.h"
@@ -100,6 +101,11 @@ void CRenderDevice::End()
 
     if (g_appLoaded && is_editor_active)
     {
+        if (r5_audit::nativeOnlyRequested())
+        {
+            r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "imgui_render");
+            FATAL("R5 native-only: the in-game editor is not supported");
+        }
         ImGui::Render();
 
         r5_audit::ToolScope tool("imgui");
@@ -216,6 +222,17 @@ struct _SoundRender : public pureFrame
 
 void CRenderDevice::on_idle()
 {
+#if defined(OGSR_PRIVATE_FAULT)
+    // Private fault build only: a replay cannot send Shift+F10, so this token
+    // presses it once through the editor's own key handler.
+    static bool editorFault = std::strstr(GetCommandLineA(), "-level_editor_fault") != nullptr;
+    if (editorFault && dwFrame >= 400)
+    {
+        CImGuiEditor::Get().Editor_KeyPress(DIK_F10);
+        editorFault = false;
+    }
+#endif
+
     is_editor_active = CImGuiEditor::Get().IsEditorShouldOpen();
 
     if (!b_is_Ready)
@@ -248,6 +265,11 @@ void CRenderDevice::on_idle()
 
         if (is_editor_active)
         {
+            if (r5_audit::nativeOnlyRequested())
+            {
+                r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "imgui_frame");
+                FATAL("R5 native-only: the in-game editor is not supported");
+            }
             r5_audit::ToolScope tool("imgui");
             ImGui_ImplDX11_NewFrame(); // должно быть перед FrameMove
             ImGui_ImplWin32_NewFrame();
@@ -419,8 +441,25 @@ void CRenderDevice::message_loop()
     }
 }
 
-void CRenderDevice::ShowMainWindow() const
+void CRenderDevice::ShowMainWindow()
 {
+    if (window_mode::background())
+    {
+        const BOOL wasActive = b_is_Active;
+        b_is_Active = TRUE; // rendering continues while another window has focus
+        if (!wasActive)
+            seqAppActivate.Process(rp_AppActivate);
+        const auto& position = window_mode::position();
+        if (!position.requested || !position.valid)
+        {
+            FATAL("bg_window requires -window_pos x y or R5_WINDOW_POS=x,y");
+            return;
+        }
+        SetWindowPos(m_hWnd, HWND_NOTOPMOST, position.x, position.y, 0, 0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        ShowWindow(m_hWnd, SW_SHOWNOACTIVATE);
+        return;
+    }
     ShowWindow(m_hWnd, SW_SHOWNORMAL);
     SetForegroundWindow(m_hWnd);
 }
@@ -588,9 +627,10 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
     const BOOL fMinimized = (BOOL)HIWORD(wParam);
     const BOOL bWndActive = (fActive != WA_INACTIVE) && !fMinimized ? TRUE : FALSE;
 
-    const BOOL isGameActive = (!g_loading_events.empty() || (psDeviceFlags.is(rsAlwaysActive)) || bWndActive) ? TRUE : FALSE;
+    const BOOL isGameActive = window_mode::background() ? TRUE :
+        ((!g_loading_events.empty() || (psDeviceFlags.is(rsAlwaysActive)) || bWndActive) ? TRUE : FALSE);
 
-    if (g_bLoaded)
+    if (g_bLoaded && !window_mode::background())
         pInput->clip_cursor(fActive != WA_INACTIVE);
 
     if (isGameActive != b_is_Active)

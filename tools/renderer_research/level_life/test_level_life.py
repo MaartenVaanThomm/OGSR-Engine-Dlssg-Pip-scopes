@@ -1251,7 +1251,7 @@ class LocalTests(unittest.TestCase):
         self.assertEqual(report["profile"], "local")
 
     def test_local_n_bounds_0_and_64(self):
-        for n in (0, 64):
+        for n in (0, 64, 80):
             lines = [m.replace("main 12 ", f"main {n} ") if "LEVELLOCAL" in m else m
                      for m in valid_local_log(cycles=1, resizes=())]
             code, report = run_tool_local(lines, 1, None, True)
@@ -1356,7 +1356,7 @@ class LocalTests(unittest.TestCase):
         variants = [
             "LEVELLOCAL 01 2000 main 12 abf235dd817e24bf",  # leading zero dev
             "LEVELLOCAL 1000 2x main 12 abf235dd817e24bf",  # non-decimal play
-            "LEVELLOCAL 1000 2000 main 65 abf235dd817e24bf",  # n above 64
+            "LEVELLOCAL 1000 2000 main 81 abf235dd817e24bf",  # n above 80
             "LEVELLOCAL 1000 2000 main 12 ABF235DD817E24BF",  # uppercase hash
             "LEVELLOCAL 1000 2000 main 12 abf235dd817e24b",  # short hash
             "LEVELLOCAL 1000 2000 main 12 abf235dd817e24bf0",  # long hash
@@ -1367,6 +1367,26 @@ class LocalTests(unittest.TestCase):
                 msgs = [m.split("] ", 2)[2] for m in valid_local_log(cycles=1, resizes=())]
                 msgs = [bad if m.startswith("LEVELLOCAL ") else m for m in msgs]
                 self.assert_local_fails(log(*msgs), cycles=1, resizes=None,
+                                        local=True, needle="malformed_levellocal")
+
+    def test_local_two_cookie_rows(self):
+        head = "LEVELLOCAL 1000 2000 main 80 abf235dd817e24bf"
+        cookie2, low, high = "0123456789abcdef", "8000000000000000", "0000000000008001"
+
+        def with_row(row):
+            msgs = [m.split("] ", 2)[2] for m in valid_local_log(cycles=1, resizes=())]
+            return log(*[row if m.startswith("LEVELLOCAL ") else m for m in msgs])
+
+        for row in (f"{head} {cookie2} {low}", f"{head} {cookie2} {low} {high}",
+                    f"{head} {cookie2} {'0' * 16} {high}"):
+            with self.subTest(row=row):
+                code, report = run_tool_local(with_row(row), 1, None, True)
+                self.assertEqual(code, 0, report["errors"])
+        for row in (f"{head} {cookie2}", f"{head} {cookie2} {low} {'0' * 16}",
+                    f"{head} {cookie2} {low[1:]}", f"{head} {cookie2} {low} {high} {high}",
+                    f"{head} {cookie2} {low} {high[1:]}"):
+            with self.subTest(row=row):
+                self.assert_local_fails(with_row(row), cycles=1, resizes=None,
                                         local=True, needle="malformed_levellocal")
 
     def test_local_arena_bound_16mib(self):

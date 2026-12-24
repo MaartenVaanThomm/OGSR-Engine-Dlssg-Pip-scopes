@@ -303,7 +303,7 @@ void Startup()
     // N8 M2 2C: opt-in (-m2c_catalog) level asset metadata probe; a no-op without the flag.
     if (Device.b_is_Ready && !r5_audit::stopped())
         m2c::probeLevelAssets();
-    if (r5_audit::noLegacyRequested() && Device.b_is_Ready)
+    if (r5_audit::noLegacyRequested() && !r5_audit::nativeOnlyRequested() && Device.b_is_Ready)
     {
         runNoLegacyFactory();
         Device.DestroyCpuOnly();
@@ -527,11 +527,14 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* lp
             std::quick_exit(EXIT_FAILURE);
         }
         r5_audit::installD3D12(); // -r5_audit only: hook queues before any exists
-        if (r5_audit::noLegacyRequested())
+        if (r5_audit::noLegacyRequested() || r5_audit::nativeOnlyRequested())
         {
             const bool selectionOk = sel.native && !sel.r4 && !sel.r5 && !sel.yard &&
                 !sel.timeline && !sel.invalid && !sel.missing_value && !rs::is_conflict(sel);
-            if (!r5_audit::noLegacyFlagsValid(selectionOk))
+            const bool valid = r5_audit::nativeOnlyRequested()
+                ? r5_audit::nativeOnlyFlagsValid(selectionOk)
+                : r5_audit::noLegacyFlagsValid(selectionOk);
+            if (!valid)
             {
                 r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "invalid_flags");
                 HideSplash();

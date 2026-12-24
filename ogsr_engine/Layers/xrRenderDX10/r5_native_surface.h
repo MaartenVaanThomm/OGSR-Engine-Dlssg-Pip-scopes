@@ -4,6 +4,7 @@
 #define NOMINMAX
 #endif
 
+#include "r5_native_cull.h"
 #include <windows.h>
 #include <d3d12.h>
 #include <d3dcompiler.h>
@@ -1078,7 +1079,7 @@ private:
         }
         desc.SampleMask = UINT_MAX;
         desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
-        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc.RasterizerState.CullMode = sky ? D3D12_CULL_MODE_NONE : r5::sceneCullMode();
         desc.RasterizerState.DepthClipEnable = TRUE;
         desc.DepthStencilState.DepthEnable = sky ? FALSE : TRUE;
         desc.DepthStencilState.DepthWriteMask =

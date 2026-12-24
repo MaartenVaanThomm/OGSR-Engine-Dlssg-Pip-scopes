@@ -3,6 +3,7 @@
 #include <DirectXTex.h>
 
 #include "../../Include/texture_meta.h"
+#include "../../Include/r5_audit.h"
 
 void fix_texture_name(const char* fn)
 {
@@ -85,6 +86,11 @@ bool readMemory(const void* data, std::size_t size, Info& out)
 
 ID3DBaseTexture* CRender::texture_load(LPCSTR fRName, u32& ret_msize)
 {
+    if (HW.nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_texture");
+        FATAL("R5 native-only: unsupported D3D11 texture allocation");
+    }
     string_path fn;
     resolveTexturePath(fRName, fn);
 

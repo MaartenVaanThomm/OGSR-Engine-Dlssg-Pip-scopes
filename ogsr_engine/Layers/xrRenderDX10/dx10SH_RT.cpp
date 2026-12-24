@@ -3,6 +3,7 @@
 
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/dxRenderDeviceRender.h"
+#include "../../Include/r5_audit.h"
 
 CRT::~CRT()
 {
@@ -16,6 +17,11 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, DXGI_FORMAT f, u32 SampleCount /*= 1
 {
     if (pSurface)
         return;
+    if (HW.nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "render_target");
+        FATAL("R5 native-only: unsupported D3D11 render-target creation");
+    }
 
     R_ASSERT(HW.pDevice && Name && Name[0] && w && h);
     _order = CPU::GetCLK(); // Device.GetTimerGlobal()->GetElapsed_clk();

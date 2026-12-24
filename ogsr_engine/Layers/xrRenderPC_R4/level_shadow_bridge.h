@@ -97,6 +97,10 @@
 #include "level_lighting_bridge.h"
 #include "level_interactive.h"
 #include "level_live_bridge.h"
+#include <mutex>
+#include <set>
+#include <string>
+
 #include "level_shadow_model_bridge.h" // N7 M2 D dynamic model draws
 
 // ps_r__LOD_k lives in xrRender_console.cpp, declared per-TU like the
@@ -593,12 +597,24 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
     // models.size() == dynamic, so the count is derived from the
     // accepted draws, never counted separately.
     const R_dsgraph::mapMatrix_T& dynGroups = graph.mapMatrixPasses[0][0];
+    // Diagnostic: group order follows shader object addresses (pass_ptr_less).
+    static const bool passOrderToken = std::strstr(Core.Params, "-r5_pass_order_trace") != nullptr;
+    std::string passOrder;
     for (const auto& kv : dynGroups)
     {
         if (kv.first == nullptr || kv.second.items == nullptr)
         {
             reject(nullptr, nullptr, UINT32_MAX, "null_dynamic_group");
             return false;
+        }
+        if (passOrderToken)
+        {
+            char row[256];
+            std::snprintf(row, sizeof(row), " %s@%p|%s@%p(%zu)",
+                kv.first->vs->cName.c_str(), static_cast<const void*>(kv.first->vs._get()),
+                kv.first->ps->cName.c_str(), static_cast<const void*>(kv.first->ps._get()),
+                kv.second.items->size());
+            passOrder += row;
         }
         for (const R_dsgraph::_MatrixItem& item : *kv.second.items)
         {
@@ -613,6 +629,14 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
         }
     }
     kc.dynamic = static_cast<uint32_t>(kc.models.size());
+    if (!passOrder.empty())
+    {
+        static std::mutex mutex;
+        static std::set<std::string> seen;
+        const std::lock_guard<std::mutex> lock(mutex);
+        if (seen.insert(passOrder).second)
+            Msg("PASSORDER frame=%u%s", dev, passOrder.c_str());
+    }
 
     static_assert(sizeof(kc.transform) == 16u * sizeof(float), "cull_xform must be 16 floats");
     std::memcpy(kc.transform, &transform, sizeof(kc.transform));
@@ -662,7 +686,7 @@ public:
     // Returns true unless the run poisoned; loading preplay keeps nothing.
     bool prepare(uint32_t play)
     {
-        const bool loading = (play == level_live::kUnavailablePlay);
+        const bool loading = (play == level_live::kUnavailablePlay) && !level_lighting_bridge::sunArmed(play);
         if (loading)
         {
             // Loading pre-playback, verbatim 1e8ab6d3b gates: arm live, boot

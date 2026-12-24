@@ -15,6 +15,7 @@
 #include <d3d11.h>
 #include <d3d12.h>
 #include <dxgi1_4.h> // IDXGISwapChain3::GetCurrentBackBufferIndex
+#include <vector>
 
 // N6 M4 UI pass (A): portable frame/result declared by B in
 // Include/level_ui.h. Forward-declared here so this standalone header
@@ -61,6 +62,14 @@ HRESULT create(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
 HRESULT createNativeHybrid(IDXGIAdapter* adapter, unsigned flags, ID3D11Device** device11,
     ID3D11DeviceContext** immediateContext, D3D_FEATURE_LEVEL* chosenLevel);
 
+// N8 M2 2G: native-only device, queue, fence, frame ring and presentation
+// lists. No D3D11 device, context, surface or 11On12 attachment is created.
+// The caller supplies no D3D11 outputs because none exist in this mode.
+HRESULT createNativeOnly(IDXGIAdapter* adapter, unsigned flags);
+
+// True only after createNativeOnly commits and before destroy().
+bool nativeOnlyActive();
+
 // Private M2 preparation probe: creates native core (device, direct queue,
 // fence, info queue if debug, ring, probe, draw), stops strictly before
 // attachLegacy (zero D3D11 creation), and rolls back all temporary core
@@ -71,6 +80,14 @@ HRESULT createNativeCoreProbe(IDXGIAdapter* adapter, unsigned flags);
 // Verifies only after retirement at ring reuse and drain, so the count
 // grows at drain/resize; it survives teardown for shutdown logging.
 unsigned long long nativeRetired();
+
+// Native-only screen capture (save thumbnail, screenshot key): the last
+// presented image, tight rows of 4 bytes per pixel in `format` (RGBA8 or
+// BGRA8). Synchronous. present() keeps the copy, since a flip-discard back
+// buffer is undefined after Present. E_UNEXPECTED before the first present
+// and after a resize until the next one.
+HRESULT captureLastPresent(std::vector<unsigned char>& pixels, unsigned& width,
+    unsigned& height, DXGI_FORMAT& format);
 
 // Hybrid native memory exercise evidence (N1m2; all zero when native mode
 // never ran). Cumulative across resizes and surviving teardown; after a
@@ -169,20 +186,37 @@ HRESULT drain();
 // exact stored error/warning counts (never a false zero) and the actual
 // message-loss count, with one `report` callback per stored message at
 // severity WARNING or worse (no aggregation, no suppressions). Always
-// returns E_FAIL on message loss. On error-severity messages it returns
-// E_FAIL only when `failOnErrors` is set (native): the compat path keeps
-// its historical behavior of reporting the counts with S_OK. Returns
+// returns E_FAIL on message loss. Error-severity messages fail when
+// `failOnErrors` is set; warnings fail independently when `failOnWarnings`
+// is set (required for native-only, optional for the hybrid compat path).
+// Returns
 // S_FALSE when the debug layer is off. Never fatal itself: the caller logs
 // the HRESULT and finishes teardown.
 HRESULT debugStatus(UINT& errors, UINT& warnings, UINT64& discarded,
-    void (*report)(UINT, UINT, const char*), bool failOnErrors);
+    void (*report)(UINT, UINT, const char*), bool failOnErrors,
+    bool failOnWarnings = false);
 
 // Full shutdown: retires every per-index fence, drops the surface if one
 // is still held (call drain() first when composition state must reset —
 // destroy() deliberately does NOT call resetComposition(), drain() owns
 // that), and releases device, queue, allocators, list and fence.
 // Safe to call when create() was never called.
-void destroy();
+//
+// Teardown check (native-only with the debug layer): `out` receives the
+// errors and warnings raised after debugStatus, while releasing, and the
+// device references left once everything this module owns is gone. Zero
+// refs means no child object survived; otherwise the live objects are
+// listed through `report` before the last release.
+struct TeardownStatus
+{
+    bool checked = false;
+    bool failed = false;
+    unsigned refs = 0;
+    unsigned errors = 0;
+    unsigned warnings = 0;
+};
+void destroy(TeardownStatus* out = nullptr,
+    void (*report)(UINT, UINT, const char*) = nullptr);
 
 // The yard receives a null input. Gameplay reads a PIXEL_SHADER_RESOURCE.
 // Both paths preserve the output RENDER_TARGET state. The caller handles

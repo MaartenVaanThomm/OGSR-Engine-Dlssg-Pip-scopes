@@ -20,6 +20,7 @@
 #define NOMINMAX
 #endif
 
+#include "r5_native_cull.h"
 #include <windows.h>
 #include <d3d12.h>
 #include <d3dcompiler.h>
@@ -63,6 +64,7 @@
 #include "../../Include/level_temporal_shader.h"
 #include "../../Include/level_velocity_shader.h"
 #include "../../Include/level_view.h"
+#include "../../Include/r5_audit.h"
 // N6 M3 hands (A): B-owned level_hands.h, landed with the View.hands
 // fields per the frozen n6-m3.txt interface.
 #include "../../Include/level_hands.h"
@@ -549,6 +551,11 @@ public:
         if (FAILED(hr))
             return poison(hr);
         restoreAttachments(list);
+#if defined(OGSR_PRIVATE_FAULT)
+        hr = copyPoisonedHistory(list);
+        if (FAILED(hr))
+            return poison(hr);
+#endif
         return S_OK;
     }
 
@@ -698,6 +705,11 @@ public:
         const HRESULT hr = writeOutputs();
         if (FAILED(hr))
             return poison(hr);
+#if defined(OGSR_PRIVATE_FAULT)
+        const HRESULT dumped = writePoisonedHistory();
+        if (FAILED(dumped))
+            return poison(dumped);
+#endif
         publishReceipt();
         active_.clear();
         recordingSlot_ = kNativeFrameSlots;
@@ -828,10 +840,19 @@ public:
         gradeRoot_.Reset();
         gradePso_.Reset();
         gradeFp16Pso_.Reset();
+        gradeShaftsPso_.Reset();
+        gradeShaftsFp16Pso_.Reset();
         postPp_.reset();
         flare_.reset();
         gradeVs_.Reset();
         gradePs_.Reset();
+        gradeShaftsPs_.Reset();
+        for (UINT shafts = 0; shafts < 2; ++shafts)
+        {
+            gradeHousingPs_[shafts].Reset();
+            for (auto& pso : gradeHousingPso_[shafts])
+                pso.Reset();
+        }
         gradeSrvHeap_.Reset();
         gradeRtvHeap_.Reset();
         gradeSrvStride_ = 0;
@@ -912,6 +933,7 @@ public:
                     ++count;
                 if (target.lensScratch)
                     ++count;
+                count += target.shaftsTerm.Get() != nullptr;
                 if (target.postScratch[0])
                     ++count;
                 if (target.postScratch[1])
@@ -1021,7 +1043,8 @@ private:
     using BlurPass = PostBlurPass<kNativeFrameSlots>;
     using BloomPass = PostBloom<kNativeFrameSlots>;
     static constexpr UINT kGradeLensSrvOffset = 2;
-    static constexpr UINT kGradeSrvCount = kGradeLensSrvOffset + r5_reticle::kLensLayerCount;
+    static constexpr UINT kGradeShaftsSrvOffset = kGradeLensSrvOffset + r5_reticle::kLensLayerCount;
+    static constexpr UINT kGradeSrvCount = kGradeShaftsSrvOffset + 1;
     static constexpr std::array<const wchar_t*, r5_reticle::kLensLayerCount>
         kGradeLensSuffixes{L".lens.back.raw", L".lens.scope1.raw", L".lens.scope2.raw"};
     struct GradeConstants
@@ -1135,6 +1158,9 @@ private:
         const char* imageCorrectionsSkip = "grade_disabled"; // nullptr when corrections are applied
         float gradeExposureScale = 1.f;
         bool gradeMainAces = false;
+        float lensExposure = 0.f;       // used by the display-domain lens; 0 = not drawn
+        float lensGradeExposure = 0.f;  // used by the grade that composites it
+        std::uint64_t lensExposureMismatches = 0; // frames so far where the two differed
         Readback postShaftsReadback;
         std::array<Readback, kPostShaftsBlurSuffixes.size()> postShaftsBlurReadbacks;
         const char* postShaftsSkip = "not_recorded";
@@ -1153,6 +1179,8 @@ private:
         UINT gradeWidth = 0;
         UINT gradeHeight = 0;
         Microsoft::WRL::ComPtr<ID3D12Resource> prePp;
+        Microsoft::WRL::ComPtr<ID3D12Resource> shaftsTerm;
+        bool shaftsTermActive = false;
         Readback prePpReadback;
         bool prePpCaptured = false;
         const char* postPpSkip = nullptr;
@@ -1366,13 +1394,14 @@ private:
     }
 
     // N7 M2 sun shadows (L): one gate for every active stream. Recording an
-    // active caster set needs deferred lit playback with an active sun, a
-    // real play id, and the shadow generation tracking the lighting
-    // generation; disabled streams skip the gate and record nothing.
+    // active caster set needs deferred lit playback with an active sun and
+    // the shadow generation tracking the lighting generation (preplay world
+    // frames have no play id); disabled streams skip the gate and record
+    // nothing.
     static bool shadowGate(const level_view::View& view) noexcept
     {
         return view.deferred && view.lighting.active && view.lighting.sunActive == 1u &&
-            view.play != UINT32_MAX && view.shadows.generation == view.lighting.generation;
+            view.shadows.generation == view.lighting.generation;
     }
 
     static bool receiverGate(const level_view::View& view) noexcept
@@ -1704,6 +1733,7 @@ private:
         main.imageCorrectionsSkip = "grade_disabled";
         main.gradeExposureScale = 1.f;
         main.gradeMainAces = false;
+        main.lensExposure = main.lensGradeExposure = 0.f;
         main.prePpCaptured = false;
         main.postPpSkip = nullptr;
         main.postPpNoise.uploadRecorded = false;
@@ -1727,8 +1757,26 @@ private:
                 historyRtvHeap_->GetCPUDescriptorHandleForHeapStart(),
                 historyRtvStride_,
                 level_targets::historyDescriptorIndex(rec.viewId, rec.historySlot));
-            const float poison[4] = { view.pip ? 0.f : 1.f, view.pip ? 1.f : 0.f, 0.f, 1.f };
+            float poison[4];
+            level_targets::historyClearColor(rec.viewId, poison);
             list->ClearRenderTargetView(rtv, poison, 0, nullptr);
+#if defined(OGSR_PRIVATE_FAULT)
+            // G-02 private fault build only: fill every PiP history slot with a
+            // sentinel on each PiP view. No main output may ever contain it.
+            if (view.pip && historyPoisonArmed())
+            {
+                const float sentinel[4] = { 64.f, 0.f, 64.f, 1.f };
+                for (uint32_t s = 0; s < level_targets::kSlotsPerView; ++s)
+                {
+                    if (!history_[static_cast<std::size_t>(rec.viewId)][s].color)
+                        continue;
+                    list->ClearRenderTargetView(offset(
+                        historyRtvHeap_->GetCPUDescriptorHandleForHeapStart(), historyRtvStride_,
+                        level_targets::historyDescriptorIndex(rec.viewId, s)), sentinel, 0, nullptr);
+                }
+                coverageRow("R5HISTPOISON %u %u pip_history rgba=64,0,64,1", view.frame, view.play);
+            }
+#endif
         }
         if (!surface)
         {
@@ -1796,6 +1844,14 @@ private:
         failedCall_ = "recordLens", hr = recordLens(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
+        // This frame's grade exposure comes from earlier measurements only; pick it
+        // before the lens, which shades in the display domain with the same value.
+        if (const auto* view = findView(false); view && gradePresentEnabled())
+        {
+            std::uint32_t sourceFrame = 0, sourceGeneration = 0;
+            float measured = 0.f, adapted = 0.f;
+            appliedExposure(*view, main.gradeExposureScale, sourceFrame, sourceGeneration, measured, adapted);
+        }
         // Batch 3: true DX12 generic reticle + glass composition into FP16
         // main target post-lens, before recordPost / recordGrade.
         failedCall_ = "recordReticle", hr = recordReticle(device, list, slot, slotIndex);
@@ -1808,9 +1864,6 @@ private:
         // On live MAIN the R4 grade snapshot is available even with SSFX bloom disabled.
         if (const auto* view = findView(false); view && gradePresentEnabled())
         {
-            std::uint32_t sourceFrame = 0, sourceGeneration = 0;
-            float measured = 0.f, adapted = 0.f;
-            appliedExposure(*view, main.gradeExposureScale, sourceFrame, sourceGeneration, measured, adapted);
             const bool liveParity = mainParityFor(*view);
             const auto& grade = liveParity ? view->mainParity->grade : view->postBloom.grade;
             static const auto mainAcesOverride = mainParityOverride(L"OGSR_N8_MAIN_ACES");
@@ -1954,7 +2007,7 @@ private:
         }
         desc.SampleMask = UINT_MAX;
         desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
-        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc.RasterizerState.CullMode = r5::sceneCullMode();
         desc.RasterizerState.DepthClipEnable = TRUE;
         desc.DepthStencilState.DepthEnable = TRUE;
         desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
@@ -2045,6 +2098,7 @@ private:
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
         D3D12_CLEAR_VALUE clear{};
         clear.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        level_targets::historyClearColor(rec.viewId, clear.Color);
         for (uint32_t i = 0; i < level_targets::kSlotsPerView; ++i)
         {
             HistoryTarget& h = history_[v][i];
@@ -2605,7 +2659,13 @@ private:
         Constants constants{};
         constants.width = mainView->width;
         constants.height = mainView->height;
-        constants.pad[0] = exposureScale_[0]; // prevScale for tonemap_high
+        // prevScale for tonemap_high, under the same fixed frame lag as the
+        // applied scale: the latest retired fold depends on GPU timing, so it
+        // would make the measured luminance differ between identical runs.
+        float prevScale = 1.f, prevMeasured = 0.f, prevAdapted = 0.f;
+        std::uint32_t prevFrame = 0, prevGeneration = 0;
+        appliedExposure(*mainView, prevScale, prevFrame, prevGeneration, prevMeasured, prevAdapted);
+        constants.pad[0] = prevScale;
 
         D3D12_RESOURCE_BARRIER toSrv = transition(sceneTex,
             D3D12_RESOURCE_STATE_RENDER_TARGET,
@@ -2777,6 +2837,17 @@ private:
                 lastExposureFold_.timing = timing;
                 lastExposureFold_.valid = true;
                 recentExposureFolds_.push_back(lastExposureFold_);
+                // Diagnostic: every fold, so two runs can be compared fold by fold.
+                static const bool trace = exactToken(L"-r5_exposure_trace");
+                if (trace)
+                {
+                    char row[192];
+                    std::snprintf(row, sizeof(row),
+                        "EXPFOLD frame=%u generation=%u measured=%a adapted=%a dt=%a device_dt=%u reset=%u\n",
+                        entry.frame, entry.generation, double(measured), double(lastExposureFold_.adapted),
+                        double(timing.dt), unsigned(timing.usedDeviceDt), unsigned(timing.startupReset));
+                    exposureFoldTrace_ += row;
+                }
                 if (recentExposureFolds_.size() > 16)
                     recentExposureFolds_.erase(recentExposureFolds_.begin());
             }
@@ -3340,10 +3411,24 @@ private:
         const D3D12_CPU_DESCRIPTOR_HANDLE mainColorRtv = offset(
             slot.rtvHeap->GetCPUDescriptorHandleForHeapStart(),
             slot.rtvStride, 1);
-        return reticle_.record(device, list, slotIndex, colorFormat(),
+        // Negative control for the exposure check: the lens at exposure 1.
+        static const bool exposureOne = exactToken(L"-level_lens_exposure_one");
+        const float lensExposure = !lensInDisplay() ? 0.f : exposureOne ? 1.f : main.gradeExposureScale;
+        const HRESULT recorded = reticle_.record(device, list, slotIndex, colorFormat(),
             mainView->width, mainView->height,
             mainView->reticle, main.color.Get(), mainColorRtv,
-            pipScope, pipWidth, pipHeight, pipSampling, lensPacket);
+            pipScope, pipWidth, pipHeight, pipSampling, lensPacket,
+            lensExposure);
+        if (SUCCEEDED(recorded) && reticle_.lensDisplay(slotIndex))
+            main.lensExposure = lensExposure;
+        return recorded;
+    }
+
+    // Native-only: the lens glass terms and housing blend on display values, as R4.
+    static bool lensInDisplay()
+    {
+        static const bool enabled = r5_audit::nativeOnlyRequested() && !exactToken(L"-level_lens_linear");
+        return enabled;
     }
 
     HRESULT copyPostBlurTrace(ID3D12Device* device, ID3D12GraphicsCommandList* list,
@@ -3382,6 +3467,7 @@ private:
             return S_OK;
 
         auto& main = slot.targets[0];
+        main.shaftsTermActive = false;
         const auto& inputs = view->postShafts;
         if (inputs.decision != level_post_shafts::Decision::ogse)
         {
@@ -3433,6 +3519,11 @@ private:
             return S_OK;
         }
 
+        // Native-only composites in R4's domain: the bloom map and grade add
+        // the term to their display value; the linear hub is not written.
+        if (r5_audit::nativeOnlyRequested())
+            return recordShaftsTerm(device, list, slotIndex, main, *view, inputs, trace);
+
         // E4 reads the resolved linear main scene before the lens and writes back
         // to the same FP16 hub consumed by the rest of the live grade chain.
         const ShaftsPass::Image scene{main.color.Get(), {view->width, view->height},
@@ -3464,6 +3555,74 @@ private:
             if (FAILED(hr))
                 return hr;
         }
+        main.postShaftsFinalSkip = nullptr;
+        return S_OK;
+    }
+
+    static bool shaftsOmitted()
+    {
+        static const bool omit = exactToken(L"-level_shafts_omit");
+        return omit;
+    }
+
+    // main.shaftsTerm stays in pixel shader resource state between frames.
+    HRESULT recordShaftsTerm(ID3D12Device* device, ID3D12GraphicsCommandList* list, unsigned slotIndex,
+        Target& main, const level_view::View& view, const level_post_shafts::Inputs& inputs, bool trace)
+    {
+        if (shaftsOmitted())
+        {
+            main.postShaftsFinalSkip = "omit_control";
+            return S_OK;
+        }
+        if (main.shaftsTerm)
+        {
+            const auto desc = main.shaftsTerm->GetDesc();
+            if (desc.Width != view.width || desc.Height != view.height)
+                main.shaftsTerm.Reset();
+        }
+        if (!main.shaftsTerm)
+        {
+            D3D12_HEAP_PROPERTIES heap{};
+            heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            const auto desc = textureDesc(view.width, view.height,
+                DXGI_FORMAT_R16G16B16A16_FLOAT, D3D12_RESOURCE_FLAG_NONE);
+            const HRESULT hr = createTexture(device, heap, desc,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, nullptr, &main.shaftsTerm);
+            if (FAILED(hr))
+                return hr;
+        }
+        const ShaftsPass::Image scene{main.color.Get(), {view.width, view.height},
+            D3D12_RESOURCE_STATE_RENDER_TARGET};
+        HRESULT hr = S_OK;
+        if (trace)
+        {
+            hr = copyPostBlurTrace(device, list, scene, main.postShaftsFinalReadbacks[0]);
+            if (FAILED(hr))
+                return hr;
+        }
+        ShaftsPass::Image term;
+        hr = postShafts_.recordTerm(device, list, slotIndex, inputs, {view.width, view.height}, term);
+        if (FAILED(hr))
+            return hr;
+        list->OMSetRenderTargets(0, nullptr, FALSE, nullptr);
+        if (trace)
+        {
+            // In this mode .ssss.post.raw holds the added term.
+            hr = copyPostBlurTrace(device, list, term, main.postShaftsFinalReadbacks[1]);
+            if (FAILED(hr))
+                return hr;
+        }
+        D3D12_RESOURCE_BARRIER barriers[] = {
+            transition(main.shaftsTerm.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATE_COPY_DEST),
+            transition(term.resource, term.state, D3D12_RESOURCE_STATE_COPY_SOURCE),
+        };
+        list->ResourceBarrier(2, barriers);
+        copyTexture(list, main.shaftsTerm.Get(), term.resource);
+        for (auto& barrier : barriers)
+            std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+        list->ResourceBarrier(2, barriers);
+        main.shaftsTermActive = true;
         main.postShaftsFinalSkip = nullptr;
         return S_OK;
     }
@@ -3569,7 +3728,10 @@ private:
         if (mapBeforeBlur)
         {
             HRESULT hr = postBloom_.recordMap(device, list, slotIndex, display, settings.grade,
-                response.exposureScale, main.color.Get());
+                response.exposureScale, main.color.Get(),
+                main.shaftsTermActive ? main.shaftsTerm.Get() : nullptr,
+                r5_reticle::lensLayersEnabled() && r5_reticle::lensTraceMode() == 0
+                    ? reticle_.lensLayers(slotIndex).back : nullptr);
             if (FAILED(hr))
                 return hr;
             hr = postBlur_.recordBloomBlur2(device, list, slotIndex, postBloom_.mapOutput(slotIndex), display);
@@ -4243,6 +4405,14 @@ private:
             flags, 0, &gradePs_, &errors);
         if (FAILED(hr) || !gradePs_)
             return FAILED(hr) ? hr : E_FAIL;
+        const D3D_SHADER_MACRO shaftsDefines[]{{"R5_SHAFTS_TERM", "1"}, {nullptr, nullptr}};
+        errors.Reset();
+        hr = D3DCompile(level_grade_shader::source,
+            sizeof(level_grade_shader::source) - 1,
+            "level_grade_shader.h", shaftsDefines, nullptr, "PSMain", "ps_5_0",
+            flags, 0, &gradeShaftsPs_, &errors);
+        if (FAILED(hr) || !gradeShaftsPs_)
+            return FAILED(hr) ? hr : E_FAIL;
 
         D3D12_DESCRIPTOR_RANGE srvRange{};
         srvRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
@@ -4304,21 +4474,44 @@ private:
         return S_OK;
     }
 
-    HRESULT ensureGrade(ID3D12Device* device, bool toPrePp)
+    Microsoft::WRL::ComPtr<ID3D12PipelineState>& gradePsoFor(bool toPrePp, bool shafts, bool housing)
     {
-        auto& pso = toPrePp ? gradeFp16Pso_ : gradePso_;
+        if (housing)
+            return gradeHousingPso_[shafts][toPrePp];
+        if (shafts)
+            return toPrePp ? gradeShaftsFp16Pso_ : gradeShaftsPso_;
+        return toPrePp ? gradeFp16Pso_ : gradePso_;
+    }
+
+    HRESULT ensureGrade(ID3D12Device* device, bool toPrePp, bool shafts, bool housing)
+    {
+        auto& pso = gradePsoFor(toPrePp, shafts, housing);
         if (pso)
             return S_OK;
-        const HRESULT hr = ensureGradeBindings(device);
+        HRESULT hr = ensureGradeBindings(device);
         if (FAILED(hr))
             return hr;
+        // Lens housing variants compile on first use, so hybrid never compiles them.
+        if (housing && !gradeHousingPs_[shafts])
+        {
+            const D3D_SHADER_MACRO housingDefines[]{{"R5_LENS_DISPLAY", "1"},
+                {shafts ? "R5_SHAFTS_TERM" : nullptr, shafts ? "1" : nullptr}, {nullptr, nullptr}};
+            Microsoft::WRL::ComPtr<ID3DBlob> errors;
+            hr = D3DCompile(level_grade_shader::source, sizeof(level_grade_shader::source) - 1,
+                "level_grade_shader.h", housingDefines, nullptr, "PSMain", "ps_5_0",
+                D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_WARNINGS_ARE_ERRORS,
+                0, &gradeHousingPs_[shafts], &errors);
+            if (FAILED(hr) || !gradeHousingPs_[shafts])
+                return FAILED(hr) ? hr : E_FAIL;
+        }
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
         desc.pRootSignature = gradeRoot_.Get();
         desc.VS.pShaderBytecode = gradeVs_->GetBufferPointer();
         desc.VS.BytecodeLength = gradeVs_->GetBufferSize();
-        desc.PS.pShaderBytecode = gradePs_->GetBufferPointer();
-        desc.PS.BytecodeLength = gradePs_->GetBufferSize();
+        ID3DBlob* const ps = housing ? gradeHousingPs_[shafts].Get() : shafts ? gradeShaftsPs_.Get() : gradePs_.Get();
+        desc.PS.pShaderBytecode = ps->GetBufferPointer();
+        desc.PS.BytecodeLength = ps->GetBufferSize();
         desc.BlendState.RenderTarget[0].RenderTargetWriteMask =
             D3D12_COLOR_WRITE_ENABLE_ALL;
         desc.SampleMask = UINT_MAX;
@@ -4741,7 +4934,7 @@ private:
         if (!main.color)
             return E_UNEXPECTED;
         const bool toPrePp = mainView->postPp.has_value() && !postTraceTestEnabled();
-        HRESULT hr = ensureGrade(device, toPrePp);
+        HRESULT hr = ensureGrade(device, toPrePp, main.shaftsTermActive, reticle_.lensDisplay(slotIndex));
         if (FAILED(hr))
             return hr;
         const UINT prePpRtvIndex = slotIndex + kNativeFrameSlots;
@@ -4802,6 +4995,9 @@ private:
             return E_UNEXPECTED;
         device->CreateShaderResourceView(bloom, &srv, offset(srvStart, gradeSrvStride_, srvIndex + 1));
 
+        device->CreateShaderResourceView(main.shaftsTermActive ? main.shaftsTerm.Get() : nullptr, &srv,
+            offset(srvStart, gradeSrvStride_, srvIndex + kGradeShaftsSrvOffset));
+
         r5_reticle::LensLayerInputs lensLayers{};
         if (!r5_reticle::lensLayersEnabled())
             main.gradeLensLayersSkip = "disabled";
@@ -4814,9 +5010,12 @@ private:
             lensLayers = reticle_.lensLayers(slotIndex);
             main.gradeLensLayersSkip = lensLayers ? nullptr : "no_valid_layers";
         }
+        // The housing blend needs the layers even when grade does not consume the glass.
+        const bool housing = reticle_.lensDisplay(slotIndex);
+        const auto bound = housing ? reticle_.lensLayers(slotIndex) : lensLayers;
         // The producer owns these textures and leaves them in pixel shader resource state.
         const std::array<ID3D12Resource*, r5_reticle::kLensLayerCount> lensResources{
-            lensLayers.back, lensLayers.scope1, lensLayers.scope2};
+            bound.back, bound.scope1, bound.scope2};
         for (UINT i = 0; i < r5_reticle::kLensLayerCount; ++i)
             device->CreateShaderResourceView(lensResources[i], &srv,
                 offset(srvStart, gradeSrvStride_, srvIndex + kGradeLensSrvOffset + i));
@@ -4827,6 +5026,13 @@ private:
         const auto& grade = main.gradeMainAces && mainParityFor(*mainView) ?
             mainView->mainParity->grade : mainView->postBloom.grade;
         constants.useMainAces = main.gradeMainAces;
+        if (housing)
+        {
+            main.lensGradeExposure = constants.exposureScale;
+            if (main.lensExposure != main.lensGradeExposure)
+                ++lensExposureMismatches_;
+        }
+        main.lensExposureMismatches = lensExposureMismatches_;
         if (bloom)
         {
             constants.inverseWidth = 1.f / static_cast<float>(mainView->width);
@@ -4866,7 +5072,7 @@ private:
         ID3D12DescriptorHeap* heaps[] = { gradeSrvHeap_.Get() };
         list->SetDescriptorHeaps(1, heaps);
         list->SetGraphicsRootSignature(gradeRoot_.Get());
-        list->SetPipelineState(toPrePp ? gradeFp16Pso_.Get() : gradePso_.Get());
+        list->SetPipelineState(gradePsoFor(toPrePp, main.shaftsTermActive, housing).Get());
         list->SetGraphicsRoot32BitConstants(0, kGradeConstantCount, &constants, 0);
         D3D12_GPU_DESCRIPTOR_HANDLE table =
             gradeSrvHeap_->GetGPUDescriptorHandleForHeapStart();
@@ -6672,6 +6878,8 @@ private:
         // display map; otherwise the provisional SDR map stays, so
         // every frame is mapped exactly once either way.
         deferred_.setDisplayLinear(gradePresentEnabled());
+        static const bool forwardEncoded = r5_audit::nativeOnlyRequested() && !exactToken(L"-level_forward_linear");
+        deferred_.setForwardEncoded(forwardEncoded);
         const bool liveParity = mainParityFor(view);
         static const auto pointRawOverride = mainParityOverride(L"OGSR_N8_POINT_RAW");
         static const auto heightFogOverride = mainParityOverride(L"OGSR_N8_MAIN_HEIGHT_FOG");
@@ -6811,6 +7019,69 @@ private:
                 return &view;
         return nullptr;
     }
+
+#if defined(OGSR_PRIVATE_FAULT)
+    static bool historyPoisonArmed()
+    {
+        static const bool armed = exactToken(L"-level_pip_hpoison");
+        return armed;
+    }
+
+    // Sampled PiP views: read the poisoned history slot back at the end of the
+    // frame, so the run proves the injection reached the live resource.
+    HRESULT copyPoisonedHistory(ID3D12GraphicsCommandList* list)
+    {
+        poisonedHistoryPath_.clear();
+        const level_view::View* pip = historyPoisonArmed() ? findView(true) : nullptr;
+        if (pip == nullptr || pip->directory.empty() ||
+            pip->frameRecord.historySlot >= level_targets::kSlotsPerView)
+            return S_OK;
+        HistoryTarget& h = history_[static_cast<std::size_t>(pip->frameRecord.viewId)]
+            [pip->frameRecord.historySlot];
+        if (!h.color)
+            return E_UNEXPECTED;
+        const D3D12_RESOURCE_DESC desc = h.color->GetDesc();
+        if (poisonedHistory_.resource && (poisonedHistory_.footprint.Width != static_cast<UINT>(desc.Width) ||
+            poisonedHistory_.footprint.Height != desc.Height))
+            resetReadback(poisonedHistory_);
+        D3D12_SUBRESOURCE_FOOTPRINT layout{};
+        UINT rows = 0;
+        UINT64 bytes = 0;
+        HRESULT hr = footprint(device_, desc, layout, rows, bytes);
+        if (FAILED(hr))
+            return hr;
+        hr = ensureReadbackBpp(device_, layout, poisonedHistory_, 8);
+        if (FAILED(hr))
+            return hr;
+        D3D12_RESOURCE_BARRIER barrier = transition(h.color.Get(),
+            D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        list->ResourceBarrier(1, &barrier);
+        copyToReadback(list, poisonedHistory_.resource.Get(), poisonedHistory_.footprint, h.color.Get());
+        std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+        list->ResourceBarrier(1, &barrier);
+        poisonedHistoryPath_ = filePath(pip->directory, L"pip", L".hook_hist.raw");
+        return S_OK;
+    }
+
+    HRESULT writePoisonedHistory()
+    {
+        if (poisonedHistoryPath_.empty())
+            return S_OK;
+        const std::size_t rowBytes = static_cast<std::size_t>(poisonedHistory_.footprint.Width) * 8u;
+        std::vector<BYTE> tight(rowBytes * poisonedHistory_.footprint.Height);
+        for (UINT y = 0; y < poisonedHistory_.footprint.Height; ++y)
+            std::memcpy(tight.data() + y * rowBytes,
+                poisonedHistory_.cpu + static_cast<std::size_t>(y) * poisonedHistory_.footprint.RowPitch, rowBytes);
+        const HANDLE file = CreateFileW(poisonedHistoryPath_.c_str(), GENERIC_WRITE, 0, nullptr,
+            CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        poisonedHistoryPath_.clear();
+        if (file == INVALID_HANDLE_VALUE)
+            return E_FAIL;
+        const HRESULT hr = writeFileContents(file, tight.data(), tight.size());
+        CloseHandle(file);
+        return hr;
+    }
+#endif
 
     HRESULT writeOutputs()
     {
@@ -8542,8 +8813,8 @@ private:
         const auto& gates = view.postBloomGates;
         const char* consumeSkip = target.gradeBloomSkip;
         const char* lensSkip = target.gradeLensLayersSkip;
-        char receipt[1280];
-        const int length = std::snprintf(receipt, sizeof(receipt),
+        char receipt[1536];
+        int length = std::snprintf(receipt, sizeof(receipt),
             "SSFX_BLOOM_COMBINE view=main frame=%u play=%u status=%s reason=%s "
             "s_ssfx_bloom=up2 input=%ux%u screen_res=%ux%u output=%ux%u format=rgba16_float sampler=linear_clamp "
             "exposure_source=%s exposure=%a vibrance=%a mask=%u mask_control=%u mask_active=%u "
@@ -8570,6 +8841,17 @@ private:
             lensSkip ? "skip" : "applied", lensSkip ? lensSkip : "none");
         if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt))
             return E_UNEXPECTED;
+        if (target.lensExposure > 0.f)
+        {
+            const int added = std::snprintf(receipt + length, sizeof(receipt) - length,
+                "LENS_EXPOSURE lens=%a grade=%a match=%u mismatch_frames=%llu\n",
+                static_cast<double>(target.lensExposure), static_cast<double>(target.lensGradeExposure),
+                unsigned(target.lensExposure == target.lensGradeExposure),
+                static_cast<unsigned long long>(target.lensExposureMismatches));
+            if (added <= 0 || static_cast<std::size_t>(added) >= sizeof(receipt) - length)
+                return E_UNEXPECTED;
+            length += added;
+        }
         if (postTraceTestEnabled())
             return writeFileContents(file, receipt, static_cast<std::size_t>(length));
 
@@ -8609,7 +8891,10 @@ private:
             double(measured), double(adapted), double(scale));
         if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt))
             return E_UNEXPECTED;
-        return writeFileContents(file, receipt, static_cast<std::size_t>(length));
+        if (exposureFoldTrace_.empty())
+            return writeFileContents(file, receipt, static_cast<std::size_t>(length));
+        const std::string traced = std::string(receipt, static_cast<std::size_t>(length)) + exposureFoldTrace_;
+        return writeFileContents(file, traced.data(), traced.size());
     }
 
     static HRESULT writePostPpTrace(HANDLE file, const level_view::View& view, const Target& target)
@@ -8727,13 +9012,14 @@ private:
         const int length = std::snprintf(receipt, sizeof(receipt),
             "SSSS_FINAL view=main frame=%u play=%u eligibility=%s status=%s reason=%s draws=%u "
             "scene_extent=%ux%u shafts_extent=%ux%u format=rgba16_float "
-            "scene_domain=native_linear_pre_grade r4_scene_domain=display_pre_ssss "
+            "scene_domain=%s r4_scene_domain=display_pre_ssss "
             "jitter_hq_srv=%s dust_factor=%s L_sun_color=%a,%a,%a,%a "
             "ssss_params=%a,%a,%a,%a taps=0.5,0.25,0.25 sampler=linear_clamp "
             "pre=%ls post=%ls\n",
             view.frame, view.play, decisionName(inputs.decision), status,
             ran ? "none" : target.postShaftsFinalSkip, unsigned(ran),
             view.width, view.height, inputs.display.width, inputs.display.height,
+            r5_audit::nativeOnlyRequested() ? "native_display_post_aa_post_is_term" : "native_linear_pre_grade",
             jitterHqName(final.jitterHq), ran ? "1" : "none", sun[0], sun[1], sun[2], sun[3],
             inputs.blur.intensity, inputs.blur.length, 0.0, inputs.blur.radius,
             ran ? kPostShaftsFinalSuffixes[0] : L"none", ran ? kPostShaftsFinalSuffixes[1] : L"none");
@@ -9493,6 +9779,9 @@ private:
             for (uint32_t i = 0; i < level_targets::kSlotsPerView; ++i)
                 history_[v][i] = HistoryTarget{};
         }
+#if defined(OGSR_PRIVATE_FAULT)
+        resetReadback(poisonedHistory_);
+#endif
         historyRtvHeap_.Reset();
         historySrvHeap_.Reset();
         historyRtvStride_ = 0;
@@ -9572,6 +9861,7 @@ private:
         level_exposure::FoldTiming timing{};
     };
     ExposureFold lastExposureFold_;
+    std::string exposureFoldTrace_; // -r5_exposure_trace only
     std::vector<ExposureFold> recentExposureFolds_;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> exposureRoot_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> exposurePso_;
@@ -9585,6 +9875,10 @@ private:
     HistoryTarget history_[level_targets::kViews][level_targets::kSlotsPerView];
     level_targets::Pool historyPool_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> historyRtvHeap_;
+#if defined(OGSR_PRIVATE_FAULT)
+    Readback poisonedHistory_;
+    std::wstring poisonedHistoryPath_;
+#endif
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> historySrvHeap_;
     UINT historyRtvStride_ = 0;
     UINT historySrvStride_ = 0;
@@ -9640,10 +9934,16 @@ private:
     // from record() because copyToOutput receives no device.
     Microsoft::WRL::ComPtr<ID3D12RootSignature> gradeRoot_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> gradePso_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeShaftsPso_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeFp16Pso_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeShaftsFp16Pso_;
     DXGI_FORMAT outputFormat_ = DXGI_FORMAT_UNKNOWN;
     Microsoft::WRL::ComPtr<ID3DBlob> gradeVs_;
     Microsoft::WRL::ComPtr<ID3DBlob> gradePs_;
+    Microsoft::WRL::ComPtr<ID3DBlob> gradeShaftsPs_;
+    std::uint64_t lensExposureMismatches_ = 0;
+    Microsoft::WRL::ComPtr<ID3DBlob> gradeHousingPs_[2];
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeHousingPso_[2][2];
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> gradeSrvHeap_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> gradeRtvHeap_;
     UINT gradeSrvStride_ = 0;

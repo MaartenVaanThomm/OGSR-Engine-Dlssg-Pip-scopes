@@ -84,18 +84,26 @@ public:
             if (this != &other)
             {
                 upload_ = std::move(other.upload_);
+                scratch_ = std::move(other.scratch_);
+                original_ = std::move(other.original_);
+                scratchHeap_ = std::move(other.scratchHeap_);
                 device_ = other.device_;
                 issued_ = std::move(other.issued_);
                 phase12_ = std::move(other.phase12_);
                 distortion_ = std::move(other.distortion_);
                 pendingConstants_ = other.pendingConstants_;
+                pendingHudConstants_ = other.pendingHudConstants_;
                 pendingVertexBytes_ = other.pendingVertexBytes_;
                 other.upload_.Reset();
+                other.scratch_.Reset();
+                other.original_.Reset();
+                other.scratchHeap_.Reset();
                 other.device_ = nullptr;
                 other.issued_.clear();
                 other.phase12_.clear();
                 other.distortion_.clear();
                 other.pendingConstants_ = 0;
+                other.pendingHudConstants_ = 0;
                 other.pendingVertexBytes_ = 0;
             }
             return *this;
@@ -105,17 +113,21 @@ public:
         void reset() noexcept
         {
             upload_.Reset();
+            scratch_.Reset();
+            original_.Reset();
+            scratchHeap_.Reset();
             device_ = nullptr;
             issued_.clear();
             phase12_.clear();
             distortion_.clear();
             pendingConstants_ = 0;
+            pendingHudConstants_ = 0;
             pendingVertexBytes_ = 0;
         }
 
         UINT64 count() const noexcept
         {
-            return upload_ ? 1u : 0u;
+            return (upload_ ? 1u : 0u) + (scratch_ ? 1u : 0u) + (original_ ? 1u : 0u);
         }
 
         std::vector<IssuedDraw>& issued() noexcept
@@ -141,6 +153,8 @@ public:
             level_particles::Phase phase = level_particles::Phase::Additive;
             UINT byteOffset = 0;
             UINT quads = 0;
+            UINT cull = 0; // level_particles::Cull, the PSO index
+            bool hud = false;
             D3D12_GPU_DESCRIPTOR_HANDLE image{};
             IssuedDraw row{};
         };
@@ -178,7 +192,57 @@ public:
             return S_OK;
         }
 
+        // Same-size copy of the Scene plane for the gamma round trip.
+        HRESULT ensureScratch(ID3D12Device* device, ID3D12Resource* scene) noexcept
+        {
+            const D3D12_RESOURCE_DESC desc = scene->GetDesc();
+            if (desc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT)
+                return E_INVALIDARG;
+            if (scratch_)
+            {
+                const D3D12_RESOURCE_DESC held = scratch_->GetDesc();
+                return held.Width == desc.Width && held.Height == desc.Height
+                    ? S_OK : E_UNEXPECTED;
+            }
+            D3D12_DESCRIPTOR_HEAP_DESC heapDesc{};
+            heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+            heapDesc.NumDescriptors = 2; // 0: original, 1: composited
+            heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+            HRESULT hr = device->CreateDescriptorHeap(&heapDesc,
+                IID_PPV_ARGS(&scratchHeap_));
+            if (FAILED(hr))
+                return hr;
+            D3D12_HEAP_PROPERTIES heap{};
+            heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            D3D12_RESOURCE_DESC copy = desc;
+            copy.Flags = D3D12_RESOURCE_FLAG_NONE;
+            Microsoft::WRL::ComPtr<ID3D12Resource> fresh;
+            hr = device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE,
+                &copy, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, nullptr,
+                IID_PPV_ARGS(&fresh));
+            if (FAILED(hr) || !fresh)
+                return FAILED(hr) ? hr : E_FAIL;
+            Microsoft::WRL::ComPtr<ID3D12Resource> linear;
+            hr = device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE,
+                &copy, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, nullptr,
+                IID_PPV_ARGS(&linear));
+            if (FAILED(hr) || !linear)
+                return FAILED(hr) ? hr : E_FAIL;
+            D3D12_CPU_DESCRIPTOR_HANDLE slot =
+                scratchHeap_->GetCPUDescriptorHandleForHeapStart();
+            device->CreateShaderResourceView(linear.Get(), nullptr, slot);
+            slot.ptr += device->GetDescriptorHandleIncrementSize(
+                D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+            device->CreateShaderResourceView(fresh.Get(), nullptr, slot);
+            original_ = std::move(linear);
+            scratch_ = std::move(fresh);
+            return S_OK;
+        }
+
         Microsoft::WRL::ComPtr<ID3D12Resource> upload_;
+        Microsoft::WRL::ComPtr<ID3D12Resource> scratch_;
+        Microsoft::WRL::ComPtr<ID3D12Resource> original_;
+        Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> scratchHeap_;
         ID3D12Device* device_ = nullptr;
         std::vector<IssuedDraw> issued_;
         // Staged per-draw metadata for one view's single up-front upload.
@@ -187,6 +251,7 @@ public:
         std::vector<StagedDraw> phase12_;
         std::vector<StagedDraw> distortion_;
         D3D12_GPU_VIRTUAL_ADDRESS pendingConstants_ = 0;
+        D3D12_GPU_VIRTUAL_ADDRESS pendingHudConstants_ = 0;
         UINT64 pendingVertexBytes_ = 0;
     };
 
@@ -240,6 +305,18 @@ public:
         hr = compileStage("PSDistort", "ps_5_0", psDistort);
         if (FAILED(hr))
             return fail(hr);
+        Microsoft::WRL::ComPtr<ID3DBlob> vsFull;
+        Microsoft::WRL::ComPtr<ID3DBlob> psEncode;
+        Microsoft::WRL::ComPtr<ID3DBlob> psDecode;
+        hr = compileStage("VSFull", "vs_5_0", vsFull);
+        if (FAILED(hr))
+            return fail(hr);
+        hr = compileStage("PSEncode", "ps_5_0", psEncode);
+        if (FAILED(hr))
+            return fail(hr);
+        hr = compileStage("PSDecode", "ps_5_0", psDecode);
+        if (FAILED(hr))
+            return fail(hr);
         hr = reflectVertex(vs.Get());
         if (FAILED(hr))
             return fail(hr);
@@ -252,20 +329,32 @@ public:
         hr = createRoot(device);
         if (FAILED(hr))
             return fail(hr);
-        hr = createPso(device, vs.Get(), ps.Get(),
-            D3D12_BLEND_ONE, D3D12_BLEND_ONE, psos_[0]);
+        // Indexed by level_particles::Cull.
+        constexpr D3D12_CULL_MODE cullModes[3] = {
+            D3D12_CULL_MODE_NONE, D3D12_CULL_MODE_BACK, D3D12_CULL_MODE_FRONT };
+        for (UINT cull = 0; cull < 3; ++cull)
+        {
+            hr = createPso(device, vs.Get(), ps.Get(),
+                D3D12_BLEND_ONE, D3D12_BLEND_ONE, cullModes[cull], psos_[0][cull]);
+            if (FAILED(hr))
+                return fail(hr);
+            hr = createPso(device, vs.Get(), ps.Get(),
+                D3D12_BLEND_SRC_ALPHA, D3D12_BLEND_ONE, cullModes[cull], psos_[1][cull]);
+            if (FAILED(hr))
+                return fail(hr);
+            hr = createPso(device, vs.Get(), ps.Get(),
+                D3D12_BLEND_SRC_ALPHA, D3D12_BLEND_INV_SRC_ALPHA, cullModes[cull], psos_[2][cull]);
+            if (FAILED(hr))
+                return fail(hr);
+            hr = createDistortionPso(device, vs.Get(), psDistort.Get(),
+                cullModes[cull], psoDistort_[cull]);
+            if (FAILED(hr))
+                return fail(hr);
+        }
+        hr = createConvertPso(device, vsFull.Get(), psEncode.Get(), psoEncode_);
         if (FAILED(hr))
             return fail(hr);
-        hr = createPso(device, vs.Get(), ps.Get(),
-            D3D12_BLEND_SRC_ALPHA, D3D12_BLEND_ONE, psos_[1]);
-        if (FAILED(hr))
-            return fail(hr);
-        hr = createPso(device, vs.Get(), ps.Get(),
-            D3D12_BLEND_SRC_ALPHA, D3D12_BLEND_INV_SRC_ALPHA, psos_[2]);
-        if (FAILED(hr))
-            return fail(hr);
-        hr = createDistortionPso(device, vs.Get(), psDistort.Get(),
-            psoDistort_);
+        hr = createConvertPso(device, vsFull.Get(), psDecode.Get(), psoDecode_);
         if (FAILED(hr))
             return fail(hr);
         hr = createQuadIndices(device);
@@ -298,13 +387,16 @@ public:
         D3D12_CPU_DESCRIPTOR_HANDLE sceneRtv,
         D3D12_CPU_DESCRIPTOR_HANDLE cameraDsv,
         const D3D12_VIEWPORT& viewport, const D3D12_RECT& scissor,
+        ID3D12Resource* scene,
         TransparentPass* transparent = nullptr,
-        TransparentPass::Target* meshes = nullptr) noexcept
+        TransparentPass::Target* meshes = nullptr,
+        bool sceneEncoded = false) noexcept
     {
         target.clearIssued();
         target.phase12_.clear();
         target.distortion_.clear();
         target.pendingConstants_ = 0;
+        target.pendingHudConstants_ = 0;
         target.pendingVertexBytes_ = 0;
         if (list == nullptr || arena == nullptr ||
             viewProjection == nullptr)
@@ -320,8 +412,8 @@ public:
         {
             return E_INVALIDARG;
         }
-        if (!root_ || !psos_[0] || !psos_[1] || !psos_[2] ||
-            !psoDistort_ || !quadIb_)
+        // psoDistort_[2] is the last pipeline prepare() creates.
+        if (!root_ || !psoDistort_[2] || !quadIb_)
         {
             return E_UNEXPECTED;
         }
@@ -364,6 +456,20 @@ public:
             target.issued_.reserve(stream.draws.size());
             target.phase12_.reserve(stream.draws.size() - phase3Count);
             target.distortion_.reserve(phase3Count);
+            if (scene == nullptr)
+                return E_UNEXPECTED;
+            // Encoded only when something composites over the scene.
+            bool composites = transparent != nullptr;
+            for (const level_particles::Draw& draw : stream.draws)
+                composites |= draw.phase != level_particles::Phase::Distortion;
+            GammaScope gamma{};
+            if (composites && !sceneEncoded)
+            {
+                const HRESULT gammaHr = gamma.begin(*this, list, target, scene,
+                    sceneRtv, viewport, scissor);
+                if (FAILED(gammaHr))
+                    return gammaHr;
+            }
             if (stream.draws.empty())
             {
                 if (transparent != nullptr)
@@ -428,6 +534,8 @@ public:
                 staged.phase = draw.phase;
                 staged.byteOffset = static_cast<UINT>(byteOffset);
                 staged.quads = quads;
+                staged.cull = static_cast<UINT>(draw.cull);
+                staged.hud = draw.hud;
                 staged.image = image;
                 staged.row.phase = static_cast<std::uint32_t>(draw.phase);
                 staged.row.ordinal = draw.ordinal;
@@ -461,6 +569,17 @@ public:
                 return hr;
             target.pendingConstants_ = constantUpload.gpu;
             target.pendingVertexBytes_ = totalVertexBytes;
+            if (level_particles::hasHud(stream))
+            {
+                std::memcpy(constants.viewProjection, stream.hudViewProjection,
+                    sizeof constants.viewProjection);
+                UploadSlice hudUpload{};
+                hr = arena->constants(
+                    &constants, sizeof constants, hudUpload);
+                if (FAILED(hr))
+                    return hr;
+                target.pendingHudConstants_ = hudUpload.gpu;
+            }
 
             // One map for all phases: copy every draw into its disjoint,
             // immutable range before any draw is issued.
@@ -511,6 +630,7 @@ public:
             bindSceneState(list, heap, constantUpload.gpu, positionData,
                 vb, ib, sceneRtv, cameraDsv, viewport, scissor, nullptr);
 
+            bool hudBound = false;
             for (const Target::StagedDraw& staged : target.phase12_)
             {
                 ID3D12PipelineState* pso = nullptr;
@@ -518,16 +638,16 @@ public:
                 {
                     if (staged.row.blend == static_cast<std::uint32_t>(
                             level_particles::Blend::Add))
-                        pso = psos_[0].Get();
+                        pso = psos_[0][staged.cull].Get();
                     else if (staged.row.blend == static_cast<std::uint32_t>(
                             level_particles::Blend::AlphaAdd))
-                        pso = psos_[1].Get();
+                        pso = psos_[1][staged.cull].Get();
                 }
                 else if (staged.phase == level_particles::Phase::Sorted)
                 {
                     if (staged.row.blend == static_cast<std::uint32_t>(
                             level_particles::Blend::Alpha))
-                        pso = psos_[2].Get();
+                        pso = psos_[2][staged.cull].Get();
                 }
                 if (pso == nullptr)
                     return E_UNEXPECTED;
@@ -542,10 +662,16 @@ public:
                     bindSceneState(list, heap, constantUpload.gpu,
                         positionData, vb, ib, sceneRtv, cameraDsv,
                         viewport, scissor, pso);
+                    hudBound = false;
                 }
                 else
                 {
                     list->SetPipelineState(pso);
+                }
+                if (staged.hud != hudBound)
+                {
+                    bindHud(list, target, staged.hud, viewport);
+                    hudBound = staged.hud;
                 }
                 list->SetGraphicsRootDescriptorTable(1, staged.image);
                 const UINT baseVertex = staged.byteOffset /
@@ -600,7 +726,7 @@ public:
             return E_INVALIDARG;
         if ((transparent == nullptr) != (meshes == nullptr))
             return E_INVALIDARG;
-        if (!root_ || !psoDistort_ || !quadIb_)
+        if (!root_ || !psoDistort_[2] || !quadIb_)
             return E_UNEXPECTED;
         if (distortionRtv.ptr == 0 || cameraDsv.ptr == 0 ||
             positionData.ptr == 0 || models.heap() == nullptr)
@@ -647,9 +773,10 @@ public:
             ib.Format = DXGI_FORMAT_R16_UINT;
             bindSceneState(list, heap, target.pendingConstants_,
                 positionData, vb, ib, distortionRtv, cameraDsv, viewport,
-                scissor, psoDistort_.Get());
+                scissor, psoDistort_[0].Get());
 
             UINT count = 0;
+            bool hudBound = false;
             for (const Target::StagedDraw& staged : target.distortion_)
             {
                 const UINT64 drawBytes =
@@ -674,7 +801,16 @@ public:
                         return meshHr;
                     bindSceneState(list, heap, target.pendingConstants_,
                         positionData, vb, ib, distortionRtv, cameraDsv,
-                        viewport, scissor, psoDistort_.Get());
+                        viewport, scissor, psoDistort_[0].Get());
+                    hudBound = false;
+                }
+                list->SetPipelineState(psoDistort_[staged.cull].Get());
+                if (staged.hud != hudBound)
+                {
+                    if (target.pendingHudConstants_ == 0)
+                        return E_UNEXPECTED;
+                    bindHud(list, target, staged.hud, viewport);
+                    hudBound = staged.hud;
                 }
                 list->SetGraphicsRootDescriptorTable(1, staged.image);
                 const UINT baseVertex = staged.byteOffset /
@@ -771,9 +907,13 @@ public:
 
     void reset() noexcept
     {
-        for (auto& pso : psos_)
+        for (auto& blend : psos_)
+            for (auto& pso : blend)
+                pso.Reset();
+        for (auto& pso : psoDistort_)
             pso.Reset();
-        psoDistort_.Reset();
+        psoEncode_.Reset();
+        psoDecode_.Reset();
         quadIb_.Reset();
         root_.Reset();
         vs_.Reset();
@@ -785,7 +925,133 @@ public:
         samplerCached_ = false;
     }
 
+public:
+    // Encodes the Scene plane on begin() and decodes it on every exit, so
+    // the scene is linear again whatever path record() takes.
+    struct GammaScope
+    {
+        ParticlePass* pass = nullptr;
+        ID3D12GraphicsCommandList* list = nullptr;
+        Target* target = nullptr;
+        ID3D12Resource* scene = nullptr;
+        D3D12_CPU_DESCRIPTOR_HANDLE rtv{};
+        D3D12_VIEWPORT viewport{};
+        D3D12_RECT scissor{};
+
+        HRESULT begin(ParticlePass& owner, ID3D12GraphicsCommandList* commands,
+            Target& held, ID3D12Resource* resource,
+            D3D12_CPU_DESCRIPTOR_HANDLE view, const D3D12_VIEWPORT& area,
+            const D3D12_RECT& clip) noexcept
+        {
+            if (!owner.device_ || !owner.root_ || !owner.psoEncode_ || !owner.psoDecode_)
+                return E_UNEXPECTED;
+            const HRESULT hr = held.ensureScratch(owner.device_, resource);
+            if (FAILED(hr))
+                return hr;
+            pass = &owner;
+            list = commands;
+            target = &held;
+            scene = resource;
+            rtv = view;
+            viewport = area;
+            scissor = clip;
+            pass->convert(list, *target, scene, rtv, viewport, scissor,
+                pass->psoEncode_.Get(), false);
+            return S_OK;
+        }
+
+        ~GammaScope()
+        {
+            if (pass != nullptr)
+                pass->convert(list, *target, scene, rtv, viewport, scissor,
+                    pass->psoDecode_.Get(), true);
+        }
+    };
+
 private:
+    // Scene enters and leaves in RENDER_TARGET.
+    void convert(ID3D12GraphicsCommandList* list, Target& target,
+        ID3D12Resource* scene, D3D12_CPU_DESCRIPTOR_HANDLE rtv,
+        const D3D12_VIEWPORT& viewport, const D3D12_RECT& scissor,
+        ID3D12PipelineState* pso, bool decode) noexcept
+    {
+        ID3D12Resource* const copy = decode ? target.scratch_.Get() : target.original_.Get();
+        D3D12_RESOURCE_BARRIER barriers[2]{};
+        for (D3D12_RESOURCE_BARRIER& barrier : barriers)
+        {
+            barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        }
+        barriers[0].Transition.pResource = scene;
+        barriers[0].Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+        barriers[0].Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+        barriers[1].Transition.pResource = copy;
+        barriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        barriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_DEST;
+        list->ResourceBarrier(2, barriers);
+        list->CopyResource(copy, scene);
+        for (D3D12_RESOURCE_BARRIER& barrier : barriers)
+            std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+        list->ResourceBarrier(2, barriers);
+
+        ID3D12DescriptorHeap* heaps[1] = { target.scratchHeap_.Get() };
+        list->SetDescriptorHeaps(1, heaps);
+        list->SetGraphicsRootSignature(root_.Get());
+        // Both tables: an unchanged root signature keeps its bindings, and a
+        // table left pointing into the caller's heap is invalid here.
+        const D3D12_GPU_DESCRIPTOR_HANDLE original =
+            target.scratchHeap_->GetGPUDescriptorHandleForHeapStart();
+        D3D12_GPU_DESCRIPTOR_HANDLE input = original;
+        if (decode)
+            input.ptr += device_->GetDescriptorHandleIncrementSize(
+                D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        list->SetGraphicsRootDescriptorTable(1, input);
+        list->SetGraphicsRootDescriptorTable(2, original);
+        list->SetPipelineState(pso);
+        list->RSSetViewports(1, &viewport);
+        list->RSSetScissorRects(1, &scissor);
+        list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        list->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+        list->DrawInstanced(3, 1, 0, 0);
+    }
+
+    HRESULT createConvertPso(ID3D12Device* device, ID3DBlob* vs, ID3DBlob* ps,
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>& out)
+    {
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+        desc.pRootSignature = root_.Get();
+        desc.VS = { vs->GetBufferPointer(), vs->GetBufferSize() };
+        desc.PS = { ps->GetBufferPointer(), ps->GetBufferSize() };
+        desc.BlendState.RenderTarget[0].RenderTargetWriteMask =
+            D3D12_COLOR_WRITE_ENABLE_ALL;
+        desc.SampleMask = UINT_MAX;
+        desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc.RasterizerState.DepthClipEnable = TRUE;
+        desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+        desc.NumRenderTargets = 1;
+        desc.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        desc.SampleDesc.Count = 1;
+        const HRESULT hr =
+            device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&out));
+        return FAILED(hr) || !out ? (FAILED(hr) ? hr : E_FAIL) : S_OK;
+    }
+
+    // Switches the constants and depth range between world and HUD sprites.
+    static void bindHud(ID3D12GraphicsCommandList* list, const Target& target,
+        bool hud, const D3D12_VIEWPORT& viewport) noexcept
+    {
+        D3D12_VIEWPORT range = viewport;
+        if (hud)
+        {
+            range.MinDepth = 0.0f;
+            range.MaxDepth = level_particles::kHudMaxDepth;
+        }
+        list->SetGraphicsRootConstantBufferView(0,
+            hud ? target.pendingHudConstants_ : target.pendingConstants_);
+        list->RSSetViewports(1, &range);
+    }
+
     // Rebinds every particle draw binding the transparent pass may have
     // disturbed: descriptor heap, root signature, frame CBV, Position table,
     // viewport, scissor, topology, VB, IB, RTV/DSV and (unless null) the PSO.
@@ -1111,7 +1377,7 @@ private:
     }
 
     HRESULT createPso(ID3D12Device* device, ID3DBlob* vs, ID3DBlob* ps,
-        D3D12_BLEND srcBlend, D3D12_BLEND destBlend,
+        D3D12_BLEND srcBlend, D3D12_BLEND destBlend, D3D12_CULL_MODE cull,
         Microsoft::WRL::ComPtr<ID3D12PipelineState>& out)
     {
         static const D3D12_INPUT_ELEMENT_DESC input[] = {
@@ -1149,7 +1415,7 @@ private:
             D3D12_COLOR_WRITE_ENABLE_BLUE;
         desc.SampleMask = UINT_MAX;
         desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
-        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc.RasterizerState.CullMode = cull;
         desc.RasterizerState.FrontCounterClockwise = FALSE;
         desc.RasterizerState.DepthBias = 0;
         desc.RasterizerState.DepthBiasClamp = 0.0f;
@@ -1181,10 +1447,10 @@ private:
     }
 
     // Phase 3 distortion mask PSO: PSDistort into RGBA8_UNORM, camera depth
-    // LESS_EQUAL with writes disabled, no cull and SRC_ALPHA / INV_SRC_ALPHA
+    // LESS_EQUAL with writes disabled, the draw's cull mode and SRC_ALPHA / INV_SRC_ALPHA
     // ADD on RGB and A (write mask all channels). Sampler s1 stays linear wrap.
     HRESULT createDistortionPso(ID3D12Device* device, ID3DBlob* vs, ID3DBlob* ps,
-        Microsoft::WRL::ComPtr<ID3D12PipelineState>& out)
+        D3D12_CULL_MODE cull, Microsoft::WRL::ComPtr<ID3D12PipelineState>& out)
     {
         static const D3D12_INPUT_ELEMENT_DESC input[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
@@ -1218,7 +1484,7 @@ private:
         blend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
         desc.SampleMask = UINT_MAX;
         desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
-        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc.RasterizerState.CullMode = cull;
         desc.RasterizerState.FrontCounterClockwise = FALSE;
         desc.RasterizerState.DepthBias = 0;
         desc.RasterizerState.DepthBiasClamp = 0.0f;
@@ -1250,8 +1516,10 @@ private:
     }
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
-    Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[3];
-    Microsoft::WRL::ComPtr<ID3D12PipelineState> psoDistort_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[3][3]; // [blend][cull]
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psoDistort_[3]; // [cull]
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psoEncode_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psoDecode_;
     Microsoft::WRL::ComPtr<ID3D12Resource> quadIb_;
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;

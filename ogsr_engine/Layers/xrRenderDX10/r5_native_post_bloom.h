@@ -31,7 +31,8 @@ public:
     // The scene enters and leaves in RT. The mapped copy stays in PSR.
     HRESULT recordMap(ID3D12Device* device, ID3D12GraphicsCommandList* list, std::size_t slot,
         level_post_bloom::Extent display, const level_post_bloom::ColorGrade& grade,
-        float exposureScale, ID3D12Resource* scene)
+        float exposureScale, ID3D12Resource* scene, ID3D12Resource* shaftsTerm = nullptr,
+        ID3D12Resource* lensBack = nullptr)
     {
         if (!device || !list || slot >= Slots || !matches(scene, display, kFormat) ||
             !(scene->GetDesc().Flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET))
@@ -48,11 +49,36 @@ public:
         if (FAILED(hr))
             return hr;
 
-        auto srvCpu = pipeline.srvHeap->GetCPUDescriptorHandleForHeapStart();
-        srvCpu.ptr += slot * pipeline.srvStride;
+        // The target's RTV stays in the plain map heap; only the draw differs.
+        Pipeline* drawPipeline = &pipeline;
+        UINT srvCount = 1;
+        if (shaftsTerm)
+        {
+            if (!matches(shaftsTerm, display, kFormat))
+                return E_INVALIDARG;
+            hr = ensurePipeline(device, mapShaftsPipeline_, Stage::mapShafts);
+            if (FAILED(hr))
+                return hr;
+            drawPipeline = &mapShaftsPipeline_;
+            srvCount = 3;
+        }
+        auto srvCpu = drawPipeline->srvHeap->GetCPUDescriptorHandleForHeapStart();
+        srvCpu.ptr += slot * srvCount * drawPipeline->srvStride;
         device->CreateShaderResourceView(scene, nullptr, srvCpu);
-        auto srvGpu = pipeline.srvHeap->GetGPUDescriptorHandleForHeapStart();
-        srvGpu.ptr += slot * pipeline.srvStride;
+        if (shaftsTerm)
+        {
+            srvCpu.ptr += drawPipeline->srvStride;
+            device->CreateShaderResourceView(shaftsTerm, nullptr, srvCpu);
+            srvCpu.ptr += drawPipeline->srvStride;
+            D3D12_SHADER_RESOURCE_VIEW_DESC view{}; // null without lens layers
+            view.Format = kFormat;
+            view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            view.Texture2D.MipLevels = 1;
+            device->CreateShaderResourceView(lensBack, &view, srvCpu);
+        }
+        auto srvGpu = drawPipeline->srvHeap->GetGPUDescriptorHandleForHeapStart();
+        srvGpu.ptr += slot * srvCount * drawPipeline->srvStride;
 
         constexpr auto kRt = D3D12_RESOURCE_STATE_RENDER_TARGET;
         D3D12_RESOURCE_BARRIER barriers[] = {
@@ -63,7 +89,7 @@ public:
         const std::array<float, level_post_bloom::mapConstantCount> constants{
             grade.color[0], grade.color[1], grade.color[2], grade.exposure, grade.saturation, exposureScale,
         };
-        bindPipeline(list, pipeline);
+        bindPipeline(list, *drawPipeline);
         draw(list, display, constants, srvGpu, rtv);
         for (auto& barrier : barriers)
             std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
@@ -322,6 +348,7 @@ public:
         upsampleTargets_ = {};
         combineTargets_ = {};
         mapPipeline_ = {};
+        mapShaftsPipeline_ = {};
         buildPipeline_ = {};
         downsamplePipeline_ = {};
         upsamplePipeline_ = {};
@@ -329,7 +356,7 @@ public:
     }
 
 private:
-    enum class Stage { map, build, downsample, upsample, combine };
+    enum class Stage { map, mapShafts, build, downsample, upsample, combine };
 
     static constexpr UINT kBuildInputCount = 3;
     static constexpr UINT kUpsampleInputCount = 2;
@@ -438,6 +465,13 @@ private:
         switch (stage)
         {
         case Stage::map: hr = compilePixel(level_post_bloom_shader::map); break;
+        case Stage::mapShafts:
+        {
+            const D3D_SHADER_MACRO defines[]{{"R5_SHAFTS_TERM", "1"}, {nullptr, nullptr}};
+            hr = D3DCompile(level_post_bloom_shader::map, sizeof(level_post_bloom_shader::map) - 1,
+                "level_post_bloom_shader.h", defines, nullptr, "PSMain", "ps_5_0", flags, 0, &ps, nullptr);
+            break;
+        }
         case Stage::build: hr = compilePixel(shader); break;
         case Stage::downsample: hr = compilePixel(level_post_bloom_shader::downsample); break;
         case Stage::upsample: hr = compilePixel(level_post_bloom_shader::upsample); break;
@@ -457,6 +491,10 @@ private:
         switch (stage)
         {
         case Stage::map:
+            constantCount = static_cast<UINT>(level_post_bloom::mapConstantCount);
+            break;
+        case Stage::mapShafts:
+            range.NumDescriptors = 3;
             constantCount = static_cast<UINT>(level_post_bloom::mapConstantCount);
             break;
         case Stage::build:
@@ -498,8 +536,9 @@ private:
         D3D12_ROOT_SIGNATURE_DESC rootDesc{};
         rootDesc.NumParameters = 2;
         rootDesc.pParameters = params;
-        rootDesc.NumStaticSamplers = stage == Stage::map ? 0 : build ? 2 : 1;
-        rootDesc.pStaticSamplers = stage == Stage::map ? nullptr : samplers;
+        const bool mapStage = stage == Stage::map || stage == Stage::mapShafts;
+        rootDesc.NumStaticSamplers = mapStage ? 0 : build ? 2 : 1;
+        rootDesc.pStaticSamplers = mapStage ? nullptr : samplers;
         hr = D3D12SerializeRootSignature(&rootDesc, D3D_ROOT_SIGNATURE_VERSION_1, &root, nullptr);
         if (FAILED(hr))
             return hr;
@@ -558,6 +597,7 @@ private:
     std::array<std::array<Texture, kUpsampleCount>, Slots> upsampleTargets_{};
     std::array<Texture, Slots> combineTargets_{};
     Pipeline mapPipeline_;
+    Pipeline mapShaftsPipeline_;
     Pipeline buildPipeline_;
     Pipeline downsamplePipeline_;
     Pipeline upsamplePipeline_;

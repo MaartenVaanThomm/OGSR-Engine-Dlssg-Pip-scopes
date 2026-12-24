@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "dx10StateCache.h"
+#include "../../../Include/r5_audit.h"
 
 dx10StateCache<ID3DRasterizerState, D3D_RASTERIZER_DESC> RSManager;
 dx10StateCache<ID3DDepthStencilState, D3D_DEPTH_STENCIL_DESC> DSSManager;
@@ -33,6 +34,11 @@ void dx10StateCache<IDeviceState, StateDecs>::ClearStateArray()
 template <>
 void dx10StateCache<ID3DRasterizerState, D3D_RASTERIZER_DESC>::CreateState(const D3D_RASTERIZER_DESC& desc, ID3DRasterizerState** ppIState)
 {
+    if (HW.nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_state");
+        FATAL("R5 native-only: unsupported D3D11 rasterizer state");
+    }
     CHK_DX(HW.pDevice->CreateRasterizerState(&desc, ppIState));
 
     //	TODO: DX10: Remove this.
@@ -44,6 +50,11 @@ void dx10StateCache<ID3DRasterizerState, D3D_RASTERIZER_DESC>::CreateState(const
 template <>
 void dx10StateCache<ID3DDepthStencilState, D3D_DEPTH_STENCIL_DESC>::CreateState(const D3D_DEPTH_STENCIL_DESC& desc, ID3DDepthStencilState** ppIState)
 {
+    if (HW.nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_state");
+        FATAL("R5 native-only: unsupported D3D11 depth state");
+    }
     CHK_DX(HW.pDevice->CreateDepthStencilState(&desc, ppIState));
 
     //	TODO: DX10: Remove this.
@@ -55,6 +66,11 @@ void dx10StateCache<ID3DDepthStencilState, D3D_DEPTH_STENCIL_DESC>::CreateState(
 template <>
 void dx10StateCache<ID3DBlendState, D3D_BLEND_DESC>::CreateState(const D3D_BLEND_DESC& desc, ID3DBlendState** ppIState)
 {
+    if (HW.nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_state");
+        FATAL("R5 native-only: unsupported D3D11 blend state");
+    }
     CHK_DX(HW.pDevice->CreateBlendState(&desc, ppIState));
 
     //	TODO: DX10: Remove this.

@@ -44,6 +44,8 @@ Follow the [native checkpoint cadence](docs/DX12_NATIVE_PLAN.md#checkpoint-caden
 
 **N8 M1 · 21 December 2026 · GPT-6.1 Terra (Codex)** — The lead verified [M1](docs/renderer/native/N8_M1.md) on `df79b3167` for the frozen OGSR-only and OGSR + GA scope paths only. N8 remains open at 33/36. M2 starts with the service removal and coverage audit. R4 remains the default and the public N7 preview is unchanged.
 
+**N8 M2 · 24 December 2026 · Claude Opus 5.6** — [M2](docs/renderer/N8_M2_TRACKER.md#integrated-acceptance) is accepted: native D3D12 from launch to exit for the frozen profiles, 34/36. Current work is on branch `dx12-n7-interactive`. Read the [limits](docs/renderer/N8_M2_TRACKER.md#m2-limits) before calling anything complete.
+
 ## Documentation
 
 - On `dx12-research`, read the [R5 handoff](docs/renderer/HANDOFF.md) first. The native rail yard and D3D11On12 gameplay experiments are separate. A real level on native D3D12 remains open. Handoff by GPT-6.3 Astra (Codex).

@@ -4,6 +4,7 @@
 #include "../ogsr_engine/Include/texture_meta.h"
 
 #include <cstring>
+#include <limits>
 
 // N8 M2 2C device-free texture metadata. Claude Sonnet 5.6 (Claude Code).
 
@@ -68,4 +69,38 @@ TEST(TextureMeta, SyntheticBc1HeaderCarriesTheSize) {
     CHECK(bytes[12] == 6);
     CHECK(bytes[16] == 10);
     CHECK(bytes[20] == 48);
+}
+
+TEST(TextureMeta, SequenceFrameWrapsLikeTheLegacyBinder) {
+    std::uint32_t frame = 99;
+    CHECK(texture_meta::sequenceFrameIndex(0, 52, 8, false, frame));
+    CHECK(frame == 0);
+    CHECK(texture_meta::sequenceFrameIndex(51, 52, 8, false, frame));
+    CHECK(frame == 0);
+    CHECK(texture_meta::sequenceFrameIndex(52, 52, 8, false, frame));
+    CHECK(frame == 1);
+    CHECK(texture_meta::sequenceFrameIndex(7 * 52, 52, 8, false, frame));
+    CHECK(frame == 7);
+    CHECK(texture_meta::sequenceFrameIndex(8 * 52, 52, 8, false, frame));
+    CHECK(frame == 0);
+}
+
+TEST(TextureMeta, CycledSequenceRepeatsBothEndpoints) {
+    const std::uint32_t expected[] = {0, 1, 2, 2, 1, 0, 0, 1};
+    for (std::uint32_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i) {
+        std::uint32_t frame = 99;
+        CHECK(texture_meta::sequenceFrameIndex(i * 10, 10, 3, true, frame));
+        CHECK(frame == expected[i]);
+    }
+}
+
+TEST(TextureMeta, InvalidSequenceStateDoesNotSelectAFrame) {
+    std::uint32_t frame = 99;
+    CHECK(!texture_meta::sequenceFrameIndex(0, 0, 8, false, frame));
+    CHECK(frame == 99);
+    CHECK(!texture_meta::sequenceFrameIndex(0, 52, 0, false, frame));
+    CHECK(frame == 99);
+    CHECK(!texture_meta::sequenceFrameIndex(0, 52,
+        static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max()) + 1, false, frame));
+    CHECK(frame == 99);
 }

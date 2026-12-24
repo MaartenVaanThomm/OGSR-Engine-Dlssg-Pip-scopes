@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "splash.h"
+#include "../Include/window_mode.h"
 
 #include "resource.h"
 
@@ -62,6 +63,8 @@ static HWND logoOwnerWindow = nullptr;
 
 void ShowSplash(HINSTANCE hInstance)
 {
+    if (window_mode::background())
+        return; // no splash window may appear on or activate another monitor
     WNDCLASS wc = {0};
     wc.lpfnWndProc = DefWindowProc;
     wc.hInstance = hInstance;

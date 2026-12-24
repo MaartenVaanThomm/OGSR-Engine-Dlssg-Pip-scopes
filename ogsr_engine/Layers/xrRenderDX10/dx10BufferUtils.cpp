@@ -9,6 +9,11 @@ static bool refuseLegacyBuffer()
 {
     if (!HW.noLegacy)
         return false;
+    if (HW.nativeOnly)
+    {
+        r5_audit::emitStopWithStack([](const char* line) { Msg("%s", line); }, "legacy_buffer");
+        FATAL("R5 native-only: unsupported D3D11 buffer allocation");
+    }
     r5_audit::emitStop([](const char* line) { Msg("%s", line); }, "legacy_buffer");
     return true;
 }

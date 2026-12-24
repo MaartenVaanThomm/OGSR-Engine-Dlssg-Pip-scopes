@@ -282,9 +282,12 @@ public:
     virtual void destroy();
     virtual void reset_begin();
     virtual void reset_end();
+    void reset_native(); // 2G: join CPU workers without destroying native/CPU state
+    void reset_native_dimensions(u32 width, u32 height);
 
     virtual void level_Load(IReader*);
     virtual void level_Unload();
+    void release_live_caches(); // a quit can reach destroy() with the level still loaded
 
     static ID3DBaseTexture* texture_load(LPCSTR fRName, u32& ret_msize);
 

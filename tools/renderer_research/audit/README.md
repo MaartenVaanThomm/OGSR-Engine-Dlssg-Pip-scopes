@@ -38,6 +38,16 @@ Acceptance of `hybrid`, `r4` and `native` needs `--reconcile <cdb.log>` and `--e
 | `--diag phase/view[,..]` | where a diagnostic capture was requested, e.g. `game/outside` for `-level_ui_frames`. `diag<n>` work elsewhere, or off the main thread, rejects |
 | `--sites-only` | preparation v=1 logs only: site rows, verdict `ACCEPT-SITES-ONLY` |
 
+## Native acceptance (2G)
+
+A native claim is judged from independent CDB evidence plus the process's own records:
+
+* **CDB (independent)**: zero `on12_create` and `d3d11_create` hits, a clean `R5EXT exit=0`, a single zero teardown tail, and every total equal to the block.
+* **Process records**: `mode=native`; `on12`, `device11` and `unwrap` rows 0 (no imported R4 images); engine submissions and presents present; no unattributed or unclassified submission; no translated D3D11 work; no dropped records; one `R5AUDIT end rows=12 dropped=0`; no hooked calls after the block.
+Negatives that must fail: a hybrid log claimed as `--expect native`, an unknown row, a removed required row, a missing or dirty shutdown record, a CDB device creation, and a missing clean CDB exit.
+Tests: `test_native_claim.py`, with the positive fixture transformed from the real hybrid run `D:/m2r/h5` (skipped when that run is absent).
+
+
 ## Probe stops
 
 `-r5_no_legacy` logs end in `R5AUDIT stop <id>` and are never acceptance evidence. Ids: `invalid_flags`, `core_init`, `cancelled`, `allocator_missing`, `stage_pair`, `blender_missing`, `legacy_buffer`, `texture_load`, `pn_pair`, `guard_missing`, `render_target`, `device_reset`, `stream_unallocated`, `m2c_reload_mismatch`, `m2c_level`, `m2c_neg_frame_none`, `m2c_asset_error`. The checker also rejects `M2B error`, `M2B metadata fault`, `M2B negative`, `MDIGEST error`, `M2C error`, `M2C fault`, `M2C negative`, `M2C mismatch` and `MCAT verdict=FAIL` lines.

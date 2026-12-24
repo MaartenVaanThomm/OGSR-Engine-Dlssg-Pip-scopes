@@ -72,10 +72,12 @@ struct alignas(256) ReticleConstants {
     float misc_params[4]{}; // x=FOV, y=lensActive, z=hasScope, w=hasBase
     float misc_params2[4]{}; // x=hasInside, y=lensTraceMode, z=PSO pupil draw, w=pip_eyecup_c.w
     float pip_eyecup_p[4]{};
-    float padding[8]{};    // explicit trailing padding to 256 bytes (avoid C4324)
+    float r5_domain[4]{};  // HLSL c14: x = grade exposure scale (display-domain lens), yzw = eye_position
+    float r5_sun_w[4]{};   // HLSL c15: xyz = L_sun_dir_w (display-domain lens)
 };
 static_assert(sizeof(ReticleConstants) == 256, "ReticleConstants must be 256 bytes");
 static_assert(offsetof(ReticleConstants, pip_eyecup_p) == 208, "Pupil uniform must match HLSL c13");
+static_assert(offsetof(ReticleConstants, r5_domain) == 224, "Lens domain uniform must match HLSL c14");
 
 // Diagnostic payload for the existing -pbt main.blur.src.raw FP16 readback.
 inline int lensTraceMode() {
@@ -183,6 +185,7 @@ struct SlotState {
     UINT lensLayerHeight = 0;
     UINT lensLayerRtvStride = 0;
     bool lensLayersValid = false;
+    bool lensDisplay = false; // layers carry the housing for grade
 
     std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> staging;
 };
@@ -263,6 +266,11 @@ public:
         return {layers[0].Get(), layers[1].Get(), layers[2].Get()};
     }
 
+    // The current layers were drawn in R4's display domain.
+    bool lensDisplay(unsigned slotIndex) const noexcept {
+        return slotIndex < Slots && slots_[slotIndex].lensLayersValid && slots_[slotIndex].lensDisplay;
+    }
+
     void reset() {
         for (SlotState& s : slots_) {
             if (s.vb && s.vbMapped) {
@@ -297,6 +305,7 @@ public:
         pupilPso_.Reset();
         pupilPsoFormat_ = DXGI_FORMAT_UNKNOWN;
         lensLayerPso_.Reset();
+        lensDisplayPso_.Reset();
         vs_.Reset();
         ps_.Reset();
         srvHeap_.Reset();
@@ -339,7 +348,8 @@ public:
                    UINT pipWidth,
                    UINT pipHeight,
                    const level_pip::Sampling& pipSampling,
-                   const level_lens::Packet& lensPacket) {
+                   const level_lens::Packet& lensPacket,
+                   float displayExposure = 0.f) {
         invalidateLensLayers(slotIndex);
         if (!stream.active || stream.draws.empty()) {
             return S_OK;
@@ -408,7 +418,8 @@ public:
             hasExports && ex.param3.x == 0.f && ex.param3.y >= 0.f && ex.param3.y < 7.f &&
             std::fmod(std::trunc(ex.param4.w), 2.f) == 0.f;
         const PipelineVariant variant = hasPsoPupil ? PipelineVariant::PsoPupil :
-            (emitLayers ? PipelineVariant::LensLayers : PipelineVariant::Generic);
+            (!emitLayers ? PipelineVariant::Generic :
+                displayExposure > 0.f ? PipelineVariant::LensDisplay : PipelineVariant::LensLayers);
         HRESULT hr = ensurePipeline(device, targetFormat, variant);
         if (FAILED(hr)) return hr;
         if (emitLayers) {
@@ -637,6 +648,13 @@ public:
             cb.misc_params[1] = lensMaskActive ? 1.f : 0.f;
             cb.misc_params[2] = pipScope ? 1.f : 0.f;
             cb.misc_params[3] = hasBase[i] ? 1.f : 0.f;
+            cb.r5_domain[0] = displayExposure;
+            cb.r5_domain[1] = stream.eyeWorld.x;
+            cb.r5_domain[2] = stream.eyeWorld.y;
+            cb.r5_domain[3] = stream.eyeWorld.z;
+            cb.r5_sun_w[0] = stream.sunDirWorld.x;
+            cb.r5_sun_w[1] = stream.sunDirWorld.y;
+            cb.r5_sun_w[2] = stream.sunDirWorld.z;
             cb.misc_params2[0] = hasInside[i] ? 1.f : 0.f;
             cb.misc_params2[1] = psoPupilDraws[i] ? 0.f : static_cast<float>(traceMode);
             if (psoPupilDraws[i]) {
@@ -698,6 +716,7 @@ public:
             }
             list->ResourceBarrier(kLensLayerCount, barriers);
             slot.lensLayersValid = true;
+            slot.lensDisplay = variant == PipelineVariant::LensDisplay;
         }
 
         // Restore pip.scope to RENDER_TARGET (main.color is already RENDER_TARGET).
@@ -756,16 +775,19 @@ public:
     }
 
 private:
-    enum class PipelineVariant { Generic, LensLayers, PsoPupil };
+    enum class PipelineVariant { Generic, LensLayers, LensDisplay, PsoPupil };
 
     Microsoft::WRL::ComPtr<ID3D12PipelineState>& pipelineFor(PipelineVariant variant) {
         if (variant == PipelineVariant::LensLayers)
             return lensLayerPso_;
+        if (variant == PipelineVariant::LensDisplay)
+            return lensDisplayPso_;
         return variant == PipelineVariant::PsoPupil ? pupilPso_ : pso_;
     }
 
     HRESULT ensurePipeline(ID3D12Device* device, DXGI_FORMAT targetFormat, PipelineVariant variant) {
-        const bool emitLayers = variant == PipelineVariant::LensLayers;
+        const bool display = variant == PipelineVariant::LensDisplay;
+        const bool emitLayers = display || variant == PipelineVariant::LensLayers;
         const bool psoPupil = variant == PipelineVariant::PsoPupil;
         auto& pipeline = pipelineFor(variant);
         auto& pipelineFormat = psoPupil ? pupilPsoFormat_ : psoFormat_;
@@ -874,7 +896,8 @@ private:
         if (emitLayers || psoPupil) {
             const char* entry = emitLayers ? "PSMainLayers" : "PSMain";
             const D3D_SHADER_MACRO macros[] = {
-                {emitLayers ? "OGSR_RETICLE_LENS_MRT" : "OGSR_RETICLE_PSO_PUPIL", "1"}, {nullptr, nullptr}};
+                {emitLayers ? "OGSR_RETICLE_LENS_MRT" : "OGSR_RETICLE_PSO_PUPIL", "1"},
+                {display ? "R5_LENS_DISPLAY" : nullptr, display ? "1" : nullptr}, {nullptr, nullptr}};
             Microsoft::WRL::ComPtr<ID3DBlob> errors;
             const HRESULT hr = D3DCompile(level_reticle_shader::source,
                 sizeof(level_reticle_shader::source) - 1,
@@ -1260,6 +1283,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pupilPso_;
     DXGI_FORMAT pupilPsoFormat_ = DXGI_FORMAT_UNKNOWN;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> lensLayerPso_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> lensDisplayPso_;
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> srvHeap_;
