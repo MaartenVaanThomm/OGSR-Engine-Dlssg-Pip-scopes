@@ -38,7 +38,7 @@ param(
     [int]$Frame = 250,
     [ValidateRange(-1, 2)][int]$DropCascade = -1,
     [string]$MonitorScript = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223\movewin.ps1',
-    [string]$Monitor = 'DELA252',
+    [string]$Monitor = 'DELA1EB',
     [int]$TimeoutSec = 600,
     [switch]$LevelUi,
     [switch]$DryRun
