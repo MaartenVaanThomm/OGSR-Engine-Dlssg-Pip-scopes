@@ -447,7 +447,7 @@ void oldMode(const Module& module, const fs::path& out)
 
     // The M1 route culls nothing and keeps the first of two equal depths.
     lines.clear();
-    check("capture directory winding", captureRoot(out / "world_winding"));
+    check("capture directory winding", captureRoot(out / "world_winding_nosun"));
     check("createDeferred winding", api.createDeferred(module.window, log, true));
     check("uploadWorld winding", api.uploadWorld(&buffers));
     check("textures winding", textures(api, level, 101));
@@ -473,10 +473,10 @@ void oldMode(const Module& module, const fs::path& out)
     {
         const uint32_t drawn = idAt(out / "world_nosun" / "f0", spot.x, spot.y);
         check(std::string("M1 draws the back face: ") + spot.name,
-            drawn != 0 && drawn != ~0u && idAt(out / "world_winding" / "f0", spot.x, spot.y) == drawn);
+            drawn != 0 && drawn != ~0u && idAt(out / "world_winding_nosun" / "f0", spot.x, spot.y) == drawn);
     }
     check("M1 keeps the first of two equal depths",
-        idAt(out / "world_winding" / "f1", spots[0].x, spots[0].y) ==
+        idAt(out / "world_winding_nosun" / "f1", spots[0].x, spots[0].y) ==
             idAt(out / "world_nosun" / "f0", spots[0].x, spots[0].y));
     SetEnvironmentVariableW(L"OGSR_VK_WORLD_CAPTURE", nullptr);
 }
