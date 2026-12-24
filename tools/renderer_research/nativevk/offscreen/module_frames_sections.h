@@ -117,6 +117,22 @@ struct Equipment
     }
 };
 
+// A sun that lights the quads and casts nothing.
+inline vk_frame::SunShadows openSun()
+{
+    vk_frame::SunShadows sun{};
+    for (uint32_t c = 0; c < 3; ++c)
+    {
+        sun.cascades[c].transform[15] = 1.f;
+        sun.volume[c][0] = sun.volume[c][5] = 1 / 50.f;
+        sun.volume[c][14] = 0.8f, sun.volume[c][15] = 1.f;
+        float* s = sun.shadow[c];
+        s[0] = 0.025f, s[5] = -0.025f, s[10] = 0.05f, s[12] = s[13] = 0.5f, s[15] = 1.f;
+    }
+    sun.nearEdge = 1536, sun.farEdge = 1024;
+    return sun;
+}
+
 struct Glow // the emissive fixture's quads at z = 5
 {
     emissive_fixture::Scene fixture;

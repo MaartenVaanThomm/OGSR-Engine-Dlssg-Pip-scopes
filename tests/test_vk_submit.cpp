@@ -100,6 +100,43 @@ TEST(VkSubmit, SyntheticSectionFramesPassFrameValidation)
     }
 }
 
+// The frames module_frames.cpp submits with a section next to the sun or without
+// the wind: what only the GPU run would otherwise find.
+TEST(VkSubmit, SyntheticSunnySectionFrames)
+{
+    const scene::Level level;
+    const scene::Options options;
+    vk_frame::Wind wind{};
+    wind.image = 1;
+    const vk_frame::SunShadows sun = sections::openSun();
+    const auto sunny = [&](scene::Frame& frame) {
+        frame.view.sections |= vk_frame::Section::wind | vk_frame::Section::sun;
+        frame.view.wind = &wind;
+        frame.view.sun = &sun;
+    };
+    {
+        sections::Glow glow;
+        scene::Frame frame(level, options);
+        glow.apply(frame);
+        sunny(frame);
+        CHECK_EQ(validate(level, frame.frame), std::string());
+    }
+    {
+        scene::Frame frame(level, options);
+        frame.view.sections = 0;
+        sunny(frame);
+        CHECK_EQ(validate(level, frame.frame), std::string());
+    }
+    {
+        sections::Meadow meadow;
+        scene::Frame frame(level, options);
+        meadow.apply(frame);
+        frame.view.sections = vk_frame::Section::meadow;
+        frame.view.wind = nullptr;
+        CHECK_EQ(validate(level, frame.frame), std::string("meadow_needs_wind"));
+    }
+}
+
 // EquipmentPass compacts Frame::images to the ones its bindings name.
 TEST(VkSubmit, CompactKeepsOnlyNamedImages)
 {
