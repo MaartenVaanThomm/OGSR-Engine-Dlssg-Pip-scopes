@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -141,9 +142,21 @@ bool surface(const vk_game::Api& api, const scene::Level& level, uint32_t genera
         level.uvOffsets, 2);
 }
 
+// One capture directory per play number under the current root: the module
+// fails the frame that reuses one, and the files of the first would be scored.
+std::set<std::string> claimedPlays;
+std::string currentRoot;
+
+void claimPlay(int32_t play)
+{
+    if (play >= 0 && !claimedPlays.insert(currentRoot + "/f" + std::to_string(play)).second)
+        check("capture play used once: " + currentRoot + "/f" + std::to_string(play), false);
+}
+
 // The module reads this when it creates the level's World.
 bool captureRoot(const fs::path& root)
 {
+    currentRoot = root.string();
     std::error_code error;
     fs::create_directories(root, error);
     return SetEnvironmentVariableW(L"OGSR_VK_WORLD_CAPTURE", fs::absolute(root).c_str()) != 0;
@@ -170,6 +183,7 @@ void oldMode(const Module& module, const fs::path& out)
         check(std::string("packet ") + cases[i].name + " " + frame.error, frame.packet != nullptr);
         if (!frame.packet)
             break;
+        claimPlay(i);
         check(std::string("deferredFrame ") + cases[i].name, api.deferredFrame(&frame.flatScene, frame.packet));
     }
     check("unload", api.unloadWorld(101));
@@ -215,6 +229,7 @@ void oldMode(const Module& module, const fs::path& out)
         check(std::string("packet without sun ") + cases[i].name, frame.packet != nullptr);
         if (!frame.packet)
             break;
+        claimPlay(i);
         check(std::string("deferredFrame without sun ") + cases[i].name,
             api.deferredFrame(&frame.flatScene, frame.packet));
     }
@@ -244,6 +259,8 @@ bool submit(const vk_game::Api& api, const vk_frame::Frame& frame, vk_frame::Sta
 {
     vk_frame::Result result{};
     result.bytes = sizeof(result);
+    if (status != vk_frame::Status::Rejected && frame.views && frame.views[0].scene)
+        claimPlay(frame.views[0].scene->capturePlay);
     const bool accepted = api.submitFrame(&frame, &result);
     const bool ok = result.status == static_cast<uint32_t>(status) && token == result.token &&
         result.section == section && accepted == (status == vk_frame::Status::Submitted || status == vk_frame::Status::Skipped);
@@ -792,7 +809,9 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         check("shadowed light lights quad 0", all(change(baseline, lit, 60, 112), &Change::brighter));
         check("local caster shadows its box", all(change(lit, front, 60, 112), &Change::darker));
         check("local caster leaves the rest of the quad", same(change(lit, front, 34, 46)));
-        // The pass gives a light whose volume holds no caster nothing at all.
+        // A light whose volume holds no caster gets nothing, as in R4: it needs
+        // mapNormalCount or mapMatrixCount above 0 (r2_R_lights.cpp:49) and is
+        // otherwise erased from the light task (r2_R_lights.cpp:91-101).
         const fs::path empty = lamp(44, {1, 1, Caster::Nothing}, "local volume without casters");
         check("a volume without casters is not lit unshadowed", all(change(lit, empty, 60, 112), &Change::darker));
         const fs::path most = lamp(45, {64, 64}, "64 local volumes");
