@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "level_local.h"
 #include "level_texture.h"
 #include "module_frames_scene.h"
 
@@ -459,6 +460,10 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         samePlanes("still tree mode under wind", baseline, windy(24, 2, east, 1.f, "still tree under wind"));
         check("branch wind moves the tree",
             read(windy(25, 3, east, 1.f, "branch wind") / "main.depth.raw") != read(baseline / "main.depth.raw"));
+        // No velocity and no minimum speed (setup[3]): the trunk and branch
+        // modules must reproduce the still tree in every plane.
+        samePlanes("trunk wind of speed zero", baseline, windy(27, 1, east, 0.f, "trunk wind, speed zero"));
+        samePlanes("branch wind of speed zero", baseline, windy(28, 3, east, 0.f, "branch wind, speed zero"));
         scene::Frame frame(level, options(26));
         frame.extra[3].wind = 1;
         submit(api, frame.frame, vk_frame::Status::Submitted, "", "after wind, section inactive");
@@ -494,7 +499,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             statics.visual = quad.visual, statics.material = quad.material;
             statics.stride = quad.stride, statics.baseVertex = quad.baseVertex;
             statics.vertexCount = quad.vertexCount, statics.firstIndex = quad.firstIndex;
-            statics.indexCount = quad.indexCount, statics.lod = -1, statics.uvOffset = 24;
+            statics.indexCount = quad.indexCount, statics.lod = -1;
             statics.image = vk_frame::unused;
             statics.mode = static_cast<uint32_t>(level_shadow::Mode::Opaque);
 
@@ -610,8 +615,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             scene::Frame frame(level, options(-1));
             frame.view.sections = vk_frame::Section::sun;
             frame.view.sun = &sun;
-            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_needs_wind", "sun without wind",
-                vk_frame::Section::sun);
+            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_needs_wind", "sun without wind");
         }
         {
             scene::Options o = options(-1);
@@ -620,13 +624,192 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             frame.view.sections = vk_frame::Section::wind | vk_frame::Section::sun;
             frame.view.wind = &wind;
             frame.view.sun = &sun;
-            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_inactive", "sun section with the sun off",
-                vk_frame::Section::sun);
+            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_inactive", "sun section with the sun off");
         }
         {
             scene::Frame frame(level, options(36));
             submit(api, frame.frame, vk_frame::Status::Submitted, "", "after rejected sun frames");
             samePlanes("after rejected sun frames", baseline, out / "world" / "f36");
+        }
+    }
+
+    // Local. Shadowed lights 6 in front of quad 0; the caster is a model quad
+    // halfway, so its shadow is twice its size.
+    {
+        enum class Caster { Nothing, Outside, Front };
+        struct Lamp
+        {
+            uint32_t lights = 1, volumes = 1;
+            Caster caster = Caster::Outside;
+            bool spot = false, halfCookie = false, sun = false, wind = true;
+        };
+        const auto lamp = [&](int32_t play, const Lamp& set, const std::string& what,
+                              vk_frame::Status status = vk_frame::Status::Submitted, const char* token = "",
+                              uint32_t section = vk_frame::unused) {
+            scene::Options o = options(play);
+            o.shadowed = set.lights;
+            o.spot = set.spot;
+            scene::Frame frame(level, o);
+            const std::filesystem::path dir = out / "world" / ("f" + std::to_string(play));
+            if (!frame.packet)
+            {
+                check(what + ": packet " + frame.error, false);
+                return dir;
+            }
+            // Row vectors, looking along +z, 90 degrees, near 0.1, far 20.
+            constexpr float a = 20.f / 19.9f;
+            const float* at = scene::shadowedAt;
+            const float clip[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, a, 1, -at[0], -at[1], -0.1f * a - a * at[2], -at[2]};
+            const auto adjusted = [&](bool shadow, float (&result)[16]) {
+                float t[16];
+                level_local::detail::texelAdjust(1024, shadow, t, 3072);
+                for (int i = 0; i < 4; ++i)
+                    for (int j = 0; j < 4; ++j)
+                    {
+                        result[i * 4 + j] = 0;
+                        for (int k = 0; k < 4; ++k)
+                            result[i * 4 + j] += clip[i * 4 + k] * t[k * 4 + j];
+                    }
+            };
+
+            struct ModelVertex { float position[3], uv[2]; uint16_t joints[4]; float weights[4]; };
+            const float shift = set.caster == Caster::Front ? 0.f : 40.f;
+            const float x = at[0] - 1 + shift, y = at[1] - 1;
+            const ModelVertex vertices[4] = {{{x, y, 7}}, {{x, y + 2, 7}}, {{x + 2, y + 2, 7}}, {{x + 2, y, 7}}};
+            const uint16_t indices[6] = {0, 1, 2, 0, 2, 3};
+            const vk_frame::Mesh mesh{1, vertices, indices, static_cast<uint32_t>(vk_frame::MeshKind::ShadowModel),
+                44, 4, 6, 0, 0};
+            vk_frame::ModelDraw model{};
+            for (int i = 0; i < 4; ++i)
+                model.objectWorld[i * 5] = model.world[i * 5] = 1.f;
+            std::memcpy(model.wvp, clip, sizeof(clip));
+            model.model = 7;
+            model.indexCount = 6, model.vertexCount = 4;
+            model.image = vk_frame::unused;
+            const vk_frame::PassItem item{0, static_cast<uint32_t>(vk_frame::ItemKind::Model), 0};
+
+            // A spot cookie, in Frame::images after the model images.
+            std::vector<uint8_t> cookie(64, 255);
+            for (uint32_t i = 0; set.halfCookie && i < 16; ++i)
+                if (i % 4 < 2)
+                    cookie[i * 4] = cookie[i * 4 + 1] = cookie[i * 4 + 2] = 0;
+            std::vector<vk_game::DeferredModelImage> images;
+            vk_game::DeferredPacket packet = *frame.packet;
+            images.assign(packet.modelImages, packet.modelImages + packet.modelImageCount);
+            static const char name[] = "cookie";
+            images.push_back({name, 6, 4, 4, 1, static_cast<uint32_t>(level_texture::Format::RGBA8),
+                level_model_surface::hashBytes(cookie.data(), cookie.size()), cookie.data(), 64});
+            packet.modelImages = images.data();
+            packet.modelImageCount = static_cast<uint32_t>(images.size());
+            frame.view.deferred = &packet;
+            frame.frame.images = images.data();
+            frame.frame.imageCount = packet.modelImageCount;
+            frame.frame.meshes = &mesh;
+            frame.frame.meshCount = 1;
+
+            std::vector<vk_frame::LocalVolume> volumes(set.volumes);
+            for (uint32_t i = 0; i < set.volumes; ++i)
+            {
+                vk_frame::LocalVolume& v = volumes[i];
+                std::memcpy(v.graph.transform, clip, sizeof(clip));
+                if (set.caster != Caster::Nothing)
+                {
+                    v.graph.order = {&item, 1, 0};
+                    v.graph.models = &model;
+                    v.graph.modelCount = 1;
+                }
+                adjusted(true, v.shadow);
+                adjusted(false, v.lmap);
+                v.light = i;
+                v.edge = 1024;
+                v.cookie = set.spot ? packet.modelImageCount - 1 : vk_frame::unused;
+            }
+            const vk_frame::LocalShadows local{volumes.data(), set.volumes, 3072, 1536, 1024};
+            vk_frame::Wind wind{};
+            wind.image = 1;
+            wind.setup[1] = 1.f, wind.setup[2] = 4.f;
+            vk_frame::SunShadows sun{};
+            for (uint32_t c = 0; c < 3; ++c)
+            {
+                sun.cascades[c].transform[15] = 1.f;
+                sun.volume[c][0] = sun.volume[c][5] = 1 / 50.f;
+                sun.volume[c][14] = 0.8f, sun.volume[c][15] = 1.f;
+                float* s = sun.shadow[c];
+                s[0] = 0.025f, s[5] = -0.025f, s[10] = 0.05f, s[12] = s[13] = 0.5f, s[15] = 1.f;
+            }
+            sun.nearEdge = 1536, sun.farEdge = 1024;
+            frame.view.sections = vk_frame::Section::local;
+            frame.view.local = &local;
+            if (set.wind)
+                frame.view.sections |= vk_frame::Section::wind, frame.view.wind = &wind;
+            if (set.sun)
+                frame.view.sections |= vk_frame::Section::sun, frame.view.sun = &sun;
+            submit(api, frame.frame, status, token, what, section);
+            return dir;
+        };
+        // Accum red inside a pixel box of quad 0: darker and brighter counts.
+        struct Change { uint32_t tested = 0, darker = 0, brighter = 0; };
+        const auto change = [&](const fs::path& a, const fs::path& b, uint32_t x0, uint32_t x1) {
+            const auto before = read(a / "main.accum.raw"), after = read(b / "main.accum.raw");
+            Change got;
+            if (before.size() != size_t(scene::width) * scene::height * 8 || after.size() != before.size())
+                return got;
+            for (uint32_t y = 64; y < 116; ++y)
+                for (uint32_t x = x0; x < x1; ++x)
+                {
+                    uint16_t p, q;
+                    std::memcpy(&p, &before[(size_t(y) * scene::width + x) * 8], 2);
+                    std::memcpy(&q, &after[(size_t(y) * scene::width + x) * 8], 2);
+                    ++got.tested;
+                    got.darker += q < p;
+                    got.brighter += q > p;
+                }
+            return got;
+        };
+        const auto all = [](const Change& c, uint32_t Change::*kind) { return c.tested && c.*kind == c.tested; };
+        const auto same = [](const Change& c) { return c.tested && !c.darker && !c.brighter; };
+
+        samePlanes("zero local volumes", baseline,
+            lamp(40, {0, 0}, "local section without shadowed lights"));
+        const fs::path lit = lamp(41, {}, "local, caster outside");
+        const fs::path front = lamp(42, {1, 1, Caster::Front}, "local, caster in front");
+        samePlanes("local repeats", front, lamp(43, {1, 1, Caster::Front}, "local, caster in front again"));
+        check("shadowed light lights quad 0", all(change(baseline, lit, 60, 112), &Change::brighter));
+        check("local caster shadows its box", all(change(lit, front, 60, 112), &Change::darker));
+        check("local caster leaves the rest of the quad", same(change(lit, front, 34, 46)));
+        // The pass gives a light whose volume holds no caster nothing at all.
+        const fs::path empty = lamp(44, {1, 1, Caster::Nothing}, "local volume without casters");
+        check("a volume without casters is not lit unshadowed", all(change(lit, empty, 60, 112), &Change::darker));
+        const fs::path most = lamp(45, {64, 64}, "64 local volumes");
+        check("64 volumes add up", all(change(lit, most, 60, 112), &Change::brighter));
+        const fs::path white = lamp(46, {1, 1, Caster::Outside, true}, "spot with a white cookie");
+        const fs::path half = lamp(47, {1, 1, Caster::Outside, true, true}, "spot with a half cookie");
+        check("cookie darkens its black half", all(change(white, half, 60, 76), &Change::darker));
+        check("cookie keeps its white half", same(change(white, half, 96, 112)));
+        const fs::path both = lamp(48, {1, 1, Caster::Outside, false, false, true}, "sun and local");
+        const fs::path bothFront = lamp(49, {1, 1, Caster::Front, false, false, true}, "sun and local, caster");
+        check("sun adds to the local light", all(change(lit, both, 60, 112), &Change::brighter));
+        check("local caster shadows under the sun", all(change(both, bothFront, 60, 112), &Change::darker));
+
+        {
+            scene::Options o = options(-1);
+            o.shadowed = 1;
+            const scene::Frame frame(level, o);
+            submit(api, frame.frame, vk_frame::Status::Rejected, "local_shadow_missing",
+                "shadowed light without the Local section");
+        }
+        // vk_frame::validate reports a section by its index, not its bit.
+        constexpr uint32_t localIndex = 2;
+        lamp(-1, {1, 0}, "shadowed light without its volume", vk_frame::Status::Rejected, "local_volume_count",
+            localIndex);
+        lamp(-1, {65, 65}, "65 local volumes", vk_frame::Status::Rejected, "local_count_limit",
+            localIndex);
+        lamp(-1, {1, 1, Caster::Outside, false, false, false, false}, "local without wind",
+            vk_frame::Status::Rejected, "local_needs_wind");
+        {
+            scene::Frame frame(level, options(50));
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "after local, section inactive");
+            samePlanes("inactive local after active", baseline, out / "world" / "f50");
         }
     }
 
@@ -719,7 +902,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
     // Every section is rejected by name, and the device stays usable.
     const char* const sections[] = {"wind", "sun", "local", "wallmarks", "meadow", "equipment", "emissive",
         "forward", "blended"};
-    for (uint32_t i = 2; i < 9; ++i) // 0 and 1, wind and sun, are drawn
+    for (uint32_t i = 3; i < 9; ++i) // 0 to 2, wind, sun and local, are drawn
     {
         scene::Frame frame(level, options(-1));
         frame.view.sections = 1u << i;

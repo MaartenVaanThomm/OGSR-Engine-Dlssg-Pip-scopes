@@ -225,6 +225,24 @@ inline level_model_surface::Binding modelBinding(level_model_surface::Mode mode,
     return b;
 }
 
+constexpr float shadowedAt[3] = {-13.f, 5.f, 4.f}; // in front of quad 0
+
+inline level_lighting::Light shadowedLight(bool spot)
+{
+    level_lighting::Light light{};
+    light.kind = spot ? level_lighting::Kind::Spot : level_lighting::Kind::OmniFace;
+    light.shadow = 1;
+    std::memcpy(light.position, shadowedAt, sizeof(shadowedAt));
+    light.direction[2] = 1.f;
+    light.cosHalf = std::cos(0.7853981634f);
+    light.range = 30.f;
+    light.invRange2 = 1.f / ((0.95f * 30.f) * (0.95f * 30.f));
+    light.color[0] = light.color[1] = light.color[2] = 1.f;
+    light.specular = 0.5f;
+    light.lod = 1.f;
+    return light;
+}
+
 // Corner order of every quad: bottom left, top left, top right, bottom right.
 inline void corner(uint32_t i, float half, float position[3], float normal[3])
 {
@@ -250,6 +268,10 @@ struct Options
     // Modes 10-12 on the rigid and skinned quads; 0 keeps Bump.
     uint32_t modelMode = 0;
     float detailScale = 4.f, foliageGloss = 0.6f, wetness = 0.3f;
+    // Shadowed lights before the point light: omni faces, or spots, looking
+    // along +z from shadowedAt.
+    uint32_t shadowed = 0;
+    bool spot = false;
 };
 
 // One frame. Owns everything the pointers reach; not copyable.
@@ -354,6 +376,7 @@ struct Frame
         direct.sun[0] = 1.f, direct.sun[1] = 0.9f, direct.sun[2] = 0.8f;
         lighting = lightingStream(options.generation, options.plant == Plant::Light);
         lighting.sunActive = options.sunActive ? 1 : 0;
+        lighting.lights.insert(lighting.lights.begin(), options.shadowed, shadowedLight(options.spot));
         weather = weatherStream(options.generation, options.plant == Plant::Weather);
         packet = storage.pack(lighting, staticMaterial, gloss, hemi, weather, direct, models,
             flatScene, textureCount, error);

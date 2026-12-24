@@ -36,7 +36,7 @@
 #include "game_skin_spv.h"
 #include "game_deferred_spv.h"
 #include "textures.h"
-#include "sun_stage.h"
+#include "light_stage.h"
 #include "vk_deferred_packet.h"
 #include "level_atmosphere.h"
 #include "level_hands.h"
@@ -1028,7 +1028,7 @@ struct World::State
     // borrowed Textures. One LightTargets per slot, the rest once per World.
     const Textures* textures = nullptr;
     const LevelGpu* levelGpu = nullptr; // uploadLevel route only
-    std::array<std::unique_ptr<SunStage>, Ui::slotCount> sunStages;
+    std::array<std::unique_ptr<LightStage>, Ui::slotCount> lightStages;
     bool deferredArmed = false;
     std::unique_ptr<DeferredSurface> deferredSurface;
     std::unique_ptr<DeferredModelAssets> deferredAssets;
@@ -2555,28 +2555,33 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     targets.toSampled(cmd, LightTargets::Plane::Position);
     // A new-route frame without the Sun section has no direct sun.
     vk_game::DeferredPacket lit = packet;
-    VkImage accumulation = VK_NULL_HANDLE;
     if (sections && !sections->sun)
         lit.sunActive = 0;
-    else if (sections)
+    VkImage accumulation = VK_NULL_HANDLE;
+    const bool local = sections && sections->local && sections->local->count;
+    if (sections && (sections->sun || local))
     {
-        check(s.levelGpu != nullptr, "sun section without uploaded level");
-        slot.targets[2].toSampled(cmd);
-        auto& stage = s.sunStages[frame.slot];
+        check(s.levelGpu != nullptr, "light sections without uploaded level");
+        if (sections->sun)
+            slot.targets[2].toSampled(cmd);
+        auto& stage = s.lightStages[frame.slot];
         if (!stage)
-            stage = std::make_unique<SunStage>(s.physicalDevice, s.device);
-        const SunCasters casters{sections->sun, sections->wind, sections->meshes, sections->meshCount, s.levelGpu,
-            s.textures, sections->frameImages};
+            stage = std::make_unique<LightStage>(s.physicalDevice, s.device);
+        const CasterInputs casters{sections->wind, sections->meshes, sections->meshCount, s.levelGpu, s.textures,
+            sections->frameImages};
         LocalLightInputs light;
         light.view = packet.view;
         light.projection = packet.projection;
         light.response = packet.directResponse;
         light.lights = packet.lights;
         light.lightCount = packet.lightCount;
-        light.sunActive = packet.sunActive;
+        light.sun = sections->sun;
+        light.sunActive = lit.sunActive;
         light.sunColor = packet.sunColor;
         light.sunDirection = packet.sunDirection;
         light.unscaledSun = packet.directSun;
+        light.local = sections->local;
+        light.frameImages = sections->frameImages;
         light.cameraDepth = slot.targets[2].view;
         light.objectId = slot.targets[0].view;
         light.albedoGloss = targets.view(LightTargets::Plane::Albedo);

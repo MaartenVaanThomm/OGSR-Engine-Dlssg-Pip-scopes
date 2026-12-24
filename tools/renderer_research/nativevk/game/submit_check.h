@@ -25,7 +25,7 @@ inline const char* sectionToken(uint32_t bit)
     return "section_unknown_not_drawn";
 }
 
-inline constexpr uint32_t drawnSections = vk_frame::Section::wind | vk_frame::Section::sun;
+inline constexpr uint32_t drawnSections = vk_frame::Section::wind | vk_frame::Section::sun | vk_frame::Section::local;
 
 // Names the first part of a structurally readable frame that is not drawn, or
 // returns null. view and section receive the Result fields.
@@ -69,6 +69,37 @@ inline const char* staticExtra(const vk_frame::View& view, const level_surface::
         const uint32_t material = view.scene->draws[i].material;
         if (material < bindingCount && bindings[material].kind == level_surface::Kind::Terrain)
             return "static_extra_terrain_cutout";
+    }
+    ordinal = vk_frame::unused;
+    return nullptr;
+}
+
+// Null when the lights can be drawn: a shadowed light needs its map from the
+// Local section (it is not drawn unshadowed), and the pass binds at most two
+// spot cookies. local is View::local of a frame that passed
+// vk_frame::validate, or null without the section.
+inline const char* localLights(const vk_game::DeferredPacket& packet, const vk_frame::LocalShadows* local,
+    uint32_t& ordinal)
+{
+    if (!local)
+        for (uint32_t i = 0; i < packet.lightCount; ++i)
+            if (packet.lights[i].shadow)
+            {
+                ordinal = i;
+                return "local_shadow_missing";
+            }
+    uint32_t cookies[2]{vk_frame::unused, vk_frame::unused};
+    for (uint32_t i = 0; local && i < local->count; ++i)
+    {
+        const uint32_t cookie = local->volumes[i].cookie;
+        if (cookie == vk_frame::unused || cookie == cookies[0] || cookie == cookies[1])
+            continue;
+        if (cookies[1] != vk_frame::unused)
+        {
+            ordinal = i;
+            return "local_cookie_limit";
+        }
+        cookies[cookies[0] == vk_frame::unused ? 0 : 1] = cookie;
     }
     ordinal = vk_frame::unused;
     return nullptr;
