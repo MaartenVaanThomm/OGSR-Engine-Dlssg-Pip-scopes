@@ -193,6 +193,7 @@ void unload()
     auto& cat = level_catalog::instance();
     if (!cat.active)
         return;
+    Msg("LEVELCAT unload");
     level_live_bridge::onLevelUnload();
     if (!level_backend::levelUnload())
         FATAL("level_backend::levelUnload failed");

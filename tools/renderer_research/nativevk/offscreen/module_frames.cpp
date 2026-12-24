@@ -1166,6 +1166,10 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             uint32_t extras = 0;
             bool extrasFirst = false, twin = false;
             bool glow = false; // an Emissive section whose one draw is off screen
+            // With cookie2At >= 0 only that volume takes cookie 1, chosen
+            // through the packer's mask; mask64 plants a 64-bit read of it.
+            int cookie2At = -1;
+            bool mask64 = false;
         };
         const auto lamp = [&](int32_t play, const Lamp& set, const std::string& what,
                               vk_frame::Status status = vk_frame::Status::Submitted, const char* token = "",
@@ -1273,7 +1277,16 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
                 adjusted(false, v.lmap);
                 v.light = i;
                 v.edge = 1024;
-                v.cookie = set.spot ? firstCookie + i % set.cookies : vk_frame::unused;
+                uint32_t slot = i % set.cookies;
+                if (set.cookie2At >= 0)
+                {
+                    level_local::CookieMask mask;
+                    mask.set(static_cast<size_t>(set.cookie2At));
+                    if (set.mask64)
+                        mask = level_local::CookieMask(level_local::maskLow(mask));
+                    slot = level_local::secondCookie(mask, i) ? 1u : 0u;
+                }
+                v.cookie = set.spot ? firstCookie + slot : vk_frame::unused;
             }
             const vk_frame::LocalShadows local{volumes.data(), set.volumes, 3072, 1536, 1024};
             vk_frame::Wind wind{};
@@ -1410,8 +1423,22 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         constexpr uint32_t localIndex = 2;
         lamp(-1, {1, 0}, "shadowed light without its volume", vk_frame::Status::Rejected, "local_volume_count",
             localIndex);
-        lamp(-1, {65, 65}, "65 local volumes", vk_frame::Status::Rejected, "local_count_limit",
+        lamp(-1, {81, 81}, "81 local volumes", vk_frame::Status::Rejected, "local_count_limit",
             localIndex);
+        // M2: 80 volumes, and the second cookie on a volume beyond bit 63.
+        const fs::path eighty = lamp(55, {80, 80}, "80 local volumes");
+        check("80 volumes add up", all(change(most, eighty, 60, 112), &Change::brighter));
+        const auto beyond = [&](int32_t play, bool half, bool mask64, const std::string& what) {
+            Lamp set{72, 72, Caster::Outside, true, false, false, true, 2, half};
+            set.cookie2At = 70, set.mask64 = mask64;
+            return lamp(play, set, what);
+        };
+        const fs::path farWhite = beyond(56, false, false, "volume 70, white second cookie");
+        const fs::path farHalf = beyond(57, true, false, "volume 70, half second cookie");
+        check("cookie on volume 70 is sampled", all(change(farWhite, farHalf, 60, 76), &Change::darker) &&
+            same(change(farWhite, farHalf, 96, 112)));
+        const fs::path farLost = beyond(58, true, true, "volume 70, mask read as 64 bits");
+        check("planted 64-bit cookie mask detected", same(change(farWhite, farLost, 60, 76)));
         lamp(-1, {1, 1, Caster::Outside, false, false, false, false}, "local without wind",
             vk_frame::Status::Rejected, "local_needs_wind");
         {

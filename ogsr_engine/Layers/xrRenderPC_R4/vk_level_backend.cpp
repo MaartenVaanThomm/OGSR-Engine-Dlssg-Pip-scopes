@@ -57,6 +57,11 @@ class VkLevelBackend final : public level_backend::Backend
     vk_frame::Storage storage;
     bool hasPending = false, loggedPass = false, loggedDeclined = false, loggedSkip = false,
          loggedDropped = false; // once per level
+    // Loading views (no play number) since the level began, reported once at
+    // the first play frame.
+    uint32_t preplaySubmitted = 0, preplayDropped = 0;
+    std::map<std::string, uint32_t> preplayTokens;
+    bool loggedPreplay = false;
     std::string rejected = "none";
     int rejectedOrdinal = -1;
 
@@ -68,8 +73,25 @@ class VkLevelBackend final : public level_backend::Backend
         const bool fatal = pending.view.play != level_live::kUnavailablePlay;
         Msg("R5VK collect validate result=FAIL dev=%u play=%u token=%s ordinal=%d fatal=%u", pending.view.frame,
             pending.view.play, token.c_str(), ordinal, fatal ? 1u : 0u);
+        if (!fatal)
+            dropPreplay(token);
         storage.reset();
         return !fatal;
+    }
+
+    void dropPreplay(const std::string& token)
+    {
+        ++preplayDropped;
+        ++preplayTokens[token];
+    }
+
+    void reportPreplay()
+    {
+        Msg("R5VK collect preplay submitted=%u dropped=%u tokens=%zu", preplaySubmitted, preplayDropped,
+            preplayTokens.size());
+        for (const auto& [token, count] : preplayTokens)
+            Msg("R5VK collect preplay token=%s count=%u", token.c_str(), count);
+        loggedPreplay = true;
     }
 
     bool validate(uint32_t& ordinal, std::string& token) const
@@ -177,6 +199,9 @@ class VkLevelBackend final : public level_backend::Backend
         textureCount = textureUploaded = 0;
         moduleHasLevel = false;
         loggedDropped = false;
+        preplaySubmitted = preplayDropped = 0;
+        preplayTokens.clear();
+        loggedPreplay = false;
     }
 
 public:
@@ -302,6 +327,10 @@ public:
             return true;
         }
         pending.view = source;
+        if (source.play == level_live::kUnavailablePlay)
+            ++preplaySubmitted;
+        else if (!loggedPreplay)
+            reportPreplay();
         // The module resolves submitFrame frames with R4's height fog; ABI 13
         // carries no main-view flag to turn it off.
         if (!ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG))
@@ -432,8 +461,11 @@ public:
         {
             // Without the module's level upload (V3a) nothing can be drawn.
             if (moduleHasLevel && vk_collect::dropSubmit(result.status, pending.view.play))
+            {
+                dropPreplay(std::string(result.token, strnlen(result.token, sizeof(result.token))));
                 Msg("R5VK collect submit dropped dev=%u play=%u token=%.64s fatal=0", pending.view.frame,
                     pending.view.play, result.token);
+            }
             else if (moduleHasLevel)
             {
                 Msg("! R5VK collect submit failed dev=%u token=%.64s", pending.view.frame, result.token);

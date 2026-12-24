@@ -2336,7 +2336,12 @@ inline void logSunAccepted(
             localLine.push_back(' ');
             level_live::appendDigest(localLine, local.cookie2->hash);
             localLine.push_back(' ');
-            level_live::appendDigest(localLine, local.cookie2Mask);
+            level_live::appendDigest(localLine, level_local::maskLow(local.cookie2Mask));
+            // Bits 64 and up: a second word, only when set.
+            if (level_local::maskHigh(local.cookie2Mask) != 0u) {
+                localLine.push_back(' ');
+                level_live::appendDigest(localLine, level_local::maskHigh(local.cookie2Mask));
+            }
         }
         Msg("%s", localLine.c_str());
         const char* localView = pip ? "pip" : "main";
@@ -2665,7 +2670,6 @@ inline void commit(
     if (sunArmed) {
         if (sunShadow->stream.active &&
             (!view.deferred || !view.lighting.active || view.lighting.sunActive != (sunShadow->inactive ? 0u : 1u) ||
-                view.play == level_live::kUnavailablePlay ||
                 sunShadow->stream.generation != view.lighting.generation)) {
             fail("shadow_generation_mismatch");
             return;
@@ -2876,7 +2880,11 @@ inline void commit(
                 level_live::appendDigest(localFailLine,
                     failedLocal.cookie2 ? failedLocal.cookie2->hash : 0u);
                 localFailLine.push_back(' ');
-                level_live::appendDigest(localFailLine, failedLocal.cookie2Mask);
+                level_live::appendDigest(localFailLine, level_local::maskLow(failedLocal.cookie2Mask));
+                if (level_local::maskHigh(failedLocal.cookie2Mask) != 0u) {
+                    localFailLine.push_back(' ');
+                    level_live::appendDigest(localFailLine, level_local::maskHigh(failedLocal.cookie2Mask));
+                }
                 Msg("%s", localFailLine.c_str());
                 if (localDiag.index != level_local::kNoIndex) {
                     std::string localHead;
@@ -3004,7 +3012,7 @@ inline void commit(
         view.pipWind = windRequested;
     else
         view.mainWind = level_view::mainTreeWindEnabled(windRequested, level_lighting_bridge::sun(),
-            play != level_live::kUnavailablePlay);
+            level_lighting_bridge::sunArmed(play));
     if (level_view::treeWindEnabled(view)) {
         const uint32_t imageCount = static_cast<uint32_t>(level_texture::instance().names.size());
         const level_shadow::Wind& frameWind = level_view::frameWind(view);
@@ -3428,6 +3436,13 @@ inline void commit(
     // Live per-view 3DSS reticle draw export (main view only, inactive in legacy/unzoomed).
     if (!pip) {
         level_reticle_bridge::harvestMain(renderer, view, s.generation);
+        // The values R4 binds as eye_position and L_sun_dir_w.
+        if (view.reticle.active && g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv) {
+            const auto& eye = Device.vCameraPosition;
+            const auto& sun = g_pGamePersistent->Environment().CurrentEnv->sun_dir;
+            view.reticle.eyeWorld = {eye.x, eye.y, eye.z};
+            view.reticle.sunDirWorld = {sun.x, sun.y, sun.z};
+        }
         if (view.reticle.active && std::strstr(GetCommandLineA(), "-lwm"))
             view.reticle.lensMaskControl = true;
     }
@@ -3493,13 +3508,14 @@ inline void commit(
                             // Match the R4 L_sun_color recorder and E4 Lua texture binding.
                             shafts.final.sunColor = {env.sun_color.x, env.sun_color.y, env.sun_color.z, 0.f};
                             if (const auto* resources = Device.m_pRender->GetResourceManager()) {
+                                // Nothing creates a surface for this name, so R4 binds a null SRV.
+                                // Native-only loads no sunshaft blender and never registers it.
                                 const auto textures = resources->FindTexture("$user$jitter_hq");
-                                if (!textures.empty()) {
-                                    const auto* texture = static_cast<const CTexture*>(textures.front());
-                                    // vk_collect has no D3D view; a registered texture is what R4 binds.
-                                    shafts.final.jitterHq = level_backend::collecting() || texture->get_SRView()
-                                        ? level_post_shafts::JitterHq::bound : level_post_shafts::JitterHq::nullSrv;
-                                }
+                                const auto* texture = textures.empty()
+                                    ? nullptr : static_cast<const CTexture*>(textures.front());
+                                // vk_collect has no D3D view; a registered texture is what R4 binds.
+                                shafts.final.jitterHq = texture && (level_backend::collecting() || texture->get_SRView())
+                                    ? level_post_shafts::JitterHq::bound : level_post_shafts::JitterHq::nullSrv;
                             }
                         }
                     }

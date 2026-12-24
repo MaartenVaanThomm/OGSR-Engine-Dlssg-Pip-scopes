@@ -1073,6 +1073,30 @@ TEST(LevelLocal, TwoCookiesBit63)
     }
 }
 
+// M2: the cap is 80; the mask follows it. Test by Claude Sonnet 5.6.
+TEST(LevelLocal, EightyVolumesCookieBit70)
+{
+    level_catalog::Catalog cat;
+    CHECK(MakeCatalog(cat));
+    Stream many = BaseLighting();
+    for (int i = 0; i < 80; ++i)
+        many.lights.push_back(Spot(1.0f + static_cast<float>(i), -3.0f, 20.0f));
+    std::vector<float> cones(80, 1.047f);
+    level_local::Stream local = ActiveStream(many, cones, 1024);
+    local.cookie = MakeCookie();
+    local.cookie2 = MakeCookie2();
+    local.cookie2Mask.set(70);
+    CHECK_EQ(local.volumes.size(), static_cast<size_t>(80));
+    CHECK(Valid(local, many, cat));
+    CHECK(level_local::secondCookie(local.cookie2Mask, 70));
+    CHECK(!level_local::secondCookie(local.cookie2Mask, 6));
+    CHECK(!level_local::secondCookie(local.cookie2Mask, 80));
+    CHECK_EQ(level_local::maskLow(local.cookie2Mask), 0ULL);
+    CHECK_EQ(level_local::maskHigh(local.cookie2Mask), 1ULL << 6);
+    local.volumes.push_back(local.volumes.back());
+    CHECK(!Valid(local, many, cat));
+}
+
 TEST(LevelLocal, DiagnosisTokensAndReset)
 {
     level_catalog::Catalog cat;

@@ -1513,14 +1513,15 @@ void level_hands_bridge::onMainDynamicEnd(R_dsgraph_structure& dsgraph, bool dra
     if (!level_hands_bridge::beginMain(Device.dwFrame, &Device.mFullTransform_hud.m[0][0]))
         return;
     // [N7 M4] primary HUD equipment: the equipment view opens at the same
-    // boundary only when the exact -level_fx arm is live and this playback
-    // frame will actually carry the shadow/wallmark streams. Preplay frames
-    // never open one, so no producer work - ROS replay, image resolves, mesh
-    // cache entries - is done only to be discarded at prepare.
+    // boundary only when the exact -level_fx arm is live and this frame will
+    // actually carry the shadow/wallmark streams, so no producer work - ROS
+    // replay, image resolves, mesh cache entries - is done only to be
+    // discarded at prepare.
     if (level_lighting_bridge::fx())
     {
         const int playIdx = level_lighting_bridge::renderFrameIndex();
-        if (playIdx >= 0 && level_lighting_bridge::sunArmed(static_cast<u32>(playIdx)))
+        if (level_lighting_bridge::sunArmed(
+                playIdx < 0 ? level_live::kUnavailablePlay : static_cast<u32>(playIdx)))
             level_equipment_bridge::beginMain(Device.dwFrame);
     }
 

@@ -1916,7 +1916,7 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
             out.light = s.ordinal, out.edge = s.edge;
             const bool spot = s.ordinal < v.lighting.lights.size() &&
                 v.lighting.lights[s.ordinal].kind == level_lighting::Kind::Spot;
-            const bool second = s.ordinal < 64u && ((local.cookie2Mask >> s.ordinal) & 1u);
+            const bool second = level_local::secondCookie(local.cookie2Mask, s.ordinal);
             out.cookie = spot ? image(second ? local.cookie2 : local.cookie) : unused;
             m_volumes.push_back(out);
         }

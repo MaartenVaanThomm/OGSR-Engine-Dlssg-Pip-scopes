@@ -96,6 +96,7 @@
 #include "../../Include/level_pda_visibility.h"
 #include "../../Include/level_transparent.h"
 #include "../xrRender/FBasicVisual.h"
+#include "../xrRender/FVisual.h"
 #include "../xrRender/LightTrack.h"
 #include "../xrRender/r__dsgraph_structure.h"
 #include "../xrRenderDX10/dx10StateUtils.h"
@@ -435,6 +436,28 @@ inline bool trySkipPda(const SPass* pass, dxRender_Visual* visual, const char* v
     return true;
 }
 
+// Proven-zero pre-transformed pass on world geometry: the vertex shader needs
+// POSITIONT and the mesh declaration has none, so R4's CreateInputLayout fails
+// and it binds a null layout; its draw writes nothing. Level geometry with the
+// screen-set blender (stub_notransform_t) is the known case.
+inline bool r4LayoutImpossible(const SPass* pass, dxRender_Visual* visual)
+{
+    const SVS* vs = pass != nullptr ? pass->vs._get() : nullptr;
+    const SInputSignature* input = vs != nullptr ? vs->signature._get() : nullptr;
+    const Fvisual* mesh = dynamic_cast<const Fvisual*>(visual);
+    if (input == nullptr || input->signature == nullptr || mesh == nullptr ||
+        !mesh->rm_geom || !mesh->rm_geom->dcl)
+        return false;
+    const std::string_view blob(static_cast<const char*>(input->signature->GetBufferPointer()),
+        input->signature->GetBufferSize());
+    if (blob.find("POSITIONT") == std::string_view::npos)
+        return false;
+    for (const D3DVERTEXELEMENT9& element : mesh->rm_geom->dcl->dcl_code)
+        if (element.Stream != 0xFF && element.Usage == D3DDECLUSAGE_POSITIONT)
+            return false;
+    return true;
+}
+
 } // namespace detail
 
 // One accepted model draw on either list. Geometry reuses
@@ -713,6 +736,12 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
             level_shadow_bridge::detail::shadowObjectId(item.pObject), ordinal, dev, play,
             pip, 2u, "sorted"))
         return;
+    if (detail::r4LayoutImpossible(pass, item.pVisual))
+    {
+        // The ordinal stays consumed, nothing joins the stream.
+        Msg("LEVELZTL %u %u %s 2 %u %.64s", dev, play, pip ? "pip" : "main", ordinal, vsn);
+        return;
+    }
     level_transparent::Family family{};
     if (!level_transparent::classify(vsn, psn, influences, family))
     {
@@ -808,6 +837,12 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
             level_shadow_bridge::detail::shadowObjectId(item.pObject), ordinal, dev, play,
             pip, 3u, "distort"))
         return;
+    if (detail::r4LayoutImpossible(pass, item.pVisual))
+    {
+        // The ordinal stays consumed, nothing joins the stream.
+        Msg("LEVELZTL %u %u %s 3 %u %.64s", dev, play, pip ? "pip" : "main", ordinal, vsn);
+        return;
+    }
     level_transparent::Family family{};
     if (!level_transparent::classify(vsn, psn, influences, family))
     {

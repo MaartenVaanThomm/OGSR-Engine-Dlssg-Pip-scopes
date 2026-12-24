@@ -347,7 +347,7 @@ inline bool prepare(level_view::View& view, uint32_t dev, bool pip, bool cut)
         fail("equipment_offered_count_mismatch");
         return false;
     }
-    // A view without active wallmarks (preplay/boot, sunArmed false) cannot
+    // A view without active wallmarks (boot or unarmed loading, sunArmed false) cannot
     // carry an active equipment stream: the frozen activity rule equates the
     // two, so this view closes without publishing anything and the next view
     // starts clean.

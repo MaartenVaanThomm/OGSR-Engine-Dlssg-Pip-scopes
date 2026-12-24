@@ -1,4 +1,4 @@
-// The CPU scene collection branch of DX12's CRender::Render (d1c6ee9f0,
+// The CPU scene collection branch of DX12's CRender::Render (2f2ca804c,
 // r4_R_render.cpp, the liveStatic path) with the D3D11 target calls removed.
 // Author of this adaptation: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 #include "stdafx.h"
@@ -52,8 +52,8 @@ void CRender::RenderCollect()
         // N7 M2 sun (D) SPLIT, early half: on an armed deferred view (loading
         // or playback, boot identity skipped) join the dynamic dependencies
         // as the early72 pilot did, then run the real r_sun.init/calculate
-        // once on this thread, never run/sync/render/flush. Loading preplay
-        // restores/parks immediately with no packets; playback keeps the
+        // once on this thread, never run/sync/render/flush. An unarmed loading
+        // view restores/parks immediately with no packets; armed views keep the
         // calculated contexts alive in splitSun until the original harvest
         // site below. Unarmed runs never enter. No beginGBuffer or camera
         // work moves here.
@@ -72,11 +72,12 @@ void CRender::RenderCollect()
                 if (update_sectors_awaiter.valid())
                     update_sectors_awaiter.wait();
                 splitSun.prepare(sunPlay);
-                // N7 M4 meadow grass (D): on a loading preplay view under the
+                // N7 M4 meadow grass (D): on an unarmed loading view under the
                 // exact -level_fx arm, reconcile the sibling's pending async
                 // grass load only - no stream, no harvest. Playback and
                 // unarmed runs never enter.
-                if (sunPlay == level_live::kUnavailablePlay && level_lighting_bridge::fx())
+                if (sunPlay == level_live::kUnavailablePlay && level_lighting_bridge::fx() &&
+                    !level_lighting_bridge::sunArmed(sunPlay))
                     (void)level_grass_bridge::join(Details);
             }
         }
@@ -123,7 +124,7 @@ void CRender::RenderCollect()
         // graphs), then restore/release/park once. Unarmed runs skip this; a
         // poisoned or missing prepared run passes null so commit fails the
         // presence check and skips enqueue, with the cleanup below still
-        // running. Loading preplay already ran early; nothing reruns here.
+        // running. An unarmed loading view already ran early; nothing reruns here.
         level_live_bridge::SunInput sunInput{};
         level_live_bridge::SunInput* sunArg = nullptr;
         {

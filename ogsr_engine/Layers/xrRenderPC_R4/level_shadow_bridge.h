@@ -662,7 +662,7 @@ public:
     // Returns true unless the run poisoned; loading preplay keeps nothing.
     bool prepare(uint32_t play)
     {
-        const bool loading = (play == level_live::kUnavailablePlay);
+        const bool loading = (play == level_live::kUnavailablePlay) && !level_lighting_bridge::sunArmed(play);
         if (loading)
         {
             // Loading pre-playback, verbatim 1e8ab6d3b gates: arm live, boot
