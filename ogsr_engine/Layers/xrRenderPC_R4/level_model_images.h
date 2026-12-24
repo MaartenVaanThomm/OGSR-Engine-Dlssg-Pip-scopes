@@ -111,25 +111,36 @@ inline bool mapFormat(DXGI_FORMAT format, level_texture::Format& out) {
 // Decode one raw DDS file into the tight portable image. Metadata is fully
 // gated before LoadFromDDSMemory runs, and the tight allocation happens only
 // after every decoded mip checks out. No conversion.
+// why, when given, receives the check that refused the file (diagnostic only;
+// reasons by Claude Sonnet 5.6).
 inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::string& key,
-    level_model_surface::Image& out) {
-    if (!data || size == 0 || size > maxRawBytes)
+    level_model_surface::Image& out, std::string* why = nullptr) {
+    const auto refuse = [why](const std::string& reason) {
+        if (why)
+            *why = reason;
         return false;
+    };
+    if (!data || size == 0 || size > maxRawBytes)
+        return refuse("file_size bytes=" + std::to_string(size) + " max=" + std::to_string(maxRawBytes));
 
     DirectX::TexMetadata meta{};
     if (FAILED(DirectX::GetMetadataFromDDSMemory(data, size, DirectX::DDS_FLAGS_PERMISSIVE, meta)))
-        return false;
+        return refuse("dds_header");
 
     level_texture::Format format = level_texture::Format::Invalid;
+    const std::string shape = " dxgi=" + std::to_string(static_cast<int>(meta.format)) + " size=" +
+        std::to_string(meta.width) + "x" + std::to_string(meta.height) + " mips=" + std::to_string(meta.mipLevels) +
+        " array=" + std::to_string(meta.arraySize) + " depth=" + std::to_string(meta.depth) +
+        " bytes=" + std::to_string(size);
     if (!mapFormat(meta.format, format))
-        return false;
+        return refuse("format" + shape);
     if (meta.dimension != DirectX::TEX_DIMENSION_TEXTURE2D || meta.arraySize != 1 || meta.depth != 1)
-        return false;
+        return refuse("not_single_2d" + shape);
     if (meta.width < 1 || meta.height < 1 || meta.width > level_texture::maxDimension ||
         meta.height > level_texture::maxDimension)
-        return false;
+        return refuse("dimension_limit max=" + std::to_string(level_texture::maxDimension) + shape);
     if (meta.mipLevels < 1 || meta.mipLevels > maxLevels)
-        return false;
+        return refuse("mip_count" + shape);
 
     // Tight byte total of the declared chain, before any allocation; mirrors
     // the portable validateImage rule (partial chains allowed, nothing past
@@ -141,14 +152,14 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
             std::uint32_t rowBytes = 0, rows = 0;
             if (!level_texture::layout(format, static_cast<std::uint32_t>(w),
                     static_cast<std::uint32_t>(h), rowBytes, rows))
-                return false;
+                return refuse("chain" + shape);
             const std::uint64_t mipBytes = static_cast<std::uint64_t>(rowBytes) * rows;
             if (mipBytes > level_model_surface::maxImageBytes - tight)
-                return false; // would exceed the exact tight max
+                return refuse("byte_limit" + shape); // would exceed the exact tight max
             tight += mipBytes;
             if (w == 1 && h == 1) {
                 if (i + 1 < meta.mipLevels)
-                    return false; // extra levels past 1x1
+                    return refuse("extra_mips" + shape); // extra levels past 1x1
                 break;
             }
             w = w > 1 ? w >> 1 : 1;
@@ -156,13 +167,13 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
         }
     }
     if (tight == 0 || tight > level_model_surface::maxImageBytes)
-        return false;
+        return refuse("chain" + shape);
 
     DirectX::ScratchImage scratch{};
     if (FAILED(DirectX::LoadFromDDSMemory(data, size, DirectX::DDS_FLAGS_PERMISSIVE, nullptr, scratch)))
-        return false;
+        return refuse("load" + shape);
     if (scratch.GetImageCount() != meta.mipLevels)
-        return false;
+        return refuse("load" + shape);
 
     // Decoded metadata must repeat the declared chain exactly.
     const DirectX::TexMetadata loaded = scratch.GetMetadata();
@@ -170,7 +181,7 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
         loaded.mipLevels != meta.mipLevels || loaded.format != meta.format ||
         loaded.dimension != meta.dimension || loaded.arraySize != meta.arraySize ||
         loaded.depth != meta.depth)
-        return false;
+        return refuse("decoded_mismatch" + shape);
 
     // Per-mip width, height, rowPitch and slicePitch against the chain, via
     // the same inspect view the hash below is computed over.
@@ -186,7 +197,7 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
             // 2D slice is GetImage(i, 0, 0).
             const DirectX::Image* img = scratch.GetImage(i, 0, 0);
             if (!img || !img->pixels || img->width != w || img->height != h)
-                return false;
+                return refuse("decoded_mismatch" + shape);
             level_texture::Mip mip{};
             mip.width = static_cast<std::uint32_t>(img->width);
             mip.height = static_cast<std::uint32_t>(img->height);
@@ -201,9 +212,9 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
 
     std::uint64_t bytes = 0, sourceHash = 0;
     if (!level_texture::inspect(view, bytes, sourceHash))
-        return false;
+        return refuse("inspect" + shape);
     if (bytes != tight)
-        return false;
+        return refuse("inspect" + shape);
 
     // Tight rows, no conversion: row-by-row copy excludes any decoder pitch
     // padding, so the stored bytes hash exactly like the inspect view.
@@ -213,7 +224,7 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
         for (const level_texture::Mip& mip : view.mips) {
             std::uint32_t rowBytes = 0, rows = 0;
             if (!level_texture::layout(format, mip.width, mip.height, rowBytes, rows))
-                return false;
+                return refuse("inspect" + shape);
             for (std::uint32_t r = 0; r < rows; ++r)
                 std::memcpy(dst + static_cast<std::size_t>(r) * rowBytes,
                     mip.data + static_cast<std::size_t>(r) * mip.rowPitch, rowBytes);
@@ -228,19 +239,24 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
     out.format = format;
     out.hash = level_model_surface::hashBytes(out.bytes.data(), out.bytes.size());
     if (out.hash == 0 || out.hash != sourceHash)
-        return false;
-    return level_model_surface::validateImage(out, true);
+        return refuse("inspect" + shape);
+    return level_model_surface::validateImage(out, true) || refuse("validate" + shape);
 }
 
 // Resolve a logical model texture to a shared immutable image. Anything
 // missing, malformed, over a limit or over the cache bounds returns nullptr
-// with no state change and no substitute.
-inline std::shared_ptr<const level_model_surface::Image> resolve(const char* name) {
-    if (!name || !*name)
+// with no state change and no substitute. why, when given, names the refusal.
+inline std::shared_ptr<const level_model_surface::Image> resolve(const char* name, std::string* why = nullptr) {
+    const auto refuse = [why](const std::string& reason) {
+        if (why)
+            *why = reason;
         return nullptr;
+    };
+    if (!name || !*name)
+        return refuse("empty_name");
     const std::string key = normalizeName(name);
     if (!level_model_surface::validName(key))
-        return nullptr;
+        return refuse("bad_name");
 
     State& s = state();
     const auto cached = s.cache.find(key);
@@ -251,10 +267,10 @@ inline std::shared_ptr<const level_model_surface::Image> resolve(const char* nam
     if (!FS.exist(path, "$level$", key.c_str(), ".dds") &&
         !FS.exist(path, "$game_saves$", key.c_str(), ".dds") &&
         !FS.exist(path, "$game_textures$", key.c_str(), ".dds"))
-        return nullptr;
+        return refuse("no_dds_in $level$ $game_saves$ $game_textures$");
     IReader* file = FS.r_open(path);
     if (!file)
-        return nullptr;
+        return refuse(std::string("open_failed path=") + path);
 
     // RAII: the FS reader closes on every path below, including an
     // exception from the decode allocation or the cache insert.
@@ -269,12 +285,16 @@ inline std::shared_ptr<const level_model_surface::Image> resolve(const char* nam
 
     level_model_surface::Image image{};
     if (!decodeDds(reinterpret_cast<const std::uint8_t*>(file->pointer()),
-            static_cast<std::size_t>(file->length()), key, image))
+            static_cast<std::size_t>(file->length()), key, image, why))
         return nullptr;
 
-    if (s.cache.size() >= level_model_surface::maxImages ||
-        s.bytes + image.bytes.size() > level_model_surface::maxTextureBytes)
-        return nullptr;
+    if (s.cache.size() >= level_model_surface::maxImages)
+        return refuse("cache_image_count held=" + std::to_string(s.cache.size()) + " max=" +
+            std::to_string(level_model_surface::maxImages) + " held_bytes=" + std::to_string(s.bytes));
+    if (s.bytes + image.bytes.size() > level_model_surface::maxTextureBytes)
+        return refuse("cache_byte_limit held=" + std::to_string(s.bytes) + " image=" +
+            std::to_string(image.bytes.size()) + " max=" + std::to_string(level_model_surface::maxTextureBytes) +
+            " images=" + std::to_string(s.cache.size()));
     auto shared = std::make_shared<const level_model_surface::Image>(std::move(image));
     s.cache.emplace(key, shared);
     // Counted only after the insert commits, so a throwing emplace leaves

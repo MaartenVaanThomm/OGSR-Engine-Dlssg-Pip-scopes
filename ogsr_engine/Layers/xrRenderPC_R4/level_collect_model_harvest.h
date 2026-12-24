@@ -179,9 +179,13 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     level_model_surface::Binding binding{};
     binding.mode = mode;
     for (uint32_t s = 0; s < stages; ++s) {
-        binding.images[s] = level_model_images::resolve(found[s]->GetName());
-        if (!binding.images[s])
+        std::string why;
+        binding.images[s] = level_model_images::resolve(found[s]->GetName(), &why);
+        if (!binding.images[s]) {
+            Msg("LEVELMODELIMAGE ps=%s stage=%u name=[%s] reason=%s", psName, s,
+                found[s]->GetName() ? found[s]->GetName() : "", why.c_str());
             return logFail(psName, "model_image_missing");
+        }
     }
     const CTexture* base = found[0];
     binding.material = (base->m_material + 0.5f) / 4.f;
