@@ -73,6 +73,10 @@ def modules():
     add("surface_uv28_VSMain", "surface", "VSMain", deferred, "LEVEL_SURFACE_UV28=1")
     for wind in ("TRUNK", "BRANCH"):
         add(f"surface_wind_{wind.lower()}_VSTree", "surface_wind", "VSTree", deferred, f"LEVEL_SURFACE_PIP_WIND_{wind}=1")
+    add("surface_clamp_VSTree", "surface_clamp", "VSTree", deferred)
+    for wind in ("TRUNK", "BRANCH"):
+        add(f"surface_wind_clamp_{wind.lower()}_VSTree", "surface_wind_clamp", "VSTree", deferred,
+            f"LEVEL_SURFACE_PIP_WIND_{wind}=1")
     for model in ("rigid", "skin"):
         plain(model, "VSDeferred", "PSDeferred")
         plain(f"{model}_pn", "HSModel", "DSModel")
@@ -162,11 +166,28 @@ def write_sky_blend(work):
     (work / "deferred_skyblend.hlsl").write_bytes(source.replace(SKY_ANCHOR, SKY_BLEND).encode("utf-8"))
 
 
+# R4 clamps the tree hemisphere per vertex in deffer_tree_bump.vs:43 and
+# deffer_tree_branch_bump-hq.vs:110, not in the flat or deffer_tree_s_ shaders.
+# DX12's shared VSTree has no clamp, so these Vulkan variants add it before
+# interpolation; the host picks them by draw.
+HEMI_ANCHOR = "output.hemiVert = input.normal.w * input.instance3.z + input.instance3.w;"
+HEMI_CLAMP = "output.hemiVert = clamp(input.normal.w * input.instance3.z + input.instance3.w, 0.3f, 1.0f);"
+
+
+def write_tree_clamp(work):
+    for unit in ("surface", "surface_wind"):
+        source = (work / f"{unit}.hlsl").read_bytes().decode("utf-8")
+        if source.count(HEMI_ANCHOR) != 1:
+            raise SystemExit(f"compile_n7: hemi clamp anchor is not unique in {unit}")
+        (work / f"{unit}_clamp.hlsl").write_bytes(source.replace(HEMI_ANCHOR, HEMI_CLAMP).encode("utf-8"))
+
+
 def compile_units(work, dumper_out, mutate=None):
     run([dumper_out, work])
     for path in work.glob("*_pn.hlsl"):
         path.write_text(pn_source(path.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
     write_sky_blend(work)
+    write_tree_clamp(work)
     if mutate:
         unit, old, new = mutate
         path = work / f"{unit}.hlsl"

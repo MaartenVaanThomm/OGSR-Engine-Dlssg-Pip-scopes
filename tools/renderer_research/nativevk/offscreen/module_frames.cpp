@@ -322,6 +322,42 @@ Fog fogCheck(const fs::path& base, const fs::path& fogged, Blend blend = Blend::
     return out;
 }
 
+// R4's tree hemisphere code on the gradient quad (trunc(saturate(h) * 255.9),
+// bits 13..20 of position.w). R4 clamps per vertex; the others are planted faults.
+enum class Hemi { PerVertex, None, PerPixel };
+struct HemiCount { uint32_t pixels = 0, wrong = 0; };
+HemiCount hemiCheck(const fs::path& dir, Hemi how)
+{
+    HemiCount out;
+    const size_t pixels = size_t(scene::width) * scene::height;
+    const auto id = read(dir / "main.id.raw"), position = read(dir / "main.position.raw");
+    if (id.size() != pixels * 4 || position.size() != pixels * 8)
+        return out;
+    for (uint32_t py = 0; py < scene::height; ++py)
+        for (uint32_t px = 0; px < scene::width; ++px)
+        {
+            const size_t at = size_t(py) * scene::width + px;
+            uint32_t object;
+            std::memcpy(&object, &id[at * 4], 4);
+            if (object != 104u) // visual 103, the tree (id is visual + 1)
+                continue;
+            const float y = (1.f - (py + 0.5f) / (scene::height / 2.f)) * scene::quadDepth / scene::m5;
+            const float t = std::clamp((y - scene::quadBottom) / scene::quadSize, 0.f, 1.f);
+            const float hemi = how == Hemi::PerVertex ? 0.3f + 0.5f * t
+                : how == Hemi::PerPixel ? std::max(0.8f * t, 0.3f) : 0.8f * t;
+            uint16_t texel;
+            std::memcpy(&texel, &position[at * 8 + 6], 2);
+            // position.w is stored as RGBA16F, so the code is read back from the half.
+            const float word = halfToFloat(texel);
+            uint32_t bits;
+            std::memcpy(&bits, &word, 4);
+            const int code = static_cast<int>((bits >> 13) & 255u);
+            ++out.pixels;
+            out.wrong += std::abs(code - static_cast<int>(hemi * 255.9f)) > 2;
+        }
+    return out;
+}
+
 void oldMode(const Module& module, const fs::path& out)
 {
     const vk_game::Api& api = *module.api;
@@ -911,6 +947,40 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         frame.extra[3].wind = 1;
         submit(api, frame.frame, vk_frame::Status::Submitted, "", "after wind, section inactive");
         samePlanes("inactive wind after active", baseline, out / "world" / "f26");
+    }
+
+    // Tree hemisphere: R4 clamps to 0.3..1 per vertex for deffer_tree and
+    // deffer_tree_branch with a bump texture, and not otherwise.
+    {
+        const auto leaf = [&](int32_t play, uint32_t mode, bool bump, bool section, const std::string& what) {
+            scene::Options o = options(play);
+            o.leafHemi = true;
+            o.treeBump = bump;
+            scene::Frame frame(level, o);
+            vk_frame::Wind wind{};
+            wind.image = 1;
+            wind.setup[1] = 1.f, wind.setup[2] = 4.f; // speed zero: the quad stays put
+            frame.extra[3].wind = mode;
+            if (section)
+                frame.view.sections = vk_frame::Section::wind, frame.view.wind = &wind;
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", what);
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const auto expect = [&](const fs::path& dir, bool clamped, const std::string& what) {
+            const HemiCount r4 = hemiCheck(dir, clamped ? Hemi::PerVertex : Hemi::None);
+            const HemiCount none = hemiCheck(dir, clamped ? Hemi::None : Hemi::PerVertex);
+            const HemiCount late = hemiCheck(dir, Hemi::PerPixel);
+            std::printf("  %s: pixels=%u wrong=%u, planted %s wrong=%u, planted per-pixel wrong=%u\n", what.c_str(),
+                r4.pixels, r4.wrong, clamped ? "no clamp" : "clamp", none.wrong, late.wrong);
+            check(what + " hemisphere as R4", r4.pixels > 500 && r4.wrong == 0);
+            check(what + (clamped ? ": planted no clamp detected" : ": planted clamp detected"), none.wrong > 200);
+            check(what + ": planted per-pixel clamp detected", late.wrong > 200);
+        };
+        expect(leaf(371, 1, true, true, "leaf trunk"), true, "trunk bump tree");
+        expect(leaf(372, 3, true, true, "leaf branch"), true, "branch bump tree");
+        expect(leaf(373, 1, true, false, "leaf still pipeline"), true, "bump tree without the wind section");
+        expect(leaf(374, 2, true, true, "leaf s tree"), false, "s bump tree");
+        expect(leaf(375, 1, false, true, "leaf flat tree"), false, "flat tree");
     }
 
     // Sun. One static caster at depth 0.25 of a light looking along +z, in

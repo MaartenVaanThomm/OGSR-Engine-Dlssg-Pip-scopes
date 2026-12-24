@@ -74,6 +74,10 @@ struct Level
         for (uint32_t i = 0; i < 3; ++i)
             quad(statics, quadLeft[i], quadBottom, quadDepth);
         quad(tree, 0.f, 0.f, 0.f);
+        // The same quad with hemisphere 0 at the bottom and 0.8 at the top.
+        quad(tree, 0.f, 0.f, 0.f);
+        for (size_t i = 4; i < 8; ++i)
+            tree[i].normal[3] = (i == 5 || i == 6) ? 204 : 0;
         vertexSources[0] = {reinterpret_cast<const uint8_t*>(statics.data()), static_cast<uint32_t>(statics.size()), 32};
         vertexSources[1] = {reinterpret_cast<const uint8_t*>(tree.data()), static_cast<uint32_t>(tree.size()), 32};
         indexSource = {indices.data(), static_cast<uint32_t>(indices.size())};
@@ -285,6 +289,8 @@ struct Options
     // The sun's light travels towards the camera, so the fog takes sun colour.
     bool sunAhead = false;
     bool steepFoliage = false; // mode 11: a normal that leans to the camera
+    bool leafHemi = false;     // the tree draws the hemisphere-gradient quad
+    bool treeBump = false;     // the tree's gloss is Bump, R4's deffer_tree_bump family
 };
 
 // One frame. Owns everything the pointers reach; not copyable.
@@ -325,6 +331,8 @@ struct Frame
                 draws[i].firstIndex = 6;
         if (options.coincident)
             draws.push_back({4, 104, 2, 0, 0, 32, 0, 4, 0, 6});
+        if (options.leafHemi)
+            draws[3].baseVertex = 4;
         const float treeX = quadLeft[3] + (options.plant == Plant::Tree ? 1.f : 0.f);
         const float rows[16] = {1, 0, 0, treeX, 0, 1, 0, quadBottom, 0, 0, 1, quadDepth, 1.f / 1024.f, 1.f / 1024.f, 1, 0};
         std::memcpy(instances[0].data, rows, sizeof(rows));
@@ -372,6 +380,11 @@ struct Frame
         gloss[2].parallax = level_gloss::Parallax::Classic;
         gloss[2].heightImage = 3;
         gloss[2].parallaxHeight = parallaxHeight;
+        if (options.treeBump)
+        {
+            gloss[3].mode = level_gloss::Mode::Bump;
+            gloss[3].images[0] = 2;
+        }
         if (options.glossMode)
         {
             auto& g = gloss[1];

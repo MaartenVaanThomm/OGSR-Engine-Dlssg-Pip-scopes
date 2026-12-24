@@ -12,6 +12,8 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 - `result.section` is a section index from `vk_frame::validate` but a section bit from the module's "not drawn" rejection.
 - All caster and cookie images are re-uploaded when a frame's image set changes (no performance work yet).
 - The `submitFrame` resolve also blends into the sky as R4 does: `combine_1.ps` returns `fog^3` of the distance fog and `combine.s` blends it with the sky and clouds in encoded values. The module copies the scene plane before the resolve and uses a Vulkan-only variant (`deferred_skyblend_PSResolve`, made by `compile_n7.py`); the shared shader text is unchanged. For the DX12 list: DX12 pin `d1c6ee9f0` has no such blend.
+- Tree hemisphere: R4 clamps to 0.3..1 per vertex in `deffer_tree_bump.vs` and `deffer_tree_branch_bump-hq.vs`, not in the flat or `deffer_tree_s_` shaders. The `submitFrame` route uses Vulkan-only clamp variants of `VSTree` for tree wind 1 or 3 with a non-Flat gloss. With tree wind off the frame does not name the family and nothing is clamped. For the DX12 list: the shared `level_surface_shader.h` `VSTree` has no clamp.
+- V3 known difference reopened (trunk visual 3302, about 6/255 less hemisphere light): 33 to 47% of its vertices have an unclamped hemisphere below 0.3 on its six instances, so the missing clamp is the likely cause. Not proven per pixel; check on the next capture that holds that trunk.
 
 ## Lit-colour limits
 
