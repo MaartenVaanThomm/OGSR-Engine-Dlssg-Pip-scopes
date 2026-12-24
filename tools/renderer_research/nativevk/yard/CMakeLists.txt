@@ -100,7 +100,7 @@ add_custom_command(OUTPUT "${deferred_spv}"
 # validators) by N71Preflight. Host wiring joins with the N7 M1 game.cpp ABI 12
 # integration by mistral-large-4-0 (Mistral Vibe, T3 Code sub-agent);
 # N71Host2 attribution fix by Gemini 4 Hydrogen (Medium).
-# The pinned N7 modules (tree wind in the main view).
+# The pinned N7 modules (model modes 10-12; tree wind from V4 on).
 set(n7_spv "${CMAKE_CURRENT_BINARY_DIR}/n7_spv.h")
 file(GLOB n7_hlsl "${engine_include}/level_*_shader.h")
 add_custom_command(OUTPUT "${n7_spv}"
