@@ -122,6 +122,10 @@ struct Renderer
     // frame_world_generation repeats every frame while uploads are declined.
     bool worldGenerationLogged = false;
     std::filesystem::path outputRoot; // OGSR_VK_OUTPUT of a deferred device
+    // Test only (OGSR_VK_INJECT_OUT_OF_DATE, deferred device with validation):
+    // the 1-based submitFrame recordings before which to inject.
+    std::vector<std::pair<uint64_t, vkwsi::Inject>> injections;
+    uint64_t submitRecordings = 0;
 
     bool validWorld(uint32_t generation) const
     {
@@ -924,6 +928,14 @@ struct Renderer
             flat = std::make_unique<gamevk::Flat>(context.physical, context.device, log, context.bresenhamLines);
 
         worldFrameStarted = true;
+        ++submitRecordings;
+        for (const auto& [at, where] : injections)
+            if (at == submitRecordings)
+            {
+                presenter.injectOutOfDate(where);
+                if (log) log("R5VK test inject out_of_date %s recording=%llu",
+                    where == vkwsi::Inject::Acquire ? "acquire" : "present", submitRecordings);
+            }
         vkwsi::Frame target{};
         const auto acquired = presenter.beginFrame(target);
         if (acquired.fatal())
@@ -934,6 +946,9 @@ struct Renderer
             return true;
         }
         open = true;
+        // A dropped present: the commands reached the queue, so the frame is
+        // finished like any other and only the status differs.
+        bool dropped = false;
         try
         {
             level_ui::Result uiResult{};
@@ -941,7 +956,8 @@ struct Renderer
                 input.ui ? flat.get() : nullptr, &uiFrame, &uiResult);
             const auto presented = presenter.endFrame(target);
             open = false;
-            if (presented.status != vkwsi::Status::Ok && presented.status != vkwsi::Status::Suboptimal)
+            dropped = presented.status == vkwsi::Status::OutOfDate;
+            if (!dropped && presented.status != vkwsi::Status::Ok && presented.status != vkwsi::Status::Suboptimal)
                 return broken("present");
             const bool waited = world->submitted(target);
             if (input.ui && uiResult.issued != uiFrame.draws.size())
@@ -970,9 +986,13 @@ struct Renderer
                 log("R5VK wind section inactive, static wind ignored draws=%u", windy);
             windLogged = windy != 0;
         }
-        report(vk_frame::Status::Submitted, "");
+        if (dropped)
+            report(vk_frame::Status::Skipped, "present_out_of_date");
+        else
+            report(vk_frame::Status::Submitted, "");
         if (log)
-            log("R5VK world presented generation=%u serial=%llu", scene.generation, target.serial);
+            log("R5VK world %s generation=%u serial=%llu", dropped ? "dropped" : "presented", scene.generation,
+                target.serial);
         return true;
     }
 
@@ -1029,9 +1049,42 @@ struct Renderer
         if (presenter.create(info).fatal())
             return fail(presenter.lastError().c_str());
 
+        if (deferred && !readInjections(validation))
+            return false;
+
         if (log)
             log("R5VK game ready hwnd=%p slots=%u validation=%u", static_cast<void*>(window), frameSlots,
                 static_cast<unsigned>(context.validationActive));
+        return true;
+    }
+
+    // "present:2,acquire:5": inject before the 2nd and 5th recording.
+    bool readInjections(bool validation)
+    {
+        char text[256];
+        const DWORD length = GetEnvironmentVariableA("OGSR_VK_INJECT_OUT_OF_DATE", text, sizeof(text));
+        if (!length)
+            return true;
+        if (length >= sizeof(text))
+            return fail("OGSR_VK_INJECT_OUT_OF_DATE too long");
+        if (!validation)
+        {
+            if (log) log("! R5VK test inject ignored without validation");
+            return true;
+        }
+        for (const char* at = text; *at;)
+        {
+            const bool acquire = !std::strncmp(at, "acquire:", 8);
+            if (!acquire && std::strncmp(at, "present:", 8))
+                return fail("OGSR_VK_INJECT_OUT_OF_DATE malformed");
+            char* end = nullptr;
+            const uint64_t number = std::strtoull(at + 8, &end, 10);
+            if (!number || (*end && *end != ','))
+                return fail("OGSR_VK_INJECT_OUT_OF_DATE malformed");
+            injections.emplace_back(number, acquire ? vkwsi::Inject::Acquire : vkwsi::Inject::Present);
+            at = *end ? end + 1 : end;
+        }
+        if (log) log("R5VK test inject armed %s", text);
         return true;
     }
 
@@ -1105,6 +1158,8 @@ struct Renderer
         const auto& stats = presenter.stats();
         const unsigned errors = context.validationErrors.load();
         const unsigned warnings = context.validationWarnings.load();
+        if (log)
+            log("R5VK game warnings other=%u loader=%u", context.otherWarnings.load(), context.loaderWarnings.load());
         if (log)
             log("R5VK game teardown begun=%llu presented=%llu minimize=%llu notReady=%llu "
                 "resizeExtent=%llu resizeRequested=%llu acquireOutOfDate=%llu presentOutOfDate=%llu "

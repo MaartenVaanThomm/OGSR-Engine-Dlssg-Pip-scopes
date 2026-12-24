@@ -463,6 +463,84 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
     check("nothing left loaded", !logged("unreleased"));
 }
 
+// Out-of-date injection and a real window resize. recording counts submitFrame
+// calls that reach the swapchain.
+void swapchainMode(const Module& module, const fs::path& out, const fs::path& baselineDir)
+{
+    const vk_game::Api& api = *module.api;
+    const scene::Level level;
+    const auto options = [](int32_t capturePlay) {
+        scene::Options o;
+        o.worldGeneration = 101;
+        o.capturePlay = capturePlay;
+        return o;
+    };
+    lines.clear();
+    check("swapchain capture directory", captureRoot(out / "swapchain"));
+    check("swapchain output directory",
+        SetEnvironmentVariableW(L"OGSR_VK_OUTPUT", fs::absolute(out / "swapchain_output").c_str()) != 0);
+    // 2: present on a captured frame, 4: acquire, 6: present on a UI frame.
+    SetEnvironmentVariableA("OGSR_VK_INJECT_OUT_OF_DATE", "present:2,acquire:4,present:6");
+    check("create with injection", api.createDeferred(module.window, log, true));
+    SetEnvironmentVariableA("OGSR_VK_INJECT_OUT_OF_DATE", nullptr);
+    check("injection logged", logged("test inject armed present:2,acquire:4,present:6"));
+    check("level for injection", uploadLevel(api, level, 101));
+
+    const auto captured = [&](int32_t play, vk_frame::Status status, const char* token, const std::string& what) {
+        const scene::Frame frame(level, options(play));
+        submit(api, frame.frame, status, token, what);
+        samePlanes(what, baselineDir, out / "swapchain" / ("f" + std::to_string(play)));
+    };
+    captured(0, vk_frame::Status::Submitted, "", "before injection");
+    captured(1, vk_frame::Status::Skipped, "present_out_of_date", "dropped present, captured");
+    captured(2, vk_frame::Status::Submitted, "", "after dropped present");
+    captured(3, vk_frame::Status::Submitted, "", "out-of-date acquire recreates and submits");
+    captured(4, vk_frame::Status::Submitted, "", "after out-of-date acquire");
+    for (const bool dropped : {true, false})
+    {
+        scene::Frame frame(level, options(-1));
+        const scene::Ui ui(dropped ? 601 : 602, false);
+        frame.frame.ui = &ui.frame;
+        frame.frame.deviceFrame = ui.frame.deviceFrame;
+        const std::string what = dropped ? "dropped present, ui" : "ui after dropped present";
+        submit(api, frame.frame, dropped ? vk_frame::Status::Skipped : vk_frame::Status::Submitted,
+            dropped ? "present_out_of_date" : "", what);
+        const fs::path dir = out / "swapchain_output" / "flat" / ("d" + std::to_string(ui.frame.deviceFrame));
+        check(what + ": capture complete", read(dir / "after.raw").size() == size_t(scene::width) * scene::height * 4 &&
+            read(dir / "before.raw").size() == size_t(scene::width) * scene::height * 4 && !read(dir / "draws.bin").empty());
+    }
+    check("ui capture of a dropped frame equals the next",
+        read(out / "swapchain_output" / "flat" / "d601" / "after.raw") ==
+            read(out / "swapchain_output" / "flat" / "d602" / "after.raw"));
+
+    // A real resize, same aspect ratio.
+    const uint32_t width = 800, height = 450;
+    const UINT keep = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
+    check("resize window", SetWindowPos(module.window, nullptr, 0, 0, width, height, keep) != 0);
+    {
+        const scene::Frame frame(level, options(-1));
+        submit(api, frame.frame, vk_frame::Status::Rejected, "view_extent", "stale extent after resize");
+    }
+    {
+        scene::Frame frame(level, options(5));
+        frame.view.width = width, frame.view.height = height;
+        submit(api, frame.frame, vk_frame::Status::Submitted, "", "resized frame");
+        check("resized capture extent",
+            read(out / "swapchain" / "f5" / "main.depth.raw").size() == size_t(width) * height * 4);
+    }
+    check("restore window",
+        SetWindowPos(module.window, nullptr, 0, 0, scene::width, scene::height, keep) != 0);
+    captured(6, vk_frame::Status::Submitted, "", "after resizing back");
+
+    check("swapchain unload", api.unloadWorld(101));
+    check("swapchain destroy clean", api.destroy());
+    check("swapchain counts", logged("acquireOutOfDate=1 presentOutOfDate=2"));
+    check("swapchain: no validation messages", logged("validationErrors=0 validationWarnings=0"));
+    check("swapchain: no other warnings", logged("warnings other=0 "));
+    SetEnvironmentVariableW(L"OGSR_VK_WORLD_CAPTURE", nullptr);
+    SetEnvironmentVariableW(L"OGSR_VK_OUTPUT", nullptr);
+}
+
 // Planted frames must differ from the baseline in at least one pixel plane.
 bool planesDiffer(const fs::path& a, const fs::path& b)
 {
@@ -509,6 +587,7 @@ int main(int argc, char** argv)
             return 2;
         }
         newMode(module, argv[3], argv[4]);
+        swapchainMode(module, argv[3], fs::path(argv[3]) / "world" / "f0");
     }
     else
     {
