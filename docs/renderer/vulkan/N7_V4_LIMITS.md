@@ -82,3 +82,11 @@ The stock and torch routes are M1's ([N7.md](N7.md)). They need a disposable cop
 The launcher refuses an ltx with `ssfx_shadows_enable` or `ssfx_sss_enable` on or `ssfx_height_fog` off, and fails a run whose logged wind differs from `r4-a` on any captured frame. `-r4_still_wind` is not used.
 
 V4 needs the stock and torch routes; a `b.imr` viewpoint alone does not close it.
+
+## Recorded for V5
+
+Listed with F4 and F5; not part of V4.
+
+| Item | Detail |
+|---|---|
+| `view_extent` | In interactive play a changed window size must drop the frame and recreate the targets, as R4 survives it. Seen in `o/torch-vk-offview-failed1`, play 399 |
