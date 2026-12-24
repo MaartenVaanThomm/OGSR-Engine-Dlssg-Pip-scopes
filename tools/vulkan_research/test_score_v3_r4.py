@@ -86,12 +86,17 @@ class Score(unittest.TestCase):
         r4(self.root / "wind", position, wind)
         r4(self.root / "sunless", position, color, scene=0.25, ltx="S")
         vk(self.root / "vk", position, color)
+        grass, _ = gbuffer(lambda p: p.__setitem__((slice(None), 3, 2), 9))
+        r4(self.root / "grass", grass, color)
+        previous_grass = s.GRASS_MIN_PIXELS
+        self.addCleanup(setattr, s, "GRASS_MIN_PIXELS", previous_grass)
+        s.GRASS_MIN_PIXELS = H
 
     def run_score(self, *extra, drop=None):
         r = self.root
         args = []
         for flag, name in (("--still", "still"), ("--still-b", "still-b"), ("--wind", "wind"),
-                           ("--sunless", "sunless"), ("--vk", "vk")):
+                           ("--sunless", "sunless"), ("--vk", "vk"), ("--grass-on", "grass")):
             if flag != drop:
                 args += [flag, str(r / name)]
         args += ["--frames", "250", "--out", str(r / "out.json"), *extra]
@@ -106,6 +111,15 @@ class Score(unittest.TestCase):
         change(position, color)
         vk(self.root / "vk", position, color)
         return self.run_score()
+
+    def test_grass_run_must_differ_from_the_still_run(self):
+        self.assertEqual(self.run_score()[1]["frames"]["250"]["grass_pixels"], H)
+        self.assertEqual(self.run_score(drop="--grass-on")[0], 2)
+        position, color = gbuffer()
+        r4(self.root / "grass", position, color)
+        code, report = self.run_score()
+        self.assertEqual(code, 1)
+        self.assertIn("grass run differs", report["failures"][0])
 
     def test_approved_limits(self):
         limits = json.loads(Path(s.__file__).with_name("v3_r4_limits.json").read_text())
