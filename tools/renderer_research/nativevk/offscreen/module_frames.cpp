@@ -488,6 +488,47 @@ constexpr const char* planes[] = {"main.id.raw", "main.color.raw", "main.depth.r
     "main.position.raw", "main.albedo.raw", "main.accum.raw", "main.scene.raw", "main.sky.raw", "main.weather.raw"};
 
 // The planes that carry no scene generation.
+// A draw of mesh 0 moved far to the right of the view.
+void offScreen(vk_frame::EmissiveDraw& d, uint32_t image, uint32_t indices)
+{
+    for (int i = 0; i < 4; ++i)
+        d.model.world[i * 5] = d.model.objectWorld[i * 5] = 1.f;
+    d.model.world[12] = d.model.objectWorld[12] = 1000.f;
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c)
+            for (int k = 0; k < 4; ++k)
+                d.model.wvp[r * 4 + c] += d.model.world[r * 4 + k] * scene::projection[k * 4 + c];
+    d.model.model = 7;
+    d.model.indexCount = indices, d.model.vertexCount = 4;
+    d.model.image = vk_frame::unused;
+    d.mode = static_cast<uint32_t>(level_emissive::Mode::Emissive);
+    d.image = image;
+}
+
+// The accumulation may differ by one half-float step per channel: the split
+// stores the sun before the lights are added.
+void sameWithinHalfStep(const std::string& what, const fs::path& a, const fs::path& b)
+{
+    const auto left = read(a / "main.accum.raw"), right = read(b / "main.accum.raw");
+    int largest = left.empty() || left.size() != right.size() ? 1 << 30 : 0;
+    size_t differing = 0;
+    for (size_t at = 0; at + 2 <= left.size() && left.size() == right.size(); at += 2)
+    {
+        uint16_t p, q;
+        std::memcpy(&p, &left[at], 2);
+        std::memcpy(&q, &right[at], 2);
+        const auto ordered = [](uint16_t h) { return h & 0x8000 ? -int(h & 0x7fff) : int(h); };
+        const int steps = std::abs(ordered(p) - ordered(q));
+        largest = std::max(largest, steps);
+        differing += steps != 0;
+    }
+    std::printf("  %s: largest accumulation difference %d half-float steps, %zu channels differ\n", what.c_str(),
+        largest, differing);
+    check(what + ": accumulation within one half-float step", largest <= 1);
+    for (const char* name : {"main.id.raw", "main.albedo.raw", "main.position.raw"})
+        check(what + ": " + name, read(a / name) == read(b / name));
+}
+
 void samePlanes(const std::string& what, const fs::path& a, const fs::path& b)
 {
     for (const char* name : planes)
@@ -1020,6 +1061,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             // 16 x 16 image.
             uint32_t extras = 0;
             bool extrasFirst = false, twin = false;
+            bool glow = false; // an Emissive section whose one draw is off screen
         };
         const auto lamp = [&](int32_t play, const Lamp& set, const std::string& what,
                               vk_frame::Status status = vk_frame::Status::Submitted, const char* token = "",
@@ -1149,6 +1191,11 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
                 frame.view.sections |= vk_frame::Section::wind, frame.view.wind = &wind;
             if (set.sun)
                 frame.view.sections |= vk_frame::Section::sun, frame.view.sun = &sun;
+            vk_frame::EmissiveDraw hidden{};
+            offScreen(hidden, 0, 6);
+            const vk_frame::Emissive glow{&hidden, 1, 1.f};
+            if (set.glow)
+                frame.view.sections |= vk_frame::Section::emissive, frame.view.emissive = &glow;
             submit(api, frame.frame, status, token, what, section);
             return dir;
         };
@@ -1197,6 +1244,12 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         const fs::path bothFront = lamp(49, {1, 1, Caster::Front, false, false, true}, "sun and local, caster");
         check("sun adds to the local light", all(change(lit, both, 60, 112), &Change::brighter));
         check("local caster shadows under the sun", all(change(both, bothFront, 60, 112), &Change::darker));
+        sameWithinHalfStep("empty emissive, shadowed local", front,
+            lamp(140, {1, 1, Caster::Front, false, false, false, true, 1, false, 0.f, 0, false, false, true},
+                "local with an emissive section that covers no pixel"));
+        sameWithinHalfStep("empty emissive, sun and shadowed local", bothFront,
+            lamp(141, {1, 1, Caster::Front, false, false, true, true, 1, false, 0.f, 0, false, false, true},
+                "sun and local with an emissive section that covers no pixel"));
 
         // The planted shift moves the shadow off the box and onto the strip.
         const fs::path moved = lamp(51, {1, 1, Caster::Front, false, false, false, true, 1, false, -1.5f},
@@ -1646,6 +1699,48 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         check("emissive writes the accumulation", glowing > 1000);
         check("emissive replaces the sun", glowing && !sunReached);
         check("local lights are added over emissive", lightReached > 0);
+        // Planted wrong orders, under the sun: each must change emissive pixels.
+        for (const auto& [order, play] : {std::pair{"after_locals", 142}, std::pair{"before_sun", 143},
+                 std::pair{"added", 144}})
+        {
+            SetEnvironmentVariableA("OGSR_VK_PLANT_EMISSIVE", order);
+            const size_t mark = lines.size();
+            const fs::path planted = lamp(play, true, scene::Plant::None, "", std::string("planted ") + order);
+            SetEnvironmentVariableA("OGSR_VK_PLANT_EMISSIVE", nullptr);
+            check(std::string("plant armed ") + order,
+                lines.find(std::string("R5VK test plant emissive ") + order, mark) != std::string::npos);
+            const auto got = read(planted / "main.accum.raw");
+            size_t wrong = 0;
+            for (size_t at = 0; at + 8 <= after.size() && got.size() == after.size() && under.size() == after.size();
+                 at += 8)
+                if (std::memcmp(&before[at], &after[at], 8))
+                    wrong += std::memcmp(&under[at], &got[at], 8) != 0;
+            std::printf("  planted %s: wrong emissive pixels=%zu\n", order, wrong);
+            check(std::string("planted order detected: ") + order, wrong > 0);
+        }
+        // The same frames with an emissive draw that covers no pixel: sun only,
+        // and neither sun nor local lights.
+        for (uint32_t i = 0; i < glow.emissive.count; ++i)
+        {
+            vk_frame::ModelDraw& d = glow.draws[i].model;
+            d.world[12] += 1000.f;
+            std::memset(d.wvp, 0, sizeof(d.wvp));
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    for (int k = 0; k < 4; ++k)
+                        d.wvp[r * 4 + c] += d.world[r * 4 + k] * scene::projection[k * 4 + c];
+        }
+        sameWithinHalfStep("empty emissive, no light sections", baseline,
+            lamp(145, false, scene::Plant::None, "", "emissive section that covers no pixel"));
+        {
+            scene::Frame frame(level, options(146));
+            frame.view.sections = vk_frame::Section::wind | vk_frame::Section::sun;
+            frame.view.wind = &wind;
+            frame.view.sun = &sun;
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "sun without emissive");
+        }
+        sameWithinHalfStep("empty emissive, sun", out / "world" / "f146",
+            lamp(147, true, scene::Plant::None, "", "sun with an emissive section that covers no pixel"));
         lamp(-1, false, scene::Plant::None, "emissive_mode", "emissive with a wrong mode");
         {
             scene::Frame frame(level, options(133));

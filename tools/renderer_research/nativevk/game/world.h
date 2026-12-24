@@ -53,6 +53,9 @@ struct FrameSections
     const vk_game::DeferredModelImage* images = nullptr; // Frame::images
     uint32_t imageCount = 0;
     uint32_t sceneGeneration = 0;             // Frame::sceneGeneration
+    // Test only (OGSR_VK_PLANT_EMISSIVE, validation builds of a device): a
+    // wrong emissive order, an EmissivePlant value.
+    uint32_t emissivePlant = 0;
 };
 
 class World

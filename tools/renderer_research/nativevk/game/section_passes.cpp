@@ -70,10 +70,11 @@ void SectionPasses::wallmarks(VkCommandBuffer command, const FrameSections& sect
 }
 
 void SectionPasses::emissive(VkCommandBuffer command, const FrameSections& sections, const float* viewProjection,
-    const Textures& levelTextures, const Target& accum, VkImageView depth)
+    const Textures& levelTextures, const Target& accum, VkImageView depth, bool plantedAdd)
 {
-    if (!emissive_)
-        emissive_ = std::make_unique<EmissivePass>(physical_, device_);
+    auto& pass = plantedAdd ? plantedEmissive_ : emissive_;
+    if (!pass)
+        pass = std::make_unique<EmissivePass>(physical_, device_, VK_FORMAT_R16G16B16A16_SFLOAT, plantedAdd);
     EmissiveInputs in;
     in.emissive = sections.emissive;
     in.viewProjection = viewProjection;
@@ -81,6 +82,6 @@ void SectionPasses::emissive(VkCommandBuffer command, const FrameSections& secti
     in.meshCount = sections.meshCount;
     in.frameImages = sections.frameImages;
     in.sampler = levelTextures.sampler();
-    emissive_->record(command, in, accum, depth);
+    pass->record(command, in, accum, depth);
 }
 }

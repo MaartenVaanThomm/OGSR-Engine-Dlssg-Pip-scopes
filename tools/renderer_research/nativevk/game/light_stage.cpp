@@ -13,7 +13,8 @@ LightStage::LightStage(VkPhysicalDevice physical, VkDevice device)
 LightStage::~LightStage() = default;
 
 VkImage LightStage::record(VkCommandBuffer command, const CasterInputs& casters, LocalLightInputs accumulation,
-    VkExtent2D extent, const std::function<void(VkCommandBuffer, const Target&)>& emissive)
+    VkExtent2D extent, const std::function<void(VkCommandBuffer, const Target&)>& emissive,
+    EmissivePlant plant)
 {
     if (!accum_ || accum_->extent().width != extent.width || accum_->extent().height != extent.height)
     {
@@ -38,21 +39,45 @@ VkImage LightStage::record(VkCommandBuffer command, const CasterInputs& casters,
         local_.record(command, *local, casters, *array_);
         accumulation.shadows = array_->arrayView();
     }
-    if (emissive)
+    const auto barrier = [&] {
+        accum_->transition(command, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    };
+    const auto added = [&](const LocalLightInputs& inputs) {
+        if (!added_)
+            added_ = std::make_unique<LocalLightPass>(physical_, device_, true);
+        added_->record(command, inputs, *accum_);
+    };
+    if (emissive && plant == EmissivePlant::AfterLocals)
+    {
+        lights_.record(command, accumulation, *accum_);
+        barrier();
+        emissive(command, *accum_);
+    }
+    else if (emissive && plant == EmissivePlant::BeforeSun)
+    {
+        LocalLightInputs nothing = accumulation;
+        nothing.sunActive = 0;
+        nothing.sun = nullptr;
+        nothing.lightCount = 0;
+        nothing.local = nullptr;
+        lights_.record(command, nothing, *accum_);
+        barrier();
+        emissive(command, *accum_);
+        added(accumulation);
+    }
+    else if (emissive)
     {
         // Two draws of the one shader: it sums the sun and the lights.
         LocalLightInputs sunOnly = accumulation;
         sunOnly.lightCount = 0;
         sunOnly.local = nullptr;
         lights_.record(command, sunOnly, *accum_);
-        accum_->transition(command, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        barrier();
         emissive(command, *accum_);
-        if (!added_)
-            added_ = std::make_unique<LocalLightPass>(physical_, device_, true);
         LocalLightInputs localOnly = accumulation;
         localOnly.sunActive = 0;
         localOnly.sun = nullptr;
-        added_->record(command, localOnly, *accum_);
+        added(localOnly);
     }
     else
         lights_.record(command, accumulation, *accum_);

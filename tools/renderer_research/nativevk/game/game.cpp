@@ -108,6 +108,7 @@ struct Renderer
     bool surfaceMode = false;
     float surfaceMipBias = 0.f;
     bool worldFrameStarted = false;
+    bool plantAllowed = false;
     uint32_t lastGeneration = 0;
     vkwsi::Presenter presenter;
     vkwsi::Frame frame{};
@@ -1073,7 +1074,10 @@ struct Renderer
             if (view.sections & vk_frame::Section::wallmarks)
                 sections.wallmarks = view.wallmarks;
             if (view.sections & vk_frame::Section::emissive)
+            {
                 sections.emissive = view.emissive;
+                sections.emissivePlant = emissivePlant();
+            }
             if (view.sections & vk_frame::Section::equipment)
                 sections.equipment = view.equipment;
             sections.images = input.images;
@@ -1188,9 +1192,27 @@ struct Renderer
         return true;
     }
 
+    // Test only, with validation: after_locals, before_sun or added.
+    uint32_t emissivePlant()
+    {
+        char text[32];
+        const DWORD length = GetEnvironmentVariableA("OGSR_VK_PLANT_EMISSIVE", text, sizeof(text));
+        if (!plantAllowed || !length || length >= sizeof(text))
+            return 0;
+        constexpr const char* names[] = {"after_locals", "before_sun", "added"};
+        for (uint32_t i = 0; i < 3; ++i)
+            if (!std::strcmp(text, names[i]))
+            {
+                if (log) log("R5VK test plant emissive %s", text);
+                return i + 1;
+            }
+        return 0;
+    }
+
     // "present:2,acquire:5,resize_:7": inject before those recordings.
     bool readInjections(bool validation)
     {
+        plantAllowed = validation;
         char text[256];
         const DWORD length = GetEnvironmentVariableA("OGSR_VK_INJECT_OUT_OF_DATE", text, sizeof(text));
         if (!length)

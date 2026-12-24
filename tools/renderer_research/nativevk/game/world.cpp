@@ -2615,7 +2615,9 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         lit.sunActive = 0;
     VkImage accumulation = VK_NULL_HANDLE;
     const bool local = sections && sections->local && sections->local->count;
-    const bool emissive = sections && sections->emissive && sections->emissive->count;
+    // Chosen by the section alone, never by what it holds.
+    const bool emissive = sections && sections->emissive;
+    const auto plant = static_cast<EmissivePlant>(emissive ? sections->emissivePlant : 0u);
     if (sections && (sections->sun || local || emissive))
     {
         check(s.levelGpu != nullptr, "light sections without uploaded level");
@@ -2665,11 +2667,12 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
                 const VkImageLayout kept = slot.targets[2].layout;
                 if (kept != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
                     depthLayout(kept, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-                sectionPasses().emissive(command, *sections, scene.vp, *s.textures, accum, slot.targets[2].view);
+                sectionPasses().emissive(command, *sections, scene.vp, *s.textures, accum, slot.targets[2].view,
+                    plant == EmissivePlant::Added);
                 if (kept != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
                     depthLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, kept);
             };
-        accumulation = stage->record(cmd, casters, light, frame.extent, glow);
+        accumulation = stage->record(cmd, casters, light, frame.extent, glow, plant);
     }
     const auto environment = s.deferredWeather->record(frame, targets, lit);
     s.deferredLighting->record(frame, targets, lit, *scene.atmosphere,
