@@ -55,9 +55,11 @@ offscreen::Outcome run(const offscreen::Device& device)
                          depth = target(VK_FORMAT_D32_SFLOAT);
     gamevk::ForwardPass pass(device.physical, device.device);
 
-    const auto draw = [&](Control control, bool rain) {
+    // turn: added to the fixture's sky rotation.
+    const auto draw = [&](Control control, bool rain, float turn = 0.f) {
         fx::Scene s;
         fx::build(s, control, rain);
+        s.forward.skyRotation += turn;
         const gamevk::LevelGpu geometry(device.physical, device.device, device.queue, device.family, s.level);
         gamevk::ForwardInputs in;
         in.forward = &s.forward;
@@ -152,6 +154,22 @@ offscreen::Outcome run(const offscreen::Device& device)
         const bool detected = differ >= tolerance.minControlPixels;
         std::printf("forward: control %s wrong=%u %s\n", fx::name(control), differ, detected ? "detected" : "MISSED");
         passed &= detected;
+    }
+    // The sky rotation, which only water's sky reflection reads: half a turn
+    // must change the water, and the turned picture must be the CPU's turned
+    // picture. The correct rotation is the "rain" score above.
+    {
+        constexpr float kHalfTurn = 3.14159265f;
+        constexpr uint32_t kMinPixels = 500;
+        const auto turned = values(draw(Control::None, true, kHalfTurn).first);
+        fx::Scene s;
+        fx::build(s);
+        s.forward.skyRotation += kHalfTurn;
+        const uint32_t differ = fx::differing(want, turned, tolerance);
+        const uint32_t wrong = fx::differing(fx::expected(s, tolerance), turned, tolerance);
+        std::printf("forward: sky rotation turned by 180 degrees: differs=%u %s, against its expectation wrong=%u\n",
+            differ, differ >= kMinPixels ? "detected" : "MISSED", wrong);
+        passed &= differ >= kMinPixels && !wrong;
     }
     // The first frame again, depth included: nothing is written to it and the
     // controls leave no state behind.
