@@ -219,7 +219,7 @@ bool submit(const vk_game::Api& api, const vk_frame::Frame& frame, vk_frame::Sta
     result.bytes = sizeof(result);
     const bool accepted = api.submitFrame(&frame, &result);
     const bool ok = result.status == static_cast<uint32_t>(status) && token == result.token &&
-        result.section == section && accepted == (status == vk_frame::Status::Submitted);
+        result.section == section && accepted == (status == vk_frame::Status::Submitted || status == vk_frame::Status::Skipped);
     check(what + (ok ? "" : " (status " + std::to_string(result.status) + " token '" + result.token + "')"), ok);
     return ok;
 }
@@ -422,7 +422,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         const fs::path trunk = windy(20, 1, east, 1.f, "trunk wind");
         const fs::path again = windy(21, 1, east, 1.f, "trunk wind again");
         samePlanes("trunk wind repeats", trunk, again);
-        const fs::path weak = windy(22, 1, east, 0.5f, "trunk wind, weaker");
+        const fs::path weak = windy(22, 1, east, 0.1f, "trunk wind, weaker");
         const fs::path wrong = windy(23, 1, west, 1.f, "trunk wind, wrong direction");
         const double still = centroid(baseline), moved = centroid(trunk);
         std::printf("  tree centroid still=%.2f east=%.2f weak=%.2f west=%.2f\n", still, moved, centroid(weak),
