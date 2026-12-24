@@ -562,4 +562,6 @@ TEST(VkStartup, CollectNeedsTheLiveWorldRouteAndNoOldRouteSwitch)
         L"-level_light_inputs", L"-level_deferred", L"-level_sun", L"-load", L"save"});
     CHECK(chain.mode == Mode::game);
     CHECK(chain.collect && !chain.hands && !chain.lightInputs && !chain.deferred);
+    CHECK(chain.needsDeferredDevice() && live.needsDeferredDevice());
+    CHECK(!Select({L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-start", L"server(escape)"}).needsDeferredDevice());
 }

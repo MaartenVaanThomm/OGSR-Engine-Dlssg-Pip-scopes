@@ -70,6 +70,9 @@ struct Options
     // stable crouch choice to a reference replay; -vk_collect applies both by itself.
     bool r4ReferencePose = false;
     bool pinsReferencePose() const { return collect || r4ReferencePose; }
+    // The module takes submitFrame only on a deferred device. -vk_collect submits that way
+    // without -level_deferred's old-route packet, so this is wider than `deferred`.
+    bool needsDeferredDevice() const { return deferred || collect; }
     // -r4_still_wind: R4 comparison control. Shaders get zero wind velocity and tree setup, so trees and
     // grass do not move; the environment keeps the real wind. Only with -immersion_reference and -r4_reference_pose.
     bool r4StillWind = false;
