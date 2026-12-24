@@ -69,6 +69,7 @@ constexpr VkImageSubresourceRange kColorRange{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0
 // bytes, the level_lighting::Light layout bit-copied).
 // Binding numbers of the height-fog resolve: b0, t0..t3, t6, t7, s0.
 constexpr uint32_t kFogBindings[]{0, 16, 17, 18, 19, 22, 23, 48};
+constexpr uint32_t kSkyBinding = 20; // t4: the sky and clouds behind the pixel
 constexpr VkDeviceSize kConstantsBytes = static_cast<VkDeviceSize>(sizeof(level_deferred::Constants));
 constexpr uint32_t kMaxLights = 1024;
 constexpr VkDeviceSize kLightsBytes =
@@ -428,12 +429,14 @@ struct DeferredLighting::State
         resolveSetLayout = makeSetLayout(resolveBindings);
         // The submitFrame route resolves with R4's height fog: the pinned N7
         // PSResolve, whose reflection shifts textures to 16.. and s0 to 48.
-        VkDescriptorSetLayoutBinding fogBindings[std::size(resolveBindings)];
+        VkDescriptorSetLayoutBinding fogBindings[std::size(resolveBindings) + 1];
         for (size_t i = 0; i < std::size(resolveBindings); ++i)
         {
             fogBindings[i] = resolveBindings[i];
             fogBindings[i].binding = kFogBindings[i];
         }
+        fogBindings[std::size(resolveBindings)] = {
+            kSkyBinding, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
         fogSetLayout = makeSetLayout(fogBindings);
         // Display pass: the sampled Scene plane only.
         VkDescriptorSetLayoutBinding displayBindings[]{
@@ -476,7 +479,7 @@ struct DeferredLighting::State
         }
         std::array<VkDescriptorPoolSize, 4> poolSizes{
             VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 3u * Ui::slotCount},
-            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 16u * Ui::slotCount},
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 17u * Ui::slotCount},
             VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, Ui::slotCount},
             VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLER, 2u * Ui::slotCount},
         };
@@ -521,7 +524,7 @@ struct DeferredLighting::State
         VkPipelineShaderStageCreateInfo resolveStages[]{vertexStage, psResolveStage};
         resolvePipeline = makePipeline(device, kFloatFormat, resolveLayout, resolveStages);
         VkPipelineShaderStageCreateInfo fogStages[]{vertexStage,
-            shaderStage(device, psFogModule, VK_SHADER_STAGE_FRAGMENT_BIT, n7_spv::deferred_PSResolve, "PSResolve")};
+            shaderStage(device, psFogModule, VK_SHADER_STAGE_FRAGMENT_BIT, n7_spv::deferred_skyblend_PSResolve, "PSResolve")};
         fogPipeline = makePipeline(device, kFloatFormat, fogLayout, fogStages);
         displayVertexStage = vertexStage;
         displayFragmentStage = psDisplayStage;
@@ -723,6 +726,8 @@ struct DeferredLighting::State
             for (size_t i = 0; i < std::size(images); ++i)
                 write(slot.fogSet, kFogBindings[i + 1], VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, images[i]);
             write(slot.fogSet, kFogBindings[7], VK_DESCRIPTOR_TYPE_SAMPLER, &samplerInfo);
+            const VkDescriptorImageInfo behindInfo = sampledImage(targets.copySceneBehind(cmd));
+            write(slot.fogSet, kSkyBinding, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &behindInfo);
         }
 
         const VkDescriptorImageInfo sceneInfo = sampledImage(sceneView);

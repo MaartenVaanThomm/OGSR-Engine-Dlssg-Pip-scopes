@@ -535,6 +535,76 @@
    "spirv_sha256": "db42cb5068a9bb632cf9ce7a4f52c907f44249dafde287e40470dc6076de4c4f",
    "unit": "deferred"
   },
+  "deferred_skyblend_PSResolve": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     288
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     19,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     20,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     22,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     23,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSResolve",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "82b5b382f7a3d4a257a797a5d2b615f0d79bd9d4a49a911d110a97ac80a2b372",
+   "spirv_sha256": "901fadb37411cd96b9720ad83ccaf65977d87818bece975e33af5fb9a3167210",
+   "unit": "deferred_skyblend"
+  },
   "distortion_PSCombine": {
    "bindings": [
     [
