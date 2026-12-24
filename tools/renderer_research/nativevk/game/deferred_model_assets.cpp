@@ -668,9 +668,22 @@ struct DeferredModelAssets::State
                 const bool handsMaterial = hands && equipmentHands
                     ? binding.mode == static_cast<uint32_t>(level_model_surface::Mode::Hud)
                     : hands;
-                check(bindingScalarsValid(binding, handsMaterial,
-                          static_cast<uint64_t>(binding.geometryVertexCount)),
-                    "Vulkan DeferredModelAssets invalid model binding words");
+                if (!bindingScalarsValid(binding, handsMaterial,
+                        static_cast<uint64_t>(binding.geometryVertexCount)))
+                {
+                    // Draw identity first, so a truncated log still names the mode.
+                    const std::string message =
+                        "Vulkan DeferredModelAssets invalid model binding words mode=" +
+                        std::to_string(binding.mode) + " ordinal=" + std::to_string(ordinal) +
+                        " stream=" + (hands ? "hands" : bindings == packet.skin ? "skin" : "rigid") +
+                        " material=" + std::to_string(binding.material) +
+                        " scale=" + std::to_string(binding.scale) +
+                        " parallax=" + std::to_string(binding.parallax) +
+                        " alphaRef=" + std::to_string(binding.alphaRef) +
+                        " foliageGloss=" + std::to_string(binding.foliageGloss) +
+                        " wetness=" + std::to_string(binding.wetness);
+                    check(false, message.c_str());
+                }
                 // The binding geometry is the FULL original replica, the
                 // same-ordinal draw's whole VB row count, never a
                 // progressive window length.
