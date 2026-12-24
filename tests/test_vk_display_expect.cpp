@@ -5,6 +5,7 @@
 #include "mini_test.h"
 
 #include <cstdio>
+#include <utility>
 
 #include "../tools/renderer_research/nativevk/offscreen/passes/display_fixture.h"
 
@@ -136,4 +137,23 @@ TEST(VkDisplay, SpriteFaults)
         t.z = 0;
     flareSprite(noClip, open, in.flare, in.camera);
     CHECK(report("no HUD clip", wrong(noClip, c.withSprite, halfAbs, halfRel)) >= minimum);
+}
+
+// Targets that are RGBA16F in R4, stored as RGBA8 instead.
+TEST(VkDisplay, NarrowTargetFaults)
+{
+    const fixture::Inputs in;
+    const fixture::Chain c = fixture::run(in);
+    const auto narrow = [](const Image& image) {
+        Image out = image;
+        for (F4& t : out.texels)
+            for (int i = 0; i < 4; ++i)
+                t[i] = convert(t[i], Format::unorm8);
+        return out;
+    };
+    const std::pair<const char*, const Image*> targets[] = {{"shafts combined", &c.shaftImages.combined},
+        {"bloom build", &c.bloomImages.build}, {"bloom result", &c.bloomImages.result}, {"combine", &c.combined},
+        {"sprite", &c.withSprite}};
+    for (const auto& [name, image] : targets)
+        CHECK(report(name, wrong(narrow(*image), *image, unorm, 0)) >= minimum);
 }

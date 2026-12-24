@@ -37,13 +37,16 @@ Order: shafts (`r4_rendertarget_phase_combine.cpp:373-378`), reticle, blur (`:41
 
 | Group | Fault |
 |---|---|
-| Shafts | RGBA16F mask and blur targets; no 3.3 factor |
+| Shafts | RGBA16F mask and blur targets; RGBA8 combined target; no 3.3 factor |
 | Blur | RGBA16F targets; blur before shafts; one step only |
-| Bloom | no emissive; unclipped emissive; no sky scale; reads `blur_h_2` |
+| Bloom | RGBA16F emissive target (R4 clips at 1); no emissive; no sky scale; reads `blur_h_2`; RGBA8 build and result |
 | Combine | combine before bloom; RGBA8 target; no sun flare; no ACES; bloom and flare gate off |
-| Sprite | sprite before combine; no HUD clip |
+| Sprite | sprite before combine; no HUD clip; RGBA8 target |
 
-A wider format than R4's RGBA16F is not planted: the difference is below the tolerance.
+Targets that are RGBA8 in R4 get a wider fault, RGBA16F ones a narrower one.
+
+In the game the final combine is compared at `post_combine2/display_color`,
+which has no sun sprite, and the sprite at `post_pp/base_color`.
 
 ## R4 behaviour the shaders must keep
 

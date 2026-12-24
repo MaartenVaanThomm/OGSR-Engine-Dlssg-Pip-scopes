@@ -11,6 +11,7 @@
 #include "display_fixture.h"
 #include "raster_fixture.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -254,6 +255,14 @@ struct Harness
         std::printf("%s: control %s wrong=%zu %s\n", pass, name, n.wrong, detected ? "detected" : "MISSED");
         passed &= detected;
     }
+    // A narrower target than R4's FP16: scored byte-exact against the FP16 expectation.
+    void narrow(const char* name, const Target& t, const Expected& want)
+    {
+        Expected strict = want;
+        strict.value.format = Format::unorm8;
+        strict.exact = want.value;
+        control(name, t, strict);
+    }
     offscreen::Outcome outcome() const { return {passed, digest}; }
 };
 
@@ -329,6 +338,9 @@ offscreen::Outcome shafts(const offscreen::Device& device)
     weak.shaftIntensity /= 3.3f;
     h.submit([&](VkCommandBuffer c) { h.passes.shaftFinal(c, weak, last, scene, combined); });
     h.control("no_factor", combined, lit);
+    const Target small = h.target(kWidth, kHeight, kByte);
+    h.submit([&](VkCommandBuffer c) { h.passes.shaftFinal(c, s, last, scene, small); });
+    h.narrow("rgba8_combined", small, lit);
     return h.outcome();
 }
 
@@ -368,6 +380,33 @@ offscreen::Outcome blur(const offscreen::Device& device)
     return h.outcome();
 }
 
+// Black, then the fixture's emissive squares with a value above 1 in the first
+// channel: the target's own format decides what is kept.
+void drawEmissive(VkCommandBuffer command, const Target& target)
+{
+    target.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    color.imageView = target.view();
+    color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
+    rendering.renderArea.extent = target.extent();
+    rendering.layerCount = 1;
+    rendering.colorAttachmentCount = 1;
+    rendering.pColorAttachments = &color;
+    vkCmdBeginRendering(command, &rendering);
+    const VkClearAttachment clear{VK_IMAGE_ASPECT_COLOR_BIT, 0, {{{1.5f, .75f, .25f, 1.f}}}};
+    for (int y = 8; y < kHeight; y += 32) // (x / 8) % 5 == 2 && (y / 8) % 4 == 1
+        for (int x = 16; x < kWidth; x += 40)
+        {
+            const VkClearRect rect{{{x, y}, {8, std::min(8u, uint32_t(kHeight - y))}}, 0, 1};
+            vkCmdClearAttachments(command, 1, &clear, 1, &rect);
+        }
+    vkCmdEndRendering(command);
+    target.transition(command, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+}
+
 offscreen::Outcome bloom(const offscreen::Device& device)
 {
     using namespace display;
@@ -377,9 +416,16 @@ offscreen::Outcome bloom(const offscreen::Device& device)
     const fixture::Chain chain = fixture::run(in);
     const Bloom& want = chain.bloomImages;
     const Source blur2(device, chain.blurImages.vertical), blurH(device, chain.blurImages.horizontal),
-        emissive(device, in.emissiveImage), position(device, in.positionImage),
+        position(device, in.positionImage),
         black(device, Image(kWidth, kHeight, Format::unorm8));
     const auto half = [&](const Image& image) { return Expected{image, {}, {}}; };
+    const Target emissiveTarget = h.target(kWidth, kHeight, kByte), wideTarget = h.target(kWidth, kHeight, kHalf);
+    h.submit([&](VkCommandBuffer c) {
+        drawEmissive(c, emissiveTarget);
+        drawEmissive(c, wideTarget);
+    });
+    const VkImageView emissive = emissiveTarget.sampledView();
+    h.nominal("emissive", emissiveTarget, {in.emissiveImage, in.emissiveImage, {}});
 
     const Target build = h.target(kWidth / 2, kHeight / 2, kHalf);
     h.submit([&](VkCommandBuffer c) { h.passes.bloomBuild(c, s, blur2, emissive, position, build); });
@@ -416,17 +462,16 @@ offscreen::Outcome bloom(const offscreen::Device& device)
         h.control(name, build, half(want.build));
     };
     fault("no_emissive", s, blur2, black);
-    Image unclipped = in.emissiveImage;
-    unclipped.format = Format::half;
-    for (F4& t : unclipped.texels)
-        if (t.x == 1.f)
-            t.x = 1.5f;
-    const Source wide(device, unclipped);
-    fault("wider_emissive", s, blur2, wide);
+    fault("wider_emissive", s, blur2, wideTarget.sampledView());
     gamevk::DisplaySettings noSky = s;
     noSky.bloom[3] = 1;
     fault("no_sky_scale", noSky, blur2, emissive);
     fault("from_blur_h", s, blurH, emissive);
+    const Target smallBuild = h.target(kWidth / 2, kHeight / 2, kByte);
+    h.submit([&](VkCommandBuffer c) { h.passes.bloomBuild(c, s, blur2, emissive, position, smallBuild); });
+    h.narrow("rgba8_build", smallBuild, half(want.build));
+    h.submit([&](VkCommandBuffer c) { h.passes.bloomCombine(c, s, kScreen, up2, smallBuild); });
+    h.narrow("rgba8_result", smallBuild, half(want.result));
     return h.outcome();
 }
 
@@ -486,13 +531,9 @@ offscreen::Outcome combine(const offscreen::Device& device)
     noAces.flags &= ~1u;
     draw(noAces, bloomImage, out);
     h.control("no_aces", out, want);
-    const Target narrow = h.target(kWidth, kHeight, kByte);
-    draw(s, bloomImage, narrow);
-    // A narrower target than R4's: scored byte-exact against the FP16 expectation.
-    Expected strict = want;
-    strict.value.format = Format::unorm8;
-    strict.exact = want.value;
-    h.control("rgba8_target", narrow, strict);
+    const Target small = h.target(kWidth, kHeight, kByte);
+    draw(s, bloomImage, small);
+    h.narrow("rgba8_target", small, want);
     return h.outcome();
 }
 
@@ -544,6 +585,12 @@ offscreen::Outcome sprite(const offscreen::Device& device)
         h.passes.sprite(c, s, quad, open, out);
     });
     h.control("no_hud_clip", out, want);
+    const Target small = h.target(kWidth, kHeight, kByte);
+    h.submit([&](VkCommandBuffer c) {
+        h.passes.combine(c, s, scene, bloomImage, noise, wrap.sampler, small);
+        h.passes.sprite(c, s, quad, position, small);
+    });
+    h.narrow("rgba8_target", small, want);
     return h.outcome();
 }
 }
