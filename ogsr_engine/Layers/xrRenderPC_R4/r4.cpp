@@ -13,6 +13,7 @@
 #include "vk_flat_bridge.h" // N6.3 -level_ui tap finish (Claude Sonnet 5.5, 14 December 2026)
 #include "r4_casters.h"
 #include "level_collect_load.h"
+#include "../../Include/level_backend.h"
 #include "../xrRender/fbasicvisual.h"
 #include "../../xr_3da/CustomHUD.h"
 #include "../../xr_3da/igame_persistent.h"
