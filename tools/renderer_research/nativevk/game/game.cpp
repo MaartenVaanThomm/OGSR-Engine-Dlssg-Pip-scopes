@@ -95,7 +95,7 @@ struct Renderer
     // while the frame's image set is unchanged.
     struct CasterImages
     {
-        std::vector<uint64_t> hashes;
+        std::vector<gamevk::ImageKey> keys;
         std::unique_ptr<gamevk::Textures> textures;
     } casterImages[gamevk::Ui::slotCount];
     std::unique_ptr<gamevk::World> world;
@@ -187,15 +187,27 @@ struct Renderer
         if (!needed)
             return nullptr;
         CasterImages& cache = casterImages[slot];
-        std::vector<uint64_t> hashes(input.imageCount);
+        std::vector<gamevk::ImageKey> keys(input.imageCount);
         for (uint32_t i = 0; i < input.imageCount; ++i)
-            hashes[i] = input.images[i].hash;
-        if (cache.textures && cache.hashes == hashes)
+        {
+            const vk_game::DeferredModelImage& source = input.images[i];
+            keys[i] = {source.hash, source.byteCount, source.width, source.height, source.format, source.levels};
+        }
+        if (cache.textures && cache.keys == keys)
             return cache.textures.get();
         auto built = std::make_unique<gamevk::Textures>(context.physical, context.device, context.queue,
             context.family, input.imageCount, level_texture::Sampler{});
+        // Only images neither slot holds are uploaded: an upload is synchronous.
+        uint32_t uploaded = 0;
         for (uint32_t i = 0; i < input.imageCount; ++i)
         {
+            bool shared = false;
+            for (const CasterImages& held : casterImages)
+                if (!shared && held.textures)
+                    shared = built->share(i, *held.textures, keys[i]);
+            if (shared)
+                continue;
+            ++uploaded;
             const vk_game::DeferredModelImage& source = input.images[i];
             level_texture::Image image;
             image.id = i;
@@ -217,7 +229,10 @@ struct Renderer
         }
         built->seal();
         cache.textures = std::move(built);
-        cache.hashes = std::move(hashes);
+        cache.keys = std::move(keys);
+        if (log)
+            log("R5VK light images slot=%u count=%u uploaded=%u shared=%u", slot, input.imageCount, uploaded,
+                input.imageCount - uploaded);
         return cache.textures.get();
     }
 

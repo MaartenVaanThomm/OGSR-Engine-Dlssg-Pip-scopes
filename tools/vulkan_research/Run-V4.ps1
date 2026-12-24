@@ -28,6 +28,7 @@ param(
     [string]$Monitor = 'DELA1EB',
     [ValidateRange(0, 2)][int]$DropCascade = 0,
     [ValidateSet('r4-a', 'r4-b', 'r4-sunless', 'vk', 'vk-b', 'vk-offview', 'vk-cutout')][string[]]$Only = @('r4-a', 'r4-b', 'r4-sunless'),
+    [int]$TimeoutSec = 600,                   # per Vulkan run; a limit, not a criterion
     [switch]$HeightFogOffTest,
     [switch]$DryRun
 )
@@ -116,7 +117,7 @@ foreach ($name in $Only) {
             try {
                 & "$PSScriptRoot\Start-VulkanCollect.ps1" -Play $Play -Exe $Exe -Module $Module -Name "$Prefix-fogoff" `
                     -OutRoot $OutRoot -Replay $Replay -Start $Start -Ltx v4.ltx -LtxSource $ltxFile -Frame $first `
-                    -Monitor $Monitor -DryRun:$DryRun
+                    -Monitor $Monitor -TimeoutSec $TimeoutSec -DryRun:$DryRun
             }
             catch {
                 # No frame is captured: that is the expected end of this run.
@@ -137,7 +138,7 @@ foreach ($name in $Only) {
         }
         & "$PSScriptRoot\Start-VulkanCollect.ps1" -Play $Play -Exe $Exe -Module $Module -Name "$Prefix-$name" `
             -OutRoot $OutRoot -Replay $Replay -Start $Start -Ltx v4.ltx -LtxSource $ltxFile -Frame $Frames `
-            -Monitor $Monitor -DryRun:$DryRun @drop
+            -Monitor $Monitor -TimeoutSec $TimeoutSec -DryRun:$DryRun @drop
         if ($DryRun) { continue }
         if ($drop.Count -and -not (Select-String -LiteralPath "$outDir\game.log" -Quiet -Pattern 'drop_caster .* applied=1')) {
             throw "$name removed no caster; choose another cascade or frame"

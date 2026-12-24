@@ -1012,6 +1012,11 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             uint32_t cookies = 1;
             bool halfSecond = false;
             float casterShift = 0.f; // planted: the model's wvp moved along x
+            // Frame::images entries nothing refers to, after the cookies or,
+            // with extrasFirst, before them; twin adds cookie 0's bytes as a
+            // 16 x 16 image.
+            uint32_t extras = 0;
+            bool extrasFirst = false, twin = false;
         };
         const auto lamp = [&](int32_t play, const Lamp& set, const std::string& what,
                               vk_frame::Status status = vk_frame::Status::Submitted, const char* token = "",
@@ -1064,7 +1069,19 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             std::vector<uint8_t> texels[3];
             vk_game::DeferredPacket packet = *frame.packet;
             images.assign(packet.modelImages, packet.modelImages + packet.modelImageCount);
-            const uint32_t firstCookie = packet.modelImageCount;
+            std::vector<uint8_t> extraTexels[2];
+            const auto addExtras = [&] {
+                static const char* const extraNames[2] = {"extra0", "extra1"};
+                for (uint32_t e = 0; e < set.extras; ++e)
+                {
+                    extraTexels[e].assign(64, static_cast<uint8_t>(10 + e));
+                    images.push_back({extraNames[e], 6, 4, 4, 1, static_cast<uint32_t>(level_texture::Format::RGBA8),
+                        level_model_surface::hashBytes(extraTexels[e].data(), 64), extraTexels[e].data(), 64});
+                }
+            };
+            if (set.extrasFirst)
+                addExtras();
+            const uint32_t firstCookie = static_cast<uint32_t>(images.size());
             static const char* const names[3] = {"cookie0", "cookie1", "cookie2"};
             for (uint32_t c = 0; c < set.cookies; ++c)
             {
@@ -1079,6 +1096,11 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
                 images.push_back({names[c], 7, 64, 4, 1, static_cast<uint32_t>(level_texture::Format::RGBA8),
                     level_model_surface::hashBytes(texels[c].data(), texels[c].size()), texels[c].data(), 1024});
             }
+            if (!set.extrasFirst)
+                addExtras();
+            if (set.twin)
+                images.push_back({"twin", 4, 16, 16, 1, static_cast<uint32_t>(level_texture::Format::RGBA8),
+                    level_model_surface::hashBytes(texels[0].data(), texels[0].size()), texels[0].data(), 1024});
             packet.modelImages = images.data();
             packet.modelImageCount = static_cast<uint32_t>(images.size());
             frame.view.deferred = &packet;
@@ -1192,6 +1214,30 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         samePlanes("each cookie has its own slot", firstHalf, secondHalf);
         lamp(-1, {3, 3, Caster::Outside, true, false, false, true, 3}, "three spot cookies",
             vk_frame::Status::Rejected, "local_cookie_limit");
+
+        // Light images are shared between the two slots' sets. Frames
+        // alternate slots; an unchanged set logs nothing.
+        const auto images = [&](int32_t play, uint32_t extras, bool first, bool twin, int uploads,
+                                const std::string& what) {
+            const size_t mark = lines.size();
+            const fs::path dir = lamp(play, {1, 1, Caster::Outside, true, false, false, true, 1, false, 0.f,
+                extras, first, twin}, what);
+            const size_t at = lines.find("R5VK light images", mark);
+            const size_t field = at == std::string::npos ? at : lines.find("uploaded=", at);
+            const int got = field == std::string::npos ? -1 : std::atoi(lines.c_str() + field + 9);
+            check(what + (uploads < 0 || got == uploads ? "" : " (uploaded " + std::to_string(got) + ")"),
+                uploads < 0 || got == uploads);
+            return dir;
+        };
+        samePlanes("shared images draw the white cookie", white, images(90, 1, false, false, -1, "one extra image"));
+        images(-1, 1, false, false, 0, "the other slot uploads nothing");
+        images(-1, 2, false, false, 1, "one added image uploads one");
+        images(-1, 2, false, false, 0, "the other slot uploads nothing for it");
+        samePlanes("reordered images draw the same", white, images(91, 2, true, false, 0, "reordered images"));
+        images(-1, 1, false, false, 0, "a removed image");
+        images(-1, 1, false, false, 0, "the slot that held it is reused");
+        samePlanes("a twin draws the same", white,
+            images(92, 1, false, true, 1, "equal bytes with another size are uploaded"));
 
         {
             scene::Options o = options(-1);
