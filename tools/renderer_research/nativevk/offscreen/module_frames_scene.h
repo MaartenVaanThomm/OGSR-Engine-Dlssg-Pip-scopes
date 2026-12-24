@@ -276,6 +276,11 @@ struct Options
     // Modes 10-12 on the rigid and skinned quads; 0 keeps Bump.
     uint32_t modelMode = 0;
     float detailScale = 4.f, foliageGloss = 0.6f, wetness = 0.3f;
+    // Past the whole scene: the two routes fog differently, so identity and
+    // lighting checks run without fog.
+    float fogNear = 1000.f, fogFar = 2000.f;
+    // The sun's light travels towards the camera, so the fog takes sun colour.
+    bool sunAhead = false;
 };
 
 // One frame. Owns everything the pointers reach; not copyable.
@@ -322,7 +327,8 @@ struct Frame
         batch = {3, -1, instances.data(), 1};
 
         atmosphere.sky[2] = 0.5f;
-        atmosphere.fogFar = 100.f;
+        atmosphere.fogNear = options.fogNear;
+        atmosphere.fogFar = options.fogFar;
         atmosphere.direction[1] = -1.f;
         atmosphere.ambient[0] = 0.1f;
 
@@ -398,6 +404,11 @@ struct Frame
         direct.sun[0] = 1.f, direct.sun[1] = 0.9f, direct.sun[2] = 0.8f;
         lighting = lightingStream(options.generation, options.plant == Plant::Light);
         lighting.sunActive = options.sunActive ? 1 : 0;
+        if (options.sunAhead)
+        {
+            lighting.sunDirection[1] = 0.f;
+            lighting.sunDirection[2] = -1.f;
+        }
         lighting.lights.insert(lighting.lights.begin(), options.shadowed, shadowedLight(options.spot));
         weather = weatherStream(options.generation, options.plant == Plant::Weather);
         packet = storage.pack(lighting, staticMaterial, gloss, hemi, weather, direct, models,

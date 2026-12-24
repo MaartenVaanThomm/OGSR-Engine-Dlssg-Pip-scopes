@@ -11,6 +11,8 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include <windows.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -180,6 +182,82 @@ bool captureRoot(const fs::path& root)
 
 std::vector<uint32_t> receiptOf(const scene::Ui& ui) { return level_ui::receipt(ui.portable()); }
 
+constexpr float fogTestNear = 13.f, fogTestFar = 40.f;
+
+scene::Options fogOptions(int32_t capturePlay, bool fogged)
+{
+    scene::Options o;
+    o.capturePlay = capturePlay;
+    o.sunActive = false;
+    o.sunAhead = true;
+    if (fogged)
+        o.fogNear = fogTestNear, o.fogFar = fogTestFar;
+    return o;
+}
+
+float halfToFloat(uint16_t h)
+{
+    const int exponent = (h >> 10) & 31, mantissa = h & 1023;
+    const float value = exponent ? std::ldexp(float(mantissa + 1024), exponent - 25) : std::ldexp(float(mantissa), -24);
+    return h & 0x8000 ? -value : value;
+}
+
+// R4's screenspace_fog.h on the pixels of the z = 10 quads, against the same
+// frame without fog. The view is identity, so view and world coordinates agree.
+struct Fog { uint32_t clear = 0, clearChanged = 0, fogged = 0, visible = 0, wrong = 0; };
+Fog fogCheck(const fs::path& base, const fs::path& fogged)
+{
+    Fog out;
+    const size_t pixels = size_t(scene::width) * scene::height;
+    const auto depth = read(base / "main.depth.raw"), a = read(base / "main.scene.raw"), b = read(fogged / "main.scene.raw");
+    if (depth.size() != pixels * 4 || a.size() != pixels * 8 || b.size() != pixels * 8)
+        return out;
+    const float z = scene::quadDepth, quad = scene::projection[10] + scene::projection[14] / z;
+    const float fog[3] = {0.4f, 0.5f, 0.6f}, sun[3] = {1.f, 0.9f, 0.8f};
+    for (uint32_t py = 0; py < scene::height; ++py)
+        for (uint32_t px = 0; px < scene::width; ++px)
+        {
+            const size_t at = size_t(py) * scene::width + px;
+            float d;
+            std::memcpy(&d, &depth[at * 4], 4);
+            if (std::fabs(d - quad) > 2e-6f)
+                continue;
+            const float x = ((px + 0.5f) / (scene::width / 2.f) - 1.f) * z / scene::m0;
+            const float y = (1.f - (py + 0.5f) / (scene::height / 2.f)) * z / scene::m5;
+            const float length = std::sqrt(x * x + y * y + z * z);
+            const float distance = std::clamp((length - fogTestNear) / (fogTestFar - fogTestNear), 0.f, 1.f);
+            if (length < fogTestNear - 0.05f)
+            {
+                ++out.clear;
+                out.clearChanged += std::memcmp(&a[at * 8], &b[at * 8], 8) != 0;
+                continue;
+            }
+            if (length < fogTestNear + 0.05f)
+                continue;
+            const float t = std::clamp((y - 8.f) / -16.f, 0.f, 1.f), height = t * t * (3.f - 2.f * t);
+            const float amount = std::clamp(distance + height * distance * 1.3f, 0.f, 1.f);
+            const float facing = std::clamp(z / length, 0.f, 1.f);
+            ++out.fogged;
+            bool visible = false, wrong = false;
+            for (uint32_t c = 0; c < 3; ++c)
+            {
+                uint16_t before, after;
+                std::memcpy(&before, &a[at * 8 + c * 2], 2);
+                std::memcpy(&after, &b[at * 8 + c * 2], 2);
+                const float encoded = std::pow(std::max(halfToFloat(before), 0.f), 1.f / 2.2f);
+                const float sunFog = fog[c] + (sun[c] - fog[c]) * facing;
+                const float colour = fog[c] + (sunFog - fog[c]) * height * 0.1f;
+                const float expected = encoded + (colour - encoded) * amount;
+                const float got = std::pow(std::max(halfToFloat(after), 0.f), 1.f / 2.2f);
+                wrong = wrong || std::fabs(got - expected) > 1.f / 255.f;
+                visible = visible || std::fabs(got - encoded) > 6.f / 255.f;
+            }
+            out.wrong += wrong;
+            out.visible += visible;
+        }
+    return out;
+}
+
 void oldMode(const Module& module, const fs::path& out)
 {
     const vk_game::Api& api = *module.api;
@@ -195,6 +273,7 @@ void oldMode(const Module& module, const fs::path& out)
         scene::Options options;
         options.capturePlay = i;
         options.plant = cases[i].plant;
+        options.fogNear = 0.f, options.fogFar = 100.f;
         const scene::Frame frame(level, options);
         check(std::string("packet ") + cases[i].name + " " + frame.error, frame.packet != nullptr);
         if (!frame.packet)
@@ -254,6 +333,27 @@ void oldMode(const Module& module, const fs::path& out)
     check("without sun: no validation messages", logged("validationErrors=0 validationWarnings=0"));
     check("sun visible in the old route",
         read(out / "world" / "f0" / "main.accum.raw") != read(out / "world_nosun" / "f0" / "main.accum.raw"));
+
+    // The M1 linear fog, as the planted heightFog=0 for the new route's fog check.
+    lines.clear();
+    check("capture directory fog", captureRoot(out / "world_fog"));
+    check("createDeferred fog", api.createDeferred(module.window, log, true));
+    check("uploadWorld fog", api.uploadWorld(&buffers));
+    check("textures fog", textures(api, level, 101));
+    check("surfaceBegin fog", surface(api, level, 101));
+    for (int32_t i = 0; i < 2; ++i)
+    {
+        scene::Options options = fogOptions(i, i == 1);
+        const scene::Frame frame(level, options);
+        check("packet fog " + frame.error, frame.packet != nullptr);
+        if (!frame.packet)
+            break;
+        claimPlay(i);
+        check("deferredFrame fog", api.deferredFrame(&frame.flatScene, frame.packet));
+    }
+    check("unload fog", api.unloadWorld(101));
+    check("destroy fog clean", api.destroy());
+    check("fog: no validation messages", logged("validationErrors=0 validationWarnings=0"));
 
     // The M1 route culls nothing and keeps the first of two equal depths.
     lines.clear();
@@ -435,6 +535,26 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         compare(std::string("old without sun = new without Sun section, ") + cases[i].name,
             old / "world_nosun" / ("f" + std::to_string(i)), out / "world" / ("f" + std::to_string(i)));
     const fs::path baseline = out / "world" / "f0";
+
+    // Height fog: nothing before fogNear, R4's formula beyond it.
+    {
+        for (const int32_t play : {61, 62})
+        {
+            scene::Options o = fogOptions(play, play == 62);
+            o.worldGeneration = 101;
+            const scene::Frame frame(level, o);
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", play == 62 ? "fog frame" : "fog base frame");
+        }
+        const Fog got = fogCheck(out / "world" / "f61", out / "world" / "f62");
+        std::printf("  fog clear=%u clearChanged=%u fogged=%u visible=%u wrong=%u\n", got.clear, got.clearChanged,
+            got.fogged, got.visible, got.wrong);
+        check("no fog before fogNear", got.clear > 500 && got.clearChanged == 0);
+        check("fog visible at distance", got.fogged > 1000 && got.visible > 1000);
+        check("fog matches R4's height fog", got.fogged > 1000 && got.wrong == 0);
+        const Fog linear = fogCheck(old / "world_fog" / "f0", old / "world_fog" / "f1");
+        std::printf("  planted heightFog=0 fogged=%u wrong=%u\n", linear.fogged, linear.wrong);
+        check("planted heightFog=0 detected", linear.wrong > 500);
+    }
 
     // A new scene generation on the same level, with rigid, skinned and hands draws.
     {

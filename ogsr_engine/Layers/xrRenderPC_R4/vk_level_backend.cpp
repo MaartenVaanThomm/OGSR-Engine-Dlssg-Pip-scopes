@@ -300,6 +300,10 @@ public:
             return true;
         }
         pending.view = source;
+        // The module resolves submitFrame frames with R4's height fog; ABI 13
+        // carries no main-view flag to turn it off.
+        if (!ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG))
+            return reject("height_fog_off");
         applyControl();
         if (!buildScene())
             return reject("marshal_failed");

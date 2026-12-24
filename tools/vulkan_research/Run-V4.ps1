@@ -34,6 +34,9 @@ foreach ($key in 'ssfx_shadows_enable', 'ssfx_sss_enable') {
     $values = @($ltx | Where-Object { ($_ -split ' ')[0] -eq $key } | ForEach-Object { ($_ -split ' ', 2)[1].Trim() })
     if (-not $values -or ($values | Where-Object { $_ -ne 'off' })) { throw "$key must be off in the run ltx" }
 }
+# The engine refuses the Vulkan run without R4's height fog, which the module always applies.
+$values = @($ltx | Where-Object { ($_ -split ' ')[0] -eq 'ssfx_height_fog' } | ForEach-Object { ($_ -split ' ', 2)[1].Trim() })
+if (-not $values -or ($values | Where-Object { $_ -ne 'on' })) { throw 'ssfx_height_fog must be on in the run ltx' }
 $ltxFile = "$OutRoot\$Prefix.ltx"
 
 # A setting the engine did not take makes the run worthless.

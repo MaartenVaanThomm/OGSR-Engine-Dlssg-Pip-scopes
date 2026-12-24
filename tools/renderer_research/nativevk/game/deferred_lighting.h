@@ -107,11 +107,13 @@ public:
     // direct response/unscaledSun explicitly. Host buffers are flushed
     // before any draw records. Throws std::runtime_error on failure; never
     // returns silently and never downgrades.
+    // heightFog selects the pinned N7 resolve with R4's height fog (submitFrame
+    // route); the M1 route keeps the frozen shader and its linear fog.
     void record(const vkwsi::Frame& frame, LightTargets& targets,
         const vk_game::DeferredPacket& packet,
         const level_view::Atmosphere& atmosphere, VkImageView idView,
         VkImageView environment0, VkImageView environment1,
-        VkImageView cleanColor, VkImage accumulation = VK_NULL_HANDLE);
+        VkImageView cleanColor, VkImage accumulation = VK_NULL_HANDLE, bool heightFog = false);
 
     // CPU-only pre-acquire validation of one packet/atmosphere pair: the
     // exact fail-closed guards record() applies before any slot state or
