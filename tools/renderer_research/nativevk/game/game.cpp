@@ -1069,6 +1069,8 @@ struct Renderer
             if (view.sections & vk_frame::Section::meadow)
                 sections.meadow = view.meadow;
             sections.mipBias = surfaceMipBias;
+            if (view.sections & vk_frame::Section::wallmarks)
+                sections.wallmarks = view.wallmarks;
             if (view.sections & vk_frame::Section::equipment)
                 sections.equipment = view.equipment;
             sections.images = input.images;

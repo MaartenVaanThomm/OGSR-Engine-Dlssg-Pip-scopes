@@ -4,6 +4,7 @@
 #include "equipment.h"
 #include "grass.h"
 #include "textures.h"
+#include "wallmarks.h"
 
 namespace gamevk
 {
@@ -50,5 +51,20 @@ void SectionPasses::equipment(VkCommandBuffer command, const FrameSections& sect
     in.images = sections.images;
     in.imageCount = sections.imageCount;
     equipment_->record(command, in, id, albedo, position, depth);
+}
+
+void SectionPasses::wallmarks(VkCommandBuffer command, const FrameSections& sections, const LevelGpu& level,
+    const Textures& levelTextures, const SectionViews& views)
+{
+    if (!wallmarks_)
+        wallmarks_ = std::make_unique<WallmarkPass>(physical_, device_, sections.mipBias);
+    const Target albedo(views.albedo, VK_FORMAT_R8G8B8A8_UNORM, views.extent);
+    const Target depth(views.depth, VK_FORMAT_D32_SFLOAT, views.extent);
+    WallmarkInputs in;
+    in.wallmarks = sections.wallmarks;
+    in.level = &level;
+    in.levelTextures = &levelTextures;
+    in.objectId = views.id;
+    wallmarks_->record(command, in, albedo, depth);
 }
 }

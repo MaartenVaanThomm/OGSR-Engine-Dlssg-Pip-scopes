@@ -1519,11 +1519,65 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         }
     }
 
+    // The Wallmarks section: one mark on the first static quad's geometry. It
+    // changes that quad's albedo only, so it runs after the geometry and before
+    // the lighting.
+    {
+        const auto marked = [&](int32_t play, const std::string& token, const std::string& what) {
+            scene::Frame frame(level, options(play));
+            const level_view::Draw& quad = frame.draws[0];
+            vk_frame::LevelDraw draw{};
+            draw.visual = quad.visual, draw.material = quad.material;
+            draw.vb = quad.vb, draw.ib = quad.ib;
+            draw.stride = quad.stride, draw.baseVertex = quad.baseVertex;
+            draw.vertexCount = quad.vertexCount, draw.firstIndex = quad.firstIndex;
+            draw.indexCount = quad.indexCount, draw.lod = -1;
+            draw.uvOffset = 24;
+            draw.image = 1; // the alpha bands
+            draw.mode = token.empty() ? 0u : 1u;
+            vk_frame::Wallmarks marks{};
+            marks.draws = &draw;
+            marks.count = 1;
+            marks.direction[2] = 1.f;
+            std::memcpy(marks.viewProjection, scene::projection, sizeof(marks.viewProjection));
+            frame.view.sections = vk_frame::Section::wallmarks;
+            frame.view.wallmarks = &marks;
+            submit(api, frame.frame, token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token,
+                what, token.empty() ? vk_frame::unused : 3u);
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const fs::path on = marked(126, "", "wallmarks section");
+        samePlanes("wallmarks repeat", on, marked(127, "", "wallmarks section again"));
+        for (const char* name : {"main.id.raw", "main.position.raw"})
+            check(std::string("wallmarks leave ") + name, read(baseline / name) == read(on / name));
+        const auto before = read(baseline / "main.albedo.raw"), after = read(on / "main.albedo.raw");
+        const auto ids = read(baseline / "main.id.raw");
+        const uint32_t quadId = idAt(baseline, 92, 90); // the middle of the first quad
+        size_t marked0 = 0, other = 0;
+        for (size_t at = 0; at + 4 <= after.size() && after.size() == before.size() && ids.size() == after.size();
+             at += 4)
+        {
+            if (!std::memcmp(&before[at], &after[at], 4))
+                continue;
+            uint32_t id = 0;
+            std::memcpy(&id, &ids[at], 4);
+            ++(id == quadId ? marked0 : other);
+        }
+        std::printf("  wallmarks: quad0 changed=%zu other changed=%zu\n", marked0, other);
+        check("wallmark changes its quad only", quadId != 0 && marked0 > 1000 && !other);
+        marked(-1, "wallmark_mode", "wallmarks with a wrong mode");
+        {
+            scene::Frame frame(level, options(128));
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "after wallmarks, section inactive");
+            samePlanes("inactive wallmarks after active", baseline, out / "world" / "f128");
+        }
+    }
+
     // Every section is rejected by name, and the device stays usable.
     const char* const sections[] = {"wind", "sun", "local", "wallmarks", "meadow", "equipment", "emissive",
         "forward", "blended"};
     constexpr uint32_t drawn = vk_frame::Section::wind | vk_frame::Section::sun | vk_frame::Section::local |
-        vk_frame::Section::meadow | vk_frame::Section::equipment;
+        vk_frame::Section::wallmarks | vk_frame::Section::meadow | vk_frame::Section::equipment;
     for (uint32_t i = 0; i < 9; ++i)
     {
         if (drawn & 1u << i)

@@ -2598,6 +2598,15 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     // ID, Albedo and Position to sampled (explicit colour-write -> shader-read),
     // then the weather graph and the deferred lighting passes; no waits anywhere.
     slot.targets[0].toSampled(cmd);
+    // Wallmarks go over the albedo after the HUD, tested against its depth
+    // and masked by the object id (R4 r4_R_render.cpp:671).
+    if (sections && sections->wallmarks && sections->wallmarks->count)
+    {
+        check(s.levelGpu != nullptr, "wallmark section without uploaded level");
+        reopen();
+        sectionPasses().wallmarks(cmd, *sections, *s.levelGpu, *s.textures, views);
+        reopen();
+    }
     targets.toSampled(cmd, LightTargets::Plane::Albedo);
     targets.toSampled(cmd, LightTargets::Plane::Position);
     // A new-route frame without the Sun section has no direct sun.

@@ -66,7 +66,8 @@ bool staticExtra(const level_view::View& view, Surface&& surface, std::vector<vk
 // Sections the module draws. The collector builds, checks and captures the full view;
 // submitFrame gets only these. V3 draws none; V4 and V5 add a bit in the commit that draws it.
 inline constexpr uint32_t submittedSections = vk_frame::Section::wind | vk_frame::Section::sun | vk_frame::Section::local |
-    vk_frame::Section::meadow | vk_frame::Section::equipment;
+    vk_frame::Section::wallmarks | vk_frame::Section::meadow |
+    vk_frame::Section::equipment;
 
 inline vk_frame::View submittedView(vk_frame::View view, uint32_t allowed = submittedSections) noexcept
 {
