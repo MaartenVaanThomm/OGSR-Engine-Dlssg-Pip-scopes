@@ -54,8 +54,10 @@ which has no sun sprite, and the sprite at `post_pp/base_color`.
 ## R4 behaviour the shaders must keep
 
 - Bloom build reads the depth with a point sampler at the corner of four full-size
-  texels (R4 does the same). On the RTX 3090 all pixels read texel (2x, 2y); the
-  test does not score pixels where the four disagree on sky.
+  texels (R4 does the same). On the RTX 3090 the pre-fix run matches texel
+  (2x, 2y) on every pixel. Where the four disagree on sky, the pass accepts the
+  value with the sky factor or without it, nothing else, and counts each.
+  **Open, for the in-game V5 comparison at bloom build:** which texel R4 reads.
 - Bloom `blur_setup` is the fractional `W/n`, the target is the integer size.
 - The sun sprite draws into `generic_combine` after the copy, so R4's `post_combine2/display_color` dump does not contain it and `phase_pp` does.
 - The screen-space sun flare only shows with the sun close to the screen centre.

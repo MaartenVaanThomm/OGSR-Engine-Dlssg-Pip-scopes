@@ -163,6 +163,10 @@ struct Expected
 {
     Image value, exact;
     std::vector<uint8_t> skip; // pixels not scored (quad outline)
+    // Pixels set in either must equal, in all four channels and within the FP16
+    // tolerance, one of the two candidates. A narrower target leaves them out.
+    std::vector<uint8_t> either;
+    Image first, second;
 };
 template <class Shader>
 Expected bytes(int w, int h, Shader&& shader)
@@ -196,6 +200,7 @@ struct Harness
     struct Count
     {
         size_t wrong = 0, unscored = 0, compared = 0;
+        size_t onlyFirst = 0, onlySecond = 0, both = 0; // either pixels
     };
     Count compare(const Target& t, const std::vector<uint8_t>& data, const Expected& want) const
     {
@@ -205,6 +210,28 @@ struct Harness
         {
             if (!want.skip.empty() && want.skip[i])
                 continue;
+            if (!want.either.empty() && want.either[i])
+            {
+                if (byteStep)
+                    continue;
+                bool a = true, b = true;
+                for (int channel = 0; channel < 4; ++channel)
+                {
+                    uint16_t h;
+                    std::memcpy(&h, &data[i * 8 + channel * 2], 2);
+                    const float got = raster_fixture::halfToFloat(h);
+                    const auto matches = [&](float e) {
+                        return std::fabs(got - e) <= tolerance.halfAbsolute + tolerance.halfRelative * std::fabs(e);
+                    };
+                    a &= matches(want.first.texels[i][channel]);
+                    b &= matches(want.second.texels[i][channel]);
+                }
+                count.both += a && b;
+                count.onlyFirst += a && !b;
+                count.onlySecond += b && !a;
+                count.wrong += !a && !b;
+                continue;
+            }
             bool wrong = false;
             for (int c = 0; c < 4; ++c)
             {
@@ -245,6 +272,9 @@ struct Harness
         const Count n = compare(t, data, want);
         std::printf("%s: %s wrong=%zu unscored_values=%zu of %zu\n", pass, name, n.wrong, n.unscored, n.compared);
         passed &= !n.wrong && n.unscored <= n.compared * tolerance.maxUnscored;
+        if (!want.either.empty())
+            std::printf("%s: %s tie pixels sky_only=%zu no_sky_only=%zu both=%zu\n", pass, name, n.onlyFirst,
+                n.onlySecond, n.both);
         digest = offscreen::hash(data.data(), data.size(), digest);
         offscreen::write(device, std::string(name) + ".raw", data.data(), data.size());
     }
@@ -420,10 +450,10 @@ offscreen::Outcome bloom(const offscreen::Device& device)
     const Target build = h.target(kWidth / 2, kHeight / 2, kHalf);
     h.submit([&](VkCommandBuffer c) { h.passes.bloomBuild(c, s, blur2, emissive, position, build); });
     // A half-size pixel centre is the corner of four full-size depth texels, so
-    // which one the point sample reads is not defined. Pixels where those four
-    // disagree on sky are not scored.
+    // which one the point sample reads is not defined. Where those four disagree
+    // on sky, the pixel must hold the value with the sky factor or the one without.
     Expected wantBuild = half(want.build);
-    wantBuild.skip.assign(want.build.texels.size(), 0);
+    wantBuild.either.assign(want.build.texels.size(), 0);
     size_t ties = 0;
     for (int y = 0; y < kHeight / 2; ++y)
         for (int x = 0; x < kWidth / 2; ++x)
@@ -431,9 +461,19 @@ offscreen::Outcome bloom(const offscreen::Device& device)
             int sky = 0;
             for (int k = 0; k < 4; ++k)
                 sky += in.positionImage.at(2 * x + (k & 1), 2 * y + (k >> 1)).z <= .001f;
-            ties += wantBuild.skip[size_t(y) * (kWidth / 2) + x] = sky != 0 && sky != 4;
+            ties += wantBuild.either[size_t(y) * (kWidth / 2) + x] = sky != 0 && sky != 4;
         }
-    std::printf("display_bloom: build sky ties not scored=%zu\n", ties);
+    const auto uniformDepth = [&](float z) {
+        Image depth(kWidth, kHeight, Format::half);
+        for (F4& t : depth.texels)
+            t.z = z;
+        return display::fullscreen(kWidth / 2, kHeight / 2, Format::half, [&](float u, float v, int, int) {
+            return bloomBuild(chain.blurImages.vertical, in.emissiveImage, depth, in.display, u, v);
+        });
+    };
+    wantBuild.first = uniformDepth(0);    // sky
+    wantBuild.second = uniformDepth(9);   // geometry
+    std::printf("display_bloom: build tie pixels=%zu\n", ties);
     h.nominal("build", build, wantBuild);
 
     const Image* source = &want.build;
