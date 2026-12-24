@@ -88,7 +88,7 @@ VkDeviceSize alignUp(VkDeviceSize value, VkDeviceSize alignment)
 
 struct SamplerOwner
 {
-    SamplerOwner(VkDevice device, const VkSamplerCreateInfo& info) : device(device)
+    SamplerOwner(VkDevice device, const VkSamplerCreateInfo& info) : device(device), info(info)
     {
         require(vkCreateSampler(device, &info, nullptr, &handle), "vkCreateSampler(level textures)");
     }
@@ -101,6 +101,7 @@ struct SamplerOwner
     SamplerOwner& operator=(const SamplerOwner&) = delete;
 
     VkDevice device;
+    VkSamplerCreateInfo info;
     VkSampler handle = VK_NULL_HANDLE;
 };
 
@@ -244,6 +245,7 @@ struct Textures::State
     void seal();
     VkImageView view(uint32_t id) const;
     VkSampler samplerHandle() const;
+    VkSampler clampedHandle() const;
 
     void validateDevice(VkPhysicalDevice physical);
     void validateImage(const level_texture::Image& image, const FormatInfo& format,
@@ -268,6 +270,7 @@ struct Textures::State
     VkDeviceSize offsetAlignment_ = 1;
 
     SamplerOwner sampler_;
+    SamplerOwner clamped_;
     CommandPoolOwner commandPool_;
     FenceOwner fence_;
     MappedBuffer upload_;
@@ -318,6 +321,11 @@ Textures::State::State(VkPhysicalDevice physical, VkDevice device, VkQueue queue
             info.anisotropyEnable = VK_TRUE;
             info.maxAnisotropy = static_cast<float>(sampler.anisotropy);
         }
+        return info;
+    }())
+    , clamped_(device, [this]() {
+        VkSamplerCreateInfo info = sampler_.info;
+        info.addressModeU = info.addressModeV = info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         return info;
     }())
     , commandPool_(device, family)
@@ -732,6 +740,12 @@ VkImageView Textures::State::view(uint32_t id) const
     return entry->view;
 }
 
+VkSampler Textures::State::clampedHandle() const
+{
+    check(sealed_, "level textures are not sealed");
+    return clamped_.handle;
+}
+
 VkSampler Textures::State::samplerHandle() const
 {
     check(sealed_, "level textures are not sealed");
@@ -786,6 +800,11 @@ VkImageView Textures::view(uint32_t id) const
 VkSampler Textures::sampler() const
 {
     return state_->samplerHandle();
+}
+
+VkSampler Textures::clampedSampler() const
+{
+    return state_->clampedHandle();
 }
 
 } // namespace gamevk

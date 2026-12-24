@@ -53,6 +53,8 @@ public:
     void seal();
     VkImageView view(uint32_t id) const;
     VkSampler sampler() const;
+    // sampler() with clamped addressing (R4's oClamp particle sprites).
+    VkSampler clampedSampler() const;
 
 private:
     struct State;

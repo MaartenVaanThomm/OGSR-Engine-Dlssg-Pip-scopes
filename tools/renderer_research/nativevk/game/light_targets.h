@@ -135,6 +135,9 @@ public:
     // Colour-attachment view of one plane. Fails closed on an unknown plane,
     // on an unbound instance and on a destroyed plane.
     VkImageView view(Plane plane) const;
+    // The plane's image, for a pass that copies it. That pass leaves the plane
+    // in the layout it found. Fails as view() does.
+    VkImage image(Plane plane) const;
 
     // Tracked transition of all planes into the colour attachment layout.
     // Robust to whatever tracked layout each plane carries into the epoch:

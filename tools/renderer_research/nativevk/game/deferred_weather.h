@@ -111,6 +111,10 @@ public:
     std::array<VkImageView, 2> record(const vkwsi::Frame& frame,
         LightTargets& targets, const vk_game::DeferredPacket& packet);
 
+    // The weatherSky cube views of this slot's last record(), borrowed from the
+    // texture cache for the same span as record()'s views; null before it.
+    std::array<VkImageView, 2> skyViews(uint32_t slot) const;
+
     // CPU-only pre-acquire validation of the borrowed packet: every
     // structural check record() applies before any slot state mutates —
     // weather activity, generation agreement, finite nonnegative time,
