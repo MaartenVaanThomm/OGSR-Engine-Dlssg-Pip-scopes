@@ -459,6 +459,10 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         samePlanes("still tree mode under wind", baseline, windy(24, 2, east, 1.f, "still tree under wind"));
         check("branch wind moves the tree",
             read(windy(25, 3, east, 1.f, "branch wind") / "main.depth.raw") != read(baseline / "main.depth.raw"));
+        // No velocity and no minimum speed (setup[3]): the trunk and branch
+        // modules must reproduce the still tree in every plane.
+        samePlanes("trunk wind of speed zero", baseline, windy(27, 1, east, 0.f, "trunk wind, speed zero"));
+        samePlanes("branch wind of speed zero", baseline, windy(28, 3, east, 0.f, "branch wind, speed zero"));
         scene::Frame frame(level, options(26));
         frame.extra[3].wind = 1;
         submit(api, frame.frame, vk_frame::Status::Submitted, "", "after wind, section inactive");
