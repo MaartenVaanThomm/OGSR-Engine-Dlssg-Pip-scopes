@@ -1,0 +1,12 @@
+# Point-light colour check of module_frames. Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+# Written before the first scored run. Only the lead may change it afterwards.
+#
+# Accumulation (RGBA16F), per channel, on geometry pixels:
+#   |measured - expected| <= light_absolute + light_relative * expected
+# expected = the white-light frame times R4's colour factor
+# half-float rounding near zero
+light_absolute 0.001
+# two half-float roundings (2^-11 each) and GPU pow
+light_relative 0.01
+# a planted fault is detected only with at least this many wrong pixels
+min_control_pixels 100

@@ -291,6 +291,9 @@ struct Options
     bool steepFoliage = false; // mode 11: a normal that leans to the camera
     bool leafHemi = false;     // the tree draws the hemisphere-gradient quad
     bool treeBump = false;     // the tree's gloss is Bump, R4's deffer_tree_bump family
+    // Every light takes this colour, and the specular does not depend on it, so
+    // the accumulation is linear in R4's colour factor.
+    const float* lightColor = nullptr;
 };
 
 // One frame. Owns everything the pointers reach; not copyable.
@@ -455,6 +458,12 @@ struct Frame
             lighting.sunDirection[2] = -1.f;
         }
         lighting.lights.insert(lighting.lights.begin(), options.shadowed, shadowedLight(options.spot));
+        if (options.lightColor)
+        {
+            direct.response[0] = 1.f, direct.response[1] = 0.f;
+            for (level_lighting::Light& light : lighting.lights)
+                std::memcpy(light.color, options.lightColor, sizeof(light.color));
+        }
         weather = weatherStream(options.generation, options.plant == Plant::Weather);
         packet = storage.pack(lighting, staticMaterial, gloss, hemi, weather, direct, models,
             flatScene, textureCount, error);

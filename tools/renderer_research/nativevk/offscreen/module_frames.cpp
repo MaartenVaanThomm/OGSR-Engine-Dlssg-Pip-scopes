@@ -358,6 +358,66 @@ HemiCount hemiCheck(const fs::path& dir, Hemi how)
     return out;
 }
 
+// R4's light colour: accum_omni_unshadowed.ps takes it raw, accum_base.ps
+// linearises it. The accumulation is the white frame times that factor, so the
+// shadowed lights' part is (with them - point only).
+struct RawCount { uint32_t pixels = 0, wrong = 0; };
+enum class Factor { R4, AllLinear, AllRaw };
+struct PointTolerance { double absolute = 0, relative = 0; uint32_t minControl = 0; };
+PointTolerance pointTolerance()
+{
+    PointTolerance out;
+    std::ifstream file(POINT_RAW_TOLERANCE);
+    for (std::string line; std::getline(file, line);)
+    {
+        const size_t space = line.find(' ');
+        if (line.empty() || line[0] == '#' || space == std::string::npos)
+            continue;
+        const std::string key = line.substr(0, space);
+        const double value = std::stod(line.substr(space + 1));
+        if (key == "light_absolute")
+            out.absolute = value;
+        else if (key == "light_relative")
+            out.relative = value;
+        else if (key == "min_control_pixels")
+            out.minControl = static_cast<uint32_t>(value);
+    }
+    return out;
+}
+RawCount colourCheck(const fs::path& pointWhite, const fs::path& white, const fs::path& got, const float (&colour)[3],
+    Factor factor, const PointTolerance& tolerance)
+{
+    RawCount out;
+    const size_t pixels = size_t(scene::width) * scene::height;
+    const auto id = read(got / "main.id.raw"), p = read(pointWhite / "main.accum.raw"),
+               w = read(white / "main.accum.raw"), c = read(got / "main.accum.raw");
+    if (id.size() != pixels * 4 || p.size() != pixels * 8 || w.size() != pixels * 8 || c.size() != pixels * 8)
+        return out;
+    for (size_t at = 0; at < pixels; ++at)
+    {
+        uint32_t object;
+        std::memcpy(&object, &id[at * 4], 4);
+        if (!object)
+            continue;
+        ++out.pixels;
+        bool wrong = false;
+        for (uint32_t k = 0; k < 3; ++k)
+        {
+            uint16_t a, b, d;
+            std::memcpy(&a, &p[at * 8 + k * 2], 2);
+            std::memcpy(&b, &w[at * 8 + k * 2], 2);
+            std::memcpy(&d, &c[at * 8 + k * 2], 2);
+            const double point = halfToFloat(a), shadowed = halfToFloat(b) - point;
+            const double raw = colour[k], linear = std::pow(raw, 2.2);
+            const double want = point * (factor == Factor::AllLinear ? linear : raw) +
+                shadowed * (factor == Factor::AllRaw ? raw : linear);
+            wrong = wrong || std::fabs(halfToFloat(d) - want) > tolerance.absolute + tolerance.relative * std::fabs(want);
+        }
+        out.wrong += wrong;
+    }
+    return out;
+}
+
 void oldMode(const Module& module, const fs::path& out)
 {
     const vk_game::Api& api = *module.api;
@@ -1183,6 +1243,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             uint32_t extras = 0;
             bool extrasFirst = false, twin = false;
             bool glow = false; // an Emissive section whose one draw is off screen
+            const float* colour = nullptr; // every light's colour
             // With cookie2At >= 0 only that volume takes cookie 1, chosen
             // through the packer's mask; mask64 plants a 64-bit read of it.
             int cookie2At = -1;
@@ -1194,6 +1255,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             scene::Options o = options(play);
             o.shadowed = set.lights;
             o.spot = set.spot;
+            o.lightColor = set.colour;
             scene::Frame frame(level, o);
             const std::filesystem::path dir = out / "world" / ("f" + std::to_string(play));
             if (!frame.packet)
@@ -1355,6 +1417,44 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         const auto all = [](const Change& c, uint32_t Change::*kind) { return c.tested && c.*kind == c.tested; };
         const auto same = [](const Change& c) { return c.tested && !c.darker && !c.brighter; };
 
+        // Light colours. Point only, through LightStage (the off-screen
+        // emissive) and through the deferred pass (no sun, local or emissive);
+        // then with a shadowed omni and a spot.
+        {
+            static const float colours[3][3] = {{1.f, 1.f, 1.f}, {1.f, 1.1f, 1.2f}, {0.5f, 0.6f, 0.7f}};
+            const PointTolerance tolerance = pointTolerance();
+            check("point colour tolerance read", tolerance.absolute > 0 && tolerance.relative > 0 && tolerance.minControl > 0);
+            const char* const kinds[4] = {"point", "point, deferred pass", "omni and point", "spot and point"};
+            fs::path frames[4][3];
+            for (uint32_t c = 0; c < 3; ++c)
+                for (uint32_t k = 0; k < 4; ++k)
+                {
+                    Lamp set{k < 2 ? 0u : 1u, k < 2 ? 0u : 1u};
+                    set.spot = k == 3;
+                    set.glow = k == 0;
+                    set.colour = colours[c];
+                    frames[k][c] = lamp(401 + static_cast<int32_t>(c * 4 + k), set,
+                        std::string("colour ") + std::to_string(c) + " " + kinds[k]);
+                }
+            for (uint32_t c = 1; c < 3; ++c)
+                for (uint32_t k = 0; k < 4; ++k)
+                {
+                    const fs::path& pointWhite = frames[k == 1 ? 1 : 0][0];
+                    const auto count = [&](Factor factor) {
+                        return colourCheck(pointWhite, k < 2 ? pointWhite : frames[k][0], frames[k][c], colours[c],
+                            factor, tolerance);
+                    };
+                    const RawCount r4 = count(Factor::R4), linear = count(Factor::AllLinear), raw = count(Factor::AllRaw);
+                    const std::string what = std::string(kinds[k]) + (c == 1 ? ", colour above 1" : ", colour below 1");
+                    std::printf("  %s: pixels=%u wrong=%u, planted pointRaw 0 wrong=%u, planted all raw wrong=%u\n",
+                        what.c_str(), r4.pixels, r4.wrong, linear.wrong, raw.wrong);
+                    check(what + ": colour as R4", r4.pixels > 1000 && r4.wrong == 0);
+                    check(what + ": planted pointRaw 0 detected", linear.wrong >= tolerance.minControl);
+                    // A point light alone is raw in R4, so this plant only shows with another light.
+                    if (k >= 2)
+                        check(what + ": planted all raw detected", raw.wrong >= tolerance.minControl);
+                }
+        }
         samePlanes("zero local volumes", baseline,
             lamp(40, {0, 0}, "local section without shadowed lights"));
         const fs::path lit = lamp(41, {}, "local, caster outside");
