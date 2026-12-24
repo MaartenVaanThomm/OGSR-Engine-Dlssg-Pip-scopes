@@ -4,6 +4,9 @@
 #include "emissive.h"
 #include "equipment.h"
 #include "grass.h"
+#ifdef R5VK_PLANTED
+#include "planted.h"
+#endif
 #include "textures.h"
 #include "wallmarks.h"
 
@@ -70,11 +73,20 @@ void SectionPasses::wallmarks(VkCommandBuffer command, const FrameSections& sect
 }
 
 void SectionPasses::emissive(VkCommandBuffer command, const FrameSections& sections, const float* viewProjection,
-    const Textures& levelTextures, const Target& accum, VkImageView depth, bool plantedAdd)
+    const Textures& levelTextures, const Target& accum, VkImageView depth)
 {
-    auto& pass = plantedAdd ? plantedEmissive_ : emissive_;
-    if (!pass)
-        pass = std::make_unique<EmissivePass>(physical_, device_, VK_FORMAT_R16G16B16A16_SFLOAT, plantedAdd);
+    if (!emissive_)
+        emissive_ = std::make_unique<EmissivePass>(physical_, device_);
+    EmissivePass* pass = emissive_.get();
+#ifdef R5VK_PLANTED
+    if (planted::fault() == planted::Fault::EmissiveAdded)
+    {
+        if (!addedEmissive_)
+            addedEmissive_ =
+                std::make_unique<EmissivePass>(physical_, device_, VK_FORMAT_R16G16B16A16_SFLOAT, true);
+        pass = addedEmissive_.get();
+    }
+#endif
     EmissiveInputs in;
     in.emissive = sections.emissive;
     in.viewProjection = viewProjection;

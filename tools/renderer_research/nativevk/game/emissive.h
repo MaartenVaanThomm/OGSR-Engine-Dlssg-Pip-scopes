@@ -36,8 +36,12 @@ class EmissivePass
 {
 public:
     // color: the accumulator, or the RGBA8 target of R4's bloom copy.
-    EmissivePass(VkPhysicalDevice physical, VkDevice device, VkFormat color = VK_FORMAT_R16G16B16A16_SFLOAT,
-        bool plantedAdd = false); // test only: blend ONE/ONE
+    EmissivePass(VkPhysicalDevice physical, VkDevice device, VkFormat color = VK_FORMAT_R16G16B16A16_SFLOAT
+#ifdef R5VK_PLANTED
+        ,
+        bool plantedAdd = false // blend ONE/ONE
+#endif
+    );
     ~EmissivePass();
     EmissivePass(const EmissivePass&) = delete;
     EmissivePass& operator=(const EmissivePass&) = delete;

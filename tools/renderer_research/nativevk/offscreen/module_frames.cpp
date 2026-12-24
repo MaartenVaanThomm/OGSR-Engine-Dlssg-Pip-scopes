@@ -159,12 +159,14 @@ struct Module
 {
     const vk_game::Api* api = nullptr;
     HWND window = nullptr;
+    bool planted = false; // renderer_r5_vk_planted.dll
 
     bool open(const char* path)
     {
         const HMODULE module = LoadLibraryA(path);
         const auto query = module ? reinterpret_cast<vk_game::Query>(GetProcAddress(module, "GetVkGameApi")) : nullptr;
         api = query ? query() : nullptr;
+        planted = module && GetProcAddress(module, "r5vkPlanted");
         if (!api || api->abi != vk_game::version || api->bytes != sizeof(vk_game::Api) ||
             api->frameLayout != vk_frame::layout)
             return false;
@@ -1644,23 +1646,25 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         check("emissive replaces the sun", glowing && !sunReached);
         check("local lights are added over emissive", lightReached > 0);
         // Planted wrong orders, under the sun: each must change emissive pixels.
-        for (const auto& [order, play] : {std::pair{"after_locals", 142}, std::pair{"before_sun", 143},
-                 std::pair{"added", 144}})
+        for (const auto& [fault, play] : {std::pair{"emissive_after_locals", 142},
+                 std::pair{"emissive_before_sun", 143}, std::pair{"emissive_added", 144}})
         {
-            SetEnvironmentVariableA("OGSR_VK_PLANT_EMISSIVE", order);
+            if (!module.planted)
+                break;
+            SetEnvironmentVariableA("OGSR_VK_PLANT", fault);
             const size_t mark = lines.size();
-            const fs::path planted = lamp(play, true, scene::Plant::None, "", std::string("planted ") + order);
-            SetEnvironmentVariableA("OGSR_VK_PLANT_EMISSIVE", nullptr);
-            check(std::string("plant armed ") + order,
-                lines.find(std::string("R5VK test plant emissive ") + order, mark) != std::string::npos);
+            const fs::path planted = lamp(play, true, scene::Plant::None, "", std::string("planted ") + fault);
+            SetEnvironmentVariableA("OGSR_VK_PLANT", nullptr);
+            check(std::string("plant armed ") + fault,
+                lines.find(std::string("R5VK planted fault ") + fault, mark) != std::string::npos);
             const auto got = read(planted / "main.accum.raw");
             size_t wrong = 0;
             for (size_t at = 0; at + 8 <= after.size() && got.size() == after.size() && under.size() == after.size();
                  at += 8)
                 if (std::memcmp(&before[at], &after[at], 8))
                     wrong += std::memcmp(&under[at], &got[at], 8) != 0;
-            std::printf("  planted %s: wrong emissive pixels=%zu\n", order, wrong);
-            check(std::string("planted order detected: ") + order, wrong > 0);
+            std::printf("  planted %s: wrong emissive pixels=%zu\n", fault, wrong);
+            check(std::string("planted fault detected: ") + fault, wrong > 0);
         }
         // The same frames with an emissive draw that covers no pixel: sun only,
         // and neither sun nor local lights.
@@ -1682,6 +1686,53 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             submit(api, frame.frame, vk_frame::Status::Submitted, "", "after emissive, section inactive");
             samePlanes("inactive emissive after active", baseline, out / "world" / "f133");
         }
+    }
+
+    // Wallmarks over grass: a mark at 0.3 of the second quad's distance, in
+    // front of the meadow, as R4 draws marks after the grass and the HUD.
+    {
+        sections::Meadow meadow;
+        sections::Wallmark mark;
+        const auto grassMarked = [&](int32_t play, bool marked, const std::string& what) {
+            scene::Frame frame(level, options(play));
+            meadow.apply(frame);
+            if (marked)
+                mark.apply(frame, 1, 0.3f);
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", what);
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        const fs::path grass = grassMarked(148, false, "meadow without a mark");
+        const fs::path both = grassMarked(149, true, "mark over meadow");
+        const auto ids = read(grass / "main.id.raw"), plain = read(grass / "main.albedo.raw"),
+                   over = read(both / "main.albedo.raw");
+        const auto onGrass = [&](size_t at) {
+            uint32_t id = 0;
+            std::memcpy(&id, &ids[at], 4);
+            return (id & 0xe0000000u) == 0x40000000u; // grass or LOD
+        };
+        const bool sized = ids.size() == plain.size() && over.size() == plain.size();
+        size_t covered = 0;
+        for (size_t at = 0; sized && at + 4 <= over.size(); at += 4)
+            covered += onGrass(at) && std::memcmp(&plain[at], &over[at], 4);
+        std::printf("  mark over meadow: grass pixels changed=%zu\n", covered);
+        check("a mark in front of the grass draws over it", covered > 100);
+        if (module.planted)
+        {
+            SetEnvironmentVariableA("OGSR_VK_PLANT", "wallmarks_before_grass");
+            const size_t armed = lines.size();
+            const fs::path early = grassMarked(150, true, "planted wallmarks_before_grass");
+            SetEnvironmentVariableA("OGSR_VK_PLANT", nullptr);
+            check("plant armed wallmarks_before_grass",
+                lines.find("R5VK planted fault wallmarks_before_grass", armed) != std::string::npos);
+            const auto got = read(early / "main.albedo.raw");
+            size_t lost = 0;
+            for (size_t at = 0; sized && got.size() == over.size() && at + 4 <= over.size(); at += 4)
+                lost += onGrass(at) && std::memcmp(&over[at], &got[at], 4);
+            std::printf("  planted wallmarks_before_grass: grass pixels wrong=%zu\n", lost);
+            check("planted fault detected: wallmarks_before_grass", lost > 0);
+        }
+        else
+            std::printf("  planted faults skipped: production module\n");
     }
 
     // Every section is rejected by name, and the device stays usable.

@@ -38,6 +38,9 @@
 #include "textures.h"
 #include "light_stage.h"
 #include "section_passes.h"
+#ifdef R5VK_PLANTED
+#include "planted.h"
+#endif
 #include "vk_deferred_packet.h"
 #include "level_atmosphere.h"
 #include "level_hands.h"
@@ -2494,6 +2497,43 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     };
     const SectionViews views{slot.targets[0].view, targets.view(LightTargets::Plane::Albedo),
         targets.view(LightTargets::Plane::Position), slot.targets[2].view, frame.extent};
+    bool marked = false;
+#ifdef R5VK_PLANTED
+    if (planted::fault() != planted::Fault::None && s.log)
+        s.log("R5VK planted fault %s", planted::name(planted::fault()));
+    if (planted::fault() == planted::Fault::WallmarksBeforeGrass && sections && sections->wallmarks &&
+        sections->wallmarks->count)
+    {
+        check(s.levelGpu != nullptr, "wallmark section without uploaded level");
+        vkCmdEndRendering(cmd);
+        reopen();
+        slot.targets[0].toSampled(cmd);
+        sectionPasses().wallmarks(cmd, *sections, *s.levelGpu, *s.textures, views);
+        // Back to an attachment for the draws that follow.
+        VkImageMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+        barrier.srcStageMask = barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        barrier.oldLayout = slot.targets[0].layout;
+        barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = slot.targets[0].image;
+        barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.imageMemoryBarrierCount = 1;
+        dependency.pImageMemoryBarriers = &barrier;
+        vkCmdPipelineBarrier2(cmd, &dependency);
+        slot.targets[0].layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        reopen();
+        for (VkRenderingAttachmentInfo& color : colors)
+            color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        vkCmdBeginRendering(cmd, &ri);
+        vkCmdSetViewport(cmd, 0, 1, &vpRect);
+        vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
+        marked = true;
+    }
+#endif
     if (meadow)
     {
         vkCmdEndRendering(cmd);
@@ -2600,7 +2640,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     slot.targets[0].toSampled(cmd);
     // Wallmarks go over the albedo after the HUD, tested against its depth
     // and masked by the object id (R4 r4_R_render.cpp:671).
-    if (sections && sections->wallmarks && sections->wallmarks->count)
+    if (!marked && sections && sections->wallmarks && sections->wallmarks->count)
     {
         check(s.levelGpu != nullptr, "wallmark section without uploaded level");
         reopen();
@@ -2617,7 +2657,6 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     const bool local = sections && sections->local && sections->local->count;
     // Chosen by the section alone, never by what it holds.
     const bool emissive = sections && sections->emissive;
-    const auto plant = static_cast<EmissivePlant>(emissive ? sections->emissivePlant : 0u);
     if (sections && (sections->sun || local || emissive))
     {
         check(s.levelGpu != nullptr, "light sections without uploaded level");
@@ -2667,12 +2706,11 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
                 const VkImageLayout kept = slot.targets[2].layout;
                 if (kept != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
                     depthLayout(kept, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-                sectionPasses().emissive(command, *sections, scene.vp, *s.textures, accum, slot.targets[2].view,
-                    plant == EmissivePlant::Added);
+                sectionPasses().emissive(command, *sections, scene.vp, *s.textures, accum, slot.targets[2].view);
                 if (kept != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
                     depthLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, kept);
             };
-        accumulation = stage->record(cmd, casters, light, frame.extent, glow, plant);
+        accumulation = stage->record(cmd, casters, light, frame.extent, glow);
     }
     const auto environment = s.deferredWeather->record(frame, targets, lit);
     s.deferredLighting->record(frame, targets, lit, *scene.atmosphere,

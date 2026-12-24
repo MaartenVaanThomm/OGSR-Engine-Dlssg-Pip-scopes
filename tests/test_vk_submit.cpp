@@ -83,6 +83,14 @@ TEST(VkSubmit, SyntheticSectionFramesPassFrameValidation)
         CHECK_EQ(validate(level, frame.frame), std::string());
     }
     {
+        sections::Meadow meadow;
+        sections::Wallmark wallmark;
+        scene::Frame frame(level, options);
+        meadow.apply(frame);
+        wallmark.apply(frame, 1, 0.3f);
+        CHECK_EQ(validate(level, frame.frame), std::string());
+    }
+    {
         sections::Glow glow;
         scene::Frame frame(level, options);
         glow.apply(frame);

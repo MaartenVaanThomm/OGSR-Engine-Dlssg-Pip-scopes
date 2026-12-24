@@ -17,15 +17,6 @@
 
 namespace gamevk
 {
-// Test only: the planted wrong orders of the emissive split.
-enum class EmissivePlant : uint32_t
-{
-    None,
-    AfterLocals, // sun, local lights, emissive
-    BeforeSun,   // emissive, sun, local lights
-    Added,       // R4's order, emissive blended ONE/ONE (the caller's draw)
-};
-
 class LightStage
 {
 public:
@@ -43,8 +34,7 @@ public:
     // (accum_direct_blend r4_R_render.cpp:716, emissive :736, lights :786).
     // emissive gets accum in COLOR_ATTACHMENT_OPTIMAL and must leave it so.
     VkImage record(VkCommandBuffer command, const CasterInputs& casters, LocalLightInputs accumulation,
-        VkExtent2D extent, const std::function<void(VkCommandBuffer, const Target&)>& emissive = {},
-        EmissivePlant plant = EmissivePlant::None);
+        VkExtent2D extent, const std::function<void(VkCommandBuffer, const Target&)>& emissive = {});
 
 private:
     VkPhysicalDevice physical_;

@@ -35,6 +35,12 @@ inline HMODULE LoadModule()
     const auto module = LoadLibraryExW(dll.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!module)
         Msg("! R5VK load renderer_r5_vk.dll failed win32=%lu", GetLastError());
+    else if (GetProcAddress(module, "r5vkPlanted"))
+    {
+        Msg("! R5VK refused: renderer_r5_vk.dll is the test build with planted faults");
+        FreeLibrary(module);
+        return nullptr;
+    }
     return module;
 }
 }

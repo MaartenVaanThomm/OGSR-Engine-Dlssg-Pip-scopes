@@ -3,6 +3,9 @@
 
 #include "gpu_pass.h"
 #include "local_shadow_array.h"
+#ifdef R5VK_PLANTED
+#include "planted.h"
+#endif
 
 namespace gamevk
 {
@@ -13,8 +16,7 @@ LightStage::LightStage(VkPhysicalDevice physical, VkDevice device)
 LightStage::~LightStage() = default;
 
 VkImage LightStage::record(VkCommandBuffer command, const CasterInputs& casters, LocalLightInputs accumulation,
-    VkExtent2D extent, const std::function<void(VkCommandBuffer, const Target&)>& emissive,
-    EmissivePlant plant)
+    VkExtent2D extent, const std::function<void(VkCommandBuffer, const Target&)>& emissive)
 {
     if (!accum_ || accum_->extent().width != extent.width || accum_->extent().height != extent.height)
     {
@@ -47,13 +49,15 @@ VkImage LightStage::record(VkCommandBuffer command, const CasterInputs& casters,
             added_ = std::make_unique<LocalLightPass>(physical_, device_, true);
         added_->record(command, inputs, *accum_);
     };
-    if (emissive && plant == EmissivePlant::AfterLocals)
+#ifdef R5VK_PLANTED
+    const planted::Fault fault = planted::fault();
+    if (emissive && fault == planted::Fault::EmissiveAfterLocals)
     {
         lights_.record(command, accumulation, *accum_);
         barrier();
         emissive(command, *accum_);
     }
-    else if (emissive && plant == EmissivePlant::BeforeSun)
+    else if (emissive && fault == planted::Fault::EmissiveBeforeSun)
     {
         LocalLightInputs nothing = accumulation;
         nothing.sunActive = 0;
@@ -65,7 +69,9 @@ VkImage LightStage::record(VkCommandBuffer command, const CasterInputs& casters,
         emissive(command, *accum_);
         added(accumulation);
     }
-    else if (emissive)
+    else
+#endif
+    if (emissive)
     {
         // Two draws of the one shader: it sums the sun and the lights.
         LocalLightInputs sunOnly = accumulation;

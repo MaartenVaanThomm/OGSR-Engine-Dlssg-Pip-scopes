@@ -42,7 +42,7 @@ public:
     // sections.emissive must not be null. accum: RGBA16F in
     // COLOR_ATTACHMENT_OPTIMAL; depth is tested, DEPTH_STENCIL_ATTACHMENT layout.
     void emissive(VkCommandBuffer command, const FrameSections& sections, const float* viewProjection,
-        const Textures& levelTextures, const Target& accum, VkImageView depth, bool plantedAdd);
+        const Textures& levelTextures, const Target& accum, VkImageView depth);
     // sections.wallmarks must not be null. views.id must be in
     // SHADER_READ_ONLY_OPTIMAL; only albedo is written, depth is tested.
     void wallmarks(VkCommandBuffer command, const FrameSections& sections, const LevelGpu& level,
@@ -53,7 +53,10 @@ private:
     VkDevice device_;
     std::unique_ptr<GrassPass> grass_;
     std::unique_ptr<EquipmentPass> equipment_;
-    std::unique_ptr<EmissivePass> emissive_, plantedEmissive_;
+    std::unique_ptr<EmissivePass> emissive_;
+#ifdef R5VK_PLANTED
+    std::unique_ptr<EmissivePass> addedEmissive_;
+#endif
     std::unique_ptr<WallmarkPass> wallmarks_;
 };
 }

@@ -160,9 +160,11 @@ struct Wallmark // one mark on the first static quad's geometry
     vk_frame::LevelDraw draw{};
     vk_frame::Wallmarks marks{};
 
-    void apply(scene::Frame& frame)
+    // nearness scales the clip position towards the camera: the same pixels,
+    // that much closer than the quad. Adds the section to what the frame has.
+    void apply(scene::Frame& frame, uint32_t which = 0, float nearness = 1.f)
     {
-        const level_view::Draw& quad = frame.draws[0];
+        const level_view::Draw& quad = frame.draws[which];
         draw = {};
         draw.visual = quad.visual, draw.material = quad.material;
         draw.vb = quad.vb, draw.ib = quad.ib;
@@ -176,7 +178,9 @@ struct Wallmark // one mark on the first static quad's geometry
         marks.count = 1;
         marks.direction[2] = 1.f;
         std::memcpy(marks.viewProjection, scene::projection, sizeof(marks.viewProjection));
-        frame.view.sections = vk_frame::Section::wallmarks;
+        for (int i = 0; i < 12; ++i)
+            marks.viewProjection[i] *= nearness;
+        frame.view.sections |= vk_frame::Section::wallmarks;
         frame.view.wallmarks = &marks;
     }
 };

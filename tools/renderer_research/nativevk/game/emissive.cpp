@@ -30,7 +30,9 @@ static_assert(sizeof(Constants) == 144);
 
 struct EmissivePass::State
 {
+#ifdef R5VK_PLANTED
     bool plantedAdd = false;
+#endif
     VkPhysicalDevice physical;
     VkDevice device;
     VkFormat color;
@@ -72,6 +74,7 @@ struct EmissivePass::State
         desc.depth = kDepth;
         desc.depthWrite = false;
         desc.cull = cull;
+#ifdef R5VK_PLANTED
         VkPipelineColorBlendAttachmentState add[1]{};
         add[0].blendEnable = VK_TRUE;
         add[0].srcColorBlendFactor = add[0].dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -80,6 +83,7 @@ struct EmissivePass::State
             VK_COLOR_COMPONENT_A_BIT;
         if (plantedAdd)
             desc.blend = add;
+#endif
         return graphicsPipeline(device, desc);
     }
 
@@ -239,10 +243,17 @@ struct EmissivePass::State
     }
 };
 
-EmissivePass::EmissivePass(VkPhysicalDevice physical, VkDevice device, VkFormat color, bool plantedAdd)
+EmissivePass::EmissivePass(VkPhysicalDevice physical, VkDevice device, VkFormat color
+#ifdef R5VK_PLANTED
+    ,
+    bool plantedAdd
+#endif
+    )
     : state_(std::make_unique<State>(physical, device, color))
 {
+#ifdef R5VK_PLANTED
     state_->plantedAdd = plantedAdd;
+#endif
     state_->create();
 }
 EmissivePass::~EmissivePass() = default;

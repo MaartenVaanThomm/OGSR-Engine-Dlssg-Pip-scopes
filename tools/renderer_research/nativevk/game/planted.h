@@ -1,0 +1,40 @@
+#pragma once
+// The faults of renderer_r5_vk_planted.dll (CMake option OGSR_VK_PLANTED), a
+// test-only build that module_frames uses to show its checks can fail. Included
+// only under R5VK_PLANTED. OGSR_VK_PLANT names the fault; it is read at each
+// use, so one process can plant several.
+// Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+
+#include <windows.h>
+
+#include <cstring>
+
+namespace gamevk::planted
+{
+enum class Fault
+{
+    None,
+    EmissiveAfterLocals,  // sun, local lights, emissive
+    EmissiveBeforeSun,    // emissive, sun, local lights
+    EmissiveAdded,        // blended ONE/ONE instead of replacing
+    WallmarksBeforeGrass, // before the grass and HUD draws
+};
+
+inline const char* name(Fault fault)
+{
+    constexpr const char* names[] = {"none", "emissive_after_locals", "emissive_before_sun", "emissive_added",
+        "wallmarks_before_grass"};
+    return names[static_cast<int>(fault)];
+}
+
+inline Fault fault()
+{
+    char text[32];
+    const DWORD length = GetEnvironmentVariableA("OGSR_VK_PLANT", text, sizeof(text));
+    if (length && length < sizeof(text))
+        for (int i = 1; i < 5; ++i)
+            if (!std::strcmp(text, name(static_cast<Fault>(i))))
+                return static_cast<Fault>(i);
+    return Fault::None;
+}
+}
