@@ -119,6 +119,9 @@ The scale lives in the module: two 1x1 `R32_SFLOAT` images that swap after every
 | `SunShadows` | `reserved` becomes `twoSided` | `r_smap_2side`, on by default |
 | `LocalShadows` | Adds `twoSided` and `reserved`, size 32 | `r_smap_lights_2side`, off by default |
 | Validator | `blended` requires `forward` | Both use the scene copy that forward creates |
+| Exposure history | Survives a new `sceneGeneration`; reset only on resize or when the device or module is recreated | ABI 13 discards it. R4 keeps its scale images across level load (`r4_loader.cpp:681`, `:977`). Unchecked: whether loading a game resets R4's device |
+| Main view | A height-fog flag | Until then the submit route always applies height fog and the engine refuses frames with `ssfx_height_fog` off |
+| `Result::section` | Always the section index, also in the "needs" checks | The module returns a section bit in one path |
 
 Unknown bits and modes are rejected. Values start at 1, so a forgotten field fails.
 
