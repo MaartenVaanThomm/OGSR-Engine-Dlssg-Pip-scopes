@@ -41,7 +41,6 @@ V5 has to match the picture ordinary R4 shows, so it needs what R4 does between 
 struct SunShafts                 // OGSE mode
 {
     float intensity, length, radius; // intensity includes R4's factor 3.3
-    uint32_t jitter0, jitter1, jitterHq; // Frame::images; jitterHq may be unused, R4 then reads 0
 };
 struct FlareQuad                 // sun gradient sprite
 {
@@ -68,13 +67,13 @@ struct Display
     float grading[3];            // pp_img_cg
     float sunDirection[3];       // world space, the way the light travels
     float sunColor[3];           // L_sun_color
-    float farPlane;
-    uint32_t blueNoise, lensDirt; // Frame::images
-    uint32_t aces, reserved;     // USE_ACES of the engine's shader options
+    uint32_t reserved;           // 0. The shafts' far plane is the constant 180 in R4's shader
+    uint32_t blueNoise;          // Frame::images
+    uint32_t flags;              // bit 0: USE_ACES. Bit 1: the final combine adds the bloom and flares
 };
 ```
 
-Sizes: `SunShafts` 24, `FlareQuad` 88, `FinalPass` 72, `Display` 208. Matrices, eye position and time come from the deferred packet of the same view.
+Sizes: `SunShafts` 12, `FlareQuad` 88, `FinalPass` 72, `Display` 200. Matrices, eye position and time come from the deferred packet of the same view.
 
 ### Exposure history
 
@@ -93,16 +92,20 @@ The scale lives in the module: two 1x1 `R32_SFLOAT` images that swap after every
 1. The engine takes every value at the point where R4 reads it, once per view. `phase_pp` draws random numbers for its noise offset, so the engine computes the UVs and the module never does.
 2. The emissive draws feed the bloom's own target, cleared to black, with the scene depth. They are the `Emissive` section's draws. `display` without `emissive` is allowed and means an empty emissive target.
 3. Targets have R4's formats. Several passes store 8-bit values between steps, so a wider format is a visible difference, not an improvement. The worker lists each target's format with its R4 line.
-4. `lensDirt` is multiplied by `mask_control.x`, which is 0 on vanilla. The multiplication and `blend_soft` stay: `blend_soft` with 0 is not an exact copy.
-5. The final target is the swapchain image, and the UI is drawn over it.
+4. The lens dirt is multiplied by `mask_control.x`, which is 0 while the masks are off, and those are refused. So the dirt image is not an input, but the `blend_soft` with 0 stays, because it is not an exact copy. Its graded black is a constant that the module computes from `exposure`, `saturation` and `grading`.
+5. Bit 1 of `flags` is R4's test `m_hud_params.x < 1 || fakescope.y <= 0` in `combine_2_naa.ps`. `flareBlend` is 0 unless `r_lens_flare` is on in the shader mode, which is R4's `m_actor_position.w`.
+6. `FlareQuad::color` holds R4's 8-bit vertex colour, not the value before rounding. The sprite is drawn over the final combine's image, before `phase_pp`, so it is missing from the `post_combine2` dump and first shows in `post_pp`.
+7. R4 adds `r__tf_mipbias` to every sampler, so the noise images get it too.
+8. The shafts have no dust: `ssss_ogse_final.ps` multiplies it by `jitter_hq`, and the engine never creates that texture, so R4 reads 0.
+9. The final target is the swapchain image, and the UI is drawn over it.
 
 ### Validation
 
 - All floats are finite. `exposure`, `gamma` and `saturation` are 0.5 to 1.5 and `grading` is 0 to 1, as their console ranges (`xrRender_console.cpp:1160`, `:1186-1188`).
 - `bloom` and `blur` stay in their console ranges (`:1175-1176`). With presets, `bloom` comes from the weather and only has to be finite and not negative.
-- `middleGray[0]` and `middleGray[2]` are above 0, `middleGray[1]` and `middleGray[3]` are not negative (R4 doesn't clamp the factor). `aces` is 0 or 1.
-- `farPlane` is above 0 and `sunDirection` has length 1 within 1e-3.
-- Every image index exists, except `jitterHq`, which may be `unused`.
+- `middleGray[0]` and `middleGray[2]` are above 0, `middleGray[1]` and `middleGray[3]` are not negative (R4 doesn't clamp the factor). `flags` has no other bits.
+- `sunDirection` has length 1 within 1e-3.
+- Every image index exists.
 - `shafts->intensity` is above 0.
 - Tokens: `display_bloom_range`, `display_image_index`, `display_sun_direction` and so on, in the ABI 13 form.
 
@@ -124,7 +127,7 @@ Unknown bits and modes are rejected. Values start at 1, so a forgotten field fai
 1. Everything ABI 13 tests, with the new section active, inactive and wrong in one field at a time.
 2. An offscreen pass per step (exposure over several frames, tone mapping, shafts, blur and bloom, final combine, flare sprite, `phase_pp`) with a CPU expectation and planted faults. Each has a tolerance committed before its first scored run. Planted faults include steps in the wrong order, `bloom_build` with last frame's scale, a wider target format, and bloom without the emissive copy.
 3. In the game, R4's own dumps are the reference: `pre_aa/scene_color`, `post_combine2/display_color` and `post_pp/base_color`. Compare each stage, so that an error is found at its own step.
-4. An R4 repeat run first. Noise offset, dust and sun blending depend on time, so the repeat run shows whether the reference clock covers them.
+4. An R4 repeat run first. Noise offset and sun blending depend on time, so the repeat run shows whether the reference clock covers them.
 
 ## Open checks
 
