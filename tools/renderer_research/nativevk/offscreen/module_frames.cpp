@@ -1206,6 +1206,23 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         }
     }
 
+    // The winding frames before any local light and again straight after the
+    // 80-volume cases: nothing of those may carry over. By Claude Sonnet 5.6.
+    const auto windingSet = [&](int32_t first, const std::string& when) {
+        for (uint32_t bit = 0; bit < 5; ++bit)
+        {
+            const int32_t play = first + int32_t(bit);
+            scene::Options o = options(play);
+            o.backFaces = 1u << bit;
+            const scene::Frame frame(level, o);
+            check("packet winding " + when + frame.error, frame.packet != nullptr);
+            if (frame.packet)
+                submit(api, frame.frame, vk_frame::Status::Submitted, "", "winding frame " + when);
+        }
+    };
+    const auto windingDir = [&](int32_t play) { return out / "world" / ("f" + std::to_string(play)); };
+    windingSet(180, "before local lights");
+
     // Local. Shadowed lights 6 in front of quad 0; the caster is a model quad
     // halfway, so its shadow is twice its size.
     {
@@ -1539,6 +1556,10 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             same(change(farWhite, farHalf, 96, 112)));
         const fs::path farLost = beyond(173, true, true, "volume 70, mask read as 64 bits");
         check("planted 64-bit cookie mask detected", same(change(farWhite, farLost, 60, 76)));
+        windingSet(185, "after 80 volumes");
+        for (uint32_t bit = 0; bit < 5; ++bit)
+            samePlanes(std::string("winding after 80 volumes equals before: ") + spots[bit].name,
+                windingDir(180 + int32_t(bit)), windingDir(185 + int32_t(bit)));
         lamp(-1, {1, 1, Caster::Outside, false, false, false, false}, "local without wind",
             vk_frame::Status::Rejected, "local_needs_wind");
         {
