@@ -112,6 +112,39 @@ inline StaticCounts staticCounts(const level_view::View& view, const std::vector
 // The removed-caster control: drops the first static caster of one cascade that
 // matches and closes the ordinal gap, so the frame stays valid and only the
 // comparison against the reference can find it.
+namespace detail
+{
+inline void closeOrdinalGap(level_shadow::Cascade& cascade, uint32_t gap) noexcept
+{
+    for (auto& draw : cascade.statics)
+        if (draw.ordinal > gap)
+            --draw.ordinal;
+    for (auto& tree : cascade.trees)
+        if (tree.draw.ordinal > gap)
+            --tree.draw.ordinal;
+    for (auto& model : cascade.models)
+        if (model.ordinal > gap)
+            --model.ordinal;
+}
+} // namespace detail
+
+// The same for the first tree record of a visual: all its instances go.
+inline bool dropTree(level_shadow::Cascade& cascade, int64_t visual, level_shadow::Static& dropped)
+{
+    for (size_t at = 0; at < cascade.trees.size(); ++at)
+    {
+        if (cascade.trees[at].draw.visual != visual)
+            continue;
+        dropped = cascade.trees[at].draw;
+        --cascade.treeBatches;
+        cascade.treeInstances -= static_cast<uint32_t>(cascade.trees[at].instances.size());
+        cascade.trees.erase(cascade.trees.begin() + at);
+        detail::closeOrdinalGap(cascade, dropped.ordinal);
+        return true;
+    }
+    return false;
+}
+
 template <class Match>
 bool dropCaster(level_shadow::Cascade& cascade, level_shadow::Static& dropped, Match&& match)
 {
@@ -122,16 +155,7 @@ bool dropCaster(level_shadow::Cascade& cascade, level_shadow::Static& dropped, M
         return false;
     dropped = cascade.statics[at];
     cascade.statics.erase(cascade.statics.begin() + at);
-    const uint32_t gap = dropped.ordinal;
-    for (auto& draw : cascade.statics)
-        if (draw.ordinal > gap)
-            --draw.ordinal;
-    for (auto& tree : cascade.trees)
-        if (tree.draw.ordinal > gap)
-            --tree.draw.ordinal;
-    for (auto& model : cascade.models)
-        if (model.ordinal > gap)
-            --model.ordinal;
+    detail::closeOrdinalGap(cascade, dropped.ordinal);
     return true;
 }
 
@@ -143,14 +167,16 @@ inline bool dropCaster(level_shadow::Cascade& cascade, level_shadow::Static& dro
 // Which caster the control removes. Offview: a visual the main view does not draw,
 // so its shadow can only come from the caster stream. Visual: the one predict_casters.py
 // named. Unknown text matches nothing.
-enum class DropKind { Any, Offview, Cutout, Visual, Unknown };
-// N of ":visual=N", or -1.
+enum class DropKind { Any, Offview, Cutout, Visual, Tree, Unknown };
+// N of ":visual=N" (a static) or ":tree=N" (a tree record), or -1.
 inline int64_t dropVisual(const char* text) noexcept
 {
-    if (std::strncmp(text, ":visual=", 8) || !text[8])
+    const char* digits = !std::strncmp(text, ":visual=", 8) ? text + 8
+        : !std::strncmp(text, ":tree=", 6) ? text + 6 : nullptr;
+    if (!digits || !*digits)
         return -1;
     int64_t visual = 0;
-    for (const char* at = text + 8; *at; ++at)
+    for (const char* at = digits; *at; ++at)
     {
         if (*at < '0' || *at > '9' || visual > 0xffffff)
             return -1;
@@ -165,7 +191,7 @@ inline DropKind dropKind(const char* text) noexcept
     if (!std::strcmp(text, ":offview"))
         return DropKind::Offview;
     if (dropVisual(text) >= 0)
-        return DropKind::Visual;
+        return text[1] == 't' ? DropKind::Tree : DropKind::Visual;
     return std::strcmp(text, ":cutout") ? DropKind::Unknown : DropKind::Cutout;
 }
 
@@ -173,6 +199,8 @@ inline bool dropCaster(
     level_shadow::Cascade& cascade, const level_view::View& view, DropKind kind, level_shadow::Static& dropped,
     int64_t visual = -1)
 {
+    if (kind == DropKind::Tree)
+        return dropTree(cascade, visual, dropped);
     return dropCaster(cascade, dropped, [&](const level_shadow::Static& s) {
         if (kind == DropKind::Offview)
         {

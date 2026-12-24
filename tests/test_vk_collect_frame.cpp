@@ -53,6 +53,26 @@ TEST(VkCollect, DropCasterPicksOffviewAndCutoutCasters)
         CHECK(got.visual == 2874 && two.statics.size() == 1 && two.statics[0].visual == 3);
     }
 
+    CHECK(vk_collect::dropKind(":tree=10756") == Kind::Tree);
+    CHECK(vk_collect::dropVisual(":tree=10756") == 10756);
+    CHECK(vk_collect::dropKind(":tree=") == Kind::Unknown);
+    {
+        level_shadow::Cascade trees;
+        level_shadow::Static wall{}, got{};
+        wall.ordinal = 2;
+        level_shadow::Tree leaves{}, other{};
+        leaves.draw.ordinal = 0, leaves.draw.visual = 10756, leaves.instances.resize(3);
+        other.draw.ordinal = 1, other.draw.visual = 5, other.instances.resize(2);
+        trees.statics = {wall};
+        trees.trees = {leaves, other};
+        trees.treeBatches = 2, trees.treeInstances = 5;
+        level_view::View none;
+        CHECK(!vk_collect::dropCaster(trees, none, Kind::Tree, got, 9));
+        CHECK(vk_collect::dropCaster(trees, none, Kind::Tree, got, 10756));
+        CHECK(got.visual == 10756 && trees.trees.size() == 1 && trees.trees[0].draw.ordinal == 0);
+        CHECK(trees.statics[0].ordinal == 1 && trees.treeBatches == 1 && trees.treeInstances == 2);
+    }
+
     level_shadow::Static seen{}, hidden{}, leaf{};
     seen.ordinal = 0, seen.visual = 7;
     hidden.ordinal = 1, hidden.visual = 8;

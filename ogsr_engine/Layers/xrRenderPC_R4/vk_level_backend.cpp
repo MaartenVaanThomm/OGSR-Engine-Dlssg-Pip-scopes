@@ -87,7 +87,7 @@ class VkLevelBackend final : public level_backend::Backend
     // An environment variable, because the command line is close to its 511 byte limit.
     void applyControl()
     {
-        // <cascade>[:offview|:cutout|:visual=<n>]
+        // <cascade>[:offview|:cutout|:visual=<n>|:tree=<visual>]
         char value[16]{};
         const DWORD length = GetEnvironmentVariableA("OGSR_VK_DROP_CASTER", value, sizeof(value));
         if (!length || length >= sizeof(value) || pending.view.directory.empty() || !pending.view.shadows.active)

@@ -1,4 +1,4 @@
-"""Predicts, from geometry alone, which static sun casters a scored frame can lose visibly.
+"""Predicts, from geometry alone, which sun casters a scored frame can lose visibly.
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 
@@ -8,7 +8,8 @@ unpacked level (level, level.geom, level.geomx) with its DDS textures. No colour
 
 A candidate is the first static record of a visual in one cascade: what the removed-caster
 control drops. Its count is the visible sun-facing pixels that only it shadows: removing it
-changes no other pixel. Pixels take the first cascade that contains them. Skinned and rigid
+changes no other pixel. Cutout tree records count the same way, and all cutout casters of one
+kind (static or tree) are also counted together, over all cascades. Pixels take the first cascade that contains them. Skinned and rigid
 casters and tree wind are left out, and view depth under --near (the hands) is not counted.
 """
 import argparse
@@ -198,7 +199,7 @@ def predict(exe, level, run, r4, frame, size, near, bias):
     world, normal, valid = receivers(run, r4, frame, near)
     main = {int(line.split()[1]) for line in (run / "m" / f"f{frame}" / "main.issued").read_text().split("\n") if line}
     free = valid.copy()
-    rows = []
+    rows, groups = [], {}
     with tempfile.TemporaryDirectory(dir=exe.parent) as tmp:
         for cascade in range(3):
             matrix = cascade_matrix(run / "game.log", frame, cascade)
@@ -236,8 +237,23 @@ def predict(exe, level, run, r4, frame, size, near, bias):
                              "cutout": int(record[12]) == CUTOUT, "offview": visual not in main,
                              "only": int(only[i]), "nearest": int(shadows[i]), "alone": alone,
                              "texture": level.texture_name(int(record[2]))})
+            for i, (record, _) in enumerate(trees):
+                if int(record[12]) != CUTOUT:
+                    continue
+                rows.append({"frame": frame, "cascade": cascade, "record": i, "visual": int(record[1]),
+                             "tree": True, "cutout": True, "offview": False, "only": int(only[len(statics) + i]),
+                             "nearest": int(shadows[len(statics) + i]), "alone": 0,
+                             "texture": level.texture_name(int(record[2]))})
+            # What dropping every cutout caster of one kind would light up.
+            for kind in ("static", "tree"):
+                kept = ([r for r in statics if int(r[12]) != CUTOUT], trees) if kind == "static" else \
+                    (statics, [t for t in trees if int(t[0][12]) != CUTOUT])
+                rest = raster(exe, Path(tmp), level, kept[0], kept[1], matrix, size)[0]
+                groups[kind] = groups.get(kind, 0) + int((nearest & ~(rest[ty, tx] < limit)).sum())
             print(f"# frame {frame} cascade {cascade}: {int(inside.sum())} sun-facing receivers, "
                   f"{int(nearest.sum())} predicted shadowed", flush=True)
+    for kind, count in groups.items():
+        print(f"all cutout {kind} casters of frame {frame}, all cascades: {count} pixels", flush=True)
     return rows
 
 
@@ -268,6 +284,12 @@ def main():
         return
     rows = [r for f in args.frames for r in predict(args.exe, level, args.vk, args.r4, f, args.size,
                                                      args.near, args.bias)]
+    trees = sorted((r for r in rows if r.get("tree")), key=lambda r: -r["only"])
+    print(f"tree cutout: {sum(r['only'] >= args.min for r in trees)} candidate rows with >= {args.min}")
+    for r in trees[:8]:
+        print(f"  frame {r['frame']} cascade {r['cascade']} visual {r['visual']} record {r['record']} "
+              f"only {r['only']} nearest {r['nearest']} {r['texture']}")
+    rows = [r for r in rows if not r.get("tree")]
     most = max((r["alone"] for r in rows if r["cutout"]), default=0)
     print(f"cutout casters: the most any one would shadow with no other caster present is {most}")
     for r in sorted((r for r in rows if r["cutout"]), key=lambda r: -r["alone"])[:5]:
