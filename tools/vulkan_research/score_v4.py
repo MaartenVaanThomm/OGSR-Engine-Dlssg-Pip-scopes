@@ -30,11 +30,14 @@ import numpy as np
 
 import score_v3_r4 as v3
 import v4_local_lit as lit
+import v4_tonemap as tone
 from score_v3_r4 import Bad, need
 
 LIMITS = Path(__file__).with_name("v4_r4_limits.json")
 GATED = ("opaque", "unlit", "trees")
 CHANNELS = "rgb"
+# Lead's rule for the R4-only tone-map check; a property of the port, not one of the V4 limits.
+TONEMAP = {"max_255": 1.0, "min_share": 0.999, "plant_scale": 1.1}
 WIND = re.compile(r"(?:R4DUMP|R5VK collect) wind play=(\d+) v=(\S+)")
 
 
@@ -64,11 +67,30 @@ def r4_frame(run, frame):
     return out
 
 
-def vk_colour(run, frame, shape):
-    """The module's linear scene plane, encoded as R4's combine_1 encodes."""
+def vk_colour(run, frame, shape, grade):
+    """The module's linear scene plane, encoded as R4's combine_1 encodes, then R4's tone map with R4's exposure."""
     scene = v3.read(run / "m" / f"f{frame}" / "main.scene.raw", "<f2", shape + (4,))[..., :3].astype(np.float32)
     with np.errstate(invalid="ignore"):
-        return np.maximum(scene, 0) ** np.float32(1 / 2.2)
+        encoded = np.maximum(scene, 0) ** np.float32(1 / 2.2)
+    return tone.tonemap(encoded, **grade)
+
+
+def within(ref, other, rule):
+    """Share of pixels whose largest channel difference is within the tone-map tolerance."""
+    with np.errstate(invalid="ignore"):
+        return float(((np.abs(other - ref) * 255).max(axis=-1) <= rule["max_255"]).mean())
+
+
+def tonemap_gate(run, frame, post):
+    """R4 alone: our tone map of its pre-tonemap plane against its own result, and two planted faults."""
+    pre, scale = tone.inputs(run, frame, post.shape[:2])
+    grade = {"scale": scale, **tone.settings(run, frame)}
+    rule = TONEMAP
+    got = {"scale": scale, "settings": {k: v for k, v in grade.items() if k != "scale"},
+           "match": within(post, tone.tonemap(pre, **grade), rule),
+           "planted_exposure": within(post, tone.tonemap(pre, **{**grade, "scale": scale * rule["plant_scale"]}), rule),
+           "planted_skipped": within(post, pre, rule)}
+    return grade, got
 
 
 def compare(ref, ref_geometry, other, other_geometry, limits):
@@ -158,6 +180,7 @@ def prepare(args, limits, frame):
     geometry = still["position"][..., 2] != 0
     lights = lit.read_lights(args.vk / "l" / f"f{frame}" / "main.lights")
     entry = {"lights": light_kinds(lights["rows"])}
+    grade, entry["tonemap"] = tonemap_gate(args.r4_a, frame, still["rgb"])
     if args.local_lit:
         got = lit.local_lit(still["position"], still["color"], still["scene_color"], lights)
         classes["local_lit"] = got["mask"]
@@ -168,7 +191,7 @@ def prepare(args, limits, frame):
     repeat_geometry = repeat["position"][..., 2] != 0
     diff = compare(still["rgb"], geometry, repeat["rgb"], repeat_geometry, limits)
     entry["r4_repeat"] = {name: stats(diff, mask) for name, mask in classes.items()}
-    return still, vk, sunless, classes, geometry, entry
+    return still, vk, sunless, classes, geometry, grade, entry
 
 
 def score(args):
@@ -196,6 +219,13 @@ def score(args):
             check = entry["local_lit_check"]
             if check["pixels"] and check["planted_pixels"] >= check["pixels"]:
                 failures.append(f"frame {frame} local lit: removing a light row does not shrink the class")
+    checks = [f["tonemap"] for f in frames.values()]
+    for frame, check in frames.items():
+        if check["tonemap"]["match"] < TONEMAP["min_share"]:
+            failures.append(f"frame {frame} tone map: {check['tonemap']['match']:.5f} of pixels within 1/255")
+    for plant in ("planted_exposure", "planted_skipped"):
+        if all(c[plant] >= TONEMAP["min_share"] for c in checks):
+            failures.append(f"tone map check is blind: {plant} passes on every frame")
     report = {"limits": limits, "r4_only": args.r4_only, "frames": frames, "failures": failures,
               "over_frames": {"r4_repeat": {name: pooled(frames, "r4_repeat", name) for name in gated}}}
     for name, got in report["over_frames"]["r4_repeat"].items():
@@ -211,10 +241,10 @@ def score(args):
 
     moved = {name: [0, 0] for name in casters}  # good to bad, bad to good
     for frame in args.frames:
-        still, vk, sunless, classes, geometry, entry = prepared[frame]
+        still, vk, sunless, classes, geometry, grade, entry = prepared[frame]
         shape = geometry.shape
         vk_geometry = vk["position"][..., 2] != 0
-        diff = compare(still["rgb"], geometry, vk_colour(args.vk, frame, shape), vk_geometry, limits)
+        diff = compare(still["rgb"], geometry, vk_colour(args.vk, frame, shape, grade), vk_geometry, limits)
         entry["vk"] = {name: stats(diff, mask) for name, mask in classes.items()}
         for name in gated:
             got = entry["vk"][name]
@@ -234,7 +264,7 @@ def score(args):
             v3.check_matrix(still["matrix"], v3.read(run / "l" / f"f{frame}" / "main.vp", "<f4", (16,)),
                             f"vk-{name} frame {frame}")
             position = v3.read(run / "m" / f"f{frame}" / "main.position.raw", "<f2", shape + (4,))
-            other = compare(still["rgb"], geometry, vk_colour(run, frame, shape), position[..., 2] != 0, limits)
+            other = compare(still["rgb"], geometry, vk_colour(run, frame, shape, grade), position[..., 2] != 0, limits)
             moved[name][0] += int((~diff["bad"] & other["bad"]).sum())
             moved[name][1] += int((diff["bad"] & ~other["bad"]).sum())
     report["over_frames"]["vk"] = {name: pooled(frames, "vk", name) for name in gated}

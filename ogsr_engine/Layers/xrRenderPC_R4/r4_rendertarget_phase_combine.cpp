@@ -265,6 +265,12 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
 
         if (!pip_combine_direct)
         {
+            if (r4dump::selected() && !RImplementation.IsRenderingPipScope())
+            {
+                r4dump::rt(cmd_list.context_id, "pre_tonemap", "scene_color", rt_Generic_0, false);
+                r4dump::rt(cmd_list.context_id, "pre_tonemap", "exposure", rt_LUM_pool[1], false);
+                r4dump::logTonemap();
+            }
             PIX_EVENT(combine_tonemap);
             RenderScreenTriangle(cmd_list, rt_Generic_scene_scratch, s_combine->E[2]);
             HW.get_context(cmd_list.context_id)->CopyResource(rt_Generic_0->pSurface, rt_Generic_scene_scratch->pSurface);

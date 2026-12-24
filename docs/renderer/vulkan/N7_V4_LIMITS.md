@@ -2,11 +2,21 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 
-**Status: limits and the "local lit" mask fixed by the lead before any Vulkan score.** Machine-readable copy: `tools/vulkan_research/v4_r4_limits.json`. Nothing is loosened after a Vulkan frame is scored.
+**Status: limits and the "local lit" mask fixed by the lead before any Vulkan score; the compared-plane correction below awaits the lead.** Machine-readable copy: `tools/vulkan_research/v4_r4_limits.json`. Nothing is loosened after a Vulkan frame is scored.
 
 ## Compared plane
 
-R4 `pre_aa/scene_color` (no temporal AA) against the module's `f<play>/main.scene.raw` under `OGSR_VK_WORLD_CAPTURE` (RGBA16F, view size, linear, unclamped, before post-processing and UI). The scorer encodes the module's RGB with `pow(max(x, 0), 1/2.2)`. Alpha is not compared.
+**Correction (24 December 2026, pending the lead's approval).** The first version of this section said that R4 `pre_aa/scene_color` is "before post-processing". It is not: it is dumped after `combine_tonemap`. The module's scene plane is before the tone map, so the first V4 score compared two different stages. The error is the lead's. No limit or threshold changes.
+
+R4 `pre_aa/scene_color` (no temporal AA, **after** the tone map) against the module's `f<play>/main.scene.raw` under `OGSR_VK_WORLD_CAPTURE` (RGBA16F, view size, linear, unclamped, before the tone map and UI). The scorer encodes the module's RGB with `pow(max(x, 0), 1/2.2)` and applies R4's tone map (`v4_tonemap.py`) with the 1x1 exposure value R4 read on that frame (`pre_tonemap/exposure`) and R4's logged `ssfx_exposure`, `ssfx_saturation` and `ssfx_color_grading`. The exposure is never fitted. `ssfx_use_aces` off is refused. Alpha is not compared.
+
+### Tone-map gate (R4 only, before any Vulkan colour is read)
+
+| Check, on R4's `pre_tonemap/scene_color` | Rule |
+|---|---|
+| Our tone map against R4's `pre_aa/scene_color` | largest channel difference within 1/255 on at least 99.9 % of pixels, every frame |
+| Planted exposure times 1.1 | must miss that rule on at least one frame |
+| Planted skipped tone map | must miss that rule on at least one frame |
 
 R4 encodes with `pow(x, 1/2.2)` (`srgb.h`, `LinearTosRGB`) and then applies height fog (`screenspace_fog.h`). The `submitFrame` route does the same (pinned `PSResolve`, `heightFog` 1), so compared runs need `ssfx_height_fog on`; the launcher refuses anything else and the engine rejects the frame with `height_fog_off`.
 
