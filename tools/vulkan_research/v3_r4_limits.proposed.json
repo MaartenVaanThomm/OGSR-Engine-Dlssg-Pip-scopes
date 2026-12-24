@@ -1,0 +1,9 @@
+{
+ "author": "Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)",
+ "status": "proposed",
+ "albedo_tolerance": 0.0157,
+ "depth_relative": 0.005,
+ "max_bad_ratio": {"opaque": 0.01, "trees": 0.05, "shadow": 0.01},
+ "planted_min_increase": 0.02,
+ "min_class_pixels": 20000
+}
