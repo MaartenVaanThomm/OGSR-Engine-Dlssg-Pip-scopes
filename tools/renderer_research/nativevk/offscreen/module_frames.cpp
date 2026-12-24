@@ -642,6 +642,11 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             uint32_t lights = 1, volumes = 1;
             Caster caster = Caster::Outside;
             bool spot = false, halfCookie = false, sun = false, wind = true;
+            // Volume i takes cookie i % cookies; halfSecond blackens the left
+            // half of cookie 1 as halfCookie does of cookie 0.
+            uint32_t cookies = 1;
+            bool halfSecond = false;
+            float casterShift = 0.f; // planted: the model's wvp moved along x
         };
         const auto lamp = [&](int32_t play, const Lamp& set, const std::string& what,
                               vk_frame::Status status = vk_frame::Status::Submitted, const char* token = "",
@@ -683,22 +688,29 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             for (int i = 0; i < 4; ++i)
                 model.objectWorld[i * 5] = model.world[i * 5] = 1.f;
             std::memcpy(model.wvp, clip, sizeof(clip));
+            model.wvp[12] += set.casterShift;
             model.model = 7;
             model.indexCount = 6, model.vertexCount = 4;
             model.image = vk_frame::unused;
             const vk_frame::PassItem item{0, static_cast<uint32_t>(vk_frame::ItemKind::Model), 0};
 
-            // A spot cookie, in Frame::images after the model images.
-            std::vector<uint8_t> cookie(64, 255);
-            for (uint32_t i = 0; set.halfCookie && i < 16; ++i)
-                if (i % 4 < 2)
-                    cookie[i * 4] = cookie[i * 4 + 1] = cookie[i * 4 + 2] = 0;
             std::vector<vk_game::DeferredModelImage> images;
+            // Spot cookies, in Frame::images after the model images.
+            std::vector<uint8_t> texels[3];
             vk_game::DeferredPacket packet = *frame.packet;
             images.assign(packet.modelImages, packet.modelImages + packet.modelImageCount);
-            static const char name[] = "cookie";
-            images.push_back({name, 6, 4, 4, 1, static_cast<uint32_t>(level_texture::Format::RGBA8),
-                level_model_surface::hashBytes(cookie.data(), cookie.size()), cookie.data(), 64});
+            const uint32_t firstCookie = packet.modelImageCount;
+            static const char* const names[3] = {"cookie0", "cookie1", "cookie2"};
+            for (uint32_t c = 0; c < set.cookies; ++c)
+            {
+                texels[c].assign(64, 255);
+                const bool half = (c == 0 && set.halfCookie) || (c == 1 && set.halfSecond);
+                for (uint32_t i = 0; half && i < 16; ++i)
+                    if (i % 4 < 2)
+                        texels[c][i * 4] = texels[c][i * 4 + 1] = texels[c][i * 4 + 2] = 0;
+                images.push_back({names[c], 7, 4, 4, 1, static_cast<uint32_t>(level_texture::Format::RGBA8),
+                    level_model_surface::hashBytes(texels[c].data(), texels[c].size()), texels[c].data(), 64});
+            }
             packet.modelImages = images.data();
             packet.modelImageCount = static_cast<uint32_t>(images.size());
             frame.view.deferred = &packet;
@@ -722,7 +734,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
                 adjusted(false, v.lmap);
                 v.light = i;
                 v.edge = 1024;
-                v.cookie = set.spot ? packet.modelImageCount - 1 : vk_frame::unused;
+                v.cookie = set.spot ? firstCookie + i % set.cookies : vk_frame::unused;
             }
             const vk_frame::LocalShadows local{volumes.data(), set.volumes, 3072, 1536, 1024};
             vk_frame::Wind wind{};
@@ -790,6 +802,26 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         const fs::path bothFront = lamp(49, {1, 1, Caster::Front, false, false, true}, "sun and local, caster");
         check("sun adds to the local light", all(change(lit, both, 60, 112), &Change::brighter));
         check("local caster shadows under the sun", all(change(both, bothFront, 60, 112), &Change::darker));
+
+        // The planted shift moves the shadow off the box and onto the strip.
+        const fs::path moved = lamp(51, {1, 1, Caster::Front, false, false, false, true, 1, false, -1.5f},
+            "local, caster transform wrong");
+        check("wrong local transform detected", same(change(lit, moved, 80, 112)) &&
+            all(change(lit, moved, 34, 46), &Change::darker));
+        // Two equal spots, so a cookie bound to the wrong slot changes nothing
+        // between them: only the half cookie's presence darkens.
+        const auto pair = [&](int32_t play, bool first, bool second, const std::string& what) {
+            return lamp(play, {2, 2, Caster::Outside, true, first, false, true, 2, second}, what);
+        };
+        const fs::path whites = pair(52, false, false, "two white cookies");
+        const fs::path secondHalf = pair(53, false, true, "second cookie half");
+        const fs::path firstHalf = pair(54, true, false, "first cookie half");
+        check("second cookie is sampled", all(change(whites, secondHalf, 60, 76), &Change::darker) &&
+            same(change(whites, secondHalf, 96, 112)));
+        check("first cookie is sampled", all(change(whites, firstHalf, 60, 76), &Change::darker));
+        samePlanes("each cookie has its own slot", firstHalf, secondHalf);
+        lamp(-1, {3, 3, Caster::Outside, true, false, false, true, 3}, "three spot cookies",
+            vk_frame::Status::Rejected, "local_cookie_limit");
 
         {
             scene::Options o = options(-1);
