@@ -179,8 +179,9 @@ cbuffer CombineConstants : register(b0)
     float3 grading;
     float saturation;
     float2 screenSize;
-    uint aces;
+    uint flags; // Display::flags: bit 0 USE_ACES, bit 1 add the bloom and flares
 };
+#define aces (flags & 1u)
 Texture2D<float4> t_image : register(t0);
 Texture2D<float4> t_bloom : register(t1);
 Texture2D<float4> t_noise : register(t2);
@@ -269,9 +270,13 @@ float4 PSMain(float4 position : SV_Position) : SV_Target0
     const float2 uv = position.xy / screenSize;
     float3 image = t_image.Load(int3(int2(position.xy), 0)).rgb;
     const float4 bloom = t_bloom.Sample(linearClamp, uv);
-    image = blendSoft(image, bloom.rgb * bloom.a);
-    [branch] if (flareBlend != 0.0f)
-        image += sunFlare(uv);
+    // m_hud_params.x < 1 || fakescope.y <= 0: off only skips these two.
+    [branch] if ((flags & 2u) != 0u)
+    {
+        image = blendSoft(image, bloom.rgb * bloom.a);
+        [branch] if (flareBlend != 0.0f)
+            image += sunFlare(uv);
+    }
     return float4(imageCorrections(image), 1.0f);
 }
 )");
