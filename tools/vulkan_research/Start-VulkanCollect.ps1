@@ -38,6 +38,7 @@ param(
     [ValidatePattern('^\d+(,\d+)*$')][string]$Frame = '250',   # play frames, comma separated
     [string]$LtxSource,              # copied over _appdata_\$Ltx before the run (the engine rewrites it)
     [ValidateRange(-1, 2)][int]$DropCascade = -1,
+    [ValidateSet('', 'offview', 'cutout')][string]$DropKind = '',
     [string]$MonitorScript = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223\movewin.ps1',
     [string]$Monitor = 'DELA1EB',
     [int]$TimeoutSec = 600,
@@ -77,7 +78,7 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
     # Module captures (world, f<play>) stay out of the engine's l\f<play>. The module needs an empty directory.
     New-Item -ItemType Directory "$outDir\m" | Out-Null
     $env:OGSR_VK_WORLD_CAPTURE = "$outDir\m"
-    if ($DropCascade -ge 0) { $env:OGSR_VK_DROP_CASTER = "$DropCascade" }
+    if ($DropCascade -ge 0) { $env:OGSR_VK_DROP_CASTER = "$DropCascade$(if ($DropKind) { ":$DropKind" })" }
     else { Remove-Item Env:OGSR_VK_DROP_CASTER -ErrorAction SilentlyContinue }
     $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru `
         -RedirectStandardOutput "$outDir\stdout.txt" -RedirectStandardError "$outDir\stderr.txt"

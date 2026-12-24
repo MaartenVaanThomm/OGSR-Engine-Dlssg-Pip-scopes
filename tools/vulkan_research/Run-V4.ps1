@@ -1,0 +1,106 @@
+#Requires -Version 7.0
+<#
+V4 captures for one viewpoint: R4 references and the Vulkan runs with the same install, exe, save,
+replay, frames and resolution, no temporal AA, live wind on both sides. The lead launches; every
+launch takes the shared test lock. Run r4-a,r4-b first (the default) and score that repeat before
+any Vulkan run. Every run's wind values are checked against r4-a's.
+Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
+#>
+param(
+    [Parameter(Mandatory)][string]$Exe,       # built from this branch: it logs the wind
+    [string]$Module,                          # Vulkan module; needed for the vk runs
+    [Parameter(Mandatory)][string]$Prefix,    # names the viewpoint, for example trees
+    [string]$Replay = 'b.imr',                # file name in _appdata_
+    [string]$Start = 'server(all/single/alife/load) client(localhost)',
+    [string]$Frames = '80,250,800',
+    [string]$Play = 'D:\VKN7\V3\play',
+    [string]$OutRoot = 'D:\VKN7\o',
+    [string]$Monitor = 'DELA1EB',
+    [ValidateRange(0, 2)][int]$DropCascade = 0,
+    [ValidateSet('r4-a', 'r4-b', 'vk', 'vk-b', 'vk-offview', 'vk-cutout')][string[]]$Only = @('r4-a', 'r4-b'),
+    [switch]$DryRun
+)
+$ErrorActionPreference = 'Stop'
+$archive = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223'
+if (($Only -like 'vk*') -and -not $Module) { throw '-Module is needed for the Vulkan runs' }
+
+$set = 'r_aa_mode st_opt_off', 'rs_detail off'
+$keys = $set | ForEach-Object { ($_ -split ' ')[0] }
+$ltx = @(Get-Content -LiteralPath "$archive\frozen\p.ltx" | Where-Object { ($_ -split ' ')[0] -notin $keys }) + $set
+# Neither side draws these two passes, so R4 must not either. A missing key means the engine default: refuse.
+foreach ($key in 'ssfx_shadows_enable', 'ssfx_sss_enable') {
+    $values = @($ltx | Where-Object { ($_ -split ' ')[0] -eq $key } | ForEach-Object { ($_ -split ' ', 2)[1].Trim() })
+    if (-not $values -or ($values | Where-Object { $_ -ne 'off' })) { throw "$key must be off in the run ltx" }
+}
+$ltxFile = "$OutRoot\$Prefix.ltx"
+
+# Wind of each captured play frame, as logged by the engine.
+function Get-Wind($log) {
+    $wind = @{}
+    Select-String -LiteralPath $log -Pattern '(R4DUMP|R5VK collect) wind play=(\d+) v=(\S+)' | ForEach-Object {
+        $wind[$_.Matches[0].Groups[2].Value] = $_.Matches[0].Groups[3].Value
+    }
+    $wind
+}
+
+foreach ($name in $Only) {
+    $outDir = "$OutRoot\$Prefix-$name"
+    if (-not $DryRun) {
+        if (Test-Path -LiteralPath $outDir) { throw "$outDir already exists" }
+        New-Item -ItemType Directory -Force $OutRoot | Out-Null
+        Set-Content -LiteralPath $ltxFile -Value $ltx    # the engine rewrites the run copy on exit
+    }
+    if ($name -like 'vk*') {
+        if (-not $DryRun) { Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force }
+        $drop = @{}
+        if ($name -in 'vk-offview', 'vk-cutout') { $drop = @{ DropCascade = $DropCascade; DropKind = $name.Substring(3) } }
+        & "$PSScriptRoot\Start-VulkanCollect.ps1" -Play $Play -Exe $Exe -Module $Module -Name "$Prefix-$name" `
+            -OutRoot $OutRoot -Replay $Replay -Start $Start -Ltx v4.ltx -LtxSource $ltxFile -Frame $Frames `
+            -Monitor $Monitor -DryRun:$DryRun @drop
+        if ($DryRun) { continue }
+        if ($drop.Count -and -not (Select-String -LiteralPath "$outDir\game.log" -Quiet -Pattern 'drop_caster .* applied=1')) {
+            throw "$name removed no caster; choose another cascade or frame"
+        }
+    }
+    else {
+        $game = "$Play\bin_x64\xrEngine.exe"
+        $argLine = "-ltx v4.ltx -bg_window -nodlssg -immersion_sim -immersion_reference -immersion_replay $Replay " +
+            "-r4_reference_pose -r4_attach_dump_frames $Frames -r4_attach_dump_dir $outDir\dump -start $Start"
+        if ($argLine.Length + $game.Length + 3 -ge 511) { throw 'argument line too long' }
+        if ($DryRun) { "${name}: $argLine"; continue }
+        . "$archive\movewin.ps1"
+        $bounds = Get-R5Monitor $Monitor
+        if (-not $bounds) { throw "monitor $Monitor not found" }
+        & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V4 R4 / $Prefix-$name" -WaitSeconds 600 -Run {
+            if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
+            New-Item -ItemType Directory $outDir | Out-Null
+            Copy-Item -LiteralPath $Exe -Destination $game -Force
+            Copy-Item -LiteralPath $ltxFile "$Play\_appdata_\v4.ltx" -Force
+            Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
+            Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
+            @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\v4.ltx", "$Play\_appdata_\savedgames\all.sav") |
+                ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json |
+                Set-Content "$outDir\hashes.json"
+            $argLine | Set-Content "$outDir\args.txt"
+            $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru
+            $null = $p.Handle
+            $timedOut = Wait-R5OnMonitor $p 900 $bounds "$outDir\window.txt"
+            if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
+            $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
+                Sort-Object LastWriteTime | Select-Object -Last 1
+            if ($log) { Copy-Item $log.FullName "$outDir\game.log" }
+            if ($timedOut -or $p.ExitCode -or -not (Test-Path "$outDir\dump\manifest.jsonl")) { throw "$name failed; see $outDir" }
+        }
+    }
+    $reference = "$OutRoot\$Prefix-r4-a\game.log"
+    if (-not (Test-Path -LiteralPath $reference)) { throw "no r4-a run to check the wind against" }
+    $want = Get-Wind $reference
+    $got = Get-Wind "$outDir\game.log"
+    foreach ($f in $Frames -split ',') {
+        if (-not $want[$f] -or $got[$f] -cne $want[$f]) {
+            throw "wind differs at play ${f}: r4-a '$($want[$f])', $name '$($got[$f])'"
+        }
+    }
+    "$name done, wind matches r4-a"
+}
