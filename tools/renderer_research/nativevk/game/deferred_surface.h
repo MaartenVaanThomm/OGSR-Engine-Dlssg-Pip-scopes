@@ -150,8 +150,9 @@ public:
     // layout changes; no slot mutation beyond the once-per-frame record
     // mark. Throws std::runtime_error when the frame was not prepared or
     // any row contract breaks.
+    // r4State as in DeferredModels::record; false keeps the M1 state.
     void record(const vkwsi::Frame& frame, VkBuffer geometry,
-        VkBuffer treeInstances, const DrawBuffers* rows, uint32_t count);
+        VkBuffer treeInstances, const DrawBuffers* rows, uint32_t count, bool r4State = false);
 
 private:
     struct State;

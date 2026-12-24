@@ -295,9 +295,10 @@ VkPipeline makeSurfacePipeline(VkDevice device,
     VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     cb.attachmentCount = static_cast<uint32_t>(attachments.size());
     cb.pAttachments = attachments.data();
-    const VkDynamicState dynamicStates[]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    const VkDynamicState dynamicStates[]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
+        VK_DYNAMIC_STATE_CULL_MODE, VK_DYNAMIC_STATE_FRONT_FACE, VK_DYNAMIC_STATE_DEPTH_COMPARE_OP};
     VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-    dyn.dynamicStateCount = 2;
+    dyn.dynamicStateCount = 5;
     dyn.pDynamicStates = dynamicStates;
     const std::array<VkFormat, 3> colorFormats{kIdFormat, kAlbedoFormat, kPositionFormat};
     VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
@@ -1172,8 +1173,15 @@ void DeferredSurface::prepare(const vkwsi::Frame& frame, const vk_game::FlatScen
 }
 
 void DeferredSurface::record(const vkwsi::Frame& frame, VkBuffer geometry,
-    VkBuffer treeInstances, const DrawBuffers* rows, uint32_t count)
+    VkBuffer treeInstances, const DrawBuffers* rows, uint32_t count, bool r4State)
 {
+    // Dynamic in every G-buffer pipeline; front faces are clockwise on screen.
+    if (frame.cmd)
+    {
+        vkCmdSetCullMode(frame.cmd, r4State ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
+        vkCmdSetFrontFace(frame.cmd, VK_FRONT_FACE_CLOCKWISE);
+        vkCmdSetDepthCompareOp(frame.cmd, r4State ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_LESS);
+    }
     state_->record(frame, geometry, treeInstances, rows, count);
 }
 

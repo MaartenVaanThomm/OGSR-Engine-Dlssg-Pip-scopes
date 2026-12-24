@@ -156,7 +156,9 @@ public:
     // skin/hands, b2, b3), both per-vertex streams and the uint16 index
     // buffer, then vkCmdDrawIndexed(count, 1, first, 0, 0). Empty streams
     // legal: no commands. Never waits, never barriers, never viewports.
-    void record(const vkwsi::Frame& frame, uint32_t stream);
+    // r4State: R4's main-view state instead of the style's, back faces culled
+    // (front clockwise on screen) and depth LESS_OR_EQUAL.
+    void record(const vkwsi::Frame& frame, uint32_t stream, bool r4State = false);
 
 private:
     struct State;
