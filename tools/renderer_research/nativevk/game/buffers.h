@@ -78,7 +78,7 @@ struct MappedBuffer
 
     void flush() const
     {
-        if (coherent) return;
+        if (coherent || !memory) return; // ensure(0) allocates nothing
         VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
         range.memory = memory;
         range.size = VK_WHOLE_SIZE;
@@ -87,7 +87,7 @@ struct MappedBuffer
 
     void invalidate() const
     {
-        if (coherent) return;
+        if (coherent || !memory) return; // ensure(0) allocates nothing
         VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
         range.memory = memory;
         range.size = VK_WHOLE_SIZE;

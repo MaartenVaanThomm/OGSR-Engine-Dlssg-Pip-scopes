@@ -1,0 +1,11 @@
+# LOD quads, grass mipmaps and LOAD. Committed before the first scored GPU run;
+# not to be changed to pass.
+# Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+edge_px 0.05
+albedo_codes 3
+normal_absolute 0.006
+depth_absolute 0.004
+ndc_absolute 0.00002
+hemi_codes 1
+max_unscored 0.1
+min_control_pixels 100
