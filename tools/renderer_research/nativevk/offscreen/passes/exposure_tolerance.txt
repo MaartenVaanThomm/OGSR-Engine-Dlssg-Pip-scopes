@@ -1,0 +1,20 @@
+# Exposure and tone mapping tolerances. Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), worker D.
+# Written before the first scored run. Only the lead may change them afterwards.
+#
+# 8-bit bloom image, per channel, in codes (GPU pow and filter rounding)
+bloom_codes 1
+# 64x64 and 8x8 RGBA16F, per channel: one bloom code times def_hdr 9
+luminance_absolute 0.036
+# the flat frame 0: no byte is near a tie, so only half-float rounding is left
+flat_luminance_absolute 0.003
+# and the wider bloom format is detected when its frame 0 luminance misses by this much
+flat_control_absolute 0.008
+# R32F scale: |measured - expected| <= scale_relative * expected
+scale_relative 0.005
+# tone-mapped RGBA16F: <= tonemap_absolute + tonemap_relative * expected
+tonemap_absolute 0.004
+tonemap_relative 0.01
+# a planted fault is detected when some frame's scale misses by this many times scale_relative
+control_ratio 4
+# and a tone-mapping fault with at least this many wrong pixels
+min_control_pixels 1000
