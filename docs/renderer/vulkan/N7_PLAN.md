@@ -63,7 +63,7 @@ The coordinator contacts the lead only when a batch is ready for approval, or wh
 | **V2** | Offscreen sun shadow pass with normal and alternate meshes, trees, cutouts and skinned casters | A | Depth matches the expected fixture values, and a removed caster and a shifted matrix are detected | V0b, V1 |
 | **V3** | DX12 collection running inside Vulkan | B | Fresh N6 and N7 M1 comparisons with ordinary R4 pass, and no D3D device is created | V0, V0b, V1, accepted DX12 N8 M2 |
 | **V4** | Live sun shadows and local lights. **Completes M2** | A and B | Stock and torch routes match ordinary R4 within the frozen limits, and a missing caster is caught, including off-camera and cutout | V2, V3 |
-| **V5** | Wallmarks, grass, water, emissive, weapon (A). Particles, glass, distortion, bloom and post-processing (B). **Completes M3 and M4** | A and B, with A integrating | Draws **and colours** match ordinary R4, the weapon is visible wherever R4 shows it, and a short interactive session has no missing passes | V4 |
+| **V5** | Wallmarks, grass, water, emissive, weapon (A). Particles, glass, distortion, bloom and post-processing (B). **Completes M3 and M4** | A and B, with A integrating | Draws **and colours** match ordinary R4, the weapon is visible wherever R4 shows it, and the owner's play session (held once, before N7 closes) shows no missing passes | V4 |
 | **V6** | Preview video, pass inventory, highlight range check, external review and fixes. **Closes N7** | Coordinator | Review passes with no open blocker | V5 |
 
 V0, V0b and the first part of V1 can run in parallel. While V3 waits for DX12, the coordinator can prepare R4 references on standalone OGSR.
@@ -106,7 +106,7 @@ Existing N6 and N7 M1 results do not qualify new collection code. Keep the curre
 | Lesson | Rule here |
 |---|---|
 | N7 passed with matching particle draws, but blended them in linear space. R4 blends gamma-encoded. This surfaced only in N8 M2. | Compare effect colours with ordinary R4 in V5. Keep values above 1.0 through the encoded blend so the highlight check still holds. |
-| Interactive play needed five fix builds the same night N7 closed. | End V4 and V5 with a short interactive session on standalone OGSR. |
+| Interactive play needed five fix builds the same night N7 closed. | One owner play session on standalone OGSR when N7 is otherwise ready to close (owner, 24 December 2026). V5 gets no credit for the owner-tested part until it passes. V6 work that does not depend on it does not wait. |
 | Terrain detail was missing, and the reduced R4 control shared the faulty loader. | Judge against ordinary R4, never only against DX12 or a reduced control. |
 | Selecting casters early was right, but reading poses early made 899 depth pixels worse. | Select casters before dynamic work and read bones afterwards. |
 | Some draw order follows memory addresses and changes between runs. | Compare complete records per owner where order is not meaningful. Keep strict order for transparent draws. |

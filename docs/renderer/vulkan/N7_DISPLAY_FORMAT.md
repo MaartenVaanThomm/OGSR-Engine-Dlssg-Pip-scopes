@@ -2,20 +2,22 @@
 
 **Author: Claude Opus 5.6 (Claude Code), Vulkan lead · 24 December 2026**
 
-> **Status: provisional draft.** Nothing here is implemented. It becomes final when the DX12 N8 M2 work is accepted and the open checks at the end are answered. Until then a worker may write shaders and offscreen passes against it, but must not change `vk_frame.h`.
+> **Status: final, 24 December 2026.** Checked against the accepted DX12 N8 M2 (`2f2ca804c`). `vk_frame.h` moves to ABI 14 in V5, on top of the build that V4 is approved on, not before.
+>
+> Changed since the draft: particle culling has three states instead of one bit, HUD particles get their own matrix (the draft named the wrong one), and the scene's encoding has a rule.
 
 [Plan](N7_PLAN.md) · [Tracker](N7_BATCHES.md) · [ABI 13](N7_FRAME_FORMAT.md)
 
 V5 has to match the picture ordinary R4 shows, so it needs what R4 does between the lit scene and the UI. ABI 14 adds one section for that and fixes the gaps found in ABI 13 during P1 and P2. All other ABI 13 rules stay.
 
-**Sources.** R4 at `3ed48b0f6`: order in `r4_rendertarget_phase_combine.cpp:205-510`, shaders in `gamedata/shaders/r3`. Settings: the frozen vanilla `p.ltx` of the V3 install. DX12 at `d1c6ee9f0`: `level_exposure.h`, `level_post_bloom.h`, `level_post_shafts.h`, `level_post_pp.h`, `level_flare_bridge.h`, `level_live_bridge.h:3445-3551`. DX12 is a second reading of R4, not the reference.
+**Sources.** R4 at `3ed48b0f6`: order in `r4_rendertarget_phase_combine.cpp:205-510`, shaders in `gamedata/shaders/r3`. Settings: the frozen vanilla `p.ltx` of the V3 install. DX12 at `2f2ca804c`: `level_exposure.h`, `level_post_bloom.h`, `level_post_shafts.h`, `level_post_pp.h`, `level_flare_bridge.h`, `level_live_bridge.h:3445-3551`. DX12 is a second reading of R4, not the reference.
 
 ## What R4 runs after the lit scene
 
 | Step, in order | Vanilla settings | N7 |
 |---|---|---|
 | Wet-surface reflections (`r_sslr_enable`) | On, but only when `wetness_factor` is not 0. Uses the previous frame | **Refused by name** when wetness is not 0. N8, with the other temporal inputs |
-| Forward, transparent, particles, distortion | On | ABI 13 sections |
+| Forward, transparent, particles, distortion | On | ABI 13 sections, on the encoded scene |
 | Luminance and exposure (`phase_bloom`, then `phase_luminance`) | On. The old bloom image is only the source of the luminance: the new bloom replaces it in the final combine | Drawn |
 | Tone mapping (`combine_tonemap`) | On, with the ACES curve (`ssfx_use_aces`) | Drawn |
 | Temporal anti-aliasing (`r_aa_mode`) | TAA in `p.ltx` | Off on both sides in every N7 comparison. N8 |
@@ -25,13 +27,22 @@ V5 has to match the picture ordinary R4 shows, so it needs what R4 does between 
 | Depth of field | Off unless a script sets it | **Refused by name** when any parameter is not 0 |
 | Lookup-table grading (`ssfx_lut`) | Off | **Refused by name** |
 | Visor, gas mask, night vision, heat vision, `r2_rain_drops` | Off | **Refused by name** |
-| Final combine: bloom, screen-space sun flare, lamp flares, exposure, saturation, gamma, colour grading | On | Drawn, except lamp flares (open check 1) |
+| Final combine: bloom, screen-space sun flare, lamp flares, exposure, saturation, gamma, colour grading | On | Drawn, except lamp flares (refused by name, check 1) |
 | Motion blur (`r2_mblur_enable`), sky debanding, indirect light | Off | **Refused by name** |
 | Sun gradient sprite (`RenderFlares`) | On. The old-style flares stay off in the vanilla mode | Drawn |
 | `phase_pp`: tint, grey, noise, double vision, brightness | Always runs. Neutral unless a script or an injury sets it | Drawn, without the colour map (`param_color_map_influence` above 0.001 is refused) |
 | UI | On | ABI 13 |
 
 "Refused" means that the engine reports the setting by name and the frame is not submitted. A comparison must never pass because an effect was silently left out.
+
+## Scene encoding
+
+R4 keeps the scene gamma-encoded from `combine_1` to the tone map, in `R16G16B16A16_SFLOAT` (`r4_rendertarget.cpp:253`). Forward draws, transparent models and particles blend on those values, and `tonemap()` (`common_functions.h:32`) decodes them itself. The module's scene is linear after sky and fog, so:
+
+1. The module encodes the scene once, `pow(max(c, 0), 1/2.2)`, after sky and fog and before the first `Forward` or `Blended` draw.
+2. Everything from there to the tone map reads and blends encoded values. There is no decode step. DX12 needs one, with a special case for untouched pixels, because its tone map takes linear input. Do not port that.
+3. The encode runs on every frame with `display`, also when `Forward` and `Blended` are empty.
+4. `main.scene.raw` stays the linear image from before the encode, so that the V3 and V4 comparisons keep their meaning. The encoded image before the tone map gets its own dump, `main.scene.encoded`, to compare with R4's `pre_tonemap/scene_color`.
 
 ## Display section
 
@@ -114,7 +125,8 @@ The scale lives in the module: two 1x1 `R32_SFLOAT` images that swap after every
 | Record | Change | Why |
 |---|---|---|
 | `Wallmarks` | `LevelDraw::mode` gets values: 1 alpha, 2 multiply (destination colour, source colour), 3 opaque with depth write. No size change | `effects_wallmarkblend`, `mult` and `set` differ only there |
-| `ParticleDraw` | `reserved` becomes `state`: bit 0 no culling, bit 1 clamped sprite, bit 2 HUD projection (`FlatScene::handsProjection`) | R4 culls particles per effect. P2 reports the last two by name today |
+| `ParticleDraw` | `reserved` becomes `state`. Bits 0 and 1 cull: 1 none, 2 back faces (`CULL_CCW`), 3 front faces (`CULL_CW`). Bit 2: clamped sprite. Bit 3: HUD projection | R4 picks one of three cull states per effect (`ParticleEffect.cpp:563`). The front face is clockwise on screen |
+| `Blended` | Adds `const float* hudViewProjection` as its last field: 16 floats, `Device.mFullTransform_hud2`. Null exactly when no particle has the HUD bit. The size grows by 8 | HUD particles are in world space, and `mFullTransform_hud2` contains the camera position (`device.cpp:241-244`). `FlatScene::handsProjection` is `mFullTransform_hud`, which doesn't, so it must not be used here. These draws use the viewport depth range 0 to 0.02, as the hands |
 | `TransparentDraw` | `reserved` becomes `state`: bits 0 to 7 blend (1 alpha, 2 additive, 3 source-alpha additive), bit 8 depth write | `forward_collimator` is additive |
 | `SunShadows` | `reserved` becomes `twoSided` | `r_smap_2side`, on by default |
 | `LocalShadows` | Adds `twoSided` and `reserved`, size 32 | `r_smap_lights_2side`, off by default |
@@ -130,15 +142,31 @@ Unknown bits and modes are rejected. Values start at 1, so a forgotten field fai
 1. Everything ABI 13 tests, with the new section active, inactive and wrong in one field at a time.
 2. An offscreen pass per step (exposure over several frames, tone mapping, shafts, blur and bloom, final combine, flare sprite, `phase_pp`) with a CPU expectation and planted faults. Each has a tolerance committed before its first scored run. Planted faults include steps in the wrong order, `bloom_build` with last frame's scale, a wider target format, and bloom without the emissive copy.
 3. In the game, R4's own dumps are the reference: `pre_aa/scene_color`, `post_combine2/display_color` and `post_pp/base_color`. Compare each stage, so that an error is found at its own step.
-4. An R4 repeat run first. Noise offset and sun blending depend on time, so the repeat run shows whether the reference clock covers them.
+4. Offscreen cases for the encoding and the particle states. Planted faults: blending on linear values, encoding twice, swapped cull directions, and `mFullTransform_hud` in place of `mFullTransform_hud2` with a camera away from the origin.
+5. An R4 repeat run first. Noise offset and sun blending depend on time, so the repeat run shows whether the reference clock covers them.
 
-## Open checks
+## Checks, answered
 
-| # | Question | Who |
+Details for 1 to 5: `N7_DISPLAY_CHECKS.md` (branch `vulkan-n7-display-checks`, `f0b1f5273`).
+
+| # | Question | Answer |
 |---|---|---|
-| 1 | Lamp flares: `render_flare` runs for spot lights and uses ray picks that lag behind. Does any lamp on the Cordon route draw one? If yes, `Display` gets a sprite list. If not, refuse them by name | B |
-| 2 | Is `wetness_factor` 0 on every frame of the comparison replays? | B |
-| 3 | Does the script side set depth of field on the vanilla route, for example while reloading? | B |
-| 4 | Which blend, cull, clamp and HUD states occur on the route? This confirms the correction table | B |
-| 5 | How many frames does the exposure need to settle, so that a capture doesn't depend on the loading screen? The R4 repeat run answers it | B |
-| 6 | Changes in DX12's inputs when M2 is accepted | Lead |
+| 1 | Lamp flares | None at the captured stock and torch frames. Not logged on the Cordon route. **Refused by name.** If the Cordon route refuses a frame for this, `Display` needs a sprite list, and that is a new ABI decision for the lead |
+| 2 | Wetness | 0 at the captured frames. Refused by name elsewhere |
+| 3 | Depth of field | 0 at the captured frames. Refused by name elsewhere |
+| 4 | States on the routes | Particle blends and the clamp bit occur. Additive transparent models, multiply and opaque wallmarks, culled particles and HUD particles don't, so offscreen cases must cover each of them |
+| 5 | Exposure settling | From code: 8 % error after 250 scene frames, 0.1 % after 690. **Comparison captures come from play 800 or later** |
+| 6 | DX12's changes in M2 | Below |
+
+What M2 changed in DX12's inputs, `d1c6ee9f0` to `2f2ca804c`:
+
+| Change | Effect here |
+|---|---|
+| Shafts are added to the tone-mapped image, and bloom is built after them | None: the step table already has R4's order |
+| Particles blend on encoded values | "Scene encoding" above |
+| Particle culling and HUD mode | The two corrected rows above |
+| `jitter_hq` counts as absent when it isn't registered | None: rule 8 |
+| Frames before the route starts also get sun, emissive draws and particles | No format change. The exposure history then sees the same scene as R4. Comes with the M2 import |
+| Pre-transformed pass on world geometry is skipped: R4 can't create its input layout and draws nothing | No format change. Comes with the M2 import |
+| Local volumes: 80 instead of 64 | A limit in the validator and `local_lights`, not a layout change |
+| Scope housing, lens edge, reticle lighting | None: scopes are outside N7 |
