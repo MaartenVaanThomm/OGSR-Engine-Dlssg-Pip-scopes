@@ -92,7 +92,7 @@ struct LightTargets::State
     // move planes between Attachment and ShaderRead outside rendering scopes,
     // so a recording starts from Uninitialized (fresh planes), Attachment
     // (reused planes), or ShaderRead (planes the caller left sampled).
-    enum class Tracked { Uninitialized, Attachment, ShaderRead, TransferSrc };
+    enum class Tracked { Uninitialized, Attachment, ShaderRead, TransferSrc, TransferDst };
 
     struct PlaneRes
     {
@@ -207,6 +207,7 @@ struct LightTargets::State
             b.oldLayout = tracked == Tracked::Uninitialized ? VK_IMAGE_LAYOUT_UNDEFINED
                           : tracked == Tracked::Attachment  ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
                           : tracked == Tracked::ShaderRead  ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+                          : tracked == Tracked::TransferDst ? VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL
                                                             : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
             b.newLayout = to == Tracked::Attachment   ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
                           : to == Tracked::ShaderRead  ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
@@ -541,6 +542,25 @@ struct LightTargets::State
         }
     }
 
+    void copyIntoAccum(VkCommandBuffer cmd, VkImage source)
+    {
+        check(cmd != VK_NULL_HANDLE && source != VK_NULL_HANDLE,
+            "Vulkan LightTargets copyIntoAccum without a command buffer or source");
+        check(bound() && frameBegun, "Vulkan LightTargets copyIntoAccum before beginFrame");
+        PlaneRes& accum = planes[planeIndex(LightTargets::Plane::Accum)];
+        check(accum.tracked == Tracked::Attachment || accum.tracked == Tracked::ShaderRead,
+            "Vulkan LightTargets copyIntoAccum in unexpected tracked layout");
+        accum.barrier(cmd, Tracked::TransferDst, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        VkImageCopy region{};
+        region.srcSubresource = region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.extent = {width, height, 1};
+        vkCmdCopyImage(cmd, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, accum.image,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        accum.barrier(cmd, Tracked::ShaderRead, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
+    }
+
     void snapshot(VkCommandBuffer cmd, LightTargets::Snapshot which)
     {
         // Argument validity first: an unknown enum must never mutate state.
@@ -754,6 +774,11 @@ void LightTargets::toSampled(VkCommandBuffer cmd, Plane plane)
 void LightTargets::toAttachment(VkCommandBuffer cmd, Plane plane)
 {
     state_->toAttachment(cmd, plane);
+}
+
+void LightTargets::copyIntoAccum(VkCommandBuffer cmd, VkImage source)
+{
+    state_->copyIntoAccum(cmd, source);
 }
 
 void LightTargets::snapshot(VkCommandBuffer cmd, Snapshot which)

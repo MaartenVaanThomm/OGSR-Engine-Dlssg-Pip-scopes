@@ -111,7 +111,7 @@ public:
         const vk_game::DeferredPacket& packet,
         const level_view::Atmosphere& atmosphere, VkImageView idView,
         VkImageView environment0, VkImageView environment1,
-        VkImageView cleanColor);
+        VkImageView cleanColor, VkImage accumulation = VK_NULL_HANDLE);
 
     // CPU-only pre-acquire validation of one packet/atmosphere pair: the
     // exact fail-closed guards record() applies before any slot state or

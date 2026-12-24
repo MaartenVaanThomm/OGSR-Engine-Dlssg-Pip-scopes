@@ -246,6 +246,7 @@ struct Options
     uint32_t worldGeneration = 1, generation = 101, deviceFrame = 500;
     int32_t capturePlay = -1;
     Plant plant = Plant::None;
+    bool sunActive = true; // the packet's sun
 };
 
 // One frame. Owns everything the pointers reach; not copyable.
@@ -328,6 +329,7 @@ struct Frame
         direct.response[0] = 0.5f, direct.response[1] = 0.75f, direct.response[2] = 1.5f, direct.response[3] = 0.25f;
         direct.sun[0] = 1.f, direct.sun[1] = 0.9f, direct.sun[2] = 0.8f;
         lighting = lightingStream(options.generation, options.plant == Plant::Light);
+        lighting.sunActive = options.sunActive ? 1 : 0;
         weather = weatherStream(options.generation, options.plant == Plant::Weather);
         packet = storage.pack(lighting, staticMaterial, gloss, hemi, weather, direct, models,
             flatScene, textureCount, error);

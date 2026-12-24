@@ -197,6 +197,32 @@ void oldMode(const Module& module, const fs::path& out)
     }
     check("flat destroy clean", api.destroy());
     check("flat: no validation messages", logged("validationErrors=0 validationWarnings=0"));
+
+    lines.clear();
+    check("capture directory without sun", captureRoot(out / "world_nosun"));
+    check("createDeferred without sun", api.createDeferred(module.window, log, true));
+    check("uploadWorld without sun", api.uploadWorld(&buffers));
+    check("textures without sun", textures(api, level, 101));
+    check("surfaceBegin without sun", surface(api, level, 101));
+    for (int32_t i = 0; i < static_cast<int32_t>(std::size(cases)); ++i)
+    {
+        scene::Options options;
+        options.capturePlay = i;
+        options.plant = cases[i].plant;
+        options.sunActive = false;
+        const scene::Frame frame(level, options);
+        check(std::string("packet without sun ") + cases[i].name, frame.packet != nullptr);
+        if (!frame.packet)
+            break;
+        check(std::string("deferredFrame without sun ") + cases[i].name,
+            api.deferredFrame(&frame.flatScene, frame.packet));
+    }
+    check("unload without sun", api.unloadWorld(101));
+    check("destroy without sun clean", api.destroy());
+    check("without sun: no validation messages", logged("validationErrors=0 validationWarnings=0"));
+    check("sun visible in the old route",
+        read(out / "world" / "f0" / "main.accum.raw") != read(out / "world_nosun" / "f0" / "main.accum.raw"));
+    SetEnvironmentVariableW(L"OGSR_VK_WORLD_CAPTURE", nullptr);
 }
 
 constexpr const char* planes[] = {"main.id.raw", "main.color.raw", "main.depth.raw", "main.issued",
@@ -219,7 +245,7 @@ bool submit(const vk_game::Api& api, const vk_frame::Frame& frame, vk_frame::Sta
     result.bytes = sizeof(result);
     const bool accepted = api.submitFrame(&frame, &result);
     const bool ok = result.status == static_cast<uint32_t>(status) && token == result.token &&
-        result.section == section && accepted == (status == vk_frame::Status::Submitted);
+        result.section == section && accepted == (status == vk_frame::Status::Submitted || status == vk_frame::Status::Skipped);
     check(what + (ok ? "" : " (status " + std::to_string(result.status) + " token '" + result.token + "')"), ok);
     return ok;
 }
@@ -338,8 +364,8 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         submit(api, frame.frame, vk_frame::Status::Submitted, "", std::string("submitFrame ") + cases[i].name);
     }
     for (size_t i = 0; i < std::size(cases); ++i)
-        compare(std::string("old = new ") + cases[i].name, old / "world" / ("f" + std::to_string(i)),
-            out / "world" / ("f" + std::to_string(i)));
+        compare(std::string("old without sun = new without Sun section, ") + cases[i].name,
+            old / "world_nosun" / ("f" + std::to_string(i)), out / "world" / ("f" + std::to_string(i)));
     const fs::path baseline = out / "world" / "f0";
 
     // A new scene generation on the same level, with rigid, skinned and hands draws.
@@ -422,7 +448,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         const fs::path trunk = windy(20, 1, east, 1.f, "trunk wind");
         const fs::path again = windy(21, 1, east, 1.f, "trunk wind again");
         samePlanes("trunk wind repeats", trunk, again);
-        const fs::path weak = windy(22, 1, east, 0.5f, "trunk wind, weaker");
+        const fs::path weak = windy(22, 1, east, 0.1f, "trunk wind, weaker");
         const fs::path wrong = windy(23, 1, west, 1.f, "trunk wind, wrong direction");
         const double still = centroid(baseline), moved = centroid(trunk);
         std::printf("  tree centroid still=%.2f east=%.2f weak=%.2f west=%.2f\n", still, moved, centroid(weak),
@@ -437,6 +463,171 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         frame.extra[3].wind = 1;
         submit(api, frame.frame, vk_frame::Status::Submitted, "", "after wind, section inactive");
         samePlanes("inactive wind after active", baseline, out / "world" / "f26");
+    }
+
+    // Sun. One static caster at depth 0.25 of a light looking along +z, in
+    // front of the receivers (z = 10 is depth 0.5); only cascade 0 is used.
+    {
+        constexpr float half = 20.f;
+        enum class Caster { None, Level, AlphaModel };
+        const auto sunny = [&](int32_t play, Caster caster, float shift, const std::string& what) {
+            scene::Frame frame(level, options(play));
+            const float transform[16] = {1 / half, 0, 0, 0, 0, 1 / half, 0, 0, 0, 0, 0, 0, shift / half, 0, 0.25f, 1};
+            const float quadOnly[16] = {1 / half, 0, 0, 0, 0, 1 / half, 0, 0, 0, 0, 0.025f, 0, 0, 0, 0, 1};
+            vk_frame::Wind wind{};
+            wind.image = 1;
+            wind.setup[1] = 1.f, wind.setup[2] = 4.f;
+            vk_frame::SunShadows sun{};
+            for (uint32_t c = 0; c < 3; ++c)
+            {
+                std::memcpy(sun.cascades[c].transform, transform, sizeof(transform));
+                float* v = sun.volume[c];
+                v[0] = v[5] = 1 / 50.f, v[14] = 0.8f, v[15] = 1.f;
+                float* s = sun.shadow[c];
+                s[0] = 0.5f / half, s[5] = -0.5f / half, s[10] = 0.05f, s[12] = s[13] = 0.5f, s[15] = 1.f;
+            }
+            sun.nearEdge = 1536, sun.farEdge = 1024;
+
+            const vk_frame::PassItem staticItem{0, static_cast<uint32_t>(vk_frame::ItemKind::Level), 0};
+            vk_frame::LevelDraw statics{};
+            const level_view::Draw& quad = frame.draws[0];
+            statics.visual = quad.visual, statics.material = quad.material;
+            statics.stride = quad.stride, statics.baseVertex = quad.baseVertex;
+            statics.vertexCount = quad.vertexCount, statics.firstIndex = quad.firstIndex;
+            statics.indexCount = quad.indexCount, statics.lod = -1, statics.uvOffset = 24;
+            statics.image = vk_frame::unused;
+            statics.mode = static_cast<uint32_t>(level_shadow::Mode::Opaque);
+
+            // The same quad as a rigid model, its left half cut out by alpha.
+            struct ModelVertex { float position[3], uv[2]; uint16_t joints[4]; float weights[4]; };
+            static_assert(sizeof(ModelVertex) == 44);
+            const float l = scene::quadLeft[0], b = scene::quadBottom, e = scene::quadSize, z = scene::quadDepth;
+            const ModelVertex vertices[4] = {{{l, b, z}, {0, 1}}, {{l, b + e, z}, {0, 0}},
+                {{l + e, b + e, z}, {1, 0}}, {{l + e, b, z}, {1, 1}}};
+            const uint16_t indices[6] = {0, 1, 2, 0, 2, 3};
+            const vk_frame::Mesh mesh{1, vertices, indices, static_cast<uint32_t>(vk_frame::MeshKind::ShadowModel),
+                44, 4, 6, 0, 0};
+            std::vector<uint8_t> bands(64, 255);
+            for (uint32_t i = 0; i < 16; ++i)
+                bands[i * 4 + 3] = (i % 4) < 2 ? 0 : 255;
+            std::vector<vk_game::DeferredModelImage> images;
+            vk_game::DeferredPacket packet{};
+            vk_frame::ModelDraw model{};
+            const vk_frame::PassItem modelItem{0, static_cast<uint32_t>(vk_frame::ItemKind::Model), 0};
+
+            vk_frame::CasterGraph& graph = sun.cascades[0];
+            if (caster == Caster::Level)
+            {
+                graph.order = {&staticItem, 1, 0};
+                graph.statics = &statics;
+                graph.staticCount = 1;
+            }
+            else if (caster == Caster::AlphaModel && frame.packet)
+            {
+                packet = *frame.packet;
+                images.assign(packet.modelImages, packet.modelImages + packet.modelImageCount);
+                static const char name[] = "bands";
+                images.push_back({name, 5, 4, 4, 1, static_cast<uint32_t>(level_texture::Format::RGBA8),
+                    level_model_surface::hashBytes(bands.data(), bands.size()), bands.data(), 64});
+                packet.modelImages = images.data();
+                packet.modelImageCount = static_cast<uint32_t>(images.size());
+                frame.view.deferred = &packet;
+                frame.frame.images = images.data();
+                frame.frame.imageCount = packet.modelImageCount;
+                for (int i = 0; i < 4; ++i)
+                    model.objectWorld[i * 5] = model.world[i * 5] = 1.f;
+                std::memcpy(model.wvp, quadOnly, sizeof(quadOnly));
+                model.model = 7;
+                model.indexCount = 6, model.vertexCount = 4;
+                model.image = packet.modelImageCount - 1;
+                model.alphaRef = 0.5f;
+                graph.order = {&modelItem, 1, 0};
+                graph.models = &model;
+                graph.modelCount = 1;
+                frame.frame.meshes = &mesh;
+                frame.frame.meshCount = 1;
+            }
+            frame.view.sections = vk_frame::Section::wind | vk_frame::Section::sun;
+            frame.view.wind = &wind;
+            frame.view.sun = &sun;
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", what);
+            return out / "world" / ("f" + std::to_string(play));
+        };
+        // Accum pixels inside one static quad (0 or 1), away from its edges,
+        // columns [from, from + 40) of the quad: darker and brighter counts.
+        struct Change { uint32_t tested = 0, darker = 0, brighter = 0; };
+        const auto change = [&](const fs::path& a, const fs::path& b, uint32_t quad, uint32_t from) {
+            const auto before = read(a / "main.accum.raw"), after = read(b / "main.accum.raw");
+            Change got;
+            if (before.size() != size_t(scene::width) * scene::height * 8 || after.size() != before.size())
+                return got;
+            const uint32_t left = quad ? 182 : 38;
+            for (uint32_t y = 46; y < 134; ++y)
+                for (uint32_t x = left + from; x < left + from + 40; ++x)
+                {
+                    uint16_t p[4], q[4];
+                    std::memcpy(p, &before[(size_t(y) * scene::width + x) * 8], 8);
+                    std::memcpy(q, &after[(size_t(y) * scene::width + x) * 8], 8);
+                    // Non-negative halves order as their bits.
+                    ++got.tested;
+                    got.darker += q[0] < p[0];
+                    got.brighter += q[0] > p[0];
+                }
+            return got;
+        };
+        const fs::path lit = sunny(30, Caster::None, 0.f, "sun, no caster");
+        const fs::path occluded = sunny(31, Caster::Level, 0.f, "sun, caster");
+        const fs::path again = sunny(32, Caster::Level, 0.f, "sun, caster again");
+        samePlanes("sun repeats", occluded, again);
+        const fs::path moved = sunny(33, Caster::Level, 8.f, "sun, caster moved");
+        const Change sunlit = change(baseline, lit, 0, 0), here = change(lit, occluded, 0, 0),
+            there = change(lit, occluded, 1, 0), movedHere = change(lit, moved, 0, 0),
+            movedThere = change(lit, moved, 1, 0);
+        std::printf("  sun lit: brighter=%u/%u; caster: quad0 darker=%u quad1 darker=%u; moved: quad0 darker=%u "
+                    "quad1 darker=%u\n",
+            sunlit.brighter, sunlit.tested, here.darker, there.darker, movedHere.darker, movedThere.darker);
+        check("sun lights the frame", sunlit.brighter == sunlit.tested && sunlit.tested > 0);
+        check("caster shadows its quad", here.darker == here.tested && here.tested > 0 && !here.brighter);
+        check("caster leaves the other quad", !there.darker && !there.brighter);
+        check("wrong caster transform detected",
+            !movedHere.darker && movedThere.darker == movedThere.tested && movedThere.tested > 0);
+        const fs::path alpha = sunny(34, Caster::AlphaModel, 0.f, "sun, alpha model caster");
+        const Change cut = change(lit, alpha, 0, 0), solid = change(lit, alpha, 0, 55);
+        std::printf("  sun alpha caster: cut half darker=%u opaque half darker=%u/%u\n", cut.darker, solid.darker,
+            solid.tested);
+        check("alpha model caster shadows its opaque half only",
+            !cut.darker && solid.darker == solid.tested && solid.tested > 0);
+
+        {
+            scene::Frame frame(level, options(35));
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "after sun, section inactive");
+            samePlanes("inactive sun after active", baseline, out / "world" / "f35");
+        }
+        const vk_frame::SunShadows sun{};
+        vk_frame::Wind wind{};
+        wind.image = 1;
+        {
+            scene::Frame frame(level, options(-1));
+            frame.view.sections = vk_frame::Section::sun;
+            frame.view.sun = &sun;
+            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_needs_wind", "sun without wind",
+                vk_frame::Section::sun);
+        }
+        {
+            scene::Options o = options(-1);
+            o.sunActive = false;
+            scene::Frame frame(level, o);
+            frame.view.sections = vk_frame::Section::wind | vk_frame::Section::sun;
+            frame.view.wind = &wind;
+            frame.view.sun = &sun;
+            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_inactive", "sun section with the sun off",
+                vk_frame::Section::sun);
+        }
+        {
+            scene::Frame frame(level, options(36));
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "after rejected sun frames");
+            samePlanes("after rejected sun frames", baseline, out / "world" / "f36");
+        }
     }
 
     // Unused entries in the image, cube and mesh tables.
@@ -464,7 +655,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
     // Every section is rejected by name, and the device stays usable.
     const char* const sections[] = {"wind", "sun", "local", "wallmarks", "meadow", "equipment", "emissive",
         "forward", "blended"};
-    for (uint32_t i = 1; i < 9; ++i) // 0, wind, is drawn
+    for (uint32_t i = 2; i < 9; ++i) // 0 and 1, wind and sun, are drawn
     {
         scene::Frame frame(level, options(-1));
         frame.view.sections = 1u << i;

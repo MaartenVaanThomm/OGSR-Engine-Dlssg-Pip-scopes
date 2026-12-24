@@ -91,6 +91,13 @@ struct Renderer
     // uploadLevel route. World borrows the level's buffers, so level is
     // declared first and world is always released first.
     std::unique_ptr<gamevk::LevelGpu> level;
+    // Frame::images of alpha model casters, per frame slot, kept while the
+    // frame's image set is unchanged.
+    struct CasterImages
+    {
+        std::vector<uint64_t> hashes;
+        std::unique_ptr<gamevk::Textures> textures;
+    } casterImages[gamevk::Ui::slotCount];
     std::unique_ptr<gamevk::World> world;
     std::unique_ptr<gamevk::Textures> textures;
     uint32_t textureGeneration = 0;
@@ -142,6 +149,8 @@ struct Renderer
     void retireTextures()
     {
         textures.reset();
+        for (CasterImages& cache : casterImages)
+            cache = {};
         textureGeneration = 0;
         textureCount = 0;
         textureUploaded = 0;
@@ -153,6 +162,52 @@ struct Renderer
         surfaceBindings.clear();
         windLogged = false;
         worldGenerationLogged = false;
+    }
+
+    // Null unless a cascade has an alpha model. The frame passed
+    // vk_frame::validate, and the slot's previous frame has finished.
+    const gamevk::Textures* sunCasterImages(const vk_frame::Frame& input, const vk_frame::SunShadows& sun,
+        uint32_t slot)
+    {
+        bool alpha = false;
+        for (const vk_frame::CasterGraph& graph : sun.cascades)
+            for (uint32_t i = 0; i < graph.modelCount; ++i)
+                alpha |= graph.models[i].image != vk_frame::unused;
+        if (!alpha)
+            return nullptr;
+        CasterImages& cache = casterImages[slot];
+        std::vector<uint64_t> hashes(input.imageCount);
+        for (uint32_t i = 0; i < input.imageCount; ++i)
+            hashes[i] = input.images[i].hash;
+        if (cache.textures && cache.hashes == hashes)
+            return cache.textures.get();
+        auto built = std::make_unique<gamevk::Textures>(context.physical, context.device, context.queue,
+            context.family, input.imageCount, level_texture::Sampler{});
+        for (uint32_t i = 0; i < input.imageCount; ++i)
+        {
+            const vk_game::DeferredModelImage& source = input.images[i];
+            level_texture::Image image;
+            image.id = i;
+            image.width = source.width, image.height = source.height;
+            image.format = static_cast<level_texture::Format>(source.format);
+            size_t offset = 0;
+            uint32_t width = source.width, height = source.height;
+            for (uint32_t mip = 0; mip < source.levels; ++mip)
+            {
+                uint32_t rowBytes = 0, rows = 0;
+                if (!level_texture::layout(image.format, width, height, rowBytes, rows) ||
+                    offset + size_t(rowBytes) * rows > source.byteCount)
+                    throw std::runtime_error("sun caster image layout");
+                image.mips.push_back({width, height, source.bytes + offset, rowBytes, size_t(rowBytes) * rows});
+                offset += size_t(rowBytes) * rows;
+                width = std::max(1u, width / 2), height = std::max(1u, height / 2);
+            }
+            built->upload(image);
+        }
+        built->seal();
+        cache.textures = std::move(built);
+        cache.hashes = std::move(hashes);
+        return cache.textures.get();
     }
 
     bool textureBegin(uint32_t generation, uint32_t count, uint32_t anisotropy, float mipBias)
@@ -970,8 +1025,17 @@ struct Renderer
         try
         {
             level_ui::Result uiResult{};
+            gamevk::FrameSections sections;
+            sections.wind = wind;
+            if (view.sections & vk_frame::Section::sun)
+            {
+                sections.sun = view.sun;
+                sections.meshes = input.meshes;
+                sections.meshCount = input.meshCount;
+                sections.frameImages = sunCasterImages(input, *view.sun, target.slot);
+            }
             world->recordDeferred(target, scene, compact.packet, extra,
-                input.ui ? flat.get() : nullptr, &uiFrame, &uiResult, wind);
+                input.ui ? flat.get() : nullptr, &uiFrame, &uiResult, &sections);
             const auto presented = presenter.endFrame(target);
             open = false;
             dropped = presented.status == vkwsi::Status::OutOfDate;

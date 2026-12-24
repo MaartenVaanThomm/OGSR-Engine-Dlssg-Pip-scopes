@@ -36,6 +36,7 @@
 #include "game_skin_spv.h"
 #include "game_deferred_spv.h"
 #include "textures.h"
+#include "sun_stage.h"
 #include "vk_deferred_packet.h"
 #include "level_atmosphere.h"
 #include "level_hands.h"
@@ -238,14 +239,16 @@ struct Target
     // transition of a sampled-usage colour plane (the R32_UINT ID target).
     void toSampled(VkCommandBuffer cmd)
     {
-        check(aspect == VK_IMAGE_ASPECT_COLOR_BIT, "only colour targets can be sampled");
-        check(layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, "target is not in the attachment layout");
+        const bool depth = aspect == VK_IMAGE_ASPECT_DEPTH_BIT;
+        check(layout == (depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+                               : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL), "target is not in the attachment layout");
         VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-        b.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-        b.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        b.srcStageMask = depth ? VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT
+                               : VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        b.srcAccessMask = depth ? VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT : VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
         b.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
         b.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
-        b.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        b.oldLayout = layout;
         b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b.image = image;
@@ -1024,6 +1027,8 @@ struct World::State
     // by enableDeferred and die with this State after queue idle, before the
     // borrowed Textures. One LightTargets per slot, the rest once per World.
     const Textures* textures = nullptr;
+    const LevelGpu* levelGpu = nullptr; // uploadLevel route only
+    std::array<std::unique_ptr<SunStage>, Ui::slotCount> sunStages;
     bool deferredArmed = false;
     std::unique_ptr<DeferredSurface> deferredSurface;
     std::unique_ptr<DeferredModelAssets> deferredAssets;
@@ -1103,6 +1108,7 @@ struct World::State
     void create(VkPhysicalDevice physical, const LevelGpu& level)
     {
         borrowed = true;
+        levelGpu = &level;
         transferPending = false;
         geometry = level.buffer(0);
         check(generation && geometry, "invalid level geometry");
@@ -1560,7 +1566,7 @@ struct World::State
             slot->targets[0].create(device, memory, frame.extent, idFormat,
                 wantSampledId ? VK_IMAGE_USAGE_SAMPLED_BIT : VkImageUsageFlags(0));
             slot->targets[1].create(device, memory, frame.extent, colorFormat);
-            slot->targets[2].create(device, memory, frame.extent, depthFormat);
+            slot->targets[2].create(device, memory, frame.extent, depthFormat, VK_IMAGE_USAGE_SAMPLED_BIT);
         }
         slot->issued.clear();
         slot->trees.clear();
@@ -2334,7 +2340,7 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
 
 void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
     const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra,
-    Flat* flat, const level_ui::Frame* flatUi, level_ui::Result* flatResult, const vk_frame::Wind* wind)
+    Flat* flat, const level_ui::Frame* flatUi, level_ui::Result* flatResult, const FrameSections* sections)
 {
     auto& s = *state_;
     check(frame.cmd != VK_NULL_HANDLE && frame.slot < Ui::slotCount &&
@@ -2390,7 +2396,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     targets.prepare(frame, frame.extent.width, frame.extent.height, sampled);
     targets.beginFrame(frame.cmd);
     s.deferredAssets->prepare(frame, scene, packet);
-    s.deferredSurface->prepare(frame, scene, packet, extra, wind);
+    s.deferredSurface->prepare(frame, scene, packet, extra, sections ? sections->wind : nullptr);
 
     // Byte-offset conversion of the existing N6 plans into the deferred
     // stream rows (dynamic replicas and palettes keep their plan offsets).
@@ -2547,9 +2553,39 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     slot.targets[0].toSampled(cmd);
     targets.toSampled(cmd, LightTargets::Plane::Albedo);
     targets.toSampled(cmd, LightTargets::Plane::Position);
-    const auto environment = s.deferredWeather->record(frame, targets, packet);
-    s.deferredLighting->record(frame, targets, packet, *scene.atmosphere,
-        slot.targets[0].view, environment[0], environment[1], slot.targets[1].view);
+    // A new-route frame without the Sun section has no direct sun.
+    vk_game::DeferredPacket lit = packet;
+    VkImage accumulation = VK_NULL_HANDLE;
+    if (sections && !sections->sun)
+        lit.sunActive = 0;
+    else if (sections)
+    {
+        check(s.levelGpu != nullptr, "sun section without uploaded level");
+        slot.targets[2].toSampled(cmd);
+        auto& stage = s.sunStages[frame.slot];
+        if (!stage)
+            stage = std::make_unique<SunStage>(s.physicalDevice, s.device);
+        const SunCasters casters{sections->sun, sections->wind, sections->meshes, sections->meshCount, s.levelGpu,
+            s.textures, sections->frameImages};
+        LocalLightInputs light;
+        light.view = packet.view;
+        light.projection = packet.projection;
+        light.response = packet.directResponse;
+        light.lights = packet.lights;
+        light.lightCount = packet.lightCount;
+        light.sunActive = packet.sunActive;
+        light.sunColor = packet.sunColor;
+        light.sunDirection = packet.sunDirection;
+        light.unscaledSun = packet.directSun;
+        light.cameraDepth = slot.targets[2].view;
+        light.objectId = slot.targets[0].view;
+        light.albedoGloss = targets.view(LightTargets::Plane::Albedo);
+        light.position = targets.view(LightTargets::Plane::Position);
+        accumulation = stage->record(cmd, casters, light, frame.extent);
+    }
+    const auto environment = s.deferredWeather->record(frame, targets, lit);
+    s.deferredLighting->record(frame, targets, lit, *scene.atmosphere,
+        slot.targets[0].view, environment[0], environment[1], slot.targets[1].view, accumulation);
 
     if (sampled)
     {
