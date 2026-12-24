@@ -1640,6 +1640,7 @@ struct DeferredWeather::State
             uniqueRefs[refToUnique[envBase + 1]].resolvedView,
         };
 
+        slotSky[slot] = {skyViews[0], skyViews[1]};
         fillConstants(weatherPacket, slot);
         fillGeometry(weatherPacket, slot);
         fillDescriptors(slot, skyViews, cloudViewsPointer,
@@ -1656,6 +1657,7 @@ struct DeferredWeather::State
         return {environmentViews[0], environmentViews[1]};
     }
 
+    std::array<std::array<VkImageView, 2>, DeferredWeather::slotCount> slotSky{};
     VkPhysicalDevice physical = VK_NULL_HANDLE;
     VkDevice device = VK_NULL_HANDLE;
     vk_game::Log log = nullptr;
@@ -1684,6 +1686,11 @@ std::array<VkImageView, 2> DeferredWeather::record(const vkwsi::Frame& frame,
     LightTargets& targets, const vk_game::DeferredPacket& packet)
 {
     return state_->record(frame, targets, packet);
+}
+
+std::array<VkImageView, 2> DeferredWeather::skyViews(uint32_t slot) const
+{
+    return state_->slotSky.at(slot);
 }
 
 void DeferredWeather::validate(const vk_game::DeferredPacket& packet)
