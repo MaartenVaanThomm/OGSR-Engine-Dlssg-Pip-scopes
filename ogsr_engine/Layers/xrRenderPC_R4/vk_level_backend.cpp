@@ -1,0 +1,419 @@
+// Vulkan implementation of Include/level_backend.h (N7 V3).
+// Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
+#include "stdafx.h"
+#include "vk_level_backend.h"
+
+#include <string>
+#include <vector>
+
+#include "vk_flat_bridge.h"
+
+#include "../../Include/level_backend.h"
+#include "../../Include/level_catalog.h"
+#include "../../Include/level_live.h"
+#include "../../Include/level_surface.h"
+#include "../../Include/vk_collect_frame.h"
+#include "../../Include/vk_rigid.h"
+#include "../../Include/vk_skin.h"
+#include "../../Include/vk_game_api.h"
+#include "../../Include/vk_surface_draws.h"
+
+extern ENGINE_API bool g_level_collect;
+
+namespace
+{
+class VkLevelBackend final : public level_backend::Backend
+{
+    struct Set
+    {
+        std::vector<std::vector<uint8_t>> vertexBytes, indexBytes;
+        std::vector<vk_game::VertexSource> vertices;
+        std::vector<vk_game::IndexSource> indices;
+    };
+    Set sets[2];
+    vk_frame::LevelBuffers buffers{};
+    uint32_t generation = 0, textureCount = 0, textureUploaded = 0;
+    // False while the module declines uploadLevel (V3a: drawing is left out).
+    // The engine then keeps counts and strides for the frame check and makes no
+    // texture or surface call, which would fail a renderer with no world.
+    bool moduleHasLevel = false;
+
+    // The frame of this device frame, from submit() until flush(). scene and
+    // packed borrow from the other members.
+    struct Pending
+    {
+        level_view::View view{};
+        std::vector<level_hemi::Binding> hemi;
+        std::vector<vk_frame::StaticExtra> extra;
+        std::vector<vk_game::TreeBatch> batches;
+        std::vector<vk_game::RigidDraw> rigid;
+        std::vector<vk_game::SkinDraw> skin, hands;
+        vk_game::FlatScene scene{};
+        vk_frame::Frame frame{};
+        vk_frame::View packed{};
+        vk_frame::Wind wind{};
+    } pending;
+    vk_frame::Storage storage;
+    bool hasPending = false, loggedPass = false, loggedDeclined = false, loggedSkip = false,
+         loggedDropped = false; // once per level
+    std::string rejected = "none";
+    int rejectedOrdinal = -1;
+
+    bool reject(const std::string& token, int ordinal = -1)
+    {
+        rejected = token;
+        rejectedOrdinal = ordinal;
+        // A view before play has no frame to judge; it is dropped, not fatal.
+        const bool fatal = pending.view.play != level_live::kUnavailablePlay;
+        Msg("R5VK collect validate result=FAIL dev=%u play=%u token=%s ordinal=%d fatal=%u", pending.view.frame,
+            pending.view.play, token.c_str(), ordinal, fatal ? 1u : 0u);
+        storage.reset();
+        return !fatal;
+    }
+
+    bool validate(uint32_t& ordinal, std::string& token) const
+    {
+        vk_frame::Result result{};
+        result.bytes = sizeof(result);
+        if (vk_frame::validate(pending.frame, resident(), result))
+            return true;
+        ordinal = result.ordinal;
+        token = std::string(result.token) + " view=" + std::to_string(result.view) +
+            " section=" + std::to_string(result.section);
+        return false;
+    }
+
+    // OGSR_VK_DROP_CASTER=<0-2>: the removed-caster control, on captured views only.
+    // An environment variable, because the command line is close to its 511 byte limit.
+    void applyControl()
+    {
+        char value[8]{};
+        if (GetEnvironmentVariableA("OGSR_VK_DROP_CASTER", value, sizeof(value)) != 1 ||
+            pending.view.directory.empty() || !pending.view.shadows.active)
+            return;
+        const uint32_t cascade = static_cast<uint32_t>(value[0] - '0');
+        level_shadow::Static dropped{};
+        const bool ok = cascade < 3u && vk_collect::dropCaster(pending.view.shadows.cascades[cascade], dropped);
+        Msg("R5VK collect control drop_caster cascade=%u applied=%u ordinal=%u visual=%u", cascade, ok ? 1u : 0u,
+            dropped.ordinal, dropped.visual);
+    }
+
+    bool buildScene()
+    {
+        const level_view::View& view = pending.view;
+        pending.batches.clear();
+        pending.rigid.clear();
+        pending.skin.clear();
+        pending.hands.clear();
+        if ((view.rigid.active && !vk_rigid::marshal(view.rigid, pending.rigid)) ||
+            (view.skin.active && !vk_skin::marshal(view.skin, pending.skin)) ||
+            (view.hands.active && !vk_skin::marshal(view.hands, pending.hands)))
+            return false;
+        for (const level_view::TreeBatch& tree : view.trees)
+            pending.batches.push_back(
+                {tree.ordinal, tree.lod, tree.instances.data(), static_cast<uint32_t>(tree.instances.size())});
+
+        vk_game::FlatScene& scene = pending.scene;
+        scene = {};
+        scene.generation = view.lighting.generation;
+        scene.vp = view.viewProjection;
+        scene.draws = view.draws.data();
+        scene.count = static_cast<uint32_t>(view.draws.size());
+        // A captured view sends its play number: the module samples it.
+        scene.capturePlay = view.directory.empty() ? -1 : static_cast<int32_t>(view.play);
+        scene.batches = pending.batches.data();
+        scene.batchCount = static_cast<uint32_t>(pending.batches.size());
+        scene.atmosphere = &view.atmosphere;
+        if (view.rigid.active)
+        {
+            scene.rigid = vk_rigid::rigidPointer(pending.rigid);
+            scene.rigidCount = static_cast<uint32_t>(pending.rigid.size());
+        }
+        if (view.skin.active)
+        {
+            scene.skin = vk_skin::skinPointer(pending.skin);
+            scene.skinCount = static_cast<uint32_t>(pending.skin.size());
+        }
+        if (view.hands.active)
+        {
+            scene.hands = vk_skin::skinPointer(pending.hands);
+            scene.handCount = static_cast<uint32_t>(pending.hands.size());
+            scene.handsProjection = view.handsProjection;
+        }
+        return true;
+    }
+
+    void report(const vk_game::FlatFrame* ui)
+    {
+        const vk_frame::SunShadows* sun = pending.packed.sun;
+        uint32_t casters[3]{};
+        for (uint32_t c = 0; sun && c < 3u; ++c)
+        {
+            const vk_frame::CasterGraph& g = sun->cascades[c];
+            casters[c] = g.staticCount + g.treeCount + g.modelCount;
+        }
+        Msg("R5VK collect validate result=PASS dev=%u play=%u draws=%u sun_casters=%u/%u/%u sections=0x%x ui_draws=%d",
+            pending.view.frame, pending.view.play, pending.scene.count, casters[0], casters[1], casters[2],
+            pending.packed.sections, ui ? static_cast<int>(ui->count) : -1);
+        Msg("R5VK collect no_device d3d11_device=%u d3d12core_loaded=%u no_legacy=%u", HW.pDevice ? 1u : 0u,
+            GetModuleHandleW(L"d3d12core.dll") ? 1u : 0u, HW.noLegacy ? 1u : 0u);
+        const vk_collect::StaticCounts counts = vk_collect::staticCounts(pending.view, pending.extra);
+        Msg("R5VK collect static play=%u cutout_tree=%u cutout_static=%u wind=%u", pending.view.play, counts.cutoutTree,
+            counts.cutoutStatic, counts.wind);
+        loggedPass = true;
+    }
+
+    void clear()
+    {
+        hasPending = false;
+        storage.reset();
+        for (auto& set : sets)
+            set = {};
+        buffers = {};
+        textureCount = textureUploaded = 0;
+        moduleHasLevel = false;
+        loggedDropped = false;
+    }
+
+public:
+    vk_frame::Resident resident() const
+    {
+        return {buffers.worldGeneration, textureCount, Device.dwWidth, Device.dwHeight, buffers.bytes ? &buffers : nullptr};
+    }
+
+    bool collecting() const override { return g_level_collect; }
+    bool catalogUploads() const override { return g_level_collect; }
+
+    bool levelBegin() override
+    {
+        clear();
+        ++generation;
+        return true;
+    }
+
+    bool levelBuffer(bool alternate, bool index, uint32_t id, const void* data, uint32_t bytes, uint64_t& verifiedHash) override
+    {
+        Set& set = sets[alternate];
+        auto& list = index ? set.indexBytes : set.vertexBytes;
+        if (id != list.size() || (bytes && !data) || (index && bytes % 2u))
+            return false;
+        const auto* begin = static_cast<const uint8_t*>(data);
+        list.emplace_back(begin, begin + bytes);
+        verifiedHash = level_catalog::Fnv1a64::hashBytes(list.back().data(), bytes);
+        return true;
+    }
+
+    bool levelEnd() override
+    {
+        const auto& cat = level_catalog::instance();
+        for (uint32_t s = 0; s < 2; ++s)
+        {
+            Set& set = sets[s];
+            const auto& metas = s ? cat.alternateVBs : cat.normalVBs;
+            if (metas.size() != set.vertexBytes.size())
+                return false;
+            for (size_t i = 0; i < metas.size(); ++i)
+                set.vertices.push_back({set.vertexBytes[i].data(), metas[i].layout.vertexCount, metas[i].layout.stride});
+            for (const auto& bytes : set.indexBytes)
+                set.indices.push_back({reinterpret_cast<const uint16_t*>(bytes.data()), static_cast<uint32_t>(bytes.size() / 2u)});
+            buffers.sets[s] = {set.vertices.data(), set.indices.data(), static_cast<uint32_t>(set.vertices.size()),
+                static_cast<uint32_t>(set.indices.size())};
+        }
+        buffers.bytes = sizeof(buffers);
+        buffers.worldGeneration = generation;
+        if (!vk_game::api || !vk_game::api->uploadLevel)
+            return false;
+        moduleHasLevel = vk_game::api->uploadLevel(&buffers);
+        Msg("R5VK collect level generation=%u vb=%u+%u ib=%u+%u module=%u", generation, buffers.sets[0].vbCount,
+            buffers.sets[1].vbCount, buffers.sets[0].ibCount, buffers.sets[1].ibCount, moduleHasLevel ? 1u : 0u);
+        // The module copies on upload and the frame check reads no data.
+        for (auto& set : sets)
+        {
+            for (auto& source : set.vertices)
+                source.data = nullptr;
+            for (auto& source : set.indices)
+                source.data = nullptr;
+            set.vertexBytes = {};
+            set.indexBytes = {};
+        }
+        return true;
+    }
+
+    bool levelUnload() override
+    {
+        const bool ok = !moduleHasLevel || (vk_game::api && vk_game::api->unloadWorld(generation));
+        clear();
+        return ok;
+    }
+
+    bool textureBegin(uint32_t count, const level_texture::Sampler& sampler) override
+    {
+        textureCount = count;
+        textureUploaded = 0;
+        return !moduleHasLevel || vk_game::api->textureBegin(generation, count, sampler.anisotropy, sampler.mipBias);
+    }
+
+    // verifiedHash stays 0 when nothing was uploaded.
+    bool textureUpload(const level_texture::Image& image, uint64_t& verifiedHash) override
+    {
+        verifiedHash = 0;
+        if (image.id >= textureCount)
+            return false;
+        if (moduleHasLevel && !vk_game::api->textureUpload(generation, image.id, image.width, image.height,
+                static_cast<uint32_t>(image.format), image.mips.data(), static_cast<uint32_t>(image.mips.size()), &verifiedHash))
+            return false;
+        ++textureUploaded;
+        return true;
+    }
+
+    bool textureEnd() override
+    {
+        if (textureUploaded != textureCount)
+            return false;
+        if (!moduleHasLevel)
+            return true;
+        if (!vk_game::api->textureEnd(generation))
+            return false;
+        const auto& bindings = level_surface::instance().materials;
+        if (bindings.empty())
+            return true;
+        std::vector<uint32_t> uvOffsets;
+        for (const auto& meta : level_catalog::instance().normalVBs)
+            uvOffsets.push_back(vk_surface::canonicalTreeLayout(meta.layout) ? vk_game::treeLayout : vk_surface::canonicalUvOffset(meta.layout));
+        return vk_game::api->surfaceBegin(generation, bindings.data(), static_cast<uint32_t>(bindings.size()),
+            uvOffsets.data(), static_cast<uint32_t>(uvOffsets.size()));
+    }
+
+    // Packs and checks the view now, so a bad view is rejected in the collector;
+    // flush() adds the UI and submits.
+    bool submit(const level_view::View& source) override
+    {
+        hasPending = false;
+        if (!source.deferred)
+        {
+            // The boot view carries no deferred packet.
+            if (!loggedSkip)
+                Msg("R5VK collect skip_not_deferred dev=%u", source.frame);
+            loggedSkip = true;
+            return true;
+        }
+        pending.view = source;
+        applyControl();
+        if (!buildScene())
+            return reject("marshal_failed");
+        const char* hemiError = nullptr;
+        if (!vk_deferred::resolveHemi(pending.scene, textureCount, pending.hemi, hemiError))
+            return reject(hemiError ? hemiError : "hemi_failed");
+        const auto surface = [](const level_view::Draw& draw) -> const level_surface::Binding* {
+            const level_surface::Binding* binding = nullptr;
+            uint32_t uvOffset = 0;
+            return level_surface::resolve(draw, binding, uvOffset) ? binding : nullptr;
+        };
+        if (!vk_collect::staticExtra(pending.view, surface, pending.extra))
+            return reject("static_extra_failed");
+
+        const vk_frame::Input input{pending.view, pending.hemi, pending.extra, pending.scene,
+            {level_catalog::instance(), level_texture::instance()}, 0, buffers.worldGeneration, textureCount,
+            pending.view.frame};
+        std::string error;
+        const vk_frame::Frame* frame = storage.pack(input, error);
+        if (!frame)
+            return reject(error);
+        pending.frame = *frame;
+        pending.packed = frame->views[0];
+        if (pending.view.inactiveSunWind)
+        {
+            pending.wind = vk_collect::frameWind(*pending.view.inactiveSunWind);
+            pending.packed.wind = &pending.wind;
+        }
+        pending.packed.sections = vk_collect::armedSections(pending.packed);
+        pending.frame.views = &pending.packed;
+        uint32_t ordinal = 0;
+        std::string token;
+        if (!validate(ordinal, token))
+            return reject(token, static_cast<int>(ordinal));
+        hasPending = true;
+        return true;
+    }
+
+    void rejectInfo(const char** guard, int* ordinal, long* hr) override
+    {
+        *guard = rejected.c_str();
+        *ordinal = rejectedOrdinal;
+        *hr = 0;
+    }
+
+    void flush()
+    {
+        // The game UI capture of this device frame closes here even without a
+        // view, or the next frame finds it still open.
+        vk_flat::CollectedUi ui;
+        const bool hasUi = vk_flat::takeCollected(ui);
+        if (!hasPending || vk_game::failed)
+        {
+            hasPending = false;
+            return;
+        }
+        hasPending = false;
+        if (pending.view.frame != Device.dwFrame)
+            return;
+        pending.frame.ui = hasUi ? &ui.flat : nullptr;
+        uint32_t ordinal = 0;
+        std::string token;
+        if (!validate(ordinal, token))
+        {
+            if (!reject(token, static_cast<int>(ordinal)))
+                vk_game::failed = true;
+            return;
+        }
+        // The full frame is checked and captured; the module gets what it draws.
+        const uint32_t dropped = pending.packed.sections & ~vk_collect::submittedSections;
+        if (dropped && !loggedDropped)
+        {
+            Msg("R5VK collect submit dropped_sections=0x%x", dropped);
+            loggedDropped = true;
+        }
+        const bool captured = !pending.view.directory.empty();
+        if (captured || !loggedPass)
+            report(pending.frame.ui);
+        if (captured)
+        {
+            const bool written = vk_collect::writeSunCapture(pending.frame, pending.view.directory);
+            Msg("R5VK collect capture play=%u sun=%u written=%u dropped_sections=0x%x", pending.view.play,
+                pending.packed.sun ? 1u : 0u, written ? 1u : 0u, dropped);
+        }
+
+        const vk_frame::View drawn = vk_collect::submittedView(pending.packed);
+        vk_frame::Frame submitted = pending.frame;
+        submitted.views = &drawn;
+        vk_frame::Result result{};
+        result.bytes = sizeof(result);
+        if (!vk_game::api->submitFrame(&submitted, &result))
+        {
+            // Without the module's level upload (V3a) nothing can be drawn.
+            if (moduleHasLevel)
+            {
+                Msg("! R5VK collect submit failed dev=%u token=%.64s", pending.view.frame, result.token);
+                vk_game::failed = true;
+            }
+            else if (!loggedDeclined)
+            {
+                Msg("R5VK collect submit declined drawing=off token=%.64s", result.token);
+                loggedDeclined = true;
+            }
+        }
+        storage.reset();
+    }
+};
+
+VkLevelBackend backend;
+} // namespace
+
+void VkFlushCollectFrame()
+{
+    backend.flush();
+    RImplementation.EndCollectFrame(); // every collect frame, also one without a view
+}
+
+void VkInstallLevelBackend() { level_backend::select(backend); }
+vk_frame::Resident VkLevelResident() { return backend.resident(); }

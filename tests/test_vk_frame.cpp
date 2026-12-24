@@ -3,6 +3,7 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "mini_test.h"
 
+#include "../ogsr_engine/Include/vk_collect_frame.h"
 #include "../ogsr_engine/Include/vk_frame.h"
 
 #include <cmath>
@@ -551,6 +552,29 @@ TEST(VkFrame, CompleteFramePasses)
     const vk_frame::View& v = frame->views[0];
     CHECK(v.wind && v.sun && v.local && v.wallmarks && v.meadow && v.equipment && v.emissive && v.forward && v.blended);
     CHECK_EQ(v.sections, vk_frame::Section::all);
+}
+
+TEST(VkFrame, SubmittedViewDropsSectionsAndStillPasses)
+{
+    Fixture f;
+    const vk_frame::Frame* frame = f.pack();
+    CHECK(frame != nullptr);
+    if (!frame)
+        return;
+    const vk_frame::View& full = frame->views[0];
+    const vk_frame::View drawn = vk_collect::submittedView(full);
+    CHECK_EQ(vk_collect::armedSections(drawn), 0u);
+    CHECK_EQ(drawn.sections, vk_collect::submittedSections);
+    vk_frame::Frame submitted = *frame;
+    submitted.views = &drawn;
+    CHECK_EQ(f.check(submitted), std::string());
+    CHECK(full.sun && full.sections == vk_frame::Section::all); // the full view is untouched
+
+    const vk_frame::View sun = vk_collect::submittedView(full, vk_frame::Section::wind | vk_frame::Section::sun);
+    CHECK_EQ(vk_collect::armedSections(sun), sun.sections);
+    CHECK(sun.wind && sun.sun && !sun.local);
+    submitted.views = &sun;
+    CHECK_EQ(f.check(submitted), std::string());
 }
 
 TEST(VkFrame, ActiveEmptyAndSunLocalOnlyPass)

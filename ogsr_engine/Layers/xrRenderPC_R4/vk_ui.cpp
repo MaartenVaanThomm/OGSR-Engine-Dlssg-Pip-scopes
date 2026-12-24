@@ -210,7 +210,7 @@ public:
         {
             level_ui_collect::clear_ui_shader();
             flat.ResetActive();
-            currentTexture = uiShader.inited() ? GetTexture(uiShader.textureName, vk_ui::ImageUse::color) : UiTexture{};
+            currentTexture = uiShader.inited() ? GetTexture(flat.FrameName(uiShader.textureName), vk_ui::ImageUse::color) : UiTexture{};
             return;
         }
 
@@ -244,8 +244,9 @@ public:
         {
             uint32_t width = 0;
             uint32_t height = 0;
-            flat.ResolveDdsExtent(uiShader.textureName, width, height);
-            flat.SetActiveTexture(uiShader.textureName, width, height);
+            const std::string image = flat.FrameName(uiShader.textureName);
+            flat.ResolveDdsExtent(image, width, height);
+            flat.SetActiveTexture(image, width, height);
         }
     }
 
@@ -657,6 +658,7 @@ private:
 IUIRender* VkUiRender() { return &ui; }
 IUIShader* VkCreateShader() { return xr_new<VkShader>(); }
 IFontRender* VkCreateFont() { return xr_new<VkFontRender>(); }
+const char* VkShaderTexture(const IUIShader* shader) { return static_cast<const VkShader*>(shader)->textureName.c_str(); }
 void VkDestroyShader(IUIShader* shader) { xr_delete(shader); }
 void VkDestroyFont(IFontRender* font) { xr_delete(font); }
 

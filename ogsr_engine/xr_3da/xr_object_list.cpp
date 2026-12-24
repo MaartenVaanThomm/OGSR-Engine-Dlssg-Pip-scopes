@@ -15,6 +15,8 @@
 #include <mutex>
 #include <shellapi.h>
 
+extern ENGINE_API bool g_level_collect;
+
 #include "CustomHUD.h"
 
 class fClassEQ
@@ -285,9 +287,11 @@ void rigidEnsureGate()
         {
             for (int i = 1; i < argc; ++i)
             {
-                if (std::wcscmp(argv[i], L"-vk_rigid") == 0 || std::wcscmp(argv[i], L"-r4_rigid") == 0)
+                if (std::wcscmp(argv[i], L"-vk_rigid") == 0 || std::wcscmp(argv[i], L"-r4_rigid") == 0 ||
+                    (g_level_collect && std::wcscmp(argv[i], L"-level_rigid") == 0))
                     rigidGateOn = true;
-                else if (std::wcscmp(argv[i], L"-vk_skin") == 0 || std::wcscmp(argv[i], L"-r4_skin") == 0)
+                else if (std::wcscmp(argv[i], L"-vk_skin") == 0 || std::wcscmp(argv[i], L"-r4_skin") == 0 ||
+                    (g_level_collect && std::wcscmp(argv[i], L"-level_skin") == 0))
                     skinGateOn = true;
             }
             LocalFree(argv);
@@ -422,6 +426,97 @@ void levelHandUnbind(const void* renderVisual)
         if (slot == renderVisual)
             slot = nullptr;
     }
+}
+
+namespace {
+std::once_flag equipmentGateFlag;
+bool equipmentGateOn = false;
+bool equipmentExhausted = false;
+std::mutex equipmentMutex;
+const void* equipmentVisual{};
+unsigned equipmentCounter = 0;
+
+void equipmentEnsureGate()
+{
+    std::call_once(equipmentGateFlag, [] {
+        int argc = 0;
+        if (auto* argv = CommandLineToArgvW(GetCommandLineW(), &argc))
+        {
+            for (int i = 1; i < argc; ++i)
+            {
+                if (std::wcscmp(argv[i], L"-level_fx") == 0)
+                    equipmentGateOn = true;
+            }
+            LocalFree(argv);
+        }
+        equipmentGateOn = equipmentGateOn && g_level_collect;
+    });
+}
+} // namespace
+
+unsigned levelEquipmentSlot(const void* renderVisual, unsigned& lifetime)
+{
+    lifetime = 0;
+    if (!renderVisual)
+        return 0;
+    equipmentEnsureGate();
+    if (!equipmentGateOn)
+        return 0;
+    std::lock_guard<std::mutex> lock(equipmentMutex);
+    if (equipmentVisual != renderVisual || equipmentCounter == 0)
+        return 0;
+    lifetime = equipmentCounter;
+    return 1;
+}
+
+unsigned levelEquipmentBind(const void* renderVisual)
+{
+    equipmentEnsureGate();
+    if (!equipmentGateOn || !renderVisual)
+        return 0;
+    std::lock_guard<std::mutex> lock(equipmentMutex);
+    if (equipmentExhausted)
+        return 0;
+    if (equipmentVisual == renderVisual)
+        return equipmentCounter;
+    const unsigned next = equipmentCounter + 1;
+    if (next == 0)
+    {
+        equipmentExhausted = true;
+        equipmentCounter = 0;
+        equipmentVisual = nullptr;
+        return 0;
+    }
+    equipmentVisual = renderVisual;
+    equipmentCounter = next;
+    return equipmentCounter;
+}
+
+bool levelEquipmentEnabled()
+{
+    equipmentEnsureGate();
+    return equipmentGateOn;
+}
+
+void levelEquipmentUnbind(const void* renderVisual)
+{
+    if (!renderVisual)
+        return;
+    equipmentEnsureGate();
+    if (!equipmentGateOn)
+        return;
+    std::lock_guard<std::mutex> lock(equipmentMutex);
+    if (equipmentVisual == renderVisual)
+        equipmentVisual = nullptr;
+}
+
+void levelEquipmentUnbind()
+{
+    equipmentEnsureGate();
+    if (!equipmentGateOn)
+        return;
+    std::lock_guard<std::mutex> lock(equipmentMutex);
+    equipmentVisual = nullptr;
 }
 
 void CObjectList::net_Register(CObject* O)

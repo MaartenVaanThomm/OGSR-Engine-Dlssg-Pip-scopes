@@ -1,0 +1,103 @@
+#Requires -Version 7.0
+<#
+.SYNOPSIS
+    One -vk_collect reference replay run (N7 V3a). Coordinator only; takes the shared test lock.
+
+.DESCRIPTION
+    Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code). Adapted from the N7 V0 run.ps1.
+
+    The DX12 collector keeps its own -level_* switches; the launcher passes the whole chain
+    (-level_live, -level_live_no_import, -level_grade_present, -level_materials, -level_surface,
+    -level_foliage, -level_atmosphere, -level_rigid, -level_skin, -level_light_inputs,
+    -level_hands, -level_deferred, -level_sun, -level_fx) next to -vk_collect.
+    A V3a run has no UI capture unless -LevelUi adds -level_ui.
+
+    Output in <OutRoot>\<Name>: args.txt, exit.txt, game.log, hashes.json and l\f<Frame>\ with
+    main.sun{0,1,2}.{issued,trees,models}; module captures go to m\.
+
+    The engine copies the whole command line into 512 bytes (xrCore.cpp), so it must stay
+    under 511 characters; keep the install path short. The engine gets -level_live_dir l
+    (relative to Play); the launcher moves it to <OutRoot>\<Name>\l after the run.
+
+.PARAMETER Play
+    Prepared game install: bin_x64 (with the Vulkan module), _appdata_ with the replay.
+
+.PARAMETER DropCascade
+    0, 1 or 2 runs the removed-caster control for that cascade; -1 (default) is a normal run.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Play,
+    [Parameter(Mandatory)][string]$Exe,
+    [Parameter(Mandatory)][string]$Name,
+    [string]$OutRoot = 'D:\VKN7\o',
+    [string]$Module,                 # Vulkan module DLL to copy next to the exe
+    [string]$Replay = 'b.imr',       # file name in _appdata_
+    [string]$Ltx = 'p.ltx',          # file name in _appdata_
+    [string]$Start = 'server(all/single/alife/load) client(localhost)',
+    [int]$Frame = 250,
+    [ValidateRange(-1, 2)][int]$DropCascade = -1,
+    [string]$MonitorScript = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223\movewin.ps1',
+    [string]$Monitor = 'DELA252',
+    [int]$TimeoutSec = 600,
+    [switch]$LevelUi,
+    [switch]$DryRun
+)
+$ErrorActionPreference = 'Stop'
+$outDir = Join-Path $OutRoot $Name
+if (Test-Path -LiteralPath $outDir) { throw "$outDir already exists" }
+$game = Join-Path $Play 'bin_x64\xrEngine.exe'
+
+$chain = '-level_live -level_live_no_import -level_grade_present -level_materials -level_surface -level_foliage ' +
+    '-level_atmosphere -level_rigid -level_skin -level_light_inputs -level_hands -level_deferred -level_sun -level_fx'
+$ui = if ($LevelUi) { '-level_ui ' } else { '' }
+$argLine = "-ltx $Ltx -bg_window -renderer_r5_vk -vk_validation -vk_live -vk_world -vk_collect $ui$chain " +
+    "-immersion_sim -immersion_reference -immersion_replay $Replay -start $Start " +
+    "-level_live_dir l -level_live_frames $Frame"
+$length = $argLine.Length + $game.Length + 3   # quotes and the space after the exe
+if ($length -ge 511) { throw "argument line too long: $length; use a shorter -Play or file names" }
+if ($DryRun) { "length=$length"; $argLine; return }
+
+. $MonitorScript
+$bounds = Get-R5Monitor $Monitor
+if (-not $bounds) { throw "monitor $Monitor not found" }
+
+& "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V3a / $Name" -WaitSeconds 600 -Run {
+    if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
+    New-Item -ItemType Directory -Force $outDir | Out-Null
+    Copy-Item -LiteralPath $Exe -Destination $game -Force
+    if ($Module) { Copy-Item -LiteralPath $Module -Destination (Join-Path $Play 'bin_x64\renderer_r5_vk.dll') -Force }
+    Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay", "$Play\l" -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
+    @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\$Ltx") |
+        ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json | Set-Content "$outDir\hashes.json"
+    $argLine | Set-Content "$outDir\args.txt"
+    # Module captures (world, f<play>) stay out of the engine's l\f<play>. The module needs an empty directory.
+    New-Item -ItemType Directory "$outDir\m" | Out-Null
+    $env:OGSR_VK_WORLD_CAPTURE = "$outDir\m"
+    if ($DropCascade -ge 0) { $env:OGSR_VK_DROP_CASTER = "$DropCascade" }
+    else { Remove-Item Env:OGSR_VK_DROP_CASTER -ErrorAction SilentlyContinue }
+    $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru `
+        -RedirectStandardOutput "$outDir\stdout.txt" -RedirectStandardError "$outDir\stderr.txt"
+    $null = $p.Handle
+    $timedOut = Wait-R5OnMonitor $p $TimeoutSec $bounds "$outDir\window.txt"
+    if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
+    $exit = if ($timedOut) { 'timeout' } else { $p.ExitCode }
+    "$exit" | Set-Content "$outDir\exit.txt"
+    # The engine writes its captures to <Play>\l: a relative path keeps the command line short.
+    if (Test-Path -LiteralPath "$Play\l") { Move-Item -LiteralPath "$Play\l" -Destination "$outDir\l" }
+    $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime | Select-Object -Last 1
+    if ($log) {
+        Copy-Item $log.FullName "$outDir\game.log"
+        Select-String -LiteralPath "$outDir\game.log" -Pattern 'R5VK collect (validate|no_device|capture|control|submit|static)' |
+            ForEach-Object Line
+    }
+    "name=$Name exit=$exit"
+}
+
+# A collection error stops the harvest but the replay still exits 0: require the sampled capture.
+# A view without a sun has nothing to write (sun=0 written=0).
+$captured = (Test-Path -LiteralPath "$outDir\game.log") -and (Select-String -LiteralPath "$outDir\game.log" -Quiet `
+    -Pattern "R5VK collect capture play=$Frame (sun=1 written=1|sun=0 )")
+if (-not $captured) { throw "play $Frame was not captured; see $outDir\game.log" }

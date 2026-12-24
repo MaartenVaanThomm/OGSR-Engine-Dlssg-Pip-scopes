@@ -69,6 +69,14 @@ constexpr bool optionalParticleDistortion(bool distortion, std::string_view shad
         textures.find(',') == std::string_view::npos && stages == 1 && slot == 0 && !bound;
 }
 
+// The particle stream and the Vulkan frame format carry no address mode, so a
+// sprite whose blender asks for clamped addressing is drawn with wrap. 3 is
+// D3D11_TEXTURE_ADDRESS_CLAMP.
+constexpr bool particleSpriteClamped(std::uint32_t addressU, std::uint32_t addressV) noexcept
+{
+    return addressU == 3u || addressV == 3u;
+}
+
 // Inspect complete first-person passes before the producer counts an
 // offer. Missing shaders and invalid geometry are handled by the caller.
 constexpr const char* equipmentShaderIssue(std::string_view vs, std::string_view ps,

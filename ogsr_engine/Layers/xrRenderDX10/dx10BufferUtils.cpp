@@ -6,6 +6,9 @@ namespace dx10BufferUtils
 
 HRESULT IC CreateBuffer(ID3DBuffer** ppBuffer, const void* pData, UINT DataSize, bool bImmutable, bool bIndexBuffer)
 {
+    if (HW.noLegacy)
+        FATAL("R5VK vk_collect: D3D device use: buffer");
+
     D3D_BUFFER_DESC desc;
     desc.ByteWidth = DataSize;
     // desc.Usage = bImmutable ? D3D_USAGE_IMMUTABLE : D3D_USAGE_DEFAULT;
@@ -28,6 +31,9 @@ HRESULT CreateIndexBuffer(ID3DIndexBuffer** ppBuffer, const void* pData, UINT Da
 
 HRESULT CreateConstantBuffer(ID3DBuffer** ppBuffer, UINT DataSize)
 {
+    if (HW.noLegacy)
+        FATAL("R5VK vk_collect: D3D device use: constant buffer");
+
     D3D_BUFFER_DESC desc;
     desc.ByteWidth = DataSize;
     desc.Usage = D3D_USAGE_DYNAMIC;

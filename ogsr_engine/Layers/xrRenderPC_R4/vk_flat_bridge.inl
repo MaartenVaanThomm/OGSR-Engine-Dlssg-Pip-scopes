@@ -699,6 +699,57 @@ bool selected(uint32_t dev)
     return vk_flat_detail::selectedIndex(dev) >= 0;
 }
 
+// The borrowed ABI rows of one UI frame; they point into frame and images.
+static void marshalFlat(const level_ui::Frame& frame, std::vector<vk_game::FlatImage>& flatImages,
+    std::vector<vk_game::FlatDraw>& flatDraws)
+{
+    flatImages.clear();
+    flatImages.reserve(frame.draws.size());
+    std::unordered_map<const level_ui::Image*, uint32_t> imageIndices;
+    imageIndices.reserve(frame.draws.size());
+
+    flatDraws.clear();
+    flatDraws.reserve(frame.draws.size());
+
+    for (const level_ui::Draw& d : frame.draws)
+    {
+        vk_game::FlatDraw fd{};
+        fd.role = static_cast<uint32_t>(d.role);
+        fd.shadow = d.shadow;
+        fd.clip[0] = d.clip[0];
+        fd.clip[1] = d.clip[1];
+        fd.clip[2] = d.clip[2];
+        fd.clip[3] = d.clip[3];
+        fd.name = d.name.empty() ? nullptr : d.name.data();
+        fd.nameBytes = static_cast<uint32_t>(d.name.size());
+        if (d.image)
+        {
+            const auto it = imageIndices.find(d.image.get());
+            uint32_t idx = 0;
+            if (it != imageIndices.end())
+            {
+                idx = it->second;
+            }
+            else
+            {
+                vk_game::FlatImage fi{};
+                fi.width = d.image->width;
+                fi.height = d.image->height;
+                fi.hash = d.image->hash;
+                fi.rgba = d.image->rgba.data();
+                fi.bytes = static_cast<uint32_t>(d.image->rgba.size());
+                idx = static_cast<uint32_t>(flatImages.size());
+                flatImages.push_back(fi);
+                imageIndices.emplace(d.image.get(), idx);
+            }
+            fd.image = &flatImages[idx];
+        }
+        fd.vertices = d.vertices.empty() ? nullptr : d.vertices.data();
+        fd.vertexCount = static_cast<uint32_t>(d.vertices.size());
+        flatDraws.push_back(fd);
+    }
+}
+
 bool submitNative(const vk_game::FlatScene* scene)
 {
     if (!vk_startup::options.flat)
@@ -768,50 +819,8 @@ bool submitNative(const vk_game::FlatScene* scene)
     }
 
     std::vector<vk_game::FlatImage> flatImages;
-    flatImages.reserve(frame.draws.size());
-    std::unordered_map<const level_ui::Image*, uint32_t> imageIndices;
-    imageIndices.reserve(frame.draws.size());
-
     std::vector<vk_game::FlatDraw> flatDraws;
-    flatDraws.reserve(frame.draws.size());
-
-    for (const level_ui::Draw& d : frame.draws)
-    {
-        vk_game::FlatDraw fd{};
-        fd.role = static_cast<uint32_t>(d.role);
-        fd.shadow = d.shadow;
-        fd.clip[0] = d.clip[0];
-        fd.clip[1] = d.clip[1];
-        fd.clip[2] = d.clip[2];
-        fd.clip[3] = d.clip[3];
-        fd.name = d.name.empty() ? nullptr : d.name.data();
-        fd.nameBytes = static_cast<uint32_t>(d.name.size());
-        if (d.image)
-        {
-            const auto it = imageIndices.find(d.image.get());
-            uint32_t idx = 0;
-            if (it != imageIndices.end())
-            {
-                idx = it->second;
-            }
-            else
-            {
-                vk_game::FlatImage fi{};
-                fi.width = d.image->width;
-                fi.height = d.image->height;
-                fi.hash = d.image->hash;
-                fi.rgba = d.image->rgba.data();
-                fi.bytes = static_cast<uint32_t>(d.image->rgba.size());
-                idx = static_cast<uint32_t>(flatImages.size());
-                flatImages.push_back(fi);
-                imageIndices.emplace(d.image.get(), idx);
-            }
-            fd.image = &flatImages[idx];
-        }
-        fd.vertices = d.vertices.empty() ? nullptr : d.vertices.data();
-        fd.vertexCount = static_cast<uint32_t>(d.vertices.size());
-        flatDraws.push_back(fd);
-    }
+    marshalFlat(frame, flatImages, flatDraws);
 
     vk_game::FlatFrame flatFrame{};
     flatFrame.deviceFrame = frame.deviceFrame;
@@ -873,6 +882,40 @@ bool submitNative(const vk_game::FlatScene* scene)
         result.issued,
         static_cast<unsigned long long>(result.digest),
         frame.sample ? 1u : 0u);
+    return true;
+}
+
+bool takeCollected(CollectedUi& out)
+{
+    if (!vk_startup::options.flat)
+        return false;
+    vk_flat_detail::State& s = vk_flat_detail::state();
+    if (s.failed.load(std::memory_order_acquire) || !s.open.load(std::memory_order_acquire) || s.menuFrame)
+        return false;
+    s.open.store(false, std::memory_order_release);
+    out.frame = {};
+    out.frame.draws = std::move(s.draws);
+    s.draws.clear();
+    if (Device.dwFrame != s.openDev || Device.dwWidth != s.openWidth || Device.dwHeight != s.openHeight)
+    {
+        vk_flat_detail::fail("device_frame_changed");
+        return false;
+    }
+    out.frame.deviceFrame = s.openDev;
+    out.frame.width = s.openWidth;
+    out.frame.height = s.openHeight;
+    if (!level_ui::validate(out.frame))
+    {
+        vk_flat_detail::fail("frame_validate_failed");
+        return false;
+    }
+    marshalFlat(out.frame, out.images, out.draws);
+    out.flat = {};
+    out.flat.deviceFrame = out.frame.deviceFrame;
+    out.flat.width = out.frame.width;
+    out.flat.height = out.frame.height;
+    out.flat.draws = out.draws.empty() ? nullptr : out.draws.data();
+    out.flat.count = static_cast<uint32_t>(out.draws.size());
     return true;
 }
 
