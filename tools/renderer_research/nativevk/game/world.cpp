@@ -2334,7 +2334,7 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
 
 void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
     const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra,
-    Flat* flat, const level_ui::Frame* flatUi, level_ui::Result* flatResult)
+    Flat* flat, const level_ui::Frame* flatUi, level_ui::Result* flatResult, bool r4State)
 {
     auto& s = *state_;
     check(frame.cmd != VK_NULL_HANDLE && frame.slot < Ui::slotCount &&
@@ -2461,7 +2461,6 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
     // The submitFrame route draws with R4's culling and depth test; the M1
     // route keeps its own, so its output does not change.
-    const bool r4State = sections != nullptr;
     s.deferredSurface->record(frame, s.geometry, slot.instances.buffer, rows.data(), scene.count, r4State);
     s.deferredModels->record(frame, 0, r4State);
     s.deferredModels->record(frame, 1, r4State);

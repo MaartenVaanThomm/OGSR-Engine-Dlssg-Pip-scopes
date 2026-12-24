@@ -938,7 +938,7 @@ struct Renderer
         {
             level_ui::Result uiResult{};
             world->recordDeferred(target, scene, compact.packet, extra,
-                input.ui ? flat.get() : nullptr, &uiFrame, &uiResult);
+                input.ui ? flat.get() : nullptr, &uiFrame, &uiResult, true);
             const auto presented = presenter.endFrame(target);
             open = false;
             if (presented.status != vkwsi::Status::Ok && presented.status != vkwsi::Status::Suboptimal)

@@ -123,7 +123,7 @@ public:
     void recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& scene,
         const vk_game::DeferredPacket& packet, const vk_frame::StaticExtra* extra = nullptr,
         Flat* flat = nullptr, const level_ui::Frame* flatUi = nullptr,
-        level_ui::Result* flatResult = nullptr);
+        level_ui::Result* flatResult = nullptr, bool r4State = false);
     bool submitted(const vkwsi::Frame& frame);
 private:
     void recordFrame(const vkwsi::Frame& frame, const float* vp,
