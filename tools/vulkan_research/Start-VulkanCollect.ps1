@@ -35,7 +35,8 @@ param(
     [string]$Replay = 'b.imr',       # file name in _appdata_
     [string]$Ltx = 'p.ltx',          # file name in _appdata_
     [string]$Start = 'server(all/single/alife/load) client(localhost)',
-    [int]$Frame = 250,
+    [ValidatePattern('^\d+(,\d+)*$')][string]$Frame = '250',   # play frames, comma separated
+    [string]$LtxSource,              # copied over _appdata_\$Ltx before the run (the engine rewrites it)
     [ValidateRange(-1, 2)][int]$DropCascade = -1,
     [string]$MonitorScript = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223\movewin.ps1',
     [string]$Monitor = 'DELA1EB',
@@ -68,8 +69,9 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
     Copy-Item -LiteralPath $Exe -Destination $game -Force
     if ($Module) { Copy-Item -LiteralPath $Module -Destination (Join-Path $Play 'bin_x64\renderer_r5_vk.dll') -Force }
     Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay", "$Play\l" -Recurse -Force -ErrorAction SilentlyContinue
+    if ($LtxSource) { Copy-Item -LiteralPath $LtxSource -Destination "$Play\_appdata_\$Ltx" -Force }
     New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
-    @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\$Ltx") |
+    @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\$Ltx", "$Play\_appdata_\savedgames\all.sav") |
         ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json | Set-Content "$outDir\hashes.json"
     $argLine | Set-Content "$outDir\args.txt"
     # Module captures (world, f<play>) stay out of the engine's l\f<play>. The module needs an empty directory.
@@ -98,6 +100,8 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
 
 # A collection error stops the harvest but the replay still exits 0: require the sampled capture.
 # A view without a sun has nothing to write (sun=0 written=0).
-$captured = (Test-Path -LiteralPath "$outDir\game.log") -and (Select-String -LiteralPath "$outDir\game.log" -Quiet `
-    -Pattern "R5VK collect capture play=$Frame (sun=1 written=1|sun=0 )")
-if (-not $captured) { throw "play $Frame was not captured; see $outDir\game.log" }
+foreach ($f in $Frame -split ',') {
+    $captured = (Test-Path -LiteralPath "$outDir\game.log") -and (Select-String -LiteralPath "$outDir\game.log" -Quiet `
+        -Pattern "R5VK collect capture play=$f (sun=1 written=1|sun=0 )")
+    if (-not $captured) { throw "play $f was not captured; see $outDir\game.log" }
+}

@@ -10,7 +10,10 @@ import numpy as np
 
 import score_v3_r4 as s
 
-W, H = 8, 4  # columns: 0-1 trees, 2 grass, 3 water, 4 shadow, 5-6 opaque, 7 sky
+W, H = 8, 4  # columns: 0-1 trees, 2 unlit, 3-6 opaque, 7 sky
+MATRIX = [float(i + 1) for i in range(16)]
+# position.w as packed by gbuf_pack_hemi_mtl, rounded to float16 like the render target.
+W_BASE = np.float16(np.array([0x40000000 | (100 << 13) | (3 << 21) | 0x04000000], "<u4").view("<f4")[0])
 
 
 def plane(path, array):
@@ -18,16 +21,49 @@ def plane(path, array):
     path.write_bytes(array.tobytes())
 
 
-def dump(root, albedo, depth, scene):
-    lines = [json.dumps({"kind": "run"})]
+def gbuffer(depth=None, albedo=100):
     position = np.zeros((H, W, 4), "<f2")
-    position[..., 2] = depth
-    for role, array in (("position", position), ("color", np.repeat(albedo[..., None], 4, 2).astype("u1")),
-                        ("scene_color", np.repeat(scene[..., None], 4, 2).astype("<f2"))):
-        plane(root / f"{role}.raw", array)
-        lines.append(json.dumps({"kind": "dump", "play_frame": 250, "view": "main", "stage": s.STAGES[role],
-                                 "role": role, "width": W, "height": H, "file": f"{role}.raw"}))
-    (root / "manifest.jsonl").write_text("\n".join(lines) + "\n")
+    position[..., 0:2] = 0.5
+    position[..., 2] = 10
+    position[:, 7, 2] = 0
+    position[..., 3] = W_BASE
+    if depth is not None:
+        depth(position)
+    return position, np.full((H, W, 4), albedo, "u1")
+
+
+def hashes(run, ltx="L"):
+    run.mkdir(parents=True, exist_ok=True)
+    entries = [{"Path": f"x\\a.{e}", "Hash": ltx if e == "ltx" else e} for e in ("exe", "imr", "ltx", "sav")]
+    (run / "hashes.json").write_text(json.dumps(entries))
+
+
+def r4(run, position, color, scene=0.5, matrix=MATRIX, aa="none", ltx="L"):
+    hashes(run, ltx)
+    lines = [json.dumps({"kind": "run"})]
+    scene_plane = np.full((H, W, 4), scene, "<f2")
+    if scene == 0.25:
+        scene_plane[:, 2] = 0.5
+    for stage, role, array in (("gbuffer", "position", position), ("gbuffer", "color", color),
+                               ("pre_aa", "scene_color", scene_plane)):
+        plane(run / "dump" / f"{role}.raw", array)
+        lines.append(json.dumps({"kind": "dump", "play_frame": 250, "view": "main", "stage": stage, "role": role,
+                                 "width": W, "height": H, "file": f"{role}.raw", "view_projection": matrix,
+                                 "taa": {"aa_mode": aa, "jitter_valid": False}}))
+    (run / "dump" / "manifest.jsonl").write_text("\n".join(lines) + "\n")
+
+
+def vk(run, position, color, matrix=MATRIX):
+    hashes(run)
+    folder = run / "m" / "f250"
+    ids = np.full((H, W), 7, "<u4")
+    ids[:, 0:2] = 42
+    plane(folder / "main.id.raw", ids)
+    plane(folder / "main.position.raw", position)
+    plane(folder / "main.albedo.raw", color)
+    (folder / "main.issued").write_text("0 41 1 0 0 32 0 3 0 3\n1 6 1 0 0 32 0 3 0 3\n")
+    plane(folder / "main.trees", np.array([0, 0, 1] + [0] * 16, "<u4"))
+    plane(run / "l" / "f250" / "main.vp", np.array(matrix, "<f4"))
 
 
 class Score(unittest.TestCase):
@@ -35,72 +71,113 @@ class Score(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        albedo = np.full((H, W), 100)
-        depth = np.full((H, W), 10.0)
-        depth[:, 7] = 0
-        scene = np.full((H, W), 0.5)
-        dump(self.root / "still", albedo, depth, scene)
-        wind = albedo.copy()
-        wind[:, 1] = 200
-        dump(self.root / "wind", wind, depth, scene)
-        grass_off = depth.copy()
-        grass_off[:, 2] = 30
-        dump(self.root / "nograss", albedo, grass_off, scene)
-        sunless = np.full((H, W), 0.25)
-        sunless[:, 4] = 0.5
-        dump(self.root / "sunless", albedo, depth, sunless)
-        folder = self.root / "vk" / "f250"
-        ids = np.zeros((H, W), "<u4")
-        ids[:, 0:2] = 42
-        ids[:, 2:7] = 7
-        plane(folder / "main.id.raw", ids)
-        position = np.zeros((H, W, 4), "<f2")
-        position[..., 2] = depth
-        plane(folder / "main.position.raw", position)
-        plane(folder / "main.albedo.raw", np.full((H, W, 4), 100, "u1"))
-        (folder / "main.issued").write_text("0 41 1 0 0 32 0 3 0 3\n1 6 1 0 0 32 0 3 0 3\n")
-        plane(folder / "main.trees", np.array([0, 0, 1] + [0] * 16, "<u4"))
-        plane(self.root / "water.bin", np.tile((np.arange(W) == 3).astype("u1"), (H, 1)))
-        self.limits = {"status": "approved", "albedo_tolerance": 0.02, "depth_relative": 0.005,
-                       "max_bad_ratio": {"trees": 0.03, "opaque": 0.01}, "planted_min_increase": 0.01,
-                       "min_class_pixels": 4}
+        limits = json.loads(s.LIMITS.read_text())
+        limits["min_class_pixels"] = {"trees": 8, "opaque": 16, "unlit": 4}
+        previous = s.LIMITS
+        self.addCleanup(setattr, s, "LIMITS", previous)
+        s.LIMITS = self.root / "limits.json"
+        self.limits = limits
+        s.LIMITS.write_text(json.dumps(limits))
+        position, color = gbuffer()
+        r4(self.root / "still", position, color)
+        r4(self.root / "still-b", position, color)
+        wind = color.copy()
+        wind[:, 1, 0] = 200
+        r4(self.root / "wind", position, wind)
+        r4(self.root / "sunless", position, color, scene=0.25, ltx="S")
+        vk(self.root / "vk", position, color)
 
-    def run_score(self, wind="wind", **changes):
-        (self.root / "limits.json").write_text(json.dumps(dict(self.limits, **changes)))
+    def run_score(self, *extra, drop=None):
         r = self.root
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            code = s.main(["--r4", str(r / "still"), "--vk", str(r / "vk"), "--frames", "250",
-                           "--wind", str(r / wind), "--grass-off", str(r / "nograss"),
-                           "--sunless", str(r / "sunless"), "--water-mask", f"250={r / 'water.bin'}",
-                           "--limits", str(r / "limits.json"), "--out", str(r / "out.json")])
+        args = []
+        for flag, name in (("--still", "still"), ("--still-b", "still-b"), ("--wind", "wind"),
+                           ("--sunless", "sunless"), ("--vk", "vk")):
+            if flag != drop:
+                args += [flag, str(r / name)]
+        args += ["--frames", "250", "--out", str(r / "out.json"), *extra]
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            code = s.main(args)
+        self.stderr = err.getvalue()
         return code, json.loads((r / "out.json").read_text()) if code != 2 else None
 
-    def test_classes_and_planted_fault(self):
+    def vk_with(self, change):
+        position, color = gbuffer()
+        change(position, color)
+        vk(self.root / "vk", position, color)
+        return self.run_score()
+
+    def test_approved_limits(self):
+        limits = json.loads(Path(s.__file__).with_name("v3_r4_limits.json").read_text())
+        self.assertEqual(limits["approver"], "Vulkan lead (Claude Opus 5.6)")
+        self.assertEqual(limits["max_bad_ratio"], {"opaque": 0.01, "unlit": 0.01, "trees": 0.03})
+        self.assertEqual(limits["min_class_pixels"], {"trees": 20000, "opaque": 20000, "unlit": 20000})
+
+    def test_classes_pass_and_planted_fault(self):
         code, report = self.run_score()
-        self.assertEqual(code, 0, report)
-        still = report["frames"]["250"]["still"]
-        self.assertEqual({k: v["pixels"] for k, v in still.items()},
-                         {"sky": 4, "trees": 8, "grass": 4, "water": 4, "shadow": 4, "opaque": 8})
-        self.assertEqual(report["planted"]["result"], "detected")
-        self.assertEqual(report["planted"]["wind_bad_ratio"], 0.5)
+        self.assertEqual(code, 0, report or self.stderr)
+        classes = report["frames"]["250"]["vk_still"]
+        self.assertEqual({k: v["pixels"] for k, v in classes.items()}, {"sky": 4, "trees": 8, "unlit": 4, "opaque": 16})
+        self.assertEqual(report["planted"], {"r4": 0.5, "vk": 0.5})
 
-    def test_planted_fault_that_does_not_score_worse_fails(self):
-        code, report = self.run_score(wind="still")
-        self.assertEqual((code, report["planted"]["result"]), (1, "missed"))
+    def test_each_criterion_counts(self):
+        def pixel(channel, value):
+            return lambda position, color: position.__setitem__((0, 3, channel), value)
 
-    def test_too_few_tree_pixels_is_inconclusive(self):
-        code, report = self.run_score(min_class_pixels=100)
-        self.assertEqual((code, report["planted"]["result"]), (1, "inconclusive"))
+        other_w = lambda bits: np.float16(np.array([bits], "<u4").view("<f4")[0])
+        base = 0x40000000 | 0x04000000
+        changes = {
+            "albedo_rgb": lambda p, c: c.__setitem__((0, 3, 1), 105),
+            "alpha": lambda p, c: c.__setitem__((0, 3, 3), 105),
+            "depth": pixel(2, 10.1),
+            "normal": pixel(0, 0.6),
+            "hemi": pixel(3, other_w(base | (120 << 13) | (3 << 21))),
+            "material": pixel(3, other_w(base | (100 << 13) | (4 << 21))),
+        }
+        for criterion, change in changes.items():
+            with self.subTest(criterion):
+                code, report = self.vk_with(change)
+                opaque = report["frames"]["250"]["vk_still"]["opaque"]
+                self.assertEqual((code, opaque["bad"], opaque[criterion]), (1, 1, 1 / 16))
 
-    def test_bad_tree_pixels_fail_the_gate(self):
-        plane(self.root / "vk" / "f250" / "main.albedo.raw", np.full((H, W, 4), 150, "u1"))
-        code, report = self.run_score()
+    def test_geometry_on_one_side_is_bad_in_a_gated_class(self):
+        for column, depth in ((3, 0), (7, 10)):
+            with self.subTest(column=column):
+                code, report = self.vk_with(lambda p, c: p.__setitem__((0, column, 2), depth))
+                opaque = report["frames"]["250"]["vk_still"]["opaque"]
+                self.assertEqual((code, opaque["bad"], opaque["coverage"] > 0), (1, 1, True))
+
+    def test_minimum_pixels_and_missed_planted_fault(self):
+        self.limits["min_class_pixels"]["unlit"] = 100
+        s.LIMITS.write_text(json.dumps(self.limits))
+        position, color = gbuffer()
+        r4(self.root / "wind", position, color)
+        code, report = self.run_score("--r4-only")
         self.assertEqual(code, 1)
-        self.assertTrue(any("trees" in f for f in report["failures"]))
+        self.assertEqual(len(report["failures"]), 2, report["failures"])
 
-    def test_proposed_limits_and_truncated_planes_are_refused(self):
-        self.assertEqual(self.run_score(status="proposed")[0], 2)
-        (self.root / "vk" / "f250" / "main.id.raw").write_bytes(b"\0" * 4)
+    def test_r4_only_does_not_score_vulkan_colour(self):
+        position, color = gbuffer(albedo=200)
+        vk(self.root / "vk", position, color)
+        code, report = self.run_score("--r4-only")
+        self.assertEqual(code, 0, report or self.stderr)
+        self.assertNotIn("vk_still", report["frames"]["250"])
+
+    def test_refusals(self):
+        position, color = gbuffer()
+        for flag in ("--still", "--still-b", "--wind", "--sunless", "--vk"):
+            with self.subTest(missing=flag), self.assertRaises(SystemExit):
+                self.run_score(drop=flag)
+        moved = list(MATRIX)
+        moved[12] *= 1 + 1e-5
+        vk(self.root / "vk", position, color, matrix=moved)
+        self.assertEqual(self.run_score()[0], 2)
+        vk(self.root / "vk", position[:2], color)
+        self.assertEqual(self.run_score()[0], 2)
+        vk(self.root / "vk", position, color)
+        r4(self.root / "wind", position, color, aa="taa")
+        self.assertEqual(self.run_score()[0], 2)
+        r4(self.root / "wind", position, color, ltx="other")
         self.assertEqual(self.run_score()[0], 2)
 
 
