@@ -34,15 +34,22 @@ enum class Fault : uint32_t
     NoSunShadow,   // the receiver left inactive
     SwappedMaps,   // the sun maps in the local array, the local layers in the cascades
     GBufferDepth,  // camera depth ignored: selection at the shading depth
+    OutsideLit,    // expectation only: a Load off the map taken as lit
     Count
 };
 inline const char* name(Fault f)
 {
     static constexpr const char* names[] = {"none", "wrong_cascade", "no_sun_shadow", "swapped_maps",
-        "gbuffer_depth"};
+        "gbuffer_depth", "outside_lit"};
     static_assert(std::size(names) == static_cast<size_t>(Fault::Count));
     return names[static_cast<uint32_t>(f)];
 }
+
+// The far map's left and right borders hold single shadowed texels at odd
+// coordinates. The blocker search steps by two, so about three pixels in four
+// find none of them in the map: whether a Load off the map is a blocker then
+// decides whether the filter runs.
+constexpr uint32_t kBorder = 8;
 
 inline std::vector<uint32_t> map(uint32_t cascade)
 {
@@ -50,8 +57,13 @@ inline std::vector<uint32_t> map(uint32_t cascade)
     std::vector<uint32_t> codes(size_t{edge} * edge);
     for (uint32_t y = 0; y < edge; ++y)
         for (uint32_t x = 0; x < edge; ++x)
-            codes[size_t{y} * edge + x] =
-                (x * kCells[cascade][0] / edge + y * kCells[cascade][1] / edge + cascade) & 1u ? kShadowCode : kLitCode;
+        {
+            const bool border = cascade == 2 && (x < kBorder || x >= edge - kBorder);
+            const bool shadowed = border
+                ? (x & y & 1u) != 0
+                : ((x * kCells[cascade][0] / edge + y * kCells[cascade][1] / edge + cascade) & 1u) != 0;
+            codes[size_t{y} * edge + x] = shadowed ? kShadowCode : kLitCode;
+        }
     return codes;
 }
 
@@ -108,7 +120,7 @@ inline double compare(const std::vector<uint32_t>& codes, uint32_t edge, double 
 // Vulkan), and counts as a blocker. scored is cleared where the truncated centre
 // of the blocker search is within rounding of the next texel.
 inline double filter(const std::vector<uint32_t>& codes, uint32_t edge, double u, double v, uint32_t quality,
-    bool& scored)
+    bool& scored, bool outsideLit = false)
 {
     const uint32_t samples = kSamples[quality];
     if (samples == 1)
@@ -130,8 +142,8 @@ inline double filter(const std::vector<uint32_t>& codes, uint32_t edge, double u
             {
                 const int tx = cx + x, ty = cy + y;
                 const bool inside = tx >= 0 && ty >= 0 && tx < static_cast<int>(edge) && ty < static_cast<int>(edge);
-                const double depth =
-                    inside ? codes[static_cast<size_t>(ty) * edge + static_cast<size_t>(tx)] / 16777215.0 : 0.0;
+                const double depth = inside ? codes[static_cast<size_t>(ty) * edge + static_cast<size_t>(tx)] / 16777215.0
+                    : outsideLit ? 1.0 : 0.0;
                 if (depth < kReference - 0.0001)
                 {
                     sum += depth;
@@ -192,7 +204,7 @@ inline local_fixture::LightImage expected(local_fixture::LightImage out, uint32_
                 }
                 const float* m = sun.shadow[cascade];
                 const double u = double{Ps.x} * m[0] + m[12], v = double{Ps.y} * m[5] + m[13];
-                visibility = filter(maps[cascade], kEdge[cascade], u, v, quality, scored);
+                visibility = filter(maps[cascade], kEdge[cascade], u, v, quality, scored, fault == Fault::OutsideLit);
                 if (cascade == 2)
                 {
                     double fade = 1;

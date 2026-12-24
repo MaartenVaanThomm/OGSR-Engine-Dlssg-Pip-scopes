@@ -5,6 +5,7 @@
 #include "test_env.h"
 
 #include <algorithm>
+#include <cstdio>
 
 #include "../tools/renderer_research/nativevk/offscreen/passes/sun_accum_fixture.h"
 
@@ -27,6 +28,14 @@ TEST(VkSunAccum, ExpectationDetectsTheFaults)
             sun_accum_fixture::expected(local, quality, sun_accum_fixture::Fault::None, t);
         const auto unscored = std::count(good.scored.begin(), good.scored.end(), uint8_t{0});
         CHECK(unscored <= pixels * t.maxUnscored);
+        if (quality == 4)
+        {
+            const local_fixture::LightImage lit =
+                sun_accum_fixture::expected(local, quality, sun_accum_fixture::Fault::OutsideLit, t);
+            const uint32_t differ = local_fixture::differing(good, lit.rgb.data(), t);
+            std::printf("outside_lit differs %u\n", static_cast<unsigned>(differ));
+            CHECK(differ >= t.minControlPixels);
+        }
         for (const auto fault : {sun_accum_fixture::Fault::WrongCascade, sun_accum_fixture::Fault::NoSunShadow,
                  sun_accum_fixture::Fault::GBufferDepth})
         {

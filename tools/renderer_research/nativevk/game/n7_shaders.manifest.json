@@ -237,6 +237,68 @@
    "spirv_sha256": "344eb8432fc437acd2fa041593e583a1622360de4fa6118f46d58a9760f1491f",
    "unit": "bloom_upsample"
   },
+  "combine_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     140
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     18,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ],
+    [
+     0,
+     49,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "e05fdadb16ef3088147a5976829141b09b95d043874210fbeacf50eb25c94ba2",
+   "spirv_sha256": "1f029a815c1b5e381a043bc6d9a2c760440eb4e64bf50f448612036111262d58",
+   "unit": "combine"
+  },
+  "combine_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [],
+   "source_sha256": "e05fdadb16ef3088147a5976829141b09b95d043874210fbeacf50eb25c94ba2",
+   "spirv_sha256": "2a33363fb1794c8b212589fff46fe474c7f7fa2c0776d849527205c6708445b9",
+   "unit": "combine"
+  },
   "deferred_PSAccum": {
    "bindings": [
     [
@@ -937,6 +999,182 @@
    "source_sha256": "3936674e5da95db794bd2f007e8b0f17ec1da7044ed1ca4c842561c30832537e",
    "spirv_sha256": "6065147ba6fbcfb64112a70ddcbe9846c3876678491b75f255f396faaf099dec",
    "unit": "forward"
+  },
+  "lum_adapt_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     16
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "e5170ef4222f5c712c5530ad99d78fd77a1be930110cd57070c24dabf974d6a2",
+   "spirv_sha256": "6f48ead29c8899d557ade821927a737abab562ae06c071d2bdee92c692df90de",
+   "unit": "lum_adapt"
+  },
+  "lum_adapt_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [],
+   "source_sha256": "e5170ef4222f5c712c5530ad99d78fd77a1be930110cd57070c24dabf974d6a2",
+   "spirv_sha256": "cbca92fd1edd58a297e9b9380a7dbfdce5bd80332d1918362f7233cafdd2f15e",
+   "unit": "lum_adapt"
+  },
+  "lum_build_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     8
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "bb99e5254ae67417837596103d6681326ff1fffe009c59af65eec90b04cbddcf",
+   "spirv_sha256": "0cfb60a6b4ee07025320f945b2fa2a99cda04d8f17a7175ce398d0ef2bb2fddd",
+   "unit": "lum_build"
+  },
+  "lum_build_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [],
+   "source_sha256": "bb99e5254ae67417837596103d6681326ff1fffe009c59af65eec90b04cbddcf",
+   "spirv_sha256": "57b371f796c5efcb25bf6c2eadeecc37a16efaf53ef2f1a0b239c83afd87d36a",
+   "unit": "lum_build"
+  },
+  "lum_filter_PSMain": {
+   "bindings": [
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "3cd92c0c85a96b83b8a7f16f58f4678798532bdaac7a7fff4d1d7f67e2e85e9b",
+   "spirv_sha256": "7c89799b70ced00712c61d9d18f7de9bba772201a29acede58b7ba4313f49d3a",
+   "unit": "lum_filter"
+  },
+  "lum_filter_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [],
+   "source_sha256": "3cd92c0c85a96b83b8a7f16f58f4678798532bdaac7a7fff4d1d7f67e2e85e9b",
+   "spirv_sha256": "57b371f796c5efcb25bf6c2eadeecc37a16efaf53ef2f1a0b239c83afd87d36a",
+   "unit": "lum_filter"
+  },
+  "lum_first_PSMain": {
+   "bindings": [
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "7a982ba7ea4b61063231f28b5d6dbf8232c7358fe8c56ab358e008b559368104",
+   "spirv_sha256": "c3d38c339837c0ce6710376bbc8f0ae769cace41fbc14b36fb239de05e5532b4",
+   "unit": "lum_first"
+  },
+  "lum_first_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [],
+   "source_sha256": "7a982ba7ea4b61063231f28b5d6dbf8232c7358fe8c56ab358e008b559368104",
+   "spirv_sha256": "57b371f796c5efcb25bf6c2eadeecc37a16efaf53ef2f1a0b239c83afd87d36a",
+   "unit": "lum_first"
   },
   "meadow_PSGrass": {
    "bindings": [
@@ -3835,6 +4073,50 @@
    "source_sha256": "29a35b886c32565982d221e596a318f9b7e6ba265bb424942b7df4922ca60e1b",
    "spirv_sha256": "d44068b3b2843ff18493a17eaf4e4417c8aefd3340bba9e18a5b8ff415d76e95",
    "unit": "surface_wind"
+  },
+  "tonemap_PSMain": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     24
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     17,
+     "separate_images",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSMain",
+   "inputs": [],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "92aed010f33e813d89068d4cbb3a9130bab8cf21f1b18b858901ebbffaa55317",
+   "spirv_sha256": "233597daf03fa088599670dee7a5e292d8c11326abee9ac2b1a4ac51fd603c71",
+   "unit": "tonemap"
+  },
+  "tonemap_VSMain": {
+   "bindings": [],
+   "defines": [],
+   "entry": "VSMain",
+   "inputs": [],
+   "outputs": [],
+   "source_sha256": "92aed010f33e813d89068d4cbb3a9130bab8cf21f1b18b858901ebbffaa55317",
+   "spirv_sha256": "dd3298979d542d24341f08bca9df2fae3b932c085af4d8f2866b725ec0fe650b",
+   "unit": "tonemap"
   },
   "transparent1_PSMain": {
    "bindings": [
