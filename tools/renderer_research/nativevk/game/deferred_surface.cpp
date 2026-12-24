@@ -395,6 +395,9 @@ struct DeferredSurface::State
     VkShaderModule vsBranchModule = VK_NULL_HANDLE;
     VkPipeline pipelineTrunk = VK_NULL_HANDLE;
     VkPipeline pipelineBranch = VK_NULL_HANDLE;
+    // Trees whose R4 vertex shader clamps the hemisphere: still, trunk, branch.
+    std::array<VkShaderModule, 3> vsClampModules{};
+    std::array<VkPipeline, 3> clampPipelines{};
     VkSampler waveSampler = VK_NULL_HANDLE;
     VkPipeline pipelineUv24Aref = VK_NULL_HANDLE;
     VkPipeline pipelineUv28Aref = VK_NULL_HANDLE;
@@ -482,6 +485,18 @@ struct DeferredSurface::State
             vkDestroyShaderModule(device, vsBranchModule, nullptr);
         if (waveSampler)
             vkDestroySampler(device, waveSampler, nullptr);
+        for (VkPipeline& pipeline : clampPipelines)
+        {
+            if (pipeline)
+                vkDestroyPipeline(device, pipeline, nullptr);
+            pipeline = VK_NULL_HANDLE;
+        }
+        for (VkShaderModule& shader : vsClampModules)
+        {
+            if (shader)
+                vkDestroyShaderModule(device, shader, nullptr);
+            shader = VK_NULL_HANDLE;
+        }
         pipelineTrunk = pipelineBranch = VK_NULL_HANDLE;
         vsTrunkModule = vsBranchModule = VK_NULL_HANDLE;
         waveSampler = VK_NULL_HANDLE;
@@ -649,6 +664,18 @@ struct DeferredSurface::State
         VkPipelineShaderStageCreateInfo branchStages[]{shaderStage(device, vsBranchModule, VK_SHADER_STAGE_VERTEX_BIT,
             n7_spv::surface_wind_branch_VSTree, "VSTree"), psR4Stage};
         pipelineBranch = makeSurfacePipeline(device, branchStages, pipelineLayout, kTreeInput);
+        const VkPipelineShaderStageCreateInfo clampStages[]{
+            shaderStage(device, vsClampModules[0], VK_SHADER_STAGE_VERTEX_BIT,
+                n7_spv::surface_clamp_VSTree, "VSTree"),
+            shaderStage(device, vsClampModules[1], VK_SHADER_STAGE_VERTEX_BIT,
+                n7_spv::surface_wind_clamp_trunk_VSTree, "VSTree"),
+            shaderStage(device, vsClampModules[2], VK_SHADER_STAGE_VERTEX_BIT,
+                n7_spv::surface_wind_clamp_branch_VSTree, "VSTree")};
+        for (size_t i = 0; i < clampPipelines.size(); ++i)
+        {
+            VkPipelineShaderStageCreateInfo stages[]{clampStages[i], psR4Stage};
+            clampPipelines[i] = makeSurfacePipeline(device, stages, pipelineLayout, kTreeInput);
+        }
 
         VkPipelineShaderStageCreateInfo uv24R4[]{vsMainStage, psR4Stage};
         r4Pipelines[0] = makeSurfacePipeline(device, uv24R4, pipelineLayout, kUv24Input);
@@ -1074,6 +1101,13 @@ struct DeferredSurface::State
                                               : (shifted ? pipelineUv24Aref : pipelineUv24);
             meta.r4Pipeline = tree && moving ? moving : r4Pipelines[tree ? 2u
                 : (uvOffsets[draw.vb] == kUv28 ? 1u : 0u) + (shifted ? 3u : 0u)];
+            // R4 clamps in its bump tree shaders only: wind 1 and 3 are
+            // deffer_tree and deffer_tree_branch (2 is deffer_tree_s), gloss
+            // Flat is their _flat form. Without tree wind the collector sends
+            // wind 0, which names no shader, so nothing is clamped.
+            if (tree && extra && (extra[ordinal].wind == 1u || extra[ordinal].wind == 3u) &&
+                gloss.mode != level_gloss::Mode::Flat)
+                meta.r4Pipeline = clampPipelines[!moving ? 0u : extra[ordinal].wind == 1u ? 1u : 2u];
             meta.set = scene.count > 0 ? slot.sets[ordinal] : VK_NULL_HANDLE;
             meta.dynamicOffset = offset;
             meta.indexCount = draw.indexCount;
