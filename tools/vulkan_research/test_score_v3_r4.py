@@ -47,6 +47,11 @@ def switches(run, found):
 VK = {"OGSR_VK_NO_GRASS": "1", "OGSR_VK_WORLD_CAPTURE": "D:\\o\\a run\\m"}
 
 
+def wind_line(run):
+    with (run / "game.log").open("a") as log:
+        log.write("x R4DUMP wind play=250 v=1,2\n")
+
+
 def r4(run, position, color, scene=0.5, matrix=MATRIX, aa="none", ltx="L"):
     hashes(run, ltx)
     switches(run, {})
@@ -61,6 +66,7 @@ def r4(run, position, color, scene=0.5, matrix=MATRIX, aa="none", ltx="L"):
                                  "width": W, "height": H, "file": f"{role}.raw", "view_projection": matrix,
                                  "taa": {"aa_mode": aa, "jitter_valid": False}}))
     (run / "dump" / "manifest.jsonl").write_text("\n".join(lines) + "\n")
+    wind_line(run)
 
 
 def vk(run, position, color, matrix=MATRIX):
@@ -75,6 +81,7 @@ def vk(run, position, color, matrix=MATRIX):
     (folder / "main.issued").write_text("0 41 1 0 0 32 0 3 0 3\n1 6 1 0 0 32 0 3 0 3\n")
     plane(folder / "main.trees", np.array([0, 0, 1] + [0] * 16, "<u4"))
     plane(run / "l" / "f250" / "main.vp", np.array(matrix, "<f4"))
+    wind_line(run)
 
 
 class Score(unittest.TestCase):
@@ -94,9 +101,11 @@ class Score(unittest.TestCase):
         r4(self.root / "still-b", position, color)
         wind = color.copy()
         wind[:, 1, 0] = 200
+        self.wind = wind
         r4(self.root / "wind", position, wind)
+        r4(self.root / "wind-b", position, wind)
         r4(self.root / "sunless", position, color, scene=0.25, ltx="S")
-        vk(self.root / "vk", position, color)
+        vk(self.root / "vk", position, wind)
         grass, _ = gbuffer(lambda p: p.__setitem__((slice(None), 3, 2), 9))
         r4(self.root / "grass", grass, color)
         previous_grass = s.GRASS_MIN_PIXELS
@@ -106,7 +115,7 @@ class Score(unittest.TestCase):
     def run_score(self, *extra, drop=None):
         r = self.root
         args = []
-        for flag, name in (("--still", "still"), ("--still-b", "still-b"), ("--wind", "wind"),
+        for flag, name in (("--still", "still"), ("--still-b", "still-b"), ("--wind", "wind"), ("--wind-b", "wind-b"),
                            ("--sunless", "sunless"), ("--vk", "vk"), ("--grass-on", "grass")):
             if flag != drop:
                 args += [flag, str(r / name)]
@@ -119,6 +128,7 @@ class Score(unittest.TestCase):
 
     def vk_with(self, change):
         position, color = gbuffer()
+        color = self.wind.copy()
         change(position, color)
         vk(self.root / "vk", position, color)
         return self.run_score()
@@ -173,9 +183,48 @@ class Score(unittest.TestCase):
     def test_classes_pass_and_planted_fault(self):
         code, report = self.run_score()
         self.assertEqual(code, 0, report or self.stderr)
-        classes = report["frames"]["250"]["vk_still"]
+        classes = report["frames"]["250"]["vk_wind"]
         self.assertEqual({k: v["pixels"] for k, v in classes.items()}, {"sky": 4, "trees": 8, "unlit": 4, "opaque": 16})
         self.assertEqual(report["planted"], {"r4": 0.5, "vk": 0.5})
+
+    def test_still_vulkan_fails_revision_2(self):
+        position, color = gbuffer()
+        vk(self.root / "vk", position, color)
+        code, report = self.run_score()
+        self.assertEqual(code, 1)
+        self.assertEqual(report["failures"], ["frame 250 Vulkan trees: 0.50000",
+                                              "planted fault (vk): tree pixels only -0.50000 worse"])
+
+    def test_wind_vulkan_fails_revision_1(self):
+        code, report = self.run_score()
+        self.assertEqual(code, 0, report or self.stderr)
+        entry, limit = report["frames"]["250"], self.limits["max_bad_ratio"]["trees"]
+        self.assertGreater(entry["vk_still"]["trees"]["bad_ratio"], limit)  # revision 1's gated comparison
+        self.assertLess(entry["vk_wind"]["trees"]["bad_ratio"] - entry["vk_still"]["trees"]["bad_ratio"],
+                        self.limits["planted_min_increase"])  # revision 1's planted fault
+
+    def test_wind_repeat_is_gated(self):
+        position, color = gbuffer()
+        r4(self.root / "wind-b", position, color)
+        code, report = self.run_score("--r4-only")
+        self.assertEqual((code, report["failures"]), (1, ["frame 250 R4 wind repeat trees: 0.50000"]))
+
+    def test_wind_values_must_match(self):
+        for name in ("vk", "wind", "wind-b"):
+            path = self.root / name / "game.log"
+            kept = path.read_text()
+            for changed in (kept.replace("v=1,2", "v=1,3"), kept.replace("R4DUMP wind play=250", "x")):
+                path.write_text(changed)
+                self.assertEqual(self.run_score()[0], 2)
+                self.assertIn("wind of frame 250 is missing or differs", self.stderr)
+            path.write_text(kept)
+        for name in ("wind", "wind-b"):
+            path = self.root / name / "game.log"
+            kept = path.read_text()
+            path.write_text(kept + "x R4 still_wind on: shade\n")
+            self.assertEqual(self.run_score()[0], 2)
+            self.assertIn("ran with -r4_still_wind", self.stderr)
+            path.write_text(kept)
 
     def test_each_criterion_counts(self):
         def pixel(channel, value):
@@ -194,14 +243,14 @@ class Score(unittest.TestCase):
         for criterion, change in changes.items():
             with self.subTest(criterion):
                 code, report = self.vk_with(change)
-                opaque = report["frames"]["250"]["vk_still"]["opaque"]
+                opaque = report["frames"]["250"]["vk_wind"]["opaque"]
                 self.assertEqual((code, opaque["bad"], opaque[criterion]), (1, 1, 1 / 16))
 
     def test_geometry_on_one_side_is_bad_in_a_gated_class(self):
         for column, depth in ((3, 0), (7, 10)):
             with self.subTest(column=column):
                 code, report = self.vk_with(lambda p, c: p.__setitem__((0, column, 2), depth))
-                opaque = report["frames"]["250"]["vk_still"]["opaque"]
+                opaque = report["frames"]["250"]["vk_wind"]["opaque"]
                 self.assertEqual((code, opaque["bad"], opaque["coverage"] > 0), (1, 1, True))
 
     def test_non_finite_depth_or_normal_is_bad_on_either_side(self):
@@ -210,11 +259,11 @@ class Score(unittest.TestCase):
                 for column in (3, 7):  # geometry, sky
                     with self.subTest(side="vk", channel=channel, value=value, column=column):
                         code, report = self.vk_with(lambda p, c: p.__setitem__((0, column, channel), value))
-                        opaque = report["frames"]["250"]["vk_still"]["opaque"]
+                        opaque = report["frames"]["250"]["vk_wind"]["opaque"]
                         self.assertEqual((code, opaque["bad"], opaque["coverage"] > 0), (1, 1, True))
         position, color = gbuffer(lambda p: p.__setitem__((0, 3, 0), np.nan))
         vk(self.root / "vk", position, color)
-        for run in ("still", "still-b"):  # the same NaN on both R4 sides still counts
+        for run in ("still", "still-b", "wind", "wind-b"):  # the same NaN on both R4 sides still counts
             r4(self.root / run, position, color)
         code, report = self.run_score()
         self.assertEqual((code, report["frames"]["250"]["r4_repeat"]["opaque"]["bad"]), (1, 1))
@@ -224,6 +273,7 @@ class Score(unittest.TestCase):
         s.LIMITS.write_text(json.dumps(self.limits))
         position, color = gbuffer()
         r4(self.root / "wind", position, color)
+        r4(self.root / "wind-b", position, color)
         code, report = self.run_score("--r4-only")
         self.assertEqual(code, 1)
         self.assertEqual(len(report["failures"]), 2, report["failures"])
@@ -237,7 +287,7 @@ class Score(unittest.TestCase):
 
     def test_refusals(self):
         position, color = gbuffer()
-        for flag in ("--still", "--still-b", "--wind", "--sunless", "--vk"):
+        for flag in ("--still", "--still-b", "--wind", "--wind-b", "--sunless", "--vk"):
             with self.subTest(missing=flag), self.assertRaises(SystemExit):
                 self.run_score(drop=flag)
         moved = list(MATRIX)

@@ -3,6 +3,9 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 
+Criteria revision 2 (N7_V3_LIMITS.md): the reference is ordinary R4 with wind (--wind and its
+repeat --wind-b). Revision 1 gated Vulkan against still R4, and its final score failed.
+
 Every input is a run folder written by Run-V3R4.ps1 (R4: hashes.json and dump/) or by
 Start-VulkanCollect.ps1 (Vulkan: hashes.json, l/f<frame>/main.vp and m/f<frame>/). Limits come
 only from v3_r4_limits.json. A frame is refused when the view-projection matrices differ
@@ -14,8 +17,8 @@ octahedral normal, hemi or material differ beyond the limits. Classes, exclusive
   trees  Vulkan object ID belongs to a tree batch
   unlit  R4 pre_aa scene_color does not change with the sun at zero (no direct sun)
   opaque everything else, water and geometry found on one side only included
---r4-only gates still-a against still-b, and the wind run, before any Vulkan colour is scored;
-it still reads the Vulkan object IDs for the tree class.
+--r4-only gates still-a against still-b and wind-a against wind-b before any Vulkan colour is
+scored; it still reads the Vulkan object IDs for the tree class and checks the logged wind.
 Exit: 0 passed, 1 gate failed, 2 bad or refused input.
 """
 import argparse
@@ -96,6 +99,20 @@ def check_late_bones(run, name, frames):
     late = [line for line in re.findall(r"N7LATEBONES play=(-?\d+) ([^\r\n]*)", text) if int(line[0]) in frames]
     need(not late, f"{name}: invalid run, {len(late)} skeletons recalculated after their draw, "
          + "; ".join(f"play={play} {rest}" for play, rest in late[:4]))
+
+
+def check_wind(runs, frames):
+    """The Vulkan run and both R4 wind runs logged the same wind values on every gated frame."""
+    logged = {}
+    for name in ("wind", "wind-b", "vk"):
+        text = (runs[name] / "game.log").read_text(encoding="utf-8", errors="replace")
+        need(name == "vk" or "R4 still_wind on" not in text, f"{name}: the wind reference ran with -r4_still_wind")
+        logged[name] = dict(re.findall(r"(?:R4DUMP|R5VK collect) wind play=(\d+) v=(\S+)", text))
+    for name, got in logged.items():
+        for frame in frames:
+            want = logged["wind"].get(str(frame))
+            need(want and got.get(str(frame)) == want,
+                 f"{name}: wind of frame {frame} is missing or differs from the wind run")
 
 
 def r4_frame(run, frame, scene=False):
@@ -235,25 +252,30 @@ def total(frames, comparison, name):
 def score(args):
     limits = json.loads(LIMITS.read_text())
     need(limits.get("status") == "approved" and limits.get("approver"), "limits are not approved")
-    runs = {"still": args.still, "still-b": args.still_b, "wind": args.wind, "sunless": args.sunless, "vk": args.vk}
+    runs = {"still": args.still, "still-b": args.still_b, "wind": args.wind, "wind-b": args.wind_b,
+            "sunless": args.sunless, "vk": args.vk}
     need(GRASS_FRAME not in args.frames or args.grass_on, f"--grass-on is required with frame {GRASS_FRAME}")
     if args.grass_on:
         runs["grass-on"] = args.grass_on
-    same_inputs(runs, {"still", "still-b", "wind", "vk"})
+    same_inputs(runs, {"still", "still-b", "wind", "wind-b", "vk"})
     for name, run in runs.items():
         check_switches(run, name, VK_SWITCHES if name == "vk" else {})
         check_late_bones(run, name, args.frames)
+    check_wind(runs, args.frames)
     comparisons = {"r4_repeat": "still-b", "r4_wind": "wind"}
-    frames, failures, report = {}, [], {"limits": limits}
+    repeats = ("r4_repeat", "r4_wind_repeat")
+    frames, failures, report = {}, [], {"revision": 2, "limits": limits}
     for frame in args.frames:
         still = r4_frame(args.still, frame, scene=True)
         sunless = r4_frame(args.sunless, frame, scene=True)
         vk = vk_frame(args.vk, frame, still)
         sides = {name: r4_frame(runs[run], frame) for name, run in comparisons.items()}
-        for name, other in list(sides.items()) + [("sunless", sunless)]:
+        wind_b = r4_frame(args.wind_b, frame)
+        for name, other in list(sides.items()) + [("wind-b", wind_b), ("sunless", sunless)]:
             check_matrix(still["matrix"], other["matrix"], f"{name} frame {frame}")
             need((other["width"], other["height"]) == (still["width"], still["height"]), f"{name}: resolution differs")
         entry = {name: measure(still, still, other, vk["trees"], sunless, limits) for name, other in sides.items()}
+        entry["r4_wind_repeat"] = measure(still, sides["r4_wind"], wind_b, vk["trees"], sunless, limits)
         if not args.r4_only:
             entry["vk_still"] = measure(still, still, vk, vk["trees"], sunless, limits)
             entry["vk_wind"] = measure(still, sides["r4_wind"], vk, vk["trees"], sunless, limits)
@@ -266,18 +288,19 @@ def score(args):
         if frame == GRASS_FRAME and entry["grass_pixels"] < GRASS_MIN_PIXELS:
             failures.append(f"frame {frame} grass run differs from still on {entry['grass_pixels']} px, need {GRASS_MIN_PIXELS}")
         for name in GATED:
-            ratio = entry["r4_repeat"][name]["bad_ratio"]
-            if ratio > limits["r4_repeat_max_bad_ratio"]:
-                failures.append(f"frame {frame} R4 repeat {name}: {ratio:.5f}")
+            for repeat, label in zip(repeats, ("still", "wind")):
+                ratio = entry[repeat][name]["bad_ratio"]
+                if ratio > limits["r4_repeat_max_bad_ratio"]:
+                    failures.append(f"frame {frame} R4 {label} repeat {name}: {ratio:.5f}")
             if not args.r4_only:
-                ratio = entry["vk_still"][name]["bad_ratio"]
+                ratio = entry["vk_wind"][name]["bad_ratio"]
                 if ratio > limits["max_bad_ratio"][name]:
                     failures.append(f"frame {frame} Vulkan {name}: {ratio:.5f}")
     for name, minimum in limits["min_class_pixels"].items():
-        pixels = total(frames, "r4_repeat" if args.r4_only else "vk_still", name)[0]
+        pixels = total(frames, "r4_repeat" if args.r4_only else "vk_wind", name)[0]
         if pixels < minimum:
             failures.append(f"only {pixels} {name} pixels over all frames, need {minimum}")
-    planted = [("r4", "r4_repeat", "r4_wind")] + ([] if args.r4_only else [("vk", "vk_still", "vk_wind")])
+    planted = [("r4", "r4_repeat", "r4_wind")] + ([] if args.r4_only else [("vk", "vk_wind", "vk_still")])
     report["planted"] = {}
     for name, base, fault in planted:
         increase = total(frames, fault, "trees")[1] - total(frames, base, "trees")[1]
@@ -291,7 +314,7 @@ def score(args):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for flag in ("--still", "--still-b", "--wind", "--sunless", "--vk"):
+    for flag in ("--still", "--still-b", "--wind", "--wind-b", "--sunless", "--vk"):
         p.add_argument(flag, type=Path, required=True)
     p.add_argument("--grass-on", type=Path, help="R4 run with grass")
     p.add_argument("--frames", type=lambda s: [int(x) for x in s.split(",")], required=True)
