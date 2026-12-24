@@ -62,6 +62,9 @@
 #include <vector>
 #include <shellapi.h>
 #include "../../xrGame/ImmersionReplay.h"
+#include "../../xr_3da/igame_persistent.h"
+#include "../../xr_3da/environment.h"
+#include "../xrRender/xrRender_console.h"
 
 namespace r4dump {
 struct Format { const char* label; unsigned bpp; unsigned components; const char* bits; const char* numeric; };
@@ -190,7 +193,16 @@ inline bool selected() {
     State& s = state();
     const int play = ImmersionReplay::PlayFrameIndex();
     if (play < 0 || std::find(s.frames.begin(), s.frames.end(), play) == s.frames.end()) return false;
-    if (play != s.curPlay) { s.curPlay = play; s.seq[0] = s.seq[1] = 0; s.view[0] = s.view[1] = State::ViewState{}; }
+    if (play != s.curPlay) {
+        s.curPlay = play; s.seq[0] = s.seq[1] = 0; s.view[0] = s.view[1] = State::ViewState{};
+        // The sources of the Vulkan collector's Wind section, in the same order (level_shadow_bridge.h).
+        if (g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv) {
+            CEnvironment& e = g_pGamePersistent->Environment();
+            const Fvector4& t = ps_ssfx_wind_trees;
+            Msg("R4DUMP wind play=%d v=%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", play, e.CurrentEnv->wind_direction,
+                e.CurrentEnv->wind_velocity, e.wind_anim.x, e.wind_anim.y, e.wind_anim.z, t.x, t.y, t.z, t.w);
+        }
+    }
     return true;
 }
 // Call at the start of a view's phase_combine (before its first dump) with the pending history-reset

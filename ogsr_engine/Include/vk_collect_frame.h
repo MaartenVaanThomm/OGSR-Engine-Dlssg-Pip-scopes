@@ -64,7 +64,7 @@ bool staticExtra(const level_view::View& view, Surface&& surface, std::vector<vk
 
 // Sections the module draws. The collector builds, checks and captures the full view;
 // submitFrame gets only these. V3 draws none; V4 and V5 add a bit in the commit that draws it.
-inline constexpr uint32_t submittedSections = 0;
+inline constexpr uint32_t submittedSections = vk_frame::Section::wind;
 
 inline vk_frame::View submittedView(vk_frame::View view, uint32_t allowed = submittedSections) noexcept
 {
@@ -108,15 +108,19 @@ inline StaticCounts staticCounts(const level_view::View& view, const std::vector
     return out;
 }
 
-// The removed-caster control: drops the first static caster of one cascade and
-// closes the ordinal gap, so the frame stays valid and only the comparison against
-// the reference can find it.
-inline bool dropCaster(level_shadow::Cascade& cascade, level_shadow::Static& dropped)
+// The removed-caster control: drops the first static caster of one cascade that
+// matches and closes the ordinal gap, so the frame stays valid and only the
+// comparison against the reference can find it.
+template <class Match>
+bool dropCaster(level_shadow::Cascade& cascade, level_shadow::Static& dropped, Match&& match)
 {
-    if (cascade.statics.empty())
+    size_t at = 0;
+    while (at < cascade.statics.size() && !match(cascade.statics[at]))
+        ++at;
+    if (at == cascade.statics.size())
         return false;
-    dropped = cascade.statics.front();
-    cascade.statics.erase(cascade.statics.begin());
+    dropped = cascade.statics[at];
+    cascade.statics.erase(cascade.statics.begin() + at);
     const uint32_t gap = dropped.ordinal;
     for (auto& draw : cascade.statics)
         if (draw.ordinal > gap)
@@ -128,6 +132,40 @@ inline bool dropCaster(level_shadow::Cascade& cascade, level_shadow::Static& dro
         if (model.ordinal > gap)
             --model.ordinal;
     return true;
+}
+
+inline bool dropCaster(level_shadow::Cascade& cascade, level_shadow::Static& dropped)
+{
+    return dropCaster(cascade, dropped, [](const level_shadow::Static&) { return true; });
+}
+
+// Which caster the control removes. Offview: a visual the main view does not draw,
+// so its shadow can only come from the caster stream. Unknown text matches nothing.
+enum class DropKind { Any, Offview, Cutout, Unknown };
+inline DropKind dropKind(const char* text) noexcept
+{
+    if (!*text)
+        return DropKind::Any;
+    if (!std::strcmp(text, ":offview"))
+        return DropKind::Offview;
+    return std::strcmp(text, ":cutout") ? DropKind::Unknown : DropKind::Cutout;
+}
+
+inline bool dropCaster(
+    level_shadow::Cascade& cascade, const level_view::View& view, DropKind kind, level_shadow::Static& dropped)
+{
+    return dropCaster(cascade, dropped, [&](const level_shadow::Static& s) {
+        if (kind == DropKind::Offview)
+        {
+            for (const level_view::Draw& draw : view.draws)
+                if (draw.visual == s.visual)
+                    return false;
+            return true;
+        }
+        if (kind == DropKind::Cutout)
+            return s.mode == level_shadow::Mode::Cutout;
+        return kind == DropKind::Any;
+    });
 }
 
 // Caster records in the word layout of DX12's .issued/.trees/.models receipts,
