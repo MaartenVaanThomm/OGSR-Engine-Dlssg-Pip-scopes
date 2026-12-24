@@ -761,6 +761,15 @@ VkImageView LightTargets::view(Plane plane) const
     return s.planes[index].view;
 }
 
+VkImage LightTargets::image(Plane plane) const
+{
+    const State& s = *state_;
+    const uint32_t index = planeIndex(plane);
+    check(s.bound(), "Vulkan LightTargets image before prepare");
+    check(s.planes[index].image != VK_NULL_HANDLE, "Vulkan LightTargets image is missing");
+    return s.planes[index].image;
+}
+
 void LightTargets::beginFrame(VkCommandBuffer cmd)
 {
     state_->beginFrame(cmd);

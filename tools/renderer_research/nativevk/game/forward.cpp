@@ -189,9 +189,9 @@ struct ForwardPass::State
         return sets;
     }
 
-    void record(VkCommandBuffer command, const ForwardInputs& in, const Target& color, const Target& depth)
+    void record(VkCommandBuffer command, const ForwardInputs& in, const Attachment& color, const Attachment& depth)
     {
-        if (color.format() != kColor[0] || depth.format() != kDepth)
+        if (color.format != kColor[0] || depth.format != kDepth)
             throw std::runtime_error("forward: target format");
         if (!in.forward)
             throw std::runtime_error("forward: missing inputs");
@@ -204,24 +204,24 @@ struct ForwardPass::State
         for (uint32_t i = 0; i < f.count; ++i)
             if (f.draws[i].level.mode == static_cast<uint32_t>(level_forward::Kind::Water) && !in.frameImages)
                 throw std::runtime_error("forward: missing water images");
-        const std::vector<VkDescriptorSet> sets = fill(in, color.extent());
+        const std::vector<VkDescriptorSet> sets = fill(in, color.extent);
 
         VkRenderingAttachmentInfo attachment{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        attachment.imageView = color.view();
+        attachment.imageView = color.view;
         attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
         attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         VkRenderingAttachmentInfo tested = attachment;
-        tested.imageView = depth.view();
+        tested.imageView = depth.view;
         tested.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
-        rendering.renderArea.extent = color.extent();
+        rendering.renderArea.extent = color.extent;
         rendering.layerCount = 1;
         rendering.colorAttachmentCount = 1;
         rendering.pColorAttachments = &attachment;
         rendering.pDepthAttachment = &tested;
         vkCmdBeginRendering(command, &rendering);
-        setViewport(command, color.extent());
+        setViewport(command, color.extent);
         for (uint32_t i = 0; i < f.count; ++i)
         {
             const vk_frame::LevelDraw& d = f.draws[i].level;
@@ -252,7 +252,7 @@ ForwardPass::ForwardPass(VkPhysicalDevice physical, VkDevice device)
 }
 ForwardPass::~ForwardPass() = default;
 void ForwardPass::record(
-    VkCommandBuffer command, const ForwardInputs& inputs, const Target& color, const Target& depth)
+    VkCommandBuffer command, const ForwardInputs& inputs, const Attachment& color, const Attachment& depth)
 {
     state_->record(command, inputs, color, depth);
 }

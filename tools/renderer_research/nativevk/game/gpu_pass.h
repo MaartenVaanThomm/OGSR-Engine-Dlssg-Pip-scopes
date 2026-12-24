@@ -13,7 +13,7 @@
 namespace gamevk
 {
 // One 2D image, one mip, device-local, with a view. Usage: attachment,
-// sampled and transfer source.
+// sampled, transfer source and transfer destination.
 class Target
 {
 public:
