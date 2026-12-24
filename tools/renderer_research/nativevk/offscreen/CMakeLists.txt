@@ -43,4 +43,5 @@ target_include_directories(n7_module_frames PRIVATE "${engine_include}")
 target_link_libraries(n7_module_frames PRIVATE Vulkan::Headers)
 target_compile_features(n7_module_frames PRIVATE cxx_std_20)
 target_compile_options(n7_module_frames PRIVATE /utf-8 /W4 /permissive-)
-target_compile_definitions(n7_module_frames PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_definitions(n7_module_frames PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN
+    "POINT_RAW_TOLERANCE=\"${CMAKE_CURRENT_SOURCE_DIR}/point_raw_tolerance.txt\"")

@@ -2675,6 +2675,9 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         light.view = packet.view;
         light.projection = packet.projection;
         light.response = packet.directResponse;
+        // R4's accum_omni_unshadowed.ps multiplies by the raw light colour (it
+        // does not include check_screenspace.h); every other light linearises.
+        light.pointRaw = 1;
         light.lights = packet.lights;
         light.lightCount = packet.lightCount;
         light.sun = sections->sun;
