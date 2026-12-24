@@ -31,6 +31,34 @@ TEST(VkCollect, DropCasterClosesTheOrdinalGapAndRemovesOneRecord)
     CHECK(!vk_collect::dropCaster(empty, dropped));
 }
 
+TEST(VkCollect, DropCasterPicksOffviewAndCutoutCasters)
+{
+    using Kind = vk_collect::DropKind;
+    CHECK(vk_collect::dropKind("") == Kind::Any);
+    CHECK(vk_collect::dropKind(":offview") == Kind::Offview);
+    CHECK(vk_collect::dropKind(":cutout") == Kind::Cutout);
+    CHECK(vk_collect::dropKind(":tree") == Kind::Unknown);
+
+    level_shadow::Static seen{}, hidden{}, leaf{};
+    seen.ordinal = 0, seen.visual = 7;
+    hidden.ordinal = 1, hidden.visual = 8;
+    leaf.ordinal = 2, leaf.visual = 9, leaf.mode = level_shadow::Mode::Cutout;
+    level_view::View view;
+    view.draws.resize(2);
+    view.draws[0].visual = 7;
+    view.draws[1].visual = 9;
+    const auto drop = [&](Kind kind) {
+        level_shadow::Cascade cascade;
+        cascade.statics = {seen, hidden, leaf};
+        level_shadow::Static dropped{};
+        return vk_collect::dropCaster(cascade, view, kind, dropped) ? dropped.visual : 0u;
+    };
+    CHECK_EQ(drop(Kind::Any), 7u);
+    CHECK_EQ(drop(Kind::Offview), 8u);
+    CHECK_EQ(drop(Kind::Cutout), 9u);
+    CHECK_EQ(drop(Kind::Unknown), 0u);
+}
+
 TEST(VkCollect, CasterWordsUseTheReceiptLayout)
 {
     const vk_frame::LevelDraw level{1, 2, 3, 1, 4, 5, 32, 6, 7, 8, 9, -1, 24, 10, 0.5f, 2};

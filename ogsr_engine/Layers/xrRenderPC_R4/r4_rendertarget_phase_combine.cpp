@@ -18,6 +18,8 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
     {
         const bool dumpPip = RImplementation.IsRenderingPipScope();
         const u32 dumpCtx = cmd_list.context_id;
+        if (!dumpPip)
+            r4dump::logDisplayInputs(shader_exports.get_dof_params());
         // Snapshot this view's sizes and TAA/jitter state before the first record. The pending history
         // reset is only meaningful for the main view (PiP has no history: -1).
         r4dump::noteView(dumpPip, dumpPip ? -1 : (m_resetTemporalHistory ? 1 : 0), GetRenderWidth(), GetRenderHeight(), GetDisplayWidth(), GetDisplayHeight());
@@ -828,4 +830,5 @@ void CRenderTarget::render_flare(CBackend& cmd_list, light* L)
 
 
     cmd_list.Render(D3DPT_TRIANGLELIST, VS_Offset, 0, 4, 0, 2);
+    r4dump::lampFlare();
 }

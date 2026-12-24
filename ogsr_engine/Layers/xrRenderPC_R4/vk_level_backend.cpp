@@ -87,15 +87,17 @@ class VkLevelBackend final : public level_backend::Backend
     // An environment variable, because the command line is close to its 511 byte limit.
     void applyControl()
     {
-        char value[8]{};
-        if (GetEnvironmentVariableA("OGSR_VK_DROP_CASTER", value, sizeof(value)) != 1 ||
-            pending.view.directory.empty() || !pending.view.shadows.active)
+        // <cascade>[:offview|:cutout]
+        char value[16]{};
+        const DWORD length = GetEnvironmentVariableA("OGSR_VK_DROP_CASTER", value, sizeof(value));
+        if (!length || length >= sizeof(value) || pending.view.directory.empty() || !pending.view.shadows.active)
             return;
         const uint32_t cascade = static_cast<uint32_t>(value[0] - '0');
         level_shadow::Static dropped{};
-        const bool ok = cascade < 3u && vk_collect::dropCaster(pending.view.shadows.cascades[cascade], dropped);
-        Msg("R5VK collect control drop_caster cascade=%u applied=%u ordinal=%u visual=%u", cascade, ok ? 1u : 0u,
-            dropped.ordinal, dropped.visual);
+        const bool ok = cascade < 3u && vk_collect::dropCaster(
+            pending.view.shadows.cascades[cascade], pending.view, vk_collect::dropKind(value + 1), dropped);
+        Msg("R5VK collect control drop_caster cascade=%u kind=%s applied=%u ordinal=%u visual=%u", cascade,
+            value + 1, ok ? 1u : 0u, dropped.ordinal, dropped.visual);
     }
 
     bool buildScene()
@@ -386,6 +388,11 @@ public:
                 std::fwrite(pending.view.viewProjection, sizeof(float), 16, matrix);
                 std::fclose(matrix);
             }
+            // The wind the module gets; the V4 launcher compares it with R4's.
+            if (const vk_frame::Wind* w = pending.packed.wind)
+                Msg("R5VK collect wind play=%u v=%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", pending.view.play,
+                    w->direction, w->velocity, w->anim[0], w->anim[1], w->anim[2], w->setup[0], w->setup[1],
+                    w->setup[2], w->setup[3]);
             Msg("R5VK collect capture play=%u sun=%u written=%u dropped_sections=0x%x", pending.view.play,
                 pending.packed.sun ? 1u : 0u, written ? 1u : 0u, dropped);
         }

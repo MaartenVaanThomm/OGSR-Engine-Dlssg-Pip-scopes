@@ -62,6 +62,9 @@
 #include <vector>
 #include <shellapi.h>
 #include "../../xrGame/ImmersionReplay.h"
+#include "../../xr_3da/igame_persistent.h"
+#include "../../xr_3da/environment.h"
+#include "../xrRender/xrRender_console.h"
 
 namespace r4dump {
 struct Format { const char* label; unsigned bpp; unsigned components; const char* bits; const char* numeric; };
@@ -73,6 +76,8 @@ struct State {
     FILE* manifest = nullptr;
     unsigned long long budget = 0, used = 0;
     int curPlay = -2;
+    int envPlay = -2;
+    unsigned flareFrame = 0, flares = 0;
     unsigned seq[2] = {0, 0};
     // Per-view snapshot taken at the start of that view's phase_combine; used by every record of the
     // view so jitter/size state cannot drift (the PiP view overwrites the jitter globals).
@@ -190,8 +195,33 @@ inline bool selected() {
     State& s = state();
     const int play = ImmersionReplay::PlayFrameIndex();
     if (play < 0 || std::find(s.frames.begin(), s.frames.end(), play) == s.frames.end()) return false;
-    if (play != s.curPlay) { s.curPlay = play; s.seq[0] = s.seq[1] = 0; s.view[0] = s.view[1] = State::ViewState{}; }
+    if (play != s.curPlay) {
+        s.curPlay = play; s.seq[0] = s.seq[1] = 0; s.view[0] = s.view[1] = State::ViewState{};
+        // The sources of the Vulkan collector's Wind section, in the same order (level_shadow_bridge.h).
+        if (g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv) {
+            CEnvironment& e = g_pGamePersistent->Environment();
+            const Fvector4& t = ps_ssfx_wind_trees;
+            Msg("R4DUMP wind play=%d v=%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g", play, e.CurrentEnv->wind_direction,
+                e.CurrentEnv->wind_velocity, e.wind_anim.x, e.wind_anim.y, e.wind_anim.z, t.x, t.y, t.z, t.w);
+        }
+    }
     return true;
+}
+// A lamp flare sprite was drawn in this device frame.
+inline void lampFlare() {
+    State& s = state();
+    if (s.flareFrame != unsigned(Device.dwFrame)) { s.flareFrame = unsigned(Device.dwFrame); s.flares = 0; }
+    ++s.flares;
+}
+// Once per selected play frame, at the main view's phase_combine: what the V5 display step would need.
+inline void logDisplayInputs(const Fvector4& dof) {
+    State& s = state();
+    if (s.envPlay == s.curPlay || !g_pGamePersistent || !g_pGamePersistent->Environment().CurrentEnv) return;
+    s.envPlay = s.curPlay;
+    CEnvironment& e = g_pGamePersistent->Environment();
+    Msg("R4DUMP display play=%d rain=%.9g wetness=%.9g dof=%.9g,%.9g,%.9g,%.9g lamp_flares=%u", s.curPlay,
+        e.CurrentEnv->rain_density, e.wetness_factor, dof.x, dof.y, dof.z, dof.w,
+        s.flareFrame == unsigned(Device.dwFrame) ? s.flares : 0u);
 }
 // Call at the start of a view's phase_combine (before its first dump) with the pending history-reset
 // flag (main only; pass -1 for PiP) and the target sizes. Snapshots the TAA/jitter globals for that view.
