@@ -614,8 +614,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             scene::Frame frame(level, options(-1));
             frame.view.sections = vk_frame::Section::sun;
             frame.view.sun = &sun;
-            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_needs_wind", "sun without wind",
-                vk_frame::Section::sun);
+            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_needs_wind", "sun without wind");
         }
         {
             scene::Options o = options(-1);
@@ -624,8 +623,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             frame.view.sections = vk_frame::Section::wind | vk_frame::Section::sun;
             frame.view.wind = &wind;
             frame.view.sun = &sun;
-            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_inactive", "sun section with the sun off",
-                vk_frame::Section::sun);
+            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_inactive", "sun section with the sun off");
         }
         {
             scene::Frame frame(level, options(36));
