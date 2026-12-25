@@ -9,6 +9,9 @@ Runs per viewpoint: r4-a, r4-b, r4-sunless (r2_sun_lumscale 0), r4-nograss (-r4_
 adds r4-noshafts (r_sunshafts_mode st_opt_off) and r4-noflare (r_lens_flare off).
 -Exe: the R4 build with the pre_forward dump and drawcounts lines (worker A). Without them the
 script still runs and reports effects and counts as not measured.
+Resumable: a run whose folder has the dump manifest, game.log, no failed.txt and this exe's hash is
+skipped; any other folder of that name is renamed to <name>.old-<time>, never overwritten. While
+another engine runs or the test lock is busy, the run is retried every 60 s for up to 8 h.
 Disk: about 0.3 GB per dumped frame and run, about 20 GB for everything.
 -Monitor: DELA252 (AW2725DF) normally; DELA1EB (DELL) while D:\N8M2\use-dell.txt exists.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D
@@ -57,64 +60,97 @@ if (-not $DryRun) {
 }
 "monitor=$Monitor"
 
+$exeHash = if (Test-Path -LiteralPath $Exe) { (Get-FileHash -LiteralPath $Exe).Hash }
+if (-not $DryRun -and -not $exeHash) { throw "$Exe not found" }
+function Test-Complete($dir) {
+    foreach ($file in 'dump\manifest.jsonl', 'game.log', 'hashes.json') {
+        if (-not (Test-Path -LiteralPath "$dir\$file")) { return $false }
+    }
+    if (Test-Path -LiteralPath "$dir\failed.txt") { return $false }
+    $ran = @(Get-Content -LiteralPath "$dir\hashes.json" -Raw | ConvertFrom-Json) |
+        Where-Object { $_.Path -like '*\xrEngine.exe' }
+    return $exeHash -and $ran.Hash -eq $exeHash
+}
+
 foreach ($view in $Viewpoints) {
-    $runs = @('r4-a', 'r4-b', 'r4-sunless', 'r4-nograss') + $(if ($view -eq 'stock') { 'r4-noshafts', 'r4-noflare' })
-    foreach ($run in $runs) {
-        $outDir = "$OutRoot\$view-$run"
-        $ltx = switch ($run) {
+    $names = @('r4-a', 'r4-b', 'r4-sunless', 'r4-nograss') + $(if ($view -eq 'stock') { 'r4-noshafts', 'r4-noflare' })
+    foreach ($name in $names) {
+        $outDir = "$OutRoot\$view-$name"
+        $ltx = switch ($name) {
             'r4-sunless' { Set-Key $base 'r2_sun_lumscale' '0' }
             'r4-noshafts' { Set-Key $base 'r_sunshafts_mode' 'st_opt_off' }
             'r4-noflare' { Set-Key $base 'r_lens_flare' 'off' }
             default { $base }
         }
-        $noGrass = if ($run -eq 'r4-nograss') { '-r4_no_grass ' }
+        $noGrass = if ($name -eq 'r4-nograss') { '-r4_no_grass ' }
         $argLine = "-ltx v4.ltx -bg_window -nodlssg -immersion_sim -immersion_reference -immersion_replay p.imr " +
             "-r4_reference_pose $noGrass-r4_attach_dump_frames $($views[$view].Frames) -r4_attach_dump_max_mb 4096 " +
             "-r4_attach_dump_dir $outDir\dump -start server(test/single/alife/load) client(localhost)"
         if ($argLine.Length + $game.Length + 3 -ge 511) { throw 'argument line too long' }
-        if ($DryRun) { "$view-${run}: $argLine"; continue }
-        if (Test-Path -LiteralPath $outDir) { throw "$outDir already exists" }
-        if ($view -eq 'pond') {
-            python "$PSScriptRoot\pond\make_pond_script.py" "$Play\gamedata.sq_configs" "$OutRoot\bind_stalker.script"
-            if ($LASTEXITCODE) { throw 'make_pond_script.py failed' }
-        }
-        & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V5 scout / $view-$run" -WaitSeconds 600 -Run {
-            if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
-            if (Test-Path -LiteralPath $override) { throw "$override already exists" }
-            New-Item -ItemType Directory $outDir | Out-Null
-            try {
-                if ($view -eq 'pond') {
-                    New-Item -ItemType Directory -Force (Split-Path $override) | Out-Null
-                    Copy-Item -LiteralPath "$OutRoot\bind_stalker.script" $override
-                }
-                Copy-Item -LiteralPath $Exe -Destination $game -Force
-                Set-Content "$Play\_appdata_\v4.ltx" $ltx
-                Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
-                Copy-Item -LiteralPath $views[$view].Replay "$Play\_appdata_\p.imr" -Force
-                Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
-                New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
-                $argLine | Set-Content "$outDir\args.txt"
-                @($game, "$Play\_appdata_\p.imr", "$Play\_appdata_\v4.ltx", $save) |
-                    ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json |
-                    Set-Content "$outDir\hashes.json"
-                $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru
-                $null = $p.Handle
-                $timedOut = Wait-R5OnMonitor $p 900 $bounds "$outDir\window.txt"
-                if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
-                $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
-                    Sort-Object LastWriteTime | Select-Object -Last 1
-                if ($log) { Copy-Item $log.FullName "$outDir\game.log" }
-                if ($timedOut -or $p.ExitCode -or -not (Test-Path "$outDir\dump\manifest.jsonl")) {
-                    throw "$view-$run failed; see $outDir"
-                }
+        $state = if (Test-Complete $outDir) { 'complete, skipped' }
+            elseif (Test-Path -LiteralPath $outDir) { 'incomplete or another exe, moved aside and rerun' }
+            else { 'to run' }
+        if ($DryRun) { "$view-$name ($state): $argLine"; continue }
+        "$view-${name}: $state"
+        $deadline = (Get-Date).AddHours(8)
+        while ($state -ne 'complete, skipped') {
+            if (Test-Path -LiteralPath $outDir) {
+                Rename-Item -LiteralPath $outDir -NewName "$view-$name.old-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
             }
-            finally {
-                if ($view -eq 'pond') { Remove-Item -LiteralPath $override -Force -ErrorAction SilentlyContinue }
+            if ($view -eq 'pond') {
+                python "$PSScriptRoot\pond\make_pond_script.py" "$Play\gamedata.sq_configs" "$OutRoot\bind_stalker.script"
+                if ($LASTEXITCODE) { throw 'make_pond_script.py failed' }
+            }
+            try {
+                & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V5 scout / $view-$name" -WaitSeconds 600 -Run {
+                    if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
+                    if (Test-Path -LiteralPath $override) { throw "$override already exists" }
+                    New-Item -ItemType Directory $outDir | Out-Null
+                    $done = $false
+                    try {
+                        if ($view -eq 'pond') {
+                            New-Item -ItemType Directory -Force (Split-Path $override) | Out-Null
+                            Copy-Item -LiteralPath "$OutRoot\bind_stalker.script" $override
+                        }
+                        Copy-Item -LiteralPath $Exe -Destination $game -Force
+                        Set-Content "$Play\_appdata_\v4.ltx" $ltx
+                        Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
+                        Copy-Item -LiteralPath $views[$view].Replay "$Play\_appdata_\p.imr" -Force
+                        Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
+                        New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
+                        $argLine | Set-Content "$outDir\args.txt"
+                        @($game, "$Play\_appdata_\p.imr", "$Play\_appdata_\v4.ltx", $save) |
+                            ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json |
+                            Set-Content "$outDir\hashes.json"
+                        $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru
+                        $null = $p.Handle
+                        $timedOut = Wait-R5OnMonitor $p 900 $bounds "$outDir\window.txt"
+                        if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
+                        $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
+                            Sort-Object LastWriteTime | Select-Object -Last 1
+                        if ($log) { Copy-Item $log.FullName "$outDir\game.log" }
+                        if ($timedOut -or $p.ExitCode -or -not (Test-Path "$outDir\dump\manifest.jsonl")) {
+                            throw "$view-$name failed; see $outDir"
+                        }
+                        $done = $true
+                    }
+                    finally {
+                        if (-not $done) { Set-Content -LiteralPath "$outDir\failed.txt" "$view-$name did not finish" }
+                        if ($view -eq 'pond') { Remove-Item -LiteralPath $override -Force -ErrorAction SilentlyContinue }
+                    }
+                }
+                break
+            }
+            catch {
+                # Someone else has the machine: wait. Anything else stops the script.
+                if ("$_" -notmatch 'xrEngine or cdb already running|busy after \d+ s' -or (Get-Date) -gt $deadline) { throw }
+                "$view-${name}: $_ Retrying in 60 s."
+                Start-Sleep -Seconds 60
             }
         }
         foreach ($key in 'r_sunshafts_mode', 'r_lens_flare', 'r2_sun_lumscale') {
             if (Select-String -LiteralPath "$outDir\game.log" -SimpleMatch "Unknown command: $key" -Quiet) {
-                throw "$view-$run did not accept $key"
+                throw "$view-$name did not accept $key"
             }
         }
     }
