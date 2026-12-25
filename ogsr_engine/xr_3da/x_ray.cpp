@@ -262,6 +262,8 @@ bool ReadVkLevelCommand(const wchar_t* const* args, int count)
 }
 }
 
+static bool vkLeftLevel = false; // interactive: a level was played and left for the main menu
+
 void StartVkLevelLoading()
 {
     Console->Execute(vkLevelCommand.c_str());
@@ -298,7 +300,7 @@ void FinishVkLevelLoading()
 
     if (vk_game::closing)
         Msg(vk_game::reachedLevel ? "R5VK game closing" : "R5VK game loading canceled");
-    else if (!vk_game::reachedLevel && !vk_game::failed)
+    else if (!vk_game::reachedLevel && !vk_game::failed && !vkLeftLevel)
     {
         Msg("! R5VK game loading exited before Render->level_Load");
         vk_game::failed = true;
@@ -794,7 +796,7 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
     else if (E == eDisconnect)
     {
         const bool vkLiveReload = vk_game::selected && vk_game::live && !vk_game::failed && !vk_game::closing &&
-            Engine.Event.Peek("KERNEL:start");
+            (Engine.Event.Peek("KERNEL:start") || vk_startup::options.interactive);
         if (vk_game::selected && !vkLiveReload)
         {
             vk_game::closing = true;
@@ -812,7 +814,7 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
         }
         if (g_pGameLevel)
         {
-            if (!vk_game::selected)
+            if (!vk_game::selected || vk_startup::options.interactive)
                 Console->Execute("main_menu off");
             Console->Hide();
 
@@ -830,6 +832,13 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
         g_pGamePersistent->Disconnect();
         if (vkLiveReload)
             vk_game::reachedLevel = false;
+        // Interactive play may leave to the main menu, as in R4; other Vulkan runs close above.
+        if (vkLiveReload && vk_startup::options.interactive && !Engine.Event.Peek("KERNEL:start") &&
+            !Engine.Event.Peek("KERNEL:quit"))
+        {
+            vkLeftLevel = true;
+            Console->Execute("main_menu on");
+        }
     }
 }
 

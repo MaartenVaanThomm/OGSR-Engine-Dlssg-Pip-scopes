@@ -24,6 +24,7 @@
 #include "level_ui_images.h"
 #include "level_ui_tap.h"
 #include "r4_ui.h"
+#include "level_interactive.h"
 
 namespace vk_flat_detail
 {
@@ -66,7 +67,8 @@ inline State& state()
 
 inline int selectedIndex(uint32_t dev)
 {
-    if (!vk_startup::options.flat)
+    // Samples belong to the replay fixtures; interactive play archives nothing.
+    if (!vk_startup::options.flat || vk_startup::options.interactive)
         return -1;
 
     const uint32_t* list = kDefaultSamples;
@@ -92,7 +94,7 @@ inline int selectedIndex(uint32_t dev)
 
 inline uint32_t selectedCount()
 {
-    if (!vk_startup::options.flat)
+    if (!vk_startup::options.flat || vk_startup::options.interactive)
         return 0u;
     if (vk_startup::options.flatExitMenu)
         return static_cast<uint32_t>(std::size(kExitMenuSamples));
@@ -1039,6 +1041,14 @@ bool queueSave(const char* name)
     vk_flat_detail::State& s = vk_flat_detail::state();
     if (s.failed.load(std::memory_order_acquire))
         return false;
+
+    // The collect route has no readback for the save preview (N8), so interactive play saves
+    // without one: the game shows its placeholder. Replay runs keep the strict path.
+    if (level_interactive::enabled())
+    {
+        Msg("R5VK collect NOT DRAWN save_thumbnail");
+        return true;
+    }
 
     switch (s.save.request(name))
     {

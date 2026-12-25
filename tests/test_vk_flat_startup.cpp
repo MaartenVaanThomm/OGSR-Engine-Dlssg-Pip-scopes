@@ -2,6 +2,7 @@
 #include "../ogsr_engine/Include/vk_startup_options.h"
 
 #include <initializer_list>
+#include <string>
 #include <vector>
 
 // N6.3 -level_ui / -level_ui_exit_menu / -level_ui_inventory startup selection tests by
@@ -171,4 +172,50 @@ TEST(VkFlatStartup, OrdinaryModesAndLookalikesAreUnchanged)
         base.surface == flat.surface && base.foliage == flat.foliage && base.atmosphere == flat.atmosphere &&
         base.live == flat.live && base.world == flat.world && base.textures == flat.textures &&
         base.validation == flat.validation && base.controls == flat.controls);
+}
+
+// -n7_interactive: the Vulkan play session without a replay. Claude Sonnet 5.6 (claude-sonnet-5-6).
+namespace
+{
+const std::initializer_list<const wchar_t*> kPlay = {L"-renderer_r5_vk", L"-vk_live", L"-vk_world", L"-vk_collect",
+    L"-level_fx", L"-level_ui", L"-n7_interactive", L"-start", L"server(test)"};
+
+vk_startup::Options Play(std::initializer_list<const wchar_t*> extra, const wchar_t* without = nullptr)
+{
+    std::vector<const wchar_t*> args;
+    for (const wchar_t* arg : Join({kPlay, extra}))
+        if (!without || std::wstring_view(arg) != without)
+            args.push_back(arg);
+    return SelectV(args);
+}
+
+std::string Error(const vk_startup::Options& o) { return o.error ? o.error : ""; }
+}
+
+TEST(VkInteractive, Accepted)
+{
+    const auto o = Play({});
+    CHECK(!o.error && o.interactive && o.flat && o.collect);
+    CHECK(level_interactive_args::Enabled(level_interactive_args::Scan(Join({kPlay}).data(), static_cast<int>(kPlay.size()))));
+}
+
+TEST(VkInteractive, Rejected)
+{
+    CHECK(Error(Play({L"-immersion_reference"})) == "-n7_interactive cannot be combined with -immersion_* switches");
+    CHECK(Error(Play({L"-immersion_sim"})) == "-n7_interactive cannot be combined with -immersion_* switches");
+    CHECK(Error(Play({L"-immersion_replay", L"a.imr"})) == "-n7_interactive cannot be combined with -immersion_* switches");
+    CHECK(Error(Play({L"-n7_interactive"})) == "duplicate -n7_interactive request");
+    CHECK(Error(Play({}, L"-vk_collect")) == "-n7_interactive requires -vk_collect");
+    CHECK(Error(Play({}, L"-renderer_r5_vk")) == "-n7_interactive requires -renderer_r5_vk (not the R4 renderer)");
+    CHECK(Error(Play({}, L"-vk_live")) == "-n7_interactive requires -vk_live -vk_world");
+    CHECK(Error(Play({}, L"-level_ui")) == "-n7_interactive requires -level_fx -level_ui");
+    for (const wchar_t* route : {L"-level_ui_exit_menu", L"-level_ui_inventory", L"-vk_replay_next", L"-level_live_dir"})
+        CHECK(Error(Play({route, L"x.imr"})) == "-n7_interactive rejects replay-only and capture switches");
+    CHECK(!Play({}, L"-vk_collect").interactive);
+}
+
+TEST(VkInteractive, WithoutTheSwitchNothingChanges)
+{
+    CHECK(Error(Play({}, L"-n7_interactive")) == "flat UI requires exactly one -immersion_reference");
+    CHECK(!Play({}, L"-n7_interactive").interactive);
 }
