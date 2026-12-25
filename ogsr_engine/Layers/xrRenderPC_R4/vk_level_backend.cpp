@@ -24,6 +24,8 @@
 #include "../../Include/vk_skin.h"
 #include "../../Include/vk_game_api.h"
 #include "../../Include/vk_surface_draws.h"
+#include "../../xr_3da/CustomHUD.h"
+#include "level_interactive.h"
 
 extern ENGINE_API bool g_level_collect;
 
@@ -71,16 +73,35 @@ class VkLevelBackend final : public level_backend::Backend
     std::string rejected = "none";
     int rejectedOrdinal = -1;
 
+    // Run-time conditions the interactive preview draws without: frames it happened in, last of them.
+    std::map<std::string, std::pair<uint32_t, uint32_t>> notDrawn;
+
+    // A condition of the game state, not a user setting: true refuses the view. The
+    // interactive preview logs it and goes on.
+    bool refuseCondition(const char* name)
+    {
+        if (!level_interactive::enabled())
+            return true;
+        auto& [frames, last] = notDrawn[name];
+        if (!frames || last != Device.dwFrame)
+        {
+            if (!frames++)
+                Msg("R5VK collect NOT DRAWN %s", name);
+            last = Device.dwFrame;
+        }
+        return false;
+    }
+
     // R4 effects N7 does not draw (N7_DISPLAY_FORMAT.md), each tested where R4 tests it.
     // nullptr: none is on.
-    static const char* refusedSetting(bool pip)
+    const char* refusedSetting(bool pip)
     {
         const auto ext = [](auto flag) { return ps_r2_ls_flags_ext.test(flag) != 0; };
         const auto on = [](auto flag) { return ps_r2_ls_flags.test(flag) != 0; };
-        if (g_pGamePersistent && !fis_zero(g_pGamePersistent->Environment().wetness_factor))
+        if (g_pGamePersistent && !fis_zero(g_pGamePersistent->Environment().wetness_factor) && refuseCondition("wetness"))
             return "wetness";
         const auto& dof = shader_exports.get_dof_params();
-        if (!fis_zero(dof.x) || !fis_zero(dof.y) || !fis_zero(dof.z) || !fis_zero(dof.w))
+        if ((!fis_zero(dof.x) || !fis_zero(dof.y) || !fis_zero(dof.z) || !fis_zero(dof.w)) && refuseCondition("depth_of_field"))
             return "depth_of_field";
         if (!fis_zero(ps_ssfx_lut.x))
             return "ssfx_lut";
@@ -101,7 +122,7 @@ class VkLevelBackend final : public level_backend::Backend
         if (on(R2FLAG_SSFX_INDIRECT_LIGHT))
             return "indirect_light";
         const CRenderTarget* target = RImplementation.Target;
-        if (target && target->u_need_CM())
+        if (target && target->u_need_CM() && refuseCondition("color_map"))
             return "color_map";
         if (ext(R2FLAGEXT_LENS_FLARE) && r_lens_flare_mode == old_style_flare)
             return "old_style_flare";
@@ -117,10 +138,34 @@ class VkLevelBackend final : public level_backend::Backend
         // render_phase_sun.cpp:373: grass in the sun shadow maps, which the collector does not read.
         if (on(R2FLAG_SUN_DETAILS) && !Device.dwPrecacheFrame)
             return "sun_details";
+        // accum_volumetric: each shadowed light that is marked volumetric.
+        if (on(R2FLAG_VOLUMETRIC_LIGHTS))
+        {
+            for (const light* L : RImplementation.Lights.package.v_shadowed)
+                if (L->flags.bVolumetric)
+                {
+                    if (refuseCondition("volumetric_lights"))
+                        return "volumetric_lights";
+                    break;
+                }
+        }
+        // phase_combine draws the 3D item UI for the main view.
+        if (!pip && g_hud && g_hud->RenderActiveItemUIQuery() && refuseCondition("item_ui"))
+            return "item_ui";
+        // accum_direct_volumetric: the volumetric sun shafts.
+        if (!pip && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_VOLUMETRIC))
+            return "sunshafts_volumetric";
         // The only shafts N7 has are the OGSE ones.
         if (!pip && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR)
             return "sunshafts_manowar";
         return nullptr;
+    }
+
+    void reportNotDrawn()
+    {
+        for (const auto& [name, count] : notDrawn)
+            Msg("R5VK collect NOT DRAWN %s frames=%u", name.c_str(), count.first);
+        notDrawn.clear();
     }
 
     bool reject(const std::string& token, int ordinal = -1)
@@ -249,6 +294,7 @@ class VkLevelBackend final : public level_backend::Backend
 
     void clear()
     {
+        reportNotDrawn();
         hasPending = false;
         storage.reset();
         for (auto& set : sets)
