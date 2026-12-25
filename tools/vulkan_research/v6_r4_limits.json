@@ -1,0 +1,130 @@
+{
+ "author": "Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D",
+ "status": "draft",
+ "approver": "",
+ "note": "V6, vanilla standalone OGSR against ordinary R4. Frames are placeholders until vanilla R4 scouting; frames and minimums are signed by the lead before any Vulkan colour is read. Nothing is loosened after a Vulkan frame is scored.",
+ "first_frame": 800,
+ "bad_pixel": {
+  "rgb_255": 6
+ },
+ "stages": [
+  "encoded",
+  "toned",
+  "combined",
+  "output",
+  "presented"
+ ],
+ "max_bad_ratio": {
+  "frame": 0.02,
+  "opaque": 0.02,
+  "unlit": 0.02,
+  "trees": 0.05,
+  "grass": 0.05,
+  "sky": 0.02,
+  "water": 0.02,
+  "weapon": 0.02,
+  "local_lit": 0.02,
+  "effects": 0.02,
+  "fire_effects": 0.02,
+  "ui": 0.02
+ },
+ "max_bias_255": 2,
+ "r4_repeat_max_bad_ratio": 0.001,
+ "exposure": {
+  "max_relative": 0.01,
+  "r4_repeat_max_relative": 0.002
+ },
+ "weapon": {
+  "max_depth": 0.02,
+  "max_coverage_mismatch": 0.001
+ },
+ "tiles": {
+  "size": 64,
+  "bad_share": 0.5,
+  "max_tiles": 0
+ },
+ "min_frame_gate_pixels": 1000,
+ "fault": {
+  "min_good_to_bad": 200,
+  "min_good_to_bad_per_bad_to_good": 20
+ },
+ "viewpoints": {
+  "day": {
+   "frames": [],
+   "min_class_pixels": {
+    "opaque": 20000,
+    "unlit": 20000,
+    "trees": 20000,
+    "grass": 20000,
+    "sky": 20000,
+    "weapon": 20000,
+    "ui": 20000
+   },
+   "faults": {
+    "blend_linear": {
+     "stage": "encoded"
+    }
+   },
+   "control": true
+  },
+  "night": {
+   "frames": [],
+   "min_class_pixels": {
+    "local_lit": 20000
+   },
+   "faults": {
+    "no_particles": {
+     "stage": "encoded"
+    }
+   },
+   "control": true
+  },
+  "sun": {
+   "frames": [],
+   "min_class_pixels": {
+    "opaque": 20000,
+    "unlit": 20000,
+    "grass": 20000,
+    "sky": 20000,
+    "weapon": 20000,
+    "ui": 20000
+   },
+   "faults": {
+    "no_shafts": {
+     "stage": "combined"
+    }
+   },
+   "control": true
+  },
+  "pond": {
+   "frames": [],
+   "min_class_pixels": {
+    "sky": 20000,
+    "water": 20000
+   },
+   "faults": {
+    "no_water": {
+     "stage": "encoded"
+    }
+   },
+   "control": true
+  },
+  "shots": {
+   "frames": [],
+   "min_class_pixels": {
+    "effects": 20000,
+    "sky": 20000,
+    "unlit": 20000,
+    "weapon": 20000,
+    "ui": 20000
+   },
+   "faults": {
+    "no_particles": {
+     "stage": "encoded"
+    }
+   },
+   "control": true
+  }
+ },
+ "release_module_sha256": ""
+}
