@@ -435,6 +435,37 @@ TEST(LevelShadowModel, ValidateDrawHappy) {
     }
 }
 
+// The pond view-projection of play 665 (no camera roll): its second column
+// holds denormals, so world*VP products land below FLT_MIN, where a float
+// keeps few significant bits. R4 multiplies these in the same single precision.
+TEST(LevelShadowModel, ValidateDrawDenormalProducts) {
+    const float vp[16] = {
+        -0x1.33735ap-1f, -0x1.0afp-137f, -0x1.66fc72p-1f, -0x1.66d638p-1f,
+        -0x1.a5p-138f, 0x1.7f218ap+0f, 0.f, 0.f,
+        0x1.2e1554p-1f, 0x1.064p-137f, -0x1.6d5d4ap-1f, -0x1.6d3662p-1f,
+        -0x1.0e8a7p+7f, 0x1.2d04e8p+4f, -0x1.6734f8p+7f, -0x1.66a85p+7f};
+    auto rigid = MakeRigidMesh();
+    for (int step = 0; step < 64; ++step) {
+        const float angle = 0.0981747704f * static_cast<float>(step);
+        Draw d = MakeRigidDraw(rigid, vp, 0);
+        const float c = std::cos(angle), s = std::sin(angle);
+        const float world[16] = {c, 0.f, -s, 0.f, 0.f, 1.f, 0.f, 0.f, s, 0.f, c, 0.f, 3.f, 1.f, 7.f, 1.f};
+        for (std::uint32_t e = 0; e < 16u; ++e) {
+            d.world[e] = d.objectWorld[e] = world[e];
+            volatile float sum = 0.f;
+            for (std::uint32_t k = 0; k < 4u; ++k) {
+                const volatile float term = world[e / 4u * 4u + k] * vp[k * 4u + e % 4u];
+                sum = sum + term;
+            }
+            d.wvp[e] = sum;
+        }
+        CHECK(BothPaths(d, vp));
+        // A wrong value of that size is still refused.
+        d.wvp[9] += 1e-40f;
+        CHECK(!validateDraw(d, vp, false));
+    }
+}
+
 TEST(LevelShadowModel, ValidateDrawTypeBounds) {
     float transform[16];
     Nonsymmetric(transform);

@@ -49,7 +49,7 @@
 // 0 < vertices <= vb.size(), every selected index below vertices, finite
 // affine row-major objectWorld and world ([3,7,11,15] = 0,0,0,1), finite
 // wvp matching the double-precision row product world*cascade within
-// 1e-5*(sum of abs terms + abs reference) per element, rigid palette empty
+// 1e-5*(sum of abs terms + abs reference) + 2^-148 (float underflow) per element, rigid palette empty
 // with cached maxJoint zero, nonrigid palettes of 1..128 finite bone rows with
 // maxJoint < palette.size() and world bitwise identical to objectWorld,
 // alpha images passing validateImage with a finite threshold in [0,1], and
@@ -118,6 +118,10 @@ inline constexpr std::uint64_t kMaxIndices = 3145728;
 inline constexpr std::uint64_t kMaxBones = 128;
 inline constexpr std::uint32_t kMaxJointId = 128;
 inline constexpr double kWvpTolerance = 1e-5;
+// The four float products of one wvp element each round by at most 2^-150
+// when they underflow, whatever their size: a relative bound alone cannot hold
+// below FLT_MIN. A level camera has denormals in its view-projection.
+inline constexpr double kWvpUnderflow = 4.0 * 0x1p-150;
 inline constexpr float kMinLod = 0.09f;
 inline constexpr float kMaxLod = 1.f;
 inline constexpr float kResidualTolerance = 1e-5f;
@@ -348,7 +352,7 @@ inline bool validateDraw(const Draw& d, const float transform[16], bool inspect)
         const double stored = static_cast<double>(d.wvp[e]);
         const double diff = stored >= reference ? stored - reference : reference - stored;
         const double absRef = reference >= 0.0 ? reference : -reference;
-        if (!(diff <= detail::kWvpTolerance * (absSum + absRef)))
+        if (!(diff <= detail::kWvpTolerance * (absSum + absRef) + detail::kWvpUnderflow))
             return false;
     }
     if (geometry.influences == 0u) {
