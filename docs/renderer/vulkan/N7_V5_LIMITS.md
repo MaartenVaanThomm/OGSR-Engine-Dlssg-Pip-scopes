@@ -145,7 +145,7 @@ Exit: 0 passed, 1 gate failed, 2 refused, 3 incomplete. V5 needs exit 0 on all f
 
 | Item | State |
 |---|---|
-| `pre_forward` dump and R4 draw counts | built (`deb0348b6`, exe sha256 `8bc1f15a757d…`), not run in game |
+| `pre_forward` dump and R4 draw counts | built (`d1c693b28`, exe sha256 `9e9ccc869755…`), not run in game |
 | Module dumps, module draw counts, `OGSR_VK_V5_FAULT` | do not exist yet (worker C) |
 | Capture launcher for the Vulkan runs | not written; `Start-VulkanCollect.ps1` now records the module hash |
 | Owner's play session (N7_PLAN V5 row) | separate, not scored |
