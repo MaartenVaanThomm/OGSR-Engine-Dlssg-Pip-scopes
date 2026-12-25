@@ -483,6 +483,14 @@ void CLevel::CollectTracers(std::vector<level_particles::Vertex>& out, shared_st
     BulletManager().Render(&out);
 }
 
+bool CLevel::Draws3DPda()
+{
+    auto pGameSP = smart_cast<CUIGameSP*>(HUD().GetUI()->UIGame());
+    auto pActor = smart_cast<CActor*>(Level().CurrentEntity());
+    CPda* Pda = pActor ? pActor->GetPDA() : nullptr;
+    return Pda && Pda->Is3DPDA() && psActorFlags.test(AF_3D_PDA) && pGameSP && pGameSP->PdaMenu->IsShown();
+}
+
 void CLevel::OnRender()
 {
     inherited::OnRender();
@@ -504,9 +512,7 @@ void CLevel::OnRender()
         render_reshade_effects();
 
     auto pGameSP = smart_cast<CUIGameSP*>(HUD().GetUI()->UIGame());
-    auto pActor = smart_cast<CActor*>(Level().CurrentEntity());
-    CPda* Pda = pActor ? pActor->GetPDA() : nullptr;
-    const bool need_pda_render = Pda && Pda->Is3DPDA() && psActorFlags.test(AF_3D_PDA) && pGameSP->PdaMenu->IsShown();
+    const bool need_pda_render = Draws3DPda();
 
     if (need_pda_render)
     {

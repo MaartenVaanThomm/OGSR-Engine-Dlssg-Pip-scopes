@@ -38,11 +38,15 @@ V5 has to match the picture ordinary R4 shows, so it needs what R4 does between 
 | Volumetric sun shafts (`SS_VOLUMETRIC`: `volumetric`, `combined_ogse`) with shaft intensity above 0 | Off | **Refused by name** (`sunshafts_volumetric`) |
 | Volumetric lights (`accum_volumetric`: a shadowed light marked volumetric, with `R2FLAG_VOLUMETRIC_LIGHTS`) | Depends on the level's lamps | **Refused by name** (`volumetric_lights`). The engine tests the light list, so a light that R4's occlusion query would have dropped is refused too |
 | 3D item UI (`RenderActiveItemUIQuery`, main view) | Only with such an item active | **Refused by name** (`item_ui`) |
+| Rain (`rain_density` above 0), thunderbolt, dynamic wet surfaces (`render_rain::init`'s test), fading portals, 3D PDA, HUD sorted geometry | Run-time | **Refused by name** (`rain`, `thunderbolt`, `wet_surfaces`, `faded_portals`, `pda_3d`, `hud_sorted`) |
+| Scopes (3DSS lens and reticle) | Run-time | Not in N7. A replay logs `NOT DRAWN scope play=<n>` for each such frame and goes on |
+| Ambient occlusion (`r2_ssao`), `ssfx_shadows_enable`, `ssfx_sss_enable`, fog volumes with `r3_volumetric_smoke` | Off; the level may have no fog volume | **Refused by name** (`ambient_occlusion`, `ssfx_shadows`, `ssfx_sss`, `volumetric_smoke`) |
+| Anti-aliasing other than off (`r_aa_mode`) | TAA in `p.ltx`: comparisons must set it off | **Refused by name** (`anti_aliasing`) |
 | UI | On | ABI 13 |
 
 "Refused" means that the engine reports the setting by name and the frame is not submitted. A comparison must never pass because an effect was silently left out.
 
-The interactive preview (`-n7_interactive`, never a source of reference frames) does not end on a condition of the game state: wetness, depth of field, the colour map, volumetric lights and the item UI. It logs `R5VK collect NOT DRAWN <name>` once per level, draws the frame without the effect, and logs `NOT DRAWN <name> frames=<n>` when the level is unloaded. User settings are refused there too.
+The interactive preview (`-n7_interactive`, never a source of reference frames) does not end on a condition of the game state: every run-time condition above, wetness, depth of field, the colour map, volumetric lights, the item UI, anti-aliasing and scopes. It logs `R5VK collect NOT DRAWN <name>` once per level, draws the frame without the effect, and logs `NOT DRAWN <name> frames=<n>` when the level is unloaded. User settings are refused there too.
 
 ## Scene encoding
 

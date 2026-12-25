@@ -1410,6 +1410,19 @@ void CRender::LoadSWIs(CStreamReader* base_fs)
 
 void CRender::Load3DFluid()
 {
+    levelFogVolumes = 0;
+    {
+        string_path name;
+        if (FS.exist(name, fsgame::level, fsgame::level_files::level_fog_vol))
+        {
+            IReader* file = FS.r_open(name);
+            if (file->r_u16() == 3)
+                levelFogVolumes = file->r_u32();
+            FS.r_close(file);
+        }
+        Msg("R5 level fog_volumes=%u", levelFogVolumes);
+    }
+
     if (HW.noLegacy) // fluid volumes are D3D11 simulations; not collected
         return;
 
