@@ -8,6 +8,7 @@
 #include "n7_spv.h"
 #include "transparent_constants.h"
 
+#include <map>
 #include <array>
 #include <cstring>
 #include <iterator>
@@ -30,6 +31,9 @@ void check(bool ok, const char* what)
 }
 }
 
+// Which influence counts each family has a vertex shader for (bit per count).
+constexpr uint32_t kInfluences[kFamilies]{3, 3, 1, 2, 1, 3};
+
 struct Transparent::State
 {
     struct Draw
@@ -40,15 +44,14 @@ struct Transparent::State
         uint32_t indexCount = 0, firstIndex = 0;
         int32_t baseVertex = 0;
         VkDescriptorSet set{};
+        VkPipeline pipeline{};
     };
 
     explicit State(VkDevice device) : device(device), geometry(device), uniforms(device) {}
     ~State()
     {
-        for (auto& family : pipelines)
-            for (VkPipeline pipeline : family)
-                if (pipeline)
-                    vkDestroyPipeline(device, pipeline, nullptr);
+        for (const auto& [key, pipeline] : pipelines)
+            vkDestroyPipeline(device, pipeline, nullptr);
         if (pool)
             vkDestroyDescriptorPool(device, pool, nullptr);
         if (layout)
@@ -64,12 +67,80 @@ struct Transparent::State
     VkPhysicalDeviceMemoryProperties memory{};
     VkDescriptorSetLayout setLayout{};
     VkPipelineLayout layout{};
-    VkPipeline pipelines[kFamilies][2]{}; // [family - 1][bone influences]
+    std::map<uint32_t, VkPipeline> pipelines; // by family, bone influences and state
+    VkFormat scene{}, mask{}, depth{};
+    VkCullModeFlags cull{};
     VkSampler pointMip{}, trilinear{};
     VkDescriptorPool pool{};
     MappedBuffer geometry, uniforms;
     std::vector<Draw> draws; // by TransparentDraw index
     const vk_frame::Blended* blended = nullptr;
+
+    // Built on first use; the blend is the draw's ABI 14 state, never its family.
+    VkPipeline pipeline(uint32_t family, uint32_t bones, uint32_t state)
+    {
+        const uint32_t key = family << 16 | bones << 12 | state;
+        if (const auto found = pipelines.find(key); found != pipelines.end())
+            return found->second;
+        const Shader pixels[kFamilies]{{n7_spv::transparent1_PSMain, "PSMain"}, {n7_spv::transparent2_PSMain, "PSMain"},
+            {n7_spv::transparent3_PSMain, "PSMain"}, {n7_spv::transparent4_PSMain, "PSMain"},
+            {n7_spv::transparent5_PSMain, "PSMain"}, {n7_spv::transparent6_PSMain, "PSMain"}};
+        const Shader vertices[kFamilies][2]{
+            {{n7_spv::transparent1_bone0_VSMain, "VSMain"}, {n7_spv::transparent1_bone1_VSMain, "VSMain"}},
+            {{n7_spv::transparent2_bone0_VSMain, "VSMain"}, {n7_spv::transparent2_bone1_VSMain, "VSMain"}},
+            {{n7_spv::transparent3_bone0_VSMain, "VSMain"}, {}},
+            {{}, {n7_spv::transparent4_bone1_VSMain, "VSMain"}},
+            {{n7_spv::transparent5_bone0_VSMain, "VSMain"}, {}},
+            {{n7_spv::transparent6_bone0_VSMain, "VSMain"}, {n7_spv::transparent6_bone1_VSMain, "VSMain"}}};
+
+        const VkVertexInputBindingDescription model[2]{
+            {0, kModelStride, VK_VERTEX_INPUT_RATE_VERTEX}, {1, kNormalStride, VK_VERTEX_INPUT_RATE_VERTEX}};
+        const VkVertexInputAttributeDescription rigid[3]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+            {1, 0, VK_FORMAT_R32G32_SFLOAT, 12}, {2, 1, VK_FORMAT_R32G32B32_SFLOAT, 0}};
+        const VkVertexInputAttributeDescription skinned[4]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+            {1, 0, VK_FORMAT_R32G32_SFLOAT, 12}, {2, 0, VK_FORMAT_R16G16B16A16_UINT, 20},
+            {3, 1, VK_FORMAT_R32G32B32_SFLOAT, 0}};
+        const VkVertexInputBindingDescription levelBinding{0, kLevelStride, VK_VERTEX_INPUT_RATE_VERTEX};
+        const VkVertexInputAttributeDescription levelAttributes[6]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+            {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 12}, {2, 0, VK_FORMAT_R8G8B8A8_UNORM, 16},
+            {3, 0, VK_FORMAT_R8G8B8A8_UNORM, 20}, {4, 0, VK_FORMAT_R16G16_SINT, 24}, {5, 0, VK_FORMAT_R16G16_SINT, 28}};
+
+        check(!vertices[family - 1][bones].code.empty(), "family without a shader for this influence count");
+        const uint32_t mode = state & 0xffu;
+        check(mode >= 1 && mode <= 3 && !(state >> 9), "unknown blend state");
+        const VkBlendFactor source = mode == 2 ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_SRC_ALPHA;
+        const VkBlendFactor destination = mode == 1 ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ONE;
+        const VkPipelineColorBlendAttachmentState blend{VK_TRUE, source, destination, VK_BLEND_OP_ADD, source,
+            destination, VK_BLEND_OP_ADD,
+            VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
+                VK_COLOR_COMPONENT_A_BIT};
+        const VkFormat color = family == kGlass ? mask : scene;
+        PipelineDesc desc;
+        desc.vertex = vertices[family - 1][bones];
+        desc.pixel = pixels[family - 1];
+        desc.layout = layout;
+        if (family == kLightmap)
+        {
+            desc.bindings = {&levelBinding, 1};
+            desc.attributes = levelAttributes;
+        }
+        else
+        {
+            desc.bindings = model;
+            if (bones)
+                desc.attributes = skinned;
+            else
+                desc.attributes = rigid;
+        }
+        desc.colors = {&color, 1};
+        desc.depth = depth;
+        desc.depthWrite = (state >> 8) & 1u;
+        desc.blend = {&blend, 1};
+        desc.cull = cull;
+        const VkPipeline built = graphicsPipeline(device, desc);
+        pipelines.emplace(key, built);
+        return built;
+    }
 };
 
 Transparent::Transparent(VkPhysicalDevice physical, VkDevice device, VkFormat scene, VkFormat mask, VkFormat depth,
@@ -110,65 +181,7 @@ Transparent::Transparent(VkPhysicalDevice physical, VkDevice device, VkFormat sc
     layoutInfo.pSetLayouts = &s.setLayout;
     require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &s.layout), "transparent pipeline layout");
 
-    const Shader pixels[kFamilies]{{n7_spv::transparent1_PSMain, "PSMain"}, {n7_spv::transparent2_PSMain, "PSMain"},
-        {n7_spv::transparent3_PSMain, "PSMain"}, {n7_spv::transparent4_PSMain, "PSMain"},
-        {n7_spv::transparent5_PSMain, "PSMain"}, {n7_spv::transparent6_PSMain, "PSMain"}};
-    const Shader vertices[kFamilies][2]{
-        {{n7_spv::transparent1_bone0_VSMain, "VSMain"}, {n7_spv::transparent1_bone1_VSMain, "VSMain"}},
-        {{n7_spv::transparent2_bone0_VSMain, "VSMain"}, {n7_spv::transparent2_bone1_VSMain, "VSMain"}},
-        {{n7_spv::transparent3_bone0_VSMain, "VSMain"}, {}},
-        {{}, {n7_spv::transparent4_bone1_VSMain, "VSMain"}},
-        {{n7_spv::transparent5_bone0_VSMain, "VSMain"}, {}},
-        {{n7_spv::transparent6_bone0_VSMain, "VSMain"}, {n7_spv::transparent6_bone1_VSMain, "VSMain"}}};
-
-    const VkVertexInputBindingDescription model[2]{
-        {0, kModelStride, VK_VERTEX_INPUT_RATE_VERTEX}, {1, kNormalStride, VK_VERTEX_INPUT_RATE_VERTEX}};
-    const VkVertexInputAttributeDescription rigid[3]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
-        {1, 0, VK_FORMAT_R32G32_SFLOAT, 12}, {2, 1, VK_FORMAT_R32G32B32_SFLOAT, 0}};
-    const VkVertexInputAttributeDescription skinned[4]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
-        {1, 0, VK_FORMAT_R32G32_SFLOAT, 12}, {2, 0, VK_FORMAT_R16G16B16A16_UINT, 20},
-        {3, 1, VK_FORMAT_R32G32B32_SFLOAT, 0}};
-    const VkVertexInputBindingDescription levelBinding{0, kLevelStride, VK_VERTEX_INPUT_RATE_VERTEX};
-    const VkVertexInputAttributeDescription levelAttributes[6]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
-        {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 12}, {2, 0, VK_FORMAT_R8G8B8A8_UNORM, 16},
-        {3, 0, VK_FORMAT_R8G8B8A8_UNORM, 20}, {4, 0, VK_FORMAT_R16G16_SINT, 24}, {5, 0, VK_FORMAT_R16G16_SINT, 28}};
-
-    for (uint32_t family = 1; family <= kFamilies; ++family)
-        for (uint32_t bones = 0; bones < 2; ++bones)
-        {
-            if (vertices[family - 1][bones].code.empty())
-                continue;
-            const VkBlendFactor destination = family == 1 || family == 4 ? VK_BLEND_FACTOR_ONE
-                                                                         : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-            const VkPipelineColorBlendAttachmentState blend{VK_TRUE, VK_BLEND_FACTOR_SRC_ALPHA, destination,
-                VK_BLEND_OP_ADD, VK_BLEND_FACTOR_SRC_ALPHA, destination, VK_BLEND_OP_ADD,
-                VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-                    VK_COLOR_COMPONENT_A_BIT};
-            const VkFormat color = family == kGlass ? mask : scene;
-            PipelineDesc desc;
-            desc.vertex = vertices[family - 1][bones];
-            desc.pixel = pixels[family - 1];
-            desc.layout = s.layout;
-            if (family == kLightmap)
-            {
-                desc.bindings = {&levelBinding, 1};
-                desc.attributes = levelAttributes;
-            }
-            else
-            {
-                desc.bindings = model;
-                if (bones)
-                    desc.attributes = skinned;
-                else
-                    desc.attributes = rigid;
-            }
-            desc.colors = {&color, 1};
-            desc.depth = depth;
-            desc.depthWrite = false;
-            desc.blend = {&blend, 1};
-            desc.cull = cull;
-            s.pipelines[family - 1][bones] = graphicsPipeline(device, desc);
-        }
+    s.scene = scene, s.mask = mask, s.depth = depth, s.cull = cull;
 }
 
 Transparent::~Transparent() = default;
@@ -230,7 +243,7 @@ void Transparent::prepare(const vk_frame::Frame& frame, uint32_t view, const Lev
                       normals.stride == kNormalStride && normals.vertexCount >= mesh.vertexCount,
                 "mesh layout");
             check(m.firstIndex <= mesh.indexCount && m.indexCount <= mesh.indexCount - m.firstIndex, "mesh range");
-            check(mesh.influences < 2 && s.pipelines[d.family - 1][mesh.influences], "family and influences");
+            check(mesh.influences < 2 && (kInfluences[d.family - 1] >> mesh.influences & 1u), "family and influences");
             out.bones = mesh.influences;
             check(!out.bones || (m.palette && m.boneCount && m.boneCount * 48ull <= kPaletteBytes &&
                                     mesh.maxJoint < m.boneCount),
@@ -289,6 +302,8 @@ void Transparent::prepare(const vk_frame::Frame& frame, uint32_t view, const Lev
                 std::memcpy(uniform + kConstantsStride, d.model.palette, size_t(d.model.boneCount) * 48);
             }
         }
+
+        out.pipeline = s.pipeline(d.family, out.bones, d.state);
 
         VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         allocate.descriptorPool = s.pool;
@@ -364,7 +379,7 @@ void Transparent::draw(VkCommandBuffer command, const vk_frame::PassItem& item) 
     check(item.kind == static_cast<uint32_t>(vk_frame::ItemKind::Transparent) && item.index < s.draws.size(),
         "item out of range");
     const State::Draw& d = s.draws[item.index];
-    vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, s.pipelines[d.family - 1][d.bones]);
+    vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, d.pipeline);
     vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, s.layout, 0, 1, &d.set, 0, nullptr);
     vkCmdBindVertexBuffers(command, 0, d.family == kLightmap ? 1 : 2, d.vertex, d.offset);
     vkCmdBindIndexBuffer(command, d.index, d.indexOffset, VK_INDEX_TYPE_UINT16);

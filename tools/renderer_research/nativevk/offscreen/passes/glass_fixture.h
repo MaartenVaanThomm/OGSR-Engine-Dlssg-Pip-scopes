@@ -218,6 +218,7 @@ private:
             static_cast<uint32_t>(draws.size())});
         vk_frame::TransparentDraw d{};
         d.family = c.family;
+        d.state = c.family == 1 || c.family == 4 ? 3u : 1u;
         d.normals = d.image = d.cube = vk_frame::unused;
         const auto at = corners(tile, c.reversed);
         if (c.family == 5)

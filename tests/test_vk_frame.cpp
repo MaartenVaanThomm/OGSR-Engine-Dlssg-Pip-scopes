@@ -572,9 +572,11 @@ TEST(VkFrame, SubmittedViewDropsSectionsAndStillPasses)
     const vk_frame::View drawn = vk_collect::submittedView(full);
     CHECK_EQ(vk_collect::armedSections(drawn), vk_frame::Section::wind | vk_frame::Section::sun |
         vk_frame::Section::local | vk_frame::Section::wallmarks | vk_frame::Section::meadow |
-        vk_frame::Section::equipment | vk_frame::Section::emissive);
-    CHECK(drawn.wind && drawn.sun && drawn.local && drawn.meadow && drawn.equipment && drawn.wallmarks && drawn.emissive && !drawn.forward);
-    CHECK_EQ(drawn.sections, vk_collect::submittedSections);
+        vk_frame::Section::equipment | vk_frame::Section::emissive | vk_frame::Section::forward |
+        vk_frame::Section::blended);
+    CHECK(drawn.wind && drawn.sun && drawn.local && drawn.meadow && drawn.equipment && drawn.wallmarks &&
+        drawn.emissive && drawn.forward && drawn.blended);
+    CHECK_EQ(drawn.sections, vk_collect::submittedSections & ~vk_frame::Section::display); // no display source
     vk_frame::Frame submitted = *frame;
     submitted.views = &drawn;
     CHECK_EQ(f.check(submitted), std::string());
@@ -1006,7 +1008,7 @@ TEST(VkFrame, DisplaySectionActiveInactiveAndWrong)
     DisplayFixture d(*packed);
     CHECK_EQ(f.check(d.frame), std::string());
     CHECK_EQ(vk_collect::armedSections(d.view), vk_frame::Section::all);
-    CHECK(vk_collect::submittedView(d.view).display == nullptr);
+    CHECK(vk_collect::submittedView(d.view).display == &d.display);
     d.display.shafts = nullptr, d.display.flare = nullptr; // R4 draws neither this frame
     CHECK_EQ(f.check(d.frame), std::string());
     d.display.shafts = &d.shafts, d.display.flare = &d.flare;
@@ -1023,7 +1025,8 @@ TEST(VkFrame, DisplaySectionActiveInactiveAndWrong)
     fault(x.sunColor[2], nan, "display_nonfinite");
     fault(x.final.base1[3], nan, "display_nonfinite");
     fault(x.grading[1], 1.1f, "display_grading_range");
-    fault(x.bloom[2], -0.1f, "display_bloom_range");
+    fault(x.bloom[1], -0.1f, "display_bloom_range");
+    fault(x.bloom[2], 0.1f, "display_bloom_range");
     fault(x.blur[0], 0.9f, "display_blur_range");
     fault(x.blur[3], 10.5f, "display_blur_range");
     fault(x.middleGray[0], 0.f, "display_middle_gray");
@@ -1164,7 +1167,7 @@ level_display::Source displaySource()
     level_display::Final final{};
     final.color = 7, final.gray = 8, final.brightness = {1.f, 2.f, 3.f}, final.noise = {4.f, 5.f, 6.f, 7.f};
     d.final = final;
-    d.middleGray = {1.f, 0.f, 1.f, 0.f}, d.bloom = {1.f, 2.f, 3.f, 4.f}, d.blur = {1.f, 2.f, 3.f, 4.f};
+    d.middleGray = {1.f, 0.f, 1.f, 0.f}, d.bloom = {1.f, 2.f, 0.f, 4.f}, d.blur = {1.f, 2.f, 3.f, 4.f};
     d.exposure = 1.1f, d.gamma = 0.9f, d.saturation = 1.f, d.flareBlend = 0.25f;
     d.grading = {0.1f, 0.2f, 0.3f}, d.sunDirection = {0.f, -1.f, 0.f}, d.sunColor = {4.f, 5.f, 6.f};
     d.useAces = true, d.combineBloom = false;

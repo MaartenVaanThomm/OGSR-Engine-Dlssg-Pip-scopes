@@ -9,6 +9,7 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -37,6 +38,9 @@ struct DisplayChainFrame
     const EmissiveInputs* emissive;      // null: the emissive target stays black
     // Exposure history survives a new generation, so the chain reads this nowhere.
     uint32_t sceneGeneration;
+    // Capture hook: the combined image before the sun sprite, left in
+    // SHADER_READ_ONLY_OPTIMAL. The callee restores the layout.
+    std::function<void(VkCommandBuffer, const Target&)> afterCombine;
 };
 
 class DisplayChain
@@ -45,7 +49,7 @@ public:
     static constexpr uint32_t slots = 2;
     static constexpr VkFormat outputFormat = VK_FORMAT_B8G8R8A8_UNORM;
 
-    DisplayChain(VkPhysicalDevice physical, VkDevice device, float mipBias = 0.f);
+    DisplayChain(VkPhysicalDevice physical, VkDevice device, float mipBias); // r__tf_mipbias
     ~DisplayChain();
     DisplayChain(const DisplayChain&) = delete;
     DisplayChain& operator=(const DisplayChain&) = delete;

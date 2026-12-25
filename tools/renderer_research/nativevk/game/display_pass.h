@@ -37,5 +37,5 @@ private:
 };
 
 // Linear, mip-linear, with R4's r__tf_mipbias.
-VkSampler displaySampler(VkDevice device, VkSamplerAddressMode mode, float mipBias = 0.f);
+VkSampler displaySampler(VkDevice device, VkSamplerAddressMode mode, float mipBias);
 }

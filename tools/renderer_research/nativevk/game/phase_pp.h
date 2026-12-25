@@ -26,7 +26,7 @@ class PhasePp
 {
 public:
     // noiseAddress: the test plants a clamped noise sampler; R4 wraps.
-    PhasePp(VkPhysicalDevice physical, VkDevice device, float mipBias = 0.f,
+    PhasePp(VkPhysicalDevice physical, VkDevice device, float mipBias,
         VkSamplerAddressMode noiseAddress = VK_SAMPLER_ADDRESS_MODE_REPEAT,
         VkFormat output = VK_FORMAT_R8G8B8A8_UNORM, uint32_t sets = 1);
     ~PhasePp();
