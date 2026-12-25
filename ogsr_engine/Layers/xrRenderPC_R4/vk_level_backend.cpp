@@ -25,6 +25,7 @@
 #include "../../Include/vk_game_api.h"
 #include "../../Include/vk_surface_draws.h"
 #include "../../xr_3da/CustomHUD.h"
+#include "../../xr_3da/thunderbolt.h"
 #include "level_interactive.h"
 
 extern ENGINE_API bool g_level_collect;
@@ -94,7 +95,8 @@ class VkLevelBackend final : public level_backend::Backend
 
     // R4 effects N7 does not draw (N7_DISPLAY_FORMAT.md), each tested where R4 tests it.
     // nullptr: none is on.
-    const char* refusedSetting(bool pip)
+    // play: the view's play number, for the scope line of a replay.
+    const char* refusedSetting(bool pip, uint32_t play)
     {
         const auto ext = [](auto flag) { return ps_r2_ls_flags_ext.test(flag) != 0; };
         const auto on = [](auto flag) { return ps_r2_ls_flags.test(flag) != 0; };
@@ -155,6 +157,48 @@ class VkLevelBackend final : public level_backend::Backend
         // accum_direct_volumetric: the volumetric sun shafts.
         if (!pip && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_VOLUMETRIC))
             return "sunshafts_volumetric";
+        if (g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv)
+        {
+            CEnvironment& environment = g_pGamePersistent->Environment();
+            const float density = environment.CurrentEnv->rain_density;
+            if (density > 0.f && refuseCondition("rain"))
+                return "rain";
+            if (environment.eff_Thunderbolt && environment.eff_Thunderbolt->Active() && refuseCondition("thunderbolt"))
+                return "thunderbolt";
+            // render_rain::init()'s test.
+            const float rain = ps_ssfx_gloss_method == 0 ? density : environment.wetness_factor;
+            if (on(R3FLAG_DYN_WET_SURF) && !fis_zero(rain, EPS_L) && refuseCondition("wet_surfaces"))
+                return "wet_surfaces";
+        }
+        if (g_pGameLevel && g_pGameLevel->Draws3DPda() && refuseCondition("pda_3d"))
+            return "pda_3d";
+        if (!pip)
+        {
+            R_dsgraph_structure& graph = RImplementation.get_imm_context();
+            if (graph.PortalTraverser.faded_count() && refuseCondition("faded_portals"))
+                return "faded_portals";
+            if (!graph.mapHUDSorted.empty() && refuseCondition("hud_sorted"))
+                return "hud_sorted";
+            // Scopes are outside N7. A replay goes on: the scorer refuses the
+            // log only if a scored frame has this line.
+            if (!graph.mapScopeHUDSorted.empty())
+            {
+                if (level_interactive::enabled())
+                    refuseCondition("scope");
+                else if (play != level_live::kUnavailablePlay)
+                    Msg("R5VK collect NOT DRAWN scope play=%u", play);
+            }
+        }
+        if (ps_r_pp_aa_mode && refuseCondition("anti_aliasing"))
+            return "anti_aliasing";
+        if (ps_r_ao_quality)
+            return "ambient_occlusion";
+        if (on(R2FLAGEXT_SSFX_SHADOWS))
+            return "ssfx_shadows";
+        if (on(R2FLAGEXT_SSFX_SSS))
+            return "ssfx_sss";
+        if (RImplementation.levelFogVolumes && on(R3FLAG_VOLUMETRIC_SMOKE))
+            return "volumetric_smoke";
         // The only shafts N7 has are the OGSE ones.
         if (!pip && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR)
             return "sunshafts_manowar";
@@ -435,7 +479,7 @@ public:
             ++preplaySubmitted;
         else if (!loggedPreplay)
             reportPreplay();
-        if (const char* setting = refusedSetting(source.pip))
+        if (const char* setting = refusedSetting(source.pip, source.play))
             return reject(setting);
         // The module resolves submitFrame frames with R4's height fog and does
         // not read View::heightFog yet.

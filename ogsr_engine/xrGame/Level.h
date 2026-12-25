@@ -204,6 +204,7 @@ public:
     virtual void OnFrame(void);
     virtual void OnRender();
     void CollectTracers(std::vector<level_particles::Vertex>& out, shared_str& shader, shared_str& texture) override;
+    bool Draws3DPda() override;
     void OnRenderFlatUi() override; // N6.3 -level_ui Vulkan: real UI draws only
     void cl_Process_Event(u16 dest, u16 type, NET_Packet& P);
     void cl_Process_Spawn(NET_Packet& P);
