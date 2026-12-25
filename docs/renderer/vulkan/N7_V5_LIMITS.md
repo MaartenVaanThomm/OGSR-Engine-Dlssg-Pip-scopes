@@ -148,6 +148,17 @@ python score_v5.py --viewpoint stock --r4-a <o>\r4-a --r4-b <o>\r4-b --sunless <
 
 Exit: 0 passed, 1 gate failed, 2 refused, 3 incomplete. The marks viewpoint also takes `--nomarks <o>\r4-nomarks`. V5 needs exit 0 on all five viewpoints. Tests: `python -m unittest test_score_v5` (synthetic runs, including the pond water raster, local_lit and the scouting tool).
 
+## HUD emissive and HUD sorted: not compared with R4
+
+On the stock and torch replays both appear on one loading frame only (precache 57; device frame 28 in Vulkan, 30 in R4). No scored frame draws them, so V5 does not cover them.
+
+| Draws | State |
+|---|---|
+| HUD emissive | drawn, tested offscreen (`offscreen/passes/emissive.cpp`, pass `emissive_hud`), not compared with R4 |
+| HUD sorted | drawn since `674c10d23` (no longer refused), tested offscreen (`offscreen/passes/glass.cpp`), not compared with R4. HUD particles and lightmapped HUD sorted draws are still refused by name (`level_transparent_bridge.h`, at `f39871e81`) |
+
+Comparing the loading frame was considered once and not done. R4 dumps and module captures are both selected by replay play number, which a loading frame does not have: it would take a second selection key in the R4 dump, the engine's capture view and the scorer, plus sunless and grass-off references for a frame whose view and exposure are not the replay's.
+
 ## Not covered here
 
 | Item | State |
