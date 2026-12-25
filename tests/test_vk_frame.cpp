@@ -572,9 +572,11 @@ TEST(VkFrame, SubmittedViewDropsSectionsAndStillPasses)
     const vk_frame::View drawn = vk_collect::submittedView(full);
     CHECK_EQ(vk_collect::armedSections(drawn), vk_frame::Section::wind | vk_frame::Section::sun |
         vk_frame::Section::local | vk_frame::Section::wallmarks | vk_frame::Section::meadow |
-        vk_frame::Section::equipment | vk_frame::Section::emissive);
-    CHECK(drawn.wind && drawn.sun && drawn.local && drawn.meadow && drawn.equipment && drawn.wallmarks && drawn.emissive && !drawn.forward);
-    CHECK_EQ(drawn.sections, vk_collect::submittedSections);
+        vk_frame::Section::equipment | vk_frame::Section::emissive | vk_frame::Section::forward |
+        vk_frame::Section::blended);
+    CHECK(drawn.wind && drawn.sun && drawn.local && drawn.meadow && drawn.equipment && drawn.wallmarks &&
+        drawn.emissive && drawn.forward && drawn.blended);
+    CHECK_EQ(drawn.sections, vk_collect::submittedSections & ~vk_frame::Section::display); // no display source
     vk_frame::Frame submitted = *frame;
     submitted.views = &drawn;
     CHECK_EQ(f.check(submitted), std::string());
@@ -1006,7 +1008,7 @@ TEST(VkFrame, DisplaySectionActiveInactiveAndWrong)
     DisplayFixture d(*packed);
     CHECK_EQ(f.check(d.frame), std::string());
     CHECK_EQ(vk_collect::armedSections(d.view), vk_frame::Section::all);
-    CHECK(vk_collect::submittedView(d.view).display == nullptr);
+    CHECK(vk_collect::submittedView(d.view).display == &d.display);
     d.display.shafts = nullptr, d.display.flare = nullptr; // R4 draws neither this frame
     CHECK_EQ(f.check(d.frame), std::string());
     d.display.shafts = &d.shafts, d.display.flare = &d.flare;

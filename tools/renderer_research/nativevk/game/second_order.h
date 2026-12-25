@@ -35,10 +35,6 @@ struct SecondOrderInputs
     std::span<const VkImageView> cubes;      // by Frame::cubes index
     VkImageView environment = VK_NULL_HANDLE; // weather cube of the lightmap family
     VkImageView sky[2]{};                    // weatherSky cube views (forward water)
-    // ABI 14 ParticleDraw::state by particle index, or empty (particles.h).
-    std::span<const uint32_t> particleStates;
-    // ABI 14 Blended::hudViewProjection: null without HUD particles.
-    const float* hudViewProjection = nullptr;
     // The resolved scene: R16G16B16A16_SFLOAT with transfer source and
     // destination usage, COLOR_ATTACHMENT_OPTIMAL before and after.
     VkImage scene = VK_NULL_HANDLE;

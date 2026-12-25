@@ -247,7 +247,7 @@ Result run(const offscreen::Device& device, Plant plant)
         VkDevice device;
         VkSampler sampler;
         ~Sampler() { vkDestroySampler(device, sampler, nullptr); }
-    } wrap{device.device, gamevk::displaySampler(device.device, VK_SAMPLER_ADDRESS_MODE_REPEAT)};
+    } wrap{device.device, gamevk::displaySampler(device.device, VK_SAMPLER_ADDRESS_MODE_REPEAT, 0.f)};
 
     vk_display::SunShafts shafts{in.shafts.intensity, in.shafts.length, in.shafts.radius};
     vk_display::FlareQuad flare{};
@@ -286,7 +286,7 @@ Result run(const offscreen::Device& device, Plant plant)
     constexpr int w = fx::width, h = fx::height, sw = fx::smallWidth, sh = fx::smallHeight;
     FrameImages f0(device, w, h, 1.f), f1(device, w, h, .3f), f2(device, w, h, 1.6f), dropped(device, w, h, .05f),
         f3(device, w, h, .6f), f4(device, sw, sh, 1.2f);
-    gamevk::DisplayChain chain(device.physical, device.device);
+    gamevk::DisplayChain chain(device.physical, device.device, 0.f);
     Commands commands(device); // destroyed first: it waits for the queue
     chain.resize(f0.extent);
 

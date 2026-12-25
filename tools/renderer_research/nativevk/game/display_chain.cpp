@@ -187,6 +187,8 @@ void DisplayChain::record(VkCommandBuffer command, const DisplayChainFrame& f)
     s.passes.bloomCombine(command, settings, screen, m.up[4]->sampledView(), m.bloom);
     s.passes.combine(
         command, settings, lit->sampledView(), m.bloom.sampledView(), blueNoise, s.noiseSampler, m.combined);
+    if (f.afterCombine)
+        f.afterCombine(command, m.combined);
     if (d.flare)
     {
         DisplaySprite quad{};

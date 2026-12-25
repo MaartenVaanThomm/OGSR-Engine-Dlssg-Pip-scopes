@@ -13,6 +13,7 @@
 #include "transparent.h"
 
 #include <stdexcept>
+#include <vector>
 
 namespace gamevk
 {
@@ -145,8 +146,13 @@ struct SecondOrder::State
                 transparent.prepare(*in.frame, in.view, *in.level, *in.frameImages, *in.levelTextures, in.cubes,
                     in.environment);
             if (b->particleCount)
-                particles.prepare(*b, *in.frameImages, in.frame->imageCount, in.position, v.scene->vp,
-                    in.particleStates, in.hudViewProjection, in.extent);
+            {
+                std::vector<uint32_t> states(b->particleCount);
+                for (uint32_t i = 0; i < b->particleCount; ++i)
+                    states[i] = b->particles[i].state;
+                particles.prepare(*b, *in.frameImages, in.frame->imageCount, in.position, v.scene->vp, states,
+                    b->hudViewProjection, in.extent);
+            }
         }
         const auto transparentItem = [&](const vk_frame::PassItem& item) { transparent.draw(command, item); };
         const auto list = [&](Particles::Stage stage) {

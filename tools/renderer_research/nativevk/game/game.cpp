@@ -18,6 +18,8 @@
 // mistral-large-4-0 (Mistral Vibe, T3 Code sub-agent), 15 December 2026.
 // N71Host2 deferred boot/generation gating & state-tracking fixes by
 // Gemini 4 Hydrogen (Medium), 15 December 2026.
+#include "display_chain.h"
+#include "display_stage.h"
 #include "flat.h"
 #include "ui.h"
 #include "level_gpu.h"
@@ -97,7 +99,20 @@ struct Renderer
     {
         std::vector<gamevk::ImageKey> keys;
         std::unique_ptr<gamevk::Textures> textures;
+        bool levelSampler = false; // built with the level textures' sampler
     } casterImages[gamevk::Ui::slotCount];
+    // ABI 14 display route. The chain holds the exposure history, so it lives
+    // as long as the device, not the level; a mip bias change also restarts it.
+    std::unique_ptr<gamevk::DisplayChain> displayChain;
+    float displayBias = 0.f;
+    VkExtent2D displayExtent{};
+    std::unique_ptr<gamevk::DisplayStage> displayStages[gamevk::Ui::slotCount];
+    struct CubeImages
+    {
+        std::vector<uint64_t> hashes;
+        std::unique_ptr<gamevk::Textures> textures;
+    } cubeImages[gamevk::Ui::slotCount];
+    level_texture::Sampler surfaceSampler{};
     std::unique_ptr<gamevk::World> world;
     std::unique_ptr<gamevk::Textures> textures;
     uint32_t textureGeneration = 0;
@@ -170,9 +185,11 @@ struct Renderer
     // finished.
     const gamevk::Textures* lightImages(const vk_frame::Frame& input, const vk_frame::SunShadows* sun,
         const vk_frame::LocalShadows* local, const vk_frame::Meadow* meadow,
-        const vk_frame::Emissive* emissive, uint32_t slot)
+        const vk_frame::Emissive* emissive, uint32_t slot, bool display)
     {
-        bool needed = (meadow && (meadow->grassCount || meadow->lodCount)) || (emissive && emissive->count);
+        // The display route samples its sprites as smp_base does.
+        bool needed = display || (meadow && (meadow->grassCount || meadow->lodCount)) ||
+            (emissive && emissive->count);
         const auto graph = [&](const vk_frame::CasterGraph& g) {
             for (uint32_t i = 0; i < g.modelCount; ++i)
                 needed |= g.models[i].image != vk_frame::unused;
@@ -195,10 +212,10 @@ struct Renderer
             const vk_game::DeferredModelImage& source = input.images[i];
             keys[i] = {source.hash, source.byteCount, source.width, source.height, source.format, source.levels};
         }
-        if (cache.textures && cache.keys == keys)
+        if (cache.textures && cache.keys == keys && cache.levelSampler == display)
             return cache.textures.get();
         auto built = std::make_unique<gamevk::Textures>(context.physical, context.device, context.queue,
-            context.family, input.imageCount, level_texture::Sampler{});
+            context.family, input.imageCount, display ? surfaceSampler : level_texture::Sampler{});
         // Only images neither slot holds are uploaded: an upload is synchronous.
         uint32_t uploaded = 0;
         for (uint32_t i = 0; i < input.imageCount; ++i)
@@ -232,10 +249,55 @@ struct Renderer
         built->seal();
         cache.textures = std::move(built);
         cache.keys = std::move(keys);
+        cache.levelSampler = display;
         if (log)
             log("R5VK light images slot=%u count=%u uploaded=%u shared=%u", slot, input.imageCount, uploaded,
                 input.imageCount - uploaded);
         return cache.textures.get();
+    }
+
+    // Frame::cubes as cube views, kept per slot while the hashes stay.
+    std::vector<VkImageView> cubeViews(const vk_frame::Frame& input, uint32_t slot)
+    {
+        std::vector<VkImageView> views(input.cubeCount);
+        if (!input.cubeCount)
+            return views;
+        CubeImages& cache = cubeImages[slot];
+        std::vector<uint64_t> hashes(input.cubeCount);
+        for (uint32_t i = 0; i < input.cubeCount; ++i)
+            hashes[i] = input.cubes[i].hash;
+        if (!cache.textures || cache.hashes != hashes)
+        {
+            auto built = std::make_unique<gamevk::Textures>(context.physical, context.device, context.queue,
+                context.family, input.cubeCount, surfaceSampler);
+            for (uint32_t i = 0; i < input.cubeCount; ++i)
+            {
+                const vk_game::DeferredModelImage& source = input.cubes[i];
+                level_texture::Image image;
+                image.id = i;
+                image.width = source.width, image.height = source.height;
+                image.format = static_cast<level_texture::Format>(source.format);
+                size_t offset = 0;
+                uint32_t width = source.width, height = source.height;
+                for (uint32_t mip = 0; mip < source.levels; ++mip)
+                {
+                    uint32_t rowBytes = 0, rows = 0;
+                    if (!level_texture::layout(image.format, width, height, rowBytes, rows) ||
+                        offset + size_t(rowBytes) * rows * 6 > source.byteCount)
+                        throw std::runtime_error("cube image layout");
+                    image.mips.push_back({width, height, source.bytes + offset, rowBytes, size_t(rowBytes) * rows});
+                    offset += size_t(rowBytes) * rows * 6;
+                    width = std::max(1u, width / 2), height = std::max(1u, height / 2);
+                }
+                built->uploadCube(image);
+            }
+            built->seal();
+            cache.textures = std::move(built);
+            cache.hashes = std::move(hashes);
+        }
+        for (uint32_t i = 0; i < input.cubeCount; ++i)
+            views[i] = cache.textures->view(i);
+        return views;
     }
 
     bool textureBegin(uint32_t generation, uint32_t count, uint32_t anisotropy, float mipBias)
@@ -265,6 +327,7 @@ struct Renderer
             log("R5VK surface sampler vendor=%u deviceID=%u driverVersion=%u aniso=%u requested=%.3f effective=%.3f",
                 props.vendorID, props.deviceID, props.driverVersion, anisotropy,
                 static_cast<double>(mipBias), static_cast<double>(sampler.mipBias));
+        surfaceSampler = sampler;
         auto candidate = std::make_unique<gamevk::Textures>(context.physical, context.device,
             context.queue, context.family, count, sampler);
         textures = std::move(candidate);
@@ -1081,7 +1144,34 @@ struct Renderer
             sections.sceneGeneration = input.sceneGeneration;
             sections.meshes = input.meshes;
             sections.meshCount = input.meshCount;
-            sections.frameImages = lightImages(input, sections.sun, sections.local, sections.meadow, sections.emissive, target.slot);
+            const bool display = view.sections & vk_frame::Section::display && view.display;
+            sections.frameImages = lightImages(input, sections.sun, sections.local, sections.meadow,
+                sections.emissive, target.slot, display);
+            std::vector<VkImageView> cubes;
+            if (display)
+            {
+                if (!displayChain || displayBias != surfaceMipBias || displayExtent.width != target.extent.width ||
+                    displayExtent.height != target.extent.height)
+                {
+                    if (vkDeviceWaitIdle(context.device) != VK_SUCCESS)
+                        return broken("display_wait");
+                    if (!displayChain || displayBias != surfaceMipBias)
+                        displayChain = std::make_unique<gamevk::DisplayChain>(
+                            context.physical, context.device, surfaceMipBias);
+                    displayBias = surfaceMipBias;
+                    displayChain->resize(target.extent);
+                    displayExtent = target.extent;
+                }
+                auto& stage = displayStages[target.slot];
+                if (!stage)
+                    stage = std::make_unique<gamevk::DisplayStage>(context.physical, context.device);
+                cubes = cubeViews(input, target.slot);
+                sections.display = stage.get();
+                sections.chain = displayChain.get();
+                sections.frame = &input;
+                sections.cubes = cubes.data();
+                sections.cubeCount = static_cast<uint32_t>(cubes.size());
+            }
             world->recordDeferred(target, scene, compact.packet, extra,
                 input.ui ? flat.get() : nullptr, &uiFrame, &uiResult, &sections);
             const auto presented = presenter.endFrame(target);
@@ -1089,6 +1179,9 @@ struct Renderer
             dropped = presented.status == vkwsi::Status::OutOfDate;
             if (!dropped && presented.status != vkwsi::Status::Ok && presented.status != vkwsi::Status::Suboptimal)
                 return broken("present");
+            // The commands reached the queue: the exposure history moves on.
+            if (sections.chain)
+                sections.chain->submitted();
             const bool waited = world->submitted(target);
             if (input.ui && uiResult.issued != uiFrame.draws.size())
                 return broken("ui_issued_count");

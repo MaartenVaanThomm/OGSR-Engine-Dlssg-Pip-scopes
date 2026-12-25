@@ -114,7 +114,26 @@ add_custom_command(OUTPUT "${wallmark_spv}"
     COMMAND "${Python3_EXECUTABLE}" -B compile_wallmarks.py "${CMAKE_CURRENT_BINARY_DIR}/n7_spv" "${wallmark_spv}"
     WORKING_DIRECTORY "${game_root}"
     DEPENDS "${game_root}/compile_wallmarks.py" "${n7_spv}" VERBATIM)
-set(module_sources "${n7_spv}" "${wallmark_spv}" "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/flat.cpp" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}" "${lighting_spv}" "${rigid_spv}" "${skin_spv}" "${flat_spv}" "${deferred_spv}" "${game_root}/light_targets.cpp" "${game_root}/deferred_surface.cpp" "${game_root}/deferred_model_assets.cpp" "${game_root}/deferred_models.cpp" "${game_root}/deferred_weather.cpp" "${game_root}/deferred_lighting.cpp" "${game_root}/level_gpu.cpp" "${game_root}/gpu_pass.cpp" "${game_root}/caster_recorder.cpp" "${game_root}/sun_shadow.cpp" "${game_root}/local_lights.cpp" "${game_root}/light_stage.cpp" "${game_root}/local_shadows.cpp" "${game_root}/local_shadow_array.cpp" "${game_root}/grass.cpp" "${game_root}/section_passes.cpp" "${game_root}/equipment.cpp" "${game_root}/wallmarks.cpp" "${game_root}/emissive.cpp")
+# ABI 14 display route: forward, particle and encode shaders, then the passes.
+set(particle_spv "${CMAKE_CURRENT_BINARY_DIR}/particle_spv.h")
+add_custom_command(OUTPUT "${particle_spv}"
+    COMMAND "${Python3_EXECUTABLE}" -B compile_particles.py "${CMAKE_CURRENT_BINARY_DIR}/n7_spv" "${particle_spv}"
+    WORKING_DIRECTORY "${game_root}"
+    DEPENDS "${game_root}/compile_particles.py" "${n7_spv}" VERBATIM)
+set(display_spv)
+foreach(shader encode forward)
+    set(header "${CMAKE_CURRENT_BINARY_DIR}/${shader}_spv.h")
+    add_custom_command(OUTPUT "${header}"
+        COMMAND "${Python3_EXECUTABLE}" -B compile_${shader}.py "${header}"
+        WORKING_DIRECTORY "${game_root}"
+        DEPENDS "${game_root}/compile_${shader}.py" "${game_root}/${shader}.hlsl" "${game_root}/compile_n7.py" VERBATIM)
+    list(APPEND display_spv "${header}")
+endforeach()
+set(display_sources "${particle_spv}" ${display_spv})
+foreach(name display_stage display_chain display display_pass exposure phase_pp scene_encode second_order forward particles transparent distortion)
+    list(APPEND display_sources "${game_root}/${name}.cpp")
+endforeach()
+set(module_sources ${display_sources} "${n7_spv}" "${wallmark_spv}" "${game_root}/world.cpp" "${world_spv}" yard.cpp draw.cpp "${spv}" "${game_root}/game.cpp" "${game_root}/ui.cpp" "${game_spv}" "${game_root}/flat.cpp" "${game_root}/textures.cpp" "${game_root}/mip_probe.cpp" "${mip_spv}" "${surface_spv}" "${lighting_spv}" "${rigid_spv}" "${skin_spv}" "${flat_spv}" "${deferred_spv}" "${game_root}/light_targets.cpp" "${game_root}/deferred_surface.cpp" "${game_root}/deferred_model_assets.cpp" "${game_root}/deferred_models.cpp" "${game_root}/deferred_weather.cpp" "${game_root}/deferred_lighting.cpp" "${game_root}/level_gpu.cpp" "${game_root}/gpu_pass.cpp" "${game_root}/caster_recorder.cpp" "${game_root}/sun_shadow.cpp" "${game_root}/local_lights.cpp" "${game_root}/light_stage.cpp" "${game_root}/local_shadows.cpp" "${game_root}/local_shadow_array.cpp" "${game_root}/grass.cpp" "${game_root}/section_passes.cpp" "${game_root}/equipment.cpp" "${game_root}/wallmarks.cpp" "${game_root}/emissive.cpp")
 add_library(renderer_r5_vk SHARED ${module_sources})
 target_include_directories(renderer_r5_vk PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${yard_root}" "${engine_include}")
 target_link_libraries(renderer_r5_vk PRIVATE vkwsi vkwsi_context)

@@ -165,6 +165,39 @@ TEST(VkSubmit, CompactKeepsOnlyNamedImages)
         }
 }
 
+TEST(VkSubmit, CountsForwardAndBlendedDraws)
+{
+    vk_frame::ForwardDraw draws[2]{};
+    draws[1].level.mode = static_cast<uint32_t>(level_forward::Kind::Water);
+    vk_frame::Forward forward{};
+    forward.draws = draws, forward.count = 2;
+    vk_frame::TransparentDraw transparent[3]{};
+    transparent[0].family = static_cast<uint32_t>(level_transparent::Family::Lightmap);
+    transparent[1].family = transparent[2].family = static_cast<uint32_t>(level_transparent::Family::Glass);
+    const auto item = [](vk_frame::ItemKind kind, uint32_t index) {
+        return vk_frame::PassItem{0, static_cast<uint32_t>(kind), index};
+    };
+    const vk_frame::PassItem additive[1]{item(vk_frame::ItemKind::Particle, 0)};
+    const vk_frame::PassItem sorted[2]{item(vk_frame::ItemKind::Transparent, 0), item(vk_frame::ItemKind::Particle, 1)};
+    const vk_frame::PassItem distort[3]{item(vk_frame::ItemKind::Transparent, 1),
+        item(vk_frame::ItemKind::Transparent, 2), item(vk_frame::ItemKind::Particle, 2)};
+    vk_frame::Blended blended{};
+    blended.additive.items = additive, blended.additive.count = 1;
+    blended.sorted.items = sorted, blended.sorted.count = 2;
+    blended.distort.items = distort, blended.distort.count = 3;
+    blended.transparent = transparent, blended.transparentCount = 3;
+    vk_frame::View view{};
+    view.sections = vk_frame::Section::forward | vk_frame::Section::blended;
+    view.forward = &forward, view.blended = &blended;
+    const gamevk::submit::DrawCounts c = gamevk::submit::blendedCounts(view);
+    CHECK_EQ(c.forward, 1u);
+    CHECK_EQ(c.water, 1u);
+    CHECK_EQ(c.particles, 2u);
+    CHECK_EQ(c.transparent, 1u);
+    CHECK_EQ(c.glass, 2u);
+    CHECK_EQ(c.distortion, 1u);
+}
+
 TEST(VkSubmit, NamesWhatIsNotDrawn)
 {
     const scene::Level level;
@@ -173,12 +206,14 @@ TEST(VkSubmit, NamesWhatIsNotDrawn)
     CHECK(gamevk::submit::undrawn(frame.frame, view, section) == nullptr);
     frame.view.sections = vk_frame::Section::forward | vk_frame::Section::blended;
     CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)),
-        std::string("section_forward_not_drawn"));
+        std::string("draws_without_display_not_drawn"));
     CHECK_EQ(section, 7u); // the bit index
-    frame.view.sections = vk_frame::Section::display;
+    frame.view.sections |= vk_frame::Section::display;
+    CHECK(gamevk::submit::undrawn(frame.frame, view, section) == nullptr);
+    frame.view.sections = 1u << 10;
     CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)),
-        std::string("section_display_not_drawn"));
-    CHECK_EQ(section, 9u);
+        std::string("section_unknown_not_drawn"));
+    CHECK_EQ(section, 10u);
     frame.view.sections = 0;
     frame.view.heightFog = 0;
     CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("height_fog_off_not_drawn"));
