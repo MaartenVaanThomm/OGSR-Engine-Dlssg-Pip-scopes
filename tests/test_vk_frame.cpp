@@ -1025,7 +1025,8 @@ TEST(VkFrame, DisplaySectionActiveInactiveAndWrong)
     fault(x.sunColor[2], nan, "display_nonfinite");
     fault(x.final.base1[3], nan, "display_nonfinite");
     fault(x.grading[1], 1.1f, "display_grading_range");
-    fault(x.bloom[2], -0.1f, "display_bloom_range");
+    fault(x.bloom[1], -0.1f, "display_bloom_range");
+    fault(x.bloom[2], 0.1f, "display_bloom_range");
     fault(x.blur[0], 0.9f, "display_blur_range");
     fault(x.blur[3], 10.5f, "display_blur_range");
     fault(x.middleGray[0], 0.f, "display_middle_gray");
@@ -1166,7 +1167,7 @@ level_display::Source displaySource()
     level_display::Final final{};
     final.color = 7, final.gray = 8, final.brightness = {1.f, 2.f, 3.f}, final.noise = {4.f, 5.f, 6.f, 7.f};
     d.final = final;
-    d.middleGray = {1.f, 0.f, 1.f, 0.f}, d.bloom = {1.f, 2.f, 3.f, 4.f}, d.blur = {1.f, 2.f, 3.f, 4.f};
+    d.middleGray = {1.f, 0.f, 1.f, 0.f}, d.bloom = {1.f, 2.f, 0.f, 4.f}, d.blur = {1.f, 2.f, 3.f, 4.f};
     d.exposure = 1.1f, d.gamma = 0.9f, d.saturation = 1.f, d.flareBlend = 0.25f;
     d.grading = {0.1f, 0.2f, 0.3f}, d.sunDirection = {0.f, -1.f, 0.f}, d.sunColor = {4.f, 5.f, 6.f};
     d.useAces = true, d.combineBloom = false;

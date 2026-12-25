@@ -75,7 +75,7 @@ struct Display
     const FlareQuad* flare;      // null: R4 draws none this frame
     FinalPass final;
     float middleGray[4];         // phase_luminance: x, y, z and the adaptation factor of this frame
-    float bloom[4];              // ssfx_bloom_1 after presets: threshold, exposure, emissive, sky
+    float bloom[4];              // ssfx_bloom_1 after presets: threshold, exposure, unused (0), sky
     float blur[4];               // ssfx_bloom_2: radius, vibrance, lens, dirt
     float exposure, gamma, saturation, flareBlend; // flareBlend 0: no screen-space sun flare
     float grading[3];            // pp_img_cg
