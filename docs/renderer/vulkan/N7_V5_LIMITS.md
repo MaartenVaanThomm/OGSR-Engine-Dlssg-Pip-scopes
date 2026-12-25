@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
-**Status: proposed, revision 6** (after the lead's reviews, the R4 scouting and the marks rerun; the marks viewpoint is dropped). `tools/vulkan_research/v5_r4_limits.json` has no approver, so `score_v5.py` refuses to score. Nothing was scored or run on the GPU for this document. After the first scored Vulkan frame nothing is loosened.
+**Status: proposed, revision 7** (after the lead's review of revision 6: `shots` added; sun, bloom and one more marks attempt are being scouted). `tools/vulkan_research/v5_r4_limits.json` has no approver, so `score_v5.py` refuses to score. Nothing was scored or run on the GPU for this document. After the first scored Vulkan frame nothing is loosened.
 
 V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R4 with the same executable, ltx, replay, save and wind.
 
@@ -14,7 +14,7 @@ V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R
 | `r4-sunless` | ltx: `r2_sun_lumscale 0` | unlit class |
 | `r4-nograss` | `-r4_no_grass` | grass class. All other runs have grass on |
 | `vk`, `vk-b` | Vulkan with `OGSR_VK_WORLD_CAPTURE`, release DLL | score and byte-identical repeat |
-| `control` | test DLL, no fault set; stock, pond, fire | every capture file byte-identical to `vk` |
+| `control` | test DLL, no fault set; stock, pond, fire, shots | every capture file byte-identical to `vk` |
 | one per planted fault | `OGSR_VK_V5_FAULT=<name>`, or `OGSR_VK_NO_GRASS=1` | fault detection |
 
 ## Viewpoints and frames
@@ -27,6 +27,17 @@ A full picture is compared only from play frame 800, where the exposure has sett
 | `torch` | `v5/torch-hold.imr`, `test.sav` (M4 and torch stay on) | 800, 1200 | opaque, unlit, sky, weapon, local_lit, ui: 20000 each |
 | `pond` | `v5/pond-v5.imr`, pond save | 900, 1100 | sky, water: 20000 each |
 | `fire` | `level_action/cordon-hands.imr` | 490, encoded stage only, all classes | local_lit 300; fire_effects 400 |
+| `shots` | `v5/shots-v5.imr`, `test.sav` (the first marks replay, byte for byte) | 998, 1004 | effects 100000; weapon, sky, unlit, ui: 20000 each |
+
+`shots` covers the smoke and other effects of the player's own shooting. The R4 scouting of the same replay gave: effects 176807 and 227708 px (998, 1004), sky about 455000 to 480000, weapon 830000 to 880000, unlit about 1900000, ui about 178000.
+
+### Sizes that need a Vulkan run
+
+`trees` and `local_lit` sizes need a Vulkan run. The order is:
+
+1. `score_v5.py --r4-only` on the R4 runs first.
+2. If a class is below its minimum, a frame **may be added**, chosen by class size only, before any Vulkan colour of the viewpoint is read.
+3. A frame is never removed and a minimum is never lowered.
 
 ## Scouting results (R4 only)
 
@@ -43,7 +54,25 @@ A full picture is compared only from play frame 800, where the exposure has sett
 
 **The marks viewpoint is dropped; runtime wallmarks are not covered.** The first replay shot into trees and a distant slope, then far down the road (read from the pictures): 0 marks px. A second replay shot into the road about 3 m ahead (`D:\VKN7\s3`): 11 px at frame 850 and 85 at 1200, 96 in all, below the 200 set beforehand. The R4 repeat differs on those pixels too (0.455 of them at 850, 0.106 to 0.247 at 1200, against a limit of 0.001). So the class, `no_runtime_marks` and the viewpoint are removed. The `wallmarks` draw count is not evidence of bullet marks: it counts the level's own decals (`mapWmark`). Archived dumps: `V:\BzExcluded\R5-Archive\Vulkan\N7-V5-scout-20261225`.
 
-`trees` and `local_lit` sizes need a Vulkan run and are unmeasured. For torch frames 800 and 1200, whether `local_lit` reaches 20000 is unverified.
+`trees` and `local_lit` sizes are unmeasured (see above). For torch frames 800 and 1200, whether `local_lit` reaches 20000 is unverified.
+
+## Scouting still open (R4 only)
+
+`Run-V5Scout.ps1`, output in `D:\VKN7\s4`. None of this is in the limits file yet; each result is added to it, or recorded here as not covered, before that viewpoint is scored. The lead can sign viewpoint by viewpoint.
+
+**`sun`.** `v5/sun.imr` (look up, hold) with a generated `bind_stalker.script` (`place/make_place_script.py`), the same file on both sides: at actor update 5 the game clock is advanced to 08:00, the weather is set to `default_np_clear3` with the dynamic weather script stopped, and the actor turns to yaw 85.2. In that weather at 08:00 the config gives `sun_shafts_intensity` 0.05, sun `default10`, elevation about 27 degrees. Whether buildings or trees hide the sun there is unverified.
+
+| Accept | Value |
+|---|---|
+| frame | play 800 or later; two frames if one cannot show both |
+| sun shafts off (`r_sunshafts_mode st_opt_off`) | at least 1000 px change at `combined` |
+| lens flare off (`r_lens_flare off`) | at least 1000 px change at `output` or `combined` |
+| faults | `no_shafts` and `no_sprite`, at the stage where R4 shows the change |
+| attempts | at most 3; then what was found is reported |
+
+**Bloom.** `r4-weakbloom` (`ssfx_bloom_1 (10, 1, 0, 0)`, `ssfx_bloom_2 (1, 0, 0, 0)`; SSFX bloom is on by default and `ssfx_bloom_use_presets` is 0 in the run ltx) on `stock`, `shots` and `sun`. If stock changes by less than 1000 px at `combined`, `no_bloom` moves to `shots` or `sun`, wherever R4 shows it.
+
+**Runtime marks, one more attempt.** The actor stands about 2 m from a flat vertical surface (position -158.5, -20.08, -138.68, yaw -89.9, found in `level.cform`; whether it looks like a building wall is unverified until the frames exist) and fires one short burst (`v5/marks-v5.imr`), frames 850 and 1200. It needs the build that seeds mark rotation from the contact point in reference replay (worker B, built by worker C). The rules stay: class = pixels that `r__wallmark_ttl 1` changes, at least 200 px, R4 repeat within 0.001, fault `no_runtime_marks`. If it does not repeat again, marks are "drawn, tested offscreen, not compared", with no further round.
 
 ## Stages
 
@@ -137,9 +166,9 @@ In a test-only DLL. The release DLL must contain neither the switch name nor the
 | `exposure_110` | exposure scale x 1.1 | toned | stock |
 | `no_bloom` | SSFX bloom skipped | combined | stock |
 | `no_water` | water draws skipped | encoded | pond |
-| `no_particles` | particles skipped | encoded | fire |
+| `no_particles` | particles skipped | encoded | fire, shots |
 
-A fault is detected when at its stage at least 200 pixels turn from good to bad, at least 20 times as many as turn the other way. All earlier stages must stay byte-identical to `vk`. Whether `no_bloom` can show on the stock frames is unverified (no R4 run without bloom); a fault that cannot show is reported as not detected.
+A fault is detected when at its stage at least 200 pixels turn from good to bad, at least 20 times as many as turn the other way. All earlier stages must stay byte-identical to `vk`. Whether `no_bloom` can show on the stock frames is unverified (see Scouting still open); a fault that cannot show is reported as not detected.
 
 A viewpoint without all its fault runs, or without its control run, is `incomplete`.
 
@@ -154,7 +183,7 @@ python score_v5.py --viewpoint stock --r4-a <o>\r4-a --r4-b <o>\r4-b --sunless <
     --vk <o>\vk --vk-b <o>\vk-b --control <o>\control --fault blend_linear=<o>\vk-blend_linear ... --out v5-stock.json
 ```
 
-Exit: 0 passed, 1 gate failed, 2 refused, 3 incomplete. V5 needs exit 0 on all four viewpoints. Tests: `python -m unittest test_score_v5` (synthetic runs, including the pond water raster, local_lit and the scouting tool).
+Exit: 0 passed, 1 gate failed, 2 refused, 3 incomplete. V5 needs exit 0 on every viewpoint in the limits file. Tests: `python -m unittest test_score_v5` (synthetic runs, including the pond water raster, local_lit and the scouting tool).
 
 ## Effects V5 does not cover
 
@@ -162,9 +191,9 @@ No draw-count kind is zero on all scored frames, so the scorer's `not_covered` l
 
 | Effect | Why |
 |---|---|
-| sun shafts, sun flare and sprite | switching them off changes nothing in R4 on the stock frames; a view that shows them needs another replay or weather |
-| bullet tracers | none found in the marks frames; the `new_overlay` class held HUD readouts and could not fail for a missing tracer, so it and `no_tracers` are removed |
-| runtime wallmarks | the R4 class stayed at 96 px (minimum 200) and did not repeat; see Scouting results |
+| sun shafts, sun flare and sprite | switching them off changes nothing in R4 on the stock frames; the `sun` viewpoint is being scouted |
+| bullet tracers | **not compared; checked in the owner's play session.** None was found in the marks scouting frames; the `new_overlay` class held HUD readouts and could not fail for a missing tracer, so it and `no_tracers` are removed |
+| runtime wallmarks | so far the R4 class stayed at 96 px (minimum 200) and did not repeat; one more attempt, see Scouting still open |
 | wallmark engine draw count | not in R4's `wallmarks` count |
 | rain, volumetric lights, fluid volumes, faded portals | zero on every dumped frame |
 | HUD emissive, HUD sorted | loading frame only (below) |
@@ -180,12 +209,13 @@ On the stock and torch replays both appear on one loading frame only (precache 5
 
 Comparing the loading frame was considered once and not done. R4 dumps and module captures are both selected by replay play number, which a loading frame does not have: it would take a second selection key in the R4 dump, the engine's capture view and the scorer, plus sunless and grass-off references for a frame whose view and exposure are not the replay's.
 
-## Not covered here
+## State of the tools
 
 | Item | State |
 |---|---|
-| `pre_forward` dump, R4 draw counts, `R4DUMP volumetric` and `R4DUMP extra` | built (`a5fb8f3e4`, exe sha256 `157c6bb1b579…`), no completed scouting run yet |
-| Module dumps, module draw counts, `OGSR_VK_V5_FAULT` | do not exist yet (worker C) |
-| `Run-V5.ps1` | dry-run only |
-| Owner's play session (N7_PLAN V5 row) | separate, not scored |
+| R4 dumps and log lines (`pre_forward`, draw counts, volumetric, extra) | built; used by the scouting |
+| Module dumps, module draw counts, `OGSR_VK_V5_FAULT` | built by worker C (not checked in this branch); `no_shafts`, `no_sprite` and `no_runtime_marks` are used only if their viewpoint is accepted |
+| `Run-V5.ps1` | dry-run only by the author |
+| `Run-V5Scout.ps1` additions (`shots`, `sun`, `marks` wall, weak bloom, placement script) | dry-run only |
+| Owner's play session (N7_PLAN V5 row) | separate, not scored; includes bullet tracers |
 | Temporal AA, live exposure before frame 800 | not judged |

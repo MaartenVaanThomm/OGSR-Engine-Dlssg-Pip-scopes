@@ -421,11 +421,11 @@ def fault_argument(text):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--viewpoint", required=True, choices=("stock", "torch", "pond", "fire"))
+    p.add_argument("--viewpoint", required=True, choices=("stock", "torch", "pond", "fire", "shots"))
     for flag in ("--r4-a", "--r4-b", "--sunless", "--nograss", "--vk"):
         p.add_argument(flag, type=Path, required=True)
     p.add_argument("--vk-b", type=Path)
-    p.add_argument("--control", type=Path, help="test DLL with no fault set: stock, pond, fire")
+    p.add_argument("--control", type=Path, help="test DLL with no fault set: stock, pond, fire, shots")
     p.add_argument("--fault", type=fault_argument, action="append", help="name=run folder")
     p.add_argument("--level", help="level.geom, pond only")
     p.add_argument("--draw-logs", nargs="+", help="game logs with LEVELFORWARDDRAW rows, pond only")

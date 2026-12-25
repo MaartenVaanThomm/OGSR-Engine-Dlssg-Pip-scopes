@@ -354,6 +354,16 @@ class Score(unittest.TestCase):
         code, report = self.run_score(*extra, **how)
         self.assertTrue(any("Vulkan encoded water" in f for f in report["failures"]), report["failures"])
 
+    def test_every_viewpoint_of_the_limits_can_be_run_and_scored(self):
+        here = Path(__file__).parent
+        views = json.loads((here / "v5_r4_limits.json").read_text())["viewpoints"]
+        launcher = (here / "Run-V5.ps1").read_text(encoding="utf-8")
+        scorer = (here / "score_v5.py").read_text(encoding="utf-8")
+        for name in views:
+            self.assertIn(f'"{name}"', scorer)
+            self.assertIn(f"'{name}'", launcher)
+            self.assertRegex(launcher, rf"(?m)(^|; )\s*{name}\s*= \"")
+
     def test_exit_code_is_required(self):
         for run in ("r4-b", "vk"):
             self.setUp()
@@ -417,9 +427,9 @@ class Scout(Score):
     def test_scout(self):
         import scout_v5
 
-        for name in ("r4-a", "r4-b", "r4-sunless", "r4-nograss", "r4-noshafts", "r4-noflare"):
+        for name in ("r4-a", "r4-b", "r4-sunless", "r4-nograss", "r4-noshafts", "r4-noflare", "r4-weakbloom"):
             self.r4(name)
-        for name in ("r4-a", "r4-b", "r4-sunless", "r4-nograss", "r4-noshafts", "r4-noflare"):
+        for name in ("r4-a", "r4-b", "r4-sunless", "r4-nograss", "r4-noshafts", "r4-noflare", "r4-weakbloom"):
             (self.root / name).rename(self.root / f"stock-{name}")
         path = self.root / "stock-r4-noshafts" / "dump" / "f800_post_combine2_display_color.raw"
         path.write_bytes(np.full((N, N, 4), 0.7, "<f2").tobytes())
@@ -428,6 +438,7 @@ class Scout(Score):
         frames = json.loads(out.getvalue())["stock"]["frames"]
         self.assertEqual(frames["800"]["changed_by_noshafts"]["combined"], N * N)
         self.assertEqual(frames["800"]["changed_by_noshafts"]["output"], 0)
+        self.assertEqual(frames["800"]["changed_by_weakbloom"]["combined"], 0)
         self.assertEqual(frames["800"]["pixels"]["effects"], 16)
         self.assertEqual(frames["800"]["pixels"]["ui"], 16)
         stock = json.loads(out.getvalue())["stock"]

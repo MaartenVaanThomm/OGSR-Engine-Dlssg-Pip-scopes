@@ -1,13 +1,18 @@
 #Requires -Version 7.0
 <#
-R4-only scouting for V5: plays the five viewpoints, dumps candidate frames and prints class sizes,
-the R4 repeat, what sun shafts and the lens flare change on stock, and the pond water mask
+R4-only scouting for V5: plays the viewpoints, dumps candidate frames and prints class sizes,
+the R4 repeat, what sun shafts, the lens flare and a weakened bloom change, and the pond water mask
 (scout_v5.py). No Vulkan run and no Vulkan colour. The lead runs it; every launch takes the shared
 test lock. Frames are fixed from its numbers before the first Vulkan score.
 
 Runs per viewpoint: r4-a, r4-b, r4-sunless (r2_sun_lumscale 0), r4-nograss (-r4_no_grass); stock
-adds r4-noshafts (r_sunshafts_mode st_opt_off) and r4-noflare (r_lens_flare off); marks adds r4-nomarks
-(r__wallmark_ttl 1).
+and sun add r4-noshafts (r_sunshafts_mode st_opt_off), r4-noflare (r_lens_flare off) and r4-weakbloom
+(ssfx_bloom_1 (10, 1, 0, 0), ssfx_bloom_2 (1, 0, 0, 0)); shots adds r4-weakbloom; marks adds
+r4-nomarks (r__wallmark_ttl 1).
+sun and marks move the actor with a generated bind_stalker.script (place\make_place_script.py):
+sun sets -SunTime and -SunWeather and faces -SunYaw; marks stands at -WallPos facing -WallYaw.
+A run is skipped as complete only if it used the same exe and the same generated script; after any
+other change (replay, ltx) use another -OutRoot.
 -Exe: the R4 build with the pre_forward dump and drawcounts lines (worker A). Without them the
 script still runs and reports effects and counts as not measured.
 Resumable: a run whose folder has the dump manifest, game.log, no failed.txt and this exe's hash is
@@ -25,7 +30,12 @@ param(
     [string]$OutRoot = 'D:\VKN7\s',
     [string]$Level = 'D:\Build\OGSR-vulkan-native\n4\N42-raw\level.geom',
     [string[]]$DrawLogs = @('D:\VKN7\o\stock-vk\game.log', 'D:\VKN7\o\torch-vk\game.log'),
-    [ValidateSet('stock', 'torch', 'pond', 'fire', 'marks')][string[]]$Viewpoints = @('stock', 'torch', 'pond', 'fire', 'marks'),
+    [ValidateSet('stock', 'torch', 'pond', 'fire', 'shots', 'sun', 'marks')][string[]]$Viewpoints = @('stock', 'torch', 'pond', 'fire', 'shots', 'sun', 'marks'),
+    [double]$SunYaw = 85.2,
+    [string]$SunTime = '08:00',
+    [string]$SunWeather = 'default_np_clear3',
+    [double[]]$WallPos = @(-158.5, -20.08, -138.68),
+    [double]$WallYaw = -89.9,
     [string]$Monitor = $(if (Test-Path 'D:\N8M2\use-dell.txt') { 'DELA1EB' } else { 'DELA252' }),
     [switch]$CountsOnly,
     [switch]$DryRun
@@ -42,7 +52,15 @@ $views = @{
     torch = @{ Replay = "$PSScriptRoot\v5\torch-hold.imr"; Frames = '800,1000,1200' }
     pond  = @{ Replay = "$PSScriptRoot\v5\pond-v5.imr"; Frames = '900,1100' }
     fire  = @{ Replay = "$repo\level_action\cordon-hands.imr"; Frames = '490' }
+    shots = @{ Replay = "$PSScriptRoot\v5\shots-v5.imr"; Frames = '998,1004' }
+    sun   = @{ Replay = "$PSScriptRoot\v5\sun.imr"; Frames = '900,1100' }
     marks = @{ Replay = "$PSScriptRoot\v5\marks-v5.imr"; Frames = '850,1200' }
+}
+$extra = @{
+    stock = 'r4-noshafts', 'r4-noflare', 'r4-weakbloom'
+    sun   = 'r4-noshafts', 'r4-noflare', 'r4-weakbloom'
+    shots = @('r4-weakbloom')
+    marks = @('r4-nomarks')
 }
 
 $base = @(Get-Content -LiteralPath "$archive\frozen\p.ltx" |
@@ -67,18 +85,36 @@ if (-not $DryRun) {
 
 $exeHash = if (Test-Path -LiteralPath $Exe) { (Get-FileHash -LiteralPath $Exe).Hash }
 if (-not $DryRun -and -not $exeHash) { throw "$Exe not found" }
-function Test-Complete($dir) {
+function Test-Complete($dir, $scriptHash) {
     foreach ($file in 'dump\manifest.jsonl', 'game.log', 'hashes.json') {
         if (-not (Test-Path -LiteralPath "$dir\$file")) { return $false }
     }
     if (Test-Path -LiteralPath "$dir\failed.txt") { return $false }
     $ran = @(Get-Content -LiteralPath "$dir\hashes.json" -Raw | ConvertFrom-Json) |
         Where-Object { $_.Path -like '*\xrEngine.exe' }
-    return $exeHash -and $ran.Hash -eq $exeHash
+    $placed = @(Get-Content -LiteralPath "$dir\hashes.json" -Raw | ConvertFrom-Json) |
+        Where-Object { $_.Path -like '*bind_stalker.script' }
+    return $exeHash -and $ran.Hash -eq $exeHash -and $placed.Hash -eq $scriptHash
+}
+# The generated script that moves the actor, or $null for a viewpoint played from the save as it is.
+function New-ViewScript($view) {
+    if ($view -notin 'pond', 'sun', 'marks') { return }
+    $out = "$OutRoot\$view-bind_stalker.script"
+    if ($DryRun) { $out = "$env:TEMP\n7-$view-bind_stalker.script" }
+    $configs = "$Play\gamedata.sq_configs"
+    switch ($view) {
+        'pond' { python "$PSScriptRoot\pond\make_pond_script.py" $configs $out }
+        'sun' { python "$PSScriptRoot\place\make_place_script.py" $configs $out --yaw $SunYaw --time $SunTime --weather $SunWeather }
+        'marks' { python "$PSScriptRoot\place\make_place_script.py" $configs $out --yaw $WallYaw --pos $WallPos }
+    }
+    if ($LASTEXITCODE) { throw "making the $view script failed" }
+    $out
 }
 
 foreach ($view in $Viewpoints) {
-    $names = @('r4-a', 'r4-b', 'r4-sunless', 'r4-nograss') + $(if ($view -eq 'stock') { 'r4-noshafts', 'r4-noflare' }) + $(if ($view -eq 'marks') { 'r4-nomarks' })
+    $names = @('r4-a', 'r4-b', 'r4-sunless', 'r4-nograss') + @($extra[$view] | Where-Object { $_ })
+    $viewScript = New-ViewScript $view
+    $scriptHash = if ($viewScript) { (Get-FileHash -LiteralPath $viewScript).Hash }
     if ($CountsOnly) { $names = @('r4-a') }
     foreach ($name in $names) {
         $outDir = "$OutRoot\$view-$name"
@@ -87,6 +123,7 @@ foreach ($view in $Viewpoints) {
             'r4-noshafts' { Set-Key $base 'r_sunshafts_mode' 'st_opt_off' }
             'r4-noflare' { Set-Key $base 'r_lens_flare' 'off' }
             'r4-nomarks' { Set-Key $base 'r__wallmark_ttl' '1' }
+            'r4-weakbloom' { Set-Key (Set-Key $base 'ssfx_bloom_1' '(10, 1, 0, 0)') 'ssfx_bloom_2' '(1, 0, 0, 0)' }
             default { $base }
         }
         $noGrass = if ($name -eq 'r4-nograss') { '-r4_no_grass ' }
@@ -94,7 +131,7 @@ foreach ($view in $Viewpoints) {
             "-r4_reference_pose $noGrass-r4_attach_dump_frames $($views[$view].Frames) -r4_attach_dump_max_mb 4096 " +
             "-r4_attach_dump_dir $outDir\dump -start server(test/single/alife/load) client(localhost)"
         if ($argLine.Length + $game.Length + 3 -ge 511) { throw 'argument line too long' }
-        $state = if (Test-Complete $outDir) { 'complete, skipped' }
+        $state = if (Test-Complete $outDir $scriptHash) { 'complete, skipped' }
             elseif (Test-Path -LiteralPath $outDir) { 'incomplete or another exe, moved aside and rerun' }
             else { 'to run' }
         if ($DryRun) { "$view-$name ($state): $argLine"; continue }
@@ -104,10 +141,6 @@ foreach ($view in $Viewpoints) {
             if (Test-Path -LiteralPath $outDir) {
                 Rename-Item -LiteralPath $outDir -NewName "$view-$name.old-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
             }
-            if ($view -eq 'pond') {
-                python "$PSScriptRoot\pond\make_pond_script.py" "$Play\gamedata.sq_configs" "$OutRoot\bind_stalker.script"
-                if ($LASTEXITCODE) { throw 'make_pond_script.py failed' }
-            }
             try {
                 & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V5 scout / $view-$name" -WaitSeconds 600 -Run {
                     if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
@@ -115,9 +148,9 @@ foreach ($view in $Viewpoints) {
                     New-Item -ItemType Directory $outDir | Out-Null
                     $done = $false
                     try {
-                        if ($view -eq 'pond') {
+                        if ($viewScript) {
                             New-Item -ItemType Directory -Force (Split-Path $override) | Out-Null
-                            Copy-Item -LiteralPath "$OutRoot\bind_stalker.script" $override
+                            Copy-Item -LiteralPath $viewScript $override
                         }
                         Copy-Item -LiteralPath $Exe -Destination $game -Force
                         Set-Content "$Play\_appdata_\v4.ltx" $ltx
@@ -126,7 +159,7 @@ foreach ($view in $Viewpoints) {
                         Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
                         New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
                         $argLine | Set-Content "$outDir\args.txt"
-                        @($game, "$Play\_appdata_\p.imr", "$Play\_appdata_\v4.ltx", $save) |
+                        @($game, "$Play\_appdata_\p.imr", "$Play\_appdata_\v4.ltx", $save) + @(if ($viewScript) { $override }) |
                             ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json |
                             Set-Content "$outDir\hashes.json"
                         $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru
@@ -143,7 +176,7 @@ foreach ($view in $Viewpoints) {
                     }
                     finally {
                         if (-not $done) { Set-Content -LiteralPath "$outDir\failed.txt" "$view-$name did not finish" }
-                        if ($view -eq 'pond') { Remove-Item -LiteralPath $override -Force -ErrorAction SilentlyContinue }
+                        if ($viewScript) { Remove-Item -LiteralPath $override -Force -ErrorAction SilentlyContinue }
                     }
                 }
                 break
@@ -155,7 +188,7 @@ foreach ($view in $Viewpoints) {
                 Start-Sleep -Seconds 60
             }
         }
-        foreach ($key in 'r_sunshafts_mode', 'r_lens_flare', 'r2_sun_lumscale', 'r__wallmark_ttl') {
+        foreach ($key in 'r_sunshafts_mode', 'r_lens_flare', 'r2_sun_lumscale', 'r__wallmark_ttl', 'ssfx_bloom_1', 'ssfx_bloom_2') {
             if (Select-String -LiteralPath "$outDir\game.log" -SimpleMatch "Unknown command: $key" -Quiet) {
                 throw "$view-$name did not accept $key"
             }

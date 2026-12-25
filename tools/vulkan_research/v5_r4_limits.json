@@ -116,6 +116,25 @@
     }
    },
    "control": true
+  },
+  "shots": {
+   "frames": [
+    998,
+    1004
+   ],
+   "min_class_pixels": {
+    "effects": 100000,
+    "weapon": 20000,
+    "sky": 20000,
+    "unlit": 20000,
+    "ui": 20000
+   },
+   "faults": {
+    "no_particles": {
+     "stage": "encoded"
+    }
+   },
+   "control": true
   }
  },
  "release_module_sha256": ""

@@ -3,8 +3,8 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D
 
-Per viewpoint and dumped frame: class sizes R4 data alone can give, the R4 repeat, on stock the
-pixels that change at each stage with sun shafts or the lens flare off, the draw counts if the exe
+Per viewpoint and dumped frame: class sizes R4 data alone can give, the R4 repeat, the
+pixels that change at each stage with sun shafts or the lens flare off or bloom weakened, the draw counts if the exe
 logs them, and on the pond the water mask drawn over the picture. trees, opaque against trees and
 local_lit need a Vulkan run and are not measured. Gates nothing.
 """
@@ -20,7 +20,9 @@ import score_v3_r4 as v3
 import score_v4 as v4
 import score_v5 as s
 
-VIEWS = ("stock", "torch", "pond", "fire", "marks")
+VIEWS = ("stock", "torch", "pond", "fire", "shots", "sun", "marks")
+CHANGES = ("noshafts", "noflare", "weakbloom")
+EXTRA_RUNS = {"stock": CHANGES, "sun": CHANGES, "shots": ("weakbloom",), "marks": ("nomarks",)}
 
 
 def changed(limits, a, b, geometry_a, geometry_b):
@@ -164,7 +166,7 @@ def scout_frame(args, limits, view, frame, runs, records):
         out["r4_repeat"][stage] = {"frame": float(bad.mean()),
                                    **{n: float(bad[m].mean()) for n, m in classes.items() if m.any()}}
     out["exposure"] = {"r4_a": s.r4_exposure(a, rec, frame), "r4_b": s.r4_exposure(b, rec_b, frame)}
-    for name in ("noshafts", "noflare"):
+    for name in CHANGES:
         if name in runs:
             got = s.r4_planes(runs[name], records[name], frame, stages)
             out[f"changed_by_{name}"] = {
@@ -182,7 +184,7 @@ def scout(args):
     limits = json.loads(s.LIMITS.read_text())
     report = {}
     for view in args.viewpoints:
-        names = ["r4-a", "r4-b", "sunless", "nograss"] + {"stock": ["noshafts", "noflare"], "marks": ["nomarks"]}.get(view, [])
+        names = ["r4-a", "r4-b", "sunless", "nograss", *EXTRA_RUNS.get(view, ())]
         runs = {n: args.root / (f"{view}-{n}" if n.startswith("r4") else f"{view}-r4-{n}") for n in names}
         records = {n: s.manifest(r) for n, r in runs.items()}
         frames = sorted({f for f, stage, role in records["r4-a"] if stage == "gbuffer" and role == "depth"})

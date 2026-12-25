@@ -26,7 +26,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('r4', 'vk')][string]$Stage,
     [string]$Module,                          # release renderer_r5_vk.dll: vk, vk-b, no_grass
     [string]$TestModule,                      # test DLL: control and the other faults
-    [ValidateSet('stock', 'torch', 'pond', 'fire')][string[]]$Viewpoints = @('torch', 'pond', 'stock', 'fire'),
+    [ValidateSet('stock', 'torch', 'pond', 'fire', 'shots')][string[]]$Viewpoints = @('torch', 'pond', 'stock', 'fire', 'shots'),
     [string[]]$Only,                          # run names, for example vk or fault-no_water
     [string]$Play = 'D:\V4R',
     [string]$PondPlay = 'D:\V5Q',
@@ -46,6 +46,7 @@ $limits = Get-Content -LiteralPath "$PSScriptRoot\v5_r4_limits.json" -Raw | Conv
 $replays = @{
     stock = "$repo\route\fixtures\cordon.imr"; torch = "$PSScriptRoot\v5\torch-hold.imr"
     pond  = "$PSScriptRoot\v5\pond-v5.imr"; fire = "$repo\level_action\cordon-hands.imr"
+    shots = "$PSScriptRoot\v5\shots-v5.imr"
 }
 
 $base = @(Get-Content -LiteralPath "$archive\frozen\p.ltx" |
