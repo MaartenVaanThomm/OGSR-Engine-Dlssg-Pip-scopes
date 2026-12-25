@@ -65,7 +65,8 @@
      "stage": "encoded"
     }
    },
-   "control": true
+   "control": true,
+   "placed": true
   },
   "night": {
    "frames": [],
@@ -77,7 +78,8 @@
      "stage": "encoded"
     }
    },
-   "control": true
+   "control": true,
+   "placed": true
   },
   "sun": {
    "frames": [],
@@ -125,7 +127,8 @@
      "stage": "encoded"
     }
    },
-   "control": true
+   "control": true,
+   "placed": true
   }
  },
  "release_module_sha256": ""
