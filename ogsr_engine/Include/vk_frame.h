@@ -1302,11 +1302,14 @@ struct Checker
             ordinal = i;
             if (!dense(d.model.ordinal, i, "emissive"))
                 return false;
-            if (d.mode != static_cast<uint32_t>(level_emissive::Mode::Lamp) &&
-                d.mode != static_cast<uint32_t>(level_emissive::Mode::Emissive))
+            const auto mode = static_cast<level_emissive::Mode>(d.mode);
+            const bool flat = level_emissive::flat(mode);
+            if (mode != level_emissive::Mode::Lamp && mode != level_emissive::Mode::Emissive && !flat)
                 return fail("emissive", "mode");
-            if (!model(d.model, "emissive") || !frameImage(d.image, true, "emissive"))
+            if (!model(d.model, "emissive"))
                 return false;
+            if (flat ? d.image != unused : !frameImage(d.image, true, "emissive"))
+                return flat ? fail("emissive", "flat_image") : false;
             if (i >= e.count - e.hudCount && !projects(d.model, handsProjection))
                 return fail("emissive", "hud_wvp");
         }
@@ -2235,7 +2238,7 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
             EmissiveDraw out{};
             out.model = model(d.geometry);
             out.mode = static_cast<uint32_t>(d.mode);
-            out.image = image(d.base);
+            out.image = level_emissive::flat(d.mode) ? unused : image(d.base);
             m_emissiveDraws.push_back(out);
         }
         m_emissive = {m_emissiveDraws.data(), static_cast<uint32_t>(m_emissiveDraws.size()), v.emissive.affects,

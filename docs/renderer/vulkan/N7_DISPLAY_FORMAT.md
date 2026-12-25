@@ -160,6 +160,15 @@ Unknown bits and modes are rejected. Values start at 1, so a forgotten field fai
 | `Display` | Adds `tracers` (null: none), size 208 |
 | `Emissive` | Adds `hudCount`, `reserved`, size 24. The last `hudCount` draws are HUD draws in R4's order; their `wvp` is `world` times `FlatScene::handsProjection` |
 
+**Cigarette tip** (`l_special` of `models_light_red.s` and `models_light_low.s`): two new `EmissiveDraw::mode` values, on rigid and one-bone meshes (`shadow_direct_model_0` and `_1`). No size change.
+
+| Mode | Pixel shader | Colour |
+|---|---|---|
+| 3 | `models_light_red` | (2, 0, 0) |
+| 4 | `models_light_low` | (2, 2, 2) |
+
+Depth test on, depth write off, fog off, no blend, RGB write only, no texture. `Emissive::affects` does not apply to them. `EmissiveDraw::image` is "none" (the validator refuses an image, `emissive_flat_image`); modes 1 and 2 still need exactly one. The other `l_special` shaders (`models_selflight_det_3[_aref]`, `models_lfo_black*_lens_weapons`) are not added.
+
 All vertex lists are triangle lists in world space, at most 16,384 triangles.
 
 **Runtime wallmarks** are what `CWallmarksEngine::Render()` draws: one batch per R4 flush, in slot order, static marks then skeleton marks within a slot. They use R4's shifted matrix, which is `Wallmarks::viewProjection`. The vertex colour is grey 128; the mark's age is in alpha. The collector ages, expires and clears the marks once per main view. An unknown shader is refused (`wallmark_runtime_shader`).

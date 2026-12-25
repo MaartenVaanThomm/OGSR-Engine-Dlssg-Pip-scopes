@@ -313,6 +313,33 @@ TEST(LevelEmissive, ValidateGoodAndSharing) {
     CHECK(BothPaths(shared, vp));
 }
 
+// The cigarette tip. By Claude Sonnet 5.6.
+TEST(LevelEmissive, TipModesAreFlatAndTakeNoImage) {
+    for (const char* ps : {"models_light_red", "models_light_low"}) {
+        const Mode expected = std::string_view(ps) == "models_light_red" ? Mode::TipRed : Mode::TipLow;
+        Mode m = Mode::Lamp;
+        CHECK(classify("shadow_direct_model_0", ps, 0, m) && m == expected);
+        CHECK(classify("shadow_direct_model_1", ps, 1, m) && m == expected);
+        CHECK(!classify("shadow_direct_model_1", ps, 0, m));
+        CHECK(!classify("deffer_model_flat_0", ps, 0, m));
+        CHECK(!classify("shadow_direct_model_2", ps, 2, m));
+
+        float vp[16];
+        Nonsymmetric(vp);
+        Stream rigid = MakeStream({MakeRigidDraw(MakeRigidMesh(), vp, 0, expected, nullptr)});
+        CHECK(BothPaths(rigid, vp));
+        rigid.draws[0].base = MakeImage();
+        CHECK(NeitherPath(rigid, vp));
+        Stream skinned = MakeStream(
+            {MakeSkinnedDraw(MakeSkinnedMesh(1, kSingleWeight, kZeroJoints), vp, 0, expected, nullptr)});
+        CHECK(BothPaths(skinned, vp));
+    }
+    Mode m = Mode::Lamp;
+    CHECK(!classify("shadow_direct_model_0", "accum_lamp", 0, m));
+    CHECK(!classify("shadow_direct_model_0", "models_selflight_det", 0, m));
+    CHECK(m == Mode::Lamp);
+}
+
 TEST(LevelEmissive, ValidateHudDraws) {
     float vp[16];
     Nonsymmetric(vp);
@@ -376,7 +403,7 @@ TEST(LevelEmissive, ValidateMode) {
     unknown.draws[1].mode = static_cast<Mode>(0u);
     CHECK(NeitherPath(unknown, vp));
     unknown = Good(vp);
-    unknown.draws[1].mode = static_cast<Mode>(3u);
+    unknown.draws[1].mode = static_cast<Mode>(5u);
     CHECK(NeitherPath(unknown, vp));
 }
 

@@ -1154,6 +1154,31 @@ TEST(VkFrame, RuntimeMarksTracersAndHudEmissive)
     CHECK_EQ(error, std::string("wallmark_runtime_shader"));
 }
 
+// The cigarette tip: flat emissive draws carry no image.
+TEST(VkFrame, FlatEmissiveTakesNoImage)
+{
+    for (const level_emissive::Mode mode : {level_emissive::Mode::TipRed, level_emissive::Mode::TipLow})
+    {
+        Fixture f;
+        f.view.emissive.draws.back().mode = mode;
+        f.view.emissive.draws.back().base.reset();
+        std::string error;
+        const vk_frame::Frame* frame = f.pack(error);
+        CHECK(frame != nullptr);
+        CHECK_EQ(error, std::string());
+        if (!frame)
+            return;
+        const vk_frame::Emissive& e = *frame->views[0].emissive;
+        vk_frame::EmissiveDraw& d = mut(e.draws[e.count - 1]);
+        CHECK(d.mode == static_cast<uint32_t>(mode) && d.image == kNone);
+        d.image = 0;
+        vk_frame::Result result{};
+        result.bytes = sizeof(result);
+        CHECK(!vk_frame::validate(*frame, f.resident(), result));
+        CHECK_EQ(std::string(result.token), std::string("emissive_flat_image"));
+    }
+}
+
 TEST(VkFrame, PackerRefusesUnsetSourceValues)
 {
     const auto refuses = [](auto&& unset, const char* token) {
