@@ -1137,6 +1137,8 @@ struct Renderer
                 sections.wallmarks = view.wallmarks;
             if (view.sections & vk_frame::Section::emissive)
                 sections.emissive = view.emissive;
+            if (view.scene)
+                sections.handsProjection = view.scene->handsProjection;
             if (view.sections & vk_frame::Section::equipment)
                 sections.equipment = view.equipment;
             sections.images = input.images;

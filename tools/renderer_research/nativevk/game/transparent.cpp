@@ -32,7 +32,7 @@ void check(bool ok, const char* what)
 }
 
 // Which influence counts each family has a vertex shader for (bit per count).
-constexpr uint32_t kInfluences[kFamilies]{3, 3, 1, 2, 1, 3};
+constexpr uint32_t kInfluences[kFamilies]{3, 3, 1, 3, 1, 3};
 
 struct Transparent::State
 {
@@ -92,7 +92,7 @@ struct Transparent::State
             {{n7_spv::transparent1_bone0_VSMain, "VSMain"}, {n7_spv::transparent1_bone1_VSMain, "VSMain"}},
             {{n7_spv::transparent2_bone0_VSMain, "VSMain"}, {n7_spv::transparent2_bone1_VSMain, "VSMain"}},
             {{n7_spv::transparent3_bone0_VSMain, "VSMain"}, {}},
-            {{}, {n7_spv::transparent4_bone1_VSMain, "VSMain"}},
+            {{n7_spv::transparent4_bone0_VSMain, "VSMain"}, {n7_spv::transparent4_bone1_VSMain, "VSMain"}},
             {{n7_spv::transparent5_bone0_VSMain, "VSMain"}, {}},
             {{n7_spv::transparent6_bone0_VSMain, "VSMain"}, {n7_spv::transparent6_bone1_VSMain, "VSMain"}}};
 
@@ -312,6 +312,7 @@ void Transparent::prepare(const vk_frame::Frame& frame, uint32_t view, const Lev
         out.pipeline = s.pipeline(d.family, out.bones, d.state & ~vk_frame::kHudState);
         out.hud = (d.state & vk_frame::kHudState) != 0u;
         check(!out.hud || (extent.width && extent.height), "HUD draw without an extent");
+        check(!out.hud || (v.scene && v.scene->handsProjection), "HUD draw without its projection");
 
         VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         allocate.descriptorPool = s.pool;

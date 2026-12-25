@@ -116,37 +116,43 @@ namespace
 {
 // Pass "emissive_hud": one world lamp and one HUD emissive draw over it. The HUD
 // draw is the last hudCount: near depth range, so the occluder does not hide it,
-// and its own matrix (here the world's, moved in x).
+// and the HUD projection (here the view's after a shift in x).
 offscreen::Outcome runHud(const offscreen::Device& device)
 {
     emissive_fixture::Tolerance tolerance;
     if (!emissive_fixture::load(EMISSIVE_TOLERANCE, tolerance))
         throw std::runtime_error("cannot read the tolerance file");
     enum class Plant { None, FullDepth, WorldMatrix };
-    const auto build = [](emissive_fixture::Scene& s, Plant plant) {
+    constexpr float kShift = 0.5f;
+    // placed: the HUD quad where it has to show, for the CPU expectation.
+    // Otherwise its world is kShift short of that and hud, the HUD projection,
+    // makes up the difference.
+    const auto build = [](emissive_fixture::Scene& s, float* hudProjection, bool placed) {
         emissive_fixture::build(s);
         s.draws[1] = s.draws[0];
         s.draws[1].mode = static_cast<uint32_t>(level_emissive::Mode::Emissive);
         vk_frame::ModelDraw& hud = s.draws[1].model;
-        const float world[16]{8, 0, 0, 0, 0, 7, 0, 0, 0, 0, 1, 0, 0.5f, 0, emissive_fixture::kReceiverZ, 1};
+        const float world[16]{8, 0, 0, 0, 0, 7, 0, 0, 0, 0, 1, 0, placed ? kShift : 0.f, 0,
+            emissive_fixture::kReceiverZ, 1};
         std::copy(std::begin(world), std::end(world), hud.world);
         std::copy(std::begin(world), std::end(world), hud.objectWorld);
-        float placed[16];
-        std::copy(std::begin(world), std::end(world), placed);
-        if (plant == Plant::WorldMatrix)
-            placed[12] = 0.f;
+        std::copy(std::begin(s.viewProjection), std::end(s.viewProjection), hudProjection);
+        for (int c = 0; c < 4; ++c)
+            hudProjection[12 + c] += kShift * s.viewProjection[c];
+        const float* projection = placed ? s.viewProjection : hudProjection;
         for (int r = 0; r < 4; ++r)
             for (int c = 0; c < 4; ++c)
             {
                 hud.wvp[r * 4 + c] = 0.f;
                 for (int k = 0; k < 4; ++k)
-                    hud.wvp[r * 4 + c] += placed[r * 4 + k] * s.viewProjection[k * 4 + c];
+                    hud.wvp[r * 4 + c] += world[r * 4 + k] * projection[k * 4 + c];
             }
         hud.ordinal = 1;
         s.emissive = {s.draws, 2, emissive_fixture::kAffects, 1, 0};
     };
     emissive_fixture::Scene nominal;
-    build(nominal, Plant::None);
+    float unusedProjection[16];
+    build(nominal, unusedProjection, true);
     // The world draw stays clear of the occluder, and the HUD draw passes it.
     const emissive_fixture::Image want =
         emissive_fixture::expected(nominal, tolerance, emissive_fixture::Control::NoOccluder);
@@ -169,13 +175,16 @@ offscreen::Outcome runHud(const offscreen::Device& device)
 
     const auto draw = [&](Plant plant) {
         emissive_fixture::Scene scene;
-        build(scene, plant);
+        float hudProjection[16];
+        build(scene, hudProjection, false);
         gamevk::EmissiveInputs in;
         in.emissive = &scene.emissive;
         in.viewProjection = scene.viewProjection;
         in.meshes = scene.meshes;
         in.meshCount = 2;
         in.frameImages = &images;
+        // The fault draws the HUD quad with the world's projection.
+        in.hudViewProjection = plant == Plant::WorldMatrix ? scene.viewProjection : hudProjection;
         if (plant == Plant::FullDepth)
             in.hudDepth = 1.f;
         constexpr raster_fixture::Rect all{0, 0, kWidth, kHeight};

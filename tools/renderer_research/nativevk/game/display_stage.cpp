@@ -210,6 +210,7 @@ void DisplayStage::record(VkCommandBuffer command, const DisplayStageInputs& in)
     EmissiveInputs emissive;
     emissive.emissive = view.emissive;
     emissive.viewProjection = view.scene->vp;
+    emissive.hudViewProjection = view.scene->handsProjection;
     emissive.meshes = in.frame->meshes;
     emissive.meshCount = in.frame->meshCount;
     emissive.frameImages = in.frameImages;

@@ -91,6 +91,7 @@ uint32_t SectionPasses::emissive(VkCommandBuffer command, const FrameSections& s
     EmissiveInputs in;
     in.emissive = sections.emissive;
     in.viewProjection = viewProjection;
+    in.hudViewProjection = sections.handsProjection;
     in.meshes = sections.meshes;
     in.meshCount = sections.meshCount;
     in.frameImages = sections.frameImages;

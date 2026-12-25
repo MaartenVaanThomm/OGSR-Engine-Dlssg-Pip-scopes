@@ -156,7 +156,7 @@ struct EmissivePass::State
 
             Constants c{};
             std::memcpy(c.world, d.model.world, 64);
-            std::memcpy(c.vp, in.viewProjection, 64);
+            std::memcpy(c.vp, i >= e.count - e.hudCount ? in.hudViewProjection : in.viewProjection, 64);
             c.mode = d.mode;
             c.affects = e.affects;
             std::memcpy(constants.mapped + size_t{i} * kConstantStride, &c, sizeof(c));
@@ -204,6 +204,8 @@ struct EmissivePass::State
         const vk_frame::Emissive& e = *in.emissive;
         if (!e.count)
             return 0;
+        if (e.hudCount && !in.hudViewProjection)
+            throw std::runtime_error("emissive: HUD draws without their projection");
         if (!in.meshes || !in.frameImages)
             throw std::runtime_error("emissive: missing meshes or images");
         const std::vector<VkDescriptorSet> sets = fill(in);

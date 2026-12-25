@@ -37,7 +37,9 @@ inline level_transparent_shader::Constants constants(const vk_frame::View& v, co
     bool lightmap)
 {
     level_transparent_shader::Constants c{};
-    std::memcpy(c.forward.viewProjection, v.scene->vp, sizeof(c.forward.viewProjection));
+    const bool hud = !lightmap && (d.state & vk_frame::kHudState) && v.scene->handsProjection;
+    std::memcpy(c.forward.viewProjection, hud ? v.scene->handsProjection : v.scene->vp,
+        sizeof(c.forward.viewProjection));
     std::memcpy(c.forward.ambient, v.forward->ambient, 12);
     std::memcpy(c.forward.hemi, v.forward->hemi, 12);
     std::memcpy(c.forward.sunDirection, v.forward->sunDirection, 12);

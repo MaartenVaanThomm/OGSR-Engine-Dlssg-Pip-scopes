@@ -201,6 +201,11 @@ offscreen::Outcome runHud(const offscreen::Device& device)
     scene.draws = {world, hud};
     scene.blended.transparent = scene.draws.data();
     scene.blended.transparentCount = 2;
+    // The HUD projection: the view's, or moved half a unit in x.
+    float shifted[16];
+    std::copy(std::begin(fx::kViewProjection), std::end(fx::kViewProjection), shifted);
+    shifted[12] += .5f * fx::kViewProjection[0];
+    scene.flat.handsProjection = fx::kViewProjection;
     const gamevk::LevelGpu level(device.physical, device.device, device.queue, device.family, scene.level);
 
     const auto draw = [&](std::vector<uint32_t> order, float wall, float hudDepth) {
@@ -243,12 +248,18 @@ offscreen::Outcome runHud(const offscreen::Device& device)
     const auto ordered = draw({0, 1}, kFarWall, kHudDepth);
     const auto hudOnly = draw({1}, kNearWall, kHudDepth);
     const auto walled = draw({0, 1}, kNearWall, kHudDepth);
+    scene.flat.handsProjection = shifted;
+    const auto movedHud = draw({1}, kNearWall, kHudDepth);
+    const auto movedWorld = draw({0}, kFarWall, kHudDepth);
+    scene.flat.handsProjection = fx::kViewProjection;
     bool passed = true;
     const auto expect = [&](const char* name, bool ok) {
         std::printf("transparent_hud: %s %s\n", name, ok ? "ok" : "BAD");
         passed &= ok;
     };
     expect("world drawn", worldOnly != empty);
+    expect("hud takes the hands projection", movedHud != empty && movedHud != hudOnly);
+    expect("world ignores the hands projection", movedWorld == worldOnly);
     expect("hud over world", ordered != worldOnly);
     expect("hud through a near wall", walled != empty && walled == hudOnly);
     expect("range restored after hud", draw({1, 0}, kNearWall, kHudDepth) == walled);
@@ -259,5 +270,89 @@ offscreen::Outcome runHud(const offscreen::Device& device)
 }
 }
 
+// A rigid and a one-bone collimator: tile 0's mesh as family 4 and tile 4. The
+// collimator formula with m_affects 0 is the planes', so fx::expected() holds
+// for both tiles. State 1 instead of 3 is the planted wrong blend.
+offscreen::Outcome runCollimator(const offscreen::Device& device)
+{
+    gamevk::Textures images(device.physical, device.device, device.queue, device.family, fx::ImageCount,
+        level_texture::Sampler{});
+    upload(images, fx::kImages, fx::ImageCount);
+    gamevk::Textures levelTextures(device.physical, device.device, device.queue, device.family, fx::LevelImageCount,
+        level_texture::Sampler{});
+    upload(levelTextures, fx::kLevelImages, fx::LevelImageCount);
+    gamevk::Textures cubes(device.physical, device.device, device.queue, device.family, 1, {});
+    uploadCube(cubes);
+    const Resources resources{images, levelTextures, cubes.view(0)};
+    const std::vector<fx::Pixel> want = fx::expected();
+
+    offscreen::Outcome outcome{true, offscreen::hash(nullptr, 0)};
+    for (const uint32_t state : {3u, 1u})
+    {
+        fx::Scene scene;
+        vk_frame::TransparentDraw rigid = scene.draws[0], skinned = scene.draws[4];
+        rigid.family = 4;
+        rigid.state = skinned.state = state;
+        scene.draws = {rigid, skinned};
+        scene.sorted = {{0, static_cast<uint32_t>(vk_frame::ItemKind::Transparent), 0},
+            {1, static_cast<uint32_t>(vk_frame::ItemKind::Transparent), 1}};
+        scene.blended.transparent = scene.draws.data();
+        scene.blended.transparentCount = 2;
+        scene.blended.sorted = {scene.sorted.data(), 2, 0};
+        const gamevk::LevelGpu level(device.physical, device.device, device.queue, device.family, scene.level);
+        const gamevk::Target color(device.physical, device.device, kScene, fx::kSize, fx::kSize);
+        const gamevk::Target depth(device.physical, device.device, kDepthFormat, fx::kSize, fx::kSize);
+        gamevk::Transparent transparent(device.physical, device.device, kScene, kMask, kDepthFormat);
+        transparent.prepare(scene.frame, 0, level, resources.images, resources.levelTextures, {&resources.cube, 1},
+            resources.cube);
+        device.submit([&](VkCommandBuffer command) {
+            constexpr VkImageLayout colorLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                    depthLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+            color.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, colorLayout);
+            depth.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, depthLayout);
+            VkRenderingAttachmentInfo colorInfo = attachment(color, colorLayout, VK_ATTACHMENT_LOAD_OP_CLEAR);
+            std::memcpy(colorInfo.clearValue.color.float32, fx::kSceneClear, sizeof(fx::kSceneClear));
+            VkRenderingAttachmentInfo depthInfo = attachment(depth, depthLayout, VK_ATTACHMENT_LOAD_OP_CLEAR);
+            depthInfo.clearValue.depthStencil = {fx::wallDepth(10.f), 0};
+            VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
+            rendering.renderArea.extent = {fx::kSize, fx::kSize};
+            rendering.layerCount = 1;
+            rendering.colorAttachmentCount = 1;
+            rendering.pColorAttachments = &colorInfo;
+            rendering.pDepthAttachment = &depthInfo;
+            vkCmdBeginRendering(command, &rendering);
+            gamevk::setViewport(command, {fx::kSize, fx::kSize});
+            transparent.record(command, gamevk::Transparent::Stage::Scene);
+            vkCmdEndRendering(command);
+        });
+        const std::vector<uint8_t> got =
+            offscreen::readback(device, color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        uint32_t wrong[2]{};
+        for (size_t i = 0; i < want.size(); ++i)
+        {
+            const uint32_t x = static_cast<uint32_t>(i % fx::kSize), y = static_cast<uint32_t>(i / fx::kSize);
+            const uint32_t tile = y / fx::kTile * 4 + x / fx::kTile;
+            if (tile != 0 && tile != 4)
+                continue;
+            uint16_t half[4];
+            std::memcpy(half, got.data() + i * 8, 8);
+            const float scene4[4]{fromHalf(half[0]), fromHalf(half[1]), fromHalf(half[2]), fromHalf(half[3])};
+            wrong[tile != 0] += !fx::sceneMatches(want[i], scene4);
+        }
+        const bool scored = state == 3u;
+        const bool ok = scored ? !wrong[0] && !wrong[1] : wrong[0] && wrong[1];
+        std::printf("collimator: %s rigid_wrong=%u skinned_wrong=%u %s\n", scored ? "scored" : "control blend_state_1",
+            wrong[0], wrong[1], ok ? "ok" : "BAD");
+        outcome.passed &= ok;
+        if (scored)
+        {
+            outcome.digest = offscreen::hash(got.data(), got.size(), outcome.digest);
+            offscreen::write(device, "scene.rgba16f", got.data(), got.size());
+        }
+    }
+    return outcome;
+}
+
 HOST_PASS(glass, run);
+HOST_PASS(collimator, runCollimator);
 HOST_PASS(transparent_hud, runHud);

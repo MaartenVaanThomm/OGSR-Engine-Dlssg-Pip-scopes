@@ -24,6 +24,9 @@ struct EmissiveInputs
 {
     const vk_frame::Emissive* emissive = nullptr;
     const float* viewProjection = nullptr;  // 16 floats, row-major, row vectors
+    // The same for the last Emissive::hudCount draws
+    // (FlatScene::handsProjection); required when there are any.
+    const float* hudViewProjection = nullptr;
     const vk_frame::Mesh* meshes = nullptr; // Frame::meshes
     uint32_t meshCount = 0;
     const Textures* frameImages = nullptr; // by Frame::images index; its sampler is s0

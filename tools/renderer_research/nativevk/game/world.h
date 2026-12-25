@@ -52,6 +52,7 @@ struct FrameSections
     const vk_frame::Wallmarks* wallmarks = nullptr; // needs the uploaded level
     const vk_frame::Equipment* equipment = nullptr;
     const vk_frame::Emissive* emissive = nullptr; // into the accumulation, between sun and local lights
+    const float* handsProjection = nullptr;       // the emissive HUD draws'
     const vk_game::DeferredModelImage* images = nullptr; // Frame::images
     uint32_t imageCount = 0;
     uint32_t sceneGeneration = 0;             // Frame::sceneGeneration

@@ -89,7 +89,7 @@ def modules():
     plain("particle", "VSMain", "PSMain", "PSDistort")
     plain("forward", "VSMain", "PSMain", "VSPlane", "PSPlane", "VSPreserve", "PSPreserve")
     # r5_native_transparent_pipeline.h allowed(family, influences).
-    for family, influences in ((1, (0, 1)), (2, (0, 1)), (3, (0,)), (4, (1,)), (5, (0,)), (6, (0, 1))):
+    for family, influences in ((1, (0, 1)), (2, (0, 1)), (3, (0,)), (4, (0, 1)), (5, (0,)), (6, (0, 1))):
         defines = (f"TRANSPARENT_FAMILY={family}",)
         for count in influences:
             add(f"transparent{family}_bone{count}_VSMain", "transparent", "VSMain", *defines,
