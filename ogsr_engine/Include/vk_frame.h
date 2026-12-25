@@ -1841,7 +1841,7 @@ inline bool checkSources(const Input& input, std::string& error)
         return fail("source_emissive_invalid");
     if (v.forward.active && !level_forward::validateMaterials(v.forward, cat, textures, false))
         return fail("source_forward_invalid");
-    if (v.transparent.active && !level_transparent::validate(v.transparent, v.viewProjection, cat, textures, false))
+    if (v.transparent.active && !level_transparent::validate(v.transparent, v.viewProjection, cat, textures, false, v.handsProjection))
         return fail("source_transparent_invalid");
     if (v.particles.active && !level_particles::validate(v.particles, false))
         return fail("source_particles_invalid");

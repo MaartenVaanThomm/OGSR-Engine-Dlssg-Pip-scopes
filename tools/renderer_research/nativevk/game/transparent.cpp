@@ -110,7 +110,7 @@ struct Transparent::State
 
         check(!vertices[family - 1][bones].code.empty(), "family without a shader for this influence count");
         const uint32_t mode = state & 0xffu;
-        check(mode >= 1 && mode <= 3 && !(state >> 9), // the HUD bit is masked off "unknown blend state");
+        check(mode >= 1 && mode <= 3 && !(state >> 9), "unknown blend state");
         const VkBlendFactor source = mode == 2 ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_SRC_ALPHA;
         const VkBlendFactor destination = mode == 1 ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ONE;
         const VkPipelineColorBlendAttachmentState blend{VK_TRUE, source, destination, VK_BLEND_OP_ADD, source,
