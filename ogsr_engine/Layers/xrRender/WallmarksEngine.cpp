@@ -7,6 +7,9 @@
 #include "SkeletonCustom.h"
 #include "../../Include/level_wallmark.h"
 #include "../xrRenderPC_R4/r4_draw_counts.h"
+#include "../../xrGame/ImmersionReplay.h"
+
+#include <bit>
 
 namespace WallmarksEngine
 {
@@ -270,7 +273,21 @@ void CWallmarksEngine::add_static_wallmark_internal(const WallmarksEngine::wallm
     // build 3D ortho-frustum
     Fmatrix mView, mRot;
     BuildMatrix(mView, 1 / q.size, q.contact_point);
-    mRot.rotateZ(::Random.randF(deg2rad(-20.f), deg2rad(20.f)));
+    float angle;
+    if (ImmersionReplay::ReferenceActive())
+    {
+        // Marks are added on a worker thread and ::Random is per thread, so a
+        // replay would not repeat: seed from the contact point instead.
+        u32 seed = 0;
+        for (const float v : {q.contact_point.x, q.contact_point.y, q.contact_point.z})
+            seed = seed * 16777619u ^ std::bit_cast<u32>(v);
+        CRandom local;
+        local.seed(seed);
+        angle = local.randF(deg2rad(-20.f), deg2rad(20.f));
+    }
+    else
+        angle = ::Random.randF(deg2rad(-20.f), deg2rad(20.f));
+    mRot.rotateZ(angle);
     mView.mulA_43(mRot);
     sml_clipper.CreateFromMatrix(mView, FRUSTUM_P_LRTB);
 
