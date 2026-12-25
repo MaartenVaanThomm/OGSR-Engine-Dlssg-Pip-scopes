@@ -174,6 +174,7 @@ struct Forward
     uint32_t count, heightFog, underground;
     float skyRotation, ambient[3], hemi[3], sunDirection[3], reserved;
 };
+inline constexpr uint32_t kHudState = 1u << 9; // TransparentDraw::state
 struct TransparentDraw
 {
     ModelDraw model;             // zero for the Lightmap family
@@ -181,7 +182,11 @@ struct TransparentDraw
     uint32_t family, normals, image, cube; // normals: Frame::meshes, cube: Frame::cubes
     uint32_t hemiImage, lightImage;        // level texture IDs
     float hemi, sun, lod;
-    uint32_t state; // bits 0-7 blend (1 alpha, 2 additive, 3 source-alpha additive), bit 8 depth write
+    // bits 0-7 blend (1 alpha, 2 additive, 3 source-alpha additive), bit 8 depth
+    // write, bit 9 HUD projection: wvp is world * FlatScene::handsProjection.
+    // HUD entries (this bit, particle bit 3) end Blended::sorted; no HUD here
+    // in distort or in the lightmap family.
+    uint32_t state;
 };
 struct ParticleDraw
 {
@@ -1338,11 +1343,18 @@ struct Checker
         return true;
     }
 
-    bool transparent(const TransparentDraw& d) noexcept
+    bool transparent(const TransparentDraw& d, const float* handsProjection) noexcept
     {
         using Family = level_transparent::Family;
-        if ((d.state & 0xffu) < 1u || (d.state & 0xffu) > 3u || (d.state >> 9))
+        if ((d.state & 0xffu) < 1u || (d.state & 0xffu) > 3u || (d.state >> 10))
             return fail("transparent", "state");
+        if (d.state & kHudState)
+        {
+            if (d.family == static_cast<uint32_t>(Family::Lightmap))
+                return fail("transparent", "hud_lightmap");
+            if (!handsProjection || !finite(handsProjection, 16))
+                return fail("transparent", "hud_projection");
+        }
         const float values[] = {d.hemi, d.sun, d.lod};
         if (!finite(values, 3))
             return fail("transparent", "nonfinite");
@@ -1372,12 +1384,14 @@ struct Checker
         if (normals.kind != static_cast<uint32_t>(MeshKind::Normals) ||
             normals.vertexCount != frame.meshes[d.model.mesh].vertexCount)
             return fail("transparent", "normals_mismatch");
+        if ((d.state & kHudState) && !projects(d.model, handsProjection))
+            return fail("transparent", "hud_wvp");
         if (family == Family::Environment)
             return d.cube < frame.cubeCount || fail("transparent", "cube_image_index");
         return d.cube == unused || fail("transparent", "cube_image_index");
     }
 
-    bool blended(const Blended& b) noexcept
+    bool blended(const Blended& b, const float* handsProjection = nullptr) noexcept
     {
         constexpr uint32_t kTransparent = 2u * level_transparent::kMaxDraws;
         constexpr uint32_t kParticles = 4096u; // level_particles::validate
@@ -1408,6 +1422,7 @@ struct Checker
             if (list.count > level_transparent::kMaxDraws + kParticles)
                 return fail(name, "count_limit");
             uint32_t meshes = 0;
+            bool hudSeen = false; // sorted: nothing of the world follows the HUD
             for (uint32_t i = 0; i < list.count; ++i)
             {
                 const PassItem& item = list.items[i];
@@ -1428,8 +1443,14 @@ struct Checker
                     const bool glass = d.family == static_cast<uint32_t>(level_transparent::Family::Glass);
                     if (glass != (l == 2u))
                         return fail(name, "family");
-                    if (!transparent(d))
+                    if (!transparent(d, handsProjection))
                         return false;
+                    const bool near = (d.state & kHudState) != 0u;
+                    if (near && l != 1u)
+                        return fail(name, "hud_list");
+                    if (l == 1u && hudSeen && !near)
+                        return fail(name, "hud_order");
+                    hudSeen |= near;
                     const uint32_t entry = d.family == static_cast<uint32_t>(level_transparent::Family::Lightmap)
                         ? d.level.ordinal : d.model.ordinal;
                     if (entry != item.ordinal)
@@ -1446,6 +1467,9 @@ struct Checker
                     if ((d.state & 3u) == 0u || (d.state >> 4))
                         return fail("particle", "state");
                     hud |= (d.state & 8u) != 0u;
+                    if (l == 1u && hudSeen && !(d.state & 8u))
+                        return fail(name, "hud_order");
+                    hudSeen |= (d.state & 8u) != 0u;
                     if (d.ordinal != item.ordinal)
                         return fail(name, "entry_ordinal");
                     if (d.phase != static_cast<uint32_t>(phases[l]))
@@ -1621,7 +1645,7 @@ struct Checker
             return false;
         if (v.forward && in(7) && !forward(*v.forward))
             return false;
-        if (v.blended && in(8) && !blended(*v.blended))
+        if (v.blended && in(8) && !blended(*v.blended, v.scene ? v.scene->handsProjection : nullptr))
             return false;
         if (v.display && in(9) && !display(*v.display))
             return false;

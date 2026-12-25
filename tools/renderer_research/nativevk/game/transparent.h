@@ -11,7 +11,8 @@
 // Raster state: back faces culled, front clockwise on screen: R4 sets CULL_CCW
 // for the sorted and the distortion draws
 // (r4_rendertarget_phase_combine.cpp:191,214; dx10StateUtils.cpp:119-120).
-// Depth is tested LESS_EQUAL.
+// Depth is tested LESS_EQUAL. A draw with vk_frame::kHudState uses the viewport
+// depth range 0..hudDepth of the given extent and restores 0..1.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
 #include <vulkan/vulkan.h>
@@ -48,7 +49,8 @@ public:
     // views are in SHADER_READ_ONLY_OPTIMAL. frame and level stay borrowed
     // until the last draw. One instance per frame in flight.
     void prepare(const vk_frame::Frame& frame, uint32_t view, const LevelGpu& level, const Textures& images,
-        const Textures& levelTextures, std::span<const VkImageView> cubes, VkImageView environment);
+        const Textures& levelTextures, std::span<const VkImageView> cubes, VkImageView environment,
+        VkExtent2D extent = {}, float hudDepth = 0.02f);
 
     // One transparent item, inside the caller's dynamic rendering (colour of
     // the item's stage and the camera depth) after setViewport. Use it as

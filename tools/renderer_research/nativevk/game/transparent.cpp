@@ -45,7 +45,10 @@ struct Transparent::State
         int32_t baseVertex = 0;
         VkDescriptorSet set{};
         VkPipeline pipeline{};
+        bool hud{};
     };
+    VkExtent2D extent{};
+    float hudDepth{};
 
     explicit State(VkDevice device) : device(device), geometry(device), uniforms(device) {}
     ~State()
@@ -107,7 +110,7 @@ struct Transparent::State
 
         check(!vertices[family - 1][bones].code.empty(), "family without a shader for this influence count");
         const uint32_t mode = state & 0xffu;
-        check(mode >= 1 && mode <= 3 && !(state >> 9), "unknown blend state");
+        check(mode >= 1 && mode <= 3 && !(state >> 9), // the HUD bit is masked off "unknown blend state");
         const VkBlendFactor source = mode == 2 ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_SRC_ALPHA;
         const VkBlendFactor destination = mode == 1 ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ONE;
         const VkPipelineColorBlendAttachmentState blend{VK_TRUE, source, destination, VK_BLEND_OP_ADD, source,
@@ -187,9 +190,12 @@ Transparent::Transparent(VkPhysicalDevice physical, VkDevice device, VkFormat sc
 Transparent::~Transparent() = default;
 
 void Transparent::prepare(const vk_frame::Frame& frame, uint32_t view, const LevelGpu& level, const Textures& images,
-    const Textures& levelTextures, std::span<const VkImageView> cubes, VkImageView environment)
+    const Textures& levelTextures, std::span<const VkImageView> cubes, VkImageView environment,
+    VkExtent2D extent, float hudDepth)
 {
     State& s = *state_;
+    s.extent = extent;
+    s.hudDepth = hudDepth;
     check(view < frame.viewCount, "view out of range");
     const vk_frame::View& v = frame.views[view];
     s.blended = nullptr; // a rejected frame cannot be recorded
@@ -303,7 +309,9 @@ void Transparent::prepare(const vk_frame::Frame& frame, uint32_t view, const Lev
             }
         }
 
-        out.pipeline = s.pipeline(d.family, out.bones, d.state);
+        out.pipeline = s.pipeline(d.family, out.bones, d.state & ~vk_frame::kHudState);
+        out.hud = (d.state & vk_frame::kHudState) != 0u;
+        check(!out.hud || (extent.width && extent.height), "HUD draw without an extent");
 
         VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         allocate.descriptorPool = s.pool;
@@ -383,7 +391,15 @@ void Transparent::draw(VkCommandBuffer command, const vk_frame::PassItem& item) 
     vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, s.layout, 0, 1, &d.set, 0, nullptr);
     vkCmdBindVertexBuffers(command, 0, d.family == kLightmap ? 1 : 2, d.vertex, d.offset);
     vkCmdBindIndexBuffer(command, d.index, d.indexOffset, VK_INDEX_TYPE_UINT16);
+    if (d.hud)
+    {
+        const float height = static_cast<float>(s.extent.height);
+        const VkViewport range{0.f, height, static_cast<float>(s.extent.width), -height, 0.f, s.hudDepth};
+        vkCmdSetViewport(command, 0, 1, &range);
+    }
     vkCmdDrawIndexed(command, d.indexCount, 1, d.firstIndex, d.baseVertex, 0);
+    if (d.hud)
+        setViewport(command, s.extent);
 }
 
 void Transparent::record(VkCommandBuffer command, Stage stage,

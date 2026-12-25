@@ -144,7 +144,7 @@ struct SecondOrder::State
         {
             if (b->transparentCount)
                 transparent.prepare(*in.frame, in.view, *in.level, *in.frameImages, *in.levelTextures, in.cubes,
-                    in.environment);
+                    in.environment, in.extent);
             if (b->particleCount)
             {
                 std::vector<uint32_t> states(b->particleCount);

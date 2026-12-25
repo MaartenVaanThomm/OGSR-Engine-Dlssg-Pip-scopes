@@ -1068,13 +1068,13 @@ TEST(VkFrame, Abi14Corrections)
 
     vk_frame::TransparentDraw& t = mut(v.blended->transparent[0]);
     fault(t.state, 4u, "transparent_state");
-    fault(t.state, 1u | (1u << 9), "transparent_state");
+    fault(t.state, 1u | (1u << 10), "transparent_state");
     const uint32_t state = t.state;
     t.state = 2u | (1u << 8);
     CHECK_EQ(f.check(*frame), std::string());
     t.state = state;
 
-    vk_frame::ParticleDraw& p = mut(v.blended->particles[0]);
+    vk_frame::ParticleDraw& p = mut(v.blended->particles[3]); // additive: no HUD order rule
     fault(p.state, 1u | 16u, "particle_state");
     fault(p.state, 1u | 8u, "blended_hud_matrix"); // HUD without the matrix
     float matrix[16]{};
@@ -1173,13 +1173,45 @@ TEST(VkFrame, PackerRefusesUnsetSourceValues)
     refuses([](level_view::View& v) { v.particles.draws[0].state = 1u | 8u; }, "particle_hud_matrix_unset");
 }
 
+TEST(VkFrame, HudSortedGeometry)
+{
+    Fixture f;
+    // The environment mesh goes last: p0 p2 lightmap3 environment5.
+    f.view.transparent.sorted[0].ordinal = f.view.transparent.sorted[0].model.ordinal = 5;
+    std::swap(f.view.transparent.sorted[0], f.view.transparent.sorted[1]);
+    const vk_frame::Frame* frame = f.pack();
+    CHECK(frame != nullptr);
+    if (!frame)
+        return;
+    const vk_frame::Blended& b = *frame->views[0].blended;
+    vk_frame::TransparentDraw& near = mut(b.transparent[1]);
+    vk_frame::TransparentDraw& glass = mut(b.transparent[2]);
+    for (vk_frame::TransparentDraw* d : {&near, &glass})
+        std::memcpy(d->model.wvp, d->model.world, sizeof d->model.wvp); // handsProjection is the identity
+    CHECK_EQ(f.check(*frame), std::string());
+    near.state |= vk_frame::kHudState;
+    CHECK_EQ(f.check(*frame), std::string());
+    near.model.wvp[0] += 1.f;
+    CHECK_EQ(f.check(*frame), std::string("transparent_hud_wvp"));
+    near.model.wvp[0] -= 1.f;
+    Faults fault{f, *frame};
+    fault(mut(b.transparent[0]).state, 1u | vk_frame::kHudState, "transparent_hud_lightmap");
+    fault(glass.state, 1u | vk_frame::kHudState, "distort_hud_list");
+    // A HUD particle that the world mesh and particle follow.
+    float matrix[16]{};
+    vk_frame::Blended& blended = mut(b);
+    blended.hudViewProjection = matrix;
+    mut(b.particles[b.sorted.items[0].index]).state |= 8u;
+    CHECK_EQ(f.check(*frame), std::string("sorted_hud_order"));
+}
+
 TEST(VkFrame, PackerCarriesSourceValues)
 {
     Fixture f;
     f.view.heightFog = false, f.view.shadows.twoSided = false, f.view.local.twoSided = true;
     f.view.wallmarks.draws[0].mode = 2, f.view.wallmarks.draws[1].mode = 3;
     f.view.transparent.sorted[0].state = 3u | (1u << 8);
-    f.view.particles.draws[0].state = 3u | 4u | 8u;
+    f.view.particles.draws[3].state = 3u | 4u | 8u; // additive: no HUD order rule
     std::array<float, 16> matrix{};
     matrix[0] = 5.f;
     f.view.particles.hudViewProjection = matrix;
