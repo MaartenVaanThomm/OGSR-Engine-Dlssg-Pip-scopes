@@ -922,3 +922,19 @@ TEST(LevelTransparent, ValidateLightmap) {
 } // namespace
 
 
+
+// The three scripts: forward_collimator.s srcalpha/invsrcalpha, models_collimator.s and
+// models_collimsight.s srcalpha/one; all zb(true, false). D3D11_BLEND: one 2, srcalpha 5, invsrcalpha 6.
+// By Claude Sonnet 5.6.
+TEST(level_transparent, PassStateFromTheBlend)
+{
+    using level_transparent::passState;
+    CHECK(passState(true, true, 5, 6, false) == 1u); // forward_collimator
+    CHECK(passState(true, true, 5, 2, false) == 3u); // models_collimator
+    CHECK(passState(true, true, 5, 2, false) == 3u); // models_collimsight
+    CHECK(passState(true, true, 2, 2, false) == 2u);
+    CHECK(passState(true, true, 5, 6, true) == 0x101u);
+    CHECK(passState(false, true, 5, 6, false) == 0u);
+    CHECK(passState(true, false, 5, 6, false) == 0u);
+    CHECK(passState(true, true, 9, 3, false) == 0u);
+}

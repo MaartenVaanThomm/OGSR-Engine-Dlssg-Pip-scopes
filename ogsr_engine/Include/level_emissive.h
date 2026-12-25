@@ -60,6 +60,7 @@ struct Stream {
     std::uint32_t generation = 0;
     float affects = 0.f;
     std::vector<Draw> draws{};
+    std::uint32_t hudCount = 0; // the last hudCount draws are HUD draws
 };
 
 inline constexpr std::uint32_t kMaxDraws = 4096u;

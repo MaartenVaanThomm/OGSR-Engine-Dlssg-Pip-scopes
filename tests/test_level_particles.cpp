@@ -551,3 +551,15 @@ TEST(LevelParticles, EmptyDrawsValid) {
 }
 
 } // namespace
+
+// By Claude Sonnet 5.6.
+TEST(level_particles, DrawState)
+{
+    using level_particles::drawState;
+    CHECK(drawState(false, false, false, false) == 1u);
+    CHECK(drawState(false, true, false, false) == 1u);
+    CHECK(drawState(true, true, false, false) == 2u);
+    CHECK(drawState(true, false, false, false) == 3u);
+    CHECK(drawState(false, false, true, false) == 5u);
+    CHECK(drawState(true, true, true, true) == 14u);
+}

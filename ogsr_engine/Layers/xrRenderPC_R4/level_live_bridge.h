@@ -225,6 +225,7 @@
 #include "../xrRender/PipEyecup.h" // Rest-of-M1: lens disc producer
 #include "../xrRender/xrRender_console.h"
 #include "level_grass_bridge.h" // N7 M4 D sibling grass producer
+#include "vk_display_collect.h"
 #include "level_reticle_bridge.h" // Live per-view 3DSS reticle export for DX12 composition
 
 extern ENGINE_API int g_current_renderer;
@@ -3513,8 +3514,8 @@ inline void commit(
                                 const auto textures = resources->FindTexture("$user$jitter_hq");
                                 const auto* texture = textures.empty()
                                     ? nullptr : static_cast<const CTexture*>(textures.front());
-                                // vk_collect has no D3D view; a registered texture is what R4 binds.
-                                shafts.final.jitterHq = texture && (level_backend::collecting() || texture->get_SRView())
+                                // vk_collect creates no D3D views; R4 would bind the null one and read 0 there too.
+                                shafts.final.jitterHq = texture && !level_backend::collecting() && texture->get_SRView()
                                     ? level_post_shafts::JitterHq::bound : level_post_shafts::JitterHq::nullSrv;
                             }
                         }
@@ -3543,7 +3544,6 @@ inline void commit(
                 {
                     if (level_backend::wantsPost())
                         view.postPp = level_backend::postPp(renderer.Target);
-                    view.flare = level_flare_bridge::capture(view.frame, view.play, view.pip);
                     view.cas = ps_r_cas;
                 }
             }
@@ -3574,6 +3574,8 @@ inline void commit(
             view.postBloom.maskControl = ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK_CONTROL);
             view.postBloom.grade = grade;
         }
+        if (level_backend::collecting())
+            vk_display::fill(view, renderer);
         if (!level_backend::submit(view)) {
             const char* guard = "";
             int ordinal = -1;

@@ -2,7 +2,7 @@
 
 **Author: Claude Opus 5.6 (Claude Code), Vulkan lead · 24 December 2026**
 
-**Corrections (transparent state source, old-style lens flare): Claude Sonnet 5.6 (Claude Code), on the lead's instruction · 25 December 2026**
+**Corrections (transparent state source, old-style lens flare, grass sun shadows, lamp flares, volumetrics, item UI, interactive preview, bloom z): Claude Sonnet 5.6 (Claude Code), on the lead's instruction · 25 December 2026**
 
 > **Status: final, 24 December 2026.** Checked against the accepted DX12 N8 M2 (`2f2ca804c`). `vk_frame.h` moves to ABI 14 in V5, on top of the build that V4 is approved on, not before.
 >
@@ -29,14 +29,20 @@ V5 has to match the picture ordinary R4 shows, so it needs what R4 does between 
 | Depth of field | Off unless a script sets it | **Refused by name** when any parameter is not 0 |
 | Lookup-table grading (`ssfx_lut`) | Off | **Refused by name** |
 | Visor, gas mask, night vision, heat vision, `r2_rain_drops` | Off | **Refused by name** |
-| Final combine: bloom, screen-space sun flare, lamp flares, exposure, saturation, gamma, colour grading | On | Drawn, except lamp flares (refused by name, check 1) |
+| Final combine: bloom, screen-space sun flare, lamp flares, exposure, saturation, gamma, colour grading | On | Drawn, except lamp flares: R4 draws none, the only enabling call is commented out (`HangingLamp.cpp:115`). The refusal `lamp_flares` stays as a guard |
 | Motion blur (`r2_mblur_enable`), sky debanding, indirect light | Off | **Refused by name** |
 | Sun gradient sprite (`RenderFlares`) | On. The old-style flares stay off in the vanilla mode | Drawn |
 | Old-style lens flare (`r_lens_flare_mode old_style_flare`) with `r_lens_flare` on | Off in the vanilla mode | **Refused by name** |
+| Grass sun shadows (`r2_sun_details`, grass in the sun shadow maps up to cascade `ssfx_grass_shadows.x`) | Off in `v4.ltx`; R4 skips it during precache | **Refused by name** (the collector does not read it) |
 | `phase_pp`: tint, grey, noise, double vision, brightness | Always runs. Neutral unless a script or an injury sets it | Drawn, without the colour map (`param_color_map_influence` above 0.001 is refused) |
+| Volumetric sun shafts (`SS_VOLUMETRIC`: `volumetric`, `combined_ogse`) with shaft intensity above 0 | Off | **Refused by name** (`sunshafts_volumetric`) |
+| Volumetric lights (`accum_volumetric`: a shadowed light marked volumetric, with `R2FLAG_VOLUMETRIC_LIGHTS`) | Depends on the level's lamps | **Refused by name** (`volumetric_lights`). The engine tests the light list, so a light that R4's occlusion query would have dropped is refused too |
+| 3D item UI (`RenderActiveItemUIQuery`, main view) | Only with such an item active | **Refused by name** (`item_ui`) |
 | UI | On | ABI 13 |
 
 "Refused" means that the engine reports the setting by name and the frame is not submitted. A comparison must never pass because an effect was silently left out.
+
+The interactive preview (`-n7_interactive`, never a source of reference frames) does not end on a condition of the game state: wetness, depth of field, the colour map, volumetric lights and the item UI. It logs `R5VK collect NOT DRAWN <name>` once per level, draws the frame without the effect, and logs `NOT DRAWN <name> frames=<n>` when the level is unloaded. User settings are refused there too.
 
 ## Scene encoding
 
@@ -140,6 +146,29 @@ The scale lives in the module: two 1x1 `R32_SFLOAT` images that swap after every
 
 Unknown bits and modes are rejected. Values start at 1, so a forgotten field fails.
 
+## Runtime wallmarks, tracers, HUD emissive
+
+| Record | Change |
+|---|---|
+| `WallmarkBatch` (new, 32 bytes) | `vertices` (24 bytes each: position, colour, UV), `vertexCount`, `image`, `mode` (2 multiply, 4 blood), `cull` (1 none, 2 back faces), `blood[2]` (`ssfx_blood_decals` x and y, 0 unless mode 4) |
+| `Wallmarks` | Adds `runtime`, `runtimeCount`, `runtimeReserved`, size 120. The section exists when either list has entries. Runtime batches draw before the level draws |
+| `TracerBatch` (new, 16 bytes) | `vertices`, `vertexCount`, `image` |
+| `Display` | Adds `tracers` (null: none), size 208 |
+| `Emissive` | Adds `hudCount`, `reserved`, size 24. The last `hudCount` draws are HUD draws in R4's order; their `wvp` is `world` times `FlatScene::handsProjection` |
+
+All vertex lists are triangle lists in world space, at most 16,384 triangles.
+
+**Runtime wallmarks** are what `CWallmarksEngine::Render()` draws: one batch per R4 flush, in slot order, static marks then skeleton marks within a slot. They use R4's shifted matrix, which is `Wallmarks::viewProjection`. The vertex colour is grey 128; the mark's age is in alpha. The collector ages, expires and clears the marks once per main view. An unknown shader is refused (`wallmark_runtime_shader`).
+
+| Mode | Shaders | Blend | Colour write | Depth |
+|---|---|---|---|---|
+| 2 | `effects_wallmark` / `stub_default_ma`, sampler `smp_rtlinear` | destination colour, source colour | RGB | test less-equal, no write |
+| 4 | `effects_wallmark_blood` (both), sampler `smp_base` | source alpha, inverse source alpha (alpha too) | RGBA | test less-equal, no write |
+
+Both pixel shaders read the vertex colour swizzled `bgra`. Mode 2 is `stub_default_ma.ps`: `a *= 1 - colour.a`, `rgb = lerp(colour.rgb, rgb, a)`, clip at `a <= 1e-7`. Mode 4 is `effects_wallmark_blood.ps`, which also reads `blood`.
+
+**Bullet tracers** are the CPU half of `CBulletManager::Render()`. R4 draws them in `CLevel::OnRender`: after `phase_pp`, before the UI, with the unshifted view and projection, no depth buffer, cull none, blend one/one. `effects_bullet_tracer.ps` tests depth itself: `clip(gbufferDepth - viewZ - 0.1)`, with a depth below 0.01 read as 100000; colour is `texture * vertexColour.bgra` (`smp_base`). Another tracer shader is refused (`display_tracer_shader`).
+
 ## Tests before the ABI is accepted
 
 1. Everything ABI 13 tests, with the new section active, inactive and wrong in one field at a time.
@@ -154,7 +183,7 @@ Details for 1 to 5: `N7_DISPLAY_CHECKS.md` (branch `vulkan-n7-display-checks`, `
 
 | # | Question | Answer |
 |---|---|---|
-| 1 | Lamp flares | None at the captured stock and torch frames. Not logged on the Cordon route. **Refused by name.** If the Cordon route refuses a frame for this, `Display` needs a sprite list, and that is a new ABI decision for the lead |
+| 1 | Lamp flares | R4 draws none: the only call that enables a flare is commented out (`HangingLamp.cpp:115`). The refusal stays as a guard |
 | 2 | Wetness | 0 at the captured frames. Refused by name elsewhere |
 | 3 | Depth of field | 0 at the captured frames. Refused by name elsewhere |
 | 4 | States on the routes | Particle blends and the clamp bit occur. Additive transparent models, multiply and opaque wallmarks, culled particles and HUD particles don't, so offscreen cases must cover each of them |

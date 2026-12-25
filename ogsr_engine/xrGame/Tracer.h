@@ -20,5 +20,7 @@ public:
     CTracer();
     ~CTracer();
 
-    void Render(const Fvector& pos, const Fvector& center, const Fvector& dir, float length, float width, u8 colorID);
+    // out: keep the vertices instead of drawing them (vk_collect).
+    void Render(const Fvector& pos, const Fvector& center, const Fvector& dir, float length, float width, u8 colorID,
+        std::vector<level_particles::Vertex>* out = nullptr);
 };

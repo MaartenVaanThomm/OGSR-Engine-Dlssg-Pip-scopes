@@ -1,14 +1,20 @@
 #include "stdafx.h"
 
 #include "r4_rendertarget.h"
+#include "../../Include/level_display.h"
 #include "r4_twin.h"
 
 void CRenderTarget::u_calc_tc_noise(CBackend& cmd_list, Fvector2& p0, Fvector2& p1)
 {
     CTexture* T = cmd_list.get_ActiveTexture(2);
     VERIFY(T, "Texture #3 in noise shader should be setted up");
-    const u32 tw = iCeil(float(T->get_Width()) * param_noise_scale + EPS_S);
-    const u32 th = iCeil(float(T->get_Height()) * param_noise_scale + EPS_S);
+    u_calc_tc_noise(T->get_Width(), T->get_Height(), p0, p1);
+}
+
+void CRenderTarget::u_calc_tc_noise(u32 noiseWidth, u32 noiseHeight, Fvector2& p0, Fvector2& p1)
+{
+    const u32 tw = iCeil(float(noiseWidth) * param_noise_scale + EPS_S);
+    const u32 th = iCeil(float(noiseHeight) * param_noise_scale + EPS_S);
     VERIFY(tw && th, "Noise scale can't be zero in any way");
 
     // calculate shift from FPSes
@@ -39,9 +45,12 @@ void CRenderTarget::u_calc_tc_noise(CBackend& cmd_list, Fvector2& p0, Fvector2& 
 
 void CRenderTarget::u_calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1)
 {
+    u_calc_tc_duality_ss(static_cast<float>(get_width(RCache)), static_cast<float>(get_height(RCache)), r0, r1, l0, l1);
+}
+
+void CRenderTarget::u_calc_tc_duality_ss(float tw, float th, Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1)
+{
     // Calculate ordinaty TCs from blur and SS
-    const float tw = static_cast<float>(get_width(RCache));
-    const float th = static_cast<float>(get_height(RCache));
 
     if (th != Device.dwHeight)
         param_blur = 1.f;
@@ -124,4 +133,24 @@ void CRenderTarget::phase_pp(CBackend& cmd_list)
     cmd_list.set_Geometry(g_postprocess);
     r4final::begin(cmd_list, get_base_rt(), Device.dwFrame);
     cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+}
+
+void CRenderTarget::collectPostState(level_display::Source& out, u32 noiseWidth, u32 noiseHeight)
+{
+    // phase_bloom's luminance step (r4_rendertarget_phase_luminance.cpp:161).
+    f_luminance_adapt = .9f * f_luminance_adapt + .1f * Device.fTimeDelta * ps_r2_tonemap_adaptation;
+    const float amount = ps_r2_ls_flags.test(R2FLAG_TONEMAP) ? ps_r2_tonemap_amount : 0;
+    Fvector3 gray{1.f, 0.f, 1.f};
+    gray.lerp(Fvector3{1.f, 0.f, 1.f}, Fvector3{ps_r2_tonemap_middlegray, 1.f, ps_r2_tonemap_low_lum}, amount);
+    out.middleGray = {gray.x, gray.y, gray.z, f_luminance_adapt};
+
+    // phase_pp: the target is the display-sized base RT.
+    Fvector2 n0, n1, r0, r1, l0, l1;
+    u_calc_tc_duality_ss(float(Device.dwWidth), float(Device.dwHeight), r0, r1, l0, l1);
+    u_calc_tc_noise(noiseWidth, noiseHeight, n0, n1);
+    const int gblend = clampr(iFloor((1 - param_gray) * 255.f), 0, 255);
+    const int nblend = clampr(iFloor((1 - param_noise) * 255.f), 0, 255);
+    out.final = level_display::Final{subst_alpha(param_color_base, nblend), subst_alpha(param_color_gray, gblend),
+        {param_color_add.x, param_color_add.y, param_color_add.z}, {r0.x, r0.y, r1.x, r1.y}, {l0.x, l0.y, l1.x, l1.y},
+        {n0.x, n0.y, n1.x, n1.y}};
 }

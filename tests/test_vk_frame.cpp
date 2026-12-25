@@ -1106,6 +1106,54 @@ TEST(VkFrame, Abi14Corrections)
     CHECK_EQ(section(vk_frame::Section::wind), 1u);
 }
 
+// Runtime wallmarks, tracers and HUD emissive draws.
+TEST(VkFrame, RuntimeMarksTracersAndHudEmissive)
+{
+    std::string error;
+    const std::vector<level_particles::Vertex> triangle(3);
+    Fixture f;
+    level_wallmark::RuntimeBatch mark{};
+    mark.vertices = triangle, mark.image = picture("mark"), mark.mode = 4u, mark.cull = 2u;
+    mark.blood[0] = 0.5f, mark.blood[1] = 0.25f;
+    f.view.wallmarks.runtime = {mark};
+    f.view.emissive.hudCount = 1u;
+    auto& lamp = f.view.emissive.draws.back().geometry;
+    std::memcpy(lamp.wvp, lamp.world, sizeof lamp.wvp); // handsProjection is the identity
+    const vk_frame::Frame* frame = f.pack(error);
+    CHECK(frame != nullptr);
+    CHECK_EQ(error, std::string());
+    if (!frame)
+        return;
+    const vk_frame::View& v = frame->views[0];
+    CHECK(v.wallmarks->runtimeCount == 1u && v.wallmarks->runtime[0].vertexCount == 3u);
+    CHECK(v.wallmarks->runtime[0].mode == 4u && v.wallmarks->runtime[0].blood[1] == 0.25f);
+    CHECK_EQ(v.emissive->hudCount, 1u);
+
+    const auto fault = [&](auto& field, auto value, const char* token) {
+        const auto saved = field;
+        field = static_cast<std::remove_reference_t<decltype(field)>>(value);
+        vk_frame::Result result{};
+        result.bytes = sizeof(result);
+        CHECK(!vk_frame::validate(*frame, f.resident(), result));
+        CHECK_EQ(std::string(result.token), std::string(token));
+        field = saved;
+    };
+    auto& batch = mut(v.wallmarks->runtime[0]);
+    fault(batch.mode, 3u, "wallmark_runtime_mode");
+    fault(batch.cull, 0u, "wallmark_runtime_cull");
+    fault(batch.mode, 2u, "wallmark_runtime_blood");
+    fault(batch.vertexCount, 4u, "wallmark_vertex_count");
+    fault(mut(batch.vertices[0].position[0]), std::numeric_limits<float>::quiet_NaN(), "wallmark_vertex_nonfinite");
+    fault(mut(v.emissive->hudCount), v.emissive->count + 1u, "emissive_hud_count");
+    fault(mut(v.emissive->draws[v.emissive->count - 1].model.wvp[0]), 9.f, "emissive_hud_wvp");
+
+    Fixture unknown;
+    mark.mode = 0u;
+    unknown.view.wallmarks.runtime = {mark};
+    CHECK(unknown.pack(error) == nullptr);
+    CHECK_EQ(error, std::string("wallmark_runtime_shader"));
+}
+
 TEST(VkFrame, PackerRefusesUnsetSourceValues)
 {
     const auto refuses = [](auto&& unset, const char* token) {

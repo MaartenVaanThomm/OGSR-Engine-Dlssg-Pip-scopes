@@ -10,6 +10,7 @@
 #include "pip_tracy_zones.h"
 #include "r4_draw_capture.h"
 #include "r4_attachment_dump.h"
+#include "r4_draw_counts.h"
 
 void CRenderTarget::phase_combine(CBackend& cmd_list)
 {
@@ -194,6 +195,9 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             cmd_list.set_Stencil(FALSE);
             cmd_list.set_ColorWriteEnable();
     
+            if (r4dump::selected() && !RImplementation.IsRenderingPipScope())
+                r4dump::rt(cmd_list.context_id, "pre_forward", "scene_color", rt_Generic_0, false);
+
             RImplementation.render_forward();
         }
     
@@ -217,6 +221,7 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
                 cmd_list.set_CullMode(CULL_CCW);
                 cmd_list.set_Stencil(FALSE);
                 cmd_list.set_ColorWriteEnable();
+                r4counts::distortList(dsgraph);
                 dsgraph.r_dsgraph_render_distort();
             }
     
@@ -485,6 +490,8 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         if (r4dump::selected())
             r4dump::rt(cmd_list.context_id, "post_combine2", "display_color", rt_Postprocess_0, false);
     
+        r4counts::flush();
+
         {
             PIX_EVENT(RenderFlares);
             cmd_list.set_Stencil(FALSE);

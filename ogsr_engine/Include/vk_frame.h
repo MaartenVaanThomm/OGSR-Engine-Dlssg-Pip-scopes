@@ -132,12 +132,21 @@ struct LocalShadows
     uint32_t twoSided, reserved; // r_smap_lights_2side
 };
 
-struct Wallmarks
+struct WallmarkBatch // one R4 flush of the wallmark engine: a triangle list
+{
+    const level_particles::Vertex* vertices;
+    uint32_t vertexCount, image, mode, cull; // image: Frame::images; mode 2 or 4; cull 1 none, 2 back
+    float blood[2];                          // ssfx_blood_decals x, y; mode 4 only
+};
+struct Wallmarks // runtime batches draw before the level draws
 {
     const LevelDraw* draws;
     uint32_t count, reserved;
     float eye[3], direction[3], viewProjection[16];
+    const WallmarkBatch* runtime;
+    uint32_t runtimeCount, runtimeReserved;
 };
+struct TracerBatch { const level_particles::Vertex* vertices; uint32_t vertexCount, image; };
 struct GrassBatch { const float* instances; uint32_t count, mesh, image, object; }; // 20 floats each
 struct LodGroup { const level_meadow::LodVertex* vertices; uint32_t count, baseImage, hemiImage, reserved; };
 struct Meadow
@@ -155,7 +164,9 @@ struct Equipment
     uint32_t count, reserved;
 };
 struct EmissiveDraw { ModelDraw model; uint32_t mode, image; };
-struct Emissive { const EmissiveDraw* draws; uint32_t count; float affects; };
+// The last hudCount draws are the HUD's, in R4's order; their wvp is world *
+// FlatScene::handsProjection.
+struct Emissive { const EmissiveDraw* draws; uint32_t count; float affects; uint32_t hudCount, reserved; };
 struct ForwardDraw { LevelDraw level; uint32_t water[4]; }; // Frame::images: normal, noise, rain, caustics
 struct Forward
 {
@@ -221,6 +232,7 @@ struct Display
     uint32_t reserved;                             // 0
     uint32_t blueNoise;                            // Frame::images
     uint32_t flags; // bit 0: USE_ACES. Bit 1: the final combine adds the bloom and flares
+    const TracerBatch* tracers; // null: no tracer this frame
 };
 
 // Static draw data that v12 has no field for. One per scene draw.
@@ -280,13 +292,15 @@ VK_FRAME_POD(Wind, 40);
 VK_FRAME_POD(SunShadows, 760);
 VK_FRAME_POD(LocalVolume, 264);
 VK_FRAME_POD(LocalShadows, 32);
-VK_FRAME_POD(Wallmarks, 104);
+VK_FRAME_POD(WallmarkBatch, 32);
+VK_FRAME_POD(Wallmarks, 120);
+VK_FRAME_POD(TracerBatch, 16);
 VK_FRAME_POD(GrassBatch, 24);
 VK_FRAME_POD(LodGroup, 24);
 VK_FRAME_POD(Meadow, 584);
 VK_FRAME_POD(Equipment, 24);
 VK_FRAME_POD(EmissiveDraw, 264);
-VK_FRAME_POD(Emissive, 16);
+VK_FRAME_POD(Emissive, 24);
 VK_FRAME_POD(ForwardDraw, 80);
 VK_FRAME_POD(Forward, 64);
 VK_FRAME_POD(TransparentDraw, 360);
@@ -295,7 +309,7 @@ VK_FRAME_POD(Blended, 104);
 VK_FRAME_POD(SunShafts, 12);
 VK_FRAME_POD(FlareQuad, 88);
 VK_FRAME_POD(FinalPass, 72);
-VK_FRAME_POD(Display, 200);
+VK_FRAME_POD(Display, 208);
 VK_FRAME_POD(StaticExtra, 16);
 VK_FRAME_POD(View, 128);
 VK_FRAME_POD(Frame, 88);
@@ -355,14 +369,17 @@ constexpr uint64_t computeLayout() noexcept
     HASH(LocalVolume, AT(graph), AT(shadow), AT(lmap), AT(light), AT(edge), AT(cookie), AT(reserved))
     HASH(LocalShadows, AT(volumes), AT(count), AT(atlasEdge), AT(arrayEdge), AT(minimumEdge),
         AT(twoSided), AT(reserved))
-    HASH(Wallmarks, AT(draws), AT(count), AT(reserved), AT(eye), AT(direction), AT(viewProjection))
+    HASH(WallmarkBatch, AT(vertices), AT(vertexCount), AT(image), AT(mode), AT(cull), AT(blood))
+    HASH(Wallmarks, AT(draws), AT(count), AT(reserved), AT(eye), AT(direction), AT(viewProjection), AT(runtime),
+        AT(runtimeCount), AT(runtimeReserved))
+    HASH(TracerBatch, AT(vertices), AT(vertexCount), AT(image))
     HASH(GrassBatch, AT(instances), AT(count), AT(mesh), AT(image), AT(object))
     HASH(LodGroup, AT(vertices), AT(count), AT(baseImage), AT(hemiImage), AT(reserved))
     HASH(Meadow, AT(grass), AT(lods), AT(grassCount), AT(lodCount), AT(alphaRef), AT(gloss), AT(align),
         AT(reserved), AT(params), AT(setup), AT(benders))
     HASH(Equipment, AT(draws), AT(bindings), AT(count), AT(reserved))
     HASH(EmissiveDraw, AT(model), AT(mode), AT(image))
-    HASH(Emissive, AT(draws), AT(count), AT(affects))
+    HASH(Emissive, AT(draws), AT(count), AT(affects), AT(hudCount), AT(reserved))
     HASH(ForwardDraw, AT(level), AT(water))
     HASH(Forward, AT(draws), AT(count), AT(heightFog), AT(underground), AT(skyRotation), AT(ambient), AT(hemi),
         AT(sunDirection), AT(reserved))
@@ -639,6 +656,24 @@ struct Checker
         if (plain && d.alphaRef != 0.f)
             return fail(prefix, "alpha_ref");
         return plain || levelImage(d.image, true, prefix);
+    }
+
+    // wvp is world * projection, row major, within the producers' tolerance.
+    static bool projects(const ModelDraw& d, const float* projection) noexcept
+    {
+        for (uint32_t e = 0; e < 16u; ++e)
+        {
+            double value = 0, magnitude = 0;
+            for (uint32_t k = 0; k < 4u; ++k)
+            {
+                const double term = double{d.world[e / 4u * 4u + k]} * double{projection[k * 4u + e % 4u]};
+                value += term, magnitude += std::fabs(term);
+            }
+            if (!(std::fabs(d.wvp[e] - value) <=
+                    level_shadow_model::detail::kWvpTolerance * (magnitude + std::fabs(value))))
+                return false;
+        }
+        return true;
     }
 
     bool model(const ModelDraw& d, const char* prefix) noexcept
@@ -1117,8 +1152,40 @@ struct Checker
         return true;
     }
 
+    // A triangle list in world space with finite positions and UVs.
+    bool triangles(const level_particles::Vertex* v, uint32_t count, const char* prefix) noexcept
+    {
+        if (!v || !count || count % 3u || count > level_wallmark::kRuntimeVertices)
+            return fail(prefix, "vertex_count");
+        for (uint32_t i = 0; i < count; ++i)
+            if (!finite(v[i].position, 3) || !finite(v[i].uv, 2))
+                return fail(prefix, "vertex_nonfinite");
+        return true;
+    }
+
     bool wallmarks(const Wallmarks& w) noexcept
     {
+        if (w.runtimeReserved)
+            return fail("wallmark", "reserved");
+        if (w.runtimeCount > level_wallmark::kMaxRuntimeBatches)
+            return fail("wallmark", "runtime_limit");
+        if (!pointer(w.runtime, w.runtimeCount, "wallmark", "runtime_null"))
+            return false;
+        for (uint32_t i = 0; i < w.runtimeCount; ++i)
+        {
+            const WallmarkBatch& b = w.runtime[i];
+            ordinal = i;
+            if (b.mode != 2u && b.mode != 4u)
+                return fail("wallmark", "runtime_mode");
+            if (b.cull != 1u && b.cull != 2u)
+                return fail("wallmark", "runtime_cull");
+            if (!finite(b.blood, 2) || b.blood[0] < 0.f || b.blood[1] < 0.f ||
+                (b.mode != 4u && (b.blood[0] != 0.f || b.blood[1] != 0.f)))
+                return fail("wallmark", "runtime_blood");
+            if (!triangles(b.vertices, b.vertexCount, "wallmark") || !frameImage(b.image, true, "wallmark"))
+                return false;
+        }
+        ordinal = unused;
         if (w.reserved)
             return fail("wallmark", "reserved");
         if (w.count > level_wallmark::kMaxDraws)
@@ -1209,8 +1276,14 @@ struct Checker
         return true;
     }
 
-    bool emissive(const Emissive& e) noexcept
+    bool emissive(const Emissive& e, const float* handsProjection = nullptr) noexcept
     {
+        if (e.reserved)
+            return fail("emissive", "reserved");
+        if (e.hudCount > e.count)
+            return fail("emissive", "hud_count");
+        if (e.hudCount && (!handsProjection || !finite(handsProjection, 16)))
+            return fail("emissive", "hud_projection");
         if (e.count > level_emissive::kMaxDraws)
             return fail("emissive", "count_limit");
         if (!pointer(e.draws, e.count, "emissive", "null"))
@@ -1228,6 +1301,8 @@ struct Checker
                 return fail("emissive", "mode");
             if (!model(d.model, "emissive") || !frameImage(d.image, true, "emissive"))
                 return false;
+            if (i >= e.count - e.hudCount && !projects(d.model, handsProjection))
+                return fail("emissive", "hud_wvp");
         }
         return true;
     }
@@ -1456,6 +1531,9 @@ struct Checker
             if (!frameImage(d.flare->image, true, "display"))
                 return false;
         }
+        if (d.tracers && (!triangles(d.tracers->vertices, d.tracers->vertexCount, "tracer") ||
+                             !frameImage(d.tracers->image, true, "tracer")))
+            return false;
         return frameImage(d.final.noiseImage, true, "display") && frameImage(d.blueNoise, true, "display");
     }
 
@@ -1539,7 +1617,7 @@ struct Checker
             return false;
         if (v.equipment && in(5) && !equipment(*v.equipment))
             return false;
-        if (v.emissive && in(6) && !emissive(*v.emissive))
+        if (v.emissive && in(6) && !emissive(*v.emissive, v.scene->handsProjection))
             return false;
         if (v.forward && in(7) && !forward(*v.forward))
             return false;
@@ -1803,6 +1881,8 @@ private:
     std::vector<LocalVolume> m_volumes;
     Wallmarks m_wallmarks{};
     std::vector<LevelDraw> m_wallmarkDraws;
+    std::vector<WallmarkBatch> m_wallmarkBatches;
+    TracerBatch m_tracers{};
     Meadow m_meadow{};
     std::vector<GrassBatch> m_grass;
     std::vector<LodGroup> m_lods;
@@ -1835,6 +1915,7 @@ inline void Storage::reset()
     m_wind = {}, m_sun = {}, m_local = {}, m_wallmarks = {}, m_meadow = {}, m_equipment = {}, m_emissive = {};
     m_forward = {}, m_blended = {}, m_display = {}, m_shafts = {}, m_flare = {};
     m_volumes.clear(), m_wallmarkDraws.clear(), m_grass.clear(), m_lods.clear();
+    m_wallmarkBatches.clear(), m_tracers = {};
     m_equipmentDraws.clear(), m_equipmentBindings.clear(), m_emissiveDraws.clear(), m_forwardDraws.clear();
     m_transparent.clear(), m_particles.clear(), m_additive.clear(), m_sorted.clear(), m_distort.clear();
     m_staticExtra.clear();
@@ -2059,8 +2140,19 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
             local.sizes.minimum, *local.twoSided ? 1u : 0u, 0u};
         m_view.local = &m_local;
     }
-    if (v.wallmarks.active)
+    if (v.wallmarks.active || !v.wallmarks.runtime.empty())
     {
+        for (const level_wallmark::RuntimeBatch& b : v.wallmarks.runtime)
+        {
+            if (!b.mode)
+                return fail("wallmark_runtime_shader");
+            if (!b.image)
+                return fail("wallmark_runtime_image_unset");
+            m_wallmarkBatches.push_back({b.vertices.data(), static_cast<uint32_t>(b.vertices.size()), image(b.image),
+                b.mode, b.cull, {b.blood[0], b.blood[1]}});
+        }
+        m_wallmarks.runtime = m_wallmarkBatches.empty() ? nullptr : m_wallmarkBatches.data();
+        m_wallmarks.runtimeCount = static_cast<uint32_t>(m_wallmarkBatches.size());
         for (const level_wallmark::Draw& d : v.wallmarks.draws)
         {
             if (!d.mode)
@@ -2069,9 +2161,11 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
         }
         m_wallmarks.draws = m_wallmarkDraws.data();
         m_wallmarks.count = static_cast<uint32_t>(m_wallmarkDraws.size());
-        std::memcpy(m_wallmarks.eye, v.wallmarks.eye, sizeof m_wallmarks.eye);
-        std::memcpy(m_wallmarks.direction, v.wallmarks.direction, sizeof m_wallmarks.direction);
-        std::memcpy(m_wallmarks.viewProjection, v.wallmarks.viewProjection, sizeof m_wallmarks.viewProjection);
+        const level_wallmark::Stream& s = v.wallmarks;
+        std::memcpy(m_wallmarks.eye, s.active ? s.eye : s.runtimeEye, sizeof m_wallmarks.eye);
+        std::memcpy(m_wallmarks.direction, s.active ? s.direction : s.runtimeDirection, sizeof m_wallmarks.direction);
+        std::memcpy(m_wallmarks.viewProjection, s.active ? s.viewProjection : s.runtimeViewProjection,
+            sizeof m_wallmarks.viewProjection);
         m_view.wallmarks = &m_wallmarks;
     }
     if (v.meadow.active)
@@ -2119,7 +2213,8 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
             out.image = image(d.base);
             m_emissiveDraws.push_back(out);
         }
-        m_emissive = {m_emissiveDraws.data(), static_cast<uint32_t>(m_emissiveDraws.size()), v.emissive.affects};
+        m_emissive = {m_emissiveDraws.data(), static_cast<uint32_t>(m_emissiveDraws.size()), v.emissive.affects,
+            v.emissive.hudCount, 0u};
         m_view.emissive = &m_emissive;
     }
     if (v.forward.active)
@@ -2248,6 +2343,15 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
         copy(*d.sunColor, m_display.sunColor);
         m_display.blueNoise = image(d.blueNoise);
         m_display.flags = (*d.useAces ? 1u : 0u) | (*d.combineBloom ? 2u : 0u);
+        if (!d.tracers.empty())
+        {
+            if (d.tracerShaderUnknown)
+                return fail("display_tracer_shader");
+            if (!d.tracerImage)
+                return fail("display_tracer_image_unset");
+            m_tracers = {d.tracers.data(), static_cast<uint32_t>(d.tracers.size()), image(d.tracerImage)};
+            m_display.tracers = &m_tracers;
+        }
         m_view.display = &m_display;
     }
 

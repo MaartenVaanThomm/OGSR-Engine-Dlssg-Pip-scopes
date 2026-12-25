@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "r4_draw_counts.h"
 #include "../xrRender/du_cone.h"
 
 void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
@@ -159,6 +160,8 @@ void CRenderTarget::accum_volumetric(CBackend& cmd_list, light* L)
 
     //if (falloff <= 0.f)
     //    return;
+
+    r4counts::volumetricLight();
 
     phase_vol_accumulator(cmd_list, false);
 
