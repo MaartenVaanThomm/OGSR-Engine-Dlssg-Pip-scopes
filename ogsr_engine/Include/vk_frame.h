@@ -1445,12 +1445,12 @@ struct Checker
                         return fail(name, "family");
                     if (!transparent(d, handsProjection))
                         return false;
-                    const bool near = (d.state & kHudState) != 0u;
-                    if (near && l != 1u)
+                    const bool hudMesh = (d.state & kHudState) != 0u;
+                    if (hudMesh && l != 1u)
                         return fail(name, "hud_list");
-                    if (l == 1u && hudSeen && !near)
+                    if (l == 1u && hudSeen && !hudMesh)
                         return fail(name, "hud_order");
-                    hudSeen |= near;
+                    hudSeen |= hudMesh;
                     const uint32_t entry = d.family == static_cast<uint32_t>(level_transparent::Family::Lightmap)
                         ? d.level.ordinal : d.model.ordinal;
                     if (entry != item.ordinal)
