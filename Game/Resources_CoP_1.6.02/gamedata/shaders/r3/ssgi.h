@@ -6,7 +6,7 @@
 Texture2D s_ssgi; // light that arrives from other surfaces, w = how much of the sky they hide
 Texture2D s_ssgi_pos; // half resolution copy of s_position, w = 1 for the weapon in hand
 
-float4 ssgi_setup; // intensity, ray length, frame number, 0
+float4 ssgi_setup; // intensity, ray length, frame number, strength of the occlusion
 
 float2 ssgi_jitter() { return m_taa_jitter.xy * float2(0.5, -0.5) * pos_decompression_params2.xy; }
 
@@ -46,7 +46,7 @@ float4 ssgi_get(float2 tc, float z, float3 N)
         weight += w;
     }
 
-    return sum / weight * float4(ssgi_setup.xxx, 1);
+    return sum / weight * ssgi_setup.xxxw;
 }
 
 #endif

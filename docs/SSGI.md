@@ -12,6 +12,8 @@ Branch `cop-ee-look`. Light that surfaces on the screen throw on each other (one
 |---|---|---|---|
 | `r_ssgi` | `0` | 0 to 4 | strength of the bounced light, 0 turns the stage off |
 | `r_ssgi_distance` | `30` | 1 to 100 | length of the rays in metres |
+| `r_ssgi_occlusion` | `1` | 0 to 1 | how much of the sky light the stage takes away |
+| `r_hud_light` | `1` | 0 to 2 | light on the weapon in hand; only passed to `combine_1`, OGSR's own shader does not use it |
 
 ## Passes
 
@@ -38,15 +40,14 @@ In `combine_1.ps`, with `s_ssgi` bound to `$user$ssgi` and `s_ssgi_pos` to `$use
 if (ssgi_setup.x > 0.0)
 {
     float4 ssgi = ssgi_get(I.tc0, P.z, N.xyz); // full resolution, strength already applied
-    occ = min(occ, 1.0 - 0.6 * ssgi.w); // occ = GTAO or SSDO
-    hdiffuse = hdiffuse * occ + ssgi.rgb; // before the multiplication by the albedo
+    hdiffuse = hdiffuse * (1.0 - ssgi.w) + ssgi.rgb; // before the multiplication by the albedo
 }
 ```
 
 - `ssgi_setup.x` is 0 when the stage is off; the buffer then holds old data.
 - `ssgi_trace.ps` expects linear light in `$user$generic_temp`. A pack that stores the image after a tone curve or in sRGB has to undo that in its own copy of the shader.
-- `w` is the share of rays that hit anything within `r_ssgi_distance`. Taken at full strength it makes interiors too dark, because the hemisphere light baked into the levels already leaves out the sky that walls hide. The pack this was made for uses `min(GTAO, 1 - 0.6 * w)`.
-- The weapon gets zero light and zero occlusion, and no ray hits it. It is drawn with its own field of view, so rays built from its position would go astray. Use GTAO or SSDO for it.
+- `w` is the share of rays that hit anything within `r_ssgi_distance`, times `r_ssgi_occlusion`. At full strength interiors come out darker than in Enhanced Edition, because the hemisphere light baked into the levels already leaves out the sky that walls hide. It replaces GTAO and SSDO, using both darkens corners twice.
+- The weapon gets zero light and zero occlusion, and no ray hits it. It is drawn with its own field of view, so rays built from its position would go astray. `combine_1` gets what it needs to do better in `hud_setup`: x = `r_hud_light`, y = tangent of half the field of view of the weapon divided by that of the world (multiply x and y of the view space position by it), z = frame number, 0 without temporal anti-aliasing. `$user$zbuffer` below 0.02 marks the weapon.
 
 ## Exposure in particle shaders
 

@@ -264,7 +264,8 @@ BOOL ps_ssfx_pom_refine{FALSE}, ps_ssfx_terrain_pom_refine{FALSE};
 Fvector4 ps_ssfx_pom = {16, 12, 0.035f, 0.4f}; // Samples , Range, Height, AO
 Fvector4 ps_ssfx_terrain_pom{12, 20, 0.04f, 1.0f}; // Samples, Range, Height, Water Limit
 Fvector4 ps_ssfx_terrain_offset{};
-float ps_r_ssgi{}, ps_r_ssgi_distance{30.f}; // Intensity (0 turns the stage off), ray length in m
+float ps_r_ssgi{}, ps_r_ssgi_distance{30.f}, ps_r_ssgi_occlusion{1.f}; // Intensity (0 turns the stage off), ray length in m, how much of the sky light it takes away
+float ps_r_hud_light{1.f}; // Light on the weapon in hand, for shader packs
 
 Fvector4 ps_ssfx_ssr_1{1.f, 0.f, 0.f, 0.f}, ps_ssfx_ssr_2{1.f, 1.f, 0.2f, 0.015f};
 
@@ -1064,6 +1065,8 @@ void xrRender_initconsole()
 
     CMD4(CCC_Float, "r_ssgi", &ps_r_ssgi, 0.f, 4.f);
     CMD4(CCC_Float, "r_ssgi_distance", &ps_r_ssgi_distance, 1.f, 100.f);
+    CMD4(CCC_Float, "r_ssgi_occlusion", &ps_r_ssgi_occlusion, 0.f, 1.f);
+    CMD4(CCC_Float, "r_hud_light", &ps_r_hud_light, 0.f, 2.f);
 
     CMD4(CCC_Float, "ssfx_exposure", &ps_r2_img_exposure, 0.5f, 1.5f);
     CMD4(CCC_Float, "ssfx_gamma", &ps_r2_img_gamma, 0.5f, 1.5f);
