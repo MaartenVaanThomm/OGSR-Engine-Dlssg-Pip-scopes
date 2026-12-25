@@ -540,8 +540,8 @@ inline bool isIdentityProjection(const Fmatrix& m)
         m._41 == 0.0f && m._42 == 0.0f && m._43 == 0.0f && m._44 == 1.0f;
 }
 
-// Only the renderer needs a view identifier. Precache and the initial
-// identity camera keep the existing loading path, with no sun or FX packets.
+// Only the renderer needs a view identifier: precache and the initial identity
+// camera have none. Whether they carry sun and FX packets is sunArmed()'s call.
 inline int renderFrameIndex()
 {
     if (!level_interactive::enabled())

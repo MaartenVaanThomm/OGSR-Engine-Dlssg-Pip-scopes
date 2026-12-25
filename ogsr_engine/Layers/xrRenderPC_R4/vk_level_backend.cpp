@@ -411,6 +411,10 @@ public:
             Msg("R5VK collect submit dropped_sections=0x%x", dropped);
             loggedDropped = true;
         }
+        // Evidence for comparison runs: which sections each frame before play carries.
+        if (pending.view.play == level_live::kUnavailablePlay && ImmersionReplay::ReferenceActive())
+            Msg("R5VK collect preplay view dev=%u precache=%u sections=0x%x", pending.view.frame, Device.dwPrecacheFrame,
+                pending.packed.sections);
         const bool captured = !pending.view.directory.empty();
         if (captured || !loggedPass)
             report(pending.frame.ui);
