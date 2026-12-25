@@ -144,10 +144,6 @@ def scout_frame(args, limits, view, frame, runs, records):
     if "presented" in stages:
         classes["ui"] = s.ui_mask(s.plane(a, rec, frame, "post_pp", "base_color"),
                                   s.plane(a, rec, frame, "pre_present", "base_color"), limits)
-    if view == "marks" and "ui" in classes:
-        base = limits["viewpoints"]["marks"]["overlay_base_frame"]
-        classes["new_overlay"] = classes["ui"] & ~s.ui_mask(s.plane(a, rec, base, "post_pp", "base_color"),
-                                                            s.plane(a, rec, base, "pre_present", "base_color"), limits)
     if view == "pond":
         matrix = np.array(rec[(frame, "gbuffer", "depth")]["view_projection"], np.float32)
         classes["water"] = s.water_mask(args, depth)(matrix)
@@ -173,12 +169,6 @@ def scout_frame(args, limits, view, frame, runs, records):
             got = s.r4_planes(runs[name], records[name], frame, stages)
             out[f"changed_by_{name}"] = {
                 stage: int(changed(limits, ref[stage], got[stage], geometry, geometry).sum()) for stage in stages}
-    if view == "marks" and args.images and "new_overlay" in classes:
-        from PIL import Image
-
-        picture = (np.clip(ref["presented"], 0, 1) * 255).astype(np.uint8)
-        picture[classes["new_overlay"]] = (255, 0, 255)
-        Image.fromarray(picture).save(args.root / f"marks-overlay-f{frame}.png")
     if view == "pond" and args.images:
         from PIL import Image
 

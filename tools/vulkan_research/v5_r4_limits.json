@@ -21,8 +21,7 @@
   "effects": 0.02,
   "fire_effects": 0.02,
   "ui": 0.02,
-  "marks": 0.02,
-  "new_overlay": 0.02
+  "marks": 0.02
  },
  "max_bias_255": 2,
  "r4_repeat_max_bad_ratio": 0.001,
@@ -72,14 +71,8 @@
     "exposure_110": {
      "stage": "toned"
     },
-    "no_shafts": {
-     "stage": "combined"
-    },
     "no_bloom": {
      "stage": "combined"
-    },
-    "no_sprite": {
-     "stage": "output"
     }
    },
    "control": true
@@ -116,7 +109,7 @@
    "box": [1330, 360, 1730, 560],
    "min_class_pixels": {
     "local_lit": 300,
-    "fire_effects": 500
+    "fire_effects": 400
    },
    "faults": {
     "no_particles": {
@@ -126,21 +119,16 @@
    "control": true
   },
   "marks": {
-   "frames": [850, 1001, 1200],
+   "frames": [850, 1200],
    "min_class_pixels": {
-    "marks": 200,
-    "new_overlay": 200
+    "marks": 200
    },
    "faults": {
     "no_runtime_marks": {
      "stage": "encoded"
-    },
-    "no_tracers": {
-     "stage": "presented"
     }
    },
-   "control": true,
-   "overlay_base_frame": 850
+   "control": true
   }
  },
  "release_module_sha256": ""
