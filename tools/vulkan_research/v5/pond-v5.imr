@@ -1,0 +1,4 @@
+fixed_dt 0.01
+settle 3000
+wait 12000
+quit
