@@ -13,6 +13,8 @@ script still runs and reports effects and counts as not measured.
 Resumable: a run whose folder has the dump manifest, game.log, no failed.txt and this exe's hash is
 skipped; any other folder of that name is renamed to <name>.old-<time>, never overwritten. While
 another engine runs or the test lock is busy, the run is retried every 60 s for up to 8 h.
+-CountsOnly (with another -OutRoot): only the r4-a run of each viewpoint and only the log counts, for a
+second pass with an exe that logs more.
 Disk: about 0.3 GB per dumped frame and run, about 20 GB for everything.
 -Monitor: DELA252 (AW2725DF) normally; DELA1EB (DELL) while D:\N8M2\use-dell.txt exists.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D
@@ -25,6 +27,7 @@ param(
     [string[]]$DrawLogs = @('D:\VKN7\o\stock-vk\game.log', 'D:\VKN7\o\torch-vk\game.log'),
     [ValidateSet('stock', 'torch', 'pond', 'fire', 'marks')][string[]]$Viewpoints = @('stock', 'torch', 'pond', 'fire', 'marks'),
     [string]$Monitor = $(if (Test-Path 'D:\N8M2\use-dell.txt') { 'DELA1EB' } else { 'DELA252' }),
+    [switch]$CountsOnly,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -76,6 +79,7 @@ function Test-Complete($dir) {
 
 foreach ($view in $Viewpoints) {
     $names = @('r4-a', 'r4-b', 'r4-sunless', 'r4-nograss') + $(if ($view -eq 'stock') { 'r4-noshafts', 'r4-noflare' }) + $(if ($view -eq 'marks') { 'r4-nomarks' })
+    if ($CountsOnly) { $names = @('r4-a') }
     foreach ($name in $names) {
         $outDir = "$OutRoot\$view-$name"
         $ltx = switch ($name) {
@@ -158,6 +162,11 @@ foreach ($view in $Viewpoints) {
         }
     }
     if ($DryRun) { continue }
+    if ($CountsOnly) {
+        python "$PSScriptRoot\scout_v5.py" $OutRoot --viewpoints $view --counts-only --out "$OutRoot\counts-$view.json"
+        if ($LASTEXITCODE) { throw "scout_v5.py failed for $view" }
+        continue
+    }
     if ($view -eq 'pond') {
         # Is the player at the viewpoint, looking the right way, with water visible?
         python "$PSScriptRoot\pond\pond_check.py" "$OutRoot\pond-r4-a" $Level @DrawLogs

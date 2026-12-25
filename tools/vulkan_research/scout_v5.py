@@ -49,7 +49,53 @@ def extra_counts(run, frame):
     """R4's 'extra' line of a dumped frame, None where the exe does not log it."""
     text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
     found = re.findall(rf"R4DUMP extra play={frame} faded_portals=(\d+) hud_sorted=(\d+) fluid_volumes=(\d+)", text)
-    return {k: max(int(line[i]) for line in found) for i, k in enumerate(EXTRA)} if found else None
+    if not found:
+        return None
+    out = {k: max(int(line[i]) for line in found) for i, k in enumerate(EXTRA)}
+    hud = re.findall(rf"R4DUMP extra play={frame} [^\r\n]*\bhud_emissive=(\d+)", text)
+    out["hud_emissive"] = max(map(int, hud)) if hud else None
+    return out
+
+
+def emissive_split(run, frame, extra):
+    """(world, HUD) emissive entries. drawcounts holds their sum; the split needs hud_emissive,
+    except where the sum is zero."""
+    text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
+    found = re.findall(rf"R4DUMP drawcounts play={frame} [^\r\n]*\bemissive=(\d+)", text)
+    total = max(map(int, found)) if found else None
+    hud = (extra or {}).get("hud_emissive")
+    if total == 0:
+        return 0, 0
+    return (None, None) if total is None or hud is None else (total - hud, hud)
+
+
+def frame_counts(run, frame):
+    """The log-only numbers of one frame."""
+    extra = extra_counts(run, frame)
+    world, hud = emissive_split(run, frame, extra)
+    return {"extra": extra, "rain": rain(run, frame), "volumetric_lights": volumetric(run, frame),
+            "world_emissive": world, "hud_emissive": hud}
+
+
+def summary(frames):
+    return {"extra_total": {k: sum((got["extra"] or {}).get(k) or 0 for got in frames.values())
+                            for k in EXTRA + ("hud_emissive",)},  # over the dumped candidate frames
+            "hud_emissive_frames": [f for f, got in frames.items() if got["hud_emissive"]],
+            "hud_emissive_unknown": [f for f, got in frames.items() if got["hud_emissive"] is None],
+            "volumetric_non_zero": [f for f, got in frames.items() if got["volumetric_lights"]],
+            "flags": flags(frames)}
+
+
+def counts_only(args):
+    """Counts of r4-a alone: a later pass with an exe that logs more."""
+    report = {}
+    for view in args.viewpoints:
+        run = args.root / f"{view}-r4-a"
+        frames = sorted({f for f, stage, role in s.manifest(run) if stage == "gbuffer" and role == "depth"})
+        v3.need(frames, f"{view}: r4-a dumped no frame")
+        got = {str(f): frame_counts(run, f) for f in frames}
+        report[view] = {"frames": got, **summary(got)}
+    return report
 
 
 def rain(run, frame):
@@ -107,11 +153,11 @@ def scout_frame(args, limits, view, frame, runs, records):
         classes["water"] = s.water_mask(args, depth)(matrix)
     out = {"pixels": {n: int(m.sum()) for n, m in classes.items()}, "r4_repeat": {}, "not_measured": missing}
 
-    out["extra"] = extra_counts(a, frame)
+    out.update(frame_counts(a, frame))
     if out["extra"] is None:
         missing.append("no 'R4DUMP extra' line")
-    out["rain"] = rain(a, frame)
-    out["volumetric_lights"] = volumetric(a, frame)
+    if out["hud_emissive"] is None:
+        missing.append("no hud_emissive count: emissive is world and HUD together")
     if out["volumetric_lights"] is None:
         missing.append("no 'R4DUMP volumetric' line")
     b, rec_b = runs["r4-b"], records["r4-b"]
@@ -159,10 +205,7 @@ def scout(args):
         entry = report[view] = {"frames": {}}
         for frame in frames:
             entry["frames"][str(frame)] = scout_frame(args, limits, view, frame, runs, records)
-        entry["volumetric_non_zero"] = [f for f, got in entry["frames"].items() if got["volumetric_lights"]]
-        entry["extra_total"] = {k: sum((got["extra"] or {}).get(k, 0) for got in entry["frames"].values())
-                                for k in EXTRA}  # over the dumped candidate frames
-        entry["flags"] = flags(entry["frames"])
+        entry.update(summary(entry["frames"]))
         entry["not_drawn"] = sorted({line.strip() for run in runs.values()
                                      for line in (run / "game.log").read_text(errors="replace").splitlines()
                                      if "NOT DRAWN" in line})
@@ -180,10 +223,11 @@ def main(argv=None):
     p.add_argument("--level", help="level.geom, pond only")
     p.add_argument("--draw-logs", nargs="+", help="game logs with LEVELFORWARDDRAW rows, pond only")
     p.add_argument("--images", action="store_true", help="write pond-water-f<n>.png")
+    p.add_argument("--counts-only", action="store_true", help="read the r4-a runs' logs alone")
     p.add_argument("--out", type=Path)
     args = p.parse_args(argv)
     try:
-        report = scout(args)
+        report = counts_only(args) if args.counts_only else scout(args)
     except (v3.Bad, OSError, ValueError, KeyError, IndexError) as error:
         print(f"refused: {error}", file=sys.stderr)
         return 2

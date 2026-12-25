@@ -477,8 +477,26 @@ class Scout(Score):
         self.assertEqual(frames["800"]["pixels"]["ui"], 16)
         stock = json.loads(out.getvalue())["stock"]
         self.assertEqual(stock["volumetric_non_zero"], ["800"])
-        self.assertEqual(stock["extra_total"], {"faded_portals": 0, "hud_sorted": 4, "fluid_volumes": 0})
+        self.assertEqual(stock["extra_total"],
+                         {"faded_portals": 0, "hud_sorted": 4, "fluid_volumes": 0, "hud_emissive": 0})
+        self.assertEqual(stock["hud_emissive_unknown"], ["800", "1769"])
         self.assertEqual(stock["flags"], ["play 800: volumetric_lights=1", "play 1769: rain=0.5"])
+
+
+    def test_hud_emissive_is_counted_apart(self):
+        import scout_v5
+
+        self.r4("r4-a")
+        (self.root / "r4-a").rename(self.root / "stock-r4-a")
+        log = self.root / "stock-r4-a" / "game.log"
+        log.write_text(log.read_text().replace("play=1769 faded_portals=0 hud_sorted=2 fluid_volumes=0",
+                                               "play=1769 faded_portals=0 hud_sorted=2 fluid_volumes=0 hud_emissive=1"))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(scout_v5.main([str(self.root), "--viewpoints", "stock", "--counts-only"]), 0)
+        stock = json.loads(out.getvalue())["stock"]
+        self.assertEqual(stock["hud_emissive_frames"], ["1769"])
+        self.assertEqual(stock["frames"]["1769"]["world_emissive"], 2)
+        self.assertEqual(stock["frames"]["800"]["hud_emissive"], None)
 
 
 # Scout reuses the fixtures, not the scorer's tests.
