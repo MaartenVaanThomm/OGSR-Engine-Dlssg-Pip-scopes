@@ -68,6 +68,7 @@ All module dumps are full size, tightly packed, no header. Every captured frame 
 | Exposure | within 1% of R4; R4 repeat within 0.2% |
 | Weapon coverage | pixels with depth <= 0.02 on one side only: at most 0.1% of R4's weapon pixels |
 | Vulkan repeat | every capture file of the frame identical |
+| Exit code | every run, R4 and Vulkan, has `exit.txt` holding `0`; else refused |
 | Nothing left out | a run whose `game.log` has a line containing `NOT DRAWN` is refused. One exception: `NOT DRAWN scope play=<n>` counts only if `n` is a scored frame |
 | Module | `hashes.json` records `renderer_r5_vk.dll`. `vk`, `vk-b` and the `no_grass` run have `release_module_sha256` of the limits file (set at approval; empty refuses). Control and the other fault runs share one other hash |
 | Draw counts | per scored frame, equal in `r4-a`, `r4-b`, `vk` and `vk-b` for every kind (below) |
@@ -139,6 +140,10 @@ A fault is detected when at its stage at least 200 pixels turn from good to bad,
 
 A viewpoint without all its fault runs, or without its control run, is `incomplete`.
 
+## Captures
+
+`tools/vulkan_research/Run-V5.ps1` makes the scored runs, with the frames, faults and control run of `v5_r4_limits.json`. `-Stage r4` makes the references, `-Stage vk` the Vulkan runs; folders are `<OutRoot>\<viewpoint>-<run>` (default `D:\VKN7\v5`). Everything that touches a play folder happens inside the shared test lock; `hashes.json` is taken just before the launch; DELA252, timeout 1800 s. The pond view runs in `D:\V5Q`, where the `bind_stalker` override exists only while its run holds the lock.
+
 ## Scorer
 
 ```
@@ -165,6 +170,6 @@ Comparing the loading frame was considered once and not done. R4 dumps and modul
 |---|---|
 | `pre_forward` dump, R4 draw counts, `R4DUMP volumetric` and `R4DUMP extra` | built (`a5fb8f3e4`, exe sha256 `157c6bb1b579…`), no completed scouting run yet |
 | Module dumps, module draw counts, `OGSR_VK_V5_FAULT` | do not exist yet (worker C) |
-| Capture launcher for the Vulkan runs | not written; `Start-VulkanCollect.ps1` now records the module hash |
+| `Run-V5.ps1` | dry-run only |
 | Owner's play session (N7_PLAN V5 row) | separate, not scored |
 | Temporal AA, live exposure before frame 800 | not judged |

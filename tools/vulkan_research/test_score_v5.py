@@ -80,6 +80,7 @@ class Score(unittest.TestCase):
         run = self.root / name
         run.mkdir(exist_ok=True)
         self.hashes(run, module)
+        (run / "exit.txt").write_text("0\n")
         switches = switches or {}
         lines = [f"x Test switches count={len(switches)}"] + [f"x Test switch {k}={v}" for k, v in switches.items()]
         tag = "R5VK" if module else "R4DUMP"
@@ -352,6 +353,16 @@ class Score(unittest.TestCase):
         self.both("main.scene.encoded.raw", slice(48, 56), frames=frames)
         code, report = self.run_score(*extra, **how)
         self.assertTrue(any("Vulkan encoded water" in f for f in report["failures"]), report["failures"])
+
+    def test_exit_code_is_required(self):
+        for run in ("r4-b", "vk"):
+            self.setUp()
+            (self.root / run / "exit.txt").write_text("-1073741819\n")
+            code, message = self.run_score()
+            self.assertEqual(code, 2)
+            self.assertIn("exit code", message)
+            (self.root / run / "exit.txt").unlink()
+            self.assertIn("no exit.txt", self.run_score()[1])
 
     def test_not_drawn_is_refused(self):
         with (self.root / "r4-b" / "game.log").open("a") as log:

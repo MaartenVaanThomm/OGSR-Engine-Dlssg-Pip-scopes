@@ -175,6 +175,14 @@ def ui_mask(post_pp, pre_present, limits):
     return compare(colour(post_pp), everywhere, colour(pre_present), everywhere, limits)["bad"]
 
 
+def check_exit(run, name):
+    """The launcher stores the process exit code; a crash or a timeout is not evidence."""
+    path = run / "exit.txt"
+    need(path.is_file(), f"{name}: no exit.txt")
+    got = path.read_text(encoding="utf-8-sig").strip()
+    need(got == "0", f"{name}: the game's exit code is {got!r}")
+
+
 def check_drawn(run, name, frames):
     """A log that admits something was left out is not evidence. Only the scope view, on a frame that
     is not scored, may be left out."""
@@ -284,6 +292,7 @@ def score(args):
     base = v3.hashes(args.r4_a)
     wind = v4.wind(args.r4_a)
     for name, run in runs.items():
+        check_exit(run, name)
         check_drawn(run, name, frames)
         got = v3.hashes(run)
         for key in ("exe", "imr", "sav") + (() if name in ("sunless", "nomarks") else ("ltx",)):
