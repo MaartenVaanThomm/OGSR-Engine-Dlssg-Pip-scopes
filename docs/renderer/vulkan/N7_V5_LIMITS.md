@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
-**Status: proposed, revision 2** (lead's review of `097897184`). `tools/vulkan_research/v5_r4_limits.json` has no approver, so `score_v5.py` refuses to score. Nothing was scored or run on the GPU for this document. After the first scored Vulkan frame nothing is loosened.
+**Status: proposed, revision 3** (lead's review of `097897184` and the additions after it). `tools/vulkan_research/v5_r4_limits.json` has no approver, so `score_v5.py` refuses to score. Nothing was scored or run on the GPU for this document. After the first scored Vulkan frame nothing is loosened.
 
 V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R4 with the same executable, ltx, replay, save and wind.
 
@@ -13,8 +13,9 @@ V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R
 | `r4-a`, `r4-b` | nothing | reference and R4 repeat. **The repeat is gated first**; if it fails, or with `--r4-only`, no Vulkan colour is read |
 | `r4-sunless` | ltx: `r2_sun_lumscale 0` | unlit class |
 | `r4-nograss` | `-r4_no_grass` | grass class. All other runs have grass on |
+| `r4-nomarks` | ltx: `r__wallmark_ttl 1`; marks viewpoint only | marks class |
 | `vk`, `vk-b` | Vulkan with `OGSR_VK_WORLD_CAPTURE`, release DLL | score and byte-identical repeat |
-| `control` | test DLL, no fault set; stock, pond, fire | every capture file byte-identical to `vk` |
+| `control` | test DLL, no fault set; stock, pond, fire, marks | every capture file byte-identical to `vk` |
 | one per planted fault | `OGSR_VK_V5_FAULT=<name>`, or `OGSR_VK_NO_GRASS=1` | fault detection |
 
 ## Viewpoints and frames
@@ -27,12 +28,13 @@ A full picture is compared only from play frame 800, where the exposure has sett
 | `torch` | `v5/torch-hold.imr`, `test.sav` (M4 and torch stay on) | 800, 1200 | opaque, unlit, sky, weapon, local_lit, ui: 20000 each |
 | `pond` | `v5/pond-v5.imr`, pond save | 900, 1100 | sky, water: 20000 each |
 | `fire` | `level_action/cordon-hands.imr` | 490, encoded stage only, all classes | local_lit 300; fire_effects 500 |
+| `marks` | `v5/marks-v5.imr`, `test.sav` | 850 (burst at the side of the street), 1200 (burst at the character) | marks 200 |
 
-`torch-hold.imr` and `pond-v5.imr` have not been played. Frames are fixed from the R4 scouting runs, before the first Vulkan score.
+`torch-hold.imr`, `pond-v5.imr` and `marks-v5.imr` have not been played. Frames are fixed from the R4 scouting runs, before the first Vulkan score.
 
 ## Scouting (R4 only)
 
-`tools/vulkan_research/Run-V5Scout.ps1 -Exe <R4 build>` plays the four viewpoints, then `scout_v5.py` prints class sizes, the R4 repeat, the draw counts and the pond water mask (`pond-water-f<n>.png`). On stock it adds `r_sunshafts_mode st_opt_off` and `r_lens_flare off` runs. A frame used for `no_shafts` must show at least 1000 pixels changed by more than 6/255 at `combined`, and one used for `no_sprite` at `output`; otherwise another frame or view from these runs is proposed. `trees` and `local_lit` sizes need a Vulkan run and are not scouted.
+`tools/vulkan_research/Run-V5Scout.ps1 -Exe <R4 build>` plays the five viewpoints, then `scout_v5.py` prints class sizes, the R4 repeat, the draw counts and the pond water mask (`pond-water-f<n>.png`). It reports R4's `R4DUMP volumetric play=<n> lights=<n>` count for every candidate frame and lists the non-zero ones. On marks it adds an `r__wallmark_ttl 1` run. On stock it adds `r_sunshafts_mode st_opt_off` and `r_lens_flare off` runs. A frame used for `no_shafts` must show at least 1000 pixels changed by more than 6/255 at `combined`, and one used for `no_sprite` at `output`; otherwise another frame or view from these runs is proposed. `trees` and `local_lit` sizes need a Vulkan run and are not scouted.
 
 ## Stages
 
@@ -58,7 +60,7 @@ All module dumps are full size, tightly packed, no header. Every captured frame 
 | Gate | Limit |
 |---|---|
 | Bad pixel | a channel differs by more than 6/255, relative to the R4 value where that is above 1, or geometry on one side only |
-| Bad share | frame, opaque, unlit, sky, water, weapon, local_lit, effects, fire_effects, ui: 0.02. Trees, grass: 0.05. Per stage, per class, per frame with at least 1000 pixels in the class (local_lit, effects, fire_effects, ui: any). ui is gated at `presented` only |
+| Bad share | frame, opaque, unlit, sky, water, weapon, local_lit, effects, fire_effects, marks, ui: 0.02. Trees, grass: 0.05. Per stage, per class, per frame with at least 1000 pixels in the class (local_lit, effects, fire_effects, marks, ui: any). ui is gated at `presented` only |
 | Pooled | the same ratio and bias per stage and class over all frames together, small frames included (Vulkan and R4 repeat) |
 | Bias | 2/255 per channel |
 | R4 repeat | bad share 0.001 for every class and stage |
@@ -66,6 +68,7 @@ All module dumps are full size, tightly packed, no header. Every captured frame 
 | Exposure | within 1% of R4; R4 repeat within 0.2% |
 | Weapon coverage | pixels with depth <= 0.02 on one side only: at most 0.1% of R4's weapon pixels |
 | Vulkan repeat | every capture file of the frame identical |
+| Nothing left out | any run whose `game.log` has a line containing `NOT DRAWN` is refused |
 | Module | `hashes.json` records `renderer_r5_vk.dll`. `vk`, `vk-b` and the `no_grass` run have `release_module_sha256` of the limits file (set at approval; empty refuses). Control and the other fault runs share one other hash |
 | Draw counts | per scored frame, equal in `r4-a`, `r4-b`, `vk` and `vk-b` for every kind (below) |
 
@@ -81,6 +84,7 @@ All module dumps are full size, tightly packed, no header. Every captured frame 
 | local_lit | `v4_local_lit.py` |
 | effects | R4 `pre_tonemap` differs from R4 `pre_forward` by more than 6/255 (same relative rule). Overlaps other classes |
 | fire_effects | effects inside the box [1330,1730) x [360,560) |
+| marks | R4 `pre_tonemap` of the normal run differs from the `r4-nomarks` run by more than 6/255. Limit 0.02, any pixel count, every compared stage |
 | ui | R4 `pre_present` differs from R4 `post_pp` by more than 6/255 |
 
 ## Effect coverage
@@ -126,6 +130,7 @@ In a test-only DLL. The release DLL must contain neither the switch name nor the
 | `no_bloom` | SSFX bloom skipped | combined | stock |
 | `no_sprite` | sun sprite and flares skipped | output | stock |
 | `no_water` | water draws skipped | encoded | pond |
+| `no_runtime_marks` | the wallmark engine's runtime marks skipped | encoded | marks |
 | `no_particles` | particles skipped | encoded | fire |
 
 A fault is detected when at its stage at least 200 pixels turn from good to bad, at least 20 times as many as turn the other way. All earlier stages must stay byte-identical to `vk`. `no_shafts` and `no_sprite` need a frame where R4 draws shafts and the sprite; whether the stock frames do is unverified, and a fault that cannot show is reported as not detected.
@@ -139,12 +144,13 @@ python score_v5.py --viewpoint stock --r4-a <o>\r4-a --r4-b <o>\r4-b --sunless <
     --vk <o>\vk --vk-b <o>\vk-b --control <o>\control --fault blend_linear=<o>\vk-blend_linear ... --out v5-stock.json
 ```
 
-Exit: 0 passed, 1 gate failed, 2 refused, 3 incomplete. V5 needs exit 0 on all four viewpoints. Tests: `python -m unittest test_score_v5` (synthetic runs, including the pond water raster, local_lit and the scouting tool).
+Exit: 0 passed, 1 gate failed, 2 refused, 3 incomplete. The marks viewpoint also takes `--nomarks <o>\r4-nomarks`. V5 needs exit 0 on all five viewpoints. Tests: `python -m unittest test_score_v5` (synthetic runs, including the pond water raster, local_lit and the scouting tool).
 
 ## Not covered here
 
 | Item | State |
 |---|---|
+| `R4DUMP volumetric` line | being added (worker A); reported as not measured without it |
 | `pre_forward` dump and R4 draw counts | built (`d1c693b28`, exe sha256 `9e9ccc869755…`), not run in game |
 | Module dumps, module draw counts, `OGSR_VK_V5_FAULT` | do not exist yet (worker C) |
 | Capture launcher for the Vulkan runs | not written; `Start-VulkanCollect.ps1` now records the module hash |
