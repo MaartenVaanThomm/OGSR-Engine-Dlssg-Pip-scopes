@@ -24,4 +24,12 @@ For the pixels in the first 2 % of the depth range, which only the weapon and ha
 
 ## Light on the weapon and in interiors
 
-`r_hud_light` and `r_indoor_light` (both `1`, 0 to 2) are only passed to `combine_1` in `hud_setup` (x and w). OGSR's own shader does not use them, see [SSGI.md](SSGI.md).
+These are only passed to `combine_1`, OGSR's own shader does not use them, see [SSGI.md](SSGI.md).
+
+| Command | Default | Constant | Meaning |
+|---|---|---|---|
+| `r_hud_light` | `1` (0 to 2) | `hud_setup.x` | light on the weapon and hands |
+| `r_hud_gloss` | `1` (0 to 2) | `hud_gloss.x` | gloss of the weapon and hands |
+| `r_indoor_light` | `1` (0 to 2) | `hud_setup.w` | light of the sky and of other surfaces in interiors |
+
+`L_material.z` holds how open the sky is above a moving object, 0 in a closed room and 0.8 in the open. Static geometry and grass get 0. A shader that tells interiors by the sky visibility in the g-buffer needs it: that value belongs to the direction of a surface on models, so the underside of a weapon in the open looks like an interior.

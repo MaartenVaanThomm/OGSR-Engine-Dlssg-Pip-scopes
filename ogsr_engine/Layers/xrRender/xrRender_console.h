@@ -174,7 +174,7 @@ extern BOOL ps_ssfx_pom_refine, ps_ssfx_terrain_pom_refine;
 extern ECORE_API Fvector4 ps_ssfx_pom, ps_ssfx_terrain_pom, ps_ssfx_terrain_offset;
 extern Fvector4 ps_ssfx_ssr_1, ps_ssfx_ssr_2;
 extern float ps_r_ssgi, ps_r_ssgi_distance, ps_r_ssgi_occlusion;
-extern float ps_r_hud_light, ps_r_indoor_light;
+extern float ps_r_hud_light, ps_r_hud_gloss, ps_r_indoor_light, ps_r_cloud_shadows;
 
 extern ECORE_API float ps_r__opt_dist;
 

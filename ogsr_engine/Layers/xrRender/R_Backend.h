@@ -305,6 +305,7 @@ public:
     IC void SetViewport(const D3D_VIEWPORT& viewport) const;
 
     float o_hemi;
+    float o_sky; // only for the next apply_lmaterial(), so static geometry gets 0
     float o_sun;
 
     void apply_lmaterial();

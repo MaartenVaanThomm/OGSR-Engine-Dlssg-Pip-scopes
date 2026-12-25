@@ -5,6 +5,13 @@
 
 using namespace DirectX;
 
+namespace
+{
+// How far behind the camera the light of the last cascade stands. What is closer to the sun than that is cut out of the shadow map,
+// so with a low sun the 500 m of CLight_DB::UpdateSun are not enough for a map larger than 300 m.
+float far_cascade_light_distance() { return std::max(500.f, ps_ssfx_shadow_cascades.z * 1.7f); }
+} // namespace
+
 void render_sun::init()
 {
     const float fBias = -0.0000025f;
@@ -16,8 +23,12 @@ void render_sun::init()
     m_sun_cascades[1].size = ps_ssfx_shadow_cascades.y;
     m_sun_cascades[1].bias = m_sun_cascades[1].size * fBias;
 
-    m_sun_cascades[2].size = ps_ssfx_shadow_cascades.z;
-    m_sun_cascades[2].bias = m_sun_cascades[2].size * fBias;
+    // The bias is a fraction of the depth range, which grows with the map. In metres it stays as for the default 160 m and 1024 texels,
+    // longer only if the texels are larger.
+    const float far_size = ps_ssfx_shadow_cascades.z;
+    const float bias_size = std::max(std::min(far_size, 160.f), far_size * 1024.f / static_cast<float>(RImplementation.o.sun_cascades_smapsize[2]));
+    m_sun_cascades[2].size = far_size;
+    m_sun_cascades[2].bias = bias_size * fBias * (500.f + 1.41421f * bias_size) / (far_cascade_light_distance() + 1.41421f * far_size);
     
     sun = smart_cast<light*>(RImplementation.Lights.sun_adapted._get()); // fuckingsun
 
@@ -66,7 +77,7 @@ void render_sun::calculate()
     // THIS NEED TO BE A CONSTATNT
     Fplane light_top_plane;
     light_top_plane.build_unit_normal(L_pos, L_dir);
-    const float dist = light_top_plane.classify(Device.vCameraPosition);
+    float dist = light_top_plane.classify(Device.vCameraPosition);
 
     // Compute volume(s) - something like a frustum for infinite directional light
     // Also compute virtual light position and sector it is inside
@@ -79,6 +90,12 @@ void render_sun::calculate()
     for (int cascade_ind = 0; cascade_ind < R__NUM_SUN_CASCADES; ++cascade_ind)
     {
         cull_planes.clear();
+
+        if (cascade_ind == R__NUM_SUN_CASCADES - 1)
+        {
+            dist = far_cascade_light_distance();
+            L_pos.mad(Device.vCameraPosition, L_dir, -dist);
+        }
 
         // build viewport xform
         const float view_dim = static_cast<float>(RImplementation.o.sun_cascades_smapsize[cascade_ind]);

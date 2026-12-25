@@ -236,6 +236,7 @@ public:
 
             cmd_list.o_hemi = 0.75f * LT->get_hemi();
             cmd_list.o_sun = 0.75f * LT->get_sun();
+            cmd_list.o_sky = LT->get_sky();
 
             const float* o_hemi_cube = LT->get_hemi_cube();
 

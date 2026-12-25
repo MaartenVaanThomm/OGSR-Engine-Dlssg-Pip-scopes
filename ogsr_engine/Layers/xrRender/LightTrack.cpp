@@ -27,6 +27,8 @@ CROS_impl::CROS_impl()
     hemi_smooth = 0.5f;
     sun_value = 0.2f;
     sun_smooth = 0.2f;
+    sky_value = 0.f;
+    sky_smooth = 0.f;
 
     for (size_t i = 0; i < NUM_FACES; ++i)
     {
@@ -227,6 +229,7 @@ void CROS_impl::update(IRenderable* O)
     if (bFirstTime)
     {
         hemi_smooth = hemi_value;
+        sky_smooth = sky_value;
         CopyMemory(hemi_cube_smooth, hemi_cube, sizeof hemi_cube);
     }
 
@@ -302,6 +305,7 @@ void CROS_impl::update_smooth(IRenderable* O)
     const float l_i = 1.f - l_f;
     hemi_smooth = hemi_value * l_f + hemi_smooth * l_i;
     sun_smooth = sun_value * l_f + sun_smooth * l_i;
+    sky_smooth = sky_value * l_f + sky_smooth * l_i;
 
     for (size_t i = 0; i < NUM_FACES; ++i)
     {
@@ -372,6 +376,7 @@ void CROS_impl::calc_sky_hemi_value(const Fvector& position, const CObject* _obj
             accum_hemi(hemi_cube, Fvector3().set(hdir[it][0], hdir[it][1], hdir[it][2]), ps_r2_dhemi_sky_scale);
         }
     }
+    sky_value = hemi_cube[CUBE_FACE_POS_Y];
 }
 
 void CROS_impl::prepare_lights(const Fvector& position, IRenderable* O)

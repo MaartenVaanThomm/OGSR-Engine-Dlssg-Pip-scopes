@@ -119,26 +119,10 @@ float shadow_pcss(float4 tc)
 float shadow(float4 tc) { return shadow_pcss(tc); }
 
 uniform float3x4 m_sunmask; // ortho-projection
-#ifdef USE_SUNMASK
-float4 sun_shafts_intensity;
+uniform float4 cloud_shadows; // x = r_cloud_shadows
 
-float sunmask(float4 P)
-{
-    float2 tc = mul(m_sunmask, P);
-    float sunmask = s_lmap.SampleLevel(smp_linear, tc, 0).w;
-    float sunmask_correction;
-
-    const float intensity = 0.6, ss_bebuff = 10;
-
-    sunmask = sunmask * intensity + (1.0 - intensity);
-    sunmask_correction = saturate(sun_shafts_intensity.x * ss_bebuff);
-
-    sunmask = lerp(sunmask, 1.0h, sunmask_correction);
-    return sunmask;
-}
-#else
-float sunmask(float4 P) { return 1.0; } //
-#endif
+// Shadows of the clouds, moved by the wind
+float sunmask(float4 P) { return lerp(1.0, s_lmap.SampleLevel(smp_linear, mul(m_sunmask, P).xy, 0).w, cloud_shadows.x); }
 
 uniform float4x4 m_shadow;
 
