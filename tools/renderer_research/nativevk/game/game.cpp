@@ -1382,6 +1382,13 @@ struct Renderer
         level.reset();
         if (textures) fail("unreleased textures at shutdown");
         retireTextures();
+        // Everything that holds device objects goes before context.destroy().
+        // These outlive a level, so no level call releases them.
+        for (auto& stage : displayStages)
+            stage.reset();
+        displayChain.reset();
+        for (CubeImages& cache : cubeImages)
+            cache = {};
         const bool resourcesClean = ui->shutdown();
         ui.reset();
         context.destroy();
