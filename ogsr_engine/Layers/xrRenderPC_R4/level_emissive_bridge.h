@@ -263,6 +263,13 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     if (!dsgraph.mapHUDEmissive.empty() &&
         !level_preview::omit(level_preview::Issue::Projection, "emissive", "emit_hud_nonempty"))
     {
+        // Names what the harvest cannot draw before it fails.
+        dsgraph.mapHUDEmissive.traverse_left_right(dsgraph.context_id, [](u32, const R_dsgraph::mapSorted_T::value_type& it) {
+            const SPass* pass = it.second.se && !it.second.se->passes.empty() ? it.second.se->passes[0]._get() : nullptr;
+            Msg("LEVELEMIT hud_item precache=%u visual=%s vs=%s ps=%s", Device.dwPrecacheFrame,
+                it.second.pVisual ? it.second.pVisual->getDebugName().c_str() : "null",
+                pass && pass->vs ? pass->vs->cName.c_str() : "null", pass && pass->ps ? pass->ps->cName.c_str() : "null");
+        });
         failRow("emit_hud_nonempty");
         return;
     }
