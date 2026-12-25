@@ -15,6 +15,8 @@ N = 64
 FRAMES = [800, 1769]
 MATRIX = [float(i == j) for i in range(4) for j in range(4)]
 FAULTS = ("blend_linear", "exposure_110")
+RELEASE, TEST = "release", "testdll"
+KINDS = " ".join(f"{k}={0 if k == 'glass' else 3}" for k in s.KINDS)
 
 
 def planes():
@@ -28,6 +30,12 @@ def planes():
     ids[16:32] = 8
     colour = np.full((N, N, 4), 0.5, "<f2")
     return depth, position, ids, colour
+
+
+def presented():
+    out = np.full((N, N, 4), 128, "u1")
+    out[60:62, 40:48] = 255  # UI
+    return out
 
 
 def put(path, array):
@@ -47,6 +55,7 @@ class Score(unittest.TestCase):
         view = limits["viewpoints"]["stock"]
         view["min_class_pixels"] = {n: 1 for n in view["min_class_pixels"]}
         view["faults"] = {n: view["faults"][n] for n in FAULTS}
+        limits["release_module_sha256"] = RELEASE
         previous = s.LIMITS
         self.addCleanup(setattr, s, "LIMITS", previous)
         s.LIMITS = self.root / "limits.json"
@@ -55,25 +64,33 @@ class Score(unittest.TestCase):
             self.r4(name)
         for name in ("vk", "vk-b"):
             self.vk(name)
+        self.vk("control", module=TEST)
         for name in FAULTS:
-            self.vk(name, {"OGSR_VK_V5_FAULT": name})
+            self.vk(name, {"OGSR_VK_V5_FAULT": name}, TEST)
         self.change("blend_linear", "main.scene.encoded.raw", slice(48, 56))
         self.change("exposure_110", "main.display.toned.raw", slice(48, 56))
 
-    def common(self, name, switches=None):
-        run = self.root / name
-        run.mkdir()
+    def hashes(self, run, module=None):
         hashes = [{"Path": f"x.{k}", "Hash": k} for k in ("exe", "imr", "ltx", "sav")]
+        if module:
+            hashes.append({"Path": "renderer_r5_vk.dll", "Hash": module})
         (run / "hashes.json").write_text(json.dumps(hashes))
+
+    def common(self, name, switches=None, module=None, frames=FRAMES):
+        run = self.root / name
+        run.mkdir(exist_ok=True)
+        self.hashes(run, module)
         switches = switches or {}
         lines = [f"x Test switches count={len(switches)}"] + [f"x Test switch {k}={v}" for k, v in switches.items()]
-        for frame in FRAMES:
+        tag = "R5VK" if module else "R4DUMP"
+        for frame in frames:
             lines.append(f"x R4DUMP wind play={frame} v=1,2")
+            lines.append(f"x {tag} drawcounts play={frame} {KINDS}")
         (run / "game.log").write_text("\n".join(lines) + "\n")
         return run
 
-    def r4(self, name):
-        run = self.common(name)
+    def r4(self, name, frames=FRAMES):
+        run = self.common(name, frames=frames)
         depth, position, _, colour = planes()
         if name == "nograss":
             depth[32:40] = 0.95
@@ -81,8 +98,10 @@ class Score(unittest.TestCase):
             colour = colour.copy()
             colour[:, :, :3] = 0.25
             colour[40:48] = 0.5
+        before = colour.copy()
+        before[48:50, :8] = 0.2  # effects: 16 px of opaque
         rows = []
-        for frame in FRAMES:
+        for frame in frames:
             def add(stage, role, form, array):
                 file = f"f{frame}_{stage}_{role}.raw"
                 put(run / "dump" / file, array)
@@ -92,21 +111,23 @@ class Score(unittest.TestCase):
             add("gbuffer", "depth", "d24_unorm_s8_uint", (depth.astype(np.float64) * 0xFFFFFF).astype("<u4"))
             add("gbuffer", "position", "r16g16b16a16_float", position)
             add("gbuffer", "color", "r8g8b8a8_unorm", np.zeros((N, N, 4), "u1"))
+            add("pre_forward", "scene_color", "r16g16b16a16_float", before)
             add("pre_tonemap", "scene_color", "r16g16b16a16_float", colour)
             add("pre_tonemap", "exposure", "r32_float", np.ones((1, 1), "<f4"))
             add("pre_aa", "scene_color", "r16g16b16a16_float", colour)
             add("post_combine2", "display_color", "r16g16b16a16_float", colour)
             add("post_pp", "base_color", "r8g8b8a8_unorm", np.full((N, N, 4), 128, "u1"))
+            add("pre_present", "base_color", "r8g8b8a8_unorm", presented())
         (run / "dump" / "manifest.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
 
-    def vk(self, name, switches=None):
-        run = self.common(name, {"OGSR_VK_WORLD_CAPTURE": "c", **(switches or {})})
+    def vk(self, name, switches=None, module=RELEASE, frames=FRAMES):
+        run = self.common(name, {"OGSR_VK_WORLD_CAPTURE": "c", **(switches or {})}, module, frames)
         with (run / "game.log").open("a") as log:
             log.write("x N7LATEBONES armed\n")
-            for frame in FRAMES:
+            for frame in frames:
                 log.write(f"x R5VK collect capture play={frame} sun=1 written=1 lights=0 dropped_sections=0x0\n")
         depth, position, ids, colour = planes()
-        for frame in FRAMES:
+        for frame in frames:
             folder = run / "m" / f"f{frame}"
             put(run / "l" / f"f{frame}" / "main.vp", np.array(MATRIX, "<f4"))
             (run / "l" / f"f{frame}" / "main.lights").write_bytes(b"")
@@ -119,6 +140,7 @@ class Score(unittest.TestCase):
             for file in ("main.scene.encoded.raw", "main.display.toned.raw", "main.display.combined.raw"):
                 put(folder / file, colour)
             put(folder / "main.display.output.raw", np.full((N, N, 4), 128, "u1"))
+            put(folder / "main.display.presented.raw", presented())  # grey: BGRA equals RGBA
 
     def change(self, run, file, rows, value=0.7, frames=FRAMES):
         for frame in frames:
@@ -127,8 +149,10 @@ class Score(unittest.TestCase):
             data[rows] = value
             path.write_bytes(data.tobytes())
 
-    def run_score(self, *extra, faults=FAULTS):
-        args = ["--viewpoint", "stock"]
+    def run_score(self, *extra, faults=FAULTS, viewpoint="stock", control=True):
+        args = ["--viewpoint", viewpoint]
+        if control:
+            args += ["--control", str(self.root / "control")]
         for flag, name in (("--r4-a", "r4-a"), ("--r4-b", "r4-b"), ("--sunless", "sunless"),
                            ("--nograss", "nograss"), ("--vk", "vk"), ("--vk-b", "vk-b")):
             args += [flag, str(self.root / name)]
@@ -139,8 +163,8 @@ class Score(unittest.TestCase):
             code = s.main(args + list(extra))
         return code, json.loads(out.getvalue()) if out.getvalue() else err.getvalue()
 
-    def failed(self, word):
-        code, report = self.run_score()
+    def failed(self, word, **how):
+        code, report = self.run_score(**how)
         self.assertEqual(code, 1, report)
         self.assertTrue(any(word in f for f in report["failures"]), report["failures"])
         return report
@@ -215,6 +239,186 @@ class Score(unittest.TestCase):
         code, message = self.run_score()
         self.assertEqual(code, 2)
         self.assertIn("not approved", message)
+
+    def both(self, file, rows, value=0.7, frames=FRAMES):
+        for run in ("vk", "vk-b", "control"):
+            self.change(run, file, rows, value, frames)
+
+    # 1 and 3: frame 490 gates every class, and the fire patch by the pixels R4's effects change.
+    def fire(self):
+        for name in ("r4-a", "r4-b", "sunless", "nograss"):
+            self.r4(name, [490])
+        for name in ("vk", "vk-b", "control"):
+            self.vk(name, module=TEST if name == "control" else RELEASE, frames=[490])
+        limits = json.loads(s.LIMITS.read_text())
+        view = limits["viewpoints"]["fire"]
+        view.update(box=[0, 40, 32, 56], faults={}, min_class_pixels={"fire_effects": 16})
+        s.LIMITS.write_text(json.dumps(limits))
+        return {"viewpoint": "fire", "faults": ()}
+
+    def test_fire_missing_particles_fails_on_the_effects_pixels(self):
+        how = self.fire()
+        self.assertEqual(self.run_score(**how)[0], 0)
+        for run in ("vk", "vk-b", "control"):  # no particles: the pre_forward colour stays
+            self.change(run, "main.scene.encoded.raw", (slice(48, 50), slice(0, 8)), 0.2, [490])
+        report = self.failed("Vulkan encoded fire_effects", **how)
+        self.assertLess(report["frames"]["490"]["vk"]["encoded"]["frame"]["bad_ratio"], 0.02)
+
+    def test_fire_gates_all_classes(self):
+        how = self.fire()
+        self.both("main.scene.encoded.raw", slice(16, 32), frames=[490])
+        self.failed("Vulkan encoded trees", **how)
+
+    def test_effects_gated_at_any_size(self):  # 2
+        limits = json.loads(s.LIMITS.read_text())
+        limits["min_frame_gate_pixels"] = 100
+        s.LIMITS.write_text(json.dumps(limits))
+        self.both("main.scene.encoded.raw", (slice(48, 50), slice(0, 8)), 0.2)
+        self.failed("frame 800 Vulkan encoded effects")
+
+    def test_pooled_gate_catches_small_classes(self):  # 4
+        limits = json.loads(s.LIMITS.read_text())
+        limits["min_frame_gate_pixels"] = 10 ** 6
+        s.LIMITS.write_text(json.dumps(limits))
+        self.both("main.scene.encoded.raw", slice(48, 56))
+        report = self.failed("all frames vk encoded opaque")
+        self.assertFalse(any(f.startswith("frame 800 Vulkan encoded opaque") for f in report["failures"]))
+
+    def test_module_hashes(self):  # 5
+        for run, module, word in (("vk", TEST, "not the frozen release"), ("vk-b", "other", "not the frozen release"),
+                                  ("blend_linear", "other", "different modules"),
+                                  ("control", RELEASE, "different modules")):
+            self.setUp()
+            self.hashes(self.root / run, module)
+            code, message = self.run_score()
+            self.assertEqual(code, 2, message)
+            self.assertIn(word, message)
+        self.setUp()
+        for run in ("blend_linear", "exposure_110", "control"):
+            self.hashes(self.root / run, RELEASE)
+        self.assertIn("used the release DLL", self.run_score()[1])
+        self.setUp()
+        self.hashes(self.root / "vk")
+        self.assertIn("lacks the module DLL", self.run_score()[1])
+
+    def test_no_grass_needs_the_release_dll(self):  # 5
+        runs = {n: self.root / n for n in ("vk", "control")}
+        limits = {"release_module_sha256": RELEASE}
+        self.vk("grassless", module=TEST)
+        with self.assertRaisesRegex(s.Bad, "fault-no_grass: the module is not"):
+            s.check_modules({**runs, "fault-no_grass": self.root / "grassless"}, limits)
+
+    def test_control_run(self):  # 6
+        code, report = self.run_score(control=False)
+        self.assertEqual((code, report["not_run"]), (3, ["control"]))
+        self.change("control", "main.scene.encoded.raw", slice(0, 1), 0.501)
+        self.failed("without a fault differs")
+
+    def test_draw_counts(self):  # 7
+        code, report = self.run_score()
+        self.assertEqual(report["not_covered"], ["glass"])
+        log = self.root / "vk" / "game.log"
+        log.write_text(log.read_text().replace("particles=3", "particles=2"))
+        self.failed("draw counts of vk differ")
+        log.write_text(log.read_text().replace("drawcounts", "nocounts"))
+        self.assertEqual(self.run_score()[0], 2)
+
+    def test_ui_is_compared_on_the_presented_stage(self):  # 8
+        for run in ("vk", "vk-b", "control"):
+            for frame in FRAMES:
+                put(self.root / run / "m" / f"f{frame}" / "main.display.presented.raw", np.full((N, N, 4), 128, "u1"))
+        report = self.failed("Vulkan presented ui")
+        self.assertFalse(any("output" in f for f in report["failures"]))
+
+    def test_pond_water_raster(self):  # 9
+        frames = [900, 1100]
+        for name in ("r4-a", "r4-b", "sunless", "nograss"):
+            self.r4(name, frames)
+        for name in ("vk", "vk-b", "control"):
+            self.vk(name, module=TEST if name == "control" else RELEASE, frames=frames)
+        limits = json.loads(s.LIMITS.read_text())
+        limits["viewpoints"]["pond"].update(faults={}, min_class_pixels={"water": 1, "sky": 1})
+        s.LIMITS.write_text(json.dumps(limits))
+        level, log = write_level(self.root)
+        how = {"viewpoint": "pond", "faults": ()}
+        extra = ("--level", str(level), "--draw-logs", str(log))
+        code, report = self.run_score(*extra, **how)
+        self.assertEqual(code, 0, report)
+        # One triangle over the screen at z .5: every pixel except the weapon rows, whose depth is .01.
+        self.assertEqual(report["class_pixels"]["water"], 2 * 56 * N)
+        self.both("main.scene.encoded.raw", slice(48, 56), frames=frames)
+        code, report = self.run_score(*extra, **how)
+        self.assertTrue(any("Vulkan encoded water" in f for f in report["failures"]), report["failures"])
+
+    def test_local_lit_in_the_scorer(self):  # 9
+        for name in ("r4-a", "r4-b", "sunless", "nograss", "vk", "vk-b"):
+            run = self.root / name
+            for frame in FRAMES:
+                for path in (run / "dump" / f"f{frame}_gbuffer_position.raw", run / "m" / f"f{frame}" / "main.position.raw"):
+                    if path.exists():
+                        data = np.frombuffer(path.read_bytes(), "<f2").reshape(N, N, 4).copy()
+                        data[16:, :, :2] = 1  # normal towards the eye
+                        path.write_bytes(data.tobytes())
+                if name.startswith("vk"):
+                    light = np.zeros(1, s.lit.LIGHT)
+                    light["position"], light["inv_range2"], light["kind"] = (0, 0, 3), 1 / 36, s.lit.POINT
+                    light["color"], light["specular"] = 1, 0.5
+                    matrices = np.eye(4, dtype="<f4").tobytes() * 2
+                    (run / "l" / f"f{frame}" / "main.lights").write_bytes(
+                        b"R5LT" + np.uint32(1).tobytes() + matrices + light.tobytes())
+            if name in ("r4-a", "r4-b", "sunless", "nograss"):
+                for frame in FRAMES:
+                    put(run / "dump" / f"f{frame}_gbuffer_color.raw", np.full((N, N, 4), 128, "u1"))
+        limits = json.loads(s.LIMITS.read_text())
+        limits["viewpoints"]["torch"].update(frames=FRAMES, min_class_pixels={"local_lit": 1})
+        s.LIMITS.write_text(json.dumps(limits))
+        how = {"viewpoint": "torch", "faults": (), "control": False}
+        code, report = self.run_score(**how)
+        self.assertEqual(code, 0, report)
+        lit_pixels = report["class_pixels"]["local_lit"]
+        self.assertTrue(0 < lit_pixels < 2 * N * N)
+        for run in ("vk", "vk-b"):
+            self.change(run, "main.scene.encoded.raw", slice(16, 64))
+        self.failed("Vulkan encoded local_lit", **how)
+
+
+class Scout(Score):
+    """scout_v5.py on the same synthetic R4 runs."""
+
+    def test_scout(self):
+        import scout_v5
+
+        for name in ("r4-a", "r4-b", "r4-sunless", "r4-nograss", "r4-noshafts", "r4-noflare"):
+            self.r4(name)
+        for name in ("r4-a", "r4-b", "r4-sunless", "r4-nograss", "r4-noshafts", "r4-noflare"):
+            (self.root / name).rename(self.root / f"stock-{name}")
+        path = self.root / "stock-r4-noshafts" / "dump" / "f800_post_combine2_display_color.raw"
+        path.write_bytes(np.full((N, N, 4), 0.7, "<f2").tobytes())
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(scout_v5.main([str(self.root), "--viewpoints", "stock"]), 0)
+        frames = json.loads(out.getvalue())["stock"]["frames"]
+        self.assertEqual(frames["800"]["changed_by_noshafts"]["combined"], N * N)
+        self.assertEqual(frames["800"]["changed_by_noshafts"]["output"], 0)
+        self.assertEqual(frames["800"]["pixels"]["effects"], 16)
+        self.assertEqual(frames["800"]["pixels"]["ui"], 16)
+
+
+# Scout reuses the fixtures, not the scorer's tests.
+for name in [n for n in vars(Score) if n.startswith("test_")]:
+    setattr(Scout, name, None)
+
+
+def write_level(root):
+    """A level.geom with one screen-covering triangle and the log row that draws it as water."""
+    decl = np.array([(0, 0, 2, 0, 0, 0), (0xFF, 0, 17, 0, 0, 0)], "<u2,<u2,u1,u1,u1,u1").tobytes()
+    verts = np.array([(-1, 1, .5), (3, 1, .5), (-1, -3, .5)], "<f4").tobytes()
+    vbs = np.uint32(1).tobytes() + decl + np.uint32(3).tobytes() + verts
+    ibs = np.uint32([1, 3]).tobytes() + np.array([0, 1, 2], "<u2").tobytes()
+    data = b"".join(np.uint32([cid, len(body)]).tobytes() + body for cid, body in ((9, vbs), (10, ibs)))
+    level, log = root / "level.geom", root / "draws.log"
+    level.write_bytes(data)
+    log.write_text("x LEVELFORWARDDRAW 0 800 main 0 2 0 0 0 0 0 0 3 0 3\n")
+    return level, log
 
 
 if __name__ == "__main__":

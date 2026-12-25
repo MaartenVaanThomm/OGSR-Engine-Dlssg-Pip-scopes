@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Numbers from the R4-only V5 scouting runs (Run-V5Scout.ps1). Reads no Vulkan file.
+
+Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D
+
+Per viewpoint and dumped frame: class sizes R4 data alone can give, the R4 repeat, on stock the
+pixels that change at each stage with sun shafts or the lens flare off, the draw counts if the exe
+logs them, and on the pond the water mask drawn over the picture. trees, opaque against trees and
+local_lit need a Vulkan run and are not measured. Gates nothing.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+import score_v3_r4 as v3
+import score_v4 as v4
+import score_v5 as s
+
+VIEWS = ("stock", "torch", "pond", "fire")
+
+
+def changed(limits, a, b, geometry_a, geometry_b):
+    return s.compare(a, geometry_a, b, geometry_b, limits)["bad"]
+
+
+def geometry_of(run, records, frame):
+    return s.plane(run, records, frame, "gbuffer", "position")[..., 2] != 0
+
+
+def stages_of(records, frame):
+    return [n for n, (stage, role, _) in s.STAGES.items() if (frame, stage, role) in records]
+
+
+def scout_frame(args, limits, view, frame, runs, records):
+    a, rec = runs["r4-a"], records["r4-a"]
+    depth = s.r4_depth(a, rec, frame)
+    geometry = geometry_of(a, rec, frame)
+    weapon = depth <= limits["weapon"]["max_depth"]
+    stages = stages_of(rec, frame)
+    ref = s.r4_planes(a, rec, frame, stages)
+    classes = {"sky": ~geometry, "weapon": weapon}
+    classes["grass"] = geometry & (depth != s.r4_depth(runs["nograss"], records["nograss"], frame)) & ~weapon
+    sunless = s.plane(runs["sunless"], records["sunless"], frame, "pre_tonemap", "scene_color")
+    unlit = geometry & (np.abs(ref["encoded"] - s.colour(sunless)).max(axis=-1) <= 1.0 / 256)
+    classes["unlit"] = unlit & ~weapon & ~classes["grass"]
+    classes["geometry_rest"] = geometry & ~(weapon | classes["grass"] | classes["unlit"])
+    missing = []
+    if (frame, "pre_forward", "scene_color") in rec:
+        before = s.colour(s.plane(a, rec, frame, "pre_forward", "scene_color"))
+        classes["effects"] = s.effects_mask(before, ref["encoded"], limits)
+        if view == "fire":
+            x0, y0, x1, y1 = limits["viewpoints"]["fire"]["box"]
+            classes["fire_effects"] = np.zeros(depth.shape, bool)
+            classes["fire_effects"][y0:y1, x0:x1] = classes["effects"][y0:y1, x0:x1]
+    else:
+        missing.append("pre_forward/scene_color: no effects sizes")
+    if "presented" in stages:
+        classes["ui"] = s.ui_mask(s.plane(a, rec, frame, "post_pp", "base_color"),
+                                  s.plane(a, rec, frame, "pre_present", "base_color"), limits)
+    if view == "pond":
+        matrix = np.array(rec[(frame, "gbuffer", "depth")]["view_projection"], np.float32)
+        classes["water"] = s.water_mask(args, depth)(matrix)
+    out = {"pixels": {n: int(m.sum()) for n, m in classes.items()}, "r4_repeat": {}, "not_measured": missing}
+
+    b, rec_b = runs["r4-b"], records["r4-b"]
+    repeat = s.r4_planes(b, rec_b, frame, stages)
+    other = geometry_of(b, rec_b, frame)
+    for stage in stages:
+        bad = changed(limits, ref[stage], repeat[stage], geometry, other)
+        out["r4_repeat"][stage] = {"frame": float(bad.mean()),
+                                   **{n: float(bad[m].mean()) for n, m in classes.items() if m.any()}}
+    out["exposure"] = {"r4_a": s.r4_exposure(a, rec, frame), "r4_b": s.r4_exposure(b, rec_b, frame)}
+    for name in ("noshafts", "noflare"):
+        if name in runs:
+            got = s.r4_planes(runs[name], records[name], frame, stages)
+            out[f"changed_by_{name}"] = {
+                stage: int(changed(limits, ref[stage], got[stage], geometry, geometry).sum()) for stage in stages}
+    if view == "pond" and args.images:
+        from PIL import Image
+
+        picture = (np.clip(ref["presented" if "presented" in ref else "encoded"], 0, 1) * 255).astype(np.uint8)
+        picture[classes["water"]] = (picture[classes["water"]] // 2) + np.array([0, 0, 127], np.uint8)
+        Image.fromarray(picture).save(args.root / f"pond-water-f{frame}.png")
+    return out
+
+
+def scout(args):
+    limits = json.loads(s.LIMITS.read_text())
+    report = {}
+    for view in args.viewpoints:
+        names = ["r4-a", "r4-b", "sunless", "nograss"] + (["noshafts", "noflare"] if view == "stock" else [])
+        runs = {n: args.root / (f"{view}-{n}" if n.startswith("r4") else f"{view}-r4-{n}") for n in names}
+        records = {n: s.manifest(r) for n, r in runs.items()}
+        frames = sorted({f for f, stage, role in records["r4-a"] if stage == "gbuffer" and role == "depth"})
+        v3.need(frames, f"{view}: r4-a dumped no frame")
+        wind = v4.wind(runs["r4-a"])
+        for name, run in runs.items():
+            got = v4.wind(run)
+            for frame in frames:
+                v3.need(got.get(str(frame)) == wind.get(str(frame)), f"{view} {name}: wind of frame {frame} differs")
+        entry = report[view] = {"frames": {}}
+        for frame in frames:
+            entry["frames"][str(frame)] = scout_frame(args, limits, view, frame, runs, records)
+        try:
+            entry["draw_counts"] = s.draw_counts(runs["r4-a"], "r4-a", frames)
+        except v3.Bad as error:
+            entry["draw_counts"] = str(error)
+    return report
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("root", type=Path, help="holds <viewpoint>-r4-<run> folders")
+    p.add_argument("--viewpoints", nargs="+", choices=VIEWS, default=list(VIEWS))
+    p.add_argument("--level", help="level.geom, pond only")
+    p.add_argument("--draw-logs", nargs="+", help="game logs with LEVELFORWARDDRAW rows, pond only")
+    p.add_argument("--images", action="store_true", help="write pond-water-f<n>.png")
+    p.add_argument("--out", type=Path)
+    args = p.parse_args(argv)
+    try:
+        report = scout(args)
+    except (v3.Bad, OSError, ValueError, KeyError, IndexError) as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 2
+    text = json.dumps(report, indent=1)
+    if args.out:
+        args.out.write_text(text)
+    print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

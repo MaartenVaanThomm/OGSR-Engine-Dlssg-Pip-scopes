@@ -75,7 +75,9 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
     Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay", "$Play\l" -Recurse -Force -ErrorAction SilentlyContinue
     if ($LtxSource) { Copy-Item -LiteralPath $LtxSource -Destination "$Play\_appdata_\$Ltx" -Force }
     New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
-    @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\$Ltx", "$Play\_appdata_\savedgames\$save") |
+    $inputs = @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\$Ltx", "$Play\_appdata_\savedgames\$save")
+    if ($Module) { $inputs += Join-Path $Play 'bin_x64\renderer_r5_vk.dll' }
+    $inputs |
         ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json | Set-Content "$outDir\hashes.json"
     $argLine | Set-Content "$outDir\args.txt"
     # Module captures (world, f<play>) stay out of the engine's l\f<play>. The module needs an empty directory.

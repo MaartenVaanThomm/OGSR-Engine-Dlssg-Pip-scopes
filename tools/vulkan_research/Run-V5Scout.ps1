@@ -1,0 +1,130 @@
+#Requires -Version 7.0
+<#
+R4-only scouting for V5: plays the four viewpoints, dumps candidate frames and prints class sizes,
+the R4 repeat, what sun shafts and the lens flare change on stock, and the pond water mask
+(scout_v5.py). No Vulkan run and no Vulkan colour. The lead runs it; every launch takes the shared
+test lock. Frames are fixed from its numbers before the first Vulkan score.
+
+Runs per viewpoint: r4-a, r4-b, r4-sunless (r2_sun_lumscale 0), r4-nograss (-r4_no_grass); stock
+adds r4-noshafts (r_sunshafts_mode st_opt_off) and r4-noflare (r_lens_flare off).
+-Exe: the R4 build with the pre_forward dump and drawcounts lines (worker A). Without them the
+script still runs and reports effects and counts as not measured.
+Disk: about 0.3 GB per dumped frame and run, about 20 GB for everything.
+-Monitor: DELA252 (AW2725DF) normally; DELA1EB (DELL) while D:\N8M2\use-dell.txt exists.
+Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D
+#>
+param(
+    [Parameter(Mandatory)][string]$Exe,
+    [string]$Play = 'D:\V4R',
+    [string]$OutRoot = 'D:\VKN7\s',
+    [string]$Level = 'D:\Build\OGSR-vulkan-native\n4\N42-raw\level.geom',
+    [string[]]$DrawLogs = @('D:\VKN7\o\stock-vk\game.log', 'D:\VKN7\o\torch-vk\game.log'),
+    [ValidateSet('stock', 'torch', 'pond', 'fire')][string[]]$Viewpoints = @('stock', 'torch', 'pond', 'fire'),
+    [string]$Monitor = $(if (Test-Path 'D:\N8M2\use-dell.txt') { 'DELA1EB' } else { 'DELA252' }),
+    [switch]$DryRun
+)
+$ErrorActionPreference = 'Stop'
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$archive = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223'
+$repo = "$PSScriptRoot\..\renderer_research"
+$game = "$Play\bin_x64\xrEngine.exe"
+$save = "$Play\_appdata_\savedgames\test.sav"
+$override = "$Play\gamedata\scripts\bind_stalker.script"
+$views = @{
+    stock = @{ Replay = "$repo\route\fixtures\cordon.imr"; Frames = '800,1000,1200,1400,1600,1769' }
+    torch = @{ Replay = "$PSScriptRoot\v5\torch-hold.imr"; Frames = '800,1000,1200' }
+    pond  = @{ Replay = "$PSScriptRoot\v5\pond-v5.imr"; Frames = '900,1100' }
+    fire  = @{ Replay = "$repo\level_action\cordon-hands.imr"; Frames = '490' }
+}
+
+$base = @(Get-Content -LiteralPath "$archive\frozen\p.ltx" |
+        Where-Object { ($_ -split ' ')[0] -notin 'r_aa_mode', 'rs_detail' }) + 'r_aa_mode st_opt_off'
+foreach ($key in 'r_sunshafts_mode', 'r_lens_flare') {
+    $line = @($base | Where-Object { ($_ -split ' ')[0] -eq $key })
+    "base ltx: $(if ($line) { $line -join '; ' } else { "$key not set (engine default)" })"
+    if ($line | Where-Object { $_ -match ' (st_opt_off|off)\s*$' }) { throw "$key is already off in the base ltx" }
+}
+function Set-Key($lines, $key, $value) { @($lines | Where-Object { ($_ -split ' ')[0] -ne $key }) + "$key $value" }
+
+if (-not $DryRun) {
+    if ((Get-FileHash -LiteralPath $save).Hash -ne '7BD26E8808CD0A81D2CE005F40715968FC89279173359CA079CEED5B1E471799') {
+        throw 'test.sav is not the pinned route save'
+    }
+    . "$archive\movewin.ps1"
+    $bounds = Get-R5Monitor $Monitor
+    if (-not $bounds) { throw "monitor $Monitor not found" }
+    New-Item -ItemType Directory -Force $OutRoot | Out-Null
+}
+"monitor=$Monitor"
+
+foreach ($view in $Viewpoints) {
+    $runs = @('r4-a', 'r4-b', 'r4-sunless', 'r4-nograss') + $(if ($view -eq 'stock') { 'r4-noshafts', 'r4-noflare' })
+    foreach ($run in $runs) {
+        $outDir = "$OutRoot\$view-$run"
+        $ltx = switch ($run) {
+            'r4-sunless' { Set-Key $base 'r2_sun_lumscale' '0' }
+            'r4-noshafts' { Set-Key $base 'r_sunshafts_mode' 'st_opt_off' }
+            'r4-noflare' { Set-Key $base 'r_lens_flare' 'off' }
+            default { $base }
+        }
+        $noGrass = if ($run -eq 'r4-nograss') { '-r4_no_grass ' }
+        $argLine = "-ltx v4.ltx -bg_window -nodlssg -immersion_sim -immersion_reference -immersion_replay p.imr " +
+            "-r4_reference_pose $noGrass-r4_attach_dump_frames $($views[$view].Frames) -r4_attach_dump_max_mb 4096 " +
+            "-r4_attach_dump_dir $outDir\dump -start server(test/single/alife/load) client(localhost)"
+        if ($argLine.Length + $game.Length + 3 -ge 511) { throw 'argument line too long' }
+        if ($DryRun) { "$view-${run}: $argLine"; continue }
+        if (Test-Path -LiteralPath $outDir) { throw "$outDir already exists" }
+        if ($view -eq 'pond') {
+            python "$PSScriptRoot\pond\make_pond_script.py" "$Play\gamedata.sq_configs" "$OutRoot\bind_stalker.script"
+            if ($LASTEXITCODE) { throw 'make_pond_script.py failed' }
+        }
+        & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V5 scout / $view-$run" -WaitSeconds 600 -Run {
+            if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
+            if (Test-Path -LiteralPath $override) { throw "$override already exists" }
+            New-Item -ItemType Directory $outDir | Out-Null
+            try {
+                if ($view -eq 'pond') {
+                    New-Item -ItemType Directory -Force (Split-Path $override) | Out-Null
+                    Copy-Item -LiteralPath "$OutRoot\bind_stalker.script" $override
+                }
+                Copy-Item -LiteralPath $Exe -Destination $game -Force
+                Set-Content "$Play\_appdata_\v4.ltx" $ltx
+                Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
+                Copy-Item -LiteralPath $views[$view].Replay "$Play\_appdata_\p.imr" -Force
+                Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
+                New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
+                $argLine | Set-Content "$outDir\args.txt"
+                @($game, "$Play\_appdata_\p.imr", "$Play\_appdata_\v4.ltx", $save) |
+                    ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json |
+                    Set-Content "$outDir\hashes.json"
+                $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru
+                $null = $p.Handle
+                $timedOut = Wait-R5OnMonitor $p 900 $bounds "$outDir\window.txt"
+                if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
+                $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
+                    Sort-Object LastWriteTime | Select-Object -Last 1
+                if ($log) { Copy-Item $log.FullName "$outDir\game.log" }
+                if ($timedOut -or $p.ExitCode -or -not (Test-Path "$outDir\dump\manifest.jsonl")) {
+                    throw "$view-$run failed; see $outDir"
+                }
+            }
+            finally {
+                if ($view -eq 'pond') { Remove-Item -LiteralPath $override -Force -ErrorAction SilentlyContinue }
+            }
+        }
+        foreach ($key in 'r_sunshafts_mode', 'r_lens_flare', 'r2_sun_lumscale') {
+            if (Select-String -LiteralPath "$outDir\game.log" -SimpleMatch "Unknown command: $key" -Quiet) {
+                throw "$view-$run did not accept $key"
+            }
+        }
+    }
+    if ($DryRun) { continue }
+    if ($view -eq 'pond') {
+        # Is the player at the viewpoint, looking the right way, with water visible?
+        python "$PSScriptRoot\pond\pond_check.py" "$OutRoot\pond-r4-a" $Level @DrawLogs
+        if ($LASTEXITCODE) { 'pond check failed; see the lines above' }
+    }
+    python "$PSScriptRoot\scout_v5.py" $OutRoot --viewpoints $view --images --level $Level `
+        --draw-logs @DrawLogs --out "$OutRoot\scout-$view.json"
+    if ($LASTEXITCODE) { throw "scout_v5.py failed for $view" }
+}
