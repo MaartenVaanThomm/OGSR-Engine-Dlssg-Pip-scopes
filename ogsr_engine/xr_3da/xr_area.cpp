@@ -199,14 +199,19 @@ void CObjectSpace::Load()
 
     R_ASSERT(CFORM_CURRENT_VERSION == H.version);
 
-    std::thread{[H, this] {
+    const auto job = [H, this] {
         auto* verts = reinterpret_cast<const Fvector*>(F->pointer());
         auto* tris = reinterpret_cast<const CDB::TRI*>(verts + H.vertcount);
 
         Static.build(verts, H.vertcount, tris, H.facecount, build_callback);
 
         FS.r_close(F);
-    }}.detach();
+    };
+    if (!Static.launch_build([&] { std::thread{job}.detach(); }))
+    {
+        Msg("! CFORM build thread failed to start; building synchronously");
+        job();
+    }
 
     m_BoundingVolume.set(H.aabb);
     g_SpatialSpace->initialize(H.aabb);
