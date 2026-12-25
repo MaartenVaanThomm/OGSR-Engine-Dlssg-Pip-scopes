@@ -63,6 +63,11 @@ FormatInfo describeFormat(level_texture::Format format)
         return {VK_FORMAT_B8G8R8A8_UNORM, 4, 1, 1, false, false};
     case Format::BGRA8_SRGB:
         return {VK_FORMAT_B8G8R8A8_SRGB, 4, 1, 1, false, false};
+    // No B8G8R8X8 in Vulkan: a B8G8R8A8 image whose view reads alpha as one.
+    case Format::BGRX8:
+        return {VK_FORMAT_B8G8R8A8_UNORM, 4, 1, 1, false, false};
+    case Format::BGRX8_SRGB:
+        return {VK_FORMAT_B8G8R8A8_SRGB, 4, 1, 1, false, false};
     default:
         throw std::runtime_error(std::string("unsupported level texture format: ") +
             level_texture::formatName(format));
@@ -505,6 +510,8 @@ std::unique_ptr<Entry> Textures::State::createEntry(const level_texture::Image& 
     view.image = entry->image;
     view.viewType = layers == 6 ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D;
     view.format = format.format;
+    if (image.format == level_texture::Format::BGRX8 || image.format == level_texture::Format::BGRX8_SRGB)
+        view.components.a = VK_COMPONENT_SWIZZLE_ONE;
     view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mipCount, 0, layers};
     require(vkCreateImageView(device_, &view, nullptr, &entry->view),
         "vkCreateImageView(level texture)");

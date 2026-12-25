@@ -270,6 +270,38 @@ offscreen::Outcome runHud(const offscreen::Device& device)
 }
 }
 
+// The scene's sorted list over the clear colour, depth at z 10.
+std::vector<uint8_t> drawSorted(const offscreen::Device& device, const Resources& resources, fx::Scene& scene)
+{
+    const gamevk::LevelGpu level(device.physical, device.device, device.queue, device.family, scene.level);
+    const gamevk::Target color(device.physical, device.device, kScene, fx::kSize, fx::kSize);
+    const gamevk::Target depth(device.physical, device.device, kDepthFormat, fx::kSize, fx::kSize);
+    gamevk::Transparent transparent(device.physical, device.device, kScene, kMask, kDepthFormat);
+    transparent.prepare(scene.frame, 0, level, resources.images, resources.levelTextures, {&resources.cube, 1},
+        resources.cube);
+    device.submit([&](VkCommandBuffer command) {
+        constexpr VkImageLayout colorLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                depthLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        color.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, colorLayout);
+        depth.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, depthLayout);
+        VkRenderingAttachmentInfo colorInfo = attachment(color, colorLayout, VK_ATTACHMENT_LOAD_OP_CLEAR);
+        std::memcpy(colorInfo.clearValue.color.float32, fx::kSceneClear, sizeof(fx::kSceneClear));
+        VkRenderingAttachmentInfo depthInfo = attachment(depth, depthLayout, VK_ATTACHMENT_LOAD_OP_CLEAR);
+        depthInfo.clearValue.depthStencil = {fx::wallDepth(10.f), 0};
+        VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {fx::kSize, fx::kSize};
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &colorInfo;
+        rendering.pDepthAttachment = &depthInfo;
+        vkCmdBeginRendering(command, &rendering);
+        gamevk::setViewport(command, {fx::kSize, fx::kSize});
+        transparent.record(command, gamevk::Transparent::Stage::Scene);
+        vkCmdEndRendering(command);
+    });
+    return offscreen::readback(device, color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+}
+
 // A rigid and a one-bone collimator: tile 0's mesh as family 4 and tile 4. The
 // collimator formula with m_affects 0 is the planes', so fx::expected() holds
 // for both tiles. State 1 instead of 3 is the planted wrong blend.
@@ -299,34 +331,7 @@ offscreen::Outcome runCollimator(const offscreen::Device& device)
         scene.blended.transparent = scene.draws.data();
         scene.blended.transparentCount = 2;
         scene.blended.sorted = {scene.sorted.data(), 2, 0};
-        const gamevk::LevelGpu level(device.physical, device.device, device.queue, device.family, scene.level);
-        const gamevk::Target color(device.physical, device.device, kScene, fx::kSize, fx::kSize);
-        const gamevk::Target depth(device.physical, device.device, kDepthFormat, fx::kSize, fx::kSize);
-        gamevk::Transparent transparent(device.physical, device.device, kScene, kMask, kDepthFormat);
-        transparent.prepare(scene.frame, 0, level, resources.images, resources.levelTextures, {&resources.cube, 1},
-            resources.cube);
-        device.submit([&](VkCommandBuffer command) {
-            constexpr VkImageLayout colorLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                                    depthLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-            color.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, colorLayout);
-            depth.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, depthLayout);
-            VkRenderingAttachmentInfo colorInfo = attachment(color, colorLayout, VK_ATTACHMENT_LOAD_OP_CLEAR);
-            std::memcpy(colorInfo.clearValue.color.float32, fx::kSceneClear, sizeof(fx::kSceneClear));
-            VkRenderingAttachmentInfo depthInfo = attachment(depth, depthLayout, VK_ATTACHMENT_LOAD_OP_CLEAR);
-            depthInfo.clearValue.depthStencil = {fx::wallDepth(10.f), 0};
-            VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
-            rendering.renderArea.extent = {fx::kSize, fx::kSize};
-            rendering.layerCount = 1;
-            rendering.colorAttachmentCount = 1;
-            rendering.pColorAttachments = &colorInfo;
-            rendering.pDepthAttachment = &depthInfo;
-            vkCmdBeginRendering(command, &rendering);
-            gamevk::setViewport(command, {fx::kSize, fx::kSize});
-            transparent.record(command, gamevk::Transparent::Stage::Scene);
-            vkCmdEndRendering(command);
-        });
-        const std::vector<uint8_t> got =
-            offscreen::readback(device, color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        const std::vector<uint8_t> got = drawSorted(device, resources, scene);
         uint32_t wrong[2]{};
         for (size_t i = 0; i < want.size(); ++i)
         {
@@ -353,6 +358,52 @@ offscreen::Outcome runCollimator(const offscreen::Device& device)
     return outcome;
 }
 
+// A BGRX8 image (display images may be 5:6:5 decoded to it) reads alpha as one:
+// the planes tile with it equals the tile with the RGBA8 texel at alpha 255.
+// The same bytes as BGRA8, X = 0 read as alpha, is the control.
+offscreen::Outcome runBgrx8(const offscreen::Device& device)
+{
+    gamevk::Textures levelTextures(device.physical, device.device, device.queue, device.family, fx::LevelImageCount,
+        level_texture::Sampler{});
+    upload(levelTextures, fx::kLevelImages, fx::LevelImageCount);
+    gamevk::Textures cubes(device.physical, device.device, device.queue, device.family, 1, {});
+    uploadCube(cubes);
+
+    const auto draw = [&](level_texture::Format format, fx::Texel texel) {
+        gamevk::Textures images(device.physical, device.device, device.queue, device.family, fx::ImageCount,
+            level_texture::Sampler{});
+        for (uint32_t id = 0; id < fx::ImageCount; ++id)
+        {
+            const bool base = id == fx::BaseHalf;
+            const fx::Texel& data = base ? texel : fx::kImages[id];
+            level_texture::Image image{id, 1, 1, base ? format : level_texture::Format::RGBA8, {}};
+            image.mips.push_back({1, 1, data.data(), 4, 4});
+            images.upload(image);
+        }
+        images.seal();
+        fx::Scene scene;
+        vk_frame::TransparentDraw planes = scene.draws[0];
+        planes.state = 1;
+        scene.draws = {planes};
+        scene.sorted = {{0, static_cast<uint32_t>(vk_frame::ItemKind::Transparent), 0}};
+        scene.blended.transparent = scene.draws.data();
+        scene.blended.transparentCount = 1;
+        scene.blended.sorted = {scene.sorted.data(), 1, 0};
+        return drawSorted(device, {images, levelTextures, cubes.view(0)}, scene);
+    };
+    const fx::Texel rgba = fx::kImages[fx::BaseHalf];
+    const fx::Texel bgrx{rgba[2], rgba[1], rgba[0], 0};
+    const auto want = draw(level_texture::Format::RGBA8, {rgba[0], rgba[1], rgba[2], 255});
+    const auto got = draw(level_texture::Format::BGRX8, bgrx);
+    const bool same = got == want;
+    const bool control = draw(level_texture::Format::BGRA8, bgrx) != want;
+    std::printf("bgrx8: alpha_one %s, control x_as_alpha %s\n", same ? "ok" : "BAD",
+        control ? "detected" : "MISSED");
+    offscreen::write(device, "scene.rgba16f", got.data(), got.size());
+    return {same && control, offscreen::hash(got.data(), got.size())};
+}
+
 HOST_PASS(glass, run);
 HOST_PASS(collimator, runCollimator);
+HOST_PASS(bgrx8, runBgrx8);
 HOST_PASS(transparent_hud, runHud);
