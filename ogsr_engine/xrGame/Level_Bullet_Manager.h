@@ -180,7 +180,8 @@ public:
 
     void CommitEvents(); // @ the start of frame
     void CommitRenderSet(); // @ the end of frame
-    void Render();
+    // out: the CPU half only, for vk_collect.
+    void Render(std::vector<level_particles::Vertex>* out = nullptr);
 };
 
 struct bullet_test_callback_data

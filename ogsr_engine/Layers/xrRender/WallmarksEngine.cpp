@@ -5,6 +5,7 @@
 #include "stdafx.h"
 #include "WallmarksEngine.h"
 #include "SkeletonCustom.h"
+#include "../../Include/level_wallmark.h"
 #include "../xrRenderPC_R4/r4_draw_counts.h"
 
 namespace WallmarksEngine
@@ -529,4 +530,79 @@ void CWallmarksEngine::Render()
 
     cmd_list.set_xform_view(Device.mView);
     cmd_list.set_xform_project(Device.mProject);
+}
+
+// The loop of Render() above, keeping the vertices; change the two together.
+void CWallmarksEngine::Collect(xr_vector<CollectedBatch>& out)
+{
+    ZoneScoped;
+
+    const float ssaCLIP = r_ssaDISCARD / 4;
+    xr_vector<FVF::LIT> held;
+    const auto flush = [&](const ref_shader& shader, bool skeleton) {
+        if (!held.empty())
+            out.push_back({shader, skeleton, held});
+        held.clear();
+    };
+    const auto append = [&](const ref_shader& shader, bool skeleton, size_t count) {
+        if (level_wallmark::flushBefore(held.size(), count))
+            flush(shader, skeleton);
+        const size_t at = held.size();
+        held.resize(at + count);
+        return held.data() + at;
+    };
+
+    lock.Enter();
+
+    for (const auto& slot : marks)
+    {
+        for (auto w_it = slot->static_items.begin(); w_it != slot->static_items.end();)
+        {
+            static_wallmark* W = *w_it;
+            if (RImplementation.ViewBase.testSphere_dirty(W->bounds.P, W->bounds.R))
+            {
+                const float dst = Device.vCameraPosition.distance_to_sqr(W->bounds.P);
+                if (W->bounds.R * W->bounds.R / dst >= ssaCLIP)
+                {
+                    FVF::LIT* v = append(slot->shader, false, W->verts.size());
+                    static_wm_render(W, v);
+                }
+                W->ttl -= 0.1f * Device.fTimeDelta;
+            }
+            else
+            {
+                W->ttl -= Device.fTimeDelta;
+            }
+            if (W->ttl <= EPS)
+            {
+                static_wm_destroy(W);
+                w_it = slot->static_items.erase(w_it);
+            }
+            else
+            {
+                ++w_it;
+            }
+        }
+        flush(slot->shader, false);
+
+        for (const intrusive_ptr<CSkeletonWallmark>& item : slot->skeleton_items)
+        {
+            intrusive_ptr<CSkeletonWallmark> W = item;
+            if (!W)
+                continue;
+            const float dst = Device.vCameraPosition.distance_to_sqr(W->m_Bounds.P);
+            if (W->m_Bounds.R * W->m_Bounds.R / dst >= ssaCLIP)
+            {
+                FVF::LIT* v = append(slot->shader, true, W->VCount());
+                W->Parent()->RenderWallmark(W, v);
+            }
+#ifdef DEBUG
+            W->used_in_render = u32(-1);
+#endif
+        }
+        slot->skeleton_items.clear();
+        flush(slot->shader, true);
+    }
+
+    lock.Leave();
 }

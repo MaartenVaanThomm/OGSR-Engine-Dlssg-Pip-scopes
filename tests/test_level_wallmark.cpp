@@ -1228,3 +1228,17 @@ TEST(level_wallmark, PassModeFromTheState)
     CHECK(passMode(true, false, 5, 6, false) == 0u);
     CHECK(passMode(true, true, 2, 2, false) == 0u);
 }
+
+// Runtime marks. By Claude Sonnet 5.6.
+TEST(level_wallmark, RuntimeModeAndFlush)
+{
+    using level_wallmark::runtimeMode;
+    CHECK(runtimeMode("effects_wallmark", 2, 7) == 2u);
+    CHECK(runtimeMode("effects_wallmark_blood", 1, 15) == 4u);
+    CHECK(runtimeMode("effects_wallmark", 1, 7) == 0u);
+    CHECK(runtimeMode("effects_wallmark", 2, 15) == 0u);
+    CHECK(runtimeMode("effects_wallmark_blood", 1, 7) == 0u);
+    CHECK(runtimeMode("wmark", 1, 7) == 0u);
+    CHECK(!level_wallmark::flushBefore(0, level_wallmark::kRuntimeVertices - 1));
+    CHECK(level_wallmark::flushBefore(3, level_wallmark::kRuntimeVertices - 3));
+}

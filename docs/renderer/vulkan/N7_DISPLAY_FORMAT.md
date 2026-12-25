@@ -146,6 +146,29 @@ The scale lives in the module: two 1x1 `R32_SFLOAT` images that swap after every
 
 Unknown bits and modes are rejected. Values start at 1, so a forgotten field fails.
 
+## Runtime wallmarks, tracers, HUD emissive
+
+| Record | Change |
+|---|---|
+| `WallmarkBatch` (new, 32 bytes) | `vertices` (24 bytes each: position, colour, UV), `vertexCount`, `image`, `mode` (2 multiply, 4 blood), `cull` (1 none, 2 back faces), `blood[2]` (`ssfx_blood_decals` x and y, 0 unless mode 4) |
+| `Wallmarks` | Adds `runtime`, `runtimeCount`, `runtimeReserved`, size 120. The section exists when either list has entries. Runtime batches draw before the level draws |
+| `TracerBatch` (new, 16 bytes) | `vertices`, `vertexCount`, `image` |
+| `Display` | Adds `tracers` (null: none), size 208 |
+| `Emissive` | Adds `hudCount`, `reserved`, size 24. The last `hudCount` draws are HUD draws in R4's order; their `wvp` is `world` times `FlatScene::handsProjection` |
+
+All vertex lists are triangle lists in world space, at most 16,384 triangles.
+
+**Runtime wallmarks** are what `CWallmarksEngine::Render()` draws: one batch per R4 flush, in slot order, static marks then skeleton marks within a slot. They use R4's shifted matrix, which is `Wallmarks::viewProjection`. The vertex colour is grey 128; the mark's age is in alpha. The collector ages, expires and clears the marks once per main view. An unknown shader is refused (`wallmark_runtime_shader`).
+
+| Mode | Shaders | Blend | Colour write | Depth |
+|---|---|---|---|---|
+| 2 | `effects_wallmark` / `stub_default_ma`, sampler `smp_rtlinear` | destination colour, source colour | RGB | test less-equal, no write |
+| 4 | `effects_wallmark_blood` (both), sampler `smp_base` | source alpha, inverse source alpha (alpha too) | RGBA | test less-equal, no write |
+
+Both pixel shaders read the vertex colour swizzled `bgra`. Mode 2 is `stub_default_ma.ps`: `a *= 1 - colour.a`, `rgb = lerp(colour.rgb, rgb, a)`, clip at `a <= 1e-7`. Mode 4 is `effects_wallmark_blood.ps`, which also reads `blood`.
+
+**Bullet tracers** are the CPU half of `CBulletManager::Render()`. R4 draws them in `CLevel::OnRender`: after `phase_pp`, before the UI, with the unshifted view and projection, no depth buffer, cull none, blend one/one. `effects_bullet_tracer.ps` tests depth itself: `clip(gbufferDepth - viewZ - 0.1)`, with a depth below 0.01 read as 100000; colour is `texture * vertexColour.bgra` (`smp_base`). Another tracer shader is refused (`display_tracer_shader`).
+
 ## Tests before the ABI is accepted
 
 1. Everything ABI 13 tests, with the new section active, inactive and wrong in one field at a time.

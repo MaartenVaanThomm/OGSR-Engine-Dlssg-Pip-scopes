@@ -10,6 +10,9 @@
 #include <optional>
 
 #include "level_model_surface.h"
+#include "level_particles.h"
+
+#include <vector>
 
 namespace level_display
 {
@@ -36,5 +39,9 @@ struct Source
     std::optional<std::array<float, 3>> grading, sunDirection, sunColor;
     std::optional<bool> useAces, combineBloom; // Display::flags bits 0 and 1
     Image noiseImage, blueNoise;               // null: unset
+    // Bullet tracers: a triangle list, empty when R4 draws none.
+    std::vector<level_particles::Vertex> tracers;
+    Image tracerImage;
+    bool tracerShaderUnknown = false; // not effects_bullet_tracer: refused
 };
 } // namespace level_display

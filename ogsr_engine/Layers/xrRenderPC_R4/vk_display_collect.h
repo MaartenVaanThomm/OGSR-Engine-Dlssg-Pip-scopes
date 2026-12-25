@@ -6,6 +6,9 @@
 
 #include "../../Include/level_display.h"
 #include "../../Include/level_view.h"
+#include "../../xr_3da/IGame_Level.h"
+#include "../xrRender/WallmarksEngine.h"
+#include "../xrRenderDX10/dx10StateUtils.h"
 #include "../../xr_3da/Render.h"
 #include "../xrRender/xrRender_console.h"
 #include "level_flare_bridge.h"
@@ -86,12 +89,83 @@ inline level_display::Source source(const level_view::View& view, CRender& rende
 }
 
 // Every view: the two-sided flags and height fog. The main view with a deferred packet: the display section.
+// The wallmark engine's marks, what R4 draws in CWallmarksEngine::Render(): once
+// per main view, because it also ages and clears them. A shader N7 does not know
+// keeps mode 0, which the packer refuses by name.
+inline void runtimeWallmarks(level_wallmark::Stream& out, CRender& renderer)
+{
+    if (!renderer.Wallmarks)
+        return;
+    xr_vector<CWallmarksEngine::CollectedBatch> batches;
+    renderer.Wallmarks->Collect(batches);
+    if (batches.empty())
+        return;
+
+    Fmatrix proj = Device.mProject;
+    proj._43 -= ps_r__WallmarkSHIFT;
+    Fvector eye;
+    eye.mad(Device.vCameraPosition, Device.vCameraDirection, ps_r__WallmarkSHIFT_V);
+    Fmatrix camera, combined;
+    camera.build_camera_dir(eye, Device.vCameraDirection, Device.vCameraTop);
+    combined.mul(proj, camera);
+    std::memcpy(out.runtimeViewProjection, &combined, sizeof(out.runtimeViewProjection));
+    const Fvector& p = Device.vCameraPosition;
+    const Fvector& d = Device.vCameraDirection;
+    out.runtimeEye[0] = p.x, out.runtimeEye[1] = p.y, out.runtimeEye[2] = p.z;
+    out.runtimeDirection[0] = d.x, out.runtimeDirection[1] = d.y, out.runtimeDirection[2] = d.z;
+
+    static_assert(sizeof(FVF::LIT) == sizeof(level_particles::Vertex));
+    for (const auto& batch : batches)
+    {
+        level_wallmark::RuntimeBatch& b = out.runtime.emplace_back();
+        b.vertices.resize(batch.verts.size());
+        std::memcpy(b.vertices.data(), batch.verts.data(), batch.verts.size() * sizeof(FVF::LIT));
+        b.cull = batch.skeleton ? 1u : 2u;
+
+        const ShaderElement* element = batch.shader->E[0]._get();
+        const SPass* pass = element && element->passes.size() == 1 ? element->passes[0]._get() : nullptr;
+        if (!pass || !pass->vs._get() || !pass->state._get() || !pass->T._get() || pass->T->empty() ||
+            !(*pass->T)[0].second._get())
+            continue;
+        D3D_BLEND_DESC blend;
+        dx10StateUtils::ResetDescription(blend);
+        pass->state->state_code.UpdateDesc(blend);
+        D3D_DEPTH_STENCIL_DESC depth;
+        dx10StateUtils::ResetDescription(depth);
+        pass->state->state_code.UpdateDesc(depth);
+        const auto& rt0 = blend.RenderTarget[0];
+        const uint32_t state = level_wallmark::passMode(rt0.BlendEnable != 0, rt0.BlendOp == D3D_BLEND_OP_ADD,
+            rt0.SrcBlend, rt0.DestBlend, depth.DepthWriteMask != D3D_DEPTH_WRITE_MASK_ZERO);
+        b.mode = level_wallmark::runtimeMode(pass->vs->cName.c_str(), state, rt0.RenderTargetWriteMask);
+        b.image = image((*pass->T)[0].second->cName.c_str());
+        if (b.mode == 4u)
+            b.blood[0] = ps_ssfx_blood_decals.x, b.blood[1] = ps_ssfx_blood_decals.y;
+    }
+}
+
+// The bullet tracers R4 draws in CLevel::OnRender, over the post-processed image.
+inline void tracers(level_display::Source& out)
+{
+    if (!g_pGameLevel)
+        return;
+    shared_str shader, texture;
+    g_pGameLevel->CollectTracers(out.tracers, shader, texture);
+    if (out.tracers.empty())
+        return;
+    out.tracerShaderUnknown = xr_strcmp(shader, "effects\\bullet_tracer") != 0;
+    out.tracerImage = image(texture.c_str());
+}
+
 inline void fill(level_view::View& view, CRender& renderer)
 {
     view.heightFog = ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG) != 0;
     view.shadows.twoSided = ps_r2_ls_flags.test(R2FLAG_SMAP_2SIDE) != 0;
     view.local.twoSided = ps_r2_ls_flags.test(R2FLAG_SMAP_LIGHTS_2SIDE) != 0;
     if (!view.pip && view.deferred && g_pGamePersistent)
+    {
         view.display = source(view, renderer);
+        tracers(*view.display);
+        runtimeWallmarks(view.wallmarks, renderer);
+    }
 }
 } // namespace vk_display

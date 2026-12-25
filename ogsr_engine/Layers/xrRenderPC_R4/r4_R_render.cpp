@@ -735,7 +735,7 @@ void CRender::Render()
         cmd_list.set_ColorWriteEnable();
 
         r4counts::list(r4counts::List::emissive, dsgraph.mapEmissive, dsgraph.context_id);
-        r4counts::list(r4counts::List::emissive, dsgraph.mapHUDEmissive, dsgraph.context_id);
+        r4counts::list(r4counts::List::hudEmissiveList, dsgraph.mapHUDEmissive, dsgraph.context_id);
 
         if (!m_bRenderingPipScope && ps_r2_ls_flags.test(R2FLAG_SSFX_BLOOM))
         {

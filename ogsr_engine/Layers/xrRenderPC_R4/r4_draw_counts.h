@@ -13,8 +13,8 @@
 
 namespace r4counts
 {
-enum Kind { forward, wallmarks, emissive, particles, transparent, glass, distortion, water, hud, volumetric, fadedPortals, hudSortedEntries, fluidVolumes, kinds };
-enum class List { sorted, hudSorted, emissive, wallmarks, hud };
+enum Kind { forward, wallmarks, emissive, particles, transparent, glass, distortion, water, hud, volumetric, fadedPortals, hudSortedEntries, fluidVolumes, hudEmissive, kinds };
+enum class List { sorted, hudSorted, emissive, hudEmissiveList, wallmarks, hud };
 
 inline unsigned (&counts())[kinds]
 {
@@ -47,6 +47,7 @@ inline void __fastcall entry(u32, const R_dsgraph::mapSorted_T::value_type& item
     {
     case List::wallmarks: ++counts()[wallmarks]; return;
     case List::hud: ++counts()[hud]; return;
+    case List::hudEmissiveList: ++counts()[hudEmissive]; [[fallthrough]];
     case List::emissive:
         ++counts()[emissive];
         counts()[particles] += particle;
@@ -114,8 +115,8 @@ inline void flush()
     if (r4dump::selected())
         {
         Msg("R4DUMP volumetric play=%d lights=%u", ImmersionReplay::PlayFrameIndex(), c[volumetric]);
-        Msg("R4DUMP extra play=%d faded_portals=%u hud_sorted=%u fluid_volumes=%u", ImmersionReplay::PlayFrameIndex(),
-            c[fadedPortals], c[hudSortedEntries], c[fluidVolumes]);
+        Msg("R4DUMP extra play=%d faded_portals=%u hud_sorted=%u fluid_volumes=%u hud_emissive=%u",
+            ImmersionReplay::PlayFrameIndex(), c[fadedPortals], c[hudSortedEntries], c[fluidVolumes], c[hudEmissive]);
     }
     std::memset(c, 0, sizeof(c));
 }

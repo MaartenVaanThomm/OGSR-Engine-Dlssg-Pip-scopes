@@ -18,6 +18,7 @@
 #include "Physics.h"
 #include "ShootingObject.h"
 #include "Level_Bullet_Manager.h"
+#include "../Include/level_particles.h"
 #include "script_engine.h"
 #include "infoportion.h"
 #include "patrol_path_storage.h"
@@ -473,6 +474,13 @@ void CLevel::OnRenderFlatUi()
         load_screen_renderer.OnRender();
     GetUICursor()->OnRender();
     ::Render->ui_is_rendering = false;
+}
+
+void CLevel::CollectTracers(std::vector<level_particles::Vertex>& out, shared_str& shader, shared_str& texture)
+{
+    shader = READ_IF_EXISTS(pSettings, r_string, "bullet_manager", "tracer_shader", "effects\\bullet_tracer"); // as CTracer
+    texture = READ_IF_EXISTS(pSettings, r_string, "bullet_manager", "tracer_texture", "fx\\fx_tracer");
+    BulletManager().Render(&out);
 }
 
 void CLevel::OnRender()

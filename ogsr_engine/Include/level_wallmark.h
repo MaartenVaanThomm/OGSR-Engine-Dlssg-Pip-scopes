@@ -57,9 +57,13 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <memory>
+#include <string_view>
 #include <vector>
 
 #include "level_catalog.h"
+#include "level_model_surface.h"
+#include "level_particles.h"
 #include "level_texture.h"
 
 namespace level_wallmark {
@@ -97,7 +101,40 @@ struct Draw {
     uint32_t mode = 0;
 };
 
+// The wallmark engine's own marks (bullet holes, blood), one batch per R4
+// flush, as triangle lists. vk_collect only; they draw before the level marks.
+// Runtime marks: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+inline constexpr uint32_t kRuntimeVertices = 16384u * 3u; // R4's MAX_TRIS per flush
+inline constexpr uint32_t kMaxRuntimeBatches = 4096;
+
+// R4 flushes before the mark that would reach the limit.
+inline constexpr bool flushBefore(std::size_t held, std::size_t added) noexcept {
+    return held + added >= kRuntimeVertices;
+}
+// mode of a runtime batch from its vertex shader, passMode() and colour write
+// mask (D3D bits). 0: a shader N7 refuses.
+inline constexpr uint32_t runtimeMode(std::string_view vertexShader, uint32_t pass, uint32_t writeMask) noexcept {
+    if (vertexShader == "effects_wallmark")
+        return pass == 2u && writeMask == 7u ? 2u : 0u;
+    if (vertexShader == "effects_wallmark_blood")
+        return pass == 1u && writeMask == 15u ? 4u : 0u;
+    return 0;
+}
+
+struct RuntimeBatch {
+    std::vector<level_particles::Vertex> vertices;
+    std::shared_ptr<const level_model_surface::Image> image;
+    uint32_t mode = 0; // 2 multiply, 4 blood; 0: refused
+    uint32_t cull = 0; // 1 none (skeleton marks), 2 back faces (static marks)
+    float blood[2]{};  // ssfx_blood_decals x, y; mode 4 only
+};
+
 struct Stream {
+    // Filled with or without active; the matrix is R4's shifted one.
+    std::vector<RuntimeBatch> runtime;
+    float runtimeEye[3]{};
+    float runtimeDirection[3]{};
+    float runtimeViewProjection[16]{};
     bool active = false;
     uint32_t generation = 0;
     float eye[3]{};
