@@ -1,0 +1,17 @@
+#include "common.h"
+
+// Half resolution position: the closest of 4 pixels
+float4 main(p_screen I) : SV_Target
+{
+    const int2 p = int2(I.hpos.xy) * 2;
+
+    float4 res = s_position.Load(int3(p, 0));
+    [unroll] for (int i = 1; i < 4; i++)
+    {
+        const float4 P = s_position.Load(int3(p + int2(i & 1, i >> 1), 0));
+        if (P.z > SKY_EPS && (P.z < res.z || res.z <= SKY_EPS))
+            res = P;
+    }
+
+    return res;
+}

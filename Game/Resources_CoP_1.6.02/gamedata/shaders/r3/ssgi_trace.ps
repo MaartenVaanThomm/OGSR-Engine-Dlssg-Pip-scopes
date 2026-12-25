@@ -1,0 +1,99 @@
+#include "common.h"
+#include "ssgi.h"
+
+Texture2D s_ssgi_color; // lit scene of the previous frame, before the tone curve
+Texture2D s_velocity;
+Texture2D s_bluenoise;
+
+static const int STEPS = 18;
+static const int REFINE_STEPS = 4;
+static const float FIRST_STEP = 0.08; // m
+static const float MAX_RADIANCE = 8.0; // a lamp hit by one ray in a thousand would only leave sparks
+
+// Depth of the scene behind the point of the ray, minus the depth of the point: < 0 when the point is hidden
+float ray_diff(float3 R, float z0, out float2 uv, out float z)
+{
+    uv = ssgi_project(R);
+    z = s_ssgi_pos.SampleLevel(smp_nofilter, uv, 0).z;
+
+    const bool nothing = z <= SKY_EPS || (z < SSGI_HUD_DEPTH && z0 > SSGI_HUD_DEPTH);
+    return nothing ? 1000.0 : z - R.z;
+}
+
+float4 main(p_screen I) : SV_Target
+{
+    const int2 p = I.hpos.xy;
+    const float4 G = s_ssgi_pos.Load(int3(p, 0));
+    if (G.z <= SKY_EPS)
+        return 0;
+
+    const float3 N = gbuf_unpack_normal(G.xy);
+
+    // Blue noise, moved every frame
+    uint nw, nh;
+    s_bluenoise.GetDimensions(nw, nh);
+    const float3 noise = frac(s_bluenoise.Load(int3(p % int2(nw, nh), 0)).rgb + ssgi_setup.z * float3(0.75487767, 0.56984029, 0.61803399));
+
+    // Cosine weighted direction around the normal
+    const float phi = 6.2831853 * noise.x;
+    const float r = sqrt(noise.y);
+    const float3 up = abs(N.z) < 0.9 ? float3(0, 0, 1) : float3(1, 0, 0);
+    const float3 T = normalize(cross(up, N));
+    const float3 dir = normalize(T * (r * cos(phi)) + cross(N, T) * (r * sin(phi)) + N * sqrt(1.0 - noise.y));
+
+    const float3 P = ssgi_view_pos(p, G.z) + N * (0.01 + 0.004 * G.z);
+
+    const float grow = pow(ssgi_setup.y / FIRST_STEP, 1.0 / (STEPS - 1));
+    float t0 = 0;
+    float t = FIRST_STEP * lerp(1.0, grow, noise.z);
+
+    [loop] for (int i = 0; i < STEPS; i++)
+    {
+        const float3 R = P + dir * t;
+
+        float2 uv;
+        float z;
+        const float d = ray_diff(R, G.z, uv, z);
+
+        if (R.z < 0.05 || any(uv != saturate(uv)))
+            break;
+
+        if (d < 0)
+        {
+            // Find where the ray went under the surface
+            float a = t0, b = t;
+            [unroll] for (int k = 0; k < REFINE_STEPS; k++)
+            {
+                const float m = (a + b) * 0.5;
+                float2 uvm;
+                float zm;
+                if (ray_diff(P + dir * m, G.z, uvm, zm) < 0)
+                    b = m;
+                else
+                    a = m;
+            }
+
+            const float dh = ray_diff(P + dir * b, G.z, uv, z);
+
+            // Behind something thin or far in front of the ray: go on
+            if (dh > -(0.1 + 0.1 * b))
+            {
+                // The back side of a surface gives no light, but it does hide the sky
+                const float3 Nh = gbuf_unpack_normal(s_ssgi_pos.SampleLevel(smp_nofilter, uv, 0).xy);
+                if (dot(Nh, dir) >= 0)
+                    return float4(0, 0, 0, 1);
+
+                const float2 uv_prev = uv - s_velocity.SampleLevel(smp_nofilter, uv, 0).xy * float2(0.5, -0.5);
+                float3 light = max(s_ssgi_color.SampleLevel(smp_rtlinear, uv_prev, 0).rgb, 0);
+                light *= MAX_RADIANCE / max(MAX_RADIANCE, dot(light, LUMINANCE_VECTOR));
+
+                return float4(light, 1);
+            }
+        }
+
+        t0 = t;
+        t *= grow;
+    }
+
+    return 0;
+}

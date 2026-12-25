@@ -1,0 +1,39 @@
+#include "common.h"
+#include "ssgi.h"
+
+Texture2D s_ssgi_temp;
+
+float4 blur_setup; // direction in pixels
+
+static const int RADIUS = 5;
+
+// Blur along one axis that does not leave the surface
+float4 main(p_screen I) : SV_Target
+{
+    const int2 p = I.hpos.xy;
+    const float4 G = s_ssgi_pos.Load(int3(p, 0));
+    if (G.z <= SKY_EPS)
+        return 0;
+
+    const float3 N = gbuf_unpack_normal(G.xy);
+    const float3 P = ssgi_view_pos(p, G.z);
+
+    float4 sum = s_ssgi_temp.Load(int3(p, 0));
+    float weight = 1.0;
+
+    [unroll] for (int i = -RADIUS; i <= RADIUS; i++)
+    {
+        const int2 q = p + int2(blur_setup.xy * i);
+        const float4 Gi = s_ssgi_pos.Load(int3(q, 0)); // outside of the texture: 0
+        if (i == 0 || Gi.z <= SKY_EPS)
+            continue;
+
+        const float plane = abs(dot(ssgi_view_pos(q, Gi.z) - P, N));
+        const float w = exp(-0.08 * i * i) * pow(saturate(dot(gbuf_unpack_normal(Gi.xy), N)), 8.0) * exp(-plane / (0.01 * G.z + 0.01));
+
+        sum += s_ssgi_temp.Load(int3(q, 0)) * w;
+        weight += w;
+    }
+
+    return sum / weight;
+}

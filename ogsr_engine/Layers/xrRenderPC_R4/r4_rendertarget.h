@@ -90,6 +90,10 @@ public:
 
     ref_rt rt_ssr1, rt_ssr2;
 
+    // Screen space global illumination
+    ref_rt rt_ssgi, rt_ssgi_temp, rt_ssgi_history;
+    ref_rt rt_ssgi_pos, rt_ssgi_prev_pos;
+
     ref_rt rt_LUM_pool[2]; // 1xfp32,1x1, exp-result -> scaler
 
     ref_texture t_LUM_src; // source
@@ -171,6 +175,7 @@ private:
 
     ref_shader s_blur;
     ref_shader s_ssr;
+    ref_shader s_ssgi;
     ref_shader s_dof;
     ref_shader s_lut;
     ref_shader s_taa;
@@ -287,6 +292,7 @@ public:
     void benders_map_constants(Fvector4& cur, Fvector4& old) const;
     void phase_pp(CBackend& cmd_list);
     void phase_combine_volumetric(CBackend& cmd_list);
+    void phase_ssgi(CBackend& cmd_list);
 
     void phase_rain_drops(CBackend& cmd_list);
     void phase_fakescope(CBackend& cmd_list); // crookr

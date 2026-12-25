@@ -173,6 +173,7 @@ extern ECORE_API Fvector4 ps_ssfx_bloom_2;
 extern BOOL ps_ssfx_pom_refine, ps_ssfx_terrain_pom_refine;
 extern ECORE_API Fvector4 ps_ssfx_pom, ps_ssfx_terrain_pom, ps_ssfx_terrain_offset;
 extern Fvector4 ps_ssfx_ssr_1, ps_ssfx_ssr_2;
+extern float ps_r_ssgi, ps_r_ssgi_distance;
 
 extern ECORE_API float ps_r__opt_dist;
 

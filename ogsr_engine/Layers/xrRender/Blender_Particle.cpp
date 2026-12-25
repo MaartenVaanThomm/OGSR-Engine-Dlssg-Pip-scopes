@@ -106,6 +106,10 @@ void CBlender_Particle::Compile(CBlender_Compile& C)
             // C.r_Sampler			("s_position",	"$user$position");
             C.r_dx10Texture("s_position", "$user$position");
             C.r_dx10Sampler("smp_nofilter");
+
+            // The exposure, for shaders that need it. Not for multiplicative blending: there it cancels out, and the texture reads as 0
+            if (oBlend.IDselected != 3 && oBlend.IDselected != 4)
+                C.r_dx10Texture("s_tonemap", "$user$tonemap_src");
         }
         C.r_End();
         break;

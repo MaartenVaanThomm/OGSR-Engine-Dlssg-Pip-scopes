@@ -93,6 +93,13 @@
 #define r2_RT_ssr1 "$user$ssr1" // [Ascii1457] SSS new Phase
 #define r2_RT_ssr2 "$user$ssr2" // [ SSS ] Full res - D3DFMT_A8B8G8R8F
 
+// Screen space global illumination, half resolution
+#define r2_RT_ssgi "$user$ssgi" // Result, read by combine_1
+#define r2_RT_ssgi_temp "$user$ssgi_temp"
+#define r2_RT_ssgi_history "$user$ssgi_history" // Result of the previous frame before the blur
+#define r2_RT_ssgi_pos "$user$ssgi_pos"
+#define r2_RT_ssgi_prev_pos "$user$ssgi_prev_pos"
+
 #define r2_RT_ssfx_bloom1 "$user$ssfx_bloom1" // Bloom
 #define r2_RT_ssfx_bloom_emissive "$user$ssfx_bloom_emissive" // Bloom
 #define r2_RT_ssfx_bloom_lens "$user$ssfx_bloom_lens" // Bloom

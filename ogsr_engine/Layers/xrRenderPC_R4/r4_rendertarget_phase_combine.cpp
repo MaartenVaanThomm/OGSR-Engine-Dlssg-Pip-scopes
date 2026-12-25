@@ -17,6 +17,9 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             t_LUM_dest->surface_set(rt_LUM_pool[1]->pSurface);
     }
 
+    if (ps_r_ssgi > 0.f)
+        phase_ssgi(cmd_list);
+
     u_setrt(cmd_list, rt_Generic_0, nullptr, nullptr, nullptr, rt_Base_Depth->pZRT[cmd_list.context_id]);
     cmd_list.set_CullMode(CULL_NONE);
     cmd_list.set_Stencil(FALSE);
@@ -88,6 +91,8 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
 
         cmd_list.set_c("env_color", envclr);
         cmd_list.set_c("fog_color", fogclr);
+
+        cmd_list.set_c("ssgi_setup", ps_r_ssgi, ps_r_ssgi_distance, 0.f, 0.f);
 
         cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, 3, 0, 1);
     }
