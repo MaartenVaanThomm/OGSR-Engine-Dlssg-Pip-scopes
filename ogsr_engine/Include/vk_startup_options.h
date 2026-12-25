@@ -24,6 +24,7 @@
 // Provenance (N7.1, Claude Sonnet 5.5, claude-sonnet-5-5, 14 December 2026): this file's N7 block was split inside the N6.4 credit
 // by an earlier edit; the two credits above are now separate and unchanged in wording. No option behaviour was changed.
 // AI-Model: Amazon Ergo 1.0 (Bedrock US; us.amazon.ergo-1.0; amazon-bedrock); Gemini 4 Hydrogen (Medium); Mistral Vibe (mistral-large-4-0); Claude Sonnet 5.5 (claude-sonnet-5-5).
+#include "level_interactive_args.h"
 #include "vk_replay_next.h"
 
 #include <string>
@@ -61,6 +62,7 @@ struct Options
     bool flat = false; // -level_ui: flat UI frame (real HUD/menu collector); always paired with hands and an exact reference replay
     bool flatExitMenu = false; // -level_ui_exit_menu: paused-menu route; only with flat, exclusive with flatInventory
     bool flatInventory = false; // -level_ui_inventory: inventory route; only with flat, exclusive with flatExitMenu
+    bool interactive = false; // accepted -n7_interactive: flat UI and normal play without a replay
     bool omitDraw = false;
     bool shiftTransform = false;
     unsigned pose = 0;
@@ -449,7 +451,12 @@ inline Options Select(const wchar_t* const* args, int count)
     // N6.4 continuation: judged first like the flat UI request it rides on. It is a flat UI reference
     // feature only: no duplicate, missing or unsafe value, no orphan without -level_ui, Vulkan only (-renderer_r5_vk and -vk_live; R4 is rejected even when the path matches), no mixed
     // exit-menu / inventory route. Without -vk_replay_next none of this runs.
-    if (duplicateReplayNext)
+    const level_interactive_args::Args interactiveArgs = level_interactive_args::Scan(args, count);
+    const char* interactiveProblem = level_interactive_args::VulkanProblem(interactiveArgs);
+    const bool interactive = !interactiveProblem && interactiveArgs.vulkan && level_interactive_args::Enabled(interactiveArgs);
+    if (interactiveProblem)
+        result.error = interactiveProblem;
+    else if (duplicateReplayNext)
         result.error = "duplicate replay continuation request";
     else if (replayNextProblem)
         result.error = replayNextProblem;
@@ -469,11 +476,11 @@ inline Options Select(const wchar_t* const* args, int count)
         result.error = "choose one flat UI route";
     else if (levelUi && !handsSwitch && !collectSwitch)
         result.error = "flat UI requires -level_hands";
-    else if (levelUi && (!hasReference || duplicateReference))
+    else if (levelUi && !interactive && (!hasReference || duplicateReference))
         result.error = "flat UI requires exactly one -immersion_reference";
-    else if (levelUi && (!hasSim || duplicateSim))
+    else if (levelUi && !interactive && (!hasSim || duplicateSim))
         result.error = "flat UI requires exactly one -immersion_sim";
-    else if (levelUi && (!hasReplay || duplicateReplay))
+    else if (levelUi && !interactive && (!hasReplay || duplicateReplay))
         result.error = "flat UI requires exactly one -immersion_replay";
     else if (referencePoseSwitch && (game || nonR4Renderer))
         result.error = "-r4_reference_pose is for the R4 control only";
@@ -664,6 +671,7 @@ inline Options Select(const wchar_t* const* args, int count)
         result.mode = Mode::game;
 
     result.collect = collectSwitch && !result.error;
+    result.interactive = interactive && !result.error;
     result.r4ReferencePose = referencePoseSwitch && !result.error;
     result.r4StillWind = stillWindSwitch && !result.error;
     result.r4NoGrass = noGrassSwitch && !result.error;

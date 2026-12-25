@@ -4,6 +4,7 @@
 // accept this mode as a source of reference frames or sampled evidence.
 #include <shellapi.h>
 #include <string_view>
+#include "../../Include/level_interactive_args.h"
 
 namespace level_interactive
 {
@@ -14,26 +15,9 @@ inline bool enabled() noexcept
         auto args = CommandLineToArgvW(GetCommandLineW(), &count);
         if (!args)
             return false;
-        int requests = 0;
-        bool native = false, fx = false, ui = false, conflict = false;
-        for (int i = 1; i < count; ++i)
-        {
-            const std::wstring_view arg(args[i]);
-            if (arg == L"-n7_interactive")
-                ++requests;
-            else if (arg == L"-r5_native")
-                native = true;
-            else if (arg == L"-level_fx")
-                fx = true;
-            else if (arg == L"-level_ui")
-                ui = true;
-            else if (arg.starts_with(L"-immersion_") || arg == L"-level_ui_exit_menu" ||
-                arg == L"-level_ui_dir" || arg == L"-level_ui_frames" ||
-                arg == L"-level_live_dir" || arg == L"-level_live_frames")
-                conflict = true;
-        }
+        const bool on = level_interactive_args::Enabled(level_interactive_args::Scan(args + 1, count - 1));
         LocalFree(args);
-        return requests == 1 && native && fx && ui && !conflict;
+        return on;
     }();
     return result;
 }

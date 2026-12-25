@@ -397,7 +397,8 @@ void CRenderDevice::on_idle()
 
             if (vk_game::live)
             {
-                if (!vk_game::failed && !vk_game::closing && g_loading_events.empty() && vk_game::reachedLevel
+                if (!vk_game::failed && !vk_game::closing && g_loading_events.empty() &&
+                    (vk_game::reachedLevel || (vk_startup::options.interactive && !g_pGameLevel && IsMainMenuActive()))
                     && !UpdateVkLiveSuspension(m_hWnd, dwFrame))
                 {
                     // N3 submits one static pass on the actor camera. Keep the
@@ -599,7 +600,7 @@ void CRenderDevice::Run()
         if (!vk_game::failed && !vk_game::closing)
         {
             // N5.1: allow normal keyboard/mouse player control when live without immersion replay flags.
-            if (vk_game::live && !ImmersionReplay::ReferenceActive() && !strstr(Core.Params, "-immersion_"))
+            if (vk_game::live && !ImmersionReplay::ReferenceActive() && !strstr(Core.Params, "-immersion_") && !strstr(Core.Params, "-bg_window"))
                 pInput->clip_cursor(true);
             // Reference replay: R4 starts the simulated clock in the first FrameMove, before the
             // start command runs. Here the level starts before any FrameMove, so the server latched
@@ -746,7 +747,7 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 
     const BOOL isGameActive = (!g_loading_events.empty() || (psDeviceFlags.is(rsAlwaysActive)) || bWndActive) ? TRUE : FALSE;
 
-    if (g_bLoaded && (!vk_game::selected || (vk_game::live && !ImmersionReplay::ReferenceActive() && !ImmersionReplay::Recording() && !strstr(Core.Params, "-immersion_"))))
+    if (g_bLoaded && !strstr(Core.Params, "-bg_window") && (!vk_game::selected || (vk_game::live && !ImmersionReplay::ReferenceActive() && !ImmersionReplay::Recording() && !strstr(Core.Params, "-immersion_"))))
         pInput->clip_cursor(fActive != WA_INACTIVE);
 
     if (isGameActive != b_is_Active)
