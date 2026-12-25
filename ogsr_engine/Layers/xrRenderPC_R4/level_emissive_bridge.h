@@ -284,7 +284,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
 
     // One bounded in-order walk; the draw cap covers both maps together.
     uint32_t visits = 0;
-    auto walk = [&](const auto& map, const Fmatrix& vp) {
+    auto walk = [&](auto& map, const Fmatrix& vp) {
         std::vector<const R_dsgraph::mapSorted_T::value_type*> stack;
         stack.reserve(64);
         const R_dsgraph::mapSorted_T::value_type* current = map.empty() ? nullptr : map.begin();
