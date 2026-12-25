@@ -2492,6 +2492,12 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         vkCmdPipelineBarrier2(cmd, &dependency);
     };
     const vk_frame::Meadow* meadow = sections ? sections->meadow : nullptr;
+#ifdef R5VK_PLANTED
+    if (planted::v5Name() && s.log)
+        s.log("R5VK test switch OGSR_VK_V5_FAULT=%s", planted::v5Name());
+    if (planted::v5("no_grass"))
+        meadow = nullptr;
+#endif
     const auto sectionPasses = [&]() -> SectionPasses& {
         auto& passes = s.sectionPasses[frame.slot];
         if (!passes)
@@ -2554,7 +2560,11 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         vkCmdBeginRendering(cmd, &ri);
         vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
     }
-    const VkViewport handsVp{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 0.02f};
+    VkViewport handsVp{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 0.02f};
+#ifdef R5VK_PLANTED
+    if (planted::v5("weapon_full_depth"))
+        handsVp.maxDepth = 1.f;
+#endif
     vkCmdSetViewport(cmd, 0, 1, &handsVp);
     s.deferredModels->record(frame, 2, r4State);
     vkCmdSetViewport(cmd, 0, 1, &vpRect);

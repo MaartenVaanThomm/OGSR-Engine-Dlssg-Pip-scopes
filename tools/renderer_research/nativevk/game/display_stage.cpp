@@ -6,6 +6,9 @@
 #include "display_chain.h"
 #include "emissive.h"
 #include "gpu_pass.h"
+#ifdef R5VK_PLANTED
+#include "planted.h"
+#endif
 #include "scene_encode.h"
 #include "second_order.h"
 #include "textures.h"
@@ -108,19 +111,74 @@ void DisplayStage::record(VkCommandBuffer command, const DisplayStageInputs& in)
     State& s = *state_;
     if (!in.frame || !in.frame->viewCount || !in.chain || !in.frameImages || !in.levelTextures)
         throw std::runtime_error("display stage: incomplete inputs");
-    const vk_frame::View& view = in.frame->views[0];
-    if (!view.display || !view.scene || !view.deferred)
+    const vk_frame::View* source = &in.frame->views[0];
+    if (!source->display || !source->scene || !source->deferred)
         throw std::runtime_error("display stage: view lacks display, scene or deferred data");
+    const vk_frame::Frame* drawn = in.frame;
+#ifdef R5VK_PLANTED
+    // Changed copies of the borrowed frame, for the planted faults only.
+    vk_frame::Frame frameCopy = *in.frame;
+    vk_frame::View viewCopy = *source;
+    vk_frame::Display displayCopy = *source->display;
+    vk_frame::Forward forwardCopy{};
+    vk_frame::Blended blendedCopy{};
+    std::vector<vk_frame::ForwardDraw> dry;
+    std::vector<vk_frame::PassItem> lists[3];
+    if (planted::v5("exposure_110"))
+        displayCopy.exposure *= 1.1f;
+    if (planted::v5("no_shafts"))
+        displayCopy.shafts = nullptr;
+    if (planted::v5("no_bloom"))
+        displayCopy.flags &= ~2u;
+    if (planted::v5("no_sprite"))
+        displayCopy.flare = nullptr;
+    if (planted::v5("no_water") && viewCopy.forward)
+    {
+        forwardCopy = *viewCopy.forward;
+        for (uint32_t i = 0; i < forwardCopy.count; ++i)
+            if (forwardCopy.draws[i].level.mode != static_cast<uint32_t>(level_forward::Kind::Water))
+                dry.push_back(forwardCopy.draws[i]);
+        forwardCopy.draws = dry.data();
+        forwardCopy.count = static_cast<uint32_t>(dry.size());
+        viewCopy.forward = &forwardCopy;
+    }
+    if (planted::v5("no_particles") && viewCopy.blended)
+    {
+        blendedCopy = *viewCopy.blended;
+        vk_frame::PassList* all[3]{&blendedCopy.additive, &blendedCopy.sorted, &blendedCopy.distort};
+        for (uint32_t list = 0; list < 3; ++list)
+        {
+            for (uint32_t i = 0; i < all[list]->count; ++i)
+                if (all[list]->items[i].kind == static_cast<uint32_t>(vk_frame::ItemKind::Transparent))
+                    lists[list].push_back(all[list]->items[i]);
+            all[list]->items = lists[list].data();
+            all[list]->count = static_cast<uint32_t>(lists[list].size());
+        }
+        viewCopy.blended = &blendedCopy;
+    }
+    viewCopy.display = &displayCopy;
+    frameCopy.views = &viewCopy;
+    frameCopy.viewCount = 1;
+    source = &viewCopy;
+    drawn = &frameCopy;
+#endif
+    const vk_frame::View& view = *source;
 
     s.captured = in.capture;
     s.extent = in.extent;
     if (in.capture)
         s.readback.ensure(s.memory, s.offset(dumpCount), VK_BUFFER_USAGE_TRANSFER_DST_BIT);
 
-    s.encode.record(command, in.scene, in.sceneView, in.extent);
+    bool encodeFirst = true, encodeAfter = false;
+#ifdef R5VK_PLANTED
+    encodeFirst = !planted::v5("blend_linear"); // blends on linear values
+    encodeAfter = !encodeFirst || planted::v5("encode_twice");
+#endif
+    if (encodeFirst)
+        s.encode.record(command, in.scene, in.sceneView, in.extent);
 
     SecondOrderInputs second;
-    second.frame = in.frame;
+    second.frame = drawn;
     second.level = in.level;
     second.levelTextures = in.levelTextures;
     second.frameImages = in.frameImages;
@@ -135,6 +193,11 @@ void DisplayStage::record(VkCommandBuffer command, const DisplayStageInputs& in)
     second.depth = in.depth;
     second.extent = in.extent;
     s.second.record(command, second);
+    if (encodeAfter)
+    {
+        // The pass owns one copy image and set; both recordings read what the scene then holds.
+        s.encode.record(command, in.scene, in.sceneView, in.extent);
+    }
     if (in.capture)
         s.copy(command, in.scene, kColor, Encoded);
 
