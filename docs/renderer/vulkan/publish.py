@@ -1,4 +1,4 @@
-"""Publish only the standalone Vulkan dashboard. GPT-6.3 Astra (Codex)."""
+"""Publish only the standalone Vulkan dashboard. GPT-6.3 Astra (Codex), Claude Opus 5.6."""
 import argparse
 import base64
 import json
@@ -46,7 +46,11 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--publish", action="store_true")
     mode.add_argument("--verify", action="store_true", help="compare live sites with published revisions")
+    parser.add_argument("--model", help='model that publishes, e.g. "Claude Opus 5.6 (Claude Code)"')
     args = parser.parse_args()
+    model = " ".join((args.model or "").split())
+    if args.publish and not model:
+        parser.error("--publish needs --model, the exact name of the model that publishes")
     revision = command("git", "rev-parse", "HEAD")
     source = (HERE.parents[1] / "VULKAN_PROGRESS.md").read_text(encoding="utf-8")
     command(sys.executable, "-B", "../progress.py", "--vulkan", "--check")
@@ -81,7 +85,7 @@ def main():
     if base64.b64decode(current["content"]) == page.encode():
         print("Already published", revision)
         return
-    payload = dict(message=f"Update R5 Vulkan tracker at {revision[:9]}\n\nAI-Model: GPT-6.3 Astra (Codex)",
+    payload = dict(message=f"Update R5 Vulkan tracker at {revision[:9]}\n\nAI-Model: {model}",
                    content=base64.b64encode(page.encode()).decode(), sha=current["sha"], branch="main")
     print(command("gh", "api", endpoint, "-X", "PUT", "--input", "-", "--jq", ".commit.html_url",
                   data=json.dumps(payload).encode()))

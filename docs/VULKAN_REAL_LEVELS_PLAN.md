@@ -194,7 +194,7 @@ The [native checklist](VULKAN_NATIVE_PROGRESS.md) on the engine's `vulkan-native
 
 1. Run `python -B docs/renderer/vulkan/test_publish.py`, `python -B docs/renderer/progress.py --vulkan` and `python -B docs/renderer/vulkan/publish.py` from the repository root.
 2. Run `git diff --cached --check` on the intended changes. Commit the implementation, tests, checkpoint, checklist, charts and evidence for the milestone. Include the actual writing model in the commit trailer. Push with `git push origin vulkan-native`. Confirm that `git rev-parse HEAD` matches `git ls-remote origin refs/heads/vulkan-native`. Preserve unrelated edits and never force-push.
-3. From that clean revision, run `python -B docs/renderer/vulkan/publish.py --publish`. This updates only the existing Vulkan site's main page.
+3. From that clean revision, run `python -B docs/renderer/vulkan/publish.py --publish --model "<publishing model>"`. This updates only the existing Vulkan site's main page.
 4. After Pages deploys, run `python -B docs/renderer/vulkan/publish.py --verify`. It compares the complete live page and checks the DX12 site read-only.
 
 ## Persistent native renderer documentation
