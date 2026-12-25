@@ -400,8 +400,13 @@ void CRender::Render()
     {
         PIX_EVENT(DEFER_PART1_SPLIT);
 
+        Target->m_smap_hud = {};
+        if (bSUN && ps_r2_ls_flags.test(R2FLAG_SMAP_HUD))
+            dsgraph.r_dsgraph_render_hud_shadow();
+
         // level
         Target->phase_scene_begin(cmd_list);
+        rmNormal(cmd_list);
 
         r_main.wait_lods();
         dsgraph.r_dsgraph_render_lods();

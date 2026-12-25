@@ -127,6 +127,7 @@ public:
 
     void r_dsgraph_render_graph(const u32 _priority, const bool skip_tree_branches = false);
     void r_dsgraph_render_hud();
+    void r_dsgraph_render_hud_shadow();
     void r_dsgraph_render_hud_scope_depth();
     void r_dsgraph_render_hud_ui();
     void r_dsgraph_render_ui(u32 _priority);

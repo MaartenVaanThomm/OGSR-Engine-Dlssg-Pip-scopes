@@ -14,6 +14,7 @@ Branch `cop-ee-look`. Light that surfaces on the screen throw on each other (one
 | `r_ssgi_distance` | `30` | 1 to 100 | length of the rays in metres |
 | `r_ssgi_occlusion` | `1` | 0 to 1 | how much of the sky light the stage takes away |
 | `r_hud_light` | `1` | 0 to 2 | light on the weapon in hand; only passed to `combine_1`, OGSR's own shader does not use it |
+| `r_indoor_light` | `1` | 0 to 2 | sky and bounced light in interiors; only passed to `combine_1` in `hud_setup.w` |
 
 ## Passes
 

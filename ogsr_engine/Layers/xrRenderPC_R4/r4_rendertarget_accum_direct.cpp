@@ -188,6 +188,8 @@ void CRenderTarget::accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmat
         cmd_list.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
         cmd_list.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
         cmd_list.set_c("m_shadow", m_shadow);
+        cmd_list.set_c("m_shadow_hud", m_smap_hud);
+        cmd_list.set_c("hud_setup", ps_r_hud_light, Device.mProject._22 / Device.mProject_hud._22, 0.f, 0.f);
         cmd_list.set_c("m_sunmask", m_clouds_shadow);
 
         if (sub_phase == SE_SUN_FAR)

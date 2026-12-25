@@ -174,7 +174,7 @@ extern BOOL ps_ssfx_pom_refine, ps_ssfx_terrain_pom_refine;
 extern ECORE_API Fvector4 ps_ssfx_pom, ps_ssfx_terrain_pom, ps_ssfx_terrain_offset;
 extern Fvector4 ps_ssfx_ssr_1, ps_ssfx_ssr_2;
 extern float ps_r_ssgi, ps_r_ssgi_distance, ps_r_ssgi_occlusion;
-extern float ps_r_hud_light;
+extern float ps_r_hud_light, ps_r_indoor_light;
 
 extern ECORE_API float ps_r__opt_dist;
 
@@ -269,6 +269,7 @@ enum : u64
     R2FLAGEXT_SHADER_CACHE = 1ull << 60,
 	R2FLAG_SMAP_LIGHTS_2SIDE = 1ull << 61,
     R2FLAG_EXP_MT_LODS = 1ull << 62,
+    R2FLAG_SMAP_HUD = 1ull << 63,
 };
 
 extern void xrRender_initconsole();

@@ -50,6 +50,8 @@
 
 // sun smap - в конце строки добавляется номер каскада
 #define r2_RT_smap_sun_cascade "$user$smap_sun_cascade_"
+// sun smap of the weapon and hands
+#define r2_RT_smap_hud "$user$smap_hud"
 // rain smap
 #define r2_RT_smap_rain "$user$smap_rain"
 // lights smap

@@ -9,9 +9,65 @@
 #include "screenspace_shadows.h"
 #endif
 
+#ifndef SUN_CASCADE_1 // the weapon is always inside the first cascade
+
+// Shadows on the weapon in hand and the hands, see docs/HUD_SHADOWS.md
+Texture2D s_smap_hud;
+Texture2D t_zbuffer;
+uniform float4x4 m_shadow_hud; // 0 when the map is off
+uniform float4 hud_setup; // y = field of view of the weapon / of the world (tangents)
+
+// Every texel within the radius, with weights that fall smoothly to 0: no steps between texels, however close to the eye
+float smooth_shadow(Texture2D map, float3 tc, const int radius)
+{
+    float2 size;
+    map.GetDimensions(size.x, size.y);
+
+    const float2 p = tc.xy * size - 0.5;
+    const float2 base = floor(p);
+    const float2 f = p - base;
+
+    float sum = 0, weight = 0;
+    [unroll] for (int y = 1 - radius; y < radius; y += 2)
+    {
+        [unroll] for (int x = 1 - radius; x < radius; x += 2)
+        {
+            const float4 lit = map.GatherCmp(smp_smap, (base + float2(x, y) + 1.0) / size, tc.z);
+
+            // Order of the 4 texels: (0,1) (1,1) (1,0) (0,0)
+            float4 dx = (float4(0, 1, 1, 0) + x - f.x) / radius;
+            float4 dy = (float4(1, 1, 0, 0) + y - f.y) / radius;
+            dx = saturate(1.0 - dx * dx);
+            dy = saturate(1.0 - dy * dy);
+            const float4 w = dx * dx * dy * dy;
+
+            sum += dot(lit, w);
+            weight += dot(w, 1.0);
+        }
+    }
+    return sum / weight;
+}
+
+float hud_shadow(float3 P, float3 N)
+{
+    // From the world: a leaf a few metres away has a soft edge of about this width. The weapon has a narrower field of view than the world, hence hud_setup
+    const float4 PS = mul(m_shadow, float4(P.xy * hud_setup.y, P.z, 1.0));
+    float s = smooth_shadow(s_smap, PS.xyz / PS.w, 5);
+
+    // From the weapon itself. Orthographic, no division by w. 4 mm: against stripes from the reach of the filter
+    const float3 tc = mul(m_shadow_hud, float4(P + N * 0.004, 1.0)).xyz;
+    if (all(tc.xy == saturate(tc.xy)))
+        s *= smooth_shadow(s_smap_hud, tc, 3);
+
+    return s;
+}
+
+#endif
+
 float4 main(v2p_volume I) : SV_Target
 {
     gbuffer_data gbd = gbuffer_load_data(I.tc.xy / I.tc.w, I.hpos);
+    const float3 Pview = gbd.P;
 
     // Emulate virtual offset
     gbd.P += gbd.N * 0.015f;
@@ -38,11 +94,21 @@ float4 main(v2p_volume I) : SV_Target
     float4 P4 = float4(_P.xyz + NormalOffset, 1.0);
     float4 PS = mul(m_shadow, P4);
     float s = sunmask(P4);
-    s *= shadow(PS);
 
+    float s_scene = 1.0;
 #ifdef SSFX_SSS
-    s *= SSFX_ScreenSpaceShadows(_P, I.hpos, 0);
+    s_scene = SSFX_ScreenSpaceShadows(_P, I.hpos, 0);
 #endif
+
+#ifndef SUN_CASCADE_1
+    // Only the weapon and hands are drawn into the first 2% of the depth range (rmNear in the engine)
+    [branch] if (m_shadow_hud[3][3] > 0 && t_zbuffer.Load(int3(I.hpos.xy, 0)).x < 0.02)
+        s_scene = hud_shadow(Pview, gbd.N);
+    else
+#endif
+        s_scene *= shadow(PS);
+
+    s *= s_scene;
 
 #ifdef SSFX_ENHANCED_SHADERS // We have Enhanced Shaders installed
     float3 result = SRGBToLinear(s);
