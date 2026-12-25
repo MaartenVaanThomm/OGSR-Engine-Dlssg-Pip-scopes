@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
-**Status: proposed, revision 7** (after the lead's review of revision 6: `shots` added; sun, bloom and one more marks attempt are being scouted). `tools/vulkan_research/v5_r4_limits.json` has no approver, so `score_v5.py` refuses to score. Nothing was scored or run on the GPU for this document. After the first scored Vulkan frame nothing is loosened.
+**Status: proposed, revision 7** (after the lead's review of revision 6: `shots` added; sun and bloom are being scouted; runtime marks are not compared). `tools/vulkan_research/v5_r4_limits.json` has no approver, so `score_v5.py` refuses to score. Nothing was scored or run on the GPU for this document. After the first scored Vulkan frame nothing is loosened.
 
 V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R4 with the same executable, ltx, replay, save and wind.
 
@@ -72,7 +72,7 @@ A full picture is compared only from play frame 800, where the exposure has sett
 
 **Bloom.** `r4-weakbloom` (`ssfx_bloom_1 (10, 1, 0, 0)`, `ssfx_bloom_2 (1, 0, 0, 0)`; SSFX bloom is on by default and `ssfx_bloom_use_presets` is 0 in the run ltx) on `stock`, `shots` and `sun`. If stock changes by less than 1000 px at `combined`, `no_bloom` moves to `shots` or `sun`, wherever R4 shows it.
 
-**Runtime marks, one more attempt.** The actor stands about 2 m from a flat vertical surface (position -158.5, -20.08, -138.68, yaw -89.9, found in `level.cform`; whether it looks like a building wall is unverified until the frames exist) and fires one short burst (`v5/marks-v5.imr`), frames 850 and 1200. It needs the build that seeds mark rotation from the contact point in reference replay (worker B, built by worker C). The rules stay: class = pixels that `r__wallmark_ttl 1` changes, at least 200 px, R4 repeat within 0.001, fault `no_runtime_marks`. If it does not repeat again, marks are "drawn, tested offscreen, not compared", with no further round.
+**Runtime marks: closed, drawn, tested offscreen, not compared with R4.** The last attempt (`D:\VKN7\s5`, the build that seeds mark rotation in reference replay) put the actor 2 m from a wooden fence; a two-round burst fired and left visible bullet holes. The R4 repeat had no bad pixel, but the class was 0 px at frame 850 and 7 px at 1200, below the 200 set beforehand. The fence is very dark at that hour, so the holes (about 40 x 40 px) mostly change the picture by 6/255 or less: against `r__wallmark_ttl 1`, at `post_pp`, 590 px near the holes differ by more than 2/255 and 24 px by more than 6/255 at frame 1200. No further marks round (lead's rule); `no_runtime_marks` is not used.
 
 ## Stages
 
@@ -193,7 +193,7 @@ No draw-count kind is zero on all scored frames, so the scorer's `not_covered` l
 |---|---|
 | sun shafts, sun flare and sprite | switching them off changes nothing in R4 on the stock frames; the `sun` viewpoint is being scouted |
 | bullet tracers | **not compared; checked in the owner's play session.** None was found in the marks scouting frames; the `new_overlay` class held HUD readouts and could not fail for a missing tracer, so it and `no_tracers` are removed |
-| runtime wallmarks | so far the R4 class stayed at 96 px (minimum 200) and did not repeat; one more attempt, see Scouting still open |
+| runtime wallmarks | drawn, tested offscreen, not compared: the R4 class stayed below the 200 px minimum in every attempt, see Scouting results and Scouting still open |
 | wallmark engine draw count | not in R4's `wallmarks` count |
 | rain, volumetric lights, fluid volumes, faded portals | zero on every dumped frame |
 | HUD emissive, HUD sorted | loading frame only (below) |
@@ -214,7 +214,7 @@ Comparing the loading frame was considered once and not done. R4 dumps and modul
 | Item | State |
 |---|---|
 | R4 dumps and log lines (`pre_forward`, draw counts, volumetric, extra) | built; used by the scouting |
-| Module dumps, module draw counts, `OGSR_VK_V5_FAULT` | built by worker C (not checked in this branch); `no_shafts`, `no_sprite` and `no_runtime_marks` are used only if their viewpoint is accepted |
+| Module dumps, module draw counts, `OGSR_VK_V5_FAULT` | built by worker C (not checked in this branch); `no_shafts` and `no_sprite` are used only if the `sun` viewpoint is accepted |
 | `Run-V5.ps1` | dry-run only by the author |
 | `Run-V5Scout.ps1` additions (`shots`, `sun`, `marks` wall, weak bloom, placement script) | dry-run only |
 | Owner's play session (N7_PLAN V5 row) | separate, not scored; includes bullet tracers |
