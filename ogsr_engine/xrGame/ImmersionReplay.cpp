@@ -183,6 +183,36 @@ Handoff g_handoff;
 bool g_inPlayDispatch = false;       // inside Console->Execute called from PlayFrame
 std::uint64_t g_replayGeneration = 0; // bumped when a replay is destroyed: a reused address is never the same run
 
+// Test only, reference replay: OGSR_VK_RELOAD_AT=<play> loads the save "test" once from inside
+// the level after that play frame, then quits after ReloadFrames ready frames of the new level.
+struct Reload
+{
+    bool issued{}, unloaded{};
+    int frames{};
+} g_reload;
+constexpr int ReloadFrames = 300;
+
+int ReloadAt()
+{
+    static const int play = [] {
+        char value[16]{};
+        const DWORD length = GetEnvironmentVariableA("OGSR_VK_RELOAD_AT", value, sizeof(value));
+        return length > 0 && length < sizeof(value) ? atoi(value) : -1;
+    }();
+    return play;
+}
+
+void CountReloadedFrames()
+{
+    if (!g_reload.unloaded || !g_pGameLevel || !g_pGameLevel->bReady || Device.dwPrecacheFrame || !Actor())
+        return;
+    if (++g_reload.frames == ReloadFrames)
+    {
+        Msg("TEST reload: %d frames after the reload, quit", ReloadFrames);
+        Console->Execute("quit");
+    }
+}
+
 class CCC_RouteCapture final : public CCC_Integer
 {
 public:
@@ -1196,6 +1226,7 @@ void OnFrame()
     if (!replay)
     {
         ApplyContinued(); // no-op unless a finished -immersion_sim run left an offset
+        CountReloadedFrames();
         return;
     }
 
@@ -1300,6 +1331,7 @@ void OnFrame()
 
 void OnLevelUnload(CLevel& level)
 {
+    g_reload.unloaded = g_reload.issued;
     if (!replay || replay->level != &level)
         return;
     if (replay->csv.is_open())
@@ -1379,6 +1411,7 @@ void OnPresentedFrame()
     ++run.frames;
     run.pendingFrame = false;
     const bool quit = run.quitAfterFrame;
+    const bool reload = run.reference && !g_reload.issued && ReloadAt() >= 0 && run.playIndex == ReloadAt();
     if (run.finishAfterFrame || !run.csv || (run.route.is_open() && !run.route))
     {
         // The bench takes the final frame's sample and closes its CSV before the replay is done.
@@ -1387,6 +1420,12 @@ void OnPresentedFrame()
     }
     if (quit)
         Console->Execute("quit");
+    else if (reload)
+    {
+        g_reload.issued = true;
+        Msg("TEST reload at play=%d: load test", ReloadAt());
+        Console->Execute("load test");
+    }
 }
 
 bool Recording()

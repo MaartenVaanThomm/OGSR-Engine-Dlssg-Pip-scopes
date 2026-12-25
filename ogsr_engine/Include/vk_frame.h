@@ -1813,7 +1813,7 @@ inline bool checkSources(const Input& input, std::string& error)
         return fail("source_meadow_invalid");
     if (v.equipment.active && !level_equipment::validate(v))
         return fail("source_equipment_invalid");
-    if (v.emissive.active && !level_emissive::validate(v.emissive, v.viewProjection, false))
+    if (v.emissive.active && !level_emissive::validate(v.emissive, v.viewProjection, false, v.handsProjection))
         return fail("source_emissive_invalid");
     if (v.forward.active && !level_forward::validateMaterials(v.forward, cat, textures, false))
         return fail("source_forward_invalid");

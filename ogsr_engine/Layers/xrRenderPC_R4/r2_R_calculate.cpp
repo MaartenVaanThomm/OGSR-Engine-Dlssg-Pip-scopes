@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../xrGame/ImmersionReplay.h"
 #include "../../xr_3da/ps_instance.h"
 #include "../../xr_3da/customhud.h"
 #include "../xrRender/FBasicVisual.h"
@@ -946,10 +947,48 @@ void CRender::RenderPipScopePass()
     g_pip_bench_snap.cpuMs = pip_pass_timer.GetElapsed_ms_total();
 }
 
+// -vk_collect: the module draws at the client size, so the CPU-only render target and the
+// device dimensions follow a resized window before the frame is calculated.
+static void followClientSize(CRenderTarget& target)
+{
+    // Test only: OGSR_VK_RESIZE_AT=<play> shrinks the window once to three quarters.
+    static const int resizeAt = [] {
+        char value[16]{};
+        const DWORD length = GetEnvironmentVariableA("OGSR_VK_RESIZE_AT", value, sizeof(value));
+        return length > 0 && length < sizeof(value) ? atoi(value) : -1;
+    }();
+    static bool resized = false;
+    if (!resized && resizeAt >= 0 && ImmersionReplay::PlayFrameIndex() == resizeAt)
+    {
+        resized = true;
+        Msg("TEST resize at play=%d", resizeAt);
+        SetWindowPos(Device.m_hWnd, nullptr, 0, 0, Device.dwWidth * 3 / 4, Device.dwHeight * 3 / 4,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    RECT client{};
+    if (!GetClientRect(Device.m_hWnd, &client) || client.right <= 0 || client.bottom <= 0)
+        return; // minimised
+    const u32 width = client.right, height = client.bottom;
+    if (width == target.GetDisplayWidth() && height == target.GetDisplayHeight())
+        return;
+    Msg("R5VK resize targets %ux%u -> %ux%u", target.GetDisplayWidth(), target.GetDisplayHeight(), width, height);
+    Device.dwWidth = width;
+    Device.dwHeight = height;
+    Device.fWidth_2 = static_cast<float>(width) / 2.f;
+    Device.fHeight_2 = static_cast<float>(height) / 2.f;
+    target.SetTemporalRenderSize(width, height, width, height);
+    target.reset_target_dimensions();
+    Device.seqResolutionChanged.Process(rp_ScreenResolutionChanged);
+}
+
 void CRender::Calculate()
 {
     if (!g_pGameLevel)
         return;
+
+    if (HW.noLegacy)
+        followClientSize(*Target);
 
     if (!m_bFirstFrameAfterReset)
     {

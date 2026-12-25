@@ -26,6 +26,7 @@
 #include "../../Include/vk_surface_draws.h"
 #include "../../xr_3da/CustomHUD.h"
 #include "level_interactive.h"
+#include "../../xrGame/ImmersionReplay.h"
 
 extern ENGINE_API bool g_level_collect;
 
@@ -172,11 +173,12 @@ class VkLevelBackend final : public level_backend::Backend
     {
         rejected = token;
         rejectedOrdinal = ordinal;
-        // A view before play has no frame to judge; it is dropped, not fatal.
-        const bool fatal = pending.view.play != level_live::kUnavailablePlay;
+        // A view before play has no frame to judge; outside a comparison run it is dropped, not fatal.
+        const bool comparison = ImmersionReplay::ReferenceActive();
+        const bool fatal = !vk_collect::dropPlay(pending.view.play, comparison) && !vk_collect::resizeDrop(token, comparison);
         Msg("R5VK collect validate result=FAIL dev=%u play=%u token=%s ordinal=%d fatal=%u", pending.view.frame,
             pending.view.play, token.c_str(), ordinal, fatal ? 1u : 0u);
-        if (!fatal)
+        if (!fatal && pending.view.play == level_live::kUnavailablePlay)
             dropPreplay(token);
         storage.reset();
         return !fatal;
@@ -516,6 +518,10 @@ public:
             Msg("R5VK collect submit dropped_sections=0x%x", dropped);
             loggedDropped = true;
         }
+        // Evidence for comparison runs: which sections each frame before play carries.
+        if (pending.view.play == level_live::kUnavailablePlay && ImmersionReplay::ReferenceActive())
+            Msg("R5VK collect preplay view dev=%u precache=%u sections=0x%x", pending.view.frame, Device.dwPrecacheFrame,
+                pending.packed.sections);
         const bool captured = !pending.view.directory.empty();
         if (captured || !loggedPass)
             report(pending.frame.ui);
@@ -566,12 +572,17 @@ public:
         if (!vk_game::api->submitFrame(&submitted, &result))
         {
             // Without the module's level upload (V3a) nothing can be drawn.
-            if (moduleHasLevel && vk_collect::dropSubmit(result.status, pending.view.play))
+            if (moduleHasLevel && vk_collect::dropSubmit(result.status, pending.view.play, ImmersionReplay::ReferenceActive()))
             {
                 dropPreplay(std::string(result.token, strnlen(result.token, sizeof(result.token))));
                 Msg("R5VK collect submit dropped dev=%u play=%u token=%.64s fatal=0", pending.view.frame,
                     pending.view.play, result.token);
             }
+            else if (moduleHasLevel && result.status == static_cast<uint32_t>(vk_frame::Status::Rejected) &&
+                vk_collect::resizeDrop({result.token, strnlen(result.token, sizeof(result.token))},
+                    ImmersionReplay::ReferenceActive()))
+                Msg("R5VK collect submit dropped dev=%u play=%u token=%.64s fatal=0", pending.view.frame,
+                    pending.view.play, result.token);
             else if (moduleHasLevel)
             {
                 Msg("! R5VK collect submit failed dev=%u token=%.64s", pending.view.frame, result.token);
