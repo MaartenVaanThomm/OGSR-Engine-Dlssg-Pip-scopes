@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <optional>
+#include <string_view>
 
 #include "level_live.h"
 #include "level_pip_cutout.h"
@@ -359,6 +360,13 @@ inline uint32_t armedSections(const vk_frame::View& v) noexcept
 inline bool dropPlay(uint32_t play, bool comparison) noexcept
 {
     return !comparison && play == level_live::kUnavailablePlay;
+}
+
+// A window resized inside a frame leaves that view at the old size. Outside a comparison
+// run it is dropped, in play too; the next frame is calculated at the new size.
+inline bool resizeDrop(std::string_view token, bool comparison) noexcept
+{
+    return !comparison && token.substr(0, 11) == "view_extent";
 }
 
 inline bool dropSubmit(uint32_t status, uint32_t play, bool comparison) noexcept

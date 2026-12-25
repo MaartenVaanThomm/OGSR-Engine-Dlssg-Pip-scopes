@@ -221,4 +221,8 @@ TEST(VkCollect, OnlyARejectedLoadingViewIsDropped)
     CHECK(vk_collect::dropPlay(level_live::kUnavailablePlay, false));
     CHECK(!vk_collect::dropPlay(level_live::kUnavailablePlay, true));
     CHECK(!vk_collect::dropPlay(250, false));
+    CHECK(vk_collect::resizeDrop("view_extent", false));
+    CHECK(vk_collect::resizeDrop("view_extent view=0 section=0", false));
+    CHECK(!vk_collect::resizeDrop("view_extent", true));
+    CHECK(!vk_collect::resizeDrop("view_sections", false));
 }

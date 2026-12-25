@@ -71,10 +71,11 @@ class VkLevelBackend final : public level_backend::Backend
         rejected = token;
         rejectedOrdinal = ordinal;
         // A view before play has no frame to judge; outside a comparison run it is dropped, not fatal.
-        const bool fatal = !vk_collect::dropPlay(pending.view.play, ImmersionReplay::ReferenceActive());
+        const bool comparison = ImmersionReplay::ReferenceActive();
+        const bool fatal = !vk_collect::dropPlay(pending.view.play, comparison) && !vk_collect::resizeDrop(token, comparison);
         Msg("R5VK collect validate result=FAIL dev=%u play=%u token=%s ordinal=%d fatal=%u", pending.view.frame,
             pending.view.play, token.c_str(), ordinal, fatal ? 1u : 0u);
-        if (!fatal)
+        if (!fatal && pending.view.play == level_live::kUnavailablePlay)
             dropPreplay(token);
         storage.reset();
         return !fatal;
@@ -471,6 +472,11 @@ public:
                 Msg("R5VK collect submit dropped dev=%u play=%u token=%.64s fatal=0", pending.view.frame,
                     pending.view.play, result.token);
             }
+            else if (moduleHasLevel && result.status == static_cast<uint32_t>(vk_frame::Status::Rejected) &&
+                vk_collect::resizeDrop({result.token, strnlen(result.token, sizeof(result.token))},
+                    ImmersionReplay::ReferenceActive()))
+                Msg("R5VK collect submit dropped dev=%u play=%u token=%.64s fatal=0", pending.view.frame,
+                    pending.view.play, result.token);
             else if (moduleHasLevel)
             {
                 Msg("! R5VK collect submit failed dev=%u token=%.64s", pending.view.frame, result.token);
