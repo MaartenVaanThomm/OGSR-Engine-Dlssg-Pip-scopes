@@ -150,8 +150,7 @@ Exit: 0 passed, 1 gate failed, 2 refused, 3 incomplete. The marks viewpoint also
 
 | Item | State |
 |---|---|
-| `R4DUMP volumetric` line | being added (worker A); reported as not measured without it |
-| `pre_forward` dump and R4 draw counts | built (`d1c693b28`, exe sha256 `9e9ccc869755…`), not run in game |
+| `pre_forward` dump, R4 draw counts, `R4DUMP volumetric` | built (`8fb680435`, exe sha256 `99975ab6ffad…`), no completed scouting run yet |
 | Module dumps, module draw counts, `OGSR_VK_V5_FAULT` | do not exist yet (worker C) |
 | Capture launcher for the Vulkan runs | not written; `Start-VulkanCollect.ps1` now records the module hash |
 | Owner's play session (N7_PLAN V5 row) | separate, not scored |
