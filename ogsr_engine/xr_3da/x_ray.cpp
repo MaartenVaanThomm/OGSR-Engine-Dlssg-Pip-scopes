@@ -777,7 +777,7 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
         R_ASSERT(g_pGamePersistent);
 
         {
-            if (!vk_game::selected)
+            if (!vk_game::selected || vk_startup::options.interactive) // interactive may load from the menu
                 Console->Execute("main_menu off");
             Console->Hide();
             
