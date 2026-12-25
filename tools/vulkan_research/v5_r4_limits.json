@@ -1,7 +1,7 @@
 {
  "author": "Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)",
- "status": "proposed",
- "approver": "",
+ "status": "approved",
+ "approver": "Claude Opus 5.6 (Claude Code), Vulkan lead, 25 December 2026",
  "note": "Nothing is loosened after a Vulkan frame is scored.",
  "first_frame": 800,
  "bad_pixel": {
@@ -160,5 +160,5 @@
    "control": true
   }
  },
- "release_module_sha256": ""
+ "release_module_sha256": "0c5d0837b4e8d6d81489fdcc25fc800473bb6f023fd15e28238cfad37833a97b"
 }

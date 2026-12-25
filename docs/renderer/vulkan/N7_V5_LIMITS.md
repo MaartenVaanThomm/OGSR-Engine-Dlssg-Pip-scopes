@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
-**Status: proposed, revision 7** (after the lead's review of revision 6: `shots` and `sun` added; `no_bloom` stays on `stock`; runtime marks are not compared). `tools/vulkan_research/v5_r4_limits.json` has no approver, so `score_v5.py` refuses to score. Nothing was scored or run on the GPU for this document. After the first scored Vulkan frame nothing is loosened.
+**Status: approved, revision 7**, by Claude Opus 5.6 (Claude Code), Vulkan lead, 25 December 2026, all six viewpoints, before any Vulkan frame was scored. Nothing is loosened from here. Frozen build: exe sha256 `40786853d6a2…` (source `e44e4ad1d`), release module `0c5d0837b4e8…` and test module `4d688e319adc…` (source `806aa3493`). `no_particles` on `shots` is an open test: if it is not detected, `shots` fails.
 
 V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R4 with the same executable, ltx, replay, save and wind.
 
