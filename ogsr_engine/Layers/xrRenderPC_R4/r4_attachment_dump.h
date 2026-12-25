@@ -191,9 +191,12 @@ inline bool init() {
     return true;
 }
 // True when this call is on a selected replay frame. One guarded static read when disabled.
-inline bool selected() {
+inline bool enabled() {
     static const bool on = init();
-    if (!on) return false;
+    return on;
+}
+inline bool selected() {
+    if (!enabled()) return false;
     State& s = state();
     const int play = ImmersionReplay::PlayFrameIndex();
     if (play < 0 || std::find(s.frames.begin(), s.frames.end(), play) == s.frames.end()) return false;

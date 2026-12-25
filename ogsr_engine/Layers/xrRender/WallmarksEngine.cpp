@@ -5,6 +5,7 @@
 #include "stdafx.h"
 #include "WallmarksEngine.h"
 #include "SkeletonCustom.h"
+#include "../xrRenderPC_R4/r4_draw_counts.h"
 
 namespace WallmarksEngine
 {
@@ -522,6 +523,7 @@ void CWallmarksEngine::Render()
     lock.Leave(); // Physics may add wallmarks in parallel with rendering
 
     // Level-wmarks
+    r4counts::list(r4counts::List::wallmarks, dsgraph.mapWmark, dsgraph.context_id);
     dsgraph.r_dsgraph_render_wmarks();
     Device.Statistic->RenderDUMP_WM.End();
 

@@ -18,6 +18,7 @@
 #include "FidelityFX/host/ffx_fsr3.h"
 
 #include "pip_tracy_zones.h"
+#include "r4_draw_counts.h"
 
 IC bool pred_sp_sort(ISpatial* _1, ISpatial* _2)
 {
@@ -618,6 +619,8 @@ void CRender::Render()
                 HW.get_context(cmd_list.context_id)->CopyResource(Target->rt_tempzb->pSurface, res);
                 _RELEASE(res);
             }
+            r4counts::list(r4counts::List::hud, dsgraph.mapHUD, dsgraph.context_id);
+            r4counts::list(r4counts::List::hud, dsgraph.mapScopeHUD, dsgraph.context_id);
             dsgraph.r_dsgraph_render_hud();
             {
                 PIX_EVENT(copy_zbuffer_scope_depth);
@@ -730,6 +733,9 @@ void CRender::Render()
 
         cmd_list.set_CullMode(CULL_CCW);
         cmd_list.set_ColorWriteEnable();
+
+        r4counts::list(r4counts::List::emissive, dsgraph.mapEmissive, dsgraph.context_id);
+        r4counts::list(r4counts::List::emissive, dsgraph.mapHUDEmissive, dsgraph.context_id);
 
         if (!m_bRenderingPipScope && ps_r2_ls_flags.test(R2FLAG_SSFX_BLOOM))
         {
@@ -848,6 +854,9 @@ void CRender::render_forward()
             }
         }
 
+        r4counts::forwardGraph(dsgraph);
+        r4counts::list(r4counts::List::sorted, dsgraph.mapSorted, dsgraph.context_id);
+        r4counts::list(r4counts::List::hudSorted, dsgraph.mapHUDSorted, dsgraph.context_id);
         dsgraph.r_dsgraph_render_graph(1); // normal level, secondary priority
         dsgraph.PortalTraverser.fade_render(cmd_list); // faded-portals
         dsgraph.r_dsgraph_render_sorted(); // strict-sorted geoms
