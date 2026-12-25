@@ -2983,7 +2983,10 @@ inline void commit(
                 return;
             }
             if (!checkEffect("emissive", [&] {
-                    return level_emissive::validate(sunShadow->emissive, view.viewProjection, false);
+                    // An interactive omit clears the draws; the HUD count goes with them.
+                    if (sunShadow->emissive.draws.empty())
+                        sunShadow->emissive.hudCount = 0;
+                    return level_emissive::validate(sunShadow->emissive, view.viewProjection, false, view.handsProjection);
                 }, sunShadow->emissive.draws)) {
                 fail("emissive_validation_failed");
                 return;
@@ -3284,8 +3287,9 @@ inline void commit(
                     wvp[row * 4 + col] = static_cast<float>(sum);
                 }
         };
-        for (auto& draw : view.emissive.draws)
-            recomputeWvp(draw.geometry.wvp, draw.geometry.world);
+        // HUD draws (the last hudCount) keep their HUD-transform wvp.
+        for (size_t i = 0; i + view.emissive.hudCount < view.emissive.draws.size(); ++i)
+            recomputeWvp(view.emissive.draws[i].geometry.wvp, view.emissive.draws[i].geometry.world);
         for (auto& draw : view.transparent.sorted)
             recomputeWvp(draw.model.wvp, draw.model.world);
         for (auto& draw : view.transparent.distort)

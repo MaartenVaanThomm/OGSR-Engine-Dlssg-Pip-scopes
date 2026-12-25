@@ -15,7 +15,8 @@
 //
 // validate() fail-closes a whole stream. An inactive stream is valid exactly
 // when generation is 0, affects is 0 and draws is empty; the transform is not
-// read. An active stream needs a nonzero generation, a finite affects value
+// read. The last hudCount draws are checked against hudProjection instead of
+// viewProjection. An active stream needs a nonzero generation, a finite affects value
 // (the live m_affects.x), a non-null finite row-major 16-float viewProjection
 // even when draws is empty, and at most kMaxDraws draws (zero draws is legal).
 // Every draw needs dense 0-based geometry ordinals, a known mode, a geometry
@@ -60,6 +61,8 @@ struct Stream {
     std::uint32_t generation = 0;
     float affects = 0.f;
     std::vector<Draw> draws{};
+    // The last hudCount draws are HUD draws (R4 order), under the HUD transform.
+    std::uint32_t hudCount = 0;
 };
 
 inline constexpr std::uint32_t kMaxDraws = 4096u;
@@ -87,9 +90,10 @@ inline bool classify(std::string_view vs, std::string_view ps, std::uint32_t inf
     return true;
 }
 
-inline bool validate(const Stream& stream, const float viewProjection[16], bool inspect = true) {
+inline bool validate(const Stream& stream, const float viewProjection[16], bool inspect = true,
+    const float* hudProjection = nullptr) {
     if (!stream.active)
-        return stream.generation == 0u && stream.affects == 0.f && stream.draws.empty();
+        return stream.generation == 0u && stream.affects == 0.f && stream.draws.empty() && stream.hudCount == 0u;
     if (stream.generation == 0u || !std::isfinite(stream.affects))
         return false;
     if (viewProjection == nullptr)
@@ -100,6 +104,9 @@ inline bool validate(const Stream& stream, const float viewProjection[16], bool 
     }
     if (stream.draws.size() > kMaxDraws)
         return false;
+    if (stream.hudCount > stream.draws.size() || (stream.hudCount != 0u && hudProjection == nullptr))
+        return false;
+    const std::size_t worldCount = stream.draws.size() - stream.hudCount;
     for (std::size_t i = 0; i < stream.draws.size(); ++i) {
         const Draw& d = stream.draws[i];
         const level_shadow_model::Draw& g = d.geometry;
@@ -120,7 +127,7 @@ inline bool validate(const Stream& stream, const float viewProjection[16], bool 
         } else if (g.type != 4u) {
             return false;
         }
-        if (!level_shadow_model::validateDraw(g, viewProjection, inspect))
+        if (!level_shadow_model::validateDraw(g, i < worldCount ? viewProjection : hudProjection, inspect))
             return false;
         if (!d.base || !level_model_surface::validateImage(*d.base, inspect))
             return false;

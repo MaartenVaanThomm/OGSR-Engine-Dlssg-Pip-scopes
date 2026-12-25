@@ -17,9 +17,9 @@
 // this view's immediate mapEmissive is walked in its real front-to-back
 // order exactly like r__dsgraph_render.cpp:2118 sees it - but strictly
 // read-only. The map is neither cleared nor rendered; the later
-// r_dsgraph_render_emissive pass keeps its original bytes. A nonempty
-// mapHUDEmissive rejects the view loudly pending proof (never silently
-// skipped). The walk mirrors the wallmark in-order pass over the public
+// r_dsgraph_render_emissive pass keeps its original bytes. mapHUDEmissive is
+// walked the same way after it, with Device.mFullTransform_hud; those draws
+// come last and are counted in Stream::hudCount. The walk mirrors the wallmark in-order pass over the public
 // begin() node tree as a bounded local iterative pass (a local LIFO stack,
 // no recursion, no global or static scratch of any kind) and is guarded by
 // a catch-all that poisons instead of propagating. Visits are bounded by
@@ -259,21 +259,6 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
         failRow("emit_generation_mismatch");
         return;
     }
-    // HUD draws cannot share the world projection. Preserve the world list.
-    if (!dsgraph.mapHUDEmissive.empty() &&
-        !level_preview::omit(level_preview::Issue::Projection, "emissive", "emit_hud_nonempty"))
-    {
-        // Names what the harvest cannot draw before it fails.
-        dsgraph.mapHUDEmissive.traverse_left_right(dsgraph.context_id, [](u32, const R_dsgraph::mapSorted_T::value_type& it) {
-            const SPass* pass = it.second.se && !it.second.se->passes.empty() ? it.second.se->passes[0]._get() : nullptr;
-            Msg("LEVELEMIT hud_item precache=%u visual=%s vs=%s ps=%s", Device.dwPrecacheFrame,
-                it.second.pVisual ? it.second.pVisual->getDebugName().c_str() : "null",
-                pass && pass->vs ? pass->vs->cName.c_str() : "null", pass && pass->ps ? pass->ps->cName.c_str() : "null");
-        });
-        failRow("emit_hud_nonempty");
-        return;
-    }
-
     out.emissive = level_emissive::Stream{};
     out.emissive.active = true;
     out.emissive.generation = out.forward.generation;
@@ -293,19 +278,22 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     static_assert(sizeof(liveVp) == sizeof(Device.mFullTransform), "live VP must copy the full camera matrix");
     std::memcpy(&liveVp, &Device.mFullTransform, sizeof(liveVp));
 
-    try
-    {
+    // HUD draws carry the HUD transform, as R4's CHUDTransformHelper sets it.
+    Fmatrix hudVp;
+    std::memcpy(&hudVp, &Device.mFullTransform_hud, sizeof(hudVp));
+
+    // One bounded in-order walk; the draw cap covers both maps together.
+    uint32_t visits = 0;
+    auto walk = [&](const auto& map, const Fmatrix& vp) {
         std::vector<const R_dsgraph::mapSorted_T::value_type*> stack;
         stack.reserve(64);
-        const R_dsgraph::mapSorted_T::value_type* current =
-            dsgraph.mapEmissive.empty() ? nullptr : dsgraph.mapEmissive.begin();
-        uint32_t visits = 0;
+        const R_dsgraph::mapSorted_T::value_type* current = map.empty() ? nullptr : map.begin();
         while ((current != nullptr || !stack.empty()) && !level_live_bridge::state().failed)
         {
             if (visits >= level_emissive::kMaxDraws)
             {
                 failRow("emit_traverse_limit");
-                break;
+                return;
             }
             while (current != nullptr)
             {
@@ -322,10 +310,18 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
             }
             current = stack.back();
             stack.pop_back();
-            considerEmissiveItem(out.emissive, current->first, current->second, liveVp, dev, play, pip);
+            considerEmissiveItem(out.emissive, current->first, current->second, vp, dev, play, pip);
             ++visits;
             current = current->right;
         }
+    };
+
+    try
+    {
+        walk(dsgraph.mapEmissive, liveVp);
+        const size_t worldCount = out.emissive.draws.size();
+        walk(dsgraph.mapHUDEmissive, hudVp);
+        out.emissive.hudCount = static_cast<uint32_t>(out.emissive.draws.size() - worldCount);
     }
     catch (...)
     {

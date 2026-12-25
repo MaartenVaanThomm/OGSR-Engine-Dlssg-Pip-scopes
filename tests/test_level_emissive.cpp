@@ -313,6 +313,27 @@ TEST(LevelEmissive, ValidateGoodAndSharing) {
     CHECK(BothPaths(shared, vp));
 }
 
+TEST(LevelEmissive, ValidateHudDraws) {
+    float vp[16];
+    Nonsymmetric(vp);
+    float hud[16];
+    for (std::uint32_t i = 0; i < 16u; ++i)
+        hud[i] = vp[i] * 2.f;
+    auto rigid = MakeRigidMesh();
+    auto img = MakeImage();
+    Stream s = MakeStream({MakeRigidDraw(rigid, vp, 0, Mode::Lamp, img),
+                           MakeRigidDraw(rigid, hud, 1, Mode::Emissive, img)});
+    s.hudCount = 1;
+    CHECK(validate(s, vp, true, hud));
+    CHECK(validate(s, vp, false, hud));
+    CHECK(!validate(s, vp, false, nullptr)); // HUD draws need their transform
+    CHECK(!validate(s, vp, false, vp));      // and are not world draws
+    s.hudCount = 0;
+    CHECK(!validate(s, vp, false, hud));
+    s.hudCount = 3; // more than the draws
+    CHECK(!validate(s, vp, false, hud));
+}
+
 TEST(LevelEmissive, ValidateBounds) {
     float vp[16];
     Nonsymmetric(vp);
