@@ -32,7 +32,7 @@ A full picture is compared only from play frame 800, where the exposure has sett
 
 `sun` looks at the sun. The `bind_stalker.script` made by `place/make_place_script.py --yaw 85.2 --time 08:00 --weather default_np_clear3` advances the game clock to 08:00, sets that weather with the dynamic weather script stopped, and turns the actor. The scorer refuses runs whose script hashes differ (also on `pond`).
 
-`shots` covers the smoke and other effects of the player's own shooting. The R4 scouting of the same replay gave: effects 176807 and 227708 px (998, 1004), sky about 455000 to 480000, weapon 830000 to 880000, unlit about 1900000, ui about 178000.
+`shots` covers the frames after the player's own shooting. Its `effects` class is everything `render_forward` changes, not only the smoke (the draw counts include water and other transparent draws). Its R4 results are under Later scouting.
 
 ### Sizes that need a Vulkan run
 
@@ -94,6 +94,19 @@ The R4 repeat is clean.
 | px changed at `combined` | 501349 | 427841 | 385671 | 210132 | 66184 | 0 |
 
 Nothing changes before `combined`. Sun shafts off and lens flare off change 0 px on all six frames, and the R4 repeat has no bad pixel.
+
+**`shots`: every required size is met** (`D:\VKN7\s4`), frames 998 and 1004:
+
+| Measure | Result |
+|---|---|
+| effects (minimum 100000) | 176807 and 227708 px |
+| sky, weapon, unlit, ui (minimum 20000) | at least 455876, 828988, 1916488, 178336 px |
+| grass, rest of the geometry | 51846 and 43896; 365421 and 364222 px |
+| weak bloom, at `combined` (nothing earlier) | 777733 and 904336 px |
+| R4 repeat | no bad pixel |
+| particle draws | 15 and 20 |
+
+No rain, volumetric light, fluid volume, faded portal, HUD sorted or HUD emissive draw, and no `NOT DRAWN` line.
 
 **Runtime marks: closed, drawn, tested offscreen, not compared with R4.** The last attempt (`D:\VKN7\s5`, the build that seeds mark rotation in reference replay) put the actor 2 m from a wooden fence; a two-round burst fired and left visible bullet holes. The R4 repeat had no bad pixel, but the class was 0 px at frame 850 and 7 px at 1200, below the 200 set beforehand. The fence is very dark at that hour, so the holes (about 40 x 40 px) mostly change the picture by 6/255 or less: against `r__wallmark_ttl 1`, at `post_pp`, 590 px near the holes differ by more than 2/255 and 24 px by more than 6/255 at frame 1200. No further marks round (lead's rule); `no_runtime_marks` is not used.
 
