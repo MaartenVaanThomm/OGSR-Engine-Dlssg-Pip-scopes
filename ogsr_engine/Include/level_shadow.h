@@ -72,6 +72,7 @@
 // layout still carries the UV, those paths just never consume it).
 // Author: Muse Spark 1.3 (Meta, T3 Code)
 
+#include <optional>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -141,6 +142,8 @@ struct Stream {
     Cascade cascades[3]{};
     Wind wind{};
     SunSizes sizes{};
+    // r_smap_2side as R4 draws the cascades; unset until the collector reads it.
+    std::optional<bool> twoSided{};
 };
 
 constexpr float kCascadeSpans[3] = {25.f, 60.f, 160.f};

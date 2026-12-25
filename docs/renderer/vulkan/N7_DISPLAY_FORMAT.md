@@ -2,6 +2,8 @@
 
 **Author: Claude Opus 5.6 (Claude Code), Vulkan lead · 24 December 2026**
 
+**Corrections (transparent state source, old-style lens flare): Claude Sonnet 5.6 (Claude Code), on the lead's instruction · 25 December 2026**
+
 > **Status: final, 24 December 2026.** Checked against the accepted DX12 N8 M2 (`2f2ca804c`). `vk_frame.h` moves to ABI 14 in V5, on top of the build that V4 is approved on, not before.
 >
 > Changed since the draft: particle culling has three states instead of one bit, HUD particles get their own matrix (the draft named the wrong one), and the scene's encoding has a rule.
@@ -30,6 +32,7 @@ V5 has to match the picture ordinary R4 shows, so it needs what R4 does between 
 | Final combine: bloom, screen-space sun flare, lamp flares, exposure, saturation, gamma, colour grading | On | Drawn, except lamp flares (refused by name, check 1) |
 | Motion blur (`r2_mblur_enable`), sky debanding, indirect light | Off | **Refused by name** |
 | Sun gradient sprite (`RenderFlares`) | On. The old-style flares stay off in the vanilla mode | Drawn |
+| Old-style lens flare (`r_lens_flare_mode old_style_flare`) with `r_lens_flare` on | Off in the vanilla mode | **Refused by name** |
 | `phase_pp`: tint, grey, noise, double vision, brightness | Always runs. Neutral unless a script or an injury sets it | Drawn, without the colour map (`param_color_map_influence` above 0.001 is refused) |
 | UI | On | ABI 13 |
 
@@ -127,7 +130,7 @@ The scale lives in the module: two 1x1 `R32_SFLOAT` images that swap after every
 | `Wallmarks` | `LevelDraw::mode` gets values: 1 alpha, 2 multiply (destination colour, source colour), 3 opaque with depth write. No size change | `effects_wallmarkblend`, `mult` and `set` differ only there |
 | `ParticleDraw` | `reserved` becomes `state`. Bits 0 and 1 cull: 1 none, 2 back faces (`CULL_CCW`), 3 front faces (`CULL_CW`). Bit 2: clamped sprite. Bit 3: HUD projection | R4 picks one of three cull states per effect (`ParticleEffect.cpp:563`). The front face is clockwise on screen |
 | `Blended` | Adds `const float* hudViewProjection` as its last field: 16 floats, `Device.mFullTransform_hud2`. Null exactly when no particle has the HUD bit. The size grows by 8 | HUD particles are in world space, and `mFullTransform_hud2` contains the camera position (`device.cpp:241-244`). `FlatScene::handsProjection` is `mFullTransform_hud`, which doesn't, so it must not be used here. These draws use the viewport depth range 0 to 0.02, as the hands |
-| `TransparentDraw` | `reserved` becomes `state`: bits 0 to 7 blend (1 alpha, 2 additive, 3 source-alpha additive), bit 8 depth write | `forward_collimator` is additive |
+| `TransparentDraw` | `reserved` becomes `state`: bits 0 to 7 blend (1 alpha, 2 additive one/one, 3 source-alpha additive), bit 8 depth write. The value is read from the pass (source, destination, operation, depth write), never from the family or the shader pair. Any other combination is refused by name | `forward_collimator.s` blends srcalpha/invsrcalpha (1); `models_collimator.s` and `models_collimsight.s` blend srcalpha/one (3, not 2) |
 | `SunShadows` | `reserved` becomes `twoSided` | `r_smap_2side`, on by default |
 | `LocalShadows` | Adds `twoSided` and `reserved`, size 32 | `r_smap_lights_2side`, off by default |
 | Validator | `blended` requires `forward` | Both use the scene copy that forward creates |

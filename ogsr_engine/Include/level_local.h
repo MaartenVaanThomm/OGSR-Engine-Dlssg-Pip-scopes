@@ -67,6 +67,7 @@
 // (false). No allocation, no exceptions.
 // Author: Muse Spark 1.3 (Meta, T3 Code)
 
+#include <optional>
 #include <bitset>
 #include <bit>
 #include <cmath>
@@ -140,6 +141,8 @@ struct Stream {
     std::shared_ptr<const level_model_surface::Image> cookie2{};
     CookieMask cookie2Mask{};
     Sizes sizes{};
+    // r_smap_lights_2side; unset until the collector reads it.
+    std::optional<bool> twoSided{};
 };
 
 // Portable failure diagnosis for validate(): reason names the first failed

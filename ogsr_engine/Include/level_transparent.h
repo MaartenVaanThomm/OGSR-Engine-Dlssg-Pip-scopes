@@ -130,6 +130,9 @@ struct Draw {
     level_wallmark::Draw level{};
     std::uint32_t hemiImage = UINT32_MAX;
     std::uint32_t lightImage = UINT32_MAX;
+    // Bits 0-7 blend (1 SRCALPHA/INVSRCALPHA, 2 ONE/ONE, 3 SRCALPHA/ONE), bit 8 depth write.
+    // 0: unset. forward_collimator is 1, models_collimsight 3.
+    std::uint32_t state = 0;
 };
 
 struct Stream {

@@ -294,12 +294,14 @@ level_wallmark::Draw surface(uint32_t ordinal, uint32_t uvOffset)
     level_wallmark::Draw d{};
     d.ordinal = ordinal, d.visual = 5, d.stride = 32, d.vertexCount = 4, d.indexCount = 6, d.image = 1;
     d.uvOffset = uvOffset;
+    d.mode = 1;
     return d;
 }
 level_particles::Draw particle(uint32_t ordinal, level_particles::Phase phase, level_particles::Blend blend)
 {
     level_particles::Draw d{};
     d.phase = phase, d.blend = blend, d.ordinal = ordinal, d.image = picture("particle");
+    d.state = 1;
     d.vertices.resize(4);
     return d;
 }
@@ -308,6 +310,7 @@ level_transparent::Draw planes(uint32_t ordinal, level_transparent::Family famil
     const std::shared_ptr<const level_transparent::Normals>& normals)
 {
     level_transparent::Draw d{};
+    d.state = 1;
     d.ordinal = ordinal, d.family = family, d.hemi = 0.25f, d.sun = 0.5f, d.lod = 0.75f;
     d.model = modelDraw(ordinal, mesh), d.normals = normals, d.base = picture("glass");
     return d;
@@ -403,6 +406,7 @@ struct Fixture
         on(view.shadows, view.receiver, view.local, view.wallmarks, view.meadow, view.equipment, view.emissive,
             view.forward, view.transparent, view.particles);
         view.shadows.wind.image = 3;
+        view.heightFog = true, view.shadows.twoSided = true, view.local.twoSided = false;
         for (auto& c : view.shadows.cascades)
             identity(c.transform);
     }
@@ -478,6 +482,7 @@ struct Fixture
 
         using level_transparent::Family;
         level_transparent::Draw lightmap{};
+        lightmap.state = 1;
         lightmap.ordinal = 3, lightmap.family = Family::Lightmap, lightmap.level = surface(3, 24);
         lightmap.hemiImage = 2, lightmap.lightImage = 3;
         level_transparent::Draw environment = planes(1, Family::Environment, mesh, normals);
@@ -1096,6 +1101,127 @@ TEST(VkFrame, Abi14Corrections)
     view = v;
     view.wind = nullptr;
     CHECK_EQ(section(vk_frame::Section::wind), 1u);
+}
+
+TEST(VkFrame, PackerRefusesUnsetSourceValues)
+{
+    const auto refuses = [](auto&& unset, const char* token) {
+        Fixture f;
+        unset(f.view);
+        std::string error;
+        CHECK(f.pack(error) == nullptr);
+        CHECK_EQ(error, std::string(token));
+    };
+    refuses([](level_view::View& v) { v.heightFog.reset(); }, "height_fog_unset");
+    refuses([](level_view::View& v) { v.shadows.twoSided.reset(); }, "sun_two_sided_unset");
+    refuses([](level_view::View& v) { v.local.twoSided.reset(); }, "local_two_sided_unset");
+    refuses([](level_view::View& v) { v.wallmarks.draws[1].mode = 0; }, "wallmark_mode_unset");
+    refuses([](level_view::View& v) { v.transparent.sorted[0].state = 0; }, "transparent_state_unset");
+    refuses([](level_view::View& v) { v.transparent.distort[0].state = 0; }, "transparent_state_unset");
+    refuses([](level_view::View& v) { v.particles.draws[0].state = 0; }, "particle_state_unset");
+    refuses([](level_view::View& v) { v.particles.draws[0].state = 1u | 8u; }, "particle_hud_matrix_unset");
+}
+
+TEST(VkFrame, PackerCarriesSourceValues)
+{
+    Fixture f;
+    f.view.heightFog = false, f.view.shadows.twoSided = false, f.view.local.twoSided = true;
+    f.view.wallmarks.draws[0].mode = 2, f.view.wallmarks.draws[1].mode = 3;
+    f.view.transparent.sorted[0].state = 3u | (1u << 8);
+    f.view.particles.draws[0].state = 3u | 4u | 8u;
+    std::array<float, 16> matrix{};
+    matrix[0] = 5.f;
+    f.view.particles.hudViewProjection = matrix;
+    const vk_frame::Frame* frame = f.pack();
+    CHECK(frame != nullptr);
+    if (!frame)
+        return;
+    CHECK_EQ(f.check(*frame), std::string());
+    const vk_frame::View& v = frame->views[0];
+    CHECK_EQ(v.heightFog, 0u);
+    CHECK_EQ(v.sun->twoSided, 0u);
+    CHECK_EQ(v.local->twoSided, 1u);
+    CHECK_EQ(v.wallmarks->draws[0].mode, 2u);
+    CHECK_EQ(v.wallmarks->draws[1].mode, 3u);
+    CHECK_EQ(v.blended->transparent[0].state, 3u | (1u << 8));
+    CHECK(v.blended->hudViewProjection && v.blended->hudViewProjection[0] == 5.f);
+    uint32_t hud = 0;
+    for (uint32_t i = 0; i < v.blended->particleCount; ++i)
+        hud += v.blended->particles[i].state == (3u | 4u | 8u);
+    CHECK_EQ(hud, 1u);
+}
+
+namespace
+{
+level_display::Source displaySource()
+{
+    level_display::Source d{};
+    d.drawShafts = true, d.drawFlare = true;
+    d.shafts = level_display::Shafts{1.f, 2.f, 3.f};
+    level_display::Flare flare{};
+    flare.corners[5] = 6.f, flare.color[1] = 0.5f, flare.image = picture("flare");
+    d.flare = flare;
+    level_display::Final final{};
+    final.color = 7, final.gray = 8, final.brightness = {1.f, 2.f, 3.f}, final.noise = {4.f, 5.f, 6.f, 7.f};
+    d.final = final;
+    d.middleGray = {1.f, 0.f, 1.f, 0.f}, d.bloom = {1.f, 2.f, 3.f, 4.f}, d.blur = {1.f, 2.f, 3.f, 4.f};
+    d.exposure = 1.1f, d.gamma = 0.9f, d.saturation = 1.f, d.flareBlend = 0.25f;
+    d.grading = {0.1f, 0.2f, 0.3f}, d.sunDirection = {0.f, -1.f, 0.f}, d.sunColor = {4.f, 5.f, 6.f};
+    d.useAces = true, d.combineBloom = false;
+    d.noiseImage = picture("noise"), d.blueNoise = picture("blue");
+    return d;
+}
+} // namespace
+
+TEST(VkFrame, PackerCarriesTheDisplaySource)
+{
+    Fixture f;
+    f.view.display = displaySource();
+    f.sections = vk_frame::Section::all;
+    const vk_frame::Frame* frame = f.pack();
+    CHECK(frame != nullptr);
+    if (!frame)
+        return;
+    CHECK_EQ(f.check(*frame), std::string());
+    const vk_frame::Display* d = frame->views[0].display;
+    CHECK(d && d->shafts && d->flare);
+    if (!d || !d->shafts || !d->flare)
+        return;
+    CHECK_EQ(d->shafts->radius, 3.f);
+    CHECK_EQ(d->flare->corners[1][1], 6.f);
+    CHECK_EQ(std::string(frame->images[d->flare->image].name), std::string("flare"));
+    CHECK_EQ(d->final.gray, 8u);
+    CHECK_EQ(d->final.noise[3], 7.f);
+    CHECK_EQ(std::string(frame->images[d->final.noiseImage].name), std::string("noise"));
+    CHECK_EQ(std::string(frame->images[d->blueNoise].name), std::string("blue"));
+    CHECK_EQ(d->bloom[3], 4.f);
+    CHECK_EQ(d->flareBlend, 0.25f);
+    CHECK_EQ(d->sunColor[2], 6.f);
+    CHECK_EQ(d->flags, 1u);
+
+    f.view.display->drawShafts = false, f.view.display->drawFlare = false;
+    f.view.display->shafts.reset(), f.view.display->flare.reset();
+    frame = f.pack();
+    CHECK(frame && !frame->views[0].display->shafts && !frame->views[0].display->flare);
+}
+
+TEST(VkFrame, PackerRefusesUnsetDisplayValues)
+{
+    const auto refuses = [](auto&& unset, const char* token) {
+        Fixture f;
+        f.view.display = displaySource();
+        f.sections = vk_frame::Section::all;
+        unset(*f.view.display);
+        std::string error;
+        CHECK(f.pack(error) == nullptr);
+        CHECK_EQ(error, std::string(token));
+    };
+#define UNSET(field) refuses([](level_display::Source& d) { d.field = {}; }, "display_" #field "_unset");
+    UNSET(drawShafts) UNSET(drawFlare) UNSET(shafts) UNSET(flare) UNSET(final) UNSET(middleGray) UNSET(bloom)
+    UNSET(blur) UNSET(exposure) UNSET(gamma) UNSET(saturation) UNSET(flareBlend) UNSET(grading)
+    UNSET(sunDirection) UNSET(sunColor) UNSET(useAces) UNSET(combineBloom) UNSET(noiseImage) UNSET(blueNoise)
+#undef UNSET
+    refuses([](level_display::Source& d) { d.flare->image = nullptr; }, "display_flare_image_unset");
 }
 
 TEST(VkFrame, ShadowFlagAfterPrefixIsRejected)
