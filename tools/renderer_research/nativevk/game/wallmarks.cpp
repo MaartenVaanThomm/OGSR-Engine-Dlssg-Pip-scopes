@@ -4,6 +4,7 @@
 #include "buffers.h"
 #include "level_gpu.h"
 #include "n7_spv.h"
+#include "runtime_spv.h"
 #include "textures.h"
 #include "wallmark_spv.h"
 
@@ -38,9 +39,13 @@ struct WallmarkPass::State
     VkPipelineLayout layout{};
     VkDescriptorPool pool{};
     VkPipeline pipelines[2][2][2]{}; // [uv at 28][cull none][pinned normal]
-    MappedBuffer constants;
+    MappedBuffer constants, runtimeVertices;
+    VkDescriptorSetLayout runtimeSetLayout{};
+    VkPipelineLayout runtimeLayout{};
+    VkDescriptorPool runtimePool{};
+    VkPipeline runtimePipelines[2][2]{}; // [blood][cull none]
 
-    State(VkPhysicalDevice physical, VkDevice device) : physical(physical), device(device), constants(device) {}
+    State(VkPhysicalDevice physical, VkDevice device) : physical(physical), device(device), constants(device), runtimeVertices(device) {}
     ~State()
     {
         for (const auto& uv : pipelines)
@@ -51,6 +56,12 @@ struct WallmarkPass::State
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
         if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
         if (sampler) vkDestroySampler(device, sampler, nullptr);
+        for (const auto& mode : runtimePipelines)
+            for (const VkPipeline p : mode)
+                if (p) vkDestroyPipeline(device, p, nullptr);
+        if (runtimePool) vkDestroyDescriptorPool(device, runtimePool, nullptr);
+        if (runtimeLayout) vkDestroyPipelineLayout(device, runtimeLayout, nullptr);
+        if (runtimeSetLayout) vkDestroyDescriptorSetLayout(device, runtimeSetLayout, nullptr);
     }
 
     VkPipeline createPipeline(uint32_t uvOffset, VkCullModeFlags cull, bool pinnedNormal) const
@@ -110,6 +121,113 @@ struct WallmarkPass::State
                     pipelines[uv][cull][pinned] = createPipeline(
                         uv ? 28 : 24, cull ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT, pinned != 0);
         constants.ensure(memory, sizeof(Constants), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        createRuntime();
+    }
+
+    void createRuntime()
+    {
+        constexpr VkShaderStageFlags ps = VK_SHADER_STAGE_FRAGMENT_BIT;
+        const VkDescriptorSetLayoutBinding bindings[3]{{16, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, ps},
+            {17, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, ps}, {48, VK_DESCRIPTOR_TYPE_SAMPLER, 1, ps}};
+        VkDescriptorSetLayoutCreateInfo setInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        setInfo.bindingCount = 3;
+        setInfo.pBindings = bindings;
+        require(vkCreateDescriptorSetLayout(device, &setInfo, nullptr, &runtimeSetLayout), "runtime mark set layout");
+        const VkPushConstantRange range{VK_SHADER_STAGE_VERTEX_BIT | ps, 0, 80};
+        VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        layoutInfo.setLayoutCount = 1;
+        layoutInfo.pSetLayouts = &runtimeSetLayout;
+        layoutInfo.pushConstantRangeCount = 1;
+        layoutInfo.pPushConstantRanges = &range;
+        require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &runtimeLayout), "runtime mark pipeline layout");
+        const VkVertexInputBindingDescription binding{0, sizeof(level_particles::Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
+        const VkVertexInputAttributeDescription attributes[3]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+            {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 12}, {2, 0, VK_FORMAT_R32G32_SFLOAT, 16}};
+        for (int blood = 0; blood < 2; ++blood)
+            for (int cull = 0; cull < 2; ++cull)
+            {
+                VkPipelineColorBlendAttachmentState blend{};
+                blend.blendEnable = VK_TRUE;
+                blend.srcColorBlendFactor = blood ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_DST_COLOR;
+                blend.dstColorBlendFactor =
+                    blood ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_SRC_COLOR;
+                // Multiply writes no alpha; blood blends it as the colour.
+                blend.srcAlphaBlendFactor = blood ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_ZERO;
+                blend.dstAlphaBlendFactor = blood ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ONE;
+                blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                    VK_COLOR_COMPONENT_B_BIT | (blood ? VK_COLOR_COMPONENT_A_BIT : 0);
+                PipelineDesc desc;
+                desc.vertex = {runtime_spv::VSMain, "VSMain"};
+                desc.pixel = blood ? Shader{runtime_spv::BloodPS, "BloodPS"}
+                                   : Shader{runtime_spv::MultiplyPS, "MultiplyPS"};
+                desc.layout = runtimeLayout;
+                desc.bindings = {&binding, 1};
+                desc.attributes = attributes;
+                desc.colors = kColor;
+                desc.depth = kDepth;
+                desc.depthWrite = false;
+                desc.blend = {&blend, 1};
+                desc.cull = cull ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
+                runtimePipelines[blood][cull] = graphicsPipeline(device, desc);
+            }
+    }
+
+    // One set per batch; the vertices of all batches in one buffer.
+    std::vector<VkDescriptorSet> fillRuntime(const WallmarkInputs& in)
+    {
+        const vk_frame::Wallmarks& w = *in.wallmarks;
+        if (runtimePool)
+            vkDestroyDescriptorPool(device, runtimePool, nullptr);
+        runtimePool = VK_NULL_HANDLE;
+        if (!w.runtimeCount)
+            return {};
+        if (!in.frameImages)
+            throw std::runtime_error("wallmarks: runtime batches without images");
+        VkDeviceSize bytes = 0;
+        for (uint32_t i = 0; i < w.runtimeCount; ++i)
+            bytes += VkDeviceSize(w.runtime[i].vertexCount) * sizeof(level_particles::Vertex);
+        runtimeVertices.ensure(memory, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        const VkDescriptorPoolSize sizes[2]{{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, w.runtimeCount * 2},
+            {VK_DESCRIPTOR_TYPE_SAMPLER, w.runtimeCount}};
+        VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        poolInfo.maxSets = w.runtimeCount;
+        poolInfo.poolSizeCount = 2;
+        poolInfo.pPoolSizes = sizes;
+        require(vkCreateDescriptorPool(device, &poolInfo, nullptr, &runtimePool), "runtime mark pool");
+        const std::vector<VkDescriptorSetLayout> layouts(w.runtimeCount, runtimeSetLayout);
+        std::vector<VkDescriptorSet> sets(w.runtimeCount);
+        VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        allocate.descriptorPool = runtimePool;
+        allocate.descriptorSetCount = w.runtimeCount;
+        allocate.pSetLayouts = layouts.data();
+        require(vkAllocateDescriptorSets(device, &allocate, sets.data()), "runtime mark sets");
+        VkDeviceSize at = 0;
+        for (uint32_t i = 0; i < w.runtimeCount; ++i)
+        {
+            const vk_frame::WallmarkBatch& b = w.runtime[i];
+            const size_t size = size_t(b.vertexCount) * sizeof(level_particles::Vertex);
+            std::memcpy(runtimeVertices.mapped + at, b.vertices, size);
+            at += size;
+            // Multiply samples as smp_rtlinear (clamp), blood as smp_base.
+            const VkDescriptorImageInfo images[3]{
+                {VK_NULL_HANDLE, in.frameImages->view(b.image), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                {VK_NULL_HANDLE, in.objectId, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                {b.mode == 4 ? in.levelTextures->sampler() : sampler, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}};
+            const uint32_t slots[3]{16, 17, 48};
+            std::array<VkWriteDescriptorSet, 3> writes{};
+            for (uint32_t s = 0; s < 3; ++s)
+            {
+                writes[s] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                writes[s].dstSet = sets[i];
+                writes[s].dstBinding = slots[s];
+                writes[s].descriptorCount = 1;
+                writes[s].descriptorType = s < 2 ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLER;
+                writes[s].pImageInfo = &images[s];
+            }
+            vkUpdateDescriptorSets(device, 3, writes.data(), 0, nullptr);
+        }
+        runtimeVertices.flush();
+        return sets;
     }
 
     std::vector<VkDescriptorSet> fill(const WallmarkInputs& in)
@@ -175,11 +293,12 @@ struct WallmarkPass::State
         if (!in.wallmarks)
             throw std::runtime_error("wallmarks: missing inputs");
         const vk_frame::Wallmarks& w = *in.wallmarks;
-        if (!w.count)
+        if (!w.count && !w.runtimeCount)
             return 0;
         if (!in.level || !in.levelTextures || !in.objectId)
             throw std::runtime_error("wallmarks: missing level, textures or object id");
-        const std::vector<VkDescriptorSet> sets = fill(in);
+        const std::vector<VkDescriptorSet> sets = w.count ? fill(in) : std::vector<VkDescriptorSet>{};
+        const std::vector<VkDescriptorSet> runtimeSets = fillRuntime(in);
 
         VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         color.imageView = albedo.view();
@@ -197,6 +316,22 @@ struct WallmarkPass::State
         rendering.pDepthAttachment = &tested;
         vkCmdBeginRendering(command, &rendering);
         setViewport(command, albedo.extent());
+        VkDeviceSize vertexAt = 0;
+        for (uint32_t i = 0; i < w.runtimeCount; ++i)
+        {
+            const vk_frame::WallmarkBatch& b = w.runtime[i];
+            float push[20]{};
+            std::memcpy(push, w.viewProjection, 64);
+            push[16] = b.blood[0], push[17] = b.blood[1];
+            vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, runtimePipelines[b.mode == 4][b.cull == 1]);
+            vkCmdBindDescriptorSets(
+                command, VK_PIPELINE_BIND_POINT_GRAPHICS, runtimeLayout, 0, 1, &runtimeSets[i], 0, nullptr);
+            vkCmdPushConstants(command, runtimeLayout,
+                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), push);
+            vkCmdBindVertexBuffers(command, 0, 1, &runtimeVertices.buffer, &vertexAt);
+            vkCmdDraw(command, b.vertexCount, 1, 0, 0);
+            vertexAt += VkDeviceSize(b.vertexCount) * sizeof(level_particles::Vertex);
+        }
         for (uint32_t i = 0; i < w.count; ++i)
         {
             const vk_frame::LevelDraw& d = w.draws[i];

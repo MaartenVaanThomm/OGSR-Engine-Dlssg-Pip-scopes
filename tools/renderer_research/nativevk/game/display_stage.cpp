@@ -12,6 +12,7 @@
 #include "scene_encode.h"
 #include "second_order.h"
 #include "textures.h"
+#include "tracers.h"
 
 #include <cstring>
 #include <fstream>
@@ -55,13 +56,15 @@ struct DisplayStage::State
     VkPhysicalDeviceMemoryProperties memory{};
     SceneEncode encode;
     SecondOrder second;
+    TracerPass tracers;
     MappedBuffer readback;
     VkExtent2D extent{};
     bool captured = false;
 
     State(VkPhysicalDevice physical, VkDevice device)
         : physical(physical), device(device), encode(physical, device, VK_FORMAT_R16G16B16A16_SFLOAT),
-          second(physical, device), readback(device)
+          second(physical, device), tracers(physical, device),
+          readback(device)
     {
         vkGetPhysicalDeviceMemoryProperties(physical, &memory);
     }
@@ -247,6 +250,20 @@ void DisplayStage::record(VkCommandBuffer command, const DisplayStageInputs& in)
         s.copy(command, in.chain->image("toned")->image(), kRead, Toned);
         s.copy(command, in.chain->scale().image(), kRead, Exposure);
         s.copy(command, in.output, kColor, Output);
+    }
+    // R4 draws the tracers after phase_pp, over the final image.
+    if (view.display->tracers)
+    {
+        layout(command, in.output, kColor, kColor);
+        TracerInputs tracer;
+        tracer.batch = view.display->tracers;
+        tracer.frameImages = in.frameImages;
+        tracer.position = in.position;
+        tracer.viewProjection = view.scene->vp;
+        tracer.view = view.deferred->view;
+        tracer.output = in.outputView;
+        tracer.extent = in.extent;
+        s.tracers.record(command, tracer);
     }
 }
 

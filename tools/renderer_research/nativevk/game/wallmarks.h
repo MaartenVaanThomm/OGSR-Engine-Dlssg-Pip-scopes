@@ -9,6 +9,8 @@
 // LESS_OR_EQUAL without write; blend src alpha / inverse src alpha and colour
 // mask RGB (effects_wallmarkblend.s); smp_rtlinear (clamp, linear, no mip
 // blend). R4's stencil >= 1 test is the module's object id != 0 discard.
+// Runtime batches (bullet holes, blood) draw first: mode 2 multiply, mode 4
+// blood (runtime.hlsl).
 // vk_frame carries no blend variant, so effects_wallmarkmult.s and
 // effects_wallmarkset.s cannot be told apart and are drawn as blend, as the DX12
 // host does (r5_native_wallmark.h).
@@ -32,6 +34,8 @@ struct WallmarkInputs
     const LevelGpu* level = nullptr;
     const Textures* levelTextures = nullptr; // by level texture ID
     VkImageView objectId = VK_NULL_HANDLE;   // R32_UINT, SHADER_READ_ONLY_OPTIMAL
+    // Runtime batches only: their images, by Frame::images index.
+    const Textures* frameImages = nullptr;
     // Test only: the planted fault is NONE.
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
     // Test only: the planted fault is the pinned .bgr vertex shader.

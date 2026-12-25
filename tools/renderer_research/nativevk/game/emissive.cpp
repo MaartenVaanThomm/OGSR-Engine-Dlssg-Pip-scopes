@@ -227,6 +227,12 @@ struct EmissivePass::State
         VkDeviceSize vertexAt = 0, indexAt = 0;
         for (uint32_t i = 0; i < e.count; ++i)
         {
+            if (e.hudCount && i == e.count - e.hudCount)
+            {
+                const float h = static_cast<float>(accum.extent().height);
+                const VkViewport nearRange{0.f, h, static_cast<float>(accum.extent().width), -h, 0.f, in.hudDepth};
+                vkCmdSetViewport(command, 0, 1, &nearRange);
+            }
             const vk_frame::ModelDraw& d = e.draws[i].model;
             const vk_frame::Mesh& mesh = in.meshes[d.mesh];
             const VkDeviceSize stride = mesh.stride;

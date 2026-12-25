@@ -2513,7 +2513,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     if (planted::fault() != planted::Fault::None && s.log)
         s.log("R5VK planted fault %s", planted::name(planted::fault()));
     if (planted::fault() == planted::Fault::WallmarksBeforeGrass && sections && sections->wallmarks &&
-        sections->wallmarks->count)
+        (sections->wallmarks->count || sections->wallmarks->runtimeCount))
     {
         check(s.levelGpu != nullptr, "wallmark section without uploaded level");
         vkCmdEndRendering(cmd);
@@ -2657,7 +2657,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     slot.targets[0].toSampled(cmd);
     // Wallmarks go over the albedo after the HUD, tested against its depth
     // and masked by the object id (R4 r4_R_render.cpp:671).
-    if (!marked && sections && sections->wallmarks && sections->wallmarks->count)
+    if (!marked && sections && sections->wallmarks && (sections->wallmarks->count || sections->wallmarks->runtimeCount))
     {
         check(s.levelGpu != nullptr, "wallmark section without uploaded level");
         reopen();

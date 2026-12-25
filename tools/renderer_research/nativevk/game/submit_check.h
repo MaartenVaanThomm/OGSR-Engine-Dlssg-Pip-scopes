@@ -102,14 +102,16 @@ inline DrawCounts blendedCounts(const vk_frame::View& view)
         {
             const vk_frame::PassItem& item = items.items[i];
             if (item.kind != static_cast<uint32_t>(vk_frame::ItemKind::Transparent))
-                ++(distort ? c.distortion : c.particles);
+                ++c.particles;
             else if (b->transparent[item.index].family == static_cast<uint32_t>(level_transparent::Family::Glass))
                 ++c.glass;
             else
                 ++c.transparent;
+            c.distortion += distort; // every distortion entry, as R4DUMP counts
         }
     };
-    list(b->additive, false);
+    // Additive particles are in R4's forward (priority 1) graph.
+    c.forward += b->additive.count;
     list(b->sorted, false);
     list(b->distort, true);
     return c;

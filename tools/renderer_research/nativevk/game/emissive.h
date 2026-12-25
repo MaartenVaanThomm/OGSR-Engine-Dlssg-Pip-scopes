@@ -30,6 +30,9 @@ struct EmissiveInputs
     VkSampler sampler = VK_NULL_HANDLE;    // s0 instead of frameImages->sampler()
     // Test only: the planted fault is NONE.
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
+    // Depth range of the last Emissive::hudCount draws (R4's rmNear, as the
+    // hands). The test plants 1.
+    float hudDepth = 0.02f;
 };
 
 class EmissivePass

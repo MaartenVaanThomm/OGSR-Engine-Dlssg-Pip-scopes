@@ -10,3 +10,9 @@ add_custom_command(OUTPUT "${wallmark_spv}"
     WORKING_DIRECTORY "${game_root}"
     DEPENDS "${game_root}/compile_wallmarks.py" "${n7_spv}" VERBATIM)
 target_sources(n7_offscreen PRIVATE "${wallmark_spv}")
+set(runtime_spv "${CMAKE_CURRENT_BINARY_DIR}/runtime_spv.h")
+add_custom_command(OUTPUT "${runtime_spv}"
+    COMMAND "${Python3_EXECUTABLE}" -B compile_runtime.py "${runtime_spv}"
+    WORKING_DIRECTORY "${game_root}"
+    DEPENDS "${game_root}/compile_runtime.py" "${game_root}/runtime.hlsl" "${game_root}/compile_n7.py" VERBATIM)
+target_sources(n7_offscreen PRIVATE "${runtime_spv}")

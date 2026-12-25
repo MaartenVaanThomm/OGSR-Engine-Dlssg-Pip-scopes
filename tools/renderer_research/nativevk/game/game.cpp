@@ -185,10 +185,10 @@ struct Renderer
     // finished.
     const gamevk::Textures* lightImages(const vk_frame::Frame& input, const vk_frame::SunShadows* sun,
         const vk_frame::LocalShadows* local, const vk_frame::Meadow* meadow,
-        const vk_frame::Emissive* emissive, uint32_t slot, bool display)
+        const vk_frame::Emissive* emissive, uint32_t slot, bool display, bool runtimeMarks)
     {
         // The display route samples its sprites as smp_base does.
-        bool needed = display || (meadow && (meadow->grassCount || meadow->lodCount)) ||
+        bool needed = display || runtimeMarks || (meadow && (meadow->grassCount || meadow->lodCount)) ||
             (emissive && emissive->count);
         const auto graph = [&](const vk_frame::CasterGraph& g) {
             for (uint32_t i = 0; i < g.modelCount; ++i)
@@ -1146,7 +1146,8 @@ struct Renderer
             sections.meshCount = input.meshCount;
             const bool display = view.sections & vk_frame::Section::display && view.display;
             sections.frameImages = lightImages(input, sections.sun, sections.local, sections.meadow,
-                sections.emissive, target.slot, display);
+                sections.emissive, target.slot, display,
+                sections.wallmarks && sections.wallmarks->runtimeCount);
             std::vector<VkImageView> cubes;
             if (display)
             {

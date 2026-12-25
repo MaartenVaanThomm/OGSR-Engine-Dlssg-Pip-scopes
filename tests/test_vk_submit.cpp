@@ -190,12 +190,12 @@ TEST(VkSubmit, CountsForwardAndBlendedDraws)
     view.sections = vk_frame::Section::forward | vk_frame::Section::blended;
     view.forward = &forward, view.blended = &blended;
     const gamevk::submit::DrawCounts c = gamevk::submit::blendedCounts(view);
-    CHECK_EQ(c.forward, 1u);
+    CHECK_EQ(c.forward, 2u); // the additive particle too
     CHECK_EQ(c.water, 1u);
-    CHECK_EQ(c.particles, 2u);
+    CHECK_EQ(c.particles, 2u); // sorted and distortion
     CHECK_EQ(c.transparent, 1u);
     CHECK_EQ(c.glass, 2u);
-    CHECK_EQ(c.distortion, 1u);
+    CHECK_EQ(c.distortion, 3u); // glass too
 }
 
 TEST(VkSubmit, NamesWhatIsNotDrawn)
