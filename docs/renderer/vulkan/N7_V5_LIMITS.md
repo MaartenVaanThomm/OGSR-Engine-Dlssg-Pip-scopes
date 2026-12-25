@@ -74,7 +74,18 @@ A full picture is compared only from play frame 800, where the exposure has sett
 | R4 repeat | at most 6e-5 bad |
 | class sizes (900) | sky 898360, weapon 865985, unlit 1105277, grass 119417, rest of the geometry 697361, ui 170249 |
 
-`r_lens_flare` switches the screen-space sun flare inside the final combine, not the gradient sprite, which is drawn after it. `no_sprite` therefore acts at `output`; the screen-space flare has no fault of its own (`no_bloom` removes it together with the bloom).
+`r_lens_flare` switches the screen-space sun flare inside the final combine, not the gradient sprite, which is drawn after it. `no_sprite` therefore acts at `output`; the screen-space flare needs no `no_flare` fault: the gates catch it missing.
+
+Measured by Claude Opus 5.6 (Vulkan lead), each R4 run without the effect against `r4-a`, frames 900 and 1100:
+
+| Missing | Bad share (limit 2%) | Tiles over half bad (limit 0) |
+|---|---|---|
+| screen-space flare, `combined` | sky 4.01% and 3.96%; whole frame 1.5%, which alone would pass | 11 per frame |
+| screen-space flare, `output` | 3.5% | 9 |
+| sun shafts, `combined` | 74.5% and 74.2% of the frame | more than 660 |
+| sun sprite | 3.5% of the frame, 10.5% of the sky | 32 |
+
+The R4 repeat is clean.
 
 **Bloom.** `r4-weakbloom` (`ssfx_bloom_1 (10, 1, 0, 0)`, `ssfx_bloom_2 (1, 0, 0, 0)`; SSFX bloom is on by default and `ssfx_bloom_use_presets` is 0 in the run ltx) on `stock`, `shots` and `sun` (`sun`: see above; `stock` pending). If stock changes by less than 1000 px at `combined`, `no_bloom` moves to `shots` or `sun`, wherever R4 shows it.
 
