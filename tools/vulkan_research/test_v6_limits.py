@@ -21,7 +21,7 @@ class V6Limits(unittest.TestCase):
     def test_minimums_and_approval(self):
         v6 = load("v6_r4_limits.json")
         for name, view in v6["viewpoints"].items():
-            self.assertEqual(set(view["min_class_pixels"].values()), {20000}, name)
+            self.assertGreaterEqual(min(view["min_class_pixels"].values()), 20000, name)
             if v6["approver"]:
                 self.assertTrue(view["frames"], f"{name}: approved without frames")
                 self.assertGreaterEqual(min(view["frames"]), v6["first_frame"], name)

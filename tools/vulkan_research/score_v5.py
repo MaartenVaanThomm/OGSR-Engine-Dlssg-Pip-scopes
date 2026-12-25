@@ -3,13 +3,16 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 
-Criteria: docs/renderer/vulkan/N7_V5_LIMITS.md. Limits: v5_r4_limits.json.
+Criteria: docs/renderer/vulkan/N7_V5_LIMITS.md. Limits: v5_r4_limits.json, or the file given with --limits
+(V6): its viewpoint names are accepted, a viewpoint with "placed" needs the placement script, and the
+report records the file's path and SHA-256.
 Run folders hold hashes.json, game.log and dump/ (R4) or l/ and m/ (Vulkan).
 
 The R4 runs are checked first; if the repeat fails, or with --r4-only, no Vulkan colour is read.
 Exit: 0 passed, 1 gate failed, 2 bad or refused input, 3 incomplete (a fault run is missing).
 """
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -261,7 +264,10 @@ def gate_pooled(failures, side, frames, stages, ratios, max_bias):
 
 
 def score(args):
-    limits = json.loads(LIMITS.read_text())
+    path = args.limits or LIMITS
+    limits = json.loads(path.read_text())
+    if args.limits:
+        args.limits_file = {"path": str(path.resolve()), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
     need(limits.get("status") == "approved" and limits.get("approver"), "limits are not approved")
     view = limits["viewpoints"][args.viewpoint]
     stages = view.get("stages", limits["stages"])
@@ -280,7 +286,7 @@ def score(args):
             runs["control"] = args.control
 
     base = v3.hashes(args.r4_a)
-    if args.viewpoint in PLACED:
+    if view.get("placed", args.viewpoint in PLACED):
         need(base.get("script"), "r4-a: hashes.json lacks the placement script")
     wind = v4.wind(args.r4_a)
     for name, run in runs.items():
@@ -425,7 +431,18 @@ def fault_argument(text):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--viewpoint", required=True, choices=("stock", "torch", "pond", "fire", "shots", "sun"))
+    views = ("stock", "torch", "pond", "fire", "shots", "sun")
+    before = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    before.add_argument("--limits", type=Path)
+    given = before.parse_known_args(argv)[0].limits
+    if given:
+        try:
+            views = tuple(json.loads(given.read_text())["viewpoints"])
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            print(f"refused: {given}: {error}", file=sys.stderr)
+            return 2
+    p.add_argument("--limits", type=Path, help="limits file other than v5_r4_limits.json")
+    p.add_argument("--viewpoint", required=True, choices=views)
     for flag in ("--r4-a", "--r4-b", "--sunless", "--nograss", "--vk"):
         p.add_argument(flag, type=Path, required=True)
     p.add_argument("--vk-b", type=Path)
@@ -438,6 +455,8 @@ def main(argv=None):
     args = p.parse_args(argv)
     try:
         report = score(args)
+        if args.limits:
+            report["limits_file"] = args.limits_file
     except (Bad, OSError, ValueError, KeyError, IndexError, TypeError) as error:
         print(f"refused: {error}", file=sys.stderr)
         return 2

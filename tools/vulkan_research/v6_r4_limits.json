@@ -2,7 +2,7 @@
  "author": "Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D",
  "status": "draft",
  "approver": "",
- "note": "V6, vanilla standalone OGSR against ordinary R4. Frames are placeholders until vanilla R4 scouting; frames and minimums are signed by the lead before any Vulkan colour is read. Nothing is loosened after a Vulkan frame is scored.",
+ "note": "V6, vanilla standalone OGSR against ordinary R4. Frames are placeholders until vanilla R4 scouting; frames and minimums are signed by the lead before any Vulkan colour is read. Nothing is loosened after a Vulkan frame is scored. effects: 20000 is the floor; after scouting its minimum is half the pooled R4 size, never below 20000. A frame may be added by class size only, before any Vulkan colour of the viewpoint is read, the lead told first. No class is removed automatically.",
  "first_frame": 800,
  "bad_pixel": {
   "rgb_255": 6
@@ -94,7 +94,8 @@
      "stage": "combined"
     }
    },
-   "control": true
+   "control": true,
+   "placed": true
   },
   "pond": {
    "frames": [],
@@ -107,7 +108,8 @@
      "stage": "encoded"
     }
    },
-   "control": true
+   "control": true,
+   "placed": true
   },
   "shots": {
    "frames": [],
