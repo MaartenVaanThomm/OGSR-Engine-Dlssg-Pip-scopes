@@ -1188,7 +1188,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             scene::Frame frame(level, options(-1));
             frame.view.sections = vk_frame::Section::sun;
             frame.view.sun = &sun;
-            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_needs_wind", "sun without wind");
+            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_needs_wind", "sun without wind", 1u);
         }
         {
             scene::Options o = options(-1);
@@ -1197,7 +1197,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             frame.view.sections = vk_frame::Section::wind | vk_frame::Section::sun;
             frame.view.wind = &wind;
             frame.view.sun = &sun;
-            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_inactive", "sun section with the sun off");
+            submit(api, frame.frame, vk_frame::Status::Rejected, "sun_inactive", "sun section with the sun off", 1u);
         }
         {
             scene::Frame frame(level, options(36));
@@ -1561,7 +1561,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             samePlanes(std::string("winding after 80 volumes equals before: ") + spots[bit].name,
                 windingDir(180 + int32_t(bit)), windingDir(185 + int32_t(bit)));
         lamp(-1, {1, 1, Caster::Outside, false, false, false, false}, "local without wind",
-            vk_frame::Status::Rejected, "local_needs_wind");
+            vk_frame::Status::Rejected, "local_needs_wind", 2u);
         {
             scene::Frame frame(level, options(50));
             submit(api, frame.frame, vk_frame::Status::Submitted, "", "after local, section inactive");
@@ -1736,7 +1736,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             // missing section is found before any section is read.
             submit(api, frame.frame,
                 token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token, what,
-                wrong == Wrong::Object ? 4u : vk_frame::unused);
+                wrong == Wrong::Object || wrong == Wrong::Wind ? 4u : vk_frame::unused);
             batch.object = object;
             return out / "world" / ("f" + std::to_string(play));
         };
@@ -1814,7 +1814,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             scene::Frame frame(level, options(play));
             sections::Wallmark mark;
             mark.apply(frame);
-            mark.draw.mode = token.empty() ? 0u : 1u;
+            mark.draw.mode = token.empty() ? 1u : 0u; // 1 alpha; 0 is unset
             submit(api, frame.frame, token.empty() ? vk_frame::Status::Submitted : vk_frame::Status::Rejected, token,
                 what, token.empty() ? vk_frame::unused : 3u);
             return out / "world" / ("f" + std::to_string(play));
@@ -1989,7 +1989,8 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             std::printf("  planted faults skipped: production module\n");
     }
 
-    // Every section is rejected by name, and the device stays usable.
+    // Every section the module does not draw on its own is rejected by name,
+    // and the device stays usable: forward and blended need the display section.
     const char* const sections[] = {"wind", "sun", "local", "wallmarks", "meadow", "equipment", "emissive",
         "forward", "blended"};
     constexpr uint32_t drawn = vk_frame::Section::wind | vk_frame::Section::sun | vk_frame::Section::local |
@@ -2001,8 +2002,8 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             continue;
         scene::Frame frame(level, options(-1));
         frame.view.sections = 1u << i;
-        submit(api, frame.frame, vk_frame::Status::Rejected, std::string("section_") + sections[i] + "_not_drawn",
-            std::string("reject section ") + sections[i], 1u << i);
+        submit(api, frame.frame, vk_frame::Status::Rejected, "draws_without_display_not_drawn",
+            std::string("reject section ") + sections[i], i);
     }
     {
         const scene::Frame frame(level, options(-1));

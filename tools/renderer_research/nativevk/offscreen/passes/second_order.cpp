@@ -74,6 +74,8 @@ struct Scene
             static_cast<uint32_t>(level_particles::Blend::Alpha), 0, 0};
         particles[5] = particles[4];
         particles[5].blend = static_cast<uint32_t>(level_particles::Blend::Add);
+        for (vk_frame::ParticleDraw& particle : particles)
+            particle.state = 1; // no culling
 
         const auto kind = static_cast<uint32_t>(vk_frame::ItemKind::Particle);
         additive = {{0, kind, 5}};
