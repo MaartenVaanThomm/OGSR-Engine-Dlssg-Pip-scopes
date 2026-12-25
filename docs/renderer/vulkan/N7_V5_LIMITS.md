@@ -85,12 +85,23 @@ All module dumps are full size, tightly packed, no header. Every captured frame 
 
 ## Effect coverage
 
-Each side logs one line per scored frame, R4 from its own render lists, the module from what it drew:
+Each side logs one line per scored frame, R4 from its own render lists, the module from what it received and drew:
 
 ```
 R4DUMP drawcounts play=<n> forward=<n> wallmarks=<n> emissive=<n> particles=<n> transparent=<n> glass=<n> distortion=<n> water=<n> hud=<n>
 R5VK drawcounts play=<n> (same nine keys)
 ```
+
+A count is a main-view render-list entry, not a draw call (`r4_draw_counts.h`, `deb0348b6`). The module must count the same way:
+
+| Kind | R4 entries |
+|---|---|
+| forward, water | the priority-1 graph `render_forward` draws; water by a pixel shader name starting `water` |
+| transparent, glass, water, particles | `mapSorted` and `mapHUDSorted`, each entry in the first that fits: particle, glass (`model_distort4glass` vertex shader), water, else transparent |
+| distortion | `mapDistort`; a particle or glass entry there also counts as that kind |
+| emissive | `mapEmissive` and `mapHUDEmissive`; a particle also counts in particles |
+| wallmarks | `mapWmark` only. The wallmark engine's static and skeleton marks (bullet marks) are not counted, so V5 does not cover their count |
+| hud | `mapHUD`, `mapScopeHUD` and `mapHUDSorted` (the last also counts in its kind) |
 
 A missing line refuses the run. A kind that is zero on all scored frames of a viewpoint is listed in `not_covered`; kinds in every viewpoint's list are reported to the lead as not covered by V5.
 
@@ -134,7 +145,7 @@ Exit: 0 passed, 1 gate failed, 2 refused, 3 incomplete. V5 needs exit 0 on all f
 
 | Item | State |
 |---|---|
-| `pre_forward` dump and R4 draw counts | do not exist yet (worker A) |
+| `pre_forward` dump and R4 draw counts | built (`deb0348b6`, exe sha256 `8bc1f15a757d…`), not run in game |
 | Module dumps, module draw counts, `OGSR_VK_V5_FAULT` | do not exist yet (worker C) |
 | Capture launcher for the Vulkan runs | not written; `Start-VulkanCollect.ps1` now records the module hash |
 | Owner's play session (N7_PLAN V5 row) | separate, not scored |
