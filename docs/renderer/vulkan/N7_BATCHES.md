@@ -4,7 +4,7 @@
 
 [Plan and approval criteria](N7_PLAN.md) · [N7 record](N7.md) · [Checklist](../../VULKAN_NATIVE_PROGRESS.md)
 
-**5 of 8 batches approved · Vulkan 29/36 · V4 being scored**
+**6 of 8 batches approved · Vulkan 30/36 · V5 active**
 
 | Batch | Content | Owner | Status | Revision | Decision and evidence |
 |---|---|---|---|---|---|
@@ -12,9 +12,9 @@
 | V0b | Flat frame format specification | Lead | Approved | `93c97f06c` | [Frame format, ABI 13](N7_FRAME_FORMAT.md). Written and approved by the lead, with no independent review |
 | V1 | Formats, tests, shaders, format header | Worker A | Approved | `e3d143916` | CPU tests 1415/0. Startup smoke passes on vanilla; GA deferred frame byte-equal to the unfixed base. `V:\BzExcluded\R5-Archive\Vulkan\N7-V1-20261223` |
 | V2 | Offscreen sun shadow pass | Worker A | Approved | `a20f99805` | Offscreen only: depth matches the CPU expectation in all three cascades and every planted fault is detected. `V:\BzExcluded\R5-Archive\Vulkan\N7-V2-20261223` |
-| V3 | DX12 collection inside Vulkan | Workers B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae`, DX12 pin `2f2ca804c` | Revision 2 of the criteria passed on fresh runs: worst class 0.05% of pixels outside tolerance at frames 80 and 250, planted fault detected, no D3D11 device created. Revision 1 FAILED and stays on record; the criteria were changed after that result was seen ([limits](N7_V3_LIMITS.md)). Adds no milestone. Vanilla run still owed in V6 |
-| V4 | Live sun shadows and local lights (M2) | Workers A, B and C | Active | frozen build `b5bed2cd0`, scorer `252f651ae` | Earlier scores FAILED (tree hemisphere, point light colour, stalker offset); all three fixed. Final stock and torch runs being captured and scored |
-| V5 | Effects and first-person weapon (M3, M4) | Workers A and B | Not started | – | – |
+| V3 | DX12 collection inside Vulkan | Workers B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae`, DX12 pin `2f2ca804c` | Revision 2 of the criteria passed on fresh runs: worst class 0.05% of pixels outside tolerance at frames 80 and 250, planted fault detected, no D3D11 device created. Revision 1 FAILED and stays on record; the criteria were changed after that result was seen ([limits](N7_V3_LIMITS.md)). Adds no milestone. Vanilla run still owed in V6. Runs and scores (rev 1 and 2): `V:\BzExcluded\R5-Archive\Vulkan\N7-V3-final-20261224`. |
+| V4 | Live sun shadows and local lights (M2) | Workers A, B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae` | Final stock and torch sets passed: worst gated class 0.07% of pixels outside tolerance on any scored frame, R4 repeats identical, planted faults detected. Earlier scores FAILED (tree hemisphere, point light colour, stalker offset) and stay on record. The sky is reported, not gated. Vanilla run still owed in V6 |
+| V5 | Effects and first-person weapon (M3, M4) | Workers A, B, C and D | Active | – | ABI 14 written and compiled (`a326f66ee`), no section wired yet |
 | V6 | Preview, evidence and external review | Coordinator | Not started | – | – |
 
 **Parallel tracks** (not batches; offscreen results earn no milestone credit):
@@ -85,6 +85,11 @@ Add the newest entry first, after every batch report and every lead decision. In
 
 | Date | Batch | Entry |
 |---|---|---|
+| 2026-12-25 | V4 | **APPROVED by the lead (30/36).** Checked directly: both score JSON files, exe and DLL hashes, all 14 runs (same exe, replay and save; settings identical except the intended sunless runs; no late-bone line on a scored frame; dropped submissions only before play). Worst gated ratios: stock trees .00041, unlit .00023, opaque .00036; torch trees .00045, unlit .00038, opaque .00071, local_lit .00048. Frame 490 local_lit (.309 of 337 px, below the gate size) examined: G-buffer identical there, and 862 of the frame's 1365 bad pixels lie in one 400x200 crop, most of them on smoke, flame and glow around the fire about 56 m away. R4 draws those particles, V4 does not. Cause read from the images, not proven by a run; **V5 must bring this patch within tolerance once particles are drawn, otherwise it is a light defect.** The timed-out stock run was not used for the score. |
+| 2026-12-25 | V3 | Rev 1 (failed) and rev 2 (passed) runs with scores archived to V:\BzExcluded\R5-Archive\Vulkan\N7-V3-final-20261224 (hashes verified); run folders removed from D:, scores kept on D: too. |
+| 2026-12-25 | V4 | Scored with 252f651ae on the frozen exe/DLL: stock and torch gate_passed, no failures (worst trees .00045, local_lit .0005); removed casters pass; 490 local_lit .309 on 337 px (below gate size; pointRaw did not explain it); sky reported 0 bad. Awaiting lead approval. D:/VKN7/Final/scores/v4r2-*. |
+| 2026-12-24 | V4 | final-stock-vk timed out at the launcher default 600 s (set script lacked -TimeoutSec 1200); 1769 not captured. Not a criterion or late-bone issue; kept as final-stock-vk-timeout600; stock Vulkan runs rerun with 1200 s, then torch. |
+| 2026-12-24 | V5 | Code start on vulkan-n7-v5-abi14 (from 5eed3d901): ABI 14 per N7_DISPLAY_FORMAT.md + merge b6845a698, no sections wired, no runs, no full engine builds until V4 captures done. Given to worker C with the history rule (never merge/push branches containing b14790f13 or 0b0593b73). |
 | 2026-12-24 | V3 | **APPROVED by the lead.** Checked directly: score JSON, exe and DLL hashes, run log (no D3D11 device, late-bone detection armed, no such line on a scored frame, only the two expected test switches). The code is merged into `vulkan-native` together with V4's, which is in the same build but not yet approved. Two merge commits carried a private email address, so the published history was rewritten: `b5bed2cd0` is published as `19b63b1ad`, `252f651ae` as `87171dc17`, `1308d6702` as `1a85f0df7`, with identical file trees. This tracker and the run records keep the original hashes. |
 | 2026-12-24 | V3 (revision 2) | PASSED on frozen exe/DLL, scorer 252f651ae: frame 80 all 0.0000, frame 250 trees .00019, unlit .00049, opaque .0001. Informational pre-tonemap split all <= .05%. D:/VKN7/Final/scores/v3r2-score.json. Revision 1 stays recorded FAILED. V4 captures running. |
 | 2026-12-24 | V3/V4 (LEAD DECISION before the V3 score) | V3 revision 2 keeps its own post-tonemap opaque/unlit split (both limited 1%, hides no bad pixel); scorer frozen. Open V4 document sentence ('V3 final re-run should use this definition') CLOSED BY DECISION, not applied. Informational, not gated: vk_wind ratios with V4's pre-tonemap split (separate script); if either above 1%, lead told before V4 is scored. 1308d6702 approved. |
