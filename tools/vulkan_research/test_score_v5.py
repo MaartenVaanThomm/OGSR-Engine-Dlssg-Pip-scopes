@@ -379,34 +379,6 @@ class Score(unittest.TestCase):
         log.write_text(text + "x NOT DRAWN scope play=800\n")
         self.assertEqual(self.run_score()[0], 2)
 
-    def test_marks_class_and_fault(self):
-        frames = [850, 1200]
-        rows = (slice(48, 50), slice(0, 8))
-        for name in ("r4-a", "r4-b", "sunless", "nograss", "nomarks"):
-            self.r4(name, frames)
-        for frame in frames:  # without marks those pixels are darker
-            path = self.root / "nomarks" / "dump" / f"f{frame}_pre_tonemap_scene_color.raw"
-            data = np.frombuffer(path.read_bytes(), "<f2").reshape(N, N, 4).copy()
-            data[rows] = 0.2
-            path.write_bytes(data.tobytes())
-        for name in ("vk", "vk-b", "control"):
-            self.vk(name, module=TEST if name == "control" else RELEASE, frames=frames)
-        self.vk("no_runtime_marks", {"OGSR_VK_V5_FAULT": "no_runtime_marks"}, TEST, frames)
-        self.change("no_runtime_marks", "main.scene.encoded.raw", rows, 0.2, frames)
-        limits = json.loads(s.LIMITS.read_text())
-        limits["viewpoints"]["marks"].update(frames=frames, min_class_pixels={"marks": 16})
-        limits["fault"]["min_good_to_bad"] = 16
-        s.LIMITS.write_text(json.dumps(limits))
-        how = {"viewpoint": "marks", "faults": ("no_runtime_marks",)}
-        extra = ("--nomarks", str(self.root / "nomarks"))
-        code, report = self.run_score(*extra, **how)
-        self.assertEqual(code, 0, report)
-        self.assertEqual(report["class_pixels"]["marks"], 2 * 16)
-        self.assertEqual(self.run_score(**how)[0], 2)
-        self.both("main.scene.encoded.raw", rows, 0.2, frames)
-        code, report = self.run_score(*extra, **how)
-        self.assertTrue(any("Vulkan encoded marks" in f for f in report["failures"]), report["failures"])
-
     def test_local_lit_in_the_scorer(self):  # 9
         for name in ("r4-a", "r4-b", "sunless", "nograss", "vk", "vk-b"):
             run = self.root / name

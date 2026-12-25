@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
-**Status: proposed, revision 5** (after the R4 scouting). (lead's review of `097897184` and the additions after it). `tools/vulkan_research/v5_r4_limits.json` has no approver, so `score_v5.py` refuses to score. Nothing was scored or run on the GPU for this document. After the first scored Vulkan frame nothing is loosened.
+**Status: proposed, revision 6** (after the lead's reviews, the R4 scouting and the marks rerun; the marks viewpoint is dropped). `tools/vulkan_research/v5_r4_limits.json` has no approver, so `score_v5.py` refuses to score. Nothing was scored or run on the GPU for this document. After the first scored Vulkan frame nothing is loosened.
 
 V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R4 with the same executable, ltx, replay, save and wind.
 
@@ -13,9 +13,8 @@ V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R
 | `r4-a`, `r4-b` | nothing | reference and R4 repeat. **The repeat is gated first**; if it fails, or with `--r4-only`, no Vulkan colour is read |
 | `r4-sunless` | ltx: `r2_sun_lumscale 0` | unlit class |
 | `r4-nograss` | `-r4_no_grass` | grass class. All other runs have grass on |
-| `r4-nomarks` | ltx: `r__wallmark_ttl 1`; marks viewpoint only | marks class |
 | `vk`, `vk-b` | Vulkan with `OGSR_VK_WORLD_CAPTURE`, release DLL | score and byte-identical repeat |
-| `control` | test DLL, no fault set; stock, pond, fire, marks | every capture file byte-identical to `vk` |
+| `control` | test DLL, no fault set; stock, pond, fire | every capture file byte-identical to `vk` |
 | one per planted fault | `OGSR_VK_V5_FAULT=<name>`, or `OGSR_VK_NO_GRASS=1` | fault detection |
 
 ## Viewpoints and frames
@@ -28,7 +27,6 @@ A full picture is compared only from play frame 800, where the exposure has sett
 | `torch` | `v5/torch-hold.imr`, `test.sav` (M4 and torch stay on) | 800, 1200 | opaque, unlit, sky, weapon, local_lit, ui: 20000 each |
 | `pond` | `v5/pond-v5.imr`, pond save | 900, 1100 | sky, water: 20000 each |
 | `fire` | `level_action/cordon-hands.imr` | 490, encoded stage only, all classes | local_lit 300; fire_effects 400 |
-| `marks` | `v5/marks-v5.imr`, `test.sav` | 850 (after a burst into the road about 3 m ahead), 1200 (after a burst at the character) | marks 200 |
 
 ## Scouting results (R4 only)
 
@@ -43,7 +41,7 @@ A full picture is compared only from play frame 800, where the exposure has sett
 | marks, first replay | 0 marks px on every frame but one (1 px, which also differs in the R4 repeat) |
 | tracers, first replay | HUD pixels that are new against frame 850: about 4500, the same without shooting (4422 at 1200). Outside the HUD boxes about 50, the crosshair. No tracer was found |
 
-The `marks` class was empty because of the view, as far as the pictures show: the first burst went into trees and a distant slope, the second at a target far down the road. The `wallmarks` draw count (4 to 7) is not evidence of bullet marks: it counts the level's own decals (`mapWmark`). The replay now fires into the road close ahead and has not been played since. **If it still gives fewer than 200 marks px, the `marks` class, `no_runtime_marks` and the marks viewpoint are dropped and runtime wallmarks are listed as not covered.**
+**The marks viewpoint is dropped; runtime wallmarks are not covered.** The first replay shot into trees and a distant slope, then far down the road (read from the pictures): 0 marks px. A second replay shot into the road about 3 m ahead (`D:\VKN7\s3`): 11 px at frame 850 and 85 at 1200, 96 in all, below the 200 set beforehand. The R4 repeat differs on those pixels too (0.455 of them at 850, 0.106 to 0.247 at 1200, against a limit of 0.001). So the class, `no_runtime_marks` and the viewpoint are removed. The `wallmarks` draw count is not evidence of bullet marks: it counts the level's own decals (`mapWmark`). Archived dumps: `V:\BzExcluded\R5-Archive\Vulkan\N7-V5-scout-20261225`.
 
 `trees` and `local_lit` sizes need a Vulkan run and are unmeasured. For torch frames 800 and 1200, whether `local_lit` reaches 20000 is unverified.
 
@@ -71,7 +69,7 @@ All module dumps are full size, tightly packed, no header. Every captured frame 
 | Gate | Limit |
 |---|---|
 | Bad pixel | a channel differs by more than 6/255, relative to the R4 value where that is above 1, or geometry on one side only |
-| Bad share | frame, opaque, unlit, sky, water, weapon, local_lit, effects, fire_effects, marks, ui: 0.02. Trees, grass: 0.05. Per stage, per class, per frame with at least 1000 pixels in the class (local_lit, effects, fire_effects, marks, ui: any). ui is gated at `presented` only |
+| Bad share | frame, opaque, unlit, sky, water, weapon, local_lit, effects, fire_effects, ui: 0.02. Trees, grass: 0.05. Per stage, per class, per frame with at least 1000 pixels in the class (local_lit, effects, fire_effects, ui: any). ui is gated at `presented` only |
 | Pooled | the same ratio and bias per stage and class over all frames together, small frames included (Vulkan and R4 repeat) |
 | Bias | 2/255 per channel |
 | R4 repeat | bad share 0.001 for every class and stage |
@@ -96,7 +94,6 @@ All module dumps are full size, tightly packed, no header. Every captured frame 
 | local_lit | `v4_local_lit.py` |
 | effects | R4 `pre_tonemap` differs from R4 `pre_forward` by more than 6/255 (same relative rule). Overlaps other classes |
 | fire_effects | effects inside the box [1330,1730) x [360,560) |
-| marks | R4 `pre_tonemap` of the normal run differs from the `r4-nomarks` run by more than 6/255. Limit 0.02, any pixel count, every compared stage |
 | ui | R4 `pre_present` differs from R4 `post_pp` by more than 6/255 |
 
 ## Effect coverage
@@ -140,7 +137,6 @@ In a test-only DLL. The release DLL must contain neither the switch name nor the
 | `exposure_110` | exposure scale x 1.1 | toned | stock |
 | `no_bloom` | SSFX bloom skipped | combined | stock |
 | `no_water` | water draws skipped | encoded | pond |
-| `no_runtime_marks` | the wallmark engine's runtime marks skipped | encoded | marks |
 | `no_particles` | particles skipped | encoded | fire |
 
 A fault is detected when at its stage at least 200 pixels turn from good to bad, at least 20 times as many as turn the other way. All earlier stages must stay byte-identical to `vk`. Whether `no_bloom` can show on the stock frames is unverified (no R4 run without bloom); a fault that cannot show is reported as not detected.
@@ -158,7 +154,7 @@ python score_v5.py --viewpoint stock --r4-a <o>\r4-a --r4-b <o>\r4-b --sunless <
     --vk <o>\vk --vk-b <o>\vk-b --control <o>\control --fault blend_linear=<o>\vk-blend_linear ... --out v5-stock.json
 ```
 
-Exit: 0 passed, 1 gate failed, 2 refused, 3 incomplete. The marks viewpoint also takes `--nomarks <o>\r4-nomarks`. V5 needs exit 0 on all five viewpoints. Tests: `python -m unittest test_score_v5` (synthetic runs, including the pond water raster, local_lit and the scouting tool).
+Exit: 0 passed, 1 gate failed, 2 refused, 3 incomplete. V5 needs exit 0 on all four viewpoints. Tests: `python -m unittest test_score_v5` (synthetic runs, including the pond water raster, local_lit and the scouting tool).
 
 ## Effects V5 does not cover
 
@@ -168,7 +164,7 @@ No draw-count kind is zero on all scored frames, so the scorer's `not_covered` l
 |---|---|
 | sun shafts, sun flare and sprite | switching them off changes nothing in R4 on the stock frames; a view that shows them needs another replay or weather |
 | bullet tracers | none found in the marks frames; the `new_overlay` class held HUD readouts and could not fail for a missing tracer, so it and `no_tracers` are removed |
-| runtime wallmarks | pending the replayed marks view (above) |
+| runtime wallmarks | the R4 class stayed at 96 px (minimum 200) and did not repeat; see Scouting results |
 | wallmark engine draw count | not in R4's `wallmarks` count |
 | rain, volumetric lights, fluid volumes, faded portals | zero on every dumped frame |
 | HUD emissive, HUD sorted | loading frame only (below) |

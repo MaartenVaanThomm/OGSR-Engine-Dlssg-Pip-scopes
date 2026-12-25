@@ -26,7 +26,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('r4', 'vk')][string]$Stage,
     [string]$Module,                          # release renderer_r5_vk.dll: vk, vk-b, no_grass
     [string]$TestModule,                      # test DLL: control and the other faults
-    [ValidateSet('stock', 'torch', 'pond', 'fire', 'marks')][string[]]$Viewpoints = @('torch', 'pond', 'marks', 'stock', 'fire'),
+    [ValidateSet('stock', 'torch', 'pond', 'fire')][string[]]$Viewpoints = @('torch', 'pond', 'stock', 'fire'),
     [string[]]$Only,                          # run names, for example vk or fault-no_water
     [string]$Play = 'D:\V4R',
     [string]$PondPlay = 'D:\V5Q',
@@ -46,7 +46,6 @@ $limits = Get-Content -LiteralPath "$PSScriptRoot\v5_r4_limits.json" -Raw | Conv
 $replays = @{
     stock = "$repo\route\fixtures\cordon.imr"; torch = "$PSScriptRoot\v5\torch-hold.imr"
     pond  = "$PSScriptRoot\v5\pond-v5.imr"; fire = "$repo\level_action\cordon-hands.imr"
-    marks = "$PSScriptRoot\v5\marks-v5.imr"
 }
 
 $base = @(Get-Content -LiteralPath "$archive\frozen\p.ltx" |
@@ -86,7 +85,7 @@ foreach ($view in $Viewpoints) {
     $spec = $limits.viewpoints.$view
     $frames = $spec.frames -join ','
     $names = if ($Stage -eq 'r4') {
-        @('r4-a', 'r4-b', 'r4-sunless', 'r4-nograss') + $(if ($view -eq 'marks') { 'r4-nomarks' })
+        @('r4-a', 'r4-b', 'r4-sunless', 'r4-nograss')
     }
     else {
         @('vk', 'vk-b') + $(if ($spec.control) { 'control' }) + @($spec.faults.Keys | Sort-Object | ForEach-Object { "fault-$_" })
@@ -104,7 +103,6 @@ foreach ($view in $Viewpoints) {
         if (-not $vk) { $dllHash = $null }
         $ltx = switch ($name) {
             'r4-sunless' { Set-Key $base 'r2_sun_lumscale' '0' }
-            'r4-nomarks' { Set-Key $base 'r__wallmark_ttl' '1' }
             default { $base }
         }
         $set = [ordered]@{}
@@ -196,7 +194,7 @@ foreach ($view in $Viewpoints) {
                         if ($log) { Copy-Item $log.FullName "$outDir\game.log" }
                         if ("$exit" -ne '0' -or -not $log) { throw "$view-$name exit=$exit; see $outDir" }
                         if (-not $vk -and -not (Test-Path "$outDir\dump\manifest.jsonl")) { throw "$view-$name dumped nothing" }
-                        foreach ($key in 'r2_sun_lumscale', 'r__wallmark_ttl', 'r_aa_mode') {
+                        foreach ($key in 'r2_sun_lumscale', 'r_aa_mode') {
                             if (Select-String -LiteralPath "$outDir\game.log" -SimpleMatch "Unknown command: $key" -Quiet) {
                                 throw "$view-$name did not accept $key"
                             }

@@ -20,8 +20,7 @@
   "local_lit": 0.02,
   "effects": 0.02,
   "fire_effects": 0.02,
-  "ui": 0.02,
-  "marks": 0.02
+  "ui": 0.02
  },
  "max_bias_255": 2,
  "r4_repeat_max_bad_ratio": 0.001,
@@ -113,18 +112,6 @@
    },
    "faults": {
     "no_particles": {
-     "stage": "encoded"
-    }
-   },
-   "control": true
-  },
-  "marks": {
-   "frames": [850, 1200],
-   "min_class_pixels": {
-    "marks": 200
-   },
-   "faults": {
-    "no_runtime_marks": {
      "stage": "encoded"
     }
    },
