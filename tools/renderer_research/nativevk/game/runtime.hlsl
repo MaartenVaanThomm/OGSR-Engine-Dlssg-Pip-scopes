@@ -70,3 +70,15 @@ float4 TracerPS(Varying input) : SV_Target0
     clip(behind - input.depth - 0.1f);
     return image.Sample(imageSampler, input.uv) * input.colour;
 }
+
+// The cigarette tip (models_light_red.ps and _low.ps): a flat colour. Drawn with
+// the emissive vertex shaders; the pipeline writes RGB only.
+float4 TipRedPS() : SV_Target
+{
+    return float4(1.0f, 0.0f, 0.0f, 1.0f) * 2.0f;
+}
+
+float4 TipLowPS() : SV_Target
+{
+    return float4(1.0f, 1.0f, 1.0f, 1.0f) * 2.0f;
+}

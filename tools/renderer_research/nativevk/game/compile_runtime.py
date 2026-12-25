@@ -14,7 +14,8 @@ import tempfile
 from compile_n7 import FLAGS
 from compile_surface import run, sdk_tool
 
-ENTRIES = (("VSMain", "vs_6_0"), ("MultiplyPS", "ps_6_0"), ("BloodPS", "ps_6_0"), ("TracerPS", "ps_6_0"))
+ENTRIES = (("VSMain", "vs_6_0"), ("MultiplyPS", "ps_6_0"), ("BloodPS", "ps_6_0"), ("TracerPS", "ps_6_0"),
+           ("TipRedPS", "ps_6_0"), ("TipLowPS", "ps_6_0"))
 
 
 def main():

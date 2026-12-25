@@ -188,8 +188,9 @@ struct Renderer
         const vk_frame::Emissive* emissive, uint32_t slot, bool display, bool runtimeMarks)
     {
         // The display route samples its sprites as smp_base does.
-        bool needed = display || runtimeMarks || (meadow && (meadow->grassCount || meadow->lodCount)) ||
-            (emissive && emissive->count);
+        bool needed = display || runtimeMarks || (meadow && (meadow->grassCount || meadow->lodCount));
+        for (uint32_t i = 0; emissive && i < emissive->count; ++i)
+            needed |= emissive->draws[i].image != vk_frame::unused;
         const auto graph = [&](const vk_frame::CasterGraph& g) {
             for (uint32_t i = 0; i < g.modelCount; ++i)
                 needed |= g.models[i].image != vk_frame::unused;

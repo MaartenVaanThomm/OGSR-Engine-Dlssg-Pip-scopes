@@ -3,6 +3,7 @@
 
 #include "buffers.h"
 #include "n7_spv.h"
+#include "runtime_spv.h"
 #include "textures.h"
 
 #include <array>
@@ -17,6 +18,13 @@ namespace
 constexpr VkFormat kDepth = VK_FORMAT_D32_SFLOAT;
 // Uniform offsets: both are multiples of the largest alignment Vulkan allows.
 constexpr uint32_t kConstantStride = 256, kPaletteBytes = 6144;
+
+// EmissiveDraw::mode 3 and 4 (level_emissive::Mode::TipRed, TipLow) are flat
+// colours without a texture; 0 otherwise, else the pipeline row.
+uint32_t tip(uint32_t mode)
+{
+    return mode == 3u || mode == 4u ? mode - 2u : 0u;
+}
 
 // level_emissive_shader::Constants, padded to the module's 144 bytes.
 struct Constants
@@ -40,7 +48,7 @@ struct EmissivePass::State
     VkDescriptorSetLayout setLayout{};
     VkPipelineLayout layout{};
     VkDescriptorPool pool{};
-    VkPipeline pipelines[2][2]{}; // [one bone][cull none]
+    VkPipeline pipelines[3][2][2]{}; // [tip][one bone][cull none]
     MappedBuffer constants, palettes, vertices, indices;
 
     State(VkPhysicalDevice physical, VkDevice device, VkFormat color)
@@ -49,23 +57,26 @@ struct EmissivePass::State
     }
     ~State()
     {
-        for (const auto& row : pipelines)
-            for (const VkPipeline p : row)
-                if (p) vkDestroyPipeline(device, p, nullptr);
+        for (const auto& colour : pipelines)
+            for (const auto& row : colour)
+                for (const VkPipeline p : row)
+                    if (p) vkDestroyPipeline(device, p, nullptr);
         if (pool) vkDestroyDescriptorPool(device, pool, nullptr);
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
         if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
     }
 
     // The stride is the mesh's, so it is dynamic.
-    VkPipeline createPipeline(bool skinned, VkCullModeFlags cull) const
+    VkPipeline createPipeline(uint32_t colour, bool skinned, VkCullModeFlags cull) const
     {
         const VkVertexInputBindingDescription bindings[1]{{0, 44, VK_VERTEX_INPUT_RATE_VERTEX}};
         const VkVertexInputAttributeDescription attributes[3]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
             {1, 0, VK_FORMAT_R32G32_SFLOAT, 12}, {2, 0, VK_FORMAT_R16G16B16A16_UINT, 20}};
         PipelineDesc desc;
         desc.vertex = skinned ? Shader{n7_spv::emissive1_VSMain, "VSMain"} : Shader{n7_spv::emissive0_VSMain, "VSMain"};
-        desc.pixel = {n7_spv::emissive_PSMain, "PSMain"};
+        desc.pixel = colour == 0u ? Shader{n7_spv::emissive_PSMain, "PSMain"}
+            : colour == 1u        ? Shader{runtime_spv::TipRedPS, "TipRedPS"}
+                                  : Shader{runtime_spv::TipLowPS, "TipLowPS"};
         desc.layout = layout;
         desc.bindings = bindings;
         desc.attributes = {attributes, skinned ? 3u : 2u};
@@ -74,6 +85,11 @@ struct EmissivePass::State
         desc.depth = kDepth;
         desc.depthWrite = false;
         desc.cull = cull;
+        // R4's tip pass writes RGB only and does not blend.
+        VkPipelineColorBlendAttachmentState rgb[1]{};
+        rgb[0].colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+        if (colour)
+            desc.blend = rgb;
 #ifdef R5VK_PLANTED
         VkPipelineColorBlendAttachmentState add[1]{};
         add[0].blendEnable = VK_TRUE;
@@ -81,7 +97,7 @@ struct EmissivePass::State
         add[0].srcAlphaBlendFactor = add[0].dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
         add[0].colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
             VK_COLOR_COMPONENT_A_BIT;
-        if (plantedAdd)
+        if (plantedAdd && !colour)
             desc.blend = add;
 #endif
         return graphicsPipeline(device, desc);
@@ -102,11 +118,12 @@ struct EmissivePass::State
         layoutInfo.setLayoutCount = 1;
         layoutInfo.pSetLayouts = &setLayout;
         require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout), "emissive pipeline layout");
-        for (int skinned = 0; skinned < 2; ++skinned)
-        {
-            pipelines[skinned][0] = createPipeline(skinned != 0, VK_CULL_MODE_BACK_BIT);
-            pipelines[skinned][1] = createPipeline(skinned != 0, VK_CULL_MODE_NONE);
-        }
+        for (uint32_t colour = 0; colour < 3; ++colour)
+            for (int skinned = 0; skinned < 2; ++skinned)
+            {
+                pipelines[colour][skinned][0] = createPipeline(colour, skinned != 0, VK_CULL_MODE_BACK_BIT);
+                pipelines[colour][skinned][1] = createPipeline(colour, skinned != 0, VK_CULL_MODE_NONE);
+            }
     }
 
     std::vector<VkDescriptorSet> fill(const EmissiveInputs& in)
@@ -167,9 +184,15 @@ struct EmissivePass::State
             const VkDescriptorBufferInfo buffers[2]{
                 {constants.buffer, VkDeviceSize{i} * kConstantStride, sizeof(Constants)},
                 {palettes.buffer, VkDeviceSize{i} * kPaletteBytes, kPaletteBytes}};
-            const VkDescriptorImageInfo images[2]{
-                {VK_NULL_HANDLE, in.frameImages->view(d.image), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-                {(in.sampler ? in.sampler : in.frameImages->sampler()), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED}};
+            VkDescriptorImageInfo images[2]{};
+            if (!tip(d.mode))
+            {
+                if (!in.frameImages)
+                    throw std::runtime_error("emissive: missing images");
+                images[0] = {VK_NULL_HANDLE, in.frameImages->view(d.image), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+                images[1] = {(in.sampler ? in.sampler : in.frameImages->sampler()), VK_NULL_HANDLE,
+                    VK_IMAGE_LAYOUT_UNDEFINED};
+            }
             const uint32_t slots[4]{0, 1, 16, 48};
             std::array<VkWriteDescriptorSet, 4> writes{};
             for (uint32_t s = 0; s < 4; ++s)
@@ -186,7 +209,8 @@ struct EmissivePass::State
                 else
                     writes[s].pImageInfo = &images[s - 2];
             }
-            vkUpdateDescriptorSets(device, 4, writes.data(), 0, nullptr);
+            // The tip shaders declare no image and no sampler.
+            vkUpdateDescriptorSets(device, tip(d.mode) ? 2u : 4u, writes.data(), 0, nullptr);
         }
         constants.flush();
         palettes.flush();
@@ -206,8 +230,8 @@ struct EmissivePass::State
             return 0;
         if (e.hudCount && !in.hudViewProjection)
             throw std::runtime_error("emissive: HUD draws without their projection");
-        if (!in.meshes || !in.frameImages)
-            throw std::runtime_error("emissive: missing meshes or images");
+        if (!in.meshes)
+            throw std::runtime_error("emissive: missing meshes");
         const std::vector<VkDescriptorSet> sets = fill(in);
 
         VkRenderingAttachmentInfo output{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
@@ -239,7 +263,7 @@ struct EmissivePass::State
             const vk_frame::Mesh& mesh = in.meshes[d.mesh];
             const VkDeviceSize stride = mesh.stride;
             vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                pipelines[mesh.influences][in.cull == VK_CULL_MODE_NONE]);
+                pipelines[tip(e.draws[i].mode)][mesh.influences][in.cull == VK_CULL_MODE_NONE]);
             vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &sets[i], 0, nullptr);
             vkCmdBindVertexBuffers2(command, 0, 1, &vertices.buffer, &vertexAt, nullptr, &stride);
             vkCmdBindIndexBuffer(command, indices.buffer, indexAt, VK_INDEX_TYPE_UINT16);
