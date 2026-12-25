@@ -321,7 +321,7 @@ TEST(LevelTransparent, PreviewScreenPassPreservesStrictClassification) {
     CHECK(f == Family::Glass);
 }
 
-TEST(LevelTransparent, ClassifyAllTen) {
+TEST(LevelTransparent, ClassifyAllEleven) {
     Family f = Family::Scope;
     CHECK(classify("model_def_lplanes_0", "base_lplanes", 0, f));
     CHECK_EQ(static_cast<std::uint32_t>(f), 1u);
@@ -334,6 +334,9 @@ TEST(LevelTransparent, ClassifyAllTen) {
     CHECK(classify("model_def_lq_0", "model_def_lq", 0, f));
     CHECK_EQ(static_cast<std::uint32_t>(f), 3u);
     CHECK(classify("model_def_lplanes_1", "models_collimsight", 1, f));
+    CHECK_EQ(static_cast<std::uint32_t>(f), 4u);
+    f = Family::Scope;
+    CHECK(classify("model_def_lplanes_0", "models_collimsight", 0, f));
     CHECK_EQ(static_cast<std::uint32_t>(f), 4u);
     CHECK(classify("lmapE", "lmapE", 0, f));
     CHECK_EQ(static_cast<std::uint32_t>(f), 5u);
@@ -364,6 +367,7 @@ TEST(LevelTransparent, ClassifyMissesLeaveOutUntouched) {
     CHECK(!classify("model_env_lq_0", "model_env_lq", 1, f));
     CHECK(!classify("model_env_lq_1", "model_env_lq", 0, f));
     CHECK(!classify("model_def_lplanes_1", "models_collimsight", 0, f));
+    CHECK(!classify("model_def_lplanes_0", "models_collimsight", 1, f));
     CHECK(!classify("model_def_lplanes_1", "base_lplanes", 0, f));
     CHECK(!classify("model_def_lplanes_1", "base_lplanes", 2, f));
     CHECK(!classify("model_def_lplanes_0", "base_lplanes", 1, f));
@@ -744,7 +748,7 @@ TEST(LevelTransparent, ValidateModelMirror) {
     CHECK(NeitherPath(SingleDraw(diffuseOne), vp, cat, tex)); // diffuse stays rigid
     Draw collimatorRigid = MakePlanes(rigid, vp, 0, 1.f);
     collimatorRigid.family = Family::Collimator;
-    CHECK(NeitherPath(SingleDraw(collimatorRigid), vp, cat, tex)); // needs 1
+    CHECK(BothPaths(SingleDraw(collimatorRigid), vp, cat, tex)); // model_def_lplanes_0
     const float q = Quant(0.4f);
     const float w2[4] = {1.f - q, q, 0.f, 0.f};
     auto skin2 = MakeSkinnedMesh(2, w2, kZeroJoints);
