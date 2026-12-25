@@ -863,6 +863,11 @@ bool submitNative(const vk_game::FlatScene* scene)
         return false;
     }
 
+    // Interactive play: the module skips a menu frame of a minimised or resized window (nothing
+    // issued, no digest); the next frame draws it. Comparison runs keep the strict check.
+    if (vk_startup::options.interactive && result.issued == 0u && result.digest == 0u)
+        return true;
+
     if (result.issued != static_cast<uint32_t>(frame.draws.size()) || result.digest != expectedDigest)
     {
         vk_flat_detail::fail("result_mismatch");
