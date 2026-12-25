@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
-**Status: proposed, revision 7** (after the lead's review of revision 6: `shots` and `sun` added; bloom on stock is being scouted; runtime marks are not compared). `tools/vulkan_research/v5_r4_limits.json` has no approver, so `score_v5.py` refuses to score. Nothing was scored or run on the GPU for this document. After the first scored Vulkan frame nothing is loosened.
+**Status: proposed, revision 7** (after the lead's review of revision 6: `shots` and `sun` added; `no_bloom` stays on `stock`; runtime marks are not compared). `tools/vulkan_research/v5_r4_limits.json` has no approver, so `score_v5.py` refuses to score. Nothing was scored or run on the GPU for this document. After the first scored Vulkan frame nothing is loosened.
 
 V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R4 with the same executable, ltx, replay, save and wind.
 
@@ -59,9 +59,9 @@ A full picture is compared only from play frame 800, where the exposure has sett
 
 `trees` and `local_lit` sizes are unmeasured (see above). For torch frames 800 and 1200, whether `local_lit` reaches 20000 is unverified.
 
-## Scouting still open (R4 only)
+## Later scouting (R4 only)
 
-`Run-V5Scout.ps1`, output in `D:\VKN7\s4`. None of this is in the limits file yet; each result is added to it, or recorded here as not covered, before that viewpoint is scored. The lead can sign viewpoint by viewpoint.
+`Run-V5Scout.ps1`, output in `D:\VKN7\s4` and `s5`, launched by the coordinator.
 
 **`sun`: accepted on the first attempt** (`D:\VKN7\s4`), now in the limits file. R4 results, frames 900 and 1100:
 
@@ -87,7 +87,13 @@ Measured by Claude Opus 5.6 (Vulkan lead), each R4 run without the effect agains
 
 The R4 repeat is clean.
 
-**Bloom.** `r4-weakbloom` (`ssfx_bloom_1 (10, 1, 0, 0)`, `ssfx_bloom_2 (1, 0, 0, 0)`; SSFX bloom is on by default and `ssfx_bloom_use_presets` is 0 in the run ltx) on `stock`, `shots` and `sun` (`sun`: see above; `stock` pending). If stock changes by less than 1000 px at `combined`, `no_bloom` moves to `shots` or `sun`, wherever R4 shows it.
+**Bloom: `no_bloom` stays on `stock`.** The rule was set beforehand: below 1000 px of change at `combined` on stock, the fault moves to `sun`. R4 with weak bloom (`ssfx_bloom_1 (10, 1, 0, 0)`, `ssfx_bloom_2 (1, 0, 0, 0)`; SSFX bloom is on by default and `ssfx_bloom_use_presets` is 0 in the run ltx) against `r4-a`, on stock (`D:\VKN7\s4`):
+
+| Frame | 800 | 1000 | 1200 | 1400 | 1600 | 1769 |
+|---|---|---|---|---|---|---|
+| px changed at `combined` | 501349 | 427841 | 385671 | 210132 | 66184 | 0 |
+
+Nothing changes before `combined`. Sun shafts off and lens flare off change 0 px on all six frames, and the R4 repeat has no bad pixel.
 
 **Runtime marks: closed, drawn, tested offscreen, not compared with R4.** The last attempt (`D:\VKN7\s5`, the build that seeds mark rotation in reference replay) put the actor 2 m from a wooden fence; a two-round burst fired and left visible bullet holes. The R4 repeat had no bad pixel, but the class was 0 px at frame 850 and 7 px at 1200, below the 200 set beforehand. The fence is very dark at that hour, so the holes (about 40 x 40 px) mostly change the picture by 6/255 or less: against `r__wallmark_ttl 1`, at `post_pp`, 590 px near the holes differ by more than 2/255 and 24 px by more than 6/255 at frame 1200. No further marks round (lead's rule); `no_runtime_marks` is not used.
 
@@ -187,7 +193,7 @@ In a test-only DLL. The release DLL must contain neither the switch name nor the
 | `no_water` | water draws skipped | encoded | pond |
 | `no_particles` | particles skipped | encoded | fire, shots |
 
-A fault is detected when at its stage at least 200 pixels turn from good to bad, at least 20 times as many as turn the other way. All earlier stages must stay byte-identical to `vk`. Whether `no_bloom` can show on the stock frames is unverified (see Scouting still open); a fault that cannot show is reported as not detected.
+A fault is detected when at its stage at least 200 pixels turn from good to bad, at least 20 times as many as turn the other way. All earlier stages must stay byte-identical to `vk`. A fault that cannot show is reported as not detected. The counts are summed over a viewpoint's frames: `no_bloom` on `stock` is carried by frame 800, where R4 with weak bloom changes 501349 px at `combined`; on frame 1769 it changes nothing.
 
 A viewpoint without all its fault runs, or without its control run, is `incomplete`.
 
@@ -212,7 +218,7 @@ No draw-count kind is zero on all scored frames, so the scorer's `not_covered` l
 |---|---|
 | sun shafts, sun flare and sprite on `stock` | switching them off changes nothing in R4 on the stock frames; covered by the `sun` viewpoint |
 | bullet tracers | **not compared; checked in the owner's play session.** None was found in the marks scouting frames; the `new_overlay` class held HUD readouts and could not fail for a missing tracer, so it and `no_tracers` are removed |
-| runtime wallmarks | drawn, tested offscreen, not compared: the R4 class stayed below the 200 px minimum in every attempt, see Scouting results and Scouting still open |
+| runtime wallmarks | drawn, tested offscreen, not compared: the R4 class stayed below the 200 px minimum in every attempt, see Scouting results and Later scouting |
 | wallmark engine draw count | not in R4's `wallmarks` count |
 | rain, volumetric lights, fluid volumes, faded portals | zero on every dumped frame |
 | HUD emissive, HUD sorted | loading frame only (below) |
@@ -235,6 +241,6 @@ Comparing the loading frame was considered once and not done. R4 dumps and modul
 | R4 dumps and log lines (`pre_forward`, draw counts, volumetric, extra) | built; used by the scouting |
 | Module dumps, module draw counts, `OGSR_VK_V5_FAULT` | built by worker C (not checked in this branch); `no_shafts` and `no_sprite` are used on `sun` |
 | `Run-V5.ps1` | dry-run only by the author |
-| `Run-V5Scout.ps1` additions (`shots`, `sun`, `marks` wall, weak bloom, placement script) | dry-run only |
+| `Run-V5Scout.ps1` additions (`shots`, `sun`, `marks` wall, weak bloom, placement script) | run by the coordinator |
 | Owner's play session (N7_PLAN V5 row) | separate, not scored; includes bullet tracers |
 | Temporal AA, live exposure before frame 800 | not judged |
