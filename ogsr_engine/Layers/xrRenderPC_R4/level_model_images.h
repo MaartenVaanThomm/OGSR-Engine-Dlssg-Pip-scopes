@@ -116,7 +116,7 @@ inline bool mapFormat(DXGI_FORMAT format, level_texture::Format& out) {
 // why, when given, receives the check that refused the file (diagnostic only;
 // reasons by Claude Sonnet 5.6).
 inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::string& key,
-    level_model_surface::Image& out, std::string* why = nullptr) {
+    level_model_surface::Image& out, std::string* why = nullptr, bool expand565 = false) {
     const auto refuse = [why](const std::string& reason) {
         if (why)
             *why = reason;
@@ -128,6 +128,20 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
     DirectX::TexMetadata meta{};
     if (FAILED(DirectX::GetMetadataFromDDSMemory(data, size, DirectX::DDS_FLAGS_PERMISSIVE, meta)))
         return refuse("dds_header");
+
+    // Only for a caller that asks: 5:6:5 texels as BGRX8, each channel rounded
+    // to the nearest 8-bit value of the UNORM number D3D11 samples.
+    if (expand565 && meta.format == DXGI_FORMAT_B5G6R5_UNORM) {
+        DirectX::ScratchImage packed{}, wide{};
+        DirectX::Blob blob;
+        if (FAILED(DirectX::LoadFromDDSMemory(data, size, DirectX::DDS_FLAGS_PERMISSIVE, nullptr, packed)) ||
+            FAILED(DirectX::Convert(packed.GetImages(), packed.GetImageCount(), packed.GetMetadata(),
+                DXGI_FORMAT_B8G8R8X8_UNORM, DirectX::TEX_FILTER_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, wide)) ||
+            FAILED(DirectX::SaveToDDSMemory(wide.GetImages(), wide.GetImageCount(), wide.GetMetadata(),
+                DirectX::DDS_FLAGS_NONE, blob)))
+            return refuse("expand_565");
+        return decodeDds(static_cast<const std::uint8_t*>(blob.GetBufferPointer()), blob.GetBufferSize(), key, out, why);
+    }
 
     level_texture::Format format = level_texture::Format::Invalid;
     const std::string shape = " dxgi=" + std::to_string(static_cast<int>(meta.format)) + " size=" +
@@ -249,7 +263,8 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
 // takes R4's placeholder, logged once per name. Anything else that is
 // malformed, over a limit or over the cache bounds returns nullptr
 // with no state change and no substitute. why, when given, names the refusal.
-inline std::shared_ptr<const level_model_surface::Image> resolve(const char* name, std::string* why = nullptr) {
+inline std::shared_ptr<const level_model_surface::Image> resolve(const char* name, std::string* why = nullptr,
+    bool expand565 = false) {
     const auto refuse = [why](const std::string& reason) {
         if (why)
             *why = reason;
@@ -313,7 +328,7 @@ inline std::shared_ptr<const level_model_surface::Image> resolve(const char* nam
 
     level_model_surface::Image image{};
     if (!decodeDds(reinterpret_cast<const std::uint8_t*>(file->pointer()),
-            static_cast<std::size_t>(file->length()), key, image, why))
+            static_cast<std::size_t>(file->length()), key, image, why, expand565))
         return nullptr;
 
     if (s.cache.size() >= level_model_surface::maxImages)

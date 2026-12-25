@@ -21,14 +21,14 @@ extern float ps_lens_flare_sun_blend; // xrRender_console.cpp
 
 namespace vk_display
 {
-inline level_display::Image image(const char* name)
+inline level_display::Image image(const char* name, bool expand565 = false)
 {
     string_path fixed;
     xr_strcpy(fixed, name);
     if (char* comma = strchr(fixed, ','))
         *comma = 0;
     fix_texture_name(fixed);
-    return level_model_images::resolve(fixed);
+    return level_model_images::resolve(fixed, nullptr, expand565);
 }
 
 inline level_display::Source source(const level_view::View& view, CRender& renderer)
@@ -63,7 +63,7 @@ inline level_display::Source source(const level_view::View& view, CRender& rende
         out.flare = std::move(flare);
     }
 
-    out.noiseImage = image("fx\\fx_noise2"); // postprocess.s
+    out.noiseImage = image("fx\\fx_noise2", true); // postprocess.s; the game file is 5:6:5
     out.blueNoise = image("fx\\blue_noise");
     if (out.noiseImage) // sets middleGray and final
         target->collectPostState(out, out.noiseImage->width, out.noiseImage->height);
