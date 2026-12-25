@@ -1205,6 +1205,51 @@ TEST(VkFrame, HudSortedGeometry)
     CHECK_EQ(f.check(*frame), std::string("sorted_hud_order"));
 }
 
+// The pond view-projection of LevelShadowModel.ValidateDrawDenormalProducts as
+// the hands projection of a HUD draw: projects() allows the same underflow.
+TEST(VkFrame, HudWvpDenormalProducts)
+{
+    const float vp[16] = {
+        -0x1.33735ap-1f, -0x1.0afp-137f, -0x1.66fc72p-1f, -0x1.66d638p-1f,
+        -0x1.a5p-138f, 0x1.7f218ap+0f, 0.f, 0.f,
+        0x1.2e1554p-1f, 0x1.064p-137f, -0x1.6d5d4ap-1f, -0x1.6d3662p-1f,
+        -0x1.0e8a7p+7f, 0x1.2d04e8p+4f, -0x1.6734f8p+7f, -0x1.66a85p+7f};
+    Fixture f;
+    // The environment mesh goes last, as a HUD entry must.
+    f.view.transparent.sorted[0].ordinal = f.view.transparent.sorted[0].model.ordinal = 5;
+    std::swap(f.view.transparent.sorted[0], f.view.transparent.sorted[1]);
+    const vk_frame::Frame* frame = f.pack();
+    CHECK(frame != nullptr);
+    if (!frame)
+        return;
+    const vk_frame::View& v = frame->views[0];
+    vk_frame::TransparentDraw& near = mut(v.blended->transparent[1]);
+    near.state |= vk_frame::kHudState;
+    std::memcpy(f.handsProjection, vp, sizeof vp);
+    CHECK(v.scene->handsProjection == f.handsProjection);
+    for (int step = 0; step < 64; ++step)
+    {
+        const float angle = 0.0981747704f * static_cast<float>(step);
+        const float c = std::cos(angle), s = std::sin(angle);
+        const float world[16] = {c, 0.f, -s, 0.f, 0.f, 1.f, 0.f, 0.f, s, 0.f, c, 0.f, 3.f, 1.f, 7.f, 1.f};
+        for (std::uint32_t e = 0; e < 16u; ++e)
+        {
+            near.model.world[e] = near.model.objectWorld[e] = world[e];
+            volatile float sum = 0.f;
+            for (std::uint32_t k = 0; k < 4u; ++k)
+            {
+                const volatile float term = world[e / 4u * 4u + k] * vp[k * 4u + e % 4u];
+                sum = sum + term;
+            }
+            near.model.wvp[e] = sum;
+        }
+        CHECK_EQ(f.check(*frame), std::string());
+        // A wrong value of that size is still refused.
+        near.model.wvp[9] += 1e-40f;
+        CHECK_EQ(f.check(*frame), std::string("transparent_hud_wvp"));
+    }
+}
+
 TEST(VkFrame, PackerCarriesSourceValues)
 {
     Fixture f;
