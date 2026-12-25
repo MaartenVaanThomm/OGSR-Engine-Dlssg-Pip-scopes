@@ -64,7 +64,8 @@ inline const char* undrawn(const vk_frame::Frame& frame, uint32_t& view, uint32_
             return "height_fog_off_not_drawn";
         if (const vk_frame::Wallmarks* marks = current.wallmarks; marks && marks->draws)
             for (uint32_t i = 0; i < marks->count && i < level_wallmark::kMaxDraws; ++i)
-                if (marks->draws[i].mode != 1u)
+                // Modes outside 1-3 are vk_frame::validate's to refuse.
+                if (marks->draws[i].mode == 2u || marks->draws[i].mode == 3u)
                 {
                     section = 3;
                     return "wallmark_mode_not_drawn";

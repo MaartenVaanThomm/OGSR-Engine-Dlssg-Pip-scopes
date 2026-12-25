@@ -225,6 +225,10 @@ TEST(VkSubmit, NamesWhatIsNotDrawn)
     frame.view.wallmarks = &marks;
     CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("wallmark_mode_not_drawn"));
     CHECK_EQ(section, 3u);
+    mark.mode = 3;
+    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("wallmark_mode_not_drawn"));
+    mark.mode = 0; // not undrawn: validate names it
+    CHECK(gamevk::submit::undrawn(frame.frame, view, section) == nullptr);
     mark.mode = 1;
     vk_frame::LocalShadows shadows{};
     shadows.twoSided = 1;
