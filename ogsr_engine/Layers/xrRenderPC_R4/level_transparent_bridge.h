@@ -988,6 +988,54 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
         }
         if (level_live_bridge::state().failed)
             return;
+        // mapHUDSorted, which R4 draws after mapSorted under the HUD
+        // transform: the same walk, its entries last and marked kHudState.
+        if (!pip && !dsgraph.mapHUDSorted.empty())
+        {
+            Fmatrix hudVp;
+            std::memcpy(&hudVp, &Device.mFullTransform_hud, sizeof(hudVp));
+            current = dsgraph.mapHUDSorted.begin();
+            while ((current != nullptr || !stack.empty()) && !level_live_bridge::state().failed)
+            {
+                while (current != nullptr)
+                {
+                    if (ordinal >= level_transparent::kMaxDraws ||
+                        stack.size() >= level_transparent::kMaxDraws - ordinal)
+                    {
+                        failRow("sorted_traverse_limit");
+                        return;
+                    }
+                    stack.push_back(current);
+                    current = current->right;
+                }
+                current = stack.back();
+                stack.pop_back();
+                const dxRender_Visual* visual = current->second.pVisual;
+                // HUD particles have no route yet; never skip them silently.
+                if (visual != nullptr &&
+                    (visual->Type == MT_PARTICLE_EFFECT || visual->Type == MT_PARTICLE_GROUP))
+                {
+                    failRow("hud_sorted_particle");
+                    return;
+                }
+                const size_t before = out.transparent.sorted.size();
+                considerSortedNode(out.transparent, current->first, current->second, hudVp, ordinal, dev, play, pip, mainPass);
+                if (out.transparent.sorted.size() != before)
+                {
+                    level_transparent::Draw& draw = out.transparent.sorted.back();
+                    if (draw.family == level_transparent::Family::Lightmap)
+                    {
+                        failRow("hud_sorted_lightmap");
+                        return;
+                    }
+                    draw.state |= level_transparent::kHudState;
+                }
+                ++ordinal;
+                current = current->left;
+            }
+            if (level_live_bridge::state().failed)
+                return;
+        }
         ordinal = 0;
         for (const auto& group : dsgraph.mapDistort)
         {

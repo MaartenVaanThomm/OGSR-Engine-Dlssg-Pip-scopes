@@ -178,8 +178,6 @@ class VkLevelBackend final : public level_backend::Backend
             R_dsgraph_structure& graph = RImplementation.get_imm_context();
             if (graph.PortalTraverser.faded_count() && refuseCondition("faded_portals"))
                 return "faded_portals";
-            if (!graph.mapHUDSorted.empty() && refuseCondition("hud_sorted"))
-                return "hud_sorted";
             // Scopes are outside N7. A replay goes on: the scorer refuses the
             // log only if a scored frame has this line.
             if (!graph.mapScopeHUDSorted.empty())

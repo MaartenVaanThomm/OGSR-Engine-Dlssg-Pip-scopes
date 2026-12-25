@@ -2786,7 +2786,7 @@ inline void commit(
             }
             if (!checkEffect("transparent", [&] {
                     return level_transparent::validate(sunShadow->transparent, view.viewProjection,
-                        level_catalog::instance(), level_texture::instance(), false);
+                        level_catalog::instance(), level_texture::instance(), false, view.handsProjection);
                 }, sunShadow->transparent.sorted, sunShadow->transparent.distort)) {
                 fail("transparent_validation_failed");
                 return;
@@ -3292,7 +3292,8 @@ inline void commit(
         for (size_t i = 0; i + view.emissive.hudCount < view.emissive.draws.size(); ++i)
             recomputeWvp(view.emissive.draws[i].geometry.wvp, view.emissive.draws[i].geometry.world);
         for (auto& draw : view.transparent.sorted)
-            recomputeWvp(draw.model.wvp, draw.model.world);
+            if (!(draw.state & level_transparent::kHudState)) // HUD draws keep their HUD-transform wvp
+                recomputeWvp(draw.model.wvp, draw.model.world);
         for (auto& draw : view.transparent.distort)
             recomputeWvp(draw.model.wvp, draw.model.world);
         Msg("LEVELFRAME frame=%u play=%u view=main gen=%u phase=%u period=%u "

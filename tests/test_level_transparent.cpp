@@ -515,6 +515,38 @@ TEST(LevelTransparent, ValidateGoodStream) {
     CHECK(BothPaths(shared, vp, cat, tex));
 }
 
+TEST(LevelTransparent, ValidateHudDraws) {
+    float vp[16];
+    Nonsymmetric(vp);
+    float hud[16];
+    for (std::uint32_t i = 0; i < 16u; ++i)
+        hud[i] = vp[i] * 2.f;
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    TextureCatalog tex;
+    MakeTextures(tex);
+    auto rigid = MakeRigidMesh();
+    Draw world = MakePlanes(rigid, vp, 0, 1.f);
+    Draw item = MakePlanes(rigid, hud, 1, 9.f); // the HUD order starts again
+    item.state = level_transparent::kHudState | 1u;
+    Stream s;
+    s.active = true;
+    s.generation = 1u;
+    s.sorted = {world, item};
+    CHECK(validate(s, vp, cat, tex, true, hud));
+    CHECK(validate(s, vp, cat, tex, false, hud));
+    CHECK(!validate(s, vp, cat, tex, false)); // HUD draws need their transform
+    CHECK(!validate(s, vp, cat, tex, false, vp));
+    Stream late = s; // a world draw after a HUD draw
+    late.sorted.push_back(MakePlanes(rigid, vp, 2, 0.5f));
+    CHECK(!validate(late, vp, cat, tex, false, hud));
+    Stream distort = s;
+    distort.distort = {MakeGlass(rigid, vp, 2)};
+    CHECK(validate(distort, vp, cat, tex, false, hud));
+    distort.distort[0].state = level_transparent::kHudState;
+    CHECK(!validate(distort, vp, cat, tex, false, hud));
+}
+
 TEST(LevelTransparent, ValidateBounds) {
     float vp[16];
     Nonsymmetric(vp);

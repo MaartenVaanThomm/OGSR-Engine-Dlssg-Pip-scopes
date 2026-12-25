@@ -18,6 +18,10 @@
 // payload, normals, base or cube: its level_wallmark::Draw is rederived from
 // the catalogs and its hemiImage/lightImage name texture slots.
 //
+// Sorted draws with state bit 9 (kHudState) are HUD draws: checked against
+// hudProjection, never Lightmap, all after the world draws, with their own
+// nonincreasing distance2 order.
+//
 // classify() matches the exact VS and PS names per family, case sensitively,
 // with no prefix fallback, and requires the mesh influence count to equal
 // the VS suffix digit. Only a successful classification writes out. Scope
@@ -146,6 +150,10 @@ struct Draw {
     // 0: unset. forward_collimator is 1, models_collimsight 3.
     std::uint32_t state = 0;
 };
+
+// Draw::state bit 9: drawn under the HUD transform (mapHUDSorted). Sorted
+// list only, after every world entry.
+inline constexpr std::uint32_t kHudState = 0x200u;
 
 struct Stream {
     bool active = false;
@@ -319,7 +327,8 @@ inline bool validateLightmapDraw(const Draw& d, const level_catalog::Catalog& ca
 } // namespace detail
 
 inline bool validate(const Stream& s, const float* vp, const level_catalog::Catalog& cat,
-                     const level_texture::Catalog& textures, bool inspect) noexcept {
+                     const level_texture::Catalog& textures, bool inspect,
+                     const float* hudProjection = nullptr) noexcept {
     try {
         if (!s.active)
             return s.generation == 0u && s.affects == 0.f && s.sorted.empty() && s.distort.empty();
@@ -334,6 +343,7 @@ inline bool validate(const Stream& s, const float* vp, const level_catalog::Cata
         if (s.sorted.size() > kMaxDraws || s.distort.size() > kMaxDraws)
             return false;
         float previousDistance2 = 0.f;
+        bool inHud = false;
         for (std::size_t i = 0; i < s.sorted.size(); ++i) {
             const Draw& d = s.sorted[i];
             if (d.ordinal >= kMaxDraws)
@@ -348,13 +358,20 @@ inline bool validate(const Stream& s, const float* vp, const level_catalog::Cata
                 return false;
             if (!std::isfinite(d.distance2) || d.distance2 < 0.f)
                 return false;
-            if (i > 0u && d.distance2 > previousDistance2)
+            const bool hud = (d.state & kHudState) != 0u;
+            if (inHud && !hud)
+                return false;
+            // The HUD list is sorted on its own: the order restarts at its first entry.
+            if (i > 0u && hud == inHud && d.distance2 > previousDistance2)
                 return false;
             previousDistance2 = d.distance2;
+            inHud = hud;
+            if (hud && (hudProjection == nullptr || d.family == Family::Lightmap))
+                return false;
             if (d.family == Family::Lightmap) {
                 if (!detail::validateLightmapDraw(d, cat, textures))
                     return false;
-            } else if (!detail::validateModelDraw(d, vp, inspect)) {
+            } else if (!detail::validateModelDraw(d, hud ? hudProjection : vp, inspect)) {
                 return false;
             }
         }
@@ -364,7 +381,7 @@ inline bool validate(const Stream& s, const float* vp, const level_catalog::Cata
                 return false;
             if (i > 0u && d.ordinal <= s.distort[i - 1u].ordinal)
                 return false;
-            if (d.family != Family::Glass)
+            if (d.family != Family::Glass || (d.state & kHudState) != 0u)
                 return false;
             if (!std::isfinite(d.lod) || d.lod < 0.f || d.lod > 1.f)
                 return false;
