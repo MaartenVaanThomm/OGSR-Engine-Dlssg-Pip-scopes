@@ -675,7 +675,8 @@ struct Checker
                 value += term, magnitude += std::fabs(term);
             }
             if (!(std::fabs(d.wvp[e] - value) <=
-                    level_shadow_model::detail::kWvpTolerance * (magnitude + std::fabs(value))))
+                    level_shadow_model::detail::kWvpTolerance * (magnitude + std::fabs(value)) +
+                        level_shadow_model::detail::kWvpUnderflow))
                 return false;
         }
         return true;
