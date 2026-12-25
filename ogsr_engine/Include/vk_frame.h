@@ -1705,8 +1705,6 @@ struct Input
     uint32_t sections = 0;                              // armed Section bits
     uint32_t worldGeneration = 0, textureCount = 0, deviceFrame = 0;
     const vk_game::FlatFrame* ui = nullptr;
-    // ABI 14 values level_view does not carry; the defaults are R4's console defaults.
-    bool heightFog = true, sunTwoSided = true, localTwoSided = false;
     // The level_* validators and catalog checks. Replaced only by tests of
     // the packer itself on synthetic views.
     bool (*check)(const Input&, std::string&) = &checkSources;
@@ -1814,6 +1812,10 @@ private:
     Forward m_forward{};
     std::vector<ForwardDraw> m_forwardDraws;
     Blended m_blended{};
+    std::array<float, 16> m_hudViewProjection{};
+    Display m_display{};
+    SunShafts m_shafts{};
+    FlareQuad m_flare{};
     std::vector<TransparentDraw> m_transparent;
     std::vector<ParticleDraw> m_particles;
     std::vector<PassItem> m_additive, m_sorted, m_distort;
@@ -1829,7 +1831,7 @@ inline void Storage::reset()
         g.clear();
     m_meshes.clear(), m_cubes.clear(), m_meshIds.clear(), m_cubeIds.clear();
     m_wind = {}, m_sun = {}, m_local = {}, m_wallmarks = {}, m_meadow = {}, m_equipment = {}, m_emissive = {};
-    m_forward = {}, m_blended = {};
+    m_forward = {}, m_blended = {}, m_display = {}, m_shafts = {}, m_flare = {};
     m_volumes.clear(), m_wallmarkDraws.clear(), m_grass.clear(), m_lods.clear();
     m_equipmentDraws.clear(), m_equipmentBindings.clear(), m_emissiveDraws.clear(), m_forwardDraws.clear();
     m_transparent.clear(), m_particles.clear(), m_additive.clear(), m_sorted.clear(), m_distort.clear();
@@ -1966,6 +1968,9 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
     };
     if (v.pip)
         return fail("view_pip");
+    // ABI 14 values come from the source only: an unset one refuses the frame by name.
+    if (!v.heightFog)
+        return fail("height_fog_unset");
 
     const uint32_t generation = scene.generation;
     if (generation == 0 || input.worldGeneration == 0)
@@ -2024,12 +2029,16 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
         std::memcpy(m_sun.shadow, v.receiver.shadow, sizeof m_sun.shadow);
         m_sun.nearEdge = v.shadows.sizes.nearEdge, m_sun.farEdge = v.shadows.sizes.farEdge;
         m_sun.quality = v.receiver.quality;
-        m_sun.twoSided = input.sunTwoSided ? 1u : 0u;
+        if (!v.shadows.twoSided)
+            return fail("sun_two_sided_unset");
+        m_sun.twoSided = *v.shadows.twoSided ? 1u : 0u;
         m_view.sun = &m_sun;
     }
     if (v.local.active)
     {
         const level_local::Stream& local = v.local;
+        if (!local.twoSided)
+            return fail("local_two_sided_unset");
         for (uint32_t i = 0; i < local.volumes.size(); ++i)
         {
             const level_local::Volume& s = local.volumes[i];
@@ -2045,13 +2054,17 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
             m_volumes.push_back(out);
         }
         m_local = {m_volumes.data(), static_cast<uint32_t>(m_volumes.size()), local.sizes.atlas, local.sizes.array,
-            local.sizes.minimum, input.localTwoSided ? 1u : 0u, 0u};
+            local.sizes.minimum, *local.twoSided ? 1u : 0u, 0u};
         m_view.local = &m_local;
     }
     if (v.wallmarks.active)
     {
         for (const level_wallmark::Draw& d : v.wallmarks.draws)
-            m_wallmarkDraws.push_back(detail::levelDraw(d, 1)); // alpha; the source has no multiply or opaque
+        {
+            if (!d.mode)
+                return fail("wallmark_mode_unset");
+            m_wallmarkDraws.push_back(detail::levelDraw(d, d.mode));
+        }
         m_wallmarks.draws = m_wallmarkDraws.data();
         m_wallmarks.count = static_cast<uint32_t>(m_wallmarkDraws.size());
         std::memcpy(m_wallmarks.eye, v.wallmarks.eye, sizeof m_wallmarks.eye);
@@ -2146,15 +2159,17 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
                 out.cube = cube(d.cube);
             }
             out.family = static_cast<uint32_t>(d.family);
-            // The blend the transparent pass draws per family; no depth write.
-            out.state = d.family == level_transparent::Family::Planes ||
-                    d.family == level_transparent::Family::Collimator ? 3u : 1u;
+            out.state = d.state;
             out.hemiImage = d.hemiImage, out.lightImage = d.lightImage;
             out.hemi = d.hemi, out.sun = d.sun, out.lod = d.lod;
             items.push_back({d.ordinal, static_cast<uint32_t>(ItemKind::Transparent),
                 static_cast<uint32_t>(m_transparent.size())});
             m_transparent.push_back(out);
         };
+        for (const std::vector<level_transparent::Draw>* draws : {&v.transparent.sorted, &v.transparent.distort})
+            for (const level_transparent::Draw& d : *draws)
+                if (!d.state)
+                    return fail("transparent_state_unset");
         for (const level_transparent::Draw& d : v.transparent.sorted)
             mesh_(d, sortedMeshes);
         for (const level_transparent::Draw& d : v.transparent.distort)
@@ -2165,9 +2180,18 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
                 : d.phase == level_particles::Phase::Sorted ? sortedParticles : distortParticles;
             items.push_back({d.ordinal, static_cast<uint32_t>(ItemKind::Particle),
                 static_cast<uint32_t>(m_particles.size())});
+            if (!d.state)
+                return fail("particle_state_unset");
+            if (d.state & 8u)
+            {
+                if (!v.particles.hudViewProjection)
+                    return fail("particle_hud_matrix_unset");
+                m_hudViewProjection = *v.particles.hudViewProjection;
+                m_blended.hudViewProjection = m_hudViewProjection.data();
+            }
             m_particles.push_back({d.vertices.data(), static_cast<uint32_t>(d.vertices.size()), image(d.image),
                 static_cast<uint32_t>(d.phase), static_cast<uint32_t>(d.blend), d.ordinal,
-                1u}); // cull none, no clamp, no HUD: the source has no particle state
+                d.state});
         }
         detail::merge(m_sorted, sortedMeshes, sortedParticles);
         detail::merge(m_distort, distortMeshes, distortParticles);
@@ -2183,11 +2207,53 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
         m_view.blended = &m_blended;
     }
 
+    if (v.display)
+    {
+        const level_display::Source& d = *v.display;
+#define SOURCE(field) \
+    if (!d.field) \
+        return fail("display_" #field "_unset");
+        SOURCE(drawShafts) SOURCE(drawFlare) SOURCE(final) SOURCE(middleGray) SOURCE(bloom) SOURCE(blur)
+        SOURCE(exposure) SOURCE(gamma) SOURCE(saturation) SOURCE(flareBlend) SOURCE(grading) SOURCE(sunDirection)
+        SOURCE(sunColor) SOURCE(useAces) SOURCE(combineBloom) SOURCE(noiseImage) SOURCE(blueNoise)
+        if (*d.drawShafts)
+        {
+            SOURCE(shafts)
+            m_shafts = {d.shafts->intensity, d.shafts->length, d.shafts->radius};
+            m_display.shafts = &m_shafts;
+        }
+        if (*d.drawFlare)
+        {
+            SOURCE(flare)
+            if (!d.flare->image)
+                return fail("display_flare_image_unset");
+            std::memcpy(m_flare.corners, d.flare->corners.data(), sizeof m_flare.corners);
+            std::memcpy(m_flare.color, d.flare->color.data(), sizeof m_flare.color);
+            m_flare.image = image(d.flare->image);
+            m_display.flare = &m_flare;
+        }
+#undef SOURCE
+        FinalPass& f = m_display.final;
+        f.color = d.final->color, f.gray = d.final->gray;
+        const auto copy = [](const auto& from, float* to) { std::copy(from.begin(), from.end(), to); };
+        copy(d.final->brightness, f.brightness), copy(d.final->base0, f.base0), copy(d.final->base1, f.base1);
+        copy(d.final->noise, f.noise);
+        f.noiseImage = image(d.noiseImage);
+        copy(*d.middleGray, m_display.middleGray), copy(*d.bloom, m_display.bloom), copy(*d.blur, m_display.blur);
+        m_display.exposure = *d.exposure, m_display.gamma = *d.gamma, m_display.saturation = *d.saturation;
+        m_display.flareBlend = *d.flareBlend;
+        copy(*d.grading, m_display.grading), copy(*d.sunDirection, m_display.sunDirection);
+        copy(*d.sunColor, m_display.sunColor);
+        m_display.blueNoise = image(d.blueNoise);
+        m_display.flags = (*d.useAces ? 1u : 0u) | (*d.combineBloom ? 2u : 0u);
+        m_view.display = &m_display;
+    }
+
     // All images are in one table now; the packet names the same one.
     const vk_game::DeferredPacket* packet = m_packet.publishImages();
     m_staticExtra = input.staticExtra;
     m_view.kind = static_cast<uint32_t>(ViewKind::Main);
-    m_view.heightFog = input.heightFog ? 1u : 0u;
+    m_view.heightFog = *v.heightFog ? 1u : 0u;
     m_view.width = v.width, m_view.height = v.height;
     m_view.sections = input.sections;
     m_view.scene = &scene;

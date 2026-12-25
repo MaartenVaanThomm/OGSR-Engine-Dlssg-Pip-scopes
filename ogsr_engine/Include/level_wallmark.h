@@ -79,6 +79,8 @@ struct Draw {
     uint32_t uvOffset = 0;
     float distance2 = 0;
     int32_t lod = -1;
+    // Blend of the wallmark: 1 alpha, 2 multiply, 3 opaque with depth write. 0: unset.
+    uint32_t mode = 0;
 };
 
 struct Stream {
