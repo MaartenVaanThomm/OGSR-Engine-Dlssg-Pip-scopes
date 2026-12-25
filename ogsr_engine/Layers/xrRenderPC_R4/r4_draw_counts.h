@@ -4,6 +4,8 @@
 // engine's static and skeleton marks. particles, glass, distortion and hud overlap: a particle in the
 // distortion list counts in both, a mapHUDSorted entry counts in hud too.
 // R4DUMP volumetric play=N lights=N counts the accum_volumetric calls that draw (bVolumetric lights).
+// R4DUMP extra play=N faded_portals= hud_sorted= fluid_volumes= counts the portals
+// fade_render draws, the mapHUDSorted entries and the fog volumes that draw.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #pragma once
 
@@ -11,7 +13,7 @@
 
 namespace r4counts
 {
-enum Kind { forward, wallmarks, emissive, particles, transparent, glass, distortion, water, hud, volumetric, kinds };
+enum Kind { forward, wallmarks, emissive, particles, transparent, glass, distortion, water, hud, volumetric, fadedPortals, hudSortedEntries, fluidVolumes, kinds };
 enum class List { sorted, hudSorted, emissive, wallmarks, hud };
 
 inline unsigned (&counts())[kinds]
@@ -20,11 +22,12 @@ inline unsigned (&counts())[kinds]
     return values;
 }
 inline bool active() { return r4dump::enabled() && !RImplementation.IsRenderingPipScope(); }
-inline void volumetricLight()
+inline void add(Kind kind, unsigned n = 1)
 {
     if (active())
-        ++counts()[volumetric];
+        counts()[kind] += n;
 }
+inline void volumetricLight() { add(volumetric); }
 
 inline bool prefixed(const char* name, const char* prefix) { return name && !std::strncmp(name, prefix, std::strlen(prefix)); }
 inline bool isWater(const SPass* pass) { return pass && pass->ps._get() && prefixed(pass->ps->cName.c_str(), "water"); }
@@ -48,7 +51,10 @@ inline void __fastcall entry(u32, const R_dsgraph::mapSorted_T::value_type& item
         ++counts()[emissive];
         counts()[particles] += particle;
         return;
-    case List::hudSorted: ++counts()[hud]; [[fallthrough]];
+    case List::hudSorted:
+        ++counts()[hudSortedEntries];
+        ++counts()[hud];
+        [[fallthrough]];
     case List::sorted:
         if (particle)
             ++counts()[particles];
@@ -106,7 +112,11 @@ inline void flush()
             "glass=%u distortion=%u water=%u hud=%u", ImmersionReplay::PlayFrameIndex(), c[forward], c[wallmarks],
             c[emissive], c[particles], c[transparent], c[glass], c[distortion], c[water], c[hud]);
     if (r4dump::selected())
+        {
         Msg("R4DUMP volumetric play=%d lights=%u", ImmersionReplay::PlayFrameIndex(), c[volumetric]);
+        Msg("R4DUMP extra play=%d faded_portals=%u hud_sorted=%u fluid_volumes=%u", ImmersionReplay::PlayFrameIndex(),
+            c[fadedPortals], c[hudSortedEntries], c[fluidVolumes]);
+    }
     std::memset(c, 0, sizeof(c));
 }
 }

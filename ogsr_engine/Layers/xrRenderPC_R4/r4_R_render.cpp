@@ -858,6 +858,7 @@ void CRender::render_forward()
         r4counts::list(r4counts::List::sorted, dsgraph.mapSorted, dsgraph.context_id);
         r4counts::list(r4counts::List::hudSorted, dsgraph.mapHUDSorted, dsgraph.context_id);
         dsgraph.r_dsgraph_render_graph(1); // normal level, secondary priority
+        r4counts::add(r4counts::fadedPortals, static_cast<unsigned>(dsgraph.PortalTraverser.faded_count()));
         dsgraph.PortalTraverser.fade_render(cmd_list); // faded-portals
         dsgraph.r_dsgraph_render_sorted(); // strict-sorted geoms
     }
