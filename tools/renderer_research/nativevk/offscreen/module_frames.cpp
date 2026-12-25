@@ -2158,6 +2158,110 @@ void swapchainMode(const Module& module, const fs::path& out, const fs::path& ba
     SetEnvironmentVariableW(L"OGSR_VK_OUTPUT", nullptr);
 }
 
+// Menu frames between world frames on a deferred device. The world frames have
+// the display section with a slow exposure adaptation, so the last one depends
+// on the history. release module: with and without the menu frames it is
+// byte-identical; planted module: a menu path that resets the history differs.
+void menuMode(const Module& module, const fs::path& out)
+{
+    const vk_game::Api& api = *module.api;
+    const scene::Level level;
+    const UINT keep = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
+    const auto world = [&](int32_t play, uint32_t generation, const std::string& what) {
+        scene::Options o;
+        o.worldGeneration = generation;
+        o.capturePlay = play;
+        scene::Frame frame(level, o);
+        vk_frame::Display display{};
+        display.middleGray[0] = 1.f, display.middleGray[2] = 1.f, display.middleGray[3] = 0.25f;
+        display.blur[0] = 1.f;
+        display.exposure = display.gamma = display.saturation = 1.f;
+        display.sunDirection[1] = -1.f;
+        display.final.brightness[0] = display.final.brightness[1] = display.final.brightness[2] = 1.f;
+        frame.view.display = &display;
+        frame.view.sections |= vk_frame::Section::display;
+        submit(api, frame.frame, vk_frame::Status::Submitted, "", what);
+    };
+    const auto menu = [&](uint32_t deviceFrame, uint32_t width, uint32_t height, const std::string& what) {
+        const scene::Ui ui(deviceFrame, false);
+        vk_game::FlatFrame frame = ui.frame;
+        frame.menu = true, frame.sample = false;
+        frame.width = width, frame.height = height;
+        vk_game::FlatResult result{};
+        check(what, api.flatFrame(nullptr, &frame, &result) && result.issued == frame.count);
+    };
+    // Three world frames; returns the directory of the last.
+    const auto sequence = [&](const std::string& name, bool menus) {
+        const fs::path root = out / name;
+        lines.clear();
+        check(name + ": capture directory", captureRoot(root));
+        check(name + ": createDeferred", api.createDeferred(module.window, log, true));
+        check(name + ": level", uploadLevel(api, level, 101));
+        world(1, 101, name + ": world 1");
+        world(2, 101, name + ": world 2");
+        if (menus)
+        {
+            menu(701, scene::width, scene::height, name + ": menu");
+            menu(702, scene::width, scene::height, name + ": menu again");
+            check(name + ": resize", SetWindowPos(module.window, nullptr, 0, 0, 800, 450, keep) != 0);
+            menu(703, 800, 450, name + ": menu after resize");
+            check(name + ": restore",
+                SetWindowPos(module.window, nullptr, 0, 0, scene::width, scene::height, keep) != 0);
+            menu(704, scene::width, scene::height, name + ": menu after resizing back");
+        }
+        world(3, 101, name + ": world 3");
+        check(name + ": unload", api.unloadWorld(101));
+        check(name + ": destroy clean", api.destroy());
+        check(name + ": no validation messages", logged("validationErrors=0 validationWarnings=0"));
+        return root / "f3";
+    };
+
+    SetEnvironmentVariableW(L"OGSR_VK_OUTPUT", nullptr);
+    SetEnvironmentVariableA("OGSR_VK_V5_FAULT", nullptr);
+    const fs::path plain = sequence("plain", false);
+    const auto exposure = read(plain / "main.exposure.raw");
+    check("the history moves the exposure",
+        !exposure.empty() && exposure != read(out / "plain" / "f1" / "main.exposure.raw"));
+    if (module.planted)
+    {
+        SetEnvironmentVariableA("OGSR_VK_V5_FAULT", "menu_resets_exposure");
+        const fs::path broken = sequence("planted", true);
+        SetEnvironmentVariableA("OGSR_VK_V5_FAULT", nullptr);
+        check("planted menu_resets_exposure detected", files(broken) != files(plain));
+        return;
+    }
+    const fs::path menus = sequence("menus", true);
+    check("world frame after menu frames is byte-identical", !files(plain).empty() && files(plain) == files(menus));
+
+    // No level: at the start, and after leaving one (main menu, then load).
+    lines.clear();
+    check("no level: capture directory", captureRoot(out / "nolevel"));
+    check("no level: createDeferred", api.createDeferred(module.window, log, true));
+    menu(801, scene::width, scene::height, "menu with no level");
+    check("no level: level", uploadLevel(api, level, 101));
+    world(1, 101, "world after the first menu");
+    menu(802, scene::width, scene::height, "menu over a loaded level");
+    check("no level: unload", api.unloadWorld(101));
+    menu(803, scene::width, scene::height, "menu after disconnect");
+    check("no level: second level", uploadLevel(api, level, 102));
+    world(2, 102, "world after loading again");
+    check("no level: second unload", api.unloadWorld(102));
+    menu(804, scene::width, scene::height, "menu before quit");
+    ShowWindow(module.window, SW_SHOWMINNOACTIVE);
+    {
+        const scene::Ui ui(805, false);
+        vk_game::FlatFrame frame = ui.frame;
+        frame.menu = true, frame.sample = false;
+        vk_game::FlatResult result{};
+        check("minimised menu frame is skipped", api.flatFrame(nullptr, &frame, &result) && !result.issued);
+    }
+    ShowWindow(module.window, SW_SHOWNOACTIVATE);
+    ShowWindow(module.window, SW_HIDE);
+    menu(806, scene::width, scene::height, "menu after restore");
+    check("no level: destroy clean", api.destroy());
+    check("no level: no validation messages", logged("validationErrors=0 validationWarnings=0"));
+}
+
 // Planted frames must differ from the baseline in at least one pixel plane.
 bool planesDiffer(const fs::path& a, const fs::path& b)
 {
@@ -2195,6 +2299,17 @@ int main(int argc, char** argv)
         check("planted difference visible: ui",
             read(out / "ui" / "baseline.after.raw") != read(out / "ui" / "planted.after.raw"));
     }
+    else if (mode == "menu" && argc == 4 && !fs::exists(argv[3]))
+    {
+        Module module;
+        if (!module.open(argv[2]))
+        {
+            std::printf("FAIL module, ABI or window\n");
+            return 2;
+        }
+        fs::create_directories(argv[3]);
+        menuMode(module, argv[3]);
+    }
     else if (mode == "new" && argc == 5 && !fs::exists(argv[3]) && fs::is_directory(argv[4]))
     {
         Module module;
@@ -2209,7 +2324,7 @@ int main(int argc, char** argv)
     else
     {
         std::printf("usage: n7_module_frames old <dll> <new outdir> | compare <dirA> <dirB> | "
-                    "new <dll> <new outdir> <olddir>\n");
+                    "new <dll> <new outdir> <olddir> | menu <dll> <new outdir>\n");
         return 2;
     }
     std::printf("RESULT %s failures=%d\n", failures ? "fail" : "pass", failures);

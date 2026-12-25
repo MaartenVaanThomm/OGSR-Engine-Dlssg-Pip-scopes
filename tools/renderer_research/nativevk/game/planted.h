@@ -40,7 +40,7 @@ inline Fault fault()
 
 // The planted faults of the V5 captures, one per run: OGSR_VK_V5_FAULT is
 // blend_linear, encode_twice, no_grass, weapon_full_depth, exposure_110,
-// no_shafts, no_bloom, no_sprite, no_water or no_particles.
+// no_shafts, no_bloom, no_sprite, no_water, no_particles or menu_resets_exposure.
 inline const char* v5Name()
 {
     static char text[32]{};

@@ -20,6 +20,7 @@
 // Gemini 4 Hydrogen (Medium), 15 December 2026.
 #include "display_chain.h"
 #include "display_stage.h"
+#include "planted.h"
 #include "flat.h"
 #include "ui.h"
 #include "level_gpu.h"
@@ -811,7 +812,10 @@ struct Renderer
         }
         if (failed || open || textureOpen)
             return fail("invalid flat frame state");
-        if (!flatEnabled)
+        // A deferred device draws menu frames too (interactive play): no scene,
+        // so no world state is read or written, with a level loaded or not.
+        const bool deferredMenu = deferredEnabled && !scene && flatInput && flatInput->menu;
+        if (!flatEnabled && !deferredMenu)
             return fail("flatFrame requires createFlat");
         if (!flatInput || !flatOutput)
             return fail("invalid flatFrame arguments");
@@ -868,7 +872,24 @@ struct Renderer
         if (scene)
             worldFrameStarted = true;
         vkwsi::Frame vkFrame{};
-        const auto acquired = presenter.beginFrame(vkFrame);
+#ifdef R5VK_PLANTED
+        // The menu path touching the exposure history.
+        if (deferredMenu && displayChain && gamevk::planted::v5("menu_resets_exposure"))
+        {
+            vkDeviceWaitIdle(context.device);
+            displayChain.reset();
+        }
+#endif
+        // A menu frame of interactive play may meet a minimised or resized
+        // window: that frame is not drawn (issued 0) and nothing fails.
+        const VkExtent2D menuExtent{uiFrame.width, uiFrame.height};
+        const auto acquired = presenter.beginFrame(vkFrame, deferredMenu ? &menuExtent : nullptr);
+        if (deferredMenu && !acquired.fatal() && acquired.status != vkwsi::Status::Ok &&
+            acquired.status != vkwsi::Status::Suboptimal)
+        {
+            if (log) log("R5VK menu frame skipped dev=%u", uiFrame.deviceFrame);
+            return true;
+        }
         if (acquired.status != vkwsi::Status::Ok && acquired.status != vkwsi::Status::Suboptimal)
             return fail(scene ? "tree frame could not acquire" : "flat menu frame could not acquire");
         open = true;
@@ -892,7 +913,9 @@ struct Renderer
 
         const auto endRes = presenter.endFrame(vkFrame);
         open = false;
-        if (endRes.status != vkwsi::Status::Ok && endRes.status != vkwsi::Status::Suboptimal)
+        // OutOfDate: the commands reached the queue, the present was dropped.
+        if (endRes.status != vkwsi::Status::Ok && endRes.status != vkwsi::Status::Suboptimal &&
+            !(deferredMenu && endRes.status == vkwsi::Status::OutOfDate))
             return fail(scene ? "tree frame did not present" : "flat menu frame did not present");
 
         bool waited = false;
@@ -1623,7 +1646,8 @@ bool __cdecl flatFrame(const vk_game::FlatScene* scene, const vk_game::FlatFrame
     vk_game::FlatResult* result) noexcept
 {
     return call<bool>([&](Renderer& state) {
-        if (state.level) return state.fail("flatFrame_rejected_on_uploadLevel_level");
+        const bool menu = state.deferredEnabled && !scene && frame && frame->menu;
+        if (state.level && !menu) return state.fail("flatFrame_rejected_on_uploadLevel_level");
         return state.flatFrame(scene, frame, result);
     });
 }
