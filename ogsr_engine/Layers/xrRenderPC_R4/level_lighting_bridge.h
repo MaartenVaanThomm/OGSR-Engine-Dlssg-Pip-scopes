@@ -414,8 +414,9 @@ inline bool isIdentityProjection(const Fmatrix& m);
 
 // A replay's frames before the route starts have no play index, but they show the
 // world: arm them like any other, or they present an unshadowed scene without
-// emissive, particles and the other harvests. Precache and the identity camera
-// stay unarmed, the same rule as renderFrameIndex() in interactive play.
+// emissive, particles and the other harvests. Precache frames are armed
+// too: R4 renders them with their shadows, and they lead into the exposure
+// history. The identity camera stays unarmed.
 inline bool sunArmed(uint32_t play)
 {
     if (!state().parsed)
@@ -423,7 +424,7 @@ inline bool sunArmed(uint32_t play)
     const State& s = state();
     return s.sun && s.enabled && !s.failed && s.deferred &&
         (play != level_live::kUnavailablePlay ||
-            (!Device.dwPrecacheFrame && !isIdentityProjection(Device.mProject)));
+            !isIdentityProjection(Device.mProject));
 }
 
 // True from beginLightView until prepare, cancel, failure or unload: this

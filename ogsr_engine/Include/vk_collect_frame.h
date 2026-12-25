@@ -354,8 +354,15 @@ inline uint32_t armedSections(const vk_frame::View& v) noexcept
 // A loading view (no play number) has no frame to judge. With the world shown
 // before the route starts the collector arms it like a play frame (M2), but the
 // module may still refuse it. Its rejection drops the frame; every other status, and any rejection in play, is fatal.
-inline bool dropSubmit(uint32_t status, uint32_t play) noexcept
+// A comparison run (reference replay) may drop nothing: its frames before play
+// feed the exposure history.
+inline bool dropPlay(uint32_t play, bool comparison) noexcept
 {
-    return status == static_cast<uint32_t>(vk_frame::Status::Rejected) && play == level_live::kUnavailablePlay;
+    return !comparison && play == level_live::kUnavailablePlay;
+}
+
+inline bool dropSubmit(uint32_t status, uint32_t play, bool comparison) noexcept
+{
+    return status == static_cast<uint32_t>(vk_frame::Status::Rejected) && dropPlay(play, comparison);
 }
 } // namespace vk_collect

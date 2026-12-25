@@ -213,8 +213,12 @@ TEST(VkCollect, OnlyARejectedLoadingViewIsDropped)
 {
     const auto rejected = static_cast<uint32_t>(vk_frame::Status::Rejected);
     const auto failed = static_cast<uint32_t>(vk_frame::Status::Failed);
-    CHECK(vk_collect::dropSubmit(rejected, level_live::kUnavailablePlay));
-    CHECK(!vk_collect::dropSubmit(rejected, 250));
-    CHECK(!vk_collect::dropSubmit(failed, level_live::kUnavailablePlay));
-    CHECK(!vk_collect::dropSubmit(failed, 250));
+    CHECK(vk_collect::dropSubmit(rejected, level_live::kUnavailablePlay, false));
+    CHECK(!vk_collect::dropSubmit(rejected, 250, false));
+    CHECK(!vk_collect::dropSubmit(failed, level_live::kUnavailablePlay, false));
+    CHECK(!vk_collect::dropSubmit(failed, 250, false));
+    CHECK(!vk_collect::dropSubmit(rejected, level_live::kUnavailablePlay, true));
+    CHECK(vk_collect::dropPlay(level_live::kUnavailablePlay, false));
+    CHECK(!vk_collect::dropPlay(level_live::kUnavailablePlay, true));
+    CHECK(!vk_collect::dropPlay(250, false));
 }

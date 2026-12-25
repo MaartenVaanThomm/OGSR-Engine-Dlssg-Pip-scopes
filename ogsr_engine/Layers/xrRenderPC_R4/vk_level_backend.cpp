@@ -18,6 +18,7 @@
 #include "../../Include/vk_skin.h"
 #include "../../Include/vk_game_api.h"
 #include "../../Include/vk_surface_draws.h"
+#include "../../xrGame/ImmersionReplay.h"
 
 extern ENGINE_API bool g_level_collect;
 
@@ -69,8 +70,8 @@ class VkLevelBackend final : public level_backend::Backend
     {
         rejected = token;
         rejectedOrdinal = ordinal;
-        // A view before play has no frame to judge; it is dropped, not fatal.
-        const bool fatal = pending.view.play != level_live::kUnavailablePlay;
+        // A view before play has no frame to judge; outside a comparison run it is dropped, not fatal.
+        const bool fatal = !vk_collect::dropPlay(pending.view.play, ImmersionReplay::ReferenceActive());
         Msg("R5VK collect validate result=FAIL dev=%u play=%u token=%s ordinal=%d fatal=%u", pending.view.frame,
             pending.view.play, token.c_str(), ordinal, fatal ? 1u : 0u);
         if (!fatal)
@@ -460,7 +461,7 @@ public:
         if (!vk_game::api->submitFrame(&submitted, &result))
         {
             // Without the module's level upload (V3a) nothing can be drawn.
-            if (moduleHasLevel && vk_collect::dropSubmit(result.status, pending.view.play))
+            if (moduleHasLevel && vk_collect::dropSubmit(result.status, pending.view.play, ImmersionReplay::ReferenceActive()))
             {
                 dropPreplay(std::string(result.token, strnlen(result.token, sizeof(result.token))));
                 Msg("R5VK collect submit dropped dev=%u play=%u token=%.64s fatal=0", pending.view.frame,
