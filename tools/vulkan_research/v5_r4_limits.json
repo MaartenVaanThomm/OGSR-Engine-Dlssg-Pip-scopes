@@ -21,7 +21,8 @@
   "effects": 0.02,
   "fire_effects": 0.02,
   "ui": 0.02,
-  "marks": 0.02
+  "marks": 0.02,
+  "new_overlay": 0.02
  },
  "max_bias_255": 2,
  "r4_repeat_max_bad_ratio": 0.001,
@@ -125,16 +126,21 @@
    "control": true
   },
   "marks": {
-   "frames": [850, 1200],
+   "frames": [850, 1001, 1200],
    "min_class_pixels": {
-    "marks": 200
+    "marks": 200,
+    "new_overlay": 200
    },
    "faults": {
     "no_runtime_marks": {
      "stage": "encoded"
+    },
+    "no_tracers": {
+     "stage": "presented"
     }
    },
-   "control": true
+   "control": true,
+   "overlay_base_frame": 850
   }
  },
  "release_module_sha256": ""

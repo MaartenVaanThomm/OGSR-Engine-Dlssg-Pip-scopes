@@ -39,7 +39,7 @@ $views = @{
     torch = @{ Replay = "$PSScriptRoot\v5\torch-hold.imr"; Frames = '800,1000,1200' }
     pond  = @{ Replay = "$PSScriptRoot\v5\pond-v5.imr"; Frames = '900,1100' }
     fire  = @{ Replay = "$repo\level_action\cordon-hands.imr"; Frames = '490' }
-    marks = @{ Replay = "$PSScriptRoot\v5\marks-v5.imr"; Frames = '850,1200' }
+    marks = @{ Replay = "$PSScriptRoot\v5\marks-v5.imr"; Frames = '850,992,995,998,1001,1004,1007,1200' }
 }
 
 $base = @(Get-Content -LiteralPath "$archive\frozen\p.ltx" |

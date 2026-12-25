@@ -42,6 +42,33 @@ def volumetric(run, frame):
     return max(map(int, found)) if found else None
 
 
+EXTRA = ("faded_portals", "hud_sorted", "fluid_volumes")
+
+
+def extra_counts(run, frame):
+    """R4's 'extra' line of a dumped frame, None where the exe does not log it."""
+    text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
+    found = re.findall(rf"R4DUMP extra play={frame} faded_portals=(\d+) hud_sorted=(\d+) fluid_volumes=(\d+)", text)
+    return {k: max(int(line[i]) for line in found) for i, k in enumerate(EXTRA)} if found else None
+
+
+def rain(run, frame):
+    text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
+    found = re.findall(rf"R4DUMP display play={frame} rain=([^ \r\n]+)", text)
+    return max(map(float, found)) if found else None
+
+
+def flags(frames):
+    """What the lead decides on before a replay or a rule changes."""
+    out = []
+    for frame, got in frames.items():
+        for name, value in (("rain", got["rain"]), ("volumetric_lights", got["volumetric_lights"]),
+                            ("faded_portals", (got["extra"] or {}).get("faded_portals"))):
+            if value:
+                out.append(f"play {frame}: {name}={value}")
+    return out
+
+
 def scout_frame(args, limits, view, frame, runs, records):
     a, rec = runs["r4-a"], records["r4-a"]
     depth = s.r4_depth(a, rec, frame)
@@ -71,11 +98,19 @@ def scout_frame(args, limits, view, frame, runs, records):
     if "presented" in stages:
         classes["ui"] = s.ui_mask(s.plane(a, rec, frame, "post_pp", "base_color"),
                                   s.plane(a, rec, frame, "pre_present", "base_color"), limits)
+    if view == "marks" and "ui" in classes:
+        base = limits["viewpoints"]["marks"]["overlay_base_frame"]
+        classes["new_overlay"] = classes["ui"] & ~s.ui_mask(s.plane(a, rec, base, "post_pp", "base_color"),
+                                                            s.plane(a, rec, base, "pre_present", "base_color"), limits)
     if view == "pond":
         matrix = np.array(rec[(frame, "gbuffer", "depth")]["view_projection"], np.float32)
         classes["water"] = s.water_mask(args, depth)(matrix)
     out = {"pixels": {n: int(m.sum()) for n, m in classes.items()}, "r4_repeat": {}, "not_measured": missing}
 
+    out["extra"] = extra_counts(a, frame)
+    if out["extra"] is None:
+        missing.append("no 'R4DUMP extra' line")
+    out["rain"] = rain(a, frame)
     out["volumetric_lights"] = volumetric(a, frame)
     if out["volumetric_lights"] is None:
         missing.append("no 'R4DUMP volumetric' line")
@@ -92,6 +127,12 @@ def scout_frame(args, limits, view, frame, runs, records):
             got = s.r4_planes(runs[name], records[name], frame, stages)
             out[f"changed_by_{name}"] = {
                 stage: int(changed(limits, ref[stage], got[stage], geometry, geometry).sum()) for stage in stages}
+    if view == "marks" and args.images and "new_overlay" in classes:
+        from PIL import Image
+
+        picture = (np.clip(ref["presented"], 0, 1) * 255).astype(np.uint8)
+        picture[classes["new_overlay"]] = (255, 0, 255)
+        Image.fromarray(picture).save(args.root / f"marks-overlay-f{frame}.png")
     if view == "pond" and args.images:
         from PIL import Image
 
@@ -119,6 +160,9 @@ def scout(args):
         for frame in frames:
             entry["frames"][str(frame)] = scout_frame(args, limits, view, frame, runs, records)
         entry["volumetric_non_zero"] = [f for f, got in entry["frames"].items() if got["volumetric_lights"]]
+        entry["extra_total"] = {k: sum((got["extra"] or {}).get(k, 0) for got in entry["frames"].values())
+                                for k in EXTRA}  # over the dumped candidate frames
+        entry["flags"] = flags(entry["frames"])
         entry["not_drawn"] = sorted({line.strip() for run in runs.values()
                                      for line in (run / "game.log").read_text(errors="replace").splitlines()
                                      if "NOT DRAWN" in line})

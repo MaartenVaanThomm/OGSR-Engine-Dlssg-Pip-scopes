@@ -31,7 +31,8 @@ STAGES = {"encoded": ("pre_tonemap", "scene_color", "main.scene.encoded.raw"),
           "presented": ("pre_present", "base_color", "main.display.presented.raw")}
 BGRA = ("output", "presented")
 KINDS = ("forward", "wallmarks", "emissive", "particles", "transparent", "glass", "distortion", "water", "hud")
-ANY_SIZE = ("local_lit", "effects", "fire_effects", "ui", "marks")  # gated at any pixel count
+ANY_SIZE = ("local_lit", "effects", "fire_effects", "ui", "marks", "new_overlay")
+PRESENTED_ONLY = ("ui", "new_overlay")  # gated at any pixel count
 FORMATS = {"r16g16b16a16_float": ("<f2", 4), "r8g8b8a8_unorm": ("u1", 4), "d24_unorm_s8_uint": ("<u4", 1),
            "r32_float": ("<f4", 1)}
 
@@ -155,6 +156,10 @@ def classes_of(args, view, limits, frame, runs, records, shape):
     if "presented" in view.get("stages", limits["stages"]):
         out["ui"] = ui_mask(plane(a, rec, frame, "post_pp", "base_color"),
                             plane(a, rec, frame, "pre_present", "base_color"), limits)
+    base = view.get("overlay_base_frame")
+    if base:  # what appeared over the static HUD since the frame without firing: tracers
+        out["new_overlay"] = out["ui"] & ~ui_mask(plane(a, rec, base, "post_pp", "base_color"),
+                                                  plane(a, rec, base, "pre_present", "base_color"), limits)
     return out, geometry, weapon
 
 
@@ -170,10 +175,13 @@ def ui_mask(post_pp, pre_present, limits):
     return compare(colour(post_pp), everywhere, colour(pre_present), everywhere, limits)["bad"]
 
 
-def check_drawn(run, name):
-    """A log that admits something was left out is not evidence."""
+def check_drawn(run, name, frames):
+    """A log that admits something was left out is not evidence. Only the scope view, on a frame that
+    is not scored, may be left out."""
     for line in (run / "game.log").read_text(encoding="utf-8", errors="replace").splitlines():
-        need("NOT DRAWN" not in line, f"{name}: the log says {line.strip()!r}")
+        if "NOT DRAWN" in line:
+            scope = re.search(r"NOT DRAWN scope play=(\d+)\b", line)
+            need(scope and int(scope[1]) not in frames, f"{name}: the log says {line.strip()!r}")
 
 
 def draw_counts(run, name, frames):
@@ -226,7 +234,7 @@ def check_capture_log(run, name, frames):
 def gate_stage(failures, where, diffs, classes, limits, ratios, max_bias, tiles):
     out = {name: v4.stats(diffs, mask) for name, mask in classes.items()}
     for name, got in out.items():
-        if name == "ui" and not where.endswith("presented"):
+        if name in PRESENTED_ONLY and not where.endswith("presented"):
             continue
         if got["pixels"] >= limits["min_frame_gate_pixels"] or (name in ANY_SIZE and got["pixels"]):
             v4.gate(failures, f"{where} {name}", got, ratios[name], max_bias)
@@ -243,7 +251,7 @@ def gate_pooled(failures, side, frames, stages, ratios, max_bias):
     for stage in stages:
         parts = {f: {side: entry[side][stage]} for f, entry in frames.items()}
         for name in next(iter(parts.values()))[side]:
-            if name == "bad_tiles" or (name == "ui" and stage != "presented"):
+            if name == "bad_tiles" or (name in PRESENTED_ONLY and stage != "presented"):
                 continue
             got = out.setdefault(stage, {})[name] = v4.pooled(parts, side, name)
             if got["pixels"]:
@@ -276,7 +284,7 @@ def score(args):
     base = v3.hashes(args.r4_a)
     wind = v4.wind(args.r4_a)
     for name, run in runs.items():
-        check_drawn(run, name)
+        check_drawn(run, name, frames)
         got = v3.hashes(run)
         for key in ("exe", "imr", "sav") + (() if name in ("sunless", "nomarks") else ("ltx",)):
             need(got[key] == base[key], f"{name}: {key} differs from r4-a")

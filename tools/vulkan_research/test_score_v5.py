@@ -87,6 +87,8 @@ class Score(unittest.TestCase):
             lines.append(f"x R4DUMP wind play={frame} v=1,2")
             lines.append(f"x {tag} drawcounts play={frame} {KINDS}")
             lines.append(f"x R4DUMP volumetric play={frame} lights={int(frame == 800)}")
+            lines.append(f"x R4DUMP extra play={frame} faded_portals=0 hud_sorted=2 fluid_volumes=0")
+            lines.append(f"x R4DUMP display play={frame} rain={0.5 if frame == 1769 else 0} wetness=0")
         (run / "game.log").write_text("\n".join(lines) + "\n")
         return run
 
@@ -358,6 +360,14 @@ class Score(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("NOT DRAWN", message)
 
+    def test_scope_not_drawn_only_counts_on_scored_frames(self):
+        log = self.root / "vk" / "game.log"
+        text = log.read_text()
+        log.write_text(text + "x NOT DRAWN scope play=123\n")
+        self.assertEqual(self.run_score()[0], 0)
+        log.write_text(text + "x NOT DRAWN scope play=800\n")
+        self.assertEqual(self.run_score()[0], 2)
+
     def test_marks_class_and_fault(self):
         frames = [850, 1200]
         rows = (slice(48, 50), slice(0, 8))
@@ -373,7 +383,8 @@ class Score(unittest.TestCase):
         self.vk("no_runtime_marks", {"OGSR_VK_V5_FAULT": "no_runtime_marks"}, TEST, frames)
         self.change("no_runtime_marks", "main.scene.encoded.raw", rows, 0.2, frames)
         limits = json.loads(s.LIMITS.read_text())
-        limits["viewpoints"]["marks"]["min_class_pixels"] = {"marks": 16}
+        limits["viewpoints"]["marks"].update(frames=frames, min_class_pixels={"marks": 16})
+        del limits["viewpoints"]["marks"]["faults"]["no_tracers"]
         limits["fault"]["min_good_to_bad"] = 16
         s.LIMITS.write_text(json.dumps(limits))
         how = {"viewpoint": "marks", "faults": ("no_runtime_marks",)}
@@ -385,6 +396,33 @@ class Score(unittest.TestCase):
         self.both("main.scene.encoded.raw", rows, 0.2, frames)
         code, report = self.run_score(*extra, **how)
         self.assertTrue(any("Vulkan encoded marks" in f for f in report["failures"]), report["failures"])
+
+    def test_tracers_on_the_presented_stage(self):
+        frames = [850, 1200]
+        for name in ("r4-a", "r4-b", "sunless", "nograss", "nomarks"):
+            self.r4(name, frames)
+            tracer = presented()
+            tracer[50:52, 20:28] = 255  # 16 px that frame 850 does not have
+            put(self.root / name / "dump" / "f1200_pre_present_base_color.raw", tracer)
+        for name in ("vk", "vk-b", "control"):
+            self.vk(name, module=TEST if name == "control" else RELEASE, frames=frames)
+            put(self.root / name / "m" / "f1200" / "main.display.presented.raw", tracer)
+        self.vk("no_tracers", {"OGSR_VK_V5_FAULT": "no_tracers"}, TEST, frames)
+        limits = json.loads(s.LIMITS.read_text())
+        view = limits["viewpoints"]["marks"]
+        view.update(frames=frames, min_class_pixels={"new_overlay": 16})
+        del view["faults"]["no_runtime_marks"]
+        limits["fault"]["min_good_to_bad"] = 16
+        s.LIMITS.write_text(json.dumps(limits))
+        how = {"viewpoint": "marks", "faults": ("no_tracers",)}
+        extra = ("--nomarks", str(self.root / "nomarks"))
+        code, report = self.run_score(*extra, **how)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["class_pixels"]["new_overlay"], 16)
+        for run in ("vk", "vk-b", "control"):
+            put(self.root / run / "m" / "f1200" / "main.display.presented.raw", presented())
+        code, report = self.run_score(*extra, **how)
+        self.assertTrue(any("Vulkan presented new_overlay" in f for f in report["failures"]), report["failures"])
 
     def test_local_lit_in_the_scorer(self):  # 9
         for name in ("r4-a", "r4-b", "sunless", "nograss", "vk", "vk-b"):
@@ -437,7 +475,10 @@ class Scout(Score):
         self.assertEqual(frames["800"]["changed_by_noshafts"]["output"], 0)
         self.assertEqual(frames["800"]["pixels"]["effects"], 16)
         self.assertEqual(frames["800"]["pixels"]["ui"], 16)
-        self.assertEqual(json.loads(out.getvalue())["stock"]["volumetric_non_zero"], ["800"])
+        stock = json.loads(out.getvalue())["stock"]
+        self.assertEqual(stock["volumetric_non_zero"], ["800"])
+        self.assertEqual(stock["extra_total"], {"faded_portals": 0, "hud_sorted": 4, "fluid_volumes": 0})
+        self.assertEqual(stock["flags"], ["play 800: volumetric_lights=1", "play 1769: rain=0.5"])
 
 
 # Scout reuses the fixtures, not the scorer's tests.
