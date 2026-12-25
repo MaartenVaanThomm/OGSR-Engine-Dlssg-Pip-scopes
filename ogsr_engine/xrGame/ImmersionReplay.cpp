@@ -184,11 +184,14 @@ bool g_inPlayDispatch = false;       // inside Console->Execute called from Play
 std::uint64_t g_replayGeneration = 0; // bumped when a replay is destroyed: a reused address is never the same run
 
 // Test only, reference replay: OGSR_VK_RELOAD_AT=<play> loads the save "test" once from inside
-// the level after that play frame, then quits after ReloadFrames ready frames of the new level.
+// the level after that play frame, then quits after ReloadFrames ready frames with no replay
+// running. An in-level load keeps the CLevel, so no unload is awaited: the replay itself ends on
+// the actor change. OGSR_VK_REPLAY_AFTER_LOAD=1 then runs the launch replay once more.
 struct Reload
 {
-    bool issued{}, unloaded{};
+    bool issued{}, rearmed{};
     int frames{};
+    fs::path script;
 } g_reload;
 constexpr int ReloadFrames = 300;
 
@@ -200,17 +203,6 @@ int ReloadAt()
         return length > 0 && length < sizeof(value) ? atoi(value) : -1;
     }();
     return play;
-}
-
-void CountReloadedFrames()
-{
-    if (!g_reload.unloaded || !g_pGameLevel || !g_pGameLevel->bReady || Device.dwPrecacheFrame || !Actor())
-        return;
-    if (++g_reload.frames == ReloadFrames)
-    {
-        Msg("TEST reload: %d frames after the reload, quit", ReloadFrames);
-        Console->Execute("quit");
-    }
 }
 
 class CCC_RouteCapture final : public CCC_Integer
@@ -773,6 +765,25 @@ void Arm(fs::path scriptPath, fs::path outputPath = {}, bool fromCommandLine = f
     replay = std::move(next);
 }
 
+void CountReloadedFrames()
+{
+    if (!g_reload.issued || !g_pGameLevel || !g_pGameLevel->bReady || Device.dwPrecacheFrame || !Actor())
+        return;
+    if (!g_reload.rearmed && !g_reload.script.empty() && GetEnvironmentVariableA("OGSR_VK_REPLAY_AFTER_LOAD", nullptr, 0))
+    {
+        g_reload.rearmed = true;
+        g_reload.frames = 0;
+        Msg("TEST reload: replay after the load");
+        Arm(g_reload.script, {}, true);
+        return;
+    }
+    if (++g_reload.frames == ReloadFrames)
+    {
+        Msg("TEST reload: %d frames after the reload, quit", ReloadFrames);
+        Console->Execute("quit");
+    }
+}
+
 bool OpenCsv(Replay& run)
 {
     std::error_code error;
@@ -1174,7 +1185,10 @@ void ArmFromCommandLine()
         if (i + 1 == count || !*argv[i + 1] || *argv[i + 1] == L'-')
             Error("usage: -immersion_replay <file>");
         else
-            Arm(fs::path(argv[i + 1]), {}, true);
+        {
+            g_reload.script = fs::path(argv[i + 1]);
+            Arm(g_reload.script, {}, true);
+        }
         break;
     }
     LocalFree(argv);
@@ -1194,6 +1208,7 @@ void ArmFromCommandLine()
 } // namespace
 
 bool ReferenceActive() { return LaunchFlags().referenceReady() && !g_reference_refused.load(std::memory_order_relaxed); }
+bool ReloadIssued() { return g_reload.issued; }
 unsigned int ReferenceTick() { return pipdlssg::ReferenceTick(Device.dwFrame, Device.dwTimeGlobal); }
 
 // Exact -level_hands plus reference replay only; no rows in any older mode.
@@ -1331,7 +1346,6 @@ void OnFrame()
 
 void OnLevelUnload(CLevel& level)
 {
-    g_reload.unloaded = g_reload.issued;
     if (!replay || replay->level != &level)
         return;
     if (replay->csv.is_open())

@@ -379,6 +379,12 @@ inline void fail(const char* token) {
     level_grass_bridge::clear();
     level_reticle_bridge::onFailure();
     Msg("LEVELIVE error %s", token ? token : "unknown");
+    // A harvest error in a reference replay ends the process now: after a load nothing else
+    // would, and the run would sit until its timeout.
+    if (token && std::strstr(token, "harvest_failed") && ImmersionReplay::ReferenceActive())
+    {
+        TerminateProcess(GetCurrentProcess(), 3);
+    }
 }
 
 inline void initOnce() {
