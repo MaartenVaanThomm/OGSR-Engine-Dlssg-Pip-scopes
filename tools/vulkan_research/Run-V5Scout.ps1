@@ -1,12 +1,13 @@
 #Requires -Version 7.0
 <#
-R4-only scouting for V5: plays the four viewpoints, dumps candidate frames and prints class sizes,
+R4-only scouting for V5: plays the five viewpoints, dumps candidate frames and prints class sizes,
 the R4 repeat, what sun shafts and the lens flare change on stock, and the pond water mask
 (scout_v5.py). No Vulkan run and no Vulkan colour. The lead runs it; every launch takes the shared
 test lock. Frames are fixed from its numbers before the first Vulkan score.
 
 Runs per viewpoint: r4-a, r4-b, r4-sunless (r2_sun_lumscale 0), r4-nograss (-r4_no_grass); stock
-adds r4-noshafts (r_sunshafts_mode st_opt_off) and r4-noflare (r_lens_flare off).
+adds r4-noshafts (r_sunshafts_mode st_opt_off) and r4-noflare (r_lens_flare off); marks adds r4-nomarks
+(r__wallmark_ttl 1).
 -Exe: the R4 build with the pre_forward dump and drawcounts lines (worker A). Without them the
 script still runs and reports effects and counts as not measured.
 Resumable: a run whose folder has the dump manifest, game.log, no failed.txt and this exe's hash is
@@ -22,7 +23,7 @@ param(
     [string]$OutRoot = 'D:\VKN7\s',
     [string]$Level = 'D:\Build\OGSR-vulkan-native\n4\N42-raw\level.geom',
     [string[]]$DrawLogs = @('D:\VKN7\o\stock-vk\game.log', 'D:\VKN7\o\torch-vk\game.log'),
-    [ValidateSet('stock', 'torch', 'pond', 'fire')][string[]]$Viewpoints = @('stock', 'torch', 'pond', 'fire'),
+    [ValidateSet('stock', 'torch', 'pond', 'fire', 'marks')][string[]]$Viewpoints = @('stock', 'torch', 'pond', 'fire', 'marks'),
     [string]$Monitor = $(if (Test-Path 'D:\N8M2\use-dell.txt') { 'DELA1EB' } else { 'DELA252' }),
     [switch]$DryRun
 )
@@ -38,6 +39,7 @@ $views = @{
     torch = @{ Replay = "$PSScriptRoot\v5\torch-hold.imr"; Frames = '800,1000,1200' }
     pond  = @{ Replay = "$PSScriptRoot\v5\pond-v5.imr"; Frames = '900,1100' }
     fire  = @{ Replay = "$repo\level_action\cordon-hands.imr"; Frames = '490' }
+    marks = @{ Replay = "$PSScriptRoot\v5\marks-v5.imr"; Frames = '850,1200' }
 }
 
 $base = @(Get-Content -LiteralPath "$archive\frozen\p.ltx" |
@@ -73,13 +75,14 @@ function Test-Complete($dir) {
 }
 
 foreach ($view in $Viewpoints) {
-    $names = @('r4-a', 'r4-b', 'r4-sunless', 'r4-nograss') + $(if ($view -eq 'stock') { 'r4-noshafts', 'r4-noflare' })
+    $names = @('r4-a', 'r4-b', 'r4-sunless', 'r4-nograss') + $(if ($view -eq 'stock') { 'r4-noshafts', 'r4-noflare' }) + $(if ($view -eq 'marks') { 'r4-nomarks' })
     foreach ($name in $names) {
         $outDir = "$OutRoot\$view-$name"
         $ltx = switch ($name) {
             'r4-sunless' { Set-Key $base 'r2_sun_lumscale' '0' }
             'r4-noshafts' { Set-Key $base 'r_sunshafts_mode' 'st_opt_off' }
             'r4-noflare' { Set-Key $base 'r_lens_flare' 'off' }
+            'r4-nomarks' { Set-Key $base 'r__wallmark_ttl' '1' }
             default { $base }
         }
         $noGrass = if ($name -eq 'r4-nograss') { '-r4_no_grass ' }
@@ -148,7 +151,7 @@ foreach ($view in $Viewpoints) {
                 Start-Sleep -Seconds 60
             }
         }
-        foreach ($key in 'r_sunshafts_mode', 'r_lens_flare', 'r2_sun_lumscale') {
+        foreach ($key in 'r_sunshafts_mode', 'r_lens_flare', 'r2_sun_lumscale', 'r__wallmark_ttl') {
             if (Select-String -LiteralPath "$outDir\game.log" -SimpleMatch "Unknown command: $key" -Quiet) {
                 throw "$view-$name did not accept $key"
             }

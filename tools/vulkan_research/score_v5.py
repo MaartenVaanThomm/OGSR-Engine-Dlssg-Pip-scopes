@@ -31,7 +31,7 @@ STAGES = {"encoded": ("pre_tonemap", "scene_color", "main.scene.encoded.raw"),
           "presented": ("pre_present", "base_color", "main.display.presented.raw")}
 BGRA = ("output", "presented")
 KINDS = ("forward", "wallmarks", "emissive", "particles", "transparent", "glass", "distortion", "water", "hud")
-ANY_SIZE = ("local_lit", "effects", "fire_effects", "ui")  # gated at any pixel count
+ANY_SIZE = ("local_lit", "effects", "fire_effects", "ui", "marks")  # gated at any pixel count
 FORMATS = {"r16g16b16a16_float": ("<f2", 4), "r8g8b8a8_unorm": ("u1", 4), "d24_unorm_s8_uint": ("<u4", 1),
            "r32_float": ("<f4", 1)}
 
@@ -144,6 +144,9 @@ def classes_of(args, view, limits, frame, runs, records, shape):
     if "water" in wanted:
         matrix = np.array(rec[(frame, "gbuffer", "depth")]["view_projection"], np.float32)
         out["water"] = water_mask(args, depth)(matrix)
+    if "nomarks" in runs:
+        out["marks"] = effects_mask(colour(plane(runs["nomarks"], records["nomarks"], frame, "pre_tonemap",
+                                                 "scene_color")), colour(encoded), limits)
     out["effects"] = effects_mask(colour(plane(a, rec, frame, "pre_forward", "scene_color")), colour(encoded), limits)
     if "box" in view:
         x0, y0, x1, y1 = view["box"]
@@ -165,6 +168,12 @@ def ui_mask(post_pp, pre_present, limits):
     """What R4 draws after phase_pp: HUD and UI."""
     everywhere = np.ones(post_pp.shape[:2], bool)
     return compare(colour(post_pp), everywhere, colour(pre_present), everywhere, limits)["bad"]
+
+
+def check_drawn(run, name):
+    """A log that admits something was left out is not evidence."""
+    for line in (run / "game.log").read_text(encoding="utf-8", errors="replace").splitlines():
+        need("NOT DRAWN" not in line, f"{name}: the log says {line.strip()!r}")
 
 
 def draw_counts(run, name, frames):
@@ -252,6 +261,9 @@ def score(args):
          f"frames before {limits['first_frame']}: the exposure has not settled")
 
     runs = {"r4-a": args.r4_a, "r4-b": args.r4_b, "sunless": args.sunless, "nograss": args.nograss, "vk": args.vk}
+    if "marks" in view["min_class_pixels"]:
+        need(args.nomarks, f"{args.viewpoint} needs --nomarks: R4 with r__wallmark_ttl 1")
+        runs["nomarks"] = args.nomarks
     faults = dict(args.fault or [])
     need(set(faults) <= set(view["faults"]), f"unknown fault for {args.viewpoint}: {set(faults) - set(view['faults'])}")
     if not args.r4_only:
@@ -264,8 +276,9 @@ def score(args):
     base = v3.hashes(args.r4_a)
     wind = v4.wind(args.r4_a)
     for name, run in runs.items():
+        check_drawn(run, name)
         got = v3.hashes(run)
-        for key in ("exe", "imr", "sav") + (() if name == "sunless" else ("ltx",)):
+        for key in ("exe", "imr", "sav") + (() if name in ("sunless", "nomarks") else ("ltx",)):
             need(got[key] == base[key], f"{name}: {key} differs from r4-a")
         other = v4.wind(run)
         for frame in frames:
@@ -288,12 +301,12 @@ def score(args):
         check_modules(runs, limits)
         counts.update({n: draw_counts(runs[n], n, frames) for n in ("vk", "vk-b")})
 
-    records = {name: manifest(run) for name, run in runs.items() if name in ("r4-a", "r4-b", "sunless", "nograss")}
+    records = {name: manifest(run) for name, run in runs.items() if name in ("r4-a", "r4-b", "sunless", "nograss", "nomarks")}
     failures, report_frames, prepared, totals = [], {}, {}, {}
     for frame in frames:
         shape = r4_depth(args.r4_a, records["r4-a"], frame).shape
         matrix = np.array(records["r4-a"][(frame, "gbuffer", "depth")]["view_projection"], np.float32)
-        for name in ("r4-b", "sunless", "nograss"):
+        for name in [n for n in records if n != "r4-a"]:
             v3.check_matrix(matrix, np.array(records[name][(frame, "gbuffer", "depth")]["view_projection"],
                                              np.float32), f"{name} frame {frame}")
         v3.check_matrix(matrix, v3.read(args.vk / "l" / f"f{frame}" / "main.vp", "<f4", (16,)), f"Vulkan {frame}")
@@ -402,10 +415,11 @@ def fault_argument(text):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--viewpoint", required=True, choices=("stock", "torch", "pond", "fire"))
+    p.add_argument("--viewpoint", required=True, choices=("stock", "torch", "pond", "fire", "marks"))
     for flag in ("--r4-a", "--r4-b", "--sunless", "--nograss", "--vk"):
         p.add_argument(flag, type=Path, required=True)
     p.add_argument("--vk-b", type=Path)
+    p.add_argument("--nomarks", type=Path, help="R4 with r__wallmark_ttl 1, marks only")
     p.add_argument("--control", type=Path, help="test DLL with no fault set: stock, pond, fire")
     p.add_argument("--fault", type=fault_argument, action="append", help="name=run folder")
     p.add_argument("--level", help="level.geom, pond only")

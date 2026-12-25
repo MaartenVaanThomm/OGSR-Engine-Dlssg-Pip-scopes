@@ -86,6 +86,7 @@ class Score(unittest.TestCase):
         for frame in frames:
             lines.append(f"x R4DUMP wind play={frame} v=1,2")
             lines.append(f"x {tag} drawcounts play={frame} {KINDS}")
+            lines.append(f"x R4DUMP volumetric play={frame} lights={int(frame == 800)}")
         (run / "game.log").write_text("\n".join(lines) + "\n")
         return run
 
@@ -350,6 +351,41 @@ class Score(unittest.TestCase):
         code, report = self.run_score(*extra, **how)
         self.assertTrue(any("Vulkan encoded water" in f for f in report["failures"]), report["failures"])
 
+    def test_not_drawn_is_refused(self):
+        with (self.root / "r4-b" / "game.log").open("a") as log:
+            log.write("x R5VK particles NOT DRAWN: 3\n")
+        code, message = self.run_score()
+        self.assertEqual(code, 2)
+        self.assertIn("NOT DRAWN", message)
+
+    def test_marks_class_and_fault(self):
+        frames = [850, 1200]
+        rows = (slice(48, 50), slice(0, 8))
+        for name in ("r4-a", "r4-b", "sunless", "nograss", "nomarks"):
+            self.r4(name, frames)
+        for frame in frames:  # without marks those pixels are darker
+            path = self.root / "nomarks" / "dump" / f"f{frame}_pre_tonemap_scene_color.raw"
+            data = np.frombuffer(path.read_bytes(), "<f2").reshape(N, N, 4).copy()
+            data[rows] = 0.2
+            path.write_bytes(data.tobytes())
+        for name in ("vk", "vk-b", "control"):
+            self.vk(name, module=TEST if name == "control" else RELEASE, frames=frames)
+        self.vk("no_runtime_marks", {"OGSR_VK_V5_FAULT": "no_runtime_marks"}, TEST, frames)
+        self.change("no_runtime_marks", "main.scene.encoded.raw", rows, 0.2, frames)
+        limits = json.loads(s.LIMITS.read_text())
+        limits["viewpoints"]["marks"]["min_class_pixels"] = {"marks": 16}
+        limits["fault"]["min_good_to_bad"] = 16
+        s.LIMITS.write_text(json.dumps(limits))
+        how = {"viewpoint": "marks", "faults": ("no_runtime_marks",)}
+        extra = ("--nomarks", str(self.root / "nomarks"))
+        code, report = self.run_score(*extra, **how)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["class_pixels"]["marks"], 2 * 16)
+        self.assertEqual(self.run_score(**how)[0], 2)
+        self.both("main.scene.encoded.raw", rows, 0.2, frames)
+        code, report = self.run_score(*extra, **how)
+        self.assertTrue(any("Vulkan encoded marks" in f for f in report["failures"]), report["failures"])
+
     def test_local_lit_in_the_scorer(self):  # 9
         for name in ("r4-a", "r4-b", "sunless", "nograss", "vk", "vk-b"):
             run = self.root / name
@@ -401,6 +437,7 @@ class Scout(Score):
         self.assertEqual(frames["800"]["changed_by_noshafts"]["output"], 0)
         self.assertEqual(frames["800"]["pixels"]["effects"], 16)
         self.assertEqual(frames["800"]["pixels"]["ui"], 16)
+        self.assertEqual(json.loads(out.getvalue())["stock"]["volumetric_non_zero"], ["800"])
 
 
 # Scout reuses the fixtures, not the scorer's tests.

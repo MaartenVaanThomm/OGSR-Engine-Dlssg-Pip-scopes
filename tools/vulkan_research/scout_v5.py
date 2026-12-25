@@ -10,6 +10,7 @@ local_lit need a Vulkan run and are not measured. Gates nothing.
 """
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -19,7 +20,7 @@ import score_v3_r4 as v3
 import score_v4 as v4
 import score_v5 as s
 
-VIEWS = ("stock", "torch", "pond", "fire")
+VIEWS = ("stock", "torch", "pond", "fire", "marks")
 
 
 def changed(limits, a, b, geometry_a, geometry_b):
@@ -32,6 +33,13 @@ def geometry_of(run, records, frame):
 
 def stages_of(records, frame):
     return [n for n, (stage, role, _) in s.STAGES.items() if (frame, stage, role) in records]
+
+
+def volumetric(run, frame):
+    """R4's volumetric light count of the frame, None where the exe does not log it."""
+    text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
+    found = re.findall(rf"R4DUMP volumetric play={frame} lights=(\d+)", text)
+    return max(map(int, found)) if found else None
 
 
 def scout_frame(args, limits, view, frame, runs, records):
@@ -48,6 +56,9 @@ def scout_frame(args, limits, view, frame, runs, records):
     classes["unlit"] = unlit & ~weapon & ~classes["grass"]
     classes["geometry_rest"] = geometry & ~(weapon | classes["grass"] | classes["unlit"])
     missing = []
+    if "nomarks" in runs:
+        without = s.plane(runs["nomarks"], records["nomarks"], frame, "pre_tonemap", "scene_color")
+        classes["marks"] = s.effects_mask(s.colour(without), ref["encoded"], limits)
     if (frame, "pre_forward", "scene_color") in rec:
         before = s.colour(s.plane(a, rec, frame, "pre_forward", "scene_color"))
         classes["effects"] = s.effects_mask(before, ref["encoded"], limits)
@@ -65,6 +76,9 @@ def scout_frame(args, limits, view, frame, runs, records):
         classes["water"] = s.water_mask(args, depth)(matrix)
     out = {"pixels": {n: int(m.sum()) for n, m in classes.items()}, "r4_repeat": {}, "not_measured": missing}
 
+    out["volumetric_lights"] = volumetric(a, frame)
+    if out["volumetric_lights"] is None:
+        missing.append("no 'R4DUMP volumetric' line")
     b, rec_b = runs["r4-b"], records["r4-b"]
     repeat = s.r4_planes(b, rec_b, frame, stages)
     other = geometry_of(b, rec_b, frame)
@@ -91,7 +105,7 @@ def scout(args):
     limits = json.loads(s.LIMITS.read_text())
     report = {}
     for view in args.viewpoints:
-        names = ["r4-a", "r4-b", "sunless", "nograss"] + (["noshafts", "noflare"] if view == "stock" else [])
+        names = ["r4-a", "r4-b", "sunless", "nograss"] + {"stock": ["noshafts", "noflare"], "marks": ["nomarks"]}.get(view, [])
         runs = {n: args.root / (f"{view}-{n}" if n.startswith("r4") else f"{view}-r4-{n}") for n in names}
         records = {n: s.manifest(r) for n, r in runs.items()}
         frames = sorted({f for f, stage, role in records["r4-a"] if stage == "gbuffer" and role == "depth"})
@@ -104,6 +118,10 @@ def scout(args):
         entry = report[view] = {"frames": {}}
         for frame in frames:
             entry["frames"][str(frame)] = scout_frame(args, limits, view, frame, runs, records)
+        entry["volumetric_non_zero"] = [f for f, got in entry["frames"].items() if got["volumetric_lights"]]
+        entry["not_drawn"] = sorted({line.strip() for run in runs.values()
+                                     for line in (run / "game.log").read_text(errors="replace").splitlines()
+                                     if "NOT DRAWN" in line})
         try:
             entry["draw_counts"] = s.draw_counts(runs["r4-a"], "r4-a", frames)
         except v3.Bad as error:
