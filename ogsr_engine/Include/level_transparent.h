@@ -77,6 +77,18 @@
 
 namespace level_transparent {
 
+// Draw::state from the pass's own blend and depth state, never from family or
+// shader pair. The values are D3D11_BLEND's. 0: a combination N7 refuses.
+inline constexpr std::uint32_t passState(bool blend, bool add, std::uint32_t source, std::uint32_t destination,
+    bool depthWrite) noexcept {
+    constexpr std::uint32_t one = 2, sourceAlpha = 5, inverseSourceAlpha = 6;
+    if (!blend || !add)
+        return 0;
+    const std::uint32_t mode = source == sourceAlpha && destination == inverseSourceAlpha ? 1u
+        : source == one && destination == one ? 2u : source == sourceAlpha && destination == one ? 3u : 0u;
+    return mode ? mode | (depthWrite ? 0x100u : 0u) : 0u;
+}
+
 // The numeric values are the transparent family words, so they must never
 // change.
 enum class Family : std::uint32_t { Planes = 1, Environment = 2, Diffuse = 3, Collimator = 4, Lightmap = 5, Glass = 6, Scope = 7 };

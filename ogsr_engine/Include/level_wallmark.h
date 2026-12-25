@@ -64,6 +64,20 @@
 
 namespace level_wallmark {
 
+// Draw::mode from the pass state (effects_wallmarkblend, mult, set). The values
+// are D3D11_BLEND's. 0: a combination N7 refuses.
+inline constexpr std::uint32_t passMode(bool blend, bool add, std::uint32_t source, std::uint32_t destination,
+    bool depthWrite) noexcept {
+    constexpr std::uint32_t sourceColor = 3, sourceAlpha = 5, inverseSourceAlpha = 6, destinationColor = 9;
+    if (!blend)
+        return depthWrite ? 3u : 0u;
+    if (!add || depthWrite)
+        return 0;
+    if (source == sourceAlpha && destination == inverseSourceAlpha)
+        return 1;
+    return source == destinationColor && destination == sourceColor ? 2u : 0u;
+}
+
 struct Draw {
     uint32_t ordinal = 0;
     uint32_t visual = 0;

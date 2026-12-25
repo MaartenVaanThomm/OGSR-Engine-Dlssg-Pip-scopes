@@ -259,9 +259,14 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
     dx10StateUtils::ResetDescription(blend);
     pass->state->state_code.UpdateDesc(blend);
     const auto& rt0 = blend.RenderTarget[0];
-    if (!rt0.BlendEnable || rt0.SrcBlend != D3D_BLEND_SRC_ALPHA ||
-        rt0.DestBlend != D3D_BLEND_INV_SRC_ALPHA || rt0.BlendOp != D3D_BLEND_OP_ADD ||
-        blend.AlphaToCoverageEnable)
+    D3D_DEPTH_STENCIL_DESC depth;
+    dx10StateUtils::ResetDescription(depth);
+    pass->state->state_code.UpdateDesc(depth);
+    const uint32_t mode = blend.AlphaToCoverageEnable ? 0u : level_wallmark::passMode(rt0.BlendEnable != 0,
+        rt0.BlendOp == D3D_BLEND_OP_ADD, rt0.SrcBlend, rt0.DestBlend,
+        depth.DepthWriteMask != D3D_DEPTH_WRITE_MASK_ZERO);
+    // Only the Vulkan collector's module draws modes 2 and 3; its packer refuses mode 0 by name.
+    if (!level_backend::collecting() && mode != 1u)
     {
         level_preview::unsupported(level_preview::Issue::RenderState, "wallmark", "wm_blend_state_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
@@ -272,11 +277,8 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
         level_preview::unsupported(level_preview::Issue::RenderState, "wallmark", "wm_write_mask_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
     }
-    D3D_DEPTH_STENCIL_DESC depth;
-    dx10StateUtils::ResetDescription(depth);
-    pass->state->state_code.UpdateDesc(depth);
     if (!depth.DepthEnable || depth.DepthFunc != D3D_COMPARISON_LESS_EQUAL ||
-        depth.DepthWriteMask != D3D_DEPTH_WRITE_MASK_ZERO)
+        (!level_backend::collecting() && depth.DepthWriteMask != D3D_DEPTH_WRITE_MASK_ZERO))
     {
         level_preview::unsupported(level_preview::Issue::RenderState, "wallmark", "wm_depth_state_unsupported", failRow, vs->cName.c_str(), ps->cName.c_str());
         return;
@@ -335,6 +337,7 @@ inline void levelWallmarkItem(level_wallmark::Stream& stream, const R_dsgraph::m
         reject("wm_select_failed");
         return;
     }
+    draw.mode = mode;
     stream.draws.push_back(draw);
 }
 

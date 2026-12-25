@@ -18,6 +18,12 @@
 
 namespace level_particles {
 
+// Draw::state. dfCulling picks CULL_CCW (back faces) or CULL_CW (front faces),
+// ParticleEffect.cpp:564.
+inline constexpr uint32_t drawState(bool culling, bool cullCcw, bool clamped, bool hud) noexcept {
+    return (culling ? (cullCcw ? 2u : 3u) : 1u) | (clamped ? 4u : 0u) | (hud ? 8u : 0u);
+}
+
 enum class Phase : uint32_t { Additive = 1, Sorted = 2, Distortion = 3 };
 enum class Blend : uint32_t { Add = 1, AlphaAdd = 2, Alpha = 3 };
 

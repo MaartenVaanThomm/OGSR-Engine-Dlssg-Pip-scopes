@@ -143,21 +143,26 @@ inline bool depthForParticle(const SPass& pass)
         desc.DepthWriteMask == D3D_DEPTH_WRITE_MASK_ZERO;
 }
 
-// Named report only: the draw is still captured.
-inline void reportClampedSprite(const SPass& pass, const char* effect)
+inline bool clampedSprite(const SPass& pass)
 {
     const ref_constant constant = pass.constants._get() ? pass.constants->get("smp_base") : ref_constant{};
     if (!constant || !pass.state._get())
-        return;
+        return false;
     const int slot = static_cast<int>(constant->samp.index) - static_cast<int>(CTexture::rstPixel);
     if (slot < 0 || slot >= D3D_COMMONSHADER_SAMPLER_SLOT_COUNT)
-        return;
+        return false;
     D3D_SAMPLER_DESC samplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
     bool used[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT]{};
     for (auto& desc : samplers)
         dx10StateUtils::ResetDescription(desc);
     pass.state->state_code.UpdateDesc(samplers, used, CTexture::rstPixel);
-    if (!used[slot] || !level_preview::particleSpriteClamped(samplers[slot].AddressU, samplers[slot].AddressV))
+    return used[slot] && level_preview::particleSpriteClamped(samplers[slot].AddressU, samplers[slot].AddressV);
+}
+
+// Named report only: the draw is still captured. The module draws the clamp.
+inline void reportClampedSprite(const SPass& pass, const char* effect)
+{
+    if (level_backend::collecting() || !clampedSprite(pass))
         return;
     static level_preview::Reports reports;
     const char* source = effect ? effect : "-";
@@ -211,13 +216,14 @@ inline void considerParticle(
     }
     if (effect->m_Def == nullptr || !effect->m_Def->m_Flags.is(PS::CPEDef::dfSprite))
         return;
-    if (effect->GetHudMode())
+    // The Vulkan module draws HUD and culled particles; DX12 does not.
+    if (effect->GetHudMode() && !level_backend::collecting())
     {
         // visitOrdinal still consumes this slot. Never use the world projection for a HUD sprite.
         level_preview::unsupported(level_preview::Issue::Projection, "particle", "particle_hud_unsupported", failRow);
         return;
     }
-    if (effect->m_Def->m_Flags.is(PS::CPEDef::dfCulling))
+    if (effect->m_Def->m_Flags.is(PS::CPEDef::dfCulling) && !level_backend::collecting())
     {
         level_preview::unsupported(level_preview::Issue::RenderState, "particle", "particle_cull_unsupported", failRow);
         return;
@@ -315,6 +321,13 @@ inline void considerParticle(
     draw.blend = blend;
     draw.ordinal = ordinal;
     draw.image = image;
+    draw.state = level_particles::drawState(effect->m_Def->m_Flags.is(PS::CPEDef::dfCulling),
+        effect->m_Def->m_Flags.is(PS::CPEDef::dfCullCCW), clampedSprite(*pass), effect->GetHudMode());
+    if (effect->GetHudMode() && !stream.hudViewProjection)
+    {
+        auto& matrix = stream.hudViewProjection.emplace();
+        std::memcpy(matrix.data(), &Device.mFullTransform_hud2, sizeof(float) * 16);
+    }
     draw.vertices.resize(source.size());
     std::memcpy(draw.vertices.data(), source.data(),
         source.size() * sizeof(level_particles::Vertex));

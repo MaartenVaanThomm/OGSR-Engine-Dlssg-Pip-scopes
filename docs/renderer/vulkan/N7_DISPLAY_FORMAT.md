@@ -2,7 +2,7 @@
 
 **Author: Claude Opus 5.6 (Claude Code), Vulkan lead · 24 December 2026**
 
-**Corrections (transparent state source, old-style lens flare): Claude Sonnet 5.6 (Claude Code), on the lead's instruction · 25 December 2026**
+**Corrections (transparent state source, old-style lens flare, grass sun shadows): Claude Sonnet 5.6 (Claude Code), on the lead's instruction · 25 December 2026**
 
 > **Status: final, 24 December 2026.** Checked against the accepted DX12 N8 M2 (`2f2ca804c`). `vk_frame.h` moves to ABI 14 in V5, on top of the build that V4 is approved on, not before.
 >
@@ -33,6 +33,7 @@ V5 has to match the picture ordinary R4 shows, so it needs what R4 does between 
 | Motion blur (`r2_mblur_enable`), sky debanding, indirect light | Off | **Refused by name** |
 | Sun gradient sprite (`RenderFlares`) | On. The old-style flares stay off in the vanilla mode | Drawn |
 | Old-style lens flare (`r_lens_flare_mode old_style_flare`) with `r_lens_flare` on | Off in the vanilla mode | **Refused by name** |
+| Grass sun shadows (`r2_sun_details`, grass in the sun shadow maps up to cascade `ssfx_grass_shadows.x`) | Off in `v4.ltx`; R4 skips it during precache | **Refused by name** (the collector does not read it) |
 | `phase_pp`: tint, grey, noise, double vision, brightness | Always runs. Neutral unless a script or an injury sets it | Drawn, without the colour map (`param_color_map_influence` above 0.001 is refused) |
 | UI | On | ABI 13 |
 

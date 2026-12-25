@@ -8,6 +8,12 @@
 #include <vector>
 
 #include "vk_flat_bridge.h"
+#include "r4_rendertarget.h"
+#include "../xrRender/light.h"
+#include "../xrRender/xrRender_console.h"
+#include "../../xr_3da/IGame_Persistent.h"
+#include "../../xr_3da/Environment.h"
+#include "../../xr_3da/Render.h"
 
 #include "../../Include/level_backend.h"
 #include "../../Include/level_catalog.h"
@@ -64,6 +70,58 @@ class VkLevelBackend final : public level_backend::Backend
     bool loggedPreplay = false;
     std::string rejected = "none";
     int rejectedOrdinal = -1;
+
+    // R4 effects N7 does not draw (N7_DISPLAY_FORMAT.md), each tested where R4 tests it.
+    // nullptr: none is on.
+    static const char* refusedSetting(bool pip)
+    {
+        const auto ext = [](auto flag) { return ps_r2_ls_flags_ext.test(flag) != 0; };
+        const auto on = [](auto flag) { return ps_r2_ls_flags.test(flag) != 0; };
+        if (g_pGamePersistent && !fis_zero(g_pGamePersistent->Environment().wetness_factor))
+            return "wetness";
+        const auto& dof = shader_exports.get_dof_params();
+        if (!fis_zero(dof.x) || !fis_zero(dof.y) || !fis_zero(dof.z) || !fis_zero(dof.w))
+            return "depth_of_field";
+        if (!fis_zero(ps_ssfx_lut.x))
+            return "ssfx_lut";
+        if (ext(R2FLAGEXT_VISOR_REFL_CONTROL) && ext(R2FLAGEXT_VISOR_REFL))
+            return "visor";
+        if (ext(R2FLAGEXT_MASK_CONTROL) && ext(R2FLAGEXT_MASK))
+            return "gas_mask";
+        if (ps_pnv_mode == 1)
+            return "night_vision";
+        if (ps_pnv_mode == 2 || ps_pnv_mode == 3)
+            return "heat_vision";
+        if (ext(R2FLAGEXT_RAIN_DROPS))
+            return "rain_drops";
+        if (ext(R2FLAGEXT_MOTION_BLUR))
+            return "motion_blur";
+        if (on(R2FLAG_SSFX_SKY_DEBANDING))
+            return "sky_debanding";
+        if (on(R2FLAG_SSFX_INDIRECT_LIGHT))
+            return "indirect_light";
+        const CRenderTarget* target = RImplementation.Target;
+        if (target && target->u_need_CM())
+            return "color_map";
+        if (ext(R2FLAGEXT_LENS_FLARE) && r_lens_flare_mode == old_style_flare)
+            return "old_style_flare";
+        // accum_spot draws a lamp flare for each of these.
+        if (ext(R2FLAGEXT_LENS_FLARE))
+        {
+            const light_Package& lights = RImplementation.Lights.package;
+            for (const auto* list : {&lights.v_spot, &lights.v_shadowed})
+                for (const light* L : *list)
+                    if (L->flags.bFlare && L->flags.type != IRender_Light::POINT)
+                        return "lamp_flares";
+        }
+        // render_phase_sun.cpp:373: grass in the sun shadow maps, which the collector does not read.
+        if (on(R2FLAG_SUN_DETAILS) && !Device.dwPrecacheFrame)
+            return "sun_details";
+        // The only shafts N7 has are the OGSE ones.
+        if (!pip && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR)
+            return "sunshafts_manowar";
+        return nullptr;
+    }
 
     bool reject(const std::string& token, int ordinal = -1)
     {
@@ -331,8 +389,10 @@ public:
             ++preplaySubmitted;
         else if (!loggedPreplay)
             reportPreplay();
-        // The module resolves submitFrame frames with R4's height fog; ABI 13
-        // carries no main-view flag to turn it off.
+        if (const char* setting = refusedSetting(source.pip))
+            return reject(setting);
+        // The module resolves submitFrame frames with R4's height fog and does
+        // not read View::heightFog yet.
         if (!ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG))
             return reject("height_fog_off");
         applyControl();

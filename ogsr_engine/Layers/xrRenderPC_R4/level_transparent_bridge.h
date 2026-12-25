@@ -460,6 +460,23 @@ inline bool r4LayoutImpossible(const SPass* pass, dxRender_Visual* visual)
 
 } // namespace detail
 
+inline std::uint32_t passBlendState(const SPass* pass)
+{
+    if (!pass || !pass->state._get())
+        return 0;
+    D3D_BLEND_DESC blend;
+    D3D_DEPTH_STENCIL_DESC depth;
+    dx10StateUtils::ResetDescription(blend);
+    dx10StateUtils::ResetDescription(depth);
+    pass->state->state_code.UpdateDesc(blend);
+    pass->state->state_code.UpdateDesc(depth);
+    const auto& rt = blend.RenderTarget[0];
+    if (blend.AlphaToCoverageEnable || !depth.DepthEnable || depth.DepthFunc != D3D_COMPARISON_LESS_EQUAL)
+        return 0;
+    return level_transparent::passState(rt.BlendEnable != 0, rt.BlendOp == D3D_BLEND_OP_ADD, rt.SrcBlend,
+        rt.DestBlend, depth.DepthWriteMask != D3D_DEPTH_WRITE_MASK_ZERO);
+}
+
 // One accepted model draw on either list. Geometry reuses
 // level_shadow_model_bridge::buildGeometryDraw with the item's real world
 // matrix and the live viewProjection; the stage-0 base image resolves
@@ -558,6 +575,7 @@ inline bool considerModelDraw(level_transparent::Draw& draw, const Item& item, c
     draw.cube = std::move(cube);
     draw.hemi = hemi;
     draw.sun = sun;
+    draw.state = passBlendState(pass);
     return true;
 }
 
@@ -653,6 +671,7 @@ inline bool considerLightmapDraw(level_transparent::Draw& draw, const R_dsgraph:
     draw.level = level;
     draw.hemiImage = ids[1];
     draw.lightImage = ids[2];
+    draw.state = passBlendState(pass);
     return true;
 }
 

@@ -1215,3 +1215,16 @@ TEST(level_wallmark, RederivesImageAndGeometryExactly)
     windowDrift.windows[cat.visuals[kProgressiveVisual].normal.windowBegin + 2u].offset = 6;
     CHECK(!level_wallmark::validate(s, windowDrift, tex));
 }
+
+// effects_wallmarkblend, mult and set.s. By Claude Sonnet 5.6.
+TEST(level_wallmark, PassModeFromTheState)
+{
+    using level_wallmark::passMode;
+    CHECK(passMode(true, true, 5, 6, false) == 1u);
+    CHECK(passMode(true, true, 9, 3, false) == 2u);
+    CHECK(passMode(false, true, 2, 1, true) == 3u);
+    CHECK(passMode(false, true, 2, 1, false) == 0u);
+    CHECK(passMode(true, true, 5, 6, true) == 0u);
+    CHECK(passMode(true, false, 5, 6, false) == 0u);
+    CHECK(passMode(true, true, 2, 2, false) == 0u);
+}
