@@ -2,6 +2,7 @@
 #include "dxWallMarkArray.h"
 
 #include "dxUIShader.h"
+#include "../../xrGame/ImmersionReplay.h"
 
 void dxWallMarkArray::Copy(IWallMarkArray& _in) { *this = *smart_cast<dxWallMarkArray*>(&_in); }
 
@@ -30,4 +31,14 @@ wm_shader dxWallMarkArray::GenerateWallmark()
     return res;
 }
 
-ref_shader* dxWallMarkArray::dxGenerateWallmark() { return m_CollideMarks.empty() ? nullptr : &m_CollideMarks[::Random.randI(0, m_CollideMarks.size())]; }
+ref_shader* dxWallMarkArray::dxGenerateWallmark(const Fvector& at)
+{
+    if (m_CollideMarks.empty())
+        return nullptr;
+    const s32 count = static_cast<s32>(m_CollideMarks.size());
+    if (!ImmersionReplay::ReferenceActive())
+        return &m_CollideMarks[::Random.randI(0, count)];
+    CRandom local;
+    local.seed(wallmarkSeed(at));
+    return &m_CollideMarks[local.randI(0, count)];
+}

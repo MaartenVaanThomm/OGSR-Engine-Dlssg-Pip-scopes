@@ -431,7 +431,7 @@ void CRender::add_StaticWallmark(ref_shader& S, const Fvector& P, float s, CDB::
 void CRender::add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, CDB::TRI* T, Fvector* V)
 {
     dxWallMarkArray* pWMA = smart_cast<dxWallMarkArray*>(pArray);
-    ref_shader* pShader = pWMA->dxGenerateWallmark();
+    ref_shader* pShader = pWMA->dxGenerateWallmark(P);
     if (pShader)
         add_StaticWallmark(*pShader, P, s, T, V);
 }
@@ -452,7 +452,7 @@ void CRender::add_SkeletonWallmark(Fmatrix* xf, CKinematics* obj, ref_shader& sh
 void CRender::add_SkeletonWallmark(Fmatrix* xf, IKinematics* obj, IWallMarkArray* pArray, Fvector& start, Fvector& dir, float size)
 {
     dxWallMarkArray* pWMA = smart_cast<dxWallMarkArray*>(pArray);
-    ref_shader* pShader = pWMA->dxGenerateWallmark();
+    ref_shader* pShader = pWMA->dxGenerateWallmark(start);
     if (pShader)
         add_SkeletonWallmark(xf, smart_cast<CKinematics*>(obj), *pShader, start, dir, size);
 }
