@@ -27,6 +27,7 @@
 #include "../../xr_3da/CustomHUD.h"
 #include "../../xr_3da/thunderbolt.h"
 #include "level_interactive.h"
+#include "../../Include/vk_refused_settings.h"
 #include "../../xrGame/ImmersionReplay.h"
 
 extern ENGINE_API bool g_level_collect;
@@ -124,6 +125,8 @@ class VkLevelBackend final : public level_backend::Backend
             return "sky_debanding";
         if (on(R2FLAG_SSFX_INDIRECT_LIGHT))
             return "indirect_light";
+        if (const char* name = vk_refused::terrainSetting(ext(R2FLAGEXT_TERRAIN_PARALLAX)))
+            return name;
         const CRenderTarget* target = RImplementation.Target;
         if (target && target->u_need_CM() && refuseCondition("color_map"))
             return "color_map";

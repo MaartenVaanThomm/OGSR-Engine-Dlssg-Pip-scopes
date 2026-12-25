@@ -31,6 +31,7 @@ V5 has to match the picture ordinary R4 shows, so it needs what R4 does between 
 | Visor, gas mask, night vision, heat vision, `r2_rain_drops` | Off | **Refused by name** |
 | Final combine: bloom, screen-space sun flare, lamp flares, exposure, saturation, gamma, colour grading | On | Drawn, except lamp flares: R4 draws none, the only enabling call is commented out (`HangingLamp.cpp:115`). The refusal `lamp_flares` stays as a guard |
 | Motion blur (`r2_mblur_enable`), sky debanding, indirect light | Off | **Refused by name** |
+| Terrain parallax (`r_terrain_parallax_enable`) | Off | **Refused by name** (`terrain_parallax`), interactive included; drawing it is N8 (Claude Sonnet 5.6) |
 | Sun gradient sprite (`RenderFlares`) | On. The old-style flares stay off in the vanilla mode | Drawn |
 | Old-style lens flare (`r_lens_flare_mode old_style_flare`) with `r_lens_flare` on | Off in the vanilla mode | **Refused by name** |
 | Grass sun shadows (`r2_sun_details`, grass in the sun shadow maps up to cascade `ssfx_grass_shadows.x`) | Off in `v4.ltx`; R4 skips it during precache | **Refused by name** (the collector does not read it) |
