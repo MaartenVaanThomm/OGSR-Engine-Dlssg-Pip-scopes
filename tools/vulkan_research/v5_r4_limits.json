@@ -135,6 +135,29 @@
     }
    },
    "control": true
+  },
+  "sun": {
+   "frames": [
+    900,
+    1100
+   ],
+   "min_class_pixels": {
+    "opaque": 20000,
+    "unlit": 20000,
+    "grass": 20000,
+    "sky": 20000,
+    "weapon": 20000,
+    "ui": 20000
+   },
+   "faults": {
+    "no_shafts": {
+     "stage": "combined"
+    },
+    "no_sprite": {
+     "stage": "output"
+    }
+   },
+   "control": true
   }
  },
  "release_module_sha256": ""

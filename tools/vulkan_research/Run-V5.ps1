@@ -26,7 +26,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('r4', 'vk')][string]$Stage,
     [string]$Module,                          # release renderer_r5_vk.dll: vk, vk-b, no_grass
     [string]$TestModule,                      # test DLL: control and the other faults
-    [ValidateSet('stock', 'torch', 'pond', 'fire', 'shots')][string[]]$Viewpoints = @('torch', 'pond', 'stock', 'fire', 'shots'),
+    [ValidateSet('stock', 'torch', 'pond', 'fire', 'shots', 'sun')][string[]]$Viewpoints = @('torch', 'pond', 'stock', 'fire', 'shots', 'sun'),
     [string[]]$Only,                          # run names, for example vk or fault-no_water
     [string]$Play = 'D:\V4R',
     [string]$PondPlay = 'D:\V5Q',
@@ -46,8 +46,10 @@ $limits = Get-Content -LiteralPath "$PSScriptRoot\v5_r4_limits.json" -Raw | Conv
 $replays = @{
     stock = "$repo\route\fixtures\cordon.imr"; torch = "$PSScriptRoot\v5\torch-hold.imr"
     pond  = "$PSScriptRoot\v5\pond-v5.imr"; fire = "$repo\level_action\cordon-hands.imr"
-    shots = "$PSScriptRoot\v5\shots-v5.imr"
+    shots = "$PSScriptRoot\v5\shots-v5.imr"; sun = "$PSScriptRoot\v5\sun.imr"
 }
+# Viewpoints that move the actor with a generated bind_stalker override, in their own play folder.
+$placed = 'pond', 'sun'
 
 $base = @(Get-Content -LiteralPath "$archive\frozen\p.ltx" |
         Where-Object { ($_ -split ' ')[0] -notin 'r_aa_mode', 'rs_detail' }) + 'r_aa_mode st_opt_off'
@@ -92,7 +94,7 @@ foreach ($view in $Viewpoints) {
         @('vk', 'vk-b') + $(if ($spec.control) { 'control' }) + @($spec.faults.Keys | Sort-Object | ForEach-Object { "fault-$_" })
     }
     if ($Only) { $names = @($names | Where-Object { $_ -in $Only }) }
-    $playDir = if ($view -eq 'pond') { $PondPlay } else { $Play }
+    $playDir = if ($view -in $placed) { $PondPlay } else { $Play }
 
     foreach ($name in $names) {
         $vk = $Stage -eq 'vk'
@@ -145,7 +147,7 @@ foreach ($view in $Viewpoints) {
                         Rename-Item -LiteralPath $outDir -NewName "$view-$name.old-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
                     }
                     $save = "$playDir\_appdata_\savedgames\test.sav"
-                    if ($view -eq 'pond') {
+                    if ($view -in $placed) {
                         New-Item -ItemType Directory -Force (Split-Path $save) | Out-Null
                         Copy-Item -LiteralPath "$Play\_appdata_\savedgames\test.sav" $save -Force
                     }
@@ -153,10 +155,15 @@ foreach ($view in $Viewpoints) {
                     New-Item -ItemType Directory $outDir | Out-Null
                     $done = $false
                     try {
-                        if ($view -eq 'pond') {
+                        if ($view -in $placed) {
                             $env:PYTHONDONTWRITEBYTECODE = '1'
-                            python "$PSScriptRoot\pond\make_pond_script.py" "$playDir\gamedata.sq_configs" "$outDir\bind_stalker.script"
-                            if ($LASTEXITCODE) { throw 'make_pond_script.py failed' }
+                            if ($view -eq 'pond') {
+                                python "$PSScriptRoot\pond\make_pond_script.py" "$playDir\gamedata.sq_configs" "$outDir\bind_stalker.script"
+                            }
+                            else {
+                                python "$PSScriptRoot\place\make_place_script.py" "$playDir\gamedata.sq_configs" "$outDir\bind_stalker.script" --yaw 85.2 --time 08:00 --weather default_np_clear3
+                            }
+                            if ($LASTEXITCODE) { throw "making the $view script failed" }
                             New-Item -ItemType Directory -Force (Split-Path $override) | Out-Null
                             Copy-Item -LiteralPath "$outDir\bind_stalker.script" $override
                         }
@@ -175,7 +182,7 @@ foreach ($view in $Viewpoints) {
                             # The inputs as the game is about to read them.
                             $inputs = @($game, "$playDir\_appdata_\p.imr", "$playDir\_appdata_\v4.ltx", $save)
                             if ($dll) { $inputs += "$playDir\bin_x64\renderer_r5_vk.dll" }
-                            if ($view -eq 'pond') { $inputs += $override }
+                            if ($view -in $placed) { $inputs += $override }
                             $inputs | ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash |
                                 ConvertTo-Json | Set-Content "$outDir\hashes.json"
                             $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $playDir -PassThru `
@@ -211,7 +218,7 @@ foreach ($view in $Viewpoints) {
                         "$view-$name done, exit 0"
                     }
                     finally {
-                        if ($view -eq 'pond') { Remove-Item -LiteralPath $override -Force -ErrorAction SilentlyContinue }
+                        if ($view -in $placed) { Remove-Item -LiteralPath $override -Force -ErrorAction SilentlyContinue }
                         if (-not $done) { Set-Content -LiteralPath "$outDir\failed.txt" "$view-$name did not finish" }
                     }
                 }

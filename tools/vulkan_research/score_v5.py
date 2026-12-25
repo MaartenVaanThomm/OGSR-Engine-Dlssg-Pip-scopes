@@ -31,6 +31,7 @@ STAGES = {"encoded": ("pre_tonemap", "scene_color", "main.scene.encoded.raw"),
           "presented": ("pre_present", "base_color", "main.display.presented.raw")}
 BGRA = ("output", "presented")
 KINDS = ("forward", "wallmarks", "emissive", "particles", "transparent", "glass", "distortion", "water", "hud")
+PLACED = ("pond", "sun")  # viewpoints that move the actor with a bind_stalker override
 ANY_SIZE = ("local_lit", "effects", "fire_effects", "ui")  # gated at any pixel count
 FORMATS = {"r16g16b16a16_float": ("<f2", 4), "r8g8b8a8_unorm": ("u1", 4), "d24_unorm_s8_uint": ("<u4", 1),
            "r32_float": ("<f4", 1)}
@@ -279,11 +280,14 @@ def score(args):
             runs["control"] = args.control
 
     base = v3.hashes(args.r4_a)
+    if args.viewpoint in PLACED:
+        need(base.get("script"), "r4-a: hashes.json lacks the placement script")
     wind = v4.wind(args.r4_a)
     for name, run in runs.items():
         check_exit(run, name)
         check_drawn(run, name, frames)
         got = v3.hashes(run)
+        need(got.get("script") == base.get("script"), f"{name}: the placement script differs from r4-a")
         for key in ("exe", "imr", "sav") + (() if name == "sunless" else ("ltx",)):
             need(got[key] == base[key], f"{name}: {key} differs from r4-a")
         other = v4.wind(run)
@@ -421,11 +425,11 @@ def fault_argument(text):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--viewpoint", required=True, choices=("stock", "torch", "pond", "fire", "shots"))
+    p.add_argument("--viewpoint", required=True, choices=("stock", "torch", "pond", "fire", "shots", "sun"))
     for flag in ("--r4-a", "--r4-b", "--sunless", "--nograss", "--vk"):
         p.add_argument(flag, type=Path, required=True)
     p.add_argument("--vk-b", type=Path)
-    p.add_argument("--control", type=Path, help="test DLL with no fault set: stock, pond, fire, shots")
+    p.add_argument("--control", type=Path, help="test DLL with no fault set: stock, pond, fire, shots, sun")
     p.add_argument("--fault", type=fault_argument, action="append", help="name=run folder")
     p.add_argument("--level", help="level.geom, pond only")
     p.add_argument("--draw-logs", nargs="+", help="game logs with LEVELFORWARDDRAW rows, pond only")

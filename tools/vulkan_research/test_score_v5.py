@@ -71,7 +71,7 @@ class Score(unittest.TestCase):
         self.change("exposure_110", "main.display.toned.raw", slice(48, 56))
 
     def hashes(self, run, module=None):
-        hashes = [{"Path": f"x.{k}", "Hash": k} for k in ("exe", "imr", "ltx", "sav")]
+        hashes = [{"Path": f"x.{k}", "Hash": k} for k in ("exe", "imr", "ltx", "sav", "script")]
         if module:
             hashes.append({"Path": "renderer_r5_vk.dll", "Hash": module})
         (run / "hashes.json").write_text(json.dumps(hashes))
@@ -363,6 +363,13 @@ class Score(unittest.TestCase):
             self.assertIn(f'"{name}"', scorer)
             self.assertIn(f"'{name}'", launcher)
             self.assertRegex(launcher, rf"(?m)(^|; )\s*{name}\s*= \"")
+
+    def test_placement_script_must_be_the_same_in_every_run(self):
+        path = self.root / "vk" / "hashes.json"
+        path.write_text(path.read_text().replace('"script"}', '"other"}'))
+        code, message = self.run_score()
+        self.assertEqual(code, 2)
+        self.assertIn("placement script", message)
 
     def test_exit_code_is_required(self):
         for run in ("r4-b", "vk"):

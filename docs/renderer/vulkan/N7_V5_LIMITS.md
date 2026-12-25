@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
-**Status: proposed, revision 7** (after the lead's review of revision 6: `shots` added; sun and bloom are being scouted; runtime marks are not compared). `tools/vulkan_research/v5_r4_limits.json` has no approver, so `score_v5.py` refuses to score. Nothing was scored or run on the GPU for this document. After the first scored Vulkan frame nothing is loosened.
+**Status: proposed, revision 7** (after the lead's review of revision 6: `shots` and `sun` added; bloom on stock is being scouted; runtime marks are not compared). `tools/vulkan_research/v5_r4_limits.json` has no approver, so `score_v5.py` refuses to score. Nothing was scored or run on the GPU for this document. After the first scored Vulkan frame nothing is loosened.
 
 V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R4 with the same executable, ltx, replay, save and wind.
 
@@ -14,7 +14,7 @@ V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R
 | `r4-sunless` | ltx: `r2_sun_lumscale 0` | unlit class |
 | `r4-nograss` | `-r4_no_grass` | grass class. All other runs have grass on |
 | `vk`, `vk-b` | Vulkan with `OGSR_VK_WORLD_CAPTURE`, release DLL | score and byte-identical repeat |
-| `control` | test DLL, no fault set; stock, pond, fire, shots | every capture file byte-identical to `vk` |
+| `control` | test DLL, no fault set; stock, pond, fire, shots, sun | every capture file byte-identical to `vk` |
 | one per planted fault | `OGSR_VK_V5_FAULT=<name>`, or `OGSR_VK_NO_GRASS=1` | fault detection |
 
 ## Viewpoints and frames
@@ -28,6 +28,9 @@ A full picture is compared only from play frame 800, where the exposure has sett
 | `pond` | `v5/pond-v5.imr`, pond save | 900, 1100 | sky, water: 20000 each |
 | `fire` | `level_action/cordon-hands.imr` | 490, encoded stage only, all classes | local_lit 300; fire_effects 400 |
 | `shots` | `v5/shots-v5.imr`, `test.sav` (the first marks replay, byte for byte) | 998, 1004 | effects 100000; weapon, sky, unlit, ui: 20000 each |
+| `sun` | `v5/sun.imr`, `test.sav`, placement script | 900, 1100 | opaque, unlit, grass, sky, weapon, ui: 20000 each |
+
+`sun` looks at the sun. The `bind_stalker.script` made by `place/make_place_script.py --yaw 85.2 --time 08:00 --weather default_np_clear3` advances the game clock to 08:00, sets that weather with the dynamic weather script stopped, and turns the actor. The scorer refuses runs whose script hashes differ (also on `pond`).
 
 `shots` covers the smoke and other effects of the player's own shooting. The R4 scouting of the same replay gave: effects 176807 and 227708 px (998, 1004), sky about 455000 to 480000, weapon 830000 to 880000, unlit about 1900000, ui about 178000.
 
@@ -60,17 +63,20 @@ A full picture is compared only from play frame 800, where the exposure has sett
 
 `Run-V5Scout.ps1`, output in `D:\VKN7\s4`. None of this is in the limits file yet; each result is added to it, or recorded here as not covered, before that viewpoint is scored. The lead can sign viewpoint by viewpoint.
 
-**`sun`.** `v5/sun.imr` (look up, hold) with a generated `bind_stalker.script` (`place/make_place_script.py`), the same file on both sides: at actor update 5 the game clock is advanced to 08:00, the weather is set to `default_np_clear3` with the dynamic weather script stopped, and the actor turns to yaw 85.2. In that weather at 08:00 the config gives `sun_shafts_intensity` 0.05, sun `default10`, elevation about 27 degrees. Whether buildings or trees hide the sun there is unverified.
+**`sun`: accepted on the first attempt** (`D:\VKN7\s4`), now in the limits file. R4 results, frames 900 and 1100:
 
-| Accept | Value |
+| Measure | Result |
 |---|---|
-| frame | play 800 or later; two frames if one cannot show both |
-| sun shafts off (`r_sunshafts_mode st_opt_off`) | at least 1000 px change at `combined` |
-| lens flare off (`r_lens_flare off`) | at least 1000 px change at `output` or `combined` |
-| faults | `no_shafts` and `no_sprite`, at the stage where R4 shows the change |
-| attempts | at most 3; then what was found is reported |
+| sun shafts off, at `combined` | 2746270 and 2735408 px (31 and 27 at `encoded`) |
+| lens flare off | 55298 and 55202 px at `combined`, 49688 and 49835 at `output` |
+| weak bloom, at `combined` | 621371 and 624622 px |
+| sun sprite: `post_combine2` against `post_pp` | a disc around the sun, about 128000 px |
+| R4 repeat | at most 6e-5 bad |
+| class sizes (900) | sky 898360, weapon 865985, unlit 1105277, grass 119417, rest of the geometry 697361, ui 170249 |
 
-**Bloom.** `r4-weakbloom` (`ssfx_bloom_1 (10, 1, 0, 0)`, `ssfx_bloom_2 (1, 0, 0, 0)`; SSFX bloom is on by default and `ssfx_bloom_use_presets` is 0 in the run ltx) on `stock`, `shots` and `sun`. If stock changes by less than 1000 px at `combined`, `no_bloom` moves to `shots` or `sun`, wherever R4 shows it.
+`r_lens_flare` switches the screen-space sun flare inside the final combine, not the gradient sprite, which is drawn after it. `no_sprite` therefore acts at `output`; the screen-space flare has no fault of its own (`no_bloom` removes it together with the bloom).
+
+**Bloom.** `r4-weakbloom` (`ssfx_bloom_1 (10, 1, 0, 0)`, `ssfx_bloom_2 (1, 0, 0, 0)`; SSFX bloom is on by default and `ssfx_bloom_use_presets` is 0 in the run ltx) on `stock`, `shots` and `sun` (`sun`: see above; `stock` pending). If stock changes by less than 1000 px at `combined`, `no_bloom` moves to `shots` or `sun`, wherever R4 shows it.
 
 **Runtime marks: closed, drawn, tested offscreen, not compared with R4.** The last attempt (`D:\VKN7\s5`, the build that seeds mark rotation in reference replay) put the actor 2 m from a wooden fence; a two-round burst fired and left visible bullet holes. The R4 repeat had no bad pixel, but the class was 0 px at frame 850 and 7 px at 1200, below the 200 set beforehand. The fence is very dark at that hour, so the holes (about 40 x 40 px) mostly change the picture by 6/255 or less: against `r__wallmark_ttl 1`, at `post_pp`, 590 px near the holes differ by more than 2/255 and 24 px by more than 6/255 at frame 1200. No further marks round (lead's rule); `no_runtime_marks` is not used.
 
@@ -165,6 +171,8 @@ In a test-only DLL. The release DLL must contain neither the switch name nor the
 | `weapon_full_depth` | weapon drawn with depth range 0 to 1 | encoded | stock |
 | `exposure_110` | exposure scale x 1.1 | toned | stock |
 | `no_bloom` | SSFX bloom skipped | combined | stock |
+| `no_shafts` | sun shafts skipped | combined | sun |
+| `no_sprite` | sun sprite skipped | output | sun |
 | `no_water` | water draws skipped | encoded | pond |
 | `no_particles` | particles skipped | encoded | fire, shots |
 
@@ -191,7 +199,7 @@ No draw-count kind is zero on all scored frames, so the scorer's `not_covered` l
 
 | Effect | Why |
 |---|---|
-| sun shafts, sun flare and sprite | switching them off changes nothing in R4 on the stock frames; the `sun` viewpoint is being scouted |
+| sun shafts, sun flare and sprite on `stock` | switching them off changes nothing in R4 on the stock frames; covered by the `sun` viewpoint |
 | bullet tracers | **not compared; checked in the owner's play session.** None was found in the marks scouting frames; the `new_overlay` class held HUD readouts and could not fail for a missing tracer, so it and `no_tracers` are removed |
 | runtime wallmarks | drawn, tested offscreen, not compared: the R4 class stayed below the 200 px minimum in every attempt, see Scouting results and Scouting still open |
 | wallmark engine draw count | not in R4's `wallmarks` count |
@@ -214,7 +222,7 @@ Comparing the loading frame was considered once and not done. R4 dumps and modul
 | Item | State |
 |---|---|
 | R4 dumps and log lines (`pre_forward`, draw counts, volumetric, extra) | built; used by the scouting |
-| Module dumps, module draw counts, `OGSR_VK_V5_FAULT` | built by worker C (not checked in this branch); `no_shafts` and `no_sprite` are used only if the `sun` viewpoint is accepted |
+| Module dumps, module draw counts, `OGSR_VK_V5_FAULT` | built by worker C (not checked in this branch); `no_shafts` and `no_sprite` are used on `sun` |
 | `Run-V5.ps1` | dry-run only by the author |
 | `Run-V5Scout.ps1` additions (`shots`, `sun`, `marks` wall, weak bloom, placement script) | dry-run only |
 | Owner's play session (N7_PLAN V5 row) | separate, not scored; includes bullet tracers |
