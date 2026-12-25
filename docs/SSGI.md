@@ -19,7 +19,7 @@ Branch `cop-ee-look`. Light that surfaces on the screen throw on each other (one
 
 | Element of `ssgi.s` | Shader | Writes |
 |---|---|---|
-| 0 | `ssgi_pos.ps`: the closest of 4 pixels | `$user$ssgi_pos` |
+| 0 | `ssgi_pos.ps`: the closest of 4 pixels, w = 1 for the weapon in hand (from `$user$zbuffer`: the weapon uses the first 2 % of the depth range) | `$user$ssgi_pos` |
 | 1 | `ssgi_trace.ps`: 4 cosine weighted rays per pixel against the depth, colour from the previous frame | `$user$ssgi_temp` |
 | 2 | `ssgi_accum.ps`: mixes 4 % of this frame with the previous frames, follows `$user$velocity`, drops the history where the depth changed | `$user$ssgi`, then copied to `$user$ssgi_history` |
 | 3, 4 | `ssgi_blur.ps`: horizontal and vertical blur that stays on one surface | `$user$ssgi_temp`, `$user$ssgi` |
@@ -38,13 +38,15 @@ In `combine_1.ps`, with `s_ssgi` bound to `$user$ssgi` and `s_ssgi_pos` to `$use
 if (ssgi_setup.x > 0.0)
 {
     float4 ssgi = ssgi_get(I.tc0, P.z, N.xyz); // full resolution, strength already applied
-    hdiffuse = hdiffuse * (1.0 - ssgi.w) + ssgi.rgb; // before the multiplication by the albedo
+    occ = min(occ, 1.0 - 0.6 * ssgi.w); // occ = GTAO or SSDO
+    hdiffuse = hdiffuse * occ + ssgi.rgb; // before the multiplication by the albedo
 }
 ```
 
 - `ssgi_setup.x` is 0 when the stage is off; the buffer then holds old data.
 - `ssgi_trace.ps` expects linear light in `$user$generic_temp`. A pack that stores the image after a tone curve or in sRGB has to undo that in its own copy of the shader.
-- The occlusion in `w` replaces SSDO and GTAO; using both darkens corners twice.
+- `w` is the share of rays that hit anything within `r_ssgi_distance`. Taken at full strength it makes interiors too dark, because the hemisphere light baked into the levels already leaves out the sky that walls hide. The pack this was made for uses `min(GTAO, 1 - 0.6 * w)`.
+- The weapon gets zero light and zero occlusion, and no ray hits it. It is drawn with its own field of view, so rays built from its position would go astray. Use GTAO or SSDO for it.
 
 ## Exposure in particle shaders
 

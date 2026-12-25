@@ -12,13 +12,12 @@ static const float FIRST_STEP = 0.2; // m
 static const float MAX_RADIANCE = 8.0; // a lamp hit by one ray in a thousand would only leave sparks
 
 // Depth of the scene behind the point of the ray, minus the depth of the point: < 0 when the point is hidden
-float ray_diff(float3 R, float z0, out float2 uv, out float z)
+float ray_diff(float3 R, out float2 uv)
 {
     uv = ssgi_project(R);
-    z = s_ssgi_pos.SampleLevel(smp_nofilter, uv, 0).z;
+    const float2 G = s_ssgi_pos.SampleLevel(smp_nofilter, uv, 0).zw;
 
-    const bool nothing = z <= SKY_EPS || (z < SSGI_HUD_DEPTH && z0 > SSGI_HUD_DEPTH);
-    return nothing ? 1000.0 : z - R.z;
+    return G.x <= SKY_EPS || G.y > 0.5 ? 1000.0 : G.x - R.z; // nothing hits the sky and the weapon
 }
 
 // Light that arrives along one ray, w = 1 when the ray hits something
@@ -42,8 +41,7 @@ float4 trace(int2 p, float4 G, float3 N, float3 noise)
         const float3 R = P + dir * t;
 
         float2 uv;
-        float z;
-        const float d = ray_diff(R, G.z, uv, z);
+        const float d = ray_diff(R, uv);
 
         if (R.z < 0.05 || any(uv != saturate(uv)))
             break;
@@ -56,14 +54,13 @@ float4 trace(int2 p, float4 G, float3 N, float3 noise)
             {
                 const float m = (a + b) * 0.5;
                 float2 uvm;
-                float zm;
-                if (ray_diff(P + dir * m, G.z, uvm, zm) < 0)
+                if (ray_diff(P + dir * m, uvm) < 0)
                     b = m;
                 else
                     a = m;
             }
 
-            const float dh = ray_diff(P + dir * b, G.z, uv, z);
+            const float dh = ray_diff(P + dir * b, uv);
 
             // Behind something thin or far in front of the ray: go on
             if (dh > -(0.1 + 0.1 * b))
@@ -92,8 +89,8 @@ float4 main(p_screen I) : SV_Target
 {
     const int2 p = I.hpos.xy;
     const float4 G = s_ssgi_pos.Load(int3(p, 0));
-    if (G.z <= SKY_EPS)
-        return 0;
+    if (G.z <= SKY_EPS || G.w > 0.5)
+        return 0; // the weapon has its own field of view, rays from it would go astray
 
     const float3 N = gbuf_unpack_normal(G.xy);
 

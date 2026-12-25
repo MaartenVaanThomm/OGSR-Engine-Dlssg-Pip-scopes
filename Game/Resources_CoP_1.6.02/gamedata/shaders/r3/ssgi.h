@@ -4,11 +4,9 @@
 #define SSGI_H
 
 Texture2D s_ssgi; // light that arrives from other surfaces, w = how much of the sky they hide
-Texture2D s_ssgi_pos; // half resolution copy of s_position
+Texture2D s_ssgi_pos; // half resolution copy of s_position, w = 1 for the weapon in hand
 
 float4 ssgi_setup; // intensity, ray length, frame number, 0
-
-static const float SSGI_HUD_DEPTH = 0.9; // closer than this is the weapon in hand
 
 float2 ssgi_jitter() { return m_taa_jitter.xy * float2(0.5, -0.5) * pos_decompression_params2.xy; }
 
