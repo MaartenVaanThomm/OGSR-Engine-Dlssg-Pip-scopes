@@ -3,6 +3,7 @@
 // A count is a render-list entry, not a D3D draw call. wallmarks are mapWmark only, not the wallmark
 // engine's static and skeleton marks. particles, glass, distortion and hud overlap: a particle in the
 // distortion list counts in both, a mapHUDSorted entry counts in hud too.
+// R4DUMP volumetric play=N lights=N counts the accum_volumetric calls that draw (bVolumetric lights).
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #pragma once
 
@@ -10,7 +11,7 @@
 
 namespace r4counts
 {
-enum Kind { forward, wallmarks, emissive, particles, transparent, glass, distortion, water, hud, kinds };
+enum Kind { forward, wallmarks, emissive, particles, transparent, glass, distortion, water, hud, volumetric, kinds };
 enum class List { sorted, hudSorted, emissive, wallmarks, hud };
 
 inline unsigned (&counts())[kinds]
@@ -19,6 +20,12 @@ inline unsigned (&counts())[kinds]
     return values;
 }
 inline bool active() { return r4dump::enabled() && !RImplementation.IsRenderingPipScope(); }
+inline void volumetricLight()
+{
+    if (active())
+        ++counts()[volumetric];
+}
+
 inline bool prefixed(const char* name, const char* prefix) { return name && !std::strncmp(name, prefix, std::strlen(prefix)); }
 inline bool isWater(const SPass* pass) { return pass && pass->ps._get() && prefixed(pass->ps->cName.c_str(), "water"); }
 inline bool isGlass(const SPass* pass) { return pass && pass->vs._get() && prefixed(pass->vs->cName.c_str(), "model_distort4glass"); }
@@ -98,6 +105,8 @@ inline void flush()
         Msg("R4DUMP drawcounts play=%d forward=%u wallmarks=%u emissive=%u particles=%u transparent=%u "
             "glass=%u distortion=%u water=%u hud=%u", ImmersionReplay::PlayFrameIndex(), c[forward], c[wallmarks],
             c[emissive], c[particles], c[transparent], c[glass], c[distortion], c[water], c[hud]);
+    if (r4dump::selected())
+        Msg("R4DUMP volumetric play=%d lights=%u", ImmersionReplay::PlayFrameIndex(), c[volumetric]);
     std::memset(c, 0, sizeof(c));
 }
 }
