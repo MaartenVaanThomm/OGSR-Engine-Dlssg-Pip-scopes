@@ -41,6 +41,7 @@ param(
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\R5Game.ps1"
 $env:PYTHONDONTWRITEBYTECODE = '1'
 $archive = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223'
 $repo = "$PSScriptRoot\..\renderer_research"
@@ -143,41 +144,45 @@ foreach ($view in $Viewpoints) {
             }
             try {
                 & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V5 scout / $view-$name" -WaitSeconds 600 -Run {
-                    if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
-                    if (Test-Path -LiteralPath $override) { throw "$override already exists" }
-                    New-Item -ItemType Directory $outDir | Out-Null
-                    $done = $false
+                    Assert-R5NoGame
                     try {
-                        if ($viewScript) {
-                            New-Item -ItemType Directory -Force (Split-Path $override) | Out-Null
-                            Copy-Item -LiteralPath $viewScript $override
+                        if (Test-Path -LiteralPath $override) { throw "$override already exists" }
+                        New-Item -ItemType Directory $outDir | Out-Null
+                        $done = $false
+                        try {
+                            if ($viewScript) {
+                                New-Item -ItemType Directory -Force (Split-Path $override) | Out-Null
+                                Copy-Item -LiteralPath $viewScript $override
+                            }
+                            Copy-Item -LiteralPath $Exe -Destination $game -Force
+                            Set-Content "$Play\_appdata_\v4.ltx" $ltx
+                            Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
+                            Copy-Item -LiteralPath $views[$view].Replay "$Play\_appdata_\p.imr" -Force
+                            Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
+                            New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
+                            $argLine | Set-Content "$outDir\args.txt"
+                            @($game, "$Play\_appdata_\p.imr", "$Play\_appdata_\v4.ltx", $save) + @(if ($viewScript) { $override }) |
+                                ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json |
+                                Set-Content "$outDir\hashes.json"
+                            $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru
+                            Register-R5Game $p
+                            $null = $p.Handle
+                            $timedOut = Wait-R5OnMonitor $p 900 $bounds "$outDir\window.txt"
+                            if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
+                            $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
+                                Sort-Object LastWriteTime | Select-Object -Last 1
+                            if ($log) { Copy-Item $log.FullName "$outDir\game.log" }
+                            if ($timedOut -or $p.ExitCode -or -not (Test-Path "$outDir\dump\manifest.jsonl")) {
+                                throw "$view-$name failed; see $outDir"
+                            }
+                            $done = $true
                         }
-                        Copy-Item -LiteralPath $Exe -Destination $game -Force
-                        Set-Content "$Play\_appdata_\v4.ltx" $ltx
-                        Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
-                        Copy-Item -LiteralPath $views[$view].Replay "$Play\_appdata_\p.imr" -Force
-                        Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
-                        New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
-                        $argLine | Set-Content "$outDir\args.txt"
-                        @($game, "$Play\_appdata_\p.imr", "$Play\_appdata_\v4.ltx", $save) + @(if ($viewScript) { $override }) |
-                            ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json |
-                            Set-Content "$outDir\hashes.json"
-                        $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru
-                        $null = $p.Handle
-                        $timedOut = Wait-R5OnMonitor $p 900 $bounds "$outDir\window.txt"
-                        if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
-                        $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
-                            Sort-Object LastWriteTime | Select-Object -Last 1
-                        if ($log) { Copy-Item $log.FullName "$outDir\game.log" }
-                        if ($timedOut -or $p.ExitCode -or -not (Test-Path "$outDir\dump\manifest.jsonl")) {
-                            throw "$view-$name failed; see $outDir"
+                        finally {
+                            if (-not $done) { Set-Content -LiteralPath "$outDir\failed.txt" "$view-$name did not finish" }
+                            if ($viewScript) { Remove-Item -LiteralPath $override -Force -ErrorAction SilentlyContinue }
                         }
-                        $done = $true
                     }
-                    finally {
-                        if (-not $done) { Set-Content -LiteralPath "$outDir\failed.txt" "$view-$name did not finish" }
-                        if ($viewScript) { Remove-Item -LiteralPath $override -Force -ErrorAction SilentlyContinue }
-                    }
+                    finally { Close-R5Game }
                 }
                 break
             }

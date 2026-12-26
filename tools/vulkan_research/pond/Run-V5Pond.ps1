@@ -16,6 +16,7 @@ param(
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\..\R5Game.ps1"
 $archive = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223'
 $game = "$Play\bin_x64\xrEngine.exe"
 $save = "$Play\_appdata_\savedgames\test.sav"
@@ -38,34 +39,38 @@ python "$PSScriptRoot\make_pond_script.py" "$Play\gamedata.sq_configs" "$OutDir\
 if ($LASTEXITCODE) { throw 'make_pond_script.py failed' }
 
 & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner 'Vulkan N7 V5 pond check' -WaitSeconds 600 -Run {
-    if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
-    if (Test-Path -LiteralPath $override) { throw "$override already exists" }
+    Assert-R5NoGame
     try {
-        New-Item -ItemType Directory -Force (Split-Path $override) | Out-Null
-        Copy-Item -LiteralPath "$OutDir\bind_stalker.script" $override
-        Copy-Item -LiteralPath $Exe $game -Force
-        $ltx = @(Get-Content -LiteralPath "$archive\frozen\p.ltx" |
-                Where-Object { ($_ -split ' ')[0] -notin 'r_aa_mode', 'rs_detail' }) + 'r_aa_mode st_opt_off'
-        Set-Content "$Play\_appdata_\v4.ltx" $ltx
-        Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
-        Copy-Item "$PSScriptRoot\pond.imr" "$Play\_appdata_\p.imr" -Force
-        Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
-        New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
-        $argLine | Set-Content "$OutDir\args.txt"
-        @($game, $save, $override) | ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash |
-            ConvertTo-Json | Set-Content "$OutDir\hashes.json"
-        $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru
-        $null = $p.Handle
-        $timedOut = Wait-R5OnMonitor $p 900 $bounds "$OutDir\window.txt"
-        if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
-        $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime | Select-Object -Last 1
-        if ($log) { Copy-Item $log.FullName "$OutDir\game.log" }
-        if ($timedOut -or $p.ExitCode -or -not (Test-Path "$OutDir\dump\manifest.jsonl")) { throw "the run failed; see $OutDir" }
+        if (Test-Path -LiteralPath $override) { throw "$override already exists" }
+        try {
+            New-Item -ItemType Directory -Force (Split-Path $override) | Out-Null
+            Copy-Item -LiteralPath "$OutDir\bind_stalker.script" $override
+            Copy-Item -LiteralPath $Exe $game -Force
+            $ltx = @(Get-Content -LiteralPath "$archive\frozen\p.ltx" |
+                    Where-Object { ($_ -split ' ')[0] -notin 'r_aa_mode', 'rs_detail' }) + 'r_aa_mode st_opt_off'
+            Set-Content "$Play\_appdata_\v4.ltx" $ltx
+            Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
+            Copy-Item "$PSScriptRoot\pond.imr" "$Play\_appdata_\p.imr" -Force
+            Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
+            $argLine | Set-Content "$OutDir\args.txt"
+            @($game, $save, $override) | ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash |
+                ConvertTo-Json | Set-Content "$OutDir\hashes.json"
+            $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru
+            Register-R5Game $p
+            $null = $p.Handle
+            $timedOut = Wait-R5OnMonitor $p 900 $bounds "$OutDir\window.txt"
+            if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
+            $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
+                Sort-Object LastWriteTime | Select-Object -Last 1
+            if ($log) { Copy-Item $log.FullName "$OutDir\game.log" }
+            if ($timedOut -or $p.ExitCode -or -not (Test-Path "$OutDir\dump\manifest.jsonl")) { throw "the run failed; see $OutDir" }
+        }
+        finally {
+            Remove-Item -LiteralPath $override -Force -ErrorAction SilentlyContinue
+        }
     }
-    finally {
-        Remove-Item -LiteralPath $override -Force -ErrorAction SilentlyContinue
-    }
+    finally { Close-R5Game }
 }
 python "$PSScriptRoot\pond_check.py" $OutDir $Level @DrawLogs
 if ($LASTEXITCODE) { throw 'pond check failed' }
