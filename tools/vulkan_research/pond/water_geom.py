@@ -59,6 +59,7 @@ def clip_near(tri):                       # keep z >= 0 (D3D near plane)
     return out
 
 def raster(tris, depth):
+    H, W = depth.shape
     covered = np.zeros((H, W), bool); passed = np.zeros((H, W), bool)
     for tri in tris:
         poly = clip_near(tri)

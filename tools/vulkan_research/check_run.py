@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Refuses a game run folder that did not do what it was launched to do. A Vulkan replay whose
+collection stops still exits 0, so the exit code alone proves nothing.
+
+Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D
+
+usage: check_run.py (--replay X.imr | --frames N) [--captured 800,1769] [--expect-token T]
+                    [--expect-switch NAME=VALUE]... run...
+       check_run.py --frames N --loads L [--captured 250] run...
+
+A run folder holds game.log, and may hold exit.txt and frames.tsv. The renderer is read from the
+engine's CommandLine line. All runs: exit.txt, if present, is 0; no line has fatal=1 or result=FAIL;
+the replay ran to its end with the expected play frames; frames.tsv, if present, has its camera lines
+(and, from diagnostic builds that write them, a noise line) for every play frame.
+Vulkan also: "collect validate result=PASS", and one world presentation per play frame.
+--captured also needs the record of each of those scored frames (R5VK capture, R4DUMP display).
+--expect-token is for a planted refusal: the run must log result=FAIL, every one with that token.
+--loads L is for a run with a planned level reload (engine test OGSR_VK_RELOAD_AT). The reload cuts the
+replay, so --frames is given, not read from the replay: the reload's play frame + 2. It needs L save
+loads, the engine's "frames after the reload, quit" line and, for Vulkan, preview views after each
+load, a first-pass validate PASS for each level the module loaded, one "preplay submitted" line, and
+presented = preplay submitted + play frames + (L - 1) reload frames + preview views after the replay.
+A same-level reload keeps the module's level, so it logs no second PASS or "preplay submitted".
+Switches (the engine's "Test switch NAME=VALUE" lines): every --expect-switch must be there with that
+value, and no other OGSR_ switch may be. Allowed without being named: OGSR_VK_WORLD_CAPTURE and
+OGSR_VK_OUTPUT (folder names) on Vulkan, and OGSR_DIAG_* in a diagnostic run (it has frames.tsv and is
+never scored).
+Exit: 0 accepted, 2 refused.
+"""
+import argparse
+import re
+import sys
+from pathlib import Path
+
+FLASH_FRAMES = 10  # the replay's lead-in; "done frames=" counts it
+# Play frames of the replay of each viewpoint, for the scorer. test_check_run.py holds them to the replays.
+PLAY_FRAMES = {
+    "v5": {"stock": 1901, "torch": 2551, "pond": 1201, "fire": 2551, "shots": 1301, "sun": 1271},
+    "v6": {"day": 1201, "night": 1203, "sun": 1271, "pond": 1201, "shots": 1301},
+}
+
+
+class Refused(Exception):
+    pass
+
+
+def need(condition, message):
+    if not condition:
+        raise Refused(message)
+
+
+def replay_frames(path):
+    """Play frames of a fixed-step replay: its waits and mouse moves in steps, plus the first frame."""
+    step, total = None, 0.0
+    for line in Path(path).read_text(encoding="utf-8-sig").splitlines():
+        words = line.split()
+        if not words:
+            continue
+        if words[0] == "fixed_dt":
+            step = float(words[1]) * 1000
+        elif words[0] == "wait":
+            total += float(words[1])
+        elif words[0] == "mouse_smooth":
+            total += float(words[3])
+    need(step, f"{path}: the replay has no fixed_dt, so its frame count is unknown")
+    return round(total / step) + 1
+
+
+def check_tsv(path, frames):
+    plays = {"camera": set(), "noise": set()}
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            kind, _, rest = line.partition("\t")
+            if kind in plays:
+                plays[kind].add(int(rest.split("\t", 1)[0]))
+    # The camera is logged before the frame advances: the last play frame has no camera line.
+    for kind, count in (("camera", frames - 1), ("noise", frames)):
+        if kind == "noise" and not plays[kind]:
+            continue  # builds older than the noise line
+        missing = set(range(count)) - plays[kind]
+        need(not missing, f"{path.name}: {len(missing)} play frames lack a {kind} line, first {min(missing, default=0)}")
+
+
+def check_loads(lines, loads, vk):
+    """The planned loads happened and each drew; returns the preview views after the replay's end."""
+    at = [i for i, line in enumerate(lines) if "is successfully loaded from file" in line]
+    need(len(at) == loads, f"{len(at)} save loads, want {loads}")
+    quit_after = [m for line in lines if (m := re.search(r"TEST reload: (\d+) frames after the reload, quit", line))]
+    need(len(quit_after) == 1, "the run did not reach 'frames after the reload, quit'")
+    if not vk:
+        return 0
+    for n, (start, end) in enumerate(zip(at, at[1:] + [len(lines)]), 1):
+        need(any("R5VK collect preplay view" in line for line in lines[start:end]), f"load {n} has no preplay view")
+    levels = sum("R5VK collect level_Load " in line for line in lines)
+    passes = sum("R5VK collect validate result=PASS" in line and "play=4294967295" in line for line in lines)
+    need(levels and passes == levels, f"{passes} first-pass validate PASS for {levels} level loads in the module")
+    done = next(i for i, line in enumerate(lines) if "immersion_replay: done frames=" in line)
+    views = sum("R5VK collect preplay view" in line for line in lines[done:])
+    least = int(quit_after[0][1])
+    need(views >= least, f"{views} preview views after the reload, want at least {least}")
+    return views
+
+
+def check_switches(text, expected, vk, diag):
+    count = re.findall(r"Test switches count=(\d+)", text)
+    got = {k: v.rstrip() for k, v in re.findall(r"Test switch (\w+)=([^\r\n]*)", text)}
+    need(len(count) == 1 and int(count[0]) == len(got), "the log does not list its test switches")
+    for name, value in expected.items():
+        need(got.get(name) == value, f"switch {name}: want {value!r}, the log has {got.get(name, 'none')!r}")
+    for name, value in got.items():
+        standard = vk and name in ("OGSR_VK_WORLD_CAPTURE", "OGSR_VK_OUTPUT") or diag and name.startswith("OGSR_DIAG_")
+        need(name in expected or standard, f"unexpected switch {name}={value}")
+
+
+def check(run, frames, captured=(), expect_token=None, loads=1, switches=None):
+    """Raises Refused, returns "vk" or "r4". switches=None leaves them to the caller (the scorer has its own rule)."""
+    run = Path(run)
+    path = run / "game.log"
+    need(path.is_file(), "no game.log")
+    text = path.read_text(encoding="utf-8", errors="replace")
+    command = re.search(r"CommandLine: .*", text)
+    need(command, "the log has no CommandLine line")
+    vk = "-renderer_r5_vk" in command[0]
+    if switches is not None:
+        check_switches(text, switches, vk, (run / "frames.tsv").is_file())
+    fails = [line for line in text.splitlines() if "result=FAIL" in line]
+    if expect_token:
+        need(fails, f"planted refusal '{expect_token}' did not happen: no result=FAIL")
+        for line in fails:
+            need(re.search(rf"\btoken={re.escape(expect_token)}(\s|$)", line),
+                 f"planted refusal '{expect_token}': other refusal: {line.strip()}")
+        return "vk" if vk else "r4"
+
+    exit_file = run / "exit.txt"
+    if exit_file.is_file():
+        got = exit_file.read_text(encoding="utf-8-sig").strip()
+        need(got == "0", f"the game's exit code is {got!r}")
+    need(not fails, f"the log says {fails[0].strip()}" if fails else "")
+    fatal = re.search(r".*\bfatal=1\b.*", text)
+    need(not fatal, f"the log says {fatal[0].strip()}" if fatal else "")
+
+    done = re.findall(r"immersion_replay: done frames=(\d+)", text)
+    need(done == [str(frames + FLASH_FRAMES)],
+         f"replay end: want one 'done frames={frames + FLASH_FRAMES}' ({frames} play frames), got {done}")
+    if vk:
+        need("R5VK collect validate result=PASS" in text, "no 'collect validate result=PASS'")
+        # One "world presented" per presented frame; those before the first play frame are counted
+        # by the preplay line.
+        preplay = re.findall(r"R5VK collect preplay submitted=(\d+)", text)
+        need(len(preplay) == 1, f"want one 'collect preplay submitted' line, got {len(preplay)}")
+    if loads > 1:
+        after = check_loads(text.splitlines(), loads, vk)
+    if vk:
+        # The reload's own frame is presented and not counted; the views after it are presented too.
+        want = frames + (loads - 1 + after if loads > 1 else 0)
+        shown = text.count("R5VK world presented") - int(preplay[0])
+        need(shown == want, f"{shown} play frames were presented, want {want}")
+    record = "R5VK collect capture" if vk else "R4DUMP display"
+    for frame in captured:
+        need(re.search(rf"{record} play={frame}\b", text), f"scored play {frame} has no '{record}' line")
+    tsv = run / "frames.tsv"
+    if tsv.is_file():
+        check_tsv(tsv, frames)
+    return "vk" if vk else "r4"
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    count = p.add_mutually_exclusive_group()
+    count.add_argument("--replay", type=Path, help="the .imr the run replayed")
+    count.add_argument("--frames", type=int, help="its play frames")
+    p.add_argument("--captured", default="", help="scored play frames, comma separated")
+    p.add_argument("--expect-token", help="planted refusal: the one token the run must refuse with")
+    p.add_argument("--loads", type=int, default=1, help="save loads of a run with a planned reload")
+    p.add_argument("--expect-switch", action="append", default=[], metavar="NAME=VALUE", help="repeatable")
+    p.add_argument("runs", nargs="+", type=Path)
+    args = p.parse_args(argv)
+    if not (args.replay or args.frames or args.expect_token):
+        p.error("give --replay or --frames")
+    if args.loads > 1 and not args.frames:
+        p.error("--loads needs --frames: the reload cuts the replay")
+    if not all("=" in s for s in args.expect_switch):
+        p.error("--expect-switch takes NAME=VALUE")
+    switches = dict(s.split("=", 1) for s in args.expect_switch)
+    captured = [int(f) for f in args.captured.split(",") if f]
+    status = 0
+    for run in args.runs:
+        try:
+            frames = args.frames or (replay_frames(args.replay) if args.replay else 0)
+            renderer = check(run, frames, captured, args.expect_token, args.loads, switches)
+            print(f"ACCEPTED {renderer} {run}")
+        except (Refused, OSError, ValueError, IndexError) as e:
+            print(f"REFUSED {run}: {e}")
+            status = 2
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

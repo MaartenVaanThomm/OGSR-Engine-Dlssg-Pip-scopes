@@ -1,0 +1,8 @@
+fixed_dt 0.01
+settle 3000
+wait 5500
+action wpn_fire down
+wait 200
+action wpn_fire up
+wait 7500
+quit
