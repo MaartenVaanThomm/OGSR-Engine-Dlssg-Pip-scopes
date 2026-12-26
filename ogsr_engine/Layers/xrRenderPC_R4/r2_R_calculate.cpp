@@ -451,8 +451,10 @@ void CRender::Calculate()
 
     r_sun.init();
     r_rain.init();
+    r_roof.init();
 
     r_rain.run();
+    r_roof.run();
     r_sun.run();
 }
 

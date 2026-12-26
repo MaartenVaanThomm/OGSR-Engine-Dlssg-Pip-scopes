@@ -451,6 +451,7 @@ void CRender::Render()
     {
         //	TODO: DX10: Implement DX10 rain.
         PIX_EVENT(DEFER_RAIN);
+        r_roof.sync();
         r_rain.sync();
     }
 

@@ -281,3 +281,79 @@ void render_rain::flush()
         RImplementation.Target->draw_rain(cmd_list_imm, RainLight);
     }
 }
+
+//////////////////////////////////////////////////////////////////////////
+void render_roof::init()
+{
+    // Only static geometry is in the map, so it stays good until the camera moves away. Every 2 seconds in case the level or the render target is new
+    o.active = !fis_zero(ps_r_outdoor_shade) && (Device.vCameraPosition.distance_to(center) > 5.f || Device.dwTimeGlobal - time > 2000);
+
+    if (!o.active)
+        return;
+
+    center = Device.vCameraPosition;
+    time = Device.dwTimeGlobal;
+
+    o.mt_calc_enabled = ps_r2_ls_flags.test(R2FLAG_EXP_MT_RAIN);
+    o.mt_draw_enabled = ps_r2_ls_flags.test(R2FLAG_EXP_MT_RAIN_DRAW);
+
+    context_id = RImplementation.alloc_context();
+}
+
+void render_roof::calculate()
+{
+    constexpr float size = 200.f, height = 500.f; // m
+
+    // Whole texels, so a new map does not change what the old one showed
+    const float texel = size / RImplementation.Target->rt_smap_roof->dwWidth;
+    Fvector pos;
+    pos.set(floorf(center.x / texel) * texel, center.y + height, floorf(center.z / texel) * texel);
+
+    Fmatrix view, project;
+    view.build_camera_dir(pos, Fvector{0.f, -1.f, 0.f}, Fvector{0.f, 0.f, 1.f});
+    XMStoreFloat4x4(reinterpret_cast<XMFLOAT4X4*>(&project), XMMatrixOrthographicLH(size, size, 0.f, height * 2.f));
+    combine.mul(project, view);
+
+    const Fmatrix m_TexelAdjust = {0.5f, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f, 0.0f, 1.0f};
+    RImplementation.Target->m_smap_roof.mul(m_TexelAdjust, combine);
+
+    CFrustum frustum;
+    frustum.CreateFromMatrix(combine, FRUSTUM_P_LRTB);
+    pos.y = center.y + tweak_rain_COP_initial_offs;
+
+    auto& dsgraph = RImplementation.get_context(context_id);
+    dsgraph.phase = CRender::PHASE_SMAP;
+    dsgraph.r_pmask(true, false);
+    dsgraph.build_subspace(RImplementation.get_largest_sector(), frustum, combine, pos, FALSE);
+}
+
+void render_roof::render()
+{
+    if (!o.active)
+        return;
+
+    auto& dsgraph = RImplementation.get_context(context_id);
+    auto& cmd_list = dsgraph.cmd_list;
+    auto& rt = RImplementation.Target->rt_smap_roof;
+
+    PIX_EVENT_CTX(cmd_list, ROOF);
+
+    RImplementation.Target->u_setrt(cmd_list, nullptr, nullptr, nullptr, nullptr, rt->pZRT[context_id]);
+    cmd_list.ClearZB(rt, 1.0f);
+    cmd_list.SetViewport({0, 0, float(rt->dwWidth), float(rt->dwHeight), 0.0, 1.0});
+    cmd_list.set_Stencil(FALSE);
+    cmd_list.set_xform_world(Fidentity);
+    cmd_list.set_xform_view(Fidentity);
+    cmd_list.set_xform_project(combine);
+    dsgraph.r_dsgraph_render_graph(0, true);
+}
+
+void render_roof::flush()
+{
+    if (!o.active)
+        return;
+
+    // render_rain::flush comes next and restores the state of the immediate context
+    RImplementation.get_context(context_id).cmd_list.submit();
+    RImplementation.release_context(context_id);
+}

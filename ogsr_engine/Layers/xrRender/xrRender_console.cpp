@@ -267,6 +267,7 @@ Fvector4 ps_ssfx_terrain_pom{12, 20, 0.04f, 1.0f}; // Samples, Range, Height, Wa
 Fvector4 ps_ssfx_terrain_offset{};
 float ps_r_ssgi{}, ps_r_ssgi_distance{30.f}, ps_r_ssgi_occlusion{1.f}; // Intensity (0 turns the stage off), ray length in m, how much of the sky light it takes away
 float ps_r_hud_light{1.f}, ps_r_hud_gloss{1.f}, ps_r_indoor_light{1.f}; // Light on the weapon in hand and its gloss; sky and bounced light in interiors. For shader packs
+float ps_r_outdoor_shade{}; // Light of the sky in shaded places without a roof above, 0 turns the map from above off. For shader packs
 float ps_r_cloud_shadows{}; // Strength of the moving cloud shadows (texture sunmask)
 float ps_r_leaf_light{}; // Sunlight through leaves and grass. For shader packs
 float ps_r_leaf_depth{}; // Darker and smoother shade inside trees, bushes and grass (needs r_ssgi). For shader packs
@@ -1086,6 +1087,7 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r_hud_light", &ps_r_hud_light, 0.f, 2.f);
     CMD4(CCC_Float, "r_hud_gloss", &ps_r_hud_gloss, 0.f, 2.f);
     CMD4(CCC_Float, "r_indoor_light", &ps_r_indoor_light, 0.f, 2.f);
+    CMD4(CCC_Float, "r_outdoor_shade", &ps_r_outdoor_shade, 0.f, 2.f);
     CMD4(CCC_Float, "r_cloud_shadows", &ps_r_cloud_shadows, 0.f, 1.f);
     CMD4(CCC_Float, "r_leaf_light", &ps_r_leaf_light, 0.f, 2.f);
     CMD4(CCC_Float, "r_leaf_depth", &ps_r_leaf_depth, 0.f, 2.f);

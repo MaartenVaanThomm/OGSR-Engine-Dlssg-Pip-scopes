@@ -16,6 +16,7 @@ Branch `cop-ee-look`. Light that surfaces on the screen throw on each other (one
 | `r_leaf_depth` | `0` | 0 to 2 | shade of clumps instead of single leaves on plants, without bounced light, see below. For packs that pass `plant` (0 to 1) and `tree` to `ssgi_get()`. Grass under a roof lives on bounced light, a pack should pass 0 there |
 | `r_hud_light` | `1` | 0 to 2 | light on the weapon in hand; only passed to `combine_1`, OGSR's own shader does not use it |
 | `r_indoor_light` | `1` | 0 to 2 | sky and bounced light in interiors; only passed to `combine_1` in `hud_setup.w` |
+| `r_outdoor_shade` | `0` | 0 to 2 | light of the sky in shaded places that have no roof above; passed to `combine_1` in `outdoor_shade.x`, 0 turns the map from above off |
 
 ## Passes
 
@@ -69,3 +70,9 @@ The numbers for trees come from one willow of the level Zaton: its real mesh was
 - The result was compared with a direct integral in a test room (a 2 x 1 m bright patch on a wall, shaders compiled with FXC and run on D3D11 through Wine): the average on the floor is within 1 %, the remaining noise 9 % of the local value after 100 frames.
 - Not measured: the cost on a real GPU.
 - The unit tests and the replay harness of `pip-dlssg` are not ported to CoP, so the rules that need them could not be met.
+
+## Shaded places outside
+
+The level keeps in the alpha of the g-buffer normal how much sky a place sees. Walls in the shade outside can have as little as a room, so `r_indoor_light` dims them too.
+
+With `r_outdoor_shade` above 0 `render_roof` (`r4_R_rain.cpp`) draws the static level from straight above into `$user$smap_roof`, 200 x 200 m around the camera, 1024 x 1024. It is drawn again after 5 m or 2 seconds, not every frame. `combine_1` gets the matrix from the world to the map as `m_roof`: a point in front of a wall with nothing above it is outside.

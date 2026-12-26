@@ -97,6 +97,22 @@ struct render_rain : public i_render_phase
     u32 context_id{CHW::INVALID_CONTEXT_ID};
 };
 
+// Map of the static level from straight above, around the camera. Shows shaders which places have no roof (r_outdoor_shade)
+struct render_roof : public i_render_phase
+{
+    render_roof() : i_render_phase("roof_render") {}
+
+    void init() override;
+    void calculate() override;
+    void render() override;
+    void flush() override;
+
+    Fmatrix combine{};
+    Fvector center{};
+    u32 time{};
+    u32 context_id{CHW::INVALID_CONTEXT_ID};
+};
+
 struct render_sun : public i_render_phase
 {
     render_sun() : i_render_phase("sun_render") {}

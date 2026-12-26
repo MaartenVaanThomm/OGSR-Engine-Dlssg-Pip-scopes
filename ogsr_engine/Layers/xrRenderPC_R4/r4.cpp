@@ -152,6 +152,7 @@ void CRender::reset_begin()
 {
     r_main.sync();
     r_sun.sync();
+    r_roof.sync();
     r_rain.sync();
 
     light_pool.wait_for_tasks();

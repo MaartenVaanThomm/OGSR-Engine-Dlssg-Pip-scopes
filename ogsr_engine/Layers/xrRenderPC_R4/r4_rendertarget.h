@@ -111,6 +111,9 @@ public:
     Fmatrix m_smap_hud{}; // gbuffer position -> rt_smap_hud. All zeros (everything lit) in the frames without that map
     // rain smap
     ref_rt rt_smap_rain;
+    // the level from above
+    ref_rt rt_smap_roof;
+    Fmatrix m_smap_roof{}; // world -> rt_smap_roof
     // lights smap
     ref_rt rt_smap_lights;
 

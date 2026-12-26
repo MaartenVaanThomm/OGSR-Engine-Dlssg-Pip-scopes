@@ -177,6 +177,7 @@ private:
     render_main r_main;
     render_sun r_sun;
     render_rain r_rain;
+    render_roof r_roof;
 
 private:
     std::future<void> particles_async_awaiter;

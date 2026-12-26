@@ -54,6 +54,8 @@
 #define r2_RT_smap_hud "$user$smap_hud"
 // rain smap
 #define r2_RT_smap_rain "$user$smap_rain"
+// the level from above
+#define r2_RT_smap_roof "$user$smap_roof"
 // lights smap
 #define r2_RT_smap_lights "$user$smap_lights"
 

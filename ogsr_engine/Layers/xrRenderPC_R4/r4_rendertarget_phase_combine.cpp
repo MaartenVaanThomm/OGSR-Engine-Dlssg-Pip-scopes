@@ -98,6 +98,8 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         // Light on the weapon, width of its field of view compared to that of the world, frame number for noise that only temporal AA can hide, light in interiors
         cmd_list.set_c("hud_setup", ps_r_hud_light, Device.mProject._22 / Device.mProject_hud._22, ps_r_pp_aa_mode ? static_cast<float>(Device.dwFrame % 64) : 0.f, ps_r_indoor_light);
         cmd_list.set_c("hud_gloss", ps_r_hud_gloss, 0.f, 0.f, 0.f);
+        cmd_list.set_c("outdoor_shade", ps_r_outdoor_shade, 0.f, 0.f, 0.f);
+        cmd_list.set_c("m_roof", m_smap_roof);
 
         cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, 3, 0, 1);
     }

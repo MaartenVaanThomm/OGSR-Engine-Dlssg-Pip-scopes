@@ -361,6 +361,7 @@ CRenderTarget::CRenderTarget()
     }
     rt_smap_hud.create(r2_RT_smap_hud, 2048, 2048, DXGI_FORMAT_R24G8_TYPELESS);
     rt_smap_rain.create(r2_RT_smap_rain, options.rain_smapsize, options.rain_smapsize, DXGI_FORMAT_R24G8_TYPELESS);
+    rt_smap_roof.create(r2_RT_smap_roof, 1024, 1024, DXGI_FORMAT_R24G8_TYPELESS);
     rt_smap_lights.create(r2_RT_smap_lights, options.lights_smapsize, options.lights_smapsize, DXGI_FORMAT_R24G8_TYPELESS, 1, R__NUM_CONTEXTS, {});
 
     s_accum_mask.create("accum_sun_mask");

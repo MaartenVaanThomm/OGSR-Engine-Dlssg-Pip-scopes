@@ -77,6 +77,7 @@ extern float psSqueezeVelocity;
 
 extern int g_bHudAdjustMode;
 extern int g_car_manual_gearbox;
+extern int g_wind_dust;
 extern int g_bHudAdjustItemIdx;
 extern float g_bHudAdjustDeltaPos;
 extern float g_bHudAdjustDeltaRot;
@@ -2356,6 +2357,7 @@ void CCC_RegisterCommands()
 
     // client-only props (LocalProp.h) and the 3D cases (WeaponShells.h)
     CMD4(CCC_Integer, "g_local_props_max", &g_local_props_max, 1, 512);
+    CMD4(CCC_Integer, "g_wind_dust", &g_wind_dust, 0, 1);
     CMD1(CCC_LocalPropsStats, "local_props_stats");
     CMD4(CCC_Integer, "g_shells_3d", &g_shells_3d, 0, 1);
     CMD4(CCC_Integer, "g_shells_3d_npc", &g_shells_3d_npc, 0, 1);
