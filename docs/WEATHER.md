@@ -16,3 +16,7 @@ Branch `cop-ee-look`. Two optional keys in the sections of `configs\environment\
 ## Moonlight
 
 While the sun is below the horizon, `sun_dir` points to the opposite side of the sky at the same height, where a full moon stands, and `moon_color` takes the place of `sun_color`. Both fade out between 3 and 1 degree above the horizon, so they never overlap. The disc comes from the `sun` key of the weather, with `sun_ignore_color = true` in `suns.ltx`: the colour of moonlight is too dark for it.
+
+## Haze at the horizon
+
+The sky box shows the lower half of the sky as the last row of the texture, stretched down. Hills that are hidden in the fog are blended into it, so any detail in that row turns into vertical stripes. The shader of the sky therefore also gets the small copies of both skies (`#small`, registers `t2` and `t3`), where a shader pack can keep a smooth colour for the horizon.
