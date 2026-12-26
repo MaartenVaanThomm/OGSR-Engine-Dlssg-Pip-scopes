@@ -213,3 +213,14 @@ TEST(VkFlatDiag, RowsMatchReceiptAndStayBounded)
     CHECK(vk_flat_diag::rows(frameOf({}), 128, rows, total));
     CHECK(total == 0u && rows.empty());
 }
+
+TEST(VkFlatDiag, IncompleteSelectionNeedsARequestedArchive)
+{
+    using vk_flat_diag::incompleteSelection;
+    CHECK(incompleteSelection(false, true, 0, 3));
+    CHECK(incompleteSelection(false, true, 2, 3));
+    CHECK(!incompleteSelection(false, true, 3, 3));
+    CHECK(!incompleteSelection(false, false, 0, 3)); // no flat frame reached the bridge
+    CHECK(!incompleteSelection(true, true, 0, 3));   // already reported as a failure
+    CHECK(!incompleteSelection(false, true, 0, 0));  // interactive: nothing selected
+}

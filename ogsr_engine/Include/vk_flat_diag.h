@@ -103,4 +103,11 @@ inline bool rows(const level_ui::Frame& frame, uint32_t limit, std::vector<Row>&
     }
     return true;
 }
+// Shutdown check of the selected-frame archive (Claude Sonnet 5.6). It was
+// requested only if a flat frame reached the bridge: a run that submitted none
+// (module not loaded, a route without flat frames) is not an incomplete archive.
+inline bool incompleteSelection(bool failed, bool requested, uint32_t archived, uint32_t expected) noexcept
+{
+    return !failed && requested && archived != expected;
+}
 } // namespace vk_flat_diag

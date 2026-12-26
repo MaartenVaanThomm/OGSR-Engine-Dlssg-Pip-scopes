@@ -46,6 +46,7 @@ struct State
     uint32_t openHeight = 0;
     uint32_t lastOpenedDev = 0;
     uint32_t archivedCount = 0;
+    bool archiveRequested = false; // a flat frame reached the bridge (render thread)
     bool archived[kMaxSamples]{};
     std::wstring worldRoot;
     std::wstring flatRoot;
@@ -802,6 +803,7 @@ bool submitNative(const vk_game::FlatScene* scene)
     frame.height = s.openHeight;
     frame.menu = s.menuFrame;
     frame.sample = selected(s.openDev);
+    s.archiveRequested = true;
     frame.draws = std::move(draws);
 
     if (!level_ui::validate(frame))
@@ -957,6 +959,7 @@ bool finishReference()
     frame.height = s.openHeight;
     frame.menu = s.menuFrame;
     frame.sample = selected(s.openDev);
+    s.archiveRequested = true;
     frame.draws = std::move(draws);
 
     if (!level_ui::validate(frame))
@@ -1102,7 +1105,7 @@ void shutdown()
     level_ui_images::clear();
 
     const uint32_t expected = vk_flat_detail::selectedCount();
-    if (!s.failed.load(std::memory_order_acquire) && s.archivedCount != expected)
+    if (vk_flat_diag::incompleteSelection(s.failed.load(std::memory_order_acquire), s.archiveRequested, s.archivedCount, expected))
         Msg("LEVELUI error incomplete_selection %u of %u", s.archivedCount, expected);
 }
 } // namespace vk_flat
