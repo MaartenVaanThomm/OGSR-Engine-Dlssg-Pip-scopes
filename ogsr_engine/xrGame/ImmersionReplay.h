@@ -48,6 +48,8 @@ bool ReferenceActive();
 // Reference mode: once per clock tick, computes every object's skeleton and then places the held items, on the
 // main thread before any render work, so no render worker decides when a pose is sampled. A no-op otherwise.
 void StepReferenceSkeletons();
+// Reference mode: object updates do not depend on the crow list or on what was rendered.
+bool ReferenceUpdatesAll();
 // Reference mode: steps every live particle system, whatever its visibility. A no-op otherwise.
 void StepReferenceParticles();
 // Test only: true once the OGSR_VK_RELOAD_AT load was issued.

@@ -1550,3 +1550,5 @@ void ImmersionReplay::StepReferenceSkeletons()
             if (CInventoryItem* item = owner->inventory().ActiveItem())
                 item->ReferenceUpdateXForm();
 }
+
+bool ImmersionReplay::ReferenceUpdatesAll() { return ReferenceActive(); }
