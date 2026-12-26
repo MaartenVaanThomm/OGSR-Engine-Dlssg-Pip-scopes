@@ -151,7 +151,7 @@ private:
     ref_geom g_bloom_build;
     ref_geom g_bloom_filter;
     ref_shader s_bloom;
-    float f_bloom_factor;
+    float f_bloom_factor{0.5f};
 
     ref_shader s_ssfx_bloom;
     ref_shader s_ssfx_bloom_lens;
@@ -160,7 +160,7 @@ private:
 
     // Luminance
     ref_shader s_luminance;
-    float f_luminance_adapt;
+    float f_luminance_adapt{0.5f}; // the Vulkan collector reads it; the R4 constructor path sets the same value
 
     // ScreenTriangle
     ref_geom TriangleGeom;
