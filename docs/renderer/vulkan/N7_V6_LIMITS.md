@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
-**Status: draft.** V6 is vanilla standalone OGSR against ordinary R4 there. The limits are in `tools/vulkan_research/v6_r4_limits.json`, scored with `score_v5.py --limits`. Frames are not set; there is no approver. The gates are those of [V5](N7_V5_LIMITS.md).
+**Status: draft.** V6 is vanilla standalone OGSR against ordinary R4 there. The limits are in `tools/vulkan_research/v6_r4_limits.json`, scored with `score_v5.py --limits`. Frames are not set; there is no approver. The gates are those of [V5](N7_V5_LIMITS.md). That includes the scope lens rule of revision 8: every run of a scored frame needs its `lens` line.
 
 ## Weather is fixed, and is not the average look
 

@@ -34,6 +34,10 @@ STAGES = {"encoded": ("pre_tonemap", "scene_color", "main.scene.encoded.raw"),
           "presented": ("pre_present", "base_color", "main.display.presented.raw")}
 BGRA = ("output", "presented")
 KINDS = ("forward", "wallmarks", "emissive", "particles", "transparent", "glass", "distortion", "water", "hud")
+# Entries of the scope lens, which the module does not draw in N7 (scopes are N8). Both sides log them
+# on a line of their own, `<tag> lens play=<n> ...`: R4 for what its nine counts include, the module for
+# what it skips. Main view only, one line per scored frame, zeros included.
+LENS = {"hud_lens": "hud", "distort_lens": "distortion"}
 PLACED = ("pond", "sun")  # viewpoints that move the actor with a bind_stalker override
 ANY_SIZE = ("local_lit", "effects", "fire_effects", "ui")  # gated at any pixel count
 FORMATS = {"r16g16b16a16_float": ("<f2", 4), "r8g8b8a8_unorm": ("u1", 4), "d24_unorm_s8_uint": ("<u4", 1),
@@ -198,7 +202,14 @@ def draw_counts(run, name, frames):
         need(len(lines) == 1, f"{name}: frame {frame} has {len(lines)} '{tag} drawcounts' lines, want 1")
         got = {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", lines[0])}
         need(set(KINDS) <= set(got), f"{name}: frame {frame} draw counts lack {sorted(set(KINDS) - set(got))}")
-        out[frame] = {k: got[k] for k in KINDS}
+        lens_lines = re.findall(rf"{tag} lens play={frame} ([^\r\n]*)", text)
+        need(len(lens_lines) == 1, f"{name}: frame {frame} has {len(lens_lines)} '{tag} lens' lines, want 1")
+        lens_got = re.fullmatch(" ".join(rf"{k}=(\d+)" for k in LENS), lens_lines[0].rstrip())
+        need(lens_got, f"{name}: frame {frame} '{tag} lens' line is not '{' '.join(f'{k}=<n>' for k in LENS)}'")
+        out[frame] = {**{k: got[k] for k in KINDS}, **{k: int(v) for k, v in zip(LENS, lens_got.groups())}}
+        for lens, kind in LENS.items():
+            need(not name.startswith("r4") or out[frame][lens] <= got[kind],
+                 f"{name}: frame {frame} has more {lens} entries than {kind} entries")
     return out
 
 
@@ -346,8 +357,12 @@ def score(args):
         prepared[frame] = (ref, classes, geometry, weapon, exposure, shape)
     for name, got in counts.items():
         for frame in frames:
-            differ = {k: (counts["r4-a"][frame][k], got[frame][k]) for k in KINDS
-                      if got[frame][k] != counts["r4-a"][frame][k]}
+            a, b = counts["r4-a"][frame], got[frame]
+            # R4's counts include the lens, the module's do not: take it out of the R4 side only.
+            drawn = lambda c, r4: {k: c[k] - sum(c[n] for n, kind in LENS.items() if r4 and kind == k) for k in KINDS}
+            left, right = drawn(a, True), drawn(b, name.startswith("r4"))
+            differ = {k: (left[k], right[k]) for k in KINDS if left[k] != right[k]}
+            differ.update({k: (a[k], b[k]) for k in LENS if a[k] != b[k]})
             if differ:
                 failures.append(f"frame {frame} draw counts of {name} differ from r4-a (R4, this run): {differ}")
     not_covered = [k for k in KINDS if not any(c[f][k] for c in counts.values() for f in frames)]

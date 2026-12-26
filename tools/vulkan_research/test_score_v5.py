@@ -87,6 +87,7 @@ class Score(unittest.TestCase):
         for frame in frames:
             lines.append(f"x R4DUMP wind play={frame} v=1,2")
             lines.append(f"x {tag} drawcounts play={frame} {KINDS}")
+            lines.append(f"x {tag} lens play={frame} hud_lens=0 distort_lens=0")
             lines.append(f"x R4DUMP volumetric play={frame} lights={int(frame == 800)}")
             lines.append(f"x R4DUMP extra play={frame} faded_portals=0 hud_sorted=2 fluid_volumes=0")
             lines.append(f"x R4DUMP display play={frame} rain={0.5 if frame == 1769 else 0} wetness=0")

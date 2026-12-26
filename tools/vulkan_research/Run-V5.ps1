@@ -111,11 +111,12 @@ foreach ($view in $Viewpoints) {
         $set = [ordered]@{}
         if ($vk) {
             $set.OGSR_VK_WORLD_CAPTURE = "$outDir\m"
+            $set.OGSR_VK_OUTPUT = "$outDir\ui"
             if ($name -eq 'fault-no_grass') { $set.OGSR_VK_NO_GRASS = '1' }
             elseif ($name -like 'fault-*') { $set.OGSR_VK_V5_FAULT = $name.Substring(6) }
             $chain = '-level_live -level_live_no_import -level_grade_present -level_materials -level_surface ' +
                 '-level_foliage -level_atmosphere -level_rigid -level_skin -level_light_inputs -level_hands ' +
-                '-level_deferred -level_sun -level_fx'
+                '-level_deferred -level_sun -level_fx -level_ui'
             $argLine = "-ltx v4.ltx -bg_window -renderer_r5_vk -vk_validation -vk_live -vk_world -vk_collect $chain " +
                 "-immersion_sim -immersion_reference -immersion_replay p.imr " +
                 "-start server(test/single/alife/load) client(localhost) -level_live_dir l -level_live_frames $frames"
@@ -175,7 +176,7 @@ foreach ($view in $Viewpoints) {
                         Copy-Item "$archive\frozen\vis_prefetch.ltx" "$playDir\_appdata_\vis_prefetch.ltx" -Force
                         Copy-Item -LiteralPath $replays[$view] "$playDir\_appdata_\p.imr" -Force
                         $argLine | Set-Content "$outDir\args.txt"
-                        if ($vk) { New-Item -ItemType Directory "$outDir\m" | Out-Null }
+                        if ($vk) { New-Item -ItemType Directory "$outDir\m", "$outDir\ui" | Out-Null }
                         Get-ChildItem Env: | Where-Object Name -Match '^OGSR_(VK|N7)_' | ForEach-Object { Remove-Item "Env:$($_.Name)" }
                         try {
                             foreach ($key in $set.Keys) { Set-Item "Env:$key" $set[$key] }
