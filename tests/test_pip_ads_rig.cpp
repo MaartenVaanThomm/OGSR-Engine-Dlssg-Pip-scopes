@@ -874,3 +874,67 @@ TEST(PipAds, AlternatingContactAtWalkingSpeed)
         CHECK_EQ(rig.body.beats,4);
     }
 }
+
+TEST(PipAds, ContinuousWalkProjection)
+{
+    // Rounded speed and timestep, alternating animation events from a walking sequence.
+    constexpr int contacts[] = {2674,2701,2723,2750,2773,2800,2822,2850,2872,2900,2923};
+    auto in = Scoped();
+    in.forward = 1.7f;
+    in.mouseDriven = false;
+    pipads::Rig rig{};
+    const auto project = [](const pipads::Pose& p,float gain=1.f,float power=6.85f,float blend=1.f) {
+        return pipads::WalkImage(p,blend,1.f,.63f,1.12f,power,gain);
+    };
+    float minX{}, maxX{}, minY{}, maxY{}, maxDelta{};
+    pipads::Projection prior{};
+    for (int frame=2666;frame<=2940;++frame)
+    {
+        int leg = 1;
+        in.footfall = 0;
+        for (int contact : contacts)
+        {
+            if (frame == contact) in.footfall = leg;
+            leg = -leg;
+        }
+        const auto p = rig.Update(in,.01755f);
+        const auto img = project(p);
+        CHECK_NEAR(p.eyeYaw,0.f,.000001f);
+        CHECK_NEAR(p.eyePitch,0.f,.000001f);
+        CHECK(std::hypot(3840.f*img.x,2160.f*img.y) < 64.81f);
+        minX = std::min(minX,img.x);
+        maxX = std::max(maxX,img.x);
+        minY = std::min(minY,img.y);
+        maxY = std::max(maxY,img.y);
+        maxDelta = std::max(maxDelta,std::hypot(3840.f*(img.x-prior.x),2160.f*(img.y-prior.y)));
+        prior = img;
+        leg = 1;
+        for (int contact : contacts)
+        {
+            if (frame == contact+5) CHECK(img.x*float(leg) < -.001f);
+            // The image must already have crossed to the next side BEFORE that foot lands.
+            if (contact != contacts[0] && frame == contact-1) CHECK(img.x*float(leg) < -.001f);
+            leg = -leg;
+        }
+        for (const auto off : {project(p,0.f),project(p,1.f,1.f),project(p,1.f,6.85f,0.f)})
+            CHECK(off.x == 0.f && off.y == 0.f);
+    }
+    CHECK_EQ(rig.body.beats,11);
+    CHECK(minY < -.002f && maxY > .0005f);
+    CHECK(maxDelta < .5f*(maxX-minX)*3840.f);
+    std::printf("[PipWalk] 275 frames, %d beats, 3840x2160 px x=[%.2f,%.2f] y=[%.2f,%.2f] max_delta=%.2f\n",
+        rig.body.beats,3840.f*minX,3840.f*maxX,2160.f*minY,2160.f*maxY,maxDelta);
+    in.forward = 0.f;
+    const auto rest = project(Hold(rig,in,120,2.f));
+    CHECK_NEAR(std::hypot(rest.x,rest.y),0.f,.000001f);
+    in.mouseDriven = true;
+    in.horizontal = 1.f;
+    in.impulse = .8f;
+    const auto turn = project(rig.Update(in,.045f));
+    CHECK_NEAR(std::hypot(turn.x,turn.y),0.f,.000001f);
+    in.body = false;
+    in.forward = 1.7f;
+    const auto off = project(Hold(rig,in,60,.75f));
+    CHECK_EQ(off.x,0.f);
+    CHECK_EQ(off.y,0.f);
+}

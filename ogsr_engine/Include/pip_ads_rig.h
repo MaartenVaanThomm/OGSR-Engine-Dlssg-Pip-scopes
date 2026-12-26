@@ -62,6 +62,7 @@ struct Pose
 {
     float x{}, y{}, z{}, yaw{}, pitch{}, roll{};
     float eyeX{}, eyeY{}, eyeYaw{}, eyePitch{};
+    float strideSide{}, strideLift{}; // shared by the hands and the PiP projection, metres
     float shoulderX{}, shoulderY{}, shoulderZ{}, elbow{};
     float twist{}, cant{}, brace{};
     float carryX{}, carryY{}; // signed contribution already included in x and y
@@ -102,7 +103,7 @@ struct Body
     Axis heave, rock, sweep, lean, settle, compression;
     float peakDown{}, phase{}, side{1.f}, distanceSinceBeat{1.f}, contactAge{10.f};
     bool airborne{};
-    float walkingTime{};
+    float walkingTime{}, supportLeg{};
     int beats{}, landings{};
 
     void Begin(const Input& in, float dt, float load)
@@ -140,7 +141,7 @@ struct Body
         if (walking < .07f || in.ladder)
         {
             phase = 0.f;
-            walkingTime = 0.f;
+            walkingTime = supportLeg = 0.f;
             distanceSinceBeat = 1.f;
             contactAge = 10.f;
             return 0.f;
@@ -164,11 +165,23 @@ struct Body
         side = -side;
         if (distanceSinceBeat < .40f) return 0.f;
         distanceSinceBeat = 0.f;
+        supportLeg = leg;
         ++beats;
         return leg;
     }
 
-    void Step(const Input& in, float load, float tension, float s)
+    // Move the load from one planted foot to the next by distance travelled.
+    // A marker can correct the target, never the positions of either hand.
+    struct Transfer { float side{}, dip{}; };
+    Transfer Stride(float strength) const
+    {
+        if (supportLeg == 0.f) return {};
+        const float u = Unit(distanceSinceBeat);
+        const float c = std::cos(3.14159265f*u);
+        return {supportLeg*strength*c,strength*(.32f+.68f*(2.f*c*c-1.f))};
+    }
+
+    void Step(const Input& in, float load, float tension, float s, float cross, float forwardDip)
     {
         const float vertical = in.ladder ? 0.f : in.heightRate+.24f*in.speedY;
         const float tilt = in.ladder ? 0.f : in.leanRate;
@@ -176,8 +189,8 @@ struct Body
         lean.Advance(-.0045f*std::tanh(tilt*.46f)*load,18.f*tension,.67f,s);
         rock.Advance(3.2f*lean.x,15.f*tension,.69f,s);
         compression.Advance(0.f,22.f*tension,.67f,s);
-        sweep.Advance(0.f,12.5f*tension,.68f,s);
-        settle.Advance(0.f,17.f*tension,.72f,s);
+        sweep.Advance(.0046f*cross,19.f*tension,.82f,s);
+        settle.Advance(-.00275f*forwardDip,20.f*tension,.80f,s);
     }
 };
 
@@ -395,20 +408,26 @@ struct Rig
             const float push = 1.f-.90f*Ease((body.walkingTime-.14f)/.26f);
             strideX.Advance(-Bound(.00012f*in.accelX,.003f)-.001f*push*in.right,21.f,.8f,s);
             brake.Advance(-Bound(.00012f*in.accelZ,.004f),18.f,.74f,s);
+            float stepGoal = 0.f, rollGoal = 0.f;
             if (in.body)
             {
                 const float leg = body.Contact(in,walking,s,first);
+                const float strength = gait*(in.crouch ? .64f : 1.f);
+                const auto transfer = body.Stride(strength);
+                const float forward = walking >= .07f ? in.forward/walking : 0.f;
+                const float strafe = walking >= .07f ? in.right/walking : 0.f;
+                const float cross = transfer.side*(1.f-.18f*push*std::abs(strafe));
+                stepGoal = -.00285f*transfer.dip;
+                rollGoal = .0056f*transfer.side;
+                // Keep a small heel strike on top of the continuous weight transfer.
                 if (leg != 0.f)
                 {
-                    const float strength = gait*(in.crouch ? .64f : 1.f);
-                    const float forward = in.forward/walking;
-                    const float sideLoad = 1.f-.24f*push*std::abs(in.right/walking);
-                    step.v -= .090f*strength;
-                    strideRoll.v += .145f*strength*leg;
-                    body.sweep.v += .132f*strength*sideLoad*leg;
-                    body.settle.v -= strength*.108f*forward;
+                    step.v -= .021f*strength;
+                    strideRoll.v += .030f*strength*leg;
+                    body.sweep.v += .032f*strength*leg;
+                    body.settle.v -= .025f*strength*forward;
                 }
-                body.Step(in,load,tension,s);
+                body.Step(in,load,tension,s,cross,forward*transfer.dip);
             }
             else
             {
@@ -422,8 +441,8 @@ struct Rig
                 }
             }
             first = false;
-            step.Advance(0.f,20.f,.67f,s);
-            strideRoll.Advance(0.f,15.f,.72f,s);
+            step.Advance(stepGoal,in.body ? 24.f : 20.f,in.body ? .82f : .67f,s);
+            strideRoll.Advance(rollGoal,in.body ? 18.f : 15.f,in.body ? .82f : .72f,s);
             kick.Advance(0.f,26.f*tension,.67f,s);
             rise.Advance(0.f,24.f*tension,.61f,s);
             rock.Advance(0.f,19.f*tension,.70f,s);
@@ -431,6 +450,8 @@ struct Rig
         Pose result;
         const float bob = body.heave.x+body.compression.x;
         const float sway = body.lean.x+body.sweep.x;
+        result.strideSide = in.body ? body.sweep.x : 0.f;
+        result.strideLift = in.body ? step.x : 0.f;
         result.eyeX = eyeX.x+.023f*headLean.x+.19f*sway;
         result.eyeY = eyeY.x+.25f*step.x+.21f*bob;
         result.eyeYaw = -Bound(.20f*lagX,.011f);
@@ -464,6 +485,27 @@ inline Projection Project(float x, float y, float z, float sx, float sy)
 {
     if (z < .001f) return {};
     return {.5f*x*sx/z,-.5f*y*sy/z};
+}
+
+// Differential projection of the walking component only. The magnified scene
+// moves across the ocular as its axis crosses the control ray. The reticle uses
+// the same displacement. Never feed this back into either camera or the shot.
+inline Projection WalkImage(const Pose& p, float amount, float eyeGain, float sx, float sy,
+                            float power, float gain)
+{
+    if (!(power > 1.f && gain > 0.f && amount > 0.f && sx > 0.f && sy > 0.f)) return {};
+    // Effective support length in metres. Remove the part already followed by
+    // the eye and include the counter-rotation used in Pose::yaw.
+    constexpr float lever = .34f;
+    const float x = p.strideSide*((1.f-.19f*eyeGain)/lever-.70f);
+    const float y = p.strideLift*(1.f-.25f*eyeGain)/lever;
+    const float scale = .5f*(power-1.f)*gain*amount;
+    const float dx = -x*sx*scale, dy = y*sy*scale;
+    // Soft radial limit in fractions of viewport height, including diagonals.
+    const float radius = std::hypot(dx*(sy/sx),dy);
+    const float limit = .030f;
+    const float k = 1.f/std::sqrt(1.f+(radius/limit)*(radius/limit));
+    return {dx*k,dy*k};
 }
 
 // Triangle in the plane selected by the authored elbow; move the shoulder only for reach.
