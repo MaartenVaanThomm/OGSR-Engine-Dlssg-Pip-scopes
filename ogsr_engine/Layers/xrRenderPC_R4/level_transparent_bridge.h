@@ -85,6 +85,8 @@
 // Transparent producer by Muse Spark 1.3 (Meta, T3 Code).
 
 #include "level_scope_lens.h"
+#include "../../xr_3da/xr_object.h" // section name of a skipped distortion object
+#include <unordered_set>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -478,6 +480,20 @@ inline std::uint32_t passBlendState(const SPass* pass)
         rt.DestBlend, depth.DepthWriteMask != D3D_DEPTH_WRITE_MASK_ZERO);
 }
 
+// Interactive only, after an unknown pair was omitted: distortion materials are
+// N8 (named gap), so each object is named once by its section (render thread
+// only, bounded). Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+inline void distortionNotDrawn(IRenderable* owner, const char* vsn)
+{
+    if (std::strncmp(vsn, "model_distort", 13) != 0)
+        return;
+    const CObject* object = owner ? smart_cast<CObject*>(owner) : nullptr;
+    const char* name = object && object->cNameSect().c_str() ? object->cNameSect().c_str() : vsn;
+    static std::unordered_set<std::string> seen;
+    if (seen.size() < 64u && seen.emplace(name).second)
+        Msg("R5VK collect NOT DRAWN %.64s", name);
+}
+
 // One accepted model draw on either list. Geometry reuses
 // level_shadow_model_bridge::buildGeometryDraw with the item's real world
 // matrix and the live viewProjection; the stage-0 base image resolves
@@ -766,7 +782,10 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     if (!level_transparent::classify(vsn, psn, influences, family))
     {
         if (level_preview::omit(level_preview::Issue::Shader, "sorted", "unknown_pair", vsn, psn))
+        {
+            distortionNotDrawn(item.pObject, vsn);
             return;
+        }
         reject(vsn, psn, "unknown_pair");
         return;
     }
@@ -867,7 +886,10 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
     if (!level_transparent::classify(vsn, psn, influences, family))
     {
         if (level_preview::omit(level_preview::Issue::Shader, "distort", "unknown_pair", vsn, psn))
+        {
+            distortionNotDrawn(item.pObject, vsn);
             return;
+        }
         reject(vsn, psn, "unknown_pair");
         return;
     }
