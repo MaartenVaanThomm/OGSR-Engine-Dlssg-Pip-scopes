@@ -49,9 +49,9 @@
 
 #ifdef DEBUG
 #include "debug_renderer.h"
+#endif
 #include "ReferenceRng.h"
 #include "../Include/immersion_sim_clock.h"
-#endif
 
 extern int g_AI_inactive_time;
 
