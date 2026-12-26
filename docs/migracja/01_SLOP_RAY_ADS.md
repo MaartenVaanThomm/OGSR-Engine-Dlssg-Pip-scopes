@@ -4,6 +4,26 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Start, wyhamowanie i strona cienia po [wersji 495](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/630df625bb055c71e776b4f47c8ec8a5f73e4c2d)
+
+Autor zmian, testów i opisu — GPT-6 (Codex).
+
+### Co pokazało nagranie
+
+Log z testu 495 potwierdził wersję, bez wpisów o ruchu. W nagraniu trwającym ok. 9 s sprawdzono 539 próbek co około 1/60 s w rozdzielczości 1920 × 1080. Po przeliczeniu na 3840 × 2160 górny punkt oprawy pokonał około 94 px w poziomie między 0,99 i 1,18 s oraz 162 px w pionie między 5,34 i 5,47 s. Środek znaku pozostawał w tych próbach w obrębie około 2 px. Przykładowo przy 0,99 s oprawa była wychylona w prawo i miękkie zaciemnienie leżało po lewej. To pomiar obrazu z uwzględnieniem skali próbek. Bez zsynchronizowanego wejścia nie wyznacza momentu puszczenia myszy.
+
+### Przebieg i podparcie
+
+- W [495](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/630df625bb055c71e776b4f47c8ec8a5f73e4c2d/ogsr_engine/Include/pip_ads_rig.h#L277-L307) dzielenie przez długość wektora z progiem 0,21 rad/s, a następnie dodatkowe spłaszczenie kąta powodowały dużą reakcję na małe ruchy i małą różnicę między mocniejszymi. Po zatrzymaniu istniał powrót sprężyny, ale mógł być słabo widoczny.
+- Wzorzec startu pochodzi z [udanej kompilacji 258](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/actions/runs/49158267136) z gałęzi `scope-axis`. [Filtr prędkości](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/b7e95abe35dfddf9fdbc063dfe359f3ce39d03c0/ogsr_engine/xrGame/ImmersionMotion.cpp#L273-L290) miał stałą czasową 18 ms. [Sprężyny](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/b7e95abe35dfddf9fdbc063dfe359f3ce39d03c0/ogsr_engine/xrGame/ImmersionMotion.cpp#L729-L775) przy domyślnych ustawieniach ADS i masie odniesienia miały częstość kątową 19,8 rad/s i tłumienie względne 0,85. Użyto tych czasów z tłumieniem 0,80, własną amplitudą i dodatkowym ruchem po wyhamowaniu. Zachowano punkt oparcia i rozwiązanie kości z 495.
+- Drobne ruchy mają niemal proporcjonalną amplitudę. Przy hamowaniu utrzymuje się część ruchu w dotychczasowym kierunku, po czym broń wraca do osi. Ruch przeciwny wygasza poprzedni. Pozostaje łagodne ograniczenie skrajnych prędkości oraz ograniczenie podróży kamery. Zasięg cienia zależy od obrotu i może nadal rosnąć, gdy głowa już za nim nie nadąża. Zob. `ogsr_engine/Include/pip_ads_rig.h:257–313,369–385` i `ogsr_engine/Include/pip_dlssg_math.h:1784–1791`.
+
+### Obraz i test
+
+- Przy wychyleniu przodu broni miękka część cienia ma zająć stronę obrotu, a ostra przeciwną. Strona wynika z bieżącego wychylenia, więc przy zmianie kierunku przechodzi razem z bronią. Korekta dotyczy tylko obrotu wokół barku. Składowe chodu, odrzutu i odległość osiowa zachowują swój znak. Zob. `ogsr_engine/Include/pip_ads_rig.h:490–515`, `ogsr_engine/xrGame/player_hud.cpp:1391–1429` oraz `ogsr_engine/Layers/xrRender/SkeletonX.cpp:2240–2258`.
+- Na postoju w pełnym ADS zwykła korekta nie przesuwa znaku względem osi sterowania. Przy dużym wychyleniu wspólne przesunięcie obrazu i siatki narasta płynnie od składowej poprzecznej osi 0,064 do 0,114. To wartości próbne zależne od obrotu, bez progu liczby pikseli myszy. Podczas chodu zachowano wspólne przesunięcie od kroku. Wpis `[pip_turn]` przy `g_pip_ads_log 1` podaje czas od ostatniego ruchu, korektę cienia i dodatkowe przesunięcie znaku od obrotu. Po próbie przywróć `g_pip_ads_log 0`. Zob. `ogsr_engine/xrGame/console_commands.cpp:1835–1844`.
+- Powtórz krótkie ruchy naprzemienne z nagrania, następnie jeden dłuższy obrót, gwałtowny stop, bezruch i korektę przeciwną. Osobno sprawdź pion, szybki obrót oraz chód. Testy `tests/test_pip_ads_rig.cpp:1039–1145` i `tests/test_pip_ads_optics.cpp:438–482` sprawdzają odpowiedź kątową, powrót, rejestrację obrazu i strony cienia w obu osiach. Testy geometrii oraz D3D11 WARP nie mierzą odczucia w grze.
+
 ## Podparcie podczas obrotu po [wersji 492](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/48bdbd0e69f717b3af0a08a11bba347acc8a2b3f)
 
 Autor zmian, testów i opisu — GPT-6 (Codex). Niezależny przegląd toru ruchu — GPT-6.2 Sol.
