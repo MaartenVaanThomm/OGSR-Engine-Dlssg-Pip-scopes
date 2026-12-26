@@ -21,6 +21,7 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         phase_ssgi(cmd_list);
 
     u_setrt(cmd_list, rt_Generic_0, nullptr, nullptr, nullptr, rt_Base_Depth->pZRT[cmd_list.context_id]);
+    RImplementation.rmNormal(cmd_list); // phase_ssgi works at half resolution, and without clouds nothing else resets the viewport
     cmd_list.set_CullMode(CULL_NONE);
     cmd_list.set_Stencil(FALSE);
 

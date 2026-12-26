@@ -29,7 +29,4 @@ void CRenderTarget::phase_ssgi(CBackend& cmd_list)
     };
     RenderScreenTriangle(cmd_list, rt_ssgi_temp, s_ssgi->E[3], [&]() { blur(1.f, 0.f); });
     RenderScreenTriangle(cmd_list, rt_ssgi, s_ssgi->E[4], [&]() { blur(0.f, 1.f); });
-
-    // Back to the viewport of the full resolution
-    RImplementation.rmNormal(cmd_list);
 }
