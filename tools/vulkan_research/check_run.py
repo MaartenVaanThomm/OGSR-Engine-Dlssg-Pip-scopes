@@ -5,6 +5,7 @@ collection stops still exits 0, so the exit code alone proves nothing.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D
 
 usage: check_run.py (--replay X.imr | --frames N) [--captured 800,1769] [--expect-token T] run...
+       check_run.py --frames N --loads L [--captured 250] run...
 
 A run folder holds game.log, and may hold exit.txt and frames.tsv. The renderer is read from the
 engine's CommandLine line. All runs: exit.txt, if present, is 0; no line has fatal=1 or result=FAIL;
@@ -13,6 +14,12 @@ the replay ran to its end with the expected play frames; frames.tsv, if present,
 Vulkan also: "collect validate result=PASS", and one world presentation per play frame.
 --captured also needs the record of each of those scored frames (R5VK capture, R4DUMP display).
 --expect-token is for a planted refusal: the run must log result=FAIL, every one with that token.
+--loads L is for a run with a planned level reload (engine test OGSR_VK_RELOAD_AT). The reload cuts the
+replay, so --frames is given, not read from the replay: the reload's play frame + 2. It needs L save
+loads, the engine's "frames after the reload, quit" line and, for Vulkan, preview views after each
+load, a first-pass validate PASS for each level the module loaded, one "preplay submitted" line, and
+presented = preplay submitted + play frames + (L - 1) reload frames + preview views after the replay.
+A same-level reload keeps the module's level, so it logs no second PASS or "preplay submitted".
 Exit: 0 accepted, 2 refused.
 """
 import argparse
@@ -69,7 +76,27 @@ def check_tsv(path, frames):
         need(not missing, f"{path.name}: {len(missing)} play frames lack a {kind} line, first {min(missing, default=0)}")
 
 
-def check(run, frames, captured=(), expect_token=None):
+def check_loads(lines, loads, vk):
+    """The planned loads happened and each drew; returns the preview views after the replay's end."""
+    at = [i for i, line in enumerate(lines) if "is successfully loaded from file" in line]
+    need(len(at) == loads, f"{len(at)} save loads, want {loads}")
+    quit_after = [m for line in lines if (m := re.search(r"TEST reload: (\d+) frames after the reload, quit", line))]
+    need(len(quit_after) == 1, "the run did not reach 'frames after the reload, quit'")
+    if not vk:
+        return 0
+    for n, (start, end) in enumerate(zip(at, at[1:] + [len(lines)]), 1):
+        need(any("R5VK collect preplay view" in line for line in lines[start:end]), f"load {n} has no preplay view")
+    levels = sum("R5VK collect level_Load " in line for line in lines)
+    passes = sum("R5VK collect validate result=PASS" in line and "play=4294967295" in line for line in lines)
+    need(levels and passes == levels, f"{passes} first-pass validate PASS for {levels} level loads in the module")
+    done = next(i for i, line in enumerate(lines) if "immersion_replay: done frames=" in line)
+    views = sum("R5VK collect preplay view" in line for line in lines[done:])
+    least = int(quit_after[0][1])
+    need(views >= least, f"{views} preview views after the reload, want at least {least}")
+    return views
+
+
+def check(run, frames, captured=(), expect_token=None, loads=1):
     """Raises Refused, returns "vk" or "r4"."""
     run = Path(run)
     path = run / "game.log"
@@ -103,8 +130,13 @@ def check(run, frames, captured=(), expect_token=None):
         # by the preplay line.
         preplay = re.findall(r"R5VK collect preplay submitted=(\d+)", text)
         need(len(preplay) == 1, f"want one 'collect preplay submitted' line, got {len(preplay)}")
+    if loads > 1:
+        after = check_loads(text.splitlines(), loads, vk)
+    if vk:
+        # The reload's own frame is presented and not counted; the views after it are presented too.
+        want = frames + (loads - 1 + after if loads > 1 else 0)
         shown = text.count("R5VK world presented") - int(preplay[0])
-        need(shown == frames, f"{shown} play frames were presented, want {frames}")
+        need(shown == want, f"{shown} play frames were presented, want {want}")
     record = "R5VK collect capture" if vk else "R4DUMP display"
     for frame in captured:
         need(re.search(rf"{record} play={frame}\b", text), f"scored play {frame} has no '{record}' line")
@@ -121,16 +153,19 @@ def main(argv=None):
     count.add_argument("--frames", type=int, help="its play frames")
     p.add_argument("--captured", default="", help="scored play frames, comma separated")
     p.add_argument("--expect-token", help="planted refusal: the one token the run must refuse with")
+    p.add_argument("--loads", type=int, default=1, help="save loads of a run with a planned reload")
     p.add_argument("runs", nargs="+", type=Path)
     args = p.parse_args(argv)
     if not (args.replay or args.frames or args.expect_token):
         p.error("give --replay or --frames")
+    if args.loads > 1 and not args.frames:
+        p.error("--loads needs --frames: the reload cuts the replay")
     captured = [int(f) for f in args.captured.split(",") if f]
     status = 0
     for run in args.runs:
         try:
             frames = args.frames or (replay_frames(args.replay) if args.replay else 0)
-            renderer = check(run, frames, captured, args.expect_token)
+            renderer = check(run, frames, captured, args.expect_token, args.loads)
             print(f"ACCEPTED {renderer} {run}")
         except (Refused, OSError, ValueError, IndexError) as e:
             print(f"REFUSED {run}: {e}")
