@@ -4,6 +4,28 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Prowadzenie przednią ręką i przejścia po [wersji 426](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/fb074a7e601dcd9b15b86955ca6b094e6e5cf656)
+
+Autor implementacji, testów i opisu — GPT-6 (Codex). Przegląd przejść i analiza próbek wejścia — GPT-6.2 Sol.
+
+W 426 podczas skrętu w lewo w klatce 3156 dwa składniki obrotu poziomego miały −12,14 i +11,95 mrad. Prawie się znosiły. Podczas trzech kolejnych kroków w bok w klatkach 3537, 3557 i 3584 odległość oka od osi wynosiła około 6,48, 1,52 i 3,37 mm. To próbki z testu 426, odrębne od numeracji nagrania referencyjnego. Nie określają opóźnienia sterowania.
+
+### Co się zmieniło
+
+- W trybie 2 z aktywnym podparciem przód inicjuje obrót w poziomie i pionie. Rozstaw chwytów wyznacza dźwignię. Prawy nadgarstek niesie obrót, sam przesuwa się wolniej, a bark przejmuje część tej drogi. Przechylenie wokół linii dłoni narasta później. Przy hamowaniu utrzymuje się część ruchu rąk. Korekta przeciwna podnosi tempo powrotu bez zerowania położenia i prędkości. Model jest proceduralny, oparty na kościach HUD. Nie symuluje mięśni całej postaci. Zob. `ogsr_engine/Include/pip_ads_rig.h:74–96,240–299`, `ogsr_engine/xrGame/PipArmPose.h:89–122,195–219`, `ogsr_engine/xrGame/player_hud.cpp:1344–1385`. Przy niepełnym szkielecie pozostaje wspólny obrót wokół zastępczego chwytu.
+- Z poprzedniej [gałęzi Romeo](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/e9323ea8823a69098ac3414a8fcac64d87f88dcc/ogsr_engine/Include/romeo_ads.h#L208-L248) przeniesiono przebiegi osi, dodatkowy gest, ruch widoku oraz otwieranie i zamykanie tunelu. Dla czasu bazowego 0,25 s i domyślnych skal wejście ma 0,69 s, a pełna sekwencja wyjścia 0,48 s. Pole zamyka się po około 0,10 s, model wraca do biodra po około 0,33 s. Po zmianie kierunku animacja startuje z bieżącej pozy. Czułość pozostaje na zegarze 426. Zob. `ogsr_engine/Include/pip_ads_mount.h:38–106`, `ogsr_engine/xrGame/HudItem.cpp:886–951`, `ogsr_engine/xrGame/Weapon.cpp:2150–2185,2557–2573,2651–2693` i `ogsr_engine/xrGame/ImmersionMotion.cpp:305–332`.
+- Początkowa reakcja na przyspieszenie w bok wygasa. Obie stopy pobudzają przesunięcie poprzeczne, pionowe i zależne od kierunku dosunięcie. Przy braku znaczników stóp pozostaje rytm wyznaczony z przebytej drogi. Zob. `ogsr_engine/Include/pip_ads_rig.h:133–180,383–401`.
+- Wspólny shader trzech lunet zwiększa czułość blisko osi i szerokość gradientu na brzegu przysłony. Źródłem zaciemnienia pozostaje to samo przesunięcie oka. Barwa, załamanie i rozszczepienie na pierścieniu są zachowane. Zob. `Game/Resources_SoC_1.0006/gamedata/shaders/r3/pip_ads_rig.h:84–122`. W polu `pip_ads_meta.y` silnik podaje teraz stopień otwarcia. Trzeba wymieniać ten nagłówek i `bin_x64/xrEngine.exe` razem, także przy powrocie do 426.
+
+### Jak oceniać ten etap
+
+1. Na stojąco porównaj krótki ruch w bok, drobną korektę w pionie, pełne zatrzymanie i natychmiastową kontrę. Obserwuj przednią część broni, tylny chwyt i okular. Sprawdź oddzielnie miejsce trafienia i szybkość reakcji na mysz.
+2. Przejdź po kilka kroków w obie strony, następnie w przód i w tył przy spokojnej myszy. Sprawdź także kucnięcie i koniec ruchu. Przy małej korekcie celem jest szeroki, miękki cień na około połowie pola. Pokrycie zależy od lunety, ruchu i fazy.
+3. Puść i ponownie wciśnij ADS na różnych etapach podnoszenia. Sprawdź ciągłość ruchu oraz zanik pola przed powrotem do biodra. Po opuszczeniu porównaj zwykły ruch z 426.
+4. Przy domyślnym trybie 2 porównaj osobno `g_pip_ads_stock 1/0` i `g_pip_ads_body 1/0`. Zmieniaj jedną rzecz naraz i przywracaj 1. Wyłączenie podparcia daje starszy wariant translacyjny. Pełne porównanie z 426 wymaga powrotu do obu poprzednich plików. `g_pip_ads_log 1` dodaje m.in. `pip_path` z przebiegiem osi i przysłony. Po próbie przywróć `g_pip_ads_log 0`. Rejestracja poleceń w `ogsr_engine/xrGame/console_commands.cpp:1835–1845`.
+
+`tests/test_pip_ads_rig.cpp:703–876` odtwarza krótkie, zaokrąglone odcinki zmiany kierunku z próby 426 i naprzemienny chód. Wynik dotyczy wspólnej transformacji w układzie widoku z przykładowymi punktami obu dłoni, końca broni i soczewki. `tests/test_pip_ads_optics.cpp:375–415` mierzy na D3D11 WARP udział obszaru, w którym bezpośrednia transmisja zieleni spada co najmniej o połowę względem pozycji na osi. Pomija piksele z transmisją początkową poniżej 5%. Pomiar dla zadanego przesunięcia oka jest oddzielny od testu ruchu. Odczucie prowadzenia, zachowanie konkretnego modelu i widoczność celu wymagają oceny w grze.
+
 ## Podparcie karabinu po [wersji 420](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b2994a763d902ea751670ef7a3124ea6857927a5)
 
 Autor implementacji, testów i opisu — GPT-6 (Codex). Niezależny przegląd toru obrazu i kości — GPT-6.2 Sol.
