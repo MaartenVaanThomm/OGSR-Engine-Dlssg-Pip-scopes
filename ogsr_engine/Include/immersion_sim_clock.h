@@ -31,6 +31,7 @@ constexpr std::uint32_t ReferenceLuaSeed = Seed ^ 0x1AA50000u;    // math.random
 constexpr std::uint32_t ReferenceBulletSeed = Seed ^ 0xB0117E00u;    // bullet workload, plus ReferenceTick()
 constexpr std::uint32_t ReferenceSeqParallelSeed = Seed ^ 0x5E90A000u; // each seqParallel entry, plus ReferenceTick()
 constexpr std::uint32_t ReferenceSeqFrameSeed = Seed ^ 0x5EF70000u;    // seqFrameMT of the worker task, plus ReferenceTick()
+constexpr std::uint32_t ReferenceVisionSeed = Seed ^ 0x715E0000u;      // feel_vision task, plus ReferenceTick() and owner id
 constexpr std::uint32_t ReferenceQuickStepSeed = Seed ^ 0x71E50000u; // ODE SOR constraint-shuffle order
 constexpr std::uint32_t ReferenceOsTimeBase = 1700000000u;        // os.time() = base + simulated seconds
 constexpr std::uint32_t ReferenceAlifeObjectBudget = 512u;       // objects per ALife level-registry pass

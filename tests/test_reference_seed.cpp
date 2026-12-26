@@ -89,6 +89,8 @@ TEST(ReferenceSeed, WorkerJobAndRayTestGuardsArePresent)
         {"xr_3da/xr_collide_form.cpp", "if (!(vk_startup::options.pinsReferencePose() && ImmersionReplay::ReferenceActive()))"},
         {"xr_3da/device.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceSeqParallelSeed + ImmersionReplay::ReferenceTick());"},
         {"xr_3da/device.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceSeqFrameSeed + ImmersionReplay::ReferenceTick());"},
+        {"xrGame/CustomMonster.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceVisionSeed + ImmersionReplay::ReferenceTick() + ID());"},
+        {"xrGame/vision_client.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceVisionSeed + ImmersionReplay::ReferenceTick() + m_object->ID());"},
     };
     for (const auto& site : sites)
     {
