@@ -1,0 +1,100 @@
+# Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
+"""check_run.py: a good run folder of each renderer passes, each rule fails alone."""
+import tempfile
+import unittest
+from pathlib import Path
+
+import check_run as c
+
+HERE = Path(__file__).parent
+RESEARCH = HERE.parent / "renderer_research"
+V5_REPLAYS = {"stock": RESEARCH / "route/fixtures/cordon.imr", "torch": HERE / "v5/torch-hold.imr",
+              "pond": HERE / "v5/pond-v5.imr", "fire": RESEARCH / "level_action/cordon-hands.imr",
+              "shots": HERE / "v5/shots-v5.imr", "sun": HERE / "v5/sun.imr"}
+FAIL = ("x R5VK collect validate result=FAIL dev=28 play=4294967295 token=display_middle_gray view=0 "
+        "section=9 ordinal=-1 fatal=1")
+FRAMES = 20
+# Real runs on the machine that found the defect; skipped elsewhere.
+BAD = Path("D:/VKN7/o/framediag-npc/shots-vk")
+GOOD = Path("D:/VKN7/o/framediag/shots-vk")
+
+
+def log(vk, frames=FRAMES, captured=(5,)):
+    lines = ["x CommandLine: [a.exe -renderer_r5_vk -vk_collect]" if vk else "x CommandLine: [a.exe -nodlssg]"]
+    if vk:
+        lines += ["x R5VK collect validate result=PASS dev=28 play=4294967295", "x R5VK world presented"]
+        lines += ["x R5VK collect preplay submitted=1 dropped=0 tokens=0"]
+        lines += ["x R5VK world presented"] * frames
+        lines += [f"x R5VK collect capture play={f} dropped_sections=0x0" for f in captured]
+    else:
+        lines += [f"x R4DUMP display play={f} rain=0" for f in captured]
+    return lines + [f"x immersion_replay: done frames={frames + c.FLASH_FRAMES} csv=a.csv"]
+
+
+class Check(unittest.TestCase):
+    def run_folder(self, lines, exit_code="0", tsv=None):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        run = Path(tmp.name)
+        (run / "game.log").write_text("\n".join(lines) + "\n")
+        if exit_code is not None:
+            (run / "exit.txt").write_text(exit_code + "\n")
+        if tsv is not None:
+            (run / "frames.tsv").write_text(tsv)
+        return run
+
+    def refused(self, part, lines, **kw):
+        with self.assertRaisesRegex(c.Refused, part):
+            c.check(self.run_folder(lines, **kw), FRAMES, (5,))
+
+    def test_good(self):
+        for vk in (True, False):
+            run = self.run_folder(log(vk))
+            self.assertEqual(c.check(run, FRAMES, (5,)), "vk" if vk else "r4")
+
+    def test_each_rule(self):
+        for vk in (True, False):
+            self.refused("result=FAIL", log(vk) + [FAIL.replace("fatal=1", "fatal=0")])
+            self.refused("fatal=1", log(vk) + ["x R5VK something fatal=1"])
+            self.refused("exit code", log(vk), exit_code="3")
+            self.refused("replay end", log(vk)[:-1])
+            self.refused("replay end", log(vk, frames=FRAMES - 1))
+            self.refused("scored play 5", log(vk, captured=()))
+        self.refused("CommandLine", log(True)[1:])
+        self.refused("result=PASS", [x for x in log(True) if "PASS" not in x])
+        self.refused("preplay submitted", [x for x in log(True) if "preplay" not in x])
+        short = log(True)
+        short.remove("x R5VK world presented")
+        self.refused(f"{FRAMES - 1} play frames were presented", short)
+
+    def test_frames_tsv(self):
+        def tsv(camera, noise=()):
+            return "".join(f"camera\t{p}\t0\n" for p in camera) + "".join(f"noise\t{p}\t0\n" for p in noise)
+        c.check(self.run_folder(log(True), tsv=tsv(range(FRAMES - 1))), FRAMES)
+        c.check(self.run_folder(log(True), tsv=tsv(range(FRAMES - 1), range(-5, FRAMES))), FRAMES)
+        self.refused("lack a camera line", log(True), tsv=tsv(range(FRAMES - 2)))
+        self.refused("lack a noise line", log(True), tsv=tsv(range(FRAMES - 1), range(FRAMES - 1)))
+
+    def test_planted_refusal_names_its_token(self):
+        planted = self.run_folder(log(True)[:1] + [FAIL], exit_code="3")
+        c.check(planted, FRAMES, expect_token="display_middle_gray")
+        for token in ("display_middle", "late_bones"):
+            with self.assertRaisesRegex(c.Refused, "other refusal"):
+                c.check(planted, FRAMES, expect_token=token)
+        with self.assertRaisesRegex(c.Refused, "did not happen"):
+            c.check(self.run_folder(log(True)), FRAMES, expect_token="late_bones")
+
+    @unittest.skipUnless(all(p.is_file() for p in V5_REPLAYS.values()), "this branch has no V5 replays")
+    def test_the_scorer_counts_are_the_replays(self):
+        self.assertEqual({k: c.replay_frames(p) for k, p in V5_REPLAYS.items()}, c.PLAY_FRAMES["v5"])
+
+    @unittest.skipUnless(BAD.is_dir() and GOOD.is_dir(), "the recorded runs are not on this machine")
+    def test_the_recorded_runs(self):
+        frames = c.PLAY_FRAMES["v5"]["shots"]
+        self.assertEqual(c.check(GOOD, frames), "vk")
+        with self.assertRaisesRegex(c.Refused, "token=display_middle_gray"):
+            c.check(BAD, frames)
+
+
+if __name__ == "__main__":
+    unittest.main()

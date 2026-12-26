@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+import check_run
 import score_v3_r4 as v3
 import score_v4 as v4
 import v4_local_lit as lit
@@ -286,6 +287,7 @@ def score(args):
     need(view.get("before_exposure_settles") or min(frames) >= limits["first_frame"],
          f"frames before {limits['first_frame']}: the exposure has not settled")
 
+    replay_set = "v6" if "day" in limits["viewpoints"] else "v5"
     runs = {"r4-a": args.r4_a, "r4-b": args.r4_b, "sunless": args.sunless, "nograss": args.nograss, "vk": args.vk}
     faults = dict(args.fault or [])
     need(set(faults) <= set(view["faults"]), f"unknown fault for {args.viewpoint}: {set(faults) - set(view['faults'])}")
@@ -302,6 +304,10 @@ def score(args):
     wind = v4.wind(args.r4_a)
     for name, run in runs.items():
         check_exit(run, name)
+        try:  # the replay ran to its end, collection never refused, every play frame was presented
+            check_run.check(run, check_run.PLAY_FRAMES[replay_set][args.viewpoint], frames)
+        except check_run.Refused as e:
+            raise Bad(f"{name}: {e}")
         check_drawn(run, name, frames)
         got = v3.hashes(run)
         need(got.get("script") == base.get("script"), f"{name}: the placement script differs from r4-a")

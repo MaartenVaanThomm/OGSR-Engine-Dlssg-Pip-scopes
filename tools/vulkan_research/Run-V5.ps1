@@ -82,7 +82,14 @@ function Test-Complete($dir, $dll) {
     if ("$(Get-Content -LiteralPath "$dir\exit.txt")" -ne '0' -or -not (Test-Path -LiteralPath "$dir\hashes.json")) { return $false }
     $ran = @(Get-Content -LiteralPath "$dir\hashes.json" -Raw | ConvertFrom-Json)
     if (-not $exeHash -or ($ran | Where-Object Path -Like '*\xrEngine.exe').Hash -ne $exeHash) { return $false }
-    return -not $dll -or ($ran | Where-Object Path -Like '*\renderer_r5_vk.dll').Hash -eq $dll
+    if ($dll -and ($ran | Where-Object Path -Like '*\renderer_r5_vk.dll').Hash -ne $dll) { return $false }
+    return Test-Run $dir
+}
+
+# The run did what it was launched to do (check_run.py): a stopped collection still exits 0.
+function Test-Run($dir) {
+    python -B "$PSScriptRoot\check_run.py" --replay $replays[$view] --captured $frames $dir | Out-Host
+    return $LASTEXITCODE -eq 0
 }
 
 foreach ($view in $Viewpoints) {
@@ -211,13 +218,7 @@ foreach ($view in $Viewpoints) {
                                     throw "$view-$name did not accept $key"
                                 }
                             }
-                            if ($vk) {
-                                foreach ($f in $spec.frames) {
-                                    if (-not (Select-String -LiteralPath "$outDir\game.log" -Quiet -Pattern "R5VK collect capture play=$f ")) {
-                                        throw "$view-${name}: play $f was not captured"
-                                    }
-                                }
-                            }
+                            if (-not (Test-Run $outDir)) { throw "$view-$name is refused; see $outDir" }
                             $done = $true
                             "$view-$name done, exit 0"
                         }

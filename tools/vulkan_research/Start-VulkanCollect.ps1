@@ -112,10 +112,11 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
     finally { Close-R5Game }
 }
 
-# A collection error stops the harvest but the replay still exits 0: require the sampled capture.
+# A collection error stops the harvest but the replay still exits 0: check_run.py refuses such a run.
+python -B "$PSScriptRoot\check_run.py" --replay "$Play\_appdata_\$Replay" --captured $Frame $outDir
+if ($LASTEXITCODE) { throw "$Name is refused; see $outDir\game.log" }
 # A view without a sun has nothing to write (sun=0 written=0).
 foreach ($f in $Frame -split ',') {
-    $captured = (Test-Path -LiteralPath "$outDir\game.log") -and (Select-String -LiteralPath "$outDir\game.log" -Quiet `
-        -Pattern "R5VK collect capture play=$f (sun=1 written=1|sun=0 )")
+    $captured = Select-String -LiteralPath "$outDir\game.log" -Quiet -Pattern "R5VK collect capture play=$f (sun=1 written=1|sun=0 )"
     if (-not $captured) { throw "play $f was not captured; see $outDir\game.log" }
 }

@@ -3,12 +3,14 @@
 import contextlib
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 import numpy as np
 
+import check_run
 import score_v5 as s
 
 N = 64
@@ -91,6 +93,12 @@ class Score(unittest.TestCase):
             lines.append(f"x R4DUMP volumetric play={frame} lights={int(frame == 800)}")
             lines.append(f"x R4DUMP extra play={frame} faded_portals=0 hud_sorted=2 fluid_volumes=0")
             lines.append(f"x R4DUMP display play={frame} rain={0.5 if frame == 1769 else 0} wetness=0")
+        count = check_run.PLAY_FRAMES["v5"]["stock"]
+        lines.append(f"x immersion_replay: done frames={count + check_run.FLASH_FRAMES} csv=a.csv")
+        lines.append("x CommandLine: [a.exe" + (" -renderer_r5_vk]" if module else " -nodlssg]"))
+        if module:
+            lines += ["x R5VK collect validate result=PASS dev=1 play=4294967295",
+                      "x R5VK collect preplay submitted=0 dropped=0 tokens=0"] + ["x R5VK world presented"] * count
         (run / "game.log").write_text("\n".join(lines) + "\n")
         return run
 
@@ -155,6 +163,14 @@ class Score(unittest.TestCase):
             path.write_bytes(data.tobytes())
 
     def run_score(self, *extra, faults=FAULTS, viewpoint="stock", control=True):
+        # The fixtures are written with the stock replay's length; give them the scored viewpoint's.
+        for log in self.root.glob("*/game.log"):
+            count = next(v[viewpoint] for v in check_run.PLAY_FRAMES.values() if viewpoint in v)
+            text = [x for x in log.read_text().splitlines() if x != "x R5VK world presented"]
+            text = [re.sub(r"done frames=\d+", f"done frames={count + check_run.FLASH_FRAMES}", x) for x in text]
+            if "x R5VK collect preplay submitted=0 dropped=0 tokens=0" in text:
+                text += ["x R5VK world presented"] * count
+            log.write_text("\n".join(text) + "\n")
         args = ["--viewpoint", viewpoint]
         if control:
             args += ["--control", str(self.root / "control")]
@@ -250,6 +266,13 @@ class Score(unittest.TestCase):
             self.change(run, file, rows, value, frames)
 
     # 1 and 3: frame 490 gates every class, and the fire patch by the pixels R4's effects change.
+    def test_a_run_whose_collection_stopped_is_refused(self):
+        with (self.root / "vk" / "game.log").open("a") as log:
+            log.write("x R5VK collect validate result=FAIL dev=1 play=1800 token=display_middle_gray fatal=1\n")
+        code, text = self.run_score()
+        self.assertEqual(code, 2, text)
+        self.assertIn("vk: the log says", text)
+
     def fire(self):
         for name in ("r4-a", "r4-b", "sunless", "nograss"):
             self.r4(name, [490])
