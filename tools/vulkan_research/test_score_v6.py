@@ -51,6 +51,21 @@ class Limits(base.Score):
         self.assertEqual(code, 2)
         self.assertIn("lacks the placement script", message)
 
+    def test_output_folder_is_allowed_on_vulkan_runs_only(self):
+        def add(run):
+            path = self.root / run / "game.log"
+            text = path.read_text().replace("Test switches count=1", "Test switches count=2")
+            text = text.replace("Test switches count=0", "Test switches count=1")
+            path.write_text(text + "x Test switch OGSR_VK_OUTPUT=D:\\x\\ui\n")
+
+        add("vk")
+        code, report = self.run_score()
+        self.assertEqual(code, 0, report["failures"] if code == 1 else report)
+        add("r4-b")
+        code, message = self.run_score()
+        self.assertEqual(code, 2)
+        self.assertIn("OGSR_VK_OUTPUT", message)
+
     def test_unreadable_file_is_refused(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(s.main(["--limits", str(self.root / "none.json"), "--viewpoint", "day"]), 2)
