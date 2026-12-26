@@ -36,6 +36,7 @@ param(
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\R5Game.ps1"
 $archive = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223'
 $repo = "$PSScriptRoot\..\renderer_research"
 $pinnedSave = '7BD26E8808CD0A81D2CE005F40715968FC89279173359CA079CEED5B1E471799'
@@ -142,86 +143,90 @@ foreach ($view in $Viewpoints) {
         while ($state -ne 'complete, skipped') {
             try {
                 & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V5 / $view-$name" -WaitSeconds 600 -Run {
-                    if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
-                    if (Test-Path -LiteralPath $override) { throw "$override is present: refusing to run in $playDir" }
-                    if (Test-Path -LiteralPath $outDir) {
-                        Rename-Item -LiteralPath $outDir -NewName "$view-$name.old-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
-                    }
-                    $save = "$playDir\_appdata_\savedgames\test.sav"
-                    if ($view -in $placed) {
-                        New-Item -ItemType Directory -Force (Split-Path $save) | Out-Null
-                        Copy-Item -LiteralPath "$Play\_appdata_\savedgames\test.sav" $save -Force
-                    }
-                    if ((Get-FileHash -LiteralPath $save).Hash -ne $pinnedSave) { throw "$save is not the pinned route save" }
-                    New-Item -ItemType Directory $outDir | Out-Null
-                    $done = $false
+                    Assert-R5NoGame
                     try {
+                        if (Test-Path -LiteralPath $override) { throw "$override is present: refusing to run in $playDir" }
+                        if (Test-Path -LiteralPath $outDir) {
+                            Rename-Item -LiteralPath $outDir -NewName "$view-$name.old-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
+                        }
+                        $save = "$playDir\_appdata_\savedgames\test.sav"
                         if ($view -in $placed) {
-                            $env:PYTHONDONTWRITEBYTECODE = '1'
-                            if ($view -eq 'pond') {
-                                python "$PSScriptRoot\pond\make_pond_script.py" "$playDir\gamedata.sq_configs" "$outDir\bind_stalker.script"
-                            }
-                            else {
-                                python "$PSScriptRoot\place\make_place_script.py" "$playDir\gamedata.sq_configs" "$outDir\bind_stalker.script" --yaw 85.2 --time 08:00 --weather default_np_clear3
-                            }
-                            if ($LASTEXITCODE) { throw "making the $view script failed" }
-                            New-Item -ItemType Directory -Force (Split-Path $override) | Out-Null
-                            Copy-Item -LiteralPath "$outDir\bind_stalker.script" $override
+                            New-Item -ItemType Directory -Force (Split-Path $save) | Out-Null
+                            Copy-Item -LiteralPath "$Play\_appdata_\savedgames\test.sav" $save -Force
                         }
-                        Copy-Item -LiteralPath $Exe -Destination $game -Force
-                        if ($dll) { Copy-Item -LiteralPath $dll -Destination "$playDir\bin_x64\renderer_r5_vk.dll" -Force }
-                        Remove-Item "$playDir\_appdata_\logs", "$playDir\_appdata_\immersion_replay", "$playDir\l" -Recurse -Force -ErrorAction SilentlyContinue
-                        New-Item -ItemType Directory -Force "$playDir\_appdata_\logs", "$playDir\_appdata_\immersion_replay" | Out-Null
-                        Set-Content -LiteralPath "$playDir\_appdata_\v4.ltx" $ltx
-                        Copy-Item "$archive\frozen\vis_prefetch.ltx" "$playDir\_appdata_\vis_prefetch.ltx" -Force
-                        Copy-Item -LiteralPath $replays[$view] "$playDir\_appdata_\p.imr" -Force
-                        $argLine | Set-Content "$outDir\args.txt"
-                        if ($vk) { New-Item -ItemType Directory "$outDir\m", "$outDir\ui" | Out-Null }
-                        Get-ChildItem Env: | Where-Object Name -Match '^OGSR_(VK|N7)_' | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+                        if ((Get-FileHash -LiteralPath $save).Hash -ne $pinnedSave) { throw "$save is not the pinned route save" }
+                        New-Item -ItemType Directory $outDir | Out-Null
+                        $done = $false
                         try {
-                            foreach ($key in $set.Keys) { Set-Item "Env:$key" $set[$key] }
-                            # The inputs as the game is about to read them.
-                            $inputs = @($game, "$playDir\_appdata_\p.imr", "$playDir\_appdata_\v4.ltx", $save)
-                            if ($dll) { $inputs += "$playDir\bin_x64\renderer_r5_vk.dll" }
-                            if ($view -in $placed) { $inputs += $override }
-                            $inputs | ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash |
-                                ConvertTo-Json | Set-Content "$outDir\hashes.json"
-                            $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $playDir -PassThru `
-                                -RedirectStandardOutput "$outDir\stdout.txt" -RedirectStandardError "$outDir\stderr.txt"
-                        }
-                        finally {
-                            foreach ($key in $set.Keys) { Remove-Item "Env:$key" -ErrorAction SilentlyContinue }
-                        }
-                        $null = $p.Handle
-                        $timedOut = Wait-R5OnMonitor $p $TimeoutSec $bounds "$outDir\window.txt"
-                        if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
-                        $exit = if ($timedOut) { 'timeout' } else { $p.ExitCode }
-                        "$exit" | Set-Content "$outDir\exit.txt"
-                        if (Test-Path -LiteralPath "$playDir\l") { Move-Item -LiteralPath "$playDir\l" -Destination "$outDir\l" }
-                        $log = Get-ChildItem "$playDir\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
-                            Sort-Object LastWriteTime | Select-Object -Last 1
-                        if ($log) { Copy-Item $log.FullName "$outDir\game.log" }
-                        if ("$exit" -ne '0' -or -not $log) { throw "$view-$name exit=$exit; see $outDir" }
-                        if (-not $vk -and -not (Test-Path "$outDir\dump\manifest.jsonl")) { throw "$view-$name dumped nothing" }
-                        foreach ($key in 'r2_sun_lumscale', 'r_aa_mode') {
-                            if (Select-String -LiteralPath "$outDir\game.log" -SimpleMatch "Unknown command: $key" -Quiet) {
-                                throw "$view-$name did not accept $key"
+                            if ($view -in $placed) {
+                                $env:PYTHONDONTWRITEBYTECODE = '1'
+                                if ($view -eq 'pond') {
+                                    python "$PSScriptRoot\pond\make_pond_script.py" "$playDir\gamedata.sq_configs" "$outDir\bind_stalker.script"
+                                }
+                                else {
+                                    python "$PSScriptRoot\place\make_place_script.py" "$playDir\gamedata.sq_configs" "$outDir\bind_stalker.script" --yaw 85.2 --time 08:00 --weather default_np_clear3
+                                }
+                                if ($LASTEXITCODE) { throw "making the $view script failed" }
+                                New-Item -ItemType Directory -Force (Split-Path $override) | Out-Null
+                                Copy-Item -LiteralPath "$outDir\bind_stalker.script" $override
                             }
-                        }
-                        if ($vk) {
-                            foreach ($f in $spec.frames) {
-                                if (-not (Select-String -LiteralPath "$outDir\game.log" -Quiet -Pattern "R5VK collect capture play=$f ")) {
-                                    throw "$view-${name}: play $f was not captured"
+                            Copy-Item -LiteralPath $Exe -Destination $game -Force
+                            if ($dll) { Copy-Item -LiteralPath $dll -Destination "$playDir\bin_x64\renderer_r5_vk.dll" -Force }
+                            Remove-Item "$playDir\_appdata_\logs", "$playDir\_appdata_\immersion_replay", "$playDir\l" -Recurse -Force -ErrorAction SilentlyContinue
+                            New-Item -ItemType Directory -Force "$playDir\_appdata_\logs", "$playDir\_appdata_\immersion_replay" | Out-Null
+                            Set-Content -LiteralPath "$playDir\_appdata_\v4.ltx" $ltx
+                            Copy-Item "$archive\frozen\vis_prefetch.ltx" "$playDir\_appdata_\vis_prefetch.ltx" -Force
+                            Copy-Item -LiteralPath $replays[$view] "$playDir\_appdata_\p.imr" -Force
+                            $argLine | Set-Content "$outDir\args.txt"
+                            if ($vk) { New-Item -ItemType Directory "$outDir\m", "$outDir\ui" | Out-Null }
+                            Get-ChildItem Env: | Where-Object Name -Match '^OGSR_(VK|N7)_' | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+                            try {
+                                foreach ($key in $set.Keys) { Set-Item "Env:$key" $set[$key] }
+                                # The inputs as the game is about to read them.
+                                $inputs = @($game, "$playDir\_appdata_\p.imr", "$playDir\_appdata_\v4.ltx", $save)
+                                if ($dll) { $inputs += "$playDir\bin_x64\renderer_r5_vk.dll" }
+                                if ($view -in $placed) { $inputs += $override }
+                                $inputs | ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash |
+                                    ConvertTo-Json | Set-Content "$outDir\hashes.json"
+                                $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $playDir -PassThru `
+                                    -RedirectStandardOutput "$outDir\stdout.txt" -RedirectStandardError "$outDir\stderr.txt"
+                                Register-R5Game $p
+                            }
+                            finally {
+                                foreach ($key in $set.Keys) { Remove-Item "Env:$key" -ErrorAction SilentlyContinue }
+                            }
+                            $null = $p.Handle
+                            $timedOut = Wait-R5OnMonitor $p $TimeoutSec $bounds "$outDir\window.txt"
+                            if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
+                            $exit = if ($timedOut) { 'timeout' } else { $p.ExitCode }
+                            "$exit" | Set-Content "$outDir\exit.txt"
+                            if (Test-Path -LiteralPath "$playDir\l") { Move-Item -LiteralPath "$playDir\l" -Destination "$outDir\l" }
+                            $log = Get-ChildItem "$playDir\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
+                                Sort-Object LastWriteTime | Select-Object -Last 1
+                            if ($log) { Copy-Item $log.FullName "$outDir\game.log" }
+                            if ("$exit" -ne '0' -or -not $log) { throw "$view-$name exit=$exit; see $outDir" }
+                            if (-not $vk -and -not (Test-Path "$outDir\dump\manifest.jsonl")) { throw "$view-$name dumped nothing" }
+                            foreach ($key in 'r2_sun_lumscale', 'r_aa_mode') {
+                                if (Select-String -LiteralPath "$outDir\game.log" -SimpleMatch "Unknown command: $key" -Quiet) {
+                                    throw "$view-$name did not accept $key"
                                 }
                             }
+                            if ($vk) {
+                                foreach ($f in $spec.frames) {
+                                    if (-not (Select-String -LiteralPath "$outDir\game.log" -Quiet -Pattern "R5VK collect capture play=$f ")) {
+                                        throw "$view-${name}: play $f was not captured"
+                                    }
+                                }
+                            }
+                            $done = $true
+                            "$view-$name done, exit 0"
                         }
-                        $done = $true
-                        "$view-$name done, exit 0"
+                        finally {
+                            if ($view -in $placed) { Remove-Item -LiteralPath $override -Force -ErrorAction SilentlyContinue }
+                            if (-not $done) { Set-Content -LiteralPath "$outDir\failed.txt" "$view-$name did not finish" }
+                        }
                     }
-                    finally {
-                        if ($view -in $placed) { Remove-Item -LiteralPath $override -Force -ErrorAction SilentlyContinue }
-                        if (-not $done) { Set-Content -LiteralPath "$outDir\failed.txt" "$view-$name did not finish" }
-                    }
+                    finally { Close-R5Game }
                 }
                 break
             }
