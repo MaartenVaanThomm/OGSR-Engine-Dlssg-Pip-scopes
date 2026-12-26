@@ -1274,6 +1274,12 @@ struct Checker
             ordinal = i;
             if (!level_equipment::supports(static_cast<level_model_surface::Mode>(e.bindings[i].mode), true))
                 return fail("equipment", "binding_mode");
+            const auto mode = static_cast<level_model_surface::Mode>(e.bindings[i].mode);
+            // HUD materials take one or two bones (words[11]).
+            if ((mode == level_model_surface::Mode::Hud || mode == level_model_surface::Mode::HudFlat ||
+                    mode == level_model_surface::Mode::Aref) &&
+                e.draws[i].words[11] > 2u)
+                return fail("equipment", "influences");
             if (!binding(e.bindings[i], "equipment"))
                 return false;
             if (e.bindings[i].geometryVertexCount != e.draws[i].vertexCount)

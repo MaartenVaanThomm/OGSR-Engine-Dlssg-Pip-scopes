@@ -107,3 +107,21 @@ TEST(VkEquipment, EveryFaultChangesTheImage)
         CHECK(wrong >= t.minControlPixels);
     }
 }
+
+TEST(VkEquipment, HudFrameRefusesThreeAndFourBones)
+{
+    for (const uint32_t bones : {2u, 3u, 4u})
+    {
+        Scene scene;
+        build(scene, Set::Hud);
+        scene.draws[0].words[11] = bones; // the Hud draw
+        vk_frame::Frame frame{};
+        frame.sceneGeneration = kGeneration;
+        frame.images = scene.images;
+        frame.imageCount = kImages;
+        const vk_frame::Resident resident{1, kGeneration, kWidth, kHeight, nullptr};
+        vk_frame::Result result{};
+        vk_frame::detail::Checker checker{frame, resident, result};
+        CHECK(checker.equipment(scene.equipment) == (bones == 2u));
+    }
+}
