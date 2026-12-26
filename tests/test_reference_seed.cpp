@@ -44,7 +44,6 @@ TEST(ReferenceSeed, NoSeedCallTakesTheDeviceFrame)
     const std::filesystem::path engine = std::filesystem::path(__FILE__).parent_path() / ".." / "ogsr_engine";
     const struct { const char* file; const char* call; int calls; } sites[] = {
         {"xrGame/ik/IKLimb.cpp", "reference_unstuck_offset(", 2},
-        {"Layers/xrRender/SkeletonRigid.cpp", "skeleton_reference_visibox_jitter(", 2},
         {"xrGame/ParticlesObject.cpp", "particle_reference_seed(", 3},
         {"Layers/xrRender/HOM.cpp", "hom_tri_skip_delay(", 2},
         {"Layers/xrRender/HOM.cpp", "hom_vis_retest_delay(", 2},
@@ -68,4 +67,15 @@ TEST(ReferenceSeed, NoSeedCallTakesTheDeviceFrame)
             }
         CHECK_EQ(calls, site.calls);
     }
+}
+
+// Skeleton bounds take no seed in reference mode: they are recomputed on every calculation.
+TEST(ReferenceSeed, SkeletonBoundsAreRecomputedOnEveryReferenceCalculation)
+{
+    std::ifstream in(std::filesystem::path(__FILE__).parent_path() / ".." / "ogsr_engine" / "Layers" / "xrRender" / "SkeletonRigid.cpp");
+    CHECK(static_cast<bool>(in));
+    int gates = 0;
+    for (std::string line; std::getline(in, line);)
+        gates += line.find("if (reference || UCalc_Visibox >= psSkeletonUpdate)") != std::string::npos ? 1 : 0;
+    CHECK_EQ(gates, 1);
 }
