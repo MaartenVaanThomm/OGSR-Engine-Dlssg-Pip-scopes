@@ -79,3 +79,22 @@ TEST(ReferenceSeed, SkeletonBoundsAreRecomputedOnEveryReferenceCalculation)
         gates += line.find("if (reference || UCalc_Visibox >= psSkeletonUpdate)") != std::string::npos ? 1 : 0;
     CHECK_EQ(gates, 1);
 }
+
+// The bullet job draws from its own stream, and a ray test does not repose a drawn skeleton.
+TEST(ReferenceSeed, WorkerJobAndRayTestGuardsArePresent)
+{
+    const std::filesystem::path engine = std::filesystem::path(__FILE__).parent_path() / ".." / "ogsr_engine";
+    const struct { const char* file; const char* line; } sites[] = {
+        {"xrGame/Level_Bullet_Manager.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceBulletSeed + ImmersionReplay::ReferenceTick());"},
+        {"xr_3da/xr_collide_form.cpp", "if (!(vk_startup::options.pinsReferencePose() && ImmersionReplay::ReferenceActive()))"},
+    };
+    for (const auto& site : sites)
+    {
+        std::ifstream in(engine / site.file);
+        CHECK(static_cast<bool>(in));
+        int found = 0;
+        for (std::string line; std::getline(in, line);)
+            found += line.find(site.line) != std::string::npos ? 1 : 0;
+        CHECK_EQ(found, 1);
+    }
+}

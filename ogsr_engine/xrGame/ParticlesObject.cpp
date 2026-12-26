@@ -4,6 +4,7 @@
 #include "stdafx.h"
 
 #include "ParticlesObject.h"
+#include "ReferenceRng.h"
 #include "../Include/xrRender/RenderVisual.h"
 #include "../Include/xrRender/ParticleCustom.h"
 #include "..\xr_3da\render.h"
@@ -61,33 +62,6 @@ u32 particle_reference_seed(const char* name, u32 name_len, const Fvector& spawn
 // above for the duration of IParticleCustom::OnFrame and restores it after, so a particle
 // step neither perturbs nor reads any thread's shared stream. Without the reference flag the
 // constructor does nothing and the default stream is untouched.
-class CParticleReferenceRng
-{
-public:
-    explicit CParticleReferenceRng(u32 seed) : m_active(ImmersionReplay::ReferenceActive())
-    {
-        if (m_active)
-        {
-            m_saved = xr_new<CRandom>(Random);
-            Random.seed(seed);
-        }
-    }
-    ~CParticleReferenceRng()
-    {
-        if (m_active)
-        {
-            Random = *m_saved;
-            xr_delete(m_saved);
-        }
-    }
-
-private:
-    CParticleReferenceRng(const CParticleReferenceRng&) = delete;
-    CParticleReferenceRng& operator=(const CParticleReferenceRng&) = delete;
-
-    const bool m_active;
-    CRandom* m_saved = nullptr;
-};
 } // namespace
 
 CParticlesObject::CParticlesObject(LPCSTR p_name, BOOL bAutoRemove, bool destroy_on_game_load) : inherited(destroy_on_game_load)
@@ -271,7 +245,7 @@ void CParticlesObject::DoWork()
             const bool reference = ImmersionReplay::ReferenceActive();
             const shared_str effect_name = reference ? V->Name() : shared_str();
             const char* name = effect_name.c_str() ? effect_name.c_str() : "";
-            const CParticleReferenceRng ref_rng(
+            const CReferenceRng ref_rng(
                 reference ? particle_reference_seed(name, effect_name.size(), m_refSpawnPos, ImmersionReplay::ReferenceTick(), Device.dwTimeGlobal) : 0u);
             V->OnFrame(dt);
 

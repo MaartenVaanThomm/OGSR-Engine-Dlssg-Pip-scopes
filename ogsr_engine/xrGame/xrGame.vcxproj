@@ -1186,6 +1186,7 @@
     <ClInclude Include="HudItem.h" />
     <ClInclude Include="ImmersionMotion.h" />
     <ClInclude Include="ImmersionReplay.h" />
+    <ClInclude Include="ReferenceRng.h" />
     <ClInclude Include="HudSound.h" />
     <CustomBuildStep Include="Explosive.h">
       <ExcludedFromBuild>true</ExcludedFromBuild>

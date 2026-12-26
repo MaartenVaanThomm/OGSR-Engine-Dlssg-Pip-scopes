@@ -10,6 +10,8 @@
 #include "gamepersistent.h"
 #include "Weapon.h"
 #include "mt_config.h"
+#include "ReferenceRng.h"
+#include "../Include/immersion_sim_clock.h"
 
 #ifdef DEBUG
 #include "debug_renderer.h"
@@ -158,6 +160,9 @@ SBullet& CBulletManager::AddBullet(const Fvector& position, const Fvector& direc
 
 void CBulletManager::UpdateWorkload()
 {
+    // Runs as a seqParallel job on a worker: in the reference replay its draws come from a per tick stream.
+    const CReferenceRng ref_rng(immersion_sim::ReferenceBulletSeed + ImmersionReplay::ReferenceTick());
+
     u32 delta_time = Device.dwTimeDelta + m_dwTimeRemainder;
     u32 step_num = delta_time / m_dwStepTime;
     m_dwTimeRemainder = delta_time % m_dwStepTime;

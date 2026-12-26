@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "igame_level.h"
 #include "xr_collide_form.h"
+#include "vk_startup.h"
+#include "../xrGame/ImmersionReplay.h"
 #include "xr_object.h"
 #include "xr_area.h"
 #include "x_ray.h"
@@ -115,7 +117,10 @@ void CCF_Skeleton::BuildState()
     IRenderVisual* pVisual = owner->Visual();
     IKinematics* K = PKinematics(pVisual);
 
-    K->CalculateBones_Invalidate();
+    // Immersion reference replay: the skeletons are posed for this tick before Render, so a ray test during
+    // Render (light tracker) must not recompute what was drawn. Ordinary play keeps the forced recompute.
+    if (!(vk_startup::options.pinsReferencePose() && ImmersionReplay::ReferenceActive()))
+        K->CalculateBones_Invalidate();
     K->CalculateBones(TRUE);
 
     const Fmatrix& L2W = owner->XFORM();

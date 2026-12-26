@@ -28,6 +28,7 @@ constexpr double ReferenceDt = 0.01;                             // the only ste
 constexpr std::uint32_t ReferenceCameraSeed = Seed ^ 0xCA3E7A00u; // dedicated camera-effect stream
 constexpr std::uint32_t ReferenceNoiseSeed = Seed ^ 0x2015E000u;  // post-process noise shift stream
 constexpr std::uint32_t ReferenceLuaSeed = Seed ^ 0x1AA50000u;    // math.randomseed of the game script VM
+constexpr std::uint32_t ReferenceBulletSeed = Seed ^ 0xB0117E00u;    // bullet workload, plus ReferenceTick()
 constexpr std::uint32_t ReferenceQuickStepSeed = Seed ^ 0x71E50000u; // ODE SOR constraint-shuffle order
 constexpr std::uint32_t ReferenceOsTimeBase = 1700000000u;        // os.time() = base + simulated seconds
 constexpr std::uint32_t ReferenceAlifeObjectBudget = 512u;       // objects per ALife level-registry pass
