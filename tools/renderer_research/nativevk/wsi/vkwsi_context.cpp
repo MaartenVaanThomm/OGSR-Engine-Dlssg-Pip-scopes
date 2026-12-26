@@ -186,7 +186,7 @@ bool Context::create(const Options &o) {
         ", api " + versionString(props.apiVersion) + ", driver raw " + std::to_string(props.driverVersion));
     if (score > bestScore) { best = static_cast<int>(i); bestScore = score; bestFamily = static_cast<uint32_t>(fam); }
   }
-  if (best < 0) return fail("no suitable GPU (1.3, swapchain, dynamic rendering, sync2, robustImageAccess, presentation queue)", true);
+  if (best < 0) return fail("no suitable GPU (1.3, swapchain, dynamic rendering, sync2, robustImageAccess, independentBlend, presentation queue)", true);
   physical = gpus[static_cast<size_t>(best)];
   family = bestFamily;
   VkPhysicalDeviceProperties props{};
