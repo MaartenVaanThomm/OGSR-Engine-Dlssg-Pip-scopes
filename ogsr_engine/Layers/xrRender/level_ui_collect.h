@@ -76,6 +76,7 @@ struct Batch
 struct UiShader
 {
     bool valid = false;
+    bool omitted = false; // interactive: unknown material, batches skipped
     std::string ps;
 };
 
@@ -216,6 +217,7 @@ inline void set_clip(bool set, std::int32_t left, std::int32_t top, std::int32_t
 // element. Cleared on the default path so no stale identity can be submitted.
 inline void observe_ui_shader(const char* ps)
 {
+    detail::g_uiShader.omitted = false;
     detail::g_uiShader.valid = (ps != nullptr && ps[0] != '\0');
     if (detail::g_uiShader.valid)
         detail::g_uiShader.ps.assign(ps);
@@ -223,8 +225,12 @@ inline void observe_ui_shader(const char* ps)
         detail::g_uiShader.ps.clear();
 }
 
+// Interactive play: the bound material is unknown, so its batches are not drawn.
+inline void omit_ui_shader() { detail::g_uiShader.omitted = true; }
+
 inline void clear_ui_shader()
 {
+    detail::g_uiShader.omitted = false;
     detail::g_uiShader.valid = false;
     detail::g_uiShader.ps.clear();
 }
@@ -283,6 +289,8 @@ inline void submit_ui(std::uint32_t displayWidth, std::uint32_t displayHeight, s
     }
     vertices.resize(drawn);
 
+    if (detail::g_uiShader.omitted)
+        return;
     if (!detail::g_uiShader.valid)
     {
         detail::fail("ui_shader");

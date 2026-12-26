@@ -7,6 +7,7 @@
 #include "../xrRender/level_ui_collect.h"
 #include "level_ui_images.h"
 #include "level_ui_tap.h"
+#include "level_interactive.h"
 #include "../../Include/vk_ui_seq.h"
 #include "../../xr_3da/xrTheora_Surface.h"
 
@@ -34,6 +35,20 @@ inline std::string NormalizeMaterialName(LPCSTR name)
     return result;
 }
 
+// An unknown material ends a strict run (the caller's batch fails). Interactive play
+// skips the batch, so it names each one once.
+inline void ReportUnknown(const char* kind, const std::string& shaderName)
+{
+    if (!level_interactive::enabled())
+    {
+        Msg("! VKUI error %s name=%s", kind, shaderName.c_str());
+        return;
+    }
+    static std::unordered_map<std::string, bool> named;
+    if (named.try_emplace(shaderName).second)
+        Msg("! VKUI NOT DRAWN %s name=%s", kind, shaderName.c_str());
+}
+
 // Explicit R4 UI material -> pixel shader mapping (cf. CBlender_Screen_SET,
 // hud_movie.s, hud_crosshair.s, stub_default.s). Unknown materials fail closed.
 inline const char* ResolveUiPs(const std::string& shaderName)
@@ -48,7 +63,7 @@ inline const char* ResolveUiPs(const std::string& shaderName)
     if (shaderName == "hud\\crosshair")
         return "simple_color";
 
-    Msg("! VKUI error unknown_ui_shader name=%s", shaderName.c_str());
+    ReportUnknown("unknown_ui_shader", shaderName);
     return nullptr;
 }
 
@@ -64,7 +79,7 @@ inline const char* ResolveFontPs(const std::string& shaderName)
     if (shaderName == "hud\\font2")
         return "font2";
 
-    Msg("! VKUI error unknown_font_shader name=%s", shaderName.c_str());
+    ReportUnknown("unknown_font_shader", shaderName);
     return nullptr;
 }
 
