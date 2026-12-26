@@ -4,6 +4,28 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Podparcie podczas obrotu po [wersji 492](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/48bdbd0e69f717b3af0a08a11bba347acc8a2b3f)
+
+Autor zmian, testów i opisu — GPT-6 (Codex). Niezależny przegląd toru ruchu — GPT-6.2 Sol.
+
+Przy skręcie w miejscu kolba ma utrzymać kontakt z barkiem. Na ekranie ma prowadzić przód broni. W pionie ma być widoczna zmiana nachylenia, a po zatrzymaniu myszy krótki dalszy obrót i małe odbicie. Przebieg kroku i shadery pozostają z 492.
+
+### Diagnoza wersji 492
+
+W klatce 1258 z logu testowego 492 wkład ruchu broni w przesunięcie prawej dłoni wynosił −5,07 mm, lewej −10,80 mm, punktu lufy −17,57 mm. Sprężyna oka dodała +2,61 mm w drugą stronę. W klatce 6268 składowe pionowe wynosiły odpowiednio −2,59, −8,50, −14,80 i +0,99 mm. W obu przypadkach działały oba łańcuchy rąk. Są to przesunięcia w układzie modelu pierwszoosobowego. W 492 nie mierzono poślizgu samej kolby. W kodzie obrót wokół nadgarstka był sumowany z osobnym przesuwaniem prawej dłoni, obręczy barkowej i przeciwnie skierowanym przesunięciem oka. Zob. [model 492](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/48bdbd0e69f717b3af0a08a11bba347acc8a2b3f/ogsr_engine/Include/pip_ads_rig.h#L296-L315) i [podparcie 492](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/blob/48bdbd0e69f717b3af0a08a11bba347acc8a2b3f/ogsr_engine/xrGame/PipArmPose.h#L108-L121).
+
+### Zmiana
+
+- Przy aktywnym podparciu w trybie 2 obrót myszy zasila ruch kątowy w poziomie i pionie. Zwiększono różnicę ruchu obu dłoni i ograniczono przechył. Pozostały tłumienie po zatrzymaniu i szybsza odpowiedź na zmianę kierunku. Ruch od chodu i odrzut tworzą bazę, na której obraca się cała broń. Zob. `ogsr_engine/Include/pip_ads_rig.h:72–101,255–306,367–379,448–469` oraz `ogsr_engine/Include/pip_dlssg_math.h:1764–1791`.
+- Podparcie to początek kości prawego ramienia po animacji. Jest to przybliżony punkt styku. Modele nie wymagają znacznika na stopce kolby. Prawy obojczyk nie podąża za dłonią pod wpływem myszy. Przy nierozpoznanym szkielecie silnik używa zastępczego punktu w układzie HUD. Zob. `ogsr_engine/xrGame/PipArmPose.h:93–125,128–175,202–216` oraz `ogsr_engine/xrGame/player_hud.cpp:1344–1389`.
+- Położenie oka śledzi fragment łuku w pobliżu prawego chwytu, także w głąb kadru. Obrót widoku pozostał pod kontrolą gracza. Kamera korzysta z bieżących kątów i ostatnich neutralnych współrzędnych kości tej broni, najwyżej z poprzedniej klatki. Oko ogranicza wychylenie przy nietypowych proporcjach modelu. Zob. `ogsr_engine/xrGame/ImmersionMotion.cpp:171–183,320–354`. Śledzenie nie obraca osi strzału.
+
+### Sprawdzenie
+
+W pełnym ADS na postoju wykonaj małe korekty w każdą stronę, dłuższy obrót, nagłe zatrzymanie i od razu korektę przeciwną. Porównaj drogę obudowy, obu chwytów i przodu broni. Powtórz podczas chodu. Obserwuj, czy przy ruchu poziomym tył nie podskakuje i czy przy pionowym zmienia się nachylenie. Testy perspektywy dla 30–240 kl./s oraz łącznego ruchu znajdują się w `tests/test_pip_ads_rig.cpp:950–1036`. Wymiary chwytów i lufy są zaokrąglone. Położenie barku w teście jest umowne. Testy nie zastępują oceny na konkretnym szkielecie w grze.
+
+Przy `g_pip_ads_log 1` sprawdź `[pip_stock]` i `[pip_seat]` w tej samej klatce. Wpis `joint_error_mm` mierzy odległość barku po rozwiązaniu ruchu rąk od przewidzianego podparcia. `slip_mm` mierzy odległość punktu kontaktu przeniesionego przez broń od tego barku. Obie wartości dotyczą punktu zastępczego w modelu. `eye_follow_mm` podaje trzy składowe ruchu oka. `[pip_point]` nadal pokazuje obie dłonie i punkt lufy. Dawne `[pip_carry]` powinno w tym trybie wskazać zerowe przesunięcie od osobnej sprężyny. Po próbie użyj `g_pip_ads_log 0`. Zob. `ogsr_engine/xrGame/player_hud.cpp:1425–1451,1473–1479` oraz `ogsr_engine/xrGame/console_commands.cpp:1835–1844`.
+
 ## Obraz w ruchu po [wersji 485](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/d1c22641380f279d1b05b232c30f04f7e8882236)
 
 Autor zmian, testów i opisu — GPT-6 (Codex). Niezależny przegląd projekcji — GPT-6.2 Sol.
