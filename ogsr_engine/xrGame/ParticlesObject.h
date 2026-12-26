@@ -14,6 +14,9 @@ class CParticlesObject : public CPS_Instance
     // per-frame RNG seed in ParticlesObject.cpp. Never read on the live path.
     Fvector m_refSpawnPos;
 
+    // Creation order, the stable iteration order of the reference-mode pass.
+    u32 m_order{};
+
     void Init(LPCSTR p_name, IRender_Sector::sector_id_t sector_id, BOOL bAutoRemove);
     void UpdateSpatial();
 
@@ -26,6 +29,7 @@ public:
     virtual void shedule_Update(u32 dt);
     virtual void renderable_Render(u32 context_id, IRenderable* root) override;
     void DoWork();
+    u32 Order() const { return m_order; }
     virtual void PerformFrame() override;
 
     Fvector& Position();

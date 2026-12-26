@@ -200,6 +200,8 @@ private:
     float im_noise_time;
     u32 im_noise_shift_w;
     u32 im_noise_shift_h;
+    CRandom im_noise_random;      // reference mode only
+    u32 im_noise_reference{~0u}; // reference start the stream was reset for
 
     float param_blur;
     float param_gray;

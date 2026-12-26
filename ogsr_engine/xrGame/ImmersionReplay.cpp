@@ -163,6 +163,7 @@ int g_route_capture = 0;
 // continuation after a replay ends stays monotonic for the rest of the process.
 bool g_sim_requested = false;
 std::atomic<bool> g_reference_refused{false}; // -immersion_reference was given but the launch is not valid
+std::atomic<unsigned> g_reference_starts{0};
 CRandom g_camera_random;                      // reference mode: camera effects draw from their own stream
 bool g_camera_seeded = false;
 immersion_sim::Clock g_clock;      // dwTimeGlobal / fTimeGlobal / TimerAsync timeline
@@ -528,6 +529,7 @@ void StartSimClock(const Replay& run)
 // whatever the frames before it drew or stepped. The actor and the level are left alone.
 void AlignReferenceStart()
 {
+    ++g_reference_starts;
     Random.seed(immersion_sim::Seed);
     g_camera_random.seed(immersion_sim::ReferenceCameraSeed);
     g_camera_seeded = true;
@@ -1209,6 +1211,7 @@ void ArmFromCommandLine()
 
 bool ReferenceActive() { return LaunchFlags().referenceReady() && !g_reference_refused.load(std::memory_order_relaxed); }
 bool ReloadIssued() { return g_reload.issued; }
+unsigned int ReferenceStartCount() { return g_reference_starts.load(std::memory_order_relaxed); }
 unsigned int ReferenceTick() { return pipdlssg::ReferenceTick(Device.dwFrame, Device.dwTimeGlobal); }
 
 // Exact -level_hands plus reference replay only; no rows in any older mode.

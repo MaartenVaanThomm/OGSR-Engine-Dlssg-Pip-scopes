@@ -135,6 +135,8 @@ void CParticlesObject::Init(LPCSTR p_name, IRender_Sector::sector_id_t sector_id
     shedule.t_max = 50;
     shedule_register();
 
+    static std::atomic<u32> created{0};
+    m_order = created.fetch_add(1, std::memory_order_relaxed);
     dwLastTime = Device.dwTimeGlobal;
 }
 
@@ -241,7 +243,8 @@ void CParticlesObject::shedule_Update(u32 _dt)
     {
         slack = static_cast<u32>(Random.randI(60));
     }
-    if (market < Device.dwFrame - (30 + slack)) // если не рендерили на прошлом кадре - ГГ не видит
+    // Reference mode: StepReferenceParticles steps every system; the scheduler's timing is renderer dependent.
+    if (!ImmersionReplay::ReferenceActive() && market < Device.dwFrame - (30 + slack)) // если не рендерили на прошлом кадре - ГГ не видит
     {
         DoWork();
     }
@@ -281,7 +284,25 @@ void CParticlesObject::DoWork()
 
 void CParticlesObject::PerformFrame()
 {
-    DoWork();
+    // Reference mode: render visibility does not decide when a system steps.
+    if (!ImmersionReplay::ReferenceActive())
+        DoWork();
+}
+
+void ImmersionReplay::StepReferenceParticles()
+{
+    if (!ReferenceActive() || !g_pGamePersistent)
+        return;
+    auto& live = g_pGamePersistent->ps_active;
+    static xr_vector<std::pair<u32, CPS_Instance*>> order;
+    order.clear();
+    for (CPS_Instance* instance : live)
+        if (auto* particles = dynamic_cast<CParticlesObject*>(instance))
+            order.emplace_back(particles->Order(), instance);
+    std::sort(order.begin(), order.end()); // the set itself is ordered by address
+    for (const auto& [id, instance] : order)
+        if (live.count(instance)) // a step may destroy another system
+            static_cast<CParticlesObject*>(instance)->DoWork();
 }
 
 void CParticlesObject::SetXFORM(const Fmatrix& m)

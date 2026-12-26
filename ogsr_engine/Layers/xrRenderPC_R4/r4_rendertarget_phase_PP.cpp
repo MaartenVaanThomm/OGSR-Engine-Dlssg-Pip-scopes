@@ -3,6 +3,8 @@
 #include "r4_rendertarget.h"
 #include "../../Include/level_display.h"
 #include "r4_twin.h"
+#include "../../xrGame/ImmersionReplay.h"
+#include "../../Include/immersion_sim_clock.h"
 
 void CRenderTarget::u_calc_tc_noise(CBackend& cmd_list, Fvector2& p0, Fvector2& p1)
 {
@@ -17,12 +19,26 @@ void CRenderTarget::u_calc_tc_noise(u32 noiseWidth, u32 noiseHeight, Fvector2& p
     const u32 th = iCeil(float(noiseHeight) * param_noise_scale + EPS_S);
     VERIFY(tw && th, "Noise scale can't be zero in any way");
 
+    // Reference mode: the shift comes from a private stream, reset with the timer at reference start, so the
+    // renderer never advances the gameplay ::Random and both renderers refresh in the same frames.
+    CRandom* noise = &::Random;
+    if (ImmersionReplay::ReferenceActive())
+    {
+        if (im_noise_reference != ImmersionReplay::ReferenceStartCount())
+        {
+            im_noise_reference = ImmersionReplay::ReferenceStartCount();
+            im_noise_random.seed(immersion_sim::ReferenceNoiseSeed);
+            im_noise_time = 0.f;
+        }
+        noise = &im_noise_random;
+    }
+
     // calculate shift from FPSes
     im_noise_time -= Device.fTimeDelta;
     if (im_noise_time < 0)
     {
-        im_noise_shift_w = ::Random.randI(tw ? tw : 1);
-        im_noise_shift_h = ::Random.randI(th ? th : 1);
+        im_noise_shift_w = noise->randI(tw ? tw : 1);
+        im_noise_shift_h = noise->randI(th ? th : 1);
         const float fps_time = 1 / param_noise_fps;
         while (im_noise_time < 0)
             im_noise_time += fps_time;

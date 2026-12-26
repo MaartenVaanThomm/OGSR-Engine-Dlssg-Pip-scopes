@@ -45,12 +45,16 @@ bool SimClockActive();
 // True when the launch asked for -immersion_reference and it was not refused. Valid from the first
 // call, before any replay is armed, and callable from any thread.
 bool ReferenceActive();
+// Reference mode: steps every live particle system, whatever its visibility. A no-op otherwise.
+void StepReferenceParticles();
 // Test only: true once the OGSR_VK_RELOAD_AT load was issued.
 bool ReloadIssued();
 // The time input of every reference-mode seed. Device.dwTimeGlobal, not
 // Device.dwFrame: under the fixed clock it matches between two runs, while the
 // frame number depends on how long each renderer's boot took.
 unsigned int ReferenceTick();
+// How many reference starts happened; a consumer resets its own reference stream when it changes.
+unsigned int ReferenceStartCount();
 // Generator for camera effects (zoom sway, shot kick, psy shake): the main-thread ::Random unless
 // ReferenceActive(), then a dedicated fixed-seed stream that the rest of the game cannot disturb.
 CRandom& CameraRandom();
