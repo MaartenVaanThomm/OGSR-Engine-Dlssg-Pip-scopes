@@ -90,6 +90,14 @@ class Check(unittest.TestCase):
             with self.assertRaisesRegex(c.Refused, "run.ltx has g_actor_shadow on"):
                 c.check(run, FRAMES, (5,))
 
+    def test_ui_errors(self):
+        for vk in (True, False):
+            run = self.run_folder(log(vk) + ["[27.12.26 01:00:00.000] [1] " + c.KNOWN_UI_LINE])
+            c.check(run, FRAMES, (5,))
+            for line in ("LEVELUI error ui_shader", "LEVELUI error incomplete_selection 1 of 3",
+                         c.KNOWN_UI_LINE + "0", c.KNOWN_UI_LINE + " x", "LEVELUI error movie_stage name=a"):
+                self.refused("LEVELUI error", log(vk) + ["x " + c.KNOWN_UI_LINE, "x " + line])
+
     def test_frames_tsv(self):
         def tsv(camera, noise=()):
             return "".join(f"camera\t{p}\t0\n" for p in camera) + "".join(f"noise\t{p}\t0\n" for p in noise)
