@@ -711,8 +711,8 @@ struct Flat::State
         if (ui.sample)
         {
             const VkDeviceSize readbackBytes = static_cast<VkDeviceSize>(frame.extent.width) * frame.extent.height * 4;
-            slot.beforeReadback.ensure(memory, readbackBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-            slot.afterReadback.ensure(memory, readbackBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+            slot.beforeReadback.ensure(memory, readbackBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
+            slot.afterReadback.ensure(memory, readbackBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
 
             if (ui.menu)
             {

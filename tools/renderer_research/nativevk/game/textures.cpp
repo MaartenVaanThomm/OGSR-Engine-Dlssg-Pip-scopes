@@ -593,7 +593,7 @@ uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t lay
 
     std::unique_ptr<Entry> entry = createEntry(image, format, layers);
     upload_.ensure(memory_, packed.bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-    readback_.ensure(memory_, packed.bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+    readback_.ensure(memory_, packed.bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
 
     const Clock::time_point copyStart = Clock::now();
     for (size_t i = 0; i < image.mips.size(); ++i)
