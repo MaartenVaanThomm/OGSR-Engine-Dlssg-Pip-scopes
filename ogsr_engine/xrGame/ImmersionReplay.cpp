@@ -11,6 +11,10 @@
 #include "Actor.h"
 #include "HUDManager.h"
 #include "Inventory.h"
+#include "InventoryOwner.h"
+#include "inventory_item.h"
+#include "../Include/xrRender/Kinematics.h"
+#include "../Include/xrRender/RenderVisual.h"
 #include "Level.h"
 #include "torch.h"
 #include "PHWorld.h"
@@ -1519,3 +1523,30 @@ void LogOutput(Channel channel, float beforeLimit, float output)
     sample.outputClamped = Reduced(beforeLimit, output);
 }
 } // namespace ImmersionReplay
+
+void ImmersionReplay::StepReferenceSkeletons()
+{
+    if (!ReferenceActive() || !g_pGameLevel || !g_pGameLevel->bReady)
+        return;
+    static u32 tick = u32(-1);
+    if (tick == Device.dwTimeGlobal) // frames without a clock tick keep the pose
+        return;
+    tick = Device.dwTimeGlobal;
+    static xr_vector<std::pair<u16, CObject*>> order;
+    order.clear();
+    for (u32 it = 0; it < g_pGameLevel->Objects.o_count(); ++it)
+    {
+        CObject* object = g_pGameLevel->Objects.o_get_by_iterator(it);
+        if (object && !object->getDestroy() && object->Visual() && object->Visual()->dcast_PKinematics())
+            order.emplace_back(object->ID(), object);
+    }
+    std::sort(order.begin(), order.end());
+    for (const auto& [id, object] : order)
+        object->Visual()->dcast_PKinematics()->CalculateBones(TRUE);
+    // The item in hand follows its owner's new pose. UpdateXForm places a weapon once per frame, so every later
+    // caller of this frame sees this transform.
+    for (const auto& [id, object] : order)
+        if (auto* owner = smart_cast<CInventoryOwner*>(object))
+            if (CInventoryItem* item = owner->inventory().ActiveItem())
+                item->ReferenceUpdateXForm();
+}

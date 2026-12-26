@@ -327,6 +327,7 @@ void CRenderDevice::on_idle()
         {
             FrameMove();
         }
+        ImmersionReplay::StepReferenceSkeletons(); // bones before the particles that follow them
         ImmersionReplay::StepReferenceParticles(); // after the game update, before any render work
 
         if (!g_loading_events.empty()) // that is to avoid loading screen flickering

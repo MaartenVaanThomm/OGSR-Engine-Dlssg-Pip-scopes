@@ -45,6 +45,9 @@ bool SimClockActive();
 // True when the launch asked for -immersion_reference and it was not refused. Valid from the first
 // call, before any replay is armed, and callable from any thread.
 bool ReferenceActive();
+// Reference mode: once per clock tick, computes every object's skeleton and then places the held items, on the
+// main thread before any render work, so no render worker decides when a pose is sampled. A no-op otherwise.
+void StepReferenceSkeletons();
 // Reference mode: steps every live particle system, whatever its visibility. A no-op otherwise.
 void StepReferenceParticles();
 // Test only: true once the OGSR_VK_RELOAD_AT load was issued.
