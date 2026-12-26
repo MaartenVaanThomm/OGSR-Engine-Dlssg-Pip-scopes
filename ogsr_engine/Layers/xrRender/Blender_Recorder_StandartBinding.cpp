@@ -196,6 +196,11 @@ static class cl_wind_params_old : public R_constant_setup
     }
 } binder_wind_params_old;
 
+static class cl_water_waves final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, ps_r_water_waves, 0.f, 0.f, 0.f); }
+} binder_water_waves;
+
 // times
 static class cl_times final : public R_constant_setup
 {
@@ -999,6 +1004,7 @@ void CBlender_Compile::SetMapping() const
 
     r_Constant("wind_params", &binder_wind_params);
     r_Constant("wind_params_old", &binder_wind_params_old);
+    r_Constant("water_waves", &binder_water_waves);
 
     r_Constant("ssfx_wind_anim", &ssfx_wind_anim);
     r_Constant("ssfx_wind_anim_old", &ssfx_wind_anim_old);

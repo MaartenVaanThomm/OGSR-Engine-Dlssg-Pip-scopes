@@ -20,11 +20,13 @@ void render_sun::init()
     m_sun_cascades[0].size = ps_ssfx_shadow_cascades.x;
     m_sun_cascades[0].bias = m_sun_cascades[0].size * fBias;
 
-    m_sun_cascades[1].size = ps_ssfx_shadow_cascades.y;
-    m_sun_cascades[1].bias = m_sun_cascades[1].size * fBias;
+    // The bias is a fraction of the depth range, which grows with the map. In metres it stays as for the default 60 m and 2048 texels,
+    // longer only if the texels are larger. Below the same for the far map, 160 m and 1024 texels.
+    const float middle_size = ps_ssfx_shadow_cascades.y;
+    const float middle_bias_size = std::min(middle_size, std::max(60.f, middle_size * 2048.f / static_cast<float>(RImplementation.o.sun_cascades_smapsize[1])));
+    m_sun_cascades[1].size = middle_size;
+    m_sun_cascades[1].bias = middle_bias_size * fBias * (500.f + 1.41421f * middle_bias_size) / (500.f + 1.41421f * middle_size);
 
-    // The bias is a fraction of the depth range, which grows with the map. In metres it stays as for the default 160 m and 1024 texels,
-    // longer only if the texels are larger.
     const float far_size = ps_ssfx_shadow_cascades.z;
     const float bias_size = std::max(std::min(far_size, 160.f), far_size * 1024.f / static_cast<float>(RImplementation.o.sun_cascades_smapsize[2]));
     m_sun_cascades[2].size = far_size;

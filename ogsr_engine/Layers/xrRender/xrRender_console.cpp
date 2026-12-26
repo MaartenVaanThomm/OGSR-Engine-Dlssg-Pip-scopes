@@ -273,6 +273,7 @@ float ps_r_leaf_depth{}; // Darker and smoother shade inside trees, bushes and g
 int ps_r_far_leaf_shadows{1}; // Screen space sun shadows of SSS on plants in the far cascade
 int ps_r_lamp_beams{2}; // Beams of spot lamps: 0 - only marked by the level designer, 1 - and strong reflectors, 2 - all
 int ps_r_ssr_far{}; // Reflections on wet surfaces reach 400 m instead of 150
+float ps_r_water_waves{1.f}; // Waves of all waters, their height and speed: 0 - a mirror, 1 - as in OGSR
 
 Fvector4 ps_ssfx_ssr_1{1.f, 0.f, 0.f, 0.f}, ps_ssfx_ssr_2{1.f, 1.f, 0.2f, 0.015f};
 
@@ -1083,6 +1084,7 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r_far_leaf_shadows", &ps_r_far_leaf_shadows, 0, 1);
     CMD4(CCC_Integer, "r_lamp_beams", &ps_r_lamp_beams, 0, 2);
     CMD4(CCC_Integer, "r_ssr_far", &ps_r_ssr_far, 0, 1);
+    CMD4(CCC_Float, "r_water_waves", &ps_r_water_waves, 0.f, 1.f);
 
     CMD4(CCC_Float, "ssfx_exposure", &ps_r2_img_exposure, 0.5f, 1.5f);
     CMD4(CCC_Float, "ssfx_gamma", &ps_r2_img_gamma, 0.5f, 1.5f);

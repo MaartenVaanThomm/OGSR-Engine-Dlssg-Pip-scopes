@@ -3,6 +3,7 @@
 #include "shared\watermove.h"
 
 uniform float4 wind_params;
+uniform float4 water_waves; // x = r_water_waves
 
 //#define NEW_WATER_MOVE
 #define W_WATER_SCALE 1.f //Чем меньше значение - тем вода более "растянута", чем больше - тем более "cжата"
@@ -50,7 +51,7 @@ vf main(v_vert v)
     float4 P = v.P; // world
     o.position_w = P.xyz;
 
-    P = watermove(P);
+    P.y = lerp(P.y, watermove(P).y, water_waves.x);
 
     o.v2point_w = P - eye_position;
     o.tbase = unpack_tc_base(v.uv, v.T.w, v.B.w); // copy tc
@@ -65,8 +66,8 @@ vf main(v_vert v)
     o.tnorm0.xy = float2(o.tbase.x, o.tbase.y + offset) * W_WATER_SCALE;
     o.tnorm0.zw = float2(o.tbase.x, o.tbase.y - offset) * W_WATER_SCALE; //Если поменять - на +, то течение будет в одну сторону, как у реки.
 #else
-    o.tnorm0.xy = watermove_tc(o.tbase * W_DISTORT_BASE_TILE_0, P.xz, W_DISTORT_AMP_0);
-    o.tnorm0.zw = watermove_tc(o.tbase * W_DISTORT_BASE_TILE_1, P.xz, W_DISTORT_AMP_1);
+    o.tnorm0.xy = watermove_tc(o.tbase * W_DISTORT_BASE_TILE_0, P.xz, W_DISTORT_AMP_0 * water_waves.x);
+    o.tnorm0.zw = watermove_tc(o.tbase * W_DISTORT_BASE_TILE_1, P.xz, W_DISTORT_AMP_1 * water_waves.x);
 #endif
 
     // Calculate the 3x3 transform from tangent space to eye-space

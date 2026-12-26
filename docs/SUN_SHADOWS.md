@@ -14,7 +14,8 @@ Branch `cop-ee-look`. All of it is off or as in OGSR by default.
 
 - 600 m with 8192 texels has the same texel size (7 cm) as 300 m with 4096. The cost is mostly the trees drawn into the map.
 - The light of the far map stands `max(500, 1.7 * width)` metres behind the camera, so that with a low sun distant hills still cast shadows.
-- The depth bias of the far map is constant in metres (0.29 m, the value of the defaults) unless the texels are larger than the default ones.
+- The depth bias of the middle and the far map is constant in metres (0.09 and 0.29 m, the values of the defaults) unless the texels are larger than the default ones.
+- Grass is drawn only into the first maps, `ssfx_grass_shadows` says how many. The maps follow the view: with a 60 m middle map grass at 40 to 80 m has shadows or not depending on where the camera looks, with 120 m that starts at about 90 m. `25,120,400` with `r__smap_cascade0_size 8192x8192` keeps the texels of `25,60,400` with 4096.
 
 ## Clouds
 
@@ -45,3 +46,7 @@ The original game multiplies the sun by the alpha of the texture `sunmask`, one 
 ## Reflections on wet surfaces
 
 `r_ssr_far` (`0`, 0 or 1): the rays go 400 m in 64 steps instead of 150 m in 24. With either value a step is at least 1.5 pixels long: shorter ones hit the surface the ray starts from, and distant puddles reflected themselves instead of the sky.
+
+## Waves
+
+`r_water_waves` (`1`, 0 to 1): the height of the waves, how far the wave texture sways and how strongly it bends reflections, for all kinds of water. 0 is a mirror. Rain ripples stay. Shaders get it as `water_waves.x`.
