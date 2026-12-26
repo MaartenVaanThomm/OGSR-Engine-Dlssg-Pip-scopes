@@ -20,8 +20,12 @@ void CRenderTarget::phase_ssgi(CBackend& cmd_list)
     context->CopyResource(rt_ssgi_history->pSurface, rt_ssgi->pSurface);
     context->CopyResource(rt_ssgi_prev_pos->pSurface, rt_ssgi_pos->pSurface);
 
-    RenderScreenTriangle(cmd_list, rt_ssgi_temp, s_ssgi->E[3], [&]() { cmd_list.set_c("blur_setup", 1.f, 0.f, 0.f, 0.f); });
-    RenderScreenTriangle(cmd_list, rt_ssgi, s_ssgi->E[4], [&]() { cmd_list.set_c("blur_setup", 0.f, 1.f, 0.f, 0.f); });
+    const auto blur = [&](const float x, const float y) {
+        cmd_list.set_c("blur_setup", x, y, 0.f, 0.f);
+        cmd_list.set_c("leaf_depth", ps_r_leaf_depth, 0.f, 0.f, 0.f);
+    };
+    RenderScreenTriangle(cmd_list, rt_ssgi_temp, s_ssgi->E[3], [&]() { blur(1.f, 0.f); });
+    RenderScreenTriangle(cmd_list, rt_ssgi, s_ssgi->E[4], [&]() { blur(0.f, 1.f); });
 
     // Back to the viewport of the full resolution
     RImplementation.rmNormal(cmd_list);

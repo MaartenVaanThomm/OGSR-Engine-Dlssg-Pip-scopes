@@ -4,9 +4,10 @@
 #define SSGI_H
 
 Texture2D s_ssgi; // light that arrives from other surfaces, w = how much of the sky they hide
-Texture2D s_ssgi_pos; // half resolution copy of s_position, w = 1 for the weapon in hand
+Texture2D s_ssgi_pos; // half resolution copy of s_position, w = 1 for the weapon in hand, 0.5 for plants
 
 float4 ssgi_setup; // intensity, ray length, frame number, strength of the occlusion
+float4 leaf_depth; // x = r_leaf_depth
 
 float2 ssgi_jitter() { return m_taa_jitter.xy * float2(0.5, -0.5) * pos_decompression_params2.xy; }
 
@@ -24,9 +25,13 @@ float2 ssgi_project(float3 P)
     return pos2d * pos_decompression_params2.zw;
 }
 
-// Result at full resolution: the 4 nearest half resolution pixels that lie on the same surface
-float4 ssgi_get(float2 tc, float z, float3 N)
+float ssgi_depth_weight(float z0, float z) { return exp(-abs(z0 - z) / (0.03 * z + 0.01)); }
+
+// Result at full resolution: the 4 nearest half resolution pixels that lie on the same surface.
+// Plants with r_leaf_depth: every leaf faces another way, so the shade follows the clumps of the crown instead of single leaves, and it is deeper
+float4 ssgi_get(float2 tc, float z, float3 N, bool plant = false)
 {
+    const float clump = plant ? saturate(leaf_depth.x) : 0.0;
     const float2 p = tc * pos_decompression_params2.xy * 0.5 - 0.5;
     const int2 p0 = floor(p);
     const float2 f = p - p0;
@@ -40,13 +45,17 @@ float4 ssgi_get(float2 tc, float z, float3 N)
         const float4 G = s_ssgi_pos.Load(int3(p0 + o, 0));
 
         const float2 b = lerp(1.0 - f, f, o);
-        const float w = (b.x * b.y + 0.001) * (exp(-abs(G.z - z) / (0.03 * z + 0.01)) * pow(saturate(dot(gbuf_unpack_normal(G.xy), N)), 4.0) + 0.0001);
+        const float w = (b.x * b.y + 0.001) * (ssgi_depth_weight(G.z, z) * lerp(pow(saturate(dot(gbuf_unpack_normal(G.xy), N)), 4.0), 1.0, clump) + 0.0001);
 
         sum += s_ssgi.Load(int3(p0 + o, 0)) * w;
         weight += w;
     }
 
-    return sum / weight * ssgi_setup.xxxw;
+    sum *= ssgi_setup.xxxw / weight;
+    if (plant)
+        sum = float4(sum.rgb * (1.0 - clump), 1.0 - pow(saturate(1.0 - sum.w), 1.0 + leaf_depth.x));
+
+    return sum;
 }
 
 #endif

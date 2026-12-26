@@ -193,6 +193,7 @@ void CRenderTarget::accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmat
         cmd_list.set_c("m_sunmask", m_clouds_shadow);
         cmd_list.set_c("cloud_shadows", ps_r_cloud_shadows, 0.f, 0.f, 0.f);
         cmd_list.set_c("leaf_light", ps_r_leaf_light, 0.f, 0.f, 0.f);
+        cmd_list.set_c("far_leaf_shadows", static_cast<float>(ps_r_far_leaf_shadows), 0.f, 0.f, 0.f);
 
         if (sub_phase == SE_SUN_FAR)
         {

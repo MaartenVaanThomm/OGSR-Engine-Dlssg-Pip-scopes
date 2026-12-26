@@ -14,6 +14,7 @@ function element_0(shader, t_base, t_second, t_detail)
 	pass(shader, "ssgi_pos")
 	shader:dx10texture("s_position", "$user$position")
 	shader:dx10texture("s_zbuffer", "$user$zbuffer")
+	shader:dx10texture("s_heat", "$user$heat")
 end
 
 -- Rays

@@ -1,6 +1,7 @@
 #include "common.h"
 
 Texture2D s_zbuffer;
+Texture2D s_heat;
 
 // Half resolution position: the closest of 4 pixels. The weapon is drawn into the first 2 % of the depth range
 float4 main(p_screen I) : SV_Target
@@ -20,5 +21,8 @@ float4 main(p_screen I) : SV_Target
         }
     }
 
-    return float4(res.xyz, s_zbuffer.Load(int3(best, 0)).x < 0.02 ? 1.0 : 0.0);
+    // Trees, bushes and grass. Some clothes have the same material number, a shader pack can mark them in the alpha of the heat buffer
+    const bool plant = abs(gbuf_unpack_mtl(res.w) - MAT_FLORA) <= MAT_FLORA_ELIPSON && s_heat.Load(int3(best, 0)).a == 0;
+
+    return float4(res.xyz, s_zbuffer.Load(int3(best, 0)).x < 0.02 ? 1.0 : plant ? 0.5 : 0.0);
 }

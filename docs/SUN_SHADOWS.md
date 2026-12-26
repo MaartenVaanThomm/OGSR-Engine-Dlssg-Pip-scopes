@@ -28,6 +28,10 @@ The original game multiplies the sun by the alpha of the texture `sunmask`, one 
 
 `r_leaf_light` (`0`, 0 to 2) is only passed to the shaders of the sun as `leaf_light.x`, for shader packs. OGSR's own light model has a term of its own for leaves. `L_material.z` is never 0 on moving objects, so a shader can tell them from plants with the same material number.
 
+## Screen space shadows of far plants
+
+`r_far_leaf_shadows` (`1`, 0 or 1). In the far cascade Screen Space Shaders adds two samples along 2.5 m towards the sun, for plants only, each fully lit or fully dark. In a model of bushes with a low sun it took 14 to 22 % of the sunlight that really reaches the leaves. 0 leaves only the shadow map. The finer shadows of the two near cascades stay.
+
 ## Beams of lamps
 
 `r_lamp_beams` picks the spot lamps with a visible beam, `r2_volumetric_lights` turns all beams on or off.

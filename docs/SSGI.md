@@ -13,6 +13,7 @@ Branch `cop-ee-look`. Light that surfaces on the screen throw on each other (one
 | `r_ssgi` | `0` | 0 to 4 | strength of the bounced light, 0 turns the stage off |
 | `r_ssgi_distance` | `30` | 1 to 100 | length of the rays in metres |
 | `r_ssgi_occlusion` | `1` | 0 to 1 | how much of the sky light the stage takes away |
+| `r_leaf_depth` | `0` | 0 to 2 | deeper and smoother shade on plants: the open part of the sky is raised to the power 1 + value, up to 1 it also replaces the shading of single leaves by that of clumps and drops the bounced light on plants. For packs that pass `plant` to `ssgi_get()` |
 | `r_hud_light` | `1` | 0 to 2 | light on the weapon in hand; only passed to `combine_1`, OGSR's own shader does not use it |
 | `r_indoor_light` | `1` | 0 to 2 | sky and bounced light in interiors; only passed to `combine_1` in `hud_setup.w` |
 
@@ -22,10 +23,10 @@ Branch `cop-ee-look`. Light that surfaces on the screen throw on each other (one
 
 | Element of `ssgi.s` | Shader | Writes |
 |---|---|---|
-| 0 | `ssgi_pos.ps`: the closest of 4 pixels, w = 1 for the weapon in hand (from `$user$zbuffer`: the weapon uses the first 2 % of the depth range) | `$user$ssgi_pos` |
+| 0 | `ssgi_pos.ps`: the closest of 4 pixels, w = 1 for the weapon in hand (from `$user$zbuffer`: the weapon uses the first 2 % of the depth range), 0.5 for plants (material number, and alpha 0 in `$user$heat`) | `$user$ssgi_pos` |
 | 1 | `ssgi_trace.ps`: 4 cosine weighted rays per pixel against the depth, colour from the previous frame | `$user$ssgi_temp` |
 | 2 | `ssgi_accum.ps`: mixes 4 % of this frame with the previous frames, follows `$user$velocity`, drops the history where the depth changed | `$user$ssgi`, then copied to `$user$ssgi_history` |
-| 3, 4 | `ssgi_blur.ps`: horizontal and vertical blur that stays on one surface | `$user$ssgi_temp`, `$user$ssgi` |
+| 3, 4 | `ssgi_blur.ps`: horizontal and vertical blur that stays on one surface, on plants with `r_leaf_depth` on one clump: weights by depth, not by the normal | `$user$ssgi_temp`, `$user$ssgi` |
 
 The colour of the previous frame is `$user$generic_temp`, the copy that OGSR makes right after `combine_1` for the water. It has no particles, water or weapon glass in it.
 
@@ -49,6 +50,10 @@ if (ssgi_setup.x > 0.0)
 - `ssgi_trace.ps` expects linear light in `$user$generic_temp`. A pack that stores the image after a tone curve or in sRGB has to undo that in its own copy of the shader.
 - `w` is the share of rays that hit anything within `r_ssgi_distance`, times `r_ssgi_occlusion`. At full strength interiors come out darker than in Enhanced Edition, because the hemisphere light baked into the levels already leaves out the sky that walls hide. It replaces GTAO and SSDO, using both darkens corners twice.
 - The weapon gets zero light and zero occlusion, and no ray hits it. It is drawn with its own field of view, so rays built from its position would go astray. `combine_1` gets what it needs to do better in `hud_setup`: x = `r_hud_light`, y = tangent of half the field of view of the weapon divided by that of the world (multiply x and y of the view space position by it), z = frame number, 0 without temporal anti-aliasing. `$user$zbuffer` below 0.02 marks the weapon.
+
+## Plants
+
+In Enhanced Edition crowns have dark hollows between bright clumps. Its accumulation lets rays that hit something bright weigh more in the occlusion and less in the light. In a model of bushes and of a willow made of single leaves this hides 55 to 58 % of the sky from the leaves, a plain average of the rays 29 to 34 %. `r_leaf_depth 1` gives 49 to 57 % there; grass, which sees most of the sky, changes little (5 to 9 %).
 
 ## Exposure in particle shaders
 
