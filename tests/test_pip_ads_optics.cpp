@@ -2,6 +2,7 @@
 // The source image and mesh are analytical fixtures. No game install or GPU.
 #if defined(_WIN32)
 #include "mini_test.h"
+#include "../ogsr_engine/Include/pip_ads_pupil.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -146,9 +147,9 @@ public:
         context->PSSetConstantBuffers(0,1,constants.GetAddressOf());
     }
 
-    Frame Render(float mode, float x=0.f, float z=0.f, float phase=1.f, float opticalPower=4.f, float opening=1.f, float radius=.010f)
+    Frame Render(float mode, float x=0.f, float z=0.f, float phase=1.f, float opticalPower=4.f, float opening=1.f, float radius=.010f, float y=0.f)
     {
-        const Packet c{{0,0,0,phase},{0,0,0,mode},{x,0,z,radius},{0,opening,0,opticalPower},{}};
+        const Packet c{{0,0,0,phase},{0,0,0,mode},{x,y,z,radius},{0,opening,0,opticalPower},{}};
         context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
         return Draw();
     }
@@ -432,6 +433,50 @@ TEST(PipOptics, SoftPupilAtSmallDecentre)
         CHECK(slightOffset < correction && correction < stride);
         CHECK(correction > .35f && correction < .60f);
     }
+}
+
+TEST(PipOptics, SoftStopOnTurningSide)
+{
+    OpticsProbe probe;
+    const pipads::StockGeometry g{};
+    for (bool vertical : {false,true})
+        for (int sign : {-1,1})
+            for (bool mirror : {false,true})
+            {
+                pipads::Pose p{};
+                if (vertical) p.stockPitch = .032f*float(sign);
+                else p.stockYaw = .032f*float(sign);
+                const auto swing = pipads::RifleMotion(p,g,1.f,1.f).swing;
+                const auto follow = pipads::EyeFromStock(p,g,1.f,1.f);
+                const auto optics = pipads::RegisterTurn(swing,follow*(-1.f),follow,1.f,1.f);
+                const auto u = swing.i*(mirror ? -1.f : 1.f);
+                const auto v = swing.j*(-1.f);
+                const auto centre = swing.Move({0.f,0.f,.167f})-follow;
+                const auto biased = centre+optics.correction;
+                const auto virtualEye = swing.c-follow+optics.correction;
+                pipads::PupilTracker state{};
+                state.Update({0.f,0.f,.167f},{},1.f,1.f/60.f);
+                const auto eye = state.Update({biased.Dot(u),biased.Dot(v),centre.Dot(swing.k)},
+                    {virtualEye.Dot(u),virtualEye.Dot(v),virtualEye.Dot(swing.k)},1.f,1.f/60.f);
+                const auto f = probe.Render(mirror ? 5.f : 1.f,eye.u,eye.depth,1.f,6.85f,1.f,.01207f,eye.v);
+                const auto alpha = [&](int distance) {
+                    const size_t index = size_t(64+sign*distance);
+                    return f[vertical ? index*side+64 : 64*side+index].a;
+                };
+                int soft = 0, hard = 0;
+                for (int i=1;i<=63;++i)
+                {
+                    if (alpha(i) > .05f && alpha(i) < .95f) ++soft;
+                    if (alpha(-i) > .05f && alpha(-i) < .95f) ++hard;
+                }
+                std::printf("[PipStops] axis=%s sign=%d mirror=%d gradient_px=%d opposite_px=%d\n",
+                    vertical ? "pitch" : "yaw",sign,int(mirror),soft,hard);
+                CHECK(soft > hard);
+                CHECK(alpha(32) < alpha(-32));
+                CHECK(alpha(-50) > alpha(-63));
+                CHECK_EQ(optics.image.x,0.f);
+                CHECK_EQ(optics.image.y,0.f);
+            }
 }
 
 TEST(PipOptics, RegisteredImageAndInk)

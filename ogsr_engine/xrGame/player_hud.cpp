@@ -1308,6 +1308,7 @@ void player_hud::update(const Fmatrix& cam_trans)
         shader_exports.set_custom_params("pip_ads_axis",Fvector4{0.f,0.f,0.f,0.f});
         shader_exports.set_custom_params("pip_ads_meta",Fvector4{0.f,0.f,0.f,0.f});
         shader_exports.set_custom_params("pip_ads_stage",Fvector4{0.f,0.f,0.f,0.f});
+        shader_exports.set_custom_params("pip_ads_turn",Fvector4{0.f,0.f,0.f,0.f});
         auto* att = m_attached_items[0];
         auto* gun = att ? smart_cast<CWeapon*>(att->m_parent_hud_item) : nullptr;
         pipads::Sample sample{};
@@ -1393,19 +1394,29 @@ void player_hud::update(const Fmatrix& cam_trans)
             Fvector nominal, carried;
             nominal.mul(sample.eyeOffset,-1.f);
             delta.transform_tiny(carried,nominal);
+            const auto& origin = cam_trans.c;
+            const auto turn = g_pip_ads_optics ? pipads::RegisterTurn(stock.swing,
+                {origin.dotproduct(cam_trans.i),origin.dotproduct(cam_trans.j),origin.dotproduct(cam_trans.k)},
+                sample.follow,Device.mProject._11,Device.mProject._22) : pipads::TurnOptics{};
+            Fvector correction;
+            cam_trans.transform_dir(correction,pipads::Vector(turn.correction));
+            // The unfitted fallback and the fitted lens must see the same lateral
+            // shift. The renderer adds this world vector to the fitted centre too.
+            carried.add(correction);
             const Fvector error{carried.dotproduct(Device.vCameraRight),carried.dotproduct(Device.vCameraTop),
                                 carried.dotproduct(Device.vCameraDirection)};
             if (progress > .0001f)
             {
                 shader_exports.set_custom_params("pip_ads_eye",Fvector4{error.x,error.y,error.z,
                     g_pip_ads_optics ? progress : -progress});
+                shader_exports.set_custom_params("pip_ads_turn",Fvector4{correction.x,correction.y,correction.z,0.f});
                 shader_exports.set_custom_params("pip_ads_axis",sample.aim);
                 shader_exports.set_custom_params("pip_ads_meta",Fvector4{float(gun->ID()),mount.visible,float(sample.session),sample.opticalPower});
                 const auto walk = pipads::WalkImage(pose,amount,clampr(g_pip_ads_eye,0.f,1.5f),
                     Device.mProject._11,Device.mProject._22,sample.opticalPower,
                     g_pip_ads_optics && g_pip_ads_body ? clampr(g_pip_ads_walk_image,0.f,2.f) : 0.f);
                 shader_exports.set_custom_params("pip_ads_stage",Fvector4{sample.trace ? 1.f : 0.f,
-                    gun->PipSeated() ? 1.f : 0.f,walk.x,walk.y});
+                    gun->PipSeated() ? 1.f : 0.f,walk.x+turn.image.x,walk.y+turn.image.y});
                 if (sample.trace)
                 {
                     // Intended offset in screen pixels. The sampled control UV
@@ -1413,6 +1424,9 @@ void player_hud::update(const Fmatrix& cam_trans)
                     Msg("[pip_walk] f=%u id=%u seated=%d gain=%.3f power=%.3f stride_mm=%.3f,%.3f shift_px=%.3f,%.3f",
                         Device.dwFrame,unsigned(gun->ID()),int(gun->PipSeated()),g_pip_ads_walk_image,sample.opticalPower,
                         1000.f*pose.strideSide,1000.f*pose.strideLift,walk.x*float(Device.dwWidth),walk.y*float(Device.dwHeight));
+                    Msg("[pip_turn] f=%u id=%u quiet_ms=%.2f bias_mm=%.3f,%.3f mark_px=%.2f,%.2f",
+                        Device.dwFrame,unsigned(gun->ID()),sample.quietMs,1000.f*turn.correction.x,1000.f*turn.correction.y,
+                        turn.image.x*float(Device.dwWidth),turn.image.y*float(Device.dwHeight));
                     // Remove the exact inertial transform from each measured point.
                     // Subtracting a constant translation misses the lever arm.
                     traceUndo.invert(stock.motion);

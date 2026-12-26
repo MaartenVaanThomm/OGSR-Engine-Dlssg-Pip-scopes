@@ -83,6 +83,7 @@ struct Mount
     Fmatrix motion, torso, rifle, seated;
     Fvector pivot{}, contact{};
     StockGeometry geometry{};
+    pipdlssg::StockFrame swing{};
     float span{}, lever{};
     bool supported{};
 };
@@ -114,6 +115,7 @@ inline Mount Support(const Fmatrix& view, const Fmatrix& right, const Fmatrix& l
     mount.geometry = {shoulder,Point(w),Point(f)};
     const auto stock = RifleMotion(pose,mount.geometry,amount,roll);
     mount.torso = InHud(view,inv,chest);
+    mount.swing = stock.swing;
     mount.seated = InHud(view,inv,stock.base);
     mount.motion = InHud(view,inv,stock.swing);
     mount.rifle = InHud(view,inv,stock.rifle);
@@ -212,6 +214,7 @@ inline Fmatrix GripDelta(const Fmatrix& view, const Fvector& pivot, const Pose& 
     mount.geometry.wrist = wrist;
     mount.geometry.front = wrist+pipdlssg::StockPoint{0,0,.26f};
     const auto stock = RifleMotion(pose,mount.geometry,amount,roll);
+    mount.swing = stock.swing;
     mount.motion = InHud(view,inv,stock.swing);
     return InHud(view,inv,stock.rifle);
 }

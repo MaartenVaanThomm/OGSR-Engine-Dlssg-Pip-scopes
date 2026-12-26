@@ -2242,7 +2242,13 @@ Fvector4 PipAds_GetTrackedEye()
     motion.mul(Device.vCameraRight,packet.x);
     motion.mad(Device.vCameraTop,packet.y);
     motion.mad(Device.vCameraDirection,packet.z);
-    const pipads::LensSample measured{centre.dotproduct(u),centre.dotproduct(v),centre.dotproduct(n)};
+    // Change the lateral stop convention for mouse swing only. Apply the
+    // same correction as in the carried-eye packet so neutral calibration
+    // cannot absorb the turn. Keep the true depth and the drawn mesh intact.
+    const auto turn = shader_exports.get_custom_params("pip_ads_turn");
+    Fvector adjusted;
+    adjusted.add(centre,Fvector{turn.x,turn.y,turn.z});
+    const pipads::LensSample measured{adjusted.dotproduct(u),adjusted.dotproduct(v),centre.dotproduct(n)};
     const pipads::LensSample carried{motion.dotproduct(u),motion.dotproduct(v),motion.dotproduct(n)};
     const auto eye = state.Update(measured,carried,packet.w,Device.Paused() ? 0.f : Device.fTimeDelta,stage.y > .5f);
     cache.set(eye.u,eye.v,eye.depth,radius);
