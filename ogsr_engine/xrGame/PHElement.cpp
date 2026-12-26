@@ -25,6 +25,12 @@
 #include "PHShell.h"
 #include "PHElement.h"
 #include "PHElementInline.h"
+#include "ImmersionReplay.h"
+
+namespace
+{
+constexpr u16 kUnboundElementId = 0xFFFE;
+}
 extern CPHWorld* ph_world;
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -58,6 +64,12 @@ CPHElement::CPHElement() // aux
     m_mass.setZero();
     m_mass_center.set(0, 0, 0);
     m_volume = 0.f;
+
+    // Reference replay: nothing sets the bone id of an element built outside the kinematics paths (the rocket's),
+    // and a leftover 0 there makes applyImpulseTrace(..., 0) apply a lever arm. 0xFFFE matches no bone, and is
+    // not BI_NONE because NoGravityZone passes m_SelfID back as the id. PHShell and PHFracture overwrite it.
+    if (ImmersionReplay::ReferenceActive())
+        m_SelfID = kUnboundElementId;
 }
 
 void CPHElement::add_Box(const Fobb& V) { CPHGeometryOwner::add_Box(V); }
