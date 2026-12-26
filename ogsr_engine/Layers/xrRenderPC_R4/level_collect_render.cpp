@@ -20,6 +20,7 @@
 #include "level_meadow_bridge.h"
 #include "level_local_bridge.h"
 #include "level_collect_load.h"
+#include "level_scope_lens.h"
 #include <cstring>
 
 void level_collect_load::updateSun(CRender& renderer) { level_lighting_bridge::updateSun(renderer, true, false); }
@@ -107,6 +108,14 @@ void CRender::RenderCollect()
         const bool rigidArmed = level_rigid_bridge::native() && level_live_bridge::collecting();
         if (rigidArmed && level_rigid_bridge::beginView(Device.dwFrame, m_bRenderingPipScope))
             dsgraph.collect_graph_dynamic();
+
+        // Scope lens entries of this view: the HUD scope list is never harvested; the
+        // mapHUD and distortion skips add to these where they happen.
+        if (!m_bRenderingPipScope)
+        {
+            level_scope_lens::hud = level_scope_lens::distort = 0;
+            dsgraph.mapScopeHUD.traverse_left_right(dsgraph.context_id, level_scope_lens::hudEntry);
+        }
 
         // N6 M3 hands: main view only, at the end of that same immediate
         // priority-0 normal dynamic traversal and before the view commit. The

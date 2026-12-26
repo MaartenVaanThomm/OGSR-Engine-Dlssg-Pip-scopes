@@ -2,6 +2,7 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 #include "stdafx.h"
 #include "vk_level_backend.h"
+#include "level_scope_lens.h"
 
 #include <map>
 #include <string>
@@ -176,6 +177,9 @@ class VkLevelBackend final : public level_backend::Backend
         }
         if (g_pGameLevel && g_pGameLevel->Draws3DPda() && refuseCondition("pda_3d"))
             return "pda_3d";
+        // The preview draws without the lens: one NOT DRAWN name for it.
+        if (!pip && level_interactive::enabled() && (level_scope_lens::hud || level_scope_lens::distort))
+            refuseCondition("scope_lens");
         if (!pip)
         {
             R_dsgraph_structure& graph = RImplementation.get_imm_context();
@@ -588,6 +592,8 @@ public:
             const bool lights = vk_collect::writeLightCapture(pending.frame, pending.view.directory);
             Msg("R5VK collect capture play=%u sun=%u written=%u lights=%u dropped_sections=0x%x", pending.view.play,
                 pending.packed.sun ? 1u : 0u, written ? 1u : 0u, lights ? 1u : 0u, dropped);
+            Msg("R5VK lens play=%u hud_lens=%u distort_lens=%u", pending.view.play, level_scope_lens::hud,
+                level_scope_lens::distort);
         }
 
         const vk_frame::View drawn = vk_collect::submittedView(pending.packed);

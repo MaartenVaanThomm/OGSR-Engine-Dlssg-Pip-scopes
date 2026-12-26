@@ -15,6 +15,19 @@
 
 namespace pipdlssg
 {
+// The scope lens entries Vulkan leaves out until N8, by exact pixel shader name: the lens surface in the
+// HUD lists and the reticle in the distortion list. R4's counts and the Vulkan collector both use this.
+enum class ScopeLens { none, hud, distort };
+inline ScopeLens scopeLens(const char* ps)
+{
+    if (!ps)
+        return ScopeLens::none;
+    const std::string name{ps};
+    if (name == "3dss_lplanes" || name == "3dss_base")
+        return ScopeLens::hud;
+    return name == "3dss_reticle" ? ScopeLens::distort : ScopeLens::none;
+}
+
 
 // -immersion_reference seeds. The time input is the fixed-clock milliseconds,
 // never the device frame: two renderers boot in different numbers of frames.

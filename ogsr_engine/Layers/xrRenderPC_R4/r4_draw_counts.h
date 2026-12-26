@@ -10,10 +10,11 @@
 #pragma once
 
 #include "r4_attachment_dump.h"
+#include "level_scope_lens.h"
 
 namespace r4counts
 {
-enum Kind { forward, wallmarks, emissive, particles, transparent, glass, distortion, water, hud, volumetric, fadedPortals, hudSortedEntries, fluidVolumes, hudEmissive, kinds };
+enum Kind { forward, wallmarks, emissive, particles, transparent, glass, distortion, water, hud, volumetric, fadedPortals, hudSortedEntries, fluidVolumes, hudEmissive, hudLens, distortLens, kinds };
 enum class List { sorted, hudSorted, emissive, hudEmissiveList, wallmarks, hud };
 
 inline unsigned (&counts())[kinds]
@@ -46,7 +47,10 @@ inline void __fastcall entry(u32, const R_dsgraph::mapSorted_T::value_type& item
     switch (current())
     {
     case List::wallmarks: ++counts()[wallmarks]; return;
-    case List::hud: ++counts()[hud]; return;
+    case List::hud:
+        ++counts()[hud];
+        counts()[hudLens] += pipdlssg::scopeLens(level_scope_lens::passPs(pass)) == pipdlssg::ScopeLens::hud;
+        return;
     case List::hudEmissiveList: ++counts()[hudEmissive]; [[fallthrough]];
     case List::emissive:
         ++counts()[emissive];
@@ -55,6 +59,7 @@ inline void __fastcall entry(u32, const R_dsgraph::mapSorted_T::value_type& item
     case List::hudSorted:
         ++counts()[hudSortedEntries];
         ++counts()[hud];
+        counts()[hudLens] += pipdlssg::scopeLens(level_scope_lens::passPs(pass)) == pipdlssg::ScopeLens::hud;
         [[fallthrough]];
     case List::sorted:
         if (particle)
@@ -97,6 +102,7 @@ inline void distortList(R_dsgraph_structure& graph)
         for (const auto& item : *value.items)
         {
             ++counts()[distortion];
+            counts()[distortLens] += pipdlssg::scopeLens(level_scope_lens::passPs(key)) == pipdlssg::ScopeLens::distort;
             counts()[particles] += isParticle(item.pVisual);
             counts()[glass] += isGlass(key);
         }
@@ -114,6 +120,8 @@ inline void flush()
             c[emissive], c[particles], c[transparent], c[glass], c[distortion], c[water], c[hud]);
     if (r4dump::selected())
         {
+        Msg("R4DUMP lens play=%d hud_lens=%u distort_lens=%u", ImmersionReplay::PlayFrameIndex(), c[hudLens],
+            c[distortLens]);
         Msg("R4DUMP volumetric play=%d lights=%u", ImmersionReplay::PlayFrameIndex(), c[volumetric]);
         Msg("R4DUMP extra play=%d faded_portals=%u hud_sorted=%u fluid_volumes=%u hud_emissive=%u",
             ImmersionReplay::PlayFrameIndex(), c[fadedPortals], c[hudSortedEntries], c[fluidVolumes], c[hudEmissive]);

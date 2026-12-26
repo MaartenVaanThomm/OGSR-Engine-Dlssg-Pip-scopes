@@ -84,6 +84,7 @@
 //
 // Transparent producer by Muse Spark 1.3 (Meta, T3 Code).
 
+#include "level_scope_lens.h"
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -871,7 +872,10 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
         return;
     }
     if (family == level_transparent::Family::Scope)
+    {
+        level_scope_lens::distort += pipdlssg::scopeLens(psn) == pipdlssg::ScopeLens::distort;
         return;
+    }
     if (family == level_transparent::Family::Lightmap)
     {
         if (!level_preview::omit(level_preview::Issue::PassLayout, "transparent", "lightmap_sorted_only", vsn, psn))
