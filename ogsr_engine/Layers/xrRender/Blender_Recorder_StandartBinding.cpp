@@ -444,6 +444,7 @@ public:
     }
 };
 static cl_ads_packet binder_ads_eye{"pip_ads_eye"}, binder_ads_axis{"pip_ads_axis"}, binder_ads_meta{"pip_ads_meta"};
+static cl_ads_packet binder_ads_stage{"pip_ads_stage"};
 
 static class cl_ogsr_game_time final : public R_constant_setup
 {
@@ -917,6 +918,7 @@ void CBlender_Compile::SetMapping() const
     r_Constant("pip_ads_eye", &binder_ads_eye);
     r_Constant("pip_ads_axis", &binder_ads_axis);
     r_Constant("pip_ads_meta", &binder_ads_meta);
+    r_Constant("pip_ads_stage", &binder_ads_stage);
     r_Constant("pip_ads_track", &binder_ads_tracking);
     r_Constant("pip_lens_clamp_rect", &binder_pip_lens_clamp); // [PiP lens_bounds S1] clamp rect for PiP samples
 

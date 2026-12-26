@@ -13,6 +13,7 @@ extern int g_pip_ads_optics;
 extern float g_pip_ads_eye;
 extern float g_pip_ads_inertia;
 extern float g_pip_ads_weight;
+extern float g_pip_ads_walk_image;
 extern float g_pip_ads_raise_scale;
 extern float g_pip_ads_lower_scale;
 
@@ -28,7 +29,7 @@ struct Sample
     float rollScale{1.f};
     Fvector eyeOffset{};
     Fvector4 aim{};
-    float opticalPower{}; // actual PiP / main projection scale for lens shading only
+    float opticalPower{}; // actual PiP / main projection scale
     u32 session{};
     float quietMs{-1.f};
     bool trace{};

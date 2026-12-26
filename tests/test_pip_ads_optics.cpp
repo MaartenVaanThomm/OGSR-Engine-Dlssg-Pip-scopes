@@ -25,8 +25,8 @@ namespace
 using Microsoft::WRL::ComPtr;
 constexpr unsigned side = 128;
 struct Pixel { float r, g, b, a; };
-struct Packet { Pixel eye, axis, track, meta; };
-static_assert(sizeof(Packet)==64);
+struct Packet { Pixel eye, axis, track, meta, stage; };
+static_assert(sizeof(Packet)==80);
 using Frame = std::vector<Pixel>;
 
 void RequireHR(HRESULT hr)
@@ -64,6 +64,7 @@ float4 pip_prev_sample0(float2 uv);
 const char* pixelSource = R"(
 float4 pip_prev_sample0(float2 uv)
 {
+    if (pip_ads_stage.x > 1.5) return float4(uv,0,1);
     // axis.w selects a grey ramp, a white field or a coloured emitter.
     float mode = pip_ads_axis.w;
     if (mode < .5) return float4(uv.xxx,1);
@@ -77,11 +78,19 @@ float4 main(float4 pixel : SV_Position) : SV_Target
     float2 tc = pixel.xy*screen_res.zw;
     // Mirroring the mesh must not mirror the world.
     float2 uv = pip_ads_axis.w == 5 ? float2(1-tc.x,tc.y) : tc;
+    if (pip_ads_stage.x > 1.5) uv = tc - pip_ads_eye.xy;
     float2 a = ddx(uv), b = ddy(uv);
     float det = a.x*b.y-b.x*a.y;
     float3 pos = float3((tc-.5)*float2(.024,-.024),.105);
     AdsLens lens = ads_lens(uv,pixel.xy,pos,a,b,det,true,1.);
     if (!lens.pupil) return float4(-1,-1,-1,-1);
+    if (pip_ads_stage.x > 1.5)
+    {
+        // Encode the centre of the mark and the actual sampled scene UV independently.
+        float2 src = .5+pip_ads_meta.z*(pip_ads_axis.zw+(tc-lens.screen)/max(pip_ads_stage.y,.01));
+        AdsImage projectedImage = ads_image(lens,uv,src,pip_ads_meta.z/pip_ads_stage.y,a,b,det);
+        return float4(lens.mark,projectedImage.scene.rg);
+    }
     AdsImage optics = ads_image(lens,uv,tc,1.,a,b,det);
     // White mode includes the equivalent of an opaque lit aiming mark.
     float3 field = pip_ads_axis.w == 1 ? float3(1,1,1) : optics.scene;
@@ -139,7 +148,16 @@ public:
 
     Frame Render(float mode, float x=0.f, float z=0.f, float phase=1.f, float opticalPower=4.f, float opening=1.f, float radius=.010f)
     {
-        const Packet c{{0,0,0,phase},{0,0,0,mode},{x,0,z,radius},{0,opening,0,opticalPower}};
+        const Packet c{{0,0,0,phase},{0,0,0,mode},{x,0,z,radius},{0,opening,0,opticalPower},{}};
+        context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
+        return Draw();
+    }
+
+    Frame Registration(float lensX,float lensY,float walkX,float walkY,float scale,float zoom)
+    {
+        // Put the control ray on a pixel centre, with a different UV in the PiP.
+        const Packet c{{lensX,lensY,0,1},{.5f/128.f,-.5f/128.f,.03125f,-.03125f},
+            {0,0,0,.012f},{0,1,scale,6.85f},{2,zoom,walkX,walkY}};
         context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
         return Draw();
     }
@@ -229,7 +247,7 @@ Out main(uint id : SV_VertexID)
         ComPtr<ID3D11Buffer> buffer;
         RequireHR(device->CreateBuffer(&cb,nullptr,buffer.GetAddressOf()));
         context->PSSetConstantBuffers(slot("$Globals"),1,buffer.GetAddressOf());
-        const auto render = [&](float phase,float decentre,bool legacy) {
+        const auto render = [&](float phase,float decentre,bool legacy,float walkX=0.f) {
             std::vector<unsigned char> bytes(layout.Size);
             const auto put = [&](const char* key,Pixel value) {
                 D3D11_SHADER_VARIABLE_DESC d{};
@@ -246,6 +264,7 @@ Out main(uint id : SV_VertexID)
             put("mark_number",{0,legacy ? 2.f : 0.f,.2f,0});
             put("pip_lens_clamp_rect",{0,0,1,1});
             put("pip_ads_meta",{0,1,0,4});
+            put("pip_ads_stage",{0,1,walkX,0});
             put("pip_ads_eye",{0,0,0,phase});
             put("pip_ads_track",{decentre,0,0,.01f});
             if (std::strcmp(name,"3dss_reticle.ps")!=0)
@@ -276,6 +295,10 @@ Out main(uint id : SV_VertexID)
         CHECK(open[64*side+64].g > .4f);
         CHECK(closed[64*side+64].g < .001f);
         CHECK(control > .01f);
+        const float travel = change(open,render(1,0,false,.015625f));
+        CHECK(travel > .001f);
+        CHECK_NEAR(change(closed,render(1,.03f,false,.015625f)),0.f,.000001f);
+        std::printf("[PipRegistration] %s open_delta=%g\n",name,travel);
         CHECK_NEAR(aligned,0.f,.000001f);
         CHECK_NEAR(partial,0.f,.000001f);
         CHECK_NEAR(blackout,0.f,.000001f);
@@ -409,6 +432,29 @@ TEST(PipOptics, SoftPupilAtSmallDecentre)
         CHECK(slightOffset < correction && correction < stride);
         CHECK(correction > .35f && correction < .60f);
     }
+}
+
+TEST(PipOptics, RegisteredImageAndInk)
+{
+    OpticsProbe probe;
+    for (float mesh : {-.13f,.13f})
+        for (int shift : {-2,0,2})
+            for (float scale : {.625f,1.f})
+                for (float zoom : {1.f,1.5f})
+                {
+                    const float x = float(shift)/float(side);
+                    const auto f = probe.Registration(mesh,-mesh*.25f,x,-x,scale,zoom);
+                    const auto& px = f[size_t(63-shift)*side+size_t(64+shift)];
+                    CHECK_NEAR(px.r,.5f,.00002f);
+                    CHECK_NEAR(px.g,.5f,.00002f);
+                    CHECK_NEAR(px.b,.5f+scale*.03125f,.00002f);
+                    CHECK_NEAR(px.a,.5f-scale*.03125f,.00002f);
+                    if (shift)
+                    {
+                        const auto& prior = f[63*side+64];
+                        CHECK((px.b-prior.b)*x > 0.f && (px.a-prior.a)*x < 0.f);
+                    }
+                }
 }
 
 TEST(PipOptics, LegacyLayersDoNotLeakIntoAds)

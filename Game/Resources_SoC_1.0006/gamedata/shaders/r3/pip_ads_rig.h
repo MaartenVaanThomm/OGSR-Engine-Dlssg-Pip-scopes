@@ -9,6 +9,7 @@ uniform float4 pip_ads_axis; // control ray offsets from centre in screen and un
 uniform float4 pip_ads_track; // measured eye UV displacement, signed relief error, fitted radius (m)
 
 uniform float4 pip_ads_meta; // y = aperture, w = actual capture / primary projection scale
+uniform float4 pip_ads_stage; // zw = walk projection in screen UV, already scaled
 
 // Fraction of the eye disc that receives light. Both areas are in units of R^2.
 float ads_overlap(float d, float exitR, float eyeR)
@@ -60,7 +61,10 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     float2 centre = (pixel-fromCentre)*screen_res.zw;
     float2 control = .5+pip_ads_axis.xy;
     float seating = smoothstep(.32,.94,abs(pip_ads_eye.w));
-    o.screen = lerp(centre,control,.62*seating);
+    // The projected control ray and its captured texel must coincide. Only
+    // the approach uses the mesh centre. Preserve the legacy opt-out path.
+    float2 target = control + (o.pupil ? pip_ads_stage.zw : float2(0,0));
+    o.screen = lerp(centre,target,(o.pupil ? 1.0 : .62)*seating);
     float2 delta = pixel-o.screen*screen_res.xy;
     o.mark = .5+a*delta.x+b*delta.y;
     if (!o.pupil) return o;
