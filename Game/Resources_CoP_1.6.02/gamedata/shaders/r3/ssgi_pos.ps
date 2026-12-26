@@ -21,8 +21,9 @@ float4 main(p_screen I) : SV_Target
         }
     }
 
-    // Trees, bushes and grass. Some clothes have the same material number, a shader pack can mark them in the alpha of the heat buffer
-    const bool plant = abs(gbuf_unpack_mtl(res.w) - MAT_FLORA) <= MAT_FLORA_ELIPSON && s_heat.Load(int3(best, 0)).a == 0;
+    // Leaves and grass. A shader pack can mark in the alpha of the heat buffer what else is a tree (2 of 255) or what only has the same material number (other values)
+    const float mark = round(s_heat.Load(int3(best, 0)).a * 255.0);
+    const bool plant = mark == 2 || (mark == 0 && abs(gbuf_unpack_mtl(res.w) - MAT_FLORA) <= MAT_FLORA_ELIPSON);
 
     return float4(res.xyz, s_zbuffer.Load(int3(best, 0)).x < 0.02 ? 1.0 : plant ? 0.5 : 0.0);
 }

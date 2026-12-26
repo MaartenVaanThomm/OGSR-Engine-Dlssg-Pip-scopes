@@ -23,7 +23,7 @@ Branch `cop-ee-look`. Light that surfaces on the screen throw on each other (one
 
 | Element of `ssgi.s` | Shader | Writes |
 |---|---|---|
-| 0 | `ssgi_pos.ps`: the closest of 4 pixels, w = 1 for the weapon in hand (from `$user$zbuffer`: the weapon uses the first 2 % of the depth range), 0.5 for plants (material number, and alpha 0 in `$user$heat`) | `$user$ssgi_pos` |
+| 0 | `ssgi_pos.ps`: the closest of 4 pixels, w = 1 for the weapon in hand (from `$user$zbuffer`: the weapon uses the first 2 % of the depth range), 0.5 for plants (alpha 2 of 255 in `$user$heat`, or alpha 0 and the material number of plants). A pack can mark bark with the 2: it has the material number of a wall | `$user$ssgi_pos` |
 | 1 | `ssgi_trace.ps`: 4 cosine weighted rays per pixel against the depth, colour from the previous frame | `$user$ssgi_temp` |
 | 2 | `ssgi_accum.ps`: mixes 4 % of this frame with the previous frames, follows `$user$velocity`, drops the history where the depth changed | `$user$ssgi`, then copied to `$user$ssgi_history` |
 | 3, 4 | `ssgi_blur.ps`: horizontal and vertical blur that stays on one surface, on plants with `r_leaf_depth` on one clump: weights by depth, not by the normal | `$user$ssgi_temp`, `$user$ssgi` |
