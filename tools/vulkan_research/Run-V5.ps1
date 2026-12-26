@@ -61,6 +61,7 @@ foreach ($key in 'ssfx_shadows_enable', 'ssfx_sss_enable') {
     if (-not $values -or ($values | Where-Object { $_ -ne 'off' })) { throw "$key must be off in the run ltx" }
 }
 if ((Get-Value 'ssfx_height_fog') -ne 'on') { throw 'ssfx_height_fog must be on in the run ltx' }
+if (Get-Value 'g_actor_shadow' | Where-Object { $_ -in 'on', '1' }) { throw 'g_actor_shadow must be off in the run ltx' }
 function Set-Key($lines, $key, $value) { @($lines | Where-Object { ($_ -split ' ')[0] -ne $key }) + "$key $value" }
 
 function Get-Hash($path) { if (Test-Path -LiteralPath $path) { (Get-FileHash -LiteralPath $path).Hash } }
@@ -208,6 +209,7 @@ foreach ($view in $Viewpoints) {
                             if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
                             $exit = if ($timedOut) { 'timeout' } else { $p.ExitCode }
                             "$exit" | Set-Content "$outDir\exit.txt"
+                            Copy-Item -LiteralPath "$playDir\_appdata_\v4.ltx" "$outDir\run.ltx"   # as the engine rewrote it
                             if (Test-Path -LiteralPath "$playDir\l") { Move-Item -LiteralPath "$playDir\l" -Destination "$outDir\l" }
                             $log = Get-ChildItem "$playDir\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
                                 Sort-Object LastWriteTime | Select-Object -Last 1
