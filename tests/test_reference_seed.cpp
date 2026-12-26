@@ -87,6 +87,8 @@ TEST(ReferenceSeed, WorkerJobAndRayTestGuardsArePresent)
     const struct { const char* file; const char* line; } sites[] = {
         {"xrGame/Level_Bullet_Manager.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceBulletSeed + ImmersionReplay::ReferenceTick());"},
         {"xr_3da/xr_collide_form.cpp", "if (!(vk_startup::options.pinsReferencePose() && ImmersionReplay::ReferenceActive()))"},
+        {"xr_3da/device.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceSeqParallelSeed + ImmersionReplay::ReferenceTick());"},
+        {"xr_3da/device.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceSeqFrameSeed + ImmersionReplay::ReferenceTick());"},
     };
     for (const auto& site : sites)
     {

@@ -4,6 +4,8 @@
 // N6.3 -level_ui Vulkan flat UI frame (real HUD / paused menu draws before the single flat submit) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #include "stdafx.h"
 #include "../xrGame/ImmersionReplay.h"
+#include "../xrGame/ReferenceRng.h"
+#include "../Include/immersion_sim_clock.h"
 #include "../Include/vk_game_api.h"
 #include "../Include/vk_walk_telemetry.h"
 #include "vk_startup.h"
@@ -357,7 +359,11 @@ void CRenderDevice::on_idle()
                 auto size = seqParallel.size();
                 while (size > 0)
                 {
-                    seqParallel.front()();
+                    {
+                        // Reference replay: which worker runs this task varies, so each entry draws from a per tick stream.
+                        const CReferenceRng ref_rng(immersion_sim::ReferenceSeqParallelSeed + ImmersionReplay::ReferenceTick());
+                        seqParallel.front()();
+                    }
                     seqParallel.pop_front();
 
                     size--;
@@ -374,6 +380,7 @@ void CRenderDevice::on_idle()
             {
                 ZoneScopedN("seqFrameMT");
 
+                const CReferenceRng ref_rng(immersion_sim::ReferenceSeqFrameSeed + ImmersionReplay::ReferenceTick());
                 seqFrameMT.Process(rp_Frame); // only PHWorld and NetProcessor
             }
 
