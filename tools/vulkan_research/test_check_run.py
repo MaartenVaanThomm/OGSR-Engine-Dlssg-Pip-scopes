@@ -17,6 +17,8 @@ FRAMES = 20
 # Real runs on the machine that found the defect; skipped elsewhere.
 BAD = Path("D:/VKN7/o/framediag-npc/shots-vk")
 GOOD = Path("D:/VKN7/o/framediag/shots-vk")
+RELOAD = Path("D:/VKN7/o/v5r-precache/reload9-vk")
+HUNG = Path("D:/VKN7/o/v5r-tip/interactive")
 
 
 def log(vk, frames=FRAMES, captured=(5,)):
@@ -29,6 +31,16 @@ def log(vk, frames=FRAMES, captured=(5,)):
     else:
         lines += [f"x R4DUMP display play={f} rain=0" for f in captured]
     return lines + [f"x immersion_replay: done frames={frames + c.FLASH_FRAMES} csv=a.csv"]
+
+
+def reload_log(views=3):
+    """Two save loads of one level: the reload cuts the replay and three preview views follow."""
+    loaded = "x * Game test is successfully loaded from file 'test.sav'"
+    view = "x R5VK collect preplay view dev=1"
+    lines = log(True)
+    lines[1:1] = [loaded, "x R5VK collect level_Load level=l01 frame=12", view]
+    return lines + ["x R5VK world presented", loaded] + [view, "x R5VK world presented"] * views + [
+        "x TEST reload: 3 frames after the reload, quit"]
 
 
 class Check(unittest.TestCase):
@@ -74,6 +86,32 @@ class Check(unittest.TestCase):
         c.check(self.run_folder(log(True), tsv=tsv(range(FRAMES - 1), range(-5, FRAMES))), FRAMES)
         self.refused("lack a camera line", log(True), tsv=tsv(range(FRAMES - 2)))
         self.refused("lack a noise line", log(True), tsv=tsv(range(FRAMES - 1), range(FRAMES - 1)))
+
+    def test_planned_reload(self):
+        c.check(self.run_folder(reload_log()), FRAMES, (5,), loads=2)
+        with self.assertRaisesRegex(c.Refused, "were presented"):  # the default stays strict
+            c.check(self.run_folder(reload_log()), FRAMES, (5,))
+
+        def refused(part, lines, loads=2):
+            with self.assertRaisesRegex(c.Refused, part):
+                c.check(self.run_folder(lines), FRAMES, (5,), loads=loads)
+        refused("save loads", reload_log(), loads=3)
+        refused("quit", reload_log()[:-1])
+        refused("preview views after", reload_log(views=2))
+        refused("load 2 has no preplay view", reload_log(views=0))
+        refused("first-pass", [x.replace("play=4294967295", "play=7") for x in reload_log()])
+        short = reload_log()
+        short.remove("x R5VK world presented")
+        refused("were presented", short)
+        refused("result=FAIL", reload_log() + [FAIL])
+
+    @unittest.skipUnless(RELOAD.is_dir() and HUNG.is_dir(), "the recorded runs are not on this machine")
+    def test_the_recorded_reload_runs(self):
+        self.assertEqual(c.check(RELOAD, 402, (250,), loads=2), "vk")
+        with self.assertRaises(c.Refused):
+            c.check(RELOAD, 402, (250,))
+        with self.assertRaisesRegex(c.Refused, "replay end"):
+            c.check(HUNG, 402, loads=2)
 
     def test_planted_refusal_names_its_token(self):
         planted = self.run_folder(log(True)[:1] + [FAIL], exit_code="3")

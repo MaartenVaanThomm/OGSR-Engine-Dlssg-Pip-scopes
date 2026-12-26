@@ -24,6 +24,13 @@
 
 .PARAMETER DropCascade
     0, 1 or 2 runs the removed-caster control for that cascade; -1 (default) is a normal run.
+
+.PARAMETER Loads
+    Save loads of a reload pass (a test exe with OGSR_VK_RELOAD_AT set by the caller): 2. Default 1
+    keeps the strict frame count.
+
+.PARAMETER PlayFrames
+    With -Loads: play frames of the replay the reload cuts, OGSR_VK_RELOAD_AT + 2.
 #>
 [CmdletBinding()]
 param(
@@ -42,12 +49,15 @@ param(
     [string]$MonitorScript = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223\movewin.ps1',
     [string]$Monitor = 'DELA1EB',
     [int]$TimeoutSec = 600,
+    [ValidateRange(1, 8)][int]$Loads = 1,
+    [int]$PlayFrames,
     [switch]$LevelUi,
     [switch]$NoGrass,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\R5Game.ps1"
+if (($Loads -gt 1) -ne ($PlayFrames -gt 0)) { throw '-Loads and -PlayFrames go together' }
 $outDir = Join-Path $OutRoot $Name
 if (Test-Path -LiteralPath $outDir) { throw "$outDir already exists" }
 if ($Start -notmatch 'server\(([^/]+)/') { throw '-Start names no save' }
@@ -113,7 +123,8 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
 }
 
 # A collection error stops the harvest but the replay still exits 0: check_run.py refuses such a run.
-python -B "$PSScriptRoot\check_run.py" --replay "$Play\_appdata_\$Replay" --captured $Frame $outDir
+$count = if ($Loads -gt 1) { '--frames', $PlayFrames, '--loads', $Loads } else { '--replay', "$Play\_appdata_\$Replay" }
+python -B "$PSScriptRoot\check_run.py" @count --captured $Frame $outDir
 if ($LASTEXITCODE) { throw "$Name is refused; see $outDir\game.log" }
 # A view without a sun has nothing to write (sun=0 written=0).
 foreach ($f in $Frame -split ',') {
