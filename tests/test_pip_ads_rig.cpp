@@ -1035,3 +1035,111 @@ TEST(PipAds, ContactMovesOnlyWithBase)
     }
     std::printf("[PipSeat] mixed turn, walk, recoil and reversal max_contact_error_mm=%.6f\n",1000.f*worst);
 }
+
+TEST(PipAds, TurnReleaseAndPupilRange)
+{
+    const pipads::StockGeometry g{};
+    for (bool vertical : {false,true})
+        for (int sign : {-1,1})
+        {
+            float previous = 0.f;
+            for (float speed : {.05f,.15f,.30f,.70f,1.5f,3.f})
+            {
+                auto in = Scoped();
+                if (vertical) in.vertical = speed*float(sign);
+                else in.horizontal = speed*float(sign);
+                pipads::Rig rig{};
+                const auto held = Hold(rig,in,120,1.f);
+                const auto angle = [=](const pipads::Pose& p) {
+                    return float(sign)*(vertical ? p.stockPitch : p.stockYaw);
+                };
+                const auto projection = [&](const pipads::Pose& p) {
+                    const auto swing = pipads::RifleMotion(p,g,1.f,1.f).swing;
+                    const auto follow = pipads::EyeFromStock(p,g,1.f,1.f);
+                    const auto turn = pipads::RegisterTurn(swing,follow*(-1.f),follow,.63f,1.12f);
+                    const auto centre = swing.Move(glass)-follow+turn.correction;
+                    const auto axis = vertical ? swing.j*(-1.f) : swing.i;
+                    const float mark = vertical ? turn.image.y*2160.f : turn.image.x*3840.f;
+                    return pipads::Projection{float(sign)*centre.Dot(axis),float(sign)*mark};
+                };
+                const auto field = projection(held);
+                CHECK(field.x > previous);
+                previous = field.x;
+                if (speed <= .30f) CHECK_EQ(field.y,0.f);
+                if (speed >= 1.5f) CHECK(field.y > 0.f);
+                if (speed == 3.f) CHECK(field.x > .010f);
+                in.horizontal = in.vertical = 0.f;
+                in.mouseDriven = false;
+                const auto coast = Hold(rig,in,120,.080f);
+                const auto returning = Hold(rig,in,120,.160f);
+                const auto rest = Hold(rig,in,120,.560f);
+                CHECK(angle(coast) > angle(held));
+                CHECK(std::abs(angle(returning)) < angle(held));
+                CHECK_NEAR(angle(rest),0.f,.00005f);
+                CHECK_NEAR(projection(rest).x,0.f,.00001f);
+                CHECK_EQ(projection(rest).y,0.f);
+                if (speed <= .30f) CHECK_EQ(projection(coast).y,0.f);
+                if (sign > 0)
+                    std::printf("[PipRelease] %s rate=%.2f mrad stop/80/240/800=%.3f/%.3f/%.3f/%.3f lateral_mm=%.3f mark_px=%.2f\n",
+                        vertical ? "pitch" : "yaw",speed,1000.f*angle(held),1000.f*angle(coast),
+                        1000.f*angle(returning),1000.f*angle(rest),1000.f*field.x,field.y);
+            }
+        }
+}
+
+TEST(PipAds, RepeatedSmallCorrections)
+{
+    // Alternating small changes of direction must not pump the old saturated swing.
+    const pipads::StockGeometry g{};
+    for (int fps : {30,60,120,240})
+        for (bool vertical : {false,true})
+        {
+            auto in = Scoped();
+            pipads::Rig rig{};
+            float peak = 0.f, mark = 0.f;
+            for (int i=0;i<fps*2;++i)
+            {
+                const float speed = .28f*std::cos(2.f*3.14159265f*4.f*float(i)/float(fps));
+                if (vertical) in.vertical = speed;
+                else in.horizontal = speed;
+                const auto p = rig.Update(in,1.f/float(fps));
+                const auto swing = pipads::RifleMotion(p,g,1.f,1.f).swing;
+                const auto follow = pipads::EyeFromStock(p,g,1.f,1.f);
+                const auto turn = pipads::RegisterTurn(swing,follow*(-1.f),follow,.63f,1.12f);
+                peak = std::max(peak,std::hypot(p.stockYaw,p.stockPitch));
+                mark = std::max(mark,std::hypot(turn.image.x,turn.image.y));
+            }
+            CHECK(peak > .001f && peak < .018f);
+            CHECK_EQ(mark,0.f);
+            if (fps == 120)
+                std::printf("[PipRepeated] %s peak_mrad=%.3f extra_mark=%.5f\n",vertical ? "pitch" : "yaw",1000.f*peak,mark);
+        }
+}
+
+TEST(PipAds, TurnDoesNotMirrorBase)
+{
+    const pipads::StockGeometry g{};
+    auto in = Scoped();
+    in.right = 1.7f;
+    in.impulse = .6f;
+    in.footfall = 1;
+    pipads::Rig rig{};
+    const auto p = rig.Update(in,.055f);
+    const auto body = pipads::RifleMotion(p,g,1.f,1.f);
+    const auto idle = pipads::RegisterTurn(body.swing,{},{},.63f,1.12f);
+    CHECK_EQ(idle.correction.Length(),0.f);
+    CHECK_EQ(idle.image.x,0.f);
+    CHECK_EQ(idle.image.y,0.f);
+    auto mixed = p;
+    mixed.stockYaw = -.032f;
+    mixed.stockPitch = .018f;
+    const auto swing = pipads::RifleMotion(mixed,g,1.f,1.f).swing;
+    const auto follow = pipads::EyeFromStock(mixed,g,1.f,1.f);
+    const auto origin = (follow+StockPoint{p.eyeX,p.eyeY,0.f})*(-1.f);
+    const auto turn = pipads::RegisterTurn(swing,origin,follow,.63f,1.12f);
+    const auto moved = swing.Move(origin*(-1.f))+origin-swing.Rotate(follow);
+    const auto combined = swing.Rotate(body.base.c)+moved+turn.correction;
+    CHECK_NEAR(combined.Dot(swing.i)-body.base.c.x,.122f*swing.k.x,.000001f);
+    CHECK_NEAR(combined.Dot(swing.j)-body.base.c.y,.122f*swing.k.y,.000001f);
+    CHECK_NEAR(turn.correction.Dot(swing.k),0.f,.000001f);
+}

@@ -263,14 +263,18 @@ struct GuideAxis
     {
         // Retain the component still carried by the arms while braking.
         // An opposed correction takes up the slack without resetting a spring.
-        const float catchUp = Unit(-19.f*demand*front.x);
+        const float catchUp = Unit(-demand*front.x/(front.x*front.x+.0016f));
         // A final, shorter substep is common at 90 and 144 Hz. Centre
         // both drive and load in time before advancing the analytic springs.
-        const float k = -std::expm1(-.5f*(12.f+31.f*catchUp)*dt);
+        const float k = -std::expm1(-.5f*(14.f+10.f*catchUp)*dt);
         const float mid = load+(demand-load)*k;
         load = mid+(demand-mid)*k;
-        const float coast = mid*Unit((mid-demand)*mid/(mid*mid+.0003f))*(1.f-catchUp);
-        front.Advance((demand+2.40f*coast)*mass,(19.f+24.f*catchUp)*frequency,.56f,dt);
+        // A slowing turn unloads into the same angular spring. Reject stored
+        // motion on a deliberate reversal, without treating a silent packet
+        // as a new stop or keeping a target after input has ended.
+        const float braking = Unit((mid-demand)*mid/(mid*mid+.0006f));
+        const float coast = mid*braking*(1.f-catchUp)*Unit(1.f+mid*demand/.0007f);
+        front.Advance((demand+3.10f*coast)*mass,(19.8f+3.f*catchUp)*frequency,.80f,dt);
     }
 };
 
@@ -282,27 +286,30 @@ struct ShoulderDrive
 
     void Step(float u, float v, float mass, float frequency, float dt)
     {
-        // Smooth the drive estimate only. No mouse packet is a stop event.
-        const float k = -std::expm1(-.5f*40.f*dt);
+        // scope-axis #258: estimate turn rate over 18 ms, then spring the
+        // relative angle only. Keep the low-speed response proportional.
+        const float k = -std::expm1(-.5f*dt/.018f);
         const float x = rateX+(u-rateX)*k, y = rateY+(v-rateY)*k;
         rateX = x+(u-x)*k;
         rateY = y+(v-y)*k;
-        const float length = std::sqrt(.21f*.21f+x*x+y*y);
+        const float speed = std::sqrt(x*x+y*y);
+        const float gain = speed > .00001f ? Bound(speed,1.8f)/speed : 1.f;
         const float previous = horizontal.front.x;
-        horizontal.Step(x/length,mass,frequency,dt);
-        vertical.Step(y/length,mass,frequency,dt);
-        roll.Advance(.5f*(previous+horizontal.front.x),11.f*frequency,.82f,dt);
+        horizontal.Step(x*gain,mass,frequency,dt);
+        vertical.Step(y*gain,mass,frequency,dt);
+        roll.Advance(.5f*(previous+horizontal.front.x),12.96f*frequency,.78f,dt);
     }
 
     void Apply(Pose& p, float amount) const
     {
-        const float h = std::tanh(horizontal.front.x), v = std::tanh(vertical.front.x);
-        // Positive pitch points down. Only the elbows receive a pole bias.
-        p.stockYaw = .054f*amount*h;
-        p.stockPitch = .064f*amount*v;
-        p.stockRoll = -.007f*amount*std::tanh(roll.x);
-        p.elbow -= .006f*amount*v;
-        p.brace += amount*(.004f*h-.003f*v);
+        // No second compression of ordinary wrist angles. Protect only the
+        // elbow targets at extreme drive. Positive pitch points down.
+        const float h = horizontal.front.x, v = vertical.front.x;
+        p.stockYaw = .070f*amount*h;
+        p.stockPitch = .066f*amount*v;
+        p.stockRoll = -.006f*amount*roll.x;
+        p.elbow -= .006f*amount*std::tanh(v);
+        p.brace += amount*(.004f*std::tanh(h)-.003f*std::tanh(v));
     }
 };
 
@@ -478,6 +485,33 @@ inline Projection Project(float x, float y, float z, float sx, float sy)
 {
     if (z < .001f) return {};
     return {.5f*x*sx/z,-.5f*y*sy/z};
+}
+
+// Replace only the component induced by turning around the seated shoulder.
+// A positive horizontal swing closes the soft stop on the right, with the
+// near, sharp lip on the left. Work in the HUD basis before projecting into
+// the actual lens UV axes, including mirrored meshes.
+struct TurnOptics
+{
+    pipdlssg::StockPoint correction{};
+    Projection image{};
+};
+
+inline TurnOptics RegisterTurn(const pipdlssg::StockFrame& swing, pipdlssg::StockPoint viewOrigin,
+                               pipdlssg::StockPoint follow, float sx, float sy)
+{
+    const float x = swing.k.x, y = swing.k.y;
+    const float angle = std::hypot(x,y);
+    if (!(angle > .000001f)) return {};
+    // Express the incremental swing around the displayed eye, excluding the
+    // part the eye already followed. Preserve axial relief and all base motion.
+    const auto turn = swing.Move(viewOrigin*(-1.f))+viewOrigin-swing.Rotate(follow);
+    constexpr float pupilLever = .122f;
+    const auto bias = swing.i*(pupilLever*x-turn.Dot(swing.i)) + swing.j*(pupilLever*y-turn.Dot(swing.j));
+    // Keep fine corrections on the control ray. A large swing can displace
+    // the ink and the same captured texel together, never the control input.
+    const float shift = .048f*Ease((angle-.064f)/.050f);
+    return {bias,{sx*x*shift,-sy*y*shift}};
 }
 
 // Differential projection of the walking component only. The magnified scene
