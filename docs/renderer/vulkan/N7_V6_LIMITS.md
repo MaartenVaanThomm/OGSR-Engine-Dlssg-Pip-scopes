@@ -16,6 +16,16 @@ Vanilla's `level_weathers.script` (the loose file of the vanilla play folder) dr
 
 The weather is `default`. So V6 pictures, `sun` above all, show shafts at vanilla's strongest. They are not what a player sees on average, and a V6 result says nothing about how often shafts are that strong.
 
+## Preconditions of a run
+
+Run conditions, not tolerances. A run that breaks one is refused and repeated.
+
+| Precondition | Checked by |
+|---|---|
+| `g_actor_shadow` is off (the engine's default, and set off in the run ltx) | `Run-V6.ps1` refuses such an ltx before the launch; `check_run.py` (also called by the scorer) refuses a run whose log or `run.ltx` has it on |
+
+`run.ltx` is the ltx the engine rewrote on exit. Run folders made before it was saved are checked by their log only.
+
 ## View times
 
 | View | Game clock |

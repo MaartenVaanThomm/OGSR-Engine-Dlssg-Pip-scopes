@@ -79,6 +79,17 @@ class Check(unittest.TestCase):
         short.remove("x R5VK world presented")
         self.refused(f"{FRAMES - 1} play frames were presented", short)
 
+    def test_actor_shadow(self):
+        for vk in (True, False):
+            for line in ("~ g_actor_shadow on", "- g_actor_shadow on", "x g_actor_shadow 1"):
+                self.refused("game.log has g_actor_shadow on", log(vk) + [line])
+            run = self.run_folder(log(vk) + ["- g_actor_shadow off"])
+            (run / "run.ltx").write_text("g_3d_pda on\ng_actor_shadow off\ng_always_run on\n")
+            c.check(run, FRAMES, (5,))
+            (run / "run.ltx").write_text("g_actor_shadow on\n")
+            with self.assertRaisesRegex(c.Refused, "run.ltx has g_actor_shadow on"):
+                c.check(run, FRAMES, (5,))
+
     def test_frames_tsv(self):
         def tsv(camera, noise=()):
             return "".join(f"camera\t{p}\t0\n" for p in camera) + "".join(f"noise\t{p}\t0\n" for p in noise)
