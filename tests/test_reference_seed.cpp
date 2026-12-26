@@ -91,6 +91,8 @@ TEST(ReferenceSeed, WorkerJobAndRayTestGuardsArePresent)
         {"xr_3da/device.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceSeqFrameSeed + ImmersionReplay::ReferenceTick());"},
         {"xrGame/CustomMonster.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceVisionSeed + ImmersionReplay::ReferenceTick() + ID());"},
         {"xrGame/vision_client.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceVisionSeed + ImmersionReplay::ReferenceTick() + m_object->ID());"},
+        {"xrGame/CustomMonster.cpp", "RunReferenceInline(vision);"},
+        {"xrGame/vision_client.cpp", "RunReferenceInline(vision);"},
     };
     for (const auto& site : sites)
     {
