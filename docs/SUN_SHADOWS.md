@@ -40,4 +40,4 @@ The original game multiplies the sun by the alpha of the texture `sunmask`, one 
 
 ## Reflections on wet surfaces
 
-`r_ssr_far` (`0`, 0 or 1): the rays go 400 m in 64 steps instead of 150 m in 24.
+`r_ssr_far` (`0`, 0 or 1): the rays go 400 m in 64 steps instead of 150 m in 24. With either value a step is at least 1.5 pixels long: shorter ones hit the surface the ray starts from, and distant puddles reflected themselves instead of the sky.

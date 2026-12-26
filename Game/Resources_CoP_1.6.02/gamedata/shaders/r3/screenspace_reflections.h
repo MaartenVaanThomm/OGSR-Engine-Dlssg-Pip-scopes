@@ -41,9 +41,13 @@ float4 SSFX_ssr_fast_ray(float3 ray_start_vs, float3 ray_dir_vs, float2 tc)
 	float noise = s_vollight.Sample(smp_linear, uv_noise).x * ssr_setup.w * 0.1f;
 
 	// Initialize Ray. A ray towards the camera ends before it, behind the camera the projection turns over
-	const int steps = ssr_length.y;
 	const float ray_len = ray_dir_vs.z < 0.0f ? min(ssr_length.x, -0.9f * ray_start_vs.z / ray_dir_vs.z) : ssr_length.x;
-	RayTrace ssr_ray = SSFX_ray_init(ray_start_vs, ray_dir_vs, ray_len, steps, 1.0f);
+	RayTrace ssr_ray = SSFX_ray_init(ray_start_vs, ray_dir_vs, ray_len, 1, 0.0f);
+
+	// No step shorter than 1.5 pixels: within its own pixel the ray hits the surface it starts from
+	const int steps = clamp(length(ssr_ray.r_step * screen_res.xy) / 1.5f, 1.0f, ssr_length.y);
+	ssr_ray.r_step /= steps;
+	ssr_ray.r_pos += ssr_ray.r_step;
 
 	// Save the original step.x
 	float ori_x = ssr_ray.r_step.x;
