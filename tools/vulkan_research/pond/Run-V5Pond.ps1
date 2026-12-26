@@ -64,6 +64,7 @@ if ($LASTEXITCODE) { throw 'make_pond_script.py failed' }
             $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
                 Sort-Object LastWriteTime | Select-Object -Last 1
             if ($log) { Copy-Item $log.FullName "$OutDir\game.log" }
+            "$(if ($timedOut) { 'timeout' } else { $p.ExitCode })" | Set-Content "$OutDir\exit.txt"
             if ($timedOut -or $p.ExitCode -or -not (Test-Path "$OutDir\dump\manifest.jsonl")) { throw "the run failed; see $OutDir" }
         }
         finally {
@@ -72,5 +73,7 @@ if ($LASTEXITCODE) { throw 'make_pond_script.py failed' }
     }
     finally { Close-R5Game }
 }
+python -B "$PSScriptRoot\..\check_run.py" --replay "$PSScriptRoot\pond.imr" --captured 200,700 $OutDir
+if ($LASTEXITCODE) { throw "the run is refused; see $OutDir" }
 python "$PSScriptRoot\pond_check.py" $OutDir $Level @DrawLogs
 if ($LASTEXITCODE) { throw 'pond check failed' }
