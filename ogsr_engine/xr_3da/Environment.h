@@ -148,6 +148,7 @@ public:
     Fvector4 clouds_color;
     Fvector3 sky_color;
     float sky_rotation;
+    float sky_sun{-1.f}; // Azimuth of the sun in the sky texture in degrees, see CEnvironment::sky_turn
 
     float far_plane;
 
@@ -168,6 +169,7 @@ public:
     Fvector4 hemi_color; // w = R2 correction
     Fvector4 hemi_color_unmodded;
     Fvector3 sun_color;
+    Fvector3 moon_color{}; // Replaces sun_color while the sun is below the horizon
     Fvector3 sun_dir;
 
     float m_fSunShaftsIntensity;
@@ -250,7 +252,8 @@ private:
     void SelectEnvs(EnvVec* envs, CEnvDescriptor*& e0, CEnvDescriptor*& e1, float tm);
     void SelectEnv(EnvVec* envs, CEnvDescriptor*& e, float tm);
 
-    void calculate_dynamic_sun_dir() const;
+    void calculate_dynamic_sun_dir();
+    void calculate_sky_turn();
     void calculate_config_sun_dir() const;
 
     
@@ -287,6 +290,9 @@ public:
 	float wetness_factor;
 
     Fvector3 wind_anim{}, wind_anim_old{};
+
+    bool moon{}; // sun_dir and sun_color belong to the moon
+    Fvector2 sky_turn{}; // How far the skies of Current[0] and Current[1] are turned, in radians. For shader packs
 
     // wind blast params
     float wind_blast_strength;

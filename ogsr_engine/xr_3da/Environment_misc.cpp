@@ -416,6 +416,7 @@ void CEnvDescriptor::load(CEnvironment& environment, CInifile& config)
         sky_rotation = deg2rad(config.r_float(m_identifier.c_str(), "sky_rotation"));
     else
         sky_rotation = 0;
+    sky_sun = READ_IF_EXISTS((&config), r_float, m_identifier.c_str(), "sky_sun", -1.f);
     far_plane = config.r_float(m_identifier.c_str(), "far_plane");
     fog_color = config.r_fvector3(m_identifier.c_str(), "fog_color");
     fog_density = config.r_float(m_identifier.c_str(), "fog_density");
@@ -428,6 +429,8 @@ void CEnvDescriptor::load(CEnvironment& environment, CInifile& config)
     ambient = config.r_fvector3(m_identifier.c_str(), "ambient_color");
     hemi_color = config.r_fvector4(m_identifier.c_str(), "hemisphere_color");
     sun_color = config.r_fvector3(m_identifier.c_str(), "sun_color");
+    if (config.line_exist(m_identifier.c_str(), "moon_color"))
+        moon_color = config.r_fvector3(m_identifier.c_str(), "moon_color");
 
     if (environment.m_static_sun_movement || environment.m_dynamic_sun_movement)
     {
@@ -659,6 +662,7 @@ void CEnvDescriptorMixer::lerp(CEnvironment* env, CEnvDescriptor& A, CEnvDescrip
     }
 
     sun_color.lerp(A.sun_color, B.sun_color, f);
+    moon_color.lerp(A.moon_color, B.moon_color, f);
 
 	if (rain_density > 0.f)
         env->wetness_factor += (rain_density * puddles_wetting) / 10000.f;

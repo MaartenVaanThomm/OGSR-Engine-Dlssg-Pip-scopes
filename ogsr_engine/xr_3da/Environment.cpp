@@ -512,6 +512,7 @@ void CEnvironment::OnFrame()
         calculate_config_sun_dir();
     else if (dyn_sun)
         calculate_dynamic_sun_dir();
+    calculate_sky_turn();
 
     PerlinNoise1D->SetFrequency(wind_gust_factor * MAX_NOISE_FREQ);
     wind_strength_factor = clampr(PerlinNoise1D->GetContinious(Device.fTimeGlobal) + 0.5f, 0.f, 1.f);
@@ -564,7 +565,16 @@ void CEnvironment::calculate_config_sun_dir() const
     R_ASSERT(_valid(CurrentEnv->sun_dir));
 }
 
-void CEnvironment::calculate_dynamic_sun_dir() const
+// A sky with a known place of the sun follows the sun, the others turn slowly
+void CEnvironment::calculate_sky_turn()
+{
+    const Fvector& dir = CurrentEnv->sun_dir;
+    const float sun_azimuth = atan2f(-dir.x, -dir.z) + (moon ? PI : 0.f);
+    const auto turn = [&](const CEnvDescriptor& env) { return env.sky_sun < 0.f ? Device.fTimeGlobal * deg2rad(0.1f) : sun_azimuth - deg2rad(env.sky_sun); };
+    sky_turn.set(turn(*Current[0]), turn(*Current[1]));
+}
+
+void CEnvironment::calculate_dynamic_sun_dir()
 {
     float g = (360.0f / 365.25f) * (180.0f + fGameTime / DAY_LENGTH);
 
@@ -610,6 +620,11 @@ void CEnvironment::calculate_dynamic_sun_dir() const
     clamp(cosAZ, -1.0f, 1.0f);
     float AZ = acosf(cosAZ) + (ps_r_sun_original ? 0.f : PI); // AVO: sun direction fix
 
+    // The moon stands opposite to the sun, as when it is full
+    moon = SEA < 0.f;
+    if (moon)
+        SEA = -SEA;
+
     const Fvector2 minAngle = Fvector2().set(deg2rad(1.0f), deg2rad(3.0f));
 
     if (SEA < minAngle.x)
@@ -622,6 +637,12 @@ void CEnvironment::calculate_dynamic_sun_dir() const
 
     if (SHA < 0)
         AZ = 2 * PI - AZ;
+
+    if (moon)
+    {
+        AZ += PI;
+        CurrentEnv->sun_color = CurrentEnv->moon_color;
+    }
 
     R_ASSERT(_valid(AZ));
     R_ASSERT(_valid(SEA));
