@@ -240,6 +240,7 @@ public:
 
     void u_compute_texgen_screen(CBackend& cmd_list, Fmatrix& dest);
 
+    void phase_hdr_output(CBackend& cmd_list);
     ID3DRenderTargetView* get_base_rt() const { return rt_base[0]->pRT; }
     ID3DDepthStencilView* get_base_zb() const { return rt_Base_Depth->pZRT[CHW::IMM_CTX_ID]; }
 
@@ -363,7 +364,6 @@ public:
 #endif
 
 private:
-    void phase_hdr_output(CBackend& cmd_list);
     void RenderScreenTriangle(CBackend& cmd_list, const ref_rt& rt, ref_selement& sh, const std::function<void()>& lambda = dummy);
     void RenderScreenQuad(CBackend& cmd_list, const u32 w, u32 const h, const ref_rt& rt, ref_selement& sh, const std::function<void()>& lambda = dummy);
 
