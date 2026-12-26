@@ -97,6 +97,7 @@ TEST(LevelPreview, HudEquipmentMaterialsAndSkinLayouts) {
         {"deffer_model_hud_bump-hq_", "deffer_base_hud_aref_bump-hq"},
         {"deffer_model_hud_flat_", "deffer_base_hud_flat"},
         {"deffer_model_hud_flat_", "deffer_base_hud_aref_flat"},
+        {"deffer_model_flat_", "models_compscreen"},
     };
     for (const Pair& pair : pairs) {
         CHECK(!equipmentShaderIssue(std::string(pair.vs) + "0", pair.ps, true, false, false));
@@ -113,6 +114,8 @@ TEST(LevelPreview, HudEquipmentMaterialsAndSkinLayouts) {
 // Lead 44A: the first-person pairs M3 added are native only.
 TEST(LevelPreview, M3EquipmentPairsAreMarked)
 {
+    CHECK(level_preview::equipmentAddedInM3("models_compscreen", true, 1u) != nullptr);
+    CHECK(level_preview::equipmentAddedInM3("models_compscreen", false, 1u) != nullptr);
     CHECK(level_preview::equipmentAddedInM3("deffer_base_hud_flat", true, 1u) != nullptr);
     CHECK(level_preview::equipmentAddedInM3("deffer_base_hud_aref_bump-hq", true, 1u) != nullptr);
     CHECK(level_preview::equipmentAddedInM3("deffer_base_hud_bump-hq", false, 2u) != nullptr);

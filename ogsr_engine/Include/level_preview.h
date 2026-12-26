@@ -72,7 +72,7 @@ constexpr bool optionalParticleDistortion(bool distortion, std::string_view shad
 // First-person pairs M3 added to equipmentShaderIssue(); hybrid keeps M1's refusal.
 constexpr const char* equipmentAddedInM3(std::string_view ps, bool rigid, unsigned influences) noexcept
 {
-    if (ps == "deffer_base_hud_flat" || ps == "deffer_base_hud_aref_flat" || ps == "deffer_base_hud_aref_bump-hq")
+    if (ps == "models_compscreen" || ps == "deffer_base_hud_flat" || ps == "deffer_base_hud_aref_flat" || ps == "deffer_base_hud_aref_bump-hq")
         return "equipment_ps_unsupported";
     if (ps == "deffer_base_hud_bump-hq" && !rigid && influences != 1u)
         return "equipment_influences_unsupported";
@@ -93,7 +93,7 @@ constexpr const char* equipmentShaderIssue(std::string_view vs, std::string_view
         prefix = "deffer_model_hud_flat_";
     else if (ps == "deffer_base_bump-hq")
         prefix = "deffer_model_bump-hq_";
-    else if (ps == "deffer_base_flat")
+    else if (ps == "deffer_base_flat" || ps == "models_compscreen")
         prefix = "deffer_model_flat_";
     else
         return "equipment_ps_unsupported";
