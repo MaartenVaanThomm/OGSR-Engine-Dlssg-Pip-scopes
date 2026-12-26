@@ -165,14 +165,19 @@ All module dumps are full size, tightly packed, no header. Every captured frame 
 
 ## Effect coverage
 
-**Scope lens entries (amendment above).** Both sides log `hud_lens` and `distort_lens` on their `drawcounts` line: R4 the lens entries among its `hud` and `distortion` counts, the module the ones it skips.
+**Scope lens entries (amendment above).** Both sides log them on a line of their own, once per dumped or captured play frame, main view only, always written, zeros included:
+
+```
+R4DUMP lens play=<n> hud_lens=<n> distort_lens=<n>
+R5VK lens play=<n> hud_lens=<n> distort_lens=<n>
+```
+
+R4 gives the lens entries among its `hud` and `distortion` counts, the module the ones it skips. Unless there is exactly one such line per scored frame and run, the run is refused (made stricter after signing, 26 December 2026).
 
 | Check, per scored frame and run | Rule |
 |---|---|
 | lens entries | `hud_lens` and `distort_lens` equal `r4-a`'s on every run, Vulkan included |
 | the nine kinds | equal to `r4-a` after `hud_lens` is taken from `hud` and `distort_lens` from `distortion` on the R4 side; the module's counts already leave the lens out |
-
-A line without the two keys counts them as 0, so a run that skips the lens without logging it still fails.
 
 The counts seen before the amendment (`shots`, frames 998 and 1004):
 

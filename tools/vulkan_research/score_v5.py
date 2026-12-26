@@ -32,7 +32,8 @@ STAGES = {"encoded": ("pre_tonemap", "scene_color", "main.scene.encoded.raw"),
 BGRA = ("output", "presented")
 KINDS = ("forward", "wallmarks", "emissive", "particles", "transparent", "glass", "distortion", "water", "hud")
 # Entries of the scope lens, which the module does not draw in N7 (scopes are N8). Both sides log them
-# on the drawcounts line: R4 for what its nine counts include, the module for what it skips.
+# on a line of their own, `<tag> lens play=<n> ...`: R4 for what its nine counts include, the module for
+# what it skips. Main view only, one line per scored frame, zeros included.
 LENS = {"hud_lens": "hud", "distort_lens": "distortion"}
 PLACED = ("pond", "sun")  # viewpoints that move the actor with a bind_stalker override
 ANY_SIZE = ("local_lit", "effects", "fire_effects", "ui")  # gated at any pixel count
@@ -198,9 +199,13 @@ def draw_counts(run, name, frames):
         need(len(lines) == 1, f"{name}: frame {frame} has {len(lines)} '{tag} drawcounts' lines, want 1")
         got = {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", lines[0])}
         need(set(KINDS) <= set(got), f"{name}: frame {frame} draw counts lack {sorted(set(KINDS) - set(got))}")
-        out[frame] = {**{k: got[k] for k in KINDS}, **{k: got.get(k, 0) for k in LENS}}
+        lens_lines = re.findall(rf"{tag} lens play={frame} ([^\r\n]*)", text)
+        need(len(lens_lines) == 1, f"{name}: frame {frame} has {len(lens_lines)} '{tag} lens' lines, want 1")
+        lens_got = re.fullmatch(" ".join(rf"{k}=(\d+)" for k in LENS), lens_lines[0].rstrip())
+        need(lens_got, f"{name}: frame {frame} '{tag} lens' line is not '{' '.join(f'{k}=<n>' for k in LENS)}'")
+        out[frame] = {**{k: got[k] for k in KINDS}, **{k: int(v) for k, v in zip(LENS, lens_got.groups())}}
         for lens, kind in LENS.items():
-            need(not name.startswith("r4") or got.get(lens, 0) <= got[kind],
+            need(not name.startswith("r4") or out[frame][lens] <= got[kind],
                  f"{name}: frame {frame} has more {lens} entries than {kind} entries")
     return out
 
