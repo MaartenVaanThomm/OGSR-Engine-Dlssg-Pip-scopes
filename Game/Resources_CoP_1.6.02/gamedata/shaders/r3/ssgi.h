@@ -28,10 +28,12 @@ float2 ssgi_project(float3 P)
 float ssgi_depth_weight(float z0, float z) { return exp(-abs(z0 - z) / (0.03 * z + 0.01)); }
 
 // Result at full resolution: the 4 nearest half resolution pixels that lie on the same surface.
-// Plants with r_leaf_depth: every leaf faces another way, so the shade follows the clumps of the crown instead of single leaves, and it is deeper
-float4 ssgi_get(float2 tc, float z, float3 N, bool plant = false)
+// Plants with r_leaf_depth: every leaf faces another way, so the shade follows the clumps of the crown instead of single leaves, and it is deeper.
+// plant: 0 to 1, how much of that
+float4 ssgi_get(float2 tc, float z, float3 N, float plant = 0.0)
 {
-    const float clump = plant ? saturate(leaf_depth.x) : 0.0;
+    const float depth = plant * leaf_depth.x;
+    const float clump = saturate(depth);
     const float2 p = tc * pos_decompression_params2.xy * 0.5 - 0.5;
     const int2 p0 = floor(p);
     const float2 f = p - p0;
@@ -52,10 +54,8 @@ float4 ssgi_get(float2 tc, float z, float3 N, bool plant = false)
     }
 
     sum *= ssgi_setup.xxxw / weight;
-    if (plant)
-        sum = float4(sum.rgb * (1.0 - clump), 1.0 - pow(saturate(1.0 - sum.w), 1.0 + leaf_depth.x));
 
-    return sum;
+    return float4(sum.rgb * (1.0 - clump), 1.0 - pow(saturate(1.0 - sum.w), 1.0 + depth));
 }
 
 #endif

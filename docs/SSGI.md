@@ -13,7 +13,7 @@ Branch `cop-ee-look`. Light that surfaces on the screen throw on each other (one
 | `r_ssgi` | `0` | 0 to 4 | strength of the bounced light, 0 turns the stage off |
 | `r_ssgi_distance` | `30` | 1 to 100 | length of the rays in metres |
 | `r_ssgi_occlusion` | `1` | 0 to 1 | how much of the sky light the stage takes away |
-| `r_leaf_depth` | `0` | 0 to 2 | deeper and smoother shade on plants: the open part of the sky is raised to the power 1 + value, up to 1 it also replaces the shading of single leaves by that of clumps and drops the bounced light on plants. For packs that pass `plant` to `ssgi_get()` |
+| `r_leaf_depth` | `0` | 0 to 2 | deeper and smoother shade on plants: the open part of the sky is raised to the power 1 + value, up to 1 it also replaces the shading of single leaves by that of clumps and drops the bounced light on plants. For packs that pass `plant` (0 to 1) to `ssgi_get()`. Plants under a roof live on bounced light, a pack should pass 0 there |
 | `r_hud_light` | `1` | 0 to 2 | light on the weapon in hand; only passed to `combine_1`, OGSR's own shader does not use it |
 | `r_indoor_light` | `1` | 0 to 2 | sky and bounced light in interiors; only passed to `combine_1` in `hud_setup.w` |
 
