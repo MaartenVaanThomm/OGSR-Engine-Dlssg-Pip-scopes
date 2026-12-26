@@ -13,8 +13,44 @@
 #
 # Manual stops: check for a running game first
 # (Get-Process xrEngine, cdb | Select-Object Id, Path, StartTime) and stop only a PID you started yourself.
+#
+# Each registered game is put in a kill-on-close job object held by this pwsh, so killing the launcher (which
+# skips finally) kills the game too. Still check for the game PID after killing a launcher: a launcher without
+# this helper, or one that warned that the job assignment failed, leaves the game running past the lock.
 
 $R5Games = [System.Collections.Generic.List[System.Diagnostics.Process]]::new()
+$R5Jobs = [System.Collections.Generic.List[IntPtr]]::new()
+
+if (-not ('R5Job' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+public static class R5Job
+{
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateJobObjectW(IntPtr attributes, IntPtr name);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int infoClass, byte[] info, int length);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
+
+    // A job that kills its processes when its last handle closes, holding the given process.
+    public static IntPtr Hold(IntPtr process)
+    {
+        IntPtr job = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero); // not inheritable
+        if (job == IntPtr.Zero) throw new Win32Exception();
+        byte[] info = new byte[144];          // JOBOBJECT_EXTENDED_LIMIT_INFORMATION, x64
+        BitConverter.GetBytes(0x2000).CopyTo(info, 16); // LimitFlags = KILL_ON_JOB_CLOSE
+        if (!SetInformationJobObject(job, 9, info, info.Length) || !AssignProcessToJobObject(job, process))
+        {
+            var error = new Win32Exception();
+            CloseHandle(job);
+            throw error;
+        }
+        return job;
+    }
+}
+'@
+}
 
 # Refuses to start beside a running game or debugger and says which one it found.
 function Assert-R5NoGame {
@@ -29,6 +65,8 @@ function Assert-R5NoGame {
 function Register-R5Game([System.Diagnostics.Process]$Game) {
     $null = $Game.Handle # keeps the exit code readable
     $R5Games.Add($Game)
+    try { $R5Jobs.Add([R5Job]::Hold($Game.Handle)) }
+    catch { Write-Warning "PID=$($Game.Id) is not in a job object ($_): a killed launcher leaves it running" }
 }
 
 # Call in finally, inside the lock. Does not throw.
@@ -49,4 +87,6 @@ function Close-R5Game([int]$TimeoutSec = 30) {
         Start-Sleep -Seconds 1
     }
     $R5Games.Clear()
+    foreach ($job in $R5Jobs) { $null = [R5Job]::CloseHandle($job) }
+    $R5Jobs.Clear()
 }
