@@ -698,6 +698,9 @@ void CHW::ApplyWindowedMode()
 
     CHK_DX(m_pSwapChain->ResizeBuffers(m_ChainDesc.BufferCount, gameWidth, gameHeight, m_ChainDesc.BufferDesc.Format, DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH | DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT));
 
+    if (m_hdr)
+        ApplyColorSpace();
+
     m_ChainDesc.BufferDesc.Width = gameWidth;
     m_ChainDesc.BufferDesc.Height = gameHeight;
 
