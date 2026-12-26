@@ -89,6 +89,18 @@ TEST(LevelPreview, SeparateSourcesAndRateLimitRepeats) {
 }
 }
 
+TEST(LevelPreview, HeldArtefactColourPasses) {
+    using level_preview::equipmentShaderIssue;
+    CHECK(!equipmentShaderIssue("model_distort_1", "particle_hard", false, false, false, 1));
+    CHECK(!equipmentShaderIssue("model_distort_2", "particle_alphaonly", false, false, false, 2));
+    CHECK(equipmentShaderIssue("model_distort_1", "particle_hard", false, false, false, 2));
+    CHECK(equipmentShaderIssue("model_distort_2", "particle_alphaonly", true, false, false, 2));
+    CHECK(equipmentShaderIssue("model_distort_2", "particle_distort", false, false, false, 2));
+    CHECK(equipmentShaderIssue("model_distort_inv_0", "particle_hard", true, false, false));
+    CHECK(level_preview::equipmentAddedInM3("particle_hard", false, 1));
+    CHECK(level_preview::equipmentAddedInM3("particle_alphaonly", false, 2));
+}
+
 TEST(LevelPreview, HudEquipmentMaterialsAndSkinLayouts) {
     using level_preview::equipmentShaderIssue;
     struct Pair { const char* vs; const char* ps; };

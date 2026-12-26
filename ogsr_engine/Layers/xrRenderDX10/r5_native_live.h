@@ -5330,7 +5330,8 @@ private:
                 // Equipment and hands share the same per-frame HUD VP.
                 hr = gbufferSkin_.recordVelocity(device, list, arena,
                     mainView->handsProjection, mainView->prevHandsProjection,
-                    mainView->equipment, true);
+                    mainView->equipment, true, &mainView->equipmentBindings,
+                    mainView->lighting.view, &models_);
                 if (FAILED(hr))
                     return hr;
             }
@@ -7128,7 +7129,13 @@ private:
             handsViewport.MaxDepth = 0.02f;
             list->RSSetViewports(1, &handsViewport);
             bool handsDrew = false;
-            const HRESULT handsHr = gbufferSkin_.recordHands(device, list, arena,
+            const bool particleHud = std::any_of(view.equipmentBindings.begin(),
+                view.equipmentBindings.end(), [](const auto& b) { return level_model_surface::hudParticle(b.mode); });
+            const HRESULT handsHr = particleHud ?
+                gbufferSkin_.recordParticleHud(device, list, arena, view, &models_,
+                    target.issuedHands, target.handsGeneration,
+                    target.issuedEquipment, target.equipmentGeneration) :
+                gbufferSkin_.recordHands(device, list, arena,
                 view.handsProjection, view.hands, target.issuedHands,
                 target.handsGeneration, handsDrew, view.lighting.view,
                 &models_, &view.modelSurface.hands);
@@ -7137,9 +7144,9 @@ private:
                 list->RSSetViewports(1, &viewport);
                 return handsHr;
             }
-            bool equipmentDrew = false;
+            bool equipmentDrew = particleHud;
             HRESULT equipmentHr = S_OK;
-            if (view.equipment.active)
+            if (view.equipment.active && !particleHud)
             {
                 equipmentHr = gbufferSkin_.recordEquipment(
                     device, list, arena, view.handsProjection,

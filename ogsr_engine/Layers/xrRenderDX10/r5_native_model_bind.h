@@ -185,6 +185,13 @@ inline void fillModelRootConstants(ModelRootConstants& out,
     out.negative[1] = binding.negative[1];
     out.negative[2] = binding.negative[2];
     out.negative[3] = binding.foliageGloss; // Preview foliage by GPT-6.3 Astra (Codex)
+    if (level_model_surface::hudParticle(binding.mode))
+    {
+        // model_distort uses fog and L_hotness instead of hemisphere weights.
+        std::memcpy(out.positive, binding.hudFogPlane, sizeof(binding.hudFogPlane));
+        out.negative[0] = binding.hotness;
+        out.negative[1] = binding.transparency;
+    }
     if (!hands && deferredView != nullptr)
     {
         out.translation[0] = deferredView[12];

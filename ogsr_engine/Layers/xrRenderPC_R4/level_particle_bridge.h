@@ -19,6 +19,7 @@
 #include "level_live_bridge.h"
 #include "level_preview_bridge.h"
 #include "level_model_images.h"
+#include "level_fog_plane.h"
 #include "../../Include/r5_audit.h"
 
 void ParticleRenderStream(PS::CParticleEffect& effect, PAPI::Particle* particles,
@@ -314,43 +315,6 @@ inline void visitOrdinal(uint32_t& ordinal, const auto& item)
     ++ordinal;
 }
 
-inline bool copyFogPlane(float out[4])
-{
-    if (g_pGamePersistent == nullptr ||
-        g_pGamePersistent->Environment().CurrentEnv == nullptr)
-        return false;
-
-    Fvector4 plane;
-    const Fmatrix& matrix = Device.mFullTransform;
-    plane.x = -(matrix._14 + matrix._13);
-    plane.y = -(matrix._24 + matrix._23);
-    plane.z = -(matrix._34 + matrix._33);
-    plane.w = -(matrix._44 + matrix._43);
-    const float denominator =
-        -1.0f / _sqrt(_sqr(plane.x) + _sqr(plane.y) + _sqr(plane.z));
-    if (!std::isfinite(denominator))
-        return false;
-    plane.mul(denominator);
-
-    const auto& environment = *g_pGamePersistent->Environment().CurrentEnv;
-    const float nearPlane = environment.fog_near;
-    const float inverseRange = 1.0f / (environment.fog_far - nearPlane);
-    if (!std::isfinite(nearPlane) || !std::isfinite(inverseRange))
-        return false;
-    Fvector4 result;
-    result.set(
-        -plane.x * inverseRange,
-        -plane.y * inverseRange,
-        -plane.z * inverseRange,
-        1.0f - (plane.w - nearPlane) * inverseRange);
-    out[0] = result.x;
-    out[1] = result.y;
-    out[2] = result.z;
-    out[3] = result.w;
-    return std::isfinite(out[0]) && std::isfinite(out[1]) &&
-        std::isfinite(out[2]) && std::isfinite(out[3]);
-}
-
 inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& out)
 {
     if (!level_lighting_bridge::fx() || !level_lighting_bridge::active())
@@ -377,7 +341,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     out.particles = level_particles::Stream{};
     out.particles.active = true;
     out.particles.generation = out.wallmarks.generation;
-    if (!copyFogPlane(out.particles.fogPlane))
+    if (!copyFogPlane(Device.mFullTransform, out.particles.fogPlane))
     {
         failRow("particle_fog_plane_invalid");
         return;

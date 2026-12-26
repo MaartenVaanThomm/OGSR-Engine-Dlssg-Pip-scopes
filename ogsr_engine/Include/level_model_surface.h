@@ -55,7 +55,13 @@ enum class Mode : std::uint32_t {
     // models_compscreen (Gauss rifle screens): Flat with albedo + 0.1 and the
     // emission noise. scale carries timers.z, parallax affects^2 * 30.
     ScreenFlat = 15,
+    HudParticleHard = 16,
+    HudParticleAlpha = 17,
 };
+
+constexpr bool hudParticle(Mode mode) noexcept {
+    return mode == Mode::HudParticleHard || mode == Mode::HudParticleAlpha;
+}
 
 // One animated surface binding for one accepted deferred draw. material is
 // the L_material word, scale the real stage-0 m_detail_scale where the mode
@@ -88,6 +94,17 @@ struct Binding {
     // row-major perspective projection validated like level_lighting.h.
     float tessLod = 0.f;
     float tessProjection[16]{};
+    // Number of hand leaves already accepted in the same mapHUD walk.
+    std::uint32_t handsBefore = 0;
+    float hudFogPlane[4]{};
+    float hotness = 0.f, transparency = 0.f;
+
+    // R4 apply_lmaterial runs after apply_object. Cold s_base clears both
+    // L_hotness components even when the owner is the living actor.
+    void setParticleHeat(bool hotBase, float ownerHeat, float ownerTransparency) noexcept {
+        hotness = hotBase ? ownerHeat : 0.f;
+        transparency = hotBase ? ownerTransparency : 0.f;
+    }
 };
 
 // Per-view animated streams, appended as View::modelSurface: rigid body
@@ -159,6 +176,8 @@ inline std::uint32_t stageCount(Mode mode) {
     case Mode::Aref:
     case Mode::HudFlat:
     case Mode::ScreenFlat:
+    case Mode::HudParticleHard:
+    case Mode::HudParticleAlpha:
         return 1;
     case Mode::ArefFoliage:
     case Mode::FlatDetail:

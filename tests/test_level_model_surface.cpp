@@ -22,6 +22,14 @@
 namespace {
 
 using level_model_surface::Binding;
+
+TEST(LevelModelSurface, ParticleHeatFollowsBaseTexture) {
+    Binding b{};
+    b.setParticleHeat(true, 1.f, 0.25f);
+    CHECK(b.hotness == 1.f && b.transparency == 0.25f);
+    b.setParticleHeat(false, 1.f, 0.25f);
+    CHECK(b.hotness == 0.f && b.transparency == 0.f);
+}
 using level_model_surface::Geometry;
 using level_model_surface::Image;
 using level_model_surface::Mode;

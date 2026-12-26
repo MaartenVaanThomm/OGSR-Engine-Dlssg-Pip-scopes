@@ -72,7 +72,8 @@ constexpr bool optionalParticleDistortion(bool distortion, std::string_view shad
 // First-person pairs M3 added to equipmentShaderIssue(); hybrid keeps M1's refusal.
 constexpr const char* equipmentAddedInM3(std::string_view ps, bool rigid, unsigned influences) noexcept
 {
-    if (ps == "models_compscreen" || ps == "deffer_base_hud_flat" || ps == "deffer_base_hud_aref_flat" || ps == "deffer_base_hud_aref_bump-hq")
+    if (ps == "particle_hard" || ps == "particle_alphaonly" ||
+        ps == "models_compscreen" || ps == "deffer_base_hud_flat" || ps == "deffer_base_hud_aref_flat" || ps == "deffer_base_hud_aref_bump-hq")
         return "equipment_ps_unsupported";
     if (ps == "deffer_base_hud_bump-hq" && !rigid && influences != 1u)
         return "equipment_influences_unsupported";
@@ -87,7 +88,13 @@ constexpr const char* equipmentShaderIssue(std::string_view vs, std::string_view
     // OGSR uses ordinary model materials in the first-person viewport.
     // The suffix is the actual skin layout, with zero reserved for rigid.
     std::string_view prefix;
-    if (ps == "deffer_base_hud_bump-hq" || ps == "deffer_base_hud_aref_bump-hq")
+    if (ps == "particle_hard" || ps == "particle_alphaonly")
+    {
+        if (rigid || influences != (ps == "particle_hard" ? 1u : 2u))
+            return "equipment_influences_unsupported";
+        prefix = "model_distort_";
+    }
+    else if (ps == "deffer_base_hud_bump-hq" || ps == "deffer_base_hud_aref_bump-hq")
         prefix = "deffer_model_hud_bump-hq_";
     else if (ps == "deffer_base_hud_flat" || ps == "deffer_base_hud_aref_flat")
         prefix = "deffer_model_hud_flat_";

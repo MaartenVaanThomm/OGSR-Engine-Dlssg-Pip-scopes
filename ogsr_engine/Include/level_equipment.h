@@ -67,7 +67,7 @@ inline constexpr HistoryAction historyAction(bool pip, bool canceled, bool nativ
 inline constexpr bool supports(level_model_surface::Mode mode) noexcept {
     using level_model_surface::Mode;
     return mode == Mode::Hud || mode == Mode::Classic || mode == Mode::Flat || mode == Mode::Aref ||
-        mode == Mode::HudFlat || mode == Mode::HudAref || mode == Mode::ScreenFlat;
+        mode == Mode::HudFlat || mode == Mode::HudAref || mode == Mode::ScreenFlat || level_model_surface::hudParticle(mode);
 }
 
 inline bool validate(const level_view::View& view, std::string& error) {
@@ -185,6 +185,22 @@ inline bool validate(const level_view::View& view, std::string& error) {
             return false;
         }
 
+        if (level_model_surface::hudParticle(binding.mode)) {
+            const unsigned expected = binding.mode == level_model_surface::Mode::HudParticleHard ? 1u : 2u;
+            if (draw.geometry->influences != expected) {
+                error = "equipment_particle_layout";
+                return false;
+            }
+            if (!std::isfinite(binding.hotness) || !std::isfinite(binding.transparency)) {
+                error = "equipment_particle_hotness";
+                return false;
+            }
+            for (float v : binding.hudFogPlane)
+                if (!std::isfinite(v)) {
+                    error = "equipment_particle_fog";
+                    return false;
+                }
+        }
         const size_t replicaRows = draw.geometry->vb.size();
         if (!level_model_surface::validateBinding(binding, hud, replicaRows, false)) {
             error = "equipment_binding_invalid";

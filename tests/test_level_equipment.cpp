@@ -779,6 +779,27 @@ TEST(LevelEquipment, OgsrFlatUsesOnlyTheBaseTexture)
     CHECK_VALID(v);
 }
 
+TEST(LevelEquipment, HeldParticleLayoutAndFog)
+{
+    auto v = MakeBaseView(5u);
+    v.equipment.active = true;
+    v.equipment.generation = 5u;
+    v.equipment.draws.push_back(MakeEquipmentDraw(7u, MakeEquipmentMesh(), 1u, 1.0f));
+    auto b = MakeHudBinding(3);
+    b.mode = Mode::HudParticleHard;
+    b.images[1].reset();
+    v.equipmentBindings.push_back(b);
+    CHECK_VALID(v);
+    v.equipmentBindings[0].hudFogPlane[2] = std::numeric_limits<float>::infinity();
+    CHECK_INVALID(v, "equipment_particle_fog");
+    v.equipmentBindings[0] = b;
+    v.equipmentBindings[0].transparency = std::numeric_limits<float>::quiet_NaN();
+    CHECK_INVALID(v, "equipment_particle_hotness");
+    v.equipmentBindings[0] = b;
+    v.equipmentBindings[0].mode = Mode::HudParticleAlpha;
+    CHECK_INVALID(v, "equipment_particle_layout");
+}
+
 TEST(LevelEquipment, PreviewKeepsValidSiblingsAndBindingOrder)
 {
     auto v = MakeBaseView(5u);

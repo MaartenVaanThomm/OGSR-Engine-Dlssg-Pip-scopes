@@ -305,6 +305,48 @@ public:
             models, bindings, true);
     }
 
+    // Blended mapHUD leaves must see exactly the hand depth written before
+    // them. Replay contiguous ranges while retaining each stream's own IDs.
+    HRESULT recordParticleHud(ID3D12Device* device, ID3D12GraphicsCommandList* list,
+        FrameArena* arena, const level_view::View& view, ModelCache* models,
+        std::vector<IssuedDraw>& arms, std::uint32_t& armGeneration,
+        std::vector<IssuedDraw>& items, std::uint32_t& itemGeneration)
+    {
+        if (!view.hands.active || !view.equipment.active ||
+            view.equipmentBindings.size() != view.equipment.draws.size())
+            return E_INVALIDARG;
+        std::uint32_t hand = 0, item = 0;
+        bool drew = false;
+        const auto handsUntil = [&](std::uint32_t end) {
+            return recordImpl(device, list, arena, view.handsProjection, view.hands,
+                arms, armGeneration, drew, kIdHighBitHands, view.lighting.view,
+                models, &view.modelSurface.hands, true, hand, end);
+        };
+        while (item < view.equipmentBindings.size())
+        {
+            const auto next = view.equipmentBindings[item].handsBefore;
+            if (next < hand || next > view.hands.draws.size())
+                return E_INVALIDARG;
+            if (next > hand)
+            {
+                const HRESULT hr = handsUntil(next);
+                if (FAILED(hr))
+                    return hr;
+                hand = next;
+            }
+            const auto first = item++;
+            while (item < view.equipmentBindings.size() &&
+                view.equipmentBindings[item].handsBefore == hand)
+                ++item;
+            const HRESULT hr = recordImpl(device, list, arena, view.handsProjection,
+                view.equipment, items, itemGeneration, drew, level_equipment::kIdBase,
+                view.lighting.view, models, &view.equipmentBindings, true, first, item);
+            if (FAILED(hr))
+                return hr;
+        }
+        return handsUntil(static_cast<std::uint32_t>(view.hands.draws.size()));
+    }
+
     // N7 M4 equipment (A): first-person equipment is an exact deferred-HUD
     // variant of the hands path. It uses the same projection, viewport,
     // model constants and a separate ID range, including OGSR model materials.
@@ -437,6 +479,12 @@ public:
             const level_model_surface::Binding* binding =
                 handsBindings ? &(*handsBindings)[cursor] : nullptr;
             HRESULT hr = S_OK;
+            // Neither GA particle shader outputs velocity.
+            if (binding && level_model_surface::hudParticle(binding->mode))
+            {
+                ++cursor;
+                continue;
+            }
             if (binding && binding->mode == level_model_surface::Mode::HudPN)
             {
                 hr = ensurePnVelocity(device);
@@ -556,6 +604,8 @@ public:
         modelDs_.Reset();
         modelPso_.Reset();
         modelPatchPso_.Reset();
+        particleHardPso_.Reset();
+        particleAlphaPso_.Reset();
         mode_ = Mode::Unset;
     }
 
@@ -694,14 +744,47 @@ private:
         return FAILED(hr) ? hr : (pipeline ? S_OK : E_FAIL);
     }
 
+    HRESULT selectHudParticle(ID3D12Device* device, ID3D12GraphicsCommandList* list, bool alphaOnly)
+    {
+        auto& pipeline = alphaOnly ? particleAlphaPso_ : particleHardPso_;
+        if (!pipeline)
+        {
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+            const ModelInputLayout input = skinModelInputLayout();
+            fillModelPipelineDesc(desc, modelRoot_.Get(), modelVs_.Get(),
+                modelPs_.Get(), input.elements, input.count);
+            desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+            desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+            desc.BlendState.IndependentBlendEnable = TRUE;
+            desc.BlendState.RenderTarget[0].RenderTargetWriteMask = 0;
+            // particle_alphaonly only supplies R4 target 0 (position).
+            if (alphaOnly)
+                desc.BlendState.RenderTarget[1].RenderTargetWriteMask = 0;
+            auto& blend = desc.BlendState.RenderTarget[2];
+            blend.BlendEnable = TRUE;
+            blend.SrcBlend = blend.SrcBlendAlpha = D3D12_BLEND_SRC_ALPHA;
+            blend.DestBlend = blend.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+            const HRESULT hr = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pipeline));
+            if (FAILED(hr))
+                return hr;
+        }
+        list->SetPipelineState(pipeline.Get());
+        list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        return S_OK;
+    }
+
     HRESULT recordImpl(ID3D12Device* device, ID3D12GraphicsCommandList* list,
         FrameArena* arena, const float viewProjection[16],
         const level_skin::Stream& stream, std::vector<IssuedDraw>& issued,
         std::uint32_t& generation, bool& drew, std::uint32_t idHighBit,
         const float* deferredView, ModelCache* models,
-        const std::vector<level_model_surface::Binding>* bindings, bool hands)
+        const std::vector<level_model_surface::Binding>* bindings, bool hands,
+        std::uint32_t first = 0, std::uint32_t end = UINT32_MAX)
     {
-        issued.clear();
+        if (first == 0)
+            issued.clear();
+        if (issued.size() != first || first > end || first > stream.draws.size())
+            return E_INVALIDARG;
         generation = 0;
         drew = false;
         if (!stream.active)
@@ -779,18 +862,28 @@ private:
         // here. The cache still verifies every lookup with a full
         // payload byte compare, so a hash match can never alias a
         // different payload.
-        std::uint32_t cursor = 0;
-        for (const auto& draw : stream.draws)
+        std::uint32_t cursor = first;
+        for (; cursor < end && cursor < stream.draws.size(); ++cursor)
         {
+            const auto& draw = stream.draws[cursor];
             if (!draw.geometry)
                 return E_INVALIDARG;
             const level_model_surface::Binding* binding =
                 deferred ? &(*bindings)[cursor] : nullptr;
             if (deferred)
             {
-                hr = selectModelPso(list,
-                    level_model_surface::isPN(binding->mode),
-                    modelPso_.Get(), modelPatchPso_.Get(), useModelPatch, haveModelPso);
+                if (level_model_surface::hudParticle(binding->mode))
+                {
+                    if (idHighBit != level_equipment::kIdBase)
+                        return E_INVALIDARG;
+                    haveModelPso = false;
+                    hr = selectHudParticle(device, list,
+                        binding->mode == level_model_surface::Mode::HudParticleAlpha);
+                }
+                else
+                    hr = selectModelPso(list,
+                        level_model_surface::isPN(binding->mode),
+                        modelPso_.Get(), modelPatchPso_.Get(), useModelPatch, haveModelPso);
                 if (FAILED(hr))
                     return hr;
             }
@@ -799,7 +892,6 @@ private:
                 hands);
             if (FAILED(hr))
                 return hr;
-            ++cursor;
         }
         drew = !issued.empty();
         generation = stream.generation;
@@ -1387,6 +1479,7 @@ private:
     // isPN (world and hands alike); released with the triangle PSO above.
     // Both are owning (CreateGraphicsPipelineState), like the legacy PSO.
     Microsoft::WRL::ComPtr<ID3D12PipelineState> modelPatchPso_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> particleHardPso_, particleAlphaPso_;
 };
 
 } // namespace r5::native

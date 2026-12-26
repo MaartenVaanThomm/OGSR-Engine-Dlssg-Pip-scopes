@@ -385,6 +385,13 @@ VSOutput VSDeferred(VSInput input)
         dot(worldPosition.xyz, viewRotation[1].xyz),
         dot(worldPosition.xyz, viewRotation[2].xyz)) + modelTranslation.xyz;
     output.hemi = ModelHemi(worldNormal, modelPositive.xyz, modelNegative.xyz);
+    // model_distort.vs uses the skinned local position for fog. These
+    // passes need no tangent frame, so keep the shared VS/DS signature.
+    if (modelMode == 16u || modelMode == 17u)
+    {
+        output.viewTangent.x = 1.0f - abs(dot(ModelSafeNormal(output.viewPos), ModelSafeNormal(output.viewNormal)));
+        output.viewTangent.y = saturate(dot(float4(skinned, 1.0f), modelPositive));
+    }
     output.uv = input.uv;
     output.viewDepth = output.position.w;
 #ifdef HUD_PN_VELOCITY
@@ -416,6 +423,21 @@ PSOutput PSDeferred(VSOutput input)
     // variants compile one body. b0 still provides the draw id.
     PSOutput output;
     output.id = id;
+    // R4 binds position then colour during mapHUD. Native binds ID,
+    // colour then position. Neither particle pass writes ID or depth.
+    [branch] if (modelMode == 16u || modelMode == 17u)
+    {
+        float4 value = input.viewTangent.x * modelTex0.Sample(modelSampler, input.uv);
+        float fog = input.viewTangent.y;
+        if (modelMode == 16u)
+            clip(value.a - (0.01f / 255.0f));
+        value.a *= fog * fog;
+        if (modelMode == 16u)
+            value.a *= 1.0f - modelNegative.y;
+        output.positionData = modelMode == 17u ? value.aaaa : value;
+        output.albedoGloss = float4(0, 0, modelNegative.x, 1); // particle_hard additional
+        return output;
+    }
     ModelPsResult shaded = ModelShadePixel(
         input.uv, input.hemi, input.viewDepth, input.viewPos,
         input.viewTangent, input.viewBinormal, input.viewNormal,

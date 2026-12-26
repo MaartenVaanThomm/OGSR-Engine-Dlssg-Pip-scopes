@@ -17,6 +17,7 @@
 #include "../xrRenderPC_R4/level_model_bridge.h" // N7 M1 D deferred animated model scratch
 #include "../xrRenderPC_R4/level_model_harvest.h" // N7 M1 D model binding harvest (SkeletonX)
 #include "../xrRenderPC_R4/level_preview_bridge.h"
+#include "../xrRenderPC_R4/level_fog_plane.h"
 #include "../xrRenderPC_R4/level_equipment_bridge.h" // N7 M4 B primary HUD equipment producer
 #include "PipEyecup.h"
 #include "LightTrack.h" // N6 M2 corrective: CROS_impl::update_smooth parity
@@ -2075,13 +2076,22 @@ void levelModelConsiderEquipment(const R_dsgraph::mapSorted_T::value_type& item)
     const bool hudMaterial = std::strcmp(pass->ps->cName.c_str(), "deffer_base_hud_bump-hq") == 0;
     const char* error = level_model_harvest::buildBinding(
         pass, skeleton, lt, hudMaterial, static_cast<u32>(draw.geometry->vb.size()),
-        calcLOD(item.first), &Device.mProject_hud.m[0][0], binding);
+        calcLOD(item.first), &Device.mProject_hud.m[0][0], binding, true, item.second.pObject);
     if (error)
     {
         auto& state = level_equipment_bridge::state();
         levelModelBindingRejected("equipment", pass, error, state, state.bindings.size(), state.offered);
         return;
     }
+    if (level_model_surface::hudParticle(binding.mode))
+    {
+        if (!level_particle_bridge::copyFogPlane(Device.mFullTransform_hud, binding.hudFogPlane))
+        {
+            level_equipment_bridge::fail("equipment_particle_fog");
+            return;
+        }
+    }
+    binding.handsBefore = level_hands_bridge::state().selected;
     if (!level_equipment_bridge::considerBinding(std::move(binding)))
         level_equipment_bridge::fail("equipment_draw_limit");
 }

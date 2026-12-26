@@ -139,7 +139,7 @@ inline bool skipUnsupportedWorldPass(SPass* pass) {
 // any other return is the model_* token, already logged bounded.
 inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ros, bool hands,
     uint32_t replicaRows, float tessLod, const float* tessProjection,
-    level_model_surface::Binding& out) {
+    level_model_surface::Binding& out, bool equipment = false, IRenderable* owner = nullptr) {
     if (pass == nullptr)
         return logFail(nullptr, "model_pass_missing");
     const SPS* ps = pass->ps._get();
@@ -147,7 +147,13 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     if (psName == nullptr || *psName == '\0')
         return logFail(nullptr, "model_ps_missing");
     level_model_surface::Mode mode{};
-    if (!classifyPass(pass, psName, hands, mode))
+    // The equipment validator already checked the complete shader pair,
+    // influence count and absence of tessellation. World admission is unchanged.
+    if (equipment && HW.nativeOnly && std::strcmp(psName, "particle_hard") == 0)
+        mode = level_model_surface::Mode::HudParticleHard;
+    else if (equipment && HW.nativeOnly && std::strcmp(psName, "particle_alphaonly") == 0)
+        mode = level_model_surface::Mode::HudParticleAlpha;
+    else if (!classifyPass(pass, psName, hands, mode))
         return logFail(psName, "model_ps_unsupported");
     const uint32_t stages = level_model_surface::stageCount(mode);
     if (stages == 0u || stages > 6u)
@@ -190,6 +196,11 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
             return logFail(psName, "model_image_missing");
     }
     const CTexture* base = found[0];
+    if (level_model_surface::hudParticle(mode)) {
+        if (!owner)
+            return logFail(psName, "equipment_particle_owner_missing");
+        binding.setParticleHeat(base->m_is_hot, owner->GetHotness(), owner->GetTransparency());
+    }
     binding.material = (base->m_material + 0.5f) / 4.f;
     if (mode == level_model_surface::Mode::ColorClassic || mode == level_model_surface::Mode::DetailClassic ||
         mode == level_model_surface::Mode::DetailPN || mode == level_model_surface::Mode::FlatDetail)
