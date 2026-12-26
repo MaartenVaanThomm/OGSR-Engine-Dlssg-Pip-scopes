@@ -247,11 +247,16 @@ struct GuideAxis
         // Retain the component still carried by the arms while braking.
         // An opposed correction takes up the slack without resetting a spring.
         const float catchUp = Unit(-19.f*demand*front.x);
-        load += (demand-load)*(-std::expm1(-(12.f+31.f*catchUp)*dt));
-        const float coast = load*Unit((load-demand)*load/(load*load+.0003f))*(1.f-catchUp);
+        // A final, shorter substep is common at 90 and 144 Hz. Centre
+        // both drive and load in time before advancing the analytic springs.
+        const float k = -std::expm1(-.5f*(12.f+31.f*catchUp)*dt);
+        const float mid = load+(demand-load)*k;
+        load = mid+(demand-mid)*k;
+        const float coast = mid*Unit((mid-demand)*mid/(mid*mid+.0003f))*(1.f-catchUp);
         front.Advance((demand+2.20f*coast)*mass,(24.f+18.f*catchUp)*frequency,.62f,dt);
-        rear.Advance((load+1.10f*coast)*mass,(16.f+17.f*catchUp)*frequency,.57f,dt);
-        shoulder.Advance(rear.x,15.f*frequency,.80f,dt);
+        const float previous = rear.x;
+        rear.Advance((mid+1.10f*coast)*mass,(16.f+17.f*catchUp)*frequency,.57f,dt);
+        shoulder.Advance(.5f*(previous+rear.x),15.f*frequency,.80f,dt);
     }
 };
 
@@ -264,13 +269,15 @@ struct WristDrive
     void Step(float u, float v, float mass, float frequency, float dt)
     {
         // Smooth the drive estimate only. No mouse packet is a stop event.
-        const float k = -std::expm1(-40.f*dt);
-        rateX += (u-rateX)*k;
-        rateY += (v-rateY)*k;
-        const float length = std::sqrt(.21f*.21f+rateX*rateX+rateY*rateY);
-        horizontal.Step(rateX/length,mass,frequency,dt);
-        vertical.Step(rateY/length,mass,frequency,dt);
-        roll.Advance(horizontal.front.x,11.f*frequency,.82f,dt);
+        const float k = -std::expm1(-.5f*40.f*dt);
+        const float x = rateX+(u-rateX)*k, y = rateY+(v-rateY)*k;
+        rateX = x+(u-x)*k;
+        rateY = y+(v-y)*k;
+        const float length = std::sqrt(.21f*.21f+x*x+y*y);
+        const float previous = horizontal.front.x;
+        horizontal.Step(x/length,mass,frequency,dt);
+        vertical.Step(y/length,mass,frequency,dt);
+        roll.Advance(.5f*(previous+horizontal.front.x),11.f*frequency,.82f,dt);
     }
 
     void Apply(Pose& p, float amount) const
@@ -300,7 +307,7 @@ struct Rig
     Axis lateral, lift, depth, lead, tilt, bank;
     Axis eyeX, eyeY, shoulderX, shoulderY, shoulderZ, elbow;
     Axis kick, rise, rock, step, strideX, brake;
-    Axis turn, lean, support, strideRoll;
+    Axis turn, lean, support, strideRoll, headLean;
     Body body{};
     ArmMomentum momentum{};
     WristDrive guide{};
@@ -374,7 +381,10 @@ struct Rig
             // Sustained turns load the shoulder girdle. A short reversal changes
             // the wrist first, while the two shoulders retain their angular velocity.
             turn.Advance(driving*(.046f*h+.006f*in.right),12.f*tension,.76f,s);
-            lean.Advance(.22f*bank.x+.003f*in.right,14.f*tension,.70f,s);
+            // The presented eye only shares the strafe component. A wrist
+            // switch or inertia change cannot steer the camera through bank.
+            headLean.Advance(.003f*in.right,14.f*tension,.70f,s);
+            lean.Advance(.22f*bank.x,14.f*tension,.70f,s);
             support.Advance(.016f*h-.009f*p+.12f*kick.x,17.f*tension,.72f,s);
             shoulderX.Advance(guided ? 0.f : .31f*(eyeX.x-.22f*Bound(lagX,.04f)),22.f*tension,.72f,s);
             shoulderY.Advance(guided ? 0.f : .31f*(eyeY.x+.22f*Bound(lagY,.03f)),22.f*tension,.72f,s);
@@ -421,7 +431,7 @@ struct Rig
         Pose result;
         const float bob = body.heave.x+body.compression.x;
         const float sway = body.lean.x+body.sweep.x;
-        result.eyeX = eyeX.x+.023f*lean.x+.19f*sway;
+        result.eyeX = eyeX.x+.023f*headLean.x+.19f*sway;
         result.eyeY = eyeY.x+.25f*step.x+.21f*bob;
         result.eyeYaw = -Bound(.20f*lagX,.011f);
         result.eyePitch = -Bound(.18f*lagY,.009f);
@@ -436,7 +446,7 @@ struct Rig
         result.shoulderZ = shoulderZ.x+.22f*kick.x+.43f*body.settle.x;
         result.elbow = elbow.x;
         result.twist = turn.x;
-        result.cant = lean.x+.45f*strideRoll.x+.52f*body.rock.x;
+        result.cant = lean.x+headLean.x+.45f*strideRoll.x+.52f*body.rock.x;
         result.brace = support.x-.8f*bob;
         if (carry)
         {
