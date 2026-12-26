@@ -4,6 +4,30 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Obraz w ruchu po [wersji 485](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/d1c22641380f279d1b05b232c30f04f7e8882236)
+
+Autor zmian, testów i opisu — GPT-6 (Codex). Niezależny przegląd projekcji — GPT-6.2 Sol.
+
+Przy obrocie w miejscu w pełnym ADS środek siatki ma pozostać na wskazanym punkcie sceny, nawet gdy przesuwa się obudowa. Podczas chodu obraz i siatka mają razem przesuwać się w okularze przez cały krok. Zostają miękki gradient i przeciwstawny ostry sierp. Zmienia się przebieg zejścia z osi podczas chodu, więc kształt zaciemnienia w konkretnym momencie może być inny.
+
+### Skąd brała się różnica
+
+- W 485 środek podczas pełnego ADS wciąż w 38% podążał za obudową. Teraz przy aktywnej optyce środek przechodzi płynnie na rzut kierunku celowania. Przesunięcie chodu dodaje się do tego samego punktu dla sceny i siatki. Pod środkiem znaku pozostaje ta sama próbka PiP. Przy dużym zejściu z osi znak może zasłonić krawędź. Nie przyciągamy go wtedy do brzegu. Zob. `Game/Resources_SoC_1.0006/gamedata/shaders/r3/pip_ads_rig.h:58–70,90–132,159–165` i w tym samym katalogu `3dss_reticle.ps:693–694,801,816`, `3dss_reticle_pso.ps:915–916,1023,1038`, `3dss_reticle_susat.ps:943–944,1051,1066`.
+- W 485 kolejne kontakty stóp wzbudzały osobne impulsy. Teraz droga przebyta od kontaktu steruje przenoszeniem ciężaru w bok i w pionie. Ręce przechodzą na drugą stronę jeszcze przed następnym kontaktem. Pozostaje słabszy impuls przy postawieniu stopy. Sprężyny wygaszają ruch po zatrzymaniu. Zob. `ogsr_engine/Include/pip_ads_rig.h:136–194,408–456`.
+- Przesunięcie obrazu bierze tylko część ruchu od chodu, z uwzględnieniem wspólnego ruchu oka, przeciwobrotu, proporcji kadru i powiększenia PiP. Przyjęto ramię 0,34 m i miękki limit 3% wysokości ekranu. To parametry do oceny w grze. Obliczenie nie zmienia sygnału myszy ani kierunku strzału. Zob. `ogsr_engine/Include/pip_ads_rig.h:490–509`, `ogsr_engine/xrGame/ImmersionMotion.cpp:156–166,303–333`, `ogsr_engine/xrGame/player_hud.cpp:1395–1412`, `ogsr_engine/Layers/xrRender/Blender_Recorder_StandartBinding.cpp:436–447,918–922`.
+
+### Porównanie w grze
+
+W pełnym ADS wyceluj w pionową krawędź. Zrób krótkie korekty myszą w obu kierunkach, następnie przejdź kilka kroków w przód, w tył i na boki bez poruszania myszą. Obserwuj krawędź względem siatki i oprawy, także w połowie kroku. Po zatrzymaniu sprawdź wygaszenie. Powtórz z wyłączonym przesunięciem obrazu. Przywróć ustawienie domyślne po próbie.
+
+| Komenda | Znaczenie |
+|---|---|
+| `g_pip_ads_walk_image 0` | Wyłącza tylko dodatkowe przesunięcie sceny i siatki od chodu. Ręce i przesłony nadal pracują. |
+| `g_pip_ads_walk_image 1` | Ustawienie domyślne. Zakres ciągły 0–2. Wymaga aktywnej optyki, ruchu ciała i powiększenia PiP powyżej 1. |
+| `g_pip_ads_log 1` | Wpis `[pip_walk]` pokazuje ruch w mm i zadane przesunięcie w pikselach przed przejściem ADS. Po próbie wyłącz przez `g_pip_ads_log 0`. |
+
+Rejestracja i ustawienia są w `ogsr_engine/xrGame/console_commands.cpp:1835–1846` oraz `ogsr_engine/xrGame/ImmersionMotion.cpp:90–100,305`. Próba w `tests/test_pip_ads_rig.cpp:878–944` odtwarza 275 klatek i 11 kontaktów ze stałą przybliżoną prędkością i czasem klatki. Numery 2666–2940 dotyczą testu 485. WARP w `tests/test_pip_ads_optics.cpp:167–305,437–459` sprawdza trzy shadery, współrzędne obrazu pod znakiem i zachowanie przy pełnym zaciemnieniu. Te testy syntetyczne wymagają uzupełnienia oceną płynności i kierunków w grze.
+
 ## Prowadzenie przednią ręką i przejścia po [wersji 426](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/fb074a7e601dcd9b15b86955ca6b094e6e5cf656)
 
 Autor implementacji, testów i opisu — GPT-6 (Codex). Przegląd przejść i analiza próbek wejścia — GPT-6.2 Sol.
