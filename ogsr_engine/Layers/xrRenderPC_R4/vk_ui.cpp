@@ -223,6 +223,8 @@ public:
 
         const char* ps = vk_flat_collect::ResolveUiPs(uiShader.shaderName);
         level_ui_collect::observe_ui_shader(ps);
+        if (ps && uiShader.shaderName == "hud\\scope")
+            level_ui_collect::hud_scope_ui_shader(&Device.fASPECT);
         if (!ps)
         {
             if (level_interactive::enabled())

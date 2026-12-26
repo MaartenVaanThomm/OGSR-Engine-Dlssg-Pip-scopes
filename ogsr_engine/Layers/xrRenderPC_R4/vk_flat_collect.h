@@ -54,7 +54,8 @@ inline void ReportUnknown(const char* kind, const std::string& shaderName)
 inline const char* ResolveUiPs(const std::string& shaderName)
 {
     if (shaderName == "hud\\default" || shaderName == "hud\\cursor" ||
-        shaderName == "hud\\fog_of_war" || shaderName == "stub_default")
+        shaderName == "hud\\fog_of_war" || shaderName == "stub_default" ||
+        shaderName == "hud\\scope") // r3\hud_scope, its batches rewritten by level_ui_hud_scope
     {
         return "stub_default";
     }

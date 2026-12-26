@@ -35,8 +35,10 @@
 #include <vector>
 
 #include "../../Include/level_ui.h"
+#include "../../Include/level_ui_hud_scope.h"
 #include "../xrRenderPC_R4/level_ui_images.h"
 #include "../xrRenderPC_R4/level_ui_tap.h"
+#include "../xrRenderPC_R4/level_interactive.h"
 
 namespace level_ui_collect
 {
@@ -78,6 +80,7 @@ struct UiShader
     bool valid = false;
     bool omitted = false; // interactive: unknown material, batches skipped
     std::string ps;
+    const float* hudScopeAspect = nullptr; // hud_scope bound: read at submit, when R4 binds it
 };
 
 inline Clip g_clip{};
@@ -217,6 +220,7 @@ inline void set_clip(bool set, std::int32_t left, std::int32_t top, std::int32_t
 // element. Cleared on the default path so no stale identity can be submitted.
 inline void observe_ui_shader(const char* ps)
 {
+    detail::g_uiShader.hudScopeAspect = nullptr;
     detail::g_uiShader.omitted = false;
     detail::g_uiShader.valid = (ps != nullptr && ps[0] != '\0');
     if (detail::g_uiShader.valid)
@@ -227,9 +231,11 @@ inline void observe_ui_shader(const char* ps)
 
 // Interactive play: the bound material is unknown, so its batches are not drawn.
 inline void omit_ui_shader() { detail::g_uiShader.omitted = true; }
+inline void hud_scope_ui_shader(const float* aspect) { detail::g_uiShader.hudScopeAspect = aspect; }
 
 inline void clear_ui_shader()
 {
+    detail::g_uiShader.hudScopeAspect = nullptr;
     detail::g_uiShader.omitted = false;
     detail::g_uiShader.valid = false;
     detail::g_uiShader.ps.clear();
@@ -317,6 +323,25 @@ inline void submit_ui(std::uint32_t displayWidth, std::uint32_t displayHeight, s
             detail::fail("ui_triangle_layout");
             return;
         }
+    }
+
+    if (detail::g_uiShader.hudScopeAspect)
+    {
+        if (const char* refusal = level_ui_hud_scope::apply(vertices, *detail::g_uiShader.hudScopeAspect))
+        {
+            // Interactive play leaves the batch out; a replay run fails.
+            if (!level_interactive::enabled())
+                detail::fail(refusal);
+            else
+            {
+                static const char* named = nullptr;
+                if (named != refusal)
+                    Msg("! VKUI NOT DRAWN %s name=%s", named = refusal, atlasName ? atlasName : "-");
+            }
+            return;
+        }
+        if (vertices.empty())
+            return;
     }
 
     level_ui::Draw draw;
