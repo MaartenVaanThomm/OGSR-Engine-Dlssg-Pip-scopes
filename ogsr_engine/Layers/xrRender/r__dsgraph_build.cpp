@@ -823,7 +823,16 @@ void R_dsgraph_structure::build_subspace(const IRender_Sector::sector_id_t& star
                         continue;
                 }
 
-                for (auto& view : sector->r_frustums)
+                // Reference replay: r_frustums of a sector this pass's traversal did not reach (or of any sector, in a
+                // pass without traversal) were left by whichever pass traversed it last, so the answer depends on pass
+                // order. Such an object is tested against this pass's own frustum. r_sectors is checked as well:
+                // each traverser counts its own markers, so a leftover stamp of another one can be equal.
+                const bool leftover = ImmersionReplay::ReferenceActive() &&
+                    (start_sector_id == IRender_Sector::INVALID_SECTOR_ID || PortalTraverser.marker() != sector->r_marker ||
+                        std::find(PortalTraverser.r_sectors.begin(), PortalTraverser.r_sectors.end(), sector) == PortalTraverser.r_sectors.end());
+                const std::span<const CFrustum> views = leftover ? std::span<const CFrustum>(&frustum, 1)
+                                                                 : std::span<const CFrustum>(sector->r_frustums.data(), sector->r_frustums.size());
+                for (const auto& view : views)
                 {
                     if (!view.testSphere_dirty(spatial->spatial.sphere.P, spatial->spatial.sphere.R))
                         continue;

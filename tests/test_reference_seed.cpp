@@ -93,6 +93,7 @@ TEST(ReferenceSeed, WorkerJobAndRayTestGuardsArePresent)
         {"xrGame/vision_client.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceVisionSeed + ImmersionReplay::ReferenceTick() + m_object->ID());"},
         {"xrGame/CustomMonster.cpp", "RunReferenceInline(vision);"},
         {"xrGame/vision_client.cpp", "RunReferenceInline(vision);"},
+        {"Layers/xrRender/r__dsgraph_build.cpp", "const bool leftover = ImmersionReplay::ReferenceActive() &&"},
     };
     for (const auto& site : sites)
     {
