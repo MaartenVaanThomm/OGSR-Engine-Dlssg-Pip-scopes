@@ -16,6 +16,7 @@
 uniform float4 ssr_setup; // x: SSR Resolution | y: Blur Intensity | z: Temporal Intensity
 uniform float4 ssfx_ssr_2; // x: Intensity | y: Sky Intensity | z: Weapon Intensity | w: Max Weapon Intensity
 uniform float4 ssfx_is_underground;
+uniform float4 ssr_length; // length of the ray in m, number of steps
 
 Texture2D s_vollight;
 
@@ -39,8 +40,10 @@ float4 SSFX_ssr_fast_ray(float3 ray_start_vs, float3 ray_dir_vs, float2 tc)
 	uv_noise.x *= screen_res.x / screen_res.y;
 	float noise = s_vollight.Sample(smp_linear, uv_noise).x * ssr_setup.w * 0.1f;
 
-	// Initialize Ray
-	RayTrace ssr_ray = SSFX_ray_init(ray_start_vs, ray_dir_vs, 150, q_ssr_steps[SSFX_SSR_QUALITY].x, 1.0f);
+	// Initialize Ray. A ray towards the camera ends before it, behind the camera the projection turns over
+	const int steps = ssr_length.y;
+	const float ray_len = ray_dir_vs.z < 0.0f ? min(ssr_length.x, -0.9f * ray_start_vs.z / ray_dir_vs.z) : ssr_length.x;
+	RayTrace ssr_ray = SSFX_ray_init(ray_start_vs, ray_dir_vs, ray_len, steps, 1.0f);
 
 	// Save the original step.x
 	float ori_x = ssr_ray.r_step.x;
@@ -51,8 +54,8 @@ float4 SSFX_ssr_fast_ray(float3 ray_start_vs, float3 ray_dir_vs, float2 tc)
 	float2 ray_check = 0;
 
 	// Ray-march
-	[unroll (q_ssr_steps[SSFX_SSR_QUALITY].x)]
-	for (int i = 0; i < q_ssr_steps[SSFX_SSR_QUALITY].x; i++)
+	[loop]
+	for (int i = 0; i < steps; i++)
 	{
 		// Ray out of screen...
 		if (ssr_ray.r_pos.y < 0.0f || ssr_ray.r_pos.y > 1.0f)
@@ -121,7 +124,7 @@ float4 SSFX_ssr_fast_ray(float3 ray_start_vs, float3 ray_dir_vs, float2 tc)
 		}
 
 		// Step the ray
-		ssr_ray.r_pos += ssr_ray.r_step * (1.0f + noise.x * (1.0f - smoothstep(0, q_ssr_steps[SSFX_SSR_QUALITY].x * 0.33f, i)));
+		ssr_ray.r_pos += ssr_ray.r_step * (1.0f + noise.x * (1.0f - smoothstep(0, steps * 0.33f, i)));
 		//ssr_ray.r_pos += ssr_ray.r_step * (1.0f + (1.0f - smoothstep(0, q_ssr_steps[SSFX_SSR_QUALITY].x * 0.33f, i)));
 	}
 

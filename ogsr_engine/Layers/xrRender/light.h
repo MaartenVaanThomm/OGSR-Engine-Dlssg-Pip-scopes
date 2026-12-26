@@ -45,6 +45,7 @@ public:
 
     float m_volumetric_intensity;
     float m_volumetric_distance;
+    int m_volumetric_rank{};
 
     float fBlend; // For flares
 
@@ -119,6 +120,7 @@ public:
 
     virtual void set_volumetric_intensity(float fValue) { m_volumetric_intensity = fValue; }
     virtual void set_volumetric_distance(float fValue) { m_volumetric_distance = fValue; }
+    virtual void set_volumetric_rank(int value) { m_volumetric_rank = value; }
 
     virtual void set_position(const Fvector& P);
     virtual void set_rotation(const Fvector& D, const Fvector& R);

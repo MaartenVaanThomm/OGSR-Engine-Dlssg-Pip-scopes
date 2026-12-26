@@ -236,7 +236,7 @@ public:
 
             cmd_list.o_hemi = 0.75f * LT->get_hemi();
             cmd_list.o_sun = 0.75f * LT->get_sun();
-            cmd_list.o_sky = LT->get_sky();
+            cmd_list.o_sky = std::max(LT->get_sky(), 1.f / 255.f); // 0 is only for static geometry
 
             const float* o_hemi_cube = LT->get_hemi_cube();
 

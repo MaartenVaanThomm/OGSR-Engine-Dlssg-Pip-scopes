@@ -419,4 +419,5 @@ public:
 
 ENGINE_API extern Flags32 psEnvFlags;
 ENGINE_API extern float psVisDistance;
+ENGINE_API extern BOOL ps_r_sun_original;
 extern ENGINE_API float ps_r_sunshafts_intensity;

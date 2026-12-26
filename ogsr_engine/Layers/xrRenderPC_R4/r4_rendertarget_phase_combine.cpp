@@ -119,6 +119,7 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
         RenderScreenTriangle(cmd_list, rt_ssr2, s_ssr->E[0], [&]() {
             cmd_list.set_c("ssr_setup", ps_ssfx_ssr_1);
             cmd_list.set_c("ssfx_ssr_2", ps_ssfx_ssr_2);
+            cmd_list.set_c("ssr_length", ps_r_ssr_far ? 400.f : 150.f, ps_r_ssr_far ? 64.f : 24.f, 0.f, 0.f);
             cmd_list.set_c("m_current", m_current);
             cmd_list.set_c("m_previous", m_previous);
         });

@@ -268,6 +268,9 @@ Fvector4 ps_ssfx_terrain_offset{};
 float ps_r_ssgi{}, ps_r_ssgi_distance{30.f}, ps_r_ssgi_occlusion{1.f}; // Intensity (0 turns the stage off), ray length in m, how much of the sky light it takes away
 float ps_r_hud_light{1.f}, ps_r_hud_gloss{1.f}, ps_r_indoor_light{1.f}; // Light on the weapon in hand and its gloss; sky and bounced light in interiors. For shader packs
 float ps_r_cloud_shadows{}; // Strength of the moving cloud shadows (texture sunmask)
+float ps_r_leaf_light{}; // Sunlight through leaves and grass. For shader packs
+int ps_r_lamp_beams{2}; // Beams of spot lamps: 0 - only marked by the level designer, 1 - and strong reflectors, 2 - all
+int ps_r_ssr_far{}; // Reflections on wet surfaces reach 400 m instead of 150
 
 Fvector4 ps_ssfx_ssr_1{1.f, 0.f, 0.f, 0.f}, ps_ssfx_ssr_2{1.f, 1.f, 0.2f, 0.015f};
 
@@ -1073,6 +1076,9 @@ void xrRender_initconsole()
     CMD4(CCC_Float, "r_hud_gloss", &ps_r_hud_gloss, 0.f, 2.f);
     CMD4(CCC_Float, "r_indoor_light", &ps_r_indoor_light, 0.f, 2.f);
     CMD4(CCC_Float, "r_cloud_shadows", &ps_r_cloud_shadows, 0.f, 1.f);
+    CMD4(CCC_Float, "r_leaf_light", &ps_r_leaf_light, 0.f, 2.f);
+    CMD4(CCC_Integer, "r_lamp_beams", &ps_r_lamp_beams, 0, 2);
+    CMD4(CCC_Integer, "r_ssr_far", &ps_r_ssr_far, 0, 1);
 
     CMD4(CCC_Float, "ssfx_exposure", &ps_r2_img_exposure, 0.5f, 1.5f);
     CMD4(CCC_Float, "ssfx_gamma", &ps_r2_img_gamma, 0.5f, 1.5f);

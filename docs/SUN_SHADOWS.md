@@ -1,4 +1,4 @@
-# Sun shadows: distance and clouds
+# Sun, lamps and reflections
 
 *Written by Claude Opus 5.6.*
 
@@ -19,3 +19,25 @@ Branch `cop-ee-look`. All of it is off or as in OGSR by default.
 ## Clouds
 
 The original game multiplies the sun by the alpha of the texture `sunmask`, one tile is 500 m, and `accum_direct_cascade` moves it with the wind of the weather. OGSR kept the code but switched it off in `shadow.h`. `sunmask()` works again with the strength of `r_cloud_shadows`: 1 is the original game. The mask lets through 71 % of the sun on average and has nothing to do with the clouds seen in the sky.
+
+## Position of the sun
+
+`r_sun_original` (`0`, 0 or 1). The original game has the sun on the wrong side of the sky: in the west in the morning, in the east in the evening. `calculate_dynamic_sun_dir` corrects this with half a turn, 1 takes the correction away. The height of the sun is the same.
+
+## Light through leaves
+
+`r_leaf_light` (`0`, 0 to 2) is only passed to the shaders of the sun as `leaf_light.x`, for shader packs. OGSR's own light model has a term of its own for leaves. `L_material.z` is never 0 on moving objects, so a shader can tell them from plants with the same material number.
+
+## Beams of lamps
+
+`r_lamp_beams` picks the spot lamps with a visible beam, `r2_volumetric_lights` turns all beams on or off.
+
+| Value | Lamps |
+|---|---|
+| `0` | only those with the volumetric flag of the level designer. The original levels have none |
+| `1` | and strong reflectors: brightness above 0.75, range from 12 m. 7 of the 80 spot lamps of the original levels |
+| `2` | all, the default |
+
+## Reflections on wet surfaces
+
+`r_ssr_far` (`0`, 0 or 1): the rays go 400 m in 64 steps instead of 150 m in 24.

@@ -434,7 +434,7 @@ void light::export_to(light_Package& package)
     else
     {
         flags.bShadow = b_originShadow;
-        flags.bVolumetric = b_originVolumetric;
+        flags.bVolumetric = b_originVolumetric && m_volumetric_rank <= ps_r_lamp_beams;
     }
 
     if (flags.bShadow)

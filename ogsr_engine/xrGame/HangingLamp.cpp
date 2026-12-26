@@ -122,6 +122,9 @@ BOOL CHangingLamp::net_Spawn(CSE_Abstract* DC)
         // Для спота ставим такие значения, потому что в спавне спотов волюметрик вообще мог не быть включен и там слишком задранные значения, которые будут плохо выглядеть с новым волюметриком
         light_render->set_volumetric_intensity(0.25f);
         light_render->set_volumetric_distance(1.0f);
+        // r_lamp_beams: 0 - only lamps with the flag of the level designer, 1 - and strong reflectors, 2 - all
+        const bool reflector = lamp->brightness > 0.75f && lamp->range >= 12.f;
+        light_render->set_volumetric_rank(lamp->flags.is(CSE_ALifeObjectHangingLamp::flVolumetric) ? 0 : reflector ? 1 : 2);
     }
     else
     {
