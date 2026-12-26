@@ -84,6 +84,9 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     bool fitted = pip_ads_track.w > .0001;
     float R = fitted ? clamp(pip_ads_track.w,.007,.018) : .011;
     float2 decentre = fitted ? pip_ads_track.xy/R : -off/R-.42*residual;
+    // Increase sensitivity close to the axis without multiplying a large
+    // displacement a second time. This radial mapping stays monotonic.
+    decentre *= 1+1.80*exp(-10.8*dot(decentre,decentre));
     float dz = fitted ? pip_ads_track.z : relief;
     // Separate axial eye relief, lateral pupil clipping and the two stops.
     // Normalize by the on-axis overlap at each point of the field.
@@ -92,7 +95,7 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     float2 q = 2*(uv-.5);
     float r = length(q);
     float mag = o.magnification;
-    float eyeR = .275;
+    float eyeR = .338;
     float exitR = lerp(.81,.59,mag)*(1-.29*saturate(axial));
     float fieldRadius = (exitR-.5*eyeR)*.86;
     float2 field = q*fieldRadius;
@@ -109,7 +112,8 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     float farR = lerp(.08,1.08,opening)/(1+.58*axial);
     float farD = length(farQ), nearD = length(nearQ);
     float aa = clamp(2*(length(a)+length(b)),.003,.045);
-    float farStop = 1-smoothstep(farR-.052-aa,farR+.012+aa,farD);
+    float feather = .19*smoothstep(0,.5,length(decentre));
+    float farStop = 1-smoothstep(farR-.052-aa-feather,farR+.012+aa+feather,farD);
     float nearStop = 1-smoothstep(.964-aa,1.002+aa,nearD);
     float barrel = 1-smoothstep(.985-aa,1.005+aa,r);
     o.transmission = pupil*(nearStop*farStop*barrel*gate*opening);

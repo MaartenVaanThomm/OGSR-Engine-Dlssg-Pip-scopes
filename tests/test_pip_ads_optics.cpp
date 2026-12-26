@@ -372,6 +372,45 @@ TEST(PipOptics, RenderLensWithWarp)
     std::printf("[PipOptics] WARP centre=%.5f rimRGB=%.5f/%.5f/%.5f pupilLR=%.4f/%.4f arcLR=%u/%u\n",
         middle.g,at(clear,106).r,at(clear,106).g,at(clear,106).b,at(right,31).a,at(right,96).a,l,r);
 }
+TEST(PipOptics, SoftPupilAtSmallDecentre)
+{
+    OpticsProbe probe;
+    const auto area = [&](float offset, float radius, float power)
+    {
+        const auto clear = probe.Render(1,0,0,1,power,1,radius);
+        const auto dim = probe.Render(1,offset,0,1,power,1,radius);
+        int visible = 0, dark = 0, gradient = 0;
+        for (size_t i=0;i<clear.size();++i)
+        {
+            if (clear[i].a < .05f) continue;
+            const float light = dim[i].a/clear[i].a;
+            ++visible;
+            if (light <= .50f) ++dark;
+            if (light > .10f && light < .90f) ++gradient;
+        }
+        CHECK(visible > 0);
+        const float fraction = float(dark)/float(visible);
+        const float centre = dim[64*side+64].a;
+        std::printf("[PipCoverage] R=%.2f offset=%.2f loss50=%.3f soft=%.3f centre=%.3f\n",
+            radius*1000.f,offset*1000.f,fraction,float(gradient)/float(visible),centre);
+        if (offset == .0035f)
+        {
+            CHECK(centre > .5f);
+            CHECK(gradient > visible/3);
+        }
+        return fraction;
+    };
+    for (float radius : {.01001f,.01207f})
+    {
+        const float power = radius < .011f ? 3.39f : 6.85f;
+        const float small = area(.001f,radius,power);
+        const float correction = area(.0035f,radius,power);
+        const float stride = area(.0065f,radius,power);
+        CHECK(small < correction && correction < stride);
+        CHECK(correction > .35f && correction < .60f);
+    }
+}
+
 TEST(PipOptics, LegacyLayersDoNotLeakIntoAds)
 {
     for (const char* name : {"3dss_reticle.ps","3dss_reticle_pso.ps","3dss_reticle_susat.ps"})
