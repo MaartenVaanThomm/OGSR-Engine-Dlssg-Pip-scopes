@@ -86,6 +86,10 @@ def check_switches(run, name, expected):
     got = dict(re.findall(r"Test switch (OGSR_\w+)=([^\r\n]*)", text))
     need(len(counts) == 1 and int(counts[0]) == len(got),
          f"{name}: the log does not list the test switches; run it with the current exe")
+    # OGSR_VK_OUTPUT names a folder, it switches nothing: -level_ui makes the engine want it, and the
+    # engine logs it with the test switches. Allowed on a Vulkan run, never on an R4 run.
+    if any(k.startswith("OGSR_VK_") for k in expected):
+        got.pop("OGSR_VK_OUTPUT", None)
     for key, value in got.items():
         need(key in expected, f"{name}: {key}={value} is set, the control does not call for it")
     for key, pattern in expected.items():
