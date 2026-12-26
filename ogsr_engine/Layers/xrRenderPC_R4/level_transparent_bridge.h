@@ -559,6 +559,7 @@ inline bool considerModelDraw(level_transparent::Draw& draw, const Item& item, c
     draw.ordinal = ordinal;
     draw.family = family;
     draw.fadeScale = std::string_view(vsn).starts_with("model_distort4ghost_") ? 1.3f : 0.f;
+    draw.inverseFade = std::string_view(vsn) == "model_distort_inv_0";
     draw.distance2 = distance2;
     draw.lod = lod;
     draw.model = std::move(geometry);

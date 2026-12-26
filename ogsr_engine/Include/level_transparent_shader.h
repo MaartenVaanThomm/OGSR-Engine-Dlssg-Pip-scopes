@@ -222,7 +222,12 @@ VSOutput VSMain(VSInput input)
 #endif
 #if TRANSPARENT_FAMILY >= 8 && TRANSPARENT_FAMILY <= 10
     // R4 model_distort.vs: rim fade, fog from the model-space position.
-    output.fade = 1.0f - abs(dot(safeNormalize(viewPos), safeNormalize(viewN)));
+    float facing = abs(dot(safeNormalize(viewPos), safeNormalize(viewN)));
+    output.fade = 1.0f - facing;
+#if TRANSPARENT_FAMILY == 8
+    if (material.y != 0.0f)
+        output.fade = facing; // model_distort_inv.vs
+#endif
     // model_distort4ghost.vs: 1.3 times the same rim fade.
     if (material.w != 0.0f)
         output.fade *= material.w;

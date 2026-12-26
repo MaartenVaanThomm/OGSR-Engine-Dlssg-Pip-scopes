@@ -140,6 +140,7 @@ struct Draw {
     std::uint32_t lightImage = UINT32_MAX;
     // model_distort rim fade multiplier: 1.3 for model_distort4ghost.vs, 0 = one.
     float fadeScale = 0.f;
+    bool inverseFade = false; // model_distort_inv_0, colour only
 };
 
 struct Stream {
@@ -255,6 +256,7 @@ inline bool classify(std::string_view vs, std::string_view ps, std::uint32_t inf
         {"model_distort4glass_4", "particle_distort", 4, Family::Glass},
         {"3dss_reticle_0", "3dss_reticle", 0, Family::Scope},
         {"model_distort_0", "particle_hard", 0, Family::DistortColour},
+        {"model_distort_inv_0", "particle_hard", 0, Family::DistortColour},
         {"model_distort_1", "particle_hard", 1, Family::DistortColour},
         {"model_distort_2", "particle_hard", 2, Family::DistortColour},
         {"model_distort4ghost_1", "particle_hard", 1, Family::DistortColour},
@@ -347,6 +349,8 @@ inline bool validateModelDraw(const Draw& d, const float viewProjection[16], boo
         if (g.alpha || g.alphaRef != 0.f)
             return false;
         if (!g.mesh)
+            return false;
+        if (d.inverseFade && (d.family != Family::DistortColour || g.mesh->influences != 0u || d.fadeScale != 0.f))
             return false;
         if (!allowedInfluences(d.family, g.mesh->influences))
             return false;

@@ -569,7 +569,9 @@ private:
             constants.eyeTime[2] = view.wallmarks.eye[2];
             constants.eyeTime[3] = view.weather.time;
             constants.material[0] = d.hemi;
-            constants.material[1] = d.sun;
+            // DistortColour does not use sun lighting. Its mask has a
+            // separate, ordinary model_distort vertex shader.
+            constants.material[1] = d.inverseFade ? 1.f : d.sun;
             constants.material[2] = stream.affects;
             constants.material[3] = d.fadeScale;
             std::memcpy(constants.actorParams, stream.actorParams, sizeof(constants.actorParams));

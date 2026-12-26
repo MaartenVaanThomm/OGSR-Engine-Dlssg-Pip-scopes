@@ -976,6 +976,10 @@ TEST(LevelTransparent, ValidateDistortModels) {
     const TextureCatalog tex;
     Family family{};
     CHECK(classify("model_distort_0", "particle_hard", 0, family) && family == Family::DistortColour);
+    CHECK(classify("model_distort_inv_0", "particle_hard", 0, family) && family == Family::DistortColour);
+    CHECK(level_transparent::addedInM3(family, 0));
+    CHECK(!classify("model_distort_inv_0", "particle_hard", 1, family));
+    CHECK(!classify("model_distort_inv_0", "particle_distort", 0, family));
     CHECK(classify("model_distort_1", "particle_distort", 1, family) && family == Family::DistortMask);
     Stream s;
     s.active = true;
@@ -989,6 +993,10 @@ TEST(LevelTransparent, ValidateDistortModels) {
     wrongList.generation = 1;
     wrongList.sorted = {d}; // xdistortcolorl: strict-sorted colour pass
     CHECK(validate(wrongList, vp, cat, tex, true));
+    wrongList.sorted[0].inverseFade = true;
+    CHECK(validate(wrongList, vp, cat, tex, true));
+    wrongList.sorted[0].fadeScale = 1.3f;
+    CHECK(!validate(wrongList, vp, cat, tex, true));
     d.family = Family::DistortMask;
     Stream mask;
     mask.active = true;
