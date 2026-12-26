@@ -80,7 +80,7 @@ constexpr uint32_t kMaxDraws = 16384;
 constexpr uint32_t kUv24 = 24;
 constexpr uint32_t kUv28 = 28;
 
-static_assert(vk_game::version == 14, "DeferredSurface requires the staged ABI 14 headers");
+static_assert(vk_game::version == 15, "DeferredSurface requires the staged ABI 15 headers");
 static_assert(sizeof(level_surface::DeferredConstants) == kConstantsBytes,
     "DeferredConstants must stay 256 bytes");
 static_assert(offsetof(level_surface::DeferredConstants, materialValue) == 88,

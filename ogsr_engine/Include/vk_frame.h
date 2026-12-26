@@ -1272,7 +1272,7 @@ struct Checker
         for (uint32_t i = 0; i < e.count; ++i)
         {
             ordinal = i;
-            if (!level_equipment::supports(static_cast<level_model_surface::Mode>(e.bindings[i].mode)))
+            if (!level_equipment::supports(static_cast<level_model_surface::Mode>(e.bindings[i].mode), true))
                 return fail("equipment", "binding_mode");
             if (!binding(e.bindings[i], "equipment"))
                 return false;
@@ -1839,9 +1839,9 @@ inline bool checkSources(const Input& input, std::string& error)
         return fail("source_wallmarks_invalid");
     if (v.meadow.active && !level_meadow::validate(v.meadow, false))
         return fail("source_meadow_invalid");
-    if (v.equipment.active && !level_equipment::validate(v))
+    if (v.equipment.active && !level_equipment::validate(v, true))
         return fail("source_equipment_invalid");
-    if (v.emissive.active && !level_emissive::validate(v.emissive, v.viewProjection, false, v.handsProjection))
+    if (v.emissive.active && !level_emissive::validate(v.emissive, v.viewProjection, false, v.handsProjection, true))
         return fail("source_emissive_invalid");
     if (v.forward.active && !level_forward::validateMaterials(v.forward, cat, textures, false))
         return fail("source_forward_invalid");
@@ -2221,7 +2221,7 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
         for (std::size_t i = 0; i < v.equipmentBindings.size(); ++i)
         {
             const level_model_surface::Binding& b = v.equipmentBindings[i];
-            const bool hud = b.mode == level_model_surface::Mode::Hud;
+            const bool hud = b.mode == level_model_surface::Mode::Hud || b.mode == level_model_surface::Mode::HudFlat;
             vk_game::DeferredModelBinding record{};
             if (!m_packet.modelBinding(b, hud, m_equipmentDraws[i].vertexCount, record))
                 return fail("equipment_binding_invalid");

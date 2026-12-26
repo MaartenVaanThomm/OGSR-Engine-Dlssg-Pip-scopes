@@ -169,7 +169,20 @@ inline Image expected(const Scene& s, const Tolerance& t, Control control = Cont
             {
                 const Vertex& v = vertices[mesh.indices[d.model.firstIndex + first + k]];
                 float local[3]{v.position[0], v.position[1], v.position[2]};
-                if (mesh.influences)
+                if (mesh.influences == 2u)
+                {
+                    for (int r = 0; r < 3; ++r)
+                    {
+                        local[r] = 0.f;
+                        for (int b = 0; b < 2; ++b)
+                        {
+                            const float* rows = d.model.palette + size_t{v.joints[b]} * 12;
+                            local[r] += v.weights[b] * (v.position[0] * rows[r * 4] + v.position[1] * rows[r * 4 + 1] +
+                                v.position[2] * rows[r * 4 + 2] + rows[r * 4 + 3]);
+                        }
+                    }
+                }
+                else if (mesh.influences)
                 {
                     const float* rows = d.model.palette + size_t{v.joints[0]} * 12;
                     for (int r = 0; r < 3; ++r)

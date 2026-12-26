@@ -1167,7 +1167,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     if (weights < 1u || weights > 4u)
         return levelEquipmentFail("equipment_influences_unsupported");
     if (const char* issue = level_preview::equipmentShaderIssue(vsName, psName, rigid,
-            hs && hs->present, ds && ds->present, weights))
+            hs && hs->present, ds && ds->present, weights, level_backend::collecting()))
         return unsupported(level_preview::Issue::Shader, issue, vsName, psName);
 
     level_equipment_bridge::State& s = level_equipment_bridge::state();
@@ -1459,7 +1459,8 @@ void levelModelConsiderEquipment(const R_dsgraph::mapSorted_T::value_type& item)
         return;
     }
     level_model_surface::Binding binding{};
-    const bool hudMaterial = std::strcmp(pass->ps->cName.c_str(), "deffer_base_hud_bump-hq") == 0;
+    const bool hudMaterial = std::strcmp(pass->ps->cName.c_str(), "deffer_base_hud_bump-hq") == 0 ||
+        (level_backend::collecting() && std::strcmp(pass->ps->cName.c_str(), "deffer_base_hud_flat") == 0);
     const char* error = level_collect_harvest::buildBinding(
         pass, skeleton, lt, hudMaterial, static_cast<u32>(draw.geometry->vb.size()),
         calcLOD(item.first), &Device.mProject_hud.m[0][0], binding);

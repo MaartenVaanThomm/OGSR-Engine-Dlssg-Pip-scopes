@@ -48,7 +48,7 @@ struct EmissivePass::State
     VkDescriptorSetLayout setLayout{};
     VkPipelineLayout layout{};
     VkDescriptorPool pool{};
-    VkPipeline pipelines[3][2][2]{}; // [tip][one bone][cull none]
+    VkPipeline pipelines[3][3][2]{}; // [tip][influences][cull none]
     MappedBuffer constants, palettes, vertices, indices;
 
     State(VkPhysicalDevice physical, VkDevice device, VkFormat color)
@@ -67,19 +67,22 @@ struct EmissivePass::State
     }
 
     // The stride is the mesh's, so it is dynamic.
-    VkPipeline createPipeline(uint32_t colour, bool skinned, VkCullModeFlags cull) const
+    VkPipeline createPipeline(uint32_t colour, uint32_t influences, VkCullModeFlags cull) const
     {
         const VkVertexInputBindingDescription bindings[1]{{0, 44, VK_VERTEX_INPUT_RATE_VERTEX}};
-        const VkVertexInputAttributeDescription attributes[3]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
-            {1, 0, VK_FORMAT_R32G32_SFLOAT, 12}, {2, 0, VK_FORMAT_R16G16B16A16_UINT, 20}};
+        const VkVertexInputAttributeDescription attributes[4]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+            {1, 0, VK_FORMAT_R32G32_SFLOAT, 12}, {2, 0, VK_FORMAT_R16G16B16A16_UINT, 20},
+            {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 28}};
         PipelineDesc desc;
-        desc.vertex = skinned ? Shader{n7_spv::emissive1_VSMain, "VSMain"} : Shader{n7_spv::emissive0_VSMain, "VSMain"};
+        desc.vertex = influences == 2u ? Shader{n7_spv::emissive2_VSMain, "VSMain"}
+            : influences == 1u          ? Shader{n7_spv::emissive1_VSMain, "VSMain"}
+                                        : Shader{n7_spv::emissive0_VSMain, "VSMain"};
         desc.pixel = colour == 0u ? Shader{n7_spv::emissive_PSMain, "PSMain"}
             : colour == 1u        ? Shader{runtime_spv::TipRedPS, "TipRedPS"}
                                   : Shader{runtime_spv::TipLowPS, "TipLowPS"};
         desc.layout = layout;
         desc.bindings = bindings;
-        desc.attributes = {attributes, skinned ? 3u : 2u};
+        desc.attributes = {attributes, influences == 2u ? 4u : influences == 1u ? 3u : 2u};
         desc.dynamicStride = true;
         desc.colors = {&color, 1};
         desc.depth = kDepth;
@@ -119,10 +122,10 @@ struct EmissivePass::State
         layoutInfo.pSetLayouts = &setLayout;
         require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout), "emissive pipeline layout");
         for (uint32_t colour = 0; colour < 3; ++colour)
-            for (int skinned = 0; skinned < 2; ++skinned)
+            for (uint32_t influences = 0; influences < 3; ++influences)
             {
-                pipelines[colour][skinned][0] = createPipeline(colour, skinned != 0, VK_CULL_MODE_BACK_BIT);
-                pipelines[colour][skinned][1] = createPipeline(colour, skinned != 0, VK_CULL_MODE_NONE);
+                pipelines[colour][influences][0] = createPipeline(colour, influences, VK_CULL_MODE_BACK_BIT);
+                pipelines[colour][influences][1] = createPipeline(colour, influences, VK_CULL_MODE_NONE);
             }
     }
 
@@ -133,7 +136,7 @@ struct EmissivePass::State
         for (uint32_t i = 0; i < e.count; ++i)
         {
             const uint32_t mesh = e.draws[i].model.mesh;
-            if (mesh >= in.meshCount || in.meshes[mesh].influences > 1u)
+            if (mesh >= in.meshCount || in.meshes[mesh].influences > 2u)
                 throw std::runtime_error("emissive: mesh");
             vertexBytes += size_t{in.meshes[mesh].vertexCount} * in.meshes[mesh].stride;
             indexBytes += size_t{in.meshes[mesh].indexCount} * 2;

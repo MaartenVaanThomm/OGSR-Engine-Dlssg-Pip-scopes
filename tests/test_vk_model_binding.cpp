@@ -1,4 +1,4 @@
-// The module's scalar check against the engine's validateBinding, all 12 modes.
+// The module's scalar check against the engine's validateBinding, all 13 modes.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "mini_test.h"
 #include "../tools/renderer_research/nativevk/game/model_binding_check.h"
@@ -84,11 +84,11 @@ TEST(VkModelBinding, AnswersAsValidateBindingForAllModes)
     for (int i = 0; i < 16; ++i)
         fields.push_back([i](Binding& b) -> float& { return b.tessProjection[i]; });
     size_t cases = 0, rejected = 0, different = 0;
-    for (uint32_t m = 1; m <= 12; ++m)
+    for (uint32_t m = 1; m <= 13; ++m)
     {
         const Mode mode = static_cast<Mode>(m);
-        const bool hands = mode == Mode::Hud || mode == Mode::HudPN;
-        CHECK(level_model_surface::validateBinding(validFor(mode), hands, 3, false));
+        const bool hands = mode == Mode::Hud || mode == Mode::HudPN || mode == Mode::HudFlat;
+        CHECK(level_model_surface::validateBinding(validFor(mode), hands, 3, false, true));
         CHECK(gamevk::bindingScalarsValid(words(validFor(mode)), hands, 3));
         for (size_t f = 0; f < fields.size(); ++f)
             for (const float value : values)
@@ -96,7 +96,7 @@ TEST(VkModelBinding, AnswersAsValidateBindingForAllModes)
                 {
                     Binding b = validFor(mode);
                     fields[f](b) = value;
-                    const bool engine = level_model_surface::validateBinding(b, h, 3, false);
+                    const bool engine = level_model_surface::validateBinding(b, h, 3, false, true);
                     const bool module = gamevk::bindingScalarsValid(words(b), h, 3);
                     ++cases;
                     rejected += !engine;

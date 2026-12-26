@@ -21,7 +21,7 @@ struct EquipmentPass::State
     State(VkPhysicalDevice physical, VkDevice device, VkSampler sampler, const EquipmentStyle& style)
         : style(style), assets(physical, device, nullptr, true),
           models(physical, device, nullptr, sampler,
-              {style.idBase, style.cull, VK_FRONT_FACE_CLOCKWISE, style.depth}),
+              {style.idBase, style.cull, VK_FRONT_FACE_CLOCKWISE, style.depth, style.hudFlatDefGloss}),
           vertices(device), indices(device), palettes(device)
     {
         vkGetPhysicalDeviceMemoryProperties(physical, &memory);

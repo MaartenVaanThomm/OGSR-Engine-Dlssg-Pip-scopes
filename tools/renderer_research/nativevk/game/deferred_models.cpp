@@ -60,7 +60,7 @@ namespace gamevk
 {
 namespace
 {
-static_assert(vk_game::version == 14, "DeferredModels requires the staged ABI 14 headers");
+static_assert(vk_game::version == 15, "DeferredModels requires the staged ABI 15 headers");
 static_assert(sizeof(level_model_surface::Vertex) == 32,
     "the model second stream must stay the fixed 32-byte vertex");
 static_assert(offsetof(level_model_surface::Vertex, uv) == 0 &&
@@ -150,6 +150,7 @@ struct DrawMeta
     VkImageView images[kModelTextureCount] = {}; // stage views, fallback stage 0
     bool patch = false; // level_model_surface::isPN mode
     bool n7 = false;    // modes 10-12: the pinned N7 modules and their bindings
+    bool hudFlat = false; // Flat modules, gloss written as 0 (skin and hands only)
     uint8_t b0[kB0Bytes] = {};
     uint8_t b2[kB2Bytes] = {};
     uint8_t b3[kB3Bytes] = {};
@@ -283,7 +284,9 @@ void fillB2(uint8_t* dst, const vk_game::DeferredModelBinding& binding,
     const float* view, bool hands)
 {
     ModelRootConstants b2{};
-    b2.mode = binding.mode;
+    // HudFlat is shaded by the Flat path; its pipeline writes gloss 0.
+    b2.mode = binding.mode == static_cast<uint32_t>(level_model_surface::Mode::HudFlat)
+        ? static_cast<uint32_t>(level_model_surface::Mode::Flat) : binding.mode;
     b2.material = binding.material;
     b2.scale = binding.scale;
     b2.parallax = binding.parallax;
@@ -391,6 +394,7 @@ struct DeferredModels::State
     VkPipeline rigidPatch = VK_NULL_HANDLE;
     VkPipeline skinTriangle = VK_NULL_HANDLE;
     VkPipeline skinPatch = VK_NULL_HANDLE;
+    VkPipeline skinHudFlat = VK_NULL_HANDLE;
 
     State(VkPhysicalDevice phys, VkDevice dev, vk_game::Log callback, VkSampler borrowedSampler,
         const DeferredModelStyle& modelStyle)
@@ -440,7 +444,7 @@ struct DeferredModels::State
         rigidPatch = VK_NULL_HANDLE;
         skinTriangle = VK_NULL_HANDLE;
         skinPatch = VK_NULL_HANDLE;
-        for (VkPipeline* pipeline : {&n7RigidTriangle, &n7SkinTriangle})
+        for (VkPipeline* pipeline : {&n7RigidTriangle, &n7SkinTriangle, &skinHudFlat})
         {
             if (*pipeline)
                 vkDestroyPipeline(device, *pipeline, nullptr);
@@ -593,7 +597,8 @@ struct DeferredModels::State
     // write, one viewport/scissor as dynamic state (never recorded here),
     // no blending. patch selects the HSModel/DSModel twin with 3-control-
     // point patch lists; triangle keeps the plain VS/PS pair.
-    VkPipeline makePipeline(VkPipelineLayout layout, bool skinFamily, bool patch, bool n7 = false)
+    VkPipeline makePipeline(VkPipelineLayout layout, bool skinFamily, bool patch, bool n7 = false,
+        bool zeroGloss = false)
     {
         VkVertexInputBindingDescription vertexBindings[2];
         std::array<VkVertexInputAttributeDescription, 7> attributes{};
@@ -624,6 +629,16 @@ struct DeferredModels::State
         VkPipelineColorBlendAttachmentState blends[3]{};
         for (VkPipelineColorBlendAttachmentState& blend : blends)
             blend.colorWriteMask = 15;
+        if (zeroGloss)
+        {
+            // deffer_base_hud_flat in dry weather: colour as written, gloss
+            // (albedo alpha) 0. Blending keeps every shader unchanged.
+            blends[1].blendEnable = VK_TRUE;
+            blends[1].srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+            blends[1].dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
+            blends[1].srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+            blends[1].dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        }
         VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
         cb.attachmentCount = 3;
         cb.pAttachments = blends;
@@ -719,6 +734,7 @@ struct DeferredModels::State
         rigidPatch = makePipeline(rigidLayout, false, true);
         skinTriangle = makePipeline(skinLayout, true, false);
         skinPatch = makePipeline(skinLayout, true, true);
+        skinHudFlat = makePipeline(skinLayout, true, false, false, !style.hudFlatDefGloss);
         n7RigidVsModule = createShaderModule(device, n7_spv::rigid_VSDeferred);
         n7RigidPsModule = createShaderModule(device, n7_spv::rigid_PSDeferred);
         n7SkinVsModule = createShaderModule(device, n7_spv::skin_VSDeferred);
@@ -839,7 +855,8 @@ struct DeferredModels::State
             fillB3(draw.b3, binding);
             draw.patch =
                 level_model_surface::isPN(static_cast<level_model_surface::Mode>(binding.mode));
-            draw.n7 = binding.mode >= static_cast<uint32_t>(level_model_surface::Mode::FlatDetail);
+            draw.hudFlat = binding.mode == static_cast<uint32_t>(level_model_surface::Mode::HudFlat);
+            draw.n7 = !draw.hudFlat && binding.mode >= static_cast<uint32_t>(level_model_surface::Mode::FlatDetail);
             const DeferredModelAssets::Replica replica = assets.geometry(frame, 0, i);
             draw.replicaBuffer = replica.buffer;
             draw.replicaOffset = replica.offset;
@@ -919,7 +936,8 @@ struct DeferredModels::State
             fillB3(draw.b3, binding);
             draw.patch =
                 level_model_surface::isPN(static_cast<level_model_surface::Mode>(binding.mode));
-            draw.n7 = binding.mode >= static_cast<uint32_t>(level_model_surface::Mode::FlatDetail);
+            draw.hudFlat = binding.mode == static_cast<uint32_t>(level_model_surface::Mode::HudFlat);
+            draw.n7 = !draw.hudFlat && binding.mode >= static_cast<uint32_t>(level_model_surface::Mode::FlatDetail);
             const DeferredModelAssets::Replica replica = assets.geometry(frame, streamIndex, i);
             draw.replicaBuffer = replica.buffer;
             draw.replicaOffset = replica.offset;
@@ -1204,7 +1222,9 @@ struct DeferredModels::State
         {
             const DrawMeta& draw = slot.draws[stream][i];
             const VkPipeline pipeline = draw.n7 ? (skinFamily ? n7SkinTriangle : n7RigidTriangle)
-                                                : draw.patch ? patch : triangle;
+                : draw.hudFlat              ? skinHudFlat
+                : draw.patch                ? patch
+                                            : triangle;
             if (pipeline != current)
             {
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);

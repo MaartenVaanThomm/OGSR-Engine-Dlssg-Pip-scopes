@@ -347,3 +347,115 @@ offscreen::Outcome runTip(const offscreen::Device& device)
 }
 
 HOST_PASS(emissive_tip, runTip);
+
+namespace
+{
+// Pass "emissive_skin2": an emissive draw and a lamp draw on two-bone meshes,
+// weights 0.25/0.75 and 0/1. Planted faults change the input only.
+// Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+offscreen::Outcome runSkin2(const offscreen::Device& device)
+{
+    emissive_fixture::Tolerance tolerance;
+    if (!emissive_fixture::load(EMISSIVE_TOLERANCE, tolerance))
+        throw std::runtime_error("cannot read the tolerance file");
+    enum class Plant { None, SecondJoint, SwappedWeights };
+    const auto build = [](emissive_fixture::Scene& s, Plant plant) {
+        emissive_fixture::build(s);
+        for (uint32_t m = 0; m < 2; ++m)
+        {
+            s.meshes[m].influences = 2;
+            s.meshes[m].maxJoint = 1;
+            for (auto& v : s.vertices[m])
+            {
+                v.joints[0] = 0, v.joints[1] = 1;
+                v.weights[0] = m ? 0.25f : 0.f, v.weights[1] = m ? 0.75f : 1.f;
+                if (plant == Plant::SecondJoint)
+                    v.joints[1] = 0;
+                if (plant == Plant::SwappedWeights)
+                    std::swap(v.weights[0], v.weights[1]);
+            }
+        }
+        for (uint32_t i = 0; i < 2; ++i)
+        {
+            s.draws[i].model.boneCount = emissive_fixture::kBones;
+            s.draws[i].model.palette = s.palette;
+        }
+        s.emissive = {s.draws, 2, emissive_fixture::kAffects};
+    };
+    emissive_fixture::Scene nominal;
+    build(nominal, Plant::None);
+    const emissive_fixture::Image want =
+        emissive_fixture::expected(nominal, tolerance, emissive_fixture::Control::NoOccluder);
+
+    gamevk::Textures images(
+        device.physical, device.device, device.queue, device.family, emissive_fixture::kImages, {});
+    {
+        const raster_fixture::Texture texels = emissive_fixture::texture();
+        level_texture::Image image;
+        image.width = image.height = texels.edge;
+        image.format = level_texture::Format::RGBA8;
+        image.mips = {{texels.edge, texels.edge, texels.texels.data(), texels.edge * 4,
+            size_t{texels.edge} * texels.edge * 4}};
+        images.upload(image);
+        images.seal();
+    }
+    const gamevk::Target accum(device.physical, device.device, VK_FORMAT_R16G16B16A16_SFLOAT, kWidth, kHeight);
+    const gamevk::Target depth(device.physical, device.device, VK_FORMAT_D32_SFLOAT, kWidth, kHeight);
+    gamevk::EmissivePass pass(device.physical, device.device);
+
+    const auto draw = [&](Plant plant) {
+        emissive_fixture::Scene scene;
+        build(scene, plant);
+        gamevk::EmissiveInputs in;
+        in.emissive = &scene.emissive;
+        in.viewProjection = scene.viewProjection;
+        in.meshes = scene.meshes;
+        in.meshCount = 2;
+        in.frameImages = &images;
+        constexpr raster_fixture::Rect all{0, 0, kWidth, kHeight};
+        VkClearValue colour{}, receiver{};
+        std::memcpy(colour.color.float32, emissive_fixture::kAccum, sizeof(emissive_fixture::kAccum));
+        receiver.depthStencil.depth =
+            raster_fixture::ndcDepth(emissive_fixture::kReceiverZ) + emissive_fixture::kDepthMargin;
+        device.submit([&](VkCommandBuffer command) {
+            accum.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            depth.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+            prefill::apply(command, accum, {{all, colour}});
+            prefill::apply(command, depth, {{all, receiver}});
+            accum.transition(
+                command, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            depth.transition(command, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+            pass.record(command, in, accum, depth);
+        });
+        return offscreen::readback(device, accum, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    };
+    const auto differing = [&](const std::vector<uint8_t>& bytes) {
+        std::vector<float> values(bytes.size() / 2);
+        for (size_t i = 0; i < values.size(); ++i)
+        {
+            uint16_t h;
+            std::memcpy(&h, &bytes[i * 2], 2);
+            values[i] = raster_fixture::halfToFloat(h);
+        }
+        return emissive_fixture::differing(want, values, tolerance);
+    };
+
+    const std::vector<uint8_t> first = draw(Plant::None);
+    const uint32_t wrong = differing(first);
+    std::printf("emissive_skin2: covered=%zu unscored=%zu wrong=%u\n", want.covered, want.unscored, wrong);
+    bool passed = !wrong && want.unscored <= want.covered * tolerance.maxUnscored;
+    for (const Plant plant : {Plant::SecondJoint, Plant::SwappedWeights})
+    {
+        const uint32_t differ = differing(draw(plant));
+        const bool detected = differ >= tolerance.minControlPixels;
+        std::printf("emissive_skin2: control %s wrong=%u %s\n",
+            plant == Plant::SecondJoint ? "second_joint" : "swapped_weights", differ,
+            detected ? "detected" : "MISSED");
+        passed &= detected;
+    }
+    return {passed, offscreen::hash(first.data(), first.size())};
+}
+}
+
+HOST_PASS(emissive_skin2, runSkin2);

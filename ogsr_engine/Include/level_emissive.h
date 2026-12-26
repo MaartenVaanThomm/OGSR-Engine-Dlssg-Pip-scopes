@@ -77,8 +77,9 @@ inline constexpr std::uint32_t kMaxDraws = 4096u;
 
 // Exact-name classification of one deferred VS/PS pairing for a mesh with
 // the given influence count. Writes out only on success.
-inline bool classify(std::string_view vs, std::string_view ps, std::uint32_t influences, Mode& out) {
-    if (influences > 1u)
+// vkHud: set by the Vulkan route only; it also takes two influences.
+inline bool classify(std::string_view vs, std::string_view ps, std::uint32_t influences, Mode& out, bool vkHud = false) {
+    if (influences > (vkHud ? 2u : 1u))
         return false;
     Mode mode{};
     if (ps == "accum_lamp")
@@ -91,17 +92,15 @@ inline bool classify(std::string_view vs, std::string_view ps, std::uint32_t inf
         mode = Mode::TipLow;
     else
         return false;
-    const std::string_view expectedVs = flat(mode)
-        ? (influences ? "shadow_direct_model_1" : "shadow_direct_model_0")
-        : (influences ? "deffer_model_flat_1" : "deffer_model_flat_0");
-    if (vs != expectedVs)
+    const std::string_view prefix = flat(mode) ? "shadow_direct_model_" : "deffer_model_flat_";
+    if (vs.size() != prefix.size() + 1u || !vs.starts_with(prefix) || vs.back() != static_cast<char>('0' + influences))
         return false;
     out = mode;
     return true;
 }
 
 inline bool validate(const Stream& stream, const float viewProjection[16], bool inspect = true,
-    const float* hudProjection = nullptr) {
+    const float* hudProjection = nullptr, bool vkHud = false) {
     if (!stream.active)
         return stream.generation == 0u && stream.affects == 0.f && stream.draws.empty() && stream.hudCount == 0u;
     if (stream.generation == 0u || !std::isfinite(stream.affects))
@@ -126,7 +125,7 @@ inline bool validate(const Stream& stream, const float viewProjection[16], bool 
             return false;
         if (g.alpha || g.alphaRef != 0.f)
             return false;
-        if (!g.mesh || g.mesh->influences > 1u)
+        if (!g.mesh || g.mesh->influences > (vkHud ? 2u : 1u))
             return false;
         if (g.type == 5u) {
             // ST draws cover the whole mesh: no partial window is legal.

@@ -47,6 +47,19 @@ struct Quad
     float material, hemi;
 };
 using level_model_surface::Mode;
+// The second quad set (pass "equipment_hud"): two-bone HUD materials.
+enum class Set { Base, Hud };
+struct Bones { uint32_t influences; float w0, w1; };
+constexpr Quad kHudQuads[kDraws]{
+    {-0.95f, 0.6f, -0.6f, -0.6f, 0.5f, Mode::Hud, false, {0, 1, 0}, 0.5f, 0.6f},
+    {-0.55f, 0.6f, -0.2f, -0.6f, 0.5f, Mode::HudFlat, false, {4, 0, 0}, 0.2f, 0.45f},
+    {-0.15f, 0.6f, 0.2f, -0.6f, 0.5f, Mode::HudFlat, false, {5, 0, 0}, 0.7f, 0.8f},
+    {0.25f, 0.6f, 0.6f, -0.6f, 0.5f, Mode::Aref, false, {6, 0, 0}, 0.5f, 0.6f},
+    {0.65f, 0.6f, 0.95f, -0.6f, 0.5f, Mode::HudFlat, false, {0, 0, 0}, 0.9f, 0.3f},
+};
+constexpr Bones kHudBones[kDraws]{{2, 0.25f, 0.75f}, {2, 0.25f, 0.75f}, {2, 0.f, 1.f}, {2, 1.f, 0.f}, {1, 1.f, 0.f}};
+constexpr float kBoneStep = 4.f * kShift; // x of bone 1 in the two-bone quads; bone 0 stays
+
 // Images: 0 gradient, 1 bump A, 2 bump B, 3 height, 4 red, 5 green, 6 blue.
 constexpr Quad kQuads[kDraws]{
     {-0.9f, 0.8f, 0.0f, -0.1f, 0.5f, Mode::Hud, false, {0, 1, 0}, 0.5f, 0.6f},
@@ -69,6 +82,8 @@ struct Scene
     char names[kImages][16]{};
     vk_game::DeferredModelImage images[kImages]{};
     vk_frame::Equipment equipment{};
+    const Quad* quads = kQuads;
+    float shift[kDraws]{}; // what the palettes and weights add to x
 };
 
 inline void image(Scene& s, uint32_t id, uint32_t edge)
@@ -91,8 +106,10 @@ inline raster_fixture::Texture texture(const Scene& s, uint32_t id)
     return {s.images[id].width, s.texels[id]};
 }
 
-inline void build(Scene& s)
+inline void build(Scene& s, Set set = Set::Base)
 {
+    const bool hud = set == Set::Hud;
+    s.quads = hud ? kHudQuads : kQuads;
     s.handsProjection[0] = kHudX;
     s.handsProjection[5] = kHudY;
     s.handsProjection[10] = s.handsProjection[11] = 1.f;
@@ -117,19 +134,24 @@ inline void build(Scene& s)
 
     for (uint32_t i = 0; i < kDraws; ++i)
     {
-        const Quad& q = kQuads[i];
+        const Quad& q = s.quads[i];
         const float corner[4][4]{{q.left, q.top, 0.1f, 0.1f}, {q.right, q.top, 0.9f, 0.1f},
             {q.right, q.bottom, 0.9f, 0.9f}, {q.left, q.bottom, 0.1f, 0.9f}};
-        const bool twoBones = q.mode == Mode::Classic;
+        const bool twoBones = hud ? kHudBones[i].influences == 2 : q.mode == Mode::Classic;
+        const float w0 = hud ? kHudBones[i].w0 : twoBones ? 0.5f : 1.f;
+        const float w1 = hud ? (twoBones ? kHudBones[i].w1 : 0.f) : twoBones ? 0.5f : 0.f;
+        const float x0 = hud ? (twoBones ? 0.f : kShift) : !twoBones ? kShift : 0.f;
+        const float x1 = hud ? (twoBones ? kBoneStep : kShift) : !twoBones ? kShift : 2.f * kShift;
+        s.shift[i] = w0 * x0 + w1 * x1;
         for (uint32_t k = 0; k < 4; ++k)
         {
             Vertex& v = s.vertices[i][k];
-            v.position[0] = corner[k][0] * q.z / kHudX - kShift;
+            v.position[0] = corner[k][0] * q.z / kHudX - s.shift[i];
             v.position[1] = corner[k][1] * q.z / kHudY;
             v.normal[2] = -1.f;
             v.joints[1] = twoBones ? 1 : 0;
-            v.weights[0] = twoBones ? 0.5f : 1.f;
-            v.weights[1] = twoBones ? 0.5f : 0.f;
+            v.weights[0] = w0;
+            v.weights[1] = w1;
             Extra& x = s.extra[i][k];
             x.uv[0] = corner[k][2], x.uv[1] = corner[k][3];
             x.tangent[0] = 1.f;
@@ -141,7 +163,7 @@ inline void build(Scene& s)
         {
             float* rows = s.palette[i][b];
             rows[0] = rows[5] = rows[10] = 1.f;
-            rows[3] = !twoBones ? kShift : (b ? 2.f * kShift : 0.f);
+            rows[3] = b ? x1 : x0;
         }
 
         vk_game::SkinDraw& d = s.draws[i];
@@ -168,6 +190,7 @@ inline void build(Scene& s)
         b.mode = static_cast<uint32_t>(q.mode);
         b.material = q.material;
         b.parallax = q.mode == Mode::Classic ? 0.2f : 0.f;
+        b.alphaRef = q.mode == Mode::Aref ? 0.5f : 0.f;
         for (int k = 0; k < 3; ++k)
         {
             b.positive[k] = 0.9f;
@@ -260,8 +283,12 @@ inline Pixel shade(const Scene& s, const Quad& q, size_t at, float u, float v)
         v += (height - 0.5f) * 0.2f * eye[1];
     }
     const std::array<float, 4> albedo = raster_fixture::sample(texture(s, q.image[0]), u, v, true);
-    if (q.mode == Mode::Flat)
+    if (q.mode == Mode::Flat || q.mode == Mode::Aref || q.mode == Mode::HudFlat)
+    {
         depth += -1.f * 0.025f;
+        if (q.mode == Mode::HudFlat)
+            gloss = 0.f; // deffer_base_hud_flat in dry weather
+    }
     else
     {
         const std::array<float, 4> bump = raster_fixture::sample(texture(s, q.image[1]), u, v, true);
@@ -294,14 +321,14 @@ inline Image expected(const Scene& s, const Tolerance& t, Control control = Cont
     const float* projection = world ? s.worldProjection : s.handsProjection;
     for (uint32_t i = 0; i < kDraws; ++i)
     {
-        const Quad& q = kQuads[i];
+        const Quad& q = s.quads[i];
         for (uint32_t first = 0; first < 6; first += 3)
         {
             raster_fixture::Point p[3];
             for (int k = 0; k < 3; ++k)
             {
                 const uint16_t index = s.indices[i][first + k];
-                const float x = s.vertices[i][index].position[0] + kShift;
+                const float x = s.vertices[i][index].position[0] + s.shift[i];
                 const float y = s.vertices[i][index].position[1];
                 // triangle() projects with the raster_fixture projection.
                 p[k] = {x * projection[0] / raster_fixture::kProjectionX,

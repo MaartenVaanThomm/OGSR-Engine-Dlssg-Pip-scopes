@@ -50,6 +50,9 @@ enum class Mode : std::uint32_t {
     FlatDetail = 10, // OGSR world, base and detail colour
     ArefFoliage = 11, // OGSR world, alpha-tested base and foliage bump
     ColorClassic = 12, // OGSR parallax + colour detail (GPT-6.3 Astra, Codex)
+    // ABI 15, Vulkan route only (Claude Sonnet 5.6): deffer_base_hud_flat in dry
+    // weather. Flat with gloss 0 and the first-person pairing.
+    HudFlat = 13,
 };
 
 // One animated surface binding for one accepted deferred draw. material is
@@ -108,7 +111,19 @@ struct Stream {
 // hands=true (every other mode requires false) and only the PN modes
 // require both hs and ds (every other mode requires both false).
 // Every other name or flag combination is unknown: false, out untouched.
-inline bool classify(std::string_view ps, bool hands, bool hs, bool ds, Mode& out) {
+// vkHud: only the Vulkan route sets it. It adds the two flat HUD names:
+// hud_flat as HudFlat (hands=true) and hud_aref_flat as Aref (hands=false).
+inline bool classify(std::string_view ps, bool hands, bool hs, bool ds, Mode& out, bool vkHud = false) {
+    if (vkHud && !hs && !ds) {
+        if (hands && ps == "deffer_base_hud_flat") {
+            out = Mode::HudFlat;
+            return true;
+        }
+        if (!hands && ps == "deffer_base_hud_aref_flat") {
+            out = Mode::Aref;
+            return true;
+        }
+    }
     static constexpr struct {
         const char* ps;
         Mode mode;
@@ -145,6 +160,7 @@ inline std::uint32_t stageCount(Mode mode) {
     switch (mode) {
     case Mode::Flat:
     case Mode::Aref:
+    case Mode::HudFlat:
         return 1;
     case Mode::ArefFoliage:
     case Mode::FlatDetail:
@@ -202,11 +218,11 @@ inline float tessFactor(float lod) {
 // allowed). validateGeometry(*geometry, true) runs only for rehash=true:
 // the finite-vertex check already ran at production and first upload, so a
 // per-draw call with false stays O(1). No hidden allocation, no I/O.
-inline bool validateBinding(const Binding& binding, bool hands, std::size_t replicaRows, bool rehash) {
+inline bool validateBinding(const Binding& binding, bool hands, std::size_t replicaRows, bool rehash, bool vkHud = false) {
     const std::uint32_t stages = stageCount(binding.mode);
-    if (stages == 0)
+    if (stages == 0 || (binding.mode == Mode::HudFlat && !vkHud))
         return false;
-    const bool wantsHands = binding.mode == Mode::Hud || binding.mode == Mode::HudPN;
+    const bool wantsHands = binding.mode == Mode::Hud || binding.mode == Mode::HudPN || binding.mode == Mode::HudFlat;
     if (hands != wantsHands)
         return false;
     if (!std::isfinite(binding.material) || binding.material < 0.f || binding.material > 4.f / 3.f)

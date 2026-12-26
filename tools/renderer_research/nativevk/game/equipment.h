@@ -24,6 +24,7 @@ struct EquipmentStyle
     VkCompareOp depth = VK_COMPARE_OP_LESS_OR_EQUAL;
     float maxDepth = 0.02f;
     uint32_t idBase = 0xf0000000u;
+    bool hudFlatDefGloss = false; // planted fault, see DeferredModelStyle
 };
 
 struct EquipmentInputs

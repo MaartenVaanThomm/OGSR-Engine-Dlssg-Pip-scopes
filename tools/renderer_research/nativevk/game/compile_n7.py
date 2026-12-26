@@ -85,6 +85,7 @@ def modules():
     plain("water", "VSMain", "PSMain")
     for count in range(2):
         add(f"emissive{count}_VSMain", "emissive", "VSMain", f"EMISSIVE_ONE_BONE={count}")
+    add("emissive2_VSMain", "emissive", "VSMain", "EMISSIVE_ONE_BONE=1", "EMISSIVE_TWO_BONE=1")
     plain("emissive", "PSMain")
     plain("particle", "VSMain", "PSMain", "PSDistort")
     plain("forward", "VSMain", "PSMain", "VSPlane", "PSPlane", "VSPreserve", "PSPreserve")

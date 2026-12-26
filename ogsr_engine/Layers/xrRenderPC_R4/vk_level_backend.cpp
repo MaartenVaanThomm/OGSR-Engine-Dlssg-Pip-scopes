@@ -105,6 +105,9 @@ class VkLevelBackend final : public level_backend::Backend
         const auto on = [](auto flag) { return ps_r2_ls_flags.test(flag) != 0; };
         if (g_pGamePersistent && !fis_zero(g_pGamePersistent->Environment().wetness_factor) && refuseCondition("wetness"))
             return "wetness";
+        // HUD rain drops dry off after the rain stops; the Vulkan HUD materials draw dry only.
+        if (ps_ssfx_hud_drops_1.y > 0.f && refuseCondition("hud_rain_drops"))
+            return "hud_rain_drops";
         const auto& dof = shader_exports.get_dof_params();
         if ((!fis_zero(dof.x) || !fis_zero(dof.y) || !fis_zero(dof.z) || !fis_zero(dof.w)) && refuseCondition("depth_of_field"))
             return "depth_of_field";

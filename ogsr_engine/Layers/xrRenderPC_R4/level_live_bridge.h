@@ -2993,7 +2993,8 @@ inline void commit(
                     // An interactive omit clears the draws; the HUD count goes with them.
                     if (sunShadow->emissive.draws.empty())
                         sunShadow->emissive.hudCount = 0;
-                    return level_emissive::validate(sunShadow->emissive, view.viewProjection, false, view.handsProjection);
+                    return level_emissive::validate(sunShadow->emissive, view.viewProjection, false, view.handsProjection,
+                        level_backend::collecting());
                 }, sunShadow->emissive.draws)) {
                 fail("emissive_validation_failed");
                 return;
@@ -3245,7 +3246,7 @@ inline void commit(
     // N7 M4 primary HUD equipment (B): the frozen portable validator gates
     // the published view before dispatch on every mode; the inactive path
     // is the cheap empty check every earlier run already satisfies.
-    if (!level_equipment::validate(view)) {
+    if (!level_equipment::validate(view, level_backend::collecting())) {
         level_equipment_bridge::fail("equipment_view_validation_failed");
         fail("equipment_view_validation_failed");
         return;

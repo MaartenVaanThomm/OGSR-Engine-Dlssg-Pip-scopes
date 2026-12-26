@@ -26,7 +26,8 @@ inline bool bindingScalarsValid(const vk_game::DeferredModelBinding& binding, bo
         return false; // unknown mode word
     const bool wantsHands =
         binding.mode == static_cast<uint32_t>(level_model_surface::Mode::Hud) ||
-        binding.mode == static_cast<uint32_t>(level_model_surface::Mode::HudPN);
+        binding.mode == static_cast<uint32_t>(level_model_surface::Mode::HudPN) ||
+        binding.mode == static_cast<uint32_t>(level_model_surface::Mode::HudFlat);
     if (hands != wantsHands)
         return false;
     if (!std::isfinite(binding.material) || binding.material < 0.0f ||

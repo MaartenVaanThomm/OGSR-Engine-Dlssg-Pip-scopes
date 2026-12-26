@@ -64,12 +64,14 @@ inline constexpr HistoryAction historyAction(bool pip, bool canceled, bool nativ
     return native && !legacyN7 && historyValid ? HistoryAction::Resolve : HistoryAction::Restart;
 }
 
-inline constexpr bool supports(level_model_surface::Mode mode) noexcept {
+// vkHud: set by the Vulkan route only; adds the flat HUD materials and two bones.
+inline constexpr bool supports(level_model_surface::Mode mode, bool vkHud = false) noexcept {
     using level_model_surface::Mode;
-    return mode == Mode::Hud || mode == Mode::Classic || mode == Mode::Flat;
+    return mode == Mode::Hud || mode == Mode::Classic || mode == Mode::Flat ||
+        (vkHud && (mode == Mode::HudFlat || mode == Mode::Aref));
 }
 
-inline bool validate(const level_view::View& view, std::string& error) {
+inline bool validate(const level_view::View& view, std::string& error, bool vkHud = false) {
     const level_skin::Stream& equipment = view.equipment;
     const auto& bindings = view.equipmentBindings;
 
@@ -178,19 +180,22 @@ inline bool validate(const level_view::View& view, std::string& error) {
             error = "equipment_null_geometry";
             return false;
         }
-        const bool hud = binding.mode == level_model_surface::Mode::Hud;
-        if (hud && draw.geometry->influences != 1u) {
+        const bool hud = binding.mode == level_model_surface::Mode::Hud ||
+            (vkHud && binding.mode == level_model_surface::Mode::HudFlat);
+        const bool hudMaterial = hud || (vkHud && binding.mode == level_model_surface::Mode::Aref);
+        const uint32_t influences = draw.geometry->influences;
+        if (hudMaterial && influences != 1u && !(vkHud && influences == 2u)) {
             error = "equipment_influences_not_one";
             return false;
         }
 
-        if (!supports(binding.mode)) {
+        if (!supports(binding.mode, vkHud)) {
             error = "equipment_binding_mode_unsupported";
             return false;
         }
 
         const size_t replicaRows = draw.geometry->vb.size();
-        if (!level_model_surface::validateBinding(binding, hud, replicaRows, false)) {
+        if (!level_model_surface::validateBinding(binding, hud, replicaRows, false, vkHud)) {
             error = "equipment_binding_invalid";
             return false;
         }
@@ -199,9 +204,9 @@ inline bool validate(const level_view::View& view, std::string& error) {
     return true;
 }
 
-inline bool validate(const level_view::View& view) {
+inline bool validate(const level_view::View& view, bool vkHud = false) {
     std::string error;
-    return validate(view, error);
+    return validate(view, error, vkHud);
 }
 
 } // namespace level_equipment

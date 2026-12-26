@@ -202,7 +202,7 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
         }
     }
     level_emissive::Mode mode{};
-    if (!level_emissive::classify(vsn, psn, influences, mode))
+    if (!level_emissive::classify(vsn, psn, influences, mode, level_backend::collecting()))
     {
         if (!level_preview::omit(level_preview::Issue::Shader, "emissive", "unknown_pair", vsn, psn))
             reject(vsn, psn, "unknown_pair");

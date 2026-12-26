@@ -416,7 +416,7 @@ inline uint32_t PacketStorage::modelSlot(const std::shared_ptr<const level_model
 inline bool PacketStorage::modelBinding(const level_model_surface::Binding& binding, bool hands, std::size_t rows,
     vk_game::DeferredModelBinding& out)
 {
-    if (!level_model_surface::validateBinding(binding, hands, rows, false))
+    if (!level_model_surface::validateBinding(binding, hands, rows, false, true))
         return false;
     out = {};
     out.mode = static_cast<uint32_t>(binding.mode);

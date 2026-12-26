@@ -75,6 +75,9 @@ struct VSInput
     float2 uv : TEXCOORD0;
 #if EMISSIVE_ONE_BONE
     uint4 joints : BLENDINDICES0;
+#ifdef EMISSIVE_TWO_BONE
+    float4 weights : BLENDWEIGHT0;
+#endif
 #endif
 };
 
@@ -88,7 +91,20 @@ VSOutput VSMain(VSInput input)
 {
     VSOutput output;
     precise float4 localPosition = float4(input.position, 1.0f);
-#if EMISSIVE_ONE_BONE
+#if defined(EMISSIVE_TWO_BONE)
+    // Vulkan only (Claude Sonnet 5.6): the same position blend as the deferred
+    // skin stage, so the depth test meets the surface it lights.
+    precise float3 skinned = float3(0.0f, 0.0f, 0.0f);
+    [unroll] for (uint k = 0; k < 2; ++k)
+    {
+        uint base = input.joints[k] * 3u;
+        skinned += input.weights[k] * float3(
+            orderedDot4(localPosition, boneRows[base]),
+            orderedDot4(localPosition, boneRows[base + 1u]),
+            orderedDot4(localPosition, boneRows[base + 2u]));
+    }
+    precise float4 worldPosition = mul(float4(skinned, 1.0f), world);
+#elif EMISSIVE_ONE_BONE
     uint bone = input.joints.x;
     uint base = bone * 3u;
     precise float3 skinned = float3(

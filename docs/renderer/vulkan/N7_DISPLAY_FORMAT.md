@@ -14,6 +14,22 @@ V5 has to match the picture ordinary R4 shows, so it needs what R4 does between 
 
 **Sources.** R4 at `3ed48b0f6`: order in `r4_rendertarget_phase_combine.cpp:205-510`, shaders in `gamedata/shaders/r3`. Settings: the frozen vanilla `p.ltx` of the V3 install. DX12 at `2f2ca804c`: `level_exposure.h`, `level_post_bloom.h`, `level_post_shafts.h`, `level_post_pp.h`, `level_flare_bridge.h`, `level_live_bridge.h:3445-3551`. DX12 is a second reading of R4, not the reference.
 
+## ABI 15: plain OGSR HUD weapons (V6)
+
+**Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, approved by the lead · 26 December 2026**
+
+No record changes size or layout. `vk_game::version` is 15 because one mode word is new.
+
+| Item | Rule |
+|---|---|
+| Model mode 13, `HudFlat` | `deffer_base_hud_flat`, dry weather. Flat shading with gloss 0 and the first-person pairing. One stage (base). Equipment bindings only |
+| Mode 2, `Aref`, in the equipment section | `deffer_base_hud_aref_flat`. Clip at `ps_r_alphatest_threshold`, the value R4 binds in `m_taa_jitter.w` with any AA setting |
+| HUD material influences | 1 or 2 (rigid parts are stored as 1). 3 and 4 are refused |
+| Emissive section influences | 0, 1 or 2; 3 and 4 are refused |
+| Rain drops on the HUD | Not drawn. While `ssfx_hud_drops_1.y > 0` the collector reports `hud_rain_drops` (it outlasts the rain while the drops dry) |
+
+The shared headers take these only through a `vkHud` argument, false by default.
+
 ## What R4 runs after the lit scene
 
 | Step, in order | Vanilla settings | N7 |

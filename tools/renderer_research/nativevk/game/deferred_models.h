@@ -102,6 +102,8 @@ struct DeferredModelStyle
     VkCullModeFlags cull = VK_CULL_MODE_NONE;
     VkFrontFace frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
     VkCompareOp depth = VK_COMPARE_OP_LESS;
+    // Offscreen planted fault only: HudFlat keeps the Flat path's def_gloss.
+    bool hudFlatDefGloss = false;
 };
 
 class DeferredModels

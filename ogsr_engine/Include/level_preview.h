@@ -80,7 +80,7 @@ constexpr bool particleSpriteClamped(std::uint32_t addressU, std::uint32_t addre
 // Inspect complete first-person passes before the producer counts an
 // offer. Missing shaders and invalid geometry are handled by the caller.
 constexpr const char* equipmentShaderIssue(std::string_view vs, std::string_view ps,
-    bool rigid, bool hull, bool domain, unsigned influences = 1u) noexcept
+    bool rigid, bool hull, bool domain, unsigned influences = 1u, bool vkHud = false) noexcept
 {
     // OGSR uses ordinary model materials in the first-person viewport.
     // The suffix is the actual skin layout, with zero reserved for rigid.
@@ -91,10 +91,14 @@ constexpr const char* equipmentShaderIssue(std::string_view vs, std::string_view
         prefix = "deffer_model_bump-hq_";
     else if (ps == "deffer_base_flat")
         prefix = "deffer_model_flat_";
+    else if (vkHud && (ps == "deffer_base_hud_flat" || ps == "deffer_base_hud_aref_flat"))
+        prefix = "deffer_model_hud_flat_";
     else
         return "equipment_ps_unsupported";
+    // HUD materials take one influence; the Vulkan route also takes two.
+    const bool hudMaterial = ps.starts_with("deffer_base_hud_");
     if (!rigid && (influences == 0 || influences > 4 ||
-        (ps == "deffer_base_hud_bump-hq" && influences != 1)))
+        (hudMaterial && influences > (vkHud ? 2u : 1u))))
         return "equipment_influences_unsupported";
     if (vs.size() != prefix.size() + 1 || !vs.starts_with(prefix) ||
         vs.back() != static_cast<char>('0' + (rigid ? 0u : influences)))

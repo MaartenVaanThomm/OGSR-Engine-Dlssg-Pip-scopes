@@ -49,7 +49,7 @@ namespace gamevk
 {
 namespace
 {
-static_assert(vk_game::version == 14, "DeferredModelAssets requires the staged ABI 14 headers");
+static_assert(vk_game::version == 15, "DeferredModelAssets requires the staged ABI 15 headers");
 static_assert(sizeof(level_model_surface::Vertex) == 32,
     "the replica second stream must stay the fixed 32-byte vertex");
 static_assert(Ui::slotCount == 2, "DeferredModelAssets expects the flat UI slot count");
@@ -574,7 +574,8 @@ struct DeferredModelAssets::State
                 check(draw.vertices != nullptr,
                     "Vulkan DeferredModelAssets draw without replica rows");
                 const bool handsMaterial = hands && equipmentHands
-                    ? binding.mode == static_cast<uint32_t>(level_model_surface::Mode::Hud)
+                    ? binding.mode == static_cast<uint32_t>(level_model_surface::Mode::Hud) ||
+                        binding.mode == static_cast<uint32_t>(level_model_surface::Mode::HudFlat)
                     : hands;
                 if (!bindingScalarsValid(binding, handsMaterial,
                         static_cast<uint64_t>(binding.geometryVertexCount)))

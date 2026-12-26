@@ -29,6 +29,7 @@
 #include "../xrRender/xrRender_console.h"
 #include "level_model_bridge.h"
 #include "level_preview_bridge.h"
+#include "../../Include/level_backend.h"
 
 namespace level_collect_harvest {
 
@@ -114,7 +115,7 @@ struct SkinPin {
 inline bool classifyPass(SPass* pass, const char* name, bool hands, level_model_surface::Mode& mode) {
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
-    return level_model_surface::classify(name, hands, hs && hs->present, ds && ds->present, mode);
+    return level_model_surface::classify(name, hands, hs && hs->present, ds && ds->present, mode, level_backend::collecting());
 }
 
 inline bool skipUnsupportedWorldPass(SPass* pass) {
@@ -162,6 +163,9 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
             continue; // non-pixel sampler stage, never a surface slot
         if (hud && stage == 2u)
             continue; // dry HUD t2 is rain: present but never used
+        if (mode == level_model_surface::Mode::HudFlat && stage >= stages && entry.second &&
+            entry.second->cName == "fx\\hud_rain")
+            continue; // the same rain texture of the flat HUD material
         if (stage >= stages)
             return logFail(psName, "model_stage_extraneous");
         if (seen[stage])
@@ -324,7 +328,7 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     // Per-draw validation without rehash: the image mip hashes were verified at
     // resolve/publication time and the geometry hash at publishGeometry on the
     // cache miss, so a per-draw FNV over every mip chain is never repeated.
-    if (!level_model_surface::validateBinding(binding, hands, replicaRows, false))
+    if (!level_model_surface::validateBinding(binding, hands, replicaRows, false, level_backend::collecting()))
         return logFail(psName, "model_binding_invalid");
     if (mode == level_model_surface::Mode::ArefFoliage) {
         static bool reported = false; // immediate render thread only
