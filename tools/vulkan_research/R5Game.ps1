@@ -52,10 +52,18 @@ public static class R5Job
 '@
 }
 
+# No capture run starts with less than this free on D: (captures and dumps land there).
+function Assert-R5DiskSpace([long]$MinFree = 40GB) {
+    $free = [IO.DriveInfo]::new('D').AvailableFreeSpace
+    if ($free -ge $MinFree) { return }
+    throw ('not starting a capture run: D: has {0:N1} GB free, at least {1:N0} GB is required' -f ($free / 1GB), ($MinFree / 1GB))
+}
+
 # Refuses to start beside a running game or debugger and says which one it found.
+# Every launcher calls this before it starts a game, so it also refuses when D: is short of space.
 function Assert-R5NoGame {
     $found = @(Get-Process xrEngine, cdb -ErrorAction SilentlyContinue)
-    if (-not $found) { return }
+    if (-not $found) { Assert-R5DiskSpace; return }
     foreach ($f in $found) {
         Write-Host "already running: PID=$($f.Id) name=$($f.Name) path=$($f.Path) start=$($f.StartTime) HasExited=$($f.HasExited)"
     }
