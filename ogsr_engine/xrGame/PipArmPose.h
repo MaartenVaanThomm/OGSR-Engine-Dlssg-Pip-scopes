@@ -80,8 +80,9 @@ inline Fmatrix InHud(const Fmatrix& view,const Fmatrix& inv,const pipdlssg::Stoc
 
 struct Mount
 {
-    Fmatrix motion, torso, rifle;
-    Fvector pivot{};
+    Fmatrix motion, torso, rifle, seated;
+    Fvector pivot{}, contact{};
+    StockGeometry geometry{};
     float span{}, lever{};
     bool supported{};
 };
@@ -110,20 +111,22 @@ inline Mount Support(const Fmatrix& view, const Fmatrix& right, const Fmatrix& l
     const auto chest = pipdlssg::StockArc(centre,centre+pipdlssg::StockPoint{0,0,1},
         pipdlssg::StockPoint{pose.shoulderX,pose.shoulderY,pose.shoulderZ}*amount,
         pose.twist*amount,0.f,pose.cant*amount);
-    const auto stock = StockMotion(pose,Point(w),Point(f),amount,roll);
-    const auto rifle = RifleMotion(pose,Point(w),stock,amount,roll);
+    mount.geometry = {shoulder,Point(w),Point(f)};
+    const auto stock = RifleMotion(pose,mount.geometry,amount,roll);
     mount.torso = InHud(view,inv,chest);
-    mount.motion = InHud(view,inv,stock);
-    mount.rifle = InHud(view,inv,rifle);
+    mount.seated = InHud(view,inv,stock.base);
+    mount.motion = InHud(view,inv,stock.swing);
+    mount.rifle = InHud(view,inv,stock.rifle);
     mount.span = span;
     mount.lever = WristLeverage(Point(w),Point(f));
-    view.transform_tiny(mount.pivot,w);
-    mount.supported = _valid(mount.torso) && _valid(mount.motion) && _valid(mount.rifle);
+    view.transform_tiny(mount.pivot,a);
+    view.transform_tiny(mount.contact,Vector(stock.seat));
+    mount.supported = _valid(mount.torso) && _valid(mount.seated) && _valid(mount.motion) && _valid(mount.rifle);
     return mount;
 }
 
 inline bool SolveArm(IKinematics& bones, const ArmChain& chain, u16 anchor, const Fmatrix& mounted,
-                     const Fmatrix& torso, const Fvector& poleDelta, float share)
+                     const Fmatrix& torso, const Fvector& poleDelta, float share, bool pinned=false)
 {
     if (!chain.valid) return false;
     const u16 upper = chain.upper, lower = chain.lower, hand = chain.hand, clavicle = chain.clavicle;
@@ -141,6 +144,9 @@ inline bool SolveArm(IKinematics& bones, const ArmChain& chain, u16 anchor, cons
     Fmatrix girdle;
     girdle.mul_43(inv,torso);
     Fvector bend = elbow;
+    // The right wrist and the shoulder joint are already the original distance
+    // apart. Keep the elbow pole in the body frame as the hand turns.
+    if (pinned) girdle.transform_tiny(bend,elbow);
     if (collar && share > 0.f)
     {
         Fvector root, wrist;
@@ -157,7 +163,8 @@ inline bool SolveArm(IKinematics& bones, const ArmChain& chain, u16 anchor, cons
     const auto reach = SolveReach(shoulder.distance_to(elbow),elbow.distance_to(grip),len);
     if (reach.distance == 0.f || std::abs(reach.distance-len) > .09f) return false;
     line.div(len);
-    base.mad(grip,line,-reach.distance);
+    if (!pinned) base.mad(grip,line,-reach.distance);
+    else if (std::abs(reach.distance-len) > .0002f) return false;
     pole.sub(bend,base).add(move);
     pole.mad(line,-pole.dotproduct(line));
     if (pole.square_magnitude() < .000001f) return false;
@@ -195,16 +202,18 @@ inline void TracePoint(const char* label, u32 frame, const Fmatrix& view, const 
 // Fallback for an integral HUD or an unrecognised skeleton. It still carries
 // the whole weapon through the same command, with the nominal grip spacing.
 inline Fmatrix GripDelta(const Fmatrix& view, const Fvector& pivot, const Pose& pose, float amount, float roll,
-                         Fmatrix& motion)
+                         Mount& mount)
 {
     Fmatrix inv;
     inv.invert(view);
     Fvector local;
     inv.transform_tiny(local,pivot);
     const auto wrist = Point(local);
-    const auto guide = StockMotion(pose,wrist,wrist+pipdlssg::StockPoint{0,0,.26f},amount,roll);
-    motion = InHud(view,inv,guide);
-    return InHud(view,inv,RifleMotion(pose,wrist,guide,amount,roll));
+    mount.geometry.wrist = wrist;
+    mount.geometry.front = wrist+pipdlssg::StockPoint{0,0,.26f};
+    const auto stock = RifleMotion(pose,mount.geometry,amount,roll);
+    mount.motion = InHud(view,inv,stock.swing);
+    return InHud(view,inv,stock.rifle);
 }
 
 inline Fmatrix MountGesture(const Fmatrix& view, const pipmount::Layer& gesture, float scale)

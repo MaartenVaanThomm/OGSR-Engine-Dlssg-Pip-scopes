@@ -1328,7 +1328,7 @@ void player_hud::update(const Fmatrix& cam_trans)
                 g_pip_ads_weight*clampr(g_immersion_wpn_scale,0.f,2.5f));
             m_transform.mulA_43(gesture);
             if (!m_attached_items[1]) m_transform_2.mulA_43(gesture);
-            const float amount = blend*g_pip_ads_weight*clampr(g_immersion_ads_wpn_scale*g_immersion_wpn_scale,0.f,1.5f);
+            const float amount = pipads::PoseAmount(progress);
             const auto& pose = sample.pose;
             IKinematics* right = hasHands && att->m_has_separated_hands ? m_model->dcast_PKinematics() : nullptr;
             IKinematics* left = right && !m_attached_items[1] ? m_model_2->dcast_PKinematics() : nullptr;
@@ -1351,7 +1351,8 @@ void player_hud::update(const Fmatrix& cam_trans)
                     right->LL_GetTransform(chainR.hand).c,left->LL_GetTransform(chainL.hand).c,pose,amount,sample.rollScale);
             if (stock.supported) pivot = stock.pivot;
             const Fmatrix delta = stock.supported ? stock.rifle :
-                pipads::GripDelta(cam_trans,pivot,pose,amount,sample.rollScale,stock.motion);
+                pipads::GripDelta(cam_trans,pivot,pose,amount,sample.rollScale,stock);
+            pipads::RecordSupport(att->m_parent_hud_item,stock.geometry);
             Fmatrix torsoR = m_transform, torsoL = m_transform_2;
             Fvector shift, counter, bendR, bendL;
             cam_trans.transform_dir(shift,Fvector{pose.shoulderX,pose.shoulderY,pose.shoulderZ});
@@ -1361,7 +1362,9 @@ void player_hud::update(const Fmatrix& cam_trans)
             cam_trans.transform_dir(bendL,Fvector{-.67f*pose.brace*amount,(pose.elbow-.28f*pose.brace)*amount,0.f});
             if (stock.supported)
             {
-                torsoR.mulA_43(stock.torso);
+                // The right shoulder follows the gait/recoil base alone. Do not
+                // pull it along after the rotating wrist through the clavicle.
+                torsoR.mulA_43(stock.seated);
                 torsoL.mulA_43(stock.torso);
             }
             else
@@ -1382,7 +1385,7 @@ void player_hud::update(const Fmatrix& cam_trans)
             }
             const bool solve = g_pip_ads_ik && amount > .0001f;
             const float share = stock.supported ? blend : 0.f;
-            const bool ikR = solve && right && pipads::SolveArm(*right,chainR,anchor,m_transform,torsoR,bendR,.16f*share);
+            const bool ikR = solve && right && pipads::SolveArm(*right,chainR,anchor,m_transform,torsoR,bendR,0.f,stock.supported);
             const bool ikL = solve && left && pipads::SolveArm(*left,chainL,BI_NONE,m_transform_2,torsoL,bendL,.24f*share);
 
             // Our HUD origin is the displayed eye. Carry the neutral eye with the gun
@@ -1424,6 +1427,20 @@ void player_hud::update(const Fmatrix& cam_trans)
                         Device.dwFrame,unsigned(gun->ID()),sample.session,sample.quietMs,int(stock.supported),
                         1000.f*stock.span,int(ikR),int(ikL),1000.f*angular*pose.stockYaw,
                         1000.f*angular*pose.stockPitch,1000.f*amount*pose.stockRoll*sample.rollScale);
+                    if (stock.supported)
+                    {
+                        // Compare the rigid contact with the actual joint AFTER IK.
+                        // Both are in the same HUD basis, independent of eye travel.
+                        Fvector joint, pad;
+                        m_transform.transform_tiny(joint,right->LL_GetTransform(chainR.upper).c);
+                        stock.rifle.transform_tiny(pad,stock.pivot);
+                        const auto& anchorLocal = stock.geometry.shoulder;
+                        Msg("[pip_seat] f=%u id=%u ik=%d shoulder_mm=%.3f,%.3f,%.3f joint_error_mm=%.4f slip_mm=%.4f eye_follow_mm=%.3f,%.3f,%.3f",
+                            Device.dwFrame,unsigned(gun->ID()),int(ikR),
+                            1000.f*anchorLocal.x,1000.f*anchorLocal.y,1000.f*anchorLocal.z,
+                            1000.f*joint.distance_to(stock.contact),1000.f*pad.distance_to(joint),
+                            1000.f*sample.follow.x,1000.f*sample.follow.y,1000.f*sample.follow.z);
+                    }
                     if (chainR.valid && chainL.valid)
                     {
                         Fvector rear,front;

@@ -23,11 +23,14 @@ bool Enabled(const CWeapon* weapon);
 void Mouse(int dx, int dy, float horizontal, float vertical);
 void Shot(CWeapon* weapon, float strength);
 void PresentEye(CActor* actor, bool betweenUpdates = false);
+void RecordSupport(const CHudItem* item, const StockGeometry& geometry);
+float PoseAmount(float progress);
 struct Sample
 {
     Pose pose{};
     float rollScale{1.f};
     Fvector eyeOffset{};
+    pipdlssg::StockPoint follow{};
     Fvector4 aim{};
     float opticalPower{}; // actual PiP / main projection scale
     u32 session{};

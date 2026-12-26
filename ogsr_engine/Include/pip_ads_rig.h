@@ -65,35 +65,39 @@ struct Pose
     float strideSide{}, strideLift{}; // shared by the hands and the PiP projection, metres
     float shoulderX{}, shoulderY{}, shoulderZ{}, elbow{};
     float twist{}, cant{}, brace{};
-    float carryX{}, carryY{}; // signed contribution already included in x and y
+    float carryX{}, carryY{}; // legacy unbraced mode only, already included in x and y
     float stockYaw{}, stockPitch{}, stockRoll{}; // angular part of the same momentum
 };
 
-// Use both evaluated hand contacts. The front command is a transverse
-// displacement at the support hand. Convert it to a rotation about the
-// rear wrist, with bounded leverage for atypical rigs.
+// Measured before the procedural turn. The defaults are used for an integral
+// HUD or while the first sample of a new weapon is being prepared.
+struct StockGeometry
+{
+    pipdlssg::StockPoint shoulder{.135f,-.125f,-.080f};
+    pipdlssg::StockPoint wrist{.022f,-.142f,.111f};
+    pipdlssg::StockPoint front{-.044f,-.096f,.371f};
+};
+
 inline float WristLeverage(pipdlssg::StockPoint wrist, pipdlssg::StockPoint front)
 {
     return .26f/(std::clamp)(front.z-wrist.z,.19f,.36f);
 }
 
-inline pipdlssg::StockFrame StockMotion(const Pose& p, pipdlssg::StockPoint wrist,
-                                        pipdlssg::StockPoint front, float amount, float roll)
+inline pipdlssg::SupportedStock RifleMotion(const Pose& p, const StockGeometry& g, float amount, float roll)
 {
-    const float lever = amount*WristLeverage(wrist,front);
-    const auto travel = pipdlssg::StockPoint{p.carryX,p.carryY,0.f}*amount;
-    return pipdlssg::StockArc(wrist,front,travel,p.stockYaw*lever,p.stockPitch*lever,p.stockRoll*amount*roll);
+    const auto travel = pipdlssg::StockPoint{p.x,p.y,p.z}*amount;
+    const auto base = pipdlssg::StockArc(g.wrist,g.wrist+pipdlssg::StockPoint{0,0,1},
+        travel,p.yaw*amount,p.pitch*amount,p.roll*amount*roll);
+    const float lever = amount*WristLeverage(g.wrist,g.front);
+    return pipdlssg::SeatStock(base,g.shoulder,g.front,p.stockYaw*lever,p.stockPitch*lever,p.stockRoll*amount*roll);
 }
 
-// Compose the remaining body, stride and recoil motion once. Both the HUD
-// and the trajectory tests use this complete transform in view coordinates.
-inline pipdlssg::StockFrame RifleMotion(const Pose& p, pipdlssg::StockPoint wrist,
-                                        const pipdlssg::StockFrame& guide, float amount, float roll)
+inline pipdlssg::StockPoint EyeFromStock(const Pose& p, const StockGeometry& g, float amount, float roll)
 {
-    const auto travel = pipdlssg::StockPoint{p.x-p.carryX,p.y-p.carryY,p.z}*amount;
-    const auto base = pipdlssg::StockArc(wrist,wrist+pipdlssg::StockPoint{0,0,1},
-        travel,p.yaw*amount,p.pitch*amount,p.roll*amount*roll);
-    return {guide.Rotate(base.i),guide.Rotate(base.j),guide.Rotate(base.k),guide.Move(base.c)};
+    // Do not feed step, recoil or the previous eye offset back into the camera.
+    const float lever = amount*WristLeverage(g.wrist,g.front);
+    const auto turn = pipdlssg::StockArc(g.shoulder,g.front,{},p.stockYaw*lever,p.stockPitch*lever,p.stockRoll*amount*roll);
+    return pipdlssg::FollowStock(turn,g.wrist);
 }
 
 // Motion of the support relative to the eye. Keep the angular mouse response
@@ -248,12 +252,12 @@ struct ArmMomentum
     }
 };
 
-// The forward contact steers first. The rear grip follows, and the shoulder
-// receives only part of its travel. Each axis is continuous across zero input.
+// Only angular momentum is driven by the mouse. Neither grip has a free
+// transverse spring. Both lie on the arc of the same rigid object.
 struct GuideAxis
 {
     float load{};
-    Axis front{}, rear{}, shoulder{};
+    Axis front{};
 
     void Step(float demand, float mass, float frequency, float dt)
     {
@@ -266,14 +270,11 @@ struct GuideAxis
         const float mid = load+(demand-load)*k;
         load = mid+(demand-mid)*k;
         const float coast = mid*Unit((mid-demand)*mid/(mid*mid+.0003f))*(1.f-catchUp);
-        front.Advance((demand+2.20f*coast)*mass,(24.f+18.f*catchUp)*frequency,.62f,dt);
-        const float previous = rear.x;
-        rear.Advance((mid+1.10f*coast)*mass,(16.f+17.f*catchUp)*frequency,.57f,dt);
-        shoulder.Advance(.5f*(previous+rear.x),15.f*frequency,.80f,dt);
+        front.Advance((demand+2.40f*coast)*mass,(19.f+24.f*catchUp)*frequency,.56f,dt);
     }
 };
 
-struct WristDrive
+struct ShoulderDrive
 {
     GuideAxis horizontal{}, vertical{};
     Axis roll{};
@@ -296,22 +297,12 @@ struct WristDrive
     void Apply(Pose& p, float amount) const
     {
         const float h = std::tanh(horizontal.front.x), v = std::tanh(vertical.front.x);
-        // Nominal angles for 26 cm between grips. Positive pitch points down.
-        p.stockYaw = .032f*amount*h;
-        p.stockPitch = .040f*amount*v;
-        p.stockRoll = -.012f*amount*std::tanh(roll.x);
-        p.carryX = .008f*amount*std::tanh(horizontal.rear.x);
-        p.carryY = -.008f*amount*std::tanh(vertical.rear.x);
-        p.x += p.carryX;
-        p.y += p.carryY;
-        const float sx = amount*std::tanh(horizontal.shoulder.x);
-        const float sy = amount*std::tanh(vertical.shoulder.x);
-        p.shoulderX += .0024f*sx;
-        p.shoulderY -= .0024f*sy;
-        p.twist += .012f*sx;
-        p.cant -= .004f*sx;
-        p.elbow -= .006f*sy;
-        p.brace += .004f*sx-.003f*sy;
+        // Positive pitch points down. Only the elbows receive a pole bias.
+        p.stockYaw = .054f*amount*h;
+        p.stockPitch = .064f*amount*v;
+        p.stockRoll = -.007f*amount*std::tanh(roll.x);
+        p.elbow -= .006f*amount*v;
+        p.brace += amount*(.004f*h-.003f*v);
     }
 };
 
@@ -323,7 +314,7 @@ struct Rig
     Axis turn, lean, support, strideRoll, headLean;
     Body body{};
     ArmMomentum momentum{};
-    WristDrive guide{};
+    ShoulderDrive guide{};
     float foot{1.f};
     float lagX{}, lagY{}, phase{};
     static float Follow(float error, float speed, float response, float seconds)
@@ -375,11 +366,13 @@ struct Rig
             {
                 const float mx = in.mouseDriven ? u : 0.f, my = in.mouseDriven ? v : 0.f;
                 const float brace = in.body && in.crouch && in.grounded && !in.ladder ? 1.14f : 1.f;
-                if (guided) guide.Step(mx,my,drive,tension*brace,s);
+                if (guided) guide.Step(mx,my,drive/brace,tension*brace,s);
                 else momentum.Advance(mx,my,drive,tension,s);
             }
-            lagX = Follow(lagX,u,response,s);
-            lagY = Follow(lagY,v,response,s);
+            // The supported eye follows the current stock transform at presentation.
+            // Never layer a second, opposing translation or delayed look on top.
+            lagX = Follow(lagX,guided ? 0.f : u,response,s);
+            lagY = Follow(lagY,guided ? 0.f : v,response,s);
             eyeX.Advance(-.006f*std::tanh(lagX/.05236f),35.f,1.f,s);
             eyeY.Advance( .0033f*std::tanh(lagY/.03491f),35.f,1.f,s);
             // Classic-inspired wrist or independent Reference-inspired look channels.
@@ -452,10 +445,10 @@ struct Rig
         const float sway = body.lean.x+body.sweep.x;
         result.strideSide = in.body ? body.sweep.x : 0.f;
         result.strideLift = in.body ? step.x : 0.f;
-        result.eyeX = eyeX.x+.023f*headLean.x+.19f*sway;
-        result.eyeY = eyeY.x+.25f*step.x+.21f*bob;
-        result.eyeYaw = -Bound(.20f*lagX,.011f);
-        result.eyePitch = -Bound(.18f*lagY,.009f);
+        result.eyeX = (guided ? 0.f : eyeX.x)+.023f*headLean.x+.19f*sway;
+        result.eyeY = (guided ? 0.f : eyeY.x)+.25f*step.x+.21f*bob;
+        result.eyeYaw = guided ? 0.f : -Bound(.20f*lagX,.011f);
+        result.eyePitch = guided ? 0.f : -Bound(.18f*lagY,.009f);
         result.x = Bound(lateral.x+strideX.x-.052f*turn.x+sway,.022f);
         result.y = Bound(lift.x+step.x+.17f*kick.x+bob,.017f);
         result.z = Bound(depth.x+brake.x+kick.x+body.settle.x+.31f*bob,.040f);

@@ -596,8 +596,9 @@ TEST(PipAds, RigidRifleAfterMouseStop)
     for (int fps : {30,60,90,120,144,240})
     {
         const auto p = StockStop(fps,3.5f,.25f,.12f,.1f);
-        const auto guide = pipads::StockMotion(p,trigger,support,1.f,1.f);
-        const auto frame = pipads::RifleMotion(p,trigger,guide,1.f,1.f);
+        const auto seat = pipads::RifleMotion(p,{shoulder,trigger,support},1.f,1.f);
+        const auto& frame = seat.rifle;
+        CHECK_NEAR((frame.Move(shoulder)-shoulder).Length(),0.f,.000001f);
         CHECK_NEAR(p.stockYaw,reference.stockYaw,.00001f);
         CHECK_NEAR(p.stockPitch,reference.stockPitch,.00001f);
         CHECK_NEAR(p.stockRoll,reference.stockRoll,.00001f);
@@ -636,7 +637,8 @@ TEST(PipAds, StockAxesAndBracing)
     CHECK_EQ(peak.stockPitch,0.f);
     CHECK(up.stockPitch < 0.f && up.stockYaw == 0.f);
     const auto returned = StockStop(120,3.5f,.25f,0.f,.46f);
-    CHECK(returned.carryX < 0.f && -returned.carryX < peak.carryX);
+    CHECK_EQ(returned.carryX,0.f);
+    CHECK(returned.stockYaw < 0.f);
     CHECK(std::abs(returned.stockYaw) < peak.stockYaw*.05f);
     const auto rest = StockStop(120,3.5f,.25f,-.25f,2.f);
     CHECK_NEAR(rest.stockYaw,0.f,.000001f);
@@ -690,10 +692,15 @@ TEST(PipAds, StockIsolationAndPause)
     in.inertia = 0.f;
     const auto baseline = compare.Update(in,.08f);
     off(baseline);
-    CHECK_EQ(baseline.eyeYaw,loaded.eyeYaw);
-    CHECK_EQ(baseline.eyePitch,loaded.eyePitch);
-    CHECK_EQ(baseline.eyeX,loaded.eyeX);
-    CHECK_EQ(baseline.eyeY,loaded.eyeY);
+    // A supported mouse turn now moves the presented eye with the stock.
+    // The old opposed eye and delayed look are still available when opted out.
+    CHECK(baseline.eyeYaw < 0.f && baseline.eyePitch > 0.f);
+    CHECK(baseline.eyeX < 0.f && baseline.eyeY < 0.f);
+    CHECK_EQ(loaded.eyeYaw,0.f);
+    CHECK_EQ(loaded.eyePitch,0.f);
+    CHECK_EQ(loaded.eyeX,0.f);
+    CHECK_EQ(loaded.eyeY,0.f);
+    CHECK_EQ(pipads::EyeFromStock(baseline,{},1.f,1.f).Length(),0.f);
     off(rig.Update(in,.01f));
     in.inertia = 1.f;
     in.mouseDriven = false;
@@ -759,8 +766,9 @@ struct Displacement { StockPoint rear, front, tip, lens; };
 
 Displacement Measure(const pipads::Pose& pose)
 {
-    const auto guide = pipads::StockMotion(pose,rightGrip,leftGrip,1.f,1.f);
-    const auto frame = pipads::RifleMotion(pose,rightGrip,guide,1.f,1.f);
+    const auto stock = pipads::RifleMotion(pose,{shoulder,rightGrip,leftGrip},1.f,1.f);
+    const auto& frame = stock.rifle;
+    CHECK_NEAR((frame.Move(shoulder)-stock.seat).Length(),0.f,.000001f);
     CHECK_NEAR((frame.Move(leftGrip)-frame.Move(rightGrip)).Length(),(leftGrip-rightGrip).Length(),.000001f);
     return {frame.Move(rightGrip)-rightGrip,frame.Move(leftGrip)-leftGrip,
             frame.Move(barrel)-barrel,frame.Move(glass)-glass};
@@ -937,4 +945,93 @@ TEST(PipAds, ContinuousWalkProjection)
     const auto off = project(Hold(rig,in,60,.75f));
     CHECK_EQ(off.x,0.f);
     CHECK_EQ(off.y,0.f);
+}
+
+TEST(PipAds, SupportedTurnInView)
+{
+    const pipads::StockGeometry g{shoulder,rightGrip,leftGrip};
+    for (int fps : {30,60,90,120,144,240})
+        for (bool vertical : {false,true})
+            for (float sign : {-1.f,1.f})
+            {
+                auto in = Scoped();
+                if (vertical) in.vertical = .30f*sign;
+                else in.horizontal = .30f*sign;
+                pipads::Rig rig{};
+                const auto p = Hold(rig,in,fps,1.f);
+                const auto mount = pipads::RifleMotion(p,g,1.f,1.f);
+                const auto& frame = mount.rifle;
+                const auto eye = pipads::EyeFromStock(p,g,1.f,1.f);
+                CHECK_EQ(p.x,0.f);
+                CHECK_EQ(p.y,0.f);
+                CHECK_EQ(p.z,0.f);
+                CHECK_EQ(p.carryX,0.f);
+                CHECK_EQ(p.carryY,0.f);
+                CHECK_EQ(p.eyeYaw,0.f);
+                CHECK_EQ(p.eyePitch,0.f);
+                CHECK_NEAR((frame.Move(shoulder)-shoulder).Length(),0.f,.000001f);
+                CHECK_NEAR((frame.Move(glass)-glass).Length(),(mount.swing.Move(glass)-glass).Length(),.000001f);
+                CHECK(vertical ? frame.k.y*sign < 0.f : frame.k.x*sign > 0.f);
+                CHECK(vertical ? eye.y*sign < 0.f : eye.x*sign > 0.f);
+                const auto primary = [=](StockPoint v) { return sign*(vertical ? -v.y : v.x); };
+                const auto arc = [&](StockPoint q) { return primary(frame.Move(q)-q); };
+                CHECK(arc(barrel) > arc(leftGrip) && arc(leftGrip) > arc(rightGrip) && arc(rightGrip) > 0.f);
+                // Perspective, not just metres. Synthetic focal length in pixels.
+                const auto screen = [&](StockPoint q) {
+                    const auto v = frame.Move(q)-eye;
+                    return (v*(1.f/v.z)-q*(1.f/q.z))*2000.f;
+                };
+                const auto grip = screen(rightGrip);
+                const float rear = primary(grip), front = primary(screen(leftGrip)), tip = primary(screen(barrel));
+                CHECK(rear > 0.f && front > rear && tip > front);
+                CHECK(std::abs(vertical ? grip.x : grip.y) < rear);
+                CHECK(primary(screen(glass)) > rear && primary(screen(glass)) < tip);
+                if (fps == 60)
+                    std::printf("[PipSeat] %s sign=%.0f rear/front/tip mm=%.2f/%.2f/%.2f px=%.2f/%.2f/%.2f cross_px=%.2f\n",
+                        vertical ? "pitch" : "yaw",sign,1000.f*arc(rightGrip),1000.f*arc(leftGrip),
+                        1000.f*arc(barrel),rear,front,tip,vertical ? grip.x : grip.y);
+                in.horizontal = in.vertical = 0.f;
+                in.mouseDriven = false;
+                const auto coast = Hold(rig,in,fps,.080f);
+                const auto after = pipads::RifleMotion(coast,g,1.f,1.f);
+                CHECK(primary(after.rifle.Move(barrel)-barrel) > arc(barrel));
+                CHECK_NEAR((after.rifle.Move(shoulder)-shoulder).Length(),0.f,.000001f);
+                const auto rest = Hold(rig,in,fps,2.f);
+                CHECK_NEAR(pipads::EyeFromStock(rest,g,1.f,1.f).Length(),0.f,.000001f);
+            }
+}
+
+TEST(PipAds, ContactMovesOnlyWithBase)
+{
+    auto input = Scoped();
+    input.forward = 1.7f;
+    input.footfall = 1;
+    pipads::Rig walking{}, turning{};
+    float worst = 0.f;
+    for (int i=0;i<180;++i)
+    {
+        input.impulse = i == 42 ? .8f : 0.f;
+        input.footfall = i%27 == 0 ? (i%54 == 0 ? 1 : -1) : 0;
+        const auto clean = walking.Update(input,1.f/60.f);
+        auto mouse = input;
+        mouse.horizontal = i < 50 ? .48f : (i < 110 ? -.4f : 0.f);
+        mouse.vertical = i < 40 ? -.18f : (i < 90 ? .34f : 0.f);
+        mouse.mouseDriven = i < 110;
+        const auto p = turning.Update(mouse,1.f/60.f);
+        CHECK_EQ(p.strideSide,clean.strideSide);
+        CHECK_EQ(p.strideLift,clean.strideLift);
+        for (const pipads::StockGeometry& g : {pipads::StockGeometry{},pipads::StockGeometry{shoulder,trigger,support}})
+        {
+            const auto body = pipads::RifleMotion(clean,g,1.f,1.f);
+            const auto stock = pipads::RifleMotion(p,g,1.f,1.f);
+            const float slip = (stock.rifle.Move(g.shoulder)-body.rifle.Move(g.shoulder)).Length();
+            worst = std::max(worst,slip);
+            CHECK_NEAR(slip,0.f,.000001f);
+            CHECK_NEAR((stock.rifle.Move(barrel)-stock.rifle.Move(g.shoulder)).Length(),
+                (barrel-g.shoulder).Length(),.000001f);
+            CHECK_NEAR(pipads::EyeFromStock(p,g,0.f,1.f).Length(),0.f,.000001f);
+            CHECK(pipads::EyeFromStock(p,g,3.f,2.5f).Length() <= .022001f);
+        }
+    }
+    std::printf("[PipSeat] mixed turn, walk, recoil and reversal max_contact_error_mm=%.6f\n",1000.f*worst);
 }

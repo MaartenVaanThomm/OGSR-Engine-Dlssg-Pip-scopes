@@ -121,6 +121,8 @@ struct Runtime
     Fvector position{}, velocity{}, acceleration{};
     Pose output{};
     Sample sample{};
+    StockGeometry geometry{};
+    u32 geometryFrame{u32(-1)};
 };
 static Runtime runtime;
 
@@ -164,6 +166,20 @@ bool Read(const CHudItem* item, Sample& out)
     // is already magnified. Measure the two vertical projection scales.
     out.opticalPower = sy > 0.f && Device.mProject._22 > .001f ? sy/Device.mProject._22 : 0.f;
     return true;
+}
+
+float PoseAmount(float progress)
+{
+    return Ease(progress)*g_pip_ads_weight*clampr(g_immersion_ads_wpn_scale*g_immersion_wpn_scale,0.f,1.5f);
+}
+
+// Presentation precedes skeleton evaluation. Only the neutral bone lengths
+// and locations are reused, never an old direction, angle or camera position.
+void RecordSupport(const CHudItem* item, const StockGeometry& geometry)
+{
+    if (!item || runtime.owner != item) return;
+    runtime.geometry = geometry;
+    runtime.geometryFrame = Device.dwFrame;
 }
 
 void PresentEye(CActor* actor, bool betweenUpdates)
@@ -305,7 +321,8 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     sample.trace = g_pip_ads_log != 0;
     const float progress = weapon->PipVisual().size;
     sample.rollScale = ReadImmersionFloat(g_immersion_wpn_roll,1.f,0.f,2.5f);
-    const float k = Ease(progress)*ReadImmersionFloat(g_pip_ads_eye,1.f,0.f,1.5f);
+    const float gain = ReadImmersionFloat(g_pip_ads_eye,1.f,0.f,1.5f);
+    const float k = Ease(progress)*gain;
     // ApplyDevice has just restored the unmodified aim. Keep that direction in the
     // camera manager for picking, firing and the HUD; adjust the presented eye only.
     const Fvector aim = Device.vCameraDirection;
@@ -321,7 +338,10 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     Fmatrix mount;
     mount.setHPB(c.yaw*cam,c.pitch*cam,c.roll*cam);
     view.mulB_43(mount);
-    basis.transform_dir(sample.eyeOffset,Fvector{k*p.eyeX,k*p.eyeY,0.f});
+    const bool recent = r.geometryFrame != u32(-1) && Device.dwFrame-r.geometryFrame <= 1u;
+    const auto& geometry = recent ? r.geometry : StockGeometry{};
+    sample.follow = EyeFromStock(p,geometry,PoseAmount(progress),sample.rollScale)*gain;
+    basis.transform_dir(sample.eyeOffset,Fvector{k*p.eyeX+sample.follow.x,k*p.eyeY+sample.follow.y,sample.follow.z});
     if (k > 0.f || (cam > 0.f && progress > 0.f))
     {
         Device.vCameraPosition.add(sample.eyeOffset);

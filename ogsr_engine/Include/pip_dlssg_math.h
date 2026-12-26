@@ -1761,6 +1761,35 @@ inline StockFrame StockArc(StockPoint shoulder, StockPoint front, StockPoint tra
     return frame;
 }
 
+// Apply the new angular motion *after* the unmodified gait/recoil pose.
+// The instantaneous centre is the point carried by the base, not the wrist.
+struct SupportedStock
+{
+    StockFrame base{}, swing{}, rifle{};
+    StockPoint seat{};
+};
+
+inline SupportedStock SeatStock(const StockFrame& base, StockPoint shoulder, StockPoint front,
+                                float yaw, float pitch, float roll)
+{
+    const auto seat = base.Move(shoulder);
+    const auto swing = StockArc(seat,base.Move(front),{},yaw,pitch,roll);
+    const StockFrame rifle{swing.Rotate(base.i),swing.Rotate(base.j),swing.Rotate(base.k),swing.Move(base.c)};
+    return {base,swing,rifle,seat};
+}
+
+// Follow a point just behind the rear grip. Retain all three components:
+// ignoring depth lets an off-axis shoulder drive the grip up and down in
+// perspective even during pure yaw. Bound travel on unusual skeletons.
+inline StockPoint FollowStock(const StockFrame& swing, StockPoint wrist)
+{
+    wrist.z -= (std::clamp)(.20f*wrist.z,.012f,.030f);
+    const auto follow = swing.Move(wrist)-wrist;
+    const float d = follow.Length();
+    const float k = d > .014f ? (.014f+.008f*std::tanh((d-.014f)/.008f))/d : 1.f;
+    return follow*k;
+}
+
 // Move the outer end of the clavicle towards the wrist without lengthening
 // it. The arm solver can still translate the whole girdle if reach runs out.
 inline StockPoint ClavicleTip(StockPoint root, StockPoint tip, StockPoint wristDelta, float share)
