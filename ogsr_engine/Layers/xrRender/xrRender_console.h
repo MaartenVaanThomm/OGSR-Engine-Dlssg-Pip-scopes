@@ -175,6 +175,8 @@ extern ECORE_API Fvector4 ps_ssfx_pom, ps_ssfx_terrain_pom, ps_ssfx_terrain_offs
 extern Fvector4 ps_ssfx_ssr_1, ps_ssfx_ssr_2;
 extern float ps_r_ssgi, ps_r_ssgi_distance, ps_r_ssgi_occlusion;
 extern float ps_r_hud_light, ps_r_hud_gloss, ps_r_indoor_light, ps_r_cloud_shadows, ps_r_leaf_light, ps_r_leaf_depth, ps_r_water_waves, ps_r_fog_near;
+extern int ps_r_hdr;
+extern float ps_r_hdr_white, ps_r_hdr_peak, ps_r_hdr_ui, ps_r_hdr_highlights, ps_r_hdr_sky;
 extern int ps_r_lamp_beams, ps_r_ssr_far, ps_r_far_leaf_shadows;
 
 extern ECORE_API float ps_r__opt_dist;

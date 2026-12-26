@@ -2,6 +2,7 @@
 
 #include <wincodec.h>
 #include <DirectXTex.h>
+#include <DirectXPackedVector.h>
 
 using namespace DirectX;
 
@@ -39,6 +40,29 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name)
         Target->get_base_rt()->GetResource(pSrcTexture.GetAddressOf());
 
         CHK_DX(CaptureTexture(HW.pDevice, HW.get_context(CHW::IMM_CTX_ID), pSrcTexture.Get(), SImage));
+
+        // With HDR the frame is in floats, where 1 is white of the interface. In the file white of the scene is white, as without HDR
+        if (HW.m_hdr && SImage.GetImageCount())
+        {
+            using namespace DirectX::PackedVector;
+
+            const float scale = powf(ps_r_hdr_ui / ps_r_hdr_white, 1.f / 2.2f);
+            const Image& src = *SImage.GetImage(0, 0, 0);
+
+            ScratchImage sdr;
+            CHK_DX(sdr.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM, src.width, src.height, 1, 1));
+            const Image& dst = *sdr.GetImage(0, 0, 0);
+
+            for (size_t y = 0; y < src.height; ++y)
+            {
+                const auto* in = reinterpret_cast<const XMHALF4*>(src.pixels + y * src.rowPitch);
+                auto* out = reinterpret_cast<XMUBYTEN4*>(dst.pixels + y * dst.rowPitch);
+                for (size_t x = 0; x < src.width; ++x)
+                    XMStoreUByteN4(out + x, XMVectorSetW(XMVectorScale(XMLoadHalf4(in + x), scale), 1.f));
+            }
+
+            SImage = std::move(sdr);
+        }
     }
 
     switch (mode)

@@ -999,6 +999,9 @@ void CRender::End()
 
     R_ASSERT(HW.pDevice);
 
+    if (HW.m_hdr && Target)
+        Target->phase_hdr_output(get_imm_context().cmd_list);
+
     {
         ZoneScopedN("Cleanup");
 

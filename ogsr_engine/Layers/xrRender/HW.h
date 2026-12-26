@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <dxgi1_4.h>
+#include <dxgi1_6.h>
 
 #include "stats_manager.h"
 
@@ -40,6 +40,8 @@ public:
     DXGI_SWAP_CHAIN_DESC m_ChainDesc;
     D3D_FEATURE_LEVEL FeatureLevel;
 
+    bool m_hdr{}; // The swap chain is HDR10. The frame is drawn to a texture and CRenderTarget::phase_hdr_output converts it
+
     stats_manager stats_manager{};
 
     TracyD3D11Ctx profiler_ctx{}; // TODO: this should be one per d3d11 context
@@ -73,6 +75,8 @@ private:
     void UpdateWindowProps(HWND hw) const;
 
     void CreateSwapChain2(HWND hw);
+    DXGI_FORMAT SelectOutputFormat(HWND hw);
+    void ApplyColorSpace() const;
 
     ID3D11DeviceContext* d3d_contexts_pool[R__NUM_CONTEXTS]{};
 

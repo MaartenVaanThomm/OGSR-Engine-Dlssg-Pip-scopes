@@ -28,9 +28,12 @@ static void on_reshade_begin_effects(reshade::api::effect_runtime* runtime, resh
     m_rtv_srgb = rtv_srgb;
 }
 
+extern bool hdr_output_active();
+
 void render_reshade_effects()
 {
-    if (m_runtime)
+    // With HDR the back buffer is empty until the end of the frame. ReShade then applies its effects there itself
+    if (m_runtime && !hdr_output_active())
         m_runtime->render_effects(m_cmdlist, m_rtv, m_rtv_srgb);
 }
 

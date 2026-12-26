@@ -214,6 +214,38 @@ static class cl_near_fog final : public R_constant_setup
     }
 } binder_near_fog;
 
+// x - the brightest point compared to white, 0 without HDR, y - strength of highlights, z - of the sun, w - bend of the curve for shader packs:
+// 1 + w * log(1 + 0.96 * light / w) reaches the brightest point for light 150 times the exposure
+static class cl_hdr_setup final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override
+    {
+        if (!HW.m_hdr)
+        {
+            cmd_list.set_c(C, 0.f, 0.f, 0.f, 0.f);
+            return;
+        }
+
+        const float peak = _max(ps_r_hdr_peak / ps_r_hdr_white, 1.01f);
+        float lo = 0.0001f, hi = 1000.f;
+        for (int i = 0; i < 30; i++)
+        {
+            const float bend = (lo + hi) * 0.5f;
+            (1.f + bend * logf(1.f + 142.f / bend) < peak ? lo : hi) = bend;
+        }
+        cmd_list.set_c(C, peak, ps_r_hdr_highlights, ps_r_hdr_sky, hi);
+    }
+} binder_hdr_setup;
+
+// x - what white of the scene is on the screen, where 1 is white of the interface, y - nits of the interface
+static class cl_hdr_screen final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override
+    {
+        cmd_list.set_c(C, HW.m_hdr ? powf(ps_r_hdr_white / ps_r_hdr_ui, 1.f / 2.2f) : 1.f, ps_r_hdr_ui, 0.f, 0.f);
+    }
+} binder_hdr_screen;
+
 static class cl_sky_turn final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override
@@ -1028,6 +1060,8 @@ void CBlender_Compile::SetMapping() const
     r_Constant("wind_params_old", &binder_wind_params_old);
     r_Constant("water_waves", &binder_water_waves);
     r_Constant("near_fog", &binder_near_fog);
+    r_Constant("hdr_setup", &binder_hdr_setup);
+    r_Constant("hdr_screen", &binder_hdr_screen);
     r_Constant("sky_turn", &binder_sky_turn);
 
     r_Constant("ssfx_wind_anim", &ssfx_wind_anim);

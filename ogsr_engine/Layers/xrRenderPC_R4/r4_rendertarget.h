@@ -37,6 +37,7 @@ public:
 
     // Base targets
     xr_vector<ref_rt> rt_base;
+    ref_rt rt_Backbuffer; // Only with HW.m_hdr, otherwise rt_base is the back buffer
     ref_rt rt_Base_Depth;
 
     // MRT-path
@@ -181,6 +182,7 @@ private:
     ref_shader s_ssgi;
     ref_shader s_dof;
     ref_shader s_lut;
+    ref_shader s_hdr_output;
     ref_shader s_taa;
     ref_shader s_cas;
     ref_shader s_temporal_resolve;
@@ -361,6 +363,7 @@ public:
 #endif
 
 private:
+    void phase_hdr_output(CBackend& cmd_list);
     void RenderScreenTriangle(CBackend& cmd_list, const ref_rt& rt, ref_selement& sh, const std::function<void()>& lambda = dummy);
     void RenderScreenQuad(CBackend& cmd_list, const u32 w, u32 const h, const ref_rt& rt, ref_selement& sh, const std::function<void()>& lambda = dummy);
 

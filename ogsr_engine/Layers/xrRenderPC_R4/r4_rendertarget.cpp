@@ -219,7 +219,15 @@ CRenderTarget::CRenderTarget()
         {
             string32 temp;
             xr_sprintf(temp, "%s%u", r2_RT_base, i);
-            rt_base[i].create(temp, displayW, displayH, DXGI_FORMAT_R8G8B8A8_UNORM, 1, {CRT::CreateBase});
+            if (HW.m_hdr)
+                rt_base[i].create(temp, displayW, displayH, DXGI_FORMAT_R16G16B16A16_FLOAT);
+            else
+                rt_base[i].create(temp, displayW, displayH, DXGI_FORMAT_R8G8B8A8_UNORM, 1, {CRT::CreateBase});
+        }
+        if (HW.m_hdr)
+        {
+            rt_Backbuffer.create("$user$backbuffer", displayW, displayH, DXGI_FORMAT_R10G10B10A2_UNORM, 1, {CRT::CreateBase});
+            s_hdr_output.create("hdr_output");
         }
         rt_Base_Depth.create(r2_RT_base_depth, w, h, DXGI_FORMAT_R24G8_TYPELESS);
 
@@ -307,7 +315,7 @@ CRenderTarget::CRenderTarget()
             desc.Height = Device.dwHeight;
             desc.MipLevels = 1;
             desc.ArraySize = 1;
-            desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            desc.Format = HW.m_hdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM; // as rt_base
             desc.SampleDesc.Count = 1;
             desc.Usage = D3D11_USAGE_DEFAULT;
             desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;

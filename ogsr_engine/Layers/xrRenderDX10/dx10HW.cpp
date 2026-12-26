@@ -100,6 +100,51 @@ void CHW::DestroyD3D()
     _RELEASE(m_pFactory);
 }
 
+// HDR10 with r_hdr 1 and HDR turned on in Windows for the monitor of the window
+DXGI_FORMAT CHW::SelectOutputFormat(HWND hw)
+{
+    m_hdr = false;
+
+    if (ps_r_hdr)
+    {
+        const HMONITOR monitor = MonitorFromWindow(hw, MONITOR_DEFAULTTOPRIMARY);
+
+        // A new factory: the old one remembers the displays from the start of the game
+        Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+        R_CHK(CreateDXGIFactory1(IID_PPV_ARGS(&factory)));
+
+        Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+        for (UINT a = 0; factory->EnumAdapters1(a, adapter.ReleaseAndGetAddressOf()) == S_OK; ++a)
+        {
+            Microsoft::WRL::ComPtr<IDXGIOutput> output;
+            for (UINT o = 0; adapter->EnumOutputs(o, output.ReleaseAndGetAddressOf()) == S_OK; ++o)
+            {
+                Microsoft::WRL::ComPtr<IDXGIOutput6> output6;
+                DXGI_OUTPUT_DESC1 desc{};
+                if (FAILED(output.As(&output6)) || FAILED(output6->GetDesc1(&desc)) || desc.Monitor != monitor)
+                    continue;
+
+                m_hdr = desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+                Msg("* HDR: the display reports %.0f nits, %.0f on the full screen", desc.MaxLuminance, desc.MaxFullFrameLuminance);
+            }
+        }
+
+        Msg(m_hdr ? "* HDR: HDR10 output" : "! HDR: turned off in Windows for this display, the picture stays SDR");
+    }
+
+    return m_hdr ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
+}
+
+void CHW::ApplyColorSpace() const
+{
+    Microsoft::WRL::ComPtr<IDXGISwapChain3> swapchain;
+    R_CHK(m_pSwapChain->QueryInterface(IID_PPV_ARGS(&swapchain)));
+    R_CHK(swapchain->SetColorSpace1(m_hdr ? DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709));
+}
+
+// For ReShadeCompat.cpp
+bool hdr_output_active() { return HW.m_hdr; }
+
 void CHW::CreateSwapChain2(HWND hw)
 {
     // Set up the presentation parameters
@@ -107,7 +152,7 @@ void CHW::CreateSwapChain2(HWND hw)
 
     SelectResolution(desc.Width, desc.Height);
 
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.Format = SelectOutputFormat(hw);
     desc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
 
     desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD; // DXGI_SWAP_EFFECT_FLIP_DISCARD or DXGI_SWAP_EFFECT_DISCARD
@@ -140,6 +185,9 @@ void CHW::CreateSwapChain2(HWND hw)
     R_CHK(swapchain->QueryInterface(IID_PPV_ARGS(&m_pSwapChain)));
 
     _RELEASE(swapchain);
+
+    if (m_hdr)
+        ApplyColorSpace();
 
     R_CHK(m_pSwapChain->SetMaximumFrameLatency(2));
     m_swapchain_waited = false;
@@ -334,8 +382,14 @@ void CHW::ResetDevice(HWND m_hWnd)
 
     SelectResolution(desc.Width, desc.Height);
 
+    const bool was_hdr = m_hdr;
+    desc.Format = SelectOutputFormat(m_hWnd);
+
     CHK_DX(m_pSwapChain->ResizeTarget(&desc));
     CHK_DX(m_pSwapChain->ResizeBuffers(cd.BufferCount, desc.Width, desc.Height, desc.Format, DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH | DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT));
+
+    if (was_hdr || m_hdr)
+        ApplyColorSpace();
 
     SetFullscreenState(psDeviceFlags.test(rsFullscreen));
 

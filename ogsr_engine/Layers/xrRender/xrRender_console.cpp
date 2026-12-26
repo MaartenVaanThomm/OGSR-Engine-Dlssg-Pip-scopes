@@ -276,6 +276,10 @@ int ps_r_ssr_far{}; // Reflections on wet surfaces reach 400 m instead of 150
 float ps_r_water_waves{1.f}; // Waves of all waters, their height and speed: 0 - a mirror, 1 - as in OGSR
 float ps_r_fog_near{1.f}; // Mist around the player in the weathers with the key near_fog
 
+int ps_r_hdr{}; // HDR10 output, after vid_restart or a restart of the game
+float ps_r_hdr_white{225.f}, ps_r_hdr_peak{1000.f}, ps_r_hdr_ui{200.f}; // Nits: white of the scene, the brightest point, white of the interface
+float ps_r_hdr_highlights{1.f}, ps_r_hdr_sky{1.f}; // Strength of everything above white, and of the sun with the sky around it
+
 Fvector4 ps_ssfx_ssr_1{1.f, 0.f, 0.f, 0.f}, ps_ssfx_ssr_2{1.f, 1.f, 0.2f, 0.015f};
 
 // Screen Space Shaders Stuff
@@ -1087,6 +1091,12 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r_ssr_far", &ps_r_ssr_far, 0, 1);
     CMD4(CCC_Float, "r_water_waves", &ps_r_water_waves, 0.f, 1.f);
     CMD4(CCC_Float, "r_fog_near", &ps_r_fog_near, 0.f, 1.f);
+    CMD4(CCC_Integer, "r_hdr", &ps_r_hdr, 0, 1);
+    CMD4(CCC_Float, "r_hdr_white", &ps_r_hdr_white, 80.f, 500.f);
+    CMD4(CCC_Float, "r_hdr_peak", &ps_r_hdr_peak, 400.f, 10000.f);
+    CMD4(CCC_Float, "r_hdr_ui", &ps_r_hdr_ui, 50.f, 500.f);
+    CMD4(CCC_Float, "r_hdr_highlights", &ps_r_hdr_highlights, 0.f, 3.f);
+    CMD4(CCC_Float, "r_hdr_sky", &ps_r_hdr_sky, 0.f, 2.f);
 
     CMD4(CCC_Float, "ssfx_exposure", &ps_r2_img_exposure, 0.5f, 1.5f);
     CMD4(CCC_Float, "ssfx_gamma", &ps_r2_img_gamma, 0.5f, 1.5f);

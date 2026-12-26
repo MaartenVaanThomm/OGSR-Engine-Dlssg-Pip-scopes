@@ -1,0 +1,21 @@
+#include "common.h"
+
+uniform float4 hdr_screen; // y = nits of 1
+
+// Linear BT.709 to PQ values (ST 2084) in the primaries of BT.2020, 1 = 10000 nits
+float3 hdr10(float3 rgb)
+{
+    const float3x3 bt709_to_bt2020 = float3x3(0.6274040, 0.3292820, 0.0433136, 0.0690970, 0.9195400, 0.0113612, 0.0163916, 0.0880132, 0.8955950);
+    const float3 y = pow(saturate(mul(bt709_to_bt2020, rgb)), 0.1593017578125);
+    return pow((0.8359375 + 18.8515625 * y) / (1.0 + 18.6875 * y), 78.84375);
+}
+
+float4 main(p_screen I) : SV_Target
+{
+    float3 color = hdr10(pow(max(s_image.Load(int3(I.hpos.xy, 0)).rgb, 0.0), 2.2) * hdr_screen.y / 10000.0);
+
+    // One step of the screen of noise that changes every frame, else slow gradients show the steps
+    const float2 p = I.hpos.xy + 5.588238 * (floor(timers.x * 120.0) % 64.0);
+    const float3 noise = frac(52.9829189 * frac(p.x * 0.06711056 + p.y * 0.00583715 + float3(0.0, 0.33, 0.67)));
+    return float4(color + (noise - 0.5) / 1023.0, 1);
+}
