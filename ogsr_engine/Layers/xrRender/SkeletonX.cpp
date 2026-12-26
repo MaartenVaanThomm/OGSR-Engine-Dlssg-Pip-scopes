@@ -2143,6 +2143,7 @@ Fvector4 PipAds_GetTrackedEye()
     const Fvector4 packet = shader_exports.get_custom_params("pip_ads_eye");
     if (packet.w <= .0001f) return {};
     const Fvector4 meta = shader_exports.get_custom_params("pip_ads_meta");
+    const Fvector4 stage = shader_exports.get_custom_params("pip_ads_stage");
     std::scoped_lock lock(g_pec_lock);
     const u32 frame = Device.dwFrame;
 
@@ -2185,11 +2186,11 @@ Fvector4 PipAds_GetTrackedEye()
         {
             Fvector delta{packet.x-lastMotion.x,packet.y-lastMotion.y,packet.z-lastMotion.z};
             const auto eye = history.Predict({delta.dotproduct(localU),delta.dotproduct(localV),delta.dotproduct(localN)});
-            if (meta.y > .5f) Msg("[pip_lens] f=%u id=%u held=1 age=%u ads=%.4f",frame,unsigned(meta.x),frame-history.frame,packet.w);
+            if (stage.x > .5f) Msg("[pip_lens] f=%u id=%u held=1 age=%u ads=%.4f",frame,unsigned(meta.x),frame-history.frame,packet.w);
             return Fvector4{eye.u,eye.v,eye.depth,cache.w};
         }
         if (ambiguous) history = {};
-        if (meta.y > .5f) Msg("[pip_lens] f=%u id=%u fallback=1 ads=%.4f",frame,unsigned(meta.x),packet.w);
+        if (stage.x > .5f) Msg("[pip_lens] f=%u id=%u fallback=1 ads=%.4f",frame,unsigned(meta.x),packet.w);
         return {};
     }
 
@@ -2209,7 +2210,7 @@ Fvector4 PipAds_GetTrackedEye()
     if (n.square_magnitude() < .9f) return {};
     if (n.dotproduct(Device.vCameraDirection) < 0.f) n.invert();
 
-    if (meta.y > .5f)
+    if (stage.x > .5f)
     {
         // Compare the same fitted point with and without the angular and linear
         // motion of the support. Do not mix in the rest of the animation or view.
@@ -2243,7 +2244,7 @@ Fvector4 PipAds_GetTrackedEye()
     motion.mad(Device.vCameraDirection,packet.z);
     const pipads::LensSample measured{centre.dotproduct(u),centre.dotproduct(v),centre.dotproduct(n)};
     const pipads::LensSample carried{motion.dotproduct(u),motion.dotproduct(v),motion.dotproduct(n)};
-    const auto eye = state.Update(measured,carried,packet.w,Device.Paused() ? 0.f : Device.fTimeDelta);
+    const auto eye = state.Update(measured,carried,packet.w,Device.Paused() ? 0.f : Device.fTimeDelta,stage.y > .5f);
     cache.set(eye.u,eye.v,eye.depth,radius);
     history = {frame,now,meta.x,meta.z,eye};
     lastLens = lens;
@@ -2256,7 +2257,7 @@ Fvector4 PipAds_GetTrackedEye()
     localU = toView(u);
     localV = toView(v);
     localN = toView(n);
-    if (meta.y > .5f)
+    if (stage.x > .5f)
         Msg("[pip_lens] f=%u id=%u fallback=0 seated=%d ads=%.4f radius_mm=%.2f measured_mm=%.2f,%.2f,%.2f eye_mm=%.2f,%.2f,%.2f",
             frame,unsigned(meta.x),int(state.seated),packet.w,1000.f*radius,
             1000.f*measured.u,1000.f*measured.v,1000.f*measured.depth,1000.f*eye.u,1000.f*eye.v,1000.f*eye.depth);

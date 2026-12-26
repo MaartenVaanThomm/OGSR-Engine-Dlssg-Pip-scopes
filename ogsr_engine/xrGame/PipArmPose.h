@@ -1,5 +1,6 @@
 #pragma once
 #include "PipAds.h"
+#include "../Include/pip_ads_mount.h"
 #include "../xr_3da/bone.h"
 
 // Called on the evaluated HUD pose only, before attachment. The hands, fingers and
@@ -79,15 +80,16 @@ inline Fmatrix InHud(const Fmatrix& view,const Fmatrix& inv,const pipdlssg::Stoc
 
 struct Mount
 {
-    Fmatrix motion, torso;
-    float span{};
+    Fmatrix motion, torso, rifle;
+    Fvector pivot{};
+    float span{}, lever{};
     bool supported{};
 };
 
 // Warp neither wrist separately. Resolve both contacts from the animated
 // skeletons before any write, in the same HUD basis as the gun anchor.
 inline Mount Support(const Fmatrix& view, const Fmatrix& right, const Fmatrix& left,
-                     const Fvector& rear, const Fvector& other, const Fvector& hand,
+                     const Fvector& rear, const Fvector& other, const Fvector& grip, const Fvector& hand,
                      const Pose& pose, float amount, float roll)
 {
     Mount mount{};
@@ -95,25 +97,28 @@ inline Mount Support(const Fmatrix& view, const Fmatrix& right, const Fmatrix& l
     inv.invert(view);
     r.mul_43(inv,right);
     l.mul_43(inv,left);
-    Fvector a,b,f;
+    Fvector a,b,f,w;
     r.transform_tiny(a,rear);
     l.transform_tiny(b,other);
     l.transform_tiny(f,hand);
-    const float span = a.distance_to(f);
-    if (!_valid(a) || !_valid(b) || !_valid(f) || !(span > .06f && span < 1.45f) ||
-        a.distance_to_sqr(b) > 1.f) return mount;
+    r.transform_tiny(w,grip);
+    const float span = w.distance_to(f);
+    if (!_valid(a) || !_valid(b) || !_valid(f) || !_valid(w) || !(span > .06f && span < 1.f) ||
+        a.distance_to_sqr(b) > 1.f || a.distance_to_sqr(w) > 1.f) return mount;
     const auto shoulder = Point(a);
     const auto centre = (shoulder+Point(b))*.5f;
     const auto chest = pipdlssg::StockArc(centre,centre+pipdlssg::StockPoint{0,0,1},
         pipdlssg::StockPoint{pose.shoulderX,pose.shoulderY,pose.shoulderZ}*amount,
         pose.twist*amount,0.f,pose.cant*amount);
-    // Replace the previous whole-grip translation. The shoulder travels with
-    // the torso, and the difference between rear and forward travel is angular.
-    const auto stock = StockMotion(pose,shoulder,Point(f),amount,roll);
+    const auto stock = StockMotion(pose,Point(w),Point(f),amount,roll);
+    const auto rifle = RifleMotion(pose,Point(w),stock,amount,roll);
     mount.torso = InHud(view,inv,chest);
     mount.motion = InHud(view,inv,stock);
+    mount.rifle = InHud(view,inv,rifle);
     mount.span = span;
-    mount.supported = _valid(mount.torso) && _valid(mount.motion);
+    mount.lever = WristLeverage(Point(w),Point(f));
+    view.transform_tiny(mount.pivot,w);
+    mount.supported = _valid(mount.torso) && _valid(mount.motion) && _valid(mount.rifle);
     return mount;
 }
 
@@ -187,24 +192,30 @@ inline void TracePoint(const char* label, u32 frame, const Fmatrix& view, const 
         frame,label,1000.f*pos.x,1000.f*pos.y,1000.f*pos.z,1000.f*diff.x,1000.f*diff.y,1000.f*diff.z);
 }
 
-inline Fmatrix GripDelta(const Fmatrix& view, const Fvector& pivot, const Pose& pose, float amount, float roll, float transition, float direction)
+// Fallback for an integral HUD or an unrecognised skeleton. It still carries
+// the whole weapon through the same command, with the nominal grip spacing.
+inline Fmatrix GripDelta(const Fmatrix& view, const Fvector& pivot, const Pose& pose, float amount, float roll,
+                         Fmatrix& motion)
 {
-    Fmatrix pitch, yaw, bank, turn, axes = view, inv, result;
+    Fmatrix inv;
+    inv.invert(view);
+    Fvector local;
+    inv.transform_tiny(local,pivot);
+    const auto wrist = Point(local);
+    const auto guide = StockMotion(pose,wrist,wrist+pipdlssg::StockPoint{0,0,.26f},amount,roll);
+    motion = InHud(view,inv,guide);
+    return InHud(view,inv,RifleMotion(pose,wrist,guide,amount,roll));
+}
+
+inline Fmatrix MountGesture(const Fmatrix& view, const pipmount::Layer& gesture, float scale)
+{
+    Fmatrix axes = view, inv, local, result;
     axes.c.set(0.f,0.f,0.f);
     inv.invert(axes);
-    yaw.rotateY(pose.yaw*amount-(.016f+.007f*direction)*transition);
-    pitch.rotateX(pose.pitch*amount+(.034f-.012f*direction)*transition);
-    bank.rotateZ(pose.roll*amount*roll-(.078f+.015f*direction)*transition);
-    turn.mul_43(yaw,pitch);
-    turn.mulB_43(bank);
-    result.mul_43(axes,turn);
+    local.setHPB(gesture.yaw*scale,gesture.pitch*scale,gesture.roll*scale);
+    local.translate_over(Fvector{gesture.x*scale,gesture.y*scale,gesture.z*scale});
+    result.mul_43(axes,local);
     result.mulB_43(inv);
-    Fvector rotated, travel;
-    result.transform_dir(rotated,pivot);
-    axes.transform_dir(travel,Fvector{pose.x*amount-(.012f+.003f*direction)*transition,
-                                      pose.y*amount-(.013f-.004f*direction)*transition,
-                                      pose.z*amount+(.025f-.005f*direction)*transition});
-    result.c.sub(pivot,rotated).add(travel);
     return result;
 }
 } // namespace pipads

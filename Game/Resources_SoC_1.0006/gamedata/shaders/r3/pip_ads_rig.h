@@ -8,7 +8,7 @@ uniform float4 pip_ads_axis; // control ray offsets from centre in screen and un
 
 uniform float4 pip_ads_track; // measured eye UV displacement, signed relief error, fitted radius (m)
 
-uniform float4 pip_ads_meta; // w = actual capture / primary projection scale
+uniform float4 pip_ads_meta; // y = aperture, w = actual capture / primary projection scale
 
 // Fraction of the eye disc that receives light. Both areas are in units of R^2.
 float ads_overlap(float d, float exitR, float eyeR)
@@ -88,7 +88,7 @@ AdsLens ads_lens(float2 uv, float2 pixel, float3 viewPos, float2 a, float2 b, fl
     // Separate axial eye relief, lateral pupil clipping and the two stops.
     // Normalize by the on-axis overlap at each point of the field.
     float axial = abs(dz)/(dz < 0 ? .032 : .048);
-    float opening = smoothstep(.24,.95,pip_ads_eye.w);
+    float opening = saturate(pip_ads_meta.y);
     float2 q = 2*(uv-.5);
     float r = length(q);
     float mag = o.magnification;

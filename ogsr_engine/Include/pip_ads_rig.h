@@ -47,10 +47,11 @@ struct Input
 {
     float horizontal{}, vertical{}; // actual angular travel per second
     float inertia{1.f};
+    bool guided{}; // shared two-hand drive for scoped reference mode
     bool mouseDriven{true}; // otherwise the angles may come from recoil or a camera effector
     float kg{3.5f}, stamina{1.f};
     float right{}, forward{}, accelX{}, accelZ{};
-    float impulse{}, mount{}, mountSpeed{};
+    float impulse{}, mount{};
     bool grounded{true}, reference{true};
     bool body{true}, crouch{}, ladder{};
     float heightRate{}, leanRate{}, speedY{}, contactSpeed{};
@@ -67,13 +68,31 @@ struct Pose
     float stockYaw{}, stockPitch{}, stockRoll{}; // angular part of the same momentum
 };
 
-// Use the measured support line in view space. The caller removes the
-// translation already present in Pose::x/y before applying this transform.
-inline pipdlssg::StockFrame StockMotion(const Pose& p, pipdlssg::StockPoint shoulder,
+// Use both evaluated hand contacts. The front command is a transverse
+// displacement at the support hand. Convert it to a rotation about the
+// rear wrist, with bounded leverage for atypical rigs.
+inline float WristLeverage(pipdlssg::StockPoint wrist, pipdlssg::StockPoint front)
+{
+    return .26f/(std::clamp)(front.z-wrist.z,.19f,.36f);
+}
+
+inline pipdlssg::StockFrame StockMotion(const Pose& p, pipdlssg::StockPoint wrist,
                                         pipdlssg::StockPoint front, float amount, float roll)
 {
-    const auto seat = pipdlssg::StockPoint{.32f*p.carryX,.28f*p.carryY,0.f}*amount;
-    return pipdlssg::StockArc(shoulder,front,seat,p.stockYaw*amount,p.stockPitch*amount,p.stockRoll*amount*roll);
+    const float lever = amount*WristLeverage(wrist,front);
+    const auto travel = pipdlssg::StockPoint{p.carryX,p.carryY,0.f}*amount;
+    return pipdlssg::StockArc(wrist,front,travel,p.stockYaw*lever,p.stockPitch*lever,p.stockRoll*amount*roll);
+}
+
+// Compose the remaining body, stride and recoil motion once. Both the HUD
+// and the trajectory tests use this complete transform in view coordinates.
+inline pipdlssg::StockFrame RifleMotion(const Pose& p, pipdlssg::StockPoint wrist,
+                                        const pipdlssg::StockFrame& guide, float amount, float roll)
+{
+    const auto travel = pipdlssg::StockPoint{p.x-p.carryX,p.y-p.carryY,p.z}*amount;
+    const auto base = pipdlssg::StockArc(wrist,wrist+pipdlssg::StockPoint{0,0,1},
+        travel,p.yaw*amount,p.pitch*amount,p.roll*amount*roll);
+    return {guide.Rotate(base.i),guide.Rotate(base.j),guide.Rotate(base.k),guide.Move(base.c)};
 }
 
 // Motion of the support relative to the eye. Keep the angular mouse response
@@ -83,6 +102,7 @@ struct Body
     Axis heave, rock, sweep, lean, settle, compression;
     float peakDown{}, phase{}, side{1.f}, distanceSinceBeat{1.f}, contactAge{10.f};
     bool airborne{};
+    float walkingTime{};
     int beats{}, landings{};
 
     void Begin(const Input& in, float dt, float load)
@@ -120,10 +140,12 @@ struct Body
         if (walking < .07f || in.ladder)
         {
             phase = 0.f;
+            walkingTime = 0.f;
             distanceSinceBeat = 1.f;
             contactAge = 10.f;
             return 0.f;
         }
+        walkingTime = (std::min)(1.f,walkingTime+dt);
         const float stride = in.crouch ? .52f : .76f;
         const float travel = walking*dt/stride;
         distanceSinceBeat += travel;
@@ -154,7 +176,7 @@ struct Body
         lean.Advance(-.0045f*std::tanh(tilt*.46f)*load,18.f*tension,.67f,s);
         rock.Advance(3.2f*lean.x,15.f*tension,.69f,s);
         compression.Advance(0.f,22.f*tension,.67f,s);
-        sweep.Advance(0.f,14.f*tension,.68f,s);
+        sweep.Advance(0.f,12.5f*tension,.68f,s);
         settle.Advance(0.f,17.f*tension,.72f,s);
     }
 };
@@ -166,10 +188,9 @@ struct Body
 struct ArmMomentum
 {
     Axis side{}, lift{};
-    Axis swing{}, elevation{}, torsion{};
     float rateX{}, rateY{}, priorX{}, priorY{};
 
-    void Advance(float horizontal, float vertical, float drive, float tension, float s, float brace)
+    void Advance(float horizontal, float vertical, float drive, float tension, float s)
     {
         // Condition only the estimate used by the arms. Low report rates can
         // deliver a moving mouse as alternating empty and non-empty frames.
@@ -183,20 +204,6 @@ struct ArmMomentum
         // pitch moves the view down. Two half impulses centre the forcing.
         const float dvX = -.5f*.32f*drive*(nextX-priorX);
         const float dvY =  .5f*.27f*drive*(nextY-priorY);
-        // Torque at the rear support comes from the same change of angular
-        // velocity. Keep angular momentum across empty packets and reversals.
-        const float yawKick = -.5f*.86f*drive*(nextX-priorX);
-        const float pitchKick = -.5f*.74f*drive*(nextY-priorY);
-        const float rollKick = -.78f*yawKick+.20f*pitchKick;
-        const float rate = tension*brace;
-        const auto swingStep = [s,rate](Axis& axis,float kick,float frequency,float damping) {
-            axis.v += kick;
-            axis.Advance(0.f,frequency*rate,damping,s);
-            axis.v += kick;
-        };
-        swingStep(swing,yawKick,12.f,.63f);
-        swingStep(elevation,pitchKick,14.f,.69f);
-        swingStep(torsion,rollKick,10.5f,.64f);
         priorX = nextX;
         priorY = nextY;
         side.v += dvX;
@@ -213,11 +220,6 @@ struct ArmMomentum
         // as a horizontal one. Keep this term outside the older pose limiter.
         const float d = std::sqrt(side.x*side.x+lift.x*lift.x);
         const float k = amount*(d > .0000001f ? Bound(d,.0055f)/d : 1.f);
-        const float arc = std::hypot(swing.x,elevation.x);
-        const float limit = amount*(arc > .0000001f ? Bound(arc,.022f)/arc : 1.f);
-        p.stockYaw = limit*swing.x;
-        p.stockPitch = limit*elevation.x;
-        p.stockRoll = amount*Bound(torsion.x,.024f);
         p.carryX = k*side.x;
         p.carryY = k*lift.x;
         p.x += p.carryX;
@@ -233,14 +235,75 @@ struct ArmMomentum
     }
 };
 
+// The forward contact steers first. The rear grip follows, and the shoulder
+// receives only part of its travel. Each axis is continuous across zero input.
+struct GuideAxis
+{
+    float load{};
+    Axis front{}, rear{}, shoulder{};
+
+    void Step(float demand, float mass, float frequency, float dt)
+    {
+        // Retain the component still carried by the arms while braking.
+        // An opposed correction takes up the slack without resetting a spring.
+        const float catchUp = Unit(-19.f*demand*front.x);
+        load += (demand-load)*(-std::expm1(-(12.f+31.f*catchUp)*dt));
+        const float coast = load*Unit((load-demand)*load/(load*load+.0003f))*(1.f-catchUp);
+        front.Advance((demand+2.20f*coast)*mass,(24.f+18.f*catchUp)*frequency,.62f,dt);
+        rear.Advance((load+1.10f*coast)*mass,(16.f+17.f*catchUp)*frequency,.57f,dt);
+        shoulder.Advance(rear.x,15.f*frequency,.80f,dt);
+    }
+};
+
+struct WristDrive
+{
+    GuideAxis horizontal{}, vertical{};
+    Axis roll{};
+    float rateX{}, rateY{};
+
+    void Step(float u, float v, float mass, float frequency, float dt)
+    {
+        // Smooth the drive estimate only. No mouse packet is a stop event.
+        const float k = -std::expm1(-40.f*dt);
+        rateX += (u-rateX)*k;
+        rateY += (v-rateY)*k;
+        const float length = std::sqrt(.21f*.21f+rateX*rateX+rateY*rateY);
+        horizontal.Step(rateX/length,mass,frequency,dt);
+        vertical.Step(rateY/length,mass,frequency,dt);
+        roll.Advance(horizontal.front.x,11.f*frequency,.82f,dt);
+    }
+
+    void Apply(Pose& p, float amount) const
+    {
+        const float h = std::tanh(horizontal.front.x), v = std::tanh(vertical.front.x);
+        // Nominal angles for 26 cm between grips. Positive pitch points down.
+        p.stockYaw = .032f*amount*h;
+        p.stockPitch = .040f*amount*v;
+        p.stockRoll = -.012f*amount*std::tanh(roll.x);
+        p.carryX = .008f*amount*std::tanh(horizontal.rear.x);
+        p.carryY = -.008f*amount*std::tanh(vertical.rear.x);
+        p.x += p.carryX;
+        p.y += p.carryY;
+        const float sx = amount*std::tanh(horizontal.shoulder.x);
+        const float sy = amount*std::tanh(vertical.shoulder.x);
+        p.shoulderX += .0024f*sx;
+        p.shoulderY -= .0024f*sy;
+        p.twist += .012f*sx;
+        p.cant -= .004f*sx;
+        p.elbow -= .006f*sy;
+        p.brace += .004f*sx-.003f*sy;
+    }
+};
+
 struct Rig
 {
     Axis lateral, lift, depth, lead, tilt, bank;
     Axis eyeX, eyeY, shoulderX, shoulderY, shoulderZ, elbow;
     Axis kick, rise, rock, step, strideX, brake;
-    Axis turn, lean, support, seat, strideRoll;
+    Axis turn, lean, support, strideRoll;
     Body body{};
     ArmMomentum momentum{};
+    WristDrive guide{};
     float foot{1.f};
     float lagX{}, lagY{}, phase{};
     static float Follow(float error, float speed, float response, float seconds)
@@ -258,13 +321,14 @@ struct Rig
         const float u = in.horizontal, v = in.vertical;
         const float speed = std::sqrt(u*u+v*v);
         const float response = 15.f+15.f*Ease(speed/2.1f);
-        const float h = std::tanh(u/1.30f), p = std::tanh(v/1.15f);
+        const bool guided = in.guided && in.reference && in.inertia > 0.f;
+        const float h = guided ? 0.f : std::tanh(u/1.30f);
+        const float p = guided ? 0.f : std::tanh(v/1.15f);
         const float scale = .31f+.69f*Ease(std::abs(u)/2.0943951f);
         const float drive = (std::min)(load,1.22f);
         const float walking = in.grounded ? std::sqrt(in.right*in.right+in.forward*in.forward) : 0.f;
         const float gait = Unit(walking/1.8f);
         const float driving = in.reference ? 1.f : .55f;
-        const float approach = Ease((in.mount-.50f)/.33f)*(1.f-Ease((in.mount-.83f)/.17f));
         const float impulse = (std::clamp)(in.impulse,0.f,3.f)/load;
         if (dt > 0.f && impulse > 0.f)
         {
@@ -275,7 +339,11 @@ struct Rig
         // Keep the coupled stages (eye -> shoulders, rotation -> depth) on small steps.
         float left = (std::clamp)(dt,0.f,.1f);
         const bool carry = in.reference && in.inertia > 0.f && in.mount > .42f;
-        if (!carry && left > 0.f) momentum = {};
+        if (left > 0.f)
+        {
+            if (!carry || guided) momentum = {};
+            if (!carry || !guided) guide = {};
+        }
         if (in.body) body.Begin(in,left,load);
         else if (left > 0.f) body = {};
         bool first = true;
@@ -284,8 +352,12 @@ struct Rig
             const float s = (std::min)(left,1.f/240.f);
             left -= s;
             if (carry)
-                momentum.Advance(in.mouseDriven ? u : 0.f,in.mouseDriven ? v : 0.f,drive,tension,s,
-                    in.body && in.crouch && in.grounded && !in.ladder ? 1.14f : 1.f);
+            {
+                const float mx = in.mouseDriven ? u : 0.f, my = in.mouseDriven ? v : 0.f;
+                const float brace = in.body && in.crouch && in.grounded && !in.ladder ? 1.14f : 1.f;
+                if (guided) guide.Step(mx,my,drive,tension*brace,s);
+                else momentum.Advance(mx,my,drive,tension,s);
+            }
             lagX = Follow(lagX,u,response,s);
             lagY = Follow(lagY,v,response,s);
             eyeX.Advance(-.006f*std::tanh(lagX/.05236f),35.f,1.f,s);
@@ -304,12 +376,14 @@ struct Rig
             turn.Advance(driving*(.046f*h+.006f*in.right),12.f*tension,.76f,s);
             lean.Advance(.22f*bank.x+.003f*in.right,14.f*tension,.70f,s);
             support.Advance(.016f*h-.009f*p+.12f*kick.x,17.f*tension,.72f,s);
-            seat.Advance(-.0048f*approach*Unit(in.mountSpeed*.30f),32.f*tension,.63f,s);
-            shoulderX.Advance(.31f*(eyeX.x-.22f*Bound(lagX,.04f)),22.f*tension,.72f,s);
-            shoulderY.Advance(.31f*(eyeY.x+.22f*Bound(lagY,.03f)),22.f*tension,.72f,s);
+            shoulderX.Advance(guided ? 0.f : .31f*(eyeX.x-.22f*Bound(lagX,.04f)),22.f*tension,.72f,s);
+            shoulderY.Advance(guided ? 0.f : .31f*(eyeY.x+.22f*Bound(lagY,.03f)),22.f*tension,.72f,s);
             shoulderZ.Advance(.31f*depth.x,21.f*tension,.74f,s);
             elbow.Advance(.020f*p-.012f*h,16.f*tension,.7f,s);
-            strideX.Advance(-Bound(.00012f*in.accelX,.003f)-.001f*in.right,21.f,.8f,s);
+            // The first push off the ground settles. A permanent strafe offset
+            // would suppress the next contact on the opposite side.
+            const float push = 1.f-.90f*Ease((body.walkingTime-.14f)/.26f);
+            strideX.Advance(-Bound(.00012f*in.accelX,.003f)-.001f*push*in.right,21.f,.8f,s);
             brake.Advance(-Bound(.00012f*in.accelZ,.004f),18.f,.74f,s);
             if (in.body)
             {
@@ -317,12 +391,12 @@ struct Rig
                 if (leg != 0.f)
                 {
                     const float strength = gait*(in.crouch ? .64f : 1.f);
-                    const float strafe = in.right/walking;
                     const float forward = in.forward/walking;
-                    step.v -= .057f*strength;
-                    strideRoll.v += strength*(.145f*leg-.065f*strafe);
-                    body.sweep.v += strength*(.044f*leg-.053f*strafe);
-                    body.settle.v -= strength*.065f*forward;
+                    const float sideLoad = 1.f-.24f*push*std::abs(in.right/walking);
+                    step.v -= .090f*strength;
+                    strideRoll.v += .145f*strength*leg;
+                    body.sweep.v += .132f*strength*sideLoad*leg;
+                    body.settle.v -= strength*.108f*forward;
                 }
                 body.Step(in,load,tension,s);
             }
@@ -352,10 +426,10 @@ struct Rig
         result.eyeYaw = -Bound(.20f*lagX,.011f);
         result.eyePitch = -Bound(.18f*lagY,.009f);
         result.x = Bound(lateral.x+strideX.x-.052f*turn.x+sway,.022f);
-        result.y = Bound(lift.x+step.x+.17f*kick.x+.22f*seat.x+bob,.017f);
-        result.z = Bound(depth.x+brake.x+kick.x+seat.x+body.settle.x+.31f*bob,.040f);
+        result.y = Bound(lift.x+step.x+.17f*kick.x+bob,.017f);
+        result.z = Bound(depth.x+brake.x+kick.x+body.settle.x+.31f*bob,.040f);
         result.yaw = lead.x-.70f*sway;
-        result.pitch = tilt.x+Bound(rise.x,.068f)+1.2f*seat.x-1.65f*bob;
+        result.pitch = tilt.x+Bound(rise.x,.068f)-1.65f*bob;
         result.roll = bank.x+Bound(rock.x,.052f)+strideRoll.x+body.rock.x;
         result.shoulderX = shoulderX.x+.60f*sway;
         result.shoulderY = shoulderY.x+.56f*bob;
@@ -364,7 +438,12 @@ struct Rig
         result.twist = turn.x;
         result.cant = lean.x+.45f*strideRoll.x+.52f*body.rock.x;
         result.brace = support.x-.8f*bob;
-        if (carry) momentum.Apply(result,(std::min)(in.inertia,1.5f)*Ease((in.mount-.42f)/.51f));
+        if (carry)
+        {
+            const float amount = (std::min)(in.inertia,1.5f)*Ease((in.mount-.42f)/.51f);
+            if (guided) guide.Apply(result,amount);
+            else momentum.Apply(result,amount);
+        }
         return result;
     }
 };

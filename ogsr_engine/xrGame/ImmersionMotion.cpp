@@ -113,7 +113,7 @@ struct Runtime
     const CHudItem* owner{};
     int mode{};
     float yaw{}, pitch{}, impulse{};
-    float lastHeight{}, lastRoll{}, heightRate{}, leanRate{};
+    float lastHeight{}, lastRoll{}, heightRate{}, leanRate{}, lastX{}, lastY{};
     u32 lastContact{}, cameraTick{};
     float dx{}, dy{};
     int rawX{}, rawY{}, events{};
@@ -186,7 +186,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     if (!Enabled(weapon) || !actor->g_Alive() || !g_player_hud || !weapon->HudItemData() ||
         g_player_hud->attached_item(0) != weapon->HudItemData() ||
         g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model ||
-        (!weapon->IsZoomed() && weapon->GetZRotatingFactor() <= 0.f) ||
+        (!weapon->IsZoomed() && weapon->PipVisual().size <= 0.f) ||
         (g_hud && HUD().GetUI() && HUD().GetUI()->MainInputReceiver()))
     {
         if (r.owner) r = Runtime{};
@@ -234,6 +234,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         in.vertical = clampr((r.events ? r.dy : v)/dt,-10.f,10.f);
         in.reference = r.mode == 2;
         in.inertia = ReadImmersionFloat(g_pip_ads_inertia,1.f,0.f,1.5f);
+        in.guided = in.reference && g_pip_ads_stock && in.inertia > 0.f;
         in.mouseDriven = r.events > 0;
         if (r.dx != 0.f || r.dy != 0.f) r.sample.quietMs = 0.f;
         else if (r.sample.quietMs >= 0.f) r.sample.quietMs += dt*1000.f;
@@ -275,8 +276,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         in.accelX = right.dotproduct(r.acceleration);
         in.accelZ = ahead.dotproduct(r.acceleration);
         in.impulse = r.impulse;
-        in.mount = weapon->GetZRotatingFactor();
-        in.mountSpeed = weapon->PipMountVelocity();
+        in.mount = weapon->PipVisual().size;
         r.output = r.rig.Update(in,dt);
         if (g_pip_ads_log)
             Msg("[pip_input] f=%u id=%u mode=%d dt=%.6f mouse=%d,%d n=%d rate=%.5f,%.5f mass=%.2f impulse=%.3f velocity=%.5f,%.5f,%.5f",
@@ -291,15 +291,18 @@ void PresentEye(CActor* actor, bool betweenUpdates)
         if (g_pip_ads_log)
             Msg("[pip_carry] f=%u id=%u session=%u quiet_ms=%.2f gain=%.3f rate=%.5f,%.5f travel_mm=%.3f,%.3f velocity_mm_s=%.3f,%.3f",
                 Device.dwFrame,unsigned(r.id),r.sample.session,r.sample.quietMs,in.inertia,
-                r.rig.momentum.rateX,r.rig.momentum.rateY,1000.f*r.output.carryX,1000.f*r.output.carryY,
-                1000.f*r.rig.momentum.side.v,1000.f*r.rig.momentum.lift.v);
+                in.guided ? r.rig.guide.rateX : r.rig.momentum.rateX,in.guided ? r.rig.guide.rateY : r.rig.momentum.rateY,
+                1000.f*r.output.carryX,1000.f*r.output.carryY,
+                1000.f*(r.output.carryX-r.lastX)/dt,1000.f*(r.output.carryY-r.lastY)/dt);
+        r.lastX = r.output.carryX;
+        r.lastY = r.output.carryY;
         r.impulse = r.dx = r.dy = 0.f;
         r.events = r.rawX = r.rawY = 0;
     }
     auto& sample = r.sample;
     sample.pose = r.output;
     sample.trace = g_pip_ads_log != 0;
-    const float progress = weapon->GetZRotatingFactor();
+    const float progress = weapon->PipVisual().size;
     sample.rollScale = ReadImmersionFloat(g_immersion_wpn_roll,1.f,0.f,2.5f);
     const float k = Ease(progress)*ReadImmersionFloat(g_pip_ads_eye,1.f,0.f,1.5f);
     // ApplyDevice has just restored the unmodified aim. Keep that direction in the
@@ -312,8 +315,13 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     pitch.rotateX(k*p.eyePitch);
     view.mul_43(basis,yaw);
     view.mulB_43(pitch);
+    const auto& c = weapon->PipVisual().camera;
+    const float cam = ReadImmersionFloat(g_immersion_cam_scale,1.f,0.f,2.5f);
+    Fmatrix mount;
+    mount.setHPB(c.yaw*cam,c.pitch*cam,c.roll*cam);
+    view.mulB_43(mount);
     basis.transform_dir(sample.eyeOffset,Fvector{k*p.eyeX,k*p.eyeY,0.f});
-    if (k > 0.f)
+    if (k > 0.f || (cam > 0.f && progress > 0.f))
     {
         Device.vCameraPosition.add(sample.eyeOffset);
         Device.vCameraDirection.set(view.k);
@@ -763,7 +771,7 @@ void CImmersionMotion::UpdateWeapon(CHudItem* item, CActor* actor, Fmatrix& tran
     if (const auto* wpn = smart_cast<const CWeapon*>(item))
     {
         // Follow the same interpolated zoom factor as the HUD for continuous transitions.
-        zoom_f = wpn->GetZRotatingFactor();
+        zoom_f = wpn->HasPipVisual() ? wpn->PipVisual().size : wpn->GetZRotatingFactor();
         is_pip_scope = wpn->IsScopeAttached() && wpn->Is3dssEnabled();
     }
     const float z = SmoothStep01(0.0f, 0.85f, zoom_f);

@@ -40,15 +40,15 @@ struct PupilTracker
 
     // The eye can recenter a few mm during a sustained turn. A flick is too fast
     // to follow. The state belongs to this sight only and never feeds the camera.
-    LensSample Update(LensSample measured, LensSample carried, float phase, float dt)
+    LensSample Update(LensSample measured, LensSample carried, float phase, float dt, bool settled = true)
     {
         const LensSample neutral{measured.u-carried.u,measured.v-carried.v,measured.depth-carried.depth};
-        if (dt > 0.f && !seated && phase >= .999f)
+        if (dt > 0.f && !seated && settled && phase >= .999f)
         {
             zero = neutral;
             seated = true;
         }
-        else if (seated && phase >= .999f && std::abs(carried.depth) < .004f &&
+        else if (seated && settled && phase >= .999f && std::abs(carried.depth) < .004f &&
                  carried.u*carried.u+carried.v*carried.v < .000016f)
         {
             const float k = -std::expm1(-2.f*Unit(dt));
@@ -59,12 +59,14 @@ struct PupilTracker
 
         // At first approach the seated relief is unknown. Use the measured axis
         // near the start, then remove the authored static offset as the stock seats.
-        const float capture = Ease((phase-.48f)/.51f);
-        const float du = seated ? measured.u-zero.u :
+        // A reversal must not reapply the previous neutral to a moving mount.
+        const bool fixed = seated && settled;
+        const float capture = Ease((phase-.30f)/.50f);
+        const float du = fixed ? measured.u-zero.u :
             carried.u+(1.f-capture)*Bound(neutral.u,.020f);
-        const float dv = seated ? measured.v-zero.v :
+        const float dv = fixed ? measured.v-zero.v :
             carried.v+(1.f-capture)*Bound(neutral.v,.020f);
-        const float depth = seated ? measured.depth-zero.depth :
+        const float depth = fixed ? measured.depth-zero.depth :
             carried.depth+.018f*(1.f-MountPose(phase));
         const float len = std::sqrt(du*du+dv*dv);
         const float fraction = (.29f*capture)*(std::min)(1.f,.011f/(std::max)(len,.00001f));

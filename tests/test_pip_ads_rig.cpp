@@ -1,6 +1,7 @@
 #include "mini_test.h"
 #include "../ogsr_engine/Include/pip_ads_rig.h"
 #include "../ogsr_engine/Include/pip_ads_pupil.h"
+#include "../ogsr_engine/Include/pip_ads_mount.h"
 
 namespace
 {
@@ -214,10 +215,11 @@ TEST(PipAds, WristAndShouldersRespondAtDifferentRates)
     CHECK_NEAR(held.twist,0.f,.00001f);
     CHECK_NEAR(held.brace,0.f,.00001f);
     CHECK_NEAR(held.cant,0.f,.00001f);
+    // The old extra seating spring would superimpose a second mount.
     in.mount = .8f;
-    in.mountSpeed = 3.f;
     const auto seated = longTurn.Update(in,.08f);
-    CHECK(seated.z < -.002f && seated.pitch < 0.f);
+    CHECK_NEAR(seated.z,0.f,.00001f);
+    CHECK_NEAR(seated.pitch,0.f,.00001f);
     CHECK_NEAR(seated.eyeYaw,0.f,.00001f);
 }
 
@@ -576,6 +578,7 @@ pipads::Pose StockStop(int fps, float kg, float x, float y, float duration, bool
     pipads::Rig rig{};
     pipads::Input in{};
     in.kg = kg;
+    in.guided = true;
     in.mount = 1.f;
     in.crouch = low;
     in.horizontal = x;
@@ -593,7 +596,8 @@ TEST(PipAds, RigidRifleAfterMouseStop)
     for (int fps : {30,60,90,120,144,240})
     {
         const auto p = StockStop(fps,3.5f,.25f,.12f,.1f);
-        const auto frame = pipads::StockMotion(p,shoulder,support,1.f,1.f);
+        const auto guide = pipads::StockMotion(p,trigger,support,1.f,1.f);
+        const auto frame = pipads::RifleMotion(p,trigger,guide,1.f,1.f);
         CHECK_NEAR(p.stockYaw,reference.stockYaw,.00001f);
         CHECK_NEAR(p.stockPitch,reference.stockPitch,.00001f);
         CHECK_NEAR(p.stockRoll,reference.stockRoll,.00001f);
@@ -632,7 +636,8 @@ TEST(PipAds, StockAxesAndBracing)
     CHECK_EQ(peak.stockPitch,0.f);
     CHECK(up.stockPitch < 0.f && up.stockYaw == 0.f);
     const auto returned = StockStop(120,3.5f,.25f,0.f,.46f);
-    CHECK(returned.stockYaw < 0.f && -returned.stockYaw < peak.stockYaw);
+    CHECK(returned.carryX < 0.f && -returned.carryX < peak.carryX);
+    CHECK(std::abs(returned.stockYaw) < peak.stockYaw*.05f);
     const auto rest = StockStop(120,3.5f,.25f,-.25f,2.f);
     CHECK_NEAR(rest.stockYaw,0.f,.000001f);
     CHECK_NEAR(rest.stockPitch,0.f,.000001f);
@@ -660,6 +665,7 @@ TEST(PipAds, StockIsolationAndPause)
 {
     pipads::Rig rig{};
     pipads::Input in{};
+    in.guided = true;
     in.horizontal = 1.6f;
     in.vertical = -1.f;
     const auto off = [](const pipads::Pose& p) {
@@ -669,6 +675,7 @@ TEST(PipAds, StockIsolationAndPause)
     in.mount = 1.f;
     in.reference = false;
     off(rig.Update(in,.04f));
+    rig = {}; // runtime resets the rig on a mode switch
     in.reference = true;
     in.mouseDriven = false;
     in.impulse = .8f;
@@ -677,7 +684,8 @@ TEST(PipAds, StockIsolationAndPause)
     in.mouseDriven = true;
     auto compare = rig;
     const auto loaded = rig.Update(in,.08f);
-    CHECK(loaded.stockYaw < 0.f && loaded.stockPitch > 0.f);
+    CHECK(loaded.stockYaw > 0.f && loaded.stockPitch < 0.f);
+    CHECK_EQ(loaded.yaw,0.f); // no opposing rotation from the legacy wrist
     CHECK_EQ(loaded.stockYaw,rig.Update(in,0.f).stockYaw);
     in.inertia = 0.f;
     const auto baseline = compare.Update(in,.08f);
@@ -690,4 +698,179 @@ TEST(PipAds, StockIsolationAndPause)
     in.inertia = 1.f;
     in.mouseDriven = false;
     off(rig.Update(in,.02f));
+}
+
+TEST(PipAds, RomeoVisualPath)
+{
+    for (int fps : {30,60,90,120,144,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipmount::Controller path{};
+        path.Step(true,dt,.25f,1.f);
+        CHECK_NEAR(path.duration,.69f,.00001f);
+        CHECK_EQ(path.frame.visible,0.f);
+        while (path.elapsed < .23f) path.Step(true,dt,.25f,1.f);
+        CHECK(path.frame.pose.z > .040f);
+        CHECK(path.frame.lateral > .99f && path.frame.vertical < .90f);
+        CHECK(path.frame.visible > .4f && path.frame.visible < 1.f);
+        const auto first = path.frame;
+        path.Step(false,0.f,.25f,1.f);
+        CHECK_EQ(path.frame.pose.z,first.pose.z);
+        path.Step(false,.001f,.25f,1.f);
+        CHECK_NEAR(path.frame.pose.z,first.pose.z,.00001f);
+        CHECK_NEAR(path.frame.size,first.size,.0001f);
+        CHECK_NEAR(path.duration,.48f,.00001f);
+        path.Step(false,.055f,.25f,1.f);
+        const auto midway = path.frame;
+        path.Step(true,.001f,.25f,1.f);
+        CHECK_NEAR(path.frame.pose.z,midway.pose.z,.0001f);
+        CHECK_NEAR(path.frame.visible,midway.visible,.0001f);
+        for (int i=0;i<fps;++i) path.Step(true,dt,.25f,1.f);
+        CHECK(path.Seated());
+        CHECK_EQ(path.frame.size,1.f);
+        CHECK_EQ(path.frame.visible,1.f);
+        CHECK_EQ(path.frame.pose.z,0.f);
+        CHECK_EQ(path.frame.camera.pitch,0.f);
+        path.Step(false,.1f,.25f,1.f);
+        CHECK_EQ(path.frame.visible,0.f);
+        CHECK(path.frame.size > .7f);
+        CHECK_EQ(path.frame.pose.z,0.f);
+        for (int i=0;i<fps;++i) path.Step(false,dt,.25f,1.f);
+        CHECK(!path.active && !path.Seated());
+        CHECK_EQ(path.frame.size,0.f);
+    }
+    pipads::PupilTracker tracker{};
+    tracker.Update({.04f,0.f,.20f},{},1.f,.016f,false);
+    CHECK(!tracker.seated);
+    tracker.Update({0.f,0.f,.16f},{},1.f,.016f,true);
+    CHECK_NEAR(tracker.zero.depth,.16f,.000001f);
+}
+
+namespace
+{
+// Representative HUD dimensions in metres. The contact locations and
+// angular samples are rounded. No game assets or log files are needed.
+constexpr StockPoint rightGrip{.022f,-.142f,.111f};
+constexpr StockPoint leftGrip{-.044f,-.096f,.371f};
+constexpr StockPoint barrel{0.f,-.062f,.682f};
+constexpr StockPoint glass{0.f,0.f,.167f};
+struct MotionSample { float ms, u, v; };
+struct Displacement { StockPoint rear, front, tip, lens; };
+
+Displacement Measure(const pipads::Pose& pose)
+{
+    const auto guide = pipads::StockMotion(pose,rightGrip,leftGrip,1.f,1.f);
+    const auto frame = pipads::RifleMotion(pose,rightGrip,guide,1.f,1.f);
+    CHECK_NEAR((frame.Move(leftGrip)-frame.Move(rightGrip)).Length(),(leftGrip-rightGrip).Length(),.000001f);
+    return {frame.Move(rightGrip)-rightGrip,frame.Move(leftGrip)-leftGrip,
+            frame.Move(barrel)-barrel,frame.Move(glass)-glass};
+}
+
+pipads::Input Scoped()
+{
+    pipads::Input in{};
+    in.kg = 3.f;
+    in.mount = 1.f;
+    in.guided = true;
+    return in;
+}
+}
+
+TEST(PipAds, ShortCorrectionThroughBothWrists)
+{
+    constexpr MotionSample sweep[] = {
+        {19.13f,0.01066f,0.f},
+        {19.28f,0.07405f,-0.01587f},
+        {19.37f,0.14741f,-0.03159f},
+        {19.45f,0.16782f,-0.03933f},
+        {20.19f,0.17171f,-0.03788f},
+        {20.16f,0.15174f,-0.03035f},
+        {19.5f,0.07321f,-0.02353f},
+        {19.18f,0.01063f,0.f},
+        {21.36f,0.00955f,0.f}
+    };
+    constexpr MotionSample fine[] = {
+        {17.17f,0.f,-0.03563f},
+        {17.f,0.f,-0.02699f},
+        {17.05f,-0.01196f,-0.01794f},
+        {17.22f,0.f,-0.00888f},
+        {17.05f,0.f,-0.03588f},
+        {17.04f,0.f,-0.02693f}
+    };
+    auto in = Scoped();
+    pipads::Rig rig{};
+    pipads::Pose p{};
+    for (const auto& m : sweep)
+    {
+        in.horizontal = m.u;
+        in.vertical = m.v;
+        p = rig.Update(in,m.ms*.001f);
+        CHECK(p.stockYaw > 0.f && std::abs(p.stockRoll) < .20f*p.stockYaw);
+        const auto d = Measure(p);
+        CHECK(d.tip.x > d.front.x && d.front.x > d.rear.x);
+        CHECK(std::abs(p.shoulderX) < d.front.x);
+    }
+    const auto stopped = Measure(p);
+    auto recatch = rig;
+    in.horizontal = in.vertical = 0.f;
+    in.mouseDriven = false;
+    const auto peak = Measure(Hold(rig,in,120,.060f));
+    CHECK(peak.rear.x > stopped.rear.x && peak.front.x > stopped.front.x);
+    CHECK(peak.tip.x > stopped.tip.x && peak.lens.x > stopped.lens.x);
+    CHECK(peak.tip.x > .007f && peak.lens.x > .002f);
+    const auto rebound = Measure(Hold(rig,in,120,.34f));
+    CHECK(rebound.rear.x < 0.f && -rebound.rear.x < .20f*peak.rear.x);
+    CHECK_NEAR(Measure(Hold(rig,in,120,2.f)).tip.x,0.f,.00001f);
+    in.mouseDriven = true;
+    in.horizontal = -.15f;
+    const auto reversed = Measure(Hold(recatch,in,120,.12f));
+    CHECK(reversed.tip.x < 0.f && reversed.front.x < 0.f);
+    pipads::Rig micro{};
+    for (const auto& m : fine)
+    {
+        in.horizontal = m.u;
+        in.vertical = m.v;
+        p = micro.Update(in,m.ms*.001f);
+    }
+    const auto small = Measure(p);
+    in.horizontal = in.vertical = 0.f;
+    in.mouseDriven = false;
+    const auto tail = Measure(Hold(micro,in,120,.060f));
+    CHECK(tail.front.y > small.front.y && tail.rear.y > small.rear.y);
+    CHECK(tail.tip.y > small.tip.y && tail.lens.y > small.lens.y);
+    std::printf("[PipGuide] last -> +60ms mm rear %.3f/%.3f front %.3f/%.3f tip %.3f/%.3f lens %.3f/%.3f fineY %.3f/%.3f\n",
+        1000.f*stopped.rear.x,1000.f*peak.rear.x,1000.f*stopped.front.x,1000.f*peak.front.x,
+        1000.f*stopped.tip.x,1000.f*peak.tip.x,1000.f*stopped.lens.x,1000.f*peak.lens.x,
+        1000.f*small.tip.y,1000.f*tail.tip.y);
+}
+
+TEST(PipAds, AlternatingContactAtWalkingSpeed)
+{
+    for (int direction : {0,1,2,3})
+    {
+        auto in = Scoped();
+        pipads::Rig rig{};
+        in.right = direction == 0 ? 1.7f : (direction == 1 ? -1.7f : 0.f);
+        in.forward = direction == 2 ? 1.7f : (direction == 3 ? -1.7f : 0.f);
+        Hold(rig,in,100,.12f);
+        for (int i=0;i<4;++i)
+        {
+            const int leg = (i%2 ? 1 : -1)*(direction == 1 ? -1 : 1);
+            in.footfall = leg;
+            rig.Update(in,.01f);
+            in.footfall = 0;
+            const auto peak = Measure(Hold(rig,in,100,.08f));
+            CHECK_EQ(rig.body.beats,i+1);
+            CHECK(peak.lens.x*float(leg) > .0015f);
+            CHECK(peak.lens.y < -.001f);
+            if (in.forward != 0.f) CHECK(peak.lens.z*in.forward < 0.f);
+            std::printf("[PipGait] dir=%d leg=%d n=%d glass_mm=%.3f,%.3f,%.3f\n",
+                direction,leg,i+1,1000.f*peak.lens.x,1000.f*peak.lens.y,1000.f*peak.lens.z);
+            Hold(rig,in,100,i%2 ? .38f : .30f);
+        }
+        in.right = in.forward = 0.f;
+        const auto rest = Measure(Hold(rig,in,100,2.f));
+        CHECK_NEAR(rest.lens.Length(),0.f,.00001f);
+        CHECK_EQ(rig.body.beats,4);
+    }
 }

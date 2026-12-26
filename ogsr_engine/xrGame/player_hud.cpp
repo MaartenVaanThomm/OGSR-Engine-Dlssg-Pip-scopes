@@ -1318,8 +1318,15 @@ void player_hud::update(const Fmatrix& cam_trans)
                 unsigned(gun->ID()),int(adsEnabled),int(hasPose),int(scriptFree));
         if (hasPose && scriptFree)
         {
-            const float progress = gun->GetZRotatingFactor();
-            const float blend = pipads::MountPose(progress);
+            const auto& mount = gun->PipVisual();
+            const float progress = mount.size;
+            const float blend = pipads::Ease(progress);
+            // The authored mount is part of the neutral pose. Carry the wrists
+            // with it before measuring them and before adding dynamic motion.
+            const Fmatrix gesture = pipads::MountGesture(cam_trans,mount.pose,
+                g_pip_ads_weight*clampr(g_immersion_wpn_scale,0.f,2.5f));
+            m_transform.mulA_43(gesture);
+            if (!m_attached_items[1]) m_transform_2.mulA_43(gesture);
             const float amount = blend*g_pip_ads_weight*clampr(g_immersion_ads_wpn_scale*g_immersion_wpn_scale,0.f,1.5f);
             const auto& pose = sample.pose;
             IKinematics* right = hasHands && att->m_has_separated_hands ? m_model->dcast_PKinematics() : nullptr;
@@ -1333,8 +1340,6 @@ void player_hud::update(const Fmatrix& cam_trans)
                 m_transform.transform_tiny(actual,right->LL_GetTransform(anchor).c);
                 if (_valid(actual) && actual.distance_to_sqr(pivot) < .25f) pivot = actual;
             }
-            const float arc = 4.f*blend*(1.f-blend)*g_pip_ads_weight;
-            const float direction = std::tanh(gun->PipMountVelocity()*.37f);
             const auto chainR = pipads::ReadArm(right,false,anchor);
             const auto chainL = pipads::ReadArm(left,true,BI_NONE);
             pipads::Mount stock{};
@@ -1342,21 +1347,19 @@ void player_hud::update(const Fmatrix& cam_trans)
                 chainR.valid && chainL.valid && anchor != BI_NONE && anchor < right->LL_BoneCount())
                 stock = pipads::Support(cam_trans,m_transform,m_transform_2,
                     right->LL_GetTransform(chainR.upper).c,left->LL_GetTransform(chainL.upper).c,
-                    left->LL_GetTransform(chainL.hand).c,pose,amount,sample.rollScale);
-            Fmatrix delta = pipads::GripDelta(cam_trans,pivot,pose,amount,sample.rollScale,arc,direction);
-            Fvector travel;
-            cam_trans.transform_dir(travel,Fvector{pose.carryX*amount,pose.carryY*amount,0.f});
+                    right->LL_GetTransform(chainR.hand).c,left->LL_GetTransform(chainL.hand).c,pose,amount,sample.rollScale);
+            if (stock.supported) pivot = stock.pivot;
+            const Fmatrix delta = stock.supported ? stock.rifle :
+                pipads::GripDelta(cam_trans,pivot,pose,amount,sample.rollScale,stock.motion);
             Fmatrix torsoR = m_transform, torsoL = m_transform_2;
             Fvector shift, counter, bendR, bendL;
             cam_trans.transform_dir(shift,Fvector{pose.shoulderX,pose.shoulderY,pose.shoulderZ});
             // Small-angle displacement around the middle of the two shoulders.
             cam_trans.transform_dir(counter,Fvector{0.f,.17f*pose.cant,-.17f*pose.twist});
-            cam_trans.transform_dir(bendR,Fvector{pose.brace*amount,pose.elbow*amount-.010f*arc,0.f});
-            cam_trans.transform_dir(bendL,Fvector{-.67f*pose.brace*amount,(pose.elbow-.28f*pose.brace)*amount-.017f*arc,0.f});
+            cam_trans.transform_dir(bendR,Fvector{pose.brace*amount,pose.elbow*amount,0.f});
+            cam_trans.transform_dir(bendL,Fvector{-.67f*pose.brace*amount,(pose.elbow-.28f*pose.brace)*amount,0.f});
             if (stock.supported)
             {
-                delta.c.sub(travel);
-                delta.mulA_43(stock.motion);
                 torsoR.mulA_43(stock.torso);
                 torsoL.mulA_43(stock.torso);
             }
@@ -1367,11 +1370,13 @@ void player_hud::update(const Fmatrix& cam_trans)
             }
             m_transform.mulA_43(delta);
             if (!m_attached_items[1]) m_transform_2.mulA_43(delta);
-            // Extend the tag on the actual root so clean fire dependencies undo both stages.
+            // Undo both stages for clean fire dependencies, in application order.
+            Fmatrix applied;
+            applied.mul_43(delta,gesture);
             for (int i=0; i<(m_attached_items[1] ? 1 : 2); ++i)
             {
-                if (m_transform_swayed[i]) m_transform_sway[i].mulA_43(delta);
-                else m_transform_sway[i].set(delta);
+                if (m_transform_swayed[i]) m_transform_sway[i].mulA_43(applied);
+                else m_transform_sway[i].set(applied);
                 m_transform_swayed[i] = true;
             }
             const bool solve = g_pip_ads_ik && amount > .0001f;
@@ -1391,28 +1396,24 @@ void player_hud::update(const Fmatrix& cam_trans)
                 shader_exports.set_custom_params("pip_ads_eye",Fvector4{error.x,error.y,error.z,
                     g_pip_ads_optics ? progress : -progress});
                 shader_exports.set_custom_params("pip_ads_axis",sample.aim);
-                shader_exports.set_custom_params("pip_ads_meta",Fvector4{float(gun->ID()),sample.trace ? 1.f : 0.f,float(sample.session),sample.opticalPower});
+                shader_exports.set_custom_params("pip_ads_meta",Fvector4{float(gun->ID()),mount.visible,float(sample.session),sample.opticalPower});
+                shader_exports.set_custom_params("pip_ads_stage",Fvector4{sample.trace ? 1.f : 0.f,gun->PipSeated() ? 1.f : 0.f,0.f,0.f});
                 if (sample.trace)
                 {
                     // Remove the exact inertial transform from each measured point.
                     // Subtracting a constant translation misses the lever arm.
-                    if (stock.supported) traceUndo.invert(stock.motion);
-                    else
-                    {
-                        traceUndo.identity();
-                        traceUndo.c.mul(travel,-1.f);
-                    }
+                    traceUndo.invert(stock.motion);
                     traceStock = true;
                     const auto& u = traceUndo;
                     shader_exports.set_custom_params("pip_ads_travel",Fvector4{u.c.x,u.c.y,u.c.z,sample.quietMs});
                     shader_exports.set_custom_params("pip_ads_undo_i",Fvector4{u.i.x,u.i.y,u.i.z,0.f});
                     shader_exports.set_custom_params("pip_ads_undo_j",Fvector4{u.j.x,u.j.y,u.j.z,0.f});
                     shader_exports.set_custom_params("pip_ads_undo_k",Fvector4{u.k.x,u.k.y,u.k.z,0.f});
-                    const float angular = stock.supported ? amount : 0.f;
+                    const float angular = amount*(stock.supported ? stock.lever : 1.f);
                     Msg("[pip_stock] f=%u id=%u session=%u quiet_ms=%.2f active=%d span_mm=%.1f ik=%d,%d yaw_pitch_roll_mrad=%.3f,%.3f,%.3f",
                         Device.dwFrame,unsigned(gun->ID()),sample.session,sample.quietMs,int(stock.supported),
                         1000.f*stock.span,int(ikR),int(ikL),1000.f*angular*pose.stockYaw,
-                        1000.f*angular*pose.stockPitch,1000.f*angular*pose.stockRoll*sample.rollScale);
+                        1000.f*angular*pose.stockPitch,1000.f*amount*pose.stockRoll*sample.rollScale);
                     if (chainR.valid && chainL.valid)
                     {
                         Fvector rear,front;
@@ -1425,6 +1426,8 @@ void player_hud::update(const Fmatrix& cam_trans)
             }
             if (sample.trace)
             {
+                Msg("[pip_path] f=%u control=%.4f xyz=%.4f,%.4f,%.4f opening=%.4f seated=%d",
+                    Device.dwFrame,gun->GetZRotatingFactor(),mount.lateral,mount.vertical,mount.depth,mount.visible,int(gun->PipSeated()));
                 Msg("[pip_mount] f=%u id=%u raise=%d phase=%.4f speed=%.4f blend=%.4f motion=%.4f shoulder=%.5f,%.5f brace=%.5f ik=%d,%d",
                     Device.dwFrame,unsigned(gun->ID()),int(gun->IsZoomed()),progress,gun->PipMountVelocity(),blend,amount,
                     pose.twist,pose.cant,pose.brace,int(ikR),int(ikL));

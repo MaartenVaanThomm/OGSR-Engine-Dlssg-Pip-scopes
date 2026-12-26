@@ -137,9 +137,9 @@ public:
         context->PSSetConstantBuffers(0,1,constants.GetAddressOf());
     }
 
-    Frame Render(float mode, float x=0.f, float z=0.f, float phase=1.f, float opticalPower=4.f)
+    Frame Render(float mode, float x=0.f, float z=0.f, float phase=1.f, float opticalPower=4.f, float opening=1.f, float radius=.010f)
     {
-        const Packet c{{0,0,0,phase},{0,0,0,mode},{x,0,z,.010f},{0,0,0,opticalPower}};
+        const Packet c{{0,0,0,phase},{0,0,0,mode},{x,0,z,radius},{0,opening,0,opticalPower}};
         context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
         return Draw();
     }
@@ -245,7 +245,7 @@ Out main(uint id : SV_VertexID)
             put("s3ds_pip_params",{1,2,1,1.5f});
             put("mark_number",{0,legacy ? 2.f : 0.f,.2f,0});
             put("pip_lens_clamp_rect",{0,0,1,1});
-            put("pip_ads_meta",{0,0,0,4});
+            put("pip_ads_meta",{0,1,0,4});
             put("pip_ads_eye",{0,0,0,phase});
             put("pip_ads_track",{decentre,0,0,.01f});
             if (std::strcmp(name,"3dss_reticle.ps")!=0)
@@ -327,7 +327,7 @@ TEST(PipOptics, RenderLensWithWarp)
     const auto left = probe.Render(1,-.006f);
     CHECK(at(right,96).a > at(right,31).a);
     CHECK_NEAR(at(right,96).a,at(left,31).a,.001f);
-    const auto entering = probe.Render(1,0,0,.60f);
+    const auto entering = probe.Render(1,0,0,.60f,4,.5f);
     CHECK(at(entering,64).a > 0.f && at(entering,64).a < 1.f);
     CHECK(at(entering,64).a > at(entering,115).a);
     const auto closed = [](const Frame& image)
@@ -339,7 +339,9 @@ TEST(PipOptics, RenderLensWithWarp)
     CHECK(closed(probe.Render(1,.022f)));
     CHECK(closed(probe.Render(1,0,-.045f)));
     CHECK(closed(probe.Render(1,0,.060f)));
-    CHECK(closed(probe.Render(1,0,0,.18f)));
+    CHECK(closed(probe.Render(1,0,0,.18f,4,0)));
+    CHECK(closed(probe.Render(1,0,0,.90f,4,0)));
+    CHECK_NEAR(at(probe.Render(1,0,0,.60f,4,1),64).a,1.f,.00001f);
     CHECK_EQ(at(probe.Render(1,0,0,-1),64).a,-1.f);
     const auto blueR = probe.Render(2);
     const auto blueL = probe.Render(3);
