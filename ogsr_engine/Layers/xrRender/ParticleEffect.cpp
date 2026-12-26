@@ -571,7 +571,7 @@ void CParticleEffect::SetLight(CBackend& cmd_list)
         for (const light* L : list)
         {
             // A point light with shadows is here as its 6 faces
-            if (L->flags.bHudMode || (L->flags.type == IRender_Light::OMNIPART && L->omniparent && L != L->omniparent->omnipart[0]))
+            if (L->flags.bHudMode || L->is_repeated_face())
                 continue;
 
             const float dist = _max(L->position.distance_to(center) - vis.sphere.R, 0.f);

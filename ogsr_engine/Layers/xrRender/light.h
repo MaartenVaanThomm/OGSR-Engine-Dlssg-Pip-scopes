@@ -157,6 +157,8 @@ public:
 
     vis_data& get_homdata();
     float get_LOD() const;
+    // Faces 2 - 6 of a point light with shadows
+    bool is_repeated_face() const { return flags.type == IRender_Light::OMNIPART && omniparent && this != omniparent->omnipart[0]; }
 
     void xform_calc();
     void smap_xform_calc(); // X.S view/project/combine (unshadowed spots need them for the projective texture)

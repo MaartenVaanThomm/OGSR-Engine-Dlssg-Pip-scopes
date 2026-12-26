@@ -135,7 +135,7 @@ float shadow_lamp(float4 P, float3 N, float4 tc, float2 pos2d)
     const float3 b = b4.xyz / b4.w - uvz;
     const float det = a.x * b.y - b.x * a.y;
     float2 slope = float2(a.z * b.y - b.z * a.y, a.x * b.z - b.x * a.z) / (abs(det) > 1e-14 ? det : 1e-14);
-    slope *= min(1.0, 0.6 / (lamp_shadow.x * length(slope) + 1e-6));
+    slope *= min(1.0, 0.35 / (lamp_shadow.x * length(slope) + 1e-6)); // a steeper one sees the lamp at a grazing angle, there it does not matter
     const float bias = 0.1 / lamp_shadow.x; // for bumps in N
 
     // Another turn of the samples for every pixel and frame, temporal AA makes it smooth
@@ -146,12 +146,12 @@ float shadow_lamp(float4 P, float3 N, float4 tc, float2 pos2d)
     float blockers = 0.0, depth = 0.0;
     [loop] for (int i = 0; i < 16; i++)
     {
-        const float r = sqrt((i + 0.5) / 16.0) * search;
+        const float r = (i + 0.5) / 16.0 * search; // denser in the middle: near blockers matter only there
         float2 o;
         sincos(turn + i * 2.3999632, o.y, o.x);
         o *= r;
-        const float d = s_smap.SampleLevel(smp_nofilter, clamp(uvz.xy + o, lamp_tile.xy, lamp_tile.zw), 0).x - dot(slope, o);
-        const float hit = d < uvz.z - bias * r;
+        const float d = s_smap.SampleLevel(smp_nofilter, clamp(uvz.xy + o, lamp_tile.xy, lamp_tile.zw), 0).x;
+        const float hit = d < uvz.z + min(dot(slope, o), 0.0) - bias * r;
         blockers += hit;
         depth += d * hit;
     }
