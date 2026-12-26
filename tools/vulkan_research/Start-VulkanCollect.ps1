@@ -47,6 +47,7 @@ param(
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\R5Game.ps1"
 $outDir = Join-Path $OutRoot $Name
 if (Test-Path -LiteralPath $outDir) { throw "$outDir already exists" }
 if ($Start -notmatch 'server\(([^/]+)/') { throw '-Start names no save' }
@@ -68,41 +69,45 @@ $bounds = Get-R5Monitor $Monitor
 if (-not $bounds) { throw "monitor $Monitor not found" }
 
 & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V3a / $Name" -WaitSeconds 600 -Run {
-    if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
-    New-Item -ItemType Directory -Force $outDir | Out-Null
-    Copy-Item -LiteralPath $Exe -Destination $game -Force
-    if ($Module) { Copy-Item -LiteralPath $Module -Destination (Join-Path $Play 'bin_x64\renderer_r5_vk.dll') -Force }
-    Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay", "$Play\l" -Recurse -Force -ErrorAction SilentlyContinue
-    if ($LtxSource) { Copy-Item -LiteralPath $LtxSource -Destination "$Play\_appdata_\$Ltx" -Force }
-    New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
-    @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\$Ltx", "$Play\_appdata_\savedgames\$save") |
-        ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json | Set-Content "$outDir\hashes.json"
-    $argLine | Set-Content "$outDir\args.txt"
-    # Module captures (world, f<play>) stay out of the engine's l\f<play>. The module needs an empty directory.
-    New-Item -ItemType Directory "$outDir\m" | Out-Null
-    $env:OGSR_VK_WORLD_CAPTURE = "$outDir\m"
-    if ($DropCascade -ge 0) { $env:OGSR_VK_DROP_CASTER = "$DropCascade$(if ($DropKind) { ":$DropKind" })" }
-    else { Remove-Item Env:OGSR_VK_DROP_CASTER -ErrorAction SilentlyContinue }
-    # Not a switch: the argument line is at its limit.
-    if ($NoGrass) { $env:OGSR_VK_NO_GRASS = '1' }
-    else { Remove-Item Env:OGSR_VK_NO_GRASS -ErrorAction SilentlyContinue }
-    $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru `
-        -RedirectStandardOutput "$outDir\stdout.txt" -RedirectStandardError "$outDir\stderr.txt"
-    $null = $p.Handle
-    $timedOut = Wait-R5OnMonitor $p $TimeoutSec $bounds "$outDir\window.txt"
-    if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
-    $exit = if ($timedOut) { 'timeout' } else { $p.ExitCode }
-    "$exit" | Set-Content "$outDir\exit.txt"
-    # The engine writes its captures to <Play>\l: a relative path keeps the command line short.
-    if (Test-Path -LiteralPath "$Play\l") { Move-Item -LiteralPath "$Play\l" -Destination "$outDir\l" }
-    $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTime | Select-Object -Last 1
-    if ($log) {
-        Copy-Item $log.FullName "$outDir\game.log"
-        Select-String -LiteralPath "$outDir\game.log" -Pattern 'R5VK collect (validate|no_device|capture|control|submit|static)' |
-            ForEach-Object Line
+    Assert-R5NoGame
+    try {
+        New-Item -ItemType Directory -Force $outDir | Out-Null
+        Copy-Item -LiteralPath $Exe -Destination $game -Force
+        if ($Module) { Copy-Item -LiteralPath $Module -Destination (Join-Path $Play 'bin_x64\renderer_r5_vk.dll') -Force }
+        Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay", "$Play\l" -Recurse -Force -ErrorAction SilentlyContinue
+        if ($LtxSource) { Copy-Item -LiteralPath $LtxSource -Destination "$Play\_appdata_\$Ltx" -Force }
+        New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
+        @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\$Ltx", "$Play\_appdata_\savedgames\$save") |
+            ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json | Set-Content "$outDir\hashes.json"
+        $argLine | Set-Content "$outDir\args.txt"
+        # Module captures (world, f<play>) stay out of the engine's l\f<play>. The module needs an empty directory.
+        New-Item -ItemType Directory "$outDir\m" | Out-Null
+        $env:OGSR_VK_WORLD_CAPTURE = "$outDir\m"
+        if ($DropCascade -ge 0) { $env:OGSR_VK_DROP_CASTER = "$DropCascade$(if ($DropKind) { ":$DropKind" })" }
+        else { Remove-Item Env:OGSR_VK_DROP_CASTER -ErrorAction SilentlyContinue }
+        # Not a switch: the argument line is at its limit.
+        if ($NoGrass) { $env:OGSR_VK_NO_GRASS = '1' }
+        else { Remove-Item Env:OGSR_VK_NO_GRASS -ErrorAction SilentlyContinue }
+        $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru `
+            -RedirectStandardOutput "$outDir\stdout.txt" -RedirectStandardError "$outDir\stderr.txt"
+        Register-R5Game $p
+        $null = $p.Handle
+        $timedOut = Wait-R5OnMonitor $p $TimeoutSec $bounds "$outDir\window.txt"
+        if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
+        $exit = if ($timedOut) { 'timeout' } else { $p.ExitCode }
+        "$exit" | Set-Content "$outDir\exit.txt"
+        # The engine writes its captures to <Play>\l: a relative path keeps the command line short.
+        if (Test-Path -LiteralPath "$Play\l") { Move-Item -LiteralPath "$Play\l" -Destination "$outDir\l" }
+        $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime | Select-Object -Last 1
+        if ($log) {
+            Copy-Item $log.FullName "$outDir\game.log"
+            Select-String -LiteralPath "$outDir\game.log" -Pattern 'R5VK collect (validate|no_device|capture|control|submit|static)' |
+                ForEach-Object Line
+        }
+        "name=$Name exit=$exit"
     }
-    "name=$Name exit=$exit"
+    finally { Close-R5Game }
 }
 
 # A collection error stops the harvest but the replay still exits 0: require the sampled capture.
