@@ -2,7 +2,7 @@
  "author": "Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D",
  "status": "draft",
  "approver": "",
- "note": "V6, vanilla standalone OGSR against ordinary R4. Frames are placeholders until vanilla R4 scouting; frames and minimums are signed by the lead before any Vulkan colour is read. Nothing is loosened after a Vulkan frame is scored. effects: 20000 is the floor; after scouting its minimum is half the pooled R4 size, never below 20000. A frame may be added by class size only, before any Vulkan colour of the viewpoint is read, the lead told first. No class is removed automatically.",
+ "note": "V6, vanilla standalone OGSR against ordinary R4. Frames are placeholders until vanilla R4 scouting; frames and minimums are signed by the lead before any Vulkan colour is read. Nothing is loosened after a Vulkan frame is scored. effects: 20000 is the floor; after scouting its minimum is half the pooled R4 size, never below 20000. A frame may be added by class size only, before any Vulkan colour of the viewpoint is read, the lead told first. No class is removed automatically. time: game clock of the view, default weather; day, pond and shots run at 13:05 because 12:00 has rain and thunderbolts. dry_weather: every scored R4 frame logs rain=0 wetness=0 thunderbolt=0, else the run is refused.",
  "first_frame": 800,
  "bad_pixel": {
   "rgb_255": 6
@@ -50,6 +50,8 @@
  },
  "viewpoints": {
   "day": {
+   "time": "13:05",
+   "dry_weather": true,
    "frames": [],
    "min_class_pixels": {
     "opaque": 20000,
@@ -69,6 +71,8 @@
    "placed": true
   },
   "night": {
+   "time": "23:00",
+   "dry_weather": true,
    "frames": [],
    "min_class_pixels": {
     "local_lit": 20000
@@ -82,6 +86,8 @@
    "placed": true
   },
   "sun": {
+   "time": "08:00",
+   "dry_weather": true,
    "frames": [],
    "min_class_pixels": {
     "opaque": 20000,
@@ -100,6 +106,8 @@
    "placed": true
   },
   "pond": {
+   "time": "13:05",
+   "dry_weather": true,
    "frames": [],
    "min_class_pixels": {
     "sky": 20000,
@@ -114,6 +122,8 @@
    "placed": true
   },
   "shots": {
+   "time": "13:05",
+   "dry_weather": true,
    "frames": [],
    "min_class_pixels": {
     "effects": 20000,

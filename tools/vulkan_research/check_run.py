@@ -14,6 +14,7 @@ the replay ran to its end with the expected play frames; frames.tsv, if present,
 (and, from diagnostic builds that write them, a noise line) for every play frame.
 Vulkan also: "collect validate result=PASS", and one world presentation per play frame.
 --captured also needs the record of each of those scored frames (R5VK capture, R4DUMP display).
+--dry-weather refuses an R4 run whose scored frames do not all log rain=0 wetness=0 thunderbolt=0.
 --expect-token is for a planted refusal: the run must log result=FAIL, every one with that token.
 --loads L is for a run with a planned level reload (engine test OGSR_VK_RELOAD_AT). The reload cuts the
 replay, so --frames is given, not read from the replay: the reload's play frame + 2. It needs L save
@@ -112,7 +113,19 @@ def check_switches(text, expected, vk, diag):
         need(name in expected or standard, f"unexpected switch {name}={value}")
 
 
-def check(run, frames, captured=(), expect_token=None, loads=1, switches=None):
+def check_dry(text, captured):
+    """R4 logs the weather of each scored frame: no rain, dry ground, no bolt."""
+    for frame in captured:
+        records = re.findall(rf"R4DUMP display play={frame}\b([^\r\n]*)", text)
+        need(records, f"scored play {frame} has no 'R4DUMP display' line")
+        for record in records:
+            values = dict(re.findall(r"\b(rain|wetness|thunderbolt)=(\S+)", record))
+            for name in ("rain", "wetness", "thunderbolt"):
+                need(name in values, f"scored play {frame}: the log has no {name} value")
+                need(float(values[name]) == 0, f"scored play {frame}: {name}={values[name]}, want 0")
+
+
+def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, dry=False):
     """Raises Refused, returns "vk" or "r4". switches=None leaves them to the caller (the scorer has its own rule)."""
     run = Path(run)
     path = run / "game.log"
@@ -158,6 +171,9 @@ def check(run, frames, captured=(), expect_token=None, loads=1, switches=None):
     record = "R5VK collect capture" if vk else "R4DUMP display"
     for frame in captured:
         need(re.search(rf"{record} play={frame}\b", text), f"scored play {frame} has no '{record}' line")
+    if dry and not vk: # Vulkan refuses rain, wet ground and a bolt by name itself
+        need(captured, "a dry-weather check needs the scored frames")
+        check_dry(text, captured)
     tsv = run / "frames.tsv"
     if tsv.is_file():
         check_tsv(tsv, frames)
@@ -173,6 +189,7 @@ def main(argv=None):
     p.add_argument("--expect-token", help="planted refusal: the one token the run must refuse with")
     p.add_argument("--loads", type=int, default=1, help="save loads of a run with a planned reload")
     p.add_argument("--expect-switch", action="append", default=[], metavar="NAME=VALUE", help="repeatable")
+    p.add_argument("--dry-weather", action="store_true", help="R4: rain, wetness and thunderbolt 0 on --captured")
     p.add_argument("runs", nargs="+", type=Path)
     args = p.parse_args(argv)
     if not (args.replay or args.frames or args.expect_token):
@@ -187,7 +204,8 @@ def main(argv=None):
     for run in args.runs:
         try:
             frames = args.frames or (replay_frames(args.replay) if args.replay else 0)
-            renderer = check(run, frames, captured, args.expect_token, args.loads, switches)
+            renderer = check(run, frames, captured, args.expect_token, args.loads, switches,
+                             args.dry_weather)
             print(f"ACCEPTED {renderer} {run}")
         except (Refused, OSError, ValueError, IndexError) as e:
             print(f"REFUSED {run}: {e}")

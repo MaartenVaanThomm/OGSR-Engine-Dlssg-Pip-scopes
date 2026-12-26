@@ -26,6 +26,12 @@ class V6Limits(unittest.TestCase):
                 self.assertTrue(view["frames"], f"{name}: approved without frames")
                 self.assertGreaterEqual(min(view["frames"]), v6["first_frame"], name)
 
+    def test_every_view_is_dry(self):
+        views = load("v6_r4_limits.json")["viewpoints"]
+        self.assertEqual({n: v["time"] for n, v in views.items()},
+                         {"day": "13:05", "night": "23:00", "sun": "08:00", "pond": "13:05", "shots": "13:05"})
+        self.assertTrue(all(v["dry_weather"] for v in views.values()))
+
 
 if __name__ == "__main__":
     unittest.main()

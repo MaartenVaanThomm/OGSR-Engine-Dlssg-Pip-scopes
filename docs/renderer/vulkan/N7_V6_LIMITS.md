@@ -15,3 +15,24 @@ Vanilla's `level_weathers.script` (the loose file of the vanilla play folder) dr
 | wind direction | 1.0 rad | random |
 
 The weather is `default`. So V6 pictures, `sun` above all, show shafts at vanilla's strongest. They are not what a player sees on average, and a V6 result says nothing about how often shafts are that strong.
+
+## View times
+
+| View | Game clock |
+|---|---|
+| `day`, `pond`, `shots` | 13:05 |
+| `sun` | 08:00 |
+| `night` | 23:00 |
+| preview video | 10:00 |
+
+12:00 in the default weather is `default_weather_12`: `rain_density` 0.85 with thunderbolts, both of which Vulkan refuses by name. 13:05 lies between the dry entries 13:00 and 14:00, so no frame blends with 12:00. The times are in `v6_r4_limits.json` (`time`); `Run-V6.ps1` passes them to the view script.
+
+## Dry weather on scored frames
+
+The R4 line `R4DUMP display` of every scored frame must read `rain=0`, `wetness=0` and `thunderbolt=0`, else the run is refused (`dry_weather` in the limits; `check_run.py --dry-weather`, and `score_v5.py`). The `thunderbolt` value is new in this branch's R4: an engine without it is refused too.
+
+Class minimums and the first-frame rule are unchanged. If a class is too small at the new hour, it is reported before anything is changed.
+
+## Owner session: known to look incomplete
+
+The artefacts `electra1`, `electra3`, `ameba2` and `cristall` have distortion surfaces that Vulkan does not draw (N8). In the interactive preview they look incomplete. The session notes (`D:\VKN7\V6\v6session.md`, outside this repo) say so.

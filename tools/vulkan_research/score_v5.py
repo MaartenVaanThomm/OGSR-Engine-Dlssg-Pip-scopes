@@ -305,7 +305,8 @@ def score(args):
     for name, run in runs.items():
         check_exit(run, name)
         try:  # the replay ran to its end, collection never refused, every play frame was presented
-            check_run.check(run, check_run.PLAY_FRAMES[replay_set][args.viewpoint], frames)
+            check_run.check(run, check_run.PLAY_FRAMES[replay_set][args.viewpoint], frames,
+                            dry=view.get("dry_weather", False))
         except check_run.Refused as e:
             raise Bad(f"{name}: {e}")
         check_drawn(run, name, frames)

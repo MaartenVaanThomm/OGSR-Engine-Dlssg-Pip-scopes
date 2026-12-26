@@ -143,6 +143,22 @@ class Check(unittest.TestCase):
         with self.assertRaisesRegex(c.Refused, "replay end"):
             c.check(HUNG, 402, loads=2)
 
+    def test_dry_weather_of_the_scored_frames(self):
+        def r4(record):
+            return self.run_folder([l if "R4DUMP display" not in l else f"x R4DUMP display play=5 {record}"
+                                    for l in log(False)])
+        dry = "rain=0 wetness=0 dof=0,0,0,0 lamp_flares=0 thunderbolt=0"
+        c.check(r4(dry), FRAMES, (5,), dry=True)
+        for name in ("rain", "wetness", "thunderbolt"):
+            wet = r4(dry.replace(f"{name}=0", f"{name}=1"))
+            c.check(wet, FRAMES, (5,))  # without the flag the values are not read
+            with self.assertRaisesRegex(c.Refused, f"{name}=1, want 0"):
+                c.check(wet, FRAMES, (5,), dry=True)
+        with self.assertRaisesRegex(c.Refused, "no thunderbolt value"):
+            c.check(r4("rain=0 wetness=0"), FRAMES, (5,), dry=True)
+        with self.assertRaisesRegex(c.Refused, "needs the scored frames"):
+            c.check(r4(dry), FRAMES, dry=True)
+
     def test_planted_refusal_names_its_token(self):
         planted = self.run_folder(log(True)[:1] + [FAIL], exit_code="3")
         c.check(planted, FRAMES, expect_token="display_middle_gray")
