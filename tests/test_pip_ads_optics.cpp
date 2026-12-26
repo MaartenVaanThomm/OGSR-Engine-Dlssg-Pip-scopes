@@ -403,10 +403,10 @@ TEST(PipOptics, SoftPupilAtSmallDecentre)
     for (float radius : {.01001f,.01207f})
     {
         const float power = radius < .011f ? 3.39f : 6.85f;
-        const float small = area(.001f,radius,power);
+        const float slightOffset = area(.001f,radius,power);
         const float correction = area(.0035f,radius,power);
         const float stride = area(.0065f,radius,power);
-        CHECK(small < correction && correction < stride);
+        CHECK(slightOffset < correction && correction < stride);
         CHECK(correction > .35f && correction < .60f);
     }
 }
