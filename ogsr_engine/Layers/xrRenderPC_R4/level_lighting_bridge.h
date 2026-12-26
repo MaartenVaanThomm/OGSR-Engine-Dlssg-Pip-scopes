@@ -15,14 +15,14 @@
 // falling back silently. Without the switch nothing in this file runs and no
 // unarmed mode, byte, draw order or validator changes.
 //
-// Per armed view (main and PiP), CRender::Render calls beginLightView() right
-// after r_main.wait_dynamic() and before the static graph; when it returns
-// true the CRender member site runs the REAL ExportLights() exactly once for
-// that view, synchronously on the render thread. No new async worker is
-// created and no D3D11 submission or occlusion query is issued: ExportLights
-// only walks the spatial space and fills Lights.package, and by the call site
-// every calculation worker (static, dynamic, update_sectors) has been joined,
-// so the capture runs race-free in the immediate context. The regular light
+// Per armed view (main and PiP), the Vulkan collector calls beginLightView()
+// after the sector update and before r_main.calculate_dynamic() (the matched
+// R4 control: after wait_dynamic); when it returns true the CRender member
+// site runs the REAL ExportLights() exactly once for that view, synchronously
+// on the render thread. No new async worker is created and no D3D11
+// submission or occlusion query is issued: ExportLights only walks the
+// spatial space and fills Lights.package, and no sector or dynamic walk runs
+// beside it, so the capture runs race-free in the immediate context. The regular light
 // tail (vis_prepare, occq, accumulation) stays skipped in both modes, so the
 // package is the live candidate list BEFORE any GPU occlusion; nothing here
 // claims or fabricates visibility.
@@ -459,8 +459,8 @@ inline void updateSun(CRender& renderer, bool liveStatic, bool opaqueControl)
     renderer.Lights.UpdateSun();
 }
 
-// Opens one view at its render site (after r_main.wait_dynamic(), before the
-// static graph). Returns true only when the caller - a CRender member, since
+// Opens one view at its render site (before r_main.calculate_dynamic()).
+// Returns true only when the caller - a CRender member, since
 // ExportLights is protected - must run the real ExportLights() now. The
 // reference replay must be active at render time, exactly like the hands
 // producer's own draw-site check.

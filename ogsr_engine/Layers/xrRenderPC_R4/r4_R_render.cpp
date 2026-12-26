@@ -3,6 +3,7 @@
 #include "r4_attachment.h"
 #include "r4_twin.h"
 #include "../../Include/level_backend.h"
+#include "../../xrGame/ImmersionReplay.h"
 #include "cordon_live.h"
 #include "cordon_rigid.h" // N6.1 dynamic rigid harvest (Claude Sonnet 5.5)
 // N7 M1 -level_light_inputs beginView/ExportLights/cancel wiring on both diagnostic paths by Mistral Vibe (mistral-large-4-0), 14 December 2026;
@@ -520,6 +521,10 @@ void CRender::Render()
             r_main.ensure_calculate_static();
             r_main.wait_static();
 
+            // Reference replay only: the walk changes muzzle lights that the
+            // export task copies, so finish the export first.
+            if (!matchedControl && ImmersionReplay::ReferenceActive() && light_waiter.valid())
+                light_waiter.wait();
             r_main.calculate_dynamic();
             // The matched control settles the dynamic list BEFORE any static
             // draw, like the Vulkan route (static pass, then dynamic walk, then

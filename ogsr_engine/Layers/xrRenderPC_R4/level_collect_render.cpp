@@ -83,17 +83,22 @@ void CRender::RenderCollect()
             }
         }
 
-        r_main.calculate_dynamic();
-        r_main.wait_dynamic();
-
         // N7 M1 lighting: the armed native view exports the real light package
-        // exactly once per view, synchronously on this thread after the
-        // dynamic wait and before the static graph - no new async worker, no
-        // D3D11 submission and no occlusion query. The candidates join the
+        // exactly once per view, synchronously on this thread after the sector
+        // update and before the dynamic walk - no new async worker, no D3D11
+        // submission and no occlusion query. The walk moves and dims muzzle
+        // lights (CShootingObject::RenderLight) and export_to copies them into
+        // the shadow faces, so exporting first gives R4's previous-tick values.
+        // The candidates join the
         // view inside level_live_bridge::commit. Unarmed runs never enter the
         // gate and keep the original no-ExportLights behavior of this mode.
+        if (update_sectors_awaiter.valid())
+            update_sectors_awaiter.wait();
         if (level_lighting_bridge::beginLightView(Device.dwFrame, m_bRenderingPipScope, true))
             ExportLights();
+
+        r_main.calculate_dynamic();
+        r_main.wait_dynamic();
 
         {
             level_live_bridge::beginGBuffer();
