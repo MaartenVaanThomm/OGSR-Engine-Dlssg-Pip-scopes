@@ -68,6 +68,8 @@ struct MappedBuffer
         allocation.memoryTypeIndex = memoryType(properties, requirements.memoryTypeBits,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         coherent = (properties.memoryTypes[allocation.memoryTypeIndex].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
+        typeIndex = allocation.memoryTypeIndex;
+        typeFlags = properties.memoryTypes[typeIndex].propertyFlags;
         require(vkAllocateMemory(device, &allocation, nullptr, &memory), "vkAllocateMemory(buffer)");
         require(vkBindBufferMemory(device, buffer, memory, 0), "vkBindBufferMemory");
         void* data = nullptr;
@@ -100,6 +102,8 @@ struct MappedBuffer
     uint8_t* mapped = nullptr;
     VkDeviceSize capacity = 0;
     bool coherent = false;
+    uint32_t typeIndex = 0; // of the current allocation
+    VkMemoryPropertyFlags typeFlags = 0;
 };
 
 }
