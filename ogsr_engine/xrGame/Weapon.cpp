@@ -2136,7 +2136,7 @@ float CWeapon::GetHudFov()
 {
     const float last_nw_hf = inherited::GetHudFov();
 
-    if (m_fZoomRotationFactor > 0.0f)
+    if (m_fZoomRotationFactor > 0.0f || (HasPipVisual() && PipVisual().size > 0.f))
     {
         if (IsScopeAttached() && Is3dssEnabled() && m_f3dssHudFov > 0.0f)
         {
@@ -2147,9 +2147,10 @@ float CWeapon::GetHudFov()
             extern float g_3dss_pip_z_shift;
             if (ps_r_3dss_pip)
             {
+                const float modelZoom = HasPipVisual() && !IsZoomed() ? CurrentZoomFactor() : GetZoomFactor();
                 const float scope_fov = Core.Features.test(xrCore::Feature::ogse_wpn_zoom_system)
-                    ? atanf(tanf(g_fov * (0.5f * PI / 180.f)) / GetZoomFactor()) / (0.5f * PI / 180.f)
-                    : GetZoomFactor() * 0.75f;
+                    ? atanf(tanf(g_fov * (0.5f * PI / 180.f)) / modelZoom) / (0.5f * PI / 180.f)
+                    : modelZoom * 0.75f;
                 const float base_hf_deg = (last_nw_hf <= 1.f) ? (last_nw_hf * g_fov) : last_nw_hf;
                 const float scope_hf_deg = (m_f3dssHudFov <= 1.f) ? (m_f3dssHudFov * scope_fov) : m_f3dssHudFov;
 
@@ -2178,7 +2179,7 @@ float CWeapon::GetHudFov()
                     clamp(target_hf_deg, 1.01f, 75.f);
                 }
 
-                const float travel = pipads::Enabled(this) ? pipads::MountPose(m_fZoomRotationFactor) : m_fZoomRotationFactor;
+                const float travel = HasPipVisual() ? PipVisual().size : m_fZoomRotationFactor;
                 g_3dss_pip_z_shift = dz_target * travel;
 
                 const float res_deg = target_hf_deg + ((base_hf_deg - target_hf_deg) * (1.f - travel));
@@ -2556,7 +2557,8 @@ void PipScope_UpdateFrame(CWeapon* w, bool zoomed)
     const float r = t * t * (3.f - 2.f * t);
 
     g_3dss_pip_aim_k = r;
-    g_3dss_pip_lens_scale_eff = 1.f + (lens - 1.f) * r;
+    const float model = w && w->HasPipVisual() ? w->PipVisual().size : r;
+    g_3dss_pip_lens_scale_eff = 1.f + (lens - 1.f) * model;
     g_3dss_pip_body_eff = body;
     // Settled = fully aimed on a weapon doing nothing else: firing or reloading kicks the
     // HUD lens by an amount the previous frame's registration cannot predict, so the tight
@@ -2568,7 +2570,7 @@ void PipScope_UpdateFrame(CWeapon* w, bool zoomed)
     // later in the same actor update. After any such motion the weapon stays unsettled for
     // pipdlssg::kPipHudHoldFrames frames.
     const bool aimed_idle = zoomed && w && r >= 0.999f && w->GetState() == CHUDState::eIdle;
-    bool motion = !aimed_idle;
+    bool motion = !aimed_idle || (w && w->HasPipVisual() && !w->PipSeated());
     if (w)
     {
         if (CActor* a = smart_cast<CActor*>(w->H_Parent()))
@@ -2647,7 +2649,8 @@ void PipScope_UpdateZoom(CWeapon* w, bool& zoomed, float& pip_fov)
         return;
     }
     const bool rig = pipads::Enabled(w);
-    if (rig && (s_w != w || (!w->IsZoomed() && w->GetZRotatingFactor() <= 0.f)))
+    const bool live = rig && w->HasPipVisual() && w->PipVisual().size > .0001f;
+    if (rig && (s_w != w || (!live && !w->IsZoomed() && w->GetZRotatingFactor() <= 0.f)))
         s_w = nullptr;
 
     if (zoomed && pip_fov > 1.f)
@@ -2661,7 +2664,7 @@ void PipScope_UpdateZoom(CWeapon* w, bool& zoomed, float& pip_fov)
     const float f = w->GetZRotatingFactor();
     const float ramp = clampr(ps_r_3dss_pip_lens_ramp, 0.f, 0.95f);
     // Warm up the live image before the pupil opens. Do not change the sensitivity ramp.
-    if (zoomed || f <= (rig && g_pip_ads_optics ? _min(.12f,ramp) : ramp))
+    if (zoomed || (!live && f <= (rig && g_pip_ads_optics ? _min(.12f,ramp) : ramp)))
         return;
 
     float fov = 0.f;

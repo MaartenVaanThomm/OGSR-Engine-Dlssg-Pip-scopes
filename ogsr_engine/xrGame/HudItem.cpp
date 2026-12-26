@@ -886,17 +886,29 @@ void CHudItem::UpdateInertion(Fmatrix& trans)
 bool CHudItem::AdvancePipMount()
 {
     if (pip_mount_frame == Device.dwFrame) return true;
-    if ((!IsZoomed() && m_fZoomRotationFactor <= 0.f) || !pipads::Enabled(smart_cast<CWeapon*>(this)))
+    if (pip_mount_frame + 1 != Device.dwFrame)
     {
         pip_mount_speed = 0.f;
+        if (m_fZoomRotationFactor <= 0.f)
+        {
+            pip_visual = {};
+            pip_enter_valid = false;
+        }
+    }
+    if ((!IsZoomed() && m_fZoomRotationFactor <= 0.f && !pip_visual.active) || !pipads::Enabled(smart_cast<CWeapon*>(this)))
+    {
+        pip_mount_speed = 0.f;
+        pip_visual = {};
         return false;
     }
-    if (pip_mount_frame + 1 != Device.dwFrame) pip_mount_speed = 0.f;
     pip_mount_frame = Device.dwFrame;
     const float scale = IsZoomed() ? g_pip_ads_raise_scale : g_pip_ads_lower_scale;
-    const float seconds = (m_fZoomRotateTime > .001f ? m_fZoomRotateTime : .25f)*scale;
-    m_fZoomRotationFactor = pipads::StepMount(m_fZoomRotationFactor,pip_mount_speed,IsZoomed(),
-                                              seconds,Device.Paused() ? 0.f : Device.fTimeDelta);
+    const float rotate = m_fZoomRotateTime > .001f ? m_fZoomRotateTime : .25f;
+    const float dt = Device.Paused() ? 0.f : Device.fTimeDelta;
+    // Keep input sensitivity and game timing from #426. At the existing
+    // console defaults the presentation follows the original Romeo timings.
+    m_fZoomRotationFactor = pipads::StepMount(m_fZoomRotationFactor,pip_mount_speed,IsZoomed(),rotate*scale,dt);
+    pip_visual.Step(IsZoomed(),clampr(dt,0.f,.05f),rotate,scale/(IsZoomed() ? 1.35f : 1.10f));
     return true;
 }
 
@@ -926,12 +938,17 @@ void CHudItem::UpdateHudAdditional(Fmatrix& trans, const bool need_update_collis
                 pip_enter_offset[1] = zr_rot;
                 pip_enter_valid = true;
             }
-            const float blend = pipads::MountPose(m_fZoomRotationFactor);
+            const auto& u = PipVisual();
             if (pip_enter_valid)
             {
                 const auto& home = hi->m_measures.m_hands_offset;
-                current_difference[0].lerp(home[hud_item_measures::m_hands_offset_pos][0],pip_enter_offset[0],blend);
-                current_difference[1].lerp(home[hud_item_measures::m_hands_offset_rot][0],pip_enter_offset[1],blend);
+                const auto& start = home[hud_item_measures::m_hands_offset_pos][hud_item_measures::m_hands_offset_type_normal];
+                const auto& end = pip_enter_offset[0];
+                current_difference[0].set(pipmount::Mix(start.x,end.x,u.lateral),
+                                          pipmount::Mix(start.y,end.y,u.vertical),
+                                          pipmount::Mix(start.z,end.z,u.depth));
+                current_difference[1].lerp(home[hud_item_measures::m_hands_offset_rot][hud_item_measures::m_hands_offset_type_normal],
+                                           pip_enter_offset[1],u.lateral);
             }
             else
             {

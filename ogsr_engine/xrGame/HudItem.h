@@ -15,6 +15,7 @@ class motion_marks;
 class CMotionDef;
 
 #include "actor_defs.h"
+#include "../Include/pip_ads_mount.h"
 
 class CHUDState
 {
@@ -261,6 +262,9 @@ public:
     virtual float GetHudFov(); // Получить HUD FOV от текущего оружия игрока
     bool AdvancePipMount();
     float PipMountVelocity() const { return pip_mount_speed; }
+    const pipmount::Frame& PipVisual() const { return pip_visual.frame; }
+    bool HasPipVisual() const { return pip_visual.active; }
+    bool PipSeated() const { return pip_visual.Seated(); }
     void UpdateHudAdditional(Fmatrix&, const bool need_update_collision = false);
     bool HudBobbingAllowed() const { return m_huditem_flags.test(fl_bobbing_allow); }
     bool AnmIdleMovingAllowed() const;
@@ -319,6 +323,7 @@ private:
     bool pip_enter_valid{};
     u32 pip_mount_frame{u32(-1)};
     float pip_mount_speed{};
+    pipmount::Controller pip_visual{};
     Fvector current_difference[2]{}, current_strafe[2]{}, current_lookout[2]{}, current_jump[2]{}, current_move[2]{}, current_walk[2]{};
 
     float m_base_fov{};
