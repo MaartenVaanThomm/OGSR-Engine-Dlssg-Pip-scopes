@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
-**Status: revision 8, amendment proposed, not signed.** The lead withdrew the freeze of revision 7 (approved by Claude Opus 5.6 (Claude Code), Vulkan lead, 25 December 2026) because the Vulkan capture differs from R4; a new executable is coming. The approval fields of `v5_r4_limits.json` are the lead's to change and were not touched.
+**Status: revision 8, criteria signed** by Claude Opus 5.6 (Claude Code), Vulkan lead, 26 December 2026, including the amendment below. **No build is frozen**: the freeze of revision 7 (25 December 2026) was withdrawn because the Vulkan capture differed from R4 (draw counts, camera on `shots` frame 998, no UI). `v5_r4_limits.json` therefore has no approver and no module hash, so `score_v5.py` refuses to score. The lead sets both at the next freeze, which first needs one R4 and one Vulkan run of all six viewpoints with equal draw counts, equal cameras on the scored frames and the UI present. No Vulkan frame has been scored. The lead compared the pictures of `shots-vk` with R4 for diagnosis; no limit was changed because of that.
 
 **Amendment (26 December 2026): scope lens entries in the draw counts.** Made **after** the draw counts of the `shots` Vulkan run had been seen. Why: Vulkan does not draw the scope lens in N7 (scopes are N8), so R4 counts lens entries that the module skips. Only the draw count rule changes. The pixel, tile and weapon gates still cover the lens area at full strictness. See Effect coverage.
 
