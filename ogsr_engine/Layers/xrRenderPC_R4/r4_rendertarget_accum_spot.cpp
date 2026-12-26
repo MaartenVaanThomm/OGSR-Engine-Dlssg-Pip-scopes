@@ -42,6 +42,7 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 
     // Shadow xform (+texture adjustment matrix)
     Fmatrix m_Shadow, m_Lmap;
+    Fvector4 lamp_shadow, lamp_tile;
     {
         const float _smapsize = static_cast<float>(RImplementation.o.lights_smapsize);
         float fTexelOffs = (.5f / _smapsize);
@@ -66,6 +67,17 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
                                  view_dim / 2.f + view_sy + fTexelOffs,
                                  fBias,
                                  1.0f};
+
+        // Penumbra of a lamp with the radius R, a blocker at zb and a surface at z, in the plane at the distance 1: R * (1/zb - 1/z).
+        // Depth in the map is linear in 1/z, so in the map it is x * (depth - depth of the blocker) = y * (1/zb - 1/z)
+        {
+            // Nothing in the levels tells the size of a lamp. Small for torches and other lights that move
+            const float R = ps_r_lamp_softness * (L->get_moveable() ? 0.03f : clampr(L->range * 0.02f, 0.08f, 0.3f));
+            const float map_per_metre = R * L->X.S.project._11 * view_dim * 0.5f;
+            const float zn = L->virtual_size, zf = L->range + EPS_S;
+            lamp_shadow.set(map_per_metre * (zf - zn) / (zf * zn), map_per_metre, 1.f / _smapsize, 0.f);
+            lamp_tile.set(view_sx + fTexelOffs, view_sy + fTexelOffs, view_sx + view_dim - fTexelOffs, view_sy + view_dim - fTexelOffs);
+        }
 
         // compute xforms
         Fmatrix xf_view = L->X.S.view;
@@ -136,6 +148,8 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
         cmd_list.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, att_factor);
         cmd_list.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
         cmd_list.set_c("m_shadow", m_Shadow);
+        cmd_list.set_c("lamp_shadow", lamp_shadow);
+        cmd_list.set_c("lamp_tile", lamp_tile);
         cmd_list.set_ca("m_lmap", 0, m_Lmap._11, m_Lmap._21, m_Lmap._31, m_Lmap._41);
         cmd_list.set_ca("m_lmap", 1, m_Lmap._12, m_Lmap._22, m_Lmap._32, m_Lmap._42);
 

@@ -90,7 +90,7 @@ void CBlender_Particle::Compile(CBlender_Compile& C)
         switch (oBlend.IDselected)
         {
         case 0: C.r_Pass("deffer_particle", "deffer_particle", FALSE, TRUE, TRUE, FALSE, D3DBLEND_ONE, D3DBLEND_ZERO, FALSE, 200); break; // SET
-        case 1: C.r_Pass("particle", "particle", FALSE, TRUE, FALSE, TRUE, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, TRUE, 0); break; // BLEND
+        case 1: C.r_Pass("particle_blend", "particle_blend", FALSE, TRUE, FALSE, TRUE, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, TRUE, 0); break; // BLEND: smoke and dust, they take light
         case 2: C.r_Pass("particle", "particle", FALSE, TRUE, FALSE, TRUE, D3DBLEND_ONE, D3DBLEND_ONE, TRUE, 0); break; // ADD
         case 3: C.r_Pass("particle", "particle", FALSE, TRUE, FALSE, TRUE, D3DBLEND_DESTCOLOR, D3DBLEND_ZERO, TRUE, 0); break; // MUL
         case 4: C.r_Pass("particle", "particle", FALSE, TRUE, FALSE, TRUE, D3DBLEND_DESTCOLOR, D3DBLEND_SRCCOLOR, TRUE, 0); break; // MUL_2X
@@ -110,6 +110,13 @@ void CBlender_Particle::Compile(CBlender_Compile& C)
             // The exposure, for shaders that need it. Not for multiplicative blending: there it cancels out, and the texture reads as 0
             if (oBlend.IDselected != 3 && oBlend.IDselected != 4)
                 C.r_dx10Texture("s_tonemap", "$user$tonemap_src");
+
+            if (oBlend.IDselected == 1)
+            {
+                C.r_dx10Texture("env_s0", "$user$env_s0");
+                C.r_dx10Texture("env_s1", "$user$env_s1");
+                C.r_dx10Sampler("smp_rtlinear");
+            }
         }
         C.r_End();
         break;

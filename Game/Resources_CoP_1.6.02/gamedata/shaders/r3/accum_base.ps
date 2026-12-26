@@ -64,7 +64,10 @@ float4 main(p_volume I, float4 pos2d : SV_Position) : SV_Target
 
     float s = 1.h;
 #ifdef USE_SHADOW
-    s = shadow(PS);
+    [branch] if (lamp_shadow.x > 0.0)
+        s = shadow_lamp(P4, _N.xyz, PS, pos2d.xy);
+    else
+        s = shadow(PS);
 #endif
 
     // ----- lightmap

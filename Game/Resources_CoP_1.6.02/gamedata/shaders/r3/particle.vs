@@ -1,4 +1,7 @@
 #include "common.h"
+#ifdef PARTICLE_LIGHT
+#include "particle_light.h"
+#endif
 
 struct vv
 {
@@ -14,6 +17,9 @@ struct v2p
     float4 hpos : SV_Position;
     float fog : FOG;
     float4 tctexgen : TEXCOORD1;
+#ifdef PARTICLE_LIGHT
+    float3 lamps : TEXCOORD2;
+#endif
 };
 
 uniform float4x4 mVPTexgen;
@@ -32,6 +38,10 @@ v2p main(vv v)
     o.tctexgen.z = o.hpos.z;
 
     o.fog = saturate(calc_fogging(v.P)); // // ForserX (Port SkyLoader fog fix): fog, input in world coords
+
+#ifdef PARTICLE_LIGHT
+    o.lamps = particle_lamp_light(v.P.xyz);
+#endif
 
     return o;
 }

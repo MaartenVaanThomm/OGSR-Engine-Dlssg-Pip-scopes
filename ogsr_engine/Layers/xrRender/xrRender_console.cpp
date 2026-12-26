@@ -275,6 +275,9 @@ int ps_r_lamp_beams{2}; // Beams of spot lamps: 0 - only marked by the level des
 int ps_r_ssr_far{}; // Reflections on wet surfaces reach 400 m instead of 150
 float ps_r_water_waves{1.f}; // Waves of all waters, their height and speed: 0 - a mirror, 1 - as in OGSR
 float ps_r_fog_near{1.f}; // Mist around the player in the weathers with the key near_fog
+float ps_r_lamp_softness{}; // Size of lamps for the width of their shadows' edges, 0 - the old filter
+float ps_r_smoke_light{}; // Light of the sky, the sun and lamps on smoke and dust, 0 - always the same colour
+float ps_r_ssr_dry{}; // Reflections on smooth surfaces without rain
 
 int ps_r_hdr{}; // HDR10 output, after vid_restart or a restart of the game
 float ps_r_hdr_white{225.f}, ps_r_hdr_peak{1000.f}, ps_r_hdr_ui{200.f}; // Nits: white of the scene, the brightest point, white of the interface
@@ -1091,6 +1094,9 @@ void xrRender_initconsole()
     CMD4(CCC_Integer, "r_ssr_far", &ps_r_ssr_far, 0, 1);
     CMD4(CCC_Float, "r_water_waves", &ps_r_water_waves, 0.f, 1.f);
     CMD4(CCC_Float, "r_fog_near", &ps_r_fog_near, 0.f, 1.f);
+    CMD4(CCC_Float, "r_lamp_softness", &ps_r_lamp_softness, 0.f, 3.f);
+    CMD4(CCC_Float, "r_smoke_light", &ps_r_smoke_light, 0.f, 1.f);
+    CMD4(CCC_Float, "r_ssr_dry", &ps_r_ssr_dry, 0.f, 1.f);
     CMD4(CCC_Integer, "r_hdr", &ps_r_hdr, 0, 1);
     CMD4(CCC_Float, "r_hdr_white", &ps_r_hdr_white, 80.f, 500.f);
     CMD4(CCC_Float, "r_hdr_peak", &ps_r_hdr_peak, 400.f, 10000.f);

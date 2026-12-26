@@ -105,7 +105,8 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
     // Copy rt_Generic_0 to new RT
     HW.get_context(cmd_list.context_id)->CopyResource(rt_Generic_0_temp->pSurface, rt_Generic_0->pSurface);
 
-    if (ps_r2_ls_flags_ext.test(R2FLAGEXT_SSLR) && !fis_zero(g_pGamePersistent->Environment().wetness_factor))
+    const float wetness = g_pGamePersistent->Environment().wetness_factor;
+    if (ps_r2_ls_flags_ext.test(R2FLAGEXT_SSLR) && (!fis_zero(wetness) || !fis_zero(ps_r_ssr_dry)))
     {
         PIX_EVENT(PHASE_SSR_BLUR);
 
@@ -122,6 +123,7 @@ void CRenderTarget::phase_combine(CBackend& cmd_list)
             cmd_list.set_c("ssr_setup", ps_ssfx_ssr_1);
             cmd_list.set_c("ssfx_ssr_2", ps_ssfx_ssr_2);
             cmd_list.set_c("ssr_length", ps_r_ssr_far ? 400.f : 150.f, ps_r_ssr_far ? 64.f : 24.f, 0.f, 0.f);
+            cmd_list.set_c("ssr_dry", ps_r_ssr_dry, fis_zero(ps_r_ssr_dry) ? 1.f : _min(wetness * 20.f, 1.f), 0.f, 0.f);
             cmd_list.set_c("m_current", m_current);
             cmd_list.set_c("m_previous", m_previous);
         });

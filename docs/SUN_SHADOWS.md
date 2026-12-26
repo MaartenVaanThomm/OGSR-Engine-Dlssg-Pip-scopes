@@ -43,6 +43,22 @@ The original game multiplies the sun by the alpha of the texture `sunmask`, one 
 | `1` | and strong reflectors: brightness above 0.75, range from 12 m. 7 of the 80 spot lamps of the original levels |
 | `2` | all, the default |
 
+## Soft shadows of lamps
+
+`r_lamp_softness` (`0`, 0 to 3) gives lamps a size: the shadow is sharp where it touches what casts it and widens with the distance, up to three times the size seen from the surface. 1 is a radius of 2 % of the range, 8 to 30 cm, and 3 cm for torches and other lights that move. 0 is the old filter, 4 texels at most.
+
+`accum_spot` passes the width as `lamp_shadow` and the place of the lamp in the shadow map as `lamp_tile`, `shadow_lamp` in `shadow.h` does the rest with 16 + 32 samples (the old filter takes 25 + 32 with `SUN_QUALITY` 4). The samples turn with the pixel and the frame, so it needs a temporal anti-aliasing. The sun does not use it.
+
+## Light on smoke
+
+`r_smoke_light` (`0`, 0 to 1). Particles are drawn with the colour of their texture at any time of the day. With 1 those with ordinary blending (smoke, dust, steam: shaders `particle_blend`) take the light of their place: the sky, the sun and the four strongest lamps around. Additive ones (sparks, flashes) are not changed, and bright ones with a strong colour (fire, anomalies) keep their own light.
+
+`CParticleEffect::SetLight` sends one ray per frame and effect through the static geometry: to a lamp, to the sky or to the sun, all ten of them when the effect appears. The renderer has no light tracking for particles (`pROS_Allowed` is off in `CPS_Instance`).
+
+## Reflections without rain
+
+`r_ssr_dry` (`0`, 0 to 1): screen space reflections on smooth surfaces in dry weather, with a blur that grows with the distance. The gloss texture decides: nothing on concrete and rust (up to 0.05), all of it on tiles and bare edges of metal (0.2 and more). Floors get more than walls and characters; the ground, plants and the weapon get none. Only what the ray really meets is reflected, never the sky, so a room has no sky in its floor. When it starts to rain, the reflections below take over. The pass runs in dry weather only if this is above 0.
+
 ## Reflections on wet surfaces
 
 `r_ssr_far` (`0`, 0 or 1): the rays go 400 m in 64 steps instead of 150 m in 24. With either value a step is at least 1.5 pixels long: shorter ones hit the surface the ray starts from, and distant puddles reflected themselves instead of the sky.
