@@ -7,7 +7,10 @@ void CRenderTarget::phase_ssgi(CBackend& cmd_list)
     PIX_EVENT(phase_ssgi);
 
     auto* context = HW.get_context(cmd_list.context_id);
-    const auto setup = [&]() { cmd_list.set_c("ssgi_setup", ps_r_ssgi, ps_r_ssgi_distance, static_cast<float>(Device.dwFrame % 1024), ps_r_ssgi_occlusion); };
+    const auto setup = [&]() {
+        cmd_list.set_c("ssgi_setup", ps_r_ssgi, ps_r_ssgi_distance, static_cast<float>(Device.dwFrame % 1024), ps_r_ssgi_occlusion);
+        cmd_list.set_c("leaf_depth", ps_r_leaf_depth, 0.f, 0.f, 0.f);
+    };
 
     cmd_list.set_ColorWriteEnable();
 

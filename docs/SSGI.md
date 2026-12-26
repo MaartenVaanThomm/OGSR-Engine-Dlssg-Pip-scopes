@@ -13,7 +13,7 @@ Branch `cop-ee-look`. Light that surfaces on the screen throw on each other (one
 | `r_ssgi` | `0` | 0 to 4 | strength of the bounced light, 0 turns the stage off |
 | `r_ssgi_distance` | `30` | 1 to 100 | length of the rays in metres |
 | `r_ssgi_occlusion` | `1` | 0 to 1 | how much of the sky light the stage takes away |
-| `r_leaf_depth` | `0` | 0 to 2 | deeper and smoother shade on plants: the open part of the sky is raised to the power 1 + value, up to 1 it also replaces the shading of single leaves by that of clumps and drops the bounced light on plants. For packs that pass `plant` (0 to 1) to `ssgi_get()`. Plants under a roof live on bounced light, a pack should pass 0 there |
+| `r_leaf_depth` | `0` | 0 to 2 | shade of clumps instead of single leaves on plants, without bounced light, see below. For packs that pass `plant` (0 to 1) and `tree` to `ssgi_get()`. Grass under a roof lives on bounced light, a pack should pass 0 there |
 | `r_hud_light` | `1` | 0 to 2 | light on the weapon in hand; only passed to `combine_1`, OGSR's own shader does not use it |
 | `r_indoor_light` | `1` | 0 to 2 | sky and bounced light in interiors; only passed to `combine_1` in `hud_setup.w` |
 
@@ -23,7 +23,7 @@ Branch `cop-ee-look`. Light that surfaces on the screen throw on each other (one
 
 | Element of `ssgi.s` | Shader | Writes |
 |---|---|---|
-| 0 | `ssgi_pos.ps`: the closest of 4 pixels, w = 1 for the weapon in hand (from `$user$zbuffer`: the weapon uses the first 2 % of the depth range), 0.5 for plants (alpha 2 of 255 in `$user$heat`, or alpha 0 and the material number of plants). A pack can mark bark with the 2: it has the material number of a wall | `$user$ssgi_pos` |
+| 0 | `ssgi_pos.ps`: the closest of 4 pixels, w = 1 for the weapon in hand (from `$user$zbuffer`: the weapon uses the first 2 % of the depth range), 0.5 for trees (alpha 2 of 255 in `$user$heat`, set by a pack, bark has the material number of a wall), 0.25 for grass (alpha 0 and the material number of plants) | `$user$ssgi_pos` |
 | 1 | `ssgi_trace.ps`: 4 cosine weighted rays per pixel against the depth, colour from the previous frame | `$user$ssgi_temp` |
 | 2 | `ssgi_accum.ps`: mixes 4 % of this frame with the previous frames, follows `$user$velocity`, drops the history where the depth changed | `$user$ssgi`, then copied to `$user$ssgi_history` |
 | 3, 4 | `ssgi_blur.ps`: horizontal and vertical blur that stays on one surface, on plants with `r_leaf_depth` on one clump: weights by depth, not by the normal | `$user$ssgi_temp`, `$user$ssgi` |
@@ -53,7 +53,12 @@ if (ssgi_setup.x > 0.0)
 
 ## Plants
 
-In Enhanced Edition crowns have dark hollows between bright clumps. Its accumulation lets rays that hit something bright weigh more in the occlusion and less in the light. In a model of bushes and of a willow made of single leaves this hides 55 to 58 % of the sky from the leaves, a plain average of the rays 29 to 34 %. `r_leaf_depth 1` gives 49 to 57 % there; grass, which sees most of the sky, changes little (5 to 9 %).
+In Enhanced Edition crowns have dark hollows between bright clumps. `r_leaf_depth` does the same in two ways:
+
+- Trees: at 1 the rays start 0.5 m from the leaf, go 20 m at most and count what is up to 0.4 m + 0.3 m per metre behind the edge of a clump (0.2 m, `r_ssgi_distance`, 0.1 m + 0.1 m otherwise). Values above 1 raise the open part of the sky to that power.
+- Grass: the rays stay as they are, the open part of the sky is raised to the power 1 + 0.5 * value.
+
+The numbers for trees come from one willow of the level Zaton: its real mesh was drawn from the camera of a screenshot of each game, the occlusion of ours was taken out of our screenshot and that of the candidates put in. With the values above the brightness of the crown is within 7 % of Enhanced Edition from the darkest tenth of the pixels to the brightest; before, the darkest tenth was 17 % too bright and the brightest 10 % too dark.
 
 ## Exposure in particle shaders
 

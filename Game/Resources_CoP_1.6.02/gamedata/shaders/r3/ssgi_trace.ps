@@ -32,9 +32,14 @@ float4 trace(int2 p, float4 G, float3 N, float3 noise)
 
     const float3 P = ssgi_view_pos(p, G.z) + N * (0.01 + 0.004 * G.z);
 
-    const float grow = pow(ssgi_setup.y / FIRST_STEP, 1.0 / (STEPS - 1));
-    float t0 = 0;
-    float t = FIRST_STEP * lerp(1.0, grow, noise.z);
+    // Trees with r_leaf_depth: past the nearest leaves, against whole clumps and boughs. What stands behind them gets dark, their own outside stays light
+    const float crown = G.w == SSGI_TREE ? saturate(leaf_depth.x) : 0.0;
+    const float first = lerp(FIRST_STEP, 0.5, crown);
+    const float2 thickness = lerp(float2(0.1, 0.1), float2(0.4, 0.3), crown); // m, and per metre of the ray
+
+    const float grow = pow(lerp(ssgi_setup.y, min(ssgi_setup.y, 20.0), crown) / first, 1.0 / (STEPS - 1));
+    float t0 = first * crown;
+    float t = first * lerp(1.0, grow, noise.z);
 
     [loop] for (int i = 0; i < STEPS; i++)
     {
@@ -63,7 +68,7 @@ float4 trace(int2 p, float4 G, float3 N, float3 noise)
             const float dh = ray_diff(P + dir * b, uv);
 
             // Behind something thin or far in front of the ray: go on
-            if (dh > -(0.1 + 0.1 * b))
+            if (dh > -(thickness.x + thickness.y * b))
             {
                 // The back side of a surface gives no light, but it does hide the sky
                 const float3 Nh = gbuf_unpack_normal(s_ssgi_pos.SampleLevel(smp_nofilter, uv, 0).xy);

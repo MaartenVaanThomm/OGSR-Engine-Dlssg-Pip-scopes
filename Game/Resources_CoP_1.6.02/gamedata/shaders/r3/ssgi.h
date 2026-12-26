@@ -4,7 +4,10 @@
 #define SSGI_H
 
 Texture2D s_ssgi; // light that arrives from other surfaces, w = how much of the sky they hide
-Texture2D s_ssgi_pos; // half resolution copy of s_position, w = 1 for the weapon in hand, 0.5 for plants
+Texture2D s_ssgi_pos; // half resolution copy of s_position, w = 1 for the weapon in hand, or one of these:
+#define SSGI_TREE 0.5
+#define SSGI_GRASS 0.25
+bool ssgi_is_plant(float w) { return w > 0.0 && w <= SSGI_TREE; }
 
 float4 ssgi_setup; // intensity, ray length, frame number, strength of the occlusion
 float4 leaf_depth; // x = r_leaf_depth
@@ -28,11 +31,12 @@ float2 ssgi_project(float3 P)
 float ssgi_depth_weight(float z0, float z) { return exp(-abs(z0 - z) / (0.03 * z + 0.01)); }
 
 // Result at full resolution: the 4 nearest half resolution pixels that lie on the same surface.
-// Plants with r_leaf_depth: every leaf faces another way, so the shade follows the clumps of the crown instead of single leaves, and it is deeper.
-// plant: 0 to 1, how much of that
-float4 ssgi_get(float2 tc, float z, float3 N, float plant = 0.0)
+// Plants with r_leaf_depth: every leaf faces another way, so the shade follows the clumps of the crown instead of single leaves.
+// plant: 0 to 1, how much of that. tree: the rays already saw the clumps, up to 1 the shade needs no more strength
+float4 ssgi_get(float2 tc, float z, float3 N, float plant = 0.0, bool tree = false)
 {
     const float depth = plant * leaf_depth.x;
+    const float power = tree ? max(depth, 1.0) : 1.0 + 0.5 * depth;
     const float clump = saturate(depth);
     const float2 p = tc * pos_decompression_params2.xy * 0.5 - 0.5;
     const int2 p0 = floor(p);
@@ -55,7 +59,7 @@ float4 ssgi_get(float2 tc, float z, float3 N, float plant = 0.0)
 
     sum *= ssgi_setup.xxxw / weight;
 
-    return float4(sum.rgb * (1.0 - clump), 1.0 - pow(saturate(1.0 - sum.w), 1.0 + depth));
+    return float4(sum.rgb * (1.0 - clump), 1.0 - pow(saturate(1.0 - sum.w), power));
 }
 
 #endif
