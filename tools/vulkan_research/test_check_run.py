@@ -87,6 +87,33 @@ class Check(unittest.TestCase):
         self.refused("lack a camera line", log(True), tsv=tsv(range(FRAMES - 2)))
         self.refused("lack a noise line", log(True), tsv=tsv(range(FRAMES - 1), range(FRAMES - 1)))
 
+    def test_switches(self):
+        def switched(vk, **switches):
+            return log(vk) + [f"x Test switches count={len(switches)}"] + [f"x Test switch {k}={v}" for k, v in switches.items()]
+
+        def accept(lines, expected, **kw):
+            c.check(self.run_folder(lines, **kw), FRAMES, switches=expected)
+
+        def refused(part, lines, expected, **kw):
+            with self.assertRaisesRegex(c.Refused, part):
+                accept(lines, expected, **kw)
+        grass = {"OGSR_VK_NO_GRASS": "1"}
+        accept(switched(True, OGSR_VK_WORLD_CAPTURE="d:\\m", OGSR_VK_OUTPUT="d:\\ui", **grass), grass)
+        accept(switched(False), {})
+        refused("want '1', the log has 'none'", switched(True), grass)
+        refused("want '1', the log has '2'", switched(True, OGSR_VK_NO_GRASS="2"), grass)
+        refused("unexpected switch OGSR_VK_NO_GRASS", switched(True, **grass), {})
+        refused("unexpected switch OGSR_VK_WORLD_CAPTURE", switched(False, OGSR_VK_WORLD_CAPTURE="m"), {})
+        refused("does not list", log(True), {})
+        refused("unexpected switch OGSR_DIAG_FRAMELOG", switched(True, OGSR_DIAG_FRAMELOG="f"), {})
+        tsv = "".join(f"camera\t{p}\t0\n" for p in range(FRAMES))
+        accept(switched(True, OGSR_DIAG_FRAMELOG="f", OGSR_DIAG_NO_G="1"), {}, tsv=tsv)
+        refused("unexpected switch OGSR_VK_NO_GRASS", switched(True, **grass), {}, tsv=tsv)
+        refused("OGSR_DIAG_NO_G", switched(True), {"OGSR_DIAG_NO_G": "1"}, tsv=tsv)
+        run = self.run_folder(switched(True, **grass))
+        self.assertEqual(c.main(["--frames", str(FRAMES), "--expect-switch", "OGSR_VK_NO_GRASS=1", str(run)]), 0)
+        self.assertEqual(c.main(["--frames", str(FRAMES), str(run)]), 2)
+
     def test_planned_reload(self):
         c.check(self.run_folder(reload_log()), FRAMES, (5,), loads=2)
         with self.assertRaisesRegex(c.Refused, "were presented"):  # the default stays strict
@@ -107,7 +134,10 @@ class Check(unittest.TestCase):
 
     @unittest.skipUnless(RELOAD.is_dir() and HUNG.is_dir(), "the recorded runs are not on this machine")
     def test_the_recorded_reload_runs(self):
-        self.assertEqual(c.check(RELOAD, 402, (250,), loads=2), "vk")
+        recorded = {"OGSR_VK_NO_GRASS": "1", "OGSR_VK_RELOAD_AT": "400"}
+        self.assertEqual(c.check(RELOAD, 402, (250,), loads=2, switches=recorded), "vk")
+        with self.assertRaisesRegex(c.Refused, "unexpected switch"):
+            c.check(RELOAD, 402, (250,), loads=2, switches={})
         with self.assertRaises(c.Refused):
             c.check(RELOAD, 402, (250,))
         with self.assertRaisesRegex(c.Refused, "replay end"):

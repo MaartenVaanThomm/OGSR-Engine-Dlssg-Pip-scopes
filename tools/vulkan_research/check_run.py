@@ -4,7 +4,8 @@ collection stops still exits 0, so the exit code alone proves nothing.
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D
 
-usage: check_run.py (--replay X.imr | --frames N) [--captured 800,1769] [--expect-token T] run...
+usage: check_run.py (--replay X.imr | --frames N) [--captured 800,1769] [--expect-token T]
+                    [--expect-switch NAME=VALUE]... run...
        check_run.py --frames N --loads L [--captured 250] run...
 
 A run folder holds game.log, and may hold exit.txt and frames.tsv. The renderer is read from the
@@ -20,6 +21,10 @@ loads, the engine's "frames after the reload, quit" line and, for Vulkan, previe
 load, a first-pass validate PASS for each level the module loaded, one "preplay submitted" line, and
 presented = preplay submitted + play frames + (L - 1) reload frames + preview views after the replay.
 A same-level reload keeps the module's level, so it logs no second PASS or "preplay submitted".
+Switches (the engine's "Test switch NAME=VALUE" lines): every --expect-switch must be there with that
+value, and no other OGSR_ switch may be. Allowed without being named: OGSR_VK_WORLD_CAPTURE and
+OGSR_VK_OUTPUT (folder names) on Vulkan, and OGSR_DIAG_* in a diagnostic run (it has frames.tsv and is
+never scored).
 Exit: 0 accepted, 2 refused.
 """
 import argparse
@@ -96,8 +101,19 @@ def check_loads(lines, loads, vk):
     return views
 
 
-def check(run, frames, captured=(), expect_token=None, loads=1):
-    """Raises Refused, returns "vk" or "r4"."""
+def check_switches(text, expected, vk, diag):
+    count = re.findall(r"Test switches count=(\d+)", text)
+    got = {k: v.rstrip() for k, v in re.findall(r"Test switch (\w+)=([^\r\n]*)", text)}
+    need(len(count) == 1 and int(count[0]) == len(got), "the log does not list its test switches")
+    for name, value in expected.items():
+        need(got.get(name) == value, f"switch {name}: want {value!r}, the log has {got.get(name, 'none')!r}")
+    for name, value in got.items():
+        standard = vk and name in ("OGSR_VK_WORLD_CAPTURE", "OGSR_VK_OUTPUT") or diag and name.startswith("OGSR_DIAG_")
+        need(name in expected or standard, f"unexpected switch {name}={value}")
+
+
+def check(run, frames, captured=(), expect_token=None, loads=1, switches=None):
+    """Raises Refused, returns "vk" or "r4". switches=None leaves them to the caller (the scorer has its own rule)."""
     run = Path(run)
     path = run / "game.log"
     need(path.is_file(), "no game.log")
@@ -105,6 +121,8 @@ def check(run, frames, captured=(), expect_token=None, loads=1):
     command = re.search(r"CommandLine: .*", text)
     need(command, "the log has no CommandLine line")
     vk = "-renderer_r5_vk" in command[0]
+    if switches is not None:
+        check_switches(text, switches, vk, (run / "frames.tsv").is_file())
     fails = [line for line in text.splitlines() if "result=FAIL" in line]
     if expect_token:
         need(fails, f"planted refusal '{expect_token}' did not happen: no result=FAIL")
@@ -154,18 +172,22 @@ def main(argv=None):
     p.add_argument("--captured", default="", help="scored play frames, comma separated")
     p.add_argument("--expect-token", help="planted refusal: the one token the run must refuse with")
     p.add_argument("--loads", type=int, default=1, help="save loads of a run with a planned reload")
+    p.add_argument("--expect-switch", action="append", default=[], metavar="NAME=VALUE", help="repeatable")
     p.add_argument("runs", nargs="+", type=Path)
     args = p.parse_args(argv)
     if not (args.replay or args.frames or args.expect_token):
         p.error("give --replay or --frames")
     if args.loads > 1 and not args.frames:
         p.error("--loads needs --frames: the reload cuts the replay")
+    if not all("=" in s for s in args.expect_switch):
+        p.error("--expect-switch takes NAME=VALUE")
+    switches = dict(s.split("=", 1) for s in args.expect_switch)
     captured = [int(f) for f in args.captured.split(",") if f]
     status = 0
     for run in args.runs:
         try:
             frames = args.frames or (replay_frames(args.replay) if args.replay else 0)
-            renderer = check(run, frames, captured, args.expect_token, args.loads)
+            renderer = check(run, frames, captured, args.expect_token, args.loads, switches)
             print(f"ACCEPTED {renderer} {run}")
         except (Refused, OSError, ValueError, IndexError) as e:
             print(f"REFUSED {run}: {e}")

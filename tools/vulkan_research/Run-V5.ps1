@@ -88,7 +88,8 @@ function Test-Complete($dir, $dll) {
 
 # The run did what it was launched to do (check_run.py): a stopped collection still exits 0.
 function Test-Run($dir) {
-    python -B "$PSScriptRoot\check_run.py" --replay $replays[$view] --captured $frames $dir | Out-Host
+    $switches = @($set.Keys | ForEach-Object { "--expect-switch=$_=$($set[$_])" })
+    python -B "$PSScriptRoot\check_run.py" --replay $replays[$view] --captured $frames @switches $dir | Out-Host
     return $LASTEXITCODE -eq 0
 }
 

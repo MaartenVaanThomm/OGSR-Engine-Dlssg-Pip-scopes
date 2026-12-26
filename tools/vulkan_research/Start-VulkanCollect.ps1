@@ -49,6 +49,7 @@ param(
     [string]$MonitorScript = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223\movewin.ps1',
     [string]$Monitor = 'DELA1EB',
     [int]$TimeoutSec = 600,
+    [string[]]$ExpectSwitch = @(),   # NAME=VALUE the caller set in the environment (RESIZE_AT, PLANT_EMIT)
     [ValidateRange(1, 8)][int]$Loads = 1,
     [int]$PlayFrames,
     [switch]$LevelUi,
@@ -124,7 +125,12 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
 
 # A collection error stops the harvest but the replay still exits 0: check_run.py refuses such a run.
 $count = if ($Loads -gt 1) { '--frames', $PlayFrames, '--loads', $Loads } else { '--replay', "$Play\_appdata_\$Replay" }
-python -B "$PSScriptRoot\check_run.py" @count --captured $Frame $outDir
+# The switches this run set, and those the caller declared: check_run.py refuses a missing or any other one.
+$switches = @("OGSR_VK_WORLD_CAPTURE=$outDir\m") + $ExpectSwitch
+if ($DropCascade -ge 0) { $switches += "OGSR_VK_DROP_CASTER=$DropCascade$(if ($DropKind) { ":$DropKind" })" }
+if ($NoGrass) { $switches += 'OGSR_VK_NO_GRASS=1' }
+if ($Loads -gt 1) { $switches += "OGSR_VK_RELOAD_AT=$($PlayFrames - 2)" }
+python -B "$PSScriptRoot\check_run.py" @count --captured $Frame @($switches | ForEach-Object { "--expect-switch=$_" }) $outDir
 if ($LASTEXITCODE) { throw "$Name is refused; see $outDir\game.log" }
 # A view without a sun has nothing to write (sun=0 written=0).
 foreach ($f in $Frame -split ',') {
