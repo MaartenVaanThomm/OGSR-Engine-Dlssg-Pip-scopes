@@ -161,6 +161,8 @@ bool Context::create(const Options &o) {
     // N7: the sun's blocker search loads outside the shadow map and relies on
     // D3D's rule that such a read returns 0.
     if (!f13.robustImageAccess) { reject("robustImageAccess missing"); continue; }
+    // The flat HUD material writes gloss 0 through its own blend state.
+    if (!f2.features.independentBlend) { reject("independentBlend missing"); continue; }
     if (opts_.tessellationShader) {
       // N7.1: reject adapters without the core tessellationShader feature or
       // the patch/control limits the deferred PN path needs (3 control points,
@@ -199,6 +201,7 @@ bool Context::create(const Options &o) {
   VkPhysicalDeviceFeatures available{};
   vkGetPhysicalDeviceFeatures(physical, &available);
   VkPhysicalDeviceFeatures enabled{};
+  enabled.independentBlend = VK_TRUE; // selection rejected adapters without it
   if (available.samplerAnisotropy) enabled.samplerAnisotropy = VK_TRUE;
   if (available.textureCompressionBC) enabled.textureCompressionBC = VK_TRUE;
   // N7.1: core tessellationShader only on opt-in; selection already rejected
