@@ -170,6 +170,7 @@ public:
     Fvector4 hemi_color_unmodded;
     Fvector3 sun_color;
     Fvector3 moon_color{}; // Replaces sun_color while the sun is below the horizon
+    float near_fog{}; // Mist around the player, 0 to 1. For shader packs
     Fvector3 sun_dir;
 
     float m_fSunShaftsIntensity;

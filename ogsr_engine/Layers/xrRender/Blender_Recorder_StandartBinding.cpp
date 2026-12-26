@@ -6,10 +6,12 @@
 
 #include "../../xr_3da/igame_persistent.h"
 #include "../../xr_3da/environment.h"
+#include "../../xr_3da/xr_object.h"
 
 #include "../../xrGame/date_time.h"
 
 #include "dxRenderDeviceRender.h"
+#include "LightTrack.h"
 
 // -- capture R_constant !!!
 #define BIND_DECLARE(xf) \
@@ -200,6 +202,17 @@ static class cl_water_waves final : public R_constant_setup
 {
     void setup(CBackend& cmd_list, R_constant* C) override { cmd_list.set_c(C, ps_r_water_waves, 0.f, 0.f, 0.f); }
 } binder_water_waves;
+
+// x - strength of the mist around the player, y - how open the sky is above the player: 0 in a closed room, 0.8 in the open
+static class cl_near_fog final : public R_constant_setup
+{
+    void setup(CBackend& cmd_list, R_constant* C) override
+    {
+        CObject* O = g_pGameLevel ? g_pGameLevel->CurrentViewEntity() : nullptr;
+        CROS_impl* R = O ? smart_cast<CROS_impl*>(O->ROS()) : nullptr;
+        cmd_list.set_c(C, ps_r_fog_near * g_pGamePersistent->Environment().CurrentEnv->near_fog, R ? R->get_sky() : 0.8f, 0.f, 0.f);
+    }
+} binder_near_fog;
 
 static class cl_sky_turn final : public R_constant_setup
 {
@@ -1014,6 +1027,7 @@ void CBlender_Compile::SetMapping() const
     r_Constant("wind_params", &binder_wind_params);
     r_Constant("wind_params_old", &binder_wind_params_old);
     r_Constant("water_waves", &binder_water_waves);
+    r_Constant("near_fog", &binder_near_fog);
     r_Constant("sky_turn", &binder_sky_turn);
 
     r_Constant("ssfx_wind_anim", &ssfx_wind_anim);
