@@ -1,8 +1,9 @@
 """Interactive Vulkan V6 options run: one actor-update hook that changes settings and waits for frames after
 each change. check_v6_options.py reads the result from the game log. Loose override for a disposable install.
-usage: make_v6_options_script.py <the install's bind_stalker.script> <output scripts directory> <part A|B1|B2> <ltx>...
+usage: make_v6_options_script.py <the install's bind_stalker.script> <output scripts directory> <part R|A|B1|B2> <ltx>...
        make_v6_options_script.py --list <ltx>...     (prints the video entries and the values each is set to)
-The restore value of a setting is its line in the first ltx that has one. N7OPT_FROM=<entry> skips the entries
+The restore value of a setting is its line in the first ltx that has one. Part R is the level restart alone, run
+first. N7OPT_FROM=<entry> skips the entries
 before it (to resume after a lost picture).
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker B
 """
@@ -170,16 +171,20 @@ def steps(part, values, start=''):
     def load():
         out.append(('load', 'start server(n7opt/single/alife/load) client(localhost)', 10))
 
-    if part == 'A':
+    if part == 'R':
+        entry('level_restart')
+        load()
+    elif part == 'A':
         for name, on, off in TOGGLES:
             entry(name)
             for command in on:
                 cmd(full(values, command))
             for command in off:
                 cmd(full(values, command))
-        entry('night_vision_key')
-        out.append(('key', 'DIK_N', 8))
-        out.append(('key', 'DIK_N', 6))
+        # The modes the night-vision key would reach need an outfit; the variable is set instead.
+        entry('pnv_modes')
+        for mode in ('1', '2', '3', '0'):
+            cmd(f'r_pnv_mode {mode}', 6)
         entry('parallax_in_play')
         cmd('r_terrain_parallax_enable on', 6)
         cmd('r_terrain_parallax_enable off', 6)
@@ -218,7 +223,7 @@ local n7_flag = "_appdata_\\\\n7opt.flag"
 local n7_steps = {
 %s
 }
-local n7_i, n7_t0, n7_n, n7_key, n7_entry = nil, nil, 0, nil, "start"
+local n7_i, n7_t0, n7_n, n7_entry = nil, nil, 0, "start"
 local function n7_read()
 	local f = io.open(n7_flag, "r")
 	if not f then return 1 end
@@ -238,6 +243,13 @@ local function n7_entry_at(i)
 	end
 	return "start"
 end
+-- r_terrain_parallax_enable read again around the restart of the entry that depends on it.
+local function n7_reread(at)
+	if n7_entry == "parallax_at_load" then
+		local name = "r_terrain_parallax_enable"
+		log1("N7OPT reread " .. n7_entry .. " " .. at .. " " .. name .. " " .. tostring(get_console():get_string(name)))
+	end
+end
 -- One actor update per frame. A step acts once and then lasts its seconds and at least 10 updates.
 function n7_game_step()
 	if not n7_i then
@@ -247,6 +259,7 @@ function n7_game_step()
 		if n7_i > 1 and n7_steps[n7_i - 1] and n7_steps[n7_i - 1][1] == "load" then
 			n7_t0, n7_n, n7_i = os.clock(), 0, n7_i - 1
 			log1("N7OPT loaded " .. n7_entry)
+			n7_reread("after_upload")
 		end
 	end
 	local step = n7_steps[n7_i]
@@ -257,16 +270,13 @@ function n7_game_step()
 		if kind == "mark" then
 			n7_entry = text
 			log1("N7OPT entry " .. text)
-		elseif kind == "key" then
-			log1("N7OPT key " .. n7_entry .. " " .. text)
-			level.send_event_key_press(DIK_keys[text])
-			n7_key = DIK_keys[text]
 		elseif kind == "load" then
 			-- A save load on the same level keeps the loaded level, and with it the shaders it was built
 			-- with. Leaving and starting it again rebuilds them.
 			log1("N7OPT load " .. n7_entry)
 			n7_write(n7_i + 1)
 			get_console():execute("disconnect")
+			n7_reread("before_start")
 			get_console():execute(text)
 			return
 		elseif kind ~= "wait" then
@@ -276,10 +286,6 @@ function n7_game_step()
 		end
 	end
 	n7_n = n7_n + 1
-	if n7_key and n7_n == 2 then
-		level.send_event_key_release(n7_key)
-		n7_key = nil
-	end
 	if seconds > 0 and (os.clock() - n7_t0 < seconds or n7_n < 10) then return end
 	-- What the console holds now: the check that the command really changed the setting.
 	if kind == "cmd" then

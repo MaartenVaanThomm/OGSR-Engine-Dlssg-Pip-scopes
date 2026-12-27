@@ -1,12 +1,13 @@
 """Result of the V6 options run, per entry, from the game log.
-usage: check_v6_options.py <game.log> <exit.txt> <part A|B1|B2> <ltx>...
+usage: check_v6_options.py <game.log> <exit.txt> <part R|A|B1|B2> <ltx>...
        check_v6_options.py --pins <expected list> <file>...
 The log must hold every entry of the part, in order, each with every command, load, key and restore of the
 options script (the ltx files are the ones the run was made with). A change opens a window that lasts until
 the next one. A window "draws" when a world frame is presented in its second half.
 An entry is NOT EXERCISED, and the run does not pass, unless the log shows that it did what it is for: the console
 holds each commanded value; every level restart uploaded the level; parallax_at_load dropped the view (so high
-terrain was loaded), showed the UI meanwhile and drew again; night_vision_key turned night vision on.
+terrain was loaded), showed the UI meanwhile, drew again and kept r_terrain_parallax_enable across each restart;
+pnv_modes drew past night and heat vision with their lines. The night-vision key itself is not tested.
 Exit 0 only if: no entry is missing or short; no validation message (check_validation.py); no refused frame
 except the ones in ALLOWED_DROPS; no gap between presented world frames over PLAY_GAP, or over RECOVERY when a
 load or vid_restart lies in it; no error line; the run reached "N7OPT done" with exit 0.
@@ -23,7 +24,7 @@ sys.dont_write_bytecode = True
 import check_validation
 import make_v6_options_script as maker
 
-MARK = re.compile(r'N7OPT (entry|set|load|loaded|key|value|done)\b ?(\S*) ?(.*)')
+MARK = re.compile(r'N7OPT (entry|set|load|loaded|value|reread|done)\b ?(\S*) ?(.*)')
 UPLOADED = 'R5VK level uploaded '
 MENU_UI = re.compile(r'R5VK flat presented .*\bmenu=1 count=[1-9]')
 # A swapchain of the new size: refused only between the command that changes it and the next world frame.
@@ -56,8 +57,6 @@ def expected(part, values):
             out[-1][1].append(f'set {text}')
         elif kind == 'load':
             out[-1][1].extend(['load', 'loaded'])
-        elif kind == 'key':
-            out[-1][1].append(f'key {text}')
     return out
 
 
@@ -74,6 +73,7 @@ def parse(lines):
     shown, recovering, dropping = None, False, set()  # the last presented frame and what lies since it
     entry, resizing, restarted = '', False, None
     pending = None  # a restart that has shown neither a world frame nor a refused view yet
+    command = ''  # the last command or restart the script logged
 
     def gap(when):
         since, limit = shown, RECOVERY if recovering else PLAY_GAP
@@ -105,11 +105,18 @@ def parse(lines):
                     command, _, value = rest.partition(' ')
                     window['values'][command] = value.strip()
                 continue
+            if kind == 'reread':
+                if window is not None:
+                    at, _, rest = rest.partition(' ')
+                    window['reread'][at] = (rest.partition(' ')[2].strip(), command)
+                continue
+            if kind in ('set', 'load'):
+                command = f'{kind} {name} {rest}'.strip()
             if window is not None:
                 window['end'] = when
             window = {'what': f'{kind} {rest}'.strip(), 'start': when, 'end': when, 'world': [], 'names': set(active),
                       'drops': set(dropping), 'errors': [], 'values': {}, 'appeared': set(), 'uploaded': False,
-                      'menu_ui': False}
+                      'menu_ui': False, 'reread': {}}
             entries[name].append(window)
             changes_size = kind == 'set' and (rest == 'vid_restart' or rest.startswith('vid_mode '))
             resizing = resizing or changes_size
@@ -214,8 +221,23 @@ def unexercised(name, windows):
             why.append('high terrain never loaded: no terrain_parallax drop')
         if not any(w['menu_ui'] for w in windows if w['what'].startswith('set ')):
             why.append('no UI frame presented while the view was dropped')
-    if name == 'night_vision_key' and not any('night_vision' in w['appeared'] for w in windows):
-        why.append('the key did not turn night vision on')
+        wanted = ''
+        for w in windows:
+            kind, _, text = w['what'].partition(' ')
+            if kind == 'set':
+                wanted = text.partition(' ')[2]
+                continue
+            at = 'before_start' if kind == 'load' else 'after_upload'
+            value, before = w['reread'].get(at, ('', ''))
+            if not same(value, wanted):
+                why.append(f'r_terrain_parallax_enable reads "{value}" {at}, commanded "{wanted}"; '
+                           f'last command before it: {before or "none"}')
+    if name == 'pnv_modes':
+        for w in windows:
+            mode = w['what'].rsplit(' ', 1)[-1]
+            line = {'1': 'night_vision', '2': 'heat_vision', '3': 'heat_vision'}.get(mode)
+            if line and line not in w['names']:
+                why.append(f'r_pnv_mode {mode}: no {line} line')
     return why
 
 
@@ -245,6 +267,8 @@ def check(log_text, exit_text, part, values):
         faults.append('no "N7OPT done"')
     if exit_text != '0':
         faults.append(f'exit={exit_text}')
+    if part == 'A':
+        out.append('NOT TESTED: the night-vision key (r_pnv_mode is set from the console instead)')
     out += [f'FAULT {line}' for line in faults]
     out.append(f'part={part} entries={len(entries)}/{len(wanted)} faults={len(faults)}')
     out.append(f'check_v6_options: {"FAIL" if faults else "PASS"}')

@@ -30,14 +30,23 @@ def log(part, edit=None, head=HEAD, tail=TAIL):
     body = []
     for name, commands in check.expected(part, VALUES):
         body.append((f'N7OPT entry {name}', 0))
-        dropped = False
+        dropped, commanded = False, ''
         for text in commands:
             kind, _, rest = text.partition(' ')
             body.append((f'N7OPT {kind} {name} {rest}'.rstrip(), 0))
+            if kind == 'set':
+                commanded = rest.partition(' ')[2]
             if kind == 'load':
                 body.append(('R5VK level uploaded generation=2', 1))
-            if name == 'night_vision_key':
-                body.append(('R5VK collect NOT DRAWN night_vision', 0))
+            if name == 'pnv_modes' and rest in ('r_pnv_mode 1', 'r_pnv_mode 2', 'r_pnv_mode 0'):
+                mode = rest[-1]
+                body += [(f'R5VK collect DRAWN AGAIN {v}', 0) for v in ('night_vision', 'heat_vision')]
+                if mode != '0':
+                    body.append((f'R5VK collect NOT DRAWN {"night" if mode == "1" else "heat"}_vision', 0))
+            if name == 'parallax_at_load' and kind in ('load', 'loaded'):
+                at_ = 'before_start' if kind == 'load' else 'after_upload'
+                value = commanded
+                body.append((f'N7OPT reread {name} {at_} r_terrain_parallax_enable {value}', 0))
             if name == 'parallax_at_load' and kind == 'load':
                 dropped = not dropped
                 if dropped:
@@ -171,11 +180,33 @@ class Checker(unittest.TestCase):
         def stays(body):
             i = at(body, 'N7OPT entry parallax_at_load')
             j = [k for k, line in enumerate(body) if line[0].startswith('N7OPT loaded parallax_at_load')][-1]
-            return body[:j + 1] + [QUIET] * 4 + body[j + 5:]
+            return body[:j + 2] + [QUIET] * 4 + body[j + 6:]
         self.assert_fails(log('A', stays), 'parallax_at_load: PICTURE LOST')
 
-    def test_night_vision_key_must_turn_it_on(self):
-        self.assert_fails(log('A', without('R5VK collect NOT DRAWN', 'night_vision_key')), 'night_vision_key: NOT EXERCISED')
+    def test_pnv_modes_need_their_lines_and_the_picture(self):
+        for mode, line in (('1', 'night_vision'), ('2', 'heat_vision')):
+            gone = without(f'R5VK collect NOT DRAWN {line}', 'pnv_modes')
+            self.assert_fails(log('A', gone), f'r_pnv_mode {mode}: no {line} line')
+        self.assert_fails(log('A', after('N7OPT set pnv_modes r_pnv_mode 3', failed('heat_vision'))), 'refused heat')
+        lines, _ = check.check(log('A'), '0', 'A', VALUES)
+        self.assertIn('NOT TESTED: the night-vision key', '\n'.join(lines))
+        self.assertNotIn('night_vision_key', '\n'.join(lines))
+
+    def test_parallax_value_must_survive_the_restart(self):
+        for at_ in ('before_start', 'after_upload'):
+            def reset(body, at_=at_):
+                old = f'reread parallax_at_load {at_} r_terrain_parallax_enable on'
+                return [(t.replace(old, old[:-2] + 'off'), s) for t, s in body]
+            self.assert_fails(log('A', reset), f'reads "off" {at_}, commanded "on"; last command before it: '
+                              + 'load parallax_at_load')
+        self.assert_fails(log('A', without('N7OPT reread', 'parallax_at_load')), 'reads "" before_start')
+
+    def test_restart_part_alone(self):
+        lines, passed = check.check(log('R'), '0', 'R', VALUES)
+        self.assertTrue(passed, '\n'.join(lines))
+        self.assertIn('entries=1/1', '\n'.join(lines))
+        self.assert_fails(log('R', without('R5VK level uploaded')), 'no level upload', part='R')
+        self.assert_fails(log('R', without('R5VK world presented')), 'level_restart: PICTURE LOST', part='R')
 
     def test_gap_in_play(self):
         frozen = after('N7OPT set visor', ('R5VK other', 5))
@@ -220,7 +251,7 @@ class Checker(unittest.TestCase):
                 check.maker.patch(bad, b'HOOK')
 
     def test_hook_restarts_the_level_and_logs_values(self):
-        for part in ('A', 'B1', 'B2'):
+        for part in ('R', 'A', 'B1', 'B2'):
             code = check.maker.hook(check.maker.steps(part, VALUES))
             self.assertIn('get_console():execute("disconnect")', code)
             self.assertIn('N7OPT value ', code)
