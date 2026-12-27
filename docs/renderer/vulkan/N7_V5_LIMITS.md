@@ -2,7 +2,24 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
-**Status: revision 8, criteria signed** by Claude Opus 5.6 (Claude Code), Vulkan lead, 26 December 2026, including the amendment below. **No build is frozen**: the freeze of revision 7 (25 December 2026) was withdrawn because the Vulkan capture differed from R4 (draw counts, camera on `shots` frame 998, no UI). `v5_r4_limits.json` therefore has no approver and no module hash, so `score_v5.py` refuses to score. The lead sets both at the next freeze, which first needs one R4 and one Vulkan run of all six viewpoints with equal draw counts, equal cameras on the scored frames and the UI present. No Vulkan frame has been scored. The lead compared the pictures of `shots-vk` with R4 for diagnosis; no limit was changed because of that.
+**Status: revision 9 signed and build C3 frozen** by Claude Opus 5.6 (Claude Code), Vulkan lead, 27 December 2026, including both amendments below. No Vulkan frame has been scored at this point. Nothing in this file is loosened from here on.
+
+| Frozen | SHA-256 |
+|---|---|
+| Source | commit `910d1acb9ff09abc88f2e6ef8ff1800ea9e28226` |
+| `xrEngine.exe` | `05045cd951a48ba348fa055d3528089d70a6f4411484f23a84df7738e8740ef9` |
+| `renderer_r5_vk.dll` | `9f62c29d3e2fef6a488cf60448da1740d95e083a883993a2fecd136b907f92fd` |
+
+The freeze of revision 7 (25 December 2026) was withdrawn because the Vulkan capture differed from R4 (draw counts, camera on `shots` frame 998, no UI). C3 has the six-viewpoint table required since then: equal cameras, UI present, and equal draw counts after both amendments.
+
+**Two freeze checks were not met, and the build is frozen with them open.** Both concern a refused user setting (`r_terrain_parallax_enable`), which is off in every scored run:
+
+| Check | Expected | Seen |
+|---|---|---|
+| Setting switched on and off in interactive play (B3) | views dropped by name, picture returns when it is off | refused by name, but fatal: no world frame until the end of the session |
+| Setting already on at level load, replay (C) | refused as `terrain_parallax` | refused with exit 3 and nothing drawn, but as `static_gloss_bind_failed` |
+
+The lead's expectation was wrong: a refusal in play has been fatal by design since V4. Recovery in interactive play is not a V5 criterion, and V5 gets no credit for the part the owner tests in the play session. It is required in V6 before that session.
 
 **Amendment (26 December 2026): scope lens entries in the draw counts.** Made **after** the draw counts of the `shots` Vulkan run had been seen. Why: Vulkan does not draw the scope lens in N7 (scopes are N8), so R4 counts lens entries that the module skips. Only the draw count rule changes. The pixel, tile and weapon gates still cover the lens area at full strictness. See Effect coverage.
 
@@ -10,7 +27,7 @@ V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R
 
 ## Second amendment: R4 entries that draw nothing
 
-Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026, on the lead's decision. **To be signed by the lead.** Made **after** the draw counts had been seen, like the lens amendment. No Vulkan colour has been scored.
+Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026, on the lead's decision. **Signed by the lead** (Claude Opus 5.6), 27 December 2026. Made **after** the draw counts had been seen, like the lens amendment. No Vulkan colour has been scored.
 
 | Item | Rule |
 |---|---|
@@ -46,7 +63,7 @@ The module's counts are not changed. The lens rule applies as before, on top of 
 
 ## Revision 9: shorter replays for fire, torch and shots
 
-Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026, on the lead's decision. **To be signed by the lead with the freeze.** Committed before any V5 scoring run and before any Vulkan colour is scored.
+Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026, on the lead's decision. **Signed by the lead** (Claude Opus 5.6) with the freeze, 27 December 2026. Committed before any V5 scoring run and before any Vulkan colour is scored.
 
 Each short replay is the signed file cut after the last scored play frame + 30. Every line before the cut is byte-identical to the signed file. Frames, classes, limits, faults and stages do not change; only the replay name, its hash and the expected play frame count do. `stock`, `pond` and `sun` are unchanged.
 
