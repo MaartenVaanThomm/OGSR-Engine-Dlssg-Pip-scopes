@@ -259,6 +259,10 @@ inline std::shared_ptr<const level_weather::Image> resolve(const char* name, boo
     auto shared = std::make_shared<const level_weather::Image>(std::move(image));
     s.bytes += shared->bytes.size() + shared->mips.size();
     s.cache.emplace(lookup, shared);
+    // Named limit, once per cube (the cache): R4 samples every level the file holds for its
+    // environment cube (ambient, reflections); native samples mip 0 there. Fix: N8.
+    if (cube && key.ends_with("#small") && shared->extraLevels > 0)
+        Msg("N7LIMIT env_cube_mips %.200s levels=%u (ambient and reflections read mip 0; R4 differs)", key.c_str(), shared->extraLevels + 1);
     return shared;
 }
 
