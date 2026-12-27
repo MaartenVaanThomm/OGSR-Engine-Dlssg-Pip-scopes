@@ -30,6 +30,8 @@ constexpr float kWorldDepth = 0.5f, kMaxDepth = 0.02f;
 constexpr uint32_t kIdBase = 0xf0000000u, kClearId = 0x11111111u;
 constexpr raster_fixture::Rect kNearRect{16, 80, 40, 40};
 constexpr float kShift = 0.02f; // what the bone palettes add to x
+// An Aref pixel whose filtered alpha is this close to the threshold is not scored.
+constexpr float kAlphaMargin = 0.05f;
 
 enum class Control { None, CullNone, DepthLess, FullRange, HandsIds, WorldProjection, Count };
 inline const char* name(Control c)
@@ -343,6 +345,16 @@ inline Image expected(const Scene& s, const Tolerance& t, Control control = Cont
                         (control == Control::FullRange ? 1.f : kMaxDepth);
                     covered[at] = 1;
                     Pixel& pixel = out.pixels[at];
+                    if (q.mode == Mode::Aref)
+                    {
+                        // The cutout: a rejected texel writes no ID, depth or colour.
+                        const float alpha = raster_fixture::sample(texture(s, q.image[0]), u, v, true)[3];
+                        const float ref = s.bindings[i].alphaRef;
+                        if (std::fabs(alpha - ref) < kAlphaMargin)
+                            out.scored[at] = 0;
+                        if (alpha < ref)
+                            return;
+                    }
                     if (control == Control::DepthLess ? !(ndc < pixel.ndc) : !(ndc <= pixel.ndc))
                         return;
                     pixel = shade(s, q, at, u, v);

@@ -225,9 +225,26 @@ offscreen::Outcome runHud(const offscreen::Device& device)
     const gamevk::Target position(device.physical, device.device, VK_FORMAT_R16G16B16A16_SFLOAT, kWidth, kHeight);
     const gamevk::Target depth(device.physical, device.device, VK_FORMAT_D32_SFLOAT, kWidth, kHeight);
 
-    const auto draw = [&](Plant plant) {
+    // The HUD alpha cutout (deffer_base_hud_aref_flat.ps): the Aref quad's texture
+    // has alpha 0 on its left half, over a coloured albedo that must survive there.
+    const auto cut = [](equipment_fixture::Scene& scene) {
+        constexpr uint32_t edge = 16;
+        scene.texels[6].clear();
+        for (uint32_t i = 0; i < edge * edge; ++i)
+            scene.texels[6].insert(
+                scene.texels[6].end(), {20, 50, 240, static_cast<uint8_t>(i % edge < edge / 2 ? 0 : 255)});
+        equipment_fixture::image(scene, 6, edge);
+    };
+    constexpr uint8_t kBack[4]{64, 128, 191, 255};
+
+    const auto draw = [&](Plant plant, bool cutout = false, bool noClip = false) {
         equipment_fixture::Scene scene;
         equipment_fixture::build(scene, equipment_fixture::Set::Hud);
+        if (cutout)
+            cut(scene);
+        if (noClip)
+            for (auto& binding : scene.bindings)
+                binding.alphaRef = 0.f;
         for (auto& quad : scene.vertices)
             for (auto& v : quad)
             {
@@ -252,6 +269,9 @@ offscreen::Outcome runHud(const offscreen::Device& device)
         constexpr raster_fixture::Rect all{0, 0, kWidth, kHeight};
         VkClearValue clearId{}, black{}, world{}, nearer{};
         clearId.color.uint32[0] = equipment_fixture::kClearId;
+        if (cutout)
+            for (int c = 0; c < 4; ++c)
+                black.color.float32[c] = kBack[c] / 255.f;
         world.depthStencil.depth = equipment_fixture::kWorldDepth;
         nearer.depthStencil.depth = 0.f;
         const auto colorLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -262,7 +282,7 @@ offscreen::Outcome runHud(const offscreen::Device& device)
             depth.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, depthLayout);
             prefill::apply(command, id, {{all, clearId}});
             prefill::apply(command, albedo, {{all, black}});
-            prefill::apply(command, position, {{all, black}});
+            prefill::apply(command, position, {{all, VkClearValue{}}});
             prefill::apply(command, depth, {{all, world}, {equipment_fixture::kNearRect, nearer}});
             for (const gamevk::Target* target : {&id, &albedo, &position})
                 target->transition(command, colorLayout, colorLayout);
@@ -320,6 +340,29 @@ offscreen::Outcome runHud(const offscreen::Device& device)
                                                  : "def_gloss",
             differ, lit, detected ? "detected" : "MISSED");
         passed &= detected;
+    }
+    // Not part of the digest. The control removes the clip (alphaRef 0 in the
+    // input, the expectation unchanged).
+    {
+        equipment_fixture::Scene scene;
+        equipment_fixture::build(scene, equipment_fixture::Set::Hud);
+        cut(scene);
+        equipment_fixture::Image holed = equipment_fixture::expected(scene, tolerance);
+        for (equipment_fixture::Pixel& pixel : holed.pixels)
+            if (pixel.id == equipment_fixture::kClearId)
+                for (int c = 0; c < 4; ++c)
+                    pixel.albedo[c] = kBack[c];
+        uint32_t cutPixels = 0; // scored pixels the uncut texture would cover
+        for (size_t at = 0; at < kPixels; ++at)
+            cutPixels += holed.scored[at] && holed.pixels[at].id == equipment_fixture::kClearId &&
+                want.pixels[at].id != equipment_fixture::kClearId;
+        const uint32_t holedWrong = equipment_fixture::differing(holed, draw(Plant::None, true), tolerance);
+        const uint32_t unclipped = equipment_fixture::differing(holed, draw(Plant::None, true, true), tolerance);
+        const bool ok = !holedWrong && cutPixels >= tolerance.minControlPixels &&
+            unclipped >= tolerance.minControlPixels;
+        std::printf("equipment_hud: alpha cutout pixels=%u wrong=%u control no_clip wrong=%u %s\n", cutPixels,
+            holedWrong, unclipped, ok ? "ok" : "BAD");
+        passed &= ok;
     }
     uint64_t digest = offscreen::hash(first.data(), first.size() * sizeof(first[0]));
     return {passed, digest};
