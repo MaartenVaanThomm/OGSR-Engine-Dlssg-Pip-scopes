@@ -2,13 +2,13 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
-**Status: revision 10 signed and build C4 frozen** by Claude Opus 5.6 (Claude Code), Vulkan lead, 27 December 2026 (written by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C). C4 replaces C3 because `torch` failed on C3 (see Revision 10). Revision 9, both amendments below and build C3 were signed on the same day, before any Vulkan frame was scored. Nothing in this file has been loosened since, and nothing is from here on.
+**Status: revision 11, to be signed by the lead** (drafted by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C, 27 December 2026). Build C5 replaces C4 and is not built yet: its two hashes are empty and `score_v5.py` refuses until they are filled. Before it: **revision 10 signed and build C4 frozen** by Claude Opus 5.6 (Claude Code), Vulkan lead, 27 December 2026 (written by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C). C4 replaces C3 because `torch` failed on C3 (see Revision 10). Revision 9, both amendments below and build C3 were signed on the same day, before any Vulkan frame was scored. Nothing in this file has been loosened since, and nothing is from here on.
 
 | Frozen | SHA-256 |
 |---|---|
-| Source (build C4) | commit `01e25fb1399df69cdfdcb385617afb1654317cdb` (module; the engine is the C3 file, built from `910d1acb9`, and `01e25fb13` changes no engine source) |
-| `xrEngine.exe` | `05045cd951a48ba348fa055d3528089d70a6f4411484f23a84df7738e8740ef9` |
-| `renderer_r5_vk.dll` | `16f432785df6b0057dc7f31c0ba97df8f7e8afcc637aa22d3cbdd9fd9dc6364e` |
+| Source (build C5) | to be filled when C5 is built |
+| `xrEngine.exe` | to be filled (`release_exe_sha256`) |
+| `renderer_r5_vk.dll` | to be filled (`release_module_sha256`) |
 
 The freeze of revision 7 (25 December 2026) was withdrawn because the Vulkan capture differed from R4 (draw counts, camera on `shots` frame 998, no UI). C3 has the six-viewpoint table required since then: equal cameras, UI present, and equal draw counts after both amendments.
 
@@ -23,7 +23,38 @@ The lead's expectation was wrong: a refusal in play has been fatal by design sin
 
 **Amendment (26 December 2026): scope lens entries in the draw counts.** Made **after** the draw counts of the `shots` Vulkan run had been seen. Why: Vulkan does not draw the scope lens in N7 (scopes are N8), so R4 counts lens entries that the module skips. Only the draw count rule changes. The pixel, tile and weapon gates still cover the lens area at full strictness. See Effect coverage.
 
-V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R4 with the same executable, ltx, replay, save and wind.
+V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R4 with the same executable, ltx, replay, save and wind (the one exception: Revision 11, older R4 runs with byte-identical dumps).
+
+## Revision 11: build C5
+
+Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026. **To be signed by the lead.** Made **after** Vulkan colour of all six viewpoints had been scored on C4.
+
+**Unchanged:** limits, frames, classes, minimums, boxes, stages, planted faults and replays.
+
+**The C4 `sun` failure** (`D:\VKN7\v5c4\scores\sun.json`): at `encoded`, 4 tiles of 64 px more than half bad at frame 900 and at frame 1100 (limit 0). Tiles at x,y (1216,576), (1280,576), (1216,640), (1280,640), bad share 0.66 to 0.93; the R4 repeat has no bad pixel there and `vk-b` equals `vk`. No later stage fails a gate. Crops: `D:\VKN7\v5c4\sun-diag`.
+
+| What | How far it is shown |
+|---|---|
+| R4 has the sun disc with halo and rays (centre about (1284,634)); Vulkan's sky there is plain cloud. Frame 900, encoded, centre: R4 (1.85, 1.74, 1.62), Vulkan (1.32, 1.31, 1.32) | shown by the dumps of the runs; the C3 `sun` Vulkan run has the same |
+| Cause: the module does not draw the sun source sprite. R4 draws it at the end of `dxEnvironmentRender::RenderSky` (`dxEnvironmentRender.cpp:233`); `level_flare_bridge.h` captures only the sun gradient | from reading source; no run has tested it |
+
+**C4 results. They do not count.** Reports in `D:\VKN7\v5c4\scores` (`fire`: `D:\VKN7\v5c4-fire\scores`).
+
+| View | Result on C4 |
+|---|---|
+| `sun` | failed (above); `control`, `no_shafts`, `no_sprite` not run |
+| `torch` | gates passed |
+| `fire`, `pond`, `shots`, `stock` | no failure; incomplete (control and fault runs not run) |
+
+**Runs on C5.** Every Vulkan, control and fault run is made again.
+
+| R4 run | Rule |
+|---|---|
+| `r4-a` | one new run per viewpoint with the C5 exe |
+| `r4-b`, `r4-sunless`, `r4-nograss` | the runs of exe `05045cd951a4` count **only if** every file in the new `r4-a`'s `dump` folder is byte-identical to the old `r4-b`'s. `score_v5.py` checks this itself and refuses otherwise |
+| If they differ | that viewpoint gets all four R4 runs with the C5 exe |
+
+The lead compared the old `r4-a` and `r4-b`: all 28 dump images are identical on `stock`, `torch`, `pond` and `sun`; `shots` differs in 5 files of frame 1004, so `shots` gets four new R4 runs. `fire` is compared first, under the same rule.
 
 ## Revision 10: build C4
 

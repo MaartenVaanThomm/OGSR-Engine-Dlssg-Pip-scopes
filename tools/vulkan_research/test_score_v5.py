@@ -58,6 +58,7 @@ class Score(unittest.TestCase):
         view["min_class_pixels"] = {n: 1 for n in view["min_class_pixels"]}
         view["faults"] = {n: view["faults"][n] for n in FAULTS}
         limits["release_module_sha256"] = RELEASE
+        limits.update(release_exe_sha256="exe", reused_r4_exe_sha256="oldexe")  # test_score_v5_reuse.py
         previous = s.LIMITS
         self.addCleanup(setattr, s, "LIMITS", previous)
         s.LIMITS = self.root / "limits.json"

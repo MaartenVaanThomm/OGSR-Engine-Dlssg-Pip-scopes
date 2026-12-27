@@ -10,6 +10,7 @@ The R4 runs are checked first; if the repeat fails, or with --r4-only, no Vulkan
 Exit: 0 passed, 1 gate failed, 2 bad or refused input, 3 incomplete (a fault run is missing).
 """
 import argparse
+import filecmp
 import json
 import re
 import sys
@@ -250,6 +251,23 @@ def check_modules(runs, limits):
     need(release not in test.values(), f"a test-DLL run used the release DLL: {sorted(test)}")
 
 
+def release_exe(limits):
+    """Revision 11. None: the limits pin no exe and every run must use r4-a's (V6). Otherwise the frozen exe."""
+    if "release_exe_sha256" not in limits:
+        return None
+    need(limits["release_exe_sha256"], "the limits name no release exe hash")
+    return limits["release_exe_sha256"].lower()
+
+
+def same_dumps(new, old):
+    """Revision 11: R4 runs of the older exe count only if the new exe writes the very same bytes."""
+    names = [sorted(p.name for p in (run / "dump").iterdir()) for run in (new, old)]
+    need(names[0] == names[1], f"older R4 runs: r4-a and r4-b do not hold the same dump files "
+                               f"({sorted(set(names[0]) ^ set(names[1]))})")
+    differ = [n for n in names[0] if not filecmp.cmp(new / "dump" / n, old / "dump" / n, shallow=False)]
+    need(not differ, f"older R4 runs: r4-a is not byte-identical to r4-b in {differ}: make all four R4 runs anew")
+
+
 def vk_exposure(run, frame):
     return float(v3.read(run / "m" / f"f{frame}" / "main.exposure.raw", "<f4", (1,))[0])
 
@@ -316,6 +334,9 @@ def score(args):
     if args.viewpoint in PLACED:
         need(base.get("script"), "r4-a: hashes.json lacks the placement script")
     wind = v4.wind(args.r4_a)
+    pinned, older = release_exe(limits), limits.get("reused_r4_exe_sha256", "").lower()
+    need(pinned is None or base["exe"].lower() == pinned, "r4-a: not the frozen exe")
+    reused = set()
     for name, run in runs.items():
         check_exit(run, name)
         try:  # the replay ran to its end, collection never refused, every play frame was presented
@@ -325,7 +346,11 @@ def score(args):
         check_drawn(run, name, frames)
         got = v3.hashes(run)
         need(got.get("script") == base.get("script"), f"{name}: the placement script differs from r4-a")
-        for key in ("exe", "imr", "sav") + (() if name == "sunless" else ("ltx",)):
+        if pinned and older and name in ("r4-b", "sunless", "nograss") and got["exe"].lower() == older != pinned:
+            reused.add(name)
+        else:
+            need(got["exe"] == base["exe"], f"{name}: exe differs from r4-a")
+        for key in ("imr", "sav") + (() if name == "sunless" else ("ltx",)):
             need(got[key] == base[key], f"{name}: {key} differs from r4-a")
         other = v4.wind(run)
         for frame in frames:
@@ -342,6 +367,10 @@ def score(args):
             check_capture_log(run, name, frames)
         else:
             v3.check_switches(run, name, {})
+
+    if reused:  # before any picture is compared
+        need("r4-b" in reused, f"{sorted(reused)} use the older exe, so r4-b must be its run too")
+        same_dumps(args.r4_a, args.r4_b)
 
     counts = {"r4-a": draw_counts(args.r4_a, "r4-a", frames), "r4-b": draw_counts(args.r4_b, "r4-b", frames)}
     if not args.r4_only:
@@ -410,7 +439,7 @@ def score(args):
             failures.append(f"only {totals.get(name, 0)} {name} pixels over all frames, need {need_pixels}")
 
     report = {"viewpoint": args.viewpoint, "limits": limits, "frames": report_frames, "class_pixels": totals,
-              "draw_counts": counts, "r4_empty_entries": empty, "not_covered": not_covered, "over_frames": over, "failures": failures}
+              "draw_counts": counts, "r4_empty_entries": empty, "older_exe_runs": sorted(reused), "not_covered": not_covered, "over_frames": over, "failures": failures}
     if args.r4_only or failures:
         report["vulkan_scored"] = False
         report["status"] = "gate_failed" if failures else "gate_passed"
