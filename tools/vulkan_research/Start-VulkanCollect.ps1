@@ -109,6 +109,7 @@ if (-not $bounds) { throw "monitor $Monitor not found" }
         if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
         $exit = if ($timedOut) { 'timeout' } else { $p.ExitCode }
         "$exit" | Set-Content "$outDir\exit.txt"
+        Copy-Item -LiteralPath "$Play\_appdata_\$Ltx" "$outDir\run.ltx"   # as the engine rewrote it
         # The engine writes its captures to <Play>\l: a relative path keeps the command line short.
         if (Test-Path -LiteralPath "$Play\l") { Move-Item -LiteralPath "$Play\l" -Destination "$outDir\l" }
         $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |

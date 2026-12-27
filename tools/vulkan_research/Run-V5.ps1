@@ -45,9 +45,9 @@ if ($Play.TrimEnd('\') -ieq $PondPlay.TrimEnd('\')) { throw 'the pond view needs
 $limits = Get-Content -LiteralPath "$PSScriptRoot\v5_r4_limits.json" -Raw | ConvertFrom-Json -AsHashtable
 
 $replays = @{
-    stock = "$repo\route\fixtures\cordon.imr"; torch = "$PSScriptRoot\v5\torch-hold.imr"
-    pond  = "$PSScriptRoot\v5\pond-v5.imr"; fire = "$repo\level_action\cordon-hands.imr"
-    shots = "$PSScriptRoot\v5\shots-v5.imr"; sun = "$PSScriptRoot\v5\sun.imr"
+    stock = "$repo\route\fixtures\cordon.imr"; torch = "$PSScriptRoot\v5\torch-r9.imr"
+    pond  = "$PSScriptRoot\v5\pond-v5.imr"; fire = "$PSScriptRoot\v5\fire-r9.imr"
+    shots = "$PSScriptRoot\v5\shots-r9.imr"; sun = "$PSScriptRoot\v5\sun.imr"
 }
 # Viewpoints that move the actor with a generated bind_stalker override, in their own play folder.
 $placed = 'pond', 'sun'
@@ -61,6 +61,7 @@ foreach ($key in 'ssfx_shadows_enable', 'ssfx_sss_enable') {
     if (-not $values -or ($values | Where-Object { $_ -ne 'off' })) { throw "$key must be off in the run ltx" }
 }
 if ((Get-Value 'ssfx_height_fog') -ne 'on') { throw 'ssfx_height_fog must be on in the run ltx' }
+if (Get-Value 'g_actor_shadow' | Where-Object { $_ -in 'on', '1' }) { throw 'g_actor_shadow must be off in the run ltx' }
 function Set-Key($lines, $key, $value) { @($lines | Where-Object { ($_ -split ' ')[0] -ne $key }) + "$key $value" }
 
 function Get-Hash($path) { if (Test-Path -LiteralPath $path) { (Get-FileHash -LiteralPath $path).Hash } }
@@ -83,7 +84,18 @@ function Test-Complete($dir, $dll) {
     $ran = @(Get-Content -LiteralPath "$dir\hashes.json" -Raw | ConvertFrom-Json)
     if (-not $exeHash -or ($ran | Where-Object Path -Like '*\xrEngine.exe').Hash -ne $exeHash) { return $false }
     if ($dll -and ($ran | Where-Object Path -Like '*\renderer_r5_vk.dll').Hash -ne $dll) { return $false }
+    # The inputs too: this view's replay, the ltx this run would write, the pinned save (Claude Sonnet 5.6).
+    foreach ($pair in @(@('*\p.imr', (Get-Hash $replays[$view])), @('*\v4.ltx', (Get-LtxHash $ltx)), @('*\test.sav', $pinnedSave))) {
+        if (-not $pair[1] -or ($ran | Where-Object Path -Like $pair[0]).Hash -ne $pair[1]) { return $false }
+    }
     return Test-Run $dir
+}
+
+# The hash of v4.ltx as the run writes it (same cmdlet, so the same bytes).
+function Get-LtxHash($lines) {
+    $file = New-TemporaryFile
+    try { Set-Content -LiteralPath $file $lines; return Get-Hash $file }
+    finally { Remove-Item -LiteralPath $file }
 }
 
 # The run did what it was launched to do (check_run.py): a stopped collection still exits 0.
@@ -150,7 +162,7 @@ foreach ($view in $Viewpoints) {
         $deadline = (Get-Date).AddHours(8)
         while ($state -ne 'complete, skipped') {
             try {
-                & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V5 / $view-$name" -WaitSeconds 600 -Run {
+                & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V5 / $view-$name" -WaitSeconds 7000 -Run {
                     Assert-R5NoGame
                     try {
                         if (Test-Path -LiteralPath $override) { throw "$override is present: refusing to run in $playDir" }
@@ -208,6 +220,7 @@ foreach ($view in $Viewpoints) {
                             if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
                             $exit = if ($timedOut) { 'timeout' } else { $p.ExitCode }
                             "$exit" | Set-Content "$outDir\exit.txt"
+                            Copy-Item -LiteralPath "$playDir\_appdata_\v4.ltx" "$outDir\run.ltx"   # as the engine rewrote it
                             if (Test-Path -LiteralPath "$playDir\l") { Move-Item -LiteralPath "$playDir\l" -Destination "$outDir\l" }
                             $log = Get-ChildItem "$playDir\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
                                 Sort-Object LastWriteTime | Select-Object -Last 1

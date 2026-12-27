@@ -8,8 +8,9 @@ usage: check_run.py (--replay X.imr | --frames N) [--captured 800,1769] [--expec
                     [--expect-switch NAME=VALUE]... run...
        check_run.py --frames N --loads L [--captured 250] run...
 
-A run folder holds game.log, and may hold exit.txt and frames.tsv. The renderer is read from the
-engine's CommandLine line. All runs: exit.txt, if present, is 0; no line has fatal=1 or result=FAIL;
+A run folder holds game.log, and may hold exit.txt, frames.tsv and *.ltx (the launchers put the ltx the
+engine rewrote on exit there as run.ltx). The renderer is read from the
+engine's CommandLine line. All runs: no "LEVELUI error" line but KNOWN_UI_LINE; neither the log nor an ltx has g_actor_shadow on; exit.txt, if present, is 0; no line has fatal=1 or result=FAIL;
 the replay ran to its end with the expected play frames; frames.tsv, if present, has its camera lines
 (and, from diagnostic builds that write them, a noise line) for every play frame.
 Vulkan also: "collect validate result=PASS", and one world presentation per play frame.
@@ -33,9 +34,11 @@ import sys
 from pathlib import Path
 
 FLASH_FRAMES = 10  # the replay's lead-in; "done frames=" counts it
+# Logged by the old N6 flat route at shutdown (vk_flat_bridge.inl). Not a UI capture failure.
+KNOWN_UI_LINE = "LEVELUI error incomplete_selection 0 of 3"
 # Play frames of the replay of each viewpoint, for the scorer. test_check_run.py holds them to the replays.
 PLAY_FRAMES = {
-    "v5": {"stock": 1901, "torch": 2551, "pond": 1201, "fire": 2551, "shots": 1301, "sun": 1271},
+    "v5": {"stock": 1901, "torch": 1231, "pond": 1201, "fire": 541, "shots": 1035, "sun": 1271},
     "v6": {"day": 1201, "night": 1203, "sun": 1271, "pond": 1201, "shots": 1301},
 }
 
@@ -64,6 +67,14 @@ def replay_frames(path):
             total += float(words[3])
     need(step, f"{path}: the replay has no fixed_dt, so its frame count is unknown")
     return round(total / step) + 1
+
+
+def check_actor_shadow(run, text):
+    """A run condition: with the actor's own shadow on, the run is no reference."""
+    for name, body in [("game.log", text)] + [(p.name, p.read_text(encoding="utf-8", errors="replace"))
+                                              for p in sorted(run.glob("*.ltx"))]:
+        on = re.search(r".*\bg_actor_shadow[ \t]+(on|1)\b.*", body)
+        need(not on, f"{name} has g_actor_shadow on: {on[0].strip()}" if on else "")
 
 
 def check_tsv(path, frames):
@@ -121,6 +132,7 @@ def check(run, frames, captured=(), expect_token=None, loads=1, switches=None):
     command = re.search(r"CommandLine: .*", text)
     need(command, "the log has no CommandLine line")
     vk = "-renderer_r5_vk" in command[0]
+    check_actor_shadow(run, text)
     if switches is not None:
         check_switches(text, switches, vk, (run / "frames.tsv").is_file())
     fails = [line for line in text.splitlines() if "result=FAIL" in line]
@@ -138,6 +150,9 @@ def check(run, frames, captured=(), expect_token=None, loads=1, switches=None):
     need(not fails, f"the log says {fails[0].strip()}" if fails else "")
     fatal = re.search(r".*\bfatal=1\b.*", text)
     need(not fatal, f"the log says {fatal[0].strip()}" if fatal else "")
+
+    ui = next((line for line in re.findall(r"LEVELUI error[^\r\n]*", text) if line != KNOWN_UI_LINE), None)
+    need(not ui, f"the log says {ui}")
 
     done = re.findall(r"immersion_replay: done frames=(\d+)", text)
     need(done == [str(frames + FLASH_FRAMES)],

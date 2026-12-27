@@ -143,7 +143,7 @@ foreach ($view in $Viewpoints) {
                 Rename-Item -LiteralPath $outDir -NewName "$view-$name.old-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
             }
             try {
-                & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V5 scout / $view-$name" -WaitSeconds 600 -Run {
+                & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V5 scout / $view-$name" -WaitSeconds 7000 -Run {
                     Assert-R5NoGame
                     try {
                         if (Test-Path -LiteralPath $override) { throw "$override already exists" }
