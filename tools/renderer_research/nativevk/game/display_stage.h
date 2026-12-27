@@ -45,7 +45,7 @@ struct DisplayStageInputs
 class DisplayStage
 {
 public:
-    DisplayStage(VkPhysicalDevice physical, VkDevice device);
+    DisplayStage(VkPhysicalDevice physical, VkDevice device, float mipBias); // r__tf_mipbias
     ~DisplayStage();
     DisplayStage(const DisplayStage&) = delete;
     DisplayStage& operator=(const DisplayStage&) = delete;

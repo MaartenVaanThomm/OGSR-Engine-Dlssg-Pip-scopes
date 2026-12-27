@@ -37,7 +37,7 @@ public:
         Mask   // Blended::distort, family 6
     };
     // cull: R4's state is the default; other values only serve the test.
-    Transparent(VkPhysicalDevice physical, VkDevice device, VkFormat scene, VkFormat mask, VkFormat depth,
+    Transparent(VkPhysicalDevice physical, VkDevice device, float mipBias, VkFormat scene, VkFormat mask, VkFormat depth,
         VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT);
     ~Transparent();
     Transparent(const Transparent&) = delete;

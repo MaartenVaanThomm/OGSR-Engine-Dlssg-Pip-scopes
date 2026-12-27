@@ -55,7 +55,7 @@ struct Attachment
 class ForwardPass
 {
 public:
-    ForwardPass(VkPhysicalDevice physical, VkDevice device);
+    ForwardPass(VkPhysicalDevice physical, VkDevice device, float mipBias);
     ~ForwardPass();
     ForwardPass(const ForwardPass&) = delete;
     ForwardPass& operator=(const ForwardPass&) = delete;

@@ -3,6 +3,7 @@
 // Bindings: n7_shaders.manifest.json, particle_*.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "particles.h"
+#include "bias_log.h"
 
 #include "buffers.h"
 
@@ -78,7 +79,7 @@ struct Particles::State
     uint32_t imageCount = 0;          // the clamped sets follow the repeated ones
 };
 
-Particles::Particles(VkPhysicalDevice physical, VkDevice device, const Shaders& shaders, VkFormat scene,
+Particles::Particles(VkPhysicalDevice physical, VkDevice device, float mipBias, const Shaders& shaders, VkFormat scene,
     VkFormat mask, VkFormat depth, VkCullModeFlags cull)
     : state_(std::make_unique<State>(device))
 {
@@ -89,6 +90,8 @@ Particles::Particles(VkPhysicalDevice physical, VkDevice device, const Shaders& 
     sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
     sampler.addressModeU = sampler.addressModeV = sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     sampler.maxLod = VK_LOD_CLAMP_NONE;
+    sampler.mipLodBias = mipBias; // r__tf_mipbias, as R4's smp_linear
+    logBias("particles", mipBias);
     require(vkCreateSampler(device, &sampler, nullptr, &s.distortSampler), "particle sampler");
     constexpr VkShaderStageFlags fragment = VK_SHADER_STAGE_FRAGMENT_BIT;
     const VkDescriptorSetLayoutBinding bindings[5]{

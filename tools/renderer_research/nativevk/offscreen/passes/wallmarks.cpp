@@ -48,7 +48,7 @@ offscreen::Outcome run(const offscreen::Device& device)
     const gamevk::Target id(device.physical, device.device, VK_FORMAT_R32_UINT, kWidth, kHeight);
     const gamevk::Target albedo(device.physical, device.device, VK_FORMAT_R8G8B8A8_UNORM, kWidth, kHeight);
     const gamevk::Target depth(device.physical, device.device, VK_FORMAT_D32_SFLOAT, kWidth, kHeight);
-    gamevk::WallmarkPass pass(device.physical, device.device);
+    gamevk::WallmarkPass pass(device.physical, device.device, 0.f);
 
     const auto draw = [&](Control control) {
         wallmark_fixture::Scene scene;

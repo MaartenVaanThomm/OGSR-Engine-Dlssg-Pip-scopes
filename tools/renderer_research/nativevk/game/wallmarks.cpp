@@ -1,5 +1,6 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "wallmarks.h"
+#include "bias_log.h"
 
 #include "buffers.h"
 #include "level_gpu.h"
@@ -353,6 +354,7 @@ struct WallmarkPass::State
 WallmarkPass::WallmarkPass(VkPhysicalDevice physical, VkDevice device, float mipBias)
     : state_(std::make_unique<State>(physical, device))
 {
+    logBias("wallmarks", mipBias);
     state_->create(mipBias);
 }
 WallmarkPass::~WallmarkPass() = default;

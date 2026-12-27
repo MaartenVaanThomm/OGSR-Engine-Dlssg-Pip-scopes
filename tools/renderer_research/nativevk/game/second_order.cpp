@@ -102,10 +102,10 @@ struct SecondOrder::State
     Distortion distortion;
     std::unique_ptr<Target> scene, mask; // scene: the water copy, then the distortion output
 
-    State(VkPhysicalDevice physical, VkDevice device)
-        : physical(physical), device(device), forward(physical, device),
-          transparent(physical, device, kScene, kMask, kDepth),
-          particles(physical, device,
+    State(VkPhysicalDevice physical, VkDevice device, float mipBias)
+        : physical(physical), device(device), forward(physical, device, mipBias),
+          transparent(physical, device, mipBias, kScene, kMask, kDepth),
+          particles(physical, device, mipBias,
               {{n7_spv::particle_VSMain, "VSMain"}, {particle_spv::PSMain, "PSMain"},
                   {n7_spv::particle_PSDistort, "PSDistort"}},
               kScene, kMask, kDepth),
@@ -237,8 +237,8 @@ struct SecondOrder::State
     }
 };
 
-SecondOrder::SecondOrder(VkPhysicalDevice physical, VkDevice device)
-    : state_(std::make_unique<State>(physical, device))
+SecondOrder::SecondOrder(VkPhysicalDevice physical, VkDevice device, float mipBias)
+    : state_(std::make_unique<State>(physical, device, mipBias))
 {
 }
 SecondOrder::~SecondOrder() = default;
