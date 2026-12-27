@@ -83,6 +83,14 @@ namespace level_ui {
 enum class Role : uint32_t { Artwork=1, Glyph=2, Inverse=3, Reticle=4, Movie=5, TintedGlyph=6 };
 struct Vertex { float x{},y{}; uint32_t color{}; float u{},v{}; }; // 20-byte raw TL args, packed 0xAARRGGBB. z,w set in VS
 static_assert(sizeof(Vertex) == 20, "level_ui::Vertex must be 20 bytes");
+
+// R4 draws the UI with anisotropy 16. A sampler may ask for it only on a device that has the
+// samplerAnisotropy feature enabled.
+struct SamplerAnisotropy { bool enable; float max; };
+constexpr SamplerAnisotropy samplerAnisotropy(bool deviceFeature) noexcept
+{
+    return deviceFeature ? SamplerAnisotropy{true, 16.f} : SamplerAnisotropy{false, 1.f};
+}
 struct Image { uint32_t width{},height{}; uint64_t hash{}; std::vector<uint8_t> rgba; }; // base mip tightly packed original stored bytes RGBA8 UNORM, no transfer or alpha alteration. movie V U Y A. hash=FNV1a64 of raw rgba bytes only.
 struct Draw { Role role{}; bool shadow{}; int32_t clip[4]{}; std::string name; std::shared_ptr<const Image> image; std::vector<Vertex> vertices; };
 struct Frame { uint32_t deviceFrame{},width{},height{}; bool menu{},sample{}; std::vector<Draw> draws; };

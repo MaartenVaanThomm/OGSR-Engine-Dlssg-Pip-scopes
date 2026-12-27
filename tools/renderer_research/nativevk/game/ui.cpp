@@ -3,6 +3,7 @@
 // Slot claim gap predicate (N5.2) by Gemini 4 Hydrogen (Medium), December 2026.
 // N5.2 bounded per-cycle UI retirement by Gemini 4 Hydrogen (Medium), December 2026.
 #include "ui.h"
+#include "level_ui.h"
 
 #include "game_ui_spv.h"
 
@@ -50,7 +51,7 @@ uint64_t nextGeneration = 1;
 
 struct Pipeline
 {
-    explicit Pipeline(VkDevice device) : device(device) {}
+    Pipeline(VkDevice device, bool anisotropy) : device(device), anisotropy(anisotropy) {}
     ~Pipeline()
     {
         for (const auto& entry : formats)
@@ -70,8 +71,8 @@ struct Pipeline
         samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         // R4 draws the UI with anisotropy 16 (its second sampler set). That set's
         // bias -3 has nothing to select here: these images have one level.
-        samplerInfo.anisotropyEnable = VK_TRUE;
-        samplerInfo.maxAnisotropy = 16.f;
+        samplerInfo.anisotropyEnable = level_ui::samplerAnisotropy(anisotropy).enable ? VK_TRUE : VK_FALSE;
+        samplerInfo.maxAnisotropy = level_ui::samplerAnisotropy(anisotropy).max;
         require(vkCreateSampler(device, &samplerInfo, nullptr, &sampler), "vkCreateSampler(UI)");
 
         VkDescriptorSetLayoutBinding binding{textureBinding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
@@ -179,6 +180,7 @@ struct Pipeline
     }
 
     VkDevice device;
+    bool anisotropy = false;
     VkSampler sampler = VK_NULL_HANDLE;
     VkDescriptorSetLayout descriptorLayout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
@@ -419,8 +421,8 @@ vk_game::Texture makeHandle(uint32_t index, uint32_t generation)
 
 struct Ui::State
 {
-    State(VkPhysicalDevice physical, VkDevice device, vk_game::Log log)
-        : device(device), log(log), pipeline(device), slots{{Slot(device), Slot(device)}}, captureConfig(captureRequest())
+    State(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, bool anisotropy)
+        : device(device), log(log), pipeline(device, anisotropy), slots{{Slot(device), Slot(device)}}, captureConfig(captureRequest())
     {
         VkPhysicalDeviceProperties properties{};
         vkGetPhysicalDeviceProperties(physical, &properties);
@@ -891,7 +893,8 @@ struct Ui::State
     uint32_t peakSlots = 0;
 };
 
-Ui::Ui(VkPhysicalDevice physical, VkDevice device, vk_game::Log log) : state_(std::make_unique<State>(physical, device, log)) {}
+Ui::Ui(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, bool anisotropy)
+    : state_(std::make_unique<State>(physical, device, log, anisotropy)) {}
 Ui::~Ui() = default;
 bool Ui::readbackRequested() const { return !state_->captureConfig.path.empty(); }
 void Ui::begin(const vkwsi::Frame& frame) { state_->begin(frame); }

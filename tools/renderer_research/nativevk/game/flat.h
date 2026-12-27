@@ -13,7 +13,8 @@ namespace gamevk
 class Flat
 {
 public:
-    Flat(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, bool bresenhamLines = false);
+    Flat(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, bool bresenhamLines = false,
+        bool anisotropy = false); // the device has samplerAnisotropy enabled
     ~Flat();
     Flat(const Flat&) = delete;
     Flat& operator=(const Flat&) = delete;

@@ -764,3 +764,14 @@ TEST(LevelUi, DigestProperties)
     }
     CHECK(level_ui::digest(mutated) != pinned);
 }
+
+// R11: anisotropy is asked for only with the device feature.
+TEST(LevelUi, AnisotropyFollowsTheDeviceFeature)
+{
+    for (bool feature : {true, false})
+    {
+        const level_ui::SamplerAnisotropy a = level_ui::samplerAnisotropy(feature);
+        CHECK_EQ(a.enable, feature);
+        CHECK(a.max == (feature ? 16.f : 1.f));
+    }
+}

@@ -181,7 +181,8 @@ void feedDrawReceipt(uint64_t& digestState, uint32_t ordinal, const level_ui::Dr
 
 struct Pipeline
 {
-    Pipeline(VkDevice device, bool bresenhamLines) : device(device), bresenhamLines(bresenhamLines) {}
+    Pipeline(VkDevice device, bool bresenhamLines, bool anisotropy)
+        : device(device), bresenhamLines(bresenhamLines), anisotropy(anisotropy) {}
     ~Pipeline()
     {
         for (const auto& entry : pipelines)
@@ -206,8 +207,8 @@ struct Pipeline
         samplerInfo.maxLod = 0.0f;
         // R4 draws the UI with anisotropy 16 (its second sampler set). That set's
         // bias -3 has nothing to select here: these images have one level.
-        samplerInfo.anisotropyEnable = VK_TRUE;
-        samplerInfo.maxAnisotropy = 16.f;
+        samplerInfo.anisotropyEnable = level_ui::samplerAnisotropy(anisotropy).enable ? VK_TRUE : VK_FALSE;
+        samplerInfo.maxAnisotropy = level_ui::samplerAnisotropy(anisotropy).max;
         require(vkCreateSampler(device, &samplerInfo, nullptr, &sampler), "vkCreateSampler(Flat)");
 
         VkDescriptorSetLayoutBinding binding{kTextureBinding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
@@ -331,6 +332,7 @@ struct Pipeline
     }
 
     VkDevice device;
+    bool anisotropy = false;
     bool bresenhamLines = false;
     VkSampler sampler = VK_NULL_HANDLE;
     VkDescriptorSetLayout descriptorLayout = VK_NULL_HANDLE;
@@ -490,8 +492,8 @@ struct PreparedDraw
 
 struct Flat::State
 {
-    State(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, bool bresenhamLines)
-        : device(device), log(log), pipeline(device, bresenhamLines),
+    State(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, bool bresenhamLines, bool anisotropy)
+        : device(device), log(log), pipeline(device, bresenhamLines, anisotropy),
           slots{{Slot(device), Slot(device)}}
     {
         VkPhysicalDeviceProperties properties{};
@@ -848,8 +850,8 @@ struct Flat::State
     size_t retainedCacheBytes = 0;
 };
 
-Flat::Flat(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, bool bresenhamLines)
-    : state_(std::make_unique<State>(physical, device, log, bresenhamLines)) {}
+Flat::Flat(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, bool bresenhamLines, bool anisotropy)
+    : state_(std::make_unique<State>(physical, device, log, bresenhamLines, anisotropy)) {}
 
 Flat::~Flat() = default;
 

@@ -29,6 +29,7 @@
 #include "../../xr_3da/CustomHUD.h"
 #include "../../xr_3da/thunderbolt.h"
 #include "level_interactive.h"
+#include "level_flare_bridge.h"
 #include "../../Include/vk_refused_settings.h"
 #include "../../Include/vk_not_drawn.h"
 #include "../../xrGame/ImmersionReplay.h"

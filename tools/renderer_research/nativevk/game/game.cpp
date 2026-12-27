@@ -889,7 +889,8 @@ struct Renderer
         }
 
         if (!flat)
-            flat = std::make_unique<gamevk::Flat>(context.physical, context.device, log, context.bresenhamLines);
+            flat = std::make_unique<gamevk::Flat>(context.physical, context.device, log, context.bresenhamLines,
+                context.samplerAnisotropy);
 
         if (scene)
             worldFrameStarted = true;
@@ -1129,7 +1130,8 @@ struct Renderer
         }
 
         if (input.ui && !flat)
-            flat = std::make_unique<gamevk::Flat>(context.physical, context.device, log, context.bresenhamLines);
+            flat = std::make_unique<gamevk::Flat>(context.physical, context.device, log, context.bresenhamLines,
+                context.samplerAnisotropy);
 
         worldFrameStarted = true;
         ++submitRecordings;
@@ -1299,7 +1301,7 @@ struct Renderer
         if ((flatEnabled || deferred) && !context.bresenhamLines && log)
             log("R5VK flat line rasterization fallback: VK_EXT_line_rasterization/bresenhamLines unavailable; "
                 "reticle uses default line rasterization");
-        ui = std::make_unique<gamevk::Ui>(context.physical, context.device, log);
+        ui = std::make_unique<gamevk::Ui>(context.physical, context.device, log, context.samplerAnisotropy);
 
         vkwsi::CreateInfo info;
         info.instance = context.instance;

@@ -12,7 +12,7 @@ namespace gamevk
 class Ui
 {
 public:
-    Ui(VkPhysicalDevice physical, VkDevice device, vk_game::Log log);
+    Ui(VkPhysicalDevice physical, VkDevice device, vk_game::Log log, bool anisotropy);
     ~Ui();
     Ui(const Ui&) = delete;
     Ui& operator=(const Ui&) = delete;
