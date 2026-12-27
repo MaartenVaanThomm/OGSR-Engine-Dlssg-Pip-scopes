@@ -29,9 +29,10 @@
 //
 // State is a shared static inline cache keyed by normalized name and cube
 // (32 entries, 256 MiB of tight bytes combined, no single image above
-// 128 MiB). A decode miss that would exceed either bound returns nullptr:
-// no eviction, no default image, no silent fallback. clear() drops
-// everything; worker D calls it on load/unload/failure.
+// 128 MiB). Room is made by evicting the least recently used image no view holds
+// (level_image_cache.h); if the images in use leave none, a miss returns nullptr:
+// no default image, no silent fallback. clear() drops everything on
+// load/unload/failure.
 // Author: Muse Spark (Meta, T3 Code)
 
 #include <cstddef>
@@ -44,6 +45,7 @@
 
 #include <DirectXTex.h>
 
+#include "../../Include/level_image_cache.h"
 #include "../../Include/level_weather.h"
 
 namespace level_weather_images {
@@ -70,8 +72,7 @@ struct KeyHash {
 };
 
 struct State {
-    std::unordered_map<Key, std::shared_ptr<const level_weather::Image>, KeyHash> cache;
-    std::uint64_t bytes = 0;
+    level_image_cache::Cache<Key, level_weather::Image, KeyHash> cache{maxEntries, maxTotalBytes};
 };
 
 inline State& state() {
@@ -225,9 +226,8 @@ inline std::shared_ptr<const level_weather::Image> resolve(const char* name, boo
 
     State& s = state();
     const Key lookup{key, cube};
-    const auto cached = s.cache.find(lookup);
-    if (cached != s.cache.end())
-        return cached->second;
+    if (auto cached = s.cache.find(lookup))
+        return cached;
 
     string_path path{};
     if (!FS.exist(path, "$level$", key.c_str(), ".dds") &&
@@ -254,11 +254,10 @@ inline std::shared_ptr<const level_weather::Image> resolve(const char* name, boo
     if (!ok)
         return nullptr;
 
-    if (s.cache.size() >= maxEntries || s.bytes + image.bytes.size() + image.mips.size() > maxTotalBytes)
+    const std::uint64_t bytes = image.bytes.size() + image.mips.size();
+    auto shared = s.cache.insert(lookup, std::move(image), bytes);
+    if (!shared)
         return nullptr;
-    auto shared = std::make_shared<const level_weather::Image>(std::move(image));
-    s.bytes += shared->bytes.size() + shared->mips.size();
-    s.cache.emplace(lookup, shared);
     // Named limit, once per cube (the cache): R4 samples every level the file holds for its
     // environment cube (ambient, reflections); native samples mip 0 there. Fix: N8.
     if (cube && key.ends_with("#small") && shared->extraLevels > 0)
