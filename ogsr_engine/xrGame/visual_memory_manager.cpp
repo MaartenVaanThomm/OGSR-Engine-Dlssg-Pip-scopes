@@ -42,7 +42,7 @@ float g_ai_fog_calm = 0.5f, g_ai_fog_fight = 0.35f, g_ai_bush = 0.f, g_ai_body =
 static float fog_visible_distance(float contrast)
 {
     extern float ps_r_fog_near;
-    const CEnvDescriptor& env = *GamePersistent().Environment().CurrentEnv;
+    const auto& env = *GamePersistent().Environment().CurrentEnv;
     CObject* viewer = Level().CurrentViewEntity();
     const float sky = viewer && viewer->ROS() ? std::clamp((viewer->ROS()->get_sky() - 0.1f) / 0.3f, 0.f, 1.f) : 1.f;
     const float mist = 0.3f * env.near_fog * ps_r_fog_near * sky * sky * (3.f - 2.f * sky);
