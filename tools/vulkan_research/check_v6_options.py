@@ -24,13 +24,16 @@ MARK = re.compile(r'N7OPT (entry|set|load|loaded|key|done)\b ?(\S*) ?(.*)')
 WORLD = 'R5VK world presented '
 APPEAR = re.compile(r'R5VK collect NOT DRAWN (\S+)$')
 STOP = re.compile(r'R5VK collect DRAWN AGAIN (\S+)$')
-FAIL = re.compile(r'result=FAIL .*token=(\S+) .*fatal=(\d)')
+# A dropped view: the collector's refusal, or the module's. The engine writes a row when the token changes, so a
+# drop stands until the next presented world frame.
+FAIL = re.compile(r'(?:result=FAIL|collect submit dropped) .*token=(\S+) .*fatal=(\d)')
 ERROR = re.compile(r'LEVELIVE error|LEVELUI error(?! incomplete_selection 0 of 3)|! R5VK|fatal=1')
 PLAY_GAP = 3.0   # seconds; the longest gap of the preview runs A and B1 outside a drop or load was 1.7 s
 RECOVERY = 30.0  # seconds for a load or a vid_restart
-# Refusals that part A provokes on purpose; the picture must come back. Every other refusal fails.
-ALLOWED_DROPS = {'height_fog_off': {'height_fog_off'}, 'parallax_in_play': {'terrain_parallax'},
-                 'parallax_at_load': {'terrain_parallax'}}
+# The names the gate passes with drops=true (vk_refused::terrainRefusal; vk_level_backend.cpp refusedSetting has
+# no other), at vulkan-n7-v6-d 4447fede5. They need high terrain loaded, which only parallax_at_load does. The
+# picture must come back. Every other refusal fails; a name first seen in a run is reported, not added here.
+ALLOWED_DROPS = {'parallax_at_load': {'terrain_parallax', 'terrain_parallax_reload'}}
 
 
 def expected(part, values):
@@ -90,7 +93,7 @@ def parse(lines):
             if window is not None:
                 window['end'] = when
             window = {'what': f'{kind} {rest}'.strip(), 'start': when, 'end': when, 'world': [], 'names': set(active),
-                      'drops': set(), 'errors': []}
+                      'drops': set(dropping), 'errors': []}
             entries[name].append(window)
             recovering = recovering or kind in ('load', 'loaded') or rest == 'vid_restart'
             continue

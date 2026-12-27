@@ -91,10 +91,36 @@ class Checker(unittest.TestCase):
     def test_refusal_that_recovers(self):
         self.assert_fails(log('A', after('N7OPT set visor', failed('visor'))), 'refused visor')
 
-    def test_allowed_drop_passes_only_with_its_name(self):
-        lines, passed = check.check(log('A', after('N7OPT set height_fog_off', failed('height_fog_off'))), '0', 'A', VALUES)
+    def test_allowed_drop_passes_only_with_its_name_and_entry(self):
+        start = 'N7OPT set parallax_at_load'
+        for token in ('terrain_parallax', 'terrain_parallax_reload'):
+            lines, passed = check.check(log('A', after(start, failed(token))), '0', 'A', VALUES)
+            self.assertTrue(passed, '\n'.join(lines))
+        self.assert_fails(log('A', after(start, failed('rain'))), 'refused rain')
+        for entry in ('parallax_in_play', 'height_fog_off'):
+            self.assert_fails(log('A', after(f'N7OPT set {entry}', failed('terrain_parallax'))), 'refused terrain')
+        self.assert_fails(log('A', after('N7OPT set height_fog_off', failed('height_fog_off'))), 'refused height')
+
+    def test_drop_without_a_new_row_is_still_named(self):
+        # The row comes before 'load'; no world frame until the window after 'loaded'.
+        def silent(body):
+            i = at(body, 'N7OPT load parallax_at_load')
+            quiet = [('R5VK other', 1)] * 4
+            self.assertEqual(body[i + 5][0], 'N7OPT loaded parallax_at_load')
+            return body[:i] + [failed('terrain_parallax'), body[i]] + quiet + [body[i + 5]] + quiet + body[i + 10:]
+        lines, passed = check.check(log('A', silent), '0', 'A', VALUES)
         self.assertTrue(passed, '\n'.join(lines))
-        self.assert_fails(log('A', after('N7OPT set height_fog_off', failed('rain'))), 'refused rain')
+        self.assertIn('parallax_at_load: dropped and back', '\n'.join(lines))
+
+    def test_module_drop(self):
+        row = ('R5VK collect submit dropped dev=1 play=1 token=pass_missing fatal=0', 0)
+        self.assert_fails(log('A', after('N7OPT set visor', row)), 'refused pass_missing')
+
+    def test_pinned_setting_line_is_listed_not_failed(self):
+        row = ('R5VK collect NOT DRAWN r2_ls_depth_scale', 0)
+        lines, passed = check.check(log('B1', after('N7OPT set fov', row)), '0', 'B1', VALUES)
+        self.assertTrue(passed, '\n'.join(lines))
+        self.assertIn('fov: draws on with NOT DRAWN (r2_ls_depth_scale)', '\n'.join(lines))
 
     def test_gap_in_play(self):
         frozen = after('N7OPT set visor', ('R5VK other', 5))
