@@ -23,6 +23,8 @@ cbuffer BloomConstants : register(b0)
 Texture2D<float4> blur2 : register(t0);
 Texture2D<float4> emissiveBloom : register(t1);
 Texture2D<float4> gbufferPosition : register(t2);
+Texture2D<float> restoredDepth : register(t3);
+Texture2D<float4> glassBack : register(t4);
 SamplerState smp_linear : register(s0);
 SamplerState smp_nofilter : register(s1);
 
@@ -51,7 +53,12 @@ float4 PSMain(ScreenVertex input) : SV_Target0
         scene = r4MainAcesDisplay(scene * responseExposureScale,
             gradeColor, gradeExposure, gradeSaturation);
     const float depth = gbufferPosition.SampleLevel(smp_nofilter, input.uv, 0).z;
-    scene *= depth <= skyEpsilon ? skyIntensity : 1.0f;
+    // The native HUD can leave equipment in Position behind a lens.
+    // ScopeDepthPass has already restored the world DSV there. Only
+    // generic pure glass uses this correction, never housing or the rim.
+    const bool glassSky = glassBack.SampleLevel(smp_nofilter, input.uv, 0).a == 1.0f &&
+        restoredDepth.SampleLevel(smp_nofilter, input.uv, 0) == 1.0f;
+    scene *= (depth <= skyEpsilon || glassSky) ? skyIntensity : 1.0f;
     const float3 bright = pow(abs(scene), threshold);
     const float3 emissive = emissiveBloom.SampleLevel(smp_linear, input.uv, 0).rgb;
     return float4(saturate(bright + emissive), dot(emissive, float3(1.0f, 1.0f, 1.0f)));

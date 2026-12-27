@@ -208,6 +208,12 @@ TEST(LevelPostBloom, BuildResponseCompilesAndMatchesRootConstants)
     if (!reflection)
         return;
 
+    D3D11_SHADER_INPUT_BIND_DESC binding{};
+    CHECK(SUCCEEDED(reflection->GetResourceBindingDescByName("restoredDepth", &binding)));
+    CHECK_EQ(binding.BindPoint, 3u);
+    CHECK(SUCCEEDED(reflection->GetResourceBindingDescByName("glassBack", &binding)));
+    CHECK_EQ(binding.BindPoint, 4u);
+
     auto* const constants = reflection->GetConstantBufferByName("BloomConstants");
     D3D11_SHADER_BUFFER_DESC buffer{};
     const HRESULT described = constants->GetDesc(&buffer);

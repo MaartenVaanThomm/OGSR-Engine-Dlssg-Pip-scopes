@@ -1408,6 +1408,7 @@ private:
         Microsoft::WRL::ComPtr<ID3D12Resource> prePp;
         Microsoft::WRL::ComPtr<ID3D12Resource> shaftsTerm;
         bool shaftsTermActive = false;
+        bool scopeDepthRestored = false;
         float gradeCas = 0.f; // set by recordTemporal when the grade owns CAS
         Readback prePpReadback;
         bool prePpCaptured = false;
@@ -1968,6 +1969,7 @@ private:
         main.gradeExposureScale = 1.f;
         main.gradeMainAces = false;
         main.lensExposure = main.lensGradeExposure = 0.f;
+        main.scopeDepthRestored = false;
         main.prePpCaptured = false;
         main.postPpSkip = nullptr;
         main.postPpNoise.uploadRecorded = false;
@@ -4037,9 +4039,14 @@ private:
             blur2 = postBlur_.bloomBlur2(slotIndex);
         }
 
+        auto* const glass = r5_audit::nativeOnlyRequested() && mapBeforeBlur &&
+            main.scopeDepthRestored && main.lensExposure > 0.f &&
+            r5_reticle::lensLayersEnabled() && r5_reticle::lensTraceMode() == 0
+            ? reticle_.lensLayers(slotIndex).back : nullptr;
         HRESULT hr = postBloom_.record(device, list, slotIndex, display, settings, response,
             blur2.resource, main.emissiveTarget.bloom(),
-            main.light.texture(LightTargets::Plane::Position));
+            main.light.texture(LightTargets::Plane::Position),
+            glass ? main.depth.Get() : nullptr, glass);
         if (FAILED(hr))
             return hr;
         if (postBlurTraceEnabled() && !view->directory.empty())
@@ -7183,6 +7190,7 @@ private:
                 dsv, viewport, scissor, scopeDepthVertices);
             if (FAILED(hr))
                 return hr;
+            target.scopeDepthRestored = true;
             list->OMSetRenderTargets(3, geometryRtvs, FALSE, &dsv);
             const HRESULT restoreHr = gbufferSurface_.prepare(device, list, true);
             if (FAILED(restoreHr))
