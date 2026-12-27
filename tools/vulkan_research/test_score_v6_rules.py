@@ -21,7 +21,7 @@ from test_score_v6 import Fixture
 FOUR = [800, 1000, 1200, 1769]
 AK = "wpn\\wpn_ak74"
 HUD = "st=3 pm=0 textures=act\\act_arm,wpn\\wpn_ak74"
-R4 = ("r4-a", "r4-b", "sunless", "nograss")
+R4 = ("r4-a", "r4-b", "sunless", "nograss", "noemissive")
 
 
 class Rules(Fixture):
@@ -35,6 +35,12 @@ class Rules(Fixture):
             self.r4(name, FOUR)
             (self.root / name / "run.ltx").write_text(f"a 1\nr2_sun_lumscale {0 if name == 'sunless' else 1}\n")
         self.edit("nograss", " -nodlssg]", " -nodlssg -r4_no_grass ]")
+        self.edit("noemissive", " -nodlssg]", " -nodlssg -r4_no_emissive ]")
+        for frame in FOUR:  # without the emissive passes rows 52-53 are darker
+            path = self.root / "noemissive" / "dump" / f"f{frame}_pre_tonemap_scene_color.raw"
+            data = np.frombuffer(path.read_bytes(), "<f2").reshape(base.N, base.N, 4).copy()
+            data[52:54, :, :3] = 0.1
+            path.write_bytes(data.tobytes())
         for name in ("vk", "vk-b"):
             self.vk(name, frames=FOUR)
         self.vk("shared", {"OGSR_VK_V5_FAULT": self.fault, "OGSR_VK_V5_FAULT_FROM": "1200"}, base.TEST, FOUR)
@@ -47,7 +53,7 @@ class Rules(Fixture):
         for name in ("vk", "vk-b", "shared"):
             for frame in FOUR:
                 accum = np.zeros((base.N, base.N, 4), "<f2")
-                accum[52:54, :, 3] = 1
+                accum[52:53, :, 3] = 1  # fewer than R4's: the class must not follow it
                 base.put(self.root / name / "m" / f"f{frame}" / "main.accum.raw", accum)
         self.change("shared", "main.scene.encoded.raw", slice(48, 50), frames=FOUR[2:])
         limits = json.loads(s.LIMITS.read_text())
@@ -83,11 +89,11 @@ class Rules(Fixture):
 
     def score(self, *extra):
         run = str(self.root / "shared")
-        return self.run_score("--limits", str(s.LIMITS), "--control", run, "--fault", f"{self.fault}={run}", *extra,
+        return self.run_score("--limits", str(s.LIMITS), "--noemissive", str(self.root / "noemissive"), "--control", run, "--fault", f"{self.fault}={run}", *extra,
                               faults=(), control=False, viewpoint="day")
 
     def val(self, *extra):
-        return self.run_score("--limits", str(s.LIMITS), "--val", *extra, faults=(), control=False, viewpoint="day")
+        return self.run_score("--limits", str(s.LIMITS), "--noemissive", str(self.root / "noemissive"), "--val", *extra, faults=(), control=False, viewpoint="day")
 
     def passes(self, how=None):
         code, report = (how or self.score)()
@@ -122,7 +128,8 @@ class Rules(Fixture):
     def test_the_fixture_passes(self):
         report = self.passes()
         self.assertEqual(report["status"], "gate_passed")
-        self.assertEqual(report["class_pixels"]["self_lit"], 4 * 2 * base.N)
+        self.assertEqual(report["class_pixels"]["self_lit"], 4 * 2 * base.N)  # from R4, not the alpha
+        self.assertEqual(report["vk_accum_alpha_pixels"], {str(f): base.N for f in FOUR})
         self.assertEqual(report["scorer_sha256"], s.digest())
 
     def test_pins(self):
@@ -145,7 +152,7 @@ class Rules(Fixture):
                 s.LIMITS.write_text(old)
 
     def test_one_folder_is_not_a_repeat(self):
-        args = lambda: self.run_score("--limits", str(s.LIMITS), "--r4-b", str(self.root / "r4-a"), "--r4-only", faults=(), control=False,
+        args = lambda: self.run_score("--limits", str(s.LIMITS), "--noemissive", str(self.root / "noemissive"), "--r4-b", str(self.root / "r4-a"), "--r4-only", faults=(), control=False,
                                       viewpoint="day")
         self.refused("same folder as r4-a", args)
         self.refused("same folder as vk", lambda: self.score("--vk-b", str(self.root / "vk")))
@@ -282,6 +289,51 @@ class Rules(Fixture):
         self.limits({"min_class_pixels": {"opaque": 1}})
         self.refused("no view gates self_lit")
 
+    def test_no_emissive_is_on_its_run_alone(self):
+        with self.restored("vk"):
+            self.edit("vk", " -vk_validation]", " -vk_validation -r4_no_emissive ]")
+            self.refused("vk: -r4_no_emissive is on")
+        self.edit("noemissive", " -r4_no_emissive ", "")
+        self.refused("noemissive: -r4_no_emissive is not on")
+
+    def test_self_lit_needs_its_run_and_only_there(self):
+        run = str(self.root / "shared")
+        self.refused("needs --noemissive", lambda: self.run_score(
+            "--limits", str(s.LIMITS), "--control", run, "--fault", f"{self.fault}={run}",
+            faults=(), control=False, viewpoint="day"))
+        limits = json.loads(s.LIMITS.read_text())
+        limits["viewpoints"]["sun"] = {**limits["viewpoints"]["day"], "min_class_pixels": {"opaque": 1}}
+        s.LIMITS.write_text(json.dumps(limits))
+        self.refused("does not gate self_lit", lambda: self.run_score(
+            "--limits", str(s.LIMITS), "--noemissive", str(self.root / "noemissive"), faults=(), control=False,
+            viewpoint="sun"))
+
+    # M08 sizes per class
+
+    def test_fault_size_rule(self):
+        s.MIN_FAULT = 20000
+        self.assertEqual(s.fault_size("effects", 414195), 207098)
+        self.assertEqual(s.fault_size("water", 1680622), 84032)  # no_water turned 258699 bad in V5
+        self.assertEqual(s.fault_size("water", 1000), 20000)
+        with self.assertRaisesRegex(Exception, "no fault size"):
+            s.fault_size("sky", 1)
+
+    def test_water_fault_needs_five_percent(self):
+        mask = np.zeros((base.N, base.N), bool)
+        mask[16:56] = True  # 2560 pixels a frame, 5120 over F3 and F4: 256 must turn bad
+        self.addCleanup(setattr, s, "water_mask", s.water_mask)
+        s.water_mask = lambda args, depth: lambda matrix: mask
+        self.fault = "no_water"
+        self.edit("shared", "OGSR_VK_V5_FAULT=blend_linear", "OGSR_VK_V5_FAULT=no_water")
+        self.limits({"faults": {"no_water": {"stage": "encoded", "class": "water", "min_pixels": None}},
+                     "min_class_pixels": {"opaque": 1, "self_lit": 1, "water": 1}})
+        self.change("shared", "main.scene.encoded.raw", slice(48, 50), 0.5, FOUR[2:])
+        self.change("shared", "main.scene.encoded.raw", slice(20, 22), frames=FOUR[2:])
+        report = self.passes()
+        self.assertEqual(report["fault_sizes"], {"no_water": 256})  # 256 turned bad, far below half
+        self.change("shared", "main.scene.encoded.raw", slice(21, 22), 0.5, FOUR[2:])
+        self.failed("not detected")
+
     # S05, S06
 
     def test_offset_tiles(self):
@@ -326,7 +378,7 @@ class Rules(Fixture):
     def census(self, *extra):
         out, err = io.StringIO(), io.StringIO()
         args = ["--viewpoint", "day", "--limits", str(s.LIMITS)]
-        for flag, name in (("--r4-a", "r4-a"), ("--sunless", "sunless"), ("--nograss", "nograss")):
+        for flag, name in (("--r4-a", "r4-a"), ("--sunless", "sunless"), ("--nograss", "nograss"), ("--noemissive", "noemissive")):
             args += [flag, str(self.root / name)]
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = census_r4.main(args + list(extra))
@@ -340,7 +392,8 @@ class Rules(Fixture):
         self.assertEqual(code, 0, report)
         self.assertEqual(report["chosen"], FOUR)
         self.assertEqual(report["fault_from"], 1200)
-        self.assertEqual(report["not_measured"], ["self_lit"])
+        self.assertEqual(report["not_measured"], [])
+        self.assertEqual(report["candidates"]["800"]["self_lit"], 2 * base.N)
         self.assertEqual(report["candidates"]["800"]["trees"], 0)
 
     def test_census_refuses_too_few_candidates(self):

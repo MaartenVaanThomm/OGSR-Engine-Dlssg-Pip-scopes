@@ -4,12 +4,12 @@ rule picks. Needs no signed limits and no Vulkan run.
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C
 
-    census_r4.py --viewpoint day --r4-a RUN [--sunless RUN] [--nograss RUN] --frames 900,950,1000,1100
+    census_r4.py --viewpoint day --r4-a RUN [--sunless RUN] [--nograss RUN] [--noemissive RUN] --frames 900,950,1000,1100
                  [--must 1000] [--level level.geom --draw-logs LOG ...] [--limits v6_r4_limits.json]
                  [--out census.json]
 
-Not measurable from R4: trees, local_lit, self_lit (their pixels stay in opaque, unlit or grass). A
-missing --sunless or --nograss also leaves unlit or grass out. Those minimums are first checked by
+Not measurable from R4: trees, local_lit (their pixels stay in opaque, unlit or grass). A missing
+--sunless, --nograss or --noemissive also leaves unlit, grass or self_lit out. Those minimums are first checked by
 score_v5.py --r4-only, after signing.
 
 Selection, F1 < F2 < F3 < F4 among the candidates, every --must frame included: F1+F2 reach the view's
@@ -28,7 +28,7 @@ import numpy as np
 import score_v5 as s
 from score_v3_r4 import Bad, need
 
-VULKAN_ONLY = ("trees", "local_lit", "self_lit")
+VULKAN_ONLY = ("trees", "local_lit")
 
 
 def select(sizes, wanted, fault_kind, must=()):
@@ -53,8 +53,13 @@ def census(args, limits):
         runs["sunless"] = args.sunless
     if args.nograss:
         runs["nograss"] = args.nograss
+    if args.noemissive:
+        runs["noemissive"] = args.noemissive
+        if "self_lit" not in view["min_class_pixels"]:  # scouting: measured before any view gates it
+            view = {**view, "min_class_pixels": {**view["min_class_pixels"], "self_lit": 0}}
     records = {name: s.manifest(run) for name, run in runs.items()}
     measurable = {n for n in view["min_class_pixels"] if n not in VULKAN_ONLY
+                  and not (n == "self_lit" and not args.noemissive)
                   and not (n == "unlit" and not args.sunless) and not (n == "grass" and not args.nograss)}
     frames = sorted({int(f) for f in args.frames.split(",")})
     need(len(frames) >= 4, f"scout at least 4 candidate frames, got {len(frames)}")
@@ -66,7 +71,7 @@ def census(args, limits):
         shape = s.r4_depth(args.r4_a, records["r4-a"], frame).shape
         classes = s.classes_of(other, view, limits, frame, runs, records, shape)[0]
         sizes[frame] = {n: int(np.count_nonzero(m)) for n, m in classes.items()}
-    wanted = {n: v for n, v in view["min_class_pixels"].items() if n in measurable}
+    wanted = {n: v for n, v in view["min_class_pixels"].items() if n in measurable and v}
     kinds = [f["class"] for f in view["faults"].values() if f.get("class")]
     chosen, ratio = select(sizes, wanted, kinds[0] if kinds else None, args.must)
     return {"viewpoint": args.viewpoint, "candidates": sizes, "must": args.must, "needs": wanted,
@@ -81,6 +86,7 @@ def main(argv=None):
     p.add_argument("--r4-a", type=Path, required=True)
     p.add_argument("--sunless", type=Path)
     p.add_argument("--nograss", type=Path)
+    p.add_argument("--noemissive", type=Path)
     p.add_argument("--frames", required=True)
     p.add_argument("--must", type=int, action="append", default=[])
     p.add_argument("--level")

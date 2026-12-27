@@ -8,7 +8,7 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 
 
 | # | Step | Done when |
 |---|---|---|
-| 1 | Merge the V5-approved criteria and scorer (revision 11), `vulkan-n7-v6-d` and `vulkan-n7-v6-shared-fault` (`51e367722`) into one V6 build; add the `hudparts` and `fault pass` log lines ([criteria](N7_V6_LIMITS.md), "Lines every run must log") | CPU tests and offscreen suite pass |
+| 1 | Merge the V5-approved criteria and scorer (revision 11), `vulkan-n7-v6-d` and `vulkan-n7-v6-shared-fault` (`51e367722`) into one V6 build; add the `hudparts` and `fault pass` log lines and the `-r4_no_emissive` switch ([criteria](N7_V6_LIMITS.md), "Lines every run must log") | CPU tests and offscreen suite pass |
 | 2 | Outside review of the diff against C5, then fixes | |
 | 3 | Freeze run A, then **the torch 1200 pair for S06/S07** (below) | `43b8e278e` kept or dropped |
 | 4 | Freeze the exe and modules: `v6_freeze.py pins --exe $B\xrEngine.exe --release $B\renderer_r5_vk.dll --test $B\renderer_r5_vk_planted.dll` | hashes and scorer digest written into the limits |
@@ -18,11 +18,11 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 
 
 | # | Run | Command or script | Passes when |
 |---|---|---|---|
-| 1 | Scouting: `r4-a` with candidate frames (at least 4) per view; add `r4-sunless`, `r4-nograss` only for the census | `Run-V6.ps1 -Exe $B\xrEngine.exe -Stage r4 -Only r4-a -Frames '900,950,1000,1100'` | positions, campfire, weapon texture names, night sun disc, emissive surfaces recorded |
-| 2 | Census and selection | `census_r4.py --viewpoint <v> --r4-a <run> --frames <list> [--must <f>]` | exit 0; sizes and choice recorded |
+| 1 | Scouting: `r4-a` with candidate frames (at least 4) per view; add `r4-sunless`, `r4-nograss`, `r4-noemissive` only for the census | `Run-V6.ps1 -Exe $B\xrEngine.exe -Stage r4 -Only r4-a -Frames '900,950,1000,1100'` | positions, campfire, weapon texture names, night sun disc, emissive surfaces recorded |
+| 2 | Census and selection | `census_r4.py --viewpoint <v> --r4-a <run> [--noemissive <run>] --frames <list> [--must <f>]` | exit 0; sizes and choice recorded |
 | 3 | The lead signs frames, split and sizes | | |
 | 4 | Trim, run the tests, commit; fill the pins | `trim_v6_replays.py --views D:\VKN7\V6\views --write` | |
-| 5 | Final R4 references, five views and Val: `r4-a`, `r4-b`, `r4-sunless`, `r4-nograss` | `Run-V6.ps1 -Stage r4`, `D:\VKN7\V6d\Run-V6Val.ps1` | |
+| 5 | Final R4 references, five views and Val: `r4-a`, `r4-b`, `r4-sunless`, `r4-nograss`; `r4-noemissive` for the view that gates `self_lit` | `Run-V6.ps1 -Stage r4`, `D:\VKN7\V6d\Run-V6Val.ps1` | |
 | 6 | `vk` of every view and Val; colour not opened | `Run-V6.ps1 -Stage vk -Only vk ...` | launcher accepts |
 | 7 | R4 check of every view and Val | `score_v5.py --limits v6_r4_limits.json ... --r4-only` (Val: add `--val`) | exit 0 |
 | 8 | Vulkan: `vk-b`, shared control and fault run | `Run-V6.ps1 -Stage vk -Module ... -TestModule ...` | `score_v5.py --limits v6_r4_limits.json` |
@@ -56,6 +56,6 @@ Keep the commits only if the box count of "with" is 134 or less **and** its whol
 
 | Item | Who |
 |---|---|
-| `hudparts` and `fault pass` log lines in R4 and the module | coordinator to assign |
+| `hudparts`, `fault pass` and `-r4_no_emissive`: one code branch from the `v6-d` head with `vulkan-n7-v6-shared-fault` merged | worker C, when the coordinator says |
 | `self_lit`: view and minimum after scouting; camera spot if no planned frame shows one | worker A scouting, lead signs |
 | Grass-off fix from DX12 | waiting for their lead's acceptance |

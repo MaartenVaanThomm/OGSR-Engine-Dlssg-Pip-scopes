@@ -44,10 +44,14 @@ KINDS = ("forward", "wallmarks", "emissive", "particles", "transparent", "glass"
 # Entries of the scope lens, which the module does not draw in N7 (scopes are N8). Both sides log them
 # on a line of their own, `<tag> lens play=<n> ...`: R4 for what its nine counts include, the module for
 # what it skips. Main view only, one line per scored frame, zeros included.
+R4_RUNS = ("r4-a", "r4-b", "sunless", "nograss", "noemissive")
 LENS = {"hud_lens": "hud", "distort_lens": "distortion"}
 PLACED = ("pond", "sun")  # viewpoints that move the actor with a bind_stalker override
 ANY_SIZE = ("local_lit", "self_lit", "effects", "fire_effects", "ui")  # gated at any pixel count
 MIN_FAULT = 20000  # V6: the floor of a classed fault's size, in changed pixels of its class
+# The share of the R4 class a fault must turn bad. no_water changes about 15% of the water pixels (V5), so
+# half would fail a genuine fault; fixed before any V6 colour exists and not to be moved after.
+FAULT_SHARE = {"effects": 0.5, "water": 0.05}
 VAL_MISSING = ["blend_linear", "control"]  # what the PM comparison, and only it, runs without
 # What the digest in the signed record covers, beside the limits file.
 SCORER = ("score_v5.py", "check_run.py", "check_validation.py", "score_v3_r4.py", "score_v4.py",
@@ -154,8 +158,7 @@ def water_mask(args, depth):
 
 
 def classes_of(args, view, limits, frame, runs, records, shape):
-    """Every class from R4 data, the tree IDs, the light rows and, for self_lit, the accumulator's alpha;
-    no Vulkan colour or depth. With args.vk None (census_r4.py) the classes that need Vulkan metadata
+    """Every class from R4 data, the tree IDs and the light rows; no Vulkan colour or depth. With args.vk None (census_r4.py) the classes that need Vulkan metadata
     or a missing R4 variant are left out, and their pixels stay in the classes they would be taken from."""
     a, rec = runs["r4-a"], records["r4-a"]
     depth = r4_depth(a, rec, frame)
@@ -179,9 +182,11 @@ def classes_of(args, view, limits, frame, runs, records, shape):
            "trees": trees & ~weapon & ~grass, "unlit": unlit & ~weapon & ~grass & ~trees}
     out["opaque"] = geometry & ~(out["weapon"] | out["grass"] | out["trees"] | out["unlit"])
     wanted = view["min_class_pixels"]
-    if "self_lit" in wanted and args.vk:  # accum_lamp and accum_emissivel write the alpha
-        accum = v3.read(args.vk / "m" / f"f{frame}" / "main.accum.raw", "<f2", shape + (4,))
-        out["self_lit"] = geometry & (accum[..., 3] != 0)
+    if "self_lit" in wanted and "noemissive" in runs:  # what R4's two emissive passes change
+        off = plane(runs["noemissive"], records["noemissive"], frame, "pre_tonemap", "scene_color")
+        with np.errstate(invalid="ignore"):
+            lit_up = np.abs(colour(encoded) - colour(off)).max(axis=-1) > 1.0 / 256
+        out["self_lit"] = geometry & lit_up & ~weapon
     if "local_lit" in wanted and args.vk:
         lights = lit.read_lights(args.vk / "l" / f"f{frame}" / "main.lights")
         out["local_lit"] = lit.local_lit(position, plane(a, rec, frame, "gbuffer", "color"), encoded, lights)["mask"]
@@ -302,6 +307,12 @@ def check_sizes(view):
     sizes.update({n: s["min_pixels"] for n, s in view["faults"].items() if s.get("min_pixels") is not None})
     for name, size in sizes.items():
         need(type(size) is int and size > 0, f"limits: the size of {name} is {size!r}, want a whole number above 0")
+
+
+def fault_size(kind, class_pixels):
+    """V6 (M08): the pixels of its class a fault must turn bad."""
+    need(kind in FAULT_SHARE, f"limits: no fault size is defined for the class {kind}")
+    return max(MIN_FAULT, math.ceil(class_pixels * FAULT_SHARE[kind]))
 
 
 def shared_fault(view, frames, computed=False):
@@ -432,10 +443,11 @@ def check_pins(runs, limits, view, val):
     differ = {line.split()[0] for line in lines[0] ^ lines[1] if line.split()}
     need(differ <= {"r2_sun_lumscale"}, f"sunless: run.ltx differs from r4-a in more than r2_sun_lumscale: "
                                         f"{sorted(differ)}")
-    for name in ("r4-a", "r4-b", "sunless", "nograss"):
-        command = re.search(r"CommandLine: .*", (runs[name] / "game.log").read_text(errors="replace"))[0]
-        has = bool(re.search(r"(?<=\s)-r4_no_grass(?=[\s\]])", command))
-        need(has == (name == "nograss"), f"{name}: -r4_no_grass is {'on' if has else 'not on'} its command line")
+    for name, run in runs.items():
+        command = re.search(r"CommandLine: .*", (run / "game.log").read_text(errors="replace"))[0]
+        for switch, owner in (("-r4_no_grass", "nograss"), ("-r4_no_emissive", "noemissive")):
+            has = bool(re.search(rf"(?<=\s){switch}(?=[\s\]])", command))
+            need(has == (name == owner), f"{name}: {switch} is {'on' if has else 'not on'} its command line")
 
 
 def check_hud(runs, roles, frames, texture, progressive):
@@ -484,6 +496,11 @@ def score(args):
     empty = r4_empty(view, frames)
     replay_set = "v6" if v6 else "v5"
     runs = {"r4-a": args.r4_a, "r4-b": args.r4_b, "sunless": args.sunless, "nograss": args.nograss, "vk": args.vk}
+    if "self_lit" in view["min_class_pixels"]:
+        need(args.noemissive, "self_lit needs --noemissive, the R4 run with -r4_no_emissive")
+        runs["noemissive"] = args.noemissive
+    else:
+        need(not args.noemissive, f"--noemissive: {args.viewpoint} does not gate self_lit")
     faults = dict(args.fault or [])
     need(set(faults) <= set(view["faults"]), f"unknown fault for {args.viewpoint}: {set(faults) - set(view['faults'])}")
     if not args.r4_only:
@@ -503,7 +520,7 @@ def score(args):
         other = seen.setdefault(run.resolve(), name)
         need(other == name or bool(shared) and {other, name} == {"control", f"fault-{shared[0]}"},
              f"{name}: the same folder as {other}")
-    roles = {name: "r4" if name in ("r4-a", "r4-b", "sunless", "nograss") else "vk" for name in runs}
+    roles = {name: "r4" if name in R4_RUNS else "vk" for name in runs}
 
     base = v3.hashes(args.r4_a)
     if view.get("placed", args.viewpoint in PLACED):
@@ -569,7 +586,7 @@ def score(args):
         check_modules(runs, limits)
         counts.update({n: draw_counts(runs[n], n, frames) for n in ("vk", "vk-b")})
 
-    records = {name: manifest(run) for name, run in runs.items() if name in ("r4-a", "r4-b", "sunless", "nograss")}
+    records = {name: manifest(run) for name, run in runs.items() if name in R4_RUNS}
     failures, report_frames, prepared, totals = [], {}, {}, {}
     control_totals, fault_totals = {}, {}  # shared fault: the class sizes of each pair of frames
     for frame in frames:
@@ -637,8 +654,8 @@ def score(args):
     sizes = {}
     if shared:
         kind, need_pixels = shared[1]["class"], shared[1]["min_pixels"]
-        if kind and v6:  # M08: half the R4 class on the fault frames, never below the floor
-            need_pixels = sizes[shared[0]] = max(MIN_FAULT, math.ceil(fault_totals.get(kind, 0) / 2))
+        if kind and v6:  # M08: a share of the R4 class on the fault frames, never below the floor
+            need_pixels = sizes[shared[0]] = fault_size(kind, fault_totals.get(kind, 0))
         if kind and fault_totals.get(kind, 0) < need_pixels:
             failures.append(f"only {fault_totals.get(kind, 0)} {kind} pixels over the fault frames, need {need_pixels}")
 
@@ -658,6 +675,10 @@ def score(args):
         return report
 
     moved = {name: [0, 0] for name in faults}
+    if "self_lit" in view["min_class_pixels"]:  # reported beside the class, not the class
+        report["vk_accum_alpha_pixels"] = {
+            str(f): int((v3.read(args.vk / "m" / f"f{f}" / "main.accum.raw", "<f2",
+                                 prepared[f][5] + (4,))[..., 3] != 0).sum()) for f in frames}
     outside = {name: [0, 0] for name in faults}
     control_failed = False
     for frame in frames:
@@ -763,6 +784,7 @@ def main(argv=None):
     for flag in ("--r4-a", "--r4-b", "--sunless", "--nograss", "--vk"):
         p.add_argument(flag, type=Path, required=True)
     p.add_argument("--vk-b", type=Path)
+    p.add_argument("--noemissive", type=Path, help="V6, the view that gates self_lit: R4 with -r4_no_emissive")
     p.add_argument("--control", type=Path, help="test DLL with no fault set: stock, pond, fire, shots, sun")
     p.add_argument("--fault", type=fault_argument, action="append", help="name=run folder")
     p.add_argument("--level", help="level.geom, pond only")

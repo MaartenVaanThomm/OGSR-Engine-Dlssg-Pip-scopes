@@ -8,7 +8,7 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. 
 
 | # | Step |
 |---|---|
-| 1 | Scout at least 4 candidate frames per view with `census_r4.py` (R4 only: `r4-a`, plus `r4-sunless` and `r4-nograss` where the census needs them). It needs no signed limits and reads no Vulkan file |
+| 1 | Scout at least 4 candidate frames per view with `census_r4.py` (R4 only: `r4-a`, plus `r4-sunless`, `r4-nograss` and `r4-noemissive` where the census needs them). It needs no signed limits and reads no Vulkan file |
 | 2 | Record the candidates' class sizes and the chosen four (the selection rule is in `census_r4.py`: every class minimum over F1+F2, twice the fault floor over F3+F4, the largest smallest ratio, ties to the earliest plays). `shots` must include one frame during recoil (`--must`). If scouting shows an NPC in `day`, that frame must be included |
 | 3 | The lead signs the four frames, the F1/F2 to F3/F4 split (`fault_from`), and the class sizes |
 | 4 | Trim the replays, then hash: fill the pins |
@@ -17,7 +17,7 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. 
 | 7 | `score_v5.py --r4-only` for every view, the PM comparison included |
 | 8 | Everything else |
 
-A class that turns out too small after signing is a failure, or a new signed cycle. A frame is never swapped. `trees`, `local_lit` and `self_lit` are not measurable from R4: they are first checked at step 7.
+A class that turns out too small after signing is a failure, or a new signed cycle. A frame is never swapped. `trees` and `local_lit` are not measurable from R4: they are first checked at step 7.
 
 **Embargo:** no V6 comparison colour of a scored view is looked at before its step 7 passed. That includes preview pictures and preview video of those views.
 
@@ -39,7 +39,8 @@ The scorer refuses a V6 run set unless every one of these holds. `v6_freeze.py p
 | one run folder given in two roles (the shared control and fault run is the one exception) |
 | a run folder with `failed.txt` |
 | `r4-sunless` whose `run.ltx` differs from `r4-a`'s in anything but `r2_sun_lumscale` |
-| `r4-nograss` without `-r4_no_grass` on its command line, or another R4 run with it |
+| `r4-nograss` without `-r4_no_grass` on its command line, or another run with it |
+| `r4-noemissive` without `-r4_no_emissive` on its command line, or another run with it |
 
 **Freeze condition:** the build merges the fault-from switch of `vulkan-n7-v6-shared-fault` (`51e367722`). The release DLL holds no `OGSR_VK_V5_FAULT` string; the test DLL holds `OGSR_VK_V5_FAULT_FROM`. `v6_freeze.py pins` refuses otherwise.
 
@@ -92,9 +93,9 @@ The three GalaxyOverlay layer-name warnings before the device is ready are loade
 
 Every size is a whole number above 0.
 
-**`self_lit`:** pixels with geometry whose accumulator alpha is not 0 in the Vulkan dump (`main.accum.raw`: `accum_lamp` and `accum_emissivel`). 2% limit as the other classes, gated at any size. At least one view must list a minimum for it, or the scorer refuses; the view and the minimum are set after R4 scouting. If no planned frame shows a lit surface, the nearest Cordon camera spot that does is proposed to the lead before scouting ends.
+**`self_lit`:** pixels with geometry, less the weapon, where R4's `encoded` stage differs by more than 1/256 between `r4-a` and `r4-noemissive`. 2% limit as the other classes, gated at any size. At least one view must list a minimum for it, or the scorer refuses; the view and the minimum are set after R4 scouting. If no planned frame shows a lit surface, the nearest Cordon camera spot that does is proposed to the lead before scouting ends.
 
-R4 has no alpha dump. Proposed R4-side way to find these pixels: the same frame with emissive draws on and off, which needs an R4 diagnostic switch that does not exist today. Until then scouting goes by `R4DUMP drawcounts emissive=<n>`, which shows that emissive surfaces are drawn, not that they are visible.
+`r4-noemissive` is one extra R4 run, only for a view that gates `self_lit` (`--noemissive`), with `-r4_no_emissive`: the switch skips both R4 emissive passes (accumulator and forward), under the guards of `-r4_no_grass`, and leaves normal R4 unchanged. The scorer requires it on that run's command line and on no other. **The switch does not exist yet; it is a freeze condition.** The number of pixels whose Vulkan accumulator alpha is not 0 is reported beside the class (`vk_accum_alpha_pixels`); it is not the class.
 
 **Foliage:** the limit of `trees` and `grass` stays 5%. The report lists every frame and stage above 2% (`foliage_above_2pct`).
 
@@ -119,7 +120,14 @@ The test DLL runs once per viewpoint with `OGSR_VK_V5_FAULT=<name>` and `OGSR_VK
 | `pond` | `no_water` (`water`) | same |
 | `day`, `sun` | `blend_linear`, `no_shafts` (no class) | at least 200 good to bad in the picture, and the log shows the pass switched |
 
-Fault size = max(20000, half the R4 class size on F3+F4, rounded up), computed by the scorer (`fault_sizes` in the report); `min_pixels` stays null in the limits. Every fault also needs 20 good to bad per bad to good. Changes outside the class are reported (`outside_class`), not counted.
+Fault size, computed by the scorer (`fault_sizes` in the report; `min_pixels` stays null in the limits):
+
+| Class | Fault size |
+|---|---|
+| `effects` | max(20000, half the R4 class on F3+F4, rounded up) |
+| `water` | max(20000, 5% of the R4 class on F3+F4, rounded up) |
+
+Why the two differ (V5 numbers): `no_particles` turned 414,379 pixels bad against 414,195 class pixels in `shots`, 693 against 718 in `fire`, so half holds. `no_water` turned 258,699 bad against 1,680,622 water pixels, 15% (the count is not limited to the class), so half would fail a genuine fault. These shares are set before any V6 colour exists and do not move afterwards. Every fault also needs 20 good to bad per bad to good. Changes outside the class are reported (`outside_class`), not counted.
 
 ## PM weapon comparison
 
