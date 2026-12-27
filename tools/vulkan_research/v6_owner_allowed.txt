@@ -1,0 +1,36 @@
+# NOT DRAWN names an owner session may log: the "Missing in this build" table of v6session.md, read from the
+# code (vk_level_backend.cpp refusedSetting, vk_refused_settings.h). Any other name leaves the session OPEN.
+# Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker B
+scope_lens
+scope
+rain
+thunderbolt
+wetness
+wet_surfaces
+hud_rain_drops
+rain_drops
+depth_of_field
+motion_blur
+night_vision
+heat_vision
+color_map
+ssfx_lut
+visor
+gas_mask
+pda_3d
+item_ui
+lamp_flares
+old_style_flare
+sun_details
+volumetric_lights
+volumetric_smoke
+sunshafts_volumetric
+sunshafts_manowar
+anti_aliasing
+ambient_occlusion
+ssfx_shadows
+ssfx_sss
+sky_debanding
+indirect_light
+faded_portals
+save_thumbnail
