@@ -7,6 +7,8 @@
 
 #include <windows.h>
 
+#include <cstdint>
+#include <cstdlib>
 #include <cstring>
 
 namespace gamevk::planted
@@ -48,9 +50,24 @@ inline const char* v5Name()
     return length && length < sizeof(text) ? text : nullptr;
 }
 
+// A shared control and fault run (V6): with OGSR_VK_V5_FAULT_FROM=N the fault is
+// on only while a captured frame of play N or later is recorded. Without it the
+// fault is always on.
+inline int32_t capturedPlay = -1; // of the frame being recorded; -1: not captured
+
+inline bool v5Active()
+{
+    char text[16]{};
+    const DWORD length = GetEnvironmentVariableA("OGSR_VK_V5_FAULT_FROM", text, sizeof(text));
+    if (!length)
+        return true;
+    const int from = length < sizeof(text) ? std::atoi(text) : 0;
+    return from > 0 && capturedPlay >= from; // a bad value leaves it off, which the scorer refuses
+}
+
 inline bool v5(const char* fault)
 {
     const char* set = v5Name();
-    return set && !std::strcmp(set, fault);
+    return set && !std::strcmp(set, fault) && v5Active();
 }
 }

@@ -2494,8 +2494,11 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     };
     const vk_frame::Meadow* meadow = sections ? sections->meadow : nullptr;
 #ifdef R5VK_PLANTED
+    planted::capturedPlay = scene.capturePlay; // the display stage below reads it too
     if (planted::v5Name() && s.log)
         s.log("R5VK test switch OGSR_VK_V5_FAULT=%s", planted::v5Name());
+    if (planted::v5Name() && s.log && scene.capturePlay >= 0)
+        s.log("R5VK collect fault play=%d state=%s", scene.capturePlay, planted::v5Active() ? "on" : "off");
     if (planted::v5("no_grass"))
         meadow = nullptr;
 #endif
