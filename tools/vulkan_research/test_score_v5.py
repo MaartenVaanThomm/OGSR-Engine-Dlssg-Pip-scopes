@@ -366,6 +366,7 @@ class Score(unittest.TestCase):
             self.vk(name, module=TEST if name == "control" else RELEASE, frames=frames)
         limits = json.loads(s.LIMITS.read_text())
         limits["viewpoints"]["pond"].update(faults={}, min_class_pixels={"water": 1, "sky": 1})
+        del limits["viewpoints"]["pond"]["r4_empty_entries"]  # test_score_v5_empty.py covers the table
         s.LIMITS.write_text(json.dumps(limits))
         level, log = write_level(self.root)
         how = {"viewpoint": "pond", "faults": ()}

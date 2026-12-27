@@ -89,6 +89,7 @@
    "faults": {}
   },
   "pond": {
+   "r4_empty_entries": null,
    "frames": [900, 1100],
    "min_class_pixels": {
     "sky": 20000,
@@ -118,6 +119,7 @@
    "control": true
   },
   "shots": {
+   "r4_empty_entries": null,
    "frames": [
     998,
     1004

@@ -211,6 +211,25 @@ def draw_counts(run, name, frames):
     return out
 
 
+def r4_empty(view, frames):
+    """The second amendment's table: {frame: {"raw": R4's counts, "empty": entries that draw nothing}}.
+    A viewpoint without the key needs none; null means it is not measured yet."""
+    if "r4_empty_entries" not in view:
+        return None
+    table = view["r4_empty_entries"]
+    need(table is not None, "r4_empty_entries is not filled: the R4 measurement has not been committed")
+    need(set(table) == {str(f) for f in frames}, f"r4_empty_entries must list exactly the scored frames {frames}")
+    for frame, row in table.items():
+        need(set(row) == {"raw", "empty"}, f"r4_empty_entries {frame}: want 'raw' and 'empty'")
+        for side, counts in row.items():
+            need(set(counts) == set(KINDS), f"r4_empty_entries {frame} {side}: want every one of {KINDS}")
+            need(all(type(v) is int and v >= 0 for v in counts.values()),
+                 f"r4_empty_entries {frame} {side}: counts must be whole numbers, 0 or more")
+        need(all(row["empty"][k] <= row["raw"][k] for k in KINDS),
+             f"r4_empty_entries {frame}: more empty entries than entries")
+    return {int(frame): row for frame, row in table.items()}
+
+
 def dll_hash(run, name):
     got = v3.hashes(run).get("dll")
     need(got, f"{name}: hashes.json lacks the module DLL")
@@ -281,6 +300,7 @@ def score(args):
     need(view.get("before_exposure_settles") or min(frames) >= limits["first_frame"],
          f"frames before {limits['first_frame']}: the exposure has not settled")
 
+    empty = r4_empty(view, frames)
     replay_set = "v6" if "day" in limits["viewpoints"] else "v5"
     runs = {"r4-a": args.r4_a, "r4-b": args.r4_b, "sunless": args.sunless, "nograss": args.nograss, "vk": args.vk}
     faults = dict(args.fault or [])
@@ -355,11 +375,22 @@ def score(args):
         if not abs(again / exposure - 1) <= limits["exposure"]["r4_repeat_max_relative"]:
             failures.append(f"frame {frame} R4 repeat exposure {again} against {exposure}")
         prepared[frame] = (ref, classes, geometry, weapon, exposure, shape)
+    if empty:  # the table holds only if these R4 runs have the lists it was measured on
+        for name in ("r4-a", "r4-b"):
+            for frame in frames:
+                differ = {k: (counts[name][frame][k], empty[frame]["raw"][k]) for k in KINDS
+                          if counts[name][frame][k] != empty[frame]["raw"][k]}
+                if differ:
+                    failures.append(f"frame {frame} raw R4 counts of {name} differ from the measured table "
+                                    f"(this run, table): {differ}")
     for name, got in counts.items():
         for frame in frames:
             a, b = counts["r4-a"][frame], got[frame]
-            # R4's counts include the lens, the module's do not: take it out of the R4 side only.
-            drawn = lambda c, r4: {k: c[k] - sum(c[n] for n, kind in LENS.items() if r4 and kind == k) for k in KINDS}
+            # R4's counts include the lens and entries that draw nothing, the module's do not: take both
+            # out of the R4 side only.
+            nothing = empty[frame]["empty"] if empty else dict.fromkeys(KINDS, 0)
+            drawn = lambda c, r4: {k: c[k] - (nothing[k] if r4 else 0)
+                                   - sum(c[n] for n, kind in LENS.items() if r4 and kind == k) for k in KINDS}
             left, right = drawn(a, True), drawn(b, name.startswith("r4"))
             differ = {k: (left[k], right[k]) for k in KINDS if left[k] != right[k]}
             differ.update({k: (a[k], b[k]) for k in LENS if a[k] != b[k]})
@@ -373,7 +404,7 @@ def score(args):
             failures.append(f"only {totals.get(name, 0)} {name} pixels over all frames, need {need_pixels}")
 
     report = {"viewpoint": args.viewpoint, "limits": limits, "frames": report_frames, "class_pixels": totals,
-              "draw_counts": counts, "not_covered": not_covered, "over_frames": over, "failures": failures}
+              "draw_counts": counts, "r4_empty_entries": empty, "not_covered": not_covered, "over_frames": over, "failures": failures}
     if args.r4_only or failures:
         report["vulkan_scored"] = False
         report["status"] = "gate_failed" if failures else "gate_passed"

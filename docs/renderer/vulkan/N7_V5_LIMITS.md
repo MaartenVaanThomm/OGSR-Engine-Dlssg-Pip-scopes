@@ -8,6 +8,22 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
 V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R4 with the same executable, ltx, replay, save and wind.
 
+## Second amendment: R4 entries that draw nothing
+
+Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026, on the lead's decision. **To be signed by the lead.** Made **after** the draw counts had been seen, like the lens amendment. No Vulkan colour has been scored.
+
+| Item | Rule |
+|---|---|
+| What is taken out | R4 entries that draw nothing (no live particles, or not a sprite effect), before the comparison. What remains must be equal for every kind |
+| How many | a fixed table per viewpoint, scored frame and kind, measured on R4 only by the diagnostic run and committed before scoring |
+| Guard | R4's raw counts in `r4-a` and `r4-b` must equal the raw counts of that measurement, so the table cannot hide a change |
+| Where | `v5_r4_limits.json`, `viewpoints.<view>.r4_empty_entries`: `{"<frame>": {"raw": {<nine kinds>}, "empty": {<nine kinds>}}}` |
+| Views | `pond` and `shots`. Both are `null` until measured, and `score_v5.py` refuses them. The other views have no table and their counts are compared as before |
+
+The module's counts are not changed. The lens rule applies as before, on top of this one. Only the draw count rule changes; the pixel, tile and weapon gates are as signed.
+
+**Table not filled yet.** Whoever fills it records here the exe and the run folder of the measurement.
+
 ## Revision 9: shorter replays for fire, torch and shots
 
 Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026, on the lead's decision. **To be signed by the lead with the freeze.** Committed before any V5 scoring run and before any Vulkan colour is scored.
@@ -192,7 +208,7 @@ All module dumps are full size, tightly packed, no header. Every captured frame 
 | Exit code | every run, R4 and Vulkan, has `exit.txt` holding `0`; else refused |
 | Nothing left out | a run whose `game.log` has a line containing `NOT DRAWN` is refused. One exception: `NOT DRAWN scope play=<n>` counts only if `n` is a scored frame |
 | Module | `hashes.json` records `renderer_r5_vk.dll`. `vk`, `vk-b` and the `no_grass` run have `release_module_sha256` of the limits file (set at approval; empty refuses). Control and the other fault runs share one other hash |
-| Draw counts | per scored frame, equal in `r4-a`, `r4-b`, `vk` and `vk-b` for every kind, after the logged scope lens entries are taken out of the R4 counts (below) |
+| Draw counts | per scored frame, equal in `r4-a`, `r4-b`, `vk` and `vk-b` for every kind, after the logged scope lens entries (below) and the measured entries that draw nothing (second amendment) are taken out of the R4 counts |
 
 | Class | Source |
 |---|---|
