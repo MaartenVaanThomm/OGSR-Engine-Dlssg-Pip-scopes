@@ -4018,11 +4018,17 @@ private:
         auto blur2 = postBlur_.output(slotIndex, BlurImage::blur2);
         if (mapBeforeBlur)
         {
+            // R4 builds bloom from the image with the lens already in it (lead item 104, part 1).
+            // Hybrid keeps its existing back mask for shafts, without display reconstruction.
+            const auto lensInput = r5_audit::nativeOnlyRequested() && main.lensExposure > 0.f &&
+                r5_reticle::lensLayersEnabled() &&
+                r5_reticle::lensTraceMode() == 0 ? reticle_.lensLayers(slotIndex) : r5_reticle::LensLayerInputs{};
             HRESULT hr = postBloom_.recordMap(device, list, slotIndex, display, settings.grade,
                 response.exposureScale, main.color.Get(),
                 main.shaftsTermActive ? main.shaftsTerm.Get() : nullptr,
                 r5_reticle::lensLayersEnabled() && r5_reticle::lensTraceMode() == 0
-                    ? reticle_.lensLayers(slotIndex).back : nullptr);
+                    ? reticle_.lensLayers(slotIndex).back : nullptr,
+                lensInput.scope1, lensInput.scope2, main.lensExposure);
             if (FAILED(hr))
                 return hr;
             hr = postBlur_.recordBloomBlur2(device, list, slotIndex, postBloom_.mapOutput(slotIndex), display);

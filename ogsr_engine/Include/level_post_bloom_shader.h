@@ -1,6 +1,7 @@
 #pragma once
 
 #include "level_r4_aces_shader.h"
+#include "level_lens_display_shader.h"
 
 namespace level_post_bloom_shader
 {
@@ -67,16 +68,21 @@ cbuffer MapConstants : register(b0)
     float gradeExposure;
     float gradeSaturation;
     float responseExposureScale;
+    float lensExposure;
+    uint lensDisplayInput;
 };
 
 Texture2D<float4> postLensScene : register(t0);
 #ifdef R5_SHAFTS_TERM
 Texture2D<float4> shaftsTerm : register(t1);
 Texture2D<float4> lensBack : register(t2);
+Texture2D<float4> lensScope1 : register(t3);
+Texture2D<float4> lensScope2 : register(t4);
 #endif
 
 )",
     level_r4_aces_shader::source,
+    level_lens_display_shader::source,
     R"(
 float4 PSMain(float4 position : SV_Position) : SV_Target0
 {
@@ -88,6 +94,10 @@ float4 PSMain(float4 position : SV_Position) : SV_Target0
     // As in grade, pure glass gets none: R4 draws the lens after the shafts.
     if (lensBack.Load(int3(int2(position.xy), 0)).a != 1.0f)
         display = saturate(display + shaftsTerm.Load(int3(int2(position.xy), 0)).rgb * (1.0f - display));
+    // R4 draws the lens first and builds bloom from that finished image.
+    else if (lensDisplayInput != 0u)
+        display = r5LensOverlays(r5LensPlain(lensBack.Load(int3(int2(position.xy), 0)).rgb, lensExposure),
+            lensScope1.Load(int3(int2(position.xy), 0)), lensScope2.Load(int3(int2(position.xy), 0)), lensExposure);
 #endif
     return float4(display, 1.0f);
 }

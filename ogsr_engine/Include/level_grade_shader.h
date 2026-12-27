@@ -1,6 +1,7 @@
 #pragma once
 
 #include "level_r4_aces_shader.h"
+#include "level_lens_display_shader.h"
 
 // level_grade_shader.h — native presentation grade pass shader
 // (N8 M1 1I-GPU). Assembles a single HLSL source at compile time.
@@ -71,6 +72,7 @@ SamplerState linearWrap : register(s1);
 
 )",
     level_r4_aces_shader::source,
+    level_lens_display_shader::source,
     R"(
 struct VSOutput
 {
@@ -117,13 +119,6 @@ float encodeSrgb(float v)
     v = min(v, 1.0f);
     return v <= 0.0031308f ? 12.92f * v
         : 1.055f * pow(saturate(v), 1.0f / 2.4f) - 0.055f;
-}
-
-// R4 reticle RGB response, using the exposure applied by this grade draw.
-float3 lensOverlayResponse(float3 rgb)
-{
-    const float3 x = rgb * exposureScale;
-    return x * (1.0f + x / (1.7f * 1.7f)) / (1.0f + x);
 }
 
 // R4 r3/img_corrections.h, as called by combine_2_naa after blend_soft.
@@ -362,8 +357,7 @@ float4 PSMain(VSOutput input) : SV_Target0
     {
         const float4 scope1 = t_lensScope1.Load(int3(pixel, 0));
         const float4 scope2 = t_lensScope2.Load(int3(pixel, 0));
-        mapped = lerp(mapped, lensOverlayResponse(scope1.rgb), scope1.a);
-        mapped = lerp(mapped, lensOverlayResponse(scope2.rgb), scope2.a);
+        mapped = r5LensOverlays(mapped, scope1, scope2, exposureScale);
     }
 #ifdef S6_LENS_FLARE
     // combine_2_naa: after blend_soft, before img_corrections.

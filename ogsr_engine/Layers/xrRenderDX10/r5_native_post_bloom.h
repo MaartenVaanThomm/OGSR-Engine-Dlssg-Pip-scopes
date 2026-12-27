@@ -32,7 +32,8 @@ public:
     HRESULT recordMap(ID3D12Device* device, ID3D12GraphicsCommandList* list, std::size_t slot,
         level_post_bloom::Extent display, const level_post_bloom::ColorGrade& grade,
         float exposureScale, ID3D12Resource* scene, ID3D12Resource* shaftsTerm = nullptr,
-        ID3D12Resource* lensBack = nullptr)
+        ID3D12Resource* lensBack = nullptr, ID3D12Resource* lensScope1 = nullptr,
+        ID3D12Resource* lensScope2 = nullptr, float lensExposure = 0.f)
     {
         if (!device || !list || slot >= Slots || !matches(scene, display, kFormat) ||
             !(scene->GetDesc().Flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET))
@@ -52,30 +53,32 @@ public:
         // The target's RTV stays in the plain map heap; only the draw differs.
         Pipeline* drawPipeline = &pipeline;
         UINT srvCount = 1;
-        if (shaftsTerm)
+        const bool lensInput = lensBack && lensScope1 && lensScope2;
+        if (shaftsTerm || lensInput)
         {
-            if (!matches(shaftsTerm, display, kFormat))
+            if (shaftsTerm && !matches(shaftsTerm, display, kFormat))
                 return E_INVALIDARG;
             hr = ensurePipeline(device, mapShaftsPipeline_, Stage::mapShafts);
             if (FAILED(hr))
                 return hr;
             drawPipeline = &mapShaftsPipeline_;
-            srvCount = 3;
+            srvCount = 5;
         }
         auto srvCpu = drawPipeline->srvHeap->GetCPUDescriptorHandleForHeapStart();
         srvCpu.ptr += slot * srvCount * drawPipeline->srvStride;
         device->CreateShaderResourceView(scene, nullptr, srvCpu);
-        if (shaftsTerm)
+        if (srvCount == 5)
         {
-            srvCpu.ptr += drawPipeline->srvStride;
-            device->CreateShaderResourceView(shaftsTerm, nullptr, srvCpu);
-            srvCpu.ptr += drawPipeline->srvStride;
-            D3D12_SHADER_RESOURCE_VIEW_DESC view{}; // null without lens layers
+            D3D12_SHADER_RESOURCE_VIEW_DESC view{}; // describes the null inputs
             view.Format = kFormat;
             view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
             view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
             view.Texture2D.MipLevels = 1;
-            device->CreateShaderResourceView(lensBack, &view, srvCpu);
+            for (ID3D12Resource* input : {shaftsTerm, lensBack, lensScope1, lensScope2})
+            {
+                srvCpu.ptr += drawPipeline->srvStride;
+                device->CreateShaderResourceView(input, &view, srvCpu);
+            }
         }
         auto srvGpu = drawPipeline->srvHeap->GetGPUDescriptorHandleForHeapStart();
         srvGpu.ptr += slot * srvCount * drawPipeline->srvStride;
@@ -88,6 +91,7 @@ public:
         list->ResourceBarrier(2, barriers);
         const std::array<float, level_post_bloom::mapConstantCount> constants{
             grade.color[0], grade.color[1], grade.color[2], grade.exposure, grade.saturation, exposureScale,
+            lensExposure, std::bit_cast<float>(lensInput ? 1u : 0u),
         };
         bindPipeline(list, *drawPipeline);
         draw(list, display, constants, srvGpu, rtv);
@@ -494,7 +498,7 @@ private:
             constantCount = static_cast<UINT>(level_post_bloom::mapConstantCount);
             break;
         case Stage::mapShafts:
-            range.NumDescriptors = 3;
+            range.NumDescriptors = 5;
             constantCount = static_cast<UINT>(level_post_bloom::mapConstantCount);
             break;
         case Stage::build:

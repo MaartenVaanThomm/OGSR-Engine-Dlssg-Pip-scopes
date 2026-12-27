@@ -1188,9 +1188,9 @@ TEST(LevelReticle, LensLayersGradeKeepsSceneFallbackAndAlpha) {
 TEST(LevelReticle, LensLayersGradeBlendsStraightOverlaysInDisplayOrder) {
     const std::string src(level_grade_shader::source);
     CHECK(src.find(
-        "float3 lensOverlayResponse(float3 rgb)\n"
+        "float3 r5LensOverlayResponse(float3 rgb, float exposure)\n"
         "{\n"
-        "    const float3 x = rgb * exposureScale;\n"
+        "    const float3 x = rgb * exposure;\n"
         "    return x * (1.0f + x / (1.7f * 1.7f)) / (1.0f + x);\n"
         "}") != std::string::npos);
     const auto encode = src.find("encodeSrgb(displayMap(sceneLinear.b))");
@@ -1199,9 +1199,7 @@ TEST(LevelReticle, LensLayersGradeBlendsStraightOverlaysInDisplayOrder) {
         "    {\n"
         "        const float4 scope1 = t_lensScope1.Load(int3(pixel, 0));\n"
         "        const float4 scope2 = t_lensScope2.Load(int3(pixel, 0));\n"
-        "        mapped = lerp(mapped, lensOverlayResponse(scope1.rgb), scope1.a);\n"
-        "        mapped = lerp(mapped, lensOverlayResponse(scope2.rgb), scope2.a);\n"
-        "    }", encode);
+        "        mapped = r5LensOverlays(mapped, scope1, scope2, exposureScale);\n", encode);
     CHECK(src.find("mapped = imgCorrections(mapped);", overlays) != std::string::npos);
 }
 

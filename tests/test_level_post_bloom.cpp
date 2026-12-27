@@ -7,6 +7,7 @@
 #include <d3d11shader.h>
 #include <d3dcompiler.h>
 #include <limits>
+#include <string>
 #include <string_view>
 #include <wrl/client.h>
 
@@ -170,6 +171,35 @@ TEST(LevelPostBloom, BloomSourceMapCompilesAndMatchesRootConstants)
     CHECK(SUCCEEDED(reflection->GetResourceBindingDescByName("postLensScene", &scene)));
     CHECK_EQ(scene.BindPoint, 0u);
     CHECK(scene.Type == D3D_SIT_TEXTURE);
+}
+
+TEST(LevelPostBloom, LensMapReflectsShaftsAndDisplayInputs)
+{
+    const std::string source = std::string("#define R5_SHAFTS_TERM 1\n") + level_post_bloom_shader::map;
+    const auto reflection = compileAndReflect(source, "lens_map", level_post_bloom_shader::source);
+    if (!reflection)
+        return;
+
+    UINT slot = 0;
+    for (const char* name : {"postLensScene", "shaftsTerm", "lensBack", "lensScope1", "lensScope2"})
+    {
+        D3D11_SHADER_INPUT_BIND_DESC texture{};
+        CHECK(SUCCEEDED(reflection->GetResourceBindingDescByName(name, &texture)));
+        CHECK_EQ(texture.BindPoint, slot);
+        CHECK(texture.Type == D3D_SIT_TEXTURE);
+        ++slot;
+    }
+    auto* const constants = reflection->GetConstantBufferByName("MapConstants");
+    UINT offset = 24;
+    for (const char* name : {"lensExposure", "lensDisplayInput"})
+    {
+        D3D11_SHADER_VARIABLE_DESC field{};
+        CHECK(SUCCEEDED(constants->GetVariableByName(name)->GetDesc(&field)));
+        CHECK_EQ(field.StartOffset, offset);
+        CHECK_EQ(field.Size, 4u);
+        CHECK((field.uFlags & D3D_SVF_USED) != 0u);
+        offset += 4;
+    }
 }
 
 TEST(LevelPostBloom, BuildResponseCompilesAndMatchesRootConstants)
