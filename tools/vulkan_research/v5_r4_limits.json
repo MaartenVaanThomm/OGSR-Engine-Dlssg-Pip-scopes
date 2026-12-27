@@ -103,7 +103,7 @@
    "control": true
   },
   "fire": {
-   "frames": [490],
+   "frames": [410, 490],
    "before_exposure_settles": true,
    "stages": ["encoded"],
    "box": [1330, 360, 1730, 560],

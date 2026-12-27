@@ -280,7 +280,7 @@ class Score(unittest.TestCase):
             self.vk(name, module=TEST if name == "control" else RELEASE, frames=[490])
         limits = json.loads(s.LIMITS.read_text())
         view = limits["viewpoints"]["fire"]
-        view.update(box=[0, 40, 32, 56], faults={}, min_class_pixels={"fire_effects": 16})
+        view.update(frames=[490], box=[0, 40, 32, 56], faults={}, min_class_pixels={"fire_effects": 16})
         s.LIMITS.write_text(json.dumps(limits))
         return {"viewpoint": "fire", "faults": ()}
 

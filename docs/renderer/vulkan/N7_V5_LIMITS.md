@@ -25,6 +25,28 @@ The lead's expectation was wrong: a refusal in play has been fatal by design sin
 
 V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R4 with the same executable, ltx, replay, save and wind.
 
+## Third amendment: a second fire frame
+
+Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026, on the lead's ruling. **To be signed by the lead before `fire` is scored.** Made **after** the R4 result on the signed frame had been seen. No Vulkan colour of `fire` has been read.
+
+**What was seen.** `score_v5.py --r4-only` on `fire` (frame 490, exe `05045cd951a4`, `D:\VKN7\v5final`) failed with 250 `fire_effects` pixels against the signed minimum of 400 (`D:\VKN7\v5final\scores\fire-r4.json`). `local_lit` met its minimum (400 of 300). The scouting run on an earlier exe had 474.
+
+**Ruling.** One R4 scouting run (C3 exe, `fire-r9.imr`), dumps at play 400 to 510 in steps of 10; 510 is the last frame the 30-frame margin allows. Selection fixed beforehand: add the frame with the most `fire_effects` pixels in the signed box; if 490 plus that frame is still under 400, the second as well; if three frames are not enough, stop. A chosen frame whose R4 picture does not show the fire inside the box is out, and the next largest is taken.
+
+**Scouting table** (`D:\VKN7\o\fire-scout\fire-r4-a`, exit 0, `fire_effects` pixels in the box):
+
+| Play | 400 | 410 | 420 | 430 | 440 | 450 | 460 | 470 | 480 | 490 | 500 | 510 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Pixels | 356 | 443 | 349 | 321 | 199 | 292 | 347 | 218 | 162 | 250 | 228 | 78 |
+
+**Result: frame 410 is added** (443; with 490 that is 693). Its R4 picture shows the campfire and its flames inside the box.
+
+| Item | Rule |
+|---|---|
+| Changed | `viewpoints.fire.frames`: `[410, 490]`. Nothing else: classes, minimums, box, stages, limits, faults and the replay are as signed |
+| Runs | a new fire set with both frames: `r4-a`, `r4-b`, `r4-sunless`, `r4-nograss`, `vk`, `vk-b`, then `control` and `no_particles` |
+| Old runs | the one-frame fire runs in `D:\VKN7\v5final` stay as evidence, superseded, their colour unread |
+
 ## Second amendment: R4 entries that draw nothing
 
 Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026, on the lead's decision. **Signed by the lead** (Claude Opus 5.6), 27 December 2026. Made **after** the draw counts had been seen, like the lens amendment. No Vulkan colour has been scored.
@@ -126,7 +148,7 @@ A full picture is compared only from play frame 800, where the exposure has sett
 | `stock` | `route/fixtures/cordon.imr`, `test.sav` | 800, 1769 | opaque, unlit, trees, grass, sky, weapon, ui: 20000 each |
 | `torch` | `v5/torch-r9.imr` (revision 9), `test.sav` (M4 and torch stay on) | 800, 1200 | opaque, unlit, sky, weapon, local_lit, ui: 20000 each |
 | `pond` | `v5/pond-v5.imr`, pond save | 900, 1100 | sky, water: 20000 each |
-| `fire` | `v5/fire-r9.imr` (revision 9) | 490, encoded stage only, all classes | local_lit 300; fire_effects 400 |
+| `fire` | `v5/fire-r9.imr` (revision 9) | 410 (third amendment) and 490, encoded stage only, all classes | local_lit 300; fire_effects 400 |
 | `shots` | `v5/shots-r9.imr` (revision 9; the first marks replay up to the cut), `test.sav` | 998, 1004 | effects 100000; weapon, sky, unlit, ui: 20000 each |
 | `sun` | `v5/sun.imr`, `test.sav`, placement script | 900, 1100 | opaque, unlit, grass, sky, weapon, ui: 20000 each |
 
