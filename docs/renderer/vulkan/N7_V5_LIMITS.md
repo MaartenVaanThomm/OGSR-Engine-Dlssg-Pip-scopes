@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
-**Status: revision 11, to be signed by the lead** (drafted by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C, 27 December 2026). Build C5 replaces C4 because `sun` failed on C4 (see Revision 11). Before it: **revision 10 signed and build C4 frozen** by Claude Opus 5.6 (Claude Code), Vulkan lead, 27 December 2026 (written by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C). C4 replaces C3 because `torch` failed on C3 (see Revision 10). Revision 9, both amendments below and build C3 were signed on the same day, before any Vulkan frame was scored. Nothing in this file has been loosened since, and nothing is from here on.
+**Status: revision 11 signed and build C5 frozen** by Claude Opus 5.6 (Claude Code), Vulkan lead, 27 December 2026 (drafted by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C). Build C5 replaces C4 because `sun` failed on C4 (see Revision 11). Before it: **revision 10 signed and build C4 frozen** by Claude Opus 5.6 (Claude Code), Vulkan lead, 27 December 2026 (written by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C). C4 replaces C3 because `torch` failed on C3 (see Revision 10). Revision 9, both amendments below and build C3 were signed on the same day, before any Vulkan frame was scored. Nothing in this file has been loosened since, and nothing is from here on.
 
 | Frozen | SHA-256 |
 |---|---|
@@ -27,7 +27,7 @@ V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R
 
 ## Revision 11: build C5
 
-Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026. **To be signed by the lead.** Made **after** Vulkan colour of all six viewpoints had been scored on C4.
+Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026. **Signed by the lead** (Claude Opus 5.6), 27 December 2026, before any C5 frame is scored. Made **after** Vulkan colour of all six viewpoints had been scored on C4.
 
 **Unchanged:** limits, frames, classes, minimums, boxes, stages, planted faults and replays.
 
@@ -44,7 +44,8 @@ Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 Decem
 |---|---|
 | `sun` | failed (above); `control`, `no_shafts`, `no_sprite` not run |
 | `torch` | gates passed |
-| `fire`, `pond`, `shots`, `stock` | no failure; incomplete (control and fault runs not run) |
+| `shots` | gates passed, `control` and `no_particles` included |
+| `fire`, `pond`, `stock` | no failure; incomplete (control and fault runs not run) |
 
 **What C5 changes.** It draws R4's sun disc (game ABI 16). Its first offscreen run failed: `sun_disc` had 528 wrong pixels, because the disc's pipeline was a triangle list instead of a strip, so one of its two triangles was missing. The lead fixed it in `36ff7c707`; the next run passed (`D:\VKN7\C5\off\c5b.log`, first run `c5.log`).
 
