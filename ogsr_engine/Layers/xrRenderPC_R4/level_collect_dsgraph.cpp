@@ -1568,10 +1568,12 @@ void levelHandsItemNative(u32, const R_dsgraph::mapSorted_T::value_type& item)
             levelHudUnclaimed(item);
             return;
         }
+        level_hud_parts::add(level_hud_parts::collected, item);
         levelHandsCpuOnly(item);
         levelModelConsiderEquipment(item);
         return;
     }
+    level_hud_parts::add(level_hud_parts::collected, item);
     levelHandsCpuOnly(item);
     // [N7 M1 D] deferred animated models: one binding for this accepted hand
     // draw, after the lighting replay above.

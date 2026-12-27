@@ -3,6 +3,7 @@
 // A count is a render-list entry, not a D3D draw call. wallmarks are mapWmark only, not the wallmark
 // engine's static and skeleton marks. particles, glass, distortion and hud overlap: a particle in the
 // distortion list counts in both, a mapHUDSorted entry counts in hud too.
+// R4DUMP hudparts play=N parts= names every mapHUD and mapScopeHUD entry (level_scope_lens.h).
 // R4DUMP volumetric play=N lights=N counts the accum_volumetric calls that draw (bVolumetric lights).
 // R4DUMP extra play=N faded_portals= hud_sorted= fluid_volumes= counts the portals
 // fade_render draws, the mapHUDSorted entries and the fog volumes that draw.
@@ -21,6 +22,11 @@ inline unsigned (&counts())[kinds]
 {
     static unsigned values[kinds]{};
     return values;
+}
+inline std::string& hudParts()
+{
+    static std::string parts;
+    return parts;
 }
 inline bool active() { return r4dump::enabled() && !RImplementation.IsRenderingPipScope(); }
 inline void add(Kind kind, unsigned n = 1)
@@ -48,6 +54,7 @@ inline void __fastcall entry(u32, const R_dsgraph::mapSorted_T::value_type& item
     {
     case List::wallmarks: ++counts()[wallmarks]; return;
     case List::hud:
+        level_hud_parts::add(hudParts(), item);
         ++counts()[hud];
         counts()[hudLens] += pipdlssg::scopeLens(level_scope_lens::passPs(pass)) == pipdlssg::ScopeLens::hud;
         return;
@@ -122,10 +129,12 @@ inline void flush()
         {
         Msg("R4DUMP lens play=%d hud_lens=%u distort_lens=%u", ImmersionReplay::PlayFrameIndex(), c[hudLens],
             c[distortLens]);
+        Msg("R4DUMP hudparts play=%d parts=%s", ImmersionReplay::PlayFrameIndex(), hudParts().c_str());
         Msg("R4DUMP volumetric play=%d lights=%u", ImmersionReplay::PlayFrameIndex(), c[volumetric]);
         Msg("R4DUMP extra play=%d faded_portals=%u hud_sorted=%u fluid_volumes=%u hud_emissive=%u",
             ImmersionReplay::PlayFrameIndex(), c[fadedPortals], c[hudSortedEntries], c[fluidVolumes], c[hudEmissive]);
     }
     std::memset(c, 0, sizeof(c));
+    hudParts().clear();
 }
 }

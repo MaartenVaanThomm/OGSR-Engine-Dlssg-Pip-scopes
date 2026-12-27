@@ -54,6 +54,9 @@ inline const char* v5Name()
 // on only while a captured frame of play N or later is recorded. Without it the
 // fault is always on.
 inline int32_t capturedPlay = -1; // of the frame being recorded; -1: not captured
+// Draws or passes the V5 fault removed or switched in the frame being recorded; logged per captured
+// frame, so a shared run shows that the fault did something.
+inline uint32_t switched = 0;
 
 inline bool v5Active()
 {

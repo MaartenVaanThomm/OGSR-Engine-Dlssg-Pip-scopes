@@ -119,6 +119,7 @@ void CRender::RenderCollect()
         if (!m_bRenderingPipScope)
         {
             level_scope_lens::hud = level_scope_lens::distort = 0;
+            level_hud_parts::collected.clear();
             dsgraph.mapScopeHUD.traverse_left_right(dsgraph.context_id, level_scope_lens::hudEntry);
         }
 
