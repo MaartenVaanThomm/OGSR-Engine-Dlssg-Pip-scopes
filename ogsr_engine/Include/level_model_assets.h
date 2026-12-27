@@ -57,6 +57,23 @@ inline std::string_view sequenceOf(std::string_view name) {
     return at == std::string_view::npos ? std::string_view{} : name.substr(at + kSequenceMark.size());
 }
 
+// The first packed image the model upload rejects as unreferenced, or count. An unreferenced
+// image passes only as a frame of a sequence that has a referenced frame.
+template <class NameAt, class Referenced>
+std::size_t firstStrayImage(std::size_t count, NameAt nameAt, Referenced referenced) {
+    for (std::size_t i = 0; i < count; ++i) {
+        if (referenced(i))
+            continue;
+        const std::string_view group = sequenceOf(nameAt(i));
+        bool drawn = false;
+        for (std::size_t j = 0; j < count && !drawn && !group.empty(); ++j)
+            drawn = referenced(j) && sequenceOf(nameAt(j)) == group;
+        if (!drawn)
+            return i;
+    }
+    return count;
+}
+
 // Tight mip0..last bytes in order, no row padding, no external pointers.
 struct Image {
     std::string name{};

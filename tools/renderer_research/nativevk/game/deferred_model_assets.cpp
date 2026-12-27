@@ -655,20 +655,12 @@ struct DeferredModelAssets::State
         validateStream(scene.skin, scene.skinCount, packet.skin, false);
         validateStream(scene.hands, scene.handCount, packet.hands, true);
 
-        // A frame of a .seq texture may be unreferenced while another frame of the same
-        // sequence is drawn.
-        std::unordered_set<std::string_view> drawnSequences;
-        const auto sequenceAt = [&](uint32_t i) {
-            return level_model_surface::sequenceOf({packet.modelImages[i].name, packet.modelImages[i].nameBytes});
+        const auto nameAt = [&](std::size_t i) {
+            return std::string_view(packet.modelImages[i].name, packet.modelImages[i].nameBytes);
         };
-        for (uint32_t i = 0; i < packet.modelImageCount; ++i)
-            if (imageReferenced[i] != 0u && !sequenceAt(i).empty())
-                drawnSequences.insert(sequenceAt(i));
-        for (uint32_t i = 0; i < packet.modelImageCount; ++i)
-        {
-            check(imageReferenced[i] != 0u || drawnSequences.count(sequenceAt(i)) != 0u,
-                "Vulkan DeferredModelAssets unreferenced model image in packet");
-        }
+        check(level_model_surface::firstStrayImage(packet.modelImageCount, nameAt,
+                  [&](std::size_t i) { return imageReferenced[i] != 0u; }) == packet.modelImageCount,
+            "Vulkan DeferredModelAssets unreferenced model image in packet");
 
         check(geometryShapes.size() <= level_model_surface::maxGeometries,
             "Vulkan DeferredModelAssets unique geometry count exceeds the level limit");

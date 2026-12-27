@@ -4,6 +4,8 @@
 #include "mini_test.h"
 
 #include <array>
+#include <string>
+#include <vector>
 #include <memory>
 
 namespace
@@ -112,4 +114,17 @@ TEST(LevelSurfaceAnim, PacketHoldsEveryFrameAndNamesTheCurrentOne)
         CHECK_EQ(storage.modelImage(drawn), 1u + frame);
         CHECK_EQ(storage.publishImages()->modelImageCount, 4u);
     }
+}
+
+TEST(LevelSurfaceAnim, UnreferencedFrameOfAnUndrawnSequenceIsRejected)
+{
+    const std::vector<std::string> names{"a@seq@s", "b@seq@s", "c@seq@t", "d@seq@t", "p"};
+    const auto stray = [&](const std::vector<int>& referenced) {
+        return level_model_surface::firstStrayImage(names.size(),
+            [&](size_t i) { return std::string_view(names[i]); }, [&](size_t i) { return referenced[i] != 0; });
+    };
+    CHECK_EQ(stray({1, 0, 1, 0, 1}), names.size()); // both sequences drawn
+    CHECK_EQ(stray({1, 0, 0, 0, 1}), size_t(2));    // t is not drawn
+    CHECK_EQ(stray({0, 0, 1, 0, 1}), size_t(0));    // s is not drawn
+    CHECK_EQ(stray({1, 0, 1, 0, 0}), size_t(4));    // a plain image stays rejected
 }
