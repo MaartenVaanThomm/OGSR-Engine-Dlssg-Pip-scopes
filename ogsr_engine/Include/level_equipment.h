@@ -47,6 +47,13 @@
 #include "level_view.h"
 
 namespace level_equipment {
+// A PM part's slide window: a non-empty range inside the mesh.
+inline bool windowValid(std::uint32_t vertices, std::uint32_t first, std::uint32_t triangles,
+    std::uint32_t meshVertices, std::uint32_t meshIndices) noexcept
+{
+    return vertices != 0u && vertices <= meshVertices && triangles != 0u &&
+        static_cast<std::uint64_t>(first) + static_cast<std::uint64_t>(triangles) * 3u <= meshIndices;
+}
 
 inline constexpr uint32_t kIdBase = 0xf0000000u;
 

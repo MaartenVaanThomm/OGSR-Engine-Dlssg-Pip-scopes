@@ -1216,10 +1216,12 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         CSkeletonX_PM* pm = dynamic_cast<CSkeletonX_PM*>(V);
         if (!pm)
             return levelEquipmentFail("equipment_pm_cast_failed");
-        if (!pm->rigidWindow(calcLOD(item.first), vertices, first, triangles) || vertices == 0u ||
-            vertices > mesh->vCount || triangles == 0u ||
-            static_cast<uint64_t>(first) + static_cast<uint64_t>(triangles) * 3u > mesh->iCount)
+        if (!pm->rigidWindow(calcLOD(item.first), vertices, first, triangles) ||
+            !level_equipment::windowValid(vertices, first, triangles, mesh->vCount, mesh->iCount))
         {
+            // A replay must not publish the weapon with a part missing.
+            if (!level_interactive::enabled())
+                return levelEquipmentFail("equipment_window");
             const shared_str broken = V->getDebugName();
             static std::unordered_set<std::string> seen;
             if (seen.size() < 64u && seen.emplace(broken.c_str() ? broken.c_str() : "?").second)

@@ -900,3 +900,14 @@ TEST(LevelEquipment, HistoryResetsAfterGapGenerationChangeAndClear)
     CHECK_EQ(cut.draws[0].previous[12], 4.f);
     CHECK_EQ(cut.draws[0].previousPalette[0].rows[3], 4.f);
 }
+
+// R17: what the collector takes as a PM slide window.
+TEST(LevelEquipment, SlideWindowBounds)
+{
+    CHECK(level_equipment::windowValid(4, 3, 2, 8, 9));
+    CHECK(!level_equipment::windowValid(0, 0, 1, 8, 9));
+    CHECK(!level_equipment::windowValid(9, 0, 1, 8, 9));
+    CHECK(!level_equipment::windowValid(4, 0, 0, 8, 9));
+    CHECK(!level_equipment::windowValid(4, 6, 2, 8, 9));
+    CHECK(!level_equipment::windowValid(4, 0xFFFFFFFFu, 0x55555556u, 8, 9));
+}
