@@ -135,11 +135,13 @@ void CUIButton::DrawText()
 
 bool is_in2(const Frect& b1, const Frect& b2) { return (b1.x1 < b2.x1) && (b1.x2 > b2.x2) && (b1.y1 < b2.y1) && (b1.y2 > b2.y2); }
 
+extern float ui_tip_delay;
+
 void CUIButton::Update()
 {
     inherited::Update();
 
-    if (CursorOverWindow() && m_hint_text.size() && !g_btnHint->Owner() && Device.dwTimeGlobal > m_dwFocusReceiveTime + 700)
+    if (CursorOverWindow() && m_hint_text.size() && !g_btnHint->Owner() && Device.dwTimeGlobal > m_dwFocusReceiveTime + u32(700 * ui_tip_delay))
     {
         g_btnHint->SetHintText(this, m_hint_text.c_str());
 

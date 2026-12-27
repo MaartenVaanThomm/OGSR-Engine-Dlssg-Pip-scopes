@@ -99,13 +99,15 @@ void UIHintWindow::set_hint_text(shared_str const& text)
 
 void UIHintWindow::set_hint_text_ST(shared_str const& text) { set_hint_text(CStringTable().translate(text)); }
 
+float ui_tip_delay = 1.f; // part of the delay before the tips of items, sensors and buttons, 0: at once
+
 void UIHintWindow::update_hint_text()
 {
     if (!m_bCursorOverWindow || !m_hint_text.size() || !m_enable)
     {
         return;
     }
-    if (Device.dwTimeGlobal < (m_dwFocusReceiveTime + m_hint_delay))
+    if (Device.dwTimeGlobal < (m_dwFocusReceiveTime + u32(m_hint_delay * ui_tip_delay)))
     {
         return;
     }

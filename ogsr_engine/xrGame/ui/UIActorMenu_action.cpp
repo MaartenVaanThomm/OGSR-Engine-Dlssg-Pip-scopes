@@ -273,6 +273,8 @@ bool CUIActorMenu::OnItemFocusLost(CUICellItem* itm)
     return true;
 }
 
+extern float ui_tip_delay;
+
 bool CUIActorMenu::OnItemFocusedUpdate(CUICellItem* itm)
 {
     if (itm)
@@ -284,7 +286,7 @@ bool CUIActorMenu::OnItemFocusedUpdate(CUICellItem* itm)
         }
     }
     VERIFY(m_ItemInfo);
-    if (Device.dwTimeGlobal < itm->FocusReceiveTime() + m_ItemInfo->delay)
+    if (Device.dwTimeGlobal < itm->FocusReceiveTime() + u32(m_ItemInfo->delay * ui_tip_delay))
     {
         return true; // false
     }
