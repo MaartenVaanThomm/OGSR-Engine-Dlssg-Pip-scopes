@@ -38,6 +38,10 @@ void CMovementManager::process_patrol_path()
             break;
         }
 
+        // The point callback replaced the path: no destination was chosen, so select again next frame.
+        if (!patrol().actual())
+            break;
+
         m_path_state = ePathStateBuildLevelPath;
     }
     case ePathStateBuildLevelPath: {
