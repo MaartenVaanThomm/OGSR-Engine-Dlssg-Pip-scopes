@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).parent
-OWN = ("author", "status", "approver", "note", "viewpoints", "release_module_sha256")
+OWN = ("author", "status", "approver", "note", "viewpoints", "release_module_sha256", "release_exe_sha256",
+       "reused_r4_exe_sha256")
 
 
 def load(name):

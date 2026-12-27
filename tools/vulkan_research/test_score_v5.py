@@ -59,6 +59,7 @@ class Score(unittest.TestCase):
         view["min_class_pixels"] = {n: 1 for n in view["min_class_pixels"]}
         view["faults"] = {n: view["faults"][n] for n in FAULTS}
         limits["release_module_sha256"] = RELEASE
+        limits.update(release_exe_sha256="exe", reused_r4_exe_sha256="oldexe")  # test_score_v5_reuse.py
         previous = s.LIMITS
         self.addCleanup(setattr, s, "LIMITS", previous)
         s.LIMITS = self.root / "limits.json"
@@ -283,7 +284,7 @@ class Score(unittest.TestCase):
             self.vk(name, module=TEST if name == "control" else RELEASE, frames=[490])
         limits = json.loads(s.LIMITS.read_text())
         view = limits["viewpoints"]["fire"]
-        view.update(box=[0, 40, 32, 56], faults={}, min_class_pixels={"fire_effects": 16})
+        view.update(frames=[490], box=[0, 40, 32, 56], faults={}, min_class_pixels={"fire_effects": 16})
         s.LIMITS.write_text(json.dumps(limits))
         return {"viewpoint": "fire", "faults": ()}
 
@@ -369,6 +370,7 @@ class Score(unittest.TestCase):
             self.vk(name, module=TEST if name == "control" else RELEASE, frames=frames)
         limits = json.loads(s.LIMITS.read_text())
         limits["viewpoints"]["pond"].update(faults={}, min_class_pixels={"water": 1, "sky": 1})
+        del limits["viewpoints"]["pond"]["r4_empty_entries"]  # test_score_v5_empty.py covers the table
         s.LIMITS.write_text(json.dumps(limits))
         level, log = write_level(self.root)
         how = {"viewpoint": "pond", "faults": ()}
@@ -414,6 +416,18 @@ class Score(unittest.TestCase):
         code, message = self.run_score()
         self.assertEqual(code, 2)
         self.assertIn("NOT DRAWN", message)
+
+    def test_dynamic_forward_not_drawn_is_refused(self):
+        # The C5 guard's lines, on a scored frame and on another one.
+        log = self.root / "vk" / "game.log"
+        text = log.read_text()
+        for token in ("dynamic_forward", "dynamic_forward_pass"):
+            for play in (800, 123):
+                with self.subTest(token=token, play=play):
+                    log.write_text(text + f"x R5VK collect NOT DRAWN {token} play={play} count=1 shader=a\\b\n")
+                    code, message = self.run_score()
+                    self.assertEqual(code, 2, message)
+                    self.assertIn(token, message)
 
     def test_scope_not_drawn_only_counts_on_scored_frames(self):
         log = self.root / "vk" / "game.log"
