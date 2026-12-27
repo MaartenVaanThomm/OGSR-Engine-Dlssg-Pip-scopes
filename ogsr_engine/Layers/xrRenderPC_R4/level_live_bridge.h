@@ -225,6 +225,7 @@
 #include "../xrRender/PipEyecup.h" // Rest-of-M1: lens disc producer
 #include "../xrRender/xrRender_console.h"
 #include "level_grass_bridge.h" // N7 M4 D sibling grass producer
+#include "vk_display_collect.h"
 #include "level_reticle_bridge.h" // Live per-view 3DSS reticle export for DX12 composition
 
 extern ENGINE_API int g_current_renderer;
@@ -378,6 +379,12 @@ inline void fail(const char* token) {
     level_grass_bridge::clear();
     level_reticle_bridge::onFailure();
     Msg("LEVELIVE error %s", token ? token : "unknown");
+    // Any terminal harvest error in a reference replay ends the process now with a failure
+    // code: the run is invalid, and after a load nothing else would end it.
+    if (ImmersionReplay::ReferenceActive())
+    {
+        TerminateProcess(GetCurrentProcess(), 3);
+    }
 }
 
 inline void initOnce() {
@@ -2785,7 +2792,7 @@ inline void commit(
             }
             if (!checkEffect("transparent", [&] {
                     return level_transparent::validate(sunShadow->transparent, view.viewProjection,
-                        level_catalog::instance(), level_texture::instance(), false);
+                        level_catalog::instance(), level_texture::instance(), false, view.handsProjection);
                 }, sunShadow->transparent.sorted, sunShadow->transparent.distort)) {
                 fail("transparent_validation_failed");
                 return;
@@ -2983,7 +2990,10 @@ inline void commit(
                 return;
             }
             if (!checkEffect("emissive", [&] {
-                    return level_emissive::validate(sunShadow->emissive, view.viewProjection, false);
+                    // An interactive omit clears the draws; the HUD count goes with them.
+                    if (sunShadow->emissive.draws.empty())
+                        sunShadow->emissive.hudCount = 0;
+                    return level_emissive::validate(sunShadow->emissive, view.viewProjection, false, view.handsProjection);
                 }, sunShadow->emissive.draws)) {
                 fail("emissive_validation_failed");
                 return;
@@ -3284,10 +3294,12 @@ inline void commit(
                     wvp[row * 4 + col] = static_cast<float>(sum);
                 }
         };
-        for (auto& draw : view.emissive.draws)
-            recomputeWvp(draw.geometry.wvp, draw.geometry.world);
+        // HUD draws (the last hudCount) keep their HUD-transform wvp.
+        for (size_t i = 0; i + view.emissive.hudCount < view.emissive.draws.size(); ++i)
+            recomputeWvp(view.emissive.draws[i].geometry.wvp, view.emissive.draws[i].geometry.world);
         for (auto& draw : view.transparent.sorted)
-            recomputeWvp(draw.model.wvp, draw.model.world);
+            if (!(draw.state & level_transparent::kHudState)) // HUD draws keep their HUD-transform wvp
+                recomputeWvp(draw.model.wvp, draw.model.world);
         for (auto& draw : view.transparent.distort)
             recomputeWvp(draw.model.wvp, draw.model.world);
         Msg("LEVELFRAME frame=%u play=%u view=main gen=%u phase=%u period=%u "
@@ -3513,8 +3525,8 @@ inline void commit(
                                 const auto textures = resources->FindTexture("$user$jitter_hq");
                                 const auto* texture = textures.empty()
                                     ? nullptr : static_cast<const CTexture*>(textures.front());
-                                // vk_collect has no D3D view; a registered texture is what R4 binds.
-                                shafts.final.jitterHq = texture && (level_backend::collecting() || texture->get_SRView())
+                                // vk_collect creates no D3D views; R4 would bind the null one and read 0 there too.
+                                shafts.final.jitterHq = texture && !level_backend::collecting() && texture->get_SRView()
                                     ? level_post_shafts::JitterHq::bound : level_post_shafts::JitterHq::nullSrv;
                             }
                         }
@@ -3543,7 +3555,6 @@ inline void commit(
                 {
                     if (level_backend::wantsPost())
                         view.postPp = level_backend::postPp(renderer.Target);
-                    view.flare = level_flare_bridge::capture(view.frame, view.play, view.pip);
                     view.cas = ps_r_cas;
                 }
             }
@@ -3574,6 +3585,8 @@ inline void commit(
             view.postBloom.maskControl = ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK_CONTROL);
             view.postBloom.grade = grade;
         }
+        if (level_backend::collecting())
+            vk_display::fill(view, renderer);
         if (!level_backend::submit(view)) {
             const char* guard = "";
             int ordinal = -1;

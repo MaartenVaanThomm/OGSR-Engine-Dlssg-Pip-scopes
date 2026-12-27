@@ -6,6 +6,10 @@
 // including perspective, window, palette, mesh hash and cutout rules are all
 // checked by level_shadow_model::validateDraw) plus the base surface image.
 //
+// The two Tip modes are the cigarette tip (models_light_red and _low, l_special,
+// by Claude Sonnet 5.6): VS shadow_direct_model_<influences>, a flat colour, no
+// image (base is null). Red is (2,0,0), Low is (2,2,2); affects is not used.
+//
 // classify() maps the exact deferred VS and PS names to a Mode. The supported
 // set is the 2x2 cross product: the VS is selected by the mesh influence
 // count (deffer_model_flat_0 for 0 rigid influences, deffer_model_flat_1 for
@@ -15,7 +19,8 @@
 //
 // validate() fail-closes a whole stream. An inactive stream is valid exactly
 // when generation is 0, affects is 0 and draws is empty; the transform is not
-// read. An active stream needs a nonzero generation, a finite affects value
+// read. The last hudCount draws are checked against hudProjection instead of
+// viewProjection. An active stream needs a nonzero generation, a finite affects value
 // (the live m_affects.x), a non-null finite row-major 16-float viewProjection
 // even when draws is empty, and at most kMaxDraws draws (zero draws is legal).
 // Every draw needs dense 0-based geometry ordinals, a known mode, a geometry
@@ -47,7 +52,11 @@ namespace level_emissive {
 enum class Mode : std::uint32_t {
     Lamp = 1,
     Emissive = 2,
+    TipRed = 3, // flat (2,0,0)
+    TipLow = 4, // flat (2,2,2)
 };
+
+inline constexpr bool flat(Mode mode) noexcept { return mode == Mode::TipRed || mode == Mode::TipLow; }
 
 struct Draw {
     Mode mode{};
@@ -60,6 +69,8 @@ struct Stream {
     std::uint32_t generation = 0;
     float affects = 0.f;
     std::vector<Draw> draws{};
+    // The last hudCount draws are HUD draws (R4 order), under the HUD transform.
+    std::uint32_t hudCount = 0;
 };
 
 inline constexpr std::uint32_t kMaxDraws = 4096u;
@@ -67,29 +78,32 @@ inline constexpr std::uint32_t kMaxDraws = 4096u;
 // Exact-name classification of one deferred VS/PS pairing for a mesh with
 // the given influence count. Writes out only on success.
 inline bool classify(std::string_view vs, std::string_view ps, std::uint32_t influences, Mode& out) {
-    std::string_view expectedVs{};
-    if (influences == 0u)
-        expectedVs = "deffer_model_flat_0";
-    else if (influences == 1u)
-        expectedVs = "deffer_model_flat_1";
-    else
-        return false;
-    if (vs != expectedVs)
+    if (influences > 1u)
         return false;
     Mode mode{};
     if (ps == "accum_lamp")
         mode = Mode::Lamp;
     else if (ps == "accum_emissivel")
         mode = Mode::Emissive;
+    else if (ps == "models_light_red")
+        mode = Mode::TipRed;
+    else if (ps == "models_light_low")
+        mode = Mode::TipLow;
     else
+        return false;
+    const std::string_view expectedVs = flat(mode)
+        ? (influences ? "shadow_direct_model_1" : "shadow_direct_model_0")
+        : (influences ? "deffer_model_flat_1" : "deffer_model_flat_0");
+    if (vs != expectedVs)
         return false;
     out = mode;
     return true;
 }
 
-inline bool validate(const Stream& stream, const float viewProjection[16], bool inspect = true) {
+inline bool validate(const Stream& stream, const float viewProjection[16], bool inspect = true,
+    const float* hudProjection = nullptr) {
     if (!stream.active)
-        return stream.generation == 0u && stream.affects == 0.f && stream.draws.empty();
+        return stream.generation == 0u && stream.affects == 0.f && stream.draws.empty() && stream.hudCount == 0u;
     if (stream.generation == 0u || !std::isfinite(stream.affects))
         return false;
     if (viewProjection == nullptr)
@@ -100,12 +114,15 @@ inline bool validate(const Stream& stream, const float viewProjection[16], bool 
     }
     if (stream.draws.size() > kMaxDraws)
         return false;
+    if (stream.hudCount > stream.draws.size() || (stream.hudCount != 0u && hudProjection == nullptr))
+        return false;
+    const std::size_t worldCount = stream.draws.size() - stream.hudCount;
     for (std::size_t i = 0; i < stream.draws.size(); ++i) {
         const Draw& d = stream.draws[i];
         const level_shadow_model::Draw& g = d.geometry;
         if (g.ordinal != static_cast<std::uint32_t>(i))
             return false;
-        if (d.mode != Mode::Lamp && d.mode != Mode::Emissive)
+        if (d.mode != Mode::Lamp && d.mode != Mode::Emissive && !flat(d.mode))
             return false;
         if (g.alpha || g.alphaRef != 0.f)
             return false;
@@ -120,9 +137,9 @@ inline bool validate(const Stream& stream, const float viewProjection[16], bool 
         } else if (g.type != 4u) {
             return false;
         }
-        if (!level_shadow_model::validateDraw(g, viewProjection, inspect))
+        if (!level_shadow_model::validateDraw(g, i < worldCount ? viewProjection : hudProjection, inspect))
             return false;
-        if (!d.base || !level_model_surface::validateImage(*d.base, inspect))
+        if (flat(d.mode) ? d.base != nullptr : !d.base || !level_model_surface::validateImage(*d.base, inspect))
             return false;
     }
     return true;

@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <optional>
+#include <string_view>
 
 #include "level_live.h"
 #include "level_pip_cutout.h"
@@ -67,7 +68,8 @@ bool staticExtra(const level_view::View& view, Surface&& surface, std::vector<vk
 // submitFrame gets only these. V3 draws none; V4 and V5 add a bit in the commit that draws it.
 inline constexpr uint32_t submittedSections = vk_frame::Section::wind | vk_frame::Section::sun | vk_frame::Section::local |
     vk_frame::Section::wallmarks | vk_frame::Section::meadow |
-    vk_frame::Section::equipment | vk_frame::Section::emissive;
+    vk_frame::Section::equipment | vk_frame::Section::emissive | vk_frame::Section::forward |
+    vk_frame::Section::blended | vk_frame::Section::display;
 
 inline vk_frame::View submittedView(vk_frame::View view, uint32_t allowed = submittedSections) noexcept
 {
@@ -76,6 +78,7 @@ inline vk_frame::View submittedView(vk_frame::View view, uint32_t allowed = subm
             pointer = nullptr;
     };
     namespace s = vk_frame::Section;
+    trim(s::display, view.display);
     trim(s::wind, view.wind);
     trim(s::sun, view.sun);
     trim(s::local, view.local);
@@ -341,7 +344,8 @@ inline vk_frame::Wind frameWind(const level_shadow::Wind& w) noexcept
 // Section bits of the pointers the packer filled.
 inline uint32_t armedSections(const vk_frame::View& v) noexcept
 {
-    const void* pointers[] = {v.wind, v.sun, v.local, v.wallmarks, v.meadow, v.equipment, v.emissive, v.forward, v.blended};
+    const void* pointers[] = {v.wind, v.sun, v.local, v.wallmarks, v.meadow, v.equipment, v.emissive, v.forward, v.blended,
+        v.display};
     uint32_t sections = 0;
     for (uint32_t i = 0; i < std::size(pointers); ++i)
         if (pointers[i])
@@ -352,8 +356,22 @@ inline uint32_t armedSections(const vk_frame::View& v) noexcept
 // A loading view (no play number) has no frame to judge. With the world shown
 // before the route starts the collector arms it like a play frame (M2), but the
 // module may still refuse it. Its rejection drops the frame; every other status, and any rejection in play, is fatal.
-inline bool dropSubmit(uint32_t status, uint32_t play) noexcept
+// A comparison run (reference replay) may drop nothing: its frames before play
+// feed the exposure history.
+inline bool dropPlay(uint32_t play, bool comparison) noexcept
 {
-    return status == static_cast<uint32_t>(vk_frame::Status::Rejected) && play == level_live::kUnavailablePlay;
+    return !comparison && play == level_live::kUnavailablePlay;
+}
+
+// A window resized inside a frame leaves that view at the old size. Outside a comparison
+// run it is dropped, in play too; the next frame is calculated at the new size.
+inline bool resizeDrop(std::string_view token, bool comparison) noexcept
+{
+    return !comparison && token.substr(0, 11) == "view_extent";
+}
+
+inline bool dropSubmit(uint32_t status, uint32_t play, bool comparison) noexcept
+{
+    return status == static_cast<uint32_t>(vk_frame::Status::Rejected) && dropPlay(play, comparison);
 }
 } // namespace vk_collect

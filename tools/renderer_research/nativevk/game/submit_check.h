@@ -3,6 +3,7 @@
 // frame form the M1 modules accept. vk_frame::validate runs separately.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
+#include <bit>
 #include <cstdint>
 #include <vector>
 
@@ -18,8 +19,8 @@ inline const char* sectionToken(uint32_t bit)
     static constexpr const char* names[] = {"section_wind_not_drawn", "section_sun_not_drawn",
         "section_local_not_drawn", "section_wallmarks_not_drawn", "section_meadow_not_drawn",
         "section_equipment_not_drawn", "section_emissive_not_drawn", "section_forward_not_drawn",
-        "section_blended_not_drawn"};
-    for (uint32_t i = 0; i < 9; ++i)
+        "section_blended_not_drawn", "section_display_not_drawn"};
+    for (uint32_t i = 0; i < 10; ++i)
         if (bit == 1u << i)
             return names[i];
     return "section_unknown_not_drawn";
@@ -27,7 +28,8 @@ inline const char* sectionToken(uint32_t bit)
 
 inline constexpr uint32_t drawnSections = vk_frame::Section::wind | vk_frame::Section::sun | vk_frame::Section::local |
     vk_frame::Section::wallmarks | vk_frame::Section::meadow |
-    vk_frame::Section::equipment | vk_frame::Section::emissive;
+    vk_frame::Section::equipment | vk_frame::Section::emissive | vk_frame::Section::forward |
+    vk_frame::Section::blended | vk_frame::Section::display;
 
 // Names the first part of a structurally readable frame that is not drawn, or
 // returns null. view and section receive the Result fields.
@@ -45,14 +47,75 @@ inline const char* undrawn(const vk_frame::Frame& frame, uint32_t& view, uint32_
             return "pip_view_not_drawn";
         if (const uint32_t rest = current.sections & ~drawnSections)
         {
-            section = rest & (~rest + 1u);
-            return sectionToken(section);
+            const uint32_t bit = rest & (~rest + 1u);
+            section = static_cast<uint32_t>(std::countr_zero(bit));
+            return sectionToken(bit);
+        }
+        // Forward and blended draws go onto the encoded scene, which only the
+        // display section's route has (N7_DISPLAY_FORMAT.md).
+        if (const uint32_t late = current.sections & (vk_frame::Section::forward | vk_frame::Section::blended);
+            late && !(current.sections & vk_frame::Section::display))
+        {
+            section = static_cast<uint32_t>(std::countr_zero(late));
+            return "draws_without_display_not_drawn";
+        }
+        // What an accepted section may now say and the passes do not draw.
+        if (!current.heightFog)
+            return "height_fog_off_not_drawn";
+        if (const vk_frame::Wallmarks* marks = current.wallmarks; marks && marks->draws)
+            for (uint32_t i = 0; i < marks->count && i < level_wallmark::kMaxDraws; ++i)
+                // Modes outside 1-3 are vk_frame::validate's to refuse.
+                if (marks->draws[i].mode == 2u || marks->draws[i].mode == 3u)
+                {
+                    section = 3;
+                    return "wallmark_mode_not_drawn";
+                }
+        if (current.local && current.local->twoSided)
+        {
+            section = 2;
+            return "local_two_sided_not_drawn";
         }
     }
     view = vk_frame::unused;
     if (frame.viewCount != 1)
         return "view_count_not_drawn";
     return nullptr;
+}
+
+// Draws of the forward and blended lists, for the "drawcounts" line. The
+// module draws every item of an accepted frame.
+struct DrawCounts
+{
+    uint32_t forward = 0, water = 0, particles = 0, transparent = 0, glass = 0, distortion = 0;
+};
+
+inline DrawCounts blendedCounts(const vk_frame::View& view)
+{
+    DrawCounts c;
+    if (const vk_frame::Forward* f = view.sections & vk_frame::Section::forward ? view.forward : nullptr)
+        for (uint32_t i = 0; i < f->count; ++i)
+            ++(f->draws[i].level.mode == static_cast<uint32_t>(level_forward::Kind::Water) ? c.water : c.forward);
+    const vk_frame::Blended* b = view.sections & vk_frame::Section::blended ? view.blended : nullptr;
+    if (!b)
+        return c;
+    const auto list = [&](const vk_frame::PassList& items, bool distort) {
+        for (uint32_t i = 0; i < items.count; ++i)
+        {
+            const vk_frame::PassItem& item = items.items[i];
+            if (item.kind != static_cast<uint32_t>(vk_frame::ItemKind::Transparent))
+                ++c.particles;
+            else if (b->transparent[item.index].family == static_cast<uint32_t>(level_transparent::Family::Glass))
+                ++c.glass;
+            else
+                ++c.transparent;
+            c.distortion += distort; // every distortion entry, as R4DUMP counts
+        }
+    };
+    // Additive particles are in R4's forward (priority 1) graph.
+    c.forward += b->additive.count;
+    list(b->sorted, false);
+    list(b->distort, true);
+    return c;
 }
 
 // Checks of a validated main view that neither validate() nor the M1

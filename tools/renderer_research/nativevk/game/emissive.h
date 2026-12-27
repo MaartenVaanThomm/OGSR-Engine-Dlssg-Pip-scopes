@@ -24,12 +24,18 @@ struct EmissiveInputs
 {
     const vk_frame::Emissive* emissive = nullptr;
     const float* viewProjection = nullptr;  // 16 floats, row-major, row vectors
+    // The same for the last Emissive::hudCount draws
+    // (FlatScene::handsProjection); required when there are any.
+    const float* hudViewProjection = nullptr;
     const vk_frame::Mesh* meshes = nullptr; // Frame::meshes
     uint32_t meshCount = 0;
     const Textures* frameImages = nullptr; // by Frame::images index; its sampler is s0
     VkSampler sampler = VK_NULL_HANDLE;    // s0 instead of frameImages->sampler()
     // Test only: the planted fault is NONE.
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
+    // Depth range of the last Emissive::hudCount draws (R4's rmNear, as the
+    // hands). The test plants 1.
+    float hudDepth = 0.02f;
 };
 
 class EmissivePass

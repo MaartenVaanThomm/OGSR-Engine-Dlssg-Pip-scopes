@@ -317,6 +317,8 @@ Rigid, skinned and first-person draws keep the vertex pointers they have in ABI 
 | `sceneGeneration` | The collector starts a new level or lifetime | Must equal `FlatScene::generation`, `DeferredPacket::generation`, `weatherGeneration` and the generation in every rigid and skin receipt |
 | `deviceFrame` | Every presented frame | Must equal `FlatFrame::deviceFrame` when UI is present. A frame marked `menu` has no scene and still uses `flatFrame` |
 
+**Menu frames on a `createDeferred` device.** `flatFrame` with a null scene and `menu` set is drawn, with a level loaded or not. It reads and writes no world state (exposure history included). A minimised window or a size other than the frame's skips the frame: true, `issued` 0. With a scene, `flatFrame` is refused as before. (Claude Sonnet 5.6)
+
 ABI 12 uses one number for both generations because the Vulkan collector shares the world's counter. DX12's collector has its own counter, so the new route must not assume they are equal. Any change of scene generation discards previous transforms and exposure history. Zero is invalid for both.
 
 The packer checks that every active source stream has the same generation before it writes `sceneGeneration`. Sections don't repeat the field.

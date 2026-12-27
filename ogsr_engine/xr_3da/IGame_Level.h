@@ -15,6 +15,11 @@ class ENGINE_API Sound;
 }
 
 //-----------------------------------------------------------------------------------------------------------
+namespace level_particles
+{
+struct Vertex;
+}
+
 class ENGINE_API IGame_Level : public DLL_Pure, public IInputReceiver, public pureRender, public pureFrame, public IEventReceiver
 {
 protected:
@@ -73,6 +78,11 @@ public:
     // N6.3 -level_ui on Vulkan (which bypasses seqRender): open the gameplay UI capture and run the
     // real in-game UI draws only. Never called on R4 or in ordinary modes. Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
     virtual void OnRenderFlatUi() {}
+    // OnRender draws the 3D PDA over the frame.
+    virtual bool Draws3DPda() { return false; }
+    // The bullet tracers OnRender draws, as a triangle list in world space, with
+    // the shader and texture names they draw with. vk_collect only.
+    virtual void CollectTracers(std::vector<level_particles::Vertex>&, shared_str& /*shader*/, shared_str& /*texture*/) {}
 
     // Main interface
     CObject* CurrentEntity(void) const { return pCurrentEntity; }

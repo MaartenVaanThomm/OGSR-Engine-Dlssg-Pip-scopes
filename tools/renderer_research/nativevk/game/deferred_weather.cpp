@@ -26,8 +26,10 @@
 #include "deferred_weather.h"
 
 #include "buffers.h"
+#include "gpu_pass.h"
 #include "game_deferred_spv.h"
 #include "level_weather_shader.h"
+#include "n7_spv.h"
 
 #include <cmath>
 #include <cstring>
@@ -38,7 +40,7 @@
 #include <utility>
 #include <vector>
 
-static_assert(vk_game::version == 13, "Vulkan DeferredWeather requires deferred packet ABI 13");
+static_assert(vk_game::version == 16, "Vulkan DeferredWeather requires deferred packet ABI 16");
 static_assert(2 * sizeof(level_weather::Constants) == 512,
     "Vulkan DeferredWeather constants pair must mirror the frozen 256-byte WeatherConstants");
 
@@ -203,6 +205,8 @@ struct DeferredWeather::State
         // Sky, cloud and composite sets. The cloud set stays untouched
         // while no clouds are present and is never bound then.
         std::array<VkDescriptorSet, 3> sets{};
+        MappedBuffer discConstants{device};
+        VkDescriptorSet discSet = VK_NULL_HANDLE;
     };
 
     // One content-addressed cached weather texture: device-local mip0
@@ -317,6 +321,7 @@ struct DeferredWeather::State
             createLayouts();
             createPipelines();
             createSlots();
+            createDisc();
         }
         catch (...)
         {
@@ -343,6 +348,16 @@ struct DeferredWeather::State
         slots.clear();
         if (device != VK_NULL_HANDLE)
         {
+            if (discPipeline != VK_NULL_HANDLE)
+                vkDestroyPipeline(device, discPipeline, nullptr);
+            if (discLayout != VK_NULL_HANDLE)
+                vkDestroyPipelineLayout(device, discLayout, nullptr);
+            if (discSetLayout != VK_NULL_HANDLE)
+                vkDestroyDescriptorSetLayout(device, discSetLayout, nullptr);
+            if (discPool != VK_NULL_HANDLE)
+                vkDestroyDescriptorPool(device, discPool, nullptr);
+            discPipeline = VK_NULL_HANDLE, discLayout = VK_NULL_HANDLE;
+            discSetLayout = VK_NULL_HANDLE, discPool = VK_NULL_HANDLE;
             if (cloudSampler != VK_NULL_HANDLE)
                 vkDestroySampler(device, cloudSampler, nullptr);
             if (skySampler != VK_NULL_HANDLE)
@@ -696,6 +711,91 @@ struct DeferredWeather::State
                 "create weather pipeline");
             pipelines[i] = pipeline;
         }
+    }
+
+    // SpriteConstants of the display sprite (level_flare_shader.h, b0).
+    struct DiscConstants
+    {
+        float viewProjection[16], corners[4][4], color[4];
+    };
+    static_assert(sizeof(DiscConstants) == 144);
+    VkDescriptorSetLayout discSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout discLayout = VK_NULL_HANDLE;
+    VkPipeline discPipeline = VK_NULL_HANDLE;
+    VkDescriptorPool discPool = VK_NULL_HANDLE;
+
+    void createDisc()
+    {
+        const VkDescriptorSetLayoutBinding bindings[3] = {
+            {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT},
+            {16, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT},
+            {48, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT}};
+        VkDescriptorSetLayoutCreateInfo setInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        setInfo.bindingCount = 3;
+        setInfo.pBindings = bindings;
+        require(vkCreateDescriptorSetLayout(device, &setInfo, nullptr, &discSetLayout), "sun disc set layout");
+        VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        layoutInfo.setLayoutCount = 1;
+        layoutInfo.pSetLayouts = &discSetLayout;
+        require(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &discLayout), "sun disc pipeline layout");
+        const VkFormat colors[1]{kAccumFormat};
+        const VkPipelineColorBlendAttachmentState add[1]{{VK_TRUE, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE,
+            VK_BLEND_OP_ADD, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, 0xf}};
+        PipelineDesc desc;
+        desc.vertex = {n7_spv::flare_VSMain, "VSMain"};
+        desc.pixel = {n7_spv::flare_PSDisc, "PSDisc"};
+        desc.layout = discLayout;
+        desc.colors = colors;
+        desc.blend = add;
+        desc.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP; // four corners, no index buffer
+        discPipeline = graphicsPipeline(device, desc);
+        const VkDescriptorPoolSize sizes[3]{{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, DeferredWeather::slotCount},
+            {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, DeferredWeather::slotCount},
+            {VK_DESCRIPTOR_TYPE_SAMPLER, DeferredWeather::slotCount}};
+        VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        poolInfo.maxSets = DeferredWeather::slotCount;
+        poolInfo.poolSizeCount = 3;
+        poolInfo.pPoolSizes = sizes;
+        require(vkCreateDescriptorPool(device, &poolInfo, nullptr, &discPool), "sun disc descriptor pool");
+        for (std::unique_ptr<Slot>& slot : slots)
+        {
+            VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+            allocate.descriptorPool = discPool;
+            allocate.descriptorSetCount = 1;
+            allocate.pSetLayouts = &discSetLayout;
+            require(vkAllocateDescriptorSets(device, &allocate, &slot->discSet), "sun disc descriptor set");
+        }
+    }
+
+    void drawSunDisc(VkCommandBuffer cmd, uint32_t slot, VkImageView target, VkExtent2D extent,
+        const SunDisc& disc)
+    {
+        check(slot < DeferredWeather::slotCount, "Vulkan DeferredWeather invalid sun disc slot");
+        check(disc.image != VK_NULL_HANDLE && disc.sampler != VK_NULL_HANDLE,
+            "Vulkan DeferredWeather sun disc without an image or a sampler");
+        Slot& slotState = *slots[slot];
+        DiscConstants c{};
+        std::memcpy(c.viewProjection, disc.viewProjection, sizeof(c.viewProjection));
+        std::memcpy(c.corners, disc.corners, sizeof(c.corners));
+        std::memcpy(c.color, disc.color, sizeof(c.color));
+        slotState.discConstants.ensure(memoryProperties, sizeof(c), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        std::memcpy(slotState.discConstants.mapped, &c, sizeof(c));
+        slotState.discConstants.flush();
+        const VkDescriptorBufferInfo constants{slotState.discConstants.buffer, 0, sizeof(c)};
+        const VkDescriptorImageInfo image = sampledImage(disc.image);
+        VkDescriptorImageInfo sampler{};
+        sampler.sampler = disc.sampler;
+        const VkWriteDescriptorSet writes[3] = {
+            writeSet(slotState.discSet, 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, nullptr, &constants),
+            writeSet(slotState.discSet, 16, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &image, nullptr),
+            writeSet(slotState.discSet, 48, VK_DESCRIPTOR_TYPE_SAMPLER, &sampler, nullptr)};
+        vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
+        beginRendering(cmd, target, extent, VK_ATTACHMENT_LOAD_OP_LOAD, nullptr);
+        setViewport(cmd, extent);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, discPipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, discLayout, 0, 1, &slotState.discSet, 0, nullptr);
+        vkCmdDraw(cmd, 4, 1, 0, 0);
+        vkCmdEndRendering(cmd);
     }
 
     void createSlots()
@@ -1296,7 +1396,7 @@ struct DeferredWeather::State
     }
 
     void render(const vkwsi::Frame& frame, uint32_t slot, LightTargets& targets, bool clouds,
-        uint32_t domeIndices)
+        uint32_t domeIndices, const SunDisc* disc)
     {
         Slot& slotState = *slots[slot];
         VkCommandBuffer cmd = frame.cmd;
@@ -1326,6 +1426,12 @@ struct DeferredWeather::State
         vkCmdBindIndexBuffer(cmd, slotState.index.buffer, 0, VK_INDEX_TYPE_UINT16);
         vkCmdDrawIndexed(cmd, kSkyIndices, 1, 0, 0, 0);
         vkCmdEndRendering(cmd);
+
+        if (disc)
+        {
+            targets.toAttachment(cmd, LightTargets::Plane::Accum); // after the sky's writes
+            drawSunDisc(cmd, slot, accumView, frame.extent, *disc);
+        }
 
         if (targets.sampled())
             targets.snapshot(cmd, LightTargets::Snapshot::Sky);
@@ -1367,7 +1473,7 @@ struct DeferredWeather::State
     // record: validation first, then mutation, then rendering.
     // ------------------------------------------------------------------
     std::array<VkImageView, 2> record(const vkwsi::Frame& frame, LightTargets& targets,
-        const vk_game::DeferredPacket& weatherPacket)
+        const vk_game::DeferredPacket& weatherPacket, const SunDisc* disc)
     {
         const uint32_t slot = frame.slot;
 
@@ -1640,11 +1746,12 @@ struct DeferredWeather::State
             uniqueRefs[refToUnique[envBase + 1]].resolvedView,
         };
 
+        slotSky[slot] = {skyViews[0], skyViews[1]};
         fillConstants(weatherPacket, slot);
         fillGeometry(weatherPacket, slot);
         fillDescriptors(slot, skyViews, cloudViewsPointer,
             targets.view(LightTargets::Plane::Accum));
-        render(frame, slot, targets, clouds, weatherPacket.weatherDome.indexCount);
+        render(frame, slot, targets, clouds, weatherPacket.weatherDome.indexCount, disc);
 
         lastSerial[slot] = frame.serial;
         if (log)
@@ -1656,6 +1763,7 @@ struct DeferredWeather::State
         return {environmentViews[0], environmentViews[1]};
     }
 
+    std::array<std::array<VkImageView, 2>, DeferredWeather::slotCount> slotSky{};
     VkPhysicalDevice physical = VK_NULL_HANDLE;
     VkDevice device = VK_NULL_HANDLE;
     vk_game::Log log = nullptr;
@@ -1681,9 +1789,20 @@ DeferredWeather::DeferredWeather(VkPhysicalDevice physical, VkDevice device, vk_
 DeferredWeather::~DeferredWeather() = default;
 
 std::array<VkImageView, 2> DeferredWeather::record(const vkwsi::Frame& frame,
-    LightTargets& targets, const vk_game::DeferredPacket& packet)
+    LightTargets& targets, const vk_game::DeferredPacket& packet, const SunDisc* disc)
 {
-    return state_->record(frame, targets, packet);
+    return state_->record(frame, targets, packet, disc);
+}
+
+void DeferredWeather::drawSunDisc(VkCommandBuffer cmd, uint32_t slot, VkImageView target, VkExtent2D extent,
+    const SunDisc& disc)
+{
+    state_->drawSunDisc(cmd, slot, target, extent, disc);
+}
+
+std::array<VkImageView, 2> DeferredWeather::skyViews(uint32_t slot) const
+{
+    return state_->slotSky.at(slot);
 }
 
 void DeferredWeather::validate(const vk_game::DeferredPacket& packet)

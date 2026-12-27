@@ -1,9 +1,10 @@
 #Requires -Version 7.0
 <#
 V4 captures for one viewpoint: R4 references and the Vulkan runs with the same install, exe, save,
-replay, frames and resolution, no temporal AA, live wind on both sides. Both sides have grass off
-(-r4_no_grass; rs_detail is a Debug-only command), and a Vulkan run that logs any grass draw
-fails. Its section draw counts (sent by the engine, recorded by the module) must agree. The lead launches; every
+replay, frames and resolution, no temporal AA, live wind on both sides. Grass is on unless -NoGrass,
+which turns it off on both sides (-r4_no_grass; rs_detail is a Debug-only command); a -NoGrass
+Vulkan run that logs any grass draw fails, a grass-on run fails if a captured frame draws none.
+The Vulkan side's section draw counts (sent by the engine, recorded by the module) must agree. The lead launches; every
 launch takes the shared test lock. Run r4-a,r4-b first (the default) and score that repeat before
 any Vulkan run. r4-sunless (sun at zero) gives the scorer's unlit class. Every run's wind values are
 checked against r4-a's. score_v4.py scores the folders.
@@ -36,9 +37,11 @@ param(
     [int]$CutoutTreeVisual = -1,              # a tree record; wins over CutoutVisual
     [ValidateRange(-1, 2)][int]$CutoutCascade = -1,   # -1: DropCascade
     [switch]$HeightFogOffTest,
+    [switch]$NoGrass,                         # grass off on both sides; for a comparison that needs it
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\R5Game.ps1"
 $archive = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223'
 if ($HeightFogOffTest -and "$Only" -cne 'vk') { throw '-HeightFogOffTest takes -Only vk' }
 if (($Only -like 'vk*') -and -not $Module) { throw '-Module is needed for the Vulkan runs' }
@@ -102,7 +105,7 @@ function Assert-Sections($log, $name, $frames) {
         if ($line -match 'R5VK collect sent play=(\d+) (.*\S)') { $sent = @($Matches[1], $Matches[2]) }
         elseif ($line -match 'R5VK sections recorded (.*\S)') {
             $recorded = $Matches[1]
-            if ($recorded -notmatch ' grass=0 ') { throw "$name drew grass: $recorded" }
+            if ($NoGrass -and $recorded -notmatch ' grass=0 ') { throw "$name drew grass: $recorded" }
             if ($sent) {
                 if ($recorded -cne $sent[1]) { throw "$name play $($sent[0]): sent '$($sent[1])', recorded '$recorded'" }
                 $checked[$sent[0]] = $recorded
@@ -112,6 +115,7 @@ function Assert-Sections($log, $name, $frames) {
     }
     foreach ($f in $frames) {
         if (-not $checked[$f]) { throw "$name play $f has no sent and recorded section counts" }
+        if (-not $NoGrass -and $checked[$f] -notmatch ' grass=[1-9]') { throw "$name play $f drew no grass: $($checked[$f])" }
         "$name play $f $($checked[$f])"
     }
 }
@@ -151,7 +155,7 @@ foreach ($name in $Only) {
             try {
                 & "$PSScriptRoot\Start-VulkanCollect.ps1" -Play $Play -Exe $Exe -Module $Module -Name "$Prefix-fogoff" `
                     -OutRoot $OutRoot -Replay $Replay -Start $Start -Ltx v4.ltx -LtxSource $ltxFile -Frame $first `
-                    -Monitor $Monitor -TimeoutSec $TimeoutSec -NoGrass -DryRun:$DryRun
+                    -Monitor $Monitor -TimeoutSec $TimeoutSec -NoGrass:$NoGrass -DryRun:$DryRun
             }
             catch {
                 # No frame is captured: that is the expected end of this run.
@@ -172,7 +176,7 @@ foreach ($name in $Only) {
         }
         & "$PSScriptRoot\Start-VulkanCollect.ps1" -Play $Play -Exe $Exe -Module $Module -Name "$Prefix-$name" `
             -OutRoot $OutRoot -Replay $Replay -Start $Start -Ltx v4.ltx -LtxSource $ltxFile -Frame $Frames `
-            -Monitor $Monitor -TimeoutSec $TimeoutSec -NoGrass -DryRun:$DryRun @drop
+            -Monitor $Monitor -TimeoutSec $TimeoutSec -NoGrass:$NoGrass -DryRun:$DryRun @drop
         if ($DryRun) { continue }
         if ($drop.Count -and -not (Select-String -LiteralPath "$outDir\game.log" -Quiet -Pattern 'drop_caster .* applied=1')) {
             throw "$name removed no caster; choose another cascade or frame"
@@ -181,35 +185,40 @@ foreach ($name in $Only) {
     else {
         $game = "$Play\bin_x64\xrEngine.exe"
         $argLine = "-ltx v4.ltx -bg_window -nodlssg -immersion_sim -immersion_reference -immersion_replay $Replay " +
-            "-r4_reference_pose -r4_no_grass -r4_attach_dump_frames $Frames -r4_attach_dump_dir $outDir\dump -start $Start"
+            "-r4_reference_pose $(if ($NoGrass) { '-r4_no_grass ' })-r4_attach_dump_frames $Frames -r4_attach_dump_dir $outDir\dump -start $Start"
         if ($argLine.Length + $game.Length + 3 -ge 511) { throw 'argument line too long' }
         if ($DryRun) { "${name}: $argLine"; continue }
         . "$archive\movewin.ps1"
         $bounds = Get-R5Monitor $Monitor
         if (-not $bounds) { throw "monitor $Monitor not found" }
         & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V4 R4 / $Prefix-$name" -WaitSeconds 600 -Run {
-            if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
-            New-Item -ItemType Directory $outDir | Out-Null
-            Copy-Item -LiteralPath $Exe -Destination $game -Force
-            Copy-Item -LiteralPath $runLtx "$Play\_appdata_\v4.ltx" -Force
-            Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
-            Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
-            New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
-            @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\v4.ltx", "$Play\_appdata_\savedgames\$save") |
-                ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json |
-                Set-Content "$outDir\hashes.json"
-            $argLine | Set-Content "$outDir\args.txt"
-            $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru
-            $null = $p.Handle
-            $timedOut = Wait-R5OnMonitor $p 900 $bounds "$outDir\window.txt"
-            if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
-            $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
-                Sort-Object LastWriteTime | Select-Object -Last 1
-            if ($log) { Copy-Item $log.FullName "$outDir\game.log" }
-            if ($timedOut -or $p.ExitCode -or -not (Test-Path "$outDir\dump\manifest.jsonl")) { throw "$name failed; see $outDir" }
+            Assert-R5NoGame
+            try {
+                New-Item -ItemType Directory $outDir | Out-Null
+                Copy-Item -LiteralPath $Exe -Destination $game -Force
+                Copy-Item -LiteralPath $runLtx "$Play\_appdata_\v4.ltx" -Force
+                Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
+                Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
+                New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
+                @($game, "$Play\_appdata_\$Replay", "$Play\_appdata_\v4.ltx", "$Play\_appdata_\savedgames\$save") |
+                    ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json |
+                    Set-Content "$outDir\hashes.json"
+                $argLine | Set-Content "$outDir\args.txt"
+                $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru
+                Register-R5Game $p
+                $null = $p.Handle
+                $timedOut = Wait-R5OnMonitor $p 900 $bounds "$outDir\window.txt"
+                if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
+                $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
+                    Sort-Object LastWriteTime | Select-Object -Last 1
+                if ($log) { Copy-Item $log.FullName "$outDir\game.log" }
+                if ($timedOut -or $p.ExitCode -or -not (Test-Path "$outDir\dump\manifest.jsonl")) { throw "$name failed; see $outDir" }
+            }
+            finally { Close-R5Game }
         }
     }
-    Assert-Log "$outDir\game.log" $name 'R4 no_grass on: rsDetails cleared'
+    Assert-Log "$outDir\game.log" $name $(if ($NoGrass) { 'R4 no_grass on: rsDetails cleared' })
+    if (-not $NoGrass -and (Select-String -LiteralPath "$outDir\game.log" -Quiet -SimpleMatch 'R4 no_grass on')) { throw "$name ran with grass off" }
     if ($name -like 'vk*') { Assert-Sections "$outDir\game.log" $name @($Frames -split ',') }
     # The values the run had, from the ltx the engine rewrote on exit.
     $recorded = 'r2_light_details', 'r2_sun_details', 'r__tf_aniso_smap', 'r__tf_mipbias_smap'

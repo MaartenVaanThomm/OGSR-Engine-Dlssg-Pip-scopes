@@ -17,9 +17,9 @@
 // this view's immediate mapEmissive is walked in its real front-to-back
 // order exactly like r__dsgraph_render.cpp:2118 sees it - but strictly
 // read-only. The map is neither cleared nor rendered; the later
-// r_dsgraph_render_emissive pass keeps its original bytes. A nonempty
-// mapHUDEmissive rejects the view loudly pending proof (never silently
-// skipped). The walk mirrors the wallmark in-order pass over the public
+// r_dsgraph_render_emissive pass keeps its original bytes. mapHUDEmissive is
+// walked the same way after it, with Device.mFullTransform_hud; those draws
+// come last and are counted in Stream::hudCount. The walk mirrors the wallmark in-order pass over the public
 // begin() node tree as a bounded local iterative pass (a local LIFO stack,
 // no recursion, no global or static scratch of any kind) and is guarded by
 // a catch-all that poisons instead of propagating. Visits are bounded by
@@ -54,6 +54,8 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "../../Include/level_emissive.h"
@@ -75,6 +77,28 @@ inline void failRow(const char* token)
 {
     Msg("LEVELEMIT error %s", token ? token : "unknown");
     level_live_bridge::fail("emissive_harvest_failed");
+}
+
+// Test only: OGSR_VK_PLANT_EMIT=always|reload replaces every pixel shader name with an
+// unknown one, always or only after the OGSR_VK_RELOAD_AT load was issued.
+inline bool plantUnknownPair()
+{
+    static const int mode = [] {
+        char value[16]{};
+        const DWORD length = GetEnvironmentVariableA("OGSR_VK_PLANT_EMIT", value, sizeof(value));
+        if (length == 0 || length >= sizeof(value))
+            return 0;
+        return std::strcmp(value, "always") == 0 ? 1 : std::strcmp(value, "reload") == 0 ? 2 : 0;
+    }();
+    return mode == 1 || (mode == 2 && ImmersionReplay::ReloadIssued());
+}
+
+// Interactive only: one visible line per skipped shader name (render thread only).
+inline void notDrawn(const char* psn)
+{
+    static std::unordered_set<std::string> seen;
+    if (seen.size() < 64u && seen.emplace(psn).second)
+        Msg("R5VK collect NOT DRAWN %.64s", psn);
 }
 
 // One mapEmissive item, visited in the real front-to-back order. Every
@@ -143,6 +167,8 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
         reject(vsn, psn, "pass_shader_missing");
         return;
     }
+    if (plantUnknownPair())
+        psn = "ogsr_planted_unknown";
     // A real hull or domain stage never belongs to a deferred flat pair.
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
@@ -180,6 +206,8 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
     {
         if (!level_preview::omit(level_preview::Issue::Shader, "emissive", "unknown_pair", vsn, psn))
             reject(vsn, psn, "unknown_pair");
+        else
+            notDrawn(psn);
         return;
     }
     level_shadow_model::Draw geometry{};
@@ -187,6 +215,15 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
             static_cast<uint32_t>(stream.draws.size()), calcLOD(sortKey), object, vsn, psn,
             influences, reject, geometry))
         return;
+    // The flat cigarette tip modes carry a constant colour and no image.
+    if (level_emissive::flat(mode))
+    {
+        level_emissive::Draw draw{};
+        draw.mode = mode;
+        draw.geometry = std::move(geometry);
+        stream.draws.push_back(std::move(draw));
+        return;
+    }
     // Sole genuine pixel-stage-0 image: exactly one texture entry at stage
     // 0, resolved through the shared model image cache and validated
     // without a per-draw rehash.
@@ -259,14 +296,6 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
         failRow("emit_generation_mismatch");
         return;
     }
-    // HUD draws cannot share the world projection. Preserve the world list.
-    if (!dsgraph.mapHUDEmissive.empty() &&
-        !level_preview::omit(level_preview::Issue::Projection, "emissive", "emit_hud_nonempty"))
-    {
-        failRow("emit_hud_nonempty");
-        return;
-    }
-
     out.emissive = level_emissive::Stream{};
     out.emissive.active = true;
     out.emissive.generation = out.forward.generation;
@@ -286,19 +315,22 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     static_assert(sizeof(liveVp) == sizeof(Device.mFullTransform), "live VP must copy the full camera matrix");
     std::memcpy(&liveVp, &Device.mFullTransform, sizeof(liveVp));
 
-    try
-    {
+    // HUD draws carry the HUD transform, as R4's CHUDTransformHelper sets it.
+    Fmatrix hudVp;
+    std::memcpy(&hudVp, &Device.mFullTransform_hud, sizeof(hudVp));
+
+    // One bounded in-order walk; the draw cap covers both maps together.
+    uint32_t visits = 0;
+    auto walk = [&](auto& map, const Fmatrix& vp) {
         std::vector<const R_dsgraph::mapSorted_T::value_type*> stack;
         stack.reserve(64);
-        const R_dsgraph::mapSorted_T::value_type* current =
-            dsgraph.mapEmissive.empty() ? nullptr : dsgraph.mapEmissive.begin();
-        uint32_t visits = 0;
+        const R_dsgraph::mapSorted_T::value_type* current = map.empty() ? nullptr : map.begin();
         while ((current != nullptr || !stack.empty()) && !level_live_bridge::state().failed)
         {
             if (visits >= level_emissive::kMaxDraws)
             {
                 failRow("emit_traverse_limit");
-                break;
+                return;
             }
             while (current != nullptr)
             {
@@ -315,10 +347,18 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
             }
             current = stack.back();
             stack.pop_back();
-            considerEmissiveItem(out.emissive, current->first, current->second, liveVp, dev, play, pip);
+            considerEmissiveItem(out.emissive, current->first, current->second, vp, dev, play, pip);
             ++visits;
             current = current->right;
         }
+    };
+
+    try
+    {
+        walk(dsgraph.mapEmissive, liveVp);
+        const size_t worldCount = out.emissive.draws.size();
+        walk(dsgraph.mapHUDEmissive, hudVp);
+        out.emissive.hudCount = static_cast<uint32_t>(out.emissive.draws.size() - worldCount);
     }
     catch (...)
     {

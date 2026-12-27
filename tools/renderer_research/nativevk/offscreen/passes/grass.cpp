@@ -60,7 +60,7 @@ offscreen::Outcome run(const offscreen::Device& device)
     const gamevk::Target albedo(device.physical, device.device, VK_FORMAT_R8G8B8A8_UNORM, kWidth, kHeight);
     const gamevk::Target position(device.physical, device.device, VK_FORMAT_R16G16B16A16_SFLOAT, kWidth, kHeight);
     const gamevk::Target depth(device.physical, device.device, VK_FORMAT_D32_SFLOAT, kWidth, kHeight);
-    gamevk::GrassPass pass(device.physical, device.device);
+    gamevk::GrassPass pass(device.physical, device.device, 0.f);
 
     const auto draw = [&](Control control) {
         grass_fixture::Scene scene;

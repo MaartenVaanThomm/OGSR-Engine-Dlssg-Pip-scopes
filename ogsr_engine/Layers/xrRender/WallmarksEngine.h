@@ -74,5 +74,15 @@ public:
     // render
     void Render();
 
+    // Render() without D3D, for the Vulkan collector: one batch per R4 flush.
+    // Ages, expires and clears the marks, so call it once per main view.
+    struct CollectedBatch
+    {
+        ref_shader shader;
+        bool skeleton;
+        xr_vector<FVF::LIT> verts;
+    };
+    void Collect(xr_vector<CollectedBatch>& out);
+
     void Clear();
 };

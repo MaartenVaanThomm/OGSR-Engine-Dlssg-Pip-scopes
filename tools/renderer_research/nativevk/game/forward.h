@@ -42,10 +42,20 @@ struct ForwardInputs
     VkCompareOp depthCompare = VK_COMPARE_OP_LESS_OR_EQUAL;
 };
 
+// A borrowed attachment; a Target converts to it.
+struct Attachment
+{
+    Attachment(VkImageView view, VkFormat format, VkExtent2D extent) : view(view), format(format), extent(extent) {}
+    Attachment(const Target& target) : view(target.view()), format(target.format()), extent(target.extent()) {}
+    VkImageView view;
+    VkFormat format;
+    VkExtent2D extent;
+};
+
 class ForwardPass
 {
 public:
-    ForwardPass(VkPhysicalDevice physical, VkDevice device);
+    ForwardPass(VkPhysicalDevice physical, VkDevice device, float mipBias);
     ~ForwardPass();
     ForwardPass(const ForwardPass&) = delete;
     ForwardPass& operator=(const ForwardPass&) = delete;
@@ -54,7 +64,7 @@ public:
     // depth (D32_SFLOAT, DEPTH_STENCIL_ATTACHMENT_OPTIMAL) tested. Both are
     // loaded. The inputs must have passed vk_frame::validate, and the previous
     // recording must have finished. Throws on Vulkan failure.
-    void record(VkCommandBuffer command, const ForwardInputs& inputs, const Target& color, const Target& depth);
+    void record(VkCommandBuffer command, const ForwardInputs& inputs, const Attachment& color, const Attachment& depth);
 
 private:
     struct State;

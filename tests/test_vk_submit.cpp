@@ -165,6 +165,39 @@ TEST(VkSubmit, CompactKeepsOnlyNamedImages)
         }
 }
 
+TEST(VkSubmit, CountsForwardAndBlendedDraws)
+{
+    vk_frame::ForwardDraw draws[2]{};
+    draws[1].level.mode = static_cast<uint32_t>(level_forward::Kind::Water);
+    vk_frame::Forward forward{};
+    forward.draws = draws, forward.count = 2;
+    vk_frame::TransparentDraw transparent[3]{};
+    transparent[0].family = static_cast<uint32_t>(level_transparent::Family::Lightmap);
+    transparent[1].family = transparent[2].family = static_cast<uint32_t>(level_transparent::Family::Glass);
+    const auto item = [](vk_frame::ItemKind kind, uint32_t index) {
+        return vk_frame::PassItem{0, static_cast<uint32_t>(kind), index};
+    };
+    const vk_frame::PassItem additive[1]{item(vk_frame::ItemKind::Particle, 0)};
+    const vk_frame::PassItem sorted[2]{item(vk_frame::ItemKind::Transparent, 0), item(vk_frame::ItemKind::Particle, 1)};
+    const vk_frame::PassItem distort[3]{item(vk_frame::ItemKind::Transparent, 1),
+        item(vk_frame::ItemKind::Transparent, 2), item(vk_frame::ItemKind::Particle, 2)};
+    vk_frame::Blended blended{};
+    blended.additive.items = additive, blended.additive.count = 1;
+    blended.sorted.items = sorted, blended.sorted.count = 2;
+    blended.distort.items = distort, blended.distort.count = 3;
+    blended.transparent = transparent, blended.transparentCount = 3;
+    vk_frame::View view{};
+    view.sections = vk_frame::Section::forward | vk_frame::Section::blended;
+    view.forward = &forward, view.blended = &blended;
+    const gamevk::submit::DrawCounts c = gamevk::submit::blendedCounts(view);
+    CHECK_EQ(c.forward, 2u); // the additive particle too
+    CHECK_EQ(c.water, 1u);
+    CHECK_EQ(c.particles, 2u); // sorted and distortion
+    CHECK_EQ(c.transparent, 1u);
+    CHECK_EQ(c.glass, 2u);
+    CHECK_EQ(c.distortion, 3u); // glass too
+}
+
 TEST(VkSubmit, NamesWhatIsNotDrawn)
 {
     const scene::Level level;
@@ -173,9 +206,37 @@ TEST(VkSubmit, NamesWhatIsNotDrawn)
     CHECK(gamevk::submit::undrawn(frame.frame, view, section) == nullptr);
     frame.view.sections = vk_frame::Section::forward | vk_frame::Section::blended;
     CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)),
-        std::string("section_forward_not_drawn"));
-    CHECK_EQ(section, vk_frame::Section::forward);
+        std::string("draws_without_display_not_drawn"));
+    CHECK_EQ(section, 7u); // the bit index
+    frame.view.sections |= vk_frame::Section::display;
+    CHECK(gamevk::submit::undrawn(frame.frame, view, section) == nullptr);
+    frame.view.sections = 1u << 10;
+    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)),
+        std::string("section_unknown_not_drawn"));
+    CHECK_EQ(section, 10u);
     frame.view.sections = 0;
+    frame.view.heightFog = 0;
+    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("height_fog_off_not_drawn"));
+    frame.view.heightFog = 1;
+    vk_frame::LevelDraw mark{};
+    mark.mode = 2;
+    vk_frame::Wallmarks marks{};
+    marks.draws = &mark, marks.count = 1;
+    frame.view.wallmarks = &marks;
+    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("wallmark_mode_not_drawn"));
+    CHECK_EQ(section, 3u);
+    mark.mode = 3;
+    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("wallmark_mode_not_drawn"));
+    mark.mode = 0; // not undrawn: validate names it
+    CHECK(gamevk::submit::undrawn(frame.frame, view, section) == nullptr);
+    mark.mode = 1;
+    vk_frame::LocalShadows shadows{};
+    shadows.twoSided = 1;
+    frame.view.local = &shadows;
+    CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)),
+        std::string("local_two_sided_not_drawn"));
+    CHECK_EQ(section, 2u);
+    frame.view.wallmarks = nullptr, frame.view.local = nullptr;
     frame.view.kind = static_cast<uint32_t>(vk_frame::ViewKind::Pip);
     CHECK_EQ(std::string(gamevk::submit::undrawn(frame.frame, view, section)), std::string("pip_view_not_drawn"));
 }

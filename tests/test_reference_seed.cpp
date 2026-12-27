@@ -44,7 +44,6 @@ TEST(ReferenceSeed, NoSeedCallTakesTheDeviceFrame)
     const std::filesystem::path engine = std::filesystem::path(__FILE__).parent_path() / ".." / "ogsr_engine";
     const struct { const char* file; const char* call; int calls; } sites[] = {
         {"xrGame/ik/IKLimb.cpp", "reference_unstuck_offset(", 2},
-        {"Layers/xrRender/SkeletonRigid.cpp", "skeleton_reference_visibox_jitter(", 2},
         {"xrGame/ParticlesObject.cpp", "particle_reference_seed(", 3},
         {"Layers/xrRender/HOM.cpp", "hom_tri_skip_delay(", 2},
         {"Layers/xrRender/HOM.cpp", "hom_vis_retest_delay(", 2},
@@ -67,5 +66,43 @@ TEST(ReferenceSeed, NoSeedCallTakesTheDeviceFrame)
                     CHECK(line.find("ReferenceTick()") != std::string::npos);
             }
         CHECK_EQ(calls, site.calls);
+    }
+}
+
+// Skeleton bounds take no seed in reference mode: they are recomputed on every calculation.
+TEST(ReferenceSeed, SkeletonBoundsAreRecomputedOnEveryReferenceCalculation)
+{
+    std::ifstream in(std::filesystem::path(__FILE__).parent_path() / ".." / "ogsr_engine" / "Layers" / "xrRender" / "SkeletonRigid.cpp");
+    CHECK(static_cast<bool>(in));
+    int gates = 0;
+    for (std::string line; std::getline(in, line);)
+        gates += line.find("if (reference || UCalc_Visibox >= psSkeletonUpdate)") != std::string::npos ? 1 : 0;
+    CHECK_EQ(gates, 1);
+}
+
+// The bullet job draws from its own stream, and a ray test does not repose a drawn skeleton.
+TEST(ReferenceSeed, WorkerJobAndRayTestGuardsArePresent)
+{
+    const std::filesystem::path engine = std::filesystem::path(__FILE__).parent_path() / ".." / "ogsr_engine";
+    const struct { const char* file; const char* line; } sites[] = {
+        {"xrGame/Level_Bullet_Manager.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceBulletSeed + ImmersionReplay::ReferenceTick());"},
+        {"xr_3da/xr_collide_form.cpp", "if (!(vk_startup::options.pinsReferencePose() && ImmersionReplay::ReferenceActive()))"},
+        {"xr_3da/device.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceSeqParallelSeed + ImmersionReplay::ReferenceTick());"},
+        {"xr_3da/device.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceSeqFrameSeed + ImmersionReplay::ReferenceTick());"},
+        {"xrGame/CustomMonster.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceVisionSeed + ImmersionReplay::ReferenceTick() + ID());"},
+        {"xrGame/vision_client.cpp", "const CReferenceRng ref_rng(immersion_sim::ReferenceVisionSeed + ImmersionReplay::ReferenceTick() + m_object->ID());"},
+        {"xrGame/CustomMonster.cpp", "RunReferenceInline(vision);"},
+        {"xrGame/vision_client.cpp", "RunReferenceInline(vision);"},
+        {"Layers/xrRender/r__dsgraph_build.cpp", "const bool leftover = ImmersionReplay::ReferenceActive() &&"},
+        {"xrGame/PHElement.cpp", "m_SelfID = kUnboundElementId;"},
+    };
+    for (const auto& site : sites)
+    {
+        std::ifstream in(engine / site.file);
+        CHECK(static_cast<bool>(in));
+        int found = 0;
+        for (std::string line; std::getline(in, line);)
+            found += line.find(site.line) != std::string::npos ? 1 : 0;
+        CHECK_EQ(found, 1);
     }
 }

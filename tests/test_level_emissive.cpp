@@ -313,6 +313,54 @@ TEST(LevelEmissive, ValidateGoodAndSharing) {
     CHECK(BothPaths(shared, vp));
 }
 
+// The cigarette tip. By Claude Sonnet 5.6.
+TEST(LevelEmissive, TipModesAreFlatAndTakeNoImage) {
+    for (const char* ps : {"models_light_red", "models_light_low"}) {
+        const Mode expected = std::string_view(ps) == "models_light_red" ? Mode::TipRed : Mode::TipLow;
+        Mode m = Mode::Lamp;
+        CHECK(classify("shadow_direct_model_0", ps, 0, m) && m == expected);
+        CHECK(classify("shadow_direct_model_1", ps, 1, m) && m == expected);
+        CHECK(!classify("shadow_direct_model_1", ps, 0, m));
+        CHECK(!classify("deffer_model_flat_0", ps, 0, m));
+        CHECK(!classify("shadow_direct_model_2", ps, 2, m));
+
+        float vp[16];
+        Nonsymmetric(vp);
+        Stream rigid = MakeStream({MakeRigidDraw(MakeRigidMesh(), vp, 0, expected, nullptr)});
+        CHECK(BothPaths(rigid, vp));
+        rigid.draws[0].base = MakeImage();
+        CHECK(NeitherPath(rigid, vp));
+        Stream skinned = MakeStream(
+            {MakeSkinnedDraw(MakeSkinnedMesh(1, kSingleWeight, kZeroJoints), vp, 0, expected, nullptr)});
+        CHECK(BothPaths(skinned, vp));
+    }
+    Mode m = Mode::Lamp;
+    CHECK(!classify("shadow_direct_model_0", "accum_lamp", 0, m));
+    CHECK(!classify("shadow_direct_model_0", "models_selflight_det", 0, m));
+    CHECK(m == Mode::Lamp);
+}
+
+TEST(LevelEmissive, ValidateHudDraws) {
+    float vp[16];
+    Nonsymmetric(vp);
+    float hud[16];
+    for (std::uint32_t i = 0; i < 16u; ++i)
+        hud[i] = vp[i] * 2.f;
+    auto rigid = MakeRigidMesh();
+    auto img = MakeImage();
+    Stream s = MakeStream({MakeRigidDraw(rigid, vp, 0, Mode::Lamp, img),
+                           MakeRigidDraw(rigid, hud, 1, Mode::Emissive, img)});
+    s.hudCount = 1;
+    CHECK(validate(s, vp, true, hud));
+    CHECK(validate(s, vp, false, hud));
+    CHECK(!validate(s, vp, false, nullptr)); // HUD draws need their transform
+    CHECK(!validate(s, vp, false, vp));      // and are not world draws
+    s.hudCount = 0;
+    CHECK(!validate(s, vp, false, hud));
+    s.hudCount = 3; // more than the draws
+    CHECK(!validate(s, vp, false, hud));
+}
+
 TEST(LevelEmissive, ValidateBounds) {
     float vp[16];
     Nonsymmetric(vp);
@@ -355,7 +403,7 @@ TEST(LevelEmissive, ValidateMode) {
     unknown.draws[1].mode = static_cast<Mode>(0u);
     CHECK(NeitherPath(unknown, vp));
     unknown = Good(vp);
-    unknown.draws[1].mode = static_cast<Mode>(3u);
+    unknown.draws[1].mode = static_cast<Mode>(5u);
     CHECK(NeitherPath(unknown, vp));
 }
 

@@ -120,6 +120,7 @@ inline void build(Scene& s, Control control = Control::None)
         d.lod = -1;
         d.uvOffset = uvOffset;
         d.image = image;
+        d.mode = 1; // alpha blend
         s.draws.push_back(d);
     };
     quad(-3.6f, -2.2f, 0.6f, 1.6f, 24, 0, false);

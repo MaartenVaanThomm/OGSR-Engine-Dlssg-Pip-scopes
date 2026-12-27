@@ -30,7 +30,7 @@ namespace vk_frame { struct LevelBuffers; struct Frame; struct Result; }
 
 namespace vk_game
 {
-constexpr uint32_t version = 13;
+constexpr uint32_t version = 16; // 15 is the V6 HUD branch's
 // Surface vertex-buffer layout tag for the static-tree input: Short4
 // TEXCOORD0 at byte 24. Ordinary surfaceBegin uvOffsets entries keep their
 // existing meaning (0 unsupported, 24 or 28 Short2); a tree vertex buffer is
@@ -252,6 +252,10 @@ struct Api
     // N6.3 flat UI host ABI 11. createFlat invokes create with flat readback
     // enabled; flatFrame records and submits one synchronous flat UI frame
     // (scene == nullptr for paused menu, non-null for game).
+    // A createDeferred device also takes menu frames (scene == nullptr,
+    // frame->menu), with an uploadLevel level or none; they leave world state
+    // alone. issued stays 0 when the window is minimised or not the frame's
+    // size. Scene frames stay refused there.
     bool (__cdecl* createFlat)(void* hwnd, Log log, bool validation);
     bool (__cdecl* flatFrame)(const FlatScene* scene, const FlatFrame* frame, FlatResult* result);
     // N7 M1 deferred packet ABI 12. createDeferred invokes create with deferred

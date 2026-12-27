@@ -84,6 +84,7 @@
 //
 // Transparent producer by Muse Spark 1.3 (Meta, T3 Code).
 
+#include "level_scope_lens.h"
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -460,6 +461,23 @@ inline bool r4LayoutImpossible(const SPass* pass, dxRender_Visual* visual)
 
 } // namespace detail
 
+inline std::uint32_t passBlendState(const SPass* pass)
+{
+    if (!pass || !pass->state._get())
+        return 0;
+    D3D_BLEND_DESC blend;
+    D3D_DEPTH_STENCIL_DESC depth;
+    dx10StateUtils::ResetDescription(blend);
+    dx10StateUtils::ResetDescription(depth);
+    pass->state->state_code.UpdateDesc(blend);
+    pass->state->state_code.UpdateDesc(depth);
+    const auto& rt = blend.RenderTarget[0];
+    if (blend.AlphaToCoverageEnable || !depth.DepthEnable || depth.DepthFunc != D3D_COMPARISON_LESS_EQUAL)
+        return 0;
+    return level_transparent::passState(rt.BlendEnable != 0, rt.BlendOp == D3D_BLEND_OP_ADD, rt.SrcBlend,
+        rt.DestBlend, depth.DepthWriteMask != D3D_DEPTH_WRITE_MASK_ZERO);
+}
+
 // One accepted model draw on either list. Geometry reuses
 // level_shadow_model_bridge::buildGeometryDraw with the item's real world
 // matrix and the live viewProjection; the stage-0 base image resolves
@@ -558,6 +576,7 @@ inline bool considerModelDraw(level_transparent::Draw& draw, const Item& item, c
     draw.cube = std::move(cube);
     draw.hemi = hemi;
     draw.sun = sun;
+    draw.state = passBlendState(pass);
     return true;
 }
 
@@ -653,6 +672,7 @@ inline bool considerLightmapDraw(level_transparent::Draw& draw, const R_dsgraph:
     draw.level = level;
     draw.hemiImage = ids[1];
     draw.lightImage = ids[2];
+    draw.state = passBlendState(pass);
     return true;
 }
 
@@ -852,7 +872,10 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
         return;
     }
     if (family == level_transparent::Family::Scope)
+    {
+        level_scope_lens::distort += pipdlssg::scopeLens(psn) == pipdlssg::ScopeLens::distort;
         return;
+    }
     if (family == level_transparent::Family::Lightmap)
     {
         if (!level_preview::omit(level_preview::Issue::PassLayout, "transparent", "lightmap_sorted_only", vsn, psn))
@@ -969,6 +992,54 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
         }
         if (level_live_bridge::state().failed)
             return;
+        // mapHUDSorted, which R4 draws after mapSorted under the HUD
+        // transform: the same walk, its entries last and marked kHudState.
+        if (!pip && !dsgraph.mapHUDSorted.empty())
+        {
+            Fmatrix hudVp;
+            std::memcpy(&hudVp, &Device.mFullTransform_hud, sizeof(hudVp));
+            current = dsgraph.mapHUDSorted.begin();
+            while ((current != nullptr || !stack.empty()) && !level_live_bridge::state().failed)
+            {
+                while (current != nullptr)
+                {
+                    if (ordinal >= level_transparent::kMaxDraws ||
+                        stack.size() >= level_transparent::kMaxDraws - ordinal)
+                    {
+                        failRow("sorted_traverse_limit");
+                        return;
+                    }
+                    stack.push_back(current);
+                    current = current->right;
+                }
+                current = stack.back();
+                stack.pop_back();
+                const dxRender_Visual* visual = current->second.pVisual;
+                // HUD particles have no route yet; never skip them silently.
+                if (visual != nullptr &&
+                    (visual->Type == MT_PARTICLE_EFFECT || visual->Type == MT_PARTICLE_GROUP))
+                {
+                    failRow("hud_sorted_particle");
+                    return;
+                }
+                const size_t before = out.transparent.sorted.size();
+                considerSortedNode(out.transparent, current->first, current->second, hudVp, ordinal, dev, play, pip, mainPass);
+                if (out.transparent.sorted.size() != before)
+                {
+                    level_transparent::Draw& draw = out.transparent.sorted.back();
+                    if (draw.family == level_transparent::Family::Lightmap)
+                    {
+                        failRow("hud_sorted_lightmap");
+                        return;
+                    }
+                    draw.state |= level_transparent::kHudState;
+                }
+                ++ordinal;
+                current = current->left;
+            }
+            if (level_live_bridge::state().failed)
+                return;
+        }
         ordinal = 0;
         for (const auto& group : dsgraph.mapDistort)
         {

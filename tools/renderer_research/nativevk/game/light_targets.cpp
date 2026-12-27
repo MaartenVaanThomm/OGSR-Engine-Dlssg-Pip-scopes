@@ -372,7 +372,7 @@ struct LightTargets::State
     {
         for (uint32_t i = 0; i < LightTargets::rawCount; ++i)
             readbacks.raw(i).ensure(memoryProperties,
-                static_cast<VkDeviceSize>(rawBytes(i)), VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+                static_cast<VkDeviceSize>(rawBytes(i)), VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
     }
 
     bool readbackReady(uint32_t rawIndex)
@@ -788,6 +788,15 @@ VkImageView LightTargets::view(Plane plane) const
     check(s.bound(), "Vulkan LightTargets view before prepare");
     check(s.planes[index].view != VK_NULL_HANDLE, "Vulkan LightTargets view is missing");
     return s.planes[index].view;
+}
+
+VkImage LightTargets::image(Plane plane) const
+{
+    const State& s = *state_;
+    const uint32_t index = planeIndex(plane);
+    check(s.bound(), "Vulkan LightTargets image before prepare");
+    check(s.planes[index].image != VK_NULL_HANDLE, "Vulkan LightTargets image is missing");
+    return s.planes[index].image;
 }
 
 void LightTargets::beginFrame(VkCommandBuffer cmd)

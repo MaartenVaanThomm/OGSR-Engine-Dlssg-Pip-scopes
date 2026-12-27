@@ -321,7 +321,7 @@ TEST(LevelTransparent, PreviewScreenPassPreservesStrictClassification) {
     CHECK(f == Family::Glass);
 }
 
-TEST(LevelTransparent, ClassifyAllTen) {
+TEST(LevelTransparent, ClassifyAllEleven) {
     Family f = Family::Scope;
     CHECK(classify("model_def_lplanes_0", "base_lplanes", 0, f));
     CHECK_EQ(static_cast<std::uint32_t>(f), 1u);
@@ -334,6 +334,9 @@ TEST(LevelTransparent, ClassifyAllTen) {
     CHECK(classify("model_def_lq_0", "model_def_lq", 0, f));
     CHECK_EQ(static_cast<std::uint32_t>(f), 3u);
     CHECK(classify("model_def_lplanes_1", "models_collimsight", 1, f));
+    CHECK_EQ(static_cast<std::uint32_t>(f), 4u);
+    f = Family::Scope;
+    CHECK(classify("model_def_lplanes_0", "models_collimsight", 0, f));
     CHECK_EQ(static_cast<std::uint32_t>(f), 4u);
     CHECK(classify("lmapE", "lmapE", 0, f));
     CHECK_EQ(static_cast<std::uint32_t>(f), 5u);
@@ -364,6 +367,7 @@ TEST(LevelTransparent, ClassifyMissesLeaveOutUntouched) {
     CHECK(!classify("model_env_lq_0", "model_env_lq", 1, f));
     CHECK(!classify("model_env_lq_1", "model_env_lq", 0, f));
     CHECK(!classify("model_def_lplanes_1", "models_collimsight", 0, f));
+    CHECK(!classify("model_def_lplanes_0", "models_collimsight", 1, f));
     CHECK(!classify("model_def_lplanes_1", "base_lplanes", 0, f));
     CHECK(!classify("model_def_lplanes_1", "base_lplanes", 2, f));
     CHECK(!classify("model_def_lplanes_0", "base_lplanes", 1, f));
@@ -513,6 +517,38 @@ TEST(LevelTransparent, ValidateGoodStream) {
         shared.sorted.push_back(std::move(d));
     }
     CHECK(BothPaths(shared, vp, cat, tex));
+}
+
+TEST(LevelTransparent, ValidateHudDraws) {
+    float vp[16];
+    Nonsymmetric(vp);
+    float hud[16];
+    for (std::uint32_t i = 0; i < 16u; ++i)
+        hud[i] = vp[i] * 2.f;
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    TextureCatalog tex;
+    MakeTextures(tex);
+    auto rigid = MakeRigidMesh();
+    Draw world = MakePlanes(rigid, vp, 0, 1.f);
+    Draw item = MakePlanes(rigid, hud, 1, 9.f); // the HUD order starts again
+    item.state = level_transparent::kHudState | 1u;
+    Stream s;
+    s.active = true;
+    s.generation = 1u;
+    s.sorted = {world, item};
+    CHECK(validate(s, vp, cat, tex, true, hud));
+    CHECK(validate(s, vp, cat, tex, false, hud));
+    CHECK(!validate(s, vp, cat, tex, false)); // HUD draws need their transform
+    CHECK(!validate(s, vp, cat, tex, false, vp));
+    Stream late = s; // a world draw after a HUD draw
+    late.sorted.push_back(MakePlanes(rigid, vp, 2, 0.5f));
+    CHECK(!validate(late, vp, cat, tex, false, hud));
+    Stream distort = s;
+    distort.distort = {MakeGlass(rigid, vp, 2)};
+    CHECK(validate(distort, vp, cat, tex, false, hud));
+    distort.distort[0].state = level_transparent::kHudState;
+    CHECK(!validate(distort, vp, cat, tex, false, hud));
 }
 
 TEST(LevelTransparent, ValidateBounds) {
@@ -712,7 +748,7 @@ TEST(LevelTransparent, ValidateModelMirror) {
     CHECK(NeitherPath(SingleDraw(diffuseOne), vp, cat, tex)); // diffuse stays rigid
     Draw collimatorRigid = MakePlanes(rigid, vp, 0, 1.f);
     collimatorRigid.family = Family::Collimator;
-    CHECK(NeitherPath(SingleDraw(collimatorRigid), vp, cat, tex)); // needs 1
+    CHECK(BothPaths(SingleDraw(collimatorRigid), vp, cat, tex)); // model_def_lplanes_0
     const float q = Quant(0.4f);
     const float w2[4] = {1.f - q, q, 0.f, 0.f};
     auto skin2 = MakeSkinnedMesh(2, w2, kZeroJoints);
@@ -922,3 +958,19 @@ TEST(LevelTransparent, ValidateLightmap) {
 } // namespace
 
 
+
+// The three scripts: forward_collimator.s srcalpha/invsrcalpha, models_collimator.s and
+// models_collimsight.s srcalpha/one; all zb(true, false). D3D11_BLEND: one 2, srcalpha 5, invsrcalpha 6.
+// By Claude Sonnet 5.6.
+TEST(level_transparent, PassStateFromTheBlend)
+{
+    using level_transparent::passState;
+    CHECK(passState(true, true, 5, 6, false) == 1u); // forward_collimator
+    CHECK(passState(true, true, 5, 2, false) == 3u); // models_collimator
+    CHECK(passState(true, true, 5, 2, false) == 3u); // models_collimsight
+    CHECK(passState(true, true, 2, 2, false) == 2u);
+    CHECK(passState(true, true, 5, 6, true) == 0x101u);
+    CHECK(passState(false, true, 5, 6, false) == 0u);
+    CHECK(passState(true, false, 5, 6, false) == 0u);
+    CHECK(passState(true, true, 9, 3, false) == 0u);
+}

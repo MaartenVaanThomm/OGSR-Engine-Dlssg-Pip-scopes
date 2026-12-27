@@ -294,12 +294,14 @@ level_wallmark::Draw surface(uint32_t ordinal, uint32_t uvOffset)
     level_wallmark::Draw d{};
     d.ordinal = ordinal, d.visual = 5, d.stride = 32, d.vertexCount = 4, d.indexCount = 6, d.image = 1;
     d.uvOffset = uvOffset;
+    d.mode = 1;
     return d;
 }
 level_particles::Draw particle(uint32_t ordinal, level_particles::Phase phase, level_particles::Blend blend)
 {
     level_particles::Draw d{};
     d.phase = phase, d.blend = blend, d.ordinal = ordinal, d.image = picture("particle");
+    d.state = 1;
     d.vertices.resize(4);
     return d;
 }
@@ -308,6 +310,7 @@ level_transparent::Draw planes(uint32_t ordinal, level_transparent::Family famil
     const std::shared_ptr<const level_transparent::Normals>& normals)
 {
     level_transparent::Draw d{};
+    d.state = 1;
     d.ordinal = ordinal, d.family = family, d.hemi = 0.25f, d.sun = 0.5f, d.lod = 0.75f;
     d.model = modelDraw(ordinal, mesh), d.normals = normals, d.base = picture("glass");
     return d;
@@ -343,7 +346,7 @@ struct Fixture
     vk_game::FlatDraw uiDraws[2]{{2, false, {0, 0, 640, 480}, "ui\\font", 7, &uiImage, uiVertices, 6},
         {4, false, {0, 0, 640, 480}, nullptr, 0, nullptr, uiVertices, 2}};
     vk_game::FlatFrame ui{11, 640, 480, false, false, uiDraws, 2};
-    uint32_t sections = vk_frame::Section::all;
+    uint32_t sections = vk_frame::Section::all & ~vk_frame::Section::display; // the packer has no display source
 
     explicit Fixture(bool filled = true)
     {
@@ -403,6 +406,7 @@ struct Fixture
         on(view.shadows, view.receiver, view.local, view.wallmarks, view.meadow, view.equipment, view.emissive,
             view.forward, view.transparent, view.particles);
         view.shadows.wind.image = 3;
+        view.heightFog = true, view.shadows.twoSided = true, view.local.twoSided = false;
         for (auto& c : view.shadows.cascades)
             identity(c.transform);
     }
@@ -478,6 +482,7 @@ struct Fixture
 
         using level_transparent::Family;
         level_transparent::Draw lightmap{};
+        lightmap.state = 1;
         lightmap.ordinal = 3, lightmap.family = Family::Lightmap, lightmap.level = surface(3, 24);
         lightmap.hemiImage = 2, lightmap.lightImage = 3;
         level_transparent::Draw environment = planes(1, Family::Environment, mesh, normals);
@@ -551,7 +556,9 @@ TEST(VkFrame, CompleteFramePasses)
     CHECK_EQ(f.check(*frame), std::string());
     const vk_frame::View& v = frame->views[0];
     CHECK(v.wind && v.sun && v.local && v.wallmarks && v.meadow && v.equipment && v.emissive && v.forward && v.blended);
-    CHECK_EQ(v.sections, vk_frame::Section::all);
+    CHECK_EQ(v.sections, vk_frame::Section::all & ~vk_frame::Section::display); // the packer has no display source
+    CHECK_EQ(v.heightFog, 1u);
+    CHECK(v.sun->twoSided == 1u && v.local->twoSided == 0u && v.wallmarks->draws[0].mode == 1u);
 }
 
 TEST(VkFrame, SubmittedViewDropsSectionsAndStillPasses)
@@ -565,13 +572,15 @@ TEST(VkFrame, SubmittedViewDropsSectionsAndStillPasses)
     const vk_frame::View drawn = vk_collect::submittedView(full);
     CHECK_EQ(vk_collect::armedSections(drawn), vk_frame::Section::wind | vk_frame::Section::sun |
         vk_frame::Section::local | vk_frame::Section::wallmarks | vk_frame::Section::meadow |
-        vk_frame::Section::equipment | vk_frame::Section::emissive);
-    CHECK(drawn.wind && drawn.sun && drawn.local && drawn.meadow && drawn.equipment && drawn.wallmarks && drawn.emissive && !drawn.forward);
-    CHECK_EQ(drawn.sections, vk_collect::submittedSections);
+        vk_frame::Section::equipment | vk_frame::Section::emissive | vk_frame::Section::forward |
+        vk_frame::Section::blended);
+    CHECK(drawn.wind && drawn.sun && drawn.local && drawn.meadow && drawn.equipment && drawn.wallmarks &&
+        drawn.emissive && drawn.forward && drawn.blended);
+    CHECK_EQ(drawn.sections, vk_collect::submittedSections & ~vk_frame::Section::display); // no display source
     vk_frame::Frame submitted = *frame;
     submitted.views = &drawn;
     CHECK_EQ(f.check(submitted), std::string());
-    CHECK(full.sun && full.sections == vk_frame::Section::all); // the full view is untouched
+    CHECK(full.sun && full.sections == (vk_frame::Section::all & ~vk_frame::Section::display)); // untouched
 
     const vk_frame::View sun = vk_collect::submittedView(full, vk_frame::Section::wind | vk_frame::Section::sun);
     CHECK_EQ(vk_collect::armedSections(sun), sun.sections);
@@ -822,7 +831,7 @@ TEST(VkFrame, HeaderAndGenerationFaults)
     Faults fault{f, *frame};
     vk_frame::Frame& h = mut(*frame);
     const vk_frame::View& v = frame->views[0];
-    fault(h.version, 12u, "frame_version");
+    fault(h.version, 13u, "frame_version");
     fault(h.bytes, 80u, "frame_bytes");
     fault(h.layout, 1u, "frame_layout");
     fault(h.reserved, 1u, "frame_reserved");
@@ -835,8 +844,10 @@ TEST(VkFrame, HeaderAndGenerationFaults)
     fault(f.rigid[0].words[13], 8u, "rigid_generation");
     fault(f.skin[0].words[14], 8u, "skin_generation");
     fault(f.hands[0].words[14], 8u, "hands_generation");
-    fault(mut(v.reserved), 1u, "view_reserved");
-    fault(mut(v.sun->reserved), 1u, "sun_reserved");
+    fault(mut(v.heightFog), 2u, "view_height_fog");
+    fault(mut(v.sun->twoSided), 2u, "sun_two_sided");
+    fault(mut(v.local->twoSided), 2u, "local_two_sided");
+    fault(mut(v.local->reserved), 1u, "local_reserved");
     fault(mut(v.local->volumes[0].reserved), 1u, "local_reserved");
     fault(mut(v.wallmarks->reserved), 1u, "wallmark_reserved");
     fault(mut(v.meadow->reserved), 1.f, "meadow_reserved");
@@ -844,8 +855,8 @@ TEST(VkFrame, HeaderAndGenerationFaults)
     fault(mut(v.equipment->reserved), 1u, "equipment_reserved");
     fault(mut(v.forward->reserved), 1.f, "forward_reserved");
     fault(mut(v.blended->reserved), 1u, "blended_reserved");
-    fault(mut(v.blended->transparent[0].reserved), 1u, "transparent_reserved");
-    fault(mut(v.blended->particles[0].reserved), 1u, "particle_reserved");
+    fault(mut(v.blended->transparent[0].state), 0u, "transparent_state");
+    fault(mut(v.blended->particles[0].state), 0u, "particle_state");
     fault(mut(v.staticExtra[0].reserved), 1u, "static_extra_reserved");
 
     // A wrong result size returns before the frame is read.
@@ -893,7 +904,7 @@ TEST(VkFrame, PointerImageAndGeometryFaults)
     fault(mut(frame->images), nullptr, "frame_images_null");
     fault(mut(v.sun), nullptr, "section_missing");
     fault(mut(v.blended), nullptr, "section_missing");
-    fault(mut(v.sections), vk_frame::Section::all & ~vk_frame::Section::meadow, "section_unexpected");
+    fault(mut(v.sections), v.sections & ~vk_frame::Section::meadow, "section_unexpected");
 
     // Four image spaces and the mesh table.
     fault(mut(g.statics[2].image), kTextures, "sun_caster_level_image_index");
@@ -960,6 +971,423 @@ TEST(VkFrame, OrderMathAndSectionFaults)
 
     fault(mut(frame->viewCount), 2u, "view_count");
     fault(mut(v.kind), 1u, "view_kind");
+}
+
+namespace
+{
+// A legal display section over the packed frame's images.
+struct DisplayFixture
+{
+    vk_frame::SunShafts shafts{1.f, 0.5f, 0.5f};
+    vk_frame::FlareQuad flare{}, sunDisc{};
+    vk_frame::Display display{};
+    vk_frame::View view{};
+    vk_frame::Frame frame{};
+
+    explicit DisplayFixture(const vk_frame::Frame& packed) : view(packed.views[0]), frame(packed)
+    {
+        display.shafts = &shafts, display.flare = &flare, display.sunDisc = &sunDisc;
+        display.middleGray[0] = 1.f, display.middleGray[2] = 1.f;
+        display.blur[0] = 1.f;
+        display.exposure = display.gamma = display.saturation = 1.f;
+        display.sunDirection[1] = -1.f;
+        view.display = &display;
+        view.sections |= vk_frame::Section::display;
+        frame.views = &view;
+    }
+};
+} // namespace
+
+TEST(VkFrame, DisplaySectionActiveInactiveAndWrong)
+{
+    Fixture f;
+    const vk_frame::Frame* packed = f.pack();
+    CHECK(packed != nullptr);
+    if (!packed)
+        return;
+    DisplayFixture d(*packed);
+    CHECK_EQ(f.check(d.frame), std::string());
+    CHECK_EQ(vk_collect::armedSections(d.view), vk_frame::Section::all);
+    CHECK(vk_collect::submittedView(d.view).display == &d.display);
+    d.display.shafts = nullptr, d.display.flare = nullptr, d.display.sunDisc = nullptr; // none this frame
+    CHECK_EQ(f.check(d.frame), std::string());
+    d.display.shafts = &d.shafts, d.display.flare = &d.flare, d.display.sunDisc = &d.sunDisc;
+
+    Faults fault{f, d.frame};
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const uint32_t images = d.frame.imageCount;
+    vk_frame::Display& x = d.display;
+    fault(x.exposure, 0.49f, "display_exposure_range");
+    fault(x.gamma, 1.51f, "display_exposure_range");
+    fault(x.saturation, 0.49f, "display_exposure_range");
+    fault(x.exposure, nan, "display_nonfinite");
+    fault(x.flareBlend, nan, "display_nonfinite");
+    fault(x.sunColor[2], nan, "display_nonfinite");
+    fault(x.final.base1[3], nan, "display_nonfinite");
+    fault(x.grading[1], 1.1f, "display_grading_range");
+    fault(x.bloom[1], -0.1f, "display_bloom_range");
+    fault(x.bloom[2], 0.1f, "display_bloom_range");
+    fault(x.blur[0], 0.9f, "display_blur_range");
+    fault(x.blur[3], 10.5f, "display_blur_range");
+    fault(x.middleGray[0], 0.f, "display_middle_gray");
+    fault(x.middleGray[1], -1.f, "display_middle_gray");
+    fault(x.middleGray[2], 0.f, "display_middle_gray");
+    fault(x.middleGray[3], -1.f, "display_middle_gray");
+    fault(x.sunDirection[1], -1.01f, "display_sun_direction");
+    fault(x.flags, 4u, "display_flags");
+    fault(x.reserved, 1u, "display_reserved");
+    fault(x.blueNoise, images, "display_frame_image_index");
+    fault(x.final.noiseImage, images, "display_frame_image_index");
+    fault(d.flare.image, images, "display_frame_image_index");
+    fault(d.flare.reserved, 1u, "display_reserved");
+    fault(d.flare.corners[2][1], nan, "display_nonfinite");
+    fault(d.sunDisc.image, images, "display_frame_image_index");
+    fault(d.sunDisc.reserved, 1u, "display_reserved");
+    fault(d.sunDisc.color[3], nan, "display_nonfinite");
+    fault(d.shafts.intensity, 0.f, "display_shafts_intensity");
+    fault(d.shafts.radius, nan, "display_nonfinite");
+    fault(d.view.display, nullptr, "section_missing");
+    fault(d.view.sections, d.view.sections & ~vk_frame::Section::display, "section_unexpected");
+}
+
+TEST(VkFrame, Abi14Corrections)
+{
+    Fixture f;
+    const vk_frame::Frame* frame = f.pack();
+    CHECK(frame != nullptr);
+    if (!frame)
+        return;
+    Faults fault{f, *frame};
+    const vk_frame::View& v = frame->views[0];
+    vk_frame::LevelDraw& mark = mut(v.wallmarks->draws[0]);
+    for (uint32_t mode : {1u, 2u, 3u})
+    {
+        mark.mode = mode;
+        CHECK_EQ(f.check(*frame), std::string());
+    }
+    mark.mode = 1;
+    fault(mark.mode, 0u, "wallmark_mode");
+    fault(mark.mode, 4u, "wallmark_mode");
+
+    vk_frame::TransparentDraw& t = mut(v.blended->transparent[0]);
+    fault(t.state, 4u, "transparent_state");
+    fault(t.state, 1u | (1u << 10), "transparent_state");
+    const uint32_t state = t.state;
+    t.state = 2u | (1u << 8);
+    CHECK_EQ(f.check(*frame), std::string());
+    t.state = state;
+
+    vk_frame::ParticleDraw& p = mut(v.blended->particles[3]); // additive: no HUD order rule
+    fault(p.state, 1u | 16u, "particle_state");
+    fault(p.state, 1u | 8u, "blended_hud_matrix"); // HUD without the matrix
+    float matrix[16]{};
+    vk_frame::Blended& b = mut(*v.blended);
+    fault(b.hudViewProjection, static_cast<const float*>(matrix), "blended_hud_matrix"); // matrix without HUD
+    p.state = 3u | 4u | 8u;
+    b.hudViewProjection = matrix;
+    CHECK_EQ(f.check(*frame), std::string());
+    matrix[5] = std::numeric_limits<float>::quiet_NaN();
+    CHECK_EQ(f.check(*frame), std::string("blended_hud_matrix"));
+    p.state = 1u;
+    b.hudViewProjection = nullptr;
+
+    // Result::section is the bit index in the "needs" checks too.
+    vk_frame::View view = v;
+    vk_frame::Frame changed = *frame;
+    changed.views = &view;
+    const auto section = [&](uint32_t bit) {
+        view.sections = v.sections & ~bit;
+        vk_frame::Result result{sizeof(vk_frame::Result)};
+        CHECK(!vk_frame::validate(changed, f.resident(), result));
+        return result.section;
+    };
+    view.forward = nullptr;
+    CHECK_EQ(section(vk_frame::Section::forward), 8u);
+    CHECK_EQ(f.check(changed), std::string("blended_needs_forward"));
+    view = v;
+    view.wind = nullptr;
+    CHECK_EQ(section(vk_frame::Section::wind), 1u);
+}
+
+// Runtime wallmarks, tracers and HUD emissive draws.
+TEST(VkFrame, RuntimeMarksTracersAndHudEmissive)
+{
+    std::string error;
+    const std::vector<level_particles::Vertex> triangle(3);
+    Fixture f;
+    level_wallmark::RuntimeBatch mark{};
+    mark.vertices = triangle, mark.image = picture("mark"), mark.mode = 4u, mark.cull = 2u;
+    mark.blood[0] = 0.5f, mark.blood[1] = 0.25f;
+    f.view.wallmarks.runtime = {mark};
+    f.view.emissive.hudCount = 1u;
+    auto& lamp = f.view.emissive.draws.back().geometry;
+    std::memcpy(lamp.wvp, lamp.world, sizeof lamp.wvp); // handsProjection is the identity
+    const vk_frame::Frame* frame = f.pack(error);
+    CHECK(frame != nullptr);
+    CHECK_EQ(error, std::string());
+    if (!frame)
+        return;
+    const vk_frame::View& v = frame->views[0];
+    CHECK(v.wallmarks->runtimeCount == 1u && v.wallmarks->runtime[0].vertexCount == 3u);
+    CHECK(v.wallmarks->runtime[0].mode == 4u && v.wallmarks->runtime[0].blood[1] == 0.25f);
+    CHECK_EQ(v.emissive->hudCount, 1u);
+
+    const auto fault = [&](auto& field, auto value, const char* token) {
+        const auto saved = field;
+        field = static_cast<std::remove_reference_t<decltype(field)>>(value);
+        vk_frame::Result result{};
+        result.bytes = sizeof(result);
+        CHECK(!vk_frame::validate(*frame, f.resident(), result));
+        CHECK_EQ(std::string(result.token), std::string(token));
+        field = saved;
+    };
+    auto& batch = mut(v.wallmarks->runtime[0]);
+    fault(batch.mode, 3u, "wallmark_runtime_mode");
+    fault(batch.cull, 0u, "wallmark_runtime_cull");
+    fault(batch.mode, 2u, "wallmark_runtime_blood");
+    fault(batch.vertexCount, 4u, "wallmark_vertex_count");
+    fault(mut(batch.vertices[0].position[0]), std::numeric_limits<float>::quiet_NaN(), "wallmark_vertex_nonfinite");
+    fault(mut(v.emissive->hudCount), v.emissive->count + 1u, "emissive_hud_count");
+    fault(mut(v.emissive->draws[v.emissive->count - 1].model.wvp[0]), 9.f, "emissive_hud_wvp");
+
+    Fixture unknown;
+    mark.mode = 0u;
+    unknown.view.wallmarks.runtime = {mark};
+    CHECK(unknown.pack(error) == nullptr);
+    CHECK_EQ(error, std::string("wallmark_runtime_shader"));
+}
+
+// The cigarette tip: flat emissive draws carry no image.
+TEST(VkFrame, FlatEmissiveTakesNoImage)
+{
+    for (const level_emissive::Mode mode : {level_emissive::Mode::TipRed, level_emissive::Mode::TipLow})
+    {
+        Fixture f;
+        f.view.emissive.draws.back().mode = mode;
+        f.view.emissive.draws.back().base.reset();
+        std::string error;
+        const vk_frame::Frame* frame = f.pack(error);
+        CHECK(frame != nullptr);
+        CHECK_EQ(error, std::string());
+        if (!frame)
+            return;
+        const vk_frame::Emissive& e = *frame->views[0].emissive;
+        vk_frame::EmissiveDraw& d = mut(e.draws[e.count - 1]);
+        CHECK(d.mode == static_cast<uint32_t>(mode) && d.image == kNone);
+        d.image = 0;
+        vk_frame::Result result{};
+        result.bytes = sizeof(result);
+        CHECK(!vk_frame::validate(*frame, f.resident(), result));
+        CHECK_EQ(std::string(result.token), std::string("emissive_flat_image"));
+    }
+}
+
+TEST(VkFrame, PackerRefusesUnsetSourceValues)
+{
+    const auto refuses = [](auto&& unset, const char* token) {
+        Fixture f;
+        unset(f.view);
+        std::string error;
+        CHECK(f.pack(error) == nullptr);
+        CHECK_EQ(error, std::string(token));
+    };
+    refuses([](level_view::View& v) { v.heightFog.reset(); }, "height_fog_unset");
+    refuses([](level_view::View& v) { v.shadows.twoSided.reset(); }, "sun_two_sided_unset");
+    refuses([](level_view::View& v) { v.local.twoSided.reset(); }, "local_two_sided_unset");
+    refuses([](level_view::View& v) { v.wallmarks.draws[1].mode = 0; }, "wallmark_mode_unset");
+    refuses([](level_view::View& v) { v.transparent.sorted[0].state = 0; }, "transparent_state_unset");
+    refuses([](level_view::View& v) { v.transparent.distort[0].state = 0; }, "transparent_state_unset");
+    refuses([](level_view::View& v) { v.particles.draws[0].state = 0; }, "particle_state_unset");
+    refuses([](level_view::View& v) { v.particles.draws[0].state = 1u | 8u; }, "particle_hud_matrix_unset");
+}
+
+TEST(VkFrame, HudSortedGeometry)
+{
+    Fixture f;
+    // The environment mesh goes last: p0 p2 lightmap3 environment5.
+    f.view.transparent.sorted[0].ordinal = f.view.transparent.sorted[0].model.ordinal = 5;
+    std::swap(f.view.transparent.sorted[0], f.view.transparent.sorted[1]);
+    const vk_frame::Frame* frame = f.pack();
+    CHECK(frame != nullptr);
+    if (!frame)
+        return;
+    const vk_frame::Blended& b = *frame->views[0].blended;
+    vk_frame::TransparentDraw& near = mut(b.transparent[1]);
+    vk_frame::TransparentDraw& glass = mut(b.transparent[2]);
+    for (vk_frame::TransparentDraw* d : {&near, &glass})
+        std::memcpy(d->model.wvp, d->model.world, sizeof d->model.wvp); // handsProjection is the identity
+    CHECK_EQ(f.check(*frame), std::string());
+    near.state |= vk_frame::kHudState;
+    CHECK_EQ(f.check(*frame), std::string());
+    near.model.wvp[0] += 1.f;
+    CHECK_EQ(f.check(*frame), std::string("transparent_hud_wvp"));
+    near.model.wvp[0] -= 1.f;
+    Faults fault{f, *frame};
+    fault(mut(b.transparent[0]).state, 1u | vk_frame::kHudState, "transparent_hud_lightmap");
+    fault(glass.state, 1u | vk_frame::kHudState, "distort_hud_list");
+    // A HUD particle that the world mesh and particle follow.
+    float matrix[16]{};
+    vk_frame::Blended& blended = mut(b);
+    blended.hudViewProjection = matrix;
+    mut(b.particles[b.sorted.items[0].index]).state |= 8u;
+    CHECK_EQ(f.check(*frame), std::string("sorted_hud_order"));
+}
+
+// The pond view-projection of LevelShadowModel.ValidateDrawDenormalProducts as
+// the hands projection of a HUD draw: projects() allows the same underflow.
+TEST(VkFrame, HudWvpDenormalProducts)
+{
+    const float vp[16] = {
+        -0x1.33735ap-1f, -0x1.0afp-137f, -0x1.66fc72p-1f, -0x1.66d638p-1f,
+        -0x1.a5p-138f, 0x1.7f218ap+0f, 0.f, 0.f,
+        0x1.2e1554p-1f, 0x1.064p-137f, -0x1.6d5d4ap-1f, -0x1.6d3662p-1f,
+        -0x1.0e8a7p+7f, 0x1.2d04e8p+4f, -0x1.6734f8p+7f, -0x1.66a85p+7f};
+    Fixture f;
+    // The environment mesh goes last, as a HUD entry must.
+    f.view.transparent.sorted[0].ordinal = f.view.transparent.sorted[0].model.ordinal = 5;
+    std::swap(f.view.transparent.sorted[0], f.view.transparent.sorted[1]);
+    const vk_frame::Frame* frame = f.pack();
+    CHECK(frame != nullptr);
+    if (!frame)
+        return;
+    const vk_frame::View& v = frame->views[0];
+    vk_frame::TransparentDraw& near = mut(v.blended->transparent[1]);
+    near.state |= vk_frame::kHudState;
+    std::memcpy(f.handsProjection, vp, sizeof vp);
+    CHECK(v.scene->handsProjection == f.handsProjection);
+    for (int step = 0; step < 64; ++step)
+    {
+        const float angle = 0.0981747704f * static_cast<float>(step);
+        const float c = std::cos(angle), s = std::sin(angle);
+        const float world[16] = {c, 0.f, -s, 0.f, 0.f, 1.f, 0.f, 0.f, s, 0.f, c, 0.f, 3.f, 1.f, 7.f, 1.f};
+        for (std::uint32_t e = 0; e < 16u; ++e)
+        {
+            near.model.world[e] = near.model.objectWorld[e] = world[e];
+            volatile float sum = 0.f;
+            for (std::uint32_t k = 0; k < 4u; ++k)
+            {
+                const volatile float term = world[e / 4u * 4u + k] * vp[k * 4u + e % 4u];
+                sum = sum + term;
+            }
+            near.model.wvp[e] = sum;
+        }
+        CHECK_EQ(f.check(*frame), std::string());
+        // A wrong value of that size is still refused.
+        near.model.wvp[9] += 1e-40f;
+        CHECK_EQ(f.check(*frame), std::string("transparent_hud_wvp"));
+    }
+}
+
+TEST(VkFrame, PackerCarriesSourceValues)
+{
+    Fixture f;
+    f.view.heightFog = false, f.view.shadows.twoSided = false, f.view.local.twoSided = true;
+    f.view.wallmarks.draws[0].mode = 2, f.view.wallmarks.draws[1].mode = 3;
+    f.view.transparent.sorted[0].state = 3u | (1u << 8);
+    f.view.particles.draws[3].state = 3u | 4u | 8u; // additive: no HUD order rule
+    std::array<float, 16> matrix{};
+    matrix[0] = 5.f;
+    f.view.particles.hudViewProjection = matrix;
+    const vk_frame::Frame* frame = f.pack();
+    CHECK(frame != nullptr);
+    if (!frame)
+        return;
+    CHECK_EQ(f.check(*frame), std::string());
+    const vk_frame::View& v = frame->views[0];
+    CHECK_EQ(v.heightFog, 0u);
+    CHECK_EQ(v.sun->twoSided, 0u);
+    CHECK_EQ(v.local->twoSided, 1u);
+    CHECK_EQ(v.wallmarks->draws[0].mode, 2u);
+    CHECK_EQ(v.wallmarks->draws[1].mode, 3u);
+    CHECK_EQ(v.blended->transparent[0].state, 3u | (1u << 8));
+    CHECK(v.blended->hudViewProjection && v.blended->hudViewProjection[0] == 5.f);
+    uint32_t hud = 0;
+    for (uint32_t i = 0; i < v.blended->particleCount; ++i)
+        hud += v.blended->particles[i].state == (3u | 4u | 8u);
+    CHECK_EQ(hud, 1u);
+}
+
+namespace
+{
+level_display::Source displaySource()
+{
+    level_display::Source d{};
+    d.drawShafts = true, d.drawFlare = true, d.drawSunDisc = true;
+    d.shafts = level_display::Shafts{1.f, 2.f, 3.f};
+    level_display::Flare flare{};
+    flare.corners[5] = 6.f, flare.color[1] = 0.5f, flare.image = picture("flare");
+    d.flare = flare;
+    flare.corners[5] = 9.f, flare.image = picture("disc");
+    d.sunDisc = flare;
+    level_display::Final final{};
+    final.color = 7, final.gray = 8, final.brightness = {1.f, 2.f, 3.f}, final.noise = {4.f, 5.f, 6.f, 7.f};
+    d.final = final;
+    d.middleGray = {1.f, 0.f, 1.f, 0.f}, d.bloom = {1.f, 2.f, 0.f, 4.f}, d.blur = {1.f, 2.f, 3.f, 4.f};
+    d.exposure = 1.1f, d.gamma = 0.9f, d.saturation = 1.f, d.flareBlend = 0.25f;
+    d.grading = {0.1f, 0.2f, 0.3f}, d.sunDirection = {0.f, -1.f, 0.f}, d.sunColor = {4.f, 5.f, 6.f};
+    d.useAces = true, d.combineBloom = false;
+    d.noiseImage = picture("noise"), d.blueNoise = picture("blue");
+    return d;
+}
+} // namespace
+
+TEST(VkFrame, PackerCarriesTheDisplaySource)
+{
+    Fixture f;
+    f.view.display = displaySource();
+    f.sections = vk_frame::Section::all;
+    const vk_frame::Frame* frame = f.pack();
+    CHECK(frame != nullptr);
+    if (!frame)
+        return;
+    CHECK_EQ(f.check(*frame), std::string());
+    const vk_frame::Display* d = frame->views[0].display;
+    CHECK(d && d->shafts && d->flare);
+    if (!d || !d->shafts || !d->flare)
+        return;
+    CHECK_EQ(d->shafts->radius, 3.f);
+    CHECK_EQ(d->flare->corners[1][1], 6.f);
+    CHECK_EQ(std::string(frame->images[d->flare->image].name), std::string("flare"));
+    CHECK(d->sunDisc != nullptr);
+    if (d->sunDisc)
+    {
+        CHECK_EQ(d->sunDisc->corners[1][1], 9.f);
+        CHECK_EQ(std::string(frame->images[d->sunDisc->image].name), std::string("disc"));
+    }
+    CHECK_EQ(d->final.gray, 8u);
+    CHECK_EQ(d->final.noise[3], 7.f);
+    CHECK_EQ(std::string(frame->images[d->final.noiseImage].name), std::string("noise"));
+    CHECK_EQ(std::string(frame->images[d->blueNoise].name), std::string("blue"));
+    CHECK_EQ(d->bloom[3], 4.f);
+    CHECK_EQ(d->flareBlend, 0.25f);
+    CHECK_EQ(d->sunColor[2], 6.f);
+    CHECK_EQ(d->flags, 1u);
+
+    f.view.display->drawShafts = false, f.view.display->drawFlare = false, f.view.display->drawSunDisc = false;
+    f.view.display->shafts.reset(), f.view.display->flare.reset(), f.view.display->sunDisc.reset();
+    frame = f.pack();
+    CHECK(frame && !frame->views[0].display->shafts && !frame->views[0].display->flare &&
+        !frame->views[0].display->sunDisc);
+}
+
+TEST(VkFrame, PackerRefusesUnsetDisplayValues)
+{
+    const auto refuses = [](auto&& unset, const char* token) {
+        Fixture f;
+        f.view.display = displaySource();
+        f.sections = vk_frame::Section::all;
+        unset(*f.view.display);
+        std::string error;
+        CHECK(f.pack(error) == nullptr);
+        CHECK_EQ(error, std::string(token));
+    };
+#define UNSET(field) refuses([](level_display::Source& d) { d.field = {}; }, "display_" #field "_unset");
+    UNSET(drawShafts) UNSET(drawFlare) UNSET(drawSunDisc) UNSET(sunDisc) UNSET(shafts) UNSET(flare) UNSET(final) UNSET(middleGray) UNSET(bloom)
+    UNSET(blur) UNSET(exposure) UNSET(gamma) UNSET(saturation) UNSET(flareBlend) UNSET(grading)
+    UNSET(sunDirection) UNSET(sunColor) UNSET(useAces) UNSET(combineBloom) UNSET(noiseImage) UNSET(blueNoise)
+#undef UNSET
+    refuses([](level_display::Source& d) { d.flare->image = nullptr; }, "display_flare_image_unset");
+    refuses([](level_display::Source& d) { d.sunDisc->image = nullptr; }, "display_sunDisc_image_unset");
 }
 
 TEST(VkFrame, ShadowFlagAfterPrefixIsRejected)
@@ -1110,7 +1538,7 @@ TEST(VkFrame, ShadowWordWithoutLocalAndDomeWithoutClouds)
     f.view.local = {};
     f.view.weather = makeWeather(false);
     f.view.lighting.lights = {makePoint(), makeSpot()};
-    f.sections = vk_frame::Section::all & ~vk_frame::Section::local;
+    f.sections = vk_frame::Section::all & ~vk_frame::Section::local & ~vk_frame::Section::display;
     const vk_frame::Frame* frame = f.pack();
     if (!frame)
         return;

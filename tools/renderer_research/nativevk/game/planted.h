@@ -37,4 +37,20 @@ inline Fault fault()
                 return static_cast<Fault>(i);
     return Fault::None;
 }
+
+// The planted faults of the V5 captures, one per run: OGSR_VK_V5_FAULT is
+// blend_linear, encode_twice, no_grass, weapon_full_depth, exposure_110,
+// no_shafts, no_bloom, no_sprite, no_water, no_particles or menu_resets_exposure.
+inline const char* v5Name()
+{
+    static char text[32]{};
+    const DWORD length = GetEnvironmentVariableA("OGSR_VK_V5_FAULT", text, sizeof(text));
+    return length && length < sizeof(text) ? text : nullptr;
+}
+
+inline bool v5(const char* fault)
+{
+    const char* set = v5Name();
+    return set && !std::strcmp(set, fault);
+}
 }

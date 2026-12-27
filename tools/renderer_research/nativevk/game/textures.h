@@ -25,6 +25,20 @@ struct ImageKey
     bool operator==(const ImageKey&) const = default;
 };
 
+// Where the uploads of one set spent their time, summed over its upload calls
+// (shared entries are not uploads). The readback type is the last allocation's.
+struct TextureStats
+{
+    uint32_t images = 0;
+    uint64_t bytes = 0;
+    double copyMs = 0;   // source rows into the staging buffer, with its flush
+    double submitMs = 0; // queue submit and fence wait
+    double verifyMs = 0; // invalidate, compare and hash of the readback
+    double totalMs = 0;  // whole upload call
+    uint32_t readbackType = 0;
+    VkMemoryPropertyFlags readbackFlags = 0;
+};
+
 // Per-level immutable texture set. Uploads are synchronous and verified before
 // seal(); no image or sampler is visible through the public API before the
 // complete dense id range [0, count) has been uploaded and sealed.
@@ -51,8 +65,11 @@ public:
     // image lives until the last set holding it is destroyed.
     bool share(uint32_t id, const Textures& other, const ImageKey& key);
     void seal();
+    TextureStats stats() const;
     VkImageView view(uint32_t id) const;
     VkSampler sampler() const;
+    // sampler() with clamped addressing (R4's oClamp particle sprites).
+    VkSampler clampedSampler() const;
 
 private:
     struct State;

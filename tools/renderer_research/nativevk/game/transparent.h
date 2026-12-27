@@ -3,20 +3,16 @@
 // 1..6, glass included): the offscreen host and, later, the module record the
 // same commands.
 //
-// Blending follows R4 on a gamma-encoded scene (models_collimsight.s,
-// models_lightplanes.s: SRCALPHA/ONE; models_transparent.s,
-// "Blender_Lm(EbB).cpp":73 and family 3 as d1c6ee9f0: SRCALPHA/INVSRCALPHA).
-// DX12's step that blends in linear light is NOT here: open until DX12 N8 M2 is
-// accepted.
+// Blending follows each draw's ABI 14 state (TransparentDraw::state), which the
+// engine reads from the R4 pass: bits 0-7 blend (1 SRCALPHA/INVSRCALPHA,
+// 2 ONE/ONE, 3 SRCALPHA/ONE), bit 8 depth write. The family picks only shaders.
+// The scene is gamma-encoded (N7_DISPLAY_FORMAT.md).
 //
 // Raster state: back faces culled, front clockwise on screen: R4 sets CULL_CCW
 // for the sorted and the distortion draws
 // (r4_rendertarget_phase_combine.cpp:191,214; dx10StateUtils.cpp:119-120).
-// Depth is tested LESS_EQUAL and not written (zb(true,false)).
-//
-// Not in the frame format: a blend mode (forward_collimator.s blends family 1's
-// shaders with INVSRCALPHA; every family 1 draw is additive here) and per-draw
-// depth write (models_xanomaly.s distortion writes depth in R4).
+// Depth is tested LESS_EQUAL. A draw with vk_frame::kHudState uses the viewport
+// depth range 0..hudDepth of the given extent and restores 0..1.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
 #include <vulkan/vulkan.h>
@@ -41,7 +37,7 @@ public:
         Mask   // Blended::distort, family 6
     };
     // cull: R4's state is the default; other values only serve the test.
-    Transparent(VkPhysicalDevice physical, VkDevice device, VkFormat scene, VkFormat mask, VkFormat depth,
+    Transparent(VkPhysicalDevice physical, VkDevice device, float mipBias, VkFormat scene, VkFormat mask, VkFormat depth,
         VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT);
     ~Transparent();
     Transparent(const Transparent&) = delete;
@@ -53,7 +49,8 @@ public:
     // views are in SHADER_READ_ONLY_OPTIMAL. frame and level stay borrowed
     // until the last draw. One instance per frame in flight.
     void prepare(const vk_frame::Frame& frame, uint32_t view, const LevelGpu& level, const Textures& images,
-        const Textures& levelTextures, std::span<const VkImageView> cubes, VkImageView environment);
+        const Textures& levelTextures, std::span<const VkImageView> cubes, VkImageView environment,
+        VkExtent2D extent = {}, float hudDepth = 0.02f);
 
     // One transparent item, inside the caller's dynamic rendering (colour of
     // the item's stage and the camera depth) after setViewport. Use it as

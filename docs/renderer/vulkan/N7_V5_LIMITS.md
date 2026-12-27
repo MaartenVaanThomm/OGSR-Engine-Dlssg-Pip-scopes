@@ -1,0 +1,288 @@
+# N7 V5 acceptance criteria
+
+Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
+
+**Status: revision 8, criteria signed** by Claude Opus 5.6 (Claude Code), Vulkan lead, 26 December 2026, including the amendment below. **No build is frozen**: the freeze of revision 7 (25 December 2026) was withdrawn because the Vulkan capture differed from R4 (draw counts, camera on `shots` frame 998, no UI). `v5_r4_limits.json` therefore has no approver and no module hash, so `score_v5.py` refuses to score. The lead sets both at the next freeze, which first needs one R4 and one Vulkan run of all six viewpoints with equal draw counts, equal cameras on the scored frames and the UI present. No Vulkan frame has been scored. The lead compared the pictures of `shots-vk` with R4 for diagnosis; no limit was changed because of that.
+
+**Amendment (26 December 2026): scope lens entries in the draw counts.** Made **after** the draw counts of the `shots` Vulkan run had been seen. Why: Vulkan does not draw the scope lens in N7 (scopes are N8), so R4 counts lens entries that the module skips. Only the draw count rule changes. The pixel, tile and weapon gates still cover the lens area at full strictness. See Effect coverage.
+
+V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R4 with the same executable, ltx, replay, save and wind.
+
+## Runs, per viewpoint
+
+| Run | What differs | Used for |
+|---|---|---|
+| `r4-a`, `r4-b` | nothing | reference and R4 repeat. **The repeat is gated first**; if it fails, or with `--r4-only`, no Vulkan colour is read |
+| `r4-sunless` | ltx: `r2_sun_lumscale 0` | unlit class |
+| `r4-nograss` | `-r4_no_grass` | grass class. All other runs have grass on |
+| `vk`, `vk-b` | Vulkan with `OGSR_VK_WORLD_CAPTURE`, release DLL | score and byte-identical repeat |
+| `control` | test DLL, no fault set; stock, pond, fire, shots, sun | every capture file byte-identical to `vk` |
+| one per planted fault | `OGSR_VK_V5_FAULT=<name>`, or `OGSR_VK_NO_GRASS=1` | fault detection |
+
+## Viewpoints and frames
+
+A full picture is compared only from play frame 800, where the exposure has settled.
+
+| Viewpoint | Replay, save | Frames | Required classes (pixels over all frames) |
+|---|---|---|---|
+| `stock` | `route/fixtures/cordon.imr`, `test.sav` | 800, 1769 | opaque, unlit, trees, grass, sky, weapon, ui: 20000 each |
+| `torch` | `v5/torch-hold.imr`, `test.sav` (M4 and torch stay on) | 800, 1200 | opaque, unlit, sky, weapon, local_lit, ui: 20000 each |
+| `pond` | `v5/pond-v5.imr`, pond save | 900, 1100 | sky, water: 20000 each |
+| `fire` | `level_action/cordon-hands.imr` | 490, encoded stage only, all classes | local_lit 300; fire_effects 400 |
+| `shots` | `v5/shots-v5.imr`, `test.sav` (the first marks replay, byte for byte) | 998, 1004 | effects 100000; weapon, sky, unlit, ui: 20000 each |
+| `sun` | `v5/sun.imr`, `test.sav`, placement script | 900, 1100 | opaque, unlit, grass, sky, weapon, ui: 20000 each |
+
+`sun` looks at the sun. The `bind_stalker.script` made by `place/make_place_script.py --yaw 85.2 --time 08:00 --weather default_np_clear3` advances the game clock to 08:00, sets that weather with the dynamic weather script stopped, and turns the actor. The scorer refuses runs whose script hashes differ (also on `pond`).
+
+`shots` covers the frames after the player's own shooting. Its `effects` class is everything `render_forward` changes, not only the smoke (the draw counts include water and other transparent draws). Its R4 results are under Later scouting.
+
+### Sizes that need a Vulkan run
+
+`trees` and `local_lit` sizes need a Vulkan run. The order is:
+
+1. `score_v5.py --r4-only` on the R4 runs first.
+2. If a class is below its minimum, a frame **may be added**, chosen by class size only, before any Vulkan colour of the viewpoint is read.
+3. A frame is never removed and a minimum is never lowered.
+
+## Scouting results (R4 only)
+
+`D:\VKN7\s`, exe `exe-extra` (`157c6bb1b579…`). The R4 repeat had no bad pixel on any stage, class or frame, except the one `marks` pixel of marks frame 992. No rain, volumetric light, fluid volume, faded portal or HUD sorted draw on any dumped frame; no `NOT DRAWN` line.
+
+| Measure | Result |
+|---|---|
+| pond water | 846513 and 834109 px (900, 1100) |
+| fire, frame 490 | effects in the box 474 px: the minimum is 400, not 500 |
+| stock 800 / 1769 | sky 333615 / 0 px; effects 327 / 0 px |
+| sun shafts off, lens flare off (stock, 800 to 1769, six frames) | 0 px changed at every stage |
+| marks, first replay | 0 marks px on every frame but one (1 px, which also differs in the R4 repeat) |
+| tracers, first replay | HUD pixels that are new against frame 850: about 4500, the same without shooting (4422 at 1200). Outside the HUD boxes about 50, the crosshair. No tracer was found |
+
+**The marks viewpoint is dropped; runtime wallmarks are not covered.** The first replay shot into trees and a distant slope, then far down the road (read from the pictures): 0 marks px. A second replay shot into the road about 3 m ahead (`D:\VKN7\s3`): 11 px at frame 850 and 85 at 1200, 96 in all, below the 200 set beforehand. The R4 repeat differs on those pixels too (0.455 of them at 850, 0.106 to 0.247 at 1200, against a limit of 0.001). So the class, `no_runtime_marks` and the viewpoint are removed. The `wallmarks` draw count is not evidence of bullet marks: it counts the level's own decals (`mapWmark`). Archived dumps: `V:\BzExcluded\R5-Archive\Vulkan\N7-V5-scout-20261225`.
+
+`trees` and `local_lit` sizes are unmeasured (see above). For torch frames 800 and 1200, whether `local_lit` reaches 20000 is unverified.
+
+## Later scouting (R4 only)
+
+`Run-V5Scout.ps1`, output in `D:\VKN7\s4` and `s5`, launched by the coordinator.
+
+**`sun`: accepted on the first attempt** (`D:\VKN7\s4`), now in the limits file. R4 results, frames 900 and 1100:
+
+| Measure | Result |
+|---|---|
+| sun shafts off, at `combined` | 2746270 and 2735408 px (31 and 27 at `encoded`) |
+| lens flare off | 55298 and 55202 px at `combined`, 49688 and 49835 at `output` |
+| weak bloom, at `combined` | 621371 and 624622 px |
+| sun sprite: `post_combine2` against `post_pp` | a disc around the sun, about 128000 px |
+| R4 repeat | at most 6e-5 bad |
+| class sizes (900) | sky 898360, weapon 865985, unlit 1105277, grass 119417, rest of the geometry 697361, ui 170249 |
+
+`r_lens_flare` switches the screen-space sun flare inside the final combine, not the gradient sprite, which is drawn after it. `no_sprite` therefore acts at `output`; the screen-space flare needs no `no_flare` fault: the gates catch it missing.
+
+Measured by Claude Opus 5.6 (Vulkan lead), each R4 run without the effect against `r4-a`, frames 900 and 1100:
+
+| Missing | Bad share (limit 2%) | Tiles over half bad (limit 0) |
+|---|---|---|
+| screen-space flare, `combined` | sky 4.01% and 3.96%; whole frame 1.5%, which alone would pass | 11 per frame |
+| screen-space flare, `output` | 3.5% | 9 |
+| sun shafts, `combined` | 74.5% and 74.2% of the frame | more than 660 |
+| sun sprite | 3.5% of the frame, 10.5% of the sky | 32 |
+
+The R4 repeat is clean.
+
+**Bloom: `no_bloom` stays on `stock`.** The rule was set beforehand: below 1000 px of change at `combined` on stock, the fault moves to `sun`. R4 with weak bloom (`ssfx_bloom_1 (10, 1, 0, 0)`, `ssfx_bloom_2 (1, 0, 0, 0)`; SSFX bloom is on by default and `ssfx_bloom_use_presets` is 0 in the run ltx) against `r4-a`, on stock (`D:\VKN7\s4`):
+
+| Frame | 800 | 1000 | 1200 | 1400 | 1600 | 1769 |
+|---|---|---|---|---|---|---|
+| px changed at `combined` | 501349 | 427841 | 385671 | 210132 | 66184 | 0 |
+
+Nothing changes before `combined`. Sun shafts off and lens flare off change 0 px on all six frames, and the R4 repeat has no bad pixel.
+
+**`shots`: every required size is met** (`D:\VKN7\s4`), frames 998 and 1004:
+
+| Measure | Result |
+|---|---|
+| effects (minimum 100000) | 176807 and 227708 px |
+| sky, weapon, unlit, ui (minimum 20000) | at least 455876, 828988, 1916488, 178336 px |
+| grass, rest of the geometry | 51846 and 43896; 365421 and 364222 px |
+| weak bloom, at `combined` (nothing earlier) | 777733 and 904336 px |
+| R4 repeat | no bad pixel |
+| particle draws | 15 and 20 |
+
+No rain, volumetric light, fluid volume, faded portal, HUD sorted or HUD emissive draw, and no `NOT DRAWN` line.
+
+**Runtime marks: closed, drawn, tested offscreen, not compared with R4.** The last attempt (`D:\VKN7\s5`, the build that seeds mark rotation in reference replay) put the actor 2 m from a wooden fence; a two-round burst fired and left visible bullet holes. The R4 repeat had no bad pixel, but the class was 0 px at frame 850 and 7 px at 1200, below the 200 set beforehand. The fence is very dark at that hour, so the holes (about 40 x 40 px) mostly change the picture by 6/255 or less: against `r__wallmark_ttl 1`, at `post_pp`, 590 px near the holes differ by more than 2/255 and 24 px by more than 6/255 at frame 1200. No further marks round (lead's rule); `no_runtime_marks` is not used.
+
+## Stages
+
+| Stage | R4 dump | Module dump, `m/f<play>/` | Format |
+|---|---|---|---|
+| encoded | `pre_tonemap/scene_color` | `main.scene.encoded.raw` | rgba16f |
+| toned | `pre_aa/scene_color` | `main.display.toned.raw` (after tone map, before sun shafts) | rgba16f |
+| combined | `post_combine2/display_color` | `main.display.combined.raw` (after the final combine, before sun sprite and flares) | rgba16f |
+| output | `post_pp/base_color` (rgba8) | `main.display.output.raw` (after sprite and `phase_pp`, before UI) | bgra8 |
+| presented | `pre_present/base_color` (rgba8) | `main.display.presented.raw` (after HUD and UI, before present) | bgra8 |
+| exposure | `pre_tonemap/exposure` | `main.exposure.raw`: the scale written this frame | one r32f |
+
+R4 also needs `pre_forward/scene_color` (rgba16f, just before `render_forward()`, only with r4dump). It is not compared as a stage; it defines the `effects` class.
+
+`pre_present` holds the UI: in the V4 `final-stock-r4-a` run it differs from `post_pp` by more than 6/255 on 192151 pixels at play 800 (minimap, reticle, bars, ammo).
+
+No N7 run has compared the module's UI with R4: V3a was captured without `-level_ui` ([N7_BATCHES](N7_BATCHES.md)). N6 compared it pixel for pixel on the earlier flat route ([N6, verified gameplay UI](N6.md#verified-gameplay-ui)). Hence the `presented` stage.
+
+All module dumps are full size, tightly packed, no header. Every captured frame must log `R5VK collect capture play=<n> ... dropped_sections=0x0`, else the run is refused.
+
+## Gates
+
+| Gate | Limit |
+|---|---|
+| Bad pixel | a channel differs by more than 6/255, relative to the R4 value where that is above 1, or geometry on one side only |
+| Bad share | frame, opaque, unlit, sky, water, weapon, local_lit, effects, fire_effects, ui: 0.02. Trees, grass: 0.05. Per stage, per class, per frame with at least 1000 pixels in the class (local_lit, effects, fire_effects, ui: any). ui is gated at `presented` only |
+| Pooled | the same ratio and bias per stage and class over all frames together, small frames included (Vulkan and R4 repeat) |
+| Bias | 2/255 per channel |
+| R4 repeat | bad share 0.001 for every class and stage |
+| Block | no 64x64 tile with more than half its pixels bad, at any stage |
+| Exposure | within 1% of R4; R4 repeat within 0.2% |
+| Weapon coverage | pixels with depth <= 0.02 on one side only: at most 0.1% of R4's weapon pixels |
+| Vulkan repeat | every capture file of the frame identical |
+| Exit code | every run, R4 and Vulkan, has `exit.txt` holding `0`; else refused |
+| Nothing left out | a run whose `game.log` has a line containing `NOT DRAWN` is refused. One exception: `NOT DRAWN scope play=<n>` counts only if `n` is a scored frame |
+| Module | `hashes.json` records `renderer_r5_vk.dll`. `vk`, `vk-b` and the `no_grass` run have `release_module_sha256` of the limits file (set at approval; empty refuses). Control and the other fault runs share one other hash |
+| Draw counts | per scored frame, equal in `r4-a`, `r4-b`, `vk` and `vk-b` for every kind, after the logged scope lens entries are taken out of the R4 counts (below) |
+
+| Class | Source |
+|---|---|
+| sky | R4 position z = 0 |
+| weapon | R4 depth <= 0.02 |
+| grass | depth differs between `r4-a` and `r4-nograss` |
+| trees | tree object IDs of the Vulkan run |
+| unlit | `r4-sunless` leaves the encoded colour unchanged (1/256) |
+| opaque | the other geometry |
+| water | logged water draws of `level.geom` that pass R4 depth (`--level`, `--draw-logs`) |
+| local_lit | `v4_local_lit.py` |
+| effects | R4 `pre_tonemap` differs from R4 `pre_forward` by more than 6/255 (same relative rule). Overlaps other classes |
+| fire_effects | effects inside the box [1330,1730) x [360,560) |
+| ui | R4 `pre_present` differs from R4 `post_pp` by more than 6/255 |
+
+## Effect coverage
+
+**Scope lens entries (amendment above).** Both sides log them on a line of their own, once per dumped or captured play frame, main view only, always written, zeros included:
+
+```
+R4DUMP lens play=<n> hud_lens=<n> distort_lens=<n>
+R5VK lens play=<n> hud_lens=<n> distort_lens=<n>
+```
+
+R4 gives the lens entries among its `hud` and `distortion` counts, the module the ones it skips. Unless there is exactly one such line per scored frame and run, the run is refused (made stricter after signing, 26 December 2026).
+
+| Check, per scored frame and run | Rule |
+|---|---|
+| lens entries | `hud_lens` and `distort_lens` equal `r4-a`'s on every run, Vulkan included |
+| the nine kinds | equal to `r4-a` after `hud_lens` is taken from `hud` and `distort_lens` from `distortion` on the R4 side; the module's counts already leave the lens out |
+
+The counts seen before the amendment (`shots`, frames 998 and 1004):
+
+| Kind | R4 | Vulkan |
+|---|---|---|
+| hud | 10, 10 | 9, 9 |
+| distortion | 5, 7 | 4, 6 |
+| forward | 26, 31 | 21, 26 |
+| particles | 15, 20 | 14, 18 |
+| emissive | 7, 8 | 6, 8 |
+| transparent | 14, 14 | 14, 15 |
+
+One lens entry each in `hud` and `distortion` would explain those two rows only. **The amendment does not excuse the other four**: they must still be equal.
+
+Each side logs one line per scored frame, R4 from its own render lists, the module from what it received and drew:
+
+```
+R4DUMP drawcounts play=<n> forward=<n> wallmarks=<n> emissive=<n> particles=<n> transparent=<n> glass=<n> distortion=<n> water=<n> hud=<n>
+R5VK drawcounts play=<n> (same nine keys)
+```
+
+A count is a main-view render-list entry, not a draw call (`r4_draw_counts.h`, `deb0348b6`). The module must count the same way:
+
+| Kind | R4 entries |
+|---|---|
+| forward, water | the priority-1 graph `render_forward` draws; water by a pixel shader name starting `water` |
+| transparent, glass, water, particles | `mapSorted` and `mapHUDSorted`, each entry in the first that fits: particle, glass (`model_distort4glass` vertex shader), water, else transparent |
+| distortion | `mapDistort`; a particle or glass entry there also counts as that kind |
+| emissive | `mapEmissive` and `mapHUDEmissive`; a particle also counts in particles |
+| wallmarks | `mapWmark` only. The wallmark engine's static and skeleton marks (bullet marks) are not counted, so V5 does not cover their count |
+| hud | `mapHUD`, `mapScopeHUD` and `mapHUDSorted` (the last also counts in its kind) |
+
+A missing line refuses the run. A kind that is zero on all scored frames of a viewpoint is listed in `not_covered`; kinds in every viewpoint's list are reported to the lead as not covered by V5.
+
+## Frame 490
+
+The exposure has not settled, so only the encoded stage is compared, with every class gated.
+
+V4 found 104 of 337 local_lit pixels bad here. The cause is read as R4 smoke, flame and glow around the fire about 56 m away, from images; it is not proven. V5 draws particles, so local_lit and fire_effects must pass. If they do not, it is treated as a light defect. A gate over the whole box could not fail for this: without particles 1.08% of its 80000 pixels were bad.
+
+## Planted faults
+
+In a test-only DLL. The release DLL must contain neither the switch name nor the fault names. The test build must log the switch as `Test switch OGSR_VK_V5_FAULT=<name>` and count it.
+
+| Fault | Planted change | Stage | Viewpoint |
+|---|---|---|---|
+| `blend_linear` | forward and blended sections blend into the linear scene before the encode | encoded | stock |
+| `encode_twice` | scene encoded twice | encoded | stock |
+| `no_grass` | existing `OGSR_VK_NO_GRASS=1` | encoded | stock |
+| `weapon_full_depth` | weapon drawn with depth range 0 to 1 | encoded | stock |
+| `exposure_110` | exposure scale x 1.1 | toned | stock |
+| `no_bloom` | SSFX bloom skipped | combined | stock |
+| `no_shafts` | sun shafts skipped | combined | sun |
+| `no_sprite` | sun sprite skipped | output | sun |
+| `no_water` | water draws skipped | encoded | pond |
+| `no_particles` | particles skipped | encoded | fire, shots |
+
+A fault is detected when at its stage at least 200 pixels turn from good to bad, at least 20 times as many as turn the other way. All earlier stages must stay byte-identical to `vk`. A fault that cannot show is reported as not detected. The counts are summed over a viewpoint's frames: `no_bloom` on `stock` is carried by frame 800, where R4 with weak bloom changes 501349 px at `combined`; on frame 1769 it changes nothing.
+
+A viewpoint without all its fault runs, or without its control run, is `incomplete`.
+
+## Captures
+
+`tools/vulkan_research/Run-V5.ps1` makes the scored runs, with the frames, faults and control run of `v5_r4_limits.json`. `-Stage r4` makes the references, `-Stage vk` the Vulkan runs; folders are `<OutRoot>\<viewpoint>-<run>` (default `D:\VKN7\v5`). Vulkan runs have `-level_ui` and `OGSR_VK_OUTPUT=<run>\ui`; the scorer allows that variable among the logged switches on Vulkan runs only. Everything that touches a play folder happens inside the shared test lock; `hashes.json` is taken just before the launch; DELA252, timeout 1800 s. The pond view runs in `D:\V5Q`, where the `bind_stalker` override exists only while its run holds the lock.
+
+## Scorer
+
+```
+python score_v5.py --viewpoint stock --r4-a <o>\r4-a --r4-b <o>\r4-b --sunless <o>\r4-sunless --nograss <o>\r4-nograss \
+    --vk <o>\vk --vk-b <o>\vk-b --control <o>\control --fault blend_linear=<o>\vk-blend_linear ... --out v5-stock.json
+```
+
+Exit: 0 passed, 1 gate failed, 2 refused, 3 incomplete. V5 needs exit 0 on every viewpoint in the limits file. Tests: `python -m unittest test_score_v5` (synthetic runs, including the pond water raster, local_lit and the scouting tool).
+
+## Effects V5 does not cover
+
+No draw-count kind is zero on all scored frames, so the scorer's `not_covered` list is expected to be empty. A non-zero count does not show that the draw is visible. These are not compared with R4:
+
+| Effect | Why |
+|---|---|
+| sun shafts, sun flare and sprite on `stock` | switching them off changes nothing in R4 on the stock frames; covered by the `sun` viewpoint |
+| bullet tracers | **not compared; checked in the owner's play session.** None was found in the marks scouting frames; the `new_overlay` class held HUD readouts and could not fail for a missing tracer, so it and `no_tracers` are removed |
+| runtime wallmarks | drawn, tested offscreen, not compared: the R4 class stayed below the 200 px minimum in every attempt, see Scouting results and Later scouting |
+| wallmark engine draw count | not in R4's `wallmarks` count |
+| rain, volumetric lights, fluid volumes, faded portals | zero on every dumped frame |
+| HUD emissive, HUD sorted | loading frame only (below) |
+
+## HUD emissive and HUD sorted: not compared with R4
+
+On the stock and torch replays both appear on one loading frame only (precache 57; device frame 28 in Vulkan, 30 in R4). No scored frame draws them, so V5 does not cover them.
+
+| Draws | State |
+|---|---|
+| HUD emissive | drawn, tested offscreen (`offscreen/passes/emissive.cpp`, pass `emissive_hud`), not compared with R4 |
+| HUD sorted | drawn since `674c10d23` (no longer refused), tested offscreen (`offscreen/passes/glass.cpp`), not compared with R4. HUD particles and lightmapped HUD sorted draws are still refused by name (`level_transparent_bridge.h`, at `f39871e81`) |
+
+Comparing the loading frame was considered once and not done. R4 dumps and module captures are both selected by replay play number, which a loading frame does not have: it would take a second selection key in the R4 dump, the engine's capture view and the scorer, plus sunless and grass-off references for a frame whose view and exposure are not the replay's.
+
+## State of the tools
+
+| Item | State |
+|---|---|
+| R4 dumps and log lines (`pre_forward`, draw counts, volumetric, extra) | built; used by the scouting |
+| Module dumps, module draw counts, `OGSR_VK_V5_FAULT` | built by worker C (not checked in this branch); `no_shafts` and `no_sprite` are used on `sun` |
+| `Run-V5.ps1` | dry-run only by the author |
+| `Run-V5Scout.ps1` additions (`shots`, `sun`, `marks` wall, weak bloom, placement script) | run by the coordinator |
+| Owner's play session (N7_PLAN V5 row) | separate, not scored; includes bullet tracers |
+| Temporal AA, live exposure before frame 800 | not judged |

@@ -4,6 +4,8 @@
 // Frozen std-only C++20 API in namespace level_particles.
 // Author: Nemotron 3 Ultra (NVIDIA, T3 Code).
 
+#include <optional>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +17,12 @@
 #include "level_model_assets.h"
 
 namespace level_particles {
+
+// Draw::state. dfCulling picks CULL_CCW (back faces) or CULL_CW (front faces),
+// ParticleEffect.cpp:564.
+inline constexpr uint32_t drawState(bool culling, bool cullCcw, bool clamped, bool hud) noexcept {
+    return (culling ? (cullCcw ? 2u : 3u) : 1u) | (clamped ? 4u : 0u) | (hud ? 8u : 0u);
+}
 
 enum class Phase : uint32_t { Additive = 1, Sorted = 2, Distortion = 3 };
 enum class Blend : uint32_t { Add = 1, AlphaAdd = 2, Alpha = 3 };
@@ -36,6 +44,9 @@ struct Draw {
     uint32_t ordinal = 0;
     std::shared_ptr<const level_model_surface::Image> image{};
     std::vector<Vertex> vertices{};
+    // Bits 0-1 cull (1 none, 2 back, 3 front), bit 2 clamped sprite, bit 3 HUD projection.
+    // 0: unset.
+    uint32_t state = 0;
 };
 
 struct Stream {
@@ -43,6 +54,8 @@ struct Stream {
     uint32_t generation = 0;
     float fogPlane[4]{};
     std::vector<Draw> draws{};
+    // Device.mFullTransform_hud2; unset without HUD particles.
+    std::optional<std::array<float, 16>> hudViewProjection{};
 };
 
 // FNV-1a 64-bit over the exact tight little-endian 24-byte vertex stream.

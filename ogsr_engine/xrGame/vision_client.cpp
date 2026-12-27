@@ -10,6 +10,8 @@
 #include "vision_client.h"
 #include "entity.h"
 #include "visual_memory_manager.h"
+#include "ReferenceRng.h"
+#include "../Include/immersion_sim_clock.h"
 
 IC const CEntity& vision_client::object() const
 {
@@ -64,7 +66,16 @@ void vision_client::eye_pp_s2()
     u32 dwDT = dwTime - m_time_stamp;
     m_time_stamp = dwTime;
 
-    Device.add_to_awaiters(TTAPI->submit([=]() { feel_vision_update(m_object, m_position, float(dwDT) / 1000.f, visual().transparency_threshold()); }));
+    const auto vision = [=]() {
+        // Reference replay: several of these run at once on pool workers, each draws from its owner's stream.
+        const CReferenceRng ref_rng(immersion_sim::ReferenceVisionSeed + ImmersionReplay::ReferenceTick() + m_object->ID());
+        feel_vision_update(m_object, m_position, float(dwDT) / 1000.f, visual().transparency_threshold());
+    };
+    // Reference replay: joined only at frame end it would read state that is still moving, so it runs here.
+    if (ImmersionReplay::ReferenceActive())
+        RunReferenceInline(vision);
+    else
+        Device.add_to_awaiters(TTAPI->submit(vision));
 
     Device.Statistic->AI_Vis_RayTests.End();
 }

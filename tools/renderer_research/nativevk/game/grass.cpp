@@ -1,5 +1,6 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "grass.h"
+#include "bias_log.h"
 
 #include "buffers.h"
 #include "n7_spv.h"
@@ -369,6 +370,7 @@ struct GrassPass::State
 GrassPass::GrassPass(VkPhysicalDevice physical, VkDevice device, float mipBias)
     : state_(std::make_unique<State>(physical, device))
 {
+    logBias("grass", mipBias);
     state_->create(mipBias);
 }
 GrassPass::~GrassPass() = default;

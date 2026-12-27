@@ -1,0 +1,6 @@
+fixed_dt 0.01
+settle 3000
+wait 1000
+mouse_smooth 0 -320 700
+wait 11000
+quit

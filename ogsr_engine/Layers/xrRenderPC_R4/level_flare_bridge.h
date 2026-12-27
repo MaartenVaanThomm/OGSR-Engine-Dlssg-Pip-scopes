@@ -10,6 +10,7 @@
 
 #include <DirectXTex.h>
 
+#include <map>
 #include <optional>
 #include <string>
 
@@ -34,12 +35,11 @@ struct Access : CLensFlare
 
 inline std::shared_ptr<const level_post_pp::NoiseImage> load(const char* name)
 {
-    static std::string cachedName;
-    static std::shared_ptr<const level_post_pp::NoiseImage> cached;
+    static std::map<std::string, std::shared_ptr<const level_post_pp::NoiseImage>> cache;
     if (!name || !name[0])
         return {};
-    if (cached && cachedName == name)
-        return cached;
+    if (const auto found = cache.find(name); found != cache.end())
+        return found->second;
 
     // Weather sections name it like a shader texture list, often with ".tga".
     string_path fixed, path;
@@ -81,9 +81,8 @@ inline std::shared_ptr<const level_post_pp::NoiseImage> load(const char* name)
             return {};
         image->mips.push_back({src->rowPitch, {src->pixels, src->pixels + src->slicePitch}});
     }
-    cachedName = name;
-    cached = std::move(image);
-    return cached;
+    cache.emplace(name, image);
+    return image;
 }
 } // namespace detail
 
@@ -122,6 +121,42 @@ inline std::optional<level_flare::Quad> capture(u32 dev, u32 play, bool pip)
         }
     }
     Msg("LEVELFLARE %u %u %s draws=%u reason=%s", dev, play, pip ? "pip" : "main", result ? 1u : 0u, reason);
+    return result;
+}
+
+// R4's sun disc: dxEnvironmentRender::RenderSky draws it with bSun only, so the
+// gates are bRender, m_Current, flSource and a texture; neither fBlend nor the
+// gradient value matters. Every call logs one LEVELSUNDISC row.
+inline std::optional<level_flare::Quad> captureSunDisc(u32 dev, u32 play, bool pip)
+{
+    std::optional<level_flare::Quad> result;
+    const char* reason = "no_flare";
+    auto& env = g_pGamePersistent->Environment();
+    if (CLensFlare* flare = env.eff_LensFlare)
+    {
+        auto& owner = *static_cast<detail::Access*>(flare);
+        if (!owner.bRender || !owner.m_Current)
+            reason = "not_rendering";
+        else if (!owner.m_Current->m_Flags.is(CLensFlareDescriptor::flSource))
+            reason = "no_source";
+        else if (!owner.m_Current->m_Source.texture.size())
+            reason = "no_texture";
+        else
+        {
+            const auto& source = owner.m_Current->m_Source;
+            level_flare::Quad quad;
+            const float light[3] = {owner.vecLight.x, owner.vecLight.y, owner.vecLight.z};
+            const float axisX[3] = {owner.vecX.x, owner.vecX.y, owner.vecX.z};
+            const float axisY[3] = {owner.vecY.x, owner.vecY.y, owner.vecY.z};
+            const float color[4] = {owner.LightColor.r, owner.LightColor.g, owner.LightColor.b, owner.LightColor.a};
+            level_flare::buildSource(quad, light, axisX, axisY, source.fRadius, env.CurrentEnv->far_plane * 0.75f,
+                color, source.ignore_color != FALSE, owner.m_StateBlend);
+            quad.texture = detail::load(source.texture.c_str());
+            reason = quad.texture ? "draw" : "texture_missing";
+            result = std::move(quad);
+        }
+    }
+    Msg("LEVELSUNDISC %u %u %s draws=%u reason=%s", dev, play, pip ? "pip" : "main", result ? 1u : 0u, reason);
     return result;
 }
 } // namespace level_flare_bridge

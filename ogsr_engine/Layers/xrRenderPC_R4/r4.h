@@ -135,6 +135,7 @@ public:
     bool b_loaded{};
     bool m_bFirstFrameAfterReset; // Determines weather the frame is the first after resetting device.
     bool m_bRenderingPipScope{};
+    u32 levelFogVolumes{}; // fog volumes of the level, also when they aren't loaded (no legacy device)
     bool m_bPipScopeReady{};
     bool m_bPipScopeTargetWritten{}; // J3: the scope target was written by this PiP pass (copy / direct combine)
     bool m_bPipSunShadowsReady{};

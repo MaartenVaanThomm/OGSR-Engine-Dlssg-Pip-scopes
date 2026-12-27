@@ -50,6 +50,8 @@
 #ifdef DEBUG
 #include "debug_renderer.h"
 #endif
+#include "ReferenceRng.h"
+#include "../Include/immersion_sim_clock.h"
 
 extern int g_AI_inactive_time;
 
@@ -567,7 +569,16 @@ void CCustomMonster::eye_pp_s2()
     u32 dwTime = Level().timeServer();
     u32 dwDT = dwTime - eye_pp_timestamp;
     eye_pp_timestamp = dwTime;
-    Device.add_to_awaiters(TTAPI->submit([=]() { feel_vision_update(this, eye_matrix.c, float(dwDT) / 1000.f, memory().visual().transparency_threshold()); }));
+    const auto vision = [=]() {
+        // Reference replay: several of these run at once on pool workers, each draws from its owner's stream.
+        const CReferenceRng ref_rng(immersion_sim::ReferenceVisionSeed + ImmersionReplay::ReferenceTick() + ID());
+        feel_vision_update(this, eye_matrix.c, float(dwDT) / 1000.f, memory().visual().transparency_threshold());
+    };
+    // Reference replay: joined only at frame end it would read state that is still moving, so it runs here.
+    if (ImmersionReplay::ReferenceActive())
+        RunReferenceInline(vision);
+    else
+        Device.add_to_awaiters(TTAPI->submit(vision));
     Device.Statistic->AI_Vis_RayTests.End();
 }
 

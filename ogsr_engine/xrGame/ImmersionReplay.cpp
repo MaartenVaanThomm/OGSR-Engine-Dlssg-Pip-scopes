@@ -11,6 +11,10 @@
 #include "Actor.h"
 #include "HUDManager.h"
 #include "Inventory.h"
+#include "InventoryOwner.h"
+#include "inventory_item.h"
+#include "../Include/xrRender/Kinematics.h"
+#include "../Include/xrRender/RenderVisual.h"
 #include "Level.h"
 #include "torch.h"
 #include "PHWorld.h"
@@ -163,6 +167,7 @@ int g_route_capture = 0;
 // continuation after a replay ends stays monotonic for the rest of the process.
 bool g_sim_requested = false;
 std::atomic<bool> g_reference_refused{false}; // -immersion_reference was given but the launch is not valid
+std::atomic<unsigned> g_reference_starts{0};
 CRandom g_camera_random;                      // reference mode: camera effects draw from their own stream
 bool g_camera_seeded = false;
 immersion_sim::Clock g_clock;      // dwTimeGlobal / fTimeGlobal / TimerAsync timeline
@@ -182,6 +187,28 @@ struct Handoff
 Handoff g_handoff;
 bool g_inPlayDispatch = false;       // inside Console->Execute called from PlayFrame
 std::uint64_t g_replayGeneration = 0; // bumped when a replay is destroyed: a reused address is never the same run
+
+// Test only, reference replay: OGSR_VK_RELOAD_AT=<play> loads the save "test" once from inside
+// the level after that play frame, then quits after ReloadFrames ready frames with no replay
+// running. An in-level load keeps the CLevel, so no unload is awaited: the replay itself ends on
+// the actor change. OGSR_VK_REPLAY_AFTER_LOAD=1 then runs the launch replay once more.
+struct Reload
+{
+    bool issued{}, rearmed{};
+    int frames{};
+    fs::path script;
+} g_reload;
+constexpr int ReloadFrames = 300;
+
+int ReloadAt()
+{
+    static const int play = [] {
+        char value[16]{};
+        const DWORD length = GetEnvironmentVariableA("OGSR_VK_RELOAD_AT", value, sizeof(value));
+        return length > 0 && length < sizeof(value) ? atoi(value) : -1;
+    }();
+    return play;
+}
 
 class CCC_RouteCapture final : public CCC_Integer
 {
@@ -506,6 +533,7 @@ void StartSimClock(const Replay& run)
 // whatever the frames before it drew or stepped. The actor and the level are left alone.
 void AlignReferenceStart()
 {
+    ++g_reference_starts;
     Random.seed(immersion_sim::Seed);
     g_camera_random.seed(immersion_sim::ReferenceCameraSeed);
     g_camera_seeded = true;
@@ -741,6 +769,25 @@ void Arm(fs::path scriptPath, fs::path outputPath = {}, bool fromCommandLine = f
         next->settleFrames = immersion_sim::SettleFrames(next->script.settleMs, next->script.fixedDt);
     }
     replay = std::move(next);
+}
+
+void CountReloadedFrames()
+{
+    if (!g_reload.issued || !g_pGameLevel || !g_pGameLevel->bReady || Device.dwPrecacheFrame || !Actor())
+        return;
+    if (!g_reload.rearmed && !g_reload.script.empty() && GetEnvironmentVariableA("OGSR_VK_REPLAY_AFTER_LOAD", nullptr, 0))
+    {
+        g_reload.rearmed = true;
+        g_reload.frames = 0;
+        Msg("TEST reload: replay after the load");
+        Arm(g_reload.script, {}, true);
+        return;
+    }
+    if (++g_reload.frames == ReloadFrames)
+    {
+        Msg("TEST reload: %d frames after the reload, quit", ReloadFrames);
+        Console->Execute("quit");
+    }
 }
 
 bool OpenCsv(Replay& run)
@@ -1144,7 +1191,10 @@ void ArmFromCommandLine()
         if (i + 1 == count || !*argv[i + 1] || *argv[i + 1] == L'-')
             Error("usage: -immersion_replay <file>");
         else
-            Arm(fs::path(argv[i + 1]), {}, true);
+        {
+            g_reload.script = fs::path(argv[i + 1]);
+            Arm(g_reload.script, {}, true);
+        }
         break;
     }
     LocalFree(argv);
@@ -1164,6 +1214,8 @@ void ArmFromCommandLine()
 } // namespace
 
 bool ReferenceActive() { return LaunchFlags().referenceReady() && !g_reference_refused.load(std::memory_order_relaxed); }
+bool ReloadIssued() { return g_reload.issued; }
+unsigned int ReferenceStartCount() { return g_reference_starts.load(std::memory_order_relaxed); }
 unsigned int ReferenceTick() { return pipdlssg::ReferenceTick(Device.dwFrame, Device.dwTimeGlobal); }
 
 // Exact -level_hands plus reference replay only; no rows in any older mode.
@@ -1196,6 +1248,7 @@ void OnFrame()
     if (!replay)
     {
         ApplyContinued(); // no-op unless a finished -immersion_sim run left an offset
+        CountReloadedFrames();
         return;
     }
 
@@ -1379,6 +1432,7 @@ void OnPresentedFrame()
     ++run.frames;
     run.pendingFrame = false;
     const bool quit = run.quitAfterFrame;
+    const bool reload = run.reference && !g_reload.issued && ReloadAt() >= 0 && run.playIndex == ReloadAt();
     if (run.finishAfterFrame || !run.csv || (run.route.is_open() && !run.route))
     {
         // The bench takes the final frame's sample and closes its CSV before the replay is done.
@@ -1387,6 +1441,12 @@ void OnPresentedFrame()
     }
     if (quit)
         Console->Execute("quit");
+    else if (reload)
+    {
+        g_reload.issued = true;
+        Msg("TEST reload at play=%d: load test", ReloadAt());
+        Console->Execute("load test");
+    }
 }
 
 bool Recording()
@@ -1463,3 +1523,32 @@ void LogOutput(Channel channel, float beforeLimit, float output)
     sample.outputClamped = Reduced(beforeLimit, output);
 }
 } // namespace ImmersionReplay
+
+void ImmersionReplay::StepReferenceSkeletons()
+{
+    if (!ReferenceActive() || !g_pGameLevel || !g_pGameLevel->bReady)
+        return;
+    static u32 tick = u32(-1);
+    if (tick == Device.dwTimeGlobal) // frames without a clock tick keep the pose
+        return;
+    tick = Device.dwTimeGlobal;
+    static xr_vector<std::pair<u16, CObject*>> order;
+    order.clear();
+    for (u32 it = 0; it < g_pGameLevel->Objects.o_count(); ++it)
+    {
+        CObject* object = g_pGameLevel->Objects.o_get_by_iterator(it);
+        if (object && !object->getDestroy() && object->Visual() && object->Visual()->dcast_PKinematics())
+            order.emplace_back(object->ID(), object);
+    }
+    std::sort(order.begin(), order.end());
+    for (const auto& [id, object] : order)
+        object->Visual()->dcast_PKinematics()->CalculateBones(TRUE);
+    // The item in hand follows its owner's new pose. UpdateXForm places a weapon once per frame, so every later
+    // caller of this frame sees this transform.
+    for (const auto& [id, object] : order)
+        if (auto* owner = smart_cast<CInventoryOwner*>(object))
+            if (CInventoryItem* item = owner->inventory().ActiveItem())
+                item->ReferenceUpdateXForm();
+}
+
+bool ImmersionReplay::ReferenceUpdatesAll() { return ReferenceActive(); }

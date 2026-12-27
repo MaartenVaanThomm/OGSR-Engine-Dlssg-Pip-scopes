@@ -2,12 +2,19 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 #include "stdafx.h"
 #include "vk_level_backend.h"
+#include "level_scope_lens.h"
 
 #include <map>
 #include <string>
 #include <vector>
 
 #include "vk_flat_bridge.h"
+#include "r4_rendertarget.h"
+#include "../xrRender/light.h"
+#include "../xrRender/xrRender_console.h"
+#include "../../xr_3da/IGame_Persistent.h"
+#include "../../xr_3da/Environment.h"
+#include "../../xr_3da/Render.h"
 
 #include "../../Include/level_backend.h"
 #include "../../Include/level_catalog.h"
@@ -18,6 +25,11 @@
 #include "../../Include/vk_skin.h"
 #include "../../Include/vk_game_api.h"
 #include "../../Include/vk_surface_draws.h"
+#include "../../xr_3da/CustomHUD.h"
+#include "../../xr_3da/thunderbolt.h"
+#include "level_interactive.h"
+#include "../../Include/vk_refused_settings.h"
+#include "../../xrGame/ImmersionReplay.h"
 
 extern ENGINE_API bool g_level_collect;
 
@@ -65,15 +77,194 @@ class VkLevelBackend final : public level_backend::Backend
     std::string rejected = "none";
     int rejectedOrdinal = -1;
 
+    // Run-time conditions the interactive preview draws without: frames it happened in, last of them.
+    std::map<std::string, std::pair<uint32_t, uint32_t>> notDrawn;
+
+    // A condition of the game state, not a user setting: true refuses the view. The
+    // interactive preview logs it and goes on.
+    bool refuseCondition(const char* name)
+    {
+        if (!level_interactive::enabled())
+            return true;
+        auto& [frames, last] = notDrawn[name];
+        if (!frames || last != Device.dwFrame)
+        {
+            if (!frames++)
+                Msg("R5VK collect NOT DRAWN %s", name);
+            last = Device.dwFrame;
+        }
+        return false;
+    }
+
+    // R4 effects N7 does not draw (N7_DISPLAY_FORMAT.md), each tested where R4 tests it.
+    // nullptr: none is on.
+    // play: the view's play number, for the scope line of a replay.
+    const char* refusedSetting(bool pip, uint32_t play)
+    {
+        const auto ext = [](auto flag) { return ps_r2_ls_flags_ext.test(flag) != 0; };
+        const auto on = [](auto flag) { return ps_r2_ls_flags.test(flag) != 0; };
+        if (g_pGamePersistent && !fis_zero(g_pGamePersistent->Environment().wetness_factor) && refuseCondition("wetness"))
+            return "wetness";
+        const auto& dof = shader_exports.get_dof_params();
+        if ((!fis_zero(dof.x) || !fis_zero(dof.y) || !fis_zero(dof.z) || !fis_zero(dof.w)) && refuseCondition("depth_of_field"))
+            return "depth_of_field";
+        if (!fis_zero(ps_ssfx_lut.x))
+            return "ssfx_lut";
+        if (ext(R2FLAGEXT_VISOR_REFL_CONTROL) && ext(R2FLAGEXT_VISOR_REFL))
+            return "visor";
+        if (ext(R2FLAGEXT_MASK_CONTROL) && ext(R2FLAGEXT_MASK))
+            return "gas_mask";
+        if (ps_pnv_mode == 1)
+            return "night_vision";
+        if (ps_pnv_mode == 2 || ps_pnv_mode == 3)
+            return "heat_vision";
+        if (ext(R2FLAGEXT_RAIN_DROPS))
+            return "rain_drops";
+        if (ext(R2FLAGEXT_MOTION_BLUR))
+            return "motion_blur";
+        if (on(R2FLAG_SSFX_SKY_DEBANDING))
+            return "sky_debanding";
+        if (on(R2FLAG_SSFX_INDIRECT_LIGHT))
+            return "indirect_light";
+        if (const char* name = vk_refused::terrainSetting(ext(R2FLAGEXT_TERRAIN_PARALLAX)))
+            return name;
+        const CRenderTarget* target = RImplementation.Target;
+        if (target && target->u_need_CM() && refuseCondition("color_map"))
+            return "color_map";
+        if (ext(R2FLAGEXT_LENS_FLARE) && r_lens_flare_mode == old_style_flare)
+            return "old_style_flare";
+        // accum_spot draws a lamp flare for each of these.
+        if (ext(R2FLAGEXT_LENS_FLARE))
+        {
+            const light_Package& lights = RImplementation.Lights.package;
+            for (const auto* list : {&lights.v_spot, &lights.v_shadowed})
+                for (const light* L : *list)
+                    if (L->flags.bFlare && L->flags.type != IRender_Light::POINT)
+                        return "lamp_flares";
+        }
+        // render_phase_sun.cpp:373: grass in the sun shadow maps, which the collector does not read.
+        if (on(R2FLAG_SUN_DETAILS) && !Device.dwPrecacheFrame)
+            return "sun_details";
+        // accum_volumetric: each shadowed light that is marked volumetric.
+        if (on(R2FLAG_VOLUMETRIC_LIGHTS))
+        {
+            for (const light* L : RImplementation.Lights.package.v_shadowed)
+                if (L->flags.bVolumetric)
+                {
+                    if (refuseCondition("volumetric_lights"))
+                        return "volumetric_lights";
+                    break;
+                }
+        }
+        // phase_combine draws the 3D item UI for the main view.
+        if (!pip && g_hud && g_hud->RenderActiveItemUIQuery() && refuseCondition("item_ui"))
+            return "item_ui";
+        // accum_direct_volumetric: the volumetric sun shafts.
+        if (!pip && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_VOLUMETRIC))
+            return "sunshafts_volumetric";
+        if (g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv)
+        {
+            CEnvironment& environment = g_pGamePersistent->Environment();
+            const float density = environment.CurrentEnv->rain_density;
+            if (density > 0.f && refuseCondition("rain"))
+                return "rain";
+            if (environment.eff_Thunderbolt && environment.eff_Thunderbolt->Active() && refuseCondition("thunderbolt"))
+                return "thunderbolt";
+            // render_rain::init()'s test.
+            const float rain = ps_ssfx_gloss_method == 0 ? density : environment.wetness_factor;
+            if (on(R3FLAG_DYN_WET_SURF) && !fis_zero(rain, EPS_L) && refuseCondition("wet_surfaces"))
+                return "wet_surfaces";
+        }
+        if (g_pGameLevel && g_pGameLevel->Draws3DPda() && refuseCondition("pda_3d"))
+            return "pda_3d";
+        // The preview draws without the lens: one NOT DRAWN name for it.
+        if (!pip && level_interactive::enabled() && (level_scope_lens::hud || level_scope_lens::distort))
+            refuseCondition("scope_lens");
+        if (!pip)
+        {
+            R_dsgraph_structure& graph = RImplementation.get_imm_context();
+            if (graph.PortalTraverser.faded_count() && refuseCondition("faded_portals"))
+                return "faded_portals";
+            // Scopes are outside N7. A replay goes on: the scorer refuses the
+            // log only if a scored frame has this line.
+            if (!graph.mapScopeHUDSorted.empty())
+            {
+                if (level_interactive::enabled())
+                    refuseCondition("scope");
+                else if (play != level_live::kUnavailablePlay)
+                    Msg("R5VK collect NOT DRAWN scope play=%u", play);
+            }
+        }
+        if (ps_r_pp_aa_mode && refuseCondition("anti_aliasing"))
+            return "anti_aliasing";
+        if (ps_r_ao_quality)
+            return "ambient_occlusion";
+        if (on(R2FLAGEXT_SSFX_SHADOWS))
+            return "ssfx_shadows";
+        if (on(R2FLAGEXT_SSFX_SSS))
+            return "ssfx_sss";
+        if (RImplementation.levelFogVolumes && on(R3FLAG_VOLUMETRIC_SMOKE))
+            return "volumetric_smoke";
+        // The only shafts N7 has are the OGSE ones.
+        if (!pip && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR)
+            return "sunshafts_manowar";
+        return nullptr;
+    }
+
+    // Priority-1 dynamic meshes: R4 draws them in render_forward, the module only the particle
+    // effects of pass 0. A log line, not a refusal: on a change, and on every capture frame.
+    struct DynamicForward
+    {
+        uint32_t count = 0;
+        std::string shader;
+    };
+    DynamicForward dynamicForward, dynamicForwardPass;
+
+    void reportDynamicForward(bool captured, uint32_t play)
+    {
+        R_dsgraph_structure& graph = RImplementation.get_imm_context();
+        DynamicForward first, above;
+        for (u32 pass = 0; pass < SHADER_PASSES_MAX; ++pass)
+            for (const auto& [key, value] : graph.mapMatrixPasses[1][pass])
+            {
+                if (!value.items)
+                    continue;
+                uint32_t count = 0;
+                for (const auto& item : *value.items)
+                    count += pass || (item.pVisual && item.pVisual->Type != MT_PARTICLE_EFFECT);
+                if (!count)
+                    continue;
+                DynamicForward& found = pass ? above : first;
+                if (!found.count)
+                    found.shader = key && key->ps ? key->ps->cName.c_str() : "-";
+                found.count += count;
+            }
+        const auto report = [&](const char* name, const DynamicForward& now, DynamicForward& last) {
+            if (now.count && (captured || now.count != last.count || now.shader != last.shader))
+                Msg("R5VK collect NOT DRAWN %s play=%u count=%u shader=%.64s", name, play, now.count, now.shader.c_str());
+            last = now;
+        };
+        report("dynamic_forward", first, dynamicForward);
+        report("dynamic_forward_pass", above, dynamicForwardPass);
+    }
+
+    void reportNotDrawn()
+    {
+        for (const auto& [name, count] : notDrawn)
+            Msg("R5VK collect NOT DRAWN %s frames=%u", name.c_str(), count.first);
+        notDrawn.clear();
+    }
+
     bool reject(const std::string& token, int ordinal = -1)
     {
         rejected = token;
         rejectedOrdinal = ordinal;
-        // A view before play has no frame to judge; it is dropped, not fatal.
-        const bool fatal = pending.view.play != level_live::kUnavailablePlay;
+        // A view before play has no frame to judge; outside a comparison run it is dropped, not fatal.
+        const bool comparison = ImmersionReplay::ReferenceActive();
+        const bool fatal = !vk_collect::dropPlay(pending.view.play, comparison) && !vk_collect::resizeDrop(token, comparison);
         Msg("R5VK collect validate result=FAIL dev=%u play=%u token=%s ordinal=%d fatal=%u", pending.view.frame,
             pending.view.play, token.c_str(), ordinal, fatal ? 1u : 0u);
-        if (!fatal)
+        if (!fatal && pending.view.play == level_live::kUnavailablePlay)
             dropPreplay(token);
         storage.reset();
         return !fatal;
@@ -191,6 +382,7 @@ class VkLevelBackend final : public level_backend::Backend
 
     void clear()
     {
+        reportNotDrawn();
         hasPending = false;
         storage.reset();
         for (auto& set : sets)
@@ -331,8 +523,12 @@ public:
             ++preplaySubmitted;
         else if (!loggedPreplay)
             reportPreplay();
-        // The module resolves submitFrame frames with R4's height fog; ABI 13
-        // carries no main-view flag to turn it off.
+        if (!source.pip)
+            reportDynamicForward(!source.directory.empty(), source.play);
+        if (const char* setting = refusedSetting(source.pip, source.play))
+            return reject(setting);
+        // The module resolves submitFrame frames with R4's height fog and does
+        // not read View::heightFog yet.
         if (!ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG))
             return reject("height_fog_off");
         applyControl();
@@ -410,6 +606,10 @@ public:
             Msg("R5VK collect submit dropped_sections=0x%x", dropped);
             loggedDropped = true;
         }
+        // Evidence for comparison runs: which sections each frame before play carries.
+        if (pending.view.play == level_live::kUnavailablePlay && ImmersionReplay::ReferenceActive())
+            Msg("R5VK collect preplay view dev=%u precache=%u sections=0x%x", pending.view.frame, Device.dwPrecacheFrame,
+                pending.packed.sections);
         const bool captured = !pending.view.directory.empty();
         if (captured || !loggedPass)
             report(pending.frame.ui);
@@ -431,6 +631,8 @@ public:
             const bool lights = vk_collect::writeLightCapture(pending.frame, pending.view.directory);
             Msg("R5VK collect capture play=%u sun=%u written=%u lights=%u dropped_sections=0x%x", pending.view.play,
                 pending.packed.sun ? 1u : 0u, written ? 1u : 0u, lights ? 1u : 0u, dropped);
+            Msg("R5VK lens play=%u hud_lens=%u distort_lens=%u", pending.view.play, level_scope_lens::hud,
+                level_scope_lens::distort);
         }
 
         const vk_frame::View drawn = vk_collect::submittedView(pending.packed);
@@ -460,12 +662,17 @@ public:
         if (!vk_game::api->submitFrame(&submitted, &result))
         {
             // Without the module's level upload (V3a) nothing can be drawn.
-            if (moduleHasLevel && vk_collect::dropSubmit(result.status, pending.view.play))
+            if (moduleHasLevel && vk_collect::dropSubmit(result.status, pending.view.play, ImmersionReplay::ReferenceActive()))
             {
                 dropPreplay(std::string(result.token, strnlen(result.token, sizeof(result.token))));
                 Msg("R5VK collect submit dropped dev=%u play=%u token=%.64s fatal=0", pending.view.frame,
                     pending.view.play, result.token);
             }
+            else if (moduleHasLevel && result.status == static_cast<uint32_t>(vk_frame::Status::Rejected) &&
+                vk_collect::resizeDrop({result.token, strnlen(result.token, sizeof(result.token))},
+                    ImmersionReplay::ReferenceActive()))
+                Msg("R5VK collect submit dropped dev=%u play=%u token=%.64s fatal=0", pending.view.frame,
+                    pending.view.play, result.token);
             else if (moduleHasLevel)
             {
                 Msg("! R5VK collect submit failed dev=%u token=%.64s", pending.view.frame, result.token);

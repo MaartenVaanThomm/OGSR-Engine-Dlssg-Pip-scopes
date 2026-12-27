@@ -183,6 +183,7 @@ struct Wallmark // one mark on the first static quad's geometry
         const level_view::Draw& quad = frame.draws[which];
         draw = {};
         draw.visual = quad.visual, draw.material = quad.material;
+        draw.mode = 1; // alpha blend
         draw.vb = quad.vb, draw.ib = quad.ib;
         draw.stride = quad.stride, draw.baseVertex = quad.baseVertex;
         draw.vertexCount = quad.vertexCount, draw.firstIndex = quad.firstIndex;

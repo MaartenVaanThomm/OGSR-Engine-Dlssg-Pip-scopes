@@ -4,6 +4,8 @@
 // N6.3 -level_ui Vulkan flat UI frame (real HUD / paused menu draws before the single flat submit) by Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
 #include "stdafx.h"
 #include "../xrGame/ImmersionReplay.h"
+#include "../xrGame/ReferenceRng.h"
+#include "../Include/immersion_sim_clock.h"
 #include "../Include/vk_game_api.h"
 #include "../Include/vk_walk_telemetry.h"
 #include "vk_startup.h"
@@ -327,6 +329,8 @@ void CRenderDevice::on_idle()
         {
             FrameMove();
         }
+        ImmersionReplay::StepReferenceSkeletons(); // bones before the particles that follow them
+        ImmersionReplay::StepReferenceParticles(); // after the game update, before any render work
 
         if (!g_loading_events.empty()) // that is to avoid loading screen flickering
         {
@@ -355,7 +359,11 @@ void CRenderDevice::on_idle()
                 auto size = seqParallel.size();
                 while (size > 0)
                 {
-                    seqParallel.front()();
+                    {
+                        // Reference replay: which worker runs this task varies, so each entry draws from a per tick stream.
+                        const CReferenceRng ref_rng(immersion_sim::ReferenceSeqParallelSeed + ImmersionReplay::ReferenceTick());
+                        seqParallel.front()();
+                    }
                     seqParallel.pop_front();
 
                     size--;
@@ -372,6 +380,7 @@ void CRenderDevice::on_idle()
             {
                 ZoneScopedN("seqFrameMT");
 
+                const CReferenceRng ref_rng(immersion_sim::ReferenceSeqFrameSeed + ImmersionReplay::ReferenceTick());
                 seqFrameMT.Process(rp_Frame); // only PHWorld and NetProcessor
             }
 
@@ -397,7 +406,8 @@ void CRenderDevice::on_idle()
 
             if (vk_game::live)
             {
-                if (!vk_game::failed && !vk_game::closing && g_loading_events.empty() && vk_game::reachedLevel
+                if (!vk_game::failed && !vk_game::closing && g_loading_events.empty() &&
+                    (vk_game::reachedLevel || (vk_startup::options.interactive && !g_pGameLevel && IsMainMenuActive()))
                     && !UpdateVkLiveSuspension(m_hWnd, dwFrame))
                 {
                     // N3 submits one static pass on the actor camera. Keep the
@@ -599,7 +609,7 @@ void CRenderDevice::Run()
         if (!vk_game::failed && !vk_game::closing)
         {
             // N5.1: allow normal keyboard/mouse player control when live without immersion replay flags.
-            if (vk_game::live && !ImmersionReplay::ReferenceActive() && !strstr(Core.Params, "-immersion_"))
+            if (vk_game::live && !ImmersionReplay::ReferenceActive() && !strstr(Core.Params, "-immersion_") && !strstr(Core.Params, "-bg_window"))
                 pInput->clip_cursor(true);
             // Reference replay: R4 starts the simulated clock in the first FrameMove, before the
             // start command runs. Here the level starts before any FrameMove, so the server latched
@@ -746,7 +756,7 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 
     const BOOL isGameActive = (!g_loading_events.empty() || (psDeviceFlags.is(rsAlwaysActive)) || bWndActive) ? TRUE : FALSE;
 
-    if (g_bLoaded && (!vk_game::selected || (vk_game::live && !ImmersionReplay::ReferenceActive() && !ImmersionReplay::Recording() && !strstr(Core.Params, "-immersion_"))))
+    if (g_bLoaded && !strstr(Core.Params, "-bg_window") && (!vk_game::selected || (vk_game::live && !ImmersionReplay::ReferenceActive() && !ImmersionReplay::Recording() && !strstr(Core.Params, "-immersion_"))))
         pInput->clip_cursor(fActive != WA_INACTIVE);
 
     if (isGameActive != b_is_Active)

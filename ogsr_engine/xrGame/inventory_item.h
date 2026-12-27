@@ -219,6 +219,11 @@ protected:
     virtual void UpdateXForm();
 
 public:
+    void ReferenceUpdateXForm() { UpdateXForm(); } // ImmersionReplay::StepReferenceSkeletons
+
+protected:
+
+public:
     virtual BOOL net_Spawn(CSE_Abstract* DC);
     virtual void net_Destroy();
     virtual void reload(LPCSTR section);

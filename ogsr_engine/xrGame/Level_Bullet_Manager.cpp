@@ -10,6 +10,8 @@
 #include "gamepersistent.h"
 #include "Weapon.h"
 #include "mt_config.h"
+#include "ReferenceRng.h"
+#include "../Include/immersion_sim_clock.h"
 
 #ifdef DEBUG
 #include "debug_renderer.h"
@@ -158,6 +160,9 @@ SBullet& CBulletManager::AddBullet(const Fvector& position, const Fvector& direc
 
 void CBulletManager::UpdateWorkload()
 {
+    // Runs as a seqParallel job on a worker: in the reference replay its draws come from a per tick stream.
+    const CReferenceRng ref_rng(immersion_sim::ReferenceBulletSeed + ImmersionReplay::ReferenceTick());
+
     u32 delta_time = Device.dwTimeDelta + m_dwTimeRemainder;
     u32 step_num = delta_time / m_dwStepTime;
     m_dwTimeRemainder = delta_time % m_dwStepTime;
@@ -308,7 +313,7 @@ float SqrDistancePointToSegment(const Fvector& pt, const Fvector& orig, const Fv
     return diff.square_magnitude();
 }
 
-void CBulletManager::Render()
+void CBulletManager::Render(std::vector<level_particles::Vertex>* out)
 {
 #ifdef DEBUG
     // 0-рикошет
@@ -333,7 +338,8 @@ void CBulletManager::Render()
 
     u32 bullet_num = m_BulletsRendered.size();
 
-    UIRender->StartPrimitive((u32)bullet_num * 12, IUIRender::ptTriList, IUIRender::pttLIT);
+    if (!out)
+        UIRender->StartPrimitive((u32)bullet_num * 12, IUIRender::ptTriList, IUIRender::pttLIT);
 
     for (auto& bullet : m_BulletsRendered)
     {
@@ -384,8 +390,11 @@ void CBulletManager::Render()
 
         Fvector center;
         center.mad(bullet.pos, bullet.dir, -length * .5f);
-        tracers.Render(bullet.pos, center, bullet.dir, length, width, bullet.m_u8ColorID);
+        tracers.Render(bullet.pos, center, bullet.dir, length, width, bullet.m_u8ColorID, out);
     }
+
+    if (out)
+        return;
 
     UIRender->CacheSetCullMode(IUIRender::cmNONE);
     UIRender->CacheSetXformWorld(Fidentity);

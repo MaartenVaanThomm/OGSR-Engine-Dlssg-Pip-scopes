@@ -18,6 +18,7 @@ param(
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\R5Game.ps1"
 $archive = 'V:\BzExcluded\R5-Archive\Vulkan\N7-V0-20261223'
 $ltxDir = 'D:\VKN7\V3\reg\ltx'
 New-Item -ItemType Directory -Force $ltxDir | Out-Null
@@ -72,26 +73,30 @@ foreach ($r in $runs) {
     $bounds = Get-R5Monitor $Monitor
     if (-not $bounds) { throw "monitor $Monitor not found" }
     & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V3 R4 / $($r.Name)" -WaitSeconds 600 -Run {
-        if (Get-Process xrEngine, cdb -ErrorAction SilentlyContinue) { throw 'xrEngine or cdb already running' }
-        New-Item -ItemType Directory $outDir | Out-Null
-        Copy-Item -LiteralPath $Exe -Destination $game -Force
-        Copy-Item "$ltxDir\$($r.Ltx)" "$Play\_appdata_\$($r.Ltx)" -Force
-        Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
-        Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
-        New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
-        @($game, "$Play\_appdata_\b.imr", "$Play\_appdata_\$($r.Ltx)", "$Play\_appdata_\savedgames\all.sav") |
-            ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json |
-            Set-Content "$outDir\hashes.json"
-        $argLine | Set-Content "$outDir\args.txt"
-        $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru
-        $null = $p.Handle
-        $timedOut = Wait-R5OnMonitor $p 900 $bounds "$outDir\window.txt"
-        if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
-        $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime | Select-Object -Last 1
-        if ($log) { Copy-Item $log.FullName "$outDir\game.log" }
-        if ($timedOut -or $p.ExitCode -or -not (Test-Path "$outDir\dump\manifest.jsonl")) { throw "$($r.Name) failed; see $outDir" }
-        Assert-Log "$outDir\game.log" $r.Name $(if ($r.Switches -match '-r4_no_grass') { 'R4 no_grass on: rsDetails cleared' })
-        "$($r.Name) done"
+        Assert-R5NoGame
+        try {
+            New-Item -ItemType Directory $outDir | Out-Null
+            Copy-Item -LiteralPath $Exe -Destination $game -Force
+            Copy-Item "$ltxDir\$($r.Ltx)" "$Play\_appdata_\$($r.Ltx)" -Force
+            Copy-Item "$archive\frozen\vis_prefetch.ltx" "$Play\_appdata_\vis_prefetch.ltx" -Force
+            Remove-Item "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force "$Play\_appdata_\logs", "$Play\_appdata_\immersion_replay" | Out-Null
+            @($game, "$Play\_appdata_\b.imr", "$Play\_appdata_\$($r.Ltx)", "$Play\_appdata_\savedgames\all.sav") |
+                ForEach-Object { Get-FileHash -LiteralPath $_ } | Select-Object Path, Hash | ConvertTo-Json |
+                Set-Content "$outDir\hashes.json"
+            $argLine | Set-Content "$outDir\args.txt"
+            $p = Start-Process -FilePath $game -ArgumentList $argLine -WorkingDirectory $Play -PassThru
+            Register-R5Game $p
+            $null = $p.Handle
+            $timedOut = Wait-R5OnMonitor $p 900 $bounds "$outDir\window.txt"
+            if ($timedOut) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit(30000) | Out-Null }
+            $log = Get-ChildItem "$Play\_appdata_\logs" -Filter *.log -ErrorAction SilentlyContinue |
+                Sort-Object LastWriteTime | Select-Object -Last 1
+            if ($log) { Copy-Item $log.FullName "$outDir\game.log" }
+            if ($timedOut -or $p.ExitCode -or -not (Test-Path "$outDir\dump\manifest.jsonl")) { throw "$($r.Name) failed; see $outDir" }
+            Assert-Log "$outDir\game.log" $r.Name $(if ($r.Switches -match '-r4_no_grass') { 'R4 no_grass on: rsDetails cleared' })
+            "$($r.Name) done"
+        }
+        finally { Close-R5Game }
     }
 }

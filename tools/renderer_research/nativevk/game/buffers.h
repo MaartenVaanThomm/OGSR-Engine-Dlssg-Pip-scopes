@@ -33,6 +33,22 @@ inline uint32_t memoryType(const VkPhysicalDeviceMemoryProperties& properties, u
     return *fallback;
 }
 
+// The type for a buffer the CPU reads back: host-cached when the device has one
+// (coherent among those first), otherwise what an upload buffer gets. Reads from
+// uncached memory run many times slower.
+inline uint32_t mappedMemoryType(const VkPhysicalDeviceMemoryProperties& properties, uint32_t valid, bool cpuReads)
+{
+    if (cpuReads)
+    {
+        constexpr VkMemoryPropertyFlags cached =
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+        for (uint32_t i = 0; i < properties.memoryTypeCount; ++i)
+            if ((valid & (1u << i)) && (properties.memoryTypes[i].propertyFlags & cached) == cached)
+                return memoryType(properties, valid, cached, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    }
+    return memoryType(properties, valid, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+}
+
 struct MappedBuffer
 {
     explicit MappedBuffer(VkDevice device) : device(device) {}
@@ -51,7 +67,10 @@ struct MappedBuffer
         capacity = 0;
     }
 
-    void ensure(const VkPhysicalDeviceMemoryProperties& properties, VkDeviceSize bytes, VkBufferUsageFlags usage)
+    // cpuReads: the CPU reads this buffer after the GPU wrote it. Every such read
+    // follows a wait for that work, a barrier to the host stage and invalidate().
+    void ensure(const VkPhysicalDeviceMemoryProperties& properties, VkDeviceSize bytes, VkBufferUsageFlags usage,
+        bool cpuReads = false)
     {
         if (bytes <= capacity) return;
         const VkDeviceSize size = std::max(bytes, std::max<VkDeviceSize>(65536, capacity + capacity / 2));
@@ -65,9 +84,10 @@ struct MappedBuffer
         vkGetBufferMemoryRequirements(device, buffer, &requirements);
         VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
         allocation.allocationSize = requirements.size;
-        allocation.memoryTypeIndex = memoryType(properties, requirements.memoryTypeBits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        allocation.memoryTypeIndex = mappedMemoryType(properties, requirements.memoryTypeBits, cpuReads);
         coherent = (properties.memoryTypes[allocation.memoryTypeIndex].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
+        typeIndex = allocation.memoryTypeIndex;
+        typeFlags = properties.memoryTypes[typeIndex].propertyFlags;
         require(vkAllocateMemory(device, &allocation, nullptr, &memory), "vkAllocateMemory(buffer)");
         require(vkBindBufferMemory(device, buffer, memory, 0), "vkBindBufferMemory");
         void* data = nullptr;
@@ -100,6 +120,8 @@ struct MappedBuffer
     uint8_t* mapped = nullptr;
     VkDeviceSize capacity = 0;
     bool coherent = false;
+    uint32_t typeIndex = 0; // of the current allocation
+    VkMemoryPropertyFlags typeFlags = 0;
 };
 
 }

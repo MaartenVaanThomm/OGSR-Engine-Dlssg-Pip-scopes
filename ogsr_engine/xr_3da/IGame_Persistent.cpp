@@ -2,6 +2,7 @@
 #include "../Include/vk_game_api.h"
 
 #include "IGame_Persistent.h"
+#include "../xrGame/ImmersionReplay.h"
 #include "environment.h"
 #include "x_ray.h"
 #include "IGame_Level.h"
@@ -249,7 +250,13 @@ void IGame_Persistent::GrassBendersUpdate(const u16 id, size_t& data_idx, u32& d
     if (ps_ssfx_grass_interactive.y < 1.f) // Interactive grass disabled
         return;
 
-    if (Device.dwFrame < data_frame)
+    // Reference mode: no wait, every call checks. The wait is a ::Random draw counted in device frames and set
+    // before the reference start, so two renderers would check in different frames.
+    const bool reference = ImmersionReplay::ReferenceActive();
+    if (reference && data_idx && grass_shader_data.id[data_idx] != id)
+        data_idx = 0; // an explosion took the slot
+
+    if (!reference && Device.dwFrame < data_frame)
     {
         // Just update position if not NULL
         if (data_idx)
@@ -271,7 +278,7 @@ void IGame_Persistent::GrassBendersUpdate(const u16 id, size_t& data_idx, u32& d
     }
 
     // Wait some random frames to split the checks
-    data_frame = Device.dwFrame + Random.randI(10, 35);
+    data_frame = reference ? Device.dwFrame : Device.dwFrame + Random.randI(10, 35);
     // Check Distance
     if (position.distance_to_xz_sqr(Device.vCameraPosition) > ps_ssfx_grass_interactive.z)
     {

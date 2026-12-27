@@ -28,5 +28,11 @@ float4 PSMain(V i) : SV_Target
     clip(depth - 1.7f);
     return gradient.Sample(linearWrap, i.uv) * color;
 }
+// The sun disc in the sky (effects_sun). R4 clips it against the previous
+// frame's position buffer (HUD pixels under 1.7 m); this entry does not.
+float4 PSDisc(V i) : SV_Target
+{
+    return gradient.Sample(linearWrap, i.uv) * color;
+}
 )";
 } // namespace level_flare_shader

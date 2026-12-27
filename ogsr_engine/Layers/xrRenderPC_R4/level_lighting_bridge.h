@@ -15,14 +15,14 @@
 // falling back silently. Without the switch nothing in this file runs and no
 // unarmed mode, byte, draw order or validator changes.
 //
-// Per armed view (main and PiP), CRender::Render calls beginLightView() right
-// after r_main.wait_dynamic() and before the static graph; when it returns
-// true the CRender member site runs the REAL ExportLights() exactly once for
-// that view, synchronously on the render thread. No new async worker is
-// created and no D3D11 submission or occlusion query is issued: ExportLights
-// only walks the spatial space and fills Lights.package, and by the call site
-// every calculation worker (static, dynamic, update_sectors) has been joined,
-// so the capture runs race-free in the immediate context. The regular light
+// Per armed view (main and PiP), the Vulkan collector calls beginLightView()
+// after the sector update and before r_main.calculate_dynamic() (the matched
+// R4 control: after wait_dynamic); when it returns true the CRender member
+// site runs the REAL ExportLights() exactly once for that view, synchronously
+// on the render thread. No new async worker is created and no D3D11
+// submission or occlusion query is issued: ExportLights only walks the
+// spatial space and fills Lights.package, and no sector or dynamic walk runs
+// beside it, so the capture runs race-free in the immediate context. The regular light
 // tail (vis_prepare, occq, accumulation) stays skipped in both modes, so the
 // package is the live candidate list BEFORE any GPU occlusion; nothing here
 // claims or fabricates visibility.
@@ -414,8 +414,9 @@ inline bool isIdentityProjection(const Fmatrix& m);
 
 // A replay's frames before the route starts have no play index, but they show the
 // world: arm them like any other, or they present an unshadowed scene without
-// emissive, particles and the other harvests. Precache and the identity camera
-// stay unarmed, the same rule as renderFrameIndex() in interactive play.
+// emissive, particles and the other harvests. Precache frames are armed
+// too: R4 renders them with their shadows, and they lead into the exposure
+// history. The identity camera stays unarmed.
 inline bool sunArmed(uint32_t play)
 {
     if (!state().parsed)
@@ -423,7 +424,7 @@ inline bool sunArmed(uint32_t play)
     const State& s = state();
     return s.sun && s.enabled && !s.failed && s.deferred &&
         (play != level_live::kUnavailablePlay ||
-            (!Device.dwPrecacheFrame && !isIdentityProjection(Device.mProject)));
+            !isIdentityProjection(Device.mProject));
 }
 
 // True from beginLightView until prepare, cancel, failure or unload: this
@@ -458,8 +459,8 @@ inline void updateSun(CRender& renderer, bool liveStatic, bool opaqueControl)
     renderer.Lights.UpdateSun();
 }
 
-// Opens one view at its render site (after r_main.wait_dynamic(), before the
-// static graph). Returns true only when the caller - a CRender member, since
+// Opens one view at its render site (before r_main.calculate_dynamic()).
+// Returns true only when the caller - a CRender member, since
 // ExportLights is protected - must run the real ExportLights() now. The
 // reference replay must be active at render time, exactly like the hands
 // producer's own draw-site check.
@@ -539,8 +540,8 @@ inline bool isIdentityProjection(const Fmatrix& m)
         m._41 == 0.0f && m._42 == 0.0f && m._43 == 0.0f && m._44 == 1.0f;
 }
 
-// Only the renderer needs a view identifier. Precache and the initial
-// identity camera keep the existing loading path, with no sun or FX packets.
+// Only the renderer needs a view identifier: precache and the initial identity
+// camera have none. Whether they carry sun and FX packets is sunArmed()'s call.
 inline int renderFrameIndex()
 {
     if (!level_interactive::enabled())

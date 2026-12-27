@@ -38,6 +38,8 @@
 #include "textures.h"
 #include "light_stage.h"
 #include "section_passes.h"
+#include "display_stage.h"
+#include "submit_check.h"
 #ifdef R5VK_PLANTED
 #include "planted.h"
 #endif
@@ -304,6 +306,7 @@ struct Slot
     bool handsActive = false;
     bool deferredActive = false; // N7 M1 deferred main-view frame
     bool idSampled = false; // N7 M1 ID target created with VK_IMAGE_USAGE_SAMPLED_BIT
+    DisplayStage* display = nullptr; // this recording's, for its captures
 };
 
 struct Shader
@@ -1585,7 +1588,7 @@ struct World::State
         slot->deferredActive = deferredActive;
         if (!capture.empty())
             slot->readback.ensure(memory, VkDeviceSize(frame.extent.width) * frame.extent.height * 12,
-                VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
         for (auto& t : slot->targets) t.transition(frame.cmd, false);
         return *slot;
     }
@@ -2489,6 +2492,12 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         vkCmdPipelineBarrier2(cmd, &dependency);
     };
     const vk_frame::Meadow* meadow = sections ? sections->meadow : nullptr;
+#ifdef R5VK_PLANTED
+    if (planted::v5Name() && s.log)
+        s.log("R5VK test switch OGSR_VK_V5_FAULT=%s", planted::v5Name());
+    if (planted::v5("no_grass"))
+        meadow = nullptr;
+#endif
     const auto sectionPasses = [&]() -> SectionPasses& {
         auto& passes = s.sectionPasses[frame.slot];
         if (!passes)
@@ -2504,7 +2513,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     if (planted::fault() != planted::Fault::None && s.log)
         s.log("R5VK planted fault %s", planted::name(planted::fault()));
     if (planted::fault() == planted::Fault::WallmarksBeforeGrass && sections && sections->wallmarks &&
-        sections->wallmarks->count)
+        (sections->wallmarks->count || sections->wallmarks->runtimeCount))
     {
         check(s.levelGpu != nullptr, "wallmark section without uploaded level");
         vkCmdEndRendering(cmd);
@@ -2551,7 +2560,11 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         vkCmdBeginRendering(cmd, &ri);
         vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
     }
-    const VkViewport handsVp{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 0.02f};
+    VkViewport handsVp{0.f, h, static_cast<float>(frame.extent.width), -h, 0.f, 0.02f};
+#ifdef R5VK_PLANTED
+    if (planted::v5("weapon_full_depth"))
+        handsVp.maxDepth = 1.f;
+#endif
     vkCmdSetViewport(cmd, 0, 1, &handsVp);
     s.deferredModels->record(frame, 2, r4State);
     vkCmdSetViewport(cmd, 0, 1, &vpRect);
@@ -2644,7 +2657,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     slot.targets[0].toSampled(cmd);
     // Wallmarks go over the albedo after the HUD, tested against its depth
     // and masked by the object id (R4 r4_R_render.cpp:671).
-    if (!marked && sections && sections->wallmarks && sections->wallmarks->count)
+    if (!marked && sections && sections->wallmarks && (sections->wallmarks->count || sections->wallmarks->runtimeCount))
     {
         check(s.levelGpu != nullptr, "wallmark section without uploaded level");
         reopen();
@@ -2724,7 +2737,19 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     if (sections && s.log)
         s.log("R5VK sections recorded wallmarks=%u emissive=%u equipment=%u grass=%u lods=%u", wallmarkDraws,
             emissiveDraws, equipmentDraws, grassDraws, lodDraws);
-    const auto environment = s.deferredWeather->record(frame, targets, lit);
+    gamevk::SunDisc disc{};
+    const vk_frame::Display* shown = sections && sections->display && sections->frame
+        ? sections->frame->views[0].display : nullptr;
+    const bool discDrawn = shown && shown->sunDisc && sections->frameImages;
+    if (discDrawn)
+    {
+        std::memcpy(disc.viewProjection, scene.vp, sizeof(disc.viewProjection));
+        std::memcpy(disc.corners, shown->sunDisc->corners, sizeof(disc.corners));
+        std::memcpy(disc.color, shown->sunDisc->color, sizeof(disc.color));
+        disc.image = sections->frameImages->view(shown->sunDisc->image);
+        disc.sampler = sections->frameImages->sampler();
+    }
+    const auto environment = s.deferredWeather->record(frame, targets, lit, discDrawn ? &disc : nullptr);
     s.deferredLighting->record(frame, targets, lit, *scene.atmosphere,
         slot.targets[0].view, environment[0], environment[1], slot.targets[1].view, accumulation,
         r4State);
@@ -2734,12 +2759,75 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         targets.stageCopies(frame, cmd);
         State::copyPlanes(frame, slot);
     }
+    // ABI 14: encoding, forward, blended and the display chain replace the
+    // swapchain image. main.* above stay the lit, linear planes.
+    slot.display = sections ? sections->display : nullptr;
+    if (slot.display)
+    {
+        check(sections->chain && sections->frame && s.levelGpu, "incomplete display sections");
+        // The capture copies leave the depth as a transfer source, the sun sampled.
+        VkImageMemoryBarrier2 depthBack{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+        depthBack.srcStageMask = depthBack.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        depthBack.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+        depthBack.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        depthBack.oldLayout = sampled ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : slot.targets[2].layout;
+        depthBack.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        depthBack.srcQueueFamilyIndex = depthBack.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        depthBack.image = slot.targets[2].image;
+        depthBack.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+        VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.imageMemoryBarrierCount = 1;
+        dependency.pImageMemoryBarriers = &depthBack;
+        vkCmdPipelineBarrier2(cmd, &dependency);
+        slot.targets[2].layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        for (const auto plane : {LightTargets::Plane::Position, LightTargets::Plane::Accum})
+        {
+            targets.toAttachment(cmd, plane);
+            targets.toSampled(cmd, plane);
+        }
+        targets.toAttachment(cmd, LightTargets::Plane::Scene);
+
+        DisplayStageInputs in;
+        in.slot = frame.slot;
+        in.extent = frame.extent;
+        in.frame = sections->frame;
+        in.level = s.levelGpu;
+        in.levelTextures = s.textures;
+        in.frameImages = sections->frameImages;
+        in.cubes = {sections->cubes, sections->cubeCount};
+        in.environment = environment[0];
+        const auto sky = s.deferredWeather->skyViews(frame.slot);
+        in.sky[0] = sky[0];
+        in.sky[1] = sky[1];
+        in.scene = targets.image(LightTargets::Plane::Scene);
+        in.sceneView = targets.view(LightTargets::Plane::Scene);
+        in.position = targets.view(LightTargets::Plane::Position);
+        in.accum = targets.view(LightTargets::Plane::Accum);
+        in.depth = slot.targets[2].view;
+        in.output = frame.image;
+        in.outputView = frame.view;
+        in.chain = sections->chain;
+        in.capture = sampled;
+        slot.display->record(cmd, in);
+    }
     // The UI goes over the lit display image, after the world planes are copied.
     if (flat && flatUi && flatResult)
         flat->record(frame, *flatUi, *flatResult);
 #if defined(OGSR_VK_TEST_LABEL)
     testlabel::record(cmd, frame.image, frame.view, frame.extent);
 #endif
+    if (slot.display)
+    {
+        slot.display->capturePresented(cmd, frame.image);
+        if (s.log && scene.capturePlay >= 0)
+        {
+            const submit::DrawCounts c = submit::blendedCounts(sections->frame->views[0]);
+            s.log("R5VK drawcounts play=%d forward=%u wallmarks=%u emissive=%u particles=%u transparent=%u glass=%u "
+                  "distortion=%u water=%u hud=%u",
+                scene.capturePlay, c.forward, wallmarkDraws, emissiveDraws, c.particles, c.transparent, c.glass,
+                c.distortion, c.water, static_cast<uint32_t>(handsPlan.stream.draws.size()) + equipmentDraws);
+        }
+    }
     if (s.log)
         s.log("R5VK world recorded generation=%u extent=%ux%u draws=%u triangles=%llu slot=%u serial=%llu",
             s.generation, frame.extent.width, frame.extent.height, scene.count, triangles, frame.slot, frame.serial);
@@ -2788,6 +2876,8 @@ bool World::submitted(const vkwsi::Frame& frame)
             writeNew(s.capture / names[i], plane.first, plane.second);
         }
     }
+    if (slot.deferredActive && slot.display)
+        slot.display->write(s.capture);
     s.capture.clear();
     return true;
 }

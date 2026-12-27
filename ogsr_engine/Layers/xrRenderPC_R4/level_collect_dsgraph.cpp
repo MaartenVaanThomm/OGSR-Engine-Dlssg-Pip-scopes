@@ -3,6 +3,7 @@
 // untouched. Only the harvest paths are kept: nothing here issues a draw.
 // Adaptation: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 #include "stdafx.h"
+#include "level_scope_lens.h"
 #include "../../xr_3da/xr_object.h" // CObject::ID for DYNINV, same as LightTrack
 #include "../xrRenderPC_R4/level_live_bridge.h"
 #include "../../Include/level_hand_identity.h" // N6 M3 player-hand identity (levelHandSlot)
@@ -1152,7 +1153,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     const char* psName = (ps != nullptr && ps->cName.c_str() != nullptr) ? ps->cName.c_str() : nullptr;
     if (psName == nullptr || *psName == '\0')
         return levelEquipmentFail("equipment_ps_missing");
-    if (std::strcmp(psName, "3dss_lplanes") == 0 || std::strcmp(psName, "3dss_base") == 0)
+    if (pipdlssg::scopeLens(psName) == pipdlssg::ScopeLens::hud)
         return false; // N8 lens surface of a registered parent
     const bool rigid = skeleton->rigidSingle();
     const SVS* vs = pass->vs._get();
@@ -1483,7 +1484,10 @@ void levelHandsItemNative(u32, const R_dsgraph::mapSorted_T::value_type& item)
         // it or fails the view loudly, then replays the same CPU side effect
         // and harvests one Hud binding at the accepted boundary.
         if (!levelEquipmentAcceptItem(item))
+        {
+            level_scope_lens::hudEntry(0, item);
             return;
+        }
         levelHandsCpuOnly(item);
         levelModelConsiderEquipment(item);
         return;

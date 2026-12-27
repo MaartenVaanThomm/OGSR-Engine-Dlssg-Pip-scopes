@@ -6,6 +6,11 @@ class light;
 
 static void dummy(){}
 
+namespace level_display
+{
+struct Source;
+}
+
 class CRenderTarget : public IRender_Target
 {
 private:
@@ -146,7 +151,7 @@ private:
     ref_geom g_bloom_build;
     ref_geom g_bloom_filter;
     ref_shader s_bloom;
-    float f_bloom_factor;
+    float f_bloom_factor{0.5f};
 
     ref_shader s_ssfx_bloom;
     ref_shader s_ssfx_bloom_lens;
@@ -155,7 +160,7 @@ private:
 
     // Luminance
     ref_shader s_luminance;
-    float f_luminance_adapt;
+    float f_luminance_adapt{0.5f}; // the Vulkan collector reads it; the R4 constructor path sets the same value
 
     // ScreenTriangle
     ref_geom TriangleGeom;
@@ -195,6 +200,8 @@ private:
     float im_noise_time;
     u32 im_noise_shift_w;
     u32 im_noise_shift_h;
+    CRandom im_noise_random;      // reference mode only
+    u32 im_noise_reference{~0u}; // reference start the stream was reset for
 
     float param_blur;
     float param_gray;
@@ -246,6 +253,10 @@ public:
 
     void u_calc_tc_noise(CBackend& cmd_list, Fvector2& p0, Fvector2& p1);
     void u_calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1);
+    void u_calc_tc_duality_ss(float tw, float th, Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1);
+    void u_calc_tc_noise(u32 noiseWidth, u32 noiseHeight, Fvector2& p0, Fvector2& p1);
+    // The Vulkan collector runs no R4 pass: what phase_luminance and phase_pp would compute and keep, once per main view.
+    void collectPostState(level_display::Source& out, u32 noiseWidth, u32 noiseHeight);
 
     bool u_need_CM() const;
 

@@ -54,7 +54,7 @@ Exposure::Exposure(VkPhysicalDevice physical, VkDevice device, const ExposureFau
     : state_(std::make_unique<State>(physical, device, faults, slots))
 {
     State& s = *state_;
-    s.sampler = displaySampler(device, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
+    s.sampler = displaySampler(device, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, 0.f);
     const VkSampler samplers[]{s.sampler};
     // The sets without the scene name only this object's images.
     for (uint32_t i = 0; i < 2; ++i)

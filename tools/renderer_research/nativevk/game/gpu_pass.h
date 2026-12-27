@@ -13,7 +13,7 @@
 namespace gamevk
 {
 // One 2D image, one mip, device-local, with a view. Usage: attachment,
-// sampled and transfer source.
+// sampled, transfer source and transfer destination.
 class Target
 {
 public:
@@ -76,6 +76,7 @@ struct PipelineDesc
     // blending, all channels written.
     std::span<const VkPipelineColorBlendAttachmentState> blend;
     VkCullModeFlags cull = VK_CULL_MODE_NONE;
+    VkPrimitiveTopology topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 };
 VkPipeline graphicsPipeline(VkDevice device, const PipelineDesc& desc);
 

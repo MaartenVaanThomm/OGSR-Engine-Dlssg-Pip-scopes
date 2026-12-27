@@ -24,11 +24,13 @@
 namespace level_surface { struct Binding; }
 namespace level_ui { struct Frame; struct Result; }
 namespace vk_frame { struct StaticExtra;
-struct Wind; struct SunShadows; struct LocalShadows; struct Mesh; struct Meadow; struct Equipment; struct Wallmarks; struct Emissive; }
+struct Frame; struct Wind; struct SunShadows; struct LocalShadows; struct Mesh; struct Meadow; struct Equipment; struct Wallmarks; struct Emissive; }
 namespace vk_game { struct DeferredModelImage; }
 
 namespace gamevk
 {
+class DisplayChain;
+class DisplayStage;
 class Flat;
 class LevelGpu;
 class Textures;
@@ -50,9 +52,16 @@ struct FrameSections
     const vk_frame::Wallmarks* wallmarks = nullptr; // needs the uploaded level
     const vk_frame::Equipment* equipment = nullptr;
     const vk_frame::Emissive* emissive = nullptr; // into the accumulation, between sun and local lights
+    const float* handsProjection = nullptr;       // the emissive HUD draws'
     const vk_game::DeferredModelImage* images = nullptr; // Frame::images
     uint32_t imageCount = 0;
     uint32_t sceneGeneration = 0;             // Frame::sceneGeneration
+    // Null: the view has no display section. The rest is read only with it.
+    DisplayStage* display = nullptr;
+    DisplayChain* chain = nullptr;
+    const vk_frame::Frame* frame = nullptr; // validated
+    const VkImageView* cubes = nullptr;     // by Frame::cubes index
+    uint32_t cubeCount = 0;
 };
 
 class World

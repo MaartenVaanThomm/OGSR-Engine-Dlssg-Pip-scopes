@@ -69,6 +69,7 @@ uint32_t SectionPasses::wallmarks(VkCommandBuffer command, const FrameSections& 
     in.level = &level;
     in.levelTextures = &levelTextures;
     in.objectId = views.id;
+    in.frameImages = sections.frameImages;
     return wallmarks_->record(command, in, albedo, depth);
 }
 
@@ -90,6 +91,7 @@ uint32_t SectionPasses::emissive(VkCommandBuffer command, const FrameSections& s
     EmissiveInputs in;
     in.emissive = sections.emissive;
     in.viewProjection = viewProjection;
+    in.hudViewProjection = sections.handsProjection;
     in.meshes = sections.meshes;
     in.meshCount = sections.meshCount;
     in.frameImages = sections.frameImages;

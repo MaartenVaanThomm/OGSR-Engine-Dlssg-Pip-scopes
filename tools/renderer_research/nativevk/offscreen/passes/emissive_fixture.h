@@ -185,10 +185,19 @@ inline Image expected(const Scene& s, const Tolerance& t, Control control = Cont
             triangle(p, control != Control::CullNone, t.edgePx, out.scored,
                 [&](size_t at, float ndc, float u, float v) {
                     const uint32_t px = static_cast<uint32_t>(at % kWidth), py = static_cast<uint32_t>(at / kWidth);
-                    const bool occluded = control != Control::NoOccluder && kOccluder.contains(px, py);
+                    // HUD draws use a near depth range and pass the occluder.
+                    const bool hudDraw = i >= s.emissive.count - s.emissive.hudCount;
+                    const bool occluded = !hudDraw && control != Control::NoOccluder && kOccluder.contains(px, py);
                     if (ndc > (occluded ? ndcDepth(kOccluderZ) : ndcDepth(kReceiverZ) + kDepthMargin))
                         return;
                     covered[at] = 1;
+                    // Modes 3 and 4: models_light_red/_low, RGB only.
+                    if (d.mode == 3u || d.mode == 4u)
+                    {
+                        for (int k = 0; k < 3; ++k)
+                            out.accum[at * 4 + k] = d.mode == 4u || k == 0 ? 2.f : 0.f;
+                        return;
+                    }
                     const std::array<float, 4> c = sample(albedo, u, v, true);
                     const bool lamp = d.mode == static_cast<uint32_t>(level_emissive::Mode::Lamp);
                     for (int k = 0; k < 3; ++k)
