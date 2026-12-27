@@ -7,6 +7,10 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C
     census_r4.py --viewpoint day --r4-a RUN --sunless RUN --nograss RUN [--noemissive RUN]
                  [--limits v6_r4_limits.json] [--out census.json]
 
+The R4 runs must be that run set: separate folders, no failed.txt, each role's own control switch, one exe,
+replay, save, placement script and matrices, and a sunless ltx that differs only in its sun scale. The
+report records each log's SHA-256.
+
 The candidate plays ("candidates") and the plays that must be among the four ("must_plays": the recoil
 play of shots, a play with an NPC in day) are read from the view's limits entry, committed before
 scouting. --noemissive is required for a view that lists self_lit.
@@ -20,6 +24,7 @@ that do, the one with the largest smallest ratio (size / need) is taken; ties go
 Exit: 0 four frames chosen, 1 no set reaches every need, 2 bad input.
 """
 import argparse
+import hashlib
 import itertools
 import json
 import sys
@@ -57,8 +62,19 @@ def census(args, limits):
         runs["noemissive"] = args.noemissive
         if "self_lit" not in view["min_class_pixels"]:  # scouting: measured before any view gates it
             view = {**view, "min_class_pixels": {**view["min_class_pixels"], "self_lit": 0}}
+    seen = {}
     for name, run in runs.items():
+        need(seen.setdefault(run.resolve(), name) == name, f"{name}: the same folder as {seen[run.resolve()]}")
+        need(not (run / "failed.txt").exists(), f"{name}: the run has failed.txt")
         s.check_exit(run, name)
+        s.check_one_per_role(name, run)
+        s.check_r4_command(name, run)
+    base = s.v3.hashes(args.r4_a)
+    for name, run in runs.items():
+        got = s.v3.hashes(run)
+        for key in ("exe", "imr", "sav", "script") + (() if name == "sunless" else ("ltx",)):
+            need(got.get(key) == base.get(key), f"{name}: {key} differs from r4-a")
+    s.check_sunless(args.r4_a, args.sunless)
     records = {name: s.manifest(run) for name, run in runs.items()}
     measurable = {n for n in view["min_class_pixels"] if n not in s.NOT_IN_CENSUS}
     frames = sorted(set(view.get("candidates", [])))
@@ -69,6 +85,10 @@ def census(args, limits):
     sizes = {}
     for frame in frames:
         shape = s.r4_depth(args.r4_a, records["r4-a"], frame).shape
+        matrix = np.array(records["r4-a"][(frame, "gbuffer", "depth")]["view_projection"], np.float32)
+        for name in runs:
+            s.v3.check_matrix(matrix, np.array(records[name][(frame, "gbuffer", "depth")]["view_projection"],
+                                               np.float32), f"{name} frame {frame}")
         classes = s.classes_of(other, view, limits, frame, runs, records, shape)[0]
         sizes[frame] = {n: int(np.count_nonzero(m)) for n, m in classes.items()}
     wanted = {n: v for n, v in view["min_class_pixels"].items() if n in measurable and v}
@@ -79,6 +99,8 @@ def census(args, limits):
             "needs": {n: v for n, v in view["min_class_pixels"].items() if n not in s.NOT_IN_CENSUS},
             "fault_class": kinds[0] if kinds else None,
             "not_measured": sorted(set(view["min_class_pixels"]) - measurable),
+            "sources": {name: hashlib.sha256((run / "game.log").read_bytes()).hexdigest()
+                        for name, run in runs.items()},
             "chosen": chosen, "smallest_ratio": ratio, "fault_from": chosen[2] if chosen else None}
 
 

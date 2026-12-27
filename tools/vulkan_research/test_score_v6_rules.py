@@ -50,10 +50,17 @@ class Rules(Fixture):
         for frame, on in zip(FOUR, (0, 0, 1, 1)):
             self.add("shared", f"x R5VK collect fault play={frame} state={'on' if on else 'off'}",
                      f"x R5VK collect fault pass play={frame} name={self.fault} switched={3 * on}")
+        for name in R4:
+            self.edit(name, "[a.exe ", f"[a.exe -r4_reference_pose -r4_attach_dump_frames 800 "
+                                       f"-r4_attach_dump_dir {self.root / name / 'dump'} ")
+        for name in ("vk", "vk-b", "shared"):
+            self.edit(name, "OGSR_VK_WORLD_CAPTURE=c", f"OGSR_VK_WORLD_CAPTURE={self.root / name / 'm'}")
         for name in (*R4, "vk", "vk-b", "shared"):
             tag = "R4DUMP" if name in R4 else "R5VK"
             self.add(name, *(f"x {tag} hudparts play={f} {HUD}" for f in FOUR), f"x run {name}",
-                     "x N7PLACE at update=100 x=0 y=0 z=0 health=1.000 time=13:05 weather=default item=wpn_ak74")
+                     "x N7PLACE at update=100 x=0 y=0 z=0 health=1.000 time=13:05 weather=default item=wpn_ak74",
+                     *(f"x N7ENV update=100 time=13:05 weather=default desc={d} wind_velocity=400.000 "
+                       f"wind_direction=1.0000 shafts=0.15000" for d in (0, 1)))
             if tag == "R5VK":
                 path = self.root / name / "game.log"
                 path.write_text(path.read_text().replace("R4DUMP wind play=", "R5VK collect wind play="))
@@ -115,12 +122,24 @@ class Rules(Fixture):
         if view and "min_class_pixels" in view:
             self.record_census()
 
-    def score(self, *extra):
+    def blind_record(self, **change):
+        """The record v6_freeze.py blind writes, of the logs as they will be scored."""
+        self.normalise("day")
+        hashes = {n: {"log_sha256": hashlib.sha256((self.root / n / "game.log").read_bytes()).hexdigest()}
+                  for n in (*R4, "vk")}
+        record = {"limits_sha256": hashlib.sha256(s.LIMITS.read_bytes()).hexdigest(), "scorer_sha256": s.digest(),
+                  "runs": {"day": hashes, "day val": hashes}, **change}
+        (self.root / "blind.json").write_text(json.dumps(record))
+        return str(self.root / "blind.json")
+
+    def score(self, *extra, blind=None):
         run = str(self.root / "shared")
+        extra = ("--blind", blind or self.blind_record(), *extra)
         return self.run_score("--limits", str(s.LIMITS), "--noemissive", str(self.root / "noemissive"), "--control", run, "--fault", f"{self.fault}={run}", *extra,
                               faults=(), control=False, viewpoint="day")
 
     def val(self, *extra):
+        extra = ("--blind", self.blind_record(), *extra)
         return self.run_score("--limits", str(s.LIMITS), "--noemissive", str(self.root / "noemissive"), "--val", *extra, faults=(), control=False, viewpoint="day")
 
     def passes(self, how=None):
@@ -235,6 +254,8 @@ class Rules(Fixture):
             path.write_text(path.read_text().replace(HUD, parts))
 
     def test_pm_comparison_has_its_own_verdict(self):
+        for name in (*R4, "vk", "vk-b"):  # the placement line names the Val; the meshes do not yet
+            self.edit(name, "item=wpn_ak74", "item=wpn_val")
         self.refused("no pm HUD part of wpn\\wpn_val", self.val)
         kept = {name: (self.root / name / "game.log").read_text() for name in (*R4, "vk", "vk-b")}
         self.pm("parts=st:wpn\\wpn_val,pm:act\\act_arm")  # the Val on an ST mesh with PM hands
@@ -407,6 +428,121 @@ class Rules(Fixture):
             self.refused("one CommandLine line")
 
 
+    # B1
+
+    def test_the_full_score_needs_the_blind_record(self):
+        run = str(self.root / "shared")
+        bare = lambda: self.run_score("--limits", str(s.LIMITS), "--noemissive", str(self.root / "noemissive"),
+                                      "--control", run, "--fault", f"{self.fault}={run}", faults=(), control=False,
+                                      viewpoint="day")
+        self.refused("only with --blind", bare)
+        for change, word in (({"limits_sha256": "x"}, "another limits file"), ({"scorer_sha256": "x"}, "another scorer")):
+            path = self.blind_record(**change)
+            self.refused(word, lambda: self.score(blind=path))
+        path = self.blind_record()
+        self.add("vk", "x a later run")  # a primary run replaced under the same pins
+        self.refused("vk is not the run the blind check read", lambda: self.score(blind=path))
+
+    # B4
+
+    def test_sunless_is_another_input(self):
+        hashes = self.root / "sunless" / "hashes.json"
+        old = hashes.read_text(), s.LIMITS.read_text(), (self.root / "sunless" / "run.ltx").read_text()
+        hashes.write_text(old[0].replace('"Hash": "sunlessltx"', '"Hash": "ltx"'))
+        self.limits({"sunless_ltx_sha256": "ltx"})
+        (self.root / "sunless" / "run.ltx").write_text("a 1\nr2_sun_lumscale 1\n")
+        self.refused("sunless ltx pin is the baseline")
+        hashes.write_text(old[0])
+        s.LIMITS.write_text(old[1])
+        self.refused("want 0")
+        (self.root / "sunless" / "run.ltx").write_text(old[2])
+        (self.root / "r4-a" / "run.ltx").write_text("a 1\nr2_sun_lumscale 0\n")
+        self.refused("want above 0")
+
+    def test_captures_and_dumps_stay_in_their_run(self):
+        with self.restored("vk"):
+            self.edit("vk", str(self.root / "vk" / "m"), str(self.root / "vk-b" / "m"))
+            self.refused("OGSR_VK_WORLD_CAPTURE is not inside")
+        self.edit("r4-b", str(self.root / "r4-b" / "dump"), str(self.root / "r4-a" / "dump"))
+        self.refused("r4-b: its dump folder is not inside")
+
+    def test_one_hash_per_input(self):
+        path = self.root / "r4-b" / "hashes.json"
+        entries = json.loads(path.read_text())
+        path.write_text(json.dumps(entries + [{"Path": "y.ltx", "Hash": "ltx"}]))
+        self.refused("names one input twice")
+
+    # B5
+
+    def test_exact_switches_and_the_r4_modes(self):
+        with self.restored("vk"):
+            self.edit("vk", "-renderer_r5_vk ", "-renderer_r5_vk_suffix ")
+            self.refused("says renderer r4, want vk")
+        for switch in ("-r4_reference_pose", "-r4_attach_dump_dir"):
+            with self.subTest(switch), self.restored("r4-b"):
+                self.edit("r4-b", switch + " ", switch + "_x ")
+                self.refused(f"{switch} is not on")
+
+    def test_presentations_are_counted_once(self):
+        self.normalise("day")
+        line = "x R5VK world presented generation=1 serial=0\n"
+        self.edit("vk", "x R5VK world presented generation=1 serial=1\n", line)
+        check = lambda: s.check_vk_rows({"vk": self.root / "vk"}, {"vk": "vk"}, FOUR)
+        with self.assertRaisesRegex(Exception, "already presented"):
+            check()
+        self.edit("vk", line, "x R5VK world presented\n")
+        with self.assertRaisesRegex(Exception, "names no generation"):
+            check()
+
+    def test_every_section_is_written(self):
+        for old, new in (("sun=1 written=1", "sun=1 written=0"), ("written=1 lights=1", "written=1 lights=0")):
+            with self.subTest(new), self.restored("vk"):
+                self.edit("vk", old, new)
+                self.refused("did not write every captured section")
+
+    def test_one_fault_pass_row_whatever_its_name(self):
+        self.add("shared", "x R5VK collect fault pass play=1200 name=no_water switched=0")
+        self.refused("blend_linear pass")
+
+    def test_placement_shows_the_weapon_and_the_shafts(self):
+        for old, new, word in (("item=wpn_ak74", "item=none", "placed holding none"),
+                               ("shafts=0.15000", "shafts=0.05000", "shafts=0.15"),
+                               ("desc=1 ", "desc=0 ", "shafts=0.15")):
+            with self.subTest(new), self.restored("vk"):
+                self.edit("vk", old, new)
+                self.refused(word)
+
+    # B2
+
+    def test_census_refuses_a_wrong_run_set(self):
+        def refused(word, *extra):
+            code, message = self.census(*extra)
+            self.assertEqual(code, 2, message)
+            self.assertIn(word, message)
+
+        report = self.census()[1]
+        self.assertEqual(report["sources"]["r4-a"],
+                         hashlib.sha256((self.root / "r4-a" / "game.log").read_bytes()).hexdigest())
+        refused("same folder as r4-a", "--nograss", str(self.root / "r4-a"))
+        refused("same folder as sunless", "--noemissive", str(self.root / "sunless"))
+        (self.root / "sunless" / "failed.txt").write_text("x")
+        refused("failed.txt")
+        (self.root / "sunless" / "failed.txt").unlink()
+        with self.restored("nograss"):
+            self.edit("nograss", " -r4_no_grass ", " ")
+            refused("-r4_no_grass is not on")
+        for key in ("exe", "imr", "sav"):
+            with self.subTest(key), self.restored("nograss", "hashes.json"):
+                path = self.root / "nograss" / "hashes.json"
+                path.write_text(path.read_text().replace(f'"Hash": "{key}"', '"Hash": "other"'))
+                refused(f"nograss: {key} differs")
+        with self.restored("sunless", "run.ltx"):
+            (self.root / "sunless" / "run.ltx").write_text("a 2\nr2_sun_lumscale 0\n")
+            refused("more than r2_sun_lumscale")
+        path = self.root / "nograss" / "dump" / "manifest.jsonl"
+        path.write_text(path.read_text().replace("1.0, 0.0", "1.0, 0.5"))
+        refused("nograss frame 800")
+
     # self_lit
 
     def test_the_frames_are_the_census_choice(self):
@@ -508,10 +644,39 @@ class Rules(Fixture):
 
     def test_water_draws_of_one_play_do_not_overwrite_each_other(self):
         row = lambda play, mesh: f"x LEVELFORWARDDRAW 5 {play} main 0 2 7 0 {mesh} 0 0 {mesh * 3} 3 {mesh * 3} 3"
-        text = "\n".join([row(800, 0), row(800, 1), row(900, 2)])  # one visual (7), three meshes
+        row = lambda play, mesh, i=None: (f"x LEVELFORWARDDRAW 5 {play} main {mesh % 2 if i is None else i} 2 7 0 "
+                                          f"{mesh} 0 0 {mesh * 3} 3 {mesh * 3} 3")
+        head = lambda play, n: f"x LEVELFORWARD 5 {play} main {n} 1 0"
+        text = "\n".join([head(800, 2), head(900, 1), row(800, 0), row(800, 1), row(900, 2)])  # one visual, 3 meshes
         self.assertEqual(len(s.water_rows(text, 800)), 2)
         self.assertEqual(len(s.water_rows(text, 900)), 1)
-        self.assertEqual(s.water_rows(text, 90), set())
+        for bad, word in ((text.replace(head(800, 2), head(800, 3)), "do not match"),
+                          (text + "\n" + row(800, 4, 1), "do not match"),
+                          (text + "\n" + head(800, 2), "2 LEVELFORWARD lines")):
+            with self.assertRaisesRegex(Exception, word):
+                s.water_rows(bad, 800)
+
+    def test_v6_water_comes_from_the_vk_log_alone(self):
+        import argparse
+        import sys
+        sys.path.insert(0, str(Path(s.__file__).with_name("pond")))
+        import water_geom as wg
+        for name, fake in (("load_geom", lambda path: None), ("mesh", lambda level, *v: np.full((1, 3, 3), v[0]))):
+            self.addCleanup(setattr, wg, name, getattr(wg, name))
+            setattr(wg, name, fake)
+        for name, fake in (("project", lambda tris, m: tris), ("raster", lambda tris, depth: (None, set(tris.flat)))):
+            self.addCleanup(setattr, wg, name, getattr(wg, name))
+            setattr(wg, name, fake)
+        row = lambda mesh: (f"x LEVELFORWARD 5 800 main 1 1 0\n"
+                            f"x LEVELFORWARDDRAW 5 800 main 0 2 7 0 {mesh} 0 0 0 3 0 3\n")
+        self.add("vk", row(4).rstrip())
+        stale = self.root / "old.log"
+        stale.write_text(row(9))
+        args = argparse.Namespace(vk=self.root / "vk", level=__file__, draw_logs=None, level_sha256=None)
+        self.assertEqual(s.water_mask(args, None, 800)(np.zeros(16)), {4})
+        args.draw_logs = [str(stale)]
+        with self.assertRaisesRegex(Exception, "no --draw-logs"):
+            s.water_mask(args, None, 800)
 
     # S05, S06
 
@@ -630,16 +795,31 @@ class Rules(Fixture):
         def report(view, val=False, **change):
             return {"viewpoint": view, "val": val, "vulkan_scored": True, "failures": [], "not_run": [],
                     "status": v6_freeze.VAL_PASSED if val else "gate_passed", "limits_file": {"sha256": "a"},
-                    "scorer_sha256": "b", "not_covered": ["glass", "water"] if view != "pond" else ["glass"], **change}
+                    "scorer_sha256": "b", "runs": {"vk": {"path": "p"}}, "not_covered": ["glass", "water"] if view != "pond" else ["glass"], **change}
         good = [report(v) for v in v6_freeze.VIEWS] + [report("day", True)]
-        self.assertEqual(v6_freeze.summary(good)["zero_in_all_views"], ["glass"])
+        full = {"side": "vulkan", "status": "passed", "limits_sha256": "a", "vk": {}, "runs": {"vk": "p"}}
+        self.assertEqual(v6_freeze.summary(good, full)["zero_in_all_views"], ["glass"])
+        repeat = {"side": "repeat", "status": "passed", "limits_sha256": "a", "runs": {"vk": "p"}}
+        for highlight in (repeat, {**full, "status": "failed"}, {**full, "limits_sha256": "z"},
+                          {**full, "runs": {"vk": "q"}}):
+            with self.assertRaisesRegex(ValueError, "--side vulkan"):
+                v6_freeze.summary(good, highlight)
+        blind = [{**r, "status": "gate_passed", "vulkan_scored": False} for r in good]
+        record = v6_freeze.blind(blind, repeat)
+        self.assertEqual(sorted(record["runs"]), sorted([*v6_freeze.VIEWS, "day val"]))
+        for bad, highlight, word in ((blind[1:], repeat, "want one report"), (good, repeat, "not a passed blind"),
+                                     (blind, full, "--side repeat"),
+                                     (blind[:5] + [{**blind[5], "status": "gate_failed"}], repeat, "not a passed blind"),
+                                     (blind[:5] + [{**blind[5], "scorer_sha256": "c"}], repeat, "2 limits files")):
+            with self.assertRaisesRegex(ValueError, word):
+                v6_freeze.blind(bad, highlight)
         for bad, word in ((good[:5], "one --val report"), (good[1:], "want one report"),
                           (good[:5] + [report("day", True, vulkan_scored=False)], "not a full pass"),
                           (good[:4] + [report("shots", status="incomplete"), good[5]], "not a full pass"),
                           (good[:4] + [report("shots", not_run=["control"]), good[5]], "not run"),
                           (good[:4] + [report("shots", scorer_sha256="c"), good[5]], "2 limits files or scorers")):
             with self.assertRaisesRegex(ValueError, word):
-                v6_freeze.summary(bad)
+                v6_freeze.summary(bad, full)
 
     # B9
 
@@ -680,11 +860,18 @@ class Rules(Fixture):
         hc.load = lambda r4, other, frame, vulkan: read.append(Path(other).name)
         hc.check = lambda frames, limits: dict(repeat)
 
-        def main():
-            with contextlib.redirect_stdout(io.StringIO()):
-                return hc.main(["--report", str(report), "--limits", str(path)])
+        def main(side="vulkan"):
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                return hc.main(["--side", side, "--report", str(report), "--limits", str(path)])
+        self.assertEqual((main("repeat"), read), (2, []))  # the full report is no repeat check
         self.assertEqual((main(), read), (0, ["r4-b", "vk"]))
         read.clear()
+        full = report.read_text()
+        report.write_text(json.dumps(self.sun_report(limits_file={"sha256": sha}, vulkan_scored=False)))
+        self.assertEqual((main(), read), (2, []))  # the blind report twice is no Vulkan check
+        self.assertEqual((main("repeat"), read), (0, ["r4-b"]))
+        read.clear()
+        report.write_text(full)
         repeat["status"] = "failed"
         self.assertEqual((main(), read), (1, ["r4-b"]))
 

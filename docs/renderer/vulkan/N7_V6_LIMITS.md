@@ -8,20 +8,21 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. 
 
 | # | Step |
 |---|---|
-| 1 | Commit, per view, the candidate plays (`candidates`, at least 4) and the plays that must be chosen (`must_plays`: the recoil play of `shots`; a play with a villager in `day` if scouting shows one) in the limits, before scouting |
-| 2 | Scout those plays with R4 and run `census_r4.py` (`r4-a`, `r4-sunless`, `r4-nograss`; `r4-noemissive` for the `self_lit` view). It refuses without them, needs no approval and reads no Vulkan file. The rule: every measurable class minimum over F1+F2, twice the fault floor over F3+F4, the largest smallest ratio, ties to the earliest plays. Run it again if a minimum changes |
+| 1 | Commit, per view, the candidate plays (`candidates`, at least 4) in the limits, before scouting |
+| 2 | Scout those plays with R4. Note the observed events (the recoil of `shots`, an NPC in `day`) with their play numbers as `must_plays`, commit, **then** select with `census_r4.py` (`r4-a`, `r4-sunless`, `r4-nograss`; `r4-noemissive` for the `self_lit` view). It refuses without them and refuses runs that are not that set (one folder twice, `failed.txt`, a wrong control switch, another exe, replay or save, a wrong sunless ltx, other matrices), records each log's hash, needs no approval and reads no Vulkan file. The rule: every measurable class minimum over F1+F2, twice the fault floor over F3+F4, the largest smallest ratio, ties to the earliest plays. Run it again if a minimum changes |
 | 3 | Trim the replays. **Then** hash: `v6_freeze.py pins` (binaries, scorer digest, launchers), the inputs and the census reports |
 | 4 | The lead signs frames, `fault_from`, class minimums (`self_lit` at least 2000) and pins |
 | 5 | Final R4 references; measure R4's empty entries on them (`r4_empty_entries`, `val_r4_empty_entries`, null until then; no V5 numbers) |
 | 6 | `vk` run of each view and of Val; its colour is not opened |
-| 7 | `score_v5.py --r4-only` for the five views and Val: the blind check. It checks every pin the full check does, the `vk` DLL included |
-| 8 | Everything else |
+| 7 | `score_v5.py --r4-only --out` for the five views and Val: the blind check. It checks every pin the full check does, the `vk` DLL included. Then `highlight_check.py --side repeat` on the blind `sun` report |
+| 8 | `v6_freeze.py blind` on the six reports and the highlight repeat: it writes `D:\VKN7\V6\blind.json` |
+| 9 | Everything else |
 
-**Embargo, one rule:** all six blind checks pass before any V6 Vulkan colour is opened, any full score is run or any preview picture or video of a scored view is made.
+**Embargo, one rule:** all six blind checks pass before any V6 Vulkan colour is opened, any full score is run or any preview picture or video of a scored view is made. The full score (`--blind`) and `Make-V6Preview.ps1` refuse without the record, or when a run they reuse has another log hash than the blind check read.
 
 The scorer refuses frames that are not the recorded census choice (`census_file`, `census_sha256`). A class that turns out too small after signing is a failure, or a new signed cycle; a frame is never swapped. `trees`, `local_lit` and `water` are not measurable from R4: they are first checked at step 7.
 
-**Result:** `v6_freeze.py summary` with the five view reports and the Val report. It wants five full `gate_passed` reports and `comparison passed, no control or fault run`, all under one limits file hash and one scorer digest.
+**Result:** `v6_freeze.py summary` with the five view reports, the Val report and `--highlight`, the `--side vulkan` check of the full `sun` report. It wants five full `gate_passed` reports, `comparison passed, no control or fault run` and that check passed, all under one limits file hash and one scorer digest.
 
 ## Pins and run identity
 
@@ -45,9 +46,12 @@ The scorer refuses a V6 run set unless every one of these holds; the launchers `
 | one run folder given in two roles (the shared control and fault run is the one exception) |
 | two runs with a byte-identical `game.log` |
 | a run folder with `failed.txt` |
-| `r4-sunless` whose `run.ltx` differs from `r4-a`'s in anything but `r2_sun_lumscale` |
+| `r4-sunless` whose `run.ltx` differs from `r4-a`'s in anything but `r2_sun_lumscale`, whose ltx pin or hash is the baseline's, or whose value is not exactly 0; `r4-a` with a value not above 0 |
+| a capture or dump folder outside its own run folder; two `hashes.json` entries for one input |
 | `r4-nograss` without `-r4_no_grass` on its command line, or another run with it |
 | `r4-noemissive` without `-r4_no_emissive` on its command line, or another run with it |
+| an R4 run without `-r4_reference_pose`, `-r4_attach_dump_frames` and `-r4_attach_dump_dir`; a command line switch counts only as a whole word |
+| a Vulkan presented line without generation and serial, or one counted twice; a capture that did not write every section it has (`written` equal to `sun`, `lights=1`) |
 
 The scorer deletes an earlier report at `--out` before it starts. These guard against honest mistakes, not against forged evidence.
 
@@ -76,7 +80,7 @@ A run that breaks one is refused and repeated.
 | exactly one `CommandLine` line, naming the renderer of the run's role | `check_run.py`, the scorer |
 | exactly one record per scored frame and key (capture, `R4DUMP display`, wind, draw counts, lens, `hudparts`, fault state), every row with the tag and play counted before it is read; no draw kind and no weather value named twice | `check_run.py`, the scorer |
 | wind and presented lines only under the run's own tag | the scorer |
-| the `N7PLACE at update=100` line shows weather `default` and the view's game clock (up to 2 minutes later) | the scorer |
+| the `N7PLACE at update=100` line shows weather `default`, the view's game clock (up to 2 minutes later) and the held weapon (`wpn_ak74`, Val `wpn_val`); both `N7ENV update=100` lines show shafts 0.15 | the scorer |
 
 ## Validation layer
 
@@ -120,7 +124,7 @@ Every size is a whole number above 0.
 
 **Tiles:** the 64 px grid, plus tiles at half-tile offsets and against the right and bottom edges. In V6 both gate; for V5 limits the added tiles are reported only. Limits of the rule: a tile fails only when more than half is bad, so a defect of exactly 32x64 pixels, or any that stays at half of every tile, passes; the R4 repeat is not tiled.
 
-**Water mask:** the `level.geom` water draws the `vk` run logged for that play, none merged across plays and none replacing another.
+**Water mask:** the `level.geom` water draws the primary `vk` run's own `game.log` holds for that play (no `--draw-logs`); the forward rows of the play must be as many as its `LEVELFORWARD` line counts.
 
 **Draw kinds:** `v6_freeze.py summary` lists the kinds that are zero in all five views.
 
@@ -171,7 +175,7 @@ In the normal views every run must show an `st` entry with `weapon_texture` (the
 
 | Test | Pass |
 |---|---|
-| Options in play, parts R (first; if it fails, stop), A, B1, B2 (`D:\VKN7\V6opt`, owned by worker B), all on the frozen build and the vanilla install `D:\V6P`; preview-build results do not count | every expected entry with every command and restore, each shown to have done what it is for (values read back, else NOT EXERCISED); no validation message; no refused frame except `terrain_parallax` and `terrain_parallax_reload` in `parallax_at_load`, with the picture coming back, and `view_extent` only across `vid_mode` or `vid_restart`; no gap between presented world frames over 3 s (30 s across a load or `vid_restart`); no error line; `N7OPT done`; exit 0 (`check_v6_options.py`, branch `vulkan-n7-v6-options`) |
+| Options in play, parts R (first; if it fails, stop), A, B1, B2, G (`D:\VKN7\V6opt`, owned by worker B), all on the frozen build and the vanilla install `D:\V6P`; preview-build results do not count | every expected entry with every command and restore, each shown to have done what it is for (values read back, else NOT EXERCISED); no validation message; no refused frame except `terrain_parallax` and `terrain_parallax_reload` in `parallax_at_load`, with the picture coming back, and `view_extent` only across `vid_mode` or `vid_restart`; no gap between presented world frames over 3 s (30 s across a load or `vid_restart`); no error line; `N7OPT done`; exit 0 (`check_v6_options.py`, branch `vulkan-n7-v6-options`) |
 | `r__tf_aniso` 16 to 4, then `r__tf_mipbias` -0.5 to -1, during play | one `NOT DRAWN texture_filter_change` line per change; the frame is not refused |
 | `rs_detail off` at start; off and on in play | no `LEVELIVE error`, no lost frame, grass gone and back |
 | A fractional `ssfx_grass_interactive.y`; `r__detail_density` changed in play | same |
@@ -182,7 +186,7 @@ The grass cases need DX12's grass-off fix. Without it they are reported as not t
 
 ## Highlight range on `sun`
 
-`highlight_check.py --report sun.json`: it takes the runs from a `sun` score report that is `gate_passed` under the same limits file, with unchanged logs and distinct folders, and records the limits hash. With the blind (`--r4-only`) report it checks `r4-a` against `r4-b`, which must pass before Vulkan; with the full report it checks both.
+`highlight_check.py --side repeat|vulkan --report sun.json`: it takes the runs from a `sun` score report that is `gate_passed` under the same limits file, with unchanged logs and distinct folders, and records the limits hash. `--side repeat` takes the blind (`--r4-only`) report and checks `r4-a` against `r4-b`, which must pass before Vulkan; `--side vulkan` takes the full report and checks both.
 
 | | |
 |---|---|

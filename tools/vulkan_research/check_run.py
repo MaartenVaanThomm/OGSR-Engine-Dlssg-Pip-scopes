@@ -153,7 +153,7 @@ def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, d
     commands = re.findall(r"CommandLine: .*", text)
     need(len(commands) == 1, f"want one CommandLine line, the log has {len(commands)}")
     command = re.search(r"CommandLine: .*", text)
-    vk = "-renderer_r5_vk" in command[0]
+    vk = bool(re.search(r"(?<=\s)-renderer_r5_vk(?=[\s\]])", command[0]))
     check_actor_shadow(run, text)
     if switches is not None:
         check_switches(text, switches, vk, (run / "frames.tsv").is_file())

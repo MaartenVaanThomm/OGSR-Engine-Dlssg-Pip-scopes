@@ -6,9 +6,10 @@ Pass (lead's rule): H >= 20000 px pooled, else invalid, where H = pixels whose l
 within 2/255 at encoded, toned, combined and output. The control clamps the other side's encoded scene
 to 1.0 and must FAIL, else the check is invalid.
 The runs are those of a `sun` score report: it must be gate_passed under this limits file, its logs
-unchanged. r4-a against r4-b must pass first; Vulkan is read only if the report scored Vulkan (a
---r4-only report checks the repeat alone).
-usage: highlight_check.py --report sun.json [--limits v6_r4_limits.json] [--out highlight.json]
+unchanged. Two commands: `--side repeat` takes the blind (--r4-only) report and checks r4-a against r4-b;
+`--side vulkan` takes the full report, checks the repeat and then Vulkan.
+usage: highlight_check.py --side repeat|vulkan --report sun.json [--limits v6_r4_limits.json]
+                          [--out highlight.json]
 Exit: 0 passed, 1 failed, 2 invalid.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker A. Moved into the repo and
 tied to the signed frames by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C.
@@ -113,6 +114,7 @@ def sun_runs(report, limits, limits_sha256):
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--report", type=Path, required=True)
+    p.add_argument("--side", required=True, choices=("repeat", "vulkan"))
     p.add_argument("--limits", type=Path, default=Path(__file__).with_name("v6_r4_limits.json"))
     p.add_argument("--out", type=Path)
     args = p.parse_args(argv)
@@ -125,10 +127,15 @@ def main(argv=None):
         signed = limits["viewpoints"]["sun"]["frames"]
         s5.need(limits.get("status") == "approved" and limits.get("approver") and signed,
                 "the limits are not approved or sign no sun frames")
-        runs = sun_runs(json.loads(args.report.read_text()), limits, sha)
-        out = {"limits_sha256": sha, "frames": signed, "runs": {n: str(r) for n, r in runs.items()}}
-        for side, name in (("r4_repeat", "r4-b"), ("vk", "vk")):
-            if name not in runs or out.get("status", "passed") != "passed":
+        report = json.loads(args.report.read_text())
+        runs = sun_runs(report, limits, sha)
+        vulkan = args.side == "vulkan"
+        s5.need(report["vulkan_scored"] == vulkan,
+                f"--side {args.side} wants the {'full' if vulkan else 'blind (--r4-only)'} sun report")
+        out = {"limits_sha256": sha, "side": args.side, "frames": signed,
+               "runs": {n: str(r) for n, r in runs.items()}}
+        for side, name in (("r4_repeat", "r4-b"),) + ((("vk", "vk"),) if vulkan else ()):
+            if out.get("status", "passed") != "passed":
                 continue  # Vulkan is not read after a failed repeat
             out[side] = check([load(runs["r4-a"], runs[name], f, side == "vk") for f in signed], limits)
             out["status"] = out[side]["status"]

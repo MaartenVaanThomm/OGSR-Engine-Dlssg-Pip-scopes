@@ -77,7 +77,7 @@ class Highlight(unittest.TestCase):
                 limits = {"status": "approved", "approver": "x", "viewpoints": {"sun": {"frames": [900]}}, **change}
                 path.write_text(json.dumps(limits))
                 with contextlib.redirect_stderr(io.StringIO()) as err:
-                    self.assertEqual(hc.main(["--report", tmp, "--limits", str(path)]), 2)
+                    self.assertEqual(hc.main(["--side", "repeat", "--report", tmp, "--limits", str(path)]), 2)
                 self.assertIn("not approved", err.getvalue())
 
 

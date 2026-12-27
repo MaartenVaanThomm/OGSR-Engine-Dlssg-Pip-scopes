@@ -20,6 +20,7 @@ import filecmp
 import hashlib
 import json
 import math
+import os
 import re
 import sys
 from pathlib import Path
@@ -145,13 +146,14 @@ def extra_bad_tiles(bad, rule):
 
 
 def water_rows(text, play):
-    """Every level.geom water draw logged for one play: (vb, ib, base, vertices, first index, indices)."""
-    rows = set()
-    for m in re.finditer(rf"LEVELFORWARDDRAW \d+ {play} main ([\d -]+)", text):
-        v = [int(t) for t in m.group(1).split()]
-        if v[1] == 2:
-            rows.add((v[4], v[5], v[7], v[8], v[9], v[10]))
-    return rows
+    """Every level.geom water draw logged for one play: (vb, ib, base, vertices, first index, indices).
+    All forward rows of the play must be there: as many as its LEVELFORWARD line counts, ordinals 0 on."""
+    heads = re.findall(rf"LEVELFORWARD \d+ {play} main (\d+) ", text)
+    need(len(heads) == 1, f"play {play} has {len(heads)} LEVELFORWARD lines, want 1")
+    rows = [[int(t) for t in m.split()] for m in re.findall(rf"LEVELFORWARDDRAW \d+ {play} main ([\d -]+)", text)]
+    need(sorted(v[0] for v in rows) == list(range(int(heads[0]))),
+         f"play {play}: LEVELFORWARD counts {heads[0]} draws, the LEVELFORWARDDRAW rows do not match")
+    return {(v[4], v[5], v[7], v[8], v[9], v[10]) for v in rows if v[1] == 2}
 
 
 def water_mask(args, depth, play=None):
@@ -159,20 +161,24 @@ def water_mask(args, depth, play=None):
     sys.path.insert(0, str(Path(__file__).with_name("pond")))
     import water_geom as wg
 
-    need(args.level and args.draw_logs, "the pond viewpoint needs --level and --draw-logs")
+    if play is None:
+        need(args.level and args.draw_logs, "the pond viewpoint needs --level and --draw-logs")
+    else:  # V6: the primary Vulkan run's own log, nothing else
+        need(args.level, "the pond viewpoint needs --level")
+        need(not args.draw_logs, "V6 reads the water rows from the vk run's game.log: no --draw-logs")
     want = getattr(args, "level_sha256", None)
     need(want is None or hashlib.sha256(Path(args.level).read_bytes()).hexdigest() == want,
          "--level is not the pinned level.geom")
     level = wg.load_geom(args.level)
-    texts = [Path(path).read_text(errors="replace") for path in args.draw_logs]
     if play is None:  # V5: one draw per visual over every play
         draws = {}
-        for text in texts:
-            draws.update(wg.water_draws(text))
+        for path in args.draw_logs:
+            draws.update(wg.water_draws(Path(path).read_text(errors="replace")))
         rows = list(draws.values())
+        need(rows, "no water draws in --draw-logs")
     else:  # V6: this play's draws, all of them
-        rows = sorted(set().union(*(water_rows(text, play) for text in texts)))
-    need(rows, "no water draws in --draw-logs" + ("" if play is None else f" for play {play}"))
+        rows = sorted(water_rows((args.vk / "game.log").read_text(errors="replace"), play))
+        need(rows, f"no water draws in the vk log for play {play}")
     tris = np.concatenate([wg.mesh(level, *v) for v in rows])
 
     def mask(matrix):
@@ -368,11 +374,12 @@ def check_fault_log(run, name, before, after, counted=None):
     for frame, want in [(f, "off") for f in before] + [(f, "on") for f in after]:
         got = re.findall(rf"R5VK collect fault play={frame} state=(\w+)", text)
         need(got == [want], f"{name}: frame {frame} must log the fault as {want} once, the log has {got}")
-        if counted:
-            got = re.findall(rf"R5VK collect fault pass play={frame} name={counted} switched=(\d+)", text)
-            need(len(got) == 1 and (int(got[0]) > 0) == (want == "on"),
+        if counted:  # every row of the play is counted before its name is read
+            rows = re.findall(rf"R5VK collect fault pass play={frame} ([^\r\n]*)", text)
+            got = re.fullmatch(rf"name={counted} switched=(\d+)", rows[0].rstrip()) if len(rows) == 1 else None
+            need(got and (int(got[1]) > 0) == (want == "on"),
                  f"{name}: frame {frame} must log the {counted} pass once, switched above 0 only with the fault "
-                 f"on, the log has switched={got}")
+                 f"on, the log has {rows}")
 
 
 def release_exe(limits):
@@ -464,6 +471,8 @@ def check_pins(path, runs, limits, view, val):
         text = hashlib.sha256((run / "game.log").read_bytes()).hexdigest()
         other = seen.setdefault(text, run.resolve())
         need(other == run.resolve(), f"{name}: its game.log is byte for byte another run's")
+        check_one_per_role(name, run)
+    need(pin(view, "sunless_ltx_sha256") != keys["ltx"], "limits: the sunless ltx pin is the baseline's")
     for name, run in runs.items():
         got = v3.hashes(run)
         for key, want in keys.items():
@@ -472,15 +481,87 @@ def check_pins(path, runs, limits, view, val):
             need(got.get(key, "").lower() == want, f"{name}: {key} is not the pinned one")
         if name == "control" or (name.startswith("fault-") and name != "fault-no_grass"):
             need(dll_hash(run, name) == pin(limits, "test_module_sha256"), f"{name}: not the pinned test DLL")
-    lines = [set((runs[n] / "run.ltx").read_text(errors="replace").splitlines()) for n in ("r4-a", "sunless")]
+    check_sunless(runs["r4-a"], runs["sunless"])
+    for name, run in runs.items():
+        if name in R4_RUNS:
+            check_r4_command(name, run)
+            continue
+        command = command_line(run)
+        for switch in ("-r4_no_grass", "-r4_no_emissive"):
+            need(not has_switch(command, switch), f"{name}: {switch} is on its command line")
+        text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
+        folders = dict(re.findall(r"Test switch (OGSR_VK_WORLD_CAPTURE|OGSR_VK_OUTPUT)=([^\r\n]*)", text))
+        for key, value in folders.items():
+            need(inside(value.rstrip(), run), f"{name}: {key} is not inside its own run folder")
+
+
+def command_line(run):
+    return re.search(r"CommandLine: .*", (run / "game.log").read_text(encoding="utf-8", errors="replace"))[0]
+
+
+def has_switch(command, switch):
+    return bool(re.search(rf"(?<=\s){switch}(?=[\s\]])", command))
+
+
+def inside(path, run):
+    """An absolute path below the run folder."""
+    want = os.path.normcase(os.path.realpath(run)) + os.sep
+    return os.path.isabs(path) and os.path.normcase(os.path.realpath(path)).startswith(want)
+
+
+def check_r4_command(name, run):
+    """The control switch of the role alone, the pose and dump switches, and a dump folder of its own."""
+    command = command_line(run)
+    for switch, owner in (("-r4_no_grass", "nograss"), ("-r4_no_emissive", "noemissive")):
+        has = has_switch(command, switch)
+        need(has == (name == owner), f"{name}: {switch} is {'on' if has else 'not on'} its command line")
+    for switch in ("-r4_reference_pose", "-r4_attach_dump_frames", "-r4_attach_dump_dir"):
+        need(has_switch(command, switch), f"{name}: {switch} is not on its command line")
+    folder = re.search(r"(?<=\s)-r4_attach_dump_dir (\S+?)(?=[\s\]])", command)
+    need(folder and inside(folder[1], run), f"{name}: its dump folder is not inside its own run folder")
+
+
+def check_one_per_role(name, run):
+    entries = json.loads((run / "hashes.json").read_text(encoding="utf-8-sig"))
+    kinds = [entry["Path"].lower().rsplit(".", 1)[-1] for entry in entries]
+    need(len(set(kinds)) == len(kinds), f"{name}: hashes.json names one input twice: {sorted(kinds)}")
+
+
+def check_sunless(a, sunless):
+    """The sunless input is another ltx: sun scale above 0 in the baseline, exactly 0 in sunless."""
+    need(v3.hashes(a)["ltx"].lower() != v3.hashes(sunless)["ltx"].lower(), "sunless: its ltx is the baseline's")
+    lines = [set((run / "run.ltx").read_text(errors="replace").splitlines()) for run in (a, sunless)]
     differ = {line.split()[0] for line in lines[0] ^ lines[1] if line.split()}
     need(differ <= {"r2_sun_lumscale"}, f"sunless: run.ltx differs from r4-a in more than r2_sun_lumscale: "
                                         f"{sorted(differ)}")
+    for name, run, zero in (("r4-a", a, False), ("sunless", sunless, True)):
+        got = re.findall(r"^r2_sun_lumscale (\S+)", (run / "run.ltx").read_text(errors="replace"), re.M)
+        need(len(got) == 1 and (float(got[0]) == 0 if zero else float(got[0]) > 0),
+             f"{name}: r2_sun_lumscale is {got}, want {'0' if zero else 'above 0'}")
+
+
+# What the view script fixes and logs: the shaft intensity of both weather descriptors and the held weapon.
+SHAFTS = 0.15
+ITEMS = {False: "wpn_ak74", True: "wpn_val"}  # by --val
+
+
+def check_vk_rows(runs, roles, frames):
+    """B5: presentations are counted once each, and a capture wrote every section it has."""
     for name, run in runs.items():
-        command = re.search(r"CommandLine: .*", (run / "game.log").read_text(errors="replace"))[0]
-        for switch, owner in (("-r4_no_grass", "nograss"), ("-r4_no_emissive", "noemissive")):
-            has = bool(re.search(rf"(?<=\s){switch}(?=[\s\]])", command))
-            need(has == (name == owner), f"{name}: {switch} is {'on' if has else 'not on'} its command line")
+        if roles[name] != "vk":
+            continue
+        text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
+        seen = set()
+        for row in re.findall(r"R5VK world presented([^\r\n]*)", text):
+            got = re.fullmatch(r" generation=(\d+) serial=(\d+)", row.rstrip())
+            need(got and got.groups() not in seen,
+                 f"{name}: presented line{row!r} names no generation and serial, or one already presented")
+            seen.add(got.groups())
+        for frame in frames:
+            row = re.search(rf"R5VK collect capture play={frame} ([^\r\n]*)", text)[1]
+            got = dict(re.findall(r"(\w+)=(\w+)", row))
+            need(got.get("written") == got.get("sun") and got.get("sun") in ("0", "1") and got.get("lights") == "1",
+                 f"{name}: frame {frame} did not write every captured section: {row}")
 
 
 def check_hud(runs, roles, frames, texture, kind):
@@ -520,16 +601,22 @@ def check_census(path, limits_view, frames, viewpoint):
     need(limits_view.get("fault_from") == frames[2], "limits: fault_from is not the third census frame")
 
 
-def check_placement(runs, view):
-    """B5: the game clock and weather logged at placement are the view's."""
+def check_placement(runs, view, val):
+    """B5: the game clock, weather, weapon and shafts logged at placement are the view's."""
     hours, minutes = (int(v) for v in view["time"].split(":"))
     for name, run in runs.items():
-        rows = re.findall(r"N7PLACE at update=100 [^\r\n]*", (run / "game.log").read_text(errors="replace"))
+        text = (run / "game.log").read_text(errors="replace")
+        rows = re.findall(r"N7PLACE at update=100 [^\r\n]*", text)
         got = re.search(r" time=(\d+):(\d+) weather=(\S+)", rows[0]) if len(rows) == 1 else None
         need(got, f"{name}: want one 'N7PLACE at update=100' line with time and weather")
         late = (int(got[1]) * 60 + int(got[2]) - hours * 60 - minutes) % 1440
         need(late <= 2 and got[3] == "default",
              f"{name}: placed at {got[1]}:{got[2]} weather {got[3]}, the view is {view['time']} default")
+        item = re.search(r" item=(\S+)", rows[0])
+        need(item and item[1] == ITEMS[val], f"{name}: placed holding {item and item[1]}, want {ITEMS[val]}")
+        env = re.findall(r"N7ENV update=100 [^\r\n]*?desc=(\d+) [^\r\n]*?shafts=([\d.]+)", text)
+        need(sorted(d for d, _ in env) == ["0", "1"] and all(float(v) == SHAFTS for _, v in env),
+             f"{name}: want both N7ENV descriptors at update=100 with shafts={SHAFTS}, got {env}")
 
 
 def check_own_tags(runs, roles, frames):
@@ -542,6 +629,17 @@ def check_own_tags(runs, roles, frames):
         for frame in frames:
             found = len(re.findall(rf"{own} wind play={frame} ", text))
             need(found == 1, f"{name}: frame {frame} has {found} '{own} wind' lines, want 1")
+
+
+def check_blind(args, runs):
+    """B1: no Vulkan colour is read before the six blind checks and the sun R4 highlight repeat passed."""
+    need(args.blind, "V6 scores Vulkan only with --blind, the record v6_freeze.py blind writes")
+    record = json.loads(args.blind.read_text())
+    need(record["limits_sha256"] == args.limits_file["sha256"], "--blind: written under another limits file")
+    need(record["scorer_sha256"] == digest(), "--blind: written by another scorer")
+    for name, want in record["runs"][f"{args.viewpoint}{' val' if args.val else ''}"].items():
+        got = hashlib.sha256((runs[name] / "game.log").read_bytes()).hexdigest() if name in runs else None
+        need(got == want["log_sha256"], f"--blind: {name} is not the run the blind check read")
 
 
 def score(args):
@@ -604,6 +702,9 @@ def score(args):
              f"{name}: the same folder as {other}")
     roles = {name: "r4" if name in R4_RUNS else "vk" for name in runs}
 
+    if v6 and not args.r4_only:
+        check_blind(args, runs)
+
     if v6:
         check_census(path, view, frames, args.viewpoint)
         if "water" in view["min_class_pixels"]:
@@ -664,7 +765,8 @@ def score(args):
     if v6:
         check_pins(path, runs, limits, view, val)
         check_modules(runs, limits)  # the blind check too: a wrong module picks the tree and light masks
-        check_placement(runs, view)
+        check_placement(runs, view, val)
+        check_vk_rows(runs, roles, frames)
         check_own_tags(runs, roles, frames)
         check_hud(runs, roles, frames, pin(limits, "val_weapon_texture" if val else "weapon_texture"),
                   "pm" if val else "st")
@@ -908,6 +1010,7 @@ def main(argv=None):
     p.add_argument("--level", help="level.geom, pond only")
     p.add_argument("--draw-logs", nargs="+", help="game logs with LEVELFORWARDDRAW rows, pond only")
     p.add_argument("--r4-only", action="store_true")
+    p.add_argument("--blind", type=Path, help="V6, full score: the record of v6_freeze.py blind")
     p.add_argument("--val", action="store_true", help="V6 day only: the PM weapon comparison")
     p.add_argument("--out", type=Path)
     args = p.parse_args(argv)

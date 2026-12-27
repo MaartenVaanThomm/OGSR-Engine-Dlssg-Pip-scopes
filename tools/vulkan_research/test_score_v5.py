@@ -46,6 +46,10 @@ def put(path, array):
     path.write_bytes(array.tobytes())
 
 
+def presented_lines(count):
+    return [f"x R5VK world presented generation=1 serial={i}" for i in range(count)]
+
+
 class Score(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -102,7 +106,7 @@ class Score(unittest.TestCase):
             lines += test_check_run.VALIDATION
         if module:
             lines += ["x R5VK collect validate result=PASS dev=1 play=4294967295",
-                      "x R5VK collect preplay submitted=0 dropped=0 tokens=0"] + ["x R5VK world presented"] * count
+                      "x R5VK collect preplay submitted=0 dropped=0 tokens=0"] + presented_lines(count)
         (run / "game.log").write_text("\n".join(lines) + "\n")
         return run
 
@@ -142,7 +146,7 @@ class Score(unittest.TestCase):
         with (run / "game.log").open("a") as log:
             log.write("x N7LATEBONES armed\n")
             for frame in frames:
-                log.write(f"x R5VK collect capture play={frame} sun=1 written=1 lights=0 dropped_sections=0x0\n")
+                log.write(f"x R5VK collect capture play={frame} sun=1 written=1 lights=1 dropped_sections=0x0\n")
         depth, position, ids, colour = planes()
         for frame in frames:
             folder = run / "m" / f"f{frame}"
@@ -166,15 +170,19 @@ class Score(unittest.TestCase):
             data[rows] = value
             path.write_bytes(data.tobytes())
 
-    def run_score(self, *extra, faults=FAULTS, viewpoint="stock", control=True):
+    def normalise(self, viewpoint):
         # The fixtures are written with the stock replay's length; give them the scored viewpoint's.
         for log in self.root.glob("*/game.log"):
             count = next(v[viewpoint] for v in check_run.PLAY_FRAMES.values() if viewpoint in v)
-            text = [x for x in log.read_text().splitlines() if x != "x R5VK world presented"]
+            text = [x for x in log.read_text().splitlines()
+                    if not re.fullmatch(r"x R5VK world presented generation=1 serial=\d+", x)]
             text = [re.sub(r"done frames=\d+", f"done frames={count + check_run.FLASH_FRAMES}", x) for x in text]
             if "x R5VK collect preplay submitted=0 dropped=0 tokens=0" in text:
-                text += ["x R5VK world presented"] * count
+                text += presented_lines(count)
             log.write_text("\n".join(text) + "\n")
+
+    def run_score(self, *extra, faults=FAULTS, viewpoint="stock", control=True):
+        self.normalise(viewpoint)
         args = ["--viewpoint", viewpoint]
         if control:
             args += ["--control", str(self.root / "control")]
