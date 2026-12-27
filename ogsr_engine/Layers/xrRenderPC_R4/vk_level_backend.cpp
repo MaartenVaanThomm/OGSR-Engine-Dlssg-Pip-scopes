@@ -263,6 +263,13 @@ class VkLevelBackend final : public level_backend::Backend
         return true;
     }
 
+    // A view taken by submit() and then not presented. A replay keeps its history as before.
+    void noteLateDrop()
+    {
+        if (!ImmersionReplay::ReferenceActive())
+            lateDrop = true;
+    }
+
     bool dropped() const override { return droppedView; }
     bool takeLateDrop() override { return std::exchange(lateDrop, false); }
 
@@ -591,7 +598,7 @@ public:
         hasPending = false;
         if (pending.view.frame != Device.dwFrame)
         {
-            lateDrop = true;
+            noteLateDrop();
             return;
         }
         pending.frame.ui = hasUi ? &ui.flat : nullptr;
@@ -601,7 +608,7 @@ public:
         {
             if (!reject(token, static_cast<int>(ordinal)))
                 vk_game::failed = true;
-            lateDrop = true;
+            noteLateDrop();
             return;
         }
         // The full frame is checked and captured; the module gets what it draws.
@@ -666,7 +673,7 @@ public:
         result.bytes = sizeof(result);
         if (!vk_game::api->submitFrame(&submitted, &result))
         {
-            lateDrop = true;
+            noteLateDrop();
             // Without the module's level upload (V3a) nothing can be drawn.
             if (moduleHasLevel && vk_collect::dropSubmit(result.status, pending.view.play, ImmersionReplay::ReferenceActive()))
             {

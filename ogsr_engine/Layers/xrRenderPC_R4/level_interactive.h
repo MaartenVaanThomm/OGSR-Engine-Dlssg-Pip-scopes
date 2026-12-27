@@ -22,6 +22,8 @@ inline bool enabled() noexcept
     return result;
 }
 
-// Night and heat vision are not drawn: the preview packs the view without them. Replay is unchanged.
-inline int packedPnvMode(int mode) noexcept { return enabled() ? 0 : mode; }
+// The Vulkan preview does not draw night vision, heat vision or the gas mask and packs the view
+// without them. The DX12 preview shares these headers, so the caller says whether it is collecting.
+inline bool omitsViewEffects(bool vulkanCollecting) noexcept { return vulkanCollecting && enabled(); }
+inline int packedPnvMode(int mode, bool vulkanCollecting) noexcept { return omitsViewEffects(vulkanCollecting) ? 0 : mode; }
 }
