@@ -9,6 +9,7 @@
 #include "forward_cube.h"
 #include "forward_fixture.h"
 #include "level_gpu.h"
+#include "mip_chain.h"
 #include "prefill.h"
 #include "textures.h"
 
@@ -56,6 +57,8 @@ offscreen::Outcome run(const offscreen::Device& device)
     gamevk::ForwardPass pass(device.physical, device.device, 0.f);
 
     // turn: added to the fixture's sky rotation.
+    gamevk::ForwardPass* drawPass = &pass;
+    const gamevk::Textures* drawImages = &images;
     const auto draw = [&](Control control, bool rain, float turn = 0.f) {
         fx::Scene s;
         fx::build(s, control, rain);
@@ -65,7 +68,7 @@ offscreen::Outcome run(const offscreen::Device& device)
         in.forward = &s.forward;
         in.level = &geometry;
         in.levelTextures = &level;
-        in.frameImages = &images;
+        in.frameImages = drawImages;
         in.view = s.view;
         in.projection = s.projection;
         in.atmosphere = &s.atmosphere;
@@ -111,7 +114,7 @@ offscreen::Outcome run(const offscreen::Device& device)
             prefill::apply(command, depth, {{all, world}, {fx::kOccluder, nearer}});
             color.transition(command, colorLayout, colorLayout);
             depth.transition(command, depthLayout, depthLayout);
-            pass.record(command, in, color, depth);
+            drawPass->record(command, in, color, depth);
         });
         return std::pair{offscreen::readback(device, color, colorLayout),
             offscreen::readback(device, depth, depthLayout)};
@@ -182,6 +185,46 @@ offscreen::Outcome run(const offscreen::Device& device)
             std::memcpy(&d, &again.second[(size_t{y} * kWidth + x) * 4], 4);
             passed &= d == (fx::kOccluder.contains(x, y) ? fx::kOccluderDepth : 1.f);
         }
+    // r__tf_mipbias reaches smp_linear (noise and rain): noise and rain with coloured
+    // further levels under the device's largest bias must give the picture of textures
+    // that hold that colour at every level under no bias. Not part of the digest.
+    {
+        const auto chains = [&](gamevk::Textures& textures, bool otherEverywhere) {
+            for (uint32_t id = 0; id < fx::kFrameImages; ++id)
+            {
+                const raster_fixture::Texture t = fx::pattern(1 + id);
+                std::vector<uint8_t> level0(t.texels.begin(), t.texels.end());
+                const bool linear = id == 1 || id == 2; // noise, rain
+                if (linear && otherEverywhere)
+                    for (size_t i = 0; i < level0.size(); ++i)
+                        level0[i] = mip_chain::kOther[i % 4];
+                if (linear)
+                    mip_chain::upload(textures, id, t.edge, level0);
+                else
+                {
+                    level_texture::Image image{id, t.edge, t.edge, level_texture::Format::RGBA8, {}};
+                    image.mips.push_back({t.edge, t.edge, level0.data(), t.edge * 4ull, level0.size()});
+                    textures.upload(image);
+                }
+            }
+            textures.seal();
+        };
+        gamevk::Textures chained(device.physical, device.device, device.queue, device.family, fx::kFrameImages, {});
+        chains(chained, false);
+        gamevk::Textures flat(device.physical, device.device, device.queue, device.family, fx::kFrameImages, {});
+        chains(flat, true);
+        gamevk::ForwardPass biased(device.physical, device.device, mip_chain::deviceBias(device.physical));
+        drawImages = &flat;
+        const auto reference = draw(Control::None, true);
+        drawImages = &chained;
+        drawPass = &biased;
+        const auto got = draw(Control::None, true);
+        const uint32_t differ = fx::differing(want, values(reference.first), tolerance);
+        const bool ok = got.first == reference.first && differ >= tolerance.minControlPixels;
+        std::printf("forward: mip_bias biased picture %s the last-level one, which differs from the plain one in %u "
+                    "pixels %s\n", got.first == reference.first ? "equals" : "DIFFERS FROM", differ, ok ? "ok" : "BAD");
+        passed &= ok;
+    }
     return {passed, digest};
 }
 }

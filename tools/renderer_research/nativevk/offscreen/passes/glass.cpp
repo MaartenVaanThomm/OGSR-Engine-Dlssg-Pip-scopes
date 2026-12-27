@@ -7,6 +7,7 @@
 #include "buffers.h"
 #include "draw_common.h"
 #include "glass_fixture.h"
+#include "mip_chain.h"
 #include "transparent.h"
 
 #include <algorithm>
@@ -57,7 +58,7 @@ struct Resources
     VkImageView cube;
 };
 
-Images draw(const offscreen::Device& device, const Resources& resources, fx::Fault fault)
+Images draw(const offscreen::Device& device, const Resources& resources, fx::Fault fault, float mipBias = 0.f)
 {
     fx::Scene scene(fault == fx::Fault::WorldFog);
     if (fault == fx::Fault::SortedReversed)
@@ -71,7 +72,7 @@ Images draw(const offscreen::Device& device, const Resources& resources, fx::Fau
     const gamevk::Target color(device.physical, device.device, kScene, fx::kSize, fx::kSize);
     const gamevk::Target mask(device.physical, device.device, kMask, fx::kSize, fx::kSize);
     const gamevk::Target depth(device.physical, device.device, kDepthFormat, fx::kSize, fx::kSize);
-    gamevk::Transparent transparent(device.physical, device.device, 0.f, kScene, kMask, kDepthFormat,
+    gamevk::Transparent transparent(device.physical, device.device, mipBias, kScene, kMask, kDepthFormat,
         static_cast<VkCullModeFlags>(fault == fx::Fault::CullNone ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT));
     transparent.prepare(scene.frame, 0, level, resources.images, resources.levelTextures, {&resources.cube, 1},
         resources.cube);
@@ -174,6 +175,41 @@ offscreen::Outcome run(const offscreen::Device& device)
         offscreen::write(device, std::string(c.name) + "_scene.rgba16f", got.scene.data(), got.scene.size());
         offscreen::write(device, std::string(c.name) + "_mask.rgba8", got.mask.data(), got.mask.size());
     }
+
+    // r__tf_mipbias reaches the pass: with coloured further levels the device's largest
+    // bias must change the picture, and no bias must keep the expected one. Not part of
+    // the digest.
+    const auto chains = [&](gamevk::Textures& textures, const fx::Texel* texels, uint32_t count) {
+        for (uint32_t id = 0; id < count; ++id)
+        {
+            std::vector<uint8_t> level0(2 * 2 * 4); // small, so no bias stays on level 0
+            for (size_t i = 0; i < level0.size(); ++i)
+                level0[i] = texels[id][i % 4];
+            mip_chain::upload(textures, id, 2, level0);
+        }
+        textures.seal();
+    };
+    gamevk::Textures mipImages(device.physical, device.device, device.queue, device.family, fx::ImageCount,
+        level_texture::Sampler{});
+    chains(mipImages, fx::kImages, fx::ImageCount);
+    gamevk::Textures mipLevel(device.physical, device.device, device.queue, device.family, fx::LevelImageCount,
+        level_texture::Sampler{});
+    chains(mipLevel, fx::kLevelImages, fx::LevelImageCount);
+    const Resources mipped{mipImages, mipLevel, cubes.view(0)};
+    const Images unbiased = draw(device, mipped, fx::Fault::None);
+    const Images biased = draw(device, mipped, fx::Fault::None, mip_chain::deviceBias(device.physical));
+    uint32_t wrongUnbiased = 0;
+    for (size_t i = 0; i < want.size(); ++i)
+    {
+        uint16_t half[4];
+        std::memcpy(half, unbiased.scene.data() + i * 8, 8);
+        const float scene[4]{fromHalf(half[0]), fromHalf(half[1]), fromHalf(half[2]), fromHalf(half[3])};
+        wrongUnbiased += !(fx::sceneMatches(want[i], scene) && fx::maskMatches(want[i], unbiased.mask.data() + i * 4));
+    }
+    const bool moved = biased.scene != unbiased.scene;
+    std::printf("glass: mip_bias unbiased wrong_pixels=%u, biased picture %s\n", wrongUnbiased,
+        moved ? "differs (ok)" : "IS THE SAME (BAD)");
+    outcome.passed &= !wrongUnbiased && moved;
     return outcome;
 }
 

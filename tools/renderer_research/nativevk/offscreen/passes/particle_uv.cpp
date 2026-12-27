@@ -5,6 +5,7 @@
 #include "draw_common.h"
 #include "n7_spv.h"
 #include "particle_spv.h"
+#include "mip_chain.h"
 #include "particle_uv_fixture.h"
 #include "particles.h"
 
@@ -74,6 +75,63 @@ std::vector<uint8_t> draw(const offscreen::Device& device, const gamevk::Texture
     return offscreen::readback(device, color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 }
 
+// The distortion mask of the same quad, its sprite red at level 0 and blue below,
+// magnified (8x8 texels over kSize pixels), at the given r__tf_mipbias.
+std::array<uint8_t, 4> distortionTexel(const offscreen::Device& device, const gamevk::Textures& textures, float mipBias)
+{
+    const auto vertices = ux::quad(ux::Fault::None);
+    const vk_frame::ParticleDraw particle{vertices.data(), 4, 0,
+        static_cast<uint32_t>(level_particles::Phase::Distortion), static_cast<uint32_t>(level_particles::Blend::Alpha),
+        0, 0};
+    const vk_frame::PassItem item{0, static_cast<uint32_t>(vk_frame::ItemKind::Particle), 0};
+    vk_frame::Blended blended{};
+    blended.particles = &particle;
+    blended.particleCount = 1;
+    blended.distort = {&item, 1, 0};
+    blended.fogPlane[3] = 1.f;
+
+    const gamevk::Target mask(device.physical, device.device, kMask, ux::kSize, ux::kSize);
+    const gamevk::Target depth(device.physical, device.device, kDepthFormat, ux::kSize, ux::kSize);
+    const gamevk::Target position(device.physical, device.device, kPosition, ux::kSize, ux::kSize);
+    gamevk::Particles particles(device.physical, device.device, mipBias,
+        {{n7_spv::particle_VSMain, "VSMain"}, {particle_spv::PSMain, "PSMain"},
+            {n7_spv::particle_PSDistort, "PSDistort"}},
+        kScene, kMask, kDepthFormat);
+    particles.prepare(blended, textures, 1, position.sampledView(), fx::kViewProjection);
+
+    device.submit([&](VkCommandBuffer command) {
+        constexpr VkImageLayout colorLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                depthLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        mask.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, colorLayout);
+        position.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, colorLayout);
+        depth.transition(command, VK_IMAGE_LAYOUT_UNDEFINED, depthLayout);
+        VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {ux::kSize, ux::kSize};
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+
+        VkRenderingAttachmentInfo colorInfo = attachment(position, colorLayout, VK_ATTACHMENT_LOAD_OP_CLEAR);
+        colorInfo.clearValue.color = {{0.f, 0.f, 10.f, 1.f}};
+        rendering.pColorAttachments = &colorInfo;
+        vkCmdBeginRendering(command, &rendering);
+        vkCmdEndRendering(command);
+        position.transition(command, colorLayout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+        colorInfo = attachment(mask, colorLayout, VK_ATTACHMENT_LOAD_OP_CLEAR);
+        VkRenderingAttachmentInfo depthInfo = attachment(depth, depthLayout, VK_ATTACHMENT_LOAD_OP_CLEAR);
+        depthInfo.clearValue.depthStencil = {fx::wallDepth(10.f), 0};
+        rendering.pDepthAttachment = &depthInfo;
+        vkCmdBeginRendering(command, &rendering);
+        gamevk::setViewport(command, {ux::kSize, ux::kSize});
+        particles.record(command, gamevk::Particles::Stage::Mask);
+        vkCmdEndRendering(command);
+    });
+    const std::vector<uint8_t> got = offscreen::readback(device, mask, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    std::array<uint8_t, 4> centre{};
+    std::memcpy(centre.data(), got.data() + (size_t{ux::kSize / 2} * ux::kSize + ux::kSize / 2) * 4, 4);
+    return centre;
+}
+
 offscreen::Outcome run(const offscreen::Device& device)
 {
     gamevk::Textures textures(device.physical, device.device, device.queue, device.family, 1,
@@ -115,6 +173,23 @@ offscreen::Outcome run(const offscreen::Device& device)
         outcome.passed &= ok;
         outcome.digest = offscreen::hash(got.data(), got.size(), outcome.digest);
         offscreen::write(device, std::string(c.name) + ".rgba16f", got.data(), got.size());
+    }
+
+    // Not part of the digest.
+    {
+        gamevk::Textures chain(device.physical, device.device, device.queue, device.family, 1,
+            level_texture::Sampler{});
+        std::vector<uint8_t> red(8 * 8 * 4);
+        for (size_t i = 0; i < red.size(); ++i)
+            red[i] = i % 4 == 0 || i % 4 == 3 ? 255 : 0;
+        mip_chain::upload(chain, 0, 8, red, {0, 0, 255, 255});
+        chain.seal();
+        const auto plain = distortionTexel(device, chain, 0.f);
+        const auto biased = distortionTexel(device, chain, mip_chain::deviceBias(device.physical));
+        const bool ok = plain[0] > 200 && plain[2] < 50 && biased[0] < 50 && biased[2] > 200;
+        std::printf("particle_uv: mip_bias distortion unbiased %u %u %u, biased %u %u %u %s\n", plain[0], plain[1],
+            plain[2], biased[0], biased[1], biased[2], ok ? "ok" : "BAD");
+        outcome.passed &= ok;
     }
     return outcome;
 }
