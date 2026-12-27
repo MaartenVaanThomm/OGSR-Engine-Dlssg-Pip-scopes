@@ -806,3 +806,50 @@ TEST(LevelShadowModel, ValidateDrawWvpFloorStaysTight) {
         CHECK(!validateDraw(absolute, vp, false));
     }
 }
+
+TEST(LevelShadowModel, IndexWindowCheckIsBoundToTheMeshObject) {
+    float transform[16];
+    Identity(transform);
+    const auto good = MakeRigidMesh();
+    alignas(level_shadow_model::Mesh) unsigned char storage[sizeof(level_shadow_model::Mesh)];
+    const auto publish = [&](const level_shadow_model::Mesh& source) {
+        return std::shared_ptr<level_shadow_model::Mesh>(new (storage) level_shadow_model::Mesh(source),
+            [](level_shadow_model::Mesh* m) { m->~Mesh(); });
+    };
+    const void* address = nullptr;
+    {
+        auto first = publish(*good);
+        address = first.get();
+        Draw d = MakeRigidDraw(first, transform, 0u);
+        CHECK(validateDraw(d, transform, false));
+        CHECK(validateDraw(d, transform, false));
+        Draw fewVertices = d;
+        fewVertices.vertices = 1u; // same window, smaller bound: scanned again
+        CHECK(!validateDraw(fewVertices, transform, false));
+        Draw badRange = d;
+        badRange.first = static_cast<std::uint32_t>(first->ib.size());
+        CHECK(!validateDraw(badRange, transform, false));
+        Draw badMatrix = d;
+        badMatrix.world[3] = 1.f;
+        CHECK(!validateDraw(badMatrix, transform, false));
+    }
+    level_shadow_model::Mesh bad = *good;
+    bad.ib[0] = static_cast<std::uint16_t>(bad.vb.size());
+    auto next = publish(bad);
+    CHECK(static_cast<const void*>(next.get()) == address);
+    Draw d = MakeRigidDraw(next, transform, 0u);
+    CHECK(!validateDraw(d, transform, false));
+}
+
+TEST(LevelShadowModel, ForcedFullCheckRescansTheWindow) {
+    float transform[16];
+    Identity(transform);
+    auto mesh = MakeRigidMesh();
+    const Draw d = MakeRigidDraw(mesh, transform, 0u);
+    CHECK(validateDraw(d, transform, false));
+    mesh->ib[0] = static_cast<std::uint16_t>(mesh->vb.size());
+    CHECK(validateDraw(d, transform, false)); // remembered
+    level_mesh_check::forceFull = true;
+    CHECK(!validateDraw(d, transform, false));
+    level_mesh_check::forceFull = false;
+}

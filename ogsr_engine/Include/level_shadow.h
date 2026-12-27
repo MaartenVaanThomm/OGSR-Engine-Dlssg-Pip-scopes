@@ -44,8 +44,9 @@
 // level_shadow_model::validateDraw against the cascade transform and model
 // ordinals continuing exactly over [statics + treeBatches, submitted) with
 // no gaps or duplicates (a nonzero pending count with no stored models
-// never validates). No per-draw long catalog scans, no allocation in
-// validation, and no exceptions.
+// never validates). No per-draw long catalog scans and no exceptions out of
+// validation. The only allocation is remembering a new mesh's index window
+// (level_mesh_check.h); if that fails, the window is scanned instead.
 //
 // validatePublished() checks the same words over an immutable live stream:
 // identical static/tree/wind/transform/ordinal rules, but model draws run

@@ -53,10 +53,11 @@
 // stored explicit weights in [0,1], the float32-reconstructed residual
 // within [-1/255-1e-5, 1.00001], and every referenced joint index below
 // the palette size. Palettes are 1..128 bones for this paired profile,
-// both palette sizes equal and all bone rows finite. The geometry is
-// immutable: repeated mesh checks (hash and payload) are amortized within
-// one validate pass, and nothing is trusted across passes. No static or
-// global state.
+// both palette sizes equal and all bone rows finite. A published mesh is
+// immutable: its hash and payload are checked once per mesh object, and each
+// index window once per (mesh, first, count, vertices); see
+// level_mesh_check.h. A mesh changed in place after that is NOT re-checked.
+// Everything per draw is still checked on every call.
 //
 // History::resolve accepts an active stream with valid current data and
 // overwrites history, previous and previousPalette per draw, independently
@@ -102,6 +103,8 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
+#include "level_mesh_check.h"
 
 namespace level_skin {
 
@@ -270,6 +273,13 @@ inline bool validVertex(const Vertex& v, uint32_t influences, uint32_t& maxJoint
 // per-draw palette bound.
 struct MeshCheck { uint64_t hash = 0; bool valid = false; uint32_t maxJoint = 0; };
 
+inline MeshCheck checkMesh(const Mesh& m);
+
+inline level_mesh_check::Cache<Mesh, MeshCheck>& meshCache() {
+    static level_mesh_check::Cache<Mesh, MeshCheck> cache;
+    return cache;
+}
+
 inline MeshCheck checkMesh(const Mesh& m) {
     MeshCheck c;
     c.hash = level_skin::meshHash(m);
@@ -313,10 +323,8 @@ inline bool validDraw(const Draw& d, bool checkPreviousRules, const MeshCheck& g
     if (static_cast<uint64_t>(d.first) + static_cast<uint64_t>(d.count) >
         static_cast<uint64_t>(geometry.ib.size()))
         return false;
-    for (uint32_t i = 0; i < d.count; ++i) {
-        if (static_cast<uint32_t>(geometry.ib[static_cast<size_t>(d.first) + i]) >= d.vertices)
-            return false;
-    }
+    if (!meshCache().indicesBelow(d.geometry, d.first, d.count, d.vertices))
+        return false;
     if (!finiteMatrix(d.world) || !affineMatrix(d.world))
         return false;
     // Palettes: 1..128 bones for this paired profile, every bone row finite
@@ -352,12 +360,10 @@ inline bool validateImpl(const Stream& s, bool checkPreviousRules) {
         return false;
     if (s.draws.size() > kMaxDraws)
         return false;
-    // The geometry is immutable, so the costly whole-mesh hash and payload
-    // checks run once per distinct mesh and are reused by the other draws of
-    // this pass. The cache lives only for this call: while the pass runs,
-    // every referenced Mesh is alive and const, so per-pass pointer identity
-    // is safe; nothing is retained or trusted across passes, so a mutated
-    // mesh is always re-checked on the next validate.
+    // The costly whole-mesh hash and payload checks run once per published
+    // mesh object (level_mesh_check.h). This per-pass map only avoids taking
+    // that cache's lock for every draw, and keeps the forced full check at
+    // once per mesh per pass, as before.
     std::unordered_map<const Mesh*, MeshCheck> checked;
     for (const Draw& d : s.draws) {
         const Mesh* geometry = d.geometry.get();
@@ -365,7 +371,7 @@ inline bool validateImpl(const Stream& s, bool checkPreviousRules) {
             return false;
         auto it = checked.find(geometry);
         if (it == checked.end())
-            it = checked.emplace(geometry, checkMesh(*geometry)).first;
+            it = checked.emplace(geometry, meshCache().result(d.geometry, checkMesh)).first;
         if (!validDraw(d, checkPreviousRules, it->second))
             return false;
     }

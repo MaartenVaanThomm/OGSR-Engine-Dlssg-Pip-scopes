@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <new>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -295,10 +296,18 @@ bool ResolveOne(History& history, uint32_t generation, const Draw& draw, bool pi
 template <class Fn>
 void MutateMesh(Draw& d, Fn fn)
 {
-    Mesh& m = *const_cast<Mesh*>(d.geometry.get());
-    fn(m);
-    d.mesh = level_skin::meshHash(m);
+    // A changed payload is a new published mesh: checks are remembered per object.
+    auto m = std::make_shared<Mesh>(*d.geometry);
+    fn(*m);
+    d.mesh = level_skin::meshHash(*m);
+    d.geometry = std::move(m);
 }
+
+// The test flag: every mesh check repeats, so in-place tampering is seen.
+struct ForceFullMeshCheck {
+    ForceFullMeshCheck() { level_mesh_check::forceFull = true; }
+    ~ForceFullMeshCheck() { level_mesh_check::forceFull = false; }
+};
 
 template <class Fn>
 void ExpectInvalidDraw(Fn tweak)
@@ -714,8 +723,9 @@ TEST(LevelSkin, ImmutableMeshTampering)
     Draw b = MakeDrawOn(mesh, 1u, 2u, "mat", 4u, 0u, 3u, 4u, 1.0f, 1.0f, false);
     CHECK(level_skin::validate(MakeStream(1u, {a, b}, true)));
 
-    // Tampering behind the const pointer must be caught by the stored mesh
-    // hash for every draw that trusted the shared payload.
+    // Tampering behind the const pointer is caught by the stored mesh hash
+    // for every draw of the payload when the full check is forced.
+    const ForceFullMeshCheck force;
     Mesh& runtime = *const_cast<Mesh*>(mesh.get());
     const float original = runtime.vb[1].weights[0];
     runtime.vb[1].weights[0] = 0.25f;
@@ -779,6 +789,7 @@ TEST(LevelSkin, GeometryWindowBounds)
     // re-hashing invalidates every draw of that mesh.
     Draw whole = MakeDrawOn(mesh, 1u, 2u, "mat", 3u, 0u, 3u, 4u, 1.0f, 1.0f, false);
     CHECK_EQ(whole.mesh, level_skin::meshHash(*mesh));
+    const ForceFullMeshCheck force;
     Mesh& behindWindow = *const_cast<Mesh*>(mesh.get());
     behindWindow.vb[3].position[0] = 42.0f;
     CHECK(!level_skin::validate(MakeStream(1u, {whole}, true)));
@@ -786,6 +797,131 @@ TEST(LevelSkin, GeometryWindowBounds)
     behindWindow.vb[3].position[0] = 4.0f; // row 3 => position x = row + 1
     CHECK(level_skin::validate(MakeStream(1u, {whole}, true)));
     CHECK(level_skin::validate(MakeStream(1u, {window}, true)));
+}
+
+TEST(LevelSkin, MeshCheckIsBoundToTheMeshObject)
+{
+    const auto mesh = MakeMesh(2u, 2u, 4u, {0.5f}, 6u);
+    Draw draw = MakeDrawOn(mesh, 1u, 2u, "mat", 3u, 0u, 3u, 4u, 1.0f, 1.0f, false);
+    CHECK(level_skin::validate(MakeStream(1u, {draw}, true)));
+
+    // Remembered for this object: an in-place change is not re-checked...
+    Mesh& runtime = *const_cast<Mesh*>(mesh.get());
+    const float original = runtime.vb[1].weights[0];
+    runtime.vb[1].weights[0] = 0.25f;
+    CHECK(level_skin::validate(MakeStream(1u, {draw}, true)));
+    {
+        // ...unless the full check is forced.
+        const ForceFullMeshCheck force;
+        CHECK(!level_skin::validate(MakeStream(1u, {draw}, true)));
+    }
+    runtime.vb[1].weights[0] = original;
+
+    // Per draw, on every call: stored hash, range, matrices, joint bound.
+    Draw wrongHash = draw;
+    wrongHash.mesh += 1u;
+    CHECK(!level_skin::validate(MakeStream(1u, {wrongHash}, true)));
+    Draw badRange = draw;
+    badRange.first = 6u;
+    CHECK(!level_skin::validate(MakeStream(1u, {badRange}, true)));
+    Draw fewVertices = draw;
+    fewVertices.vertices = 1u; // same window, smaller bound: scanned again
+    CHECK(!level_skin::validate(MakeStream(1u, {fewVertices}, true)));
+    Draw badMatrix = draw;
+    badMatrix.world[0] = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!level_skin::validate(MakeStream(1u, {badMatrix}, true)));
+    CHECK(level_skin::validate(MakeStream(1u, {draw}, true)));
+}
+
+TEST(LevelSkin, NewBadMeshAtAReusedAddressIsRefused)
+{
+    const auto good = MakeMesh(2u, 3u, 4u, {0.5f}, 3u);
+    alignas(Mesh) unsigned char storage[sizeof(Mesh)];
+    const auto publish = [&](const Mesh& source) {
+        return std::shared_ptr<Mesh>(new (storage) Mesh(source), [](Mesh* m) { m->~Mesh(); });
+    };
+    const Mesh* address = nullptr;
+    uint64_t firstHash = 0;
+    {
+        auto first = publish(*good);
+        address = first.get();
+        Draw draw = MakeDrawOn(first, 1u, 2u, "mat", 3u, 0u, 3u, 4u, 1.0f, 1.0f, false);
+        CHECK(level_skin::validate(MakeStream(1u, {draw}, true)));
+        firstHash = draw.mesh;
+    }
+    {
+        // Another good mesh at the same address, with its own hash.
+        Mesh source = *good;
+        source.vb[0].position[0] += 1.0f;
+        auto next = publish(source);
+        CHECK(next.get() == address);
+        Draw draw = MakeDrawOn(next, 1u, 2u, "mat", 3u, 0u, 3u, 4u, 1.0f, 1.0f, false);
+        CHECK(draw.mesh != firstHash);
+        CHECK(level_skin::validate(MakeStream(1u, {draw}, true)));
+    }
+    for (int bad = 0; bad < 3; ++bad) {
+        Mesh source = *good;
+        if (bad == 0) source.vb[0].position[0] = std::numeric_limits<float>::infinity(); // bad vertex
+        if (bad == 1) source.vb[0].joints[0] = 200u;                                    // bad joint
+        if (bad == 2) source.ib[0] = 3u;                                                // bad index
+        auto next = publish(source);
+        CHECK(next.get() == address);
+        Draw draw = MakeDrawOn(next, 1u, 2u, "mat", 3u, 0u, 3u, 4u, 1.0f, 1.0f, false);
+        CHECK(!level_skin::validate(MakeStream(1u, {draw}, true)));
+        // With the first mesh's hash, a cache keyed by address would accept it.
+        draw.mesh = firstHash;
+        CHECK(!level_skin::validate(MakeStream(1u, {draw}, true)));
+    }
+}
+
+TEST(LevelMeshCheck, MeshWithoutOwnerIsCheckedEveryTime)
+{
+    level_mesh_check::Cache<Mesh, int> cache;
+    int calls = 0;
+    const auto check = [&](const Mesh&) { return ++calls; };
+    Mesh mesh;
+    mesh.ib.assign(3u, 0u);
+    const std::shared_ptr<const Mesh> unowned(std::shared_ptr<void>(), &mesh);
+    CHECK_EQ(cache.result(unowned, check), 1);
+    CHECK_EQ(cache.result(unowned, check), 2);
+    CHECK(cache.indicesBelow(unowned, 0u, 3u, 1u));
+    mesh.ib[0] = 60000u;
+    CHECK(!cache.indicesBelow(unowned, 0u, 3u, 1u));
+    CHECK_EQ(cache.size(), 0u);
+}
+
+TEST(LevelMeshCheck, ExpiredMeshesArePruned)
+{
+    level_mesh_check::Cache<Mesh, int> cache;
+    int calls = 0;
+    const auto check = [&](const Mesh&) { return ++calls; };
+    const std::shared_ptr<const Mesh> live = std::make_shared<Mesh>();
+    CHECK_EQ(cache.result(live, check), 1);
+    for (int i = 0; i < 500; ++i) {
+        const std::shared_ptr<const Mesh> passing = std::make_shared<Mesh>();
+        cache.result(passing, check);
+    }
+    CHECK(cache.size() <= 65u);
+    CHECK_EQ(calls, 501);
+    CHECK_EQ(cache.result(live, check), 1); // a live entry survives pruning
+    CHECK_EQ(calls, 501);
+}
+
+TEST(LevelMeshCheck, WindowSetResetsAtItsLimit)
+{
+    using Cache = level_mesh_check::Cache<Mesh, int>;
+    Cache cache;
+    auto mesh = std::make_shared<Mesh>();
+    mesh->ib.assign(3u, 0u);
+    const std::shared_ptr<const Mesh> published = mesh;
+    for (uint32_t v = 1; v <= Cache::kMaxWindows; ++v)
+        CHECK(cache.indicesBelow(published, 0u, 3u, v));
+    mesh->ib[0] = 60000u; // in place, only to see which windows are scanned again
+    CHECK(cache.indicesBelow(published, 0u, 3u, 1u)); // remembered
+    mesh->ib[0] = 0u;
+    CHECK(cache.indicesBelow(published, 0u, 3u, 50000u)); // full: the set restarts
+    mesh->ib[0] = 60000u;
+    CHECK(!cache.indicesBelow(published, 0u, 3u, 1u)); // forgotten, scanned, refused
 }
 
 TEST(LevelSkin, MaxDrawsAndVertexBounds)

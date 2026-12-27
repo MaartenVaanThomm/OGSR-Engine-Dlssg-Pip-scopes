@@ -269,6 +269,13 @@ inline std::uint64_t meshHash(const Mesh& m) {
     return state;
 }
 
+namespace detail {
+inline level_mesh_check::Cache<Mesh, bool>& indexCache() {
+    static level_mesh_check::Cache<Mesh, bool> cache;
+    return cache;
+}
+} // namespace detail
+
 inline bool validateMesh(const Mesh& m) {
     if (m.hash == 0u)
         return false;
@@ -325,10 +332,28 @@ inline bool validateDraw(const Draw& d, const float transform[16], bool inspect)
     if (d.vertices == 0u ||
         static_cast<std::uint64_t>(d.vertices) > static_cast<std::uint64_t>(geometry.vb.size()))
         return false;
-    for (std::uint32_t i = 0; i < d.count; ++i) {
-        if (static_cast<std::uint32_t>(geometry.ib[static_cast<std::size_t>(d.first) + i]) >= d.vertices)
-            return false;
+    // inspect is the full publication-time check and always scans; the
+    // per-frame path scans each window of a published mesh once. Callers are
+    // noexcept, so a failed cache allocation falls back to the plain scan.
+    const auto scan = [&] {
+        for (std::uint32_t i = 0; i < d.count; ++i) {
+            if (static_cast<std::uint32_t>(geometry.ib[static_cast<std::size_t>(d.first) + i]) >= d.vertices)
+                return false;
+        }
+        return true;
+    };
+    bool below = false;
+    if (inspect) {
+        below = scan();
+    } else {
+        try {
+            below = detail::indexCache().indicesBelow(d.mesh, d.first, d.count, d.vertices);
+        } catch (...) {
+            below = scan();
+        }
     }
+    if (!below)
+        return false;
     if (!detail::finiteMatrix(d.objectWorld) || !detail::affineMatrix(d.objectWorld))
         return false;
     if (!detail::finiteMatrix(d.world) || !detail::affineMatrix(d.world))

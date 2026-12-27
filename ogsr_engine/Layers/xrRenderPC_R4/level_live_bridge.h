@@ -427,6 +427,13 @@ inline void initOnce() {
     std::wstring framesText;
 
     for (int i = 1; i < argc; ++i) {
+        if (std::wcscmp(argv[i], L"-level_live_full_mesh_check") == 0) {
+            level_mesh_check::forceFull = true;
+            Msg("LEVELMESHCHECK full=1");
+        }
+    }
+
+    for (int i = 1; i < argc; ++i) {
         if (std::wcscmp(argv[i], L"-level_grade_present") == 0) {
             s.gradePresent = true;
         } else if (std::wcscmp(argv[i], L"-level_live") == 0) {
