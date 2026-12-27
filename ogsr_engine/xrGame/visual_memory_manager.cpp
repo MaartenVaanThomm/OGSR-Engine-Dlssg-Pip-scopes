@@ -584,8 +584,8 @@ float CVisualMemoryManager::feel_vision_mtl_transp(CObject* O, u32 element)
         const SGameMtl* M = GMLib.GetMaterialByIdx(T->material);
         vis = M->fVisTransparencyFactor;
 
-        static const shared_str bush = "materials\\bush"; // bushes and crowns of trees. Reeds are bush_sux with 0.35
-        if (g_ai_bush > 0.f && M->m_Name == bush && plants_hide())
+        // Bushes and crowns of trees. Reeds are bush_sux with 0.35
+        if (g_ai_bush > 0.f && plants_hide() && !xr_strcmp(M->m_Name, "materials\\bush"))
             vis = _min(vis, g_ai_bush);
     }
     return vis;
