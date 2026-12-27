@@ -412,6 +412,13 @@ class Score(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("NOT DRAWN", message)
 
+    def test_unclaimed_hud_item_is_refused(self):
+        log = self.root / "vk" / "game.log"
+        log.write_text(log.read_text() + "x R5VK collect NOT DRAWN hud_item_unclaimed weapons\\pm\\wpn_pm_hud\n")
+        code, message = self.run_score()
+        self.assertEqual(code, 2)
+        self.assertIn("hud_item_unclaimed", message)
+
     def test_scope_not_drawn_only_counts_on_scored_frames(self):
         log = self.root / "vk" / "game.log"
         text = log.read_text()

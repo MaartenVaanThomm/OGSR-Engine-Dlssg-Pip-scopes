@@ -19,6 +19,8 @@
 #include "../xrRender/LightTrack.h" // N6 M2 corrective: CROS_impl::update_smooth parity
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <unordered_set>
 #include "../../xr_3da/render.h"
 #include "../../xr_3da/CustomHUD.h"
 #include "../../xrGame/ImmersionReplay.h"
@@ -1483,6 +1485,26 @@ void levelModelConsiderEquipment(const R_dsgraph::mapSorted_T::value_type& item)
         level_equipment_bridge::fail("equipment_draw_limit");
 }
 
+// A HUD item that neither the hands nor the equipment producer took is left out
+// of the frame: name its mesh once (bounded), so no scored run passes without it.
+// Lens parts have their own `scope` line; a view that already failed is not
+// reported again. Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+void levelHudUnclaimed(const R_dsgraph::mapSorted_T::value_type& item)
+{
+    if (level_live_bridge::state().failed || level_hands_bridge::failed() || level_skin_bridge::failed() ||
+        level_equipment_bridge::failed())
+        return;
+    const SPass* pass = item.second.se && !item.second.se->passes.empty() ? item.second.se->passes[0]._get() : nullptr;
+    if (pipdlssg::scopeLens(level_scope_lens::passPs(pass)) == pipdlssg::ScopeLens::hud)
+        return;
+    dxRender_Visual* V = item.second.pVisual;
+    const shared_str debugName = V ? V->getDebugName() : shared_str{};
+    const char* name = debugName.c_str() && *debugName.c_str() ? debugName.c_str() : "?";
+    static std::unordered_set<std::string> seen;
+    if (seen.size() < 64u && seen.emplace(name).second)
+        Msg("R5VK collect NOT DRAWN hud_item_unclaimed %.128s", name);
+}
+
 void levelHandsItemNative(u32, const R_dsgraph::mapSorted_T::value_type& item)
 {
     if (!level_hands_bridge::collecting())
@@ -1496,6 +1518,7 @@ void levelHandsItemNative(u32, const R_dsgraph::mapSorted_T::value_type& item)
         if (!levelEquipmentAcceptItem(item))
         {
             level_scope_lens::hudEntry(0, item);
+            levelHudUnclaimed(item);
             return;
         }
         levelHandsCpuOnly(item);
