@@ -70,3 +70,7 @@ S18 (sky and cloud textures keep one level) and S20 (flat overlay sampler) are n
 | C5-05 | N8 cleanup: `level_flare_bridge::detail::Access` downcasts a `CLensFlare` (undefined behaviour) |
 | C5-07 | N8 cleanup: the flare image cache lives as long as the process |
 | S-01 | Upstream bug for the owner: `CLensFlare::bRender` is not initialised (`xr_efflensflare.h:91`) |
+
+C5-01, moon blend: tested offscreen only, not in the game; vanilla defines a moon but no weather uses it; mods may.
+
+C5-02: with neither the sun texture nor R4's placeholder the disc or gradient is left out with `NOT DRAWN sun_disc_texture` / `sun_gradient_texture`; the session goes on.

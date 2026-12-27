@@ -32,6 +32,13 @@ inline level_display::Image image(const char* name, bool expand565 = false)
     return level_model_images::resolve(fixed, nullptr, expand565);
 }
 
+inline void notDrawn(const char* what, const char* detail)
+{
+    const std::string line = vk_not_drawn::line(what, detail);
+    if (vk_not_drawn::firstTime(line))
+        Msg("%s", line.c_str());
+}
+
 inline level_display::Source source(const level_view::View& view, CRender& renderer)
 {
     level_display::Source out;
@@ -57,8 +64,10 @@ inline level_display::Source source(const level_view::View& view, CRender& rende
         std::copy_n(quad->color, 4, flare.color.begin());
         // Resolved even when capture() found no file: the resolver gives R4's placeholder.
         auto& owner = *static_cast<level_flare_bridge::detail::Access*>(environment.eff_LensFlare);
-        flare.image = image(owner.m_Current->m_Gradient.texture.c_str());
-        out.flare = std::move(flare);
+        const char* name = owner.m_Current->m_Gradient.texture.c_str();
+        if (!level_display::placeQuad(out.drawFlare, out.flare, std::move(flare), name,
+                [](const char* texture) { return image(texture); }))
+            notDrawn("sun_gradient_texture", name);
     }
 
     const std::optional<level_flare::Quad> disc = level_flare_bridge::captureSunDisc(view.frame, view.play, view.pip);
@@ -70,17 +79,16 @@ inline level_display::Source source(const level_view::View& view, CRender& rende
         std::copy_n(disc->color, 4, quadOut.color.begin());
         // A missing file takes R4's placeholder, as for model images.
         auto& owner = *static_cast<level_flare_bridge::detail::Access*>(environment.eff_LensFlare);
-        quadOut.image = image(owner.m_Current->m_Source.texture.c_str());
         const char* shader = owner.m_Current->m_Source.shader.c_str();
-        if (level_display::sourceBlend(shader ? shader : "", quadOut.blend))
-            out.sunDisc = std::move(quadOut);
-        else
+        const char* name = owner.m_Current->m_Source.texture.c_str();
+        if (!level_display::sourceBlend(shader ? shader : "", quadOut.blend))
         {
             out.drawSunDisc = false;
-            const std::string line = vk_not_drawn::line("sun_source_shader", shader);
-            if (vk_not_drawn::firstTime(line))
-                Msg("%s", line.c_str());
+            notDrawn("sun_source_shader", shader);
         }
+        else if (!level_display::placeQuad(out.drawSunDisc, out.sunDisc, std::move(quadOut), name,
+                     [](const char* texture) { return image(texture); }))
+            notDrawn("sun_disc_texture", name);
     }
 
     out.noiseImage = image("fx\\fx_noise2", true); // postprocess.s; the game file is 5:6:5

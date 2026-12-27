@@ -1384,6 +1384,33 @@ TEST(VkFrame, SunSourceBlendFollowsTheShaderName)
     CHECK(!level_display::sourceBlend("", blend));
 }
 
+// C5-02. The resolver stands for level_model_images::resolve (texture, R4's placeholder, null).
+TEST(VkFrame, SunDiscWithoutItsTextureNeverRefusesTheFrame)
+{
+    const auto run = [](const level_display::Image& resolved, const char* drawn) {
+        Fixture f;
+        f.view.display = displaySource();
+        f.sections = vk_frame::Section::all;
+        level_display::Flare quad = *f.view.display->sunDisc;
+        quad.image = nullptr;
+        f.view.display->sunDisc.reset();
+        const bool placed = level_display::placeQuad(f.view.display->drawSunDisc, f.view.display->sunDisc, quad,
+            "disc", [&](const char*) { return resolved; });
+        CHECK_EQ(placed, drawn != nullptr);
+        const vk_frame::Frame* frame = f.pack();
+        CHECK(frame != nullptr);
+        if (!frame)
+            return;
+        const vk_frame::FlareQuad* disc = frame->views[0].display->sunDisc;
+        CHECK_EQ(disc != nullptr, drawn != nullptr);
+        if (disc && drawn)
+            CHECK_EQ(std::string(frame->images[disc->image].name), std::string(drawn));
+    };
+    run(picture("disc"), "disc");               // texture present: unchanged
+    run(picture("placeholder"), "placeholder"); // texture missing, placeholder present
+    run(nullptr, nullptr);                      // both missing: left out, the frame is accepted
+}
+
 TEST(VkFrame, PackerRefusesUnsetDisplayValues)
 {
     const auto refuses = [](auto&& unset, const char* token) {

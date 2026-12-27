@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <utility>
 
 #include "level_model_surface.h"
 #include "level_particles.h"
@@ -42,6 +43,21 @@ struct Final // phase_pp
     std::array<float, 3> brightness;
     std::array<float, 4> base0, base1, noise;
 };
+
+// The sun disc or gradient once its texture is resolved. resolve(name) is
+// level_model_images::resolve: the texture, else R4's placeholder, else null. With
+// neither, R4's quad is left out and said so by the caller (a NOT DRAWN line, which
+// the scorer refuses); the frame goes on rather than stop a play session.
+template <class Resolve>
+bool placeQuad(std::optional<bool>& draw, std::optional<Flare>& slot, Flare quad, const char* name, Resolve&& resolve)
+{
+    quad.image = resolve(name);
+    const bool placed = quad.image != nullptr;
+    draw = placed;
+    if (placed)
+        slot = std::move(quad);
+    return placed;
+}
 
 struct Source
 {
