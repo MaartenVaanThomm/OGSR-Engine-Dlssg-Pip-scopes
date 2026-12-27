@@ -11,8 +11,9 @@ RUN is a run folder (its game.log is read) or a log file. A run passes only if:
   2. the log has the "validation layer VK_LAYER_KHRONOS_validation" line and
      "device ready ... validation=1";
   3. the log has exactly one "R5VK game teardown" line, with validationErrors=0 validationWarnings=0.
-Other validation warning or error lines are listed. The three GalaxyOverlay layer name warnings
-before the device is ready are loader noise and are not listed.
+Any other validation warning or error line fails too, also with 0/0 counts. The three GalaxyOverlay layer name warnings
+before the device is ready are loader noise and are neither listed nor failed.
+A planted refusal run stops before its teardown: check_log(text, teardown=False) holds it to all but rule 3.
 Exit: 0 every run passes, 1 a run fails, 2 nothing to check.
 """
 import argparse
@@ -30,7 +31,7 @@ NOISE = re.compile(r"R5VK game validation warning: Layer name GalaxyOverlayVkLay
                    r"does not conform to naming standard \(Policy #LLP_LAYER_3\)\s*$")
 
 
-def check_log(text):
+def check_log(text, teardown=True):
     """(failures, other validation lines, teardown counts or None) of one game.log."""
     lines = text.splitlines()
     failures, others = [], []
@@ -48,8 +49,13 @@ def check_log(text):
         if MESSAGE.search(line) and (ready or not NOISE.search(line)):
             others.append(line.strip())
 
-    teardown = [line for line in lines if TEARDOWN in line]
+    if others:
+        failures.append(f"{len(others)} validation message(s), first: {others[0]}")
+
     counts = None
+    if not teardown:
+        return failures, others, counts
+    teardown = [line for line in lines if TEARDOWN in line]
     if len(teardown) != 1:
         failures.append(f"want one teardown line, got {len(teardown)}")
     else:

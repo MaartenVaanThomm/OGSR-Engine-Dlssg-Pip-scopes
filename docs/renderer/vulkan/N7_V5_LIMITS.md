@@ -192,6 +192,20 @@ Run conditions, not tolerances. A run that breaks one is refused and repeated.
 
 `LEVELUI error incomplete_selection 0 of 3` is logged by the old N6 flat route at shutdown. It is not a UI capture failure: the UI is scored from `m\f<play>\main.display.presented.raw`. `check_run.py` accepts exactly this line and refuses any other `LEVELUI error`.
 
+## Preconditions of a run
+
+Run conditions, not tolerances. A run that breaks one is refused and repeated.
+
+| Precondition | Checked by |
+|---|---|
+| `g_actor_shadow` is off (the engine's default, and set off in the run ltx) | `Run-V5.ps1` refuses such an ltx before the launch; `check_run.py` (also called by the scorer) refuses a run whose log or `run.ltx` has it on |
+
+`run.ltx` is the ltx the engine rewrote on exit. Run folders made before it was saved are checked by their log only.
+
+## Known log line
+
+`LEVELUI error incomplete_selection 0 of 3` is logged by the old N6 flat route at shutdown. It is not a UI capture failure: the UI is scored from `m\f<play>\main.display.presented.raw`. `check_run.py` accepts exactly this line and refuses any other `LEVELUI error`.
+
 ## Runs, per viewpoint
 
 | Run | What differs | Used for |

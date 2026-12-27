@@ -1,0 +1,241 @@
+# N7 V6 acceptance criteria
+
+Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. Revised for review by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C, 27 December 2026. Run list: [N7_V6_RUNS.md](N7_V6_RUNS.md). Notes, not part of the criteria: [N7_V6_NOTES.md](N7_V6_NOTES.md).
+
+**Status: rules signed on 27 December 2026 by the Vulkan lead, Claude Opus 5.6 (Claude Code), after three outside reviews by GPT-6.3 Astra. Not signed yet: candidate plays, frames, class minimums, pins and R4 empty entries (steps 1 to 5); until then the limits file stays a draft and the scorer refuses. No V6 comparison picture exists at this date. From here a rule may be made stricter or corrected before step 6 only in a new commit that gives the reason; nothing is loosened after a Vulkan frame is scored.** V6 is vanilla standalone OGSR against ordinary R4 there. The claim is parity on the signed dry frames at the signed settings, plus a separate interactive result with its omissions named. The limits are in `tools/vulkan_research/v6_r4_limits.json`, scored with `score_v5.py --limits`. The gates are those of [V5](N7_V5_LIMITS.md), including the scope lens rule of revision 8, plus the V6 rules below.
+
+## Order of signing
+
+| # | Step |
+|---|---|
+| 1 | Commit, per view, the candidate plays (`candidates`, at least 4) in the limits, before scouting |
+| 2 | Scout those plays with R4. Note the observed events (the recoil of `shots`, an NPC in `day`) with their play numbers as `must_plays`, commit, **then** select with `census_r4.py` (`r4-a`, `r4-sunless`, `r4-nograss`; `r4-noemissive` for the `self_lit` view). It refuses without them and refuses runs that are not that set (one folder twice, `failed.txt`, a wrong control switch, another exe, replay or save, a wrong sunless ltx, other matrices), records each log's hash, needs no approval and reads no Vulkan file. The rule: every measurable class minimum over F1+F2, twice the fault floor over F3+F4, the largest smallest ratio, ties to the earliest plays. Run it again if a minimum changes |
+| 3 | Trim the replays. **Then** hash: `v6_freeze.py pins` (binaries, scorer digest, launchers), the inputs and the census reports |
+| 4 | The lead signs frames, `fault_from`, class minimums (`self_lit` at least 2000) and pins |
+| 5 | Final R4 references; measure R4's empty entries on them (`r4_empty_entries`, `val_r4_empty_entries`, null until then; no V5 numbers) |
+| 6 | `vk` run of each view and of Val; its colour is not opened |
+| 7 | `score_v5.py --r4-only --out` for the five views and Val: the blind check. It checks every pin the full check does, the `vk` DLL included. Then `highlight_check.py --side repeat` on the blind `sun` report |
+| 8 | `v6_freeze.py blind` on the six reports and the highlight repeat: it writes `D:\VKN7\V6\blind.json` |
+| 9 | Everything else |
+
+**Embargo, one rule:** all six blind checks pass before any V6 Vulkan colour is opened, any full score is run or any preview picture or video of a scored view is made. The full score (`--blind`) and `Make-V6Preview.ps1` refuse without the record, or when a run they reuse has another log hash than the blind check read.
+
+The scorer refuses frames that are not the recorded census choice (`census_file`, `census_sha256`). A class that turns out too small after signing is a failure, or a new signed cycle; a frame is never swapped. `trees`, `local_lit` and `water` are not measurable from R4: they are first checked at step 7.
+
+**Result:** `v6_freeze.py summary` with the five view reports, the Val report and `--highlight`, the `--side vulkan` check of the full `sun` report. It wants five full `gate_passed` reports, `comparison passed, no control or fault run` and that check passed, all under one limits file hash and one scorer digest.
+
+## Pins and run identity
+
+The scorer refuses a V6 run set unless every one of these holds; the launchers `Run-V6.ps1` and `Run-V6Val.ps1` compare exe, module, inputs and their own hash with the pins before a launch and before they reuse a run.
+
+| Limits key | Pins |
+|---|---|
+| `release_exe_sha256` | the exe of every run |
+| `release_module_sha256` | the module of `vk`, `vk-b`, `no_grass` |
+| `test_module_sha256` | the module of control and fault runs |
+| `scorer_sha256` | the scorer's files (`score_v5.SCORER`, census and freeze tools included) |
+| `sav_sha256` | the save |
+| `launcher_sha256` | by file name, checked by the launcher itself |
+| per view `script_sha256`, `ltx_sha256`, `sunless_ltx_sha256`, `imr_sha256` | placement script, input ltx, the exact sunless ltx, replay, after trimming |
+| per view `census_file`, `census_sha256` | the frame choice |
+| day `val_script_sha256`; pond `level_sha256` | the AS Val placement script; `level.geom` |
+
+| Also refused |
+|---|
+| `reused_r4_exe_sha256` or `validation_off` in V6 limits |
+| one run folder given in two roles (the shared control and fault run is the one exception) |
+| two runs with a byte-identical `game.log` |
+| a run folder with `failed.txt` |
+| `r4-sunless` whose `run.ltx` differs from `r4-a`'s in anything but `r2_sun_lumscale`, whose ltx pin or hash is the baseline's, or whose value is not exactly 0; `r4-a` with a value not above 0 |
+| a capture or dump folder outside its own run folder; two `hashes.json` entries for one input |
+| `r4-nograss` without `-r4_no_grass` on its command line, or another run with it |
+| `r4-noemissive` without `-r4_no_emissive` on its command line, or another run with it |
+| an R4 run without `-r4_reference_pose`, `-r4_attach_dump_frames` and `-r4_attach_dump_dir`; a command line switch counts only as a whole word |
+| a Vulkan presented line without generation and serial, or one counted twice; a capture that did not write every section it has (`written` equal to `sun`, `lights=1`) |
+
+The scorer deletes an earlier report at `--out` before it starts. These guard against honest mistakes, not against forged evidence.
+
+**Freeze condition:** the build merges the fault-from switch of `vulkan-n7-v6-shared-fault` (`51e367722`). The release DLL holds no `OGSR_VK_V5_FAULT` string; the test DLL holds `OGSR_VK_V5_FAULT_FROM`. `v6_freeze.py pins` refuses otherwise.
+
+## Weather is fixed, and is not the average look
+
+Vanilla's `level_weathers.script` draws these values at random each time it selects the weather, so two runs would differ. The V6 view script fixes them in every view.
+
+| Value | V6 | Vanilla |
+|---|---|---|
+| sun shaft intensity | 0.15 | random, 0.0001 to 0.15: 0.15 is the top of the range |
+| wind velocity | 400 | random |
+| wind direction | 1.0 rad | random |
+
+The weather is `default`. V6 pictures, `sun` above all, show shafts at vanilla's strongest; a V6 result says nothing about how often shafts are that strong.
+
+## Preconditions of a run
+
+A run that breaks one is refused and repeated.
+
+| Precondition | Checked by |
+|---|---|
+| `g_actor_shadow` is off | the launcher refuses such an ltx; `check_run.py` refuses a run whose log or `run.ltx` has it on |
+| at least 40 GB free on D: | the launchers, before every launch |
+| exactly one `CommandLine` line, naming the renderer of the run's role | `check_run.py`, the scorer |
+| exactly one record per scored frame and key (capture, `R4DUMP display`, wind, draw counts, lens, `hudparts`, fault state), every row with the tag and play counted before it is read; no draw kind and no weather value named twice | `check_run.py`, the scorer |
+| wind and presented lines only under the run's own tag | the scorer |
+| the `N7PLACE at update=100` line shows weather `default`, the view's game clock (up to 2 minutes later) and the held weapon (`wpn_ak74`, Val `wpn_val`); both `N7ENV update=100` lines show shafts 0.15 | the scorer |
+
+## Validation layer
+
+Every Vulkan run, `vk`, `vk-b`, control and fault alike, is refused unless:
+
+| Condition | In `game.log` |
+|---|---|
+| The layer was asked for | `-vk_validation` on the command line |
+| It ran | `validation layer VK_LAYER_KHRONOS_validation` and `device ready ... validation=1` |
+| It reported nothing | exactly one `R5VK game teardown` line, `validationErrors=0 validationWarnings=0`, and no other validation warning or error line, even with 0/0 counts |
+
+The three GalaxyOverlay layer-name warnings before the device is ready are loader noise. A planted refusal run (`--expect-token`) is exempt from the teardown rule only.
+
+## Lines every run must log
+
+| Line, per scored frame | Who | Rule |
+|---|---|---|
+| `<tag> lens play=<n> hud_lens=<n> distort_lens=<n>` | every run | equal to `r4-a`'s |
+| `<tag> hudparts play=<n> parts=<st\|pm>:<texture>,...` | every run | one entry per drawn HUD part; the AK views need an `st` entry with `weapon_texture`, Val a `pm` entry with `val_weapon_texture`; the same parts as `r4-a` |
+| `<tag> drawcounts play=<n> ...` | every run | equal to `r4-a`'s, except as below |
+| `R5VK collect fault pass play=<n> name=<fault> switched=<count>` | the shared run, every fault | the number of draws or passes removed or switched: above 0 on fault frames, 0 before |
+
+| Run | May have fewer than `r4-a` |
+|---|---|
+| `nograss` | nothing (grass is not a counted kind) |
+| `noemissive` | `emissive` |
+| `no_water`, on its fault frames | `water` |
+| `no_particles`, on its fault frames | `particles` |
+
+`<tag>` is `R4DUMP` or `R5VK`. **The engine does not log `hudparts` or `fault pass` yet.** Both are freeze conditions; until then the scorer refuses. The texture names `wpn\wpn_ak74` and `wpn\wpn_val` are verified at scouting.
+
+## Classes and sizes
+
+Every size is a whole number above 0.
+
+**`self_lit`:** pixels with geometry, less the weapon, where the `r4-noemissive` picture fails the scorer's own bad-pixel rule against `r4-a` at the `encoded` stage. A renderer that leaves the emissive term out therefore fails the class. 2% limit as the other classes, gated at any size. At least one view must list a minimum for it, signed after scouting and never below 2000; if no planned frame shows a lit surface, the nearest Cordon camera spot that does is proposed to the lead before scouting ends.
+
+`r4-noemissive` is one extra R4 run, only for a view that gates `self_lit` (`--noemissive`), with `-r4_no_emissive`: the switch skips both R4 emissive passes (accumulator and forward), under the guards of `-r4_no_grass`, and leaves normal R4 unchanged. **The switch does not exist yet; it is a freeze condition.** The number of pixels whose Vulkan accumulator alpha is not 0 is reported beside the class (`vk_accum_alpha_pixels`); it is not the class.
+
+**Foliage:** the limit of `trees` and `grass` stays 5%. The report lists every frame and stage above 2% (`foliage_above_2pct`).
+
+**Tiles:** the 64 px grid, plus tiles at half-tile offsets and against the right and bottom edges. In V6 both gate; for V5 limits the added tiles are reported only. Limits of the rule: a tile fails only when more than half is bad, so a defect of exactly 32x64 pixels, or any that stays at half of every tile, passes; the R4 repeat is not tiled.
+
+**Water mask:** the `level.geom` water draws the primary `vk` run's own `game.log` holds for that play (no `--draw-logs`); the forward rows of the play must be as many as its `LEVELFORWARD` line counts.
+
+**Draw kinds:** `v6_freeze.py summary` lists the kinds that are zero in all five views.
+
+## Control and planted fault in one run
+
+The test DLL runs once per viewpoint with `OGSR_VK_V5_FAULT=<name>` and `OGSR_VK_V5_FAULT_FROM=<play>`: four scored frames F1 to F4, F1 and F2 before that play, F3 and F4 from it on. `vk`, `vk-b` and the R4 runs capture all four.
+
+| Rule | |
+|---|---|
+| Class sizes | F1 and F2 together meet the viewpoint's class minimums |
+| Log | `R5VK collect fault play=<n> state=off\|on` and the `fault pass` line, once per captured frame |
+| Control | F1 and F2: every capture file byte-identical to `vk`. If it fails, the fault part does not count |
+| Fault | F3 and F4: the files of earlier stages byte-identical to `vk`; counts summed over these two |
+
+| Viewpoint | Fault | Passes when |
+|---|---|---|
+| `night`, `shots` | `no_particles` (`effects`) | pixels turned bad inside the class are at least the fault size |
+| `pond` | `no_water` (`water`) | same |
+| `day`, `sun` | `blend_linear`, `no_shafts` (no class) | at least 200 good to bad in the picture |
+
+`blend_linear` and `no_shafts` are a check that the scorer sees a switched pass. No claim of sensitivity is made from them.
+
+Fault size, computed by the scorer (`fault_sizes` in the report; `min_pixels` stays null in the limits):
+
+| Class | Fault size | The fault frames must hold |
+|---|---|---|
+| `effects` | max(20000, half the R4 class on F3+F4, rounded up) | at least 40,000 pixels |
+| `water` | max(20000, 5% of the R4 class on F3+F4, rounded up) | at least 400,000 pixels |
+
+If the night campfire cannot reach 40,000 `effects` pixels, the lead is told at scouting, before anything is signed.
+
+Why the two shares differ (V5 numbers): `no_particles` turned 414,379 pixels bad against 414,195 class pixels in `shots`, 693 against 718 in `fire`, so half holds. `no_water` turned 258,699 bad against 1,680,622 water pixels, 15% (the count is not limited to the class), so half would fail a genuine fault. These shares are set before any V6 colour exists and do not move afterwards. Every fault also needs 20 good to bad per bad to good. Changes outside the class are reported (`outside_class`), not counted.
+
+## PM weapon comparison
+
+The views give an AK-74, whose HUD parts are `ST` meshes. The comparison repeats `day` with an AS Val, a `PM` mesh, in its place (also when the save already has a weapon in that slot): `Run-V6Val.ps1 -Viewpoints day` for the R4 references, then `-Viewpoints day -Only vk` and, after the blind check, `-Viewpoints day -Only vk-b`; `score_v5.py --val`, the gates of `day`. **Blocking.** The `day` class minimums hold on F1+F2 and on F3+F4 alike.
+
+| Rule | |
+|---|---|
+| Weapon | on both sides, at every scored frame, `hudparts` has a `pm` entry with `val_weapon_texture` |
+| Missing, exactly | the control run and the `blend_linear` fault; `--val` refuses any control or fault |
+| Verdict | empty gate list = pass, reported as `comparison passed, no control or fault run`, not `gate_passed` |
+| No report, or a refusal | fail |
+
+In the normal views every run must show an `st` entry with `weapon_texture` (the AK-74).
+
+## Option tests
+
+| Test | Pass |
+|---|---|
+| Options in play, parts R (first; if it fails, stop), A, B1, B2, G (`D:\VKN7\V6opt`, owned by worker B), all on the frozen build and the vanilla install `D:\V6P`; preview-build results do not count | every expected entry with every command and restore, each shown to have done what it is for (values read back, else NOT EXERCISED); no validation message; no refused frame except `terrain_parallax` and `terrain_parallax_reload` in `parallax_at_load`, with the picture coming back, and `view_extent` only across `vid_mode` or `vid_restart`; no gap between presented world frames over 3 s (30 s across a load or `vid_restart`); no error line; `N7OPT done`; exit 0 (`check_v6_options.py`, branch `vulkan-n7-v6-options`) |
+| `r__tf_aniso` 16 to 4, then `r__tf_mipbias` -0.5 to -1, during play | one `NOT DRAWN texture_filter_change` line per change; the frame is not refused |
+| `rs_detail off` at start; off and on in play | no `LEVELIVE error`, no lost frame, grass gone and back |
+| A fractional `ssfx_grass_interactive.y`; `r__detail_density` changed in play | same |
+
+The night-vision key is not tested: `r_pnv_mode` is set from the console.
+
+The grass cases need DX12's grass-off fix. Without it they are reported as not tested. Levels without `level.details` are not claimed.
+
+## Highlight range on `sun`
+
+`highlight_check.py --side repeat|vulkan --report sun.json`: it takes the runs from a `sun` score report that is `gate_passed` under the same limits file, with unchanged logs and distinct folders, and records the limits hash. `--side repeat` takes the blind (`--r4-only`) report and checks `r4-a` against `r4-b`, which must pass before Vulkan; `--side vulkan` takes the full report and checks both.
+
+| | |
+|---|---|
+| H | pixels whose largest channel in R4 `encoded` is above 1.02, pooled over the signed frames |
+| Minimum bright area | 20000 pixels; less is invalid, not a pass |
+| Stages and limits | at most 2% of H is 1.0 or below in the other side (lost); at most 2% of the H count is above 1.02 where R4 is 1.0 or below (extra); on H at most 2% bad pixels (the V5 pixel rule) and bias within 2/255 at `encoded`, `toned`, `combined`, `output` |
+| Clamped control | the other side's `encoded` clamped to 1.0 must fail, else the check is invalid |
+
+## Moon and night sun disc
+
+moon blend: tested offscreen only, not in the game; vanilla defines a moon but no weather uses it; mods may.
+
+No moon view and no weather override in N7. If the 23:00 `night` view shows the ordinary sun source's disc, that counts as sun disc coverage, not moon coverage.
+
+## Replay end
+
+At step 3, before anything is hashed: `python -B tools/vulkan_research/trim_v6_replays.py --views D:\VKN7\V6\views --write`. It shortens the last wait of each view's replay so that it ends at the last scored play + 30 (never lengthens), keeps `quit`, and rewrites `PLAY_FRAMES["v6"]` in `check_run.py`. R4 and Vulkan use the same file.
+
+## Known log line
+
+`LEVELUI error incomplete_selection 0 of 3` is logged by the old N6 flat route at shutdown. `check_run.py` accepts exactly this line and refuses any other `LEVELUI error`.
+
+## View times
+
+| View | Game clock |
+|---|---|
+| `day`, `pond`, `shots` | 13:05 |
+| `sun` | 08:00 |
+| `night` | 23:00 |
+| preview video | 10:00 |
+
+## Dry weather on scored frames
+
+The R4 line `R4DUMP display` of every scored frame must read `rain=0`, `wetness=0` and `thunderbolt=0`, else the run is refused.
+
+## Owner session
+
+The route, its actions and their verdicts are in the owner session notes (worker B). The artefacts `electra1`, `electra3`, `ameba2` and `cristall` have distortion surfaces that Vulkan does not draw (N8).
+
+## Not tested
+
+V6 makes no claim about any of these unless the owner session records it.
+
+| Area | Not covered by the scored views |
+|---|---|
+| Equipment and combat | sidearm, knife, bolt, grenade, iron-sight transition, reload, sprint and holster; a moving NPC unless scouting finds one in `day` |
+| Lights and interiors | flashlight, doorway transition, near-wall shadows, lamp flares |
+| Menus and overlays | inventory drag, trade, dialogue, loot, map text, damage feedback, interaction prompts, focus loss |
+| Weather and time | dusk, low sun shafts, dry haze, changing wind, rain and thunder (refused by name) |
+| Effects | moon, scope lens, near-terrain parallax, temporal AA, distortion surfaces, levels other than Cordon |
+| Settings | restart-only options (texture LOD, AO, fullscreen, inactive window) and menu persistence, beyond what the option tests list |
+| Foliage | distant LOD under changing wind |

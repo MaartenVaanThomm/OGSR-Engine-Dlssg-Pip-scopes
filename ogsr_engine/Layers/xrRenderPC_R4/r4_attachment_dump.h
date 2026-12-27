@@ -66,6 +66,7 @@
 #include "../../xrGame/ImmersionReplay.h"
 #include "../../xr_3da/igame_persistent.h"
 #include "../../xr_3da/environment.h"
+#include "../../xr_3da/thunderbolt.h"
 #include "../xrRender/xrRender_console.h"
 
 namespace r4dump {
@@ -230,9 +231,9 @@ inline void logDisplayInputs(const Fvector4& dof) {
     if (s.envPlay == s.curPlay || !g_pGamePersistent || !g_pGamePersistent->Environment().CurrentEnv) return;
     s.envPlay = s.curPlay;
     CEnvironment& e = g_pGamePersistent->Environment();
-    Msg("R4DUMP display play=%d rain=%.9g wetness=%.9g dof=%.9g,%.9g,%.9g,%.9g lamp_flares=%u", s.curPlay,
+    Msg("R4DUMP display play=%d rain=%.9g wetness=%.9g dof=%.9g,%.9g,%.9g,%.9g lamp_flares=%u thunderbolt=%d", s.curPlay,
         e.CurrentEnv->rain_density, e.wetness_factor, dof.x, dof.y, dof.z, dof.w,
-        s.flareFrame == unsigned(Device.dwFrame) ? s.flares : 0u);
+        s.flareFrame == unsigned(Device.dwFrame) ? s.flares : 0u, e.eff_Thunderbolt && e.eff_Thunderbolt->Active() ? 1 : 0);
 }
 // Call at the start of a view's phase_combine (before its first dump) with the pending history-reset
 // flag (main only; pass -1 for PiP) and the target sizes. Snapshots the TAA/jitter globals for that view.

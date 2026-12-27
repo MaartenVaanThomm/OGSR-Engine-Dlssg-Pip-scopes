@@ -1,0 +1,216 @@
+{
+ "author": "Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D",
+ "status": "draft",
+ "approver": "",
+ "note": "V6, vanilla standalone OGSR against ordinary R4; rules in docs/renderer/vulkan/N7_V6_LIMITS.md. Frames, class minimums and pins are signed by the lead before any V6 comparison colour is read. A class too small after signing is a failure or a new signed cycle, never a swapped frame. Nothing is loosened after a Vulkan frame is scored.",
+ "first_frame": 800,
+ "bad_pixel": {
+  "rgb_255": 6
+ },
+ "stages": [
+  "encoded",
+  "toned",
+  "combined",
+  "output",
+  "presented"
+ ],
+ "max_bad_ratio": {
+  "frame": 0.02,
+  "opaque": 0.02,
+  "unlit": 0.02,
+  "trees": 0.05,
+  "grass": 0.05,
+  "sky": 0.02,
+  "water": 0.02,
+  "weapon": 0.02,
+  "self_lit": 0.02,
+  "local_lit": 0.02,
+  "effects": 0.02,
+  "fire_effects": 0.02,
+  "ui": 0.02
+ },
+ "max_bias_255": 2,
+ "r4_repeat_max_bad_ratio": 0.001,
+ "exposure": {
+  "max_relative": 0.01,
+  "r4_repeat_max_relative": 0.002
+ },
+ "weapon": {
+  "max_depth": 0.02,
+  "max_coverage_mismatch": 0.001
+ },
+ "tiles": {
+  "size": 64,
+  "bad_share": 0.5,
+  "max_tiles": 0
+ },
+ "min_frame_gate_pixels": 1000,
+ "fault": {
+  "min_good_to_bad": 200,
+  "min_good_to_bad_per_bad_to_good": 20
+ },
+ "viewpoints": {
+  "day": {
+   "script_sha256": "",
+   "sunless_ltx_sha256": "",
+   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150],
+   "must_plays": [],
+   "census_file": "",
+   "census_sha256": "",
+   "r4_empty_entries": null,
+   "val_r4_empty_entries": null,
+   "ltx_sha256": "",
+   "imr_sha256": "",
+   "val_script_sha256": "",
+   "time": "13:05",
+   "dry_weather": true,
+   "frames": [],
+   "min_class_pixels": {
+    "opaque": 20000,
+    "unlit": 20000,
+    "trees": 20000,
+    "grass": 20000,
+    "sky": 20000,
+    "weapon": 20000,
+    "ui": 20000
+   },
+   "faults": {
+    "blend_linear": {
+     "stage": "encoded",
+     "class": null,
+     "min_pixels": null
+    }
+   },
+   "control": true,
+   "shared_fault": true,
+   "placed": true
+  },
+  "night": {
+   "script_sha256": "",
+   "sunless_ltx_sha256": "",
+   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150],
+   "must_plays": [],
+   "census_file": "",
+   "census_sha256": "",
+   "r4_empty_entries": null,
+   "ltx_sha256": "",
+   "imr_sha256": "",
+   "time": "23:00",
+   "dry_weather": true,
+   "frames": [],
+   "min_class_pixels": {
+    "local_lit": 20000
+   },
+   "faults": {
+    "no_particles": {
+     "stage": "encoded",
+     "class": "effects",
+     "min_pixels": null
+    }
+   },
+   "control": true,
+   "shared_fault": true,
+   "placed": true
+  },
+  "sun": {
+   "script_sha256": "",
+   "sunless_ltx_sha256": "",
+   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150, 1200],
+   "must_plays": [],
+   "census_file": "",
+   "census_sha256": "",
+   "r4_empty_entries": null,
+   "ltx_sha256": "",
+   "imr_sha256": "",
+   "time": "08:00",
+   "dry_weather": true,
+   "frames": [],
+   "min_class_pixels": {
+    "opaque": 20000,
+    "unlit": 20000,
+    "grass": 20000,
+    "sky": 20000,
+    "weapon": 20000,
+    "ui": 20000
+   },
+   "faults": {
+    "no_shafts": {
+     "stage": "combined",
+     "class": null,
+     "min_pixels": null
+    }
+   },
+   "control": true,
+   "shared_fault": true,
+   "placed": true
+  },
+  "pond": {
+   "script_sha256": "",
+   "sunless_ltx_sha256": "",
+   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150],
+   "must_plays": [],
+   "census_file": "",
+   "census_sha256": "",
+   "r4_empty_entries": null,
+   "level_sha256": "",
+   "ltx_sha256": "",
+   "imr_sha256": "",
+   "time": "13:05",
+   "dry_weather": true,
+   "frames": [],
+   "min_class_pixels": {
+    "sky": 20000,
+    "water": 20000
+   },
+   "faults": {
+    "no_water": {
+     "stage": "encoded",
+     "class": "water",
+     "min_pixels": null
+    }
+   },
+   "control": true,
+   "shared_fault": true,
+   "placed": true
+  },
+  "shots": {
+   "script_sha256": "",
+   "sunless_ltx_sha256": "",
+   "candidates": [800, 900, 980, 995, 1000, 1005, 1010, 1020, 1040, 1070, 1120, 1200],
+   "must_plays": [],
+   "census_file": "",
+   "census_sha256": "",
+   "r4_empty_entries": null,
+   "ltx_sha256": "",
+   "imr_sha256": "",
+   "time": "13:05",
+   "dry_weather": true,
+   "frames": [],
+   "min_class_pixels": {
+    "effects": 20000,
+    "sky": 20000,
+    "unlit": 20000,
+    "weapon": 20000,
+    "ui": 20000
+   },
+   "faults": {
+    "no_particles": {
+     "stage": "encoded",
+     "class": "effects",
+     "min_pixels": null
+    }
+   },
+   "control": true,
+   "shared_fault": true,
+   "placed": true
+  }
+ },
+ "release_module_sha256": "",
+ "release_exe_sha256": "",
+ "test_module_sha256": "",
+ "sav_sha256": "",
+ "launcher_sha256": {},
+ "scorer_sha256": "",
+ "weapon_texture": "wpn\\wpn_ak74",
+ "val_weapon_texture": "wpn\\wpn_val"
+}

@@ -65,10 +65,17 @@ class Validation(unittest.TestCase):
     def test_switch_missing(self):
         self.fails(" -vk_validation", "", "command line")
 
-    def test_other_messages_are_listed(self):
+    def test_other_messages_fail_with_clean_counts(self):
         late = NOISE.splitlines()[0]
         text = GOOD.replace("R5VK game teardown", f"R5VK game validation ERROR: bad\n{late}\nR5VK game teardown")
-        self.assertEqual(self.run_check(text)[1]["other_messages"], ["R5VK game validation ERROR: bad", late])
+        code, result = self.run_check(text)
+        self.assertEqual((code, result["pass"]), (1, False))
+        self.assertEqual(result["other_messages"], ["R5VK game validation ERROR: bad", late])
+
+    def test_without_teardown_the_rest_still_holds(self):
+        text = GOOD.replace("R5VK game teardown ", "R5VK game gone ")
+        self.assertEqual(v.check_log(text, teardown=False)[0], [])
+        self.assertTrue(v.check_log(text + "R5VK game validation ERROR: bad\n", teardown=False)[0])
 
     def test_missing_log(self):
         with contextlib.redirect_stdout(io.StringIO()):
