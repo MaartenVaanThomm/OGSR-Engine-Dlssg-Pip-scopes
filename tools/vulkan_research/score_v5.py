@@ -234,6 +234,29 @@ def check_modules(runs, limits):
     need(release not in test.values(), f"a test-DLL run used the release DLL: {sorted(test)}")
 
 
+def shared_fault(view, frames):
+    """V6: one test-DLL run is the control before fault_from and the planted fault from it on.
+    Returns (fault name, its spec, control frames, fault frames)."""
+    start = view.get("fault_from")
+    need(isinstance(start, int), "shared fault: the limits set no fault_from")
+    before = [f for f in frames if f < start]
+    after = [f for f in frames if f >= start]
+    need(len(set(frames)) == 4 and len(before) == 2 and len(after) == 2,
+         f"shared fault: want two frames before {start} and two from it on, the limits have {frames}")
+    need(len(view["faults"]) == 1, "shared fault: the viewpoint must have exactly one fault")
+    (name, spec), = view["faults"].items()
+    need(spec.get("class") and spec.get("min_pixels"), f"shared fault: the limits name no class and size for {name}")
+    return name, spec, before, after
+
+
+def check_fault_log(run, name, before, after):
+    """The module logged for every captured frame whether the fault was on."""
+    text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
+    for frame, want in [(f, "off") for f in before] + [(f, "on") for f in after]:
+        got = set(re.findall(rf"R5VK collect fault play={frame} state=(\w+)", text))
+        need(got == {want}, f"{name}: frame {frame} must log the fault as {want}, the log has {sorted(got)}")
+
+
 def vk_exposure(run, frame):
     return float(v3.read(run / "m" / f"f{frame}" / "main.exposure.raw", "<f4", (1,))[0])
 
@@ -287,6 +310,8 @@ def score(args):
     need(view.get("before_exposure_settles") or min(frames) >= limits["first_frame"],
          f"frames before {limits['first_frame']}: the exposure has not settled")
 
+    shared = shared_fault(view, frames) if view.get("shared_fault") else None
+
     replay_set = "v6" if "day" in limits["viewpoints"] else "v5"
     runs = {"r4-a": args.r4_a, "r4-b": args.r4_b, "sunless": args.sunless, "nograss": args.nograss, "vk": args.vk}
     faults = dict(args.fault or [])
@@ -297,6 +322,9 @@ def score(args):
         if args.control:
             need(view.get("control"), f"{args.viewpoint} takes no control run")
             runs["control"] = args.control
+        if shared and (args.control or faults):
+            need(args.control and shared[0] in faults and faults[shared[0]].resolve() == args.control.resolve(),
+                 f"shared fault: --control and --fault {shared[0]}= must name the same run")
 
     base = v3.hashes(args.r4_a)
     if view.get("placed", args.viewpoint in PLACED):
@@ -320,7 +348,11 @@ def score(args):
                  f"{name}: wind of frame {frame} is missing or differs from r4-a")
         if name.startswith(("vk", "fault-")) or name == "control":
             expected = {"OGSR_VK_WORLD_CAPTURE": ".+"}
-            if name == "fault-no_grass":
+            if shared and name in ("control", f"fault-{shared[0]}"):
+                expected["OGSR_VK_V5_FAULT"] = re.escape(shared[0])
+                expected["OGSR_VK_V5_FAULT_FROM"] = str(view["fault_from"])
+                check_fault_log(run, name, shared[2], shared[3])
+            elif name == "fault-no_grass":
                 expected["OGSR_VK_NO_GRASS"] = "1"
             elif name.startswith("fault-"):
                 expected["OGSR_VK_V5_FAULT"] = re.escape(name[len("fault-"):])
@@ -337,6 +369,7 @@ def score(args):
 
     records = {name: manifest(run) for name, run in runs.items() if name in ("r4-a", "r4-b", "sunless", "nograss")}
     failures, report_frames, prepared, totals = [], {}, {}, {}
+    control_totals, fault_totals = {}, {}  # shared fault: the class sizes of each pair of frames
     for frame in frames:
         shape = r4_depth(args.r4_a, records["r4-a"], frame).shape
         matrix = np.array(records["r4-a"][(frame, "gbuffer", "depth")]["view_projection"], np.float32)
@@ -347,6 +380,9 @@ def score(args):
         classes, geometry, weapon = classes_of(args, view, limits, frame, runs, records, shape)
         for name, mask in classes.items():
             totals[name] = totals.get(name, 0) + int(mask.sum())
+            if shared:
+                part = control_totals if frame in shared[2] else fault_totals
+                part[name] = part.get(name, 0) + int(mask.sum())
         ref = r4_planes(args.r4_a, records["r4-a"], frame, stages)
         repeat = r4_planes(args.r4_b, records["r4-b"], frame, stages)
         repeat_geometry = plane(args.r4_b, records["r4-b"], frame, "gbuffer", "position")[..., 2] != 0
@@ -376,8 +412,13 @@ def score(args):
     ratios = {n: limits["r4_repeat_max_bad_ratio"] for n in totals}
     over = {"r4_repeat": gate_pooled(failures, "r4_repeat", report_frames, stages, ratios, limits["max_bias_255"])}
     for name, need_pixels in view["min_class_pixels"].items():
-        if totals.get(name, 0) < need_pixels:
-            failures.append(f"only {totals.get(name, 0)} {name} pixels over all frames, need {need_pixels}")
+        got, where = (control_totals, "the control frames") if shared else (totals, "all frames")
+        if got.get(name, 0) < need_pixels:
+            failures.append(f"only {got.get(name, 0)} {name} pixels over {where}, need {need_pixels}")
+    if shared:
+        kind, need_pixels = shared[1]["class"], shared[1]["min_pixels"]
+        if fault_totals.get(kind, 0) < need_pixels:
+            failures.append(f"only {fault_totals.get(kind, 0)} {kind} pixels over the fault frames, need {need_pixels}")
 
     report = {"viewpoint": args.viewpoint, "limits": limits, "frames": report_frames, "class_pixels": totals,
               "draw_counts": counts, "not_covered": not_covered, "over_frames": over, "failures": failures}
@@ -387,6 +428,7 @@ def score(args):
         return report
 
     moved = {name: [0, 0] for name in faults}
+    control_failed = False
     for frame in frames:
         ref, classes, geometry, weapon, exposure, shape = prepared[frame]
         entry = report_frames[str(frame)]
@@ -413,6 +455,8 @@ def score(args):
         if differs:
             failures.append(f"frame {frame} Vulkan repeat differs: {', '.join(differs)}")
         for name, run in faults.items():
+            if shared and frame not in shared[3]:
+                continue
             stage = view["faults"][name]["stage"]
             v3.check_matrix(np.array(records["r4-a"][(frame, "gbuffer", "depth")]["view_projection"], np.float32),
                             v3.read(run / "l" / f"f{frame}" / "main.vp", "<f4", (16,)), f"{name} frame {frame}")
@@ -425,15 +469,20 @@ def score(args):
             for earlier in stages[:stages.index(stage)]:
                 if not np.array_equal(faulted[earlier], got[earlier]):
                     failures.append(f"fault {name} frame {frame}: it already changes {earlier}, before {stage}")
-        if "control" in runs:
+        if "control" in runs and (not shared or frame in shared[2]):
             differs = v4.differing_files(args.vk, args.control, frame)
             entry["control_differs"] = differs
             if differs:
+                control_failed = True
                 failures.append(f"frame {frame} test DLL without a fault differs from vk: {', '.join(differs)}")
     over["vk"] = gate_pooled(failures, "vk", report_frames, stages, limits["max_bad_ratio"], limits["max_bias_255"])
     rule = limits["fault"]
     report["faults"] = {}
     for name, (worse, better) in moved.items():
+        if shared and control_failed:
+            report["faults"][name] = {"void": "the control part of the shared run failed"}
+            failures.append(f"fault {name} does not count: the control part of its run failed")
+            continue
         report["faults"][name] = {"good_to_bad": worse, "bad_to_good": better}
         if worse < rule["min_good_to_bad"] or worse < rule["min_good_to_bad_per_bad_to_good"] * better:
             failures.append(f"fault {name} not detected: {worse} good to bad, {better} bad to good")

@@ -26,6 +26,20 @@ Run conditions, not tolerances. A run that breaks one is refused and repeated.
 
 `run.ltx` is the ltx the engine rewrote on exit. Run folders made before it was saved are checked by their log only.
 
+## Control and planted fault in one run
+
+Approved by the lead; binding when these criteria are signed. The test DLL runs once per viewpoint with `OGSR_VK_V5_FAULT=<name>` and `OGSR_VK_V5_FAULT_FROM=<play>`: four scored frames F1 to F4, F1 and F2 before that play, F3 and F4 from it on. `vk`, `vk-b`, `r4-a`, `r4-b` and the other R4 runs capture all four.
+
+| Rule | |
+|---|---|
+| Frames | chosen from the R4 scouting only; they, the gap between F2 and F3 and the class sizes are fixed before any Vulkan colour is read |
+| Class sizes | F1 and F2 together meet the viewpoint's class minimums; F3 and F4 together meet the fault's `class` and `min_pixels` |
+| Log | each captured frame logs `R5VK collect fault play=<n> state=off\|on`; refused unless `off` on F1, F2 and `on` on F3, F4 |
+| Control | F1 and F2: every capture file byte-identical to `vk`. If it fails, the fault part does not count |
+| Fault | F3 and F4: earlier stages identical to `vk`; the fault counts are summed over these two |
+
+`class` and `min_pixels` are `null` where no ruling names them yet (`day`, `sun`, and the size on `night`); the scorer refuses such a viewpoint until they are set.
+
 ## Known log line
 
 `LEVELUI error incomplete_selection 0 of 3` is logged by the old N6 flat route at shutdown. It is not a UI capture failure (the UI is scored from `m\f<play>\main.display.presented.raw`). `check_run.py` accepts exactly this line and refuses any other `LEVELUI error`.

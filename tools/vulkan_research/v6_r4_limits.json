@@ -64,10 +64,13 @@
    },
    "faults": {
     "blend_linear": {
-     "stage": "encoded"
+     "stage": "encoded",
+     "class": null,
+     "min_pixels": null
     }
    },
    "control": true,
+   "shared_fault": true,
    "placed": true
   },
   "night": {
@@ -79,10 +82,13 @@
    },
    "faults": {
     "no_particles": {
-     "stage": "encoded"
+     "stage": "encoded",
+     "class": "effects",
+     "min_pixels": null
     }
    },
    "control": true,
+   "shared_fault": true,
    "placed": true
   },
   "sun": {
@@ -99,10 +105,13 @@
    },
    "faults": {
     "no_shafts": {
-     "stage": "combined"
+     "stage": "combined",
+     "class": null,
+     "min_pixels": null
     }
    },
    "control": true,
+   "shared_fault": true,
    "placed": true
   },
   "pond": {
@@ -115,10 +124,13 @@
    },
    "faults": {
     "no_water": {
-     "stage": "encoded"
+     "stage": "encoded",
+     "class": "water",
+     "min_pixels": 20000
     }
    },
    "control": true,
+   "shared_fault": true,
    "placed": true
   },
   "shots": {
@@ -134,10 +146,13 @@
    },
    "faults": {
     "no_particles": {
-     "stage": "encoded"
+     "stage": "encoded",
+     "class": "effects",
+     "min_pixels": 20000
     }
    },
    "control": true,
+   "shared_fault": true,
    "placed": true
   }
  },
