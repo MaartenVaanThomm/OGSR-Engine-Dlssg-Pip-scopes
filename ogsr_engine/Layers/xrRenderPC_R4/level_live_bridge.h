@@ -3171,6 +3171,12 @@ inline void commit(
         s.frameSequencer.cut(level_frame::ViewId::Pip);
         s.sequencerBridgeGeneration = s.generation;
     }
+    // A view submitted earlier was dropped at presentation: its history is not one.
+    if (level_backend::takeLateDrop()) {
+        s.frameSequencer.cut(level_frame::ViewId::Main);
+        s.frameSequencer.cut(level_frame::ViewId::Pip);
+        s.hasPrevViewProjection[0] = s.hasPrevViewProjection[1] = false;
+    }
     // N8 M1 fix F3: camera-cut invalidation on the native path, using
     // the same thresholds as the R4 temporal-history reset that the
     // native branch returns before reaching (r4_R_render.cpp:528).
@@ -3476,14 +3482,14 @@ inline void commit(
 #endif
     if (s.native) {
         if (level_backend::wantsPost())
-            view.postDof = level_backend::postDof(renderer.Target, pip, ps_pnv_mode);
+            view.postDof = level_backend::postDof(renderer.Target, pip, level_interactive::packedPnvMode(ps_pnv_mode));
         const level_post_bloom::ImageCorrections imageCorrections{
             ps_r2_img_exposure, ps_r2_img_gamma, ps_r2_img_saturation,
             {ps_r2_img_cg.x, ps_r2_img_cg.y, ps_r2_img_cg.z}};
         const level_post_bloom::ColorGrade grade{imageCorrections.exposure, imageCorrections.saturation,
             imageCorrections.color, ps_r2_ls_flags.test(R2FLAGEXT_USE_ACES) != 0};
         if (!pip) {
-            view.postBloomGates = {shader_exports.get_hud_params().x, scope_fake_radius, ps_pnv_mode};
+            view.postBloomGates = {shader_exports.get_hud_params().x, scope_fake_radius, level_interactive::packedPnvMode(ps_pnv_mode)};
             if (s.gradePresent && !level_backend::legacyN7Mode()) {
                 static const bool syntheticPost = std::strstr(GetCommandLineA(), "-level_post_trace_test") ||
                     std::strstr(GetCommandLineA(), "-ptt");
@@ -3492,7 +3498,7 @@ inline void commit(
                         ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG) != 0, grade};
                 }
                 if (auto* target = renderer.Target) {
-                    const bool heatvision = level_post_dof::isHeatvision(ps_pnv_mode);
+                    const bool heatvision = level_post_dof::isHeatvision(level_interactive::packedPnvMode(ps_pnv_mode));
                     auto& shafts = view.postShafts;
                     shafts.display = {target->GetDisplayWidth(), target->GetDisplayHeight()};
                     if (heatvision || !ps_r_sun_shafts ||
@@ -3582,8 +3588,8 @@ inline void commit(
             view.postBloom.screenRes = renderer.Target
                 ? level_post_bloom::Extent{renderer.Target->GetDisplayWidth(), renderer.Target->GetDisplayHeight()}
                 : level_post_bloom::Extent{Device.dwWidth, Device.dwHeight};
-            view.postBloom.maskEnabled = ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK);
-            view.postBloom.maskControl = ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK_CONTROL);
+            view.postBloom.maskEnabled = !level_interactive::enabled() && ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK);
+            view.postBloom.maskControl = !level_interactive::enabled() && ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK_CONTROL);
             view.postBloom.grade = grade;
         }
         if (level_backend::collecting())
@@ -3603,8 +3609,13 @@ inline void commit(
         }
         // N8 M1 1D: only an actually enqueued view arms its history for
         // the next frame; a skipped present must never commit.
-        s.frameSequencer.commitPresented(level_frame::viewId(pip),
-            view.frameRecord.aaEnabled);
+        // A dropped view commits no history: the next one starts afresh.
+        if (level_backend::dropped()) {
+            s.frameSequencer.cut(level_frame::viewId(pip));
+            s.hasPrevViewProjection[pip ? 1 : 0] = false;
+        } else
+            s.frameSequencer.commitPresented(level_frame::viewId(pip),
+                view.frameRecord.aaEnabled);
         if (level_backend::wantsPost() && !s.root.empty())
             level_backend::logPostDof(view.postDof, pip, frame, playIdx, sampled);
     }

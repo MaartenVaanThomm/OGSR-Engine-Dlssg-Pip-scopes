@@ -1,12 +1,88 @@
 #pragma once
 
-// User settings the Vulkan route refuses by name, as far as they are plain switches with a CPU test.
-// Standard library only. Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+// User settings the Vulkan route refuses by name, and what the interactive preview does with them.
+// Standard library only. Authors: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+
+#include <map>
+#include <string>
+#include <vector>
 
 namespace vk_refused
 {
+// Set while the loaded level has the near-terrain shaders built for parallax ("deffer_terrain_high*").
+// A settings change does not rebuild them; loading a level does.
+inline bool terrainHighLoaded = false;
+
 // r_terrain_parallax_enable (VF-4): near terrain then needs four height maps and a parallax loop
 // the Vulkan route lacks, so the frame would be drawn flat with the wrong depth. Tested every frame,
 // in replay and interactive runs alike. Drawing it: N8.
-inline const char* terrainSetting(bool terrainParallax) { return terrainParallax ? "terrain_parallax" : nullptr; }
+inline const char* terrainSetting(bool terrainParallax, bool highLoaded = false)
+{
+    if (terrainParallax)
+        return "terrain_parallax";
+    return highLoaded ? "terrain_parallax_reload" : nullptr;
+}
+
+// What one view does with the names that are on. A replay refuses on any of them. The interactive
+// preview draws the view and logs the name, except for a name whose picture would be wrong: it drops
+// that view. Both kinds can be on together, so a drawn name never hides a dropping one.
+class Gate
+{
+public:
+    void begin(bool interactive)
+    {
+        interactive_ = interactive;
+        now_.clear();
+        drop_ = nullptr;
+    }
+    // True: the caller refuses the view with this name (replay).
+    bool refuse(const char* name, bool drops = false)
+    {
+        if (!interactive_)
+            return true;
+        now_.push_back(name);
+        if (drops && !drop_)
+            drop_ = name;
+        return false;
+    }
+    // The first dropping name of this view, nullptr: draw it.
+    const char* dropName() const { return drop_; }
+
+    // Once per view: log(name, true) when a name appears, log(name, false) when it stops.
+    // Main and PiP views share a name, so aiming in and out does not repeat its lines.
+    template <class Log> void finish(bool pip, Log&& log)
+    {
+        const unsigned bit = pip ? 2u : 1u;
+        // No PiP view since the last main view: the lens is closed, its names are over.
+        const unsigned gone = !pip && !pipSeen_ ? 3u : bit;
+        pipSeen_ = pip;
+        for (const char* name : now_)
+        {
+            unsigned& views = active_[name];
+            if (!views)
+                log(name, true);
+            views |= bit;
+        }
+        for (auto it = active_.begin(); it != active_.end();)
+        {
+            bool here = false;
+            for (const char* name : now_)
+                here = here || it->first == name;
+            it->second &= ~(here ? gone & ~bit : gone);
+            if (it->second)
+                ++it;
+            else
+            {
+                log(it->first.c_str(), false);
+                it = active_.erase(it);
+            }
+        }
+    }
+
+private:
+    std::map<std::string, unsigned> active_; // name -> views it is on in
+    std::vector<const char*> now_;
+    const char* drop_ = nullptr;
+    bool interactive_ = false, pipSeen_ = false;
+};
 }

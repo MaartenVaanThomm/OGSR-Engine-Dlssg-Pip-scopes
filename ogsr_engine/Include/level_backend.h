@@ -48,6 +48,10 @@ public:
 
     // One completed view. False rejects the frame; rejectInfo then names the guard.
     virtual bool submit(const level_view::View&) { return false; }
+    // The last submit() accepted a view that will not be presented.
+    virtual bool dropped() const { return false; }
+    // A view submit() took was not presented after all; true once.
+    virtual bool takeLateDrop() { return false; }
     virtual void rejectInfo(const char** guard, int* ordinal, long* hr)
     {
         *guard = "no_backend";
@@ -80,5 +84,7 @@ inline bool textureBegin(uint32_t count, const level_texture::Sampler& sampler) 
 inline bool textureUpload(const level_texture::Image& image, uint64_t& verifiedHash) { return active().textureUpload(image, verifiedHash); }
 inline bool textureEnd() { return active().textureEnd(); }
 inline bool submit(const level_view::View& view) { return active().submit(view); }
+inline bool dropped() { return active().dropped(); }
+inline bool takeLateDrop() { return active().takeLateDrop(); }
 inline void rejectInfo(const char** guard, int* ordinal, long* hr) { active().rejectInfo(guard, ordinal, hr); }
 } // namespace level_backend

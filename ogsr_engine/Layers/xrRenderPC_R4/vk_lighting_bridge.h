@@ -108,6 +108,7 @@
 #include "../../xrGame/ImmersionReplay.h"
 #include "../../xr_3da/IGame_Persistent.h"
 #include "r4.h" // CRender, CLight_DB (read-only use)
+#include "level_interactive.h"
 
 namespace vk_lighting_bridge {
 
@@ -372,7 +373,7 @@ inline bool prepare(
         return false;
     }
     CEnvDescriptorMixer& envdesc = *g_pGamePersistent->Environment().CurrentEnv;
-    const float minamb = ps_pnv_mode == 1 ? 0.005f : 0.001f;
+    const float minamb = level_interactive::packedPnvMode(ps_pnv_mode) == 1 ? 0.005f : 0.001f;
     Fvector4 ambclr = {std::max(envdesc.ambient.x * 2, minamb), std::max(envdesc.ambient.y * 2, minamb), std::max(envdesc.ambient.z * 2, minamb), 0};
     ambclr.mul(ps_r2_sun_lumscale_amb);
 

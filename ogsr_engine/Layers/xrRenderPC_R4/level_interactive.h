@@ -21,4 +21,7 @@ inline bool enabled() noexcept
     }();
     return result;
 }
+
+// Night and heat vision are not drawn: the preview packs the view without them. Replay is unchanged.
+inline int packedPnvMode(int mode) noexcept { return enabled() ? 0 : mode; }
 }

@@ -6,6 +6,7 @@
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "vk_flat_bridge.h"
@@ -80,17 +81,19 @@ class VkLevelBackend final : public level_backend::Backend
     // Run-time conditions the interactive preview draws without: frames it happened in, last of them.
     std::map<std::string, std::pair<uint32_t, uint32_t>> notDrawn;
 
-    // A condition of the game state, not a user setting: true refuses the view. The
-    // interactive preview logs it and goes on.
-    bool refuseCondition(const char* name)
+    vk_refused::Gate gate;
+    bool droppedView = false, lateDrop = false;
+
+    // A name that is on: true refuses the view (replay). The interactive preview goes on;
+    // drops marks a view it must not draw.
+    bool refuseCondition(const char* name, bool drops = false)
     {
-        if (!level_interactive::enabled())
+        if (gate.refuse(name, drops))
             return true;
         auto& [frames, last] = notDrawn[name];
         if (!frames || last != Device.dwFrame)
         {
-            if (!frames++)
-                Msg("R5VK collect NOT DRAWN %s", name);
+            ++frames;
             last = Device.dwFrame;
         }
         return false;
@@ -111,42 +114,47 @@ class VkLevelBackend final : public level_backend::Backend
         const auto& dof = shader_exports.get_dof_params();
         if ((!fis_zero(dof.x) || !fis_zero(dof.y) || !fis_zero(dof.z) || !fis_zero(dof.w)) && refuseCondition("depth_of_field"))
             return "depth_of_field";
-        if (!fis_zero(ps_ssfx_lut.x))
+        if ((!fis_zero(ps_ssfx_lut.x)) && refuseCondition("ssfx_lut"))
             return "ssfx_lut";
-        if (ext(R2FLAGEXT_VISOR_REFL_CONTROL) && ext(R2FLAGEXT_VISOR_REFL))
+        if ((ext(R2FLAGEXT_VISOR_REFL_CONTROL) && ext(R2FLAGEXT_VISOR_REFL)) && refuseCondition("visor"))
             return "visor";
-        if (ext(R2FLAGEXT_MASK_CONTROL) && ext(R2FLAGEXT_MASK))
+        if ((ext(R2FLAGEXT_MASK_CONTROL) && ext(R2FLAGEXT_MASK)) && refuseCondition("gas_mask"))
             return "gas_mask";
-        if (ps_pnv_mode == 1)
+        if ((ps_pnv_mode == 1) && refuseCondition("night_vision"))
             return "night_vision";
-        if (ps_pnv_mode == 2 || ps_pnv_mode == 3)
+        if ((ps_pnv_mode == 2 || ps_pnv_mode == 3) && refuseCondition("heat_vision"))
             return "heat_vision";
-        if (ext(R2FLAGEXT_RAIN_DROPS))
+        // The preview reports it only when R4 would draw it (both bits).
+        if (ext(R2FLAGEXT_RAIN_DROPS) && (!level_interactive::enabled() || ext(R2FLAGEXT_RAIN_DROPS_CONTROL)) &&
+            refuseCondition("rain_drops"))
             return "rain_drops";
-        if (ext(R2FLAGEXT_MOTION_BLUR))
+        if ((ext(R2FLAGEXT_MOTION_BLUR)) && refuseCondition("motion_blur"))
             return "motion_blur";
-        if (on(R2FLAG_SSFX_SKY_DEBANDING))
+        if ((on(R2FLAG_SSFX_SKY_DEBANDING)) && refuseCondition("sky_debanding"))
             return "sky_debanding";
-        if (on(R2FLAG_SSFX_INDIRECT_LIGHT))
+        if ((on(R2FLAG_SSFX_INDIRECT_LIGHT)) && refuseCondition("indirect_light"))
             return "indirect_light";
-        if (const char* name = vk_refused::terrainSetting(ext(R2FLAGEXT_TERRAIN_PARALLAX)))
-            return name;
+        if (const char* name = vk_refused::terrainSetting(ext(R2FLAGEXT_TERRAIN_PARALLAX), vk_refused::terrainHighLoaded))
+            if (refuseCondition(name, true))
+                return name;
         const CRenderTarget* target = RImplementation.Target;
         if (target && target->u_need_CM() && refuseCondition("color_map"))
             return "color_map";
-        if (ext(R2FLAGEXT_LENS_FLARE) && r_lens_flare_mode == old_style_flare)
+        if ((ext(R2FLAGEXT_LENS_FLARE) && r_lens_flare_mode == old_style_flare) && refuseCondition("old_style_flare"))
             return "old_style_flare";
         // accum_spot draws a lamp flare for each of these.
         if (ext(R2FLAGEXT_LENS_FLARE))
         {
+            bool lampFlare = false;
             const light_Package& lights = RImplementation.Lights.package;
             for (const auto* list : {&lights.v_spot, &lights.v_shadowed})
                 for (const light* L : *list)
-                    if (L->flags.bFlare && L->flags.type != IRender_Light::POINT)
-                        return "lamp_flares";
+                    lampFlare = lampFlare || (L->flags.bFlare && L->flags.type != IRender_Light::POINT);
+            if (lampFlare && refuseCondition("lamp_flares"))
+                return "lamp_flares";
         }
         // render_phase_sun.cpp:373: grass in the sun shadow maps, which the collector does not read.
-        if (on(R2FLAG_SUN_DETAILS) && !Device.dwPrecacheFrame)
+        if ((on(R2FLAG_SUN_DETAILS) && !Device.dwPrecacheFrame) && refuseCondition("sun_details"))
             return "sun_details";
         // accum_volumetric: each shadowed light that is marked volumetric.
         if (on(R2FLAG_VOLUMETRIC_LIGHTS))
@@ -163,7 +171,7 @@ class VkLevelBackend final : public level_backend::Backend
         if (!pip && g_hud && g_hud->RenderActiveItemUIQuery() && refuseCondition("item_ui"))
             return "item_ui";
         // accum_direct_volumetric: the volumetric sun shafts.
-        if (!pip && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_VOLUMETRIC))
+        if ((!pip && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_VOLUMETRIC)) && refuseCondition("sunshafts_volumetric"))
             return "sunshafts_volumetric";
         if (g_pGamePersistent && g_pGamePersistent->Environment().CurrentEnv)
         {
@@ -200,17 +208,21 @@ class VkLevelBackend final : public level_backend::Backend
         }
         if (ps_r_pp_aa_mode && refuseCondition("anti_aliasing"))
             return "anti_aliasing";
-        if (ps_r_ao_quality)
+        if ((ps_r_ao_quality) && refuseCondition("ambient_occlusion"))
             return "ambient_occlusion";
-        if (on(R2FLAGEXT_SSFX_SHADOWS))
+        if ((on(R2FLAGEXT_SSFX_SHADOWS)) && refuseCondition("ssfx_shadows"))
             return "ssfx_shadows";
-        if (on(R2FLAGEXT_SSFX_SSS))
+        if ((on(R2FLAGEXT_SSFX_SSS)) && refuseCondition("ssfx_sss"))
             return "ssfx_sss";
-        if (RImplementation.levelFogVolumes && on(R3FLAG_VOLUMETRIC_SMOKE))
+        if ((RImplementation.levelFogVolumes && on(R3FLAG_VOLUMETRIC_SMOKE)) && refuseCondition("volumetric_smoke"))
             return "volumetric_smoke";
         // The only shafts N7 has are the OGSE ones.
-        if (!pip && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR)
+        if ((!pip && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR) && refuseCondition("sunshafts_manowar"))
             return "sunshafts_manowar";
+        // The module resolves submitFrame frames with R4's height fog and does
+        // not read View::heightFog yet.
+        if (!on(R2FLAG_SSFX_HEIGHT_FOG) && refuseCondition("height_fog_off", true))
+            return "height_fog_off";
         return nullptr;
     }
 
@@ -232,9 +244,27 @@ class VkLevelBackend final : public level_backend::Backend
             pending.view.play, token.c_str(), ordinal, fatal ? 1u : 0u);
         if (!fatal && pending.view.play == level_live::kUnavailablePlay)
             dropPreplay(token);
+        droppedView = !fatal;
         storage.reset();
         return !fatal;
     }
+
+    // The preview's own drop: no picture for this view, and the game goes on.
+    bool dropView(const std::string& token)
+    {
+        rejected = token;
+        rejectedOrdinal = -1;
+        Msg("R5VK collect validate result=FAIL dev=%u play=%u token=%s ordinal=-1 fatal=0", pending.view.frame,
+            pending.view.play, token.c_str());
+        if (pending.view.play == level_live::kUnavailablePlay)
+            dropPreplay(token);
+        droppedView = true;
+        storage.reset();
+        return true;
+    }
+
+    bool dropped() const override { return droppedView; }
+    bool takeLateDrop() override { return std::exchange(lateDrop, false); }
 
     void dropPreplay(const std::string& token)
     {
@@ -373,6 +403,7 @@ public:
 
     bool levelBegin() override
     {
+        vk_refused::terrainHighLoaded = false;
         clear();
         ++generation;
         return true;
@@ -429,6 +460,7 @@ public:
     bool levelUnload() override
     {
         const bool ok = !moduleHasLevel || (vk_game::api && vk_game::api->unloadWorld(generation));
+        vk_refused::terrainHighLoaded = false;
         clear();
         return ok;
     }
@@ -476,6 +508,7 @@ public:
     bool submit(const level_view::View& source) override
     {
         hasPending = false;
+        droppedView = false;
         if (!source.deferred)
         {
             // The boot view carries no deferred packet.
@@ -489,12 +522,16 @@ public:
             ++preplaySubmitted;
         else if (!loggedPreplay)
             reportPreplay();
+        gate.begin(level_interactive::enabled());
         if (const char* setting = refusedSetting(source.pip, source.play))
             return reject(setting);
-        // The module resolves submitFrame frames with R4's height fog and does
-        // not read View::heightFog yet.
-        if (!ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG))
-            return reject("height_fog_off");
+        gate.finish(source.pip, [](const char* name, bool appeared) {
+            Msg("R5VK collect %s %s", appeared ? "NOT DRAWN" : "DRAWN AGAIN", name);
+            if (appeared && std::string_view(name) == "terrain_parallax_reload")
+                Msg("R5VK collect reload the level: its terrain shaders are still built for parallax");
+        });
+        if (const char* drop = gate.dropName())
+            return dropView(drop);
         applyControl();
         if (!buildScene())
             return reject("marshal_failed");
@@ -553,7 +590,10 @@ public:
         }
         hasPending = false;
         if (pending.view.frame != Device.dwFrame)
+        {
+            lateDrop = true;
             return;
+        }
         pending.frame.ui = hasUi ? &ui.flat : nullptr;
         uint32_t ordinal = 0;
         std::string token;
@@ -561,6 +601,7 @@ public:
         {
             if (!reject(token, static_cast<int>(ordinal)))
                 vk_game::failed = true;
+            lateDrop = true;
             return;
         }
         // The full frame is checked and captured; the module gets what it draws.
@@ -625,6 +666,7 @@ public:
         result.bytes = sizeof(result);
         if (!vk_game::api->submitFrame(&submitted, &result))
         {
+            lateDrop = true;
             // Without the module's level upload (V3a) nothing can be drawn.
             if (moduleHasLevel && vk_collect::dropSubmit(result.status, pending.view.play, ImmersionReplay::ReferenceActive()))
             {

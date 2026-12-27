@@ -4,6 +4,7 @@
 // Adaptation: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 #include "stdafx.h"
 #include "level_scope_lens.h"
+#include "../../Include/vk_refused_settings.h"
 #include "../../xr_3da/xr_object.h" // CObject::ID for DYNINV, same as LightTrack
 #include "../xrRenderPC_R4/level_live_bridge.h"
 #include "../../Include/level_hand_identity.h" // N6 M3 player-hand identity (levelHandSlot)
@@ -617,7 +618,15 @@ void R_dsgraph_structure::collect_graph_static()
                         level_live_bridge::state().draws.size() > staticMaterialFirst)
                     {
                         level_gloss::Binding gloss{};
-                        if (!level_gloss_loader::bind(it->first, gloss))
+                        // Near-terrain shaders exist only for parallax: the Vulkan route refuses them by
+                        // name (vk_refused_settings.h), so a replay's missing binding is not the error.
+                        const SPass* terrain = it->first;
+                        const bool parallaxTerrain = terrain && terrain->ps._get() &&
+                            std::string_view(terrain->ps->cName.c_str()).starts_with("deffer_terrain_high") &&
+                            level_backend::collecting();
+                        if (parallaxTerrain)
+                            vk_refused::terrainHighLoaded = true;
+                        if (!level_gloss_loader::bind(it->first, gloss) && !parallaxTerrain)
                         {
                             // Include the actual failed variant in the tester log.
                             const SPass* pass = it->first;
