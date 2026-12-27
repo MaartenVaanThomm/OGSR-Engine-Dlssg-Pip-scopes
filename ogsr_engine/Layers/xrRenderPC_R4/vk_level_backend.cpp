@@ -242,11 +242,7 @@ class VkLevelBackend final : public level_backend::Backend
 
     // Priority-1 dynamic meshes: R4 draws them in render_forward, the module only the particle
     // effects of pass 0. A log line, not a refusal: on a change, and on every capture frame.
-    struct DynamicForward
-    {
-        uint32_t count = 0;
-        std::string shader;
-    };
+    using DynamicForward = std::map<std::string, uint32_t>; // shader -> meshes
     DynamicForward dynamicForward, dynamicForwardPass;
 
     void reportDynamicForward(bool captured, uint32_t play)
@@ -263,15 +259,13 @@ class VkLevelBackend final : public level_backend::Backend
                     count += pass || (item.pVisual && item.pVisual->Type != MT_PARTICLE_EFFECT);
                 if (!count)
                     continue;
-                DynamicForward& found = pass ? above : first;
-                if (!found.count)
-                    found.shader = key && key->ps ? key->ps->cName.c_str() : "-";
-                found.count += count;
+                (pass ? above : first)[key && key->ps ? key->ps->cName.c_str() : "-"] += count;
             }
-        const auto report = [&](const char* name, const DynamicForward& now, DynamicForward& last) {
-            if (now.count && (captured || now.count != last.count || now.shader != last.shader))
-                Msg("R5VK collect NOT DRAWN %s play=%u count=%u shader=%.64s", name, play, now.count, now.shader.c_str());
-            last = now;
+        const auto report = [&](const char* name, DynamicForward& now, DynamicForward& last) {
+            if (captured || now != last)
+                for (const auto& [shader, count] : now)
+                    Msg("R5VK collect NOT DRAWN %s play=%u count=%u shader=%.64s", name, play, count, shader.c_str());
+            last.swap(now);
         };
         report("dynamic_forward", first, dynamicForward);
         report("dynamic_forward_pass", above, dynamicForwardPass);
@@ -448,6 +442,8 @@ class VkLevelBackend final : public level_backend::Backend
         loggedDropped = false;
         preplaySubmitted = preplayDropped = 0;
         preplayTokens.clear();
+        dynamicForward.clear(); // the next level reports again
+        dynamicForwardPass.clear();
         loggedPreplay = false;
     }
 

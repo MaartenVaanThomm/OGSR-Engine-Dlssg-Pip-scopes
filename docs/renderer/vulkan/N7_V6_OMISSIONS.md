@@ -59,3 +59,14 @@ The pass table's near-terrain parallax row still says no refusal exists; the cod
 ## Not covered by the task
 
 S18 (sky and cloud textures keep one level) and S20 (flat overlay sampler) are not addressed here. S16 (sun source) is absent from this branch's base and present in the C5 branch.
+
+## C5 delta review (`C5_DELTA_REVIEW.md`, outside this repository)
+
+| ID | State |
+|---|---|
+| C5-01, C5-02, C5-06, C5-08, C5-09 | Changed on this branch; offscreen cases not run |
+| C5-04 | The S21 line covers the particle, transparent and water samplers too: they take the bias at texture begin |
+| C5-03 | Named deviation: the disc is not clipped against the previous position image, so it can add over sky where R4 discards |
+| C5-05 | N8 cleanup: `level_flare_bridge::detail::Access` downcasts a `CLensFlare` (undefined behaviour) |
+| C5-07 | N8 cleanup: the flare image cache lives as long as the process |
+| S-01 | Upstream bug for the owner: `CLensFlare::bRender` is not initialised (`xr_efflensflare.h:91`) |
