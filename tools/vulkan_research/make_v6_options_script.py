@@ -168,7 +168,7 @@ def steps(part, values, start=''):
         out.append(('cmd', command, seconds))
 
     def load():
-        out.append(('load', 'load n7opt', 10))
+        out.append(('load', 'start server(n7opt/single/alife/load) client(localhost)', 10))
 
     if part == 'A':
         for name, on, off in TOGGLES:
@@ -262,8 +262,11 @@ function n7_game_step()
 			level.send_event_key_press(DIK_keys[text])
 			n7_key = DIK_keys[text]
 		elseif kind == "load" then
+			-- A save load on the same level keeps the loaded level, and with it the shaders it was built
+			-- with. Leaving and starting it again rebuilds them.
 			log1("N7OPT load " .. n7_entry)
 			n7_write(n7_i + 1)
+			get_console():execute("disconnect")
 			get_console():execute(text)
 			return
 		elseif kind ~= "wait" then
@@ -278,6 +281,11 @@ function n7_game_step()
 		n7_key = nil
 	end
 	if seconds > 0 and (os.clock() - n7_t0 < seconds or n7_n < 10) then return end
+	-- What the console holds now: the check that the command really changed the setting.
+	if kind == "cmd" then
+		local name = string.match(text, "^%%S+")
+		log1("N7OPT value " .. n7_entry .. " " .. name .. " " .. tostring(get_console():get_string(name)))
+	end
 	n7_i, n7_t0 = n7_i + 1, nil
 	n7_write(n7_i)
 end

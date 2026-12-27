@@ -4,6 +4,9 @@ usage: check_v6_options.py <game.log> <exit.txt> <part A|B1|B2> <ltx>...
 The log must hold every entry of the part, in order, each with every command, load, key and restore of the
 options script (the ltx files are the ones the run was made with). A change opens a window that lasts until
 the next one. A window "draws" when a world frame is presented in its second half.
+An entry is NOT EXERCISED, and the run does not pass, unless the log shows that it did what it is for: the console
+holds each commanded value; every level restart uploaded the level; parallax_at_load dropped the view (so high
+terrain was loaded), showed the UI meanwhile and drew again; night_vision_key turned night vision on.
 Exit 0 only if: no entry is missing or short; no validation message (check_validation.py); no refused frame
 except the ones in ALLOWED_DROPS; no gap between presented world frames over PLAY_GAP, or over RECOVERY when a
 load or vid_restart lies in it; no error line; the run reached "N7OPT done" with exit 0.
@@ -20,7 +23,12 @@ sys.dont_write_bytecode = True
 import check_validation
 import make_v6_options_script as maker
 
-MARK = re.compile(r'N7OPT (entry|set|load|loaded|key|done)\b ?(\S*) ?(.*)')
+MARK = re.compile(r'N7OPT (entry|set|load|loaded|key|value|done)\b ?(\S*) ?(.*)')
+UPLOADED = 'R5VK level uploaded '
+MENU_UI = re.compile(r'R5VK flat presented .*\bmenu=1 count=[1-9]')
+# A swapchain of the new size: refused only between the command that changes it and the next world frame.
+RESIZE_TOKEN = 'view_extent'
+RESIZED = 'view_extent (resize)'
 WORLD = 'R5VK world presented '
 APPEAR = re.compile(r'R5VK collect NOT DRAWN (\S+)$')
 STOP = re.compile(r'R5VK collect DRAWN AGAIN (\S+)$')
@@ -64,14 +72,16 @@ def parse(lines):
     """Returns (entries in order, done, faults outside the entries). An entry is a list of windows."""
     entries, order, window, active, done, faults, last = {}, [], None, set(), False, [], None
     shown, recovering, dropping = None, False, set()  # the last presented frame and what lies since it
-    entry = ''
+    entry, resizing, restarted = '', False, None
+    pending = None  # a restart that has shown neither a world frame nor a refused view yet
 
     def gap(when):
-        limit = RECOVERY if recovering else PLAY_GAP
-        if dropping and dropping <= ALLOWED_DROPS.get(entry, set()):
-            limit = RECOVERY
-        if shown and when and (when - shown).total_seconds() > limit:
-            faults.append(f'{entry or "start"}: no world frame for {(when - shown).total_seconds():.1f} s')
+        since, limit = shown, RECOVERY if recovering else PLAY_GAP
+        if dropping and dropping <= ALLOWED_DROPS.get(entry, set()) | {RESIZED}:
+            # A view dropped on purpose: the bound runs from the last level restart, if one came later.
+            since, limit = max(filter(None, (shown, restarted)), default=None), RECOVERY
+        if shown and when and (when - since).total_seconds() > limit:
+            faults.append(f'{entry or "start"}: no world frame for {(when - since).total_seconds():.1f} s')
 
     for line in lines:
         when = stamp(line) or last
@@ -90,22 +100,40 @@ def parse(lines):
                 continue
             if name not in entries:
                 continue
+            if kind == 'value':
+                if window is not None:
+                    command, _, value = rest.partition(' ')
+                    window['values'][command] = value.strip()
+                continue
             if window is not None:
                 window['end'] = when
             window = {'what': f'{kind} {rest}'.strip(), 'start': when, 'end': when, 'world': [], 'names': set(active),
-                      'drops': set(dropping), 'errors': []}
+                      'drops': set(dropping), 'errors': [], 'values': {}, 'appeared': set(), 'uploaded': False,
+                      'menu_ui': False}
             entries[name].append(window)
-            recovering = recovering or kind in ('load', 'loaded') or rest == 'vid_restart'
+            changes_size = kind == 'set' and (rest == 'vid_restart' or rest.startswith('vid_mode '))
+            resizing = resizing or changes_size
+            recovering = recovering or changes_size or kind in ('load', 'loaded')
+            if kind == 'load':
+                restarted = pending = when
             continue
         if m := APPEAR.search(line):
             active.add(m[1])
         elif m := STOP.search(line):
             active.discard(m[1])
+        token = None
         if (m := FAIL.search(line)) and m[2] == '0':
-            dropping.add(m[1])
+            token = m[1]
+            if token.startswith(RESIZE_TOKEN):
+                token = RESIZED if resizing else f'{token} outside a resize'
+            dropping.add(token)
+        if pending and (token or WORLD in line or (done and not window)):
+            if (when - pending).total_seconds() > RECOVERY:
+                faults.append(f'{entry}: {(when - pending).total_seconds():.1f} s from the restart to the first view')
+            pending = None
         if WORLD in line:
             gap(when)
-            shown, recovering, dropping = when, False, set()
+            shown, recovering, dropping, resizing = when, False, set(), False
         if window is None:
             if (FAIL.search(line) or ERROR.search(line)) and not done:
                 faults.append(line.strip())
@@ -115,10 +143,15 @@ def parse(lines):
             window['world'].append(when)
         if APPEAR.search(line):
             window['names'].add(APPEAR.search(line)[1])
-        if (m := FAIL.search(line)) and m[2] == '0':
-            window['drops'].add(m[1])
+            window['appeared'].add(APPEAR.search(line)[1])
+        if token:
+            window['drops'].add(token)
+        window['uploaded'] = window['uploaded'] or UPLOADED in line
+        window['menu_ui'] = window['menu_ui'] or bool(dropping and MENU_UI.search(line))
         if ERROR.search(line):
             window['errors'].append(line.strip())
+    if pending:
+        faults.append(f'{entry}: no view after the last restart')
     return [(name, entries[name]) for name in order], done, faults
 
 
@@ -130,8 +163,9 @@ def classify(windows, allowed=frozenset()):
         drops |= w['drops']
         if w['errors']:
             return 'PICTURE LOST', f'{w["what"]}: {w["errors"][0]}'
-        if w['drops'] - allowed:
-            return 'PICTURE LOST', f'{w["what"]}: refused {", ".join(sorted(w["drops"] - allowed))}'
+        refused = w['drops'] - allowed - {RESIZED}
+        if refused:
+            return 'PICTURE LOST', f'{w["what"]}: refused {", ".join(sorted(refused))}'
         middle = w['start'] + (w['end'] - w['start']) / 2
         if any(t >= middle for t in w['world']):
             states.append('draws')
@@ -150,6 +184,41 @@ def classify(windows, allowed=frozenset()):
     return 'draws on', ''
 
 
+def same(logged, wanted):
+    """The console's text for a value against the commanded one: numbers as numbers, also inside a vector."""
+    def parts(text):
+        out = []
+        for item in text.strip().strip('()').split(','):
+            try:
+                out.append(round(float(item), 4))
+            except ValueError:
+                out.append(item.strip().lower())
+        return out
+    return parts(logged) == parts(wanted)
+
+
+def unexercised(name, windows):
+    """Why the log does not show that the entry did what it is for; [] if it does."""
+    why = []
+    for w in windows:
+        kind, _, text = w['what'].partition(' ')
+        if kind == 'set' and text.strip() != 'vid_restart':
+            command, _, wanted = text.partition(' ')
+            if not same(w['values'].get(command, ''), wanted):
+                why.append(f'{command} reads "{w["values"].get(command, "")}" after "{text}"')
+    for i, w in enumerate(windows):
+        if w['what'] == 'load' and not w['uploaded']:
+            why.append(f'restart {i}: no level upload')
+    if name == 'parallax_at_load':
+        if not any(w['drops'] & ALLOWED_DROPS[name] for w in windows):
+            why.append('high terrain never loaded: no terrain_parallax drop')
+        if not any(w['menu_ui'] for w in windows if w['what'].startswith('set ')):
+            why.append('no UI frame presented while the view was dropped')
+    if name == 'night_vision_key' and not any('night_vision' in w['appeared'] for w in windows):
+        why.append('the key did not turn night vision on')
+    return why
+
+
 def check(log_text, exit_text, part, values):
     """Returns (report lines, passed)."""
     entries, done, faults = parse(log_text.splitlines())
@@ -158,8 +227,11 @@ def check(log_text, exit_text, part, values):
     out = []
     for name, windows in entries:
         result, detail = classify(windows, ALLOWED_DROPS.get(name, frozenset()))
+        why = unexercised(name, windows)
+        if why and result not in ('PICTURE LOST', 'not run'):
+            result, detail = 'NOT EXERCISED', '; '.join(why)
         out.append(f'{name}: {result}' + (f' ({detail})' if detail else ''))
-        if result in ('PICTURE LOST', 'not run'):
+        if result in ('PICTURE LOST', 'NOT EXERCISED', 'not run'):
             faults.append(f'{name}: {result}')
     if [name for name, _ in entries] != [name for name, _ in wanted]:
         faults.append(f'entries: {len(entries)} in the log, {len(wanted)} expected in order; missing: '

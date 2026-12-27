@@ -19,15 +19,35 @@ HEAD = ['CommandLine: ["xrEngine.exe" -vk_validation ]',
 TAIL = 'R5VK game teardown begun validationErrors=0 validationWarnings=0'
 
 
+FRAME = ('R5VK world presented generation=1', 1)
+QUIET = ('R5VK other', 1)
+MENU = ('R5VK flat presented dev=1 serial=1 menu=1 count=3', 0)
+
+
 def log(part, edit=None, head=HEAD, tail=TAIL):
-    """A clean run of the part: every command once, a presented frame every second. edit changes the body."""
+    """A clean run of the part: every command once with its value, a presented frame every second, the level
+    restarts, and parallax_at_load's dropped view with the menu over it. edit changes the body."""
     body = []
     for name, commands in check.expected(part, VALUES):
         body.append((f'N7OPT entry {name}', 0))
+        dropped = False
         for text in commands:
             kind, _, rest = text.partition(' ')
             body.append((f'N7OPT {kind} {name} {rest}'.rstrip(), 0))
-            body += [('R5VK world presented generation=1', 1)] * 4
+            if kind == 'load':
+                body.append(('R5VK level uploaded generation=2', 1))
+            if name == 'night_vision_key':
+                body.append(('R5VK collect NOT DRAWN night_vision', 0))
+            if name == 'parallax_at_load' and kind == 'load':
+                dropped = not dropped
+                if dropped:
+                    body += [failed('terrain_parallax'), MENU]
+            body += [(QUIET[0], 1) if dropped else FRAME] * 4
+            if name == 'parallax_at_load' and dropped and kind == 'set':
+                body.append(MENU)
+            if kind == 'set' and rest != 'vid_restart':
+                command, _, value = rest.partition(' ')
+                body.append((f'N7OPT value {name} {command} {value}', 0))
     body.append(('N7OPT done', 0))
     if edit:
         body = edit(body)
@@ -36,6 +56,19 @@ def log(part, edit=None, head=HEAD, tail=TAIL):
         when += timedelta(seconds=seconds)
         lines.append(f'[{when:%d.%m.%y %H:%M:%S}.{when.microsecond // 1000:03d}] [1] {text}')
     return '\n'.join(lines)
+
+
+def without(start, entry=None):
+    """Removes the lines that begin with start, inside the entry if one is named."""
+    def edit(body):
+        out, here = [], None
+        for line in body:
+            if line[0].startswith('N7OPT entry '):
+                here = line[0].split()[-1]
+            if not (line[0].startswith(start) and entry in (None, here)):
+                out.append(line)
+        return out
+    return edit
 
 
 def at(body, start):
@@ -92,35 +125,57 @@ class Checker(unittest.TestCase):
         self.assert_fails(log('A', after('N7OPT set visor', failed('visor'))), 'refused visor')
 
     def test_allowed_drop_passes_only_with_its_name_and_entry(self):
-        start = 'N7OPT set parallax_at_load'
-        for token in ('terrain_parallax', 'terrain_parallax_reload'):
-            lines, passed = check.check(log('A', after(start, failed(token))), '0', 'A', VALUES)
-            self.assertTrue(passed, '\n'.join(lines))
+        start = 'N7OPT set parallax_at_load r_terrain_parallax_enable off'
+        lines, passed = check.check(log('A', after(start, failed('terrain_parallax_reload'))), '0', 'A', VALUES)
+        self.assertTrue(passed, '\n'.join(lines))
         self.assert_fails(log('A', after(start, failed('rain'))), 'refused rain')
         for entry in ('parallax_in_play', 'height_fog_off'):
             self.assert_fails(log('A', after(f'N7OPT set {entry}', failed('terrain_parallax'))), 'refused terrain')
-        self.assert_fails(log('A', after('N7OPT set height_fog_off', failed('height_fog_off'))), 'refused height')
 
-    def test_drop_without_a_new_row_is_still_named(self):
-        # The row comes before 'load'; no world frame until the window after 'loaded'.
-        def silent(body):
-            i = at(body, 'N7OPT load parallax_at_load')
-            quiet = [('R5VK other', 1)] * 4
-            self.assertEqual(body[i + 5][0], 'N7OPT loaded parallax_at_load')
-            return body[:i] + [failed('terrain_parallax'), body[i]] + quiet + [body[i + 5]] + quiet + body[i + 10:]
-        lines, passed = check.check(log('A', silent), '0', 'A', VALUES)
-        self.assertTrue(passed, '\n'.join(lines))
-        self.assertIn('parallax_at_load: dropped and back', '\n'.join(lines))
+    def test_resize_drop_only_until_the_next_frame_after_a_size_change(self):
+        row = failed('view_extent_mismatch')
+        for start in ('N7OPT set vid_mode vid_restart', 'N7OPT set vid_mode vid_mode 1920x1080'):
+            lines, passed = check.check(log('B2', after(start, row)), '0', 'B2', VALUES)
+            self.assertTrue(passed, '\n'.join(lines))
+        # After a world frame has come back, and in an entry that changes no size.
+        def late(body):
+            i = at(body, 'N7OPT set vid_mode vid_restart') + 2
+            return body[:i] + [row] + body[i:]
+        self.assert_fails(log('B2', late), 'outside a resize')
+        self.assert_fails(log('B1', after('N7OPT set fov', row)), 'outside a resize')
 
-    def test_module_drop(self):
-        row = ('R5VK collect submit dropped dev=1 play=1 token=pass_missing fatal=0', 0)
-        self.assert_fails(log('A', after('N7OPT set visor', row)), 'refused pass_missing')
+    def test_resize_drop_keeps_the_recovery_bound(self):
+        def edit(body):
+            i = at(body, 'N7OPT set vid_mode vid_restart') + 1
+            return body[:i] + [failed('view_extent'), (QUIET[0], 31)] + body[i:]
+        self.assert_fails(log('B2', edit), 'no world frame for', part='B2')
 
-    def test_pinned_setting_line_is_listed_not_failed(self):
-        row = ('R5VK collect NOT DRAWN r2_ls_depth_scale', 0)
-        lines, passed = check.check(log('B1', after('N7OPT set fov', row)), '0', 'B1', VALUES)
-        self.assertTrue(passed, '\n'.join(lines))
-        self.assertIn('fov: draws on with NOT DRAWN (r2_ls_depth_scale)', '\n'.join(lines))
+    def test_value_that_did_not_change(self):
+        self.assert_fails(log('A', without('N7OPT value', 'visor')), 'visor: NOT EXERCISED')
+        stuck = lambda body: [(t.replace('value fov fov 140', 'value fov fov 67.5'), s) for t, s in body]
+        self.assert_fails(log('B1', stuck), 'fov: NOT EXERCISED', part='B1')
+        self.assertTrue(check.same('(0.500000, 0.000000)', '(0.5,0)'))
+        self.assertTrue(check.same('5.00000', '5'))
+        self.assertFalse(check.same('off', 'on'))
+
+    def test_restart_must_upload_the_level(self):
+        self.assert_fails(log('A', without('R5VK level uploaded', 'parallax_at_load')), 'no level upload')
+
+    def test_parallax_needs_a_drop_the_ui_and_the_picture_back(self):
+        def never_dropped(body):
+            body = without('R5VK collect validate', 'parallax_at_load')(body)
+            i = at(body, 'N7OPT entry parallax_at_load')
+            return body[:i] + [FRAME if line == QUIET else line for line in body[i:]]
+        self.assert_fails(log('A', never_dropped), 'high terrain never loaded')
+        self.assert_fails(log('A', without('R5VK flat presented', 'parallax_at_load')), 'no UI frame presented')
+        def stays(body):
+            i = at(body, 'N7OPT entry parallax_at_load')
+            j = [k for k, line in enumerate(body) if line[0].startswith('N7OPT loaded parallax_at_load')][-1]
+            return body[:j + 1] + [QUIET] * 4 + body[j + 5:]
+        self.assert_fails(log('A', stays), 'parallax_at_load: PICTURE LOST')
+
+    def test_night_vision_key_must_turn_it_on(self):
+        self.assert_fails(log('A', without('R5VK collect NOT DRAWN', 'night_vision_key')), 'night_vision_key: NOT EXERCISED')
 
     def test_gap_in_play(self):
         frozen = after('N7OPT set visor', ('R5VK other', 5))
@@ -131,7 +186,7 @@ class Checker(unittest.TestCase):
             return after('N7OPT load parallax_at_load', ('R5VK other', seconds))
         lines, passed = check.check(log('A', wait(20)), '0', 'A', VALUES)
         self.assertTrue(passed, '\n'.join(lines))
-        self.assert_fails(log('A', wait(31)), 'no world frame for')
+        self.assert_fails(log('A', wait(31)), 'from the restart to the first view')
 
     def test_picture_gone_before_done(self):
         def edit(body):
@@ -163,6 +218,16 @@ class Checker(unittest.TestCase):
         for bad in (b'', script * 2):
             with self.assertRaises(ValueError):
                 check.maker.patch(bad, b'HOOK')
+
+    def test_hook_restarts_the_level_and_logs_values(self):
+        for part in ('A', 'B1', 'B2'):
+            code = check.maker.hook(check.maker.steps(part, VALUES))
+            self.assertIn('get_console():execute("disconnect")', code)
+            self.assertIn('N7OPT value ', code)
+            self.assertIn('"^%S+"', code)
+            self.assertNotIn('load n7opt', code)
+        self.assertIn('{"load", "start server(n7opt/single/alife/load) client(localhost)", 10}',
+                      check.maker.hook(check.maker.steps('A', VALUES)))
 
     def test_pins(self):
         with tempfile.TemporaryDirectory() as d:
