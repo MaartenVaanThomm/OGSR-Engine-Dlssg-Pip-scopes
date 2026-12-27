@@ -30,6 +30,7 @@
 #include "level_model_bridge.h"
 #include "level_preview_bridge.h"
 #include "../../Include/level_backend.h"
+#include "../../Include/level_r4_pack.h"
 
 namespace level_collect_harvest {
 
@@ -93,6 +94,11 @@ bool gatherRows(const V* src, uint32_t rows, std::vector<level_model_bridge::Ver
             dst.binormal[0] = bx;
             dst.binormal[1] = by;
             dst.binormal[2] = bz;
+            if (level_backend::collecting())
+            {
+                level_r4_pack::direction(dst.tangent);
+                level_r4_pack::direction(dst.binormal);
+            }
         }
     }
     return true;

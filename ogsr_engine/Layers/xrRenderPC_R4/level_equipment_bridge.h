@@ -62,7 +62,9 @@
 #include <utility>
 #include <vector>
 
+#include "../../Include/level_backend.h"
 #include "../../Include/level_model_surface.h"
+#include "../../Include/level_r4_pack.h"
 #include "../../Include/level_skin.h"
 #include "../../Include/level_view.h"
 #include "level_skin_bridge.h"
@@ -452,6 +454,8 @@ inline const RigidMeshEntry* rigidMesh(ref_smem<vertBoned1W> vertices, ref_smem<
         dst.normal[0] = src[r].N.x;
         dst.normal[1] = src[r].N.y;
         dst.normal[2] = src[r].N.z;
+        if (level_backend::collecting())
+            level_r4_pack::direction(dst.normal);
         dst.joints[0] = 0u;
         dst.weights[0] = 1.f;
     }

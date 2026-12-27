@@ -53,6 +53,7 @@
 #include "level_skin_bridge.h" // N6 M2 skin producer of the same view
 
 #include "../../Include/level_backend.h"
+#include "../../Include/level_r4_pack.h"
 extern ENGINE_API int g_current_renderer;
 
 namespace level_rigid_bridge
@@ -453,6 +454,8 @@ inline void consider(const Candidate& c)
         draw.vb[row].normal[0] = src.N.x;
         draw.vb[row].normal[1] = src.N.y;
         draw.vb[row].normal[2] = src.N.z;
+        if (level_backend::collecting())
+            level_r4_pack::direction(draw.vb[row].normal);
     }
     draw.ib.assign(c.ib, c.ib + c.ibCount);
     draw.mesh = level_rigid::meshHash(draw);

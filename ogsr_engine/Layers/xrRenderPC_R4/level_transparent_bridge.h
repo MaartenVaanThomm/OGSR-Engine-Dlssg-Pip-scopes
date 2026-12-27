@@ -109,6 +109,8 @@
 #include "level_live_bridge.h"
 #include "level_model_images.h"
 #include "level_particle_bridge.h" // distortionNotDrawn
+#include "../../Include/level_backend.h"
+#include "../../Include/level_r4_pack.h"
 #include "level_reflection_images.h"
 #include "level_shadow_bridge.h"
 #include "level_shadow_model_bridge.h"
@@ -293,6 +295,9 @@ inline bool normalsFor(const std::shared_ptr<const level_shadow_model::Mesh>& me
     default:
         return reject(nullptr, nullptr, "mode_unsupported");
     }
+    if (level_backend::collecting())
+        for (auto& row : built->rows)
+            level_r4_pack::direction(row.xyz);
     static_assert(sizeof(level_transparent::Normal) == 12, "normal row must stay 12 bytes");
     built->hash = level_model_surface::hashBytes(built->rows.data(), static_cast<size_t>(bytes));
     if (!level_transparent::validateNormals(*built, rows, true))

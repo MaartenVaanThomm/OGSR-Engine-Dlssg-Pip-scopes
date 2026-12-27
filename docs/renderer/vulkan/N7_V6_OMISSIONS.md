@@ -74,3 +74,5 @@ S18 (sky and cloud textures keep one level) and S20 (flat overlay sampler) are n
 C5-01, moon blend: tested offscreen only, not in the game; vanilla defines a moon but no weather uses it; mods may.
 
 C5-02: with neither the sun texture nor R4's placeholder the disc or gradient is left out with `NOT DRAWN sun_disc_texture` / `sun_gradient_texture`; the session goes on.
+
+S06, S07: the Vulkan route packs model normals, tangents and binormals to bytes as R4 does (`level_r4_pack.h`); a degenerate tangent pair stays zero (R4 reads -1/255 per component there). Whether this shrinks the torch scope highlight is not measured: the torch 1200 rerun decides, and the commit is dropped if it does not.
