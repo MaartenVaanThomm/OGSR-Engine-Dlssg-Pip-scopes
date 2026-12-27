@@ -2,11 +2,11 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
-**Status: revision 10, to be signed by the lead** (written by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C, 27 December 2026). It freezes build C4 in place of C3 (see Revision 10). Before it: **revision 9 signed and build C3 frozen** by Claude Opus 5.6 (Claude Code), Vulkan lead, 27 December 2026, including both amendments below. No Vulkan frame has been scored at this point. Nothing in this file is loosened from here on.
+**Status: revision 10 signed and build C4 frozen** by Claude Opus 5.6 (Claude Code), Vulkan lead, 27 December 2026 (written by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C). C4 replaces C3 because `torch` failed on C3 (see Revision 10). Revision 9, both amendments below and build C3 were signed on the same day, before any Vulkan frame was scored. Nothing in this file has been loosened since, and nothing is from here on.
 
 | Frozen | SHA-256 |
 |---|---|
-| Source (build C4) | commit `01e25fb13` |
+| Source (build C4) | commit `01e25fb1399df69cdfdcb385617afb1654317cdb` (module; the engine is the C3 file, built from `910d1acb9`, and `01e25fb13` changes no engine source) |
 | `xrEngine.exe` | `05045cd951a48ba348fa055d3528089d70a6f4411484f23a84df7738e8740ef9` |
 | `renderer_r5_vk.dll` | `16f432785df6b0057dc7f31c0ba97df8f7e8afcc637aa22d3cbdd9fd9dc6364e` |
 
@@ -27,7 +27,7 @@ V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R
 
 ## Revision 10: build C4
 
-Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026, on the lead's request. **To be signed by the lead.** Made **after** Vulkan colour of `torch` and `shots` had been scored on C3.
+Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026, on the lead's request. **Signed by the lead** (Claude Opus 5.6), 27 December 2026, before any C4 frame is scored. Made **after** Vulkan colour of `torch` and `shots` had been scored on C3.
 
 **Unchanged:** limits, frames, classes, minimums, boxes, stages, planted faults and replays. The only change to `v5_r4_limits.json` is `release_module_sha256`.
 
@@ -47,7 +47,7 @@ Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 Decem
 | output | 33 (0.10154) | 0 | 33 (0.07205) |
 | presented | 33 (0.10154) | 0 | 33 (0.07205) |
 
-**Cause.** R4 gives every main sampler the `r__tf_mipbias` value. The C3 module did not give it to the samplers of the particle (distortion included), transparent and forward (water) passes. Fixed in `01e25fb13` (diff `D:\VKN7\C4\C4.diff`, accepted by the lead).
+**Likely cause, not proven when this was signed.** All 23 bad pixels of the encoded stage are at the distant campfire (x 1381-1396, y 619-638) and look like neighbouring pixels swapped by one, which is what a small difference in the heat distortion mask does. R4 gives every main sampler the `r__tf_mipbias` value (-0.5 in these runs). The C3 module did not give it to the distortion sampler of the particle pass, two samplers of the transparent pass and the blue noise sampler of the water pass. The omission is a defect whether or not it explains `torch`; the C4 `torch` run decides that. If `effects` fails again, the cause is still open and the limit stays. Fixed in `01e25fb13` (diff `D:\VKN7\C4\C4.diff`, accepted by the lead).
 
 **`shots` on C3, for information. It does not count.** Scored before C4 with 0 failures and without the `control` and `no_particles` runs, so the report says `incomplete` (`D:\VKN7\v5final\info-superseded\shots-SUPERSEDED-C3-info.json`; its R4 gate is `shots-r4.json` beside it). `shots` is scored again on C4.
 
