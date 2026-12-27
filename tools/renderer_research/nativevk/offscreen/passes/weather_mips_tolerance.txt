@@ -1,0 +1,13 @@
+# Weather mip pass tolerances. Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+# Written before the first scored run. Only the lead may change them afterwards.
+#
+# The cloud textures hold pure red in level 0 and pure green in every further level, so a pixel's red and
+# green say which levels were sampled. Target 64x64 RGBA16F, two cloud samples added: expected values are
+# 0, 1 or 2 per channel.
+#
+# |measured - expected| per channel (R, G, B) of the weather snapshot
+max_error 0.02
+# wrong pixels allowed out of 4096
+max_wrong_pixels 0
+# a planted fault is detected only with at least this many wrong pixels
+min_control_pixels 2000
