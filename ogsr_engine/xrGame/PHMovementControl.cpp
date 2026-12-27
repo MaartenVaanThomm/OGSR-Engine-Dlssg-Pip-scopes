@@ -152,7 +152,9 @@ void CPHMovementControl::in_shedule_Update(u32 DT)
         phcapture_destroy(m_capture);
 }
 
-void CPHMovementControl::Calculate(Fvector& vAccel, const Fvector& camDir, float /**ang_speed/**/, float jump, float /**dt/**/, bool /**bLight/**/)
+float g_keep_speed = 0.f; // seconds in the air after which the actor still lands with his speed
+
+void CPHMovementControl::Calculate(Fvector& vAccel, const Fvector& camDir, float /**ang_speed/**/, float jump, float dt, bool /**bLight/**/)
 {
     Fvector previous_position;
     previous_position.set(vPosition);
@@ -168,7 +170,19 @@ void CPHMovementControl::Calculate(Fvector& vAccel, const Fvector& camDir, float
     // vAccel.y=jump;
     float mAccel = vAccel.magnitude();
     m_character->SetCamDir(camDir);
-    m_character->SetMaximumVelocity(mAccel / 10.f);
+
+    // The acceleration in the air is close to zero, and so is the limit: the first step on the ground would stop the actor
+    extern int g_sprint_log;
+    if (eEnvironment == peInAir)
+        m_air_time += dt;
+    else
+    {
+        if (g_sprint_log && m_air_time > 0.f)
+            Msg("* [sprint] landed after %.2f s in the air, speed %.1f", m_air_time, fActualVelocity);
+        m_air_time = 0.f;
+    }
+    if (m_air_time == 0.f || m_air_time > g_keep_speed)
+        m_character->SetMaximumVelocity(mAccel / 10.f);
     // if(!fis_zero(mAccel))vAccel.mul(1.f/mAccel);
     m_character->SetAcceleration(vAccel);
     if (!fis_zero(jump))

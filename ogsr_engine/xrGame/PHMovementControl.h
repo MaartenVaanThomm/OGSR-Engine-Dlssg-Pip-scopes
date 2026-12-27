@@ -110,6 +110,7 @@ private:
     CObject* pObject;
     EEnvironment eOldEnvironment;
     EEnvironment eEnvironment;
+    float m_air_time{};
     Fbox aabb;
     Fbox boxes[4];
 
