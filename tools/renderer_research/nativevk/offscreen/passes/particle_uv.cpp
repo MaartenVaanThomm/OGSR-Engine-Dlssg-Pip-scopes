@@ -37,7 +37,7 @@ std::vector<uint8_t> draw(const offscreen::Device& device, const gamevk::Texture
     const gamevk::Target color(device.physical, device.device, kScene, ux::kSize, ux::kSize);
     const gamevk::Target depth(device.physical, device.device, kDepthFormat, ux::kSize, ux::kSize);
     const gamevk::Target position(device.physical, device.device, kPosition, ux::kSize, ux::kSize);
-    gamevk::Particles particles(device.physical, device.device,
+    gamevk::Particles particles(device.physical, device.device, 0.f,
         {{n7_spv::particle_VSMain, "VSMain"}, {particle_spv::PSMain, "PSMain"},
             {n7_spv::particle_PSDistort, "PSDistort"}},
         kScene, kMask, kDepthFormat);

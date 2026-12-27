@@ -52,7 +52,7 @@ struct SecondOrderInputs
 class SecondOrder
 {
 public:
-    SecondOrder(VkPhysicalDevice physical, VkDevice device);
+    SecondOrder(VkPhysicalDevice physical, VkDevice device, float mipBias); // the requested r__tf_mipbias
     ~SecondOrder();
     SecondOrder(const SecondOrder&) = delete;
     SecondOrder& operator=(const SecondOrder&) = delete;

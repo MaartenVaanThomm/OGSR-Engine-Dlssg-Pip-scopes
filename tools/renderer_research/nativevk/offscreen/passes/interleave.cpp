@@ -38,11 +38,11 @@ Images draw(const offscreen::Device& device, const gamevk::Textures& textures, b
     const gamevk::Target depth(device.physical, device.device, kDepthFormat, glass::kSize, glass::kSize);
     const gamevk::Target position(device.physical, device.device, kPosition, glass::kSize, glass::kSize);
 
-    gamevk::Transparent transparent(device.physical, device.device, kScene, kMask, kDepthFormat);
+    gamevk::Transparent transparent(device.physical, device.device, 0.f, kScene, kMask, kDepthFormat);
     // The two draws are a diffuse and a glass model: no cube or level texture
     // is read, so none is passed.
     transparent.prepare(scene.base.frame, 0, level, textures, textures, {}, VK_NULL_HANDLE);
-    gamevk::Particles particles(device.physical, device.device,
+    gamevk::Particles particles(device.physical, device.device, 0.f,
         {{n7_spv::particle_VSMain, "VSMain"}, {particle_spv::PSMain, "PSMain"},
             {n7_spv::particle_PSDistort, "PSDistort"}},
         kScene, kMask, kDepthFormat);

@@ -47,7 +47,7 @@ public:
     // cull: used only when prepare gets no states (ABI 13). gpu_pass.h fixes
     // the front face to VK_FRONT_FACE_CLOCKWISE, which is D3D's clockwise
     // because setViewport's negative height keeps D3D's picture.
-    Particles(VkPhysicalDevice physical, VkDevice device, const Shaders& shaders, VkFormat scene, VkFormat mask,
+    Particles(VkPhysicalDevice physical, VkDevice device, float mipBias, const Shaders& shaders, VkFormat scene, VkFormat mask,
         VkFormat depth, VkCullModeFlags cull = VK_CULL_MODE_NONE);
     ~Particles();
     Particles(const Particles&) = delete;

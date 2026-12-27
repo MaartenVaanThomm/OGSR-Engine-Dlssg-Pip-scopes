@@ -213,7 +213,8 @@ struct FlareQuad // sun gradient sprite
 {
     float corners[4][4]; // world xyz, w = 1; a strip with UVs (0,0) (0,1) (1,0) (1,1)
     float color[4];
-    uint32_t image, reserved; // Frame::images
+    uint32_t image; // Frame::images
+    uint32_t blend; // level_display::SourceBlend; 0 for the gradient
 };
 struct FinalPass // phase_pp
 {
@@ -226,6 +227,7 @@ struct Display
 {
     const SunShafts* shafts; // null: R4 draws none this frame
     const FlareQuad* flare;  // null: R4 draws none this frame
+    const FlareQuad* sunDisc; // R4's sun disc, drawn in the sky; null: none this frame
     FinalPass final;
     float middleGray[4]; // phase_luminance: x, y, z and the adaptation factor of this frame
     float bloom[4];      // ssfx_bloom_1 after presets: threshold, exposure, unused (0), sky
@@ -314,7 +316,7 @@ VK_FRAME_POD(Blended, 104);
 VK_FRAME_POD(SunShafts, 12);
 VK_FRAME_POD(FlareQuad, 88);
 VK_FRAME_POD(FinalPass, 72);
-VK_FRAME_POD(Display, 208);
+VK_FRAME_POD(Display, 216);
 VK_FRAME_POD(StaticExtra, 16);
 VK_FRAME_POD(View, 128);
 VK_FRAME_POD(Frame, 88);
@@ -394,9 +396,9 @@ constexpr uint64_t computeLayout() noexcept
     HASH(Blended, AT(transparent), AT(particles), AT(additive), AT(sorted), AT(distort), AT(transparentCount),
         AT(particleCount), AT(affects), AT(fogPlane), AT(reserved), AT(hudViewProjection))
     HASH(SunShafts, AT(intensity), AT(length), AT(radius))
-    HASH(FlareQuad, AT(corners), AT(color), AT(image), AT(reserved))
+    HASH(FlareQuad, AT(corners), AT(color), AT(image), AT(blend))
     HASH(FinalPass, AT(color), AT(gray), AT(brightness), AT(base0), AT(base1), AT(noise), AT(noiseImage))
-    HASH(Display, AT(shafts), AT(flare), AT(final), AT(middleGray), AT(bloom), AT(blur), AT(exposure), AT(gamma),
+    HASH(Display, AT(shafts), AT(flare), AT(sunDisc), AT(final), AT(middleGray), AT(bloom), AT(blur), AT(exposure), AT(gamma),
         AT(saturation), AT(flareBlend), AT(grading), AT(sunDirection), AT(sunColor), AT(reserved), AT(blueNoise),
         AT(flags))
     HASH(StaticExtra, AT(alphaRef), AT(cutout), AT(wind), AT(reserved))
@@ -1561,13 +1563,15 @@ struct Checker
             if (!(d.shafts->intensity > 0.f))
                 return fail("display", "shafts_intensity");
         }
-        if (d.flare)
+        for (const FlareQuad* quad : {d.flare, d.sunDisc})
         {
-            if (!finite(&d.flare->corners[0][0], 16) || !finite(d.flare->color, 4))
+            if (!quad)
+                continue;
+            if (!finite(&quad->corners[0][0], 16) || !finite(quad->color, 4))
                 return fail("display", "nonfinite");
-            if (d.flare->reserved)
-                return fail("display", "reserved");
-            if (!frameImage(d.flare->image, true, "display"))
+            if (quad->blend > (quad == d.sunDisc ? 1u : 0u))
+                return fail("display", "blend");
+            if (!frameImage(quad->image, true, "display"))
                 return false;
         }
         if (d.tracers && (!triangles(d.tracers->vertices, d.tracers->vertexCount, "tracer") ||
@@ -1937,6 +1941,7 @@ private:
     Display m_display{};
     SunShafts m_shafts{};
     FlareQuad m_flare{};
+    FlareQuad m_sunDisc{};
     std::vector<TransparentDraw> m_transparent;
     std::vector<ParticleDraw> m_particles;
     std::vector<PassItem> m_additive, m_sorted, m_distort;
@@ -1952,7 +1957,7 @@ inline void Storage::reset()
         g.clear();
     m_meshes.clear(), m_cubes.clear(), m_meshIds.clear(), m_cubeIds.clear();
     m_wind = {}, m_sun = {}, m_local = {}, m_wallmarks = {}, m_meadow = {}, m_equipment = {}, m_emissive = {};
-    m_forward = {}, m_blended = {}, m_display = {}, m_shafts = {}, m_flare = {};
+    m_forward = {}, m_blended = {}, m_display = {}, m_shafts = {}, m_flare = {}, m_sunDisc = {};
     m_volumes.clear(), m_wallmarkDraws.clear(), m_grass.clear(), m_lods.clear();
     m_wallmarkBatches.clear(), m_tracers = {};
     m_equipmentDraws.clear(), m_equipmentBindings.clear(), m_emissiveDraws.clear(), m_forwardDraws.clear();
@@ -2349,7 +2354,7 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
 #define SOURCE(field) \
     if (!d.field) \
         return fail("display_" #field "_unset");
-        SOURCE(drawShafts) SOURCE(drawFlare) SOURCE(final) SOURCE(middleGray) SOURCE(bloom) SOURCE(blur)
+        SOURCE(drawShafts) SOURCE(drawFlare) SOURCE(drawSunDisc) SOURCE(final) SOURCE(middleGray) SOURCE(bloom) SOURCE(blur)
         SOURCE(exposure) SOURCE(gamma) SOURCE(saturation) SOURCE(flareBlend) SOURCE(grading) SOURCE(sunDirection)
         SOURCE(sunColor) SOURCE(useAces) SOURCE(combineBloom) SOURCE(noiseImage) SOURCE(blueNoise)
         if (*d.drawShafts)
@@ -2367,6 +2372,17 @@ inline const Frame* Storage::pack(const Input& input, std::string& error)
             std::memcpy(m_flare.color, d.flare->color.data(), sizeof m_flare.color);
             m_flare.image = image(d.flare->image);
             m_display.flare = &m_flare;
+        }
+        if (*d.drawSunDisc)
+        {
+            SOURCE(sunDisc)
+            if (!d.sunDisc->image)
+                return fail("display_sunDisc_image_unset");
+            std::memcpy(m_sunDisc.corners, d.sunDisc->corners.data(), sizeof m_sunDisc.corners);
+            std::memcpy(m_sunDisc.color, d.sunDisc->color.data(), sizeof m_sunDisc.color);
+            m_sunDisc.image = image(d.sunDisc->image);
+            m_sunDisc.blend = static_cast<uint32_t>(d.sunDisc->blend);
+            m_display.sunDisc = &m_sunDisc;
         }
 #undef SOURCE
         FinalPass& f = m_display.final;

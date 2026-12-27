@@ -60,7 +60,7 @@ class GrassPass
 public:
     // mipBias: r__tf_mipbias, for smp_linear (the LOD normal/hemi image); R4
     // applies it to every sampler (dx10SamplerStateCache.cpp:33).
-    GrassPass(VkPhysicalDevice physical, VkDevice device, float mipBias = 0.f);
+    GrassPass(VkPhysicalDevice physical, VkDevice device, float mipBias);
     ~GrassPass();
     GrassPass(const GrassPass&) = delete;
     GrassPass& operator=(const GrassPass&) = delete;

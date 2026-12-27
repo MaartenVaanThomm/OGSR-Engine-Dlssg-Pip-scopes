@@ -49,7 +49,7 @@ namespace gamevk
 {
 namespace
 {
-static_assert(vk_game::version == 15, "DeferredModelAssets requires the staged ABI 15 headers");
+static_assert(vk_game::version == 17, "DeferredModelAssets requires the staged ABI 17 headers");
 static_assert(sizeof(level_model_surface::Vertex) == 32,
     "the replica second stream must stay the fixed 32-byte vertex");
 static_assert(Ui::slotCount == 2, "DeferredModelAssets expects the flat UI slot count");

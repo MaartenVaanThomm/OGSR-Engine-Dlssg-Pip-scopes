@@ -78,7 +78,7 @@ offscreen::Outcome run(const offscreen::Device& device)
     const gamevk::Target depth(device.physical, device.device, kDepth, kSize, kSize);
     const gamevk::Target position(device.physical, device.device, kPosition, kSize, kSize);
     gamevk::SceneEncode sceneEncode(device.physical, device.device, kScene);
-    gamevk::Particles particles(device.physical, device.device,
+    gamevk::Particles particles(device.physical, device.device, 0.f,
         {{n7_spv::particle_VSMain, "VSMain"}, {particle_spv::PSMain, "PSMain"},
             {n7_spv::particle_PSDistort, "PSDistort"}},
         kScene, kMask, kDepth);

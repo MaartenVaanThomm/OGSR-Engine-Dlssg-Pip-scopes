@@ -71,7 +71,7 @@ Images draw(const offscreen::Device& device, const Resources& resources, fx::Fau
     const gamevk::Target color(device.physical, device.device, kScene, fx::kSize, fx::kSize);
     const gamevk::Target mask(device.physical, device.device, kMask, fx::kSize, fx::kSize);
     const gamevk::Target depth(device.physical, device.device, kDepthFormat, fx::kSize, fx::kSize);
-    gamevk::Transparent transparent(device.physical, device.device, kScene, kMask, kDepthFormat,
+    gamevk::Transparent transparent(device.physical, device.device, 0.f, kScene, kMask, kDepthFormat,
         static_cast<VkCullModeFlags>(fault == fx::Fault::CullNone ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT));
     transparent.prepare(scene.frame, 0, level, resources.images, resources.levelTextures, {&resources.cube, 1},
         resources.cube);
@@ -215,7 +215,7 @@ offscreen::Outcome runHud(const offscreen::Device& device)
         scene.blended.sorted = {scene.sorted.data(), static_cast<uint32_t>(scene.sorted.size()), 0};
         const gamevk::Target color(device.physical, device.device, kScene, fx::kSize, fx::kSize);
         const gamevk::Target depth(device.physical, device.device, kDepthFormat, fx::kSize, fx::kSize);
-        gamevk::Transparent transparent(device.physical, device.device, kScene, kMask, kDepthFormat);
+        gamevk::Transparent transparent(device.physical, device.device, 0.f, kScene, kMask, kDepthFormat);
         transparent.prepare(scene.frame, 0, level, images, levelTextures, {&cube, 1}, cube,
             {fx::kSize, fx::kSize}, hudDepth);
         device.submit([&](VkCommandBuffer command) {
@@ -276,7 +276,7 @@ std::vector<uint8_t> drawSorted(const offscreen::Device& device, const Resources
     const gamevk::LevelGpu level(device.physical, device.device, device.queue, device.family, scene.level);
     const gamevk::Target color(device.physical, device.device, kScene, fx::kSize, fx::kSize);
     const gamevk::Target depth(device.physical, device.device, kDepthFormat, fx::kSize, fx::kSize);
-    gamevk::Transparent transparent(device.physical, device.device, kScene, kMask, kDepthFormat);
+    gamevk::Transparent transparent(device.physical, device.device, 0.f, kScene, kMask, kDepthFormat);
     transparent.prepare(scene.frame, 0, level, resources.images, resources.levelTextures, {&resources.cube, 1},
         resources.cube);
     device.submit([&](VkCommandBuffer command) {

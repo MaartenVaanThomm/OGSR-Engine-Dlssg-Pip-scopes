@@ -131,10 +131,10 @@ offscreen::Outcome run(const offscreen::Device& device)
     };
     const gamevk::Target color = target(kHalf), position = target(kHalf), accum = target(kHalf), depth = target(kDepth),
                          copy = target(kHalf), mask = target(kMask), distorted = target(kHalf);
-    gamevk::SecondOrder module(device.physical, device.device);
-    gamevk::ForwardPass forward(device.physical, device.device);
-    gamevk::Transparent transparent(device.physical, device.device, kHalf, kMask, kDepth);
-    gamevk::Particles particles(device.physical, device.device,
+    gamevk::SecondOrder module(device.physical, device.device, 0.f);
+    gamevk::ForwardPass forward(device.physical, device.device, 0.f);
+    gamevk::Transparent transparent(device.physical, device.device, 0.f, kHalf, kMask, kDepth);
+    gamevk::Particles particles(device.physical, device.device, 0.f,
         {{n7_spv::particle_VSMain, "VSMain"}, {particle_spv::PSMain, "PSMain"},
             {n7_spv::particle_PSDistort, "PSDistort"}},
         kHalf, kMask, kDepth);

@@ -1,5 +1,6 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "forward.h"
+#include "bias_log.h"
 
 #include "buffers.h"
 #include "forward_plan.h"
@@ -34,6 +35,7 @@ struct ForwardPass::State
     VkPipeline pipelines[3][2][2]{};
     MappedBuffer uniform;
 
+    float mipBias = 0.f; // r__tf_mipbias, for smp_linear
     State(VkPhysicalDevice physical, VkDevice device) : physical(physical), device(device), uniform(device) {}
     ~State()
     {
@@ -108,6 +110,8 @@ struct ForwardPass::State
         sampler.magFilter = sampler.minFilter = VK_FILTER_LINEAR;
         sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
         sampler.maxLod = VK_LOD_CLAMP_NONE;
+        sampler.mipLodBias = mipBias; // r__tf_mipbias, as R4's smp_linear
+        logBias("forward", mipBias);
         require(vkCreateSampler(device, &sampler, nullptr, &linear), "forward linear sampler");
 
         for (uint32_t kind = 0; kind < 3; ++kind)
@@ -245,9 +249,10 @@ struct ForwardPass::State
     }
 };
 
-ForwardPass::ForwardPass(VkPhysicalDevice physical, VkDevice device)
+ForwardPass::ForwardPass(VkPhysicalDevice physical, VkDevice device, float mipBias)
     : state_(std::make_unique<State>(physical, device))
 {
+    state_->mipBias = mipBias;
     state_->create();
 }
 ForwardPass::~ForwardPass() = default;

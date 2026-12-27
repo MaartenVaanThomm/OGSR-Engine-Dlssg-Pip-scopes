@@ -61,9 +61,9 @@ struct DisplayStage::State
     VkExtent2D extent{};
     bool captured = false;
 
-    State(VkPhysicalDevice physical, VkDevice device)
+    State(VkPhysicalDevice physical, VkDevice device, float mipBias)
         : physical(physical), device(device), encode(physical, device, VK_FORMAT_R16G16B16A16_SFLOAT),
-          second(physical, device), tracers(physical, device),
+          second(physical, device, mipBias), tracers(physical, device),
           readback(device)
     {
         vkGetPhysicalDeviceMemoryProperties(physical, &memory);
@@ -103,8 +103,8 @@ struct DisplayStage::State
     }
 };
 
-DisplayStage::DisplayStage(VkPhysicalDevice physical, VkDevice device)
-    : state_(std::make_unique<State>(physical, device))
+DisplayStage::DisplayStage(VkPhysicalDevice physical, VkDevice device, float mipBias)
+    : state_(std::make_unique<State>(physical, device, mipBias))
 {
 }
 DisplayStage::~DisplayStage() = default;

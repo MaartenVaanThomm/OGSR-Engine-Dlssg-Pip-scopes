@@ -153,7 +153,7 @@ std::vector<uint8_t> draw(const offscreen::Device& device, float reach, float bi
         targets.beginFrame(command);
         targets.toSampled(command, gamevk::LightTargets::Plane::Albedo);
         targets.toSampled(command, gamevk::LightTargets::Plane::Position);
-        weather.record(frame, targets, packet);
+        weather.record(frame, targets, packet, nullptr);
         targets.stageCopies(frame, command);
     });
     std::array<std::vector<uint8_t>, gamevk::LightTargets::rawCount> raw;

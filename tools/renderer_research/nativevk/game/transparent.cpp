@@ -2,6 +2,7 @@
 // as r5_native_forward.h at d1c6ee9f0 fills them, from vk_frame.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "transparent.h"
+#include "bias_log.h"
 
 #include "buffers.h"
 #include "gpu_pass.h"
@@ -146,7 +147,7 @@ struct Transparent::State
     }
 };
 
-Transparent::Transparent(VkPhysicalDevice physical, VkDevice device, VkFormat scene, VkFormat mask, VkFormat depth,
+Transparent::Transparent(VkPhysicalDevice physical, VkDevice device, float mipBias, VkFormat scene, VkFormat mask, VkFormat depth,
     VkCullModeFlags cull)
     : state_(std::make_unique<State>(device))
 {
@@ -158,6 +159,8 @@ Transparent::Transparent(VkPhysicalDevice physical, VkDevice device, VkFormat sc
     sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
     sampler.addressModeU = sampler.addressModeV = sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     sampler.maxLod = VK_LOD_CLAMP_NONE;
+    sampler.mipLodBias = mipBias; // r__tf_mipbias, which R4 gives every main sampler
+    logBias("transparent", mipBias);
     require(vkCreateSampler(device, &sampler, nullptr, &s.pointMip), "transparent sampler");
     sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
     sampler.addressModeU = sampler.addressModeV = sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;

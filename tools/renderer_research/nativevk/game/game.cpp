@@ -28,6 +28,7 @@
 #include "world.h"
 #include "textures.h"
 #include "mip_probe.h"
+#include "bias_log.h"
 
 #include "level_atmosphere.h"
 #include "level_surface.h"
@@ -60,7 +61,7 @@ namespace
 {
 constexpr uint32_t frameSlots = gamevk::Ui::slotCount;
 constexpr uint32_t maxSurfaceMaterials = 65536;
-static_assert(vk_game::version == 15, "N7 M1 deferred host requires Vulkan game ABI 15");
+static_assert(vk_game::version == 17, "N7 M1 deferred host requires Vulkan game ABI 17");
 static_assert(offsetof(vk_game::Api, treeFrame) + sizeof(void*) == offsetof(vk_game::Api, litFrame),
     "litFrame must directly follow treeFrame");
 static_assert(offsetof(vk_game::Api, litFrame) + sizeof(void*) == offsetof(vk_game::Api, rigidFrame),
@@ -1203,6 +1204,9 @@ struct Renderer
                 {
                     if (vkDeviceWaitIdle(context.device) != VK_SUCCESS)
                         return broken("display_wait");
+                    if (displayBias != surfaceMipBias)
+                        for (auto& old : displayStages) // their samplers carry the bias
+                            old.reset();
                     if (!displayChain || displayBias != surfaceMipBias)
                         displayChain = std::make_unique<gamevk::DisplayChain>(
                             context.physical, context.device, surfaceMipBias);
@@ -1212,7 +1216,7 @@ struct Renderer
                 }
                 auto& stage = displayStages[target.slot];
                 if (!stage)
-                    stage = std::make_unique<gamevk::DisplayStage>(context.physical, context.device);
+                    stage = std::make_unique<gamevk::DisplayStage>(context.physical, context.device, surfaceMipBias);
                 cubes = cubeViews(input, target.slot);
                 sections.display = stage.get();
                 sections.chain = displayChain.get();
@@ -1467,6 +1471,7 @@ bool __cdecl createImpl(void* window, vk_game::Log log, bool validation, bool wi
     {
         auto candidate = std::make_unique<Renderer>();
         candidate->log = log;
+        gamevk::biasLog = log;
         if (!candidate->create(static_cast<HWND>(window), validation, withFlat, deferred))
             return false;
         renderer = std::move(candidate);

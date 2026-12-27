@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string_view>
 
 #include "level_model_surface.h"
 #include "level_particles.h"
@@ -19,7 +20,22 @@ namespace level_display
 using Image = std::shared_ptr<const level_model_surface::Image>;
 
 struct Shafts { float intensity, length, radius; }; // intensity includes R4's factor 3.3
-struct Flare { std::array<float, 16> corners; std::array<float, 4> color; Image image; }; // null image: unset
+// How the sun disc's source shader blends over the sky, chosen by R4's shader name:
+// effects\sun adds with source alpha (effects_sun.s), effects\moon replaces the sky
+// (effects_moon.s: blend off). Any other name is not drawn; nothing is guessed.
+enum class SourceBlend : uint32_t { Add = 0, Replace = 1 };
+inline bool sourceBlend(std::string_view shader, SourceBlend& blend)
+{
+    if (shader == "effects\\sun")
+        blend = SourceBlend::Add;
+    else if (shader == "effects\\moon")
+        blend = SourceBlend::Replace;
+    else
+        return false;
+    return true;
+}
+// blend: the sun disc only; the gradient keeps Add.
+struct Flare { std::array<float, 16> corners; std::array<float, 4> color; Image image; SourceBlend blend = SourceBlend::Add; }; // null image: unset
 struct Final // phase_pp
 {
     uint32_t color, gray;
@@ -33,6 +49,9 @@ struct Source
     std::optional<bool> drawShafts, drawFlare;
     std::optional<Shafts> shafts;
     std::optional<Flare> flare;
+    // R4's sun disc (bSun): world quad, drawn in the sky.
+    std::optional<bool> drawSunDisc;
+    std::optional<Flare> sunDisc;
     std::optional<Final> final;
     std::optional<std::array<float, 4>> middleGray, bloom, blur;
     std::optional<float> exposure, gamma, saturation, flareBlend;

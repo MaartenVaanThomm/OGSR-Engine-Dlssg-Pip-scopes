@@ -4,6 +4,8 @@
 
 **Corrections (transparent state source, old-style lens flare, grass sun shadows, lamp flares, volumetrics, item UI, interactive preview, bloom z): Claude Sonnet 5.6 (Claude Code), on the lead's instruction · 25 December 2026**
 
+**Sun disc, ABI 16: Claude Sonnet 5.6 (Claude Code), on the lead's ruling · 27 December 2026**
+
 > **Status: final, 24 December 2026.** Checked against the accepted DX12 N8 M2 (`2f2ca804c`). `vk_frame.h` moves to ABI 14 in V5, on top of the build that V4 is approved on, not before.
 >
 > Changed since the draft: particle culling has three states instead of one bit, HUD particles get their own matrix (the draft named the wrong one), and the scene's encoding has a rule.
@@ -100,6 +102,7 @@ struct Display
 {
     const SunShafts* shafts;     // null: R4 draws none this frame
     const FlareQuad* flare;      // null: R4 draws none this frame
+    const FlareQuad* sunDisc;    // ABI 16: the sun disc; null: R4 draws none this frame
     FinalPass final;
     float middleGray[4];         // phase_luminance: x, y, z and the adaptation factor of this frame
     float bloom[4];              // ssfx_bloom_1 after presets: threshold, exposure, unused (0), sky
@@ -114,7 +117,16 @@ struct Display
 };
 ```
 
-Sizes: `SunShafts` 12, `FlareQuad` 88, `FinalPass` 72, `Display` 200. Matrices, eye position and time come from the deferred packet of the same view.
+Sizes: `SunShafts` 12, `FlareQuad` 88, `FinalPass` 72, `Display` 216 (ABI 16, with the sun disc). Matrices, eye position and time come from the deferred packet of the same view.
+
+### Sun disc (ABI 16)
+
+`sunDisc` is R4's source quad: `dxEnvironmentRender::RenderSky` calls `eff_LensFlare->Render(cmd_list, TRUE, FALSE, FALSE)`, and `effects_sun` draws it with `srcalpha`/`one` on colour and alpha. ABI 15 belongs to the V6 HUD change, which takes 17 when both are merged.
+
+- Gates, exactly R4's: `bRender`, `m_Current`, `flSource`, a texture. Neither `fBlend` nor the gradient value matters.
+- Size `m_Source.fRadius * far_plane * 0.75`. Colour is white with `ignore_color`, else `LightColor`; only alpha is multiplied by `m_StateBlend`; then R4's 8-bit rounding (`level_flare.h`).
+- The module draws it into the weather pass's scratch image after the sky and before the clouds, in R4's encoded space, before the 2.2 power, with the level sampler (anisotropy and mip bias). It is not part of the display chain.
+- **Known deviation:** R4's shader clips against the previous frame's position buffer (HUD pixels under 1.7 m). The native pass does not clip. Only sky pixels that the weapon covered one frame earlier can differ.
 
 ### Exposure history
 

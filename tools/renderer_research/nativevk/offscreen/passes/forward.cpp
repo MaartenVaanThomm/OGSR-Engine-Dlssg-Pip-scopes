@@ -53,7 +53,7 @@ offscreen::Outcome run(const offscreen::Device& device)
     constexpr VkFormat half = VK_FORMAT_R16G16B16A16_SFLOAT;
     const gamevk::Target color = target(half), position = target(half), accum = target(half), scene = target(half),
                          depth = target(VK_FORMAT_D32_SFLOAT);
-    gamevk::ForwardPass pass(device.physical, device.device);
+    gamevk::ForwardPass pass(device.physical, device.device, 0.f);
 
     // turn: added to the fixture's sky rotation.
     const auto draw = [&](Control control, bool rain, float turn = 0.f) {

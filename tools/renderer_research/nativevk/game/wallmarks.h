@@ -45,7 +45,7 @@ struct WallmarkInputs
 class WallmarkPass
 {
 public:
-    WallmarkPass(VkPhysicalDevice physical, VkDevice device, float mipBias = 0.f);
+    WallmarkPass(VkPhysicalDevice physical, VkDevice device, float mipBias);
     ~WallmarkPass();
     WallmarkPass(const WallmarkPass&) = delete;
     WallmarkPass& operator=(const WallmarkPass&) = delete;

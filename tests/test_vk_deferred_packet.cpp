@@ -1031,7 +1031,7 @@ TEST(VkDeferredPacket, ResetAndRepack)
 
 TEST(VkDeferredPacket, AbiTwelveMirror)
 {
-    CHECK_EQ(frozen(vk_game::version), 15u);
+    CHECK_EQ(frozen(vk_game::version), 17u); // 17: V6 HUD (15) and the sun disc (16)
     CHECK(frozen(offsetof(vk_game::Api, createDeferred)) > frozen(offsetof(vk_game::Api, flatFrame)));
     CHECK(frozen(offsetof(vk_game::Api, deferredFrame)) > frozen(offsetof(vk_game::Api, createDeferred)));
     CHECK_EQ(frozen(offsetof(vk_game::Api, deferredFrame)),

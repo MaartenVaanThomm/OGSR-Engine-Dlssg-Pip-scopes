@@ -6,6 +6,7 @@
 
 #include "../../Include/level_display.h"
 #include "../../Include/level_view.h"
+#include "../../Include/vk_not_drawn.h"
 #include "../../xr_3da/IGame_Level.h"
 #include "../xrRender/WallmarksEngine.h"
 #include "../xrRenderDX10/dx10StateUtils.h"
@@ -54,13 +55,32 @@ inline level_display::Source source(const level_view::View& view, CRender& rende
         level_display::Flare flare{};
         std::memcpy(flare.corners.data(), quad->corners, sizeof(quad->corners));
         std::copy_n(quad->color, 4, flare.color.begin());
-        // Without a texture capture() reports texture_missing and the image stays unset.
-        if (quad->texture)
-        {
-            auto& owner = *static_cast<level_flare_bridge::detail::Access*>(environment.eff_LensFlare);
-            flare.image = image(owner.m_Current->m_Gradient.texture.c_str());
-        }
+        // Resolved even when capture() found no file: the resolver gives R4's placeholder.
+        auto& owner = *static_cast<level_flare_bridge::detail::Access*>(environment.eff_LensFlare);
+        flare.image = image(owner.m_Current->m_Gradient.texture.c_str());
         out.flare = std::move(flare);
+    }
+
+    const std::optional<level_flare::Quad> disc = level_flare_bridge::captureSunDisc(view.frame, view.play, view.pip);
+    out.drawSunDisc = disc.has_value();
+    if (disc)
+    {
+        level_display::Flare quadOut{};
+        std::memcpy(quadOut.corners.data(), disc->corners, sizeof(disc->corners));
+        std::copy_n(disc->color, 4, quadOut.color.begin());
+        // A missing file takes R4's placeholder, as for model images.
+        auto& owner = *static_cast<level_flare_bridge::detail::Access*>(environment.eff_LensFlare);
+        quadOut.image = image(owner.m_Current->m_Source.texture.c_str());
+        const char* shader = owner.m_Current->m_Source.shader.c_str();
+        if (level_display::sourceBlend(shader ? shader : "", quadOut.blend))
+            out.sunDisc = std::move(quadOut);
+        else
+        {
+            out.drawSunDisc = false;
+            const std::string line = vk_not_drawn::line("sun_source_shader", shader);
+            if (vk_not_drawn::firstTime(line))
+                Msg("%s", line.c_str());
+        }
     }
 
     out.noiseImage = image("fx\\fx_noise2", true); // postprocess.s; the game file is 5:6:5
