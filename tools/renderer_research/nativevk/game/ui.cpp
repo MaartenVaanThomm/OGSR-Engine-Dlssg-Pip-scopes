@@ -68,6 +68,10 @@ struct Pipeline
         samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        // R4 draws the UI with anisotropy 16 (its second sampler set). That set's
+        // bias -3 has nothing to select here: these images have one level.
+        samplerInfo.anisotropyEnable = VK_TRUE;
+        samplerInfo.maxAnisotropy = 16.f;
         require(vkCreateSampler(device, &samplerInfo, nullptr, &sampler), "vkCreateSampler(UI)");
 
         VkDescriptorSetLayoutBinding binding{textureBinding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,

@@ -9,8 +9,9 @@
 //   r4_R_render.cpp:850 graph priority 1 (forward level draws and additive
 //   particles), :853 the sorted list. r__dsgraph_render.cpp:332-333 draws static
 //   geometry before dynamic, so level draws precede additive particles.
-// Not drawn: rain and bolts, puddles, faded portals, HUD-projected sorted
-// draws, HUD UI, volumetrics, rt_heat.
+// Not drawn: rain and bolts, puddles, faded portals, HUD UI, volumetrics,
+// rt_heat. HUD sorted draws (mapHUDSorted) are drawn after the world ones,
+// under the HUD projection.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
 #include <vulkan/vulkan.h>
