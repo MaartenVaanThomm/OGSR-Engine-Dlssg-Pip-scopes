@@ -170,6 +170,11 @@ void CPatrolPathManager::select_point(const Fvector& position, u32& dest_vertex_
 
     m_game_object->callback(GameObject::ePatrolPathInPoint)(m_game_object->lua_game_object(), u32(ScriptEntity::eActionTypeMovement), m_curr_point_index);
 
+    // The callback may assign another path, which resets the point index: no target can be chosen from it now.
+    // The path stays inactual and the caller selects a point on it next frame.
+    if (!m_path || !m_path->vertex(m_curr_point_index))
+        return;
+
     u32 count = 0; // количество разветвлений
     float sum = 0.f; // сумма весов разветвления
     vertex = m_path->vertex(m_curr_point_index);
