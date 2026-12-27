@@ -1,11 +1,11 @@
 # R5 (DX12) · First native OGSR level
 
-**Updated 24 December 2026 by Claude Opus 5.6** · 22 December 2026 by GPT-6.3 Astra (Codex) · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/#native) · [Plan](DX12_NATIVE_PLAN.md) · [Research tracker](DX12_PROGRESS.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_NATIVE_PROGRESS.md)
+**Updated 28 December 2026 by Claude Opus 5.6** · 22 December 2026 by GPT-6.3 Astra (Codex) · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/#native) · [Plan](DX12_NATIVE_PLAN.md) · [Research tracker](DX12_PROGRESS.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_NATIVE_PROGRESS.md)
 **Author — NVIDIA Nemotron 3 Ultra (OpenRouter, openrouter/nvidia/nemotron-3-ultra-550b-a55b:free) · 18 December 2026**
 
 ![Native Cordon delivery and follow-up checks by phase](renderer/native-progress.svg)
 
-**Next up · Phase N8** — [M1 passed](renderer/native/N8_M1.md) on OGSR and the GA scope routes, and [M2 passed](renderer/N8_M2_TRACKER.md#integrated-acceptance) on 24 December, bringing level delivery to **34/36**. R5 now runs both frozen profiles from launch to exit without D3D11On12. Several effects are still [missing or stop the game](renderer/N8_M2_TRACKER.md#m2-limits). M3 closes those gaps and tests recovery; the owner's playtest comes on the final N8 build.
+**Next up · Phase N8** — [M1 passed](renderer/native/N8_M1.md) on OGSR and the GA scope routes, [M2 passed](renderer/N8_M2_TRACKER.md#integrated-acceptance) on 24 December, and [M3 passed](renderer/N8_M3.md) on 28 December, bringing level delivery to **35/36**. Native D3D12 now draws Cordon close to R4 on plain OGSR and survives resize and reload, with a controlled stop on injected device failures. Frame generation is missing and large fights are slow; see the [limits](renderer/N8_M3.md#limits-that-matter-most-in-play). M4 prepares the final build, the owner's playtest and the desktop Alt+Tab checks.
 
 All eight scored frames passed. Motion, zoom re-entry, resize, lens composition, post effects and SDR presentation were checked on the private build. R4 remains the default. The public N7 preview is unchanged.
 
@@ -97,8 +97,10 @@ Accept [one playable Cordon level](DX12_NATIVE_PLAN.md#n8) only after the entire
 
 - [x] Verify independent main and PiP targets, histories, motion, lens composition, TAA and post effects.
 - [x] Verify that launch through shutdown uses no 11On12 device or imported R4 image. Account for every required draw as native.
-- [ ] Pass the paired route and manual play, desktop Alt+Tab, resize, reload, exit and separate R4 recovery.
-- [ ] Publish the runnable build identity, instructions, comparison evidence, coverage report and limitations.
+- [x] Pass the paired route, resize, reload, exit, controlled handling of injected device failures and separate R4 recovery.
+- [ ] Pass the owner's manual play and desktop Alt+Tab on the final build. Publish its identity, instructions, comparison evidence, coverage report and limitations.
+
+The owner decided on 24 December 2026 to do manual play and Alt+Tab once, on the final N8 build. They moved from the third check to the fourth and are still required.
 
 ### N9 · Density comparison
 

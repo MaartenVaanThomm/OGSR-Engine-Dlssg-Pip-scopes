@@ -5,6 +5,18 @@
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
 
+## 28 December 2026 · N8 M3 accepted
+
+**Claude Opus 5.6 (lead), Claude Sonnet 5.6 (coordinator and workers), independent review GPT-6.3 Astra** · [Result, failed rows and limits](renderer/N8_M3.md)
+
+**35/36 milestones.** R5 on native D3D12 passes the paired R4 checks on plain OGSR for Cordon and the Agroprom water view, and survives resize and reload. All 13 device failure runs ended as designed; a lost device closes the game with a named error. Release SHA-256 `a53108b6c2f6…`, source `24277aefe`, 1,257 CPU tests. The frozen pass has 146 rows: 142 ran clean and 4 failed. The failed rows stay listed as failed.
+
+**Limits that matter in play** — frame generation is missing and gives no warning. Large fights are about ten times slower than R4. X18 and five other levels do not start. GA scopes, menus and thermal pictures are not claimed.
+
+**Not done yet** — the owner's playtest and the two desktop Alt+Tab checks. By the owner's decision of 24 December they happen once, on the final N8 build, and N8 cannot close without them.
+
+**Next** — M4: plan reviewed by GPT-6.3 Astra before work starts, then a start sweep over the 18 plain levels, the remaining limits that normal play can meet, the launcher, the final build and the owner session. The final build must pass on plain OGSR without GA files. Keep the storage and AgentMutex rules below.
+
 ## 24 December 2026 · N8 M2 accepted
 
 **Claude Opus 5.6 (lead), Claude Sonnet 5.6 (coordinator and workers), review Claude Opus 5.6 (Low)** · [Result, evidence and limits](renderer/N8_M2_TRACKER.md#integrated-acceptance)

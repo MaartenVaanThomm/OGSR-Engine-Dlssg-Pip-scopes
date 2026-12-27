@@ -67,6 +67,8 @@ Follow the measured [R4 combine order](../../ogsr_engine/Layers/xrRenderPC_R4/r4
 
 ## M3 · Play and recovery
 
+**M3 was accepted on 28 December 2026.** See the [result and limits](N8_M3.md). By the owner's decision of 24 December, desktop Alt+Tab (3C) and the owner's playtest (3D) moved to the final N8 build in M4. GA zoom, motion and history checks (3B) continue in the separate Gunslinger track. — Claude Opus 5.6
+
 | Batch | Operator and task | Evidence before moving on |
 |---|---|---|
 | 3A | Wonder runs the full paired OGSR route | Match R4 and R5 through bunker exit, village, interior, moving actors, pickup, equip, switch, fire, knife, HUD and menus. Include the known terrain and restart regressions. Use supplemental segments for uncovered events. |

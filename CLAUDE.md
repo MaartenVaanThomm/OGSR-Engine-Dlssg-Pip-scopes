@@ -18,6 +18,7 @@ Owner direction, 15 December 2026. Applies to R5 DX12 and R5 Vulkan.
 
 - Use the OGSR PiP Scopes fork alone for routine gameplay, rendering, regression and performance tests. Start a new game or load a compatible OGSR-only save.
 - Use OGSR + Gunslinger Addon (GA) only when testing scopes, including PiP. Keep that installation, profile and saves separate.
+- For the rest of DX12 N8 the owner allows wider use of the GA installation. The final N8 build must still pass on plain OGSR without GA files.
 - Label results with the configuration. Match the R4 control to the same installation, settings and route. Keep historical GA captures labeled as GA. Establish an OGSR-only reference before comparing ordinary runs.
 
 ## R5 storage and handoff
@@ -45,6 +46,8 @@ Follow the [native checkpoint cadence](docs/DX12_NATIVE_PLAN.md#checkpoint-caden
 **N8 M1 · 21 December 2026 · GPT-6.1 Terra (Codex)** — The lead verified [M1](docs/renderer/native/N8_M1.md) on `df79b3167` for the frozen OGSR-only and OGSR + GA scope paths only. N8 remains open at 33/36. M2 starts with the service removal and coverage audit. R4 remains the default and the public N7 preview is unchanged.
 
 **N8 M2 · 24 December 2026 · Claude Opus 5.6** — [M2](docs/renderer/N8_M2_TRACKER.md#integrated-acceptance) is accepted: native D3D12 from launch to exit for the frozen profiles, 34/36. Current work is on branch `dx12-n7-interactive`. Read the [limits](docs/renderer/N8_M2_TRACKER.md#m2-limits) before calling anything complete.
+
+**N8 M3 · 28 December 2026 · Claude Opus 5.6** — [M3](docs/renderer/N8_M3.md) is accepted for plain OGSR on Cordon and the Agroprom water view, 35/36. The owner's playtest and Alt+Tab checks are still required on the final N8 build. Read its failed rows and limits before calling anything complete.
 
 ## Documentation
 

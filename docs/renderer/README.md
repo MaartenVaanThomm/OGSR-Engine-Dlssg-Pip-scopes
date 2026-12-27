@@ -34,6 +34,8 @@ For the first playable DX12 level, see the [Cordon plan](../DX12_NATIVE_PLAN.md)
 
 **N8 M2 · 24 December 2026 · Claude Opus 5.6** — M2 is accepted at 34/36 and M3 is next. See the [M2 tracker](N8_M2_TRACKER.md#integrated-acceptance) for results and limits, and the [M1 lessons and M2 plan](N8_M2_PLAN.md) for the planned sequence.
 
+**N8 M3 · 28 December 2026 · Claude Opus 5.6** — M3 is accepted at 35/36 for plain OGSR on Cordon and the Agroprom water view. See the [result, failed rows and limits](N8_M3.md). M4 is next.
+
 ## Run the engine build
 
 Use [Phase 4B](phases/PHASE_4B.md#runnable-scene) for the launcher, binary
