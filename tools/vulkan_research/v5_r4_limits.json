@@ -89,7 +89,7 @@
    "faults": {}
   },
   "pond": {
-   "r4_empty_entries": null,
+   "r4_empty_entries": {"900": {"raw": {"forward": 6, "wallmarks": 1, "emissive": 6, "particles": 12, "transparent": 8, "glass": 0, "distortion": 2, "water": 3, "hud": 10}, "empty": {"forward": 0, "wallmarks": 0, "emissive": 0, "particles": 3, "transparent": 0, "glass": 0, "distortion": 0, "water": 0, "hud": 0}}, "1100": {"raw": {"forward": 6, "wallmarks": 1, "emissive": 6, "particles": 12, "transparent": 8, "glass": 0, "distortion": 2, "water": 3, "hud": 10}, "empty": {"forward": 0, "wallmarks": 0, "emissive": 0, "particles": 3, "transparent": 0, "glass": 0, "distortion": 0, "water": 0, "hud": 0}}},
    "frames": [900, 1100],
    "min_class_pixels": {
     "sky": 20000,
@@ -119,7 +119,7 @@
    "control": true
   },
   "shots": {
-   "r4_empty_entries": null,
+   "r4_empty_entries": {"998": {"raw": {"forward": 26, "wallmarks": 7, "emissive": 6, "particles": 15, "transparent": 13, "glass": 0, "distortion": 5, "water": 3, "hud": 10}, "empty": {"forward": 5, "wallmarks": 0, "emissive": 0, "particles": 1, "transparent": 0, "glass": 0, "distortion": 0, "water": 0, "hud": 0}}, "1004": {"raw": {"forward": 31, "wallmarks": 7, "emissive": 7, "particles": 20, "transparent": 13, "glass": 0, "distortion": 7, "water": 3, "hud": 10}, "empty": {"forward": 5, "wallmarks": 0, "emissive": 0, "particles": 2, "transparent": 0, "glass": 0, "distortion": 0, "water": 0, "hud": 0}}},
    "frames": [
     998,
     1004

@@ -18,7 +18,7 @@ Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 Decem
 | How many | a fixed table per viewpoint, scored frame and kind, measured on R4 only by the diagnostic run and committed before scoring |
 | Guard | R4's raw counts in `r4-a` and `r4-b` must equal the raw counts of that measurement, so the table cannot hide a change |
 | Where | `v5_r4_limits.json`, `viewpoints.<view>.r4_empty_entries`: `{"<frame>": {"raw": {<nine kinds>}, "empty": {<nine kinds>}}}` |
-| Views | `pond` and `shots`. Both are `null` until measured, and `score_v5.py` refuses them. The other views have no table and their counts are compared as before |
+| Views | `pond` and `shots`. `score_v5.py` refuses either while it is `null`. The other views have no table and their counts are compared as before |
 
 The module's counts are not changed. The lens rule applies as before, on top of this one. Only the draw count rule changes; the pixel, tile and weapon gates are as signed.
 
@@ -42,7 +42,7 @@ The module's counts are not changed. The lens rule applies as before, on top of 
 
 **Diagnostic measurement.** Exe `D:\VKN7\V5r\framediag-out\bin-w\xrEngine.exe` (SHA-256 `95b589f549fc7b9662ae0395e784d9bfba11664d8466bc115075f9635d17f3d2`), framediag commit `8a5e9fe98`, run folders `D:\VKN7\o\particles\{pond,shots}-{r4-a,vk}`.
 
-**Table not filled yet.**
+**Table filled** from that measurement, from the output of `python -B D:\VKN7\diagw\compare_particles.py D:\VKN7\o\particles` (PASS for `pond` and `shots`; exe and run folders above). `raw` keeps the scope lens entries, `empty` does not count them.
 
 ## Revision 9: shorter replays for fire, torch and shots
 
