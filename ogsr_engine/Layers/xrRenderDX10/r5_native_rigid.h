@@ -181,7 +181,8 @@ public:
         const level_rigid::Stream& stream, std::vector<IssuedDraw>& issued,
         std::uint32_t& generation, bool& drew,
         const float* deferredView = nullptr, ModelCache* models = nullptr,
-        const std::vector<level_model_surface::Binding>* bindings = nullptr)
+        const std::vector<level_model_surface::Binding>* bindings = nullptr,
+        const float* worldLensVP = nullptr)
     {
         issued.clear();
         generation = 0;
@@ -260,7 +261,18 @@ public:
         {
             const level_model_surface::Binding* binding =
                 deferred ? &(*bindings)[cursor] : nullptr;
-            if (deferred)
+            const float* rasterVP = viewProjection;
+            if (binding && binding->mode == level_model_surface::Mode::WorldLensDepth)
+            {
+                if (!worldLensVP)
+                    return E_INVALIDARG;
+                rasterVP = worldLensVP;
+                hr = selectWorldLensDepth(device, list);
+                if (FAILED(hr))
+                    return hr;
+                haveModelPso = false;
+            }
+            else if (deferred)
             {
                 hr = selectModelPso(list,
                     level_model_surface::isPN(binding->mode),
@@ -268,7 +280,7 @@ public:
                 if (FAILED(hr))
                     return hr;
             }
-            hr = drawOnce(list, arena, viewProjection, draw, cursor, issued,
+            hr = drawOnce(list, arena, rasterVP, draw, cursor, issued,
                 deferredView, models, binding);
             if (FAILED(hr))
                 return hr;
@@ -330,8 +342,10 @@ public:
     HRESULT recordVelocity(ID3D12Device* device,
         ID3D12GraphicsCommandList* list, FrameArena* arena,
         const float viewProjection[16], const float prevViewProjection[16],
-        const level_rigid::Stream& stream)
+        const level_rigid::Stream& stream, const std::vector<level_model_surface::Binding>& bindings)
     {
+        if (!bindings.empty() && bindings.size() != stream.draws.size())
+            return E_INVALIDARG;
         if (!stream.active || stream.draws.empty())
             return S_OK;
         if (device == nullptr || list == nullptr || arena == nullptr ||
@@ -345,6 +359,11 @@ public:
         std::uint32_t cursor = 0;
         for (const level_rigid::Draw& draw : stream.draws)
         {
+            if (!bindings.empty() && bindings[cursor].mode == level_model_surface::Mode::WorldLensDepth)
+            {
+                ++cursor; // 3dss_base.ps leaves velocity untouched.
+                continue;
+            }
             const std::size_t vbCount = draw.vb.size();
             const std::size_t ibCount = draw.ib.size();
             if (draw.count == 0 || draw.count % 3 != 0 || vbCount == 0 ||
@@ -407,6 +426,7 @@ public:
         velocityVs_.Reset();
         velocityPs_.Reset();
         velocityPso_.Reset();
+        lensDepthPso_.Reset();
         modelRoot_.Reset();
         modelVs_.Reset();
         modelPs_.Reset();
@@ -555,6 +575,11 @@ private:
             std::memcpy(deferredConstants.previous, draw.previous,
                 sizeof deferredConstants.previous);
             deferredConstants.id = kIdHighBit | cursor;
+            if (binding->mode == level_model_surface::Mode::WorldLensDepth)
+            {
+                deferredConstants.pad[0] = binding->hideMarked ? 1u : 0u;
+                std::memcpy(&deferredConstants.pad[1], &binding->lensHoleScale, sizeof(float));
+            }
             deferredConstants.viewRotation[0][0] = deferredView[0];
             deferredConstants.viewRotation[0][1] = deferredView[4];
             deferredConstants.viewRotation[0][2] = deferredView[8];
@@ -684,6 +709,40 @@ private:
         };
         hr = cache_->get(desc, cbuffer, cbuffer, &pso_);
         return FAILED(hr) ? hr : (pso_ ? S_OK : E_FAIL);
+    }
+
+    // 3dss.s element_0 keeps the destination via ZERO/ONE. World
+    // geometry has no mapScopeHUD depth restore or HUD stencil consumer.
+    // Preserve all G-buffer targets including the native draw ID.
+    HRESULT selectWorldLensDepth(ID3D12Device* device, ID3D12GraphicsCommandList* list)
+    {
+        if (!lensDepthPso_)
+        {
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+            const auto input = rigidModelInputLayout();
+            const auto compile = [](const char* entry, const char* profile, ID3DBlob** code) {
+                Microsoft::WRL::ComPtr<ID3DBlob> errors;
+                return D3DCompile(level_rigid::worldLensSource, sizeof(level_rigid::worldLensSource) - 1,
+                    "level_rigid_world_lens", nullptr, nullptr, entry, profile,
+                    D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, code, &errors);
+            };
+            Microsoft::WRL::ComPtr<ID3DBlob> vs, gs, ps;
+            HRESULT hr = compile("VSWorldLens", "vs_5_0", &vs);
+            if (SUCCEEDED(hr)) hr = compile("GSWorldLens", "gs_5_0", &gs);
+            if (SUCCEEDED(hr)) hr = compile("PSWorldLens", "ps_5_0", &ps);
+            if (FAILED(hr)) return hr;
+            fillModelPipelineDesc(desc, modelRoot_.Get(), vs.Get(), ps.Get(), input.elements, input.count);
+            desc.GS = {gs->GetBufferPointer(), gs->GetBufferSize()};
+            for (auto& rt : desc.BlendState.RenderTarget)
+                rt.RenderTargetWriteMask = 0;
+            desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+            hr = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&lensDepthPso_));
+            if (FAILED(hr) || !lensDepthPso_)
+                return FAILED(hr) ? hr : E_FAIL;
+        }
+        list->SetPipelineState(lensDepthPso_.Get());
+        list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        return S_OK;
     }
 
     // N7 M1 deferred-model pipeline: compiles the shared model variant
@@ -843,6 +902,7 @@ private:
     Microsoft::WRL::ComPtr<ID3DBlob> modelHs_;
     Microsoft::WRL::ComPtr<ID3DBlob> modelDs_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> modelPso_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> lensDepthPso_;
     // N7 M1 PN patch twin: same VS/PS, states and buffers as modelPso_,
     // PATCH topology with the HSModel/DSModel pair. Selected per draw on
     // isPN; released with the triangle PSO above. Both are owning

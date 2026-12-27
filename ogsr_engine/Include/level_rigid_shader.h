@@ -272,4 +272,68 @@ static_assert(offsetof(DeferredConstants, previous) == 128, "previous must start
 static_assert(offsetof(DeferredConstants, id) == 192, "id must start at 192");
 static_assert(offsetof(DeferredConstants, viewRotation) == 208, "viewRotation must start at 208");
 
+inline constexpr char worldLensSource[] = R"(
+// R4 3dss_base on a world mesh. Pass the global coverage parameters
+// through the VS so the model root signature still denies GS root access.
+cbuffer LensDraw : register(b0)
+{
+    row_major float4x4 vp;
+    row_major float4x4 world;
+    row_major float4x4 previous;
+    uint id;
+    uint hideMarked;
+    float holeScale;
+    uint reserved;
+};
+struct Vertex {
+    float4 pos : SV_Position;
+    float2 uv : TEXCOORD0;
+    nointerpolation float2 coverage : TEXCOORD1;
+};
+Vertex VSWorldLens(float3 pos : POSITION, float2 uv : TEXCOORD0)
+{
+    Vertex v;
+    precise float4 worldPos = mul(float4(pos, 1), world);
+    v.pos = mul(worldPos, vp);
+    v.uv = uv;
+    v.coverage = float2(hideMarked, holeScale);
+    return v;
+}
+[maxvertexcount(3)]
+void GSWorldLens(triangle Vertex v[3], inout TriangleStream<Vertex> stream)
+{
+    bool marked = max(max(v[0].uv.x, v[1].uv.x), v[2].uv.x) > 1.5;
+    if (marked && v[0].coverage.x > 0.5)
+        return;
+    float2 u = v[0].uv - 0.5;
+    float2 a = v[1].uv - v[0].uv;
+    float2 b = v[2].uv - v[0].uv;
+    float det = a.x*b.y - a.y*b.x;
+    float scale = v[0].coverage.y;
+    bool expand = !marked && scale > 0 && abs(det) >= 1e-8;
+    float4 center = 0;
+    if (expand)
+    {
+        float w1 = -(u.x*b.y - u.y*b.x) / det;
+        float w2 = -(-u.x*a.y + u.y*a.x) / det;
+        center = (1 - w1 - w2)*v[0].pos + w1*v[1].pos + w2*v[2].pos;
+    }
+    [unroll] for (int i = 0; i < 3; ++i)
+    {
+        Vertex o = v[i];
+        if (expand)
+        {
+            o.pos = center + scale*(o.pos - center);
+            o.pos.z *= 0.5;
+        }
+        stream.Append(o);
+    }
+}
+void PSWorldLens(Vertex v)
+{
+    if (v.coverage.y > 0 && v.uv.x <= 1.5)
+        clip(0.48 - length(v.uv - 0.5));
+}
+)";
+
 } // namespace level_rigid

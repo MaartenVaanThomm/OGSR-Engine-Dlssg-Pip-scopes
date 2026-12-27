@@ -57,7 +57,15 @@ enum class Mode : std::uint32_t {
     ScreenFlat = 15,
     HudParticleHard = 16,
     HudParticleAlpha = 17,
+    WorldLensDepth = 18, // 3dss.s element_0 on a dropped scope
 };
+
+// World lenses are rigid. The HUD base/Z-write pair has its own projection
+// and stencil lifecycle and never enters this gate.
+constexpr bool worldLensDepth(std::string_view vs, std::string_view gs, std::string_view ps,
+    bool tessellated) noexcept {
+    return !tessellated && vs == "3dss_base_0" && gs == "3dss_base" && ps == "3dss_base";
+}
 
 constexpr bool hudParticle(Mode mode) noexcept {
     return mode == Mode::HudParticleHard || mode == Mode::HudParticleAlpha;
@@ -98,6 +106,8 @@ struct Binding {
     std::uint32_t handsBefore = 0;
     float hudFogPlane[4]{};
     float hotness = 0.f, transparency = 0.f;
+    bool hideMarked = false;
+    float lensHoleScale = 0.f; // zero disables both expansion and circle clipping
 
     // R4 apply_lmaterial runs after apply_object. Cold s_base clears both
     // L_hotness components even when the owner is the living actor.
@@ -114,6 +124,7 @@ struct Stream {
     std::vector<Binding> rigid;
     std::vector<Binding> skin;
     std::vector<Binding> hands;
+    float worldLensVP[16]{}; // unjittered, as in 3dss_base.vs
 };
 
 // The mode of one deferred animated PS variant name with the exact shader
@@ -178,6 +189,7 @@ inline std::uint32_t stageCount(Mode mode) {
     case Mode::ScreenFlat:
     case Mode::HudParticleHard:
     case Mode::HudParticleAlpha:
+    case Mode::WorldLensDepth:
         return 1;
     case Mode::ArefFoliage:
     case Mode::FlatDetail:
@@ -239,6 +251,9 @@ inline float tessFactor(float lod) {
 inline bool validateBinding(const Binding& binding, bool hands, std::size_t replicaRows, bool rehash) {
     const std::uint32_t stages = stageCount(binding.mode);
     if (stages == 0)
+        return false;
+    if (!std::isfinite(binding.lensHoleScale) || binding.lensHoleScale < 0.f ||
+        ((binding.hideMarked || binding.lensHoleScale != 0.f) && binding.mode != Mode::WorldLensDepth))
         return false;
     const bool wantsHands = binding.mode == Mode::Hud || binding.mode == Mode::HudPN;
     if (hands != wantsHands)

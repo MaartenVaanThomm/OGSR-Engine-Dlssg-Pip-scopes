@@ -23,6 +23,17 @@ namespace {
 
 using level_model_surface::Binding;
 
+TEST(LevelModelSurface, RigidWorldScopeOnly) {
+    using namespace level_model_surface;
+    CHECK(worldLensDepth("3dss_base_0", "3dss_base", "3dss_base", false));
+    CHECK(!worldLensDepth("3dss_base_1", "3dss_base", "3dss_base", false));
+    CHECK(!worldLensDepth("3dss_base_0", "", "3dss_base", false));
+    CHECK(!worldLensDepth("3dss_base_0", "3dss_base", "3dss_zwrite", false));
+    CHECK(!worldLensDepth("3dss_base_0", "3dss_base", "3dss_base", true));
+    CHECK(stageCount(Mode::WorldLensDepth) == 1u);
+    CHECK(!isPN(Mode::WorldLensDepth));
+}
+
 TEST(LevelModelSurface, ParticleHeatFollowsBaseTexture) {
     Binding b{};
     b.setParticleHeat(true, 1.f, 0.25f);
@@ -115,6 +126,18 @@ bool Valid(Mode mode, bool rehash = true, std::size_t verts = 4) {
 } // namespace
 
 // Preview regression coverage by GPT-6.3 Astra (Codex).
+TEST(LevelModelSurface, LensCoverageParametersAreIsolated) {
+    Binding lens = MakeBinding(Mode::WorldLensDepth);
+    lens.hideMarked = true;
+    lens.lensHoleScale = 1.8f;
+    CHECK(level_model_surface::validateBinding(lens, false, 4, true));
+    lens.mode = Mode::Flat;
+    CHECK(!level_model_surface::validateBinding(lens, false, 4, true));
+    lens.mode = Mode::WorldLensDepth;
+    lens.lensHoleScale = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!level_model_surface::validateBinding(lens, false, 4, true));
+}
+
 TEST(ModelSurface, OgsrWorldClassifier) {
     constexpr auto name = "deffer_base_aref_bump-hq";
     Mode mode = Mode::Hud;

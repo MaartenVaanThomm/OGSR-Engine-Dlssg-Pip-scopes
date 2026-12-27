@@ -119,16 +119,28 @@ inline bool classifyPass(SPass* pass, const char* name, bool hands, level_model_
     return level_model_surface::classify(name, hands, hs && hs->present, ds && ds->present, mode);
 }
 
+inline bool worldLensDepthPass(SPass* pass, const char* ps) {
+    if (!HW.nativeOnly || !ps || std::strcmp(ps, "3dss_base") != 0 ||
+        !pass->vs._get() || !pass->gs._get())
+        return false;
+    const auto vs = pass->vs->cName.c_str();
+    const auto gs = pass->gs->cName.c_str();
+    return vs && gs && level_model_surface::worldLensDepth(vs, gs, ps,
+        (pass->hs._get() && pass->hs->present) || (pass->ds._get() && pass->ds->present));
+}
+
 inline bool skipUnsupportedWorldPass(SPass* pass) {
     if (!level_interactive::enabled() || !pass)
         return false;
     const SPS* ps = pass->ps._get();
     const char* name = ps ? ps->cName.c_str() : nullptr;
     level_model_surface::Mode mode{};
-    if (!name || !*name || classifyPass(pass, name, false, mode))
+    if (!name || !*name || classifyPass(pass, name, false, mode) || worldLensDepthPass(pass, name))
         return false;
     return level_preview::omit(level_preview::Issue::Shader, "model", "model_ps_unsupported", nullptr, name);
 }
+
+enum class DrawLane { Default, RigidWorld, Equipment };
 
 // Builds one binding for an accepted draw. hands marks the first-person
 // pairing (Hud/HudPN only); replicaRows is the accepted draw's own full
@@ -139,7 +151,7 @@ inline bool skipUnsupportedWorldPass(SPass* pass) {
 // any other return is the model_* token, already logged bounded.
 inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ros, bool hands,
     uint32_t replicaRows, float tessLod, const float* tessProjection,
-    level_model_surface::Binding& out, bool equipment = false, IRenderable* owner = nullptr) {
+    level_model_surface::Binding& out, DrawLane lane = DrawLane::Default, IRenderable* owner = nullptr) {
     if (pass == nullptr)
         return logFail(nullptr, "model_pass_missing");
     const SPS* ps = pass->ps._get();
@@ -149,10 +161,12 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     level_model_surface::Mode mode{};
     // The equipment validator already checked the complete shader pair,
     // influence count and absence of tessellation. World admission is unchanged.
-    if (equipment && HW.nativeOnly && std::strcmp(psName, "particle_hard") == 0)
+    if (lane == DrawLane::Equipment && HW.nativeOnly && std::strcmp(psName, "particle_hard") == 0)
         mode = level_model_surface::Mode::HudParticleHard;
-    else if (equipment && HW.nativeOnly && std::strcmp(psName, "particle_alphaonly") == 0)
+    else if (lane == DrawLane::Equipment && HW.nativeOnly && std::strcmp(psName, "particle_alphaonly") == 0)
         mode = level_model_surface::Mode::HudParticleAlpha;
+    else if (lane == DrawLane::RigidWorld && !hands && worldLensDepthPass(pass, psName))
+        mode = level_model_surface::Mode::WorldLensDepth;
     else if (!classifyPass(pass, psName, hands, mode))
         return logFail(psName, "model_ps_unsupported");
     const uint32_t stages = level_model_surface::stageCount(mode);

@@ -3303,6 +3303,10 @@ inline void commit(
             return;
         }
         view.modelSurface = std::move(scratch);
+        // R4 omits get_taa_jitter for 3dss_base.vs. Save the original
+        // per-view matrix before applying main scene jitter below.
+        if (HW.nativeOnly)
+            std::memcpy(view.modelSurface.worldLensVP, view.viewProjection, sizeof(view.viewProjection));
     }
     level_model_bridge::resetView();
 

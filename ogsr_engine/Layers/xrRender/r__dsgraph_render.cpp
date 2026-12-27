@@ -20,6 +20,7 @@
 #include "../xrRenderPC_R4/level_fog_plane.h"
 #include "../xrRenderPC_R4/level_equipment_bridge.h" // N7 M4 B primary HUD equipment producer
 #include "PipEyecup.h"
+#include "../../Include/level_scope_depth.h"
 #include "LightTrack.h" // N6 M2 corrective: CROS_impl::update_smooth parity
 #include <cstdio>
 #include <cstring>
@@ -889,13 +890,26 @@ void levelModelConsiderDynamic(SPass* pass, const _MatrixItem& item, size_t rigi
         const level_rigid::Draw& draw = level_rigid_bridge::state().stream.draws.back();
         error = level_model_harvest::buildBinding(
             pass, skeleton, lt, false, static_cast<u32>(draw.vb.size()), harvestLod,
-            &Device.mProject.m[0][0], binding);
+            &Device.mProject.m[0][0], binding, level_model_harvest::DrawLane::RigidWorld);
         if (error)
         {
             auto& state = level_rigid_bridge::state();
             levelModelBindingRejected("rigid", pass, error, state, level_model_bridge::scratch().rigid.size(), state.total,
                 static_cast<uint64_t>(state.multi) + state.other);
             return;
+        }
+        if (binding.mode == level_model_surface::Mode::WorldLensDepth)
+        {
+            level_reticle::Params params{};
+            params.pipParams = level_reticle_bridge::readLivePipParams();
+            binding.hideMarked = params.pipParams.x > level_reticle::kFlagThreshold;
+            if (params.pipParams.y > level_reticle::kFlagThreshold &&
+                params.pipParams.w > level_reticle::kScaleThreshold)
+            {
+                params.eyecupCW = PipEyecup_GetConstant(PEC_C).w;
+                params.eyecupFitZ = PipEyecup_GetConstant(PEC_T).z;
+                binding.lensHoleScale = level_scope_depth::holeScale(params);
+            }
         }
         if (!level_model_bridge::considerRigid(std::move(binding)))
             levelModelFail(pass, "model_draw_limit");
@@ -2076,7 +2090,7 @@ void levelModelConsiderEquipment(const R_dsgraph::mapSorted_T::value_type& item)
     const bool hudMaterial = std::strcmp(pass->ps->cName.c_str(), "deffer_base_hud_bump-hq") == 0;
     const char* error = level_model_harvest::buildBinding(
         pass, skeleton, lt, hudMaterial, static_cast<u32>(draw.geometry->vb.size()),
-        calcLOD(item.first), &Device.mProject_hud.m[0][0], binding, true, item.second.pObject);
+        calcLOD(item.first), &Device.mProject_hud.m[0][0], binding, level_model_harvest::DrawLane::Equipment, item.second.pObject);
     if (error)
     {
         auto& state = level_equipment_bridge::state();

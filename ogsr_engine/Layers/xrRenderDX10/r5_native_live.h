@@ -5303,7 +5303,7 @@ private:
                     grass, static_cast<unsigned>(main.movingTrees.size()));
         }
         hr = gbufferRigid_.recordVelocity(device, list, arena,
-            mainView->viewProjection, prevVp, mainView->rigid);
+            mainView->viewProjection, prevVp, mainView->rigid, mainView->modelSurface.rigid);
         if (FAILED(hr))
             return hr;
         hr = gbufferSkin_.recordVelocity(device, list, arena,
@@ -7015,7 +7015,7 @@ private:
         HRESULT rigidHr = gbufferRigid_.record(device, list, arena,
             view.viewProjection, view.rigid, target.issuedRigid,
             target.rigidGeneration, rigidDrew, view.lighting.view,
-            &models_, &view.modelSurface.rigid);
+            &models_, &view.modelSurface.rigid, view.modelSurface.worldLensVP);
         if (FAILED(rigidHr))
             return rigidHr;
         if (rigidDrew)
