@@ -646,7 +646,7 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
         }
         sps_result->present = true;
         // The DX12 pass runs these two from the bytecode R4 compiled.
-        if (HW.nativeOnly && (!_stricmp(dbg_name, "3dss_reticle_pso.ps") || !_stricmp(dbg_name, "3dss_reticle_susat.ps")))
+        if (HW.nativeOnly && (!_stricmp(dbg_name, "3dss_reticle.ps") || !_stricmp(dbg_name, "3dss_reticle_pso.ps") || !_stricmp(dbg_name, "3dss_reticle_susat.ps")))
             level_reticle_r4ps::store(_strlwr(dbg_name), buffer, buffer_size);
 
         if (sps_result->sh)

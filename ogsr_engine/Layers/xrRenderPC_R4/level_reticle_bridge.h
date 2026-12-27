@@ -711,7 +711,7 @@ inline void harvestItem(level_reticle::Stream& stream,
     draw.inputVertices = std::move(inputVerts);
     draw.vertices = std::move(outVerts);
     draw.stats = batchStats;
-    if (stream.r4.valid && psVariant != level_reticle::PsVariant::Generic)
+    if (stream.r4.valid && level_reticle::usesR4PixelShader(draw))
         readR4Draw(draw, pass, item.pObject);
 
     stream.counts.inputTriangles += static_cast<uint32_t>(draw.stats.inputTriangles);

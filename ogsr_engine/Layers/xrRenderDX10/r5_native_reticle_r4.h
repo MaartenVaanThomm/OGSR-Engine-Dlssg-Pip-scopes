@@ -85,19 +85,19 @@ public:
         if (!device || revision == revision_)
             return;
         revision_ = revision;
-        for (const char* name : {"3dss_reticle_pso.ps", "3dss_reticle_susat.ps"}) {
+        for (const char* name : {"3dss_reticle.ps", "3dss_reticle_pso.ps", "3dss_reticle_susat.ps"}) {
             if (level_reticle_r4ps::find(name))
                 shader(device, name);
         }
     }
 
     // False: the caller draws the generic reticle instead.
-    bool usable(ID3D12Device* device, const level_reticle::Stream& stream, const level_reticle::Draw& draw, float exposure) {
+    bool usable(ID3D12Device* device, const level_reticle::Stream& stream, const level_reticle::Draw& draw, float exposure, const char* blocked = nullptr) {
         const std::string name = draw.psName + ".ps";
-        const Shader* s = shader(device, name);
+        const Shader* s = blocked ? nullptr : shader(device, name);
         const char* why = nullptr;
         if (!s)
-            why = "r4_shader_not_compiled";
+            why = blocked ? blocked : "r4_shader_not_compiled";
         else if (!s->pso)
             why = "pipeline_failed";
         else if (!(exposure > 0.f))
@@ -261,6 +261,10 @@ public:
             }
             f.list->SetGraphicsRootDescriptorTable(kCbCount, gpu(table));
             f.list->DrawInstanced(static_cast<UINT>(d.vertices.size()), 1, offsets[i], 0);
+            if (draws.size() > 1)
+                emit("LEVELRETICLER4 submit frame=%u ord=%u shader=%s tex=%s verts=%u path=compiled",
+                     stream.frame, static_cast<unsigned>(i), d.psName.c_str(), d.sBase.name.c_str(),
+                     static_cast<unsigned>(d.vertices.size()));
         }
 
         // Covered pixels back to linear; grade applies the same map again.

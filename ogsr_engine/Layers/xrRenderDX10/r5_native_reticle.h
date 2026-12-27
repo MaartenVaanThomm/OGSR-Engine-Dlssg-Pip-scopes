@@ -141,8 +141,7 @@ inline bool r4AcesOrderEnabled() {
 }
 
 inline bool isR4Draw(const level_reticle::Stream& stream, const level_reticle::Draw& d) {
-    return stream.r4.valid && d.psVariant != level_reticle::PsVariant::Generic &&
-        d.psVariant != level_reticle::PsVariant::Unknown && r4ReticleEnabled();
+    return stream.r4.valid && level_reticle::usesR4PixelShader(d) && r4ReticleEnabled();
 }
 
 // For recordLens: pass the same resolved PiP scope availability used by recordReticle.
@@ -423,8 +422,9 @@ public:
         for (const level_reticle::Draw& d : stream.draws) {
             bool fallback = false;
             if (isR4Draw(stream, d) && !d.vertices.empty() && (d.vertices.size() % 3u) == 0u) {
-                if (targetFormat == kLensLayerFormat && r4Draws.size() < R4Reticle::kMaxDraws &&
-                    r4_.usable(device, stream, d, displayExposure)) {
+                const char* blocked = targetFormat != kLensLayerFormat ? "target_format" :
+                    r4Draws.size() >= R4Reticle::kMaxDraws ? "draw_limit" : nullptr;
+                if (r4_.usable(device, stream, d, displayExposure, blocked)) {
                     r4Draws.push_back(&d);
                     totalVerts += d.vertices.size();
                     continue;

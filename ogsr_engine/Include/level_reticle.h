@@ -630,6 +630,14 @@ inline bool isFiniteShaderExports(const ShaderExports& e) {
            isFiniteVec4(e.hudParams) && std::isfinite(e.fov);
 }
 
+// Elcan uses the generic GA pixel shader with glass dirt and lighting.
+// Keep other generic sights on their existing native path.
+inline bool usesR4PixelShader(const Draw& d) {
+    return d.psVariant == PsVariant::Pso || d.psVariant == PsVariant::Susat ||
+        (d.psVariant == PsVariant::Generic && d.gsVariant == Variant::Standard &&
+         d.psName == "3dss_reticle" && d.sBase.name == "crosshair\\crosshair_elcan");
+}
+
 inline bool isGenericDraw(const Draw& d) {
     return d.gsVariant == Variant::Standard && d.psVariant == PsVariant::Generic;
 }

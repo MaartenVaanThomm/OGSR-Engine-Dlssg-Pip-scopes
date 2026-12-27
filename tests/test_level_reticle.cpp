@@ -668,6 +668,14 @@ TEST(LevelReticle, GenericDrawClassification) {
     d.gsVariant = Variant::Standard;
     d.psVariant = PsVariant::Generic;
     CHECK(isGenericDraw(d));
+    d.psName = "3dss_reticle";
+    d.sBase.name = "crosshair\\crosshair_pso1sn";
+    CHECK(!usesR4PixelShader(d));
+    d.sBase.name = "crosshair\\crosshair_elcan";
+    CHECK(usesR4PixelShader(d));
+    d.gsVariant = Variant::Susat;
+    CHECK(!usesR4PixelShader(d));
+    d.gsVariant = Variant::Standard;
 
     d.psVariant = PsVariant::Pso;
     CHECK(!isGenericDraw(d));
