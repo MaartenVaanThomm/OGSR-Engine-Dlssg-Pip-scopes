@@ -12,6 +12,7 @@
 #include "n7_spv.h"
 #include "prefill.h"
 
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -206,7 +207,9 @@ offscreen::Outcome run(const offscreen::Device& device)
     desc.colors = color;
     const VkPipeline pipeline = gamevk::graphicsPipeline(vk, desc);
 
-    const auto draw = [&](bool dropAlpha) {
+    // Four accumulator columns (RGBA) over one albedo colour.
+    using Columns = std::array<std::array<float, 4>, 4>;
+    const auto render = [&](const std::array<float, 3>& colour, const Columns& columns) {
         const auto colorLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         const auto readLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         constexpr raster_fixture::Rect all{0, 0, kWidth, kHeight};
@@ -215,7 +218,7 @@ offscreen::Outcome run(const offscreen::Device& device)
                 target->transition(command, VK_IMAGE_LAYOUT_UNDEFINED, colorLayout);
             VkClearValue one{}, grey{}, depth{}, black{};
             one.color.uint32[0] = 1;
-            grey.color = {{kAlbedo, kAlbedo, kAlbedo, 0.f}};
+            grey.color = {{colour[0], colour[1], colour[2], 0.f}};
             depth.color = {{0.f, 0.f, 1.f, 0.f}};
             prefill::apply(command, id, {{all, one}});
             prefill::apply(command, albedo, {{all, grey}});
@@ -226,7 +229,7 @@ offscreen::Outcome run(const offscreen::Device& device)
             prefill::Fill column[4]{};
             for (uint32_t c = 0; c < 4; ++c)
             {
-                value[c].color = {{kAccum[0], kAccum[1], kAccum[2], dropAlpha ? 0.f : kAlpha[c]}};
+                value[c].color = {{columns[c][0], columns[c][1], columns[c][2], columns[c][3]}};
                 column[c] = {{static_cast<int32_t>(c * kColumn), 0, kColumn, kHeight}, value[c]};
             }
             prefill::apply(command, accum, {column[0], column[1], column[2], column[3]});
@@ -247,6 +250,12 @@ offscreen::Outcome run(const offscreen::Device& device)
             vkCmdEndRendering(command);
         });
         return offscreen::readback(device, scene, colorLayout);
+    };
+    const auto draw = [&](bool dropAlpha) {
+        Columns columns;
+        for (uint32_t c = 0; c < 4; ++c)
+            columns[c] = {kAccum[0], kAccum[1], kAccum[2], dropAlpha ? 0.f : kAlpha[c]};
+        return render({kAlbedo, kAlbedo, kAlbedo}, columns);
     };
 
     const auto compare = [&](const std::vector<uint8_t>& got) {
@@ -275,13 +284,72 @@ offscreen::Outcome run(const offscreen::Device& device)
     std::printf("resolve_emissive: wrong=%u\n", wrong);
     std::printf("resolve_emissive: control alpha_dropped wrong=%u %s\n", dropped, detected ? "detected" : "MISSED");
 
+    // Clamp order, channel order and partial fog (T03). Not part of the digest.
+    // Three channels differ in albedo; a positive ambient term recovers a sum that
+    // is negative before it, so a clamp ahead of the hemisphere light shows.
+    bool order = false;
+    {
+        const std::array<float, 3> colour{200.f / 255.f, 128.f / 255.f, 64.f / 255.f},
+            swapped{colour[2], colour[1], colour[0]};
+        float linear[3];
+        for (int i = 0; i < 3; ++i)
+            linear[i] = std::pow(colour[i], 2.2f);
+        const Columns columns{{{linear[0] - 0.02f, linear[1] - 0.02f, linear[2] - 0.02f, -1.f},
+            {0.3f, 0.2f, 0.1f, 2.f}, {0.f, 0.f, 0.f, -2.f}, {0.1f, 0.2f, 0.3f, 0.f}}};
+        const Columns zero{}, one{{{1, 1, 1, 0}, {1, 1, 1, 0}, {1, 1, 1, 0}, {1, 1, 1, 0}}};
+        const auto setConstants = [&](bool fogged) {
+            level_deferred::Constants lit = constants;
+            lit.ambient[0] = 0.8f, lit.ambient[1] = 0.7f, lit.ambient[2] = 0.9f;
+            lit.fogFar = fogged ? 6.f : 0.f;
+            std::memcpy(uniform.mapped, &lit, sizeof(lit));
+            uniform.flush();
+        };
+        const auto at = [](const std::vector<uint8_t>& bytes, size_t i) {
+            uint16_t half;
+            std::memcpy(&half, &bytes[i / 3 * 8 + i % 3 * 2], 2);
+            return pass_common::fromHalf(half);
+        };
+        setConstants(false);
+        const std::vector<uint8_t> hemi = render(colour, zero), clearRef = render(colour, one),
+                                   clear = render(colour, columns), mixed = render(swapped, columns);
+        setConstants(true);
+        const std::vector<uint8_t> fogRef = render(colour, one), fogged = render(colour, columns);
+        uint32_t wrongClear = 0, wrongFog = 0, early = 0, swap = 0, noFog = 0;
+        float brightest = 0.f;
+        for (size_t p = 0; p < size_t{kWidth} * kHeight; ++p)
+        {
+            const uint32_t column = static_cast<uint32_t>(p % kWidth) / kColumn;
+            bool badClear = false, badFog = false, earlyDiffers = false, swapDiffers = false;
+            for (uint32_t ch = 0; ch < 3; ++ch)
+            {
+                const size_t i = p * 3 + ch;
+                const float h = at(hemi, i);
+                const float term = columns[column][ch] + columns[column][3] * linear[ch];
+                const float want = std::fmax(term + h, 0.f);
+                const float k = at(fogRef, i) / at(clearRef, i);
+                brightest = std::fmax(brightest, h);
+                noFog += !(k > 0.f && k < 0.99f);
+                badClear |= !(std::fabs(at(clear, i) - want) <= tolerance.error);
+                badFog |= !(std::fabs(at(fogged, i) - want * k) <= tolerance.error);
+                earlyDiffers |= std::fabs(std::fmax(term, 0.f) + h - want) > tolerance.error;
+                swapDiffers |= std::fabs(at(mixed, i) - want) > tolerance.error;
+            }
+            wrongClear += badClear, wrongFog += badFog, early += earlyDiffers, swap += swapDiffers;
+        }
+        order = !wrongClear && !wrongFog && !noFog && brightest > 0.01f && early >= tolerance.control &&
+            swap >= tolerance.control;
+        std::printf("resolve_emissive: clamp order wrong=%u fogged_wrong=%u unfogged_values=%u hemi_max=%.3f "
+                    "early_clamp_would_differ=%u control swapped_albedo wrong=%u %s\n",
+            wrongClear, wrongFog, noFog, brightest, early, swap, order ? "ok" : "BAD");
+    }
+
     vkDestroyPipeline(vk, pipeline, nullptr);
     vkDestroyDescriptorPool(vk, pool, nullptr);
     vkDestroyPipelineLayout(vk, layout, nullptr);
     vkDestroyDescriptorSetLayout(vk, setLayout, nullptr);
     vkDestroySampler(vk, sampler, nullptr);
     offscreen::write(device, "scene.rgba16f", first.data(), first.size());
-    return {wrong <= tolerance.wrong && detected, offscreen::hash(first.data(), first.size())};
+    return {wrong <= tolerance.wrong && detected && order, offscreen::hash(first.data(), first.size())};
 }
 }
 

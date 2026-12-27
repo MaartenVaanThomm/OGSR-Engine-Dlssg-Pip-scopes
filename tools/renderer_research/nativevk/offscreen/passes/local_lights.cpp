@@ -7,7 +7,11 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "host.h"
 
+#include "emissive.h"
+#include "emissive_fixture.h"
+#include "light_stage.h"
 #include "local_harness.h"
+#include "prefill.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -72,6 +76,88 @@ offscreen::Outcome run(const offscreen::Device& device)
     }
     // The first frame again: the controls must not leave state behind.
     passed &= harness.render(Control::None) == bytes;
+
+    // T03, not part of the digest: game/light_stage with a real emissive draw and
+    // the local lights added after it. The accumulator alpha (the self-lit
+    // strength) must stay what the emissive draw wrote, and pixels no light
+    // reaches must stay untouched. No shadows: the stage would redraw the maps.
+    {
+        emissive_fixture::Scene lamps;
+        emissive_fixture::build(lamps);
+        const gamevk::Target depth(device.physical, device.device, VK_FORMAT_D32_SFLOAT, kWidth, kHeight);
+        gamevk::EmissivePass emissive(device.physical, device.device);
+        gamevk::LightStage stage(device.physical, device.device);
+        const auto staged = [&](bool lights, bool draws) {
+            VkImage result{};
+            const gamevk::Target* accum = nullptr;
+            harness.render(
+                Control::None,
+                [&](gamevk::LocalLightInputs& in) {
+                    in.local = nullptr;
+                    if (!lights)
+                        in.lightCount = 0;
+                },
+                [&](VkCommandBuffer command, const gamevk::LocalLightInputs& in) {
+                    result = stage.record(command, {}, in, {kWidth, kHeight},
+                        [&](VkCommandBuffer cmd, const gamevk::Target& target) {
+                            accum = &target;
+                            if (!draws)
+                                return;
+                            gamevk::EmissiveInputs draw;
+                            draw.emissive = &lamps.emissive;
+                            draw.viewProjection = lamps.viewProjection;
+                            draw.meshes = lamps.meshes;
+                            draw.meshCount = 2;
+                            draw.frameImages = &harness.cookies;
+                            VkClearValue receiver{};
+                            receiver.depthStencil.depth = raster_fixture::ndcDepth(emissive_fixture::kReceiverZ) +
+                                emissive_fixture::kDepthMargin;
+                            const auto layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+                            depth.transition(cmd, VK_IMAGE_LAYOUT_UNDEFINED, layout);
+                            prefill::apply(cmd, depth, {{{0, 0, kWidth, kHeight}, receiver}});
+                            depth.transition(cmd, layout, layout);
+                            emissive.record(cmd, draw, target, depth);
+                        });
+                });
+            if (!accum || accum->image() != result)
+                throw std::runtime_error("light stage: accumulator");
+            return offscreen::readback(device, *accum, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        };
+        const std::vector<uint8_t> drawn = staged(false, true), lit = staged(true, false), both = staged(true, true);
+        uint32_t wrongSum = 0, wrongAlpha = 0, touched = 0, selfLit = 0, overlap = 0;
+        for (size_t at = 0; at < kPixels; ++at)
+        {
+            uint16_t d[4], l[4], b[4];
+            std::memcpy(d, &drawn[at * 8], 8);
+            std::memcpy(l, &lit[at * 8], 8);
+            std::memcpy(b, &both[at * 8], 8);
+            const bool reached = l[0] || l[1] || l[2];
+            const bool glowing = d[3] != 0;
+            selfLit += glowing;
+            overlap += glowing && reached;
+            wrongAlpha += b[3] != d[3] || l[3] != 0;
+            if (!reached)
+            {
+                touched += std::memcmp(b, d, 8) != 0;
+                continue;
+            }
+            for (int ch = 0; ch < 3; ++ch)
+            {
+                const float want = fromHalf(d[ch]) + fromHalf(l[ch]);
+                if (!(std::abs(fromHalf(b[ch]) - want) <= tolerance.absolute + tolerance.relative * want))
+                {
+                    ++wrongSum;
+                    break;
+                }
+            }
+        }
+        const bool ok = !wrongSum && !wrongAlpha && !touched && selfLit >= tolerance.minControlPixels &&
+            overlap >= tolerance.minControlPixels;
+        std::printf("local_lights: after emissive wrong_sum=%u wrong_alpha=%u untouched_changed=%u self_lit=%u "
+                    "lit_self_lit=%u %s\n",
+            wrongSum, wrongAlpha, touched, selfLit, overlap, ok ? "ok" : "BAD");
+        passed &= ok;
+    }
 
     offscreen::write(device, "accum.rgba16f", bytes.data(), bytes.size());
     offscreen::write(device, "expected.rgb32f", expected.rgb.data(), expected.rgb.size() * 4);
