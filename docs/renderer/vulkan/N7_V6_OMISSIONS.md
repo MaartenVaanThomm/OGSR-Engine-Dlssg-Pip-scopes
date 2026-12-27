@@ -126,3 +126,8 @@ N8 list also: the module's own 256 MiB weather image budget (`deferred_weather.c
 |---|---|
 | T02 (`weather_mips`) | Sky cube levels below 0 are not observable: the sky samples level 0 only (R06) |
 | T05 (`test_vk_hud_weapons.cpp`) | `slideWindow`, `windowValid` and the packer core are tested; reading `CSkeletonX_PM`'s table and the `vertBoned2W` fields is engine-typed code that no test compiles |
+| Release of a view's CPU stream | The test clears a local stream; no test reaches the backend's release sites |
+| Shadow edge clamp | The write-back of the clamped edge is covered by reading only |
+| Scope-list routing | Covered by reading only |
+
+Accepted as they are (final V6 review): item D (cookie logging) and the menu part of item F.

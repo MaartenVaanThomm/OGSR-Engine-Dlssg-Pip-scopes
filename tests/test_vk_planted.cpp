@@ -26,6 +26,8 @@ TEST(VkPlanted, FaultFromACapturedPlay)
     }
     SetEnvironmentVariableA("OGSR_VK_V5_FAULT_FROM", "abc");
     CHECK(!planted::v5("no_water"));
+    SetEnvironmentVariableA("OGSR_VK_V5_FAULT_FROM", "1000junk");
+    CHECK(!planted::v5("no_water"));
     SetEnvironmentVariableA("OGSR_VK_V5_FAULT_FROM", nullptr);
     SetEnvironmentVariableA("OGSR_VK_V5_FAULT", nullptr);
     planted::capturedPlay = -1;

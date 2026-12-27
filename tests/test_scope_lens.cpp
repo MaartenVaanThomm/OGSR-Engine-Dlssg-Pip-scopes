@@ -5,6 +5,7 @@
 using pipdlssg::ScopeLens;
 using pipdlssg::scopeLens;
 using pipdlssg::hudPartListed;
+using pipdlssg::hudPartsField;
 
 TEST(ScopeLens, ExactShaderNamesOnly)
 {
@@ -23,4 +24,10 @@ TEST(ScopeLens, HudPartsLeaveOutWhatVulkanSkips)
     CHECK(!hudPartListed(ScopeLens::hud, false));
     CHECK(!hudPartListed(ScopeLens::none, true));
     CHECK(!hudPartListed(ScopeLens::hud, true));
+}
+
+TEST(ScopeLens, HudPartsFieldRefusesAListTooLongForTheLog)
+{
+    CHECK_EQ(std::string(hudPartsField(std::string(3500, 'a'))).size(), size_t(3500));
+    CHECK_EQ(std::string(hudPartsField(std::string(3501, 'a'))), std::string("TOO_LONG"));
 }

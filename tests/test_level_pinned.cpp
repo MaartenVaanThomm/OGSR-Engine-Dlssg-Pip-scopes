@@ -49,7 +49,7 @@ TEST(LevelPinned, ThirdCookieIsNamedAgainAfterACleanView)
     level_pinned::Note note;
     int lines = 0;
     const auto log = [&] { ++lines; };
-    for (const uint64_t third : {uint64_t(3), uint64_t(0), uint64_t(5)})
+    for (const uint64_t third : {uint64_t(3), uint64_t(0), uint64_t(3)})
         note.pin(true, third != 0, third, log);
     CHECK_EQ(lines, 2);
 }

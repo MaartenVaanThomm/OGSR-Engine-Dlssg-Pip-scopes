@@ -2502,7 +2502,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
         s.log("R5VK collect fault play=%d state=%s", scene.capturePlay, planted::v5Active() ? "on" : "off");
     if (planted::v5("no_grass") && meadow)
     {
-        planted::switched += meadow->grassCount;
+        planted::switched += meadow->grassCount + meadow->lodCount;
         meadow = nullptr;
     }
 #endif
@@ -2841,7 +2841,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     if (planted::v5Name() && s.log && scene.capturePlay >= 0)
     {
         if (planted::v5("weapon_full_depth"))
-            planted::switched += static_cast<uint32_t>(handsPlan.stream.draws.size()) + equipmentDraws;
+            planted::switched += static_cast<uint32_t>(handsPlan.stream.draws.size());
         s.log("R5VK collect fault pass play=%d name=%s switched=%u", scene.capturePlay, planted::v5Name(),
             planted::switched);
     }

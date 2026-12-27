@@ -64,7 +64,9 @@ inline bool v5Active()
     const DWORD length = GetEnvironmentVariableA("OGSR_VK_V5_FAULT_FROM", text, sizeof(text));
     if (!length)
         return true;
-    const int from = length < sizeof(text) ? std::atoi(text) : 0;
+    char* end = text;
+    const long parsed = length < sizeof(text) ? std::strtol(text, &end, 10) : 0;
+    const long from = *end ? 0 : parsed; // trailing characters make it a bad value
     return from > 0 && capturedPlay >= from; // a bad value leaves it off, which the scorer refuses
 }
 

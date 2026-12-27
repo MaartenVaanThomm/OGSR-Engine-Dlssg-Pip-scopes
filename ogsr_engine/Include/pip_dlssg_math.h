@@ -32,6 +32,10 @@ inline ScopeLens scopeLens(const char* ps)
 // (mapScopeHUD) and not a lens surface, which Vulkan leaves out. The lens counts still hold them.
 inline bool hudPartListed(ScopeLens lens, bool scopeList) { return !scopeList && lens != ScopeLens::hud; }
 
+// The hudparts field of both renderers' log line. Msg cuts a line at 4095 characters without a mark,
+// so a list too long to be sure of is replaced by a value the scorer refuses.
+inline const char* hudPartsField(const std::string& parts) { return parts.size() > 3500 ? "TOO_LONG" : parts.c_str(); }
+
 
 // -immersion_reference seeds. The time input is the fixed-clock milliseconds,
 // never the device frame: two renderers boot in different numbers of frames.

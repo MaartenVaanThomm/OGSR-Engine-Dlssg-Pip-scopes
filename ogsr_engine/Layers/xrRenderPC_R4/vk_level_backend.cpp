@@ -706,6 +706,7 @@ public:
         if (!hasPending || vk_game::failed)
         {
             hasPending = false;
+            releaseView();
             if (hasUi && !vk_game::failed && droppedMainFrame == Device.dwFrame)
                 presentUiOverBlack(ui);
             return;
@@ -714,6 +715,7 @@ public:
         if (pending.view.frame != Device.dwFrame)
         {
             noteLateDrop();
+            releaseView();
             return;
         }
         pending.frame.ui = hasUi ? &ui.flat : nullptr;
@@ -762,7 +764,7 @@ public:
                 pending.packed.sun ? 1u : 0u, written ? 1u : 0u, lights ? 1u : 0u, dropped);
             Msg("R5VK lens play=%u hud_lens=%u distort_lens=%u", pending.view.play, level_scope_lens::hud,
                 level_scope_lens::distort);
-            Msg("R5VK hudparts play=%u parts=%s", pending.view.play, level_hud_parts::collected.c_str());
+            Msg("R5VK hudparts play=%u parts=%s", pending.view.play, pipdlssg::hudPartsField(level_hud_parts::collected));
         }
 
         const vk_frame::View drawn = vk_collect::submittedView(pending.packed);

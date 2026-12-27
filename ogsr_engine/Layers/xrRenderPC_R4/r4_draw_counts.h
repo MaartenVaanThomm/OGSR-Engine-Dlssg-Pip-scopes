@@ -132,7 +132,7 @@ inline void flush()
         {
         Msg("R4DUMP lens play=%d hud_lens=%u distort_lens=%u", ImmersionReplay::PlayFrameIndex(), c[hudLens],
             c[distortLens]);
-        Msg("R4DUMP hudparts play=%d parts=%s", ImmersionReplay::PlayFrameIndex(), hudParts().c_str());
+        Msg("R4DUMP hudparts play=%d parts=%s", ImmersionReplay::PlayFrameIndex(), pipdlssg::hudPartsField(hudParts()));
         Msg("R4DUMP volumetric play=%d lights=%u", ImmersionReplay::PlayFrameIndex(), c[volumetric]);
         Msg("R4DUMP extra play=%d faded_portals=%u hud_sorted=%u fluid_volumes=%u hud_emissive=%u",
             ImmersionReplay::PlayFrameIndex(), c[fadedPortals], c[hudSortedEntries], c[fluidVolumes], c[hudEmissive]);
