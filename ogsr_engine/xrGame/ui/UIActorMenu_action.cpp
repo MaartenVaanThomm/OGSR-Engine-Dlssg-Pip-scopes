@@ -303,6 +303,8 @@ bool CUIActorMenu::OnMouseAction(float x, float y, EUIMessages mouse_action)
     return true; // no click`s
 }
 
+int g_take_all_reload = 0; // 1: the reload key takes everything from a body or a box, besides the sprint key
+
 bool CUIActorMenu::OnKeyboardAction(int dik, EUIMessages keyboard_action)
 {
     InfoCurItem(nullptr);
@@ -316,7 +318,7 @@ bool CUIActorMenu::OnKeyboardAction(int dik, EUIMessages keyboard_action)
         return true;
     }
 
-    if (is_binded(kSPRINT_TOGGLE, dik))
+    if (is_binded(kSPRINT_TOGGLE, dik) || (g_take_all_reload && m_currMenuMode == mmDeadBodySearch && is_binded(kWPN_RELOAD, dik)))
     {
         if (WINDOW_KEY_PRESSED == keyboard_action)
         {
