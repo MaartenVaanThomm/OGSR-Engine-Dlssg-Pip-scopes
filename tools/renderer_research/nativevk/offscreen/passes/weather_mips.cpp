@@ -9,6 +9,7 @@
 
 #include "deferred_weather.h"
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -175,6 +176,170 @@ uint32_t wrong(const std::vector<uint8_t>& raw, float red, float green, float er
     return count;
 }
 
+// T02, not part of the digest: one weather instance over several images (so later
+// draws meet its cache), every cube face in its own colour under a real sky quad,
+// and BC1 and BC3 clouds of 4x4, 2x2 and 1x1 with one colour a level. Sky cubes
+// sample level 0 only (R06), so their further levels are not observable here.
+using Rgb = std::array<float, 3>;
+constexpr Rgb kFaces[6]{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 0}, {0, 1, 1}, {1, 0, 1}};
+constexpr Rgb kLevelColour[3]{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+
+// One solid BC1 block (index 0 everywhere), with BC3's alpha block of 128 first.
+void block(std::vector<uint8_t>& out, bool bc3, const Rgb& colour)
+{
+    const uint16_t c = static_cast<uint16_t>((colour[0] > 0 ? 0xf800 : 0) | (colour[1] > 0 ? 0x07e0 : 0) |
+        (colour[2] > 0 ? 0x001f : 0));
+    if (bc3)
+        out.insert(out.end(), {128, 128, 0, 0, 0, 0, 0, 0});
+    const uint8_t lo = static_cast<uint8_t>(c), hi = static_cast<uint8_t>(c >> 8);
+    out.insert(out.end(), {lo, hi, lo, hi, 0, 0, 0, 0});
+}
+
+uint32_t differingPixels(const std::vector<uint8_t>& raw, const Rgb& want, float error)
+{
+    if (raw.size() != size_t{kSize} * kSize * 8)
+        throw std::runtime_error("weather snapshot size");
+    uint32_t count = 0;
+    for (size_t i = 0; i < size_t{kSize} * kSize; ++i)
+    {
+        const uint8_t* texel = raw.data() + i * 8;
+        bool bad = false;
+        for (int ch = 0; ch < 3; ++ch)
+            bad |= !(std::fabs(half(texel + ch * 2) - want[ch]) <= error);
+        count += bad;
+    }
+    return count;
+}
+
+bool runChains(const offscreen::Device& device, float error, float maxWrong, float minControl)
+{
+    VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    sampler.magFilter = sampler.minFilter = VK_FILTER_LINEAR;
+    sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+    sampler.maxLod = VK_LOD_CLAMP_NONE;
+    gamevk::DeferredWeather weather(device.physical, device.device, sampler, nullptr);
+    gamevk::LightTargets targets(device.physical, device.device, nullptr);
+    uint64_t serial = 0;
+
+    Texels sky;
+    for (const Rgb& face : kFaces)
+    {
+        for (uint32_t i = 0; i < 16; ++i)
+            sky.bytes.insert(sky.bytes.end(), {uint8_t(face[0] * 255), uint8_t(face[1] * 255),
+                uint8_t(face[2] * 255), 255});
+        sky.mips.insert(sky.mips.end(), (4 + 1) * 4, 255);
+    }
+    struct Cloud
+    {
+        Texels texels;
+        vk_game::DeferredWeatherImage image;
+    };
+    const auto cloud = [](const char* name, bool bc3, bool swapped) {
+        Cloud out;
+        block(out.texels.bytes, bc3, kLevelColour[0]);
+        block(out.texels.mips, bc3, kLevelColour[swapped ? 2 : 1]);
+        block(out.texels.mips, bc3, kLevelColour[swapped ? 1 : 2]);
+        out.image = describe(name, out.texels, 4, false, 3);
+        out.image.format = static_cast<uint32_t>(bc3 ? level_weather::Format::BC3 : level_weather::Format::BC1);
+        return out;
+    };
+
+    // face < 0: the clouds over a black sky colour; else the sky alone on that face.
+    const auto render = [&](const vk_game::DeferredWeatherImage& cloudImage, float reach, int face) {
+        const vk_game::DeferredWeatherImage images[2]{describe("sky\\faces", sky, 4, true, 3), cloudImage};
+        const float corners[4][2]{{-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+        level_weather::Vertex skyVertices[12]{}, dome[4]{};
+        for (int i = 0; i < 4; ++i)
+        {
+            dome[i].position[0] = skyVertices[i].position[0] = corners[i][0] * reach;
+            dome[i].position[1] = skyVertices[i].position[1] = 1.f;
+            dome[i].position[2] = skyVertices[i].position[2] = corners[i][1] * reach;
+            const int f = face < 0 ? 4 : face;
+            skyVertices[i].direction[f / 2] = f % 2 ? -1.f : 1.f;
+        }
+        const uint16_t skyIndices[60]{0, 1, 2, 2, 1, 3, 0, 2, 1, 2, 3, 1}; // both windings
+        const uint16_t domeIndices[6]{0, 1, 2, 2, 1, 3};
+
+        vk_game::DeferredPacket packet{};
+        packet.weatherActive = true;
+        packet.weatherClouds = face < 0;
+        packet.generation = packet.weatherGeneration = 1;
+        packet.weatherImages = images;
+        packet.weatherImageCount = 2;
+        packet.weatherSky.vertices = skyVertices;
+        packet.weatherSky.vertexCount = 12;
+        packet.weatherSky.indices = skyIndices;
+        packet.weatherSky.indexCount = 60;
+        packet.weatherSky.color = face < 0 ? 0xff000000u : 0x00ffffffu;
+        packet.weatherSky.images[0] = packet.weatherSky.images[1] = 0;
+        packet.weatherEnvironment[0] = packet.weatherEnvironment[1] = 0;
+        const float wvp[16]{1.f / reach, 0, 0, 0, 0, 0, 0, 0, 0, 1.f / reach, 0, 0, 0, 0, 0.5f, 1};
+        std::memcpy(packet.weatherSky.wvp, wvp, sizeof(wvp));
+        std::memcpy(packet.weatherDome.wvp, wvp, sizeof(wvp));
+        packet.weatherDome.vertices = dome;
+        packet.weatherDome.vertexCount = 4;
+        packet.weatherDome.indices = domeIndices;
+        packet.weatherDome.indexCount = 6;
+        packet.weatherDome.color = 0xffffffffu;
+        packet.weatherDome.images[0] = packet.weatherDome.images[1] = 1;
+
+        vkwsi::Frame frame{};
+        frame.extent = {kSize, kSize};
+        frame.serial = ++serial;
+        targets.prepare(frame, kSize, kSize, true);
+        device.submit([&](VkCommandBuffer command) {
+            frame.cmd = command;
+            targets.beginFrame(command);
+            targets.toSampled(command, gamevk::LightTargets::Plane::Albedo);
+            targets.toSampled(command, gamevk::LightTargets::Plane::Position);
+            weather.record(frame, targets, packet, nullptr);
+            targets.stageCopies(frame, command);
+        });
+        std::array<std::vector<uint8_t>, gamevk::LightTargets::rawCount> raw;
+        targets.drain(frame, raw);
+        return raw[static_cast<size_t>(gamevk::LightTargets::Raw::Weather)];
+    };
+
+    bool passed = true;
+    const Cloud bc1 = cloud("sky\\bc1", false, false), bc3 = cloud("sky\\bc3", true, false),
+                swapped = cloud("sky\\bc1swapped", false, true);
+    // tc0 samples level log2(reach * 0.0875), tc1 two levels further, both clamped to 0..2.
+    const struct
+    {
+        float reach;
+        int first, second;
+    } lods[]{{0.5f / 0.0875f, 0, 1}, {1.f / 0.0875f, 0, 2}, {2.f / 0.0875f, 1, 2}};
+    // Twice over: the second round finds every image cached.
+    for (int round = 0; round < 2; ++round)
+    {
+        uint32_t faces = 0, chains = 0;
+        for (int face = 0; face < 6; ++face)
+        {
+            const Rgb want{kFaces[face][0] * 1.7f, kFaces[face][1] * 1.7f, kFaces[face][2] * 1.7f};
+            faces += differingPixels(render(bc1.image, 2.f, face), want, error);
+        }
+        for (const Cloud* c : {&bc1, &bc3})
+            for (const auto& l : lods)
+            {
+                const float alpha = c == &bc1 ? 2.f : 2.f * 128.f / 255.f;
+                Rgb want{};
+                for (int ch = 0; ch < 3; ++ch)
+                    want[ch] = (kLevelColour[l.first][ch] + kLevelColour[l.second][ch]) * alpha;
+                chains += differingPixels(render(c->image, l.reach, -1), want, error);
+            }
+        const bool ok = faces <= maxWrong && chains <= maxWrong;
+        std::printf("weather_mips: round %d cube_faces wrong=%u bc_tails wrong=%u %s\n", round, faces, chains,
+            ok ? "ok" : "BAD");
+        passed &= ok;
+    }
+    // Control: the two equal-size tail blocks swapped must show.
+    const Rgb want{2.f, 2.f, 0.f}; // levels 0 and 1
+    const uint32_t differ = differingPixels(render(swapped.image, lods[0].reach, -1), want, error);
+    const bool detected = differ >= minControl;
+    std::printf("weather_mips: control swapped tail blocks wrong=%u %s\n", differ, detected ? "detected" : "MISSED");
+    return passed && detected;
+}
+
 offscreen::Outcome run(const offscreen::Device& device)
 {
     std::map<std::string, float> t = tolerances();
@@ -207,6 +372,7 @@ offscreen::Outcome run(const offscreen::Device& device)
             count, detected ? "detected" : "MISSED");
         passed &= detected;
     }
+    passed &= runChains(device, t["max_error"], t["max_wrong_pixels"], t["min_control_pixels"]);
     return {passed, digest};
 }
 }
