@@ -115,6 +115,10 @@ struct Sizes {
         return minimum == kPreviewMinEdge && (array == kMaxEdge || array == kPreviewMaxEdge) &&
             (atlas == 2048 || atlas == 2560 || atlas == 3072 || atlas == 4096);
     }
+    // Interactive Vulkan play draws a tile outside the range at the nearest accepted edge.
+    constexpr uint32_t clampEdge(uint32_t edge) const noexcept {
+        return edge < minimum ? minimum : edge > array ? array : edge;
+    }
     constexpr bool accepts(uint32_t edge) const noexcept {
         return edge >= minimum && edge <= array;
     }

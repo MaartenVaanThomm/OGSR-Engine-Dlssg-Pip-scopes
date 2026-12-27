@@ -5,6 +5,7 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <unordered_set>
 
@@ -43,6 +44,24 @@ inline std::string line(const char* what, const char* detail)
         text.append(detail, std::char_traits<char>::length(detail) < 96 ? std::char_traits<char>::length(detail) : 96);
     }
     return text;
+}
+
+// True when the filter-change line is due. The row is cleared while the setting is at the
+// level's value, so leaving it again warns again.
+template <class Row>
+inline bool filterWarning(Row& row, std::uint32_t loadedAniso, float loadedBias, int currentAniso, float currentBias,
+    std::string& out)
+{
+    if (!filterStale(loadedAniso, loadedBias, currentAniso, currentBias))
+    {
+        row.clear();
+        return false;
+    }
+    char detail[96];
+    std::snprintf(detail, sizeof(detail), "aniso=%d bias=%g, level has %u %g; reload the level", currentAniso,
+        currentBias, loadedAniso, loadedBias);
+    out = line("texture_filter_change", detail);
+    return row.changed(out);
 }
 
 // True the first time for a line, for at most 64 distinct lines (render thread only).

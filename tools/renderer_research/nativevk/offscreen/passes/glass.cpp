@@ -178,8 +178,8 @@ offscreen::Outcome run(const offscreen::Device& device)
     }
 
     // r__tf_mipbias, one sampled image at a time. Level 0 is the fixture colour and
-    // only the varied image has another colour in its further levels, so the device's
-    // largest bias must give exactly the unbiased picture of that image wholly in the
+    // only the varied image has another colour in its further levels, so a bias
+    // of 2 must give exactly the unbiased picture of that image wholly in the
     // other colour, on the tiles that sample it. No bias keeps the expected picture.
     // As in the game, the bias goes to both texture sets and to the pass. Not part of
     // the digest.
@@ -189,10 +189,12 @@ offscreen::Outcome run(const offscreen::Device& device)
         for (uint32_t id = 0; id < count; ++id)
         {
             const fx::Texel first = id == varied && allLevels ? mip_chain::kOther : texels[id];
-            std::vector<uint8_t> level0(2 * 2 * 4); // small, so no bias stays on level 0
+            // One texel a pixel over a 16 pixel tile: LOD 0 unbiased, so a bias of 2
+            // (every device allows it) is past level 0 and into the one-colour tail.
+            std::vector<uint8_t> level0(fx::kTile * fx::kTile * 4);
             for (size_t i = 0; i < level0.size(); ++i)
                 level0[i] = first[i % 4];
-            mip_chain::upload(textures, id, 2, level0, id == varied ? mip_chain::kOther : texels[id]);
+            mip_chain::upload(textures, id, fx::kTile, level0, id == varied ? mip_chain::kOther : texels[id]);
         }
         textures.seal();
     };
@@ -222,7 +224,7 @@ offscreen::Outcome run(const offscreen::Device& device)
                 sampled |= 1u << t;
         }
         const Images unbiased = drawChains(image, levelImage, false, 0.f);
-        const Images biased = drawChains(image, levelImage, false, mip_chain::deviceBias(device.physical));
+        const Images biased = drawChains(image, levelImage, false, 2.f);
         const Images reference = drawChains(image, levelImage, true, 0.f);
         uint32_t wrongUnbiased = 0, wrongBiased = 0, moved = 0;
         for (size_t i = 0; i < want.size(); ++i)

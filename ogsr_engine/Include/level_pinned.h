@@ -27,4 +27,27 @@ private:
     std::uint64_t value_ = 0;
     bool differed_ = false;
 };
+
+// One line per value of a setting, however many things in however many views it affects:
+// observe() the setting every view, report() answers true once until it changes.
+class PerSetting
+{
+public:
+    void observe(std::uint64_t value)
+    {
+        if (value != value_)
+            reported_ = false;
+        value_ = value;
+    }
+    bool report()
+    {
+        const bool first = !reported_;
+        reported_ = true;
+        return first;
+    }
+
+private:
+    std::uint64_t value_ = 0;
+    bool reported_ = false;
+};
 } // namespace level_pinned

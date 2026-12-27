@@ -117,3 +117,12 @@ All on the N8 list.
 | R09 | Hands and equipment are recorded as two groups, so at exactly equal depth the later group wins, not the later item of R4's one HUD map |
 | R12 | Weather image identity hashes level 0 only: two images with the same name, shape, level 0 and level count but different lower levels share one upload |
 
+
+N8 list also: the module's own 256 MiB weather image budget (`deferred_weather.cpp:62`) with very large mod skies.
+
+## Limits of the pre-freeze test cases
+
+| Case | Not covered |
+|---|---|
+| T02 (`weather_mips`) | Sky cube levels below 0 are not observable: the sky samples level 0 only (R06) |
+| T05 (`test_vk_hud_weapons.cpp`) | `slideWindow`, `windowValid` and the packer core are tested; reading `CSkeletonX_PM`'s table and the `vertBoned2W` fields is engine-typed code that no test compiles |

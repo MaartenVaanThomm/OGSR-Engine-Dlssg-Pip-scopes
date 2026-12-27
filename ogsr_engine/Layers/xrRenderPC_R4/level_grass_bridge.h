@@ -205,14 +205,17 @@ inline bool harvest(
             rejectRow("no_details", pip, 0);
             return false;
         }
-        if (manager->dtFS == nullptr)
+        // A level without level.details: interactive play draws no grass, as R4 does.
+        const bool noDb = manager->dtFS == nullptr;
+        if (noDb && !level_pin::allowed())
         {
             rejectRow("no_db", pip, 0);
             return false;
         }
         // -r4_no_grass keeps the stream scalars and collects no batches, as R4 draws none.
         // Interactive play follows rs_detail off as R4 does: no grass, nothing left out.
-        const bool noGrass = !psDeviceFlags.is(rsDetails) && (vk_startup::options.r4NoGrass || level_pin::allowed());
+        const bool noGrass =
+            noDb || (!psDeviceFlags.is(rsDetails) && (vk_startup::options.r4NoGrass || level_pin::allowed()));
         if (!psDeviceFlags.is(rsDetails) && !noGrass)
         {
             rejectRow("details_disabled", pip, 0);

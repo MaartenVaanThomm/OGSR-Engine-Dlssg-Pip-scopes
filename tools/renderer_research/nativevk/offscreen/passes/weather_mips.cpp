@@ -145,6 +145,7 @@ std::vector<uint8_t> draw(const offscreen::Device& device, float reach, float bi
     packet.weatherDome.color = 0xffffffffu;
     packet.weatherDome.images[0] = packet.weatherDome.images[1] = 1;
 
+    gamevk::DeferredWeather::validate(packet); // the fixture itself must be a legal packet
     vkwsi::Frame frame{};
     frame.extent = {kSize, kSize};
     frame.serial = 1;
@@ -247,6 +248,7 @@ bool runChains(const offscreen::Device& device, float error, float maxWrong, flo
     // face < 0: the clouds over a black sky colour; else the sky alone on that face.
     const auto render = [&](const vk_game::DeferredWeatherImage& cloudImage, float reach, int face) {
         const vk_game::DeferredWeatherImage images[2]{describe("sky\\faces", sky, 4, true, 3), cloudImage};
+        const bool clouds = face < 0;
         const float corners[4][2]{{-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
         level_weather::Vertex skyVertices[12]{}, dome[4]{};
         for (int i = 0; i < 4; ++i)
@@ -254,18 +256,21 @@ bool runChains(const offscreen::Device& device, float error, float maxWrong, flo
             dome[i].position[0] = skyVertices[i].position[0] = corners[i][0] * reach;
             dome[i].position[1] = skyVertices[i].position[1] = 1.f;
             dome[i].position[2] = skyVertices[i].position[2] = corners[i][1] * reach;
-            const int f = face < 0 ? 4 : face;
-            skyVertices[i].direction[f / 2] = f % 2 ? -1.f : 1.f;
+        }
+        for (level_weather::Vertex& vertex : skyVertices)
+        {
+            const int f = clouds ? 4 : face;
+            vertex.direction[f / 2] = f % 2 ? -1.f : 1.f;
         }
         const uint16_t skyIndices[60]{0, 1, 2, 2, 1, 3, 0, 2, 1, 2, 3, 1}; // both windings
         const uint16_t domeIndices[6]{0, 1, 2, 2, 1, 3};
 
         vk_game::DeferredPacket packet{};
         packet.weatherActive = true;
-        packet.weatherClouds = face < 0;
+        packet.weatherClouds = clouds;
         packet.generation = packet.weatherGeneration = 1;
         packet.weatherImages = images;
-        packet.weatherImageCount = 2;
+        packet.weatherImageCount = clouds ? 2 : 1;
         packet.weatherSky.vertices = skyVertices;
         packet.weatherSky.vertexCount = 12;
         packet.weatherSky.indices = skyIndices;
@@ -276,13 +281,18 @@ bool runChains(const offscreen::Device& device, float error, float maxWrong, flo
         const float wvp[16]{1.f / reach, 0, 0, 0, 0, 0, 0, 0, 0, 1.f / reach, 0, 0, 0, 0, 0.5f, 1};
         std::memcpy(packet.weatherSky.wvp, wvp, sizeof(wvp));
         std::memcpy(packet.weatherDome.wvp, wvp, sizeof(wvp));
-        packet.weatherDome.vertices = dome;
-        packet.weatherDome.vertexCount = 4;
-        packet.weatherDome.indices = domeIndices;
-        packet.weatherDome.indexCount = 6;
+        if (clouds)
+        {
+            packet.weatherDome.vertices = dome;
+            packet.weatherDome.vertexCount = 4;
+            packet.weatherDome.indices = domeIndices;
+            packet.weatherDome.indexCount = 6;
+        }
         packet.weatherDome.color = 0xffffffffu;
-        packet.weatherDome.images[0] = packet.weatherDome.images[1] = 1;
+        packet.weatherDome.images[0] = packet.weatherDome.images[1] =
+            clouds ? 1u : vk_game::deferredImageUnused;
 
+        gamevk::DeferredWeather::validate(packet); // the fixture itself must be a legal packet
         vkwsi::Frame frame{};
         frame.extent = {kSize, kSize};
         frame.serial = ++serial;

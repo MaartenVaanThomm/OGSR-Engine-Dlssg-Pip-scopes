@@ -41,6 +41,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <DirectXTex.h>
@@ -73,6 +74,7 @@ struct KeyHash {
 
 struct State {
     level_image_cache::Cache<Key, level_weather::Image, KeyHash> cache{maxEntries, maxTotalBytes};
+    std::unordered_set<std::string> reportedCubes; // N7LIMIT env_cube_mips, once until clear()
 };
 
 inline State& state() {
@@ -260,7 +262,7 @@ inline std::shared_ptr<const level_weather::Image> resolve(const char* name, boo
         return nullptr;
     // Named limit, once per cube (the cache): R4 samples every level the file holds for its
     // environment cube (ambient, reflections); native samples mip 0 there. Fix: N8.
-    if (cube && key.ends_with("#small") && shared->extraLevels > 0)
+    if (cube && key.ends_with("#small") && shared->extraLevels > 0 && s.reportedCubes.insert(key).second)
         Msg("N7LIMIT env_cube_mips %.200s levels=%u (ambient and reflections read mip 0; R4 differs)", key.c_str(), shared->extraLevels + 1);
     return shared;
 }

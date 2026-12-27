@@ -227,16 +227,11 @@ class VkLevelBackend final : public level_backend::Backend
         if ((!pip && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR) && refuseCondition("sunshafts_manowar"))
             return "sunshafts_manowar";
         // Not refused: the frame is drawn with the old filtering until the level is reloaded.
-        if (vk_not_drawn::filterStale(filterAniso, filterBias, ps_r__tf_Anisotropic, ps_r__tf_Mipbias))
-        {
-            char detail[96];
-            std::snprintf(detail, sizeof(detail), "aniso=%d bias=%g, level has %u %g; reload the level",
-                ps_r__tf_Anisotropic, ps_r__tf_Mipbias, filterAniso, filterBias);
-            // Its own memory: the 64 distinct names of the other lines cannot silence it.
-            const std::string line = vk_not_drawn::line("texture_filter_change", detail);
-            if (filterRow.changed(line))
-                Msg("%s", line.c_str());
-        }
+        // Its own memory: the 64 distinct names of the other lines cannot silence it.
+        std::string filterLine;
+        if (vk_not_drawn::filterWarning(
+                filterRow, filterAniso, filterBias, ps_r__tf_Anisotropic, ps_r__tf_Mipbias, filterLine))
+            Msg("%s", filterLine.c_str());
         // The module resolves submitFrame frames with R4's height fog and does
         // not read View::heightFog yet.
         if (!on(R2FLAG_SSFX_HEIGHT_FOG) && refuseCondition("height_fog_off"))
@@ -297,7 +292,7 @@ class VkLevelBackend final : public level_backend::Backend
         if (!fatal && pending.view.play == level_live::kUnavailablePlay)
             dropPreplay(token);
         droppedView = !fatal;
-        storage.reset();
+        releaseView();
         return !fatal;
     }
 
@@ -313,8 +308,16 @@ class VkLevelBackend final : public level_backend::Backend
         if (pending.view.play == level_live::kUnavailablePlay)
             dropPreplay(token);
         droppedView = true;
-        storage.reset();
+        releaseView();
         return true;
+    }
+
+    // The borrowed data of a view that is done: the weather images it holds would
+    // otherwise count against the cache until the next view replaces it.
+    void releaseView()
+    {
+        storage.reset();
+        pending.view.weather = {};
     }
 
     void noteDroppedView()
@@ -487,7 +490,7 @@ class VkLevelBackend final : public level_backend::Backend
     {
         reportNotDrawn();
         hasPending = false;
-        storage.reset();
+        releaseView();
         for (auto& set : sets)
             set = {};
         buffers = {};
@@ -823,7 +826,7 @@ public:
             noteSkippedFrame({result.token, strnlen(result.token, sizeof(result.token))});
         else
             dropRows.clear();
-        storage.reset();
+        releaseView();
     }
 };
 

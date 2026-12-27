@@ -155,3 +155,15 @@ TEST(VkRefusedSettings, FilterRowIsNotUnderTheLineCap)
     row.clear();
     CHECK(row.changed("texture_filter_change aniso=16"));
 }
+
+// Filter change, back to the level's value, and the same change again: two warnings.
+TEST(VkRefusedSettings, FilterWarningRearmsAtTheLevelsValue)
+{
+    vk_refused::ChangeLog row;
+    std::string line;
+    int warnings = 0;
+    for (const int aniso : {16, 4, 4, 16, 4})
+        warnings += vk_not_drawn::filterWarning(row, 16, -0.5f, aniso, -0.5f, line);
+    CHECK_EQ(warnings, 2);
+    CHECK(line.find("NOT DRAWN texture_filter_change aniso=4") != std::string::npos);
+}

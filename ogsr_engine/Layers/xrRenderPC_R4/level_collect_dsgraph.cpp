@@ -1219,8 +1219,9 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         if (!pm->rigidWindow(calcLOD(item.first), vertices, first, triangles) ||
             !level_equipment::windowValid(vertices, first, triangles, mesh->vCount, mesh->iCount))
         {
-            // A replay must not publish the weapon with a part missing.
-            if (!level_interactive::enabled())
+            // A Vulkan replay must not publish the weapon with a part missing; DX12 keeps
+            // logging the part and leaving it out.
+            if (level_backend::collecting() && !level_interactive::enabled())
                 return levelEquipmentFail("equipment_window");
             const shared_str broken = V->getDebugName();
             static std::unordered_set<std::string> seen;

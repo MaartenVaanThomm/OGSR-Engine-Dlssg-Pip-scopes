@@ -3,6 +3,7 @@
 #include "mini_test.h"
 
 #include "level_image_cache.h"
+#include "level_weather.h"
 
 #include <string>
 #include <vector>
@@ -81,4 +82,20 @@ TEST(LevelImageLookups, FailureRememberedUntilLevelUnload)
     lookups.get("other", false, none);
     lookups.get("other", false, none);
     CHECK_EQ(missing, 4);
+}
+
+// A dropped view releases its weather stream: with A+B held, C has no room; after the
+// release the next view's B+C fits and A can go.
+TEST(LevelImageCache, ReleasedWeatherStreamMakesRoom)
+{
+    level_image_cache::Cache<std::string, level_weather::Image> cache(32, 256);
+    level_weather::Stream pending;
+    pending.sky.images[0] = cache.insert("a", {}, 96);
+    pending.sky.images[1] = cache.insert("b", {}, 96);
+    const auto next = cache.find("b");
+    CHECK(cache.insert("c", {}, 96) == nullptr);
+    pending = {};
+    CHECK(cache.insert("c", {}, 96) != nullptr);
+    CHECK(cache.find("a") == nullptr);
+    CHECK(cache.find("b") == next);
 }
