@@ -5,6 +5,7 @@
 #include "buffers.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -21,6 +22,13 @@ namespace gamevk
 {
 namespace
 {
+
+using Clock = std::chrono::steady_clock;
+
+double since(Clock::time_point start)
+{
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+}
 
 struct FormatInfo
 {
@@ -280,6 +288,7 @@ struct Textures::State
     FenceOwner fence_;
     MappedBuffer upload_;
     MappedBuffer readback_;
+    TextureStats stats_;
     std::vector<std::shared_ptr<Entry>> entries_;
 };
 
@@ -549,6 +558,7 @@ void Textures::State::submitAndWait(VkCommandBuffer command)
 
 uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t layers)
 {
+    const Clock::time_point uploadStart = Clock::now();
     check(!sealed_, "level textures are already sealed");
     check(image.id == entries_.size() && image.id < count_,
         "level texture ids must be dense, ordered and start at zero");
@@ -583,8 +593,9 @@ uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t lay
 
     std::unique_ptr<Entry> entry = createEntry(image, format, layers);
     upload_.ensure(memory_, packed.bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-    readback_.ensure(memory_, packed.bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+    readback_.ensure(memory_, packed.bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
 
+    const Clock::time_point copyStart = Clock::now();
     for (size_t i = 0; i < image.mips.size(); ++i)
     {
         const level_texture::Mip& mip = image.mips[i];
@@ -600,6 +611,7 @@ uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t lay
             }
     }
     upload_.flush();
+    stats_.copyMs += since(copyStart);
 
     std::vector<VkBufferImageCopy> copies;
     copies.reserve(image.mips.size());
@@ -693,7 +705,10 @@ uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t lay
 
     require(vkEndCommandBuffer(command.command),
         "vkEndCommandBuffer(level texture upload)");
+    const Clock::time_point submitStart = Clock::now();
     submitAndWait(command.command);
+    stats_.submitMs += since(submitStart);
+    const Clock::time_point verifyStart = Clock::now();
     readback_.invalidate();
 
     auto fnv = makeFnv();
@@ -722,10 +737,16 @@ uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t lay
     }
     check(verifiedBytes == activeBytes, "level texture readback byte count mismatch");
     check(fnv.state == sourceHash, "level texture readback FNV mismatch");
+    stats_.verifyMs += since(verifyStart);
+    ++stats_.images;
+    stats_.bytes += activeBytes;
+    stats_.readbackType = readback_.typeIndex;
+    stats_.readbackFlags = readback_.typeFlags;
 
     entry->key = {sourceHash, activeBytes, image.width, image.height, static_cast<uint32_t>(image.format),
         static_cast<uint32_t>(image.mips.size())};
     entries_.push_back(std::move(entry));
+    stats_.totalMs += since(uploadStart);
     return fnv.state;
 }
 
@@ -768,6 +789,11 @@ Textures::Textures(VkPhysicalDevice physical, VkDevice device, VkQueue queue,
 }
 
 Textures::~Textures() = default;
+
+TextureStats Textures::stats() const
+{
+    return state_->stats_;
+}
 
 uint64_t Textures::upload(const level_texture::Image& image)
 {

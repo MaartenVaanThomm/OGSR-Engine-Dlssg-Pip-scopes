@@ -43,6 +43,7 @@
 #include "vkwsi.h"
 #include "vkwsi_context.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -116,6 +117,7 @@ struct Renderer
     level_texture::Sampler surfaceSampler{};
     std::unique_ptr<gamevk::World> world;
     std::unique_ptr<gamevk::Textures> textures;
+    std::chrono::steady_clock::time_point textureStart{}; // textureBegin of this set
     uint32_t textureGeneration = 0;
     uint32_t textureCount = 0;
     uint32_t textureUploaded = 0;
@@ -207,6 +209,7 @@ struct Renderer
             }
         if (!needed)
             return nullptr;
+        const auto setStart = std::chrono::steady_clock::now();
         CasterImages& cache = casterImages[slot];
         std::vector<gamevk::ImageKey> keys(input.imageCount);
         for (uint32_t i = 0; i < input.imageCount; ++i)
@@ -255,7 +258,23 @@ struct Renderer
         if (log)
             log("R5VK light images slot=%u count=%u uploaded=%u shared=%u", slot, input.imageCount, uploaded,
                 input.imageCount - uploaded);
+        if (uploaded)
+            logTextureStats("light", slot, *cache.textures, setStart);
         return cache.textures.get();
+    }
+
+    // Upload timing of a sealed set; wall_ms runs from its first call to here.
+    void logTextureStats(const char* set, uint32_t slot, const gamevk::Textures& built,
+        std::chrono::steady_clock::time_point start)
+    {
+        if (!log)
+            return;
+        const gamevk::TextureStats s = built.stats();
+        log("R5VK texture timing set=%s slot=%u images=%u bytes=%llu copy_ms=%.1f submit_ms=%.1f verify_ms=%.1f "
+            "upload_ms=%.1f wall_ms=%.1f readback_type=%u readback_flags=0x%x",
+            set, slot, s.images, static_cast<unsigned long long>(s.bytes), s.copyMs, s.submitMs, s.verifyMs, s.totalMs,
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
+            s.readbackType, static_cast<unsigned>(s.readbackFlags));
     }
 
     // Frame::cubes as cube views, kept per slot while the hashes stay.
@@ -330,6 +349,7 @@ struct Renderer
                 props.vendorID, props.deviceID, props.driverVersion, anisotropy,
                 static_cast<double>(mipBias), static_cast<double>(sampler.mipBias));
         surfaceSampler = sampler;
+        textureStart = std::chrono::steady_clock::now();
         auto candidate = std::make_unique<gamevk::Textures>(context.physical, context.device,
             context.queue, context.family, count, sampler);
         textures = std::move(candidate);
@@ -386,6 +406,7 @@ struct Renderer
         if (textureUploaded != textureCount)
             return fail("incomplete texture upload sequence");
         textures->seal();
+        logTextureStats("level", 0, *textures, textureStart);
         // D's independent mip/readback oracle runs only after the complete
         // upload set is sealed; it throws on any mismatch.
         gamevk::probeMips(context.physical, context.device, context.queue, context.family, log);

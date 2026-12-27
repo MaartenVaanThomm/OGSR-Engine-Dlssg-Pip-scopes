@@ -635,7 +635,7 @@ struct Ui::State
         if (!bgra && !rgba) throw std::runtime_error("Vulkan UI readback requires an RGBA8 or BGRA8 swapchain");
 
         const VkDeviceSize bytes = static_cast<VkDeviceSize>(frame.extent.width) * frame.extent.height * 4;
-        slot.readback.ensure(memory, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        slot.readback.ensure(memory, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
 
         imageBarrier(frame.cmd, frame.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,

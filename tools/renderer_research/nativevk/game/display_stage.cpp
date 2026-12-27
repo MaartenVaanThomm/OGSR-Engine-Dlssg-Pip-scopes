@@ -170,7 +170,7 @@ void DisplayStage::record(VkCommandBuffer command, const DisplayStageInputs& in)
     s.captured = in.capture;
     s.extent = in.extent;
     if (in.capture)
-        s.readback.ensure(s.memory, s.offset(dumpCount), VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        s.readback.ensure(s.memory, s.offset(dumpCount), VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
 
     bool encodeFirst = true, encodeAfter = false;
 #ifdef R5VK_PLANTED

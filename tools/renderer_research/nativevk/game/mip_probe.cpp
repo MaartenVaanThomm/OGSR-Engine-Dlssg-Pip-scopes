@@ -181,7 +181,7 @@ void probeMips(VkPhysicalDevice physical, VkDevice device, VkQueue queue, uint32
     // Host-visible SSBO for the 12 float4 results.
     VkPhysicalDeviceMemoryProperties memory{};
     vkGetPhysicalDeviceMemoryProperties(physical, &memory);
-    scope.results.ensure(memory, sizeof(float) * sampleCount * 4u, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+    scope.results.ensure(memory, sizeof(float) * sampleCount * 4u, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true);
 
     // Descriptor set: rgba8, srgb, wrap sampler, results buffer (all set 0).
     const VkDescriptorSetLayoutBinding bindings[4] = {

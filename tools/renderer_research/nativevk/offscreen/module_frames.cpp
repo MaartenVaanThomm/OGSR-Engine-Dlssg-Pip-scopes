@@ -2243,6 +2243,8 @@ void menuMode(const Module& module, const fs::path& out)
     menu(802, scene::width, scene::height, "menu over a loaded level");
     check("no level: unload", api.unloadWorld(101));
     menu(803, scene::width, scene::height, "menu after disconnect");
+    // Each uploaded level takes a new World, which demands an empty capture directory.
+    check("no level: second capture directory", captureRoot(out / "nolevel2"));
     check("no level: second level", uploadLevel(api, level, 102));
     world(2, 102, "world after loading again");
     check("no level: second unload", api.unloadWorld(102));

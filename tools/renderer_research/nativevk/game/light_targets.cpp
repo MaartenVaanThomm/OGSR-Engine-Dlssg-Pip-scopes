@@ -372,7 +372,7 @@ struct LightTargets::State
     {
         for (uint32_t i = 0; i < LightTargets::rawCount; ++i)
             readbacks.raw(i).ensure(memoryProperties,
-                static_cast<VkDeviceSize>(rawBytes(i)), VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+                static_cast<VkDeviceSize>(rawBytes(i)), VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
     }
 
     bool readbackReady(uint32_t rawIndex)

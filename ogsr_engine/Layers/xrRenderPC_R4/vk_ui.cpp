@@ -223,8 +223,12 @@ public:
 
         const char* ps = vk_flat_collect::ResolveUiPs(uiShader.shaderName);
         level_ui_collect::observe_ui_shader(ps);
+        if (ps && uiShader.shaderName == "hud\\scope")
+            level_ui_collect::hud_scope_ui_shader(&Device.fASPECT);
         if (!ps)
         {
+            if (level_interactive::enabled())
+                level_ui_collect::omit_ui_shader();
             flat.ResetActive();
             return;
         }
@@ -490,6 +494,8 @@ private:
         }
 
         const char* ps = vk_flat_collect::ResolveFontPs(shaderName);
+        if (!ps && level_interactive::enabled())
+            return;
         for (size_t first = 0; first < owner.strings.size();)
         {
             size_t last = first + 1;

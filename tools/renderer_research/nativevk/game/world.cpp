@@ -1588,7 +1588,7 @@ struct World::State
         slot->deferredActive = deferredActive;
         if (!capture.empty())
             slot->readback.ensure(memory, VkDeviceSize(frame.extent.width) * frame.extent.height * 12,
-                VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
         for (auto& t : slot->targets) t.transition(frame.cmd, false);
         return *slot;
     }
