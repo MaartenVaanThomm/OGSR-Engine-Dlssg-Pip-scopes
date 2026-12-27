@@ -30,8 +30,8 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 
 | 10 | Highlight range on `sun` | `highlight_check.py --r4 v6\sun-r4-a --vk v6\sun-vk` | exit 0 |
 | 11 | Kinds zero in all views | `v6_freeze.py not-covered <five reports>` | listed in the result |
 | 12 | V3 set on the old install (`D:\V3J`, fixture weather script) | `Run-V6V3.ps1 -Exe $B\xrEngine.exe -Module $B\renderer_r5_vk.dll` | `score_v3_r4.py` |
-| 13 | Option tests (worker B) | `D:\VKN7\V6opt\Run-V6Options.ps1` | criteria, "Option tests" |
-| 14 | Owner play session (worker B) | `D:\VKN7\V6\v6session.md` | criteria, "Owner session" |
+| 13 | Option tests (worker B), `v6-options-0-restart` first, then `a`, `b1`, `b2` | `D:\VKN7\V6opt\jobs\v6-options-<part>.ps1 -Bin <frozen bin> -Expected <freeze hash list>` | criteria, "Option tests" |
+| 14 | Owner play session (worker B): a route with a result per action. Its "do not change" and "ends the session" lists are filled from the B2 `check.txt` before the owner gets it | `D:\VKN7\V6\v6session.md` | criteria, "Owner session" |
 | 15 | Preview video, R4 beside Vulkan; after step 7 of its views | `Make-V6Preview.ps1` | outside the pass rules; no frame rates quoted |
 
 ## Torch 1200 pair for S06/S07

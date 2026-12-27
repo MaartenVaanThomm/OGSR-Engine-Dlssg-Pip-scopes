@@ -138,7 +138,7 @@ In the normal views every run must show `weapon_texture` (the AK-74) in the same
 
 | Test | Pass |
 |---|---|
-| Options in play, parts A, B1, B2 (`D:\VKN7\V6opt`, owned by worker B) | no lost picture, no validation message |
+| Options in play, parts R (first; if it fails, stop), A, B1, B2 (`D:\VKN7\V6opt`, owned by worker B), all on the frozen build and the vanilla install `D:\V6P`; preview-build results do not count | every expected entry with every command and restore, each shown to have done what it is for; no validation message; no refused frame except `terrain_parallax` and `terrain_parallax_reload` in `parallax_at_load`, with the picture coming back; no gap between presented world frames over 3 s (30 s across a load or `vid_restart`); no error line; `N7OPT done`; exit 0 (`check_v6_options.py`, branch `vulkan-n7-v6-options`) |
 | `r__tf_aniso` 16 to 4, then `r__tf_mipbias` -0.5 to -1, during play | one `NOT DRAWN texture_filter_change` line per change; the frame is not refused |
 | `rs_detail off` at start; off and on in play | no `LEVELIVE error`, no lost frame, grass gone and back |
 | A fractional `ssfx_grass_interactive.y`; `r__detail_density` changed in play | same |
