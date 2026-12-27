@@ -327,6 +327,8 @@ public:
     // ABI 13 (vk_frame::Storage): later sections add to the packet's image
     // table, then publishImages points the packet at the final table.
     uint32_t modelImage(const std::shared_ptr<const level_model_surface::Image>& image) { return modelSlot(image); }
+    // Device.dwTimeContinual of the frame being packed: the clock R4 picks .seq frames by.
+    void setTime(uint32_t timeMs) { m_timeMs = timeMs; }
     bool modelBinding(const level_model_surface::Binding& binding, bool hands, std::size_t rows,
         vk_game::DeferredModelBinding& out);
     const vk_game::DeferredPacket* publishImages()
@@ -357,6 +359,7 @@ private:
     std::vector<vk_game::DeferredModelBinding> m_hands;
     std::unordered_map<const void*, uint32_t> m_weatherIds;
     std::unordered_map<const void*, uint32_t> m_modelIds;
+    uint32_t m_timeMs = 0;
 };
 
 inline void PacketStorage::reset()
@@ -403,6 +406,22 @@ inline uint32_t PacketStorage::modelSlot(const std::shared_ptr<const level_model
     const auto found = m_modelIds.find(image.get());
     if (found != m_modelIds.end())
         return found->second;
+    if (image->animation)
+    {
+        // Every frame enters the table, so all are uploaded together and a later switch
+        // uploads nothing. The time is fixed for the packet: one frame index for all passes.
+        const level_model_surface::Animation& animation = *image->animation;
+        uint32_t current = vk_game::deferredImageUnused;
+        const size_t chosen = vk_ui_seq::frameIndex(animation.sequence, m_timeMs);
+        for (size_t i = 0; i < animation.images.size(); ++i)
+        {
+            const uint32_t index = modelSlot(animation.images[i]);
+            if (i == chosen)
+                current = index;
+        }
+        m_modelIds.emplace(image.get(), current);
+        return current;
+    }
     vk_game::DeferredModelImage packed{};
     packed.name = image->name.c_str();
     packed.nameBytes = static_cast<uint32_t>(image->name.size());

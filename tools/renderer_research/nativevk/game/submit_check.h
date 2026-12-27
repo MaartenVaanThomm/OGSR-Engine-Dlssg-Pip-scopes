@@ -3,6 +3,7 @@
 // frame form the M1 modules accept. vk_frame::validate runs separately.
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <vector>
@@ -206,6 +207,18 @@ struct Compact
         packet.rigid = copy(rigid, source.rigid, source.rigidCount);
         packet.skin = copy(skin, source.skin, source.skinCount);
         packet.hands = copy(hands, source.hands, source.handCount);
+        // The other frames of a used .seq texture stay, so they are uploaded with the one
+        // drawn now and a later frame switch uploads nothing.
+        std::vector<std::string_view> used;
+        for (const auto& image : images)
+            used.push_back(level_model_surface::sequenceOf({image.name, image.nameBytes}));
+        for (uint32_t i = 0; i < source.modelImageCount; ++i)
+        {
+            const auto group = level_model_surface::sequenceOf({source.modelImages[i].name, source.modelImages[i].nameBytes});
+            if (remap[i] == vk_frame::unused && !group.empty() &&
+                std::find(used.begin(), used.end(), group) != used.end())
+                images.push_back(source.modelImages[i]);
+        }
         packet.modelImages = images.data();
         packet.modelImageCount = static_cast<uint32_t>(images.size());
     }

@@ -665,10 +665,13 @@ public:
         };
         if (!vk_collect::staticExtra(pending.view, surface, pending.extra))
             return reject("static_extra_failed");
+        // After the per-material resolves above, which know only the level's own materials.
+        level_surface_anim::select(level_surface::instance().animated, Device.dwTimeContinual, pending.view.draws,
+            pending.hemi, pending.view.staticGloss);
 
         const vk_frame::Input input{pending.view, pending.hemi, pending.extra, pending.scene,
             {level_catalog::instance(), level_texture::instance()}, 0, buffers.worldGeneration, textureCount,
-            pending.view.frame};
+            pending.view.frame, nullptr, &vk_frame::checkSources, Device.dwTimeContinual};
         std::string error;
         const vk_frame::Frame* frame = storage.pack(input, error);
         if (!frame)

@@ -265,7 +265,7 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
 // malformed, over a limit or over the cache bounds returns nullptr
 // with no state change and no substitute. why, when given, names the refusal.
 inline std::shared_ptr<const level_model_surface::Image> resolve(const char* name, std::string* why = nullptr,
-    bool expand565 = false) {
+    bool expand565 = false, bool still = false) {
     const auto refuse = [why](const std::string& reason) {
         if (why)
             *why = reason;
@@ -285,8 +285,59 @@ inline std::shared_ptr<const level_model_surface::Image> resolve(const char* nam
     if (substituted != s.placeholders.end())
         return substituted->second;
 
-    // Missing files follow R4 (level_texture_choice.h; Claude Sonnet 5.6).
     string_path path{};
+    // R4 takes a .seq before a same-named .dds (CTexture::Load); every frame is loaded and
+    // kept now. A frame that cannot be loaded is left out, as R4 leaves a null surface out;
+    // a missing frame file takes R4's placeholder. An unusable .seq (no rate, no frames)
+    // keeps the still image: R4 would divide by zero there (Claude Sonnet 5.6).
+    if (!still && vk_ui_seq::usesSequence([&](const char* extension) {
+            return !!FS.exist(path, "$game_textures$", key.c_str(), extension);
+        })) {
+        vk_ui_seq::Sequence sequence;
+        if (IReader* reader = FS.r_open(path)) {
+            vk_ui_seq::parse({static_cast<const char*>(reader->pointer()), static_cast<std::size_t>(reader->length())},
+                sequence);
+            FS.r_close(reader);
+        }
+        auto animation = std::make_shared<level_model_surface::Animation>();
+        animation->sequence = sequence;
+        animation->sequence.frames.clear();
+        std::uint64_t bytes = 0;
+        std::unordered_map<std::string, std::shared_ptr<const level_model_surface::Image>> loaded; // a file may repeat
+        for (const std::string& frame : sequence.frames) {
+            const std::string frameKey = vk_ui_seq::textureName(frame);
+            auto& kept = loaded[frameKey];
+            if (!kept) {
+                const auto image = resolve(frameKey.c_str(), why, expand565, true);
+                if (!image)
+                    continue;
+                level_model_surface::Image copy = *image;
+                copy.animation.reset();
+                copy.name = frameKey + std::string(level_model_surface::kSequenceMark) + key;
+                bytes += copy.bytes.size();
+                kept = std::make_shared<const level_model_surface::Image>(std::move(copy));
+            }
+            animation->sequence.frames.push_back(frame);
+            animation->images.push_back(kept);
+        }
+        if (!animation->images.empty()) {
+            if (s.bytes + bytes > level_model_surface::maxTextureBytes)
+                return refuse("cache_byte_limit sequence bytes=" + std::to_string(bytes));
+            level_model_surface::Image base = *animation->images.front();
+            base.name = key;
+            bytes += base.bytes.size();
+            Msg("LEVELMODELIMAGE sequence name=[%s] frames=%u ms=%u cycled=%u", key.c_str(),
+                static_cast<unsigned>(animation->images.size()), animation->sequence.msPerFrame,
+                animation->sequence.cycled ? 1u : 0u);
+            base.animation = std::move(animation);
+            auto shared = std::make_shared<const level_model_surface::Image>(std::move(base));
+            s.cache.insert_or_assign(key, shared);
+            s.bytes += bytes;
+            return shared;
+        }
+    }
+
+    // Missing files follow R4 (level_texture_choice.h; Claude Sonnet 5.6).
     const auto choice = level_texture_choice::choose(key, [&](level_texture_choice::Root root, const char* extension) {
         const char* folder = root == level_texture_choice::Root::Level ? "$level$"
             : root == level_texture_choice::Root::Saves ? "$game_saves$" : "$game_textures$";

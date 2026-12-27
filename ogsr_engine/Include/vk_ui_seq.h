@@ -77,6 +77,22 @@ bool usesSequence(Exists&& exists)
     return !exists(".ogm") && !exists(".avi") && exists(".seq");
 }
 
+// A frame line as a texture name: R4 drops the extension the line may carry (vanilla writes
+// .tga) and file names are case-blind.
+inline std::string textureName(std::string_view frame)
+{
+    std::string name{frame};
+    for (char& c : name)
+        c = c == '/' ? '\\' : c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    for (const char* extension : {".tga", ".dds", ".bmp"})
+        if (name.size() >= 4 && name.compare(name.size() - 4, 4, extension) == 0)
+        {
+            name.resize(name.size() - 4);
+            break;
+        }
+    return name;
+}
+
 // The frame R4 binds at this Device.dwTimeContinual. Only for a successfully parsed sequence.
 inline size_t frameIndex(const Sequence& sequence, uint32_t timeMs)
 {
