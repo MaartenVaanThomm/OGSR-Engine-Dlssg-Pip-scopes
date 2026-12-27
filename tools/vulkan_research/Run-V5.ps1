@@ -162,7 +162,7 @@ foreach ($view in $Viewpoints) {
         $deadline = (Get-Date).AddHours(8)
         while ($state -ne 'complete, skipped') {
             try {
-                & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V5 / $view-$name" -WaitSeconds 600 -Run {
+                & "$HOME/agent-mutex/Invoke-AgentMutex.ps1" -Owner "Vulkan N7 V5 / $view-$name" -WaitSeconds 7000 -Run {
                     Assert-R5NoGame
                     try {
                         if (Test-Path -LiteralPath $override) { throw "$override is present: refusing to run in $playDir" }
