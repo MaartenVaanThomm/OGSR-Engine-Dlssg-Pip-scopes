@@ -1568,13 +1568,16 @@ struct Checker
             if (!(d.shafts->intensity > 0.f))
                 return fail("display", "shafts_intensity");
         }
-        for (const FlareQuad* quad : {d.flare, d.sunDisc})
+        const FlareQuad* const quads[2] = {d.flare, d.sunDisc};
+        for (uint32_t which = 0; which < 2u; ++which)
         {
+            // By slot, not by pointer: both may name one quad.
+            const FlareQuad* quad = quads[which];
             if (!quad)
                 continue;
             if (!finite(&quad->corners[0][0], 16) || !finite(quad->color, 4))
                 return fail("display", "nonfinite");
-            if (quad->blend > (quad == d.sunDisc ? 1u : 0u))
+            if (quad->blend > which)
                 return fail("display", "blend");
             if (!frameImage(quad->image, true, "display"))
                 return false;

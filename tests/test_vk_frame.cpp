@@ -1044,6 +1044,12 @@ TEST(VkFrame, DisplaySectionActiveInactiveAndWrong)
     fault(d.sunDisc.image, images, "display_frame_image_index");
     fault(d.sunDisc.blend, 2u, "display_blend");
     fault(d.sunDisc.color[3], nan, "display_nonfinite");
+    // One quad in both slots: the gradient slot keeps the gradient's rule.
+    d.sunDisc.blend = 1u;
+    d.display.flare = &d.sunDisc;
+    CHECK_EQ(f.check(d.frame), std::string("display_blend"));
+    d.display.flare = &d.flare;
+    d.sunDisc.blend = 0u;
     fault(d.shafts.intensity, 0.f, "display_shafts_intensity");
     fault(d.shafts.radius, nan, "display_nonfinite");
     fault(d.view.display, nullptr, "section_missing");
