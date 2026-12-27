@@ -113,6 +113,8 @@ void CUIGameCustom::Render()
     DoRenderDialogs();
 }
 
+string256 hud_hide_messages = ""; // names of the messages of ui_custom_msgs.xml that are not drawn, separated by commas
+
 StaticDrawableWrapper* CUIGameCustom::AddCustomStatic(LPCSTR id, bool bSingleInstance)
 {
     if (bSingleInstance)
@@ -132,6 +134,11 @@ StaticDrawableWrapper* CUIGameCustom::AddCustomStatic(LPCSTR id, bool bSingleIns
     float ttl = m_msgs_xml->ReadAttribFlt(id, 0, "ttl", -1);
     if (ttl > 0.0f)
         sss->m_endTime = Device.fTimeGlobal + ttl;
+
+    string256 name;
+    for (int i = 0, n = _GetItemCount(hud_hide_messages); i < n; i++)
+        if (!xr_strcmp(_GetItem(hud_hide_messages, i, name), id))
+            sss->m_static->Show(false);
 
     return sss;
 }

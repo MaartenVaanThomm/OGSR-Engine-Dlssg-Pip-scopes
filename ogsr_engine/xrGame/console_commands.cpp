@@ -80,6 +80,7 @@ extern int g_car_manual_gearbox;
 extern int g_wind_dust;
 extern int g_holster_key, g_sprint_hold, g_take_all_reload, g_silent_draw;
 extern float ui_tip_delay;
+extern string256 hud_hide_messages;
 int g_sprint_log = 0; // 1: a line in the log each time the sprint ends, with the reason
 extern int g_ai_vision, g_ai_fog, g_ai_mutant_fog, g_ai_mutant_plants, g_ai_vision_log;
 extern float g_ai_fog_calm, g_ai_fog_fight, g_ai_bush, g_ai_body, g_ai_grass, g_ai_fire_memory;
@@ -2370,6 +2371,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_take_all_reload", &g_take_all_reload, 0, 1);
     CMD4(CCC_Integer, "g_silent_draw", &g_silent_draw, 0, 2);
     CMD4(CCC_Float, "ui_tip_delay", &ui_tip_delay, 0.f, 1.f);
+    CMD3(CCC_String, "hud_hide_messages", hud_hide_messages, sizeof(hud_hide_messages));
     CMD4(CCC_Integer, "g_sprint_log", &g_sprint_log, 0, 1);
 
     // How enemies see, docs/AI_VISION.md
