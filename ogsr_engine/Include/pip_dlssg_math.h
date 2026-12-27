@@ -1763,4 +1763,15 @@ struct LateBoneMark
         return frame.compare_exchange_strong(expected, None) ? pass.load() : nullptr;
     }
 };
+
+// CSkeletonX_PM::Render's choice of slide window for a LOD (1 = window 0, the
+// finest). -1: no window or a NaN LOD.
+// Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+inline int slideWindow(float lod, unsigned count)
+{
+    if (count == 0 || lod != lod)
+        return -1;
+    const float clamped = lod < 0.f ? 0.f : lod > 1.f ? 1.f : lod;
+    return static_cast<int>((1.f - clamped) * static_cast<float>(count - 1) + 0.5f);
+}
 } // namespace pipdlssg

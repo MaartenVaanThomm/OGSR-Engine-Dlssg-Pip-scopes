@@ -8,6 +8,7 @@
 #include "FVisual.h"
 #include "FProgressive.h"
 #include "SkeletonX.h"
+#include "../../Include/pip_dlssg_math.h" // slideWindow
 
 struct SEnumVerticesCallback;
 
@@ -82,7 +83,7 @@ public:
     {
         if (!nSWI.sw || nSWI.count == 0)
             return false;
-        const int lod_id = iFloor((1.f - clampr(lod, 0.f, 1.f)) * static_cast<float>(nSWI.count - 1) + 0.5f);
+        const int lod_id = pipdlssg::slideWindow(lod, nSWI.count);
         if (lod_id < 0 || lod_id >= int(nSWI.count))
             return false;
         numVerts = nSWI.sw[lod_id].num_verts;

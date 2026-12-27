@@ -1141,9 +1141,8 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
             return false;
         return levelEquipmentFail(reason);
     };
-    if (V->Type == MT_SKELETON_GEOMDEF_PM)
-        return unsupported(level_preview::Issue::PassLayout, "equipment_type_unsupported");
-    if (V->Type != MT_SKELETON_GEOMDEF_ST)
+    const bool progressive = V->Type == MT_SKELETON_GEOMDEF_PM;
+    if (!progressive && V->Type != MT_SKELETON_GEOMDEF_ST)
         return levelEquipmentFail("equipment_type_unsupported");
     Fvisual* mesh = smart_cast<Fvisual*>(V);
     if (!mesh)
@@ -1181,6 +1180,27 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
             hs && hs->present, ds && ds->present, weights, level_backend::collecting()))
         return unsupported(level_preview::Issue::Shader, issue, vsName, psName);
 
+    // ST draws the whole part (CSkeletonX_ST::Render). PM draws the slide
+    // window CSkeletonX_PM::Render picks for the LOD R4's mapHUD loop passes,
+    // calcLOD(item.first). Author: Claude Sonnet 5.6 (claude-sonnet-5-6).
+    u32 first = 0, vertices = mesh->vCount, triangles = mesh->dwPrimitives;
+    if (progressive)
+    {
+        CSkeletonX_PM* pm = dynamic_cast<CSkeletonX_PM*>(V);
+        if (!pm)
+            return levelEquipmentFail("equipment_pm_cast_failed");
+        if (!pm->rigidWindow(calcLOD(item.first), vertices, first, triangles) || vertices == 0u ||
+            vertices > mesh->vCount || triangles == 0u ||
+            static_cast<uint64_t>(first) + static_cast<uint64_t>(triangles) * 3u > mesh->iCount)
+        {
+            const shared_str broken = V->getDebugName();
+            static std::unordered_set<std::string> seen;
+            if (seen.size() < 64u && seen.emplace(broken.c_str() ? broken.c_str() : "?").second)
+                Msg("R5VK collect NOT DRAWN equipment_window %.128s", broken.c_str() ? broken.c_str() : "?");
+            return false;
+        }
+    }
+
     level_equipment_bridge::State& s = level_equipment_bridge::state();
     // Every draw of one view shares the registered attachment lifetime.
     if (s.lifetime == 0)
@@ -1191,11 +1211,9 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         return levelEquipmentFail("equipment_offer_overflow");
     ++s.offered;
 
-    // Only the observed ST full range: the whole part, offset 0.
-    if (mesh->dwPrimitives > (UINT32_MAX / 3u))
+    if (triangles > (UINT32_MAX / 3u))
         return levelEquipmentFail("equipment_index_count_overflow");
-    const u32 vertices = mesh->vCount;
-    const u32 count = mesh->dwPrimitives * 3u;
+    const u32 count = triangles * 3u;
     if (vertices == 0u || count == 0u || (count % 3u) != 0u)
         return levelEquipmentFail("equipment_index_count");
 
@@ -1233,7 +1251,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
             mesh->iCount, error);
         if (!entry)
             return levelEquipmentFail(error != nullptr ? error : "equipment_geometry_invalid");
-        if (count > entry->mesh->ib.size())
+        if (static_cast<uint64_t>(first) + count > entry->mesh->ib.size())
             return levelEquipmentFail("equipment_index_range");
         geometry = entry->mesh;
         meshHash = entry->hash;
@@ -1276,7 +1294,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
             return levelEquipmentFail("equipment_index_replica_mismatch");
         if (vertices > replica.rows)
             return levelEquipmentFail("equipment_vertex_range");
-        if (count > replica.indexCount)
+        if (static_cast<uint64_t>(first) + count > replica.indexCount)
             return levelEquipmentFail("equipment_index_range");
 
         level_skin_bridge::Candidate candidate{};
@@ -1284,7 +1302,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         candidate.lifetime = lifetime;
         candidate.model = modelName.c_str();
         candidate.child = child;
-        candidate.first = 0;
+        candidate.first = first;
         candidate.count = count;
         candidate.vertices = vertices;
         std::memcpy(candidate.world, world, sizeof(candidate.world));
@@ -1314,7 +1332,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         return levelEquipmentFail("equipment_model_hash");
     draw.child = child;
     draw.mesh = meshHash;
-    draw.first = 0;
+    draw.first = first;
     draw.count = count;
     draw.vertices = vertices;
     std::memcpy(draw.world, world, sizeof(draw.world));

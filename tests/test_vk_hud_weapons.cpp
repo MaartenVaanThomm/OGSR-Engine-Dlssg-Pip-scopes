@@ -3,10 +3,13 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include "mini_test.h"
 
+#include <limits>
+
 #include "level_emissive.h"
 #include "level_equipment.h"
 #include "level_model_surface.h"
 #include "level_preview.h"
+#include "pip_dlssg_math.h"
 
 using level_model_surface::Mode;
 
@@ -66,4 +69,19 @@ TEST(VkHudWeapons, EmissiveTakesTwoBonesOnlyWithTheFlag)
     CHECK(!classify("deffer_model_flat_1", "accum_lamp", 2, mode, true));
     CHECK(!classify("deffer_model_flat_3", "accum_lamp", 3, mode, true));
     CHECK(!classify("deffer_model_flat_4", "accum_lamp", 4, mode, true));
+}
+
+TEST(VkHudWeapons, SlideWindowIsTheOneR4Picks)
+{
+    using pipdlssg::slideWindow;
+    CHECK(slideWindow(1.f, 5) == 0);
+    CHECK(slideWindow(0.f, 5) == 4);
+    CHECK(slideWindow(0.5f, 5) == 2);
+    CHECK(slideWindow(0.9f, 5) == 0); // 0.4 rounds down
+    CHECK(slideWindow(0.8f, 5) == 1);
+    CHECK(slideWindow(2.f, 5) == 0);
+    CHECK(slideWindow(-1.f, 5) == 4);
+    CHECK(slideWindow(0.3f, 1) == 0);
+    CHECK(slideWindow(0.5f, 0) == -1);
+    CHECK(slideWindow(std::numeric_limits<float>::quiet_NaN(), 5) == -1);
 }

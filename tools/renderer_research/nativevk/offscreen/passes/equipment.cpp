@@ -156,6 +156,32 @@ offscreen::Outcome run(const offscreen::Device& device)
     // The first frame again: the controls must not leave state behind.
     passed &= draw(Control::None) == first;
 
+    // A progressive (PM) part whose slide window is not the first one: window 0
+    // is the same quad wound backwards (culled), the window at index 6 is the
+    // quad. The frame must be the first one; drawing from index 0 is the control.
+    // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+    uint16_t windowed[equipment_fixture::kDraws][12];
+    for (uint32_t i = 0; i < equipment_fixture::kDraws; ++i)
+    {
+        for (uint32_t k = 0; k < 6; ++k)
+        {
+            windowed[i][6 + k] = scene.indices[i][k];
+            windowed[i][k] = scene.indices[i][k % 3 ? k - k % 3 + 3 - k % 3 : k];
+        }
+        scene.draws[i].indices = windowed[i];
+        scene.draws[i].indexCount = 12;
+        scene.draws[i].words[8] = 6;
+    }
+    const bool window = draw(Control::None) == first;
+    for (vk_game::SkinDraw& d : scene.draws)
+        d.words[8] = 0;
+    // Quad 4 is culled as built, so its backwards window 0 shows: still wrong.
+    const uint32_t atZero = equipment_fixture::differing(want, pixels(draw(Control::None)), tolerance);
+    const bool caught = atZero >= tolerance.minControlPixels;
+    std::printf("equipment: PM window at 6 %s; control window 0 wrong=%u %s\n", window ? "matches" : "DIFFERS",
+        atZero, caught ? "detected" : "MISSED");
+    passed &= window && caught;
+
     uint64_t digest = offscreen::hash(first.id.data(), first.id.size());
     for (const std::vector<uint8_t>* plane : {&first.albedo, &first.position, &first.depth})
         digest = offscreen::hash(plane->data(), plane->size(), digest);
