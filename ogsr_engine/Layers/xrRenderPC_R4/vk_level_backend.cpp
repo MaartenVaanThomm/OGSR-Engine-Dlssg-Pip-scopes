@@ -211,6 +211,43 @@ class VkLevelBackend final : public level_backend::Backend
         return nullptr;
     }
 
+    // Priority-1 dynamic meshes: R4 draws them in render_forward, the module only the particle
+    // effects of pass 0. A log line, not a refusal: on a change, and on every capture frame.
+    struct DynamicForward
+    {
+        uint32_t count = 0;
+        std::string shader;
+    };
+    DynamicForward dynamicForward, dynamicForwardPass;
+
+    void reportDynamicForward(bool captured, uint32_t play)
+    {
+        R_dsgraph_structure& graph = RImplementation.get_imm_context();
+        DynamicForward first, above;
+        for (u32 pass = 0; pass < SHADER_PASSES_MAX; ++pass)
+            for (const auto& [key, value] : graph.mapMatrixPasses[1][pass])
+            {
+                if (!value.items)
+                    continue;
+                uint32_t count = 0;
+                for (const auto& item : *value.items)
+                    count += pass || (item.pVisual && item.pVisual->Type != MT_PARTICLE_EFFECT);
+                if (!count)
+                    continue;
+                DynamicForward& found = pass ? above : first;
+                if (!found.count)
+                    found.shader = key && key->ps ? key->ps->cName.c_str() : "-";
+                found.count += count;
+            }
+        const auto report = [&](const char* name, const DynamicForward& now, DynamicForward& last) {
+            if (now.count && (captured || now.count != last.count || now.shader != last.shader))
+                Msg("R5VK collect NOT DRAWN %s play=%u count=%u shader=%.64s", name, play, now.count, now.shader.c_str());
+            last = now;
+        };
+        report("dynamic_forward", first, dynamicForward);
+        report("dynamic_forward_pass", above, dynamicForwardPass);
+    }
+
     void reportNotDrawn()
     {
         for (const auto& [name, count] : notDrawn)
@@ -486,6 +523,8 @@ public:
             ++preplaySubmitted;
         else if (!loggedPreplay)
             reportPreplay();
+        if (!source.pip)
+            reportDynamicForward(!source.directory.empty(), source.play);
         if (const char* setting = refusedSetting(source.pip, source.play))
             return reject(setting);
         // The module resolves submitFrame frames with R4's height fog and does
