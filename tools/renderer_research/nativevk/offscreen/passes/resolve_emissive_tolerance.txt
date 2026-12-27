@@ -1,0 +1,8 @@
+# Resolve self-lit pass. Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+# Written before the first scored run. Only the lead may change them afterwards.
+#
+# scene channels, absolute (half float spacing is 0.001 at 1.0 to 2.0)
+max_error 0.002
+max_wrong_pixels 0
+# the planted fault (alpha term dropped) is detected only with at least this many wrong pixels
+min_control_pixels 200
