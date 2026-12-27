@@ -32,6 +32,7 @@ class Limits(base.Score):
         self.assertEqual(report.pop("limits_file"),
                          {"path": str(path.resolve()), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
         self.assertEqual(report.pop("viewpoint"), "torch")
+        report.pop("runs"), plain.pop("runs")  # the fixture rewrites the logs for each viewpoint
         for key in ("viewpoint", "limits"):
             plain.pop(key, None)
             report.pop(key, None)

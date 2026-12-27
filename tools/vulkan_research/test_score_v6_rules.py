@@ -3,6 +3,7 @@ synthetic runs of test_score_v5. Each refusal fails without its rule.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C
 """
 import contextlib
+import hashlib
 import io
 import json
 import shutil
@@ -13,6 +14,7 @@ import numpy as np
 
 import census_r4
 import check_run
+import highlight_check as hc
 import score_v5 as s
 import test_score_v5 as base
 import v6_freeze
@@ -20,7 +22,7 @@ from test_score_v6 import Fixture
 
 FOUR = [800, 1000, 1200, 1769]
 AK = "wpn\\wpn_ak74"
-HUD = "st=3 pm=0 textures=act\\act_arm,wpn\\wpn_ak74"
+HUD = "parts=st:act\\act_arm,st:wpn\\wpn_ak74"
 R4 = ("r4-a", "r4-b", "sunless", "nograss", "noemissive")
 
 
@@ -29,8 +31,9 @@ class Rules(Fixture):
 
     def setUp(self):
         super().setUp()
-        self.addCleanup(setattr, s, "MIN_FAULT", s.MIN_FAULT)
-        s.MIN_FAULT = 1
+        for name in ("MIN_FAULT", "MIN_SELF_LIT"):
+            self.addCleanup(setattr, s, name, getattr(s, name))
+            setattr(s, name, 1)
         for name in R4:
             self.r4(name, FOUR)
             (self.root / name / "run.ltx").write_text(f"a 1\nr2_sun_lumscale {0 if name == 'sunless' else 1}\n")
@@ -46,10 +49,16 @@ class Rules(Fixture):
         self.vk("shared", {"OGSR_VK_V5_FAULT": self.fault, "OGSR_VK_V5_FAULT_FROM": "1200"}, base.TEST, FOUR)
         for frame, on in zip(FOUR, (0, 0, 1, 1)):
             self.add("shared", f"x R5VK collect fault play={frame} state={'on' if on else 'off'}",
-                     f"x R5VK collect fault pass play={frame} name={self.fault} switched={on}")
+                     f"x R5VK collect fault pass play={frame} name={self.fault} switched={3 * on}")
         for name in (*R4, "vk", "vk-b", "shared"):
             tag = "R4DUMP" if name in R4 else "R5VK"
-            self.add(name, *(f"x {tag} hudparts play={f} {HUD}" for f in FOUR))
+            self.add(name, *(f"x {tag} hudparts play={f} {HUD}" for f in FOUR), f"x run {name}",
+                     "x N7PLACE at update=100 x=0 y=0 z=0 health=1.000 time=13:05 weather=default item=wpn_ak74")
+            if tag == "R5VK":
+                path = self.root / name / "game.log"
+                path.write_text(path.read_text().replace("R4DUMP wind play=", "R5VK collect wind play="))
+        path = self.root / "sunless" / "hashes.json"
+        path.write_text(path.read_text().replace('"Hash": "ltx"', '"Hash": "sunlessltx"'))
         for name in ("vk", "vk-b", "shared"):
             for frame in FOUR:
                 accum = np.zeros((base.N, base.N, 4), "<f2")
@@ -64,12 +73,29 @@ class Rules(Fixture):
                     min_class_pixels={"opaque": 1, "self_lit": 1},
                     faults={"blend_linear": {"stage": "encoded", "class": None, "min_pixels": None}},
                     script_sha256="script", ltx_sha256="ltx", imr_sha256="imr", val_script_sha256="script")
+        table = {str(f): {"raw": {k: 0 if k == "glass" else 3 for k in s.KINDS},
+                          "empty": dict.fromkeys(s.KINDS, 0)} for f in FOUR}
+        view.update(time="13:05", sunless_ltx_sha256="sunlessltx", candidates=FOUR, must_plays=[],
+                    census_file="census.json", r4_empty_entries=table, val_r4_empty_entries=table)
+        limits["sav_sha256"] = "sav"
         limits.update(viewpoints={"day": view}, fault={"min_good_to_bad": 1, "min_good_to_bad_per_bad_to_good": 20},
                       release_exe_sha256="exe", test_module_sha256=base.TEST, scorer_sha256=s.digest(),
                       weapon_texture=AK, val_weapon_texture="wpn\\wpn_val")
         s.LIMITS.write_text(json.dumps(limits))
+        self.record_census()
 
     # helpers
+
+    def record_census(self, **change):
+        """The census the limits record: its choice, and the minimums it was run with."""
+        limits = json.loads(s.LIMITS.read_text())
+        view = limits["viewpoints"]["day"]
+        report = {"viewpoint": "day", "chosen": view["frames"], "candidates": {str(f): {} for f in FOUR}, "must": [],
+                  "needs": {k: v for k, v in view["min_class_pixels"].items() if k not in s.NOT_IN_CENSUS}, **change}
+        data = json.dumps(report).encode()
+        (self.root / "census.json").write_bytes(data)
+        view["census_sha256"] = hashlib.sha256(data).hexdigest()
+        s.LIMITS.write_text(json.dumps(limits))
 
     def edit(self, run, old, new):
         path = self.root / run / "game.log"
@@ -86,6 +112,8 @@ class Rules(Fixture):
         limits.update(top)
         limits["viewpoints"]["day"].update(view or {})
         s.LIMITS.write_text(json.dumps(limits))
+        if view and "min_class_pixels" in view:
+            self.record_census()
 
     def score(self, *extra):
         run = str(self.root / "shared")
@@ -134,13 +162,17 @@ class Rules(Fixture):
 
     def test_pins(self):
         for change, word in (({"script_sha256": "x"}, "script is not the pinned"), ({"ltx_sha256": "x"}, "ltx is not"),
-                             ({"imr_sha256": "x"}, "imr is not"), ({"script_sha256": ""}, "script_sha256 is not pinned")):
+                             ({"imr_sha256": "x"}, "imr is not"), ({"script_sha256": ""}, "script_sha256 is not pinned"),
+                             ({"sunless_ltx_sha256": "x"}, "sunless: ltx is not")):
             with self.subTest(change):
                 old = s.LIMITS.read_text()
                 self.limits(change)
                 self.refused(word)
                 s.LIMITS.write_text(old)
         for change, word in (({"release_exe_sha256": "x"}, "not the frozen exe"),
+                             ({"sav_sha256": "x"}, "sav is not"),
+                             ({"reused_r4_exe_sha256": "x"}, "allows no reused_r4_exe_sha256"),
+                             ({"validation_off": ["vk-b"]}, "allows no validation_off"),
                              ({"release_module_sha256": "x"}, "not the frozen release DLL"),
                              ({"test_module_sha256": "x"}, "not the pinned test DLL"),
                              ({"test_module_sha256": ""}, "test_module_sha256 is not pinned"),
@@ -187,30 +219,37 @@ class Rules(Fixture):
     # M05
 
     def test_the_hud_weapon_is_drawn_everywhere(self):
-        line = f"hudparts play=1000 {HUD}"
-        for new, word, fails in (("", "has 0", "R4DUMP"),
-                                 (f"x R4DUMP hudparts play=1000 st=3 pm=0 textures=act\\act_arm\n", "no HUD part of", "R4DUMP"),
-                                 (f"x R4DUMP hudparts play=1000 st=2 pm=0 textures={AK}\n", "r4-a", "R4DUMP")):
-            with self.subTest(word), self.restored("r4-b"):
-                self.edit("r4-b", f"x {fails} {line}\n", new)
+        line = f"x R4DUMP hudparts play=1000 {HUD}\n"
+        head = "x R4DUMP hudparts play=1000 "
+        for new, word in (("", "has 0"), (line + head + "junk\n", "has 2"), (head + "st=3 pm=0\n", "is not 'parts="),
+                          (head + "parts=st:act\\act_arm\n", "no st HUD part of"),
+                          (head + f"parts=pm:{AK},st:act\\act_arm\n", "no st HUD part of"),
+                          (head + f"parts=st:{AK}\n", "other HUD parts than r4-a")):
+            with self.subTest(word=word, new=new), self.restored("r4-b"):
+                self.edit("r4-b", line, new)
                 self.refused(word)
 
-    def pm(self, pm=2):
+    def pm(self, parts="parts=st:act\\act_arm,pm:wpn\\wpn_val"):
         for name in (*R4, "vk", "vk-b"):
             path = self.root / name / "game.log"
-            path.write_text(path.read_text().replace("pm=0", f"pm={pm}").replace("wpn\\wpn_ak74", "wpn\\wpn_val"))
+            path.write_text(path.read_text().replace(HUD, parts))
 
     def test_pm_comparison_has_its_own_verdict(self):
-        self.refused("no HUD part of wpn\\wpn_val", self.val)
-        self.pm(0)
-        self.refused("no progressive", self.val)
-        for name in (*R4, "vk", "vk-b"):
-            path = self.root / name / "game.log"
-            path.write_text(path.read_text().replace("pm=0", "pm=2"))
+        self.refused("no pm HUD part of wpn\\wpn_val", self.val)
+        kept = {name: (self.root / name / "game.log").read_text() for name in (*R4, "vk", "vk-b")}
+        self.pm("parts=st:wpn\\wpn_val,pm:act\\act_arm")  # the Val on an ST mesh with PM hands
+        self.refused("no pm HUD part", self.val)
+        for name, text in kept.items():
+            (self.root / name / "game.log").write_text(text)
+        self.pm()
         report = self.passes(self.val)
         self.assertEqual(report["status"], "comparison passed, no control or fault run")
         self.assertEqual(report["not_run"], ["blend_linear", "control"])
+        self.assertTrue(report["val"])
         self.refused("takes no control or fault", lambda: self.val("--control", str(self.root / "shared")))
+        self.limits({"min_class_pixels": {"opaque": 1, "self_lit": 4 * base.N + 1}})
+        report = self.failed("over F1 and F2", self.val)
+        self.assertTrue(any("over F3 and F4" in f for f in report["failures"]), report["failures"])
         self.limits({"faults": {"no_particles": {"stage": "encoded", "class": "effects", "min_pixels": None}}})
         self.refused("must lack exactly", self.val)
 
@@ -227,6 +266,8 @@ class Rules(Fixture):
     def classed(self, rows):
         self.fault = "no_particles"
         self.edit("shared", "OGSR_VK_V5_FAULT=blend_linear", "OGSR_VK_V5_FAULT=no_particles")
+        for f in FOUR:
+            self.edit("shared", f"play={f} name=blend_linear", f"play={f} name=no_particles")
         self.limits({"faults": {"no_particles": {"stage": "encoded", "class": "effects", "min_pixels": None}}})
         self.change("shared", "main.scene.encoded.raw", slice(48, 50), 0.5, FOUR[2:])
         self.change("shared", "main.scene.encoded.raw", rows, frames=FOUR[2:])
@@ -247,8 +288,8 @@ class Rules(Fixture):
 
     def test_the_floor_holds(self):
         self.classed((slice(48, 50), slice(0, 8)))
-        s.MIN_FAULT = 33
-        self.failed("over the fault frames, need 33")
+        s.MIN_FAULT = 17  # the class must hold 2 x 17 = 34 pixels, F3 and F4 hold 32
+        self.failed("over the fault frames, need 34")
 
     def test_sizes_are_computed_and_positive(self):
         self.limits({"faults": {"no_particles": {"stage": "encoded", "class": "effects", "min_pixels": 5}}})
@@ -261,31 +302,160 @@ class Rules(Fixture):
             self.refused("above 0")
 
     def test_a_classless_fault_shows_its_pass_switched(self):
-        line = "x R5VK collect fault pass play=1200 name=blend_linear switched=1\n"
-        for new in ("", line.replace("switched=1", "switched=0"), line + line):
+        line = "x R5VK collect fault pass play=1200 name=blend_linear switched=3\n"
+        for new in ("", line.replace("switched=3", "switched=0"), line + line):
             with self.subTest(new), self.restored("shared"):
                 self.edit("shared", line, new)
                 self.refused("blend_linear pass")
 
     # M09
 
+    def test_a_fault_counts_nothing_before_it_starts(self):
+        self.edit("shared", "play=800 name=blend_linear switched=0", "play=800 name=blend_linear switched=1")
+        self.refused("blend_linear pass")
+
+    def test_a_classed_fault_logs_its_draws_too(self):
+        self.classed((slice(48, 50), slice(0, 8)))
+        self.edit("shared", "play=1200 name=no_particles switched=3", "play=1200 name=no_particles switched=0")
+        self.refused("no_particles pass")
+
+    def test_earlier_stages_are_compared_as_bytes(self):
+        limits = {"blend_linear": {"stage": "toned", "class": None, "min_pixels": None}}
+        self.limits({"faults": limits})
+        self.change("shared", "main.display.toned.raw", slice(48, 56), frames=FOUR[2:])
+        self.change("shared", "main.scene.encoded.raw", slice(48, 50), 0.5, FOUR[2:])
+        self.passes()
+        path = self.root / "shared" / "m" / "f1200" / "main.scene.encoded.raw"
+        data = np.frombuffer(path.read_bytes(), "<f2").reshape(base.N, base.N, 4).copy()
+        data[0, 0, 3] = 0.25  # alpha only: the colour is the same
+        path.write_bytes(data.tobytes())
+        self.failed("already changes encoded")
+
     def test_a_validation_line_fails_with_clean_counts(self):
         self.add("vk", "x R5VK game validation warning: something else")
         self.refused("validation message")
+
+    def test_the_role_names_the_renderer(self):
+        path = self.root / "r4-b" / "game.log"
+        path.write_text((self.root / "vk" / "game.log").read_text() + "x another run\n")
+        self.refused("r4-b: its command line says renderer vk, want r4")
+
+    def test_a_copied_log_is_no_repeat(self):
+        shutil.copy2(self.root / "r4-a" / "game.log", self.root / "r4-b" / "game.log")
+        self.refused("byte for byte another run's")
+
+    def test_a_refusal_leaves_no_old_report(self):
+        out = self.root / "report.json"
+        out.write_text("{}")
+        (self.root / "r4-b" / "failed.txt").write_text("x")
+        self.refused("failed.txt", lambda: self.score("--out", str(out)))
+        self.assertFalse(out.exists())
+
+    def test_the_blind_check_checks_the_vulkan_dll(self):
+        self.limits(release_module_sha256="x")
+        self.refused("not the frozen release DLL", lambda: self.score("--r4-only"))
+
+    def test_lens_and_draw_counts_in_every_run(self):
+        self.edit("sunless", "lens play=800 hud_lens=0", "lens play=800 hud_lens=1")
+        self.failed("lens entries of sunless")
+        with self.restored("nograss"):
+            self.edit("nograss", "drawcounts play=800 forward=3", "drawcounts play=800 forward=2")
+            self.failed("draw counts of nograss")
+        self.edit("nograss", "drawcounts play=800 forward=3", "drawcounts play=800 forward=3 forward=3")
+        self.refused("name a kind twice")
+
+    def test_a_kind_may_be_fewer_only_where_written_down(self):
+        self.edit("noemissive", "emissive=3", "emissive=0")
+        self.passes()
+        self.edit("noemissive", "particles=3", "particles=0")
+        self.failed("draw counts of noemissive")
+
+    def test_a_fault_may_remove_its_own_kind_on_its_frames(self):
+        self.classed((slice(48, 50), slice(0, 8)))
+        counts = "drawcounts play=1200 forward=3 wallmarks=3 emissive=3 particles="
+        self.edit("shared", counts + "3", counts + "0")
+        self.passes()
+        counts = counts.replace("1200", "800")
+        self.edit("shared", counts + "3", counts + "0")
+        self.failed("draw counts of fault-no_particles")
+
+    def test_wind_and_presentations_under_the_runs_own_tag(self):
+        for run, line, word in (("r4-b", "x R5VK collect wind play=800 v=1,2", "has 'R5VK collect wind' lines"),
+                                ("vk", "x R4DUMP wind play=800 v=1,2", "has 'R4DUMP wind' lines"),
+                                ("r4-b", "x R5VK world presented dev=1", "Vulkan presentations")):
+            with self.subTest(run=run, line=line), self.restored(run):
+                self.add(run, line)
+                self.refused(word)
+
+    def test_one_weather_field_each(self):
+        with self.assertRaisesRegex(check_run.Refused, "logged twice"):
+            check_run.check_dry("x R4DUMP display play=5 rain=1 rain=0 wetness=0 thunderbolt=0", [5])
+
+    def test_placement_time_and_weather_match_the_view(self):
+        for old, new, word in (("time=13:05", "time=12:00", "placed at 12:00"),
+                               ("weather=default", "weather=rainy", "weather rainy"),
+                               ("N7PLACE at update=100 ", "N7PLACE at update=101 ", "want one")):
+            with self.subTest(new=new), self.restored("vk"):
+                self.edit("vk", old, new)
+                self.refused(word)
+        self.edit("vk", "time=13:05", "time=13:07")
+        self.passes()
 
     def test_one_command_line_of_the_right_renderer(self):
         with self.restored("vk"):
             self.add("vk", "x CommandLine: [a.exe -nodlssg]")
             self.refused("one CommandLine line")
-        self.edit("r4-b", " -nodlssg]", " -renderer_r5_vk -vk_validation]")
-        self.refused("r4-b:")
+
 
     # self_lit
 
-    def test_self_lit_is_gated_and_required(self):
-        self.change("vk", "main.scene.encoded.raw", slice(52, 54), frames=FOUR)
-        self.change("vk-b", "main.scene.encoded.raw", slice(52, 54), frames=FOUR)
-        self.failed("self_lit")
+    def test_the_frames_are_the_census_choice(self):
+        for change, word in (({"chosen": [800, 1000, 1200, 1300]}, "census chosen frames"),
+                             ({"candidates": {"800": {}}}, "census candidates"),
+                             ({"must": [900]}, "census must plays"), ({"needs": {}}, "census minimums")):
+            with self.subTest(word):
+                self.record_census(**change)
+                self.refused(word)
+        self.record_census()
+        (self.root / "census.json").write_bytes(b"{}")
+        self.refused("not the recorded census")
+        self.record_census()
+        self.limits({"fault_from": 1100})
+        self.refused("third census frame")
+
+    def test_empty_entries_are_measured_and_never_borrowed(self):
+        self.limits({"r4_empty_entries": None})
+        self.refused("not filled")
+        limits = json.loads(s.LIMITS.read_text())
+        del limits["viewpoints"]["day"]["r4_empty_entries"]
+        s.LIMITS.write_text(json.dumps(limits))
+        self.refused("r4_empty_entries is missing")
+
+    def test_the_self_lit_minimum_has_a_floor(self):
+        s.MIN_SELF_LIT = 2000
+        self.refused("below 2000")
+
+    def test_a_missing_emissive_term_fails_the_class(self):
+        off = self.root / "noemissive" / "dump"
+        for name in ("vk", "vk-b"):
+            for frame in FOUR:  # Vulkan draws R4's picture without the emissive passes
+                shutil.copy2(off / f"f{frame}_pre_tonemap_scene_color.raw",
+                             self.root / name / "m" / f"f{frame}" / "main.scene.encoded.raw")
+        self.failed("Vulkan encoded self_lit: bad 1.00000")
+
+    def test_a_wrong_emissive_colour_fails_the_class(self):
+        for name in ("vk", "vk-b"):
+            self.change(name, "main.scene.encoded.raw", (slice(52, 54), slice(None), 1), 0.9, FOUR)
+        self.failed("encoded self_lit")
+
+    def test_self_lit_is_gated_at_any_size(self):
+        self.limits(min_frame_gate_pixels=100000)
+        for name in ("vk", "vk-b"):  # 8 of one frame's 128 pixels; 8 of 512 pooled is under 2%
+            self.change(name, "main.scene.encoded.raw", (slice(52, 53), slice(0, 8)), frames=FOUR[:1])
+        report = self.failed("frame 800 Vulkan encoded self_lit")
+        self.assertFalse(any("all frames" in f for f in report["failures"]), report["failures"])
+
+    def test_self_lit_is_required(self):
         self.limits({"min_class_pixels": {"opaque": 1}})
         self.refused("no view gates self_lit")
 
@@ -322,17 +492,26 @@ class Rules(Fixture):
         mask = np.zeros((base.N, base.N), bool)
         mask[16:56] = True  # 2560 pixels a frame, 5120 over F3 and F4: 256 must turn bad
         self.addCleanup(setattr, s, "water_mask", s.water_mask)
-        s.water_mask = lambda args, depth: lambda matrix: mask
+        s.water_mask = lambda args, depth, play=None: lambda matrix: mask
         self.fault = "no_water"
         self.edit("shared", "OGSR_VK_V5_FAULT=blend_linear", "OGSR_VK_V5_FAULT=no_water")
+        for f in FOUR:
+            self.edit("shared", f"play={f} name=blend_linear", f"play={f} name=no_water")
         self.limits({"faults": {"no_water": {"stage": "encoded", "class": "water", "min_pixels": None}},
-                     "min_class_pixels": {"opaque": 1, "self_lit": 1, "water": 1}})
+                     "min_class_pixels": {"opaque": 1, "self_lit": 1, "water": 1}, "level_sha256": "x"})
         self.change("shared", "main.scene.encoded.raw", slice(48, 50), 0.5, FOUR[2:])
         self.change("shared", "main.scene.encoded.raw", slice(20, 22), frames=FOUR[2:])
         report = self.passes()
         self.assertEqual(report["fault_sizes"], {"no_water": 256})  # 256 turned bad, far below half
         self.change("shared", "main.scene.encoded.raw", slice(21, 22), 0.5, FOUR[2:])
         self.failed("not detected")
+
+    def test_water_draws_of_one_play_do_not_overwrite_each_other(self):
+        row = lambda play, mesh: f"x LEVELFORWARDDRAW 5 {play} main 0 2 7 0 {mesh} 0 0 {mesh * 3} 3 {mesh * 3} 3"
+        text = "\n".join([row(800, 0), row(800, 1), row(900, 2)])  # one visual (7), three meshes
+        self.assertEqual(len(s.water_rows(text, 800)), 2)
+        self.assertEqual(len(s.water_rows(text, 900)), 1)
+        self.assertEqual(s.water_rows(text, 90), set())
 
     # S05, S06
 
@@ -342,10 +521,10 @@ class Rules(Fixture):
         bad[8:24, 8:24] = True  # straddles four grid tiles, a quarter of each
         self.assertEqual(s.bad_tiles(bad, rule), 0)
         self.assertEqual(s.extra_bad_tiles(bad, rule), 1)
-        edge = np.zeros((40, 40), bool)
-        edge[24:, 0:16] = True  # the rows the grid drops
+        edge = np.zeros((41, 41), bool)
+        edge[32:, 0:16] = True  # 144 of 256 in the edge tile only; the last stride tile holds 128, not more
         self.assertEqual(s.bad_tiles(edge, rule), 0)
-        self.assertGreaterEqual(s.extra_bad_tiles(edge, rule), 1)
+        self.assertEqual(s.extra_bad_tiles(edge, rule), 1)
         whole = np.zeros((40, 40), bool)
         whole[:16, :16] = True  # a grid tile is not counted twice
         self.assertEqual((s.bad_tiles(whole, rule), s.extra_bad_tiles(whole, rule)), (1, 0))
@@ -367,7 +546,7 @@ class Rules(Fixture):
         for run, line, word in (
                 ("vk", "x R5VK collect capture play=800 sun=1 dropped_sections=0x0", "want 1"),
                 ("r4-b", "x R4DUMP display play=800 rain=0 wetness=0 thunderbolt=0", "want 1"),
-                ("r4-b", "x R4DUMP wind play=800 v=1,2", "wind lines"),
+                ("r4-b", "x R4DUMP wind play=800 v=1,2", "wind' lines"),
                 ("shared", "x R5VK collect fault play=800 state=off", "once")):
             with self.subTest(word=word, run=run), self.restored(run):
                 self.add(run, line)
@@ -375,32 +554,49 @@ class Rules(Fixture):
 
     # M01
 
-    def census(self, *extra):
+    def census(self, *extra, drop=()):
         out, err = io.StringIO(), io.StringIO()
         args = ["--viewpoint", "day", "--limits", str(s.LIMITS)]
-        for flag, name in (("--r4-a", "r4-a"), ("--sunless", "sunless"), ("--nograss", "nograss"), ("--noemissive", "noemissive")):
-            args += [flag, str(self.root / name)]
+        for flag, name in (("--r4-a", "r4-a"), ("--sunless", "sunless"), ("--nograss", "nograss"),
+                           ("--noemissive", "noemissive")):
+            if flag not in drop:
+                args += [flag, str(self.root / name)]
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = census_r4.main(args + list(extra))
+            try:
+                code = census_r4.main(args + list(extra))
+            except SystemExit as stop:
+                code = stop.code
         return code, json.loads(out.getvalue()) if out.getvalue() else err.getvalue()
 
     def test_census_needs_no_approval_and_no_vulkan(self):
-        self.limits(status="draft", approver="")
+        self.limits({"must_plays": [1000]}, status="draft", approver="")
         for name in ("vk", "vk-b", "shared"):
             shutil.rmtree(self.root / name)
-        code, report = self.census("--frames", "800,1000,1200,1769", "--must", "1000")
+        code, report = self.census()
         self.assertEqual(code, 0, report)
         self.assertEqual(report["chosen"], FOUR)
+        self.assertEqual(report["must"], [1000])
         self.assertEqual(report["fault_from"], 1200)
         self.assertEqual(report["not_measured"], [])
         self.assertEqual(report["candidates"]["800"]["self_lit"], 2 * base.N)
         self.assertEqual(report["candidates"]["800"]["trees"], 0)
 
-    def test_census_refuses_too_few_candidates(self):
-        code, message = self.census("--frames", "800,1000,1200")
-        self.assertEqual((code, "at least 4" in message), (2, True), message)
-        code, message = self.census("--frames", "700,1000,1200,1769")
-        self.assertIn("exposure", message)
+    def test_census_refuses_what_it_cannot_measure(self):
+        for drop, word in (("--sunless", "--sunless"), ("--nograss", "--nograss"),
+                           ("--noemissive", "give --noemissive")):
+            code, message = self.census(drop=(drop,))
+            self.assertEqual((code, word in message), (2, True), message)
+        self.limits({"candidates": [800, 1000, 1200]})
+        self.assertIn("at least 4", self.census()[1])
+        self.limits({"candidates": [700, 1000, 1200, 1769]})
+        self.assertIn("exposure", self.census()[1])
+        self.limits({"candidates": FOUR, "must_plays": [900]})
+        self.assertIn("must play", self.census()[1])
+        self.limits({"must_plays": []})
+        limits = json.loads(s.LIMITS.read_text())
+        limits["viewpoints"]["shots"] = limits["viewpoints"]["day"]
+        s.LIMITS.write_text(json.dumps(limits))
+        self.assertIn("recoil play", self.census("--viewpoint", "shots")[1])
 
     def test_selection_rule(self):
         sizes = {f: {"sky": n} for f, n in zip((800, 900, 1000, 1100, 1200), (10, 10, 50, 10, 10))}
@@ -408,29 +604,89 @@ class Rules(Fixture):
         self.assertEqual(census_r4.select(sizes, {"sky": 100}, None)[0], None)
         self.assertEqual(census_r4.select(sizes, {"sky": 20}, None, must=(900,))[0], [900, 1000, 1100, 1200])
 
-    # M02, M03
+    # M02, M03, S4
 
-    def test_freeze_checks_the_switches(self):
+    def test_freeze_checks_the_switches_and_names(self):
         paths = {n: self.root / n for n in ("exe", "release", "test")}
         paths["exe"].write_bytes(b"x")
         paths["release"].write_bytes(b"y")
-        paths["test"].write_bytes(b"..OGSR_VK_V5_FAULT_FROM..")
-        got = v6_freeze.pins(**paths)
+        good = b"OGSR_VK_V5_FAULT_FROM blend_linear no_shafts no_water no_particles"
+        paths["test"].write_bytes(good)
+        got = v6_freeze.pins(**paths, launchers=[paths["exe"]])
         self.assertEqual(got["scorer_sha256"], s.digest())
-        paths["release"].write_bytes(b"OGSR_VK_V5_FAULT")
-        with self.assertRaisesRegex(ValueError, "release DLL holds"):
-            v6_freeze.pins(**paths)
+        self.assertEqual(got["launcher_sha256"], {"exe": hashlib.sha256(b"x").hexdigest()})
+        for release in (b"OGSR_VK_V5_FAULT", b"..no_water.."):
+            paths["release"].write_bytes(release)
+            with self.assertRaisesRegex(ValueError, "release DLL holds"):
+                v6_freeze.pins(**paths)
         paths["release"].write_bytes(b"y")
-        paths["test"].write_bytes(b"OGSR_VK_V5_FAULT")
-        with self.assertRaisesRegex(ValueError, "shared-fault is not in"):
-            v6_freeze.pins(**paths)
+        for test, word in ((b"OGSR_VK_V5_FAULT", "shared-fault is not in"),
+                           (good.replace(b"no_shafts", b""), "lacks the signed faults")):
+            paths["test"].write_bytes(test)
+            with self.assertRaisesRegex(ValueError, word):
+                v6_freeze.pins(**paths)
 
-    def test_kinds_zero_in_all_views(self):
-        reports = [{"viewpoint": v, "not_covered": ["glass", "water"] if v != "pond" else ["glass"]}
-                   for v in v6_freeze.VIEWS]
-        self.assertEqual(v6_freeze.not_covered(reports), ["glass"])
-        with self.assertRaises(ValueError):
-            v6_freeze.not_covered(reports[:4])
+    def test_the_summary_wants_six_full_passes(self):
+        def report(view, val=False, **change):
+            return {"viewpoint": view, "val": val, "vulkan_scored": True, "failures": [], "not_run": [],
+                    "status": v6_freeze.VAL_PASSED if val else "gate_passed", "limits_file": {"sha256": "a"},
+                    "scorer_sha256": "b", "not_covered": ["glass", "water"] if view != "pond" else ["glass"], **change}
+        good = [report(v) for v in v6_freeze.VIEWS] + [report("day", True)]
+        self.assertEqual(v6_freeze.summary(good)["zero_in_all_views"], ["glass"])
+        for bad, word in ((good[:5], "one --val report"), (good[1:], "want one report"),
+                          (good[:5] + [report("day", True, vulkan_scored=False)], "not a full pass"),
+                          (good[:4] + [report("shots", status="incomplete"), good[5]], "not a full pass"),
+                          (good[:4] + [report("shots", not_run=["control"]), good[5]], "not run"),
+                          (good[:4] + [report("shots", scorer_sha256="c"), good[5]], "2 limits files or scorers")):
+            with self.assertRaisesRegex(ValueError, word):
+                v6_freeze.summary(bad)
+
+    # B9
+
+    def sun_report(self, **change):
+        runs = {n: {"path": str(self.root / n),
+                    "log_sha256": hashlib.sha256((self.root / n / "game.log").read_bytes()).hexdigest()}
+                for n in ("r4-a", "r4-b", "vk")}
+        return {"viewpoint": "sun", "val": False, "status": "gate_passed", "vulkan_scored": True,
+                "limits_file": {"sha256": "L"}, "runs": runs, **change}
+
+    def test_highlight_takes_a_validated_sun_report(self):
+        self.assertEqual(set(hc.sun_runs(self.sun_report(), {}, "L")), {"r4-a", "r4-b", "vk"})
+        self.assertEqual(set(hc.sun_runs(self.sun_report(vulkan_scored=False), {}, "L")), {"r4-a", "r4-b"})
+        twice = self.sun_report()
+        twice["runs"]["r4-b"] = twice["runs"]["r4-a"]
+        for report, word in ((self.sun_report(viewpoint="day"), "not of the sun view"),
+                             (self.sun_report(status="gate_failed"), "is gate_failed"),
+                             (self.sun_report(limits_file={"sha256": "other"}), "another limits file"),
+                             (twice, "given twice")):
+            with self.assertRaisesRegex(Exception, word):
+                hc.sun_runs(report, {}, "L")
+        self.add("r4-b", "x later")
+        stale = self.sun_report()
+        self.add("r4-b", "x later still")
+        with self.assertRaisesRegex(Exception, "changed since"):
+            hc.sun_runs(stale, {}, "L")
+
+    def test_highlight_passes_the_repeat_before_it_reads_vulkan(self):
+        limits = {"status": "approved", "approver": "x", "bad_pixel": {"rgb_255": 6},
+                  "viewpoints": {"sun": {"frames": [800]}}}
+        path, report = self.root / "h.json", self.root / "sun.json"
+        path.write_text(json.dumps(limits))
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        report.write_text(json.dumps(self.sun_report(limits_file={"sha256": sha})))
+        read, repeat = [], {"status": "passed"}
+        self.addCleanup(setattr, hc, "load", hc.load)
+        self.addCleanup(setattr, hc, "check", hc.check)
+        hc.load = lambda r4, other, frame, vulkan: read.append(Path(other).name)
+        hc.check = lambda frames, limits: dict(repeat)
+
+        def main():
+            with contextlib.redirect_stdout(io.StringIO()):
+                return hc.main(["--report", str(report), "--limits", str(path)])
+        self.assertEqual((main(), read), (0, ["r4-b", "vk"]))
+        read.clear()
+        repeat["status"] = "failed"
+        self.assertEqual((main(), read), (1, ["r4-b"]))
 
 
 if __name__ == "__main__":

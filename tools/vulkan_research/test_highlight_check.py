@@ -48,7 +48,7 @@ class Highlight(unittest.TestCase):
 
     def test_extra_over_limit(self):
         other = scene()
-        other["encoded"].reshape(-1, 3)[200:205] = 1.01
+        other["encoded"].reshape(-1, 3)[200:205] = 1.03
         self.assertIn("only", run(other)["failures"][0])
 
     def test_bad_and_bias_at_a_display_stage(self):
@@ -63,6 +63,13 @@ class Highlight(unittest.TestCase):
         other["toned"].reshape(-1, 3)[200:] = 0
         self.assertEqual(run(other)["status"], "passed")
 
+    def test_one_step_over_one_is_no_crossing(self):
+        ref = scene()
+        ref["encoded"].reshape(-1, 3)[200:210] = 1.001  # not on H
+        other = scene()
+        other["encoded"].reshape(-1, 3)[200:210] = 1.0
+        self.assertEqual(run(other, ref)["status"], "passed")
+
     def test_unsigned_frames_are_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "limits.json"
@@ -70,7 +77,7 @@ class Highlight(unittest.TestCase):
                 limits = {"status": "approved", "approver": "x", "viewpoints": {"sun": {"frames": [900]}}, **change}
                 path.write_text(json.dumps(limits))
                 with contextlib.redirect_stderr(io.StringIO()) as err:
-                    self.assertEqual(hc.main(["--r4", tmp, "--vk", tmp, "--limits", str(path)]), 2)
+                    self.assertEqual(hc.main(["--report", tmp, "--limits", str(path)]), 2)
                 self.assertIn("not approved", err.getvalue())
 
 

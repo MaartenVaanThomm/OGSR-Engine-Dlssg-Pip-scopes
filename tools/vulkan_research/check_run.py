@@ -132,7 +132,9 @@ def check_dry(text, captured):
         records = re.findall(rf"R4DUMP display play={frame}\b([^\r\n]*)", text)
         need(records, f"scored play {frame} has no 'R4DUMP display' line")
         for record in records:
-            values = dict(re.findall(r"\b(rain|wetness|thunderbolt)=(\S+)", record))
+            fields = re.findall(r"\b(rain|wetness|thunderbolt)=(\S+)", record)
+            values = dict(fields)
+            need(len(values) == len(fields), f"scored play {frame}: a weather value is logged twice")
             for name in ("rain", "wetness", "thunderbolt"):
                 need(name in values, f"scored play {frame}: the log has no {name} value")
                 need(float(values[name]) == 0, f"scored play {frame}: {name}={values[name]}, want 0")

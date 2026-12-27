@@ -18,21 +18,23 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 
 
 | # | Run | Command or script | Passes when |
 |---|---|---|---|
-| 1 | Scouting: `r4-a` with candidate frames (at least 4) per view; add `r4-sunless`, `r4-nograss`, `r4-noemissive` only for the census | `Run-V6.ps1 -Exe $B\xrEngine.exe -Stage r4 -Only r4-a -Frames '900,950,1000,1100'` | positions, campfire, weapon texture names, night sun disc, emissive surfaces recorded |
-| 2 | Census and selection | `census_r4.py --viewpoint <v> --r4-a <run> [--noemissive <run>] --frames <list> [--must <f>]` | exit 0; sizes and choice recorded |
-| 3 | The lead signs frames, split and sizes | | |
-| 4 | Trim, run the tests, commit; fill the pins | `trim_v6_replays.py --views D:\VKN7\V6\views --write` | |
-| 5 | Final R4 references, five views and Val: `r4-a`, `r4-b`, `r4-sunless`, `r4-nograss`; `r4-noemissive` for the view that gates `self_lit` | `Run-V6.ps1 -Stage r4`, `D:\VKN7\V6d\Run-V6Val.ps1` | |
-| 6 | `vk` of every view and Val; colour not opened | `Run-V6.ps1 -Stage vk -Only vk ...` | launcher accepts |
-| 7 | R4 check of every view and Val | `score_v5.py --limits v6_r4_limits.json ... --r4-only` (Val: add `--val`) | exit 0 |
-| 8 | Vulkan: `vk-b`, shared control and fault run | `Run-V6.ps1 -Stage vk -Module ... -TestModule ...` | `score_v5.py --limits v6_r4_limits.json` |
-| 9 | PM comparison | `score_v5.py --limits v6_r4_limits.json --viewpoint day --val ...` | `comparison passed, no control or fault run` |
-| 10 | Highlight range on `sun` | `highlight_check.py --r4 v6\sun-r4-a --vk v6\sun-vk` | exit 0 |
-| 11 | Kinds zero in all views | `v6_freeze.py not-covered <five reports>` | listed in the result |
-| 12 | V3 set on the old install (`D:\V3J`, fixture weather script) | `Run-V6V3.ps1 -Exe $B\xrEngine.exe -Module $B\renderer_r5_vk.dll` | `score_v3_r4.py` |
-| 13 | Option tests (worker B), `v6-options-0-restart` first, then `a`, `b1`, `b2` | `D:\VKN7\V6opt\jobs\v6-options-<part>.ps1 -Bin <frozen bin> -Expected <freeze hash list>` | criteria, "Option tests" |
-| 14 | Owner play session (worker B): a route with a result per action. Its "do not change" and "ends the session" lists are filled from the B2 `check.txt` before the owner gets it | `D:\VKN7\V6\v6session.md` | criteria, "Owner session" |
-| 15 | Preview video, R4 beside Vulkan; after step 7 of its views | `Make-V6Preview.ps1` | outside the pass rules; no frame rates quoted |
+| 1 | Commit `candidates` and `must_plays` per view | the limits file | before any scouting run |
+| 2 | Scouting: `r4-a`, `r4-sunless`, `r4-nograss` (and `r4-noemissive`) at the candidate plays | `Run-V6.ps1 -Exe $B\xrEngine.exe -Stage r4 -Only r4-a,r4-sunless,r4-nograss,r4-noemissive -Frames '<candidates>'` | positions, campfire `effects` size (at least 40,000 on two frames), weapon texture names, night sun disc, emissive surfaces recorded |
+| 3 | Census | `census_r4.py --viewpoint <v> --r4-a <run> --sunless <run> --nograss <run> [--noemissive <run>] --out census\<v>.json` | exit 0; report committed beside the limits |
+| 4 | Trim, run the tests, commit; then hash and fill the pins | `trim_v6_replays.py --views D:\VKN7\V6\views --write`; `v6_freeze.py pins ... --launcher Run-V6.ps1 --launcher Run-V6Val.ps1` | |
+| 5 | The lead signs | | |
+| 6 | Final R4 references, five views and Val; measure empty draw entries | `Run-V6.ps1 -Stage r4`; `Run-V6Val.ps1 -Stage r4 -Viewpoints day` | launcher accepts |
+| 7 | `vk` of every view and Val; colour not opened | `Run-V6.ps1 -Stage vk -Only vk ...`; `Run-V6Val.ps1 -Stage vk -Viewpoints day -Only vk ...` | launcher accepts |
+| 8 | Blind check, all six | `score_v5.py --limits v6_r4_limits.json ... --r4-only` (Val: add `--val`) | exit 0, all six |
+| 9 | Highlight repeat on `sun` | `highlight_check.py --report <blind sun.json>` | exit 0 |
+| 10 | Vulkan: `vk-b`, shared control and fault run | `Run-V6.ps1 -Stage vk -Module ... -TestModule ...` | `score_v5.py --limits v6_r4_limits.json` |
+| 11 | PM comparison | `Run-V6Val.ps1 -Stage vk -Viewpoints day -Only vk-b ...`; `score_v5.py --limits v6_r4_limits.json --viewpoint day --val ...` | `comparison passed, no control or fault run` |
+| 12 | Highlight range on `sun` | `highlight_check.py --report <full sun.json>` | exit 0 |
+| 13 | Result | `v6_freeze.py summary <five view reports> <Val report>` | `passed` |
+| 14 | V3 set on the old install (`D:\V3J`, fixture weather script) | `Run-V6V3.ps1 -Exe $B\xrEngine.exe -Module $B\renderer_r5_vk.dll` | `score_v3_r4.py` |
+| 15 | Option tests (worker B), `v6-options-0-restart` first, then `a`, `b1`, `b2` | `D:\VKN7\V6opt\jobs\v6-options-<part>.ps1 -Bin <frozen bin> -Expected <freeze hash list>` | criteria, "Option tests" |
+| 16 | Owner play session (worker B): a route with a result per action. Its "do not change" and "ends the session" lists are filled from the B2 `check.txt` before the owner gets it | `D:\VKN7\V6\v6session.md` | criteria, "Owner session" |
+| 17 | Preview video, R4 beside Vulkan; only after step 8 | `Make-V6Preview.ps1` | outside the pass rules; no frame rates quoted |
 
 ## Torch 1200 pair for S06/S07
 
