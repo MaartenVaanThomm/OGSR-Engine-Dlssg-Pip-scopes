@@ -106,3 +106,14 @@ Sites that call `level_live_bridge::fail` or a `rejectRow` and can be reached fr
 | any dropped view | the game UI is presented over black, so the setting can be undone; one failure row per change |
 
 R04: interactive play draws a third distinct shadowed spot texture with the first and logs `NOT DRAWN local_light_cookie` once; a replay refuses (`cookie_mismatch`). N8 list: more than two cookie textures per view.
+
+## Named, not fixed (pre-freeze review section B)
+
+All on the N8 list.
+
+| ID | Difference |
+|---|---|
+| R06, R07 | Sky samples level 0 of its cubes, and ambient and rough reflections use the sharpest environment level. R4 picks mips. Shared with DX12. By the DDS headers vanilla 512 px sky cubes have one level, so no effect on vanilla |
+| R09 | Hands and equipment are recorded as two groups, so at exactly equal depth the later group wins, not the later item of R4's one HUD map |
+| R12 | Weather image identity hashes level 0 only: two images with the same name, shape, level 0 and level count but different lower levels share one upload |
+
