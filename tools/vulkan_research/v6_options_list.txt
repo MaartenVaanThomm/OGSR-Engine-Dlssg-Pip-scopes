@@ -1,0 +1,100 @@
+# The V6 options tests, in order: what check_v6_options.py requires a run's log to hold. Written by hand, apart from
+# make_v6_options_script.py, so that a case the script loses is still asked for. Change it only with the tests named.
+# Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker B
+#
+# [part], then "entry: action; action". An action is a console command (a value the console must hold after it),
+# "vid_restart", "load" (leave the level and start it again) or "read <name> <value>" (held before any command).
+
+[R]
+level_restart: load
+
+[A]
+ssfx_lut: ssfx_lut (0.5,0,0,0); ssfx_lut (0,0,0,0)
+visor: r2_visor_refl_control on; r2_visor_refl on; r2_visor_refl off; r2_visor_refl_control off
+gas_mask: r2_mask_control on; r2_mask on; r2_mask off; r2_mask_control off
+night_vision: r_pnv_mode 1; r_pnv_mode 0
+heat_vision: r_pnv_mode 2; r_pnv_mode 0
+rain_drops: r2_rain_drops_control on; r2_rain_drops on; r2_rain_drops off; r2_rain_drops_control off
+motion_blur: r2_mblur_enable on; r2_mblur_enable off
+sky_debanding: ssfx_sky_debanding on; ssfx_sky_debanding off
+indirect_light: ssfx_indirect_light on; ssfx_indirect_light off
+old_style_flare: r_lens_flare on; r_lens_flare_mode old_style_flare; r_lens_flare_mode new_shader_flare; r_lens_flare on
+sun_details: r2_sun_details on; r2_sun_details off
+volumetric_lights: r2_volumetric_lights on; r2_volumetric_lights off
+sunshafts_volumetric: r_sunshafts_mode volumetric; r_sunshafts_mode ss_ogse
+sunshafts_manowar: r_sunshafts_mode ss_manowar; r_sunshafts_mode ss_ogse
+anti_aliasing: r_aa_mode st_opt_taa; r_aa_mode st_opt_off
+ambient_occlusion: r2_ssao st_opt_low; r2_ssao st_opt_off
+ssfx_shadows: ssfx_shadows_enable on; ssfx_shadows_enable off
+ssfx_sss: ssfx_sss_enable on; ssfx_sss_enable off
+volumetric_smoke: r3_volumetric_smoke off; r3_volumetric_smoke on
+height_fog_off: ssfx_height_fog off; ssfx_height_fog on
+pnv_modes: r_pnv_mode 1; r_pnv_mode 2; r_pnv_mode 3; r_pnv_mode 0
+parallax_in_play: r_terrain_parallax_enable on; r_terrain_parallax_enable off
+parallax_at_load: r_terrain_parallax_enable on; load; r_terrain_parallax_enable off; load
+
+[B1]
+ssfx_gamma: ssfx_gamma 0.5; ssfx_gamma 1.5; ssfx_gamma 1
+ssfx_saturation: ssfx_saturation 0.5; ssfx_saturation 1.5; ssfx_saturation 1
+ssfx_exposure: ssfx_exposure 0.5; ssfx_exposure 1.5; ssfx_exposure 1
+r_fps_lock: r_fps_lock fpslock60; r_fps_lock fpslock120; r_fps_lock fpslock144; r_fps_lock fpslock240; r_fps_lock nofpslock
+fov: fov 5; fov 140; fov 67.5
+hud_fov: hud_fov 0.1; hud_fov 1; hud_fov 0.45
+r__smap_cascade0_size: r__smap_cascade0_size 1024x1024; r__smap_cascade0_size 1536x1536; r__smap_cascade0_size 2560x2560; r__smap_cascade0_size 3072x3072; r__smap_cascade0_size 4096x4096; r__smap_cascade0_size 2048x2048
+cam_inert: cam_inert 0.99; cam_inert 0
+r2_sun_details: r2_sun_details on; r2_sun_details off
+r2_sun_lumscale: r2_sun_lumscale -1; r2_sun_lumscale 3; r2_sun_lumscale 1
+r2_sun_lumscale_amb: r2_sun_lumscale_amb 0; r2_sun_lumscale_amb 3; r2_sun_lumscale_amb 1
+r2_sun_lumscale_hemi: r2_sun_lumscale_hemi 0; r2_sun_lumscale_hemi 3; r2_sun_lumscale_hemi 1
+r__tf_mipbias: r__tf_mipbias -3; r__tf_mipbias 3; r__tf_mipbias -0.5
+r2_tonemap: r2_tonemap off; r2_tonemap on
+r2_tonemap_middlegray: r2_tonemap_middlegray 0; r2_tonemap_middlegray 2; r2_tonemap_middlegray 1
+rs_vis_distance: rs_vis_distance 0.4; rs_vis_distance 1.1; rs_vis_distance 1
+r__geometry_lod: r__geometry_lod 0.5; r__geometry_lod 3; r__geometry_lod 1
+r__dyn_opt_dist: r__dyn_opt_dist 100; r__dyn_opt_dist 1000; r__dyn_opt_dist 750
+r__detail_density: r__detail_density 0.2; r__detail_density 0.9; r__detail_density 0.6
+r__detail_radius: r__detail_radius 70; r__detail_radius 300; r__detail_radius 100
+r__detail_scale: r__detail_scale 0.7; r__detail_scale 1.5; r__detail_scale 1
+r__tf_aniso: r__tf_aniso 1; r__tf_aniso 16
+r2_sun_quality: r2_sun_quality st_opt_medium; r2_sun_quality st_opt_high; r2_sun_quality st_opt_ultra; r2_sun_quality st_opt_extreme; r2_sun_quality st_opt_low
+r3_dynamic_wet_surfaces: r3_dynamic_wet_surfaces off; r3_dynamic_wet_surfaces on
+r3_volumetric_smoke: r3_volumetric_smoke off; r3_volumetric_smoke on
+r2_slight_fade: r2_slight_fade 0.2; r2_slight_fade 2; r2_slight_fade 1
+ai_use_torch_dynamic_lights: ai_use_torch_dynamic_lights on; ai_use_torch_dynamic_lights off
+r2_ls_squality: r2_ls_squality 0.5; r2_ls_squality 3; r2_ls_squality 1
+ssfx_wpn_dof_2: ssfx_wpn_dof_2 0; ssfx_wpn_dof_2 1; ssfx_wpn_dof_2 0.5
+r2_mblur: r2_mblur 1; r2_mblur 0
+r_3dss_scale_factor: r_3dss_scale_factor 2.5; r_3dss_scale_factor 1
+r2_rain_drops: r2_rain_drops on; r2_rain_drops off
+r2_mask: r2_mask on; r2_mask off
+r_lens_flare: r_lens_flare off; r_lens_flare on
+r2_visor_refl: r2_visor_refl on; r2_visor_refl off
+g_actor_shadow: g_actor_shadow on; g_actor_shadow off
+r_sslr_enable: r_sslr_enable off; r_sslr_enable on
+r_mt_texload: r_mt_texload off; r_mt_texload on
+texture_filter: r__tf_aniso 4; r__tf_mipbias -1; r__tf_aniso 16; r__tf_mipbias -0.5
+
+[B2]
+vid_mode: vid_mode 1920x1080; vid_restart; vid_mode 1280x720; vid_restart; vid_mode 2560x1440; vid_restart
+r_aa_mode: r_aa_mode st_opt_dlss; vid_restart; r_aa_mode st_opt_fsr3; vid_restart; r_aa_mode st_opt_taa; vid_restart; r_aa_mode st_opt_smaa; vid_restart; r_aa_mode st_opt_off; vid_restart
+r_aa_dlss_quality: r_aa_dlss_quality st_opt_dlss_quality; vid_restart; r_aa_dlss_quality st_opt_dlss_balanced; vid_restart; r_aa_dlss_quality st_opt_dlss_performance; vid_restart; r_aa_dlss_quality st_opt_dlss_ultra_performance; vid_restart; r_aa_dlss_quality st_opt_dlaa; vid_restart
+r_aa_dlss_preset: r_aa_dlss_preset st_opt_dlss_f; vid_restart; r_aa_dlss_preset st_opt_dlss_j; vid_restart; r_aa_dlss_preset st_opt_dlss_k; vid_restart; r_aa_dlss_preset st_opt_dlss_l; vid_restart; r_aa_dlss_preset st_opt_dlss_m; vid_restart; r_aa_dlss_preset st_opt_dlss_default; vid_restart
+r_aa_fsr3_quality: r_aa_fsr3_quality st_opt_fsr3_quality; vid_restart; r_aa_fsr3_quality st_opt_fsr3_balanced; vid_restart; r_aa_fsr3_quality st_opt_fsr3_performance; vid_restart; r_aa_fsr3_quality st_opt_fsr3_ultra_performance; vid_restart; r_aa_fsr3_quality st_opt_fsr3_native_aa; vid_restart
+r_aa_cas: r_aa_cas 0; vid_restart; r_aa_cas 1; vid_restart; r_aa_cas 0.5; vid_restart
+rs_v_sync: rs_v_sync on; vid_restart; rs_v_sync off; vid_restart
+r_sunshafts_mode: r_sunshafts_mode st_opt_off; vid_restart; r_sunshafts_mode volumetric; vid_restart; r_sunshafts_mode ss_manowar; vid_restart; r_sunshafts_mode combined_ogse; vid_restart; r_sunshafts_mode combined_manowar; vid_restart; r_sunshafts_mode ss_ogse; vid_restart
+g_dof_reload: g_dof_reload on; vid_restart; g_dof_reload off; vid_restart
+g_dof_zoom: g_dof_zoom on; vid_restart; g_dof_zoom off; vid_restart
+r2_mblur_enable: r2_mblur_enable on; vid_restart; r2_mblur_enable off; vid_restart
+r2_volumetric_lights: r2_volumetric_lights on; vid_restart; r2_volumetric_lights off; vid_restart
+r4_enable_tessellation: r4_enable_tessellation on; vid_restart; load; r4_enable_tessellation off; vid_restart; load
+r2_steep_parallax: r2_steep_parallax off; load; r2_steep_parallax on; load
+r2_detail_bump: r2_detail_bump off; load; r2_detail_bump on; load
+_preset: _preset Minimum; vid_restart; _preset Low; vid_restart; _preset High; vid_restart; _preset Extreme; vid_restart; _preset Default; vid_restart
+
+# Grass: its own run, started with rs_detail off in the run's ltx.
+[G]
+grass_off_at_start: read rs_detail off; rs_detail on
+grass_off_in_play: rs_detail off; rs_detail on
+grass_fraction: ssfx_grass_interactive (1, 8.5, 2000, 1); ssfx_grass_interactive (1, 16, 2000, 1)
+grass_density: r__detail_density 0.2; r__detail_density 0.6

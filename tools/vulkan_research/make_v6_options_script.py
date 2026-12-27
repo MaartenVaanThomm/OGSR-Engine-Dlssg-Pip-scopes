@@ -1,6 +1,6 @@
 """Interactive Vulkan V6 options run: one actor-update hook that changes settings and waits for frames after
 each change. check_v6_options.py reads the result from the game log. Loose override for a disposable install.
-usage: make_v6_options_script.py <the install's bind_stalker.script> <output scripts directory> <part R|A|B1|B2> <ltx>...
+usage: make_v6_options_script.py <the install's bind_stalker.script> <output scripts directory> <part R|A|B1|B2|G> <ltx>...
        make_v6_options_script.py --list <ltx>...     (prints the video entries and the values each is set to)
 The restore value of a setting is its line in the first ltx that has one. Part R is the level restart alone, run
 first. N7OPT_FROM=<entry> skips the entries
@@ -174,6 +174,22 @@ def steps(part, values, start=''):
     if part == 'R':
         entry('level_restart')
         load()
+    elif part == 'G':
+        # Started with rs_detail off in the run's ltx.
+        def density(value):
+            cmd(f'r__detail_density {value}', 6)
+        entry('grass_off_at_start')
+        out.append(('read', 'rs_detail', 6))
+        cmd('rs_detail on', 6)
+        entry('grass_off_in_play')
+        cmd('rs_detail off', 6)
+        cmd('rs_detail on', 6)
+        entry('grass_fraction')
+        cmd('ssfx_grass_interactive (1, 8.5, 2000, 1)', 6)
+        cmd(f"ssfx_grass_interactive {original(values, 'ssfx_grass_interactive')}", 6)
+        entry('grass_density')
+        density('0.2')
+        density(original(values, 'r__detail_density'))
     elif part == 'A':
         for name, on, off in TOGGLES:
             entry(name)
@@ -214,6 +230,12 @@ def steps(part, values, start=''):
                     out.append(('vid', 'vid_restart', 6))
                 if name in RELOAD:
                     load()
+        if part == 'B1' and not start:
+            entry('texture_filter')
+            for name, value in (('r__tf_aniso', '4'), ('r__tf_mipbias', '-1')):
+                cmd(f'{name} {value}', 6)
+            for name in ('r__tf_aniso', 'r__tf_mipbias'):
+                cmd(f'{name} {original(values, name)}', 6)
     out.append(('quit', 'quit', 0))
     return out
 
@@ -270,6 +292,8 @@ function n7_game_step()
 		if kind == "mark" then
 			n7_entry = text
 			log1("N7OPT entry " .. text)
+		elseif kind == "read" then
+			log1("N7OPT read " .. n7_entry .. " " .. text)
 		elseif kind == "load" then
 			-- A save load on the same level keeps the loaded level, and with it the shaders it was built
 			-- with. Leaving and starting it again rebuilds them.
@@ -288,7 +312,7 @@ function n7_game_step()
 	n7_n = n7_n + 1
 	if seconds > 0 and (os.clock() - n7_t0 < seconds or n7_n < 10) then return end
 	-- What the console holds now: the check that the command really changed the setting.
-	if kind == "cmd" then
+	if kind == "cmd" or kind == "read" then
 		local name = string.match(text, "^%%S+")
 		log1("N7OPT value " .. n7_entry .. " " .. name .. " " .. tostring(get_console():get_string(name)))
 	end

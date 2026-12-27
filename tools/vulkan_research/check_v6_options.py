@@ -1,16 +1,21 @@
 """Result of the V6 options run, per entry, from the game log.
-usage: check_v6_options.py <game.log> <exit.txt> <part R|A|B1|B2> <ltx>...
+usage: check_v6_options.py <game.log> <exit.txt> <part R|A|B1|B2|G>
+       check_v6_options.py --owner <Vulkan|R4> <game.log> <exit.txt>
        check_v6_options.py --pins <expected list> <file>...
-The log must hold every entry of the part, in order, each with every command, load, key and restore of the
-options script (the ltx files are the ones the run was made with). A change opens a window that lasts until
+The log must hold every entry of the part in v6_options_list.txt (written by hand, apart from the script that
+makes the run), in order, each with every command, restart and restore. A change opens a window that lasts until
 the next one. A window "draws" when a world frame is presented in its second half.
 An entry is NOT EXERCISED, and the run does not pass, unless the log shows that it did what it is for: the console
 holds each commanded value; every level restart uploaded the level; parallax_at_load dropped the view (so high
 terrain was loaded), showed the UI meanwhile, drew again and kept r_terrain_parallax_enable across each restart;
-pnv_modes drew past night and heat vision with their lines. The night-vision key itself is not tested.
-Exit 0 only if: no entry is missing or short; no validation message (check_validation.py); no refused frame
-except the ones in ALLOWED_DROPS; no gap between presented world frames over PLAY_GAP, or over RECOVERY when a
-load or vid_restart lies in it; no error line; the run reached "N7OPT done" with exit 0.
+pnv_modes drew past night and heat vision with their lines; texture_filter and grass_fraction logged their lines.
+The night-vision key itself is not tested.
+Exit 0 only if: no entry is missing, short or NOT EXERCISED; no validation message (check_validation.py); no
+refused frame except the ones in ALLOWED_DROPS, and view_extent between a size change and the next world frame;
+no gap between presented frames over PLAY_GAP, or over RECOVERY across a load, vid_mode or vid_restart (while a
+view is dropped on purpose the menu over it is the presented frame); no error line up to the end of the log;
+exactly one "N7OPT done" and exit 0.
+--owner: the automatic part of an owner session's verdict: the renderer's own line, a clean exit, no error line.
 --pins: exit 0 only if every file's SHA-256 stands in the list ("hash *path" lines) under its own path.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker B
 """
@@ -22,10 +27,10 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import check_validation
-import make_v6_options_script as maker
 
-MARK = re.compile(r'N7OPT (entry|set|load|loaded|value|reread|done)\b ?(\S*) ?(.*)')
+MARK = re.compile(r'N7OPT (entry|set|load|loaded|read|value|reread|done)\b ?(\S*) ?(.*)')
 UPLOADED = 'R5VK level uploaded '
+FILTER = 'R5VK collect NOT DRAWN texture_filter_change '
 MENU_UI = re.compile(r'R5VK flat presented .*\bmenu=1 count=[1-9]')
 # A swapchain of the new size: refused only between the command that changes it and the next world frame.
 RESIZE_TOKEN = 'view_extent'
@@ -36,6 +41,7 @@ STOP = re.compile(r'R5VK collect DRAWN AGAIN (\S+)$')
 # A dropped view: the collector's refusal, or the module's. The engine writes a row when the token changes, so a
 # drop stands until the next presented world frame.
 FAIL = re.compile(r'(?:result=FAIL|collect submit dropped) .*token=(\S+) .*fatal=(\d)')
+R4_PROOF = 'using native D3D11 SwapChain'
 ERROR = re.compile(r'LEVELIVE error|LEVELUI error(?! incomplete_selection 0 of 3)|! R5VK|fatal=1')
 PLAY_GAP = 3.0   # seconds; the longest gap of the preview runs A and B1 outside a drop or load was 1.7 s
 RECOVERY = 30.0  # seconds for a load or a vid_restart
@@ -45,19 +51,40 @@ RECOVERY = 30.0  # seconds for a load or a vid_restart
 ALLOWED_DROPS = {'parallax_at_load': {'terrain_parallax', 'terrain_parallax_reload'}}
 
 
-def expected(part, values):
-    """[(entry, [window text, ...])] the options script of this part logs."""
-    out = []
-    for kind, text, _ in maker.steps(part, values):
-        if kind == 'mark':
-            out.append((text, []))
-        elif not out or kind == 'quit':
+LIST = Path(__file__).with_name('v6_options_list.txt')
+
+
+def expected(part):
+    """[(entry, [window text, ...])] of this part in the hand-written list."""
+    out, inside = [], False
+    for line in LIST.read_text(encoding='utf-8').splitlines():
+        line = line.strip()
+        if not line or line.startswith('#'):
             continue
-        elif kind in ('cmd', 'vid'):
-            out[-1][1].append(f'set {text}')
-        elif kind == 'load':
-            out[-1][1].extend(['load', 'loaded'])
+        if line.startswith('['):
+            inside = line == f'[{part}]'
+            continue
+        if not inside:
+            continue
+        name, _, actions = line.partition(': ')
+        windows = []
+        for action in actions.split('; '):
+            if action == 'load':
+                windows += ['load', 'loaded']
+            elif action.startswith('read '):
+                windows.append(action)
+            else:
+                windows.append(f'set {action}')
+        out.append((name, windows))
     return out
+
+
+def follows(logged, wanted):
+    """A window of the log against one of the list: the same action, numbers compared as numbers."""
+    logged, wanted = logged.strip().split(' ', 2), wanted.split(' ', 2)
+    if wanted[0] == 'read':  # the list names the value too, the log reads it on its own line
+        return logged == wanted[:2]
+    return logged[:2] == wanted[:2] and same(' '.join(logged[2:]), ' '.join(wanted[2:]))
 
 
 def stamp(line):
@@ -71,17 +98,15 @@ def parse(lines):
     """Returns (entries in order, done, faults outside the entries). An entry is a list of windows."""
     entries, order, window, active, done, faults, last = {}, [], None, set(), False, [], None
     shown, recovering, dropping = None, False, set()  # the last presented frame and what lies since it
-    entry, resizing, restarted = '', False, None
+    loading, dones = False, 0
+    entry, resizing = '', False
     pending = None  # a restart that has shown neither a world frame nor a refused view yet
     command = ''  # the last command or restart the script logged
 
     def gap(when):
-        since, limit = shown, RECOVERY if recovering else PLAY_GAP
-        if dropping and dropping <= ALLOWED_DROPS.get(entry, set()) | {RESIZED}:
-            # A view dropped on purpose: the bound runs from the last level restart, if one came later.
-            since, limit = max(filter(None, (shown, restarted)), default=None), RECOVERY
-        if shown and when and (when - since).total_seconds() > limit:
-            faults.append(f'{entry or "start"}: no world frame for {(when - since).total_seconds():.1f} s')
+        limit = RECOVERY if recovering else PLAY_GAP
+        if shown and when and (when - shown).total_seconds() > limit:
+            faults.append(f'{entry or "start"}: no presented frame for {(when - shown).total_seconds():.1f} s')
 
     for line in lines:
         when = stamp(line) or last
@@ -91,7 +116,7 @@ def parse(lines):
             if kind == 'done':
                 gap(when)
                 shown = None
-                done, window = True, None
+                dones, window = dones + 1, None
                 continue
             if kind == 'entry':
                 order.append(name)
@@ -110,19 +135,22 @@ def parse(lines):
                     at, _, rest = rest.partition(' ')
                     window['reread'][at] = (rest.partition(' ')[2].strip(), command)
                 continue
+            loading = kind == 'load'
             if kind in ('set', 'load'):
                 command = f'{kind} {name} {rest}'.strip()
             if window is not None:
                 window['end'] = when
             window = {'what': f'{kind} {rest}'.strip(), 'start': when, 'end': when, 'world': [], 'names': set(active),
                       'drops': set(dropping), 'errors': [], 'values': {}, 'appeared': set(), 'uploaded': False,
-                      'menu_ui': False, 'reread': {}}
+                      'menu_ui': False, 'reread': {}, 'filters': []}
             entries[name].append(window)
             changes_size = kind == 'set' and (rest == 'vid_restart' or rest.startswith('vid_mode '))
             resizing = resizing or changes_size
+            if (changes_size or kind == 'load') and not recovering:
+                gap(when)  # the time before it is play time; the origin stays where it is
             recovering = recovering or changes_size or kind in ('load', 'loaded')
             if kind == 'load':
-                restarted = pending = when
+                pending = when
             continue
         if m := APPEAR.search(line):
             active.add(m[1])
@@ -134,15 +162,18 @@ def parse(lines):
             if token.startswith(RESIZE_TOKEN):
                 token = RESIZED if resizing else f'{token} outside a resize'
             dropping.add(token)
-        if pending and (token or WORLD in line or (done and not window)):
+        if pending and (token or WORLD in line or (dones and not window)):
             if (when - pending).total_seconds() > RECOVERY:
                 faults.append(f'{entry}: {(when - pending).total_seconds():.1f} s from the restart to the first view')
             pending = None
         if WORLD in line:
             gap(when)
             shown, recovering, dropping, resizing = when, False, set(), False
+        elif MENU_UI.search(line) and dropping and dropping <= ALLOWED_DROPS.get(entry, set()) | {RESIZED}:
+            gap(when)
+            shown, recovering = when, recovering and loading
         if window is None:
-            if (FAIL.search(line) or ERROR.search(line)) and not done:
+            if FAIL.search(line) or ERROR.search(line):
                 faults.append(line.strip())
             continue
         window['end'] = when
@@ -154,12 +185,14 @@ def parse(lines):
         if token:
             window['drops'].add(token)
         window['uploaded'] = window['uploaded'] or UPLOADED in line
+        if FILTER in line:
+            window['filters'].append(line.split(FILTER, 1)[1])
         window['menu_ui'] = window['menu_ui'] or bool(dropping and MENU_UI.search(line))
         if ERROR.search(line):
             window['errors'].append(line.strip())
     if pending:
         faults.append(f'{entry}: no view after the last restart')
-    return [(name, entries[name]) for name in order], done, faults
+    return [(name, entries[name]) for name in order], dones, faults
 
 
 def classify(windows, allowed=frozenset()):
@@ -204,6 +237,9 @@ def same(logged, wanted):
     return parts(logged) == parts(wanted)
 
 
+START_VALUES = {'rs_detail': 'off'}  # what a part's run ltx must hold before the first command
+
+
 def unexercised(name, windows):
     """Why the log does not show that the entry did what it is for; [] if it does."""
     why = []
@@ -213,6 +249,8 @@ def unexercised(name, windows):
             command, _, wanted = text.partition(' ')
             if not same(w['values'].get(command, ''), wanted):
                 why.append(f'{command} reads "{w["values"].get(command, "")}" after "{text}"')
+        if kind == 'read' and not same(w['values'].get(text.strip(), ''), START_VALUES[text.strip()]):
+            why.append(f'{text.strip()} reads "{w["values"].get(text.strip(), "")}" at start')
     for i, w in enumerate(windows):
         if w['what'] == 'load' and not w['uploaded']:
             why.append(f'restart {i}: no level upload')
@@ -238,13 +276,19 @@ def unexercised(name, windows):
             line = {'1': 'night_vision', '2': 'heat_vision', '3': 'heat_vision'}.get(mode)
             if line and line not in w['names']:
                 why.append(f'r_pnv_mode {mode}: no {line} line')
+    if name == 'texture_filter':
+        for wanted in ('aniso=4 bias=-0.5,', 'aniso=4 bias=-1,'):
+            if not any(line.startswith(wanted) for w in windows for line in w['filters']):
+                why.append(f'no texture_filter_change line with {wanted[:-1]}')
+    if name == 'grass_fraction' and not any('ssfx_grass_interactive' in w['appeared'] for w in windows):
+        why.append('no ssfx_grass_interactive line: the fraction did not reach the route')
     return why
 
 
-def check(log_text, exit_text, part, values):
+def check(log_text, exit_text, part):
     """Returns (report lines, passed)."""
-    entries, done, faults = parse(log_text.splitlines())
-    wanted = expected(part, values)
+    entries, dones, faults = parse(log_text.splitlines())
+    wanted = expected(part)
     seen = {name: [w['what'] for w in windows] for name, windows in entries}
     out = []
     for name, windows in entries:
@@ -259,12 +303,12 @@ def check(log_text, exit_text, part, values):
         faults.append(f'entries: {len(entries)} in the log, {len(wanted)} expected in order; missing: '
                       + (', '.join(name for name, _ in wanted if name not in seen) or 'none'))
     for name, commands in wanted:
-        if name in seen and [c.strip() for c in seen[name]] != commands:
+        if name in seen and (len(seen[name]) != len(commands) or not all(map(follows, seen[name], commands))):
             faults.append(f'{name}: logged {seen[name]}, expected {commands}')
     failures, others, _ = check_validation.check_log(log_text)
     faults += [f'validation: {line}' for line in failures + others]
-    if not done:
-        faults.append('no "N7OPT done"')
+    if dones != 1:
+        faults.append(f'"N7OPT done" {dones} times, want 1' if dones else 'no "N7OPT done"')
     if exit_text != '0':
         faults.append(f'exit={exit_text}')
     if part == 'A':
@@ -272,6 +316,32 @@ def check(log_text, exit_text, part, values):
     out += [f'FAULT {line}' for line in faults]
     out.append(f'part={part} entries={len(entries)}/{len(wanted)} faults={len(faults)}')
     out.append(f'check_v6_options: {"FAIL" if faults else "PASS"}')
+    return out, not faults
+
+
+# NOT DRAWN names an owner session on the hand-over's route is expected to log.
+OWNER_NAMES = {'save_thumbnail', 'scope_lens'}
+
+
+def check_owner(log_text, exit_text, renderer):
+    """(report lines, passed) of one start of the owner session."""
+    lines, faults = log_text.splitlines(), []
+    if exit_text != '0':
+        faults.append(f'exit={exit_text}')
+    if renderer == 'Vulkan':
+        for proof in ('R5VK game device ready ', WORLD):
+            if not any(proof in line for line in lines):
+                faults.append(f'no "{proof.strip()}" line')
+        failures, others, _ = check_validation.check_log(log_text)
+        faults += [f'validation: {line}' for line in failures + others]
+    else:
+        if not any(R4_PROOF in line for line in lines):
+            faults.append(f'no "{R4_PROOF}" line')
+        faults += [f'Vulkan line: {line.strip()}' for line in lines if 'R5VK ' in line][:3]
+    faults += [line.strip() for line in lines if ERROR.search(line) or FAIL.search(line) or 'FATAL ERROR' in line]
+    names = sorted({m[1] for line in lines if (m := re.search(r'R5VK collect NOT DRAWN (\S+)', line))} - OWNER_NAMES)
+    out = [f'UNEXPECTED NOT DRAWN {name}' for name in names] + [f'FAULT {line}' for line in faults]
+    out.append(f'{renderer} automatic check: {"FAIL" if faults else "PASS"}')
     return out, not faults
 
 
@@ -291,9 +361,11 @@ def main(argv):
         for f in bad:
             print(f'not pinned in {argv[2]}: {f}')
         return 1 if bad or not argv[3:] else 0
-    log, exit_file, part, *ltx = argv[1:]
-    lines, passed = check(Path(log).read_text(encoding='utf-8', errors='replace'),
-                          Path(exit_file).read_text(encoding='utf-8-sig').strip(), part, maker.read_ltx(ltx))
+    owner = argv[1] == '--owner'
+    renderer, log, exit_file, part = (argv[2], argv[3], argv[4], None) if owner else (None, *argv[1:4])
+    text = Path(log).read_text(encoding='utf-8', errors='replace')
+    code = Path(exit_file).read_text(encoding='utf-8-sig').strip()
+    lines, passed = check_owner(text, code, renderer) if owner else check(text, code, part)
     print('\n'.join(lines))
     return 0 if passed else 1
 
