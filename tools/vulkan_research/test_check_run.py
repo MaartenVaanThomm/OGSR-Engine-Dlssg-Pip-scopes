@@ -8,6 +8,7 @@ import check_run as c
 
 HERE = Path(__file__).parent
 RESEARCH = HERE.parent / "renderer_research"
+V6_VIEWS = Path(r"D:\VKN7\V6\views")
 V5_REPLAYS = {"stock": RESEARCH / "route/fixtures/cordon.imr", "torch": HERE / "v5/torch-hold.imr",
               "pond": HERE / "v5/pond-v5.imr", "fire": RESEARCH / "level_action/cordon-hands.imr",
               "shots": HERE / "v5/shots-v5.imr", "sun": HERE / "v5/sun.imr"}
@@ -190,6 +191,11 @@ class Check(unittest.TestCase):
     @unittest.skipUnless(all(p.is_file() for p in V5_REPLAYS.values()), "this branch has no V5 replays")
     def test_the_scorer_counts_are_the_replays(self):
         self.assertEqual({k: c.replay_frames(p) for k, p in V5_REPLAYS.items()}, c.PLAY_FRAMES["v5"])
+
+    @unittest.skipUnless(V6_VIEWS.is_dir(), "the V6 replays are not on this machine")
+    def test_the_v6_counts_are_the_replays(self):
+        self.assertEqual({k: c.replay_frames(V6_VIEWS / f"{k}.imr") for k in c.PLAY_FRAMES["v6"]},
+                         c.PLAY_FRAMES["v6"])
 
     @unittest.skipUnless(BAD.is_dir() and GOOD.is_dir(), "the recorded runs are not on this machine")
     def test_the_recorded_runs(self):

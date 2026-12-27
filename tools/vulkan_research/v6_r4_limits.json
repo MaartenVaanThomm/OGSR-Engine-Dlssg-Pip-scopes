@@ -148,7 +148,7 @@
     "no_particles": {
      "stage": "encoded",
      "class": "effects",
-     "min_pixels": 20000
+     "min_pixels": null
     }
    },
    "control": true,

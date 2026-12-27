@@ -145,6 +145,11 @@ class SharedFault(Fixture):
         report = self.failures()
         self.assertIn("void", report["faults"][self.FAULT])
 
+    def test_a_classless_fault_needs_only_the_gate(self):
+        self.limits_view(faults={self.FAULT: {"stage": "encoded", "class": None, "min_pixels": None}})
+        code, report = self.score()
+        self.assertEqual(code, 0, report["failures"] if code == 1 else report)
+
     def test_each_pair_needs_its_classes(self):
         self.limits_view(faults={self.FAULT: {"stage": "encoded", "class": "effects", "min_pixels": 33}})
         report = self.failures()
@@ -159,7 +164,7 @@ class SharedFault(Fixture):
         self.refused("no fault_from")
         self.limits_view(fault_from=1000)
         self.refused("two frames before")
-        self.limits_view(fault_from=1200, faults={self.FAULT: {"stage": "encoded", "class": None}})
+        self.limits_view(fault_from=1200, faults={"no_particles": {"stage": "encoded", "class": None}})
         self.refused("no class and size")
         self.limits_view(faults={self.FAULT: {"stage": "encoded", "class": "effects", "min_pixels": 1}})
         code, message = self.run_score("--fault", f"{self.FAULT}={self.root / 'shared'}", faults=())

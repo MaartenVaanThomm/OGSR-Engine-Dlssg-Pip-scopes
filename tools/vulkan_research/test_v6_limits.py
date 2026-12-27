@@ -26,6 +26,13 @@ class V6Limits(unittest.TestCase):
                 self.assertTrue(view["frames"], f"{name}: approved without frames")
                 self.assertGreaterEqual(min(view["frames"]), v6["first_frame"], name)
 
+    def test_effects_faults_have_the_floor(self):
+        # Set after R4 scouting: half of the pooled R4 effects size, at least 20000. Null until then.
+        for name, view in load("v6_r4_limits.json")["viewpoints"].items():
+            for fault in view["faults"].values():
+                if fault.get("class") == "effects" and fault.get("min_pixels") is not None:
+                    self.assertGreaterEqual(fault["min_pixels"], 20000, name)
+
     def test_every_view_is_dry(self):
         views = load("v6_r4_limits.json")["viewpoints"]
         self.assertEqual({n: v["time"] for n, v in views.items()},

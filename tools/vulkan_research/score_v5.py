@@ -234,6 +234,10 @@ def check_modules(runs, limits):
     need(release not in test.values(), f"a test-DLL run used the release DLL: {sorted(test)}")
 
 
+# These faults remove no pixel class: the fault gate alone judges them.
+CLASSLESS_FAULTS = ("blend_linear", "no_shafts")
+
+
 def shared_fault(view, frames):
     """V6: one test-DLL run is the control before fault_from and the planted fault from it on.
     Returns (fault name, its spec, control frames, fault frames)."""
@@ -245,7 +249,8 @@ def shared_fault(view, frames):
          f"shared fault: want two frames before {start} and two from it on, the limits have {frames}")
     need(len(view["faults"]) == 1, "shared fault: the viewpoint must have exactly one fault")
     (name, spec), = view["faults"].items()
-    need(spec.get("class") and spec.get("min_pixels"), f"shared fault: the limits name no class and size for {name}")
+    if not (name in CLASSLESS_FAULTS and spec.get("class") is None and spec.get("min_pixels") is None):
+        need(spec.get("class") and spec.get("min_pixels"), f"shared fault: the limits name no class and size for {name}")
     return name, spec, before, after
 
 
@@ -417,7 +422,7 @@ def score(args):
             failures.append(f"only {got.get(name, 0)} {name} pixels over {where}, need {need_pixels}")
     if shared:
         kind, need_pixels = shared[1]["class"], shared[1]["min_pixels"]
-        if fault_totals.get(kind, 0) < need_pixels:
+        if kind and fault_totals.get(kind, 0) < need_pixels:
             failures.append(f"only {fault_totals.get(kind, 0)} {kind} pixels over the fault frames, need {need_pixels}")
 
     report = {"viewpoint": args.viewpoint, "limits": limits, "frames": report_frames, "class_pixels": totals,

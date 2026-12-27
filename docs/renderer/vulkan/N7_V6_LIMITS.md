@@ -38,7 +38,17 @@ Approved by the lead; binding when these criteria are signed. The test DLL runs 
 | Control | F1 and F2: every capture file byte-identical to `vk`. If it fails, the fault part does not count |
 | Fault | F3 and F4: earlier stages identical to `vk`; the fault counts are summed over these two |
 
-`class` and `min_pixels` are `null` where no ruling names them yet (`day`, `sun`, and the size on `night`); the scorer refuses such a viewpoint until they are set.
+Class sizes are summed over each pair, and each pair must meet its own.
+
+| Viewpoint | Fault size (set after R4 scouting; the scorer refuses until filled in) |
+|---|---|
+| `night`, `shots` | half of the pooled R4 `effects` size, at least 20000 |
+| `pond` | 20000 `water` |
+| `day` (`blend_linear`), `sun` (`no_shafts`) | no class, no size, no separate control run: the fault gate alone (at least 200 good to bad, 20 to 1); an undetected fault fails the view. `"class": null` is accepted for these two names only |
+
+## Replay end
+
+At frame signing, before the R4 references: `python -B tools/vulkan_research/trim_v6_replays.py --views D:\VKN7\V6\views --write`. It shortens the last wait of each view's replay so that it ends at the last scored play frame + 30 (never lengthens), keeps `quit`, and rewrites `PLAY_FRAMES["v6"]` in `check_run.py`. R4 and Vulkan use the same file. Then run the tests and commit.
 
 ## Known log line
 
