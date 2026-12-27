@@ -103,6 +103,8 @@ The three GalaxyOverlay layer-name warnings before the device is ready are loade
 | `<tag> drawcounts play=<n> ...` | every run | equal to `r4-a`'s, except as below |
 | `R5VK collect fault pass play=<n> name=<fault> switched=<count>` | the shared run, every fault | the number of draws or passes removed or switched: above 0 on fault frames, 0 before |
 
+Added 2026-12-27, after two night runs failed because the placement hook never ran: every V6 view run (R4, Vulkan, Val) logs exactly one `N7PLACE applied` line, once per run and not per frame; `check_run.py` refuses otherwise.
+
 | Run | May have fewer than `r4-a` |
 |---|---|
 | `nograss` | nothing (grass is not a counted kind) |

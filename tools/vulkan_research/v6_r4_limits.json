@@ -51,7 +51,7 @@
  },
  "viewpoints": {
   "day": {
-   "script_sha256": "9353958c7ef444763e3c6fe43a59ea211e77f9feedfddec946bb6077a5f2d3d2",
+   "script_sha256": "71d680096abbd8c097e76871d60c7ba4425f20e1c9f16a34ae5d6b7368b1ec75",
    "sunless_ltx_sha256": "44277e794b7b82850df3bec4f46bec18becbc3bf542add5c93d5dfb22163c6ed",
    "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150],
    "must_plays": [],
@@ -61,7 +61,7 @@
    "val_r4_empty_entries": null,
    "ltx_sha256": "8d7e560f9e71740d28ae15d0a2fb078babf9037aa673d4549e886a77db23b7ec",
    "imr_sha256": "",
-   "val_script_sha256": "279a890e930c814a097ae331caaaced1a5314813512d46b507f26198179b4a82",
+   "val_script_sha256": "40f04b840235df1d5688226434ffed5c6d86f43121a5d9766d08e7c7f6603dcc",
    "time": "13:05",
    "dry_weather": true,
    "frames": [],
@@ -86,7 +86,7 @@
    "placed": true
   },
   "night": {
-   "script_sha256": "1056fe9b7fd6e7eb730573e396d8e0f1af23c30addb4c843e0cd3c98a1ed6253",
+   "script_sha256": "9402cd7050c4b36d907a89d8461e15b7a3a9b80d9b75291a4d9eaa2ab739c021",
    "sunless_ltx_sha256": "44277e794b7b82850df3bec4f46bec18becbc3bf542add5c93d5dfb22163c6ed",
    "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150],
    "must_plays": [],
@@ -113,7 +113,7 @@
    "placed": true
   },
   "sun": {
-   "script_sha256": "eaa62da81d7175bee2d0c9171d1293fcb6b0f85af12cc58cdf1a405d93b983ea",
+   "script_sha256": "8e96dc72dfb8cf3ca09709ae7f745e695f93fafbc63e835aff4864d59bb3dd17",
    "sunless_ltx_sha256": "44277e794b7b82850df3bec4f46bec18becbc3bf542add5c93d5dfb22163c6ed",
    "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150, 1200],
    "must_plays": [],
@@ -145,7 +145,7 @@
    "placed": true
   },
   "pond": {
-   "script_sha256": "0278ac837e6bf60216597b25cea3f08fbf62f7fa4ffd5c9f00ab28229c7bb8ea",
+   "script_sha256": "24572535688139e43c629ffdf9c608903aa75eda63fa62548885fc79f8b0b409",
    "sunless_ltx_sha256": "44277e794b7b82850df3bec4f46bec18becbc3bf542add5c93d5dfb22163c6ed",
    "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150],
    "must_plays": [],
@@ -174,7 +174,7 @@
    "placed": true
   },
   "shots": {
-   "script_sha256": "9353958c7ef444763e3c6fe43a59ea211e77f9feedfddec946bb6077a5f2d3d2",
+   "script_sha256": "71d680096abbd8c097e76871d60c7ba4425f20e1c9f16a34ae5d6b7368b1ec75",
    "sunless_ltx_sha256": "44277e794b7b82850df3bec4f46bec18becbc3bf542add5c93d5dfb22163c6ed",
    "candidates": [800, 900, 980, 995, 1000, 1005, 1010, 1020, 1040, 1070, 1120, 1200],
    "must_plays": [],

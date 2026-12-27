@@ -116,6 +116,30 @@ class Check(unittest.TestCase):
         short.remove("x R5VK world presented")
         self.refused(f"{FRAMES - 1} play frames were presented", short)
 
+    def test_v6_view_needs_one_placement_line(self):
+        line = "x N7PLACE applied"
+        for vk in (True, False):
+            for count in (0, 1, 2):
+                run = self.run_folder(log(vk) + [line] * count)
+                if count == 1:
+                    self.assertEqual(c.check(run, FRAMES, (5,), placed=True), "vk" if vk else "r4")
+                else:
+                    with self.assertRaisesRegex(c.Refused, f"N7PLACE applied' line, the log has {count}"):
+                        c.check(run, FRAMES, (5,), placed=True)
+                c.check(run, FRAMES, (5,))  # V3 and V5 runs are not asked for it
+
+    def test_the_replay_path_names_a_v6_view(self):
+        # The command line the launchers use: --replay decides, there is no flag.
+        with tempfile.TemporaryDirectory() as tmp:
+            for folder, want in (("V6/views", 2), ("v5", 0)):
+                replay = Path(tmp) / folder / "day.imr"
+                replay.parent.mkdir(parents=True)
+                replay.write_text(f"fixed_dt 0.01\nwait {(FRAMES - 1) * 10}\n")
+                for count, status in ((0, want), (1, 0), (2, want)):
+                    run = self.run_folder(log(False) + ["x Test switches count=0"] + ["x N7PLACE applied"] * count)
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        self.assertEqual(c.main(["--replay", str(replay), str(run)]), status, (folder, count))
+
     def test_actor_shadow(self):
         for vk in (True, False):
             for line in ("~ g_actor_shadow on", "- g_actor_shadow on", "x g_actor_shadow 1"):

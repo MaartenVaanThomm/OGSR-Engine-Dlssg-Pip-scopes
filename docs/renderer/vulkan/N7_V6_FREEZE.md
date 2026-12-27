@@ -26,12 +26,12 @@ Scripts and ltx were generated the way the launchers generate them, into `D:\VKN
 | save `all.sav` | `0efb22eb6d401180b503e19435d2a99e568544844c112e9b8fb5b3df9fcf96dd` |
 | `v4.ltx` (all views) | `8d7e560f9e71740d28ae15d0a2fb078babf9037aa673d4549e886a77db23b7ec` |
 | sunless ltx (all views) | `44277e794b7b82850df3bec4f46bec18becbc3bf542add5c93d5dfb22163c6ed` |
-| `day` script | `9353958c7ef444763e3c6fe43a59ea211e77f9feedfddec946bb6077a5f2d3d2` |
-| `night` script | `1056fe9b7fd6e7eb730573e396d8e0f1af23c30addb4c843e0cd3c98a1ed6253` |
-| `sun` script | `eaa62da81d7175bee2d0c9171d1293fcb6b0f85af12cc58cdf1a405d93b983ea` |
-| `pond` script | `0278ac837e6bf60216597b25cea3f08fbf62f7fa4ffd5c9f00ab28229c7bb8ea` |
-| `shots` script | `9353958c7ef444763e3c6fe43a59ea211e77f9feedfddec946bb6077a5f2d3d2` |
-| `day` Val script | `279a890e930c814a097ae331caaaced1a5314813512d46b507f26198179b4a82` |
+| `day` script | `71d680096abbd8c097e76871d60c7ba4425f20e1c9f16a34ae5d6b7368b1ec75` |
+| `night` script | `9402cd7050c4b36d907a89d8461e15b7a3a9b80d9b75291a4d9eaa2ab739c021` |
+| `sun` script | `8e96dc72dfb8cf3ca09709ae7f745e695f93fafbc63e835aff4864d59bb3dd17` |
+| `pond` script | `24572535688139e43c629ffdf9c608903aa75eda63fa62548885fc79f8b0b409` |
+| `shots` script | `71d680096abbd8c097e76871d60c7ba4425f20e1c9f16a34ae5d6b7368b1ec75` |
+| `day` Val script | `40f04b840235df1d5688226434ffed5c6d86f43121a5d9766d08e7c7f6603dcc` |
 | `pond` `level.geom` (extracted to `D:\VKN7\V6\freeze\level`, the file to pass as `--level`) | `c01ebced3338398e7d67198383f341376c2af113c55b9bd5eef0f8a0a912fa93` |
 | `Run-V6.ps1` | `166c155f3675cf6208bbc9146eae7d06ba87c862a9b29530342d8d4973941219` |
 | `Run-V6Val.ps1` | `48a486f98317ab474fc142cad4a273f709ce4fb4dca73ee2102b81d2c8606d68` |
@@ -40,12 +40,14 @@ Scripts and ltx were generated the way the launchers generate them, into `D:\VKN
 
 The launchers and `Make-V6Preview.ps1` now default to the limits and `check_run.py` in `D:\VKN7\V6d\src` (before: `V6k\src`); changed before the launcher hashes were taken, backups `*.bak-prefreeze`. `Test-V6Free.ps1` passes.
 
+Changed 2026-12-27: all view scripts and the Val script were regenerated and re-pinned. Both night R4 runs (`D:\VKN7\V6\scout\night-r4-a`, `night-r4-noemissive`) died with `attempt to call global 'n7place_step' (a nil value)`: the hook was appended inside a comment the engine's lexer does not close. `make_view_script.py` now puts the unchanged hook at the start of the script. Checked by loading each script in the engine's LuaJIT (the appended version fails the same check). `check_run.py` also changed: a V6 view run needs exactly one `N7PLACE applied` line. Launchers, binaries and scorer limits are otherwise unchanged.
+
 ## Not pinned yet
 
 | Item | Why | When |
 |---|---|---|
 | trimmed replays, `imr_sha256` | `trim_v6_replays.py` needs each view's signed frames and refuses (`day has no frames yet`) | after scouting and the census |
-| `scorer_sha256` | trimming rewrites `check_run.py`, which the digest covers. Digest of the untrimmed tree, for reference only: `2117451eaf946d4c27dee6f88bc082999121edb97aa75d83b54d0b24ef701a38` | after the trim |
+| `scorer_sha256` | trimming rewrites `check_run.py`, which the digest covers. Digest of the untrimmed tree, for reference only: `9033467f193f52f7fe791f69eb136db23ef13f844156af457ff750d57d296d87` | after the trim |
 | `census_file`, `census_sha256`, `frames`, `fault_from`, `must_plays`, class minimums | scouting decides them | census, then the lead signs |
 | `r4_empty_entries`, `val_r4_empty_entries` | measured on the final R4 references | after signing |
 

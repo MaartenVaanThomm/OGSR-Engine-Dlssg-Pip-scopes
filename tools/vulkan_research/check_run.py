@@ -14,6 +14,8 @@ engine's CommandLine line. All runs: no "LEVELUI error" line but KNOWN_UI_LINE; 
 the replay ran to its end with the expected play frames; frames.tsv, if present, has its camera lines
 (and, from diagnostic builds that write them, a noise line) for every play frame.
 Vulkan also: "collect validate result=PASS", and one world presentation per play frame.
+A V6 view run (--replay ...\\V6\\views\\<view>.imr, or the scorer on V6 limits) also needs exactly one
+"N7PLACE applied" line: without it the placement hook did not run. A planted refusal is not asked for it.
 --captured also needs the record of each of those scored frames (R5VK capture, R4DUMP display).
 --dry-weather refuses an R4 run whose scored frames do not all log rain=0 wetness=0 thunderbolt=0.
 --expect-token is for a planted refusal: the run must log result=FAIL, every one with that token.
@@ -140,11 +142,18 @@ def check_dry(text, captured):
                 need(float(values[name]) == 0, f"scored play {frame}: {name}={values[name]}, want 0")
 
 
+def v6_view(replay):
+    """A replay of a V6 view: ...\\V6\\views\\<view>.imr. The V6 launchers pass no flag, only this path."""
+    path = Path(replay).resolve()
+    return [p.name.lower() for p in path.parents[:2]] == ["views", "v6"]
+
+
 def validation_off(command):
     return not re.search(r"(?<=\s)-vk_validation(?=[\s\]])", command)
 
 
-def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, dry=False, off_allowed=False):
+def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, dry=False, off_allowed=False,
+          placed=False):
     """Raises Refused, returns "vk" or "r4". switches=None leaves them to the caller (the scorer has its own rule)."""
     run = Path(run)
     path = run / "game.log"
@@ -178,6 +187,10 @@ def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, d
 
     ui = next((line for line in re.findall(r"LEVELUI error[^\r\n]*", text) if line != KNOWN_UI_LINE), None)
     need(not ui, f"the log says {ui}")
+
+    if placed:
+        count = text.count("N7PLACE applied")
+        need(count == 1, f"want one 'N7PLACE applied' line, the log has {count}")
 
     done = re.findall(r"immersion_replay: done frames=(\d+)", text)
     need(done == [str(frames + FLASH_FRAMES)],
@@ -240,7 +253,8 @@ def main(argv=None):
         try:
             frames = args.frames or (replay_frames(args.replay) if args.replay else 0)
             renderer = check(run, frames, captured, args.expect_token, args.loads, switches,
-                             args.dry_weather, args.validation_off_allowed)
+                             args.dry_weather, args.validation_off_allowed,
+                             placed=bool(args.replay) and v6_view(args.replay))
             command = re.search(r"CommandLine: .*", (run / "game.log").read_text(encoding="utf-8", errors="replace"))
             off = renderer == "vk" and validation_off(command[0])
             print(f"ACCEPTED {renderer} {run}" + (" (validation off)" if off else ""))

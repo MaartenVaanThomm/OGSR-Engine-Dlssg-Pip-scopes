@@ -57,7 +57,7 @@ class Rules(Fixture):
             self.edit(name, "OGSR_VK_WORLD_CAPTURE=c", f"OGSR_VK_WORLD_CAPTURE={self.root / name / 'm'}")
         for name in (*R4, "vk", "vk-b", "shared"):
             tag = "R4DUMP" if name in R4 else "R5VK"
-            self.add(name, *(f"x {tag} hudparts play={f} {HUD}" for f in FOUR), f"x run {name}",
+            self.add(name, *(f"x {tag} hudparts play={f} {HUD}" for f in FOUR), f"x run {name}", "x N7PLACE applied",
                      "x N7PLACE at update=100 x=0 y=0 z=0 health=1.000 time=13:05 weather=default item=wpn_ak74",
                      *(f"x N7ENV update=100 time=13:05 weather=default desc={d} wind_velocity=400.000 "
                        f"wind_direction=1.0000 shafts=0.15000" for d in (0, 1)))
