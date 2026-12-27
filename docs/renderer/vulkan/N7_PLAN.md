@@ -66,6 +66,8 @@ The coordinator contacts the lead only when a batch is ready for approval, or wh
 | **V5** | Wallmarks, grass, water, emissive, weapon (A). Particles, glass, distortion, bloom and post-processing (B). **Completes M3 and M4** | A and B, with A integrating | Draws **and colours** match ordinary R4, the weapon is visible wherever R4 shows it, and the owner's play session (held once, before N7 closes) shows no missing passes | V4 |
 | **V6** | Preview video, pass inventory, highlight range check, external review and fixes. **Closes N7** | Coordinator | Review passes with no open blocker | V5 |
 
+**Milestone change (lead, 27 December 2026).** V5 completed M3 only. M4 completes in V6, because it needs the preview, the owner's play session and the gap list.
+
 V0, V0b and the first part of V1 can run in parallel. While V3 waits for DX12, the coordinator can prepare R4 references on standalone OGSR.
 
 **Where batches run (owner, 23 December 2026).** V1 to V5 may use OGSR + GA. V6 is approved only on vanilla, meaning standalone OGSR, against ordinary R4 there. Log each needed vanilla fix in the [tracker](N7_BATCHES.md) as it is found. V6 can't be approved while one is open.
@@ -117,6 +119,8 @@ Existing N6 and N7 M1 results do not qualify new collection code. Keep the curre
 
 ## Working rules
 
+- The other model family reviews code before a freeze (Tech Lead, 27 December 2026): GPT-6.3 Astra reviews code written by Claude, Claude Opus 5.6 reviews code written by Astra. This covers every build before its freeze, lifetime, synchronisation, cache, fallback and refusal code, fixes that failed once, the lead's own fixes, criteria before signing and the V6 plan. Logging, documents and small one-line fixes are exempt. Reviewers get the code and the R4 source, not earlier conclusions. Confirm each finding in the source before acting on it. One review per finished change.
+- Workers are Claude Sonnet 5.6 or cheaper. Use an Opus or Astra worker only after a Sonnet fix has failed.
 - Stop starting new work when the Claude 5-hour window reaches 75%. DX12 shares it. Resume after the reset without changing models.
 - Use OGSR + GA for V1 to V5 where it helps, and vanilla for V6. Give each install its own R4 control, and say in the tracker when a batch was tested only on GA.
 - Take the shared lock, `$HOME/agent-mutex/Invoke-AgentMutex.ps1`, for every game, GPU or capture run through cleanup. A busy lock only defers the run. Show test windows on the AW2725DF monitor.
@@ -129,4 +133,5 @@ Existing N6 and N7 M1 results do not qualify new collection code. Keep the curre
 1. The coordinator reports the revision, results, failed controls, open limits and models used, and updates the [tracker](N7_BATCHES.md).
 2. The lead reviews the code and evidence, then approves it or returns it with findings.
 3. On approval the lead records the decision, commits, pushes and verifies the remote revision, and saves a checkpoint in the tracker log. Lead and coordinator then compact their threads before starting more work. The owner has authorized this for every approved batch, so do not ask again. Workers and the coordinator never push.
-4. Update the [checklist](../../VULKAN_NATIVE_PROGRESS.md) and [checkpoint](../../VULKAN_NATIVE_CHECKPOINT.md) only when a milestone completes (V4, V5) or the phase closes (V6).
+4. Update the [checklist](../../VULKAN_NATIVE_PROGRESS.md) and [checkpoint](../../VULKAN_NATIVE_CHECKPOINT.md) only when a milestone completes (V4, V5, V6) or the phase closes (V6).
+5. A milestone is finished only when the [public page](https://murzinio.github.io/ogsr-vulkan-research/#native) shows it with its limits (Tech Lead, 25 December 2026). The lead publishes right after the approval push, following [Updating the tracker](../../VULKAN_REAL_LEVELS_PLAN.md#updating-the-tracker), and checks the live page. Publish only approved work, without captures, binaries, private paths or a private email address. This is documentation work and does not wait for or interrupt test runs.

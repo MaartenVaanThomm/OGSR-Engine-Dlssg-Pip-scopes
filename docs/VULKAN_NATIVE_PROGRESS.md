@@ -1,12 +1,12 @@
 # Native Vulkan · Cordon
 
-**Author — GPT-6.3 Astra (Codex)**, N7 status by Claude Opus 5.6 (Claude Code) · **Updated 23 December 2026**
+**Author — GPT-6.3 Astra (Codex)**, N7 status by Claude Opus 5.6 (Claude Code) · **Updated 27 December 2026**
 
 [Interactive dashboard](https://murzinio.github.io/ogsr-vulkan-research/#native) · [Level plan](VULKAN_REAL_LEVELS_PLAN.md) · [Research tracker](VULKAN_PROGRESS.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/vulkan-native/docs/VULKAN_NATIVE_PROGRESS.md)
 
 ![Native Vulkan Cordon delivery and follow-up checks by phase](renderer/vulkan/native-progress.svg)
 
-**Next up · N7 M2 in progress** — Sun shadows, local lights and later effects are being built in parallel. The [batch tracker](renderer/vulkan/N7_BATCHES.md) has the current state. For M1, [dry lighting](renderer/vulkan/N7.md#full-dry-cordon-comparison) passed on stock and torch routes with 5,244 presentations and zero counted validation errors or warnings. The [ordinary R4 images](renderer/vulkan/N7.md#ordinary-r4-image-differences) still differ in coverage and shading. The [strict diagnostic comparison](renderer/vulkan/N7.md#raster-differences-from-the-diagnostic-path) failed on one tree pixel. Gemini 4 Neon Medium [accepted N6](renderer/vulkan/N6.md#independent-phase-review).
+**Next up · N7 M4 in progress** — The first-person weapon still needs the N7 preview, the owner's play session and a list of remaining gaps. N7 M3 passed: [effects and the final picture](renderer/vulkan/N7_M3.md) match ordinary R4 in six views, with at most 0.030% of the picture outside tolerance on a frame. It was tested on OGSR + GA only. The [vanilla run](renderer/vulkan/N7_M3.md#limits) is still owed before N7 closes, and there is no public build. Two terrain parallax checks failed (it is off by default), bullet marks made during play were not compared with R4 in the game, and no self-lit surface was visible in the scored frames. The [batch tracker](renderer/vulkan/N7_BATCHES.md) has the details. Gemini 4 Neon Medium [accepted N6](renderer/vulkan/N6.md#independent-phase-review).
 
 [Gemini 4 Neon Medium accepted N3](renderer/vulkan/N3.md#independent-phase-review). The live actor crossed portal 39. All 1,901 ordered static diagnostic frames and ten sampled captures matched R4. [N4.1](renderer/vulkan/N4.md#verified-texture-sampling) verified texture uploads and sampling. [N4.2](renderer/vulkan/N4.md#verified-static-surfaces) matched ten unlit static captures. [N4.3](renderer/vulkan/N4.md#verified-foliage) matched all ten foliage captures. [N4.4](renderer/vulkan/N4.md#verified-atmosphere) matched the reduced R4 sky and lighting. [Gemini 4 Neon Medium accepted N4](renderer/vulkan/N4.md#independent-phase-review). [N5.1](renderer/vulkan/N5.md#player-and-collision) verified foreground controls and matched all 15 wall-route captures. [N5.2](renderer/vulkan/N5.md#retirement-at-each-disconnect) verified retirement across three save starts. [N5.3](renderer/vulkan/N5.md#observed-resize-and-restore) resumed two visible runs on their suspension frames. [N5.4](renderer/vulkan/N5.md#walkable-preview-revision) reproduced the final wall pair. [Gemini 4 Neon Medium accepted N5](renderer/vulkan/N5.md#independent-phase-review). Twenty-two material bindings remain unsupported. PiP remains open. R4 stays the default.
 
@@ -90,8 +90,8 @@ Restore [live interaction](VULKAN_REAL_LEVELS_PLAN.md#4-finish-the-playable-loop
 Rebuild the [remaining world passes](VULKAN_REAL_LEVELS_PLAN.md#after-the-first-playable-build) with live Vulkan resources. [Required HDR readiness check](VULKAN_REAL_LEVELS_PLAN.md#n7-lighting).
 
 - [x] [Compare G-buffer attachments, lighting resolve, local lights, sky and weather with the agreed reference.](renderer/vulkan/N7.md#full-dry-cordon-comparison)
-- [ ] Verify all sun cascades, including off-camera and alpha-tested casters. Detect an omitted caster.
-- [ ] Exercise decals, particles, sorted transparency and post-processing on the route.
+- [x] Verify all sun cascades, including off-camera and alpha-tested casters. Detect an omitted caster. [Live comparison, removed casters and limits](renderer/vulkan/N7_M2.md)
+- [x] Exercise decals, particles, sorted transparency and post-processing on the route. [Six views, planted faults and limits](renderer/vulkan/N7_M3.md)
 - [ ] Verify [player weapon visibility in first person](VULKAN_REAL_LEVELS_PLAN.md#n7-m4-player-weapon-visibility) in the N7 preview. Reconcile material and pass coverage and list remaining gaps.
 
 ### N8 · First native level

@@ -8,9 +8,9 @@ import check_run as c
 
 HERE = Path(__file__).parent
 RESEARCH = HERE.parent / "renderer_research"
-V5_REPLAYS = {"stock": RESEARCH / "route/fixtures/cordon.imr", "torch": HERE / "v5/torch-hold.imr",
-              "pond": HERE / "v5/pond-v5.imr", "fire": RESEARCH / "level_action/cordon-hands.imr",
-              "shots": HERE / "v5/shots-v5.imr", "sun": HERE / "v5/sun.imr"}
+V5_REPLAYS = {"stock": RESEARCH / "route/fixtures/cordon.imr", "torch": HERE / "v5/torch-r9.imr",
+              "pond": HERE / "v5/pond-v5.imr", "fire": HERE / "v5/fire-r9.imr",
+              "shots": HERE / "v5/shots-r9.imr", "sun": HERE / "v5/sun.imr"}
 FAIL = ("x R5VK collect validate result=FAIL dev=28 play=4294967295 token=display_middle_gray view=0 "
         "section=9 ordinal=-1 fatal=1")
 FRAMES = 20
@@ -78,6 +78,25 @@ class Check(unittest.TestCase):
         short = log(True)
         short.remove("x R5VK world presented")
         self.refused(f"{FRAMES - 1} play frames were presented", short)
+
+    def test_actor_shadow(self):
+        for vk in (True, False):
+            for line in ("~ g_actor_shadow on", "- g_actor_shadow on", "x g_actor_shadow 1"):
+                self.refused("game.log has g_actor_shadow on", log(vk) + [line])
+            run = self.run_folder(log(vk) + ["- g_actor_shadow off"])
+            (run / "run.ltx").write_text("g_3d_pda on\ng_actor_shadow off\ng_always_run on\n")
+            c.check(run, FRAMES, (5,))
+            (run / "run.ltx").write_text("g_actor_shadow on\n")
+            with self.assertRaisesRegex(c.Refused, "run.ltx has g_actor_shadow on"):
+                c.check(run, FRAMES, (5,))
+
+    def test_ui_errors(self):
+        for vk in (True, False):
+            run = self.run_folder(log(vk) + ["[27.12.26 01:00:00.000] [1] " + c.KNOWN_UI_LINE])
+            c.check(run, FRAMES, (5,))
+            for line in ("LEVELUI error ui_shader", "LEVELUI error incomplete_selection 1 of 3",
+                         c.KNOWN_UI_LINE + "0", c.KNOWN_UI_LINE + " x", "LEVELUI error movie_stage name=a"):
+                self.refused("LEVELUI error", log(vk) + ["x " + c.KNOWN_UI_LINE, "x " + line])
 
     def test_frames_tsv(self):
         def tsv(camera, noise=()):
@@ -158,7 +177,7 @@ class Check(unittest.TestCase):
 
     @unittest.skipUnless(BAD.is_dir() and GOOD.is_dir(), "the recorded runs are not on this machine")
     def test_the_recorded_runs(self):
-        frames = c.PLAY_FRAMES["v5"]["shots"]
+        frames = c.replay_frames(HERE / "v5/shots-v5.imr")
         self.assertEqual(c.check(GOOD, frames), "vk")
         with self.assertRaisesRegex(c.Refused, "token=display_middle_gray"):
             c.check(BAD, frames)

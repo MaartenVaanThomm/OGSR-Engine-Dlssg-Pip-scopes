@@ -1,7 +1,7 @@
 {
  "author": "Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)",
- "status": "criteria signed, no frozen build",
- "approver": "",
+ "status": "approved",
+ "approver": "Vulkan lead (Claude Opus 5.6)",
  "note": "Nothing is loosened after a Vulkan frame is scored.",
  "first_frame": 800,
  "bad_pixel": {
@@ -89,6 +89,7 @@
    "faults": {}
   },
   "pond": {
+   "r4_empty_entries": {"900": {"raw": {"forward": 6, "wallmarks": 1, "emissive": 6, "particles": 12, "transparent": 8, "glass": 0, "distortion": 2, "water": 3, "hud": 10}, "empty": {"forward": 0, "wallmarks": 0, "emissive": 0, "particles": 3, "transparent": 0, "glass": 0, "distortion": 0, "water": 0, "hud": 0}}, "1100": {"raw": {"forward": 6, "wallmarks": 1, "emissive": 6, "particles": 12, "transparent": 8, "glass": 0, "distortion": 2, "water": 3, "hud": 10}, "empty": {"forward": 0, "wallmarks": 0, "emissive": 0, "particles": 3, "transparent": 0, "glass": 0, "distortion": 0, "water": 0, "hud": 0}}},
    "frames": [900, 1100],
    "min_class_pixels": {
     "sky": 20000,
@@ -102,7 +103,7 @@
    "control": true
   },
   "fire": {
-   "frames": [490],
+   "frames": [410, 490],
    "before_exposure_settles": true,
    "stages": ["encoded"],
    "box": [1330, 360, 1730, 560],
@@ -118,6 +119,7 @@
    "control": true
   },
   "shots": {
+   "r4_empty_entries": {"998": {"raw": {"forward": 26, "wallmarks": 7, "emissive": 6, "particles": 15, "transparent": 13, "glass": 0, "distortion": 5, "water": 3, "hud": 10}, "empty": {"forward": 5, "wallmarks": 0, "emissive": 0, "particles": 1, "transparent": 0, "glass": 0, "distortion": 0, "water": 0, "hud": 0}}, "1004": {"raw": {"forward": 31, "wallmarks": 7, "emissive": 7, "particles": 20, "transparent": 13, "glass": 0, "distortion": 7, "water": 3, "hud": 10}, "empty": {"forward": 5, "wallmarks": 0, "emissive": 0, "particles": 2, "transparent": 0, "glass": 0, "distortion": 0, "water": 0, "hud": 0}}},
    "frames": [
     998,
     1004
@@ -160,5 +162,7 @@
    "control": true
   }
  },
- "release_module_sha256": ""
+ "release_module_sha256": "f624583e42315b0323fcdf52f4be672058f14871b4f684bd2039fe018ff61d27",
+ "release_exe_sha256": "4536dca808a6677f930e3ea7a0a5969649b52907459ebe2fa68fc93bf4afc6c4",
+ "reused_r4_exe_sha256": "05045cd951a48ba348fa055d3528089d70a6f4411484f23a84df7738e8740ef9"
 }

@@ -348,3 +348,15 @@ Follow the [paired launch and verification commands](renderer/vulkan/N7.md#repro
 Base `c4a80ec2f`. DX12 pin for V1 and V2 is `d1c6ee9f0`. V3 waits for the accepted DX12 N8 M2 commit. R4 stays the default and the current Vulkan collection route stays as a control.
 
 **Resume** from the [batch tracker](renderer/vulkan/N7_BATCHES.md#batch-log). Batch checkpoints go there. This file gets an entry when a milestone or the phase completes.
+
+## N7 M2 · Live sun shadows and local lights accepted
+
+**25 December 2026 · Claude Opus 5.6 (Claude Code), Vulkan lead.** Cordon **30/36**, follow-up **0/8**. [Result, controls and limits](renderer/vulkan/N7_M2.md). Accepted at `f6ecbaac8` on OGSR + GA only. The vanilla run is owed in batch V6. The public page still showed 29/36 after the acceptance, so the [N7 rules](renderer/vulkan/N7_PLAN.md#after-each-batch) now require publication before a milestone counts as finished.
+
+**Resume** from the [batch tracker](renderer/vulkan/N7_BATCHES.md#batch-log). V5 covers M3 and M4 and is active.
+
+## N7 M3 · Effects and post-processing accepted
+
+**27 December 2026 · Claude Opus 5.6 (Claude Code), Vulkan lead.** Cordon **31/36**, follow-up **0/8**. [Result, controls and limits](renderer/vulkan/N7_M3.md). Tested build C5: engine `694472c23`, module `36ff7c707`, criteria revision 11 `af71b133e`, on OGSR + GA only. The first-person weapon matched R4 in the same runs, but M4 stays open until batch V6 delivers the preview, the owner's play session and the gap list.
+
+**Resume** from the [batch tracker](renderer/vulkan/N7_BATCHES.md#batch-log). V6 is active and closes N7 on vanilla.

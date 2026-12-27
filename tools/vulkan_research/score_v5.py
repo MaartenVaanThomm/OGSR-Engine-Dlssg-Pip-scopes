@@ -10,6 +10,7 @@ The R4 runs are checked first; if the repeat fails, or with --r4-only, no Vulkan
 Exit: 0 passed, 1 gate failed, 2 bad or refused input, 3 incomplete (a fault run is missing).
 """
 import argparse
+import filecmp
 import json
 import re
 import sys
@@ -211,6 +212,25 @@ def draw_counts(run, name, frames):
     return out
 
 
+def r4_empty(view, frames):
+    """The second amendment's table: {frame: {"raw": R4's counts, "empty": entries that draw nothing}}.
+    A viewpoint without the key needs none; null means it is not measured yet."""
+    if "r4_empty_entries" not in view:
+        return None
+    table = view["r4_empty_entries"]
+    need(table is not None, "r4_empty_entries is not filled: the R4 measurement has not been committed")
+    need(set(table) == {str(f) for f in frames}, f"r4_empty_entries must list exactly the scored frames {frames}")
+    for frame, row in table.items():
+        need(set(row) == {"raw", "empty"}, f"r4_empty_entries {frame}: want 'raw' and 'empty'")
+        for side, counts in row.items():
+            need(set(counts) == set(KINDS), f"r4_empty_entries {frame} {side}: want every one of {KINDS}")
+            need(all(type(v) is int and v >= 0 for v in counts.values()),
+                 f"r4_empty_entries {frame} {side}: counts must be whole numbers, 0 or more")
+        need(all(row["empty"][k] <= row["raw"][k] for k in KINDS),
+             f"r4_empty_entries {frame}: more empty entries than entries")
+    return {int(frame): row for frame, row in table.items()}
+
+
 def dll_hash(run, name):
     got = v3.hashes(run).get("dll")
     need(got, f"{name}: hashes.json lacks the module DLL")
@@ -229,6 +249,23 @@ def check_modules(runs, limits):
             test[name] = dll_hash(run, name)
     need(len(set(test.values())) <= 1, f"the test-DLL runs used different modules: {sorted(test)}")
     need(release not in test.values(), f"a test-DLL run used the release DLL: {sorted(test)}")
+
+
+def release_exe(limits):
+    """Revision 11. None: the limits pin no exe and every run must use r4-a's (V6). Otherwise the frozen exe."""
+    if "release_exe_sha256" not in limits:
+        return None
+    need(limits["release_exe_sha256"], "the limits name no release exe hash")
+    return limits["release_exe_sha256"].lower()
+
+
+def same_dumps(new, old):
+    """Revision 11: R4 runs of the older exe count only if the new exe writes the very same bytes."""
+    names = [sorted(p.name for p in (run / "dump").iterdir()) for run in (new, old)]
+    need(names[0] == names[1], f"older R4 runs: r4-a and r4-b do not hold the same dump files "
+                               f"({sorted(set(names[0]) ^ set(names[1]))})")
+    differ = [n for n in names[0] if not filecmp.cmp(new / "dump" / n, old / "dump" / n, shallow=False)]
+    need(not differ, f"older R4 runs: r4-a is not byte-identical to r4-b in {differ}: make all four R4 runs anew")
 
 
 def vk_exposure(run, frame):
@@ -281,6 +318,7 @@ def score(args):
     need(view.get("before_exposure_settles") or min(frames) >= limits["first_frame"],
          f"frames before {limits['first_frame']}: the exposure has not settled")
 
+    empty = r4_empty(view, frames)
     replay_set = "v6" if "day" in limits["viewpoints"] else "v5"
     runs = {"r4-a": args.r4_a, "r4-b": args.r4_b, "sunless": args.sunless, "nograss": args.nograss, "vk": args.vk}
     faults = dict(args.fault or [])
@@ -296,6 +334,9 @@ def score(args):
     if args.viewpoint in PLACED:
         need(base.get("script"), "r4-a: hashes.json lacks the placement script")
     wind = v4.wind(args.r4_a)
+    pinned, older = release_exe(limits), limits.get("reused_r4_exe_sha256", "").lower()
+    need(pinned is None or base["exe"].lower() == pinned, "r4-a: not the frozen exe")
+    reused = set()
     for name, run in runs.items():
         check_exit(run, name)
         try:  # the replay ran to its end, collection never refused, every play frame was presented
@@ -305,7 +346,11 @@ def score(args):
         check_drawn(run, name, frames)
         got = v3.hashes(run)
         need(got.get("script") == base.get("script"), f"{name}: the placement script differs from r4-a")
-        for key in ("exe", "imr", "sav") + (() if name == "sunless" else ("ltx",)):
+        if pinned and older and name in ("r4-b", "sunless", "nograss") and got["exe"].lower() == older != pinned:
+            reused.add(name)
+        else:
+            need(got["exe"] == base["exe"], f"{name}: exe differs from r4-a")
+        for key in ("imr", "sav") + (() if name == "sunless" else ("ltx",)):
             need(got[key] == base[key], f"{name}: {key} differs from r4-a")
         other = v4.wind(run)
         for frame in frames:
@@ -322,6 +367,10 @@ def score(args):
             check_capture_log(run, name, frames)
         else:
             v3.check_switches(run, name, {})
+
+    if reused:  # before any picture is compared
+        need("r4-b" in reused, f"{sorted(reused)} use the older exe, so r4-b must be its run too")
+        same_dumps(args.r4_a, args.r4_b)
 
     counts = {"r4-a": draw_counts(args.r4_a, "r4-a", frames), "r4-b": draw_counts(args.r4_b, "r4-b", frames)}
     if not args.r4_only:
@@ -355,11 +404,28 @@ def score(args):
         if not abs(again / exposure - 1) <= limits["exposure"]["r4_repeat_max_relative"]:
             failures.append(f"frame {frame} R4 repeat exposure {again} against {exposure}")
         prepared[frame] = (ref, classes, geometry, weapon, exposure, shape)
+    if empty:  # the table holds only if these R4 runs have the lists it was measured on
+        # A particle can carry a lens shader (both are data), so where a kind has lens entries and empty
+        # entries in one frame, one entry could be taken out twice.
+        for frame in frames:
+            for lens, kind in LENS.items():
+                need(not (empty[frame]["empty"][kind] and counts["r4-a"][frame][lens]),
+                     f"frame {frame} {kind} has lens entries and empty entries: one could be taken out twice")
+        for name in ("r4-a", "r4-b"):
+            for frame in frames:
+                differ = {k: (counts[name][frame][k], empty[frame]["raw"][k]) for k in KINDS
+                          if counts[name][frame][k] != empty[frame]["raw"][k]}
+                if differ:
+                    failures.append(f"frame {frame} raw R4 counts of {name} differ from the measured table "
+                                    f"(this run, table): {differ}")
     for name, got in counts.items():
         for frame in frames:
             a, b = counts["r4-a"][frame], got[frame]
-            # R4's counts include the lens, the module's do not: take it out of the R4 side only.
-            drawn = lambda c, r4: {k: c[k] - sum(c[n] for n, kind in LENS.items() if r4 and kind == k) for k in KINDS}
+            # R4's counts include the lens and entries that draw nothing, the module's do not: take both
+            # out of the R4 side only.
+            nothing = empty[frame]["empty"] if empty else dict.fromkeys(KINDS, 0)
+            drawn = lambda c, r4: {k: c[k] - (nothing[k] if r4 else 0)
+                                   - sum(c[n] for n, kind in LENS.items() if r4 and kind == k) for k in KINDS}
             left, right = drawn(a, True), drawn(b, name.startswith("r4"))
             differ = {k: (left[k], right[k]) for k in KINDS if left[k] != right[k]}
             differ.update({k: (a[k], b[k]) for k in LENS if a[k] != b[k]})
@@ -373,7 +439,7 @@ def score(args):
             failures.append(f"only {totals.get(name, 0)} {name} pixels over all frames, need {need_pixels}")
 
     report = {"viewpoint": args.viewpoint, "limits": limits, "frames": report_frames, "class_pixels": totals,
-              "draw_counts": counts, "not_covered": not_covered, "over_frames": over, "failures": failures}
+              "draw_counts": counts, "r4_empty_entries": empty, "older_exe_runs": sorted(reused), "not_covered": not_covered, "over_frames": over, "failures": failures}
     if args.r4_only or failures:
         report["vulkan_scored"] = False
         report["status"] = "gate_failed" if failures else "gate_passed"
