@@ -28,6 +28,10 @@ inline ScopeLens scopeLens(const char* ps)
     return name == "3dss_reticle" ? ScopeLens::distort : ScopeLens::none;
 }
 
+// Whether a HUD entry belongs in the hudparts list both renderers log: not an entry of the scope list
+// (mapScopeHUD) and not a lens surface, which Vulkan leaves out. The lens counts still hold them.
+inline bool hudPartListed(ScopeLens lens, bool scopeList) { return !scopeList && lens != ScopeLens::hud; }
+
 
 // -immersion_reference seeds. The time input is the fixed-clock milliseconds,
 // never the device frame: two renderers boot in different numbers of frames.

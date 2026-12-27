@@ -3,7 +3,8 @@
 // A count is a render-list entry, not a D3D draw call. wallmarks are mapWmark only, not the wallmark
 // engine's static and skeleton marks. particles, glass, distortion and hud overlap: a particle in the
 // distortion list counts in both, a mapHUDSorted entry counts in hud too.
-// R4DUMP hudparts play=N parts= names every mapHUD and mapScopeHUD entry (level_scope_lens.h).
+// R4DUMP hudparts play=N parts= names every mapHUD entry but the lens surfaces (level_scope_lens.h).
+// The scope list mapScopeHUD counts like mapHUD and is not named, as Vulkan draws neither.
 // R4DUMP volumetric play=N lights=N counts the accum_volumetric calls that draw (bVolumetric lights).
 // R4DUMP extra play=N faded_portals= hud_sorted= fluid_volumes= counts the portals
 // fade_render draws, the mapHUDSorted entries and the fog volumes that draw.
@@ -16,7 +17,7 @@
 namespace r4counts
 {
 enum Kind { forward, wallmarks, emissive, particles, transparent, glass, distortion, water, hud, volumetric, fadedPortals, hudSortedEntries, fluidVolumes, hudEmissive, hudLens, distortLens, kinds };
-enum class List { sorted, hudSorted, emissive, hudEmissiveList, wallmarks, hud };
+enum class List { sorted, hudSorted, emissive, hudEmissiveList, wallmarks, hud, scopeHud };
 
 inline unsigned (&counts())[kinds]
 {
@@ -55,6 +56,8 @@ inline void __fastcall entry(u32, const R_dsgraph::mapSorted_T::value_type& item
     case List::wallmarks: ++counts()[wallmarks]; return;
     case List::hud:
         level_hud_parts::add(hudParts(), item);
+        [[fallthrough]];
+    case List::scopeHud:
         ++counts()[hud];
         counts()[hudLens] += pipdlssg::scopeLens(level_scope_lens::passPs(pass)) == pipdlssg::ScopeLens::hud;
         return;
