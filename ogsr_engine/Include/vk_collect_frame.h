@@ -374,4 +374,14 @@ inline bool dropSubmit(uint32_t status, uint32_t play, bool comparison) noexcept
 {
     return status == static_cast<uint32_t>(vk_frame::Status::Rejected) && dropPlay(play, comparison);
 }
+// submitFrame succeeded with Status::Skipped: nothing was presented. Interactive play takes it
+// as a late drop (the next view cuts its history); a comparison run has lost a frame if it
+// was a play frame, and before play only counts it.
+enum class SkippedFrame { lateDrop, preplay, fatal };
+inline SkippedFrame skippedFrame(uint32_t play, bool comparison) noexcept
+{
+    if (!comparison)
+        return SkippedFrame::lateDrop;
+    return play == level_live::kUnavailablePlay ? SkippedFrame::preplay : SkippedFrame::fatal;
+}
 } // namespace vk_collect

@@ -337,6 +337,30 @@ class VkLevelBackend final : public level_backend::Backend
         }
     }
 
+    void noteSkippedFrame(const std::string& token)
+    {
+        const bool comparison = ImmersionReplay::ReferenceActive();
+        const vk_collect::SkippedFrame kind = vk_collect::skippedFrame(pending.view.play, comparison);
+        if (kind == vk_collect::SkippedFrame::lateDrop)
+        {
+            noteLateDrop();
+            if (!level_interactive::enabled() || dropRows.changed(token))
+                Msg("R5VK collect submit skipped dev=%u play=%u token=%.64s", pending.view.frame, pending.view.play,
+                    token.c_str());
+            return;
+        }
+        Msg("R5VK collect submit skipped dev=%u play=%u token=%.64s", pending.view.frame, pending.view.play,
+            token.c_str());
+        if (kind == vk_collect::SkippedFrame::preplay)
+            dropPreplay(token);
+        else
+        {
+            // The reference replay has lost a frame it cannot make up: end it, as a failed harvest does.
+            Msg("! R5VK collect submit result=FAIL play=%u token=skipped_play_frame fatal=1", pending.view.play);
+            TerminateProcess(GetCurrentProcess(), 3);
+        }
+    }
+
     // A view taken by submit() and then not presented. A replay keeps its history as before.
     void noteLateDrop()
     {
@@ -790,6 +814,8 @@ public:
                 loggedDeclined = true;
             }
         }
+        else if (result.status == static_cast<uint32_t>(vk_frame::Status::Skipped))
+            noteSkippedFrame({result.token, strnlen(result.token, sizeof(result.token))});
         else
             dropRows.clear();
         storage.reset();

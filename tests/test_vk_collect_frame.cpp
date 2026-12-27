@@ -226,3 +226,14 @@ TEST(VkCollect, OnlyARejectedLoadingViewIsDropped)
     CHECK(!vk_collect::resizeDrop("view_extent", true));
     CHECK(!vk_collect::resizeDrop("view_sections", false));
 }
+
+// R05: a skipped submit is a late drop in play, fatal only for a reference play frame.
+TEST(VkCollectFrame, SkippedSubmit)
+{
+    using vk_collect::SkippedFrame;
+    CHECK(vk_collect::skippedFrame(level_live::kUnavailablePlay, false) == SkippedFrame::lateDrop);
+    CHECK(vk_collect::skippedFrame(250, false) == SkippedFrame::lateDrop);
+    CHECK(vk_collect::skippedFrame(level_live::kUnavailablePlay, true) == SkippedFrame::preplay);
+    CHECK(vk_collect::skippedFrame(250, true) == SkippedFrame::fatal);
+}
+
