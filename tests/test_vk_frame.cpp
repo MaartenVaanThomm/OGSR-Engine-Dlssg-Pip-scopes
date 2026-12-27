@@ -1617,3 +1617,19 @@ TEST(VkFrame, ModelModesTenToTwelveCopyFoliageWords)
         CHECK_EQ(out.scale, b.scale);
     }
 }
+
+// R10: influence counts the recorder cannot draw are rejected before any image is acquired.
+TEST(VkFrame, InfluenceCountsOutsideThePipelines)
+{
+    Fixture f;
+    const vk_frame::Frame* frame = f.pack();
+    CHECK(frame != nullptr);
+    if (!frame)
+        return;
+    Faults fault{f, *frame};
+    const vk_frame::View& v = frame->views[0];
+    fault(mut(v.equipment->draws[0].words[11]), 0u, "equipment_influences");
+    fault(mut(v.equipment->draws[0].words[11]), 5u, "equipment_influences");
+    fault(mut(frame->meshes[v.emissive->draws[0].model.mesh].influences), 3u, "emissive_influences");
+}
+

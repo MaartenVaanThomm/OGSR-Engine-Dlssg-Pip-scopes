@@ -1282,7 +1282,9 @@ struct Checker
             if (!level_equipment::supports(static_cast<level_model_surface::Mode>(e.bindings[i].mode), true))
                 return fail("equipment", "binding_mode");
             const auto mode = static_cast<level_model_surface::Mode>(e.bindings[i].mode);
-            // HUD materials take one or two bones (words[11]).
+            // words[11]: 1 to 4 bones, HUD materials one or two.
+            if (e.draws[i].words[11] < 1u || e.draws[i].words[11] > 4u)
+                return fail("equipment", "influences");
             if ((mode == level_model_surface::Mode::Hud || mode == level_model_surface::Mode::HudFlat ||
                     mode == level_model_surface::Mode::Aref) &&
                 e.draws[i].words[11] > 2u)
@@ -1321,6 +1323,9 @@ struct Checker
                 return fail("emissive", "mode");
             if (!model(d.model, "emissive"))
                 return false;
+            // The emissive pipelines take up to two bones; model() has checked the mesh index.
+            if (frame.meshes[d.model.mesh].influences > 2u)
+                return fail("emissive", "influences");
             if (flat ? d.image != unused : !frameImage(d.image, true, "emissive"))
                 return flat ? fail("emissive", "flat_image") : false;
             if (i >= e.count - e.hudCount && !projects(d.model, handsProjection))
