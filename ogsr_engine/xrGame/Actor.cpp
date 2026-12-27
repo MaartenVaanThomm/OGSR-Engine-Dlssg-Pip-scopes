@@ -1075,6 +1075,9 @@ void CActor::shedule_Update(u32 DT)
         mstate_wishful &= ~mcBack;
         if (!psActorFlags.test(AF_CROUCH_TOGGLE))
             mstate_wishful &= ~mcCrouch;
+        extern int g_sprint_hold;
+        if (g_sprint_hold)
+            mstate_wishful &= ~mcSprint;
     }
     else if (!m_holder)
     {

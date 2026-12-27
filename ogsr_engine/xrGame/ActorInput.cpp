@@ -37,6 +37,7 @@
 
 extern int g_bHudAdjustMode;
 
+int g_sprint_hold = 0; // 1: sprint only while its key is held
 int g_holster_key = 0; // 1: the drop key puts away the weapon, bolt or other item and the detector. Dropping stays in the inventory
 
 void CActor::IR_OnKeyboardPress(int cmd)
@@ -104,7 +105,8 @@ void CActor::IR_OnKeyboardPress(int cmd)
     }
     break;
     case kSPRINT_TOGGLE: {
-        mstate_wishful ^= mcSprint;
+        if (!g_sprint_hold)
+            mstate_wishful ^= mcSprint;
     }
     break;
     case kCROUCH: {
@@ -323,6 +325,15 @@ void CActor::IR_OnKeyboardHold(int cmd)
     case kR_LOOKOUT: mstate_wishful |= mcRLookout; break;
     case kFWD: mstate_wishful |= mcFwd; break;
     case kBACK: mstate_wishful |= mcBack; break;
+    case kSPRINT_TOGGLE: {
+        // The fire key of a weapon stops the sprint, as when it is pressed
+        const u16 slot = inventory().GetActiveSlot();
+        const bool fire = inventory().ActiveItem() && (slot == INV_SLOT_3 || slot == INV_SLOT_2) &&
+            (pInput->iGetAsyncKeyState(get_action_dik(kWPN_FIRE, 0)) || pInput->iGetAsyncKeyState(get_action_dik(kWPN_FIRE, 1)));
+        if (g_sprint_hold && !fire)
+            mstate_wishful |= mcSprint;
+    }
+    break;
     case kCROUCH: {
         if (!psActorFlags.test(AF_CROUCH_TOGGLE))
             mstate_wishful |= mcCrouch;
