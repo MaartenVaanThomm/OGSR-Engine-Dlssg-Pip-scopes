@@ -1839,6 +1839,7 @@ struct Input
     // The level_* validators and catalog checks. Replaced only by tests of
     // the packer itself on synthetic views.
     bool (*check)(const Input&, std::string&) = &checkSources;
+    uint32_t timeMs = 0; // Device.dwTimeContinual, for .seq textures
 };
 
 // The existing level_* validators over every active source stream. Lighting,
@@ -2093,6 +2094,7 @@ inline void Storage::graph(const level_shadow::Cascade& source, Graph& store, Ca
 inline const Frame* Storage::pack(const Input& input, std::string& error)
 {
     reset();
+    m_packet.setTime(input.timeMs);
     error.clear();
     const level_view::View& v = input.view;
     const vk_game::FlatScene& scene = input.scene;

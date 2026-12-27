@@ -24,6 +24,7 @@
 // pointers stay valid for the level lifetime.
 // Author: GLM-5.3-flash (T3 Code)
 
+#include "level_surface_anim.h"
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -53,6 +54,7 @@ struct Catalog {
     bool ready = false;
     std::vector<Binding> materials;
     bool foliage = false; // N4 M3: tree draws (visual types 7/11) resolve with the foliage rules
+    std::vector<level_surface_anim::Material> animated{}; // Vulkan: .seq materials
 };
 
 inline Catalog& instance() {
