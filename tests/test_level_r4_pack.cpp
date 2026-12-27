@@ -23,3 +23,31 @@ TEST(LevelR4Pack, ZeroStaysZeroBeforePacking)
     for (float v : n)
         CHECK_EQ(v, 2.f * 127.f / 255.f - 1.f);
 }
+
+// The harvest packs a degenerate tangent pair too: each vector by itself, from the source values.
+TEST(LevelR4Pack, DegenerateTangentInputsGiveR4sBytes)
+{
+    const float zeroByte = 2.f * 127.f / 255.f - 1.f;
+    const float zero[3]{};
+    float out[3]{5.f, 5.f, 5.f};
+    level_r4_pack::direction(zero, out);
+    for (float v : out)
+        CHECK_EQ(v, zeroByte);
+    // Nearly zero, squared length above FLT_MIN: normalize_safe makes it a unit vector.
+    const float tiny[3]{std::ldexp(1.f, -60), 0.f, 0.f};
+    level_r4_pack::direction(tiny, out);
+    CHECK_EQ(out[0], 1.f);
+    CHECK_EQ(out[1], zeroByte);
+    CHECK_EQ(out[2], zeroByte);
+    // Nearly zero, squared length below FLT_MIN: left as it is, packs as zero.
+    const float denormal[3]{std::ldexp(1.f, -64), 0.f, 0.f};
+    level_r4_pack::direction(denormal, out);
+    for (float v : out)
+        CHECK_EQ(v, zeroByte);
+    // (2, 3, 6) / 7: q_N gives floor((n + 1) * 127.5) = 163, 182, 236.
+    const float normal[3]{2.f, 3.f, 6.f};
+    level_r4_pack::direction(normal, out);
+    CHECK_EQ(out[0], 2.f * 163.f / 255.f - 1.f);
+    CHECK_EQ(out[1], 2.f * 182.f / 255.f - 1.f);
+    CHECK_EQ(out[2], 2.f * 236.f / 255.f - 1.f);
+}

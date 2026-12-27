@@ -94,11 +94,12 @@ bool gatherRows(const V* src, uint32_t rows, std::vector<level_model_bridge::Ver
             dst.binormal[0] = bx;
             dst.binormal[1] = by;
             dst.binormal[2] = bz;
-            if (level_backend::collecting())
-            {
-                level_r4_pack::direction(dst.tangent);
-                level_r4_pack::direction(dst.binormal);
-            }
+        }
+        // R4 packs each vector by itself, a degenerate one too: a zero component reads -1/255.
+        if (level_backend::collecting() && finiteTB)
+        {
+            level_r4_pack::direction({tx, ty, tz}, dst.tangent);
+            level_r4_pack::direction({bx, by, bz}, dst.binormal);
         }
     }
     return true;
