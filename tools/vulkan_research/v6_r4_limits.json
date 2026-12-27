@@ -53,7 +53,7 @@
   "day": {
    "script_sha256": "",
    "sunless_ltx_sha256": "",
-   "candidates": [],
+   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150, 1200],
    "must_plays": [],
    "census_file": "",
    "census_sha256": "",
@@ -88,7 +88,7 @@
   "night": {
    "script_sha256": "",
    "sunless_ltx_sha256": "",
-   "candidates": [],
+   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150, 1200],
    "must_plays": [],
    "census_file": "",
    "census_sha256": "",
@@ -115,7 +115,7 @@
   "sun": {
    "script_sha256": "",
    "sunless_ltx_sha256": "",
-   "candidates": [],
+   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150, 1200, 1250],
    "must_plays": [],
    "census_file": "",
    "census_sha256": "",
@@ -147,7 +147,7 @@
   "pond": {
    "script_sha256": "",
    "sunless_ltx_sha256": "",
-   "candidates": [],
+   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150, 1200],
    "must_plays": [],
    "census_file": "",
    "census_sha256": "",
@@ -176,7 +176,7 @@
   "shots": {
    "script_sha256": "",
    "sunless_ltx_sha256": "",
-   "candidates": [],
+   "candidates": [800, 900, 980, 995, 1000, 1005, 1010, 1020, 1040, 1070, 1120, 1200],
    "must_plays": [],
    "census_file": "",
    "census_sha256": "",
