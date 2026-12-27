@@ -51,6 +51,7 @@
 #include <DirectXTex.h>
 
 #include "../../Include/level_model_assets.h"
+#include "../../Include/level_texture_choice.h"
 
 namespace level_model_images {
 
@@ -284,26 +285,19 @@ inline std::shared_ptr<const level_model_surface::Image> resolve(const char* nam
     if (substituted != s.placeholders.end())
         return substituted->second;
 
-    // Missing files follow R4 (CRender::texture_load, dx10Texture.cpp:25-39;
-    // Claude Sonnet 5.6): a "_bump" name absent from $game_textures$, wherever
-    // else it may be, takes ed_dummy_bump# or ed_dummy_bump; any other name
-    // absent from all three roots takes ed_not_existing_texture.
+    // Missing files follow R4 (level_texture_choice.h; Claude Sonnet 5.6).
     string_path path{};
-    const bool bump = key.find("_bump") != std::string::npos;
-    const bool found = bump ? !!FS.exist(path, "$game_textures$", key.c_str(), ".dds") : false;
-    if ((bump && !found) || (!FS.exist(path, "$level$", key.c_str(), ".dds") &&
-            !FS.exist(path, "$game_saves$", key.c_str(), ".dds") &&
-            !FS.exist(path, "$game_textures$", key.c_str(), ".dds"))) {
-        // R4 plays these instead of loading a DDS (dx10SH_Texture.cpp:402-495),
-        // and "$" names are not files: neither gets a placeholder.
-        if (key[0] == '$' || FS.exist(path, "$game_textures$", key.c_str(), ".ogm") ||
-            FS.exist(path, "$game_textures$", key.c_str(), ".avi") ||
-            FS.exist(path, "$game_textures$", key.c_str(), ".seq"))
-            return refuse("not_a_dds_texture");
-        const std::string placeholder = !bump ? "ed\\ed_not_existing_texture"
-            : key.find("_bump#") != std::string::npos ? "ed\\ed_dummy_bump#" : "ed\\ed_dummy_bump";
-        if (key == placeholder)
-            return refuse("placeholder_missing");
+    const auto choice = level_texture_choice::choose(key, [&](level_texture_choice::Root root, const char* extension) {
+        const char* folder = root == level_texture_choice::Root::Level ? "$level$"
+            : root == level_texture_choice::Root::Saves ? "$game_saves$" : "$game_textures$";
+        return !!FS.exist(path, folder, key.c_str(), extension);
+    });
+    if (choice.source == level_texture_choice::Source::NotDds)
+        return refuse("not_a_dds_texture");
+    if (choice.source == level_texture_choice::Source::PlaceholderMissing)
+        return refuse("placeholder_missing");
+    if (choice.source == level_texture_choice::Source::Placeholder) {
+        const std::string placeholder = choice.placeholder;
         std::shared_ptr<const level_model_surface::Image> image = resolve(placeholder.c_str(), why);
         if (!image)
             return image;
