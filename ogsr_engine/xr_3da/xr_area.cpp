@@ -7,10 +7,13 @@
 #include "feel_sound.h"
 #include "x_ray.h"
 #include "GameFont.h"
+#include "../xrServerEntities/ai_sounds.h"
 
 using namespace collide;
 
 extern BOOL g_bLoaded;
+
+int g_silent_draw = 0; // the AI does not hear the player: 1 - drawing a weapon, 2 - putting it away too
 
 void IGame_Level::SoundEvent_Register(ref_sound_data_ptr S, float range)
 {
@@ -24,6 +27,10 @@ void IGame_Level::SoundEvent_Register(ref_sound_data_ptr S, float range)
         return;
     }
     if (nullptr == S->feedback)
+        return;
+    if (S->g_object && S->g_object == CurrentViewEntity() &&
+        ((g_silent_draw > 0 && (S->g_type & SOUND_TYPE_ITEM_TAKING) == SOUND_TYPE_ITEM_TAKING) ||
+         (g_silent_draw > 1 && (S->g_type & SOUND_TYPE_ITEM_HIDING) == SOUND_TYPE_ITEM_HIDING)))
         return;
 
     ZoneScoped;

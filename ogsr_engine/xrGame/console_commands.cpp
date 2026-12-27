@@ -78,7 +78,7 @@ extern float psSqueezeVelocity;
 extern int g_bHudAdjustMode;
 extern int g_car_manual_gearbox;
 extern int g_wind_dust;
-extern int g_holster_key, g_sprint_hold, g_take_all_reload;
+extern int g_holster_key, g_sprint_hold, g_take_all_reload, g_silent_draw;
 extern float ui_tip_delay;
 int g_sprint_log = 0; // 1: a line in the log each time the sprint ends, with the reason
 extern int g_ai_vision, g_ai_fog, g_ai_mutant_fog, g_ai_mutant_plants, g_ai_vision_log;
@@ -2368,6 +2368,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_holster_key", &g_holster_key, 0, 1);
     CMD4(CCC_Integer, "g_sprint_hold", &g_sprint_hold, 0, 1);
     CMD4(CCC_Integer, "g_take_all_reload", &g_take_all_reload, 0, 1);
+    CMD4(CCC_Integer, "g_silent_draw", &g_silent_draw, 0, 2);
     CMD4(CCC_Float, "ui_tip_delay", &ui_tip_delay, 0.f, 1.f);
     CMD4(CCC_Integer, "g_sprint_log", &g_sprint_log, 0, 1);
 
