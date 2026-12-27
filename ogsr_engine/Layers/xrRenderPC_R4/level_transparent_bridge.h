@@ -108,6 +108,7 @@
 #include "level_preview_bridge.h"
 #include "level_live_bridge.h"
 #include "level_model_images.h"
+#include "level_particle_bridge.h" // distortionNotDrawn
 #include "level_reflection_images.h"
 #include "level_shadow_bridge.h"
 #include "level_shadow_model_bridge.h"
@@ -480,20 +481,6 @@ inline std::uint32_t passBlendState(const SPass* pass)
         rt.DestBlend, depth.DepthWriteMask != D3D_DEPTH_WRITE_MASK_ZERO);
 }
 
-// Interactive only, after an unknown pair was omitted: distortion materials are
-// N8 (named gap), so each object is named once by its section (render thread
-// only, bounded). Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
-inline void distortionNotDrawn(IRenderable* owner, const char* vsn)
-{
-    if (std::strncmp(vsn, "model_distort", 13) != 0)
-        return;
-    const CObject* object = owner ? smart_cast<CObject*>(owner) : nullptr;
-    const char* name = object && object->cNameSect().c_str() ? object->cNameSect().c_str() : vsn;
-    static std::unordered_set<std::string> seen;
-    if (seen.size() < 64u && seen.emplace(name).second)
-        Msg("R5VK collect NOT DRAWN %.64s", name);
-}
-
 // One accepted model draw on either list. Geometry reuses
 // level_shadow_model_bridge::buildGeometryDraw with the item's real world
 // matrix and the live viewProjection; the stage-0 base image resolves
@@ -783,7 +770,7 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     {
         if (level_preview::omit(level_preview::Issue::Shader, "sorted", "unknown_pair", vsn, psn))
         {
-            distortionNotDrawn(item.pObject, vsn);
+            level_particle_bridge::distortionNotDrawn(item.pObject, vsn);
             return;
         }
         reject(vsn, psn, "unknown_pair");
@@ -887,7 +874,7 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
     {
         if (level_preview::omit(level_preview::Issue::Shader, "distort", "unknown_pair", vsn, psn))
         {
-            distortionNotDrawn(item.pObject, vsn);
+            level_particle_bridge::distortionNotDrawn(item.pObject, vsn);
             return;
         }
         reject(vsn, psn, "unknown_pair");

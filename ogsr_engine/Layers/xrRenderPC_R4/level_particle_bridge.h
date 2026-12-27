@@ -9,8 +9,11 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <string>
+#include <unordered_set>
 #include <vector>
 
+#include "../../xr_3da/xr_object.h" // section name of a skipped distortion object
 #include "../../Include/level_particles.h"
 #include "../xrRender/FVF.h"
 #include "../xrRender/ParticleEffect.h"
@@ -170,6 +173,21 @@ inline void reportClampedSprite(const SPass& pass, const char* effect)
             pass.vs->cName.c_str(), pass.ps->cName.c_str(), source))
         Msg("N7APPROX %u particle particle_clamp_unsupported %s %s bucket=%u source=%.80s", Device.dwFrame,
             pass.vs->cName.c_str(), pass.ps->cName.c_str(), count, source);
+}
+
+// Distortion materials are N8 (named gap), so each object left out is named once
+// by its section (render thread only, bounded): the transparent walk calls this
+// after an unknown pair was omitted (interactive only), the colour walk below for
+// a distortion artefact's priority-1 pass (electra4, models\xdistortcolor). Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
+inline void distortionNotDrawn(IRenderable* owner, const char* vsn)
+{
+    if (std::strncmp(vsn, "model_distort", 13) != 0)
+        return;
+    const CObject* object = owner ? smart_cast<CObject*>(owner) : nullptr;
+    const char* name = object && object->cNameSect().c_str() ? object->cNameSect().c_str() : vsn;
+    static std::unordered_set<std::string> seen;
+    if (seen.size() < 64u && seen.emplace(name).second)
+        Msg("R5VK collect NOT DRAWN %.64s", name);
 }
 
 inline void considerParticle(
@@ -424,8 +442,12 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
                 failRow("particle_additive_group_invalid");
                 return;
             }
+            const SPass* drawPass = group.first;
+            const char* vsn = drawPass && drawPass->vs._get() ? drawPass->vs->cName.c_str() : nullptr;
             for (const auto& item : *group.second.items)
             {
+                if (vsn && item.pVisual && item.pVisual->Type != MT_PARTICLE_EFFECT)
+                    distortionNotDrawn(item.pObject, vsn);
                 visitOrdinal(ordinal, [&] {
                     considerParticle(out.particles, level_particles::Phase::Additive,
                         ordinal, group.first, item.pVisual, totalQuads);
