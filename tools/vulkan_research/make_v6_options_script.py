@@ -225,7 +225,8 @@ def steps(part, values, start=''):
             # A preset changes many settings and is not undone; Default goes last.
             back = ['Default'] if name == '_preset' else [original(values, name)]
             for value in targets + back:
-                cmd(f'{name} {value}', 2 if vid else 4)
+                # vid_restart follows vid_mode on the next update: a pause between them is play time.
+                cmd(f'{name} {value}', 0 if name == 'vid_mode' else 2 if vid else 4)
                 if vid:
                     out.append(('vid', 'vid_restart', 6))
                 if name in RELOAD:

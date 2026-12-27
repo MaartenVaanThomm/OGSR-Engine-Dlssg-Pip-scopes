@@ -8,13 +8,15 @@ the next one. A window "draws" when a world frame is presented in its second hal
 An entry is NOT EXERCISED, and the run does not pass, unless the log shows that it did what it is for: the console
 holds each commanded value; every level restart uploaded the level; parallax_at_load dropped the view (so high
 terrain was loaded), showed the UI meanwhile, drew again and kept r_terrain_parallax_enable across each restart;
-pnv_modes drew past night and heat vision with their lines; texture_filter and grass_fraction logged their lines.
+pnv_modes drew past night and heat vision with their lines; texture_filter logged one line per change, each in
+its own command's window, and aniso 4 / bias -1 once in the log; grass_fraction logged its line; in the grass
+entries every frame of a window's second half records 0 grass batches while rs_detail is off and above 0 otherwise.
 The night-vision key itself is not tested.
 Exit 0 only if: no entry is missing, short or NOT EXERCISED; no validation message (check_validation.py); no
 refused frame except the ones in ALLOWED_DROPS, and view_extent between a size change and the next world frame;
-no gap between presented frames over PLAY_GAP, or over RECOVERY across a load, vid_mode or vid_restart (while a
+no gap between presented frames over PLAY_GAP, or over RECOVERY from a load or vid_restart, not vid_mode (while a
 view is dropped on purpose the menu over it is the presented frame); no error line up to the end of the log;
-exactly one "N7OPT done" and exit 0.
+exactly one "N7OPT done" with no N7OPT line after it, and exit 0.
 --owner: the automatic part of an owner session's verdict. FAIL (exit 1): no line of the renderer, an unclean
 exit, an error line. OPEN (exit 3, neither pass nor failure: the lead rules before the session counts): no fault,
 but a NOT DRAWN name that is not in v6_owner_allowed.txt. PASS (exit 0).
@@ -32,6 +34,9 @@ import check_validation
 
 MARK = re.compile(r'N7OPT (entry|set|load|loaded|read|value|reread|done)\b ?(\S*) ?(.*)')
 UPLOADED = 'R5VK level uploaded '
+GRASS = re.compile(r'R5VK sections recorded .*\bgrass=(\d+)')
+# The two changes the rules name, and the restore that still differs from the level; the last restore logs nothing.
+FILTER_EVENTS = ('aniso=4 bias=-0.5,', 'aniso=4 bias=-1,', 'aniso=16 bias=-1,', None)
 FILTER = 'R5VK collect NOT DRAWN texture_filter_change '
 MENU_UI = re.compile(r'R5VK flat presented .*\bmenu=1 count=[1-9]')
 # A swapchain of the new size: refused only between the command that changes it and the next world frame.
@@ -115,6 +120,9 @@ def parse(lines):
         last = when
         if m := MARK.search(line):
             kind, name, rest = m.groups()
+            if dones and kind != 'done':
+                faults.append(f'after "N7OPT done": {m[0].strip()}')
+                continue
             if kind == 'done':
                 gap(when)
                 shown = None
@@ -144,13 +152,14 @@ def parse(lines):
                 window['end'] = when
             window = {'what': f'{kind} {rest}'.strip(), 'start': when, 'end': when, 'world': [], 'names': set(active),
                       'drops': set(dropping), 'errors': [], 'values': {}, 'appeared': set(), 'uploaded': False,
-                      'menu_ui': False, 'reread': {}, 'filters': []}
+                      'menu_ui': False, 'reread': {}, 'filters': [], 'grass': []}
             entries[name].append(window)
             changes_size = kind == 'set' and (rest == 'vid_restart' or rest.startswith('vid_mode '))
             resizing = resizing or changes_size
-            if (changes_size or kind == 'load') and not recovering:
+            restarts = kind == 'set' and rest == 'vid_restart'
+            if (restarts or kind == 'load') and not recovering:
                 gap(when)  # the time before it is play time; the origin stays where it is
-            recovering = recovering or changes_size or kind in ('load', 'loaded')
+            recovering = recovering or restarts or kind in ('load', 'loaded')
             if kind == 'load':
                 pending = when
             continue
@@ -187,6 +196,8 @@ def parse(lines):
         if token:
             window['drops'].add(token)
         window['uploaded'] = window['uploaded'] or UPLOADED in line
+        if m := GRASS.search(line):
+            window['grass'].append((when, int(m[1])))
         if FILTER in line:
             window['filters'].append(line.split(FILTER, 1)[1])
         window['menu_ui'] = window['menu_ui'] or bool(dropping and MENU_UI.search(line))
@@ -208,6 +219,8 @@ def classify(windows, allowed=frozenset()):
         refused = w['drops'] - allowed - {RESIZED}
         if refused:
             return 'PICTURE LOST', f'{w["what"]}: refused {", ".join(sorted(refused))}'
+        if w['what'].startswith('set vid_mode '):
+            continue  # vid_restart follows at once (the list holds the order); its window shows the picture
         middle = w['start'] + (w['end'] - w['start']) / 2
         if any(t >= middle for t in w['world']):
             states.append('draws')
@@ -279,9 +292,21 @@ def unexercised(name, windows):
             if line and line not in w['names']:
                 why.append(f'r_pnv_mode {mode}: no {line} line')
     if name == 'texture_filter':
-        for wanted in ('aniso=4 bias=-0.5,', 'aniso=4 bias=-1,'):
-            if not any(line.startswith(wanted) for w in windows for line in w['filters']):
-                why.append(f'no texture_filter_change line with {wanted[:-1]}')
+        for w, wanted in zip(windows, FILTER_EVENTS):
+            if len(w['filters']) != bool(wanted) or (wanted and not w['filters'][0].startswith(wanted)):
+                why.append(f'{w["what"]}: texture_filter_change lines {w["filters"]}, want '
+                           + (f'one with {wanted[:-1]}' if wanted else 'none'))
+    if name.startswith('grass_'):
+        for w in windows:
+            off = w['what'] in ('read rs_detail', 'set rs_detail off')
+            middle = w['start'] + (w['end'] - w['start']) / 2
+            counts = [n for t, n in w['grass'] if t >= middle]
+            if not counts:
+                why.append(f'{w["what"]}: no grass batch count')
+            elif off and any(counts):
+                why.append(f'{w["what"]}: {max(counts)} grass batches while off')
+            elif not off and not all(counts):
+                why.append(f'{w["what"]}: 0 grass batches')
     if name == 'grass_fraction' and not any('ssfx_grass_interactive' in w['appeared'] for w in windows):
         why.append('no ssfx_grass_interactive line: the fraction did not reach the route')
     return why
@@ -309,6 +334,11 @@ def check(log_text, exit_text, part):
             faults.append(f'{name}: logged {seen[name]}, expected {commands}')
     failures, others, _ = check_validation.check_log(log_text)
     faults += [f'validation: {line}' for line in failures + others]
+    if part == 'B1' and any(name == 'texture_filter' for name, _ in wanted):
+        for event in FILTER_EVENTS[:2]:
+            times = sum(f'{FILTER}{event}' in line for line in log_text.splitlines())
+            if times != 1:
+                faults.append(f'texture_filter_change {event[:-1]} {times} times in the log, want 1')
     if dones != 1:
         faults.append(f'"N7OPT done" {dones} times, want 1' if dones else 'no "N7OPT done"')
     if exit_text != '0':

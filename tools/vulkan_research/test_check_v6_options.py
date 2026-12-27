@@ -36,6 +36,7 @@ HEAD = ['CommandLine: ["xrEngine.exe" -vk_validation ]',
 TAIL = 'R5VK game teardown begun validationErrors=0 validationWarnings=0'
 FRAME = ('R5VK world presented generation=1', 1)
 QUIET = ('R5VK other', 1)
+SECTIONS = 'R5VK sections recorded wallmarks=1 emissive=0 equipment=1 grass=%d lods=1'
 MENU = ('R5VK flat presented dev=1 serial=1 menu=1 count=3', 0)
 DROPPED = ('R5VK flat presented dev=1 serial=1 menu=1 count=3', 1)
 
@@ -43,7 +44,7 @@ DROPPED = ('R5VK flat presented dev=1 serial=1 menu=1 count=3', 1)
 def log(part, edit=None, head=HEAD, tail=TAIL):
     """A clean run of the part: every action once with its value, a presented frame every second, the level
     restarts, and parallax_at_load's dropped view with the menu over it. edit changes the body."""
-    body = []
+    body, grass = [], 14
     for name, windows in check.expected(part):
         body.append((f'N7OPT entry {name}', 0))
         dropped, commanded = False, ''
@@ -62,8 +63,10 @@ def log(part, edit=None, head=HEAD, tail=TAIL):
                 body += [(f'R5VK collect DRAWN AGAIN {v}', 0) for v in ('night_vision', 'heat_vision')]
                 if value != '0':
                     body.append((f'R5VK collect NOT DRAWN {"night" if value == "1" else "heat"}_vision', 0))
-            if name == 'texture_filter' and value in ('4', '-1'):
-                detail = 'aniso=4 bias=-0.5' if value == '4' else 'aniso=4 bias=-1'
+            if command == 'rs_detail':
+                grass = 0 if kind == 'read' or value == 'off' else 14
+            if name == 'texture_filter' and value in ('4', '-1', '16'):
+                detail = {'4': 'aniso=4 bias=-0.5', '-1': 'aniso=4 bias=-1', '16': 'aniso=16 bias=-1'}[value]
                 body.append((f'{check.FILTER}{detail}, level has 16 -0.5; reload the level', 0))
             if name == 'grass_fraction' and '8.5' in value:
                 body.append(('R5VK collect NOT DRAWN ssfx_grass_interactive', 0))
@@ -71,7 +74,10 @@ def log(part, edit=None, head=HEAD, tail=TAIL):
                 dropped = not dropped
                 if dropped:
                     body += [failed('terrain_parallax'), MENU]
-            body += [DROPPED if dropped else FRAME] * 4
+            for _ in range(4):
+                if part == 'G':
+                    body.append((SECTIONS % grass, 0))
+                body.append(DROPPED if dropped else FRAME)
             if name == 'parallax_at_load' and kind in ('load', 'loaded'):
                 at_ = 'before_start' if kind == 'load' else 'after_upload'
                 body.append((f'N7OPT reread {name} {at_} r_terrain_parallax_enable {commanded}', 0))
@@ -162,7 +168,7 @@ class Checker(unittest.TestCase):
         self.assert_fails(log('B1', edit), 'missing: texture_filter', part='B1')
 
     def test_named_case_proofs(self):
-        self.assert_fails(log('B1', without(check.FILTER)), 'no texture_filter_change line', part='B1')
+        self.assert_fails(log('B1', without(check.FILTER)), 'want one with aniso=4 bias=-0.5', part='B1')
         self.assert_fails(log('G', without('R5VK collect NOT DRAWN', 'grass_fraction')), 'did not reach the route',
                           part='G')
         def on_at_start(body):
@@ -356,6 +362,52 @@ class Checker(unittest.TestCase):
         self.assertEqual(result('R5VK collect NOT DRAWN texture_filter_change aniso=4'), 'OPEN')
         self.assertEqual(result('R5VK collect NOT DRAWN height_fog_off', code='1'), 'FAIL')
         self.assertEqual(check.OWNER_CODES, {'PASS': 0, 'FAIL': 1, 'OPEN': 3})
+
+    # The closing review's B10 probes (V6_CRITERIA_CLOSING.md).
+    def test_probe_done_moved_to_the_front(self):
+        def front(body):
+            return [body[-1]] + body[:-1]
+        self.assert_fails(log('A', front), 'after "N7OPT done": N7OPT entry ssfx_lut')
+        self.assert_fails(log('A', lambda body: body + [('N7OPT value visor r2_mask off', 0)]), 'after "N7OPT done"')
+
+    def test_probe_pause_between_vid_mode_and_vid_restart(self):
+        pause = after('N7OPT set vid_mode vid_mode 1280x720', ('R5VK other', 15))
+        self.assert_fails(log('B2', pause), 'no presented frame for', part='B2')
+
+    def test_vid_mode_is_followed_at_once_by_vid_restart(self):
+        steps = maker.steps('B2', VALUES)
+        for i, (kind, text, seconds) in enumerate(steps):
+            if text.startswith('vid_mode '):
+                self.assertEqual((seconds, steps[i + 1][1]), (0, 'vid_restart'))
+        def no_frames(body):  # the vid_mode window itself shows nothing
+            i = at(body, 'N7OPT set vid_mode vid_mode 1920x1080')
+            j = at(body, 'N7OPT value vid_mode vid_mode 1920x1080')
+            return body[:i + 1] + body[j:]
+        self.assert_passes(log('B2', no_frames), 'B2')
+
+    def test_probe_filter_line_twice_or_in_the_wrong_window(self):
+        line = f'{check.FILTER}aniso=4 bias=-1, level has 16 -0.5; reload the level'
+        again = after('N7OPT set texture_filter r__tf_aniso 4', (line, 0))
+        self.assert_fails(log('B1', again), 'texture_filter: NOT EXERCISED', part='B1')
+        elsewhere = after('N7OPT set fov', (line, 0))
+        self.assert_fails(log('B1', elsewhere), 'bias=-1 2 times in the log', part='B1')
+
+        def late(body):  # the first change's line shows only in the next command's window
+            i = next(i for i, (t, _) in enumerate(body) if t.startswith(f'{check.FILTER}aniso=4 bias=-0.5'))
+            moved = body[i]
+            body = body[:i] + body[i + 1:]
+            j = at(body, 'N7OPT set texture_filter r__tf_mipbias -1') + 1
+            return body[:j] + [moved] + body[j:]
+        self.assert_fails(log('B1', late), 'texture_filter: NOT EXERCISED', part='B1')
+
+    def test_probe_grass_that_never_shows_an_effect(self):
+        def batches(change):
+            return lambda body: [(SECTIONS % change(int(t.split('grass=')[1].split()[0])), s) if 'grass=' in t
+                                 else (t, s) for t, s in body]
+        # No batch line at all, as the probe had it: world frames and readbacks only.
+        self.assert_fails(log('G', without('R5VK sections')), 'no grass batch count', part='G')
+        self.assert_fails(log('G', batches(lambda n: 14)), 'grass batches while off', part='G')
+        self.assert_fails(log('G', batches(lambda n: 0)), '0 grass batches', part='G')
 
 
 if __name__ == '__main__':
