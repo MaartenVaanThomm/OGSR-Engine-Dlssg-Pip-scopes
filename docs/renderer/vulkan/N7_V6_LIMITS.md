@@ -74,3 +74,35 @@ Class minimums and the first-frame rule are unchanged. If a class is too small a
 ## Owner session: known to look incomplete
 
 The artefacts `electra1`, `electra3`, `ameba2` and `cristall` have distortion surfaces that Vulkan does not draw (N8). In the interactive preview they look incomplete. The session notes (`D:\VKN7\V6\v6session.md`, outside this repo) say so.
+
+## Proposal: no validation layer on `vk-b`
+
+Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026, on the lead's request. **A proposal, not part of the criteria until the lead decides**, before any V6 run.
+
+**Option.** `-vk_validation` on every primary `vk`, control and fault run; off on `vk-b` only. Today `Run-V6.ps1` (outside this repo) adds it to every Vulkan run; it is not changed here.
+
+**Time saved: not measured.** No comparable pair exists in the 99 Vulkan game logs found under `D:\VKN7`: none has two runs whose arguments differ only in `-vk_validation`. The runs without it are the `D:\VKN7\o\framediag*` diagnostics and two `o\day*` runs, with other switches, so their times are not comparable. The archive on `V:` was not searched.
+
+With validation on, `vk` and `vk-b` of one view, from the first to the last `game.log` timestamp (V5, build C4, `D:\VKN7\v5c4`; `fire` in `v5c4-fire`):
+
+| View | `vk` | `vk-b` |
+|---|---|---|
+| `stock` | 657 s | 612 s |
+| `torch` | 451 s | 468 s |
+| `shots` | 351 s | 320 s |
+| `pond` | 322 s | 344 s |
+| `fire` | 251 s | 267 s |
+| `sun` | 178 s | 212 s |
+
+The same configuration differs by up to 45 s between two runs, so one pair would not show a small saving.
+
+**What `vk-b` would no longer do:**
+
+| Lost | Detail |
+|---|---|
+| A second validated run per view | Only `vk` would report messages for the normal picture (the control and fault runs use the test DLL). A message that depends on timing, such as some synchronization hazards, has one chance less to appear |
+| A repeat of the same configuration | `vk-b` must be byte-identical to `vk` on every scored frame. It would compare validation on against off. That also shows the layer changes no pixel, but a difference would not say whether the cause is the layer or nondeterminism |
+
+With the layer off, the teardown line still prints `validationErrors=0 validationWarnings=0`. On `vk-b` that would mean "not checked"; the adapter line says `validation off`.
+
+**A gap found while checking, with or without this option.** Neither `check_run.py` nor `score_v5.py` reads `validationErrors`. The renderer reports a teardown failure when it is not zero, but whether that changes the exit code is unverified. So zero validation messages is not an enforced condition of a scored run. Suggested: refuse a `vk`, control or fault run unless its teardown line has both counts 0 (not implemented here).
