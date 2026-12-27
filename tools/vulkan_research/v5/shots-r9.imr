@@ -1,0 +1,16 @@
+fixed_dt 0.01
+settle 3000
+wait 1000
+mouse_smooth 950 -180 700
+wait 3800
+action wpn_fire down
+wait 600
+action wpn_fire up
+wait 2900
+mouse_smooth -918 155 700
+wait 200
+action wpn_fire down
+wait 200
+action wpn_fire up
+wait 240
+quit

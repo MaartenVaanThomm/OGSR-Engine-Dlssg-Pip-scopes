@@ -8,9 +8,9 @@ import check_run as c
 
 HERE = Path(__file__).parent
 RESEARCH = HERE.parent / "renderer_research"
-V5_REPLAYS = {"stock": RESEARCH / "route/fixtures/cordon.imr", "torch": HERE / "v5/torch-hold.imr",
-              "pond": HERE / "v5/pond-v5.imr", "fire": RESEARCH / "level_action/cordon-hands.imr",
-              "shots": HERE / "v5/shots-v5.imr", "sun": HERE / "v5/sun.imr"}
+V5_REPLAYS = {"stock": RESEARCH / "route/fixtures/cordon.imr", "torch": HERE / "v5/torch-r9.imr",
+              "pond": HERE / "v5/pond-v5.imr", "fire": HERE / "v5/fire-r9.imr",
+              "shots": HERE / "v5/shots-r9.imr", "sun": HERE / "v5/sun.imr"}
 FAIL = ("x R5VK collect validate result=FAIL dev=28 play=4294967295 token=display_middle_gray view=0 "
         "section=9 ordinal=-1 fatal=1")
 FRAMES = 20
@@ -177,7 +177,7 @@ class Check(unittest.TestCase):
 
     @unittest.skipUnless(BAD.is_dir() and GOOD.is_dir(), "the recorded runs are not on this machine")
     def test_the_recorded_runs(self):
-        frames = c.PLAY_FRAMES["v5"]["shots"]
+        frames = c.replay_frames(HERE / "v5/shots-v5.imr")
         self.assertEqual(c.check(GOOD, frames), "vk")
         with self.assertRaisesRegex(c.Refused, "token=display_middle_gray"):
             c.check(BAD, frames)

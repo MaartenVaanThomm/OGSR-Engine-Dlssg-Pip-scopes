@@ -8,6 +8,30 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
 V5 covers M3 effects and the M4 first-person weapon. The reference is ordinary R4 with the same executable, ltx, replay, save and wind.
 
+## Revision 9: shorter replays for fire, torch and shots
+
+Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026, on the lead's decision. **To be signed by the lead with the freeze.** Committed before any V5 scoring run and before any Vulkan colour is scored.
+
+Each short replay is the signed file cut after the last scored play frame + 30. Every line before the cut is byte-identical to the signed file. Frames, classes, limits, faults and stages do not change; only the replay name, its hash and the expected play frame count do. `stock`, `pond` and `sun` are unchanged.
+
+| Viewpoint | Signed replay (SHA-256) | Revision 9 replay (SHA-256) |
+|---|---|---|
+| `fire` | `renderer_research/level_action/cordon-hands.imr`, 2551 frames, `90a97de7300e906f45ee9556bdc6a660dd312432887e0eb91af8b062fc2d8466` | `v5/fire-r9.imr`, 541 frames, `a7bd06c19cdab0c4d40951b2e315555b966321fa5d2cecfe54f14827b1fc8c59` |
+| `torch` | `vulkan_research/v5/torch-hold.imr`, 2551 frames, `4d0073d351d5aa9b7858f0eb303f07681b4e943fec8642cd643d3ee33daf7116` | `v5/torch-r9.imr`, 1231 frames, `ca0c3f7be725dd926d3a244d60e5376a84dbbb56581a4e65f892b91872f66773` |
+| `shots` | `vulkan_research/v5/shots-v5.imr`, 1301 frames, `a00741794c91a43e34dbdcdc1633bcd44510fdfa1218c19ff0c9676a39106fdd` | `v5/shots-r9.imr`, 1035 frames, `027656f5a3dd5b3a0f98fa14a14e51054b624b15fa76182c71d71a149b10d341` |
+
+| Viewpoint | Ending after the identical lines |
+|---|---|
+| `fire` | `quit`. The cut falls inside a 600 ms mouse move, which is kept whole with its `marker seg_end`: last scored + 50, not + 30 |
+| `torch` | the 7200 ms walk wait shortened to 6700, `action forward up`, `marker seg_end`, `quit` |
+| `shots` | the last 2900 ms wait shortened to 240, `quit` |
+
+**Proof, one R4 run per shortened viewpoint**, against the full-length run of the same exe (`D:\VKN7\v5c3\<view>-r4-a`): `compare_cut.py --viewpoint <view> --full <dir> --short <dir>` applies the R4 repeat limits to every stage and scored frame, and requires equal wind, camera and draw counts. Classes that need other runs (unlit, grass, trees, local_lit) are not gated by name, so exit 0 needs no bad pixel at all; exit 3 (some bad pixels, the computable classes pass) goes to the lead. If it passes, the short run is `r4-a` of the scored set. If it fails, that viewpoint keeps the full replay (its `$replays` entry in `Run-V5.ps1` and `PLAY_FRAMES` in `check_run.py` go back).
+
+The full-length runs stay in the evidence: they show that nothing is refused after the scored frames.
+
+`Run-V5.ps1` reuses a finished folder only if the exe, the module, the replay, the ltx and the save are those this run would use. The placement script of `pond` and `sun` is not compared there; the scorer compares it between runs.
+
 ## Preconditions of a run
 
 Run conditions, not tolerances. A run that breaks one is refused and repeated.
@@ -40,10 +64,10 @@ A full picture is compared only from play frame 800, where the exposure has sett
 | Viewpoint | Replay, save | Frames | Required classes (pixels over all frames) |
 |---|---|---|---|
 | `stock` | `route/fixtures/cordon.imr`, `test.sav` | 800, 1769 | opaque, unlit, trees, grass, sky, weapon, ui: 20000 each |
-| `torch` | `v5/torch-hold.imr`, `test.sav` (M4 and torch stay on) | 800, 1200 | opaque, unlit, sky, weapon, local_lit, ui: 20000 each |
+| `torch` | `v5/torch-r9.imr` (revision 9), `test.sav` (M4 and torch stay on) | 800, 1200 | opaque, unlit, sky, weapon, local_lit, ui: 20000 each |
 | `pond` | `v5/pond-v5.imr`, pond save | 900, 1100 | sky, water: 20000 each |
-| `fire` | `level_action/cordon-hands.imr` | 490, encoded stage only, all classes | local_lit 300; fire_effects 400 |
-| `shots` | `v5/shots-v5.imr`, `test.sav` (the first marks replay, byte for byte) | 998, 1004 | effects 100000; weapon, sky, unlit, ui: 20000 each |
+| `fire` | `v5/fire-r9.imr` (revision 9) | 490, encoded stage only, all classes | local_lit 300; fire_effects 400 |
+| `shots` | `v5/shots-r9.imr` (revision 9; the first marks replay up to the cut), `test.sav` | 998, 1004 | effects 100000; weapon, sky, unlit, ui: 20000 each |
 | `sun` | `v5/sun.imr`, `test.sav`, placement script | 900, 1100 | opaque, unlit, grass, sky, weapon, ui: 20000 each |
 
 `sun` looks at the sun. The `bind_stalker.script` made by `place/make_place_script.py --yaw 85.2 --time 08:00 --weather default_np_clear3` advances the game clock to 08:00, sets that weather with the dynamic weather script stopped, and turns the actor. The scorer refuses runs whose script hashes differ (also on `pond`).
