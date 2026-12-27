@@ -53,7 +53,7 @@
   "day": {
    "script_sha256": "",
    "sunless_ltx_sha256": "",
-   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150, 1200],
+   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150],
    "must_plays": [],
    "census_file": "",
    "census_sha256": "",
@@ -88,7 +88,7 @@
   "night": {
    "script_sha256": "",
    "sunless_ltx_sha256": "",
-   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150, 1200],
+   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150],
    "must_plays": [],
    "census_file": "",
    "census_sha256": "",
@@ -147,7 +147,7 @@
   "pond": {
    "script_sha256": "",
    "sunless_ltx_sha256": "",
-   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150, 1200],
+   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150],
    "must_plays": [],
    "census_file": "",
    "census_sha256": "",
