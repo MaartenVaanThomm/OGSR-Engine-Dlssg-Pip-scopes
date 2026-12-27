@@ -132,6 +132,7 @@
 #include "../../Include/level_preview_lights.h"
 #include "../../Include/level_live.h"
 #include "../../Include/level_view.h"
+#include "../../Include/vk_not_drawn.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "../../xr_3da/IGame_Persistent.h"
 #include "level_hands_bridge.h"
@@ -784,6 +785,18 @@ inline bool prepare(
         out.specular = u_diffuse2s(clr.x, clr.y, clr.z);
         out.kind = kind;
         out.shadow = shadow;
+        if (level_backend::collecting())
+        {
+            const auto notDrawn = [](const char* what, const char* detail) {
+                const std::string line = vk_not_drawn::line(what, detail);
+                if (vk_not_drawn::firstTime(line))
+                    Msg("%s", line.c_str());
+            };
+            if (vk_not_drawn::unshadowedSpot(kind == level_lighting::Kind::Spot, shadow, clr.x, clr.y, clr.z))
+                notDrawn("spot_cookie_unshadowed", L->s_spot ? "custom texture" : "lights\\lights_spot01");
+            if (vk_not_drawn::localSoftShadow(ps_r_sun_quality, shadow))
+                notDrawn("local_soft_shadow", "sun quality above low");
+        }
         stream.lights.push_back(out);
     };
 

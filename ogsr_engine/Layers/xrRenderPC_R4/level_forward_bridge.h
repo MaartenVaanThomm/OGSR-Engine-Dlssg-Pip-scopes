@@ -63,6 +63,7 @@
 #include "../../Include/level_forward.h"
 #include "../../Include/level_texture.h"
 #include "../../Include/level_view.h"
+#include "../../Include/vk_not_drawn.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../xrRender/r__dsgraph_structure.h"
 #include "../xrRenderDX10/dx10StateUtils.h"
@@ -544,6 +545,15 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
 
         for (const Group* group : groups)
         {
+            if (level_backend::collecting() && group->second.trees &&
+                vk_not_drawn::forwardTrees(group->second.trees->size()))
+            {
+                const SPass* pass = group->first;
+                const std::string line = vk_not_drawn::line("forward_trees",
+                    pass && pass->ps._get() ? pass->ps->cName.c_str() : "-");
+                if (vk_not_drawn::firstTime(line))
+                    Msg("%s", line.c_str());
+            }
             if (group->second.items->empty())
                 continue;
             std::vector<const R_dsgraph::_NormalItem*> items;

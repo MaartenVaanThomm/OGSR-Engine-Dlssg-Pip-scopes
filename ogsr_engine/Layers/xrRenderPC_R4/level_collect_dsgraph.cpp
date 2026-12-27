@@ -5,6 +5,7 @@
 #include "stdafx.h"
 #include "level_scope_lens.h"
 #include "../../Include/vk_refused_settings.h"
+#include "../../Include/vk_not_drawn.h"
 #include "../../xr_3da/xr_object.h" // CObject::ID for DYNINV, same as LightTrack
 #include "../xrRenderPC_R4/level_live_bridge.h"
 #include "../../Include/level_hand_identity.h" // N6 M3 player-hand identity (levelHandSlot)
@@ -264,6 +265,15 @@ void levelRigidConsiderItem(const _MatrixItem& item, float lod)
     level_rigid_bridge::Candidate candidate{};
     if (!skeleton)
     {
+        if (vk_not_drawn::nonSkeletalLeaf(skeletonType) && level_backend::collecting())
+        {
+            char detail[96];
+            const shared_str name = item.pVisual->getDebugName();
+            std::snprintf(detail, sizeof(detail), "type=%u %s", type, name.c_str() ? name.c_str() : "-");
+            const std::string line = vk_not_drawn::line("nonskeletal_leaf", detail);
+            if (vk_not_drawn::firstTime(line))
+                Msg("%s", line.c_str());
+        }
         candidate.kind = level_rigid_bridge::Kind::Other;
         level_rigid_bridge::consider(candidate);
         return;
@@ -508,6 +518,17 @@ void levelSkinConsiderItem(const _MatrixItem& item, float lod)
     candidate.replica = std::move(replica);
     level_skin_bridge::consider(std::move(candidate));
 }
+// One named line per thing left out (vk_not_drawn.h), Vulkan route only.
+void levelNotDrawn(const char* what, const char* detail)
+{
+    if (!level_backend::collecting())
+        return;
+    const std::string line = vk_not_drawn::line(what, detail);
+    if (vk_not_drawn::firstTime(line))
+        Msg("%s", line.c_str());
+}
+
+const char* levelPassName(const SPass* pass) { return pass && pass->ps._get() ? pass->ps->cName.c_str() : "-"; }
 } // namespace
 
 void R_dsgraph_structure::collect_graph_static()
@@ -545,6 +566,10 @@ void R_dsgraph_structure::collect_graph_static()
         {
             if (it->second.items->empty() && it->second.trees->empty())
                 continue;
+
+            if (level_live_bridge::collecting() &&
+                vk_not_drawn::laterPass(iPass, it->second.items->size(), it->second.trees->size()))
+                levelNotDrawn("priority0_pass_static", levelPassName(it->first));
 
             const mapNormalItems& items = it->second;
             auto& normal_items = *items.items;
@@ -775,6 +800,8 @@ void R_dsgraph_structure::collect_graph_dynamic()
         const auto renderGroup = [&](const mapMatrix_T::value_type& it) {
             if (it.second.items->empty())
                 return;
+            if (vk_not_drawn::laterPass(iPass, it.second.items->size(), 0))
+                levelNotDrawn("priority0_pass_dynamic", levelPassName(it.first));
             const mapMatrixItems& items = it.second;
             bool collectGroup = harvestPass;
             if (harvestPass && level_lighting_bridge::state().deferred &&
