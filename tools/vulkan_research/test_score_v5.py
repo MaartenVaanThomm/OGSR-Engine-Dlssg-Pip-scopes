@@ -414,6 +414,18 @@ class Score(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("NOT DRAWN", message)
 
+    def test_dynamic_forward_not_drawn_is_refused(self):
+        # The C5 guard's lines, on a scored frame and on another one.
+        log = self.root / "vk" / "game.log"
+        text = log.read_text()
+        for token in ("dynamic_forward", "dynamic_forward_pass"):
+            for play in (800, 123):
+                with self.subTest(token=token, play=play):
+                    log.write_text(text + f"x R5VK collect NOT DRAWN {token} play={play} count=1 shader=a\\b\n")
+                    code, message = self.run_score()
+                    self.assertEqual(code, 2, message)
+                    self.assertIn(token, message)
+
     def test_scope_not_drawn_only_counts_on_scored_frames(self):
         log = self.root / "vk" / "game.log"
         text = log.read_text()
