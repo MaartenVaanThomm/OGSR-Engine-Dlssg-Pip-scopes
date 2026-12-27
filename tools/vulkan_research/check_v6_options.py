@@ -15,7 +15,9 @@ refused frame except the ones in ALLOWED_DROPS, and view_extent between a size c
 no gap between presented frames over PLAY_GAP, or over RECOVERY across a load, vid_mode or vid_restart (while a
 view is dropped on purpose the menu over it is the presented frame); no error line up to the end of the log;
 exactly one "N7OPT done" and exit 0.
---owner: the automatic part of an owner session's verdict: the renderer's own line, a clean exit, no error line.
+--owner: the automatic part of an owner session's verdict. FAIL (exit 1): no line of the renderer, an unclean
+exit, an error line. OPEN (exit 3, neither pass nor failure: the lead rules before the session counts): no fault,
+but a NOT DRAWN name that is not in v6_owner_allowed.txt. PASS (exit 0).
 --pins: exit 0 only if every file's SHA-256 stands in the list ("hash *path" lines) under its own path.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker B
 """
@@ -319,12 +321,12 @@ def check(log_text, exit_text, part):
     return out, not faults
 
 
-# NOT DRAWN names an owner session on the hand-over's route is expected to log.
-OWNER_NAMES = {'save_thumbnail', 'scope_lens'}
+ALLOWED_NAMES = Path(__file__).with_name('v6_owner_allowed.txt')
+OWNER_CODES = {'PASS': 0, 'FAIL': 1, 'OPEN': 3}
 
 
 def check_owner(log_text, exit_text, renderer):
-    """(report lines, passed) of one start of the owner session."""
+    """(report lines, PASS|FAIL|OPEN) of one start of the owner session."""
     lines, faults = log_text.splitlines(), []
     if exit_text != '0':
         faults.append(f'exit={exit_text}')
@@ -339,10 +341,13 @@ def check_owner(log_text, exit_text, renderer):
             faults.append(f'no "{R4_PROOF}" line')
         faults += [f'Vulkan line: {line.strip()}' for line in lines if 'R5VK ' in line][:3]
     faults += [line.strip() for line in lines if ERROR.search(line) or FAIL.search(line) or 'FATAL ERROR' in line]
-    names = sorted({m[1] for line in lines if (m := re.search(r'R5VK collect NOT DRAWN (\S+)', line))} - OWNER_NAMES)
-    out = [f'UNEXPECTED NOT DRAWN {name}' for name in names] + [f'FAULT {line}' for line in faults]
-    out.append(f'{renderer} automatic check: {"FAIL" if faults else "PASS"}')
-    return out, not faults
+    allowed = {line.strip() for line in ALLOWED_NAMES.read_text(encoding='utf-8').splitlines()
+               if line.strip() and not line.startswith('#')}
+    names = sorted({m[1] for line in lines if (m := re.search(r'R5VK .*NOT DRAWN (\S+)', line))} - allowed)
+    out = [f'OPEN NOT DRAWN {name}' for name in names] + [f'FAULT {line}' for line in faults]
+    result = 'FAIL' if faults else 'OPEN' if names else 'PASS'
+    out.append(f'{renderer} automatic check: {result}')
+    return out, result
 
 
 def unpinned(listing, files):
@@ -365,9 +370,9 @@ def main(argv):
     renderer, log, exit_file, part = (argv[2], argv[3], argv[4], None) if owner else (None, *argv[1:4])
     text = Path(log).read_text(encoding='utf-8', errors='replace')
     code = Path(exit_file).read_text(encoding='utf-8-sig').strip()
-    lines, passed = check_owner(text, code, renderer) if owner else check(text, code, part)
+    lines, result = check_owner(text, code, renderer) if owner else check(text, code, part)
     print('\n'.join(lines))
-    return 0 if passed else 1
+    return OWNER_CODES[result] if owner else 0 if result else 1
 
 
 if __name__ == '__main__':

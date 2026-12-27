@@ -308,8 +308,8 @@ class Checker(unittest.TestCase):
         r4 = f'CommandLine: ["xrEngine.exe" -nodlssg]\n* [DLSS-G Bridge] Disabled ({check.R4_PROOF}).'
 
         def result(text, renderer, code='0'):
-            lines, passed = check.check_owner(text, code, renderer)
-            return passed, '\n'.join(lines)
+            lines, verdict = check.check_owner(text, code, renderer)
+            return verdict == 'PASS', '\n'.join(lines)
         for text, renderer in ((vulkan, 'Vulkan'), (r4, 'R4')):
             self.assertTrue(result(text, renderer)[0], result(text, renderer)[1])
             self.assertFalse(result(text, renderer, '1')[0])
@@ -317,7 +317,7 @@ class Checker(unittest.TestCase):
         self.assertFalse(result(vulkan.replace(FRAME[0], ''), 'Vulkan')[0])
         self.assertFalse(result('no renderer line at all', 'R4')[0])
         self.assertFalse(result(r4 + '\nR5VK requested=renderer_r5_vk', 'R4')[0])
-        self.assertIn('UNEXPECTED NOT DRAWN pda_3d', result(vulkan + '\nR5VK collect NOT DRAWN pda_3d', 'Vulkan')[1])
+        self.assertIn('OPEN NOT DRAWN new_name', result(vulkan + '\nR5VK collect NOT DRAWN new_name', 'Vulkan')[1])
 
     def test_patch_takes_the_vanilla_actor_script(self):
         script = b'function actor_binder:update(delta)\r\n\tobject_binder.update(self, delta)\r\nend\r\n'
@@ -346,6 +346,16 @@ class Checker(unittest.TestCase):
             exe.write_bytes(b'two')
             self.assertEqual(check.main(['', '--pins', str(listing), str(exe)]), 1)
             self.assertEqual(check.main(['', '--pins', str(listing)]), 1)
+
+    def test_owner_has_three_results(self):
+        def result(*extra, code='0'):
+            lines = HEAD + [check.WORLD + 'generation=1'] + list(extra) + [TAIL]
+            return check.check_owner('\n'.join(lines), code, 'Vulkan')[1]
+        self.assertEqual(result('R5VK collect NOT DRAWN scope_lens', 'R5VK collect NOT DRAWN rain'), 'PASS')
+        self.assertEqual(result('R5VK collect NOT DRAWN height_fog_off'), 'OPEN')
+        self.assertEqual(result('R5VK collect NOT DRAWN texture_filter_change aniso=4'), 'OPEN')
+        self.assertEqual(result('R5VK collect NOT DRAWN height_fog_off', code='1'), 'FAIL')
+        self.assertEqual(check.OWNER_CODES, {'PASS': 0, 'FAIL': 1, 'OPEN': 3})
 
 
 if __name__ == '__main__':
