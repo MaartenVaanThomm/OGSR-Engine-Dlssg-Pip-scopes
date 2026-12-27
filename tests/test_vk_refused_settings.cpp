@@ -1,4 +1,5 @@
 #include "mini_test.h"
+#include "vk_not_drawn.h"
 #include "../ogsr_engine/Include/vk_refused_settings.h"
 
 #include <fstream>
@@ -142,3 +143,15 @@ TEST(VkRefusedSettings, FailureRowOnePerChange)
     CHECK(rows.changed("view_extent"));
 }
 
+// R16: the filter-change line keeps its own memory, cleared when a level loads.
+TEST(VkRefusedSettings, FilterRowIsNotUnderTheLineCap)
+{
+    for (int i = 0; i < 100; ++i)
+        vk_not_drawn::firstTime("synthetic " + std::to_string(i));
+    CHECK(!vk_not_drawn::firstTime("one more"));
+    vk_refused::ChangeLog row;
+    CHECK(row.changed("texture_filter_change aniso=16"));
+    CHECK(!row.changed("texture_filter_change aniso=16"));
+    row.clear();
+    CHECK(row.changed("texture_filter_change aniso=16"));
+}

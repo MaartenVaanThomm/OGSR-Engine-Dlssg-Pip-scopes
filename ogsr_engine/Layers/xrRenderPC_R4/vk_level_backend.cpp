@@ -88,7 +88,7 @@ class VkLevelBackend final : public level_backend::Backend
     vk_refused::Gate gate;
     bool droppedView = false, lateDrop = false;
     uint32_t droppedMainFrame = UINT32_MAX; // device frame whose main view the preview dropped
-    vk_refused::ChangeLog dropRows;
+    vk_refused::ChangeLog dropRows, filterRow;
 
     // A name that is on: true refuses the view (replay). The interactive preview goes on;
     // drops marks a view it must not draw.
@@ -231,8 +231,9 @@ class VkLevelBackend final : public level_backend::Backend
             char detail[96];
             std::snprintf(detail, sizeof(detail), "aniso=%d bias=%g, level has %u %g; reload the level",
                 ps_r__tf_Anisotropic, ps_r__tf_Mipbias, filterAniso, filterBias);
+            // Its own memory: the 64 distinct names of the other lines cannot silence it.
             const std::string line = vk_not_drawn::line("texture_filter_change", detail);
-            if (vk_not_drawn::firstTime(line))
+            if (filterRow.changed(line))
                 Msg("%s", line.c_str());
         }
         // The module resolves submitFrame frames with R4's height fog and does
@@ -512,6 +513,7 @@ public:
     bool levelBegin() override
     {
         vk_refused::terrainHighLoaded = false;
+        filterRow.clear();
         level_flare_bridge::detail::lookups().forgetFailures();
         clear();
         ++generation;
@@ -570,6 +572,7 @@ public:
     {
         const bool ok = !moduleHasLevel || (vk_game::api && vk_game::api->unloadWorld(generation));
         vk_refused::terrainHighLoaded = false;
+        filterRow.clear();
         clear();
         return ok;
     }
