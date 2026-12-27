@@ -272,13 +272,25 @@ void CEffect_Thunderbolt::OnFrame(shared_str id, float period, float duration)
 {
     ZoneScoped;
 
+    // Lead item 246 A, private diagnostic (Claude Sonnet 5.6): env R5_DIAG_BOLTS=off
+    // starts no lightning bolt, so neither its flash light nor the bolt is drawn.
+    // Both renderers. Default off.
+    static const bool boltsOff = [] {
+        char value[8]{};
+        const DWORD length = GetEnvironmentVariableA("R5_DIAG_BOLTS", value, sizeof(value));
+        const bool off = length == 3 && xr_strcmp(value, "off") == 0;
+        if (off)
+            Msg("R5DIAG switch name=R5_DIAG_BOLTS value=off");
+        return off;
+    }();
+
     BOOL enabled = !!(id.size());
     if (bEnabled != enabled)
     {
         bEnabled = enabled;
         next_lightning_time = Device.fTimeGlobal + period + Random.randF(-period * 0.5f, period * 0.5f);
     }
-    else if (bEnabled && (Device.fTimeGlobal > next_lightning_time))
+    else if (!boltsOff && bEnabled && (Device.fTimeGlobal > next_lightning_time))
     {
         if (state == stIdle && !!(id.size()))
             Bolt(id, period, duration);

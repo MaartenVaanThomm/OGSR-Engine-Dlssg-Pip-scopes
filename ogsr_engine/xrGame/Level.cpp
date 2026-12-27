@@ -476,6 +476,7 @@ void CLevel::OnRender()
     if (need_pda_render)
     {
         Render->AfterWorldRender();
+        level_ui_tap::pda();
 
         pGameSP->PdaMenu->Draw();
 
@@ -497,6 +498,7 @@ void CLevel::OnRender()
         pGameSP->PdaMenu->last_cursor_pos.set(cursor_pos);
         pGameSP->PdaMenu->MouseMovement(cursor_pos_dif.x, cursor_pos_dif.y);
 
+        level_ui_tap::pdaEnd();
         Render->AfterUIRender();
     }
 

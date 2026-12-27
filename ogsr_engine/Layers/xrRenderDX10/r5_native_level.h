@@ -30,6 +30,8 @@
 #include "r5_native_frames.h"
 #include "r5_native_resources.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -49,7 +51,7 @@ public:
         if (device == nullptr)
             return E_POINTER;
         if (initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (FAILED(brokenHr_))
             return brokenHr_;
 
@@ -110,7 +112,7 @@ public:
         if (src == nullptr || bytes == 0 || bytes > kMaxBufferBytes)
             return E_INVALIDARG;
         if (!initialized_ || !active_ || sealed_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (FAILED(brokenHr_))
             return brokenHr_;
         if (entries_.size() >= kRegistryCapacity)
@@ -179,6 +181,7 @@ public:
         hr = queue->Signal(fence, signalled);
         if (FAILED(hr))
             return poison(hr);
+        r5::noteSignal(signalled);
         ++fenceNext;
         hr = arena_.seal(signalled);
         if (FAILED(hr))
@@ -207,11 +210,11 @@ public:
     HRESULT end()
     {
         if (!initialized_ || !active_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (FAILED(brokenHr_))
             return brokenHr_;
         if (sealed_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         bool haveNormalVertices = false;
         bool haveNormalIndices = false;
         bool haveAlternateVertices = false;
@@ -251,7 +254,7 @@ public:
         *borrowed = nullptr;
         *bytes = 0;
         if (!initialized_ || !active_ || !sealed_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (FAILED(brokenHr_))
             return brokenHr_;
         const Entry* entry = find(alternate, indices, id);
@@ -307,7 +310,7 @@ public:
     HRESULT unloadIdle()
     {
         if (!initialized_ || !active_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const HRESULT hr = resources_.clearIdle();
         if (FAILED(hr))
             return hr;
@@ -362,7 +365,7 @@ private:
     HRESULT createReadback(ID3D12Device* device, UINT64 bytes)
     {
         if (pendingReadback_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         return createReadbackResource(device, bytes, &pendingReadback_);
     }
 

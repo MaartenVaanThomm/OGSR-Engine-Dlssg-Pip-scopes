@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdlib>
 
 // r5_native_probe.h — per-frame native memory exercise (N1 milestone 2).
 //
@@ -42,6 +43,8 @@
 #include "r5_native_frames.h"
 #include "r5_native_resources.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -53,7 +56,16 @@ public:
     // 418*6144 palette bytes plus trees in one measured local view;
     // main and pip share the slot, so the 8 MiB arena no longer fit.
     // Descriptors (256), fence and counter semantics are unchanged.
-    static constexpr UINT64 kArenaBytes = 16ull * 1024ull * 1024ull;
+    static constexpr UINT64 kArenaBytes = 32ull * 1024ull * 1024ull;
+
+    // Test override (KiB) of the first arena page, to force growth.
+    static UINT64 arenaBytes()
+    {
+        char value[32]{};
+        const DWORD n = GetEnvironmentVariableA("OGSR_R5_ARENA_KB", value, sizeof value);
+        const UINT64 kib = n > 0 && n < sizeof value ? std::strtoull(value, nullptr, 10) : 0;
+        return kib >= 64 ? kib * 1024ull : kArenaBytes;
+    }
     static constexpr UINT kArenaDescriptors = 256;
     static constexpr UINT kRegistryCapacity = 256;
 
@@ -100,7 +112,7 @@ public:
             layout.Footprint.RowPitch < kTexWidth * kTexPixelBytes)
         {
             reset();
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         texFoot_ = layout.Footprint;
         texRows_ = rowCount;
@@ -109,7 +121,7 @@ public:
         for (unsigned i = 0; i < kNativeFrameSlots; ++i)
         {
             Slot& s = slots_[i];
-            HRESULT hr = s.arena.init(device, kArenaBytes, kArenaDescriptors);
+            HRESULT hr = s.arena.init(device, arenaBytes(), kArenaDescriptors);
             if (FAILED(hr))
             {
                 reset();
@@ -221,7 +233,7 @@ public:
         if (!open(list, slot))
             return openHr(list, slot);
         if (current_ < kNativeFrameSlots)
-            return E_UNEXPECTED; // previous frame never committed nor abandoned
+            return R5_UNEXPECTED; // previous frame never committed nor abandoned
         tableLive_ = false;
         completed_ = completed;
         if (pending_[slot])
@@ -275,9 +287,9 @@ public:
     HRESULT commit(UINT64 signalled)
     {
         if (!initialized_ || FAILED(brokenHr_))
-            return FAILED(brokenHr_) ? brokenHr_ : E_UNEXPECTED;
+            return FAILED(brokenHr_) ? brokenHr_ : R5_UNEXPECTED;
         if (current_ >= kNativeFrameSlots)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (signalled == 0 || signalled == UINT64_MAX)
         {
             poison(E_INVALIDARG);
@@ -400,7 +412,7 @@ private:
     HRESULT openHr(ID3D12GraphicsCommandList*, unsigned) const
     {
         if (!initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (FAILED(brokenHr_))
             return brokenHr_;
         return E_INVALIDARG;
@@ -521,7 +533,7 @@ private:
     {
         const Slot& s = slots_[slot];
         if (s.readCpu == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const BYTE* base = static_cast<const BYTE*>(s.readCpu);
         if (std::memcmp(base + kVbOff, vbExpect_, kVbBytes) != 0)
             return E_FAIL;

@@ -229,7 +229,7 @@ inline bool splitModelVs(const char* vsn, bool& cutout, uint32_t& suffix) noexce
 template <typename Item, typename Reject>
 inline bool buildGeometryDraw(const Item& item, const Fmatrix& objectMatrix, const Fmatrix& cascade,
     uint32_t ordinal, float lod, uint32_t object, const char* vsn, const char* psn,
-    uint32_t expectedSuffix, Reject&& reject, level_shadow_model::Draw& out)
+    uint32_t expectedSuffix, Reject&& reject, level_shadow_model::Draw& out, bool* omitted = nullptr)
 {
     const uint32_t type = item.pVisual->Type;
     if (type != static_cast<uint32_t>(MT_SKELETON_GEOMDEF_PM) &&
@@ -416,11 +416,21 @@ inline bool buildGeometryDraw(const Item& item, const Fmatrix& objectMatrix, con
         else
         {
             const char* error = nullptr;
+            bool nonFinite = false;
             for (uint32_t r = 0; r < rows; ++r)
             {
                 level_skin::Vertex packed{};
-                if (!level_skin_bridge::packRow(pin.skin, r, influences, packed, error))
+                if (!level_skin_bridge::packRow(pin.skin, r, influences, packed, error, &nonFinite))
+                {
+                    // Weight refusal: no draw and no reject, as in the main view.
+                    if (level_skin_bridge::omitRefused(modelName.c_str(), error))
+                    {
+                        if (omitted)
+                            *omitted = true;
+                        return false;
+                    }
                     return reject(vsn, psn, error);
+                }
                 float u = 0.f;
                 float v = 0.f;
                 switch (influences)
@@ -476,6 +486,8 @@ inline bool buildGeometryDraw(const Item& item, const Fmatrix& objectMatrix, con
                         maxJoint = joint;
                 }
             }
+            if (nonFinite)
+                level_skin_bridge::reportNonFinite(modelName.c_str());
         }
         built->maxJoint = maxJoint;
         built->hash = level_shadow_model::meshHash(*built);
@@ -578,9 +590,10 @@ inline bool consider(SPass* pass, const R_dsgraph::_MatrixItem& item, float lod,
     }
 
     level_shadow_model::Draw drawn{};
+    bool omitted = false;
     if (!buildGeometryDraw(item, item.Matrix, cascade, ordinal, lod, object, vsn, psn,
-            suffix, reject, drawn))
-        return false;
+            suffix, reject, drawn, &omitted))
+        return omitted;
     if (cutout)
     {
         STextureList* list = pass->T._get();

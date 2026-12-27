@@ -112,6 +112,10 @@ struct SkinPin {
 inline bool classifyPass(SPass* pass, const char* name, bool hands, level_model_surface::Mode& mode) {
     const SHS* hs = pass->hs._get();
     const SDS* ds = pass->ds._get();
+    // The elite detector and computer screens are native-only; hybrid keeps refusing them.
+    if (!HW.nativeOnly && name && (std::strcmp(name, "models_detector_3_base") == 0 ||
+            std::strcmp(name, "models_compscreen") == 0))
+        return false;
     return level_model_surface::classify(name, hands, hs && hs->present, ds && ds->present, mode);
 }
 
@@ -160,6 +164,10 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
             continue; // non-pixel sampler stage, never a surface slot
         if (hud && stage == 2u)
             continue; // dry HUD t2 is rain: present but never used
+        // HUD equipment blenders also bind s_hud_rain; its slot varies by shader.
+        if (std::strncmp(psName, "deffer_base_hud", 15) == 0 && entry.second._get() != nullptr &&
+            std::strcmp(entry.second->cName.c_str(), "fx\\hud_rain") == 0)
+            continue;
         if (stage >= stages)
             return logFail(psName, "model_stage_extraneous");
         if (seen[stage])
@@ -177,7 +185,7 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     level_model_surface::Binding binding{};
     binding.mode = mode;
     for (uint32_t s = 0; s < stages; ++s) {
-        binding.images[s] = level_model_images::resolve(found[s]->GetName());
+        binding.images[s] = level_model_images::resolveAnimated(found[s]->GetName());
         if (!binding.images[s])
             return logFail(psName, "model_image_missing");
     }
@@ -189,10 +197,16 @@ inline const char* buildBinding(SPass* pass, CSkeletonX* skeleton, CROS_impl* ro
     if (mode == level_model_surface::Mode::Classic ||
         mode == level_model_surface::Mode::ColorClassic || mode == level_model_surface::Mode::DetailClassic)
         binding.parallax = ps_r2_df_parallax_h;
+    if (mode == level_model_surface::Mode::ScreenFlat) {
+        const float affects = shader_exports.get_pda_params().x;
+        binding.scale = Device.fTimeGlobal / 10.f;
+        binding.parallax = affects * affects * 30.f;
+    }
     // Aref cutout threshold: the live console global exactly as
     // binder_taa_jitter publishes it in m_taa_jitter.w; never derived from
     // a texture and never a hardcoded profile value.
-    if (mode == level_model_surface::Mode::Aref || mode == level_model_surface::Mode::ArefFoliage)
+    if (mode == level_model_surface::Mode::Aref || mode == level_model_surface::Mode::ArefFoliage ||
+        mode == level_model_surface::Mode::HudAref)
         binding.alphaRef = ps_r_alphatest_threshold;
     if (mode == level_model_surface::Mode::ArefFoliage) {
         if (!g_pGamePersistent)

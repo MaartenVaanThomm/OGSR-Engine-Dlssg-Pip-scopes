@@ -36,6 +36,7 @@ class ENGINE_API IRender_DetailModel;
 class ENGINE_API CEffect_Rain
 {
     friend class dxRainRender;
+    friend struct level_storm_access; // native harvest (W5)
 
 private:
     struct Item

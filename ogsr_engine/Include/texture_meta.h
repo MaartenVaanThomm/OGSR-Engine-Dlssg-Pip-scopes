@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace texture_meta
@@ -102,6 +103,51 @@ inline bool sequenceFrameIndex(std::uint32_t timeMs, std::uint32_t msPerFrame,
         frame %= count;
     out = frame;
     return true;
+}
+
+// Match dx10Texture.cpp fix_texture_name for sequence entries. The
+// underlying DDS often has a .tga spelling in the sequence file.
+inline void stripSequenceExtension(std::string& frame)
+{
+    if (frame.size() < 4)
+        return;
+    auto suffix = frame.substr(frame.size() - 4);
+    for (char& ch : suffix)
+        if (ch >= 'A' && ch <= 'Z')
+            ch = static_cast<char>(ch - 'A' + 'a');
+    if (suffix == ".tga" || suffix == ".dds" || suffix == ".bmp" || suffix == ".ogm")
+        frame.resize(frame.size() - 4);
+}
+
+// Stage the image index and its byte counter together. Existing immutable
+// images are shared. A late decode or budget rejection leaves both intact.
+template<class Cache, class Load>
+bool cacheSequenceFrames(Cache& cache, Sequence& seq, Load load)
+{
+    if (!seq.msPerFrame || seq.frames.empty())
+        return false;
+    Cache staged = cache;
+    for (auto& frame : seq.frames)
+    {
+        stripSequenceExtension(frame);
+        if (frame.empty() || !load(staged, frame.c_str()))
+            return false;
+    }
+    cache = std::move(staged);
+    return true;
+}
+
+// A missing .seq keeps the logical DDS name. An existing, invalid
+// sequence must fail the draw instead of falling back to that DDS.
+// The returned pointer is borrowed from name or sequence.
+inline const char* sequenceFrameName(const char* name, const Sequence* sequence, std::uint32_t timeMs)
+{
+    if (!sequence)
+        return name;
+    std::uint32_t index = 0;
+    if (!sequenceFrameIndex(timeMs, sequence->msPerFrame, sequence->frames.size(), sequence->cycled, index))
+        return nullptr;
+    return sequence->frames[index].c_str();
 }
 
 // path is the resolved .seq file.

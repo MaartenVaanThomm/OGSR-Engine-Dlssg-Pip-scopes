@@ -392,6 +392,77 @@ ICF void FlushStream(CBackend& cmd_list, ref_geom hGeom, ref_shader shader, cons
     }
 }
 
+void CWallmarksEngine::Collect(const bool age_wallmarks, xr_vector<native_batch>& out)
+{
+    ZoneScoped;
+
+    out.clear();
+    const float ssaCLIP = r_ssaDISCARD / 4;
+
+    lock.Enter(); // Physics may add wallmarks in parallel with rendering
+
+    for (const auto& slot : marks)
+    {
+        native_batch batch{slot->shader, false, {}};
+        for (auto w_it = slot->static_items.begin(); w_it != slot->static_items.end();)
+        {
+            static_wallmark* W = *w_it;
+            if (RImplementation.ViewBase.testSphere_dirty(W->bounds.P, W->bounds.R))
+            {
+                const float dst = Device.vCameraPosition.distance_to_sqr(W->bounds.P);
+                if (W->bounds.R * W->bounds.R / dst >= ssaCLIP)
+                {
+                    const size_t at = batch.verts.size();
+                    batch.verts.resize(at + W->verts.size());
+                    FVF::LIT* V = batch.verts.data() + at;
+                    static_wm_render(W, V);
+                }
+                if (age_wallmarks)
+                    W->ttl -= 0.1f * Device.fTimeDelta;
+            }
+            else if (age_wallmarks)
+            {
+                W->ttl -= Device.fTimeDelta;
+            }
+            if (W->ttl <= EPS)
+            {
+                static_wm_destroy(W);
+                w_it = slot->static_items.erase(w_it);
+            }
+            else
+            {
+                ++w_it;
+            }
+        }
+        if (!batch.verts.empty())
+            out.push_back(std::move(batch));
+
+        native_batch skeleton{slot->shader, true, {}};
+        for (const intrusive_ptr<CSkeletonWallmark>& W : slot->skeleton_items)
+        {
+            if (!W)
+                continue;
+            const float dst = Device.vCameraPosition.distance_to_sqr(W->m_Bounds.P);
+            if (W->m_Bounds.R * W->m_Bounds.R / dst >= ssaCLIP && W->VCount())
+            {
+                const size_t at = skeleton.verts.size();
+                skeleton.verts.resize(at + W->VCount());
+                FVF::LIT* V = skeleton.verts.data() + at;
+                W->Parent()->RenderWallmark(W, V);
+                skeleton.verts.resize(size_t(V - skeleton.verts.data()));
+            }
+#ifdef DEBUG
+            W->used_in_render = u32(-1);
+#endif
+        }
+        slot->skeleton_items.clear();
+        if (!skeleton.verts.empty())
+            out.push_back(std::move(skeleton));
+    }
+
+    lock.Leave();
+}
+
 void CWallmarksEngine::Render()
 {
     ZoneScoped;

@@ -4,6 +4,8 @@
 
 class dxRainRender : public IRainRender
 {
+    friend struct level_storm_access; // native harvest (W5)
+
 public:
     dxRainRender();
     virtual ~dxRainRender();

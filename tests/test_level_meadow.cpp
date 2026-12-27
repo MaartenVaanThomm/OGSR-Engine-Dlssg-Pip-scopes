@@ -443,3 +443,12 @@ TEST(LevelMeadowStream, LodGroups) {
     }
     CHECK(!level_meadow::validate(tooMuch, false));
 }
+
+TEST(LevelMeadowStream, BenderCountIsTheNumberOfBendersR4sLoopVisits) {
+    for (float y : {0.0f, 0.5f, 1.0f, 8.0f, 8.5f, 15.999f, 16.0f}) {
+        int visited = 0;
+        for (int b = 0; static_cast<float>(b) < y; ++b)
+            ++visited;
+        CHECK_EQ(level_meadow::benderCount(y), static_cast<float>(visited));
+    }
+}

@@ -48,6 +48,8 @@
 #include <utility>
 #include <vector>
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -170,7 +172,7 @@ public:
             if (device == nullptr || scene == nullptr || position == nullptr)
                 return E_INVALIDARG;
             if (device_ != nullptr && device_ != device)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             if (width == 0 || height == 0 || width > kMaxDimension ||
                 height > kMaxDimension)
             {
@@ -193,7 +195,7 @@ public:
                 {
                     captured_ = false;
                     sampled_ = false;
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 }
                 device_ = device;
                 sampled_ = sampled;
@@ -308,10 +310,10 @@ public:
                 readbackBytes_ == 0 || readbackBytes_ > kMaxReadbackBytes ||
                 readbackBytes_ > std::numeric_limits<SIZE_T>::max())
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             if (!validOwned() || !validReadback())
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const D3D12_RESOURCE_BARRIER enter = transition(mask_.Get(),
                 D3D12_RESOURCE_STATE_RENDER_TARGET,
                 D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -340,7 +342,7 @@ public:
             if (!sampled_ || !captured_ || !readback_ ||
                 readbackBytes_ == 0)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             try
             {
@@ -351,7 +353,7 @@ public:
                     tightBytes > std::numeric_limits<std::size_t>::max() ||
                     !validOwned() || !validReadback())
                 {
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 }
                 std::vector<std::uint8_t> bytes;
                 bytes.resize(static_cast<std::size_t>(tightBytes));
@@ -560,7 +562,7 @@ public:
             srvStride_ = device->GetDescriptorHandleIncrementSize(
                 D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
             if (rtvStride_ == 0 || srvStride_ == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
 
             D3D12_CPU_DESCRIPTOR_HANDLE rtvBase =
                 rtvHeap_->GetCPUDescriptorHandleForHeapStart();
@@ -608,7 +610,7 @@ public:
                 totalBytes == 0 || totalBytes > kMaxReadbackBytes ||
                 totalBytes > std::numeric_limits<SIZE_T>::max())
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             maskFootprint_ = placed.Footprint;
             readbackBytes_ = totalBytes;
@@ -639,7 +641,7 @@ public:
                 readbackBytes_ > kMaxReadbackBytes ||
                 readbackBytes_ > std::numeric_limits<SIZE_T>::max())
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             D3D12_HEAP_PROPERTIES heap{};
             heap.Type = D3D12_HEAP_TYPE_READBACK;
@@ -710,7 +712,7 @@ public:
         if (device == nullptr)
             return E_INVALIDARG;
         if (ready_)
-            return device_ == device ? S_OK : E_UNEXPECTED;
+            return device_ == device ? S_OK : R5_UNEXPECTED;
         try
         {
             Microsoft::WRL::ComPtr<ID3DBlob> vs;
@@ -753,12 +755,12 @@ public:
         if (!ready_ || device_ == nullptr || root_ == nullptr ||
             combinePso_ == nullptr)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         if (target.device_ != device_ || !target.validOwned() ||
             target.maskRtv().ptr == 0)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         list->ClearRenderTargetView(target.maskRtv(), kDistortionMaskClear, 0, nullptr);
         return S_OK;
@@ -772,30 +774,30 @@ public:
         if (list == nullptr || scene == nullptr || position == nullptr)
             return E_INVALIDARG;
         if (!ready_ || device_ == nullptr || !root_ || !combinePso_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (target.device_ != device_ || !target.validOwned())
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (target.width_ == 0 || target.height_ == 0 ||
             target.width_ > kMaxDimension ||
             target.height_ > kMaxDimension ||
             static_cast<UINT64>(target.width_) *
                 static_cast<UINT64>(target.height_) > kMaxPixels)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         if (target.scene_ != scene || target.position_ != position)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (!Target::validSceneTexture(scene, target.width_, target.height_) ||
             !Target::validPositionTexture(position, target.width_,
                 target.height_))
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         const D3D12_CPU_DESCRIPTOR_HANDLE scratchRtv = target.scratchRtv();
         if (target.scratchTexture() == nullptr ||
             scratchRtv.ptr == 0 || target.srvHeap() == nullptr)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         try
         {

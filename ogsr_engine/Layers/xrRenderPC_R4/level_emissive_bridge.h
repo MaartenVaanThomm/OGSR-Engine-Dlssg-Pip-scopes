@@ -53,7 +53,9 @@
 
 #include <cmath>
 #include <cstdint>
+#include <algorithm>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "../../Include/level_emissive.h"
@@ -84,7 +86,7 @@ inline void failRow(const char* token)
 // no global state exists here.
 inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
     const R_dsgraph::_MatrixItemS& item, const Fmatrix& liveVp,
-    uint32_t dev, uint32_t play, bool pip)
+    uint32_t dev, uint32_t play, bool pip, bool hud = false)
 {
     if (level_live_bridge::state().failed)
         return;
@@ -99,6 +101,19 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
     auto reject = [&](const char* vsn, const char* psn, const char* reason) {
         if (level_preview::omit(level_preview::Issue::DrawInput, "emissive", reason, vsn, psn))
             return false;
+        if (hud)
+        {
+            // A refused HUD part is left out by name; the frame stands.
+            static std::vector<std::string> logged;
+            const std::string row = std::string(vsn != nullptr ? vsn : "null") + ' ' +
+                (psn != nullptr ? psn : "null") + ' ' + (reason != nullptr ? reason : "unknown");
+            if (std::find(logged.begin(), logged.end(), row) == logged.end())
+            {
+                logged.push_back(row);
+                Msg("R5OMIT %u hud_emissive not_drawn %s", dev, row.c_str());
+            }
+            return false;
+        }
         Msg("LEVELEMITREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
             vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", object,
             reason != nullptr ? reason : "unknown");
@@ -176,12 +191,18 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
         }
     }
     level_emissive::Mode mode{};
-    if (!level_emissive::classify(vsn, psn, influences, mode))
+    if (!level_emissive::classify(vsn, psn, influences, mode) ||
+        (!HW.nativeOnly && (influences > 1u || mode == level_emissive::Mode::Red ||
+            mode == level_emissive::Mode::Detector3)))
     {
         if (!level_preview::omit(level_preview::Issue::Shader, "emissive", "unknown_pair", vsn, psn))
             reject(vsn, psn, "unknown_pair");
         return;
     }
+    // Proof negative: -m3_omit_detector leaves the screen dots and numbers out.
+    static const bool omitDetector = strstr(Core.Params, "-m3_omit_detector") != nullptr;
+    if (mode == level_emissive::Mode::Detector3 && omitDetector)
+        return;
     level_shadow_model::Draw geometry{};
     if (!level_shadow_model_bridge::buildGeometryDraw(item, item.Matrix, liveVp,
             static_cast<uint32_t>(stream.draws.size()), calcLOD(sortKey), object, vsn, psn,
@@ -191,24 +212,56 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
     // 0, resolved through the shared model image cache and validated
     // without a per-draw rehash.
     const STextureList* list = pass->T._get();
-    if (list == nullptr || list->size() != 1u || (*list)[0].first != 0u)
+    // models_light_red.s binds no texture; the stream still carries one image
+    // for the descriptor table, which its pixel path never samples.
+    const bool red = mode == level_emissive::Mode::Red;
+    // The detector screen binds two images: its base and the numbers atlas,
+    // told apart by name (stage order follows shader reflection).
+    const bool detector = mode == level_emissive::Mode::Detector3;
+    const CTexture* numbersTex = nullptr;
+    const CTexture* tex = nullptr;
+    if (detector)
+    {
+        if (list != nullptr && list->size() == 2u)
+        {
+            for (const auto& entry : *list)
+            {
+                const CTexture* t = entry.second._get();
+                if (t == nullptr || t->GetName() == nullptr)
+                    continue;
+                if (strstr(t->GetName(), "detector_upgrade") != nullptr)
+                    numbersTex = t;
+                else
+                    tex = t;
+            }
+        }
+        if (tex == nullptr || numbersTex == nullptr)
+        {
+            reject(vsn, psn, "detector_stages");
+            return;
+        }
+    }
+    else if (!red && (list == nullptr || list->size() != 1u || (*list)[0].first != 0u))
     {
         reject(vsn, psn, "stage_not_sole_t0");
         return;
     }
-    const CTexture* tex = (*list)[0].second._get();
-    if (tex == nullptr)
+    else if (!red)
+    {
+        tex = (*list)[0].second._get();
+    }
+    if (!red && tex == nullptr)
     {
         reject(vsn, psn, "stage_null");
         return;
     }
-    const char* raw = tex->GetName();
+    const char* raw = red ? "ed\\ed_not_existing_texture" : tex->GetName();
     if (raw == nullptr || raw[0] == '\0')
     {
         reject(vsn, psn, "stage_bad_name");
         return;
     }
-    std::shared_ptr<const level_model_surface::Image> base = level_model_images::resolve(raw);
+    std::shared_ptr<const level_model_surface::Image> base = level_model_images::resolveAnimated(raw);
     if (base == nullptr)
     {
         reject(vsn, psn, "stage_image_missing");
@@ -220,9 +273,44 @@ inline void considerEmissiveItem(level_emissive::Stream& stream, float sortKey,
         return;
     }
     level_emissive::Draw draw{};
+    if (detector)
+    {
+        draw.numbers = level_model_images::resolve(numbersTex->GetName());
+        if (draw.numbers == nullptr || !level_model_surface::validateImage(*draw.numbers, false))
+        {
+            reject(vsn, psn, "detector_numbers_image");
+            return;
+        }
+        // The R4 binder values (cl_artifacts, cl_anomalys, cl_detector, timers).
+        level_emissive::Detector& d = stream.detector;
+        for (u32 i = 0; i < level_emissive::kDetectorPoints; ++i)
+        {
+            const Fvector2 art = shader_exports.get_artefact_position(i);
+            const Fvector2 an = shader_exports.get_anomaly_position(i);
+            d.artefacts[i][0] = art.x;
+            d.artefacts[i][1] = art.y;
+            d.anomalies[i][0] = an.x;
+            d.anomalies[i][1] = an.y;
+        }
+        d.numbersOn = static_cast<float>(shader_exports.get_detector_params().x);
+        d.number = static_cast<float>(shader_exports.get_detector_params().y);
+        d.time = Device.fTimeGlobal / 10.f;
+        static u32 logged = u32(-1);
+        u32 seen = 0;
+        for (u32 i = 0; i < level_emissive::kDetectorPoints; ++i)
+            seen += (d.artefacts[i][0] != 0.f || d.artefacts[i][1] != 0.f ? 1u : 0u) +
+                (d.anomalies[i][0] != 0.f || d.anomalies[i][1] != 0.f ? 100u : 0u);
+        if (logged != seen)
+        {
+            logged = seen;
+            Msg("LEVELDETECTOR %u %u %s artefacts=%u anomalies=%u numbers=%d", dev, play, pip ? "pip" : "main",
+                seen % 100u, seen / 100u, static_cast<int>(d.numbersOn));
+        }
+    }
     draw.mode = mode;
     draw.geometry = std::move(geometry);
     draw.base = std::move(base);
+    draw.hud = hud;
     stream.draws.push_back(std::move(draw));
 }
 
@@ -259,8 +347,8 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
         failRow("emit_generation_mismatch");
         return;
     }
-    // HUD draws cannot share the world projection. Preserve the world list.
-    if (!dsgraph.mapHUDEmissive.empty() &&
+    // Hybrid keeps M1: no HUD emissive. Native-only draws it below.
+    if (!HW.nativeOnly && !dsgraph.mapHUDEmissive.empty() &&
         !level_preview::omit(level_preview::Issue::Projection, "emissive", "emit_hud_nonempty"))
     {
         failRow("emit_hud_nonempty");
@@ -318,6 +406,42 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
             considerEmissiveItem(out.emissive, current->first, current->second, liveVp, dev, play, pip);
             ++visits;
             current = current->right;
+        }
+        // R4 r_dsgraph_render_emissive: the HUD list follows the world list with
+        // CHUDTransformHelper(setup, hud_zero_pos) and rmNear.
+        if (HW.nativeOnly && !dsgraph.mapHUDEmissive.empty() && !level_live_bridge::state().failed)
+        {
+            Fmatrix hudVp = Device.mFullTransform_hud;
+            std::memcpy(out.emissive.hudViewProjection, &hudVp, sizeof(hudVp));
+            stack.clear();
+            current = dsgraph.mapHUDEmissive.begin();
+            uint32_t hudVisits = 0;
+            const std::size_t worldDraws = out.emissive.draws.size();
+            while ((current != nullptr || !stack.empty()) && !level_live_bridge::state().failed)
+            {
+                while (current != nullptr)
+                {
+                    if (stack.size() + hudVisits + visits >= level_emissive::kMaxDraws)
+                    {
+                        failRow("emit_traverse_limit");
+                        return;
+                    }
+                    stack.push_back(current);
+                    current = current->left;
+                }
+                current = stack.back();
+                stack.pop_back();
+                considerEmissiveItem(out.emissive, current->first, current->second, hudVp, dev, play, pip, true);
+                ++hudVisits;
+                current = current->right;
+            }
+            static std::size_t hudLogged = SIZE_MAX;
+            if (hudLogged != out.emissive.draws.size() - worldDraws)
+            {
+                hudLogged = out.emissive.draws.size() - worldDraws;
+                Msg("LEVELHUDEMIT %u %u %s draws=%u items=%u", dev, play, pip ? "pip" : "main",
+                    static_cast<uint32_t>(hudLogged), hudVisits);
+            }
         }
     }
     catch (...)

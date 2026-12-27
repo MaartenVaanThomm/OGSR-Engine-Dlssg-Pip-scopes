@@ -135,11 +135,9 @@ inline bool isForwardLayout(const level_geometry::VertexLayout& layout) noexcept
 }
 
 // The shader controls material bindings. FProgressive::Render selects the
-// same normal-geometry slide window for either priority-one shader.
+// same normal-geometry slide window for any priority-one shader.
 inline bool kindAllowsType(Kind kind, uint32_t type) noexcept {
-    if (kind == Kind::LightPlane || kind == Kind::SelfLight)
-        return type == kTypeVertex;
-    return (kind == Kind::Vertex || kind == Kind::Water) &&
+    return (kind == Kind::Vertex || kind == Kind::Water || kind == Kind::LightPlane || kind == Kind::SelfLight) &&
            (type == kTypeVertex || type == kTypeProgressive);
 }
 

@@ -63,7 +63,12 @@ float3 finiteNormalize(float3 value, float3 fallback)
 VSOutput VSMain(VSInput input)
 {
     VSOutput output;
+#ifdef R4_NORMAL_ORDER
+    // R4 wmark.vs shifts along the packed normal without the D3DCOLOR swizzle.
+    precise float3 normal = 2.0f * input.normal.rgb - 1.0f;
+#else
     precise float3 normal = 2.0f * input.normal.bgr - 1.0f;
+#endif
     precise float distanceFromEye = distance(eye.xyz, input.position);
     if (!isfinite(distanceFromEye))
         distanceFromEye = 0.0f;

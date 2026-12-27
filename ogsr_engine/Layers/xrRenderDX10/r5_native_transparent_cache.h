@@ -39,6 +39,8 @@
 #include <utility>
 #include <vector>
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -104,7 +106,7 @@ public:
             if (ready_)
             {
                 if (device_ != device || generation_ != generation)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
             }
             else
             {
@@ -133,7 +135,7 @@ public:
             if (list == nullptr || source == nullptr)
                 return E_POINTER;
             if (!ready_)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             if (findCube(source.get()) != nullptr)
                 return S_OK; // resident: no re-validation, no re-upload
             if (!level_reflection::validate(*source, true))
@@ -364,7 +366,7 @@ public:
             if (source == nullptr)
                 return E_POINTER;
             if (!ready_)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             if (findNormals(source.get()) != nullptr)
                 return S_OK; // resident: no re-validation, no re-upload
             if (!level_transparent::validateNormals(

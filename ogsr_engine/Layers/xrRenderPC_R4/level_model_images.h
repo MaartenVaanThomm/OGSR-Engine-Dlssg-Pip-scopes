@@ -17,8 +17,8 @@
 // Names are normalized before the VFS (ASCII lowercase, '/' folded to '\',
 // one trailing ".dds" stripped) and gated by the shared portable validator
 // level_model_surface::validName, so empty, null, malformed and traversal
-// names return nullptr before any FS call. Missing files decode to nullptr
-// with no fallback and no state change.
+// names return nullptr before any FS call. A missing file resolves to R4's
+// placeholder (level_texture::textureFileName) and is logged once per name.
 //
 // Decode is metadata first: the raw file is capped at 128 MiB + 148 B of DDS
 // header before any decode, then GetMetadataFromDDSMemory gates dimensions,
@@ -44,13 +44,17 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
+#include "level_interactive.h"
 #include <vector>
 
 #include <DirectXTex.h>
 
 #include "../../Include/level_model_assets.h"
+#include "../../Include/texture_meta.h"
 
 namespace level_model_images {
 
@@ -60,9 +64,16 @@ constexpr std::uint32_t maxLevels = 15;
 constexpr std::size_t maxRawBytes =
     static_cast<std::size_t>(level_model_surface::maxImageBytes) + 148;
 
-struct State {
+struct ImageCache {
     std::unordered_map<std::string, std::shared_ptr<const level_model_surface::Image>> cache;
     std::uint64_t bytes = 0;
+    bool full = false; // the last miss was refused by a cap
+};
+
+struct State : ImageCache {
+    // nullopt caches the absence of a sequence for an ordinary DDS.
+    std::unordered_map<std::string, std::optional<texture_meta::Sequence>> sequences;
+    level_model_surface::FailedNames failed;
 };
 
 inline State& state() {
@@ -233,25 +244,34 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, const std::str
 }
 
 // Resolve a logical model texture to a shared immutable image. Anything
-// missing, malformed, over a limit or over the cache bounds returns nullptr
-// with no state change and no substitute.
-inline std::shared_ptr<const level_model_surface::Image> resolve(const char* name) {
+// malformed, over a limit or over the cache bounds returns nullptr with no
+// state change; a missing file gets the placeholder.
+inline std::shared_ptr<const level_model_surface::Image> resolveInto(ImageCache& s, const char* name) {
     if (!name || !*name)
         return nullptr;
     const std::string key = normalizeName(name);
     if (!level_model_surface::validName(key))
         return nullptr;
 
-    State& s = state();
     const auto cached = s.cache.find(key);
     if (cached != s.cache.end())
         return cached->second;
 
     string_path path{};
-    if (!FS.exist(path, "$level$", key.c_str(), ".dds") &&
-        !FS.exist(path, "$game_saves$", key.c_str(), ".dds") &&
-        !FS.exist(path, "$game_textures$", key.c_str(), ".dds"))
+    // A missing file loads R4's placeholder; '$' names are engine targets, not files.
+    bool placeholder = false;
+    const std::string fileName = level_texture::textureFileName(key, [&](const char* n) {
+        return FS.exist(path, "$level$", n, ".dds") || FS.exist(path, "$game_saves$", n, ".dds") ||
+            FS.exist(path, "$game_textures$", n, ".dds");
+    }, placeholder);
+    // Hybrid keeps M1: a missing model texture resolves to nothing.
+    if (fileName.empty() || (placeholder && (key[0] == '$' || !level_interactive::nativeOnly())))
         return nullptr;
+    if (placeholder) {
+        static std::unordered_set<std::string> reported;
+        if (reported.insert(key).second)
+            Msg("! Can't find texture [%s]", key.c_str());
+    }
     IReader* file = FS.r_open(path);
     if (!file)
         return nullptr;
@@ -273,14 +293,71 @@ inline std::shared_ptr<const level_model_surface::Image> resolve(const char* nam
         return nullptr;
 
     if (s.cache.size() >= level_model_surface::maxImages ||
-        s.bytes + image.bytes.size() > level_model_surface::maxTextureBytes)
+        s.bytes + image.bytes.size() > level_model_surface::maxTextureBytes) {
+        s.full = true;
         return nullptr;
+    }
     auto shared = std::make_shared<const level_model_surface::Image>(std::move(image));
     s.cache.emplace(key, shared);
     // Counted only after the insert commits, so a throwing emplace leaves
     // the budget untouched.
     s.bytes += shared->bytes.size();
     return shared;
+}
+
+inline std::shared_ptr<const level_model_surface::Image> resolve(const char* name) {
+    if (!name || !*name)
+        return nullptr;
+    State& s = state();
+    const std::string key = normalizeName(name);
+    if (s.failed.known(key))
+        return nullptr;
+    s.full = false;
+    auto image = resolveInto(s, name);
+    if (!image && s.full && s.failed.remember(key))
+        Msg("LEVELMODELSEQ cap %s images=%zu bytes=%llu", key.c_str(), s.cache.size(),
+            static_cast<unsigned long long>(s.bytes));
+    return image;
+}
+
+// Native model draws bypass CTexture::apply_seq. Select the same frame
+// from Device's continuous clock, before the logical DDS can mask a .seq.
+// Frames are ordinary immutable images in the existing bounded cache.
+// Use resolve (not resolveAnimated) for each listed DDS, as R4 does.
+inline std::shared_ptr<const level_model_surface::Image> resolveAnimated(const char* name) {
+    if (!HW.nativeOnly || !name || !*name || *name == '$')
+        return resolve(name);
+    const auto key = normalizeName(name);
+    if (!level_model_surface::validName(key))
+        return nullptr;
+
+    State& s = state();
+    if (s.failed.known(key))
+        return nullptr;
+    auto it = s.sequences.find(key);
+    if (it == s.sequences.end()) {
+        string_path path{};
+        if (!FS.exist(path, "$game_textures$", key.c_str(), ".seq")) {
+            auto image = resolve(name);
+            if (image)
+                s.sequences.emplace(key, std::nullopt);
+            return image;
+        }
+        texture_meta::Sequence seq;
+        texture_meta::readSequence(path, seq);
+        if (!texture_meta::cacheSequenceFrames<ImageCache>(s, seq, resolveInto)) {
+            s.failed.remember(key);
+            Msg("LEVELMODELSEQ failed %s images=%zu bytes=%llu", key.c_str(),
+                s.cache.size(), static_cast<unsigned long long>(s.bytes));
+            return nullptr;
+        }
+        Msg("LEVELMODELSEQ loaded %s frames=%zu ms=%u cycled=%u images=%zu bytes=%llu",
+            key.c_str(), seq.frames.size(), seq.msPerFrame, unsigned(seq.cycled),
+            s.cache.size(), static_cast<unsigned long long>(s.bytes));
+        it = s.sequences.emplace(key, std::move(seq)).first;
+    }
+    const auto& seq = it->second;
+    return resolve(texture_meta::sequenceFrameName(name, seq ? &*seq : nullptr, Device.dwTimeContinual));
 }
 
 // Called at level unload and on poisoned runs: images never cross a level.

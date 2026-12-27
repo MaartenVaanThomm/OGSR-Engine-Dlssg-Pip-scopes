@@ -17,6 +17,8 @@
 #include "../../Include/level_post_blur.h"
 #include "../../Include/level_post_blur_shader.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 template <std::size_t Slots>
@@ -401,7 +403,7 @@ private:
     HRESULT ensurePipeline(ID3D12Device* device)
     {
         if (device_)
-            return device_ == device ? S_OK : E_UNEXPECTED;
+            return device_ == device ? S_OK : R5_UNEXPECTED;
 
         using Microsoft::WRL::ComPtr;
         Pipeline pipeline;

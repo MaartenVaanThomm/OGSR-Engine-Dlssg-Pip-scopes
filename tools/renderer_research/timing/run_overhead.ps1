@@ -74,7 +74,7 @@ $logs = Join-Path $gamePath '_appdata_/logs'
 $replays = Join-Path $gamePath '_appdata_/immersion_replay'
 foreach ($p in @($engine, $profile, $userProfile, $save, $imr, $logs, $replays)) { NoLinks $p }
 if ((Inside $cleanPath $gamePath) -or (Inside $hookPath $gamePath) -or (Inside $cleanPath $outputPath) -or (Inside $hookPath $outputPath)) { throw 'Input executables must be outside game and output.' }
-if (Get-Process -Name 'xrEngine' -ErrorAction SilentlyContinue) { throw 'An xrEngine process is already running.' }
+if ($foreign = @(Get-Process xrEngine -ErrorAction SilentlyContinue)) { throw ('A renderer this script did not start is running (not stopped): ' + (($foreign | ForEach-Object { "pid=$($_.Id) path=$($_.Path) start=$(if ($_.StartTime) { $_.StartTime.ToString('o') })" }) -join '; ')) }
 $cleanHash = Hash $cleanPath; $hookHash = Hash $hookPath; $profileHash = Hash $profile; $saveHash = Hash $save; $imrHash = Hash $imr
 $contentHash = ContentHash
 if (-not $Execute) {
@@ -93,7 +93,7 @@ $originalProfile = [IO.File]::ReadAllBytes($userProfile)
 try {
     foreach ($id in $order) {
         AssertInputs
-        if (Get-Process -Name 'xrEngine' -ErrorAction SilentlyContinue) { throw 'An xrEngine process is already running.' }
+        if ($foreign = @(Get-Process xrEngine -ErrorAction SilentlyContinue)) { throw ('A renderer this script did not start is running (not stopped): ' + (($foreign | ForEach-Object { "pid=$($_.Id) path=$($_.Path) start=$(if ($_.StartTime) { $_.StartTime.ToString('o') })" }) -join '; ')) }
         $isClean = $id.EndsWith('a') -or $id.EndsWith('b')
         $source = if ($isClean) { $cleanPath } else { $hookPath }
         $expectedExe = if ($isClean) { $cleanHash } else { $hookHash }

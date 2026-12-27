@@ -68,7 +68,8 @@
 // otherwise, the cascade's real bias as the z translation) applied to that
 // combine, then mInvView, and on the far cascade the TSM bias translation along
 // L_dir. Rows are copied through the live matrix words only: no D3D call, no
-// state change, no readback. Strict replay pins these before init: sun quality,
+// state change, no readback. Strict replay (not -r5_native_only, whose replays
+// follow the player's options) pins these before init: sun quality,
 // SSFX_SHADOWS, SSFX_SSS and non-unit sun depth scales fail closed. The
 // receiver is filled on the armed playback path only, never unarmed or loading,
 // with generation = stream.generation; validate() runs at the producer and
@@ -77,6 +78,7 @@
 // Author: Muse Spark 1.3 (Meta, T3 Code)
 // receiver by DeepSeek V4.1 Flash (opencode, T3 Code)
 
+#include "../xrRender/r5_options.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -190,8 +192,13 @@ inline uint32_t shadowObjectId(IRenderable* p) noexcept
 
 inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, const Fmatrix& transform,
     uint32_t windImage, uint32_t dev, uint32_t play, bool pip, level_shadow::Cascade& kc,
-    uint32_t& pendingCount, bool local)
+    uint32_t& pendingCount, bool local, bool soft = false, bool skipTreeBranches = false)
 {
+    // soft (rain map): a reject drops only the caller's feature, not the run.
+    const auto failRun = [soft](const char* token) {
+        if (!soft)
+            level_live_bridge::fail(token);
+    };
     // One bounded diagnostic row for the first failing leaf
     // (family/visual/reason), then poison. At most one row per run: fail()
     // keeps the first token and every failure path returns immediately.
@@ -204,7 +211,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
             Msg("LEVELSUNREJECT %u %u %s %.64s %.64s %u %s", dev, play, pip ? "pip" : "main",
                 vsn != nullptr ? vsn : "null", psn != nullptr ? psn : "null", visual,
                 reason != nullptr ? reason : "unknown");
-        level_live_bridge::fail("shadow_leaf_rejected");
+        failRun("shadow_leaf_rejected");
     };
 
     const level_catalog::Catalog& cat = level_catalog::instance();
@@ -219,7 +226,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
                 continue;
             if (!graph.mapNormalPasses[p][i].empty() || !graph.mapMatrixPasses[p][i].empty())
             {
-                level_live_bridge::fail("shadow_later_pass_nonempty");
+                failRun("shadow_later_pass_nonempty");
                 return false;
             }
         }
@@ -237,7 +244,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
     {
         if (kv.first == nullptr || kv.second.items == nullptr || kv.second.trees == nullptr)
         {
-            level_live_bridge::fail("shadow_null_group");
+            failRun("shadow_null_group");
             return false;
         }
         order.push_back(Group{kv.first, &kv.second});
@@ -266,6 +273,8 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
         const bool realHs = (hs != nullptr) && (hs->present);
         const bool realDs = (ds != nullptr) && (ds->present);
         const bool opaquePair = detail::nameEq(vsn, "shadow_direct_base") && detail::nameEq(psn, "dumb");
+        const bool terrainPair = detail::nameEq(vsn, "shadow_direct_terrain") &&
+            detail::nameEq(psn, "shadow_direct_base");
         const bool cutoutPair = detail::nameEq(vsn, "shadow_direct_base_aref") &&
             detail::nameEq(psn, "shadow_direct_base_aref");
 
@@ -315,7 +324,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
                 ++pendingCount;
                 continue;
             }
-            if (!opaquePair && !cutoutPair)
+            if (!opaquePair && !terrainPair && !cutoutPair)
             {
                 reject(vsn, psn, UINT32_MAX, "unknown_pair");
                 return false;
@@ -370,6 +379,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
                 reject(vsn, psn, binding.visual, "select_failed");
                 return false;
             }
+            drawn.lowered = terrainPair && level_interactive::nativeOnly();
             kc.statics.push_back(drawn);
             ++ordinal;
         }
@@ -378,6 +388,10 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
         // next dense ordinal right after the group's normal leaves.
         for (const auto& tb : *grp.items->trees)
         {
+            // R4 r_dsgraph_render_graph(0, skip_tree_branches): same flag, same test.
+            if (skipTreeBranches && tb.second.pVisual != nullptr &&
+                tb.second.pVisual->GetShaderFlags(SE_R2_SHADOW).bTreeBranch)
+                continue;
             level_shadow::TreeMode kind = level_shadow::TreeMode::Trunk;
             if (!detail::treeKind(vsn, psn, kind))
             {
@@ -623,7 +637,7 @@ inline bool collectShadowGraph(R_dsgraph_structure& graph, uint32_t contextId, c
             if (!level_shadow_model_bridge::consider(kv.first, item, lod, object,
                     transform, dev, play, pip, kc, ordinal))
             {
-                level_live_bridge::fail("shadow_model_rejected");
+                failRun("shadow_model_rejected");
                 return false;
             }
         }
@@ -747,14 +761,16 @@ public:
             level_live_bridge::fail("shadow_no_generation");
             return false;
         }
-        // The reference uses fixed edges. Interactive play carries the
-        // actual renderer options through allocation and sampling.
-        if (ps_r_3dss_pip_share_sun != 0)
+        // The reference uses fixed edges. Interactive play and native-only
+        // replays carry the actual renderer options through allocation,
+        // sampling and dumps (lead items 203 and 232).
+        if (r5_options::pick(ps_r_3dss_pip_share_sun, 0) != 0)
         {
             level_live_bridge::fail("shadow_share_sun_enabled");
             return false;
         }
-        if (level_interactive::enabled())
+        const bool preview = level_interactive::enabled() || r5_options::substitute();
+        if (preview)
         {
             sizes_.nearEdge = renderer_.o.sun_cascades_smapsize[0];
             sizes_.farEdge = renderer_.o.sun_cascades_smapsize[2];
@@ -770,13 +786,13 @@ public:
         // Interactive quality selection by GPT-6.3 Astra (Codex). Snapshot
         // once per view, before the graph is built. R4-only screen-space
         // passes cannot change the native receiver or poison the level.
-        const bool preview = level_interactive::enabled();
         const bool ssfx = ps_r2_ls_flags.test(R2FLAGEXT_SSFX_SHADOWS);
         const bool sss = ps_r2_ls_flags.test(R2FLAGEXT_SSFX_SSS);
         quality_ = ps_r_sun_quality;
         if (!level_receiver::sunSamples(quality_) ||
             (!preview && (quality_ || ssfx || sss)) ||
-            ps_r2_sun_depth_near_scale != 1.f || ps_r2_sun_depth_far_scale != 1.f)
+            r5_options::pick(ps_r2_sun_depth_near_scale, 1.f) != 1.f ||
+            r5_options::pick(ps_r2_sun_depth_far_scale, 1.f) != 1.f)
         {
             level_live_bridge::fail("shadow_stock_unpinned");
             return false;
@@ -891,7 +907,8 @@ private:
 
         for (uint32_t c = 0; c < R__NUM_SUN_CASCADES; ++c)
         {
-            const float fRange = (c == 0u) ? ps_r2_sun_depth_near_scale : ps_r2_sun_depth_far_scale;
+            const float fRange = r5_options::pick(
+                (c == 0u) ? ps_r2_sun_depth_near_scale : ps_r2_sun_depth_far_scale, 1.f);
             const float fBias = sun_.m_sun_cascades[c].bias;
             const Fmatrix m_TexelAdjust = {0.5f, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f,
                 0.0f, 0.0f, fRange, 0.0f, 0.5f, 0.5f, fBias, 1.0f};

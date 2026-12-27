@@ -442,6 +442,39 @@ TEST(LevelTemporal, ClosestDepthSelectsForegroundVelocityOnSkyEdge) {
     CHECK(std::fabs(out[4 * 3] - 20.f) < 1e-4f);
 }
 
+TEST(LevelTemporal, CameraCutStoresItsMotionOnlyInsideTheOldPicture) {
+    // Two pixels, both moving right by one: the left one comes from outside.
+    const auto jump = Gray({.25f, .25f}), next = Gray({.75f, .25f});
+    const float right[4] = {1.f, 0.f, 1.f, 0.f}, still[4] = {};
+    for (const bool cut : {true, false}) {
+        std::string error;
+        float colour[6]{}, mag[2]{-1.f, -1.f};
+        Input in = Base(jump, jump, 2, 1);
+        in.historyValid = false;
+        in.cameraCut = cut;
+        in.velocity = right;
+        CHECK(resolve(in, colour, nullptr, error, mag));
+        CHECK_EQ(mag[0], 0.f);
+        CHECK(std::fabs(mag[1] - (cut ? std::sqrt(5.f) : 0.f)) < 1e-6f);
+        CHECK_EQ(colour[0], .25f); // no history in the picture itself
+        // Next frame, camera still: a pixel with stored motion takes no history.
+        const auto swapped = Gray({.25f, .75f});
+        const std::vector<float> history(colour, colour + 6);
+        for (int pixel = 0; pixel < 2; ++pixel) {
+            Input step = Base(pixel ? swapped : next, history, 2, 1);
+            step.velocity = still;
+            step.historyMotionMag = mag;
+            float out[6]{}, outMag[2]{};
+            CHECK(resolve(step, out, nullptr, error, outMag));
+            const bool ignored = cut && pixel == 1;
+            CHECK(std::fabs(out[pixel * 3] - (ignored ? .75f : .75f * .075f + .25f * .925f)) < 1e-5f);
+            CHECK_EQ(outMag[pixel], 0.f);
+        }
+    }
+    const std::string_view text(level_temporal_shader::source);
+    CHECK(text.find("if (historyValid == 2u)") != std::string_view::npos);
+}
+
 TEST(LevelTemporal, MotionMagWeightingAtZeroSmallAndLargeChange) {
     // Zero velocity -> cap 0.925.
     const float v0[2] = {0.f, 0.f};

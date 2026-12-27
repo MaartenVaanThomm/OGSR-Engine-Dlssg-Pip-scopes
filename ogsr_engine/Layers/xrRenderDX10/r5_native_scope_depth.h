@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <iterator>
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 class ScopeDepthPass
@@ -32,7 +34,7 @@ public:
     {
         const auto desc = liveDepth->GetDesc();
         if (desc.Format != DXGI_FORMAT_R32_TYPELESS || desc.SampleDesc.Count != 1)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (!worldDepth)
         {
             D3D12_HEAP_PROPERTIES heap{};

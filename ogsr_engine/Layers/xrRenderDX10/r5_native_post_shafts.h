@@ -5,6 +5,8 @@
 #include "../../Include/level_post_shafts.h"
 #include "../../Include/level_post_shafts_shader.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 template <std::size_t Slots>
@@ -73,7 +75,7 @@ public:
 
         constexpr std::size_t lastBlur = level_post_shafts::blurSteps.size() % 2;
         if (!targets_[slot][lastBlur])
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const level_post_shafts::Extent extent{scene.extent.width, scene.extent.height};
         const HRESULT hr = ensureTarget(device, slot, kFinal, extent);
         if (FAILED(hr))
@@ -102,7 +104,7 @@ public:
             return E_INVALIDARG;
         constexpr std::size_t lastBlur = level_post_shafts::blurSteps.size() % 2;
         if (!targets_[slot][lastBlur])
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const HRESULT hr = ensureTarget(device, slot, kFinal, extent);
         if (FAILED(hr))
             return hr;

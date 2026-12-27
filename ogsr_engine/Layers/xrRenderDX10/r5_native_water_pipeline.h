@@ -1,8 +1,9 @@
 #pragma once
 
-// r5_native_water_pipeline.h - N7 M4 native dry water pipeline.
+// r5_native_water_pipeline.h - N7 M4 native water pipeline (dry and, N8 M3, rain).
 //
 // Author - Claude Sonnet 5.5 (Anthropic).
+// Rain permutation - Claude Sonnet 5.6 (Claude Code).
 //
 // Header-only root signature, strict O3 SM5 shaders and PSO for the dry water
 // pass (level_water_shader.h). Root 0 is a CBV b0 (ALL visibility, a
@@ -19,6 +20,7 @@
 #define NOMINMAX
 #endif
 
+#include "r5_native_sampler.h"
 #include <windows.h>
 #include <d3d12.h>
 #include <d3dcompiler.h>
@@ -29,6 +31,8 @@
 #include <utility>
 
 #include "../../Include/level_water_shader.h"
+
+#include "r5_native_fail.h"
 
 namespace r5::native
 {
@@ -50,7 +54,7 @@ public:
         if (device == nullptr)
             return E_INVALIDARG;
         if (ready_)
-            return device_ == device ? S_OK : E_UNEXPECTED;
+            return device_ == device ? S_OK : R5_UNEXPECTED;
         try
         {
             Microsoft::WRL::ComPtr<ID3DBlob> vs;
@@ -59,6 +63,13 @@ public:
             if (FAILED(hr))
                 return fail(hr);
             hr = compileStage("PSMain", "ps_5_0", ps);
+            if (FAILED(hr))
+                return fail(hr);
+            Microsoft::WRL::ComPtr<ID3DBlob> rainPs;
+            hr = compileStage("PSMain", "ps_5_0", rainPs, true);
+            if (FAILED(hr))
+                return fail(hr);
+            hr = reflectPixel(rainPs.Get(), true);
             if (FAILED(hr))
                 return fail(hr);
             hr = reflectVertex(vs.Get());
@@ -70,7 +81,10 @@ public:
             hr = createRoot(device);
             if (FAILED(hr))
                 return fail(hr);
-            hr = createPso(device, vs.Get(), ps.Get());
+            hr = createPso(device, vs.Get(), ps.Get(), pso_);
+            if (FAILED(hr))
+                return fail(hr);
+            hr = createPso(device, vs.Get(), rainPs.Get(), rainPso_);
             if (FAILED(hr))
                 return fail(hr);
             device_ = device;
@@ -84,11 +98,15 @@ public:
     }
 
     ID3D12RootSignature* root() const noexcept { return root_.Get(); }
-    ID3D12PipelineState* pso() const noexcept { return pso_.Get(); }
+    ID3D12PipelineState* pso(bool rain = false) const noexcept
+    {
+        return rain ? rainPso_.Get() : pso_.Get();
+    }
 
     void reset() noexcept
     {
         pso_.Reset();
+        rainPso_.Reset();
         root_.Reset();
         device_ = nullptr;
         ready_ = false;
@@ -107,15 +125,18 @@ private:
     }
 
     static HRESULT compileStage(const char* entry, const char* profile,
-        Microsoft::WRL::ComPtr<ID3DBlob>& out)
+        Microsoft::WRL::ComPtr<ID3DBlob>& out, bool rain = false)
     {
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS |
             D3DCOMPILE_OPTIMIZATION_LEVEL3 |
             D3DCOMPILE_WARNINGS_ARE_ERRORS;
+        static const D3D_SHADER_MACRO rainDefines[] = {
+            { "R5_WATER_RAIN", "1" }, { nullptr, nullptr } };
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
         const HRESULT hr = D3DCompile(level_water_shader::source,
             sizeof(level_water_shader::source) - 1,
-            "level_water_shader.h", nullptr, nullptr, entry, profile,
+            "level_water_shader.h", rain ? rainDefines : nullptr, nullptr,
+            entry, profile,
             flags, 0, &out, &errors);
         if (FAILED(hr) || !out || out->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
@@ -235,7 +256,7 @@ private:
         return S_OK;
     }
 
-    static HRESULT reflectPixel(ID3DBlob* code)
+    static HRESULT reflectPixel(ID3DBlob* code, bool rain = false)
     {
         Microsoft::WRL::ComPtr<ID3D12ShaderReflection> reflection;
         HRESULT hr = reflect(code, reflection, 0u);
@@ -255,9 +276,9 @@ private:
         {
             return unsupported();
         }
-        // Used registers: b0, t0..t7 and t9 (t8, the rain image, is optimized
-        // out of the dry shader and must not be required), s0..s2.
-        constexpr UINT expectedBound = 1u + 9u + 3u;
+        // Used registers: b0, s0..s2 and t0..t9; the dry shader optimizes t8
+        // (the rain image) out, the rain shader must use it.
+        const UINT expectedBound = 1u + (rain ? 10u : 9u) + 3u;
         if (shader.BoundResources != expectedBound)
             return unsupported();
         bool cbuffer = false;
@@ -289,7 +310,7 @@ private:
             {
                 const bool cube = bind.BindPoint == 4u ||
                     bind.BindPoint == 5u;
-                if (bind.BindPoint >= 10u || bind.BindPoint == 8u ||
+                if (bind.BindPoint >= 10u || (!rain && bind.BindPoint == 8u) ||
                     textures[bind.BindPoint] ||
                     bind.ReturnType != D3D_RETURN_TYPE_FLOAT ||
                     bind.Dimension != (cube
@@ -309,7 +330,7 @@ private:
             return unsupported();
         for (UINT i = 0; i < 10; ++i)
         {
-            if (i != 8u && !textures[i])
+            if ((rain || i != 8u) && !textures[i])
                 return unsupported();
         }
         return S_OK;
@@ -350,7 +371,7 @@ private:
         D3D12_STATIC_SAMPLER_DESC statics[2]{};
         for (UINT i = 0; i < 2; ++i)
         {
-            statics[i].MipLODBias = 0.0f;
+            statics[i].MipLODBias = r5_sampler::mainMipBias();
             statics[i].MaxAnisotropy = 1;
             statics[i].ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
             statics[i].BorderColor =
@@ -392,7 +413,8 @@ private:
             ? (FAILED(hr) ? hr : E_FAIL) : S_OK;
     }
 
-    HRESULT createPso(ID3D12Device* device, ID3DBlob* vs, ID3DBlob* ps)
+    HRESULT createPso(ID3D12Device* device, ID3DBlob* vs, ID3DBlob* ps,
+        Microsoft::WRL::ComPtr<ID3D12PipelineState>& out)
     {
         static const D3D12_INPUT_ELEMENT_DESC input[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
@@ -475,13 +497,14 @@ private:
         desc.SampleDesc.Count = 1;
         desc.SampleDesc.Quality = 0;
         const HRESULT hr = device->CreateGraphicsPipelineState(
-            &desc, IID_PPV_ARGS(&pso_));
-        return FAILED(hr) || !pso_
+            &desc, IID_PPV_ARGS(&out));
+        return FAILED(hr) || !out
             ? (FAILED(hr) ? hr : E_FAIL) : S_OK;
     }
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pso_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> rainPso_;
     ID3D12Device* device_ = nullptr;
     bool ready_ = false;
 };

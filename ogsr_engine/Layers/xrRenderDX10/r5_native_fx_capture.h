@@ -28,6 +28,8 @@
 #include <utility>
 #include <vector>
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -83,7 +85,7 @@ public:
         if (device == nullptr || scene == nullptr)
             return E_INVALIDARG;
         if (device_ != nullptr && device_ != device)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         try
         {
             const D3D12_RESOURCE_DESC desc = scene->GetDesc();
@@ -129,7 +131,7 @@ public:
                 totalBytes == 0 || totalBytes > kMaxReadbackBytes ||
                 totalBytes > std::numeric_limits<SIZE_T>::max())
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
 
             D3D12_HEAP_PROPERTIES heap{};
@@ -186,7 +188,7 @@ public:
             if (!readbacks_[i] || readbackBytes_[i] == 0)
             {
                 invalidateCapture();
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
         }
         copyOne(list, index);
@@ -202,7 +204,7 @@ public:
         if (!captured_[index] || !readbacks_[index] || width_ == 0 ||
             height_ == 0)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         try
         {
@@ -218,7 +220,7 @@ public:
                 totalBytes == 0 || totalBytes > kMaxReadbackBytes ||
                 totalBytes > std::numeric_limits<SIZE_T>::max())
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
 
             std::vector<std::uint8_t> bytes;

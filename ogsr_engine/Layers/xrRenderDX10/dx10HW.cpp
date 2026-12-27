@@ -20,6 +20,9 @@
 #include <dxgi1_6.h>
 #include <d3d12.h>
 #include "r5_device.h"
+#if defined(OGSR_PRIVATE_FAULT)
+#include "r5_native_frames.h" // fenceAudit()
+#endif
 #include "../../Include/r5_audit.h"
 #include "../xrRenderPC_R4/level_ui_tap.h"
 #include "../xrRenderPC_R4/level_ui_bridge.h"
@@ -34,6 +37,19 @@ extern ENGINE_API int g_current_renderer;
 extern ENGINE_API bool g_r5_native;
 static bool usingR5() { return g_current_renderer == 5; }
 static bool usingNative() { return g_r5_native; }
+// Releases a swap chain that was kept because the GPU might still write it.
+static void releaseWhenIdle(r5::TeardownStatus& teardown, IDXGISwapChain2*& swapchain)
+{
+    teardown.onIdleContext = &swapchain;
+    teardown.onIdle = [](void* context) {
+        auto& kept = *static_cast<IDXGISwapChain2**>(context);
+        if (kept)
+        {
+            kept->Release();
+            kept = nullptr;
+        }
+    };
+}
 static unsigned long long nativePresents = 0;
 static bool liveOutputFormatLogged = false;
 static bool imguiDx11Active = false;
@@ -99,6 +115,8 @@ namespace level_ui_tap {
 bool collecting() { return level_ui_bridge::captureOpen(); }
 void fail(const char* token) { level_ui_bridge::fail(token ? token : "unknown"); }
 void game() { level_ui_bridge::beginFrame(false); }
+void pda() { level_ui_bridge::beginPda(); }
+void pdaEnd() { level_ui_bridge::endPda(); }
 void menu() { level_ui_bridge::beginFrame(true); }
 void loading() { level_ui_bridge::beginLoading(); }
 void overlay() { level_ui_bridge::beginOverlay(); }
@@ -525,7 +543,16 @@ void CHW::DestroyDevice()
 
     if (usingNative())
     {
-        R_CHK(r5::drain());
+        // A failed drain is named and teardown goes on: destroy() decides what
+        // may be released.
+        // Native hybrid still stops here: only native-only teardown knows what
+        // it must keep.
+        const HRESULT drained = r5::drain();
+        if (!nativeOnly)
+            R_CHK(drained);
+        else if (FAILED(drained))
+            Msg("! R5NATIVE error=drain hr=0x%08x removed=0x%08x", static_cast<unsigned>(drained),
+                static_cast<unsigned>(r5::deviceRemovedReason()));
         // Memory exercise evidence: exactly one line, after R5AA and
         // before R5NATIVE end. After the successful drain above,
         // verified == retired == tables and uploads == 3 * epochs hold.
@@ -571,8 +598,9 @@ void CHW::DestroyDevice()
         else
         {
             Msg("R5NATIVE debug=%d errors=%u warnings=%u", int(diagnostics == S_OK), errors, warnings);
-            Msg("R5NATIVE end presents=%llu retired=%llu", nativePresents,
-                static_cast<unsigned long long>(r5::nativeRetired()));
+            if (SUCCEEDED(drained))
+                Msg("R5NATIVE end presents=%llu retired=%llu", nativePresents,
+                    static_cast<unsigned long long>(r5::nativeRetired()));
         }
     }
     else if (usingR5())
@@ -595,7 +623,8 @@ void CHW::DestroyDevice()
     m_dlssgBridge.PreSwapChainRelease();
 
     _SHOW_REF("refCount:m_pSwapChain", m_pSwapChain);
-    _RELEASE(m_pSwapChain);
+    if (!(usingR5() && r5::gpuMayBeBusy())) // its buffers may still be written
+        _RELEASE(m_pSwapChain);
 
     m_dlssgBridge.Destroy();
 
@@ -628,9 +657,23 @@ void CHW::DestroyDevice()
     if (usingR5())
     {
         r5::TeardownStatus teardown;
+        releaseWhenIdle(teardown, m_pSwapChain);
         r5::destroy(&teardown, [](UINT severity, UINT id, const char* text) {
             Msg("R5NINFO teardown severity=%u id=%u %.900s", severity, id, text);
         });
+        if (FAILED(teardown.idle))
+            Msg("! R5NATIVE error=teardown_idle hr=0x%08x removed=0x%08x abandoned=%d",
+                static_cast<unsigned>(teardown.idle), static_cast<unsigned>(teardown.removed),
+                int(teardown.abandoned));
+#if defined(OGSR_PRIVATE_FAULT)
+        if (usingNative())
+        {
+            Msg("R5FAULT shutdown fired=%s swapchain_kept=%d", r5::faultFired() ? r5::faultFired() : "none",
+                int(m_pSwapChain != nullptr));
+            Msg("R5FAULT fence signals=%llu last=%llu reuse=%llu", r5::fenceAudit().signals, r5::fenceAudit().last,
+                r5::fenceAudit().reuse);
+        }
+#endif
         if (teardown.checked)
             Msg("R5NATIVE teardown complete=%d refs=%u errors=%u warnings=%u", int(!teardown.failed),
                 teardown.refs, teardown.errors, teardown.warnings);
@@ -1070,6 +1113,47 @@ r5_audit::Phase auditPhase()
 }
 } // namespace
 
+#if defined(OGSR_PRIVATE_FAULT)
+// Private fault build only: after an injected present failure, take the same
+// drain and teardown a shutdown takes, log what they report, and end the process.
+namespace
+{
+[[noreturn]] void faultExit(IDXGISwapChain2*& swapchain, HRESULT failure)
+{
+    Msg("! R5FAULT fired=%s present_hr=0x%08x removed=0x%08x", r5::faultFired(), static_cast<unsigned>(failure),
+        static_cast<unsigned>(r5::deviceRemovedReason()));
+    const HRESULT drained = r5::drain();
+    Msg("R5FAULT drain hr=0x%08x", static_cast<unsigned>(drained));
+    UINT errors = 0, warnings = 0;
+    UINT64 discarded = 0;
+    const HRESULT diagnostics = r5::debugStatus(errors, warnings, discarded, [](UINT severity, UINT id, const char* text) {
+        Msg("R5FAULT info severity=%u id=%u %.900s", severity, id, text);
+    }, true, true);
+    Msg("R5FAULT debug hr=0x%08x errors=%u warnings=%u discarded=%llu", static_cast<unsigned>(diagnostics), errors,
+        warnings, static_cast<unsigned long long>(discarded));
+    if (swapchain && !r5::gpuMayBeBusy())
+    {
+        swapchain->Release();
+        swapchain = nullptr;
+    }
+    r5::TeardownStatus teardown;
+    releaseWhenIdle(teardown, swapchain);
+    r5::destroy(&teardown, [](UINT severity, UINT id, const char* text) {
+        Msg("R5FAULT teardown_info severity=%u id=%u %.900s", severity, id, text);
+    });
+    Msg("R5FAULT teardown idle=0x%08x removed=0x%08x abandoned=%d checked=%d complete=%d refs=%u errors=%u warnings=%u",
+        static_cast<unsigned>(teardown.idle), static_cast<unsigned>(teardown.removed), int(teardown.abandoned),
+        int(teardown.checked), int(!teardown.failed), teardown.refs, teardown.errors, teardown.warnings);
+    const r5::FenceAudit& fence = r5::fenceAudit();
+    Msg("R5FAULT fence signals=%llu last=%llu reuse=%llu", fence.signals, fence.last, fence.reuse);
+    Msg("R5FAULT exit=93");
+    // log.cpp flushes every line, so nothing is lost here.
+    TerminateProcess(GetCurrentProcess(), 93);
+    std::abort(); // TerminateProcess does not return
+}
+} // namespace
+#endif
+
 void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
 {
     if (!m_pSwapChain)
@@ -1100,6 +1184,14 @@ void CHW::PresentSwapChain(u32 syncInterval, u32 flags)
         if (FAILED(result))
             Msg("! r5 present failed: hr=0x%08x step=[%s] native_record=[%s]", static_cast<u32>(result),
                 r5::presentFailureStep(), r5::presentFailureLiveCall());
+#if defined(OGSR_PRIVATE_FAULT)
+        if (FAILED(result) && r5::faultFired())
+        {
+            if (!r5::faultPublicExit())
+                faultExit(m_pSwapChain, result);
+            Msg("! R5FAULT fired=%s public_exit=1", r5::faultFired());
+        }
+#endif
         R_CHK(result);
         r5::LevelLivePresent live{};
         if (r5::takeLivePresent(live))
@@ -1173,6 +1265,7 @@ void CHW::ResizeSwapChainBuffers(u32 width, u32 height)
         R_CHK(r5::drain());
         r5::logLevelLife("resize");
         Msg("R5RESIZE %u %u", width, height);
+        r5::noteDeviceReset();
     }
     // Keep the swap chain's selected SDR format across resize.
     {

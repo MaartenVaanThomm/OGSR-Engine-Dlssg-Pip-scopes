@@ -138,6 +138,38 @@ TEST(LevelFrame, SwappedViewAndStaleGenerationRejected) {
     CHECK_EQ(error, "frame_stale_generation");
 }
 
+TEST(LevelFrame, CameraCutKeepsExposureGenerationOnlyWhenAsked) {
+    for (const bool keep : {true, false}) {
+        Sequencer seq;
+        seq.keepExposure(keep);
+        const Record first = Begin(seq, ViewId::Main, 1);
+        CHECK_EQ(first.exposureGeneration, first.generation);
+        seq.commitPresented(ViewId::Main, true);
+        seq.cameraCut(ViewId::Main);
+        const Record cut = Begin(seq, ViewId::Main, 2);
+        CHECK_EQ(cut.generation, first.generation + 1);
+        CHECK(!cut.historyValid); // temporal history dies either way
+        CHECK_EQ(cut.exposureGeneration, keep ? first.exposureGeneration : cut.generation);
+
+        // An AA change drops history only.
+        Record aaOff;
+        std::string error;
+        CHECK(seq.begin(ViewId::Main, 3, cut.width, cut.height, aaOff, error, 0, false));
+        CHECK_EQ(aaOff.generation, cut.generation + 1);
+        CHECK_EQ(aaOff.exposureGeneration, keep ? first.exposureGeneration : aaOff.generation);
+
+        // Reload and resize restart exposure in both modes.
+        seq.cut(ViewId::Main);
+        Record reloaded;
+        CHECK(seq.begin(ViewId::Main, 4, cut.width, cut.height, reloaded, error, 0, false));
+        CHECK_EQ(reloaded.exposureGeneration, aaOff.exposureGeneration + 1);
+        Record resized;
+        CHECK(seq.begin(ViewId::Main, 5, cut.width / 2, cut.height, resized, error, 0, false));
+        CHECK_EQ(resized.exposureGeneration, reloaded.exposureGeneration + 1);
+        if (!keep) CHECK_EQ(resized.exposureGeneration, resized.generation);
+    }
+}
+
 TEST(LevelFrame, ExposureRecordedPerGenerationStaleRejected) {
     Sequencer seq;
     Begin(seq, ViewId::Main, 1);
@@ -192,3 +224,27 @@ TEST(LevelFrame, ValidateRecordRejectsBadFields) {
     CHECK_EQ(error, "frame_history_slot_out_of_range");
 }
 } // namespace
+
+TEST(LevelFrame, RecordNamesACameraCutOnlyWhenItDroppedHistory) {
+    using namespace level_frame;
+    Sequencer s;
+    Record r{};
+    std::string error;
+    s.cameraCut(ViewId::Main); // startup: there was nothing to drop
+    CHECK(s.begin(ViewId::Main, 1, 8, 8, r, error));
+    CHECK(!r.cameraCut);
+    s.commitPresented(ViewId::Main, true);
+    s.cameraCut(ViewId::Main);
+    CHECK(s.begin(ViewId::Main, 2, 8, 8, r, error));
+    CHECK(r.cameraCut && !r.historyValid);
+    s.commitPresented(ViewId::Main, true);
+    CHECK(s.begin(ViewId::Main, 3, 8, 8, r, error));
+    CHECK(!r.cameraCut && r.historyValid);
+    s.cameraCut(ViewId::Main); // a resize in the same frame wins
+    CHECK(s.begin(ViewId::Main, 4, 16, 8, r, error));
+    CHECK(!r.cameraCut && !r.historyValid);
+    s.commitPresented(ViewId::Main, true);
+    s.cut(ViewId::Main); // reload or reset
+    CHECK(s.begin(ViewId::Main, 5, 16, 8, r, error));
+    CHECK(!r.cameraCut && !r.historyValid);
+}

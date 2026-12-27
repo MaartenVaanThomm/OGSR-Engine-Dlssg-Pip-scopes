@@ -1,5 +1,6 @@
 #pragma once
 
+#include "r5_native_sampler.h"
 #include <d3d12.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
@@ -122,6 +123,8 @@ private:
             sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
             sampler.MaxLOD = i == 0 ? 0.f : D3D12_FLOAT32_MAX;
             sampler.ShaderRegister = i;
+            if (i == 1) // the wrapped noise, the only mipped read
+                sampler.MipLODBias = r5_sampler::mainMipBias();
             sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         }
 
@@ -137,6 +140,7 @@ private:
             IID_PPV_ARGS(root_.ReleaseAndGetAddressOf()));
         if (FAILED(hr))
             return hr;
+        r5_sampler::note(r5_sampler::postPpBuilt);
 
         D3D12_DESCRIPTOR_HEAP_DESC heap{};
         heap.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;

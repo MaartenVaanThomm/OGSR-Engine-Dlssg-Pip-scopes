@@ -76,6 +76,8 @@
 #include "r5_native_shadow_tree_pipeline.h"
 #include "r5_native_textures.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -132,7 +134,7 @@ public:
         if (device == nullptr || list == nullptr)
             return E_INVALIDARG;
         if (!stream.active)
-            return sampled ? E_UNEXPECTED : S_OK;
+            return sampled ? R5_UNEXPECTED : S_OK;
         if (arena == nullptr)
             return E_INVALIDARG;
 
@@ -145,17 +147,17 @@ public:
         ID3D12RootSignature* staticRoot = pipeline_.root();
         ID3D12RootSignature* treeRoot = treePipeline_.root();
         if (staticRoot == nullptr || treeRoot == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         ID3D12DescriptorHeap* srvHeap = nullptr;
         ID3D12DescriptorHeap* samplerHeap = nullptr;
         hr = textureTables(&srvHeap, &samplerHeap);
         if (FAILED(hr) || srvHeap == nullptr)
-            return FAILED(hr) ? hr : E_UNEXPECTED;
+            return FAILED(hr) ? hr : R5_UNEXPECTED;
         const D3D12_DESCRIPTOR_HEAP_DESC heapDesc = srvHeap->GetDesc();
         if (heapDesc.Type != D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV ||
             !(heapDesc.Flags & D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE))
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         list->SetDescriptorHeaps(1, &srvHeap);
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -172,7 +174,7 @@ public:
                     continue;
                 if (resolveT0(draw.image, nullptr, &fallback))
                     break;
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
         }
 
@@ -192,7 +194,7 @@ public:
         if (anyTrees)
         {
             if (!resolveT0(stream.wind.image, nullptr, &windTable))
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             // Raw root b1 layout: (direction, velocity, 0, 0),
             // (anim.xyz, 0), (setup.xyzw); independent float words, not
             // tied to any shader-side constant struct name.
@@ -222,7 +224,7 @@ public:
             ID3D12Resource* depth = targets.texture(c);
             const D3D12_CPU_DESCRIPTOR_HANDLE dsv = targets.dsv(c);
             if (edge == 0 || depth == nullptr || dsv.ptr == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
 
             D3D12_VIEWPORT viewport{};
             viewport.Width = static_cast<float>(edge);
@@ -306,17 +308,17 @@ public:
         ID3D12RootSignature* staticRoot = pipeline_.root();
         ID3D12RootSignature* treeRoot = treePipeline_.root();
         if (staticRoot == nullptr || treeRoot == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         ID3D12DescriptorHeap* srvHeap = nullptr;
         ID3D12DescriptorHeap* samplerHeap = nullptr;
         hr = textureTables(&srvHeap, &samplerHeap);
         if (FAILED(hr) || srvHeap == nullptr)
-            return FAILED(hr) ? hr : E_UNEXPECTED;
+            return FAILED(hr) ? hr : R5_UNEXPECTED;
         const D3D12_DESCRIPTOR_HEAP_DESC heapDesc = srvHeap->GetDesc();
         if (heapDesc.Type != D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV ||
             !(heapDesc.Flags & D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE))
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         list->SetDescriptorHeaps(1, &srvHeap);
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -331,7 +333,7 @@ public:
                 continue;
             if (resolveT0(draw.image, nullptr, &fallback))
                 break;
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
 
         // Wind state for every tree batch: resolved only when this
@@ -341,7 +343,7 @@ public:
         if (!cascade.trees.empty())
         {
             if (!resolveT0(wind.image, nullptr, &windTable))
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             // Raw root b1 layout: (direction, velocity, 0, 0),
             // (anim.xyz, 0), (setup.xyzw); independent float words, not
             // tied to any shader-side constant struct name.
@@ -423,7 +425,7 @@ private:
             const bool isTree = ti < cascade.trees.size() &&
                 cascade.trees[ti].draw.ordinal == e;
             if (isStatic == isTree)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             if (isStatic)
             {
                 hr = drawStatic(list, cascade.transform,
@@ -483,18 +485,18 @@ private:
     {
         ID3D12PipelineState* pso = pipeline_.pso(draw.uvOffset, local);
         if (pso == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         list->SetPipelineState(pso);
 
         const bool cutout =
             draw.mode == level_shadow::Mode::Cutout;
         if (!cutout && draw.mode != level_shadow::Mode::Opaque)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (cutout &&
             (draw.uvOffset != 24u && draw.uvOffset != 28u))
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (!cutout && draw.uvOffset != 0u)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         if (bound != root)
         {
@@ -506,6 +508,13 @@ private:
         std::uint32_t constants[17]{};
         std::memcpy(constants, transform, 64);
         std::memcpy(constants + 16, &alphaRef, 4);
+        if (draw.lowered)
+        { // world y - 0.1: row vectors, so row 3 takes -0.1 * row 1
+            float row[4];
+            for (int i = 0; i < 4; ++i)
+                row[i] = transform[12 + i] - 0.1f * transform[4 + i];
+            std::memcpy(constants + 12, row, sizeof row);
+        }
 #if defined(OGSR_N7_SHADOW_CONTROLS)
         if (control && control->kind == ShadowControl::Kind::Matrix)
         {
@@ -521,12 +530,12 @@ private:
         {
             t0 = D3D12_GPU_DESCRIPTOR_HANDLE{};
             if (!resolveT0(draw.image, nullptr, &t0))
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
         }
         if (t0.ptr != 0)
             list->SetGraphicsRootDescriptorTable(1, t0);
         else if (cutout)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         ID3D12Resource* vertex = nullptr;
         ID3D12Resource* indexBuffer = nullptr;
@@ -598,24 +607,24 @@ private:
         if (tree.kind != level_shadow::TreeMode::Trunk &&
             tree.kind != level_shadow::TreeMode::Still &&
             tree.kind != level_shadow::TreeMode::Branch)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const bool cutout = tree.kind == level_shadow::TreeMode::Branch;
         if (cutout && draw.mode != level_shadow::Mode::Cutout)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (!cutout && draw.mode != level_shadow::Mode::Opaque)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         // Trees only carry the regular stride-32 set; branch UVs live at
         // byte 24 (Short4), opaque trees read no UVs.
         if (draw.stride != 32u || draw.alternate)
             return E_INVALIDARG;
         if (cutout && draw.uvOffset != 24u)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (!cutout && draw.uvOffset != 0u)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         ID3D12PipelineState* pso = treePipeline_.pso(tree.kind);
         if (pso == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         list->SetPipelineState(pso);
         if (bound != root)
         {
@@ -635,16 +644,16 @@ private:
         {
             t0 = D3D12_GPU_DESCRIPTOR_HANDLE{};
             if (!resolveT0(draw.image, nullptr, &t0))
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
         }
         if (t0.ptr != 0)
             list->SetGraphicsRootDescriptorTable(1, t0);
         else if (cutout)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         // Wind root words plus the VS wind table; shared heap, own slots.
         if (windTable.ptr == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         list->SetGraphicsRoot32BitConstants(2, 12, windWords, 0);
         list->SetGraphicsRootDescriptorTable(3, windTable);
 
@@ -687,7 +696,7 @@ private:
         if (FAILED(hr))
             return hr;
         if (slice.cpu == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         for (std::size_t i = 0; i < rows; ++i)
             std::memcpy(slice.cpu + i * 64, tree.instances[i].data, 64);
 

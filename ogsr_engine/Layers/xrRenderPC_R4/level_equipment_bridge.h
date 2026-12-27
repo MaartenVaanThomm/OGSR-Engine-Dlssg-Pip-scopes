@@ -65,6 +65,7 @@
 #include "../../Include/level_model_surface.h"
 #include "../../Include/level_skin.h"
 #include "../../Include/level_view.h"
+#include "../xrRender/r__dsgraph_structure.h"
 #include "level_skin_bridge.h"
 #include "level_lighting_bridge.h"
 
@@ -72,6 +73,36 @@ class R_dsgraph_structure;
 
 namespace level_equipment_bridge
 {
+// While 3DSS is zoomed the engine files strict back-to-front HUD surfaces in
+// mapHUD instead of mapHUDSorted. The equipment walk hands them to the native
+// HUD sorted harvest of the same frame (main view).
+// What the accepted equipment draws of one view actually were, for the
+// -level_equip_names row (tour coverage provable from the log).
+struct DrawnItem
+{
+    std::uint32_t frame = 0;
+    std::uint32_t parts = 0;
+    std::uint64_t partSet = 0; // order independent hash of the drawn child ids
+    std::uint64_t bones[2]{};  // visible-bone mask of the drawn model
+    std::string model, section, addons;
+};
+inline DrawnItem& drawnItem()
+{
+    static DrawnItem item;
+    return item;
+}
+
+struct ZoomedSorted
+{
+    u32 frame = 0;
+    std::vector<std::pair<float, R_dsgraph::_MatrixItemS>> items;
+};
+inline ZoomedSorted& zoomedSorted()
+{
+    static ZoomedSorted value;
+    return value;
+}
+
 
 // Frozen draw-list limit of level_skin::validate (draws per view, empty
 // included). Checked before any allocation so a runaway list fails, not grows.

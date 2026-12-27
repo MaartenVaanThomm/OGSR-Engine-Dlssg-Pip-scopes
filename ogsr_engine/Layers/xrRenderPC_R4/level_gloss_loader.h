@@ -69,6 +69,7 @@
 #include "../xrRender/xrRender_console.h"
 #include "level_lighting_bridge.h"
 #include "level_interactive.h"
+#include "../xrRender/r5_options.h"
 #include "r2_types.h"
 
 namespace level_gloss_loader {
@@ -87,6 +88,10 @@ struct State {
     // like the existing map.
     bool windArmed = false;
     uint32_t windImage = level_gloss::unused;
+    // Terrain puddles: the three level-independent textures of CBlender_BmmD.
+    uint32_t puddlePerlin = level_gloss::unused;
+    uint32_t puddleNormal = level_gloss::unused;
+    uint32_t puddleSplash = level_gloss::unused;
 };
 
 inline State& state() {
@@ -197,6 +202,29 @@ inline ResolveError resolve(const SPass* pass, level_gloss::Mode mode, const uin
         if (!(binding.scale > 0.f) || !std::isfinite(binding.scale))
             return ResolveError::Scale;
     }
+    // CBlender_BmmD names the mask after the base texture. A missing file takes
+    // the texture loader's placeholder, as in R4. Native only: hybrid has no
+    // puddles and refuses missing files.
+    if (mode == level_gloss::Mode::Terrain && level_interactive::nativeOnly()) {
+        const char* raw = base->cName.c_str();
+        const std::string baseName = normalizeName(raw);
+        if (baseName.empty()) {
+            failStage = 0;
+            return ResolveError::Base;
+        }
+        const std::string mask = baseName + "_puddles_mask";
+        const auto found = s.nameToId.find(mask);
+        if (found != s.nameToId.end()) {
+            binding.puddleMask = found->second;
+        } else if (appendNew) {
+            binding.puddleMask = static_cast<uint32_t>(cat.names.size());
+            cat.names.push_back(mask);
+            s.nameToId.emplace(mask, binding.puddleMask);
+        } else {
+            failStage = 0;
+            return ResolveError::Base;
+        }
+    }
     if (mode == level_gloss::Mode::Foliage) {
         binding.dry = ps_ssfx_florafixes_1.z;
         binding.wet = ps_ssfx_florafixes_1.w;
@@ -288,7 +316,7 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
             const SPass* pass = passHolder._get();
             if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
                 continue;
-            const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::enabled());
+            const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::terrainHigh());
             if (!variant)
                 continue;
             const auto mode = variant->mode;
@@ -346,7 +374,7 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
             const SPass* pass = passHolder._get();
             if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
                 continue;
-            const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::enabled());
+            const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::terrainHigh());
             if (!variant)
                 continue;
             const auto mode = variant->mode;
@@ -397,7 +425,7 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
             const SPass* pass = passHolder._get();
             if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
                 continue;
-            const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::enabled());
+            const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::terrainHigh());
             if (!variant)
                 continue;
             if (variant->parallax == level_gloss::Parallax::None)
@@ -523,6 +551,13 @@ inline bool load(const xr_vector<ref_shader>& shaders) {
         s.windImage = windId;
         s.windArmed = true;
     }
+    if (!detail::appendImageName("fx\\puddles_perlin", true, s.puddlePerlin) ||
+        !detail::appendImageName("fx\\water_normal", true, s.puddleNormal) ||
+        !detail::appendImageName("fx\\water_sbumpvolume", true, s.puddleSplash)) {
+        s = State{};
+        Msg("LEVELTEX error gloss_bad_puddles");
+        return false;
+    }
     s.ready = true;
     return true;
 }
@@ -546,7 +581,7 @@ inline bool bind(SPass* pass, level_gloss::Binding& out) {
     if (!pass->ps._get() || pass->ps->cName.c_str() == nullptr)
         return false;
     // Resolve the three static material decisions once per live group.
-    const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::enabled());
+    const auto* variant = level_gloss::findVariant(pass->ps->cName.c_str(), level_interactive::terrainHigh());
     if (!variant)
         return false;
     const auto mode = variant->mode;
@@ -620,7 +655,7 @@ inline bool bind(SPass* pass, level_gloss::Binding& out) {
         if (binding.parallax == level_gloss::Parallax::Classic) {
             binding.parallaxHeight = ps_r2_df_parallax_h;
         } else {
-            if (!ps_r2_ls_flags.test(R2FLAG_STEEP_PARALLAX) || ps_ssfx_pom_refine)
+            if (!ps_r2_ls_flags.test(R2FLAG_STEEP_PARALLAX) || r5_options::pick<BOOL>(ps_ssfx_pom_refine, FALSE))
                 return false;
             binding.pom[0] = ps_ssfx_pom.x;
             binding.pom[1] = ps_ssfx_pom.y;

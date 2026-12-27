@@ -13,6 +13,7 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "level_texture.h"
@@ -50,12 +51,20 @@ struct Image {
     std::vector<std::uint8_t> bytes{};
 };
 
-inline constexpr std::uint32_t maxImages = 512;
+inline constexpr std::uint32_t maxImages = 2048;
 inline constexpr std::uint32_t maxGeometries = 4096;
 inline constexpr std::uint32_t maxVertices = 1048576;
 inline constexpr std::uint64_t maxImageBytes = 128ULL << 20;
 inline constexpr std::uint64_t maxTextureBytes = 768ULL << 20;
 inline constexpr std::uint64_t maxGeometryBytes = 256ULL << 20;
+
+// Names that hit a cap or a broken sequence: not read again until the cache is cleared.
+struct FailedNames {
+    std::unordered_set<std::string> names;
+    bool known(const std::string& name) const { return names.count(name) != 0; }
+    // True the first time only, so the caller logs once.
+    bool remember(const std::string& name) { return names.insert(name).second; }
+};
 
 namespace detail {
 

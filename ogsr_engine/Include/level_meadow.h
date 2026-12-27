@@ -119,6 +119,12 @@ inline constexpr std::uint32_t kMaxMeshVertices = 65536;
 inline constexpr std::uint32_t kMaxMeshIndices = 393216;
 inline constexpr std::uint32_t kMaxSetupCount = 16;
 
+// R4 passes the bender setting through as a float and the grass shader loops
+// while b < y, so a fractional y runs ceil(y) benders.
+inline float benderCount(float y) noexcept {
+    return std::ceil(y);
+}
+
 namespace detail {
 
 inline constexpr std::uint64_t kFnvOffsetBasis = 14695981039346656037ULL; // 0xcbf29ce484222325

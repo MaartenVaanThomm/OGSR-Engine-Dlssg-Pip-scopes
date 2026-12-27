@@ -1,6 +1,7 @@
 #include "mini_test.h"
 
 #include "../ogsr_engine/Include/level_transparent.h"
+#include "../ogsr_engine/Include/level_preview.h"
 
 #include <cmath>
 #include <cstddef>
@@ -366,6 +367,9 @@ TEST(LevelTransparent, ClassifyMissesLeaveOutUntouched) {
     CHECK(!classify("model_def_lplanes_1", "models_collimsight", 0, f));
     CHECK(!classify("model_def_lplanes_1", "base_lplanes", 0, f));
     CHECK(!classify("model_def_lplanes_1", "base_lplanes", 2, f));
+    CHECK(!classify("model_distort4ghost_0", "particle_hard", 0, f));
+    CHECK(!classify("model_distort4ghost_1", "particle_distort", 3, f));
+    CHECK(!classify("model_distort_5", "particle_distort", 5, f));
     CHECK(!classify("model_def_lplanes_0", "base_lplanes", 1, f));
     CHECK(!classify("model_distort4glass_1", "particle_distort", 0, f));
     CHECK(!classify("3dss_reticle_0", "3dss_reticle", 1, f));
@@ -633,7 +637,7 @@ TEST(LevelTransparent, ValidatePlacement) {
     scopeDistort.distort = {MakeGlass(rigid, vp, 0)};
     scopeDistort.distort[0].family = Family::Scope;
     CHECK(NeitherPath(scopeDistort, vp, cat, tex));
-    for (std::uint32_t raw : {0u, 8u}) {
+    for (std::uint32_t raw : {0u, 9u}) {
         Stream unknown = glassSorted;
         unknown.sorted = {MakePlanes(rigid, vp, 0, 1.f)};
         unknown.sorted[0].family = static_cast<Family>(raw);
@@ -702,17 +706,17 @@ TEST(LevelTransparent, ValidateModelMirror) {
     Draw planesTwo = MakePlanes(skinPlanes2, vp, 0, 1.f);
     FillSkinnedModel(planesTwo, skinPlanes2, vp);
     planesTwo.normals = MakeNormals(skinPlanes2->vb.size());
-    CHECK(NeitherPath(SingleDraw(planesTwo), vp, cat, tex)); // planes allows 0..1 only
+    CHECK(!NeitherPath(SingleDraw(planesTwo), vp, cat, tex)); // M3: planes 0..4
     Draw diffuseOne = MakePlanes(skin1, vp, 0, 1.f);
     diffuseOne.family = Family::Diffuse;
     diffuseOne.hemi = 0.25f;
     diffuseOne.sun = 0.5f;
     FillSkinnedModel(diffuseOne, skin1, vp);
     diffuseOne.normals = MakeNormals(skin1->vb.size());
-    CHECK(NeitherPath(SingleDraw(diffuseOne), vp, cat, tex)); // diffuse stays rigid
+    CHECK(BothPaths(SingleDraw(diffuseOne), vp, cat, tex)); // diffuse 0..4
     Draw collimatorRigid = MakePlanes(rigid, vp, 0, 1.f);
     collimatorRigid.family = Family::Collimator;
-    CHECK(NeitherPath(SingleDraw(collimatorRigid), vp, cat, tex)); // needs 1
+    CHECK(!NeitherPath(SingleDraw(collimatorRigid), vp, cat, tex)); // M3: 0..4
     const float q = Quant(0.4f);
     const float w2[4] = {1.f - q, q, 0.f, 0.f};
     auto skin2 = MakeSkinnedMesh(2, w2, kZeroJoints);
@@ -720,7 +724,7 @@ TEST(LevelTransparent, ValidateModelMirror) {
     FillSkinnedModel(envTwo, skin2, vp);
     envTwo.normals = MakeNormals(skin2->vb.size());
     CHECK(level_shadow_model::validateDraw(envTwo.model, vp, true));
-    CHECK(NeitherPath(SingleDraw(envTwo), vp, cat, tex)); // header allows 0..1
+    CHECK(BothPaths(SingleDraw(envTwo), vp, cat, tex)); // environment 0..4
     // ST covers the whole mesh; PM accepts a real partial window.
     Draw partial = MakePlanes(rigid, vp, 0, 1.f);
     partial.model.type = 5;
@@ -919,6 +923,192 @@ TEST(LevelTransparent, ValidateLightmap) {
     CHECK(!validate(SingleDraw(good), vp, cat, texNotReady, false));
 }
 
+TEST(LevelTransparent, M3SightPairs) {
+    Family f{};
+    CHECK(classify("model_def_lplanes_2", "models_collimsight", 2, f));
+    CHECK(f == Family::Collimator && addedInM3(f, 2));
+    CHECK(!addedInM3(Family::Collimator, 1));
+    CHECK(classify("model_def_lplanes_2", "base_lplanes", 2, f) && addedInM3(f, 2));
+    CHECK(!addedInM3(Family::Planes, 1));
+    CHECK(classify("model_def_lplanes_0", "models_condition", 0, f) && f == Family::Condition);
+    CHECK(classify("model_def_lplanes_0", "models_exohealth", 0, f) && f == Family::ExoHealth);
+    CHECK(classify("model_def_lplanes_0", "models_lfo_light_dot_weapons", 0, f) && f == Family::LfoDot);
+    CHECK(classify("model_def_lplanes_1", "models_exoscreen", 1, f) && f == Family::ExoScreen);
+    CHECK(addedInM3(f, 1));
+    CHECK(!classify("model_def_lplanes_1", "models_condition", 0, f));
+}
+
 } // namespace
 
 
+
+// M3 S8: the HUD list is validated against its own matrices.
+TEST(LevelTransparent, ValidateHudList) {
+    float vp[16];
+    Identity(vp);
+    const Catalog cat;
+    const TextureCatalog tex;
+    const auto Check = [&](const Stream& x, const float* m) { return validate(x, m, cat, tex, true); };
+    Stream s;
+    s.active = true;
+    s.generation = 1;
+    s.hud.push_back(MakePlanes(MakeRigidMesh(), vp, 0, 1.f));
+    CHECK(!Check(s, vp)); // HUD matrices still zero
+    Identity(s.hudViewProjection);
+    Identity(s.hudView);
+    CHECK(Check(s, vp));
+    Stream screen = s; // the held 3D PDA screen is a HUD draw
+    screen.hud[0].family = Family::PdaScreen;
+    CHECK(Check(screen, vp));
+    Stream dup = s;
+    dup.hud.push_back(s.hud[0]);
+    CHECK(!Check(dup, vp));
+    Stream inactive;
+    inactive.hud = s.hud;
+    CHECK(!Check(inactive, vp));
+}
+
+// M3 S9: the distort-model pairs and their lists.
+TEST(LevelTransparent, ValidateDistortModels) {
+    float vp[16];
+    Identity(vp);
+    const Catalog cat;
+    const TextureCatalog tex;
+    Family family{};
+    CHECK(classify("model_distort_0", "particle_hard", 0, family) && family == Family::DistortColour);
+    CHECK(classify("model_distort_1", "particle_distort", 1, family) && family == Family::DistortMask);
+    Stream s;
+    s.active = true;
+    s.generation = 1;
+    Draw d = MakePlanes(MakeRigidMesh(), vp, 0, 0.f);
+    d.family = Family::DistortColour;
+    s.priority = {d};
+    CHECK(validate(s, vp, cat, tex, true));
+    Stream wrongList;
+    wrongList.active = true;
+    wrongList.generation = 1;
+    wrongList.sorted = {d}; // xdistortcolorl: strict-sorted colour pass
+    CHECK(validate(wrongList, vp, cat, tex, true));
+    d.family = Family::DistortMask;
+    Stream mask;
+    mask.active = true;
+    mask.generation = 1;
+    mask.distort = {d};
+    CHECK(validate(mask, vp, cat, tex, true));
+    mask.distort[0].family = Family::DistortMaskAlpha;
+    CHECK(validate(mask, vp, cat, tex, true));
+    mask.sorted = mask.distort;
+    CHECK(!validate(mask, vp, cat, tex, true));
+}
+
+TEST(LevelTransparent, HudDistortSkinnedPairs) {
+    Family f{};
+    for (std::uint32_t n = 0; n <= 4u; ++n) {
+        const std::string d = std::to_string(n);
+        CHECK(classify("model_distort_" + d, "particle_distort", n, f));
+        CHECK(f == Family::DistortMask);
+        CHECK(classify("model_distort4ghost_" + d, "particle_distort", n, f));
+        CHECK(f == Family::DistortMask);
+        CHECK(classify("model_distort4glass_" + d, "particle_distort", n, f));
+        CHECK(f == Family::Glass);
+    }
+}
+
+// M3 smoke: the first additive sprite asks for priority-1 meshes before any
+// sorted flush. Rejecting that failed every world frame with particles.
+TEST(LevelTransparent, OnlyGlassWaitsForSortedFlush)
+{
+    CHECK(level_transparent::phaseMayIssue(false, false)); // priority-1 and sorted slices
+    CHECK(level_transparent::phaseMayIssue(true, true));
+    CHECK(!level_transparent::phaseMayIssue(true, false));
+}
+
+// Lead 44A: the pairs M3 added are native only.
+TEST(LevelTransparent, M3PairsAreMarked)
+{
+    using level_transparent::Family;
+    CHECK(level_transparent::addedInM3(Family::DistortColour, 0u));
+    CHECK(level_transparent::addedInM3(Family::DistortMask, 0u));
+    CHECK(level_transparent::addedInM3(Family::Glass, 2u));
+    CHECK(!level_transparent::addedInM3(Family::Glass, 1u));
+    CHECK(!level_transparent::addedInM3(Family::Collimator, 1u));
+}
+
+TEST(LevelTransparent, ScopeReticleDistortPairs)
+{
+    using level_transparent::isScopeReticleDistort;
+    CHECK(isScopeReticleDistort("3dss_reticle_2", "3dss_reticle", 2));
+    CHECK(isScopeReticleDistort("3dss_reticle_0", "3dss_reticle_pso", 0));
+    CHECK(isScopeReticleDistort("3dss_reticle_4", "3dss_reticle_susat", 4));
+    CHECK(!isScopeReticleDistort("3dss_reticle_2", "3dss_reticle", 1));
+    CHECK(!isScopeReticleDistort("3dss_reticle_5", "3dss_reticle", 5));
+    CHECK(!isScopeReticleDistort("3dss_reticle", "3dss_reticle", 0));
+    CHECK(!isScopeReticleDistort("3dss_base_2", "3dss_reticle", 2));
+    CHECK(!isScopeReticleDistort("3dss_reticle_2", "3dss_lplanes", 2));
+}
+
+TEST(LevelTransparent, RemainingInfluenceCounts)
+{
+    using level_transparent::Family;
+    const struct { const char* vs; const char* ps; uint32_t n; Family family; } rows[] = {
+        {"model_env_lq_2", "model_env_lq", 2, Family::Environment},
+        {"model_env_lq_4", "model_env_lq", 4, Family::Environment},
+        {"model_def_lq_3", "model_def_lq", 3, Family::Diffuse},
+        {"model_def_lplanes_4", "base_lplanes", 4, Family::Planes},
+        {"model_def_lplanes_3", "models_collimsight", 3, Family::Collimator},
+        {"model_def_lplanes_2", "models_condition", 2, Family::Condition},
+        {"model_distort_4", "particle_hard", 4, Family::DistortColour},
+    };
+    for (const auto& r : rows) {
+        Family f{};
+        CHECK(level_transparent::classify(r.vs, r.ps, r.n, f));
+        CHECK(f == r.family);
+        CHECK(level_transparent::detail::allowedInfluences(r.family, r.n));
+        CHECK(level_transparent::addedInM3(r.family, r.n));
+    }
+    CHECK(!level_transparent::addedInM3(Family::Environment, 1));
+    CHECK(!level_transparent::addedInM3(Family::Diffuse, 0));
+}
+
+namespace {
+TEST(LevelTransparent, ClosedPdaScreenIsARigidNativeOnlyPair)
+{
+    level_transparent::Family f{};
+    CHECK(level_transparent::classify("models_pda_screen_0", "models_pda_screen", 0, f) &&
+        f == level_transparent::Family::PdaScreen);
+    CHECK(!level_transparent::classify("models_pda_screen_0", "models_pda_screen", 1, f));
+    CHECK(level_transparent::addedInM3(level_transparent::Family::PdaScreen, 0));
+    CHECK(!level_transparent::hudSight(level_transparent::Family::PdaScreen));
+}
+} // namespace
+
+// Item 141: the interactive fallback empties every list validate() reads, so a
+// bad draw in any one of them does not stop native drawing.
+TEST(LevelTransparent, FallbackCoversEveryList) {
+    float vp[16];
+    Nonsymmetric(vp);
+    Catalog cat;
+    CHECK(MakeCatalog(cat));
+    TextureCatalog tex;
+    MakeTextures(tex);
+    auto rigid = MakeRigidMesh();
+    for (int list = 0; list < 4; ++list) {
+        Stream s;
+        s.active = true;
+        s.generation = 1u;
+        Draw bad = MakePlanes(rigid, vp, 0u, 0.f);
+        bad.model.wvp[0] += 10.f;
+        std::vector<Draw>* target[4] = {&s.sorted, &s.distort, &s.priority, &s.hud};
+        target[list]->push_back(bad);
+        std::memcpy(s.hudViewProjection, vp, sizeof(s.hudViewProjection));
+        std::memcpy(s.hudView, vp, sizeof(s.hudView));
+        CHECK(!validate(s, vp, cat, tex, false));
+        int reports = 0;
+        CHECK(level_transparent::withDrawLists(s, [&](auto&... lists) {
+            return level_preview::validateOptional(
+                true, [&] { return validate(s, vp, cat, tex, false); }, [&] { ++reports; }, lists...);
+        }));
+        CHECK(reports == 1);
+        CHECK(target[list]->empty());
+    }
+}

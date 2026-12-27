@@ -100,6 +100,7 @@
 #include "../xrRender/LightTrack.h"
 #include "../xrRender/r__dsgraph_structure.h"
 #include "../xrRenderDX10/dx10StateUtils.h"
+#include "level_equipment_bridge.h"
 #include "level_gloss_loader.h"
 #include "level_lighting_bridge.h"
 #include "level_preview_bridge.h"
@@ -416,6 +417,10 @@ inline bool trySkipPda(const SPass* pass, dxRender_Visual* visual, const char* v
             pdaFloatBits(params.pdaZ), pdaFloatBits(params.dropsY));
         return true;
     }
+    // A closed screen in rain or still fading out is drawn (family PdaScreen).
+    if (HW.nativeOnly && !stateMissing && influences == 0u && (params.dropsY > 0.f || params.vision > 0.f) &&
+        params.pdaX == 0.f && params.pdaY == 0.f && params.pdaZ == 0.f)
+        return false;
     if (stateMissing)
         reason = Reason::kRgbBlend;
     if (level_preview::omit(level_preview::Issue::DrawInput, list ? list : "transparent", "pda_unsupported", vsn, psn))
@@ -484,11 +489,14 @@ inline bool considerModelDraw(level_transparent::Draw& draw, const Item& item, c
         return false;
     const STextureList* list = pass->T._get();
     const bool wantCube = (family == level_transparent::Family::Environment);
-    if (list == nullptr || list->size() != (wantCube ? 2u : 1u))
+    const bool pdaScreen = family == level_transparent::Family::PdaScreen;
+    if (list == nullptr || list->size() != (pdaScreen ? 4u : wantCube ? 2u : 1u))
         return reject(vsn, psn, "stage_count_invalid");
     const CTexture* stages[2] = {};
     for (const auto& entry : *list)
     {
+        if (pdaScreen)
+            break; // drops only: t0 is the rain texture below
         if (entry.first >= 2u || (entry.first == 1u && !wantCube))
             return reject(vsn, psn, "stage_unexpected");
         if (stages[entry.first] != nullptr)
@@ -497,12 +505,12 @@ inline bool considerModelDraw(level_transparent::Draw& draw, const Item& item, c
         if (stages[entry.first] == nullptr)
             return reject(vsn, psn, "stage_null");
     }
-    if (stages[0] == nullptr || (wantCube && stages[1] == nullptr))
+    if (!pdaScreen && (stages[0] == nullptr || (wantCube && stages[1] == nullptr)))
         return reject(vsn, psn, "stage_missing");
-    const char* baseName = stages[0]->cName.c_str();
+    const char* baseName = pdaScreen ? "fx\\hud_rain" : stages[0]->cName.c_str();
     if (baseName == nullptr || baseName[0] == '\0')
         return reject(vsn, psn, "stage_bad_name");
-    std::shared_ptr<const level_model_surface::Image> base = level_model_images::resolve(baseName);
+    std::shared_ptr<const level_model_surface::Image> base = level_model_images::resolveAnimated(baseName);
     if (base == nullptr)
         return reject(vsn, psn, "stage_image_missing");
     if (!level_model_surface::validateImage(*base, false))
@@ -550,6 +558,7 @@ inline bool considerModelDraw(level_transparent::Draw& draw, const Item& item, c
         return false;
     draw.ordinal = ordinal;
     draw.family = family;
+    draw.fadeScale = std::string_view(vsn).starts_with("model_distort4ghost_") ? 1.3f : 0.f;
     draw.distance2 = distance2;
     draw.lod = lod;
     draw.model = std::move(geometry);
@@ -662,11 +671,13 @@ inline bool considerLightmapDraw(level_transparent::Draw& draw, const R_dsgraph:
 // their ordinals. Scope never joins the sorted list.
 inline void considerSortedNode(level_transparent::Stream& stream, float key,
     const R_dsgraph::_MatrixItemS& item, const Fmatrix& liveVp,
-    uint32_t ordinal, uint32_t dev, uint32_t play, bool pip, bool mainPass)
+    uint32_t ordinal, uint32_t dev, uint32_t play, bool pip, bool mainPass,
+    bool hud = false)
 {
     if (level_live_bridge::state().failed)
         return;
-    if (stream.sorted.size() >= level_transparent::kMaxDraws)
+    std::vector<level_transparent::Draw>& list = hud ? stream.hud : stream.sorted;
+    if (list.size() >= level_transparent::kMaxDraws)
     {
         failRow("sorted_draw_limit");
         return;
@@ -743,7 +754,23 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
         return;
     }
     level_transparent::Family family{};
-    if (!level_transparent::classify(vsn, psn, influences, family))
+    const bool known = level_transparent::classify(vsn, psn, influences, family) &&
+        (HW.nativeOnly || !level_transparent::addedInM3(family, influences));
+    if (hud && (!known || family == level_transparent::Family::Lightmap ||
+            family == level_transparent::Family::Glass || family == level_transparent::Family::Scope ||
+            family == level_transparent::Family::DistortMask))
+    {
+        // HUD pairs outside the model families stay a named omission.
+        static std::vector<std::string> logged;
+        const std::string pair = std::string(vsn) + ' ' + psn;
+        if (std::find(logged.begin(), logged.end(), pair) == logged.end())
+        {
+            logged.push_back(pair);
+            Msg("R5OMIT %u hud_sorted not_drawn %s", dev, pair.c_str());
+        }
+        return;
+    }
+    if (!known)
     {
         if (level_preview::omit(level_preview::Issue::Shader, "sorted", "unknown_pair", vsn, psn))
             return;
@@ -754,6 +781,12 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     {
         if (!level_preview::omit(level_preview::Issue::PassLayout, "transparent", "scope_reserved_sorted", vsn, psn))
             reject(vsn, psn, "scope_reserved_sorted");
+        return;
+    }
+    if (family == level_transparent::Family::DistortMask)
+    {
+        if (!level_preview::omit(level_preview::Issue::PassLayout, "transparent", "family_distort_only", vsn, psn))
+            reject(vsn, psn, "family_distort_only");
         return;
     }
     if (family == level_transparent::Family::Glass)
@@ -773,7 +806,7 @@ inline void considerSortedNode(level_transparent::Stream& stream, float key,
     {
         return;
     }
-    stream.sorted.push_back(std::move(draw));
+    list.push_back(std::move(draw));
 }
 
 // One mapDistort item, visited pass then item order with calcLOD(item.ssa)
@@ -843,12 +876,36 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
         Msg("LEVELZTL %u %u %s 3 %u %.64s", dev, play, pip ? "pip" : "main", ordinal, vsn);
         return;
     }
+    if (HW.nativeOnly && level_transparent::isScopeReticleDistort(vsn, psn, influences))
+    {
+        static std::vector<std::string> logged;
+        const std::string pair = std::string(vsn) + ' ' + psn;
+        if (std::find(logged.begin(), logged.end(), pair) == logged.end())
+        {
+            logged.push_back(pair);
+            Msg("R5OMIT %u distort scope_reticle_not_drawn %s", dev, pair.c_str());
+        }
+        return;
+    }
     level_transparent::Family family{};
-    if (!level_transparent::classify(vsn, psn, influences, family))
+    if (!level_transparent::classify(vsn, psn, influences, family) ||
+        (!HW.nativeOnly && level_transparent::addedInM3(family, influences)))
     {
         if (level_preview::omit(level_preview::Issue::Shader, "distort", "unknown_pair", vsn, psn))
             return;
         reject(vsn, psn, "unknown_pair");
+        return;
+    }
+    if (family == level_transparent::Family::PdaScreen)
+    {
+        // R4 also writes the closed screen's drop alpha into the distortion
+        // mask; not drawn natively.
+        static bool logged = false;
+        if (!logged)
+        {
+            logged = true;
+            Msg("R5OMIT %u pda_screen_distort reason=drops_only", dev);
+        }
         return;
     }
     if (family == level_transparent::Family::Scope)
@@ -859,7 +916,30 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
             reject(vsn, psn, "lightmap_sorted_only");
         return;
     }
-    if (family != level_transparent::Family::Glass)
+    if (family == level_transparent::Family::DistortMask)
+    {
+        static const bool maskOmitted = strstr(Core.Params, "-s9omit") != nullptr;
+        if (maskOmitted)
+            return;
+        // R4 takes the blend from the model's l_special: xdistortcolor uses
+        // source colour, xdistortcolorl source alpha.
+        D3D_BLEND_DESC desc;
+        dx10StateUtils::ResetDescription(desc);
+        if (pass->state._get())
+            pass->state->state_code.UpdateDesc(desc);
+        const auto& rt = desc.RenderTarget[0];
+        if (pass->state._get() && rt.BlendEnable && rt.DestBlend == D3D_BLEND_INV_SRC_ALPHA &&
+            rt.SrcBlend == D3D_BLEND_SRC_ALPHA)
+            family = level_transparent::Family::DistortMaskAlpha;
+        else if (!pass->state._get() || !rt.BlendEnable || rt.DestBlend != D3D_BLEND_INV_SRC_ALPHA ||
+            rt.SrcBlend != D3D_BLEND_SRC_COLOR)
+        {
+            if (!level_preview::omit(level_preview::Issue::RenderState, "distort", "distort_blend", vsn, psn))
+                reject(vsn, psn, "distort_blend");
+            return;
+        }
+    }
+    else if (family != level_transparent::Family::Glass)
     {
         if (!level_preview::omit(level_preview::Issue::PassLayout, "transparent", "family_distort_only", vsn, psn))
             reject(vsn, psn, "family_distort_only");
@@ -870,6 +950,42 @@ inline void considerDistortItem(level_transparent::Stream& stream, const SPass* 
             family, influences, vsn, psn, mainPass, reject))
         return;
     stream.distort.push_back(std::move(draw));
+}
+
+// M3 S9: one priority-1 non-particle item of the particle additive walk. Only
+// the model_distort + particle_hard colour pass is drawn; everything else
+// stays a named omission, once per pair.
+inline void considerPriorityItem(level_transparent::Stream& stream, const SPass* pass,
+    const R_dsgraph::_MatrixItem& item, const Fmatrix& liveVp,
+    uint32_t ordinal, uint32_t dev, uint32_t play, bool pip, bool mainPass)
+{
+    const char* vsn = pass != nullptr ? detail::vsName(pass) : nullptr;
+    const char* psn = pass != nullptr ? detail::psName(pass) : nullptr;
+    auto omitRow = [&](const char* reason) {
+        static std::vector<std::string> logged;
+        const std::string row = std::string(vsn != nullptr ? vsn : "-") + ' ' + (psn != nullptr ? psn : "-") + ' ' + reason;
+        if (std::find(logged.begin(), logged.end(), row) != logged.end())
+            return;
+        logged.push_back(row);
+        Msg("R5OMIT %u dynamic_priority1 not_drawn %s", dev, row.c_str());
+    };
+    const std::string_view vs = vsn != nullptr ? vsn : "";
+    if (psn == nullptr || std::string_view(psn) != "particle_hard" || (vs.size() != 15u || vs.substr(0u, 14u) != "model_distort_" || vs[14] < '0' || vs[14] > '4'))
+        return omitRow("pair");
+    auto reject = [&](const char*, const char*, const char* reason) {
+        omitRow(reason != nullptr ? reason : "input");
+        return false;
+    };
+    uint32_t influences = 0;
+    if (!detail::influenceOf(item.pVisual, vsn, psn, influences, reject))
+        return;
+    level_transparent::Family family{};
+    if (!level_transparent::classify(vsn, psn, influences, family))
+        return omitRow("influences");
+    level_transparent::Draw draw{};
+    if (considerModelDraw(draw, item, pass, liveVp, ordinal, calcLOD(item.ssa), 0.f, family, influences, vsn, psn,
+            mainPass, reject))
+        stream.priority.push_back(std::move(draw));
 }
 
 // Passive mapSorted/mapDistort harvest of this view: called after the
@@ -922,6 +1038,42 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
         return;
     }
     out.transparent.affects = affects;
+    {
+        const Fvector& pda = shader_exports.get_pda_params();
+        out.transparent.pdaAffects[0] = pda.x;
+        // cl_pda_params: m_affects = (x, y, screen vision, z); the screen alpha is m_affects.z.
+        out.transparent.pdaAffects[2] = shader_exports.get_pda_screen_vision();
+        // Emission glitches and the loading picture of models_pda_screen.ps are not drawn.
+        static bool logged = false;
+        if (!logged && pda.x >= 0.08f)
+        {
+            logged = true;
+            Msg("R5OMIT %u pda_screen_glitch affects=%f", Device.dwFrame, pda.x);
+        }
+    }
+    // The words R4's cl_actor_params, cl_pda_params, cl_hud_params and
+    // ssfx_hud_drops_1 setups write for the sight pairs.
+    {
+        const auto& actor = shader_exports.get_actor_params();
+        const auto& pda = shader_exports.get_pda_params();
+        const auto& hud = shader_exports.get_hud_params();
+        const float words[4][4] = {
+            {actor.x, actor.y, actor.z, g_pGamePersistent->Environment().USED_COP_WEATHER ? 1.f : 0.f},
+            {pda.x, pda.y, shader_exports.get_pda_screen_vision(), pda.z},
+            {hud.x, hud.y, hud.z, hud.w},
+            {ps_ssfx_hud_drops_1.x, ps_ssfx_hud_drops_1.y, ps_ssfx_hud_drops_2.x, ps_ssfx_hud_drops_1.w}};
+        for (const auto& row : words)
+            for (const float word : row)
+                if (!std::isfinite(word))
+                {
+                    failRow("trans_sight_words_not_finite");
+                    return;
+                }
+        std::memcpy(out.transparent.actorParams, words[0], sizeof(words[0]));
+        std::memcpy(out.transparent.affectParams, words[1], sizeof(words[1]));
+        std::memcpy(out.transparent.hudParams, words[2], sizeof(words[2]));
+        std::memcpy(out.transparent.hudDrops, words[3], sizeof(words[3]));
+    }
 
     // Current full transform: bitwise the live viewProjection the commit
     // joins this stream against.
@@ -966,6 +1118,101 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
             considerSortedNode(out.transparent, current->first, current->second, liveVp, ordinal, dev, play, pip, mainPass);
             ++ordinal;
             current = current->left;
+        }
+        if (level_live_bridge::state().failed)
+            return;
+        // M3 S9: the same walk and ordinals as level_particle_bridge.h.
+        static const bool priorityOmitted = strstr(Core.Params, "-s9omit") != nullptr;
+        uint32_t priorityOrdinal = 0;
+        for (const auto& group : dsgraph.mapMatrixPasses[1][0])
+        {
+            if (!HW.nativeOnly)
+                break; // M3 S9 is native only
+            if (group.second.items == nullptr)
+                break; // the particle harvest fails the view for this
+            for (const auto& item : *group.second.items)
+            {
+                if (priorityOrdinal < 65536u && item.pVisual != nullptr && item.pVisual->Type != MT_PARTICLE_EFFECT)
+                {
+                    if (priorityOmitted)
+                    {
+                        static bool priorityOmitLogged = false;
+                        if (!priorityOmitLogged)
+                            Msg("R5OMIT %u dynamic_priority1 not_drawn reason=s9omit", dev);
+                        priorityOmitLogged = true;
+                    }
+                    else if (out.transparent.priority.size() < level_transparent::kMaxDraws)
+                        considerPriorityItem(out.transparent, group.first, item, liveVp, priorityOrdinal, dev, play, pip,
+                            mainPass);
+                }
+                ++priorityOrdinal;
+            }
+        }
+        static std::size_t priorityLogged = 0;
+        if (priorityLogged != out.transparent.priority.size())
+        {
+            priorityLogged = out.transparent.priority.size();
+            Msg("LEVELPRIORITY1 %u %u draws=%u", dev, play, static_cast<uint32_t>(priorityLogged));
+        }
+        if (level_live_bridge::state().failed)
+            return;
+        // M3 S8: mapHUDSorted, same back-to-front walk, main view only.
+        const level_equipment_bridge::ZoomedSorted& zoomed = level_equipment_bridge::zoomedSorted();
+        const bool hasZoomed = zoomed.frame == Device.dwFrame && !zoomed.items.empty();
+        static const bool hudOmitted = strstr(Core.Params, "-s8omit") != nullptr;
+        if (HW.nativeOnly && !pip && (!dsgraph.mapHUDSorted.empty() || hasZoomed) && hudOmitted)
+        {
+            static bool hudOmitLogged = false;
+            if (!hudOmitLogged)
+                Msg("R5OMIT %u hud_sorted not_drawn reason=s8omit", dev);
+            hudOmitLogged = true;
+        }
+        else if (HW.nativeOnly && !pip && (!dsgraph.mapHUDSorted.empty() || hasZoomed))
+        {
+            static_assert(sizeof(out.transparent.hudViewProjection) == sizeof(Fmatrix));
+            std::memcpy(out.transparent.hudViewProjection, &Device.mFullTransform_hud, sizeof(Fmatrix));
+            std::memcpy(out.transparent.hudView, &Device.mView_hud, sizeof(Fmatrix));
+            Fmatrix hudVp = Device.mFullTransform_hud;
+            current = dsgraph.mapHUDSorted.begin();
+            uint32_t hudOrdinal = 0;
+            while ((current != nullptr || !stack.empty()) && !level_live_bridge::state().failed)
+            {
+                while (current != nullptr)
+                {
+                    if (stack.size() >= level_transparent::kMaxDraws - hudOrdinal)
+                    {
+                        failRow("hud_traverse_limit");
+                        return;
+                    }
+                    stack.push_back(current);
+                    current = current->right;
+                }
+                current = stack.back();
+                stack.pop_back();
+                considerSortedNode(out.transparent, current->first, current->second, hudVp, hudOrdinal, dev, play, pip,
+                    mainPass, true);
+                ++hudOrdinal;
+                current = current->left;
+            }
+            if (hasZoomed)
+            {
+                auto items = zoomed.items;
+                std::stable_sort(items.begin(), items.end(),
+                    [](const auto& a, const auto& b) { return a.first > b.first; });
+                for (const auto& [key, value] : items)
+                {
+                    if (hudOrdinal >= level_transparent::kMaxDraws || level_live_bridge::state().failed)
+                        break;
+                    considerSortedNode(out.transparent, key, value, hudVp, hudOrdinal, dev, play, pip, mainPass, true);
+                    ++hudOrdinal;
+                }
+            }
+            static std::size_t hudLogged = SIZE_MAX;
+            if (hudLogged != out.transparent.hud.size())
+            {
+                hudLogged = out.transparent.hud.size();
+                Msg("LEVELHUDSORTED %u %u draws=%u items=%u", dev, play, static_cast<uint32_t>(hudLogged), hudOrdinal);
+            }
         }
         if (level_live_bridge::state().failed)
             return;

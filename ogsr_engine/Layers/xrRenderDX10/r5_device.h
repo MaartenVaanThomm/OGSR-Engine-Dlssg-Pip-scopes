@@ -17,6 +17,9 @@
 #include <dxgi1_4.h> // IDXGISwapChain3::GetCurrentBackBufferIndex
 #include <vector>
 
+#include "../../Include/level_dynamic_wallmark.h"
+#include "../../Include/level_world_ui.h"
+
 // N6 M4 UI pass (A): portable frame/result declared by B in
 // Include/level_ui.h. Forward-declared here so this standalone header
 // stays free of C++ standard library includes; r5_device.cpp includes
@@ -29,6 +32,10 @@ struct Result;
 
 namespace r5
 {
+// Attaches world-space UI to the queued main view of the same frame.
+bool enqueueWorldUi(level_world_ui::Stream&& stream);
+// Engine wallmarks of the view about to be enqueued.
+bool enqueueDynamicWallmarks(level_dynamic_wallmark::Stream&& stream);
 // Maximum swapchain buffer index tracking. present() fails closed if the
 // swapchain reports an index at or above this.
 inline constexpr unsigned kMaxBuffers = 8;
@@ -80,6 +87,11 @@ HRESULT createNativeCoreProbe(IDXGIAdapter* adapter, unsigned flags);
 // Verifies only after retirement at ring reuse and drain, so the count
 // grows at drain/resize; it survives teardown for shutdown logging.
 unsigned long long nativeRetired();
+
+// Native-only: whether a world frame was presented since creation or a resize.
+bool worldPresentedSinceReset() noexcept;
+// Every swap chain resize, a vid_restart at the same size included.
+void noteDeviceReset() noexcept;
 
 // Native-only screen capture (save thumbnail, screenshot key): the last
 // presented image, tight rows of 4 bytes per pixel in `format` (RGBA8 or
@@ -154,7 +166,8 @@ const char* presentFailureStep();
 const char* presentFailureLiveCall();
 
 HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval, unsigned presentFlags,
-    const level_ui::Frame* ui = nullptr, level_ui::Result* uiResult = nullptr);
+    const level_ui::Frame* ui = nullptr, level_ui::Result* uiResult = nullptr,
+    const level_ui::Frame* pda = nullptr);
 
 // Back-buffer resource format from the most recent successful live present.
 DXGI_FORMAT lastLiveOutputFormat();
@@ -214,7 +227,24 @@ struct TeardownStatus
     unsigned refs = 0;
     unsigned errors = 0;
     unsigned warnings = 0;
+    // Result of destroy()'s own idle wait, the removal reason when it failed,
+    // and whether objects were kept because the GPU may still read them.
+    HRESULT idle = S_OK;
+    HRESULT removed = S_OK;
+    bool abandoned = false;
+    // Set by the caller: run once the queue is idle (or the device removed),
+    // before the device is released. Not run when objects are abandoned.
+    void (*onIdle)(void*) = nullptr;
+    void* onIdleContext = nullptr;
 };
+// Native-only: the last drain failed without device removal. Release nothing
+// the GPU may read, the swapchain included, until destroy() has decided.
+bool gpuMayBeBusy() noexcept;
+HRESULT deviceRemovedReason() noexcept;
+#if defined(OGSR_PRIVATE_FAULT)
+const char* faultFired() noexcept; // the injected fault's name once it fired
+bool faultPublicExit() noexcept;
+#endif
 void destroy(TeardownStatus* out = nullptr,
     void (*report)(UINT, UINT, const char*) = nullptr);
 

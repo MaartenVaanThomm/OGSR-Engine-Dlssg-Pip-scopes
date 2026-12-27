@@ -578,7 +578,7 @@ TEST(LevelEquipment, PerDrawSharedNonzeroLifetime)
     CHECK_INVALID(v, "equipment_lifetime_mismatch");
 }
 
-TEST(LevelEquipment, TwoWeightsRequireAnOrdinaryModelMaterial)
+TEST(LevelEquipment, TwoWeightsValidateUnderHudAndModelMaterials)
 {
     level_view::View v = MakeBaseView(5u);
     v.equipment.active = true;
@@ -603,7 +603,7 @@ TEST(LevelEquipment, TwoWeightsRequireAnOrdinaryModelMaterial)
     // Use palette size 2 to accommodate maxJoint=1
     v.equipment.draws.push_back(MakeEquipmentDraw(7u, mesh, 2u, 1.0f));
     v.equipmentBindings.push_back(MakeHudBinding(3));
-    CHECK_INVALID(v, "equipment_influences_not_one");
+    CHECK_VALID(v);
     auto& binding = v.equipmentBindings[0];
     binding.mode = Mode::Classic;
     binding.parallax = 0.02f;
@@ -628,7 +628,7 @@ TEST(LevelEquipment, PerDrawBindingValidatedAsHudHandsTrueRehashFalse)
     v.equipment.generation = 5u;
     v.equipment.draws.push_back(MakeEquipmentDraw(7u, mesh, 1u, 1.0f));
     Binding b = MakeHudBinding(3);
-    b.mode = Mode::Aref;
+    b.mode = Mode::Bump;
     v.equipmentBindings.push_back(b);
     CHECK_INVALID(v, "equipment_binding_mode_unsupported");
     // Wrong hands flag
@@ -761,7 +761,8 @@ TEST(LevelEquipment, OgsrMaterialPairsMatchTheRealSkinLayout)
     CHECK(equipmentShaderIssue("deffer_model_flat_0", flat, true, true, false));
     CHECK(equipmentShaderIssue("deffer_model_flat_0", flat, false, false, false, 0));
     CHECK(equipmentShaderIssue("deffer_model_flat_5", flat, false, false, false, 5));
-    CHECK(equipmentShaderIssue("deffer_model_hud_bump-hq_2", "deffer_base_hud_bump-hq", false, false, false, 2));
+    CHECK(!equipmentShaderIssue("deffer_model_hud_bump-hq_2", "deffer_base_hud_bump-hq", false, false, false, 2));
+    CHECK(equipmentShaderIssue("deffer_model_hud_bump-hq_2", "deffer_base_hud_bump-hq", false, false, false, 1));
 }
 
 TEST(LevelEquipment, OgsrFlatUsesOnlyTheBaseTexture)

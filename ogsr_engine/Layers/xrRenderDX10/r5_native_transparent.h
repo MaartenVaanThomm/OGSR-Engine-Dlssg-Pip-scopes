@@ -128,8 +128,12 @@
 #include "r5_native_transparent_cache.h"
 #include "r5_native_transparent_pipeline.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
+// The 3D PDA screen texture (r5_device.cpp owns it; PIXEL_SHADER_RESOURCE).
+inline ID3D12Resource* pdaScreen = nullptr;
 
 class TransparentPass
 {
@@ -139,16 +143,20 @@ public:
     // Sorted phase then glass (distort) phase, matching the evidence routes.
     static constexpr UINT kPhaseSorted = 2;
     static constexpr UINT kPhaseGlass = 3;
+    // Receipt word of the HUD slice that ends the sorted phase (M3 S8).
+    static constexpr UINT kPhaseHudSorted = 4;
+    // Priority-1 meshes, interleaved with the additive particles (M3 S9).
+    static constexpr UINT kPhasePriority = 1;
     // Sentinel that flushes the rest of a phase and ends it.
     static constexpr UINT kFlushAll = (std::numeric_limits<UINT>::max)();
     // Particle ordinals below this are accepted alongside the sentinel.
     static constexpr UINT kMaxParticleOrdinal = 65536;
     // Four contiguous SRV entries per staged draw: t0, t1, t2, t3.
     static constexpr UINT kSrvPerDraw = 4;
-    // b0 upload block: 336 bytes rounded up to the 256 CBV alignment.
+    // b0 upload block: 416 bytes rounded up to the 256 CBV alignment.
     static constexpr UINT64 kB0BlockBytes = 512;
-    static_assert(sizeof(level_transparent_shader::Constants) == 336,
-        "transparent b0 must stay 336 bytes");
+    static_assert(sizeof(level_transparent_shader::Constants) == 416,
+        "transparent b0 must stay 416 bytes");
 
     class Target
     {
@@ -170,6 +178,8 @@ public:
             device_ = nullptr;
             prepared_ = false;
             sampled_ = false;
+            priorityEnd_ = 0;
+            cursorPriority_ = 0;
             sortedEnd_ = 0;
             cursorSorted_ = 0;
             cursorGlass_ = 0;
@@ -182,7 +192,8 @@ public:
         void invalidate() noexcept
         {
             issued_.clear();
-            cursorSorted_ = 0;
+            cursorPriority_ = 0;
+            cursorSorted_ = priorityEnd_;
             cursorGlass_ = sortedEnd_;
             sortedDone_ = false;
             glassDone_ = false;
@@ -224,6 +235,7 @@ public:
             D3D12_INDEX_BUFFER_VIEW ib{};
             D3D12_VERTEX_BUFFER_VIEW vb1{};
             bool twoSlots = false;
+            bool hud = false; // ordinal is biased by kMaxParticleOrdinal
             D3D12_GPU_VIRTUAL_ADDRESS b0 = 0;
             D3D12_GPU_VIRTUAL_ADDRESS palette = 0;
             D3D12_GPU_DESCRIPTOR_HANDLE srv{};
@@ -254,6 +266,8 @@ public:
         ID3D12Device* device_ = nullptr; // creating device; non-owned
         UINT heapCapacity_ = 0; // descriptors currently committed
         UINT heapStride_ = 0;
+        std::size_t priorityEnd_ = 0; // staged size where sorted begins
+        std::size_t cursorPriority_ = 0;
         std::size_t sortedEnd_ = 0; // staged size where glass begins
         bool prepared_ = false;
         bool sampled_ = false;
@@ -419,7 +433,7 @@ private:
         {
             target.releaseResources();
             target.prepared_ = false;
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
 
         level_forward_shader::Constants forwardWords{};
@@ -435,19 +449,35 @@ private:
         if (FAILED(hr))
             return hr;
         if (pipeline_.root() == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
+        const std::size_t priorityCount = stream.priority.size();
         const std::size_t sortedCount = stream.sorted.size();
+        const std::size_t hudCount = stream.hud.size();
         const std::size_t glassCount = stream.distort.size();
-        const std::size_t total = sortedCount + glassCount;
+        const std::size_t total = priorityCount + sortedCount + hudCount + glassCount;
 
         std::vector<PreparedDraw> prepared;
         prepared.reserve(total);
         std::size_t skinned = 0;
         bool needsEnvironment = false;
+        for (std::size_t i = 0; i < priorityCount; ++i)
+        {
+            hr = preflight(device, stream, stream.priority[i], models, meshes,
+                cache, prepared, skinned, needsEnvironment);
+            if (FAILED(hr))
+                return hr;
+        }
         for (std::size_t i = 0; i < sortedCount; ++i)
         {
             hr = preflight(device, stream, stream.sorted[i], models, meshes,
+                cache, prepared, skinned, needsEnvironment);
+            if (FAILED(hr))
+                return hr;
+        }
+        for (std::size_t i = 0; i < hudCount; ++i)
+        {
+            hr = preflight(device, stream, stream.hud[i], models, meshes,
                 cache, prepared, skinned, needsEnvironment);
             if (FAILED(hr))
                 return hr;
@@ -493,7 +523,7 @@ private:
             if (slot + static_cast<UINT64>(kSrvPerDraw) >
                 static_cast<UINT64>(target.heapCapacity_))
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             D3D12_CPU_DESCRIPTOR_HANDLE cpu =
                 target.heap_->GetCPUDescriptorHandleForHeapStart();
@@ -509,10 +539,12 @@ private:
                 b0Offset + sizeof(level_transparent_shader::Constants) >
                     target.uploadSize_)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             level_transparent_shader::Constants constants{};
             constants.forward = forwardWords;
+            const bool hud = i >= priorityCount + sortedCount &&
+                i < priorityCount + sortedCount + hudCount;
             if (p.lightmap)
                 identity(constants.world);
             else
@@ -520,6 +552,18 @@ private:
                     sizeof(constants.world));
             std::memcpy(constants.view, view.lighting.view,
                 sizeof(constants.view));
+            if (hud)
+            {
+                // R4 CHUDTransformHelper replaces the camera matrices only;
+                // eye_position and fog stay the world camera's.
+                static_assert(sizeof(constants.forward.viewProjection) ==
+                    sizeof(stream.hudViewProjection));
+                std::memcpy(constants.forward.viewProjection,
+                    stream.hudViewProjection,
+                    sizeof(constants.forward.viewProjection));
+                std::memcpy(constants.view, stream.hudView,
+                    sizeof(constants.view));
+            }
             constants.eyeTime[0] = view.wallmarks.eye[0];
             constants.eyeTime[1] = view.wallmarks.eye[1];
             constants.eyeTime[2] = view.wallmarks.eye[2];
@@ -527,12 +571,20 @@ private:
             constants.material[0] = d.hemi;
             constants.material[1] = d.sun;
             constants.material[2] = stream.affects;
-            constants.material[3] = 0.0f;
+            constants.material[3] = d.fadeScale;
+            std::memcpy(constants.actorParams, stream.actorParams, sizeof(constants.actorParams));
+            std::memcpy(constants.affectParams, stream.affectParams, sizeof(constants.affectParams));
+            std::memcpy(constants.hudParams, stream.hudParams, sizeof(constants.hudParams));
+            std::memcpy(constants.hudDrops, stream.hudDrops, sizeof(constants.hudDrops));
+            constants.screen[0] = static_cast<float>(view.width);
+            constants.screen[1] = static_cast<float>(view.height);
+            constants.screen[2] = stream.pdaAffects[2];
+            constants.screen[3] = stream.pdaAffects[0];
             std::memcpy(bytes + static_cast<std::size_t>(b0Offset),
                 &constants, sizeof(constants));
 
             D3D12_GPU_VIRTUAL_ADDRESS paletteGpu = 0;
-            if (p.influences == 1u)
+            if (p.influences != 0u)
             {
                 const UINT64 palOffset = paletteBase +
                     static_cast<UINT64>(paletteIndex) *
@@ -541,14 +593,14 @@ private:
                     palOffset + ShadowModels::kPaletteBytes >
                         target.uploadSize_)
                 {
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 }
                 const std::vector<level_skin::Bone>& bones =
                     d.model.palette;
                 static_assert(sizeof(level_skin::Bone) == 48,
                     "transparent palette bones must be 48 bytes");
                 if (bones.size() > TransparentPipeline::kPaletteBones)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 const std::size_t palBytes =
                     bones.size() * sizeof(level_skin::Bone);
                 BYTE* pal = bytes + static_cast<std::size_t>(palOffset);
@@ -564,7 +616,8 @@ private:
             writeDrawSrvs(device, p, environment0, cpu, target.heapStride_);
 
             Target::Staged s{};
-            s.ordinal = d.ordinal;
+            s.ordinal = hud ? kMaxParticleOrdinal + d.ordinal : d.ordinal;
+            s.hud = hud;
             s.family = p.family;
             s.influences = p.influences;
             s.vb0 = p.vb0;
@@ -600,9 +653,13 @@ private:
         target.staged_ = std::move(staged);
         target.prepared_ = true;
         target.sampled_ = sampled;
-        target.sortedEnd_ = sortedCount;
-        target.cursorSorted_ = 0;
-        target.cursorGlass_ = sortedCount;
+        // HUD draws close the sorted phase: their biased ordinals are never
+        // below a particle's, so only the final flush issues them.
+        target.priorityEnd_ = priorityCount;
+        target.cursorPriority_ = 0;
+        target.sortedEnd_ = priorityCount + sortedCount + hudCount;
+        target.cursorSorted_ = priorityCount;
+        target.cursorGlass_ = priorityCount + sortedCount + hudCount;
         target.sortedDone_ = false;
         target.glassDone_ = false;
         return S_OK;
@@ -619,7 +676,7 @@ private:
         bool& needsEnvironment)
     {
         const UINT family = static_cast<UINT>(d.family);
-        if (family < 1u || family > 6u)
+        if (family < 1u || family > 15u || family == 7u)
             return E_INVALIDARG;
         PreparedDraw p{};
         p.draw = &d;
@@ -634,7 +691,7 @@ private:
             const level_catalog::VisualEntry* visual =
                 level_catalog::instance().findVisual(d.level.visual);
             if (visual == nullptr)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             p.receiptType = visual->type;
             ID3D12Resource* vertex = nullptr;
             ID3D12Resource* indices = nullptr;
@@ -712,7 +769,7 @@ private:
             if (FAILED(hr))
                 return hr;
             if (p.base == nullptr)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const D3D12_RESOURCE_DESC baseDesc = p.base->GetDesc();
             if (baseDesc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
                 baseDesc.DepthOrArraySize != 1 || baseDesc.MipLevels == 0 ||
@@ -720,7 +777,7 @@ private:
                 (baseDesc.Flags &
                     D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             p.baseFormat = baseDesc.Format;
             p.baseMips = baseDesc.MipLevels;
@@ -733,12 +790,12 @@ private:
                 if (FAILED(hr))
                     return hr;
                 if (p.cube == nullptr || !validCube(p.cube))
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 const D3D12_RESOURCE_DESC cubeDesc = p.cube->GetDesc();
                 p.cubeFormat = cubeDesc.Format;
                 p.cubeMips = cubeDesc.MipLevels;
             }
-            if (p.influences == 1u)
+            if (p.influences != 0u)
                 ++skinned;
         }
         prepared.push_back(p);
@@ -775,7 +832,7 @@ private:
             desc.Format == DXGI_FORMAT_UNKNOWN ||
             desc.ViewDimension != D3D12_SRV_DIMENSION_TEXTURE2D)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         const D3D12_RESOURCE_DESC rd = borrowed->GetDesc();
         if (rd.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
@@ -783,7 +840,7 @@ private:
             rd.Format != desc.Format ||
             (rd.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         resource = borrowed;
         format = desc.Format;
@@ -815,7 +872,7 @@ private:
         const UINT stride = device->GetDescriptorHandleIncrementSize(
             D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
         if (stride == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         target.heap_ = std::move(fresh);
         target.heapCapacity_ = needed;
         target.heapStride_ = stride;
@@ -880,7 +937,7 @@ private:
             target.upload_->Unmap(0, nullptr);
             target.uploadCpu_ = nullptr;
             target.upload_.Reset();
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         target.uploadSize_ = size;
         return S_OK;
@@ -965,7 +1022,11 @@ private:
         }
         writeSrv2d(device, p.base, p.baseFormat, p.baseMips,
             at(table, stride, 0));
-        writeNull2d(device, at(table, stride, 1));
+        if (static_cast<level_transparent::Family>(p.family) == level_transparent::Family::PdaScreen && pdaScreen)
+            writeSrv2d(device, pdaScreen, pdaScreen->GetDesc().Format, 1,
+                at(table, stride, 1));
+        else
+            writeNull2d(device, at(table, stride, 1));
         writeNull2d(device, at(table, stride, 2));
         if (p.cube != nullptr)
             writeSrvCube(device, p.cube, p.cubeFormat, p.cubeMips,
@@ -990,7 +1051,7 @@ private:
             return E_POINTER;
         if (rtv.ptr == 0 || dsv.ptr == 0)
             return E_POINTER;
-        if (phase != kPhaseSorted && phase != kPhaseGlass)
+        if (phase != kPhaseSorted && phase != kPhaseGlass && phase != kPhasePriority)
             return E_INVALIDARG;
         if (ordinal != kFlushAll && ordinal >= kMaxParticleOrdinal)
             return E_INVALIDARG;
@@ -1000,17 +1061,26 @@ private:
             return E_INVALIDARG;
         }
         if (!target.prepared_ || target.device_ == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
+        if (phase == kPhaseSorted && target.cursorPriority_ < target.priorityEnd_)
+        {
+            // Priority-1 meshes left over from the additive slice draw first.
+            const HRESULT hr = issue(list, target, kPhasePriority, kFlushAll,
+                rtv, dsv, viewport, scissor);
+            if (FAILED(hr))
+                return hr;
+        }
+        const bool priorityPhase = (phase == kPhasePriority);
         const std::size_t sortedCount = target.sortedEnd_;
         const bool sortedPhase = (phase == kPhaseSorted);
-        if (!sortedPhase && !target.sortedDone_)
-            return E_UNEXPECTED; // glass runs only after the sorted flush
-        std::size_t& cursor =
-            sortedPhase ? target.cursorSorted_ : target.cursorGlass_;
-        const std::size_t end =
-            sortedPhase ? sortedCount : target.staged_.size();
+        if (!level_transparent::phaseMayIssue(phase == kPhaseGlass, target.sortedDone_))
+            return R5_UNEXPECTED;
+        std::size_t& cursor = priorityPhase ? target.cursorPriority_
+            : sortedPhase ? target.cursorSorted_ : target.cursorGlass_;
+        const std::size_t end = priorityPhase ? target.priorityEnd_
+            : sortedPhase ? sortedCount : target.staged_.size();
         if (cursor > end || end > target.staged_.size())
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         // Pre-scan before recording anything: consume staged meshes below
         // the next particle ordinal, fail closed on an exact overlap.
@@ -1034,13 +1104,13 @@ private:
             {
                 if (sortedPhase)
                     target.sortedDone_ = true;
-                else
+                else if (!priorityPhase)
                     target.glassDone_ = true;
             }
             return S_OK;
         }
         if (!target.heap_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         ID3D12DescriptorHeap* srvHeap = nullptr;
         ID3D12DescriptorHeap* samplerHeap = nullptr;
@@ -1048,11 +1118,11 @@ private:
         if (FAILED(hr))
             return hr;
         if (samplerHeap == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const D3D12_GPU_DESCRIPTOR_HANDLE samplerTable =
             samplerHeap->GetGPUDescriptorHandleForHeapStart();
         if (samplerTable.ptr == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         if (target.sampled_)
         {
@@ -1070,7 +1140,7 @@ private:
 
         ID3D12RootSignature* root = pipeline_.root();
         if (root == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         ID3D12DescriptorHeap* heaps[2] = {target.heap_.Get(), samplerHeap};
         list->SetDescriptorHeaps(2, heaps);
         list->SetGraphicsRootSignature(root);
@@ -1088,14 +1158,14 @@ private:
             ID3D12PipelineState* pso =
                 pipeline_.pso(s.family, s.influences);
             if (pso == nullptr)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             list->SetPipelineState(pso);
             list->SetGraphicsRootConstantBufferView(
                 TransparentPipeline::kRootConstants, s.b0);
-            if (s.influences == 1u)
+            if (s.influences != 0u)
             {
                 if (s.palette == 0)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 list->SetGraphicsRootConstantBufferView(
                     TransparentPipeline::kRootPalette, s.palette);
             }
@@ -1111,13 +1181,22 @@ private:
                 list->IASetVertexBuffers(0, 1, &s.vb0);
             }
             list->IASetIndexBuffer(&s.ib);
+            if (s.hud)
+            {
+                D3D12_VIEWPORT near_ = viewport;
+                near_.MinDepth = 0.0f;
+                near_.MaxDepth = level_transparent::kHudMaxDepth;
+                list->RSSetViewports(1, &near_);
+            }
             list->DrawIndexedInstanced(s.count, 1, s.first, s.baseVertex, 0);
+            if (s.hud)
+                list->RSSetViewports(1, &viewport);
 
             if (target.sampled_)
             {
                 const std::uint32_t row[kReceiptWords] = {
-                    phase,
-                    s.ordinal,
+                    s.hud ? kPhaseHudSorted : phase,
+                    s.hud ? s.ordinal - kMaxParticleOrdinal : s.ordinal,
                     s.family,
                     s.type,
                     s.influences,
@@ -1136,7 +1215,7 @@ private:
         {
             if (sortedPhase)
                 target.sortedDone_ = true;
-            else
+            else if (!priorityPhase)
                 target.glassDone_ = true;
         }
         return S_OK;

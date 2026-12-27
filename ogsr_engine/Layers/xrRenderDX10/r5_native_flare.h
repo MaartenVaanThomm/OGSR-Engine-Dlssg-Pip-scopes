@@ -3,6 +3,7 @@
 // -level_flare_omit drops the draw: the 2F omitted-draw negative.
 #pragma once
 
+#include "r5_native_sampler.h"
 #include "../../Include/level_flare.h"
 
 #include <d3d12.h>
@@ -11,6 +12,8 @@
 
 #include <cstring>
 #include <cwchar>
+
+#include "r5_native_fail.h"
 
 namespace r5::native
 {
@@ -35,6 +38,12 @@ float4 PSMain(V i) : SV_Target
     clip(depth - 1.7f);
     return gradient.Sample(linearWrap, i.uv) * color;
 }
+// Sun disc (effects_sun.ps). It is drawn into the sky layer, which geometry
+// covers later, so R4's depth test and HUD clip have nothing to remove.
+float4 PSSun(V i) : SV_Target
+{
+    return gradient.Sample(linearWrap, i.uv) * color;
+}
 )";
 
 inline bool flareOmitted()
@@ -43,9 +52,14 @@ inline bool flareOmitted()
     return omit;
 }
 
+enum class FlareMode { Gradient, SunAdditive, SunOpaque };
+
 class FlarePass
 {
 public:
+    FlarePass() = default;
+    explicit FlarePass(FlareMode mode) : mode_(mode) {}
+
     // texture and position must be in PIXEL_SHADER_RESOURCE, target in
     // RENDER_TARGET. S_FALSE means the draw was deliberately omitted.
     HRESULT record(ID3D12Device* device, ID3D12GraphicsCommandList* list, unsigned slot,
@@ -53,8 +67,8 @@ public:
         const float viewProjection[16], const level_flare::Quad& quad)
     {
         if (!target || !texture || !position || slot >= kSlots)
-            return E_UNEXPECTED;
-        if (flareOmitted())
+            return R5_UNEXPECTED;
+        if (mode_ == FlareMode::Gradient && flareOmitted())
             return S_FALSE;
         const auto desc = target->GetDesc();
         HRESULT hr = ensure(device, desc.Format);
@@ -100,7 +114,7 @@ public:
         return S_OK;
     }
 
-    void reset() { *this = FlarePass{}; }
+    void reset() { *this = FlarePass{mode_}; }
 
 private:
     static constexpr unsigned kSlots = 8;
@@ -117,7 +131,7 @@ private:
         if (FAILED(hr))
             return hr;
         hr = D3DCompile(kFlareShader, sizeof(kFlareShader) - 1, "r5_native_flare.h", nullptr, nullptr,
-            "PSMain", "ps_5_0", flags, 0, &ps, nullptr);
+            mode_ == FlareMode::Gradient ? "PSMain" : "PSSun", "ps_5_0", flags, 0, &ps, nullptr);
         if (FAILED(hr))
             return hr;
 
@@ -133,6 +147,7 @@ private:
         sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
         sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
         sampler.MaxLOD = D3D12_FLOAT32_MAX;
+        sampler.MipLODBias = r5_sampler::mainMipBias();
         sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         const D3D12_ROOT_SIGNATURE_DESC root{2, params, 1, &sampler, D3D12_ROOT_SIGNATURE_FLAG_NONE};
         hr = D3D12SerializeRootSignature(&root, D3D_ROOT_SIGNATURE_VERSION_1, &blob, nullptr);
@@ -148,7 +163,7 @@ private:
         pipeline.VS = {vs->GetBufferPointer(), vs->GetBufferSize()};
         pipeline.PS = {ps->GetBufferPointer(), ps->GetBufferSize()};
         auto& blend = pipeline.BlendState.RenderTarget[0];
-        blend.BlendEnable = TRUE;
+        blend.BlendEnable = mode_ == FlareMode::SunOpaque ? FALSE : TRUE;
         blend.SrcBlend = D3D12_BLEND_SRC_ALPHA;
         blend.DestBlend = D3D12_BLEND_ONE;
         blend.BlendOp = D3D12_BLEND_OP_ADD;
@@ -183,6 +198,7 @@ private:
         return S_OK;
     }
 
+    FlareMode mode_ = FlareMode::Gradient;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pso_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> srvHeap_, rtvHeap_;

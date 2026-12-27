@@ -355,7 +355,7 @@ TEST(LevelEmissive, ValidateMode) {
     unknown.draws[1].mode = static_cast<Mode>(0u);
     CHECK(NeitherPath(unknown, vp));
     unknown = Good(vp);
-    unknown.draws[1].mode = static_cast<Mode>(3u);
+    unknown.draws[1].mode = static_cast<Mode>(4u);
     CHECK(NeitherPath(unknown, vp));
 }
 
@@ -376,15 +376,19 @@ TEST(LevelEmissive, ValidateGeometryAlpha) {
 TEST(LevelEmissive, ValidateInfluences) {
     float vp[16];
     Nonsymmetric(vp);
-    // Two-influence mesh: validateDraw accepts it, so the rejection below is
-    // this header's influence rule.
+    // Weighted HUD lamps are skinned with every influence.
     const float q = Quant(0.4f);
     const float w[4] = {1.f - q, q, 0.f, 0.f};
     auto two = MakeSkinnedMesh(2, w, kZeroJoints);
     Draw d = MakeSkinnedDraw(two, vp, 0, Mode::Emissive, MakeImage());
     CHECK(level_shadow_model::validateDraw(d.geometry, vp, true));
     CHECK(level_shadow_model::validateDraw(d.geometry, vp, false));
-    CHECK(NeitherPath(MakeStream({d}), vp));
+    CHECK(BothPaths(MakeStream({d}), vp));
+    Draw five = d;
+    auto meshFive = std::make_shared<level_shadow_model::Mesh>(*d.geometry.mesh);
+    meshFive->influences = 5;
+    five.geometry.mesh = meshFive;
+    CHECK(NeitherPath(MakeStream({five}), vp));
     CHECK(BothPaths(MakeStream({MakeSkinnedDraw(MakeSkinnedMesh(1, kSingleWeight, kZeroJoints), vp, 0,
                                                 Mode::Emissive, MakeImage())}),
                     vp));
@@ -561,3 +565,70 @@ TEST(LevelEmissive, ValidateBaseImage) {
 }
 
 } // namespace
+
+TEST(LevelEmissive, SkinnedLayoutsAndLightRed) {
+    Mode m{};
+    for (std::uint32_t n = 0; n <= 4u; ++n) {
+        const std::string flat = "deffer_model_flat_" + std::to_string(n);
+        const std::string direct = "shadow_direct_model_" + std::to_string(n);
+        CHECK(classify(flat, "accum_emissivel", n, m));
+        CHECK(classify(direct, "models_light_red", n, m));
+        CHECK(m == Mode::Red);
+        // Negatives: each pixel shader keeps its own vertex shader.
+        CHECK(!classify(flat, "models_light_red", n, m));
+        CHECK(!classify(direct, "accum_emissivel", n, m));
+        CHECK(!classify(direct, "models_detector_3", n, m));
+    }
+    CHECK(!classify("deffer_model_flat_5", "accum_lamp", 5u, m));
+    CHECK(!classify("deffer_model_flat_2", "accum_lamp", 3u, m));
+}
+
+// HUD emissive parts (mapHUDEmissive) are checked against the HUD matrices.
+TEST(LevelEmissive, HudDrawsUseTheHudViewProjection) {
+    float vp[16];
+    Nonsymmetric(vp);
+    float hudVp[16];
+    for (std::uint32_t i = 0; i < 16u; ++i)
+        hudVp[i] = vp[i] * 2.f;
+    Stream s = MakeStream({MakeRigidDraw(MakeRigidMesh(), hudVp, 0, Mode::Lamp, MakeImage())});
+    s.draws[0].hud = true;
+    for (std::uint32_t i = 0; i < 16u; ++i)
+        s.hudViewProjection[i] = hudVp[i];
+    CHECK(BothPaths(s, vp));
+    s.draws[0].hud = false;
+    CHECK(NeitherPath(s, vp));
+}
+
+// Detector3 (elite detector screen) by Claude Sonnet 5.6 (Anthropic, T3 Code).
+TEST(LevelEmissive, DetectorClassifyAndValidate) {
+    Mode m = Mode::Lamp;
+    CHECK(classify("deffer_model_flat_0", "models_detector_3", 0, m));
+    CHECK(m == Mode::Detector3);
+    CHECK(!classify("shadow_direct_model_0", "models_detector_3", 0, m));
+    CHECK(!classify("deffer_model_flat_0", "models_detector_3_base", 0, m));
+
+    float vp[16];
+    Identity(vp);
+    std::vector<Draw> draws;
+    draws.push_back(MakeRigidDraw(MakeRigidMesh(), vp, 0, Mode::Detector3, MakeImage("wpn\\screen")));
+    draws.back().numbers = MakeImage("ogse\\effects\\detector_upgrade");
+    Stream s = MakeStream(std::move(draws));
+    s.detector.artefacts[0][0] = 1.f;
+    CHECK(BothPaths(s, vp));
+
+    Stream missing = s;
+    missing.draws[0].numbers.reset();
+    CHECK(NeitherPath(missing, vp));
+
+    Stream bad = s;
+    bad.detector.anomalies[23][1] = kNaN;
+    CHECK(NeitherPath(bad, vp));
+    bad = s;
+    bad.detector.time = kInf;
+    CHECK(NeitherPath(bad, vp));
+
+    // A second image on any other mode is refused.
+    Stream extra = s;
+    extra.draws[0].mode = Mode::Emissive;
+    CHECK(NeitherPath(extra, vp));
+}

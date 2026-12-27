@@ -20,13 +20,18 @@
 #define NOMINMAX
 #endif
 
+#include "r5_native_sampler.h"
 #include "r5_native_cull.h"
+#include "r5_native_world_ui.h"
+#include "r5_native_dynamic_wallmark.h"
+#include "../../Include/pip_dlssg_math.h"
 #include <windows.h>
 #include <d3d12.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 
 #include <array>
+#include <map>
 #include <cmath>
 #include <cstdio>
 #include <cstddef>
@@ -93,6 +98,7 @@
 #include "r5_native_shadow_pass.h"
 #include "r5_native_shadow_targets.h"
 #include "r5_native_meadow.h"
+#include "r5_native_wind_motion.h"
 #include "r5_native_models.h"
 #include "r5_native_particles.h"
 #include "r5_native_pipeline.h"
@@ -104,6 +110,8 @@
 #include "r5_native_wallmark.h"
 #include "r5_native_water_pipeline.h"
 #include "r5_native_weather.h"
+
+#include "r5_native_fail.h"
 
 namespace r5::native
 {
@@ -121,6 +129,76 @@ public:
     LevelLive() = default;
     LevelLive(const LevelLive&) = delete;
     LevelLive& operator=(const LevelLive&) = delete;
+
+    // Only for a main view still queued for this frame, so an accepted stream is
+    // always drawn by that frame's copyToOutput. Whatever is lost goes through
+    // level_world_ui::drop; a refusal never ends the game.
+    HRESULT enqueueWorldUi(level_world_ui::Stream&& stream)
+    {
+        const std::uint32_t frame = stream.frame;
+        const std::size_t count = stream.vertices.size();
+        const auto refuse = [&](const char* reason, std::size_t badIndex = 0, float badValue = 0.0f) {
+            level_world_ui::drop(reason, frame, count, badIndex, badValue);
+            return R5_UNEXPECTED;
+        };
+        if (FAILED(brokenHr_))
+            return refuse("device_broken");
+        if (recording_)
+            return refuse("recording");
+        if (!gradePresentEnabled())
+            return refuse("no_grade_present");
+        level_world_ui::Report report = level_world_ui::repair(stream);
+        if (report.nonFinite)
+            level_world_ui::drop("non_finite_position", frame, report.nonFinite, report.badVertex, report.badValue);
+        if (report.overCap)
+            level_world_ui::drop("over_vertex_cap", frame, report.overCap);
+        if (report.incomplete)
+            level_world_ui::drop("incomplete_triangle", frame, report.incomplete);
+        if (!stream.texture)
+            return refuse("no_texture");
+        if (stream.vertices.empty())
+            return R5_UNEXPECTED; // every vertex is counted above
+        if (const char* const problem = level_world_ui::inspect(stream, report))
+            return refuse(problem, report.badVertex, report.badValue);
+        for (const level_view::View& view : pending_)
+        {
+            if (view.pip || view.frame != frame)
+                continue;
+            if (worldUi_ && worldUi_->frame == frame)
+            {
+                if (worldUi_->vertices.size() + stream.vertices.size() > level_world_ui::kMaxVertices)
+                    return refuse("over_vertex_cap");
+                if (!level_world_ui::join(*worldUi_, stream))
+                    return refuse("second_batch_other_view");
+            }
+            else
+            {
+                dropQueuedWorldUi("stale_frame");
+                worldUi_.emplace(std::move(stream));
+            }
+            return S_OK;
+        }
+        return refuse("no_view_for_frame");
+    }
+
+    void dropQueuedWorldUi(const char* reason)
+    {
+        if (worldUi_)
+            level_world_ui::drop(reason, worldUi_->frame, worldUi_->vertices.size());
+        worldUi_.reset();
+    }
+
+    // Arrives before its view; drawn by the view of the same frame.
+    HRESULT enqueueDynamicWallmarks(level_dynamic_wallmark::Stream&& stream)
+    {
+        if (FAILED(brokenHr_))
+            return brokenHr_;
+        if (recording_ || !level_dynamic_wallmark::validate(stream))
+            return R5_UNEXPECTED;
+        const bool pip = stream.pip;
+        dynamicWallmarks_[pip ? 1 : 0].emplace(std::move(stream));
+        return S_OK;
+    }
 
     HRESULT enqueue(const level_view::View& view)
     {
@@ -432,10 +510,10 @@ public:
         if (recording_ || !hasMain() || slot >= kNativeFrameSlots ||
             device == nullptr || list == nullptr || arena == nullptr)
         {
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         }
         if (pending_.size() > kMaxViewsPerFrame)
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         if (!isSdrOutputFormat(outputFormat) ||
             (outputFormat == DXGI_FORMAT_B8G8R8A8_UNORM &&
                 (!gradePresentEnabled() || legacyN7Mode())) ||
@@ -462,6 +540,8 @@ public:
                     h.fence = 0;
                 }
             }
+        if (samplerCheck_)
+            refreshSamplerPasses();
         active_.swap(pending_);
         recording_ = true;
         const HRESULT hr = recordFrame(device, list, arena, slot);
@@ -476,11 +556,11 @@ public:
         if (FAILED(brokenHr_))
             return brokenHr_;
         if (!recording_ || list == nullptr || output == nullptr)
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
 
         const level_view::View* mainView = findView(false);
         if (mainView == nullptr)
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         Slot& slot = slots_[recordingSlot_];
         Target& main = slot.targets[0];
         const D3D12_RESOURCE_DESC desc = output->GetDesc();
@@ -498,7 +578,16 @@ public:
         if (!source || source->GetDesc().Format != desc.Format ||
             (!mainView->directory.empty() && main.outputFootprint.Format != desc.Format))
         {
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
+        }
+
+        if (worldUi_)
+        {
+            // R4 draws tracers on the finished image, before the HUD.
+            const HRESULT worldHr = recordWorldUi(list, main, *mainView, source,
+                worldUiPass_, recordingSlot_, "final");
+            if (FAILED(worldHr))
+                return poison(worldHr);
         }
 
         D3D12_RESOURCE_BARRIER enterCopyDest = transition(output,
@@ -524,7 +613,7 @@ public:
         if (!mainView->directory.empty())
         {
             if (!slot.outputReadback || main.outputBytes == 0)
-                return poison(E_UNEXPECTED);
+                return poison(R5_UNEXPECTED);
             D3D12_RESOURCE_BARRIER toCopySource = transition(output,
                 D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE);
             list->ResourceBarrier(1, &toCopySource);
@@ -544,7 +633,7 @@ public:
         {
             const level_view::View* pipView = findView(true);
             if (pipView == nullptr)
-                return poison(E_UNEXPECTED);
+                return poison(R5_UNEXPECTED);
             if (!pipView->directory.empty())
                 hr = copyAttachments(list, slot.targets[1]);
         }
@@ -574,10 +663,10 @@ public:
         ID3D12Resource* output, bool early)
     {
         if (!recording_ || recordingSlot_ >= kNativeFrameSlots || !list || !output)
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         Target& main = slots_[recordingSlot_].targets[0];
         if (output->GetDesc().Format != main.outputFootprint.Format)
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         HRESULT hr = ensureReadback(device_, main.outputFootprint, main.uiPresentReadback);
         if (FAILED(hr))
             return poison(hr);
@@ -599,12 +688,22 @@ public:
         if (FAILED(brokenHr_))
             return brokenHr_;
         if (!recording_ || recordingSlot_ >= kNativeFrameSlots)
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         auto& noise = slots_[recordingSlot_].targets[0].postPpNoise;
         if (noise.uploadRecorded)
             noise.ready = true;
         if (slots_[recordingSlot_].targets[0].flareImage.uploadRecorded)
             slots_[recordingSlot_].targets[0].flareImage.ready = true;
+        if (slots_[recordingSlot_].targets[0].lensNoise.uploadRecorded)
+            slots_[recordingSlot_].targets[0].lensNoise.ready = true;
+        for (Target& target : slots_[recordingSlot_].targets)
+            if (target.sunImage.uploadRecorded)
+                target.sunImage.ready = true;
+        if (slots_[recordingSlot_].targets[0].worldUiImage.uploadRecorded)
+            slots_[recordingSlot_].targets[0].worldUiImage.ready = true;
+        for (auto& image : dynamicImages_)
+            if (image.second.uploadRecorded)
+                image.second.ready = true;
         recording_ = false;
         return S_OK;
     }
@@ -627,6 +726,10 @@ public:
     const std::string& postChainLog() const { return postLog_; }
     // The last record step entered; names the failure when recordFrame fails.
     const char* failedCall() const { return failedCall_; }
+    // The last recorded main view used a measured exposure of its generation.
+    bool exposureApplied() const { return exposureApplied_; }
+    // Rendering is unchanged; only the thumbnail gate waits for a newer fold.
+    void noteDeviceReset() { resetPending_ = true; }
 
     // N8 M1 1B: fence value the caller must wait for before record() may
     // reuse a pending view's history write slot, or 0 when that slot has
@@ -652,7 +755,7 @@ public:
     HRESULT publishExposure(UINT64 signalled)
     {
         if (signalled == 0)
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         if (recordingSlot_ < kNativeFrameSlots)
         {
             ExposureSlot& entry = exposureSlots_[recordingSlot_];
@@ -665,7 +768,7 @@ public:
     HRESULT publishHistory(UINT64 signalled)
     {
         if (signalled == 0)
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         for (const level_view::View& view : active_)
         {
             const level_frame::Record& rec = view.frameRecord;
@@ -673,7 +776,7 @@ public:
             if (!historyPool_.submit(rec.viewId, static_cast<int>(rec.historySlot),
                     signalled, error))
             {
-                return poison(E_UNEXPECTED);
+                return poison(R5_UNEXPECTED);
             }
             HistoryTarget& h = history_[static_cast<std::size_t>(rec.viewId)]
                 [rec.historySlot];
@@ -699,9 +802,9 @@ public:
         if (FAILED(brokenHr_))
             return brokenHr_;
         if (recording_ || active_.empty() || recordingSlot_ >= kNativeFrameSlots)
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         if (!needsSampleWait())
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         const HRESULT hr = writeOutputs();
         if (FAILED(hr))
             return poison(hr);
@@ -721,16 +824,33 @@ public:
         if (FAILED(brokenHr_))
             return brokenHr_;
         if (recording_ || active_.empty() || needsSampleWait())
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         publishReceipt();
         active_.clear();
         recordingSlot_ = kNativeFrameSlots;
         return S_OK;
     }
 
+    // A bridge stop is terminal. A PiP view already queued for this frame has
+    // no main view to present with: drop it, so the frame is black like any
+    // other stop instead of failing presentStatus().
+    void discardOrphanViews()
+    {
+        if (recording_ || hasMain())
+            return;
+        pending_.clear();
+        dropQueuedWorldUi("view_discarded");
+        dynamicWallmarks_ = {};
+    }
+
     void abandon()
     {
         pending_.clear();
+        dropQueuedWorldUi("abandoned");
+        dynamicWallmarks_ = {};
+        for (auto& image : dynamicImages_)
+            if (!image.second.ready)
+                image.second.uploadRecorded = false;
         active_.clear();
         recording_ = false;
         recordingSlot_ = kNativeFrameSlots;
@@ -744,7 +864,31 @@ public:
         if (FAILED(brokenHr_))
             return brokenHr_;
         if (recording_ || !active_.empty() || !pending_.empty())
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
+        releaseCaches();
+        resetTargets();
+        resetHistory();
+        return S_OK;
+    }
+
+    // Verified idle only: drops every resident GPU cache and staging pair, keeps
+    // targets and temporal history. Everything here is recreated on demand.
+    HRESULT dropCaches(UINT64 completed)
+    {
+        if (completed == UINT64_MAX)
+            return poison(DXGI_ERROR_DEVICE_REMOVED);
+        if (FAILED(brokenHr_))
+            return brokenHr_;
+        if (recording_ || !active_.empty())
+            return poison(R5_UNEXPECTED);
+        pending_.clear(); // a queued, unrecorded view still pins the old geometry
+        releaseCaches();
+        return S_OK;
+    }
+
+private:
+    void releaseCaches()
+    {
         skin_.drain();
         gbufferSkin_.drain();
         // N7 M1 deferred animated models (L): verified idle only — reset
@@ -764,14 +908,58 @@ public:
         emissive_.reset();
         transparentPass_.reset();
         meadow_.reset();
+        windMotion_.reset();
         water_.reset();
-        resetTargets();
-        resetHistory();
-        return S_OK;
+        // Lead item 202: its sampler follows the level load's anisotropy and mip bias.
+        dynamicWallmarkPass_.reset();
+        dynamicWallmarks_ = {};
+        samplerCheck_ = true; // lead item 224
     }
+
+    // Lead items 222/224: these passes bake the level mip bias. Rebuild them only
+    // when the captured setting changed, so a quickload keeps them. Called by the
+    // first record() after releaseCaches(): no live frame is in flight then, and
+    // a level load has captured its setting by that time.
+    void refreshSamplerPasses()
+    {
+        samplerCheck_ = false;
+        const float bias = r5_sampler::mainMipBias();
+        const uint32_t anisotropy = level_texture::instance().sampler.anisotropy;
+        if (bias == builtMipBias_ && anisotropy == builtAnisotropy_)
+            return;
+        builtMipBias_ = bias;
+        builtAnisotropy_ = anisotropy;
+        surface_.dropPipelines();
+        gbufferSurface_.dropPipelines();
+        deferred_.resetSamplers();
+        for (Slot& slot : slots_)
+            for (Target& target : slot.targets)
+                target.weatherPass.reset();
+        reticle_.reset();
+        postPp_.reset();
+        flare_.reset();
+        sunDisc_.reset();
+        moonDisc_.reset();
+        worldUiPass_.reset();
+        worldUiPreLensPass_.reset();
+        gradeRoot_.Reset();
+        for (auto* pso : {std::addressof(gradePso_), std::addressof(gradeFp16Pso_), std::addressof(gradeFlarePso_), std::addressof(gradeFlareFp16Pso_), std::addressof(gradeShaftsPso_),
+                 std::addressof(gradeShaftsFp16Pso_), std::addressof(gradeFlareShaftsPso_), std::addressof(gradeFlareShaftsFp16Pso_)})
+            pso->Reset();
+        for (auto& pso : gradeCasPso_)
+            pso.Reset();
+        for (auto& flare : gradeHousingPso_)
+            for (auto& shafts : flare)
+                for (auto& pso : shafts)
+                    pso.Reset();
+    }
+
+public:
 
     void reset()
     {
+        samplerCheck_ = true;
+        builtAnisotropy_ = 0; // never a captured value: forces one rebuild
         resetTargets();
         resetHistory();
         // N7 M1 deferred animated models (L): same idle-owned release as
@@ -810,6 +998,8 @@ public:
             entry = ExposureSlot{};
         lastExposureFold_ = ExposureFold{};
         recentExposureFolds_.clear();
+        if (r5_audit::nativeOnlyRequested() && !legacyN7Mode())
+            exposureHistory_ = {}; // hybrid keeps its adapted value
         pipRoot_.Reset();
         pipPso_.Reset();
         pipVs_.Reset();
@@ -840,19 +1030,38 @@ public:
         gradeRoot_.Reset();
         gradePso_.Reset();
         gradeFp16Pso_.Reset();
-        gradeShaftsPso_.Reset();
-        gradeShaftsFp16Pso_.Reset();
+        gradeFlarePso_.Reset();
+        gradeFlareFp16Pso_.Reset();
         postPp_.reset();
         flare_.reset();
+        sunDisc_.reset();
+        moonDisc_.reset();
+        worldUiPass_.reset();
+        worldUiPreLensPass_.reset();
+        worldUi_.reset();
+        dynamicWallmarkPass_.reset();
+        dynamicWallmarks_ = {};
+        dynamicImages_.clear();
         gradeVs_.Reset();
         gradePs_.Reset();
+        gradeFlarePs_.Reset();
         gradeShaftsPs_.Reset();
-        for (UINT shafts = 0; shafts < 2; ++shafts)
-        {
-            gradeHousingPs_[shafts].Reset();
-            for (auto& pso : gradeHousingPso_[shafts])
-                pso.Reset();
-        }
+        gradeShaftsPso_.Reset();
+        gradeShaftsFp16Pso_.Reset();
+        gradeFlareShaftsPs_.Reset();
+        gradeFlareShaftsPso_.Reset();
+        gradeFlareShaftsFp16Pso_.Reset();
+        for (auto& ps : gradeCasPs_)
+            ps.Reset();
+        for (auto& pso : gradeCasPso_)
+            pso.Reset();
+        for (UINT flare = 0; flare < 2; ++flare)
+            for (UINT shafts = 0; shafts < 2; ++shafts)
+            {
+                gradeHousingPs_[flare][shafts].Reset();
+                for (auto& pso : gradeHousingPso_[flare][shafts])
+                    pso.Reset();
+            }
         gradeSrvHeap_.Reset();
         gradeRtvHeap_.Reset();
         gradeSrvStride_ = 0;
@@ -880,6 +1089,7 @@ public:
         emissive_.reset();
         transparentPass_.reset();
         meadow_.reset();
+        windMotion_.reset();
         water_.reset();
         brokenHr_ = S_OK;
         latestValid_ = false;
@@ -900,9 +1110,9 @@ public:
         if (FAILED(brokenHr_))
             return brokenHr_;
         if (recording_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (!pending_.empty() && !hasMain())
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         return S_OK;
     }
 
@@ -967,7 +1177,13 @@ public:
                 count += target.postPpNoise.texture.Get() != nullptr;
                 count += target.postPpNoise.upload.Get() != nullptr;
                 count += target.flareImage.texture.Get() != nullptr;
+                count += target.worldUiImage.texture.Get() != nullptr;
                 count += target.flareImage.upload.Get() != nullptr;
+                count += target.lensNoise.texture.Get() != nullptr;
+                count += target.lensNoise.upload.Get() != nullptr;
+                count += target.sunImage.texture.Get() != nullptr;
+                count += target.sunImage.upload.Get() != nullptr;
+                count += target.worldUiImage.upload.Get() != nullptr;
                 if (target.idReadback.resource)
                     ++count;
                 if (target.colorReadback.resource)
@@ -1043,8 +1259,19 @@ private:
     using BlurPass = PostBlurPass<kNativeFrameSlots>;
     using BloomPass = PostBloom<kNativeFrameSlots>;
     static constexpr UINT kGradeLensSrvOffset = 2;
-    static constexpr UINT kGradeShaftsSrvOffset = kGradeLensSrvOffset + r5_reticle::kLensLayerCount;
+    static constexpr UINT kGradeNoiseSrvOffset = kGradeLensSrvOffset + r5_reticle::kLensLayerCount;
+    static constexpr UINT kGradeShaftsSrvOffset = kGradeNoiseSrvOffset + 1;
     static constexpr UINT kGradeSrvCount = kGradeShaftsSrvOffset + 1;
+    struct GradeFlareConstants // cbuffer LensFlareConstants
+    {
+        float sunUv[2];
+        float blend;
+        float pad;
+        float sunColor[3];
+        float heightOverWidth;
+        float inverseExtent[2];
+        float pad2[2];
+    };
     static constexpr std::array<const wchar_t*, r5_reticle::kLensLayerCount>
         kGradeLensSuffixes{L".lens.back.raw", L".lens.scope1.raw", L".lens.scope2.raw"};
     struct GradeConstants
@@ -1062,7 +1289,7 @@ private:
         float imageCorrectionValues[3]; // exposure, gamma, saturation
         std::uint32_t applyImageCorrections;
         float imageCorrectionColor[3];
-        std::uint32_t imageCorrectionsPadding;
+        float casIntensity; // display-domain CAS, native-only; 0 in hybrid
     };
     static_assert(offsetof(GradeConstants, consumeLensLayers) == 40);
     static_assert(offsetof(GradeConstants, useMainAces) == 44);
@@ -1181,6 +1408,7 @@ private:
         Microsoft::WRL::ComPtr<ID3D12Resource> prePp;
         Microsoft::WRL::ComPtr<ID3D12Resource> shaftsTerm;
         bool shaftsTermActive = false;
+        float gradeCas = 0.f; // set by recordTemporal when the grade owns CAS
         Readback prePpReadback;
         bool prePpCaptured = false;
         const char* postPpSkip = nullptr;
@@ -1193,6 +1421,9 @@ private:
             bool ready = false;
         } postPpNoise;
         PostPpNoise flareImage; // R4 sun gradient texture (2F)
+        PostPpNoise lensNoise; // fx\blue_noise for the shader lens flare
+        PostPpNoise sunImage; // sun or moon source sprite
+        PostPpNoise worldUiImage; // tracer texture
         Readback idReadback;
         Readback colorReadback;
         Readback depthReadback;
@@ -1278,6 +1509,8 @@ private:
         // inactive, recorded during the deferred record when active,
         // reused only after fence retirement; never released on cancel.
         MeadowPass::Target meadowTarget;
+        // Moving tree draws of this frame, repeated into the velocity target.
+        std::vector<WindMotion::Tree> movingTrees;
         // N7 local (L): one sampled capture plus one issued receipt per
         // volume, per retired slot/view. The depth array itself is the
         // one shared LocalTargets below. Invalidated when inactive,
@@ -1530,6 +1763,7 @@ private:
     {
         const bool surface = level_surface::instance().ready;
         failedCall_ = "recordFrame validation";
+        gFailFile = nullptr;
         HRESULT hr = S_OK;
         // N7 M1 deferred (G): the whole frame shares one deferred flag
         // (mixed flags are rejected at enqueue). Deferred frames bind the
@@ -1738,6 +1972,10 @@ private:
         main.postPpSkip = nullptr;
         main.postPpNoise.uploadRecorded = false;
         main.flareImage.uploadRecorded = false;
+        main.lensNoise.uploadRecorded = false;
+        for (Target& target : slot.targets)
+            target.sunImage.uploadRecorded = false;
+        main.worldUiImage.uploadRecorded = false;
         main.postDofDepthReady = false;
         main.postDofFixtureReady = false;
         // N8 M1 1B: clear only this frame's history write slot per view,
@@ -1752,7 +1990,7 @@ private:
                 [rec.historySlot];
             if (h.owner != static_cast<int>(rec.viewId) ||
                 h.generation != rec.generation || !h.color)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const D3D12_CPU_DESCRIPTOR_HANDLE rtv = offset(
                 historyRtvHeap_->GetCPUDescriptorHandleForHeapStart(),
                 historyRtvStride_,
@@ -1827,6 +2065,34 @@ private:
         failedCall_ = "recordObjectVelocity", hr = recordObjectVelocity(device, list, arena, slot, slotIndex);
         if (FAILED(hr))
             return hr;
+        // This frame's grade exposure comes from earlier measurements only; pick it
+        // before the lens, which shades in the display domain with the same value.
+        exposureApplied_ = !gradePresentEnabled();
+        if (const auto* view = findView(false); view && gradePresentEnabled())
+        {
+            std::uint32_t sourceFrame = 0, sourceGeneration = 0;
+            float measured = 0.f, adapted = 0.f;
+            const bool applied = appliedExposure(*view, main.gradeExposureScale, sourceFrame, sourceGeneration, measured, adapted);
+            if (resetPending_)
+            {
+                resetPending_ = false;
+                firstFrameAfterReset_ = static_cast<std::uint32_t>(view->frameRecord.frame);
+            }
+            exposureApplied_ = pipdlssg::ExposureAfterReset(applied, sourceFrame, firstFrameAfterReset_);
+        }
+        // Bloom BUILD and the presentation grade share this frame's exposure and ACES selection.
+        // On live MAIN the R4 grade snapshot is available even with SSFX bloom disabled.
+        if (const auto* view = findView(false); view && gradePresentEnabled())
+        {
+            const bool liveParity = mainParityFor(*view);
+            const auto& grade = liveParity ? view->mainParity->grade : view->postBloom.grade;
+            static const auto mainAcesOverride = mainParityOverride(L"OGSR_N8_MAIN_ACES");
+            main.gradeMainAces = grade.useAces &&
+                level_view::mainParityRequested(mainAcesOverride, liveParity) &&
+                !postTraceTestEnabled() && r5_reticle::lensTraceMode() == 0;
+            if (main.gradeMainAces && !level_post_bloom::valid(grade))
+                return E_INVALIDARG;
+        }
         // N8 M1 1E: main-view temporal resolve, after every view has
         // recorded and before the frame is committed. PiP never runs it.
         failedCall_ = "recordTemporal", hr = recordTemporal(device, list, slot, slotIndex);
@@ -1841,17 +2107,22 @@ private:
         if (FAILED(hr))
             return hr;
         // N8 M1 1G: lens composite over the main view (PiP frames only).
+        // R4 draws tracers before the lens and bloom while a PiP scope is ready,
+        // so the glass covers them; without one they go on the finished image.
+        if (const auto* view = findView(false); worldUi_ && view && findView(true) &&
+            slot.targets[1].scopeValid && slot.targets[0].color)
+        {
+            // R4 also draws them into the scope image; not drawn natively
+            // (lead item 150, GA track). Counted once per affected frame.
+            level_world_ui::drop("pip_scope_not_drawn", worldUi_->frame, worldUi_->vertices.size());
+            hr = recordWorldUi(list, slot.targets[0], *view, slot.targets[0].color.Get(),
+                worldUiPreLensPass_, slotIndex, "before_lens");
+            if (FAILED(hr))
+                return hr;
+        }
         failedCall_ = "recordLens", hr = recordLens(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
-        // This frame's grade exposure comes from earlier measurements only; pick it
-        // before the lens, which shades in the display domain with the same value.
-        if (const auto* view = findView(false); view && gradePresentEnabled())
-        {
-            std::uint32_t sourceFrame = 0, sourceGeneration = 0;
-            float measured = 0.f, adapted = 0.f;
-            appliedExposure(*view, main.gradeExposureScale, sourceFrame, sourceGeneration, measured, adapted);
-        }
         // Batch 3: true DX12 generic reticle + glass composition into FP16
         // main target post-lens, before recordPost / recordGrade.
         failedCall_ = "recordReticle", hr = recordReticle(device, list, slot, slotIndex);
@@ -1860,19 +2131,7 @@ private:
         failedCall_ = "recordPostBlur", hr = recordPostBlur(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
-        // Bloom BUILD and the presentation grade share this frame's exposure and ACES selection.
-        // On live MAIN the R4 grade snapshot is available even with SSFX bloom disabled.
-        if (const auto* view = findView(false); view && gradePresentEnabled())
-        {
-            const bool liveParity = mainParityFor(*view);
-            const auto& grade = liveParity ? view->mainParity->grade : view->postBloom.grade;
-            static const auto mainAcesOverride = mainParityOverride(L"OGSR_N8_MAIN_ACES");
-            main.gradeMainAces = grade.useAces &&
-                level_view::mainParityRequested(mainAcesOverride, liveParity) &&
-                !postTraceTestEnabled() && r5_reticle::lensTraceMode() == 0;
-            if (main.gradeMainAces && !level_post_bloom::valid(grade))
-                return E_INVALIDARG;
-        }
+        lastBlurSlot_ = slotIndex;
         failedCall_ = "recordPostBloomBuild", hr = recordPostBloomBuild(device, list, slot, slotIndex);
         if (FAILED(hr))
             return hr;
@@ -2066,7 +2325,7 @@ private:
             historySrvStride_ = device->GetDescriptorHandleIncrementSize(
                 D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
             if (historyRtvStride_ == 0 || historySrvStride_ == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
         }
         const std::size_t v = static_cast<std::size_t>(rec.viewId);
         HistoryTarget& first = history_[v][0];
@@ -2091,7 +2350,7 @@ private:
         }
         for (uint32_t i = 0; i < level_targets::kSlotsPerView; ++i)
             if (history_[v][i].inFlight)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
         historyPool_.invalidate(rec.viewId);
         historyPool_.bind(rec.viewId, rec.generation, rec.width, rec.height);
         D3D12_HEAP_PROPERTIES heap{};
@@ -2174,18 +2433,24 @@ private:
     {
         if (temporalPsoResolve_)
             return S_OK;
+        // Lead item 74 C: strict native resolves in the display domain. Fixed per run.
+        temporalDisplay_ = r5_audit::nativeOnlyRequested() && gradePresentEnabled() &&
+            !legacyN7Mode() && !postTraceTestEnabled();
+        std::string temporalSource(level_temporal_shader::source);
+        if (temporalDisplay_)
+            temporalSource = "#define R5_TAA_DISPLAY\n" + std::string(level_r4_aces_shader::source) + temporalSource;
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
-        HRESULT hr = D3DCompile(level_temporal_shader::source,
-            sizeof(level_temporal_shader::source) - 1,
+        HRESULT hr = D3DCompile(temporalSource.data(),
+            temporalSource.size(),
             "level_temporal_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
             flags, 0, &temporalVs_, &errors);
         if (FAILED(hr) || !temporalVs_)
             return FAILED(hr) ? hr : E_FAIL;
         errors.Reset();
-        hr = D3DCompile(level_temporal_shader::source,
-            sizeof(level_temporal_shader::source) - 1,
+        hr = D3DCompile(temporalSource.data(),
+            temporalSource.size(),
             "level_temporal_shader.h", nullptr, nullptr, "PSMain", "ps_5_0",
             flags, 0, &temporalPs_, &errors);
         if (FAILED(hr) || !temporalPs_)
@@ -2201,7 +2466,7 @@ private:
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         params[0].Constants.ShaderRegister = 0;
         params[0].Constants.RegisterSpace = 0;
-        params[0].Constants.Num32BitValues = 8;
+        params[0].Constants.Num32BitValues = temporalDisplay_ ? 16 : 8;
         params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
         params[1].DescriptorTable.NumDescriptorRanges = 1;
@@ -2233,7 +2498,7 @@ private:
         temporalSrvStride_ = device->GetDescriptorHandleIncrementSize(
             D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
         if (temporalSrvStride_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
         desc.pRootSignature = temporalRoot_.Get();
@@ -2261,8 +2526,8 @@ private:
 
         Microsoft::WRL::ComPtr<ID3DBlob> copyPs;
         errors.Reset();
-        hr = D3DCompile(level_temporal_shader::source,
-            sizeof(level_temporal_shader::source) - 1,
+        hr = D3DCompile(temporalSource.data(),
+            temporalSource.size(),
             "level_temporal_shader.h", nullptr, nullptr, "PSCopy", "ps_5_0",
             flags, 0, &copyPs, &errors);
         if (FAILED(hr) || !copyPs)
@@ -2291,13 +2556,14 @@ private:
     HRESULT recordTemporal(ID3D12Device* device,
         ID3D12GraphicsCommandList* list, Slot& slot, unsigned slotIndex)
     {
+        slot.targets[0].gradeCas = 0.f;
         const level_view::View* mainView = findView(false);
         if (mainView == nullptr)
             return S_OK;
         const level_frame::Record& rec = mainView->frameRecord;
         if (rec.historySlot >= level_targets::kSlotsPerView ||
             rec.viewId != level_frame::ViewId::Main)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (!level_frame::temporalResolveEnabled(rec))
         {
             // AA-off presents current colour directly and never reuses history.
@@ -2317,7 +2583,7 @@ private:
             return E_INVALIDARG; // temporal_wrong_jitter_phase, at record time
         Target& main = slot.targets[0];
         if (!main.color || !main.velocity || !main.id)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         HistoryTarget& histCur = history_[0][rec.historySlot];
         const uint32_t prevSlot =
             (rec.historySlot + level_targets::kSlotsPerView - 1) %
@@ -2327,7 +2593,7 @@ private:
             !histCur.motionMag || !histPrev.motionMag ||
             histCur.generation != rec.generation ||
             histPrev.generation != rec.generation)
-            return E_UNEXPECTED; // temporal_stale_history, at record time
+            return R5_UNEXPECTED; // temporal_stale_history, at record time
         const bool useHistory = rec.historyValid && histPrev.contentsValid;
         const bool hasDepthSrv = main.depth != nullptr && main.depthTypeless;
         HRESULT hr = ensureTemporal(device);
@@ -2385,12 +2651,37 @@ private:
             level_temporal::Jitter worldJitterDeltaNdc;
             uint32_t depthValid;
             float casIntensity;
+            // Display-domain resolve only (first 8 dwords are the shared part).
+            float exposureScale;
+            uint32_t mainAces;
+            float gradeExposure;
+            float gradeSaturation;
+            float gradeColor[3];
+            float pad;
         };
-        static_assert(sizeof(Constants) == 32);
-        const Constants constants{level_temporal::kHistoryWeight,
-            useHistory ? 1u : 0u, rec.width, rec.height, worldJitterDelta,
-            hasDepthSrv ? 1u : 0u, mainView->cas};
-        coverageRow("LEVELCAS %u %u main intensity=%.3f applied=%u", mainView->frame, mainView->play, mainView->cas, mainView->cas > 0.f ? 1u : 0u);
+        static_assert(sizeof(Constants) == 64);
+        // Lead item 69: native-only sharpens in the grade, on display values.
+        // Hybrid and runs without the grade keep CAS in the copy below.
+        if (mainView->cas > 0.f && r5_audit::nativeOnlyRequested() && gradePresentEnabled() &&
+            !legacyN7Mode() && !postTraceTestEnabled())
+            slot.targets[0].gradeCas = mainView->cas;
+        Constants constants{level_temporal::kHistoryWeight,
+            useHistory ? 1u : (rec.cameraCut && temporalDisplay_ ? 2u : 0u), rec.width, rec.height, worldJitterDelta,
+            hasDepthSrv ? 1u : 0u, slot.targets[0].gradeCas > 0.f ? 0.f : mainView->cas};
+        if (temporalDisplay_)
+        {
+            // The same selection recordGrade makes for this frame.
+            const Target& main = slot.targets[0];
+            const auto& grade = main.gradeMainAces && mainParityFor(*mainView) ?
+                mainView->mainParity->grade : mainView->postBloom.grade;
+            constants.exposureScale = main.gradeExposureScale;
+            constants.mainAces = main.gradeMainAces ? 1u : 0u;
+            constants.gradeExposure = grade.exposure;
+            constants.gradeSaturation = grade.saturation;
+            std::copy(grade.color.begin(), grade.color.end(), constants.gradeColor);
+        }
+        coverageRow("LEVELCAS %u %u main intensity=%.3f applied=%u stage=%s", mainView->frame, mainView->play, mainView->cas,
+            mainView->cas > 0.f ? 1u : 0u, slot.targets[0].gradeCas > 0.f ? "display" : "linear");
 
         static const bool historyFault = exactToken(L"-level_pip_hfault");
         if (historyFault && useHistory && findView(true))
@@ -2399,7 +2690,7 @@ private:
             if (!pip.color || pip.color->GetDesc().Format != histPrev.color->GetDesc().Format ||
                 pip.color->GetDesc().Width != histPrev.color->GetDesc().Width ||
                 pip.color->GetDesc().Height != histPrev.color->GetDesc().Height)
-                return E_UNEXPECTED; // the negative must not silently do nothing
+                return R5_UNEXPECTED; // the negative must not silently do nothing
             D3D12_RESOURCE_BARRIER copy[2]{
                 transition(pip.color.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE),
                 transition(histPrev.color.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_DEST)};
@@ -2435,7 +2726,7 @@ private:
         list->SetDescriptorHeaps(1, heaps);
         list->SetGraphicsRootSignature(temporalRoot_.Get());
         list->SetPipelineState(temporalPsoResolve_.Get());
-        list->SetGraphicsRoot32BitConstants(0, sizeof(Constants) / sizeof(uint32_t), &constants, 0);
+        list->SetGraphicsRoot32BitConstants(0, temporalDisplay_ ? 16 : 8, &constants, 0);
         D3D12_GPU_DESCRIPTOR_HANDLE resolveTable =
             temporalSrvHeap_->GetGPUDescriptorHandleForHeapStart();
         resolveTable.ptr += static_cast<UINT64>(temporalSrvStride_) *
@@ -2479,7 +2770,7 @@ private:
         list->ResourceBarrier(afterCount, afterResolve);
         // A warm-up resolve equals the current colour, so the copy changes
         // nothing there unless CAS is on.
-        if (useHistory || mainView->cas > 0.f)
+        if (useHistory || (mainView->cas > 0.f && !temporalDisplay_))
         {
             list->SetPipelineState(temporalPsoCopy_.Get());
             const D3D12_CPU_DESCRIPTOR_HANDLE colorRtv = offset(
@@ -2564,7 +2855,7 @@ private:
         exposureRtvStride_ = device->GetDescriptorHandleIncrementSize(
             D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
         if (exposureSrvStride_ == 0 || exposureRtvStride_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
         desc.pRootSignature = exposureRoot_.Get();
@@ -2604,10 +2895,10 @@ private:
             sceneTex->GetDesc().Format != DXGI_FORMAT_R16G16B16A16_FLOAT ||
             sceneTex->GetDesc().Width != mainView->width ||
             sceneTex->GetDesc().Height != mainView->height)
-            return E_UNEXPECTED; // exposure_scene_not_fp16, at record time
+            return R5_UNEXPECTED; // exposure_scene_not_fp16, at record time
         ExposureSlot& entry = exposureSlots_[slotIndex];
         if (entry.valid && !entry.folded)
-            return E_UNEXPECTED; // exposure_ring_overwrite, at record time
+            return R5_UNEXPECTED; // exposure_ring_overwrite, at record time
         HRESULT hr = ensureExposure(device);
         if (FAILED(hr))
             return hr;
@@ -2706,7 +2997,7 @@ private:
             D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
         list->ResourceBarrier(1, &back);
         entry.frame = mainView->frameRecord.frame;
-        entry.generation = mainView->frameRecord.generation;
+        entry.generation = mainView->frameRecord.exposureGeneration;
         entry.inputs = liveExposureInputs(*mainView);
         entry.fence = 0;
         entry.valid = true;
@@ -2724,7 +3015,7 @@ private:
     }
 
     // Generation-safe applied exposure for one presenting frame: the
-    // latest fold only counts when its generation matches the frame's
+    // latest fold only counts when its exposure generation matches the frame's
     // and its source frame is not after it. Otherwise unity, source 0.
     bool appliedExposure(const level_view::View& mainView, float& scale,
         std::uint32_t& sourceFrame, std::uint32_t& sourceGeneration,
@@ -2733,7 +3024,7 @@ private:
         if (timing)
             *timing = {};
         sourceFrame = 0;
-        sourceGeneration = mainView.frameRecord.generation;
+        sourceGeneration = mainView.frameRecord.exposureGeneration;
         measured = 0.f;
         adapted = 0.f;
         scale = 1.f;
@@ -2747,15 +3038,8 @@ private:
         if (cur < kNativeFrameSlots)
             return false;
         const std::uint32_t latest = cur - kNativeFrameSlots;
-        const ExposureFold* best = nullptr;
-        for (const ExposureFold& fold : recentExposureFolds_)
-        {
-            if (!fold.valid || fold.generation != sourceGeneration ||
-                fold.frame > latest)
-                continue;
-            if (best == nullptr || fold.frame > best->frame)
-                best = &fold;
-        }
+        const ExposureFold* best = level_exposure::latestFold(
+            recentExposureFolds_, sourceGeneration, latest);
         if (best == nullptr)
             return false;
         sourceFrame = best->frame;
@@ -2768,8 +3052,8 @@ private:
     }
 
     // N8 M1 fix F2: fold retired reductions into the main exposure
-    // history, oldest frame first. A generation change resets the
-    // history (first frame snaps again); PiP never folds.
+    // history, oldest frame first. An exposure generation change resets
+    // the history (first frame snaps again); PiP never folds.
     void foldExposure(UINT64 completedFence)
     {
         unsigned order[kNativeFrameSlots];
@@ -2933,7 +3217,7 @@ private:
         pipRtvStride_ = device->GetDescriptorHandleIncrementSize(
             D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
         if (pipSrvStride_ == 0 || pipRtvStride_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
         desc.pRootSignature = pipRoot_.Get();
@@ -2973,7 +3257,7 @@ private:
         const level_view::View* mainView = findView(false);
         Target& pip = slot.targets[1];
         if (!pip.color)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const UINT dstWidth = mainView ? mainView->width : pipView->width;
         const UINT dstHeight = mainView ? mainView->height : pipView->height;
         HRESULT hr = ensurePip(device);
@@ -3007,7 +3291,7 @@ private:
             UINT64 sbytes = 0;
             hr = footprint(device, desc, pip.scopeFootprint, srows, sbytes);
             if (FAILED(hr) || srows != dstHeight)
-                return FAILED(hr) ? hr : E_UNEXPECTED;
+                return FAILED(hr) ? hr : R5_UNEXPECTED;
             hr = ensureReadbackBpp(device, pip.scopeFootprint,
                 pip.scopeReadback, gradePresentEnabled() ? 8 : 4);
             if (FAILED(hr))
@@ -3201,7 +3485,7 @@ private:
         lensRtvStride_ = device->GetDescriptorHandleIncrementSize(
             D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
         if (lensSrvStride_ == 0 || lensRtvStride_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
         desc.pRootSignature = lensRoot_.Get();
@@ -3383,6 +3667,13 @@ private:
         ID3D12GraphicsCommandList* list, Slot& slot, unsigned slotIndex)
     {
         reticle_.invalidateLensLayers(slotIndex);
+        if (!reticle_.engineLog) {
+            reticle_.engineLog = [](const char* text) {
+                if (level_flare::sink)
+                    level_flare::sink(text);
+            };
+        }
+        reticle_.warmup(device);
         const level_view::View* mainView = findView(false);
         if (mainView == nullptr || !mainView->reticle.active)
             return S_OK;
@@ -3418,7 +3709,7 @@ private:
             mainView->width, mainView->height,
             mainView->reticle, main.color.Get(), mainColorRtv,
             pipScope, pipWidth, pipHeight, pipSampling, lensPacket,
-            lensExposure);
+            lensExposure, scopeGrade(*mainView));
         if (SUCCEEDED(recorded) && reticle_.lensDisplay(slotIndex))
             main.lensExposure = lensExposure;
         return recorded;
@@ -3435,14 +3726,14 @@ private:
         const BlurPass::Output& image, Readback& readback)
     {
         if (!image.resource)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         D3D12_SUBRESOURCE_FOOTPRINT layout{};
         UINT rows = 0;
         UINT64 bytes = 0;
         const HRESULT layoutHr = footprint(device, image.resource->GetDesc(), layout, rows, bytes);
         if (FAILED(layoutHr) || rows != image.extent.height ||
             layout.Width != image.extent.width || layout.Format != BlurPass::kFormat)
-            return FAILED(layoutHr) ? layoutHr : E_UNEXPECTED;
+            return FAILED(layoutHr) ? layoutHr : R5_UNEXPECTED;
         if (readback.resource && (readback.footprint.Width != layout.Width ||
             readback.footprint.Height != layout.Height || readback.footprint.RowPitch != layout.RowPitch))
             resetReadback(readback);
@@ -3773,7 +4064,7 @@ private:
 
         const auto* view = findView(false);
         if (!view)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const level_post_bloom::Extent display{view->width, view->height};
         const auto passes = level_post_bloom::makeDownsamplePasses(display, view->postBloom.downsampleRadius);
         if (!passes)
@@ -3810,11 +4101,11 @@ private:
 
         const auto* view = findView(false);
         if (!view)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const auto passes = level_post_bloom::makeUpsamplePasses(
             {view->width, view->height}, view->postBloom.downsampleRadius);
         if (!passes)
-            return E_UNEXPECTED; // The downsample chain already checked extent and radius.
+            return R5_UNEXPECTED; // The downsample chain already checked extent and radius.
 
         HRESULT hr = postBloom_.recordUpsample(device, list, slotIndex, *passes);
         if (FAILED(hr))
@@ -3843,7 +4134,7 @@ private:
 
         const auto* view = findView(false);
         if (!view)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const auto& settings = view->postBloom;
         if (const char* skip = level_post_bloom::combineSkipReason(settings))
         {
@@ -3899,11 +4190,11 @@ private:
         if (postDofSkipReason(view))
             return S_OK;
         if (!main.depth || !main.depthTypeless)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const auto desc = main.depth->GetDesc();
         if (desc.Format != DXGI_FORMAT_R32_TYPELESS || desc.SampleDesc.Count != 1 ||
             desc.Width != view.width || desc.Height != view.height)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         constexpr auto kSrv = DofPass::kSrv;
         if (!main.postDofDepth)
         {
@@ -3952,7 +4243,7 @@ private:
         if (!main.postDofSkip)
         {
             if (!main.postDofDepthReady)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const BlurPass::Output input{main.color.Get(), {view->width, view->height}, DofPass::kRt};
             const auto blur2 = postBlur_.output(slotIndex, BlurImage::blur2);
             BlurPass::Output output;
@@ -4086,7 +4377,7 @@ private:
         postRtvStride_ = device->GetDescriptorHandleIncrementSize(
             D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
         if (postSrvStride_ == 0 || postRtvStride_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
         desc.pRootSignature = postRoot_.Get();
@@ -4146,7 +4437,7 @@ private:
             return E_NOTIMPL; // deferred, fails closed (see above)
         Target& main = slot.targets[0];
         if (!main.color)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         HRESULT hr = ensurePost(device);
         if (FAILED(hr))
             return hr;
@@ -4193,7 +4484,7 @@ private:
                 sceneTex->GetDesc().Format != DXGI_FORMAT_R16G16B16A16_FLOAT ||
                 sceneTex->GetDesc().Width != mainView->width ||
                 sceneTex->GetDesc().Height != mainView->height)
-                return E_UNEXPECTED; // post_scene_not_fp16, at record time
+                return R5_UNEXPECTED; // post_scene_not_fp16, at record time
         }
         const bool sceneIsColor = sceneTex == main.color.Get();
         D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
@@ -4392,6 +4683,7 @@ private:
         constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 |
             D3DCOMPILE_WARNINGS_ARE_ERRORS;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
+        const D3D_SHADER_MACRO lensDefines[]{{"S6_LENS_FLARE", "1"}, {nullptr, nullptr}};
         HRESULT hr = D3DCompile(level_grade_shader::source,
             sizeof(level_grade_shader::source) - 1,
             "level_grade_shader.h", nullptr, nullptr, "VSMain", "vs_5_0",
@@ -4405,6 +4697,13 @@ private:
             flags, 0, &gradePs_, &errors);
         if (FAILED(hr) || !gradePs_)
             return FAILED(hr) ? hr : E_FAIL;
+        errors.Reset();
+        hr = D3DCompile(level_grade_shader::source,
+            sizeof(level_grade_shader::source) - 1,
+            "level_grade_shader.h", lensDefines, nullptr, "PSMain", "ps_5_0",
+            flags, 0, &gradeFlarePs_, &errors);
+        if (FAILED(hr) || !gradeFlarePs_)
+            return FAILED(hr) ? hr : E_FAIL;
         const D3D_SHADER_MACRO shaftsDefines[]{{"R5_SHAFTS_TERM", "1"}, {nullptr, nullptr}};
         errors.Reset();
         hr = D3DCompile(level_grade_shader::source,
@@ -4413,12 +4712,24 @@ private:
             flags, 0, &gradeShaftsPs_, &errors);
         if (FAILED(hr) || !gradeShaftsPs_)
             return FAILED(hr) ? hr : E_FAIL;
+        const D3D_SHADER_MACRO bothDefines[]{{"S6_LENS_FLARE", "1"}, {"R5_SHAFTS_TERM", "1"}, {nullptr, nullptr}};
+        errors.Reset();
+        hr = D3DCompile(level_grade_shader::source,
+            sizeof(level_grade_shader::source) - 1,
+            "level_grade_shader.h", bothDefines, nullptr, "PSMain", "ps_5_0",
+            flags, 0, &gradeFlareShaftsPs_, &errors);
+        if (FAILED(hr) || !gradeFlareShaftsPs_)
+            return FAILED(hr) ? hr : E_FAIL;
 
         D3D12_DESCRIPTOR_RANGE srvRange{};
         srvRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
         srvRange.NumDescriptors = kGradeSrvCount;
         srvRange.BaseShaderRegister = 0;
-        D3D12_ROOT_PARAMETER params[2]{};
+        D3D12_ROOT_PARAMETER params[3]{};
+        params[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+        params[2].Constants.ShaderRegister = 1;
+        params[2].Constants.Num32BitValues = sizeof(GradeFlareConstants) / sizeof(std::uint32_t);
+        params[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         params[0].Constants.ShaderRegister = 0;
         params[0].Constants.Num32BitValues = kGradeConstantCount;
@@ -4428,7 +4739,7 @@ private:
         params[1].DescriptorTable.pDescriptorRanges = &srvRange;
         params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         D3D12_ROOT_SIGNATURE_DESC rootDesc{};
-        rootDesc.NumParameters = 2;
+        rootDesc.NumParameters = 3;
         rootDesc.pParameters = params;
         D3D12_STATIC_SAMPLER_DESC sampler{};
         sampler.Filter = D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT;
@@ -4437,8 +4748,13 @@ private:
         sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
         sampler.MaxLOD = D3D12_FLOAT32_MAX;
         sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-        rootDesc.NumStaticSamplers = 1;
-        rootDesc.pStaticSamplers = &sampler;
+        D3D12_STATIC_SAMPLER_DESC samplers[2]{sampler, sampler};
+        samplers[1].Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+        samplers[1].AddressU = samplers[1].AddressV = samplers[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+        samplers[1].ShaderRegister = 1;
+        samplers[1].MipLODBias = r5_sampler::mainMipBias(); // blue noise
+        rootDesc.NumStaticSamplers = 2;
+        rootDesc.pStaticSamplers = samplers;
         rootDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
         Microsoft::WRL::ComPtr<ID3DBlob> rootBlob;
         errors.Reset();
@@ -4450,6 +4766,7 @@ private:
             rootBlob->GetBufferSize(), IID_PPV_ARGS(&gradeRoot_));
         if (FAILED(hr))
             return hr;
+        r5_sampler::note(r5_sampler::gradeBuilt);
 
         D3D12_DESCRIPTOR_HEAP_DESC heap{};
         heap.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
@@ -4470,38 +4787,69 @@ private:
         gradeRtvStride_ = device->GetDescriptorHandleIncrementSize(
             D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
         if (gradeSrvStride_ == 0 || gradeRtvStride_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         return S_OK;
     }
 
-    Microsoft::WRL::ComPtr<ID3D12PipelineState>& gradePsoFor(bool toPrePp, bool shafts, bool housing)
+    Microsoft::WRL::ComPtr<ID3D12PipelineState>& gradePsoFor(bool toPrePp, bool lensFlare, bool shafts, bool housing,
+        bool cas)
     {
+        if (cas)
+            return gradeCasPso_[lensFlare + 2 * shafts + 4 * housing + 8 * toPrePp];
         if (housing)
-            return gradeHousingPso_[shafts][toPrePp];
+            return gradeHousingPso_[lensFlare][shafts][toPrePp];
+        if (lensFlare && shafts)
+            return toPrePp ? gradeFlareShaftsFp16Pso_ : gradeFlareShaftsPso_;
+        if (lensFlare)
+            return toPrePp ? gradeFlareFp16Pso_ : gradeFlarePso_;
         if (shafts)
             return toPrePp ? gradeShaftsFp16Pso_ : gradeShaftsPso_;
         return toPrePp ? gradeFp16Pso_ : gradePso_;
     }
 
-    HRESULT ensureGrade(ID3D12Device* device, bool toPrePp, bool shafts, bool housing)
+    HRESULT ensureGrade(ID3D12Device* device, bool toPrePp, bool lensFlare, bool shafts, bool housing, bool cas)
     {
-        auto& pso = gradePsoFor(toPrePp, shafts, housing);
+        auto& pso = gradePsoFor(toPrePp, lensFlare, shafts, housing, cas);
         if (pso)
             return S_OK;
         HRESULT hr = ensureGradeBindings(device);
         if (FAILED(hr))
             return hr;
-        // Lens housing variants compile on first use, so hybrid never compiles them.
-        if (housing && !gradeHousingPs_[shafts])
+        // CAS variants compile on first use; hybrid and r_aa_cas 0 keep the original shaders.
+        auto& casPs = gradeCasPs_[lensFlare + 2 * shafts + 4 * housing];
+        if (cas && !casPs)
         {
-            const D3D_SHADER_MACRO housingDefines[]{{"R5_LENS_DISPLAY", "1"},
-                {shafts ? "R5_SHAFTS_TERM" : nullptr, shafts ? "1" : nullptr}, {nullptr, nullptr}};
+            std::vector<D3D_SHADER_MACRO> casDefines{{"R5_GRADE_CAS", "1"}};
+            if (housing)
+                casDefines.push_back({"R5_LENS_DISPLAY", "1"});
+            if (lensFlare)
+                casDefines.push_back({"S6_LENS_FLARE", "1"});
+            if (shafts)
+                casDefines.push_back({"R5_SHAFTS_TERM", "1"});
+            casDefines.push_back({nullptr, nullptr});
             Microsoft::WRL::ComPtr<ID3DBlob> errors;
             hr = D3DCompile(level_grade_shader::source, sizeof(level_grade_shader::source) - 1,
-                "level_grade_shader.h", housingDefines, nullptr, "PSMain", "ps_5_0",
+                "level_grade_shader.h", casDefines.data(), nullptr, "PSMain", "ps_5_0",
                 D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_WARNINGS_ARE_ERRORS,
-                0, &gradeHousingPs_[shafts], &errors);
-            if (FAILED(hr) || !gradeHousingPs_[shafts])
+                0, &casPs, &errors);
+            if (FAILED(hr) || !casPs)
+                return FAILED(hr) ? hr : E_FAIL;
+        }
+        // Lens housing variants compile on first use, so hybrid never compiles them.
+        if (!cas && housing && !gradeHousingPs_[lensFlare][shafts])
+        {
+            std::vector<D3D_SHADER_MACRO> housingDefines{{"R5_LENS_DISPLAY", "1"}};
+            if (lensFlare)
+                housingDefines.push_back({"S6_LENS_FLARE", "1"});
+            if (shafts)
+                housingDefines.push_back({"R5_SHAFTS_TERM", "1"});
+            housingDefines.push_back({nullptr, nullptr});
+            Microsoft::WRL::ComPtr<ID3DBlob> errors;
+            hr = D3DCompile(level_grade_shader::source, sizeof(level_grade_shader::source) - 1,
+                "level_grade_shader.h", housingDefines.data(), nullptr, "PSMain", "ps_5_0",
+                D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_WARNINGS_ARE_ERRORS,
+                0, &gradeHousingPs_[lensFlare][shafts], &errors);
+            if (FAILED(hr) || !gradeHousingPs_[lensFlare][shafts])
                 return FAILED(hr) ? hr : E_FAIL;
         }
 
@@ -4509,9 +4857,12 @@ private:
         desc.pRootSignature = gradeRoot_.Get();
         desc.VS.pShaderBytecode = gradeVs_->GetBufferPointer();
         desc.VS.BytecodeLength = gradeVs_->GetBufferSize();
-        ID3DBlob* const ps = housing ? gradeHousingPs_[shafts].Get() : shafts ? gradeShaftsPs_.Get() : gradePs_.Get();
-        desc.PS.pShaderBytecode = ps->GetBufferPointer();
-        desc.PS.BytecodeLength = ps->GetBufferSize();
+        ID3DBlob* const pixelShader = cas ? casPs.Get()
+            : housing ? gradeHousingPs_[lensFlare][shafts].Get()
+            : lensFlare ? (shafts ? gradeFlareShaftsPs_.Get() : gradeFlarePs_.Get())
+                        : (shafts ? gradeShaftsPs_.Get() : gradePs_.Get());
+        desc.PS.pShaderBytecode = pixelShader->GetBufferPointer();
+        desc.PS.BytecodeLength = pixelShader->GetBufferSize();
         desc.BlendState.RenderTarget[0].RenderTargetWriteMask =
             D3D12_COLOR_WRITE_ENABLE_ALL;
         desc.SampleMask = UINT_MAX;
@@ -4576,6 +4927,22 @@ private:
         return enabled;
     }
 
+    // Native only: R4's scope view is tonemapped with the main view's ACES, so
+    // the lens takes the same CDL that recordPostBloomBuild selects for grade.
+    static const level_reticle::ScopeGrade* scopeGrade(const level_view::View& view)
+    {
+        static const auto mainAcesOverride = mainParityOverride(L"OGSR_N8_MAIN_ACES");
+        const bool liveParity = mainParityFor(view);
+        const auto& grade = liveParity ? view.mainParity->grade : view.postBloom.grade;
+        if (!r5_audit::nativeOnlyRequested() || !grade.useAces || !level_post_bloom::valid(grade) ||
+            !level_view::mainParityRequested(mainAcesOverride, liveParity) || postTraceTestEnabled() ||
+            r5_reticle::lensTraceMode() != 0)
+            return nullptr;
+        static level_reticle::ScopeGrade out;
+        out = {{grade.color[0], grade.color[1], grade.color[2]}, grade.exposure, grade.saturation};
+        return &out;
+    }
+
     static bool mainParityFor(const level_view::View& view)
     {
         return !view.pip && view.deferred && view.mainParity.has_value() && gradePresentEnabled() &&
@@ -4610,6 +4977,50 @@ private:
 
     // 4x4 inverse for row-major storage (Gauss-Jordan with partial
     // pivoting). Returns false on a singular matrix.
+    // inverse(current) * previous, row-vector matrices, all in double.
+    static bool clipReprojection(const float current[16], const float previous[16], float out[16])
+    {
+        double a[4][8] = {};
+        for (int r = 0; r < 4; ++r)
+        {
+            for (int c = 0; c < 4; ++c)
+                a[r][c] = current[r * 4 + c];
+            a[r][4 + r] = 1.0;
+        }
+        for (int col = 0; col < 4; ++col)
+        {
+            int pivot = col;
+            for (int r = col + 1; r < 4; ++r)
+                if (std::fabs(a[r][col]) > std::fabs(a[pivot][col]))
+                    pivot = r;
+            if (std::fabs(a[pivot][col]) < 1e-12)
+                return false;
+            if (pivot != col)
+                for (int c = 0; c < 8; ++c)
+                    std::swap(a[pivot][c], a[col][c]);
+            const double inv = 1.0 / a[col][col];
+            for (int c = 0; c < 8; ++c)
+                a[col][c] *= inv;
+            for (int r = 0; r < 4; ++r)
+            {
+                if (r == col)
+                    continue;
+                const double f = a[r][col];
+                for (int c = 0; c < 8; ++c)
+                    a[r][c] -= f * a[col][c];
+            }
+        }
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+            {
+                double sum = 0.0;
+                for (int k = 0; k < 4; ++k)
+                    sum += a[r][4 + k] * static_cast<double>(previous[k * 4 + c]);
+                out[r * 4 + c] = static_cast<float>(sum);
+            }
+        return true;
+    }
+
     static bool invert4x4(const float in[16], float out[16])
     {
         float a[4][8] = {};
@@ -4711,7 +5122,7 @@ private:
         velocitySrvStride_ = device->GetDescriptorHandleIncrementSize(
             D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
         if (velocitySrvStride_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
         desc.pRootSignature = velocityRoot_.Get();
@@ -4751,7 +5162,7 @@ private:
             return S_OK;
         Target& main = slot.targets[0];
         if (!main.depth || !main.id || !main.velocity)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         float invVp[16] = {};
         if (!invert4x4(mainView->viewProjection, invVp))
             return E_INVALIDARG;
@@ -4786,6 +5197,20 @@ private:
             sizeof(constants.prevViewProjection));
         constants.invWidth = 1.f / static_cast<float>(mainView->width);
         constants.invHeight = 1.f / static_cast<float>(mainView->height);
+        // Lead item 74: at high zoom the float inverse followed by a float
+        // re-projection is off by up to a pixel in x on a still camera, which
+        // moves the history lookup. Strict native passes clip -> previous clip
+        // as one matrix computed in double (and identity as the second).
+        if (r5_audit::nativeOnlyRequested())
+        {
+            float reprojection[16] = {};
+            if (!clipReprojection(mainView->viewProjection, mainView->motion.prevViewProjection.m, reprojection))
+                return E_INVALIDARG;
+            std::memcpy(constants.invViewProjection, reprojection, sizeof(reprojection));
+            std::fill(std::begin(constants.prevViewProjection), std::end(constants.prevViewProjection), 0.f);
+            for (int i = 0; i < 4; ++i)
+                constants.prevViewProjection[i * 5] = 1.f;
+        }
 
         D3D12_RESOURCE_BARRIER barriers[] = {
             transition(main.depth.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE,
@@ -4841,11 +5266,12 @@ private:
             !mainView->motion.hasPrevious)
             return S_OK;
         if (!mainView->rigid.active && !mainView->skin.active &&
-            !mainView->hands.active && !mainView->equipment.active)
+            !mainView->hands.active && !mainView->equipment.active &&
+            !mainView->windMotion)
             return S_OK;
         Target& main = slot.targets[0];
         if (!main.velocity || !main.depth)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         (void)slotIndex;
         const D3D12_CPU_DESCRIPTOR_HANDLE velocityRtv = offset(
             slot.rtvHeap->GetCPUDescriptorHandleForHeapStart(),
@@ -4864,7 +5290,19 @@ private:
         list->RSSetScissorRects(1, &scissor);
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         const float* prevVp = mainView->motion.prevViewProjection.m;
-        HRESULT hr = gbufferRigid_.recordVelocity(device, list, arena,
+        HRESULT hr = S_OK;
+        if (mainView->windMotion)
+        {
+            UINT grass = 0;
+            hr = windMotion_.record(device, list, arena, *mainView, meadow_,
+                main.meadowTarget, main.movingTrees, grass);
+            if (FAILED(hr))
+                return hr;
+            if (!mainView->directory.empty())
+                coverageRow("R5WINDMOTION %u %u grass=%u trees=%u", mainView->frame, mainView->play,
+                    grass, static_cast<unsigned>(main.movingTrees.size()));
+        }
+        hr = gbufferRigid_.recordVelocity(device, list, arena,
             mainView->viewProjection, prevVp, mainView->rigid);
         if (FAILED(hr))
             return hr;
@@ -4910,11 +5348,17 @@ private:
     HRESULT recordGrade(ID3D12Device* device,
         ID3D12GraphicsCommandList* list, Slot& slot, unsigned slotIndex)
     {
-        if (!gradePresentEnabled())
-            return S_OK;
+        if (const level_view::View* pip = findView(true); pip && pip->lensFlare)
+            coverageRow("R5OMIT %u shader_lens_flare_pip", pip->frame);
         const level_view::View* mainView = findView(false);
         if (mainView == nullptr)
             return S_OK;
+        if (!gradePresentEnabled())
+        {
+            if (mainView->lensFlare)
+                coverageRow("R5OMIT %u shader_lens_flare_no_grade", mainView->frame);
+            return S_OK;
+        }
         std::string orderError;
         // Deliberate-failure control: -gwo moves
         // UI before Encode; validateOrder must reject it at record
@@ -4932,11 +5376,25 @@ private:
             return E_INVALIDARG; // grade_* order rejection, at record time
         Target& main = slot.targets[0];
         if (!main.color)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const bool toPrePp = mainView->postPp.has_value() && !postTraceTestEnabled();
-        HRESULT hr = ensureGrade(device, toPrePp, main.shaftsTermActive, reticle_.lensDisplay(slotIndex));
+        // R4 combine_2_naa: the flare shares bloom's m_hud_params / fakescope gate.
+        bool lensFlare = mainView->lensFlare &&
+            (mainView->postBloomGates.hudX < 1.f || mainView->postBloomGates.fakeScopeRadius <= 0.f) &&
+            !postTraceTestEnabled() && !lensFlareOmitted();
+        lensFlare = lensFlare && usableImage(device, mainView->lensFlare->noise, ImageUse::blueNoise, mainView->frame);
+        HRESULT hr = ensureGrade(device, toPrePp, lensFlare, main.shaftsTermActive,
+            reticle_.lensDisplay(slotIndex), main.gradeCas > 0.f);
         if (FAILED(hr))
             return hr;
+        if (lensFlare)
+        {
+            failedCall_ = "recordGrade: blue noise upload";
+            hr = recordPostPpNoise(device, list, mainView->lensFlare->noise, main.lensNoise);
+            if (hr != S_OK)
+                return FAILED(hr) ? hr : R5_UNEXPECTED;
+            failedCall_ = "recordGrade";
+        }
         const UINT prePpRtvIndex = slotIndex + kNativeFrameSlots;
         if (!main.gradeScratch || main.gradeWidth != mainView->width ||
             main.gradeHeight != mainView->height)
@@ -4977,7 +5435,7 @@ private:
         }
         if (main.color->GetDesc().Format !=
             DXGI_FORMAT_R16G16B16A16_FLOAT)
-            return E_UNEXPECTED; // grade_color_not_fp16, at record time
+            return R5_UNEXPECTED; // grade_color_not_fp16, at record time
         D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
         srv.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
         srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
@@ -4992,7 +5450,7 @@ private:
         // recordPostBloomCombine leaves the current slot's successful output in PSR.
         auto* bloom = main.gradeBloomSkip ? nullptr : postBloom_.combineOutput(slotIndex);
         if (!main.gradeBloomSkip && !bloom)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         device->CreateShaderResourceView(bloom, &srv, offset(srvStart, gradeSrvStride_, srvIndex + 1));
 
         device->CreateShaderResourceView(main.shaftsTermActive ? main.shaftsTerm.Get() : nullptr, &srv,
@@ -5020,12 +5478,24 @@ private:
             device->CreateShaderResourceView(lensResources[i], &srv,
                 offset(srvStart, gradeSrvStride_, srvIndex + kGradeLensSrvOffset + i));
 
+        D3D12_SHADER_RESOURCE_VIEW_DESC noiseSrv = srv;
+        ID3D12Resource* const noiseTexture = lensFlare ? main.lensNoise.texture.Get() : nullptr;
+        if (noiseTexture)
+        {
+            const auto noiseDesc = noiseTexture->GetDesc();
+            noiseSrv.Format = noiseDesc.Format;
+            noiseSrv.Texture2D.MipLevels = noiseDesc.MipLevels;
+        }
+        device->CreateShaderResourceView(noiseTexture, &noiseSrv,
+            offset(srvStart, gradeSrvStride_, srvIndex + kGradeNoiseSrvOffset));
+
         GradeConstants constants{};
         constants.consumeLensLayers = lensLayers ? 1u : 0u;
         constants.exposureScale = main.gradeExposureScale;
         const auto& grade = main.gradeMainAces && mainParityFor(*mainView) ?
             mainView->mainParity->grade : mainView->postBloom.grade;
         constants.useMainAces = main.gradeMainAces;
+        constants.casIntensity = main.gradeCas;
         if (housing)
         {
             main.lensGradeExposure = constants.exposureScale;
@@ -5072,8 +5542,17 @@ private:
         ID3D12DescriptorHeap* heaps[] = { gradeSrvHeap_.Get() };
         list->SetDescriptorHeaps(1, heaps);
         list->SetGraphicsRootSignature(gradeRoot_.Get());
-        list->SetPipelineState(gradePsoFor(toPrePp, main.shaftsTermActive, housing).Get());
+        list->SetPipelineState(gradePsoFor(toPrePp, lensFlare, main.shaftsTermActive, housing, main.gradeCas > 0.f).Get());
         list->SetGraphicsRoot32BitConstants(0, kGradeConstantCount, &constants, 0);
+        if (lensFlare)
+        {
+            const auto& flare = *mainView->lensFlare;
+            const GradeFlareConstants values{{flare.sunUv[0], flare.sunUv[1]}, flare.blend, 0.f,
+                {flare.sunColor[0], flare.sunColor[1], flare.sunColor[2]},
+                static_cast<float>(mainView->height) / static_cast<float>(mainView->width),
+                {1.f / static_cast<float>(mainView->width), 1.f / static_cast<float>(mainView->height)}, {}};
+            list->SetGraphicsRoot32BitConstants(2, sizeof(values) / sizeof(std::uint32_t), &values, 0);
+        }
         D3D12_GPU_DESCRIPTOR_HANDLE table =
             gradeSrvHeap_->GetGPUDescriptorHandleForHeapStart();
         table.ptr += static_cast<UINT64>(gradeSrvStride_) * srvIndex;
@@ -5093,6 +5572,8 @@ private:
         list->RSSetScissorRects(1, &scissor);
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         list->DrawInstanced(3, 1, 0, 0);
+        if (lensFlare)
+            coverageRow("LEVELLENSFLARE %u %u main issued=1", mainView->frame, mainView->play);
         if (!postTraceFor(*mainView))
             postLog_ += bloom ? " run:ssfx_bloom" : " skip:ssfx_bloom";
         // The linear colour hub remains available for attachment diagnostics.
@@ -5133,7 +5614,7 @@ private:
 
         constexpr UINT kMaxMips = 15;
         if (source->mips.empty() || source->mips.size() > kMaxMips)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const auto mipCount = static_cast<UINT>(source->mips.size());
         auto desc = textureDesc(source->width, source->height, format, D3D12_RESOURCE_FLAG_NONE);
         desc.MipLevels = static_cast<UINT16>(mipCount);
@@ -5143,7 +5624,7 @@ private:
         UINT64 bytes = 0;
         device->GetCopyableFootprints(&desc, 0, mipCount, 0, layouts.data(), rows.data(), rowBytes.data(), &bytes);
         if (!bytes || bytes == UINT64_MAX)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (!noise.texture)
         {
             for (UINT mip = 0; mip < mipCount; ++mip)
@@ -5151,7 +5632,7 @@ private:
                 const auto& src = source->mips[mip];
                 if (!rows[mip] || src.rowPitch < rowBytes[mip] ||
                     src.bytes.size() / rows[mip] < src.rowPitch)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
             }
 
             D3D12_HEAP_PROPERTIES heap{};
@@ -5212,21 +5693,118 @@ private:
         level_flare::sink(line);
     }
 
+    HRESULT recordDynamicWallmarks(ID3D12Device* device, ID3D12GraphicsCommandList* list, unsigned slotIndex,
+        const level_dynamic_wallmark::Stream& stream, D3D12_CPU_DESCRIPTOR_HANDLE albedo,
+        D3D12_CPU_DESCRIPTOR_HANDLE dsv, const D3D12_VIEWPORT& viewport, const D3D12_RECT& scissor)
+    {
+        std::array<ID3D12Resource*, level_dynamic_wallmark::kMaxBatches> textures{};
+        for (std::size_t i = 0; i < stream.batches.size(); ++i)
+        {
+            if (!usableImage(device, stream.batches[i].texture, ImageUse::wallmark, stream.frame))
+                continue; // the pass skips a batch without a texture
+            // Uploads are recorded once per list; a list dropped before
+            // commit() records them again.
+            Target::PostPpNoise& image = dynamicImages_[stream.batches[i].texture.get()];
+            if (!(image.uploadRecorded && !image.ready))
+            {
+                const HRESULT hr = recordPostPpNoise(device, list, stream.batches[i].texture, image);
+                if (hr != S_OK)
+                    return FAILED(hr) ? hr : R5_UNEXPECTED;
+            }
+            textures[i] = image.texture.Get();
+        }
+        const level_texture::Sampler& sampler = level_texture::instance().sampler;
+        return dynamicWallmarkPass_.record(device, list, slotIndex, stream, textures.data(),
+            albedo, dsv, viewport, scissor, sampler.anisotropy, sampler.mipBias);
+    }
+
+    HRESULT recordWorldUi(ID3D12GraphicsCommandList* list, Target& main,
+        const level_view::View& view, ID3D12Resource* target, WorldUiPass& pass,
+        unsigned slotIndex, const char* stage)
+    {
+        ID3D12Resource* position = main.light.texture(LightTargets::Plane::Position);
+        if (!position || !gradePresentEnabled())
+            return R5_UNEXPECTED;
+        if (worldUi_->frame != view.frame)
+        {
+            dropQueuedWorldUi("stale_frame");
+            return S_OK;
+        }
+        failedCall_ = "recordWorldUi: texture upload";
+        HRESULT hr = recordPostPpNoise(device_, list, worldUi_->texture, main.worldUiImage);
+        if (hr != S_OK)
+            return FAILED(hr) ? hr : R5_UNEXPECTED;
+        auto barrier = transition(position, D3D12_RESOURCE_STATE_RENDER_TARGET,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        list->ResourceBarrier(1, &barrier);
+        failedCall_ = "recordWorldUi: draw";
+        hr = pass.record(device_, list, slotIndex, target,
+            main.worldUiImage.texture.Get(), position, *worldUi_);
+        barrier = transition(position, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+            D3D12_RESOURCE_STATE_RENDER_TARGET);
+        list->ResourceBarrier(1, &barrier);
+        if (FAILED(hr))
+            return hr;
+        coverageRow("LEVELWORLDUIDRAW %u %u main triangles=%u %s", view.frame, view.play,
+            static_cast<unsigned>(worldUi_->vertices.size() / 3), stage);
+        list->OMSetRenderTargets(0, nullptr, FALSE, nullptr);
+        worldUi_.reset();
+        return S_OK;
+    }
+
+    static bool sunDiscOmitted()
+    {
+        static const bool omit = exactToken(L"-s7omit");
+        return omit;
+    }
+
+    static bool lensFlareOmitted()
+    {
+        static const bool omit = exactToken(L"-s6omit");
+        return omit;
+    }
+
+    enum class ImageUse : unsigned { sun, moon, flare, blueNoise, wallmark };
+
+    // Lead item 202: R4 substitutes a placeholder for a missing or unsupported
+    // effect image. Native skips that draw and says so once. Device errors stay errors.
+    static bool usableImage(ID3D12Device* device,
+        const std::shared_ptr<const level_post_pp::NoiseImage>& image, ImageUse use, std::uint32_t frame)
+    {
+        constexpr UINT required = D3D12_FORMAT_SUPPORT1_TEXTURE2D | D3D12_FORMAT_SUPPORT1_SHADER_SAMPLE;
+        D3D12_FEATURE_DATA_FORMAT_SUPPORT support{image ? static_cast<DXGI_FORMAT>(image->dxgiFormat) : DXGI_FORMAT_UNKNOWN};
+        if (image && SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &support, sizeof(support))) &&
+            (support.Support1 & required) == required)
+            return true;
+        static unsigned logged = 0;
+        const unsigned bit = 1u << static_cast<unsigned>(use);
+        if (!(logged & bit))
+        {
+            logged |= bit;
+            constexpr const char* names[] = {"sun", "moon", "flare_gradient", "blue_noise", "wallmark"};
+            coverageRow("R5OMIT %u image not_drawn=%s reason=%s", frame, names[static_cast<unsigned>(use)],
+                image ? "texture_unsupported" : "texture_missing");
+        }
+        return false;
+    }
+
     // R4 RenderFlares' sun gradient, drawn before phase_pp samples the scene.
     HRESULT recordFlare(ID3D12Device* device, ID3D12GraphicsCommandList* list, Target& main,
         const level_view::View& view, unsigned slotIndex)
     {
         const auto& quad = *view.flare;
         ID3D12Resource* position = main.light.texture(LightTargets::Plane::Position);
-        if (!quad.texture || !position)
+        if (!usableImage(device, quad.texture, ImageUse::flare, view.frame))
+            return S_OK;
+        if (!position)
         {
-            failedCall_ = !quad.texture ? "recordFlare: gradient texture not loaded" : "recordFlare: no position plane";
-            return E_UNEXPECTED;
+            failedCall_ = "recordFlare: no position plane";
+            return R5_UNEXPECTED;
         }
         failedCall_ = "recordFlare: gradient upload";
         HRESULT hr = recordPostPpNoise(device, list, quad.texture, main.flareImage);
         if (hr != S_OK)
-            return FAILED(hr) ? hr : E_UNEXPECTED;
+            return FAILED(hr) ? hr : R5_UNEXPECTED;
         auto barrier = transition(position, D3D12_RESOURCE_STATE_RENDER_TARGET,
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         list->ResourceBarrier(1, &barrier);
@@ -5255,7 +5833,7 @@ private:
             {
                 coverageRow("LEVELFLAREDRAW %u %u main issued=0 reason=no_post_chain", view->frame, view->play);
                 if (gradePresentEnabled() && !postTraceTestEnabled())
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
             }
             return S_OK;
         }
@@ -5263,7 +5841,7 @@ private:
         auto& main = slot.targets[0];
         const auto& settings = *view->postPp;
         if (!main.prePp || !main.gradeScratch)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         list->OMSetRenderTargets(0, nullptr, FALSE, nullptr);
 
         main.postPpSkip = level_post_pp::skipReason(settings);
@@ -5334,7 +5912,7 @@ private:
             slot.dsvStride = device->GetDescriptorHandleIncrementSize(
                 D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
             if (slot.rtvStride == 0 || slot.dsvStride == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
         }
 
         bool any = false;
@@ -5429,8 +6007,6 @@ private:
                 target.localIssued.clear();
                 if (view.local.active && !view.local.volumes.empty())
                 {
-                    if (sampled && view.local.sizes != level_local::Sizes{})
-                        return E_INVALIDARG;
                     const HRESULT localHr = localTargets(view.local).ensure(device, view.local.sizes.array);
                     if (FAILED(localHr))
                         return localHr;
@@ -5530,7 +6106,7 @@ private:
             device->CreateDepthStencilView(target.depth.Get(), &depthView, dsv);
             any = true;
         }
-        return any ? S_OK : E_UNEXPECTED;
+        return any ? S_OK : R5_UNEXPECTED;
     }
 
     HRESULT createTarget(ID3D12Device* device, Target& target,
@@ -5582,11 +6158,11 @@ private:
         UINT64 bytes = 0;
         hr = footprint(device, idDesc, target.idFootprint, rows, bytes);
         if (FAILED(hr) || rows != view.height)
-            return FAILED(hr) ? hr : E_UNEXPECTED;
+            return FAILED(hr) ? hr : R5_UNEXPECTED;
         target.outputFootprint = {};
         hr = footprint(device, colorDesc, target.colorFootprint, rows, bytes);
         if (FAILED(hr) || rows != view.height)
-            return FAILED(hr) ? hr : E_UNEXPECTED;
+            return FAILED(hr) ? hr : R5_UNEXPECTED;
         if (!view.pip && gradePresentEnabled())
         {
             // The present source under the token is the SDR grade
@@ -5598,7 +6174,7 @@ private:
             hr = footprint(device, outDesc, target.outputFootprint,
                 rows, bytes);
             if (FAILED(hr) || rows != view.height)
-                return FAILED(hr) ? hr : E_UNEXPECTED;
+                return FAILED(hr) ? hr : R5_UNEXPECTED;
         }
         else
         {
@@ -5607,18 +6183,18 @@ private:
         target.outputBytes = bytes;
         hr = footprint(device, depthDesc, target.depthFootprint, rows, bytes);
         if (FAILED(hr) || rows != view.height)
-            return FAILED(hr) ? hr : E_UNEXPECTED;
+            return FAILED(hr) ? hr : R5_UNEXPECTED;
         // Rest-of-M1: FP16 post trace footprint (RGBA16F, 8 bytes/px).
         const D3D12_RESOURCE_DESC postDesc = textureDesc(view.width, view.height,
             DXGI_FORMAT_R16G16B16A16_FLOAT,
             D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
         hr = footprint(device, postDesc, target.postFootprint, rows, bytes);
         if (FAILED(hr) || rows != view.height)
-            return FAILED(hr) ? hr : E_UNEXPECTED;
+            return FAILED(hr) ? hr : R5_UNEXPECTED;
         hr = footprint(device, velocityDesc, target.velocityFootprint,
             rows, bytes);
         if (FAILED(hr) || rows != view.height)
-            return FAILED(hr) ? hr : E_UNEXPECTED;
+            return FAILED(hr) ? hr : R5_UNEXPECTED;
         return S_OK;
     }
 
@@ -5814,7 +6390,7 @@ private:
             {
                 const level_view::TreeBatch& next = view.trees[treeIndex];
                 if (next.ordinal < draw.ordinal)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 if (next.ordinal == draw.ordinal)
                 {
                     tree = &next;
@@ -5931,7 +6507,7 @@ private:
             target.issued.push_back(draw);
         }
         if (treeIndex != view.trees.size())
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         // N6 M1: rigid overlay after all static geometry, before the
         // readback transitions below. Restores the caller's root
@@ -6151,7 +6727,7 @@ private:
         if (albedoRtv.ptr == 0 || positionRtv.ptr == 0 ||
             accumRtv.ptr == 0 || sceneRtv.ptr == 0)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         D3D12_CPU_DESCRIPTOR_HANDLE rtv = offset(
             slot.rtvHeap->GetCPUDescriptorHandleForHeapStart(),
@@ -6228,10 +6804,31 @@ private:
                 if (!target.weatherPass)
                     return E_OUTOFMEMORY;
             }
+            std::function<HRESULT()> sunDisc;
+            if (view.sunDisc && !sunDiscOmitted())
+            {
+                sunDisc = [&]() -> HRESULT {
+                    const auto& quad = *view.sunDisc;
+                    failedCall_ = "recordSunDisc";
+                    if (!usableImage(device, quad.texture, quad.opaque ? ImageUse::moon : ImageUse::sun, view.frame))
+                        return S_OK;
+                    HRESULT hr = recordPostPpNoise(device, list, quad.texture, target.sunImage);
+                    if (hr != S_OK)
+                        return FAILED(hr) ? hr : R5_UNEXPECTED;
+                    auto& pass = quad.opaque ? moonDisc_ : sunDisc_;
+                    ID3D12Resource* texture = target.sunImage.texture.Get();
+                    hr = pass.record(device, list, static_cast<unsigned>((&slot - &slots_[0]) * 2 + targetIndex),
+                        light.texture(LightTargets::Plane::Accum), texture, texture, view.viewProjection, quad);
+                    if (FAILED(hr))
+                        return hr;
+                    coverageRow("LEVELSUNDISC %u %u %s issued=1", view.frame, view.play, view.pip ? "pip" : "main");
+                    return S_OK;
+                };
+            }
             const HRESULT weatherHr = target.weatherPass->record(device, list,
                 view.weather, view.width, view.height,
                 light.texture(LightTargets::Plane::Accum), accumRtv, sceneRtv,
-                sampled, target.weatherUpload);
+                sampled, target.weatherUpload, sunDisc);
             if (FAILED(weatherHr))
                 return weatherHr;
             const HRESULT weatherRestoreHr =
@@ -6270,6 +6867,7 @@ private:
         {
             return E_OUTOFMEMORY;
         }
+        target.movingTrees.clear();
         std::size_t treeIndex = 0;
         for (const level_view::Draw& draw : view.draws)
         {
@@ -6278,7 +6876,7 @@ private:
             {
                 const level_view::TreeBatch& next = view.trees[treeIndex];
                 if (next.ordinal < draw.ordinal)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 if (next.ordinal == draw.ordinal)
                 {
                     tree = &next;
@@ -6367,6 +6965,13 @@ private:
                     static_cast<UINT>(sizeof(level_view::TreeInstance));
                 D3D12_VERTEX_BUFFER_VIEW views[] = { vb, instanceView };
                 list->IASetVertexBuffers(0, 2, views);
+                if (view.windMotion && level_view::treeWindEnabled(view) &&
+                    level_pip_wind::moving(tree->wind.variant))
+                {
+                    target.movingTrees.push_back({{vb, instanceView}, ib, draw.indexCount,
+                        instanceCount, draw.firstIndex, static_cast<INT>(draw.baseVertex),
+                        tree->wind.variant == level_pip_wind::Variant::Branch});
+                }
             }
             else
             {
@@ -6377,7 +6982,7 @@ private:
             target.issued.push_back(draw);
         }
         if (treeIndex != view.trees.size())
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (level_view::treeWindEnabled(view))
         {
             const HRESULT restoreHr = gbufferSurface_.prepare(device, list, true);
@@ -6575,6 +7180,24 @@ private:
         // the restored hands viewport, before sun-shader work and lighting.
         // The pass reads the existing R32 ID as PS SRV, writes only Albedo
         // RGB with source-alpha blending, and restores the G-buffer binding.
+        // N8 M3 engine wallmarks: R4 draws them before the level wmarks.
+        if (auto& dynamic = dynamicWallmarks_[view.pip ? 1 : 0]; dynamic && dynamic->frame == view.frame)
+        {
+            failedCall_ = "recordDynamicWallmarks";
+            const HRESULT dynamicHr = recordDynamicWallmarks(
+                device, list, recordingSlot_, *dynamic, albedoRtv, dsv, viewport, scissor);
+            dynamic.reset();
+            if (FAILED(dynamicHr))
+                return dynamicHr;
+            const HRESULT dynamicRestoreHr = gbufferSurface_.prepare(device, list, true);
+            if (FAILED(dynamicRestoreHr))
+                return dynamicRestoreHr;
+            list->OMSetRenderTargets(3, geometryRtvs, FALSE, &dsv);
+            list->RSSetViewports(1, &viewport);
+            list->RSSetScissorRects(1, &scissor);
+            list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        }
+
         if (view.wallmarks.active)
         {
             const HRESULT wallmarkHr = wallmark_.record(
@@ -6650,6 +7273,42 @@ private:
                 list->IASetPrimitiveTopology(
                     D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             }
+        }
+
+        // R4 render_rain: the rain occlusion map for the wet-surface passes of
+        // the deferred record, drawn like one local shadow volume.
+        if (view.storm && view.storm->wet)
+        {
+            const level_storm::Wet& wet = *view.storm->wet;
+            const std::uint32_t wetImages = static_cast<std::uint32_t>(
+                level_texture::instance().names.size());
+            if (!level_shadow::validateDraws(wet.map, level_catalog::instance(), wetImages, false))
+                return E_INVALIDARG;
+            for (const level_shadow_model::Draw& model : wet.map.models)
+            {
+                if (model.alpha)
+                {
+                    const HRESULT stageHr = models_.image(list, slot.modelUpload, model.alpha);
+                    if (FAILED(stageHr))
+                        return stageHr;
+                }
+            }
+            D3D12_CPU_DESCRIPTOR_HANDLE rainDsv{};
+            HRESULT wetHr = deferred_.wet().prepareMap(device, wet.edge, rainDsv);
+            if (FAILED(wetHr))
+                return wetHr;
+            std::vector<std::uint32_t> statics, trees, casters;
+            wetHr = shadow_.recordLocal(device, list, wet.generation, wet.wind, wet.map, wet.edge,
+                rainDsv, false, statics, arena, trees, models_, casters);
+            if (FAILED(wetHr))
+                return wetHr;
+            deferred_.wet().mapRecorded();
+            wetHr = gbufferSurface_.prepare(device, list, true);
+            if (FAILED(wetHr))
+                return wetHr;
+            list->RSSetViewports(1, &viewport);
+            list->RSSetScissorRects(1, &scissor);
+            list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         }
 
         // N7 local (L): after the sun cascades, before the lighting
@@ -6793,6 +7452,13 @@ private:
                     slot.modelUpload, draw.base);
                 if (FAILED(stageHr))
                     return stageHr;
+                if (draw.numbers)
+                {
+                    const HRESULT numbersHr = models_.image(list,
+                        slot.modelUpload, draw.numbers);
+                    if (FAILED(numbersHr))
+                        return numbersHr;
+                }
             }
         }
 
@@ -6805,6 +7471,22 @@ private:
         {
             for (const level_transparent::Draw& draw :
                 view.transparent.sorted)
+            {
+                const HRESULT stageHr = stageTransparentDraw(list,
+                    slot.modelUpload, slot.transparentUpload, draw);
+                if (FAILED(stageHr))
+                    return stageHr;
+            }
+            for (const level_transparent::Draw& draw :
+                view.transparent.priority)
+            {
+                const HRESULT stageHr = stageTransparentDraw(list,
+                    slot.modelUpload, slot.transparentUpload, draw);
+                if (FAILED(stageHr))
+                    return stageHr;
+            }
+            for (const level_transparent::Draw& draw :
+                view.transparent.hud)
             {
                 const HRESULT stageHr = stageTransparentDraw(list,
                     slot.modelUpload, slot.transparentUpload, draw);
@@ -6843,6 +7525,7 @@ private:
             view.forward.active ? &target.forwardTarget : nullptr;
         const level_view::View* forwardView =
             view.forward.active ? &view : nullptr;
+        deferred_.setPuddleSky(target.weatherUpload.sky(0), target.weatherUpload.sky(1));
         const bool forwardWater = view.forward.active &&
             ForwardPass::hasWater(view.forward);
         WaterPipeline* waterPipeline =
@@ -6878,16 +7561,35 @@ private:
         // display map; otherwise the provisional SDR map stays, so
         // every frame is mapped exactly once either way.
         deferred_.setDisplayLinear(gradePresentEnabled());
+        // Rain streaks sample the previous main frame's blur_4, as R4 does. A
+        // resize recreates a slot's targets, so only a same-sized one is bound.
+        const auto stormBlur = postBlur_.output(lastBlurSlot_, BlurImage::blur4);
+        const level_view::View* mainView = findView(false);
+        deferred_.setStormBlur(mainView && stormBlur.extent.width == mainView->width / 4 &&
+                stormBlur.extent.height == mainView->height / 4 ? stormBlur.resource : nullptr);
         static const bool forwardEncoded = r5_audit::nativeOnlyRequested() && !exactToken(L"-level_forward_linear");
         deferred_.setForwardEncoded(forwardEncoded);
+        deferred_.setSsr(&view.ssr, view.pip, view.frame);
         const bool liveParity = mainParityFor(view);
         static const auto pointRawOverride = mainParityOverride(L"OGSR_N8_POINT_RAW");
         static const auto heightFogOverride = mainParityOverride(L"OGSR_N8_MAIN_HEIGHT_FOG");
         const bool pointRaw = level_deferred::pointRawForView(
             level_view::mainParityRequested(pointRawOverride, liveParity), gradePresentEnabled(), !view.pip);
-        const bool heightFog = level_deferred::heightFogForView(
+        bool heightFog = level_deferred::heightFogForView(
             level_view::mainParityRequested(heightFogOverride, liveParity), gradePresentEnabled(), !view.pip,
             !liveParity || view.mainParity->heightFog);
+        // M3: R4 runs the same combine_1 (height fog, gamma-space mix) for
+        // the scope view. mainParity is set on the PiP view by the same capture.
+        static const bool fogItemsOmitted = exactToken(L"-s0omit"); // both, for base comparisons
+        static const bool scopeFogOmitted = fogItemsOmitted || exactToken(L"-s11omit");
+        // Lead 44A: native only; hybrid keeps its M1 output.
+        if (r5_audit::nativeOnlyRequested() && view.pip && !scopeFogOmitted && gradePresentEnabled() && heightFogOverride != L'0' &&
+            view.mainParity.has_value() && view.mainParity->heightFog)
+        {
+            heightFog = true;
+        }
+        static const bool skyBlendOmitted = fogItemsOmitted || exactToken(L"-s10omit");
+        const bool skyBlend = r5_audit::nativeOnlyRequested() && view.weather.active && !skyBlendOmitted;
         deferred_.setScissorOverride(
             (view.pip && view.pipSampling.active) ? &scissor : nullptr);
         HRESULT hr = deferred_.record(device, list, light, target.id.Get(),
@@ -6901,7 +7603,7 @@ private:
             forwardView, waterPipeline, waterSky0, waterSky1,
             emissivePass, emissiveTarget, emissiveIssued, emissiveMeshes,
             transparentPass, transparentTarget, transparentCache,
-            localDepth, pointRaw, heightFog);
+            localDepth, pointRaw, heightFog, skyBlend);
         if (FAILED(hr))
             return hr;
         // Restore the G-buffer heaps/root plus viewport/topology for the
@@ -6930,7 +7632,7 @@ private:
         if (!target.idReadback.resource || !target.colorReadback.resource ||
             !target.depthReadback.resource)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         copyToReadback(list, target.idReadback.resource.Get(),
             target.idReadback.footprint, target.id.Get());
@@ -7039,7 +7741,7 @@ private:
         HistoryTarget& h = history_[static_cast<std::size_t>(pip->frameRecord.viewId)]
             [pip->frameRecord.historySlot];
         if (!h.color)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const D3D12_RESOURCE_DESC desc = h.color->GetDesc();
         if (poisonedHistory_.resource && (poisonedHistory_.footprint.Width != static_cast<UINT>(desc.Width) ||
             poisonedHistory_.footprint.Height != desc.Height))
@@ -7410,7 +8112,7 @@ private:
                         equipmentTarget.equipmentGeneration !=
                             view.equipment.generation)
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     std::string equipmentReceipt = SkinPass::receipt(
                         equipmentTarget.issuedEquipment,
@@ -7422,7 +8124,7 @@ private:
                         if (draw.boneCount == 0 ||
                             draw.boneCount > SkinPass::kMaxBones)
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         equipmentWords += SkinPass::kReceiptFixedWords +
                             24ull * draw.boneCount;
@@ -7432,7 +8134,7 @@ private:
                         equipmentReceipt.size() !=
                             static_cast<std::size_t>(equipmentWords) * 4u)
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     paths.push_back(filePath(
                         view.directory, name, L".equipment"));
@@ -7454,14 +8156,14 @@ private:
                     if (wallmarks.issued().size() !=
                         view.wallmarks.draws.size())
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     std::string receipt =
                         WallmarkPass::receipt(wallmarks);
                     if (receipt.size() !=
                         view.wallmarks.draws.size() * 56u)
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     wallmarkReceipts.push_back(std::move(receipt));
                 }
@@ -7504,7 +8206,7 @@ private:
                         if (expect == 0 ||
                             static_cast<UINT64>(bytes.size()) != expect)
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         gbufferBytes.push_back(std::move(bytes));
                     }
@@ -7514,7 +8216,7 @@ private:
                     paths.push_back(filePath(view.directory, name, L".sky.raw"));
                     paths.push_back(filePath(view.directory, name, L".weather.raw"));
                     if (!gtarget.weatherPass)
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     for (unsigned weatherPlane = 0; weatherPlane < 2; ++weatherPlane)
                     {
                         std::vector<std::uint8_t> weatherBytes;
@@ -7528,7 +8230,7 @@ private:
                         if (weatherExpect == 0 ||
                             static_cast<UINT64>(weatherBytes.size()) != weatherExpect)
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         gbufferBytes.push_back(std::move(weatherBytes));
                     }
@@ -7571,7 +8273,7 @@ private:
                         if (expect == 0 ||
                             static_cast<UINT64>(bytes.size()) != expect)
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         fxBytes.push_back(std::move(bytes));
                     }
@@ -7622,7 +8324,7 @@ private:
                         if (edge == 0 || sunExpect == 0 ||
                             static_cast<UINT64>(sunBytes.size()) != sunExpect)
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         if (starget.shadowIssued[cascade].size()
 #if defined(OGSR_N7_SHADOW_CONTROLS)
@@ -7631,7 +8333,7 @@ private:
                             !=
                             view.shadows.cascades[cascade].statics.size() * 16)
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         const level_shadow::Cascade& treeCascade =
                             view.shadows.cascades[cascade];
@@ -7645,7 +8347,7 @@ private:
 #endif
                             != treeExpect)
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         UINT64 modelExpect = 0;
                         for (const level_shadow_model::Draw& model :
@@ -7661,7 +8363,7 @@ private:
 #endif
                             != modelExpect)
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         shadowBytes.push_back(std::move(sunBytes));
                     }
@@ -7681,14 +8383,14 @@ private:
                         !ParticlePass::verifyReceipt(
                             ptarget.particleTarget, view.particles))
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     std::string receipt =
                         ParticlePass::receipt(ptarget.particleTarget);
                     if (receipt.size() !=
                         expectedRows * ParticlePass::kReceiptRowBytes)
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     particlesReceipts.push_back(std::move(receipt));
                 }
@@ -7717,7 +8419,7 @@ private:
                     if (expect == 0 ||
                         static_cast<UINT64>(bytes.size()) != expect)
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     distortionBytes.push_back(std::move(bytes));
                 }
@@ -7734,7 +8436,7 @@ private:
                     const Target& ftarget =
                         slot.targets[view.pip ? 1 : 0];
                     if (!forwardGate(view))
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     const std::size_t expectedRows =
                         view.forward.draws.size();
                     if (ftarget.forwardTarget.issued().size() !=
@@ -7742,14 +8444,14 @@ private:
                         !ForwardPass::verifyReceipt(
                             ftarget.forwardTarget, view.forward))
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     std::string receipt = ForwardPass::receipt(
                         ftarget.forwardTarget);
                     if (receipt.size() != expectedRows *
                             ForwardPass::kReceiptRowBytes)
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     forwardReceipts.push_back(std::move(receipt));
                 }
@@ -7781,7 +8483,7 @@ private:
                         static_cast<UINT64>(
                             etarget.emissiveIssued.size()))
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     paths.push_back(filePath(
                         view.directory, name, L".emit"));
@@ -7799,7 +8501,7 @@ private:
                         static_cast<UINT64>(emissiveAccum.size()) !=
                             emissiveExpect)
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     emissiveBytes.push_back(std::move(emissiveAccum));
                     if (!view.pip)
@@ -7817,7 +8519,7 @@ private:
                         if (bloomExpect == 0 ||
                             static_cast<UINT64>(bloom.size()) != bloomExpect)
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         emissiveBytes.push_back(std::move(bloom));
                     }
@@ -7842,7 +8544,7 @@ private:
                     if (!transparentExpect(view, expect) ||
                         expect != ttarget.transparentTarget.issued())
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                 }
                 // N7 M4 meadow: sampled meadow-active views only.
@@ -7864,7 +8566,7 @@ private:
                     if (!meadowExpect(view, expect) ||
                         expect != mtarget.meadowTarget.issued())
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                 }
                 // N7 local (L): sampled local-active views only.
@@ -7897,7 +8599,7 @@ private:
                     if (ltarget.localIssued.size() !=
                         view.local.volumes.size())
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     std::string receipt;
                     for (std::size_t volume = 0;
@@ -7908,7 +8610,7 @@ private:
                         if (entry.ordinal !=
                             static_cast<std::uint32_t>(volume))
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         const LocalIssuedVolume& issued =
                             ltarget.localIssued[volume];
@@ -7935,7 +8637,7 @@ private:
                             static_cast<std::uint64_t>(
                                 issued.models.size()) != modelExpect)
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         appendLe32(receipt, entry.ordinal);
                         appendLe32(receipt,
@@ -7980,7 +8682,7 @@ private:
                                 static_cast<UINT64>(localRaw.size()) !=
                                     expect)
                             {
-                                return E_UNEXPECTED;
+                                return R5_UNEXPECTED;
                             }
                         }
                     }
@@ -7992,7 +8694,7 @@ private:
                         std::vector<std::uint8_t> bytes;
                         if (!appendCookieBytes(bytes, *view.local.cookie))
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         localCookieBytes.push_back(std::move(bytes));
                     }
@@ -8008,7 +8710,7 @@ private:
                             view.local.cookie2->hash ==
                                 view.local.cookie->hash)
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         localCookie2Bases.back() = paths.size();
                         paths.push_back(filePath(
@@ -8016,7 +8718,7 @@ private:
                         std::vector<std::uint8_t> bytes;
                         if (!appendCookieBytes(bytes, *view.local.cookie2))
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         localCookie2Bytes.push_back(std::move(bytes));
                     }
@@ -8024,7 +8726,7 @@ private:
                     {
                         if (view.local.cookie2Mask != 0u)
                         {
-                            return E_UNEXPECTED;
+                            return R5_UNEXPECTED;
                         }
                         localCookie2Bytes.emplace_back();
                     }
@@ -8042,7 +8744,7 @@ private:
             return E_OUTOFMEMORY;
         }
         if (views.empty())
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         std::vector<HANDLE> files;
         std::size_t created = 0;
         HRESULT hr = S_OK;
@@ -8384,7 +9086,7 @@ private:
                     if (bytes.size() !=
                         view.wallmarks.draws.size() * 56u)
                     {
-                        hr = E_UNEXPECTED;
+                        hr = R5_UNEXPECTED;
                         break;
                     }
                     hr = writeFileContents(files[wallmarkFiles[i]],
@@ -8503,7 +9205,7 @@ private:
                     if (bytes.size() %
                             ParticlePass::kReceiptRowBytes != 0)
                     {
-                        hr = E_UNEXPECTED;
+                        hr = R5_UNEXPECTED;
                         break;
                     }
                     hr = writeFileContents(files[particlesFiles[i]],
@@ -8525,7 +9227,7 @@ private:
                     if (bytes.size() %
                             ForwardPass::kReceiptRowBytes != 0)
                     {
-                        hr = E_UNEXPECTED;
+                        hr = R5_UNEXPECTED;
                         break;
                     }
                     hr = writeFileContents(files[forwardFiles[i]],
@@ -8543,10 +9245,12 @@ private:
                     const std::vector<std::uint32_t>& words =
                         target.transparentTarget.issued();
                     if (words.size() !=
-                        (view.transparent.sorted.size() +
+                        (view.transparent.priority.size() +
+                            view.transparent.sorted.size() +
+                            view.transparent.hud.size() +
                             view.transparent.distort.size()) * 10u)
                     {
-                        hr = E_UNEXPECTED;
+                        hr = R5_UNEXPECTED;
                         break;
                     }
                     hr = writeFileContents(files[transparentFiles[i]],
@@ -8568,7 +9272,7 @@ private:
                         static_cast<std::size_t>(
                             MeadowPass::kReceiptWords))
                     {
-                        hr = E_UNEXPECTED;
+                        hr = R5_UNEXPECTED;
                         break;
                     }
                     hr = writeFileContents(files[meadowFiles[i]],
@@ -8606,7 +9310,7 @@ private:
                                 static_cast<UINT64>(localRaw.size()) !=
                                     expect)
                             {
-                                hr = E_UNEXPECTED;
+                                hr = R5_UNEXPECTED;
                                 break;
                             }
                             hr = writeFileContents(
@@ -8654,7 +9358,7 @@ private:
                     if (emissiveWords !=
                         static_cast<UINT64>(words.size()))
                     {
-                        hr = E_UNEXPECTED;
+                        hr = R5_UNEXPECTED;
                         break;
                     }
                     hr = writeFileContents(files[ebase], words.data(),
@@ -8717,7 +9421,7 @@ private:
             unsigned(response.mapsInBuild()), static_cast<double>(response.exposureScale),
             mapBeforeBlur ? " response_mode=2 blur2_suffix=.ssfx_bloom.blur.2.raw" : "");
         if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(line))
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         return writeFileContents(file, line, static_cast<std::size_t>(length));
     }
 
@@ -8730,7 +9434,7 @@ private:
             view.frame, view.play, skip ? "skip" : "run", skip ? skip : "none",
             static_cast<double>(view.postBloom.downsampleRadius), view.width, view.height);
         if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt))
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         auto used = static_cast<std::size_t>(length);
         if (skip)
             return writeFileContents(file, receipt, used);
@@ -8738,7 +9442,7 @@ private:
         const auto passes = level_post_bloom::makeDownsamplePasses(
             {view.width, view.height}, view.postBloom.downsampleRadius);
         if (!passes)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         for (std::size_t i = 0; i < passes->size(); ++i)
         {
             const auto& pass = (*passes)[i];
@@ -8749,7 +9453,7 @@ private:
                 static_cast<double>(pass.blurSetup[1]), static_cast<double>(pass.blurSetup[2]),
                 static_cast<double>(pass.blurSetup[3]));
             if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt) - used)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             used += static_cast<std::size_t>(length);
         }
         return writeFileContents(file, receipt, used);
@@ -8764,7 +9468,7 @@ private:
             view.frame, view.play, skip ? "skip" : "run", skip ? skip : "none",
             static_cast<double>(view.postBloom.downsampleRadius), view.width, view.height);
         if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt))
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         auto used = static_cast<std::size_t>(length);
         if (skip)
             return writeFileContents(file, receipt, used);
@@ -8772,7 +9476,7 @@ private:
         const auto passes = level_post_bloom::makeUpsamplePasses(
             {view.width, view.height}, view.postBloom.downsampleRadius);
         if (!passes)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         for (std::size_t i = 0; i < passes->size(); ++i)
         {
             const auto& pass = (*passes)[i];
@@ -8788,7 +9492,7 @@ private:
                 static_cast<double>(pass.blurSetup[1]), static_cast<double>(pass.blurSetup[2]),
                 static_cast<double>(pass.blurSetup[3]));
             if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt) - used)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             used += static_cast<std::size_t>(length);
         }
         return writeFileContents(file, receipt, used);
@@ -8840,7 +9544,7 @@ private:
             target.gradeMainAces ? "pow_1_over_2_2" : "srgb", unsigned(target.gradeMainAces),
             lensSkip ? "skip" : "applied", lensSkip ? lensSkip : "none");
         if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt))
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (target.lensExposure > 0.f)
         {
             const int added = std::snprintf(receipt + length, sizeof(receipt) - length,
@@ -8849,7 +9553,7 @@ private:
                 unsigned(target.lensExposure == target.lensGradeExposure),
                 static_cast<unsigned long long>(target.lensExposureMismatches));
             if (added <= 0 || static_cast<std::size_t>(added) >= sizeof(receipt) - length)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             length += added;
         }
         if (postTraceTestEnabled())
@@ -8872,7 +9576,7 @@ private:
                 static_cast<double>(corrections.color[1]), static_cast<double>(corrections.color[2]));
         }
         if (correctionLength <= 0 || static_cast<std::size_t>(correctionLength) >= remaining)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         return writeFileContents(file, receipt, static_cast<std::size_t>(length + correctionLength));
     }
 
@@ -8890,7 +9594,7 @@ private:
             double(timing.dt), unsigned(timing.usedDeviceDt), unsigned(timing.startupReset),
             double(measured), double(adapted), double(scale));
         if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt))
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (exposureFoldTrace_.empty())
             return writeFileContents(file, receipt, static_cast<std::size_t>(length));
         const std::string traced = std::string(receipt, static_cast<std::size_t>(length)) + exposureFoldTrace_;
@@ -8934,7 +9638,7 @@ private:
             noise ? noise->dxgiFormat : 0u, noise ? noise->mips.size() : std::size_t(0), double(pp.noiseMipBias),
             double(pp.noiseScale), double(pp.noiseFps));
         if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt))
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         return writeFileContents(file, receipt, static_cast<std::size_t>(length));
     }
 
@@ -8952,7 +9656,7 @@ private:
             view.deferred ? ".position.raw" : "none", view.width, view.height, inputs.display.width, inputs.display.height,
             ran ? ".ssss.mask.raw" : "none");
         if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt))
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         return writeFileContents(file, receipt, static_cast<std::size_t>(length));
     }
 
@@ -8967,7 +9671,7 @@ private:
                 "SSSS_BLUR view=main frame=%u play=%u eligibility=%s status=skip reason=%s draws=0\n",
                 view.frame, view.play, decisionName(inputs.decision), target.postShaftsSkip);
             if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt))
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             return writeFileContents(file, receipt, static_cast<std::size_t>(length));
         }
 
@@ -8995,7 +9699,7 @@ private:
             m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15],
             blur.intensity, blur.length, blurSteps[0], blurSteps[1], blurSteps[2], blur.radius);
         if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt))
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         return writeFileContents(file, receipt, static_cast<std::size_t>(length));
     }
 
@@ -9024,7 +9728,7 @@ private:
             inputs.blur.intensity, inputs.blur.length, 0.0, inputs.blur.radius,
             ran ? kPostShaftsFinalSuffixes[0] : L"none", ran ? kPostShaftsFinalSuffixes[1] : L"none");
         if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt))
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         return writeFileContents(file, receipt, static_cast<std::size_t>(length));
     }
 
@@ -9050,7 +9754,7 @@ private:
             view.width, view.height, inputs.depthWidth, inputs.depthHeight, ran ? view.width / 2 : 0,
             ran ? view.height / 2 : 0, fixtureStatus);
         if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt))
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         auto used = static_cast<std::size_t>(length);
         if (target.postDofFixtureReady)
         {
@@ -9074,7 +9778,7 @@ private:
                 double(fixtureNearDepth), double(fixtureFarDepth), traceExtent.width / 2,
                 double(chromaticOffset(fixture.screenWidth)), expectedRed);
             if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(receipt) - used)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             used += static_cast<std::size_t>(length);
         }
         return writeFileContents(file, receipt, used);
@@ -9406,14 +10110,27 @@ private:
         std::vector<std::uint32_t>& out)
     {
         out.clear();
-        const std::size_t draws = view.transparent.sorted.size() +
+        const std::size_t draws = view.transparent.priority.size() +
+            view.transparent.sorted.size() + view.transparent.hud.size() +
             view.transparent.distort.size();
         if (draws > 2u * level_transparent::kMaxDraws)
             return false;
         out.reserve(draws * 10u);
+        for (const level_transparent::Draw& draw : view.transparent.priority)
+        {
+            out.push_back(1u);
+            if (!appendTransparentWords(out, draw))
+                return false;
+        }
         for (const level_transparent::Draw& draw : view.transparent.sorted)
         {
             out.push_back(2u);
+            if (!appendTransparentWords(out, draw))
+                return false;
+        }
+        for (const level_transparent::Draw& draw : view.transparent.hud)
+        {
+            out.push_back(4u);
             if (!appendTransparentWords(out, draw))
                 return false;
         }
@@ -9549,7 +10266,7 @@ private:
             else
             {
                 result.exposureFrame = 0;
-                result.exposureGeneration = mainView->frameRecord.generation;
+                result.exposureGeneration = mainView->frameRecord.exposureGeneration;
                 result.exposureMeasured = 0.f;
                 result.exposureAdapted = 0.f;
                 result.exposureScale = 1.f;
@@ -9620,7 +10337,7 @@ private:
             placed.Footprint.Height != desc.Height ||
             placed.Footprint.Depth != 1)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         out = placed.Footprint;
         return S_OK;
@@ -9884,6 +10601,7 @@ private:
     UINT historySrvStride_ = 0;
     // N8 M1 1E: temporal resolve pipeline, root signature and SRV heap.
     Microsoft::WRL::ComPtr<ID3D12RootSignature> temporalRoot_;
+    bool temporalDisplay_ = false; // strict native: R4-place resolve (lead item 74 C)
     Microsoft::WRL::ComPtr<ID3D12PipelineState> temporalPsoResolve_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> temporalPsoCopy_;
     Microsoft::WRL::ComPtr<ID3DBlob> temporalVs_;
@@ -9917,7 +10635,19 @@ private:
     ShaftsPass postShafts_;
     PostPpPass<kNativeFrameSlots> postPp_;
     FlarePass flare_;
+    FlarePass sunDisc_{FlareMode::SunAdditive};
+    FlarePass moonDisc_{FlareMode::SunOpaque};
+    WorldUiPass worldUiPass_;
+    WorldUiPass worldUiPreLensPass_; // FP16 scene target, its own PSO format
+    std::optional<level_world_ui::Stream> worldUi_;
+    DynamicWallmarkPass dynamicWallmarkPass_;
+    std::array<std::optional<level_dynamic_wallmark::Stream>, 2> dynamicWallmarks_; // main, PiP
+    std::map<const level_post_pp::NoiseImage*, Target::PostPpNoise> dynamicImages_;
+    std::size_t lastBlurSlot_ = SIZE_MAX; // newest blur_4, for the rain streaks
     const char* failedCall_ = "";
+    bool exposureApplied_ = false;
+    bool resetPending_ = false;
+    std::uint32_t firstFrameAfterReset_ = 0;
     // N8 M1 1H: post chain pipeline, heaps, config and executed log.
     Microsoft::WRL::ComPtr<ID3D12RootSignature> postRoot_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> postPsoFp16_;
@@ -9936,14 +10666,22 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> gradePso_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeShaftsPso_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeFp16Pso_;
-    Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeShaftsFp16Pso_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeFlarePso_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeFlareFp16Pso_;
     DXGI_FORMAT outputFormat_ = DXGI_FORMAT_UNKNOWN;
     Microsoft::WRL::ComPtr<ID3DBlob> gradeVs_;
     Microsoft::WRL::ComPtr<ID3DBlob> gradePs_;
+    Microsoft::WRL::ComPtr<ID3DBlob> gradeFlarePs_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeShaftsFp16Pso_;
     Microsoft::WRL::ComPtr<ID3DBlob> gradeShaftsPs_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeFlareShaftsPso_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeFlareShaftsFp16Pso_;
+    Microsoft::WRL::ComPtr<ID3DBlob> gradeFlareShaftsPs_;
     std::uint64_t lensExposureMismatches_ = 0;
-    Microsoft::WRL::ComPtr<ID3DBlob> gradeHousingPs_[2];
-    Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeHousingPso_[2][2];
+    Microsoft::WRL::ComPtr<ID3DBlob> gradeCasPs_[8];             // flare + 2 shafts + 4 housing
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeCasPso_[16]; // + 8 toPrePp
+    Microsoft::WRL::ComPtr<ID3DBlob> gradeHousingPs_[2][2];      // [flare][shafts]
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> gradeHousingPso_[2][2][2]; // [flare][shafts][toPrePp]
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> gradeSrvHeap_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> gradeRtvHeap_;
     UINT gradeSrvStride_ = 0;
@@ -9959,6 +10697,9 @@ private:
     std::vector<level_view::View> pending_;
     std::vector<level_view::View> active_;
     std::unique_ptr<PipelineCache> cache_;
+    bool samplerCheck_ = true;
+    float builtMipBias_ = 0.f;
+    uint32_t builtAnisotropy_ = 0;
     Microsoft::WRL::ComPtr<ID3DBlob> vs_;
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
     LevelSurface surface_;
@@ -10003,6 +10744,7 @@ private:
     // device/generation until idle drain/reset, never released on
     // failure); each active view records into its own per-view target.
     MeadowPass meadow_;
+    WindMotion windMotion_;
     ID3D12PipelineState* pso_ = nullptr;
     unsigned recordingSlot_ = kNativeFrameSlots;
     bool recording_ = false;

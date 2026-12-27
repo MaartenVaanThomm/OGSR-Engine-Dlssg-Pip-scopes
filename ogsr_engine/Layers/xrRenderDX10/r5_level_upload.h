@@ -9,6 +9,8 @@ bool levelBuffer(bool alternate, bool indices, std::uint32_t id,
     const void* src, std::uint32_t bytes, std::uint64_t& verifiedHash);
 bool levelEnd();
 bool levelUnload();
+// After GPU idle, drops the live renderer's resident caches; catalog and textures stay.
+bool releaseLiveCaches();
 
 // N5 level-life evidence (M2/M3): one occupancy snapshot of the native
 // level generation, computed live from the backends on every call (no

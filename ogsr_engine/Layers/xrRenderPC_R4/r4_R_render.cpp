@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../xrRender/r5_options.h"
 #include "../../Include/r5_audit.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "r4_draw_capture.h"
@@ -9,6 +10,7 @@
 #include "level_hands_bridge.h" // N6 M3 first-person hand producer entry
 #include "level_lighting_bridge.h" // N7 M1 lighting input producer entry
 #include "level_shadow_bridge.h" // N7 M2 sun shadow caster producer entry
+#include "level_dynamic_wallmark_bridge.h"
 #include "level_wallmark_bridge.h" // N7 M4 fx level wallmark producer entry
 #include "level_particle_bridge.h" // N7 M4 fx particle producer entry
 #include "level_forward_bridge.h" // N7 M4 fx priority-one static forward producer entry
@@ -16,6 +18,7 @@
 #include "level_transparent_bridge.h" // N7 M4 fx transparent producer entry
 #include "level_meadow_bridge.h" // N7 M4 fx meadow lod/grass producer entry
 #include "level_local_bridge.h" // N7 M4 fx local-light receiver producer entry
+#include "level_wet_bridge.h" // native-only rain occlusion map and wet surfaces
 #include "r4_rigid_issue.h" // N6 M1 independent R4 issue observer hooks
 #include "../xrRenderDX10/level_live_mode.h"
 #include <cstring>
@@ -480,6 +483,11 @@ void CRender::Render()
         // enter this gate and keep the original behavior.
         if (level_lighting_bridge::fx() && sunArg != nullptr)
             level_wallmark_bridge::harvest(dsgraph, sunInput);
+        // N8 M3: engine wallmarks, native-only. R4 ages them inside Render,
+        // which this path never reaches.
+        if (HW.nativeOnly && Wallmarks)
+            level_dynamic_wallmark_bridge::harvest(
+                *Wallmarks, static_cast<u32>(level_lighting_bridge::renderFrameIndex()), m_bRenderingPipScope);
         if (level_lighting_bridge::fx() && sunArg != nullptr)
             level_particle_bridge::harvest(dsgraph, sunInput);
         if (level_lighting_bridge::fx() && sunArg != nullptr)
@@ -522,6 +530,15 @@ void CRender::Render()
             const uint32_t meadowPlay =
                 meadowPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(meadowPlayIdx);
             level_meadow_bridge::harvest(dsgraph, sunInput, Details, Device.dwFrame, meadowPlay, m_bRenderingPipScope);
+        }
+        if (HW.nativeOnly && level_lighting_bridge::fx() && sunArg != nullptr)
+        {
+            const int wetPlayIdx = level_lighting_bridge::renderFrameIndex();
+            const uint32_t wetPlay =
+                wetPlayIdx < 0 ? level_live::kUnavailablePlay : static_cast<uint32_t>(wetPlayIdx);
+            level_wet_bridge::harvest(*this, r_rain, Device.dwFrame, wetPlay, m_bRenderingPipScope);
+            level_wet_bridge::harvestPuddles(current_level_puddles, ViewBase, PUDDLES_RENDER_RANGE_SQR,
+                Device.dwFrame, wetPlay, m_bRenderingPipScope);
         }
         // N7 M4 local lights (D): on the exact -level_fx arm, harvest one
         // volume per shadowed local light of this view after the meadow
@@ -566,10 +583,10 @@ void CRender::Render()
             dsgraph.mapScopeHUDSorted.clear();
             dsgraph.mapScopeHUDSorted2.clear();
 
-            // Named M2 limit: native has no rain producer. Log only, once.
+            // Named limit: hybrid draws no weather effects; native-only draws them. Log once.
             static bool rainOmissionLogged = false;
             auto& weather = g_pGamePersistent->Environment();
-            if (!rainOmissionLogged && weather.CurrentEnv &&
+            if (!HW.nativeOnly && !rainOmissionLogged && weather.CurrentEnv &&
                 (weather.CurrentEnv->rain_density > 0.f || weather.wetness_factor > 0.f ||
                     weather.CurrentEnv->tb_id.size() != 0))
             {
@@ -903,7 +920,7 @@ void CRender::Render()
         RR_PIP_ZONE("rr_sun");
         PIX_EVENT(DEFER_SUN);
         stats.l_visible++;
-        if (!m_bRenderingPipScope && ps_r_3dss_pip_share_sun && m_bPipSunShadowsReady)
+        if (!m_bRenderingPipScope && r5_options::pick(ps_r_3dss_pip_share_sun, 0) && m_bPipSunShadowsReady)
         {
             r_sun.accumulate_only(cmd_list);
             r_sun.o.active = false;
@@ -914,7 +931,7 @@ void CRender::Render()
             r_sun.sync();
             if (m_bRenderingPipScope)
             {
-                m_bPipSunShadowsReady = (ps_r_3dss_pip_share_sun != 0) && r_sun.last_active;
+                m_bPipSunShadowsReady = (r5_options::pick(ps_r_3dss_pip_share_sun, 0) != 0) && r_sun.last_active;
                 ApplyPipScissor(cmd_list, true);
             }
         }

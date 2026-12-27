@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../xrRender/r5_options.h"
 #include "../../Include/r5_audit.h"
 #include "../../xr_3da/ps_instance.h"
 #include "../../xr_3da/customhud.h"
@@ -916,7 +917,7 @@ void CRender::RenderPipScopePass()
     cleanup_contexts();
     Target->ResetPipFrameMarks();
 
-    if (ps_r_3dss_pip_share_sun && m_bPipSunShadowsReady)
+    if (r5_options::pick(ps_r_3dss_pip_share_sun, 0) && m_bPipSunShadowsReady)
         r_sun.o.active = true;
 
     m_bRenderingPipScope = false;
@@ -1029,7 +1030,7 @@ void CRender::CalculateInternal()
     const bool opaqueControl = level_opaque_control::active();
 
     // Update sun only once per frame when sharing sun shadowmaps; otherwise full native sun per pass
-    const bool reuse_pip_sun = (!m_bRenderingPipScope && ps_r_3dss_pip_share_sun && m_bPipSunShadowsReady);
+    const bool reuse_pip_sun = (!m_bRenderingPipScope && r5_options::pick(ps_r_3dss_pip_share_sun, 0) && m_bPipSunShadowsReady);
     if (!liveStatic && !opaqueControl && !reuse_pip_sun)
         Lights.UpdateSun();
 

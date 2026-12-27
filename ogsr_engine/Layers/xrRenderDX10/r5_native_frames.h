@@ -41,12 +41,39 @@
 #include <cstdint>
 #include <cstring>
 
+#include "r5_native_fail.h"
+
 namespace r5
 {
 
 // Independent native frame slots. At most three submits are in flight: the
 // ring reuses the oldest slot, waiting only when that slot is still busy.
 inline constexpr unsigned kNativeFrameSlots = 3;
+
+// Private fault build: every successful signal on the frame fence is noted, so
+// a value signalled twice shows in the teardown evidence. Nothing otherwise.
+#if defined(OGSR_PRIVATE_FAULT)
+struct FenceAudit
+{
+    unsigned long long last = 0, signals = 0, reuse = 0;
+};
+inline FenceAudit& fenceAudit()
+{
+    static FenceAudit audit;
+    return audit;
+}
+#endif
+inline void noteSignal([[maybe_unused]] unsigned long long value) noexcept
+{
+#if defined(OGSR_PRIVATE_FAULT)
+    FenceAudit& audit = fenceAudit();
+    ++audit.signals;
+    if (value <= audit.last)
+        ++audit.reuse;
+    else
+        audit.last = value;
+#endif
+}
 
 // Blocks until fence >= value (S_OK when already complete). The ONLY
 // blocking wait primitive; present() calls it solely for allocator reuse,
@@ -61,11 +88,18 @@ inline HRESULT WaitForValue(ID3D12Fence* fence, unsigned long long value, HANDLE
     const HRESULT hr = fence->SetEventOnCompletion(value, event);
     if (FAILED(hr))
         return hr;
-    const DWORD status = WaitForSingleObject(event, 30000);
-    const auto completed = fence->GetCompletedValue();
-    if (completed == UINT64_MAX) return DXGI_ERROR_DEVICE_REMOVED;
-    if (status != WAIT_OBJECT_0 || completed < value) return DXGI_ERROR_DEVICE_HUNG;
-    return S_OK;
+    // The shared auto-reset event may still be armed for an older value whose
+    // wait timed out, so a wake-up alone is not completion.
+    const ULONGLONG deadline = GetTickCount64() + 30000;
+    for (;;)
+    {
+        const ULONGLONG now = GetTickCount64();
+        const DWORD status = WaitForSingleObject(event, now < deadline ? static_cast<DWORD>(deadline - now) : 0);
+        const auto completed = fence->GetCompletedValue();
+        if (completed == UINT64_MAX) return DXGI_ERROR_DEVICE_REMOVED;
+        if (completed >= value) return S_OK;
+        if (status != WAIT_OBJECT_0 || GetTickCount64() >= deadline) return DXGI_ERROR_DEVICE_HUNG;
+    }
 }
 
 class NativeFrames
@@ -204,7 +238,7 @@ public:
         if (!openList || !slotOut || !serialOut)
             return E_POINTER;
         if (!ready_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (FAILED(brokenHr_))
             return brokenHr_;
         if (!fence || !event)

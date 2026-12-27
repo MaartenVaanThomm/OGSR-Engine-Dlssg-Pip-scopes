@@ -764,3 +764,9 @@ TEST(LevelUi, DigestProperties)
     }
     CHECK(level_ui::digest(mutated) != pinned);
 }
+
+// Lead 183. Claude Sonnet 5.6 (W4).
+TEST(LevelUiCache, CapsCoverPlainOgsr) {
+    static_assert(level_ui::kMaxCachedTextures == 1024u);
+    static_assert(level_ui::kMaxCachedTextureBytes == (768ull << 20));
+}

@@ -50,6 +50,11 @@ enum class Mode : std::uint32_t {
     FlatDetail = 10, // OGSR world, base and detail colour
     ArefFoliage = 11, // OGSR world, alpha-tested base and foliage bump
     ColorClassic = 12, // OGSR parallax + colour detail (GPT-6.3 Astra, Codex)
+    HudFlat = 13, // deffer_base_hud_flat: base colour, mesh normal, dry gloss 0
+    HudAref = 14, // deffer_base_hud_aref_bump-hq: Hud plus the alpha test
+    // models_compscreen (Gauss rifle screens): Flat with albedo + 0.1 and the
+    // emission noise. scale carries timers.z, parallax affects^2 * 30.
+    ScreenFlat = 15,
 };
 
 // One animated surface binding for one accepted deferred draw. material is
@@ -116,6 +121,8 @@ inline bool classify(std::string_view ps, bool hands, bool hs, bool ds, Mode& ou
         bool tess;
     } kModes[] = {
         {"deffer_base_flat", Mode::Flat, false, false},
+        {"models_detector_3_base", Mode::Flat, false, false},
+        {"models_compscreen", Mode::ScreenFlat, false, false},
         {"deffer_base_flat_d", Mode::FlatDetail, false, false},
         {"deffer_base_aref_bump-hq", Mode::ArefFoliage, false, false},
         {"deffer_base_aref_flat", Mode::Aref, false, false},
@@ -126,6 +133,11 @@ inline bool classify(std::string_view ps, bool hands, bool hs, bool ds, Mode& ou
         {"deffer_base_bump(TESS_PN,)", Mode::BumpPN, false, true},
         {"deffer_base_bump(TESS_PN,USE_TDETAIL,USE_TDETAIL_BUMP,)", Mode::DetailPN, false, true},
         {"deffer_base_hud_bump-hq", Mode::Hud, true, false},
+        // First-person equipment only (hands=false: the equipment harvest).
+        // R4 deffer_base_hud_aref_flat.ps is the Aref body (def_gloss).
+        {"deffer_base_hud_flat", Mode::HudFlat, false, false},
+        {"deffer_base_hud_aref_flat", Mode::Aref, false, false},
+        {"deffer_base_hud_aref_bump-hq", Mode::HudAref, false, false},
         {"deffer_base_hud_bump(TESS_PN,)", Mode::HudPN, true, true},
     };
     for (const auto& entry : kModes) {
@@ -145,6 +157,8 @@ inline std::uint32_t stageCount(Mode mode) {
     switch (mode) {
     case Mode::Flat:
     case Mode::Aref:
+    case Mode::HudFlat:
+    case Mode::ScreenFlat:
         return 1;
     case Mode::ArefFoliage:
     case Mode::FlatDetail:
@@ -152,6 +166,7 @@ inline std::uint32_t stageCount(Mode mode) {
     case Mode::BumpPN:
     case Mode::Hud:
     case Mode::HudPN:
+    case Mode::HudAref:
         return 2;
     case Mode::Classic:
         return 3;
@@ -222,13 +237,17 @@ inline bool validateBinding(const Binding& binding, bool hands, std::size_t repl
     if (binding.mode == Mode::DetailClassic || binding.mode == Mode::ColorClassic || binding.mode == Mode::DetailPN || binding.mode == Mode::FlatDetail) {
         if (!std::isfinite(binding.scale) || binding.scale <= 0.f)
             return false;
+    } else if (binding.mode == Mode::ScreenFlat) {
+        if (!std::isfinite(binding.scale) || binding.scale < 0.f ||
+            !std::isfinite(binding.parallax) || binding.parallax < 0.f)
+            return false;
     } else if (binding.scale != 0.f) {
         return false;
     }
     if (binding.mode == Mode::Classic || binding.mode == Mode::DetailClassic || binding.mode == Mode::ColorClassic) {
         if (!std::isfinite(binding.parallax) || binding.parallax < 0.f || binding.parallax > 0.5f)
             return false;
-    } else if (binding.parallax != 0.f) {
+    } else if (binding.mode != Mode::ScreenFlat && binding.parallax != 0.f) {
         return false;
     }
     const bool foliage = binding.mode == Mode::ArefFoliage;
@@ -240,7 +259,7 @@ inline bool validateBinding(const Binding& binding, bool hands, std::size_t repl
     } else if (binding.foliageGloss != 0.f || binding.wetness != 0.f) {
         return false;
     }
-    if (binding.mode == Mode::Aref || foliage) {
+    if (binding.mode == Mode::Aref || binding.mode == Mode::HudAref || foliage) {
         if (!std::isfinite(binding.alphaRef) || binding.alphaRef < 0.f || binding.alphaRef > 1.f)
             return false;
     } else if (binding.alphaRef != 0.f) {

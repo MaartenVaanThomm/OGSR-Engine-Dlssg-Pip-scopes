@@ -104,3 +104,48 @@ TEST(TextureMeta, InvalidSequenceStateDoesNotSelectAFrame) {
         static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max()) + 1, false, frame));
     CHECK(frame == 99);
 }
+
+// Native model image selection by GPT-6.3 Astra (Codex).
+TEST(TextureMeta, ModelSequenceSelectsDdsAtFrameRate) {
+    using texture_meta::sequenceFrameName;
+    texture_meta::Sequence seq{false, 1000 / 25, {"a", "b", "c"}};
+    CHECK(std::strcmp(sequenceFrameName("base", &seq, 39), "a") == 0);
+    CHECK(std::strcmp(sequenceFrameName("base", &seq, 40), "b") == 0);
+    CHECK(std::strcmp(sequenceFrameName("base", &seq, 119), "c") == 0);
+    CHECK(std::strcmp(sequenceFrameName("base", &seq, 120), "a") == 0);
+    seq.cycled = true;
+    const char* expected[] = {"a", "b", "c", "c", "b", "a", "a"};
+    for (unsigned i = 0; i < 7; ++i)
+        CHECK(std::strcmp(sequenceFrameName("base", &seq, i * 40), expected[i]) == 0);
+}
+
+TEST(TextureMeta, MissingSequenceKeepsNameButMalformedSequenceFails) {
+    using texture_meta::sequenceFrameName;
+    const char* name = "item\\static";
+    CHECK(sequenceFrameName(name, nullptr, 77) == name);
+    texture_meta::Sequence seq{};
+    CHECK(sequenceFrameName(name, &seq, 77) == nullptr);
+    seq.frames.emplace_back("frame");
+    CHECK(sequenceFrameName(name, &seq, 77) == nullptr);
+}
+
+TEST(TextureMeta, ModelSequenceStagesDdsNamesAndRollsBackLateFailure) {
+    struct Cache {
+        std::vector<std::string> names;
+        unsigned bytes = 0;
+    } cache{{"shared"}, 4};
+    texture_meta::Sequence seq{false, 66, {"fire_00.tga", "fire_01.DDS", "bad.bmp"}};
+    const auto load = [](Cache& staged, const char* name) {
+        if (std::strcmp(name, "bad") == 0)
+            return false;
+        staged.names.emplace_back(name);
+        staged.bytes += 4;
+        return true;
+    };
+    CHECK(!texture_meta::cacheSequenceFrames(cache, seq, load));
+    CHECK(cache.names.size() == 1 && cache.names[0] == "shared" && cache.bytes == 4);
+    seq.frames.back() = "fire_02.OGM";
+    CHECK(texture_meta::cacheSequenceFrames(cache, seq, load));
+    CHECK(cache.names.size() == 4 && cache.bytes == 16);
+    CHECK(cache.names[1] == "fire_00" && cache.names[2] == "fire_01" && cache.names[3] == "fire_02");
+}

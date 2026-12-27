@@ -134,6 +134,10 @@ struct Input {
     uint32_t generation = 0;
     uint32_t historyGeneration = 0;
     bool historyValid = false;
+    // No history because of a camera cut, not startup, reload or resize. As in R4
+    // the frame still stores its motion magnitude: large where the old picture
+    // holds the pixel, so the next frame ignores this one, and 0 elsewhere.
+    bool cameraCut = false;
     float historyWeight = kHistoryWeight; // max weight cap (0.925 matching R4)
     Jitter worldJitterDeltaNdc{}; // actual bound velocity includes this delta for world draws
 };
@@ -167,9 +171,10 @@ inline bool resolve(const Input& in, float* out, bool* outUsedHistory, std::stri
             const float* cur = in.current + px * 3;
             bool used = false;
             float motionMag = 0.0f;
+            const bool cut = in.cameraCut && !in.historyValid && in.currentId;
             const bool curFinite =
                 std::isfinite(cur[0]) && std::isfinite(cur[1]) && std::isfinite(cur[2]);
-            if (in.historyValid && curFinite) {
+            if ((in.historyValid || cut) && curFinite) {
                 int dox = 0, doy = 0;
                 selectClosestDepthOffset(x, y, in.depth, in.width, in.height, dox, doy);
                 const int mvX = clampX(x + dox);
@@ -201,7 +206,9 @@ inline bool resolve(const Input& in, float* out, bool* outUsedHistory, std::stri
                         prevXf >= 0.f && prevYf >= 0.f &&
                         prevXf <= static_cast<float>(in.width - 1) &&
                         prevYf <= static_cast<float>(in.height - 1);
-                    if (floatInBounds) {
+                    if (floatInBounds && cut) {
+                        motionMag = computeMotionMag(vel);
+                    } else if (floatInBounds) {
                         const int x0 = static_cast<int>(std::floor(prevXf));
                         const int y0 = static_cast<int>(std::floor(prevYf));
                         const float fx = prevXf - static_cast<float>(x0);

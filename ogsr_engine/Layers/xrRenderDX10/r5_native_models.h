@@ -45,13 +45,15 @@
 #include <utility>
 #include <vector>
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
 class ModelCache
 {
 public:
-    static constexpr UINT kHeapSize = 512; // image SRV capacity
+    static constexpr UINT kHeapSize = level_model_surface::maxImages; // image SRV capacity
     static constexpr UINT kPositionFrameSlots = 3;
     static constexpr UINT kPositionTargets = 2;
     static constexpr UINT kPositionSlots =
@@ -111,7 +113,7 @@ public:
             if (ready_)
             {
                 if (device_ != device || generation_ != generation)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
             }
             else
             {
@@ -155,7 +157,7 @@ public:
             if (list == nullptr || source == nullptr)
                 return E_POINTER;
             if (!ready_)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             if (findImage(source.get()) != nullptr)
                 return S_OK; // resident: no re-validation, no re-upload
             if (!level_model_surface::validateImage(*source, true))
@@ -443,7 +445,7 @@ public:
             if (list == nullptr || source == nullptr)
                 return E_POINTER;
             if (!ready_)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             if (findGeometry(source.get()) != nullptr)
                 return S_OK; // resident: no re-validation, no re-upload
             if (!level_model_surface::validateGeometry(*source, true))
@@ -565,7 +567,7 @@ public:
         try
         {
             if (!ready_ || !heap_ || srvStride_ == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             if (texture == nullptr)
                 return E_POINTER;
             if (frameSlot >= kPositionFrameSlots ||
@@ -586,7 +588,7 @@ public:
             const UINT slot = kHeapSize +
                 frameSlot * kPositionTargets + targetIndex;
             if (slot >= kTotalDescriptors)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
             srv.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
             srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;

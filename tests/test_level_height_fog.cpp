@@ -92,3 +92,11 @@ TEST(LevelHeightFog, ResolveCompilesWithFlagInExistingConstantBuffer) {
 }
 
 } // namespace
+
+// M3: R4 combine_1 alpha is fog^3, blended over the sky copy in gamma space.
+TEST(LevelHeightFog, ResolveBlendsIntoSkyByFogCubed) {
+    const std::string_view shader = level_deferred::source;
+    CHECK(shader.find("Texture2D<float4> gSkyCopy : register(t16);") != std::string_view::npos);
+    CHECK(shader.find("float toSky = saturate(pow(fogF, 3.0f));") != std::string_view::npos);
+    CHECK(shader.find("if (skyBlend == 1u)") != std::string_view::npos);
+}

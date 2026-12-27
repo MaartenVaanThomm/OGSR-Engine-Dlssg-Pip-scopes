@@ -273,11 +273,11 @@ inline void dump(u32 contextId, const char* stage, const char* role, ID3D11Resou
     s.used += bytes;
     char b[900];
     std::snprintf(b, sizeof(b),
-        "{\"kind\":\"dump\",\"play_frame\":%d,\"device_frame\":%u,\"view\":\"%s\",\"seq\":%u,\"stage\":\"%s\",\"role\":\"%s\",\"width\":%u,\"height\":%u,"
+        "{\"kind\":\"dump\",\"play_frame\":%d,\"device_frame\":%u,\"time_continual\":%u,\"view\":\"%s\",\"seq\":%u,\"stage\":\"%s\",\"role\":\"%s\",\"width\":%u,\"height\":%u,"
         "\"format\":\"%s\",\"bytes_per_pixel\":%u,\"components\":%u,\"component_bits\":\"%s\",\"numeric\":\"%s\",\"array_slice0\":%s,\"byte_size\":%llu,"
         "\"file\":\"%s\",\"fnv1a64\":\"%016llx\",\"taa\":{\"aa_mode\":\"%s\",\"jitter_valid\":%s,\"jitter_px\":[%.9g,%.9g],\"jitter_ndc\":[%.9g,%.9g],\"jitter_phase\":%.9g},"
         "\"history_reset_pending\":%d,\"render_size\":[%u,%u],\"display_size\":[%u,%u]}",
-        s.curPlay, unsigned(Device.dwFrame), pip ? "pip" : "main", s.seq[view]++, stage, role, d.Width, d.Height,
+        s.curPlay, unsigned(Device.dwFrame), unsigned(Device.dwTimeContinual), pip ? "pip" : "main", s.seq[view]++, stage, role, d.Width, d.Height,
         f.label, f.bpp, f.components, f.bits, f.numeric, d.ArraySize > 1 ? "true" : "false", bytes, name, static_cast<unsigned long long>(hash),
         aaLabel(vs.set ? vs.aaMode : (pip ? unsigned(NO_AA) : unsigned(ps_r_pp_aa_mode))), jv ? "true" : "false",
         vs.set ? vs.jpx[0] : ps_r_taa_jitter_full.x, vs.set ? vs.jpx[1] : ps_r_taa_jitter_full.y,

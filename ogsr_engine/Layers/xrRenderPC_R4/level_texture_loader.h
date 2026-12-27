@@ -54,6 +54,8 @@
 #include <cmath>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
+#include "level_interactive.h"
 #include <vector>
 
 #include <DirectXTex.h>
@@ -62,6 +64,7 @@
 #include "../../Include/level_catalog.h"
 #include "../../Include/level_surface.h"
 #include "../../Include/level_texture.h"
+#include "../../Include/texture_meta.h"
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/dxRenderDeviceRender.h"
 #include "../xrRenderDX10/r5_texture_upload.h"
@@ -495,6 +498,74 @@ inline void load(const xr_vector<ref_shader>& renderShaders) {
     sampler.mipBias = ps_r__tf_Mipbias;
     cat.sampler = sampler;
 
+    // Animated (.seq) names: R4 (CTexture::apply_seq) shows the sequence, not the static file. The frames join
+    // the image list and are uploaded once; lookups of the base id are redirected per frame. Native only.
+    std::vector<level_texture::Animation> animations;
+    if (s.native && level_interactive::nativeOnly()) { // hybrid keeps the static image (lead item 255)
+        std::unordered_map<std::string, uint32_t> ids;
+        const uint32_t named = static_cast<uint32_t>(cat.names.size());
+        for (uint32_t id = 0; id < named; ++id)
+            ids.emplace(cat.names[id], id);
+        for (uint32_t id = 0; id < named; ++id) {
+            const std::string name = cat.names[id];
+            string_path path{};
+            if (!FS.exist(path, "$level$", name.c_str(), ".seq") && !FS.exist(path, "$game_saves$", name.c_str(), ".seq") &&
+                !FS.exist(path, "$game_textures$", name.c_str(), ".seq"))
+                continue;
+            texture_meta::Sequence sequence;
+            texture_meta::readSequence(path, sequence);
+            std::vector<std::string> frames;
+            for (const std::string& line : sequence.frames) {
+                std::string frame = normalizeTextureName(line.c_str());
+                if (frame.size() >= 4 && frame.compare(frame.size() - 4, 4, ".tga") == 0)
+                    frame.resize(frame.size() - 4);
+                string_path file{};
+                if (!FS.exist(file, "$level$", frame.c_str(), ".dds") && !FS.exist(file, "$game_saves$", frame.c_str(), ".dds") &&
+                    !FS.exist(file, "$game_textures$", frame.c_str(), ".dds")) {
+                    Msg("! LEVELTEX sequence %s missing frame %s: static image kept", name.c_str(), frame.c_str());
+                    frames.clear();
+                    break;
+                }
+                frames.push_back(frame);
+            }
+            // A frame the upload loop below would refuse keeps the static image (lead item 255).
+            if (!level_texture::allFrames(frames, [&](const std::string& frame) {
+                    string_path file{};
+                    if (!FS.exist(file, "$level$", frame.c_str(), ".dds") && !FS.exist(file, "$game_saves$", frame.c_str(), ".dds") &&
+                        !FS.exist(file, "$game_textures$", frame.c_str(), ".dds"))
+                        return false;
+                    IReader* reader = FS.r_open(file);
+                    if (!reader)
+                        return false;
+                    DirectX::TexMetadata meta{};
+                    DirectX::ScratchImage scratch{};
+                    const bool usable = SUCCEEDED(DirectX::LoadFromDDSMemory(reinterpret_cast<const uint8_t*>(reader->pointer()),
+                            reader->length(), DirectX::DDS_FLAGS_PERMISSIVE, &meta, scratch)) &&
+                        meta.dimension == DirectX::TEX_DIMENSION_TEXTURE2D && meta.arraySize == 1 && meta.depth == 1 &&
+                        meta.width != 0 && meta.height != 0 && meta.width <= level_texture::maxDimension &&
+                        meta.height <= level_texture::maxDimension && meta.mipLevels != 0 &&
+                        scratch.GetImageCount() == meta.mipLevels && mapFormat(meta.format) != level_texture::Format::Invalid;
+                    FS.r_close(reader);
+                    if (!usable)
+                        Msg("! LEVELTEX sequence %s bad frame %s: static image kept", name.c_str(), frame.c_str());
+                    return usable;
+                }))
+                continue;
+            if (frames.empty() || sequence.msPerFrame == 0)
+                continue;
+            level_texture::Animation animation{id, sequence.msPerFrame, sequence.cycled, {}};
+            for (const std::string& frame : frames) {
+                const auto added = ids.emplace(frame, static_cast<uint32_t>(cat.names.size()));
+                if (added.second)
+                    cat.names.push_back(frame);
+                animation.frames.push_back(added.first->second);
+            }
+            Msg("LEVELTEX sequence %u %s frames=%u ms=%u cycled=%u", id, name.c_str(),
+                static_cast<uint32_t>(animation.frames.size()), animation.msPerFrame, animation.cycled ? 1u : 0u);
+            animations.push_back(std::move(animation));
+        }
+    }
+
     Msg("LEVELTEX begin native=%u shaders=%u textures=%u aniso=%u bias=%g",
         s.native ? 1u : 0u,
         static_cast<uint32_t>(shaders.size()),
@@ -505,6 +576,12 @@ inline void load(const xr_vector<ref_shader>& renderShaders) {
     if (s.native && !cat.names.empty() && !r5::textureBegin(static_cast<uint32_t>(cat.names.size()), sampler)) {
         fail("begin_failed", "");
         return;
+    }
+    for (const level_texture::Animation& animation : animations) {
+        if (!r5::textureSequence(animation)) {
+            fail("sequence_failed", "id=" + std::to_string(animation.base));
+            return;
+        }
     }
     // R4 live_control surface variant: the control texture factory owns
     // independent D3D11 textures created from the decoded images below. Native
@@ -520,11 +597,19 @@ inline void load(const xr_vector<ref_shader>& renderShaders) {
     for (uint32_t id = 0; id < cat.names.size() && !failed; ++id) {
         const std::string& name = cat.names[id];
         string_path path{};
-        if (!FS.exist(path, "$level$", name.c_str(), ".dds") &&
-            !FS.exist(path, "$game_saves$", name.c_str(), ".dds") &&
-            !FS.exist(path, "$game_textures$", name.c_str(), ".dds")) {
+        bool placeholder = false;
+        const std::string fileName = level_texture::textureFileName(name, [&](const char* n) {
+            return FS.exist(path, "$level$", n, ".dds") || FS.exist(path, "$game_saves$", n, ".dds") ||
+                FS.exist(path, "$game_textures$", n, ".dds");
+        }, placeholder);
+        if (fileName.empty() || (placeholder && !level_interactive::nativeOnly())) {
             fail("missing_file", "name=" + name);
             break;
+        }
+        if (placeholder) {
+            static std::unordered_set<std::string> reported;
+            if (reported.insert(name).second)
+                Msg("! Can't find texture [%s]", name.c_str());
         }
         IReader* file = FS.r_open(path);
         if (!file) {

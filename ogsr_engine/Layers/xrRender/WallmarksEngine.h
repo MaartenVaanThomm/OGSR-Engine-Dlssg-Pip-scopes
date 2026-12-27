@@ -73,6 +73,15 @@ public:
 
     // render
     void Render();
+    // Native-only: Render without D3D11 (same culling and ageing), triangles
+    // in draw order.
+    struct native_batch
+    {
+        ref_shader shader;
+        bool skeleton;
+        xr_vector<FVF::LIT> verts;
+    };
+    void Collect(bool age_wallmarks, xr_vector<native_batch>& out);
 
     void Clear();
 };

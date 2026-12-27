@@ -13,6 +13,7 @@
 //   - SRV heap sized kNativeFrameSlots * kMaxReticleDraws * 4 (distinct per draw)
 //   - Full barrier restore: main.color and pip.scope leave in RENDER_TARGET.
 
+#include "r5_native_sampler.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -39,6 +40,8 @@
 #include "../../Include/level_reticle.h"
 #include "../../Include/level_reticle_shader.h"
 #include "../../Include/level_texture.h"
+
+#include "r5_native_fail.h"
 
 namespace r5_reticle {
 
@@ -119,9 +122,34 @@ inline bool psoPupilEnabled() {
     return enabled;
 }
 
+// Compiled R4 reticles are on by default; OGSR_N8_PSO_PUPIL=0 turns them off.
+inline bool r4ReticleEnabled() {
+    static const bool enabled = [] {
+        wchar_t value[2]{};
+        return !(GetEnvironmentVariableW(L"OGSR_N8_PSO_PUPIL", value, 2) == 1 && value[0] == L'0');
+    }();
+    return enabled;
+}
+
+// OGSR_N8_R4_ACES=0 restores the old order (main ACES after the reticle shader).
+inline bool r4AcesOrderEnabled() {
+    static const bool enabled = [] {
+        wchar_t value[2]{};
+        return !(GetEnvironmentVariableW(L"OGSR_N8_R4_ACES", value, 2) == 1 && value[0] == L'0');
+    }();
+    return enabled;
+}
+
+inline bool isR4Draw(const level_reticle::Stream& stream, const level_reticle::Draw& d) {
+    return stream.r4.valid && d.psVariant != level_reticle::PsVariant::Generic &&
+        d.psVariant != level_reticle::PsVariant::Unknown && r4ReticleEnabled();
+}
+
 // For recordLens: pass the same resolved PiP scope availability used by recordReticle.
 inline bool hasEligibleReticleDraws(const level_reticle::Stream& stream, bool hasResolvedPipScope) {
     return level_reticle::hasEligibleGenericDraws(stream) ||
+        std::any_of(stream.draws.begin(), stream.draws.end(),
+            [&](const level_reticle::Draw& d) { return isR4Draw(stream, d) && !d.vertices.empty(); }) ||
         (hasResolvedPipScope && psoPupilEnabled() && level_reticle::hasEligiblePsoPupilDraws(stream));
 }
 
@@ -244,12 +272,33 @@ inline D3D12_GPU_DESCRIPTOR_HANDLE offsetGpu(D3D12_GPU_DESCRIPTOR_HANDLE base,
     return base;
 }
 
+} // namespace r5_reticle
+
+#include "r5_native_reticle_r4.h"
+
+namespace r5_reticle {
+
 template <std::size_t Slots>
 class ReticlePass {
 public:
     static constexpr std::size_t kMaxDraws = level_reticle::kMaxReticleDraws;
     static constexpr UINT kSrvsPerDraw = 4u;
     static constexpr UINT kTotalSrvs = static_cast<UINT>(Slots * kMaxDraws * kSrvsPerDraw);
+
+    std::function<void(const char*)> engineLog; // game log sink
+
+    // Creates the compiled R4 reticle pipelines as soon as R4 has the bytecode.
+    void warmup(ID3D12Device* device) {
+        if (!r4ReticleEnabled())
+            return;
+        if (!r4_.log)
+            r4_.log = [this](const char* text) {
+                emitDiag("%s", text);
+                if (engineLog)
+                    engineLog(text);
+            };
+        r4_.warmup(device);
+    }
 
     // Call at the start of the caller's slot recording, including paths that
     // skip record(). The slot must have completed its previous GPU work.
@@ -297,6 +346,7 @@ public:
             s.lensLayersValid = false;
             s.staging.clear();
         }
+        r4_.reset();
         textures_.clear();
         fallbackTex_.Reset();
         rootSig_.Reset();
@@ -349,7 +399,7 @@ public:
                    UINT pipHeight,
                    const level_pip::Sampling& pipSampling,
                    const level_lens::Packet& lensPacket,
-                   float displayExposure = 0.f) {
+                   float displayExposure = 0.f, const level_reticle::ScopeGrade* grade = nullptr) {
         invalidateLensLayers(slotIndex);
         if (!stream.active || stream.draws.empty()) {
             return S_OK;
@@ -362,6 +412,8 @@ public:
         }
 
         const bool allowPsoPupil = pipScope && pipWidth > 0 && pipHeight > 0 && psoPupilEnabled();
+        warmup(device);
+        std::vector<const level_reticle::Draw*> r4Draws;
         std::vector<const level_reticle::Draw*> draws;
         draws.reserve(stream.draws.size());
         std::array<bool, kMaxDraws> psoPupilDraws{};
@@ -369,8 +421,18 @@ public:
         std::size_t totalVerts = 0;
         std::uint32_t skippedNonGeneric = 0;
         for (const level_reticle::Draw& d : stream.draws) {
-            const bool psoPupil = allowPsoPupil && level_reticle::isEligiblePsoPupilDraw(stream, d);
-            if (!psoPupil && !level_reticle::isGenericDraw(d)) {
+            bool fallback = false;
+            if (isR4Draw(stream, d) && !d.vertices.empty() && (d.vertices.size() % 3u) == 0u) {
+                if (targetFormat == kLensLayerFormat && r4Draws.size() < R4Reticle::kMaxDraws &&
+                    r4_.usable(device, stream, d, displayExposure)) {
+                    r4Draws.push_back(&d);
+                    totalVerts += d.vertices.size();
+                    continue;
+                }
+                fallback = true; // the generic shader still shows the aiming mark
+            }
+            const bool psoPupil = !stream.r4.valid && allowPsoPupil && level_reticle::isEligiblePsoPupilDraw(stream, d);
+            if (!psoPupil && !fallback && !level_reticle::isGenericDraw(d)) {
                 ++skippedNonGeneric;
                 continue;
             }
@@ -387,7 +449,7 @@ public:
             draws.push_back(&d);
             totalVerts += d.vertices.size();
         }
-        if (draws.empty() || totalVerts == 0) {
+        if ((draws.empty() && r4Draws.empty()) || totalVerts == 0) {
             if (skippedNonGeneric > 0 && (!hasDiagGen_ || diagGen_ != stream.generation || lastLoggedPsoPupil_)) {
                 hasDiagGen_ = true;
                 diagGen_ = stream.generation;
@@ -414,7 +476,7 @@ public:
         // R4 IT_NONE = 0, RT_ADDITIVE = 7, and ST_NVG_BLUR is settings bit 0.
         // Match the shader's integer truncation before checking that bit.
         const bool emitLayers = !hasPsoPupil && gradedPip && traceMode == 0 && lensLayersEnabled() &&
-            stream.draws.size() == 1 && draws[0]->params.pipParams.y > 0.5f &&
+            stream.draws.size() == 1 && !draws.empty() && draws[0]->params.pipParams.y > 0.5f &&
             hasExports && ex.param3.x == 0.f && ex.param3.y >= 0.f && ex.param3.y < 7.f &&
             std::fmod(std::trunc(ex.param4.w), 2.f) == 0.f;
         const PipelineVariant variant = hasPsoPupil ? PipelineVariant::PsoPupil :
@@ -433,6 +495,8 @@ public:
         if (FAILED(hr)) return hr;
         hr = ensureSceneCopy(device, slot, width, height, targetFormat);
         if (FAILED(hr)) return hr;
+        // The R4 pass creates its own root signature; textures and the VB are shared.
+        std::vector<UINT> r4Offsets;
 
         // Upload vertices contiguously into slot VB.
         std::size_t vertCursor = 0;
@@ -441,6 +505,12 @@ public:
         auto* vbDst = reinterpret_cast<GpuVertex*>(slot.vbMapped);
         for (const level_reticle::Draw* d : draws) {
             drawOffsets.push_back(static_cast<UINT>(vertCursor));
+            std::memcpy(vbDst + vertCursor, d->vertices.data(),
+                        d->vertices.size() * sizeof(GpuVertex));
+            vertCursor += d->vertices.size();
+        }
+        for (const level_reticle::Draw* d : r4Draws) {
+            r4Offsets.push_back(static_cast<UINT>(vertCursor));
             std::memcpy(vbDst + vertCursor, d->vertices.data(),
                         d->vertices.size() * sizeof(GpuVertex));
             vertCursor += d->vertices.size();
@@ -526,6 +596,62 @@ public:
             hasInside.push_back(inOk);
         }
 
+        // R4 draws the lenses in submission order, and a later lens covers an earlier
+        // one (the MP-133 HUD submits a SUSAT lens under the Elcan's).
+        const auto recordR4 = [&]() -> HRESULT {
+            if (r4Draws.empty())
+                return S_OK;
+                R4Reticle::Frame frame{};
+                frame.device = device;
+                frame.list = list;
+                frame.slot = slotIndex;
+                frame.width = width;
+                frame.height = height;
+                frame.mainColor = mainColor;
+                frame.mainRtv = mainColorRtv;
+                frame.pipScope = pipScope && pipWidth > 0 && pipHeight > 0 ? pipScope : nullptr;
+                frame.pipWidth = pipWidth;
+                frame.pipHeight = pipHeight;
+                frame.clamp = clampRect;
+                frame.exposure = displayExposure;
+                // The lens layers are free only without a generic draw; a mixed
+                // two-lens stack keeps the old order on both.
+                const bool toLayers = draws.empty() && grade && displayExposure > 0.f &&
+                    lensLayersEnabled() && r4AcesOrderEnabled();
+                if (toLayers) {
+                    hr = ensureLensLayers(device, slot, width, height);
+                    if (FAILED(hr)) return hr;
+                    frame.grade = grade;
+                    for (UINT i = 0; i < kLensLayerCount; ++i) {
+                        frame.layers[i] = slot.lensLayers[i].Get();
+                        frame.layerRtvs[i] = offsetCpu(slot.lensLayerRtvHeap->GetCPUDescriptorHandleForHeapStart(),
+                                                       slot.lensLayerRtvStride, i);
+                    }
+                }
+                HRESULT textureHr = S_OK;
+                const auto source = [&](const level_reticle::TextureIdentity& id) {
+                    R4Reticle::Texture out{};
+                    CachedTexture* cached = ensureTexture(device, list, slot, id, textureHr);
+                    if (cached && cached->resource)
+                        out = {cached->resource.Get(), cached->format, cached->mipLevels};
+                    return out;
+                };
+                hr = r4_.record(frame, stream, r4Draws, slot.vb->GetGPUVirtualAddress(), r4Offsets,
+                                static_cast<UINT>(vertCursor * sizeof(GpuVertex)), source);
+                if (FAILED(hr)) return FAILED(textureHr) ? textureHr : hr;
+                if (toLayers) {
+                    slot.lensLayersValid = true;
+                    slot.lensDisplay = true;
+                }
+            return S_OK;
+        };
+        const bool r4First = !draws.empty() && !r4Draws.empty() && r4Draws.front() < draws.front();
+        if (r4First) {
+            hr = recordR4();
+            if (FAILED(hr)) return hr;
+        }
+
+        if (!draws.empty()) {
         // Copy main.color -> slot.sceneCopy so PS can sample t2 safely without hazard.
         {
             D3D12_RESOURCE_BARRIER pre[2]{};
@@ -649,6 +775,14 @@ public:
             cb.misc_params[2] = pipScope ? 1.f : 0.f;
             cb.misc_params[3] = hasBase[i] ? 1.f : 0.f;
             cb.r5_domain[0] = displayExposure;
+            // c13 is the display variant's scope grade; a pupil draw uses it itself.
+            if (displayExposure > 0.f && !psoPupilDraws[i]) {
+                cb.pip_eyecup_p[0] = grade ? grade->color[0] : -1.f;
+                cb.pip_eyecup_p[1] = grade ? grade->color[1] : 0.f;
+                cb.pip_eyecup_p[2] = grade ? grade->color[2] : 0.f;
+                cb.pip_eyecup_p[3] = grade ? grade->saturation : 0.f;
+                cb.r5_sun_w[3] = grade ? grade->exposure : 0.f;
+            }
             cb.r5_domain[1] = stream.eyeWorld.x;
             cb.r5_domain[2] = stream.eyeWorld.y;
             cb.r5_domain[3] = stream.eyeWorld.z;
@@ -771,6 +905,11 @@ public:
                     psoCov.minPxX, psoCov.minPxY, psoCov.maxPxX, psoCov.maxPxY);
             }
         }
+        }
+        if (!r4First) {
+            hr = recordR4();
+            if (FAILED(hr)) return hr;
+        }
         return S_OK;
     }
 
@@ -862,6 +1001,7 @@ private:
             samplers[1].MaxLOD = D3D12_FLOAT32_MAX;
             samplers[1].ShaderRegister = 1;
             samplers[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            samplers[0].MipLODBias = samplers[1].MipLODBias = r5_sampler::mainMipBias();
 
             D3D12_ROOT_SIGNATURE_DESC rootDesc{};
             rootDesc.NumParameters = 2;
@@ -889,7 +1029,7 @@ private:
             if (FAILED(hr)) return hr;
             srvStride_ = device->GetDescriptorHandleIncrementSize(
                 D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-            if (srvStride_ == 0) return E_UNEXPECTED;
+            if (srvStride_ == 0) return R5_UNEXPECTED;
         }
 
         Microsoft::WRL::ComPtr<ID3DBlob> variantPs;
@@ -942,7 +1082,9 @@ private:
         desc.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
         desc.SampleMask = UINT_MAX;
         desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
-        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        // R4 draws the lenses with CULL_CCW. A back face drawn here has a flipped
+        // tangent frame and its exit-pupil shadow blacks out the glass.
+        desc.RasterizerState.CullMode = D3D12_CULL_MODE_BACK;
         desc.RasterizerState.DepthClipEnable = TRUE;
         desc.DepthStencilState.DepthEnable = FALSE;
         desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
@@ -1274,6 +1416,7 @@ private:
     }
 
     std::string lastDiag_;
+    R4Reticle r4_;
     std::array<SlotState, Slots> slots_{};
     std::unordered_map<TexKey, CachedTexture, TexKeyHash> textures_{};
     Microsoft::WRL::ComPtr<ID3D12Resource> fallbackTex_;

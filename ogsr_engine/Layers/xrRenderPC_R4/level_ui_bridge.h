@@ -93,6 +93,10 @@ struct State {
     std::vector<level_ui::Draw> draws;
     level_ui::Frame pendingFrame{};
     level_ui::Result pendingResult{};
+    bool pdaOpen = false;
+    uint32_t pdaDev = 0;
+    std::vector<level_ui::Draw> pdaDraws;
+    level_ui::Frame pdaFrame{};
 };
 
 inline State& state() {
@@ -392,6 +396,24 @@ inline void beginFrame(bool menu) {
     s.open.store(true);
 }
 
+// 3D PDA screen capture. Its draws never join the display frame.
+inline void beginPda() {
+    if (!HW.nativeOnly || state().open.load())
+        return;
+    beginFrame(false);
+    state().pdaOpen = state().open.load();
+}
+inline void endPda() {
+    State& s = state();
+    if (!s.pdaOpen)
+        return;
+    s.pdaOpen = false;
+    s.open.store(false);
+    s.pdaDraws = std::move(s.draws);
+    s.draws.clear();
+    s.pdaDev = Device.dwFrame;
+}
+
 // Console and tutorial/intro sequencer: open a capture only when no level,
 // menu or loading screen already did in this frame.
 inline void beginOverlay() {
@@ -478,7 +500,22 @@ inline HRESULT present(IDXGISwapChain3* chain, unsigned syncInterval, unsigned p
     s.pendingFrame.draws = std::move(s.draws);
     s.draws.clear();
     s.pendingResult = level_ui::Result{};
-    return r5::present(chain, syncInterval, presentFlags, &s.pendingFrame, &s.pendingResult);
+    const level_ui::Frame* pda = nullptr;
+    if (s.pdaDev == Device.dwFrame) {
+        s.pdaFrame = level_ui::Frame{};
+        s.pdaFrame.deviceFrame = Device.dwFrame;
+        s.pdaFrame.width = Device.dwWidth;
+        s.pdaFrame.height = Device.dwHeight;
+        s.pdaFrame.draws = std::move(s.pdaDraws);
+        s.pdaDraws.clear();
+        pda = &s.pdaFrame;
+        static bool logged = false;
+        if (!logged && !s.pdaFrame.draws.empty()) {
+            logged = true;
+            Msg("R5PDA screen frame=%u draws=%u", Device.dwFrame, static_cast<uint32_t>(s.pdaFrame.draws.size()));
+        }
+    }
+    return r5::present(chain, syncInterval, presentFlags, &s.pendingFrame, &s.pendingResult, pda);
 }
 
 inline bool writeFile(const std::wstring& path, const void* data, size_t size) {

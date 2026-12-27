@@ -45,7 +45,7 @@ inline constexpr uint32_t unused = 0xffffffffu;
 // unless Classic/Steep), parallaxHeight the real ps_r2_df_parallax_h on
 // Classic only (exactly 0 elsewhere) and pom the real ps_ssfx_pom xyzw on
 // Steep only (all exactly 0 elsewhere).
-struct Binding { Mode mode{}; uint32_t images[4]{unused, unused, unused, unused}; float scale = 1.f; float dry = 0.f; float wet = 0.f; uint32_t foliageNormal = unused; uint32_t detailImage = unused; uint32_t detailCorrection = unused; float flatDetailScale = 0.f; Parallax parallax = Parallax::None; uint32_t heightImage = unused; float parallaxHeight = 0.f; float pom[4]{}; };
+struct Binding { Mode mode{}; uint32_t images[4]{unused, unused, unused, unused}; float scale = 1.f; float dry = 0.f; float wet = 0.f; uint32_t foliageNormal = unused; uint32_t detailImage = unused; uint32_t detailCorrection = unused; float flatDetailScale = 0.f; Parallax parallax = Parallax::None; uint32_t heightImage = unused; float parallaxHeight = 0.f; float pom[4]{}; uint32_t puddleMask = unused; };
 
 // Exact static PS combinations produced by uber_deffer.cpp and the two
 // terrain passes. Keep mode and height selection together. The non-lightmapped

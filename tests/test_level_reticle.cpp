@@ -417,11 +417,10 @@ TEST(LevelReticle, IsReticlePassAcceptsValidPairsAndRejectsMismatches) {
     CHECK(isReticleVsName("3dss_reticle_0"));
     CHECK(isReticleVsName("3DSS_RETICLE_0"));
 
-    // Skinned and arbitrary VS suffixes are rejected for the rigid reticle pass.
-    CHECK(!isReticleVsName("3dss_reticle_1"));
-    CHECK(!isReticleVsName("3dss_reticle_2"));
-    CHECK(!isReticleVsName("3dss_reticle_3"));
-    CHECK(!isReticleVsName("3dss_reticle_4"));
+    // Skinned layouts are accepted; other suffixes are not.
+    CHECK(isReticleVsName("3dss_reticle_1"));
+    CHECK(isReticleVsName("3dss_reticle_4"));
+    CHECK(!isReticleVsName("3dss_reticle_5"));
     CHECK(!isReticleVsName("3dss_reticle_00"));
     CHECK(!isReticleVsName("3dss_reticle_"));
     CHECK(!isReticleVsName("3dss_reticle_extra"));
@@ -455,8 +454,9 @@ TEST(LevelReticle, IsReticlePassAcceptsValidPairsAndRejectsMismatches) {
     // Non-reticle, skinned VS, suffixed GS/PS, or mismatched GS/PS pairings rejected.
     CHECK(!isReticlePass("3dss_base", "3dss_base", "3dss_base", gs, ps));
     CHECK(!isReticlePass("3dss_base_0", "3dss_base", "3dss_zwrite", gs, ps));
-    CHECK(!isReticlePass("3dss_reticle_1", "3dss_reticle", "3dss_reticle", gs, ps));
-    CHECK(!isReticlePass("3dss_reticle_2", "3dss_reticle", "3dss_reticle_pso", gs, ps));
+    CHECK(isReticlePass("3dss_reticle_1", "3dss_reticle", "3dss_reticle", gs, ps));
+    CHECK(!isReticlePass("3dss_reticle_5", "3dss_reticle", "3dss_reticle", gs, ps));
+    CHECK(!isReticlePass("3dss_reticle_", "3dss_reticle", "3dss_reticle_pso", gs, ps));
     CHECK(!isReticlePass("3dss_reticle_0", "3dss_reticle_0", "3dss_reticle", gs, ps));
     CHECK(!isReticlePass("3dss_reticle_0", "3dss_reticle", "3dss_reticle_0", gs, ps));
     CHECK(!isReticlePass("3dss_reticle", "3dss_reticle_susat", "3dss_reticle", gs, ps));
@@ -586,10 +586,10 @@ TEST(LevelReticle, StreamValidationAndDigestEnforceInvariants) {
     s.draws[0].vsName = "3dss_reticle_0";
     CHECK(validateStream(s, error));
 
-    // Skinned VS suffix rejected in stream validation.
+    // A skin suffix that does not match the captured layout is rejected.
     s.draws[0].vsName = "3dss_reticle_1";
     CHECK(!validateStream(s, error));
-    CHECK_EQ(error, "reticle_bad_pass_names");
+    CHECK_EQ(error, "reticle_unsupported_influences");
     s.draws[0].vsName = "3dss_reticle";
 
     // Variant / shader-name mismatch rejected in stream validation.
@@ -736,7 +736,6 @@ TEST(LevelReticle, PsoPupilEligibilityRequiresLiveValOptics) {
         value = saved;
     };
     checkRejected(s.active, false);
-    checkRejected(s.counts.rejected, 1u);
     checkRejected(s.eyecupPupil.x, std::numeric_limits<float>::quiet_NaN());
     checkRejected(s.eyecupPupil.z, 0.f);
     checkRejected(s.eyecupPupil.w, 0.f);
@@ -1113,6 +1112,18 @@ TEST(LevelReticle, LensMrtDxbcWritesLiveLayers) {
     CHECK(std::regex_search(dxbc, std::regex(R"(mov o1\.w, l\(1\.0+\))")));
 }
 
+// The lens-display variant carries the scope ACES code (W1, Claude Sonnet 5.6).
+TEST(LevelReticle, LensDisplayVariantCompiles) {
+    const D3D_SHADER_MACRO macros[] = {{"OGSR_RETICLE_LENS_MRT", "1"}, {"R5_LENS_DISPLAY", "1"}, {nullptr, nullptr}};
+    Microsoft::WRL::ComPtr<ID3DBlob> bytecode, errors;
+    const HRESULT compiled = D3DCompile(level_reticle_shader::source, sizeof(level_reticle_shader::source) - 1,
+        "level_reticle_shader.h", macros, nullptr, "PSMainLayers", "ps_5_0",
+        D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 | D3DCOMPILE_WARNINGS_ARE_ERRORS, 0,
+        bytecode.GetAddressOf(), errors.GetAddressOf());
+    if (FAILED(compiled))
+        mini::Fail(__FILE__, __LINE__, errors ? static_cast<const char*>(errors->GetBufferPointer()) : "D3DCompile failed");
+}
+
 TEST(LevelReticle, PsoPupilDxbcBindsRealPupilAndEmitsOneTarget) {
     const D3D_SHADER_MACRO macros[] = {{"OGSR_RETICLE_PSO_PUPIL", "1"}, {nullptr, nullptr}};
     constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3 |
@@ -1242,3 +1253,89 @@ TEST(LevelReticle, ShaderSourceContract) {
     CHECK(hBody.find("return ", firstRet + 1) == std::string::npos);
 }
 } // namespace
+
+TEST(LevelReticle, SkinnedSuffixMustMatchGeometry) {
+    CHECK(reticleVsMatches("3dss_reticle", 0u));
+    CHECK(reticleVsMatches("3dss_reticle_0", 0u));
+    CHECK(reticleVsMatches("3dss_reticle_2", 2u));
+    CHECK(!reticleVsMatches("3dss_reticle_2", 0u));
+    CHECK(!reticleVsMatches("3dss_reticle_0", 2u));
+    CHECK(!reticleVsMatches("3dss_reticle_1", 2u));
+    CHECK(!reticleVsMatches("3dss_reticle_5", 5u));
+}
+
+TEST(LevelReticle, SkinReticleVertexBlendsBonesAndRejectsBadJoint) {
+    struct Vertex_ { float position[3]; float normal[3]; std::uint16_t joints[4]; float weights[4]; };
+    struct Bone_ { float rows[12]; };
+    const Bone_ palette[2] = {
+        {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}},
+        {{0, -1, 0, 4, 1, 0, 0, 0, 0, 0, 1, 0}}, // 90 degrees about z, moved +4 in x
+    };
+    Vertex_ v{{2, 0, 0}, {1, 0, 0}, {0, 1, 0, 0}, {0.5f, 0.5f, 0, 0}};
+    Vec3 P{}, N{}, T{0, 1, 0}, B{0, 0, 1};
+    CHECK(skinReticleVertex(v, palette, 2u, P, N, T, B));
+    CHECK_EQ(P.x, 3.f);
+    CHECK_EQ(P.y, 1.f);
+    CHECK_EQ(N.x, 0.5f);
+    CHECK_EQ(N.y, 0.5f);
+    CHECK_EQ(T.x, -0.5f); // directions take no translation
+    CHECK_EQ(T.y, 0.5f);
+    CHECK_EQ(B.z, 1.f);
+    v.joints[1] = 2u;
+    CHECK(!skinReticleVertex(v, palette, 2u, P, N, T, B));
+    // A zero-weight slot is never read.
+    v.weights[0] = 1.f;
+    v.weights[1] = 0.f;
+    CHECK(skinReticleVertex(v, palette, 2u, P, N, T, B));
+    CHECK_EQ(P.x, 2.f);
+}
+
+TEST(LevelReticle, RefusedItemDropsOnlyItself) {
+    Stream s{};
+    s.sourceMap = SourceMap::ScopeHudSorted;
+    Draw& d = s.draws.emplace_back();
+    d.vsName = "3dss_reticle_0";
+    d.gsName = "3dss_reticle";
+    d.psName = "3dss_reticle";
+    d.psVariant = PsVariant::Generic;
+    s.counts.draws = 1u;
+    s.counts.rejected = 1u; // the other item of this frame was refused
+    publishStream(s);
+    CHECK(s.active);
+    CHECK_EQ(s.draws.size(), std::size_t{1});
+    CHECK_EQ(s.counts.rejected, 1u);
+
+    // Negative: an invalid accepted draw still clears the stream.
+    s.draws[0].influences = 2u; // suffix _0 does not match
+    publishStream(s);
+    CHECK(!s.active);
+    CHECK(s.draws.empty());
+    CHECK_EQ(s.lastRejectDetail, std::string("reticle_unsupported_influences"));
+
+    // Only refused items: inactive, no extra reject.
+    Stream only{};
+    only.counts.rejected = 1u;
+    publishStream(only);
+    CHECK(!only.active);
+    CHECK_EQ(only.counts.rejected, 1u);
+    // No item accepted and none refused: the missing element is reported.
+    Stream none{};
+    publishStream(none);
+    CHECK_EQ(none.counts.rejected, 1u);
+}
+
+// Lead 44A: hybrid keeps M1, where one refused item cleared the whole stream.
+TEST(LevelReticle, HybridRefusalClearsTheStream) {
+    Stream s{};
+    s.sourceMap = SourceMap::ScopeHudSorted;
+    Draw& d = s.draws.emplace_back();
+    d.vsName = "3dss_reticle_0";
+    s.counts.draws = 1u;
+    s.counts.rejected = 1u;
+    s.lastRejectDetail = "not_rigid_single";
+    publishStream(s, false);
+    CHECK(!s.active);
+    CHECK(s.draws.empty());
+    CHECK_EQ(s.counts.rejected, 1u);
+    CHECK_EQ(s.lastRejectDetail, std::string("not_rigid_single"));
+}

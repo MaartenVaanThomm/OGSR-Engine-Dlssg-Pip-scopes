@@ -70,6 +70,8 @@
 #include "../../Include/level_shadow.h"
 #include "../../Include/level_shadow_tree_shader.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -96,7 +98,7 @@ public:
         if (root_)
         {
             if (device_ != device)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             return S_OK;
         }
 

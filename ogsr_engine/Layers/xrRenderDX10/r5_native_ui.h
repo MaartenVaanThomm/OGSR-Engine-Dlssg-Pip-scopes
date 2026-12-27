@@ -63,6 +63,8 @@
 #include "../../Include/level_ui_shader.h"
 #include "r5_native_shader.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -381,9 +383,9 @@ public:
                 return poison(E_INVALIDARG);
             Slot& s = slots_[slot];
             if (!s.sampled || s.width != width || s.height != height)
-                return poison(E_UNEXPECTED);
+                return poison(R5_UNEXPECTED);
             if (!s.beforeRb || !s.afterRb || !s.beforeCpu || !s.afterCpu)
-                return poison(E_UNEXPECTED);
+                return poison(R5_UNEXPECTED);
             s.sampled = false;
             const UINT64 tightRow = static_cast<UINT64>(width) * 4;
             if (tightRow > std::numeric_limits<std::size_t>::max() / height)
@@ -499,11 +501,11 @@ private:
     inline static constexpr UINT64 kFnvPrime = 1099511628211ULL;
     inline static constexpr UINT kMaxDraws = 4096;
     inline static constexpr UINT64 kMaxVertices = 262144;
-    inline static constexpr UINT kMaxTextures = 256;
-    inline static constexpr UINT64 kMaxCacheBytes = 256ULL * 1024ULL * 1024ULL;
+    inline static constexpr UINT kMaxTextures = level_ui::kMaxCachedTextures;
+    inline static constexpr UINT64 kMaxCacheBytes = level_ui::kMaxCachedTextureBytes;
     inline static constexpr UINT64 kMaxImageBytes = 128ULL * 1024ULL * 1024ULL;
     inline static constexpr UINT kMaxImageDimension = 16384;
-    inline static constexpr UINT kSrvHeapSize = 272; // 256 cached + 8 movies + dummy + margin
+    inline static constexpr UINT kSrvHeapSize = kMaxTextures + 16; // cached + 8 movies + dummy + margin
     inline static constexpr UINT kMaxMoviesPerSlot = 8;
 
     // b0 is 4 inline root DWORDs (invSize x/y bits, role, pad): 16 bytes
@@ -822,7 +824,7 @@ private:
     HRESULT ensureDummy(ID3D12Device* device, ID3D12GraphicsCommandList* list)
     {
         if (dummyDone_)
-            return dummy_ ? S_OK : poison(E_UNEXPECTED);
+            return dummy_ ? S_OK : poison(R5_UNEXPECTED);
         const std::uint8_t white[4] = { 255, 255, 255, 255 };
         Slot dummySlot{};
         HRESULT hr = uploadTexture(device, list, 1, 1, white, sizeof white,
@@ -1249,7 +1251,7 @@ private:
         const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& footprint)
     {
         if (!output || !readback)
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         (void)device;
         const D3D12_RESOURCE_BARRIER toCopy = transition(output,
             D3D12_RESOURCE_STATE_RENDER_TARGET,

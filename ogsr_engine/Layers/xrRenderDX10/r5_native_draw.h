@@ -50,6 +50,8 @@
 #include "r5_native_frames.h"
 #include "r5_native_pipeline.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -148,7 +150,7 @@ public:
             rowPitch < static_cast<UINT64>(kRTSize) * 4u)
         {
             reset();
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
 
         D3D12_HEAP_PROPERTIES defaultHeap{};
@@ -319,7 +321,7 @@ public:
         if (!open(list, slot, arena, srv))
             return openHr(list, slot, arena, srv);
         if (current_ < kNativeFrameSlots)
-            return E_UNEXPECTED; // previous frame never committed nor abandoned
+            return R5_UNEXPECTED; // previous frame never committed nor abandoned
         if (pending_[slot])
         {
             if (const HRESULT hr = verifySlot(slot); FAILED(hr))
@@ -332,8 +334,8 @@ public:
         }
         if (rtState_ != D3D12_RESOURCE_STATE_RENDER_TARGET)
         {
-            poison(E_UNEXPECTED);
-            return E_UNEXPECTED;
+            poison(R5_UNEXPECTED);
+            return R5_UNEXPECTED;
         }
         const UINT serial32 = static_cast<UINT>(serial & 0xFFFFFFFFull);
         const UINT cbData[4] = { serial32, 0, 0, 0 };
@@ -355,9 +357,9 @@ public:
     HRESULT commit(UINT64 signalled)
     {
         if (!initialized_ || FAILED(brokenHr_))
-            return FAILED(brokenHr_) ? brokenHr_ : E_UNEXPECTED;
+            return FAILED(brokenHr_) ? brokenHr_ : R5_UNEXPECTED;
         if (current_ >= kNativeFrameSlots)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (signalled == 0 || signalled == UINT64_MAX)
         {
             poison(E_INVALIDARG);
@@ -519,7 +521,7 @@ private:
     HRESULT openHr(ID3D12GraphicsCommandList*, unsigned, FrameArena*, const Table&) const
     {
         if (!initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (FAILED(brokenHr_))
             return brokenHr_;
         return E_INVALIDARG;
@@ -571,7 +573,7 @@ private:
     {
         if (slot >= kNativeFrameSlots || readCpu_[slot] == nullptr || rows_ != kRTSize ||
             rowPitch_ < static_cast<UINT64>(kRTSize) * 4u)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const BYTE want[4] = {
             static_cast<BYTE>((static_cast<UINT>(kDrawBaseR) + (serial_[slot] & 0xFFu)) & 0xFFu),
             kDrawBaseG,

@@ -41,6 +41,8 @@
 #include "../../Include/level_shadow_sizes.h"
 #include <vector>
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -48,11 +50,10 @@ class ShadowTargets
 {
 public:
     static constexpr UINT kMapCount = 3;
-    // Readbacks are restricted to the reference dimensions. Interactive
-    // sizes above the reference profile require no staging buffers.
-    static constexpr UINT64 kMaxReadbackBytes = 32ull * 1024ull * 1024ull;
+    // One map at the largest edge SunSizes supports (4096, 4 bytes per texel).
+    // Readbacks exist only in slots that recorded a sampled view.
+    static constexpr UINT64 kMaxReadbackBytes = 64ull * 1024ull * 1024ull;
 
-    static constexpr UINT edge(UINT i) noexcept { return level_shadow::SunSizes{}.edge(i); }
     UINT mapEdge(UINT i) const noexcept { return sizes_.edge(i); }
 
     ShadowTargets() = default;
@@ -108,7 +109,7 @@ public:
         // or reset() releases them.
         captured_ = false;
         sampled_ = false;
-        if (device == nullptr || !sizes.valid() || (sampled && sizes != level_shadow::SunSizes{}))
+        if (device == nullptr || !sizes.valid())
             return E_INVALIDARG;
 
         if (sized_ && sizes == sizes_ && textures_[0] && textures_[1] && textures_[2] && dsvHeap_)
@@ -142,7 +143,7 @@ public:
             return hr;
         }
         createViews(device);
-        hr = sizes_ == level_shadow::SunSizes{} ? computeFootprints(device) : S_OK;
+        hr = computeFootprints(device);
         if (FAILED(hr))
         {
             invalidate();
@@ -196,14 +197,14 @@ public:
         if (!sized_ || !sampled_)
         {
             captured_ = false;
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         for (unsigned i = 0; i < kMapCount; ++i)
         {
             if (!textures_[i] || !readbacks_[i])
             {
                 captured_ = false;
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
         }
 
@@ -243,25 +244,25 @@ public:
         if (i >= kMapCount)
             return E_INVALIDARG;
         if (!sized_ || !sampled_ || !captured_ || !readbacks_[i])
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const UINT extent = mapEdge(i);
         if (extent == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         const UINT64 tightRow = static_cast<UINT64>(extent) * 4ull;
         const D3D12_SUBRESOURCE_FOOTPRINT& footprint = footprints_[i];
         if (footprint.RowPitch < tightRow || footprint.Height != extent ||
             footprint.Width != extent || footprint.Depth != 1)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         const UINT64 totalBytes = readbackBytes_[i];
         if (totalBytes == 0 || totalBytes > kMaxReadbackBytes)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         const UINT64 tightBytes = tightRow * static_cast<UINT64>(extent);
         if (tightBytes == 0 || tightBytes > kMaxReadbackBytes)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const std::size_t outBytes = static_cast<std::size_t>(tightBytes);
         try
         {
@@ -376,7 +377,7 @@ private:
         {
             const UINT extent = mapEdge(i);
             if (extent == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const D3D12_RESOURCE_DESC desc = textureDesc(extent);
             D3D12_CLEAR_VALUE clear{};
             clear.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
@@ -405,7 +406,7 @@ private:
         dsvStride_ = device->GetDescriptorHandleIncrementSize(
             D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
         if (dsvStride_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         return S_OK;
     }
 
@@ -430,7 +431,7 @@ private:
         {
             const UINT extent = mapEdge(i);
             if (extent == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const D3D12_RESOURCE_DESC desc = textureDesc(extent);
             D3D12_PLACED_SUBRESOURCE_FOOTPRINT placed{};
             UINT rows = 0;
@@ -444,7 +445,7 @@ private:
                 placed.Footprint.Format != DXGI_FORMAT_R24_UNORM_X8_TYPELESS &&
                 placed.Footprint.Format != DXGI_FORMAT_R24G8_TYPELESS)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             const UINT64 tightRow = static_cast<UINT64>(extent) * 4ull;
             if (rows != extent || totalBytes == 0 ||
@@ -454,7 +455,7 @@ private:
                 placed.Footprint.Depth != 1 ||
                 placed.Footprint.RowPitch < tightRow)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             footprints_[i] = placed.Footprint;
             readbackBytes_[i] = totalBytes;

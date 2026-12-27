@@ -597,3 +597,45 @@ TEST(ModelSurface, ViewDefaultEmpty) {
     std::string error;
     CHECK(level_view::validateViewHeader(view, error));
 }
+
+TEST(LevelModelSurface, HudEquipmentModes) {
+    using level_model_surface::classify;
+    using level_model_surface::Mode;
+    using level_model_surface::stageCount;
+    Mode mode{};
+    CHECK(classify("deffer_base_hud_flat", false, false, false, mode));
+    CHECK(mode == Mode::HudFlat);
+    CHECK_EQ(stageCount(mode), 1u);
+    CHECK(classify("deffer_base_hud_aref_flat", false, false, false, mode));
+    CHECK(mode == Mode::Aref);
+    CHECK(classify("deffer_base_hud_aref_bump-hq", false, false, false, mode));
+    CHECK(mode == Mode::HudAref);
+    CHECK_EQ(stageCount(mode), 2u);
+    // Negatives: not a hands pairing, no tessellation, no suffix guessing.
+    CHECK(!classify("deffer_base_hud_flat", true, false, false, mode));
+    CHECK(!classify("deffer_base_hud_flat", false, true, true, mode));
+    CHECK(!classify("deffer_base_hud_flat_d", false, false, false, mode));
+}
+
+// Detector and computer screens by Claude Sonnet 5.6 (Anthropic, T3 Code).
+TEST(LevelModelSurface, ScreenModes) {
+    using level_model_surface::classify;
+    using level_model_surface::Mode;
+    Mode mode{};
+    CHECK(classify("models_detector_3_base", false, false, false, mode));
+    CHECK(mode == Mode::Flat);
+    CHECK(classify("models_compscreen", false, false, false, mode));
+    CHECK(mode == Mode::ScreenFlat);
+    CHECK_EQ(level_model_surface::stageCount(mode), 1u);
+    CHECK(!classify("models_compscreen", true, false, false, mode));
+    Binding b = MakeBinding(Mode::Flat);
+    b.mode = Mode::ScreenFlat;
+    CHECK(validateBinding(b, false, 4, true));
+    b.scale = 12.5f;
+    b.parallax = 30.f;
+    CHECK(validateBinding(b, false, 4, true));
+    b.parallax = -1.f;
+    CHECK(!validateBinding(b, false, 4, true));
+    b.parallax = kNaN;
+    CHECK(!validateBinding(b, false, 4, true));
+}

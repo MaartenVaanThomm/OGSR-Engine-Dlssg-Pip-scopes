@@ -592,6 +592,8 @@ u32 CRender::GetCacheStatPolys()
     return RCache.stat.polys;
 }
 
+#include "../../Include/level_reticle_r4ps.h"
+
 template <typename T>
 static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 const buffer_size, LPCSTR const file_name, T*& result, bool const disasm, const char* dbg_name)
 {
@@ -643,6 +645,9 @@ static HRESULT create_shader(LPCSTR const pTarget, DWORD const* buffer, u32 cons
             return E_FAIL;
         }
         sps_result->present = true;
+        // The DX12 pass runs these two from the bytecode R4 compiled.
+        if (HW.nativeOnly && (!_stricmp(dbg_name, "3dss_reticle_pso.ps") || !_stricmp(dbg_name, "3dss_reticle_susat.ps")))
+            level_reticle_r4ps::store(_strlwr(dbg_name), buffer, buffer_size);
 
         if (sps_result->sh)
         {

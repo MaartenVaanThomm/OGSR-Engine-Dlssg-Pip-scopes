@@ -31,6 +31,12 @@ struct Params {
     float amount = 0.7f;
 };
 
+// R4's reading of the console values: r2_tonemap off means amount 0
+// (r4_rendertarget_phase_luminance.cpp:161-164).
+inline Params r4Params(bool tonemap, float middleGray, float amount, float adaptation, float lowLum) {
+    return {middleGray, lowLum, adaptation, tonemap ? amount : 0.f};
+}
+
 // Floor applied to every sample before the log, matching the R4 low_lum default.
 constexpr float kMinLuminance = 0.0001f;
 
@@ -163,6 +169,7 @@ inline constexpr bool liveOptionEnabled(wchar_t overrideValue) noexcept {
 struct LiveInputs {
     std::optional<float> deviceDt{};
     StartupPhase startup = StartupPhase::disabled;
+    Params params{}; // current tonemap settings; changing them keeps the history
 
     bool enabled() const { return deviceDt.has_value() || startup != StartupPhase::disabled; }
 };
@@ -172,6 +179,18 @@ struct FoldTiming {
     bool usedDeviceDt = false;
     bool startupReset = false;
 };
+
+// Newest valid fold of this exposure generation that is not after latestFrame;
+// null when there is none (the frame then uses unity).
+template <typename Folds>
+inline auto latestFold(const Folds& folds, uint32_t generation, uint32_t latestFrame) -> decltype(folds.data()) {
+    decltype(folds.data()) best = nullptr;
+    for (const auto& fold : folds) {
+        if (!fold.valid || fold.generation != generation || fold.frame > latestFrame) continue;
+        if (best == nullptr || fold.frame > best->frame) best = &fold;
+    }
+    return best;
+}
 
 // One state for the main reduction stream, advanced only by successful retired folds.
 class RetiredHistory {
@@ -201,6 +220,7 @@ public:
         effective.startupReset = consecutive && startup_ == StartupPhase::preplay &&
             input.startup == StartupPhase::shadowed;
 
+        history_.setParams(input.params);
         if (!history_.update(measured, effective.dt, generation, scaled, scale, error,
                 effective.startupReset))
             return false;

@@ -28,6 +28,9 @@
 #include "../../xr_3da/xr_object.h" // CObject for readObjectId (acyclic; cannot include level_shadow_bridge.h)
 #include "../xrRender/FBasicVisual.h"
 #include "../xrRender/FVisual.h"
+#include "../xrRender/LightTrack.h"
+#include "../../xr_3da/IGame_Persistent.h"
+#include "../../xr_3da/Environment.h"
 #include "../xrRender/PipEyecup.h"
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/SkeletonX.h"
@@ -35,6 +38,7 @@
 #include "../xrRender/xrRender_console.h"
 #include "../xrRenderDX10/level_live_mode.h"
 #include "level_model_images.h"
+#include "level_skin_bridge.h" // packRow and fillPalette for skinned reticles
 
 // Global definitions live in xrGame/Actor.cpp and xrGame/Weapon.cpp.
 // Declared at global scope so references inside namespace level_reticle_bridge
@@ -287,6 +291,55 @@ inline void recordReject(level_reticle::Stream& stream,
     stream.lastRejectDetail = detail ? detail : "";
 }
 
+// The values R4's binders (Blender_Recorder_StandartBinding.cpp) give these constants.
+inline level_reticle::R4Globals readR4Globals() {
+    level_reticle::R4Globals g{};
+    const CEnvDescriptorMixer& env = *g_pGamePersistent->Environment().CurrentEnv;
+    const float t = Device.fTimeGlobal;
+    g.timers = {t, t * 10.f, t / 10.f, _sin(t)};
+    const float n = env.fog_near, f = env.fog_far, r = 1.f / (f - n);
+    g.fogParams = {-n * r, n, f, r};
+    g.fogColor = {env.fog_color.x, env.fog_color.y, env.fog_color.z, 0.f};
+    g.ambient = {env.ambient.x, env.ambient.y, env.ambient.z, env.weight};
+    g.hemiColor = {env.hemi_color.x, env.hemi_color.y, env.hemi_color.z, env.hemi_color.w};
+    g.sunColor = {env.sun_color.x, env.sun_color.y, env.sun_color.z, 0.f};
+    g.sunDir = {env.sun_dir.x, env.sun_dir.y, env.sun_dir.z, 0.f};
+    g.eyePosition = {Device.vCameraPosition.x, Device.vCameraPosition.y, Device.vCameraPosition.z, 1.f};
+    g.screenParams = {Device.fFOV, Device.fASPECT, tanf(deg2rad(Device.fFOV) / 2.f), env.far_plane * 0.75f};
+    for (u32 i = 0; i < g.eyecup.size(); ++i)
+        g.eyecup[i] = toVec4(PipEyecup_GetConstant(i));
+    g.valid = true;
+    return g;
+}
+
+// L_material as CRender::apply_object + CBackend::apply_lmaterial set it, and the
+// pass textures beyond s_base and s_inside.
+inline void readR4Draw(level_reticle::Draw& draw, const SPass* pass, IRenderable* renderable) {
+    float hemi = 0.f, sun = 0.f;
+    if (renderable && renderable->renderable_ROS()) {
+        if (CROS_impl* light = smart_cast<CROS_impl*>(renderable->renderable_ROS())) {
+            light->update_smooth(renderable);
+            hemi = 0.75f * light->get_hemi();
+            sun = 0.75f * light->get_sun();
+        }
+    }
+    float material = 0.f;
+    if (const R_constant* c = pass->constants->get("s_base")._get()) {
+        const STextureList& list = *pass->T;
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            if (list[i].first == static_cast<u32>(c->samp.index) && list[i].second._get())
+                material = list[i].second->m_material;
+        }
+    }
+    draw.lMaterial = {hemi, sun, 0.f, (material + .5f) / 4.f};
+    for (const char* name : {"s_inside", "s_dirt", "s_heat_map", "s_bezel", "s_bezel_bump"}) {
+        level_reticle::TextureIdentity texture{};
+        std::string raw, error;
+        if (resolveStageTexture(pass, name, texture, raw, error))
+            draw.r4Textures.emplace_back(name, std::move(texture));
+    }
+}
+
 inline void harvestItem(level_reticle::Stream& stream,
                         const R_dsgraph::mapSorted_T::value_type& node,
                         const level_reticle::Vec4& pipParams,
@@ -419,15 +472,15 @@ inline void harvestItem(level_reticle::Stream& stream,
         return;
     }
 
-    // Geometry: require real RM_SINGLE (rigid one bone) CPU replicas.
+    // Geometry: CPU replicas of a rigid (RM_SINGLE) or skinned reticle.
     const u32 type = item.pVisual->Type;
     if (type != MT_SKELETON_GEOMDEF_ST && type != MT_SKELETON_GEOMDEF_PM) {
         recordReject(stream, level_reticle::RejectReason::UnsupportedSkinMode, "non_skeleton_visual");
         return;
     }
     CSkeletonX* skeleton = dynamic_cast<CSkeletonX*>(item.pVisual);
-    if (!skeleton || !skeleton->rigidSingle()) {
-        recordReject(stream, level_reticle::RejectReason::UnsupportedSkinMode, "not_rigid_single");
+    if (!skeleton) {
+        recordReject(stream, level_reticle::RejectReason::UnsupportedSkinMode, "not_skeleton");
         return;
     }
     Fvisual* mesh = smart_cast<Fvisual*>(item.pVisual);
@@ -435,21 +488,48 @@ inline void harvestItem(level_reticle::Stream& stream,
         recordReject(stream, level_reticle::RejectReason::ReplicaMismatch, "mesh_missing_or_nonzero_ibase");
         return;
     }
-
-    ref_smem<vertBoned1W> vPin = skeleton->retainRigidVertices1W();
-    ref_smem<u16> iPin = skeleton->retainRigidIndices();
-    const u32 vRows = vPin.size();
-    const u32 iRows = iPin.size();
-    const vertBoned1W* verts = *vPin;
-    const u16* indices = *iPin;
-    if (!verts || !indices || vRows == 0u || iRows < 3u ||
-        vRows != mesh->vCount || iRows != mesh->iCount) {
-        recordReject(stream, level_reticle::RejectReason::ReplicaMismatch, "cpu_replica_mismatch");
-        return;
-    }
     if (type != MT_SKELETON_GEOMDEF_ST) {
         // PM progressive windowing for reticle meshes is not expected in R4; fail explicitly.
         recordReject(stream, level_reticle::RejectReason::UnsupportedSkinMode, "pm_reticle_unsupported");
+        return;
+    }
+
+    const bool rigid = skeleton->rigidSingle();
+    if (!rigid && !HW.nativeOnly) {
+        recordReject(stream, level_reticle::RejectReason::UnsupportedSkinMode, "not_rigid_single");
+        return;
+    }
+    ref_smem<vertBoned1W> vPin;
+    ref_smem<u16> iPin;
+    CSkeletonX::SSkinReplica replica;
+    u32 vRows = 0, iRows = 0, influences = 0;
+    const u16* indices = nullptr;
+    if (rigid) {
+        vPin = skeleton->retainRigidVertices1W();
+        iPin = skeleton->retainRigidIndices();
+        vRows = vPin.size();
+        iRows = iPin.size();
+        indices = *iPin;
+        if (!*vPin) {
+            recordReject(stream, level_reticle::RejectReason::ReplicaMismatch, "cpu_replica_mismatch");
+            return;
+        }
+    } else {
+        if (!skeleton->skinReplica(replica) || !replica.vertices || replica.influences < 1u || replica.influences > 4u) {
+            recordReject(stream, level_reticle::RejectReason::ReplicaMismatch, "skin_replica_missing");
+            return;
+        }
+        influences = replica.influences;
+        vRows = replica.rows;
+        iRows = replica.indexCount;
+        indices = replica.index;
+    }
+    if (!indices || vRows == 0u || iRows < 3u || vRows != mesh->vCount || iRows != mesh->iCount) {
+        recordReject(stream, level_reticle::RejectReason::ReplicaMismatch, "cpu_replica_mismatch");
+        return;
+    }
+    if (!level_reticle::reticleVsMatches(vsName, influences)) {
+        recordReject(stream, level_reticle::RejectReason::UnsupportedSkinMode, "vs_skin_mismatch");
         return;
     }
     if (mesh->dwPrimitives == 0u || mesh->dwPrimitives > (UINT32_MAX / 3u)) {
@@ -462,11 +542,20 @@ inline void harvestItem(level_reticle::Stream& stream,
         return;
     }
 
-    CKinematics* parent = skeleton->rigidParent();
-    const u32 bone = skeleton->rigidBone();
+    CKinematics* parent = rigid ? skeleton->rigidParent() : skeleton->PipGetParent();
+    const u32 bone = rigid ? skeleton->rigidBone() : 0u;
     if (!parent || bone >= parent->LL_BoneCount()) {
         recordReject(stream, level_reticle::RejectReason::ReplicaMismatch, "parent_or_bone_invalid");
         return;
+    }
+    std::vector<level_skin::Bone> palette;
+    if (!rigid) {
+        const u32 bones = skeleton->skinBones();
+        if (bones == 0u || bones > level_skin_bridge::kMaxBones || bones > parent->LL_BoneCount() ||
+            !level_skin_bridge::fillPalette(parent, bones, palette)) {
+            recordReject(stream, level_reticle::RejectReason::NonFiniteTransform, "bad_palette");
+            return;
+        }
     }
 
     // Exact s_base material texture identity and owned immutable CPU pixels.
@@ -501,9 +590,13 @@ inline void harvestItem(level_reticle::Stream& stream,
             psRaw ? psRaw : "", level_reticle::expectedPsName(expPs));
     }
 
-    // Exact rigid world / WV / WVP transforms matching 3dss_reticle.vs + X-Ray Fmatrix::mul order.
+    // World / WV / WVP transforms matching 3dss_reticle.vs + X-Ray Fmatrix::mul order.
+    // Skinned vertices are already in model space, so no bone matrix applies.
     Fmatrix worldF;
-    worldF.mul_43(item.Matrix, parent->LL_GetTransform_R(static_cast<u16>(bone)));
+    if (rigid)
+        worldF.mul_43(item.Matrix, parent->LL_GetTransform_R(static_cast<u16>(bone)));
+    else
+        worldF = item.Matrix;
     Fmatrix wvF;
     wvF.mul(hudView, worldF);
     Fmatrix wvpF;
@@ -530,12 +623,43 @@ inline void harvestItem(level_reticle::Stream& stream,
             recordReject(stream, level_reticle::RejectReason::BadGeometry, "index_out_of_bounds");
             return;
         }
-        const vertBoned1W& src = verts[vi];
-        const level_reticle::Vec3 P{src.P.x, src.P.y, src.P.z};
-        const level_reticle::Vec3 N{src.N.x, src.N.y, src.N.z};
-        const level_reticle::Vec3 T{src.T.x, src.T.y, src.T.z};
-        const level_reticle::Vec3 B{src.B.x, src.B.y, src.B.z};
-        const level_reticle::Vec2 tc{src.u, src.v};
+        level_reticle::Vec3 P{}, N{}, T{}, B{};
+        level_reticle::Vec2 tc{};
+        // R4 draws from D3DCOLOR vertex data: normalized, truncated to a byte,
+        // unpacked as 2*q/255-1. The truncation bias turns the lens tangent frame
+        // by about .007, which shifts the scope image through V_tangent.
+        const auto asR4 = [](const Fvector& v) {
+            float n[3] = {v.x, v.y, v.z};
+            level_skin_bridge::core::normalizeSafe(n);
+            for (float& c : n)
+                c = level_skin_bridge::core::decodeNormal(level_skin_bridge::core::quantizeNormal(c));
+            return level_reticle::Vec3{n[0], n[1], n[2]};
+        };
+        const auto attributes = [&](const auto& src) {
+            T = asR4(src.T);
+            B = asR4(src.B);
+            tc = {src.u, src.v};
+        };
+        if (rigid) {
+            const vertBoned1W& src = (*vPin)[vi];
+            P = {src.P.x, src.P.y, src.P.z};
+            N = asR4(src.N);
+            attributes(src);
+        } else {
+            switch (influences) {
+            case 1: attributes(static_cast<const vertBoned1W*>(replica.vertices)[vi]); break;
+            case 2: attributes(static_cast<const vertBoned2W*>(replica.vertices)[vi]); break;
+            case 3: attributes(static_cast<const vertBoned3W*>(replica.vertices)[vi]); break;
+            default: attributes(static_cast<const vertBoned4W*>(replica.vertices)[vi]); break;
+            }
+            level_skin::Vertex packed{};
+            const char* error = nullptr;
+            if (!level_skin_bridge::packRow(replica, vi, influences, packed, error) ||
+                !level_reticle::skinReticleVertex(packed, palette.data(), palette.size(), P, N, T, B)) {
+                recordReject(stream, level_reticle::RejectReason::BadGeometry, error ? error : "joint_out_of_range");
+                return;
+            }
+        }
         const level_reticle::Vertex vtx =
             level_reticle::buildVertexFromRigid(P, N, T, B, tc, world, wv, wvp);
         if (!level_reticle::isFiniteVertex(vtx)) {
@@ -568,7 +692,7 @@ inline void harvestItem(level_reticle::Stream& stream,
     draw.object = readObjectId(item.pObject);
     draw.child = skeleton->rigidChild();
     draw.bone = bone;
-    draw.influences = 0u;
+    draw.influences = influences;
     draw.modelHash = modelRaw[0] ? level_rigid::modelHash(modelRaw) : 0u;
     draw.modelName = modelRaw;
     draw.vsName = std::string(vsName);
@@ -587,6 +711,8 @@ inline void harvestItem(level_reticle::Stream& stream,
     draw.inputVertices = std::move(inputVerts);
     draw.vertices = std::move(outVerts);
     draw.stats = batchStats;
+    if (stream.r4.valid && psVariant != level_reticle::PsVariant::Generic)
+        readR4Draw(draw, pass, item.pObject);
 
     stream.counts.inputTriangles += static_cast<uint32_t>(draw.stats.inputTriangles);
     stream.counts.discardedTriangles += static_cast<uint32_t>(draw.stats.discarded);
@@ -720,6 +846,8 @@ inline void harvestMain(CRender& renderer, level_view::View& view, uint32_t gene
     stream.pipHeight = view.height;
     stream.pipParams = readLivePipParams();
     stream.exports = readLiveShaderExports();
+    if (HW.nativeOnly)
+        stream.r4 = readR4Globals();
 
     const Fvector4 ecC = PipEyecup_GetConstant(PEC_C);
     const Fvector4 ecT = PipEyecup_GetConstant(PEC_T);
@@ -771,34 +899,7 @@ inline void harvestMain(CRender& renderer, level_view::View& view, uint32_t gene
     st.lastFrame = view.frame;
     st.lastGeneration = generation;
 
-    auto clearAcceptedDraws = [&stream]() {
-        stream.active = false;
-        stream.draws.clear();
-        stream.counts.draws = 0u;
-        stream.counts.inputTriangles = 0u;
-        stream.counts.discardedTriangles = 0u;
-        stream.counts.passedTriangles = 0u;
-        stream.counts.expandedTriangles = 0u;
-        stream.counts.emittedVertices = 0u;
-        stream.counts.texturedDraws = 0u;
-        stream.counts.insideDraws = 0u;
-    };
-
-    if (!stream.draws.empty()) {
-        if (stream.counts.rejected != 0u) {
-            clearAcceptedDraws();
-        } else {
-            stream.active = true;
-            std::string validateErr;
-            if (!level_reticle::validateStream(stream, validateErr)) {
-                clearAcceptedDraws();
-                recordReject(stream, level_reticle::RejectReason::BadGeometry, validateErr.c_str());
-            }
-        }
-    } else if (stream.counts.rejected == 0u) {
-        // Non-empty zoomed scope map yielded no reticle draw (e.g. only E[0]/E[1]).
-        recordReject(stream, level_reticle::RejectReason::ShaderMismatch, "missing_reticle_element");
-    }
+    level_reticle::publishStream(stream, HW.nativeOnly);
 
     logSummary(stream);
     view.reticle = std::move(stream);

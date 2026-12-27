@@ -45,6 +45,8 @@
 
 #include "r5_native_arena.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 // Generational identity. Zero generation is never issued and never valid.
@@ -73,7 +75,7 @@ public:
     HRESULT init(ID3D12Device* device, UINT capacity)
     {
         if (initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (device == nullptr || capacity == 0)
             return E_INVALIDARG;
         try
@@ -112,7 +114,7 @@ public:
         D3D12_RESOURCE_STATES finalState, Handle& out)
     {
         if (!initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (list == nullptr || src == nullptr)
             return E_INVALIDARG;
         if (bytes == 0 || !IsBufferState(finalState))
@@ -156,7 +158,7 @@ public:
         UINT height, UINT srcPitch, D3D12_RESOURCE_STATES finalState, Handle& out)
     {
         if (!initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (list == nullptr || src == nullptr)
             return E_INVALIDARG;
         if (width == 0 || height == 0 || !IsTextureState(finalState))
@@ -188,25 +190,25 @@ public:
         UINT64 totalBytes = 0;
         device_->GetCopyableFootprints(&desc, 0, 1, 0, &layout, &numRows, &rowPitch, &totalBytes);
         if (numRows != height || totalBytes == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         // Out-param rowPitch is the UNPADDED row size: it must equal width*4
         // exactly. The footprint's RowPitch is the PADDED destination pitch:
         // it must cover the row and stay 256 aligned.
         if (rowPitch != rowBytes)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (layout.Footprint.Width != width || layout.Footprint.Height != height)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (layout.Footprint.Format != DXGI_FORMAT_R8G8B8A8_UNORM)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const UINT64 paddedPitch = layout.Footprint.RowPitch;
         if (paddedPitch < rowBytes)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if ((paddedPitch % D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) != 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (layout.Offset != 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (totalBytes < paddedPitch * static_cast<UINT64>(numRows - 1) + rowBytes)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         Microsoft::WRL::ComPtr<ID3D12Resource> resource;
         HRESULT hr = CreateTexture(desc, &resource);
@@ -249,7 +251,7 @@ public:
     HRESULT get(Handle h, ID3D12Resource** borrowed)
     {
         if (!initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (borrowed == nullptr)
             return E_INVALIDARG;
         *borrowed = nullptr;
@@ -266,7 +268,7 @@ public:
         ID3D12GraphicsCommandList* list, Handle h, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after)
     {
         if (!initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (list == nullptr)
             return E_INVALIDARG;
         Entry* e = FindLive(h);
@@ -289,7 +291,7 @@ public:
     HRESULT retire(Handle h, UINT64 fence)
     {
         if (!initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (fence == 0 || fence == UINT64_MAX)
             return E_INVALIDARG;
         Entry* e = FindLive(h);
@@ -306,7 +308,7 @@ public:
     HRESULT collect(UINT64 completed)
     {
         if (!initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (completed == UINT64_MAX)
             return DXGI_ERROR_DEVICE_REMOVED;
         for (UINT i = 0; i < capacity_; ++i)
@@ -327,7 +329,7 @@ public:
     HRESULT clearIdle()
     {
         if (!initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         for (UINT i = 0; i < capacity_; ++i)
         {
             Entry& e = entries_[i];

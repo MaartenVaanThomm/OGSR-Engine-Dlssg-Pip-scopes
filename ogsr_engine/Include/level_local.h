@@ -97,6 +97,18 @@ inline constexpr uint32_t kAtlasSize = 3072;
 // projector offset. The independent D3D12 array bounds each light tile.
 inline constexpr uint32_t kPreviewMinEdge = 256;
 inline constexpr uint32_t kPreviewMaxEdge = 2048;
+// Lead item 202: the range a player's ssfx_shadows asks for, held inside what
+// the native array has. maximum is already limited by the R4 atlas.
+struct Edges {
+    uint32_t minimum, maximum;
+};
+constexpr Edges substitutedEdges(uint32_t minimum, uint32_t maximum) noexcept {
+    const uint32_t high = maximum > kPreviewMaxEdge ? kPreviewMaxEdge :
+        maximum < kPreviewMinEdge ? kPreviewMinEdge : maximum;
+    const uint32_t low = minimum < kPreviewMinEdge ? kPreviewMinEdge : minimum;
+    return {low > high ? high : low, high};
+}
+
 struct Sizes {
     uint32_t atlas = kAtlasSize;
     uint32_t array = kMaxEdge;
@@ -113,6 +125,20 @@ struct Sizes {
         return edge >= minimum && edge <= array;
     }
 };
+// A light keeps its cached edge while the new one is within 1%, so the kept value
+// can lie outside the substituted range (lead item 255).
+constexpr uint32_t clampEdge(uint32_t edge, uint32_t minimum, uint32_t maximum) noexcept {
+    return edge < minimum ? minimum : edge > maximum ? maximum : edge;
+}
+// Sizes for the player's r__smap_lights_size and ssfx_shadows.x/.y (lead items
+// 202, 232). Options inside the reference profile keep it, except in
+// interactive runs, whose lights may cache an edge from an earlier setting.
+constexpr Sizes optionSizes(uint32_t atlas, float minimum, float maximum, bool interactive) noexcept {
+    const bool wide = maximum > static_cast<float>(kMaxEdge);
+    if (!interactive && atlas == kAtlasSize && minimum >= static_cast<float>(kMinEdge) && !wide)
+        return {};
+    return {atlas, wide ? kPreviewMaxEdge : kMaxEdge, kPreviewMinEdge};
+}
 inline constexpr uint64_t kMaxTotalDraws = 65536;
 
 struct Volume {

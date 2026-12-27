@@ -74,6 +74,7 @@
 
 #include "../../Include/level_local.h"
 #include "level_interactive.h"
+#include "../xrRender/r5_options.h"
 #include "../xrRender/light_package.h"
 #include "../xrRender/r__dsgraph_structure.h"
 #include "level_lighting_bridge.h"
@@ -325,8 +326,8 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
     // texel shift. Lmap keeps the R4 half-texel atlas shift. All words memcpy.
     Fmatrix m_Shadow, m_Lmap;
     {
-        const float depthScale = ps_r2_ls_depth_scale;
-        const float depthBias = ps_r2_ls_depth_bias;
+        const float depthScale = r5_options::pick(ps_r2_ls_depth_scale, r5_options::kDepthScale);
+        const float depthBias = r5_options::pick(ps_r2_ls_depth_bias, r5_options::kDepthBias);
         const float edgeF = static_cast<float>(edge);
         const float shadowTexel = .5f / edgeF;
         const float shadowDim = (edgeF - 2.f) / edgeF;
@@ -410,13 +411,10 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
     {
         // Pinned R4 accumulation settings: the runtime values the receivers
         // below are computed from, fail-closed on any deviation.
-        if (level_interactive::enabled())
-        {
-            out.local.sizes.atlas = RImplementation.o.lights_smapsize;
-            out.local.sizes.minimum = level_local::kPreviewMinEdge;
-            if (ps_ssfx_shadows.y > static_cast<float>(level_local::kMaxEdge))
-                out.local.sizes.array = level_local::kPreviewMaxEdge;
-        }
+        // Native replay runs follow the player's shadow sizes like interactive ones.
+        if (level_interactive::enabled() || r5_options::substitute())
+            out.local.sizes = level_local::optionSizes(RImplementation.o.lights_smapsize,
+                ps_ssfx_shadows.x, ps_ssfx_shadows.y, level_interactive::enabled());
         if (!out.local.sizes.valid() || RImplementation.o.lights_smapsize != out.local.sizes.atlas)
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "smapsize_unpinned");
@@ -424,7 +422,8 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
         }
         // Cull pin (blender_deffer_flat.cpp, Blender_BmmD.cpp SE_R2_SHADOW_LIGHTS):
         // SMAP_2SIDE on, SMAP_LIGHTS_2SIDE off.
-        if (!ps_r2_ls_flags.test(R2FLAG_SMAP_2SIDE) || ps_r2_ls_flags.test(R2FLAG_SMAP_LIGHTS_2SIDE))
+        if (!r5_options::substitute() &&
+            (!ps_r2_ls_flags.test(R2FLAG_SMAP_2SIDE) || ps_r2_ls_flags.test(R2FLAG_SMAP_LIGHTS_2SIDE)))
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "culling_unpinned");
             return;
@@ -435,8 +434,10 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
             "depth scale pin must copy one word");
         static_assert(sizeof(biasBits) == sizeof(ps_r2_ls_depth_bias),
             "depth bias pin must copy one word");
-        std::memcpy(&scaleBits, &ps_r2_ls_depth_scale, sizeof(scaleBits));
-        std::memcpy(&biasBits, &ps_r2_ls_depth_bias, sizeof(biasBits));
+        const float pinnedScale = r5_options::pick(ps_r2_ls_depth_scale, r5_options::kDepthScale);
+        const float pinnedBias = r5_options::pick(ps_r2_ls_depth_bias, r5_options::kDepthBias);
+        std::memcpy(&scaleBits, &pinnedScale, sizeof(scaleBits));
+        std::memcpy(&biasBits, &pinnedBias, sizeof(biasBits));
         if (scaleBits != 0x3f800054u)
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "depth_scale_unpinned");
@@ -447,7 +448,7 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
             rejectRow(dev, play, pip, detail::kNoVolume, "depth_bias_unpinned");
             return;
         }
-        if (ps_r2_ls_flags.test(R2FLAG_LIGHT_DETAILS))
+        if (!r5_options::substitute() && ps_r2_ls_flags.test(R2FLAG_LIGHT_DETAILS))
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "light_details_enabled");
             return;

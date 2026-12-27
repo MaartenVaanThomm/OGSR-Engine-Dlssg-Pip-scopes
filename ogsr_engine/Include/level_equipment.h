@@ -29,7 +29,7 @@
 // Per-draw active rules (for each index i):
 //  - equipment.draws[i].object == 1 (separate namespace, real primary slot)
 //  - all draws share one common nonzero lifetime
-//  - Hud uses one influence. OGSR Flat and Classic use the validated skin layout.
+//  - Every mode uses the validated skin layout, 1..4 influences (R4 skinning_N).
 //  - Binding validation follows the actual material even in the HUD viewport.
 // OGSR equipment support by GPT-6.3 Astra (Codex).
 // No names, counts, hardcoded IDs. No producer/GPU changes.
@@ -66,7 +66,8 @@ inline constexpr HistoryAction historyAction(bool pip, bool canceled, bool nativ
 
 inline constexpr bool supports(level_model_surface::Mode mode) noexcept {
     using level_model_surface::Mode;
-    return mode == Mode::Hud || mode == Mode::Classic || mode == Mode::Flat;
+    return mode == Mode::Hud || mode == Mode::Classic || mode == Mode::Flat || mode == Mode::Aref ||
+        mode == Mode::HudFlat || mode == Mode::HudAref || mode == Mode::ScreenFlat;
 }
 
 inline bool validate(const level_view::View& view, std::string& error) {
@@ -179,11 +180,6 @@ inline bool validate(const level_view::View& view, std::string& error) {
             return false;
         }
         const bool hud = binding.mode == level_model_surface::Mode::Hud;
-        if (hud && draw.geometry->influences != 1u) {
-            error = "equipment_influences_not_one";
-            return false;
-        }
-
         if (!supports(binding.mode)) {
             error = "equipment_binding_mode_unsupported";
             return false;

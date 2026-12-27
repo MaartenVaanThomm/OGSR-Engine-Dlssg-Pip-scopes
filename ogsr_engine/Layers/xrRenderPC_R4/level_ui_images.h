@@ -43,8 +43,8 @@
 namespace level_ui_images {
 
 constexpr uint32_t maxDimension = 16384;
-constexpr size_t maxEntries = 256;
-constexpr uint64_t maxBytes = uint64_t(256) * 1024 * 1024;
+constexpr size_t maxEntries = level_ui::kMaxCachedTextures;
+constexpr uint64_t maxBytes = level_ui::kMaxCachedTextureBytes;
 constexpr uint64_t maxImageBytes = uint64_t(128) * 1024 * 1024;
 
 struct State {

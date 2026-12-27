@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../xrRender/r5_options.h"
 
 #include "render_phase_sun.h"
 #include "r4_draw_capture.h"
@@ -67,8 +68,8 @@ void render_sun::calculate()
     // shadow maps for visible receivers; only casters outside the tight sun-extruded
     // volume are dropped. Main pass and share_sun 1 keep today's path entirely.
     const bool pip_tight_sun = pipdlssg::PipSunUseTightFrustum(ps_r_3dss_pip_opt_sun_frustum != 0,
-        RImplementation.IsRenderingPipScope(), ps_r_3dss_pip_share_sun != 0, RImplementation.UsePipTightSunFrustum());
-    Fmatrix fullxform_inv = (RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_share_sun) ? RImplementation.GetPipSunInvFull() : Device.mInvFullTransform;
+        RImplementation.IsRenderingPipScope(), r5_options::pick(ps_r_3dss_pip_share_sun, 0) != 0, RImplementation.UsePipTightSunFrustum());
+    Fmatrix fullxform_inv = (RImplementation.IsRenderingPipScope() && r5_options::pick(ps_r_3dss_pip_share_sun, 0)) ? RImplementation.GetPipSunInvFull() : Device.mInvFullTransform;
     const Fmatrix tightxform_inv = pip_tight_sun ? RImplementation.GetPipTightSunInvFull() : Fmatrix{};
     xr_vector<sun::ray> tight_chain; // tight rays advanced to the next cascade (mirrors the full chain)
 

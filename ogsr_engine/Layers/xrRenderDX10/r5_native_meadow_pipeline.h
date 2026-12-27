@@ -60,6 +60,7 @@
 #define NOMINMAX
 #endif
 
+#include "r5_native_sampler.h"
 #include <windows.h>
 #include <d3d12.h>
 #include <d3d12shader.h>
@@ -75,6 +76,8 @@
 #include "r5_native_pipeline.h"
 #include "../../Include/level_gbuffer_shader.h"
 #include "../../Include/level_meadow_shader.h"
+
+#include "r5_native_fail.h"
 
 namespace r5::native
 {
@@ -102,7 +105,7 @@ public:
         if (root_)
         {
             if (device_ != device)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             return S_OK;
         }
 
@@ -498,7 +501,7 @@ private:
         sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
         sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
         sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
-        sampler.MipLODBias = 0.0f;
+        sampler.MipLODBias = r5_sampler::mainMipBias();
         sampler.MaxAnisotropy = 1;
         sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS;
         sampler.BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK;

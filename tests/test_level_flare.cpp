@@ -27,3 +27,32 @@ TEST(LevelFlare, NegativeAndNanChannelsAreZero)
     CHECK_EQ(level_flare::quantize(-1.f), 0.f);
     CHECK_EQ(level_flare::quantize(std::numeric_limits<float>::quiet_NaN()), 0.f);
 }
+
+TEST(LevelFlare, SunUvIsTheAntiSolarPointBehindTheCamera)
+{
+    // Row-vector perspective looking down +Z: w = z.
+    const float vp[16] = {1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f, 0.f};
+    const float eye[3] = {0.f, 0.f, 0.f};
+    float uv[2];
+    // Light travels toward -Z, so the sun is ahead and the point is behind (w < 0).
+    const float ahead[3] = {0.f, 0.f, -1.f};
+    level_flare::sunUv(uv, eye, ahead, vp);
+    CHECK_NEAR(uv[0], .5f, 1e-6f);
+    CHECK_NEAR(uv[1], .5f, 1e-6f);
+    // Sun behind: R4 returns (-1, -1).
+    const float behind[3] = {0.f, 0.f, 1.f};
+    level_flare::sunUv(uv, eye, behind, vp);
+    CHECK_EQ(uv[0], -1.f);
+    CHECK_EQ(uv[1], -1.f);
+}
+
+TEST(LevelFlare, BlackSunOrZeroBlendKeepsTheBasePass)
+{
+    level_flare::Lens lens;
+    lens.blend = 1.f;
+    CHECK(!level_flare::lensVisible(lens));
+    lens.sunColor[2] = .1f;
+    CHECK(level_flare::lensVisible(lens));
+    lens.blend = 0.f;
+    CHECK(!level_flare::lensVisible(lens));
+}

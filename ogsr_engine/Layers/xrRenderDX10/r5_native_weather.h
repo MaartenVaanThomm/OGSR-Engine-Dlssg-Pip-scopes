@@ -61,6 +61,7 @@
 #define NOMINMAX
 #endif
 
+#include "r5_native_sampler.h"
 #include <windows.h>
 #include <d3d12.h>
 #include <d3dcompiler.h>
@@ -70,6 +71,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -77,6 +79,8 @@
 
 #include "../../Include/level_weather.h"
 #include "../../Include/level_weather_shader.h"
+
+#include "r5_native_fail.h"
 
 namespace r5::native
 {
@@ -241,7 +245,7 @@ public:
         const level_weather::Stream& stream, UINT width, UINT height,
         ID3D12Resource* scratch, D3D12_CPU_DESCRIPTOR_HANDLE scratchRtv,
         D3D12_CPU_DESCRIPTOR_HANDLE sceneRtv, bool sampled,
-        Upload& upload) noexcept
+        Upload& upload, const std::function<HRESULT()>& afterSky = {}) noexcept
     {
         try
         {
@@ -277,7 +281,7 @@ public:
             }
             else if (device_ != device)
             {
-                return E_UNEXPECTED; // second device: reset() first
+                return R5_UNEXPECTED; // second device: reset() first
             }
 
             HRESULT hr = validateSurface(scratch, width, height);
@@ -342,6 +346,24 @@ public:
                     upload.footprints_[0]);
                 if (FAILED(hr))
                     return hr;
+            }
+
+            if (afterSky)
+            {
+                // R4 RenderSky: the sun disc follows the sky box, before clouds.
+                hr = afterSky();
+                if (FAILED(hr))
+                    return hr;
+                ID3D12DescriptorHeap* restored[1] = { upload.srvHeap_.Get() };
+                list->SetDescriptorHeaps(1, restored);
+                list->SetGraphicsRootSignature(root_.Get());
+                const D3D12_VIEWPORT viewport{0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f};
+                const D3D12_RECT scissor{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
+                list->RSSetViewports(1, &viewport);
+                list->RSSetScissorRects(1, &scissor);
+                list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                list->IASetVertexBuffers(0, 1, &vbv);
+                list->IASetIndexBuffer(&ibv);
             }
 
             if (stream.clouds)
@@ -409,32 +431,32 @@ public:
         {
             const bool captured = clouds ? upload.hasCloud_ : upload.hasSky_;
             if (!captured)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const UINT width = upload.capWidth_;
             const UINT height = upload.capHeight_;
             if (width == 0 || height == 0 || width > kMaxDimension ||
                 height > kMaxDimension)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             const unsigned slot = clouds ? 1u : 0u;
             ID3D12Resource* readback = upload.readbacks_[slot].Get();
             if (readback == nullptr)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const D3D12_SUBRESOURCE_FOOTPRINT& footprint =
                 upload.footprints_[slot];
             const UINT64 tightRow = static_cast<UINT64>(width) * 8u;
             if (footprint.Width != width || footprint.Height != height ||
                 footprint.RowPitch < tightRow)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             const UINT64 totalBytes = upload.readbackBytes_[slot];
             if (totalBytes == 0 || totalBytes > kMaxReadbackBytes)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const UINT64 tightBytes = tightRow * static_cast<UINT64>(height);
             if (tightBytes == 0 || tightBytes > kMaxReadbackBytes)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const std::size_t outBytes = static_cast<std::size_t>(tightBytes);
             try
             {
@@ -696,7 +718,7 @@ private:
         if (device == nullptr)
             return E_INVALIDARG;
         if (ready_)
-            return device_ == device ? S_OK : E_UNEXPECTED;
+            return device_ == device ? S_OK : R5_UNEXPECTED;
 
         Microsoft::WRL::ComPtr<ID3DBlob> vsSky;
         Microsoft::WRL::ComPtr<ID3DBlob> psSky;
@@ -968,7 +990,7 @@ private:
             samplers[1].AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
             samplers[1].AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
             samplers[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
-            samplers[1].MipLODBias = -0.5f;
+            samplers[1].MipLODBias = r5_sampler::mainMipBias(-0.5f);
             samplers[1].MaxAnisotropy = 16;
             samplers[1].ShaderRegister = 1;
             samplers[1].RegisterSpace = 0;
@@ -1328,7 +1350,7 @@ private:
         try
         {
             if (upload.device_ != nullptr && upload.device_ != device)
-                return E_UNEXPECTED; // live resources: reset path instead
+                return R5_UNEXPECTED; // live resources: reset path instead
             upload.device_ = device;
             upload.orphans_.clear();
 
@@ -1936,7 +1958,7 @@ private:
         Upload& upload)
     {
         if (!upload.constants_ || upload.device_ == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         try
         {
             static_assert(sizeof(level_weather::Constants) ==
@@ -1976,7 +1998,7 @@ private:
         Upload& upload)
     {
         if (!upload.vb_ || !upload.ib_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         try
         {
             const std::size_t skyVb =

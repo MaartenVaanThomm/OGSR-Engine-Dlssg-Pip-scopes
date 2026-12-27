@@ -906,7 +906,8 @@ void player_hud::load(const shared_str& player_hud_sect, bool force)
     m_model_2->dcast_RenderVisual()->MarkAsHot(true);
 
     if (m_attached_items[0] && m_attached_items[0]->m_model && levelEquipmentEnabled())
-        levelEquipmentBind(m_attached_items[0]->m_model->dcast_RenderVisual());
+        levelEquipmentBind(m_attached_items[0]->m_model->dcast_RenderVisual(),
+            m_attached_items[0]->m_parent_hud_item ? m_attached_items[0]->m_parent_hud_item->object().cNameSect().c_str() : nullptr);
 }
 
 bool player_hud::render_item_ui_query()
@@ -1528,7 +1529,7 @@ void player_hud::attach_item(CHudItem* item)
         item->on_a_hud_attach();
 
         if (item_idx == 0 && pi->m_model && levelEquipmentEnabled())
-            levelEquipmentBind(pi->m_model->dcast_RenderVisual());
+            levelEquipmentBind(pi->m_model->dcast_RenderVisual(), item->object().cNameSect().c_str());
 
         updateMovementLayerState();
     }

@@ -9,8 +9,10 @@
 // r5::native. CPU-side helpers only: no submits, no draws, no waits; no
 // exceptions escape; no global state. Link d3d12.lib and d3dcompiler.lib.
 //
-// One EmissivePipeline owns one root signature and four graphics PSOs:
-// influence count 0 (rigid) or 1 (one bone) by bloom flag false (render
+// One EmissivePipeline owns one root signature and twelve graphics PSOs
+// (four more for the elite detector pixel stage, PSDetector):
+// rigid or skinned (1..4 influences), red (models_light_red, writes RGB only)
+// or not, by bloom flag false (render
 // target R16G16B16A16_FLOAT) or true (R8G8B8A8_UNORM). Depth is D32_FLOAT,
 // LESS_EQUAL with writes disabled, no blending, all colour writes enabled,
 // triangle list, culling BACK with clockwise front faces (FrontCounterClockwise
@@ -23,12 +25,15 @@
 //   the rigid stage never declares it;
 // * slot 2: descriptor table with one t0 Texture2D SRV, pixel stage only;
 // * slot 3: descriptor table with one s0 sampler, pixel stage only. The
-//   sampler is bound to the existing level sampler by the backend.
+//   sampler is bound to the existing level sampler by the backend;
+// * slot 4: root CBV b2 (DetectorConstants), pixel stage only;
+// * slot 5: descriptor table with one t1 Texture2D SRV, pixel stage only.
+//   Slots 4 and 5 are read by the detector PSOs only (Claude Sonnet 5.6).
 //
 // Input assembly, vertex slot 0 (stride 44, layout owned by the caller):
 // POSITION0 float3 at byte 0, TEXCOORD0 float2 at byte 12, and on the
-// one-bone PSOs BLENDINDICES0 uint16x4 at byte 20. The one-bone stage reads
-// only joints.x and uses an implicit weight of 1.
+// skinned PSOs BLENDINDICES0 uint16x4 at byte 20 and BLENDWEIGHT0 float4 at
+// byte 28. The skinned stage sums four weighted bones.
 //
 // HLSL is level_emissive_shader::source, compiled with strictness, O3 and
 // warnings as errors. Every compiled stage is reflected before use and only
@@ -53,7 +58,10 @@
 #include <cstdint>
 #include <cstring>
 
+#include "../../Include/level_emissive.h"
 #include "../../Include/level_emissive_shader.h"
+
+#include "r5_native_fail.h"
 
 namespace r5::native
 {
@@ -73,6 +81,8 @@ public:
     static constexpr UINT kRootPalette = 1;
     static constexpr UINT kTableAlbedo = 2;
     static constexpr UINT kTableSampler = 3;
+    static constexpr UINT kRootDetector = 4;
+    static constexpr UINT kTableNumbers = 5;
 
     // b0 root DWORDs: world (16), vp (16), mode (1), affects (1).
     static constexpr UINT kConstantDwords = 34;
@@ -82,7 +92,7 @@ public:
 
     // Compiles the level_emissive_shader source for the rigid and one-bone
     // vertex stages plus the shared pixel stage, reflects every stage, and
-    // creates the root signature and all four PSOs. Idempotent on the same
+    // creates the root signature and all eight PSOs. Idempotent on the same
     // device; a different device reports E_UNEXPECTED and leaves the owned
     // state untouched until reset(). Any other failure releases every owned
     // handle (root() and pso() read null after).
@@ -93,7 +103,7 @@ public:
         if (root_)
         {
             if (device_ != device)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             return S_OK;
         }
 
@@ -127,6 +137,19 @@ public:
                 return fail(hr);
         }
 
+        Microsoft::WRL::ComPtr<ID3DBlob> detectorPs;
+        {
+            const D3D_SHADER_MACRO defines[] = {{nullptr, nullptr}};
+            HRESULT hr = compileStage(level_emissive_shader::source,
+                level_emissive_shader::psDetectorEntry,
+                level_emissive_shader::psProfile, defines, 0u, &detectorPs);
+            if (FAILED(hr))
+                return fail(hr);
+            hr = reflectDetector(detectorPs.Get());
+            if (FAILED(hr))
+                return fail(hr);
+        }
+
         HRESULT hr = createRoot(device);
         if (FAILED(hr))
             return fail(hr);
@@ -134,9 +157,16 @@ public:
         {
             for (unsigned bloom = 0; bloom < 2; ++bloom)
             {
-                hr = createPso(device, vs[influences].Get(), ps.Get(),
-                    influences, bloom != 0u,
-                    &psos_[influences][bloom]);
+                for (unsigned red = 0; red < 2; ++red)
+                {
+                    hr = createPso(device, vs[influences].Get(), ps.Get(),
+                        influences, bloom != 0u, red != 0u,
+                        &psos_[influences][bloom][red]);
+                    if (FAILED(hr))
+                        return fail(hr);
+                }
+                hr = createPso(device, vs[influences].Get(), detectorPs.Get(),
+                    influences, bloom != 0u, false, &detectorPsos_[influences][bloom]);
                 if (FAILED(hr))
                     return fail(hr);
             }
@@ -151,7 +181,11 @@ public:
     void reset() noexcept
     {
         for (auto& row : psos_)
-            for (auto& pso : row)
+            for (auto& pair : row)
+                for (auto& pso : pair)
+                    pso.Reset();
+        for (auto& pair : detectorPsos_)
+            for (auto& pso : pair)
                 pso.Reset();
         root_.Reset();
         device_ = nullptr;
@@ -162,14 +196,17 @@ public:
         return root_.Get();
     }
 
-    // influences 0 (rigid) or 1 (one bone); bloom false selects the
-    // R16G16B16A16_FLOAT target, true selects R8G8B8A8_UNORM. Anything else
-    // (or an unprepared pipeline) reads null.
-    ID3D12PipelineState* pso(std::uint32_t influences, bool bloom) const noexcept
+    // influences 0 (rigid) or 1..4 (one skinned stage); bloom false selects the
+    // R16G16B16A16_FLOAT target, true selects R8G8B8A8_UNORM; red keeps alpha
+    // (models_light_red.s). Anything else (or an unprepared pipeline) reads null.
+    ID3D12PipelineState* pso(std::uint32_t influences, bool bloom, bool red = false,
+        bool detector = false) const noexcept
     {
-        if (!root_ || influences > 1u)
+        if (!root_ || influences > 4u)
             return nullptr;
-        return psos_[influences][bloom ? 1u : 0u].Get();
+        if (detector)
+            return detectorPsos_[influences != 0u ? 1u : 0u][bloom ? 1u : 0u].Get();
+        return psos_[influences != 0u ? 1u : 0u][bloom ? 1u : 0u][red ? 1u : 0u].Get();
     }
 
 private:
@@ -394,7 +431,61 @@ private:
         return S_OK;
     }
 
-    // Builds and serializes the 4-slot signature. Split out so the CPU-side
+    // PSDetector: b0 (affects), b2 (400 bytes), t0, t1 and s0.
+    static HRESULT reflectDetector(ID3DBlob* code)
+    {
+        if (code == nullptr)
+            return E_INVALIDARG;
+        Microsoft::WRL::ComPtr<ID3D12ShaderReflection> refl;
+        HRESULT hr = D3DReflect(code->GetBufferPointer(),
+            code->GetBufferSize(), IID_PPV_ARGS(&refl));
+        if (FAILED(hr) || !refl)
+            return FAILED(hr) ? hr : E_FAIL;
+        hr = boundConstants(refl.Get());
+        if (FAILED(hr))
+            return hr;
+        ID3D12ShaderReflectionConstantBuffer* cb =
+            refl->GetConstantBufferByName("DetectorConstants");
+        if (cb == nullptr)
+            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+        D3D12_SHADER_BUFFER_DESC buffer{};
+        hr = cb->GetDesc(&buffer);
+        if (FAILED(hr))
+            return hr;
+        if (buffer.Size != sizeof(level_emissive::Detector) || buffer.Variables != 3)
+            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+        D3D12_SHADER_DESC desc{};
+        hr = refl->GetDesc(&desc);
+        if (FAILED(hr))
+            return hr;
+        if (desc.BoundResources != 5)
+            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+        unsigned found = 0;
+        for (UINT i = 0; i < desc.BoundResources; ++i)
+        {
+            D3D12_SHADER_INPUT_BIND_DESC bind{};
+            hr = refl->GetResourceBindingDesc(i, &bind);
+            if (FAILED(hr))
+                return hr;
+            if (bind.BindCount != 1 || bind.Space != 0)
+                return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+            if (bind.Type == D3D_SIT_CBUFFER && bind.BindPoint == 0)
+                found |= 1u;
+            else if (bind.Type == D3D_SIT_CBUFFER && bind.BindPoint == 2)
+                found |= 2u;
+            else if (bind.Type == D3D_SIT_TEXTURE && bind.BindPoint == 0)
+                found |= 4u;
+            else if (bind.Type == D3D_SIT_TEXTURE && bind.BindPoint == 1)
+                found |= 8u;
+            else if (bind.Type == D3D_SIT_SAMPLER && bind.BindPoint == 0)
+                found |= 16u;
+            else
+                return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+        }
+        return found == 31u ? S_OK : HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+    }
+
+    // Builds and serializes the 6-slot signature. Split out so the CPU-side
     // description can be checked without a device.
     static HRESULT serializeRoot(ID3DBlob** blob)
     {
@@ -414,7 +505,10 @@ private:
         samplerRange.RegisterSpace = 0;
         samplerRange.OffsetInDescriptorsFromTableStart = 0;
 
-        D3D12_ROOT_PARAMETER params[4]{};
+        D3D12_DESCRIPTOR_RANGE numbersRange = albedoRange;
+        numbersRange.BaseShaderRegister = 1;
+
+        D3D12_ROOT_PARAMETER params[6]{};
         params[kRootConstants].ParameterType =
             D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         params[kRootConstants].Constants.ShaderRegister = 0;
@@ -435,10 +529,19 @@ private:
         params[kTableSampler].DescriptorTable.NumDescriptorRanges = 1;
         params[kTableSampler].DescriptorTable.pDescriptorRanges = &samplerRange;
         params[kTableSampler].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+        params[kRootDetector].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        params[kRootDetector].Descriptor.ShaderRegister = 2;
+        params[kRootDetector].Descriptor.RegisterSpace = 0;
+        params[kRootDetector].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+        params[kTableNumbers].ParameterType =
+            D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        params[kTableNumbers].DescriptorTable.NumDescriptorRanges = 1;
+        params[kTableNumbers].DescriptorTable.pDescriptorRanges = &numbersRange;
+        params[kTableNumbers].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
         D3D12_VERSIONED_ROOT_SIGNATURE_DESC versioned{};
         versioned.Version = D3D_ROOT_SIGNATURE_VERSION_1_0;
-        versioned.Desc_1_0.NumParameters = 4;
+        versioned.Desc_1_0.NumParameters = 6;
         versioned.Desc_1_0.pParameters = params;
         versioned.Desc_1_0.NumStaticSamplers = 0;
         versioned.Desc_1_0.pStaticSamplers = nullptr;
@@ -472,7 +575,7 @@ private:
     // Input layout for one vertex slot: POSITION0 and TEXCOORD0 always,
     // BLENDINDICES0 (uint16x4 at byte 20) on the one-bone variant only.
     static HRESULT buildLayout(unsigned influences,
-        D3D12_INPUT_ELEMENT_DESC (&layout)[3], UINT& count)
+        D3D12_INPUT_ELEMENT_DESC (&layout)[4], UINT& count)
     {
         if (influences > 1u)
             return E_INVALIDARG;
@@ -487,6 +590,9 @@ private:
         {
             layout[count++] = D3D12_INPUT_ELEMENT_DESC{"BLENDINDICES", 0,
                 DXGI_FORMAT_R16G16B16A16_UINT, 0, 20,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0};
+            layout[count++] = D3D12_INPUT_ELEMENT_DESC{"BLENDWEIGHT", 0,
+                DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 28,
                 D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0};
         }
         return S_OK;
@@ -563,13 +669,13 @@ private:
     }
 
     HRESULT createPso(ID3D12Device* device, ID3DBlob* vs, ID3DBlob* ps,
-        unsigned influences, bool bloom,
+        unsigned influences, bool bloom, bool red,
         Microsoft::WRL::ComPtr<ID3D12PipelineState>* out)
     {
         if (device == nullptr || vs == nullptr || ps == nullptr ||
             out == nullptr || influences > 1u)
             return E_INVALIDARG;
-        D3D12_INPUT_ELEMENT_DESC layout[3]{};
+        D3D12_INPUT_ELEMENT_DESC layout[4]{};
         UINT elements = 0;
         HRESULT hr = buildLayout(influences, layout, elements);
         if (FAILED(hr))
@@ -578,6 +684,10 @@ private:
         hr = fillDesc(desc, root_.Get(), vs, ps, layout, elements, bloom);
         if (FAILED(hr))
             return hr;
+        if (red)
+            for (auto& target : desc.BlendState.RenderTarget)
+                target.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_RED |
+                    D3D12_COLOR_WRITE_ENABLE_GREEN | D3D12_COLOR_WRITE_ENABLE_BLUE;
         hr = device->CreateGraphicsPipelineState(&desc,
             IID_PPV_ARGS(out->ReleaseAndGetAddressOf()));
         if (FAILED(hr) || !*out)
@@ -587,7 +697,8 @@ private:
 
     ID3D12Device* device_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
-    Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[2][2];
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[2][2][2];
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> detectorPsos_[2][2];
 };
 
 } // namespace r5::native

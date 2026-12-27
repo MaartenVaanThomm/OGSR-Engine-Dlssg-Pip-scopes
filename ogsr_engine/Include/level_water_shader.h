@@ -4,8 +4,9 @@
 // Independently implemented from the measured R4 water_regular math with the
 // pinned SSFX_MODEXE sky, quality-1 SSR, cheap fresnel, soft water, specular,
 // reflections and the old sine watermove_tc; no original shader text is copied.
-// Only the pinned dry state (rain == 0) is supported: the rain image (t8) is
-// bound by the pass but never sampled. Row-vector matrices (p * M), no
+// The default permutation is the dry one: the rain image (t8) is bound but not
+// sampled. R5_WATER_RAIN adds R4's rain ripples (ssfx_rain_ripples as water.ps
+// calls it) with rain_density in flags.w. Row-vector matrices (p * M), no
 // temporal jitter.
 // Author - Claude Sonnet 5.5 (Anthropic).
 
@@ -290,6 +291,34 @@ float3 skyReflection(float3 dir)
     return saturate(sky.bgr * 3.0f) * lerp(sky0, sky1, flags.z);
 }
 
+#ifdef R5_WATER_RAIN
+// One ripple layer: sample = (fade, normal xy, time offset).
+float2 rippleLayer(float4 ripple, float speed, float frequency, float intensity)
+{
+    float2 n = ripple.yz * 2.0f - 1.0f;
+    float phase = frac(ripple.w + eyeTime.w * speed);
+    float f = clamp((phase - 1.0f + ripple.x) * frequency, 0.0f, 4.0f);
+    float amount = saturate(0.7f - phase) * ripple.x * sin(f * 3.141592f);
+    amount *= smoothstep(4.0f, 0.0f, f);
+    n *= amount * intensity;
+    return n;
+}
+
+// Three layers, faded out at 15 m view depth.
+float2 rainRipples(float2 uvs, float rain, float depth)
+{
+    float speed = clamp(rain * 1.6f, 0.65f, 1.0f);
+    float4 l0 = rainTex.Sample(trilinearWrap, uvs);
+    float4 l1 = rainTex.Sample(trilinearWrap, uvs * 0.61f + float2(0.5f, 0.25f));
+    float4 l2 = rainTex.Sample(trilinearWrap, uvs * 0.87f + float2(0.31f, 0.5f));
+    float2 result = rippleLayer(l0, 1.05f * speed, 15.0f, 1.25f) +
+        rippleLayer(l1, 1.31f * speed, 15.0f, 1.25f) +
+        rippleLayer(l2, 1.58f * speed, 15.0f, 1.25f);
+    result *= max(15.0f - depth, 0.0f) * 0.0666f;
+    return clamp(result, -1.0f, 1.0f);
+}
+#endif
+
 float4 PSMain(VSOutput I) : SV_Target0
 {
     float2 uv = I.position.xy * screen.zw;
@@ -299,6 +328,11 @@ float4 PSMain(VSOutput I) : SV_Target0
     float3 n1 = normalTex.Sample(levelSampler, I.tnorm.zw).xyz;
     float3 bn = ((n0 + n1) * 0.5f) * 2.0f - 1.0f;
     bn += float3(0.1f, 0.1f, 0.1f);
+#ifdef R5_WATER_RAIN
+    float2 surfaceXZ = mul((float3x3)view, Pv).xz + eyeTime.xz;
+    bn.xy += rainRipples(surfaceXZ * 0.13f, flags.w,
+        positionTex.SampleLevel(pointClamp, uv, 0).z);
+#endif
 
     float3 Navg = safeNormalize(float3(bn.xy * 1.0f, bn.z));
     float2 nScr = safeNormalize(float3(bn.xy * 0.05f, bn.z)).xy;

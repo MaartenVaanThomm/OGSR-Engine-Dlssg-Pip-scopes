@@ -22,6 +22,8 @@
 #include "level_gbuffer_shader.h"
 #include "level_model_shader.h"
 #include "level_model_pn_shader.h"
+#include "level_pip_eyecup_shader.h"
+#include "level_r4_aces_shader.h" // join
 
 #include <cstddef>
 #include <cstdint>
@@ -204,7 +206,7 @@ static_assert(offsetof(Palettes, previous) == 6144, "previous must start at 6144
 // constants ONLY (base RGB 0.5, gloss 0, hemi 0.5, material 0); real
 // per-draw material data arrived with this N7 variant.
 // Author: Muse Spark 1.3 (T3 Code).
-inline constexpr char deferredSource[] = R"(
+inline constexpr char deferredHead[] = R"(
 cbuffer LevelSkinConstants : register(b0)
 {
     row_major float4x4 vp;
@@ -213,6 +215,14 @@ cbuffer LevelSkinConstants : register(b0)
     uint id;
     uint3 pad;
     float4 viewRotation[3];
+    float4 pip_eyecup_c;
+    float4 pip_eyecup_a;
+    float4 pip_eyecup_s;
+    float4 pip_eyecup_t;
+    float4 pip_eyecup_b;
+    float4 pip_eyecup_d;
+    float4 pip_eyecup_c_old;
+    float4 pip_eyecup_a_old;
 #ifdef HUD_PN_VELOCITY
     row_major float4x4 prevHudVp;
 #endif
@@ -224,6 +234,8 @@ cbuffer LevelSkinPalettes : register(b1)
     float4 previousPalette[384];
 };
 
+)";
+inline constexpr char deferredBody[] = R"(
 struct VSInput
 {
     float3 position : POSITION0;
@@ -344,6 +356,22 @@ VSOutput VSDeferred(VSInput input)
         dot(skinnedBinormal, float3(world[0][0], world[1][0], world[2][0])),
         dot(skinnedBinormal, float3(world[0][1], world[1][1], world[2][1])),
         dot(skinnedBinormal, float3(world[0][2], world[1][2], world[2][2])));
+    // 3D eyecup / scope body growth, as R4 deffer_model_hud_*.vs.
+    [branch] if (pip_eyecup_active())
+    {
+        float3 grown, q, n;
+        float scale, scaleH, scaleQ;
+        pip_eyecup_eval(worldPosition.xyz, pip_eyecup_c, pip_eyecup_a, grown, scale, scaleH, scaleQ, q, n);
+        worldPosition.xyz = grown;
+        output.position = mul(worldPosition, vp);
+        worldNormal = pip_eyecup_normal(worldNormal, scale, scaleH, scaleQ, q, n);
+        worldTangent = pip_eyecup_tangent(worldTangent, scale, scaleH, scaleQ, q, n);
+        worldBinormal = pip_eyecup_tangent(worldBinormal, scale, scaleH, scaleQ, q, n);
+        output.viewNormal = float3(
+            orderedDot3(worldNormal, viewRotation[0].xyz),
+            orderedDot3(worldNormal, viewRotation[1].xyz),
+            orderedDot3(worldNormal, viewRotation[2].xyz));
+    }
     output.viewTangent = float3(
         dot(worldTangent, viewRotation[0].xyz),
         dot(worldTangent, viewRotation[1].xyz),
@@ -362,6 +390,13 @@ VSOutput VSDeferred(VSInput input)
 #ifdef HUD_PN_VELOCITY
     output.curClip = output.position;
     precise float4 previousPosition = mul(float4(skinnedPrevious, 1.0f), previous);
+    [branch] if (pip_eyecup_active())
+    {
+        float3 grown, q, n;
+        float scale, scaleH, scaleQ;
+        pip_eyecup_eval(previousPosition.xyz, pip_eyecup_c_old, pip_eyecup_a_old, grown, scale, scaleH, scaleQ, q, n);
+        previousPosition.xyz = grown;
+    }
     output.prevClip = mul(previousPosition, prevHudVp);
 #endif
     return output;
@@ -400,6 +435,9 @@ float2 PSPnVelocity(VSOutput input) : SV_Target0
 }
 #endif
 )";
+inline constexpr auto deferredJoined =
+    level_r4_aces_shader::join(deferredHead, level_pip_eyecup::source, deferredBody);
+inline constexpr auto& deferredSource = deferredJoined.text;
 
 struct DeferredConstants
 {
@@ -409,9 +447,10 @@ struct DeferredConstants
     std::uint32_t id;
     std::uint32_t pad[3];
     float viewRotation[3][4]{};
+    float eyecup[8][4]{}; // c, a, s, t, b, d, c_old, a_old in HUD world space
 };
 
-static_assert(sizeof(DeferredConstants) == 256, "level_skin::DeferredConstants must be 256 bytes");
+static_assert(sizeof(DeferredConstants) == 384, "level_skin::DeferredConstants must be 384 bytes");
 static_assert(offsetof(DeferredConstants, vp) == 0, "vp must start at 0");
 static_assert(offsetof(DeferredConstants, world) == 64, "world must start at 64");
 static_assert(offsetof(DeferredConstants, previous) == 128, "previous must start at 128");
@@ -423,8 +462,8 @@ struct PnVelocityConstants
     DeferredConstants draw;
     float previousVp[16];
 };
-static_assert(offsetof(PnVelocityConstants, previousVp) == 256);
-static_assert(sizeof(PnVelocityConstants) == 320);
+static_assert(offsetof(PnVelocityConstants, previousVp) == 384);
+static_assert(sizeof(PnVelocityConstants) == 448);
 
 // Compile the same geometry stages as the deferred pass, with motion clips.
 inline std::string pnVelocitySource()

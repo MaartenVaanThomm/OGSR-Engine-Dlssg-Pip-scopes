@@ -108,7 +108,7 @@ foreach ($id in $ids) {
     [IO.Directory]::CreateDirectory($runDir) | Out-Null
     $pixelsPrefix = Join-Path $runDir 'image'
     $result = & $Lock -Owner "OGSR yard / $Mode / $id" -WaitSeconds 600 -Run {
-        if (Get-Process xrEngine,visibility11,visibility12,frozen11,frozen12 -ErrorAction SilentlyContinue) { throw 'Renderer busy' }
+        if ($foreign = @(Get-Process xrEngine,visibility11,visibility12,frozen11,frozen12 -ErrorAction SilentlyContinue)) { throw ('A renderer this script did not start is running (not stopped): ' + (($foreign | ForEach-Object { "pid=$($_.Id) path=$($_.Path) start=$(if ($_.StartTime) { $_.StartTime.ToString('o') })" }) -join '; ')) }
         $process = $null
         $originalEngine = [IO.File]::ReadAllBytes($engine)
         $originalProfile = [IO.File]::ReadAllBytes($userProfile)
@@ -123,12 +123,12 @@ foreach ($id in $ids) {
             if ($SampleMemory) {
                 & $samplerPath -GameProcess $process -OutputFile (Join-Path $runDir 'memory.csv')
             } elseif (-not $process.WaitForExit(90000)) {
-                $process.Kill($true)
+                $process.Kill()
                 $process.WaitForExit()
             }
             [pscustomobject]@{code=$process.ExitCode;start=$started;end=[DateTimeOffset]::Now;before=$beforeLogs}
         } finally {
-            if ($process -and -not $process.HasExited) { $process.Kill($true); $process.WaitForExit() }
+            if ($process -and -not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
             if ($hadPixels) { $env:OGSR_R5_PIXELS = $oldPixels } else { $env:OGSR_R5_PIXELS = $null }
             try { [IO.File]::WriteAllBytes($engine, $originalEngine) }
             finally { [IO.File]::WriteAllBytes($userProfile, $originalProfile) }

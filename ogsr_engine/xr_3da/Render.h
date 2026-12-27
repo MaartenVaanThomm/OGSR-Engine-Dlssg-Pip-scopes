@@ -163,6 +163,8 @@ public:
 
     virtual void level_Load(IReader*) = 0;
     virtual void level_Unload() = 0;
+    // The world objects are about to be recreated on the same level.
+    virtual void release_dynamic_caches() {}
 
     void shader_option_skinning(s32 mode);
     s32 shader_option_skinning();

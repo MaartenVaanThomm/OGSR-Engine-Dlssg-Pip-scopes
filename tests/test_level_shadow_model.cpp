@@ -2,6 +2,7 @@
 
 #include "../ogsr_engine/Include/level_shadow_model.h"
 
+#include <xmmintrin.h>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -727,3 +728,81 @@ TEST(LevelShadowModel, ValidateMeshRigidCaps) {
 }
 
 } // namespace
+
+// Item 141: view-projection rows logged at the two effect stops (LEVELIVE view,
+// bit patterns). The camera looks exactly level, so they hold denormals.
+namespace {
+
+constexpr std::uint32_t kLevelViews[2][16] = {
+    {0xbe1d254e, 0x39c6e2f8, 0x3f7be8a8, 0x3f7bb743, 0x8002f04d, 0x3fbf90c5, 0x80000006, 0x80000006,
+     0xbf53e66a, 0xb8936643, 0xbe3ab208, 0xbe3a8d6d, 0xc31550c1, 0x420be227, 0x435b2038, 0x435b2874},
+    {0xbb073e10, 0x38a1d128, 0xbf8012aa, 0xbf7fffdb, 0x000706c0, 0x3fbf90c5, 0x00000006, 0x00000006,
+     0x3f5782b2, 0x342e430a, 0xbb09ec31, 0xbb09d803, 0xc09ef473, 0x40d0dacb, 0xc239c0dd, 0xc238d8e3}};
+
+// The engine's float product world * viewProjection.
+void FloatProduct(const float (&world)[16], const float (&vp)[16], float (&out)[16]) {
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c) {
+            volatile float sum = 0.f;
+            for (int k = 0; k < 4; ++k) {
+                volatile float term = world[r * 4 + k] * vp[k * 4 + c];
+                sum = sum + term;
+            }
+            out[r * 4 + c] = sum;
+        }
+}
+
+struct FloatMode {
+    unsigned saved = _mm_getcsr();
+    explicit FloatMode(bool flush) { _mm_setcsr(flush ? (saved | 0x8040u) : (saved & ~0x8040u)); }
+    ~FloatMode() { _mm_setcsr(saved); }
+};
+
+Draw MakeUpright(const std::shared_ptr<Mesh>& mesh, const float (&vp)[16], float scale) {
+    Draw d = MakeRigidDraw(mesh, vp, 0);
+    const float c = 0.0900164247f * scale, s = 0.995940268f * scale;
+    const float world[16] = {c, 0.f, -s, 0.f, 0.f, scale, 0.f, 0.f, s, 0.f, c, 0.f,
+                             -305.682129f, 19.1706829f, 84.3293991f, 1.f};
+    std::memcpy(d.world, world, sizeof(world));
+    std::memcpy(d.objectWorld, world, sizeof(world));
+    FloatProduct(d.world, vp, d.wvp);
+    return d;
+}
+
+} // namespace
+
+TEST(LevelShadowModel, ValidateDrawLevelCameraDenormals) {
+    auto rigid = MakeRigidMesh();
+    for (const auto& bits : kLevelViews) {
+        float vp[16];
+        std::memcpy(vp, bits, sizeof(vp));
+        for (float scale : {0.9f, 1.f})
+            for (bool flush : {false, true}) {
+                // Only the product runs in the chosen mode. With DAZ on in the
+                // validator too, the denormals read as zero on both sides.
+                Draw d;
+                {
+                    const FloatMode mode(flush);
+                    d = MakeUpright(rigid, vp, scale);
+                }
+                CHECK(BothPaths(d, vp));
+            }
+    }
+}
+
+TEST(LevelShadowModel, ValidateDrawWvpFloorStaysTight) {
+    auto rigid = MakeRigidMesh();
+    for (const auto& bits : kLevelViews) {
+        float vp[16];
+        std::memcpy(vp, bits, sizeof(vp));
+        Draw d = MakeUpright(rigid, vp, 1.f);
+        Draw relative = d;
+        relative.wvp[0] *= 1.0001f;
+        CHECK(!validateDraw(relative, vp, false));
+        // Element 4 (row 1, column 0) is denormal in both views.
+        Draw absolute = d;
+        CHECK(std::fabs(absolute.wvp[4]) < 1e-30f);
+        absolute.wvp[4] = 1e-6f;
+        CHECK(!validateDraw(absolute, vp, false));
+    }
+}

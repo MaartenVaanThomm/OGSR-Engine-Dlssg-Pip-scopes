@@ -1042,6 +1042,7 @@ struct SPecView
     Fvector4 v[PEC_COUNT]{};
     bool cur_ok{}, last_ok{};
     u32 cur_frame{u32(-1)}, last_frame{u32(-1)};
+    Fvector4 cur_cw{}, cur_aw{}, last_cw{}, last_aw{}; // as cur/last, HUD world space
     Fvector4 cur_c{}, cur_a{}, last_c{}, last_a{}; // biezaca i poprzednia klatka (wektory ruchu)
     u32 pupil_frame{u32(-1)}; // [v3] klatka, w ktorej policzono cien zrenicy
     bool pupil_ok{};
@@ -1783,6 +1784,8 @@ void pec_update_view()
         V.last_frame = V.cur_frame;
         V.last_c = V.cur_c;
         V.last_a = V.cur_a;
+        V.last_cw = V.cur_cw;
+        V.last_aw = V.cur_aw;
         V.cur_ok = false;
         V.cur_frame = F;
     }
@@ -2030,6 +2033,10 @@ void pec_update_view()
     V.cur_ok = true;
     V.cur_c = V.v[PEC_C];
     V.cur_a = V.v[PEC_A];
+    Fvector world_axis = g_pec_reg.n_w;
+    world_axis.normalize_safe();
+    V.cur_cw.set(g_pec_reg.c_w.x, g_pec_reg.c_w.y, g_pec_reg.c_w.z, g_pec_reg.K);
+    V.cur_aw.set(world_axis.x, world_axis.y, world_axis.z, g_pec_reg.R);
 }
 
 // [v2] Wolane z CSkeletonX::_Render przed kazdym drawem. Stala pip_eyecup_d nie ma bindera
@@ -2162,6 +2169,27 @@ Fvector4 PipEyecup_GetConstant(u32 which)
     if (g_pec_view.frame != Device.dwFrame || (!g_pec_view.had_reg && g_pec_reg.frame == Device.dwFrame))
         pec_update_view();
     return which < PEC_COUNT ? g_pec_view.v[which] : Fvector4{};
+}
+
+void PipEyecup_GetWorldConstants(const CSkeletonX* draw, float (&out)[8][4])
+{
+    std::memset(out, 0, sizeof(out));
+    const u32 F = Device.dwFrame;
+    if (PipEyecup_GetConstant(PEC_C).w <= 1.001f)
+        return;
+    std::scoped_lock lock(g_pec_lock);
+    const SPecView& V = g_pec_view;
+    if (!V.cur_ok || V.cur_frame != F)
+        return;
+    const bool history = V.last_ok && V.last_frame + 1 == F;
+    Fvector4 d{};
+    for (u32 i = 0; i < g_pec_reg.body_cnt; ++i)
+        if (g_pec_reg.body[i] == draw)
+            d = g_pec_reg.d;
+    const Fvector4 rows[8] = {V.cur_cw, V.cur_aw, V.v[PEC_S], V.v[PEC_T], V.v[PEC_B], d,
+                              history ? V.last_cw : V.cur_cw, history ? V.last_aw : V.cur_aw};
+    static_assert(sizeof(rows) == sizeof(out));
+    std::memcpy(out, rows, sizeof(out));
 }
 
 u32 PipLensPrevDiscs(SPipLensDisc (&out)[kPipMaxLensDiscs], PipLensFrameStatus& status)

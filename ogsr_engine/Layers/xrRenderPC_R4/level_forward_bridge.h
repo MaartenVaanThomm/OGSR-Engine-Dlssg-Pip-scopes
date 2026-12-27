@@ -374,6 +374,13 @@ inline void considerItem(level_forward::Stream& stream, const SPass* pass, const
     }
     if (!level_forward::kindAllowsType(kind, entry->type))
     {
+        const auto& materials = level_texture::instance().materials;
+        const char* texture = "-";
+        if (entry->shaderId < materials.size() && !materials[entry->shaderId].textures.empty() &&
+            materials[entry->shaderId].textures.front() < level_texture::instance().names.size())
+            texture = level_texture::instance().names[materials[entry->shaderId].textures.front()].c_str();
+        Msg("LEVELFORWARDREJECT visual=%u type=%u kind=%u shader=%u vs=%s ps=%s texture=%s", binding.visual, entry->type,
+            static_cast<u32>(kind), entry->shaderId, vs->cName.c_str(), ps->cName.c_str(), texture);
         reject("forward_kind_type_mismatch");
         return;
     }

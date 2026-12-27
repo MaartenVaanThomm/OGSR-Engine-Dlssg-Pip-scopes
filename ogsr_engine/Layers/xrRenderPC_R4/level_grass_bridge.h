@@ -45,6 +45,7 @@
 // Hull/domain empty-wrapper fix by Muse Code powered by muse-ember-1.0 (T3 Code harness).
 
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -174,6 +175,9 @@ inline const SPass* pass0(const ref_shader& holder) noexcept
 // Passive CPU harvest of this frame's grass visibility into stream.batches:
 // stream is already active with its generation set and its lods built; only
 // batches are owned here. windImage is the caller-side gloss wind image id.
+// No grass manager, no level.details or rs_detail off is what R4 draws as no
+// grass: the scalars are filled (LOD quads read them), batches stay empty and
+// one counted row is logged.
 // Returns false after one LEVELGRASSREJECT row on any invalid input, bound
 // violation or live mismatch.
 inline bool harvest(
@@ -186,11 +190,6 @@ inline bool harvest(
 
     try
     {
-        if (manager == nullptr)
-        {
-            rejectRow("null_manager", pip, 0);
-            return false;
-        }
         if (!stream.active || stream.generation == 0u)
         {
             rejectRow("inactive_stream", pip, 0);
@@ -198,21 +197,18 @@ inline bool harvest(
         }
         // Real CDetailManager::Render guards: no details, no database, the
         // detail toggle off or a skipped render never harvest.
-        if (RImplementation.Details == nullptr || RImplementation.Details != manager)
+        if (manager != nullptr && RImplementation.Details != nullptr && RImplementation.Details != manager)
         {
             rejectRow("no_details", pip, 0);
             return false;
         }
-        if (manager->dtFS == nullptr)
-        {
-            rejectRow("no_db", pip, 0);
-            return false;
-        }
-        if (!psDeviceFlags.is(rsDetails))
-        {
-            rejectRow("details_disabled", pip, 0);
-            return false;
-        }
+        const char* empty = nullptr;
+        if (manager == nullptr || RImplementation.Details == nullptr)
+            empty = "no_manager";
+        else if (manager->dtFS == nullptr)
+            empty = "no_level_details";
+        else if (!psDeviceFlags.is(rsDetails))
+            empty = "details_off";
         if (CRender::ShouldSkipRender())
         {
             rejectRow("skip_render", pip, 0);
@@ -223,8 +219,8 @@ inline bool harvest(
             rejectRow("no_persistent", pip, 0);
             return false;
         }
-        if (manager->objects.size() > level_meadow::kMaxObjects ||
-            manager->m_visibles.size() != manager->objects.size())
+        if (empty == nullptr && (manager->objects.size() > level_meadow::kMaxObjects ||
+            manager->m_visibles.size() != manager->objects.size()))
         {
             rejectRow("object_bounds", pip, 0);
             return false;
@@ -232,7 +228,8 @@ inline bool harvest(
 
         // Wait the pending calculation before touching visibility, exactly as
         // Render does. No engine render or map call happens below.
-        if (!join(manager))
+        // A pending calculation is consumed with rs_detail off too.
+        if (manager != nullptr && !join(manager))
         {
             rejectRow("join_failed", pip, 0);
             return false;
@@ -247,8 +244,9 @@ inline bool harvest(
             ps_ssfx_florafixes_1.x + (ps_ssfx_florafixes_1.y - ps_ssfx_florafixes_1.x) * wetness;
         const float align = ps_ssfx_terrain_grass_align ? 1.f : 0.f;
         const bool interGrass = ps_r2_ls_flags_ext.test(R2FLAGEXT_SSFX_INTER_GRASS);
+        const float benderWord = interGrass ? ps_ssfx_grass_interactive.y : 0.f;
         float setup[4] = {ps_ssfx_int_grass_params_1.x, ps_ssfx_int_grass_params_1.y,
-            ps_ssfx_int_grass_params_1.z, interGrass ? ps_ssfx_grass_interactive.y : 0.f};
+            ps_ssfx_int_grass_params_1.z, level_meadow::benderCount(benderWord)};
         if (!std::isfinite(alphaRef) || alphaRef < 0.f || alphaRef > 1.f)
         {
             rejectRow("alpharef_range", pip, 0);
@@ -271,8 +269,7 @@ inline bool harvest(
             rejectRow("scalar_finite", pip, 0);
             return false;
         }
-        if (std::trunc(setup[3]) != setup[3] || setup[3] < 0.f ||
-            setup[3] > static_cast<float>(level_meadow::kMaxSetupCount))
+        if (setup[3] < 0.f || setup[3] > static_cast<float>(level_meadow::kMaxSetupCount))
         {
             rejectRow("setup_count", pip, 0);
             return false;
@@ -300,6 +297,13 @@ inline bool harvest(
         std::memcpy(stream.setup, setup, sizeof(stream.setup));
         std::memcpy(stream.benders, benders, sizeof(stream.benders));
         stream.batches.clear();
+        if (empty != nullptr)
+        {
+            static std::uint64_t emptyViews = 0;
+            if (std::has_single_bit(++emptyViews))
+                Msg("LEVELGRASSEMPTY %s reason=%s count=%llu", pip ? "pip" : "main", empty, emptyViews);
+            return true;
+        }
 
         // Same PiP slot test and bend margin as hw_Render: unshadowed normal
         // pass only, slots outside the PiP frustum (plus margin) are dropped.

@@ -166,7 +166,7 @@ ModelPsResult ModelShadePixel(
     float gloss;
     float3 viewN;
     float depth;
-    [branch] if (modelMode == 1u || modelMode == 2u || modelMode == 10u)
+    [branch] if (modelMode == 1u || modelMode == 2u || modelMode == 10u || modelMode == 13u || modelMode == 15u)
     {
         // Flat/Aref: raw t0 albedo, normalized mesh normal, pinned gloss.
         // Aref (mode 2) clips against modelPositive.w (binding.alphaRef);
@@ -179,8 +179,13 @@ ModelPsResult ModelShadePixel(
         albedo = flatSample.rgb;
         [branch] if (modelMode == 10u)
             albedo *= 2.0f * modelTex1.Sample(modelSampler, finalUv * modelScale).rgb;
+        // R4 models_compscreen.ps: modelScale = timers.z, modelParallax = affects^2 * 30.
+        [branch] if (modelMode == 15u)
+            albedo += frac(sin(dot(uv * modelScale, float2(12.9898f, 78.233f))) * 43758.5453f) * 0.5f
+                * modelParallax + 0.1f;
         viewN = ModelSafeNormal(viewNormal);
-        gloss = 2.0f / 255.0f;
+        // R4 deffer_base_hud_flat.ps: gloss comes from rain drops only.
+        gloss = modelMode == 13u ? 0.0f : 2.0f / 255.0f;
         depth = viewDepth + viewN.z * 0.025f;
     }
     else
@@ -188,7 +193,7 @@ ModelPsResult ModelShadePixel(
         float4 bump = modelTex1.Sample(modelSampler, finalUv);
         float3 tangentN = 2.0f * bump.abg - 1.0f;
         gloss = bump.r;
-        [branch] if (modelMode == 8u || modelMode == 9u)
+        [branch] if (modelMode == 8u || modelMode == 9u || modelMode == 14u)
         {
             // Hud/HudPN dry calibration: rain drops omitted, +1 on z.
             tangentN.z += 1.0f;
@@ -219,7 +224,12 @@ ModelPsResult ModelShadePixel(
         }
         else
         {
-            albedo = modelTex0.Sample(modelSampler, finalUv).rgb;
+            float4 baseSample = modelTex0.Sample(modelSampler, finalUv);
+            [branch] if (modelMode == 14u)
+            {
+                clip(baseSample.a - modelPositive.w);
+            }
+            albedo = baseSample.rgb;
             // OGSR USE_TDETAIL without USE_TDETAIL_BUMP (GPT-6.3 Astra, Codex).
             [branch] if (modelMode == 12u)
             {

@@ -3,6 +3,7 @@
 #include "../ogsr_engine/Include/level_rigid.h"
 #include "../ogsr_engine/Include/level_skin.h"
 #include "../ogsr_engine/Include/level_skin_shader.h"
+#include "../ogsr_engine/Include/level_object_velocity_shader.h"
 
 #include <d3dcompiler.h>
 #include <d3d11shader.h>
@@ -1249,3 +1250,28 @@ TEST(LevelSkin, PnHandsVelocityStagesShareDeferredGeometry)
     CHECK_EQ(target.SystemValueType, D3D_NAME_TARGET);
     CHECK_EQ(target.Mask, 3u);
 }
+
+// The HUD eyecup constants sit where the C++ tails put them (W1, Claude Sonnet 5.6).
+TEST(LevelSkin, HudVelocityEyecupLayoutMatches)
+{
+    using Microsoft::WRL::ComPtr;
+    const D3D_SHADER_MACRO macros[] = {{"HUD_VELOCITY", "1"}, {nullptr, nullptr}};
+    ComPtr<ID3DBlob> code, errors;
+    const HRESULT compiled = D3DCompile(level_object_velocity::source, sizeof(level_object_velocity::source) - 1,
+        "level_object_velocity", macros, nullptr, "VSSkin", "vs_5_0",
+        D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
+    if (FAILED(compiled))
+    {
+        mini::Fail(__FILE__, __LINE__, errors ? static_cast<const char*>(errors->GetBufferPointer()) : "D3DCompile failed");
+        return;
+    }
+    ComPtr<ID3D11ShaderReflection> reflection;
+    CHECK(SUCCEEDED(D3DReflect(code->GetBufferPointer(), code->GetBufferSize(), IID_PPV_ARGS(reflection.GetAddressOf()))));
+    if (!reflection)
+        return;
+    D3D11_SHADER_VARIABLE_DESC eyecup{};
+    CHECK(SUCCEEDED(reflection->GetConstantBufferByName("ObjectVelocityConstants")
+        ->GetVariableByName("pip_eyecup_c")->GetDesc(&eyecup)));
+    CHECK_EQ(eyecup.StartOffset, offsetof(level_object_velocity::Constants, eyecup));
+}
+

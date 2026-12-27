@@ -21,9 +21,7 @@ foreach ($path in @($bin,$install,$userProfile,(Split-Path $userProfile))) {
     if ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked path $path" }
 }
 & "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" -Owner "OGSR interactive yard $Renderer" -WaitSeconds 600 -Run {
-    if (Get-Process xrEngine,ogsr-yard-*,frozen11,frozen12,visibility11,visibility12 -ErrorAction SilentlyContinue) {
-        throw 'A renderer is already running.'
-    }
+    if ($foreign = @(Get-Process xrEngine,ogsr-yard-*,frozen11,frozen12,visibility11,visibility12 -ErrorAction SilentlyContinue)) { throw ('A renderer this script did not start is running (not stopped): ' + (($foreign | ForEach-Object { "pid=$($_.Id) path=$($_.Path) start=$(if ($_.StartTime) { $_.StartTime.ToString('o') })" }) -join '; ')) }
     $backup = [IO.File]::ReadAllBytes($userProfile)
     $launch = Join-Path $bin "ogsr-yard-$(New-Guid).exe"
     [IO.File]::Copy($source,$launch,$false)
@@ -34,7 +32,7 @@ foreach ($path in @($bin,$install,$userProfile,(Split-Path $userProfile))) {
         if ($SelfTest) { $params.WindowStyle='Hidden' }
         $child = Start-Process @params
         if ($SelfTest -and -not $child.WaitForExit(90000)) {
-            $child.Kill($true)
+            $child.Kill()
             $child.WaitForExit()
             throw 'Test launch timed out'
         }

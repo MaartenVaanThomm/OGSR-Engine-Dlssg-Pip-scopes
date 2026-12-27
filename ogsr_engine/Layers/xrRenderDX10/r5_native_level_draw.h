@@ -26,6 +26,8 @@
 #include "r5_native_level.h"
 #include "r5_native_pipeline.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -48,7 +50,7 @@ public:
         if (FAILED(brokenHr_))
             return brokenHr_;
         if (pendingFence_ != 0 || recording_ || resourcesReady_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         HRESULT hr = validateView(view);
         if (FAILED(hr))
             return poison(hr);
@@ -69,7 +71,7 @@ public:
             return S_OK;
         }
         if (views_.size() != 1)
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         const level_view::View& first = views_.front();
         if (first.pip == view.pip || first.frame != view.frame || first.play != view.play ||
             first.width != view.width || first.height != view.height ||
@@ -101,7 +103,7 @@ public:
         if (views_.empty())
             return S_OK;
         if (views_.size() != 2 || recording_ || resourcesReady_ || pendingFence_ != 0)
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         if (device == nullptr || list == nullptr || arena == nullptr)
             return poison(E_POINTER);
 
@@ -189,7 +191,7 @@ public:
         if (done_)
             return S_OK;
         if (pendingFence_ == 0 && !views_.empty())
-            return poison(E_UNEXPECTED);
+            return poison(R5_UNEXPECTED);
         return collect(completed);
     }
 
@@ -298,7 +300,7 @@ private:
     HRESULT ensurePipeline(ID3D12Device* device)
     {
         if (cache_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
@@ -411,7 +413,7 @@ private:
             D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
         dsvStride_ = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
         if (rtvStride_ == 0 || dsvStride_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         try
         {
@@ -508,7 +510,7 @@ private:
             target.idRows != view.height || target.colorRows != view.height ||
             target.depthRows != view.height)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         const UINT64 sum = target.idBytes + target.colorBytes + target.depthBytes;
         if (sum > kMaxViewReadbackBytes)
@@ -662,7 +664,7 @@ private:
     HRESULT writeOutputs()
     {
         if (targets_.size() != 2 || views_.size() != 2 || pendingFence_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         std::vector<std::wstring> paths;
         std::vector<std::string> receipts;
         try
@@ -893,7 +895,7 @@ private:
             placed.Footprint.Height != desc.Height ||
             placed.Footprint.Depth != 1)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         out = placed.Footprint;
         return S_OK;

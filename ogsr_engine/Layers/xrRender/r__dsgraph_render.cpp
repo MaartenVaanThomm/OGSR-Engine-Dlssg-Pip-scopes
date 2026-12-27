@@ -18,6 +18,7 @@
 #include "../xrRenderPC_R4/level_model_harvest.h" // N7 M1 D model binding harvest (SkeletonX)
 #include "../xrRenderPC_R4/level_preview_bridge.h"
 #include "../xrRenderPC_R4/level_equipment_bridge.h" // N7 M4 B primary HUD equipment producer
+#include "PipEyecup.h"
 #include "LightTrack.h" // N6 M2 corrective: CROS_impl::update_smooth parity
 #include <cstdio>
 #include <cstring>
@@ -1305,6 +1306,7 @@ void render_large_map(const u32 context_id, mapSortedLarge_T& map)
 } // namespace
 
 #if defined(RENDER) && defined(R_R4) && RENDER == R_R4
+extern bool Is3dssZoomed;
 namespace {
 // [N6 M3] -level_hands producer, one item of the immediate main mapHUD in its
 // real traverse_left_right order. Only a hardware skinned CSkeletonX part whose
@@ -1319,7 +1321,7 @@ namespace {
 // original calcLOD(item.first), and the real part matrix. Object identity is
 // the hand slot in a namespace scoped to hands, so the two slot instances stay
 // distinct even when two loads share one model name and one shared geometry.
-bool levelHandsAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
+bool levelHandsAcceptItem(const R_dsgraph::mapSorted_T::value_type& item, bool* omitted = nullptr)
 {
     if (!level_hands_bridge::collecting())
         return false;
@@ -1358,7 +1360,10 @@ bool levelHandsAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
 
     // Paired 1B..4B profile only: a registered hand leaf that this profile
     // cannot express fails the view instead of being dropped or approximated.
-    if (skeleton->rigidSingle())
+    // Single-bone hand parts (exoskeleton arms) are drawn natively as a
+    // one-bone palette over the retained 1W replica; hybrid keeps refusing.
+    const bool rigid = skeleton->rigidSingle();
+    if (rigid && !HW.nativeOnly)
     {
         level_hands_bridge::fail("hands_single_bone_part");
         return false;
@@ -1376,8 +1381,8 @@ bool levelHandsAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         level_hands_bridge::fail("hands_index_base");
         return false;
     }
-    const u32 influences = skeleton->skinInfluences();
-    const u32 boneCount = skeleton->skinBones();
+    const u32 influences = rigid ? 1u : skeleton->skinInfluences();
+    const u32 boneCount = rigid ? 1u : skeleton->skinBones();
     if (influences == 0u || boneCount == 0u)
     {
         level_hands_bridge::fail("hands_mode_unsupported");
@@ -1389,7 +1394,12 @@ bool levelHandsAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         return false;
     }
     CSkeletonX::SSkinReplica replica;
-    if (!skeleton->skinReplica(replica))
+    if (rigid)
+    {
+        replica.rows = mesh->vCount;
+        replica.indexCount = mesh->iCount;
+    }
+    else if (!skeleton->skinReplica(replica))
     {
         level_hands_bridge::fail("hands_replica_missing");
         return false;
@@ -1498,29 +1508,71 @@ bool levelHandsAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         return false;
     }
 
-    // Shared immutable geometry: the same per-generation cache, replica-keyed
-    // entries and packRow quantization as the world skin stream.
-    const char* geometryError = nullptr;
-    const level_skin_bridge::GeometryEntry* entry =
-        level_skin_bridge::geometryForHands(candidate, geometryError);
-    if (!entry)
-    {
-        level_hands_bridge::fail(geometryError);
-        return false;
-    }
-    if (entry->maxJoint > candidate.boneCount)
-    {
-        level_hands_bridge::fail("hands_joint_out_of_range");
-        return false;
-    }
-
-    // Real current palette: 3 consecutive float4 rows per bone in fill_array
-    // order, read from the same LL_GetTransform_R the engine uploads.
+    std::shared_ptr<const level_skin::Mesh> geometry;
+    uint64_t meshHash = 0;
     std::vector<level_skin::Bone> palette;
-    if (!level_skin_bridge::fillPalette(parent, boneCount, palette))
+    if (rigid)
     {
-        level_hands_bridge::fail("hands_palette_not_finite");
-        return false;
+        const u32 bone = skeleton->rigidBone();
+        if (bone >= parent->LL_BoneCount())
+        {
+            level_hands_bridge::fail("hands_bone_out_of_range");
+            return false;
+        }
+        const char* rigidError = nullptr;
+        const level_equipment_bridge::RigidMeshEntry* entry = level_equipment_bridge::rigidMesh(
+            skeleton->retainRigidVertices1W(), skeleton->retainRigidIndices(), mesh->vCount, mesh->iCount, rigidError);
+        if (!entry)
+        {
+            level_hands_bridge::fail(rigidError ? rigidError : "hands_geometry_invalid");
+            return false;
+        }
+        geometry = entry->mesh;
+        meshHash = entry->hash;
+        palette.assign(1u, level_skin::Bone{});
+        const Fmatrix& M = parent->LL_GetTransform_R(static_cast<u16>(bone));
+        const float rows[12] = {M._11, M._21, M._31, M._41, M._12, M._22, M._32, M._42, M._13, M._23, M._33, M._43};
+        for (u32 i = 0; i < 12u; ++i)
+        {
+            if (!std::isfinite(rows[i]))
+            {
+                level_hands_bridge::fail("hands_palette_not_finite");
+                return false;
+            }
+            palette[0].rows[i] = rows[i];
+        }
+    }
+    else
+    {
+        const char* geometryError = nullptr;
+        const level_skin_bridge::GeometryEntry* entry =
+            level_skin_bridge::geometryForHands(candidate, geometryError);
+        if (!entry)
+        {
+            if (omitted && level_skin_bridge::omitRefused(candidate.model, geometryError))
+            {
+                --s.offered;
+                *omitted = true;
+                return false;
+            }
+            level_hands_bridge::fail(geometryError);
+            return false;
+        }
+        if (entry->maxJoint > candidate.boneCount)
+        {
+            level_hands_bridge::fail("hands_joint_out_of_range");
+            return false;
+        }
+
+        // Real current palette: 3 consecutive float4 rows per bone in fill_array
+        // order, read from the same LL_GetTransform_R the engine uploads.
+        if (!level_skin_bridge::fillPalette(parent, boneCount, palette))
+        {
+            level_hands_bridge::fail("hands_palette_not_finite");
+            return false;
+        }
+        geometry = entry->geometry;
+        meshHash = entry->mesh;
     }
 
     level_skin::Draw draw{};
@@ -1533,7 +1585,7 @@ bool levelHandsAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         return false;
     }
     draw.child = candidate.child;
-    draw.mesh = entry->mesh;
+    draw.mesh = meshHash;
     draw.first = candidate.first;
     draw.count = candidate.count;
     draw.vertices = candidate.vertices;
@@ -1543,9 +1595,10 @@ bool levelHandsAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     // continuity.
     std::memcpy(draw.previous, candidate.world, sizeof(draw.previous));
     draw.history = false;
-    draw.geometry = entry->geometry;
+    draw.geometry = std::move(geometry);
     draw.palette = std::move(palette);
     draw.previousPalette = draw.palette;
+    PipEyecup_GetWorldConstants(skeleton, draw.eyecup);
 
     for (const level_skin::Draw& other : s.stream.draws)
     {
@@ -1584,7 +1637,7 @@ bool levelEquipmentFail(const char* token)
 // surface of a registered parent (PS 3dss_lplanes or 3dss_base, N8) is the
 // only ignored leaf during replay. Interactive preview may also omit
 // unsupported passes before they enter the draw and binding streams.
-bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
+bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item, bool* omitted = nullptr)
 {
     if (!level_equipment_bridge::collecting())
         return false;
@@ -1613,16 +1666,20 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
 
     // Preview fallback by GPT-6.3 Astra (Codex). Decline the complete
     // item before lifetime, offer, geometry or binding state changes.
-    const auto unsupported = [](level_preview::Issue issue, const char* reason,
+    const auto unsupported = [V](level_preview::Issue issue, const char* reason,
                                  const char* vs = nullptr, const char* ps = nullptr) {
         if (level_preview::omit(issue, "equipment", reason, vs, ps))
             return false;
+        const shared_str name = V->getDebugName();
+        Msg("LEVELEQUIP unsupported %u %s vs=%s ps=%s model=%s", Device.dwFrame, reason,
+            vs ? vs : "-", ps ? ps : "-", name.c_str() ? name.c_str() : "-");
         return levelEquipmentFail(reason);
     };
-    if (V->Type == MT_SKELETON_GEOMDEF_PM)
-        return unsupported(level_preview::Issue::PassLayout, "equipment_type_unsupported");
-    if (V->Type != MT_SKELETON_GEOMDEF_ST)
+    if (V->Type != MT_SKELETON_GEOMDEF_ST && V->Type != MT_SKELETON_GEOMDEF_PM)
         return levelEquipmentFail("equipment_type_unsupported");
+    // PM windows are native only (lead 44A).
+    if (V->Type == MT_SKELETON_GEOMDEF_PM && !HW.nativeOnly)
+        return unsupported(level_preview::Issue::PassLayout, "equipment_type_unsupported");
     Fvisual* mesh = smart_cast<Fvisual*>(V);
     if (!mesh)
         return levelEquipmentFail("equipment_mesh_missing");
@@ -1644,6 +1701,19 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         return levelEquipmentFail("equipment_ps_missing");
     if (std::strcmp(psName, "3dss_lplanes") == 0 || std::strcmp(psName, "3dss_base") == 0)
         return false; // N8 lens surface of a registered parent
+    if (HW.nativeOnly && se->flags.bStrictB2F && ::Is3dssZoomed)
+    {
+        level_equipment_bridge::ZoomedSorted& sorted = level_equipment_bridge::zoomedSorted();
+        if (sorted.frame != Device.dwFrame)
+        {
+            sorted.frame = Device.dwFrame;
+            sorted.items.clear();
+        }
+        sorted.items.emplace_back(item.first, item.second);
+        if (omitted)
+            *omitted = true; // the CPU side effect still runs
+        return false;
+    }
     const bool rigid = skeleton->rigidSingle();
     const SVS* vs = pass->vs._get();
     const char* vsName = (vs != nullptr && vs->cName.c_str() != nullptr) ? vs->cName.c_str() : nullptr;
@@ -1655,6 +1725,10 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     const unsigned weights = rigid ? 1u : skeleton->skinInfluences();
     if (weights < 1u || weights > 4u)
         return levelEquipmentFail("equipment_influences_unsupported");
+    // Hybrid keeps the M1 shader set (lead 44A).
+    if (!HW.nativeOnly)
+        if (const char* added = level_preview::equipmentAddedInM3(psName, rigid, weights))
+            return unsupported(level_preview::Issue::Shader, added, vsName, psName);
     if (const char* issue = level_preview::equipmentShaderIssue(vsName, psName, rigid,
             hs && hs->present, ds && ds->present, weights))
         return unsupported(level_preview::Issue::Shader, issue, vsName, psName);
@@ -1669,11 +1743,25 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         return levelEquipmentFail("equipment_offer_overflow");
     ++s.offered;
 
-    // Only the observed ST full range: the whole part, offset 0.
-    if (mesh->dwPrimitives > (UINT32_MAX / 3u))
-        return levelEquipmentFail("equipment_index_count_overflow");
-    const u32 vertices = mesh->vCount;
-    const u32 count = mesh->dwPrimitives * 3u;
+    // ST draws the whole part; PM the window CSkeletonX_PM::Render selects
+    // for the HUD pass LOD.
+    u32 vertices = mesh->vCount;
+    u32 first = 0;
+    u32 count = 0;
+    if (V->Type == MT_SKELETON_GEOMDEF_PM)
+    {
+        CSkeletonX_PM* pm = dynamic_cast<CSkeletonX_PM*>(V);
+        u32 numTris = 0;
+        if (!pm || !pm->rigidWindow(calcLOD(item.first), vertices, first, numTris) || numTris > (UINT32_MAX / 3u))
+            return levelEquipmentFail("equipment_window_missing");
+        count = numTris * 3u;
+    }
+    else
+    {
+        if (mesh->dwPrimitives > (UINT32_MAX / 3u))
+            return levelEquipmentFail("equipment_index_count_overflow");
+        count = mesh->dwPrimitives * 3u;
+    }
     if (vertices == 0u || count == 0u || (count % 3u) != 0u)
         return levelEquipmentFail("equipment_index_count");
 
@@ -1711,7 +1799,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
             mesh->iCount, error);
         if (!entry)
             return levelEquipmentFail(error != nullptr ? error : "equipment_geometry_invalid");
-        if (count > entry->mesh->ib.size())
+        if (first > entry->mesh->ib.size() || count > entry->mesh->ib.size() - first)
             return levelEquipmentFail("equipment_index_range");
         geometry = entry->mesh;
         meshHash = entry->hash;
@@ -1753,7 +1841,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
             return levelEquipmentFail("equipment_index_replica_mismatch");
         if (vertices > replica.rows)
             return levelEquipmentFail("equipment_vertex_range");
-        if (count > replica.indexCount)
+        if (first > replica.indexCount || count > replica.indexCount - first)
             return levelEquipmentFail("equipment_index_range");
 
         level_skin_bridge::Candidate candidate{};
@@ -1761,7 +1849,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         candidate.lifetime = lifetime;
         candidate.model = modelName.c_str();
         candidate.child = child;
-        candidate.first = 0;
+        candidate.first = first;
         candidate.count = count;
         candidate.vertices = vertices;
         std::memcpy(candidate.world, world, sizeof(candidate.world));
@@ -1774,7 +1862,15 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         const level_skin_bridge::GeometryEntry* entry =
             level_skin_bridge::geometryForHands(candidate, error);
         if (!entry)
+        {
+            if (omitted && level_skin_bridge::omitRefused(candidate.model, error))
+            {
+                --s.offered;
+                *omitted = true;
+                return false;
+            }
             return levelEquipmentFail(error != nullptr ? error : "equipment_geometry_invalid");
+        }
         if (entry->maxJoint > candidate.boneCount)
             return levelEquipmentFail("equipment_joint_out_of_range");
         geometry = entry->geometry;
@@ -1791,7 +1887,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
         return levelEquipmentFail("equipment_model_hash");
     draw.child = child;
     draw.mesh = meshHash;
-    draw.first = 0;
+    draw.first = first;
     draw.count = count;
     draw.vertices = vertices;
     std::memcpy(draw.world, world, sizeof(draw.world));
@@ -1802,6 +1898,7 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
     draw.geometry = std::move(geometry);
     draw.palette = std::move(palette);
     draw.previousPalette = draw.palette;
+    PipEyecup_GetWorldConstants(skeleton, draw.eyecup);
 
     for (const level_skin::Draw& other : s.stream.draws)
     {
@@ -1814,6 +1911,34 @@ bool levelEquipmentAcceptItem(const R_dsgraph::mapSorted_T::value_type& item)
 
     s.stream.draws.push_back(std::move(draw));
     ++s.selected;
+    // Which HUD item was drawn (-level_equip_names): gathered per draw, logged
+    // once per change at the view commit.
+    static const bool logNames = strstr(Core.Params, "-level_equip_names") != nullptr;
+    if (logNames)
+    {
+        level_equipment_bridge::DrawnItem& drawn = level_equipment_bridge::drawnItem();
+        if (drawn.frame != Device.dwFrame)
+        {
+            drawn = {};
+            drawn.frame = Device.dwFrame;
+            char section[128]{};
+            levelEquipmentSection(section, sizeof section);
+            drawn.section = section;
+            const shared_str visual = parent->dcast_RenderVisual()->getDebugName();
+            drawn.model = visual.c_str() ? visual.c_str() : "-";
+            VisMask mask = parent->LL_GetBonesVisible();
+            drawn.bones[0] = mask._visimask.flags;
+            drawn.bones[1] = mask._visimask_ex.flags;
+            for (const char* bone : {"wpn_scope", "wpn_silencer", "wpn_launcher", "wpn_laser"})
+            {
+                const u16 id = parent->LL_BoneID(bone);
+                if (id != BI_NONE && mask.is(id))
+                    drawn.addons += std::string(drawn.addons.empty() ? "" : ",") + (bone + 4);
+            }
+        }
+        ++drawn.parts;
+        drawn.partSet += (static_cast<std::uint64_t>(child) + 1ull) * 0x9E3779B97F4A7C15ull;
+    }
     return true;
 }
 
@@ -1965,14 +2090,25 @@ void levelHandsItemNative(u32, const R_dsgraph::mapSorted_T::value_type& item)
 {
     if (!level_hands_bridge::collecting())
         return;
-    if (!levelHandsAcceptItem(item))
+    bool omitted = false;
+    if (!levelHandsAcceptItem(item, &omitted))
     {
+        // A weight-refused model keeps its CPU side effect and draws nothing.
+        if (omitted)
+        {
+            levelHandsCpuOnly(item);
+            return;
+        }
         // [N7 M4] primary HUD equipment: a leaf the hands accept declined may
         // still be a registered attachment child; the equipment producer owns
         // it or fails the view loudly, then replays the same CPU side effect
         // and harvests one Hud binding at the accepted boundary.
-        if (!levelEquipmentAcceptItem(item))
+        if (!levelEquipmentAcceptItem(item, &omitted))
+        {
+            if (omitted)
+                levelHandsCpuOnly(item);
             return;
+        }
         levelHandsCpuOnly(item);
         levelModelConsiderEquipment(item);
         return;
@@ -1987,8 +2123,14 @@ void levelHandsItemDraw(u32 context_id, const R_dsgraph::mapSorted_T::value_type
 {
     if (!level_hands_bridge::collecting())
         return;
-    if (!levelHandsAcceptItem(item))
+    bool omitted = false;
+    if (!levelHandsAcceptItem(item, &omitted))
+    {
+        // Control path: R4 still draws it, outside the compared bracket.
+        if (omitted)
+            render_item(context_id, item);
         return;
+    }
     // The real hand submission of the R4 opaque-control path: the frozen
     // r4hands bracket around exactly the item render_item issues, inside the
     // HUD transform and the rmNear viewport established by the caller.

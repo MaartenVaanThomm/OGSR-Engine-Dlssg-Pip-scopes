@@ -47,7 +47,7 @@
 
 namespace level_weather_images {
 
-constexpr std::size_t maxEntries = 32;
+constexpr std::size_t maxEntries = 64;
 constexpr std::uint64_t maxTotalBytes = std::uint64_t(256) * 1024 * 1024;
 constexpr std::uint64_t maxImageBytes = std::uint64_t(128) * 1024 * 1024;
 // Largest raw DDS accepted before any decode: 128 MiB of payload plus the

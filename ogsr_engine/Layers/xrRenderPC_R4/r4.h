@@ -287,6 +287,7 @@ public:
 
     virtual void level_Load(IReader*);
     virtual void level_Unload();
+    void release_dynamic_caches() override; // same-level reload, see level_live_bridge
     void release_live_caches(); // a quit can reach destroy() with the level still loaded
 
     static ID3DBaseTexture* texture_load(LPCSTR fRName, u32& ret_msize);

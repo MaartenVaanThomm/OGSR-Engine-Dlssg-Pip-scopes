@@ -55,6 +55,7 @@
 #define NOMINMAX
 #endif
 
+#include "r5_native_sampler.h"
 #include <windows.h>
 #include <d3d12.h>
 #include <d3d12shader.h>
@@ -67,6 +68,8 @@
 #include <cstring>
 
 #include "../../Include/level_transparent_shader.h"
+
+#include "r5_native_fail.h"
 
 namespace r5::native
 {
@@ -94,23 +97,32 @@ public:
     static constexpr UINT kPaletteBones = 128;
 
     // Whether (family, influences) names a real PSO. Families 1..6 only;
-    // allowed influences are 1/0,1, 2/0,1, 3/0, 4/1, 5/0 and 6/0,1.
+    // lightmap (5) is rigid only, every model family takes 0..4 influences.
     static bool allowed(UINT family, UINT influences) noexcept
     {
         switch (family)
         {
         case 1:
-            return influences <= 1u;
+            return influences <= 4u;
         case 2:
-            return influences <= 1u;
         case 3:
-            return influences == 0u;
+            return influences <= 4u;
         case 4:
-            return influences == 1u;
+            return influences <= 4u;
         case 5:
             return influences == 0u;
+        case 8:
+            return influences <= 4u;
         case 6:
-            return influences <= 1u;
+        case 9:
+        case 10:
+        case 11:
+        case 12:
+        case 13:
+        case 14:
+            return influences <= 4u;
+        case 15: // PDA screen: closed rigid (0), held device skinned (1..2)
+            return influences <= 2u;
         default:
             return false;
         }
@@ -130,18 +142,18 @@ public:
         if (root_)
         {
             if (device_ != device)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             return S_OK;
         }
 
-        Microsoft::WRL::ComPtr<ID3DBlob> vs[7][2];
-        for (UINT family = 1; family <= 6; ++family)
+        Microsoft::WRL::ComPtr<ID3DBlob> vs[16][2];
+        for (UINT family = 1; family <= 15; ++family)
         {
             for (UINT influences = 0; influences < 2; ++influences)
             {
                 if (!allowed(family, influences))
                     continue;
-                char familyText[2]{};
+                char familyText[3]{};
                 char influenceText[2]{};
                 std::snprintf(familyText, sizeof(familyText), "%u", family);
                 std::snprintf(
@@ -165,10 +177,12 @@ public:
             }
         }
 
-        Microsoft::WRL::ComPtr<ID3DBlob> ps[7];
-        for (UINT family = 1; family <= 6; ++family)
+        Microsoft::WRL::ComPtr<ID3DBlob> ps[16];
+        for (UINT family = 1; family <= 15; ++family)
         {
-            char familyText[2]{};
+            if (family == 7u)
+                continue;
+            char familyText[3]{};
             std::snprintf(familyText, sizeof(familyText), "%u", family);
             const D3D_SHADER_MACRO defines[] = {
                 {level_transparent_shader::familyDefine, familyText},
@@ -188,7 +202,7 @@ public:
         HRESULT hr = createRoot(device);
         if (FAILED(hr))
             return fail(hr);
-        for (UINT family = 1; family <= 6; ++family)
+        for (UINT family = 1; family <= 15; ++family)
         {
             for (UINT influences = 0; influences < 2; ++influences)
             {
@@ -227,14 +241,15 @@ public:
     // (family 1..6 with influences per allowed()).
     ID3D12PipelineState* pso(UINT family, UINT influences) const noexcept
     {
-        if (!allowed(family, influences) || family > 6u || influences > 1u ||
+        // One skinned stage serves 1..4 influences.
+        if (!allowed(family, influences) || family > 15u ||
             !root_)
             return nullptr;
-        return psos_[family][influences].Get();
+        return psos_[family][influences != 0u ? 1u : 0u].Get();
     }
 
 private:
-    static constexpr UINT kReflectedB0Bytes = 336;
+    static constexpr UINT kReflectedB0Bytes = 416;
     static constexpr UINT kReflectedPaletteBytes = 6144;
 
     HRESULT fail(HRESULT hr) noexcept
@@ -291,7 +306,7 @@ private:
         hr = cb->GetDesc(&buffer);
         if (FAILED(hr))
             return hr;
-        if (buffer.Size != kReflectedB0Bytes || buffer.Variables != 12)
+        if (buffer.Size != kReflectedB0Bytes || buffer.Variables != 17)
             return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
         struct Expect
         {
@@ -312,6 +327,11 @@ private:
             {"view", 240, 64},
             {"eyeTime", 304, 16},
             {"material", 320, 16},
+            {"actorParams", 336, 16},
+            {"affectParams", 352, 16},
+            {"hudParams", 368, 16},
+            {"hudDrops", 384, 16},
+            {"screen", 400, 16},
         };
         for (const Expect& e : expect)
         {
@@ -380,7 +400,7 @@ private:
         if (FAILED(hr))
             return hr;
         const bool skinned = influences == 1u;
-        const UINT wantInputs = family == 5u ? 6u : (skinned ? 4u : 3u);
+        const UINT wantInputs = family == 5u ? 6u : (skinned ? 5u : 3u);
         if (family == 5u)
         {
             if (desc.InputParameters != wantInputs)
@@ -430,7 +450,7 @@ private:
     // where the stage optimizes it out; t0 is always required.
     static HRESULT reflectPixel(ID3DBlob* code, UINT family)
     {
-        if (code == nullptr || family < 1u || family > 6u)
+        if (code == nullptr || family < 1u || family > 15u)
             return E_INVALIDARG;
         Microsoft::WRL::ComPtr<ID3D12ShaderReflection> refl;
         HRESULT hr = D3DReflect(code->GetBufferPointer(),
@@ -468,8 +488,24 @@ private:
             needS1 = true;
             break;
         case 6:
+        case 9:
+        case 10:
             need2d[0] = true;
             needS2 = true;
+            break;
+        case 8:
+        case 11:
+        case 12:
+        case 14:
+            need2d[0] = true;
+            needS0 = true;
+            break;
+        case 15: // PDA screen: drops (t0) and the offscreen UI (t1)
+            need2d[0] = need2d[1] = true;
+            needS0 = true;
+            break;
+        case 13:
+            need2d[0] = true;
             break;
         default:
             return E_INVALIDARG;
@@ -579,7 +615,7 @@ private:
         D3D12_STATIC_SAMPLER_DESC statics[2]{};
         for (UINT i = 0; i < 2; ++i)
         {
-            statics[i].MipLODBias = 0.0f;
+            statics[i].MipLODBias = r5_sampler::mainMipBias();
             statics[i].MaxAnisotropy = 1;
             statics[i].ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
             statics[i].BorderColor =
@@ -676,6 +712,9 @@ private:
             layout[count++] = D3D12_INPUT_ELEMENT_DESC{"BLENDINDICES", 0,
                 DXGI_FORMAT_R16G16B16A16_UINT, 0, 20,
                 D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0};
+            layout[count++] = D3D12_INPUT_ELEMENT_DESC{"BLENDWEIGHT", 0,
+                DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 28,
+                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0};
         }
         layout[count++] = D3D12_INPUT_ELEMENT_DESC{"NORMAL", 0,
             DXGI_FORMAT_R32G32B32_FLOAT, 1, 0,
@@ -692,7 +731,7 @@ private:
         const D3D12_INPUT_ELEMENT_DESC* layout, UINT elements, UINT family)
     {
         if (root == nullptr || vs == nullptr || ps == nullptr ||
-            layout == nullptr || elements == 0 || family < 1u || family > 6u)
+            layout == nullptr || elements == 0 || family < 1u || family > 15u)
             return E_INVALIDARG;
         desc = D3D12_GRAPHICS_PIPELINE_STATE_DESC{};
         desc.pRootSignature = root;
@@ -723,7 +762,7 @@ private:
         blend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
         blend.SrcBlend = D3D12_BLEND_SRC_ALPHA;
         blend.SrcBlendAlpha = D3D12_BLEND_SRC_ALPHA;
-        if (family == 1u || family == 4u)
+        if (family == 1u || family == 4u || family == 11u || family == 14u)
         {
             blend.DestBlend = D3D12_BLEND_ONE;
             blend.DestBlendAlpha = D3D12_BLEND_ONE;
@@ -733,6 +772,8 @@ private:
             blend.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
             blend.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
         }
+        if (family == 9u)
+            blend.SrcBlend = D3D12_BLEND_SRC_COLOR; // R4 l_special of the distort models
         desc.SampleMask = UINT_MAX;
         desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
         desc.RasterizerState.CullMode = D3D12_CULL_MODE_BACK;
@@ -763,7 +804,7 @@ private:
         desc.InputLayout.NumElements = elements;
         desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
         desc.NumRenderTargets = 1;
-        desc.RTVFormats[0] = family == 6u ? DXGI_FORMAT_R8G8B8A8_UNORM
+        desc.RTVFormats[0] = family == 6u || family == 9u || family == 10u ? DXGI_FORMAT_R8G8B8A8_UNORM
                                           : DXGI_FORMAT_R16G16B16A16_FLOAT;
         desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         desc.SampleDesc.Count = 1;
@@ -798,7 +839,7 @@ private:
 
     ID3D12Device* device_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
-    Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[7][2];
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> psos_[16][2];
 };
 
 } // namespace r5::native

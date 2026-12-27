@@ -13,6 +13,7 @@
 
 #include "../../Include/r5_audit.h"
 #include "../../Include/level_texture.h"
+#include "../../Include/level_texture_anim.h"
 #include "r5_native_frames.h"
 
 #include <windows.h>
@@ -26,6 +27,8 @@
 #include <limits>
 #include <utility>
 #include <vector>
+
+#include "r5_native_fail.h"
 
 namespace r5::native
 {
@@ -49,7 +52,7 @@ public:
         if (device == nullptr)
             return E_POINTER;
         if (initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (count == 0)
             return E_INVALIDARG;
         if (sampler.anisotropy < 1 || sampler.anisotropy > 16 ||
@@ -160,7 +163,7 @@ public:
             return poison(E_POINTER);
         }
         if (!initialized_ || !active_ || sealed_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (FAILED(brokenHr_))
             return brokenHr_;
         if (image.id >= entries_.size() || entries_[image.id].resource)
@@ -344,6 +347,7 @@ public:
         hr = queue->Signal(fence, signalled);
         if (FAILED(hr))
             return poison(hr);
+        r5::noteSignal(signalled);
         ++fenceNext;
         hr = WaitForValue(fence, signalled, fenceEvent);
         if (FAILED(hr))
@@ -428,7 +432,7 @@ public:
     HRESULT end()
     {
         if (!initialized_ || !active_ || sealed_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (FAILED(brokenHr_))
             return brokenHr_;
         if (uploaded_ != entries_.size())
@@ -457,10 +461,13 @@ public:
         *cpu = {};
         *gpu = {};
         if (!initialized_ || !active_ || !sealed_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (FAILED(brokenHr_))
             return brokenHr_;
         if (id >= entries_.size() || !entries_[id].resource)
+            return E_INVALIDARG;
+        id = animations_.map(id);
+        if (!entries_[id].resource)
             return E_INVALIDARG;
         *borrowed = entries_[id].resource.Get();
         *descriptor = entries_[id].desc;
@@ -479,13 +486,22 @@ public:
         *srv = nullptr;
         *samplers = nullptr;
         if (!initialized_ || !active_ || !sealed_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (FAILED(brokenHr_))
             return brokenHr_;
         *srv = srvHeap_.Get();
         *samplers = samplerHeap_.Get();
         return S_OK;
     }
+
+    HRESULT sequence(const level_texture::Animation& animation)
+    {
+        if (!initialized_ || !active_ || sealed_)
+            return R5_UNEXPECTED;
+        return animations_.add(static_cast<std::uint32_t>(entries_.size()), animation) ? S_OK : E_INVALIDARG;
+    }
+
+    void time(std::uint32_t timeMs) { animations_.select(timeMs); }
 
     bool active() const { return active_; }
     UINT64 bytes() const
@@ -547,6 +563,7 @@ public:
         samplerHeap_.Reset();
         srvHeap_.Reset();
         entries_.clear();
+        animations_.clear();
         srvStride_ = 0;
         uploaded_ = 0;
         sampler_ = {};
@@ -664,6 +681,7 @@ private:
     void* pendingUploadCpu_ = nullptr;
     void* pendingReadbackCpu_ = nullptr;
     std::vector<Entry> entries_;
+    level_texture::Animations animations_;
     level_texture::Sampler sampler_{};
     UINT srvStride_ = 0;
     size_t uploaded_ = 0;

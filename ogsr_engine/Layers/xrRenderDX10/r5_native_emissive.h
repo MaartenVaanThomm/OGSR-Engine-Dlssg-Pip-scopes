@@ -25,7 +25,9 @@
 //    rigid draws never bind b1;
 //  * the base image SRV is the ModelCache entry; the sampler is the first
 //    handle of the level sampler heap, bound like r5_native_model_bind.h;
-//  * one DrawIndexedInstanced(count, 1, first, 0, 0) per draw.
+//  * one DrawIndexedInstanced(count, 1, first, 0, 0) per draw;
+//  * Detector3 draws also bind the numbers SRV (t1) and one arena upload of
+//    stream.detector (b2) shared by the stream (Claude Sonnet 5.6).
 // Preflight (mesh views, base images, palettes) runs before any command is
 // recorded, so a preflight failure records nothing.
 //
@@ -69,6 +71,8 @@
 #include "r5_native_shadow_models.h"
 #include "r5_native_textures.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -98,14 +102,14 @@ public:
         const level_emissive::Stream& stream, const float* vp, bool pip,
         D3D12_CPU_DESCRIPTOR_HANDLE accumRtv, D3D12_CPU_DESCRIPTOR_HANDLE bloomRtv,
         D3D12_CPU_DESCRIPTOR_HANDLE dsv, bool sampled,
-        std::vector<std::uint32_t>& issued) noexcept
+        std::vector<std::uint32_t>& issued, const D3D12_VIEWPORT& viewport) noexcept
     {
         issued.clear();
         HRESULT hr = E_FAIL;
         try
         {
             hr = recordPasses(device, list, arena, meshes, models, stream, vp,
-                pip, accumRtv, bloomRtv, dsv, sampled, issued);
+                pip, accumRtv, bloomRtv, dsv, sampled, issued, viewport);
         }
         catch (const std::bad_alloc&)
         {
@@ -127,6 +131,7 @@ private:
         D3D12_INDEX_BUFFER_VIEW ibv{};
         D3D12_GPU_DESCRIPTOR_HANDLE albedo{};
         D3D12_GPU_VIRTUAL_ADDRESS palette = 0;
+        D3D12_GPU_DESCRIPTOR_HANDLE numbers{};
     };
 
     HRESULT recordPasses(ID3D12Device* device, ID3D12GraphicsCommandList* list,
@@ -134,7 +139,7 @@ private:
         const level_emissive::Stream& stream, const float* vp, bool pip,
         D3D12_CPU_DESCRIPTOR_HANDLE accumRtv, D3D12_CPU_DESCRIPTOR_HANDLE bloomRtv,
         D3D12_CPU_DESCRIPTOR_HANDLE dsv, bool sampled,
-        std::vector<std::uint32_t>& issued)
+        std::vector<std::uint32_t>& issued, const D3D12_VIEWPORT& viewport)
     {
         if (device == nullptr || list == nullptr || arena == nullptr || vp == nullptr)
             return E_POINTER;
@@ -143,7 +148,7 @@ private:
         if (pip ? bloomRtv.ptr != 0 : bloomRtv.ptr == 0)
             return E_INVALIDARG;
         if (!stream.active)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (!level_emissive::validate(stream, vp, false))
             return E_INVALIDARG;
 
@@ -152,7 +157,7 @@ private:
             return hr;
         ID3D12RootSignature* root = pipeline_.root();
         if (root == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         // Same tables as r5_native_model_bind.h: the model SRV heap first,
         // then the level sampler heap whose first handle is the s0 table.
@@ -165,7 +170,7 @@ private:
             return E_FAIL;
         ID3D12DescriptorHeap* modelHeap = models.heap();
         if (modelHeap == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         const std::size_t draws = stream.draws.size();
         const std::uint32_t passes = pip ? 1u : 2u;
@@ -190,6 +195,7 @@ private:
         // before the first command is recorded.
         std::vector<Prepared> prepared;
         prepared.reserve(draws);
+        D3D12_GPU_VIRTUAL_ADDRESS detector = 0;
         for (std::size_t i = 0; i < draws; ++i)
         {
             const level_emissive::Draw& d = stream.draws[i];
@@ -200,8 +206,25 @@ private:
                 return hr;
             hr = models.lookup(d.base.get(), p.albedo);
             if (FAILED(hr) || p.albedo.ptr == 0)
-                return E_UNEXPECTED;
-            if (g.mesh->influences == 1u)
+                return R5_UNEXPECTED;
+            if (d.mode == level_emissive::Mode::Detector3)
+            {
+                hr = models.lookup(d.numbers.get(), p.numbers);
+                if (FAILED(hr) || p.numbers.ptr == 0)
+                    return R5_UNEXPECTED;
+                if (detector == 0)
+                {
+                    UploadSlice staged{};
+                    hr = arena->upload(sizeof(level_emissive::Detector), 256, staged);
+                    if (FAILED(hr))
+                        return hr;
+                    if (staged.cpu == nullptr)
+                        return R5_UNEXPECTED;
+                    std::memcpy(staged.cpu, &stream.detector, sizeof(level_emissive::Detector));
+                    detector = staged.gpu;
+                }
+            }
+            if (g.mesh->influences != 0u)
             {
                 hr = uploadPalette(arena, g.palette, p.palette);
                 if (FAILED(hr))
@@ -236,25 +259,37 @@ private:
                 const Prepared& p = prepared[i];
                 const std::uint32_t influences = g.mesh->influences;
 
-                ID3D12PipelineState* pso = pipeline_.pso(influences, bloom);
+                ID3D12PipelineState* pso = pipeline_.pso(influences, bloom,
+                    d.mode == level_emissive::Mode::Red, d.mode == level_emissive::Mode::Detector3);
                 if (pso == nullptr)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 list->SetPipelineState(pso);
 
                 // b0: world, vp, mode, affects bits (34 DWORDs).
                 std::uint32_t b0[EmissivePipeline::kConstantDwords]{};
                 std::memcpy(b0, g.world, 64);
-                std::memcpy(b0 + 16, vp, 64);
+                std::memcpy(b0 + 16, d.hud ? stream.hudViewProjection : vp, 64);
+                D3D12_VIEWPORT range = viewport;
+                if (d.hud)
+                    range.MaxDepth = level_emissive::kHudMaxDepth;
+                list->RSSetViewports(1, &range);
                 b0[32] = static_cast<std::uint32_t>(d.mode);
                 b0[33] = bitsOf(stream.affects);
                 list->SetGraphicsRoot32BitConstants(EmissivePipeline::kRootConstants,
                     EmissivePipeline::kConstantDwords, b0, 0);
 
-                if (influences == 1u)
+                if (influences != 0u)
                     list->SetGraphicsRootConstantBufferView(EmissivePipeline::kRootPalette,
                         p.palette);
                 list->SetGraphicsRootDescriptorTable(EmissivePipeline::kTableAlbedo,
                     p.albedo);
+                if (d.mode == level_emissive::Mode::Detector3)
+                {
+                    list->SetGraphicsRootConstantBufferView(EmissivePipeline::kRootDetector,
+                        detector);
+                    list->SetGraphicsRootDescriptorTable(EmissivePipeline::kTableNumbers,
+                        p.numbers);
+                }
 
                 list->IASetVertexBuffers(0, 1, &p.vbv);
                 list->IASetIndexBuffer(&p.ibv);
@@ -283,7 +318,7 @@ private:
         if (FAILED(hr))
             return hr;
         if (staged.cpu == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (palBytes != 0)
             std::memcpy(staged.cpu, palette.data(), static_cast<std::size_t>(palBytes));
         std::memset(staged.cpu + static_cast<std::size_t>(palBytes), 0,

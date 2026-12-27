@@ -58,7 +58,7 @@ inline constexpr char vsEntry[] = "VSMain";
 inline constexpr char psEntry[] = "PSMain";
 inline constexpr char vsProfile[] = "vs_5_0";
 inline constexpr char psProfile[] = "ps_5_0";
-// Preprocessor switches set per compile: TRANSPARENT_FAMILY to "1".."6" and
+// Preprocessor switches set per compile: TRANSPARENT_FAMILY to "1".."14" and
 // TRANSPARENT_ONE_BONE to "0" (rigid) or "1" (one bone).
 inline constexpr char familyDefine[] = "TRANSPARENT_FAMILY";
 inline constexpr char influencesDefine[] = "TRANSPARENT_ONE_BONE";
@@ -88,6 +88,11 @@ cbuffer TransparentConstants : register(b0)
     row_major float4x4 view;
     float4 eyeTime;
     float4 material;
+    float4 actorParams;
+    float4 affectParams;
+    float4 hudParams;
+    float4 hudDrops;
+    float4 screen;
 };
 
 #if TRANSPARENT_ONE_BONE
@@ -133,6 +138,7 @@ struct VSInput
     float2 uv : TEXCOORD0;
 #if TRANSPARENT_ONE_BONE
     uint4 joints : BLENDINDICES0;
+    float4 weights : BLENDWEIGHT0;
 #endif
     float3 normal : NORMAL0;
 #endif
@@ -182,27 +188,45 @@ VSOutput VSMain(VSInput input)
     float3 localPos = input.position;
     float3 localN = input.normal;
 #if TRANSPARENT_ONE_BONE
-    uint bone = input.joints.x;
-    uint base = bone * 3u;
-    localPos = float3(
-        orderedDot4(float4(localPos, 1.0f), boneRows[base]),
-        orderedDot4(float4(localPos, 1.0f), boneRows[base + 1u]),
-        orderedDot4(float4(localPos, 1.0f), boneRows[base + 2u]));
-    localN = float3(
-        orderedDot4(float4(localN, 0.0f), boneRows[base]),
-        orderedDot4(float4(localN, 0.0f), boneRows[base + 1u]),
-        orderedDot4(float4(localN, 0.0f), boneRows[base + 2u]));
+    // R4 skinning_1..4; unused slots carry weight zero.
+    float3 skinnedPos = float3(0.0f, 0.0f, 0.0f);
+    float3 skinnedN = float3(0.0f, 0.0f, 0.0f);
+    [unroll] for (uint k = 0; k < 4; ++k)
+    {
+        uint base = input.joints[k] * 3u;
+        skinnedPos += input.weights[k] * float3(
+            orderedDot4(float4(localPos, 1.0f), boneRows[base]),
+            orderedDot4(float4(localPos, 1.0f), boneRows[base + 1u]),
+            orderedDot4(float4(localPos, 1.0f), boneRows[base + 2u]));
+        skinnedN += input.weights[k] * float3(
+            orderedDot4(float4(localN, 0.0f), boneRows[base]),
+            orderedDot4(float4(localN, 0.0f), boneRows[base + 1u]),
+            orderedDot4(float4(localN, 0.0f), boneRows[base + 2u]));
+    }
+    localPos = skinnedPos;
+    localN = skinnedN;
 #endif
     float4 local4 = float4(localPos, 1.0f);
     float4 worldPos = mul(local4, world);
     output.position = mul(worldPos, viewProjection);
     float3 wsN = mul(float4(localN, 0.0f), world).xyz;
+#if TRANSPARENT_FAMILY == 15
+    output.reflection = wsN; // models_pda_screen.vs RDrops
+#endif
     float3 normWsN = safeNormalize(wsN);
     float3 viewPos = mul(worldPos, view).xyz;
     float3 viewN = mul(float4(wsN, 0.0f), view).xyz;
     output.uv = input.uv;
-#if TRANSPARENT_FAMILY == 1 || TRANSPARENT_FAMILY == 4 || TRANSPARENT_FAMILY == 6
+#if TRANSPARENT_FAMILY == 1 || TRANSPARENT_FAMILY == 4 || TRANSPARENT_FAMILY == 6 || TRANSPARENT_FAMILY >= 11
     output.fade = abs(dot(safeNormalize(viewPos), safeNormalize(viewN)));
+#endif
+#if TRANSPARENT_FAMILY >= 8 && TRANSPARENT_FAMILY <= 10
+    // R4 model_distort.vs: rim fade, fog from the model-space position.
+    output.fade = 1.0f - abs(dot(safeNormalize(viewPos), safeNormalize(viewN)));
+    // model_distort4ghost.vs: 1.3 times the same rim fade.
+    if (material.w != 0.0f)
+        output.fade *= material.w;
+    output.fog = saturate(dot(local4, fogPlane));
 #endif
 #if TRANSPARENT_FAMILY == 2 || TRANSPARENT_FAMILY == 3
     float3 N =
@@ -234,6 +258,37 @@ VSOutput VSMain(VSInput input)
     return output;
 }
 
+// R4 `timers`: (t, 10t, t/10, sin t).
+float4 timeWords()
+{
+    float t = eyeTime.w;
+    return float4(t, t * 10.0f, t / 10.0f, sin(t));
+}
+
+float hudNoise(float2 co)
+{
+    return frac(sin(dot(co, float2(12.9898f, 78.233f))) * 43758.5453f) * 0.5f;
+}
+
+#if TRANSPARENT_FAMILY == 15
+// screenspace_hud_raindrops.h ssfx_process_drops intensity (z); hudDrops.z
+// carries ssfx_hud_drops_2.x.
+float dropAmount(float4 droplets, float speed, float intensity)
+{
+    float dropsFrac = 1.0f - frac(droplets.w + hudDrops.x * speed);
+    return saturate(dropsFrac * droplets.x - hudDrops.z) * intensity;
+}
+#endif
+
+// Sight flicker during an emission (R4 random(timers.xz) > mig).
+bool flicker()
+{
+    float4 t = timeWords();
+    float h = frac(cos(dot(t.xz,
+        float2(23.14069263277926, 2.665144142690225f))) * 12345.6789f);
+    return h > 1.0f - 2.0f * affectParams.x;
+}
+
 float4 PSMain(VSOutput input) : SV_Target0
 {
 #if TRANSPARENT_FAMILY == 1
@@ -252,6 +307,17 @@ float4 PSMain(VSOutput input) : SV_Target0
     float4 base = baseTex.Sample(trilinearWrap, input.uv);
     float fadeTerm = dot((input.fade * 0.9f).xxx, (0.33f).xxx);
     return float4(base.rgb, base.a * fadeTerm * input.fog * input.fog);
+#elif TRANSPARENT_FAMILY == 8
+    // R4 particle_hard.ps with c = fade; thermal hotness is not applied.
+    float4 result = input.fade * baseTex.Sample(levelSampler, input.uv);
+    clip(result.a - (0.01f / 255.0f));
+    result.a *= input.fog * input.fog;
+    return result;
+#elif TRANSPARENT_FAMILY == 9 || TRANSPARENT_FAMILY == 10
+    // R4 particle_distort.ps with s_distort = s_base.
+    float4 base = baseTex.Sample(trilinearWrap, input.uv);
+    float factor = base.a * dot(input.fade.xxx, (0.33f).xxx);
+    return float4(base.rgb, factor * input.fog * input.fog);
 #elif TRANSPARENT_FAMILY == 2
     float4 base = baseTex.Sample(levelSampler, input.uv);
     float3 b =
@@ -259,6 +325,58 @@ float4 PSMain(VSOutput input) : SV_Target0
             base.rgb, base.a);
     float3 color = lerp(fogColor.rgb, input.light * b * 2.0f, input.fog);
     return float4(color, base.a * input.fog * input.fog);
+#elif TRANSPARENT_FAMILY == 11
+    // R4 models_condition.ps.
+    float4 base = baseTex.Sample(levelSampler, input.uv);
+    float wear = actorParams.z;
+    base.a = input.uv.x < wear ? 1.0f : 0.0f;
+    base.r += 0.5f < wear ? 0.0f : 0.5f;
+    base.g -= 0.25f < wear ? 0.0f : 0.5f;
+    base.rgb += hudNoise(input.uv * timeWords().z) *
+        affectParams.x * affectParams.x * 30.0f;
+    return base;
+#elif TRANSPARENT_FAMILY == 12
+    // R4 models_exohealth.ps.
+    float4 t = timeWords();
+    float problems = cos((frac(t.z * 4.0f) - 0.5f) * 3.1416f) * 2.0f - 0.8f;
+    float band = 0.3f;
+    float2 uv = input.uv;
+    uv.y -= (affectParams.x > 0.15f && uv.x > problems - band && uv.x < problems + band) ?
+        cos(4.71f * (uv.x - problems) / band) * sin(frac(t.z) * 6.2831f * 90.0f) *
+            (affectParams.x / 10.0f) * (band - abs(uv.x - problems)) / band : 0.0f;
+    float4 base = baseTex.Sample(levelSampler, uv);
+    base.r += clamp(1.0f - actorParams.y, 0.0f, 0.5f) * base.a;
+    base.g += clamp(0.5f - abs(actorParams.y - 0.5f), 0.0f, 0.5f) * base.a;
+    base.rgb += hudNoise(uv * t.z) * affectParams.x * 2.0f;
+    return float4(base.rgb, 1.0f);
+#elif TRANSPARENT_FAMILY == 13
+    // R4 models_lfo_light_dot_weapons.ps: screen-centred dot.
+    float factor = screen.y / 2160.0f;
+    factor = factor * (1.0f / (hudParams.z / 0.45f)) * 0.75f;
+    float size = 512.0f * factor;
+    float2 pos = input.position.xy - (screen.xy - size) / 2.0f;
+    pos = (pos - 0.5f) / factor + 0.5f;
+    float4 dot_ = baseTex.Load(int3(int2(pos), 0)) * hudParams.x;
+    return float4(dot_.rgb, flicker() ? 0.0f : dot_.a);
+#elif TRANSPARENT_FAMILY == 15
+    // R4 models_pda_screen.ps without the emission glitches: the screen
+    // texture (hemiTex, s_vp2) * 0.7 plus the drops' white; alpha is
+    // m_affects.z (screen.z, the screen vision) plus that white. baseTex is fx\hud_rain.
+    float4 layer0 = baseTex.Sample(levelSampler,
+        (input.uv + float2(0.0f, -hudDrops.x * 0.01f)) * float2(1.5f, 0.75f));
+    float4 layer1 = baseTex.Sample(levelSampler, input.uv * float2(5.0f, 3.0f));
+    float amount = dropAmount(layer0, 0.1f, 0.2f) + dropAmount(layer1, 0.2f, 1.0f);
+    amount *= saturate(input.reflection.y) * hudDrops.y;
+    float extra = saturate(layer0.x + layer1.x) * amount * 0.25f;
+    float3 vp2 = hemiTex.Sample(levelSampler, input.uv).rgb * 0.7f;
+    if (screen.w > 0.41f)
+        vp2 = float3(0.0f, 0.0f, 0.0f);
+    return float4(vp2 + extra, screen.z + extra);
+#elif TRANSPARENT_FAMILY == 14
+    // R4 models_exoscreen.ps.
+    float4 base = baseTex.Sample(levelSampler, input.uv);
+    base.rgb += hudNoise(input.uv * timeWords().z) * affectParams.x * 2.0f;
+    return float4(base.rgb, base.a * input.fade);
 #elif TRANSPARENT_FAMILY == 3
     float4 base = baseTex.Sample(levelSampler, input.uv);
     float3 color = lerp(fogColor.rgb, input.light * base.rgb * 2.0f,
@@ -288,12 +406,17 @@ struct Constants
     float view[16];
     float eyeTime[4];
     float material[4];
+    float actorParams[4];
+    float affectParams[4];
+    float hudParams[4];
+    float hudDrops[4];
+    float screen[4];
 };
 
-static_assert(sizeof(Constants) == 336,
-    "level_transparent_shader::Constants must be 336 bytes");
-static_assert(sizeof(Constants) / sizeof(std::uint32_t) == 84,
-    "transparent constants must hold eighty-four 32-bit words");
+static_assert(sizeof(Constants) == 416,
+    "level_transparent_shader::Constants must be 416 bytes");
+static_assert(sizeof(Constants) / sizeof(std::uint32_t) == 104,
+    "transparent constants must hold 104 32-bit words");
 static_assert(offsetof(Constants, forward) == 0,
     "forward must start at 0");
 static_assert(offsetof(Constants, world) == 176,
@@ -304,5 +427,7 @@ static_assert(offsetof(Constants, eyeTime) == 304,
     "eyeTime must start at 304");
 static_assert(offsetof(Constants, material) == 320,
     "material must start at 320");
+static_assert(offsetof(Constants, actorParams) == 336 && offsetof(Constants, screen) == 400,
+    "sight words must start at 336");
 
 } // namespace level_transparent_shader

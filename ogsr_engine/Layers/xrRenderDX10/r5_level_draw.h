@@ -30,6 +30,10 @@ bool enqueueLevelView(const level_view::View& view, const LevelDrawOptions& opti
 // N3 live producer. Returns true only after the complete view is copied into
 // bounded backend-owned storage. An accepted sampled view has a non-empty
 // directory; an empty directory records no image evidence.
+void discardOrphanLiveViews();
+// Highest per-frame upload arena use and its page count since start.
+void levelArenaPeak(unsigned long long& bytes, unsigned& pages);
+unsigned long long levelArenaLast(); // use of the last recorded frame
 bool enqueueLiveView(const level_view::View& view);
 
 // N8 M1 GA crash diagnostic: after a failed enqueueLiveView, the first

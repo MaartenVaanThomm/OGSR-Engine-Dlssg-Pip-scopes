@@ -88,6 +88,8 @@
 #include "r5_native_model_bind.h"
 #include "r5_native_pipeline.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -212,7 +214,7 @@ public:
         if (mode_ == Mode::Unset)
             mode_ = deferred ? Mode::Deferred : Mode::Legacy;
         else if ((mode_ == Mode::Deferred) != deferred)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (deferred)
         {
             if (models == nullptr || bindings == nullptr)
@@ -647,7 +649,7 @@ private:
         if (cache_)
             return S_OK;
         if (mode_ != Mode::Legacy)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
@@ -700,7 +702,7 @@ private:
         if (device == nullptr)
             return E_POINTER;
         if (mode_ != Mode::Deferred)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         HRESULT hr = compileModelVariant(level_rigid::deferredSource,
             "level_rigid_deferred_model", "LevelRigidConstants",
             static_cast<UINT>(sizeof(level_rigid::DeferredConstants)),

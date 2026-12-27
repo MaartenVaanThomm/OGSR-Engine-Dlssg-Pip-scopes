@@ -425,6 +425,7 @@ bool equipmentExhausted = false;
 std::mutex equipmentMutex;
 const void* equipmentVisual{};
 unsigned equipmentCounter = 0;
+char equipmentSection[128]{"-"};
 
 void equipmentEnsureGate()
 {
@@ -458,7 +459,13 @@ unsigned levelEquipmentSlot(const void* renderVisual, unsigned& lifetime)
     return 1;
 }
 
-unsigned levelEquipmentBind(const void* renderVisual)
+void levelEquipmentSection(char* out, unsigned size)
+{
+    std::lock_guard<std::mutex> lock(equipmentMutex);
+    strncpy_s(out, size, equipmentSection, _TRUNCATE);
+}
+
+unsigned levelEquipmentBind(const void* renderVisual, const char* section)
 {
     equipmentEnsureGate();
     if (!equipmentGateOn || !renderVisual)
@@ -466,6 +473,7 @@ unsigned levelEquipmentBind(const void* renderVisual)
     std::lock_guard<std::mutex> lock(equipmentMutex);
     if (equipmentExhausted)
         return 0;
+    strncpy_s(equipmentSection, section && *section ? section : "-", _TRUNCATE);
     if (equipmentVisual == renderVisual)
         return equipmentCounter;
     const unsigned next = equipmentCounter + 1;

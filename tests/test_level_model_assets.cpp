@@ -110,8 +110,19 @@ Geometry MakeGeometry(std::size_t count, float uv0 = 0.25f) {
     return g;
 }
 
+TEST(ModelAssets, FailedNameIsReportedOnce) {
+    level_model_surface::FailedNames failed;
+    CHECK(!failed.known("a"));
+    CHECK(failed.remember("a"));
+    CHECK(failed.known("a"));
+    CHECK(!failed.remember("a"));
+    CHECK(!failed.known("b"));
+    failed = {};
+    CHECK(!failed.known("a"));
+}
+
 TEST(ModelAssets, Constants) {
-    static_assert(maxImages == 512u);
+    static_assert(maxImages == 2048u);
     static_assert(maxGeometries == 4096u);
     static_assert(maxVertices == 1048576u);
     static_assert(maxImageBytes == (128ULL << 20));

@@ -5,6 +5,8 @@
 
 #include "level_ui_collect.h"
 #include "level_ui_native.h"
+#include "../xrRenderDX10/r5_device.h"
+#include "../xrRenderPC_R4/level_flare_bridge.h"
 #include "../../Include/r5_audit.h"
 
 dxUIRender UIRenderImpl;
@@ -29,6 +31,7 @@ void dxUIRender::SetShader(IUIShader& shader)
     if (HW.nativeOnly)
     {
         // Outside a capture a bind draws nothing; FlushPrimitive stops real draws.
+        m_worldShader = pShader->hShader._get();
         if (level_ui_tap::collecting())
             level_ui_native::bindShaderMetadata(pShader->hShader._get());
     }
@@ -150,7 +153,9 @@ void dxUIRender::StartPrimitive(u32 iMaxVerts, ePrimitiveType primType, ePointTy
     // 2E: while the native presenter captures, the UI is capture only. Vertices
     // go to CPU scratch and nothing is issued to D3D11.
     m_captureOnly = level_ui_tap::collecting();
-    if (m_captureOnly)
+    m_worldCapture = HW.nativeOnly && !m_captureOnly && pointType == pttLIT;
+    m_worldShader = nullptr;
+    if (m_captureOnly || m_worldCapture)
     {
         if (m_PointType == pttTL)
         {
@@ -190,7 +195,7 @@ void dxUIRender::FlushPrimitive()
         p_cnt = LIT_pv - LIT_start_pv;
         VERIFY(u32(p_cnt) <= m_iMaxVerts);
 
-        if (!m_captureOnly)
+        if (!m_captureOnly && !m_worldCapture)
         {
             RImplementation.Vertex.Unlock(u32(p_cnt), hGeom_LIT.stride());
             if (!HW.nativeOnly)
@@ -233,10 +238,15 @@ void dxUIRender::FlushPrimitive()
     default: NODEFAULT;
     }
 
-    // World-space primitives (bullet tracers, device screens) have no native
-    // presenter. Stop only when one would actually draw.
+    // World-space primitives other than bullet tracers (device screens) have no
+    // native presenter. Stop only when one would actually draw.
     if (HW.nativeOnly && !m_captureOnly && primCount > 0)
-        level_ui_native::unsupported("ui_world_draw");
+    {
+        if (!m_worldCapture || PrimitiveType != ptTriList)
+            level_ui_native::unsupported("ui_world_draw");
+        submitWorldBatch(std::ptrdiff_t(primCount) * 3);
+        primCount = 0;
+    }
 
     if (primCount > 0)
     {
@@ -263,10 +273,58 @@ void dxUIRender::FlushPrimitive()
     m_PointType = pttNone;
 }
 
+void dxUIRender::submitWorldBatch(std::ptrdiff_t count)
+{
+    ShaderElement* const element = m_worldShader ? m_worldShader->E[0]._get() : nullptr;
+    SPass* const pass = element && !element->passes.empty() ? element->passes[0]._get() : nullptr;
+    if (!pass || !pass->ps._get() || xr_strcmp(pass->ps._get()->cName.c_str(), "effects_bullet_tracer") != 0 ||
+        !pass->T || !m_worldIdentity)
+        level_ui_native::unsupported("ui_world_draw");
+
+    const char* textureName = nullptr;
+    for (const auto& stage : *pass->T)
+    {
+        CTexture* const texture = stage.second._get();
+        if (texture && texture->cName.size() && texture->cName.c_str()[0] != '$')
+            textureName = texture->cName.c_str();
+    }
+
+    // The flare loader caches one image, so keep the tracer's own reference.
+    static shared_str cachedName;
+    static std::shared_ptr<const level_post_pp::NoiseImage> cached;
+    if (textureName && (!cached || cachedName != textureName))
+    {
+        cached = level_flare_bridge::detail::load(textureName);
+        cachedName = textureName;
+    }
+
+    level_world_ui::logLine = [](const char* line) { Msg("%s", line); };
+    if (strstr(Core.Params, "-m3_omit_tracers"))
+    {
+        level_world_ui::drop("omit_switch", Device.dwFrame, size_t(count));
+        return;
+    }
+
+    level_world_ui::Stream stream;
+    stream.frame = Device.dwFrame;
+    static_assert(sizeof(stream.viewProjection) == sizeof(Fmatrix), "Fmatrix size mismatch");
+    std::memcpy(stream.viewProjection, &Device.mFullTransform, sizeof(stream.viewProjection));
+    stream.viewZ[0] = Device.mView._13;
+    stream.viewZ[1] = Device.mView._23;
+    stream.viewZ[2] = Device.mView._33;
+    stream.viewZ[3] = Device.mView._43;
+    stream.texture = cached;
+    static_assert(sizeof(FVF::LIT) == sizeof(level_world_ui::Vertex), "LIT layout mismatch");
+    stream.vertices.resize(size_t(count));
+    std::memcpy(stream.vertices.data(), LIT_start_pv, size_t(count) * sizeof(FVF::LIT));
+    r5::enqueueWorldUi(std::move(stream)); // drops are counted and logged inside
+}
+
 void dxUIRender::CacheSetXformWorld(const Fmatrix& M)
 {
     if (HW.nativeOnly)
     {
+        m_worldIdentity = std::memcmp(&M, &Fidentity, sizeof(Fmatrix)) == 0;
         if (level_ui_tap::collecting())
             level_ui_native::unsupported("ui_world_transform");
         return;

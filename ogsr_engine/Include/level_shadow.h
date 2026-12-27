@@ -102,6 +102,7 @@ struct Static {
     uint32_t image = UINT32_MAX;
     float alphaRef = 0;
     uint32_t uvOffset = 0;
+    bool lowered = false; // terrain_high caster: R4 shadow_direct_terrain draws it 0.1 lower
 };
 
 enum class TreeMode : uint32_t { Trunk = 1, Still = 2, Branch = 3 };

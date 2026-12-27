@@ -27,6 +27,7 @@ struct Record {
     uint64_t frame = 0;
     uint32_t play = 0;
     uint32_t generation = 0;
+    uint32_t exposureGeneration = 0; // equals generation unless cuts keep exposure
     uint32_t width = 0;
     uint32_t height = 0;
     float view[16]{};
@@ -38,6 +39,7 @@ struct Record {
     uint32_t jitterPeriod = kDefaultJitterPeriod;
     uint32_t historySlot = 0;
     bool historyValid = false;
+    bool cameraCut = false; // a camera cut dropped the history this frame would have used
     bool aaEnabled = true;
     float exposure = 1.f;
     bool exposureRecorded = false;
@@ -123,17 +125,21 @@ public:
         ViewState& s = state_[index(view)];
         if (s.hasFrame && frame <= s.lastFrame) { error = "frame_not_monotonic"; return false; }
         bool newGeneration = false;
+        bool newExposure = false;
         if (s.hasSize && (width != s.width || height != s.height)) {
             // A resize is a generation change: history from the old size dies.
             newGeneration = true;
+            newExposure = true;
             s.historyValid = false;
         }
         if (s.hasFrame && s.aaEnabled != aaEnabled) {
             // AA transitions cut history; the device-frame phase continues.
             newGeneration = true;
+            newExposure = newExposure || !keepExposure_;
             s.historyValid = false;
         }
         if (newGeneration) ++s.generation;
+        if (newExposure) ++s.exposureGeneration;
         s.aaEnabled = aaEnabled;
         s.hasSize = true;
         s.width = width;
@@ -141,6 +147,7 @@ public:
         out.viewId = view;
         out.frame = frame;
         out.generation = s.generation;
+        out.exposureGeneration = s.exposureGeneration;
         out.width = width;
         out.height = height;
         out.aaEnabled = aaEnabled;
@@ -154,6 +161,8 @@ public:
         s.jitterPeriod = out.jitterPeriod;
         out.historySlot = static_cast<uint32_t>(frame % kHistorySlotsPerView);
         out.historyValid = aaEnabled && s.historyValid;
+        out.cameraCut = aaEnabled && s.cameraCut && !newGeneration;
+        s.cameraCut = false;
         out.exposure = s.exposure;
         out.exposureRecorded = s.exposureRecorded;
         if (!validateRecord(out, error)) return false;
@@ -176,6 +185,22 @@ public:
         // History dies; the device-frame jitter sequence does not restart.
         ViewState& s = state_[index(view)];
         ++s.generation;
+        ++s.exposureGeneration;
+        s.historyValid = false;
+        s.cameraCut = false;
+    }
+
+    // R4's luminance adapts on through camera cuts and AA changes. Strict
+    // native sets this; hybrid restarts exposure with every generation.
+    void keepExposure(bool keep) { keepExposure_ = keep; }
+
+    // Camera jump: temporal history dies as in cut(). Exposure survives when
+    // keepExposure is set.
+    void cameraCut(ViewId view) {
+        ViewState& s = state_[index(view)];
+        ++s.generation;
+        if (!keepExposure_) ++s.exposureGeneration;
+        s.cameraCut = s.cameraCut || s.historyValid;
         s.historyValid = false;
     }
 
@@ -211,6 +236,8 @@ private:
         uint32_t width = 0;
         uint32_t height = 0;
         uint32_t generation = 1;
+        uint32_t exposureGeneration = 1;
+        bool cameraCut = false;
         uint32_t jitterPeriod = kDefaultJitterPeriod;
         bool historyValid = false;
         bool aaEnabled = true;
@@ -219,6 +246,7 @@ private:
     };
     static size_t index(ViewId v) { return static_cast<size_t>(v); }
     ViewState state_[2]{};
+    bool keepExposure_ = false;
 };
 
 } // namespace level_frame

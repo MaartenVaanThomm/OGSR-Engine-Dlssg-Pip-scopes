@@ -1,5 +1,7 @@
 #include "StdAfx.h"
 #include "light.h"
+#include "r5_options.h"
+#include "../../Include/level_local.h"
 
 constexpr float RSQRTDIV2 = 0.70710678118654752440084436210485f;
 
@@ -367,14 +369,23 @@ void light::optimize_smap_size()
     const float factor = ps_r2_ls_squality * factor0 * factor1 * factor3 * factor4;
 
     // final size calc
-    const u32 max_size = RImplementation.o.lights_smapsize <= static_cast<u32>(ps_ssfx_shadows.y) ? RImplementation.o.lights_smapsize : static_cast<u32>(ps_ssfx_shadows.y);
+    u32 max_size = RImplementation.o.lights_smapsize <= static_cast<u32>(ps_ssfx_shadows.y) ? RImplementation.o.lights_smapsize : static_cast<u32>(ps_ssfx_shadows.y);
+    u32 min_size = static_cast<u32>(ps_ssfx_shadows.x);
+    if (r5_options::substitute()) // never past the native shadow array
+    {
+        const auto range = level_local::substitutedEdges(min_size, max_size);
+        min_size = range.minimum;
+        max_size = range.maximum;
+    }
 
-    const u32 _size = std::clamp<u32>(iFloor(factor * SMAP_adapt_optimal), static_cast<u32>(ps_ssfx_shadows.x), max_size);
+    const u32 _size = std::clamp<u32>(iFloor(factor * SMAP_adapt_optimal), min_size, max_size);
 
     const int _epsilon = iCeil(float(_size) * 0.01f);
     int _diff = _abs(int(_size) - int(_cached_size));
 
     X.S.size = (_diff >= _epsilon) ? _size : _cached_size;
+    if (r5_options::substitute()) // the cached edge may predate the current range
+        X.S.size = level_local::clampEdge(X.S.size, min_size, max_size);
 
     // make N pixel border
     X.S.view.build_camera_dir(L_pos, L_dir, L_up);

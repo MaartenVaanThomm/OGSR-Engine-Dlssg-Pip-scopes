@@ -21,7 +21,7 @@ try {
         }
     }
 } finally {
-    if (-not $GameProcess.HasExited) { $GameProcess.Kill($true) }
+    if (-not $GameProcess.HasExited) { $GameProcess.Kill() }
     $GameProcess.WaitForExit()
     $rows | Export-Csv -LiteralPath $OutputFile -NoTypeInformation
 }

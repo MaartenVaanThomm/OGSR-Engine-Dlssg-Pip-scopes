@@ -4,6 +4,7 @@
 
 #include "level_post_pp.h"
 
+#include <cmath>
 #include <cstdint>
 #include <memory>
 
@@ -21,7 +22,49 @@ struct Quad
     float corners[4][4]{};
     float color[4]{};
     std::shared_ptr<const level_post_pp::NoiseImage> texture;
+    // Sun disc only: effects\\moon writes without blending, effects\\sun adds.
+    bool opaque = false;
 };
+
+// R4 combine_2_naa's generate_flare (effects_flare.h), "new_shader_flare".
+struct Lens
+{
+    float sunUv[2]{-1.f, -1.f};
+    float sunColor[3]{};
+    float blend = 0.f; // m_flare_params.y
+    std::shared_ptr<const level_post_pp::NoiseImage> noise; // fx\\blue_noise
+};
+
+// R4 get_sun_uv(). viewProjection is row-vector (clip = p * VP). Quirk kept:
+// the projected point is opposite the sun (sunDirection is the light's travel),
+// and it is used only while that point is behind the camera (w <= 0).
+inline void sunUv(float out[2], const float eye[3], const float sunDirection[3],
+    const float viewProjection[16]) noexcept
+{
+    const float y = sunDirection[1];
+    const float distance = 100.f * std::sqrt(1.f - y * y > 0.f ? 1.f - y * y : 0.f);
+    float point[4] = {0.f, 0.f, 0.f, 1.f};
+    for (int i = 0; i < 3; ++i)
+        point[i] = distance * sunDirection[i] + eye[i];
+    float clip[4]{};
+    for (int j = 0; j < 4; ++j)
+        for (int i = 0; i < 4; ++i)
+            clip[j] += point[i] * viewProjection[i * 4 + j];
+    if (clip[3] <= 0.f && clip[3] != 0.f)
+    {
+        out[0] = (clip[0] + clip[3]) * .5f / clip[3];
+        out[1] = (clip[3] - clip[1]) * .5f / clip[3];
+    }
+    else
+        out[0] = out[1] = -1.f;
+}
+
+// Whether the term can change a pixel. A black sun or zero blend adds nothing
+// in R4, so the native frame then keeps the pass without the flare code.
+inline bool lensVisible(const Lens& lens) noexcept
+{
+    return lens.blend > 0.f && (lens.sunColor[0] > 0.f || lens.sunColor[1] > 0.f || lens.sunColor[2] > 0.f);
+}
 
 // Fcolor::get() floors each channel to a byte and clamps it.
 inline float quantize(float value) noexcept

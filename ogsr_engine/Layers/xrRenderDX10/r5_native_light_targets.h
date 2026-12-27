@@ -48,6 +48,8 @@
 
 #include "../../Include/level_local.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -77,7 +79,9 @@ public:
     // except slot 11 which is a Texture2DArray; local slots are
     // non-owned, rewritten fresh by DeferredPass::record; null when
     // local shadowing is off or the second cookie is unused).
-    static constexpr UINT kSrvCount = 14;
+    static constexpr UINT kSrvCount = 15;
+    // 14: owned copy of the sky-only Scene, taken before the resolve (M3).
+    static constexpr UINT kSkySrv = 14;
     static constexpr UINT kEnvSrvStart = 5;
     static constexpr UINT kShadowSrvStart = 7;
     static constexpr UINT kCameraDepthSrv = 10;
@@ -108,6 +112,7 @@ public:
                 footprints_[i] = other.footprints_[i];
                 readbackBytes_[i] = other.readbackBytes_[i];
             }
+            skyCopy_ = std::move(other.skyCopy_);
             rtvHeap_ = std::move(other.rtvHeap_);
             srvHeap_ = std::move(other.srvHeap_);
             rtvStride_ = other.rtvStride_;
@@ -227,6 +232,9 @@ public:
         return S_OK;
     }
 
+    // Rests in PIXEL_SHADER_RESOURCE between recordings.
+    ID3D12Resource* skyCopy() const { return skyCopy_.Get(); }
+
     ID3D12Resource* texture(Plane plane) const
     {
         const unsigned index = static_cast<unsigned>(plane);
@@ -288,14 +296,14 @@ public:
         if (!sized_ || !sampled_)
         {
             captured_ = false;
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         for (unsigned i = 0; i < kPlaneCount; ++i)
         {
             if (!textures_[i] || !readbacks_[i])
             {
                 captured_ = false;
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
         }
 
@@ -334,9 +342,9 @@ public:
         if (index >= kPlaneCount)
             return E_INVALIDARG;
         if (!sized_ || !sampled_ || !captured_ || !readbacks_[index])
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (width_ == 0 || height_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         const UINT64 tightRow =
             static_cast<UINT64>(width_) * static_cast<UINT64>(pixelBytes(index));
@@ -344,15 +352,15 @@ public:
         if (footprint.RowPitch < tightRow || footprint.Height != height_ ||
             footprint.Width != width_)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         const UINT64 totalBytes = readbackBytes_[index];
         if (totalBytes == 0 || totalBytes > kMaxReadbackBytes)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         const UINT64 tightBytes = tightRow * static_cast<UINT64>(height_);
         if (tightBytes == 0 || tightBytes > kMaxReadbackBytes)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const std::size_t outBytes = static_cast<std::size_t>(tightBytes);
         try
         {
@@ -488,6 +496,14 @@ private:
             if (FAILED(hr) || !textures_[i])
                 return FAILED(hr) ? hr : E_FAIL;
         }
+        D3D12_RESOURCE_DESC sky = textureDesc(width, height, planeFormat(3));
+        sky.Flags = D3D12_RESOURCE_FLAG_NONE;
+        const HRESULT skyHr = device->CreateCommittedResource(&heap,
+            D3D12_HEAP_FLAG_NONE, &sky,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, nullptr,
+            IID_PPV_ARGS(&skyCopy_));
+        if (FAILED(skyHr) || !skyCopy_)
+            return FAILED(skyHr) ? skyHr : E_FAIL;
         return S_OK;
     }
 
@@ -514,7 +530,7 @@ private:
         srvStride_ = device->GetDescriptorHandleIncrementSize(
             D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
         if (rtvStride_ == 0 || srvStride_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         return S_OK;
     }
 
@@ -534,6 +550,16 @@ private:
 
         D3D12_CPU_DESCRIPTOR_HANDLE srvBase =
             srvHeap_->GetCPUDescriptorHandleForHeapStart();
+        {
+            D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+            view.Format = planeFormat(3);
+            view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            view.Texture2D.MipLevels = 1;
+            D3D12_CPU_DESCRIPTOR_HANDLE sky = srvBase;
+            sky.ptr += static_cast<SIZE_T>(srvStride_) * kSkySrv;
+            device->CreateShaderResourceView(skyCopy_.Get(), &view, sky);
+        }
         {
             D3D12_SHADER_RESOURCE_VIEW_DESC view{};
             view.Format = DXGI_FORMAT_R32_UINT;
@@ -647,7 +673,7 @@ private:
                 placed.Footprint.Depth != 1 ||
                 placed.Footprint.RowPitch < tightRow)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             footprints_[i] = placed.Footprint;
             readbackBytes_[i] = totalBytes;
@@ -694,6 +720,7 @@ private:
             footprints_[i] = D3D12_SUBRESOURCE_FOOTPRINT{};
             readbackBytes_[i] = 0;
         }
+        skyCopy_.Reset();
         rtvHeap_.Reset();
         srvHeap_.Reset();
         rtvStride_ = 0;
@@ -713,6 +740,7 @@ private:
     }
 
     Microsoft::WRL::ComPtr<ID3D12Resource> textures_[kPlaneCount];
+    Microsoft::WRL::ComPtr<ID3D12Resource> skyCopy_;
     Microsoft::WRL::ComPtr<ID3D12Resource> readbacks_[kPlaneCount];
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtvHeap_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> srvHeap_;

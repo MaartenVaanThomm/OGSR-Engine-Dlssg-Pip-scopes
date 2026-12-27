@@ -19,9 +19,18 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace level_reticle {
+
+// The main view's ACES CDL, for the scope samples the lens shader reads.
+struct ScopeGrade
+{
+    float color[3];
+    float exposure;
+    float saturation;
+};
 
 inline constexpr float kMarkedUvXThreshold = 1.5f;
 inline constexpr float kFlagThreshold = 0.5f;
@@ -505,6 +514,14 @@ struct TextureIdentity {
     std::shared_ptr<const std::vector<std::uint8_t>> ownedPixels{};
 };
 
+// R4's values for the constants the compiled reticle shaders read beyond the exports.
+struct R4Globals {
+    bool valid = false; // native-only harvest
+    Vec4 timers{}, fogParams{}, fogColor{}, ambient{}, hemiColor{}, sunColor{}, sunDir{};
+    Vec4 eyePosition{}, screenParams{};
+    std::array<Vec4, 8> eyecup{}; // PEC_C .. PEC_P
+};
+
 struct Draw {
     std::uint32_t ordinal = 0;
     float sortKey = 0.f;
@@ -531,6 +548,9 @@ struct Draw {
     std::vector<Vertex> inputVertices{};
     std::vector<Vertex> vertices{};
     BatchStats stats{};
+    Vec4 lMaterial{}; // R4 L_material of this draw
+    // Further file textures of the R4 pass, by sampler name.
+    std::vector<std::pair<std::string, TextureIdentity>> r4Textures{};
 };
 
 struct Counts {
@@ -577,6 +597,7 @@ struct CoverageEstimate {
 };
 
 struct Stream {
+    R4Globals r4{};
     bool active = false;
     std::uint32_t frame = 0;
     std::uint32_t play = 0;
@@ -809,11 +830,21 @@ inline const char* rejectReasonName(RejectReason r) {
 //   shader_option_skinning() < 0  (SKIN_NONE)  -> "3dss_reticle"
 //   shader_option_skinning() == 0 (RM_SINGLE)  -> "3dss_reticle_0"
 //   shader_option_skinning() 1..4 (skinned)    -> "3dss_reticle_1".."_4"
-// Only the non-skinned and rigid single-bone variants are valid for the rigid
-// reticle pass; skinned variants (_1.._4) and arbitrary suffixes are rejected.
+// Skinned vertices are skinned on the CPU (skinReticleVertex), so every skin
+// layout is valid; arbitrary suffixes are rejected.
 inline bool isReticleVsName(std::string_view vsName) {
     const std::string vs = toLowerAscii(vsName);
-    return vs == "3dss_reticle" || vs == "3dss_reticle_0";
+    return vs == "3dss_reticle" ||
+           (vs.size() == 14u && vs.compare(0u, 13u, "3dss_reticle_") == 0 && vs[13] >= '0' && vs[13] <= '4');
+}
+
+// The VS suffix must be the layout the geometry was skinned with.
+inline bool reticleVsMatches(std::string_view vsName, std::uint32_t influences) {
+    if (!isReticleVsName(vsName) || influences > 4u)
+        return false;
+    if (influences == 0u)
+        return vsName.size() == 12u || vsName.back() == '0';
+    return vsName.size() == 14u && vsName.back() == static_cast<char>('0' + influences);
 }
 
 // Known E[0] / E[1] passes from 3dss.s:
@@ -892,7 +923,7 @@ inline bool isEligiblePsoPupilDraw(const Stream& s, const Draw& d) {
     const ShaderExports& ex = s.exports;
     const Vec4 pip = d.params.pipParams;
     const Vec4 pupil = s.eyecupPupil;
-    return s.active && s.counts.rejected == 0u && isValPsoPupilCandidate(d) &&
+    return s.active && isValPsoPupilCandidate(d) &&
            !d.vertices.empty() && (d.vertices.size() % 3u) == 0u &&
            hasValidTexturePayload(d.sBase) && hasValidTexturePayload(d.sInside) &&
            isFiniteVec4(pip) && pip.x > kFlagThreshold && pip.y > kFlagThreshold &&
@@ -1003,6 +1034,39 @@ inline Vertex buildVertexFromRigid(const Vec3& P,
     return o;
 }
 
+// R4 skin.h skinning_1..4: the weighted bone matrix applied to the position
+// and, without translation, to the normal, tangent and binormal. v carries the
+// packed joints and weights (level_skin::Vertex), palette the 3x4 bone rows.
+// False on a joint outside the palette.
+template <class SkinVertex, class Bone>
+inline bool skinReticleVertex(const SkinVertex& v, const Bone* palette, std::size_t bones,
+                              Vec3& P, Vec3& N, Vec3& T, Vec3& B) {
+    const Vec3 p{v.position[0], v.position[1], v.position[2]};
+    const Vec3 in[3] = {Vec3{v.normal[0], v.normal[1], v.normal[2]}, T, B};
+    Vec3 outP{}, out[3]{};
+    for (unsigned k = 0; k < 4u; ++k) {
+        const float w = v.weights[k];
+        if (w == 0.f)
+            continue;
+        if (v.joints[k] >= bones)
+            return false;
+        const float* r = palette[v.joints[k]].rows;
+        outP.x += w * (p.x * r[0] + p.y * r[1] + p.z * r[2] + r[3]);
+        outP.y += w * (p.x * r[4] + p.y * r[5] + p.z * r[6] + r[7]);
+        outP.z += w * (p.x * r[8] + p.y * r[9] + p.z * r[10] + r[11]);
+        for (unsigned i = 0; i < 3u; ++i) {
+            out[i].x += w * (in[i].x * r[0] + in[i].y * r[1] + in[i].z * r[2]);
+            out[i].y += w * (in[i].x * r[4] + in[i].y * r[5] + in[i].z * r[6]);
+            out[i].z += w * (in[i].x * r[8] + in[i].y * r[9] + in[i].z * r[10]);
+        }
+    }
+    P = outP;
+    N = out[0];
+    T = out[1];
+    B = out[2];
+    return true;
+}
+
 // Validates a published reticle stream for DX12 consumption.
 // Inactive streams must be empty. Active streams must have finite uniforms,
 // consistent counts, valid textures/geometry, and valid clamp rect if marked active.
@@ -1055,7 +1119,7 @@ inline bool validateStream(const Stream& s, std::string& error) {
             error = "reticle_non_finite_sort_key";
             return false;
         }
-        if (d.influences != 0u) {
+        if (!reticleVsMatches(d.vsName, d.influences)) {
             error = "reticle_unsupported_influences";
             return false;
         }
@@ -1138,6 +1202,39 @@ inline bool validateStream(const Stream& s, std::string& error) {
         return false;
     }
     return true;
+}
+
+// Publishes a harvested stream. A refused item was never appended, so it is
+// only counted; the accepted draws stay.
+inline void publishStream(Stream& s, bool keepAccepted = true) {
+    auto drop = [&s](RejectReason reason, const std::string& detail) {
+        s.active = false;
+        s.draws.clear();
+        s.counts.draws = 0u;
+        s.counts.inputTriangles = 0u;
+        s.counts.discardedTriangles = 0u;
+        s.counts.passedTriangles = 0u;
+        s.counts.expandedTriangles = 0u;
+        s.counts.emittedVertices = 0u;
+        s.counts.texturedDraws = 0u;
+        s.counts.insideDraws = 0u;
+        ++s.counts.rejected;
+        s.lastReject = reason;
+        s.lastRejectDetail = detail;
+    };
+    if (!keepAccepted && s.counts.rejected != 0u && !s.draws.empty()) {
+        // M1 (hybrid): any refusal clears the stream; the count stays.
+        --s.counts.rejected;
+        drop(s.lastReject, s.lastRejectDetail);
+    } else if (!s.draws.empty()) {
+        s.active = true;
+        std::string error;
+        if (!validateStream(s, error))
+            drop(RejectReason::BadGeometry, error);
+    } else if (s.counts.rejected == 0u) {
+        // Non-empty zoomed scope map yielded no reticle draw (e.g. only E[0]/E[1]).
+        drop(RejectReason::ShaderMismatch, "missing_reticle_element");
+    }
 }
 
 inline std::uint64_t digestStream(const Stream& s) {

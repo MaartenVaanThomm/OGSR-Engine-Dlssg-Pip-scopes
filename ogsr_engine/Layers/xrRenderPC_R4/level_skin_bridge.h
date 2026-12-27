@@ -72,6 +72,8 @@
 #include <cwchar>
 #include <limits>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -146,9 +148,12 @@ inline void normalizeSafe(float n[3])
     }
 }
 
-// Interactive preview by GPT-6.3 Astra (Codex). R4 FSkinned.cpp saturates
+// By GPT-6.3 Astra (Codex). R4 FSkinned.cpp saturates
 // the stored byte weights. Clamp finite source values before multiplication
 // to avoid integer overflow. Leave implicit residuals and replay untouched.
+// M3 (lead 27), Claude Sonnet 5.6: a non-finite weight becomes 0, the byte
+// R4's iFloor/clampr stores for it on x64 (int(NaN or inf) is INT_MIN).
+// changed bit i marks a replaced weight, bit i + 4 a non-finite one.
 inline bool preparePreviewWeights(float (&weights)[4], uint32_t influences,
     uint32_t& changed, const char*& error)
 {
@@ -161,8 +166,9 @@ inline bool preparePreviewWeights(float (&weights)[4], uint32_t influences,
         uint32_t bits = 0;
         std::memcpy(&bits, &weights[i], sizeof(bits));
         if ((bits & 0x7f800000u) == 0x7f800000u) {
-            error = "skin_weight_not_finite";
-            return false;
+            weights[i] = 0.f;
+            changed |= (1u << i) | (1u << (i + 4u));
+            continue;
         }
         if (weights[i] < 0.f || weights[i] > 1.f) {
             weights[i] = weights[i] < 0.f ? 0.f : 1.f;
@@ -298,6 +304,29 @@ inline bool packVertex(
         return false;
     }
     return true;
+}
+
+// Refusals caused by a model's own weight data (M3, by Claude Sonnet 5.6).
+// Such a model is left out and named; every other token stays fatal. The
+// residual bound is a limit of this producer: the 2026-12-24 scan of the OGSR
+// and GA meshes found no explicit sum above 1 beyond one byte step.
+inline bool isWeightRefusal(const char* error)
+{
+    if (!error)
+        return false;
+    for (const char* token : {"skin_weight_not_finite", "skin_weight_out_of_range", "skin_weight_sum", "skin_residual_range"})
+        if (std::strcmp(error, token) == 0)
+            return true;
+    return false;
+}
+
+// A source row as R4 draws it: finite explicit weights outside 0..1 are
+// clamped as FSkinned.cpp clamps their bytes; non-finite ones are rejected.
+inline bool packSourceVertex(const float position[3], const float normal[3], const uint16_t joints[4],
+    float (&weights)[4], uint32_t influences, uint32_t& changed, level_skin::Vertex& out, const char*& error)
+{
+    return preparePreviewWeights(weights, influences, changed, error) &&
+        packVertex(position, normal, joints, weights, influences, out, error);
 }
 
 } // namespace core
@@ -610,7 +639,8 @@ inline bool fillPalette(CKinematics* parent, uint32_t boneCount, std::vector<lev
 
 // Builds one portable row from the typed replica row. joints/weights keep the
 // shader's slot order; 2W stores its single weight on slot 1.
-inline bool packRow(const CSkeletonX::SSkinReplica& replica, uint32_t row, uint32_t influences, level_skin::Vertex& out, const char*& error)
+inline bool packRow(const CSkeletonX::SSkinReplica& replica, uint32_t row, uint32_t influences, level_skin::Vertex& out, const char*& error,
+    bool* nonFinite = nullptr)
 {
     float position[3] = {0.f, 0.f, 0.f};
     float normal[3] = {0.f, 0.f, 0.f};
@@ -676,19 +706,28 @@ inline bool packRow(const CSkeletonX::SSkinReplica& replica, uint32_t row, uint3
         break;
     }
     }
-    if (level_interactive::enabled()) {
-        uint32_t changed = 0;
-        if (!core::preparePreviewWeights(weights, influences, changed, error))
-            return false;
-        if (changed) {
-            static uint32_t reports = 0;
-            if (reports < 12u) {
-                ++reports;
-                Msg("N7SKINCLAMP %u row=%u influences=%u mask=%u", Device.dwFrame, row, influences, changed);
-            }
+    uint32_t changed = 0;
+    const bool packed = core::packSourceVertex(position, normal, joints, weights, influences, changed, out, error);
+    if (nonFinite && (changed >> 4u))
+        *nonFinite = true;
+    if (changed) {
+        static uint32_t reports = 0;
+        if (reports < 12u) {
+            ++reports;
+            Msg("N7SKINCLAMP %u row=%u influences=%u mask=%u", Device.dwFrame, row, influences, changed);
         }
     }
-    return core::packVertex(position, normal, joints, weights, influences, out, error);
+    return packed;
+}
+
+// A model drawn with R4's byte 0 for a non-finite weight, named once.
+inline void reportNonFinite(const char* model)
+{
+    static std::mutex mutex;
+    static std::set<std::string> logged;
+    const std::lock_guard<std::mutex> lock(mutex);
+    if (logged.insert(model ? model : "-").second)
+        Msg("R5SKINNAN %u weight_not_finite stored=0 name=%s", Device.dwFrame, model ? model : "-");
 }
 
 // Resolves (or builds once) the immutable geometry of one replica in the one
@@ -733,9 +772,10 @@ inline const GeometryEntry* geometryForHands(const Candidate& c, const char*& ou
 
     uint32_t maxJoint = 0;
     const char* error = nullptr;
+    bool nonFinite = false;
     for (uint32_t row = 0; row < c.replica.rows; ++row)
     {
-        if (!packRow(c.replica, row, c.influences, mesh->vb[row], error))
+        if (!packRow(c.replica, row, c.influences, mesh->vb[row], error, &nonFinite))
         {
             outError = error;
             return nullptr;
@@ -753,6 +793,8 @@ inline const GeometryEntry* geometryForHands(const Candidate& c, const char*& ou
         }
     }
 
+    if (nonFinite)
+        reportNonFinite(c.model);
     entry.geometry = mesh;
     entry.mesh = level_skin::meshHash(*mesh);
     entry.maxJoint = maxJoint;
@@ -760,14 +802,33 @@ inline const GeometryEntry* geometryForHands(const Candidate& c, const char*& ou
     return &inserted.first->second;
 }
 
+// True when the refused model is to be omitted; logs it once by name.
+inline bool omitRefused(const char* model, const char* error)
+{
+    if (!core::isWeightRefusal(error))
+        return false;
+    static std::mutex mutex;
+    static std::set<std::string> logged;
+    const std::lock_guard<std::mutex> lock(mutex);
+    if (logged.insert(std::string(model ? model : "-") + ' ' + error).second)
+        Msg("R5OMIT %u skinned_model not_drawn reason=%s name=%s", Device.dwFrame, error, model ? model : "-");
+    return true;
+}
+
 // World skin path: the shared resolve above, with a rejected resolve failing
-// the view (identical tokens and behavior to the M2 producer).
+// the view, except a weight refusal, which omits the model and takes back its
+// offer.
 inline const GeometryEntry* geometryFor(const Candidate& c)
 {
     const char* error = nullptr;
     const GeometryEntry* entry = geometryForHands(c, error);
     if (!entry && error)
-        fail(error);
+    {
+        if (omitRefused(c.model, error))
+            --state().offered;
+        else
+            fail(error);
+    }
     return entry;
 }
 

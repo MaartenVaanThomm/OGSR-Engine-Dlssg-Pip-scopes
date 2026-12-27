@@ -68,7 +68,7 @@ $imr = Join-Path $gamePath '_appdata_/immersion_replay/r4_static.imr'
 $logs = Join-Path $gamePath '_appdata_/logs'
 $replays = Join-Path $gamePath '_appdata_/immersion_replay'
 foreach ($path in @($engine, $profile, $userProfile, $save, $imr, $logs, $replays)) { NoLinks $path }
-if (Get-Process -Name 'xrEngine' -ErrorAction SilentlyContinue) { throw 'An xrEngine process is already running.' }
+if ($foreign = @(Get-Process xrEngine -ErrorAction SilentlyContinue)) { throw ('A renderer this script did not start is running (not stopped): ' + (($foreign | ForEach-Object { "pid=$($_.Id) path=$($_.Path) start=$(if ($_.StartTime) { $_.StartTime.ToString('o') })" }) -join '; ')) }
 $inputs = [ordered]@{}
 foreach ($path in @($engine, $profile, $save, $imr)) { $inputs[$path] = Hash $path }
 if ($inputs[$engine] -ne $ExeHash.ToLowerInvariant()) { throw 'Installed executable hash does not match -ExeHash.' }
@@ -101,7 +101,7 @@ $originalProfile = [IO.File]::ReadAllBytes($userProfile)
 try {
     foreach ($id in $order) {
         AssertInputs
-        if (Get-Process -Name 'xrEngine' -ErrorAction SilentlyContinue) { throw 'An xrEngine process is already running.' }
+        if ($foreign = @(Get-Process xrEngine -ErrorAction SilentlyContinue)) { throw ('A renderer this script did not start is running (not stopped): ' + (($foreign | ForEach-Object { "pid=$($_.Id) path=$($_.Path) start=$(if ($_.StartTime) { $_.StartTime.ToString('o') })" }) -join '; ')) }
         NoLinks $userProfile
         $isInline = $id.EndsWith('b') -or $id -eq '0i'
         $armBytes = if ($isInline) { $inline } else { $bytes }

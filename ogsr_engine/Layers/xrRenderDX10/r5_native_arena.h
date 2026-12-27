@@ -41,6 +41,10 @@
 #include <cstdint>
 #include <cstring>
 #include <utility>
+#include <vector>
+
+#include "r5_native_fail.h"
+#include "../../Include/level_arena_share.h"
 
 namespace r5::native
 {
@@ -90,6 +94,11 @@ public:
         , initialized_(other.initialized_)
         , open_(other.open_)
         , hasSealed_(other.hasSealed_)
+        , shared_(std::move(other.shared_))
+        , device_(std::move(other.device_))
+        , pages_(std::move(other.pages_))
+        , page_(other.page_)
+        , filled_(other.filled_)
     {
         other.cpu_ = nullptr;
         other.gpuBase_ = 0;
@@ -124,6 +133,11 @@ public:
             initialized_ = other.initialized_;
             open_ = other.open_;
             hasSealed_ = other.hasSealed_;
+            shared_ = std::move(other.shared_);
+            device_ = std::move(other.device_);
+            pages_ = std::move(other.pages_);
+            page_ = other.page_;
+            filled_ = other.filled_;
             other.cpu_ = nullptr;
             other.gpuBase_ = 0;
             other.capacity_ = 0;
@@ -147,7 +161,7 @@ public:
     HRESULT init(ID3D12Device* device, UINT64 uploadBytes, UINT descriptorCount)
     {
         if (initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (device == nullptr || uploadBytes == 0 || descriptorCount == 0)
             return E_INVALIDARG;
 
@@ -200,6 +214,7 @@ public:
         descriptorTotal_ = descriptorCount;
         descriptorUsed_ = 0;
         stride_ = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        device_ = device;
         initialized_ = true;
         return S_OK;
     }
@@ -211,14 +226,17 @@ public:
     HRESULT begin(UINT64 completed)
     {
         if (!initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (completed == UINT64_MAX)
             return DXGI_ERROR_DEVICE_REMOVED;
         if (open_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (hasSealed_ && completed < sealedFence_)
             return DXGI_ERROR_WAS_STILL_DRAWING;
         cursor_ = 0;
+        page_ = 0;
+        filled_ = 0;
+        shared_.clear();
         descriptorUsed_ = 0;
         completedAtBegin_ = completed;
         open_ = true;
@@ -226,33 +244,44 @@ public:
     }
 
     // Reserves `size` bytes at `alignment` (must be a power of two).
-    // Exact fit succeeds; anything beyond capacity is E_OUTOFMEMORY.
+    // Exact fit succeeds. A full page opens the next one (kept for later
+    // frames), so a heavy frame grows the arena; only past kMaxPages, or
+    // when the device refuses the memory, is it E_OUTOFMEMORY.
     HRESULT upload(UINT64 size, UINT64 alignment, UploadSlice& out)
     {
         if (!initialized_ || !open_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (size == 0 || !IsPow2(alignment))
             return E_INVALIDARG;
         const UINT64 mask = alignment - 1;
         if (cursor_ > UINT64_MAX - mask)
             return E_INVALIDARG;
-        const UINT64 aligned = (cursor_ + mask) & ~mask;
-        if (aligned > capacity_ || size > capacity_ - aligned)
-            return E_OUTOFMEMORY;
-        out.resource = upload_.Get();
-        out.cpu = cpu_ + static_cast<size_t>(aligned);
-        out.gpu = gpuBase_ + aligned;
+        UINT64 aligned = (cursor_ + mask) & ~mask;
+        const UINT64 pageCapacity = page_ ? pages_[page_ - 1].size : capacity_;
+        if (aligned > pageCapacity || size > pageCapacity - aligned)
+        {
+            const HRESULT hr = nextPage(size);
+            if (FAILED(hr))
+                return hr;
+            aligned = 0;
+        }
+        out.resource = page_ ? pages_[page_ - 1].resource.Get() : upload_.Get();
+        out.cpu = (page_ ? pages_[page_ - 1].cpu : cpu_) + static_cast<size_t>(aligned);
+        out.gpu = (page_ ? pages_[page_ - 1].gpu : gpuBase_) + aligned;
         out.offset = aligned;
         out.size = size;
         cursor_ = aligned + size;
         return S_OK;
     }
 
+    // Pages this arena holds, the first included.
+    size_t pageCount() const { return initialized_ ? pages_.size() + 1 : 0; }
+
     // Copies up to 64 KiB into a 256-aligned, zero-padded slice.
     HRESULT constants(const void* data, UINT bytes, UploadSlice& out)
     {
         if (!initialized_ || !open_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (data == nullptr || bytes == 0 || bytes > 65536)
             return E_INVALIDARG;
         const UINT64 padded = (static_cast<UINT64>(bytes) + 255) & ~static_cast<UINT64>(255);
@@ -267,12 +296,31 @@ public:
         return S_OK;
     }
 
+    // constants() that reuses this frame's slice of an identical block. For
+    // large blocks repeated across draws and passes (bone palettes).
+    HRESULT constantsShared(const void* data, UINT bytes, UploadSlice& out)
+    {
+        if (!initialized_ || !open_)
+            return R5_UNEXPECTED;
+        if (data == nullptr || bytes == 0)
+            return E_INVALIDARG;
+        if (const UploadSlice* found = shared_.find(data, bytes))
+        {
+            out = *found;
+            return S_OK;
+        }
+        const HRESULT hr = constants(data, bytes, out);
+        if (SUCCEEDED(hr))
+            shared_.add(data, bytes, out);
+        return hr;
+    }
+
     // Carves `count` shader-visible CBV_SRV_UAV descriptors. Any
     // nonzero count beyond the remaining range is E_OUTOFMEMORY.
     HRESULT table(UINT count, Table& out)
     {
         if (!initialized_ || !open_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (count == 0)
             return E_INVALIDARG;
         if (count > descriptorTotal_ - descriptorUsed_)
@@ -295,7 +343,7 @@ public:
     HRESULT seal(UINT64 fence)
     {
         if (!initialized_ || !open_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (fence == 0 || fence == UINT64_MAX)
             return E_INVALIDARG;
         if (fence <= completedAtBegin_)
@@ -310,7 +358,7 @@ public:
 
     // Telemetry accessors: current allocation cursors. Both rewind to zero
     // on begin() and read zero on an uninitialized or reset arena.
-    UINT64 usedBytes() const { return cursor_; }
+    UINT64 usedBytes() const { return filled_ + cursor_; }
     UINT64 usedDescriptors() const { return descriptorUsed_; }
 
     // Full teardown (valid after idle only); safe on an empty arena.
@@ -320,6 +368,10 @@ public:
             upload_->Unmap(0, nullptr);
         cpu_ = nullptr;
         upload_.Reset();
+        pages_.clear(); // a released resource unmaps itself
+        device_.Reset();
+        page_ = 0;
+        filled_ = 0;
         heap_.Reset();
         gpuBase_ = 0;
         capacity_ = 0;
@@ -337,6 +389,58 @@ public:
 private:
     static bool IsPow2(UINT64 value) { return value != 0 && (value & (value - 1)) == 0; }
 
+    static constexpr size_t kMaxPages = 16;
+
+    struct Page
+    {
+        Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+        BYTE* cpu = nullptr;
+        D3D12_GPU_VIRTUAL_ADDRESS gpu = 0;
+        UINT64 size = 0;
+    };
+
+    // Moves to the next page able to hold `size`, creating it if needed.
+    HRESULT nextPage(UINT64 size)
+    {
+        const UINT64 used = cursor_;
+        size_t next = page_;
+        while (next < pages_.size() && pages_[next].size < size)
+            ++next;
+        if (next == pages_.size())
+        {
+            if (pages_.size() + 1 >= kMaxPages)
+                return E_OUTOFMEMORY;
+            Page page;
+            page.size = size > capacity_ ? size : capacity_;
+            D3D12_HEAP_PROPERTIES heapProps{};
+            heapProps.Type = D3D12_HEAP_TYPE_UPLOAD;
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            desc.Width = page.size;
+            desc.Height = 1;
+            desc.DepthOrArraySize = 1;
+            desc.MipLevels = 1;
+            desc.SampleDesc.Count = 1;
+            desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            HRESULT hr = device_->CreateCommittedResource(&heapProps, D3D12_HEAP_FLAG_NONE, &desc,
+                D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&page.resource));
+            if (FAILED(hr))
+                return hr;
+            void* mapped = nullptr;
+            const D3D12_RANGE emptyRead{ 0, 0 };
+            hr = page.resource->Map(0, &emptyRead, &mapped);
+            if (FAILED(hr))
+                return hr;
+            page.cpu = static_cast<BYTE*>(mapped);
+            page.gpu = page.resource->GetGPUVirtualAddress();
+            pages_.push_back(std::move(page));
+        }
+        filled_ += used;
+        cursor_ = 0;
+        page_ = next + 1;
+        return S_OK;
+    }
+
     Microsoft::WRL::ComPtr<ID3D12Resource> upload_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> heap_;
     BYTE* cpu_ = nullptr;
@@ -351,6 +455,11 @@ private:
     bool initialized_ = false;
     bool open_ = false;
     bool hasSealed_ = false;
+    level_arena_share::Index<UploadSlice> shared_;
+    Microsoft::WRL::ComPtr<ID3D12Device> device_;
+    std::vector<Page> pages_; // overflow pages after upload_
+    size_t page_ = 0;         // 0 = upload_, else pages_[page_ - 1]
+    UINT64 filled_ = 0;       // bytes used in the pages before page_
 };
 
 } // namespace r5::native

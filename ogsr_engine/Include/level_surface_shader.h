@@ -100,6 +100,24 @@ SamplerState smp_base : register(s0);
 #ifdef LEVEL_SURFACE_DEFERRED
 SamplerState smp_hemi : register(s1);
 #endif
+#ifdef LEVEL_SURFACE_DEFERRED
+// SSFX_PUDDLES terrain (deffer_impl_flat.ps, settings_screenspace_PUDDLES.h
+// defaults). enabled 0: the two slots hold the base texture and nothing changes.
+cbuffer LevelPuddles : register(b3)
+{
+    float puddleRain;
+    float puddleTime;
+    float puddleEnabled;
+    float puddlePad;
+};
+Texture2D puddlePerlinTexture : register(t13);
+Texture2D puddleNormalTexture : register(t14);
+// Rain splashes (s_rainsplash, smp_linear) and <terrain>_puddles_mask.
+Texture2D puddleSplashTexture : register(t15);
+Texture2D puddleMaskTexture : register(t16);
+SamplerState puddleLinear : register(s3);
+#endif
+static float2 terrainRefraction = float2(0.0f, 0.0f);
 
 struct VSInput
 {
@@ -388,7 +406,7 @@ float4 SurfaceAlbedo(float2 texcoord)
     {
         float4 weights = maskTexture.Sample(smp_base, texcoord);
         precise float weight = weights.r + weights.g + weights.b + weights.a;
-        precise float2 detailUv = texcoord * scale;
+        precise float2 detailUv = texcoord * scale + terrainRefraction;
         float4 detailR = detailRTexture.Sample(smp_base, detailUv);
         float4 detailG = detailGTexture.Sample(smp_base, detailUv);
         float4 detailB = detailBTexture.Sample(smp_base, detailUv);
@@ -464,6 +482,124 @@ float3 ParallaxEye(float3 viewPos, float3 worldT, float3 worldB, float3 worldN)
     }
     return result;
 }
+
+)"
+R"(
+// R4 deffer_terrain_high_flat TerrainParallax: xy the shifted S.tc, z the height;
+// initial is the unshifted height R4 takes its AO from. TERRAIN_POM_PLANE 0.5.
+float3 TerrainLayer(Texture2D heights, float2 tc, float mask, float offset,
+    float2 tcStep, float stepSize, bool march, out float initial)
+{
+    initial = saturate(heights.Sample(smp_base, tc).a + offset);
+    [branch] if (!march || mask <= 0.0f)
+        return float3(tc, initial);
+    float2 parallaxTc = tc;
+    float currStep = 0.0f;
+    float prevHeight = 0.0f;
+    float currHeight = 0.5f - initial * mask;
+    float prevSam = 0.0f;
+    float currSam = initial;
+    uint count = 0u;
+    do
+    {
+        prevHeight = currHeight;
+        prevSam = currSam;
+        parallaxTc -= tcStep;
+        currStep += stepSize;
+        currSam = saturate(heights.SampleLevel(smp_base, parallaxTc, 0).a + offset);
+        currHeight = 0.5f - currSam * mask;
+    } while (currHeight > currStep && ++count < 64u);
+    [branch] if (fogNear != 0.0f) // refine
+    {
+        parallaxTc += tcStep;
+        currStep -= stepSize;
+        currHeight = prevHeight;
+        stepSize /= 3.0f;
+        tcStep /= 3.0f;
+        count = 0u;
+        do
+        {
+            prevHeight = currHeight;
+            prevSam = currSam;
+            parallaxTc -= tcStep;
+            currStep += stepSize;
+            currSam = saturate(heights.SampleLevel(smp_base, parallaxTc, 0).a + offset);
+            currHeight = 0.5f - currSam * mask;
+        } while (currHeight >= currStep && ++count < 64u);
+    }
+    float currentDiff = currHeight - currStep;
+    float ratio = currentDiff / (currentDiff - saturate(prevHeight - currStep + stepSize));
+    return float3(lerp(parallaxTc, parallaxTc + tcStep, ratio), lerp(currSam, prevSam, ratio));
+}
+
+)"
+R"(
+struct TerrainHighResult
+{
+    float3 albedo;
+    float3 normal; // tangent space, unnormalized
+    float gloss;
+    float depth;
+    float weight; // mask sum; zero keeps the mesh material
+};
+
+// R4 deffer_terrain_high_flat without puddles. Geometry draws carry no lighting:
+// direction+padDirection hold ssfx_terrain_offset, padAmbient the path (2 shifted,
+// 3 unshifted colour). Depth: d1 = -0.11 (1 - 1.5 h) along the eye ray by d1 / min(dot(ray, N), -0.3).
+TerrainHighResult TerrainHigh(float2 texcoord, float3 viewPos, float3 T, float3 B, float3 N, float viewDepth)
+{
+    float4 terrainOffset = float4(direction, padDirection);
+    float4 mask = maskTexture.Sample(smp_base, texcoord);
+    float sum = mask.r + mask.g + mask.b + mask.a;
+    mask = sum > 0.0f ? mask / sum : float4(0.0f, 0.0f, 0.0f, 0.0f);
+    float2 tc = texcoord * scale;
+    float3 eye = ParallaxEye(viewPos, T, B, N);
+    float stepSize = 0.5f * rcp(lerp(sky.x, 3.0f, abs(eye.z)));
+    float2 viewDir = eye.xy / (abs(eye.z) + 0.41f);
+    float attenuation = 1.0f - smoothstep(16.0f, 20.0f, viewPos.z); // TERRAIN_POM_RANGE 20
+    float2 tcStep = stepSize * viewDir * sky.z * attenuation;
+    bool march = viewPos.z < sky.y;
+    float4 initial;
+    float3 r = TerrainLayer(detailRTexture, tc, mask.r, terrainOffset.r, tcStep, stepSize, march, initial.r);
+    float3 g = TerrainLayer(detailGTexture, tc, mask.g, terrainOffset.g, tcStep, stepSize, march, initial.g);
+    float3 b = TerrainLayer(detailBTexture, tc, mask.b, terrainOffset.b, tcStep, stepSize, march, initial.b);
+    float3 a = TerrainLayer(detailATexture, tc, mask.a, terrainOffset.a, tcStep, stepSize, march, initial.a);
+    float height = dot(float4(r.z, g.z, b.z, a.z), mask);
+    if (padAmbient > 2.5f) // test switch: material at the unshifted coordinate
+        r.xy = g.xy = b.xy = a.xy = tc;
+    float4 lit = 1.0f - (0.125f - initial * initial * 0.125f); // TERRAIN_POM_AO
+    float3 detail = detailRTexture.Sample(smp_base, r.xy).rgb * lit.r * mask.r +
+        detailGTexture.Sample(smp_base, g.xy).rgb * lit.g * mask.g +
+        detailBTexture.Sample(smp_base, b.xy).rgb * lit.b * mask.b +
+        detailATexture.Sample(smp_base, a.xy).rgb * lit.a * mask.a;
+    float4 nr = glossTexture0.Sample(smp_base, r.xy);
+    float4 ng = glossTexture1.Sample(smp_base, g.xy);
+    float4 nb = glossTexture2.Sample(smp_base, b.xy);
+    float4 na = glossTexture3.Sample(smp_base, a.xy);
+    TerrainHighResult result;
+    result.albedo = detail * baseTexture.Sample(smp_base, texcoord).rgb * 2.0f;
+    result.normal = (nr.abg * 2.0f - 1.0f) * mask.r + (ng.abg * 2.0f - 1.0f) * mask.g +
+        (nb.abg * 2.0f - 1.0f) * mask.b + (na.abg * 2.0f - 1.0f) * mask.a;
+    result.gloss = dot(float4(nr.r, ng.r, nb.r, na.r), mask);
+    float3 ray = normalize(viewPos);
+    float3 geometric = normalized(mul(N, (float3x3)view));
+    result.depth = viewDepth + ray.z * (-0.11f * (1.0f - height * 1.5f) / min(dot(ray, geometric), -0.3f));
+    result.weight = sum;
+    return result;
+}
+#endif
+
+#ifdef LEVEL_SURFACE_DEFERRED
+// ssfx_process_ripples (screenspace_common_ripples.h); layer: x fade, yz normal,
+// w time offset. Intensity 1, ripple frequency 10.
+float2 PuddleSplashLayer(float4 ripples, float speed)
+{
+    float phase = frac(ripples.w + puddleTime * speed);
+    float ring = clamp((phase - 1.0f + ripples.x) * 10.0f, 0.0f, 4.0f);
+    float amount = saturate(0.7f - phase) * ripples.x * sin(ring * 3.141592f) *
+        smoothstep(4.0f, 0.0f, ring);
+    return (ripples.yz * 2.0f - 1.0f) * amount;
+}
 #endif
 
 PSOutput PSMain(VSOutput input)
@@ -498,6 +634,50 @@ PSOutput PSMain(VSOutput input)
         // Steep height and AO at all ranges: scalar first component, then
         // albedo *= lerp(1, saturate((H + 0.15) * 2), pom.w).
         parallaxH = heightTexture.Sample(smp_base, finalUv).r;
+    }
+)"
+R"(
+    // Terrain puddles, before the albedo because of the refraction offset.
+    // Mask: 1 - <terrain>_puddles_mask red; a terrain without one binds R4's
+    // missing-texture placeholder.
+    float puddles = 0.0f;
+    float3 puddleRipples = float3(0.0f, 0.0f, 0.0f);
+    {
+        float rainAmount = saturate(puddleRain * 1.5f);
+        float anim = puddleTime * (0.01f + rainAmount * 0.008f);
+        float perlin = puddlePerlinTexture.Sample(smp_base, input.texcoord * 15.0f).r;
+        float3 wave0 = puddleNormalTexture.Sample(smp_base, input.texcoord * 140.0f + float2(0.0f, anim)).rgb;
+        float3 wave1 = puddleNormalTexture.Sample(smp_base, input.texcoord * 140.0f - float2(0.33f, anim)).rgb;
+        float2 splashUv = input.texcoord * (140.0f * 1.3f);
+        float4 splash0 = puddleSplashTexture.Sample(puddleLinear, splashUv);
+        float4 splash1 = puddleSplashTexture.Sample(puddleLinear, splashUv * 0.61f + float2(0.5f, 0.25f));
+        float4 splash2 = puddleSplashTexture.Sample(puddleLinear, splashUv * 0.87f + float2(0.31f, 0.5f));
+        float maskRed = puddleMaskTexture.Sample(smp_base, input.texcoord).r;
+        float wet = saturate(wetness);
+        [branch] if (puddleEnabled > 0.0f && glossMode == 6u && kind == 2u && padAmbient < 1.5f &&
+            wet > 0.0f && input.viewPos.z < 100.0f)
+        {
+            float3 ground = normalized(input.normal);
+            puddles = saturate((perlin - 0.12f) * wet);
+            puddles *= saturate((max(ground.x, ground.y) - 0.997f) * 102.997f) * (1.0f - maskRed);
+            puddles = smoothstep(0.0f, 0.09f, puddles);
+            if (puddleRain > 0.0f && input.viewPos.z < 25.0f)
+            {
+                puddleRipples = (wave0 + wave1) - 1.0f;
+                puddleRipples *= saturate(0.05f + rainAmount * 0.1f) * 0.666f;
+                // ssfx_rain_ripples: three layers, gone at 15 m.
+                float falloff = 15.0f - input.viewPos.z;
+                if (falloff > 0.0f)
+                {
+                    float2 rings = PuddleSplashLayer(splash0, 1.05f * 0.85f) +
+                        PuddleSplashLayer(splash1, 1.31f * 0.85f) +
+                        PuddleSplashLayer(splash2, 1.58f * 0.85f);
+                    rings = clamp(rings * (falloff * 0.0666f), -1.0f, 1.0f);
+                    puddleRipples.xy += rings * (puddleRain * 3.0f * 0.333f);
+                }
+            }
+            terrainRefraction = puddleRipples.xy * (0.15f * smoothstep(0.6f, 0.8f, wet * puddles));
+        }
     }
     // Confirmed static AREF clips the shifted base sample as in R4 sload.
     // Other cutouts use the mesh UV for coverage. Both branches are draw-uniform.
@@ -557,6 +737,16 @@ PSOutput PSMain(VSOutput input)
     // strengths. Every blend rotates by the interpolated TBN exactly like
     // mode 6. Other modes keep the mesh normal. Shared view rotation
     // and normalize: ID/raster/clip/Z/zw/albedo/gloss/alpha exact.
+    // r_terrain_parallax_enable: near terrain samples at its POM coordinates.
+    TerrainHighResult high = (TerrainHighResult)0;
+    bool isHigh = padAmbient > 1.5f && glossMode == 6u && kind == 2u;
+    [branch] if (isHigh)
+    {
+        high = TerrainHigh(input.texcoord, input.viewPos, input.tangent,
+            input.binormal, input.normal, input.viewDepth);
+        if (high.weight > 0.0f)
+            albedo.rgb = high.albedo;
+    }
     precise float3 rawNormal = input.normal;
     if (glossMode == 2u)
     {
@@ -631,6 +821,18 @@ PSOutput PSMain(VSOutput input)
             rawNormal = bentNormal;
         }
     }
+    if (isHigh && high.weight > 0.0f)
+    {
+        float3 bent = input.tangent * high.normal.x + input.binormal * high.normal.y +
+            input.normal * high.normal.z;
+        rawNormal = orderedDot3(bent, bent) > 0.000000000001f ? bent : input.normal;
+    }
+    [branch] if (puddles > 0.0f)
+    {
+        albedo.rgb = lerp(albedo.rgb, albedo.rgb * float3(0.66f, 0.63f, 0.6f), puddles);
+        // R4 lerps its unnormalized normal, unpacked with 4v-2: twice this one.
+        rawNormal = lerp(rawNormal * 2.0f, float3(puddleRipples.x, 1.0f, puddleRipples.y), puddles);
+    }
     precise float3 worldNormal = normalized(rawNormal);
     precise float3 viewNormal = normalized(mul(worldNormal, (float3x3)view));
     float hemi = input.hemiVert;
@@ -645,12 +847,25 @@ PSOutput PSMain(VSOutput input)
     }
     PSOutput output;
     output.id = visual + 1u;
-    output.albedoGloss = float4(albedo.rgb, SurfaceGloss(finalUv));
+    float surfaceGloss = SurfaceGloss(finalUv);
+    if (isHigh && high.weight > 0.0f)
+        surfaceGloss = high.gloss;
+    if (puddles > 0.0f)
+        surfaceGloss = lerp(surfaceGloss, 0.95f, min(puddles, 0.5f));
+    output.albedoGloss = float4(albedo.rgb, surfaceGloss);
     // Packed depth: the interpolated clip W plus the final normalized
     // view-space normal z times the parallax height times 0.05. Hardware
     // depth still comes from SV_Position, untouched above.
+    // Flat statics and distant terrain (deffer_base_flat, deffer_impl_flat) move
+    // by half of def_virtualh; bump statics by their parallax height.
+    precise float virtualH = parallaxH;
+    if (padAmbient != 0.0f && (glossMode == 1u || glossMode == 7u ||
+        (glossMode == 6u && padAmbient < 1.5f)))
+        virtualH = 0.5f;
     precise float packedDepth =
-        input.viewDepth + viewNormal.z * parallaxH * 0.05f;
+        input.viewDepth + viewNormal.z * virtualH * 0.05f;
+    if (isHigh)
+        packedDepth = high.depth;
     output.positionData =
         PackPosition(viewNormal, packedDepth, hemi, materialValue);
     return output;
@@ -678,6 +893,8 @@ PSOutput PSMain(VSOutput input)
 #endif
 }
 
+)"
+R"(
 struct VSSkyOutput
 {
     float4 position : SV_Position;

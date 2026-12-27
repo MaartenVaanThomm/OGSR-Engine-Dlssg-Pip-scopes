@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Include/level_ambient_seed.h"
 #include "gamepersistent.h"
 #include "../xr_3da/fmesh.h"
 #include "..\xr_3da\XR_IOConsole.h"
@@ -205,8 +206,58 @@ void CGamePersistent::OnGameEnd()
     xr_delete(g_stalker_velocity_holder);
 }
 
+namespace
+{
+// Lead items 257 A and 258 B, private diagnostic (Claude Sonnet 5.6): env
+// R5_DIAG_AMBIENT=seed or seed:<n> draws the ambient-effect choice and its period
+// from a seeded generator, the same on both renderers. The shared stream is drawn
+// as before and then left alone. Default off.
+struct AmbientSeed
+{
+    bool on{};
+    u32 seed{};
+    u32 picks{};
+};
+AmbientSeed& ambientSeed()
+{
+    static AmbientSeed state = [] {
+        AmbientSeed s;
+        char value[32]{};
+        const DWORD length = GetEnvironmentVariableA("R5_DIAG_AMBIENT", value, sizeof(value));
+        s.on = length > 0 && length < sizeof(value) && level_ambient::parseSwitch(value, s.seed);
+        if (s.on)
+            Msg("R5DIAG switch name=R5_DIAG_AMBIENT value=seed seed=%u", s.seed);
+        return s;
+    }();
+    return state;
+}
+// Replaces a pick made from the shared stream. Includes the choice between the two
+// weather descriptors, which is a random draw too.
+void seedAmbient(CEnvironment& environment, CEnvAmbient*& ambient, CEnvAmbient::SEffect*& effect, u32& period, bool shoc)
+{
+    AmbientSeed& s = ambientSeed();
+    if (!s.on)
+        return;
+    const CRandom saved = Random;
+    Random.seed(level_ambient::pickSeed(s.seed, s.picks++));
+    CEnvDescriptor* const descriptor = environment.Current[Random.randF() < (1.f - environment.CurrentEnv->weight) ? 0 : 1];
+    if (descriptor && descriptor->env_ambient && !descriptor->env_ambient->effects().empty())
+        ambient = descriptor->env_ambient;
+    effect = ambient->get_rnd_effect();
+    period = shoc ? ambient->get_rnd_effect_time_shoc() : ambient->get_rnd_effect_time();
+    Random = saved;
+}
+void logAmbient(const CEnvAmbient::SEffect& effect)
+{
+    if (ambientSeed().on)
+        Msg("R5DIAG ambient pick=%u effect=%s start_ms=%u frame=%u", ambientSeed().picks - 1, effect.particles.c_str(), Device.dwTimeGlobal,
+            Device.dwFrame);
+}
+} // namespace
+
 void CGamePersistent::WeathersUpdate()
 {
+    ambientSeed(); // the switch row, once
     if (g_pGamePersistent->Environment().USED_COP_WEATHER)
     {
         if (g_pGameLevel)
@@ -284,8 +335,12 @@ void CGamePersistent::WeathersUpdate()
                     CEnvAmbient::SEffect* eff = env_amb->get_rnd_effect();
                     if (eff)
                     {
+                        u32 period = env_amb->get_rnd_effect_time();
+                        CEnvAmbient* ambient = env_amb;
+                        seedAmbient(Environment(), ambient, eff, period, false);
+                        logAmbient(*eff);
                         Environment().wind_gust_factor = eff->wind_gust_factor;
-                        ambient_effect_next_time = Device.dwTimeGlobal + env_amb->get_rnd_effect_time();
+                        ambient_effect_next_time = Device.dwTimeGlobal + period;
                         ambient_effect_stop_time = Device.dwTimeGlobal + eff->life_time;
                         ambient_effect_wind_start = Device.fTimeGlobal;
                         ambient_effect_wind_in_time = Device.fTimeGlobal + eff->wind_blast_in_time;
@@ -319,7 +374,12 @@ void CGamePersistent::WeathersUpdate()
                 {
                     CEnvAmbient::SEffect* eff = env_amb->get_rnd_effect();
                     if (eff)
-                        ambient_effect_next_time = Device.dwTimeGlobal + env_amb->get_rnd_effect_time();
+                    {
+                        u32 period = env_amb->get_rnd_effect_time();
+                        CEnvAmbient* ambient = env_amb;
+                        seedAmbient(Environment(), ambient, eff, period, false);
+                        ambient_effect_next_time = Device.dwTimeGlobal + period;
+                    }
                 }
             }
             if (Device.fTimeGlobal >= ambient_effect_wind_start && Device.fTimeGlobal <= ambient_effect_wind_in_time && ambient_effect_wind_on)
@@ -426,8 +486,12 @@ void CGamePersistent::WeathersUpdate()
                     CEnvAmbient::SEffect* eff = env_amb->get_rnd_effect();
                     if (eff)
                     {
+                        u32 period = env_amb->get_rnd_effect_time_shoc();
+                        CEnvAmbient* ambient = env_amb;
+                        seedAmbient(Environment(), ambient, eff, period, true);
+                        logAmbient(*eff);
                         Environment().wind_gust_factor = eff->wind_gust_factor;
-                        ambient_effect_next_time = Device.dwTimeGlobal + env_amb->get_rnd_effect_time_shoc();
+                        ambient_effect_next_time = Device.dwTimeGlobal + period;
                         ambient_effect_stop_time = Device.dwTimeGlobal + eff->life_time;
                         ambient_particles = CParticlesObject::Create(eff->particles.c_str(), FALSE, false);
                         Fvector pos;
@@ -441,7 +505,12 @@ void CGamePersistent::WeathersUpdate()
                 {
                     CEnvAmbient::SEffect* eff = env_amb->get_rnd_effect();
                     if (eff)
-                        ambient_effect_next_time = Device.dwTimeGlobal + env_amb->get_rnd_effect_time_shoc();
+                    {
+                        u32 period = env_amb->get_rnd_effect_time_shoc();
+                        CEnvAmbient* ambient = env_amb;
+                        seedAmbient(Environment(), ambient, eff, period, true);
+                        ambient_effect_next_time = Device.dwTimeGlobal + period;
+                    }
                 }
             }
             // stop if time exceed or indoor
@@ -659,6 +728,7 @@ void CGamePersistent::OnEvent(EVENT E, u64 P1, u64 P2)
         LPSTR saved_name = (LPSTR)(P1);
 
         Level().remove_objects();
+        ::Render->release_dynamic_caches();
         game_sv_Single* game = smart_cast<game_sv_Single*>(Level().Server->game);
         R_ASSERT(game);
         game->restart_simulator(saved_name);

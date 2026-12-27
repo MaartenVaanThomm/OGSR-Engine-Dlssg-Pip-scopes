@@ -161,6 +161,7 @@
 #include "level_post_dof.h"
 #include "level_post_shafts.h"
 #include "level_flare.h"
+#include "level_storm.h"
 #include "level_post_pp.h"
 #include "level_forward.h"
 #include "level_gloss.h"
@@ -177,6 +178,7 @@
 #include "level_transparent.h"
 #include "level_wallmark.h"
 #include "level_weather.h"
+#include "level_wind_motion.h"
 
 namespace level_view {
 
@@ -207,7 +209,24 @@ struct MainParity {
     level_post_bloom::ColorGrade grade{};
 };
 
-struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; std::vector<float> staticMaterial{}; std::vector<level_gloss::Binding> staticGloss{}; level_weather::Stream weather{}; level_lighting::Direct direct{}; level_model_surface::Stream modelSurface{}; level_shadow::Stream shadows{}; level_receiver::Stream receiver{}; level_wallmark::Stream wallmarks{}; level_skin::Stream equipment{}; std::vector<level_model_surface::Binding> equipmentBindings{}; level_particles::Stream particles{}; level_forward::Stream forward{}; level_emissive::Stream emissive{}; level_transparent::Stream transparent{}; level_meadow::Stream meadow{}; level_local::Stream local{}; level_frame::Record frameRecord{}; level_motion::ViewMotion motion{}; level_lens::Packet lens{}; level_pip::Sampling pipSampling{}; float prevHandsProjection[16]{}; level_reticle::Stream reticle{}; level_post_bloom::Settings postBloom{}; level_post_dof::Inputs postDof{}; bool pipWind = false; level_post_bloom::CombineGates postBloomGates{}; std::optional<float> pipTreeAlphaRef{}; std::optional<level_post_bloom::ImageCorrections> imageCorrections{}; std::optional<level_post_pp::Settings> postPp{}; std::optional<level_flare::Quad> flare{}; float cas = 0.f; level_post_shafts::Inputs postShafts{}; bool mainWind = false; std::optional<float> mainTreeAlphaRef{}; level_exposure::LiveInputs exposureInputs{}; std::optional<StaticAref> staticAref{}; std::optional<MainParity> mainParity{}; };
+// R4 stores view depth moved off the surface (def_virtualh; terrain_high moves it
+// along the eye ray by its POM height). Native deferred only; off keeps the old depth.
+struct VirtualHeight {
+    bool on = false;
+    bool terrainParallax = false; // r_terrain_parallax_enable: mode 6 is terrain_high, else deffer_impl_flat_d
+    bool shiftUv = true;          // terrain_high colour, normals and gloss at the POM coordinates
+    float terrainPom[4]{};    // ps_ssfx_terrain_pom xyz; w = terrain POM refine
+    float terrainOffset[4]{}; // ps_ssfx_terrain_offset
+};
+
+// SSFX_PUDDLES terrain inputs (deffer_impl_flat_d.ps). Image ids ~0u: off.
+struct TerrainPuddles { uint32_t perlin = ~0u; uint32_t normal = ~0u; float rain = 0.f; float time = 0.f; uint32_t splash = ~0u; };
+// R4 screen-space reflections (r_sslr_enable and wetness != 0), R4's constants.
+struct Ssr { bool active = false; float setup[4]{}; float ssr2[4]{}; float skyColor[4]{}; float skyWeight = 0.f;
+    float rain = 0.f; float underground = 0.f; float fogScale = 0.f; float fogBias = 0.f;
+    void (*log)(const char*) = nullptr; }; // engine log line
+
+struct View { bool pip; uint32_t frame, play, width, height; float viewProjection[16]; std::vector<Draw> draws; std::wstring directory; std::vector<TreeBatch> trees; bool foliage = false; Atmosphere atmosphere{}; bool lit=false; level_rigid::Stream rigid{}; level_skin::Stream skin{}; level_skin::Stream hands{}; float handsProjection[16]{}; level_lighting::Stream lighting{}; bool deferred=false; std::vector<float> staticMaterial{}; std::vector<level_gloss::Binding> staticGloss{}; level_weather::Stream weather{}; level_lighting::Direct direct{}; level_model_surface::Stream modelSurface{}; level_shadow::Stream shadows{}; level_receiver::Stream receiver{}; level_wallmark::Stream wallmarks{}; level_skin::Stream equipment{}; std::vector<level_model_surface::Binding> equipmentBindings{}; level_particles::Stream particles{}; level_forward::Stream forward{}; level_emissive::Stream emissive{}; level_transparent::Stream transparent{}; level_meadow::Stream meadow{}; level_local::Stream local{}; level_frame::Record frameRecord{}; level_motion::ViewMotion motion{}; level_lens::Packet lens{}; level_pip::Sampling pipSampling{}; float prevHandsProjection[16]{}; level_reticle::Stream reticle{}; level_post_bloom::Settings postBloom{}; level_post_dof::Inputs postDof{}; bool pipWind = false; level_post_bloom::CombineGates postBloomGates{}; std::optional<float> pipTreeAlphaRef{}; std::optional<level_post_bloom::ImageCorrections> imageCorrections{}; std::optional<level_post_pp::Settings> postPp{}; std::optional<level_flare::Quad> flare{}; std::optional<level_flare::Lens> lensFlare{}; std::optional<level_flare::Quad> sunDisc{}; std::shared_ptr<const level_storm::Frame> storm{}; float cas = 0.f; level_post_shafts::Inputs postShafts{}; bool mainWind = false; std::optional<float> mainTreeAlphaRef{}; level_exposure::LiveInputs exposureInputs{}; std::optional<StaticAref> staticAref{}; std::optional<MainParity> mainParity{}; VirtualHeight virtualHeight{}; TerrainPuddles terrainPuddles{}; std::optional<level_wind_motion::Previous> windMotion{}; Ssr ssr{}; };
 
 inline bool treeWindEnabled(const View& view) noexcept
 {
@@ -228,6 +247,19 @@ inline const std::optional<float>& treeAlphaRef(const View& view) noexcept
 inline constexpr bool mainParityRequested(wchar_t overrideValue, bool liveDefault) noexcept
 {
     return overrideValue != L'0' && (liveDefault || overrideValue == L'1');
+}
+
+// Which scope views carry the sun disc, rain, bolt, wet and puddle words.
+inline constexpr bool sceneEffectsCapturedForPip(bool pip, bool nativeOnly, bool graded, bool legacy) noexcept
+{
+    return pip && nativeOnly && graded && !legacy;
+}
+
+// Which captured views carry MainParity. The scope view needs its heightFog in
+// native-only; the other MainParity readers exclude it (mainParityFor).
+inline constexpr bool parityCapturedForView(bool pip, bool nativeOnly, bool graded, bool legacy) noexcept
+{
+    return graded && !legacy && (!pip || nativeOnly);
 }
 
 // MAIN parity defaults on for eligible graded runs; only exact zero disables it.

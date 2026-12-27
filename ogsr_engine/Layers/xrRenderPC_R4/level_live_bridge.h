@@ -1,4 +1,7 @@
 #pragma once
+#include "../xrRenderDX10/r5_native_sampler.h"
+#include "../xrRender/r5_options.h"
+#include <psapi.h>
 // N3 live producer. Included from R4 translation units after stdafx.h / r4.h.
 // Collects the already-sorted immediate G-buffer static list and publishes one
 // level_view::View per main or PiP world view. M2 also records the pass-0
@@ -179,6 +182,7 @@
 // Forward rows by DeepSeek V4.1 Flash (OpenCode Go)
 // Water rows by Claude Haiku 5.5
 
+#include <bit>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -189,6 +193,7 @@
 #include <vector>
 #include <shellapi.h>
 #include "level_flare_bridge.h"
+#include "level_storm_bridge.h"
 
 #include "../../Include/level_atmosphere.h"
 #include "../../Include/level_emissive.h" // N7 M4 D fx emissive stream
@@ -209,7 +214,9 @@
 #include "../../Include/level_foliage.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "../../xr_3da/IGame_Persistent.h"
+#include "../xrRenderDX10/r5_level_upload.h"
 #include "../xrRenderDX10/r5_level_draw.h"
+#include "../xrRenderDX10/r5_texture_upload.h"
 #include "r4_level_diagnostic.h"
 #include "level_rigid_bridge.h"
 #include "level_skin_bridge.h"
@@ -385,6 +392,7 @@ inline void fail(const char* token) {
     // N7 M4 meadow grass (D): the same poison drops the sibling grass cache too.
     level_grass_bridge::clear();
     level_reticle_bridge::onFailure();
+    r5::discardOrphanLiveViews();
     Msg("LEVELIVE error %s", token ? token : "unknown");
 }
 
@@ -630,6 +638,110 @@ inline void onLevelLoad() {
     // open view state and its first-main boot bookkeeping are dropped at the
     // same boundary.
     level_lighting_bridge::onLevelLoad();
+}
+
+// Lead items 202 and 203: one row per substituted setting and per named limit,
+// the first time it is seen. checkrun fails a run with a "setting" row unless the
+// run declares that setting deliberate; "limit" rows are notes.
+inline void logSettingRows(u32 frame)
+{
+    static uint64_t logged = 0;
+    unsigned bit = 0;
+    const auto setting = [&](bool active, const char* name, double value, double used) {
+        const uint64_t mask = 1ull << bit++;
+        if (active && r5_options::substitute() && !(logged & mask))
+        {
+            logged |= mask;
+            Msg("R5OMIT %u setting option=%s value=%g used=%g", frame, name, value, used);
+        }
+    };
+    const auto limit = [&](bool active, const char* name) {
+        const uint64_t mask = 1ull << bit++;
+        if (active && !(logged & mask))
+        {
+            logged |= mask;
+            Msg("R5OMIT %u limit name=%s", frame, name);
+        }
+    };
+    // Lead item 224: the bias each grade and post pass was built with.
+    static unsigned seenGrade = 0, seenPostPp = 0;
+    const auto built = [frame](const r5_sampler::Built& pass, unsigned& seen, const char* name) {
+        if (pass.count == seen)
+            return;
+        seen = pass.count;
+        Msg("R5SAMPLER %u pass=%s mip_bias=%g", frame, name, pass.bias);
+    };
+    built(r5_sampler::gradeBuilt, seenGrade, "grade");
+    built(r5_sampler::postPpBuilt, seenPostPp, "post_pp");
+
+    const auto flag = [](u64 which) { return !!ps_r2_ls_flags.test(which); };
+    const auto extra = [](u64 which) { return !!ps_r2_ls_flags_ext.test(which); };
+
+    setting(ps_r_3dss_pip_share_sun != 0, "r_3dss_pip_share_sun", ps_r_3dss_pip_share_sun, 0);
+    setting(ps_r2_sun_depth_near_scale != 1.f, "r2_sun_depth_near_scale", ps_r2_sun_depth_near_scale, 1);
+    setting(ps_r2_sun_depth_far_scale != 1.f, "r2_sun_depth_far_scale", ps_r2_sun_depth_far_scale, 1);
+    setting(!flag(R2FLAG_SMAP_2SIDE), "r_smap_2side", 0, 1);
+    setting(flag(R2FLAG_SMAP_LIGHTS_2SIDE), "r_smap_lights_2side", 1, 0);
+    setting(ps_r2_ls_depth_scale != r5_options::kDepthScale, "r2_ls_depth_scale", ps_r2_ls_depth_scale, r5_options::kDepthScale);
+    setting(ps_r2_ls_depth_bias != r5_options::kDepthBias, "r2_ls_depth_bias", ps_r2_ls_depth_bias, r5_options::kDepthBias);
+    setting(flag(R2FLAG_LIGHT_DETAILS), "r2_light_details", 1, 0);
+    setting(ps_ssfx_pom_refine != 0, "ssfx_pom_refine", 1, 0); // lead item 255
+    setting(ps_ssfx_shadows.x < static_cast<float>(level_local::kPreviewMinEdge), "ssfx_shadows.x",
+        ps_ssfx_shadows.x, level_local::kPreviewMinEdge);
+    setting(ps_ssfx_shadows.y > static_cast<float>(level_local::kPreviewMaxEdge) &&
+            RImplementation.o.lights_smapsize > level_local::kPreviewMaxEdge,
+        "ssfx_shadows.y", ps_ssfx_shadows.y, level_local::kPreviewMaxEdge);
+
+    const auto& sampler = level_texture::instance().sampler;
+    limit(ps_r_sun_quality != 0, "local_shadows_ignore_sun_quality");
+    limit(flag(R2FLAG_VOLUMETRIC_LIGHTS), "volumetric_lights_not_drawn");
+    limit(ps_r_ao_quality != 0, "ambient_occlusion_not_drawn");
+    limit(ps_r_sunshafts_mode != SS_OFF && ps_r_sunshafts_mode != SS_SS_OGSE, "sunshafts_mode_not_drawn");
+    limit(flag(R2FLAG_SSFX_SKY_DEBANDING), "ssfx_sky_debanding_not_applied");
+    limit(flag(R2FLAG_SSFX_INDIRECT_LIGHT), "ssfx_indirect_light_not_applied");
+    limit(flag(R2FLAGEXT_SSFX_SHADOWS), "ssfx_shadow_bias_not_applied");
+    limit(flag(R2FLAGEXT_SSFX_SSS), "ssfx_sss_not_drawn");
+    limit(ps_ssfx_lut.x > 0.f, "ssfx_lut_not_applied");
+    limit(ps_ssfx_wpn_dof_2 > 0.f, "ssfx_wpn_dof_2_not_applied");
+    limit(extra(R2FLAGEXT_MOTION_BLUR) && ps_r2_mblur > 0.f, "motion_blur_not_drawn");
+    limit(extra(R2FLAGEXT_VISOR_REFL), "visor_reflection_not_drawn");
+    limit(extra(R2FLAGEXT_MASK), "mask_not_drawn");
+    limit(extra(R2FLAGEXT_RAIN_DROPS), "screen_rain_drops_not_drawn");
+    limit(ps_pnv_mode != 0, "night_vision_not_drawn");
+    limit(extra(R2FLAGEXT_SSFX_INTER_BRANCHES), "ssfx_inter_branches_not_bent"); // lead item 185
+    limit(ps_r_3dss_pip_smaa != 0, "pip_smaa_not_applied");
+    limit(ps_r_pp_aa_mode == SMAA, "smaa_not_applied");
+    limit(extra(R2FLAGEXT_LENS_FLARE) && r_lens_flare_mode == old_style_flare, "old_style_flare_not_drawn");
+    limit(ps_r__tf_Mipbias_SMAP != 0.f, "smap_mipbias_not_applied"); // lead item 224
+    limit(true, "fixed_sampler_ui_puddle_storm_wet_reticle");
+    limit(sampler.anisotropy != static_cast<uint32_t>(std::clamp(ps_r__tf_Anisotropic, 1, 16)) ||
+            sampler.mipBias != ps_r__tf_Mipbias,
+        "sampler_change_applies_at_next_level_load");
+}
+
+// Drops every cache keyed to live world objects, CPU and GPU, keeping the level
+// catalog and textures. For same-level reloads: the objects are recreated, so
+// without this each reload adds another copy of their geometry. Motion history
+// restarts with the next view.
+inline void releaseDynamicCaches()
+{
+    // Native only: hybrid keeps its M1 behaviour on a quickload.
+    if (!level_catalog::instance().nativeMode || !HW.nativeOnly)
+        return;
+    // GPU first: it must be idle before the CPU copies it was fed from go away.
+    if (!r5::releaseLiveCaches())
+    {
+        fail("release_caches_failed");
+        return;
+    }
+    level_model_bridge::clearCaches();
+    level_shadow_model_bridge::clearCaches();
+    level_equipment_bridge::clearCaches();
+    level_transparent_bridge::clearCaches();
+    level_rigid_bridge::onLevelUnload();
+    level_skin_bridge::onLevelUnload();
+    level_hands_bridge::onLevelUnload();
+    Msg("LEVELCACHE release frame=%u", Device.dwFrame);
 }
 
 inline void onLevelUnload() {
@@ -2407,6 +2519,45 @@ inline void logSunAccepted(
             }
         }
     }
+    // The HUD item as drawn (-level_equip_names), once per change.
+    if (const level_equipment_bridge::DrawnItem& drawn = level_equipment_bridge::drawnItem(); drawn.parts && drawn.frame == Device.dwFrame) {
+        static std::string lastRow;
+        char tail[160];
+        std::snprintf(tail, sizeof tail, " parts=%u partset=%016llx bones=%016llx%016llx", drawn.parts,
+            static_cast<unsigned long long>(drawn.partSet), static_cast<unsigned long long>(drawn.bones[1]),
+            static_cast<unsigned long long>(drawn.bones[0]));
+        const std::string row = "model=" + drawn.model + " section=" + drawn.section + " addons=" +
+            (drawn.addons.empty() ? "-" : drawn.addons) + tail;
+        if (row != lastRow) {
+            lastRow = row;
+            Msg("LEVELEQUIPITEM frame=%u %s", Device.dwFrame, row.c_str());
+        }
+    }
+    // Upload arena high-water: one row per new page or each further MiB.
+    {
+        static unsigned long long loggedBytes = 0;
+        static unsigned loggedPages = 0;
+        unsigned long long bytes = 0;
+        unsigned pages = 0;
+        r5::levelArenaPeak(bytes, pages);
+        if (pages > loggedPages || bytes >= loggedBytes + (1ull << 20))
+        {
+            loggedBytes = bytes;
+            loggedPages = pages;
+            Msg("LEVELARENA frame=%u peak=%llu pages=%u", Device.dwFrame, bytes, pages);
+        }
+        // Memory over time: a leak shows as values that keep rising.
+        static unsigned nextRow = 0;
+        if (Device.dwFrame >= nextRow)
+        {
+            nextRow = Device.dwFrame + 200;
+            PROCESS_MEMORY_COUNTERS_EX memory{};
+            memory.cb = sizeof memory;
+            K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof memory);
+            Msg("LEVELMEM frame=%u arena=%llu pages=%u private_mb=%llu working_mb=%llu", Device.dwFrame, r5::levelArenaLast(), pages,
+                static_cast<unsigned long long>(memory.PrivateUsage >> 20), static_cast<unsigned long long>(memory.WorkingSetSize >> 20));
+        }
+    }
     // N7 M4 primary HUD equipment (B): one sampled-only LEVELEQUIP row after
     // this view's LEVELWMARK rows - dev, play, main, the draw count and the
     // existing level_skin digest/keyDigest pair over the equipment stream.
@@ -2779,10 +2930,12 @@ inline void commit(
                 fail("transparent_generation_mismatch");
                 return;
             }
-            if (!checkEffect("transparent", [&] {
-                    return level_transparent::validate(sunShadow->transparent, view.viewProjection,
-                        level_catalog::instance(), level_texture::instance(), false);
-                }, sunShadow->transparent.sorted, sunShadow->transparent.distort)) {
+            if (!level_transparent::withDrawLists(sunShadow->transparent, [&](auto&... lists) {
+                    return checkEffect("transparent", [&] {
+                        return level_transparent::validate(sunShadow->transparent, view.viewProjection,
+                            level_catalog::instance(), level_texture::instance(), false);
+                    }, lists...);
+                })) {
                 fail("transparent_validation_failed");
                 return;
             }
@@ -3159,13 +3312,20 @@ inline void commit(
     // the same thresholds as the R4 temporal-history reset that the
     // native branch returns before reaching (r4_R_render.cpp:528).
     // A cut bumps the main generation (history invalid, phase reset)
-    // and drops the previous view-projection, so velocity starts
-    // from the zero-motion path instead of blending across the cut.
+    // and, outside strict native, drops the previous view-projection, so
+    // velocity starts from the zero-motion path instead of blending across.
+    // R4's luminance adapts on through a cut, so native exposure does too.
+    s.frameSequencer.keepExposure(HW.nativeOnly && !r5::legacyN7Mode());
+    if (HW.nativeOnly && !pip)
+        logSettingRows(view.frame);
     if (!pip &&
         (Device.vCameraPosition.distance_to_sqr(Device.vCameraPositionSaved) > 25.f ||
          Device.vCameraDirection.dotproduct(Device.vCameraDirectionSaved) < 0.25f)) {
-        s.frameSequencer.cut(level_frame::ViewId::Main);
-        s.hasPrevViewProjection[0] = false;
+        s.frameSequencer.cameraCut(level_frame::ViewId::Main);
+        // Native keeps the real motion of the cut frame: its resolve stores the
+        // magnitude (level_temporal::Input::cameraCut) and drops the history itself.
+        if (!HW.nativeOnly || r5::legacyN7Mode())
+            s.hasPrevViewProjection[0] = false;
     }
     {
         level_frame::Record sequenced{};
@@ -3191,6 +3351,7 @@ inline void commit(
             view.frameRecord.frame = view.frame;
             view.frameRecord.play = view.play;
             view.frameRecord.generation = 1;
+            view.frameRecord.exposureGeneration = 1;
             view.frameRecord.width = view.width;
             view.frameRecord.height = view.height;
             view.frameRecord.aaEnabled = aaSequence;
@@ -3280,10 +3441,14 @@ inline void commit(
                 }
         };
         for (auto& draw : view.emissive.draws)
-            recomputeWvp(draw.geometry.wvp, draw.geometry.world);
+            if (!draw.hud) // the HUD raster is not jittered
+                recomputeWvp(draw.geometry.wvp, draw.geometry.world);
         for (auto& draw : view.transparent.sorted)
             recomputeWvp(draw.model.wvp, draw.model.world);
         for (auto& draw : view.transparent.distort)
+            recomputeWvp(draw.model.wvp, draw.model.world);
+        // S9: the priority list passes the same world * VP gate.
+        for (auto& draw : view.transparent.priority)
             recomputeWvp(draw.model.wvp, draw.model.world);
         Msg("LEVELFRAME frame=%u play=%u view=main gen=%u phase=%u period=%u "
             "jx=%.6f jy=%.6f px=%.6f py=%.6f hist=%d prev=%d aa=%d",
@@ -3458,20 +3623,104 @@ inline void commit(
 #endif
     if (s.native) {
         view.postDof = capturePostDof(renderer.Target, pip, ps_pnv_mode);
+        // -s0omit: every effect that changes each frame, for comparisons with the old base.
+        static const bool virtualHeightOmitted = std::strstr(GetCommandLineA(), "-vhomit") != nullptr ||
+            std::strstr(GetCommandLineA(), "-s0omit") != nullptr;
+        static const bool terrainShiftOmitted = std::strstr(GetCommandLineA(), "-tpomit") != nullptr;
+        // Lead 44A: off in hybrid (M1 depth and terrain samples).
+        view.virtualHeight = {HW.nativeOnly && !virtualHeightOmitted,
+            ps_r2_ls_flags_ext.test(R2FLAGEXT_TERRAIN_PARALLAX) != 0, !terrainShiftOmitted,
+            {ps_ssfx_terrain_pom.x, ps_ssfx_terrain_pom.y, ps_ssfx_terrain_pom.z,
+                ps_ssfx_terrain_pom_refine ? 1.f : 0.f},
+            {ps_ssfx_terrain_offset.x, ps_ssfx_terrain_offset.y, ps_ssfx_terrain_offset.z,
+                ps_ssfx_terrain_offset.w}};
+        // Native only, as virtualHeight. -level_terrain_puddles_omit is the negative.
+        static const bool terrainPuddlesOmitted =
+            std::strstr(GetCommandLineA(), "-level_terrain_puddles_omit") != nullptr;
+        view.terrainPuddles = {};
+        // "Puddles and reflections" off: R4 compiles without SSFX_PUDDLES.
+        if (HW.nativeOnly && !terrainPuddlesOmitted && ps_r2_ls_flags_ext.test(R2FLAGEXT_SSLR) &&
+            g_pGamePersistent->Environment().CurrentEnv)
+        {
+            const auto& gloss = level_gloss_loader::state();
+            view.terrainPuddles = {gloss.puddlePerlin, gloss.puddleNormal,
+                g_pGamePersistent->Environment().CurrentEnv->rain_density, Device.fTimeGlobal, gloss.puddleSplash};
+            // r_terrain_parallax_enable: the native near-terrain shader has no puddles.
+            // count is the running number of wet views; logged at 1, 2, 4, 8...
+            static uint64_t puddleOmits = 0;
+            if (view.virtualHeight.on && view.virtualHeight.terrainParallax &&
+                g_pGamePersistent->Environment().wetness_factor > 0.f &&
+                std::has_single_bit(++puddleOmits))
+                Msg("R5OMIT %u terrain_puddles reason=terrain_parallax count=%llu", Device.dwFrame, puddleOmits);
+        }
+        // Native only. -level_ssr_omit is the negative.
+        static const bool ssrOmitted = std::strstr(GetCommandLineA(), "-level_ssr_omit") != nullptr;
+        view.ssr = {};
+        if (HW.nativeOnly && !ssrOmitted && view.deferred && ps_r2_ls_flags_ext.test(R2FLAGEXT_SSLR) &&
+            g_pGamePersistent->Environment().CurrentEnv && !fis_zero(g_pGamePersistent->Environment().wetness_factor))
+        {
+            const CEnvDescriptorMixer& env = *g_pGamePersistent->Environment().CurrentEnv;
+            auto& s = view.ssr;
+            s.active = true;
+            s.log = [](const char* line) { Msg("%s", line); };
+            std::memcpy(s.setup, &ps_ssfx_ssr_1, sizeof(s.setup));
+            std::memcpy(s.ssr2, &ps_ssfx_ssr_2, sizeof(s.ssr2));
+            // ssfx_ssr_1 w: R4's ray noise, off by default, is not drawn.
+            static uint64_t noiseOmits = 0;
+            if (s.setup[3] > 0.f && std::has_single_bit(++noiseOmits))
+                Msg("R5OMIT %u ssr_ray_noise reason=not_ported count=%llu", Device.dwFrame, noiseOmits);
+            const float sky[3] = {env.sky_color.z, env.sky_color.y, env.sky_color.x};
+            for (int i = 0; i < 3; ++i)
+                s.skyColor[i] = std::clamp(sky[i] * 3.f, 0.f, 1.f);
+            s.skyColor[3] = env.sky_rotation;
+            s.skyWeight = env.weight;
+            s.rain = env.rain_density;
+            s.underground = ps_ssfx_is_underground ? 1.f : 0.f;
+            s.fogScale = 1.f / (env.fog_far - env.fog_near);
+            s.fogBias = -env.fog_near * s.fogScale;
+        }
+        // Last frame's wind and benders, from the words R4 binds as *_old. MAIN only:
+        // the scope has no velocity target. -wmomit is the negative.
+        static const bool windMotionOmitted = std::strstr(GetCommandLineA(), "-wmomit") != nullptr;
+        view.windMotion.reset();
+        if (HW.nativeOnly && !pip && !windMotionOmitted && !r5::legacyN7Mode() &&
+            g_pGamePersistent->Environment().CurrentEnv)
+        {
+            const auto& environment = g_pGamePersistent->Environment();
+            level_wind_motion::Previous previous{environment.CurrentEnv->wind_direction_old,
+                environment.CurrentEnv->wind_velocity_old,
+                {environment.wind_anim_old.x, environment.wind_anim_old.y, environment.wind_anim_old.z}};
+            if (ps_r2_ls_flags_ext.test(R2FLAGEXT_SSFX_INTER_GRASS))
+            {
+                static_assert(sizeof(grass_shader_data_old.pos) + sizeof(grass_shader_data_old.dir) == sizeof(previous.benders));
+                std::memcpy(previous.benders, &grass_shader_data_old.pos, sizeof(grass_shader_data_old.pos));
+                std::memcpy(previous.benders + 16, &grass_shader_data_old.dir, sizeof(grass_shader_data_old.dir));
+            }
+            if (!level_wind_motion::valid(previous))
+            {
+                fail("wind_motion_finite");
+                return;
+            }
+            view.windMotion = previous;
+        }
         const level_post_bloom::ImageCorrections imageCorrections{
             ps_r2_img_exposure, ps_r2_img_gamma, ps_r2_img_saturation,
             {ps_r2_img_cg.x, ps_r2_img_cg.y, ps_r2_img_cg.z}};
         const level_post_bloom::ColorGrade grade{imageCorrections.exposure, imageCorrections.saturation,
             imageCorrections.color, ps_r2_ls_flags.test(R2FLAGEXT_USE_ACES) != 0};
+        if (level_view::parityCapturedForView(pip, HW.nativeOnly, s.gradePresent, r5::legacyN7Mode())) {
+            static const bool syntheticParity = std::strstr(GetCommandLineA(), "-level_post_trace_test") ||
+                std::strstr(GetCommandLineA(), "-ptt");
+            if (!syntheticParity && view.deferred) {
+                view.mainParity = level_view::MainParity{
+                    ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG) != 0, grade};
+            }
+        }
         if (!pip) {
             view.postBloomGates = {shader_exports.get_hud_params().x, scope_fake_radius, ps_pnv_mode};
             if (s.gradePresent && !r5::legacyN7Mode()) {
                 static const bool syntheticPost = std::strstr(GetCommandLineA(), "-level_post_trace_test") ||
                     std::strstr(GetCommandLineA(), "-ptt");
-                if (!syntheticPost && view.deferred) {
-                    view.mainParity = level_view::MainParity{
-                        ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG) != 0, grade};
-                }
                 if (auto* target = renderer.Target) {
                     const bool heatvision = level_post_dof::isHeatvision(ps_pnv_mode);
                     auto& shafts = view.postShafts;
@@ -3522,6 +3771,10 @@ inline void commit(
                         treeParityOverride(L"OGSR_N8_EXPOSURE_START"));
                     if (deviceDt)
                         exposure.deviceDt = Device.fTimeDelta;
+                    if (HW.nativeOnly) // lead item 202: hybrid keeps its M1 output
+                        exposure.params = level_exposure::r4Params(ps_r2_ls_flags.test(R2FLAG_TONEMAP),
+                            ps_r2_tonemap_middlegray, ps_r2_tonemap_amount, ps_r2_tonemap_adaptation,
+                            ps_r2_tonemap_low_lum);
                     if (resetAtStart) {
                         using level_exposure::StartupPhase;
                         exposure.startup = StartupPhase::ordinary;
@@ -3536,8 +3789,31 @@ inline void commit(
                 {
                     view.postPp = renderer.Target->capturePostPp();
                     view.flare = level_flare_bridge::capture(view.frame, view.play, view.pip);
+                    // M3 S6/S7 are native only: hybrid keeps its M1 output.
+                    if (HW.nativeOnly)
+                    {
+                        view.lensFlare = level_flare_bridge::captureLens(view.viewProjection);
+                        view.sunDisc = level_flare_bridge::captureSun(view.frame);
+                        view.storm = level_storm_bridge::capture(view.frame, view.play, view.pip);
+                    }
                     view.cas = ps_r_cas;
                 }
+            }
+        }
+
+        // M3 lead item 49 E: R4's scope view draws the sky's sun/moon sprite and
+        // render_forward's rain, bolt, wet surfaces and puddles too. Native only.
+        // The shader lens flare is captured so its PiP omission row can log.
+        if (level_view::sceneEffectsCapturedForPip(pip, HW.nativeOnly, s.gradePresent, r5::legacyN7Mode()) &&
+            r5::liveStaticMode() && renderer.Target)
+        {
+            static const bool syntheticScope = std::strstr(GetCommandLineA(), "-level_post_trace_test") ||
+                std::strstr(GetCommandLineA(), "-ptt");
+            if (!syntheticScope)
+            {
+                view.lensFlare = level_flare_bridge::captureLens(view.viewProjection);
+                view.sunDisc = level_flare_bridge::captureSun(view.frame);
+                view.storm = level_storm_bridge::capture(view.frame, view.play, view.pip);
             }
         }
 
@@ -3566,6 +3842,7 @@ inline void commit(
             view.postBloom.maskControl = ps_r2_ls_flags_ext.test(R2FLAGEXT_MASK_CONTROL);
             view.postBloom.grade = grade;
         }
+        r5::textureTime(Device.dwTimeContinual); // animated level textures: the frame R4 binds this frame
         if (!r5::enqueueLiveView(view)) {
             const char* guard = "";
             int ordinal = -1;

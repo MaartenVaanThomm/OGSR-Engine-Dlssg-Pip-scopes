@@ -44,6 +44,10 @@ void menu();
 void loading();
 // Console and tutorial/intro sequencer: capture when nothing else has.
 void overlay();
+// 3D PDA screen: a second capture around the PDA draw, which runs before
+// game(). Native-only; no-op otherwise. Its draws are presented offscreen.
+void pda();
+void pdaEnd();
 // Negative control -r5_ui_freeze.
 bool freezeMovies();
 // Exact-parsed -level_ui_exit_menu: true only on an armed valid mode with

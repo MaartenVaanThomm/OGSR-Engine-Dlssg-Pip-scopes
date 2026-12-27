@@ -18,9 +18,19 @@ namespace pipdlssg
 // (vid_restart) and the next present there is none, and the capture returns
 // E_UNEXPECTED. A save then goes without a new thumbnail; any other screenshot,
 // and any other failure, stays fatal.
-inline bool SkipSaveThumbnail(bool gameSave, long captureResult)
+// Also skipped: a captured image with no world frame presented since the reset
+// is a black thumbnail with the HUD on it (M3, Claude Sonnet 5.6). A world frame
+// counts once it used a measured exposure (vid_restart, resize: three frames).
+// Lead 44B/45E: after a device reset only an exposure measured from a later frame
+// counts; a plain vid_restart keeps the level generation and its old folds.
+inline bool ExposureAfterReset(bool applied, unsigned sourceFrame, unsigned firstFrameAfterReset)
 {
-    return gameSave && captureResult == static_cast<long>(0x8000FFFFu);
+    return applied && sourceFrame >= firstFrameAfterReset;
+}
+
+inline bool SkipSaveThumbnail(bool gameSave, long captureResult, bool worldSinceReset = true)
+{
+    return gameSave && (captureResult == static_cast<long>(0x8000FFFFu) || (captureResult >= 0 && !worldSinceReset));
 }
 
 // ---------------------------------------------------------------------------------------------

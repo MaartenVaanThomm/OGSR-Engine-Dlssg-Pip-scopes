@@ -129,6 +129,8 @@
 #include "r5_native_model_bind.h"
 #include "r5_native_shader.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -156,8 +158,8 @@ public:
     // and never reserved in advance: an entry only allocates once its
     // payload is actually uploaded. A runaway list fails closed with
     // E_OUTOFMEMORY instead of growing without bound.
-    static constexpr std::size_t kMaxCachedMeshes = 512;
-    static constexpr std::uint64_t kMaxCachedBytes = 128ull * 1024ull * 1024ull;
+    static constexpr std::size_t kMaxCachedMeshes = 4096;
+    static constexpr std::uint64_t kMaxCachedBytes = 256ull * 1024ull * 1024ull;
 
     // One actually issued draw, in GPU issue order. Plain data: the
     // retire path serializes these with no further GPU or stream access.
@@ -503,6 +505,7 @@ public:
                 hud && !draw.history ? viewProjection : prevViewProjection,
                 sizeof constants.prevVp);
             constants.id = cursor;
+            std::memcpy(constants.eyecup, draw.eyecup, sizeof constants.eyecup);
             UploadSlice constantsUpload{};
             hr = arena->constants(&constants, sizeof constants,
                 constantsUpload);
@@ -514,7 +517,7 @@ public:
             std::memcpy(palettes.previous, draw.previousPalette.data(),
                 boneCount * sizeof(level_skin::Bone));
             UploadSlice paletteUpload{};
-            hr = arena->constants(&palettes, sizeof palettes, paletteUpload);
+            hr = arena->constantsShared(&palettes, sizeof palettes, paletteUpload);
             if (FAILED(hr))
                 return hr;
             list->SetGraphicsRootConstantBufferView(0, constantsUpload.gpu);
@@ -564,7 +567,7 @@ private:
         if (pnVelocityPso_)
             return S_OK;
         if (!modelRoot_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         std::string source;
         try
         {
@@ -729,7 +732,7 @@ private:
         if (mode_ == Mode::Unset)
             mode_ = deferred ? Mode::Deferred : Mode::Legacy;
         else if ((mode_ == Mode::Deferred) != deferred)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (deferred)
         {
             if (models == nullptr || bindings == nullptr)
@@ -1018,6 +1021,7 @@ private:
             std::memcpy(deferredConstants.previous, draw.previous,
                 sizeof deferredConstants.previous);
             deferredConstants.id = id;
+            std::memcpy(deferredConstants.eyecup, draw.eyecup, sizeof deferredConstants.eyecup);
             deferredConstants.viewRotation[0][0] = deferredView[0];
             deferredConstants.viewRotation[0][1] = deferredView[4];
             deferredConstants.viewRotation[0][2] = deferredView[8];
@@ -1056,7 +1060,7 @@ private:
         if (FAILED(hr))
             return hr;
         UploadSlice paletteUpload{};
-        hr = arena->constants(&palettes, sizeof palettes, paletteUpload);
+        hr = arena->constantsShared(&palettes, sizeof palettes, paletteUpload);
         if (FAILED(hr))
             return hr;
 
@@ -1126,7 +1130,7 @@ private:
         if (device == nullptr)
             return E_POINTER;
         if (mode_ != Mode::Legacy)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         constexpr UINT flags =
             D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
@@ -1229,7 +1233,7 @@ private:
         if (device == nullptr)
             return E_POINTER;
         if (mode_ != Mode::Deferred)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         HRESULT hr = compileModelVariant(level_skin::deferredSource,
             "level_skin_deferred_model", "LevelSkinConstants",
             static_cast<UINT>(sizeof(level_skin::DeferredConstants)),

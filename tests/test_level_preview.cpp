@@ -88,3 +88,34 @@ TEST(LevelPreview, SeparateSourcesAndRateLimitRepeats) {
     }
 }
 }
+
+TEST(LevelPreview, HudEquipmentMaterialsAndSkinLayouts) {
+    using level_preview::equipmentShaderIssue;
+    struct Pair { const char* vs; const char* ps; };
+    const Pair pairs[] = {
+        {"deffer_model_hud_bump-hq_", "deffer_base_hud_bump-hq"},
+        {"deffer_model_hud_bump-hq_", "deffer_base_hud_aref_bump-hq"},
+        {"deffer_model_hud_flat_", "deffer_base_hud_flat"},
+        {"deffer_model_hud_flat_", "deffer_base_hud_aref_flat"},
+    };
+    for (const Pair& pair : pairs) {
+        CHECK(!equipmentShaderIssue(std::string(pair.vs) + "0", pair.ps, true, false, false));
+        for (unsigned n = 1; n <= 4; ++n)
+            CHECK(!equipmentShaderIssue(std::string(pair.vs) + std::to_string(n), pair.ps, false, false, false, n));
+        CHECK(equipmentShaderIssue(std::string(pair.vs) + "5", pair.ps, false, false, false, 5u));
+        CHECK(equipmentShaderIssue(std::string(pair.vs) + "1", pair.ps, false, false, false, 2u));
+        CHECK(equipmentShaderIssue(std::string(pair.vs) + "2", pair.ps, false, true, false, 2u));
+    }
+    CHECK(equipmentShaderIssue("deffer_model_hud_flat_1", "deffer_base_hud_bump-hq", false, false, false, 1u));
+    CHECK(equipmentShaderIssue("deffer_model_hud_flat_1", "models_compscreen", false, false, false, 1u));
+}
+
+// Lead 44A: the first-person pairs M3 added are native only.
+TEST(LevelPreview, M3EquipmentPairsAreMarked)
+{
+    CHECK(level_preview::equipmentAddedInM3("deffer_base_hud_flat", true, 1u) != nullptr);
+    CHECK(level_preview::equipmentAddedInM3("deffer_base_hud_aref_bump-hq", true, 1u) != nullptr);
+    CHECK(level_preview::equipmentAddedInM3("deffer_base_hud_bump-hq", false, 2u) != nullptr);
+    CHECK(level_preview::equipmentAddedInM3("deffer_base_hud_bump-hq", false, 1u) == nullptr);
+    CHECK(level_preview::equipmentAddedInM3("deffer_base_bump-hq", false, 4u) == nullptr);
+}

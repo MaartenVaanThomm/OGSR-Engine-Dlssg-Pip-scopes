@@ -93,6 +93,8 @@
 #include "r5_native_models.h"
 #include "r5_native_textures.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -242,6 +244,48 @@ public:
         for (const MeshEntry& entry : meshes_)
             resources += (entry.vb ? 1ull : 0ull) + (entry.ib ? 1ull : 0ull);
         return resources;
+    }
+
+    // Repeats the grass draws of the last record() on this target with the
+    // caller's pipeline, which reads the meadow constants at b0. The upload
+    // buffer still holds them and the instances. Nothing is drawn for an
+    // empty stream; drawn counts the batches.
+    HRESULT drawGrass(ID3D12GraphicsCommandList* list, const Target& target,
+        const level_meadow::Stream& meadow, UINT constantsSlot, UINT& drawn) const
+    {
+        drawn = 0;
+        if (!meadow.active || meadow.batches.empty())
+            return S_OK;
+        if (list == nullptr || !target.upload_ || target.uploadGpu_ == 0)
+            return R5_UNEXPECTED;
+        UINT64 lodVerts = 0;
+        for (const level_meadow::Lod& lod : meadow.lods)
+            lodVerts += lod.vertices.size();
+        UINT64 instance = target.uploadGpu_ + alignUp(kUploadAlign +
+            lodVerts * sizeof(level_meadow::LodVertex), kUploadAlign);
+        list->SetGraphicsRootConstantBufferView(constantsSlot, target.uploadGpu_);
+        for (const level_meadow::Grass& batch : meadow.batches)
+        {
+            const MeshEntry* entry = findMesh(batch.mesh.get());
+            if (entry == nullptr || !entry->vb || !entry->ib)
+                return R5_UNEXPECTED;
+            const UINT bytes = static_cast<UINT>(batch.instances.size() *
+                sizeof(level_meadow::Instance));
+            const D3D12_VERTEX_BUFFER_VIEW vbs[2] = {
+                {entry->vb->GetGPUVirtualAddress(),
+                    entry->vertices * static_cast<UINT>(sizeof(level_meadow::Vertex)),
+                    static_cast<UINT>(sizeof(level_meadow::Vertex))},
+                {instance, bytes, static_cast<UINT>(sizeof(level_meadow::Instance))}};
+            const D3D12_INDEX_BUFFER_VIEW ib{entry->ib->GetGPUVirtualAddress(),
+                entry->indices * static_cast<UINT>(sizeof(std::uint16_t)), DXGI_FORMAT_R16_UINT};
+            list->IASetVertexBuffers(0, 2, vbs);
+            list->IASetIndexBuffer(&ib);
+            list->DrawIndexedInstanced(entry->indices,
+                static_cast<UINT>(batch.instances.size()), 0, 0, 0);
+            instance += bytes;
+            ++drawn;
+        }
+        return S_OK;
     }
 
     // Records one validated meadow view: LOD quad draws first, then grass
@@ -626,14 +670,14 @@ private:
         if (FAILED(hr))
             return hr;
         if (resource == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const D3D12_RESOURCE_DESC desc = resource->GetDesc();
         if (desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
             desc.DepthOrArraySize != 1 || desc.MipLevels == 0 ||
             desc.Format == DXGI_FORMAT_UNKNOWN ||
             (desc.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         out.resource = resource;
         out.desc = desc;
@@ -695,7 +739,7 @@ private:
         if (pinned_)
         {
             if (device_ != device || generation_ != meadow.generation)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
         }
         else
         {
@@ -713,7 +757,7 @@ private:
         if (FAILED(hr))
             return hr;
         if (pipeline_.root() == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         // Preflight: register every grass mesh before any heap write or
         // command. Failures keep every owner alive.
@@ -726,7 +770,7 @@ private:
         for (const level_meadow::Grass& batch : meadow.batches)
         {
             if (findMesh(batch.mesh.get()) == nullptr)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
         }
 
         // Borrow every base/hemi image up front, like water.
@@ -771,7 +815,7 @@ private:
             windDesc.Format == DXGI_FORMAT_UNKNOWN ||
             windDesc.ViewDimension != D3D12_SRV_DIMENSION_TEXTURE2D)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         {
             const D3D12_RESOURCE_DESC windRd = windResource->GetDesc();
@@ -785,7 +829,7 @@ private:
                 static_cast<UINT64>(windDesc.Texture2D.MostDetailedMip) +
                     windDesc.Texture2D.MipLevels > windRd.MipLevels)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
         }
 
@@ -802,12 +846,12 @@ private:
             !(samplerHeap->GetDesc().Flags &
                 D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE))
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         const D3D12_GPU_DESCRIPTOR_HANDLE samplerTable =
             samplerHeap->GetGPUDescriptorHandleForHeapStart();
         if (samplerTable.ptr == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         if (draws > (std::numeric_limits<UINT>::max)())
             return E_INVALIDARG;
@@ -1023,7 +1067,7 @@ private:
                 const level_meadow::Grass& batch = meadow.batches[i];
                 const MeshEntry* entry = findMesh(batch.mesh.get());
                 if (entry == nullptr || !entry->vb || !entry->ib)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 const UINT instancesInBatch =
                     static_cast<UINT>(batch.instances.size());
                 const std::uint32_t drawId = kGrassDrawId |

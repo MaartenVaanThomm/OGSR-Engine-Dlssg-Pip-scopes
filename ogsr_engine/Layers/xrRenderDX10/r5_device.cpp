@@ -29,9 +29,11 @@
 #include "r5_preview_label.h"
 #include <algorithm>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <limits>
+#include <new>
 #include <vector>
 
 #include <d3d11on12.h>
@@ -58,6 +60,7 @@ using Microsoft::WRL::ComPtr;
 // calls create/surface/present/drain/destroy from its render thread).
 struct State
 {
+    bool idleFailed = false; // the last drain did not reach an idle queue
     ComPtr<ID3D12Device> device12;
     ComPtr<ID3D12CommandQueue> directQueue;
     ComPtr<ID3D11Device> device11;
@@ -77,6 +80,7 @@ struct State
     // Native-only: copy of the last presented image, at rest in COPY_DEST.
     ComPtr<ID3D12Resource> lastPresent;
     bool lastPresentValid = false;
+    bool worldSinceReset = false; // a native world frame was presented
     UINT64 debugSeen = 0; // info-queue messages debugStatus has reported
     // Hybrid native ring (N1): independent per-slot allocators, lists and
     // proof buffers. Active only after createNativeHybrid(); shares the
@@ -94,6 +98,10 @@ struct State
     // N6 M4 UI pass (A): flat HUD/menu overlay rendered onto the swap-chain
     // output after the world copy or blank clear, on native no-import only.
     native::NativeUi levelUi;
+    // 3D PDA screen: its own presenter and a display-size texture that the
+    // next frame's screen material samples (R4 rt_second_vp).
+    native::NativeUi pdaUi;
+    ComPtr<ID3D12Resource> pdaScreen;
     PreviewLabel previewLabel;
     native::TextureUpload levelTextures;
     // N1m3 pipe: one tiny offscreen draw per hybrid frame sampling the
@@ -110,6 +118,9 @@ struct State
     // handle's validity independent of registry state across the unload.
     unsigned long long lifeGen = 0;
     unsigned long long lifeArenaBytes = 0;
+    unsigned long long arenaPeakBytes = 0;
+    unsigned long long arenaLastBytes = 0;
+    unsigned arenaPeakPages = 0;
     unsigned long long lifeArenaDesc = 0;
     unsigned long long lifeFence = 0;
     unsigned long long lifeCompleted = 0;
@@ -118,12 +129,73 @@ struct State
     bool lifePrevValid = false;
 };
 
-State g;
+// A timeout without device removal leaves objects the GPU may still read, so
+// destroy() keeps them and the static destructor must not release them either.
+bool abandonedAtExit = false;
+struct Holder
+{
+    alignas(State) unsigned char bytes[sizeof(State)];
+    Holder() { new (bytes) State; }
+    ~Holder()
+    {
+        if (!abandonedAtExit)
+            std::launder(reinterpret_cast<State*>(bytes))->~State();
+    }
+} holder;
+State& g = *std::launder(reinterpret_cast<State*>(holder.bytes));
+
+#if defined(OGSR_PRIVATE_FAULT)
+// Private fault build only: -r5_fault=<close|signal|history|exposure|commit|wait|
+// present|removed|drainwait|destroywait|bothwait>, fired from present number
+// -r5_fault_at=<n> (200), once (bothwait: once in drain and once in destroy).
+// -r5_fault_public leaves a failed present to the shipped R_CHK exit.
+struct Fault
+{
+    char name[16]{};
+    unsigned long long at = 200, presents = 0;
+    bool fired = false, firedSecond = false, publicExit = false;
+    Fault()
+    {
+        const char* cmd = GetCommandLineA();
+        if (const char* p = std::strstr(cmd, "-r5_fault="))
+            for (size_t i = 0; i + 1 < sizeof name && p[10 + i] && p[10 + i] != ' '; ++i)
+                name[i] = p[10 + i];
+        if (const char* p = std::strstr(cmd, "-r5_fault_at="))
+            at = _strtoui64(p + 13, nullptr, 10);
+        publicExit = std::strstr(cmd, "-r5_fault_public") != nullptr;
+    }
+};
+Fault& fault()
+{
+    static Fault f;
+    return f;
+}
+bool faultHere(const char* name)
+{
+    Fault& f = fault();
+    if (f.presents < f.at)
+        return false;
+    const bool second = std::strcmp(f.name, "bothwait") == 0 && std::strcmp(name, "destroywait") == 0;
+    const bool first = std::strcmp(f.name, "bothwait") == 0 ? std::strcmp(name, "drainwait") == 0
+                                                             : std::strcmp(f.name, name) == 0;
+    if (second && !f.firedSecond)
+        return f.firedSecond = true;
+    if (!first || f.fired)
+        return false;
+    return f.fired = true;
+}
+#define R5_FAULT(name, hr, code) \
+    if (faultHere(name))         \
+    hr = (code)
+#else
+#define R5_FAULT(name, hr, code) static_cast<void>(0)
+#endif
 
 // A fresh device starts a fresh level-life history (first levelBegin is
 // generation 1). Called from both create paths at commit time.
 void resetLevelLife()
 {
+    g.idleFailed = false;
     g.lifeGen = 0;
     g.lifeArenaBytes = 0;
     g.lifeArenaDesc = 0;
@@ -187,6 +259,31 @@ HRESULT createCore(IDXGIAdapter* adapter, bool wantDebug, Core& core)
         adapter, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device12));
     if (FAILED(hr))
         return hr;
+
+#if defined(OGSR_DIAG_BGMODE)
+    // Diagnosis build only (lead item 188): R5_DIAG_BG=disable|intrusive sets
+    // the driver's background processing before any pipeline or work.
+    {
+        char mode[16]{};
+        const DWORD length = GetEnvironmentVariableA("R5_DIAG_BG", mode, sizeof(mode));
+        if (length > 0 && length < sizeof(mode))
+        {
+            ComPtr<ID3D12Device6> device6;
+            HRESULT bg = device12.As(&device6);
+            BOOL further = FALSE;
+            if (SUCCEEDED(bg))
+                bg = device6->SetBackgroundProcessingMode(std::strcmp(mode, "intrusive") == 0
+                        ? D3D12_BACKGROUND_PROCESSING_MODE_ALLOW_INTRUSIVE_MEASUREMENTS
+                        : D3D12_BACKGROUND_PROCESSING_MODE_DISABLE_PROFILING_BY_SYSTEM,
+                    D3D12_MEASUREMENTS_ACTION_KEEP_ALL, nullptr, &further);
+            // This file has no engine log; the launcher captures stderr.
+            char line[96];
+            const int size = wsprintfA(line, "R5BGMODE mode=%s hr=0x%08lx\r\n", mode, static_cast<unsigned long>(bg));
+            DWORD written = 0;
+            WriteFile(GetStdHandle(STD_ERROR_HANDLE), line, static_cast<DWORD>(size), &written, nullptr);
+        }
+    }
+#endif
 
     if (wantDebug)
     {
@@ -818,6 +915,33 @@ bool textureEnd()
     return SUCCEEDED(g.levelTextures.end());
 }
 
+bool textureSequence(const level_texture::Animation& animation)
+{
+    return g.nativeActive && SUCCEEDED(g.levelTextures.sequence(animation));
+}
+
+void textureTime(uint32_t timeMs)
+{
+    g.levelTextures.time(timeMs);
+}
+
+bool releaseLiveCaches()
+{
+    if (!g.nativeActive || !g.directQueue || !g.fence || !g.fenceEvent)
+        return false;
+
+    const unsigned long long value = g.fenceNext;
+    HRESULT hr = g.directQueue->Signal(g.fence.Get(), value);
+    if (FAILED(hr))
+        return false;
+    noteSignal(value);
+    ++g.fenceNext;
+    hr = WaitForValue(g.fence.Get(), value, g.fenceEvent);
+    if (FAILED(hr))
+        return false;
+    return SUCCEEDED(g.levelLive.dropCaches(g.fence->GetCompletedValue()));
+}
+
 bool levelUnload()
 {
     if (!g.nativeActive || !g.directQueue || !g.fence || !g.fenceEvent)
@@ -827,6 +951,7 @@ bool levelUnload()
     HRESULT hr = g.directQueue->Signal(g.fence.Get(), value);
     if (FAILED(hr))
         return false;
+    noteSignal(value);
     ++g.fenceNext;
     hr = WaitForValue(g.fence.Get(), value, g.fenceEvent);
     if (FAILED(hr))
@@ -849,7 +974,10 @@ bool levelUnload()
     const HRESULT textureHr = g.levelTextures.unloadIdle();
     const HRESULT geometryHr = g.level.unloadIdle();
     const HRESULT uiHr = g.levelUi.unloadIdle();
-    return SUCCEEDED(textureHr) && SUCCEEDED(geometryHr) && SUCCEEDED(uiHr);
+    const HRESULT pdaHr = g.pdaUi.unloadIdle();
+    native::pdaScreen = nullptr;
+    g.pdaScreen.Reset();
+    return SUCCEEDED(textureHr) && SUCCEEDED(geometryHr) && SUCCEEDED(uiHr) && SUCCEEDED(pdaHr);
 }
 
 LevelLife levelLife()
@@ -875,6 +1003,39 @@ bool enqueueLevelView(const level_view::View& view, const LevelDrawOptions& opti
     if (!g.nativeActive || !g.device12 || !g.directQueue || !g.fence)
         return false;
     return SUCCEEDED(g.levelDraw.enqueue(view, options));
+}
+
+bool enqueueWorldUi(level_world_ui::Stream&& stream)
+{
+    if (!g.nativeActive || !g.device12)
+    {
+        level_world_ui::drop("device_inactive", stream.frame, stream.vertices.size());
+        return false;
+    }
+    return SUCCEEDED(g.levelLive.enqueueWorldUi(std::move(stream)));
+}
+
+bool enqueueDynamicWallmarks(level_dynamic_wallmark::Stream&& stream)
+{
+    if (!g.nativeActive || !g.device12)
+        return false;
+    return SUCCEEDED(g.levelLive.enqueueDynamicWallmarks(std::move(stream)));
+}
+
+void levelArenaPeak(unsigned long long& bytes, unsigned& pages)
+{
+    bytes = g.arenaPeakBytes;
+    pages = g.arenaPeakPages;
+}
+
+unsigned long long levelArenaLast()
+{
+    return g.arenaLastBytes;
+}
+
+void discardOrphanLiveViews()
+{
+    g.levelLive.discardOrphanViews();
 }
 
 bool enqueueLiveView(const level_view::View& view)
@@ -1031,7 +1192,14 @@ static HRESULT ensureBlankRtvHeap()
 const char* presentStep = "";
 
 const char* presentFailureStep() { return presentStep; }
-const char* presentFailureLiveCall() { return g.levelLive.failedCall(); }
+const char* presentFailureLiveCall()
+{
+    static char text[256];
+    if (!r5::native::gFailFile)
+        return g.levelLive.failedCall();
+    std::snprintf(text, sizeof(text), "%s at %s:%d", g.levelLive.failedCall(), r5::native::gFailFile, r5::native::gFailLine);
+    return text;
+}
 
 static HRESULT ensureLastPresent(const D3D12_RESOURCE_DESC& output)
 {
@@ -1049,6 +1217,14 @@ static HRESULT ensureLastPresent(const D3D12_RESOURCE_DESC& output)
     desc.Flags = D3D12_RESOURCE_FLAG_NONE;
     return g.device12->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
         D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&g.lastPresent));
+}
+
+bool worldPresentedSinceReset() noexcept { return g.worldSinceReset; }
+
+void noteDeviceReset() noexcept
+{
+    g.worldSinceReset = false;
+    g.levelLive.noteDeviceReset();
 }
 
 HRESULT captureLastPresent(std::vector<unsigned char>& pixels, unsigned& width,
@@ -1104,13 +1280,30 @@ try
         g.directQueue->ExecuteCommandLists(1, lists);
     }
     const unsigned long long value = g.fenceNext;
+    // The copy is queued. Without an idle wait or a removed device, native-only
+    // keeps its objects for the rest of the process.
+    const auto keepQueued = [&] {
+        if (g.nativeOnly && g.device12->GetDeviceRemovedReason() == S_OK)
+        {
+            readback.Detach();
+            allocator.Detach();
+            list.Detach();
+        }
+    };
     hr = g.directQueue->Signal(g.fence.Get(), value);
     if (FAILED(hr))
+    {
+        keepQueued();
         return hr;
+    }
+    noteSignal(value);
     ++g.fenceNext;
     hr = WaitForValue(g.fence.Get(), value, g.fenceEvent);
     if (FAILED(hr))
+    {
+        keepQueued();
         return hr;
+    }
     const D3D12_RANGE read{ 0, static_cast<SIZE_T>(bytes) };
     void* mapped = nullptr;
     hr = readback->Map(0, &read, &mapped);
@@ -1131,10 +1324,20 @@ try
 catch (...) { return E_OUTOFMEMORY; }
 
 HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
-    unsigned presentFlags, const level_ui::Frame* ui, level_ui::Result* uiResult)
+    unsigned presentFlags, const level_ui::Frame* ui, level_ui::Result* uiResult,
+    const level_ui::Frame* pda)
 {
     r5_audit::count(r5_audit::Id::Present);
     presentStep = "validation";
+#if defined(OGSR_PRIVATE_FAULT)
+    ++fault().presents;
+    if (faultHere("removed"))
+    {
+        ComPtr<ID3D12Device5> device5;
+        if (g.device12 && SUCCEEDED(g.device12.As(&device5)))
+            device5->RemoveDevice();
+    }
+#endif
     if (!swapchain)
         return E_POINTER;
     if (!g.device12 || (!g.nativeOnly && !g.surface11))
@@ -1200,6 +1403,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
     if (g.indexFence[index] != 0)
     {
         presentStep = "WaitForValue", hr = WaitForValue(g.fence.Get(), g.indexFence[index], g.fenceEvent);
+        R5_FAULT("wait", hr, DXGI_ERROR_DEVICE_HUNG);
         if (FAILED(hr))
         {
             if (useNative)
@@ -1358,6 +1562,11 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             {
                 const UINT64 usedBytes = arena->usedBytes();
                 const UINT64 usedDescriptors = arena->usedDescriptors();
+                g.arenaLastBytes = usedBytes;
+                if (usedBytes > g.arenaPeakBytes)
+                    g.arenaPeakBytes = usedBytes;
+                if (arena->pageCount() > g.arenaPeakPages)
+                    g.arenaPeakPages = static_cast<unsigned>(arena->pageCount());
                 if (usedBytes > g.lifeArenaBytes)
                     g.lifeArenaBytes = usedBytes;
                 if (usedDescriptors > g.lifeArenaDesc)
@@ -1384,6 +1593,53 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
             }))
         {
             uiOrder = requested;
+        }
+    }
+    if (pda && useNative)
+    {
+        presentStep = "pdaScreen";
+        if (g.pdaScreen)
+        {
+            const D3D12_RESOURCE_DESC old = g.pdaScreen->GetDesc();
+            if (old.Width != pda->width || old.Height != pda->height || old.Format != outputFormat)
+                hr = E_UNEXPECTED; // a resize drains and releases it first
+        }
+        else
+        {
+            D3D12_HEAP_PROPERTIES heap{};
+            heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+            desc.Width = pda->width;
+            desc.Height = pda->height;
+            desc.DepthOrArraySize = 1;
+            desc.MipLevels = 1;
+            desc.Format = outputFormat;
+            desc.SampleDesc.Count = 1;
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+            hr = g.device12->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, nullptr, IID_PPV_ARGS(&g.pdaScreen));
+            native::pdaScreen = g.pdaScreen.Get();
+        }
+        if (SUCCEEDED(hr))
+        {
+            D3D12_RESOURCE_BARRIER barrier{};
+            barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            barrier.Transition.pResource = g.pdaScreen.Get();
+            barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+            barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+            barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+            g.list->ResourceBarrier(1, &barrier);
+            level_ui::Result drawn{};
+            hr = g.pdaUi.render(g.device12.Get(), g.list.Get(), g.pdaScreen.Get(), index, *pda, drawn, true);
+            std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+            g.list->ResourceBarrier(1, &barrier);
+        }
+        if (FAILED(hr))
+        {
+            g.list->Close();
+            abandon();
+            return hr;
         }
     }
     if (uiOrder == UiOrder::Early)
@@ -1519,6 +1775,7 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
     g.list->ResourceBarrier(1, &toPresent);
     presentStep = "g.list->Close", hr = g.list->Close();
+    R5_FAULT("close", hr, E_FAIL);
     if (FAILED(hr))
     {
         abandon();
@@ -1565,7 +1822,13 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         g.directQueue->ExecuteCommandLists(1, lists);
     }
 
-    presentStep = "g.directQueue->Signal", hr = g.directQueue->Signal(g.fence.Get(), g.fenceNext);
+    presentStep = "g.directQueue->Signal";
+#if defined(OGSR_PRIVATE_FAULT)
+    if (faultHere("signal"))
+        hr = E_FAIL; // the work is queued; no signal follows it
+    else
+#endif
+        hr = g.directQueue->Signal(g.fence.Get(), g.fenceNext);
     if (FAILED(hr))
     {
         // Work is queued with no fence to retire it: poison the ring so
@@ -1579,29 +1842,34 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         }
         return hr;
     }
+    // The value is used up once signalled, whatever fails after this point.
+    const unsigned long long signalled = g.fenceNext;
+    g.indexFence[index] = g.fenceNext++;
+    noteSignal(signalled);
     if (useLive)
     {
         // N8 M1 1B: stamp the history writes with the fence just signalled
         // before commit, which never sees the fence value.
-        presentStep = "g.levelLive.publishHistory", hr = g.levelLive.publishHistory(g.fenceNext);
+        presentStep = "g.levelLive.publishHistory", hr = g.levelLive.publishHistory(signalled);
+        R5_FAULT("history", hr, E_FAIL);
         if (FAILED(hr))
         {
             return hr;
         }
         // N8 M1 fix F2: stamp this frame's exposure reduction too.
-        presentStep = "g.levelLive.publishExposure", hr = g.levelLive.publishExposure(g.fenceNext);
+        presentStep = "g.levelLive.publishExposure", hr = g.levelLive.publishExposure(signalled);
+        R5_FAULT("exposure", hr, E_FAIL);
         if (FAILED(hr))
         {
             return hr;
         }
         presentStep = "g.levelLive.commit", hr = g.levelLive.commit();
+        R5_FAULT("commit", hr, E_FAIL);
         if (FAILED(hr))
         {
             return hr;
         }
     }
-    const unsigned long long signalled = g.fenceNext;
-    g.indexFence[index] = g.fenceNext++;
     if (useNative)
     {
         g.native.publish(nativeSlot, nativeSerial, signalled);
@@ -1688,12 +1956,38 @@ HRESULT present(IDXGISwapChain3* swapchain, unsigned syncInterval,
         r5_audit::PresentScope presenting;
         presentStep = "swapchain->Present", hr = swapchain->Present(syncInterval, presentFlags);
     }
+    R5_FAULT("present", hr, DXGI_ERROR_INVALID_CALL);
     if (SUCCEEDED(hr) && useLive)
         g.lastLiveOutputFormat = outputFormat;
     if (SUCCEEDED(hr) && g.nativeOnly)
         g.lastPresentValid = true;
+    // Lead 44B: a frame before the first measured exposure makes no thumbnail.
+    if (SUCCEEDED(hr) && g.nativeOnly && useLive && g.levelLive.exposureApplied())
+        g.worldSinceReset = true;
     return hr;
 }
+
+bool gpuMayBeBusy() noexcept
+{
+    return g.device12 && g.nativeOnly && g.idleFailed && g.device12->GetDeviceRemovedReason() == S_OK;
+}
+
+HRESULT deviceRemovedReason() noexcept
+{
+    return g.device12 ? g.device12->GetDeviceRemovedReason() : S_OK;
+}
+
+#if defined(OGSR_PRIVATE_FAULT)
+const char* faultFired() noexcept
+{
+    return fault().fired ? fault().name : nullptr;
+}
+
+bool faultPublicExit() noexcept
+{
+    return fault().publicExit;
+}
+#endif
 
 HRESULT drain()
 {
@@ -1708,13 +2002,18 @@ HRESULT drain()
 
     // Whole direct queue idle: every signalled value (all per-index
     // fences ride this one queue) is covered by one signal + wait.
-    HRESULT hr = g.directQueue->Signal(g.fence.Get(), g.fenceNext);
+    g.idleFailed = true;
+    const unsigned long long value = g.fenceNext;
+    HRESULT hr = g.directQueue->Signal(g.fence.Get(), value);
     if (FAILED(hr))
         return hr;
-    hr = WaitForValue(g.fence.Get(), g.fenceNext, g.fenceEvent);
-    if (FAILED(hr))
-        return hr;
+    noteSignal(value);
     ++g.fenceNext;
+    hr = WaitForValue(g.fence.Get(), value, g.fenceEvent);
+    R5_FAULT("drainwait", hr, DXGI_ERROR_DEVICE_HUNG);
+    if (FAILED(hr))
+        return hr;
+    g.idleFailed = false;
     // N5: the actual drain signal just waited (resize/shutdown included),
     // and the actual completed value observed at that wait.
     g.lifeFence = g.fenceNext - 1;
@@ -1745,6 +2044,11 @@ HRESULT drain()
         hr = g.levelUi.drain();
         if (FAILED(hr))
             return hr;
+        hr = g.pdaUi.drain();
+        if (FAILED(hr))
+            return hr;
+        native::pdaScreen = nullptr;
+        g.pdaScreen.Reset();
         g.previewLabel = {};
     }
 
@@ -1768,6 +2072,7 @@ HRESULT drain()
     // for the next surface() (resize path).
     g.lastPresent.Reset();
     g.lastPresentValid = false;
+    g.worldSinceReset = false;
     g.surface11.Reset();
     g.width = 0;
     g.height = 0;
@@ -1890,7 +2195,13 @@ static void checkTeardown(TeardownStatus& out, void (*report)(UINT, UINT, const 
 void destroy(TeardownStatus* out, void (*report)(UINT, UINT, const char*))
 {
     if (out)
+    {
+        const auto onIdle = out->onIdle;
+        void* const context = out->onIdleContext;
         *out = {};
+        out->onIdle = onIdle;
+        out->onIdleContext = context;
+    }
     if (!g.device12)
         return;
     const bool check = out && g.debug && g.nativeOnly;
@@ -1904,8 +2215,30 @@ void destroy(TeardownStatus* out, void (*report)(UINT, UINT, const char*))
         g.immediateContext->Flush();
     }
     const unsigned long long value = g.fenceNext++;
-    const bool queueIdle = SUCCEEDED(g.directQueue->Signal(g.fence.Get(), value))
-        && SUCCEEDED(WaitForValue(g.fence.Get(), value, g.fenceEvent));
+    HRESULT idle = g.directQueue->Signal(g.fence.Get(), value);
+    if (SUCCEEDED(idle))
+    {
+        noteSignal(value);
+        idle = WaitForValue(g.fence.Get(), value, g.fenceEvent);
+    }
+    R5_FAULT("destroywait", idle, DXGI_ERROR_DEVICE_HUNG);
+    const bool queueIdle = SUCCEEDED(idle);
+    // A removed device reads nothing more; a timeout without removal may.
+    const HRESULT removed = queueIdle ? S_OK : g.device12->GetDeviceRemovedReason();
+    if (out)
+    {
+        out->idle = idle;
+        out->removed = removed;
+    }
+    if (!queueIdle && g.nativeOnly && removed == S_OK)
+    {
+        if (out)
+            out->abandoned = true;
+        abandonedAtExit = true; // process exit returns the memory
+        return;
+    }
+    if (out && out->onIdle)
+        out->onIdle(out->onIdleContext);
     for (unsigned i = 0; i < kMaxBuffers; ++i)
         g.indexFence[i] = 0;
 
@@ -1924,13 +2257,25 @@ void destroy(TeardownStatus* out, void (*report)(UINT, UINT, const char*))
         g.levelTextures.reset();
     }
     else
+    {
         g.levelLive.reset();
+        if (g.nativeOnly) // removed: nothing is read any more
+        {
+            g.level.reset();
+            g.levelDraw.reset();
+            g.levelTextures.reset();
+        }
+    }
     g.draw.reset();
     g.probe.reset();
     g.previewLabel = {};
     g.lastPresent.Reset();
     g.lastPresentValid = false;
+    g.worldSinceReset = false;
     g.levelUi.reset();
+    g.pdaUi.reset();
+    native::pdaScreen = nullptr;
+    g.pdaScreen.Reset();
     g.native.release();
     g.nativeActive = false;
 

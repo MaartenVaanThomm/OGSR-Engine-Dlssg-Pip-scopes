@@ -106,7 +106,7 @@ try {
         [IO.File]::WriteAllBytes($inputProfile,$data)
         $inputHash=Hash $inputProfile
         $times = & "$HOME/.t3/projects/t3-setup/test-lock/Invoke-TestLock.ps1" -Owner "OGSR R5 / $id" -WaitSeconds 600 -Run {
-            if (Get-Process xrEngine,frozen11,frozen12,visibility11,visibility12 -ErrorAction SilentlyContinue){throw 'Renderer busy'}
+            if ($foreign = @(Get-Process xrEngine,frozen11,frozen12,visibility11,visibility12 -ErrorAction SilentlyContinue)) { throw ('A renderer this script did not start is running (not stopped): ' + (($foreign | ForEach-Object { "pid=$($_.Id) path=$($_.Path) start=$(if ($_.StartTime) { $_.StartTime.ToString('o') })" }) -join '; ')) }
             try {
                 Copy-Item -LiteralPath $source -Destination $engine -Force
                 Copy-Item -LiteralPath $inputProfile -Destination $userProfile -Force

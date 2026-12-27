@@ -481,7 +481,12 @@ TEST(LevelForward, OgsrStaticEffects)
         Draw draw = MakeSelected(cat, tex, 0, kVtx, 0.5f, kind);
         CHECK(draw.kind == kind);
         CHECK(level_forward::validateMaterials(MakeStream({draw}), cat, tex, true));
-        CHECK(!level_forward::select(cat, tex, 0, kWaterProg, kImage, 0.5f, kind, draw));
+        // Progressive visuals (Agroprom base_lplanes) use the same slide window.
+        Draw prog{};
+        CHECK(level_forward::select(cat, tex, 0, kWaterProg, kImage, 0.5f, kind, prog));
+        CHECK(prog.geometry.visual == kWaterProg && prog.kind == kind);
+        CHECK(level_forward::validateMaterials(MakeStream({prog}), cat, tex, true));
+        CHECK(!level_forward::select(cat, tex, 0, kUnsupportedType, kImage, 0.5f, kind, draw));
         CHECK(draw.geometry.visual == kVtx);
         draw.waterImages[0] = MakeImage(1, "unexpected");
         CHECK(!level_forward::validateMaterials(MakeStream({draw}), cat, tex, true));

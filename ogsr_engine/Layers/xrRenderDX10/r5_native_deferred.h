@@ -97,6 +97,7 @@
 #define NOMINMAX
 #endif
 
+#include <bit>
 #include <windows.h>
 #include <shellapi.h>
 #include <cwchar>
@@ -114,6 +115,7 @@
 
 #include "../../Include/level_catalog.h"
 #include "../../Include/level_deferred_shader.h"
+#include "../../Include/r5_audit.h"
 #include "../../Include/level_gbuffer_shader.h"
 #include "../../Include/level_emissive.h"
 #include "../../Include/level_forward.h"
@@ -135,8 +137,14 @@
 #include "r5_native_particles.h"
 #include "r5_native_shadow_models.h"
 #include "r5_native_shadow_targets.h"
+#include "r5_native_storm.h"
 #include "r5_native_transparent.h"
 #include "r5_native_transparent_cache.h"
+#include "r5_native_wet.h"
+#include "r5_native_puddle.h"
+#include "r5_native_ssr.h"
+
+#include "r5_native_fail.h"
 
 namespace r5::native
 {
@@ -249,7 +257,8 @@ public:
         TransparentPass::Target* transparentTarget = nullptr,
         const TransparentCache* transparentCache = nullptr,
         ID3D12Resource* localDepth = nullptr,
-        bool pointRaw = false, bool heightFog = false) noexcept
+        bool pointRaw = false, bool heightFog = false,
+        bool skyBlend = false) noexcept
     {
         try
         {
@@ -271,7 +280,7 @@ public:
             }
             else if (device_ != device)
             {
-                return E_UNEXPECTED; // second device: reset() first
+                return R5_UNEXPECTED; // second device: reset() first
             }
 
             if (!level_lighting::validate(stream) || !stream.active)
@@ -542,7 +551,7 @@ public:
             {
                 ID3D12Resource* plane = targets.texture(planes[i]);
                 if (plane == nullptr)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 const D3D12_RESOURCE_DESC planeDesc = plane->GetDesc();
                 if (planeDesc.Dimension !=
                         D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
@@ -567,12 +576,12 @@ public:
                     D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE) ||
                 srvHeap->GetDesc().NumDescriptors < LightTargets::kSrvCount)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             for (unsigned i = 0; i < LightTargets::kSrvCount; ++i)
             {
                 if (targets.srv(i).ptr == 0)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
             }
             // Both environment cubemaps are required; the caller keeps
             // the WeatherPass::Upload textures alive through submission.
@@ -591,7 +600,7 @@ public:
             const D3D12_CPU_DESCRIPTOR_HANDLE sceneRtv =
                 targets.rtv(LightTargets::Plane::Scene);
             if (accumRtv.ptr == 0 || sceneRtv.ptr == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             if (displayRtv.ptr == accumRtv.ptr ||
                 displayRtv.ptr == sceneRtv.ptr ||
                 displayRtv.ptr ==
@@ -607,7 +616,7 @@ public:
                 return hr;
             hr = fillUpload(
                 stream, width, height, fogNear, fogFar, direct, receiver,
-                upload, localStream, pointRaw, heightFog);
+                upload, localStream, pointRaw, heightFog, skyBlend);
             if (FAILED(hr))
                 return hr;
 
@@ -635,6 +644,25 @@ public:
                 targets.texture(LightTargets::Plane::Accum);
             ID3D12Resource* scene =
                 targets.texture(LightTargets::Plane::Scene);
+
+            // R4 draw_rain: wet the G-buffer before anything reads it.
+            if (forwardView != nullptr && forwardView->storm && forwardView->storm->wet)
+            {
+                D3D12_VIEWPORT whole{};
+                whole.Width = static_cast<float>(width);
+                whole.Height = static_cast<float>(height);
+                whole.MaxDepth = 1.0f;
+                const D3D12_RECT inside = scissorOverrideActive_
+                    ? scissorOverride_
+                    : D3D12_RECT{ 0, 0, static_cast<LONG>(width),
+                        static_cast<LONG>(height) };
+                const HRESULT wetHr = wet_.apply(device, list, position,
+                    targets.rtv(LightTargets::Plane::Position), albedo,
+                    targets.rtv(LightTargets::Plane::Albedo), whole, inside,
+                    *forwardView->storm->wet);
+                if (FAILED(wetHr))
+                    return wetHr;
+            }
 
             // Enter: the Accum pass inputs leave RT. The Accum shader
             // samples the albedoGloss plane (t1) for the direct BRDF, so
@@ -766,7 +794,7 @@ public:
                     arena, *emissiveMeshes, *models, *emissiveStream,
                     forwardView->viewProjection, forwardView->pip, accumRtv,
                     emissiveTarget->bloomRtv(), cameraDsv, emissiveSampled,
-                    *emissiveIssued);
+                    *emissiveIssued, viewport);
                 if (FAILED(emissiveHr))
                     return emissiveHr;
                 if (emissiveSampled && !forwardView->pip)
@@ -794,6 +822,26 @@ public:
                 accum, D3D12_RESOURCE_STATE_RENDER_TARGET,
                 D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
             list->ResourceBarrier(1, &toResolve);
+
+            if (skyBlend)
+            {
+                // Scene still holds the sky only: copy it for PSResolve.
+                ID3D12Resource* skyCopy = targets.skyCopy();
+                if (skyCopy == nullptr)
+                    return R5_UNEXPECTED;
+                D3D12_RESOURCE_BARRIER copy[2] = {
+                    detail::transition(scene, D3D12_RESOURCE_STATE_RENDER_TARGET,
+                        D3D12_RESOURCE_STATE_COPY_SOURCE),
+                    detail::transition(skyCopy, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                        D3D12_RESOURCE_STATE_COPY_DEST)};
+                list->ResourceBarrier(2, copy);
+                list->CopyResource(skyCopy, scene);
+                copy[0] = detail::transition(scene, D3D12_RESOURCE_STATE_COPY_SOURCE,
+                    D3D12_RESOURCE_STATE_RENDER_TARGET);
+                copy[1] = detail::transition(skyCopy, D3D12_RESOURCE_STATE_COPY_DEST,
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+                list->ResourceBarrier(2, copy);
+            }
 
             // Resolve: reads t0 t1 t2 t3 (accum), writes Scene.
             list->SetPipelineState(psoResolve_.Get());
@@ -828,6 +876,33 @@ public:
                 if (FAILED(captureHr))
                     return captureHr;
             }
+            // R4 phase_combine: screen-space reflections on the resolved scene,
+            // before any forward draw.
+            if (ssr_ != nullptr && ssr_->active && (arena == nullptr || !puddleSky_[0] || !puddleSky_[1]))
+            {
+                // Running number of views left without reflections; logged at 1, 2, 4, 8...
+                if (std::has_single_bit(++ssrOmits_) && ssr_->log)
+                {
+                    char line[96];
+                    std::snprintf(line, sizeof(line), "R5OMIT %u ssr reason=%s count=%llu",
+                        ssrFrame_, arena == nullptr ? "no_arena" : "no_sky_cube", ssrOmits_);
+                    ssr_->log(line);
+                }
+            }
+            else if (ssr_ != nullptr && ssr_->active)
+            {
+                const HRESULT ssrHr = ssrPass_.record(device, list, *arena, scene, sceneRtv, position, albedo,
+                    puddleSky_[0], puddleSky_[1], viewport, scissor, *ssr_, stream.view, stream.projection,
+                    ssrPip_);
+                if (FAILED(ssrHr))
+                    return ssrHr;
+                ID3D12DescriptorHeap* ssrRestore[1] = { srvHeap };
+                list->SetDescriptorHeaps(1, ssrRestore);
+                list->SetGraphicsRootSignature(root_.Get());
+                list->RSSetViewports(1, &viewport);
+                list->RSSetScissorRects(1, &scissor);
+                list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            }
             // N7 M4 priority-one Vertex + Water forward draws run after the
             // Lit capture and before the phase 1 particle draws, on every FX
             // view sampled or not. When water draws are present Scene is
@@ -847,8 +922,14 @@ public:
                 {
                     return E_INVALIDARG;
                 }
-                if (forwardEncoded_ && particlePass != nullptr && particleTarget != nullptr &&
-                    !forwardView->forward.draws.empty())
+                // Rain splashes, streaks, bolt and puddles blend in the same
+                // domain and share this scope.
+                const bool stormDraws = forwardView->storm &&
+                    (!forwardView->storm->draws.empty() || forwardView->storm->puddles);
+                if (stormDraws && (arena == nullptr || particlePass == nullptr || particleTarget == nullptr))
+                    return E_INVALIDARG;
+                if (stormDraws || (forwardEncoded_ && particlePass != nullptr && particleTarget != nullptr &&
+                    !forwardView->forward.draws.empty()))
                 {
                     forwardGamma.emplace();
                     const HRESULT gammaHr = forwardGamma->begin(*particlePass, list,
@@ -862,6 +943,35 @@ public:
                         list, scene);
                     if (FAILED(snapshotHr))
                         return snapshotHr;
+                }
+                // R4 RenderLast order: rain splashes and thunderbolt come first
+                // in render_forward; water above keeps the pre-rain copy.
+                if (stormDraws)
+                {
+                    const level_storm::Frame& storm = *forwardView->storm;
+                    if (storm.puddles)
+                    {
+                        const HRESULT copyHr = puddle_.snapshot(device, list, scene);
+                        if (FAILED(copyHr))
+                            return copyHr;
+                    }
+                    if (!storm.draws.empty())
+                    {
+                        const HRESULT stormHr = storm_.record(device, list, *arena,
+                            scene, sceneRtv, position, cameraDsv, viewport, scissor,
+                            forwardView->viewProjection, storm, accum, stormBlur_);
+                        if (FAILED(stormHr))
+                            return stormHr;
+                    }
+                    if (storm.puddles)
+                    {
+                        const HRESULT puddleHr = puddle_.record(device, list, *arena,
+                            sceneRtv, position, cameraDsv, viewport, scissor,
+                            forwardView->viewProjection, *storm.puddles, env0, env1,
+                            puddleSky_[0], puddleSky_[1]);
+                        if (FAILED(puddleHr))
+                            return puddleHr;
+                    }
                 }
                 const HRESULT forwardHr = forwardPass->record(list,
                     *forwardView, *forwardTarget, sceneRtv, cameraDsv,
@@ -907,7 +1017,7 @@ public:
                 const D3D12_CPU_DESCRIPTOR_HANDLE particleSceneRtv =
                     targets.rtv(LightTargets::Plane::Scene);
                 if (particleSceneRtv.ptr == 0)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 const HRESULT particleHr = particlePass->record(list,
                     arena, *particles, particleViewProjection, *models,
                     positionData, *particleTarget, particleSceneRtv,
@@ -982,7 +1092,7 @@ public:
                     (transparentTarget == nullptr ||
                         !transparentTarget->complete()))
                 {
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 }
                 // Restore the deferred descriptor heap, root signature,
                 // viewport/scissor and topology before BloomInput and
@@ -1051,8 +1161,39 @@ public:
         }
     }
 
+    // The live renderer records the rain map into this before record().
+    WetPass& wet() noexcept { return wet_; }
+
+    // Weather sky cubes for puddle reflections (needed without level water too).
+    void setPuddleSky(ID3D12Resource* sky0, ID3D12Resource* sky1) noexcept
+    {
+        puddleSky_[0] = sky0;
+        puddleSky_[1] = sky1;
+    }
+
+    // Wet reflections for the next record(); null or inactive: none. sky cubes from setPuddleSky.
+    void setSsr(const level_view::Ssr* ssr, bool pip, uint32_t frame) noexcept
+    {
+        ssr_ = ssr;
+        ssrFrame_ = frame;
+        ssrPip_ = pip;
+    }
+
+    // Previous frame's blur_4 for the rain streaks, in PIXEL_SHADER_RESOURCE;
+    // null reads black. The caller keeps it alive for the recorded list.
+    void setStormBlur(ID3D12Resource* blur) noexcept { stormBlur_ = blur; }
+
     // Releases every compiled object and forgets the device. Call only
     // while the queue is idle for this instance. Idempotent.
+    // Verified idle only: the passes that carry the level sampler.
+    void resetSamplers() noexcept
+    {
+        storm_.reset();
+        wet_.reset();
+        puddle_.reset();
+        stormBlur_ = nullptr;
+    }
+
     void reset() noexcept
     {
         psoAccum_.Reset();
@@ -1065,6 +1206,13 @@ public:
         psResolve_.Reset();
         psDisplay_.Reset();
         psDisplayLinear_.Reset();
+        storm_.reset();
+        wet_.reset();
+        puddle_.reset();
+        ssrPass_.reset();
+        ssrOmits_ = 0;
+        ssr_ = nullptr;
+        stormBlur_ = nullptr;
         device_ = nullptr;
         ready_ = false;
     }
@@ -1139,6 +1287,8 @@ private:
                 1 /*BUFFER*/, 0 }, // t14 local words (raw 11536 B tail)
             { nullptr, 2 /*TEXTURE*/, 15, 1,
                 4 /*TEXTURE2D*/, 0 }, // t15 second local cookie
+            { nullptr, 2 /*TEXTURE*/, 16, 1,
+                4 /*TEXTURE2D*/, 0 }, // t16 sky copy (Resolve, M3)
         };
 
         static const FrozenBinding* find(UINT type, UINT slot) noexcept
@@ -1322,7 +1472,7 @@ private:
         if (device == nullptr)
             return E_INVALIDARG;
         if (ready_)
-            return device_ == device ? S_OK : E_UNEXPECTED;
+            return device_ == device ? S_OK : R5_UNEXPECTED;
 
         Microsoft::WRL::ComPtr<ID3DBlob> vs;
         Microsoft::WRL::ComPtr<ID3DBlob> psAccum;
@@ -1382,8 +1532,10 @@ private:
     {
         try
         {
+            // Self-lit term is native-only: hybrid keeps its M1 output.
             const std::string source =
-                std::string(level_gbuffer::source) + "\n" +
+                std::string(r5_audit::nativeOnlyRequested() ? "#define N7_SELF_LIT 1\n" : "") +
+                level_gbuffer::source + "\n" +
                 level_deferred::source;
             constexpr UINT flags = D3DCOMPILE_ENABLE_STRICTNESS |
                 D3DCOMPILE_OPTIMIZATION_LEVEL3;
@@ -1476,7 +1628,7 @@ private:
                         (1u << 6) | accumOnlyMask, 0 },
                 { psResolve,
                     (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) |
-                        (1u << 4) | (1u << 7) | (1u << 8) | (1u << 9),
+                        (1u << 4) | (1u << 7) | (1u << 8) | (1u << 9) | (1u << 21),
                     accumOnlyMask },
                 { psDisplay, (1u << 5), accumOnlyMask },
             };
@@ -1528,7 +1680,7 @@ private:
             // Table index 2 binds t0..t4 at heap offset 0, contiguous
             // t6..t13 at offset 5 and t15 at offset 13. t5/t14 stay root
             // SRVs (slots 1/4).
-            D3D12_DESCRIPTOR_RANGE ranges[3]{};
+            D3D12_DESCRIPTOR_RANGE ranges[4]{};
             ranges[0].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
             ranges[0].NumDescriptors = 5; // t0..t4
             ranges[0].BaseShaderRegister = 0;
@@ -1544,10 +1696,15 @@ private:
             ranges[2].BaseShaderRegister = 15;
             ranges[2].RegisterSpace = 0;
             ranges[2].OffsetInDescriptorsFromTableStart = 13;
+            ranges[3].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+            ranges[3].NumDescriptors = 1; // t16
+            ranges[3].BaseShaderRegister = 16;
+            ranges[3].RegisterSpace = 0;
+            ranges[3].OffsetInDescriptorsFromTableStart = 14;
             params[2].ParameterType =
                 D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
             params[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-            params[2].DescriptorTable.NumDescriptorRanges = 3;
+            params[2].DescriptorTable.NumDescriptorRanges = 4;
             params[2].DescriptorTable.pDescriptorRanges = ranges;
             params[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
             params[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
@@ -2150,12 +2307,12 @@ private:
         UINT width, UINT height, float fogNear, float fogFar,
         const level_lighting::Direct& direct,
         const level_receiver::Stream& receiver, Upload& upload,
-        const level_local::Stream* local, bool pointRaw, bool heightFog)
+        const level_local::Stream* local, bool pointRaw, bool heightFog, bool skyBlend)
     {
         if (!upload.constants_ || !upload.lights_ ||
             upload.device_ == nullptr)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         if (!level_lighting::validate(stream) || !stream.active)
             return E_INVALIDARG;
@@ -2187,7 +2344,7 @@ private:
             constants.fogNear = fogNear;
             constants.fogFar = fogFar;
             constants.heightFog = heightFog ? 1u : 0u;
-            constants.padFog1 = 0.0f;
+            constants.skyBlend = skyBlend ? 1u : 0u;
             static_assert(sizeof(constants.response) ==
                     sizeof(direct.response),
                 "Direct::response must fill Constants::response exactly");
@@ -2336,6 +2493,16 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psoDisplay_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> psoDisplayLinear_;
     ID3D12Device* device_ = nullptr; // compiling device; non-owned
+    StormPass storm_;
+    WetPass wet_;
+    PuddlePass puddle_;
+    SsrPass ssrPass_;
+    const level_view::Ssr* ssr_ = nullptr;
+    bool ssrPip_ = false;
+    uint32_t ssrFrame_ = 0;
+    unsigned long long ssrOmits_ = 0;
+    ID3D12Resource* puddleSky_[2]{};
+    ID3D12Resource* stormBlur_ = nullptr; // borrowed, set before each record
     bool ready_ = false;
     bool displayLinear_ = false;
     bool forwardEncoded_ = false;

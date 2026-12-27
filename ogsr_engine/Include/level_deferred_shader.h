@@ -144,7 +144,7 @@ struct alignas(16) Constants {
     float fogNear = 0.0f;
     float fogFar = 0.0f;
     uint32_t heightFog = 0;
-    float padFog1 = 0.0f;
+    uint32_t skyBlend = 0; // M3: blend resolved geometry into the sky by fog^3
     float response[4]{};
     float unscaledSun[4]{};
 };
@@ -191,7 +191,7 @@ inline Constants constants(const level_lighting::Stream& stream, uint32_t width,
     // zero fog for standalone synthetic use.
     c.fogNear = 0.0f;
     c.fogFar = 0.0f;
-    c.padFog1 = 0.0f;
+    c.skyBlend = 0u;
     return c;
 }
 
@@ -229,7 +229,7 @@ cbuffer DeferredConstants : register(b0)
     float fogNear;
     float fogFar;
     uint heightFog;
-    float padFog1;
+    uint skyBlend;
     float4 response;
     float4 unscaledSun;
 };
@@ -269,6 +269,7 @@ Texture2D<float> recvDepth : register(t11);
 Texture2DArray<float> localDepth : register(t12);
 Texture2D<float4> localCookie : register(t13);
 Texture2D<float4> localCookie2 : register(t15);
+Texture2D<float4> gSkyCopy : register(t16);
 ByteAddressBuffer localWords : register(t14);
 SamplerState gSmp : register(s0);
 SamplerComparisonState recvCompare : register(s1);
@@ -940,6 +941,11 @@ float4 PSResolve(float4 svPos : SV_Position) : SV_Target0
     float4 acc = gAccumulated.Load(int3(px, 0));
 
     float3 scene = acc.rgb;
+#ifdef N7_SELF_LIT
+    // R4 combine_1: emissive surfaces keep their strength in accum alpha and
+    // add it over their own albedo, before the hemisphere light.
+    scene += acc.a * N7Linearize(albGloss.rgb);
+#endif
 
     float3 wn = N7ToWorld(N);
     float3 wpnt = N7ToWorld(P / max(length(P), 1e-6f));
@@ -955,6 +961,16 @@ float4 PSResolve(float4 svPos : SV_Position) : SV_Target0
         scene = N8HeightFog(scene, P, fogF);
     else
         scene = lerp(scene, N7Linearize(fog.rgb), fogF);
+
+    // R4 combine_1 outputs alpha fog^3 (distance fog only, also with height
+    // fog: SSFX_HEIGHT_FOG returns it) and blends geometry over the sky in
+    // the gamma domain (combine.s element_0). The sky copy is linear.
+    if (skyBlend == 1u)
+    {
+        float toSky = saturate(pow(fogF, 3.0f));
+        float3 sky = gSkyCopy.Load(int3(px, 0)).rgb;
+        scene = pow(lerp(pow(max(scene, 0.0f), 1.0f / 2.2f), pow(max(sky, 0.0f), 1.0f / 2.2f), toSky), 2.2f);
+    }
 
     return float4(scene, 1.0f);
 }

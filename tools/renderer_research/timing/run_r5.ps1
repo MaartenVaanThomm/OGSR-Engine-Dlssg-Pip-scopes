@@ -118,7 +118,7 @@ foreach ($p in @($engine, $profile, $userProfile, $save, $imr, $logs, $replays))
 if ((Inside $exePath $gamePath) -or (Inside $exePath $outputPath)) { throw 'Default executable must be outside game and output.' }
 if ($aExePath -and ((Inside $aExePath $gamePath) -or (Inside $aExePath $outputPath))) { throw 'A executable must be outside game and output.' }
 if ($bExePath -and ((Inside $bExePath $gamePath) -or (Inside $bExePath $outputPath))) { throw 'B executable must be outside game and output.' }
-if (Get-Process -Name 'xrEngine' -ErrorAction SilentlyContinue) { throw 'An xrEngine process is already running.' }
+if ($foreign = @(Get-Process xrEngine -ErrorAction SilentlyContinue)) { throw ('A renderer this script did not start is running (not stopped): ' + (($foreign | ForEach-Object { "pid=$($_.Id) path=$($_.Path) start=$(if ($_.StartTime) { $_.StartTime.ToString('o') })" }) -join '; ')) }
 $inputs = [ordered]@{}
 foreach ($p in @($exePath) + @($aExePath, $bExePath | Where-Object { $_ }) + @($profile, $save, $imr)) { $inputs[$p] = Hash $p }
 $exeHash = $inputs[$exePath]; $profileHash = $inputs[$profile]; $saveHash = $inputs[$save]; $imrHash = $inputs[$imr]
@@ -201,7 +201,7 @@ try {
         if (Test-Path -LiteralPath $runDir) { throw "Duplicate run $id" }
         [IO.Directory]::CreateDirectory($runDir) | Out-Null
         $times = & $Lock -Owner "OGSR R5 / $id" -WaitSeconds 600 -Run {
-            if (Get-Process xrEngine,frozen11,frozen12,visibility11,visibility12 -ErrorAction SilentlyContinue) { throw 'Renderer busy' }
+            if ($foreign = @(Get-Process xrEngine,frozen11,frozen12,visibility11,visibility12 -ErrorAction SilentlyContinue)) { throw ('A renderer this script did not start is running (not stopped): ' + (($foreign | ForEach-Object { "pid=$($_.Id) path=$($_.Path) start=$(if ($_.StartTime) { $_.StartTime.ToString('o') })" }) -join '; ')) }
             $process = $null
             $createdReplay = $false
             try {
@@ -226,7 +226,7 @@ try {
                 if ($SampleMemory) {
                     & $samplerPath -GameProcess $process -OutputFile (Join-Path $runDir 'memory.csv')
                 } elseif (-not $process.WaitForExit(90000)) {
-                    $process.Kill($true)
+                    $process.Kill()
                     $process.WaitForExit()
                     throw "$id timed out after 90 seconds."
                 }
@@ -236,7 +236,7 @@ try {
                 if ($matchedTaa -and ((Hash $gameVs) -ne $stageShaders.vs -or (Hash $gameGs) -ne $stageShaders.gs -or (Hash $gamePs) -ne $stageShaders.ps)) { throw "$id shader changed." }
                 [pscustomobject]@{start=$started;end=$ended;logs=$beforeLogs;csv=$beforeCsv}
             } finally {
-                if ($process -and -not $process.HasExited) { $process.Kill($true); $process.WaitForExit() }
+                if ($process -and -not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
                 try {
                     try { if ($createdReplay) { Remove-Item -LiteralPath $installedImr } }
                     finally { [IO.File]::WriteAllBytes($engine, $originalEngine) }

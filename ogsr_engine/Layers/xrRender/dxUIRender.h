@@ -41,6 +41,13 @@ private:
     bool m_captureOnly{};
     xr_vector<u8> m_scratch;
 
+    // Native-only world-space batch (bullet tracers): CPU scratch, drawn by the
+    // D3D12 presenter. Any other world-space draw still stops.
+    void submitWorldBatch(std::ptrdiff_t count);
+    bool m_worldCapture{};
+    bool m_worldIdentity{true};
+    Shader* m_worldShader{};
+
     FVF::TL* TL_start_pv;
     FVF::TL* TL_pv;
 

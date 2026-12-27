@@ -81,3 +81,8 @@ enum EPipEyecupConst : u32
 
 // Wartosc stalej dla biezacej klatki (wolane z binderow stalych shaderow).
 Fvector4 PipEyecup_GetConstant(u32 which);
+// Native HUD vertex shaders: c, a, s, t, b, d, c_old, a_old with the centers and
+// axes in HUD world space; d is nonzero only for a scope body submesh. All zero
+// (inactive) without a registered eyecup this frame.
+class CSkeletonX;
+void PipEyecup_GetWorldConstants(const CSkeletonX* draw, float (&out)[8][4]);

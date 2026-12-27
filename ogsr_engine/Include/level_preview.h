@@ -69,6 +69,16 @@ constexpr bool optionalParticleDistortion(bool distortion, std::string_view shad
         textures.find(',') == std::string_view::npos && stages == 1 && slot == 0 && !bound;
 }
 
+// First-person pairs M3 added to equipmentShaderIssue(); hybrid keeps M1's refusal.
+constexpr const char* equipmentAddedInM3(std::string_view ps, bool rigid, unsigned influences) noexcept
+{
+    if (ps == "deffer_base_hud_flat" || ps == "deffer_base_hud_aref_flat" || ps == "deffer_base_hud_aref_bump-hq")
+        return "equipment_ps_unsupported";
+    if (ps == "deffer_base_hud_bump-hq" && !rigid && influences != 1u)
+        return "equipment_influences_unsupported";
+    return nullptr;
+}
+
 // Inspect complete first-person passes before the producer counts an
 // offer. Missing shaders and invalid geometry are handled by the caller.
 constexpr const char* equipmentShaderIssue(std::string_view vs, std::string_view ps,
@@ -77,16 +87,17 @@ constexpr const char* equipmentShaderIssue(std::string_view vs, std::string_view
     // OGSR uses ordinary model materials in the first-person viewport.
     // The suffix is the actual skin layout, with zero reserved for rigid.
     std::string_view prefix;
-    if (ps == "deffer_base_hud_bump-hq")
+    if (ps == "deffer_base_hud_bump-hq" || ps == "deffer_base_hud_aref_bump-hq")
         prefix = "deffer_model_hud_bump-hq_";
+    else if (ps == "deffer_base_hud_flat" || ps == "deffer_base_hud_aref_flat")
+        prefix = "deffer_model_hud_flat_";
     else if (ps == "deffer_base_bump-hq")
         prefix = "deffer_model_bump-hq_";
     else if (ps == "deffer_base_flat")
         prefix = "deffer_model_flat_";
     else
         return "equipment_ps_unsupported";
-    if (!rigid && (influences == 0 || influences > 4 ||
-        (ps == "deffer_base_hud_bump-hq" && influences != 1)))
+    if (!rigid && (influences == 0 || influences > 4))
         return "equipment_influences_unsupported";
     if (vs.size() != prefix.size() + 1 || !vs.starts_with(prefix) ||
         vs.back() != static_cast<char>('0' + (rigid ? 0u : influences)))

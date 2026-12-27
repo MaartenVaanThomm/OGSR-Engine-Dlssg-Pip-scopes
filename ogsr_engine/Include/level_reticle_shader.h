@@ -29,10 +29,12 @@
 //   - cubemap reflections (s_reflection), dirt (s_dirt)
 //   - specular sun glint, thermal/NVG, static PSO funnel, SUSAT and skinned VS
 
+#include "level_r4_aces_shader.h"
+
 namespace level_reticle_shader
 {
 
-inline constexpr char source[] = R"(
+inline constexpr char body[] = R"(
 cbuffer ReticleConstants : register(b0)
 {
     float4 s3ds_param_1;
@@ -49,7 +51,7 @@ cbuffer ReticleConstants : register(b0)
     float4 misc_params;  // x=ogse_c_screen.x (FOV), y=lensActive, z=hasScope, w=hasBase
     float4 misc_params2; // x=hasInside, y=lensTraceMode, z=PSO pupil draw, w=pip_eyecup_c.w
 #ifdef R5_LENS_DISPLAY
-    float4 r5_unused_c13;
+    float4 r5_grade;  // scope ACES: xyz = CDL colour (x < 0 off), w = saturation; r5_sun_w.w = CDL exposure
     float4 r5_domain; // x = the exposure scale grade uses this frame, yzw = eye_position
     float4 r5_sun_w;  // xyz = L_sun_dir_w
 #endif
@@ -158,6 +160,15 @@ float3 r5ToLinear(float3 d)
     d = clamp(d, 0.0f, 0.9999f);
     const float3 y = d <= 0.04045f ? d / 12.92f : pow((d + 0.055f) / 1.055f, 2.4f);
     return min(y / (1.0f - y) / r5_domain.x, 65504.0f);
+}
+// A scope sample as R4's pip_out holds it: tonemapped with the main view's ACES
+// and CDL. r5ToDisplay stays the exact inverse of r5ToLinear for grade.
+float3 r5ScopeDisplay(float3 c)
+{
+    float3 display = r5ToDisplay(c);
+    [branch] if (r5_grade.x >= 0.0f)
+        display = saturate(r4MainAcesDisplay(max(c * r5_domain.x, 0.0f), r5_grade.xyz, r5_sun_w.w, r5_grade.w));
+    return display;
 }
 // R4's lensOverlayResponse as grade applies it to the reticle layers.
 float3 r5OverlayResponse(float3 rgb)
@@ -348,7 +359,7 @@ float4 pip_tube_wall_reflection(float2 back_tc, float lg_r, float r_norm, float2
             float2 suv = clamp(back_tc + lg_pixels(dtc, a, b, det) * px_scale, float2(0.002f, 0.002f), float2(0.998f, 0.998f));
 
 #ifdef R5_LENS_DISPLAY
-            float3 g = pip_mirror_response(r5ToDisplay(pip_prev_sample0(suv).rgb));
+            float3 g = pip_mirror_response(r5ScopeDisplay(pip_prev_sample0(suv).rgb));
 #else
             float3 g = pip_mirror_response(pip_prev_sample0(suv).rgb);
 #endif
@@ -901,7 +912,7 @@ R"(
                 // Thick curved meniscus + fold-over wrap with spectral RGB dispersion
                 back = pip_thick_glass_sample(scope_tc, r_norm, lg_dir, uv_scale, lg_a, lg_b, lg_det);
 #ifdef R5_LENS_DISPLAY
-                back = r5ToDisplay(back);
+                back = r5ScopeDisplay(back);
 #endif
 
                 // Subtle physical glass-thickness darkening & glossy caustic highlight near the outer bevel
@@ -927,7 +938,7 @@ R"(
                 // Flat, razor-sharp optical center
                 back = pip_prev_sample(scope_tc).rgb;
 #ifdef R5_LENS_DISPLAY
-                back = r5ToDisplay(back);
+                back = r5ScopeDisplay(back);
 #endif
                 if (trace_fold)
                 {
@@ -955,7 +966,7 @@ R"(
         {
             back = pip_prev_sample(scope_tc).rgb;
 #ifdef R5_LENS_DISPLAY
-            back = r5ToDisplay(back);
+            back = r5ScopeDisplay(back);
 #endif
         }
         float lensLuma = (LENS_COLOR.x + LENS_COLOR.y + LENS_COLOR.z);
@@ -1114,5 +1125,10 @@ R"(
     return float4(final_scope, lmask);
 }
 )";
+
+// The display variant of the lens also needs R4's ACES functions.
+inline constexpr auto joined = level_r4_aces_shader::join("#ifdef R5_LENS_DISPLAY\n",
+    level_r4_aces_shader::source, "#endif\n", body);
+inline constexpr auto& source = joined.text;
 
 } // namespace level_reticle_shader

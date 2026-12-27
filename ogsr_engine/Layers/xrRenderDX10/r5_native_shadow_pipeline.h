@@ -52,6 +52,8 @@
 
 #include "../../Include/level_shadow_shader.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -77,7 +79,7 @@ public:
         if (root_)
         {
             if (device_ != device)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             return S_OK;
         }
 
@@ -142,13 +144,13 @@ public:
         if (device == nullptr)
             return E_INVALIDARG;
         if (!root_ || device_ == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (device != device_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (localOpaque_)
             return S_OK;
         if (!opaqueVS_ || opaqueVS_->GetBufferSize() == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const HRESULT hr = createDepthOnly(device, opaqueVS_.Get(), nullptr,
             kUvOpaque, &localOpaque_, D3D12_CULL_MODE_BACK);
         if (FAILED(hr) || !localOpaque_)
@@ -243,7 +245,7 @@ private:
         ID3D12ShaderReflectionConstantBuffer* cb =
             refl->GetConstantBufferByIndex(0);
         if (cb == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         D3D12_SHADER_BUFFER_DESC buffer{};
         hr = cb->GetDesc(&buffer);
         if (FAILED(hr))

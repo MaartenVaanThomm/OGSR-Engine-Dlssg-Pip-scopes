@@ -496,3 +496,23 @@ TEST(LevelView, ValidateViewHeaderPaths)
     }
 }
 } // namespace
+
+namespace {
+TEST(LevelView, ScopeViewCarriesSceneEffectsInNativeOnly)
+{
+    CHECK(level_view::sceneEffectsCapturedForPip(true, true, true, false));
+    CHECK(!level_view::sceneEffectsCapturedForPip(false, true, true, false)); // main has its own path
+    CHECK(!level_view::sceneEffectsCapturedForPip(true, false, true, false)); // hybrid unchanged
+    CHECK(!level_view::sceneEffectsCapturedForPip(true, true, false, false));
+    CHECK(!level_view::sceneEffectsCapturedForPip(true, true, true, true));
+}
+
+TEST(LevelView, ScopeViewCarriesHeightFogParityInNativeOnly)
+{
+    CHECK(level_view::parityCapturedForView(true, true, true, false));
+    CHECK(level_view::parityCapturedForView(false, false, true, false));
+    CHECK(!level_view::parityCapturedForView(true, false, true, false)); // hybrid unchanged
+    CHECK(!level_view::parityCapturedForView(true, true, false, false));
+    CHECK(!level_view::parityCapturedForView(false, true, true, true));
+}
+} // namespace

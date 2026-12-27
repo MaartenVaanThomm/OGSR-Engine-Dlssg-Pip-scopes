@@ -76,6 +76,8 @@
 
 #include "r5_native_shader.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -120,7 +122,7 @@ public:
     HRESULT init(ID3D12Device* device, UINT capacity)
     {
         if (initialized_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (device == nullptr || capacity == 0)
             return E_INVALIDARG;
         try
@@ -214,7 +216,7 @@ public:
             return E_INVALIDARG;
         *borrowed = nullptr;
         if (!initialized_ || !device_ || !root_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         HRESULT hr = ValidateDesc(desc, root_.Get());
         if (FAILED(hr))
             return hr;

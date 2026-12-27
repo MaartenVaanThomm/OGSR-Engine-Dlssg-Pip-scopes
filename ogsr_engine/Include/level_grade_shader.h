@@ -42,7 +42,7 @@ cbuffer GradeConstants : register(b0)
     float3 pp_img_corrections; // exposure, gamma, saturation
     uint applyImageCorrections;
     float3 pp_img_cg;
-    uint imageCorrectionsPadding;
+    float casIntensity; // R4 CAS on the display value; read only with R5_GRADE_CAS
 };
 
 Texture2D<float4> t_scene : register(t0);
@@ -51,9 +51,23 @@ Texture2D<float4> t_lensBack : register(t2);
 Texture2D<float4> t_lensScope1 : register(t3);
 Texture2D<float4> t_lensScope2 : register(t4);
 #ifdef R5_SHAFTS_TERM
-Texture2D<float4> t_shaftsTerm : register(t5);
+Texture2D<float4> t_shaftsTerm : register(t6);
 #endif
 SamplerState linearClamp : register(s0);
+#ifdef S6_LENS_FLARE
+cbuffer LensFlareConstants : register(b1)
+{
+    float2 flareSunUv;
+    float flareBlend;
+    float flarePad;
+    float3 flareSunColor;
+    float flareHeightOverWidth;
+    float2 flareInverseExtent;
+    float2 flarePad2;
+};
+Texture2D<float4> t_flareNoise : register(t5);
+SamplerState linearWrap : register(s1);
+#endif
 
 )",
     level_r4_aces_shader::source,
@@ -128,6 +142,70 @@ float3 imgCorrections(float3 rgb)
     return pow(rgb, 1.0f / pp_img_corrections.y);
 }
 
+#ifdef S6_LENS_FLARE
+// R4 r3/effects_flare.h generate_flare, quirks included.
+float flareWindow(float x, float center, float radius)
+{
+    x = min(abs(x - center) / radius, 1.0);
+    return 1.0 - x * x * (3.0 - 2.0 * x);
+}
+
+float3 flareImage(float2 uv)
+{
+    const float2 aspect = float2(1.0 / flareHeightOverWidth, 1.0);
+    uv = (uv - 0.5) * aspect;
+    const float2 circlePos = (flareSunUv - 0.5) * aspect;
+    return float3(1.0, 0.656, 0.3) * smoothstep(0.02, 0.0, length(uv + circlePos));
+}
+
+float flareStarburst(float2 uv)
+{
+    uv *= float2(1.0 / flareHeightOverWidth, 1.0);
+    const float angle = atan2(uv.y, uv.x);
+    const float2 sbUv = float2(cos(angle), sin(angle)) / 3.14;
+    const float noise = t_flareNoise.Sample(linearWrap, sbUv * 64.0).x;
+    return smoothstep(0.0, noise, length(uv / 4.0)) * length(uv / 2.0);
+}
+
+float3 flareGhosts(float2 uv)
+{
+    float3 ghosts = 0.0;
+    uv = 1.0 - uv;
+    const float2 ghostVec = (0.5 - uv) * 0.35;
+    for (int i = 0; i < 7; ++i)
+    {
+        const float2 suv = frac(uv + ghostVec * float(i));
+        float intensity = float(i) / 7.0;
+        intensity = pow(intensity, 2.0); // computed and unused, as in R4
+        const float weight = 1.0 - smoothstep(0.0, 0.15, distance(suv, 0.5));
+        ghosts += flareImage(suv) * weight;
+    }
+
+    float2 haloVec = 0.5 - uv;
+    haloVec.x /= flareHeightOverWidth;
+    haloVec = normalize(haloVec);
+    haloVec.x *= flareHeightOverWidth;
+    const float2 wuv = (uv - float2(0.5, 0.0)) / float2(flareHeightOverWidth, 1.0) + float2(0.5, 0.0);
+    const float haloWeight = flareWindow(distance(wuv, 0.5), 0.3, 0.165);
+    haloVec *= 0.3;
+    float3 halo = flareImage(uv + haloVec) * haloWeight;
+    halo *= flareStarburst(uv);
+    return ghosts + halo;
+}
+
+float3 lensFlare(float2 uv)
+{
+    const float offset = distance(uv, 0.5) * 0.0085;
+    float3 col;
+    col.x = flareGhosts(uv + offset).x;
+    col.y = flareGhosts(uv).y;
+    col.z = flareGhosts(uv - offset).z;
+    col /= 1.0 + col;
+    col = pow(col, 0.5);
+    return col * (flareSunColor * 0.2) * flareBlend;
+}
+#endif
+
 #ifdef R5_SHAFTS_TERM
 // R4 PhaseSSSS: img + shafts * (1 - img), img being the display image.
 float3 addShafts(float3 display, int2 pixel)
@@ -172,6 +250,57 @@ float3 lensHousing(float3 mapped, int2 pixel)
 }
 #endif
 
+#ifdef R5_GRADE_CAS
+// Native-only (lead item 69): R4 runs CAS (ProcessCAS, postprocess_cas.ps) on the
+// tonemapped display image, before the shafts, lens and bloom blend. The taps
+// are this pass's own display map in float; no 8-bit step and no history write.
+// Added by Claude Sonnet 5.6.
+float3 casTap(int2 p, bool aces, bool glass, int2 limit)
+{
+    p = clamp(p, int2(0, 0), limit);
+    float3 rgb = t_scene.Load(int3(p, 0)).rgb;
+    [branch] if (glass)
+    {
+        const float4 back = t_lensBack.Load(int3(p, 0));
+        if (back.a == 1.0f)
+            rgb = back.rgb;
+    }
+    rgb = max(rgb * exposureScale, 0.0f);
+    float3 display;
+    [branch] if (aces)
+        display = r4MainAcesDisplay(rgb, gradeColor, gradeExposure, gradeSaturation);
+    else
+        display = float3(encodeSrgb(displayMap(rgb.r)), encodeSrgb(displayMap(rgb.g)),
+            encodeSrgb(displayMap(rgb.b)));
+    return display * rcp(1.0f + display);
+}
+
+// Returns sharpened minus unsharpened display value at this pixel.
+float3 casDelta(int2 p, bool aces)
+{
+    uint w, h;
+    t_scene.GetDimensions(w, h);
+    const int2 limit = int2(w, h) - 1;
+    const bool glass = consumeLensLayers != 0u;
+    const float3 a = casTap(p + int2(-1, -1), aces, glass, limit), b = casTap(p + int2(0, -1), aces, glass, limit),
+        c = casTap(p + int2(1, -1), aces, glass, limit);
+    const float3 d = casTap(p + int2(-1, 0), aces, glass, limit), e = casTap(p, aces, glass, limit),
+        f = casTap(p + int2(1, 0), aces, glass, limit);
+    const float3 g = casTap(p + int2(-1, 1), aces, glass, limit), hh = casTap(p + int2(0, 1), aces, glass, limit),
+        i = casTap(p + int2(1, 1), aces, glass, limit);
+    float3 mnRGB = min(min(min(d, e), min(f, b)), hh);
+    mnRGB += min(mnRGB, min(min(a, c), min(g, i)));
+    float3 mxRGB = max(max(max(d, e), max(f, b)), hh);
+    mxRGB += max(mxRGB, max(max(a, c), max(g, i)));
+    const float3 ampRGB = rsqrt(saturate(min(mnRGB, 2.0 - mxRGB) * rcp(max(mxRGB, 1e-6))));
+    const float3 wRGB = -rcp(ampRGB * 5.0);
+    const float3 window = (b + d) + (f + hh);
+    float3 o = saturate((window * wRGB + e) * rcp(4.0 * wRGB + 1.0));
+    o = lerp(e, o, max(casIntensity, 0.01f));
+    return o * rcp(max(0.00001f, 1.0 - o)) - e * rcp(max(0.00001f, 1.0 - e));
+}
+#endif
+
 float4 PSMain(VSOutput input) : SV_Target0
 {
     int2 pixel = int2(input.position.xy);
@@ -190,6 +319,10 @@ float4 PSMain(VSOutput input) : SV_Target0
     float3 mapped = 0.0f;
     [branch] if (mainAces)
         mapped = r4MainAcesDisplay(sceneLinear, gradeColor, gradeExposure, gradeSaturation);
+#ifdef R5_GRADE_CAS
+    [branch] if (mainAces)
+        mapped = saturate(mapped + casDelta(pixel, true));
+#endif
 #ifdef R5_SHAFTS_TERM
     [branch] if (mainAces)
         mapped = addShafts(mapped, pixel);
@@ -212,6 +345,10 @@ float4 PSMain(VSOutput input) : SV_Target0
         mapped = float3(encodeSrgb(displayMap(sceneLinear.r)),
                         encodeSrgb(displayMap(sceneLinear.g)),
                         encodeSrgb(displayMap(sceneLinear.b)));
+#ifdef R5_GRADE_CAS
+    [branch] if (!mainAces)
+        mapped = saturate(mapped + casDelta(pixel, false));
+#endif
 #ifdef R5_SHAFTS_TERM
     // R4 draws the lens after the shafts, so pure glass gets none.
     [branch] if (!mainAces && !pureGlass)
@@ -228,6 +365,10 @@ float4 PSMain(VSOutput input) : SV_Target0
         mapped = lerp(mapped, lensOverlayResponse(scope1.rgb), scope1.a);
         mapped = lerp(mapped, lensOverlayResponse(scope2.rgb), scope2.a);
     }
+#ifdef S6_LENS_FLARE
+    // combine_2_naa: after blend_soft, before img_corrections.
+    mapped += lensFlare(input.position.xy * flareInverseExtent);
+#endif
     [branch] if (applyImageCorrections != 0u)
         mapped = imgCorrections(mapped);
     return float4(mapped, c.a);

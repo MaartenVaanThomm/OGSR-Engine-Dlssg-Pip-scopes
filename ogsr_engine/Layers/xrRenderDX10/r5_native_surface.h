@@ -4,6 +4,7 @@
 #define NOMINMAX
 #endif
 
+#include "r5_native_sampler.h"
 #include "r5_native_cull.h"
 #include <windows.h>
 #include <d3d12.h>
@@ -31,6 +32,8 @@
 #include "r5_native_pipeline.h"
 #include "r5_native_textures.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -47,7 +50,7 @@ public:
         if (device == nullptr || list == nullptr)
             return E_POINTER;
         if (initialized_ && deferred != deferred_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         const HRESULT hr = ensurePipelines(device, deferred);
         if (FAILED(hr))
             return hr;
@@ -65,7 +68,7 @@ public:
             !(samplerHeap->GetDesc().Flags &
                 D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE))
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
 
         ID3D12DescriptorHeap* heaps[] = { srvHeap, samplerHeap };
@@ -136,10 +139,10 @@ public:
         ID3D12DescriptorHeap* samplerHeap = nullptr;
         HRESULT hr = textureTables(&srvHeap, &samplerHeap);
         if (FAILED(hr) || srvHeap == nullptr || samplerHeap == nullptr)
-            return FAILED(hr) ? hr : E_UNEXPECTED;
+            return FAILED(hr) ? hr : R5_UNEXPECTED;
         sampler = samplerHeap->GetGPUDescriptorHandleForHeapStart();
         if (sampler.ptr == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         D3D12_GPU_DESCRIPTOR_HANDLE textures[6]{};
         for (std::size_t i = 0; i < 6; ++i)
@@ -155,7 +158,7 @@ public:
                 descriptor.Format == DXGI_FORMAT_UNKNOWN ||
                 descriptor.ViewDimension != D3D12_SRV_DIMENSION_TEXTURE2D)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             const D3D12_RESOURCE_DESC resourceDesc = resource->GetDesc();
             if (resourceDesc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
@@ -163,7 +166,7 @@ public:
                 resourceDesc.MipLevels == 0 ||
                 resourceDesc.Format != descriptor.Format)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
         }
 
@@ -194,7 +197,7 @@ public:
                 hemiDesc.Format == DXGI_FORMAT_UNKNOWN ||
                 hemiDesc.ViewDimension != D3D12_SRV_DIMENSION_TEXTURE2D)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             const D3D12_RESOURCE_DESC hemiResourceDesc =
                 hemiResource->GetDesc();
@@ -204,7 +207,7 @@ public:
                 hemiResourceDesc.MipLevels == 0 ||
                 hemiResourceDesc.Format != hemiDesc.Format)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
         }
 
@@ -223,6 +226,33 @@ public:
         // catalog scan and no per-draw linear search anywhere on this path.
         D3D12_GPU_DESCRIPTOR_HANDLE glossTables[4]{};
         D3D12_GPU_DESCRIPTOR_HANDLE heightTable{};
+        // t13 perlin, t14 normal, t15 rain splashes, t16 terrain puddle mask.
+        D3D12_GPU_DESCRIPTOR_HANDLE puddleTables[4]{textures[0], textures[0], textures[0], textures[0]};
+        float puddleConstants[4]{};
+        const std::uint32_t puddleMask = deferred_ && draw.ordinal < view.staticGloss.size() ?
+            view.staticGloss[draw.ordinal].puddleMask : ~0u;
+        // Only a terrain binding carries a mask; no other draw reads the four.
+        if (deferred_ && puddleMask != ~0u && view.terrainPuddles.perlin != ~0u &&
+            view.terrainPuddles.normal != ~0u && view.terrainPuddles.splash != ~0u)
+        {
+            const std::uint32_t ids[4]{view.terrainPuddles.perlin, view.terrainPuddles.normal,
+                view.terrainPuddles.splash, puddleMask};
+            for (UINT i = 0; i < 4; ++i)
+            {
+                ID3D12Resource* resource = nullptr;
+                D3D12_SHADER_RESOURCE_VIEW_DESC descriptor{};
+                D3D12_CPU_DESCRIPTOR_HANDLE cpu{};
+                hr = textureLookup(ids[i], &resource, &descriptor, &cpu, &puddleTables[i]);
+                if (FAILED(hr))
+                    return hr;
+                if (resource == nullptr || puddleTables[i].ptr == 0 ||
+                    descriptor.ViewDimension != D3D12_SRV_DIMENSION_TEXTURE2D)
+                    return R5_UNEXPECTED;
+            }
+            puddleConstants[0] = view.terrainPuddles.rain;
+            puddleConstants[1] = view.terrainPuddles.time;
+            puddleConstants[2] = 1.0f;
+        }
         std::uint32_t glossModeWord = 0u;
         float glossScale = 1.0f;
         float floraGloss = 0.0f;
@@ -291,7 +321,7 @@ public:
                     glossDesc.ViewDimension !=
                         D3D12_SRV_DIMENSION_TEXTURE2D)
                 {
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 }
                 const D3D12_RESOURCE_DESC glossResourceDesc =
                     glossResource->GetDesc();
@@ -301,7 +331,7 @@ public:
                     glossResourceDesc.MipLevels == 0 ||
                     glossResourceDesc.Format != glossDesc.Format)
                 {
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 }
             }
             // Foliage flora gloss is the CPU lerp of the binding dry/wet
@@ -338,7 +368,7 @@ public:
                     heightDesc.ViewDimension !=
                         D3D12_SRV_DIMENSION_TEXTURE2D)
                 {
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 }
                 const D3D12_RESOURCE_DESC heightResourceDesc =
                     heightResource->GetDesc();
@@ -348,7 +378,7 @@ public:
                     heightResourceDesc.MipLevels == 0 ||
                     heightResourceDesc.Format != heightDesc.Format)
                 {
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 }
             }
         }
@@ -418,6 +448,28 @@ public:
                     static_cast<float>(static_cast<std::uint32_t>(
                         gloss.parallax));
             }
+            // Depth offset words (level_surface_shader.h cbuffer): terrain
+            // draws take sky+fogNear for the terrain POM, direction+pad for its
+            // height offsets, padAmbient for the switch. Parallax draws keep theirs.
+            // 0 off; 1 old terrain path; 2 terrain_high; 3 terrain_high without the UV shift.
+            constants.atmosphere.padAmbient = !view.virtualHeight.on ? 0.0f
+                : !view.virtualHeight.terrainParallax ? 1.0f
+                : view.virtualHeight.shiftUv ? 2.0f : 3.0f;
+            if (view.virtualHeight.on && view.virtualHeight.terrainParallax &&
+                glossModeWord == static_cast<std::uint32_t>(level_gloss::Mode::Terrain))
+            {
+                const level_view::VirtualHeight& vh = view.virtualHeight;
+                for (float word : vh.terrainPom)
+                    if (!std::isfinite(word))
+                        return E_INVALIDARG;
+                for (float word : vh.terrainOffset)
+                    if (!std::isfinite(word))
+                        return E_INVALIDARG;
+                std::memcpy(constants.atmosphere.sky, vh.terrainPom, sizeof constants.atmosphere.sky);
+                constants.atmosphere.fogNear = vh.terrainPom[3];
+                std::memcpy(constants.atmosphere.direction, vh.terrainOffset, 3 * sizeof(float));
+                constants.atmosphere.padDirection = vh.terrainOffset[3];
+            }
             // Byte-252 wetness: the raw view wetness for the Foliage
             // normal strength. The active lighting stream is already
             // validated finite, fail closed again here.
@@ -460,10 +512,10 @@ public:
             pso = pipWindPsos_[branch ? 1 : 0].Get();
             root = pipWindRoot_.Get();
             if (branch && pipWindTable.ptr == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
         }
         if (pso == nullptr || root == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (level_view::treeWindEnabled(view))
             list->SetGraphicsRootSignature(root);
         list->SetPipelineState(pso);
@@ -474,17 +526,23 @@ public:
         if (deferred_)
         {
             if (hemiTable.ptr == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             list->SetGraphicsRootDescriptorTable(8, hemiTable);
             for (UINT i = 0; i < 4; ++i)
             {
                 if (glossTables[i].ptr == 0)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 list->SetGraphicsRootDescriptorTable(9 + i, glossTables[i]);
             }
             if (heightTable.ptr == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             list->SetGraphicsRootDescriptorTable(13, heightTable);
+            const UINT puddleRoot = movingTree ? 16u : 14u;
+            list->SetGraphicsRoot32BitConstants(puddleRoot, 4, puddleConstants, 0);
+            list->SetGraphicsRootDescriptorTable(puddleRoot + 1, puddleTables[0]);
+            list->SetGraphicsRootDescriptorTable(puddleRoot + 2, puddleTables[1]);
+            list->SetGraphicsRootDescriptorTable(puddleRoot + 3, puddleTables[2]);
+            list->SetGraphicsRootDescriptorTable(puddleRoot + 4, puddleTables[3]);
             if (movingTree)
             {
                 const auto& wind = view.shadows.wind;
@@ -529,7 +587,7 @@ public:
             return E_INVALIDARG;
         }
         if (!psos_[3] || !root_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         UploadSlice upload{};
         HRESULT hr = S_OK;
@@ -569,7 +627,7 @@ public:
         if (!level_view::treeWindEnabled(view))
             return S_OK;
         if (!view.deferred || !view.foliage || !initialized_ || !deferred_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
 
         const auto imageCount = static_cast<std::uint32_t>(level_texture::instance().names.size());
         const bool currentWind = view.shadows.active &&
@@ -604,7 +662,7 @@ public:
             {
                 OutputDebugStringA(view.pip ? "R5PIPWIND invalid s_waves SRV\n" :
                     "R5MAINWIND invalid s_waves SRV\n");
-                return FAILED(hr) ? hr : E_UNEXPECTED;
+                return FAILED(hr) ? hr : R5_UNEXPECTED;
             }
         }
         const HRESULT hr = ensurePipWindPipelines(device);
@@ -698,6 +756,21 @@ private:
         return S_OK;
     }
 
+    // Verified idle only: the next prepare() rebuilds them with the current
+    // level sampler; uploaded textures stay.
+public:
+    void dropPipelines() noexcept
+    {
+        root_.Reset();
+        for (auto& pso : psos_)
+            pso.Reset();
+        pipWindRoot_.Reset();
+        for (auto& pso : pipWindPsos_)
+            pso.Reset();
+        initialized_ = false;
+    }
+
+private:
     HRESULT ensurePipelines(ID3D12Device* device, bool deferred)
     {
         if (initialized_)
@@ -809,8 +882,8 @@ private:
     static HRESULT createRootSignature(ID3D12Device* device, bool deferred, bool pipWind,
         Microsoft::WRL::ComPtr<ID3D12RootSignature>& root)
     {
-        D3D12_DESCRIPTOR_RANGE srvRanges[13]{};
-        D3D12_ROOT_PARAMETER params[16]{};
+        D3D12_DESCRIPTOR_RANGE srvRanges[17]{};
+        D3D12_ROOT_PARAMETER params[21]{};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
         params[0].Descriptor.ShaderRegister = 0;
         params[0].Descriptor.RegisterSpace = 0;
@@ -905,7 +978,7 @@ private:
         hemiSampler.RegisterSpace = 0;
         hemiSampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
-        D3D12_STATIC_SAMPLER_DESC staticSamplers[] = { hemiSampler, hemiSampler };
+        D3D12_STATIC_SAMPLER_DESC staticSamplers[] = { hemiSampler, hemiSampler, hemiSampler };
         if (pipWind)
         {
             params[14].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
@@ -930,10 +1003,44 @@ private:
             windSampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
         }
 
+        if (deferred)
+        {
+            // Terrain puddles: b3 and t13..t16, after the last existing slot.
+            const UINT base = pipWind ? 16u : 14u;
+            params[base].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+            params[base].Constants.ShaderRegister = 3;
+            params[base].Constants.Num32BitValues = 4;
+            params[base].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            for (UINT i = 0; i < 4; ++i)
+            {
+                srvRanges[13 + i].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+                srvRanges[13 + i].NumDescriptors = 1;
+                srvRanges[13 + i].BaseShaderRegister = 13 + i;
+                params[base + 1 + i].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+                params[base + 1 + i].DescriptorTable.NumDescriptorRanges = 1;
+                params[base + 1 + i].DescriptorTable.pDescriptorRanges = &srvRanges[13 + i];
+                params[base + 1 + i].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            }
+        }
+
+        if (deferred)
+        {
+            // s3 smp_linear for the rain splashes.
+            auto& splash = staticSamplers[pipWind ? 2u : 1u];
+            splash.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+            splash.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+            splash.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+            splash.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+            splash.MaxLOD = D3D12_FLOAT32_MAX;
+            splash.MipLODBias = r5_sampler::mainMipBias();
+            splash.ShaderRegister = 3;
+            splash.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+        }
+
         D3D12_ROOT_SIGNATURE_DESC rootDesc{};
-        rootDesc.NumParameters = pipWind ? 16u : (deferred ? 14u : 8u);
+        rootDesc.NumParameters = pipWind ? 21u : (deferred ? 19u : 8u);
         rootDesc.pParameters = params;
-        rootDesc.NumStaticSamplers = pipWind ? 2u : (deferred ? 1u : 0u);
+        rootDesc.NumStaticSamplers = pipWind ? 3u : (deferred ? 2u : 0u);
         rootDesc.pStaticSamplers = deferred ? staticSamplers : nullptr;
         rootDesc.Flags =
             D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |

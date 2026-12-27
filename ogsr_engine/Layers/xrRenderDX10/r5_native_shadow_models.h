@@ -73,6 +73,8 @@
 #include "r5_native_models.h"
 #include "r5_native_shadow_model_pipeline.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -163,15 +165,15 @@ public:
             if (draws.empty())
                 return S_OK;
             if (models.heap() == nullptr)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             if (ready_ && (device_ != device || generation_ != generation))
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             HRESULT hr = pipeline_.prepare(device);
             if (FAILED(hr))
                 return hr;
             ID3D12RootSignature* root = pipeline_.root();
             if (root == nullptr)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
 
             // Fail-closed validation plus the exact sampled receipt budget
             // up front, so one reserve covers every later append and no
@@ -228,7 +230,7 @@ public:
                 const bool cutout = (draw.alpha != nullptr);
                 ID3D12PipelineState* pso = pipeline_.pso(entry.influences, cutout);
                 if (pso == nullptr)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 list->SetPipelineState(pso);
 
                 std::uint32_t b0[17]{};
@@ -248,7 +250,7 @@ public:
                     if (FAILED(hr))
                         return hr;
                     if (staged.cpu == nullptr)
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     std::memcpy(staged.cpu, draw.palette.data(),
                         static_cast<std::size_t>(palBytes));
                     std::memset(staged.cpu + static_cast<std::size_t>(palBytes), 0,
@@ -264,7 +266,7 @@ public:
                     D3D12_GPU_DESCRIPTOR_HANDLE t0{};
                     hr = models.lookup(draw.alpha.get(), t0);
                     if (FAILED(hr) || t0.ptr == 0)
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     list->SetGraphicsRootDescriptorTable(
                         ShadowModelPipeline::kTableAlbedo, t0);
                 }
@@ -324,7 +326,7 @@ public:
             if (!mesh)
                 return E_INVALIDARG;
             if (ready_ && (device_ != device || generation_ != generation))
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             std::size_t slot = 0;
             HRESULT hr = ensure(device, mesh, slot);
             if (FAILED(hr))

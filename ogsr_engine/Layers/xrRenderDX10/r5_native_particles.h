@@ -17,6 +17,7 @@
 #define NOMINMAX
 #endif
 
+#include "r5_native_sampler.h"
 #include <windows.h>
 #include <d3d12.h>
 #include <d3dcompiler.h>
@@ -38,6 +39,8 @@
 #include "r5_native_arena.h"
 #include "r5_native_models.h"
 #include "r5_native_transparent.h"
+
+#include "r5_native_fail.h"
 
 namespace r5::native
 {
@@ -166,7 +169,7 @@ public:
             if (upload_)
             {
                 if (device_ != device)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 return S_OK;
             }
             D3D12_HEAP_PROPERTIES heap{};
@@ -202,7 +205,7 @@ public:
             {
                 const D3D12_RESOURCE_DESC held = scratch_->GetDesc();
                 return held.Width == desc.Width && held.Height == desc.Height
-                    ? S_OK : E_UNEXPECTED;
+                    ? S_OK : R5_UNEXPECTED;
             }
             D3D12_DESCRIPTOR_HEAP_DESC heapDesc{};
             heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
@@ -281,7 +284,7 @@ public:
         if (root_)
         {
             if (device_ != device)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             if (samplerCached_ && cachedAnisotropy_ == anisotropy &&
                 cachedMipBias_ == bias)
             {
@@ -415,12 +418,12 @@ public:
         // psoDistort_[2] is the last pipeline prepare() creates.
         if (!root_ || !psoDistort_[2] || !quadIb_)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         if (sceneRtv.ptr == 0 || cameraDsv.ptr == 0 ||
             positionData.ptr == 0 || models.heap() == nullptr)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         if (viewport.Width <= 0.0f || viewport.Height <= 0.0f ||
             scissor.right <= scissor.left ||
@@ -457,7 +460,7 @@ public:
             target.phase12_.reserve(stream.draws.size() - phase3Count);
             target.distortion_.reserve(phase3Count);
             if (scene == nullptr)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             // Encoded only when something composites over the scene.
             bool composites = transparent != nullptr;
             for (const level_particles::Draw& draw : stream.draws)
@@ -528,7 +531,7 @@ public:
                 const HRESULT lookupHr =
                     models.lookup(draw.image.get(), image);
                 if (FAILED(lookupHr) || image.ptr == 0)
-                    return FAILED(lookupHr) ? lookupHr : E_UNEXPECTED;
+                    return FAILED(lookupHr) ? lookupHr : R5_UNEXPECTED;
 
                 Target::StagedDraw staged{};
                 staged.phase = draw.phase;
@@ -551,7 +554,7 @@ public:
                 byteOffset += drawBytes;
             }
             if (byteOffset != totalVertexBytes)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
 
             HRESULT hr = target.ensureUpload(device_);
             if (FAILED(hr))
@@ -602,7 +605,7 @@ public:
             }
             target.upload_->Unmap(0, nullptr);
             if (writeOffset != totalVertexBytes)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
 
             if (target.phase12_.empty())
             {
@@ -650,13 +653,28 @@ public:
                         pso = psos_[2][staged.cull].Get();
                 }
                 if (pso == nullptr)
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 if (transparent != nullptr &&
                     staged.phase == level_particles::Phase::Sorted)
                 {
                     const HRESULT meshHr = transparent->issueBefore(list,
                         *meshes, 2u, staged.row.ordinal, sceneRtv,
                         cameraDsv, viewport, scissor);
+                    if (FAILED(meshHr))
+                        return meshHr;
+                    bindSceneState(list, heap, constantUpload.gpu,
+                        positionData, vb, ib, sceneRtv, cameraDsv,
+                        viewport, scissor, pso);
+                    hudBound = false;
+                }
+                else if (transparent != nullptr &&
+                    staged.phase == level_particles::Phase::Additive)
+                {
+                    // M3 S9: priority-1 meshes below this sprite's ordinal.
+                    const HRESULT meshHr = transparent->issueBefore(list,
+                        *meshes, TransparentPass::kPhasePriority,
+                        staged.row.ordinal, sceneRtv, cameraDsv, viewport,
+                        scissor);
                     if (FAILED(meshHr))
                         return meshHr;
                     bindSceneState(list, heap, constantUpload.gpu,
@@ -689,7 +707,7 @@ public:
                     return meshHr;
             }
             if (target.issued_.size() != target.phase12_.size())
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             target.phase12_.clear();
             return S_OK;
         }
@@ -727,11 +745,11 @@ public:
         if ((transparent == nullptr) != (meshes == nullptr))
             return E_INVALIDARG;
         if (!root_ || !psoDistort_[2] || !quadIb_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (distortionRtv.ptr == 0 || cameraDsv.ptr == 0 ||
             positionData.ptr == 0 || models.heap() == nullptr)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         if (viewport.Width <= 0.0f || viewport.Height <= 0.0f ||
             scissor.right <= scissor.left ||
@@ -757,7 +775,7 @@ public:
             target.pendingVertexBytes_ > kMaxVertexBytes ||
             target.pendingVertexBytes_ > UINT_MAX)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         try
         {
@@ -790,7 +808,7 @@ public:
                     drawBytes >
                         target.pendingVertexBytes_ - staged.byteOffset)
                 {
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 }
                 if (transparent != nullptr)
                 {
@@ -808,7 +826,7 @@ public:
                 if (staged.hud != hudBound)
                 {
                     if (target.pendingHudConstants_ == 0)
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     bindHud(list, target, staged.hud, viewport);
                     hudBound = staged.hud;
                 }
@@ -829,7 +847,7 @@ public:
                     return meshHr;
             }
             if (count != target.distortion_.size())
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             issuedCount = count;
             target.distortion_.clear();
             return S_OK;
@@ -944,7 +962,7 @@ public:
             const D3D12_RECT& clip) noexcept
         {
             if (!owner.device_ || !owner.root_ || !owner.psoEncode_ || !owner.psoDecode_)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const HRESULT hr = held.ensureScratch(owner.device_, resource);
             if (FAILED(hr))
                 return hr;
@@ -1140,7 +1158,7 @@ private:
         ID3D12ShaderReflectionConstantBuffer* buffer =
             reflection->GetConstantBufferByIndex(0);
         if (buffer == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         D3D12_SHADER_BUFFER_DESC bufferDesc{};
         hr = buffer->GetDesc(&bufferDesc);
         if (FAILED(hr))
@@ -1300,7 +1318,7 @@ private:
         samplers[1].AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
         samplers[1].AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
         samplers[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
-        samplers[1].MipLODBias = 0.0f;
+        samplers[1].MipLODBias = r5_sampler::mainMipBias();
         samplers[1].MaxAnisotropy = 1;
         samplers[1].ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
         samplers[1].BorderColor =

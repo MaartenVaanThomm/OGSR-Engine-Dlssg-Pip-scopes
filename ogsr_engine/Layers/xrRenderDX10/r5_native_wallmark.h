@@ -25,10 +25,13 @@
 #include "../../Include/level_view.h"
 #include "../../Include/level_wallmark.h"
 #include "../../Include/level_wallmark_shader.h"
+#include "../../Include/r5_audit.h"
 #include "../../Include/level_texture.h"
 #include "r5_native_arena.h"
 #include "r5_native_level.h"
 #include "r5_native_textures.h"
+
+#include "r5_native_fail.h"
 
 namespace r5::native
 {
@@ -84,7 +87,7 @@ public:
             const UINT stride = device->GetDescriptorHandleIncrementSize(
                 D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
             if (stride == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
 
             D3D12_CPU_DESCRIPTOR_HANDLE cpu =
                 fresh->GetCPUDescriptorHandleForHeapStart();
@@ -113,7 +116,7 @@ public:
                     descriptor.ViewDimension !=
                         D3D12_SRV_DIMENSION_TEXTURE2D)
                 {
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 }
                 const D3D12_RESOURCE_DESC resourceDesc =
                     resource->GetDesc();
@@ -123,7 +126,7 @@ public:
                     resourceDesc.MipLevels == 0 ||
                     resourceDesc.Format != descriptor.Format)
                 {
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 }
                 // Ensure all mips are accessible: use full mip chain.
                 descriptor.Texture2D.MostDetailedMip = 0;
@@ -213,7 +216,7 @@ public:
         // If already prepared, check if bias changed (fail closed until reset).
         if (root_) {
             if (device_ != device)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             if (mipBiasCached_ && cachedMipBias_ == bias)
                 return S_OK;
             // Bias changed: must reset and re-prepare.
@@ -304,7 +307,7 @@ public:
                 psoForUv(draw.uvOffset);
             const D3D12_GPU_DESCRIPTOR_HANDLE texture = target.texture(i);
             if (pso == nullptr || texture.ptr == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
 
             ID3D12Resource* vertex = nullptr;
             ID3D12Resource* indexBuffer = nullptr;
@@ -432,9 +435,12 @@ private:
             D3DCOMPILE_OPTIMIZATION_LEVEL3 |
             D3DCOMPILE_WARNINGS_ARE_ERRORS;
         Microsoft::WRL::ComPtr<ID3DBlob> errors;
+        // Native-only matches R4's normal order; hybrid keeps its M1 output.
+        const D3D_SHADER_MACRO r4Order[] = {{"R4_NORMAL_ORDER", "1"}, {nullptr, nullptr}};
         const HRESULT hr = D3DCompile(level_wallmark::source,
             sizeof(level_wallmark::source) - 1,
-            "level_wallmark_shader.h", nullptr, nullptr, entry, profile,
+            "level_wallmark_shader.h",
+            r5_audit::nativeOnlyRequested() && !std::strstr(GetCommandLineA(), "-m3_omit_wmorder") ? r4Order : nullptr, nullptr, entry, profile,
             flags, 0, &out, &errors);
         if (FAILED(hr) || !out || out->GetBufferSize() == 0)
             return FAILED(hr) ? hr : E_FAIL;
@@ -469,7 +475,7 @@ private:
         ID3D12ShaderReflectionConstantBuffer* buffer =
             reflection->GetConstantBufferByIndex(0);
         if (buffer == nullptr)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         D3D12_SHADER_BUFFER_DESC bufferDesc{};
         hr = buffer->GetDesc(&bufferDesc);
         if (FAILED(hr))

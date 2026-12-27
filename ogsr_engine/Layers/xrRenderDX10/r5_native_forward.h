@@ -30,6 +30,7 @@
 #include <windows.h>
 #include <d3d12.h>
 #include <d3dcompiler.h>
+#include <cwchar>
 #include <wrl/client.h>
 
 #include <cmath>
@@ -51,6 +52,8 @@
 #include "r5_native_models.h"
 #include "r5_native_textures.h"
 #include "r5_native_water_pipeline.h"
+
+#include "r5_native_fail.h"
 
 namespace r5::native
 {
@@ -129,7 +132,7 @@ public:
                 if (device_ != nullptr && device_ != device)
                 {
                     releaseResources();
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 }
                 const UINT descriptors = waterCount * kWaterSrvCount;
                 try
@@ -152,7 +155,7 @@ public:
                             device->GetDescriptorHandleIncrementSize(
                                 D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
                         if (stride == 0)
-                            return failPrepare(E_UNEXPECTED);
+                            return failPrepare(R5_UNEXPECTED);
                         heap_ = std::move(fresh);
                         descriptorCount_ = descriptors;
                         stride_ = stride;
@@ -225,7 +228,7 @@ public:
                 waterCount_ == 0 || !snapshot_ ||
                 snapshotWidth_ == 0 || snapshotHeight_ == 0)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             const D3D12_RESOURCE_DESC snapshotDesc =
                 snapshot_->GetDesc();
@@ -258,7 +261,7 @@ public:
                 snapshotState_ !=
                     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             if (snapshotState_ ==
                 D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE)
@@ -464,13 +467,17 @@ public:
     // Water b0: the exact ForwardConstants layout first, then view,
     // projection, eyeTime (eye xyz + weather seconds), sky (atmosphere rgb
     // + raw sky rotation), fogParams (-n/(f-n), n, f, 1/(f-n)) and screen
-    // (width, height, 1/width, 1/height). Only the pinned dry rain == 0 path
-    // is supported; missing or nonfinite inputs fail closed.
+    // (width, height, 1/width, 1/height). flags.w = rain_density, 0 when dry
+    // (only the rain shader reads it); missing or nonfinite inputs fail closed.
+    // Rain is native-only: hybrid keeps its M1 output and still stops on it.
     static bool buildWaterConstants(const level_view::View& view,
         level_water_shader::Constants& out) noexcept
     {
+        static const bool nativeOnly = std::wcsstr(GetCommandLineW(), L"-r5_native_only") != nullptr;
+        if (view.lighting.rain > 0.0f && !nativeOnly)
+            return false;
         if (!view.lighting.active || !view.weather.active ||
-            !(view.lighting.rain == 0.0f) ||
+            !std::isfinite(view.lighting.rain) || view.lighting.rain < 0.0f ||
             view.width == 0u || view.height == 0u)
         {
             return false;
@@ -483,7 +490,7 @@ public:
         constants.forward.flags[1] =
             view.forward.underground ? 1.0f : 0.0f;
         constants.forward.flags[2] = view.lighting.environment[3];
-        constants.forward.flags[3] = 0.0f;
+        constants.forward.flags[3] = view.lighting.rain > 0.0f ? view.lighting.rain : 0.0f;
         for (std::size_t i = 0; i < 16; ++i)
         {
             if (!std::isfinite(view.lighting.view[i]) ||
@@ -567,7 +574,7 @@ public:
         if (device == nullptr)
             return E_INVALIDARG;
         if (ready_)
-            return device_ == device ? S_OK : E_UNEXPECTED;
+            return device_ == device ? S_OK : R5_UNEXPECTED;
         try
         {
             Microsoft::WRL::ComPtr<ID3DBlob> vs;
@@ -638,7 +645,7 @@ public:
         if (list == nullptr || sceneRtv.ptr == 0 || cameraDsv.ptr == 0)
             return E_INVALIDARG;
         if (!ready_ || device_ == nullptr || !root_ || !pso_)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         if (viewport.Width <= 0.0f || viewport.Height <= 0.0f ||
             scissor.right <= scissor.left ||
             scissor.bottom <= scissor.top)
@@ -650,7 +657,7 @@ public:
         if (!target.prepared() ||
             target.generation() != view.forward.generation)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         level_forward_shader::Constants constants{};
         if (!buildConstants(view, constants))
@@ -663,7 +670,8 @@ public:
         {
             if (waterPipeline == nullptr ||
                 waterPipeline->root() == nullptr ||
-                waterPipeline->pso() == nullptr || arena == nullptr ||
+                waterPipeline->pso() == nullptr || waterPipeline->pso(true) == nullptr ||
+                arena == nullptr ||
                 position == nullptr || accum == nullptr ||
                 models == nullptr || sky0 == nullptr || sky1 == nullptr ||
                 !target.hasWater() || !target.heap_ ||
@@ -685,7 +693,7 @@ public:
                 waterUpload.gpu == 0 ||
                 waterUpload.size < kWaterUploadBytes)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             // Write-only retired upload: zero-pad to 512 bytes and never
             // read the resource back.
@@ -713,12 +721,12 @@ public:
                 !(samplerHeap->GetDesc().Flags &
                     D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE))
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             const D3D12_GPU_DESCRIPTOR_HANDLE samplerTable =
                 samplerHeap->GetGPUDescriptorHandleForHeapStart();
             if (samplerTable.ptr == 0)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
 
             struct PreparedDraw
             {
@@ -808,7 +816,7 @@ public:
                         imageDesc.ViewDimension !=
                             D3D12_SRV_DIMENSION_TEXTURE2D)
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     const D3D12_RESOURCE_DESC imageResourceDesc =
                         image->GetDesc();
@@ -820,7 +828,7 @@ public:
                         (imageResourceDesc.Flags &
                             D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     entry.texture = imageGpu;
                 }
@@ -829,7 +837,7 @@ public:
                     if (!waterPresent || waterIndex >= target.waterCount_ ||
                         !target.heap_ || target.stride_ == 0)
                     {
-                        return E_UNEXPECTED;
+                        return R5_UNEXPECTED;
                     }
                     D3D12_CPU_DESCRIPTOR_HANDLE base =
                         target.heap_->GetCPUDescriptorHandleForHeapStart();
@@ -853,7 +861,7 @@ public:
                 prepared.push_back(entry);
             }
             if (waterIndex != target.waterCount_)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
 
             if (prepared.empty())
                 return S_OK;
@@ -870,7 +878,9 @@ public:
                 {
                     list->SetGraphicsRootSignature(
                         waterPipeline->root());
-                    list->SetPipelineState(waterPipeline->pso());
+                    // -level_water_rain_omit: the rain negative, dry water in rain.
+                    static const bool omitRain = std::wcsstr(GetCommandLineW(), L"-level_water_rain_omit") != nullptr;
+                    list->SetPipelineState(waterPipeline->pso(view.lighting.rain > 0.0f && !omitRain));
                     list->SetGraphicsRootConstantBufferView(0,
                         waterUpload.gpu);
                 }
@@ -1123,7 +1133,7 @@ private:
             baseDesc.Format == DXGI_FORMAT_UNKNOWN ||
             baseDesc.ViewDimension != D3D12_SRV_DIMENSION_TEXTURE2D)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         const D3D12_RESOURCE_DESC baseRd = baseResource->GetDesc();
         if (baseRd.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
@@ -1131,7 +1141,7 @@ private:
             baseRd.Format != baseDesc.Format ||
             (baseRd.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         create2d(baseResource, baseDesc.Format, baseRd.MipLevels, at(0));
 
@@ -1193,7 +1203,7 @@ private:
             if (FAILED(hr))
                 return hr;
             if (resource == nullptr)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const D3D12_RESOURCE_DESC desc = resource->GetDesc();
             if (desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
                 desc.DepthOrArraySize != 1 || desc.MipLevels == 0 ||
@@ -1201,7 +1211,7 @@ private:
                 (desc.Flags &
                     D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             create2d(resource, desc.Format, desc.MipLevels,
                 at(6 + slot));

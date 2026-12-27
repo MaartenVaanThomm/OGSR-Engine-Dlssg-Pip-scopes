@@ -29,7 +29,9 @@ ENGINE_API void levelHandUnbind(const void* renderVisual);
 // is unchanged.
 // Equipment extension: mai-code-2.
 ENGINE_API unsigned levelEquipmentSlot(const void* renderVisual, unsigned& lifetime);
-ENGINE_API unsigned levelEquipmentBind(const void* renderVisual);
+ENGINE_API unsigned levelEquipmentBind(const void* renderVisual, const char* section = nullptr);
+// Section of the bound attachment, for the -level_equip_names log row ("-" when unknown).
+ENGINE_API void levelEquipmentSection(char* out, unsigned size);
 ENGINE_API bool levelEquipmentEnabled();
 ENGINE_API void levelEquipmentUnbind(const void* renderVisual);
 ENGINE_API void levelEquipmentUnbind();

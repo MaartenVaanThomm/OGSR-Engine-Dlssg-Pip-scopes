@@ -74,6 +74,7 @@ public:
 class ENGINE_API CEffect_Thunderbolt
 {
     friend class dxThunderboltRender;
+    friend struct level_storm_access; // native harvest (W5)
 
 protected:
     DEFINE_VECTOR(SThunderboltCollection*, CollectionVec, CollectionVecIt);

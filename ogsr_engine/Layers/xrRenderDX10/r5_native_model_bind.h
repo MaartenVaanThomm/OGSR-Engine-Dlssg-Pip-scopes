@@ -72,6 +72,8 @@
 #include "r5_native_shader.h"
 #include "r5_native_textures.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -764,7 +766,7 @@ inline HRESULT beginModelStream(ID3D12GraphicsCommandList* list,
         return E_FAIL;
     ID3D12DescriptorHeap* modelHeap = models->heap();
     if (modelHeap == nullptr)
-        return E_UNEXPECTED;
+        return R5_UNEXPECTED;
     out.heaps[0] = modelHeap;
     out.heaps[1] = samplers;
     list->SetDescriptorHeaps(2, out.heaps);

@@ -18,6 +18,20 @@
 
 namespace level_texture {
 
+// R4 binds this image for a texture with no file (dx10Texture.cpp).
+inline constexpr const char* kMissingTextureName = "ed\\ed_not_existing_texture";
+
+// The file to load for a catalog name: the name itself, else R4's placeholder,
+// else empty. exists(name) must be true when a file for that name is found.
+template <class Exists>
+std::string textureFileName(const std::string& name, Exists&& exists, bool& placeholder) {
+    placeholder = false;
+    if (exists(name.c_str()))
+        return name;
+    placeholder = exists(kMissingTextureName);
+    return placeholder ? std::string(kMissingTextureName) : std::string();
+}
+
 // Own numbering (not an API enum); the loader maps decoded DXGI formats onto it.
 enum class Format : uint32_t { BC1, BC1_SRGB, BC2, BC2_SRGB, BC3, BC3_SRGB, BC4, BC4_SNORM, BC5, BC5_SNORM, BC6H_UF16, BC6H_SF16, BC7, BC7_SRGB, RGBA8, RGBA8_SRGB, BGRA8, BGRA8_SRGB, BGRX8, BGRX8_SRGB, R8, RG8, A8, RGBA16F, Invalid };
 

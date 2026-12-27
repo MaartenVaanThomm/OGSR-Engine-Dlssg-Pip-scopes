@@ -23,7 +23,7 @@
 //   never releases: repeat calls reuse the array.
 // - The caller owns every draw: each draw clears its chosen slice
 //   through dsv(i) and rasterizes a viewport inside the top-left
-//   edge*edge texels (1024 <= edge <= 1536).
+//   edge*edge texels (edge within the stream sizes, at most the array edge).
 // - capture() runs only for a sampled active nonempty stream after ALL
 //   draws recorded, with every slice already back in
 //   D3D12_RESOURCE_STATE_DEPTH_WRITE. capture() restores that state
@@ -55,6 +55,8 @@
 
 #include "../../Include/level_local.h"
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -63,16 +65,17 @@ class LocalTargets
 public:
     static constexpr UINT kSlices = level_local::kMaxVolumes;
     static constexpr UINT kEdge = 1536;
-    // Worst-case padded footprint for the whole array: 1536*1536 at
-    // 4 bytes/pixel is 9 MiB tight per slice, RowPitch already
-    // 256-aligned, plus placement alignment per slice. 80 slices (720 MiB)
+    // Worst-case padded footprint for the whole array: 2048*2048 at
+    // 4 bytes/pixel is 16 MiB tight per slice, RowPitch already
+    // 256-aligned, plus placement alignment per slice. 80 slices (1280 MiB)
     // stay below the cap, so a legal ensure()/prepare() never fails on
-    // size alone.
-    static constexpr UINT64 kMaxReadbackBytes = 800ull * 1024ull * 1024ull;
+    // size alone. A capture allocates only the slices its view uses.
+    static constexpr UINT64 kMaxReadbackBytes = 1360ull * 1024ull * 1024ull;
 
     static_assert(kSlices == level_local::kMaxVolumes);
     static_assert(kEdge == level_local::kMaxEdge);
-    static_assert(level_local::kMinEdge == 1024u);
+    static_assert(kMaxReadbackBytes > UINT64{kSlices} * level_local::kPreviewMaxEdge *
+        level_local::kPreviewMaxEdge * 4ull);
 
     class Capture
     {
@@ -103,6 +106,7 @@ public:
                 }
                 totalBytes_ = other.totalBytes_;
                 count_ = other.count_;
+                arrayEdge_ = other.arrayEdge_;
                 device_ = other.device_;
                 sampled_ = other.sampled_;
                 captured_ = other.captured_;
@@ -128,7 +132,7 @@ public:
             if (device == nullptr)
                 return E_INVALIDARG;
             if (device_ != nullptr && device_ != device)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             if (device_ == nullptr)
                 device_ = device;
             if (!sampled || !stream.active || stream.generation == 0u ||
@@ -138,21 +142,21 @@ public:
                 return S_OK;
             }
             const size_t n = stream.volumes.size();
-            if (n == 0 || n > kSlices)
+            if (n == 0 || n > kSlices || !stream.sizes.valid())
                 return E_INVALIDARG;
             for (size_t i = 0; i < n; ++i)
             {
                 const level_local::Volume& v = stream.volumes[i];
                 if (v.ordinal != static_cast<std::uint32_t>(i) ||
-                    v.edge < level_local::kMinEdge ||
-                    v.edge > level_local::kMaxEdge)
+                    !stream.sizes.accepts(v.edge))
                 {
                     count_ = 0;
                     return E_INVALIDARG;
                 }
             }
 
-            const D3D12_RESOURCE_DESC desc = arrayDesc();
+            const UINT arrayEdge = stream.sizes.array;
+            const D3D12_RESOURCE_DESC desc = arrayDesc(arrayEdge);
             D3D12_PLACED_SUBRESOURCE_FOOTPRINT placed[kSlices]{};
             UINT rows[kSlices]{};
             UINT64 rowBytes[kSlices]{};
@@ -163,18 +167,18 @@ public:
             for (size_t i = 0; i < n; ++i)
             {
                 if (!validDepthFootprint(placed[i].Footprint,
-                        rows[i]) ||
+                        rows[i], arrayEdge) ||
                     (placed[i].Offset %
                         D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT) != 0)
                 {
                     count_ = 0;
-                    return E_UNEXPECTED;
+                    return R5_UNEXPECTED;
                 }
             }
             if (total == 0 || total > kMaxReadbackBytes)
             {
                 count_ = 0;
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             const UINT64 lastEnd = placed[n - 1].Offset +
                 static_cast<UINT64>(placed[n - 1].Footprint.RowPitch) *
@@ -182,7 +186,7 @@ public:
             if (lastEnd > total)
             {
                 count_ = 0;
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
 
             if (!readback_ || totalBytes_ < total)
@@ -204,6 +208,7 @@ public:
                 edges_[i] = stream.volumes[i].edge;
             }
             count_ = static_cast<UINT>(n);
+            arrayEdge_ = arrayEdge;
             sampled_ = true;
             return S_OK;
         }
@@ -224,32 +229,32 @@ public:
             if (i >= count_ || i >= kSlices)
                 return E_INVALIDARG;
             if (!sampled_ || !captured_ || !readback_)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const UINT edge = edges_[i];
-            if (edge < level_local::kMinEdge || edge > level_local::kMaxEdge)
-                return E_UNEXPECTED;
+            if (edge == 0 || edge > arrayEdge_)
+                return R5_UNEXPECTED;
             const D3D12_SUBRESOURCE_FOOTPRINT& footprint = footprints_[i];
             const UINT64 tightEdgeRow = static_cast<UINT64>(edge) * 4ull;
-            if (footprint.Width != kEdge || footprint.Height != kEdge ||
+            if (footprint.Width != arrayEdge_ || footprint.Height != arrayEdge_ ||
                 footprint.Depth != 1 ||
                 footprint.RowPitch < static_cast<UINT>(tightEdgeRow) ||
                 (footprint.RowPitch % D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) != 0)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             if (totalBytes_ == 0 || totalBytes_ > kMaxReadbackBytes)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const UINT64 end = offsets_[i] +
                 static_cast<UINT64>(footprint.RowPitch) *
                     static_cast<UINT64>(edge - 1) +
                 tightEdgeRow;
             if (end > totalBytes_)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
 
             const UINT64 tightBytes = tightEdgeRow *
                 static_cast<UINT64>(edge);
             if (tightBytes == 0 || tightBytes > kMaxReadbackBytes)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             const std::size_t outBytes = static_cast<std::size_t>(tightBytes);
             try
             {
@@ -317,12 +322,12 @@ public:
     private:
         friend class LocalTargets;
 
-        static D3D12_RESOURCE_DESC arrayDesc() noexcept
+        static D3D12_RESOURCE_DESC arrayDesc(UINT arrayEdge) noexcept
         {
             D3D12_RESOURCE_DESC desc{};
             desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-            desc.Width = kEdge;
-            desc.Height = kEdge;
+            desc.Width = arrayEdge;
+            desc.Height = arrayEdge;
             desc.DepthOrArraySize = kSlices;
             desc.MipLevels = 1;
             desc.Format = DXGI_FORMAT_R24G8_TYPELESS;
@@ -334,7 +339,7 @@ public:
 
         static bool validDepthFootprint(
             const D3D12_SUBRESOURCE_FOOTPRINT& footprint,
-            UINT rows) noexcept
+            UINT rows, UINT arrayEdge) noexcept
         {
             // Depth-plane copies may report R32_TYPELESS or
             // R24_UNORM_X8_TYPELESS depending on the driver; either
@@ -345,9 +350,9 @@ public:
             {
                 return false;
             }
-            const UINT64 tightRow = static_cast<UINT64>(kEdge) * 4ull;
-            return rows == kEdge && footprint.Width == kEdge &&
-                footprint.Height == kEdge && footprint.Depth == 1 &&
+            const UINT64 tightRow = static_cast<UINT64>(arrayEdge) * 4ull;
+            return rows == arrayEdge && footprint.Width == arrayEdge &&
+                footprint.Height == arrayEdge && footprint.Depth == 1 &&
                 static_cast<UINT64>(footprint.RowPitch) >= tightRow &&
                 (footprint.RowPitch %
                     D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) == 0;
@@ -390,6 +395,7 @@ public:
             }
             totalBytes_ = 0;
             count_ = 0;
+            arrayEdge_ = 0;
             device_ = nullptr;
             sampled_ = false;
             captured_ = false;
@@ -401,6 +407,7 @@ public:
         UINT edges_[kSlices]{};
         UINT64 totalBytes_ = 0;
         UINT count_ = 0;
+        UINT arrayEdge_ = 0;
         ID3D12Device* device_ = nullptr;
         bool sampled_ = false;
         bool captured_ = false;
@@ -450,7 +457,7 @@ public:
         if (sized_ && texture_ && dsvHeap_)
         {
             if (device_ != device || arrayEdge_ != arrayEdge)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             return S_OK;
         }
 
@@ -470,8 +477,7 @@ public:
             return hr;
         }
         createViews(device);
-        // The large interactive array cannot be sampled for reference dumps.
-        hr = arrayEdge_ == kEdge ? computeFootprints(device) : S_OK;
+        hr = computeFootprints(device);
         if (FAILED(hr))
         {
             invalidate();
@@ -518,16 +524,17 @@ public:
             out.captured_ = false;
             return E_INVALIDARG;
         }
-        if (!sized_ || !texture_ || device_ == nullptr || arrayEdge_ != kEdge)
+        if (!sized_ || !texture_ || device_ == nullptr)
         {
             out.captured_ = false;
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         if (out.device_ == nullptr || out.device_ != device_ ||
-            !out.sampled_ || !out.readback_ || out.count_ == 0)
+            !out.sampled_ || !out.readback_ || out.count_ == 0 ||
+            out.arrayEdge_ != arrayEdge_)
         {
             out.captured_ = false;
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         if (!stream.active || stream.generation == 0u ||
             stream.volumes.size() != out.count_)
@@ -548,7 +555,7 @@ public:
             out.totalBytes_ > kMaxReadbackBytes)
         {
             out.captured_ = false;
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
 
         D3D12_RESOURCE_BARRIER enter = transition(texture_.Get(),
@@ -598,21 +605,6 @@ public:
     }
 
 private:
-    static D3D12_RESOURCE_DESC arrayDesc() noexcept
-    {
-        D3D12_RESOURCE_DESC desc{};
-        desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-        desc.Width = kEdge;
-        desc.Height = kEdge;
-        desc.DepthOrArraySize = kSlices;
-        desc.MipLevels = 1;
-        desc.Format = DXGI_FORMAT_R24G8_TYPELESS;
-        desc.SampleDesc.Count = 1;
-        desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
-        desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
-        return desc;
-    }
-
     static D3D12_RESOURCE_BARRIER transition(
         ID3D12Resource* resource, D3D12_RESOURCE_STATES before,
         D3D12_RESOURCE_STATES after) noexcept
@@ -630,8 +622,7 @@ private:
     {
         D3D12_HEAP_PROPERTIES heap{};
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
-        D3D12_RESOURCE_DESC desc = arrayDesc();
-        desc.Width = desc.Height = arrayEdge_;
+        const D3D12_RESOURCE_DESC desc = Capture::arrayDesc(arrayEdge_);
         D3D12_CLEAR_VALUE clear{};
         clear.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
         clear.DepthStencil.Depth = 1.0f;
@@ -658,7 +649,7 @@ private:
         dsvStride_ = device->GetDescriptorHandleIncrementSize(
             D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
         if (dsvStride_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         return S_OK;
     }
 
@@ -682,7 +673,7 @@ private:
 
     HRESULT computeFootprints(ID3D12Device* device) noexcept
     {
-        const D3D12_RESOURCE_DESC desc = arrayDesc();
+        const D3D12_RESOURCE_DESC desc = Capture::arrayDesc(arrayEdge_);
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT placed[kSlices]{};
         UINT rows[kSlices]{};
         UINT64 rowBytes[kSlices]{};
@@ -692,16 +683,16 @@ private:
         for (unsigned i = 0; i < kSlices; ++i)
         {
             if (!Capture::validDepthFootprint(placed[i].Footprint,
-                    rows[i]) ||
+                    rows[i], arrayEdge_) ||
                 (placed[i].Offset %
                     D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT) != 0)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             footprints_[i] = placed[i].Footprint;
         }
         if (totalBytes == 0 || totalBytes > kMaxReadbackBytes)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         return S_OK;
     }
 

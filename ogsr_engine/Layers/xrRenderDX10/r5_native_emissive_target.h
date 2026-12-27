@@ -36,6 +36,8 @@
 #include <utility>
 #include <vector>
 
+#include "r5_native_fail.h"
+
 namespace r5::native
 {
 
@@ -76,7 +78,7 @@ public:
         if (device == nullptr || accum == nullptr)
             return E_INVALIDARG;
         if (device_ != nullptr && device_ != device)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         device_ = device;
         try
         {
@@ -152,7 +154,7 @@ public:
         if (list == nullptr)
             return E_INVALIDARG;
         if (!valid_ || !sampled_ || accum_ == nullptr || !direct_.buffer)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         recordCopy(list, accum_, direct_);
         direct_.captured = true;
         return S_OK;
@@ -168,7 +170,7 @@ public:
         if (!valid_ || !sampled_ || pip_ || !bloomTexture_ ||
             !bloomReadback_.buffer)
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
         recordCopy(list, bloomTexture_.Get(), bloomReadback_);
         bloomReadback_.captured = true;
@@ -363,7 +365,7 @@ private:
             totalBytes > kMaxReadbackBytes ||
             totalBytes > std::numeric_limits<SIZE_T>::max())
         {
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         }
 
         D3D12_HEAP_PROPERTIES heap{};
@@ -420,7 +422,7 @@ private:
         UINT64 bytesPerPixel, std::vector<std::uint8_t>& out) const noexcept
     {
         if (!rb.captured || !rb.buffer || width_ == 0 || height_ == 0)
-            return E_UNEXPECTED;
+            return R5_UNEXPECTED;
         try
         {
             const UINT64 tightRow = static_cast<UINT64>(width_) * bytesPerPixel;
@@ -435,13 +437,13 @@ private:
                 fp.Height != height_ || fp.Depth != 1 ||
                 fp.RowPitch < tightRow)
             {
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
             }
             // RowPitch is 32-bit and height is capped, so this cannot overflow.
             const UINT64 lastRowEnd =
                 static_cast<UINT64>(fp.RowPitch) * (height_ - 1) + tightRow;
             if (lastRowEnd > totalBytes)
-                return E_UNEXPECTED;
+                return R5_UNEXPECTED;
 
             std::vector<std::uint8_t> bytes;
             bytes.resize(static_cast<std::size_t>(tightBytes));

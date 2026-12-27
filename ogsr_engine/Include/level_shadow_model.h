@@ -118,6 +118,10 @@ inline constexpr std::uint64_t kMaxIndices = 3145728;
 inline constexpr std::uint64_t kMaxBones = 128;
 inline constexpr std::uint32_t kMaxJointId = 128;
 inline constexpr double kWvpTolerance = 1e-5;
+// Absolute part of the WVP bound. A level camera leaves denormals in the view
+// matrix; an element made of them alone (about 1e-40) differs from the double
+// reference by rounding or flush-to-zero far more than 1e-5 of itself.
+inline constexpr double kWvpFloor = 1e-30;
 inline constexpr float kMinLod = 0.09f;
 inline constexpr float kMaxLod = 1.f;
 inline constexpr float kResidualTolerance = 1e-5f;
@@ -348,7 +352,7 @@ inline bool validateDraw(const Draw& d, const float transform[16], bool inspect)
         const double stored = static_cast<double>(d.wvp[e]);
         const double diff = stored >= reference ? stored - reference : reference - stored;
         const double absRef = reference >= 0.0 ? reference : -reference;
-        if (!(diff <= detail::kWvpTolerance * (absSum + absRef)))
+        if (!(diff <= detail::kWvpTolerance * (absSum + absRef) + detail::kWvpFloor))
             return false;
     }
     if (geometry.influences == 0u) {

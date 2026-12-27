@@ -577,6 +577,33 @@ TEST(LevelLocal, PreviewTileBounds)
     CHECK(!Valid(empty, s, cat));
 }
 
+// Lead items 202 and 232 by Claude Opus 5.6: replay runs keep the reference
+// sizes for reference options and follow every other console value.
+TEST(LevelLocal, OptionSizes)
+{
+    using level_local::optionSizes;
+    using level_local::Sizes;
+    CHECK(optionSizes(3072, 1024.f, 1536.f, false) == Sizes{});
+    CHECK(optionSizes(3072, 1536.f, 1536.f, false) == Sizes{});
+    CHECK((optionSizes(3072, 1024.f, 1536.f, true) == Sizes{3072, 1536, 256}));
+    CHECK((optionSizes(3072, 1536.f, 2048.f, false) == Sizes{3072, 2048, 256})); // High, Extreme
+    CHECK((optionSizes(3072, 128.f, 3072.f, false) == Sizes{3072, 2048, 256}));
+    CHECK((optionSizes(3072, 128.f, 1024.f, false) == Sizes{3072, 1536, 256}));
+    for (uint32_t atlas : {2048u, 2560u, 4096u})
+        CHECK((optionSizes(atlas, 1024.f, 1536.f, false) == Sizes{atlas, 1536, 256}));
+    // The edges light.cpp may pick always fit what the sizes accept.
+    for (uint32_t atlas : {2048u, 2560u, 3072u, 4096u})
+        for (float low : {128.f, 1024.f, 1536.f})
+            for (float high : {1024.f, 1536.f, 2048.f, 3072.f})
+            {
+                const Sizes sizes = optionSizes(atlas, low, high, false);
+                const auto edges = level_local::substitutedEdges(static_cast<uint32_t>(low),
+                    static_cast<uint32_t>(high) < atlas ? static_cast<uint32_t>(high) : atlas);
+                CHECK(sizes.valid());
+                CHECK(sizes.accepts(edges.minimum) && sizes.accepts(edges.maximum));
+            }
+}
+
 TEST(LevelLocal, CookieInvalid)
 {
     level_catalog::Catalog cat;
@@ -1231,4 +1258,28 @@ TEST(LevelLocal, CookieBitsAbove63AndVolumeCap)
     level_local::Stream tooMany = build(81, over);
     tooMany.cookie2Mask.set(1);
     CHECK(!Valid(tooMany, over, cat));
+}
+
+// Lead item 202. Author: Claude Sonnet 5.6.
+TEST(LevelLocal, SubstitutedEdgesStayInsideTheNativeArray)
+{
+    const auto check = [](uint32_t minimum, uint32_t maximum, uint32_t low, uint32_t high) {
+        const auto range = level_local::substitutedEdges(minimum, maximum);
+        CHECK_EQ(range.minimum, low);
+        CHECK_EQ(range.maximum, high);
+    };
+    check(1024u, 1536u, 1024u, 1536u); // defaults are untouched
+    check(128u, 3072u, 256u, 2048u);
+    check(1536u, 1024u, 1024u, 1024u);
+    check(128u, 200u, 256u, 256u);
+}
+
+// Lead item 255. Author: Claude Sonnet 5.6.
+TEST(LevelLocal, CachedEdgeStaysInsideTheNewRange) {
+    uint32_t above = level_local::clampEdge(1550, 256, 1536);
+    uint32_t inside = level_local::clampEdge(1000, 256, 1536);
+    uint32_t below = level_local::clampEdge(200, 256, 1536);
+    CHECK_EQ(above, 1536u);
+    CHECK_EQ(inside, 1000u);
+    CHECK_EQ(below, 256u);
 }

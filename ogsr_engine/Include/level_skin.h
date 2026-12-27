@@ -113,7 +113,7 @@ struct Mesh { uint32_t influences=0; std::vector<Vertex> vb; std::vector<uint16_
 struct Bone { float rows[12]{}; }; // 3 consecutive float4 rows, xyz dot input + w translation.
 static_assert(sizeof(Bone) == 48, "level_skin::Bone must be 48 bytes");
 
-struct Draw { uint32_t object=0, lifetime=0; uint64_t model=0; uint32_t child=0; uint64_t mesh=0; uint32_t first=0,count=0,vertices=0; bool history=false; float world[16]{}, previous[16]{}; std::shared_ptr<const Mesh> geometry; std::vector<Bone> palette, previousPalette; };
+struct Draw { uint32_t object=0, lifetime=0; uint64_t model=0; uint32_t child=0; uint64_t mesh=0; uint32_t first=0,count=0,vertices=0; bool history=false; float world[16]{}, previous[16]{}; std::shared_ptr<const Mesh> geometry; std::vector<Bone> palette, previousPalette; float eyecup[8][4]{}; };
 
 struct Stream { bool active=false; uint32_t generation=0; std::vector<Draw> draws; };
 

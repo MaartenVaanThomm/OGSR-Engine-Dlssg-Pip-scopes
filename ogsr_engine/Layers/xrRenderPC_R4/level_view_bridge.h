@@ -246,6 +246,7 @@ inline void onStaticGraphEnd(
     view.frameRecord.frame = frame;
     view.frameRecord.play = view.play;
     view.frameRecord.generation = 1;
+    view.frameRecord.exposureGeneration = 1;
     view.frameRecord.width = width;
     view.frameRecord.height = height;
     std::memcpy(view.frameRecord.viewProjection, view.viewProjection, sizeof(view.frameRecord.viewProjection));
