@@ -69,6 +69,7 @@
 #include "../xrRender/xrRender_console.h"
 #include "level_lighting_bridge.h"
 #include "level_interactive.h"
+#include "level_pin_setting.h"
 #include "r2_types.h"
 
 namespace level_gloss_loader {
@@ -620,10 +621,18 @@ inline bool bind(SPass* pass, level_gloss::Binding& out) {
         if (binding.parallax == level_gloss::Parallax::Classic) {
             binding.parallaxHeight = ps_r2_df_parallax_h;
         } else {
-            if (!ps_r2_ls_flags.test(R2FLAG_STEEP_PARALLAX) || ps_ssfx_pom_refine)
+            static level_pinned::Note refineNote, samplesNote, rangeNote;
+            const bool refinePinned = level_pin::use(refineNote, "ssfx_pom_refine", ps_ssfx_pom_refine,
+                ps_ssfx_pom_refine != 0);
+            if (!ps_r2_ls_flags.test(R2FLAG_STEEP_PARALLAX) || (ps_ssfx_pom_refine && !refinePinned))
                 return false;
             binding.pom[0] = ps_ssfx_pom.x;
             binding.pom[1] = ps_ssfx_pom.y;
+            // The console allows 0 for the sample count and the range; the binding does not.
+            if (level_pin::use(samplesNote, "ssfx_pom_samples", ps_ssfx_pom.x, ps_ssfx_pom.x < 1.f))
+                binding.pom[0] = 1.f;
+            if (level_pin::use(rangeNote, "ssfx_pom_range", ps_ssfx_pom.y, !(ps_ssfx_pom.y > 0.f)))
+                binding.pom[1] = 1.f;
             binding.pom[2] = ps_ssfx_pom.z;
             binding.pom[3] = ps_ssfx_pom.w;
         }

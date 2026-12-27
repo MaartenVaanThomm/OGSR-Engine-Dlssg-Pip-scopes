@@ -14,6 +14,7 @@
 #include "../xrRender/xrRender_console.h"
 #include "level_flare_bridge.h"
 #include "level_model_images.h"
+#include "level_pin_setting.h"
 #include "r4_rendertarget.h"
 
 #include <algorithm>
@@ -189,6 +190,12 @@ inline void fill(level_view::View& view, CRender& renderer)
     view.heightFog = ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG) != 0;
     view.shadows.twoSided = ps_r2_ls_flags.test(R2FLAG_SMAP_2SIDE) != 0;
     view.local.twoSided = ps_r2_ls_flags.test(R2FLAG_SMAP_LIGHTS_2SIDE) != 0;
+    // The packer takes only 2SIDE on and LIGHTS_2SIDE off: interactive play draws so.
+    static level_pinned::Note sunCullNote, localCullNote;
+    if (level_pin::use(sunCullNote, "r_smap_2side", *view.shadows.twoSided, !*view.shadows.twoSided))
+        view.shadows.twoSided = true;
+    if (level_pin::use(localCullNote, "r_smap_lights_2side", *view.local.twoSided, *view.local.twoSided))
+        view.local.twoSided = false;
     if (!view.pip && view.deferred && g_pGamePersistent)
     {
         view.display = source(view, renderer);

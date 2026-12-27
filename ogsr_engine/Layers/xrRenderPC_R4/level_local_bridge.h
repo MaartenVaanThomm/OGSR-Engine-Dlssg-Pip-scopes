@@ -64,6 +64,7 @@
 // by Muse Code powered by muse-ember-1.0 (Meta, T3 Code).
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -74,6 +75,7 @@
 
 #include "../../Include/level_local.h"
 #include "level_interactive.h"
+#include "level_pin_setting.h"
 #include "../xrRender/light_package.h"
 #include "../xrRender/r__dsgraph_structure.h"
 #include "level_lighting_bridge.h"
@@ -105,6 +107,10 @@ namespace detail
 // Volume index used before any candidate exists (settings pins, empty
 // package): explicit, never confused with a real ordinal.
 constexpr uint32_t kNoVolume = 0xFFFFFFFFu;
+
+// r2_ls_depth_scale and r2_ls_depth_bias as the receivers are computed from them.
+constexpr uint32_t kDepthScaleBits = 0x3f800054u;
+constexpr uint32_t kDepthBiasBits = 0xb851b717u;
 
 inline const char* wantPs(bool omni) noexcept
 {
@@ -323,8 +329,9 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
     // texel shift. Lmap keeps the R4 half-texel atlas shift. All words memcpy.
     Fmatrix m_Shadow, m_Lmap;
     {
-        const float depthScale = ps_r2_ls_depth_scale;
-        const float depthBias = ps_r2_ls_depth_bias;
+        // The harvest accepts only the pinned words, or draws with them (level_pin).
+        const float depthScale = std::bit_cast<float>(detail::kDepthScaleBits);
+        const float depthBias = std::bit_cast<float>(detail::kDepthBiasBits);
         const float edgeF = static_cast<float>(edge);
         const float shadowTexel = .5f / edgeF;
         const float shadowDim = (edgeF - 2.f) / edgeF;
@@ -422,7 +429,9 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
         }
         // Cull pin (blender_deffer_flat.cpp, Blender_BmmD.cpp SE_R2_SHADOW_LIGHTS):
         // SMAP_2SIDE on, SMAP_LIGHTS_2SIDE off.
-        if (!ps_r2_ls_flags.test(R2FLAG_SMAP_2SIDE) || ps_r2_ls_flags.test(R2FLAG_SMAP_LIGHTS_2SIDE))
+        // Interactive play: vk_display_collect.h pins the two cull flags and names them.
+        if ((!ps_r2_ls_flags.test(R2FLAG_SMAP_2SIDE) || ps_r2_ls_flags.test(R2FLAG_SMAP_LIGHTS_2SIDE)) &&
+            !level_pin::allowed())
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "culling_unpinned");
             return;
@@ -435,17 +444,23 @@ inline void harvest(CRender& renderer, R_dsgraph_structure& dsgraph, level_live_
             "depth bias pin must copy one word");
         std::memcpy(&scaleBits, &ps_r2_ls_depth_scale, sizeof(scaleBits));
         std::memcpy(&biasBits, &ps_r2_ls_depth_bias, sizeof(biasBits));
-        if (scaleBits != 0x3f800054u)
+        static level_pinned::Note scaleNote, biasNote, detailsNote;
+        const bool scalePinned = level_pin::use(scaleNote, "r2_ls_depth_scale", scaleBits,
+            scaleBits != detail::kDepthScaleBits);
+        const bool biasPinned = level_pin::use(biasNote, "r2_ls_depth_bias", biasBits,
+            biasBits != detail::kDepthBiasBits);
+        if (scaleBits != detail::kDepthScaleBits && !scalePinned)
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "depth_scale_unpinned");
             return;
         }
-        if (biasBits != 0xb851b717u)
+        if (biasBits != detail::kDepthBiasBits && !biasPinned)
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "depth_bias_unpinned");
             return;
         }
-        if (ps_r2_ls_flags.test(R2FLAG_LIGHT_DETAILS))
+        const bool details = ps_r2_ls_flags.test(R2FLAG_LIGHT_DETAILS) != FALSE;
+        if (!level_pin::use(detailsNote, "r2_light_details", details, details) && details)
         {
             rejectRow(dev, play, pip, detail::kNoVolume, "light_details_enabled");
             return;

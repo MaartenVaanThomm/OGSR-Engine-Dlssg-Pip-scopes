@@ -58,6 +58,7 @@
 #include "../xrRender/Shader.h"
 #include "level_gloss_loader.h"
 #include "level_model_images.h"
+#include "level_pin_setting.h"
 
 namespace level_grass_bridge
 {
@@ -210,7 +211,8 @@ inline bool harvest(
             return false;
         }
         // -r4_no_grass keeps the stream scalars and collects no batches, as R4 draws none.
-        const bool noGrass = !psDeviceFlags.is(rsDetails) && vk_startup::options.r4NoGrass;
+        // Interactive play follows rs_detail off as R4 does: no grass, nothing left out.
+        const bool noGrass = !psDeviceFlags.is(rsDetails) && (vk_startup::options.r4NoGrass || level_pin::allowed());
         if (!psDeviceFlags.is(rsDetails) && !noGrass)
         {
             rejectRow("details_disabled", pip, 0);
@@ -274,6 +276,9 @@ inline bool harvest(
             rejectRow("scalar_finite", pip, 0);
             return false;
         }
+        static level_pinned::Note benderNote;
+        if (level_pin::use(benderNote, "ssfx_grass_interactive", setup[3], std::trunc(setup[3]) != setup[3]))
+            setup[3] = std::ceil(setup[3]); // R4's loop runs while i < w
         if (std::trunc(setup[3]) != setup[3] || setup[3] < 0.f ||
             setup[3] > static_cast<float>(level_meadow::kMaxSetupCount))
         {

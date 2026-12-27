@@ -96,6 +96,7 @@
 #include "level_gloss_loader.h"
 #include "level_lighting_bridge.h"
 #include "level_interactive.h"
+#include "level_pin_setting.h"
 #include "level_live_bridge.h"
 #include "level_shadow_model_bridge.h" // N7 M2 D dynamic model draws
 
@@ -725,7 +726,10 @@ public:
         }
         // The reference uses fixed edges. Interactive play carries the
         // actual renderer options through allocation and sampling.
-        if (ps_r_3dss_pip_share_sun != 0)
+        static level_pinned::Note shareSunNote;
+        const bool shareSunPinned = level_pin::use(shareSunNote, "r_3dss_pip_share_sun",
+            ps_r_3dss_pip_share_sun, ps_r_3dss_pip_share_sun != 0);
+        if (ps_r_3dss_pip_share_sun != 0 && !shareSunPinned)
         {
             level_live_bridge::fail("shadow_share_sun_enabled");
             return false;
@@ -750,9 +754,16 @@ public:
         const bool ssfx = ps_r2_ls_flags.test(R2FLAGEXT_SSFX_SHADOWS);
         const bool sss = ps_r2_ls_flags.test(R2FLAGEXT_SSFX_SSS);
         quality_ = ps_r_sun_quality;
+        static level_pinned::Note nearScaleNote, farScaleNote;
+        const bool nearPinned = level_pin::use(nearScaleNote, "r2_sun_depth_near_scale",
+            ps_r2_sun_depth_near_scale, ps_r2_sun_depth_near_scale != 1.f);
+        const bool farPinned = level_pin::use(farScaleNote, "r2_sun_depth_far_scale",
+            ps_r2_sun_depth_far_scale, ps_r2_sun_depth_far_scale != 1.f);
+        nearScale_ = nearPinned ? 1.f : ps_r2_sun_depth_near_scale;
+        farScale_ = farPinned ? 1.f : ps_r2_sun_depth_far_scale;
         if (!level_receiver::sunSamples(quality_) ||
             (!preview && (quality_ || ssfx || sss)) ||
-            ps_r2_sun_depth_near_scale != 1.f || ps_r2_sun_depth_far_scale != 1.f)
+            nearScale_ != 1.f || farScale_ != 1.f)
         {
             level_live_bridge::fail("shadow_stock_unpinned");
             return false;
@@ -769,6 +780,13 @@ public:
             }
         }
         inactive_ = false;
+        // A pinned share_sun builds this view's own cascades, as at 0.
+        struct OwnCascades
+        {
+            int previous = ps_r_3dss_pip_share_sun;
+            explicit OwnCascades(bool pin) { if (pin) ps_r_3dss_pip_share_sun = 0; }
+            ~OwnCascades() { ps_r_3dss_pip_share_sun = previous; }
+        } ownCascades(shareSunPinned);
         try
         {
             sun_.init();
@@ -870,7 +888,7 @@ private:
 
         for (uint32_t c = 0; c < R__NUM_SUN_CASCADES; ++c)
         {
-            const float fRange = (c == 0u) ? ps_r2_sun_depth_near_scale : ps_r2_sun_depth_far_scale;
+            const float fRange = (c == 0u) ? nearScale_ : farScale_;
             const float fBias = sun_.m_sun_cascades[c].bias;
             const Fmatrix m_TexelAdjust = {0.5f, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f,
                 0.0f, 0.0f, fRange, 0.0f, 0.5f, 0.5f, fBias, 1.0f};
@@ -1018,6 +1036,7 @@ private:
     render_sun& sun_;
     level_shadow::SunSizes sizes_{};
     uint32_t quality_ = 0;
+    float nearScale_ = 1.f, farScale_ = 1.f; // the depth scales fill() uses
     bool haveContexts_ = false;
     bool kept_ = false;
     bool inactive_ = false; // this view has no sun; prepare() set it

@@ -76,3 +76,22 @@ C5-01, moon blend: tested offscreen only, not in the game; vanilla defines a moo
 C5-02: with neither the sun texture nor R4's placeholder the disc or gradient is left out with `NOT DRAWN sun_disc_texture` / `sun_gradient_texture`; the session goes on.
 
 S06, S07: the Vulkan route packs model normals, tangents and binormals to bytes as R4 does (`level_r4_pack.h`); a degenerate tangent pair is packed the same way, each vector by itself (a zero component reads -1/255). Whether this shrinks the torch scope highlight is not measured: the torch 1200 rerun decides, and the commit is dropped if it does not.
+
+## Settings that could stop collection (pre-freeze review R01)
+
+Sites that call `level_live_bridge::fail` or a `rejectRow` and can be reached from the console or the menu. In a replay all of them still refuse. In interactive play the Vulkan route draws with its own value and logs `R5VK collect NOT DRAWN <name>` once per change (`level_pin_setting.h`). The other sites depend on level assets, the command line or internal state, not on a setting.
+
+| Setting | Site (token) | Interactive play | Log name |
+|---|---|---|---|
+| `r_3dss_pip_share_sun 1` | `level_shadow_bridge.h` (`shadow_share_sun_enabled`) | own cascades per view, as at 0 | `r_3dss_pip_share_sun` |
+| `r2_sun_depth_near_scale`, `r2_sun_depth_far_scale` | `level_shadow_bridge.h` (`shadow_stock_unpinned`) | scale 1 | the setting |
+| `r2_ls_depth_scale`, `r2_ls_depth_bias` | `level_local_bridge.h` (`depth_scale_unpinned`, `depth_bias_unpinned`) | pinned words | the setting |
+| `r2_light_details on` | `level_local_bridge.h` (`light_details_enabled`) | no grass in lamp shadows | `r2_light_details` |
+| `r_smap_2side off`, `r_smap_lights_2side on` | `level_local_bridge.h` (`culling_unpinned`); frame packer (`sun_two_sided_unset`) | sun maps two-sided, lamp maps one-sided | the setting |
+| `ssfx_pom_refine on` | `level_collect_dsgraph.cpp` (`static_gloss_bind_failed`) | parallax without the refine pass | `ssfx_pom_refine` |
+| `ssfx_pom` sample count below 1 or range 0 | same | 1 | `ssfx_pom_samples`, `ssfx_pom_range` |
+| `ssfx_grass_interactive` with a fractional count | `level_meadow_bridge.h` (`meadow_grass_rejected`, `setup_count`) | rounded up, as R4's loop counts | `ssfx_grass_interactive` |
+| `rs_detail off` | same (`details_disabled`) | no grass, as R4 | none: nothing is left out |
+| shadow map sizes | `shadow_smapsize_unpinned`, `smapsize_unpinned` | every menu size is accepted already | none |
+| `r2_sun_quality`, `ssfx_shadows`, `ssfx_sss` | `shadow_stock_unpinned` | accepted already (`N7SUN` line) | none |
+| `r_alphatest_threshold`, `ssfx_florafixes_1`, `ssfx_florafixes_2`, `ssfx_lightsetup_1`, `r2_parallax_h`, wallmark shifts | range checks | the console range is within the check | none |
