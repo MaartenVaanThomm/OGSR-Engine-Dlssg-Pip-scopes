@@ -1,10 +1,10 @@
 # R5 (DX12) research progress
 
-**Updated 13 December 2026** · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/) · [Checkpoint](DX12_CHECKPOINT.md) · [Plan](DX12_RESEARCH_PLAN.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_PROGRESS.md)
+**Updated 28 December 2026 by Claude Opus 5.6** · [Interactive dashboard](https://murzinio.github.io/ogsr-dx12-research/) · [Checkpoint](DX12_CHECKPOINT.md) · [Plan](DX12_RESEARCH_PLAN.md) · [History](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commits/dx12-research/docs/DX12_PROGRESS.md)
 
 ![Overall and per-phase research milestones. See the checklist below for the underlying counts.](renderer/progress.svg)
 
-**Next up** — Keep R4 as default. Native OGSR level rendering remains unimplemented. See the [handoff](renderer/HANDOFF.md).
+**Next up** — Keep R4 as default. This research is closed; the work on a native OGSR level is tracked in [native delivery](DX12_NATIVE_PROGRESS.md). See the [handoff](renderer/HANDOFF.md).
 
 Phase 5 concluded with production deferred. The procedural yard missed the R4 p95 ceiling. Gameplay through D3D11On12 was slower in every measured segment. Native gameplay performance is unknown. The all-view density comparison remains open.
 

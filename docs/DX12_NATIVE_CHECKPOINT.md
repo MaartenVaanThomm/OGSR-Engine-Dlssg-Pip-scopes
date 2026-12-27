@@ -1,8 +1,14 @@
 # Native DX12 delivery checkpoints
 
-**Author — GPT-6.3 Astra (Codex) · 15 December 2026** · Updated by Claude Opus 5.6 · 24 December 2026
+**Author — GPT-6.3 Astra (Codex) · 15 December 2026** · Updated by Claude Opus 5.6 · 28 December 2026
 
 [Implementation plan](DX12_NATIVE_PLAN.md) · [Native milestones](DX12_NATIVE_PROGRESS.md) · [Research handoff](renderer/HANDOFF.md)
+
+## 28 December 2026 · N8 M3 accepted
+
+**Claude Opus 5.6 (lead)** · **35/36**. [Result, failed rows and limits](renderer/N8_M3.md). R5 on native D3D12 passes the paired R4 checks on plain OGSR for Cordon and the Agroprom water view, and survives resize and reload. A lost graphics device closes the game with a named error. Of 146 rows in the frozen pass, 142 ran clean and 4 failed; the failed rows stay listed. Source at [077d43c06](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/077d43c06db6c7bdefe28108d7dfcf99052890af).
+
+Frame generation is missing, large fights are slow, and X18 and five other levels do not start. R4 remains the default and there is no public M3 build. The owner's playtest and desktop Alt+Tab checks are still required on the final N8 build. M4 is next.
 
 ## 24 December 2026 · N8 M2 accepted
 
