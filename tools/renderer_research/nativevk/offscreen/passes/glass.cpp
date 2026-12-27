@@ -58,9 +58,10 @@ struct Resources
     VkImageView cube;
 };
 
-Images draw(const offscreen::Device& device, const Resources& resources, fx::Fault fault, float mipBias = 0.f)
+Images draw(const offscreen::Device& device, const Resources& resources, fx::Fault fault, float mipBias = 0.f,
+    bool varyingUv = false)
 {
-    fx::Scene scene(fault == fx::Fault::WorldFog);
+    fx::Scene scene(fault == fx::Fault::WorldFog, varyingUv);
     if (fault == fx::Fault::SortedReversed)
         std::reverse(scene.sorted.begin(), scene.sorted.end());
     if (fault == fx::Fault::NoFog)
@@ -176,40 +177,76 @@ offscreen::Outcome run(const offscreen::Device& device)
         offscreen::write(device, std::string(c.name) + "_mask.rgba8", got.mask.data(), got.mask.size());
     }
 
-    // r__tf_mipbias reaches the pass: with coloured further levels the device's largest
-    // bias must change the picture, and no bias must keep the expected one. Not part of
+    // r__tf_mipbias, one sampled image at a time. Level 0 is the fixture colour and
+    // only the varied image has another colour in its further levels, so the device's
+    // largest bias must give exactly the unbiased picture of that image wholly in the
+    // other colour, on the tiles that sample it. No bias keeps the expected picture.
+    // As in the game, the bias goes to both texture sets and to the pass. Not part of
     // the digest.
-    const auto chains = [&](gamevk::Textures& textures, const fx::Texel* texels, uint32_t count) {
+    constexpr uint32_t kNone = ~0u;
+    const auto chains = [&](gamevk::Textures& textures, const fx::Texel* texels, uint32_t count, uint32_t varied,
+                            bool allLevels) {
         for (uint32_t id = 0; id < count; ++id)
         {
+            const fx::Texel first = id == varied && allLevels ? mip_chain::kOther : texels[id];
             std::vector<uint8_t> level0(2 * 2 * 4); // small, so no bias stays on level 0
             for (size_t i = 0; i < level0.size(); ++i)
-                level0[i] = texels[id][i % 4];
-            mip_chain::upload(textures, id, 2, level0);
+                level0[i] = first[i % 4];
+            mip_chain::upload(textures, id, 2, level0, id == varied ? mip_chain::kOther : texels[id]);
         }
         textures.seal();
     };
-    gamevk::Textures mipImages(device.physical, device.device, device.queue, device.family, fx::ImageCount,
-        level_texture::Sampler{});
-    chains(mipImages, fx::kImages, fx::ImageCount);
-    gamevk::Textures mipLevel(device.physical, device.device, device.queue, device.family, fx::LevelImageCount,
-        level_texture::Sampler{});
-    chains(mipLevel, fx::kLevelImages, fx::LevelImageCount);
-    const Resources mipped{mipImages, mipLevel, cubes.view(0)};
-    const Images unbiased = draw(device, mipped, fx::Fault::None);
-    const Images biased = draw(device, mipped, fx::Fault::None, mip_chain::deviceBias(device.physical));
-    uint32_t wrongUnbiased = 0;
-    for (size_t i = 0; i < want.size(); ++i)
+    const auto drawChains = [&](uint32_t image, uint32_t levelImage, bool allLevels, float bias) {
+        const level_texture::Sampler sampler{1, bias};
+        gamevk::Textures mipImages(
+            device.physical, device.device, device.queue, device.family, fx::ImageCount, sampler);
+        chains(mipImages, fx::kImages, fx::ImageCount, image, allLevels);
+        gamevk::Textures mipLevel(
+            device.physical, device.device, device.queue, device.family, fx::LevelImageCount, sampler);
+        chains(mipLevel, fx::kLevelImages, fx::LevelImageCount, levelImage, allLevels);
+        return draw(device, {mipImages, mipLevel, cubes.view(0)}, fx::Fault::None, bias, true);
+    };
+    for (uint32_t n = 0; n < uint32_t{fx::ImageCount} + uint32_t{fx::LevelImageCount}; ++n)
     {
-        uint16_t half[4];
-        std::memcpy(half, unbiased.scene.data() + i * 8, 8);
-        const float scene[4]{fromHalf(half[0]), fromHalf(half[1]), fromHalf(half[2]), fromHalf(half[3])};
-        wrongUnbiased += !(fx::sceneMatches(want[i], scene) && fx::maskMatches(want[i], unbiased.mask.data() + i * 4));
+        const uint32_t image = n < fx::ImageCount ? n : kNone;
+        const uint32_t levelImage = n < fx::ImageCount ? kNone : n - fx::ImageCount;
+        uint32_t sampled = 0; // visible tiles that sample the varied image
+        for (uint32_t t = 0; t < fx::kTiles; ++t)
+        {
+            const auto uses = [&](const fx::Tile& c) {
+                if (!c.family || c.reversed || c.wallZ < fx::kDepth)
+                    return false;
+                return c.family == 5 ? levelImage != kNone : c.image == image;
+            };
+            if (uses(fx::kTileCases[t]) || (t == fx::kStackTile && uses(fx::kStackSecond)))
+                sampled |= 1u << t;
+        }
+        const Images unbiased = drawChains(image, levelImage, false, 0.f);
+        const Images biased = drawChains(image, levelImage, false, mip_chain::deviceBias(device.physical));
+        const Images reference = drawChains(image, levelImage, true, 0.f);
+        uint32_t wrongUnbiased = 0, wrongBiased = 0, moved = 0;
+        for (size_t i = 0; i < want.size(); ++i)
+        {
+            uint16_t half[4];
+            std::memcpy(half, unbiased.scene.data() + i * 8, 8);
+            const float scene[4]{fromHalf(half[0]), fromHalf(half[1]), fromHalf(half[2]), fromHalf(half[3])};
+            wrongUnbiased +=
+                !(fx::sceneMatches(want[i], scene) && fx::maskMatches(want[i], unbiased.mask.data() + i * 4));
+            const auto differs = [&](const Images& other) {
+                return std::memcmp(biased.scene.data() + i * 8, other.scene.data() + i * 8, 8) != 0 ||
+                    std::memcmp(biased.mask.data() + i * 4, other.mask.data() + i * 4, 4) != 0;
+            };
+            wrongBiased += differs(reference);
+            if (differs(unbiased))
+                moved |= 1u << (i / fx::kSize / fx::kTile * 4 + i % fx::kSize / fx::kTile);
+        }
+        const bool ok = !wrongUnbiased && !wrongBiased && sampled && moved == sampled;
+        std::printf("glass: mip_bias %s %u unbiased wrong_pixels=%u biased wrong_pixels=%u moved_tiles=%04x "
+                    "sampled=%04x %s\n",
+            image != kNone ? "image" : "level_image", image != kNone ? image : levelImage, wrongUnbiased, wrongBiased,
+            moved, sampled, ok ? "ok" : "BAD");
+        outcome.passed &= ok;
     }
-    const bool moved = biased.scene != unbiased.scene;
-    std::printf("glass: mip_bias unbiased wrong_pixels=%u, biased picture %s\n", wrongUnbiased,
-        moved ? "differs (ok)" : "IS THE SAME (BAD)");
-    outcome.passed &= !wrongUnbiased && moved;
     return outcome;
 }
 

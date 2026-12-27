@@ -162,9 +162,12 @@ struct Scene
     vk_frame::View view{};
     vk_frame::Frame frame{};
 
-    const bool worldFog; // the planted world-space-fog fault
+    const bool worldFog;  // the planted world-space-fog fault
+    // The mip_bias case: UVs run 0..1 over each quad, so the texture gradient is not
+    // zero (with constant UVs the LOD is minus infinity and no bias moves it).
+    const bool varyingUv;
 
-    explicit Scene(bool worldFog = false) : worldFog(worldFog)
+    explicit Scene(bool worldFog = false, bool varyingUv = false) : worldFog(worldFog), varyingUv(varyingUv)
     {
         geometry.reserve(kTiles + 1);
         for (uint32_t t = 0; t < kTiles; ++t)
@@ -228,6 +231,15 @@ private:
             for (int i = 0; i < 4; ++i)
                 levelVertices[i] = {{at[i][0], at[i][1], at[i][2]}, {unit(n[0]), unit(n[1]), unit(n[2]), 255},
                     {128, 128, 128, 0}, {128, 128, 128, 0}, {512, 512}, {16384, 16384}};
+            if (varyingUv)
+                for (int i = 0; i < 4; ++i)
+                {
+                    LevelVertex& v = levelVertices[i];
+                    v.uv0[0] = i < 2 ? 0 : 1024;
+                    v.uv0[1] = i % 2 ? 0 : 1024;
+                    v.uv1[0] = i < 2 ? 0 : 32767;
+                    v.uv1[1] = i % 2 ? 0 : 32767;
+                }
             d.level.ordinal = ordinal;
             d.level.set = 0;
             d.level.stride = 32;
@@ -247,7 +259,8 @@ private:
                 v.position[a] = at[i][a] - (c.skinned ? kBoneShift[a] : 0.f) - (c.moved ? kWorldShift[a] : 0.f);
             if (!worldFog)
                 v.position[2] -= c.pushZ;
-            v.uv[0] = v.uv[1] = .5f;
+            v.uv[0] = varyingUv ? static_cast<float>(i / 2) : .5f;
+            v.uv[1] = varyingUv ? static_cast<float>(1 - i % 2) : .5f;
             v.joints[0] = c.skinned ? 1 : 0;
             v.weights[0] = 1.f;
             g.normals[i] = normalOf(c.normal);
