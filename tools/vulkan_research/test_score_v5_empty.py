@@ -47,6 +47,17 @@ class Empty(base.Score):
         self.assertFalse(any("draw counts of" in f for f in report["failures"]), report["failures"])
         self.assertFalse(report["vulkan_scored"])
 
+    def test_lens_and_empty_entries_of_one_kind_are_refused(self):
+        for lens, kind in (("hud_lens", "hud"), ("distort_lens", "distortion")):
+            with self.subTest(kind=kind):
+                self.setUp()
+                self.table({str(f): {"raw": RAW, "empty": {**NOTHING, kind: 1}} for f in base.FRAMES})
+                for run in ("r4-a", "r4-b", "vk", "vk-b"):
+                    self.lines(run, **{lens: 1})
+                code, message = self.run_score()
+                self.assertEqual(code, 2, message)
+                self.assertIn("taken out twice", message)
+
     def test_an_unfilled_or_malformed_table_is_refused(self):
         row = {"raw": RAW, "empty": NOTHING}
         full = {str(f): row for f in base.FRAMES}

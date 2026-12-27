@@ -22,7 +22,27 @@ Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 Decem
 
 The module's counts are not changed. The lens rule applies as before, on top of this one. Only the draw count rule changes; the pixel, tile and weapon gates are as signed.
 
-**Table not filled yet.** Whoever fills it records here the exe and the run folder of the measurement.
+**"Draws nothing"** is the same test on both sides (lines at the diagnostic commit below): a particle effect with no live particle, or one that is not a sprite effect.
+
+| Side | Source |
+|---|---|
+| R4 | `CParticleEffect::Render`, `ogsr_engine/Layers/xrRender/ParticleEffect.cpp:539-541`: draws only if `p_cnt > 0` and the definition has `dfSprite` |
+| Vulkan | `considerParticle`, `ogsr_engine/Layers/xrRenderPC_R4/level_particle_bridge.h:214` and `:221`: returns on `count == 0` and on a definition without `dfSprite` |
+
+**The counts that had been seen before this rule was written** (C3 table runs, `D:\VKN7\v5c3\{pond,shots}-{r4-a,vk}`, exe `05045cd951a4`; R4 with the lens entries **not** removed):
+
+| Viewpoint, frame | forward R4 / Vulkan | particles R4 / Vulkan | distortion R4 / Vulkan | `distort_lens` |
+|---|---|---|---|---|
+| pond 900 | 6 / 6 | 12 / 9 | 2 / 1 | 1 |
+| pond 1100 | 6 / 6 | 12 / 9 | 2 / 1 | 1 |
+| shots 998 | 26 / 21 | 15 / 14 | 5 / 4 | 1 |
+| shots 1004 | 31 / 26 | 20 / 18 | 7 / 6 | 1 |
+
+**Not the same entry twice.** A lens entry is recognised by its pixel shader name (`pipdlssg::scopeLens`), and a particle's shader comes from its definition, so the source does not rule out a particle that is also a lens entry. `score_v5.py` therefore refuses a frame where `hud` or `distortion` has both lens entries and empty entries (`test_score_v5_empty.py`).
+
+**Diagnostic measurement.** Exe `D:\VKN7\V5r\framediag-out\bin-w\xrEngine.exe` (SHA-256 `95b589f549fc7b9662ae0395e784d9bfba11664d8466bc115075f9635d17f3d2`), framediag commit `8a5e9fe98`, run folders `D:\VKN7\o\particles\{pond,shots}-{r4-a,vk}`.
+
+**Table not filled yet.**
 
 ## Revision 9: shorter replays for fire, torch and shots
 

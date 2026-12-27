@@ -376,6 +376,12 @@ def score(args):
             failures.append(f"frame {frame} R4 repeat exposure {again} against {exposure}")
         prepared[frame] = (ref, classes, geometry, weapon, exposure, shape)
     if empty:  # the table holds only if these R4 runs have the lists it was measured on
+        # A particle can carry a lens shader (both are data), so where a kind has lens entries and empty
+        # entries in one frame, one entry could be taken out twice.
+        for frame in frames:
+            for lens, kind in LENS.items():
+                need(not (empty[frame]["empty"][kind] and counts["r4-a"][frame][lens]),
+                     f"frame {frame} {kind} has lens entries and empty entries: one could be taken out twice")
         for name in ("r4-a", "r4-b"):
             for frame in frames:
                 differ = {k: (counts[name][frame][k], empty[frame]["raw"][k]) for k in KINDS
