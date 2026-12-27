@@ -291,6 +291,11 @@ public:
 
     virtual void clear_static_wallmarks();
 
+    float grass_transparency(const Fvector& eye, const Fvector& point, float eye_ground, float point_ground, float strength) override
+    {
+        return Details ? Details->transparency(eye, point, eye_ground, point_ground, strength) : 1.f;
+    }
+
     //
     virtual IBlenderXr* blender_create(CLASS_ID cls);
     virtual void blender_destroy(IBlenderXr*&);

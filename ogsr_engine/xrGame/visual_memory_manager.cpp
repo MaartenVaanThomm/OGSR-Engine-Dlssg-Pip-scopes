@@ -35,6 +35,20 @@
 
 void SetActorVisibility(u16 who, float value);
 
+int g_ai_vision = 1, g_ai_fog = 0, g_ai_mutant_fog = 1, g_ai_mutant_plants = 0, g_ai_vision_log = 0;
+float g_ai_fog_calm = 0.5f, g_ai_fog_fight = 0.35f, g_ai_bush = 0.f, g_ai_body = 0.f, g_ai_grass = 0.f, g_ai_fire_memory = 10.f;
+
+// The distance at which the fog on the screen leaves this part of the contrast. 0.3 and the sky are from the mist in the shaders (ee_fog.h)
+static float fog_visible_distance(float contrast)
+{
+    extern float ps_r_fog_near;
+    const CEnvDescriptor& env = *GamePersistent().Environment().CurrentEnv;
+    CObject* viewer = Level().CurrentViewEntity();
+    const float sky = viewer && viewer->ROS() ? std::clamp((viewer->ROS()->get_sky() - 0.1f) / 0.3f, 0.f, 1.f) : 1.f;
+    const float mist = 0.3f * env.near_fog * ps_r_fog_near * sky * sky * (3.f - 2.f * sky);
+    return _max(env.fog_near + (env.fog_far - env.fog_near) * (1.f - contrast / (1.f - mist)), 0.f);
+}
+
 struct SRemoveOfflinePredicate
 {
     bool operator()(const CVisibleObject& object) const
@@ -284,6 +298,8 @@ float CVisualMemoryManager::object_visible_distance(const CGameObject* game_obje
 
     float distance = (1.f - alpha / fov) * (max_view_distance - min_view_distance) + min_view_distance;
     clamp(distance, 0.f, GamePersistent().Environment().CurrentEnv->fog_far);
+    if (g_ai_vision && g_ai_fog && m_object && (m_stalker || g_ai_mutant_fog))
+        distance = _min(distance, fog_visible_distance(&current_state() == &m_danger ? g_ai_fog_fight : g_ai_fog_calm));
 
     return (distance);
 }
@@ -369,6 +385,8 @@ bool CVisualMemoryManager::visible(const CGameObject* game_object, float time_de
 #endif
 
     float object_distance, distance = object_visible_distance(game_object, object_distance);
+    if (m_object)
+        time_delta *= m_object->feel_vision_get_part(game_object); // the less of it shows between plants, the slower it is noticed
 
     CNotYetVisibleObject* object = not_yet_visible_object(game_object);
 
@@ -563,7 +581,12 @@ float CVisualMemoryManager::feel_vision_mtl_transp(CObject* O, u32 element)
     else
     {
         CDB::TRI* T = Level().ObjectSpace.GetStaticTris() + element;
-        vis = GMLib.GetMaterialByIdx(T->material)->fVisTransparencyFactor;
+        const SGameMtl* M = GMLib.GetMaterialByIdx(T->material);
+        vis = M->fVisTransparencyFactor;
+
+        static const shared_str bush = "materials\\bush"; // bushes and crowns of trees. Reeds are bush_sux with 0.35
+        if (g_ai_bush > 0.f && M->m_Name == bush && plants_hide())
+            vis = _min(vis, g_ai_bush);
     }
     return vis;
 }
@@ -709,6 +732,17 @@ void CVisualMemoryManager::update(float time_delta)
         }
         else
             SetActorVisibility(m_object->ID(), 0.f);
+
+        const bool seen = visible_right_now(Actor());
+        if (g_ai_vision_log && seen != m_actor_seen)
+        {
+            float actor_distance;
+            const float limit = object_visible_distance(Actor(), actor_distance);
+            Msg("* [ai_vision] %s %s you: %.0f m (sees to %.0f m, fog lets %.0f m), %.0f%% of the body between plants, %s", m_object->cName().c_str(), seen ? "SEES" : "lost", actor_distance,
+                limit, fog_visible_distance(&current_state() == &m_danger ? g_ai_fog_fight : g_ai_fog_calm), m_object->feel_vision_get_part(Actor()) * 100.f,
+                &current_state() == &m_danger ? "fight" : "calm");
+        }
+        m_actor_seen = seen;
     }
 
     STOP_PROFILE

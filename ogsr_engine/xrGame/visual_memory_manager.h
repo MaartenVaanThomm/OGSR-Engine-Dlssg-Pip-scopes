@@ -15,6 +15,10 @@ class CCustomMonster;
 class CAI_Stalker;
 class vision_client;
 
+// How enemies see (docs/AI_VISION.md), console commands of the same names. g_ai_vision 0 turns all of them off
+extern int g_ai_vision, g_ai_fog, g_ai_mutant_fog, g_ai_mutant_plants, g_ai_vision_log;
+extern float g_ai_fog_calm, g_ai_fog_fight, g_ai_bush, g_ai_body, g_ai_grass, g_ai_fire_memory;
+
 class CVisualMemoryManager
 {
 #ifdef DEBUG
@@ -58,6 +62,7 @@ private:
     u32 m_max_object_count;
     bool m_enabled;
     u32 m_last_update_time;
+    bool m_actor_seen{}; // for g_ai_vision_log
 
 public:
     void add_visible_object(const CObject* object, float time_delta, bool fictitious = false);
@@ -120,6 +125,7 @@ public:
 public:
     IC float visibility_threshold() const;
     IC float transparency_threshold() const;
+    bool plants_hide() const { return g_ai_vision && m_object && (m_stalker || g_ai_mutant_plants); }
 
 public:
     IC bool enabled() const;

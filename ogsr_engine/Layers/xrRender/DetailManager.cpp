@@ -524,6 +524,39 @@ void CDetailManager::MT_CALC()
     UpdateVisibleM();
 }
 
+// How much of the grass on the way from the point to the eye can be seen through, for the AI. The grass is the average of its slot, not
+// the separate plants. The ground is a line between the feet of both, kept within the heights of the slot
+float CDetailManager::transparency(const Fvector& eye, const Fvector& point, float eye_ground, float point_ground, float strength)
+{
+    const float distance = point.distance_to(eye);
+    float depth = 0.f;
+    for (float way = 0.5f; way < _min(distance, 20.f); way += 1.f)
+    {
+        const float part = way / distance;
+        const Fvector P = Fvector().lerp(point, eye, part);
+        DetailSlot& DS = QueryDB(iFloor(P.x / dm_slot_size), iFloor(P.z / dm_slot_size));
+        const float ground = std::clamp(point_ground + (eye_ground - point_ground) * part, DS.r_ybase(), DS.r_ybase() + DS.r_yheight());
+        for (u32 i = 0; i < dm_obj_in_slot; i++)
+        {
+            const u32 id = DS.r_id(i);
+            if (id >= objects.size())
+                continue;
+
+            // Sizes of cache_Decompress. 0.75 and 0.42 are fitted to the outlines of 27 kinds of grass
+            const CDetail& O = objects[id];
+            const Fbox& B = O.bv_bb;
+            const float height = B.max.y * O.m_fMaxScale * 0.9f * 0.75f;
+            const float width = _max(B.max.x - B.min.x, B.max.z - B.min.z) * (O.m_fMinScale * 0.5f + O.m_fMaxScale * 0.9f) * 0.5f * 0.42f;
+            const DetailPalette& A = DS.palette[i];
+            const float amount = float(A.a0 + A.a1 + A.a2 + A.a3) / 60.f;
+            if (height > 0.f)
+                depth += amount * width * ps_current_detail_scale * std::clamp(1.f - (P.y - ground) / (height * ps_current_detail_scale), 0.f, 1.f);
+        }
+    }
+    const float plants = _sqr(iCeil(dm_slot_size / ps_current_detail_density) + 1) / _sqr(dm_slot_size); // per square metre
+    return exp(-_min(depth * plants * strength, 20.f));
+}
+
 void CDetailManager::Clear()
 {
     //if (ps_ssfx_grass_shadows.x <= 0)

@@ -99,7 +99,7 @@ public:
         return sun_smooth;
     }
     // How open the sky is above the object: 0 in a closed room, 0.8 in the open
-    ICF float get_sky() { return sky_smooth; }
+    float get_sky() override { return sky_smooth; }
 
     const float* get_hemi_cube()
     {

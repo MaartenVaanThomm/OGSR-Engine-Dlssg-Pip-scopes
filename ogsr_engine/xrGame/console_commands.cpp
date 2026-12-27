@@ -78,6 +78,8 @@ extern float psSqueezeVelocity;
 extern int g_bHudAdjustMode;
 extern int g_car_manual_gearbox;
 extern int g_wind_dust;
+extern int g_ai_vision, g_ai_fog, g_ai_mutant_fog, g_ai_mutant_plants, g_ai_vision_log;
+extern float g_ai_fog_calm, g_ai_fog_fight, g_ai_bush, g_ai_body, g_ai_grass, g_ai_fire_memory;
 extern int g_bHudAdjustItemIdx;
 extern float g_bHudAdjustDeltaPos;
 extern float g_bHudAdjustDeltaRot;
@@ -2358,6 +2360,19 @@ void CCC_RegisterCommands()
     // client-only props (LocalProp.h) and the 3D cases (WeaponShells.h)
     CMD4(CCC_Integer, "g_local_props_max", &g_local_props_max, 1, 512);
     CMD4(CCC_Integer, "g_wind_dust", &g_wind_dust, 0, 1);
+
+    // How enemies see, docs/AI_VISION.md
+    CMD4(CCC_Integer, "g_ai_vision", &g_ai_vision, 0, 1);
+    CMD4(CCC_Integer, "g_ai_fog", &g_ai_fog, 0, 1);
+    CMD4(CCC_Float, "g_ai_fog_calm", &g_ai_fog_calm, 0.f, 0.95f);
+    CMD4(CCC_Float, "g_ai_fog_fight", &g_ai_fog_fight, 0.f, 0.95f);
+    CMD4(CCC_Float, "g_ai_bush", &g_ai_bush, 0.f, 1.f);
+    CMD4(CCC_Float, "g_ai_body", &g_ai_body, 0.f, 1.f);
+    CMD4(CCC_Float, "g_ai_grass", &g_ai_grass, 0.f, 3.f);
+    CMD4(CCC_Float, "g_ai_fire_memory", &g_ai_fire_memory, 0.f, 30.f);
+    CMD4(CCC_Integer, "g_ai_mutant_fog", &g_ai_mutant_fog, 0, 1);
+    CMD4(CCC_Integer, "g_ai_mutant_plants", &g_ai_mutant_plants, 0, 1);
+    CMD4(CCC_Integer, "g_ai_vision_log", &g_ai_vision_log, 0, 1);
     CMD1(CCC_LocalPropsStats, "local_props_stats");
     CMD4(CCC_Integer, "g_shells_3d", &g_shells_3d, 0, 1);
     CMD4(CCC_Integer, "g_shells_3d_npc", &g_shells_3d_npc, 0, 1);

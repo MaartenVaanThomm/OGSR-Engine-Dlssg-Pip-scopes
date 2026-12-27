@@ -778,7 +778,7 @@ bool CAI_Stalker::fire_make_sense()
     if (last_time_seen == u32(-1))
         return (false);
 
-    if (Device.dwTimeGlobal > last_time_seen + FIRE_MAKE_SENSE_INTERVAL)
+    if (Device.dwTimeGlobal > last_time_seen + (g_ai_vision ? u32(g_ai_fire_memory * 1000.f) : FIRE_MAKE_SENSE_INTERVAL))
         return (false);
 
     // if we do not have a weapon

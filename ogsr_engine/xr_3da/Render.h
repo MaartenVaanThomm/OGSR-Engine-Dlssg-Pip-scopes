@@ -99,6 +99,7 @@ public:
     virtual float get_luminocity() = 0;
     virtual float get_luminocity_hemi() = 0;
     virtual const float* get_luminocity_hemi_cube() = 0;
+    virtual float get_sky() = 0; // How open the sky is above the object: 0 in a closed room, 0.8 in the open
 
     virtual ~IRender_ObjectSpecific(){};
 };
@@ -242,6 +243,9 @@ public:
     virtual void add_SkeletonWallmark(Fmatrix* xf, IKinematics* obj, IWallMarkArray* pArray, Fvector& start, Fvector& dir, float size) = 0;
 
     virtual void clear_static_wallmarks() = 0;
+
+    // What is left of the view from eye to point after the grass on the way, 0 to 1. The grounds are the heights of the feet
+    virtual float grass_transparency(const Fvector& eye, const Fvector& point, float eye_ground, float point_ground, float strength) = 0;
 
     virtual IRender_ObjectSpecific* ros_create(IRenderable* parent) = 0;
     virtual void ros_destroy(IRender_ObjectSpecific*&) = 0;

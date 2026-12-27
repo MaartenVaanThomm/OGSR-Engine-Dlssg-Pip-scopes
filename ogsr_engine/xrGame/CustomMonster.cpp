@@ -659,7 +659,10 @@ void CCustomMonster::eye_pp_s2()
     u32 dwDT = dwTime - eye_pp_timestamp;
     eye_pp_timestamp = dwTime;
 
-    Device.add_to_awaiters(TTAPI->submit([=]() { feel_vision_update(this, eye_matrix.c, float(dwDT) / 1000.f, memory().visual().transparency_threshold()); }));
+    const bool plants = memory().visual().plants_hide();
+    Device.add_to_awaiters(TTAPI->submit([=]() {
+        feel_vision_update(this, eye_matrix.c, float(dwDT) / 1000.f, memory().visual().transparency_threshold(), plants ? g_ai_body : 0.f, plants ? g_ai_grass : 0.f);
+    }));
 
     Device.Statistic->AI_Vis_RayTests.End();
 }

@@ -97,6 +97,8 @@ void CGameMtlLibrary::Load()
             SGameMtl* M = xr_new<SGameMtl>();
             M->Load(*O);
             materials.push_back(M);
+            if (M->fVisTransparencyFactor > 0.f && M->fVisTransparencyFactor < 1.f)
+                Msg("* AI sees through %s: %.2f", M->m_Name.c_str(), M->fVisTransparencyFactor);
         }
         OBJ->close();
     }

@@ -34,7 +34,7 @@ private:
 
     void o_new(CObject* E);
     void o_delete(CObject* E);
-    void o_trace(Fvector& P, float dt, float vis_threshold);
+    void o_trace(Fvector& P, float dt, float vis_threshold, float body, float grass);
 
 public:
     Vision(CObject const* owner);
@@ -55,13 +55,20 @@ public:
         Fvector cp_LAST{}; // last point found to be visible
         u16 bone_id{};
         float trans{};
+
+        float seen{}, hidden{8.f}; // rays of the last traces: how many reached the body and how many ended in plants
+        float part{1.f}; // seen / (seen + hidden)
     };
     xr_vector<feel_visible_Item> feel_visible;
+
+private:
+    float o_ray(feel_visible_Item* I, const Fvector& P, const Fvector& OP, float vis_threshold, float grass, const CObject* ignore);
 
 public:
     void feel_vision_clear();
     void feel_vision_query(Fmatrix& mFull, Fvector& P);
-    void feel_vision_update(CObject* parent, Fvector& P, float dt, float vis_threshold);
+    // body - part of the body that has to show between plants, 0 - one point is enough. grass - how much the grass hides, 0 - nothing
+    void feel_vision_update(CObject* parent, Fvector& P, float dt, float vis_threshold, float body = 0.f, float grass = 0.f);
     void feel_vision_relcase(CObject* object);
     void feel_vision_get(xr_vector<CObject*>& R)
     {
@@ -99,5 +106,6 @@ public:
     virtual float feel_vision_mtl_transp(CObject* O, u32 element) = 0;
 
     float feel_vision_get_transparency(const CObject* _O) const;
+    float feel_vision_get_part(const CObject* _O);
 };
 }; // namespace Feel

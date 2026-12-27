@@ -26,6 +26,7 @@ extern u32 dm_current_cache_line; //		= dm_current_size+1+dm_current_size;
 extern u32 dm_current_cache_size; //		= dm_current_cache_line*dm_current_cache_line;
 extern float dm_current_fade; //				= float(2*dm_current_size)-.5f;
 extern float ps_current_detail_density;
+extern float ps_current_detail_scale;
 
 struct DetailVertData
 {
@@ -166,4 +167,6 @@ public:
     void Unload();
     void Render(CBackend& cmd_list, bool shadows = false, light* L = nullptr);
     void Clear();
+
+    float transparency(const Fvector& eye, const Fvector& point, float eye_ground, float point_ground, float strength);
 };
