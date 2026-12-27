@@ -26,6 +26,13 @@ Each short replay is the signed file cut after the last scored play frame + 30. 
 | `torch` | the 7200 ms walk wait shortened to 6700, `action forward up`, `marker seg_end`, `quit` |
 | `shots` | the last 2900 ms wait shortened to 240, `quit` |
 
+**Exact cut points of `fire` and `torch`, approved by the lead** (27 December 2026). Times are replay time, the sum of the `wait` and `mouse_smooth` durations; play frame = time / 10 ms.
+
+| Viewpoint | Cut point | Reason |
+|---|---|---|
+| `fire` | 5400 ms, play 540 (last scored 490 + 50): after `mouse_smooth 99 -100 600` and the `marker seg_end` that follows it, then `quit` | scored + 30 is 5200 ms, inside that mouse move (4800 to 5400 ms). Shortening the move would change the camera motion of its frames, the scored frame 490 (4900 ms) among them, so it is kept whole |
+| `torch` | 12300 ms, play 1230 (last scored 1200 + 30): 6700 ms into the 7200 ms walk wait, then `action forward up`, `marker seg_end`, `quit` | only a wait is shortened, so nothing before the cut changes. The key release and the segment end are the lines that follow the walk wait in the signed file, so the short replay releases the key and closes its segment as the signed one does |
+
 **Proof, one R4 run per shortened viewpoint**, against the full-length run of the same exe (`D:\VKN7\v5c3\<view>-r4-a`): `compare_cut.py --viewpoint <view> --full <dir> --short <dir>` applies the R4 repeat limits to every stage and scored frame, and requires equal wind, camera and draw counts. Classes that need other runs (unlit, grass, trees, local_lit) are not gated by name, so exit 0 needs no bad pixel at all; exit 3 (some bad pixels, the computable classes pass) goes to the lead. If it passes, the short run is `r4-a` of the scored set. If it fails, that viewpoint keeps the full replay (its `$replays` entry in `Run-V5.ps1` and `PLAY_FRAMES` in `check_run.py` go back).
 
 The full-length runs stay in the evidence: they show that nothing is refused after the scored frames.
