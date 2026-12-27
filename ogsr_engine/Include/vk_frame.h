@@ -422,7 +422,7 @@ constexpr uint64_t computeLayout() noexcept
         AT(batchCount), AT(atmosphere), AT(rigid), AT(rigidCount), AT(skin), AT(skinCount), AT(hands), AT(handCount),
         AT(handsProjection))
     HASH(vk_game::DeferredWeatherImage, AT(name), AT(nameBytes), AT(format), AT(edge), AT(cube), AT(hash), AT(bytes),
-        AT(byteCount))
+        AT(byteCount), AT(mips), AT(mipByteCount), AT(extraLevels))
     HASH(vk_game::DeferredModelImage, AT(name), AT(nameBytes), AT(width), AT(height), AT(levels), AT(format),
         AT(hash), AT(bytes), AT(byteCount))
     HASH(vk_game::DeferredWeatherLayer, AT(wvp), AT(color), AT(vertices), AT(vertexCount), AT(indices),
@@ -941,6 +941,11 @@ struct Checker
             return fail("weather_image", "shape");
         if (image.byteCount != bytes || bytes > level_weather::detail::kMaxImageBytes)
             return fail("weather_image", "bytes");
+        const std::size_t extra = level_weather::detail::extraByteCount(
+            static_cast<level_weather::Format>(image.format), image.edge, image.cube, image.extraLevels);
+        if (extra == SIZE_MAX || image.mipByteCount != extra || (extra && !image.mips) ||
+            bytes + extra > level_weather::detail::kMaxImageBytes)
+            return fail("weather_image", "mips");
         return image.hash != 0 || fail("weather_image", "hash");
     }
     // An image one active layer needs.

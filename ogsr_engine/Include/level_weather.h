@@ -22,9 +22,10 @@ namespace level_weather {
 
 enum class Format : std::uint32_t { BC1 = 1, BC3 = 2, BGRA8 = 3, RGBA8 = 4, BC2 = 5 };
 
-// Tightly packed untagged mip0 only. Cube array faces +X,-X,+Y,-Y,+Z,-Z,
-// no flipping. size is the square edge in texels (1..4096). hash covers the
-// raw bytes only (FNV-1a64, see hashBytes).
+// Tightly packed untagged texels. Cube array faces +X,-X,+Y,-Y,+Z,-Z,
+// no flipping. size is the square edge in texels (1..4096). bytes is mip0 only
+// and hash covers it only (FNV-1a64, see hashBytes). The further levels of the
+// file, if it has any, are in mips: face by face, level 1..extraLevels each.
 struct Image {
     std::string name{};
     Format format{};
@@ -32,6 +33,8 @@ struct Image {
     bool cube = false;
     std::uint64_t hash = 0;
     std::vector<std::uint8_t> bytes{};
+    std::uint32_t extraLevels = 0;
+    std::vector<std::uint8_t> mips{};
 };
 
 // 24 bytes: position is the hbox corner, direction is the sky texcoord
@@ -117,6 +120,26 @@ inline std::size_t tightByteCount(Format format, std::uint32_t edge, bool cube) 
     return pixels;
 }
 
+// Tight byte count of levels 1..extraLevels of all faces; 0 for none. Block
+// formats round every level up to whole blocks. SIZE_MAX when the chain is
+// longer than the image allows.
+inline std::size_t extraByteCount(Format format, std::uint32_t edge, bool cube, std::uint32_t extraLevels) {
+    if (extraLevels == 0u)
+        return 0;
+    if (tightByteCount(format, edge, cube) == 0u)
+        return SIZE_MAX;
+    const bool compressed = format == Format::BC1 || format == Format::BC2 || format == Format::BC3;
+    std::size_t total = 0;
+    for (std::uint32_t level = 1; level <= extraLevels; ++level) {
+        if (level >= 32u || (edge >> level) == 0u)
+            return SIZE_MAX;
+        const std::size_t side = edge >> level;
+        const std::size_t blocks = (side + 3u) / 4u;
+        total += compressed ? blocks * blocks * (format == Format::BC1 ? 8u : 16u) : side * side * 4u;
+    }
+    return total * (cube ? 6u : 1u);
+}
+
 inline bool layerImagesEmpty(const Layer& layer) {
     return !layer.images[0] && !layer.images[1];
 }
@@ -155,6 +178,9 @@ inline bool validateImage(const Image& image, bool rehash) {
     if (expected > detail::kMaxImageBytes)
         return false;
     if (image.bytes.size() != expected)
+        return false;
+    const std::size_t extra = detail::extraByteCount(image.format, image.size, image.cube, image.extraLevels);
+    if (extra == SIZE_MAX || image.mips.size() != extra || expected + extra > detail::kMaxImageBytes)
         return false;
     if (image.hash == 0u)
         return false;

@@ -68,6 +68,8 @@ public:
     TextureStats stats() const;
     VkImageView view(uint32_t id) const;
     VkSampler sampler() const;
+    // What sampler() was created with.
+    const VkSamplerCreateInfo& samplerInfo() const;
     // sampler() with clamped addressing (R4's oClamp particle sprites).
     VkSampler clampedSampler() const;
 

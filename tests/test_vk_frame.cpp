@@ -1477,6 +1477,8 @@ TEST(VkFrame, CarriedRecordFaults)
     fault(mut(image.format), 77u, "weather_image_shape");
     fault(mut(image.edge), 5000u, "weather_image_shape");
     fault(mut(image.byteCount), image.byteCount - 1, "weather_image_bytes");
+    fault(mut(image.extraLevels), image.extraLevels + 1, "weather_image_mips");
+    fault(mut(image.mipByteCount), 4u, "weather_image_mips");
     fault(mut(image.hash), 0u, "weather_image_hash");
     fault(mut(image.cube), !image.cube, "weather_image_bytes");
     fault(packet.weatherSky.images[0], kNone, "weather_image_missing");

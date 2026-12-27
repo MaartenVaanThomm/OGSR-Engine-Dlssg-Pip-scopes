@@ -830,6 +830,11 @@ VkImageView Textures::view(uint32_t id) const
     return state_->view(id);
 }
 
+const VkSamplerCreateInfo& Textures::samplerInfo() const
+{
+    return state_->sampler_.info;
+}
+
 VkSampler Textures::sampler() const
 {
     return state_->samplerHandle();

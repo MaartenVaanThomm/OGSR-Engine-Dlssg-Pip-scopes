@@ -581,3 +581,36 @@ TEST(LevelWeather, NoHugeAllocations)
     auto huge = MakeSkyImage(Format::RGBA8, 2048, true);
     CHECK(huge == nullptr); // helper returns nullptr for >1MiB
 }
+
+// Claude Sonnet 5.6: the further mip levels of a weather image.
+TEST(LevelWeather, ExtraLevelByteCounts)
+{
+    using level_weather::detail::extraByteCount;
+    CHECK(extraByteCount(level_weather::Format::RGBA8, 4, false, 0) == 0u);
+    CHECK(extraByteCount(level_weather::Format::RGBA8, 4, false, 2) == 16u + 4u);
+    CHECK(extraByteCount(level_weather::Format::RGBA8, 4, true, 2) == 6u * 20u);
+    // Block levels round up to whole blocks: 8 -> 4, 2, 1 are one block each.
+    CHECK(extraByteCount(level_weather::Format::BC1, 8, false, 3) == 3u * 8u);
+    CHECK(extraByteCount(level_weather::Format::BC3, 1024, false, 10) != SIZE_MAX);
+    CHECK(extraByteCount(level_weather::Format::RGBA8, 4, false, 3) == SIZE_MAX);
+    CHECK(extraByteCount(level_weather::Format::RGBA8, 4, false, 40) == SIZE_MAX);
+}
+
+TEST(LevelWeather, MipChainMustMatchItsLevelCount)
+{
+    level_weather::Image image{};
+    image.name = "sky\\mips";
+    image.format = level_weather::Format::RGBA8;
+    image.size = 4;
+    image.bytes.assign(64, 7);
+    image.hash = level_weather::hashBytes(image.bytes.data(), image.bytes.size());
+    CHECK(level_weather::validateImage(image, true));
+    image.extraLevels = 2;
+    CHECK(!level_weather::validateImage(image, true));
+    image.mips.assign(20, 9);
+    CHECK(level_weather::validateImage(image, true)); // the hash covers level 0 only
+    image.extraLevels = 1;
+    CHECK(!level_weather::validateImage(image, true));
+    image.extraLevels = 0;
+    CHECK(!level_weather::validateImage(image, true));
+}

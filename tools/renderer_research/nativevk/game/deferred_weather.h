@@ -94,7 +94,9 @@ public:
     // anisotropy or BC compression, on any weather format lacking sampled
     // + transfer support (2D and cube), and on any pipeline creation
     // failure, releasing everything created so far.
-    DeferredWeather(VkPhysicalDevice physical, VkDevice device, vk_game::Log log);
+    // levelSampler is the level textures' sampler (R4's smp_base); the clouds use it.
+    DeferredWeather(VkPhysicalDevice physical, VkDevice device, const VkSamplerCreateInfo& levelSampler,
+        vk_game::Log log);
     ~DeferredWeather();
     DeferredWeather(const DeferredWeather&) = delete;
     DeferredWeather& operator=(const DeferredWeather&) = delete;

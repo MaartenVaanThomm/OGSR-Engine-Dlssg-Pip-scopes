@@ -13,7 +13,7 @@
 // Only the five typeless-free UNORM formats of level_weather::Format are
 // accepted (BC1/BC2/BC3_UNORM, R8G8B8A8_UNORM, B8G8R8A8_UNORM); every other
 // format, including every _SRGB spelling, fails closed. No conversion or
-// decompression is ever applied: mip0 bytes move row by row from the
+// decompression is ever applied: the bytes of every level move row by row from the
 // DirectX::ScratchImage into the tight level_weather::Image layout (cube
 // faces +X,-X,+Y,-Y,+Z,-Z in DDS file order, no flipping).
 //
@@ -21,9 +21,10 @@
 // of DDS header before any decode, then GetMetadataFromDDSMemory gates
 // dimensions, arrays, mips, format and cube-vs-2D before LoadFromDDSMemory
 // runs, then per-face pitches/dimensions are checked against ComputePitch
-// before the single tight allocation. OGSR DDS files may contain additional
-// mips. Only mip zero goes into the weather packet. GPT-6.3 Astra (Codex).
-// The FNV-1a64 hash covers the raw tight bytes only; validateImage(true)
+// before the tight allocations. OGSR DDS files may contain additional mips
+// (GPT-6.3 Astra, Codex): mip zero goes into Image::bytes and every further
+// level of the file into Image::mips (Claude Sonnet 5.6).
+// The FNV-1a64 hash covers the mip0 bytes only; validateImage(true)
 // is the last gate, so the returned image always rehashes clean.
 //
 // State is a shared static inline cache keyed by normalized name and cube
@@ -183,6 +184,25 @@ inline bool decodeDds(const std::uint8_t* data, std::size_t size, bool cube, con
         dst += expSlice;
     }
 
+    out.extraLevels = static_cast<std::uint32_t>(meta.mipLevels - 1);
+    out.mips.clear();
+    for (std::size_t item = 0; item < faces; ++item) {
+        for (std::size_t level = 1; level < meta.mipLevels; ++level) {
+            const std::size_t side = edge >> level;
+            const DirectX::Image* img = scratch.GetImage(level, item, 0);
+            std::size_t row = 0, slice = 0;
+            if (!img || !img->pixels || img->width != side || img->height != side ||
+                FAILED(DirectX::ComputePitch(meta.format, side, side, row, slice)) || img->rowPitch < row ||
+                img->slicePitch < slice)
+                return false;
+            const std::size_t lines = compressed ? (side + 3u) / 4u : side;
+            const std::size_t at = out.mips.size();
+            out.mips.resize(at + slice);
+            for (std::size_t r = 0; r < lines; ++r)
+                std::memcpy(out.mips.data() + at + r * row, img->pixels + r * img->rowPitch, row);
+        }
+    }
+
     out.name = name;
     out.format = format;
     out.size = static_cast<std::uint32_t>(edge);
@@ -234,10 +254,10 @@ inline std::shared_ptr<const level_weather::Image> resolve(const char* name, boo
     if (!ok)
         return nullptr;
 
-    if (s.cache.size() >= maxEntries || s.bytes + image.bytes.size() > maxTotalBytes)
+    if (s.cache.size() >= maxEntries || s.bytes + image.bytes.size() + image.mips.size() > maxTotalBytes)
         return nullptr;
     auto shared = std::make_shared<const level_weather::Image>(std::move(image));
-    s.bytes += shared->bytes.size();
+    s.bytes += shared->bytes.size() + shared->mips.size();
     s.cache.emplace(lookup, shared);
     return shared;
 }

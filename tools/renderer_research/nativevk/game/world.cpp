@@ -1909,7 +1909,8 @@ void World::enableDeferred()
         s.deferredAssets = std::make_unique<DeferredModelAssets>(s.physicalDevice, s.device, s.log);
         s.deferredModels = std::make_unique<DeferredModels>(s.physicalDevice, s.device, s.log,
             s.textures->sampler());
-        s.deferredWeather = std::make_unique<DeferredWeather>(s.physicalDevice, s.device, s.log);
+        s.deferredWeather = std::make_unique<DeferredWeather>(
+            s.physicalDevice, s.device, s.textures->samplerInfo(), s.log);
         s.deferredLighting = std::make_unique<DeferredLighting>(s.physicalDevice, s.device, s.log);
         for (uint32_t i = 0; i < Ui::slotCount; ++i)
             s.lightTargets[i] = std::make_unique<LightTargets>(s.physicalDevice, s.device, s.log);

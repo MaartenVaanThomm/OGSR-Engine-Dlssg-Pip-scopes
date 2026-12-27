@@ -141,10 +141,11 @@ struct ImageKey
     uint32_t format = 0;
     uint32_t edge = 0;
     bool cube = false;
+    uint32_t extraLevels = 0;
 
     bool operator==(const ImageKey& other) const
     {
-        return hash == other.hash && format == other.format && edge == other.edge &&
+        return extraLevels == other.extraLevels && hash == other.hash && format == other.format && edge == other.edge &&
             cube == other.cube && name == other.name;
     }
 };
@@ -206,7 +207,7 @@ struct DeferredWeather::State
     };
 
     // One content-addressed cached weather texture: device-local mip0
-    // image plus one whole-mip0 view. pendingUse[s] holds the serial of
+    // image plus one view of all its levels. pendingUse[s] holds the serial of
     // the last frame on slot s that referenced the texture, or nullopt
     // once that slot's caller-side fence wait retired the reference.
     struct Entry
@@ -302,8 +303,8 @@ struct DeferredWeather::State
     // Construction: fail-closed capability checks, then all-or-nothing
     // creation of every compiled state. Any throw releases what was built.
     // ------------------------------------------------------------------
-    State(VkPhysicalDevice phys, VkDevice dev, vk_game::Log callback)
-        : physical(phys), device(dev), log(callback)
+    State(VkPhysicalDevice phys, VkDevice dev, const VkSamplerCreateInfo& levelSampler, vk_game::Log callback)
+        : physical(phys), device(dev), log(callback), cloudInfo(levelSampler)
     {
         check(device != VK_NULL_HANDLE, "Vulkan DeferredWeather requires a valid device");
         check(physical != VK_NULL_HANDLE, "Vulkan DeferredWeather requires a valid physical device");
@@ -445,9 +446,9 @@ struct DeferredWeather::State
         }
     }
 
-    // s0: linear clamp pinned to mip0 (sky cubes); s1: anisotropic wrap,
-    // max 16, bias -0.5, also pinned to mip0 exactly like the DX12 static
-    // samplers (MinLOD/MaxLOD 0).
+    // s0: linear clamp pinned to mip0 (the sky shader samples level 0); s1: R4's
+    // smp_base for the clouds, which is the level textures' sampler: anisotropic,
+    // trilinear, repeat, the setting's mip bias, every level.
     void createSamplers()
     {
         VkSamplerCreateInfo sky{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
@@ -464,14 +465,7 @@ struct DeferredWeather::State
         sky.maxLod = 0.0f;
         require(vkCreateSampler(device, &sky, nullptr, &skySampler), "create weather sky sampler");
 
-        VkSamplerCreateInfo cloud = sky;
-        cloud.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        cloud.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        cloud.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        cloud.mipLodBias = -0.5f;
-        cloud.anisotropyEnable = VK_TRUE;
-        cloud.maxAnisotropy = 16.0f;
-        require(vkCreateSampler(device, &cloud, nullptr, &cloudSampler), "create weather cloud sampler");
+        require(vkCreateSampler(device, &cloudInfo, nullptr, &cloudSampler), "create weather cloud sampler");
     }
 
     void createModules()
@@ -776,6 +770,11 @@ struct DeferredWeather::State
             "Vulkan DeferredWeather weather image byte span does not match its frozen shape");
         check(static_cast<uint64_t>(image.byteCount) <= level_weather::detail::kMaxImageBytes,
             "Vulkan DeferredWeather weather image exceeds the frozen byte bound");
+        const size_t extra = level_weather::detail::extraByteCount(
+            static_cast<level_weather::Format>(image.format), image.edge, image.cube, image.extraLevels);
+        check(extra != SIZE_MAX && image.mipByteCount == extra && (extra == 0u || image.mips != nullptr) &&
+                static_cast<uint64_t>(image.byteCount) + extra <= level_weather::detail::kMaxImageBytes,
+            "Vulkan DeferredWeather weather image mip chain does not match its level count");
     }
 
     static void validatePacket(const vk_game::DeferredPacket& weatherPacket)
@@ -1006,20 +1005,20 @@ struct DeferredWeather::State
         }
     }
 
-    // Creates one device-local mip0 image (six faces for cubes, one for
-    // cloud maps) plus its whole-mip0 view. A throw releases everything
+    // Creates one device-local image with the file's levels (six faces for
+    // cubes, one for cloud maps) plus its view. A throw releases everything
     // this call created; the cache never holds a partial entry.
     Entry createEntry(const vk_game::DeferredWeatherImage& image)
     {
         const VkFormat format = weatherFormat(image.format);
         const uint32_t faces = image.cube ? 6u : 1u;
-        const uint64_t bytes = static_cast<uint64_t>(image.byteCount);
+        const uint64_t bytes = static_cast<uint64_t>(image.byteCount) + image.mipByteCount;
 
         VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
         info.imageType = VK_IMAGE_TYPE_2D;
         info.format = format;
         info.extent = {image.edge, image.edge, 1};
-        info.mipLevels = 1;
+        info.mipLevels = 1u + image.extraLevels;
         info.arrayLayers = faces;
         info.samples = VK_SAMPLE_COUNT_1_BIT;
         info.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -1049,6 +1048,7 @@ struct DeferredWeather::State
             viewInfo.format = format;
             viewInfo.subresourceRange = kColorRange;
             viewInfo.subresourceRange.layerCount = faces;
+            viewInfo.subresourceRange.levelCount = 1u + image.extraLevels;
             require(vkCreateImageView(device, &viewInfo, nullptr, &newView),
                 "create weather texture view");
         }
@@ -1070,7 +1070,7 @@ struct DeferredWeather::State
         return entry;
     }
 
-    // Records one tight mip0 upload through the slot's pre-ensured staging
+    // Records one tight upload of every level through the slot's pre-ensured staging
     // arena at its precomputed 16-byte / BC-block-aligned offset.
     void uploadImage(const Entry& entry, const vk_game::DeferredWeatherImage& image,
         const vkwsi::Frame& frame, uint32_t slot, uint64_t stagingOffset, uint64_t total)
@@ -1078,14 +1078,16 @@ struct DeferredWeather::State
         Slot& slotState = *slots[slot];
         const uint32_t faces = image.cube ? 6u : 1u;
         const uint64_t face = tightFaceBytes(image.format, image.edge);
-        check(face != 0u && total == face * faces,
+        check(face != 0u && total == face * faces + image.mipByteCount,
             "Vulkan DeferredWeather upload size mismatch");
         check(stagingOffset <= static_cast<uint64_t>(slotState.staging.capacity) &&
                 total <= static_cast<uint64_t>(slotState.staging.capacity) - stagingOffset,
             "Vulkan DeferredWeather staging arena capacity exceeded");
 
         uint8_t* destination = slotState.staging.mapped + stagingOffset;
-        std::memcpy(destination, image.bytes, static_cast<size_t>(total));
+        std::memcpy(destination, image.bytes, static_cast<size_t>(image.byteCount));
+        if (image.mipByteCount != 0u)
+            std::memcpy(destination + image.byteCount, image.mips, static_cast<size_t>(image.mipByteCount));
 
         const VkDeviceSize base = static_cast<VkDeviceSize>(stagingOffset);
         VkCommandBuffer cmd = frame.cmd;
@@ -1104,6 +1106,7 @@ struct DeferredWeather::State
         toTransfer.image = entry.image;
         toTransfer.subresourceRange = kColorRange;
         toTransfer.subresourceRange.layerCount = faces;
+        toTransfer.subresourceRange.levelCount = 1u + image.extraLevels;
         VkDependencyInfo toTransferDependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
         toTransferDependency.imageMemoryBarrierCount = 1;
         toTransferDependency.pImageMemoryBarriers = &toTransfer;
@@ -1121,6 +1124,25 @@ struct DeferredWeather::State
             vkCmdCopyBufferToImage(cmd, slotState.staging.buffer, entry.image,
                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
         }
+        // The further levels follow all the level-0 faces, face by face.
+        uint64_t at = face * faces;
+        for (uint32_t faceIndex = 0; faceIndex < faces; ++faceIndex)
+        {
+            for (uint32_t level = 1; level <= image.extraLevels; ++level)
+            {
+                const uint32_t side = image.edge >> level;
+                VkBufferImageCopy copy{};
+                copy.bufferOffset = base + static_cast<VkDeviceSize>(at);
+                copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, faceIndex, 1};
+                copy.imageExtent = {side, side, 1};
+                vkCmdCopyBufferToImage(cmd, slotState.staging.buffer, entry.image,
+                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+                at += level_weather::detail::extraByteCount(static_cast<level_weather::Format>(image.format),
+                          image.edge, false, level) -
+                    level_weather::detail::extraByteCount(
+                        static_cast<level_weather::Format>(image.format), image.edge, false, level - 1);
+            }
+        }
 
         VkImageMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
         barrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
@@ -1134,6 +1156,7 @@ struct DeferredWeather::State
         barrier.image = entry.image;
         barrier.subresourceRange = kColorRange;
         barrier.subresourceRange.layerCount = faces;
+        barrier.subresourceRange.levelCount = 1u + image.extraLevels;
         VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
         dependency.imageMemoryBarrierCount = 1;
         dependency.pImageMemoryBarriers = &barrier;
@@ -1444,6 +1467,7 @@ struct DeferredWeather::State
             key.format = img.format;
             key.edge = img.edge;
             key.cube = img.cube;
+            key.extraLevels = img.extraLevels;
 
             size_t foundUnique = uniqueRefs.size();
             for (size_t u = 0; u < uniqueRefs.size(); ++u)
@@ -1482,7 +1506,7 @@ struct DeferredWeather::State
                 weatherPacket.weatherImages[uref.packetIndex];
             const uint64_t face = tightFaceBytes(img.format, img.edge);
             const uint32_t faces = img.cube ? 6u : 1u;
-            const uint64_t total = face * faces;
+            const uint64_t total = face * faces + img.mipByteCount;
             const uint64_t blockAlign = blockAlignment(img.format);
 
             const uint64_t rem = stagingNeeded % 16ull;
@@ -1661,6 +1685,7 @@ struct DeferredWeather::State
     VkPhysicalDevice physical = VK_NULL_HANDLE;
     VkDevice device = VK_NULL_HANDLE;
     vk_game::Log log = nullptr;
+    VkSamplerCreateInfo cloudInfo{};
     VkPhysicalDeviceMemoryProperties memoryProperties{};
     VkSampler skySampler = VK_NULL_HANDLE;
     VkSampler cloudSampler = VK_NULL_HANDLE;
@@ -1675,8 +1700,9 @@ struct DeferredWeather::State
     std::array<std::optional<uint64_t>, DeferredWeather::slotCount> lastSerial{};
 };
 
-DeferredWeather::DeferredWeather(VkPhysicalDevice physical, VkDevice device, vk_game::Log log)
-    : state_(std::make_unique<State>(physical, device, log))
+DeferredWeather::DeferredWeather(
+    VkPhysicalDevice physical, VkDevice device, const VkSamplerCreateInfo& levelSampler, vk_game::Log log)
+    : state_(std::make_unique<State>(physical, device, levelSampler, log))
 {
 }
 

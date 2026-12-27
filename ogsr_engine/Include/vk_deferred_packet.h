@@ -116,6 +116,10 @@ struct DeferredWeatherImage
     uint64_t hash; // FNV-1a 64 over the borrowed texel bytes
     const uint8_t* bytes;
     uint32_t byteCount;
+    // Levels 1..extraLevels, face by face; null and zero without them.
+    const uint8_t* mips;
+    uint32_t mipByteCount;
+    uint32_t extraLevels;
 };
 
 // One borrowed model surface image: an explicit mip chain prefix,
@@ -383,6 +387,9 @@ inline uint32_t PacketStorage::weatherSlot(const std::shared_ptr<const level_wea
     packed.hash = image->hash;
     packed.bytes = image->bytes.data();
     packed.byteCount = static_cast<uint32_t>(image->bytes.size());
+    packed.mips = image->mips.empty() ? nullptr : image->mips.data();
+    packed.mipByteCount = static_cast<uint32_t>(image->mips.size());
+    packed.extraLevels = image->extraLevels;
     const uint32_t index = static_cast<uint32_t>(m_weatherImages.size());
     m_weatherImages.push_back(packed);
     m_weatherIds.emplace(image.get(), index);

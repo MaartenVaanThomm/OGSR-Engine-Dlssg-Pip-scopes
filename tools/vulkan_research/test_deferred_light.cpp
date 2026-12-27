@@ -2350,7 +2350,15 @@ private:
             slots_[i].targets =
                 std::make_unique<gamevk::LightTargets>(ctx_.physical, ctx_.device, logCallback);
         }
-        weather_ = std::make_unique<gamevk::DeferredWeather>(ctx_.physical, ctx_.device, logCallback);
+        // The level sampler at the game's default settings (aniso 16, bias -0.5).
+        VkSamplerCreateInfo clouds{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        clouds.magFilter = clouds.minFilter = VK_FILTER_LINEAR;
+        clouds.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        clouds.anisotropyEnable = VK_TRUE;
+        clouds.maxAnisotropy = 16.f;
+        clouds.mipLodBias = -0.5f;
+        clouds.maxLod = VK_LOD_CLAMP_NONE;
+        weather_ = std::make_unique<gamevk::DeferredWeather>(ctx_.physical, ctx_.device, clouds, logCallback);
         lighting_ = std::make_unique<gamevk::DeferredLighting>(ctx_.physical, ctx_.device, logCallback);
     }
 

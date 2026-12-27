@@ -490,7 +490,7 @@ TEST(VkDeferredPacket, LayoutOffsets)
     CHECK(frozen(std::is_standard_layout_v<DeferredModelBinding>));
     CHECK(frozen(std::is_standard_layout_v<DeferredPacket>));
 
-    CHECK_EQ(frozen(std::size_t(sizeof(DeferredWeatherImage))), std::size_t(48));
+    CHECK_EQ(frozen(std::size_t(sizeof(DeferredWeatherImage))), std::size_t(64));
     CHECK_EQ(frozen(offsetof(DeferredWeatherImage, name)), std::size_t(0));
     CHECK_EQ(frozen(offsetof(DeferredWeatherImage, nameBytes)), std::size_t(8));
     CHECK_EQ(frozen(offsetof(DeferredWeatherImage, format)), std::size_t(12));
@@ -499,6 +499,9 @@ TEST(VkDeferredPacket, LayoutOffsets)
     CHECK_EQ(frozen(offsetof(DeferredWeatherImage, hash)), std::size_t(24));
     CHECK_EQ(frozen(offsetof(DeferredWeatherImage, bytes)), std::size_t(32));
     CHECK_EQ(frozen(offsetof(DeferredWeatherImage, byteCount)), std::size_t(40));
+    CHECK_EQ(frozen(offsetof(DeferredWeatherImage, mips)), std::size_t(48));
+    CHECK_EQ(frozen(offsetof(DeferredWeatherImage, mipByteCount)), std::size_t(56));
+    CHECK_EQ(frozen(offsetof(DeferredWeatherImage, extraLevels)), std::size_t(60));
 
     CHECK_EQ(frozen(std::size_t(sizeof(DeferredModelImage))), std::size_t(56));
     CHECK_EQ(frozen(offsetof(DeferredModelImage, name)), std::size_t(0));
@@ -1448,6 +1451,24 @@ TEST(VkDeferredPacket, StaticMaterialRange)
     // Recovery after a rejected material word.
     PackInput good = makeInput(false);
     CHECK(accepts(storage, good));
+}
+
+// Claude Sonnet 5.6: a weather image's further mip levels travel with it.
+TEST(VkDeferredPacket, WeatherMipLevelsArePacked)
+{
+    PackInput in = makeInput(true);
+    level_weather::Image cloud = makeFlat("sky\\cloud_mips");
+    cloud.extraLevels = 1;
+    cloud.mips.assign(level_weather::detail::extraByteCount(cloud.format, cloud.size, cloud.cube, 1), 7);
+    in.weather.dome.images[0] = std::make_shared<const level_weather::Image>(cloud);
+    vk_deferred::PacketStorage storage;
+    CHECK(accepts(storage, in));
+    const vk_game::DeferredPacket& packet = storage.packet();
+    const vk_game::DeferredWeatherImage& packed = packet.weatherImages[packet.weatherDome.images[0]];
+    CHECK(packed.extraLevels == 1u);
+    CHECK(packed.mipByteCount == cloud.mips.size());
+    CHECK(packed.mips == in.weather.dome.images[0]->mips.data());
+    CHECK(packet.weatherImages[packet.weatherDome.images[1]].mips == nullptr);
 }
 
 TEST(VkDeferredPacket, SampledWeatherRehash)
