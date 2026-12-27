@@ -30,6 +30,7 @@
 #include "../../xr_3da/thunderbolt.h"
 #include "level_interactive.h"
 #include "../../Include/vk_refused_settings.h"
+#include "../../Include/vk_not_drawn.h"
 #include "../../xrGame/ImmersionReplay.h"
 
 extern ENGINE_API bool g_level_collect;
@@ -47,6 +48,9 @@ class VkLevelBackend final : public level_backend::Backend
     Set sets[2];
     vk_frame::LevelBuffers buffers{};
     uint32_t generation = 0, textureCount = 0, textureUploaded = 0;
+    // The sampler of the last textureBegin (vk_not_drawn::filterStale).
+    uint32_t filterAniso = 0;
+    float filterBias = 0.f;
     // False while the module declines uploadLevel (V3a: drawing is left out).
     // The engine then keeps counts and strides for the frame check and makes no
     // texture or surface call, which would fail a renderer with no world.
@@ -219,6 +223,16 @@ class VkLevelBackend final : public level_backend::Backend
         // The only shafts N7 has are the OGSE ones.
         if ((!pip && ps_r_sun_shafts && (ps_r_sunshafts_mode & SS_SS_MASK) == SS_SS_MANOWAR) && refuseCondition("sunshafts_manowar"))
             return "sunshafts_manowar";
+        // Not refused: the frame is drawn with the old filtering until the level is reloaded.
+        if (vk_not_drawn::filterStale(filterAniso, filterBias, ps_r__tf_Anisotropic, ps_r__tf_Mipbias))
+        {
+            char detail[96];
+            std::snprintf(detail, sizeof(detail), "aniso=%d bias=%g, level has %u %g; reload the level",
+                ps_r__tf_Anisotropic, ps_r__tf_Mipbias, filterAniso, filterBias);
+            const std::string line = vk_not_drawn::line("texture_filter_change", detail);
+            if (vk_not_drawn::firstTime(line))
+                Msg("%s", line.c_str());
+        }
         // The module resolves submitFrame frames with R4's height fog and does
         // not read View::heightFog yet.
         if (!on(R2FLAG_SSFX_HEIGHT_FOG) && refuseCondition("height_fog_off", true))
@@ -392,6 +406,7 @@ class VkLevelBackend final : public level_backend::Backend
             set = {};
         buffers = {};
         textureCount = textureUploaded = 0;
+        filterAniso = 0;
         moduleHasLevel = false;
         loggedDropped = false;
         preplaySubmitted = preplayDropped = 0;
@@ -476,6 +491,8 @@ public:
     {
         textureCount = count;
         textureUploaded = 0;
+        filterAniso = sampler.anisotropy;
+        filterBias = sampler.mipBias;
         return !moduleHasLevel || vk_game::api->textureBegin(generation, count, sampler.anisotropy, sampler.mipBias);
     }
 

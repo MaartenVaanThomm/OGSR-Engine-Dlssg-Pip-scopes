@@ -39,6 +39,15 @@ TEST(VkNotDrawn, S22LocalShadowSoftness)
     CHECK(vk_not_drawn::localSoftShadow(1, 1));
 }
 
+TEST(VkNotDrawn, S21FilterChangedInPlay)
+{
+    CHECK(!vk_not_drawn::filterStale(0, 0.f, 4, -1.f)); // no textures yet
+    CHECK(!vk_not_drawn::filterStale(16, -0.5f, 16, -0.5f));
+    CHECK(!vk_not_drawn::filterStale(16, -0.5f, 99, -0.5f)); // clamped as the loader clamps
+    CHECK(vk_not_drawn::filterStale(16, -0.5f, 4, -0.5f));
+    CHECK(vk_not_drawn::filterStale(16, -0.5f, 16, -1.f));
+}
+
 TEST(VkNotDrawn, LineIsRefusedByTheScorerAndReportedOnce)
 {
     const std::string text = vk_not_drawn::line("forward_trees", "trees\\trees_new");

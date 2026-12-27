@@ -25,6 +25,14 @@ inline bool unshadowedSpot(bool spot, std::uint32_t shadow, float r, float g, fl
 // S22: above low sun quality R4 also softens local shadows; native takes one tap.
 inline bool localSoftShadow(std::uint32_t sunQuality, std::uint32_t shadow) { return sunQuality > 0 && shadow != 0; }
 
+// S21: R4 applies r__tf_aniso and r__tf_mipbias each frame; the route keeps the sampler the
+// level's textures were begun with (loadedAniso 0: none yet). current is clamped like the loader's.
+inline bool filterStale(std::uint32_t loadedAniso, float loadedBias, int currentAniso, float currentBias)
+{
+    const int aniso = currentAniso < 1 ? 1 : (currentAniso > 16 ? 16 : currentAniso);
+    return loadedAniso != 0 && (loadedAniso != static_cast<std::uint32_t>(aniso) || loadedBias != currentBias);
+}
+
 inline std::string line(const char* what, const char* detail)
 {
     std::string text = "R5VK collect NOT DRAWN ";

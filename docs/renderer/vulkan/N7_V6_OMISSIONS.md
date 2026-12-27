@@ -24,6 +24,12 @@ Each makes `score_v5.py` refuse the run (any `NOT DRAWN` line). Logged once per 
 | S22 | `local_soft_shadow` | Sun quality above low and a shadowed local light |
 | L02 | `nonskeletal_leaf type=<visual type> <name>` | A dynamic opaque leaf that is no skeleton part |
 
+## Filtering changed in play (S21)
+
+R4 applies `r__tf_aniso` and `r__tf_mipbias` every frame. Vulkan keeps the sampler the level's textures were begun with, and logs `R5VK collect NOT DRAWN texture_filter_change aniso=<n> bias=<v>, level has <n> <v>; reload the level`. The frame is not refused.
+
+Option test: in a Vulkan run, change `r__tf_aniso` (16 to 4) and then `r__tf_mipbias` (-0.5 to -1) during play; each change must log one such line. Not run.
+
 ## Refused or logged rows of the review that the V6 pass table does not list
 
 | ID | What Vulkan leaves out or refuses |
