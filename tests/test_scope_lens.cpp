@@ -4,6 +4,7 @@
 
 using pipdlssg::ScopeLens;
 using pipdlssg::scopeLens;
+using pipdlssg::hudPartListed;
 
 TEST(ScopeLens, ExactShaderNamesOnly)
 {
@@ -14,4 +15,12 @@ TEST(ScopeLens, ExactShaderNamesOnly)
     CHECK(scopeLens("3dss") == ScopeLens::none);
     CHECK(scopeLens("models_collimsight") == ScopeLens::none);
     CHECK(scopeLens(nullptr) == ScopeLens::none);
+}
+
+TEST(ScopeLens, HudPartsLeaveOutWhatVulkanSkips)
+{
+    CHECK(hudPartListed(ScopeLens::none, false));
+    CHECK(!hudPartListed(ScopeLens::hud, false));
+    CHECK(!hudPartListed(ScopeLens::none, true));
+    CHECK(!hudPartListed(ScopeLens::hud, true));
 }

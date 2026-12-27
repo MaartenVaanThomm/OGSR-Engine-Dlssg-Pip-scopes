@@ -37,6 +37,8 @@ inline void add(std::string& parts, const R_dsgraph::mapSorted_T::value_type& it
     const dxRender_Visual* visual = item.second.pVisual;
     const bool progressive = visual && (visual->Type == MT_SKELETON_GEOMDEF_PM || visual->Type == MT_PROGRESSIVE);
     const SPass* pass = item.second.se && !item.second.se->passes.empty() ? item.second.se->passes[0]._get() : nullptr;
+    if (!pipdlssg::hudPartListed(pipdlssg::scopeLens(level_scope_lens::passPs(pass)), false))
+        return;
     if (!parts.empty())
         parts += ',';
     parts += progressive ? "pm:" : "st:";

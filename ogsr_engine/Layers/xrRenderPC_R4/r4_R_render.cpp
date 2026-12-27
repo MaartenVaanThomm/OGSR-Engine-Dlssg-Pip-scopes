@@ -626,7 +626,7 @@ void CRender::Render()
                 _RELEASE(res);
             }
             r4counts::list(r4counts::List::hud, dsgraph.mapHUD, dsgraph.context_id);
-            r4counts::list(r4counts::List::hud, dsgraph.mapScopeHUD, dsgraph.context_id);
+            r4counts::list(r4counts::List::scopeHud, dsgraph.mapScopeHUD, dsgraph.context_id);
             dsgraph.r_dsgraph_render_hud();
             {
                 PIX_EVENT(copy_zbuffer_scope_depth);
