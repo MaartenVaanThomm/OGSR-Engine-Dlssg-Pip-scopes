@@ -46,7 +46,7 @@ TEST(VkRefusedSettings, ReplayRefusesEveryNameAsBefore)
     const std::string source = backendSource();
     CHECK(!source.empty());
     // Every returned name is returned only behind refuseCondition, which is true in replay.
-    const std::regex returned("return \"([a-z_0-9]+)\";|terrainSetting\\(");
+    const std::regex returned("return \"([a-z_0-9]+)\";|terrainRefusal\\(");
     std::vector<std::string> names;
     for (std::sregex_iterator it(source.begin(), source.end(), returned), end; it != end; ++it)
     {
@@ -55,7 +55,8 @@ TEST(VkRefusedSettings, ReplayRefusesEveryNameAsBefore)
         if ((*it)[1].matched)
             CHECK(source.find("refuseCondition(\"" + name + "\"") != std::string::npos);
     }
-    CHECK(source.find("refuseCondition(name, true)") != std::string::npos);
+    CHECK(source.find("refuseCondition(n, drops)") != std::string::npos); // the near terrain
+    CHECK(source.find("\", true)") == std::string::npos); // no other name drops the preview's view
     CHECK(names == c3);
 
     vk_refused::Gate gate;
@@ -107,3 +108,37 @@ TEST(VkRefusedSettings, NamesAreLoggedOnAppearAndStop)
     view(false, {});
     CHECK(log == "+a +p -p -a ");
 }
+
+// R02: only loaded high terrain drops the preview's view; a replay refuses either way.
+TEST(VkRefusedSettings, TerrainDropsOnlyWithHighTerrainLoaded)
+{
+    const auto run = [](bool interactive, bool parallax, bool high, std::string& drop) {
+        vk_refused::Gate gate;
+        gate.begin(interactive);
+        const char* rejected = vk_refused::terrainRefusal(
+            parallax, high, [&](const char* name, bool drops) { return gate.refuse(name, drops); });
+        drop = gate.dropName() ? gate.dropName() : "";
+        return std::string(rejected ? rejected : "");
+    };
+    std::string drop;
+    CHECK_EQ(run(true, true, false, drop), std::string());
+    CHECK_EQ(drop, std::string());
+    CHECK_EQ(run(true, true, true, drop), std::string());
+    CHECK_EQ(drop, std::string("terrain_parallax"));
+    run(true, false, true, drop);
+    CHECK_EQ(drop, std::string("terrain_parallax_reload"));
+    CHECK_EQ(run(false, true, false, drop), std::string("terrain_parallax"));
+    CHECK_EQ(run(false, false, true, drop), std::string("terrain_parallax_reload"));
+    CHECK_EQ(run(false, false, false, drop), std::string());
+}
+
+TEST(VkRefusedSettings, FailureRowOnePerChange)
+{
+    vk_refused::ChangeLog rows;
+    CHECK(rows.changed("terrain_parallax"));
+    CHECK(!rows.changed("terrain_parallax"));
+    CHECK(rows.changed("view_extent"));
+    rows.clear(); // a view was drawn
+    CHECK(rows.changed("view_extent"));
+}
+

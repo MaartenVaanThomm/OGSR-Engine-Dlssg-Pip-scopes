@@ -187,7 +187,8 @@ inline void tracers(level_display::Source& out)
 
 inline void fill(level_view::View& view, CRender& renderer)
 {
-    view.heightFog = ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG) != 0;
+    // Interactive play draws with height fog whatever the setting; the gate names height_fog_off.
+    view.heightFog = level_pin::allowed() || ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG) != 0;
     view.shadows.twoSided = ps_r2_ls_flags.test(R2FLAG_SMAP_2SIDE) != 0;
     view.local.twoSided = ps_r2_ls_flags.test(R2FLAG_SMAP_LIGHTS_2SIDE) != 0;
     // The packer takes only 2SIDE on and LIGHTS_2SIDE off: interactive play draws so.

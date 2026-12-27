@@ -95,3 +95,12 @@ Sites that call `level_live_bridge::fail` or a `rejectRow` and can be reached fr
 | shadow map sizes | `shadow_smapsize_unpinned`, `smapsize_unpinned` | every menu size is accepted already | none |
 | `r2_sun_quality`, `ssfx_shadows`, `ssfx_sss` | `shadow_stock_unpinned` | accepted already (`N7SUN` line) | none |
 | `r_alphatest_threshold`, `ssfx_florafixes_1`, `ssfx_florafixes_2`, `ssfx_lightsetup_1`, `r2_parallax_h`, wallmark shifts | range checks | the console range is within the check | none |
+
+## Dropped views in interactive play (pre-freeze review R02)
+
+| Case | Interactive play |
+|---|---|
+| `ssfx_height_fog off` | drawn with height fog, `NOT DRAWN height_fog_off` |
+| `r_terrain_parallax_enable on`, only low terrain loaded | drawn, `NOT DRAWN terrain_parallax` (R4 keeps the loaded shaders until a reload) |
+| high terrain loaded (setting on, or off without a reload) | view dropped (VF-4, N8 list) |
+| any dropped view | the game UI is presented over black, so the setting can be undone; one failure row per change |

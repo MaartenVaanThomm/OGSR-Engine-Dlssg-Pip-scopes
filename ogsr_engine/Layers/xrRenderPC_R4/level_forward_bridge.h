@@ -71,6 +71,7 @@
 #include "level_live_bridge.h"
 #include "level_preview_bridge.h"
 #include "level_model_images.h"
+#include "level_pin_setting.h"
 
 // ps_r__LOD_k lives in xrRender_console.cpp, declared per-TU like the shadow
 // bridge and dsgraph translation units; the formula mirrors the R4 issue path.
@@ -501,7 +502,7 @@ inline void harvest(R_dsgraph_structure& dsgraph, level_live_bridge::SunInput& o
     out.forward.sunDirection[0] = env.sun_dir.x;
     out.forward.sunDirection[1] = env.sun_dir.y;
     out.forward.sunDirection[2] = env.sun_dir.z;
-    out.forward.heightFog = ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG);
+    out.forward.heightFog = level_pin::allowed() || ps_r2_ls_flags.test(R2FLAG_SSFX_HEIGHT_FOG);
     out.forward.underground = ps_ssfx_is_underground != 0;
     out.forward.skyRotation = env.sky_rotation;
 

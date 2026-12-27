@@ -23,6 +23,32 @@ inline const char* terrainSetting(bool terrainParallax, bool highLoaded = false)
     return highLoaded ? "terrain_parallax_reload" : nullptr;
 }
 
+// The near-terrain refusal of one view. It drops the view only while high terrain is loaded:
+// with low terrain alone the picture is right but for the next level's parallax.
+// refuse(name, drops) is the view's gate; returns the name to reject the view with, or nullptr.
+template <class Refuse> const char* terrainRefusal(bool terrainParallax, bool highLoaded, Refuse&& refuse)
+{
+    const char* name = terrainSetting(terrainParallax, highLoaded);
+    return name && refuse(name, highLoaded) ? name : nullptr;
+}
+
+// The preview's failure rows: one when the token appears or changes, not one per view.
+class ChangeLog
+{
+public:
+    bool changed(const std::string& token)
+    {
+        if (token == last_)
+            return false;
+        last_ = token;
+        return true;
+    }
+    void clear() { last_.clear(); }
+
+private:
+    std::string last_;
+};
+
 // What one view does with the names that are on. A replay refuses on any of them. The interactive
 // preview draws the view and logs the name, except for a name whose picture would be wrong: it drops
 // that view. Both kinds can be on together, so a drawn name never hides a dropping one.

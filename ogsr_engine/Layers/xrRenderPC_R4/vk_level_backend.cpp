@@ -87,6 +87,8 @@ class VkLevelBackend final : public level_backend::Backend
 
     vk_refused::Gate gate;
     bool droppedView = false, lateDrop = false;
+    uint32_t droppedMainFrame = UINT32_MAX; // device frame whose main view the preview dropped
+    vk_refused::ChangeLog dropRows;
 
     // A name that is on: true refuses the view (replay). The interactive preview goes on;
     // drops marks a view it must not draw.
@@ -138,9 +140,9 @@ class VkLevelBackend final : public level_backend::Backend
             return "sky_debanding";
         if ((on(R2FLAG_SSFX_INDIRECT_LIGHT)) && refuseCondition("indirect_light"))
             return "indirect_light";
-        if (const char* name = vk_refused::terrainSetting(ext(R2FLAGEXT_TERRAIN_PARALLAX), vk_refused::terrainHighLoaded))
-            if (refuseCondition(name, true))
-                return name;
+        if (const char* name = vk_refused::terrainRefusal(ext(R2FLAGEXT_TERRAIN_PARALLAX),
+                vk_refused::terrainHighLoaded, [&](const char* n, bool drops) { return refuseCondition(n, drops); }))
+            return name;
         const CRenderTarget* target = RImplementation.Target;
         if (target && target->u_need_CM() && refuseCondition("color_map"))
             return "color_map";
@@ -235,7 +237,7 @@ class VkLevelBackend final : public level_backend::Backend
         }
         // The module resolves submitFrame frames with R4's height fog and does
         // not read View::heightFog yet.
-        if (!on(R2FLAG_SSFX_HEIGHT_FOG) && refuseCondition("height_fog_off", true))
+        if (!on(R2FLAG_SSFX_HEIGHT_FOG) && refuseCondition("height_fog_off"))
             return "height_fog_off";
         return nullptr;
     }
@@ -285,8 +287,11 @@ class VkLevelBackend final : public level_backend::Backend
         // A view before play has no frame to judge; outside a comparison run it is dropped, not fatal.
         const bool comparison = ImmersionReplay::ReferenceActive();
         const bool fatal = !vk_collect::dropPlay(pending.view.play, comparison) && !vk_collect::resizeDrop(token, comparison);
-        Msg("R5VK collect validate result=FAIL dev=%u play=%u token=%s ordinal=%d fatal=%u", pending.view.frame,
-            pending.view.play, token.c_str(), ordinal, fatal ? 1u : 0u);
+        if (fatal || !level_interactive::enabled() || dropRows.changed(token))
+            Msg("R5VK collect validate result=FAIL dev=%u play=%u token=%s ordinal=%d fatal=%u", pending.view.frame,
+                pending.view.play, token.c_str(), ordinal, fatal ? 1u : 0u);
+        if (!fatal)
+            noteDroppedView();
         if (!fatal && pending.view.play == level_live::kUnavailablePlay)
             dropPreplay(token);
         droppedView = !fatal;
@@ -299,13 +304,37 @@ class VkLevelBackend final : public level_backend::Backend
     {
         rejected = token;
         rejectedOrdinal = -1;
-        Msg("R5VK collect validate result=FAIL dev=%u play=%u token=%s ordinal=-1 fatal=0", pending.view.frame,
-            pending.view.play, token.c_str());
+        if (dropRows.changed(token))
+            Msg("R5VK collect validate result=FAIL dev=%u play=%u token=%s ordinal=-1 fatal=0", pending.view.frame,
+                pending.view.play, token.c_str());
+        noteDroppedView();
         if (pending.view.play == level_live::kUnavailablePlay)
             dropPreplay(token);
         droppedView = true;
         storage.reset();
         return true;
+    }
+
+    void noteDroppedView()
+    {
+        if (!pending.view.pip)
+            droppedMainFrame = pending.view.frame;
+    }
+
+    // Interactive play: a dropped view still shows the game UI, over black, so the player
+    // can open the menu and undo the setting. The module draws it as a menu frame.
+    void presentUiOverBlack(const vk_flat::CollectedUi& ui)
+    {
+        if (!level_interactive::enabled() || ImmersionReplay::ReferenceActive() || !vk_game::api->flatFrame)
+            return;
+        vk_game::FlatFrame frame = ui.flat;
+        frame.menu = true;
+        vk_game::FlatResult result{};
+        if (!vk_game::api->flatFrame(nullptr, &frame, &result))
+        {
+            Msg("! R5VK collect dropped view UI failed dev=%u", frame.deviceFrame);
+            vk_game::failed = true;
+        }
     }
 
     // A view taken by submit() and then not presented. A replay keeps its history as before.
@@ -645,6 +674,8 @@ public:
         if (!hasPending || vk_game::failed)
         {
             hasPending = false;
+            if (hasUi && !vk_game::failed && droppedMainFrame == Device.dwFrame)
+                presentUiOverBlack(ui);
             return;
         }
         hasPending = false;
@@ -661,6 +692,8 @@ public:
             if (!reject(token, static_cast<int>(ordinal)))
                 vk_game::failed = true;
             noteLateDrop();
+            if (hasUi && !vk_game::failed)
+                presentUiOverBlack(ui);
             return;
         }
         // The full frame is checked and captured; the module gets what it draws.
@@ -729,15 +762,23 @@ public:
             // Without the module's level upload (V3a) nothing can be drawn.
             if (moduleHasLevel && vk_collect::dropSubmit(result.status, pending.view.play, ImmersionReplay::ReferenceActive()))
             {
-                dropPreplay(std::string(result.token, strnlen(result.token, sizeof(result.token))));
-                Msg("R5VK collect submit dropped dev=%u play=%u token=%.64s fatal=0", pending.view.frame,
-                    pending.view.play, result.token);
+                const std::string token(result.token, strnlen(result.token, sizeof(result.token)));
+                dropPreplay(token);
+                if (!level_interactive::enabled() || dropRows.changed(token))
+                    Msg("R5VK collect submit dropped dev=%u play=%u token=%.64s fatal=0", pending.view.frame,
+                        pending.view.play, result.token);
+                if (hasUi)
+                    presentUiOverBlack(ui);
             }
             else if (moduleHasLevel && result.status == static_cast<uint32_t>(vk_frame::Status::Rejected) &&
                 vk_collect::resizeDrop({result.token, strnlen(result.token, sizeof(result.token))},
                     ImmersionReplay::ReferenceActive()))
+            {
                 Msg("R5VK collect submit dropped dev=%u play=%u token=%.64s fatal=0", pending.view.frame,
                     pending.view.play, result.token);
+                if (hasUi)
+                    presentUiOverBlack(ui);
+            }
             else if (moduleHasLevel)
             {
                 Msg("! R5VK collect submit failed dev=%u token=%.64s", pending.view.frame, result.token);
@@ -749,6 +790,8 @@ public:
                 loggedDeclined = true;
             }
         }
+        else
+            dropRows.clear();
         storage.reset();
     }
 };
