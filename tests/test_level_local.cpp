@@ -1219,3 +1219,29 @@ TEST(LevelLocal, CookieHashCollisionFailsClosed)
 }
 
 } // namespace
+
+// R04: content equality folds names, and only a third different texture has no slot.
+TEST(LevelLocalCookie, TwoNamesWithEqualBytesPlusATorchAreTwoCookies)
+{
+    const auto lamp = MakeCookie();
+    auto copy = std::make_shared<level_model_surface::Image>(*lamp);
+    copy->name = "lights\\same_bytes_other_name";
+    const std::shared_ptr<const level_model_surface::Image> alias = copy;
+    const auto torch = MakeCookie2();
+    std::shared_ptr<const level_model_surface::Image> cookie, cookie2, memo;
+    using level_local::CookieSlot;
+    CHECK(level_local::placeCookie(cookie, cookie2, lamp, &memo) == CookieSlot::first);
+    CHECK(level_local::placeCookie(cookie, cookie2, alias, &memo) == CookieSlot::first);
+    CHECK(level_local::placeCookie(cookie, cookie2, torch, &memo) == CookieSlot::second);
+    CHECK(level_local::placeCookie(cookie, cookie2, alias, &memo) == CookieSlot::first);
+    CHECK(cookie == lamp);
+    CHECK(cookie2 == torch);
+
+    auto third = std::make_shared<level_model_surface::Image>(*MakeCookie2());
+    third->bytes[0] ^= 1;
+    third->hash ^= 1;
+    CHECK(level_local::placeCookie(cookie, cookie2, third, &memo) == CookieSlot::third);
+    CHECK(cookie == lamp);
+    CHECK(cookie2 == torch);
+}
+

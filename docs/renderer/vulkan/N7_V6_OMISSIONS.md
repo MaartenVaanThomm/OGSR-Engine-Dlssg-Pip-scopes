@@ -104,3 +104,5 @@ Sites that call `level_live_bridge::fail` or a `rejectRow` and can be reached fr
 | `r_terrain_parallax_enable on`, only low terrain loaded | drawn, `NOT DRAWN terrain_parallax` (R4 keeps the loaded shaders until a reload) |
 | high terrain loaded (setting on, or off without a reload) | view dropped (VF-4, N8 list) |
 | any dropped view | the game UI is presented over black, so the setting can be undone; one failure row per change |
+
+R04: interactive play draws a third distinct shadowed spot texture with the first and logs `NOT DRAWN local_light_cookie` once; a replay refuses (`cookie_mismatch`). N8 list: more than two cookie textures per view.

@@ -181,6 +181,38 @@ inline bool sameImageContent(const level_model_surface::Image& a,
     return std::memcmp(a.bytes.data(), b.bytes.data(), a.bytes.size()) == 0;
 }
 
+// Where a spot's projected image goes among the view's two cookie textures. Equal content
+// under another name takes the same slot (aliasMemo skips the byte compare for the repeats
+// of one such pointer). third: both slots hold other textures; nothing is changed.
+enum class CookieSlot { first, second, third, collision };
+
+inline CookieSlot placeCookie(std::shared_ptr<const level_model_surface::Image>& cookie,
+    std::shared_ptr<const level_model_surface::Image>& cookie2,
+    const std::shared_ptr<const level_model_surface::Image>& image,
+    std::shared_ptr<const level_model_surface::Image>* aliasMemo = nullptr) noexcept
+{
+    if (!cookie) {
+        cookie = image;
+        return CookieSlot::first;
+    }
+    if (cookie == image || (aliasMemo && *aliasMemo == image))
+        return CookieSlot::first;
+    if (sameImageContent(*cookie, *image)) {
+        if (aliasMemo)
+            *aliasMemo = image;
+        return CookieSlot::first;
+    }
+    if (cookie->hash == image->hash)
+        return CookieSlot::collision;
+    if (!cookie2) {
+        cookie2 = image;
+        return CookieSlot::second;
+    }
+    if (cookie2 == image || sameImageContent(*cookie2, *image))
+        return CookieSlot::second;
+    return cookie2->hash == image->hash ? CookieSlot::collision : CookieSlot::third;
+}
+
 namespace detail {
 
 inline constexpr float kDepthScale = std::bit_cast<float>(0x3f800054u);

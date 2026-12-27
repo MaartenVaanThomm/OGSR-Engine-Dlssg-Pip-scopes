@@ -282,26 +282,22 @@ inline bool considerLight(light* L, uint32_t idx, CRender& renderer, level_local
         // aliasMemo holds the one proven alias of this view, so repeats of
         // its pointer skip the full byte compare; it dies with this harvest,
         // never across frames.
-        if (stream.cookie == nullptr)
-            stream.cookie = image;
-        else if (stream.cookie == image) {
-        } else if (aliasMemo != nullptr && *aliasMemo == image) {
-        } else if (level_local::sameImageContent(*stream.cookie, *image)) {
-            if (aliasMemo != nullptr)
-                *aliasMemo = image;
-        } else if (stream.cookie->hash == image->hash) {
+        switch (level_local::placeCookie(stream.cookie, stream.cookie2, image, aliasMemo)) {
+        case level_local::CookieSlot::first:
+            break;
+        case level_local::CookieSlot::second:
+            stream.cookie2Mask.set(idx);
+            break;
+        case level_local::CookieSlot::collision:
             return reject("cookie_hash_collision", got[2]);
-        } else if (stream.cookie2 == nullptr) {
-            stream.cookie2 = image;
-            stream.cookie2Mask.set(idx);
-        } else if (stream.cookie2 == image) {
-            stream.cookie2Mask.set(idx);
-        } else if (level_local::sameImageContent(*stream.cookie2, *image)) {
-            stream.cookie2Mask.set(idx);
-        } else if (stream.cookie2->hash == image->hash) {
-            return reject("cookie_hash_collision", got[2]);
-        } else
-            return reject("cookie_mismatch", got[2]);
+        case level_local::CookieSlot::third: {
+            // Interactive play draws this lamp with the first cookie; a replay refuses.
+            static level_pinned::Note thirdNote;
+            if (!level_pin::use(thirdNote, "local_light_cookie", true, true))
+                return reject("cookie_mismatch", got[2]);
+            break;
+        }
+        }
     }
 
     // Fresh graph for this candidate only, released exactly once via the
