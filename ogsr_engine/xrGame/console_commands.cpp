@@ -78,6 +78,7 @@ extern float psSqueezeVelocity;
 extern int g_bHudAdjustMode;
 extern int g_car_manual_gearbox;
 extern int g_wind_dust;
+extern int g_holster_key;
 extern int g_ai_vision, g_ai_fog, g_ai_mutant_fog, g_ai_mutant_plants, g_ai_vision_log;
 extern float g_ai_fog_calm, g_ai_fog_fight, g_ai_bush, g_ai_body, g_ai_grass, g_ai_fire_memory;
 extern int g_bHudAdjustItemIdx;
@@ -2360,6 +2361,9 @@ void CCC_RegisterCommands()
     // client-only props (LocalProp.h) and the 3D cases (WeaponShells.h)
     CMD4(CCC_Integer, "g_local_props_max", &g_local_props_max, 1, 512);
     CMD4(CCC_Integer, "g_wind_dust", &g_wind_dust, 0, 1);
+
+    // docs/MINIMODS.md
+    CMD4(CCC_Integer, "g_holster_key", &g_holster_key, 0, 1);
 
     // How enemies see, docs/AI_VISION.md
     CMD4(CCC_Integer, "g_ai_vision", &g_ai_vision, 0, 1);

@@ -37,6 +37,8 @@
 
 extern int g_bHudAdjustMode;
 
+int g_holster_key = 0; // 1: the drop key puts away the weapon, bolt or other item and the detector. Dropping stays in the inventory
+
 void CActor::IR_OnKeyboardPress(int cmd)
 {
     if (m_blocked_actions.find((EGameActions)cmd) != m_blocked_actions.end())
@@ -135,6 +137,13 @@ void CActor::IR_OnKeyboardPress(int cmd)
     break;
     case kUSE: ActorUse(); break;
     case kDROP:
+        if (g_holster_key)
+        {
+            inventory().Activate(NO_ACTIVE_SLOT);
+            if (CCustomDetector* det = smart_cast<CCustomDetector*>(inventory().ItemFromSlot(DETECTOR_SLOT)))
+                det->HideDetector(false);
+            break;
+        }
         b_DropActivated = TRUE;
         f_DropPower = 0;
         break;
@@ -259,7 +268,7 @@ void CActor::IR_OnKeyboardRelease(int cmd)
         {
         case kJUMP: mstate_wishful &= ~mcJump; break;
         case kDROP:
-            if (GAME_PHASE_INPROGRESS == Game().Phase())
+            if (GAME_PHASE_INPROGRESS == Game().Phase() && !g_holster_key)
                 g_PerformDrop();
             break;
         }
