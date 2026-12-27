@@ -128,19 +128,32 @@ void DisplayStage::record(VkCommandBuffer command, const DisplayStageInputs& in)
     std::vector<vk_frame::ForwardDraw> dry;
     std::vector<vk_frame::PassItem> lists[3];
     if (planted::v5("exposure_110"))
+    {
         displayCopy.exposure *= 1.1f;
+        ++planted::switched;
+    }
     if (planted::v5("no_shafts"))
+    {
+        planted::switched += displayCopy.shafts != nullptr;
         displayCopy.shafts = nullptr;
+    }
     if (planted::v5("no_bloom"))
+    {
+        planted::switched += (displayCopy.flags & 2u) != 0;
         displayCopy.flags &= ~2u;
+    }
     if (planted::v5("no_sprite"))
+    {
+        planted::switched += displayCopy.flare != nullptr;
         displayCopy.flare = nullptr;
+    }
     if (planted::v5("no_water") && viewCopy.forward)
     {
         forwardCopy = *viewCopy.forward;
         for (uint32_t i = 0; i < forwardCopy.count; ++i)
             if (forwardCopy.draws[i].level.mode != static_cast<uint32_t>(level_forward::Kind::Water))
                 dry.push_back(forwardCopy.draws[i]);
+        planted::switched += forwardCopy.count - static_cast<uint32_t>(dry.size());
         forwardCopy.draws = dry.data();
         forwardCopy.count = static_cast<uint32_t>(dry.size());
         viewCopy.forward = &forwardCopy;
@@ -154,6 +167,7 @@ void DisplayStage::record(VkCommandBuffer command, const DisplayStageInputs& in)
             for (uint32_t i = 0; i < all[list]->count; ++i)
                 if (all[list]->items[i].kind == static_cast<uint32_t>(vk_frame::ItemKind::Transparent))
                     lists[list].push_back(all[list]->items[i]);
+            planted::switched += all[list]->count - static_cast<uint32_t>(lists[list].size());
             all[list]->items = lists[list].data();
             all[list]->count = static_cast<uint32_t>(lists[list].size());
         }
@@ -176,6 +190,7 @@ void DisplayStage::record(VkCommandBuffer command, const DisplayStageInputs& in)
 #ifdef R5VK_PLANTED
     encodeFirst = !planted::v5("blend_linear"); // blends on linear values
     encodeAfter = !encodeFirst || planted::v5("encode_twice");
+    planted::switched += planted::v5("blend_linear") || planted::v5("encode_twice");
 #endif
     if (encodeFirst)
         s.encode.record(command, in.scene, in.sceneView, in.extent);

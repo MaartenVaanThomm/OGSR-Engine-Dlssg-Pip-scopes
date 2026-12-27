@@ -2494,10 +2494,17 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     };
     const vk_frame::Meadow* meadow = sections ? sections->meadow : nullptr;
 #ifdef R5VK_PLANTED
+    planted::capturedPlay = scene.capturePlay; // the display stage below reads it too
+    planted::switched = 0;
     if (planted::v5Name() && s.log)
         s.log("R5VK test switch OGSR_VK_V5_FAULT=%s", planted::v5Name());
-    if (planted::v5("no_grass"))
+    if (planted::v5Name() && s.log && scene.capturePlay >= 0)
+        s.log("R5VK collect fault play=%d state=%s", scene.capturePlay, planted::v5Active() ? "on" : "off");
+    if (planted::v5("no_grass") && meadow)
+    {
+        planted::switched += meadow->grassCount;
         meadow = nullptr;
+    }
 #endif
     const auto sectionPasses = [&]() -> SectionPasses& {
         auto& passes = s.sectionPasses[frame.slot];
@@ -2830,6 +2837,15 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
                 c.distortion, c.water, static_cast<uint32_t>(handsPlan.stream.draws.size()) + equipmentDraws);
         }
     }
+#ifdef R5VK_PLANTED
+    if (planted::v5Name() && s.log && scene.capturePlay >= 0)
+    {
+        if (planted::v5("weapon_full_depth"))
+            planted::switched += static_cast<uint32_t>(handsPlan.stream.draws.size()) + equipmentDraws;
+        s.log("R5VK collect fault pass play=%d name=%s switched=%u", scene.capturePlay, planted::v5Name(),
+            planted::switched);
+    }
+#endif
     if (s.log)
         s.log("R5VK world recorded generation=%u extent=%ux%u draws=%u triangles=%llu slot=%u serial=%llu",
             s.generation, frame.extent.width, frame.extent.height, scene.count, triangles, frame.slot, frame.serial);

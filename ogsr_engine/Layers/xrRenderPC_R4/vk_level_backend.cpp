@@ -762,6 +762,7 @@ public:
                 pending.packed.sun ? 1u : 0u, written ? 1u : 0u, lights ? 1u : 0u, dropped);
             Msg("R5VK lens play=%u hud_lens=%u distort_lens=%u", pending.view.play, level_scope_lens::hud,
                 level_scope_lens::distort);
+            Msg("R5VK hudparts play=%u parts=%s", pending.view.play, level_hud_parts::collected.c_str());
         }
 
         const vk_frame::View drawn = vk_collect::submittedView(pending.packed);

@@ -329,6 +329,8 @@ int Startup()
         psDeviceFlags.set(rsDetails, FALSE);
         Msg("R4 no_grass on: rsDetails cleared");
     }
+    if (vk_startup::options.r4NoEmissive)
+        Msg("R4 no_emissive on: emissive passes skipped");
     InitSound2();
 
     // The Vulkan load command runs after the game app services have started.

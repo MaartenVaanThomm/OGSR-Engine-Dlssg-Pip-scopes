@@ -3,6 +3,7 @@
 #include "r4_attachment.h"
 #include "r4_twin.h"
 #include "../../Include/level_backend.h"
+#include "../../xr_3da/vk_startup.h"
 #include "../../xrGame/ImmersionReplay.h"
 #include "cordon_live.h"
 #include "cordon_rigid.h" // N6.1 dynamic rigid harvest (Claude Sonnet 5.5)
@@ -742,18 +743,27 @@ void CRender::Render()
         r4counts::list(r4counts::List::emissive, dsgraph.mapEmissive, dsgraph.context_id);
         r4counts::list(r4counts::List::hudEmissiveList, dsgraph.mapHUDEmissive, dsgraph.context_id);
 
+        // -r4_no_emissive: same targets and clears, no emissive draws.
+        const bool noEmissive = vk_startup::options.r4NoEmissive;
         if (!m_bRenderingPipScope && ps_r2_ls_flags.test(R2FLAG_SSFX_BLOOM))
         {
-            dsgraph.r_dsgraph_render_emissive(false);
+            if (!noEmissive)
+                dsgraph.r_dsgraph_render_emissive(false);
 
             // Render Emissive on `rt_ssfx_bloom_emissive`
             cmd_list.ClearRT(Target->rt_ssfx_bloom_emissive->pRT, {}); // black
             Target->u_setrt(cmd_list, Target->rt_ssfx_bloom_emissive, nullptr, nullptr, nullptr, Target->rt_Base_Depth->pZRT[cmd_list.context_id]);
-            dsgraph.r_dsgraph_render_emissive(true);
+            if (!noEmissive)
+                dsgraph.r_dsgraph_render_emissive(true);
         }
-        else
+        else if (!noEmissive)
         {
             dsgraph.r_dsgraph_render_emissive(true);
+        }
+        if (noEmissive)
+        {
+            dsgraph.mapEmissive.clear();
+            dsgraph.mapHUDEmissive.clear();
         }
     }
 
