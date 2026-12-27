@@ -51,3 +51,15 @@ TEST(LevelR4Pack, DegenerateTangentInputsGiveR4sBytes)
     CHECK_EQ(out[1], 2.f * 182.f / 255.f - 1.f);
     CHECK_EQ(out[2], 2.f * 236.f / 255.f - 1.f);
 }
+
+// R14: a nonfinite normal never reaches the integer conversion; it stays for the validator.
+TEST(LevelR4Pack, NonfiniteIsLeftForTheValidator)
+{
+    float n[3]{std::nanf(""), 0.f, 1.f};
+    level_r4_pack::direction(n);
+    CHECK(std::isnan(n[0]));
+    CHECK_EQ(n[2], 1.f);
+    float infinite[3]{std::numeric_limits<float>::infinity(), 0.f, 0.f};
+    level_r4_pack::direction(infinite);
+    CHECK(std::isinf(infinite[0]));
+}

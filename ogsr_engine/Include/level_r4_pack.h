@@ -12,6 +12,13 @@ namespace level_r4_pack
 inline void direction(const float (&in)[3], float (&out)[3])
 {
     float n[3]{in[0], in[1], in[2]};
+    // A nonfinite vector is left as it is for the validator to reject: no byte holds it.
+    if (!std::isfinite(n[0]) || !std::isfinite(n[1]) || !std::isfinite(n[2]))
+    {
+        for (int i = 0; i < 3; ++i)
+            out[i] = n[i];
+        return;
+    }
     const float magnitude = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
     if (magnitude > std::numeric_limits<float>::min())
     {
