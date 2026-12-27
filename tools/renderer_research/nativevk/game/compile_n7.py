@@ -64,8 +64,10 @@ def modules():
         add(f"shadow_model{count}_VSMain", "shadow_model", "VSMain", f"INFLUENCES={count}")
         add(f"shadow_model{count}_aref_VSMain", "shadow_model", "VSMain", "USE_AREF=1", f"INFLUENCES={count}")
     add("shadow_model_aref_PSMain", "shadow_model", "PSMain", "USE_AREF=1")
-    plain("deferred", "VSMain", "PSAccum", "PSResolve", "PSDisplay", "PSDisplayLinear")
-    plain("deferred_skyblend", "PSResolve")
+    plain("deferred", "VSMain", "PSAccum", "PSDisplay", "PSDisplayLinear")
+    # N7_SELF_LIT: R4 combine_1's self-lit term (accumulator alpha times albedo).
+    for unit in ("deferred", "deferred_skyblend"):
+        add(f"{unit}_PSResolve", unit, "PSResolve", "N7_SELF_LIT=1")
     plain("weather", "VSSky", "PSSky", "VSCloud", "PSCloud", "VSFull", "PSFull")
     deferred = "LEVEL_SURFACE_DEFERRED=1"
     for entry in ("VSMain", "VSTree", "VSSky", "PSMain", "PSSky"):
@@ -149,6 +151,9 @@ def reflect(cross, spv):
 SKY_ANCHOR = "    if (heightFog == 1u)\n        scene = N8HeightFog(scene, P, fogF);\n"
 SKY_BLEND = """    if (heightFog == 1u)
     {
+        // R4 clamps the lit sum at its encode, before the fog; a negative
+        // self-lit term would otherwise reach the fog's pow.
+        scene = max(scene, 0.0f);
         scene = N8HeightFog(scene, P, fogF);
         float skyBlend = saturate(pow(fogF, 3.0f));
         if (skyBlend > 0.0f)

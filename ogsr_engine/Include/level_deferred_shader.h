@@ -940,6 +940,11 @@ float4 PSResolve(float4 svPos : SV_Position) : SV_Target0
     float4 acc = gAccumulated.Load(int3(px, 0));
 
     float3 scene = acc.rgb;
+#ifdef N7_SELF_LIT
+    // R4 combine_1: emissive surfaces keep their strength in accum alpha and
+    // add it over their own albedo, before the hemisphere light.
+    scene += acc.a * N7Linearize(albGloss.rgb);
+#endif
 
     float3 wn = N7ToWorld(N);
     float3 wpnt = N7ToWorld(P / max(length(P), 1e-6f));

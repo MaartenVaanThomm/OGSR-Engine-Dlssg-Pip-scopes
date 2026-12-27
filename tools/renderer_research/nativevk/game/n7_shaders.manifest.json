@@ -413,7 +413,7 @@
      "vec4"
     ]
    ],
-   "source_sha256": "f6ee122422fea5de5f7c0557deeb932a4c6e96ad71cfe98fa4a5ae3fce69fa09",
+   "source_sha256": "b000e9bf25fd655089e192fe5554c068a944ed2b6a6a50a0a7a242865c70ec52",
    "spirv_sha256": "f60e27d8e47ac2c11bd7bb5834c2515ea0850cccf36a8916f77bb7ccc762664d",
    "unit": "deferred"
   },
@@ -435,7 +435,7 @@
      "vec4"
     ]
    ],
-   "source_sha256": "f6ee122422fea5de5f7c0557deeb932a4c6e96ad71cfe98fa4a5ae3fce69fa09",
+   "source_sha256": "b000e9bf25fd655089e192fe5554c068a944ed2b6a6a50a0a7a242865c70ec52",
    "spirv_sha256": "59f99552f46350f37c272a5b9cf5cae8c4229bd6b2a3a9aeeb76c69349319604",
    "unit": "deferred"
   },
@@ -457,7 +457,7 @@
      "vec4"
     ]
    ],
-   "source_sha256": "f6ee122422fea5de5f7c0557deeb932a4c6e96ad71cfe98fa4a5ae3fce69fa09",
+   "source_sha256": "b000e9bf25fd655089e192fe5554c068a944ed2b6a6a50a0a7a242865c70ec52",
    "spirv_sha256": "90db44beb956f31c5e96fc096e9b8013ef879fb1333010f54388e4e541866e47",
    "unit": "deferred"
   },
@@ -512,7 +512,9 @@
      0
     ]
    ],
-   "defines": [],
+   "defines": [
+    "N7_SELF_LIT=1"
+   ],
    "entry": "PSResolve",
    "inputs": [],
    "outputs": [
@@ -521,8 +523,8 @@
      "vec4"
     ]
    ],
-   "source_sha256": "f6ee122422fea5de5f7c0557deeb932a4c6e96ad71cfe98fa4a5ae3fce69fa09",
-   "spirv_sha256": "9302a1864db408eaaf9ce13b53a142a1e08b3d8358db9867ef1891b7f1eeabad",
+   "source_sha256": "b000e9bf25fd655089e192fe5554c068a944ed2b6a6a50a0a7a242865c70ec52",
+   "spirv_sha256": "de6d1e2b16253d3c96757ffe65c01efbb16bacb20e106c85100f6ad189d80ec8",
    "unit": "deferred"
   },
   "deferred_VSMain": {
@@ -531,7 +533,7 @@
    "entry": "VSMain",
    "inputs": [],
    "outputs": [],
-   "source_sha256": "f6ee122422fea5de5f7c0557deeb932a4c6e96ad71cfe98fa4a5ae3fce69fa09",
+   "source_sha256": "b000e9bf25fd655089e192fe5554c068a944ed2b6a6a50a0a7a242865c70ec52",
    "spirv_sha256": "db42cb5068a9bb632cf9ce7a4f52c907f44249dafde287e40470dc6076de4c4f",
    "unit": "deferred"
   },
@@ -592,7 +594,9 @@
      0
     ]
    ],
-   "defines": [],
+   "defines": [
+    "N7_SELF_LIT=1"
+   ],
    "entry": "PSResolve",
    "inputs": [],
    "outputs": [
@@ -601,8 +605,8 @@
      "vec4"
     ]
    ],
-   "source_sha256": "7f8bf50d15a22b75aa6f78295fce4379fdefce64bf11642669baf0facd55454b",
-   "spirv_sha256": "901fadb37411cd96b9720ad83ccaf65977d87818bece975e33af5fb9a3167210",
+   "source_sha256": "18a93d6ddc495d0be830db93116500e90088a5a189a795284b9f67b6c5c35fa1",
+   "spirv_sha256": "0a0dfb06c0c32e87210bac630a4d0bb2a64e8c5a7bcea9802bb5a0ac022dfaa9",
    "unit": "deferred_skyblend"
   },
   "distortion_PSCombine": {
