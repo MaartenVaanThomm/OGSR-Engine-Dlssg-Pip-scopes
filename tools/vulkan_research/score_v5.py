@@ -8,6 +8,10 @@ Criteria: docs/renderer/vulkan/N7_V5_LIMITS.md. Limits: v5_r4_limits.json, or th
 report records the file's path and SHA-256.
 Run folders hold hashes.json, game.log and dump/ (R4) or l/ and m/ (Vulkan).
 
+Limits with a "day" viewpoint are V6's and add, per docs/renderer/vulkan/N7_V6_LIMITS.md: pinned
+binaries, inputs and scorer; the HUD weapon on every scored frame; the self_lit class; computed fault
+sizes; offset and edge tiles in the gates (V5 reports them only). --val is the PM weapon comparison.
+
 The R4 runs are checked first; if the repeat fails, or with --r4-only, no Vulkan colour is read.
 Exit: 0 passed, 1 gate failed, 2 bad or refused input, 3 incomplete (a fault run is missing).
 """
@@ -15,6 +19,7 @@ import argparse
 import filecmp
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -41,7 +46,12 @@ KINDS = ("forward", "wallmarks", "emissive", "particles", "transparent", "glass"
 # what it skips. Main view only, one line per scored frame, zeros included.
 LENS = {"hud_lens": "hud", "distort_lens": "distortion"}
 PLACED = ("pond", "sun")  # viewpoints that move the actor with a bind_stalker override
-ANY_SIZE = ("local_lit", "effects", "fire_effects", "ui")  # gated at any pixel count
+ANY_SIZE = ("local_lit", "self_lit", "effects", "fire_effects", "ui")  # gated at any pixel count
+MIN_FAULT = 20000  # V6: the floor of a classed fault's size, in changed pixels of its class
+VAL_MISSING = ["blend_linear", "control"]  # what the PM comparison, and only it, runs without
+# What the digest in the signed record covers, beside the limits file.
+SCORER = ("score_v5.py", "check_run.py", "check_validation.py", "score_v3_r4.py", "score_v4.py",
+          "v4_local_lit.py", "highlight_check.py", "pond/water_geom.py")
 FORMATS = {"r16g16b16a16_float": ("<f2", 4), "r8g8b8a8_unorm": ("u1", 4), "d24_unorm_s8_uint": ("<u4", 1),
            "r32_float": ("<f4", 1)}
 
@@ -111,6 +121,20 @@ def bad_tiles(bad, rule):
     return int((share > rule["bad_share"]).sum())
 
 
+def extra_bad_tiles(bad, rule):
+    """S05: the tiles the grid misses, at half-tile offsets and against the right and bottom edges."""
+    size = rule["size"]
+    h, w = bad.shape
+    total = np.zeros((h + 1, w + 1), np.int64)
+    total[1:, 1:] = bad.cumsum(axis=0, dtype=np.int64).cumsum(axis=1)
+    ys, xs = (np.array(sorted({*range(0, n - size + 1, size // 2), n - size})) for n in (h, w))
+    count = (total[ys + size][:, xs + size] - total[ys][:, xs + size]
+             - total[ys + size][:, xs] + total[ys][:, xs])
+    over = count > rule["bad_share"] * size * size
+    over[np.ix_(ys % size == 0, xs % size == 0)] = False  # the grid's own tiles, counted by bad_tiles
+    return int(over.sum())
+
+
 def water_mask(args, depth):
     """Pixels where a logged water draw of level.geom passes R4's opaque depth."""
     sys.path.insert(0, str(Path(__file__).with_name("pond")))
@@ -130,25 +154,35 @@ def water_mask(args, depth):
 
 
 def classes_of(args, view, limits, frame, runs, records, shape):
-    """Every class from R4 data, the tree IDs and the light rows; no Vulkan colour or depth."""
+    """Every class from R4 data, the tree IDs, the light rows and, for self_lit, the accumulator's alpha;
+    no Vulkan colour or depth. With args.vk None (census_r4.py) the classes that need Vulkan metadata
+    or a missing R4 variant are left out, and their pixels stay in the classes they would be taken from."""
     a, rec = runs["r4-a"], records["r4-a"]
     depth = r4_depth(a, rec, frame)
     position = plane(a, rec, frame, "gbuffer", "position")
     weapon = depth <= limits["weapon"]["max_depth"]
     geometry = position[..., 2] != 0
     encoded = plane(a, rec, frame, "pre_tonemap", "scene_color")
-    sunless = plane(runs["sunless"], records["sunless"], frame, "pre_tonemap", "scene_color")
     sky = ~geometry
-    with np.errstate(invalid="ignore"):
-        unlit = geometry & (np.abs(colour(encoded) - colour(sunless)).max(axis=-1) <= 1.0 / 256)
-    ids = v3.read(args.vk / "m" / f"f{frame}" / "main.id.raw", "<u4", shape)
-    trees = geometry & np.isin(ids, np.array(sorted(v3.tree_ids(args.vk / "m" / f"f{frame}")), dtype=np.uint32))
-    grass = geometry & (depth != r4_depth(runs["nograss"], records["nograss"], frame))
+    none = np.zeros(shape, bool)
+    unlit = trees = grass = none
+    if "sunless" in runs:
+        sunless = plane(runs["sunless"], records["sunless"], frame, "pre_tonemap", "scene_color")
+        with np.errstate(invalid="ignore"):
+            unlit = geometry & (np.abs(colour(encoded) - colour(sunless)).max(axis=-1) <= 1.0 / 256)
+    if args.vk:
+        ids = v3.read(args.vk / "m" / f"f{frame}" / "main.id.raw", "<u4", shape)
+        trees = geometry & np.isin(ids, np.array(sorted(v3.tree_ids(args.vk / "m" / f"f{frame}")), dtype=np.uint32))
+    if "nograss" in runs:
+        grass = geometry & (depth != r4_depth(runs["nograss"], records["nograss"], frame))
     out = {"frame": np.ones(shape, bool), "sky": sky, "weapon": weapon, "grass": grass & ~weapon,
            "trees": trees & ~weapon & ~grass, "unlit": unlit & ~weapon & ~grass & ~trees}
     out["opaque"] = geometry & ~(out["weapon"] | out["grass"] | out["trees"] | out["unlit"])
     wanted = view["min_class_pixels"]
-    if "local_lit" in wanted:
+    if "self_lit" in wanted and args.vk:  # accum_lamp and accum_emissivel write the alpha
+        accum = v3.read(args.vk / "m" / f"f{frame}" / "main.accum.raw", "<f2", shape + (4,))
+        out["self_lit"] = geometry & (accum[..., 3] != 0)
+    if "local_lit" in wanted and args.vk:
         lights = lit.read_lights(args.vk / "l" / f"f{frame}" / "main.lights")
         out["local_lit"] = lit.local_lit(position, plane(a, rec, frame, "gbuffer", "color"), encoded, lights)["mask"]
     if "water" in wanted:
@@ -194,6 +228,14 @@ def check_drawn(run, name, frames):
             need(scope and int(scope[1]) not in frames, f"{name}: the log says {line.strip()!r}")
 
 
+def lens_line(text, name, tag, frame):
+    lines = re.findall(rf"{tag} lens play={frame} ([^\r\n]*)", text)
+    need(len(lines) == 1, f"{name}: frame {frame} has {len(lines)} '{tag} lens' lines, want 1")
+    got = re.fullmatch(" ".join(rf"{k}=(\d+)" for k in LENS), lines[0].rstrip())
+    need(got, f"{name}: frame {frame} '{tag} lens' line is not '{' '.join(f'{k}=<n>' for k in LENS)}'")
+    return {k: int(v) for k, v in zip(LENS, got.groups())}
+
+
 def draw_counts(run, name, frames):
     """{frame: {kind: draws}}: R4 logs its render lists as R4DUMP, the module as R5VK."""
     text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
@@ -204,11 +246,7 @@ def draw_counts(run, name, frames):
         need(len(lines) == 1, f"{name}: frame {frame} has {len(lines)} '{tag} drawcounts' lines, want 1")
         got = {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", lines[0])}
         need(set(KINDS) <= set(got), f"{name}: frame {frame} draw counts lack {sorted(set(KINDS) - set(got))}")
-        lens_lines = re.findall(rf"{tag} lens play={frame} ([^\r\n]*)", text)
-        need(len(lens_lines) == 1, f"{name}: frame {frame} has {len(lens_lines)} '{tag} lens' lines, want 1")
-        lens_got = re.fullmatch(" ".join(rf"{k}=(\d+)" for k in LENS), lens_lines[0].rstrip())
-        need(lens_got, f"{name}: frame {frame} '{tag} lens' line is not '{' '.join(f'{k}=<n>' for k in LENS)}'")
-        out[frame] = {**{k: got[k] for k in KINDS}, **{k: int(v) for k, v in zip(LENS, lens_got.groups())}}
+        out[frame] = {**{k: got[k] for k in KINDS}, **lens_line(text, name, tag, frame)}
         for lens, kind in LENS.items():
             need(not name.startswith("r4") or out[frame][lens] <= got[kind],
                  f"{name}: frame {frame} has more {lens} entries than {kind} entries")
@@ -258,7 +296,15 @@ def check_modules(runs, limits):
 CLASSLESS_FAULTS = ("blend_linear", "no_shafts")
 
 
-def shared_fault(view, frames):
+def check_sizes(view):
+    """A size of zero or less gates nothing."""
+    sizes = dict(view["min_class_pixels"])
+    sizes.update({n: s["min_pixels"] for n, s in view["faults"].items() if s.get("min_pixels") is not None})
+    for name, size in sizes.items():
+        need(type(size) is int and size > 0, f"limits: the size of {name} is {size!r}, want a whole number above 0")
+
+
+def shared_fault(view, frames, computed=False):
     """V6: one test-DLL run is the control before fault_from and the planted fault from it on.
     Returns (fault name, its spec, control frames, fault frames)."""
     start = view.get("fault_from")
@@ -270,16 +316,27 @@ def shared_fault(view, frames):
     need(len(view["faults"]) == 1, "shared fault: the viewpoint must have exactly one fault")
     (name, spec), = view["faults"].items()
     if not (name in CLASSLESS_FAULTS and spec.get("class") is None and spec.get("min_pixels") is None):
-        need(spec.get("class") and spec.get("min_pixels"), f"shared fault: the limits name no class and size for {name}")
+        if computed:  # V6: the scorer computes the size from the R4 class
+            need(spec.get("class") and spec.get("min_pixels") is None,
+                 f"shared fault: {name} needs a class and min_pixels null, the scorer computes the size")
+        else:
+            need(spec.get("class") and spec.get("min_pixels"),
+                 f"shared fault: the limits name no class and size for {name}")
     return name, spec, before, after
 
 
-def check_fault_log(run, name, before, after):
-    """The module logged for every captured frame whether the fault was on."""
+def check_fault_log(run, name, before, after, switched=None):
+    """The module logged for every captured frame whether the fault was on. switched: a fault without a
+    pixel class also logs, per frame, whether its pass was switched."""
     text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
     for frame, want in [(f, "off") for f in before] + [(f, "on") for f in after]:
-        got = set(re.findall(rf"R5VK collect fault play={frame} state=(\w+)", text))
-        need(got == {want}, f"{name}: frame {frame} must log the fault as {want}, the log has {sorted(got)}")
+        got = re.findall(rf"R5VK collect fault play={frame} state=(\w+)", text)
+        need(got == [want], f"{name}: frame {frame} must log the fault as {want} once, the log has {got}")
+        if switched:
+            got = re.findall(rf"R5VK collect fault pass play={frame} name={switched} switched=(\d+)", text)
+            need(got == ["1" if want == "on" else "0"],
+                 f"{name}: frame {frame} must log the {switched} pass once as switched only with the fault on, "
+                 f"the log has switched={got}")
 
 
 def release_exe(limits):
@@ -308,11 +365,11 @@ def check_capture_log(run, name, frames):
     text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
     for frame in frames:
         found = re.findall(rf"R5VK collect capture play={frame} [^\r\n]*dropped_sections=(0x[0-9a-f]+)", text)
-        need(found and all(int(v, 16) == 0 for v in found),
+        need(len(found) == 1 and int(found[0], 16) == 0,
              f"{name}: frame {frame} was not captured with every section (dropped_sections {found})")
 
 
-def gate_stage(failures, where, diffs, classes, limits, ratios, max_bias, tiles):
+def gate_stage(failures, where, diffs, classes, limits, ratios, max_bias, tiles, gate_extra=False):
     out = {name: v4.stats(diffs, mask) for name, mask in classes.items()}
     for name, got in out.items():
         if name == "ui" and not where.endswith("presented"):
@@ -323,6 +380,9 @@ def gate_stage(failures, where, diffs, classes, limits, ratios, max_bias, tiles)
         out["bad_tiles"] = bad_tiles(diffs["bad"], limits["tiles"])
         if out["bad_tiles"] > limits["tiles"]["max_tiles"]:
             failures.append(f"{where}: {out['bad_tiles']} tiles more than half bad")
+        out["extra_bad_tiles"] = extra_bad_tiles(diffs["bad"], limits["tiles"])
+        if gate_extra and out["extra_bad_tiles"] > limits["tiles"]["max_tiles"]:
+            failures.append(f"{where}: {out['extra_bad_tiles']} offset or edge tiles more than half bad")
     return out
 
 
@@ -332,12 +392,67 @@ def gate_pooled(failures, side, frames, stages, ratios, max_bias):
     for stage in stages:
         parts = {f: {side: entry[side][stage]} for f, entry in frames.items()}
         for name in next(iter(parts.values()))[side]:
-            if name == "bad_tiles" or (name == "ui" and stage != "presented"):
+            if name in ("bad_tiles", "extra_bad_tiles") or (name == "ui" and stage != "presented"):
                 continue
             got = out.setdefault(stage, {})[name] = v4.pooled(parts, side, name)
             if got["pixels"]:
                 v4.gate(failures, f"all frames {side} {stage} {name}", got, ratios[name], max_bias)
     return out
+
+
+def digest():
+    """SHA-256 over the scorer's files, line endings normalised; the signed record names it."""
+    total = hashlib.sha256()
+    for name in SCORER:
+        data = (Path(__file__).parent / name).read_bytes().replace(b"\r\n", b"\n")
+        total.update(f"{name} {hashlib.sha256(data).hexdigest()}\n".encode())
+    return total.hexdigest()
+
+
+def pin(limits_or_view, key):
+    value = limits_or_view.get(key)
+    need(value, f"limits: {key} is not pinned")
+    return value.lower()
+
+
+def check_pins(runs, limits, view, val):
+    """V6: nothing certifies itself. The limits name the binaries, the inputs and the scorer."""
+    need(pin(limits, "scorer_sha256") == digest(), "the scorer is not the one the limits pin")
+    pin(limits, "release_exe_sha256")
+    keys = {"script": pin(view, "val_script_sha256" if val else "script_sha256"),
+            "ltx": pin(view, "ltx_sha256"), "imr": pin(view, "imr_sha256")}
+    for name, run in runs.items():
+        got = v3.hashes(run)
+        for key, want in keys.items():
+            if (key, name) != ("ltx", "sunless"):
+                need(got.get(key, "").lower() == want, f"{name}: {key} is not the pinned one")
+        if name == "control" or (name.startswith("fault-") and name != "fault-no_grass"):
+            need(dll_hash(run, name) == pin(limits, "test_module_sha256"), f"{name}: not the pinned test DLL")
+    lines = [set((runs[n] / "run.ltx").read_text(errors="replace").splitlines()) for n in ("r4-a", "sunless")]
+    differ = {line.split()[0] for line in lines[0] ^ lines[1] if line.split()}
+    need(differ <= {"r2_sun_lumscale"}, f"sunless: run.ltx differs from r4-a in more than r2_sun_lumscale: "
+                                        f"{sorted(differ)}")
+    for name in ("r4-a", "r4-b", "sunless", "nograss"):
+        command = re.search(r"CommandLine: .*", (runs[name] / "game.log").read_text(errors="replace"))[0]
+        has = bool(re.search(r"(?<=\s)-r4_no_grass(?=[\s\]])", command))
+        need(has == (name == "nograss"), f"{name}: -r4_no_grass is {'on' if has else 'not on'} its command line")
+
+
+def check_hud(runs, roles, frames, texture, progressive):
+    """V6: every run, at every scored frame, drew the view's weapon in the HUD, and the same parts as r4-a."""
+    base = {}
+    for name, run in runs.items():
+        text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
+        tag = "R4DUMP" if roles[name] == "r4" else "R5VK"
+        for frame in frames:
+            got = re.findall(rf"{tag} hudparts play={frame} st=(\d+) pm=(\d+) textures=([^\s]*)", text)
+            need(len(got) == 1, f"{name}: frame {frame} has {len(got)} '{tag} hudparts' lines, want 1")
+            st, pm, textures = got[0]
+            need(any(t == texture or t.startswith(texture + "_") for t in textures.lower().split(",")),
+                 f"{name}: frame {frame} drew no HUD part of {texture}")
+            need(not progressive or int(pm) > 0, f"{name}: frame {frame} drew no progressive (PM) HUD part")
+            need(base.setdefault(frame, (st, pm)) == (st, pm),
+                 f"{name}: frame {frame} drew st={st} pm={pm} HUD parts, r4-a {base[frame]}")
 
 
 def score(args):
@@ -347,15 +462,27 @@ def score(args):
         args.limits_file = {"path": str(path.resolve()), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
     need(limits.get("status") == "approved" and limits.get("approver"), "limits are not approved")
     view = limits["viewpoints"][args.viewpoint]
+    v6 = "day" in limits["viewpoints"]
+    val = args.val
+    if val:  # R4 a and b, vk and vk-b, the day gates: no control, no fault
+        need(v6 and args.viewpoint == "day", "--val is the PM comparison of V6's day view")
+        need(not args.control and not args.fault, "--val takes no control or fault run")
+        need(set(view["faults"]) == set(VAL_MISSING) - {"control"} and view.get("control"),
+             f"--val: the day view must lack exactly {VAL_MISSING}")
+        view = {**view, "shared_fault": False}
+    check_sizes(view)
+    if v6:
+        need(any("self_lit" in v["min_class_pixels"] for v in limits["viewpoints"].values()),
+             "limits: no view gates self_lit")
     stages = view.get("stages", limits["stages"])
     frames = view["frames"]
     need(view.get("before_exposure_settles") or min(frames) >= limits["first_frame"],
          f"frames before {limits['first_frame']}: the exposure has not settled")
 
-    shared = shared_fault(view, frames) if view.get("shared_fault") else None
+    shared = shared_fault(view, frames, v6) if view.get("shared_fault") else None
 
     empty = r4_empty(view, frames)
-    replay_set = "v6" if "day" in limits["viewpoints"] else "v5"
+    replay_set = "v6" if v6 else "v5"
     runs = {"r4-a": args.r4_a, "r4-b": args.r4_b, "sunless": args.sunless, "nograss": args.nograss, "vk": args.vk}
     faults = dict(args.fault or [])
     need(set(faults) <= set(view["faults"]), f"unknown fault for {args.viewpoint}: {set(faults) - set(view['faults'])}")
@@ -369,6 +496,15 @@ def score(args):
             need(args.control and shared[0] in faults and faults[shared[0]].resolve() == args.control.resolve(),
                  f"shared fault: --control and --fault {shared[0]}= must name the same run")
 
+    # A repeat read from the same folder proves nothing; only the shared run is control and fault at once.
+    seen = {}
+    for name, run in runs.items():
+        need(not (run / "failed.txt").exists(), f"{name}: the run has failed.txt")
+        other = seen.setdefault(run.resolve(), name)
+        need(other == name or bool(shared) and {other, name} == {"control", f"fault-{shared[0]}"},
+             f"{name}: the same folder as {other}")
+    roles = {name: "r4" if name in ("r4-a", "r4-b", "sunless", "nograss") else "vk" for name in runs}
+
     base = v3.hashes(args.r4_a)
     if view.get("placed", args.viewpoint in PLACED):
         need(base.get("script"), "r4-a: hashes.json lacks the placement script")
@@ -379,12 +515,18 @@ def score(args):
     for name, run in runs.items():
         check_exit(run, name)
         try:  # the replay ran to its end, collection never refused, every play frame was presented
-            check_run.check(run, check_run.PLAY_FRAMES[replay_set][args.viewpoint], frames,
+            renderer = check_run.check(run, check_run.PLAY_FRAMES[replay_set][args.viewpoint], frames,
                             dry=view.get("dry_weather", False),
                             off_allowed=name in limits.get("validation_off", []))
         except check_run.Refused as e:
             raise Bad(f"{name}: {e}")
+        need(renderer == roles[name], f"{name}: its command line says renderer {renderer}, want {roles[name]}")
         check_drawn(run, name, frames)
+        text = (run / "game.log").read_text(encoding="utf-8", errors="replace")
+        for frame in frames:
+            lens_line(text, name, "R4DUMP" if roles[name] == "r4" else "R5VK", frame)
+            found = len([p for p, _ in v4.WIND.findall(text) if p == str(frame)])
+            need(found <= 1, f"{name}: frame {frame} has {found} wind lines, want 1")
         got = v3.hashes(run)
         need(got.get("script") == base.get("script"), f"{name}: the placement script differs from r4-a")
         if pinned and older and name in ("r4-b", "sunless", "nograss") and got["exe"].lower() == older != pinned:
@@ -402,7 +544,8 @@ def score(args):
             if shared and name in ("control", f"fault-{shared[0]}"):
                 expected["OGSR_VK_V5_FAULT"] = re.escape(shared[0])
                 expected["OGSR_VK_V5_FAULT_FROM"] = str(view["fault_from"])
-                check_fault_log(run, name, shared[2], shared[3])
+                check_fault_log(run, name, shared[2], shared[3],
+                                shared[0] if v6 and shared[0] in CLASSLESS_FAULTS else None)
             elif name == "fault-no_grass":
                 expected["OGSR_VK_NO_GRASS"] = "1"
             elif name.startswith("fault-"):
@@ -412,6 +555,10 @@ def score(args):
             check_capture_log(run, name, frames)
         else:
             v3.check_switches(run, name, {})
+
+    if v6:
+        check_pins(runs, limits, view, val)
+        check_hud(runs, roles, frames, pin(limits, "val_weapon_texture" if val else "weapon_texture"), val)
 
     if reused:  # before any picture is compared
         need("r4-b" in reused, f"{sorted(reused)} use the older exe, so r4-b must be its run too")
@@ -487,22 +634,31 @@ def score(args):
         got, where = (control_totals, "the control frames") if shared else (totals, "all frames")
         if got.get(name, 0) < need_pixels:
             failures.append(f"only {got.get(name, 0)} {name} pixels over {where}, need {need_pixels}")
+    sizes = {}
     if shared:
         kind, need_pixels = shared[1]["class"], shared[1]["min_pixels"]
+        if kind and v6:  # M08: half the R4 class on the fault frames, never below the floor
+            need_pixels = sizes[shared[0]] = max(MIN_FAULT, math.ceil(fault_totals.get(kind, 0) / 2))
         if kind and fault_totals.get(kind, 0) < need_pixels:
             failures.append(f"only {fault_totals.get(kind, 0)} {kind} pixels over the fault frames, need {need_pixels}")
 
     # Runs the criteria allow without the layer: reported as such, never as zero messages.
+    foliage = {f"{frame} {side} {stage} {name}": got["bad_ratio"]
+               for frame, entry in report_frames.items() for side in ("r4_repeat", "vk") if side in entry
+               for stage, stats in entry[side].items() for name in ("trees", "grass")
+               if (got := stats.get(name)) and got["bad_ratio"] > 0.02}
     off = sorted(name for name in limits.get("validation_off", []) if name in runs and check_run.validation_off(
         re.search(r"CommandLine: .*", (runs[name] / "game.log").read_text(errors="replace"))[0]))
     report = {"viewpoint": args.viewpoint, "validation_off": off, "limits": limits, "frames": report_frames, "class_pixels": totals,
-              "draw_counts": counts, "r4_empty_entries": empty, "older_exe_runs": sorted(reused), "not_covered": not_covered, "over_frames": over, "failures": failures}
+              "draw_counts": counts, "r4_empty_entries": empty, "older_exe_runs": sorted(reused), "not_covered": not_covered, "over_frames": over, "failures": failures,
+              "scorer_sha256": digest(), "foliage_above_2pct": foliage, "fault_sizes": sizes}
     if args.r4_only or failures:
         report["vulkan_scored"] = False
         report["status"] = "gate_failed" if failures else "gate_passed"
         return report
 
     moved = {name: [0, 0] for name in faults}
+    outside = {name: [0, 0] for name in faults}
     control_failed = False
     for frame in frames:
         ref, classes, geometry, weapon, exposure, shape = prepared[frame]
@@ -520,7 +676,7 @@ def score(args):
         for stage in stages:
             diffs[stage] = compare(ref[stage], geometry, got[stage], vk_geometry, limits)
             entry["vk"][stage] = gate_stage(failures, f"frame {frame} Vulkan {stage}", diffs[stage], classes, limits,
-                                            limits["max_bad_ratio"], limits["max_bias_255"], True)
+                                            limits["max_bad_ratio"], limits["max_bias_255"], True, v6)
         if "toned" in stages:
             mine = entry["exposure"]["vk"] = vk_exposure(args.vk, frame)
             if not abs(mine / exposure - 1) <= limits["exposure"]["max_relative"]:
@@ -538,8 +694,13 @@ def score(args):
             faulted = vk_planes(run, frame, stages[:stages.index(stage) + 1], shape)
             position = v3.read(run / "m" / f"f{frame}" / "main.position.raw", "<f2", shape + (4,))
             other = compare(ref[stage], geometry, faulted[stage], position[..., 2] != 0, limits)
-            moved[name][0] += int((~diffs[stage]["bad"] & other["bad"]).sum())
-            moved[name][1] += int((diffs[stage]["bad"] & ~other["bad"]).sum())
+            worse = ~diffs[stage]["bad"] & other["bad"]
+            better = diffs[stage]["bad"] & ~other["bad"]
+            kind = view["faults"][name].get("class") if v6 else None
+            inside = classes[kind] if kind else np.ones(shape, bool)  # V6: a classed fault counts in its class
+            for count, mask in ((moved[name], inside), (outside[name], ~inside)):
+                count[0] += int((worse & mask).sum())
+                count[1] += int((better & mask).sum())
             # A fault of one stage must leave every earlier stage as it was.
             for earlier in stages[:stages.index(stage)]:
                 if not np.array_equal(faulted[earlier], got[earlier]):
@@ -552,6 +713,10 @@ def score(args):
                 failures.append(f"frame {frame} test DLL without a fault differs from vk: {', '.join(differs)}")
     over["vk"] = gate_pooled(failures, "vk", report_frames, stages, limits["max_bad_ratio"], limits["max_bias_255"])
     rule = limits["fault"]
+    report["foliage_above_2pct"].update(
+        {f"{frame} vk {stage} {name}": got["bad_ratio"] for frame, entry in report_frames.items()
+         for stage, stats in entry["vk"].items() for name in ("trees", "grass")
+         if (got := stats.get(name)) and got["bad_ratio"] > 0.02})
     report["faults"] = {}
     for name, (worse, better) in moved.items():
         if shared and control_failed:
@@ -559,12 +724,18 @@ def score(args):
             failures.append(f"fault {name} does not count: the control part of its run failed")
             continue
         report["faults"][name] = {"good_to_bad": worse, "bad_to_good": better}
-        if worse < rule["min_good_to_bad"] or worse < rule["min_good_to_bad_per_bad_to_good"] * better:
+        if v6 and view["faults"][name].get("class"):
+            report["faults"][name]["outside_class"] = dict(zip(("good_to_bad", "bad_to_good"), outside[name]))
+        if worse < max(rule["min_good_to_bad"], sizes.get(name, 0)) or worse < rule["min_good_to_bad_per_bad_to_good"] * better:
             failures.append(f"fault {name} not detected: {worse} good to bad, {better} bad to good")
     missing = sorted(set(view["faults"]) - set(faults))
     report["not_run"] = missing + (["control"] if view.get("control") and not args.control else [])
     report["vulkan_scored"] = True
-    report["status"] = "gate_failed" if failures else "incomplete" if report["not_run"] else "gate_passed"
+    passed = "gate_passed"
+    if val:
+        need(report["not_run"] == VAL_MISSING, f"--val: missing {report['not_run']}, want exactly {VAL_MISSING}")
+        passed = "comparison passed, no control or fault run"
+    report["status"] = "gate_failed" if failures else "incomplete" if report["not_run"] and not val else passed
     return report
 
 
@@ -597,6 +768,7 @@ def main(argv=None):
     p.add_argument("--level", help="level.geom, pond only")
     p.add_argument("--draw-logs", nargs="+", help="game logs with LEVELFORWARDDRAW rows, pond only")
     p.add_argument("--r4-only", action="store_true")
+    p.add_argument("--val", action="store_true", help="V6 day only: the PM weapon comparison")
     p.add_argument("--out", type=Path)
     args = p.parse_args(argv)
     try:

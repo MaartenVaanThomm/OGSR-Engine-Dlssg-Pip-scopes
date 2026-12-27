@@ -148,8 +148,9 @@ def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, d
     path = run / "game.log"
     need(path.is_file(), "no game.log")
     text = path.read_text(encoding="utf-8", errors="replace")
+    commands = re.findall(r"CommandLine: .*", text)
+    need(len(commands) == 1, f"want one CommandLine line, the log has {len(commands)}")
     command = re.search(r"CommandLine: .*", text)
-    need(command, "the log has no CommandLine line")
     vk = "-renderer_r5_vk" in command[0]
     check_actor_shadow(run, text)
     if switches is not None:
@@ -160,6 +161,9 @@ def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, d
         for line in fails:
             need(re.search(rf"\btoken={re.escape(expect_token)}(\s|$)", line),
                  f"planted refusal '{expect_token}': other refusal: {line.strip()}")
+        if vk:  # no teardown after a refusal; the layer is on and reported nothing all the same
+            failures = check_validation.check_log(text, teardown=False)[0]
+            need(not failures, "; ".join(failures))
         return "vk" if vk else "r4"
 
     exit_file = run / "exit.txt"
@@ -191,7 +195,9 @@ def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, d
         need(shown == want, f"{shown} play frames were presented, want {want}")
     record = "R5VK collect capture" if vk else "R4DUMP display"
     for frame in captured:
-        need(re.search(rf"{record} play={frame}\b", text), f"scored play {frame} has no '{record}' line")
+        found = len(re.findall(rf"{record} play={frame}\b", text))
+        need(found, f"scored play {frame} has no '{record}' line")
+        need(found == 1, f"scored play {frame} has {found} '{record}' lines, want 1")
     if dry and not vk: # Vulkan refuses rain, wet ground and a bolt by name itself
         need(captured, "a dry-weather check needs the scored frames")
         check_dry(text, captured)

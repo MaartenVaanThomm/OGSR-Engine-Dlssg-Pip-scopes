@@ -7,7 +7,8 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 OWN = ("author", "status", "approver", "note", "viewpoints", "release_module_sha256", "release_exe_sha256",
-       "reused_r4_exe_sha256")
+       "reused_r4_exe_sha256",
+       "test_module_sha256", "scorer_sha256", "weapon_texture", "val_weapon_texture")
 
 
 def load(name):
@@ -17,6 +18,7 @@ def load(name):
 class V6Limits(unittest.TestCase):
     def test_gates_are_v5s(self):
         v5, v6 = load("v5_r4_limits.json"), load("v6_r4_limits.json")
+        self.assertEqual(v6["max_bad_ratio"].pop("self_lit"), 0.02)  # V6's own class
         self.assertEqual({k: v for k, v in v6.items() if k not in OWN}, {k: v for k, v in v5.items() if k not in OWN})
 
     def test_minimums_and_approval(self):

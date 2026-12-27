@@ -216,13 +216,20 @@ class Check(unittest.TestCase):
             c.check(r4(dry), FRAMES, dry=True)
 
     def test_planted_refusal_names_its_token(self):
-        planted = self.run_folder(log(True)[:1] + [FAIL], exit_code="3")
+        layer = VALIDATION[:2]  # no teardown after a refusal
+        planted = self.run_folder(log(True)[:1] + layer + [FAIL], exit_code="3")
         c.check(planted, FRAMES, expect_token="display_middle_gray")
         for token in ("display_middle", "late_bones"):
             with self.assertRaisesRegex(c.Refused, "other refusal"):
                 c.check(planted, FRAMES, expect_token=token)
         with self.assertRaisesRegex(c.Refused, "did not happen"):
             c.check(self.run_folder(log(True)), FRAMES, expect_token="late_bones")
+
+    def test_planted_refusal_keeps_the_layer_clean(self):
+        for lines, part in ((log(True)[:1], "layer line"),
+                            (log(True)[:1] + VALIDATION[:2] + ["x R5VK game validation error: bad"], "message")):
+            with self.assertRaisesRegex(c.Refused, part):
+                c.check(self.run_folder(lines + [FAIL], exit_code="3"), FRAMES, expect_token="display_middle_gray")
 
     @unittest.skipUnless(all(p.is_file() for p in V5_REPLAYS.values()), "this branch has no V5 replays")
     def test_the_scorer_counts_are_the_replays(self):

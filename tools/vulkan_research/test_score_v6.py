@@ -15,13 +15,13 @@ class Limits(base.Score):
     def own_file(self, **view):
         """The fixture's limits as another file, its viewpoint renamed to day."""
         limits = json.loads(s.LIMITS.read_text())
-        limits["viewpoints"] = {"day": {**limits["viewpoints"]["stock"], **view}}
+        limits["viewpoints"] = {"torch": {**limits["viewpoints"]["stock"], **view}}
         path = self.root / "v6.json"
         path.write_text(json.dumps(limits))
         return path
 
-    def day(self, path):
-        return self.run_score("--limits", str(path), viewpoint="day")
+    def day(self, path):  # any viewpoint name the V5 file lacks
+        return self.run_score("--limits", str(path), viewpoint="torch")
 
     def test_file_names_the_viewpoints_and_is_recorded(self):
         plain_code, plain = self.run_score()
@@ -31,7 +31,7 @@ class Limits(base.Score):
         self.assertEqual(code, plain_code, report)
         self.assertEqual(report.pop("limits_file"),
                          {"path": str(path.resolve()), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
-        self.assertEqual(report.pop("viewpoint"), "day")
+        self.assertEqual(report.pop("viewpoint"), "torch")
         for key in ("viewpoint", "limits"):
             plain.pop(key, None)
             report.pop(key, None)

@@ -2,7 +2,7 @@
  "author": "Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D",
  "status": "draft",
  "approver": "",
- "note": "V6, vanilla standalone OGSR against ordinary R4. Frames are placeholders until vanilla R4 scouting; frames and minimums are signed by the lead before any Vulkan colour is read. Nothing is loosened after a Vulkan frame is scored. effects: 20000 is the floor; after scouting its minimum is half the pooled R4 size, never below 20000. A frame may be added by class size only, before any Vulkan colour of the viewpoint is read, the lead told first. No class is removed automatically. time: game clock of the view, default weather; day, pond and shots run at 13:05 because 12:00 has rain and thunderbolts. dry_weather: every scored R4 frame logs rain=0 wetness=0 thunderbolt=0, else the run is refused.",
+ "note": "V6, vanilla standalone OGSR against ordinary R4; rules in docs/renderer/vulkan/N7_V6_LIMITS.md. Frames, class minimums and pins are signed by the lead before any V6 comparison colour is read. A class too small after signing is a failure or a new signed cycle, never a swapped frame. Nothing is loosened after a Vulkan frame is scored.",
  "first_frame": 800,
  "bad_pixel": {
   "rgb_255": 6
@@ -23,6 +23,7 @@
   "sky": 0.02,
   "water": 0.02,
   "weapon": 0.02,
+  "self_lit": 0.02,
   "local_lit": 0.02,
   "effects": 0.02,
   "fire_effects": 0.02,
@@ -50,6 +51,10 @@
  },
  "viewpoints": {
   "day": {
+   "script_sha256": "",
+   "ltx_sha256": "",
+   "imr_sha256": "",
+   "val_script_sha256": "",
    "time": "13:05",
    "dry_weather": true,
    "frames": [],
@@ -74,6 +79,9 @@
    "placed": true
   },
   "night": {
+   "script_sha256": "",
+   "ltx_sha256": "",
+   "imr_sha256": "",
    "time": "23:00",
    "dry_weather": true,
    "frames": [],
@@ -92,6 +100,9 @@
    "placed": true
   },
   "sun": {
+   "script_sha256": "",
+   "ltx_sha256": "",
+   "imr_sha256": "",
    "time": "08:00",
    "dry_weather": true,
    "frames": [],
@@ -115,6 +126,9 @@
    "placed": true
   },
   "pond": {
+   "script_sha256": "",
+   "ltx_sha256": "",
+   "imr_sha256": "",
    "time": "13:05",
    "dry_weather": true,
    "frames": [],
@@ -126,7 +140,7 @@
     "no_water": {
      "stage": "encoded",
      "class": "water",
-     "min_pixels": 20000
+     "min_pixels": null
     }
    },
    "control": true,
@@ -134,6 +148,9 @@
    "placed": true
   },
   "shots": {
+   "script_sha256": "",
+   "ltx_sha256": "",
+   "imr_sha256": "",
    "time": "13:05",
    "dry_weather": true,
    "frames": [],
@@ -156,5 +173,10 @@
    "placed": true
   }
  },
- "release_module_sha256": ""
+ "release_module_sha256": "",
+ "release_exe_sha256": "",
+ "test_module_sha256": "",
+ "scorer_sha256": "",
+ "weapon_texture": "wpn\\wpn_ak74",
+ "val_weapon_texture": "wpn\\wpn_val"
 }
