@@ -3,7 +3,9 @@
 // its gates on the same CLensFlare state.
 #pragma once
 
+#include "../../Include/level_backend.h"
 #include "../../Include/level_flare.h"
+#include "../../Include/level_image_cache.h"
 #include "../../xr_3da/IGame_Persistent.h"
 #include "../../xr_3da/Environment.h"
 #include "../../xr_3da/xr_efflensflare.h"
@@ -33,15 +35,8 @@ struct Access : CLensFlare
     using CLensFlare::vecY;
 };
 
-inline std::shared_ptr<const level_post_pp::NoiseImage> load(const char* name)
-{
-    static std::map<std::string, std::shared_ptr<const level_post_pp::NoiseImage>> cache;
-    if (!name || !name[0])
-        return {};
-    if (const auto found = cache.find(name); found != cache.end())
-        return found->second;
-
-    // Weather sections name it like a shader texture list, often with ".tga".
+inline std::shared_ptr<const level_post_pp::NoiseImage> decode(const char* name)
+{    // Weather sections name it like a shader texture list, often with ".tga".
     string_path fixed, path;
     xr_strcpy(fixed, name);
     if (char* comma = strchr(fixed, ','))
@@ -81,8 +76,21 @@ inline std::shared_ptr<const level_post_pp::NoiseImage> load(const char* name)
             return {};
         image->mips.push_back({src->rowPitch, {src->pixels, src->pixels + src->slicePitch}});
     }
-    cache.emplace(name, image);
     return image;
+}
+
+inline level_image_cache::Lookups<level_post_pp::NoiseImage>& lookups()
+{
+    static level_image_cache::Lookups<level_post_pp::NoiseImage> cache;
+    return cache;
+}
+
+inline std::shared_ptr<const level_post_pp::NoiseImage> load(const char* name)
+{
+    if (!name || !name[0])
+        return {};
+    // The Vulkan route remembers a failure until the level changes; others retry as before.
+    return lookups().get(name, level_backend::collecting(), [name] { return decode(name); });
 }
 } // namespace detail
 

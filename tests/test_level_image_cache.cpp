@@ -59,3 +59,26 @@ TEST(LevelImageCache, LeastRecentlyUsedGoesFirst)
     CHECK(cache.find("a") != nullptr);
     CHECK(cache.find("b") == nullptr);
 }
+
+// R15: a missing image is looked up once until the level changes; a found one stays.
+TEST(LevelImageLookups, FailureRememberedUntilLevelUnload)
+{
+    level_image_cache::Lookups<int> lookups;
+    int missing = 0, found = 0;
+    const auto none = [&] { ++missing; return std::shared_ptr<const int>(); };
+    const auto one = [&] { ++found; return std::make_shared<const int>(1); };
+    for (int i = 0; i < 10; ++i)
+    {
+        CHECK(lookups.get("gone", true, none) == nullptr);
+        CHECK(lookups.get("here", true, one) != nullptr);
+    }
+    CHECK_EQ(missing, 1);
+    lookups.forgetFailures();
+    lookups.get("gone", true, none);
+    lookups.get("here", true, one);
+    CHECK_EQ(missing, 2);
+    CHECK_EQ(found, 1);
+    lookups.get("other", false, none);
+    lookups.get("other", false, none);
+    CHECK_EQ(missing, 4);
+}

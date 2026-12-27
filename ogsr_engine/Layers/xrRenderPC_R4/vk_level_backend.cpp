@@ -512,6 +512,7 @@ public:
     bool levelBegin() override
     {
         vk_refused::terrainHighLoaded = false;
+        level_flare_bridge::detail::lookups().forgetFailures();
         clear();
         ++generation;
         return true;

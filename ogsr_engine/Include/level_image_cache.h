@@ -5,7 +5,10 @@
 // Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code).
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
+#include <map>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <utility>
 
@@ -68,5 +71,27 @@ private:
     std::unordered_map<Key, Entry, Hash> map_;
     std::size_t maxEntries_;
     std::uint64_t maxBytes_, bytes_ = 0, clock_ = 0;
+};
+// Images looked up by name, failures included, so a missing file is searched for once per level.
+template <class Value> class Lookups
+{
+public:
+    template <class Load> std::shared_ptr<const Value> get(const std::string& name, bool rememberFailure, Load&& load)
+    {
+        if (const auto it = map_.find(name); it != map_.end())
+            return it->second;
+        std::shared_ptr<const Value> value = load();
+        if (value || rememberFailure)
+            map_.emplace(name, value);
+        return value;
+    }
+    void forgetFailures()
+    {
+        for (auto it = map_.begin(); it != map_.end();)
+            it = it->second ? std::next(it) : map_.erase(it);
+    }
+
+private:
+    std::map<std::string, std::shared_ptr<const Value>> map_;
 };
 } // namespace level_image_cache
