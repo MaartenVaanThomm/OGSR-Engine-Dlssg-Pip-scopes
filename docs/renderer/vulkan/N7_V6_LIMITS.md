@@ -1,8 +1,8 @@
 # N7 V6 acceptance criteria
 
-Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
+Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. Revised for review by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C, 27 December 2026. Run list: [N7_V6_RUNS.md](N7_V6_RUNS.md).
 
-**Status: draft.** V6 is vanilla standalone OGSR against ordinary R4 there. The limits are in `tools/vulkan_research/v6_r4_limits.json`, scored with `score_v5.py --limits`. Frames are not set; there is no approver. The gates are those of [V5](N7_V5_LIMITS.md). That includes the scope lens rule of revision 8: every run of a scored frame needs its `lens` line.
+**Status: final draft for outside review; not signed.** V6 is vanilla standalone OGSR against ordinary R4 there. The limits are in `tools/vulkan_research/v6_r4_limits.json`, scored with `score_v5.py --limits`. Frames are not set; there is no approver. The gates are those of [V5](N7_V5_LIMITS.md). That includes the scope lens rule of revision 8: every run of a scored frame needs its `lens` line.
 
 ## Weather is fixed, and is not the average look
 
@@ -25,6 +25,45 @@ Run conditions, not tolerances. A run that breaks one is refused and repeated.
 | `g_actor_shadow` is off (the engine's default, and set off in the run ltx) | `Run-V6.ps1` refuses such an ltx before the launch; `check_run.py` (also called by the scorer) refuses a run whose log or `run.ltx` has it on |
 
 `run.ltx` is the ltx the engine rewrote on exit. Run folders made before it was saved are checked by their log only.
+
+## Validation layer
+
+`check_run.py` (also called by the scorer) refuses a Vulkan run, `vk`, `vk-b`, control and fault alike, unless:
+
+| Condition | In `game.log` |
+|---|---|
+| The layer was asked for | `-vk_validation` on the command line |
+| It ran | `validation layer VK_LAYER_KHRONOS_validation` and `device ready ... validation=1` |
+| It reported nothing | exactly one `R5VK game teardown` line, `validationErrors=0 validationWarnings=0`; a missing line fails |
+
+The three GalaxyOverlay layer-name warnings before the device is ready are loader noise. A planted refusal run (`--expect-token`) is not held to this.
+
+A run may be made without the layer only if the limits file names it in `validation_off`. It is then reported as `validation off`, never as zero messages. **No run is named.** The `vk-b` option below stays a draft.
+
+## Moon and night sun disc
+
+moon blend: tested offscreen only, not in the game; vanilla defines a moon but no weather uses it; mods may.
+
+No moon view and no weather override in N7. Vanilla uses `flares_sun_rise` from 20:00 to 00:00, so the 23:00 `night` view may have the ordinary sun source active. R4 scouting records whether a disc is visible there; if it is, it counts as sun disc coverage, not moon coverage.
+
+## PM weapon comparison
+
+The views give an AK-74, whose HUD parts are whole (`ST`) meshes. The V6 build also draws progressive (`PM`) HUD parts (`8701f2e30`). The comparison repeats views with an AS Val, a `PM` mesh, in the AK-74's place (`D:\VKN7\V6d\Run-V6Val.ps1`, outside this repo): R4 and Vulkan, same replays, times and gates.
+
+**For the lead to set before signing:** which views, and whether a failure blocks V6. Proposed: `day` (weapon class, no campfire effects), R4 runs plus `vk` and `vk-b`, gates of that view, blocking. Without control and fault runs the scorer reports `incomplete`, so the proposal reads the gate list, which must be empty.
+
+## Option tests
+
+| Test | Pass | State |
+|---|---|---|
+| Options in play, parts A and B1 (`D:\VKN7\V6opt`) | no lost picture, 0/0 validation | run on a V6 preview build: 23 and 38 entries, none lost (`D:\VKN7\o\v6-options`) |
+| Options in play, part B2 | same | not run |
+| `r__tf_aniso` 16 to 4, then `r__tf_mipbias` -0.5 to -1, during play | one `NOT DRAWN texture_filter_change` line per change; the frame is not refused | not run |
+| `rs_detail off` at start; off and on in play | no `LEVELIVE error`, no lost frame, grass gone and back | **pending on DX12's grass-off fix** |
+| A fractional `ssfx_grass_interactive.y` | same | **pending on DX12's grass-off fix** |
+| `r__detail_density` changed in play | same, unless parts A/B logs already show it | **pending on DX12's grass-off fix** |
+
+The three grass cases also need Vulkan to accept zero grass batches. `-r4_no_grass` stays for the R4 reference runs. Levels without `level.details` are not claimed tested.
 
 ## Control and planted fault in one run
 
@@ -105,4 +144,4 @@ The same configuration differs by up to 45 s between two runs, so one pair would
 
 With the layer off, the teardown line still prints `validationErrors=0 validationWarnings=0`. On `vk-b` that would mean "not checked"; the adapter line says `validation off`.
 
-**A gap found while checking, with or without this option.** Neither `check_run.py` nor `score_v5.py` reads `validationErrors`. The renderer reports a teardown failure when it is not zero, but whether that changes the exit code is unverified. So zero validation messages is not an enforced condition of a scored run. Suggested: refuse a `vk`, control or fault run unless its teardown line has both counts 0 (not implemented here).
+When this was written, neither `check_run.py` nor `score_v5.py` read `validationErrors`; `check_run.py` now does ("Validation layer" above).
