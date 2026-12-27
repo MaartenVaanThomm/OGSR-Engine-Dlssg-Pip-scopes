@@ -249,6 +249,7 @@ void CActor::g_cl_CheckControls(u32 mstate_wf, Fvector& vControlAccel, float& Ju
             }
         }
 
+        const bool sprint_wanted = !!(mstate_wf & mcSprint);
         if ((mstate_wf & mcSprint) && !CanSprint())
             mstate_wf &= ~mcSprint;
 
@@ -264,6 +265,15 @@ void CActor::g_cl_CheckControls(u32 mstate_wf, Fvector& vControlAccel, float& Ju
         {
             mstate_real &= ~mcSprint;
             mstate_wishful &= ~mcSprint;
+        }
+
+        extern int g_sprint_log;
+        if (g_sprint_log && (mstate_old & mcSprint) && !(mstate_real & mcSprint))
+        {
+            const u16 ground = material().last_material_idx();
+            Msg("* [sprint] off: wanted %d, state %x, fast %d, accelerate %d, no power %d, limping %d, run %d, item %d, blocked %d, speed %.1f, on %s", sprint_wanted, mstate_real,
+                isActorAccelerated(mstate_wf, IsZoomAimingMode()), CanAccelerate(), conditions().IsCantSprint(), conditions().IsLimping(), CanRun(), InventoryAllowSprint(),
+                m_block_sprint_counter, character_physics_support()->movement()->GetVelocityActual(), ground == GAMEMTL_NONE_IDX ? "-" : GMLib.GetMaterialByIdx(ground)->m_Name.c_str());
         }
 
         // check player move state

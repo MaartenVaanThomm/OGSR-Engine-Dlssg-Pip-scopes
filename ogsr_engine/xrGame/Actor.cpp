@@ -506,6 +506,9 @@ void CActor::Hit(SHit* pHDS)
         if (!is_special_burn_hit_2_self)
         {
             mstate_wishful &= ~mcSprint;
+            extern int g_sprint_log;
+            if (g_sprint_log)
+                Msg("* [sprint] stopped by a hit: type %d, damage %f, from %s", pHDS->hit_type, pHDS->damage(), pHDS->who ? pHDS->who->cName().c_str() : "-");
         }
     }
     if (!m_disabled_hitmarks)
