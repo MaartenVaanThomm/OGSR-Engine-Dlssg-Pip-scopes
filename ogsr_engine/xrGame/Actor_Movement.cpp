@@ -16,6 +16,8 @@
 #include "ActorEffector.h"
 #include "static_cast_checked.hpp"
 #include "player_hud.h"
+#include "material_manager.h"
+#include "../xr_3da/GameMtlLib.h"
 
 #ifdef DEBUG
 #include "PHDebug.h"
