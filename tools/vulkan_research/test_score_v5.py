@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 import check_run
+import test_check_run
 import score_v5 as s
 
 N = 64
@@ -95,7 +96,9 @@ class Score(unittest.TestCase):
             lines.append(f"x R4DUMP display play={frame} rain={0.5 if frame == 1769 else 0} wetness=0")
         count = check_run.PLAY_FRAMES["v5"]["stock"]
         lines.append(f"x immersion_replay: done frames={count + check_run.FLASH_FRAMES} csv=a.csv")
-        lines.append("x CommandLine: [a.exe" + (" -renderer_r5_vk]" if module else " -nodlssg]"))
+        lines.append("x CommandLine: [a.exe" + (" -renderer_r5_vk -vk_validation]" if module else " -nodlssg]"))
+        if module:
+            lines += test_check_run.VALIDATION
         if module:
             lines += ["x R5VK collect validate result=PASS dev=1 play=4294967295",
                       "x R5VK collect preplay submitted=0 dropped=0 tokens=0"] + ["x R5VK world presented"] * count

@@ -1,5 +1,7 @@
 # Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
 """check_run.py: a good run folder of each renderer passes, each rule fails alone."""
+import contextlib
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,8 +24,16 @@ RELOAD = Path("D:/VKN7/o/v5r-precache/reload9-vk")
 HUNG = Path("D:/VKN7/o/v5r-tip/interactive")
 
 
+VALIDATION = ["x R5VK game validation layer VK_LAYER_KHRONOS_validation spec 1 impl 1",
+              "x R5VK game device ready extent=1x1 validation=1",
+              "x R5VK game teardown begun=1 validationErrors=0 validationWarnings=0"]
+
+
 def log(vk, frames=FRAMES, captured=(5,)):
-    lines = ["x CommandLine: [a.exe -renderer_r5_vk -vk_collect]" if vk else "x CommandLine: [a.exe -nodlssg]"]
+    lines = ["x CommandLine: [a.exe -renderer_r5_vk -vk_validation -vk_collect]" if vk
+             else "x CommandLine: [a.exe -nodlssg]"]
+    if vk:
+        lines += VALIDATION
     if vk:
         lines += ["x R5VK collect validate result=PASS dev=28 play=4294967295", "x R5VK world presented"]
         lines += ["x R5VK collect preplay submitted=1 dropped=0 tokens=0"]
@@ -59,6 +69,32 @@ class Check(unittest.TestCase):
     def refused(self, part, lines, **kw):
         with self.assertRaisesRegex(c.Refused, part):
             c.check(self.run_folder(lines, **kw), FRAMES, (5,))
+
+    def test_validation_layer(self):
+        for old, new, part in (("validationErrors=0", "validationErrors=1", "validationErrors=1"),
+                               ("validationWarnings=0", "validationWarnings=2", "validationWarnings=2"),
+                               ("R5VK game teardown ", "R5VK game gone ", "got 0"),
+                               ("validation layer VK_LAYER_KHRONOS_validation", "validation layer none", "layer line"),
+                               ("validation=1", "validation=0", "validation=1"),
+                               (" -vk_validation", "", "command line")):
+            with self.subTest(part):
+                lines = [x.replace(old, new) for x in log(True)]
+                self.assertNotEqual(lines, log(True))
+                self.refused(part, lines)
+
+    def test_a_run_allowed_without_validation(self):
+        off = [x.replace(" -vk_validation", "").replace("validation=1", "validation=0")
+               for x in log(True) if x != VALIDATION[0]] + ["x Test switches count=0"]
+        run = self.run_folder(off)
+        self.assertEqual(c.check(run, FRAMES, (5,), off_allowed=True), "vk")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(c.main(["--frames", str(FRAMES), "--validation-off-allowed", str(run)]), 0)
+        self.assertIn("(validation off)", out.getvalue())
+        # Allowed to run without it, but it ran with it: still held to 0/0.
+        bad = [x.replace("validationErrors=0", "validationErrors=1") for x in log(True)]
+        with self.assertRaisesRegex(c.Refused, "validationErrors=1"):
+            c.check(self.run_folder(bad), FRAMES, (5,), off_allowed=True)
 
     def test_good(self):
         for vk in (True, False):
@@ -155,7 +191,7 @@ class Check(unittest.TestCase):
     @unittest.skipUnless(RELOAD.is_dir() and HUNG.is_dir(), "the recorded runs are not on this machine")
     def test_the_recorded_reload_runs(self):
         recorded = {"OGSR_VK_NO_GRASS": "1", "OGSR_VK_RELOAD_AT": "400"}
-        self.assertEqual(c.check(RELOAD, 402, (250,), loads=2, switches=recorded), "vk")
+        self.assertEqual(c.check(RELOAD, 402, (250,), loads=2, switches=recorded, off_allowed=True), "vk")
         with self.assertRaisesRegex(c.Refused, "unexpected switch"):
             c.check(RELOAD, 402, (250,), loads=2, switches={})
         with self.assertRaises(c.Refused):
@@ -200,7 +236,7 @@ class Check(unittest.TestCase):
     @unittest.skipUnless(BAD.is_dir() and GOOD.is_dir(), "the recorded runs are not on this machine")
     def test_the_recorded_runs(self):
         frames = c.PLAY_FRAMES["v5"]["shots"]
-        self.assertEqual(c.check(GOOD, frames), "vk")
+        self.assertEqual(c.check(GOOD, frames, off_allowed=True), "vk")  # recorded without the layer
         with self.assertRaisesRegex(c.Refused, "token=display_middle_gray"):
             c.check(BAD, frames)
 

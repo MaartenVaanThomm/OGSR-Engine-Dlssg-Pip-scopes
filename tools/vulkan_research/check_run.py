@@ -34,6 +34,8 @@ import re
 import sys
 from pathlib import Path
 
+import check_validation
+
 FLASH_FRAMES = 10  # the replay's lead-in; "done frames=" counts it
 # Logged by the old N6 flat route at shutdown (vk_flat_bridge.inl). Not a UI capture failure.
 KNOWN_UI_LINE = "LEVELUI error incomplete_selection 0 of 3"
@@ -136,7 +138,11 @@ def check_dry(text, captured):
                 need(float(values[name]) == 0, f"scored play {frame}: {name}={values[name]}, want 0")
 
 
-def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, dry=False):
+def validation_off(command):
+    return not re.search(r"(?<=\s)-vk_validation(?=[\s\]])", command)
+
+
+def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, dry=False, off_allowed=False):
     """Raises Refused, returns "vk" or "r4". switches=None leaves them to the caller (the scorer has its own rule)."""
     run = Path(run)
     path = run / "game.log"
@@ -192,6 +198,10 @@ def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, d
     tsv = run / "frames.tsv"
     if tsv.is_file():
         check_tsv(tsv, frames)
+    # The validation layer ran and reported nothing, unless the criteria name the run as one without it.
+    if vk and not (off_allowed and validation_off(command[0])):
+        failures = check_validation.check_log(text)[0]
+        need(not failures, "; ".join(failures))
     return "vk" if vk else "r4"
 
 
@@ -205,6 +215,8 @@ def main(argv=None):
     p.add_argument("--loads", type=int, default=1, help="save loads of a run with a planned reload")
     p.add_argument("--expect-switch", action="append", default=[], metavar="NAME=VALUE", help="repeatable")
     p.add_argument("--dry-weather", action="store_true", help="R4: rain, wetness and thunderbolt 0 on --captured")
+    p.add_argument("--validation-off-allowed", action="store_true",
+                   help="only for a run the criteria name as run without -vk_validation")
     p.add_argument("runs", nargs="+", type=Path)
     args = p.parse_args(argv)
     if not (args.replay or args.frames or args.expect_token):
@@ -220,8 +232,10 @@ def main(argv=None):
         try:
             frames = args.frames or (replay_frames(args.replay) if args.replay else 0)
             renderer = check(run, frames, captured, args.expect_token, args.loads, switches,
-                             args.dry_weather)
-            print(f"ACCEPTED {renderer} {run}")
+                             args.dry_weather, args.validation_off_allowed)
+            command = re.search(r"CommandLine: .*", (run / "game.log").read_text(encoding="utf-8", errors="replace"))
+            off = renderer == "vk" and validation_off(command[0])
+            print(f"ACCEPTED {renderer} {run}" + (" (validation off)" if off else ""))
         except (Refused, OSError, ValueError, IndexError) as e:
             print(f"REFUSED {run}: {e}")
             status = 2

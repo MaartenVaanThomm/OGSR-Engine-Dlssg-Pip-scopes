@@ -339,7 +339,8 @@ def score(args):
         check_exit(run, name)
         try:  # the replay ran to its end, collection never refused, every play frame was presented
             check_run.check(run, check_run.PLAY_FRAMES[replay_set][args.viewpoint], frames,
-                            dry=view.get("dry_weather", False))
+                            dry=view.get("dry_weather", False),
+                            off_allowed=name in limits.get("validation_off", []))
         except check_run.Refused as e:
             raise Bad(f"{name}: {e}")
         check_drawn(run, name, frames)
@@ -425,7 +426,10 @@ def score(args):
         if kind and fault_totals.get(kind, 0) < need_pixels:
             failures.append(f"only {fault_totals.get(kind, 0)} {kind} pixels over the fault frames, need {need_pixels}")
 
-    report = {"viewpoint": args.viewpoint, "limits": limits, "frames": report_frames, "class_pixels": totals,
+    # Runs the criteria allow without the layer: reported as such, never as zero messages.
+    off = sorted(name for name in limits.get("validation_off", []) if name in runs and check_run.validation_off(
+        re.search(r"CommandLine: .*", (runs[name] / "game.log").read_text(errors="replace"))[0]))
+    report = {"viewpoint": args.viewpoint, "validation_off": off, "limits": limits, "frames": report_frames, "class_pixels": totals,
               "draw_counts": counts, "not_covered": not_covered, "over_frames": over, "failures": failures}
     if args.r4_only or failures:
         report["vulkan_scored"] = False
