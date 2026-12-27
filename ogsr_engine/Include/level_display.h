@@ -33,6 +33,9 @@ struct Source
     std::optional<bool> drawShafts, drawFlare;
     std::optional<Shafts> shafts;
     std::optional<Flare> flare;
+    // R4's sun disc (bSun): world quad, drawn in the sky.
+    std::optional<bool> drawSunDisc;
+    std::optional<Flare> sunDisc;
     std::optional<Final> final;
     std::optional<std::array<float, 4>> middleGray, bloom, blur;
     std::optional<float> exposure, gamma, saturation, flareBlend;

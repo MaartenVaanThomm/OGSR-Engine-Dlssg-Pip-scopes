@@ -63,6 +63,22 @@ inline level_display::Source source(const level_view::View& view, CRender& rende
         out.flare = std::move(flare);
     }
 
+    const std::optional<level_flare::Quad> disc = level_flare_bridge::captureSunDisc(view.frame, view.play, view.pip);
+    out.drawSunDisc = disc.has_value();
+    if (disc)
+    {
+        level_display::Flare quadOut{};
+        std::memcpy(quadOut.corners.data(), disc->corners, sizeof(disc->corners));
+        std::copy_n(disc->color, 4, quadOut.color.begin());
+        // Without a texture the image stays unset and the packer refuses the frame.
+        if (disc->texture)
+        {
+            auto& owner = *static_cast<level_flare_bridge::detail::Access*>(environment.eff_LensFlare);
+            quadOut.image = image(owner.m_Current->m_Source.texture.c_str());
+        }
+        out.sunDisc = std::move(quadOut);
+    }
+
     out.noiseImage = image("fx\\fx_noise2", true); // postprocess.s; the game file is 5:6:5
     out.blueNoise = image("fx\\blue_noise");
     if (out.noiseImage) // sets middleGray and final

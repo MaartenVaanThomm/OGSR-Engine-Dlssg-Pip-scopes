@@ -96,7 +96,7 @@ def modules():
                 f"TRANSPARENT_ONE_BONE={count}")
         add(f"transparent{family}_PSMain", "transparent", "PSMain", *defines, "TRANSPARENT_ONE_BONE=0")
     plain("distortion", "VSMain", "PSCombine")
-    plain("flare", "VSMain", "PSMain")
+    plain("flare", "VSMain", "PSMain", "PSDisc")
     for unit in ("post", "post_blur", "post_dof", "post_pp"):
         plain(unit, "VSMain", "PSMain")
     plain("post_shafts", "VSMain", "PSMain", "PSBlur", "PSFinal")

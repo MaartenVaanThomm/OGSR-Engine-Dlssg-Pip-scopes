@@ -60,7 +60,7 @@ namespace gamevk
 {
 namespace
 {
-static_assert(vk_game::version == 14, "DeferredModels requires the staged ABI 14 headers");
+static_assert(vk_game::version == 16, "DeferredModels requires the staged ABI 16 headers");
 static_assert(sizeof(level_model_surface::Vertex) == 32,
     "the model second stream must stay the fixed 32-byte vertex");
 static_assert(offsetof(level_model_surface::Vertex, uv) == 0 &&

@@ -2737,7 +2737,19 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     if (sections && s.log)
         s.log("R5VK sections recorded wallmarks=%u emissive=%u equipment=%u grass=%u lods=%u", wallmarkDraws,
             emissiveDraws, equipmentDraws, grassDraws, lodDraws);
-    const auto environment = s.deferredWeather->record(frame, targets, lit);
+    gamevk::SunDisc disc{};
+    const vk_frame::Display* shown = sections && sections->display && sections->frame
+        ? sections->frame->views[0].display : nullptr;
+    const bool discDrawn = shown && shown->sunDisc && sections->frameImages;
+    if (discDrawn)
+    {
+        std::memcpy(disc.viewProjection, scene.vp, sizeof(disc.viewProjection));
+        std::memcpy(disc.corners, shown->sunDisc->corners, sizeof(disc.corners));
+        std::memcpy(disc.color, shown->sunDisc->color, sizeof(disc.color));
+        disc.image = sections->frameImages->view(shown->sunDisc->image);
+        disc.sampler = sections->frameImages->sampler();
+    }
+    const auto environment = s.deferredWeather->record(frame, targets, lit, discDrawn ? &disc : nullptr);
     s.deferredLighting->record(frame, targets, lit, *scene.atmosphere,
         slot.targets[0].view, environment[0], environment[1], slot.targets[1].view, accumulation,
         r4State);

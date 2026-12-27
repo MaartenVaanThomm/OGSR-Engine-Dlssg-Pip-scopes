@@ -81,6 +81,18 @@
 
 namespace gamevk
 {
+// R4's sun disc (effects_sun), drawn into the weather scratch image after the
+// sky and before the clouds: encoded values, before the 2.2 power. Blend
+// srcalpha/one on colour and alpha. Author: Claude Sonnet 5.6.
+struct SunDisc
+{
+    float viewProjection[16]; // the view's, as the display sprite takes it
+    float corners[4][4];      // world xyz, w = 1; a strip
+    float color[4];
+    VkImageView image;
+    VkSampler sampler; // smp_base: the level sampler (anisotropy and mip bias)
+};
+
 class DeferredWeather
 {
 public:
@@ -108,8 +120,16 @@ public:
     // frame's submission and are read by the deferred resolve only in this
     // recording. Throws std::runtime_error on any violation without
     // mutating the slot.
+    // disc: null when R4 draws none.
     std::array<VkImageView, 2> record(const vkwsi::Frame& frame,
-        LightTargets& targets, const vk_game::DeferredPacket& packet);
+        LightTargets& targets, const vk_game::DeferredPacket& packet, const SunDisc* disc = nullptr);
+
+    // The disc alone, in its own rendering scope over an FP16 colour attachment
+    // already in COLOR_ATTACHMENT_OPTIMAL. record() uses it; the offscreen pass
+    // also calls it at the wrong places as planted faults. One call per slot and
+    // recording.
+    void drawSunDisc(VkCommandBuffer cmd, uint32_t slot, VkImageView target, VkExtent2D extent,
+        const SunDisc& disc);
 
     // The weatherSky cube views of this slot's last record(), borrowed from the
     // texture cache for the same span as record()'s views; null before it.

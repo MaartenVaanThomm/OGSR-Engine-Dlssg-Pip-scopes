@@ -979,14 +979,14 @@ namespace
 struct DisplayFixture
 {
     vk_frame::SunShafts shafts{1.f, 0.5f, 0.5f};
-    vk_frame::FlareQuad flare{};
+    vk_frame::FlareQuad flare{}, sunDisc{};
     vk_frame::Display display{};
     vk_frame::View view{};
     vk_frame::Frame frame{};
 
     explicit DisplayFixture(const vk_frame::Frame& packed) : view(packed.views[0]), frame(packed)
     {
-        display.shafts = &shafts, display.flare = &flare;
+        display.shafts = &shafts, display.flare = &flare, display.sunDisc = &sunDisc;
         display.middleGray[0] = 1.f, display.middleGray[2] = 1.f;
         display.blur[0] = 1.f;
         display.exposure = display.gamma = display.saturation = 1.f;
@@ -1009,9 +1009,9 @@ TEST(VkFrame, DisplaySectionActiveInactiveAndWrong)
     CHECK_EQ(f.check(d.frame), std::string());
     CHECK_EQ(vk_collect::armedSections(d.view), vk_frame::Section::all);
     CHECK(vk_collect::submittedView(d.view).display == &d.display);
-    d.display.shafts = nullptr, d.display.flare = nullptr; // R4 draws neither this frame
+    d.display.shafts = nullptr, d.display.flare = nullptr, d.display.sunDisc = nullptr; // none this frame
     CHECK_EQ(f.check(d.frame), std::string());
-    d.display.shafts = &d.shafts, d.display.flare = &d.flare;
+    d.display.shafts = &d.shafts, d.display.flare = &d.flare, d.display.sunDisc = &d.sunDisc;
 
     Faults fault{f, d.frame};
     const float nan = std::numeric_limits<float>::quiet_NaN();
@@ -1041,6 +1041,9 @@ TEST(VkFrame, DisplaySectionActiveInactiveAndWrong)
     fault(d.flare.image, images, "display_frame_image_index");
     fault(d.flare.reserved, 1u, "display_reserved");
     fault(d.flare.corners[2][1], nan, "display_nonfinite");
+    fault(d.sunDisc.image, images, "display_frame_image_index");
+    fault(d.sunDisc.reserved, 1u, "display_reserved");
+    fault(d.sunDisc.color[3], nan, "display_nonfinite");
     fault(d.shafts.intensity, 0.f, "display_shafts_intensity");
     fault(d.shafts.radius, nan, "display_nonfinite");
     fault(d.view.display, nullptr, "section_missing");
@@ -1309,11 +1312,13 @@ namespace
 level_display::Source displaySource()
 {
     level_display::Source d{};
-    d.drawShafts = true, d.drawFlare = true;
+    d.drawShafts = true, d.drawFlare = true, d.drawSunDisc = true;
     d.shafts = level_display::Shafts{1.f, 2.f, 3.f};
     level_display::Flare flare{};
     flare.corners[5] = 6.f, flare.color[1] = 0.5f, flare.image = picture("flare");
     d.flare = flare;
+    flare.corners[5] = 9.f, flare.image = picture("disc");
+    d.sunDisc = flare;
     level_display::Final final{};
     final.color = 7, final.gray = 8, final.brightness = {1.f, 2.f, 3.f}, final.noise = {4.f, 5.f, 6.f, 7.f};
     d.final = final;
@@ -1343,6 +1348,12 @@ TEST(VkFrame, PackerCarriesTheDisplaySource)
     CHECK_EQ(d->shafts->radius, 3.f);
     CHECK_EQ(d->flare->corners[1][1], 6.f);
     CHECK_EQ(std::string(frame->images[d->flare->image].name), std::string("flare"));
+    CHECK(d->sunDisc != nullptr);
+    if (d->sunDisc)
+    {
+        CHECK_EQ(d->sunDisc->corners[1][1], 9.f);
+        CHECK_EQ(std::string(frame->images[d->sunDisc->image].name), std::string("disc"));
+    }
     CHECK_EQ(d->final.gray, 8u);
     CHECK_EQ(d->final.noise[3], 7.f);
     CHECK_EQ(std::string(frame->images[d->final.noiseImage].name), std::string("noise"));
@@ -1352,10 +1363,11 @@ TEST(VkFrame, PackerCarriesTheDisplaySource)
     CHECK_EQ(d->sunColor[2], 6.f);
     CHECK_EQ(d->flags, 1u);
 
-    f.view.display->drawShafts = false, f.view.display->drawFlare = false;
-    f.view.display->shafts.reset(), f.view.display->flare.reset();
+    f.view.display->drawShafts = false, f.view.display->drawFlare = false, f.view.display->drawSunDisc = false;
+    f.view.display->shafts.reset(), f.view.display->flare.reset(), f.view.display->sunDisc.reset();
     frame = f.pack();
-    CHECK(frame && !frame->views[0].display->shafts && !frame->views[0].display->flare);
+    CHECK(frame && !frame->views[0].display->shafts && !frame->views[0].display->flare &&
+        !frame->views[0].display->sunDisc);
 }
 
 TEST(VkFrame, PackerRefusesUnsetDisplayValues)
@@ -1370,11 +1382,12 @@ TEST(VkFrame, PackerRefusesUnsetDisplayValues)
         CHECK_EQ(error, std::string(token));
     };
 #define UNSET(field) refuses([](level_display::Source& d) { d.field = {}; }, "display_" #field "_unset");
-    UNSET(drawShafts) UNSET(drawFlare) UNSET(shafts) UNSET(flare) UNSET(final) UNSET(middleGray) UNSET(bloom)
+    UNSET(drawShafts) UNSET(drawFlare) UNSET(drawSunDisc) UNSET(sunDisc) UNSET(shafts) UNSET(flare) UNSET(final) UNSET(middleGray) UNSET(bloom)
     UNSET(blur) UNSET(exposure) UNSET(gamma) UNSET(saturation) UNSET(flareBlend) UNSET(grading)
     UNSET(sunDirection) UNSET(sunColor) UNSET(useAces) UNSET(combineBloom) UNSET(noiseImage) UNSET(blueNoise)
 #undef UNSET
     refuses([](level_display::Source& d) { d.flare->image = nullptr; }, "display_flare_image_unset");
+    refuses([](level_display::Source& d) { d.sunDisc->image = nullptr; }, "display_sunDisc_image_unset");
 }
 
 TEST(VkFrame, ShadowFlagAfterPrefixIsRejected)

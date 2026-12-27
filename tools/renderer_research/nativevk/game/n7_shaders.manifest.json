@@ -776,6 +776,45 @@
    "spirv_sha256": "cd683f5f8159e2f750426bd5b638c0bf1aa4978469bece5734af76c59b862f21",
    "unit": "emissive"
   },
+  "flare_PSDisc": {
+   "bindings": [
+    [
+     0,
+     0,
+     "ubos",
+     144
+    ],
+    [
+     0,
+     16,
+     "separate_images",
+     0
+    ],
+    [
+     0,
+     48,
+     "separate_samplers",
+     0
+    ]
+   ],
+   "defines": [],
+   "entry": "PSDisc",
+   "inputs": [
+    [
+     0,
+     "vec2"
+    ]
+   ],
+   "outputs": [
+    [
+     0,
+     "vec4"
+    ]
+   ],
+   "source_sha256": "a1f382f9e4453f34f479ef9f29aadb5f26d46421f8ed32a650613f525bbaf6b1",
+   "spirv_sha256": "f1aa87db028c34540cbe3b1d1622eb032208e549239d625541c1c33da5b79f86",
+   "unit": "flare"
+  },
   "flare_PSMain": {
    "bindings": [
     [
@@ -817,7 +856,7 @@
      "vec4"
     ]
    ],
-   "source_sha256": "d7af032724c6364afa0a443bbb89976759057b7775c146f2c29714ca9c779a24",
+   "source_sha256": "a1f382f9e4453f34f479ef9f29aadb5f26d46421f8ed32a650613f525bbaf6b1",
    "spirv_sha256": "f9a46dae3efdf10828adee0f892f24814b92dead8387feba54698397a37b8ad2",
    "unit": "flare"
   },
@@ -839,7 +878,7 @@
      "vec2"
     ]
    ],
-   "source_sha256": "d7af032724c6364afa0a443bbb89976759057b7775c146f2c29714ca9c779a24",
+   "source_sha256": "a1f382f9e4453f34f479ef9f29aadb5f26d46421f8ed32a650613f525bbaf6b1",
    "spirv_sha256": "b55a92563861f97b30ecdcf20eebc987c5a07950863381c43d5abe887a77f6d3",
    "unit": "flare"
   },
