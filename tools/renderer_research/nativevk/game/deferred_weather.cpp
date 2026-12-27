@@ -747,6 +747,7 @@ struct DeferredWeather::State
         desc.layout = discLayout;
         desc.colors = colors;
         desc.blend = add;
+        desc.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP; // four corners, no index buffer
         discPipeline = graphicsPipeline(device, desc);
         const VkDescriptorPoolSize sizes[3]{{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, DeferredWeather::slotCount},
             {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, DeferredWeather::slotCount},

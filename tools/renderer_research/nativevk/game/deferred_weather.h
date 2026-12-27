@@ -122,7 +122,7 @@ public:
     // mutating the slot.
     // disc: null when R4 draws none.
     std::array<VkImageView, 2> record(const vkwsi::Frame& frame,
-        LightTargets& targets, const vk_game::DeferredPacket& packet, const SunDisc* disc = nullptr);
+        LightTargets& targets, const vk_game::DeferredPacket& packet, const SunDisc* disc);
 
     // The disc alone, in its own rendering scope over an FP16 colour attachment
     // already in COLOR_ATTACHMENT_OPTIMAL. record() uses it; the offscreen pass
