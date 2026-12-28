@@ -145,6 +145,6 @@ Written by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker 
 | `CStats::OnRender` | sound-debug shapes only; no player-facing FPS option (`rs_stats` only drives `CStats::Show`, which nothing calls in this tree) |
 | `demo_record` help | the key help text of the free camera |
 | `pip_bench` text | the scope bench's on-screen text (developer) |
-| `intro_logo` videos | **M4 gap.** Opt-in via `-intro` (`GamePersistent.cpp:468`): Vulkan presents nothing before a menu or level, so the videos are not shown and nothing is logged. Predates fix 2 |
+| `intro_logo` videos | **M4 gap.** Opt-in via `-intro` (`GamePersistent.cpp:468`): Vulkan presents nothing before a menu or level, so the videos are not shown and nothing is logged, and the screen waits for Esc (the logo video never starts). From source, not run. Predates fix 2 |
 
 `CUIButtonHint` in the main menu is not drawn either: in R4 it runs before the menu, under the menu's full-screen background, and no vanilla menu button has a hint text.
