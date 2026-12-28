@@ -63,24 +63,29 @@ void CRender::main_pass_static(R_dsgraph_structure& dsgraph)
 
     if (!ps_r2_ls_flags_ext.test(R2FLAGEXT_DISABLE_SECTORS))
     {
+        // A scope can cross a portal while the player stands still. Only
+        // the main eye owns the persistent sector and gameplay callbacks.
+        const bool opticalEye = m_bRenderingPipScope && !m_vPipSavedPosition.similar(Device.vCameraPosition,EPS_L);
+        auto viewSector = last_sector_id;
         // Detect camera-sector
-        if (RESET_SECTORS_HACK || !Device.vCameraPositionSaved.similar(Device.vCameraPosition, EPS_L))
+        if (opticalEye || RESET_SECTORS_HACK || !Device.vCameraPositionSaved.similar(Device.vCameraPosition, EPS_L))
         {
             //if (RESET_SECTORS_HACK)
             //    Msg("~~Reset sectors after game load!");
-            RESET_SECTORS_HACK = false;
+            if (!opticalEye) RESET_SECTORS_HACK = false;
 
             const auto sector_id = detect_sector(main_xrc, Device.vCameraPosition);
             if (sector_id != IRender_Sector::INVALID_SECTOR_ID)
             {
-                if (sector_id != last_sector_id)
+                viewSector = sector_id;
+                if (!opticalEye && sector_id != last_sector_id)
                 {
                     g_pGamePersistent->OnSectorChanged(sector_id);
 
                     MsgDbg("~ Actor Sector changed! id=%d", sector_id);
                 }
 
-                last_sector_id = sector_id;
+                if (!opticalEye) last_sector_id = sector_id;
             }
             else
                 MsgDbg("! detect_sector return INVALID_SECTOR_ID!");
@@ -112,13 +117,13 @@ void CRender::main_pass_static(R_dsgraph_structure& dsgraph)
         }
 
         // Calculate sector(s) and their objects
-        if (last_sector_id != IRender_Sector::INVALID_SECTOR_ID
-            && last_sector_id != largest_sector_id)
+        if (viewSector != IRender_Sector::INVALID_SECTOR_ID
+            && viewSector != largest_sector_id)
         {
             constexpr int options = CPortalTraverser::VQ_HOM + CPortalTraverser::VQ_SSA + CPortalTraverser::VQ_FADE;
 
             // Traverse sector/portal structure
-            CSector* root_sector = dsgraph.sector_portals_structure.Sectors.at(last_sector_id);
+            CSector* root_sector = dsgraph.sector_portals_structure.Sectors.at(viewSector);
             dsgraph.PortalTraverser.traverse(root_sector, ViewBase, Device.vCameraPosition, Device.mFullTransform, options);
 
             xr_vector<CSector*>& sectors = dsgraph.PortalTraverser.r_sectors;

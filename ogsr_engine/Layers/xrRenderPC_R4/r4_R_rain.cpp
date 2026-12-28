@@ -52,9 +52,12 @@ void render_rain::calculate()
 {
     ZoneScoped;
 
+    const bool sharedRain = RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_share_rain;
+    const auto& rainEye = sharedRain ? RImplementation.GetPipSavedPosition() : Device.vCameraPosition;
+    const auto& rainForward = sharedRain ? RImplementation.GetPipSavedDirection() : Device.vCameraDirection;
     constexpr float source_offset = 10000.f;
     RainLight.direction.set(0.0f, -1.0f, 0.0f);
-    RainLight.position.set(Device.vCameraPosition.x, Device.vCameraPosition.y + source_offset, Device.vCameraPosition.z);
+    RainLight.position.set(rainEye.x, rainEye.y + source_offset, rainEye.z);
 
     float fBoundingSphereRadius = 0;
 
@@ -65,9 +68,9 @@ void render_rain::calculate()
         if (ps_ssfx_gloss_method == 0)
             fRainFar = ps_r3_dyn_wet_surf_far;
 
-        const float rain_fov = (RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_share_rain) ? RImplementation.GetPipSavedFov() : Device.fFOV;
+        const float rain_fov = sharedRain ? RImplementation.GetPipSavedFov() : Device.fFOV;
         ex_project.build_projection(deg2rad(rain_fov /* * Device.fASPECT*/), Device.fASPECT, VIEWPORT_NEAR, fRainFar);
-        ex_full.mul(ex_project, Device.mView);
+        ex_full.mul(ex_project,sharedRain ? RImplementation.GetPipSavedView() : Device.mView);
 
         XMStoreFloat4x4(reinterpret_cast<XMFLOAT4X4*>(&ex_full_inverse), XMMatrixInverse(nullptr, XMLoadFloat4x4(reinterpret_cast<XMFLOAT4X4*>(&ex_full))));
 
@@ -119,9 +122,9 @@ void render_rain::calculate()
 #endif
 
         // COP - 100 km away
-        cull_COP.mad(Device.vCameraPosition, RainLight.direction, -tweak_rain_COP_initial_offs);
-        cull_COP.x += fBoundingSphereRadius * Device.vCameraDirection.x;
-        cull_COP.z += fBoundingSphereRadius * Device.vCameraDirection.z;
+        cull_COP.mad(rainEye, RainLight.direction, -tweak_rain_COP_initial_offs);
+        cull_COP.x += fBoundingSphereRadius * rainForward.x;
+        cull_COP.z += fBoundingSphereRadius * rainForward.z;
 
         // Create frustum for query
         cull_frustum._clear();
@@ -163,7 +166,7 @@ void render_rain::calculate()
         // bb.vMax.y = 50;
 
         //	Offset RainLight position to center rain shadowmap
-        Fvector3 vRectOffset = {fBoundingSphereRadius * Device.vCameraDirection.x, 0, fBoundingSphereRadius * Device.vCameraDirection.z};
+        Fvector3 vRectOffset = {fBoundingSphereRadius * rainForward.x, 0, fBoundingSphereRadius * rainForward.z};
         bb.min.x = -fBoundingSphereRadius + vRectOffset.x;
         bb.max.x = fBoundingSphereRadius + vRectOffset.x;
         bb.min.y = -fBoundingSphereRadius + vRectOffset.z;

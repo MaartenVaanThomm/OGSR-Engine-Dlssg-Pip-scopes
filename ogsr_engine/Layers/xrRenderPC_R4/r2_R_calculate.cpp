@@ -669,6 +669,7 @@ void CRender::RenderPipScopePass()
 
     const float saved_fov = Device.fFOV;
     const Fmatrix saved_view = Device.mView;
+    const Fmatrix saved_inv_view = Device.mInvView;
     const Fvector saved_pos = Device.vCameraPosition, saved_dir = Device.vCameraDirection;
     const Fvector saved_top = Device.vCameraTop, saved_right = Device.vCameraRight;
     const Fmatrix saved_proj = Device.mProject;
@@ -680,6 +681,9 @@ void CRender::RenderPipScopePass()
     Fmatrix saved_v_old = RCache.xforms.m_v_old;
     Fmatrix saved_p_old = RCache.xforms.m_p_old;
 
+    m_mPipSavedView = saved_view;
+    m_vPipSavedPosition = saved_pos;
+    m_vPipSavedDirection = saved_dir;
     m_mPipSunInvFull = saved_inv_full;
     m_fPipSavedFov = saved_fov;
 
@@ -806,6 +810,7 @@ void CRender::RenderPipScopePass()
             Device.vCameraRight.set(side).normalize_safe();
             Device.vCameraTop.crossproduct(dir,Device.vCameraRight).normalize_safe();
             Device.mView.build_camera_dir(Device.vCameraPosition,dir,Device.vCameraTop);
+            Device.mInvView.invert(Device.mView); // m_inv_V for the inner scene
             if (adsStage.x > .5f)
                 Msg("[pip_camera] f=%u id=%u session=%u fov=%.4f res=%.4f dir=%.6f,%.6f,%.6f relief_model=%.4f",
                     Device.dwFrame,unsigned(meta.x),unsigned(meta.z),pip_fov,rs,dir.x,dir.y,dir.z,adsStage.z);
@@ -906,6 +911,7 @@ void CRender::RenderPipScopePass()
     }
 
     Device.mView = saved_view;
+    Device.mInvView = saved_inv_view;
     Device.vCameraPosition.set(saved_pos);
     Device.vCameraDirection.set(saved_dir);
     Device.vCameraTop.set(saved_top);

@@ -139,6 +139,10 @@ public:
     bool m_bPipSunShadowsReady{};
     bool m_bPipRainReady{};
     float m_fPipSavedFov{67.5f};
+    // A shared shadow map is fitted for the main camera even when the
+    // optical camera has a different position and direction this frame.
+    Fmatrix m_mPipSavedView{};
+    Fvector m_vPipSavedPosition{}, m_vPipSavedDirection{};
     Fmatrix m_mPipSunInvFull{};
     Fmatrix m_mPipTightSunInvFull{}; // inverse of the tight PiP cull projection (r_3dss_pip_opt_sun_frustum)
     bool m_bPipTightSunFrustum{}; // item 1 tight path taken this PiP pass (r_3dss_pip_opt_sun_frustum)
@@ -148,6 +152,9 @@ public:
     bool IsRenderingPipScope() const { return m_bRenderingPipScope; }
     bool IsPipScopeReady() const { return m_bPipScopeReady; }
     void MarkPipScopeTargetWritten() { m_bPipScopeTargetWritten = true; } // J3: called where phase_combine writes the scope target
+    const Fmatrix& GetPipSavedView() const { return m_mPipSavedView; }
+    const Fvector& GetPipSavedPosition() const { return m_vPipSavedPosition; }
+    const Fvector& GetPipSavedDirection() const { return m_vPipSavedDirection; }
     const Fmatrix& GetPipSunInvFull() const { return m_mPipSunInvFull; }
     const Fmatrix& GetPipTightSunInvFull() const { return m_mPipTightSunInvFull; }
     bool UsePipTightSunFrustum() const { return m_bPipTightSunFrustum; }

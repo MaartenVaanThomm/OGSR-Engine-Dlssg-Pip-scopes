@@ -58,7 +58,10 @@ void render_sun::calculate()
     // volume are dropped. Main pass and share_sun 1 keep today's path entirely.
     const bool pip_tight_sun = pipdlssg::PipSunUseTightFrustum(ps_r_3dss_pip_opt_sun_frustum != 0,
         RImplementation.IsRenderingPipScope(), ps_r_3dss_pip_share_sun != 0, RImplementation.UsePipTightSunFrustum());
-    Fmatrix fullxform_inv = (RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_share_sun) ? RImplementation.GetPipSunInvFull() : Device.mInvFullTransform;
+    const bool sharedSun = RImplementation.IsRenderingPipScope() && ps_r_3dss_pip_share_sun;
+    const auto& sunEye = sharedSun ? RImplementation.GetPipSavedPosition() : Device.vCameraPosition;
+    const auto& sunForward = sharedSun ? RImplementation.GetPipSavedDirection() : Device.vCameraDirection;
+    Fmatrix fullxform_inv = sharedSun ? RImplementation.GetPipSunInvFull() : Device.mInvFullTransform;
     const Fmatrix tightxform_inv = pip_tight_sun ? RImplementation.GetPipTightSunInvFull() : Fmatrix{};
     xr_vector<sun::ray> tight_chain; // tight rays advanced to the next cascade (mirrors the full chain)
 
@@ -78,7 +81,7 @@ void render_sun::calculate()
     // THIS NEED TO BE A CONSTATNT
     Fplane light_top_plane;
     light_top_plane.build_unit_normal(L_pos, L_dir);
-    const float dist = light_top_plane.classify(Device.vCameraPosition);
+    const float dist = light_top_plane.classify(sunEye);
 
     // Compute volume(s) - something like a frustum for infinite directional light
     // Also compute virtual light position and sector it is inside
@@ -101,7 +104,7 @@ void render_sun::calculate()
 
         //******************************* Need to be placed after cuboid built **************************
         // COP - 100 km away
-        cull_COP[cascade_ind].mad(Device.vCameraPosition, sun->direction, -tweak_COP_initial_offs);
+        cull_COP[cascade_ind].mad(sunEye, sun->direction, -tweak_COP_initial_offs);
 
 #ifdef DEBUG
         typedef FixedConvexVolume<true> t_cuboid;
@@ -130,8 +133,8 @@ void render_sun::calculate()
             else
                 light_cuboid.view_frustum_rays = m_sun_cascades[cascade_ind].rays;
 
-            light_cuboid.view_ray.P = Device.vCameraPosition;
-            light_cuboid.view_ray.D = Device.vCameraDirection;
+            light_cuboid.view_ray.P = sunEye;
+            light_cuboid.view_ray.D = sunForward;
             light_cuboid.light_ray.P = L_pos;
             light_cuboid.light_ray.D = L_dir;
         }
@@ -190,8 +193,8 @@ void render_sun::calculate()
             }
             else
                 tight_cuboid.view_frustum_rays = tight_chain;
-            tight_cuboid.view_ray.P = Device.vCameraPosition;
-            tight_cuboid.view_ray.D = Device.vCameraDirection;
+            tight_cuboid.view_ray.P = sunEye;
+            tight_cuboid.view_ray.D = sunForward;
             tight_cuboid.light_ray.P = L_pos;
             tight_cuboid.light_ray.D = L_dir;
             for (int p = 0; p < LIGHT_CUBOIDVERTICES_COUNT; ++p)
@@ -236,7 +239,7 @@ void render_sun::calculate()
             cull_frustum[cascade_ind]._add(cull_plane);
 
         {
-            Fvector cam_proj = Device.vCameraPosition;
+            Fvector cam_proj = sunEye;
             const float align_aim_step_coef = 4.f;
             cam_proj.set(floorf(cam_proj.x / align_aim_step_coef) + align_aim_step_coef / 2, 
                          floorf(cam_proj.y / align_aim_step_coef) + align_aim_step_coef / 2,

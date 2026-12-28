@@ -233,6 +233,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     if (!Enabled(weapon) || !actor->g_Alive() || !g_player_hud || !weapon->HudItemData() ||
         g_player_hud->attached_item(0) != weapon->HudItemData() ||
         g_player_hud->script_anim_part != u8(-1) || g_player_hud->script_anim_item_model ||
+        (UseClassic() && g_player_hud->script_anim_offset_factor > .001f) ||
         (!weapon->IsZoomed() && weapon->PipVisual().size <= 0.f) ||
         (g_hud && HUD().GetUI() && HUD().GetUI()->MainInputReceiver()))
     {
