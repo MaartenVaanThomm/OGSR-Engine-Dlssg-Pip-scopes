@@ -66,7 +66,6 @@
    "dry_weather": true,
    "frames": [],
    "min_class_pixels": {
-    "opaque": 20000,
     "unlit": 20000,
     "trees": 20000,
     "grass": 20000,

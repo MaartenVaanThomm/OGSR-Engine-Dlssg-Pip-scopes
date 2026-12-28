@@ -64,6 +64,11 @@ class V6Limits(unittest.TestCase):
             self.assertNotIn("water", view["min_class_pixels"], name)
             self.assertNotIn("no_water", view["faults"], name)
 
+    def test_day_lists_no_sunlit_class(self):  # overcast at 13:05: R4 has no sunlit pixel there
+        views = load("v6_r4_limits.json")["viewpoints"]
+        self.assertNotIn("opaque", views["day"]["min_class_pixels"])
+        self.assertIn("opaque", views["sun"]["min_class_pixels"])
+
     def test_every_view_is_dry(self):
         views = load("v6_r4_limits.json")["viewpoints"]
         self.assertEqual({n: v["time"] for n, v in views.items()},

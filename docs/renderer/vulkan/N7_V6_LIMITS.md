@@ -133,6 +133,10 @@ Reason: **vanilla Cordon has no water; the `pond` spot is a dry hollow** (confir
 
 **V6 has no vanilla water evidence.** Water is backed by V5's pond on OGSR with GA and by the GA water check on the final V6 build. The other vanilla levels with water (Garbage, Agroprom, Dark Valley, Army Warehouses, Yantar) are untested. The result page says the same; neither it nor any summary may say that water passes on vanilla.
 
+## No sunlit class in `day` and Val (revision of 28 December 2026)
+
+`opaque` (sunlit opaque surfaces) is removed from the minimums of `day`, and so from Val. Reason: under the fixed overcast 13:05 weather **R4 itself has no sunlit pixel there** (`r4-a` and `r4-sunless` differ in no pixel above 1/256), so the census could never meet it. The correction is made before any Vulkan run. `opaque` is listed and measured in `sun`. **Val therefore has no sunlit evidence of its own:** the AS Val is compared under unsunned light only.
+
 ## The `lamp` view (revision of 28 December 2026)
 
 Reason: **no visible self-lit surface in the views of that day (`day`, `night`, `sun`, `pond`, `shots`), measured in R4 before any Vulkan run.** `r4-a` and `r4-noemissive` differed in 0 pre-tonemap pixels in `day`, `sun` and `shots` and in at most 4 in `night`. The rules are unchanged; a sixth view is added so that the `self_lit` rule has something to gate.

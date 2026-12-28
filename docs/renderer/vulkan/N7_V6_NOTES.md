@@ -17,7 +17,7 @@ Claude Sonnet 5.6 (Claude Code), Vulkan N7 worker C. Added after `pond` turned o
 
 | Class or fault | View | Needed | Measured | Margin |
 |---|---|---|---|---|
-| `opaque` | `day` | 20000 | **0** | **none: the census refuses the view as listed** |
+| `opaque` | `day` | 20000 | **0** | removed from `day` and Val after this measurement (criteria) |
 | `unlit` / `grass` / `sky` / `weapon` / `ui` | `day` | 20000 | 5,257,282 / 230,007 / 939,221 / 895,252 / 351,628 | 263 / 11 / 47 / 45 / 18 |
 | `opaque` / `unlit` / `grass` / `sky` / `weapon` / `ui` | `sun` | 20000 | 2,359,088 / 1,649,910 / 192,435 / 2,253,631 / 917,736 / 408,445 | 118 / 82 / 9.6 / 113 / 46 / 20 |
 | `effects` / `sky` / `unlit` / `weapon` / `ui` | `shots` | 20000 | 897,148 / 2,275,787 / 3,989,286 / 924,277 / 385,897 | 45 / 114 / 199 / 46 / 19 |
@@ -31,7 +31,7 @@ Claude Sonnet 5.6 (Claude Code), Vulkan N7 worker C. Added after `pond` turned o
 
 | Not measurable from R4 | View | How we know it is there |
 |---|---|---|
-| `trees` (20000) | `day` | bare and leafy trees fill much of the R4 picture; the pixel count is first known at the blind check |
-| `local_lit` (20000) | `night` | the R4 picture shows the campfire and an NPC's torch beam; the lit area is not measured |
+| `trees` (20000) | `day` | **seen** in `scout2\day-r4-a`, frame 1000: bare and leafy trees behind the houses fill much of the upper picture; the pixel count is first known at the blind check |
+| `local_lit` (20000) | `night` | **seen** in `scout2\night-r4-a`, frame 1000: the campfire burns, and the barrel, the stones round it and the two stalkers facing it are brighter than their surroundings. One stalker also wears a headlamp, so the picture does not separate the two lights; the lit area is not measured |
 | `blend_linear` | `day` | R4 logs 6 transparent and 6 particle entries at play 1000, and the UI is blended; the pixels it turns bad are not measured |
 | `no_shafts` | `sun` | the shaft intensity is held at 0.15 and the sun lights this view; whether shafts change 200 pixels is not measured |
