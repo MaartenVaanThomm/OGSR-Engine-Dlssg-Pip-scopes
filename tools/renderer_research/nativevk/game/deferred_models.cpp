@@ -55,6 +55,8 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+// Last on purpose: it includes windows.h, whose macros must not reach the headers above.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 
 namespace gamevk
 {
@@ -1189,7 +1191,7 @@ struct DeferredModels::State
         slot.used = true;
         slot.preparedCmd = cmd;
         slot.nextStream = 0;
-        if (log)
+        if (log && vk_frame_log::on())
         {
             log("R5VK deferred models prepared slot=%u serial=%llu rigid=%u skin=%u hands=%u",
                 frame.slot, static_cast<unsigned long long>(frame.serial),

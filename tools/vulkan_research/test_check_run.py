@@ -116,6 +116,11 @@ class Check(unittest.TestCase):
         short.remove("x R5VK world presented")
         self.refused(f"{FRAMES - 1} play frames were presented", short)
 
+    def test_frame_log_off_is_not_a_run(self):
+        lines = [line for line in log(True) if line != "x R5VK world presented"]
+        self.refused("play frames were presented", lines + ["x R5VK frame log off",
+                                                           "x R5VK world first presented generation=1 serial=1"])
+
     def test_upload_check_off_is_not_a_run(self):
         placed = "x N7PLACE applied"
         missing = [x for x in log(True) if x != UPLOAD_ON] + [placed]

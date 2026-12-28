@@ -38,6 +38,7 @@
 //
 // Authors: DeepSeek V4.1 Flash (deepseek)
 
+#include "../../Include/vk_frame_log.h"
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -638,10 +639,13 @@ inline void logAccepted(uint32_t dev, bool pip, const level_rigid::Stream& rigid
         if (d.history)
             ++historyCount;
 
-    const uint64_t digest = level_rigid::digest(rigid);
-    const uint64_t key = keyHash(rigid);
-    Msg("%s", formatRigidLine(dev, pip, s.total, s.selected, s.multi, s.other, historyCount, digest).c_str());
-    Msg("%s", formatKeyLine(dev, pip, s.selected, key).c_str());
+    if (vk_frame_log::on())
+    {
+        const uint64_t digest = level_rigid::digest(rigid);
+        const uint64_t key = keyHash(rigid);
+        Msg("%s", formatRigidLine(dev, pip, s.total, s.selected, s.multi, s.other, historyCount, digest).c_str());
+        Msg("%s", formatKeyLine(dev, pip, s.selected, key).c_str());
+    }
     clearCounters(s);
 }
 

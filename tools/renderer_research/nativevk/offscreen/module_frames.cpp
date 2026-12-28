@@ -794,6 +794,8 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         }
     }
     const fs::path baseline = out / "world" / "f0";
+    check("the host runs with -r5_frame_log: frame log on and per-frame rows",
+        logged("R5VK frame log on") && logged("R5VK world presented "));
 
     // Height fog: nothing before fogNear, R4's formula beyond it.
     {
@@ -2288,6 +2290,55 @@ void menuMode(const Module& module, const fs::path& out)
     check("no level: no validation messages", logged("validationErrors=0 validationWarnings=0"));
 }
 
+// Without -r5_frame_log: no per-frame row, the first presented frame of each level
+// generation once, and the same planes as the run with the rows.
+void quietMode(const Module& module, const fs::path& out, const fs::path& baseline)
+{
+    const vk_game::Api& api = *module.api;
+    const scene::Level level;
+    const auto count = [](const char* text) {
+        size_t n = 0;
+        for (size_t at = lines.find(text); at != std::string::npos; at = lines.find(text, at + 1))
+            ++n;
+        return n;
+    };
+    SetEnvironmentVariableW(L"OGSR_VK_OUTPUT", nullptr);
+    lines.clear();
+    check("quiet: capture directory", captureRoot(out / "world"));
+    check("quiet: createDeferred", api.createDeferred(module.window, log, true));
+    for (const uint32_t generation : {101u, 102u})
+    {
+        const fs::path root = out / (generation == 101 ? "world" : "world2");
+        check("quiet: second capture directory", generation == 101 || captureRoot(root));
+        check("quiet: level", uploadLevel(api, level, generation));
+        for (const int32_t play : {0, 1})
+        {
+            scene::Options o;
+            o.worldGeneration = generation;
+            o.generation = generation == 101 ? 101 : 103; // as the "new" mode
+            o.capturePlay = play;
+            const scene::Frame frame(level, o);
+            submit(api, frame.frame, vk_frame::Status::Submitted, "", "quiet frame");
+        }
+        samePlanes("quiet frame", baseline, root / "f0");
+        check("quiet: unload", api.unloadWorld(generation));
+    }
+    check("quiet: destroy clean", api.destroy());
+    check("quiet: frame log off", logged("R5VK frame log off"));
+    check("quiet: one first presented line per generation", count("R5VK world first presented ") == 2);
+    for (const char* row : {"R5VK world presented ", "R5VK world recorded ", "R5VK sections recorded ",
+             "R5VK deferred lighting recorded ", "R5VK deferred surface prepared ",
+             "R5VK deferred surface recorded ", "R5VK deferred models prepared ",
+             "R5VK light targets prepared ", "R5VK flat presented ",
+             "R5VK drawcounts "})
+        check(std::string("quiet: no '") + row + "' row", !logged(row));
+    // Weather and model asset rows are written only for new uploads.
+    check("quiet: no weather row without an upload", !logged(" uploads=0"));
+    check("quiet: no model assets row without an upload", !logged("newImages=0 newGeometries=0"));
+    check("quiet: no validation messages", logged("validationErrors=0 validationWarnings=0"));
+    SetEnvironmentVariableW(L"OGSR_VK_WORLD_CAPTURE", nullptr);
+}
+
 // Planted frames must differ from the baseline in at least one pixel plane.
 bool planesDiffer(const fs::path& a, const fs::path& b)
 {
@@ -2304,6 +2355,10 @@ bool planesDiffer(const fs::path& a, const fs::path& b)
 
 int main(int argc, char** argv)
 {
+    // -r5_frame_log is for the module, which reads the process command line; it is not a host argument.
+    bool frameLog = false;
+    if (argc > 1 && !std::strcmp(argv[argc - 1], "-r5_frame_log"))
+        frameLog = true, --argc;
     const std::string mode = argc > 1 ? argv[1] : "";
     if (mode == "compare" && argc == 4)
     {
@@ -2347,10 +2402,21 @@ int main(int argc, char** argv)
         newMode(module, argv[3], argv[4]);
         swapchainMode(module, argv[3], fs::path(argv[3]) / "world" / "f0");
     }
+    else if (mode == "quiet" && argc == 5 && !frameLog && !fs::exists(argv[3]) && fs::is_directory(argv[4]))
+    {
+        Module module;
+        if (!module.open(argv[2]))
+        {
+            std::printf("FAIL module, ABI or window\n");
+            return 2;
+        }
+        quietMode(module, argv[3], argv[4]);
+    }
     else
     {
         std::printf("usage: n7_module_frames old <dll> <new outdir> | compare <dirA> <dirB> | "
-                    "new <dll> <new outdir> <olddir> | menu <dll> <new outdir>\n");
+                    "new <dll> <new outdir> <olddir> -r5_frame_log | menu <dll> <new outdir> | "
+                    "quiet <dll> <new outdir> <newdir>\\world\\f0\n");
         return 2;
     }
     std::printf("RESULT %s failures=%d\n", failures ? "fail" : "pass", failures);

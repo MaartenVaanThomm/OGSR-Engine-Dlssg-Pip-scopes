@@ -29,6 +29,8 @@
 #include <cstring>
 #include <stdexcept>
 #include <utility>
+// Last on purpose: it includes windows.h, whose macros must not reach the headers above.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 
 namespace gamevk
 {
@@ -443,7 +445,7 @@ struct LightTargets::State
         epochSerial = frame.serial;
         sampled = sampledEpoch;
         ready = true;
-        if (log)
+        if (log && vk_frame_log::on())
             log("R5VK light targets prepared slot=%u serial=%llu extent=%ux%u sampled=%u",
                 boundSlot, static_cast<unsigned long long>(epochSerial), width, height,
                 sampledEpoch ? 1u : 0u);

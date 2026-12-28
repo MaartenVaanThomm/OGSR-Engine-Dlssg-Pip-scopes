@@ -54,6 +54,8 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+// Last on purpose: it includes windows.h, whose macros must not reach the headers above.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 
 namespace gamevk
 {
@@ -763,7 +765,7 @@ struct DeferredLighting::State
 
         slot.lastSerial = frame.serial;
         slot.used = true;
-        if (log)
+        if (log && vk_frame_log::on())
         {
             log("R5VK deferred lighting recorded slot=%u serial=%llu lights=%u extent=%ux%u",
                 frame.slot, static_cast<unsigned long long>(frame.serial), packet.lightCount,

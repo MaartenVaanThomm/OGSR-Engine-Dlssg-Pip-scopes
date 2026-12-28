@@ -36,6 +36,8 @@ HEAD = ['CommandLine: ["xrEngine.exe" -vk_validation ]',
 TAIL = 'R5VK game teardown begun validationErrors=0 validationWarnings=0'
 OWNER_HEAD = ['CommandLine: ["xrEngine.exe" -renderer_r5_vk]', 'R5VK game device ready extent=1 validation=0',
               'R5VK frame log off', 'R5VK light image upload verify=on']
+OWNER_FIRST = 'R5VK world first presented generation=1 serial=1'
+OWNER_TAIL = 'R5VK game teardown begun=9 presented=9 validationErrors=0 validationWarnings=0'
 FRAME = ('R5VK world presented generation=1', 1)
 QUIET = ('R5VK other', 1)
 SECTIONS = 'R5VK sections recorded wallmarks=1 emissive=0 equipment=1 grass=%d lods=1'
@@ -312,7 +314,7 @@ class Checker(unittest.TestCase):
             self.assertEqual(check.main(['', str(game), str(code), 'A']), 1)
 
     def test_owner_session_needs_the_renderer_line_and_a_clean_end(self):
-        vulkan = '\n'.join(OWNER_HEAD + [FRAME[0], 'R5VK collect NOT DRAWN scope_lens', TAIL])
+        vulkan = '\n'.join(OWNER_HEAD + [OWNER_FIRST, 'R5VK collect NOT DRAWN scope_lens', OWNER_TAIL])
         r4 = f'CommandLine: ["xrEngine.exe" -nodlssg]\n* [DLSS-G Bridge] Disabled ({check.R4_PROOF}).'
 
         def result(text, renderer, code='0'):
@@ -322,7 +324,7 @@ class Checker(unittest.TestCase):
             self.assertTrue(result(text, renderer)[0], result(text, renderer)[1])
             self.assertFalse(result(text, renderer, '1')[0])
             self.assertFalse(result(text + '\nLEVELIVE error x', renderer)[0])
-        self.assertFalse(result(vulkan.replace(FRAME[0], ''), 'Vulkan')[0])
+        self.assertFalse(result(vulkan.replace(OWNER_FIRST, ''), 'Vulkan')[0])
         self.assertFalse(result('no renderer line at all', 'R4')[0])
         self.assertFalse(result(r4 + '\nR5VK requested=renderer_r5_vk', 'R4')[0])
         self.assertIn('OPEN NOT DRAWN new_name', result(vulkan + '\nR5VK collect NOT DRAWN new_name', 'Vulkan')[1])
@@ -356,7 +358,7 @@ class Checker(unittest.TestCase):
             self.assertEqual(check.main(['', '--pins', str(listing)]), 1)
 
     def test_owner_session_needs_every_line(self):
-        lines = OWNER_HEAD + [check.WORLD + 'generation=1', TAIL]
+        lines = OWNER_HEAD + [OWNER_FIRST, OWNER_TAIL]
 
         def report(body):
             out, verdict = check.check_owner('\n'.join(body), '0', 'Vulkan')
@@ -370,20 +372,44 @@ class Checker(unittest.TestCase):
                 continue
             self.assertEqual(report(lines[:drop] + lines[drop + 1:])[0], 'FAIL', lines[drop])
         for old, new in (('validation=0', 'validation=1'), ('verify=on', 'verify=off'), ('log off', 'log on'),
-                         ('validationErrors=0', 'validationErrors=1')):
+                         ('validationErrors=0', 'validationErrors=1'),
+                         ('presented=9', 'presented=0')):
             self.assertEqual(report([line.replace(old, new) for line in lines])[0], 'FAIL', new)
         self.assertEqual(report(lines + ['R5VK game validation error: VUID-x bad'])[0], 'FAIL')
         self.assertEqual(report(lines + ['LEVELIVE error x'])[0], 'FAIL')
 
     def test_owner_has_three_results(self):
         def result(*extra, code='0'):
-            lines = OWNER_HEAD + [check.WORLD + 'generation=1'] + list(extra) + [TAIL]
+            lines = OWNER_HEAD + [OWNER_FIRST] + list(extra) + [OWNER_TAIL]
             return check.check_owner('\n'.join(lines), code, 'Vulkan')[1]
         self.assertEqual(result('R5VK collect NOT DRAWN scope_lens', 'R5VK collect NOT DRAWN rain'), 'PASS')
         self.assertEqual(result('R5VK collect NOT DRAWN height_fog_off'), 'OPEN')
         self.assertEqual(result('R5VK collect NOT DRAWN texture_filter_change aniso=4'), 'OPEN')
         self.assertEqual(result('R5VK collect NOT DRAWN height_fog_off', code='1'), 'FAIL')
         self.assertEqual(check.OWNER_CODES, {'PASS': 0, 'FAIL': 1, 'OPEN': 3})
+
+    def test_frame_log_off_refuses_every_part(self):
+        for part in ('R', 'A', 'B1', 'B2', 'G'):
+            body = log(part, lambda lines: without('R5VK sections recorded')(
+                without('R5VK flat presented')(without('R5VK world presented')(lines))))
+            self.assertFalse(check.check(body, '0', part)[1], part)
+
+    def test_owner_reports_begun_and_presented(self):
+        def report(teardown):
+            out, verdict = check.check_owner('\n'.join(OWNER_HEAD + [OWNER_FIRST, teardown]), '0', 'Vulkan')
+            return verdict, '\n'.join(out)
+        verdict, text = report(OWNER_TAIL.replace('begun=9', 'begun=14'))
+        self.assertEqual(verdict, 'PASS', text)
+        self.assertIn('teardown begun=14 presented=9', text)
+        verdict, text = report(OWNER_TAIL.replace('begun=9', 'begun=15'))
+        self.assertEqual(verdict, 'OPEN', text)
+        self.assertIn('teardown begun=15 presented=9', text)
+        self.assertEqual(report(OWNER_TAIL.replace('begun=9 ', ''))[0], 'OPEN')
+
+    def test_owner_first_presented_needs_generation_and_serial(self):
+        for line in ('R5VK world first presented ', 'R5VK world first presented generation=1',
+                     'R5VK world first presented serial=1', 'R5VK world first presented generation=x serial=1'):
+            self.assertEqual(check.check_owner('\n'.join(OWNER_HEAD + [line, OWNER_TAIL]), '0', 'Vulkan')[1], 'FAIL', line)
 
     # The closing review's B10 probes (V6_CRITERIA_CLOSING.md).
     def test_probe_done_moved_to_the_front(self):

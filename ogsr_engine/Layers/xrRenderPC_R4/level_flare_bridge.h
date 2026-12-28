@@ -3,6 +3,7 @@
 // its gates on the same CLensFlare state.
 #pragma once
 
+#include "../../Include/vk_frame_log.h"
 #include "../../Include/level_backend.h"
 #include "../../Include/level_flare.h"
 #include "../../Include/level_image_cache.h"
@@ -128,7 +129,8 @@ inline std::optional<level_flare::Quad> capture(u32 dev, u32 play, bool pip)
             result = std::move(quad);
         }
     }
-    Msg("LEVELFLARE %u %u %s draws=%u reason=%s", dev, play, pip ? "pip" : "main", result ? 1u : 0u, reason);
+    if (vk_frame_log::on())
+        Msg("LEVELFLARE %u %u %s draws=%u reason=%s", dev, play, pip ? "pip" : "main", result ? 1u : 0u, reason);
     return result;
 }
 
@@ -164,7 +166,8 @@ inline std::optional<level_flare::Quad> captureSunDisc(u32 dev, u32 play, bool p
             result = std::move(quad);
         }
     }
-    Msg("LEVELSUNDISC %u %u %s draws=%u reason=%s", dev, play, pip ? "pip" : "main", result ? 1u : 0u, reason);
+    if (vk_frame_log::on())
+        Msg("LEVELSUNDISC %u %u %s draws=%u reason=%s", dev, play, pip ? "pip" : "main", result ? 1u : 0u, reason);
     return result;
 }
 } // namespace level_flare_bridge

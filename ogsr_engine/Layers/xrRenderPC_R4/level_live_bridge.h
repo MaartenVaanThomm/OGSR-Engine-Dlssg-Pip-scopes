@@ -179,6 +179,7 @@
 // Forward rows by DeepSeek V4.1 Flash (OpenCode Go)
 // Water rows by Claude Haiku 5.5
 
+#include "../../Include/vk_frame_log.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -1702,36 +1703,38 @@ inline void logSunAccepted(
     const level_local::Stream& local,
     const level_skin::Stream& equipment,
     bool sampled) {
-    for (uint32_t c = 0; c < 3u; ++c) {
-        const level_shadow::Cascade& cascade = stream.cascades[c];
-        std::string line = "LEVELSUN ";
-        level_live::appendU32(line, dev);
-        line.push_back(' ');
-        level_live::appendU32(line, play);
-        line.push_back(' ');
-        line += pip ? "pip" : "main";
-        line.push_back(' ');
-        level_live::appendU32(line, c);
-        line.push_back(' ');
-        level_live::appendU32(line, static_cast<uint32_t>(cascade.statics.size()));
-        line.push_back(' ');
-        level_live::appendU32(line, cascade.treeBatches);
-        line.push_back(' ');
-        level_live::appendU32(line, cascade.treeInstances);
-        line.push_back(' ');
-        level_live::appendU32(line, cascade.dynamic);
-        line.push_back(' ');
-        level_live::appendU32(line, pending[c]);
-        uint32_t words[16] = {};
-        static_assert(sizeof(words) == sizeof(cascade.transform), "sun row must copy 16 transform words");
-        std::memcpy(words, cascade.transform, sizeof(words));
-        char hex[9];
-        for (uint32_t w = 0; w < 16u; ++w) {
-            std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(words[w]));
+    if (vk_frame_log::on()) {
+        for (uint32_t c = 0; c < 3u; ++c) {
+            const level_shadow::Cascade& cascade = stream.cascades[c];
+            std::string line = "LEVELSUN ";
+            level_live::appendU32(line, dev);
             line.push_back(' ');
-            line += hex;
+            level_live::appendU32(line, play);
+            line.push_back(' ');
+            line += pip ? "pip" : "main";
+            line.push_back(' ');
+            level_live::appendU32(line, c);
+            line.push_back(' ');
+            level_live::appendU32(line, static_cast<uint32_t>(cascade.statics.size()));
+            line.push_back(' ');
+            level_live::appendU32(line, cascade.treeBatches);
+            line.push_back(' ');
+            level_live::appendU32(line, cascade.treeInstances);
+            line.push_back(' ');
+            level_live::appendU32(line, cascade.dynamic);
+            line.push_back(' ');
+            level_live::appendU32(line, pending[c]);
+            uint32_t words[16] = {};
+            static_assert(sizeof(words) == sizeof(cascade.transform), "sun row must copy 16 transform words");
+            std::memcpy(words, cascade.transform, sizeof(words));
+            char hex[9];
+            for (uint32_t w = 0; w < 16u; ++w) {
+                std::snprintf(hex, sizeof(hex), "%08x", static_cast<unsigned>(words[w]));
+                line.push_back(' ');
+                line += hex;
+            }
+            Msg("%s", line.c_str());
         }
-        Msg("%s", line.c_str());
     }
     if (sampled) {
         std::string windLine = "LEVELSUNWIND ";
@@ -3309,15 +3312,16 @@ inline void commit(
                 recomputeWvp(draw.model.wvp, draw.model.world);
         for (auto& draw : view.transparent.distort)
             recomputeWvp(draw.model.wvp, draw.model.world);
-        Msg("LEVELFRAME frame=%u play=%u view=main gen=%u phase=%u period=%u "
-            "jx=%.6f jy=%.6f px=%.6f py=%.6f hist=%d prev=%d aa=%d",
-            view.frameRecord.frame, view.frameRecord.play,
-            view.frameRecord.generation, view.frameRecord.jitterPhase,
-            view.frameRecord.jitterPeriod, jx, jy,
-            view.frameRecord.jitterX, view.frameRecord.jitterY,
-            view.frameRecord.historyValid ? 1 : 0,
-            s.hasPrevViewProjection[0] ? 1 : 0,
-            view.frameRecord.aaEnabled ? 1 : 0);
+        if (vk_frame_log::on())
+            Msg("LEVELFRAME frame=%u play=%u view=main gen=%u phase=%u period=%u "
+                "jx=%.6f jy=%.6f px=%.6f py=%.6f hist=%d prev=%d aa=%d",
+                view.frameRecord.frame, view.frameRecord.play,
+                view.frameRecord.generation, view.frameRecord.jitterPhase,
+                view.frameRecord.jitterPeriod, jx, jy,
+                view.frameRecord.jitterX, view.frameRecord.jitterY,
+                view.frameRecord.historyValid ? 1 : 0,
+                s.hasPrevViewProjection[0] ? 1 : 0,
+                view.frameRecord.aaEnabled ? 1 : 0);
     }
     std::memcpy(view.frameRecord.viewProjection, view.viewProjection,
         sizeof(view.frameRecord.viewProjection));
@@ -3440,16 +3444,17 @@ inline void commit(
         // for this PiP view, logged every PiP frame so cadence (one
         // line per committed PiP frame) and bounds can be checked
         // against R4's R4LENS rect offline.
-        Msg("LEVELPIP frame=%u play=%u active=%d rect=%d,%d %dx%d "
-            "lens=%d circle=%.6f,%.6f r=%.6f shade=%.6f",
-            view.frame, view.play, view.pipSampling.active ? 1 : 0,
-            view.pipSampling.bounds.x, view.pipSampling.bounds.y,
-            view.pipSampling.bounds.width, view.pipSampling.bounds.height,
-            view.lens.active ? 1 : 0,
-            static_cast<double>(view.lens.circle.centerX),
-            static_cast<double>(view.lens.circle.centerY),
-            static_cast<double>(view.lens.circle.radius),
-            static_cast<double>(view.lens.eyecupShade));
+        if (vk_frame_log::on())
+            Msg("LEVELPIP frame=%u play=%u active=%d rect=%d,%d %dx%d "
+                "lens=%d circle=%.6f,%.6f r=%.6f shade=%.6f",
+                view.frame, view.play, view.pipSampling.active ? 1 : 0,
+                view.pipSampling.bounds.x, view.pipSampling.bounds.y,
+                view.pipSampling.bounds.width, view.pipSampling.bounds.height,
+                view.lens.active ? 1 : 0,
+                static_cast<double>(view.lens.circle.centerX),
+                static_cast<double>(view.lens.circle.centerY),
+                static_cast<double>(view.lens.circle.radius),
+                static_cast<double>(view.lens.eyecupShade));
     }
 
     // Live per-view 3DSS reticle draw export (main view only, inactive in legacy/unzoomed).
@@ -3625,21 +3630,23 @@ inline void commit(
             view.wallmarks, view.particles, view.forward, view.emissive, view.transparent,
             view.meadow, view.local, view.equipment, sampled);
 
-    const std::string line = level_live::formatViewLine(
-        view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,
-        view.draws.data(), view.draws.size(), view.viewProjection);
-    Msg("%s", line.c_str());
-    const std::string lodLine = level_live::formatLodLine(
-        view.frame, view.pip, s.progressiveCount, s.progressive.state);
-    Msg("%s", lodLine.c_str());
-    if (s.foliageActive)
-        Msg("%s", formatTreeLine(view.frame, view.pip, s.zeroTriangles, view.trees).c_str());
+    if (vk_frame_log::on()) {
+        const std::string line = level_live::formatViewLine(
+            view.frame, view.play, view.pip, sector, s.generation, view.width, view.height,
+            view.draws.data(), view.draws.size(), view.viewProjection);
+        Msg("%s", line.c_str());
+        const std::string lodLine = level_live::formatLodLine(
+            view.frame, view.pip, s.progressiveCount, s.progressive.state);
+        Msg("%s", lodLine.c_str());
+        if (s.foliageActive)
+            Msg("%s", formatTreeLine(view.frame, view.pip, s.zeroTriangles, view.trees).c_str());
+    }
     if (view.pipWind && sampled)
         for (const auto& tree : view.trees)
             logTreeWind(view, tree, view.draws[tree.ordinal].visual, "accepted");
     if (!view.pip && sampled && (view.mainWind || view.mainTreeAlphaRef || traceMainFoliage()))
         logMainFoliage(view);
-    if (s.atmosphereActive)
+    if (s.atmosphereActive && vk_frame_log::on())
         Msg("%s", formatSkyLine(view.frame, view.pip, view.atmosphere).c_str());
     // N6 M1: accepted-view rows follow the view's LEVELSKY row exactly.
     if (rigid)

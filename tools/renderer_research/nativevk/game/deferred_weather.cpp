@@ -39,6 +39,8 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+// Last on purpose: it includes windows.h, whose macros must not reach the headers above.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 
 static_assert(vk_game::version == 17, "Vulkan DeferredWeather requires deferred packet ABI 17");
 static_assert(2 * sizeof(level_weather::Constants) == 512,
@@ -1782,7 +1784,8 @@ struct DeferredWeather::State
         render(frame, slot, targets, clouds, weatherPacket.weatherDome.indexCount, disc);
 
         lastSerial[slot] = frame.serial;
-        if (log)
+        // An upload is an event and is always written; ordinary frames are per-frame rows.
+        if (log && (uploads || vk_frame_log::on()))
         {
             log("R5VK weather slot=%u serial=%llu extent=%ux%u sampled=%u clouds=%u uploads=%u",
                 slot, static_cast<unsigned long long>(frame.serial), frame.extent.width,
