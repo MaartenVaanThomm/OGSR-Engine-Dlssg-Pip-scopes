@@ -25,6 +25,7 @@
 // different shape is an alias conflict and throws. Ordinary frames copy
 // nothing: prepare() stages and uploads exactly the not-yet-resident entries.
 
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "deferred_model_assets.h"
 
 #include "buffers.h"
@@ -915,7 +916,7 @@ struct DeferredModelAssets::State
             // Ordinary frame: nothing to upload, no copies, no barriers.
             resolveOrdinals(slot, packet, nullptr, nullptr);
             markPrepared(slot, frame);
-            if (log)
+            if (log && vk_frame_log::on())
             {
                 log("R5VK deferred model assets prepared slot=%u serial=%llu newImages=0 newGeometries=0",
                     frame.slot, static_cast<unsigned long long>(frame.serial));
@@ -1094,7 +1095,7 @@ struct DeferredModelAssets::State
         totalImageBytes = nextTotalImageBytes;
         totalGeometryBytes = nextTotalGeometryBytes;
         markPrepared(slot, frame);
-        if (log)
+        if (log && vk_frame_log::on())
         {
             log("R5VK deferred model assets prepared slot=%u serial=%llu newImages=%llu newGeometries=%llu",
                 frame.slot, static_cast<unsigned long long>(frame.serial),

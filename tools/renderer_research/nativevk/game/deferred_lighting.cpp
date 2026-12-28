@@ -38,6 +38,7 @@
 // (288-byte constants mirror, 64 KiB raw light rows, flushed after fill) and
 // three descriptor sets updated only for the slot being recorded.
 
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "deferred_lighting.h"
 
 #include "buffers.h"
@@ -763,7 +764,7 @@ struct DeferredLighting::State
 
         slot.lastSerial = frame.serial;
         slot.used = true;
-        if (log)
+        if (log && vk_frame_log::on())
         {
             log("R5VK deferred lighting recorded slot=%u serial=%llu lights=%u extent=%ux%u",
                 frame.slot, static_cast<unsigned long long>(frame.serial), packet.lightCount,

@@ -23,6 +23,7 @@
 // the shader entry names, bindings and 256-byte WeatherConstants layout
 // follow compile_deferred.py and the generated game_deferred_spv.h.
 
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "deferred_weather.h"
 
 #include "buffers.h"
@@ -1782,7 +1783,7 @@ struct DeferredWeather::State
         render(frame, slot, targets, clouds, weatherPacket.weatherDome.indexCount, disc);
 
         lastSerial[slot] = frame.serial;
-        if (log)
+        if (log && vk_frame_log::on())
         {
             log("R5VK weather slot=%u serial=%llu extent=%ux%u sampled=%u clouds=%u uploads=%u",
                 slot, static_cast<unsigned long long>(frame.serial), frame.extent.width,

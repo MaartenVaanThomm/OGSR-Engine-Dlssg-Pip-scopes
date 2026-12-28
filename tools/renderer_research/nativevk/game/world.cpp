@@ -18,6 +18,7 @@
 // armed boot/re-arm ID sampled usage, N6 dynamic sentinel/packet-count/
 // capturePlay/draw-limit validation parity) by Gemini 4 Hydrogen (Medium),
 // 15 December 2026.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "world.h"
 #include "flat.h"
 #include "level_gpu.h"
@@ -2342,7 +2343,7 @@ void World::recordFrame(const vkwsi::Frame& frame, const float* vp, const level_
 #if defined(OGSR_VK_TEST_LABEL)
     testlabel::record(cmd, frame.image, frame.view, frame.extent);
 #endif
-    if (s.log)
+    if (s.log && vk_frame_log::on())
         s.log("R5VK world recorded generation=%u extent=%ux%u draws=%u triangles=%llu slot=%u serial=%llu",
             s.generation, frame.extent.width, frame.extent.height, count, triangles, frame.slot, frame.serial);
 }
@@ -2742,7 +2743,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
             };
         accumulation = stage->record(cmd, casters, light, frame.extent, glow);
     }
-    if (sections && s.log)
+    if (sections && s.log && vk_frame_log::on())
         s.log("R5VK sections recorded wallmarks=%u emissive=%u equipment=%u grass=%u lods=%u", wallmarkDraws,
             emissiveDraws, equipmentDraws, grassDraws, lodDraws);
     gamevk::SunDisc disc{};
@@ -2828,7 +2829,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
     if (slot.display)
     {
         slot.display->capturePresented(cmd, frame.image);
-        if (s.log && scene.capturePlay >= 0)
+        if (s.log && scene.capturePlay >= 0 && vk_frame_log::on())
         {
             const submit::DrawCounts c = submit::blendedCounts(sections->frame->views[0]);
             s.log("R5VK drawcounts play=%d forward=%u wallmarks=%u emissive=%u particles=%u transparent=%u glass=%u "
@@ -2846,7 +2847,7 @@ void World::recordDeferred(const vkwsi::Frame& frame, const vk_game::FlatScene& 
             planted::switched);
     }
 #endif
-    if (s.log)
+    if (s.log && vk_frame_log::on())
         s.log("R5VK world recorded generation=%u extent=%ux%u draws=%u triangles=%llu slot=%u serial=%llu",
             s.generation, frame.extent.width, frame.extent.height, scene.count, triangles, frame.slot, frame.serial);
 }

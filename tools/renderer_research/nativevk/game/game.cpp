@@ -18,6 +18,7 @@
 // mistral-large-4-0 (Mistral Vibe, T3 Code sub-agent), 15 December 2026.
 // N71Host2 deferred boot/generation gating & state-tracking fixes by
 // Gemini 4 Hydrogen (Medium), 15 December 2026.
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "display_chain.h"
 #include "display_stage.h"
 #include "planted.h"
@@ -137,6 +138,23 @@ struct Renderer
     uint32_t lastGeneration = 0;
     vkwsi::Presenter presenter;
     vkwsi::Frame frame{};
+
+    uint64_t firstPresentedGeneration = UINT64_MAX;
+
+    // The first presented world frame of a level generation is always written; the others are per-frame rows.
+    void worldPresented(uint32_t generation, unsigned long long serial)
+    {
+        if (!log)
+            return;
+        if (firstPresentedGeneration != generation)
+        {
+            firstPresentedGeneration = generation;
+            log("R5VK world first presented generation=%u serial=%llu", generation, serial);
+        }
+        if (vk_frame_log::on())
+            log("R5VK world presented generation=%u serial=%llu", generation, serial);
+    }
+
     uint64_t reportedPresents = 0;
     VkExtent2D reportedExtent{};
     bool open = false;
@@ -609,8 +627,7 @@ struct Renderer
         if (result.status != vkwsi::Status::Ok && result.status != vkwsi::Status::Suboptimal)
             return fail(tree ? "tree frame did not present" : "world diagnostic did not present");
         world->submitted(worldFrame);
-        if (log)
-            log("R5VK world presented generation=%u serial=%llu", generation, worldFrame.serial);
+        worldPresented(generation, worldFrame.serial);
         return true;
     }
 
@@ -724,8 +741,7 @@ struct Renderer
         if (result.status != vkwsi::Status::Ok && result.status != vkwsi::Status::Suboptimal)
             return fail("deferred frame did not present");
         world->submitted(worldFrame);
-        if (log)
-            log("R5VK world presented generation=%u serial=%llu", scene->generation, worldFrame.serial);
+        worldPresented(scene->generation, worldFrame.serial);
         return true;
     }
 
@@ -995,9 +1011,9 @@ struct Renderer
         flatOutput->issued = uiResult.issued;
         flatOutput->digest = uiResult.digest;
 
-        if (scene && log)
-            log("R5VK world presented generation=%u serial=%llu", scene->generation, vkFrame.serial);
-        if (log)
+        if (scene)
+            worldPresented(scene->generation, vkFrame.serial);
+        if (log && vk_frame_log::on())
             log("R5VK flat presented dev=%u serial=%llu menu=%u count=%u",
                 uiFrame.deviceFrame, vkFrame.serial, uiFrame.menu ? 1u : 0u, uiResult.issued);
         return true;
@@ -1301,9 +1317,10 @@ struct Renderer
             report(vk_frame::Status::Skipped, "present_out_of_date");
         else
             report(vk_frame::Status::Submitted, "");
-        if (log)
-            log("R5VK world %s generation=%u serial=%llu", dropped ? "dropped" : "presented", scene.generation,
-                target.serial);
+        if (!dropped)
+            worldPresented(scene.generation, target.serial);
+        else if (log && vk_frame_log::on())
+            log("R5VK world dropped generation=%u serial=%llu", scene.generation, target.serial);
         return true;
     }
 
@@ -1374,9 +1391,11 @@ struct Renderer
         if (deferred && !readInjections(validation))
             return false;
 
-        if (log)
+        if (log) {
             log("R5VK game ready hwnd=%p slots=%u validation=%u", static_cast<void*>(window), frameSlots,
                 static_cast<unsigned>(context.validationActive));
+            log("R5VK frame log %s", vk_frame_log::on() ? "on" : "off");
+        }
         return true;
     }
 

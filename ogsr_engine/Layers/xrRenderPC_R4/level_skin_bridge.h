@@ -65,6 +65,7 @@
 //
 // Authors: DeepSeek V4.1 Flash 1017 (deepseek)
 
+#include "../../Include/vk_frame_log.h"
 #include <set>
 #include <string>
 #include <cmath>
@@ -1025,7 +1026,8 @@ inline void logAccepted(uint32_t dev, bool pip, const level_skin::Stream& skin)
         if (d.history)
             ++history;
     }
-    Msg("%s", formatLine(dev, pip, s.selected, history, level_skin::digest(skin), level_skin::keyDigest(skin)).c_str());
+    if (vk_frame_log::on())
+        Msg("%s", formatLine(dev, pip, s.selected, history, level_skin::digest(skin), level_skin::keyDigest(skin)).c_str());
     s.stream = level_skin::Stream{};
     s.offered = 0;
     s.selected = 0;

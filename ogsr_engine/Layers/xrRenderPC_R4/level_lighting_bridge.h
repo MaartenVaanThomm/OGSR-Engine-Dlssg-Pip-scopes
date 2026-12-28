@@ -114,6 +114,7 @@
 // GLM 5.3 Flash (Z.ai, T3 Code); N7 M4 fx arm by GLM 5.3 Flash (Z.ai,
 // T3 Code)
 
+#include "../../Include/vk_frame_log.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -943,7 +944,8 @@ inline void logAccepted(uint32_t dev, bool pip, const level_lighting::Stream& st
         Msg("%s", line.c_str());
         return;
     }
-    Msg("%s", formatLine(dev, pip, stream).c_str());
+    if (vk_frame_log::on())
+        Msg("%s", formatLine(dev, pip, stream).c_str());
     if (sampled)
         logReceipt(dev, pip, stream);
 }

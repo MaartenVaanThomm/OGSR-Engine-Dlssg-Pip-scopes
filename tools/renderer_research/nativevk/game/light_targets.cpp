@@ -22,6 +22,7 @@
 // after the caller's fence wait. It never submits, never waits and never owns
 // queue objects.
 
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "light_targets.h"
 
 #include "buffers.h"
@@ -443,7 +444,7 @@ struct LightTargets::State
         epochSerial = frame.serial;
         sampled = sampledEpoch;
         ready = true;
-        if (log)
+        if (log && vk_frame_log::on())
             log("R5VK light targets prepared slot=%u serial=%llu extent=%ux%u sampled=%u",
                 boundSlot, static_cast<unsigned long long>(epochSerial), width, height,
                 sampledEpoch ? 1u : 0u);

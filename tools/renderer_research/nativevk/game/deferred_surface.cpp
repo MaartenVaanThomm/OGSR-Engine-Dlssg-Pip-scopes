@@ -35,6 +35,7 @@
 // descriptor pool with its per-draw sets (reset only for the fenced slot)
 // and the prepared draw metadata.
 
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "deferred_surface.h"
 
 #include "n7_spv.h"
@@ -1124,7 +1125,7 @@ struct DeferredSurface::State
         slot.used = true;
         slot.prepared = true;
         slot.recorded = false;
-        if (log)
+        if (log && vk_frame_log::on())
         {
             log("R5VK deferred surface prepared slot=%u serial=%llu draws=%u trees=%u",
                 frame.slot, static_cast<unsigned long long>(frame.serial), scene.count, trees);
@@ -1211,7 +1212,7 @@ struct DeferredSurface::State
                 static_cast<int32_t>(meta.baseVertex), 0);
         }
         slot.recorded = true;
-        if (log)
+        if (log && vk_frame_log::on())
         {
             log("R5VK deferred surface recorded slot=%u serial=%llu draws=%u",
                 frame.slot, static_cast<unsigned long long>(frame.serial), count);

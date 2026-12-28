@@ -35,6 +35,7 @@
 // level_model_surface::isPN, changing only when the selection changes, the
 // Vulkan translation of the DX12 PSO/topology pair.
 
+#include "../../../../ogsr_engine/Include/vk_frame_log.h"
 #include "deferred_models.h"
 
 #include "buffers.h"
@@ -1189,7 +1190,7 @@ struct DeferredModels::State
         slot.used = true;
         slot.preparedCmd = cmd;
         slot.nextStream = 0;
-        if (log)
+        if (log && vk_frame_log::on())
         {
             log("R5VK deferred models prepared slot=%u serial=%llu rigid=%u skin=%u hands=%u",
                 frame.slot, static_cast<unsigned long long>(frame.serial),
