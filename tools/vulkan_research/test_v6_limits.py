@@ -48,10 +48,17 @@ class V6Limits(unittest.TestCase):
         self.assertIn("val_r4_empty_entries", v6["viewpoints"]["day"])
         self.assertIn("level_sha256", v6["viewpoints"]["pond"])
 
+    def test_the_lamp_view(self):
+        views = load("v6_r4_limits.json")["viewpoints"]
+        self.assertEqual([n for n, v in views.items() if "self_lit" in v["min_class_pixels"]], ["lamp"])
+        lamp = views["lamp"]
+        self.assertFalse({"effects", "water"} & set(lamp["min_class_pixels"]))
+        self.assertEqual((lamp["faults"], lamp["control"], lamp["shared_fault"]), ({}, False, False))
+
     def test_every_view_is_dry(self):
         views = load("v6_r4_limits.json")["viewpoints"]
         self.assertEqual({n: v["time"] for n, v in views.items()},
-                         {"day": "13:05", "night": "23:00", "sun": "08:00", "pond": "13:05", "shots": "13:05"})
+                         {"day": "13:05", "night": "23:00", "sun": "08:00", "pond": "13:05", "shots": "13:05", "lamp": "13:05"})
         self.assertTrue(all(v["dry_weather"] for v in views.values()))
 
 

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """V6 freeze: refuses a release DLL that still has the fault switches (or a test DLL without them), and
-prints the hashes and the scorer digest the limits pin. `blind` checks the six blind reports and the sun
+prints the hashes and the scorer digest the limits pin. `blind` checks the seven blind reports and the sun
 R4 highlight repeat and writes the record the full score and the preview need. `summary` is V6's result.
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C
 
     v6_freeze.py pins --exe xrEngine.exe --release renderer_r5_vk.dll --test renderer_r5_vk_planted.dll
                       --launcher Run-V6.ps1 --launcher Run-V6Val.ps1
-    v6_freeze.py blind day.json night.json sun.json pond.json shots.json val.json --highlight repeat.json
+    v6_freeze.py blind day.json night.json sun.json pond.json shots.json lamp.json val.json --highlight repeat.json
                        --out blind.json
-    v6_freeze.py summary day.json night.json sun.json pond.json shots.json val.json --highlight full.json
+    v6_freeze.py summary day.json night.json sun.json pond.json shots.json lamp.json val.json --highlight full.json
 Exit: 0 done, 2 refused.
 """
 import argparse
@@ -24,7 +24,7 @@ SWITCH = b"OGSR_VK_V5_FAULT"
 SHARED = b"OGSR_VK_V5_FAULT_FROM"  # M02: the shared control and fault switch must be merged
 FAULTS = ("blend_linear", "encode_twice", "no_grass", "weapon_full_depth", "exposure_110", "no_shafts",
           "no_bloom", "no_sprite", "no_water", "no_particles", "menu_resets_exposure")  # planted.h
-VIEWS = ("day", "night", "sun", "pond", "shots")
+VIEWS = ("day", "night", "sun", "pond", "shots", "lamp")
 VAL_PASSED = "comparison passed, no control or fault run"
 
 
@@ -44,7 +44,7 @@ def pins(exe, release, test, launchers=()):
             "launcher_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in launchers}}
 
 
-def six(reports):
+def seven(reports):
     """One report of each view and one of Val, all under one limits file and scorer."""
     main = [r for r in reports if not r["val"]]
     val = [r for r in reports if r["val"]]
@@ -68,7 +68,7 @@ def check_highlight(highlight, reports, limits_sha256, side):
 
 def blind(reports, highlight):
     """B1: what the full score and the preview require."""
-    _, limits_sha256, scorer_sha256 = six(reports)
+    _, limits_sha256, scorer_sha256 = seven(reports)
     for report in reports:
         if report["status"] != "gate_passed" or report["vulkan_scored"] or report["failures"]:
             raise ValueError(f"{report['viewpoint']}{' --val' if report['val'] else ''}: not a passed blind check "
@@ -79,8 +79,8 @@ def blind(reports, highlight):
 
 
 def summary(reports, highlight):
-    """The result: five full gate_passed reports, the Val verdict and the full sun highlight check."""
-    main, limits_sha256, scorer_sha256 = six(reports)
+    """The result: six full gate_passed reports, the Val verdict and the full sun highlight check."""
+    main, limits_sha256, scorer_sha256 = seven(reports)
     for report in reports:
         want = VAL_PASSED if report["val"] else "gate_passed"
         name = f"{report['viewpoint']}{' --val' if report['val'] else ''}"

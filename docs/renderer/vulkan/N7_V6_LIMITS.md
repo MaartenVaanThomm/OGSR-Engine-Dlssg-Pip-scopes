@@ -14,15 +14,15 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. 
 | 4 | The lead signs frames, `fault_from`, class minimums (`self_lit` at least 2000) and pins |
 | 5 | Final R4 references; measure R4's empty entries on them (`r4_empty_entries`, `val_r4_empty_entries`, null until then; no V5 numbers) |
 | 6 | `vk` run of each view and of Val; its colour is not opened |
-| 7 | `score_v5.py --r4-only --out` for the five views and Val: the blind check. It checks every pin the full check does, the `vk` DLL included. Then `highlight_check.py --side repeat` on the blind `sun` report |
-| 8 | `v6_freeze.py blind` on the six reports and the highlight repeat: it writes `D:\VKN7\V6\blind.json` |
+| 7 | `score_v5.py --r4-only --out` for the six views and Val: the blind check. It checks every pin the full check does, the `vk` DLL included. Then `highlight_check.py --side repeat` on the blind `sun` report |
+| 8 | `v6_freeze.py blind` on the seven reports and the highlight repeat: it writes `D:\VKN7\V6\blind.json` |
 | 9 | Everything else |
 
-**Embargo, one rule:** all six blind checks pass before any V6 Vulkan colour is opened, any full score is run or any preview picture or video of a scored view is made. The full score (`--blind`) and `Make-V6Preview.ps1` refuse without the record, or when a run they reuse has another log hash than the blind check read.
+**Embargo, one rule:** all seven blind checks pass before any V6 Vulkan colour is opened, any full score is run or any preview picture or video of a scored view is made. The full score (`--blind`) and `Make-V6Preview.ps1` refuse without the record, or when a run they reuse has another log hash than the blind check read.
 
 The scorer refuses frames that are not the recorded census choice (`census_file`, `census_sha256`). A class that turns out too small after signing is a failure, or a new signed cycle; a frame is never swapped. `trees`, `local_lit` and `water` are not measurable from R4: they are first checked at step 7.
 
-**Result:** `v6_freeze.py summary` with the five view reports, the Val report and `--highlight`, the `--side vulkan` check of the full `sun` report. It wants five full `gate_passed` reports, `comparison passed, no control or fault run` and that check passed, all under one limits file hash and one scorer digest.
+**Result:** `v6_freeze.py summary` with the six view reports, the Val report and `--highlight`, the `--side vulkan` check of the full `sun` report. It wants six full `gate_passed` reports, `comparison passed, no control or fault run` and that check passed, all under one limits file hash and one scorer digest.
 
 ## Pins and run identity
 
@@ -128,7 +128,20 @@ Every size is a whole number above 0.
 
 **Water mask:** the `level.geom` water draws the primary `vk` run's own `game.log` holds for that play (no `--draw-logs`); the forward rows of the play must be as many as its `LEVELFORWARD` line counts.
 
-**Draw kinds:** `v6_freeze.py summary` lists the kinds that are zero in all five views.
+**Draw kinds:** `v6_freeze.py summary` lists the kinds that are zero in all six views.
+
+## The `lamp` view (revision of 28 December 2026)
+
+Reason: **no visible self-lit surface in the five views, measured in R4 before any Vulkan run.** `r4-a` and `r4-noemissive` differed in 0 pre-tonemap pixels in `day`, `sun` and `shots` and in at most 4 in `night`. The rules are unchanged; a sixth view is added so that the `self_lit` rule has something to gate.
+
+| | |
+|---|---|
+| Spot | -210.27, -22.80, -126.56, yaw -95, 13:05, day replay; the red lamp in the cellar under the village (`light_alarm_glass_0000`) |
+| Chosen by | a rule fixed before the runs (R4 only, three spots): placed within 0.3 m, no NPC or monster in the picture, R4 repeat within its gate, at least 4000 `self_lit` pixels on every frame; largest smallest count. This spot 28,913; the others 14,575 and 9,007 |
+| Listed minimums | `self_lit` 20000 (listed only here), `weapon` 20000, `ui` 20000. `unlit` or `opaque` is added from this view's census before signing. No `effects` or `water` gate: R4 shows none |
+| Control and fault | none: no planted fault targets the emissive term. The view runs `r4-a`, `r4-b`, `r4-sunless`, `r4-nograss`, `r4-noemissive`, `vk`, `vk-b` |
+
+This close-up shows **one lamp type** with a still texture. It is not proof for TVs or for other animated self-lit textures; the trader's TV is on the owner session route as a thing to look at.
 
 ## Control and planted fault in one run
 

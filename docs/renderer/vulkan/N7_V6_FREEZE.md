@@ -32,8 +32,9 @@ Scripts and ltx were generated the way the launchers generate them, into `D:\VKN
 | `pond` script | `24572535688139e43c629ffdf9c608903aa75eda63fa62548885fc79f8b0b409` |
 | `shots` script | `71d680096abbd8c097e76871d60c7ba4425f20e1c9f16a34ae5d6b7368b1ec75` |
 | `day` Val script | `40f04b840235df1d5688226434ffed5c6d86f43121a5d9766d08e7c7f6603dcc` |
+| `lamp` script | `93222d7f854150151e8d98d26870c6316cc64efd52e1ea16cf06f0730e728852` |
 | `pond` `level.geom` (extracted to `D:\VKN7\V6\freeze\level`, the file to pass as `--level`) | `c01ebced3338398e7d67198383f341376c2af113c55b9bd5eef0f8a0a912fa93` |
-| `Run-V6.ps1` | `166c155f3675cf6208bbc9146eae7d06ba87c862a9b29530342d8d4973941219` |
+| `Run-V6.ps1` | `df284082d65e9d59f17a7a1232c136ad27900d8e8f7ff5d4701d754b12b5d00d` |
 | `Run-V6Val.ps1` | `48a486f98317ab474fc142cad4a273f709ce4fb4dca73ee2102b81d2c8606d68` |
 
 `day` and `shots` have the same script (same position, direction and time); their replays differ.
@@ -42,12 +43,14 @@ The launchers and `Make-V6Preview.ps1` now default to the limits and `check_run.
 
 Changed 2026-12-27: all view scripts and the Val script were regenerated and re-pinned. Both night R4 runs (`D:\VKN7\V6\scout\night-r4-a`, `night-r4-noemissive`) died with `attempt to call global 'n7place_step' (a nil value)`: the hook was appended inside a comment the engine's lexer does not close. `make_view_script.py` now puts the unchanged hook at the start of the script. Checked by loading each script in the engine's LuaJIT (the appended version fails the same check). `check_run.py` also changed: a V6 view run needs exactly one `N7PLACE applied` line. Launchers, binaries and scorer limits are otherwise unchanged.
 
+Changed 2026-12-28: the `lamp` view was added (criteria, "The `lamp` view"); `Run-V6.ps1` takes it and its pin changed; the scorer tools changed. The binaries in the table above are the earlier freeze; the next freeze replaces them.
+
 ## Not pinned yet
 
 | Item | Why | When |
 |---|---|---|
 | trimmed replays, `imr_sha256` | `trim_v6_replays.py` needs each view's signed frames and refuses (`day has no frames yet`) | after scouting and the census |
-| `scorer_sha256` | trimming rewrites `check_run.py`, which the digest covers. Digest of the untrimmed tree, for reference only: `9033467f193f52f7fe791f69eb136db23ef13f844156af457ff750d57d296d87` | after the trim |
+| `scorer_sha256` | trimming rewrites `check_run.py`, which the digest covers. Digest of the untrimmed tree, for reference only: `c752f811cfe29c68b33cf95bdb131507fda1b94a9bedccbd102e1a95efa6028f` | after the trim |
 | `census_file`, `census_sha256`, `frames`, `fault_from`, `must_plays`, class minimums | scouting decides them | census, then the lead signs |
 | `r4_empty_entries`, `val_r4_empty_entries` | measured on the final R4 references | after signing |
 

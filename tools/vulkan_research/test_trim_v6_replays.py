@@ -38,7 +38,7 @@ class Trim(unittest.TestCase):
             source.write_bytes(Path(check_run.__file__).read_bytes())
             args = ["--views", folder, "--limits", str(limits), "--check-run", str(source), "--write"]
             self.assertEqual(t.main(args), 0)
-            self.assertIn('"v6": {"day": 830, "night": 830, "sun": 830, "pond": 830, "shots": 830}',
+            self.assertIn('"v6": {"day": 830, "night": 830, "sun": 830, "pond": 830, "shots": 830, "lamp": 830}',
                           source.read_text(encoding="utf-8"))
             self.assertIn("wait 7090", (root / "day.imr").read_text())
             self.assertEqual((root / "day.imr.bak-pretrim").read_text(), REPLAY)
