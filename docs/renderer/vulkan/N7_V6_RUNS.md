@@ -11,7 +11,8 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 
 | 1 | Merge the V5-approved criteria and scorer (revision 11), `vulkan-n7-v6-d` and `vulkan-n7-v6-shared-fault` (`51e367722`) into one V6 build; add the `hudparts` and `fault pass` log lines and the `-r4_no_emissive` switch ([criteria](N7_V6_LIMITS.md), "Lines every run must log") | CPU tests and offscreen suite pass |
 | 2 | Outside review of the diff against C5, then fixes | |
 | 3 | Freeze run A, then **the torch 1200 pair for S06/S07** (below) | `43b8e278e` kept or dropped |
-| 4 | Freeze the exe and modules: `v6_freeze.py pins --exe $B\xrEngine.exe --release $B\renderer_r5_vk.dll --test $B\renderer_r5_vk_planted.dll` | hashes and scorer digest written into the limits |
+| 4 | Freeze the exe and modules: `v6_freeze.py pins --exe $B\xrEngine.exe --release $B\renderer_r5_vk.dll --test $B\renderer_r5_vk_scoring.dll` | hashes and scorer digest written into the limits. The engine refuses `renderer_r5_vk_planted.dll`, so `-TestModule` is the scoring DLL too |
+| 4b | One smoke fault run with the frozen exe and scoring DLL: `day`, `fault-blend_linear` | the game starts, the log has its `collect fault` lines and no `R5VK refused` |
 | 5 | Delta review of the criteria and this list | lead's signature |
 
 ## Runs, in the signing order

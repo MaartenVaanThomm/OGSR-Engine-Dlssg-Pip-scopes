@@ -140,17 +140,24 @@ target_link_libraries(renderer_r5_vk PRIVATE vkwsi vkwsi_context)
 target_compile_features(renderer_r5_vk PRIVATE cxx_std_20)
 target_compile_options(renderer_r5_vk PRIVATE /utf-8 /W4 /permissive-)
 
-# Test only: the same module with planted faults (game/planted.h). The engine and
-# the launchers refuse it; without the option no planting code is built.
-option(OGSR_VK_PLANTED "Build the test-only renderer_r5_vk_planted.dll" OFF)
+# Test only: the same module with planted faults (game/planted.h); without the
+# option no planting code is built. The yard launchers refuse both. The engine refuses
+# renderer_r5_vk_planted.dll (module_frames' build). It loads
+# renderer_r5_vk_scoring.dll, whose marker export has another name, for the
+# control and fault runs of the scored views; its faults stay off until
+# OGSR_VK_V5_FAULT is set. Never ship either.
+option(OGSR_VK_PLANTED "Build the test-only planted and scoring modules" OFF)
 if(OGSR_VK_PLANTED)
-    add_library(renderer_r5_vk_planted SHARED ${module_sources})
-    add_dependencies(renderer_r5_vk_planted renderer_r5_vk) # the generated shader headers once
-    target_compile_definitions(renderer_r5_vk_planted PRIVATE R5VK_PLANTED)
-    foreach(property INCLUDE_DIRECTORIES LINK_LIBRARIES COMPILE_FEATURES COMPILE_OPTIONS COMPILE_DEFINITIONS)
-        get_target_property(value renderer_r5_vk ${property})
-        if(value)
-            set_property(TARGET renderer_r5_vk_planted APPEND PROPERTY ${property} ${value})
-        endif()
+    foreach(target renderer_r5_vk_planted renderer_r5_vk_scoring)
+        add_library(${target} SHARED ${module_sources})
+        add_dependencies(${target} renderer_r5_vk) # the generated shader headers once
+        target_compile_definitions(${target} PRIVATE R5VK_PLANTED)
+        foreach(property INCLUDE_DIRECTORIES LINK_LIBRARIES COMPILE_FEATURES COMPILE_OPTIONS COMPILE_DEFINITIONS)
+            get_target_property(value renderer_r5_vk ${property})
+            if(value)
+                set_property(TARGET ${target} APPEND PROPERTY ${property} ${value})
+            endif()
+        endforeach()
     endforeach()
+    target_compile_definitions(renderer_r5_vk_scoring PRIVATE R5VK_SCORING)
 endif()

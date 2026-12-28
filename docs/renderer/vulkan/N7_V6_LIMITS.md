@@ -1,6 +1,6 @@
 # N7 V6 acceptance criteria
 
-Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. Revised for review by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C, 27 December 2026. Run list: [N7_V6_RUNS.md](N7_V6_RUNS.md). Notes, not part of the criteria: [N7_V6_NOTES.md](N7_V6_NOTES.md).
+Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. Revised for review by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C, 27 December 2026. Sections "Cycle 1" and "Held-weapon material" added by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker D, 28 December 2026. Run list: [N7_V6_RUNS.md](N7_V6_RUNS.md). Notes, not part of the criteria: [N7_V6_NOTES.md](N7_V6_NOTES.md).
 
 **Status: rules signed on 27 December 2026 by the Vulkan lead, Claude Opus 5.6 (Claude Code), after three outside reviews by GPT-6.3 Astra. Steps 1 to 4 (candidate plays, frames, `fault_from`, class minimums and pins) signed on 28 December 2026 by the same lead; the package is [N7_V6_STEP4.md](N7_V6_STEP4.md). The R4 empty entries (step 5) were added on 28 December 2026, before any blind check ([note](#where-the-r4-empty-entries-come-from-28-december-2026)). No V6 comparison picture exists at this date. From here a rule may be made stricter or corrected before step 6 only in a new commit that gives the reason; nothing is loosened after a Vulkan frame is scored.** V6 is vanilla standalone OGSR against ordinary R4 there. The claim is parity on the signed dry frames at the signed settings, plus a separate interactive result with its omissions named. The limits are in `tools/vulkan_research/v6_r4_limits.json`, scored with `score_v5.py --limits`. The gates are those of [V5](N7_V5_LIMITS.md), including the scope lens rule of revision 8, plus the V6 rules below.
 
@@ -323,6 +323,29 @@ The R4 line `R4DUMP display` of every scored frame must read `rain=0`, `wetness=
 ## Owner session
 
 The route, its actions and their verdicts are in the owner session notes (worker B). The artefacts `electra1`, `electra3`, `ameba2` and `cristall` have distortion surfaces that Vulkan does not draw (N8).
+
+## Cycle 1 (28 December 2026)
+
+Cycle 1, on the build of `928e23e9e`, **failed** and is closed. Its runs, reports, pictures and `blind.json` are kept. It was found by the lead's look at the pictures and by the scorer's functions on the blind `vk` runs, before the full scores. The colour of cycle 1 has been opened; the limits were not changed because of it.
+
+| Finding | Detail |
+|---|---|
+| Held weapon | over the 2% limit: AK-74 5.9% to 11.2%, AS Val 2.3% |
+| Tutorial message | its text is missing in Vulkan |
+| Fault run | refused: the frozen exe does not load the test DLL, which exported `r5vkPlanted`. V5's fault runs used a scoring build with the export renamed; the scoring DLL restores that |
+
+From cycle 2 on, one smoke fault run is part of the freeze list.
+
+## Held-weapon material (rule of `a098f9f20`, 28 December 2026)
+
+R4 creates the models of `[prefetch_visuals_<game type>]` at game start without the HUD loading flag, so it draws a listed `*_hud` model with the ordinary material. On the Vulkan route, with `g_prefetch` on, a model on the base list of the current game type now loads without the HUD flag too.
+
+| Point | State |
+|---|---|
+| Hands | part of each `_hud` model (`act\act_arm_perchatka`), so the same rule covers them. A separate hand model outside the list keeps the HUD flag; GA was not checked |
+| Material table | `D:\VKN7\V6c2\fix1\hud_materials.tsv` is derived from the assets, not captured from R4 |
+| GA and mods | a listed weapon may now resolve to an ordinary material the equipment path does not support; it would be refused by name |
+| `g_prefetch 0` | covered by a unit test only, not tested in the game |
 
 ## Not tested
 
