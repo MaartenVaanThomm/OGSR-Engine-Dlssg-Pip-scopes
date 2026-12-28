@@ -397,9 +397,40 @@ R4 can look up the held weapon's shadow through the wrong face of a six-face lig
 | Scope | hard-wired: `shots`, frames 995 and 1005, weapon pixels by the depth mask, which must be equal in `r4-a` and `r4-fixed`. At those frames such a pixel takes its reference from `r4-fixed` in every class it is counted in; every other pixel, frame and view stays against `r4-a`. No command line adds frames, views or classes |
 | Against R4 as shipped | always computed, printed and stored (`r4_as_shipped`), with `AS-SHIPPED PASS` or `FAIL` per frame and stage against the signed gates. It does not gate and is not a result of the run. `v6_freeze.py summary` refuses a report without it |
 | Planted fault | detected on the signed minimums against both references |
-| Lead's look | at 995 and 1005 `v6_pictures.py` shows R4 as shipped, R4 with the corrected line, Vulkan and both differences, each labelled |
+| Lead's look | at 995 and 1005 `v6_pictures.py` shows R4 as shipped, R4 with the corrected line, Vulkan, both differences and the judged difference (weapon against corrected R4, rest against shipped R4), each labelled |
 
-**Open: the guard is not implemented.** The first rule was that `r4-fixed` equals `r4-a` exactly on every other pixel. It cannot hold, because of the exposure. The replacement awaits measurements and the lead's approval; until then `score_v5.py` refuses to score `shots` under these limits.
+### Guard: what the corrected run may change
+
+`r4-fixed` must be the same frame as `r4-a` everywhere the change does not reach: outside the weapon at 995 and 1005, and on all pixels of 800 and 900. One pixel over a bound refuses the run.
+
+| Checked | Bound |
+|---|---|
+| weapon mask, gbuffer depth, gbuffer position | identical |
+| `encoded` | 800, 900: byte for byte equal. 995, 1005: at most 0.5/255 |
+| `toned`, `combined`, `output`, `presented` | at most 1/255, with a float tolerance of 0.001/255 |
+| exposure, `abs(r4-fixed / r4-a - 1)` | at most the signed `exposure.r4_repeat_max_relative` (0.002) |
+
+The numbers were set after measuring R4 against R4, with no Vulkan picture involved. They are constants in `score_v5.py`, not limits keys or arguments. Limits and scorer digest are signed and committed before any scored Vulkan run; a refusal is never widened.
+
+The first rule was that the two runs are exactly equal outside the weapon. It cannot hold: the corrected line moves R4's auto-exposure.
+
+### Measured: R4 as shipped against R4 with the corrected line
+
+Shipped `shots-r4-a` against the corrected run of the same replay. Weapon mask, gbuffer depth, position and color are identical on all four frames. "Differing" is any non-zero difference. Weapon pixels of `encoded` at 995 are what the line changes (31356 differing, 24499 over 1/255, 7231 over 6/255, largest 214.9/255).
+
+Exposure, corrected / shipped - 1: frame 800 -1.087e-05, 900 -2.123e-06, 995 -2.095e-05, 1005 -4.007e-05.
+
+Outside the weapon, per stage: differing pixels and the largest difference in 1/255. No such pixel is more than 1/255 apart beyond the float tolerance.
+
+| Stage | 800 | 900 | 995 | 1005 |
+|---|---|---|---|---|
+| `encoded` | 0 | 0 | 8404, 0.249 | 7690, 0.125 |
+| `toned` | 71511, 0.125 | 13978, 0.125 | 140115, 0.249 | 257522, 0.249 |
+| `combined` | 76168, 0.125 | 13967, 0.125 | 165427, 0.249 | 288833, 0.249 |
+| `output` | 3611, 1.000 | 647, 1.000 | 8081, 1.000 | 14061, 1.000 |
+| `presented` | 3457, 1.000 | 628, 1.000 | 7891, 1.000 | 13690, 1.000 |
+
+Cause of the small encoded differences at 995/1005 not determined; their size is one to two half-float steps.
 
 ## Not tested
 

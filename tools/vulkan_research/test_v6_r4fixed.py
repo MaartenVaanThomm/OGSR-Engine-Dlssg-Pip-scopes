@@ -1,6 +1,6 @@
 """The role r4-fixed: weapon pixels of the corrected frames against R4 with one corrected line, everything else
 against R4 as shipped. On the synthetic runs of test_score_v6_rules, with its day view and its two fault
-frames standing in for shots 995 and 1005, and the unimplemented guard replaced.
+frames standing in for shots 995 and 1005. Guard: each of its bounds, on small runs of its own.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker E
 """
 import json
@@ -51,9 +51,6 @@ class R4Fixed(rules.Rules):
             patcher = patch.object(target, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.guard = patch.object(s, "corrected_guard", lambda *args: None)
-        self.guard.start()
-        self.addCleanup(self.guard.stop)
         self.helper = self.root / v6_seal.HELPER
         self.helper.write_text(HELPER_TEXT)
         self.r4(FIXED, rules.FOUR)
@@ -128,8 +125,10 @@ class R4Fixed(rules.Rules):
     def test_outside_the_weapon_the_reference_stays_r4_as_shipped(self):
         frame = CORRECTED[0]
         self.vulkan(OPAQUE, 0.7, [frame])
-        self.dump(FIXED, OPAQUE, 0.7, [frame])  # agrees with Vulkan; only the guard is off
-        self.failed(f"frame {frame} Vulkan encoded opaque", self.fixed)
+        self.dump(FIXED, OPAQUE, 0.7, [frame])  # agrees with Vulkan, so only the guard or the composite stops it
+        self.refused(f"frame {frame} guard", self.fixed)
+        with patch.object(s, "corrected_guard", lambda *args: None):
+            self.failed(f"frame {frame} Vulkan encoded opaque", self.fixed)
 
     def test_the_fault_must_be_found_against_both(self):
         # The planted fault only on the pixels R4 as shipped darkens: found against the corrected line only.
@@ -140,10 +139,6 @@ class R4Fixed(rules.Rules):
         self.assertGreater(got["good_to_bad"], 0)
         self.assertEqual(got["against_r4_as_shipped"]["good_to_bad"], 0)
         self.assertFalse([f for f in report["failures"] if "against R4 with one corrected line" in f])
-
-    def test_the_guard_is_not_implemented(self):
-        self.guard.stop()
-        self.refused("guard is not implemented", self.fixed)
 
     def test_weapon_masks_must_be_equal(self):
         path = self.root / FIXED / "dump" / f"f{CORRECTED[0]}_gbuffer_depth.raw"
@@ -202,6 +197,102 @@ class R4Fixed(rules.Rules):
 ORIGINAL_SEAL = rules.seal
 for name in [n for n in dir(rules.Rules) if n.startswith("test_") and n not in vars(R4Fixed)]:
     setattr(R4Fixed, name, None)
+
+
+class Guard(unittest.TestCase):
+    """score_v5.corrected_guard: frame 995 is corrected (weapon free), frame 800 is not (guarded everywhere).
+    Rows 0-1 of an 8x8 frame are the weapon; pixel AT is outside it."""
+    N, AT, WEAPON_AT = 8, (5, 3), (0, 3)
+    LIMITS = {"weapon": {"max_depth": 0.02}, "bad_pixel": {"rgb_255": 6},
+              "exposure": {"r4_repeat_max_relative": 0.002}}
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.stages = list(s.STAGES)
+
+    def planes(self):
+        n = self.N
+        depth = np.full((n, n), 0xFFFFFF // 2, "<u4")
+        depth[:2] = 1000
+        position = np.full((n, n, 4), 5, "<f2")
+        out = {("gbuffer", "depth"): (depth, "d24_unorm_s8_uint"),
+               ("gbuffer", "position"): (position, "r16g16b16a16_float"),
+               ("pre_tonemap", "exposure"): (np.ones((1, 1), "<f4"), "r32_float")}
+        for stage in self.stages:
+            key = s.STAGES[stage][:2]
+            eight = stage in ("output", "presented")
+            out[key] = ((np.full((n, n, 4), 128, "u1"), "r8g8b8a8_unorm") if eight else
+                        (np.zeros((n, n, 4), "<f2"), "r16g16b16a16_float"))
+        return out
+
+    def guard(self, frame, key=None, at=AT, value=None):
+        """Writes r4-a and r4-fixed, equal but for one value of r4-fixed, and runs the guard."""
+        runs, records = {}, {}
+        for name in ("r4-a", FIXED):
+            run = self.root / name
+            (run / "dump").mkdir(parents=True, exist_ok=True)
+            runs[name], records[name] = run, {}
+            for (stage, role), (array, form) in self.planes().items():
+                if name == FIXED and (stage, role) == key:
+                    array[(0, 0) if role == "exposure" else at] = value
+                file = f"{stage}_{role}.raw"
+                base.put(run / "dump" / file, array)
+                records[name][(frame, stage, role)] = {"file": file, "format": form, "width": array.shape[1],
+                                                       "height": array.shape[0]}
+        weapon = s.r4_depth(runs["r4-a"], records["r4-a"], frame) <= 0.02
+        s.corrected_guard(runs, records, frame, self.stages, weapon, frame == 995, self.LIMITS)
+
+    def refused(self, word, *args, **kwargs):
+        with self.assertRaisesRegex(s.Bad, word):
+            self.guard(*args, **kwargs)
+
+    def stage(self, name):
+        return s.STAGES[name][:2]
+
+    def test_equal_runs_pass(self):
+        self.guard(800)
+        self.guard(995)
+
+    def test_a_encoded_over_the_bound_at_a_corrected_frame(self):
+        self.refused("pixels of encoded outside the bound", 995, self.stage("encoded"), value=0.51 / 255)
+        self.guard(995, self.stage("encoded"), value=0.49 / 255)
+
+    def test_b_encoded_not_exact_at_another_frame(self):
+        self.refused("encoded are not exact", 800, self.stage("encoded"), value=0.01 / 255)
+        self.refused("encoded are not exact", 800, self.stage("encoded"), at=self.WEAPON_AT, value=0.01 / 255)
+
+    def test_c_late_stage_two_levels(self):
+        for stage in ("output", "presented"):
+            for frame in (800, 995):
+                self.refused(f"pixels of {stage}", frame, self.stage(stage), value=130)
+                self.guard(frame, self.stage(stage), value=129)  # one level
+        for stage in ("toned", "combined"):
+            self.refused(f"pixels of {stage}", 995, self.stage(stage), value=1.002 / 255)
+            self.guard(995, self.stage(stage), value=0.999 / 255)
+
+    def test_d_exposure(self):
+        key = ("pre_tonemap", "exposure")
+        for value in (1.0021, 0.9979):
+            self.refused("exposure of r4-fixed", 800, key, value=value)
+        for value in (1.0019, 0.9981):
+            self.guard(800, key, value=value)
+
+    def test_e_weapon_mask(self):
+        self.refused("weapon mask of r4-fixed differs", 995, ("gbuffer", "depth"), value=1000)
+
+    def test_f_depth(self):
+        self.refused("gbuffer depth", 995, ("gbuffer", "depth"), value=0xFFFFFF // 2 + 1)
+
+    def test_g_position(self):
+        self.refused("gbuffer position", 995, ("gbuffer", "position"), value=5.01)
+
+    def test_the_weapon_is_free_only_at_a_corrected_frame(self):
+        for stage, value in (("encoded", 1.0), ("output", 200)):
+            self.guard(995, self.stage(stage), at=self.WEAPON_AT, value=value)
+            self.refused(f"pixels of {stage}|{stage} are not exact", 800, self.stage(stage), at=self.WEAPON_AT,
+                         value=value)
 
 
 class Shaders(unittest.TestCase):

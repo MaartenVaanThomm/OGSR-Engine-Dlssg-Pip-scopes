@@ -128,7 +128,10 @@ class Corrected(fixture.R4Fixed):
         report = json.loads((self.root / "png" / "pictures.json").read_text())
         rows = {(p["view"], p["frame"]): p for p in report["pictures"]}
         got = rows["day", frame]
-        self.assertEqual((got["bad_pixels"], got["bad_pixels_as_shipped"]), (0, 1))
+        self.assertEqual((got["bad_pixels"], got["bad_pixels_as_shipped"]), (0, 1))  # the weapon pixel is judged
+        image = pixels(self.root / "png" / f"day-{frame}.png")
+        judged = image[-base.N:, 2 * (base.N + v6_pictures.GAP):]
+        self.assertEqual(judged[56, 0].tolist(), [0, 0, 0])
         self.assertNotIn("bad_pixels_as_shipped", rows["day", rules.FOUR[0]])
         self.assertNotIn("bad_pixels_as_shipped", rows["day val", frame])
         height = 2 * (base.N + v6_pictures.LABEL) + v6_pictures.GAP

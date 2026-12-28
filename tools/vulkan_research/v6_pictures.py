@@ -7,8 +7,9 @@ magenta. White columns part the three. pictures.json lists each file, its SHA-25
 
 A frame whose weapon pixels are judged against R4 with one corrected line (limits corrected_weapon_frames) has
 two labelled rows instead: R4 as shipped | R4 with one corrected line | Vulkan, then Vulkan's difference from
-each of the two. Each difference is over the whole picture; the scorer takes only the weapon pixels from the
-corrected run. bad_pixels counts against the corrected line, bad_pixels_as_shipped against R4 as shipped.
+each of the two over the whole picture, and the deciding difference: the weapon against the corrected run, the
+rest against R4 as shipped, the scorer's own composite. bad_pixels counts the deciding panel,
+bad_pixels_as_shipped the difference from R4 as shipped.
 These labels need Pillow.
 
 It reads nothing without the blind record: the record is checked whole by the scorer's validator
@@ -82,19 +83,22 @@ def labelled(panel, text):
     return np.vstack([np.asarray(strip), panel])
 
 
-def compose_corrected(shipped, fixed, other, frame, limits):
-    """(two rows of labelled panels, bad pixels against the corrected line, against R4 as shipped)."""
+def compose_corrected(shipped, fixed, other, weapon, frame, limits):
+    """(two rows of labelled panels, bad pixels of the deciding panel, against R4 as shipped)."""
     from_shipped, bad_shipped = difference(shipped, other, limits)
-    from_fixed, bad_fixed = difference(fixed, other, limits)
+    from_fixed, _ = difference(fixed, other, limits)
+    pictures, geometry = s.corrected_reference(weapon, ({"presented": shipped[0]}, shipped[1]),
+                                               ({"presented": fixed[0]}, fixed[1]))
+    judged, bad = difference((pictures["presented"], geometry), other, limits)
     top = [labelled(panel, f"frame {frame}: {text}") for panel, text in (
         (shipped[0], "R4 as shipped"), (fixed[0], "R4 with one corrected line"), (other[0], "Vulkan"))]
     bottom = [labelled(panel, f"frame {frame}: {text}") for panel, text in (
         (from_shipped, f"|R4 as shipped - Vulkan| x{GAIN}"),
-        (from_fixed, f"|R4 with one corrected line - Vulkan| x{GAIN}"))]
-    bottom.append(np.zeros_like(bottom[0]))
+        (from_fixed, f"|R4 with one corrected line - Vulkan| x{GAIN}"),
+        (judged, "judged: weapon against corrected R4, rest against shipped R4"))]
     top, bottom = row(top), row(bottom)
     gap = np.full((GAP, top.shape[1], 3), 255, np.uint8)
-    return np.vstack([top, gap, bottom]), bad_fixed, bad_shipped
+    return np.vstack([top, gap, bottom]), bad, bad_shipped
 
 
 def write_png(path, image):
@@ -125,7 +129,10 @@ def pictures(blind_file, out, limits_path=LIMITS):
             counts = {}
             if frame in corrected:
                 fixed = r4_side(Path(runs[check_run.R4_FIXED]["path"]), frame)
-                image, bad, counts["bad_pixels_as_shipped"] = compose_corrected(ref, fixed, other, frame, limits)
+                run = Path(runs["r4-a"]["path"])
+                weapon = s.r4_depth(run, s.manifest(run), frame) <= limits["weapon"]["max_depth"]
+                image, bad, counts["bad_pixels_as_shipped"] = compose_corrected(ref, fixed, other, weapon, frame,
+                                                                               limits)
             else:
                 image, bad = compose(ref, other, limits)
             file = out / f"{key.replace(' ', '-')}-{frame}.png"

@@ -54,6 +54,11 @@ R4_RUNS = ("r4-a", "r4-b", "sunless", "nograss", "noemissive", check_run.R4_FIXE
 CORRECTED_VIEW = check_run.R4_FIXED_VIEW
 CORRECTED_FRAMES = [995, 1005]
 SHIPPED_VERDICTS = ("AS-SHIPPED PASS", "AS-SHIPPED FAIL")
+# The guard: how far r4-fixed may be from r4-a outside the weapon (at the other frames of the view: anywhere),
+# as the pixel error of compare(), in 1/255. Set from R4 against R4 before any Vulkan picture was involved.
+# Constants, not limits keys or arguments; a refusal is never widened.
+GUARD_ENCODED = 0.5        # corrected frames; at the other frames the encoded stage must be byte for byte equal
+GUARD_LATE = 1 + 0.001     # every later stage: one 8-bit level and a float32 tolerance
 LENS = {"hud_lens": "hud", "distort_lens": "distortion"}
 PLACED = ("pond", "sun")  # viewpoints that move the actor with a bind_stalker override
 ANY_SIZE = ("local_lit", "self_lit", "effects", "fire_effects", "ui")  # gated at any pixel count
@@ -680,18 +685,37 @@ def corrected_frames(limits, viewpoint):
 
 
 def corrected_guard(runs, records, frame, stages, weapon, corrected, limits):
-    """NOT IMPLEMENTED. That r4-fixed differs from r4-a nowhere but on the weapon pixels of the corrected
-    frames. Exact equality at every stage cannot be met (the corrected line moves R4's auto-exposure); the
-    replacement wording awaits measurements and the lead's approval. Until then nothing is scored."""
-    raise Bad("the r4-fixed guard is not implemented: its wording awaits measurements and approval")
-
-
-def check_corrected_weapon(runs, records, frame, weapon, limits):
-    """The weapon mask, from depth, is the same in r4-a and r4-fixed."""
-    run = check_run.R4_FIXED
-    other = r4_depth(runs[run], records[run], frame) <= limits["weapon"]["max_depth"]
+    """r4-fixed is r4-a except for the light on the weapon. The whole frame: the same weapon mask, depth and
+    position, and an exposure within the signed R4 repeat rule. Each scored stage, outside the weapon at a
+    corrected frame and everywhere at the others: no pixel over the bound. One pixel over refuses."""
+    name = check_run.R4_FIXED
+    pairs = [(runs[n], records[n]) for n in ("r4-a", name)]
+    other = r4_depth(*pairs[1], frame) <= limits["weapon"]["max_depth"]
     need(np.array_equal(weapon, other), f"frame {frame}: the weapon mask of r4-fixed differs from r4-a's in "
                                         f"{int((weapon ^ other).sum())} pixels")
+    for role in ("depth", "position"):
+        shipped, fixed = (plane(run, rec, frame, "gbuffer", role) for run, rec in pairs)
+        need(shipped.shape == fixed.shape and shipped.tobytes() == fixed.tobytes(),
+             f"frame {frame}: the gbuffer {role} of r4-fixed is not r4-a's")
+    shipped, fixed = (r4_exposure(run, rec, frame) for run, rec in pairs)
+    bound = limits["exposure"]["r4_repeat_max_relative"]
+    need(abs(fixed / shipped - 1) <= bound,
+         f"frame {frame}: the exposure of r4-fixed, {fixed}, is more than {bound} from r4-a's {shipped}")
+    outside = ~weapon if corrected else np.ones(weapon.shape, bool)
+    everywhere = np.ones(weapon.shape, bool)
+    for stage in stages:
+        a, b = (plane(run, rec, frame, *STAGES[stage][:2]) for run, rec in pairs)
+        need(a.shape == b.shape and a.dtype == b.dtype, f"frame {frame}: r4-fixed's {stage} has another format")
+        differ = (np.ascontiguousarray(a).view("u1").reshape(*weapon.shape, -1)
+                  != np.ascontiguousarray(b).view("u1").reshape(*weapon.shape, -1)).any(axis=-1) & outside
+        if stage == "encoded" and not corrected:
+            need(not differ.any(), f"frame {frame} guard: {int(differ.sum())} pixels of encoded are not exact")
+            continue
+        limit = GUARD_ENCODED if stage == "encoded" else GUARD_LATE
+        error = compare(colour(a), everywhere, colour(b), everywhere, limits)["error"]
+        over = differ & (error > limit)
+        need(not over.any(), f"frame {frame} guard: {int(over.sum())} pixels of {stage} outside the bound "
+                             f"{limit}/255, largest {float(error[over].max()) if over.any() else 0:.4f}/255")
 
 
 def corrected_reference(weapon, shipped, fixed):
@@ -964,7 +988,6 @@ def score(args):
                 failures.append(f"frame {frame} self_lit negative control: want noemissive failed and r4_b passed, "
                                 f"got {got}")
         if corrected:  # every frame of the view is guarded, before any Vulkan colour is read
-            check_corrected_weapon(runs, records, frame, weapon, limits)
             corrected_guard(runs, records, frame, stages, weapon, frame in corrected, limits)
         if frame in corrected:
             run, rec = runs[check_run.R4_FIXED], records[check_run.R4_FIXED]
