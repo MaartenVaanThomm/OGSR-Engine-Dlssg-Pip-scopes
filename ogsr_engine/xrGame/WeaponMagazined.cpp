@@ -1396,7 +1396,9 @@ void CWeaponMagazined::InitAddons()
         }
     }
 
-    if (IsSilencerAttached() && SilencerAttachable())
+    // Weapons silenced from the start have the quiet shot in snd_shoot, one that got its silencer from an upgrade (SVU) has it in snd_silncer_shot
+    const bool silencer_from_upgrade = m_eSilencerStatus == ALife::eAddonPermanent && pSettings->r_s32(cNameSect(), "silencer_status") != ALife::eAddonPermanent;
+    if (IsSilencerAttached() && (SilencerAttachable() || silencer_from_upgrade))
     {
         m_sFlameParticlesCurrent = m_sSilencerFlameParticles;
         m_sSmokeParticlesCurrent = m_sSilencerSmokeParticles;

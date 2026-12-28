@@ -1179,7 +1179,7 @@ public:
 
         for (const auto& section : pSettings->sections_ordered() | std::views::keys)
         {
-            if (pSettings->line_exist(section, "class"))
+            if (pSettings->line_exist(section, "class") && strncmp(section.c_str(), "mp_", 3)) // without the multiplayer variants
             {
                 tips.push_back(section);
             }
@@ -1316,7 +1316,7 @@ public:
 
         for (const auto& section : pSettings->sections_ordered() | std::views::keys)
         {
-            if (pSettings->line_exist(section, "class"))
+            if (pSettings->line_exist(section, "class") && strncmp(section.c_str(), "mp_", 3)) // without the multiplayer variants
             {
                 tips.push_back(section);
             }
