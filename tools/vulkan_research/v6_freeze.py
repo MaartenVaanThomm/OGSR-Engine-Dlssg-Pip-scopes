@@ -146,7 +146,8 @@ def summary(reports, highlight, blind_file, limits_path=LIMITS):
             if folder in seen:
                 raise ValueError(f"{key}: duplicate folder for {name}")
             seen.add(folder)
-            if (v6_seal.verify(folder, limits, role="vk", frames=record["frames"][key]) != run["seal_sha256"]
+            if (v6_seal.verify(folder, limits, role="vk", frames=record["frames"][key], name=name)
+                    != run["seal_sha256"]
                     or v6_seal.sha(folder / "game.log") != run["log_sha256"]):
                 raise ValueError(f"{key}: {name} differs from the full report")
         want = VAL_PASSED if report["val"] else "gate_passed"
@@ -156,10 +157,34 @@ def summary(reports, highlight, blind_file, limits_path=LIMITS):
         if not report["val"] and report["not_run"]:
             raise ValueError(f"{name}: not run {report['not_run']}")
     check_highlight(highlight, reports, limits_sha256, "vulkan")
-    return {"result": "passed", "limits_sha256": limits_sha256, "scorer_sha256": scorer_sha256,
+    changed = as_shipped(main, limits)
+    return {**changed, "result": "passed", "limits_sha256": limits_sha256, "scorer_sha256": scorer_sha256,
             "blind_sha256": record_sha256,
             "still_to_sign": "the lead's look at every scored frame: R4, Vulkan and difference",
             "zero_in_all_views": [k for k in s.KINDS if all(k in r["not_covered"] for r in main)]}
+
+
+def as_shipped(main, limits):
+    """A view with corrected weapon frames states its score against R4 as shipped beside the result. It gates
+    nothing; a missing one is an error. (Claude Sonnet 5.6)"""
+    out = {}
+    for report in main:
+        view = limits["viewpoints"][report["viewpoint"]]
+        frames = view.get("corrected_weapon_frames")
+        if not frames:
+            continue
+        stages = view.get("stages", limits["stages"])
+        got = report.get("r4_as_shipped") or {}
+        rows = [got.get("frames", {}).get(str(f), {}).get(stage, {}) for f in frames for stage in stages]
+        verdicts = [r.get("verdict") for r in rows] + [got.get("verdict")]
+        if (any(v not in s.SHIPPED_VERDICTS for v in verdicts)
+                or any(not isinstance(r.get("weapon_bad_ratio"), float) for r in rows)):
+            raise ValueError(f"{report['viewpoint']}: the score against R4 as shipped is missing or incomplete")
+        out[report["viewpoint"]] = got
+    if not out:
+        return {}
+    return {"criterion": "weapon pixels of the corrected frames are judged against R4 with one corrected line",
+            "r4_as_shipped": out}
 
 
 def load(path):

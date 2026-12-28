@@ -8,7 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 OWN = ("sav_sha256", "launcher_sha256", "author", "status", "approver", "note", "viewpoints", "release_module_sha256", "release_exe_sha256",
        "reused_r4_exe_sha256",
-       "test_module_sha256", "scorer_sha256", "weapon_texture", "val_weapon_texture")
+       "test_module_sha256", "scorer_sha256", "weapon_texture", "val_weapon_texture", "r4_fixed")
 
 
 def load(name):
@@ -68,6 +68,17 @@ class V6Limits(unittest.TestCase):
         views = load("v6_r4_limits.json")["viewpoints"]
         self.assertNotIn("opaque", views["day"]["min_class_pixels"])
         self.assertIn("opaque", views["sun"]["min_class_pixels"])
+
+    def test_the_corrected_weapon_frames(self):  # cycle 2 (Claude Sonnet 5.6)
+        v6 = load("v6_r4_limits.json")
+        got = {n: v["corrected_weapon_frames"] for n, v in v6["viewpoints"].items() if "corrected_weapon_frames" in v}
+        self.assertEqual(got, {"shots": [995, 1005]})
+        pins = v6["r4_fixed"]
+        self.assertNotEqual(pins["accum_base_sha256"], pins["accum_base_fixed_sha256"])
+        self.assertEqual(set(pins["shadow_blob_sha256"]), set(pins["shadow_blob_fixed_sha256"]))
+        self.assertEqual(len(pins["shadow_blob_sha256"]), 3)
+        for name, sha in pins["shadow_blob_sha256"].items():
+            self.assertNotEqual(sha, pins["shadow_blob_fixed_sha256"][name], name)
 
     def test_every_view_is_dry(self):
         views = load("v6_r4_limits.json")["viewpoints"]
