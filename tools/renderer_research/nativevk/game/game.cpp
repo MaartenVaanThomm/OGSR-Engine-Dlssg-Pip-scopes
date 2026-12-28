@@ -110,6 +110,7 @@ struct Renderer
     gamevk::TexturePool imagePool;
     uint64_t poolPeakModelBytes = 0, poolPeakDeviceBytes = 0;
     bool memoryBudget = false; // VK_EXT_memory_budget
+    bool verifyUploads = true; // light images only; OGSR_VK_NO_UPLOAD_VERIFY=1
     // ABI 14 display route. The chain holds the exposure history, so it lives
     // as long as the device, not the level; a mip bias change also restarts it.
     std::unique_ptr<gamevk::DisplayChain> displayChain;
@@ -234,7 +235,7 @@ struct Renderer
         if (cache.textures && cache.keys == keys && cache.levelSampler == display)
             return cache.textures.get();
         auto built = std::make_unique<gamevk::Textures>(context.physical, context.device, context.queue,
-            context.family, input.imageCount, display ? surfaceSampler : level_texture::Sampler{});
+            context.family, input.imageCount, display ? surfaceSampler : level_texture::Sampler{}, verifyUploads);
         // Only images the level's pool does not have are uploaded: an upload is
         // synchronous. The pool holds every image a slot's set holds.
         if (cache.textures)
@@ -1332,6 +1333,11 @@ struct Renderer
         vkEnumerateDeviceExtensionProperties(context.physical, nullptr, &extensions, supported.data());
         for (const VkExtensionProperties& extension : supported)
             memoryBudget |= !std::strcmp(extension.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+        // Diagnostic only: a scored run must keep the check (check_run.py).
+        char off[2];
+        verifyUploads = !(GetEnvironmentVariableA("OGSR_VK_NO_UPLOAD_VERIFY", off, sizeof(off)) == 1 && off[0] == '1');
+        if (log)
+            log("R5VK light image upload verify=%s", verifyUploads ? "on" : "off");
         if (deferred && (!context.tessellationShader || !context.samplerAnisotropy ||
             !context.textureCompressionBC))
             return fail("deferred device features unavailable (tessellationShader, samplerAnisotropy, textureCompressionBC)");

@@ -268,6 +268,9 @@ struct Textures::State
     std::unique_ptr<Entry> createEntry(const level_texture::Image& image,
         const FormatInfo& format, uint32_t layers) const;
     void submitAndWait(VkCommandBuffer command);
+    // The verified (or unchecked) upload becomes the set's next entry.
+    uint64_t keep(std::unique_ptr<Entry> entry, uint64_t hash, uint64_t bytes, const level_texture::Image& image,
+        Clock::time_point start);
 
     VkPhysicalDevice physical_ = VK_NULL_HANDLE;
     VkDevice device_ = VK_NULL_HANDLE;
@@ -275,6 +278,7 @@ struct Textures::State
     uint32_t family_ = 0;
     uint32_t count_ = 0;
     bool sealed_ = false;
+    bool verify_ = true;
 
     VkPhysicalDeviceProperties properties_{};
     VkPhysicalDeviceFeatures features_{};
@@ -593,7 +597,8 @@ uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t lay
 
     std::unique_ptr<Entry> entry = createEntry(image, format, layers);
     upload_.ensure(memory_, packed.bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-    readback_.ensure(memory_, packed.bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
+    if (verify_)
+        readback_.ensure(memory_, packed.bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
 
     const Clock::time_point copyStart = Clock::now();
     for (size_t i = 0; i < image.mips.size(); ++i)
@@ -662,23 +667,27 @@ uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t lay
         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<uint32_t>(copies.size()),
         copies.data());
 
-    imageBarrier(command.command, entry->image, mipCount, layers,
-        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-        VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+    const VkImageLayout copied = verify_ ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    if (verify_)
+    {
+        imageBarrier(command.command, entry->image, mipCount, layers,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
 
-    vkCmdCopyImageToBuffer(command.command, entry->image,
-        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback_.buffer,
-        static_cast<uint32_t>(copies.size()), copies.data());
+        vkCmdCopyImageToBuffer(command.command, entry->image,
+            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback_.buffer,
+            static_cast<uint32_t>(copies.size()), copies.data());
+    }
 
     // Publish the verified image to sampled reads from fragment and compute.
     VkImageMemoryBarrier2 shaderBarrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
     shaderBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
-    shaderBarrier.srcAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
+    shaderBarrier.srcAccessMask = verify_ ? VK_ACCESS_2_TRANSFER_READ_BIT : VK_ACCESS_2_TRANSFER_WRITE_BIT;
     shaderBarrier.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
         VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     shaderBarrier.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-    shaderBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    shaderBarrier.oldLayout = copied;
     shaderBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     shaderBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     shaderBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -697,7 +706,7 @@ uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t lay
     hostBarrier.size = VK_WHOLE_SIZE;
 
     VkDependencyInfo finalDependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-    finalDependency.bufferMemoryBarrierCount = 1;
+    finalDependency.bufferMemoryBarrierCount = verify_ ? 1u : 0u;
     finalDependency.pBufferMemoryBarriers = &hostBarrier;
     finalDependency.imageMemoryBarrierCount = 1;
     finalDependency.pImageMemoryBarriers = &shaderBarrier;
@@ -709,6 +718,8 @@ uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t lay
     submitAndWait(command.command);
     stats_.submitMs += since(submitStart);
     const Clock::time_point verifyStart = Clock::now();
+    if (!verify_)
+        return keep(std::move(entry), sourceHash, activeBytes, image, uploadStart);
     readback_.invalidate();
 
     auto fnv = makeFnv();
@@ -738,16 +749,21 @@ uint64_t Textures::State::upload(const level_texture::Image& image, uint32_t lay
     check(verifiedBytes == activeBytes, "level texture readback byte count mismatch");
     check(fnv.state == sourceHash, "level texture readback FNV mismatch");
     stats_.verifyMs += since(verifyStart);
-    ++stats_.images;
-    stats_.bytes += activeBytes;
     stats_.readbackType = readback_.typeIndex;
     stats_.readbackFlags = readback_.typeFlags;
+    return keep(std::move(entry), sourceHash, activeBytes, image, uploadStart);
+}
 
-    entry->key = {sourceHash, activeBytes, image.width, image.height, static_cast<uint32_t>(image.format),
+uint64_t Textures::State::keep(std::unique_ptr<Entry> entry, uint64_t hash, uint64_t bytes,
+    const level_texture::Image& image, Clock::time_point start)
+{
+    ++stats_.images;
+    stats_.bytes += bytes;
+    entry->key = {hash, bytes, image.width, image.height, static_cast<uint32_t>(image.format),
         static_cast<uint32_t>(image.mips.size())};
     entries_.push_back(std::move(entry));
-    stats_.totalMs += since(uploadStart);
-    return fnv.state;
+    stats_.totalMs += since(start);
+    return hash;
 }
 
 void Textures::State::seal()
@@ -781,11 +797,12 @@ VkSampler Textures::State::samplerHandle() const
 }
 
 Textures::Textures(VkPhysicalDevice physical, VkDevice device, VkQueue queue,
-    uint32_t family, uint32_t count, const level_texture::Sampler& sampler)
+    uint32_t family, uint32_t count, const level_texture::Sampler& sampler, bool verify)
 {
     check(physical != VK_NULL_HANDLE && device != VK_NULL_HANDLE && queue != VK_NULL_HANDLE,
         "null Vulkan handle for level textures");
     state_ = std::make_unique<State>(physical, device, queue, family, count, sampler);
+    state_->verify_ = verify;
 }
 
 Textures::~Textures() = default;

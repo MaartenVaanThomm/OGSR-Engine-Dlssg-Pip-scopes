@@ -49,8 +49,9 @@ using TexturePool = vk_image_pool::Pool<ImageKey>;
 class Textures
 {
 public:
+    // verify off: upload() records no read-back, compare or hash of one.
     Textures(VkPhysicalDevice physical, VkDevice device, VkQueue queue, uint32_t family,
-        uint32_t count, const level_texture::Sampler& sampler);
+        uint32_t count, const level_texture::Sampler& sampler, bool verify = true);
     ~Textures();
 
     Textures(const Textures&) = delete;
