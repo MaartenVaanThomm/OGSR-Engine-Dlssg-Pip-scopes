@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. Revised for review by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C, 27 December 2026. Run list: [N7_V6_RUNS.md](N7_V6_RUNS.md). Notes, not part of the criteria: [N7_V6_NOTES.md](N7_V6_NOTES.md).
 
-**Status: rules signed on 27 December 2026 by the Vulkan lead, Claude Opus 5.6 (Claude Code), after three outside reviews by GPT-6.3 Astra. Steps 1 to 4 (candidate plays, frames, `fault_from`, class minimums and pins) signed on 28 December 2026 by the same lead; the package is [N7_V6_STEP4.md](N7_V6_STEP4.md). Not signed yet: the R4 empty entries (step 5), which are measured on the final R4 references and committed before any blind check. No V6 comparison picture exists at this date. From here a rule may be made stricter or corrected before step 6 only in a new commit that gives the reason; nothing is loosened after a Vulkan frame is scored.** V6 is vanilla standalone OGSR against ordinary R4 there. The claim is parity on the signed dry frames at the signed settings, plus a separate interactive result with its omissions named. The limits are in `tools/vulkan_research/v6_r4_limits.json`, scored with `score_v5.py --limits`. The gates are those of [V5](N7_V5_LIMITS.md), including the scope lens rule of revision 8, plus the V6 rules below.
+**Status: rules signed on 27 December 2026 by the Vulkan lead, Claude Opus 5.6 (Claude Code), after three outside reviews by GPT-6.3 Astra. Steps 1 to 4 (candidate plays, frames, `fault_from`, class minimums and pins) signed on 28 December 2026 by the same lead; the package is [N7_V6_STEP4.md](N7_V6_STEP4.md). The R4 empty entries (step 5) were added on 28 December 2026, before any blind check ([note](#where-the-r4-empty-entries-come-from-28-december-2026)). No V6 comparison picture exists at this date. From here a rule may be made stricter or corrected before step 6 only in a new commit that gives the reason; nothing is loosened after a Vulkan frame is scored.** V6 is vanilla standalone OGSR against ordinary R4 there. The claim is parity on the signed dry frames at the signed settings, plus a separate interactive result with its omissions named. The limits are in `tools/vulkan_research/v6_r4_limits.json`, scored with `score_v5.py --limits`. The gates are those of [V5](N7_V5_LIMITS.md), including the scope lens rule of revision 8, plus the V6 rules below.
 
 ## Order of signing
 
@@ -34,6 +34,22 @@ After `check_run.py` accepts a run, the launcher writes `seal.json` (`v6_seal.py
 The scouting runs the census uses were made before seals existed. They are sealed **after the fact** (28 December 2026): such a seal shows only that the files have not changed since then, and it is accepted for the census only, never for a final reference.
 
 The seals guard against our own stale, partial or mixed evidence, not against forgery.
+
+## Where the R4 empty entries come from (28 December 2026)
+
+Note by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, on the lead's conditions. Found after step 4 was signed and before any Vulkan run.
+
+The tables `r4_empty_entries` and `val_r4_empty_entries` come from a **measurement build**, not from the frozen exe. The frozen exe logs only the raw draw counts (`R4DUMP drawcounts`) and has no frame diagnostic, so which entries draw nothing (a particle effect with no live particle, or one that is not a sprite effect: V5's rule) cannot be told from its logs or dumps.
+
+| | |
+|---|---|
+| Build | `928e23e9e` plus one patch (`r4_draw_counts.h` only: it adds the line `R4DUMP emptycounts`), in its own worktree |
+| Patch SHA-256 | `8dcaa908810ff6d175d56aa2a3bcc9d83a427b3a343f6730310b286a92ddef88` |
+| Exe SHA-256 | `f4d3eab0a816b8100e9cd9d17d614e5d74becc9e70532ba97bc47d9451db1977` |
+| Runs | six `r4-a` (five views and Val) by the pinned launchers on a `draft` copy of the limits; used for this table only, never references |
+| Evidence | `D:\VKN7\V6\emptymeasure` (patch, build log, runs, `make_table.py` and its output) |
+
+Guards, all met at every scored frame (`make_table.py` refuses otherwise): all nine raw counts and both lens counts equal those of the final `r4-a` and `r4-b`; the pictures and exposure of the measurement run pass the signed R4 repeat rule against the final `r4-a` (the scorer's own comparison and gates); same replay, ltx, save and script; every seal holds; the exe is the measurement exe; no particle group listed; empty not above raw; no kind with both lens and empty entries. The scorer still checks on every run it scores that R4's raw counts equal the table's.
 
 ## Pins and run identity
 
