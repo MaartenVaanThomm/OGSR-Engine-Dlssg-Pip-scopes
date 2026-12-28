@@ -146,6 +146,7 @@ Written by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker 
 | `demo_record` help | the key help text of the free camera |
 | `pip_bench` text | the scope bench's on-screen text (developer) |
 | `intro_logo` videos | **M4 gap.** Opt-in via `-intro` (`GamePersistent.cpp:468`): Vulkan presents nothing before a menu or level, so the videos are not shown and nothing is logged, and the screen waits for Esc (the logo video never starts). From source, not run. Predates fix 2 |
+| Start at the main menu, so New Game from the main menu | **M4 gap, not covered.** The interactive Vulkan build cannot start at the main menu: `-vk_world` without `-start` or `-load` is refused (`ogsr_engine/Include/vk_startup_options.h:638`, `world diagnostic requires a Vulkan game save`), seen in the video smoke of 28 December 2026. The video smoke starts a new game with `-start .../new` instead. New Game from the menu of a running Vulkan game is unverified. No code change (lead's ruling) |
 
 `CUIButtonHint` in the main menu is not drawn either: in R4 it runs before the menu, under the menu's full-screen background, and no vanilla menu button has a hint text.
 
