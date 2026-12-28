@@ -1,12 +1,12 @@
 # N7 V6 acceptance criteria
 
-Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. Revised for review by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C, 27 December 2026. Sections "Cycle 1" and "Held-weapon material" added by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker D, 28 December 2026; the cycle 2 status and the tile and night rows of "Cycle 1" added by the same model. Run list: [N7_V6_RUNS.md](N7_V6_RUNS.md). Notes, not part of the criteria: [N7_V6_NOTES.md](N7_V6_NOTES.md).
+Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. Revised for review by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C, 27 December 2026. Sections "Cycle 1" and "Held-weapon material" added by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker D, 28 December 2026; the cycle 2 status and the tile and night rows of "Cycle 1" added by the same model. Section "Cycle 2" added by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker E, 28 December 2026. Run list: [N7_V6_RUNS.md](N7_V6_RUNS.md). Notes, not part of the criteria: [N7_V6_NOTES.md](N7_V6_NOTES.md).
 
 **Scope: Cordon only (owner rule, 28 December 2026).** All V6 and N7 results are for Cordon (`l01_escape`). Other levels are not tested and not claimed. Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C.
 
 **Status of cycle 1: rules signed on 27 December 2026 by the Vulkan lead, Claude Opus 5.6 (Claude Code), after three outside reviews by GPT-6.3 Astra. Steps 1 to 4 (candidate plays, frames, `fault_from`, class minimums and pins) signed on 28 December 2026 by the same lead; the package is [N7_V6_STEP4.md](N7_V6_STEP4.md). The R4 empty entries (step 5) were added on 28 December 2026, before any blind check ([note](#where-the-r4-empty-entries-come-from-28-december-2026)). No V6 comparison picture exists at this date. From here a rule may be made stricter or corrected before step 6 only in a new commit that gives the reason; nothing is loosened after a Vulkan frame is scored.** V6 is vanilla standalone OGSR against ordinary R4 there. The claim is parity on the signed dry frames at the signed settings, plus a separate interactive result with its omissions named. The limits are in `tools/vulkan_research/v6_r4_limits.json`, scored with `score_v5.py --limits`. The gates are those of [V5](N7_V5_LIMITS.md), including the scope lens rule of revision 8, plus the V6 rules below.
 
-**Status of cycle 2 (28 December 2026):** [cycle 1](#cycle-1-28-december-2026) failed and its colour has been opened. The frames, `fault_from`, minimums, limits and view scripts carry over unchanged. The pins and the step 4 signature are void until the lead signs the new freeze. Steps 4 to 9 are repeated in full, including the R4 references.
+**Status of cycle 2 (28 December 2026):** [cycle 1](#cycle-1-28-december-2026) failed and its colour has been opened. The frames, `fault_from`, minimums, limits and view scripts carry over unchanged. One criterion changed after a failed score: see [Cycle 2](#cycle-2-28-december-2026). The pins and the step 4 signature are void until the lead signs the new freeze. Steps 4 to 9 are repeated in full, including the R4 references.
 
 ## Order of signing
 
@@ -66,7 +66,9 @@ The scorer refuses a V6 run set unless every one of these holds; the launchers `
 | `test_module_sha256` | the module of control and fault runs |
 | `scorer_sha256` | the scorer's files (`score_v5.SCORER`, census and freeze tools included) |
 | `sav_sha256` | the save |
-| `launcher_sha256` | by file name, checked by the launcher itself |
+| `launcher_sha256` | by file name, checked by the launcher itself; `V6R4Fixed.ps1` is one of the names |
+| `r4_fixed` | `accum_base.ps` and the three shadow blobs, shipped and corrected ([Cycle 2](#cycle-2-28-december-2026)) |
+| `shots` `corrected_weapon_frames` | 995 and 1005; the scorer accepts no other value and no other view |
 | per view `script_sha256`, `ltx_sha256`, `sunless_ltx_sha256`, `imr_sha256` | placement script, input ltx, the exact sunless ltx, replay, after trimming |
 | per view `census_file`, `census_sha256` | the frame choice: the scorer recomputes it from the committed counts and compares the frames and `fault_from`; `day` and `shots` must name a must play |
 | day `val_script_sha256` | the AS Val placement script |
@@ -352,6 +354,85 @@ R4 creates the models of `[prefetch_visuals_<game type>]` at game start without 
 | Material table | `D:\VKN7\V6c2\fix1\hud_materials.tsv` is derived from the assets, not captured from R4 |
 | GA and mods | a listed weapon may now resolve to an ordinary material the equipment path does not support; it would be refused by name |
 | `g_prefetch 0` | covered by a unit test only, not tested in the game |
+
+## Cycle 2 (28 December 2026)
+
+Written by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker E.
+
+**This criterion was changed after a failed score, by the owner's decision of 28 December 2026.** The weapon pixels of `shots` frames 995 and 1005 are judged against R4 with one corrected line instead of R4 as shipped. The corrected line, in `accum_base.ps`: `s = PS.w > 0 ? shadow(PS) : 1.h;`.
+
+### The failed result
+
+Weapon bad ratio (share of weapon pixels more than 6/255 apart) at `presented`, `shots`. Limit 2%.
+
+| What was compared | Build | Frame 995 | Frame 1005 | |
+|---|---|---|---|---|
+| Vulkan against R4 as shipped: the score the owner decided on. Scratch run, no blind record | `9d2a54b79` | 2.76% | 3.02% | **FAIL** (also 2 tiles more than half bad per frame) |
+| Vulkan with the held-weapon light rule, since withdrawn (`d141c4b44`), against R4 as shipped | `0d2bf18e2` | 21.07% | 22.97% | **FAIL** |
+| R4 with the corrected line against R4 as shipped. **Not a Vulkan score** | R4 of `cand-0d2bf18e2` | 2.756% | 3.007% | |
+| Final build: Vulkan against R4 with the corrected line | _to be filled_ | _to be filled_ | _to be filled_ | |
+| Final build: Vulkan against R4 as shipped (printed, not gating) | _to be filled_ | _to be filled_ | _to be filled_ | |
+
+Against R4 as shipped `shots` fails on tiles too, not only on the weapon ratio: 2 tiles more than half bad at `presented` on each of frames 995 and 1005 (`9d2a54b79`), where the signed limit is 0.
+
+### Reason
+
+R4 can look up the held weapon's shadow through the wrong face of a six-face light, at a mirrored position (the line has no w check), and falsely darkens some weapon pixels. Vulkan uses the surface's own face.
+
+### Limits of the change
+
+- The line is not a general repair of R4. It is a measuring tool.
+- It is not weapon-only by itself: it is in a light shader, and it moves R4's auto-exposure, so later stages differ away from the weapon too. The scorer takes only weapon pixels from the corrected run.
+- Which tile or caster causes each dark pixel is not shown.
+- No threshold, class, minimum or frame list changed.
+
+### Rules
+
+| Rule | |
+|---|---|
+| Role `r4-fixed` | `shots` only: R4 with `r4-a`'s arguments and exe. Made with the other R4 references |
+| Where the corrected shader exists | a test file, `accum_base.R4_ONE_LINE_CORRECTED_TEST_ONLY.ps`, made from the installed shader, and `D:\V6P` during the locked run. In no package, install or Git |
+| Swap | `V6R4Fixed.ps1`: the shader cache is set aside; shader and cache are restored in a `finally` block; gamedata and cache are compared with their state before; an install that was not restored is refused for every run |
+| Evidence | every run's `hashes.json` records `accum_base.ps` and the three shadow blobs. `r4-fixed` must hold the corrected ones, every other role the shipped ones (`check_run.py`, `v6_seal.py`) |
+| Scope | hard-wired: `shots`, frames 995 and 1005, weapon pixels by the depth mask, which must be equal in `r4-a` and `r4-fixed`. At those frames such a pixel takes its reference from `r4-fixed` in every class it is counted in; every other pixel, frame and view stays against `r4-a`. No command line adds frames, views or classes |
+| Against R4 as shipped | always computed, printed and stored (`r4_as_shipped`), with `AS-SHIPPED PASS` or `FAIL` per frame and stage against the signed gates. It does not gate and is not a result of the run. `v6_freeze.py summary` refuses a report without it |
+| Planted fault | detected on the signed minimums against both references |
+| Lead's look | at 995 and 1005 `v6_pictures.py` shows R4 as shipped, R4 with the corrected line, Vulkan, both differences and the judged difference (weapon against corrected R4, rest against shipped R4), each labelled |
+
+### Guard: what the corrected run may change
+
+`r4-fixed` must be the same frame as `r4-a` everywhere the change does not reach: outside the weapon at 995 and 1005, and on all pixels of 800 and 900. One pixel over a bound refuses the run.
+
+| Checked | Bound |
+|---|---|
+| weapon mask, gbuffer depth, gbuffer position | identical |
+| `encoded` | 800, 900: byte for byte equal. 995, 1005: at most 0.5/255 |
+| `toned`, `combined`, `output`, `presented` | at most 1/255, with a float tolerance of 0.001/255 |
+| exposure, `abs(r4-fixed / r4-a - 1)` | at most the signed `exposure.r4_repeat_max_relative` (0.002) |
+
+"n/255" is the scorer's own pixel error: the largest colour channel difference, relative to the R4 (`r4-a`) value where that is above 1. `encoded`, `toned` and `combined` are half-float and can exceed 1, so for those bright pixels the bound is relative, not absolute (in these R4 runs only `encoded` pixels at 995 and 1005 do). At 995/1005, and at the later stages of all four frames, a difference only in alpha is not refused: the scorer reads RGB. `encoded` at 800/900 is byte for byte, alpha included.
+
+The numbers were set after measuring R4 against R4, with no Vulkan picture involved. They are constants in `score_v5.py`, not limits keys or arguments. Limits and scorer digest are signed and committed before any scored Vulkan run; a refusal is never widened.
+
+The first rule was that the two runs are exactly equal outside the weapon. It cannot hold: the corrected line moves R4's auto-exposure.
+
+### Measured: R4 as shipped against R4 with the corrected line
+
+Shipped `shots-r4-a` against the corrected run of the same replay. Weapon mask, gbuffer depth, position and color are identical on all four frames. "Differing" is any non-zero difference. Weapon pixels of `encoded` at 995 are what the line changes (31356 differing, 24499 over 1/255, 7231 over 6/255, largest 214.9/255).
+
+Exposure, corrected / shipped - 1: frame 800 -1.087e-05, 900 -2.123e-06, 995 -2.095e-05, 1005 -4.007e-05.
+
+Outside the weapon, per stage: differing pixels and the largest difference in 1/255. No such pixel is more than 1/255 apart beyond the float tolerance.
+
+| Stage | 800 | 900 | 995 | 1005 |
+|---|---|---|---|---|
+| `encoded` | 0 | 0 | 8404, 0.249 | 7690, 0.125 |
+| `toned` | 71511, 0.125 | 13978, 0.125 | 140115, 0.249 | 257522, 0.249 |
+| `combined` | 76168, 0.125 | 13967, 0.125 | 165427, 0.249 | 288833, 0.249 |
+| `output` | 3611, 1.000 | 647, 1.000 | 8081, 1.000 | 14061, 1.000 |
+| `presented` | 3457, 1.000 | 628, 1.000 | 7891, 1.000 | 13690, 1.000 |
+
+Cause of the small encoded differences at 995/1005 not determined; their size is one to two half-float steps. The surfaces there are 7.2-25.4 m from the flash light, beyond the 4.4-4.5 m its faces reach, so the pixels are not lit by it; positions taken from the stored Vulkan run of the same replay.
 
 ## Not tested
 

@@ -1,6 +1,6 @@
 # N7 V6 run list
 
-Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026. Built from worker A's scripts notes (`D:\VKN7\V6\V6_SCRIPTS.md`) and worker D's scripts. **Revised after the outside review.** No V6 comparison run has been made. Criteria: [N7_V6_LIMITS.md](N7_V6_LIMITS.md).
+Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 27 December 2026. Built from worker A's scripts notes (`D:\VKN7\V6\V6_SCRIPTS.md`) and worker D's scripts. **Revised after the outside review.** No V6 comparison run has been made. Criteria: [N7_V6_LIMITS.md](N7_V6_LIMITS.md). The `r4-fixed` notes in steps 4, 6 and 8 were added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker E, 28 December 2026.
 
 `$B` is the V6 frozen build's folder. Scripts are in `D:\VKN7\V6`, the play folder is `D:\V6P`, the monitor DELA252. One GPU run at a time, under the shared test lock; no capture run starts with less than 40 GB free on D:.
 
@@ -23,11 +23,11 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 
 | 2 | Scouting: `r4-a`, `r4-sunless`, `r4-nograss` (and `r4-noemissive`) at the candidate plays | `Run-V6.ps1 -Exe $B\xrEngine.exe -Stage r4 -Only r4-a,r4-sunless,r4-nograss,r4-noemissive -Frames '<candidates>'` | positions, `night` `effects` size (at least 40,000 on two frames), weapon texture names, night sun disc, emissive surfaces recorded |
 | 2b | Note the observed events (recoil, NPC) with their play numbers as `must_plays` | the limits file | committed before the census |
 | 3 | Census | `census_r4.py --viewpoint <v> --r4-a <run> --sunless <run> --nograss <run> [--noemissive <run>] --out census\<v>.json` | exit 0; report committed beside the limits |
-| 4 | Trim, run the tests, commit; then hash and fill the pins | `trim_v6_replays.py --views D:\VKN7\V6\views --write`; `v6_freeze.py pins ... --launcher Run-V6.ps1 --launcher Run-V6Val.ps1` | |
+| 4 | Trim, run the tests, commit; then hash and fill the pins | `trim_v6_replays.py --views D:\VKN7\V6\views --write`; `v6_freeze.py pins ... --launcher Run-V6.ps1 --launcher Run-V6Val.ps1 --launcher V6R4Fixed.ps1` | |
 | 5 | The lead signs | | |
-| 6 | Final R4 references, five views and Val; measure empty draw entries | `Run-V6.ps1 -Stage r4`; `Run-V6Val.ps1 -Stage r4 -Viewpoints day` | launcher accepts |
+| 6 | Final R4 references, five views and Val; measure empty draw entries | `Run-V6.ps1 -Stage r4` (for `shots` it includes `r4-fixed`); `Run-V6Val.ps1 -Stage r4 -Viewpoints day` | launcher accepts |
 | 7 | `vk` of every view and Val; colour not opened | `Run-V6.ps1 -Stage vk -Only vk ...`; `Run-V6Val.ps1 -Stage vk -Viewpoints day -Only vk ...` | launcher accepts |
-| 8 | Blind check, all six | `score_v5.py --limits v6_r4_limits.json ... --r4-only --out blind\<v>.json` (Val: add `--val`) | exit 0, all six |
+| 8 | Blind check, all six | `score_v5.py --limits v6_r4_limits.json ... --r4-only --out blind\<v>.json` (`shots`: add `--r4-fixed`, here and in step 10; Val: add `--val`) | exit 0, all six |
 | 9 | Highlight repeat on `lamp` | `highlight_check.py --side repeat --report blind\lamp.json --out blind\highlight.json` | exit 0 |
 | 9b | The blind record | `v6_freeze.py blind <six blind reports> --highlight blind\highlight.json --out D:\VKN7\V6\blind.json` (`v6_freeze.py check --blind` repeats the validation) | exit 0 |
 | 10 | Vulkan: `vk-b`, shared control and fault run | `Run-V6.ps1 -Stage vk -Module ... -TestModule ...`; `score_v5.py --limits v6_r4_limits.json ... --blind D:\VKN7\V6\blind.json --out <v>.json` | `gate_passed` |

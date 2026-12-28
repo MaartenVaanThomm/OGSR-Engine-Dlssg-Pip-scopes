@@ -15,6 +15,7 @@ import numpy as np
 import score_v5 as s
 import test_score_v5 as base
 import test_score_v6_rules as rules
+import test_v6_r4fixed as fixture
 import v6_pictures
 
 def pixels(path):
@@ -32,6 +33,9 @@ class Pictures(rules.Rules):
         runs = {}
         for key in rules.KEYS:
             names = rules.RECORD_RUNS + (("noemissive",) if key == "lamp" else ())
+            view = key.split()[0]
+            if key == view and s.corrected_frames(json.loads(s.LIMITS.read_text()), view):
+                names += (fixture.FIXED,)
             runs[key] = {}
             for name in names:
                 run = self.root / "copies" / key.replace(" ", "-") / name
@@ -102,6 +106,41 @@ class Pictures(rules.Rules):
 
 for name in [n for n in vars(rules.Rules) if n.startswith("test_")]:
     setattr(Pictures, name, None)
+
+
+class Corrected(fixture.R4Fixed):
+    """The corrected frames show both R4 pictures and both differences (Claude Sonnet 5.6)."""
+    record, run_pictures = Pictures.record, Pictures.run_pictures
+
+    def test_both_references(self):
+        blind = self.record()
+        frame = fixture.CORRECTED[0]
+        run = self.root / "copies" / "day" / "r4-a"
+        presented = run / "dump" / f"f{frame}_pre_present_base_color.raw"
+        data = bytearray(presented.read_bytes())
+        data[4 * base.N * 56] += 40  # one weapon pixel R4 as shipped has otherwise
+        presented.write_bytes(bytes(data))
+        rules.seal(run, self.launcher)
+        record = json.loads(blind.read_text())
+        record["runs"]["day"]["r4-a"] = rules.entry(run)
+        blind.write_text(json.dumps(record))
+        self.assertEqual(self.run_pictures(blind), (0, ""))
+        report = json.loads((self.root / "png" / "pictures.json").read_text())
+        rows = {(p["view"], p["frame"]): p for p in report["pictures"]}
+        got = rows["day", frame]
+        self.assertEqual((got["bad_pixels"], got["bad_pixels_as_shipped"]), (0, 1))  # the weapon pixel is judged
+        image = pixels(self.root / "png" / f"day-{frame}.png")
+        judged = image[-base.N:, 2 * (base.N + v6_pictures.GAP):]
+        self.assertEqual(judged[56, 0].tolist(), [0, 0, 0])
+        self.assertNotIn("bad_pixels_as_shipped", rows["day", rules.FOUR[0]])
+        self.assertNotIn("bad_pixels_as_shipped", rows["day val", frame])
+        height = 2 * (base.N + v6_pictures.LABEL) + v6_pictures.GAP
+        self.assertEqual(pixels(self.root / "png" / f"day-{frame}.png").shape,
+                         (height, 3 * base.N + 2 * v6_pictures.GAP, 3))
+
+
+for name in [n for n in dir(fixture.R4Fixed) if n.startswith("test_") and n != "test_both_references"]:
+    setattr(Corrected, name, None)
 
 if __name__ == "__main__":
     unittest.main()

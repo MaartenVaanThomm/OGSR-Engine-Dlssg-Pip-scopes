@@ -48,7 +48,17 @@ KINDS = ("forward", "wallmarks", "emissive", "particles", "transparent", "glass"
 # Entries of the scope lens, which the module does not draw in N7 (scopes are N8). Both sides log them
 # on a line of their own, `<tag> lens play=<n> ...`: R4 for what its nine counts include, the module for
 # what it skips. Main view only, one line per scored frame, zeros included.
-R4_RUNS = ("r4-a", "r4-b", "sunless", "nograss", "noemissive")
+R4_RUNS = ("r4-a", "r4-b", "sunless", "nograss", "noemissive", check_run.R4_FIXED)
+# Cycle 2 (Claude Sonnet 5.6), the owner's decision of 28 December 2026: at these frames of this view the weapon
+# pixels (by depth) are compared with r4-fixed. Fixed here: the signed key can switch it on, never widen it.
+CORRECTED_VIEW = check_run.R4_FIXED_VIEW
+CORRECTED_FRAMES = [995, 1005]
+SHIPPED_VERDICTS = ("AS-SHIPPED PASS", "AS-SHIPPED FAIL")
+# The guard: how far r4-fixed may be from r4-a outside the weapon (at the other frames of the view: anywhere),
+# as the pixel error of compare(), in 1/255. Set from R4 against R4 before any Vulkan picture was involved.
+# Constants, not limits keys or arguments; a refusal is never widened.
+GUARD_ENCODED = 0.5        # corrected frames; at the other frames the encoded stage must be byte for byte equal
+GUARD_LATE = 1 + 0.001     # every later stage: one 8-bit level and a float32 tolerance
 LENS = {"hud_lens": "hud", "distort_lens": "distortion"}
 PLACED = ("pond", "sun")  # viewpoints that move the actor with a bind_stalker override
 ANY_SIZE = ("local_lit", "self_lit", "effects", "fire_effects", "ui")  # gated at any pixel count
@@ -661,6 +671,78 @@ def check_own_tags(runs, roles, frames):
             need(found == 1, f"{name}: frame {frame} has {found} '{own} wind' lines, want 1")
 
 
+def corrected_frames(limits, viewpoint):
+    """The frames of `viewpoint` whose weapon pixels the limits judge against r4-fixed, or []."""
+    got = {n: v["corrected_weapon_frames"] for n, v in limits["viewpoints"].items()
+           if "corrected_weapon_frames" in v}
+    if not got:
+        return []
+    need(got == {CORRECTED_VIEW: CORRECTED_FRAMES} and set(CORRECTED_FRAMES) <= set(limits["viewpoints"]
+         [CORRECTED_VIEW]["frames"]),
+         f"limits: corrected_weapon_frames may only be {CORRECTED_FRAMES} of {CORRECTED_VIEW}, got {got}")
+    need("r4_fixed" in limits, "limits: corrected_weapon_frames without the r4_fixed shader pins")
+    return CORRECTED_FRAMES if viewpoint == CORRECTED_VIEW else []
+
+
+def corrected_guard(runs, records, frame, stages, weapon, corrected, limits):
+    """r4-fixed is r4-a except for the light on the weapon. The whole frame: the same weapon mask, depth and
+    position, and an exposure within the signed R4 repeat rule. Each scored stage, outside the weapon at a
+    corrected frame and everywhere at the others: no pixel over the bound. One pixel over refuses."""
+    name = check_run.R4_FIXED
+    pairs = [(runs[n], records[n]) for n in ("r4-a", name)]
+    other = r4_depth(*pairs[1], frame) <= limits["weapon"]["max_depth"]
+    need(np.array_equal(weapon, other), f"frame {frame}: the weapon mask of r4-fixed differs from r4-a's in "
+                                        f"{int((weapon ^ other).sum())} pixels")
+    for role in ("depth", "position"):
+        shipped, fixed = (plane(run, rec, frame, "gbuffer", role) for run, rec in pairs)
+        need(shipped.shape == fixed.shape and shipped.tobytes() == fixed.tobytes(),
+             f"frame {frame}: the gbuffer {role} of r4-fixed is not r4-a's")
+    shipped, fixed = (r4_exposure(run, rec, frame) for run, rec in pairs)
+    bound = limits["exposure"]["r4_repeat_max_relative"]
+    need(abs(fixed / shipped - 1) <= bound,
+         f"frame {frame}: the exposure of r4-fixed, {fixed}, is more than {bound} from r4-a's {shipped}")
+    outside = ~weapon if corrected else np.ones(weapon.shape, bool)
+    everywhere = np.ones(weapon.shape, bool)
+    for stage in stages:
+        a, b = (plane(run, rec, frame, *STAGES[stage][:2]) for run, rec in pairs)
+        need(a.shape == b.shape and a.dtype == b.dtype, f"frame {frame}: r4-fixed's {stage} has another format")
+        differ = (np.ascontiguousarray(a).view("u1").reshape(*weapon.shape, -1)
+                  != np.ascontiguousarray(b).view("u1").reshape(*weapon.shape, -1)).any(axis=-1) & outside
+        if stage == "encoded" and not corrected:
+            need(not differ.any(), f"frame {frame} guard: {int(differ.sum())} pixels of encoded are not exact")
+            continue
+        limit = GUARD_ENCODED if stage == "encoded" else GUARD_LATE
+        error = compare(colour(a), everywhere, colour(b), everywhere, limits)["error"]
+        over = differ & (error > limit)
+        need(not over.any(), f"frame {frame} guard: {int(over.sum())} pixels of {stage} outside the bound "
+                             f"{limit}/255, largest {float(error[over].max()) if over.any() else 0:.4f}/255")
+
+
+def corrected_reference(weapon, shipped, fixed):
+    """shipped and fixed: (stage pictures, geometry). Weapon pixels from fixed, every other one from shipped."""
+    pictures = {stage: np.where(weapon[..., None], fixed[0][stage], shipped[0][stage]) for stage in shipped[0]}
+    return pictures, np.where(weapon, fixed[1], shipped[1])
+
+
+def shipped_score(diffs, classes, limits, ratios, max_bias, where):
+    """One stage against R4 as shipped, with the signed gates of the run. It decides nothing."""
+    problems = []
+    got = gate_stage(problems, where, diffs, classes, limits, ratios, max_bias, True, True)
+    return got, {"weapon_bad_ratio": float(got["weapon"]["bad_ratio"]),
+                 "frame_bad_ratio": float(got["frame"]["bad_ratio"]),
+                 "verdict": SHIPPED_VERDICTS[bool(problems)], "problems": problems}
+
+
+def detection(failures, name, moved, per_frame, size, rule, against=""):
+    """A fault is found: enough pixels turned bad, mostly that way round, and on each of its frames."""
+    worse, better = moved
+    if worse < max(rule["min_good_to_bad"], size) or worse < rule["min_good_to_bad_per_bad_to_good"] * better:
+        failures.append(f"fault {name} not detected{against}: {worse} good to bad, {better} bad to good")
+    if per_frame is not None and min(per_frame, default=0) < rule["min_good_to_bad"]:
+        failures.append(f"fault {name} not detected on each of its frames{against}: {per_frame} good to bad, "
+                        f"need {rule['min_good_to_bad']}")
+
+
 def check_record(record, path, limits):
     """The whole blind record, for every reader: all five views and Val, the signed frames, the exact
     runs, today's limits and scorer, and each run's log and seal as they are now."""
@@ -677,6 +759,8 @@ def check_record(record, path, limits):
         need(len(signed) == 4 and record["frames"][key] == signed,
              f"blind record {key}: frames {record['frames'][key]}, the limits sign {signed}")
         want = {"r4-a", "r4-b", "sunless", "nograss", "vk"} | ({"noemissive"} if view == "lamp" else set())
+        if corrected_frames(limits, view) and key == view:
+            want.add(check_run.R4_FIXED)
         need(set(runs) == want, f"blind record {key}: want the runs {sorted(want)}, it has {sorted(runs)}")
         for name, run in runs.items():
             folder = Path(run["path"])
@@ -685,7 +769,7 @@ def check_record(record, path, limits):
             need(v6_seal.sha(folder / "game.log") == run["log_sha256"],
                  f"blind record {key}: {name} is not the run it was written from (game.log)")
             role = "r4" if name in R4_RUNS else "vk"
-            digest_now = v6_seal.verify(folder, limits, role=role, frames=signed)
+            digest_now = v6_seal.verify(folder, limits, role=role, frames=signed, name=name)
             need(digest_now == run["seal_sha256"],
                  f"blind record {key}: {name} is not the run it was written from (seal.json)")
             folders[resolved] = digest_now
@@ -743,6 +827,12 @@ def score(args):
         runs["noemissive"] = args.noemissive
     else:
         need(not args.noemissive, f"--noemissive: {args.viewpoint} does not gate self_lit")
+    corrected = corrected_frames(limits, args.viewpoint) if v6 and not val else []
+    if corrected:
+        need(args.r4_fixed, f"{args.viewpoint} needs --r4-fixed, the R4 run with one corrected line")
+        runs[check_run.R4_FIXED] = args.r4_fixed
+    else:
+        need(not args.r4_fixed, f"--r4-fixed: the limits correct no weapon frame of {args.viewpoint}")
     faults = dict(args.fault or [])
     need(len(faults) == len(args.fault or []), "--fault names one fault twice")
     need(set(faults) <= set(view["faults"]), f"unknown fault for {args.viewpoint}: {set(faults) - set(view['faults'])}")
@@ -773,7 +863,7 @@ def score(args):
         for name, run in runs.items():
             folder = run.resolve()
             if folder not in verified:
-                verified[folder] = v6_seal.verify(run, limits, role=roles[name], frames=frames)
+                verified[folder] = v6_seal.verify(run, limits, role=roles[name], frames=frames, name=name)
             seals[name] = verified[folder]
         check_census(path, view, frames, args.viewpoint)
         if "water" in view["min_class_pixels"]:
@@ -792,7 +882,8 @@ def score(args):
             renderer = check_run.check(run, check_run.PLAY_FRAMES[replay_set][args.viewpoint], frames,
                             dry=view.get("dry_weather", False),
                             off_allowed=name in limits.get("validation_off", []),
-                            placed=replay_set == "v6")
+                            placed=replay_set == "v6",
+                            shaders=(limits, args.viewpoint, name) if v6 else None)
         except check_run.Refused as e:
             raise Bad(f"{name}: {e}")
         need(renderer == roles[name], f"{name}: its command line says renderer {renderer}, want {roles[name]}")
@@ -859,6 +950,7 @@ def score(args):
     failures, report_frames, prepared, totals = [], {}, {}, {}
     control_totals, fault_totals = {}, {}  # shared fault: the class sizes of each pair of frames
     lit_control = {}
+    shipped = {}  # corrected frames: (pictures, geometry) of r4-a, R4 as shipped
     for frame in frames:
         shape = r4_depth(args.r4_a, records["r4-a"], frame).shape
         matrix = np.array(records["r4-a"][(frame, "gbuffer", "depth")]["view_projection"], np.float32)
@@ -895,6 +987,13 @@ def score(args):
             if got != {"noemissive": "failed", "r4_b": "passed"}:
                 failures.append(f"frame {frame} self_lit negative control: want noemissive failed and r4_b passed, "
                                 f"got {got}")
+        if corrected:  # every frame of the view is guarded, before any Vulkan colour is read
+            corrected_guard(runs, records, frame, stages, weapon, frame in corrected, limits)
+        if frame in corrected:
+            run, rec = runs[check_run.R4_FIXED], records[check_run.R4_FIXED]
+            shipped[frame] = ref, geometry
+            ref, geometry = corrected_reference(weapon, shipped[frame], (
+                r4_planes(run, rec, frame, stages), plane(run, rec, frame, "gbuffer", "position")[..., 2] != 0))
         prepared[frame] = (ref, classes, geometry, weapon, exposure, shape)
     for name, got in lenses.items():
         for frame in frames:
@@ -968,6 +1067,8 @@ def score(args):
                   **({"seal_sha256": seals[name]} if v6 else {})} for name, run in runs.items()}}
     if blind_sha:
         report["blind_sha256"] = blind_sha
+    if corrected:
+        report["r4_with_one_corrected_line"] = {"frames": corrected, "pixels": "weapon, by depth"}
     if args.r4_only or failures:
         report["vulkan_scored"] = False
         report["status"] = "gate_failed" if failures else "gate_passed"
@@ -981,6 +1082,10 @@ def score(args):
                                  prepared[f][5] + (4,))[..., 3] != 0).sum()) for f in frames}
     outside = {name: [0, 0] for name in faults}
     control_failed = False
+    # The same fault counts against R4 as shipped, where the reference is corrected.
+    moved_shipped = {name: [0, 0] for name in faults}
+    per_frame_shipped = {name: [] for name in faults}
+    as_shipped = {}
     for frame in frames:
         ref, classes, geometry, weapon, exposure, shape = prepared[frame]
         entry = report_frames[str(frame)]
@@ -998,6 +1103,17 @@ def score(args):
             diffs[stage] = compare(ref[stage], geometry, got[stage], vk_geometry, limits)
             entry["vk"][stage] = gate_stage(failures, f"frame {frame} Vulkan {stage}", diffs[stage], classes, limits,
                                             limits["max_bad_ratio"], limits["max_bias_255"], True, v6)
+        diffs_shipped = diffs
+        if corrected:
+            plain, plain_geometry = shipped.get(frame, (ref, geometry))
+            diffs_shipped, entry["vk_as_shipped"] = {}, {}
+            for stage in stages:
+                diffs_shipped[stage] = compare(plain[stage], plain_geometry, got[stage], vk_geometry, limits)
+                entry["vk_as_shipped"][stage], row = shipped_score(
+                    diffs_shipped[stage], classes, limits, limits["max_bad_ratio"], limits["max_bias_255"],
+                    f"frame {frame} Vulkan against R4 as shipped {stage}")
+                if frame in corrected:
+                    as_shipped.setdefault(str(frame), {})[stage] = row
         if "toned" in stages:
             mine = entry["exposure"]["vk"] = vk_exposure(args.vk, frame)
             if not abs(mine / exposure - 1) <= limits["exposure"]["max_relative"]:
@@ -1020,6 +1136,14 @@ def score(args):
             kind = view["faults"][name].get("class") if v6 else None
             inside = classes[kind] if kind else np.ones(shape, bool)  # V6: a classed fault counts in its class
             per_frame[name].append(int((worse & inside).sum()))
+            if corrected:
+                plain, plain_geometry = shipped.get(frame, (ref, geometry))
+                other = compare(plain[stage], plain_geometry, faulted[stage], position[..., 2] != 0, limits)
+                found = ~diffs_shipped[stage]["bad"] & other["bad"]
+                lost = diffs_shipped[stage]["bad"] & ~other["bad"]
+                per_frame_shipped[name].append(int((found & inside).sum()))
+                moved_shipped[name][0] += int((found & inside).sum())
+                moved_shipped[name][1] += int((lost & inside).sum())
             for count, mask in ((moved[name], inside), (outside[name], ~inside)):
                 count[0] += int((worse & mask).sum())
                 count[1] += int((better & mask).sum())
@@ -1053,13 +1177,32 @@ def score(args):
         report["faults"][name] = {"good_to_bad": worse, "bad_to_good": better}
         if v6 and view["faults"][name].get("class"):
             report["faults"][name]["outside_class"] = dict(zip(("good_to_bad", "bad_to_good"), outside[name]))
-        if worse < max(rule["min_good_to_bad"], sizes.get(name, 0)) or worse < rule["min_good_to_bad_per_bad_to_good"] * better:
-            failures.append(f"fault {name} not detected: {worse} good to bad, {better} bad to good")
         if v6:  # each fault frame on its own, on top of the pooled rule
             report["faults"][name]["good_to_bad_per_frame"] = per_frame[name]
-            if min(per_frame[name], default=0) < rule["min_good_to_bad"]:
-                failures.append(f"fault {name} not detected on each of its frames: {per_frame[name]} good to bad, "
-                                f"need {rule['min_good_to_bad']}")
+        detection(failures, name, moved[name], per_frame[name] if v6 else None, sizes.get(name, 0), rule,
+                  " against R4 with one corrected line" if corrected else "")
+        if corrected:  # found under both references, on the signed minimums
+            report["faults"][name]["against_r4_as_shipped"] = {
+                "good_to_bad": moved_shipped[name][0], "bad_to_good": moved_shipped[name][1],
+                "good_to_bad_per_frame": per_frame_shipped[name]}
+            detection(failures, name, moved_shipped[name], per_frame_shipped[name], sizes.get(name, 0), rule,
+                      " against R4 as shipped")
+    if corrected:
+        # Printed and stored beside the result; it gates nothing and is never a pass of the run.
+        pooled_problems = []
+        pooled = gate_pooled(pooled_problems, "vk_as_shipped", report_frames, stages, limits["max_bad_ratio"],
+                             limits["max_bias_255"])
+        need(set(as_shipped) == {str(f) for f in corrected} and all(set(v) == set(stages) for v in as_shipped.values()),
+             "the score against R4 as shipped is missing for a corrected frame or stage")
+        rows = [r for v in as_shipped.values() for r in v.values()]
+        failed = pooled_problems or any(r["verdict"] != SHIPPED_VERDICTS[0] for r in rows)
+        report["r4_as_shipped"] = {"gates_the_run": False, "weapon_limit": limits["max_bad_ratio"]["weapon"],
+                                   "frames": as_shipped, "pooled": pooled, "pooled_problems": pooled_problems,
+                                   "verdict": SHIPPED_VERDICTS[bool(failed)]}
+        for frame, by_stage in as_shipped.items():
+            for stage, row in by_stage.items():
+                print(f"R4 as shipped (not gating), frame {frame} {stage}: weapon bad ratio "
+                      f"{row['weapon_bad_ratio']:.3%}, {row['verdict']}", file=sys.stderr)
     missing = sorted(set(view["faults"]) - set(faults))
     report["not_run"] = missing + (["control"] if view.get("control") and not args.control else [])
     report["vulkan_scored"] = True
@@ -1126,6 +1269,8 @@ def main(argv=None):
         p.add_argument(flag, type=Path, required=True)
     p.add_argument("--vk-b", type=Path)
     p.add_argument("--noemissive", type=Path, help="V6, the view that gates self_lit: R4 with -r4_no_emissive")
+    p.add_argument("--r4-fixed", type=Path, action=Once,
+                   help="V6 shots: R4 with one corrected line in accum_base.ps")
     p.add_argument("--control", type=Path, action=Once, help="test DLL with no fault set: stock, pond, fire, shots, sun")
     p.add_argument("--fault", type=fault_argument, action="append", help="name=run folder")
     p.add_argument("--level", help="level.geom, pond only")

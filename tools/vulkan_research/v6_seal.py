@@ -22,6 +22,7 @@ import re
 import sys
 from pathlib import Path
 
+import check_run
 from score_v3_r4 import Bad, need
 
 NAME = "seal.json"
@@ -137,9 +138,13 @@ def write(run, launcher=None, helpers=(), started=None):
     (run / NAME).write_text(json.dumps(seal, indent=1))
 
 
-def verify(run, limits=None, after_the_fact=False, launcher=None, role=None, frames=None):
+HELPER = "V6R4Fixed.ps1"  # swaps the corrected shader in and out; its hash is pinned with the launchers'
+
+
+def verify(run, limits=None, after_the_fact=False, launcher=None, role=None, frames=None, name=None):
     """The seal's SHA-256. after_the_fact: the census alone accepts such a seal. limits: the run's launcher
-    must be the pinned one. launcher: it must be this file as it is now (reuse of a run)."""
+    must be the pinned one. launcher: it must be this file as it is now (reuse of a run). name: the run's
+    role; under limits with r4_fixed, only "r4-fixed" may hold the corrected shader and blobs."""
     path = run / NAME
     need(path.is_file(), f"{run}: no {NAME}")
     seal = json.loads(path.read_text())
@@ -151,6 +156,13 @@ def verify(run, limits=None, after_the_fact=False, launcher=None, role=None, fra
             got = seal["launcher"]
             want = limits.get("launcher_sha256", {}).get(got["name"], "")
             need(got["sha256"] == want.lower(), f"{run}: not run by the pinned {got['name']}")
+        if limits is not None and "r4_fixed" in limits:
+            want = limits.get("launcher_sha256", {}).get(HELPER, "")
+            need(want and seal["helpers"].get(HELPER) == want.lower(), f"{run}: not run with the pinned {HELPER}")
+            try:
+                check_run.check_shaders(run, limits["r4_fixed"], name)
+            except check_run.Refused as error:
+                raise Bad(f"{run}: {error}")
         if launcher:
             need(seal["launcher"]["sha256"] == sha(launcher), f"{run}: not run by today's {launcher.name}")
     now = inventory(run)

@@ -32,6 +32,7 @@ never scored).
 Exit: 0 accepted, 2 refused.
 """
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -55,6 +56,50 @@ class Refused(Exception):
 def need(condition, message):
     if not condition:
         raise Refused(message)
+
+
+# Cycle 2 (Claude Sonnet 5.6): the role r4-fixed is R4 with one corrected line in accum_base.ps. The launcher
+# records that shader and the three shadow blobs built from it in hashes.json; the limits pin both kinds.
+R4_FIXED = "r4-fixed"
+R4_FIXED_VIEW = "shots"
+ACCUM_BASE = "/gamedata/shaders/r3/accum_base.ps"
+SHADOW_SHADERS = ("accum_omni_normal", "accum_spot_normal", "accum_spot_fullsize")
+
+
+def shader_pins(pins, fixed):
+    """{hashes.json path ending: pinned SHA-256} of the corrected or of the shipped shader."""
+    mark = "_fixed" if fixed else ""
+    blobs = pins.get(f"shadow_blob{mark}_sha256", {})
+    want = {ACCUM_BASE: pins.get(f"accum_base{mark}_sha256")}
+    want.update({f"#r4blob.{name}": blobs.get(name) for name in SHADOW_SHADERS})
+    for ending, sha in want.items():
+        need(sha, f"limits: r4_fixed pins no {'corrected' if fixed else 'shipped'} hash for {ending}")
+    return {ending: sha.lower() for ending, sha in want.items()}
+
+
+def check_shaders(run, pins, role):
+    """r4-fixed ran the corrected shader and its blobs, every other role the shipped ones."""
+    fixed = role == R4_FIXED
+    want, other = shader_pins(pins, fixed), shader_pins(pins, not fixed)
+    need(all(want[k] != other[k] for k in want), "limits: a corrected shader pin equals the shipped one")
+    path = Path(run) / "hashes.json"
+    need(path.is_file(), f"{role}: no hashes.json")
+    entries = json.loads(path.read_text(encoding="utf-8-sig"))
+    have = [(e["Path"].replace("\\", "/").lower(), e["Hash"].lower()) for e in entries]
+    for ending, sha in want.items():
+        got = [h for p, h in have if p.endswith(ending)]
+        need(len(got) == 1, f"{role}: hashes.json has {len(got)} entries for {ending}, want 1")
+        need(got[0] == sha, f"{role}: {ending} is not the pinned {'corrected' if fixed else 'shipped'} one")
+
+
+def check_role(run, limits, viewpoint, role):
+    if role == R4_FIXED:
+        view = limits.get("viewpoints", {}).get(viewpoint, {})
+        need(viewpoint == R4_FIXED_VIEW and "corrected_weapon_frames" in view and "r4_fixed" in limits,
+             f"the role r4-fixed exists only for {R4_FIXED_VIEW} with corrected_weapon_frames in the limits, "
+             f"not for {viewpoint}")
+    if "r4_fixed" in limits:
+        check_shaders(run, limits["r4_fixed"], role)
 
 
 def replay_frames(path):
@@ -153,8 +198,9 @@ def validation_off(command):
 
 
 def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, dry=False, off_allowed=False,
-          placed=False):
-    """Raises Refused, returns "vk" or "r4". switches=None leaves them to the caller (the scorer has its own rule)."""
+          placed=False, shaders=None):
+    """Raises Refused, returns "vk" or "r4". switches=None leaves them to the caller (the scorer has its own rule).
+    shaders: (limits, viewpoint, role) of a V6 run, for the shader and blob pins."""
     run = Path(run)
     path = run / "game.log"
     need(path.is_file(), "no game.log")
@@ -164,6 +210,9 @@ def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, d
     command = re.search(r"CommandLine: .*", text)
     vk = bool(re.search(r"(?<=\s)-renderer_r5_vk(?=[\s\]])", command[0]))
     check_actor_shadow(run, text)
+    if shaders:
+        need(shaders[2] != R4_FIXED or not vk, "r4-fixed is an R4 run, its command line says Vulkan")
+        check_role(run, *shaders)
     # OGSR_VK_NO_UPLOAD_VERIFY is a diagnostic: a run that skipped the light-image
     # upload check is not evidence (Claude Sonnet 5.6).
     need("R5VK light image upload verify=off" not in text, "the light-image upload check was off")
@@ -244,6 +293,9 @@ def main(argv=None):
     p.add_argument("--dry-weather", action="store_true", help="R4: rain, wetness and thunderbolt 0 on --captured")
     p.add_argument("--validation-off-allowed", action="store_true",
                    help="only for a run the criteria name as run without -vk_validation")
+    p.add_argument("--limits", type=Path, help="V6: check the shader and blob pins; with --viewpoint and --role")
+    p.add_argument("--viewpoint")
+    p.add_argument("--role", help="the run's name, for example r4-a or r4-fixed")
     p.add_argument("runs", nargs="+", type=Path)
     args = p.parse_args(argv)
     if not (args.replay or args.frames or args.expect_token):
@@ -252,15 +304,19 @@ def main(argv=None):
         p.error("--loads needs --frames: the reload cuts the replay")
     if not all("=" in s for s in args.expect_switch):
         p.error("--expect-switch takes NAME=VALUE")
+    if len({bool(args.limits), bool(args.viewpoint), bool(args.role)}) != 1:
+        p.error("--limits, --viewpoint and --role go together")
     switches = dict(s.split("=", 1) for s in args.expect_switch)
     captured = [int(f) for f in args.captured.split(",") if f]
     status = 0
     for run in args.runs:
         try:
+            shaders = (json.loads(args.limits.read_text(encoding="utf-8")), args.viewpoint,
+                       args.role) if args.limits else None
             frames = args.frames or (replay_frames(args.replay) if args.replay else 0)
             renderer = check(run, frames, captured, args.expect_token, args.loads, switches,
                              args.dry_weather, args.validation_off_allowed,
-                             placed=bool(args.replay) and v6_view(args.replay))
+                             placed=bool(args.replay) and v6_view(args.replay), shaders=shaders)
             command = re.search(r"CommandLine: .*", (run / "game.log").read_text(encoding="utf-8", errors="replace"))
             off = renderer == "vk" and validation_off(command[0])
             print(f"ACCEPTED {renderer} {run}" + (" (validation off)" if off else ""))

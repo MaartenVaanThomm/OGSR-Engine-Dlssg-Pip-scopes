@@ -160,6 +160,7 @@
    "dry_weather": true,
    "fault_from": 995,
    "frames": [800, 900, 995, 1005],
+   "corrected_weapon_frames": [995, 1005],
    "min_class_pixels": {
     "effects": 20000,
     "sky": 20000,
@@ -219,6 +220,20 @@
  "sav_sha256": "0efb22eb6d401180b503e19435d2a99e568544844c112e9b8fb5b3df9fcf96dd",
  "launcher_sha256": {"Run-V6.ps1": "318df698eeddae289c09353fb272e1ccb42d5d453281e701b5c51641e9ef1f18", "Run-V6Val.ps1": "47b25d3ddb2e867357e36aa5003f5b5ce47eaac20cab8e63069d264401dab6a9"},
  "scorer_sha256": "6fd7670c921e1cb252d580b3bd5515d3dce5e7be512ccde7a61f67567e630671",
+ "r4_fixed": {
+  "accum_base_sha256": "1bf0918208fe082315229767c1eccda8657786c73eed1b158095ffb90c2f0ff7",
+  "accum_base_fixed_sha256": "88fd9db607afdc5758d33a617abed706fe0d39d8ce4d018b68d53c61e08b34c1",
+  "shadow_blob_sha256": {
+   "accum_omni_normal": "1818ff53dc2602df9eeebbeb2bac10ddd772206813f48ff1bc1a035f0517029d",
+   "accum_spot_normal": "27f2eed33dfc17b04daac351509d6b56b3c488fa572aa7b60842c91f1cfd2a21",
+   "accum_spot_fullsize": "006095d0b3670f7c2726437ca80652a60d84f8965144753245cdca87d495259c"
+  },
+  "shadow_blob_fixed_sha256": {
+   "accum_omni_normal": "6b1ef7e9a5681f6d779af155ae743188f1c7668f9a094de2221ebf4e4ce39eca",
+   "accum_spot_normal": "44613a6216489b5a3abbd7d6ed48e1a6a751e97322849db1910a870992ceb100",
+   "accum_spot_fullsize": "e98d03dcc50d197a1a98868484bb3f898dbe6738c05408315e2b4048168e7fe3"
+  }
+ },
  "weapon_texture": "wpn\\wpn_ak74",
  "val_weapon_texture": "wpn\\wpn_vss"
 }
