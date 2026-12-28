@@ -9,3 +9,4 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 
 | 27 December 2026 | Not taken from the review: O01 (the V3 set stays; the video stays outside the pass rules). The long lock wait stays. No new offscreen weather case |
 | 27 December 2026 | `noemissive` check (`-r4_no_emissive`): the switch reached the game, effect unproven. The check is unchanged |
 | 27 December 2026 | First scouting run after the freeze: the R4 pair with and without emissive on the `self_lit` view |
+| 28 December 2026 | The pinned 403 textures in `check_reload_cycles.py` predate the `.seq` frames and are probably too low on levels with a static sequence. Whoever uses that check next must re-measure it; it is not V6 evidence (worker D, Claude Sonnet 5.6) |
