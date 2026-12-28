@@ -297,6 +297,7 @@ public:
     // the helmet on the head and the collar under it in the views from outside: made again when the helmet or the model of the actor changes
     IRenderVisual* m_helmet_visual{};
     IRenderVisual* m_collar_visual{};
+    IRenderVisual* m_dressed_visual{}; // or the whole actor with the helmet on, drawn in place of his own model
     Fmatrix m_helmet_offset;
     shared_str m_helmet_sect, m_helmet_actor_visual;
     void UpdateHelmetVisual();

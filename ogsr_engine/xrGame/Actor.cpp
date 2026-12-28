@@ -936,14 +936,15 @@ void CActor::UpdateCL()
     g_pGamePersistent->GrassBendersSetActor(ps_ssfx_grass_interactive.x > 0.f ? &Position() : nullptr);
 }
 
-// the collar has the skeleton of the actor and takes his pose
-static void CollarBones(IKinematics* collar)
+// the collar and the dressed model have the skeleton of the actor and take his pose
+static void WornBones(IKinematics* worn)
 {
-    IKinematics* body = static_cast<CActor*>(collar->GetUpdateCallbackParam())->Visual()->dcast_PKinematics();
-    for (u16 i = 0; i < std::min(collar->LL_BoneCount(), body->LL_BoneCount()); ++i)
+    IKinematics* body = static_cast<CActor*>(worn->GetUpdateCallbackParam())->Visual()->dcast_PKinematics();
+    body->CalculateBones(TRUE); // under the dressed model it is not drawn
+    for (u16 i = 0; i < std::min(worn->LL_BoneCount(), body->LL_BoneCount()); ++i)
     {
-        collar->LL_GetTransform(i) = body->LL_GetTransform(i);
-        collar->LL_GetTransform_R(i) = body->LL_GetTransform_R(i);
+        worn->LL_GetTransform(i) = body->LL_GetTransform(i);
+        worn->LL_GetTransform_R(i) = body->LL_GetTransform_R(i);
     }
 }
 
@@ -959,17 +960,34 @@ void CActor::UpdateHelmetVisual()
     m_helmet_actor_visual = cNameVisual();
     ::Render->model_Delete(m_helmet_visual);
     ::Render->model_Delete(m_collar_visual);
+    ::Render->model_Delete(m_dressed_visual);
     if (!sect.size() || !helmets->section_exist(sect))
         return;
 
+    string_path name;
+    _splitpath(cNameVisual().c_str(), nullptr, nullptr, name, nullptr);
+
+    // made for each model of the actor, there may be none
+    const auto create_worn = [&](LPCSTR line) -> IRenderVisual* {
+        string_path model, fn;
+        if (!helmets->line_exist(sect, line) || !FS.exist(fn, "$game_meshes$", xr_strconcat(model, helmets->r_string(sect, line), name, ".ogf")))
+            return nullptr;
+        IRenderVisual* V = ::Render->model_Create(model);
+        V->dcast_PKinematics()->Callback(WornBones, this);
+        return V;
+    };
+
+    m_dressed_visual = create_worn("dressed");
+    if (m_dressed_visual)
+        return;
+
+    m_collar_visual = create_worn("collar");
     m_helmet_visual = ::Render->model_Create(helmets->r_string(sect, "visual"));
     const Fvector rotation = Fvector{helmets->r_fvector3(sect, "rotation")}.mul(PI / 180.f);
     m_helmet_offset.setHPB(rotation.x, rotation.y, rotation.z);
     m_helmet_offset.translate_over(helmets->r_fvector3(sect, "position"));
 
     // the models of the outfits have the same head, but not in the same place on the bone, nor of the same size
-    string_path name;
-    _splitpath(cNameVisual().c_str(), nullptr, nullptr, name, nullptr);
     if (helmets->line_exist("head", name))
     {
         const Fvector4 head = helmets->r_fvector4("head", name);
@@ -977,14 +995,6 @@ void CActor::UpdateHelmetVisual()
         m.scale(head.w, head.w, head.w);
         m.translate_over(head.x, head.y, head.z);
         m_helmet_offset.mulA_43(m);
-    }
-
-    // made for each model of the actor, there may be none
-    string_path collar, fn;
-    if (helmets->line_exist(sect, "collar") && FS.exist(fn, "$game_meshes$", xr_strconcat(collar, helmets->r_string(sect, "collar"), name, ".ogf")))
-    {
-        m_collar_visual = ::Render->model_Create(collar);
-        m_collar_visual->dcast_PKinematics()->Callback(CollarBones, this);
     }
 }
 
@@ -1349,7 +1359,16 @@ void CActor::renderable_Render(u32 context_id, IRenderable* root)
     CCar* car = smart_cast<CCar*>(m_holder);
     root->renderable_ForceNearProjection(car && car->HasDriverPlace() && psActorFlags.test(AF_CAR_DRIVER_HANDS) && car->HUDView());
 
-    inherited::renderable_Render(context_id, root);
+    if (m_dressed_visual && !m_head_hidden)
+    {
+        MakeMeCrow();
+        ::Render->add_Visual(context_id, root, m_dressed_visual, XFORM());
+        Visual()->getVisData().hom_frame = Device.dwFrame;
+    }
+    else
+    {
+        inherited::renderable_Render(context_id, root);
+    }
 
     if (!m_holder && !character_physics_support()->IsRemoved())
     {

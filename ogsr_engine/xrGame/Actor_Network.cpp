@@ -644,6 +644,7 @@ void CActor::net_Destroy()
     SetHeadHidden(false);
     ::Render->model_Delete(m_helmet_visual);
     ::Render->model_Delete(m_collar_visual);
+    ::Render->model_Delete(m_dressed_visual);
     m_helmet_sect = nullptr;
 
     ResetDof();
