@@ -1214,6 +1214,16 @@ inline bool validateStream(const Stream& s, std::string& error) {
 
 // Publishes a harvested stream. A refused item was never appended, so it is
 // only counted; the accepted draws stay.
+// The caller passes the number selected for the compiled pass. Every other
+// visited item must have been classified as a non-reticle pass by harvest.
+inline bool completeCompiledStack(const Stream& stream, std::size_t compiledDraws) noexcept {
+    const auto& counts = stream.counts;
+    return stream.active && stream.r4.valid && compiledDraws != 0 &&
+        compiledDraws == stream.draws.size() && compiledDraws == counts.draws &&
+        counts.rejected == 0 &&
+        counts.visited == std::uint64_t{counts.skippedNonReticle} + counts.draws;
+}
+
 inline void publishStream(Stream& s, bool keepAccepted = true) {
     auto drop = [&s](RejectReason reason, const std::string& detail) {
         s.active = false;

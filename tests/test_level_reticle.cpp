@@ -6,6 +6,9 @@
 
 #include <array>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <limits>
 #include <regex>
 #include <string>
@@ -1294,6 +1297,50 @@ TEST(LevelReticle, SkinReticleVertexBlendsBonesAndRejectsBadJoint) {
     v.weights[1] = 0.f;
     CHECK(skinReticleVertex(v, palette, 2u, P, N, T, B));
     CHECK_EQ(P.x, 2.f);
+}
+
+TEST(LevelReticle, CompiledBloomRequiresCompleteHarvestAndRecording) {
+    Stream stream{};
+    stream.active = true;
+    stream.r4.valid = true;
+    stream.draws.resize(2);
+    stream.counts.visited = 3;
+    stream.counts.skippedNonReticle = 1;
+    stream.counts.draws = 2;
+    CHECK(completeCompiledStack(stream, 2));
+    CHECK(!completeCompiledStack(stream, 1)); // generic fallback or omitted at record
+    CHECK(!completeCompiledStack(stream, 0));
+
+    ++stream.counts.visited;
+    CHECK(!completeCompiledStack(stream, 2)); // unaccounted item at harvest
+    --stream.counts.visited;
+    ++stream.counts.rejected;
+    CHECK(!completeCompiledStack(stream, 2));
+    --stream.counts.rejected;
+    --stream.counts.draws;
+    CHECK(!completeCompiledStack(stream, 2));
+    stream = {};
+    CHECK(!completeCompiledStack(stream, 2));
+}
+
+TEST(LevelReticle, CompiledBloomInputLifetimeFollowsSlotRecording) {
+    const auto dir = std::filesystem::path(__FILE__).parent_path() / ".." /
+        "ogsr_engine" / "Layers" / "xrRenderDX10";
+    const auto source = [&](const char* name) {
+        std::ifstream file(dir / name);
+        std::ostringstream text;
+        text << file.rdbuf();
+        return text.str();
+    };
+    const auto reticle = source("r5_native_reticle.h");
+    CHECK(reticle.find("slots_[slotIndex].compiledDisplay = nullptr;") <
+        reticle.find("LensLayerInputs lensLayers("));
+    CHECK(reticle.find("s.compiledDisplay = nullptr;") < reticle.find("r4_.reset();"));
+    const auto live = source("r5_native_live.h");
+    CHECK(live.find("reticle_.invalidateLensLayers(slotIndex);") <
+        live.find("if (mainView == nullptr || !mainView->reticle.active)"));
+    const auto compiled = source("r5_native_reticle_r4.h");
+    CHECK(compiled.find("if (v.a <= 0.0) discard;") < compiled.find("back = float4(0.0, 0.0, 0.0, 0.5);"));
 }
 
 TEST(LevelReticle, RefusedItemDropsOnlyItself) {

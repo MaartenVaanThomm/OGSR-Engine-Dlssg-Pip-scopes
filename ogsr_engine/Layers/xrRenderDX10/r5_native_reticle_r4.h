@@ -91,6 +91,11 @@ public:
         }
     }
 
+    // After a successful recording the composed FP16 work target is in PSR.
+    ID3D12Resource* workDisplay(unsigned slot) const noexcept {
+        return slots_[slot].work.Get();
+    }
+
     // False: the caller draws the generic reticle instead.
     bool usable(ID3D12Device* device, const level_reticle::Stream& stream, const level_reticle::Draw& draw, float exposure, const char* blocked = nullptr) {
         const std::string name = draw.psName + ".ps";

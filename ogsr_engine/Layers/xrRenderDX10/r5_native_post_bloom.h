@@ -33,7 +33,8 @@ public:
         level_post_bloom::Extent display, const level_post_bloom::ColorGrade& grade,
         float exposureScale, ID3D12Resource* scene, ID3D12Resource* shaftsTerm = nullptr,
         ID3D12Resource* lensBack = nullptr, ID3D12Resource* lensScope1 = nullptr,
-        ID3D12Resource* lensScope2 = nullptr, float lensExposure = 0.f)
+        ID3D12Resource* lensScope2 = nullptr, float lensExposure = 0.f,
+        ID3D12Resource* compiledDisplay = nullptr)
     {
         if (!device || !list || slot >= Slots || !matches(scene, display, kFormat) ||
             !(scene->GetDesc().Flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET))
@@ -54,6 +55,8 @@ public:
         Pipeline* drawPipeline = &pipeline;
         UINT srvCount = 1;
         const bool lensInput = lensBack && lensScope1 && lensScope2;
+        if (compiledDisplay && (!lensInput || !matches(compiledDisplay, display, kFormat)))
+            return E_INVALIDARG;
         if (shaftsTerm || lensInput)
         {
             if (shaftsTerm && !matches(shaftsTerm, display, kFormat))
@@ -74,7 +77,9 @@ public:
             view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
             view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
             view.Texture2D.MipLevels = 1;
-            for (ID3D12Resource* input : {shaftsTerm, lensBack, lensScope1, lensScope2})
+            // Both candidates for t4 are already in PIXEL_SHADER_RESOURCE.
+            for (ID3D12Resource* input : {shaftsTerm, lensBack, lensScope1,
+                compiledDisplay ? compiledDisplay : lensScope2})
             {
                 srvCpu.ptr += drawPipeline->srvStride;
                 device->CreateShaderResourceView(input, &view, srvCpu);
@@ -91,7 +96,7 @@ public:
         list->ResourceBarrier(2, barriers);
         const std::array<float, level_post_bloom::mapConstantCount> constants{
             grade.color[0], grade.color[1], grade.color[2], grade.exposure, grade.saturation, exposureScale,
-            lensExposure, std::bit_cast<float>(lensInput ? 1u : 0u),
+            lensExposure, std::bit_cast<float>(compiledDisplay ? 2u : lensInput ? 1u : 0u),
         };
         bindPipeline(list, *drawPipeline);
         draw(list, display, constants, srvGpu, rtv);

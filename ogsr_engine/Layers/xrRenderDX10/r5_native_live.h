@@ -4030,7 +4030,7 @@ private:
                 main.shaftsTermActive ? main.shaftsTerm.Get() : nullptr,
                 r5_reticle::lensLayersEnabled() && r5_reticle::lensTraceMode() == 0
                     ? reticle_.lensLayers(slotIndex).back : nullptr,
-                lensInput.scope1, lensInput.scope2, main.lensExposure);
+                lensInput.scope1, lensInput.scope2, main.lensExposure, lensInput.compiledDisplay);
             if (FAILED(hr))
                 return hr;
             hr = postBlur_.recordBloomBlur2(device, list, slotIndex, postBloom_.mapOutput(slotIndex), display);

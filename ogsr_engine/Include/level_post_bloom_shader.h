@@ -76,7 +76,7 @@ cbuffer MapConstants : register(b0)
     float gradeSaturation;
     float responseExposureScale;
     float lensExposure;
-    uint lensDisplayInput;
+    uint lensDisplayInput; // 0 = absent, 1 = generic layers, 2 = compiled work in t4
 };
 
 Texture2D<float4> postLensScene : register(t0);
@@ -93,6 +93,16 @@ Texture2D<float4> lensScope2 : register(t4);
     R"(
 float4 PSMain(float4 position : SV_Position) : SV_Target0
 {
+#ifdef R5_SHAFTS_TERM
+    if (lensDisplayInput == 2u)
+    {
+        // The work target starts with zero alpha. The compiled lens pass owns
+        // exactly the pixels exported by PSLayers (work alpha > 0).
+        const float4 work = lensScope2.Load(int3(int2(position.xy), 0));
+        if (work.a > 0.0f)
+            return float4(work.rgb, 1.0f);
+    }
+#endif
     const float3 scene = postLensScene.Load(int3(int2(position.xy), 0)).rgb;
     float3 display = r4MainAcesDisplay(scene * responseExposureScale,
         gradeColor, gradeExposure, gradeSaturation);
@@ -102,7 +112,7 @@ float4 PSMain(float4 position : SV_Position) : SV_Target0
     if (lensBack.Load(int3(int2(position.xy), 0)).a != 1.0f)
         display = saturate(display + shaftsTerm.Load(int3(int2(position.xy), 0)).rgb * (1.0f - display));
     // R4 draws the lens first and builds bloom from that finished image.
-    else if (lensDisplayInput != 0u)
+    else if (lensDisplayInput == 1u)
         display = r5LensOverlays(r5LensPlain(lensBack.Load(int3(int2(position.xy), 0)).rgb, lensExposure),
             lensScope1.Load(int3(int2(position.xy), 0)), lensScope2.Load(int3(int2(position.xy), 0)), lensExposure);
 #endif

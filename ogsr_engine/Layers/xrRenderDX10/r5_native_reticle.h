@@ -159,6 +159,7 @@ struct LensLayerInputs {
     ID3D12Resource* back = nullptr;
     ID3D12Resource* scope1 = nullptr;
     ID3D12Resource* scope2 = nullptr;
+    ID3D12Resource* compiledDisplay = nullptr;
     explicit operator bool() const noexcept { return back != nullptr; }
 };
 
@@ -211,6 +212,7 @@ struct SlotState {
     UINT lensLayerWidth = 0;
     UINT lensLayerHeight = 0;
     UINT lensLayerRtvStride = 0;
+    ID3D12Resource* compiledDisplay = nullptr; // borrowed from the R4 pass
     bool lensLayersValid = false;
     bool lensDisplay = false; // layers carry the housing for grade
 
@@ -302,8 +304,10 @@ public:
     // Call at the start of the caller's slot recording, including paths that
     // skip record(). The slot must have completed its previous GPU work.
     void invalidateLensLayers(unsigned slotIndex) noexcept {
-        if (slotIndex < Slots)
+        if (slotIndex < Slots) {
             slots_[slotIndex].lensLayersValid = false;
+            slots_[slotIndex].compiledDisplay = nullptr;
+        }
     }
 
     // Borrowed for this slot recording. All three are in PIXEL_SHADER_RESOURCE.
@@ -311,7 +315,7 @@ public:
         if (slotIndex >= Slots || !slots_[slotIndex].lensLayersValid)
             return {};
         const auto& layers = slots_[slotIndex].lensLayers;
-        return {layers[0].Get(), layers[1].Get(), layers[2].Get()};
+        return {layers[0].Get(), layers[1].Get(), layers[2].Get(), slots_[slotIndex].compiledDisplay};
     }
 
     // The current layers were drawn in R4's display domain.
@@ -343,6 +347,7 @@ public:
             s.lensLayerHeight = 0;
             s.lensLayerRtvStride = 0;
             s.lensLayersValid = false;
+            s.compiledDisplay = nullptr;
             s.staging.clear();
         }
         r4_.reset();
@@ -642,6 +647,8 @@ public:
                 if (toLayers) {
                     slot.lensLayersValid = true;
                     slot.lensDisplay = true;
+                    if (level_reticle::completeCompiledStack(stream, r4Draws.size()))
+                        slot.compiledDisplay = r4_.workDisplay(slotIndex);
                 }
             return S_OK;
         };

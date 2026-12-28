@@ -202,6 +202,20 @@ TEST(LevelPostBloom, LensMapReflectsShaftsAndDisplayInputs)
     }
 }
 
+TEST(LevelPostBloom, CompiledWorkBypassesMappingOnlyAtCoveredPixels)
+{
+    const std::string_view source = level_post_bloom_shader::map;
+    const auto compiled = source.find("if (lensDisplayInput == 2u)");
+    const auto coverage = source.find("if (work.a > 0.0f)", compiled);
+    const auto work = source.find("return float4(work.rgb, 1.0f);", coverage);
+    const auto map = source.find("float3 display = r4MainAcesDisplay", work);
+    CHECK(compiled < coverage);
+    CHECK(coverage < work);
+    CHECK(work < map);
+    CHECK(map < source.find("else if (lensDisplayInput == 1u)", map));
+    CHECK(source.find("else if (lensDisplayInput == 1u)", map) != std::string_view::npos);
+}
+
 TEST(LevelPostBloom, BuildResponseCompilesAndMatchesRootConstants)
 {
     const auto reflection = compileAndReflect(level_post_bloom_shader::source, "level_post_bloom_shader.h");
