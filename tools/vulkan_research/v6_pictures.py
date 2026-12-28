@@ -10,6 +10,7 @@ It reads nothing without the blind record: the record is checked whole by the sc
 blind checks have passed. Not part of the scorer digest.
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C
+Seal hardening: GPT-6.3 Astra (Codex)
 
     v6_pictures.py --blind blind.json --out NEW_FOLDER [--limits v6_r4_limits.json]
 Exit: 0 done, 2 refused.
@@ -25,7 +26,6 @@ from pathlib import Path
 import numpy as np
 
 import score_v5 as s
-import v6_seal
 
 LIMITS = Path(__file__).with_name("v6_r4_limits.json")
 GAIN, MARK, GAP = 8, (255, 0, 255), 8
@@ -72,11 +72,6 @@ def pictures(blind_file, out, limits_path=LIMITS):
     record = json.loads(data)
     limits = json.loads(limits_path.read_text())
     s.check_record(record, limits_path, limits)
-    # Every run that will be read, verified before any of them is read.
-    for key, runs in record["runs"].items():
-        for name in ("r4-a", "vk"):
-            s.need(v6_seal.verify(Path(runs[name]["path"]), limits) == runs[name]["seal_sha256"],
-                   f"{key} {name}: seal.json is not the one of the blind record")
     out.mkdir(parents=True)
     rows = []
     for key, runs in record["runs"].items():

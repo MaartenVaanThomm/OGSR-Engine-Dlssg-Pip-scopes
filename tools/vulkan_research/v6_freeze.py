@@ -6,6 +6,7 @@ and writes the record the full score and the preview need. `check` validates tha
 gate). `summary` is V6's result.
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C
+Seal hardening: GPT-6.3 Astra (Codex)
 
     v6_freeze.py pins --exe xrEngine.exe --release renderer_r5_vk.dll --test renderer_r5_vk_planted.dll
                       --launcher Run-V6.ps1 --launcher Run-V6Val.ps1
@@ -24,6 +25,7 @@ import sys
 from pathlib import Path
 
 import score_v5 as s
+import v6_seal
 
 SWITCH = b"OGSR_VK_V5_FAULT"
 SHARED = b"OGSR_VK_V5_FAULT_FROM"  # M02: the shared control and fault switch must be merged
@@ -116,13 +118,37 @@ def summary(reports, highlight, blind_file, limits_path=LIMITS):
     record, record_sha256 = check(blind_file, limits_path)
     if (limits_sha256, scorer_sha256) != (record["limits_sha256"], record["scorer_sha256"]):
         raise ValueError("the reports were not scored under the current limits file and scorer")
+    limits = json.loads(limits_path.read_text())
+    seen = {Path(run["path"]).resolve() for runs in record["runs"].values() for run in runs.values()}
     for report in reports:
+        key = key_of(report)
         if report.get("blind_sha256") != record_sha256:
-            raise ValueError(f"{key_of(report)}: not scored with this blind record")
-        for name, run in record["runs"][key_of(report)].items():
-            got = report["runs"].get(name, {})
-            if any(got.get(k) != run[k] for k in ("log_sha256", "seal_sha256")):
-                raise ValueError(f"{key_of(report)}: {name} is not the run of the blind record")
+            raise ValueError(f"{key}: not scored with this blind record")
+        blind_runs = record["runs"][key]
+        runs = report["runs"]
+        view = {} if report["val"] else limits["viewpoints"][report["viewpoint"]]
+        extra = {"vk-b"} | {f"fault-{n}" for n in view.get("faults", {})}
+        if view.get("control"):
+            extra.add("control")
+        if set(runs) != blind_runs.keys() | extra:
+            raise ValueError(f"{key}: expected roles {sorted(blind_runs.keys() | extra)}")
+        for name, run in blind_runs.items():
+            if any(runs[name].get(k) != run[k] for k in ("path", "log_sha256", "seal_sha256")):
+                raise ValueError(f"{key}: {name} is not the run of the blind record")
+        if view.get("shared_fault"):
+            fault, = view["faults"]
+            if runs["control"] != runs[f"fault-{fault}"]:
+                raise ValueError(f"{key}: control and shared fault differ")
+            extra.remove("control")
+        for name in extra:
+            run = runs[name]
+            folder = Path(run["path"]).resolve()
+            if folder in seen:
+                raise ValueError(f"{key}: duplicate folder for {name}")
+            seen.add(folder)
+            if (v6_seal.verify(folder, limits, role="vk", frames=record["frames"][key]) != run["seal_sha256"]
+                    or v6_seal.sha(folder / "game.log") != run["log_sha256"]):
+                raise ValueError(f"{key}: {name} differs from the full report")
         want = VAL_PASSED if report["val"] else "gate_passed"
         name = f"{report['viewpoint']}{' --val' if report['val'] else ''}"
         if report["status"] != want or not report["vulkan_scored"] or report["failures"]:

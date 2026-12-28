@@ -1,5 +1,6 @@
 """v6_pictures.py on the synthetic runs of test_score_v6_rules.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C
+Seal hardening: GPT-6.3 Astra (Codex)
 """
 import contextlib
 import io
@@ -90,6 +91,10 @@ class Pictures(rules.Rules):
             blind.write_text(json.dumps({**record, **change}))
             refused(word)
         blind.write_text(json.dumps(record))
+        failed = Path(record["runs"]["night"]["sunless"]["path"]) / "failed.txt"
+        failed.touch()
+        refused("not as sealed")
+        failed.unlink()
         path = Path(record["runs"]["lamp"]["vk"]["path"]) / "m" / "f800" / "main.display.presented.raw"
         path.write_bytes(path.read_bytes()[::-1])
         refused("not as sealed")

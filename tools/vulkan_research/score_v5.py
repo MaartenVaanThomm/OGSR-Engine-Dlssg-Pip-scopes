@@ -2,6 +2,7 @@
 """Gates Vulkan V5 against ordinary R4 captures of one viewpoint, stage by stage.
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code)
+Seal hardening: GPT-6.3 Astra (Codex)
 
 Criteria: docs/renderer/vulkan/N7_V5_LIMITS.md. Limits: v5_r4_limits.json, or the file given with --limits
 (V6): its viewpoint names are accepted, a viewpoint with "placed" needs the placement script, and the
@@ -70,18 +71,7 @@ FORMATS = {"r16g16b16a16_float": ("<f2", 4), "r8g8b8a8_unorm": ("u1", 4), "d24_u
            "r32_float": ("<f4", 1)}
 
 
-def manifest(run):
-    records = {}
-    for line in (run / "dump" / "manifest.jsonl").read_text().splitlines():
-        rec = json.loads(line)
-        if rec.get("kind") != "dump" or rec.get("view") != "main":
-            continue
-        key = (rec["play_frame"], rec["stage"], rec["role"])
-        need(key not in records, f"{run}: duplicate dump {key}")
-        need(all(rec["file"] != other["file"] for other in records.values()),
-             f"{run}: two dumps name the file {rec['file']}")
-        records[key] = rec
-    return records
+manifest = v6_seal.manifest
 
 
 def plane(run, records, frame, stage, role):
@@ -680,7 +670,7 @@ def check_record(record, path, limits):
     keys = {*VIEWS, "day val"}
     need(set(record["runs"]) == keys == set(record["frames"]),
          f"blind record: want {sorted(keys)}, it has {sorted(record['runs'])}")
-    folders = []
+    folders = {}
     for key, runs in record["runs"].items():
         view = key.split()[0]
         signed = limits["viewpoints"][view]["frames"]
@@ -690,24 +680,28 @@ def check_record(record, path, limits):
         need(set(runs) == want, f"blind record {key}: want the runs {sorted(want)}, it has {sorted(runs)}")
         for name, run in runs.items():
             folder = Path(run["path"])
-            for file, pinned in (("game.log", "log_sha256"), (v6_seal.NAME, "seal_sha256")):
-                need(hashlib.sha256((folder / file).read_bytes()).hexdigest() == run[pinned],
-                     f"blind record {key}: {name} is not the run it was written from ({file})")
-            folders.append(folder.resolve())
-    need(len(set(folders)) == len(folders), "blind record: one run folder is given twice")
+            resolved = folder.resolve()
+            need(resolved not in folders, "blind record: one run folder is given twice")
+            need(v6_seal.sha(folder / "game.log") == run["log_sha256"],
+                 f"blind record {key}: {name} is not the run it was written from (game.log)")
+            role = "r4" if name in R4_RUNS else "vk"
+            digest_now = v6_seal.verify(folder, limits, role=role, frames=signed)
+            need(digest_now == run["seal_sha256"],
+                 f"blind record {key}: {name} is not the run it was written from (seal.json)")
+            folders[resolved] = digest_now
+    return folders
 
 
-def check_blind(args, runs, seals, limits):
+def check_blind(args, runs, limits):
     """B1: no Vulkan colour is read before the six blind checks and the lamp R4 highlight repeat passed."""
     need(args.blind, "V6 scores Vulkan only with --blind, the record v6_freeze.py blind writes")
     data = args.blind.read_bytes()
     record = json.loads(data)
-    check_record(record, args.limits, limits)
+    verified = check_record(record, args.limits, limits)
     for name, want in record["runs"][f"{args.viewpoint}{' val' if args.val else ''}"].items():
-        got = hashlib.sha256((runs[name] / "game.log").read_bytes()).hexdigest() if name in runs else None
-        need(got == want["log_sha256"] and seals[name] == want["seal_sha256"],
+        need(name in runs and runs[name].resolve() == Path(want["path"]).resolve(),
              f"--blind: {name} is not the run the blind check read")
-    return hashlib.sha256(data).hexdigest()
+    return hashlib.sha256(data).hexdigest(), verified
 
 
 def score(args):
@@ -772,10 +766,15 @@ def score(args):
     roles = {name: "r4" if name in R4_RUNS else "vk" for name in runs}
 
     # Before anything else is read from a run.
-    seals = {name: v6_seal.verify(run, limits) for name, run in runs.items()} if v6 else {}
-    blind_sha = check_blind(args, runs, seals, limits) if v6 and not args.r4_only else None
-
+    seals, verified, blind_sha = {}, {}, None
     if v6:
+        if not args.r4_only:
+            blind_sha, verified = check_blind(args, runs, limits)
+        for name, run in runs.items():
+            folder = run.resolve()
+            if folder not in verified:
+                verified[folder] = v6_seal.verify(run, limits, role=roles[name], frames=frames)
+            seals[name] = verified[folder]
         check_census(path, view, frames, args.viewpoint)
         if "water" in view["min_class_pixels"]:
             args.level_sha256 = pin(view, "level_sha256")

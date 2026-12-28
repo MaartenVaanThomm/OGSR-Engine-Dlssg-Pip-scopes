@@ -1,6 +1,7 @@
 """The V6 rules of the lead's review (M03 to M09, S05 to S07), census_r4.py and v6_freeze.py, on the
 synthetic runs of test_score_v5. Each refusal fails without its rule.
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C
+Seal hardening: GPT-6.3 Astra (Codex)
 """
 import contextlib
 import hashlib
@@ -8,6 +9,7 @@ import io
 import json
 import shutil
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import numpy as np
@@ -39,7 +41,8 @@ def sha(path):
 def seal(run, launcher, after_the_fact=False):
     """Seals a run folder as it is now, as the launcher does."""
     (run / v6_seal.NAME).unlink(missing_ok=True)
-    (run / "args.txt").write_text("-x")
+    flag = "-r4_attach_dump_frames" if (run / "dump").exists() else "-level_live_frames"
+    (run / "args.txt").write_text(flag + " " + ",".join(map(str, FOUR)))
     failed = run / "failed.txt"  # the launcher seals no such run; here the failed.txt rule is what is tested
     reason = failed.read_bytes() if failed.exists() else None
     failed.unlink(missing_ok=True)
@@ -48,10 +51,39 @@ def seal(run, launcher, after_the_fact=False):
         failed.write_bytes(reason)
 
 
+def fill_capture(run, r4):
+    """Supply the auxiliary planes absent from the V5 fixture and build small blind-only runs."""
+    (run / "run.ltx").touch()
+    (run / "exit.txt").touch()
+    if r4:
+        path = run / "dump" / "manifest.jsonl"
+        path.parent.mkdir(exist_ok=True)
+        rows = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        keys = {(r["play_frame"], r["stage"], r["role"]) for r in rows}
+        for f in FOUR:
+            for stage, roles in v6_seal.R4.items():
+                for role in roles:
+                    if (f, stage, role) not in keys:
+                        name = f"f{f}_{stage}_{role}.raw"
+                        (path.parent / name).touch()
+                        rows.append(dict(kind="dump", view="main", play_frame=f, stage=stage, role=role, file=name))
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    else:
+        for f in FOUR:
+            for folder, names in v6_seal.VK.items():
+                path = run / folder / f"f{f}"
+                path.mkdir(parents=True, exist_ok=True)
+                for name in names:
+                    (path / f"main.{name}").touch()
+
+
 def stub(root, key, name, launcher):
     """A run of a view that is not scored here: all a record reader looks at."""
     run = root / "rec" / key.replace(" ", "-") / name
+    if (run / v6_seal.NAME).exists():
+        return run
     run.mkdir(parents=True, exist_ok=True)
+    fill_capture(run, name in R4)
     (run / "game.log").write_text(f"{key} {name}\n")
     (run / "hashes.json").write_text("[]")
     seal(run, launcher)
@@ -92,6 +124,7 @@ class Rules(Fixture):
         for name in ("vk", "vk-b", "shared"):
             self.edit(name, "OGSR_VK_WORLD_CAPTURE=c", f"OGSR_VK_WORLD_CAPTURE={self.root / name / 'm'}")
         for name in (*R4, "vk", "vk-b", "shared"):
+            fill_capture(self.root / name, name in R4)
             tag = "R4DUMP" if name in R4 else "R5VK"
             self.add(name, *(f"x {tag} hudparts play={f} {HUD}" for f in FOUR), f"x run {name}", "x N7PLACE applied",
                      "x N7PLACE at update=100 x=0 y=0 z=0 health=1.000 time=13:05 weather=default item=wpn_ak74",
@@ -125,6 +158,8 @@ class Rules(Fixture):
                     census_file="census.json", r4_empty_entries=table, val_r4_empty_entries=table)
         limits["sav_sha256"] = "sav"
         others = {v: {"frames": FOUR, "min_class_pixels": {}} for v in s.VIEWS if v != "day"}
+        for key in ("night", "sun", "shots"):
+            others[key].update(control=True, shared_fault=True, faults=view["faults"])
         limits.update(viewpoints={"day": view, **others}, fault={"min_good_to_bad": 1, "min_good_to_bad_per_bad_to_good": 20},
                       release_exe_sha256="exe", test_module_sha256=base.TEST, scorer_sha256=s.digest(),
                       weapon_texture=AK, val_weapon_texture="wpn\\wpn_val")
@@ -897,6 +932,12 @@ class Rules(Fixture):
                 "not_covered": ["glass", "water"] if view != "sun" else ["glass"],
                 "frames": {str(f): {} for f in FOUR}, "file_sha256": f"sha of {key}",
                 "self_lit_control": {str(f): dict(OK_CONTROL) for f in FOUR} if view == "lamp" else {}})
+            if full:
+                runs = out[-1]["runs"]
+                runs["vk-b"] = entry(stub(self.root, key, "vk-b", self.launcher))
+                if not val and view != "lamp":
+                    shared = entry(stub(self.root, key, "shared", self.launcher))
+                    runs["control"] = runs["fault-blend_linear"] = shared
         lamp = next(r for r in out if r["viewpoint"] == "lamp")
         side, names = ("vulkan", ("r4-a", "r4-b", "vk")) if full else ("repeat", ("r4-a", "r4-b"))
         part = {"status": "passed", "control_clamped": {"status": "failed"}}
@@ -1056,6 +1097,67 @@ class Rules(Fixture):
 
     # Step 4 review: the seal
 
+    def test_another_view_keeps_the_embargo_closed(self):
+        path = Path(self.blind_record())
+        night = Path(json.loads(path.read_text())["runs"]["night"]["vk"]["path"])
+        (night / "failed.txt").touch()
+        self.refused("not as sealed", lambda: self.score(blind=str(path)))
+        with self.assertRaisesRegex(s.Bad, "not as sealed"):
+            v6_freeze.check(path, s.LIMITS)
+
+    def test_summary_requires_live_full_runs(self):
+        _, path, reports, highlight = self.blinded()
+        runs = reports[1]["runs"]
+
+        def summary():
+            return v6_freeze.summary(reports, highlight, path, s.LIMITS)
+
+        repeat = runs.pop("vk-b")
+        with self.assertRaisesRegex(ValueError, "expected roles"):
+            summary()
+        runs["vk-b"] = repeat
+        folder = Path(repeat["path"])
+        moved = folder.rename(folder.with_suffix(".old"))
+        with self.assertRaisesRegex(s.Bad, "no seal"):
+            summary()
+        moved.rename(folder)
+        shared = Path(runs["control"]["path"])
+        (shared / "game.log").write_text("replacement")
+        seal(shared, self.launcher)
+        with self.assertRaisesRegex(ValueError, "differs from the full report"):
+            summary()
+
+    def test_sealing_and_verifying_require_complete_frames(self):
+        for name, file in (("shared", "m/f1200/main.display.output.raw"), ("shared", "m/f1200/main.accum.raw"),
+                           ("vk-b", "l/f800/main.vp"), ("r4-a", "dump/f800_gbuffer_velocity.raw")):
+            run = self.root / name
+            seal(run, self.launcher)
+            path = run / file
+            path.unlink()
+            # Simulate an old seal written over the incomplete inventory.
+            old = run / v6_seal.NAME
+            data = json.loads(old.read_text())
+            del data["files"][file]
+            old.write_text(json.dumps(data))
+            with self.subTest(file), self.assertRaisesRegex(s.Bad, "missing required"):
+                v6_seal.verify(run)
+            with self.assertRaisesRegex(s.Bad, "missing required"):
+                seal(run, self.launcher)
+            path.touch()
+
+    def test_scan_errors_propagate(self):
+        with patch("os.scandir", side_effect=PermissionError("unreadable")), self.assertRaises(PermissionError):
+            v6_seal.inventory(self.root / "shared")
+
+    def test_manifest_aliases_are_rejected_at_parse_time(self):
+        run = self.root / "r4-a"
+        path = run / "dump" / "manifest.jsonl"
+        rows = path.read_text()
+        for alias in ("./f800_gbuffer_depth.raw", "F800_GBUFFER_DEPTH.raw"):
+            path.write_text(rows.replace("f800_gbuffer_position.raw", alias))
+            with self.assertRaisesRegex(s.Bad, "bare name|two dumps"):
+                s.manifest(run)
+
     def test_a_dump_replaced_after_the_blind_check(self):
         blind = self.blind_record()
         self.passes(lambda: self.score(blind=blind))
@@ -1078,6 +1180,7 @@ class Rules(Fixture):
         (run / "m" / "f800" / "main.id.raw").unlink()
         with self.assertRaisesRegex(Exception, "not as sealed"):
             v6_seal.verify(run, limits)
+        (run / "m" / "f800" / "main.id.raw").touch()
         seal(run, self.launcher)
         self.launcher.write_text("edited")
         with self.assertRaisesRegex(Exception, "today's"):
@@ -1101,9 +1204,11 @@ class Rules(Fixture):
         rows = path.read_text()
         other = f"../../r4-a/dump/f800_pre_aa_scene_color.raw"
         path.write_text(rows.replace('"f800_pre_aa_scene_color.raw"', f'"{other}"'))
-        self.refused("outside its own dump folder")
+        with self.assertRaisesRegex(s.Bad, "outside its own dump folder"):
+            s.manifest(path.parents[1])
         path.write_text(rows.replace('"f800_pre_aa_scene_color.raw"', '"f800_post_pp_base_color.raw"'))
-        self.refused("two dumps name the file")
+        with self.assertRaisesRegex(s.Bad, "two dumps name the file"):
+            s.manifest(path.parents[1])
         path.write_text(rows)
         self.edit("vk", f"OGSR_VK_WORLD_CAPTURE={self.root / 'vk' / 'm'}",
                   f"OGSR_VK_WORLD_CAPTURE={self.root / 'vk' / 'other'}")
