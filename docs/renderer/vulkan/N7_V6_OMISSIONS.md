@@ -135,3 +135,16 @@ N8 list also: the module's own 256 MiB weather image budget (`deferred_weather.c
 | Scope-list routing | Covered by reading only |
 
 Accepted as they are (final V6 review): item D (cookie logging) and the menu part of item F.
+
+## `seqRender` clients the Vulkan UI path does not draw (28 December 2026)
+
+Written by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C. Not needed for N7 (lead's ruling). The `intro_logo` row is a named M4 gap; this tree has no M4 gap list file.
+
+| Client | What R4 shows and Vulkan does not |
+|---|---|
+| `CStats::OnRender` | sound-debug shapes only; no player-facing FPS option (`rs_stats` only drives `CStats::Show`, which nothing calls in this tree) |
+| `demo_record` help | the key help text of the free camera |
+| `pip_bench` text | the scope bench's on-screen text (developer) |
+| `intro_logo` videos | **M4 gap.** Opt-in via `-intro` (`GamePersistent.cpp:468`): Vulkan presents nothing before a menu or level, so the videos are not shown and nothing is logged. Predates fix 2 |
+
+`CUIButtonHint` in the main menu is not drawn either: in R4 it runs before the menu, under the menu's full-screen background, and no vanilla menu button has a hint text.

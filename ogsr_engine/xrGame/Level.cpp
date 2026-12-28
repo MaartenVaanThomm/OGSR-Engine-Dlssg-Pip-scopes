@@ -472,7 +472,8 @@ void CLevel::OnRenderFlatUi()
     // Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
     if (load_screen_renderer.b_registered)
         load_screen_renderer.OnRender();
-    GetUICursor()->OnRender();
+    // Then the drag item (LOW - 5000), tutorials (3) and the cursor and console (1), in registrator order.
+    RenderFlatSeqClients();
     ::Render->ui_is_rendering = false;
 }
 
