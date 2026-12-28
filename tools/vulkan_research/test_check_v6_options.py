@@ -394,6 +394,18 @@ class Checker(unittest.TestCase):
                 without('R5VK flat presented')(without('R5VK world presented')(lines))))
             self.assertFalse(check.check(body, '0', part)[1], part)
 
+    def test_owner_reports_begun_and_presented(self):
+        def report(teardown):
+            out, verdict = check.check_owner('\n'.join(OWNER_HEAD + [OWNER_FIRST, teardown]), '0', 'Vulkan')
+            return verdict, '\n'.join(out)
+        verdict, text = report(OWNER_TAIL.replace('begun=9', 'begun=14'))
+        self.assertEqual(verdict, 'PASS', text)
+        self.assertIn('teardown begun=14 presented=9', text)
+        verdict, text = report(OWNER_TAIL.replace('begun=9', 'begun=15'))
+        self.assertEqual(verdict, 'OPEN', text)
+        self.assertIn('teardown begun=15 presented=9', text)
+        self.assertEqual(report(OWNER_TAIL.replace('begun=9 ', ''))[0], 'OPEN')
+
     # The closing review's B10 probes (V6_CRITERIA_CLOSING.md).
     def test_probe_done_moved_to_the_front(self):
         def front(body):

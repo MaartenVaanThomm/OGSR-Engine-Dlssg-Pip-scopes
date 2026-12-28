@@ -355,6 +355,7 @@ def check(log_text, exit_text, part):
 
 ALLOWED_NAMES = Path(__file__).with_name('v6_owner_allowed.txt')
 OWNER_CODES = {'PASS': 0, 'FAIL': 1, 'OPEN': 3}
+LOST_FRAMES = 5  # begun - presented above this is OPEN in the owner session
 
 
 OWNER_PROOFS = (('R5VK world first presented', re.compile(r'R5VK world first presented ')),
@@ -390,7 +391,14 @@ def check_owner(log_text, exit_text, renderer):
                if line.strip() and not line.startswith('#')}
     names = sorted({m[1] for line in lines if (m := re.search(r'R5VK .*NOT DRAWN (\S+)', line))} - allowed)
     out = [f'OPEN NOT DRAWN {name}' for name in names] + [f'FAULT {line}' for line in faults]
-    result = 'FAIL' if faults else 'OPEN' if names else 'PASS'
+    lost = False
+    if renderer == 'Vulkan' and len(teardown) == 1:
+        got = dict(re.findall(r'\b(begun|presented)=(\d+)\b', teardown[0]))
+        out.append(f'teardown begun={got.get("begun", "?")} presented={got.get("presented", "?")}')
+        lost = len(got) != 2 or int(got['begun']) - int(got['presented']) > LOST_FRAMES
+        if lost:
+            out.append(f'OPEN more than {LOST_FRAMES} begun frames were not presented, or a count is missing')
+    result = 'FAIL' if faults else 'OPEN' if names or lost else 'PASS'
     if renderer == 'Vulkan':
         out.append('validation not used')
     out.append(f'{renderer} automatic check: {result}')
