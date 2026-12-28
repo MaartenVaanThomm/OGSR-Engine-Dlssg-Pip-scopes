@@ -1804,8 +1804,13 @@ constexpr vk_game::Api gameApi{vk_game::version, sizeof(vk_game::Api), create, r
 }
 
 #ifdef R5VK_PLANTED
-// Marks the test build: the engine and the launchers refuse a module with it.
+// Marks a test build. The engine refuses r5vkPlanted; the scoring build has another name so the
+// frozen engine loads it for control and fault runs. The launchers' text search matches both.
+#ifdef R5VK_SCORING
+extern "C" __declspec(dllexport) int __cdecl r5vkPlantedScoring() noexcept
+#else
 extern "C" __declspec(dllexport) int __cdecl r5vkPlanted() noexcept
+#endif
 {
     return 1;
 }
