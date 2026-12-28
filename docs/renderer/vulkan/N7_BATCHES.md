@@ -1,10 +1,10 @@
 # N7 M2–M4 · Batch tracker
 
-**Author: Claude Opus 5.6 (Claude Code), Vulkan lead · Updated 27 December 2026**
+**Author: Claude Opus 5.6 (Claude Code), Vulkan lead · Updated 28 December 2026**
 
 [Plan and approval criteria](N7_PLAN.md) · [N7 record](N7.md) · [Checklist](../../VULKAN_NATIVE_PROGRESS.md)
 
-**7 of 8 batches approved · Vulkan 31/36 · V6 active**
+**7 of 8 batches approved · Vulkan 31/36 · V6 paused by the owner on 28 December 2026** ([checkpoint](#checkpoint-paused-on-28-december-2026))
 
 | Batch | Content | Owner | Status | Revision | Decision and evidence |
 |---|---|---|---|---|---|
@@ -15,7 +15,7 @@
 | V3 | DX12 collection inside Vulkan | Workers B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae`, DX12 pin `2f2ca804c` | Revision 2 of the criteria passed on fresh runs: worst class 0.05% of pixels outside tolerance at frames 80 and 250, planted fault detected, no D3D11 device created. Revision 1 FAILED and stays on record; the criteria were changed after that result was seen ([limits](N7_V3_LIMITS.md)). Adds no milestone. Vanilla run still owed in V6. Runs and scores (rev 1 and 2): `V:\BzExcluded\R5-Archive\Vulkan\N7-V3-final-20261224`. |
 | V4 | Live sun shadows and local lights (M2) | Workers A, B and C | Approved | frozen build `b5bed2cd0`, scorer `252f651ae` | Final stock and torch sets passed: worst gated class 0.07% of pixels outside tolerance on any scored frame, R4 repeats identical, planted faults detected. Earlier scores FAILED (tree hemisphere, point light colour, stalker offset) and stay on record. The sky is reported, not gated. Vanilla run still owed in V6 |
 | V5 | Effects and first-person weapon (M3, and M4's comparison) | Workers A, B, C and D | Approved | frozen build C5: exe `694472c23` (`4536dca8`), module `36ff7c707` (`f624583e`); criteria revision 11 `af71b133e` | [Result and limits](N7_M3.md). Six views passed against ordinary R4, Vulkan repeats byte-identical, all planted faults detected, validation 0/0 in 29 runs. `torch` FAILED on C3 and `sun` on C4; both stay on record. Freeze checks B3 and C not met. Completes M3. M4 waits for the preview, the owner's play session and the gap list in V6. GA only. `D:\VKN7\v5c5` |
-| V6 | Preview, evidence and external review. Closes M4 | Coordinator | Active | – | Code and criteria written, rules signed (`bbd97d6fa`), no approved result yet. Must pass on vanilla |
+| V6 | Preview, evidence and external review. Closes M4 | Coordinator | Paused | `7f4296fcb` (branch `vulkan-n7-v6-c2`, not approved) | Cycle 1 failed on the held weapon. Cycle 2 has no frozen build and no scored result. Must pass on vanilla |
 
 **Parallel tracks** (not batches; offscreen results earn no milestone credit):
 
@@ -25,6 +25,66 @@
 | P2 | Offscreen particles, glass, distortion | Worker D | Finished. All passes are wired in and approved with V5 | V5 |
 
 **Statuses:** Not started · Waiting (name what for) · Active · Ready for review · Returned · Approved · Failed
+
+## Checkpoint: paused on 28 December 2026
+
+**Author: Claude Opus 5.6 (Claude Code), Vulkan lead. Facts from the coordinator, Claude Sonnet 5.6 (Claude Code).**
+
+The owner paused all Vulkan work until they resume it. No build, game run, review or freeze starts before that. N7 stays open at 31/36, and nothing below is an approved V6 result.
+
+### State
+
+| Item | Value |
+|---|---|
+| Code | branch `vulkan-n7-v6-c2`, head `7f4296fcb545987595775e94cf6ccf1705fe17d8`, pushed, not merged |
+| Compile | engine solution builds at that head. Compile check only; no candidate was made from it |
+| CPU tests | C++ 1628 passed, 0 failed at `17e3998d3` (after it only a Python checker, its test and one document line changed). Python 832 run at the head, 12 skipped, 0 failed |
+| Last candidate | built from `82766f120`: exe SHA-256 `76100bfd1f873731b3327608677da2fa4638264489d8ab59f96e6af6367f091a`, module `fe8d219d1fba04f320bc2def26ae077ccb6d64d15dd543ba85788eab6bebe9e1`. Superseded: it lacks the parallax fix |
+| Evidence | `V:\BzExcluded\R5-Archive\Vulkan\N7-V6-cycle1-v6-and-c2scratch-20261228` and `N7-V6-c2-pause-20261228`, hash-checked. Tools, kits and the candidate stay in `D:\VKN7` |
+
+### Accepted on that candidate
+
+| Check | Result |
+|---|---|
+| Offscreen | pass tests 41/41, `module_frames` and `module_level` with no failure, validation 0/0 |
+| Pauses on first use, option routes A and B1 on Cordon | no frame over 0.5 s; longest 0.32 s. A counts only up to its level restart. Play after a restart is not measured |
+| Options B1; plain level restart (R) | passed, validation 0/0. R first failed because of an error in the checker, corrected in `7f4296fcb` |
+| Night view, unsigned trial score | weapon at most 0.02% bad pixels, 0 bad tiles. Day and its validation run passed the run checker but were not scored |
+
+### Open faults
+
+| Fault | State |
+|---|---|
+| Terrain parallax switched on, then a level load: the 3D world stays away until the game is restarted (option part A) | Cause found. Fix `ceafacb2f` compiles; **not proven in game** |
+| Resolution changed to 1920x1080 in play with `vid_restart`: the world does not come back (option part B2). Log: `LEVELLIGHT error projection_not_perspective`, then `LEVELIVE error lighting_prepare_failed` | **Not diagnosed, not fixed** |
+
+### Written, not proven
+
+| Item | Missing |
+|---|---|
+| Corrected R4 reference for the held weapon (`r4-fixed`) and its guard | no run in game, compiled shader hashes not checked against a fresh compile, no Astra review |
+| Per-frame log switch | on/off comparison in game |
+| Test scripts with the hook placed first (first-use runner, owner rehearsal) | parse check only |
+
+### Never run
+
+Level restarts with tessellation, steep parallax, detail bump and presets (B2 lost the world before them) and option part G. On this candidate: sun, lamp, shots, repeats, planted fault, scripted smoke and owner rehearsal. Then the freeze, the scored V6 run on vanilla, the external review, the owner's play session, the preview video and the list of gaps for M4.
+
+### Owner decisions of 28 December 2026
+
+Relayed by the Tech Lead.
+
+- Vulkan is paused until the owner resumes it.
+- Work and tests on Cordon only. The second level is on hold until asked for.
+- V6 may judge the weapon pixels of `shots` frames 995 and 1005 against R4 with one corrected shadow line. Every other pixel and frame, and every limit, stays as signed. The score against R4 as shipped is published beside it, with the text that the criterion changed after a failed score.
+- No speed work in N7; pauses over 0.5 s remain N7 work. The owner's session runs without validation and per-frame logs.
+- When N7 closes, Vulkan pauses until the R5 migration, which needs the owner's approval.
+
+### First steps after resuming
+
+1. Diagnose and fix the resolution-change fault. Then build one candidate from the branch head and run the offscreen checklist.
+2. On it, run options R, A, B2 and G with validation, A also without it for play after a restart, and one replay with terrain parallax on (expected: exit 3, `terrain_parallax`). Have GPT-6.3 Astra Medium review the guard and scorer.
+3. Run the remaining candidate checks listed above. If all pass, freeze: launchers pinned to the freeze commit, a complete new R4 set, final limits signed in one commit, and only then the first scored Vulkan run.
 
 ## Dependencies
 
@@ -85,6 +145,8 @@ Add the newest entry first, after every batch report and every lead decision. In
 
 | Date | Batch | Entry |
 |---|---|---|
+| 2026-12-28 | V6 | **Paused by the owner.** Cycle 1 failed: the held weapon used the wrong material. After that fix `shots` frames 995 and 1005 were still over the limit in an unsigned score. For those two frames the cause is a wrong shadow lookup in R4 near six-face lights. A first attempt to copy R4's choice of light in Vulkan failed in game (21.07% and 22.97% of weapon pixels) and was withdrawn. Cycle 2: material fix, retained image pool, intro video fix, log switch and the corrected R4 reference are on `vulkan-n7-v6-c2`; the open faults are in the [checkpoint](#checkpoint-paused-on-28-december-2026). Models: Claude Opus 5.6 (lead), Claude Sonnet 5.6 Medium (coordinator, worker E), Claude Sonnet 5.6 Low (workers A to D), GPT-6.3 Astra (reviews of the log switch and of the R4 finding). |
+| 2026-12-27 | V6 | On 5a067fc70: torch pair box 268 -> 1, frame 723 -> 443 (S06/S07 stay); offscreen off-v6d4 40/40, validation 0. noem check on 937398b92: switch reached the game, effect unproven (torch frames have no visible self-lit surface); R4 with/without pair on the self_lit view is the first scouting run after the freeze. Freeze merge started. |
 | 2026-12-27 | V5 | **V5 approved** by the lead (Claude Opus 5.6) on OGSR + GA, build C5, criteria revision 11. I checked the six score files, build hashes, fault switches, exit codes, validation counts and the control against the scored run. Stock, torch, pond, fire, shots and sun pass. **M3 is complete (31/36). M4 stays open:** its text asks for the weapon in the N7 preview and a list of gaps, and the owner gives no credit for the play-session part until it passes. This replaces the plan's "V5 completes M3 and M4". Not met: B3 and C (VF-4). Not covered: runtime bullet marks, visible self-lit surfaces (S01 fix written for V6, not proven in the game), the moon, vanilla. R4 references other than `r4-a` come from exe `05045cd951a4`, except for `shots`. Merged code equals the tested module source. Review rule recorded in [the plan](N7_PLAN.md#working-rules). Correction to the owner-decisions row of 24 December: tests run on the AW2725DF (DELA252), not the P2423. |
 | 2026-12-27 | V5 | C5 runs complete: all six views gate_passed (stock: six faults detected, new r4-a identical to old r4-b), freeze run A PASS, validation 29/29. Ready for the lead's approval. DX12 chains had the lock 21:34-21:51 and 22:11-22:37. |
 | 2026-12-27 | V6 | Criteria signed by lead (bbd97d6fa); candidates committed, head 8c295efa5. Options ff70d8ef3, hudparts fb2e1bc73, merged head 937398b92 (not built). Gap run off-v6d2 (224522447 state, not freeze evidence): 40 pass, 1 expected fail (weather_mips fixture, zero-length sky direction); glass mip_bias and T01/T03 lines ok; 0 validation errors. |
