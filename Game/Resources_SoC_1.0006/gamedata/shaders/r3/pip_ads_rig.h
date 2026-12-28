@@ -307,20 +307,26 @@ float3 ads_dispersion(float2 tc, float2 chart, float scale, float2 a, float2 b, 
 {
     float r = length(chart);
     float weight = smoothstep(.15,.5,r);
-    [branch] if (weight <= 0) return ads_sample(tc);
-    float2 u = chart/r;
-    float2 radial = ads_to_scene(.002*weight*u,scale,a,b,det);
-    float2 lateral = ads_to_scene(.010*weight*float2(-u.y,u.x),scale,a,b,det);
-    float4 sum = 0;
-    [loop] for (int i=0; i<32; ++i)
+    float3 result = 0;
+    [branch] if (weight > 0)
     {
-        float n = i+.5;
-        float s,c;
-        sincos(n*2.39996323,s,c);
-        float3 rgb = max(0,ads_sample(tc+sqrt(n/32.)*(radial*c+lateral*s)));
-        sum += float4(rgb,1)*(1+min(dot(rgb,ads_luma)*.25,8.));
+        float2 u = chart/max(r,.00001);
+        float2 radial = ads_to_scene(.002*weight*u,scale,a,b,det);
+        float2 lateral = ads_to_scene(.010*weight*float2(-u.y,u.x),scale,a,b,det);
+        float4 sum = 0;
+        [loop] for (int i=0; i<32; ++i)
+        {
+            float n = i+.5;
+            float s,c;
+            sincos(n*2.39996323,s,c);
+            float3 rgb = max(0,ads_sample(tc+sqrt(n/32.)*(radial*c+lateral*s)));
+            sum += float4(rgb,1)*(1+min(dot(rgb,ads_luma)*.25,8.));
+        }
+        result = sum.rgb/max(sum.a,1.);
     }
-    return sum.rgb/sum.a;
+    else
+        result = ads_sample(tc);
+    return result;
 }
 
 // The input in OGSR has already been tone mapped. Evaluate the screen blend
@@ -341,10 +347,9 @@ float3 ads_transmitted(float3 image, float3 scattered, float r, float3 throughpu
     return pow(max(0,direct+(1-saturate(direct))*saturate(halo)),1./2.2);
 }
 
-AdsImage ads_image(AdsLens lens, float2 uv, float2 tc, float scale, float2 a, float2 b, float det)
+AdsImage ads_visible_image(AdsLens lens, float2 uv, float2 tc, float scale, float2 a, float2 b, float det)
 {
     AdsImage o = (AdsImage)0;
-    [branch] if (lens.transmission.g < .00001) return o;
     float2 p = uv-.5;
     float3 eye = lens.opticalEye*(.019236916/(pip_ads_track.w > .0001 ? pip_ads_track.w : .012));
     AdsRays rays = ads_rays(p,eye);
@@ -381,6 +386,14 @@ AdsImage ads_image(AdsLens lens, float2 uv, float2 tc, float scale, float2 a, fl
     o.scene = ads_transmitted(image,scattered,length(p),rays.transmission);
     if (pip_ads_stage.y > 1.5) o.scene *= lens.transmission;
     return o;
+}
+
+AdsImage ads_image(AdsLens lens, float2 uv, float2 tc, float scale, float2 a, float2 b, float det)
+{
+    AdsImage result = (AdsImage)0;
+    [branch] if (lens.transmission.g >= .00001)
+        result = ads_visible_image(lens,uv,tc,scale,a,b,det);
+    return result;
 }
 
 float3 ads_compose(AdsLens lens, AdsImage optics, float3 field)

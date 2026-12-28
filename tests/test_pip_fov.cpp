@@ -87,3 +87,19 @@ TEST(PipFov, NativeSamplePitchSurvivesPrimaryUpscaling)
                     CHECK_NEAR(p.tanY*res/(p.aspect*w),tanY/(2160*extra),1e-9f);
                 }
 }
+
+TEST(PipFov, OnlyTheCurrentAdsPassOverridesTheMaterial)
+{
+    for (auto slot : {PipLensSlot::Other, PipLensSlot::Projection, PipLensSlot::Surface, PipLensSlot::Tint})
+    {
+        float x=.25f, y=.5f, z=.75f;
+        PipAdsMaterial(slot,false,x,y,z);
+        CHECK_EQ(x,.25f);
+        CHECK_EQ(y,.5f);
+        CHECK_EQ(z,.75f);
+        PipAdsMaterial(slot,true,x,y,z);
+        CHECK_EQ(x, slot == PipLensSlot::Tint ? 1.f : .25f);
+        CHECK_EQ(y, slot == PipLensSlot::Tint ? 1.f : slot == PipLensSlot::Projection ? 2.f : .5f);
+        CHECK_EQ(z, slot == PipLensSlot::Tint ? 1.f : slot == PipLensSlot::Surface ? 0.f : .75f);
+    }
+}
