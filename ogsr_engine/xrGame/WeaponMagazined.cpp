@@ -845,6 +845,7 @@ void CWeaponMagazined::PlayReloadSound()
     if (m_sounds_enabled)
     {
         const char* sound_name{};
+        string128 sndReloadName{};
         if (IsGrenadeMode() && m_sounds.FindSoundItem("sndReloadG", false))
             sound_name = "sndReloadG";
         else if (bMisfire && m_sounds.FindSoundItem("sndReloadMisfire", false))
@@ -853,12 +854,14 @@ void CWeaponMagazined::PlayReloadSound()
         {
             u8 bullets_to_load = iMagazineSize - GetAvailableCartridgesToLoad(!iAmmoElapsed);
 
-            string128 sndReloadName{};
-            xr_strconcat(sndReloadName, "sndReload",
-                         (bullets_to_load > 0 && m_set_next_ammoType_on_reload == undefined_ammo_type) ? std::to_string(bullets_to_load).c_str() : "Empty");
+            if (bullets_to_load > 0 && m_set_next_ammoType_on_reload == undefined_ammo_type)
+                xr_strconcat(sndReloadName, "sndReload", std::to_string(bullets_to_load).c_str());
 
-            if (m_sounds.FindSoundItem(sndReloadName, false))
+            // "Empty" goes with the _empty animation (NeedAddSuffix): an empty magazine, however many cartridges are at hand
+            if (sndReloadName[0] && m_sounds.FindSoundItem(sndReloadName, false))
                 sound_name = sndReloadName;
+            else if (!iAmmoElapsed && m_sounds.FindSoundItem("sndReloadEmpty", false))
+                sound_name = "sndReloadEmpty";
             else
                 sound_name = "sndReload";
         }
