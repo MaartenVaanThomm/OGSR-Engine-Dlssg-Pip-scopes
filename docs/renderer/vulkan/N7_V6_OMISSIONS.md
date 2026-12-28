@@ -178,3 +178,7 @@ Added after GPT-6.3 Astra's review:
 ## Level unload during a tutorial video (28 December 2026)
 
 Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D, after GPT-6.3 Astra's review. A level unload while a tutorial video plays leaves a frozen picture until the video's sound ends.
+
+## Scope: Cordon only (28 December 2026)
+
+Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C. All V6 and N7 results are for Cordon (`l01_escape`). Other levels are not tested and not claimed. Story videos other than Cordon's intro (`intro_game`) are untested.

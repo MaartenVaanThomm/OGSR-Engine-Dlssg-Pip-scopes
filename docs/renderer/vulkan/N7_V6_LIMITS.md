@@ -2,6 +2,8 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. Revised for review by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C, 27 December 2026. Sections "Cycle 1" and "Held-weapon material" added by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker D, 28 December 2026; the cycle 2 status and the tile and night rows of "Cycle 1" added by the same model. Run list: [N7_V6_RUNS.md](N7_V6_RUNS.md). Notes, not part of the criteria: [N7_V6_NOTES.md](N7_V6_NOTES.md).
 
+**Scope: Cordon only (owner rule, 28 December 2026).** All V6 and N7 results are for Cordon (`l01_escape`). Other levels are not tested and not claimed. Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C.
+
 **Status of cycle 1: rules signed on 27 December 2026 by the Vulkan lead, Claude Opus 5.6 (Claude Code), after three outside reviews by GPT-6.3 Astra. Steps 1 to 4 (candidate plays, frames, `fault_from`, class minimums and pins) signed on 28 December 2026 by the same lead; the package is [N7_V6_STEP4.md](N7_V6_STEP4.md). The R4 empty entries (step 5) were added on 28 December 2026, before any blind check ([note](#where-the-r4-empty-entries-come-from-28-december-2026)). No V6 comparison picture exists at this date. From here a rule may be made stricter or corrected before step 6 only in a new commit that gives the reason; nothing is loosened after a Vulkan frame is scored.** V6 is vanilla standalone OGSR against ordinary R4 there. The claim is parity on the signed dry frames at the signed settings, plus a separate interactive result with its omissions named. The limits are in `tools/vulkan_research/v6_r4_limits.json`, scored with `score_v5.py --limits`. The gates are those of [V5](N7_V5_LIMITS.md), including the scope lens rule of revision 8, plus the V6 rules below.
 
 **Status of cycle 2 (28 December 2026):** [cycle 1](#cycle-1-28-december-2026) failed and its colour has been opened. The frames, `fault_from`, minimums, limits and view scripts carry over unchanged. The pins and the step 4 signature are void until the lead signs the new freeze. Steps 4 to 9 are repeated in full, including the R4 references.
@@ -353,7 +355,7 @@ R4 creates the models of `[prefetch_visuals_<game type>]` at game start without 
 
 ## Not tested
 
-V6 makes no claim about any of these unless the owner session records it.
+V6 makes no claim about any of these unless the owner session records it. The exception is other levels: all V6 and N7 results are for Cordon, and other levels are not tested and not claimed.
 
 | Area | Not covered by the scored views |
 |---|---|
