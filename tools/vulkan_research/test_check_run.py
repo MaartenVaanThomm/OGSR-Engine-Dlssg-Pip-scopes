@@ -24,11 +24,11 @@ RELOAD = Path("D:/VKN7/o/v5r-precache/reload9-vk")
 HUNG = Path("D:/VKN7/o/v5r-tip/interactive")
 
 
+UPLOAD_ON = "x R5VK light image upload verify=on"
 VALIDATION = ["x R5VK game validation layer VK_LAYER_KHRONOS_validation spec 1 impl 1",
               "x R5VK game device ready extent=1x1 validation=1",
-              "x R5VK game teardown begun=1 validationErrors=0 validationWarnings=0"]
-
-
+              "x R5VK game teardown begun=1 validationErrors=0 validationWarnings=0",
+              UPLOAD_ON]
 def log(vk, frames=FRAMES, captured=(5,)):
     lines = ["x CommandLine: [a.exe -renderer_r5_vk -vk_validation -vk_collect]" if vk
              else "x CommandLine: [a.exe -nodlssg]"]
@@ -117,9 +117,19 @@ class Check(unittest.TestCase):
         self.refused(f"{FRAMES - 1} play frames were presented", short)
 
     def test_upload_check_off_is_not_a_run(self):
-        on = log(True) + ["x R5VK light image upload verify=on"]
-        self.assertEqual(c.check(self.run_folder(on), FRAMES, (5,)), "vk")
-        self.refused("light-image upload check was off", log(True) + ["x R5VK light image upload verify=off"])
+        placed = "x N7PLACE applied"
+        missing = [x for x in log(True) if x != UPLOAD_ON] + [placed]
+        off = "x R5VK light image upload verify=off"
+        self.assertEqual(c.check(self.run_folder(log(True) + [placed]), FRAMES, (5,), placed=True), "vk")
+        for lines, part in ((log(True) + [placed, off], "check was off"), (missing + [off], "check was off"),
+                            (missing, "without an 'upload verify=on' line")):
+            with self.assertRaisesRegex(c.Refused, part):
+                c.check(self.run_folder(lines), FRAMES, (5,), placed=True)
+        # Not a V6 view: the marker may be missing, "off" is still refused. R4 logs none.
+        self.assertEqual(c.check(self.run_folder(missing), FRAMES, (5,)), "vk")
+        self.refused("check was off", log(True) + [off])
+        self.assertEqual(c.check(self.run_folder(log(False) + [placed]), FRAMES, (5,), placed=True), "r4")
+        self.refused("check was off", log(False) + [off])
 
     def test_v6_view_needs_one_placement_line(self):
         line = "x N7PLACE applied"

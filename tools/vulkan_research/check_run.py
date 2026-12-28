@@ -167,6 +167,9 @@ def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, d
     # OGSR_VK_NO_UPLOAD_VERIFY is a diagnostic: a run that skipped the light-image
     # upload check is not evidence (Claude Sonnet 5.6).
     need("R5VK light image upload verify=off" not in text, "the light-image upload check was off")
+    # placed: the run is of a V6 view, decided by its replay (main) or the scorer's replay set.
+    if vk and placed:
+        need("R5VK light image upload verify=on" in text, "a V6 run without an 'upload verify=on' line")
     if switches is not None:
         check_switches(text, switches, vk, (run / "frames.tsv").is_file())
     fails = [line for line in text.splitlines() if "result=FAIL" in line]
