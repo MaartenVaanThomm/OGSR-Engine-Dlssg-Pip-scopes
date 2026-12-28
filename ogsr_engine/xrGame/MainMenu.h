@@ -11,7 +11,7 @@ class CUIMessageBoxEx;
 #include "ui_base.h"
 #include "UICursor.h"
 
-void RenderFlatSequencers(); // ui/UIGameTutorial.cpp
+void RenderFlatSeqClients(); // MainMenu.cpp
 
 class CMainMenu : public IMainMenu, public IInputReceiver, public pureRender, public CDialogHolder, public CUIWndCallback, public CDeviceResetNotifier
 
@@ -85,12 +85,13 @@ public:
 
     virtual void OnRender();
     // N6.3 -level_ui on Vulkan (no seqRender): the real paused-menu draws, then the cursor client that
-    // stock runs after the menu. Active tutorials (priority 3) sit between the menu (5) and the cursor (1). Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+    // stock runs after the menu. Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
+    // The other seqRender clients that follow the menu (drag item, tutorials, console) are drawn with the
+    // cursor in registrator order. Claude Sonnet 5.6 (claude-sonnet-5-6), 28 December 2026.
     void RenderFlatMenu() override
     {
         OnRender();
-        RenderFlatSequencers();
-        GetUICursor()->OnRender();
+        RenderFlatSeqClients();
     }
     virtual void OnFrame(void);
     virtual void StartStopMenu(CUIDialogWnd* pDialog, bool bDoHideIndicators);

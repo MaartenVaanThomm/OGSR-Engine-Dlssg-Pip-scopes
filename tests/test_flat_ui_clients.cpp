@@ -4,6 +4,7 @@
 
 #include "../ogsr_engine/Include/flat_ui_clients.h"
 
+#include <algorithm>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -46,10 +47,29 @@ TEST(FlatUiClients, VisitsInRegistratorOrderAndSkipsRemoved)
     CHECK(seen == (std::vector<int>{1, 3, 4}));
 }
 
-TEST(FlatUiClients, TutorialsDrawBetweenTheUiAndTheCursor)
+TEST(FlatUiClients, DragItemDrawsBeforeTutorialsAndCursorAsInR4)
+{
+    constexpr int low = 0x11111111; // REG_PRIORITY_LOW
+    enum
+    {
+        Drag = 1,
+        Tutorial,
+        Cursor,
+        Console,
+        Gone
+    };
+    // Registration order, then the registrator's own sort: priority high to low, removed entries (-1) last.
+    std::vector<Entry> entries{{Cursor, 1}, {Tutorial, 3}, {Gone, -1}, {Drag, low - 5000}, {Console, 1}};
+    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.Prio > b.Prio; });
+    std::vector<int> seen;
+    flat_ui::VisitLive(entries, 0xffffffffu, [&](int client) { seen.push_back(client); });
+    CHECK(seen == (std::vector<int>{Drag, Tutorial, Cursor, Console}));
+}
+
+TEST(FlatUiClients, FlatPathsCallTheClientsAfterTheUi)
 {
     CHECK(InOrder(Body("/ogsr_engine/xrGame/Level.cpp", "void CLevel::OnRenderFlatUi()"),
-        {"HUD().RenderUI();", "load_screen_renderer.OnRender();", "RenderFlatSequencers();", "GetUICursor()->OnRender();"}));
+        {"HUD().RenderUI();", "g_btnHint->OnRender();", "load_screen_renderer.OnRender();", "RenderFlatSeqClients();"}));
     CHECK(InOrder(Body("/ogsr_engine/xrGame/MainMenu.h", "void RenderFlatMenu() override"),
-        {"OnRender();", "RenderFlatSequencers();", "GetUICursor()->OnRender();"}));
+        {"OnRender();", "RenderFlatSeqClients();"}));
 }

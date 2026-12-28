@@ -38,7 +38,6 @@
 #include "trade_parameters.h"
 #include "clsid_game.h"
 #include "MainMenu.h"
-#include "ui/UIGameTutorial.h"
 #include "../xr_3da/XR_IOConsole.h"
 #include "Debug_Renderer.h"
 #include "Actor_Flags.h"
@@ -473,9 +472,8 @@ void CLevel::OnRenderFlatUi()
     // Claude Sonnet 5.5 (Anthropic, claude-sonnet-5-5), 14 December 2026.
     if (load_screen_renderer.b_registered)
         load_screen_renderer.OnRender();
-    // Tutorials are seqRender priority 3: after the level (NORMAL) and the loading screen, before the cursor (1).
-    RenderFlatSequencers();
-    GetUICursor()->OnRender();
+    // Then the drag item (LOW - 5000), tutorials (3) and the cursor and console (1), in registrator order.
+    RenderFlatSeqClients();
     ::Render->ui_is_rendering = false;
 }
 

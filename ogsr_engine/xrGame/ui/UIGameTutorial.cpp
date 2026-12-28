@@ -8,7 +8,6 @@
 #include "../xr_level_controller.h"
 #include "../script_engine.h"
 #include "../ai_space.h"
-#include "../../Include/flat_ui_clients.h"
 
 void CUISequenceItem::Load(CUIXml* xml, int idx)
 {
@@ -181,17 +180,6 @@ void CUISequencer::OnRender()
         m_UIWindow->Draw();
     VERIFY(m_items.size());
     m_items.front()->OnRender();
-}
-
-// The Vulkan flat UI path (-level_ui) does not run seqRender: draw the active sequencers (tutorials and the
-// intro) in the order R4 draws them. Claude Sonnet 5.6 (claude-sonnet-5-6), 28 December 2026.
-void RenderFlatSequencers()
-{
-    flat_ui::VisitLive(Device.seqRender.R, REG_PRIORITY_INVALID, [](pureRender* client) {
-        auto* sequencer = dynamic_cast<CUISequencer*>(client);
-        if (sequencer && sequencer->IsActive())
-            sequencer->OnRender();
-    });
 }
 
 void CUISequencer::Next()

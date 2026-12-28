@@ -15,6 +15,9 @@
 #include "string_table.h"
 #include "..\xr_3da\DiscordRPC.hpp"
 #include "object_broker.h"
+#include "ui/UICellItem.h"
+#include "ui/UIGameTutorial.h"
+#include "../Include/flat_ui_clients.h"
 
 string128 ErrMsgBoxTemplate[] = {"message_box_session_full", "msg_box_error_loading"};
 
@@ -315,6 +318,23 @@ void CMainMenu::IR_OnMouseWheel(int direction)
 bool CMainMenu::OnRenderPPUI_query() { return IsActive() && !m_Flags.test(flGameSaveScreenshot) && b_shniaganeed_pp; }
 
 extern void draw_wnds_rects();
+// The Vulkan flat UI path (-level_ui) does not run seqRender. Draw the clients a player can see, in the order
+// R4 draws them: the dragged inventory item, active tutorials and the intro, the cursor and the console.
+// The level or menu, the loading screen and the button hint are drawn by the callers, before these.
+// Claude Sonnet 5.6 (claude-sonnet-5-6), 28 December 2026.
+void RenderFlatSeqClients()
+{
+    flat_ui::VisitLive(Device.seqRender.R, REG_PRIORITY_INVALID, [](pureRender* client) {
+        if (auto* sequencer = dynamic_cast<CUISequencer*>(client))
+        {
+            if (sequencer->IsActive())
+                sequencer->OnRender();
+        }
+        else if (dynamic_cast<CUIDragItem*>(client) || dynamic_cast<CUICursor*>(client) || client == static_cast<pureRender*>(Console))
+            client->OnRender();
+    });
+}
+
 void CMainMenu::OnRender()
 {
     if (m_Flags.test(flGameSaveScreenshot))
