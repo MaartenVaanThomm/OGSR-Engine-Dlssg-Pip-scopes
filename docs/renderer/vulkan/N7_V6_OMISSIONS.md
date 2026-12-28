@@ -158,3 +158,13 @@ Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C,
 |---|---|---|
 | Images loaded again after leaving the view: a frame of up to 1.64 s when FOV goes 5 -> 140 | `B1` serial 354: 1.64 s frame, 198 light images uploaded, 16 ms of it copying | Cause confirmed (lead): light images already on the GPU in the model cache are uploaded again, one at a time, because `lightImages` keeps only the last rebuild's list per frame slot. A retained pool is proposed for this case; not approved, not coded |
 | Images needed for the first time: the same kind of long frame | Serial 83 in `A` and `B1` (1.60 s and 1.53 s, 178 images); serials 171 and 186 in the V5 install runs (lead) | The retained pool does not cover this case. No fix proposed |
+
+## Lights on the held weapon (28 December 2026)
+
+Added by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. On held-weapon pixels the Vulkan lights now follow R4's choice of light volume (the pixel's ray at the world near plane). Not proven:
+
+| Part | State |
+|---|---|
+| Point and spot lights | the rule comes from R4's source; no scored view exercises it |
+| Volume edges | R4's volumes are faceted meshes; Vulkan uses exact spheres and cones |
+| Faces without casters | R4 also drops a face with no casters; Vulkan checks that for the surface point's face, not for the near-plane point's face |
