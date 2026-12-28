@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """V6 freeze: refuses a release DLL that still has the fault switches (or a test DLL without them), and
 prints the hashes and the scorer digest the limits pin. `blind` checks the seven blind reports and the sun
-R4 highlight repeat and writes the record the full score and the preview need. `summary` is V6's result.
+R4 highlight repeat, with lamp's self_lit negative control,
+and writes the record the full score and the preview need. `summary` is V6's result.
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C
 
@@ -73,6 +74,11 @@ def blind(reports, highlight):
         if report["status"] != "gate_passed" or report["vulkan_scored"] or report["failures"]:
             raise ValueError(f"{report['viewpoint']}{' --val' if report['val'] else ''}: not a passed blind check "
                              f"({report['status']}, vulkan_scored {report['vulkan_scored']})")
+    lamp = next(r for r in reports if r["viewpoint"] == "lamp" and not r["val"])
+    got = lamp.get("self_lit_control") or {}
+    want = {"noemissive": "failed", "r4_b": "passed"}
+    if not got or set(got) != set(lamp["frames"]) or any(v != want for v in got.values()):
+        raise ValueError(f"lamp: the self_lit negative control is missing or wrong on a scored frame: {got}")
     check_highlight(highlight, reports, limits_sha256, "repeat")
     return {"limits_sha256": limits_sha256, "scorer_sha256": scorer_sha256,
             "runs": {f"{r['viewpoint']}{' val' if r['val'] else ''}": r["runs"] for r in reports}}

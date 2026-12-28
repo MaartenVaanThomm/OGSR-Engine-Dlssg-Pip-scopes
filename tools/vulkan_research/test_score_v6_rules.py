@@ -26,6 +26,9 @@ HUD = "parts=st:act\\act_arm,st:wpn\\wpn_ak74"
 R4 = ("r4-a", "r4-b", "sunless", "nograss", "noemissive")
 
 
+OK_CONTROL = {"noemissive": "failed", "r4_b": "passed"}
+
+
 class Rules(Fixture):
     fault = "blend_linear"
 
@@ -602,6 +605,34 @@ class Rules(Fixture):
         self.edit("noemissive", " -r4_no_emissive ", "")
         self.refused("noemissive: -r4_no_emissive is not on")
 
+    def test_self_lit_negative_control(self):
+        report = self.passes()
+        self.assertEqual(report["self_lit_control"], {str(f): OK_CONTROL for f in FOUR})
+        # An R4 without its emissive passes that differs in nothing leaves the class empty: the control
+        # "passes", and the score fails.
+        for frame in FOUR:
+            name = f"f{frame}_pre_tonemap_scene_color.raw"
+            shutil.copyfile(self.root / "r4-a" / "dump" / name, self.root / "noemissive" / "dump" / name)
+        report = self.failed("self_lit negative control")
+        self.assertEqual(report["self_lit_control"][str(FOUR[0])]["noemissive"], "passed")
+
+    def test_a_run_left_out_is_never_a_pass(self):
+        run = str(self.root / "shared")
+        def bare():
+            return self.run_score("--limits", str(s.LIMITS), "--noemissive", str(self.root / "noemissive"), "--blind",
+                                  self.blind_record(), faults=(), control=False, viewpoint="day")
+        original = s.LIMITS.read_text()
+        fault = {self.fault: {"stage": "encoded", "class": None, "min_pixels": None}}
+        for entry in ({},  # as signed for the five other views: control, one fault, shared
+                      {"control": False, "shared_fault": False},  # the fault is still listed
+                      {"faults": {}, "shared_fault": False}):  # the control is still listed
+            with self.subTest(entry):
+                s.LIMITS.write_text(original)
+                self.limits({"faults": fault, **entry})
+                code, report = bare()
+                self.assertNotEqual((code, report["status"]), (0, "gate_passed"), report)
+                self.assertEqual(report["status"], "incomplete")
+
     def test_a_view_without_control_or_fault_passes_whole(self):
         self.limits({"faults": {}, "control": False, "shared_fault": False})
         report = self.passes(lambda: self.run_score(
@@ -802,7 +833,9 @@ class Rules(Fixture):
         def report(view, val=False, **change):
             return {"viewpoint": view, "val": val, "vulkan_scored": True, "failures": [], "not_run": [],
                     "status": v6_freeze.VAL_PASSED if val else "gate_passed", "limits_file": {"sha256": "a"},
-                    "scorer_sha256": "b", "runs": {"vk": {"path": "p"}}, "not_covered": ["glass", "water"] if view != "pond" else ["glass"], **change}
+                    "scorer_sha256": "b", "runs": {"vk": {"path": "p"}}, "not_covered": ["glass", "water"] if view != "pond" else ["glass"],
+                    "frames": {"800": {}, "850": {}},
+                    "self_lit_control": {f: dict(OK_CONTROL) for f in ("800", "850")} if view == "lamp" else {}, **change}
         good = [report(v) for v in v6_freeze.VIEWS] + [report("day", True)]
         full = {"side": "vulkan", "status": "passed", "limits_sha256": "a", "vk": {}, "runs": {"vk": "p"}}
         self.assertEqual(v6_freeze.summary(good, full)["zero_in_all_views"], ["glass"])
@@ -820,6 +853,13 @@ class Rules(Fixture):
                                      (blind[:6] + [{**blind[6], "scorer_sha256": "c"}], repeat, "2 limits files")):
             with self.assertRaisesRegex(ValueError, word):
                 v6_freeze.blind(bad, highlight)
+        lamp = v6_freeze.VIEWS.index("lamp")
+        for control in (None, {}, {"800": OK_CONTROL},  # missing, empty, one frame short
+                        {"800": OK_CONTROL, "850": {**OK_CONTROL, "noemissive": "passed"}},  # wrongly passes
+                        {"800": OK_CONTROL, "850": {**OK_CONTROL, "r4_b": "failed"}}):
+            bad = [*blind[:lamp], {**blind[lamp], "self_lit_control": control}, *blind[lamp + 1:]]
+            with self.assertRaisesRegex(ValueError, "negative control"):
+                v6_freeze.blind(bad, repeat)
         for bad, word in ((good[:6], "one --val report"), (good[1:], "want one report"),
                           (good[:6] + [report("day", True, vulkan_scored=False)], "not a full pass"),
                           (good[:4] + [report("shots", status="incomplete"), *good[5:]], "not a full pass"),

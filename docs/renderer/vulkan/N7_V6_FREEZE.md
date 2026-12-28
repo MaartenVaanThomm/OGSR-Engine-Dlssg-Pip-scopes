@@ -50,7 +50,7 @@ Changed 2026-12-28: the `lamp` view was added (criteria, "The `lamp` view"); `Ru
 | Item | Why | When |
 |---|---|---|
 | trimmed replays, `imr_sha256` | `trim_v6_replays.py` needs each view's signed frames and refuses (`day has no frames yet`) | after scouting and the census |
-| `scorer_sha256` | trimming rewrites `check_run.py`, which the digest covers. Digest of the untrimmed tree, for reference only: `c752f811cfe29c68b33cf95bdb131507fda1b94a9bedccbd102e1a95efa6028f` | after the trim |
+| `scorer_sha256` | trimming rewrites `check_run.py`, which the digest covers. Digest of the untrimmed tree, for reference only: `eb9d3e4b751e69f1f1dadfd1239b0337df03234a1afba65bbec192eb225e1d79` | after the trim |
 | `census_file`, `census_sha256`, `frames`, `fault_from`, `must_plays`, class minimums | scouting decides them | census, then the lead signs |
 | `r4_empty_entries`, `val_r4_empty_entries` | measured on the final R4 references | after signing |
 

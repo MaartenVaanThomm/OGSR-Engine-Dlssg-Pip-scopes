@@ -54,6 +54,9 @@ class V6Limits(unittest.TestCase):
         lamp = views["lamp"]
         self.assertFalse({"effects", "water"} & set(lamp["min_class_pixels"]))
         self.assertEqual((lamp["faults"], lamp["control"], lamp["shared_fault"]), ({}, False, False))
+        for name, view in views.items():  # no other view may go without them
+            if name != "lamp":
+                self.assertEqual((bool(view["faults"]), view["control"], view["shared_fault"]), (True, True, True), name)
 
     def test_every_view_is_dry(self):
         views = load("v6_r4_limits.json")["viewpoints"]

@@ -789,6 +789,7 @@ def score(args):
     records = {name: manifest(run) for name, run in runs.items() if name in R4_RUNS}
     failures, report_frames, prepared, totals = [], {}, {}, {}
     control_totals, fault_totals = {}, {}  # shared fault: the class sizes of each pair of frames
+    lit_control = {}
     for frame in frames:
         shape = r4_depth(args.r4_a, records["r4-a"], frame).shape
         matrix = np.array(records["r4-a"][(frame, "gbuffer", "depth")]["view_projection"], np.float32)
@@ -816,6 +817,15 @@ def score(args):
         entry["exposure"] = {"r4": exposure, "r4_b": again}
         if not abs(again / exposure - 1) <= limits["exposure"]["r4_repeat_max_relative"]:
             failures.append(f"frame {frame} R4 repeat exposure {again} against {exposure}")
+        if v6 and "self_lit" in view["min_class_pixels"]:
+            run, rec = runs["noemissive"], records["noemissive"]
+            off = (r4_planes(run, rec, frame, ["encoded"])["encoded"],
+                   plane(run, rec, frame, "gbuffer", "position")[..., 2] != 0)
+            got = lit_control[str(frame)] = self_lit_control(
+                (ref["encoded"], geometry), off, (repeat["encoded"], repeat_geometry), classes, limits)
+            if got != {"noemissive": "failed", "r4_b": "passed"}:
+                failures.append(f"frame {frame} self_lit negative control: want noemissive failed and r4_b passed, "
+                                f"got {got}")
         prepared[frame] = (ref, classes, geometry, weapon, exposure, shape)
     for name, got in lenses.items():
         for frame in frames:
@@ -883,7 +893,7 @@ def score(args):
     report = {"viewpoint": args.viewpoint, "validation_off": off, "limits": limits, "frames": report_frames, "class_pixels": totals,
               "draw_counts": counts, "r4_empty_entries": empty, "older_exe_runs": sorted(reused), "not_covered": not_covered, "over_frames": over, "failures": failures,
               "scorer_sha256": digest(), "foliage_above_2pct": foliage, "fault_sizes": sizes,
-              "val": val, "runs": {name: {"path": str(run.resolve()), "log_sha256": hashlib.sha256(
+              "val": val, "self_lit_control": lit_control, "runs": {name: {"path": str(run.resolve()), "log_sha256": hashlib.sha256(
                   (run / "game.log").read_bytes()).hexdigest()} for name, run in runs.items()}}
     if args.r4_only or failures:
         report["vulkan_scored"] = False
@@ -979,6 +989,19 @@ def score(args):
         passed = "comparison passed, no control or fault run"
     report["status"] = "gate_failed" if failures else "incomplete" if report["not_run"] and not val else passed
     return report
+
+
+def self_lit_control(a, off, b, classes, limits):
+    """The class's negative control, from R4 alone: the no-emissive picture in the Vulkan picture's place
+    must fail self_lit, the R4 repeat there must pass. a, off, b: (encoded colour, geometry) of r4-a,
+    r4-noemissive, r4-b. A class with no pixels "passes", so it is refused."""
+    got = {}
+    for name, (picture, geometry) in (("noemissive", off), ("r4_b", b)):
+        problems = []
+        gate_stage(problems, name, compare(a[0], a[1], picture, geometry, limits), {"self_lit": classes["self_lit"]},
+                   limits, limits["max_bad_ratio"], limits["max_bias_255"], False)
+        got[name] = "failed" if problems else "passed"
+    return got
 
 
 def fault_argument(text):

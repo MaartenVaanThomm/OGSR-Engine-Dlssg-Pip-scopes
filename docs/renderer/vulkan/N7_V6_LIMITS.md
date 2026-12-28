@@ -141,6 +141,8 @@ Reason: **no visible self-lit surface in the five views, measured in R4 before a
 | Listed minimums | `self_lit` 20000 (listed only here), `weapon` 20000, `ui` 20000. `unlit` or `opaque` is added from this view's census before signing. No `effects` or `water` gate: R4 shows none |
 | Control and fault | none: no planted fault targets the emissive term. The view runs `r4-a`, `r4-b`, `r4-sunless`, `r4-nograss`, `r4-noemissive`, `vk`, `vk-b` |
 
+**Negative control of the class (no extra run).** In the blind check of `lamp`, the scorer puts R4's own pictures in the Vulkan picture's place, `self_lit` only, `encoded` stage, against `r4-a`, with the Vulkan limits: `r4-noemissive` must **fail** on every scored frame and `r4-b` must **pass**. The results are `self_lit_control` in the `lamp` report (`blind\lamp.json`); any other result fails the score, and `v6_freeze.py blind` refuses without them. Limit: it proves that a renderer without the glow is caught, not one whose brightness is slightly wrong within the normal pixel tolerance. Because the class is itself the pixels where `r4-noemissive` differs, its failing shows that the gate is connected and the class not empty, not how sensitive it is.
+
 This close-up shows **one lamp type** with a still texture. It is not proof for TVs or for other animated self-lit textures; the trader's TV is on the owner session route as a thing to look at.
 
 ## Control and planted fault in one run
