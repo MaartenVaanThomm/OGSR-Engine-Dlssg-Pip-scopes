@@ -284,6 +284,8 @@ The night-vision key is not tested: `r_pnv_mode` is set from the console.
 
 The grass cases need DX12's grass-off fix. Without it they are reported as not tested. Levels without `level.details` are not claimed.
 
+The restart allowance runs from the load command to the first frame of the new level (checker corrected on 28 December 2026 after a false FAIL on part R; the 3 s and 30 s limits did not change).
+
 ## Highlight range on `lamp` (moved from `sun`, revision of 28 December 2026)
 
 It tests the encoded range (values above 1.0) and the agreement of the two sides at four stages at those pixels. It does not test the presented picture, and its clamped control changes only `encoded`: no later stage is rendered again. `highlight_check.py --side repeat|vulkan --report lamp.json`: it takes the runs from a `lamp` score report that is `gate_passed` under the same limits file, with unchanged logs and distinct folders, and records the limits hash. `--side repeat` takes the blind (`--r4-only`) report and checks `r4-a` against `r4-b`, which must pass before Vulkan; `--side vulkan` takes the full report and checks both.

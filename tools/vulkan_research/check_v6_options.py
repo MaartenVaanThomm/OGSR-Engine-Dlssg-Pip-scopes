@@ -108,6 +108,7 @@ def parse(lines):
     entries, order, window, active, done, faults, last = {}, [], None, set(), False, [], None
     shown, recovering, dropping = None, False, set()  # the last presented frame and what lies since it
     loading, dones = False, 0
+    old_level = False  # between "N7OPT load" and the new level's upload, frames are still the old level's
     entry, resizing = '', False
     pending = None  # a restart that has shown neither a world frame nor a refused view yet
     command = ''  # the last command or restart the script logged
@@ -163,7 +164,7 @@ def parse(lines):
                 gap(when)  # the time before it is play time; the origin stays where it is
             recovering = recovering or restarts or kind in ('load', 'loaded')
             if kind == 'load':
-                pending = when
+                pending, old_level = when, True
             continue
         if m := APPEAR.search(line):
             active.add(m[1])
@@ -175,13 +176,18 @@ def parse(lines):
             if token.startswith(RESIZE_TOKEN):
                 token = RESIZED if resizing else f'{token} outside a resize'
             dropping.add(token)
-        if pending and (token or WORLD in line or (dones and not window)):
+        if UPLOADED in line:
+            old_level = False
+        if pending and not old_level and (token or WORLD in line or (dones and not window)):
             if (when - pending).total_seconds() > RECOVERY:
                 faults.append(f'{entry}: {(when - pending).total_seconds():.1f} s from the restart to the first view')
             pending = None
         if WORLD in line:
             gap(when)
-            shown, recovering, dropping, resizing = when, False, set(), False
+            if old_level:
+                shown = when  # ends neither the restart allowance nor the wait for the new view
+            else:
+                shown, recovering, dropping, resizing = when, False, set(), False
         elif MENU_UI.search(line) and dropping and dropping <= ALLOWED_DROPS.get(entry, set()) | {RESIZED}:
             gap(when)
             shown, recovering = when, recovering and loading

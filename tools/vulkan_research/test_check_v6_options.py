@@ -329,6 +329,34 @@ class Checker(unittest.TestCase):
         self.assertFalse(result(r4 + '\nR5VK requested=renderer_r5_vk', 'R4')[0])
         self.assertIn('OPEN NOT DRAWN new_name', result(vulkan + '\nR5VK collect NOT DRAWN new_name', 'Vulkan')[1])
 
+    def restart_faults(self, *events):
+        """events: (seconds after the previous one, text) around one level restart."""
+        when, lines = datetime(2026, 12, 28, 12), []
+        for seconds, text in ((0, 'N7OPT entry level_restart'), (1, FRAME[0]), (1, 'N7OPT load level_restart x'),
+                              *events, (1, 'N7OPT done')):
+            when += timedelta(seconds=seconds)
+            lines.append(f'[{when:%d.%m.%y %H:%M:%S}.000] [1] {text}')
+        return check.parse(lines)[2]
+
+    def test_restart_old_frames_then_a_load_pass(self):
+        self.assertEqual(self.restart_faults((0, FRAME[0]), (2, check.UPLOADED), (5, FRAME[0])), [])
+
+    def test_restart_world_never_returns(self):
+        faults = self.restart_faults((0, FRAME[0]), (2, check.UPLOADED))
+        self.assertIn('no view after the last restart', ' '.join(faults))
+
+    def test_restart_over_the_allowance(self):
+        faults = self.restart_faults((0, FRAME[0]), (26, check.UPLOADED), (5, FRAME[0]))
+        self.assertIn('from the restart to the first view', ' '.join(faults))
+
+    def test_restart_three_second_rule_returns_with_the_new_level(self):
+        faults = self.restart_faults((0, FRAME[0]), (2, check.UPLOADED), (5, FRAME[0]), (4, FRAME[0]))
+        self.assertIn('no presented frame for 4.0 s', ' '.join(faults))
+
+    def test_restart_old_level_refusal_is_not_the_first_view(self):
+        faults = self.restart_faults((0, failed('terrain_parallax')[0]), (2, check.UPLOADED))
+        self.assertIn('no view after the last restart', ' '.join(faults))
+
     def test_patch_takes_the_vanilla_actor_script(self):
         script = b'function actor_binder:update(delta)\r\n\tobject_binder.update(self, delta)\r\nend\r\n'
         out = maker.patch(script, b'HOOK')
