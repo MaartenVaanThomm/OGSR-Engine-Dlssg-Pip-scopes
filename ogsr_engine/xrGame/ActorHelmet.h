@@ -4,6 +4,9 @@
 
 struct SBoneProtections;
 
+// helmet_visual.ltx: the helmets on the actor in the views from outside, nullptr without the file. docs/HELMET_VISUAL.md
+const CInifile* helmet_visuals();
+
 class CHelmet : public CInventoryItemObject
 {
 private:

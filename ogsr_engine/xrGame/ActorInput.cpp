@@ -114,9 +114,9 @@ void CActor::IR_OnKeyboardPress(int cmd)
             mstate_wishful ^= mcCrouch;
     }
     break;
-    // one third person view, the over the shoulder one (the free look camera is only the death camera now)
     case kCAM_1: cam_Set(eacFirstEye); break;
     case kCAM_2: cam_Set(eacLookAt); break;
+    case kCAM_3: cam_Set(eacFreeLook); break;
     case kNIGHT_VISION: {
         SwitchNightVision();
         break;
@@ -207,7 +207,7 @@ void CActor::IR_OnMouseWheel(int direction)
         return;
 
     // third person: the wheel moves the camera in / out
-    if (cam_active == eacLookAt)
+    if (cam_active == eacLookAt || cam_active == eacFreeLook)
     {
         if (CCameraLook* cam = smart_cast<CCameraLook*>(cam_Active()))
         {

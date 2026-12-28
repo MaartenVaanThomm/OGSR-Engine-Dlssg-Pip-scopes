@@ -642,6 +642,9 @@ void CActor::net_Destroy()
 {
     // the visual goes back to the model pool: another object may get it
     SetHeadHidden(false);
+    ::Render->model_Delete(m_helmet_visual);
+    ::Render->model_Delete(m_collar_visual);
+    m_helmet_sect = nullptr;
 
     ResetDof();
 

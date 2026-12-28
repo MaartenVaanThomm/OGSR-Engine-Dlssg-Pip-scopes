@@ -1195,6 +1195,9 @@
 	<string id="kb_cam_2">
 		<text>Third-person view</text>
 	</string>
+	<string id="kb_cam_3">
+		<text>Third-person view, free camera</text>
+	</string>
 
 	<string id="ui_mm_st_check_btn_on">
 		<text>Enabled</text>

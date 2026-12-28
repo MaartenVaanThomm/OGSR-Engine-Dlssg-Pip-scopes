@@ -7,6 +7,16 @@
 #include "../Include/xrRender/Kinematics.h"
 // #include "CustomOutfit.h"
 
+const CInifile* helmet_visuals()
+{
+    static const auto ini = [] {
+        string_path fn;
+        FS.update_path(fn, "$game_config$", "helmet_visual.ltx");
+        return FS.exist(fn) ? xr_new<CInifile>(fn) : nullptr;
+    }();
+    return ini;
+}
+
 CHelmet::CHelmet()
 {
     m_flags.set(FUsingCondition, TRUE);

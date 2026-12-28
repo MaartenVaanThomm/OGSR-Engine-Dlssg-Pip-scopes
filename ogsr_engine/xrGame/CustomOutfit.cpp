@@ -77,6 +77,9 @@ void CCustomOutfit::Load(LPCSTR section)
         m_ActorVisual = pSettings->r_string(section, "actor_visual");
     else
         m_ActorVisual = nullptr;
+    // a suit with a helmet of its own: the model that wears it
+    if (const auto helmets = helmet_visuals(); helmets && helmets->line_exist("actor_visual", section))
+        m_ActorVisual = helmets->r_string("actor_visual", section);
 
     m_ef_equipment_type = pSettings->r_u32(section, "ef_equipment_type");
     m_fPowerLoss = READ_IF_EXISTS(pSettings, r_float, section, "power_loss", 1.0f);

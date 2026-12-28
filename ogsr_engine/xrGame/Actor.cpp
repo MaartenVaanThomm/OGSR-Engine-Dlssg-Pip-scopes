@@ -929,9 +929,63 @@ void CActor::UpdateCL()
         shader_exports.set_helmet_glass(glass);
     }
 
+    UpdateHelmetVisual();
+
     // Обновление позиции актора для коллизии с травой/кустами
     // Не знаю что лучше использовать - позицию камеры или актора. Вроде для травы с позицией актора получше выглядит. Для кустов - не понятно, что лучше.
     g_pGamePersistent->GrassBendersSetActor(ps_ssfx_grass_interactive.x > 0.f ? &Position() : nullptr);
+}
+
+// the collar has the skeleton of the actor and takes his pose
+static void CollarBones(IKinematics* collar)
+{
+    IKinematics* body = static_cast<CActor*>(collar->GetUpdateCallbackParam())->Visual()->dcast_PKinematics();
+    for (u16 i = 0; i < std::min(collar->LL_BoneCount(), body->LL_BoneCount()); ++i)
+    {
+        collar->LL_GetTransform(i) = body->LL_GetTransform(i);
+        collar->LL_GetTransform_R(i) = body->LL_GetTransform_R(i);
+    }
+}
+
+void CActor::UpdateHelmetVisual()
+{
+    const auto helmets = helmet_visuals();
+    const auto item = helmets ? inventory().ItemFromSlot(HELMET_SLOT) : nullptr;
+    const shared_str sect = item ? item->object().cNameSect() : shared_str{};
+    if (sect == m_helmet_sect && cNameVisual() == m_helmet_actor_visual)
+        return;
+
+    m_helmet_sect = sect;
+    m_helmet_actor_visual = cNameVisual();
+    ::Render->model_Delete(m_helmet_visual);
+    ::Render->model_Delete(m_collar_visual);
+    if (!sect.size() || !helmets->section_exist(sect))
+        return;
+
+    m_helmet_visual = ::Render->model_Create(helmets->r_string(sect, "visual"));
+    const Fvector rotation = Fvector{helmets->r_fvector3(sect, "rotation")}.mul(PI / 180.f);
+    m_helmet_offset.setHPB(rotation.x, rotation.y, rotation.z);
+    m_helmet_offset.translate_over(helmets->r_fvector3(sect, "position"));
+
+    // the models of the outfits have the same head, but not in the same place on the bone, nor of the same size
+    string_path name;
+    _splitpath(cNameVisual().c_str(), nullptr, nullptr, name, nullptr);
+    if (helmets->line_exist("head", name))
+    {
+        const Fvector4 head = helmets->r_fvector4("head", name);
+        Fmatrix m;
+        m.scale(head.w, head.w, head.w);
+        m.translate_over(head.x, head.y, head.z);
+        m_helmet_offset.mulA_43(m);
+    }
+
+    // made for each model of the actor, there may be none
+    string_path collar, fn;
+    if (helmets->line_exist(sect, "collar") && FS.exist(fn, "$game_meshes$", xr_strconcat(collar, helmets->r_string(sect, "collar"), name, ".ogf")))
+    {
+        m_collar_visual = ::Render->model_Create(collar);
+        m_collar_visual->dcast_PKinematics()->Callback(CollarBones, this);
+    }
 }
 
 void CActor::UpdateDof()
@@ -1300,6 +1354,17 @@ void CActor::renderable_Render(u32 context_id, IRenderable* root)
     if (!m_holder && !character_physics_support()->IsRemoved())
     {
         CInventoryOwner::renderable_Render(context_id, root);
+    }
+
+    if (m_helmet_visual && !m_head_hidden && !character_physics_support()->IsRemoved())
+    {
+        // a local: render contexts may run in parallel
+        Fmatrix xform;
+        xform.mul_43(Visual()->dcast_PKinematics()->LL_GetTransform(u16(m_head)), m_helmet_offset);
+        xform.mulA_43(XFORM());
+        ::Render->add_Visual(context_id, root, m_helmet_visual, xform);
+        if (m_collar_visual)
+            ::Render->add_Visual(context_id, root, m_collar_visual, XFORM());
     }
 }
 

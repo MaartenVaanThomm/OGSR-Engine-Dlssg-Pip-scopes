@@ -294,6 +294,12 @@ public:
     // the head bone hidden in first person in a car (the body is shown: hands on the wheel)
     void SetHeadHidden(bool hidden);
     bool m_head_hidden{};
+    // the helmet on the head and the collar under it in the views from outside: made again when the helmet or the model of the actor changes
+    IRenderVisual* m_helmet_visual{};
+    IRenderVisual* m_collar_visual{};
+    Fmatrix m_helmet_offset;
+    shared_str m_helmet_sect, m_helmet_actor_visual;
+    void UpdateHelmetVisual();
     void SetVehiclePose();
     CCar* CarUseTarget(); // the car a held use key would get in to or out of
 
