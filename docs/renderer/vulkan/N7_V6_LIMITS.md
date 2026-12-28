@@ -373,6 +373,8 @@ Weapon bad ratio (share of weapon pixels more than 6/255 apart) at `presented`, 
 | Final build: Vulkan against R4 with the corrected line | _to be filled_ | _to be filled_ | _to be filled_ | |
 | Final build: Vulkan against R4 as shipped (printed, not gating) | _to be filled_ | _to be filled_ | _to be filled_ | |
 
+Against R4 as shipped `shots` fails on tiles too, not only on the weapon ratio: 2 tiles more than half bad at `presented` on each of frames 995 and 1005 (`9d2a54b79`), where the signed limit is 0.
+
 ### Reason
 
 R4 can look up the held weapon's shadow through the wrong face of a six-face light, at a mirrored position (the line has no w check), and falsely darkens some weapon pixels. Vulkan uses the surface's own face.
@@ -395,6 +397,7 @@ R4 can look up the held weapon's shadow through the wrong face of a six-face lig
 | Scope | hard-wired: `shots`, frames 995 and 1005, weapon pixels by the depth mask, which must be equal in `r4-a` and `r4-fixed`. At those frames such a pixel takes its reference from `r4-fixed` in every class it is counted in; every other pixel, frame and view stays against `r4-a`. No command line adds frames, views or classes |
 | Against R4 as shipped | always computed, printed and stored (`r4_as_shipped`), with `AS-SHIPPED PASS` or `FAIL` per frame and stage against the signed gates. It does not gate and is not a result of the run. `v6_freeze.py summary` refuses a report without it |
 | Planted fault | detected on the signed minimums against both references |
+| Lead's look | at 995 and 1005 `v6_pictures.py` shows R4 as shipped, R4 with the corrected line, Vulkan and both differences, each labelled |
 
 **Open: the guard is not implemented.** The first rule was that `r4-fixed` equals `r4-a` exactly on every other pixel. It cannot hold, because of the exposure. The replacement awaits measurements and the lead's approval; until then `score_v5.py` refuses to score `shots` under these limits.
 
