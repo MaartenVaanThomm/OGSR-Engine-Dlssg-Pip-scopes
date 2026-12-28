@@ -1506,7 +1506,8 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             vk_frame::Status::Rejected, "local_cookie_limit");
 
         // Light images are shared between the two slots' sets. Frames
-        // alternate slots; an unchanged set logs nothing.
+        // alternate slots; an unchanged set logs nothing (noRow).
+        constexpr int noRow = -1, any = -2;
         const auto images = [&](int32_t play, uint32_t extras, bool first, bool twin, int uploads,
                                 const std::string& what) {
             const size_t mark = lines.size();
@@ -1515,11 +1516,11 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             const size_t at = lines.find("R5VK light images", mark);
             const size_t field = at == std::string::npos ? at : lines.find("uploaded=", at);
             const int got = field == std::string::npos ? -1 : std::atoi(lines.c_str() + field + 9);
-            check(what + (uploads < 0 || got == uploads ? "" : " (uploaded " + std::to_string(got) + ")"),
-                uploads < 0 || got == uploads);
+            check(what + (uploads == any || got == uploads ? "" : " (uploaded " + std::to_string(got) + ")"),
+                uploads == any || got == uploads);
             return dir;
         };
-        samePlanes("shared images draw the white cookie", white, images(90, 1, false, false, -1, "one extra image"));
+        samePlanes("shared images draw the white cookie", white, images(90, 1, false, false, any, "one extra image"));
         images(-1, 1, false, false, 0, "the other slot uploads nothing");
         images(-1, 2, false, false, 1, "one added image uploads one");
         images(-1, 2, false, false, 0, "the other slot uploads nothing for it");
@@ -1527,7 +1528,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         images(-1, 1, false, false, 0, "a removed image");
         images(-1, 1, false, false, 0, "the slot that held it is reused");
         images(-1, 2, false, false, 0, "an image that left both sets comes back without an upload");
-        images(-1, 1, false, false, 0, "and leaves again");
+        images(-1, 1, false, false, noRow, "and leaves again, to the set its slot holds");
         samePlanes("a twin draws the same", white,
             images(92, 1, false, true, 1, "equal bytes with another size are uploaded"));
 
@@ -1545,7 +1546,7 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
                 : "R5VK light image upload verify=off", mark) != std::string::npos);
             check("uploadLevel after upload check", uploadLevel(api, level, 101));
             const size_t uploads = lines.size();
-            const fs::path again = images(verify ? 94 : 93, 1, false, false, -1,
+            const fs::path again = images(verify ? 94 : 93, 1, false, false, any,
                 verify ? "verified upload after a level end" : "unverified upload after a level end");
             const size_t at = lines.find("uploaded=", uploads);
             check("a new level uploads again", at != std::string::npos && std::atoi(lines.c_str() + at + 9) > 0);
