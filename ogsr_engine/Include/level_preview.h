@@ -89,8 +89,8 @@ constexpr const char* equipmentShaderIssue(std::string_view vs, std::string_view
         prefix = "deffer_model_hud_bump-hq_";
     else if (ps == "deffer_base_bump-hq")
         prefix = "deffer_model_bump-hq_";
-    else if (ps == "deffer_base_flat")
-        prefix = "deffer_model_flat_";
+    else if (ps == "deffer_base_flat" || (vkHud && ps == "deffer_base_aref_flat"))
+        prefix = "deffer_model_flat_"; // aref: the held artefact's glow parts, prefetch list
     else if (vkHud && (ps == "deffer_base_hud_flat" || ps == "deffer_base_hud_aref_flat"))
         prefix = "deffer_model_hud_flat_";
     else

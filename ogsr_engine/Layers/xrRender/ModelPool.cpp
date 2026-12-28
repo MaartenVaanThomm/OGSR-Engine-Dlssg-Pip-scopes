@@ -12,6 +12,8 @@
 #include "ftreevisual.h"
 #include "ParticleGroup.h"
 #include "ParticleEffect.h"
+#include "../../Include/vk_game_api.h"
+#include "../../Include/vk_prefetch_hud.h"
 
 void fix_name(const char* name, string_path& low_name)
 {
@@ -293,6 +295,24 @@ dxRender_Visual* CModelPool::Instance_Find(LPCSTR N)
     return Model;
 }
 
+namespace
+{
+// R4 has already loaded the HUD models on the prefetch list with the flag off.
+// The Vulkan route has no prefetch, so it clears the flag for their first load,
+// children included. Author: Claude Sonnet 5.6 (claude-sonnet-5-6).
+bool loadsAsPrefetched(const char* low_name)
+{
+    if (!vk_game::selected || !g_prefetch || !::Render->shader_option_hud_loading())
+        return false;
+    string256 section;
+    strconcat(sizeof(section), section, "prefetch_visuals_", g_pGamePersistent->m_game_params.m_game_type);
+    return pSettings->section_exist(section) &&
+        vk_prefetch_hud::loadWithoutHudFlag(
+            true, true, true, pSettings->r_section(section).Ordered_Data,
+            [](const auto& line) { return std::string_view(line.first.c_str()); }, low_name);
+}
+} // namespace
+
 dxRender_Visual* CModelPool::Create(const char* name, IReader* data)
 {
     string_path low_name;
@@ -327,12 +347,22 @@ dxRender_Visual* CModelPool::Create(const char* name, IReader* data)
             const bool prefetch = Device.dwPrecacheFrame > 0;
 
             // 2. If not found
+            const bool as_prefetched = loadsAsPrefetched(low_name);
+            if (as_prefetched)
+            {
+                Msg("R5VK HUD model with the ordinary material (prefetch list): %s", low_name);
+                ::Render->shader_option_hud_loading(false);
+            }
+
             bAllowChildrenDuplicate = FALSE;
             if (data)
                 Base = Instance_Load(low_name, data, TRUE);
             else
                 Base = Instance_Load(low_name, TRUE);
             bAllowChildrenDuplicate = TRUE;
+
+            if (as_prefetched)
+                ::Render->shader_option_hud_loading(true);
 
             if (!prefetch)
                 MsgDbg("~ %s name=%s", __FUNCTION__, low_name);
