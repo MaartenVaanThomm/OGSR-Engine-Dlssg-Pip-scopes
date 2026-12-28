@@ -784,11 +784,17 @@ float4 PSAccum(float4 svPos : SV_Position) : SV_Target0
             float3 lightToQ = Q - lightPos;
             float qDistance = length(lightToQ);
             // The full range: invRange2 holds 0.95 of it (R4 att_R).
-            if (qDistance > asfloat(lightWords.Load(base + 56u)))
+            float range = asfloat(lightWords.Load(base + 56u));
+            if (kind == 2)
             {
-                continue;
+                // R4 scales du_cone by (s, s, range): its base is flat, at axial = range.
+                float axial = dot(lightToQ, lightDir);
+                if (axial > range || axial < cosHalf * qDistance)
+                {
+                    continue;
+                }
             }
-            if (kind == 2 && dot(lightToQ, lightDir) < cosHalf * qDistance)
+            else if (qDistance > range)
             {
                 continue;
             }

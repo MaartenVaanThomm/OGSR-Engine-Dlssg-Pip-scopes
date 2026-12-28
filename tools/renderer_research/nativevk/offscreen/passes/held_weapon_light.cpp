@@ -33,6 +33,7 @@ struct Case
     const char* name;
     level_lighting::Kind kind;
     float position[3];
+    float direction[3]; // unit; unused by a point light
     float range;
     float cosHalf;
     bool removes, keeps; // held pixels the case must take away and must leave
@@ -50,10 +51,13 @@ Keep keep(const Case& c, float px, float py)
     }
     p[2] -= kShift;
     const float distance = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+    if (c.kind == level_lighting::Kind::Spot) // a flat-based cone: the range is along the axis
+    {
+        const float axial = q[0] * c.direction[0] + q[1] * c.direction[1] + q[2] * c.direction[2];
+        return axial <= c.range && axial >= c.cosHalf * distance ? Keep::Yes : Keep::No;
+    }
     if (distance > c.range)
         return Keep::No;
-    if (c.kind == level_lighting::Kind::Spot)
-        return q[2] >= c.cosHalf * distance ? Keep::Yes : Keep::No; // every case points along +Z
     if (c.kind == level_lighting::Kind::OmniFace)
     {
         int axis = 0;
@@ -74,11 +78,15 @@ offscreen::Outcome run(const offscreen::Device& device)
     using level_lighting::Kind;
     const Case cases[]{
         // Q lies on the light's -X face; the surface is in front of that face's plane for x < 2.
-        {"six_face", Kind::OmniFace, {2.f, 0.f, 1.f}, 20.f, 0.f, true, true},
+        {"six_face", Kind::OmniFace, {2.f, 0.f, 1.f}, {0.f, 0.f, 1.f}, 20.f, 0.f, true, true},
         // The surface is inside the cone, Q is behind the light.
-        {"spot_q_outside_cone", Kind::Spot, {0.f, 0.f, 2.f}, 20.f, 0.7071068f, true, false},
-        {"point_q_outside_range", Kind::Point, {0.f, 0.f, 4.f}, 2.5f, 0.f, true, false},
-        {"point_q_inside_range", Kind::Point, {0.f, 0.f, 2.f}, 10.f, 0.f, false, true},
+        {"spot_q_outside_cone", Kind::Spot, {0.f, 0.f, 2.f}, {0.f, 0.f, 1.f}, 20.f, 0.7071068f, true, false},
+        // Q is inside a wide cone, 1.1 along the axis, but more than the range away from the light.
+        {"spot_q_past_radius", Kind::Spot, {8.1f, 0.f, -1.f}, {0.f, 0.f, 1.f}, 8.f, 0.05f, false, true},
+        // Q is inside the cone, 4 along the axis: past the range of 3.5.
+        {"spot_q_past_base", Kind::Spot, {4.f, 0.f, 4.f}, {-1.f, 0.f, 0.f}, 3.5f, 0.3f, true, false},
+        {"point_q_outside_range", Kind::Point, {0.f, 0.f, 4.f}, {}, 2.5f, 0.f, true, false},
+        {"point_q_inside_range", Kind::Point, {0.f, 0.f, 2.f}, {}, 10.f, 0.f, false, true},
     };
 
     Harness harness(device);
@@ -97,7 +105,7 @@ offscreen::Outcome run(const offscreen::Device& device)
         light.kind = c.kind;
         if (c.kind != Kind::Point)
         {
-            light.direction[2] = 1.f;
+            std::memcpy(light.direction, c.direction, sizeof(light.direction));
             light.cosHalf = c.cosHalf;
         }
         light.color[0] = light.color[1] = light.color[2] = 1.f;
