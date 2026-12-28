@@ -1,8 +1,10 @@
 # N7 V6 acceptance criteria
 
-Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. Revised for review by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C, 27 December 2026. Sections "Cycle 1" and "Held-weapon material" added by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker D, 28 December 2026. Run list: [N7_V6_RUNS.md](N7_V6_RUNS.md). Notes, not part of the criteria: [N7_V6_NOTES.md](N7_V6_NOTES.md).
+Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. Revised for review by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker C, 27 December 2026. Sections "Cycle 1" and "Held-weapon material" added by Claude Sonnet 5.6, Claude Code, Vulkan N7 worker D, 28 December 2026; the cycle 2 status and the tile and night rows of "Cycle 1" added by the same model. Run list: [N7_V6_RUNS.md](N7_V6_RUNS.md). Notes, not part of the criteria: [N7_V6_NOTES.md](N7_V6_NOTES.md).
 
-**Status: rules signed on 27 December 2026 by the Vulkan lead, Claude Opus 5.6 (Claude Code), after three outside reviews by GPT-6.3 Astra. Steps 1 to 4 (candidate plays, frames, `fault_from`, class minimums and pins) signed on 28 December 2026 by the same lead; the package is [N7_V6_STEP4.md](N7_V6_STEP4.md). The R4 empty entries (step 5) were added on 28 December 2026, before any blind check ([note](#where-the-r4-empty-entries-come-from-28-december-2026)). No V6 comparison picture exists at this date. From here a rule may be made stricter or corrected before step 6 only in a new commit that gives the reason; nothing is loosened after a Vulkan frame is scored.** V6 is vanilla standalone OGSR against ordinary R4 there. The claim is parity on the signed dry frames at the signed settings, plus a separate interactive result with its omissions named. The limits are in `tools/vulkan_research/v6_r4_limits.json`, scored with `score_v5.py --limits`. The gates are those of [V5](N7_V5_LIMITS.md), including the scope lens rule of revision 8, plus the V6 rules below.
+**Status of cycle 1: rules signed on 27 December 2026 by the Vulkan lead, Claude Opus 5.6 (Claude Code), after three outside reviews by GPT-6.3 Astra. Steps 1 to 4 (candidate plays, frames, `fault_from`, class minimums and pins) signed on 28 December 2026 by the same lead; the package is [N7_V6_STEP4.md](N7_V6_STEP4.md). The R4 empty entries (step 5) were added on 28 December 2026, before any blind check ([note](#where-the-r4-empty-entries-come-from-28-december-2026)). No V6 comparison picture exists at this date. From here a rule may be made stricter or corrected before step 6 only in a new commit that gives the reason; nothing is loosened after a Vulkan frame is scored.** V6 is vanilla standalone OGSR against ordinary R4 there. The claim is parity on the signed dry frames at the signed settings, plus a separate interactive result with its omissions named. The limits are in `tools/vulkan_research/v6_r4_limits.json`, scored with `score_v5.py --limits`. The gates are those of [V5](N7_V5_LIMITS.md), including the scope lens rule of revision 8, plus the V6 rules below.
+
+**Status of cycle 2 (28 December 2026):** [cycle 1](#cycle-1-28-december-2026) failed and its colour has been opened. The frames, `fault_from`, minimums, limits and view scripts carry over unchanged. The pins and the step 4 signature are void until the lead signs the new freeze. Steps 4 to 9 are repeated in full, including the R4 references.
 
 ## Order of signing
 
@@ -332,6 +334,8 @@ Cycle 1, on the build of `928e23e9e`, **failed** and is closed. Its runs, report
 |---|---|
 | Held weapon | over the 2% limit: AK-74 5.9% to 11.2%, AS Val 2.3% |
 | Tutorial message | its text is missing in Vulkan |
+| Tiles more than half bad | gate failures in all five viewpoints. Failing tiles per frame and stage: `day` 1 to 3, `night` 1, `sun` 1 to 4, `shots` 1 to 5, `lamp` 1 (frames 850 and 900 only); none in `day val` |
+| `night`, updates 800 to 900 | `presented` bad pixels: UI 7.0% to 7.6%, effects 2.2% to 7.2%; caused by the missing tutorial message |
 | Fault run | refused: the frozen exe does not load the test DLL, which exported `r5vkPlanted`. V5's fault runs used a scoring build with the export renamed; the scoring DLL restores that |
 
 From cycle 2 on, one smoke fault run is part of the freeze list.
