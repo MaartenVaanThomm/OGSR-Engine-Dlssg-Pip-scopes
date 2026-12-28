@@ -410,6 +410,8 @@ R4 can look up the held weapon's shadow through the wrong face of a six-face lig
 | `toned`, `combined`, `output`, `presented` | at most 1/255, with a float tolerance of 0.001/255 |
 | exposure, `abs(r4-fixed / r4-a - 1)` | at most the signed `exposure.r4_repeat_max_relative` (0.002) |
 
+"n/255" is the scorer's own pixel error: the largest colour channel difference, relative to the R4 (`r4-a`) value where that is above 1. `encoded`, `toned` and `combined` are half-float and can exceed 1, so for those bright pixels the bound is relative, not absolute (in these R4 runs only `encoded` pixels at 995 and 1005 do). At 995/1005, and at the later stages of all four frames, a difference only in alpha is not refused: the scorer reads RGB. `encoded` at 800/900 is byte for byte, alpha included.
+
 The numbers were set after measuring R4 against R4, with no Vulkan picture involved. They are constants in `score_v5.py`, not limits keys or arguments. Limits and scorer digest are signed and committed before any scored Vulkan run; a refusal is never widened.
 
 The first rule was that the two runs are exactly equal outside the weapon. It cannot hold: the corrected line moves R4's auto-exposure.
@@ -430,7 +432,7 @@ Outside the weapon, per stage: differing pixels and the largest difference in 1/
 | `output` | 3611, 1.000 | 647, 1.000 | 8081, 1.000 | 14061, 1.000 |
 | `presented` | 3457, 1.000 | 628, 1.000 | 7891, 1.000 | 13690, 1.000 |
 
-Cause of the small encoded differences at 995/1005 not determined; their size is one to two half-float steps.
+Cause of the small encoded differences at 995/1005 not determined; their size is one to two half-float steps. The surfaces there are 7.2-25.4 m from the flash light, beyond the 4.4-4.5 m its faces reach, so the pixels are not lit by it; positions taken from the stored Vulkan run of the same replay.
 
 ## Not tested
 
