@@ -106,7 +106,7 @@ Sites that call `level_live_bridge::fail` or a `rejectRow` and can be reached fr
 |---|---|
 | `ssfx_height_fog off` | drawn with height fog, `NOT DRAWN height_fog_off` |
 | `r_terrain_parallax_enable on`, only low terrain loaded | drawn, `NOT DRAWN terrain_parallax` (R4 keeps the loaded shaders until a reload) |
-| high terrain loaded (setting on, or off without a reload) | view dropped (VF-4, N8 list) |
+| high terrain loaded (setting on, or off without a reload) | view dropped (VF-4, N8 list). The level is marked at load when any near-terrain shader was built for parallax, not at the first draw, so the view is dropped by name from the first frame, also where only far terrain is visible (Claude Sonnet 5.6) |
 | any dropped view | the game UI is presented over black, so the setting can be undone; one failure row per change |
 
 R04: interactive play draws a third distinct shadowed spot texture with the first and logs `NOT DRAWN local_light_cookie` once; a replay refuses (`cookie_mismatch`). N8 list: more than two cookie textures per view.
