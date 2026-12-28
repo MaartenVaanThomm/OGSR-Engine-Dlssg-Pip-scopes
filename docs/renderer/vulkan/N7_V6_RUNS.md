@@ -33,7 +33,7 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 
 | 11 | PM comparison | `Run-V6Val.ps1 -Stage vk -Viewpoints day -Only vk-b ...`; `score_v5.py --limits v6_r4_limits.json --viewpoint day --val ... --blind D:\VKN7\V6\blind.json --out val.json` | `comparison passed, no control or fault run` |
 | 12 | Highlight Vulkan on `lamp` | `highlight_check.py --side vulkan --report lamp.json --out highlight.json` | exit 0 |
 | 13 | Result | `v6_freeze.py summary <five view reports> val.json --blind D:\VKN7\V6\blind.json --highlight highlight.json` | `passed` |
-| 13b | **Required before signing the result** | The lead looks at every scored frame of all views and Val: R4, Vulkan, difference | signed |
+| 13b | **Required before signing the result** | The lead looks at every scored frame of all views and Val: R4, Vulkan, difference (`v6_pictures.py --blind D:\VKN7\V6\blind.json --out D:\VKN7\V6\pictures`) | signed |
 | 14 | V3 set on the old install (`D:\V3J`, fixture weather script) | `Run-V6V3.ps1 -Exe $B\xrEngine.exe -Module $B\renderer_r5_vk.dll` | `score_v3_r4.py` |
 | 15 | Option tests (worker B), `v6-options-0-restart` first, then `a`, `b1`, `b2`, `g`, then `v6-owner-rehearsal` | `D:\VKN7\V6opt\jobs\v6-options-<part>.ps1 -Bin <frozen bin> -Expected <freeze hash list>` | criteria, "Option tests" |
 | 16 | Owner play session (worker B): a route with a result per action. Its "do not change" and "ends the session" lists are filled from the B2 `check.txt` before the owner gets it | `D:\VKN7\V6\v6session.md` | criteria, "Owner session" |
@@ -62,6 +62,5 @@ Keep the commits only if the box count of "with" is 134 or less **and** its whol
 | Item | Who |
 |---|---|
 | `hudparts`, `fault pass`: the Vulkan lines not yet seen in a game run | first `vk` runs |
-| The pictures for step 13b: no tool makes them yet | coordinator to assign |
 | `self_lit`: view and minimum after scouting; camera spot if no planned frame shows one | worker A scouting, lead signs |
 | Grass-off fix from DX12 | waiting for their lead's acceptance |

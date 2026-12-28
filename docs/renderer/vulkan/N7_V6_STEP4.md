@@ -136,6 +136,7 @@ Every measurable minimum is met. Changed since the first draft: `lamp` gains `un
 | E, stricter sizes | `self_lit` on each half; 200 good-to-bad pixels on each fault frame |
 | F, small | duplicate `--control`/`--fault`; fault-state rows counted by tag; forbidden keys by presence; sunless ltx by ordered lines; old `--out` removed first; sentences corrected |
 | G, text | corrected in the criteria; the half-tile hole and the lead's picture review added |
+| Review pictures (lead, after the change set) | `v6_pictures.py`, outside the scorer digest; tested with R4 `a` against `b` on the 20 signed frames (0 bad pixels) and on synthetic record runs. Not yet run on Vulkan |
 
 17 scouting runs (the census sources) are sealed after the fact. `census_r4.py` was rerun on them: all five reports are byte-identical to the committed ones, so the census pins stand. No frame, minimum or tolerance changed. No game run was made for this change set. **Not exercised in a game run yet:** the launchers' seal step (tried on a copy of a small run folder).
 
