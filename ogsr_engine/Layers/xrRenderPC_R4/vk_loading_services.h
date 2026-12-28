@@ -7,6 +7,8 @@
 #include "../../Include/xrRender/ThunderboltRender.h"
 #include "../../Include/xrRender/StatsRender.h"
 #include "../../Include/xrRender/UISequenceVideoItem.h"
+#include "../../Include/vk_sequence_movie.h"
+#include "../../xr_3da/xrTheora_Surface.h"
 #include "../../Include/xrRender/WallMarkArray.h"
 #include "vk_ui.h"
 
@@ -107,16 +109,22 @@ class LoadingStats final : public IStatsRender
     void GuardDrawCalls(CGameFont&) override {}
     void SetDrawParams(IRenderDeviceRender*) override {}
 };
+// A tutorial video item over the movie the Vulkan UI decodes (vk_flat_collect.h).
 class LoadingVideo final : public IUISequenceVideoItem
 {
+    CTheoraSurface* movie = nullptr;
     void Copy(IUISequenceVideoItem&) override {}
-    bool HasTexture() override { return false; }
-    void CaptureTexture() override {}
-    void ResetTexture() override {}
-    BOOL video_IsPlaying() override { return FALSE; }
-    void video_Sync(u32) override {}
-    void video_Play(BOOL, u32) override { unexpectedDraw(__FUNCTION__); }
-    void video_Stop() override {}
+    bool HasTexture() override { return movie != nullptr; }
+    void CaptureTexture() override { vk_sequence_movie::shared<CTheoraSurface>.capture(movie); }
+    void ResetTexture() override { vk_sequence_movie::shared<CTheoraSurface>.release(movie); }
+    BOOL video_IsPlaying() override { return movie && movie->playing; }
+    void video_Sync(u32 time) override { vk_sequence_movie::shared<CTheoraSurface>.time = time; }
+    void video_Play(BOOL looped, u32 time) override { vk_sequence_movie::shared<CTheoraSurface>.play(movie, !!looped, time); }
+    void video_Stop() override
+    {
+        if (movie)
+            movie->Stop();
+    }
 };
 
 // IGame_Level teardown restores post-processing defaults even before the first world draw.

@@ -206,6 +206,7 @@ public:
     void SetShader(IUIShader& shader) override
     {
         auto& uiShader = static_cast<VkShader&>(shader);
+        vk_sequence_movie::shared<CTheoraSurface>.prepared = nullptr;
         if (!level_ui_tap::collecting())
         {
             level_ui_collect::clear_ui_shader();

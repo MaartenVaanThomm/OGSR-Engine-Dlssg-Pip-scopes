@@ -144,6 +144,8 @@ void CUISequenceVideoItem::Update()
                 }
                 else
                     m_sounds[0].play_at_pos(NULL, Fvector().set(0.f, 0.f, 0.3f), sm_2D);
+                if (m_sounds[0]._handle())
+                    Msg("* sequence video sound started, feedback=%d", !!m_sounds[0]._feedback());
                 m_texture->video_Play(FALSE, m_sync_time);
                 m_flags.set(etiNeedStart, FALSE);
                 CUIWindow* w = m_owner->MainWnd()->FindChild("back");

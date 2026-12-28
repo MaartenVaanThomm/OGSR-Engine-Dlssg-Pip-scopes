@@ -8,6 +8,7 @@
 #include "level_ui_images.h"
 #include "level_ui_tap.h"
 #include "level_interactive.h"
+#include "../../Include/vk_sequence_movie.h"
 #include "../../Include/vk_ui_seq.h"
 #include "../../xr_3da/xrTheora_Surface.h"
 
@@ -225,11 +226,18 @@ public:
     {
         outWidth = 0;
         outHeight = 0;
+        vk_sequence_movie::shared<CTheoraSurface>.prepared = nullptr;
         if (name.empty())
             return false;
 
         auto [entry, inserted] = movies.try_emplace(name);
         MovieSource& movie = entry->second;
+        if (!inserted && movie.theora && movie.theora.get() == vk_sequence_movie::shared<CTheoraSurface>.retired)
+        {
+            vk_sequence_movie::shared<CTheoraSurface>.retired = nullptr;
+            movie = MovieSource{};
+            inserted = true;
+        }
         if (inserted)
         {
             string_path fn{};
@@ -271,7 +279,8 @@ public:
         if (movie.failed || !movie.theora)
             return false;
 
-        if (movie.theora->Update(Device.dwTimeContinual))
+        vk_sequence_movie::shared<CTheoraSurface>.prepared = movie.theora.get();
+        if (movie.theora->Update(vk_sequence_movie::shared<CTheoraSurface>.clock(movie.theora.get(), Device.dwTimeContinual)))
         {
             std::vector<uint8_t> vuya;
             if (!level_ui_images::stageMovieFrame(movie.paddedWidth, movie.paddedHeight, movie.frameWidth,
@@ -297,6 +306,7 @@ public:
         sequences.clear();
         ddsExtents.clear();
         movies.clear();
+        vk_sequence_movie::shared<CTheoraSurface> = {}; // the surfaces are gone
         level_ui_collect::clear_ui_shader();
         level_ui_collect::set_clip(false, 0, 0, 0, 0);
         level_ui_images::clear();
