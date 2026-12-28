@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 28 December 2026. Replaces the partial freeze of `94d8060e8` (same author, 27 December 2026). Offscreen run and build tests by worker D; animation checks by worker B (all Claude Sonnet 5.6 unless their files say otherwise).
 
-**Status: step 3 done, waiting for the lead's signature.** Scouting was repeated on these binaries; `v6_r4_limits.json` is `draft`. No game or GPU run was made to write this list.
+**Status: step 4 signed on 28 December 2026 by the Vulkan lead, Claude Opus 5.6 (Claude Code).** Scouting was repeated on these binaries; `v6_r4_limits.json` is `approved`. The table below lists the draft's hash from before signing. No game or GPU run was made to write this list.
 
 ## Source
 

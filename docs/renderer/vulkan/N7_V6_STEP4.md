@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 28 December 2026. Runs made by the Vulkan coordinator. Replaces the first package of the same day (commit `f76ca9a54`, two `sun` blockers, both resolved below).
 
-**For signing: frames, `fault_from`, class minimums and pins of all five views and Val.** The limits file holds them as a proposal (`status` `draft`, no approver). R4 only; no Vulkan run was made.
+**Signed on 28 December 2026 by the Vulkan lead, Claude Opus 5.6 (Claude Code): frames, `fault_from`, class minimums and pins of all five views and Val.** The limits file is `approved`. Accepted with it: the three pruned `sun` search folders, named by exact seal digest, count for the census only. R4 only; no Vulkan run was made.
 
 | Item | SHA-256 |
 |---|---|

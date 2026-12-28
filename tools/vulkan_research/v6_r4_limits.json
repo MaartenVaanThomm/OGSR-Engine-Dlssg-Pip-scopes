@@ -1,7 +1,7 @@
 {
  "author": "Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D",
- "status": "draft",
- "approver": "",
+ "status": "approved",
+ "approver": "Vulkan lead (Claude Opus 5.6), 28 December 2026",
  "note": "V6, vanilla standalone OGSR against ordinary R4; rules in docs/renderer/vulkan/N7_V6_LIMITS.md. Frames, class minimums and pins are signed by the lead before any V6 comparison colour is read. A class too small after signing is a failure or a new signed cycle, never a swapped frame. Nothing is loosened after a Vulkan frame is scored.",
  "first_frame": 800,
  "bad_pixel": {
