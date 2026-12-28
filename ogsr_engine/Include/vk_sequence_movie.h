@@ -13,6 +13,8 @@ namespace vk_sequence_movie
 // Surface is CTheoraSurface: Play(looped, time), Stop(), playing.
 // An item holds a number, never a surface pointer: clear() frees the surfaces under it, and a number
 // from before it is never handed out again, so a new surface at the old address does not match.
+// One video item at a time: a second start_tutorial moves the first sequencer to g_tutorial2, which
+// CGamePersistent::OnFrame destroys at the next frame (GamePersistent.cpp:530).
 template <class Surface>
 struct Player
 {
