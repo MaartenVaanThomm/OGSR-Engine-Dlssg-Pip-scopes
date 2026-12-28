@@ -333,10 +333,17 @@ class Checker(unittest.TestCase):
         script = b'function actor_binder:update(delta)\r\n\tobject_binder.update(self, delta)\r\nend\r\n'
         out = maker.patch(script, b'HOOK')
         self.assertIn(b'object_binder.update(self, delta)\r\n\tn7_game_step()\r\nend', out)
-        self.assertTrue(out.endswith(b'HOOK'))
+        self.assertTrue(out.startswith(b'HOOK\r\n'))
         for bad in (b'', script * 2):
             with self.assertRaises(ValueError):
                 maker.patch(bad, b'HOOK')
+
+    def test_patch_puts_the_hook_before_a_comment_that_never_closes(self):
+        script = (b'function actor_binder:update(delta)\r\n\tobject_binder.update(self, delta)\r\nend\r\n'
+                  b'/**\r\nprintf(1)\r\n/**/\r\n')
+        out = maker.patch(script, b'HOOK')
+        self.assertLess(out.index(b'HOOK'), out.index(b'/**'))
+        self.assertEqual(out.replace(b'HOOK\r\n', b'', 1).replace(b'\r\n\tn7_game_step()', b'', 1), script)
 
     def test_hook_restarts_the_level_and_logs_values(self):
         for part in PARTS:

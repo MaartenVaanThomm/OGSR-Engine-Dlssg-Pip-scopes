@@ -328,12 +328,13 @@ def hook(sequence):
 
 
 def patch(script, code):
-    """The actor script with the hook appended and called once per actor update."""
+    """The actor script with the hook put first and called once per actor update."""
     found = list(ANCHOR.finditer(script))
     if len(found) != 1:
         raise ValueError('bind_stalker.script: actor_binder:update anchor not found exactly once')
     end = found[0].end()
-    return script[:end] + b'\r\n\tn7_game_step()' + script[end:] + code
+    # Hook first: vanilla can end in "/** ... /**/", which our LuaJIT never closes (lj_lex.c), so text after it is not run.
+    return code + b'\r\n' + script[:end] + b'\r\n\tn7_game_step()' + script[end:]
 
 
 def listing(values):
