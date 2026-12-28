@@ -116,6 +116,11 @@ class Check(unittest.TestCase):
         short.remove("x R5VK world presented")
         self.refused(f"{FRAMES - 1} play frames were presented", short)
 
+    def test_upload_check_off_is_not_a_run(self):
+        on = log(True) + ["x R5VK light image upload verify=on"]
+        self.assertEqual(c.check(self.run_folder(on), FRAMES, (5,)), "vk")
+        self.refused("light-image upload check was off", log(True) + ["x R5VK light image upload verify=off"])
+
     def test_v6_view_needs_one_placement_line(self):
         line = "x N7PLACE applied"
         for vk in (True, False):

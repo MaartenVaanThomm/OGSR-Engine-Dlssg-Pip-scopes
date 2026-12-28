@@ -89,6 +89,9 @@ public:
     DeferredModelAssets(const DeferredModelAssets&) = delete;
     DeferredModelAssets& operator=(const DeferredModelAssets&) = delete;
 
+    // Texel bytes of the images all live instances hold, for the memory log.
+    static uint64_t residentImageBytes();
+
     // Full fail-closed consistency proof of the whole frame's model-surface
     // residency; const, slot-free, no GPU state, safe before presenter
     // acquisition. Checks generation agreement, stream counts and pointers,

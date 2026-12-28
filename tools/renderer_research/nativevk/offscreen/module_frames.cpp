@@ -1526,8 +1526,31 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         samePlanes("reordered images draw the same", white, images(91, 2, true, false, 0, "reordered images"));
         images(-1, 1, false, false, 0, "a removed image");
         images(-1, 1, false, false, 0, "the slot that held it is reused");
+        images(-1, 2, false, false, 0, "an image that left both sets comes back without an upload");
+        images(-1, 1, false, false, 0, "and leaves again");
         samePlanes("a twin draws the same", white,
             images(92, 1, false, true, 1, "equal bytes with another size are uploaded"));
+
+        // A level's end empties the pool, and an upload without its read-back
+        // (read once, at device creation) draws the same.
+        for (const bool verify : {false, true})
+        {
+            const size_t mark = lines.size();
+            check("unload for upload check", api.unloadWorld(101));
+            check("the pool reports at unload", lines.find("R5VK light image pool peak_mb=", mark) != std::string::npos);
+            check("destroy for upload check", api.destroy());
+            SetEnvironmentVariableA("OGSR_VK_NO_UPLOAD_VERIFY", verify ? nullptr : "1");
+            check("createDeferred for upload check", api.createDeferred(module.window, log, true));
+            check("the upload check state is logged", lines.find(verify ? "R5VK light image upload verify=on"
+                : "R5VK light image upload verify=off", mark) != std::string::npos);
+            check("uploadLevel after upload check", uploadLevel(api, level, 101));
+            const size_t uploads = lines.size();
+            const fs::path again = images(verify ? 94 : 93, 1, false, false, -1,
+                verify ? "verified upload after a level end" : "unverified upload after a level end");
+            const size_t at = lines.find("uploaded=", uploads);
+            check("a new level uploads again", at != std::string::npos && std::atoi(lines.c_str() + at + 9) > 0);
+            samePlanes(verify ? "verified upload draws the same" : "unverified upload draws the same", white, again);
+        }
 
         {
             scene::Options o = options(-1);

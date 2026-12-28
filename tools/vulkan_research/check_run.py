@@ -164,6 +164,9 @@ def check(run, frames, captured=(), expect_token=None, loads=1, switches=None, d
     command = re.search(r"CommandLine: .*", text)
     vk = bool(re.search(r"(?<=\s)-renderer_r5_vk(?=[\s\]])", command[0]))
     check_actor_shadow(run, text)
+    # OGSR_VK_NO_UPLOAD_VERIFY is a diagnostic: a run that skipped the light-image
+    # upload check is not evidence (Claude Sonnet 5.6).
+    need("R5VK light image upload verify=off" not in text, "the light-image upload check was off")
     if switches is not None:
         check_switches(text, switches, vk, (run / "frames.tsv").is_file())
     fails = [line for line in text.splitlines() if "result=FAIL" in line]

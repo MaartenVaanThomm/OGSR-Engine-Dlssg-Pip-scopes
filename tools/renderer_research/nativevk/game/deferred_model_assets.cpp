@@ -31,6 +31,7 @@
 #include "ui.h"
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -211,6 +212,13 @@ std::string imageName(const vk_game::DeferredModelImage& image)
     return std::string(image.name, static_cast<std::size_t>(image.nameBytes));
 }
 } // namespace
+
+namespace
+{
+std::atomic<uint64_t> residentImages{0}; // all instances
+}
+
+uint64_t DeferredModelAssets::residentImageBytes() { return residentImages; }
 
 struct DeferredModelAssets::State
 {
@@ -436,6 +444,7 @@ struct DeferredModelAssets::State
                 vkFreeMemory(device, arena.memory, nullptr);
         }
         arenas.clear();
+        residentImages -= totalImageBytes;
         totalImageBytes = 0;
         totalGeometryBytes = 0;
     }
@@ -1081,6 +1090,7 @@ struct DeferredModelAssets::State
         for (Arena& arena : createdArenas)
             arenas.push_back(std::move(arena));
 
+        residentImages += nextTotalImageBytes - totalImageBytes;
         totalImageBytes = nextTotalImageBytes;
         totalGeometryBytes = nextTotalGeometryBytes;
         markPrepared(slot, frame);

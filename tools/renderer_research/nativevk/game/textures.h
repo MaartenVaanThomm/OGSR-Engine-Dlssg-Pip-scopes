@@ -9,8 +9,10 @@
 
 #if __has_include("../../../../ogsr_engine/Include/level_texture.h")
 #include "../../../../ogsr_engine/Include/level_texture.h"
+#include "../../../../ogsr_engine/Include/vk_image_pool.h"
 #else
 #include "level_texture.h"
+#include "vk_image_pool.h"
 #endif
 
 namespace gamevk
@@ -39,14 +41,17 @@ struct TextureStats
     VkMemoryPropertyFlags readbackFlags = 0;
 };
 
+using TexturePool = vk_image_pool::Pool<ImageKey>;
+
 // Per-level immutable texture set. Uploads are synchronous and verified before
 // seal(); no image or sampler is visible through the public API before the
 // complete dense id range [0, count) has been uploaded and sealed.
 class Textures
 {
 public:
+    // verify off: upload() records no read-back, compare or hash of one.
     Textures(VkPhysicalDevice physical, VkDevice device, VkQueue queue, uint32_t family,
-        uint32_t count, const level_texture::Sampler& sampler);
+        uint32_t count, const level_texture::Sampler& sampler, bool verify = true);
     ~Textures();
 
     Textures(const Textures&) = delete;
@@ -64,6 +69,10 @@ public:
     // next dense id. False when the other set holds no entry with this key. The
     // image lives until the last set holding it is destroyed.
     bool share(uint32_t id, const Textures& other, const ImageKey& key);
+    // The same from the level's retained images, and the way into them: every
+    // entry of this set is added, or becomes the most recently used.
+    bool share(uint32_t id, const TexturePool& pool, const ImageKey& key);
+    void retain(TexturePool& pool) const;
     void seal();
     TextureStats stats() const;
     VkImageView view(uint32_t id) const;
