@@ -147,13 +147,32 @@ struct Renderer
     {
         if (!log)
             return;
+        endDropRun();
+        if (vk_frame_log::on())
+            log("R5VK world presented generation=%u serial=%llu", generation, serial);
+        // After the per-frame row: check_live_cordon.py wants "recorded" and "presented" adjacent.
         if (firstPresentedGeneration != generation)
         {
             firstPresentedGeneration = generation;
             log("R5VK world first presented generation=%u serial=%llu", generation, serial);
         }
-        if (vk_frame_log::on())
-            log("R5VK world presented generation=%u serial=%llu", generation, serial);
+    }
+
+    // A dropped present is an event. A closed or minimised window may drop frame after frame, so only the
+    // first of a run is written, then the length of the run when it ends.
+    uint64_t dropRun = 0;
+
+    void worldDropped(uint32_t generation, unsigned long long serial)
+    {
+        if (!dropRun++ && log)
+            log("R5VK world dropped generation=%u serial=%llu", generation, serial);
+    }
+
+    void endDropRun()
+    {
+        if (dropRun > 1 && log)
+            log("R5VK world drop run ended count=%llu", static_cast<unsigned long long>(dropRun));
+        dropRun = 0;
     }
 
     uint64_t reportedPresents = 0;
@@ -1320,8 +1339,8 @@ struct Renderer
             report(vk_frame::Status::Submitted, "");
         if (!dropped)
             worldPresented(scene.generation, target.serial);
-        else if (log && vk_frame_log::on())
-            log("R5VK world dropped generation=%u serial=%llu", scene.generation, target.serial);
+        else
+            worldDropped(scene.generation, target.serial);
         return true;
     }
 
@@ -1508,6 +1527,7 @@ struct Renderer
         const bool resourcesClean = ui->shutdown();
         ui.reset();
         context.destroy();
+        endDropRun();
         const auto& stats = presenter.stats();
         const unsigned errors = context.validationErrors.load();
         const unsigned warnings = context.validationWarnings.load();

@@ -1096,7 +1096,8 @@ struct DeferredModelAssets::State
         totalImageBytes = nextTotalImageBytes;
         totalGeometryBytes = nextTotalGeometryBytes;
         markPrepared(slot, frame);
-        if (log && vk_frame_log::on())
+        // An upload is an event and is always written; ordinary frames are per-frame rows.
+        if (log && (!newImages.empty() || !newGeometries.empty() || vk_frame_log::on()))
         {
             log("R5VK deferred model assets prepared slot=%u serial=%llu newImages=%llu newGeometries=%llu",
                 frame.slot, static_cast<unsigned long long>(frame.serial),

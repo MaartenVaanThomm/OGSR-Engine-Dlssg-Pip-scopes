@@ -406,6 +406,11 @@ class Checker(unittest.TestCase):
         self.assertIn('teardown begun=15 presented=9', text)
         self.assertEqual(report(OWNER_TAIL.replace('begun=9 ', ''))[0], 'OPEN')
 
+    def test_owner_first_presented_needs_generation_and_serial(self):
+        for line in ('R5VK world first presented ', 'R5VK world first presented generation=1',
+                     'R5VK world first presented serial=1', 'R5VK world first presented generation=x serial=1'):
+            self.assertEqual(check.check_owner('\n'.join(OWNER_HEAD + [line, OWNER_TAIL]), '0', 'Vulkan')[1], 'FAIL', line)
+
     # The closing review's B10 probes (V6_CRITERIA_CLOSING.md).
     def test_probe_done_moved_to_the_front(self):
         def front(body):

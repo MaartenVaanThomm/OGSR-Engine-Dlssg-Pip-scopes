@@ -358,7 +358,7 @@ OWNER_CODES = {'PASS': 0, 'FAIL': 1, 'OPEN': 3}
 LOST_FRAMES = 5  # begun - presented above this is OPEN in the owner session
 
 
-OWNER_PROOFS = (('R5VK world first presented', re.compile(r'R5VK world first presented ')),
+OWNER_PROOFS = (('R5VK world first presented', re.compile(r'R5VK world first presented generation=\d+ serial=\d+\b')),
                 ('device ready ... validation=0', re.compile(r'R5VK game device ready .*\bvalidation=0\b')),
                 ('R5VK frame log off', re.compile(r'R5VK frame log off\b')),
                 ('upload verify=on', re.compile(r'R5VK light image upload verify=on\b')))

@@ -1784,7 +1784,8 @@ struct DeferredWeather::State
         render(frame, slot, targets, clouds, weatherPacket.weatherDome.indexCount, disc);
 
         lastSerial[slot] = frame.serial;
-        if (log && vk_frame_log::on())
+        // An upload is an event and is always written; ordinary frames are per-frame rows.
+        if (log && (uploads || vk_frame_log::on()))
         {
             log("R5VK weather slot=%u serial=%llu extent=%ux%u sampled=%u clouds=%u uploads=%u",
                 slot, static_cast<unsigned long long>(frame.serial), frame.extent.width,

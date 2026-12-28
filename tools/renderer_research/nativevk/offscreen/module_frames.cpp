@@ -2327,11 +2327,14 @@ void quietMode(const Module& module, const fs::path& out, const fs::path& baseli
     check("quiet: frame log off", logged("R5VK frame log off"));
     check("quiet: one first presented line per generation", count("R5VK world first presented ") == 2);
     for (const char* row : {"R5VK world presented ", "R5VK world recorded ", "R5VK sections recorded ",
-             "R5VK weather slot=", "R5VK deferred lighting recorded ", "R5VK deferred surface prepared ",
+             "R5VK deferred lighting recorded ", "R5VK deferred surface prepared ",
              "R5VK deferred surface recorded ", "R5VK deferred models prepared ",
-             "R5VK deferred model assets prepared ", "R5VK light targets prepared ", "R5VK flat presented ",
+             "R5VK light targets prepared ", "R5VK flat presented ",
              "R5VK drawcounts "})
         check(std::string("quiet: no '") + row + "' row", !logged(row));
+    // Weather and model asset rows are written only for new uploads.
+    check("quiet: no weather row without an upload", !logged(" uploads=0"));
+    check("quiet: no model assets row without an upload", !logged("newImages=0 newGeometries=0"));
     check("quiet: no validation messages", logged("validationErrors=0 validationWarnings=0"));
     SetEnvironmentVariableW(L"OGSR_VK_WORLD_CAPTURE", nullptr);
 }
