@@ -1526,6 +1526,8 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
         samePlanes("reordered images draw the same", white, images(91, 2, true, false, 0, "reordered images"));
         images(-1, 1, false, false, 0, "a removed image");
         images(-1, 1, false, false, 0, "the slot that held it is reused");
+        images(-1, 2, false, false, 0, "an image that left both sets comes back without an upload");
+        images(-1, 1, false, false, 0, "and leaves again");
         samePlanes("a twin draws the same", white,
             images(92, 1, false, true, 1, "equal bytes with another size are uploaded"));
 

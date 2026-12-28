@@ -27,6 +27,7 @@
 #include "submit_check.h"
 #include "world.h"
 #include "textures.h"
+#include "deferred_model_assets.h"
 #include "mip_probe.h"
 #include "bias_log.h"
 
@@ -104,6 +105,11 @@ struct Renderer
         std::unique_ptr<gamevk::Textures> textures;
         bool levelSampler = false; // built with the level textures' sampler
     } casterImages[gamevk::Ui::slotCount];
+    // Light images of this level, whether or not a slot's set still holds them.
+    // Emptied with the level (retireTextures), after the sets, with the GPU idle.
+    gamevk::TexturePool imagePool;
+    uint64_t poolPeakModelBytes = 0, poolPeakDeviceBytes = 0;
+    bool memoryBudget = false; // VK_EXT_memory_budget
     // ABI 14 display route. The chain holds the exposure history, so it lives
     // as long as the device, not the level; a mip bias change also restarts it.
     std::unique_ptr<gamevk::DisplayChain> displayChain;
@@ -171,6 +177,13 @@ struct Renderer
         textures.reset();
         for (CasterImages& cache : casterImages)
             cache = {};
+        if (imagePool.peakImages && log)
+            log("R5VK light image pool peak_mb=%.1f images=%zu dropped=%zu model_texture_mb=%.1f "
+                "device_local_mb=%.1f source=%s",
+                imagePool.peakBytes / 1048576.0, imagePool.peakImages, imagePool.dropped,
+                poolPeakModelBytes / 1048576.0, poolPeakDeviceBytes / 1048576.0,
+                memoryBudget ? "memory_budget" : "module_sums");
+        imagePool = {};
         textureGeneration = 0;
         textureCount = 0;
         textureUploaded = 0;
@@ -222,15 +235,14 @@ struct Renderer
             return cache.textures.get();
         auto built = std::make_unique<gamevk::Textures>(context.physical, context.device, context.queue,
             context.family, input.imageCount, display ? surfaceSampler : level_texture::Sampler{});
-        // Only images neither slot holds are uploaded: an upload is synchronous.
+        // Only images the level's pool does not have are uploaded: an upload is
+        // synchronous. The pool holds every image a slot's set holds.
+        if (cache.textures)
+            cache.textures->retain(imagePool); // in use until this moment
         uint32_t uploaded = 0;
         for (uint32_t i = 0; i < input.imageCount; ++i)
         {
-            bool shared = false;
-            for (const CasterImages& held : casterImages)
-                if (!shared && held.textures)
-                    shared = built->share(i, *held.textures, keys[i]);
-            if (shared)
+            if (built->share(i, imagePool, keys[i]))
                 continue;
             ++uploaded;
             const vk_game::DeferredModelImage& source = input.images[i];
@@ -256,12 +268,33 @@ struct Renderer
         cache.textures = std::move(built);
         cache.keys = std::move(keys);
         cache.levelSampler = display;
+        // The slot's old set is gone, and its destructor waited for the queue.
+        cache.textures->retain(imagePool);
+        if (imagePool.trim(vk_image_pool::capBytes))
+            samplePoolPeak();
         if (log)
             log("R5VK light images slot=%u count=%u uploaded=%u shared=%u", slot, input.imageCount, uploaded,
                 input.imageCount - uploaded);
         if (uploaded)
             logTextureStats("light", slot, *cache.textures, setStart);
         return cache.textures.get();
+    }
+
+    // The other memory in use when the pool is at its largest.
+    void samplePoolPeak()
+    {
+        poolPeakModelBytes = gamevk::DeferredModelAssets::residentImageBytes();
+        poolPeakDeviceBytes = poolPeakModelBytes + imagePool.peakBytes;
+        if (!memoryBudget)
+            return;
+        VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+        VkPhysicalDeviceMemoryProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, &budget};
+        vkGetPhysicalDeviceMemoryProperties2(context.physical, &properties);
+        poolPeakDeviceBytes = 0;
+        for (uint32_t i = 0; i < properties.memoryProperties.memoryHeapCount; ++i)
+            if (properties.memoryProperties.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
+                poolPeakDeviceBytes += budget.heapUsage[i];
     }
 
     // Upload timing of a sealed set; wall_ms runs from its first call to here.
@@ -1293,6 +1326,12 @@ struct Renderer
 
         if (validation && !context.validationActive)
             return fail("requested validation could not be activated");
+        uint32_t extensions = 0;
+        vkEnumerateDeviceExtensionProperties(context.physical, nullptr, &extensions, nullptr);
+        std::vector<VkExtensionProperties> supported(extensions);
+        vkEnumerateDeviceExtensionProperties(context.physical, nullptr, &extensions, supported.data());
+        for (const VkExtensionProperties& extension : supported)
+            memoryBudget |= !std::strcmp(extension.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
         if (deferred && (!context.tessellationShader || !context.samplerAnisotropy ||
             !context.textureCompressionBC))
             return fail("deferred device features unavailable (tessellationShader, samplerAnisotropy, textureCompressionBC)");

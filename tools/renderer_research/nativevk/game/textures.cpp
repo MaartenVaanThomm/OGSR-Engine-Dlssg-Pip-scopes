@@ -820,6 +820,25 @@ bool Textures::share(uint32_t id, const Textures& other, const ImageKey& key)
     return false;
 }
 
+bool Textures::share(uint32_t id, const TexturePool& pool, const ImageKey& key)
+{
+    check(!state_->sealed_, "level textures are already sealed");
+    check(id == state_->entries_.size() && id < state_->count_,
+        "level texture ids must be dense, ordered and start at zero");
+    const std::shared_ptr<void> entry = pool.find(key);
+    if (!entry)
+        return false;
+    state_->entries_.push_back(std::static_pointer_cast<Entry>(entry));
+    check(state_->entries_.back()->device == state_->device_, "level textures of another device");
+    return true;
+}
+
+void Textures::retain(TexturePool& pool) const
+{
+    for (const auto& entry : state_->entries_)
+        pool.use(entry->key, entry->key.bytes, entry);
+}
+
 void Textures::seal()
 {
     state_->seal();
