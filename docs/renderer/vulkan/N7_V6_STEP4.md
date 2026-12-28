@@ -121,11 +121,19 @@ Every measurable minimum is met. Changed since the first draft: `lamp` gains `un
 
 | # | Item |
 |---|---|
-| 1 | No run has used the pinned `sun` view script or any trimmed replay. The `sun` census runs loaded the search script, which differs from the pinned one only by the read-only creature log and by `-194` written for `-194.0`. A check run of `sun` before signing is recommended (command below); step 5 covers the trimmed replays of all views |
+| 1 | Closed: the `sun` pin check below. The trimmed replays of the other four views are first run in step 5 |
 | 2 | `o\dispatch\expected.sha256` needs the new limits file, `check_run.py`, `make_view_script.py` (`6fbdc8be…`), the five replays |
 | 3 | The Astra review of the complete package |
 
-`pwsh -NoProfile -File D:\VKN7\V6\Run-V6.ps1 -Stage r4 -Exe D:\VKN7\V6d\cand-928e23e9e\xrEngine.exe -Viewpoints sun -Only r4-a -OutRoot D:\VKN7\V6\pincheck` (four frames, about 1.1 GB). Its planes should equal those of `sunsearch\cfg12-r4-a` at plays 950 to 1100.
+## `sun` pin check
+
+`D:\VKN7\V6\pincheck\sun-r4-a` (pinned view script `e3801b13…`, trimmed replay `a57b337c…`) against `sunsearch\cfg12-r4-a`; accepted, exit 0. The two runs' `hashes.json` differ only in the replay and the script.
+
+| Plays | Stages | Result |
+|---|---|---|
+| 950, 1000, 1050, 1100 | `encoded`, `toned`, `combined`, `output`, `presented` | every pixel identical; geometry identical; exposure identical; repeat gate passes; H 357, 357, 356, 352 in both |
+
+Script: `D:\VKN7\V6\census\pincheck.py`.
 
 ## Deviations
 
