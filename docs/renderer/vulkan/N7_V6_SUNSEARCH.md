@@ -78,3 +78,18 @@ Screening keeps about 27 GB; stage 2 adds 0.4 GB per config and 1.5 GB for the r
 |---|---|
 | 1 | `Run-V6Sun.ps1` used `$Run` inside the lock block, where that name is the lock script's own `-Run` block, so `prune.py` and the `.old` rename got the wrong value. The coordinator changed both to `$RunName` during the search (new SHA-256 `e561f42d6c52b8cbccb3c900d6d20d75d1396b903434596d50bedd9e00e17b9d`; before-copy `Run-V6Sun.before-runname.ps1`). `tools\make_launcher.py` now generates that exact file |
 | 2 | The job files did not forward `-DryRun`, so a dry run of `cfg01-r4-a` ran for real, under the lock, and was accepted. The coordinator pruned it by hand; it stays as config 1's `r4-a`. `make_jobs.ps1` now writes jobs that forward `-DryRun`; jobs already written are unchanged |
+
+## Revised winner rule (lead's decision after screening, 28 December 2026; committed before any class run is scored)
+
+Screening ended in F2: no config reaches H 20,000 (the most was 1,461, config 12). **The highlight check moves from `sun` to `lamp`** (criteria). H on `sun` is reported for information and is no gate. **This was decided after the R4 counts were seen, before any Vulkan run.**
+
+| Step | |
+|---|---|
+| Candidates | the three configs with the most H over their best four plays: 12, 10, 9. `r4-sunless` and `r4-nograss` for those only |
+| Four plays | the census rule on the `sun` class minimums, as before |
+| Qualifies | at least 400 pixels bad by the pixel rule at `combined` between `r4-a` and `r4-noshafts` on F3+F4; `opaque`, `unlit`, `grass`, `sky`, `weapon`, `ui` at least twice their minimums on F1+F2; placement, creature and repeat rules as before |
+| Winner | the largest smallest ratio over those needs; tie = more H (best four plays, the screening figure). `r4-b` for the winner; if its repeat fails, the next |
+| None of the three | the same rule on configs 4, 2, 1 (the next by H) |
+| Still none | to the lead |
+
+Shafts stay at vanilla's 0.15, so F1 is not used. `no_shafts` stays the fault of `sun`.
