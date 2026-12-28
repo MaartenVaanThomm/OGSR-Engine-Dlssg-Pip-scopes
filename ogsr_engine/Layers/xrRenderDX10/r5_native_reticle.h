@@ -846,6 +846,13 @@ public:
                 1, offsetGpu(srvHeap_->GetGPUDescriptorHandleForHeapStart(), srvStride_, descBaseIndex));
 
             list->DrawInstanced(static_cast<UINT>(d->vertices.size()), 1u, drawOffsets[i], 0u);
+            const auto& sight = d->sBase.name.empty() ? d->modelName : d->sBase.name;
+            if (engineLog && thermalSightOmissions_.shouldLog(stream, psoPupilDraws[i], sight)) {
+                char line[1024]{};
+                std::snprintf(line, sizeof(line), "R5OMIT %u thermal_sight_generic gen=%u sight=%s",
+                    stream.frame, stream.generation, sight.c_str());
+                engineLog(line);
+            }
         }
 
         if (emitLayers) {
@@ -1438,6 +1445,7 @@ private:
     Microsoft::WRL::ComPtr<ID3DBlob> ps_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> srvHeap_;
     UINT srvStride_ = 0;
+    level_reticle::ThermalSightOmissions thermalSightOmissions_;
     bool hasDiagGen_ = false;
     std::uint32_t diagGen_ = 0;
     std::size_t lastLoggedDrawCount_ = 0;

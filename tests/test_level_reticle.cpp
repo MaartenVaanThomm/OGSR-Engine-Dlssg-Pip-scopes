@@ -1299,6 +1299,46 @@ TEST(LevelReticle, SkinReticleVertexBlendsBonesAndRejectsBadJoint) {
     CHECK_EQ(P.x, 2.f);
 }
 
+TEST(LevelReticle, ThermalOmissionsLogEachGenericSightOncePerLevel) {
+    ThermalSightOmissions omissions;
+    Stream stream{};
+    stream.generation = 1;
+    stream.exports.param3.x = 2.f;
+    stream.exports.markNumber.x = 1.f;
+    CHECK(!omissions.shouldLog(stream, false, "sight_a")); // hybrid or invalid exports
+    stream.r4.valid = true;
+    CHECK(!omissions.shouldLog(stream, false, "sight_a"));
+    stream.exports.valid = true;
+    CHECK(!omissions.shouldLog(stream, true, "sight_a")); // pupil path
+    stream.exports.param3.x = 1.f;
+    CHECK(!omissions.shouldLog(stream, false, "sight_a")); // ordinary sight
+    stream.exports.param3.x = 2.f;
+    stream.exports.markNumber.x = 2.f;
+    CHECK(!omissions.shouldLog(stream, false, "sight_a")); // alternate mark mode
+    stream.exports.markNumber.x = 1.f;
+    CHECK(omissions.shouldLog(stream, false, "sight_a"));
+    ++stream.frame;
+    CHECK(!omissions.shouldLog(stream, false, "sight_a"));
+    CHECK(omissions.shouldLog(stream, false, "sight_b"));
+    ++stream.generation;
+    CHECK(omissions.shouldLog(stream, false, "sight_a"));
+}
+
+TEST(LevelReticle, ThermalOmissionSightHistoryIsBounded) {
+    ThermalSightOmissions omissions;
+    Stream stream{};
+    stream.r4.valid = true;
+    stream.exports.valid = true;
+    stream.exports.param3.x = 2.f;
+    CHECK(!omissions.shouldLog(stream, false, ""));
+    for (std::size_t i = 0; i < kMaxReticleDraws; ++i)
+        CHECK(omissions.shouldLog(stream, false, std::to_string(i)));
+    CHECK(!omissions.shouldLog(stream, false, "overflow"));
+    CHECK(!omissions.shouldLog(stream, false, "0"));
+    ++stream.generation;
+    CHECK(omissions.shouldLog(stream, false, "overflow"));
+}
+
 TEST(LevelReticle, CompiledBloomRequiresCompleteHarvestAndRecording) {
     Stream stream{};
     stream.active = true;

@@ -623,6 +623,30 @@ struct Stream {
     ShaderExports exports{};
 };
 
+// Tracks omissions for submitted generic draws for the lifetime of a level,
+// including renderer resets within that level.
+class ThermalSightOmissions {
+public:
+    bool shouldLog(const Stream& stream, bool pupil, std::string_view sight) {
+        if (!stream.r4.valid || !stream.exports.valid || pupil || sight.empty() ||
+            !(stream.exports.param3.x >= 2.f && stream.exports.markNumber.x < 2.f))
+            return false;
+        if (generation_ != stream.generation) {
+            generation_ = stream.generation;
+            sights_.clear();
+        }
+        if (sights_.size() >= kMaxReticleDraws ||
+            std::find(sights_.begin(), sights_.end(), sight) != sights_.end())
+            return false;
+        sights_.emplace_back(sight);
+        return true;
+    }
+
+private:
+    std::uint32_t generation_ = 0;
+    std::vector<std::string> sights_;
+};
+
 inline bool isFiniteShaderExports(const ShaderExports& e) {
     return isFiniteVec4(e.param1) && isFiniteVec4(e.param2) &&
            isFiniteVec4(e.param3) && isFiniteVec4(e.param4) &&
