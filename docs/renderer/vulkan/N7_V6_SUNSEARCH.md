@@ -36,6 +36,8 @@ Every config: yaw -99 (the sun 12 degrees left of centre, off the weapon), pitch
 | 11 | C | -188, -20.12, -144 | 21:00 | red evening sun (0.729, 0.308, 0.206), altitude 18, another sky (sky_17); in the village, 24 m from the day spot; lit ground 33 %; edge share 0.33 |
 | 12 | D | -194, -18.52, -210 | 21:00 | red evening sun (0.729, 0.308, 0.206), altitude 18, another sky (sky_17); lit ground 17 %; edge share 0.19 (the freest view of the sun) |
 
+Correction, 28 December 2026 (lead, Claude Opus 5.6): the search runs had shafts about 0.155 and wind about 385, not 0.15 and 400, because only the first of the two current weather descriptors was fixed ([criteria](N7_V6_LIMITS.md)).
+
 ## Rule
 
 | Step | |

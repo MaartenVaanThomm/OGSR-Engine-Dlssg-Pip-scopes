@@ -210,6 +210,18 @@ Reason: the first `sun` camera (08:00, `day` spot) faced away from the sun, so `
 | Candidates, minimums | unchanged (800 to 1200; `opaque`, `unlit`, `grass`, `sky`, `weapon`, `ui` 20000) |
 | Seen in game | no: spot from collision data, judged from R4 captures |
 
+## The `sun` script corrected (28 December 2026)
+
+Decided by the lead, Claude Opus 5.6. Written by Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C.
+
+| | |
+|---|---|
+| What was wrong | At 21:00 the engine is between the 21:00 and 22:00 weather entries. The view script fixed only the 21:00 one: the second descriptor kept shafts 0.30 and wind 0, against the rule above (0.15, 400, 1.0 on both) |
+| Found | by the blind check, after the first `vk` runs existed and before any Vulkan colour was opened |
+| Change | `sun` only: besides the update-5 step, the same three values are written to both current descriptors on every update from 6 to 60. The other views' and Val's scripts are byte-identical to their pins. `sun` `script_sha256` is re-pinned; **no rule or threshold changed** |
+| Runs | the earlier `sun` runs, `vk` included, are superseded and kept; their Vulkan colour is never opened |
+| Kept | the sun search and the census were made with shafts about 0.155 and wind about 385. Frames and minimums stay; the minimums are checked again on the final runs |
+
 ## Control and planted fault in one run
 
 The test DLL runs once per viewpoint with `OGSR_VK_V5_FAULT=<name>` and `OGSR_VK_V5_FAULT_FROM=<play>`: four scored frames F1 to F4, F1 and F2 before that play, F3 and F4 from it on. `vk`, `vk-b` and the R4 runs capture all four.

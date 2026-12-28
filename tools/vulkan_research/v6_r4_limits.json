@@ -114,7 +114,7 @@
    "placed": true
   },
   "sun": {
-   "script_sha256": "e3801b13b77c45a201007893b62fdfd5838975b9f239858b1951c1f969f5f7fc",
+   "script_sha256": "7dbbbfd3d561c94a4219debe49ba5348e7907aed6584bcbc070ecf078241e172",
    "sunless_ltx_sha256": "44277e794b7b82850df3bec4f46bec18becbc3bf542add5c93d5dfb22163c6ed",
    "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150, 1200],
    "must_plays": [],

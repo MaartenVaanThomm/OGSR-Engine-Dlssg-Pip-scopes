@@ -140,6 +140,8 @@ Every measurable minimum is met. Changed since the first draft: `lamp` gains `un
 
 17 scouting runs (the census sources) are sealed after the fact. `census_r4.py` was rerun on them: all five reports are byte-identical to the committed ones, so the census pins stand. No frame, minimum or tolerance changed. No game run was made for this change set. **Not exercised in a game run yet:** the launchers' seal step (tried on a copy of a small run folder).
 
+Correction, 28 December 2026 (lead, Claude Opus 5.6): the `sun` search and census runs had shafts about 0.155 and wind about 385; the view script is corrected and re-pinned ([criteria](N7_V6_LIMITS.md)).
+
 ## `sun` pin check
 
 `D:\VKN7\V6\pincheck\sun-r4-a` (pinned view script `e3801b13…`, trimmed replay `a57b337c…`) against `sunsearch\cfg12-r4-a`; accepted, exit 0. The two runs' `hashes.json` differ only in the replay and the script.
