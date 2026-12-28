@@ -134,7 +134,18 @@ void CImGuiEditor::RenderMenuBar()
             slider("Edge Start Radius", r__scope_edge_radius, 0.f, .95f, 0.f);
             slider("Edge Falloff", r__scope_edge_falloff, 1.f, 8.f, 8.f);
             ImGui::Separator();
+            ImGui::TextDisabled("Focus / Scene only");
+            slider("Motion blur radius", g_pip_focus.strength, 0.f, 8.f, 3.f);
+            slider("Autofocus speed", g_pip_focus.speed, 2.f, 40.f, 10.f);
+            slider("Motion sensitivity", g_pip_focus.sensitivity, 0.f, 4.f, 1.f);
+            slider("Dead zone (deg/s)", g_pip_focus.deadzone, 0.f, 40.f, 3.f);
+            slider("Shot blur radius", g_pip_focus.shotStrength, 0.f, 8.f, 5.f);
+            slider("Shot recovery speed", g_pip_focus.shotSpeed, 2.f, 40.f, 12.f);
+            ImGui::TextDisabled("Radius in 1080p pixels. Higher speed refocuses faster.");
+            ImGui::Separator();
             ImGui::TextDisabled("ADS Classic");
+            slider("Tunnel opening time", g_pip_tunnel_time, .5f, 2.7f, 1.4f);
+            ImGui::TextDisabled("1.00 = original time. Higher keeps the tunnel longer.");
             slider("ADS Camera Follow", g_pip_ads_aim_smoothing, 1.f, 60.f, 25.f);
             ImGui::TextDisabled("Lower = smoother camera. Mouse input stays direct.");
             ImGui::TextDisabled("Right-click a slider to restore its default.");

@@ -21,6 +21,8 @@ extern float r__scope_fisheye;
 extern float r__scope_edge_warp;
 extern float r__scope_edge_radius;
 extern float r__scope_edge_falloff;
+extern pipads::FocusSettings g_pip_focus;
+extern float g_pip_tunnel_time;
 extern float g_pip_ads_aim_smoothing;
 extern float g_pip_ads_raise_scale;
 extern float g_pip_ads_lower_scale;
@@ -33,12 +35,14 @@ void SetWeaponBlackout(int level);
 bool Enabled(const CWeapon* weapon);
 void Mouse(int dx, int dy, float horizontal, float vertical);
 void PresentEye(CActor* actor, bool betweenUpdates = false);
+void FocusShot(const CWeapon* weapon);
 void RecordSupport(const CHudItem* item, const StockGeometry& geometry);
 float PoseAmount(float progress);
 struct Sample
 {
     Pose pose{};
     float rollScale{1.f};
+    float focusRadius{};
     Fvector eyeOffset{};
     Fvector firePos{}, fireDir{}; // actor camera before visual motion, same frame as the pose
     float walkX{}, walkY{};       // screen directions in units of glass radius

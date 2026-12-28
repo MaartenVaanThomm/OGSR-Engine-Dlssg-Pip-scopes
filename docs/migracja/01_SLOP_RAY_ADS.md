@@ -4,6 +4,36 @@ Autor dokumentacji i implementacji — GPT-6 (Codex)
 
 Gałąź `slop-ray-optics-transfer` wychodzi bezpośrednio z [pip-dlssg, b00c1ec8](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/b00c1ec8b9d1485f7619e75172e7518fa9050e61).
 
+## Ostrość, tunel i logi po [buildzie 519](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/d3364dcd1b964acaa1272576daa00d08282ae800)
+
+Autor zmian i testów — GPT-6 (Codex).
+
+Wgraj razem `bin_x64` i `gamedata/shaders/r3` z nowej paczki. Możesz zostawić DLAA i dotychczasową skalę PiP. Aby otworzyć suwaki z kursorem, dwukrotnie naciśnij **Shift + F10** i wybierz **PiP**. Prawy przycisk myszy na suwaku przywraca ustawienie domyślne.
+
+| Polecenie z wartością domyślną | Zakres | Co zmienia |
+| --- | --- | --- |
+| `g_pip_focus_strength 3` | 0–8 | Maksymalny promień rozmycia przy korekcie. 0 wyłącza efekt ruchu. |
+| `g_pip_focus_speed 10` | 2–40 | Większa wartość szybciej przywraca ostrość po ruchu. |
+| `g_pip_focus_sensitivity 1` | 0–4 | Większa wartość wzmacnia reakcję na ruch powyżej progu. |
+| `g_pip_focus_deadzone 3` | 0–40 | Próg w stopniach na sekundę po krótkim wygładzeniu prędkości. Podnieś go, jeśli drobne korekty wywołują miganie. |
+| `g_pip_focus_shot_strength 5` | 0–8 | Promień rozmycia po strzale. 0 wyłącza tylko ten efekt. |
+| `g_pip_focus_shot_speed 12` | 2–40 | Większa wartość szybciej przywraca ostrość po strzale. |
+| `g_pip_tunnel_time 1.4` | 0.5–2.7 | Czas otwierania tunelu przy wejściu w klasyczny ADS. 1 przywraca tempo z #519. |
+
+Komendy są w `ogsr_engine/xrGame/console_commands.cpp:1875–1881`, a suwaki w `ogsr_engine/xrGame/embedded_editor/embedded_editor_main.cpp:138–148`.
+
+Promienie są podane w pikselach przy wysokości ekranu 1080 i skalują się z rozdzielczością. Rozmycie obejmuje całą scenę w szkle, także w strefie zniekształceń. Siatka i maska tunelu pozostają ostre. Ruch myszy w obu osiach, krok w bok, wychylenie i zmiana wysokości postawy pobudzają efekt. Sam chód w przód lub w tył go nie uruchamia. Kolejny strzał odświeża impuls, a w razie zbiegu ruchu i strzału obowiązuje większy z dwóch promieni. Odrzut, kierunek strzału i czas podnoszenia broni pozostają bez zmian.
+
+### Logowanie w trakcie gry
+
+`xr_log` w `ogsr_engine/xr_3da/xr_ioc_cmd.cpp:506` steruje głównym logiem i ma pierwszeństwo przed opisanymi niżej opcjami diagnostycznymi.
+
+- `xr_log 0` jest domyślne. Silnik pomija automatyczne komunikaty. Ręczne polecenia nadal zwracają odpowiedzi w konsoli.
+- `xr_log 1` włącza komunikaty w pamięci, bez zapisu pliku.
+- `xr_log 2` pozwala na zapis od chwili włączenia. Wcześniejsze komunikaty nie trafią do pliku. Parametr startowy `-nolog` blokuje zapis również w tym trybie.
+
+Do zapisu śladu ADS włącz najpierw `xr_log 2`, potem `g_pip_ads_log 1`. Zapis CSV DLSS-G, pomiarów PiP i powtórek wymaga trybu 2 oraz uruchomienia odpowiedniej diagnostyki. Wyłączenie zapisu przerywa aktywny pomiar. Zmiana trybu nie kasuje istniejących plików. Zrzuty awarii, dane gry, logi sterownika i zewnętrznych aplikacji są poza tym przełącznikiem.
+
 ## Wygładzanie i kolor po [buildzie 516](https://github.com/MaartenVaanThomm/OGSR-Engine-Dlssg-Pip-scopes/commit/d04e2831cbbc864c46c263b3a07ec5afa76ac130)
 
 Autor zmian i testów — GPT-6 (Codex).

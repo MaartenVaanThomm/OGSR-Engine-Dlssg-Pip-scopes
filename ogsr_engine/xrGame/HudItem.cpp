@@ -908,7 +908,7 @@ bool CHudItem::AdvancePipMount()
     // Keep input sensitivity and game timing from #426. At the existing
     // console defaults the presentation follows the original Romeo timings.
     m_fZoomRotationFactor = pipads::StepMount(m_fZoomRotationFactor,pip_mount_speed,IsZoomed(),rotate*scale,dt);
-    pip_visual.Step(IsZoomed(),clampr(dt,0.f,.05f),rotate,scale/(IsZoomed() ? 1.35f : 1.10f));
+    pip_visual.Step(IsZoomed(),clampr(dt,0.f,.05f),rotate,scale/(IsZoomed() ? 1.35f : 1.10f),g_pip_tunnel_time);
     return true;
 }
 

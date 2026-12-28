@@ -12,5 +12,11 @@ using LogCallback = std::function<void(const char*)>;
 void XRCORE_API SetLogCB(LogCallback cb);
 void CreateLog(BOOL no_log = FALSE);
 
+// 0 = manual console replies only, 1 = in-memory diagnostics, 2 = disk too.
+int XRCORE_API XrLogMode() noexcept;
+int XRCORE_API XrSetLogMode(int mode);
+bool XRCORE_API XrConsoleReplies(bool active) noexcept;
+inline bool XrLogToDisk() noexcept { return XrLogMode() == 2; }
+
 extern XRCORE_API xr_vector<std::string> LogFile;
 extern XRCORE_API string_path logFName;

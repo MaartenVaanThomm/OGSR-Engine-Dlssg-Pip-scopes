@@ -105,6 +105,8 @@ float r__scope_fisheye{.2f};
 float r__scope_edge_warp{.2f};
 float r__scope_edge_radius{0.f};
 float r__scope_edge_falloff{8.f};
+pipads::FocusSettings g_pip_focus{};
+float g_pip_tunnel_time{1.4f};
 float g_pip_ads_aim_smoothing{25.f};
 float g_pip_ads_raise_scale{1.35f};
 float g_pip_ads_lower_scale{1.10f};
@@ -117,6 +119,7 @@ struct Runtime
 {
     Rig rig{};
     ClassicRig classic{};
+    FocusState focus{};
     Input input{};
     u32 frame{u32(-1)}, tick{};
     Fvector control{0.f,0.f,1.f};
@@ -179,6 +182,13 @@ void Mouse(int dx, int dy, float horizontal, float vertical)
     ++runtime.events;
 }
 
+void FocusShot(const CWeapon* weapon)
+{
+    if (weapon && runtime.owner == weapon && runtime.id == weapon->ID() &&
+        weapon->IsZoomed() && g_pip_ads_optics && g_pip_focus.shotStrength > 0.f)
+        runtime.focus.OnShot();
+}
+
 bool Read(const CHudItem* item, Sample& out)
 {
     if (!item || runtime.owner != item || !g_pip_ads_mode || runtime.mode != g_pip_ads_mode ||
@@ -187,6 +197,7 @@ bool Read(const CHudItem* item, Sample& out)
     if (runtime.sample.classic != UseClassic() ||
         (runtime.sample.classic && runtime.frame != Device.dwFrame)) return false;
     out = runtime.sample;
+    out.focusRadius = runtime.focus.Radius(g_pip_focus);
     // The local actor selects the current scope FOV after the camera callback.
     // Wait until HUD publication to project the control ray into both images.
     const auto& c = runtime.control;
@@ -346,7 +357,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
             }
             r.output = r.classic.Update(in,dt,heading,elevation,g_pip_ads_walk_image,creep,
                 ReadImmersionFloat(g_pip_ads_aim_smoothing,25.f,1.f,60.f));
-            if (g_pip_ads_log)
+            if (g_pip_ads_log && XrLogMode())
             {
                 const auto& eye = r.classic.eye;
                 const auto& gait = r.classic.gait;
@@ -357,25 +368,35 @@ void PresentEye(CActor* actor, bool betweenUpdates)
             }
         }
         else r.output = r.rig.Update(in,dt);
-        if (g_pip_ads_log)
+        if (g_pip_ads_log && XrLogMode())
             Msg("[pip_input] f=%u id=%u mode=%d dt=%.6f mouse=%d,%d n=%d rate=%.5f,%.5f mass=%.2f velocity=%.5f,%.5f,%.5f",
                 Device.dwFrame,unsigned(r.id),r.mode,dt,r.rawX,r.rawY,r.events,in.horizontal,in.vertical,in.kg,
                 r.sample.classic ? r.classic.armSide.v : r.rig.lateral.v,
                 r.sample.classic ? r.classic.wrist.v : r.rig.bank.v,
                 r.sample.classic ? 0.f : r.rig.depth.v);
-        if (g_pip_ads_log)
+        if (g_pip_ads_log && XrLogMode())
             Msg("[pip_body] f=%u id=%u session=%u gap=%d ads=%.4f enabled=%d ground=%d low=%d step=%d beats=%d landings=%d speed=%.3f,%.3f,%.3f heightRate=%.3f leanRate=%.3f hand_mm=%.2f,%.2f,%.2f eye_mm=%.2f,%.2f",
                 Device.dwFrame,unsigned(r.id),r.sample.session,int(betweenUpdates),in.mount,int(in.body),int(in.grounded),
                 int(in.crouch),in.footfall,r.sample.classic ? -1 : r.rig.body.beats,
                 r.sample.classic ? r.classic.body.landings : r.rig.body.landings,in.right,in.speedY,in.forward,
                 in.heightRate,in.leanRate,1000.f*r.output.x,1000.f*r.output.y,1000.f*r.output.z,
                 1000.f*r.output.eyeX,1000.f*r.output.eyeY);
-        if (g_pip_ads_log && !r.sample.classic)
+        if (g_pip_ads_log && XrLogMode() && !r.sample.classic)
             Msg("[pip_carry] f=%u id=%u session=%u quiet_ms=%.2f gain=%.3f rate=%.5f,%.5f travel_mm=%.3f,%.3f velocity_mm_s=%.3f,%.3f",
                 Device.dwFrame,unsigned(r.id),r.sample.session,r.sample.quietMs,in.inertia,
                 in.guided ? r.rig.guide.rateX : r.rig.momentum.rateX,in.guided ? r.rig.guide.rateY : r.rig.momentum.rateY,
                 1000.f*r.output.carryX,1000.f*r.output.carryY,
                 1000.f*(r.output.carryX-r.lastX)/dt,1000.f*(r.output.carryY-r.lastY)/dt);
+        if (g_pip_ads_optics && weapon->IsZoomed())
+        {
+            const bool strafe = (flags & (mcLStrafe|mcRStrafe)) != 0;
+            const bool jumping = (flags & mcJump) && !in.grounded && !in.ladder;
+            const float lift = in.heightRate+(jumping ? in.speedY : 0.f);
+            r.focus.Step(g_pip_focus,dt,in.mouseDriven ? in.horizontal : 0.f,
+                in.mouseDriven ? in.vertical : 0.f,strafe,in.right,lift,in.leanRate);
+        }
+        else
+            r.focus = {};
         r.lastX = r.output.carryX;
         r.lastY = r.output.carryY;
         r.dx = r.dy = 0.f;
@@ -387,7 +408,7 @@ void PresentEye(CActor* actor, bool betweenUpdates)
     if (r.sample.classic && (r.frame != Device.dwFrame || Device.Paused())) return;
     auto& sample = r.sample;
     sample.pose = r.output;
-    sample.trace = g_pip_ads_log != 0;
+    sample.trace = g_pip_ads_log && XrLogMode();
     const float progress = weapon->PipVisual().size;
     sample.rollScale = ReadImmersionFloat(g_immersion_wpn_roll,1.f,0.f,2.5f);
     const float gain = ReadImmersionFloat(g_pip_ads_eye,1.f,0.f,1.5f);

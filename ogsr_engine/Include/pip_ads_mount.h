@@ -72,14 +72,15 @@ struct Controller
 
     bool Seated() const { return active && aiming && elapsed >= duration; }
 
-    void Step(bool enter, float dt, float rotate, float rate)
+    void Step(bool enter, float dt, float rotate, float rate, float tunnelTime = 1.f)
     {
         if ((!active && !enter) || !(dt > 0.f)) return;
         if (aiming != enter) Begin(enter,rotate,rate);
         elapsed = (std::min)(elapsed+dt,(std::max)(duration,.80f));
         const float u = Unit(elapsed / duration);
         const float target = enter ? 1.f : 0.f;
-        const float opening = enter ? Ease(.17f*weight, .17f*weight+.30f, u) : Ease(0.f, .205f, u);
+        const float span = .30f*(std::clamp)(tunnelTime,.5f,2.7f);
+        const float opening = enter ? Ease(.17f*weight, .17f*weight+span, u) : Ease(0.f, .205f, u);
         frame.visible = Mix(from.visible, target, opening);
         if (enter)
         {

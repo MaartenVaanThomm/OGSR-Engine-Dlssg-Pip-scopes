@@ -156,6 +156,7 @@ void WriteSummaryAndLog(bool completed)
     }
 
     char fn[128];
+    if (!XrLogToDisk()) return;
     sprintf_s(fn, "pip_bench_%s_%s_summary.csv", g_bench.tag.c_str(), g_bench.timeStr.c_str());
     FS.update_path(g_bench.summaryPath, "$logs$", fn);
     IWriter* w = FS.w_open(g_bench.summaryPath);
@@ -419,6 +420,12 @@ void PipBench_OnFrame()
     if (!g_bench.running)
         return;
 
+    if (!XrLogToDisk())
+    {
+        g_bench.quitRequested = false;
+        PipBench_Finish("stop");
+        return;
+    }
     if (g_bench.replayMode)
     {
         PipBench_ReplayOnFrame();
@@ -466,7 +473,7 @@ void PipBench_OnFrame()
     const pipdlssg::BenchDriverUpdate update = g_bench.driver.Update(dt, measuredFrame, pureSnap);
 
     // Emit the previous render before resetting counters for the render that follows.
-    if (update.hasRow && g_bench.csv)
+    if (update.hasRow && g_bench.csv && XrLogToDisk())
     {
         const pipdlssg::BenchFrameRow& row = update.row;
         g_bench.csv->w_printf("%d,%d,%d,%s,%s,%s,%d,%d,%s,%s,%d,%d\r\n",
@@ -627,6 +634,11 @@ void PipBench_Command(LPCSTR args)
         return;
     }
 
+    if (!XrLogToDisk())
+    {
+        Msg("! pip_bench writes CSV. Enable xr_log 2 to record.");
+        return;
+    }
     if (!xr_strcmp(tok1, "replay"))
     {
         PipBench_ReplayCommand(tok2);
@@ -732,7 +744,7 @@ pipdlssg::BenchRenderSnapshot ReplaySnapshot()
 
 void ReplayWriteRow(const pipdlssg::BenchReplayRecorder::Step& step)
 {
-    if (!step.hasRow || !g_bench.replayCsv.is_open() || g_bench.replayWriteFailed)
+    if (!XrLogToDisk() || !step.hasRow || !g_bench.replayCsv.is_open() || g_bench.replayWriteFailed)
         return;
     g_bench.replayCsv << pipdlssg::BenchReplayCsvRow(step.row) << '\n';
     if (!g_bench.replayCsv)
@@ -875,7 +887,7 @@ bool PipBench_ReplayArmed()
 
 bool PipBench_ReplayStart(const PipBenchReplayInfo& info)
 {
-    if (!PipBench_ReplayArmed())
+    if (!XrLogToDisk() || !PipBench_ReplayArmed())
     {
         Msg("! [pip_bench] replay requested by the script but the bench is not armed (is 'pip_bench replay' a leading cmd line?)");
         return false;

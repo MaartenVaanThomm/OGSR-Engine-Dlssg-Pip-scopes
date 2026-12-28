@@ -707,6 +707,112 @@ TEST(PipAdsLegacy, StockIsolationAndPause)
     off(rig.Update(in,.02f));
 }
 
+TEST(PipAds, FocusSeparatesCorrectionsFromAxialTravel)
+{
+    const pipads::FocusSettings cfg{};
+    for (int fps : {30,60,120,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipads::FocusState idle{}, yaw{}, pitch{}, strafe{}, lift{}, mild{}, strong{};
+        auto fast = cfg;
+        fast.sensitivity = 2.f;
+        for (int i=0;i<fps;++i)
+        {
+            // No lateral key: reject even a side projection of forward movement.
+            idle.Step(cfg,dt,.02f,-.02f,false,3,0,0);
+            CHECK_EQ(idle.Radius(cfg),0.f);
+            yaw.Step(cfg,dt,1,0,false,0,0,0);
+            pitch.Step(cfg,dt,0,-1,false,0,0,0);
+            strafe.Step(cfg,dt,0,0,true,-2,0,0);
+            lift.Step(cfg,dt,0,0,false,0,2,0);
+            mild.Step(cfg,dt,.3f,0,false,0,0,0);
+            strong.Step(fast,dt,.3f,0,false,0,0,0);
+        }
+        const float peak = yaw.Radius(cfg);
+        CHECK(peak > 2.f && peak <= cfg.strength);
+        CHECK_NEAR(pitch.Radius(cfg),peak,.00001f);
+        CHECK_NEAR(strafe.Radius(cfg),peak,.00001f);
+        CHECK_NEAR(lift.Radius(cfg),peak,.00001f);
+        CHECK(mild.Radius(cfg) < strong.Radius(fast) && strong.Radius(fast) < peak);
+        auto quiet = cfg;
+        quiet.strength = 0.f;
+        CHECK_EQ(yaw.Radius(quiet),0.f);
+        fast.speed = 25.f;
+        for (int i=0;i<fps/3;++i)
+        {
+            yaw.Step(cfg,dt,0,0,false,0,0,0);
+            pitch.Step(fast,dt,0,0,false,0,0,0);
+        }
+        CHECK(yaw.Radius(cfg) < .3f);
+        CHECK(pitch.Radius(fast) < yaw.Radius(cfg));
+        for (int i=0;i<fps;++i) yaw.Step(cfg,dt,0,0,false,0,0,0);
+        CHECK_EQ(yaw.Radius(cfg),0.f);
+    }
+}
+
+TEST(PipAds, ShotAndMotionHaveIndependentRecovery)
+{
+    pipads::FocusSettings cfg{};
+    for (int fps : {30,60,120,240})
+    {
+        const float dt = 1.f/float(fps);
+        pipads::FocusState state{};
+        for (int i=0;i<8;++i)
+        {
+            state.OnShot();
+            CHECK_EQ(state.Radius(cfg),cfg.shotStrength);
+            state.Step(cfg,dt,0,0,false,0,0,0);
+            CHECK_EQ(state.Radius(cfg),cfg.shotStrength);
+        }
+        auto fast = cfg;
+        fast.shotSpeed *= 2.f;
+        auto other = state;
+        for (int i=0;i<fps/10;++i)
+        {
+            state.Step(cfg,dt,0,0,false,0,0,0);
+            other.Step(fast,dt,0,0,false,0,0,0);
+        }
+        CHECK_NEAR(state.Radius(cfg),cfg.shotStrength*std::exp(-.1f*cfg.shotSpeed),.0001f);
+        CHECK(other.Radius(fast) < state.Radius(cfg));
+        CHECK_EQ(state.movement,0.f);
+        fast.shotStrength = 0.f;
+        CHECK_EQ(state.Radius(fast),0.f);
+        state.Step(cfg,.2f,0,0,false,0,0,0);
+        CHECK_EQ(state.Radius(cfg),0.f);
+    }
+}
+
+TEST(PipAds, TunnelControlsOnlyOpening)
+{
+    for (int fps : {30,60,120,240})
+    {
+        pipmount::Controller old{}, tuned{}, slow{};
+        const float dt = 1.f/float(fps);
+        float previous = 0.f;
+        for (int i=0;i<fps;++i)
+        {
+            old.Step(true,dt,.25f,1.f);
+            tuned.Step(true,dt,.25f,1.f,1.4f);
+            slow.Step(true,dt,.25f,1.f,2.7f);
+            CHECK(tuned.frame.visible >= previous);
+            CHECK(tuned.frame.visible <= old.frame.visible);
+            CHECK(slow.frame.visible <= tuned.frame.visible);
+            CHECK_EQ(tuned.frame.size,old.frame.size);
+            CHECK_EQ(tuned.frame.camera.pitch,old.frame.camera.pitch);
+            CHECK_EQ(tuned.Seated(),old.Seated());
+            if (i==fps/3-1) CHECK(tuned.frame.visible < old.frame.visible);
+            previous = tuned.frame.visible;
+        }
+        CHECK_EQ(slow.frame.visible,1.f);
+        old.Step(false,dt,.25f,1.f);
+        slow.Step(false,dt,.25f,1.f,2.7f);
+        CHECK_EQ(old.frame.visible,slow.frame.visible);
+        const float stopped = slow.frame.visible;
+        slow.Step(true,.0001f,.25f,1.f,2.7f);
+        CHECK_NEAR(slow.frame.visible,stopped,.00001f);
+    }
+}
+
 TEST(PipAds, RomeoVisualPath)
 {
     for (int fps : {30,60,90,120,144,240})

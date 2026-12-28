@@ -594,6 +594,13 @@ bool CCC_OnUnknownCommand(std::string c, std::string a)
 
 void CConsole::ExecuteCommand(LPCSTR cmd_str, bool record_cmd, bool allow_disabled)
 {
+    // A user must be able to query settings and re-enable diagnostics even
+    // when all background messages are suppressed. Nested scripts stay quiet.
+    struct ReplyScope
+    {
+        bool previous;
+        ~ReplyScope() { XrConsoleReplies(previous); }
+    } replies{XrConsoleReplies(record_cmd)};
     std::string edt{cmd_str};
 
 	xr_string_utils::trim(edt);

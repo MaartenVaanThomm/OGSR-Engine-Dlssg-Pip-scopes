@@ -183,6 +183,11 @@ void Finish()
 
 void Arm(fs::path scriptPath, fs::path outputPath = {})
 {
+    if (!XrLogToDisk())
+    {
+        Msg("! immersion_replay writes CSV. Enable xr_log 2 to record.");
+        return;
+    }
     if (replay)
     {
         Error("a replay is already armed or running");
@@ -237,6 +242,7 @@ void Arm(fs::path scriptPath, fs::path outputPath = {})
 
 bool OpenCsv(Replay& run)
 {
+    if (!XrLogToDisk()) return false;
     std::error_code error;
     const bool defaultPath = run.outputPath.empty();
     if (defaultPath)
@@ -668,6 +674,11 @@ void OnFrame()
 {
     if (!replay || !Device.b_is_Active)
         return;
+    if (!XrLogToDisk())
+    {
+        Finish();
+        return;
+    }
 
     auto& run = *replay;
     PipBench_ReplayOnFrameStart();
@@ -820,6 +831,11 @@ void OnPresentedFrame()
 {
     if (!Recording() || Device.Paused())
         return;
+    if (!XrLogToDisk())
+    {
+        Finish();
+        return;
+    }
 
     auto& run = *replay;
     if (Actor() != run.actor)

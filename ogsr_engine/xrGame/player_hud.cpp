@@ -1327,7 +1327,7 @@ void player_hud::update(const Fmatrix& cam_trans)
         shader_exports.set_custom_params("pip_ads_turn",Fvector4{0.f,0.f,0.f,0.f});
         shader_exports.set_custom_params("pip_ads_fire_dir",Fvector4{0.f,0.f,0.f,0.f});
         shader_exports.set_custom_params("pip_ads_fire_pos",Fvector4{0.f,0.f,0.f,0.f});
-        if (g_pip_ads_log && gun && gun->IsZoomed() && (!hasPose || !scriptFree))
+        if (g_pip_ads_log && XrLogMode() && gun && gun->IsZoomed() && (!hasPose || !scriptFree))
             Msg("[pip_gate] f=%u id=%u enabled=%d pose=%d script_free=%d",Device.dwFrame,
                 unsigned(gun->ID()),int(adsEnabled),int(hasPose),int(scriptFree));
         if (hasPose && scriptFree)
@@ -1447,7 +1447,7 @@ void player_hud::update(const Fmatrix& cam_trans)
                 shader_exports.set_custom_params("pip_ads_warp",Fvector4{
                     r__scope_fisheye,r__scope_edge_warp,r__scope_edge_radius,r__scope_edge_falloff});
                 shader_exports.set_custom_params("pip_ads_motion",Fvector4{r__scope_distortion,
-                    classic ? sample.walkX : 0.f,classic ? sample.walkY : 0.f,0.f});
+                    classic ? sample.walkX : 0.f,classic ? sample.walkY : 0.f,sample.focusRadius});
                 shader_exports.set_custom_params("pip_ads_meta",Fvector4{float(gun->ID()),mount.visible,float(sample.session),sample.opticalPower});
                 if (classic)
                 {

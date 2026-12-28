@@ -13,7 +13,7 @@ uniform float4 pip_ads_meta; // y = aperture, w = actual capture / primary proje
 // zw: legacy walk UV, or direct pupil power and objective distance in metres.
 uniform float4 pip_ads_stage;
 uniform float4 pip_ads_warp;   // fisheye, outer field, start radius, exponent
-uniform float4 pip_ads_motion; // master warp, shared image and ink throw in radii, reserved
+uniform float4 pip_ads_motion; // master warp, shared image and ink throw in radii, scene blur radius at 1080p
 uniform float4 pip_ads_capture; // valid rectangle centre, display / target dimensions
 uniform float4 pip_ads_objective; // projected HUD position, plane depth and fit flag
 
@@ -308,7 +308,47 @@ static const float3 ads_luma = float3(.212639,.715169,.072192);
 
 // The second optical path is a luminance-weighted, elliptical footprint.
 // Trace it directly in the native scene rather than building a reduced mip.
-float3 ads_dispersion(float2 tc, float2 chart, float scale, float2 a, float2 b, float det)
+// Paired, fixed taps in capture space. No frame noise, no texture reads
+// from the bezel or the reticle. The dispersion and rim reuse their taps.
+static const float2 ads_focus_disk[16] = {
+    float2(0.1767767,0.0000000),
+    float2(-0.2257722,0.2068258),
+    float2(0.0345581,-0.3937712),
+    float2(0.2845712,0.3711728),
+    float2(-0.5222232,-0.0923739),
+    float2(0.4946954,-0.3146847),
+    float2(-0.1654659,0.6155250),
+    float2(-0.3155615,-0.6075944),
+    float2(0.6846422,0.2500302),
+    float2(-0.7122561,0.2940090),
+    float2(0.3433545,-0.7337286),
+    float2(0.2537302,0.8089320),
+    float2(-0.7647459,-0.4431859),
+    float2(0.8971340,-0.1972324),
+    float2(-0.5475069,0.7787722),
+    float2(-0.1264868,-0.9760897)
+};
+
+float2 ads_focus_tap(int i, float2 radius)
+{
+    return radius*ads_focus_disk[i/2]*((i & 1) == 0 ? 1.0 : -1.0);
+}
+
+float3 ads_focus_sample(float2 tc, float2 radius)
+{
+    float3 sum = 0;
+    [branch] if (radius.y > 0)
+    {
+        [loop] for (int i=0; i<32; ++i)
+            sum += ads_sample(tc+ads_focus_tap(i,radius));
+        sum *= 1./32.;
+    }
+    else
+        sum = ads_sample(tc);
+    return sum;
+}
+
+float3 ads_dispersion(float2 tc, float2 chart, float scale, float2 a, float2 b, float det, float2 radius)
 {
     float r = length(chart);
     float weight = smoothstep(.15,.5,r);
@@ -319,18 +359,21 @@ float3 ads_dispersion(float2 tc, float2 chart, float scale, float2 a, float2 b, 
         float2 radial = ads_to_scene(.002*weight*u,scale,a,b,det);
         float2 lateral = ads_to_scene(.010*weight*float2(-u.y,u.x),scale,a,b,det);
         float4 sum = 0;
+        // Match the flat field at the start of dispersion even on HDR edges.
+        float bias = lerp(1.,smoothstep(0,.01,weight),smoothstep(0,.15,radius.y*screen_res.y));
         [loop] for (int i=0; i<32; ++i)
         {
             float n = i+.5;
             float s,c;
             sincos(n*2.39996323,s,c);
-            float3 rgb = max(0,ads_sample(tc+sqrt(n/32.)*(radial*c+lateral*s)));
-            sum += float4(rgb,1)*(1+min(dot(rgb,ads_luma)*.25,8.));
+            float2 tap = tc+sqrt(n/32.)*(radial*c+lateral*s);
+            float3 rgb = max(0,ads_sample(tap+ads_focus_tap(i,radius)));
+            sum += float4(rgb,1)*(1+bias*min(dot(rgb,ads_luma)*.25,8.));
         }
         result = sum.rgb/max(sum.a,1.);
     }
     else
-        result = ads_sample(tc);
+        result = ads_focus_sample(tc,radius);
     return result;
 }
 
@@ -363,11 +406,14 @@ AdsImage ads_visible_image(AdsLens lens, float2 uv, float2 tc, float scale, floa
     float2 second = (rays.colourOffset-anchor.colourOffset)*master;
     o.primary = tc+ads_to_scene(primary,scale,a,b,det);
     o.dispersed = tc+ads_to_scene(second,scale,a,b,det);
-    float3 direct = ads_sample(o.primary);
-    float3 split = ads_dispersion(o.dispersed,p+second,scale,a,b,det);
+    float2 radius = (clamp(pip_ads_motion.w,0,8)*screen_res.y/1080.)*scale*screen_res.zw;
+    float3 direct = ads_focus_sample(o.primary,radius);
+    float3 split = direct;
+    [branch] if (length(p+second) > .15 || any(primary != second))
+        split = ads_dispersion(o.dispersed,p+second,scale,a,b,det,radius);
     float3 scattered = split;
     [branch] if (length(primary-second) > .000001)
-        scattered = ads_dispersion(o.primary,p+primary,scale,a,b,det);
+        scattered = ads_dispersion(o.primary,p+primary,scale,a,b,det,radius);
 
     // Loss of radial focus only in the narrow band between the two stops.
     float rho = length(rays.captureVector);
@@ -378,8 +424,9 @@ AdsImage ads_visible_image(AdsLens lens, float2 uv, float2 tc, float scale, floa
         float3 sum = 0, colour = 0;
         [loop] for (int j=-15; j<15; ++j)
         {
-            sum += ads_sample(o.primary+j*delta);
-            colour += ads_sample(o.dispersed+j*delta);
+            float2 tap = j*delta+ads_focus_tap(j+15,radius);
+            sum += ads_sample(o.primary+tap);
+            colour += ads_sample(o.dispersed+tap);
         }
         direct = lerp(direct,sum/30.,radial);
         split = lerp(split,colour/30.,radial);

@@ -484,8 +484,26 @@ extern float g_fontHeightScale;
 extern float puddles_drying;
 extern float puddles_wetting;
 
+class CCC_XrLog final : public IConsole_Command
+{
+public:
+    explicit CCC_XrLog(LPCSTR name) : IConsole_Command(name) {}
+    void Execute(LPCSTR args) override
+    {
+        if (!args || !args[0] || args[1] || args[0] < '0' || args[0] > '2')
+        {
+            InvalidSyntax();
+            return;
+        }
+        XrSetLogMode(args[0]-'0');
+    }
+    void Status(TStatus& s) override { _itoa(XrLogMode(),s,10); }
+    void Info(TInfo& i) override { xr_strcpy(i,"0 = off, 1 = console, 2 = console and files"); }
+};
+
 void CCC_Register()
 {
+    CMD1(CCC_XrLog, "xr_log");
     // General
     CMD1(CCC_Help, "help");
     CMD1(CCC_Quit, "quit");

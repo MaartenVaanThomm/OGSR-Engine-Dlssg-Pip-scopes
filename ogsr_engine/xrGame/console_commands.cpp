@@ -1872,6 +1872,13 @@ void CCC_RegisterCommands()
     CMD4(CCC_Float, "r__scope_edge_warp", &r__scope_edge_warp, -.2f, .2f);
     CMD4(CCC_Float, "r__scope_edge_radius", &r__scope_edge_radius, 0.f, .95f);
     CMD4(CCC_Float, "r__scope_edge_falloff", &r__scope_edge_falloff, 1.f, 8.f);
+    CMD4(CCC_Float, "g_pip_focus_strength", &g_pip_focus.strength, 0.f, 8.f);
+    CMD4(CCC_Float, "g_pip_focus_speed", &g_pip_focus.speed, 2.f, 40.f);
+    CMD4(CCC_Float, "g_pip_focus_sensitivity", &g_pip_focus.sensitivity, 0.f, 4.f);
+    CMD4(CCC_Float, "g_pip_focus_deadzone", &g_pip_focus.deadzone, 0.f, 40.f);
+    CMD4(CCC_Float, "g_pip_focus_shot_strength", &g_pip_focus.shotStrength, 0.f, 8.f);
+    CMD4(CCC_Float, "g_pip_focus_shot_speed", &g_pip_focus.shotSpeed, 2.f, 40.f);
+    CMD4(CCC_Float, "g_pip_tunnel_time", &g_pip_tunnel_time, 0.5f, 2.7f);
     CMD4(CCC_Float, "g_pip_ads_aim_smoothing", &g_pip_ads_aim_smoothing, 1.f, 60.f);
     CMD4(CCC_Float, "g_pip_ads_raise_scale", &g_pip_ads_raise_scale, .5f, 3.f);
     CMD4(CCC_Float, "g_pip_ads_lower_scale", &g_pip_ads_lower_scale, .5f, 3.f);

@@ -76,6 +76,12 @@ float4 pip_prev_sample0(float2 uv)
     if (mode < .5) return float4(uv.xxx,1);
     if (mode < 1.5) return 1;
     if (mode == 4) return 0;
+    if (mode >= 6)
+    {
+        float2 test = sin(uv*128.*3.14159265);
+        float gray = mode == 7 ? .5 : .5+.45*test.x*test.y;
+        return float4(gray.xxx,1);
+    }
     float x = mode == 3 ? .33 : .67;
     return float4(.04,.34,1,1)*(1-smoothstep(.018,.028,distance(uv,float2(x,.5))));
 }
@@ -117,6 +123,7 @@ float4 main(float4 pixel : SV_Position) : SV_Target
     AdsImage optics = ads_image(lens,uv,tc,1.,a,b,det);
     // White mode includes the equivalent of an opaque lit aiming mark.
     float3 field = pip_ads_axis.w == 1 ? float3(1,1,1) : optics.scene;
+    if (pip_ads_axis.w == 8 && abs(pixel.x-64.5) < .25) field = float3(.8,.1,.2);
     return float4(ads_compose(lens,optics,field),lens.transmission.g);
 }
 )";
@@ -172,6 +179,14 @@ public:
     Frame Render(float mode, float x=0.f, float z=0.f, float phase=1.f, float opticalPower=4.f, float opening=1.f, float radius=.010f, float y=0.f)
     {
         const Packet c{{0,0,0,phase},{0,0,0,mode},{x,y,z,radius},{0,opening,0,opticalPower},{}};
+        context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
+        return Draw();
+    }
+
+    Frame Focus(float mode,float blur,float offset=0.f)
+    {
+        const Packet c{{0,0,0,1},{0,0,0,mode},{offset,0,0,.012f},{0,1,0,4},
+            {0,3,2,.18f},{.2f,.2f,0,8},{1,0,0,blur}};
         context->UpdateSubresource(constants.Get(),0,nullptr,&c,0,0);
         return Draw();
     }
@@ -463,6 +478,43 @@ TEST(PipOptics, SmaaDiscardNeedsPerViewClear)
 {
     OpticsProbe probe;
     probe.CheckSmaaDiscard();
+}
+
+TEST(PipOptics, FocusCoversTheGlassWithoutFilteringInkOrStops)
+{
+    OpticsProbe probe;
+    const auto sharp = probe.Focus(6,0);
+    const auto blurred = probe.Focus(6,8);
+    const auto flat = probe.Focus(7,0);
+    const auto flatBlur = probe.Focus(7,8);
+    const auto ink = probe.Focus(8,8);
+    const auto black = probe.Focus(8,8,.03f);
+    const auto recovered = probe.Focus(6,0);
+    float base[4]{}, soft[4]{};
+    for (unsigned y=0;y<side;++y)
+        for (unsigned x=0;x<side;++x)
+        {
+            const unsigned i = y*side+x;
+            const float dx = float(x)-63.5f, dy = float(y)-63.5f;
+            const float r = std::sqrt(dx*dx+dy*dy)/64.f;
+            const int band = r < .30f ? 0 : r < .65f ? 1 : r < .85f ? 2 : 3;
+            if (r < .95f)
+            {
+                base[band] += std::abs(sharp[i].g-flat[i].g);
+                soft[band] += std::abs(blurred[i].g-flatBlur[i].g);
+            }
+            CHECK_NEAR(flat[i].g,flatBlur[i].g,.0001f);
+            CHECK_EQ(blurred[i].a,sharp[i].a);
+            CHECK_EQ(recovered[i].g,sharp[i].g);
+            CHECK_EQ(black[i].r,0.f);
+            if (x==64 && r<.9f) CHECK_NEAR(ink[i].r,.8f,.00001f);
+        }
+    for (int band=0;band<4;++band)
+    {
+        CHECK(base[band] > 1.f);
+        CHECK(soft[band] < base[band]*.9f);
+        std::printf("[PipFocus] band=%d contrast %.3f -> %.3f\n",band,base[band],soft[band]);
+    }
 }
 
 TEST(PipOptics, RenderLensWithWarp)

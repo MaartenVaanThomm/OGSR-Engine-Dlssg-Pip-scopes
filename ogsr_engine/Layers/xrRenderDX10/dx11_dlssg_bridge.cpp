@@ -333,7 +333,8 @@ void CDx11DlssGBridge::WaitCpuForFence(ID3D12Fence* pFence, UINT64 value, HANDLE
 
 void CDx11DlssGBridge::LogOpenIfNeeded()
 {
-    if (ps_r_dlssg_log && !m_pLogFile)
+    const bool enabled = XrLogToDisk() && ps_r_dlssg_log != 0;
+    if (enabled && !m_pLogFile)
     {
         string_path path{};
         FS.update_path(path, "$logs$", "dlssg_pacing.csv");
@@ -349,7 +350,7 @@ void CDx11DlssGBridge::LogOpenIfNeeded()
             Msg("* [DLSS-G Bridge] Pacing log: %s", path);
         }
     }
-    else if (!ps_r_dlssg_log && m_pLogFile)
+    else if (!enabled && m_pLogFile)
     {
         LogClose();
     }
@@ -528,7 +529,7 @@ void CDx11DlssGBridge::PacerThreadMain(CDx11DlssGBridge* self)
         pacer->doneCv.notify_all();
 
         // 5. Optional CSV line
-        if (self->m_pLogFile)
+        if (self->m_pLogFile && XrLogToDisk())
         {
             const double toMs = 1000.0 / static_cast<double>(self->m_qpcFreq);
             auto rel = [&](int64_t q) { return q ? static_cast<double>(q - self->m_logStartQpc) * toMs : -1.0; };

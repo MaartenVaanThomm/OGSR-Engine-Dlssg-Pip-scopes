@@ -6,16 +6,100 @@
 #include <iomanip> //для std::strftime
 #include <array> //для std::array
 #include <iostream>
+#include <atomic>
 
 static LogCallback LogCB = nullptr;
 xr_vector<std::string> LogFile;
 static std::ofstream logstream;
 string_path logFName{};
+namespace
+{
+std::atomic<int> logMode{0};
+thread_local bool consoleReplies{};
+std::recursive_mutex logCS;
+string_path pendingLogName{};
+
+inline bool WantsMessage() noexcept
+{
+    return logMode.load(std::memory_order_relaxed) != 0 || consoleReplies;
+}
+
+// Do not replace cout's buffer while other threads are writing. Install
+// the proxy once at startup and serialize file access with ordinary Msg.
+class LogOutput final : public std::streambuf
+{
+    std::streambuf* previous{};
+public:
+    void Attach() { if (!previous) previous = std::cout.rdbuf(this); }
+    ~LogOutput() override { if (previous) std::cout.rdbuf(previous); }
+    std::streamsize xsputn(const char* data, std::streamsize n) override
+    {
+        if (!XrLogToDisk()) return n;
+        std::scoped_lock lock(logCS);
+        if (logstream.is_open()) logstream.write(data,n);
+        return n;
+    }
+    int_type overflow(int_type ch) override
+    {
+        if (!traits_type::eq_int_type(ch,traits_type::eof()))
+        {
+            const char c = traits_type::to_char_type(ch);
+            xsputn(&c,1);
+        }
+        return traits_type::not_eof(ch);
+    }
+    int sync() override
+    {
+        if (!XrLogToDisk()) return 0;
+        std::scoped_lock lock(logCS);
+        if (logstream.is_open()) logstream.flush();
+        return 0;
+    }
+} logOutput;
+}
+
+int XrLogMode() noexcept { return logMode.load(std::memory_order_relaxed); }
+
+bool XrConsoleReplies(bool active) noexcept
+{
+    const bool old = consoleReplies;
+    consoleReplies = active;
+    return old;
+}
+
+int XrSetLogMode(int mode)
+{
+    std::scoped_lock lock(logCS);
+    if (mode < 0 || mode > 2) return XrLogMode();
+    if (mode != 2)
+    {
+        logMode.store(mode);
+        if (logstream.is_open()) logstream.close();
+        logFName[0] = 0;
+        return mode;
+    }
+    if (!pendingLogName[0]) mode = 1; // -nolog
+    else if (!logstream.is_open())
+    {
+        try
+        {
+            VerifyPath(pendingLogName);
+            logstream.clear();
+            logstream.open(pendingLogName,std::ios::out|std::ios::app);
+        }
+        catch (...) { mode = 1; }
+        if (!logstream.is_open()) mode = 1;
+        if (mode == 2) strcpy_s(logFName,pendingLogName);
+    }
+    logMode.store(mode);
+    if (mode != 2) Msg("! xr_log 2 unavailable (-nolog or file open failed). Console only.");
+    return mode;
+}
 
 static void AddOne(std::string& split, bool first_line)
 {
-    static std::recursive_mutex logCS;
     std::scoped_lock lock(logCS);
+    if (!WantsMessage()) return;
 
     if (IsDebuggerPresent())
     { //Вывод в отладчик студии
@@ -44,15 +128,14 @@ static void AddOne(std::string& split, bool first_line)
         }
     };
 
-    if (!logstream.is_open())
-        insert_time();
+    // Console lines never need a disk timestamp.
 
     static std::string last_str;
     static int items_count;
 
     //LogFile.push_back(split); //Вывод в консоль
 
-    if (last_str == split)
+    if (!LogFile.empty() && last_str == split)
     {
         std::string tmp = split;
 
@@ -77,7 +160,7 @@ static void AddOne(std::string& split, bool first_line)
     }
 
 
-    if (logstream.is_open())
+    if (XrLogToDisk() && logstream.is_open())
     {
         insert_time();
 
@@ -89,7 +172,7 @@ static void AddOne(std::string& split, bool first_line)
 
 void Log(const std::string& str)
 {
-    if (str.empty())
+    if (!WantsMessage() || str.empty())
         return;
 
     bool not_first_line = false;
@@ -119,10 +202,11 @@ void Log(const std::string& str)
     }
 }
 
-void Log(const char* s) { Log(std::string{s}); }
+void Log(const char* s) { if (WantsMessage() && s) Log(std::string{s}); }
 
 void __cdecl Msg(const char* format, ...)
 {
+    if (!WantsMessage()) return;
     string4096 strBuf;
     va_list args;
     va_start(args, format);
@@ -135,6 +219,7 @@ void __cdecl Msg(const char* format, ...)
 /////////////////////////////////////////////////////////////////////////////////////////////
 void Log(const char* msg, const Fvector& dop)
 {
+    if (!WantsMessage()) return;
     char buf[1024];
     std::snprintf(buf, sizeof(buf), "%s (%f,%f,%f)", msg, dop.x, dop.y, dop.z);
     Log(buf);
@@ -142,6 +227,7 @@ void Log(const char* msg, const Fvector& dop)
 
 void Log(const char* msg, const Fmatrix& dop)
 {
+    if (!WantsMessage()) return;
     char buf[1024];
     std::snprintf(buf, sizeof(buf), "%s:\n%f,%f,%f,%f\n%f,%f,%f,%f\n%f,%f,%f,%f\n%f,%f,%f,%f\n", msg, dop.i.x, dop.i.y, dop.i.z, dop._14_, dop.j.x, dop.j.y, dop.j.z, dop._24_,
                   dop.k.x, dop.k.y, dop.k.z, dop._34_, dop.c.x, dop.c.y, dop.c.z, dop._44_);
@@ -149,56 +235,29 @@ void Log(const char* msg, const Fmatrix& dop)
 }
 /////////////////////////////////////////////////////////////////////////////////////////////
 
-void SetLogCB(LogCallback cb) { LogCB = cb; }
+void SetLogCB(LogCallback cb) { std::scoped_lock lock(logCS); LogCB = cb; }
 
 void CreateLog(BOOL nl)
 {
-    if (!nl)
+    // The configuration is loaded later. Do not create an empty file or
+    // retain startup messages for a player who has disabled diagnostics.
+    XrSetLogMode(0);
+    pendingLogName[0] = 0;
+    if (nl) return;
+    logOutput.Attach();
+    string_path name{};
+    if (!strstr(Core.Params, "-no_unique_logs"))
     {
-        std::cout.rdbuf(logstream.rdbuf()); // redirect std::cout to log
-
-        if (!strstr(Core.Params, "-no_unique_logs"))
-        {
-            string32 TimeBuf;
-            using namespace std::chrono;
-            const auto now = system_clock::now();
-            const auto time = system_clock::to_time_t(now);
-            std::strftime(TimeBuf, sizeof(TimeBuf), "%d-%m-%y_%H-%M-%S", std::localtime(&time));
-
-            xr_strconcat(logFName, Core.ApplicationName, "_", Core.UserName, "_", TimeBuf, ".log");
-        }
-        else
-        {
-            xr_strconcat(logFName, Core.ApplicationName, "_", Core.UserName, ".log");
-        }
-
-        try
-        {
-            if (FS.path_exist("$logs$"))
-            {
-                FS.update_path(logFName, "$logs$", logFName);
-            }
-            else
-            { //Для компрессора
-                string_path temp;
-                strcpy_s(temp, logFName);
-                xr_strconcat(logFName, "logs\\", temp);
-            }
-
-            //logstream.imbue(std::locale(""));
-            VerifyPath(logFName);
-            logstream.open(logFName);
-        }
-        catch (...)
-        {
-            Debug.do_exit("Can't create log file!");
-        }
-
-        for (const auto& str : LogFile)
-            logstream << str;
-
-        logstream.flush();
+        string32 timeBuf;
+        using namespace std::chrono;
+        const auto time = system_clock::to_time_t(system_clock::now());
+        std::strftime(timeBuf,sizeof(timeBuf),"%d-%m-%y_%H-%M-%S",std::localtime(&time));
+        xr_strconcat(name,Core.ApplicationName,"_",Core.UserName,"_",timeBuf,".log");
     }
-
-    LogFile.reserve(5000);
+    else
+        xr_strconcat(name,Core.ApplicationName,"_",Core.UserName,".log");
+    if (FS.path_exist("$logs$"))
+        FS.update_path(pendingLogName,"$logs$",name);
+    else
+        xr_strconcat(pendingLogName,"logs\\",name);
 }

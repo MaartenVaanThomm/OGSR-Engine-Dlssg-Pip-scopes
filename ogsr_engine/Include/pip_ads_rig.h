@@ -10,6 +10,51 @@ inline float Ease(float x) { x = Unit(x); return x*x*(3.f-2.f*x); }
 inline float Bound(float x, float limit) { return limit*std::tanh(x/limit); }
 
 // The speed is local to the pose. Never integrate or smooth the player's look input here.
+// Blur radii are in pixels at 1080p. Recovery rates are inverse seconds.
+// Only deliberate cross-axis input drives focus. Do not feed camera sway,
+// axial travel, projection jitter or the recoil effector back into this filter.
+struct FocusSettings
+{
+    float strength{3.f}, speed{10.f}, sensitivity{1.f}, deadzone{3.f};
+    float shotStrength{5.f}, shotSpeed{12.f};
+};
+
+struct FocusState
+{
+    float rate{}, movement{}, shot{};
+    bool pending{};
+
+    void OnShot() { pending = true; }
+
+    void Step(const FocusSettings& cfg, float dt, float yawRate, float pitchRate,
+              bool strafe, float side, float lift, float lean)
+    {
+        if (!(dt > 0.f) || !std::isfinite(dt)) return;
+        if (dt > .1f) { *this = {}; return; }
+        const float angular = std::sqrt(yawRate*yawRate+pitchRate*pitchRate);
+        const float lateral = strafe ? side : 0.f;
+        const float transverse = std::sqrt(lateral*lateral+lift*lift);
+        // Equivalent angular speed for body motion, with a 2 m reference.
+        const float degrees = (angular+.5f*transverse+.3f*std::abs(lean))*57.2957795f;
+        const float drive = std::isfinite(degrees) ? (std::min)(degrees,720.f) : 0.f;
+        rate += (drive-rate)*(-std::expm1(-dt/.026f));
+        const float excess = (std::max)(0.f,rate-cfg.deadzone);
+        const float goal = Ease(-std::expm1(-excess*cfg.sensitivity/32.f));
+        const float response = goal > movement ? 55.f : cfg.speed;
+        movement += (goal-movement)*(-std::expm1(-response*dt));
+        shot = pending ? 1.f : shot*std::exp(-cfg.shotSpeed*dt);
+        pending = false;
+        if (movement < .0001f && goal == 0.f) movement = 0.f;
+        if (shot < .0001f) shot = 0.f;
+    }
+
+    float Radius(const FocusSettings& cfg) const
+    {
+        // Overlapping triggers must never stack two filters or accumulate on bursts.
+        return (std::max)(cfg.strength*movement,cfg.shotStrength*(pending ? 1.f : shot));
+    }
+};
+
 inline float StepMount(float phase, float& speed, bool raising, float seconds, float dt)
 {
     if (!(dt > 0.f) || !std::isfinite(dt)) return phase;
