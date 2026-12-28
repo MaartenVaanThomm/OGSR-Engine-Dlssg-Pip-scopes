@@ -2,7 +2,7 @@
 
 Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 28 December 2026. Replaces the partial freeze of `94d8060e8` (same author, 27 December 2026). Offscreen run and build tests by worker D; animation checks by worker B (all Claude Sonnet 5.6 unless their files say otherwise).
 
-**Status: not signable yet. Scouting has to be repeated on these binaries before anything is signed**, and the limits file still pins the old binaries (see "Does not match"). `v6_r4_limits.json` is `draft`. No game or GPU run was made to write this list.
+**Status: not signable yet. Scouting has to be repeated on these binaries before anything is signed.** `v6_r4_limits.json` is `draft`; its binary and launcher pins are those of this list. No game or GPU run was made to write this list.
 
 ## Source
 
@@ -24,7 +24,7 @@ Build head `928e23e9e` on `vulkan-n7-v6-d`. The later commits (to `e7ad37476`) c
 | `off-cand-928e23e9e\n7_offscreen.exe` | `3d1111c57bd5e205e41b5cc38dca06763d46de82bf2378d10f4fe7bd154ab43e` |
 | `off-cand-928e23e9e\n7_module_frames.exe` | `a89f589c21db483b216ef918e82e7116fa0e2c8ed2b587acb0a6c255d1b0635e` |
 
-`v6_freeze.py pins` was not rerun on these binaries.
+`v6_freeze.py pins` accepted `xrEngine.exe` and both DLLs (no fault names in the release DLL, fault-from switch in the test DLL); the limits file pins these three.
 
 ## Run inputs, as they are now
 
@@ -34,7 +34,7 @@ Build head `928e23e9e` on `vulkan-n7-v6-d`. The later commits (to `e7ad37476`) c
 | `V6d\Run-V6Val.ps1` | `52156b8a66fcb0595d72d9691d431e69fb134f8bc57b20c9df834811aae9d915` | equals the limits pin |
 | `V6\lamp\Run-V6Lamp.ps1` (lamp spot search only) | `5fbe0259a4becdf4a8e4cfdce58216a01983eaf6c094c8b19c6bd6db7a22d6ea` | equals `expected.sha256`; not pinned in the limits |
 | `V6\tools\make_view_script.py` | `c5b1192123fe2b3984886238c113551f35b9b74fef4ef92b9cf65fa2f209aa6b` | |
-| `v6_r4_limits.json` | `6cc2c50c42e918f60d7dbeea7da202e9757da8043b91e0f8394c0a5470b4003a` | |
+| `v6_r4_limits.json` | `932d4e246aafab2562886cc31a57a5e87429b83e3088bdfd237fe1cf6321b670` | re-pinned to these binaries; only the three binary pin values changed |
 | `check_run.py` | `c15da097fa90a2d7b0f7622bb5d1d7e3cec7c12f576ad7ba865a7732aec593f4` | |
 | replay `views\day.imr`, `views\lamp.imr` | `9285e0e648e73294438fb304a08589a48698468cb1bb331b5fe249ef0a02437a` | `imr_sha256` still empty (untrimmed) |
 | replay `views\night.imr` | `03f0ea2eef5184aa788860203697af1686155621d1f012a362db76cc5533a082` | same |
@@ -55,16 +55,13 @@ Reference scorer digest (`score_v5.digest()`, untrimmed tree): `4c21226d0ae779f6
 
 | Where | Holds | Now |
 |---|---|---|
-| limits `release_exe_sha256` | `4a90b639...` (94d8060e8) | `0a9c0b54...` |
-| limits `release_module_sha256` | `09905b68...` | `c887865c...` |
-| limits `test_module_sha256` | `3a89db3e...` | `b51eb17d...` |
 | `expected.sha256` `V6\Run-V6.ps1` | `166c155f...` | `4f6f3bc4...` |
 | `expected.sha256` `make_view_script.py` | `44b76d19...` | `c5b11921...` |
 | `expected.sha256` `V6d\src\...\check_run.py` | `adcad8cc...` | `c15da097...` |
 | `expected.sha256` `V6d\src\bin_x64\xrEngine.exe` | `f9bf538c...` | `0a9c0b54...` (the 928e23e9e build output) |
 | `expected.sha256` | no entry for `cand-928e23e9e`, `off-cand-928e23e9e`, `Run-V6Val.ps1` or the limits file; still lists `views\pond.imr` (view removed) | |
 
-`expected.sha256` is `D:\VKN7\o\dispatch\expected.sha256`, read by `preflight.ps1`. Neither it nor the limits file was changed here.
+`expected.sha256` is `D:\VKN7\o\dispatch\expected.sha256`, read by `preflight.ps1`. It was not changed here (the coordinator updates it).
 
 ## Tests
 
@@ -86,7 +83,6 @@ Reference scorer digest (`score_v5.digest()`, untrimmed tree): `4c21226d0ae779f6
 
 | Item | Why | When |
 |---|---|---|
-| binary pins in the limits | still the 94d8060e8 values | before scouting on the new binaries; then `v6_freeze.py pins` |
 | trimmed replays, `imr_sha256` | `trim_v6_replays.py` needs each view's signed frames | after scouting and the census |
 | `scorer_sha256` | trimming rewrites `check_run.py`, which the digest covers | after the trim |
 | `census_file`, `census_sha256`, `frames`, `fault_from`, `must_plays`, class minimums | scouting decides them | census, then the lead signs |
