@@ -448,8 +448,10 @@ CRenderTarget::CRenderTarget()
         s_rain_drops.create("ogsr_rain_drops");
     }
 
-    const u32 w = Device.dwWidth;
-    const u32 h = Device.dwHeight;
+    // SMAA runs on generic0 before any upscale. Its edge and weight grids
+    // must match that source even if the primary view uses DLSS or FSR.
+    const u32 w = GetRenderWidth();
+    const u32 h = GetRenderHeight();
 
     // SMAA RTs
     {

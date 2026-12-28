@@ -388,10 +388,60 @@ Out main(uint id : SV_VertexID)
         CHECK_NEAR(blackout,0.f,.000001f);
     }
 
-    Frame Draw()
+    void CheckSmaaDiscard()
+    {
+        const auto file = std::filesystem::path(__FILE__).parent_path().parent_path() /
+            "Game/Resources_SoC_1.0006/gamedata/shaders/common/smaa.h";
+        std::ifstream input(file);
+        if (!input) throw std::runtime_error("Missing SMAA header");
+        std::ostringstream body;
+        body << R"(
+#define SMAA_HLSL_4
+#define SMAA_PRESET_ULTRA
+#define SMAA_RT_METRICS float4(1./128,1./128,128,128)
+Texture2D scene : register(t0);
+)" << input.rdbuf() << R"(
+float4 main(float4 pixel : SV_Position) : SV_Target
+{
+    float2 uv = pixel.xy/128.;
+    float4 offsets[3];
+    offsets[0] = uv.xyxy - float4(1,0,0,1)/128.;
+    offsets[1] = uv.xyxy + float4(1,0,0,1)/128.;
+    offsets[2] = uv.xyxy - float4(2,0,0,2)/128.;
+    return float4(SMAAColorEdgeDetectionPS(uv,offsets,scene),0,0);
+}
+)";
+        const auto code = CompileLens(body.str(),"ps_5_0");
+        RequireHR(device->CreatePixelShader(code->GetBufferPointer(),code->GetBufferSize(),nullptr,ps.ReleaseAndGetAddressOf()));
+        context->PSSetShader(ps.Get(),nullptr,0);
+        D3D11_TEXTURE2D_DESC desc{};
+        output->GetDesc(&desc);
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        Frame scene(side*side);
+        for (unsigned y=0;y<side;++y)
+            for (unsigned x=side/2;x<side;++x) scene[y*side+x] = {1,1,1,1};
+        const D3D11_SUBRESOURCE_DATA data{scene.data(),side*UINT(sizeof(Pixel)),0};
+        ComPtr<ID3D11Texture2D> texture;
+        ComPtr<ID3D11ShaderResourceView> source;
+        RequireHR(device->CreateTexture2D(&desc,&data,texture.GetAddressOf()));
+        RequireHR(device->CreateShaderResourceView(texture.Get(),nullptr,source.GetAddressOf()));
+        context->PSSetShaderResources(0,1,source.GetAddressOf());
+        const unsigned edge = (side/2)*side+side/2;
+        const float first = Draw()[edge].r;
+        std::fill(scene.begin(),scene.end(),Pixel{});
+        context->UpdateSubresource(texture.Get(),0,nullptr,scene.data(),side*UINT(sizeof(Pixel)),0);
+        const float stale = Draw(false)[edge].r;
+        const float clean = Draw(true)[edge].r;
+        std::printf("[PipSmaa] edge=%.1f stale=%.1f cleared=%.1f\n",first,stale,clean);
+        CHECK_EQ(first,1.f);
+        CHECK_EQ(stale,1.f);
+        CHECK_EQ(clean,0.f);
+    }
+
+    Frame Draw(bool erase=true)
     {
         const float clear[4]{};
-        context->ClearRenderTargetView(view.Get(),clear);
+        if (erase) context->ClearRenderTargetView(view.Get(),clear);
         context->OMSetRenderTargets(1,view.GetAddressOf(),nullptr);
         context->Draw(3,0);
         context->OMSetRenderTargets(0,nullptr,nullptr);
@@ -407,6 +457,12 @@ Out main(uint id : SV_VertexID)
         return pixels;
     }
 };
+}
+
+TEST(PipOptics, SmaaDiscardNeedsPerViewClear)
+{
+    OpticsProbe probe;
+    probe.CheckSmaaDiscard();
 }
 
 TEST(PipOptics, RenderLensWithWarp)

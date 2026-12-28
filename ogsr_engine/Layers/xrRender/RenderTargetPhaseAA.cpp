@@ -7,6 +7,12 @@ void CRenderTarget::ProcessSMAA(CBackend& cmd_list)
 {
     PIX_EVENT(SMAA);
 
+    // Edge detection discards pixels without an edge. Without a per-pass
+    // clear they keep the previous view's edges, even across PiP and main.
+    const Fcolor clear{};
+    cmd_list.ClearRT(rt_smaa_edgetex->pRT, clear);
+    cmd_list.ClearRT(rt_smaa_blendtex->pRT, clear);
+
     RenderScreenTriangle(cmd_list, rt_smaa_edgetex, s_pp_antialiasing->E[2]);
     RenderScreenTriangle(cmd_list, rt_smaa_blendtex, s_pp_antialiasing->E[3]);
     RenderScreenTriangle(cmd_list, rt_Generic_scene_scratch, s_pp_antialiasing->E[4]);
@@ -466,8 +472,7 @@ struct PipNgx
     {
         Release();
         attempted = true; // do not retry an unsupported configuration every frame
-        Msg("! [pip_aa] %s failed (%u), mode=%u, fallback=%s", operation, result, mode,
-            rasterW == Device.dwWidth && rasterH == Device.dwHeight ? "smaa" : "off");
+        Msg("! [pip_aa] %s failed (%u), mode=%u, fallback=smaa", operation, result, mode);
     }
 
     void Create(u32 w, u32 h, u32 size)
@@ -546,8 +551,7 @@ void CRenderTarget::PreparePipAA(bool nativeAds)
     else if (nativeAds && pipNgx.attempted)
         pipNgx.Release();
 
-    pipAA.smaa = (mode == PIP_AA_LEGACY ? ps_r_3dss_pip_smaa != 0 : mode != PIP_AA_OFF) &&
-        w == Device.dwWidth && h == Device.dwHeight;
+    pipAA.smaa = mode == PIP_AA_LEGACY ? ps_r_3dss_pip_smaa != 0 : mode != PIP_AA_OFF;
 }
 
 void CRenderTarget::PipPreviousCamera(float owner, float session, float scale, bool fireView, Fmatrix& view, Fmatrix& projection)
