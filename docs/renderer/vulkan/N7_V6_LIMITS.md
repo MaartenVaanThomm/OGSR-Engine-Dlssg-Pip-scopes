@@ -14,15 +14,15 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D. 
 | 4 | The lead signs frames, `fault_from`, class minimums (`self_lit` at least 2000) and pins |
 | 5 | Final R4 references; measure R4's empty entries on them (`r4_empty_entries`, `val_r4_empty_entries`, null until then; no V5 numbers) |
 | 6 | `vk` run of each view and of Val; its colour is not opened |
-| 7 | `score_v5.py --r4-only --out` for the six views and Val: the blind check. It checks every pin the full check does, the `vk` DLL included. Then `highlight_check.py --side repeat` on the blind `sun` report |
-| 8 | `v6_freeze.py blind` on the seven reports and the highlight repeat: it writes `D:\VKN7\V6\blind.json` |
+| 7 | `score_v5.py --r4-only --out` for the five views and Val: the blind check. It checks every pin the full check does, the `vk` DLL included. Then `highlight_check.py --side repeat` on the blind `sun` report |
+| 8 | `v6_freeze.py blind` on the six reports and the highlight repeat: it writes `D:\VKN7\V6\blind.json` |
 | 9 | Everything else |
 
-**Embargo, one rule:** all seven blind checks pass before any V6 Vulkan colour is opened, any full score is run or any preview picture or video of a scored view is made. The full score (`--blind`) and `Make-V6Preview.ps1` refuse without the record, or when a run they reuse has another log hash than the blind check read.
+**Embargo, one rule:** all six blind checks pass before any V6 Vulkan colour is opened, any full score is run or any preview picture or video of a scored view is made. The full score (`--blind`) and `Make-V6Preview.ps1` refuse without the record, or when a run they reuse has another log hash than the blind check read.
 
-The scorer refuses frames that are not the recorded census choice (`census_file`, `census_sha256`). A class that turns out too small after signing is a failure, or a new signed cycle; a frame is never swapped. `trees`, `local_lit` and `water` are not measurable from R4: they are first checked at step 7.
+The scorer refuses frames that are not the recorded census choice (`census_file`, `census_sha256`). A class that turns out too small after signing is a failure, or a new signed cycle; a frame is never swapped. `trees` and `local_lit` are not measurable from R4: they are first checked at step 7.
 
-**Result:** `v6_freeze.py summary` with the six view reports, the Val report and `--highlight`, the `--side vulkan` check of the full `sun` report. It wants six full `gate_passed` reports, `comparison passed, no control or fault run` and that check passed, all under one limits file hash and one scorer digest.
+**Result:** `v6_freeze.py summary` with the five view reports, the Val report and `--highlight`, the `--side vulkan` check of the full `sun` report. It wants five full `gate_passed` reports, `comparison passed, no control or fault run` and that check passed, all under one limits file hash and one scorer digest.
 
 ## Pins and run identity
 
@@ -38,7 +38,7 @@ The scorer refuses a V6 run set unless every one of these holds; the launchers `
 | `launcher_sha256` | by file name, checked by the launcher itself |
 | per view `script_sha256`, `ltx_sha256`, `sunless_ltx_sha256`, `imr_sha256` | placement script, input ltx, the exact sunless ltx, replay, after trimming |
 | per view `census_file`, `census_sha256` | the frame choice |
-| day `val_script_sha256`; pond `level_sha256` | the AS Val placement script; `level.geom` |
+| day `val_script_sha256` | the AS Val placement script |
 
 | Also refused |
 |---|
@@ -109,7 +109,6 @@ Added 2026-12-27, after two night runs failed because the placement hook never r
 |---|---|
 | `nograss` | nothing (grass is not a counted kind) |
 | `noemissive` | `emissive` |
-| `no_water`, on its fault frames | `water` |
 | `no_particles`, on its fault frames | `particles` |
 
 `<tag>` is `R4DUMP` or `R5VK`. **The engine does not log `hudparts` or `fault pass` yet.** Both are freeze conditions; until then the scorer refuses. The texture names `wpn\wpn_ak74` and `wpn\wpn_val` are verified at scouting.
@@ -126,19 +125,23 @@ Every size is a whole number above 0.
 
 **Tiles:** the 64 px grid, plus tiles at half-tile offsets and against the right and bottom edges. In V6 both gate; for V5 limits the added tiles are reported only. Limits of the rule: a tile fails only when more than half is bad, so a defect of exactly 32x64 pixels, or any that stays at half of every tile, passes; the R4 repeat is not tiled.
 
-**Water mask:** the `level.geom` water draws the primary `vk` run's own `game.log` holds for that play (no `--draw-logs`); the forward rows of the play must be as many as its `LEVELFORWARD` line counts.
+**Draw kinds:** `v6_freeze.py summary` lists the kinds that are zero in all five views.
 
-**Draw kinds:** `v6_freeze.py summary` lists the kinds that are zero in all six views.
+## No water on vanilla Cordon (revision of 28 December 2026)
+
+Reason: **vanilla Cordon has no water; the `pond` spot is a dry hollow** (confirmed by the Vulkan lead). The `pond` view is removed with its `level.geom` pin, its water class, its `no_water` fault and its water mask. V6 is `day`, `night`, `sun`, `shots`, `lamp` and Val: six blind reports. V5's rules are unchanged.
+
+**V6 has no vanilla water evidence.** Water is backed by V5's pond on OGSR with GA and by the GA water check on the final V6 build. The other vanilla levels with water (Garbage, Agroprom, Dark Valley, Army Warehouses, Yantar) are untested. The result page says the same; neither it nor any summary may say that water passes on vanilla.
 
 ## The `lamp` view (revision of 28 December 2026)
 
-Reason: **no visible self-lit surface in the five views, measured in R4 before any Vulkan run.** `r4-a` and `r4-noemissive` differed in 0 pre-tonemap pixels in `day`, `sun` and `shots` and in at most 4 in `night`. The rules are unchanged; a sixth view is added so that the `self_lit` rule has something to gate.
+Reason: **no visible self-lit surface in the views of that day (`day`, `night`, `sun`, `pond`, `shots`), measured in R4 before any Vulkan run.** `r4-a` and `r4-noemissive` differed in 0 pre-tonemap pixels in `day`, `sun` and `shots` and in at most 4 in `night`. The rules are unchanged; a sixth view is added so that the `self_lit` rule has something to gate.
 
 | | |
 |---|---|
 | Spot | -210.27, -22.80, -126.56, yaw -95, 13:05, day replay; the red lamp in the cellar under the village (`light_alarm_glass_0000`) |
 | Chosen by | a rule fixed before the runs (R4 only, three spots): placed within 0.3 m, no NPC or monster in the picture, R4 repeat within its gate, at least 4000 `self_lit` pixels on every frame; largest smallest count. This spot 28,913; the others 14,575 and 9,007 |
-| Listed minimums | `self_lit` 20000 (listed only here), `weapon` 20000, `ui` 20000. `unlit` or `opaque` is added from this view's census before signing. No `effects` or `water` gate: R4 shows none |
+| Listed minimums | `self_lit` 20000 (listed only here), `weapon` 20000, `ui` 20000. `unlit` or `opaque` is added from this view's census before signing. No `effects` gate: R4 shows none |
 | Control and fault | none: no planted fault targets the emissive term. The view runs `r4-a`, `r4-b`, `r4-sunless`, `r4-nograss`, `r4-noemissive`, `vk`, `vk-b` |
 
 **Negative control of the class (no extra run).** In the blind check of `lamp`, the scorer puts R4's own pictures in the Vulkan picture's place, `self_lit` only, `encoded` stage, against `r4-a`, with the Vulkan limits: `r4-noemissive` must **fail** on every scored frame and `r4-b` must **pass**. The results are `self_lit_control` in the `lamp` report (`blind\lamp.json`); any other result fails the score, and `v6_freeze.py blind` refuses without them. Limit: it proves that a renderer without the glow is caught, not one whose brightness is slightly wrong within the normal pixel tolerance. Because the class is itself the pixels where `r4-noemissive` differs, its failing shows that the gate is connected and the class not empty, not how sensitive it is.
@@ -159,7 +162,6 @@ The test DLL runs once per viewpoint with `OGSR_VK_V5_FAULT=<name>` and `OGSR_VK
 | Viewpoint | Fault | Passes when |
 |---|---|---|
 | `night`, `shots` | `no_particles` (`effects`) | pixels turned bad inside the class are at least the fault size |
-| `pond` | `no_water` (`water`) | same |
 | `day`, `sun` | `blend_linear`, `no_shafts` (no class) | at least 200 good to bad in the picture |
 
 `blend_linear` and `no_shafts` are a check that the scorer sees a switched pass. No claim of sensitivity is made from them.
@@ -169,11 +171,10 @@ Fault size, computed by the scorer (`fault_sizes` in the report; `min_pixels` st
 | Class | Fault size | The fault frames must hold |
 |---|---|---|
 | `effects` | max(20000, half the R4 class on F3+F4, rounded up) | at least 40,000 pixels |
-| `water` | max(20000, 5% of the R4 class on F3+F4, rounded up) | at least 400,000 pixels |
 
 If the night campfire cannot reach 40,000 `effects` pixels, the lead is told at scouting, before anything is signed.
 
-Why the two shares differ (V5 numbers): `no_particles` turned 414,379 pixels bad against 414,195 class pixels in `shots`, 693 against 718 in `fire`, so half holds. `no_water` turned 258,699 bad against 1,680,622 water pixels, 15% (the count is not limited to the class), so half would fail a genuine fault. These shares are set before any V6 colour exists and do not move afterwards. Every fault also needs 20 good to bad per bad to good. Changes outside the class are reported (`outside_class`), not counted.
+The share is from V5 numbers: `no_particles` turned 414,379 pixels bad against 414,195 class pixels in `shots`, 693 against 718 in `fire`, so half holds. The share was set before any V6 colour existed and does not move. Every fault also needs 20 good to bad per bad to good. Changes outside the class are reported (`outside_class`), not counted.
 
 ## PM weapon comparison
 
@@ -230,7 +231,7 @@ At step 3, before anything is hashed: `python -B tools/vulkan_research/trim_v6_r
 
 | View | Game clock |
 |---|---|
-| `day`, `pond`, `shots` | 13:05 |
+| `day`, `shots`, `lamp` | 13:05 |
 | `sun` | 08:00 |
 | `night` | 23:00 |
 | preview video | 10:00 |
@@ -249,6 +250,7 @@ V6 makes no claim about any of these unless the owner session records it.
 
 | Area | Not covered by the scored views |
 |---|---|
+| Water | all of it on vanilla (see "No water on vanilla Cordon") |
 | Equipment and combat | sidearm, knife, bolt, grenade, iron-sight transition, reload, sprint and holster; a moving NPC unless scouting finds one in `day` |
 | Lights and interiors | flashlight, doorway transition, near-wall shadows, lamp flares |
 | Menus and overlays | inventory drag, trade, dialogue, loot, map text, damage feedback, interaction prompts, focus loss |

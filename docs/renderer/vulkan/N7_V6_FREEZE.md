@@ -29,13 +29,11 @@ Scripts and ltx were generated the way the launchers generate them, into `D:\VKN
 | `day` script | `71d680096abbd8c097e76871d60c7ba4425f20e1c9f16a34ae5d6b7368b1ec75` |
 | `night` script | `9402cd7050c4b36d907a89d8461e15b7a3a9b80d9b75291a4d9eaa2ab739c021` |
 | `sun` script | `8e96dc72dfb8cf3ca09709ae7f745e695f93fafbc63e835aff4864d59bb3dd17` |
-| `pond` script | `24572535688139e43c629ffdf9c608903aa75eda63fa62548885fc79f8b0b409` |
 | `shots` script | `71d680096abbd8c097e76871d60c7ba4425f20e1c9f16a34ae5d6b7368b1ec75` |
 | `day` Val script | `40f04b840235df1d5688226434ffed5c6d86f43121a5d9766d08e7c7f6603dcc` |
 | `lamp` script | `93222d7f854150151e8d98d26870c6316cc64efd52e1ea16cf06f0730e728852` |
-| `pond` `level.geom` (extracted to `D:\VKN7\V6\freeze\level`, the file to pass as `--level`) | `c01ebced3338398e7d67198383f341376c2af113c55b9bd5eef0f8a0a912fa93` |
-| `Run-V6.ps1` | `df284082d65e9d59f17a7a1232c136ad27900d8e8f7ff5d4701d754b12b5d00d` |
-| `Run-V6Val.ps1` | `48a486f98317ab474fc142cad4a273f709ce4fb4dca73ee2102b81d2c8606d68` |
+| `Run-V6.ps1` | `4f6f3bc46da5add29c0eaff23b0c9ec14e8a2f235e716a7999076430feb44d1d` |
+| `Run-V6Val.ps1` | `52156b8a66fcb0595d72d9691d431e69fb134f8bc57b20c9df834811aae9d915` |
 
 `day` and `shots` have the same script (same position, direction and time); their replays differ.
 
@@ -45,12 +43,14 @@ Changed 2026-12-27: all view scripts and the Val script were regenerated and re-
 
 Changed 2026-12-28: the `lamp` view was added (criteria, "The `lamp` view"); `Run-V6.ps1` takes it and its pin changed; the scorer tools changed. The binaries in the table above are the earlier freeze; the next freeze replaces them.
 
+Changed 2026-12-28: the `pond` view was removed (vanilla Cordon has no water; criteria, "No water on vanilla Cordon"). Both launchers and their pins changed. No `level.geom` is pinned.
+
 ## Not pinned yet
 
 | Item | Why | When |
 |---|---|---|
 | trimmed replays, `imr_sha256` | `trim_v6_replays.py` needs each view's signed frames and refuses (`day has no frames yet`) | after scouting and the census |
-| `scorer_sha256` | trimming rewrites `check_run.py`, which the digest covers. Digest of the untrimmed tree, for reference only: `eb9d3e4b751e69f1f1dadfd1239b0337df03234a1afba65bbec192eb225e1d79` | after the trim |
+| `scorer_sha256` | trimming rewrites `check_run.py`, which the digest covers. Digest of the untrimmed tree, for reference only: `4c21226d0ae779f654a7ba59390ce23e10642bd1e1bb3b90f4394e8d161cae51` | after the trim |
 | `census_file`, `census_sha256`, `frames`, `fault_from`, `must_plays`, class minimums | scouting decides them | census, then the lead signs |
 | `r4_empty_entries`, `val_r4_empty_entries` | measured on the final R4 references | after signing |
 

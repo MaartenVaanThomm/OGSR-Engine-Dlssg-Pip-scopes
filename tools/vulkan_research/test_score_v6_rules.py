@@ -829,11 +829,11 @@ class Rules(Fixture):
             with self.assertRaisesRegex(ValueError, word):
                 v6_freeze.pins(**paths)
 
-    def test_the_summary_wants_seven_full_passes(self):
+    def test_the_summary_wants_six_full_passes(self):
         def report(view, val=False, **change):
             return {"viewpoint": view, "val": val, "vulkan_scored": True, "failures": [], "not_run": [],
                     "status": v6_freeze.VAL_PASSED if val else "gate_passed", "limits_file": {"sha256": "a"},
-                    "scorer_sha256": "b", "runs": {"vk": {"path": "p"}}, "not_covered": ["glass", "water"] if view != "pond" else ["glass"],
+                    "scorer_sha256": "b", "runs": {"vk": {"path": "p"}}, "not_covered": ["glass", "water"] if view != "sun" else ["glass"],
                     "frames": {"800": {}, "850": {}},
                     "self_lit_control": {f: dict(OK_CONTROL) for f in ("800", "850")} if view == "lamp" else {}, **change}
         good = [report(v) for v in v6_freeze.VIEWS] + [report("day", True)]
@@ -849,8 +849,8 @@ class Rules(Fixture):
         self.assertEqual(sorted(record["runs"]), sorted([*v6_freeze.VIEWS, "day val"]))
         for bad, highlight, word in ((blind[1:], repeat, "want one report"), (good, repeat, "not a passed blind"),
                                      (blind, full, "--side repeat"),
-                                     (blind[:6] + [{**blind[6], "status": "gate_failed"}], repeat, "not a passed blind"),
-                                     (blind[:6] + [{**blind[6], "scorer_sha256": "c"}], repeat, "2 limits files")):
+                                     (blind[:5] + [{**blind[5], "status": "gate_failed"}], repeat, "not a passed blind"),
+                                     (blind[:5] + [{**blind[5], "scorer_sha256": "c"}], repeat, "2 limits files")):
             with self.assertRaisesRegex(ValueError, word):
                 v6_freeze.blind(bad, highlight)
         lamp = v6_freeze.VIEWS.index("lamp")
@@ -860,11 +860,11 @@ class Rules(Fixture):
             bad = [*blind[:lamp], {**blind[lamp], "self_lit_control": control}, *blind[lamp + 1:]]
             with self.assertRaisesRegex(ValueError, "negative control"):
                 v6_freeze.blind(bad, repeat)
-        for bad, word in ((good[:6], "one --val report"), (good[1:], "want one report"),
-                          (good[:6] + [report("day", True, vulkan_scored=False)], "not a full pass"),
-                          (good[:4] + [report("shots", status="incomplete"), *good[5:]], "not a full pass"),
-                          (good[:4] + [report("shots", not_run=["control"]), *good[5:]], "not run"),
-                          (good[:4] + [report("shots", scorer_sha256="c"), *good[5:]], "2 limits files or scorers")):
+        for bad, word in ((good[:5], "one --val report"), (good[1:], "want one report"),
+                          (good[:5] + [report("day", True, vulkan_scored=False)], "not a full pass"),
+                          (good[:3] + [report("shots", status="incomplete"), *good[4:]], "not a full pass"),
+                          (good[:3] + [report("shots", not_run=["control"]), *good[4:]], "not run"),
+                          (good[:3] + [report("shots", scorer_sha256="c"), *good[4:]], "2 limits files or scorers")):
             with self.assertRaisesRegex(ValueError, word):
                 v6_freeze.summary(bad, full)
 

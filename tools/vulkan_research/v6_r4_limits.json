@@ -144,35 +144,6 @@
    "shared_fault": true,
    "placed": true
   },
-  "pond": {
-   "script_sha256": "24572535688139e43c629ffdf9c608903aa75eda63fa62548885fc79f8b0b409",
-   "sunless_ltx_sha256": "44277e794b7b82850df3bec4f46bec18becbc3bf542add5c93d5dfb22163c6ed",
-   "candidates": [800, 850, 900, 950, 1000, 1050, 1100, 1150],
-   "must_plays": [],
-   "census_file": "",
-   "census_sha256": "",
-   "r4_empty_entries": null,
-   "level_sha256": "c01ebced3338398e7d67198383f341376c2af113c55b9bd5eef0f8a0a912fa93",
-   "ltx_sha256": "8d7e560f9e71740d28ae15d0a2fb078babf9037aa673d4549e886a77db23b7ec",
-   "imr_sha256": "",
-   "time": "13:05",
-   "dry_weather": true,
-   "frames": [],
-   "min_class_pixels": {
-    "sky": 20000,
-    "water": 20000
-   },
-   "faults": {
-    "no_water": {
-     "stage": "encoded",
-     "class": "water",
-     "min_pixels": null
-    }
-   },
-   "control": true,
-   "shared_fault": true,
-   "placed": true
-  },
   "shots": {
    "script_sha256": "71d680096abbd8c097e76871d60c7ba4425f20e1c9f16a34ae5d6b7368b1ec75",
    "sunless_ltx_sha256": "44277e794b7b82850df3bec4f46bec18becbc3bf542add5c93d5dfb22163c6ed",
@@ -241,7 +212,7 @@
  "release_exe_sha256": "4a90b6399eb90037ba180696fbcbe87dc147b984c8bb5425675e4b0542f644a0",
  "test_module_sha256": "3a89db3eb307960c06b517301c28850735084c33705867fb618b78f9823c940a",
  "sav_sha256": "0efb22eb6d401180b503e19435d2a99e568544844c112e9b8fb5b3df9fcf96dd",
- "launcher_sha256": {"Run-V6.ps1": "df284082d65e9d59f17a7a1232c136ad27900d8e8f7ff5d4701d754b12b5d00d", "Run-V6Val.ps1": "48a486f98317ab474fc142cad4a273f709ce4fb4dca73ee2102b81d2c8606d68"},
+ "launcher_sha256": {"Run-V6.ps1": "4f6f3bc46da5add29c0eaff23b0c9ec14e8a2f235e716a7999076430feb44d1d", "Run-V6Val.ps1": "52156b8a66fcb0595d72d9691d431e69fb134f8bc57b20c9df834811aae9d915"},
  "scorer_sha256": "",
  "weapon_texture": "wpn\\wpn_ak74",
  "val_weapon_texture": "wpn\\wpn_val"

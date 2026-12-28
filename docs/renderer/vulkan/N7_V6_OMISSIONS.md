@@ -4,6 +4,10 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker D.
 
 IDs are those of the review (`OMISSIONS_ASTRA.md`, outside this repository). Companion to `N7_V6_LIMITS.md` and the V6 pass table. Nothing here changes a signed criterion.
 
+## Water: no vanilla evidence (28 December 2026)
+
+Vanilla Cordon has no water, so V6 has no vanilla water evidence. Water is backed by V5's pond on OGSR with GA and by the GA water check on the final V6 build. The other vanilla levels with water (Garbage, Agroprom, Dark Valley, Army Warehouses, Yantar) are untested.
+
 ## Named differences
 
 | ID | Difference |

@@ -10,3 +10,28 @@ Author: Claude Sonnet 5.6 (claude-sonnet-5-6, Claude Code), Vulkan N7 worker C, 
 | 27 December 2026 | `noemissive` check (`-r4_no_emissive`): the switch reached the game, effect unproven. The check is unchanged |
 | 27 December 2026 | First scouting run after the freeze: the R4 pair with and without emissive on the `self_lit` view |
 | 28 December 2026 | The pinned 403 textures in `check_reload_cycles.py` predate the `.seq` frames and are probably too low on levels with a static sequence. Whoever uses that check next must re-measure it; it is not V6 evidence (worker D, Claude Sonnet 5.6) |
+
+## Listed classes and faults against the R4 scouting pictures (28 December 2026)
+
+Claude Sonnet 5.6 (Claude Code), Vulkan N7 worker C. Added after `pond` turned out to have no water. R4 dumps of `scout2` and `lamp\spot1` (CPU only, `D:\VKN7\V6\nowater\sizes.py`); not a census and not signed. Pixels are two frames together, as the class rule counts them; margin is pixels / needed.
+
+| Class or fault | View | Needed | Measured | Margin |
+|---|---|---|---|---|
+| `opaque` | `day` | 20000 | **0** | **none: the census refuses the view as listed** |
+| `unlit` / `grass` / `sky` / `weapon` / `ui` | `day` | 20000 | 5,257,282 / 230,007 / 939,221 / 895,252 / 351,628 | 263 / 11 / 47 / 45 / 18 |
+| `opaque` / `unlit` / `grass` / `sky` / `weapon` / `ui` | `sun` | 20000 | 2,359,088 / 1,649,910 / 192,435 / 2,253,631 / 917,736 / 408,445 | 118 / 82 / 9.6 / 113 / 46 / 20 |
+| `effects` / `sky` / `unlit` / `weapon` / `ui` | `shots` | 20000 | 897,148 / 2,275,787 / 3,989,286 / 924,277 / 385,897 | 45 / 114 / 199 / 46 / 19 |
+| `self_lit` / `weapon` / `ui` | `lamp` | 20000 | 57,826 / 909,904 / 389,604 | 2.9 / 45 / 19 |
+| `no_particles` (`effects`) | `night` | 40000 | 98,418 | 2.5 |
+| `no_particles` (`effects`) | `shots` | 40000 | 202,990 | 5.1 |
+
+`effects` varies by frame (`night` 16,779 to 75,838; `shots` 1,369 to 571,769), so these two margins depend on the frames chosen; the census chooses them.
+
+`day` `opaque`: at 13:05 the sky is overcast and `r4-a` and `r4-sunless` differ in no pixel above 1/256 (largest difference 0.0026), so every lit surface counts as `unlit`. `shots` has the same position and also no `opaque` (it does not list it).
+
+| Not measurable from R4 | View | How we know it is there |
+|---|---|---|
+| `trees` (20000) | `day` | bare and leafy trees fill much of the R4 picture; the pixel count is first known at the blind check |
+| `local_lit` (20000) | `night` | the R4 picture shows the campfire and an NPC's torch beam; the lit area is not measured |
+| `blend_linear` | `day` | R4 logs 6 transparent and 6 particle entries at play 1000, and the UI is blended; the pixels it turns bad are not measured |
+| `no_shafts` | `sun` | the shaft intensity is held at 0.15 and the sun lights this view; whether shafts change 200 pixels is not measured |

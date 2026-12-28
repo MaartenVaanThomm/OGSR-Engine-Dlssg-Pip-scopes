@@ -46,7 +46,6 @@ class V6Limits(unittest.TestCase):
                 self.assertIn(key, view, name)
         self.assertIn("val_script_sha256", v6["viewpoints"]["day"])
         self.assertIn("val_r4_empty_entries", v6["viewpoints"]["day"])
-        self.assertIn("level_sha256", v6["viewpoints"]["pond"])
 
     def test_the_lamp_view(self):
         views = load("v6_r4_limits.json")["viewpoints"]
@@ -58,10 +57,17 @@ class V6Limits(unittest.TestCase):
             if name != "lamp":
                 self.assertEqual((bool(view["faults"]), view["control"], view["shared_fault"]), (True, True, True), name)
 
+    def test_no_water_view(self):  # vanilla Cordon has no water
+        v6 = load("v6_r4_limits.json")
+        self.assertNotIn("pond", v6["viewpoints"])
+        for name, view in v6["viewpoints"].items():
+            self.assertNotIn("water", view["min_class_pixels"], name)
+            self.assertNotIn("no_water", view["faults"], name)
+
     def test_every_view_is_dry(self):
         views = load("v6_r4_limits.json")["viewpoints"]
         self.assertEqual({n: v["time"] for n, v in views.items()},
-                         {"day": "13:05", "night": "23:00", "sun": "08:00", "pond": "13:05", "shots": "13:05", "lamp": "13:05"})
+                         {"day": "13:05", "night": "23:00", "sun": "08:00", "shots": "13:05", "lamp": "13:05"})
         self.assertTrue(all(v["dry_weather"] for v in views.values()))
 
 
