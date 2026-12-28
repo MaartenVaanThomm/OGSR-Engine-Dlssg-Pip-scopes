@@ -484,13 +484,15 @@ TEST(PipOptics, FocusCoversTheGlassWithoutFilteringInkOrStops)
 {
     OpticsProbe probe;
     const auto sharp = probe.Focus(6,0);
+    const auto tail = probe.Focus(6,.05f);
+    const auto motion = probe.Focus(6,3);
     const auto blurred = probe.Focus(6,8);
     const auto flat = probe.Focus(7,0);
     const auto flatBlur = probe.Focus(7,8);
     const auto ink = probe.Focus(8,8);
     const auto black = probe.Focus(8,8,.03f);
     const auto recovered = probe.Focus(6,0);
-    float base[4]{}, soft[4]{};
+    float base[4]{}, normal[4]{}, soft[4]{};
     for (unsigned y=0;y<side;++y)
         for (unsigned x=0;x<side;++x)
         {
@@ -501,10 +503,12 @@ TEST(PipOptics, FocusCoversTheGlassWithoutFilteringInkOrStops)
             if (r < .95f)
             {
                 base[band] += std::abs(sharp[i].g-flat[i].g);
+                normal[band] += std::abs(motion[i].g-flat[i].g);
                 soft[band] += std::abs(blurred[i].g-flatBlur[i].g);
             }
             CHECK_NEAR(flat[i].g,flatBlur[i].g,.0001f);
             CHECK_EQ(blurred[i].a,sharp[i].a);
+            CHECK_EQ(tail[i].g,sharp[i].g);
             CHECK_EQ(recovered[i].g,sharp[i].g);
             CHECK_EQ(black[i].r,0.f);
             if (x==64 && r<.9f) CHECK_NEAR(ink[i].r,.8f,.00001f);
@@ -512,7 +516,10 @@ TEST(PipOptics, FocusCoversTheGlassWithoutFilteringInkOrStops)
     for (int band=0;band<4;++band)
     {
         CHECK(base[band] > 1.f);
+        CHECK(normal[band] < base[band]);
+        CHECK(soft[band] < normal[band]);
         CHECK(soft[band] < base[band]*.9f);
+        std::printf("[PipMotion] band=%d contrast %.3f -> %.3f\n",band,base[band],normal[band]);
         std::printf("[PipFocus] band=%d contrast %.3f -> %.3f\n",band,base[band],soft[band]);
     }
 }

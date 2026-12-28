@@ -331,7 +331,7 @@ static const float2 ads_focus_disk[16] = {
 
 float2 ads_focus_tap(int i, float2 radius)
 {
-    return radius*ads_focus_disk[i/2]*((i & 1) == 0 ? 1.0 : -1.0);
+    return radius*ads_focus_disk[i >> 1]*((i & 1) == 0 ? 1.0 : -1.0);
 }
 
 float3 ads_focus_sample(float2 tc, float2 radius)
@@ -339,8 +339,12 @@ float3 ads_focus_sample(float2 tc, float2 radius)
     float3 sum = 0;
     [branch] if (radius.y > 0)
     {
-        [loop] for (int i=0; i<32; ++i)
-            sum += ads_sample(tc+ads_focus_tap(i,radius));
+        [loop] for (int i=0; i<16; ++i)
+        {
+            float2 tap = radius*ads_focus_disk[i];
+            sum += ads_sample(tc+tap);
+            sum += ads_sample(tc-tap);
+        }
         sum *= 1./32.;
     }
     else
@@ -406,7 +410,11 @@ AdsImage ads_visible_image(AdsLens lens, float2 uv, float2 tc, float scale, floa
     float2 second = (rays.colourOffset-anchor.colourOffset)*master;
     o.primary = tc+ads_to_scene(primary,scale,a,b,det);
     o.dispersed = tc+ads_to_scene(second,scale,a,b,det);
-    float2 radius = (clamp(pip_ads_motion.w,0,8)*screen_res.y/1080.)*scale*screen_res.zw;
+    // Fade the last subpixel tail uniformly across the glass. Once the
+    // radius is negligible the direct path goes back to one texture read.
+    float pixels = clamp(pip_ads_motion.w,0,8)*screen_res.y/1080.;
+    pixels *= smoothstep(.015,.10,pixels);
+    float2 radius = pixels*scale*screen_res.zw;
     float3 direct = ads_focus_sample(o.primary,radius);
     float3 split = direct;
     [branch] if (length(p+second) > .15 || any(primary != second))
