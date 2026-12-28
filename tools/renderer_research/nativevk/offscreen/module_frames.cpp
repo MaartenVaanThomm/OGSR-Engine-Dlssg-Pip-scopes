@@ -1543,10 +1543,21 @@ void newMode(const Module& module, const fs::path& out, const fs::path& old)
             check("the pool reports at unload", lines.find("R5VK light image pool peak_mb=", mark) != std::string::npos);
             check("destroy for upload check", api.destroy());
             SetEnvironmentVariableA("OGSR_VK_NO_UPLOAD_VERIFY", verify ? nullptr : "1");
+            // A new World wants an empty capture directory, and the checks below read every capture from
+            // out/world: the earlier ones step aside while the level is created.
+            const fs::path root = out / "world", kept = out / "world_kept";
+            fs::rename(root, kept);
+            check("capture directory for upload check", captureRoot(root));
             check("createDeferred for upload check", api.createDeferred(module.window, log, true));
             check("the upload check state is logged", lines.find(verify ? "R5VK light image upload verify=on"
                 : "R5VK light image upload verify=off", mark) != std::string::npos);
             check("uploadLevel after upload check", uploadLevel(api, level, 101));
+            std::vector<fs::path> earlier;
+            for (const auto& entry : fs::directory_iterator(kept))
+                earlier.push_back(entry.path());
+            for (const fs::path& from : earlier)
+                fs::rename(from, root / from.filename());
+            fs::remove(kept);
             const size_t uploads = lines.size();
             const fs::path again = images(verify ? 94 : 93, 1, false, false, any,
                 verify ? "verified upload after a level end" : "unverified upload after a level end");
